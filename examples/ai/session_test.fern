@@ -1,16 +1,18 @@
-// Tests of std/ai/session with the checkpoints of testdata/tiny and of
-// testdata/tiny-viewer.
+// Tests of std/ai/session with the checkpoints of testdata/tiny,
+// testdata/tiny-viewer and testdata/tiny-scene.
 //
-//   session_test DIR VIEWER PICTURE
+//   session_test DIR VIEWER PICTURE SCENE
 //
-// DIR is the directory of the checkpoint, and VIEWER is the directory of
-// the checkpoint that reads pictures. PICTURE is the file
-// checkpoints/house.png. The reference tokens are in testdata/expected.txt
-// and in testdata/viewer-expected.txt.
+// DIR is the directory of the checkpoint. VIEWER and SCENE are the
+// directories of the two checkpoints that read pictures. PICTURE is the
+// file checkpoints/house.png. The reference tokens are in
+// testdata/expected.txt, testdata/viewer-expected.txt and
+// testdata/scene-expected.txt.
 
 import "std/ai/files";
 import "std/ai/picture";
 import "std/ai/sample";
+import "std/ai/scene";
 import "std/ai/session";
 import "std/png";
 import "std/result";
@@ -479,6 +481,27 @@ function test_a_worker_reads_a_picture(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), [FIRST, SECOND, "true", "true", OTHER, "37", PLAIN, "true", "37"].join(" | "));
 }
 
+// The reference tokens of testdata/scene-expected.txt: the first question
+// about the picture, and the second question of that conversation.
+const SCENE_FIRST: string = "368 285 285 168 446 285 168 285 168 285 168 397";
+
+const SCENE_SECOND: string = "368 285 168 446 285 168 285 368 285 168 453 285";
+
+// The same worker with a Qwen3-VL checkpoint. The positions of the tokens
+// after the picture stay correct in the cache of the first question.
+function test_a_worker_reads_a_scene(): test.TestOutcome {
+  let first = scene.asked([], ABOUT);
+  let second = scene.asked([picture.Turn { question: ABOUT, answer: "A fern." }], "Why?");
+  let (h1, a) = seen_of(session.held_viewer(args()[4]), look(house(), first));
+  let whole = h1.read;
+  let (h2, b) = seen_of(h1, look(house(), second));
+  let fewer = h2.read < whole;
+  let (h3, _) = seen_of(h2, session.request_of(second, 12, sample.greedy()));
+  let (h4, c) = seen_of(h3, look(house(), first));
+  let got = [a, b, whole.to_string(), fewer.to_string(), (c == a).to_string(), h4.read.to_string()];
+  return test.assert_eq(got.join(" | "), [SCENE_FIRST, SCENE_SECOND, "287", "true", "true", "287"].join(" | "));
+}
+
 // The failures of a worker that reads pictures: a file that is not a
 // picture, and a limit below 1. A worker with no encoder refuses a
 // picture.
@@ -525,8 +548,8 @@ function test_a_session_looks_at_a_picture(): test.TestOutcome {
 }
 
 function main(): i32 {
-  if (args().len() != 4) {
-    eprint("usage: session_test DIR VIEWER PICTURE");
+  if (args().len() != 5) {
+    eprint("usage: session_test DIR VIEWER PICTURE SCENE");
     return 2;
   }
   let r = test.new("std/ai/session");
@@ -543,6 +566,7 @@ function main(): i32 {
   r = r.it("a scripted session writes the text of a test", test_a_scripted_session);
   r = r.it("a request carries the options of the choice", test_a_request_carries_the_options);
   r = r.it("a worker reads a picture", test_a_worker_reads_a_picture);
+  r = r.it("a worker reads a picture of a Qwen3-VL checkpoint", test_a_worker_reads_a_scene);
   r = r.it("a worker refuses a picture", test_a_worker_refuses_a_picture);
   r = r.it("a session looks at a picture", test_a_session_looks_at_a_picture);
   return r.finish();

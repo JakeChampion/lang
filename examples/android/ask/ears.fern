@@ -231,7 +231,7 @@ function without_model(own s: State): State {
 
 function moved(own p: parcel.Parcel, sys: System, want: i32, wifi: boolean): parcel.Parcel {
   if (want == DOWNLOAD) {
-    return p.begin(sys.fetch, sys.files, wifi);
+    return p.begin(sys.fetch, sys.files, (name: string): string => parcel.address_of(sys.files, name), wifi);
   }
   return if (want == HALT) { p.halt(sys.fetch) } else { p.step(sys.fetch, sys.files) };
 }

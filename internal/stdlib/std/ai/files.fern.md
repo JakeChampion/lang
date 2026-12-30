@@ -95,6 +95,7 @@ import "std/ai/decoder";
 import "std/ai/gguf";
 import "std/ai/picture";
 import "std/ai/safetensors";
+import "std/ai/scene";
 import "std/ai/tensor";
 import "std/ai/tokenizer";
 import "std/array";
@@ -741,7 +742,7 @@ pub function (s: Start) cache(m: decoder.Model, limit: i32, keep: i32): Result[d
       values = values.with(at + i, f32_from_bits(word_at(bytes, second + from + 4 * i)));
     }
   }
-  return Ok(decoder.Cache { limit: limit, used: keep, keys: keys, values: values });
+  return Ok(decoder.Cache { limit: limit, used: keep, keys: keys, values: values, shows: decoder.no_picture() });
 }
 ```
 
@@ -751,9 +752,65 @@ A viewer is a checkpoint of a language model that also reads pictures, with the 
 
 ```fern
 <<viewer>>=
+// The encoder of the pictures of a model: `Square` for an Idefics3
+// checkpoint, and `Scene` for a Qwen3-VL checkpoint.
+pub enum Eyes { Square(picture.Model), Scene(scene.Model) }
+
+// The most pixels of a picture that a `Scene` encoder reads. Its time
+// grows faster than the number of pixels.
+pub const MOST_PIXELS: i32 = 262144;
+
+// The token that a row of a picture replaces.
+pub function (e: Eyes) mark(): i32 {
+  return match (e) {
+    Square(m) => m.config.mark,
+    Scene(m) => m.config.mark,
+  };
+}
+
+// The number of values in a row for the language model.
+function (e: Eyes) width(): i32 {
+  return match (e) {
+    Square(m) => m.config.out,
+    Scene(m) => m.config.out,
+  };
+}
+
+// What the language model reads for the picture of the PNG or JPEG file
+// `data`. The rows of a `Square` encoder have the positions of tokens, so
+// its view has 0 for `high`.
+pub function (e: Eyes) view(data: [u8]): Result[scene.View, picture.Error] {
+  match (e) {
+    Square(m) => {
+      return Ok(scene.View { high: 0, wide: 0, rows: m.rows(picture.square(data, m.config.image)?)?, more: [] });
+    },
+    Scene(m) => {
+      return m.view(m.config.fitted(data, MOST_PIXELS)?);
+    }
+  }
+}
+
+// The text of a conversation about one picture, for the model of the
+// encoder: the turns `earlier`, then `question`.
+pub function (e: Eyes) asked(earlier: [picture.Turn], question: string): string {
+  return match (e) {
+    Square(_) => picture.asked(earlier, question),
+    Scene(_) => scene.asked(earlier, question),
+  };
+}
+
+// The text `text` of `asked` with one mark for each row of `v`.
+pub function (e: Eyes) shown(text: string, v: scene.View): string {
+  let count = v.rows.len() / e.width();
+  return match (e) {
+    Square(_) => picture.shown(text, count),
+    Scene(_) => scene.shown(text, count),
+  };
+}
+
 // A language model that reads pictures: `eyes` gives the rows of a
 // picture, and `words.model` reads them between the rows of its tokens.
-pub struct Viewer { words: Checkpoint, eyes: picture.Model }
+pub struct Viewer { words: Checkpoint, eyes: Eyes }
 
 function seen[T](r: Result[T, picture.Error]): Result[T, Error] {
   match (r) {
@@ -766,17 +823,37 @@ function seen[T](r: Result[T, picture.Error]): Result[T, Error] {
   }
 }
 
-// The viewer in the directory `dir`, which has the files of an Idefics3
-// checkpoint. The function reads the small files first.
-pub function open_viewer(dir: string): Result[Viewer, Error] {
-  let text = text_of(dir + "/config.json")?;
-  let sizes = seen(picture.config(text))?;
-  let config = seen(picture.words_config(text))?;
-  let words = words_of(dir)?;
-  let stops = stops_of(dir)?;
-  let all = load(dir + "/model.safetensors")?;
-  let eyes = seen(picture.model(sizes, all))?;
-  match (decoder.model_at(config, all, "model.text_model.", "lm_head.weight")) {
+// The configuration of an encoder.
+enum Sizes { OfSquare(picture.Config), OfScene(scene.Config) }
+
+// The configuration of the encoder in the `config.json` file `text`.
+function sizes_of(text: string): Result[Sizes, picture.Error] {
+  match (scene.config(text)) {
+    Ok(c) => {
+      return Ok(OfScene(c));
+    },
+    Err(picture.Unsupported("model_type", _)) => {
+      return Ok(OfSquare(picture.config(text)?));
+    },
+    Err(e) => {
+      return Err(e);
+    }
+  }
+}
+
+function eyes_of(sizes: Sizes, all: safetensors.Tensors): Result[Eyes, picture.Error] {
+  match (sizes) {
+    OfSquare(c) => {
+      return Ok(Square(picture.model(c, all)?));
+    },
+    OfScene(c) => {
+      return Ok(Scene(scene.model(c, all)?));
+    }
+  }
+}
+
+function viewer_of(words: tokenizer.Tokenizer, stops: i32[], model: Result[decoder.Model, decoder.Error], eyes: Eyes): Result[Viewer, Error] {
+  match (model) {
     Ok(model) => {
       return Ok(Viewer { words: Checkpoint { model: model, words: words, stops: stops }, eyes: eyes });
     },
@@ -784,5 +861,34 @@ pub function open_viewer(dir: string): Result[Viewer, Error] {
       return Err(Config(e));
     }
   }
+}
+
+// The encoder and the language model of the weights in the directory
+// `dir`: `model.safetensors`, or `eyes.gguf` and `model.gguf`.
+function weights_of(dir: string, sizes: Sizes, config: decoder.Config): Result[(Eyes, Result[decoder.Model, decoder.Error]), Error] {
+  if let Ok(r) = open_reader(dir + "/eyes.gguf") {
+    r.close();
+    let eyes = seen(eyes_of(sizes, load_blocks(dir + "/eyes.gguf")?))?;
+    return Ok((eyes, decoder.model(config, load_blocks(dir + "/model.gguf")?)));
+  }
+  let all = load(dir + "/model.safetensors")?;
+  let eyes = seen(eyes_of(sizes, all))?;
+  let from = match (eyes) {
+    Square(_) => "model.text_model.",
+    Scene(_) => "model.language_model.",
+  };
+  return Ok((eyes, decoder.model_at(config, all, from, "lm_head.weight")));
+}
+
+// The viewer in the directory `dir`, which has the files of an Idefics3
+// or of a Qwen3-VL checkpoint. The function reads the small files first.
+pub function open_viewer(dir: string): Result[Viewer, Error] {
+  let text = text_of(dir + "/config.json")?;
+  let sizes = seen(sizes_of(text))?;
+  let config = seen(picture.words_config(text))?;
+  let words = words_of(dir)?;
+  let stops = stops_of(dir)?;
+  let (eyes, model) = weights_of(dir, sizes, config)?;
+  return viewer_of(words, stops, model, eyes);
 }
 ```

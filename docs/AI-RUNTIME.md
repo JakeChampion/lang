@@ -57,6 +57,7 @@ the first change. Each module is a literate document, as
 | `std/ai/sample` | The choice of a token: temperature, top-k, top-p, a repetition penalty and a seed. | #21034 |
 | `std/ai/session` | The model worker: a model in its own process that gives each token when it is ready. | #21035 |
 | `std/ai/picture` | The encoder of a picture and its connector: the rows that a language model reads for a picture. | #21447 |
+| `std/ai/scene` | The encoder of Qwen3-VL, which keeps the shape of a picture. It gives the rows of the picture and the places of the rows for the language model. | #21690 |
 
 Only `std/ai/files` and `std/ai/install` open files, and only `std/ai/session` starts a process. The
 other modules reach no part of the host, so a program with no file system can
@@ -246,7 +247,7 @@ The script downloads the files of `examples/ai/checkpoints/manifest.tsv`
 from Hugging Face, with no login, into `~/.cache/fern-ai`. The manifest has
 the repository, the revision, the licence and the SHA-256 of each file. A
 file with a different sum stops the script. The repository does not have
-the files: they are 8.3 GB, and the project does not distribute them.
+the files: they are 10.6 GB, and the project does not distribute them.
 
 The script then builds the tools and makes these comparisons:
 
@@ -263,12 +264,13 @@ The script then builds the tools and makes these comparisons:
 | The tokens of the answer of Qwen3-1.7B with weights of 4 bits to a chat question | Greedy generation of `transformers` 5.27.1 with the BF16 weights |
 | The eight largest scores of Qwen3-1.7B with weights of 4 bits, within 2 | The same file |
 | The tokens of the answer of SmolVLM-256M to a question about `examples/ai/checkpoints/house.png` | Greedy generation of `transformers` 4.46.3, with one picture of 512 pixels on each side |
+| The first 17 tokens of the answer of Qwen3-VL-2B with weights of 8 bits to a question about the same picture | Greedy generation of `transformers` 5.27.1 with the weights of the two GGUF files |
 | The tokens of Moonshine for one LibriSpeech recording of 10.4 s | Greedy generation of `transformers` 5.27.1 |
 
 The largest difference of a score was 1.6e-5 for SmolLM2 on 2026-12-22, and
 7.2e-6 for Qwen3 on 2026-12-25. The workflow
 `ai-checkpoints.yml` runs the script one time each week and on demand. It
-keeps the files in a cache whose key is the manifest. The script also measures
+downloads the files each time. The script also measures
 Qwen3 in the steps of `examples/android/ask`, and "Functions and
 thoughts" has the scores.
 
@@ -894,6 +896,61 @@ shares the keys of its head.
 The softmax and the GELU run on one thread. Their loops are 1.7 times
 faster because the compiler makes a splat of a float constant one time,
 in front of the loop (#21495).
+
+## A stronger model for pictures
+
+SmolVLM-256M sees the full picture as a square and does not know the
+persons or the text in it. Qwen3-VL-2B-Instruct is the second model that
+reads a picture (#21690). Its licence is Apache-2.0. The weights of 8 bits
+are two GGUF files of 2.28 GB: `eyes.gguf` for the encoder and `model.gguf`
+for the language model.
+
+`std/ai/scene` runs the encoder. These parts are different from
+`std/ai/picture`:
+
+- The picture keeps its shape. The encoder cuts it into squares of 16
+  pixels, and the sides are multiples of 32 pixels.
+- A square has its place from a learned table, which the encoder reads
+  between the entries, and from a turn by its row and its column.
+- The connector joins 2 by 2 squares into one row for the language model.
+- Three blocks of the encoder also give rows. The language model adds them
+  to its own rows after its first three blocks.
+- The language model turns the rows of the picture by row and by column,
+  not only by their place in the text (`Config.turns` and
+  `decoder.Picture`).
+
+The name of a file selects the encoder: `files.open_viewer` reads the
+configuration and gives a `files.Eyes`. The worker of `session` then works
+the same for each model.
+
+### The answers
+
+The reference library ran the model with its float weights on seven
+pictures. SmolVLM-256M gave no useful answer about three of them.
+
+| Picture | Qwen3-VL-2B |
+| --- | --- |
+| A photo of the Teletubbies | It gives their name. |
+| A comic about programming | It connects the comic with async functions. It counts 6 panels, and the comic has 8. |
+| A street | It reads the word on the stop sign. |
+| Two cats on a sofa | It counts two cats and two remote controls. |
+| A bear | It says that it is a brown bear. |
+
+### The largest picture
+
+`files.MOST_PIXELS` is 262,144, which is a square of 512 pixels. A larger
+picture becomes smaller and keeps its shape. The answers were almost as
+good as with 640 and 1,024 pixels on each side. The time of the encoder
+increases faster than the number of the squares. The language model then
+reads 256 rows at most.
+
+### The reference
+
+`scripts/gen-ai-scene-vectors.py` and `examples/ai/testdata/make_scene.py`
+make small models with random weights and the values of the reference
+library. With the real weights of 8 bits, Fern and the reference gave equal
+tokens until the reference had two scores that were almost equal. The differences of those scores were 0.01, 0.04 and 0.11.
+[AI-BENCHMARKS.md](AI-BENCHMARKS.md) has the times.
 
 ## Tests
 

@@ -29,6 +29,7 @@ import "./library";
 import "./passages";
 import "./parcel";
 import "./pictures";
+import "./viewers";
 import "./store";
 import "./talk";
 import "./tools";
@@ -505,7 +506,7 @@ function shelf(dirs: Dirs): string {
 pub function start_with(dirs: Dirs, memory: i64): Page {
   let came = fetch.coming(library.coming_path(dirs.model));
   let index = archive.kept(shelf(dirs));
-  return Page { memory: memory, choice: "", loaded: "", have: [], settled: false, dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, day: DAY_NONE, replan: false, index: index, filing: if (index.address == "") { FILES_NONE } else { FILES_LOOK }, left: "", todo: [], scanning: None, reader: None, looked: 0i64, files_note: "", look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared), ears: ears.start(if (dirs.model == "") { "" } else { dirs.model + "-speech" }, dirs.shared) };
+  return Page { memory: memory, choice: "", loaded: "", have: [], settled: false, dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, day: DAY_NONE, replan: false, index: index, filing: if (index.address == "") { FILES_NONE } else { FILES_LOOK }, left: "", todo: [], scanning: None, reader: None, looked: 0i64, files_note: "", look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared, memory), ears: ears.start(if (dirs.model == "") { "" } else { dirs.model + "-speech" }, dirs.shared) };
 }
 
 // The model that the page downloads: the choice of the person, or the
@@ -589,7 +590,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-29 zf";
+pub const BUILD: string = "build 2026-12-30 zg";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1086,21 +1087,24 @@ function card(name: string, state: string, about: string, acts: ui.El[Msg][]): u
   return ui.column(rows).spaced(8.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0);
 }
 
-// The model for pictures with its state and its buttons.
-function viewer_el(p: Page): ui.El[Msg] {
+// The model for pictures `v` with its state and its buttons.
+function viewer_el(p: Page, v: viewers.Viewer): ui.El[Msg] {
   let look = p.look;
+  let at = look.parcel;
   let say = (m: pictures.Msg): Msg => Picture(m);
-  if (look.phase == pictures.DOWNLOADING) {
-    return card(pictures.MODEL, "Not complete", look.note, [ui.outlined_button(fetch.STOP_LABEL, say(pictures.Halt))]);
+  if (at.name == v.name && at.phase == parcel.DOWNLOADING) {
+    return card(v.name, "Not complete", at.note, [ui.outlined_button(fetch.STOP_LABEL, say(pictures.Halt))]);
   }
-  if (look.phase == pictures.COPYING) {
-    return card(pictures.MODEL, "Not complete", look.note, []);
+  if (at.name == v.name && at.phase == parcel.COPYING) {
+    return card(v.name, "Not complete", at.note, []);
   }
-  if (look.have == pictures.HAVE) {
-    return card(pictures.MODEL, ON_PHONE, pictures.ABOUT, [ui.text_button(if (p.dropping == pictures.MODEL) { DROP_SURE } else { DROP_LABEL + pictures.MODEL }, Drop(pictures.MODEL))]);
+  if (look.have.contains(v.name)) {
+    let drop = ui.text_button(if (p.dropping == v.name) { DROP_SURE } else { DROP_LABEL + v.name }, Drop(v.name));
+    return if (v.name == look.mine) { card(v.name, if (look.have.len() == 1) { ON_PHONE } else { IN_USE }, v.about, [drop]) } else { card(v.name, ON_PHONE, v.about, [ui.outlined_button(USE_LABEL + v.name, say(pictures.Use(v.name))), drop]) };
   }
-  let about = if (look.note == "") { pictures.ABOUT } else { look.note };
-  return card(pictures.MODEL, "", about, [ui.outlined_button(GET_LABEL + pictures.MODEL, say(pictures.Download(true))), ui.text_button(ANY_LABEL, say(pictures.Download(false)))]);
+  let about = if (at.name == v.name && at.note != "") { at.note } else { v.about };
+  let acts: ui.El[Msg][] = if (at.phase == parcel.IDLE) { [ui.outlined_button(GET_LABEL + v.name, say(pictures.Download(v.name, true))), ui.text_button(ANY_LABEL, say(pictures.Download(v.name, false)))] } else { [] };
+  return card(v.name, "", about, acts);
 }
 
 // The speech model with its state and its buttons.
@@ -1143,7 +1147,12 @@ function model_rows(p: Page): ui.El[Msg][] {
       rows = rows.append(model_el(p, m));
     }
   }
-  return rows.append(viewer_el(p)).append(speech_el(p));
+  for v in viewers.all() {
+    if (p.look.have.contains(v.name) || viewers.offered(p.memory).any((o: viewers.Viewer): boolean => o.name == v.name)) {
+      rows = rows.append(viewer_el(p, v));
+    }
+  }
+  return rows.append(speech_el(p));
 }
 
 pub const KEPT: string = "The app keeps your conversations, your name, your instructions and the facts in its private directory. It keeps nothing on a server.";
@@ -1444,7 +1453,7 @@ function seated(own p: Page, id: string): Page {
 
 pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   if (p.look.open) {
-    return pictures.view(p.look, s, (m: pictures.Msg): Msg => Picture(m));
+    return pictures.view(p.look, s, (m: pictures.Msg): Msg => Picture(m), answer_el);
   }
   if (p.setting) {
     return settings_view(p);
@@ -2074,8 +2083,8 @@ function dropped(own p: Page, name: string): Page {
   if (p.dropping != name) {
     return Page { ...p, dropping: name };
   }
-  if (name == pictures.MODEL) {
-    let look = pictures.update(p.look, pictures.Drop);
+  if (viewers.is_one(name)) {
+    let look = pictures.update(p.look, pictures.Drop(name));
     return Page { ...p, dropping: "", look: look };
   }
   if (name == ears.MODEL) {

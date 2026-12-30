@@ -338,7 +338,7 @@ microphone closed. The worker of the model used 0.9 GB while it worked, and
 the app had less than 8 MB after the worker stopped. No phone has a figure
 for this model.
 
-`parcel.fern` has the download of this model and of the model for photos.
+`parcel.fern` has the download of this model and of the models for photos.
 
 ## An answer read aloud
 
@@ -558,13 +558,23 @@ pictures. The person selects a photo with the picker of Android, or
 shares one from a different app. The app needs no permission for it. The
 app reads JPEG and PNG files.
 
-A second model answers the questions: SmolVLM-256M-Instruct, a download
-of 513 MB. The app tells the size and downloads it only after a tap. The
-settings show this model below the language models, with a button that
-deletes it. The
-pin of its files is the pin of `examples/ai/checkpoints/manifest.tsv`, and
-the copy into the private directory examines each file. The picture and
-the questions stay on the phone.
+A second model answers the questions. The app tells the size of its files
+and downloads them only after a tap:
+
+| Model | Download | Phone | What it does |
+| --- | --- | --- | --- |
+| Qwen3-VL-2B | 2.3 GB | 12 GB of memory or more | It knows many persons and places, and it reads text in a photo. |
+| SmolVLM-256M | 0.5 GB | Each phone | It answers simple questions, and it is faster. |
+
+The screen offers the strongest model that the phone can run. The settings
+show each model below the language models. The phone can keep the two
+models, and "Use" selects the one that reads the photos. A model that
+arrives becomes the selected one. The download of one model does not stop
+the work of the other one.
+
+The pins of the files are the pins of `examples/ai/checkpoints/manifest.tsv`,
+and the copy into the private directory examines each file. The picture
+and the questions stay on the phone.
 
 The model reads the picture one time. The next questions about it have
 the earlier turns before them, and the app drops the oldest turns when the
@@ -578,11 +588,13 @@ A new photo starts a new conversation. "Back" ends the
 worker of the model, which gives its memory back, and forgets the
 picture. The list of the conversations does not have this conversation.
 
-The model is small. It sees the full picture as a square of 512 pixels, so
-it does not read small text. It has no functions and no search.
+SmolVLM-256M sees the full picture as a square of 512 pixels, so it does
+not read small text. Qwen3-VL-2B keeps the shape of the picture. The two
+models have no functions and no search.
 
-`pictures.fern` has the screen, `photo.fern` has the picker, and
-`fetch.fern` has the downloads of the two models.
+`pictures.fern` has the screen, `viewers.fern` has the models,
+`photo.fern` has the picker, and
+`fetch.fern` has the downloads of the models.
 
 ## The settings
 
@@ -928,8 +940,8 @@ Run it after a change of the prompt, of a function, or of the model.
 
 ## Limits
 
-- The screen for pictures ran on one phone, a OnePlus Open. The model
-  described a comic of eight panels as a comic of three panels.
+- The screen for pictures ran on one phone, a OnePlus Open. SmolVLM-256M
+  described a comic of eight panels as a comic of three panels, and Qwen3-VL-2B did not run on a phone yet.
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
 - The model is small. It can give a wrong answer from correct results, and
@@ -1036,7 +1048,7 @@ The other three checks are these:
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call, a message and a new event, the intent of each one, and the text that the model reads. |
 | `agenda_test.fern` | The days that a word names, the range of a day, the text of the events, and an answer with no events. |
 | `daily_test.fern` | The time of the summary of the day, the wait for the next one, and the text that the model reads. |
-| `pictures_test.fern` | Two questions about a photo, a new photo, a file that is not a picture, "Back", the picker, the download of the model, and a download that fails. |
+| `pictures_test.fern` | Two questions about a photo, a new photo, a file that is not a picture, "Back", the picker, the download of the model, a download that fails, two models on the phone, and the model that a phone gets first. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, and the file that a conversation is about. |
 | `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |

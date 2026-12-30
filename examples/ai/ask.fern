@@ -60,11 +60,19 @@ const QWEN3_4_SMALL: string = "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b7
 // d039ab0d4b9311b617e8ffec1d06c8464364aeb3.
 const SMOLVLM: string = "b70fb4bfde88df9eeebc9d8ff523733b8bf70d6c9b06c610325960e06ae9db52  config.json\n067a2a54e5f87162ecac6e0e911cc4665fc8f7f3324794ecbac0f76badb56636  generation_config.json\n74dea5904032e5ae99a2e0eef5179e6ac0f1dedc3ab0c7c2a5d4d387c843203e  model.safetensors\n5ece781dc8d2b2f3e2f289ca0ae50b17cfc27dd27bfe7971bb8241e0b964331a  tokenizer.json\n";
 
+// The sums of Qwen/Qwen3-VL-2B-Instruct at the revision
+// 89644892e4d85e24eaac8bacfd4f463576704203, with two files of
+// Qwen/Qwen3-VL-2B-Instruct-GGUF at the commit
+// 52d6c8ffea26cc873ac5ad116f8631268d7eb503. Qwen3VL-2B-Instruct-Q8_0.gguf
+// has the name model.gguf, and mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf has
+// the name eyes.gguf.
+const QWEN3_VL: string = "bec4b3d446efa05807365c9e1cec03ac590836879d02f3a6da879971154bdd3b  config.json\nf9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82  eyes.gguf\n1e241830b48b397cb0900101421df5450baddc7adf01e5fc86b5615865f3bae4  generation_config.json\n1e8db19207c8ce0733ddd78c2eff8a9e22c27c82f4443df94c25792ed8fe04f2  model.gguf\na5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7  tokenizer.json\n";
+
 function spec(): cli.CliSpec {
   let s = cli.new("ask", "Gives a question to a language model on this computer.");
   s = s.option("limit", "n", "The largest number of tokens of the answer. The default is 256.");
   s = s.option("system", "s", "The system message, in place of the message of the checkpoint.");
-  s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2, qwen3, qwen3-q8 and qwen3-1.7b-q8 for Qwen3 with weights of 8 bits, or qwen3-1.7b-q4 and qwen3-4b-q4 for weights of 4 bits, or smolvlm for a model that reads a picture. It gives the chat template and the sums. The default is smollm2, or smolvlm with a picture.");
+  s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2, qwen3, qwen3-q8 and qwen3-1.7b-q8 for Qwen3 with weights of 8 bits, or qwen3-1.7b-q4 and qwen3-4b-q4 for weights of 4 bits, or smolvlm and qwen3-vl-2b-q8 for a model that reads a picture. It gives the chat template and the sums. The default is smollm2, or smolvlm with a picture.");
   s = s.option("picture", "p", "A PNG or JPEG file. The question is about this picture, and DIR has a checkpoint that reads pictures.");
   s = s.flag("think", "", "Let a Qwen3 model write its thoughts before the answer.");
   s = s.flag("raw", "r", "Give the question to the model with no chat template.");
@@ -250,7 +258,10 @@ function sums_of(a: cli.CliArgs): Result[string, string] {
   if (name == "qwen3-4b-q4") {
     return Ok(QWEN3_4_SMALL);
   }
-  return Err("--checkpoint must be smollm2, smolvlm, qwen3, qwen3-q8, qwen3-1.7b-q8, qwen3-1.7b-q4 or qwen3-4b-q4");
+  if (name == "qwen3-vl-2b-q8") {
+    return Ok(QWEN3_VL);
+  }
+  return Err("--checkpoint must be smollm2, smolvlm, qwen3-vl-2b-q8, qwen3, qwen3-q8, qwen3-1.7b-q8, qwen3-1.7b-q4 or qwen3-4b-q4");
 }
 
 // The number of tokens that the cache has room for.
@@ -301,19 +312,17 @@ function run_picture(a: cli.CliArgs, dir: string, path: string, question: string
   let t0 = clock.monotonic_nanos();
   let v = told(files.open_viewer(dir))?;
   let l = v.words;
-  let sizes = v.eyes.config;
   let t1 = clock.monotonic_nanos();
   let Ok(data) = read_file_bytes(path) else {
     return Err("cannot read " + path);
   };
-  let square = told(picture.square(data, sizes.image))?;
-  let rows = told(v.eyes.rows(square))?;
+  let view = told(v.eyes.view(data))?;
   let t2 = clock.monotonic_nanos();
-  let ids = l.words.encode(picture.prompt(question, sizes.tokens()));
+  let ids = l.words.encode(v.eyes.shown(v.eyes.asked([], question), view));
   let room = room_of(a, ids.len() + limit)?.min(l.model.config.context);
   let cache = told(l.model.cache(room))?;
   let cache_kb = cache.bytes() / 1024i64;
-  let (next, last) = told(l.model.advance_rows(cache, told(picture.mixed(l.model, ids, sizes.mark, rows))?))?;
+  let (next, last) = told(l.model.advance_rows(decoder.showing(cache, view.placed(ids, v.eyes.mark())), told(picture.mixed(l.model, ids, v.eyes.mark(), view.rows))?))?;
   let r = generate.after(next, told(l.model.scores(last, 1))?, l.stops, limit).sampled(options, ids);
   let t3 = clock.monotonic_nanos();
   let answer = written(l, r)?;

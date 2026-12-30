@@ -1,0 +1,159 @@
+// The models that read pictures: the files of each one, its directory on
+// the phone, and the selection of the person. It has no Android code.
+import "std/ai/install";
+import "std/ai/picture";
+import "std/ai/scene";
+import "./library";
+
+// A model that reads pictures. `about` is a line for the settings,
+// `download` is the size of its files for the person, and `limits` is the
+// line below a conversation. `place` ends the name of its directory.
+// `needs` is the least memory of a phone that runs it, in kilobytes.
+// `asked` writes the text of a conversation for the model.
+pub struct Viewer { name: string, about: string, download: string, limits: string, files: install.Manifest, weights: string, place: string, needs: i64, asked: ([picture.Turn], string) => string }
+
+function file(name: string, size: i64, sha256: string): install.File {
+  return install.File { name: name, size: size, sha256: sha256 };
+}
+
+// SmolVLM-256M-Instruct, as examples/ai/checkpoints/manifest.tsv pins it.
+pub function small(): Viewer {
+  return Viewer {
+    name: "SmolVLM-256M",
+    about: "It answers simple questions about photos. A download of 0.5 GB.",
+    download: "0.5 GB",
+    limits: "The model is small. It can be wrong, and it does not read small text.",
+    files: install.Manifest {
+      model: "HuggingFaceTB/SmolVLM-256M-Instruct",
+      revision: "d039ab0d4b9311b617e8ffec1d06c8464364aeb3",
+      licence: "Apache-2.0",
+      files: [
+        file("config.json", 7353i64, "b70fb4bfde88df9eeebc9d8ff523733b8bf70d6c9b06c610325960e06ae9db52"),
+        file("generation_config.json", 136i64, "067a2a54e5f87162ecac6e0e911cc4665fc8f7f3324794ecbac0f76badb56636"),
+        file("tokenizer.json", 3548256i64, "5ece781dc8d2b2f3e2f289ca0ae50b17cfc27dd27bfe7971bb8241e0b964331a"),
+        file("model.safetensors", 513028808i64, "74dea5904032e5ae99a2e0eef5179e6ac0f1dedc3ab0c7c2a5d4d387c843203e"),
+      ],
+    },
+    weights: "",
+    place: "",
+    needs: 0i64,
+    asked: picture.asked,
+  };
+}
+
+// Qwen3-VL-2B-Instruct with weights of 8 bits, as
+// examples/ai/checkpoints/manifest.tsv pins it.
+pub function large(): Viewer {
+  return Viewer {
+    name: "Qwen3-VL-2B",
+    about: "It knows people and places in photos, and it reads text in them. A download of 2.3 GB. It is slower.",
+    download: "2.3 GB",
+    limits: "The model can be wrong.",
+    files: install.Manifest {
+      model: "Qwen/Qwen3-VL-2B-Instruct",
+      revision: "89644892e4d85e24eaac8bacfd4f463576704203",
+      licence: "Apache-2.0",
+      files: [
+        file("config.json", 1505i64, "bec4b3d446efa05807365c9e1cec03ac590836879d02f3a6da879971154bdd3b"),
+        file("generation_config.json", 269i64, "1e241830b48b397cb0900101421df5450baddc7adf01e5fc86b5615865f3bae4"),
+        file("tokenizer.json", 7032403i64, "a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7"),
+        file("model.gguf", 1834427424i64, "1e8db19207c8ce0733ddd78c2eff8a9e22c27c82f4443df94c25792ed8fe04f2"),
+        file("eyes.gguf", 445053216i64, "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82"),
+      ],
+    },
+    weights: "Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/52d6c8ffea26cc873ac5ad116f8631268d7eb503/",
+    place: "-large",
+    needs: library.ROOMY,
+    asked: scene.asked,
+  };
+}
+
+// Each model that reads pictures, the smallest first.
+pub function all(): Viewer[] {
+  return [small(), large()];
+}
+
+// The models that a phone with `memory` kilobytes can run. A phone whose
+// memory is not known gets each model.
+pub function offered(memory: i64): Viewer[] {
+  return all().filter((v: Viewer): boolean => memory < 0i64 || memory >= v.needs);
+}
+
+// The model that the app offers first to a phone with `memory` kilobytes.
+pub function advised(memory: i64): Viewer {
+  let v = large();
+  return if (memory >= v.needs) { v } else { small() };
+}
+
+// The model with the name `name`, or the small model.
+pub function named(name: string): Viewer {
+  return if (name == large().name) { large() } else { small() };
+}
+
+// True for the name of a model that reads pictures.
+pub function is_one(name: string): boolean {
+  return all().any((v: Viewer): boolean => v.name == name);
+}
+
+// The address of the file `name` of the model.
+pub function (v: Viewer) address(name: string): string {
+  if (name == "model.gguf") {
+    return "https://huggingface.co/" + v.weights + "Qwen3VL-2B-Instruct-Q8_0.gguf";
+  }
+  if (name == "eyes.gguf") {
+    return "https://huggingface.co/" + v.weights + "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf";
+  }
+  return "https://huggingface.co/" + v.files.model + "/resolve/" + v.files.revision + "/" + name;
+}
+
+// The directory of the files of the model. `dir` is the directory of the
+// small model, or "" for a phone with no private directory.
+pub function (v: Viewer) home(dir: string): string {
+  return if (dir == "") { "" } else { dir + v.place };
+}
+
+function selection(dir: string): string {
+  return dir + ".selected";
+}
+
+// Keeps `name` as the model that reads the pictures.
+pub function select(dir: string, name: string): boolean {
+  let part = selection(dir) + ".part";
+  return dir != "" && write_file(part, name).is_ok() && rename(part, selection(dir)).is_ok();
+}
+
+// The model of `have` that reads the pictures: the selection of the
+// person, or the strongest one. "" when `have` is empty.
+pub function current(dir: string, have: string[]): string {
+  let mine = read_file(selection(dir)).unwrap_or("");
+  return if (have.contains(mine)) { mine } else if (have.len() == 0) { "" } else { have[have.len() - 1] };
+}
+
+// The checkpoint with random weights that the tests use in the place of
+// the model `v`: tiny-viewer or tiny-scene of examples/ai/testdata.
+pub function fixture(v: Viewer): install.Manifest {
+  if (v.name == large().name) {
+    return install.Manifest {
+      model: "examples/ai/testdata/tiny-scene",
+      revision: "",
+      licence: "",
+      files: [
+        file("config.json", 1168i64, "2d0319b9564395db8017382c761a67a197507872fb1e26dd71c00c657702ff69"),
+        file("generation_config.json", 45i64, "5d1ec5cead41d3f706140730065a8a422954c11c51f70f69d038bb26ec660def"),
+        file("tokenizer.json", 21253i64, "b16e33c5147da7b05b4f4d4295af387c62c8e91a2b874da96c7907df1e706880"),
+        file("model.safetensors", 222656i64, "72ff6539dec1625aef151f19408cfd676693a1d35331fe46f28f5cec3501c2c6"),
+      ],
+    };
+  }
+  return install.Manifest {
+    model: "examples/ai/testdata/tiny-viewer",
+    revision: "",
+    licence: "",
+    files: [
+      file("config.json", 833i64, "0114892b9e9b4c12d152caeb97fa6677fb78cb64c423bd7256a3223f60cf6b83"),
+      file("generation_config.json", 47i64, "4d27a241e52033d4443c220e53f2dc5bd4f8f2c4dd08d326a93628319df85367"),
+      file("tokenizer.json", 21446i64, "c2a674b855e1f79c1cb32137840e7a042c5f2d9e2428ea1b272a9bf82e39c38e"),
+      file("model.safetensors", 163760i64, "2897ca6907a4b5038357a6e03aae8df66738439b40cebbc35e95d5679b95aa74"),
+    ],
+  };
+}

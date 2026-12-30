@@ -14,6 +14,7 @@ import "std/worker";
 import "./fetch";
 import "./helper";
 import "./parcel";
+import "./viewers";
 
 // The states of the model of the screen.
 pub const NO_MODEL: i32 = 0;
@@ -47,20 +48,6 @@ const CLOSE: i32 = 6;
 
 const HALT: i32 = 7;
 
-// If the phone has the files of the model.
-const UNKNOWN: i32 = 0;
-
-pub const HAVE: i32 = 1;
-
-const NONE: i32 = 2;
-
-// The name of the model and a line about it, for the settings.
-pub const MODEL: string = "SmolVLM-256M";
-
-pub const ABOUT: string = "It answers questions about photos. A download of 0.5 GB.";
-
-pub const NOTE_NEEDS: string = "A second model reads pictures. It is a download of 0.5 GB, and it stays on this phone.";
-
 pub const NOTE_COPYING: string = "The app copies the model for pictures.";
 
 pub const NOTE_LOADING: string = "The app loads the model for pictures.";
@@ -93,7 +80,8 @@ pub const PICK_LABEL: string = "Select a photo";
 
 pub const HINT: string = "What is in this picture?";
 
-pub const LIMITS: string = "The model is small. It can be wrong, and it does not read small text.";
+// The line below a conversation when the phone can run a stronger model.
+pub const STRONGER: string = " The settings have a stronger model.";
 
 // The most tokens of one answer.
 const LIMIT: i32 = 256;
@@ -107,25 +95,36 @@ const PREVIEW: i32 = 640;
 // files of the other model also.
 const PREFIX: string = "picture-";
 
-// What the screen takes from the system: its downloads, the worker of the
-// model of a directory, and the picker of photos. The picker gives its
-// photo later, as the message `Show`.
-pub struct System { fetch: fetch.Fetch, model: (string) => own session.Session, files: install.Manifest, pick: () => boolean }
-
-pub function system(f: fetch.Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start_viewer(dir), files: viewer(), pick: (): boolean => false };
+// The line about the model `v` on a phone with no model for pictures.
+pub function needs_note(v: viewers.Viewer): string {
+  return "A second model reads pictures. It is a download of " + v.download + ", and it stays on this phone.";
 }
 
-// `dir` is the private directory of the files of the model. `file` is the PNG or JPEG file of the
+// What the screen takes from the system: its downloads, the worker of the
+// model of a directory, the files of a model, and the picker of photos.
+// The picker gives its photo later, as the message `Show`.
+pub struct System { fetch: fetch.Fetch, model: (string) => own session.Session, files: (viewers.Viewer) => install.Manifest, pick: () => boolean }
+
+pub function system(f: fetch.Fetch): System {
+  return System { fetch: f, model: (dir: string): own session.Session => session.start_viewer(dir), files: (v: viewers.Viewer): install.Manifest => v.files, pick: (): boolean => false };
+}
+
+// `dir` is the private directory of the small model, and `memory` is the
+// memory of the phone in kilobytes, or -1. `file` is the PNG or JPEG file of the
 // picture, and `shape` is the picture for the screen. `question` and
 // `answer` are the turn that the model answers now, or "".
 pub struct State {
   open: boolean,
   phase: i32,
-  // `HAVE` when the phone has the files of the model.
-  have: i32,
+  // The names of the models on the phone, the smallest first, and the one
+  // that reads the pictures. They are correct when `counted` is true.
+  have: string[],
+  mine: string,
+  counted: boolean,
   note: string,
   dir: string,
+  shared: string,
+  memory: i64,
   file: u8[],
   // The number of the picture, which names its pixels for the screen.
   number: i32,
@@ -138,7 +137,9 @@ pub struct State {
   question: string,
   answer: string,
   want: i32,
-  // True for a download on Wi-Fi only.
+  // The model that the person asked for, and true for a download on Wi-Fi
+  // only.
+  getting: string,
   wifi: boolean,
   model: Option[session.Session],
   parcel: parcel.Parcel,
@@ -154,48 +155,21 @@ pub struct State {
 
 // `Show` has the bytes of the file of a picture. `Unread` has the reason
 // that a file is not on the screen.
-pub enum Msg { Open, Show(u8[]), Unread(string), Draft(string), Ask, Stop, Load, Download(boolean), Pick, Close, Halt, Drop }
+pub enum Msg { Open, Show(u8[]), Unread(string), Draft(string), Ask, Stop, Load, Download(string, boolean), Use(string), Pick, Close, Halt, Drop(string) }
 
-// The screen of a phone with the private directory `dir`, or "", and the
-// directory of the downloads `shared`.
-pub function start(dir: string, shared: string): State {
-  let p = parcel.find(MODEL, dir, shared, PREFIX, NOTE_COPYING);
-  return State { open: false, phase: phase_of(p), have: UNKNOWN, note: p.note, dir: dir, file: [], number: 0, shape: None, drawing: None, draft: "", turns: [], skip: 0, question: "", answer: "", want: NOTHING, wifi: p.wifi, model: None, parcel: p, since: 0i64, first: 0i64, last: 0i64, tokens: 0, figures: "" };
+// The way of the model `v` to the phone.
+function parcel_of(v: viewers.Viewer, dir: string, shared: string): parcel.Parcel {
+  return parcel.find(v.name, v.home(dir), shared, PREFIX, NOTE_COPYING);
 }
 
-function file(name: string, size: i64, sha256: string): install.File {
-  return install.File { name: name, size: size, sha256: sha256 };
-}
-
-// SmolVLM-256M-Instruct, as examples/ai/checkpoints/manifest.tsv pins it.
-pub function viewer(): install.Manifest {
-  return install.Manifest {
-    model: "HuggingFaceTB/SmolVLM-256M-Instruct",
-    revision: "d039ab0d4b9311b617e8ffec1d06c8464364aeb3",
-    licence: "Apache-2.0",
-    files: [
-      file("config.json", 7353i64, "b70fb4bfde88df9eeebc9d8ff523733b8bf70d6c9b06c610325960e06ae9db52"),
-      file("generation_config.json", 136i64, "067a2a54e5f87162ecac6e0e911cc4665fc8f7f3324794ecbac0f76badb56636"),
-      file("tokenizer.json", 3548256i64, "5ece781dc8d2b2f3e2f289ca0ae50b17cfc27dd27bfe7971bb8241e0b964331a"),
-      file("model.safetensors", 513028808i64, "74dea5904032e5ae99a2e0eef5179e6ac0f1dedc3ab0c7c2a5d4d387c843203e"),
-    ],
-  };
-}
-
-// The checkpoint of examples/ai/testdata/tiny-viewer, which has random
-// weights. The tests use it.
-pub function fixture(): install.Manifest {
-  return install.Manifest {
-    model: "examples/ai/testdata/tiny-viewer",
-    revision: "",
-    licence: "",
-    files: [
-      file("config.json", 833i64, "0114892b9e9b4c12d152caeb97fa6677fb78cb64c423bd7256a3223f60cf6b83"),
-      file("generation_config.json", 47i64, "4d27a241e52033d4443c220e53f2dc5bd4f8f2c4dd08d326a93628319df85367"),
-      file("tokenizer.json", 21446i64, "c2a674b855e1f79c1cb32137840e7a042c5f2d9e2428ea1b272a9bf82e39c38e"),
-      file("model.safetensors", 163760i64, "2897ca6907a4b5038357a6e03aae8df66738439b40cebbc35e95d5679b95aa74"),
-    ],
-  };
+// The screen of a phone with the private directory `dir`, or "", the
+// directory of the downloads `shared`, and `memory` kilobytes of memory.
+pub function start(dir: string, shared: string, memory: i64): State {
+  let p = parcel_of(viewers.small(), dir, shared);
+  if (p.phase == parcel.IDLE) {
+    p = parcel_of(viewers.large(), dir, shared);
+  }
+  return State { open: false, phase: phase_of(p), have: [], mine: "", counted: false, note: p.note, dir: dir, shared: shared, memory: memory, file: [], number: 0, shape: None, drawing: None, draft: "", turns: [], skip: 0, question: "", answer: "", want: NOTHING, getting: "", wifi: p.wifi, model: None, parcel: p, since: 0i64, first: 0i64, last: 0i64, tokens: 0, figures: "" };
 }
 
 // The state of a screen with no model for the state of the parcel `p`.
@@ -235,13 +209,15 @@ function shown(own s: State, bytes: u8[]): State {
   return if (next.phase == READY) { State { ...next, note: NOTE_READY } } else { next };
 }
 
-// Deletes the files of the model, unless it is in use or comes now.
-function dropped(own s: State): State {
-  if (s.dir == "" || s.phase != NO_MODEL) {
+// Deletes the files of the model `name`, unless a worker has them or they
+// come now.
+function dropped(own s: State, name: string): State {
+  let home = viewers.named(name).home(s.dir);
+  if (home == "" || s.model.is_some() || s.parcel.phase != parcel.IDLE && s.parcel.name == name) {
     return s;
   }
-  let _ = remove_dir_all(s.dir);
-  return State { ...s, have: UNKNOWN, note: "" };
+  let _ = remove_dir_all(home);
+  return State { ...s, counted: false, note: "" };
 }
 
 pub function update(own s: State, msg: Msg): own State {
@@ -267,17 +243,21 @@ pub function update(own s: State, msg: Msg): own State {
     Load => {
       return State { ...s, want: FIND };
     },
-    Download(wifi) => {
-      return if (s.phase == NO_MODEL) { State { ...s, wifi: wifi, want: DOWNLOAD } } else { s };
+    Download(name, wifi) => {
+      return if (s.parcel.phase == parcel.IDLE) { State { ...s, getting: name, wifi: wifi, want: DOWNLOAD } } else { s };
+    },
+    Use(name) => {
+      let _ = viewers.select(s.dir, name);
+      return State { ...s, counted: false };
     },
     Pick => {
       return State { ...s, want: PICK };
     },
     Halt => {
-      return if (s.phase == DOWNLOADING) { State { ...s, want: HALT } } else { s };
+      return if (s.parcel.phase == parcel.DOWNLOADING) { State { ...s, want: HALT } } else { s };
     },
-    Drop => {
-      return dropped(s);
+    Drop(name) => {
+      return dropped(s, name);
     },
     Close => {
       return State { ...s, open: false, want: CLOSE };
@@ -324,37 +304,65 @@ function without_model(own s: State, phase: i32, note: string): State {
   return State { ...s, model: None, phase: phase, note: note };
 }
 
-// Starts the worker of the model when its files are on the phone.
+// Starts the worker of the model when its files are on the phone. A model
+// that comes does not stop the work of a model that is there.
 function find(own s: State, sys: System): State {
-  if (s.model.is_some() || s.parcel.phase != parcel.IDLE) {
+  if (s.model.is_some()) {
     return s;
   }
-  if (s.dir == "" || !sys.files.adopt(s.dir)) {
-    return State { ...s, phase: NO_MODEL, note: NOTE_NEEDS };
+  let at = counted(s, sys);
+  let v = viewers.named(at.mine);
+  let files = sys.files;
+  if (at.mine == "" || !files(v).adopt(v.home(at.dir))) {
+    let note = if (at.parcel.phase == parcel.IDLE) { needs_note(viewers.advised(at.memory)) } else { at.parcel.note };
+    let phase = phase_of(at.parcel);
+    return State { ...at, phase: phase, note: note };
   }
   let model = sys.model;
-  return State { ...s, phase: LOADING, note: NOTE_LOADING, model: Some(model(s.dir).check()) };
+  return State { ...at, phase: LOADING, note: NOTE_LOADING, model: Some(model(v.home(at.dir)).check()) };
 }
 
-// Does the next step of the download or of the copy.
+// True when the screen shows the download or the copy, because it has no
+// model.
+function waits(s: State): boolean {
+  return s.phase == NO_MODEL || s.phase == DOWNLOADING || s.phase == COPYING;
+}
+
+// The state after a step of its parcel. A screen with no model shows the
+// state of the parcel.
+function stepped(own s: State): State {
+  if (!waits(s)) {
+    return s;
+  }
+  let phase = phase_of(s.parcel);
+  let note = s.parcel.note;
+  return State { ...s, phase: phase, note: note };
+}
+
+// Does the next step of the download or of the copy. The model that came
+// then reads the pictures.
 function take_parcel(own s: State, sys: System): State {
   if (s.parcel.phase == parcel.IDLE) {
     return s;
   }
-  let p = s.parcel.step(sys.fetch, sys.files);
-  let phase = phase_of(p);
-  let note = p.note;
-  let next = State { ...s, parcel: p, phase: phase, note: note };
-  if (next.phase != NO_MODEL) {
+  let files = sys.files;
+  let v = viewers.named(s.parcel.name);
+  let p = s.parcel.step(sys.fetch, files(v));
+  let next = stepped(State { ...s, parcel: p });
+  if (next.parcel.phase != parcel.IDLE) {
     return next;
   }
-  let at = State { ...next, have: UNKNOWN };
-  return if (at.note == "" && at.open) { find(at, sys) } else { at };
+  if (next.parcel.note == "") {
+    let _ = viewers.select(next.dir, v.name);
+  }
+  let at = State { ...next, counted: false };
+  return if (at.note == "" && at.open && waits(at)) { find(at, sys) } else { at };
 }
 
 // Asks the model the question of `s`, after the turns that it reads.
 function ask(own s: State): State {
-  let prompt = picture.asked(s.turns.drop(s.skip), s.question);
+  let asked = viewers.named(s.mine).asked;
+  let prompt = asked(s.turns.drop(s.skip), s.question);
   let model = match (s.model) {
     Some(m) => Some(m.look(s.file, prompt, LIMIT, sample.greedy())),
     None => None,
@@ -370,16 +378,14 @@ function did(own s: State, sys: System): State {
     return find(at, sys);
   }
   if (want == DOWNLOAD) {
-    let p = at.parcel.begin(sys.fetch, sys.files, at.wifi);
-    let phase = phase_of(p);
-    let note = p.note;
-    return State { ...at, parcel: p, phase: phase, note: note };
+    let v = viewers.named(at.getting);
+    let files = sys.files;
+    let p = parcel_of(v, at.dir, at.shared).begin(sys.fetch, files(v), (name: string): string => v.address(name), at.wifi);
+    return stepped(State { ...at, parcel: p });
   }
   if (want == HALT) {
     let p = at.parcel.halt(sys.fetch);
-    let phase = phase_of(p);
-    let note = p.note;
-    return State { ...at, parcel: p, phase: phase, note: note };
+    return stepped(State { ...at, parcel: p });
   }
   if (want == ASK && at.phase == READY) {
     let question = if (at.draft.trim() == "") { HINT } else { at.draft.trim() };
@@ -398,9 +404,9 @@ function did(own s: State, sys: System): State {
 // The state after the person closed the screen. The model gives its memory
 // back, and a download or a copy continues.
 function left(own s: State): State {
-  let phase = if (s.phase == DOWNLOADING || s.phase == COPYING) { s.phase } else { NO_MODEL };
-  let note = s.note;
-  let at = without_model(s, phase, if (phase == NO_MODEL) { "" } else { note });
+  let phase = phase_of(s.parcel);
+  let note = if (phase == NO_MODEL) { "" } else { s.parcel.note };
+  let at = without_model(s, phase, note);
   return State { ...at, file: [], shape: None, turns: [], skip: 0, question: "", answer: "", figures: "", draft: "" };
 }
 
@@ -486,12 +492,15 @@ pub function effects(own s: State, sys: System): own State {
   return counted(take_shape(take_events(take_parcel(did(s, sys), sys))), sys);
 }
 
-// Finds out if the phone has the files of the model, when that can be new.
+// Finds out which models the phone has, when that can be new.
 function counted(own s: State, sys: System): State {
-  if (s.have != UNKNOWN) {
+  if (s.counted) {
     return s;
   }
-  return State { ...s, have: if (sys.files.installed(s.dir)) { HAVE } else { NONE } };
+  let files = sys.files;
+  let dir = s.dir;
+  let have = viewers.all().filter((v: viewers.Viewer): boolean => dir != "" && files(v).installed(v.home(dir))).map((v: viewers.Viewer): string => v.name);
+  return State { ...s, mine: viewers.current(dir, have), have: have, counted: true };
 }
 
 // Ends the worker of the model when the app closes.
@@ -499,10 +508,11 @@ pub function closed(own s: State): own State {
   return without_model(s, STOPPED, NOTE_GONE);
 }
 
-function said_el[M](question: string, answer: string): ui.El[M][] {
+// A turn. `write` makes the element of the answer.
+function said_el[M](question: string, answer: string, number: i32, write: (string, i32) => ui.El[M]): ui.El[M][] {
   let bubble: ui.El[M] = ui.column([ui.text(question).sized(16.0).wrapped()]).padding_xy(16.0, 10.0).background(ui.TRACK).rounded(20.0);
   let out: ui.El[M][] = [ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.END).grow(1.0)])];
-  return if (answer == "") { out } else { out.append(ui.text(answer).sized(16.0).wrapped()) };
+  return if (answer == "") { out } else { out.append(write(answer, number)) };
 }
 
 // The picture, in the width of the screen and in at most 260 dp of height.
@@ -519,7 +529,8 @@ function shape_el[M](s: State, screen: ui.Screen): ui.El[M][] {
 // The buttons of the bottom row for the state of the model.
 function entry[M](s: State, say: (Msg) => M): ui.El[M][] {
   if (s.phase == NO_MODEL) {
-    return [ui.button("Download on Wi-Fi", say(Download(true))), ui.text_button("Any network", say(Download(false)))];
+    let name = viewers.advised(s.memory).name;
+    return [ui.button("Download on Wi-Fi", say(Download(name, true))), ui.text_button("Any network", say(Download(name, false)))];
   }
   if (s.phase == DOWNLOADING) {
     return [ui.outlined_button(fetch.STOP_LABEL, say(Halt))];
@@ -534,19 +545,26 @@ function entry[M](s: State, say: (Msg) => M): ui.El[M][] {
   return [ui.field("picture prompt", s.draft, HINT).on_edit((text: string): M => say(Draft(text))).on_submit(say(Ask)), act];
 }
 
+// The line about the limits of the model that answers.
+function limits_of(s: State): string {
+  let best = viewers.advised(s.memory).name;
+  let v = viewers.named(if (s.mine == "") { best } else { s.mine });
+  return if (s.have.contains(best) || s.mine == "" || s.parcel.phase != parcel.IDLE) { v.limits } else { v.limits + STRONGER };
+}
+
 // The screen. `say` makes the message of the page for a message of the
-// screen.
-pub function view[M](s: State, screen: ui.Screen, say: (Msg) => M): ui.El[M] {
+// screen. `write` makes the element of the answer with a number.
+pub function view[M](s: State, screen: ui.Screen, say: (Msg) => M, write: (string, i32) => ui.El[M]): ui.El[M] {
   let head: ui.El[M][] = [ui.text(TITLE).sized(20.0).weighted(700), ui.space()];
   if (s.file.len() > 0) {
     head = head.append(ui.text_button(PICK_LABEL, say(Pick)));
   }
   let rows: ui.El[M][] = shape_el[M](s, screen);
-  for t in s.turns {
-    rows = rows.concat(said_el[M](t.question, t.answer));
+  for i in 0..s.turns.len() {
+    rows = rows.concat(said_el[M](s.turns[i].question, s.turns[i].answer, i, write));
   }
   if (s.question != "") {
-    rows = rows.concat(said_el[M](s.question, s.answer));
+    rows = rows.concat(said_el[M](s.question, s.answer, s.turns.len(), write));
   }
   if (s.figures != "") {
     rows = rows.append(ui.text(s.figures).sized(11.0).colored(ui.MUTED).wrapped());
@@ -557,7 +575,7 @@ pub function view[M](s: State, screen: ui.Screen, say: (Msg) => M): ui.El[M] {
       ui.text(s.note).sized(12.0).colored(ui.MUTED).wrapped(),
       ui.column(rows).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("picture talk").tall(),
       ui.row(entry(s, say)).spaced(12.0).aligned(ui.CENTER),
-      ui.text(LIMITS).sized(12.0).colored(ui.MUTED).wrapped(),
+      ui.text(limits_of(s)).sized(12.0).colored(ui.MUTED).wrapped(),
     ],
   ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }

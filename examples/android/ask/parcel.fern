@@ -39,14 +39,19 @@ pub function (p: Parcel) wait_ms(): i32 {
   return if (p.phase == COPYING) { 30 } else if (p.phase == DOWNLOADING) { 500 } else { -1 };
 }
 
+// The address of the file `name` in the repository of `files`.
+pub function address_of(files: install.Manifest, name: string): string {
+  return "https://huggingface.co/" + files.model + "/resolve/" + files.revision + "/" + name;
+}
+
 // Starts the download of `files`, on Wi-Fi only when `wifi` is true.
-pub function (own p: Parcel) begin(f: fetch.Fetch, files: install.Manifest, wifi: boolean): Parcel {
+// `address` gives the address of the file with a name.
+pub function (own p: Parcel) begin(f: fetch.Fetch, files: install.Manifest, address: (string) => string, wifi: boolean): Parcel {
   if (p.phase != IDLE) {
     return p;
   }
-  let from = "https://huggingface.co/" + files.model + "/resolve/" + files.revision + "/";
   let prefix = p.prefix;
-  let items = files.files.map((file: install.File): fetch.Item => fetch.Item { address: from + file.name, name: prefix + file.name });
+  let items = files.files.map((file: install.File): fetch.Item => fetch.Item { address: address(file.name), name: prefix + file.name });
   match (fetch.begin(f, p.shared, items, fetch.size_of(files), wifi)) {
     Ok(ids) => {
       let now = clock.monotonic_nanos();

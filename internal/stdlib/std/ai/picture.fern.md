@@ -180,7 +180,8 @@ impl error.Error for Error {}
 
 impl cmp.Display for Error {}
 
-function checked[T](r: Result[T, tensor.Error]): Result[T, Error] {
+// `r` with the error of a kernel as an error of this module.
+pub function checked[T](r: Result[T, tensor.Error]): Result[T, Error] {
   match (r) {
     Ok(v) => {
       return Ok(v);
@@ -216,7 +217,8 @@ pub function (c: Config) tokens(): i32 {
   return side * side;
 }
 
-function whole(o: json.JsonObject, name: string): Result[i32, Error] {
+// The field `name` of `o` as a whole number of 1 or more.
+pub function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   let Some(json.JNumber(text)) = o.get(name) else {
     return Err(BadField(name));
   };
@@ -230,7 +232,7 @@ function whole(o: json.JsonObject, name: string): Result[i32, Error] {
 }
 
 // The field `name` must be the string `want`.
-function text_is(o: json.JsonObject, name: string, want: string): Result[void, Error] {
+pub function text_is(o: json.JsonObject, name: string, want: string): Result[void, Error] {
   match (o.get(name)) {
     Some(json.JString(got)) => {
       if (got == want) {
@@ -244,7 +246,8 @@ function text_is(o: json.JsonObject, name: string, want: string): Result[void, E
   }
 }
 
-function part(o: json.JsonObject, name: string): Result[json.JsonObject, Error] {
+// The object in the field `name` of `o`.
+pub function part(o: json.JsonObject, name: string): Result[json.JsonObject, Error] {
   let Some(json.JObject(inner)) = o.get(name) else {
     return Err(BadField(name));
   };
@@ -327,7 +330,8 @@ pub struct Layer { norm_in: Dense, q: Dense, k: Dense, v: Dense, o: Dense, norm_
 // of the connector.
 pub struct Model { config: Config, patch: Dense, places: f32[], layers: Layer[], norm: Dense, join: tensor.Tensor }
 
-function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32): Result[tensor.Tensor, Error] {
+// The tensor `name` of `all`, which must have `rows` rows of `cols` values.
+pub function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32): Result[tensor.Tensor, Error] {
   let Some(found) = all.find(name) else {
     return Err(MissingTensor(name));
   };
@@ -337,7 +341,8 @@ function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32): R
   return Ok(found);
 }
 
-function vector(all: safetensors.Tensors, name: string, count: i32): Result[f32[], Error] {
+// The `count` values of the tensor `name` of `all`.
+pub function vector(all: safetensors.Tensors, name: string, count: i32): Result[f32[], Error] {
   let Some(found) = all.find(name) else {
     return Err(MissingTensor(name));
   };
@@ -348,13 +353,13 @@ function vector(all: safetensors.Tensors, name: string, count: i32): Result[f32[
 }
 
 // The matrix `at + "weight"` with the vector `at + "bias"`.
-function dense(all: safetensors.Tensors, at: string, rows: i32, cols: i32): Result[Dense, Error] {
+pub function dense(all: safetensors.Tensors, at: string, rows: i32, cols: i32): Result[Dense, Error] {
   return Ok(Dense { w: matrix(all, at + "weight", rows, cols)?, bias: vector(all, at + "bias", rows)? });
 }
 
 // The gain and the bias of the layer norm with the names from `at`. The
 // gain is a matrix of one row.
-function norm(all: safetensors.Tensors, at: string, count: i32): Result[Dense, Error] {
+pub function norm(all: safetensors.Tensors, at: string, count: i32): Result[Dense, Error] {
   let gain = vector(all, at + "weight", count)?;
   return Ok(Dense { w: tensor.of([1, count], gain), bias: vector(all, at + "bias", count)? });
 }
@@ -412,6 +417,35 @@ pub function model(c: Config, all: safetensors.Tensors): Result[Model, Error] {
 // `first[i]`, each times its weight from `weights[i * width]`.
 struct Taps { first: i32[], width: i32, weights: f32[] }
 
+// The filter that makes a pixel from the pixels near it. `Lanczos` has 3
+// lobes. `Cubic` is the cubic convolution with -0.5 for its free number.
+pub enum Filter { Lanczos, Cubic }
+
+function (f: Filter) reach(): f64 {
+  return match (f) {
+    Lanczos => 3.0,
+    Cubic => 2.0,
+  };
+}
+
+// The weight of a pixel at the distance `x`.
+function (f: Filter) weight(x: f64): f64 {
+  return match (f) {
+    Lanczos => lanczos(x),
+    Cubic => cubic(x.abs()),
+  };
+}
+
+function cubic(d: f64): f64 {
+  if (d < 1.0) {
+    return (1.5 * d - 2.5) * d * d + 1.0;
+  }
+  if (d < 2.0) {
+    return ((-0.5 * d + 2.5) * d - 4.0) * d + 2.0;
+  }
+  return 0.0;
+}
+
 // The Lanczos filter with 3 lobes at the distance `x`.
 function lanczos(x: f64): f64 {
   let d = x.abs();
@@ -427,10 +461,10 @@ function lanczos(x: f64): f64 {
 
 // A smaller result reads more pixels for each of its pixels, so that it
 // has the mean of all the pixels that it covers.
-function taps(from: i32, to: i32): Taps {
+function taps(from: i32, to: i32, f: Filter): Taps {
   let scale = from as f64 / (to as f64);
   let wide = scale.max(1.0);
-  let support = 3.0 * wide;
+  let support = f.reach() * wide;
   let width = (2.0 * support) as i32 + 2;
   let first = __alloc_i32(to);
   let weights = __alloc_f32(to * width);
@@ -440,11 +474,11 @@ function taps(from: i32, to: i32): Taps {
     let high = ((center + support + 0.5) as i32).min(from);
     let sum = 0.0;
     for x in low..high {
-      sum += lanczos((x as f64 - center + 0.5) / wide);
+      sum += f.weight((x as f64 - center + 0.5) / wide);
     }
     first = first.with(i, low);
     for x in low..high {
-      weights = weights.with(i * width + x - low, (lanczos((x as f64 - center + 0.5) / wide) / sum) as f32);
+      weights = weights.with(i * width + x - low, (f.weight((x as f64 - center + 0.5) / wide) / sum) as f32);
     }
   }
   return Taps { first: first, width: width, weights: weights };
@@ -462,8 +496,8 @@ function byte_of(x: f32): u8 {
 
 // The picture `rgb` of `width` by `height` pixels with `to` pixels in
 // each row.
-function across(rgb: [u8], width: i32, height: i32, to: i32): u8[] {
-  let t = taps(width, to);
+function across(rgb: [u8], width: i32, height: i32, to: i32, f: Filter): u8[] {
+  let t = taps(width, to, f);
   let out = __alloc_u8(height * to * 3);
   for y in 0..height {
     for i in 0..to {
@@ -482,8 +516,8 @@ function across(rgb: [u8], width: i32, height: i32, to: i32): u8[] {
 }
 
 // The picture `rgb` of `width` by `height` pixels with `to` rows.
-function down(rgb: [u8], width: i32, height: i32, to: i32): u8[] {
-  let t = taps(height, to);
+function down(rgb: [u8], width: i32, height: i32, to: i32, f: Filter): u8[] {
+  let t = taps(height, to, f);
   let out = __alloc_u8(to * width * 3);
   let sums = __alloc_f32(width * 3);
   for i in 0..to {
@@ -505,18 +539,24 @@ function down(rgb: [u8], width: i32, height: i32, to: i32): u8[] {
   return out;
 }
 
-// The picture `rgb` of `width` by `height` pixels as a square of `side`
-// pixels on each side, which `rows` reads. `rgb` has three bytes for each
-// pixel. The shape of the picture is not kept: the encoder reads a square.
-pub function sized(width: i32, height: i32, rgb: [u8], side: i32): Result[u8[], Error] {
-  if (width <= 0 || height <= 0 || side <= 0 || rgb.len() / 3 / width != height || rgb.len() != width * height * 3) {
+// The picture `rgb` of `width` by `height` pixels with `wide` by `high`
+// pixels, through the filter `f`. `rgb` has three bytes for each pixel.
+pub function resized(width: i32, height: i32, rgb: [u8], wide: i32, high: i32, f: Filter): Result[u8[], Error] {
+  if (width <= 0 || height <= 0 || wide <= 0 || high <= 0 || rgb.len() / 3 / width != height || rgb.len() != width * height * 3) {
     return Err(BadPicture);
   }
-  let narrow = if (width == side) { across_none(rgb) } else { across(rgb, width, height, side) };
-  if (height == side) {
+  let narrow = if (width == wide) { across_none(rgb) } else { across(rgb, width, height, wide, f) };
+  if (height == high) {
     return Ok(narrow);
   }
-  return Ok(down(narrow, side, height, side));
+  return Ok(down(narrow, wide, height, high, f));
+}
+
+// The picture `rgb` of `width` by `height` pixels as a square of `side`
+// pixels on each side, which `rows` reads. The shape of the picture is not
+// kept: the encoder reads a square.
+pub function sized(width: i32, height: i32, rgb: [u8], side: i32): Result[u8[], Error] {
+  return resized(width, height, rgb, side, side, Lanczos);
 }
 
 function across_none(rgb: [u8]): u8[] {
@@ -527,7 +567,7 @@ function across_none(rgb: [u8]): u8[] {
 
 ### `files`
 
-A camera can hold its sensor on its side, and it then writes the EXIF orientation of the picture to the file. `sized` gives a square, and it works on each direction alone. Thus a turn of the square gives the same picture as a turn of the file before `sized`.
+A camera can hold its sensor on its side, and it then writes the EXIF orientation of the picture to the file. `resized` works on each direction alone. Thus a turn after it gives the same picture as a turn before it, and the small picture is faster to turn.
 
 ```fern
 <<files>>=
@@ -544,38 +584,43 @@ function opaque(rgba: [u8], count: i32): u8[] {
 }
 
 // The column and the row of the pixel that goes to the column `x` and the
-// row `y`, when a square with the EXIF orientation `o` becomes upright.
-// `last` is the largest column.
-function origin(o: i32, x: i32, y: i32, last: i32): (i32, i32) {
+// row `y`, when a picture with the EXIF orientation `o` becomes upright.
+// `right` is the largest column of the picture, and `low` is its largest
+// row.
+function origin(o: i32, x: i32, y: i32, right: i32, low: i32): (i32, i32) {
   return match (o) {
-    2 => (last - x, y),
-    3 => (last - x, last - y),
-    4 => (x, last - y),
+    2 => (right - x, y),
+    3 => (right - x, low - y),
+    4 => (x, low - y),
     5 => (y, x),
-    6 => (y, last - x),
-    7 => (last - y, last - x),
-    8 => (last - y, x),
+    6 => (y, low - x),
+    7 => (right - y, low - x),
+    8 => (right - y, x),
     _ => (x, y),
   };
 }
 
-// The square `rgb` of `side` pixels on each side, upright: `o` is the
-// EXIF orientation of its file, a number from 1 to 8. A different number
-// and a wrong number of bytes give the same pixels.
-pub function upright(rgb: [u8], side: i32, o: i32): u8[] {
+// The picture `rgb` of `width` by `height` pixels, upright: `o` is the
+// EXIF orientation of its file, a number from 1 to 8. From 5, the result
+// has `height` by `width` pixels. A different number gives the same
+// pixels.
+pub function upright(rgb: [u8], width: i32, height: i32, o: i32): Result[u8[], Error] {
+  if (width <= 0 || height <= 0 || rgb.len() / 3 / width != height || rgb.len() != width * height * 3) {
+    return Err(BadPicture);
+  }
   let out = __alloc_u8(rgb.len());
-  let turns = o >= 2 && o <= 8 && rgb.len() == side * side * 3;
-  for y in 0..side {
-    for x in 0..side {
-      let (col, row) = if (turns) { origin(o, x, y, side - 1) } else { (x, y) };
-      let from = (row * side + col) * 3;
-      let to = (y * side + x) * 3;
-      if (to + 2 < rgb.len() && from + 2 < rgb.len()) {
-        out = out.with(to, rgb[from]).with(to + 1, rgb[from + 1]).with(to + 2, rgb[from + 2]);
-      }
+  let turns = o >= 5 && o <= 8;
+  let wide = if (turns) { height } else { width };
+  let high = if (turns) { width } else { height };
+  for y in 0..high {
+    for x in 0..wide {
+      let (col, row) = origin(o, x, y, width - 1, height - 1);
+      let from = (row * width + col) * 3;
+      let to = (y * wide + x) * 3;
+      out = out.with(to, rgb[from]).with(to + 1, rgb[from + 1]).with(to + 2, rgb[from + 2]);
     }
   }
-  return out;
+  return Ok(out);
 }
 
 // The pixels of a file, 3 bytes for each, and its EXIF orientation.
@@ -602,11 +647,25 @@ function pixels_of(data: [u8]): Result[Pixels, Error] {
   }
 }
 
+// An upright picture of `width` by `height` pixels, three bytes for each
+// pixel.
+pub struct Shaped { width: i32, height: i32, rgb: u8[] }
+
+// The picture of the PNG or JPEG file `data`, upright, through the filter
+// `f`. `size` takes the width and the height of the upright picture of the
+// file, and gives the width and the height of the result.
+pub function shaped(data: [u8], size: (i32, i32) => (i32, i32), f: Filter): Result[Shaped, Error] {
+  let p = pixels_of(data)?;
+  let turns = p.orientation >= 5 && p.orientation <= 8;
+  let (wide, high) = if (turns) { size(p.height, p.width) } else { size(p.width, p.height) };
+  let (w, h) = if (turns) { (high, wide) } else { (wide, high) };
+  return Ok(Shaped { width: wide, height: high, rgb: upright(resized(p.width, p.height, p.rgb, w, h, f)?, w, h, p.orientation)? });
+}
+
 // The picture of the PNG or JPEG file `data` as an upright square of
 // `side` pixels on each side, which `rows` reads.
 pub function square(data: [u8], side: i32): Result[u8[], Error] {
-  let p = pixels_of(data)?;
-  return Ok(upright(sized(p.width, p.height, p.rgb, side)?, side, p.orientation));
+  return Ok(shaped(data, (_: i32, _: i32): (i32, i32) => (side, side), Lanczos)?.rgb);
 }
 
 // A small upright picture for a screen: 4 bytes for each pixel, red,
@@ -616,46 +675,19 @@ pub struct Preview { width: i32, height: i32, rgba: u8[] }
 // The picture of the PNG or JPEG file `data` with its shape kept. Its
 // longer side has `side` pixels.
 pub function preview(data: [u8], side: i32): Result[Preview, Error] {
-  let p = pixels_of(data)?;
-  let rgb = upright(sized(p.width, p.height, p.rgb, side)?, side, p.orientation);
-  let turned = p.orientation >= 5;
-  let (w, h) = if (turned) { (p.height, p.width) } else { (p.width, p.height) };
-  let long = if (w > h) { w } else { h };
-  let width = part_of(side, w, long);
-  let height = part_of(side, h, long);
-  let out = __alloc_u8(width * height * 4);
-  for y in 0..height {
-    for x in 0..width {
-      let to = (y * width + x) * 4;
-      // One of the two sides has all its pixels, so one pair of pixels
-      // is between the two that make the new one.
-      let (x0, x1, part) = between(x, width, side);
-      let (y0, y1, down) = between(y, height, side);
-      let share = part + down;
-      for c in 0..3 {
-        let a = rgb[(y0 * side + x0) * 3 + c] as f64;
-        let b = rgb[(y1 * side + x1) * 3 + c] as f64;
-        out = out.with(to + c, ((a + (b - a) * share + 0.5) as i32) as u8);
-      }
-      out = out.with(to + 3, 255u8);
-    }
+  let p = shaped(data, (w: i32, h: i32): (i32, i32) => (part_of(side, w, w.max(h)), part_of(side, h, w.max(h))), Lanczos)?;
+  let count = p.width * p.height;
+  let out = __alloc_u8(count * 4);
+  for i in 0..count {
+    out = out.with(i * 4, p.rgb[i * 3]).with(i * 4 + 1, p.rgb[i * 3 + 1]).with(i * 4 + 2, p.rgb[i * 3 + 2]).with(i * 4 + 3, 255u8);
   }
-  return Ok(Preview { width: width, height: height, rgba: out });
+  return Ok(Preview { width: p.width, height: p.height, rgba: out });
 }
 
 // `side` times `part` divided by `all`, and 1 at least.
 function part_of(side: i32, part: i32, all: i32): i32 {
   let n = (side as i64 * (part as i64) / (all as i64)) as i32;
   return if (n < 1) { 1 } else { n };
-}
-
-// The two of `side` pixels that the pixel `at` of `count` is between, and
-// the share of the second one. With `count` equal to `side`, the share is 0.
-function between(at: i32, count: i32, side: i32): (i32, i32, f64) {
-  let place = (at as f64 + 0.5) * (side as f64) / (count as f64) - 0.5;
-  let first = place as i32;
-  let next = if (first + 1 < side) { first + 1 } else { first };
-  return if (count == side) { (at, at, 0.0) } else { (first, next, place - first as f64) };
 }
 ```
 
@@ -705,7 +737,8 @@ function (m: Model) placed(rgb: [u8]): Result[f32[], Error] {
 
 ```fern
 <<blocks>>=
-function normed(x: [f32], width: i32, n: Dense, eps: f32): Result[f32[], Error] {
+// The rows `x` of `width` values after the layer norm `n`.
+pub function normed(x: [f32], width: i32, n: Dense, eps: f32): Result[f32[], Error] {
   return checked(tensor.layer_norm(x, width, n.w.data, n.bias, eps));
 }
 
@@ -801,7 +834,8 @@ pub const PLACE: string = "<image>";
 // A question about the picture and the answer of the model.
 pub struct Turn { question: string, answer: string }
 
-function plain(text: string): string {
+// `text` with each `PLACE` as a word.
+pub function plain(text: string): string {
   return text.replace(PLACE, "image");
 }
 

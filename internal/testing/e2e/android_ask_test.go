@@ -28,11 +28,11 @@ func TestAndroidAskPage(t *testing.T) {
 	}
 }
 
-// pictures_test.fern runs the screen for pictures with the small checkpoint
-// of a model that reads a picture.
+// pictures_test.fern runs the screen for pictures with the small checkpoints
+// of two models that read a picture.
 func TestAndroidAskPictures(t *testing.T) {
-	out := askProgram(t, "pictures_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"))
-	if !bytes.Contains(out, []byte("# pass 8\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	out := askProgram(t, "pictures_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"), e2eharness.RepoPath("examples/ai", "testdata", "tiny-scene"))
+	if !bytes.Contains(out, []byte("# pass 10\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("pictures_test:\n%s", out)
 	}
 }

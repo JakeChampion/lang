@@ -33,6 +33,7 @@ var stdlibModuleReach = map[string]string{
 	"std/ai/picture":                          "",
 	"std/ai/sample":                           "",
 	"std/ai/safetensors":                      "",
+	"std/ai/scene":                            "",
 	"std/ai/session":                          "arena,fs,log,mmio,now,pollable,privileged,proc,reactor,signal,tcp,uring",
 	"std/ai/tensor":                           "",
 	"std/ai/tokenizer":                        "",
