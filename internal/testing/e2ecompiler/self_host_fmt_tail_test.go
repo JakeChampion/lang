@@ -35,6 +35,16 @@ function list(n: i32): i32[] {
   return [n];
 }
 
+function only(v: i32, f: (i32) => bool): Option[i32] { return if f(v) { Some(v) } else { None }; }
+
+function first(v: i32): i32 {
+  let Some(x) = only(v, (n: i32): bool => match n {
+    1 => true,
+    _ => false,
+  }) else { return 0; };
+  return x;
+}
+
 function rest(o: Option[i32]): i32 {
   let Some(a) = o else { return 0; };
 
@@ -77,11 +87,16 @@ function operand(b: u8[]): i32 {
   return unsafe { string_from_bytes_unchecked(b) }.len();
 }
 
+const WORDS: string[] = [
+  "aaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccc", "dddddddddddddddddddd",
+  "eeeeeeeeeeeeeeeeeeee",
+];
+
 function quiet(): () { print("q"); return; }
 
 function main(): i32 {
   let (a, b) = pair(false);
-  return early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8]);
+  return early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8]) + first(1);
 }
 `
 
@@ -122,6 +137,20 @@ function list(n: i32): i32[] {
     _ => {}
   }
   return [n];
+}
+
+function only(v: i32, f: (i32) => bool): Option[i32] {
+  if f(v) { Some(v) } else { None }
+}
+
+function first(v: i32): i32 {
+  let Some(x) = only(v, (n: i32): bool => match n {
+    1 => true,
+    _ => false,
+  }) else {
+    return 0;
+  };
+  x
 }
 
 function rest(o: Option[i32]): i32 {
@@ -185,6 +214,11 @@ function operand(b: u8[]): i32 {
   return (unsafe { string_from_bytes_unchecked(b) }.len());
 }
 
+const WORDS: string[] = [
+  "aaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccc", "dddddddddddddddddddd",
+  "eeeeeeeeeeeeeeeeeeee",
+];
+
 function quiet(): () {
   print("q");
   return;
@@ -192,7 +226,7 @@ function quiet(): () {
 
 function main(): i32 {
   let (a, b) = pair(false);
-  early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8])
+  early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8]) + first(1)
 }
 `
 
@@ -217,8 +251,8 @@ func TestSelfHostFmtTail(t *testing.T) {
 			}
 			run := exec.Command(bin, "-run", path)
 			_ = run.Run()
-			if code := run.ProcessState.ExitCode(); code != 30 {
-				t.Errorf("%s: %s gives %d, want 30", name, filepath.Base(path), code)
+			if code := run.ProcessState.ExitCode(); code != 31 {
+				t.Errorf("%s: %s gives %d, want 31", name, filepath.Base(path), code)
 			}
 		}
 	}

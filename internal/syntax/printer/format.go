@@ -1362,7 +1362,7 @@ func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, af
 	}
 	f.drainLeading(ln, depth)
 	f.indent(depth)
-	f.depth = depth
+	defer f.atDepth(depth)()
 	if m, ok := tail.(*ast.MatchExpr); ok && isLetElseValue(m) {
 		f.formatLetElseValue(m, depth)
 		return
@@ -1436,6 +1436,7 @@ func (f *formatter) formatLetElseValue(m *ast.MatchExpr, depth int) {
 // formatLetElse writes a let-else and the statements after it. With tail, they
 // end the body of a function that gives a value.
 func (f *formatter) formatLetElse(x *ast.Match, depth int, tail bool) {
+	defer f.atDepth(depth)()
 	rest, els := x.Arms[0].Body, x.Arms[len(x.Arms)-1].Body
 	f.b.WriteString("let ")
 	for i, arm := range x.Arms[:len(x.Arms)-1] {
@@ -1576,10 +1577,16 @@ func (f *formatter) formatForEach(fe *ast.ForEach, depth int) {
 	f.formatStmt(fe.Body, depth)
 }
 
-func (f *formatter) formatStmt(s ast.Stmt, depth int) {
+// atDepth sets the depth of a broken list, and gives the function that puts the
+// depth before it back.
+func (f *formatter) atDepth(depth int) func() {
 	prev := f.depth
 	f.depth = depth
-	defer func() { f.depth = prev }()
+	return func() { f.depth = prev }
+}
+
+func (f *formatter) formatStmt(s ast.Stmt, depth int) {
+	defer f.atDepth(depth)()
 	switch x := s.(type) {
 	case *ast.Block:
 		if x.Sugar != nil {
