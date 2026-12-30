@@ -145,6 +145,7 @@ function test_words(): Result[test.TestOutcome, string] {
     test.assert_eq(opened(100)?.next().text, "The second page."),
     test.assert_eq(r.sayings().map((s: pdfbook.Saying): string => f"{s.from}-{s.to} {s.text}").join("|"), "0-15 The first page.|16-33 It has two lines."),
     test.assert_eq(third.sayings().len(), 0),
+    test.assert_eq(r.language, "en-GB"),
   ]));
 }
 

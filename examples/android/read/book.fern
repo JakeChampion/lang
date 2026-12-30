@@ -520,7 +520,23 @@ pub function sentences_of(text: string): (i32, i32)[] {
 // sentence has its range in the text, and `whole` is -1. A block whose
 // words are not only the text of the flow, such as a picture with a
 // text, is one part: `whole` is then the number of its passage.
-pub struct Saying { text: string, range: Range, whole: i32 }
+// `language` is the BCP 47 tag of the language of the first words, or
+// "" for text with no language.
+pub struct Saying { text: string, range: Range, whole: i32, language: string }
+
+// The language of the text at the byte `at` of the block `block` of
+// `f`: the language of the last run of the block that starts at `at`
+// or before it.
+function language_at(f: flow.Flow, block: i32, at: i32): string {
+  let b = f.blocks[block];
+  let out = "";
+  for k in b.from.max(0)..b.to.min(f.runs.len()) {
+    if (k == b.from.max(0) || f.runs[k].from <= at) {
+      out = f.styles[f.runs[k].style].lang;
+    }
+  }
+  return out;
+}
 
 function squeezed(words: string): string {
   return words.replace(" ", "").replace("\n", "").replace("\t", "").replace(SOFT_HYPHEN, "");
@@ -531,13 +547,13 @@ function sayings_of(f: flow.Flow, p: Part, k: i32): Saying[] {
   let text = f.text[p.from.max(0):p.to.max(0)].unwrap_or("");
   let none = page.Place { block: p.block, at: 0 };
   if (squeezed(text) != squeezed(p.passage.text)) {
-    return [Saying { text: p.passage.text, range: Range { from: none, to: none }, whole: k }];
+    return [Saying { text: p.passage.text, range: Range { from: none, to: none }, whole: k, language: language_at(f, p.block, p.from) }];
   }
   let out: Saying[] = [];
   for (a, b) in sentences_of(text) {
     let words = text[a:b].unwrap_or("").replace(SOFT_HYPHEN, "").replace("\n", " ");
     let range = Range { from: page.Place { block: p.block, at: p.from + a }, to: page.Place { block: p.block, at: p.from + b } };
-    out = out.append(Saying { text: words, range: range, whole: -1 });
+    out = out.append(Saying { text: words, range: range, whole: -1, language: language_at(f, p.block, p.from + a) });
   }
   return out;
 }

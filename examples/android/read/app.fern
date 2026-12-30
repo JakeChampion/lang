@@ -139,6 +139,12 @@ function say(ctx: usize, mouth: Option[voice.Voice], words: string): void {
   }
 }
 
+function voice_in(ctx: usize, mouth: Option[voice.Voice], language: string): void {
+  if let Some(v) = mouth {
+    voice.set_language(ctx, v, language);
+  }
+}
+
 function hush(ctx: usize, mouth: Option[voice.Voice]): void {
   if let Some(v) = mouth {
     voice.stop(ctx, v);
@@ -162,6 +168,7 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     browse: (uri: string): void => browse(ctx, uri),
     access: (items: android.AccessItem[]): void => access.publish(ctx, items),
     say: (words: string): void => say(ctx, mouth, words),
+    voice_in: (language: string): void => voice_in(ctx, mouth, language),
     hush: (): void => hush(ctx, mouth),
     show_keyboard: (field: string, action: i32): void => keyboard.show(ctx, field, android.INPUT_TEXT, action),
     hide_keyboard: (): void => keyboard.hide(ctx),

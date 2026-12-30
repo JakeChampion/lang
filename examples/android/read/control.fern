@@ -21,7 +21,8 @@ import "./shelf";
 // one time for each book. `keep` gets the bytes of such a book that the
 // app opened. `browse` shows a link in a different app. `access` gives
 // the items of the screen to an accessibility service. `say` reads a text
-// aloud, and `hush` stops the voice. `show_keyboard` shows the keyboard
+// aloud, and `hush` stops the voice. `voice_in` gives the voice the
+// language of a BCP 47 tag, and "" is the language of the device. `show_keyboard` shows the keyboard
 // of the system for a field with the text that it gets, and with the
 // action key of the number that it gets. `hide_keyboard` hides that
 // keyboard. `set_field` gives that field a
@@ -40,6 +41,7 @@ pub struct Device {
   browse: (string) => void,
   access: (android.AccessItem[]) => void,
   say: (string) => void,
+  voice_in: (string) => void,
   hush: () => void,
   show_keyboard: (string, i32) => void,
   hide_keyboard: () => void,
@@ -167,6 +169,9 @@ pub struct App {
   speaks: boolean,
   // The sentence of the page that the voice reads, or -1.
   aloud: i32,
+  // The language that the voice has: a BCP 47 tag, or "" for the
+  // language of the device.
+  tongue: string,
   // True while the voice waits for the text of the page.
   waits: boolean,
   // The count of the pages with no text that the voice went over in
@@ -216,6 +221,7 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     anchor: None,
     speaks: false,
     aloud: -1,
+    tongue: "",
     waits: false,
     empty: 0,
     problem: "",
@@ -360,8 +366,12 @@ function reading(own a: App, k: i32): App {
     }
     let ps = r.sayings(a.room());
     if (at < ps.len()) {
+      let language = ps[at].language;
+      if (language != a.tongue) {
+        a.dev.voice_in(language);
+      }
       a.dev.say(ps[at].text);
-      return ask(App { ...a, aloud: at, waits: false, empty: 0 });
+      return ask(App { ...a, aloud: at, waits: false, empty: 0, tongue: language });
     }
     let (next, moved) = stepped(a, (own to: doc.Reading): (doc.Reading, boolean) => to.spoken_next());
     if (!moved) {

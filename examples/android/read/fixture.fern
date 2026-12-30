@@ -31,7 +31,7 @@ function stream(content: string): string {
 // in its bottom right corner has an address that no app shows.
 function bodies(): string[] {
   return [
-    "<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R >>",
+    "<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R /Lang (en-GB) >>",
     "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
     leaf_with(200, 300, 7, " /Annots [18 0 R 19 0 R 20 0 R]"),
     leaf(200, 300, 8),

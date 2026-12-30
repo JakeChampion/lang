@@ -63,6 +63,8 @@ struct Held { file: read.Document, fonts: render.Fonts, words: text.Fonts, spare
 pub struct Reading {
   file: read.Document,
   title: string,
+  // The BCP 47 tag of the language of the text, or "".
+  language: string,
   id: string,
   outline: read.Heading[],
   spares: Spare[],
@@ -609,10 +611,11 @@ pub function open(bytes: u8[], spares: Spare[], room: Room, wait: i32): Result[R
     return Err("the file has no page");
   }
   let title = file.info().title;
+  let language = file.language();
   let outline = file.outline();
   let none = render.Picture { width: 0, height: 0, rgba: [] };
   let painter = painter_of(file, spares);
-  let r = Reading { file: file, title: title, id: id, outline: outline, spares: spares, room: room, page: -1, width: 0, height: 0, picture: none, painter: painter, stage: 0, wait: wait, passages: [], lines: [], text: "", words: [], left: 0, top: 0, query: "", hits: [], seek: 0, missed: false, aim: false };
+  let r = Reading { file: file, title: title, language: language, id: id, outline: outline, spares: spares, room: room, page: -1, width: 0, height: 0, picture: none, painter: painter, stage: 0, wait: wait, passages: [], lines: [], text: "", words: [], left: 0, top: 0, query: "", hits: [], seek: 0, missed: false, aim: false };
   return Ok(r.at(0));
 }
 

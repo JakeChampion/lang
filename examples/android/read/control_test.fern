@@ -124,6 +124,7 @@ function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run
     browse: (uri: string): void => note(log, "browse " + uri),
     access: (items: android.AccessItem[]): void => tree.set(items),
     say: (words: string): void => note(log, "say " + words),
+    voice_in: (language: string): void => note(log, "voice in " + language),
     hush: (): void => note(log, "hush"),
     show_keyboard: (field: string, action: i32): void => note(log, f"keyboard{if (action == android.ACTION_SEARCH) { "" } else { f" {action}" }} {field}"),
     hide_keyboard: (): void => note(log, "no keyboard"),
@@ -680,6 +681,10 @@ function test_aloud(): test.TestOutcome {
     test.assert_gt(count, 8),
     test.assert_eq(second, 1),
     test.assert_eq(third_said, "It was not wrong by much.|true|0"),
+    // The voice gets the language of the book one time, before the
+    // first sentence.
+    test.assert_eq(tongues(r), "voice in en"),
+    test.assert_lt(r.log.get().index_of("voice in en").unwrap_or(9999), r.log.get().index_of("say The keeper").unwrap_or(-1)),
     test.assert_starts_with(turned, "0:1/"),
     test.assert_eq(texts, count + 1),
     test.assert_eq(control.aloud(r.app), -1),
@@ -691,6 +696,11 @@ function test_aloud(): test.TestOutcome {
     test.assert_eq(colored(r, mark, 0, H), 0),
     test.assert_false(read(r).contains("Read aloud")),
   ]);
+}
+
+// Each language that the app gave to the voice.
+function tongues(r: Run): string {
+  return r.log.get().filter((c: string): boolean => c.starts_with("voice in ")).join("|");
 }
 
 function count_of(r: Run, call: string): i32 {
@@ -719,6 +729,28 @@ function test_aloud_ends(): test.TestOutcome {
     test.assert_eq(count_of(r, "hush"), 1),
     test.assert_eq(control.aloud(r.app), -1),
     test.assert_starts_with(where(r.app), "0:0/"),
+  ]);
+}
+
+// The voice gets the language of a text before the first sentence in
+// that language. A book with no language gives the voice the language
+// of the device again, which is the empty tag.
+function test_voice_language(): test.TestOutcome {
+  let r = voice(shown(with_site(), ""), control.CanSpeak);
+  r = click(touched(r, 360, 600), "Read aloud");
+  let none = tongues(r);
+  r.sent.set(sample.book());
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  r = click(touched(r, 360, 600), "Read aloud");
+  let english = tongues(r);
+  r.sent.set(with_site());
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  r = click(touched(r, 360, 600), "Read aloud");
+  return done(r, [
+    test.assert_eq(none, ""),
+    test.assert_eq(english, "voice in en"),
+    test.assert_eq(tongues(r), "voice in en|voice in "),
+    test.assert_eq(said(r), "The site and nothing"),
   ]);
 }
 
@@ -1026,6 +1058,7 @@ function test_pdf_aloud(): test.TestOutcome {
     test.assert_eq(last, "The last page. 0:3/4"),
     test.assert_eq(control.aloud(r.app), -1),
     test.assert_eq(says(r), 4),
+    test.assert_eq(tongues(r), "voice in en-GB"),
     test.assert_eq(where(r.app), "0:3/4"),
   ]);
 }
@@ -1506,6 +1539,7 @@ function main(): i32 {
   r = r.it("an accessibility service", test_access);
   r = r.it("a voice reads the book", test_aloud);
   r = r.it("the end of the book and a new book", test_aloud_ends);
+  r = r.it("the language of the voice", test_voice_language);
   r = r.it("the first page of a PDF file", test_pdf);
   r = r.it("the turns of the pages of a PDF file", test_pdf_turns);
   r = r.it("the links of a page of a PDF file", test_pdf_links);

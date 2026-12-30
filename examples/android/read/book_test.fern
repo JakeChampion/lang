@@ -656,9 +656,9 @@ function sayings(r: book.Reading): string {
 // after it does not. The voice reads one sentence of a block at a time,
 // and each has its rectangles on the page. A block with a picture is
 // one part with the text of the picture. A text of 1000 bytes with no
-// stop is two parts.
+// stop is two parts. Each part has the language of its first words.
 function test_sayings(): test.TestOutcome {
-  let body = "<h2>Head</h2><p>One two. “Three?” she said! Dr. J. Fern paid 3.50 to St. Ives... Then no stop</p><p>Ex\u{00AD}tra words. <img src=\"dot.png\" alt=\"A dot\"/> After it.</p>";
+  let body = "<h2>Head</h2><p>One two. “Three?” she said! Dr. J. Fern paid 3.50 to St. Ives... Then no stop</p><p>Ex\u{00AD}tra words. <img src=\"dot.png\" alt=\"A dot\"/> After it.</p><p lang=\"fr\">Bonjour. <span xml:lang=\"de\">Guten Tag.</span> Oui.</p>";
   let Ok(short) = book.open(packed(ENGLISH, document("", body), GOOD), fonts(), PHONE) else {
     return test.fail("no book");
   };
@@ -670,7 +670,8 @@ function test_sayings(): test.TestOutcome {
     test.assert_eq(spans(" “Go!” he said. (Why?) No\nstop"), "[“Go!”][he said.][(Why?)][No\nstop]"),
     test.assert_eq(spans("Mr. A. Fern paid 3.50. Wait… Yes.") + spans("") + spans("  "), "[Mr. A. Fern paid 3.50.][Wait…][Yes.]"),
     test.assert_eq(book.sentences_of("word ".repeat(200)).len(), 2),
-    test.assert_eq(sayings(short), "[Head]1[One two.]1[“Three?”]1[she said!]1[Dr. J. Fern paid 3.50 to St. Ives...]2[Then no stop]1[Extra words. A dot After it.]1"),
+    test.assert_eq(sayings(short), "[Head]1[One two.]1[“Three?”]1[she said!]1[Dr. J. Fern paid 3.50 to St. Ives...]2[Then no stop]1[Extra words. A dot After it.]1[Bonjour.]1[Guten Tag.]1[Oui.]1"),
+    test.assert_eq(all.map((s: book.Saying): string => s.language).join(","), "en,en,en,en,en,en,en,fr,de,fr"),
     test.assert_eq(f"{boxes.len()} {boxes[0].x.round() as i32},{boxes[0].y.round() as i32} {lines}", "1 0,68 2"),
   ]);
 }

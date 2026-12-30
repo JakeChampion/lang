@@ -454,7 +454,8 @@ pub function (d: Reading) rects(m: Room, g: book.Range): Rect[] {
 
 // A part of the text of the open page that a voice reads at one time: a
 // sentence. `rects` has the rectangles of the column that have it.
-pub struct Saying { text: string, rects: Rect[] }
+// `language` is the BCP 47 tag of its language, or "".
+pub struct Saying { text: string, rects: Rect[], language: string }
 
 // The text of the open page in the parts that a voice reads.
 pub function (d: Reading) sayings(m: Room): Saying[] {
@@ -462,12 +463,12 @@ pub function (d: Reading) sayings(m: Room): Saying[] {
   match (d) {
     Epub(r) => {
       for s in r.sayings() {
-        out = out.append(Saying { text: s.text, rects: rects_of(r.said(s), m.scale()) });
+        out = out.append(Saying { text: s.text, rects: rects_of(r.said(s), m.scale()), language: s.language });
       }
     },
     Pdf(r) => {
       for s in r.sayings() {
-        out = out.append(Saying { text: s.text, rects: d.rects(m, page_range((s.from, s.to))) });
+        out = out.append(Saying { text: s.text, rects: d.rects(m, page_range((s.from, s.to))), language: r.language });
       }
     }
   }
