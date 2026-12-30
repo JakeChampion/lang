@@ -1487,7 +1487,7 @@ pub function main(): i32 {
   }
   let suffix = suffix_new(s.alpha, shape.0, shape.1, s.start);
   if s.filter {
-    s = Settings { ...s, sigpipe_default: signal.disposition(sig_pipe()) == 0 };
+    s = Settings { ...s, sigpipe_default: signal.disposition(sig_pipe()) == Some(signal.Default) };
     signal.ignore(sig_pipe());
   }
 

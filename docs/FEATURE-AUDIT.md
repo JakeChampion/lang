@@ -355,7 +355,7 @@ paths. A copy that quietly still followed links would agree with `stat`
 everywhere and look correct to any test that ran it alone.
 
 Four classifications as usual (`internal/pkg/platforms`, `internal/pkg/caps`, and both
-self-host mirrors), all `fs`, plus `parser.builtin_function_names()`.
+self-host mirrors), all `fs`, plus `builtinsigs.builtin_function_names()`.
 
 Its first consumer is `compiler/embed.fern`, which now skips
 non-regular entries exactly as `internal/pkg/embed` does. `internal/pkg/embed` gained a

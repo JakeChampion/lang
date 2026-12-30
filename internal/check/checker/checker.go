@@ -17571,6 +17571,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if msg := c.mapKeyTypeError(keyType); msg != "" && !holdsOpenCallResult(keyType) {
 				c.errfCode(n.Entries[0].Key.Pos(), "E045", "%s", msg)
 			}
+			if _, void := valueType.(ast.VoidType); void {
+				c.errfCode(n.Entries[0].Value.Pos(), "E045", "%s", MapVoidValue)
+			}
 		}
 		openKey := holdsOpenCallResult(keyType)
 		for i, ent := range n.Entries {

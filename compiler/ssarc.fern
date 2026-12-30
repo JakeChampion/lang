@@ -3211,7 +3211,7 @@ function walk_shape(t: typeinfo.Type, f: ssasem.Func, lookup: bool): bool {
   if ssasem.counted(f, t) {
     return rc_shape(t, f, lookup);
   }
-  if semtypes.is_handle(t) || semtypes.is_never(t) {
+  if semtypes.is_handle(t) || semtypes.is_never(t) || typeinfo.is_void(t) {
     return true;
   }
   if let typeinfo.TypeUnion(_) = t {

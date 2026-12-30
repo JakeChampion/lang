@@ -88,6 +88,7 @@ a_read_of_a_generic_call_settles_its_float 0
 a_read_or_block_beside_an_f32_value_is_f32 0
 a_receiver_and_a_branch_take_the_type_of_the_use 0
 a_receiver_passes_a_type_to_the_locals_in_it 0
+a_record_pattern_takes_the_result_of_a_generic_method 0
 a_record_text_grows_only_where_no_other_holder_sees_it 0
 a_struct_literal_joins_integer_and_float_fields 0
 a_struct_literal_takes_the_type_of_a_value_block 0
@@ -1930,6 +1931,7 @@ unicode_linear_transforms                            0
 union_eval                                           0
 union_lambda_param                                   0
 unit_type_is_written_as_parentheses                  0
+unit_values_go_in_each_container                     0
 unit_variant_through_generic_call_settles            0
 unsafe_block_accepts_obligations                     0
 unsafe_block_accepts_pointer_casts                   0

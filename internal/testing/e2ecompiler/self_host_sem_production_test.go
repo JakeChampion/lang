@@ -2955,7 +2955,7 @@ import "std/workdir";
 function signals(): i32 {
     let n: i32 = 0;
     if (signal.ignore(2) >= 0) { n = n + 1; }
-    if (signal.disposition(2) >= 0) { n = n + 1; }
+    if (signal.disposition(2) == Some(signal.Ignored)) { n = n + 1; }
     if (signal.default(2) >= 0) { n = n + 1; }
     let was: i64 = signal.block(0i64);
     if (was >= 0i64) { n = n + 1; }

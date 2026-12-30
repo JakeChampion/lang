@@ -4473,6 +4473,17 @@ function signal_mask_by_how(how: i32, mask: i64): i64 {
   return -(22 as i64);
 }
 
+// The number that `signal_disposition` gives, or -22 (EINVAL) for a signal
+// that the host does not have.
+function disposition_code(sig: i32): i32 {
+  return match signal.disposition(sig) {
+    Some(signal.Default) => 0,
+    Some(signal.Ignored) => 1,
+    Some(signal.Caught) => 2,
+    None => -22,
+  };
+}
+
 function call_host_signal(name: string, args: Value[]): Value {
   let sig = arg_i32(args, 0);
   return match name {
@@ -4480,7 +4491,7 @@ function call_host_signal(name: string, args: Value[]): Value {
     "signal_default" => v_int(signal.default(sig)),
     "signal_catch" => v_int(signal.catch(sig)),
     "signal_catch_interrupting" => v_int(signal.catch_interrupting(sig)),
-    "signal_disposition" => v_int(signal.disposition(sig)),
+    "signal_disposition" => v_int(disposition_code(sig)),
     "signal_raise" => v_int(signal.raise(sig)),
     "signal_taken" => v_bool(signal.taken(sig)),
     "signal_mask" => v_int64(signal_mask_by_how(sig, arg_i64(args, 1))),

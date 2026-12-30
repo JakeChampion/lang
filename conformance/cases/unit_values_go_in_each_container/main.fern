@@ -1,0 +1,153 @@
+// A unit value has a place in a record, a variant payload, an array, a cell,
+// a persistent map and the result of a task.
+import "std/array";
+import "std/async";
+import "std/ordmap";
+import "std/pmap";
+
+struct Row { big: i64, u: (), small: u8, name: string }
+
+struct Box[T] { v: T, n: i32 }
+
+struct Chain[K, V] { key: K, value: V, next: Option[Chain[K, V]] }
+
+enum Tree[T] { Leaf, Node(Tree[T], T, Tree[T]) }
+
+enum Kind[T] { First(T, i64), Second(i32, T, string), Third(T) }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function units(n: i32): ()[] {
+  let out: ()[] = [];
+  for i in 0..n {
+    out = out.append(());
+  }
+  return out;
+}
+
+function step(own r: Row): Row {
+  return Row { ...r, big: r.big + 1, u: (), small: 3u8 };
+}
+
+function size[T](t: Tree[T]): i32 {
+  match t {
+    Leaf => {
+      return 0;
+    },
+    Node(l, v, r) => {
+      return size(l) + 1 + size(r);
+    }
+  }
+}
+
+function depth[K, V](c: Option[Chain[K, V]]): i32 {
+  match c {
+    Some(link) => {
+      return 1 + depth(link.next);
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function show(k: Kind[()]): string {
+  match k {
+    First(u, n) => {
+      return n.to_string();
+    },
+    Second(i, u, s) => {
+      return i.to_string() + s;
+    },
+    Third(u) => {
+      return "third";
+    }
+  }
+}
+
+function records(): () {
+  let r = Row { big: 5000000000, u: (), small: 7u8, name: "r" + 1.to_string() };
+  for i in 0..3 {
+    r = step(r);
+  }
+  print(f"{r.big} {r.small} {r.name}");
+  let Row { big, u, small, name } = r;
+  print(name + big.to_string());
+  let b = Box { v: id(u), n: 2 };
+  let c = id(b.v);
+  print(b.n.to_string());
+}
+
+function variants(): () {
+  let ks: Kind[()][] = [First((), 7000000000), Third(()), Second(2, (), "s" + 1.to_string())];
+  for k in ks {
+    print(show(k));
+  }
+  let t: Tree[()] = Leaf;
+  for i in 0..5 {
+    t = Node(t, (), Leaf);
+  }
+  print(size(t).to_string());
+  let c: Option[Chain[string, ()]] = None;
+  for i in 0..4 {
+    c = Some(Chain { key: i.to_string(), value: (), next: c });
+  }
+  print(depth(c).to_string());
+}
+
+function arrays(): () {
+  let a = units(5);
+  let b = a;
+  b = b.append(()).with(0, ()).swap(1, 2);
+  print(f"{a.len()} {b.len()} {a.concat(b).len()} {b[1:4].len()} {b.truncate(2).len()}");
+  let first = a[0];
+  let nested: ()[][] = [a, b, [first]];
+  let total = 0;
+  for x in nested {
+    for y in x {
+      total += 1;
+    }
+  }
+  print(total.to_string());
+  let sevens = array.map(a, (u: ()) => 7);
+  print(f"{sevens.len()} {array.fold(a, 0, (n: i32, u: ()) => n + 1)}");
+  let printed = array.map([1, 2], (n: i32) => print(n.to_string()));
+  print(printed.len().to_string());
+  let options: Option[()][] = [Some(()), None];
+  let found = 0;
+  for o in options {
+    if let Some(u) = o {
+      found += 1;
+    }
+  }
+  print(found.to_string());
+}
+
+function maps_and_tasks(): () {
+  let c = cell_new(());
+  c.set(c.get());
+  let o: ordmap.OrdMap[string, ()] = ordmap.new();
+  let p: pmap.PMap[string, ()] = pmap.new();
+  for i in 0..50 {
+    o = o.insert("k" + (i % 30).to_string(), ());
+    p = p.insert("k" + (i % 20).to_string(), ());
+  }
+  print(f"{o.len()} {p.len()} {p.contains("k19")} {p.contains("k20")}");
+  let tasks: async.Future[()][] = [];
+  for i in 0..3 {
+    tasks = tasks.append(async.spawn(() => print("task " + i.to_string())));
+  }
+  for t in tasks {
+    async.block_on(t);
+  }
+}
+
+function main(): i32 {
+  records();
+  variants();
+  arrays();
+  maps_and_tasks();
+  return 0;
+}
