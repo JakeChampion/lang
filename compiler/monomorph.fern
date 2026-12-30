@@ -5,6 +5,7 @@ import "./astwalk";
 import "./parser";
 import "./instkey";
 import "./dyntraits";
+import "./dynsigs";
 import "./typevars";
 import "./typeref";
 import "./astbuild";
@@ -524,6 +525,9 @@ function me_method_arg_types(fa: ast.ExprFieldAccess, argc: i32, env: parser.MEn
 }
 
 function me_method_ret_type(rty: string, name: string, funcs: parser.MFns): string {
+  if rty.starts_with("dyn ") {
+    return dynsigs.dyn_result(rty, name, funcs.traits).unwrap_or("");
+  }
   let kv = parser.me_map_args(rty);
   if kv.len() == 2 {
     if name == "insert" || name == "set" || name == "cleared" || name == "remove" {
@@ -5212,7 +5216,7 @@ pub function monomorphize_enums(mod: ast.Module): ast.Module {
   let mmod = ast.Module { ...mod, enums: menums };
 
   let ins = parser.no_insts();
-  let efns = parser.mfns_of(mod.funcs, mod.structs, menums, mod.impls);
+  let efns = parser.MFns { ...parser.mfns_of(mod.funcs, mod.structs, menums, mod.impls), traits: mod.trait_reqs };
 
   let nfuncs: ast.FuncDecl[] = [];
   let held: ast.FuncDecl[] = [];

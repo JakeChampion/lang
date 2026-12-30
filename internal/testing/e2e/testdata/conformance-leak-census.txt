@@ -712,6 +712,7 @@ dyn_generic_trait_returns_a_generic_instance         0
 dyn_local_holds_an_enum_of_structs                   0
 dyn_local_holds_an_enum_of_structs_used_earlier      0
 dyn_local_trait_shadows_imported                     0
+dyn_method_returns_an_enum_instance                  0
 dyn_no_implementer                                   0
 dyn_parameter_holds_an_enum_of_structs               0
 dyn_trait_dispatch                                   0

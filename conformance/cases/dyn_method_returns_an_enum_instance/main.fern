@@ -1,0 +1,49 @@
+// A local can hold the instance of a generic enum that a call through `dyn`
+// returns, also inside a tuple, an array or an option.
+struct Box[T] { item: T }
+
+enum Tree[T] { Leaf, Node(Box[T]) }
+
+enum Way[T] { Off, On(Tree[T]) }
+
+trait P[T] {
+  function (self: Self) tree(): Tree[T];
+  function (self: Self) way(): (Way[T], Tree[T][]);
+  function (self: Self) put(w: Way[T], n: i32): Option[Tree[T]];
+}
+
+impl P[i32] for i32 {
+  function (self: i32) tree(): Tree[i32] {
+    return Node(Box { item: self });
+  }
+  function (self: i32) way(): (Way[i32], Tree[i32][]) {
+    return (On(Node(Box { item: self })), [Leaf, Node(Box { item: 1 })]);
+  }
+  function (self: i32) put(w: Way[i32], n: i32): Option[Tree[i32]] {
+    return match w { Off => None, On(t) => Some(t) };
+  }
+}
+
+function size(t: Tree[i32]): i32 {
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function none(d: dyn P[string]): i32 {
+  let t = d.tree();
+  return match t { Leaf => 0, Node(b) => b.item.len() };
+}
+
+function f(d: dyn P[i32]): i32 {
+  let t = d.tree();
+  let (w, all) = d.way();
+  let k = d.put(On(Node(Box { item: 20 })), 1);
+  let sum = match t { Leaf => 0, Node(b) => b.item } + match w { Off => 0, On(x) => size(x) };
+  for a in all {
+    sum += size(a);
+  }
+  return sum + match k { None => 0, Some(x) => size(x) };
+}
+
+function main(): i32 {
+  return f(3);
+}
