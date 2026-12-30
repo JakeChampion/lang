@@ -2188,10 +2188,12 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 		if ll := c.litFloatPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
+		return c.litFloatCallLocals(x, acc)
 	case *ast.Index:
 		if ll := c.litFloatPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
+		return c.litFloatCallLocals(x, acc)
 	case *ast.Unary:
 		if x.Op == "-" || x.Op == "+" {
 			return c.litFloatTreeLocals(x.Operand, acc)
@@ -2229,13 +2231,19 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 		if ll := c.litCalls[x]; ll != nil && ll.float {
 			return append(acc, ll), true
 		}
-		if parts, k := c.literalCallArgs(x); k >= 0 {
-			if _, isFloat := x.TypeArgs[k].(ast.FloatType); isFloat {
-				return c.litPartLocalsAll(parts, acc, true)
-			}
-		}
+		return c.litFloatCallLocals(x, acc)
 	}
 	return acc, false
+}
+
+// litFloatCallLocals is litFloatTreeLocals for a generic call, or for a read
+// of one such as `wrap(2.5).v`.
+func (c *checker) litFloatCallLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool) {
+	call, parts, k := c.literalReadArgs(e)
+	if k < 0 || !isFloat(call.TypeArgs[k]) {
+		return acc, false
+	}
+	return c.litPartLocalsAll(parts, acc, true)
 }
 
 // literalCallArgs gives the argument parts that bind the type parameter T of
@@ -2244,38 +2252,41 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 // T, or -1 when the call is not of this shape or a parameter type names T
 // inside a function type.
 func (c *checker) literalCallArgs(call *ast.Call) ([]argPart, int) {
-	id, ok := call.Callee.(*ast.Ident)
-	if !ok || c.shadowedGenericCalls[call] {
-		return nil, -1
+	_, parts, k := c.literalReadArgs(call)
+	return parts, k
+}
+
+// literalReadArgs is literalCallArgs for the generic call that e is or reads
+// from, where the type of e is T, such as the `wrap(2.5)` of `wrap(2.5).v`.
+func (c *checker) literalReadArgs(e ast.Expr) (*ast.Call, []argPart, int) {
+	call, fn, declared := c.genericCallProjection(e)
+	if call == nil {
+		return nil, nil, -1
 	}
-	fn, isGen := c.info.GenericFuncs[id.Name]
-	if !isGen || len(call.TypeArgs) != len(fn.TypeParams) {
-		return nil, -1
-	}
-	rt, ok := fn.ReturnType.(ast.ParamType)
+	rt, ok := declared.(ast.ParamType)
 	if !ok {
-		return nil, -1
+		return nil, nil, -1
 	}
 	k := slices.Index(fn.TypeParams, rt.Name)
 	if k < 0 {
-		return nil, -1
+		return nil, nil, -1
 	}
 	_, isFloat := call.TypeArgs[k].(ast.FloatType)
 	if !isFloat && !isPolymorphicNumeric(call.TypeArgs[k]) {
-		return nil, -1
+		return nil, nil, -1
 	}
 	parts, ok := typeParamArgParts(fn, call, rt.Name)
 	if !ok {
-		return nil, -1
+		return nil, nil, -1
 	}
 	// The call stores a float type argument as f64, so only its arguments
 	// show that it is still open.
 	if isFloat {
 		if _, open := c.litPartLocalsAll(parts, nil, true); !open {
-			return nil, -1
+			return nil, nil, -1
 		}
 	}
-	return parts, k
+	return call, parts, k
 }
 
 // litPartLocalsAll is litTreeLocals, or litFloatTreeLocals when float holds,

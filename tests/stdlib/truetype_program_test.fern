@@ -1,5 +1,6 @@
 // Tests of `parse_program` of std/truetype: a font program with a symbol
-// map, one with a Macintosh map, and one with no map.
+// map, one with a Macintosh map, one with no map, and one with names for
+// its glyphs.
 import "std/base64";
 import "std/test";
 import "std/truetype";
@@ -117,18 +118,53 @@ function test_glyph_above_the_count(): test.TestOutcome {
   return test.assert_eq(glyphs_in(f, 1, 0, [65, 66]), "map 0 2");
 }
 
-// Each cut of a font program gives no font, or a font whose maps and
-// outlines are safe to read.
+// The names of the glyphs of the font program `data`, or "none".
+function names_of(data: u8[]): string {
+  let Some(f) = truetype.parse_program(data) else {
+    return "no font";
+  };
+  let names = f.glyph_names();
+  return if (names.len() == 0) { "none" } else { names.join(",") };
+}
+
+// A `post` table of version 2 has a number for each glyph. A number below
+// 258 is a name of the standard order, and each other number is a string
+// of the table. A table of version 1 has the standard order. A table of
+// version 2.5 has the distance of each glyph from its place in that order.
+// A table of version 3 has no names. A short table has a name only for
+// the glyphs whose numbers are in its bytes.
+function test_names(): test.TestOutcome {
+  let data = bytes(truetype_program_vectors.named());
+  let record = place_of(data, "post".bytes());
+  if (record < 0) {
+    return test.fail("the font has no `post` table");
+  }
+  let at = data[record + 10] as i32 << 8 | data[record + 11] as i32;
+  let got = [
+    names_of(data),
+    names_of(data.with(at + 1, 1u8)),
+    names_of(data.with(at + 2, 0x50u8).with(at + 34, 3u8).with(at + 35, 255u8).with(at + 36, 34u8)),
+    names_of(data.with(at + 1, 3u8)),
+    names_of(data.with(at + 39, 9u8)),
+    names_of(data.with(at + 40, 200u8)),
+    names_of(data.with(record + 15, 36u8)),
+    names_of(bytes(truetype_program_vectors.mac())),
+  ];
+  return test.assert_eq(got.join(" | "), ".notdef,A,star.alt | .notdef,.null,nonmarkingreturn | space,.notdef,A | none | .notdef,A, | .notdef,A, | .notdef | none");
+}
+
+// Each cut of a font program gives no font, or a font whose maps, names
+// and outlines are safe to read.
 function test_cut(): test.TestOutcome {
   let count = 0;
-  for name in [truetype_program_vectors.symbol(), truetype_program_vectors.mac(), truetype_program_vectors.bare()] {
+  for name in [truetype_program_vectors.symbol(), truetype_program_vectors.mac(), truetype_program_vectors.bare(), truetype_program_vectors.named()] {
     let data = bytes(name);
     for length in 0..data.len() {
       let part: u8[] = [];
       part = part.concat(data[0:length]);
       if let Some(f) = truetype.parse_program(part) {
         count += 1;
-        let used = f.glyph_in(3, 0, 0xf041) + f.glyph_in(1, 0, 65) + f.glyph(65) + f.path(1).verbs.len() + f.path(2).verbs.len();
+        let used = f.glyph_in(3, 0, 0xf041) + f.glyph_in(1, 0, 65) + f.glyph(65) + f.path(1).verbs.len() + f.path(2).verbs.len() + f.glyph_names().len();
         if (used < 0) {
           return test.fail("a glyph below 0");
         }
@@ -145,6 +181,7 @@ function main(): i32 {
   r = r.it("a font program with no character map", test_bare);
   r = r.it("a font with a Unicode map", test_unicode);
   r = r.it("a map with a glyph above the count of the font", test_glyph_above_the_count);
+  r = r.it("the names of the glyphs in the `post` table", test_names);
   r = r.it("each cut of a font program", test_cut);
   return r.finish();
 }

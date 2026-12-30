@@ -11,6 +11,7 @@ import (
 )
 
 const fsComponentPrelude = `import "std/filesystem";
+import "std/filetime";
 import "std/i64";
 import "std/i32";
 import "std/io";
@@ -318,17 +319,17 @@ b [hello]
 `},
 	{name: "truncate times and temp_dir", src: `function main(): i32 {
     unit("write", write_file("a.txt", "hello world"));
-    unit("truncate", truncate("a.txt", 5 as i64));
+    unit("truncate", filesystem.resize("a.txt", 5 as i64));
     match (read_file("a.txt")) { Ok(s) => { print("after truncate [" + s + "]"); }, Err(e) => { print("read " + kind(e)); } }
-    unit("truncate grow", truncate("a.txt", 7 as i64));
+    unit("truncate grow", filesystem.resize("a.txt", 7 as i64));
     match (stat("a.txt")) { Ok(s) => { print(f"size {s.size}"); }, Err(e) => { print("stat " + kind(e)); } }
-    unit("truncate missing", truncate("nope", 0 as i64));
-    unit("truncate dir", truncate(".", 0 as i64));
-    unit("set_file_times", set_file_times("a.txt", 1000000 as i64, 5 as i64, 2000000 as i64, 7 as i64, 0));
+    unit("truncate missing", filesystem.resize("nope", 0 as i64));
+    unit("truncate dir", filesystem.resize(".", 0 as i64));
+    unit("set_file_times", filetime.set_with("a.txt", 1000000 as i64, 5 as i64, 2000000 as i64, 7 as i64, 0));
     match (stat("a.txt")) { Ok(s) => { print(f"atime {s.atime}.{s.atime_nsec} mtime {s.mtime}.{s.mtime_nsec}"); }, Err(e) => { print("stat " + kind(e)); } }
-    unit("set_file_times omit atime", set_file_times("a.txt", 0 as i64, 0 as i64, 3000000 as i64, 0 as i64, 2));
+    unit("set_file_times omit atime", filetime.set_with("a.txt", 0 as i64, 0 as i64, 3000000 as i64, 0 as i64, 2));
     match (stat("a.txt")) { Ok(s) => { print(f"atime {s.atime} mtime {s.mtime}"); }, Err(e) => { print("stat " + kind(e)); } }
-    unit("set_file_times missing", set_file_times("nope", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0));
+    unit("set_file_times missing", filetime.set_with("nope", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0));
     match (temp_dir("tmp")) {
         Ok(p) => {
             match (stat(p)) { Ok(s) => { print(f"temp_dir dir={s.is_dir} prefix={p.starts_with("tmp-")}"); }, Err(e) => { print("temp_dir stat " + kind(e)); } }
@@ -408,8 +409,8 @@ reopened [file 3
     match (filesystem.link_target("f")) { Ok(_) => { print("read_link ok"); }, Err(e) => { print("read_link " + kind(e)); } }
     unit("create_symlink", filesystem.symlink("f", "g"));
     unit("create_link", filesystem.hard_link("f", "g"));
-    unit("truncate", truncate("f", 0 as i64));
-    unit("set_file_times", set_file_times("f", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0));
+    unit("truncate", filesystem.resize("f", 0 as i64));
+    unit("set_file_times", filetime.set_with("f", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0));
     match (temp_dir("t")) { Ok(_) => { print("temp_dir ok"); }, Err(e) => { print("temp_dir " + kind(e)); } }
     return 0;
 }`, want: `open_reader NotFound

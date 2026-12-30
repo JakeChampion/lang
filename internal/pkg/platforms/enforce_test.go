@@ -261,8 +261,9 @@ func TestEnforceWasmInexpressibleBuiltins(t *testing.T) {
 		src        string
 	}{
 		{"timer_fd", "pollfd", `function main(): i32 { return timer_fd(50); }`},
-		{"write_file_exec", "fsmode", `function main(): i32 {
-    let r = write_file_exec("/tmp/x", "#!/bin/sh\n");
+		{"write_file_exec", "fsmode", `import "std/filesystem";
+function main(): i32 {
+    let r = filesystem.write_program("/tmp/x", "#!/bin/sh\n");
     return 0;
 }`},
 		{"__c_call2_f64", "cabi", `function main(): i32 {

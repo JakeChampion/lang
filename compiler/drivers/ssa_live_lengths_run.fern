@@ -1,4 +1,5 @@
 import "../ssa";
+import "../ssaalloccheck";
 import "../ssafixed";
 import "../ssalive";
 import "../util";
@@ -51,6 +52,11 @@ function check(ok: boolean, what: string, failures: i32): i32 {
   }
   print("FAIL " + what);
   return failures + 1;
+}
+
+// The fault that ssaalloccheck finds with four caller registers, or "".
+function allocation_error(f: ssa.SFunc, a: ssa.Alloc): string {
+  return ssaalloccheck.check(f, a.reg_of, ssaalloccheck.Rules { nregs: 4, nsaved: 0, nf: 0, nfs: 0, abi_reg: -1, before_first: 0, before: [], clobber_first: 0, clobbers: [], deny: 0i64, cold: [], no_home: [], floats: [], carry: [] });
 }
 
 function call_crossings(): boolean {
@@ -208,7 +214,10 @@ function main(): i32 {
   let by_live = ssa.regalloc_linear_fixed_costs(g, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], glive.crossing, glive.crossing_float, glive.lengths, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
   let by_span = ssa.regalloc_linear_fixed_costs(g, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], glive.crossing, glive.crossing_float, [], ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
   failures = check(by_live.reg_of[1] >= 0 && by_live.reg_of[0] < 0, "with live lengths the value dead in the second loop keeps its register", failures);
-  failures = check(by_span.reg_of[1] < 0, "with interval spans the value dead in the second loop is spilled", failures);
+  failures = check(by_span.reg_of[1] >= 0, "with interval spans the value dead in the second loop takes a free register", failures);
+  for a in [by_live, by_span] {
+    failures = check(allocation_error(g, a) == "", "each value is in its home at each read: " + allocation_error(g, a), failures);
+  }
   print("failures=" + util.i32_to_string(failures));
   return failures;
 }

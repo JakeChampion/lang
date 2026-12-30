@@ -6,6 +6,7 @@ import "std/tz";
 import "./lib/datetime";
 import "./lib/timefmt";
 import "std/clock";
+import "std/filetime";
 
 function opt_time(): i32 {
   return 1;
@@ -104,15 +105,15 @@ function date_relative(text: string, sec: i64, nsec: i64, hint: i64): datetime.R
 function touch_flags(t: Times, change: i32, no_deref: boolean): i32 {
   let flags = 0;
   if (no_deref) {
-    flags = flags | 1;
+    flags = flags | filetime.NO_FOLLOW;
   }
   if (t.now) {
-    flags = flags | 24;
+    flags = flags | filetime.NOW_ACCESSED | filetime.NOW_MODIFIED;
   }
   if (change == ch_mtime()) {
-    flags = flags | 2;
+    flags = flags | filetime.KEEP_ACCESSED;
   } else if (change == ch_atime()) {
-    flags = flags | 4;
+    flags = flags | filetime.KEEP_MODIFIED;
   }
   return flags;
 }
@@ -156,7 +157,7 @@ function touch_one(file: string, t: Times, change: i32, no_create: boolean, no_d
   }
   let utime_err = "";
   let utime_enoent = false;
-  match (set_file_times(file, t.asec, t.ansec, t.msec, t.mnsec, flags)) {
+  match (filetime.set_with(file, t.asec, t.ansec, t.msec, t.mnsec, flags)) {
     Ok(_) => {
       return true;
     },

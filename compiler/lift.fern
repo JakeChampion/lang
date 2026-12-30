@@ -1545,7 +1545,38 @@ function iife_arms_all_marked(stmts: ast.Stmt[], mfuncs: MFuncs): boolean {
   return true;
 }
 
+// Whether a block can have a closure to lift. A block with no lambda and no
+// function value has none.
+function block_can_lift(body: ast.Stmt[], mfuncs: MFuncs): boolean {
+  function visit(e: ast.Expr, own n: i32): i32 {
+    if let ast.ExprLambda(_) = e {
+      return n + 1;
+    }
+    if let ast.ExprIdent(id) = e {
+      if (lift_names_fn_value(mfuncs, id.name) || names_local_fn_value(id, mfuncs)) {
+        return n + 1;
+      }
+    }
+    if let ast.ExprCall(c) = e {
+      if let ast.ExprIdent(callee) = c.callee {
+        if (lift_names_fn_value(mfuncs, callee.name) || names_local_fn_value(callee, mfuncs)) {
+          return n - 1;
+        }
+      }
+    }
+    return n;
+  }
+  let n = 0;
+  for st in body {
+    n = astwalk.fold_stmt_pruned(st, n, visit, astwalk.not_lambda);
+  }
+  return n > 0;
+}
+
 function lift_iife_body(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: VarDecls, funcs: Hoisted, counter: i32, mfuncs: MFuncs, structs: irtables.StructTab): (ast.Stmt[], InlineCloAcc) {
+  if (!block_can_lift(stmts, mfuncs)) {
+    return (stmts, InlineCloAcc { funcs: funcs, counter: counter });
+  }
   let scope = iife_scope_fd(fd, stmts);
   let scope_vars = iife_scope_vars(vars, stmts);
   let cl = closure_lift_all(stmts, scope, parser.decl_key(scope) + "$direct", vars.deferred, LiftAcc { funcs: [], counter: counter });
@@ -2180,8 +2211,8 @@ function array_elem_is_env_boxed(e: ast.Expr, fd: ast.FuncDecl, structs: irtable
       match (c.callee) {
         ast.ExprLambda(il) => {
           return c.args.len() == 0 && il.params.len() == 0
-            && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs)
-            && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs);
+            && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs)
+            && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs);
         },
         ast.ExprIdent(cid) => {
           for i in 0..c.args.len() {
@@ -2599,9 +2630,9 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
       match (call.callee) {
         ast.ExprIdent(_) => {},
         ast.ExprLambda(ielam) => {
-          if (call.args.len() == 0 && ielam.params.len() == 0
-            && iife_arms_have_unboxed_fn(ielam.body, iife_scope_fd(fd, ielam.body), mfuncs)
-            && iife_arms_hold_fn_value(ielam.body, fd, structs, mfuncs)) {
+          let lifts = call.args.len() == 0 && ielam.params.len() == 0 && block_can_lift(ielam.body, mfuncs);
+          if (lifts && iife_arms_hold_fn_value(ielam.body, fd, structs, mfuncs)
+            && iife_arms_have_unboxed_fn(ielam.body, iife_scope_fd(fd, ielam.body), mfuncs)) {
             let iar = hoist_value_iife(ielam, fd, fs, ct, structs, mfuncs);
             if (iar.counter > ct) {
               fs = iar.funcs;
@@ -2609,8 +2640,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
               return (iar.expr, InlineCloAcc { funcs: fs, counter: ct }, true);
             }
           }
-          if (call.args.len() == 0 && ielam.params.len() == 0
-            && iife_arms_return_fn_array_literal(ielam.body, iife_scope_fd(fd, ielam.body), structs, mfuncs)) {
+          if (lifts && iife_arms_return_fn_array_literal(ielam.body, iife_scope_fd(fd, ielam.body), structs, mfuncs)) {
             let (ibrs, ibra) = box_iife_arm_array_elems(ielam.body, iife_scope_fd(fd, ielam.body), iife_scope_vars(vars, ielam.body), fs, ct, structs, mfuncs);
             if (ibra.counter > ct) {
               fs = ibra.funcs;
@@ -2618,7 +2648,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
               ncallee = ast.ExprLambda(ast.ExprLambda { ...ielam, body: ibrs });
             }
           }
-          if (call.args.len() == 0 && ielam.params.len() == 0) {
+          if (lifts) {
             let iebody = ielam.body;
             if let ast.ExprLambda(nl) = ncallee {
               iebody = nl.body;
@@ -2630,7 +2660,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
               ncallee = ast.ExprLambda(ast.ExprLambda { ...ielam, body: icrs });
             }
           }
-          if (call.args.len() == 0 && ielam.params.len() == 0) {
+          if (lifts) {
             let avbody = ielam.body;
             if let ast.ExprLambda(nl2) = ncallee {
               avbody = nl2.body;
@@ -3021,8 +3051,8 @@ function hoisted_iife_captures(fd: ast.FuncDecl, structs: irtables.StructTab, mf
     if let ast.ExprCall(c) = e {
       if let ast.ExprLambda(il) = c.callee {
         if (irtables.is_iife_callee(c)
-          && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs)
-          && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs)) {
+          && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs)
+          && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs)) {
           return astwalk.collect_lambda_idents(il, names);
         }
       }
@@ -3354,7 +3384,7 @@ function binds_lambda(stmts: ast.Stmt[]): boolean {
 }
 
 function is_wide_cap_type(t: string): boolean {
-  return parser.is_wide_int_type_name(t) || parser.is_float_type_name(t) || parser.looks_type_var(t);
+  return parser.is_wide_int_type_name(t) || typeinfo.is_float_type_name(t) || parser.looks_type_var(t);
 }
 
 function wcap_cell_name(c: string): string {
@@ -3411,7 +3441,7 @@ function wcap_cell_read(c: string, ty: string): ast.Stmt {
   return ast.StmtVar(ast.StmtVar { decl_id: 0, name: c, type_name: ty, init: idx, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false, lit_until: [] });
 }
 
-function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, acc: WCaps, atargets: string[]): WCapExpr {
+function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, acc: WCaps, atargets: string[], made: string[]): WCapExpr {
   match (e) {
     ast.ExprLambda(lm) => {
       let mine = WCaps { names: [], types: [] };
@@ -3420,7 +3450,7 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
       for ci in 0..caps.len() {
         mine = wcaps_add(mine, caps[ci], lambda_capture_type(lm, caps[ci]), shared);
       }
-      let body = box_wide_captures_stmts(lm.body, fd, structs, mfuncs, atargets, caps);
+      let body = box_wide_captures_stmts(lm.body, fd, atargets, caps, mine.names);
       let pre: ast.Stmt[] = [];
       for mi in 0..mine.names.len() {
         pre = pre.append(wcap_cell_read(mine.names[mi], mine.types[mi]));
@@ -3440,22 +3470,22 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
       return WCapExpr { expr: ast.ExprLambda(ast.ExprLambda { ...lm, body: full, captures: typed_caps }), caps: wcaps_join(wcaps_join(acc, body.caps), mine), changed: body.changed || mine.names.len() > 0 };
     },
     ast.ExprBinary(b) => {
-      let l = wcap_expr(b.left, fd, structs, mfuncs, acc, atargets);
-      let r = wcap_expr(b.right, fd, structs, mfuncs, l.caps, atargets);
+      let l = wcap_expr(b.left, fd, acc, atargets, made);
+      let r = wcap_expr(b.right, fd, l.caps, atargets, made);
       return WCapExpr { expr: ast.binary(b.op, l.expr, r.expr, b.line, b.col, b.ty), caps: r.caps, changed: l.changed || r.changed };
     },
     ast.ExprUnary(u) => {
-      let o = wcap_expr(u.operand, fd, structs, mfuncs, acc, atargets);
+      let o = wcap_expr(u.operand, fd, acc, atargets, made);
       return WCapExpr { expr: ast.ExprUnary(ast.rebuild_unary(u, o.expr, u.line, u.col, u.ty)), caps: o.caps, changed: o.changed };
     },
     ast.ExprCall(c) => {
       if let ast.ExprLambda(ilm) = c.callee {
-        let ib = box_wide_captures_stmts(ilm.body, fd, structs, mfuncs, atargets, lambda_captures(ilm, fd));
+        let ib = box_wide_captures_stmts(ilm.body, fd, atargets, lambda_captures(ilm, fd), made);
         let iacc = wcaps_join(acc, ib.caps);
         let ichanged = ib.changed;
         let iargs: ast.Expr[] = [];
         for iarg in c.args {
-          let iar = wcap_expr(iarg, fd, structs, mfuncs, iacc, atargets);
+          let iar = wcap_expr(iarg, fd, iacc, atargets, made);
           iacc = iar.caps;
           if (iar.changed) {
             ichanged = true;
@@ -3465,12 +3495,12 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
         let ilam: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...ilm, body: ib.stmts });
         return WCapExpr { expr: ast.ExprCall(ast.ExprCall { callee: ilam, args: iargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), caps: iacc, changed: ichanged };
       }
-      let cal = wcap_expr(c.callee, fd, structs, mfuncs, acc, atargets);
+      let cal = wcap_expr(c.callee, fd, acc, atargets, made);
       let a = cal.caps;
       let cchanged = cal.changed;
       let na: ast.Expr[] = [];
       for arg in c.args {
-        let ar = wcap_expr(arg, fd, structs, mfuncs, a, atargets);
+        let ar = wcap_expr(arg, fd, a, atargets, made);
         a = ar.caps;
         if (ar.changed) {
           cchanged = true;
@@ -3484,7 +3514,7 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
       let ne: ast.Expr[] = [];
       let achanged = false;
       for i in 0..ar.elements.len() {
-        let er = wcap_expr(ar.elements[i], fd, structs, mfuncs, a, atargets);
+        let er = wcap_expr(ar.elements[i], fd, a, atargets, made);
         a = er.caps;
         if (er.changed) {
           achanged = true;
@@ -3498,7 +3528,7 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
       let ne: ast.Expr[] = [];
       let tchanged = false;
       for el in t.elements {
-        let er = wcap_expr(el, fd, structs, mfuncs, a, atargets);
+        let er = wcap_expr(el, fd, a, atargets, made);
         a = er.caps;
         if (er.changed) {
           tchanged = true;
@@ -3508,14 +3538,14 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
       return WCapExpr { expr: ast.ExprTuple(ast.ExprTuple { elements: ne, line: t.line, col: t.col }), caps: a, changed: tchanged };
     },
     ast.ExprIndex(x) => {
-      let ax = wcap_expr(x.array, fd, structs, mfuncs, acc, atargets);
-      let ix = wcap_expr(x.index, fd, structs, mfuncs, ax.caps, atargets);
+      let ax = wcap_expr(x.array, fd, acc, atargets, made);
+      let ix = wcap_expr(x.index, fd, ax.caps, atargets, made);
       return WCapExpr { expr: ast.ExprIndex(ast.ExprIndex { array: ax.expr, index: ix.expr, unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col }), caps: ix.caps, changed: ax.changed || ix.changed };
     },
     ast.ExprSlice(sl) => {
-      let sa = wcap_expr(sl.array, fd, structs, mfuncs, acc, atargets);
-      let ss = wcap_expr(sl.start, fd, structs, mfuncs, sa.caps, atargets);
-      let se = wcap_expr(sl.end, fd, structs, mfuncs, ss.caps, atargets);
+      let sa = wcap_expr(sl.array, fd, acc, atargets, made);
+      let ss = wcap_expr(sl.start, fd, sa.caps, atargets, made);
+      let se = wcap_expr(sl.end, fd, ss.caps, atargets, made);
       return WCapExpr { expr: ast.ExprSlice(ast.ExprSlice { ...sl, array: sa.expr, start: ss.expr, end: se.expr }), caps: se.caps, changed: sa.changed || ss.changed || se.changed };
     },
     ast.ExprStructLit(sl) => {
@@ -3523,7 +3553,7 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
       let nv: ast.Expr[] = [];
       let schanged = false;
       for fv in sl.field_values {
-        let fr = wcap_expr(fv, fd, structs, mfuncs, a, atargets);
+        let fr = wcap_expr(fv, fd, a, atargets, made);
         a = fr.caps;
         if (fr.changed) {
           schanged = true;
@@ -3532,7 +3562,7 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
       }
       let nbase = sl.base;
       if (sl.has_base) {
-        let br = wcap_expr(sl.base, fd, structs, mfuncs, a, atargets);
+        let br = wcap_expr(sl.base, fd, a, atargets, made);
         a = br.caps;
         if (br.changed) {
           schanged = true;
@@ -3542,7 +3572,7 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
       return WCapExpr { expr: ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nbase }), caps: a, changed: schanged };
     },
     ast.ExprFieldAccess(fa) => {
-      let o = wcap_expr(fa.obj, fd, structs, mfuncs, acc, atargets);
+      let o = wcap_expr(fa.obj, fd, acc, atargets, made);
       return WCapExpr { expr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.expr }), caps: o.caps, changed: o.changed };
     },
     _ => {
@@ -3551,56 +3581,56 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, m
   }
 }
 
-function wcap_stmt(st: ast.Stmt, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, acc: WCaps, atargets: string[]): WCapStmt {
+function wcap_stmt(st: ast.Stmt, fd: ast.FuncDecl, acc: WCaps, atargets: string[], made: string[]): WCapStmt {
   match (st) {
     ast.StmtVar(v) => {
-      let r = wcap_expr(v.init, fd, structs, mfuncs, acc, atargets);
+      let r = wcap_expr(v.init, fd, acc, atargets, made);
       return WCapStmt { stmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: r.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until }), caps: r.caps, changed: r.changed };
     },
     ast.StmtAssign(a) => {
-      let r = wcap_expr(a.value, fd, structs, mfuncs, acc, atargets);
+      let r = wcap_expr(a.value, fd, acc, atargets, made);
       return WCapStmt { stmt: ast.StmtAssign(ast.StmtAssign { ...a, value: r.expr }), caps: r.caps, changed: r.changed };
     },
     ast.StmtReturn(r) => {
-      let rr = wcap_expr(r.value, fd, structs, mfuncs, acc, atargets);
+      let rr = wcap_expr(r.value, fd, acc, atargets, made);
       return WCapStmt { stmt: ast.StmtReturn(ast.StmtReturn { value: rr.expr, line: r.line, col: r.col }), caps: rr.caps, changed: rr.changed };
     },
     ast.StmtExpr(e) => {
-      let er = wcap_expr(e.value, fd, structs, mfuncs, acc, atargets);
+      let er = wcap_expr(e.value, fd, acc, atargets, made);
       return WCapStmt { stmt: ast.StmtExpr(ast.StmtExpr { value: er.expr, line: e.line, op: "" }), caps: er.caps, changed: er.changed };
     },
     ast.StmtIf(f) => {
-      let cr = wcap_expr(f.cond, fd, structs, mfuncs, acc, atargets);
-      let tb = box_wide_captures_stmts(f.then_body, fd, structs, mfuncs, atargets, []);
-      let eb = box_wide_captures_stmts(f.else_body, fd, structs, mfuncs, atargets, []);
+      let cr = wcap_expr(f.cond, fd, acc, atargets, made);
+      let tb = box_wide_captures_stmts(f.then_body, fd, atargets, [], made);
+      let eb = box_wide_captures_stmts(f.else_body, fd, atargets, [], made);
       return WCapStmt { stmt: ast.StmtIf(ast.StmtIf { cond: cr.expr, then_body: tb.stmts, else_body: eb.stmts, line: f.line, kw_line: f.kw_line, kw_col: f.kw_col, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), caps: cr.caps, changed: cr.changed || tb.changed || eb.changed };
     },
     ast.StmtWhile(w) => {
-      let cr = wcap_expr(w.cond, fd, structs, mfuncs, acc, atargets);
-      let wb = box_wide_captures_stmts(w.body, fd, structs, mfuncs, atargets, []);
+      let cr = wcap_expr(w.cond, fd, acc, atargets, made);
+      let wb = box_wide_captures_stmts(w.body, fd, atargets, [], made);
       return WCapStmt { stmt: ast.StmtWhile(ast.StmtWhile { cond: cr.expr, body: wb.stmts, label: w.label, line: w.line, is_loop: w.is_loop }), caps: cr.caps, changed: cr.changed || wb.changed };
     },
     ast.StmtFor(fr) => {
-      let itr = wcap_expr(fr.iter, fd, structs, mfuncs, acc, atargets);
-      let fb = box_wide_captures_stmts(fr.body, fd, structs, mfuncs, atargets, []);
+      let itr = wcap_expr(fr.iter, fd, acc, atargets, made);
+      let fb = box_wide_captures_stmts(fr.body, fd, atargets, [], made);
       return WCapStmt { stmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: itr.expr, body: fb.stmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), caps: itr.caps, changed: itr.changed || fb.changed };
     },
     ast.StmtMatch(m) => {
-      let sr = wcap_expr(m.scrutinee, fd, structs, mfuncs, acc, atargets);
+      let sr = wcap_expr(m.scrutinee, fd, acc, atargets, made);
       let a = sr.caps;
       let mchanged = sr.changed;
       let na: ast.MatchArm[] = [];
       for arm in m.arms {
         let ng = arm.guard;
         if (arm.has_guard) {
-          let gr = wcap_expr(arm.guard, fd, structs, mfuncs, a, atargets);
+          let gr = wcap_expr(arm.guard, fd, a, atargets, made);
           a = gr.caps;
           if (gr.changed) {
             mchanged = true;
           }
           ng = gr.expr;
         }
-        let ab = box_wide_captures_stmts(arm.body, fd, structs, mfuncs, atargets, []);
+        let ab = box_wide_captures_stmts(arm.body, fd, atargets, [], made);
         if (ab.changed) {
           mchanged = true;
         }
@@ -3652,12 +3682,12 @@ function stays_closure(stmts: ast.Stmt[]): boolean[] {
 
 // Gives each wide capture of stmts a cell. The cell of a name in outer, which
 // the scope captures, goes to the outer scope. The other cells go before
-// the first statement that captures the name. No statement assigns a name
-// with a cell, so one cell holds the value for each closure of the block.
-function box_wide_captures_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[], outer: string[]): WCapBody {
+// the statement that captures the name. A name in made has a cell that is
+// visible here. A second cell would hide it from the calls of a closure that
+// has the first.
+function box_wide_captures_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, atargets: string[], outer: string[], made: string[]): WCapBody {
   let out: ast.Stmt[] = [];
   let up = WCaps { names: [], types: [] };
-  let made: string[] = [];
   let changed = false;
   let closures = stays_closure(stmts);
   let i = 0;
@@ -3668,16 +3698,19 @@ function box_wide_captures_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: i
       continue;
     }
     let empty = WCaps { names: [], types: [] };
-    let r = wcap_stmt(stmts[i], fd, structs, mfuncs, empty, atargets);
+    let r = wcap_stmt(stmts[i], fd, empty, atargets, made);
     if (r.changed) {
       changed = true;
     }
     for ci in 0..r.caps.names.len() {
+      if (util.has_str(made, r.caps.names[ci])) {
+        continue;
+      }
+      made = made.append(r.caps.names[ci]);
       if (util.has_str(outer, r.caps.names[ci])) {
         up = wcaps_join(up, WCaps { names: [r.caps.names[ci]], types: [r.caps.types[ci]] });
-      } else if (!util.has_str(made, r.caps.names[ci])) {
+      } else {
         out = out.append(wcap_cell_decl(r.caps.names[ci], r.caps.types[ci]));
-        made = made.append(r.caps.names[ci]);
         changed = true;
       }
     }
@@ -3687,7 +3720,7 @@ function box_wide_captures_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: i
   return WCapBody { stmts: out, caps: up, changed: changed };
 }
 
-function has_wide_cap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): boolean {
+function has_wide_cap_expr(e: ast.Expr, fd: ast.FuncDecl, atargets: string[]): boolean {
   match (e) {
     ast.ExprLambda(lm) => {
       let caps = lambda_captures(lm, fd);
@@ -3699,37 +3732,37 @@ function has_wide_cap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.Stru
         }
       }
       for si in 0..lm.body.len() {
-        if (has_wide_cap_stmt(lm.body[si], fd, structs, mfuncs, atargets)) {
+        if (has_wide_cap_stmt(lm.body[si], fd, atargets)) {
           return true;
         }
       }
       return false;
     },
     ast.ExprBinary(b) => {
-      return has_wide_cap_expr(b.left, fd, structs, mfuncs, atargets) || has_wide_cap_expr(b.right, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(b.left, fd, atargets) || has_wide_cap_expr(b.right, fd, atargets);
     },
     ast.ExprUnary(u) => {
-      return has_wide_cap_expr(u.operand, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(u.operand, fd, atargets);
     },
     ast.ExprCall(c) => {
       if let ast.ExprLambda(ilm) = c.callee {
         for isi in 0..ilm.body.len() {
-          if (has_wide_cap_stmt(ilm.body[isi], fd, structs, mfuncs, atargets)) {
+          if (has_wide_cap_stmt(ilm.body[isi], fd, atargets)) {
             return true;
           }
         }
         for iarg in c.args {
-          if (has_wide_cap_expr(iarg, fd, structs, mfuncs, atargets)) {
+          if (has_wide_cap_expr(iarg, fd, atargets)) {
             return true;
           }
         }
         return false;
       }
-      if (has_wide_cap_expr(c.callee, fd, structs, mfuncs, atargets)) {
+      if (has_wide_cap_expr(c.callee, fd, atargets)) {
         return true;
       }
       for arg in c.args {
-        if (has_wide_cap_expr(arg, fd, structs, mfuncs, atargets)) {
+        if (has_wide_cap_expr(arg, fd, atargets)) {
           return true;
         }
       }
@@ -3737,7 +3770,7 @@ function has_wide_cap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.Stru
     },
     ast.ExprArray(ar) => {
       for i in 0..ar.elements.len() {
-        if (has_wide_cap_expr(ar.elements[i], fd, structs, mfuncs, atargets)) {
+        if (has_wide_cap_expr(ar.elements[i], fd, atargets)) {
           return true;
         }
       }
@@ -3745,31 +3778,31 @@ function has_wide_cap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.Stru
     },
     ast.ExprTuple(t) => {
       for el in t.elements {
-        if (has_wide_cap_expr(el, fd, structs, mfuncs, atargets)) {
+        if (has_wide_cap_expr(el, fd, atargets)) {
           return true;
         }
       }
       return false;
     },
     ast.ExprIndex(x) => {
-      return has_wide_cap_expr(x.array, fd, structs, mfuncs, atargets) || has_wide_cap_expr(x.index, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(x.array, fd, atargets) || has_wide_cap_expr(x.index, fd, atargets);
     },
     ast.ExprSlice(sl) => {
-      return has_wide_cap_expr(sl.array, fd, structs, mfuncs, atargets) || has_wide_cap_expr(sl.start, fd, structs, mfuncs, atargets) || has_wide_cap_expr(sl.end, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(sl.array, fd, atargets) || has_wide_cap_expr(sl.start, fd, atargets) || has_wide_cap_expr(sl.end, fd, atargets);
     },
     ast.ExprStructLit(sl) => {
       for fv in sl.field_values {
-        if (has_wide_cap_expr(fv, fd, structs, mfuncs, atargets)) {
+        if (has_wide_cap_expr(fv, fd, atargets)) {
           return true;
         }
       }
       if (sl.has_base) {
-        return has_wide_cap_expr(sl.base, fd, structs, mfuncs, atargets);
+        return has_wide_cap_expr(sl.base, fd, atargets);
       }
       return false;
     },
     ast.ExprFieldAccess(fa) => {
-      return has_wide_cap_expr(fa.obj, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(fa.obj, fd, atargets);
     },
     _ => {
       return false;
@@ -3777,38 +3810,38 @@ function has_wide_cap_expr(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.Stru
   }
 }
 
-function has_wide_cap_stmt(st: ast.Stmt, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): boolean {
+function has_wide_cap_stmt(st: ast.Stmt, fd: ast.FuncDecl, atargets: string[]): boolean {
   match (st) {
     ast.StmtVar(v) => {
-      return has_wide_cap_expr(v.init, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(v.init, fd, atargets);
     },
     ast.StmtAssign(a) => {
-      return has_wide_cap_expr(a.value, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(a.value, fd, atargets);
     },
     ast.StmtReturn(r) => {
-      return has_wide_cap_expr(r.value, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(r.value, fd, atargets);
     },
     ast.StmtExpr(e) => {
-      return has_wide_cap_expr(e.value, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(e.value, fd, atargets);
     },
     ast.StmtIf(f) => {
-      return has_wide_cap_expr(f.cond, fd, structs, mfuncs, atargets) || has_wide_cap_stmts(f.then_body, fd, structs, mfuncs, atargets) || has_wide_cap_stmts(f.else_body, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(f.cond, fd, atargets) || has_wide_cap_stmts(f.then_body, fd, atargets) || has_wide_cap_stmts(f.else_body, fd, atargets);
     },
     ast.StmtWhile(w) => {
-      return has_wide_cap_expr(w.cond, fd, structs, mfuncs, atargets) || has_wide_cap_stmts(w.body, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(w.cond, fd, atargets) || has_wide_cap_stmts(w.body, fd, atargets);
     },
     ast.StmtFor(fr) => {
-      return has_wide_cap_expr(fr.iter, fd, structs, mfuncs, atargets) || has_wide_cap_stmts(fr.body, fd, structs, mfuncs, atargets);
+      return has_wide_cap_expr(fr.iter, fd, atargets) || has_wide_cap_stmts(fr.body, fd, atargets);
     },
     ast.StmtMatch(m) => {
-      if (has_wide_cap_expr(m.scrutinee, fd, structs, mfuncs, atargets)) {
+      if (has_wide_cap_expr(m.scrutinee, fd, atargets)) {
         return true;
       }
       for arm in m.arms {
-        if (arm.has_guard && has_wide_cap_expr(arm.guard, fd, structs, mfuncs, atargets)) {
+        if (arm.has_guard && has_wide_cap_expr(arm.guard, fd, atargets)) {
           return true;
         }
-        if (has_wide_cap_stmts(arm.body, fd, structs, mfuncs, atargets)) {
+        if (has_wide_cap_stmts(arm.body, fd, atargets)) {
           return true;
         }
       }
@@ -3820,21 +3853,21 @@ function has_wide_cap_stmt(st: ast.Stmt, fd: ast.FuncDecl, structs: irtables.Str
   }
 }
 
-function has_wide_cap_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): boolean {
+function has_wide_cap_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, atargets: string[]): boolean {
   for stmt in stmts {
-    if (has_wide_cap_stmt(stmt, fd, structs, mfuncs, atargets)) {
+    if (has_wide_cap_stmt(stmt, fd, atargets)) {
       return true;
     }
   }
   return false;
 }
 
-function box_wide_captures(fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): ast.FuncDecl {
+function box_wide_captures(fd: ast.FuncDecl): ast.FuncDecl {
   let atargets = util.distinct(irtables.body_assign_targets(fd.body));
-  if (!has_wide_cap_stmts(fd.body, fd, structs, mfuncs, atargets)) {
+  if (!has_wide_cap_stmts(fd.body, fd, atargets)) {
     return fd;
   }
-  let b = box_wide_captures_stmts(fd.body, fd, structs, mfuncs, atargets, []);
+  let b = box_wide_captures_stmts(fd.body, fd, atargets, [], []);
   if (!b.changed) {
     return fd;
   }
@@ -4279,7 +4312,7 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: ast.FuncDecl[
     }
     fd = desugar_lifted_lambda_returns(fd);
     fd = unwrap_sole_iife_return(fd);
-    fd = box_wide_captures(fd, mstab, mf);
+    fd = box_wide_captures(fd);
     fd = box_mutated_scalar_captures(fd);
     let before = acc.funcs.len();
     let (ic_stmts, ic_funcs) = lift_inline_closures(fd, mstab, mf);
