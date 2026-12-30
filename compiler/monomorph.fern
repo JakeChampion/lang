@@ -4461,10 +4461,23 @@ function me_rewrite_arm_pattern(pat: ast.Pattern, ed: ast.EnumDecl, key: string)
   }
 }
 
+// The result of the call `e` of a function value that an expression holds: a
+// field, an element of an array or of a tuple, or the result of a call.
+function me_held_call_type(e: ast.Expr, c: ast.ExprCall, env: parser.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: parser.Insts): string {
+  let held = parser.me_fn_ret_spelling(me_scrutinee_type(c.callee, env, enums, structs, funcs, ins));
+  if held.len() > 0 {
+    return held;
+  }
+  return parser.mono_infer(e, env, funcs);
+}
+
 function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: parser.Insts): string {
   match e {
     ast.ExprIdent(id) => {
-      return env.elook(id.name);
+      if util.has_str(env.mnames, id.name) {
+        return env.elook(id.name);
+      }
+      return parser.function_value_spelling(funcs, id.name);
     },
     ast.ExprStructLit(s) => {
       return s.type_name;
@@ -4495,23 +4508,24 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: ast.EnumDecl[],
         },
         ast.ExprFieldAccess(cfa) => {
           let rt = me_scrutinee_type(cfa.obj, env, enums, structs, funcs, ins);
-          if rt.len() > 0 {
-            return me_method_ret_type(rt, cfa.field, funcs);
+          let method = if rt.len() > 0 { me_method_ret_type(rt, cfa.field, funcs) } else { "" };
+          if method.len() > 0 {
+            return method;
           }
-          return "";
+          return me_held_call_type(e, c, env, enums, structs, funcs, ins);
         },
         ast.ExprLambda(lm) => {
           return typeref.fn_tag_spelling(lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types);
         },
         _ => {
-          return parser.me_fn_ret_spelling(me_scrutinee_type(c.callee, env, enums, structs, funcs, ins));
+          return me_held_call_type(e, c, env, enums, structs, funcs, ins);
         }
       }
     },
     ast.ExprIndex(ix) => {
       let at = me_scrutinee_type(ix.array, env, enums, structs, funcs, ins);
       if typeref.type_ends_arr(at) {
-        return slice_unchecked(at, 0, at.len() - 2).to_owned();
+        return typeref.elem_spelling(at);
       }
       return "";
     },
@@ -4534,7 +4548,7 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: ast.EnumDecl[],
       if et.len() == 0 {
         return "";
       }
-      return et + "[]";
+      return typeref.array_of_spelling(et);
     },
     _ => {
       return "";
@@ -4656,6 +4670,9 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: ast.Enum
           },
           _ => {}
         }
+      }
+      if vty == v.type_name {
+        vty = typeref.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types);
       }
       if vty.len() == 0 {
         vty = me_scrutinee_type(v.init, env, enums, structs, funcs, ins);
