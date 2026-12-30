@@ -116,7 +116,9 @@ Rules:
    reports *declared* reachability (every declared function is a
    root, uncalled or not), counts closures at their definition
    package, and follows calls into deeper packages, mirroring the
-   enforcement rule above.
+   enforcement rule above. The report and the enforcement read the
+   program without the branches of `target_os()` and `target_arch()`
+   that a build for the `-target` does not take.
 2. **Enforcement.** `capabilities` key honoured; violations are
    checker errors (new E-code) when the key is present; absent key =
    warn-and-allow for one release, then default-deny.
