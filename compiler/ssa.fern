@@ -3051,7 +3051,7 @@ function loop_wants(f: SFunc, reg_of: i32[], hi: i32[], fl: boolean[], sites: Re
         lo: w.lo.append(sites.first[pre] + f.blocks[pre].insts.len()),
         hi: w.hi.append(sites.first[latch[h]] + f.blocks[latch[h]].insts.len()),
         start: w.start.append(w.value.len()),
-        most: w.most.append(most)
+        most: w.most.append(most),
       };
     }
   }
