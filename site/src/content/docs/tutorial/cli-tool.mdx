@@ -48,7 +48,7 @@ can't-open case explicitly instead of crashing.
 ```fern
 import "std/io";
 
-match (io.read_input(path)) {
+match io.read_input(path) {
     Ok(text) => {
         // use text
     },
@@ -77,9 +77,9 @@ struct Opts { ignore_case: bool, show_num: bool, pattern: string }
 // ... inside the argv loop, for an argument like "-in":
 for f in 1..a.len() {
     let c: i32 = a[f] as i32;       // a byte, compared by code point
-    if (c == 105) {                 // 'i'
+    if c == 105 {                 // 'i'
         o = Opts { ...o, ignore_case: true };
-    } else if (c == 110) {          // 'n'
+    } else if c == 110 {          // 'n'
         o = Opts { ...o, show_num: true };
     } else {
         return Err("grep: invalid option in " + a);
@@ -187,10 +187,10 @@ the playground's, and add `import "std/io";` at the top:
 
 ```fern
 function main(): i32 {
-    match (parse_args(args())) {
+    match parse_args(args()) {
         Err(msg) => { eprint(msg); return 2; },
         Ok(o) => {
-            match (io.read_input("-")) {
+            match io.read_input("-") {
                 Ok(text) => { return grep(o, text); },
                 Err(_) => { eprint("grep: cannot read stdin"); return 2; },
             }
@@ -237,7 +237,7 @@ function main(): i32 {
     let spec: cli.CliSpec = cli.new("grep", "print lines that match a pattern");
     spec = spec.flag("ignore-case", "i", "ignore case distinctions");
     spec = spec.flag("line-number", "n", "prefix each line with its line number");
-    let a: cli.CliArgs = match (spec.parse(args())) {
+    let a: cli.CliArgs = match spec.parse(args()) {
         Ok(parsed) => parsed,
         Err(e) => {
             eprint(e.message());
@@ -250,28 +250,28 @@ function main(): i32 {
         return 2;
     };
     let path: string = a.operand(1).unwrap_or("-");   // no FILE: read stdin
-    let text: string = match (io.read_input(path)) {
+    let text: string = match io.read_input(path) {
         Ok(t) => t,
         Err(_) => { eprint("grep: cannot open " + path); return 2; },
     };
     let any: bool = false;
     let lines: string[] = text.lines();
     for ln in 0..lines.len() {
-        let hit: bool = if (a.is_set("ignore-case")) {
+        let hit: bool = if a.is_set("ignore-case") {
             lines[ln].contains_ci(pat)
         } else {
             lines[ln].contains(pat)
         };
-        if (hit) {
+        if hit {
             any = true;
-            if (a.is_set("line-number")) {
+            if a.is_set("line-number") {
                 print(f"{ln + 1}:{lines[ln]}");
             } else {
                 print(lines[ln]);
             }
         }
     }
-    return if (any) { 0 } else { 1 };
+    return if any { 0 } else { 1 };
 }
 ```
 

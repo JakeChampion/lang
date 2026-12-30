@@ -23,7 +23,7 @@ Two things, from one flag.
 
 **Line (statement) coverage** — how many times each executable source line
 ran. The unit is a **line**, not a statement: several statements on one line
-share one counter. Where one line holds several basic blocks — `if (c) { a(); }
+share one counter. Where one line holds several basic blocks — `if c { a(); }
 else { b(); }` all on one line — each block bumps the shared counter, so the
 hit count sums the blocks the way gcov's does.
 
@@ -32,9 +32,9 @@ hit count sums the blocks the way gcov's does.
 This is the thing line coverage structurally cannot state:
 
 ```fern
-while (i > 99) { i = i + 1; }   // the line runs. the body never does.
-if (n > 10) { return 1; }        // no `else` exists to report as uncovered.
-if (a > 0 && b > 0) { … }        // both operands share one line.
+while i > 99 { i = i + 1; }   // the line runs. the body never does.
+if n > 10 { return 1; }        // no `else` exists to report as uncovered.
+if a > 0 && b > 0 { … }        // both operands share one line.
 ```
 
 In each case the line reports a hit and the report still says an edge was
@@ -128,7 +128,7 @@ It is a source pass, `compiler/cover.fern`, which
 runs after every gate and before the tree shake:
 
 - Each statement that opens a new source line in its list is preceded by
-  `__fern_cov_hit(k)`. `if (c)` and `while (c)` become `hit(E) && c` with
+  `__fern_cov_hit(k)`. `if c` and `while c` become `hit(E) && c` with
   `hit(T)` opening the body; `a && b` becomes `(hit(E) && a) && (hit(T) && b)`,
   and `a || b` becomes `(hit(E) && a && hit(T)) || b`.
 - `exit(…)` statements are preceded by `__fern_cov_report()`, and `main` is

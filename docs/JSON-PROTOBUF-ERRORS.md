@@ -14,7 +14,7 @@ import "std/json" as js;
 struct Config { retries: i32 }
 
 function main(): i32 {
-  match (js.decode[Config]("{\"retries\":3}")) {
+  match js.decode[Config]("{\"retries\":3}") {
     Ok(config) => { return config.retries - 3; },
     Err(e) => { eprint(e.to_string()); return 1; }
   }

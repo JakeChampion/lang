@@ -32,14 +32,14 @@ shape two different ways would itself be incorrect.
 ```fern
 // before (mutable):
 //   function (s: ByteStream) read_byte(): Option[i32] {
-//       if (s.pos >= s.data.len()) { return None; }
+//       if s.pos >= s.data.len() { return None; }
 //       let b = s.data[s.pos]; s.pos = s.pos + 1; return Some(b);
 //   }
 //   let b = s.read_byte();           // mutates s
 
 // after (cursor idiom):
 function stream_read_byte(s: ByteStream): (Option[i32], ByteStream) {
-    if (s.pos >= s.data.len()) { return (None, s); }
+    if s.pos >= s.data.len() { return (None, s); }
     let b: i32 = s.data[s.pos] as i32;
     return (Some(b), ByteStream { ...s, pos: s.pos + 1 });
 }

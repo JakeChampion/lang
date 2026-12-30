@@ -40,7 +40,7 @@ function view(m: Model, s: ui.Screen): ui.El[Msg] {
 
 ```fern
 function update(own m: Model, msg: Msg): own Model {
-  match (msg) {
+  match msg {
     Add => {
       return Model { ...m, count: m.count + 1 };
     },
@@ -134,7 +134,7 @@ import "std/worker";
 enum Msg { Refresh, Loaded(string) }
 
 ui.program(view, update).with_jobs((m: Model, msg: Msg): own worker.Worker[Msg][] => {
-  match (msg) {
+  match msg {
     Refresh => {
       let url = m.url;
       return [worker.spawn((): Msg => Loaded(fetch_text(url)))];
@@ -212,7 +212,7 @@ Keep the screen in the state, and choose the tree in `view`:
 
 ```fern
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  if (m.screen == DETAIL) {
+  if m.screen == DETAIL {
     return detail(m);
   }
   return home(m);
@@ -230,7 +230,7 @@ goes to the background:
 
 ```fern
 ui.program(view, update).with_system((e: android.Event): Option[Msg] => {
-  match (e) {
+  match e {
     android.Pause => {
       return Some(Paused);
     },
@@ -377,7 +377,7 @@ let Some(r) = speech.new(ctx) else {
 let sent = speech.start(ctx, r, "en-US");
 
 // For each event of the loop:
-match (speech.event(e)) {
+match speech.event(e) {
   Some(speech.Words(text)) => {
     // The person said `text`.
   },
@@ -411,7 +411,7 @@ let Some(v) = voice.new(ctx) else {
 };
 
 // In the loop of the app:
-match (voice.event(e)) {
+match voice.event(e) {
   Some(voice.Ready) => {
     let sent = voice.say(ctx, v, "The answer is 42.");
   },

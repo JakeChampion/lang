@@ -8,13 +8,13 @@ before ownership planning:
 
 ```fern
 let i = 0;
-while (i < src.len()) { a = a.append(src[i]); i = i + 1; }
+while i < src.len() { a = a.append(src[i]); i = i + 1; }
 
 let i = 0;
-while (i < n) { a = a.with(at + i, src[from + i]); i = i + 1; }
+while i < n { a = a.with(at + i, src[from + i]); i = i + 1; }
 
 let i = 0;
-while (i < n) { a = a.append(a[a.len() - dist]); i = i + 1; }
+while i < n { a = a.append(a[a.len() - dist]); i = i + 1; }
 
 for b in src { a = a.append(b); }
 ```
@@ -94,7 +94,7 @@ of 8-byte elements (`i64`, `u64`, `f64`):
 for i in at..at + n { a = a.with(i, v); }
 
 let i = 0;
-while (i < n) { a = a.with(at + i, a[from + i]); i = i + 1; }
+while i < n { a = a.with(at + i, a[from + i]); i = i + 1; }
 ```
 
 The first shape is a fill. The value `v` is a value from before the loop or a
@@ -125,7 +125,7 @@ The second shape of the first section also applies to an owned array of
 
 ```fern
 let i = 0;
-while (i < n) { a = a.with(at + i, src[from + i]); i = i + 1; }
+while i < n { a = a.with(at + i, src[from + i]); i = i + 1; }
 ```
 
 The source is an array or a view with the same element type. The offsets and
@@ -173,7 +173,7 @@ The pass also recognizes the slide of the hash chains of an LZ77 encoder on
 an owned `u16[]`:
 
 ```fern
-for i in lo..hi { let m = a[i]; a = a.with(i, if (m >= k) { (m - k) as u16 } else { 0 }); }
+for i in lo..hi { let m = a[i]; a = a.with(i, if m >= k { (m - k) as u16 } else { 0 }); }
 ```
 
 The value `k` is an `i32` or a `u16` from before the loop or a constant. The
