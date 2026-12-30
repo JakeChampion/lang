@@ -3134,8 +3134,9 @@ struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst, before: i32 
 // `uses` and `keep` count the reads of each value in the function as the edits
 // leave it. `uses` counts each read. `keep` counts the reads that need the
 // value whole. The counts of a swapped read are on the value that replaces it.
-// `built` holds the types that the function builds.
-struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], last_head: i32[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: bool[], carried: bool[] }
+// `built` holds the types that the function builds. `after` holds the reads
+// of a held record. Each goes after the definition of its operand.
+struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], after: ssa.SInst[], heads: Head[], last_head: i32[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: bool[], carried: bool[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
@@ -3551,7 +3552,7 @@ function split_round(f: ssasem.Func, modes: passing.Mode[], carried: bool[]): Re
     swap = swap.append(-1);
   }
   let chained = chained_rebuilds(f, defs, modes);
-  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], last_head: util.minus_ones(f.values.len()), uses: ssa.use_counts(f.graph), keep: keep_counts(f.graph), built: built_types(f.graph, f), chained: chained, carried: carried };
+  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], after: [], heads: [], last_head: util.minus_ones(f.values.len()), uses: ssa.use_counts(f.graph), keep: keep_counts(f.graph), built: built_types(f.graph, f), chained: chained, carried: carried };
   let any = false;
   let tried = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
@@ -3876,7 +3877,7 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
     return (part(d, read).ok, phis);
   }
   if (d.kind_tag != ssa.PHI || util.index_of_i32(phis, x) >= 0) {
-    return (d.kind_tag == ssa.PHI || d.kind_tag == ssasem.zero() || param_field(f, d, read) && (scalar_field(read, f.values[read.result]) || carried_web(e, phis)), phis);
+    return (leaf_resolves(f, e, d, read, phis), phis);
   }
   let seen = phis.append(x);
   for a in d.args {
@@ -3887,6 +3888,58 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
     }
   }
   return (true, seen);
+}
+
+// Whether the read has a value at `d`, where a walk through the phis `phis` ends.
+function leaf_resolves(f: ssasem.Func, e: Edits, d: ssa.SInst, read: ssa.SInst, phis: i32[]): bool {
+  if (d.kind_tag == ssa.PHI || d.kind_tag == ssasem.zero()) {
+    return true;
+  }
+  if (param_field(f, d, read)) {
+    return scalar_field(read, f.values[read.result]) || carried_web(e, phis);
+  }
+  return held_field(f, e, d, read) && phis.len() > 0 && held_splits(e, phis[0]);
+}
+
+// A phi can join a construction with a record that a field or a tuple holds.
+// A scalar field of the held record is read once, after the record. The
+// sweep then drops a construction with no other use.
+function held_field(f: ssasem.Func, e: Edits, d: ssa.SInst, read: ssa.SInst): bool {
+  let projects = d.kind_tag == ssasem.record_get() || d.kind_tag == ssasem.tuple_get();
+  let reads = read.kind_tag == ssasem.record_get() || read.kind_tag == ssasem.tuple_get();
+  if (!projects || !reads || d.result < 0 || d.result >= e.base || e.defs.blocks[d.result] < 0) {
+    return false;
+  }
+  return scalar_field(read, f.values[read.result]) && !typeinfo.is_cell(f.values[d.result]);
+}
+
+// Whether a read through the phi `v` can take a held record apart: a
+// construction reaches `v` through phis, and no phi on the way has a whole
+// use. A loop that carries a record with a whole use builds the record of a
+// turn in the box of the turn before, and a split of its reads loses that.
+function held_splits(e: Edits, v: i32): bool {
+  let seen: i32[] = [v];
+  let wave: i32[] = [v];
+  let built = false;
+  while (wave.len() > 0) {
+    let next: i32[] = [];
+    for p in wave {
+      if (kept(e, p)) {
+        return false;
+      }
+      for a in def_inst(e.defs, p).args {
+        let x = ssa.copy_root(e.defs.insts, a);
+        let k = def_inst(e.defs, x).kind_tag;
+        built = built || builds(k);
+        if (k == ssa.PHI && util.index_of_i32(seen, x) < 0) {
+          seen = seen.append(x);
+          next = next.append(x);
+        }
+      }
+    }
+    wave = next;
+  }
+  return built;
 }
 
 function blocked(f: ssasem.Func, e: Edits, read: ssa.SInst, x: i32): bool {
@@ -3912,6 +3965,9 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   }
   if (param_field(f, d, read)) {
     return param_part(w, x, read, ty);
+  }
+  if (held_field(f, w.e, d, read)) {
+    return held_part(w, x, read, ty);
   }
   let seen = util.index_of_i32(w.phis, x);
   if (seen >= 0) {
@@ -3957,6 +4013,21 @@ function param_part(own w: Walk, x: i32, read: ssa.SInst, ty: typeinfo.Type): Wa
   let ins = ssa.SInst { ...read, result: nv, args: [x] };
   let head = Head { block: -1, ins: ins, of: x, read: read, before: e0.last_head[x] };
   return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), last_head: e0.last_head.append(-1).with(x, e0.heads.len()), entry: e0.entry.append(ins), heads: e0.heads.append(head) }, value: nv };
+}
+
+// The read sits after the definition of `x`, so its head has no block and
+// only the memo sees it.
+function held_part(own w: Walk, x: i32, read: ssa.SInst, ty: typeinfo.Type): Walk {
+  let made = made_part(w.e, x, read, ty);
+  if (made >= 0) {
+    return Walk { ...w, value: made };
+  }
+  let e0 = w.e;
+  let d0 = e0.defs;
+  let nv = e0.base + e0.added.len();
+  let ins = ssa.SInst { ...read, result: nv, args: [x] };
+  let head = Head { block: -1, ins: ins, of: x, read: read, before: e0.last_head[x] };
+  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(d0.blocks[x]) }, added: e0.added.append(ty), last_head: e0.last_head.append(-1).with(x, e0.heads.len()), after: e0.after.append(ins), heads: e0.heads.append(head) }, value: nv };
 }
 
 function made_part(e: Edits, x: i32, read: ssa.SInst, ty: typeinfo.Type): i32 {
@@ -4044,9 +4115,10 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
       heads = heads.with(h.block, heads[h.block].append(ssasem.swapped_inst(e.swap, h.ins)));
     }
   }
+  let followed = followed_values(g.nvals, e.after);
   for bi in 0..g.blocks.len() {
     let b = g.blocks[bi];
-    if (heads[bi].len() == 0 && unedited(e, bi, g.entry, b)) {
+    if (heads[bi].len() == 0 && unedited(e, bi, g.entry, b) && !any_followed(followed, b)) {
       blocks = blocks.append(b);
       continue;
     }
@@ -4054,7 +4126,7 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
     if (bi == g.entry) {
       entry = e.entry;
     }
-    let insts = util.append_all(heads[bi], block_insts(b, entry, e.swap));
+    let insts = util.append_all(heads[bi], block_insts(b, entry, e.swap, followed, e.after));
     let t = b.term;
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...t, cond: ssasem.swapped(e.swap, t.cond), value: ssasem.swapped(e.swap, t.value) } });
   }
@@ -4076,7 +4148,42 @@ function unedited(e: Edits, bi: i32, entry: i32, b: ssa.SBlock): bool {
   return !ssasem.block_swaps_any(e.swap, b);
 }
 
-function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[]): ssa.SInst[] {
+// For each value, whether a read of `after` goes after its definition. Empty
+// when `after` is empty.
+function followed_values(nvals: i32, after: ssa.SInst[]): bool[] {
+  if (after.len() == 0) {
+    return [];
+  }
+  let out = __alloc_bool(nvals);
+  for ins in after {
+    out = out.with(ins.args[0], true);
+  }
+  return out;
+}
+
+function any_followed(followed: bool[], b: ssa.SBlock): bool {
+  if (followed.len() == 0) {
+    return false;
+  }
+  for ins in b.insts {
+    if (marked(followed, ins.result)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `insts` with the reads of `after` that read `v`.
+function with_followers(own insts: ssa.SInst[], after: ssa.SInst[], swap: i32[], v: i32): ssa.SInst[] {
+  for ins in after {
+    if (ins.args[0] == v) {
+      insts = insts.append(ssasem.swapped_inst(swap, ins));
+    }
+  }
+  return insts;
+}
+
+function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[], followed: bool[], after: ssa.SInst[]): ssa.SInst[] {
   let insts: ssa.SInst[] = [];
   let placed = entry.len() == 0;
   for ins in b.insts {
@@ -4088,6 +4195,9 @@ function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[]): ssa.SInst[
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "", counted: false });
     } else {
       insts = insts.append(ssasem.swapped_inst(swap, ins));
+    }
+    if (marked(followed, ins.result)) {
+      insts = with_followers(insts, after, swap, ins.result);
     }
   }
   if (!placed) {
