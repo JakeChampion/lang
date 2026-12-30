@@ -783,3 +783,21 @@ pub function derive_simple_name(name: string): string {
   }
   return name;
 }
+
+pub function const_arg_text(text: string): string {
+  let hex = text.len() > 2 && text[0] == b'0' && (text[1] == b'x' || text[1] == b'X');
+  let at = 0;
+  if (hex) {
+    at = 2;
+  }
+  while (at + 1 < text.len() && text[at] == b'0') {
+    at += 1;
+  }
+  if (!hex) {
+    return slice_unchecked(text, at, text.len()).to_owned();
+  }
+  if (text.len() - at > 15) {
+    return "99999999999";
+  }
+  return util.i64_to_string(util.lit_to_i64(text));
+}
