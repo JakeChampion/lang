@@ -1,0 +1,120 @@
+// A small keyboard on the screen, for the names of games and for codes, with
+// a line for the text and rows for what the app found. ui.fern draws it with
+// the other pages.
+import "std/android/draw";
+import "std/string";
+import "../arcade";
+import "../look";
+import "../matrix";
+
+// The keys of each line. The last key of the last line deletes.
+const LINES: string[] = ["1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM:<"];
+
+pub const DELETE: i32 = 60;
+
+// The most characters of a text.
+const MOST: i32 = 28;
+
+// The count of the keys.
+pub const COUNT: i32 = 39;
+
+// The space from a key to the next one, across and down.
+const WIDE: i32 = 38;
+
+const HIGH: i32 = 50;
+
+// A window that is not high enough has no head on this page.
+pub function headed(w: i32, h: i32): bool {
+  return h > w && h * 400 / w >= 760;
+}
+
+// The left side and the top of the keys. `end` is the top of the button
+// below them.
+function corner(w: i32, h: i32, end: i32): (i32, i32) {
+  let across = arcade.dp(w, h, 10 * WIDE);
+  let x = if (w > h) { w - across - arcade.dp(w, h, 14) } else { (w - across) / 2 };
+  return (x, end - arcade.dp(w, h, 4 * HIGH + 10));
+}
+
+// The line and the place in it of the key `k`.
+function place(k: i32): (i32, i32) {
+  return if (k >= 30) { (3, k - 30) } else { (k / 10, k % 10) };
+}
+
+pub function key_rect(w: i32, h: i32, end: i32, k: i32): look.Rect {
+  let (x, y) = corner(w, h, end);
+  let (line, at) = place(k);
+  let gap = arcade.dp(w, h, 4);
+  let left = x + arcade.dp(w, h, at * WIDE);
+  let right = x + arcade.dp(w, h, (if (k == COUNT - 1) { 10 } else { at + 1 }) * WIDE);
+  return look.Rect { x: left + gap / 2, y: y + arcade.dp(w, h, line * HIGH), w: right - left - gap, h: arcade.dp(w, h, HIGH) - gap };
+}
+
+// The character of the key at (`x`, `y`), DELETE, or 0.
+pub function key_at(w: i32, h: i32, end: i32, x: f32, y: f32): i32 {
+  for k in 0..COUNT {
+    if (look.contains(key_rect(w, h, end, k), x, y)) {
+      let (line, at) = place(k);
+      return LINES[line].as_bytes()[at] as i32;
+    }
+  }
+  return 0;
+}
+
+// The character of the key `code` of a keyboard, DELETE, or 0.
+pub function key_char(code: i32): i32 {
+  if (code >= 29 && code <= 54) {
+    return code - 29 + 65;
+  }
+  if (code >= 7 && code <= 16) {
+    return code - 7 + 48;
+  }
+  return if (code == 67) { DELETE } else if (code == 69) { 45 } else { 0 };
+}
+
+// The text `text` after the key with the character `c`.
+pub function typed(text: string, c: i32): string {
+  if (c == DELETE) {
+    return text.take(text.len() - 1);
+  }
+  return if (text.len() < MOST) { text + unsafe { string_from_bytes_unchecked([c as u8]) } } else { text };
+}
+
+// The line of the text, below the head that ends at `below`.
+pub function field(w: i32, h: i32, top: i32, below: i32): look.Rect {
+  let edge = arcade.dp(w, h, 14);
+  let y = if (headed(w, h)) { below } else { top + edge };
+  let (x, _) = corner(w, h, h);
+  let across = if (w > h) { x - 2 * edge } else { arcade.dp(w, h, 320) };
+  return look.Rect { x: if (w > h) { edge } else { (w - across) / 2 }, y: y, w: across, h: arcade.dp(w, h, 52) };
+}
+
+// The row `k` of what the app found, below the line of the text.
+pub function row(w: i32, h: i32, line: look.Rect, k: i32): look.Rect {
+  return look.Rect { ...line, y: line.y + (k + 1) * arcade.dp(w, h, 60) };
+}
+
+// The most rows between the line of the text and the keys.
+pub function rows(w: i32, h: i32, line: look.Rect, end: i32): i32 {
+  let (_, y) = corner(w, h, end);
+  let room = (if (w > h) { h } else { y }) - line.y;
+  return arcade.at_least(room / arcade.dp(w, h, 60) - 1, 0);
+}
+
+// Draws the line with the text `text`, or with `hint` when there is no text,
+// and the keys.
+pub function render(f: draw.Frame, line: look.Rect, end: i32, text: string, hint: string): () {
+  let w = f.width;
+  let h = f.height;
+  let side = arcade.dp(w, h, 20);
+  let words = if (text.len() == 0) { hint } else { text + "_" };
+  let pitch = matrix.fit_pitch(words, line.w - 2 * side, arcade.at_least(arcade.dp(w, h, 3), 1));
+  look.card(f, line, look.muted());
+  matrix.text(f, line.x + side, line.y + (line.h - matrix.height(pitch)) / 2, words, pitch, if (text.len() == 0) { look.muted() } else { look.ink() });
+  for k in 0..COUNT {
+    let r = key_rect(w, h, end, k);
+    let (at, n) = place(k);
+    look.card(f, r, look.outline());
+    look.dots_in(f, r, if (k == COUNT - 1) { "DEL" } else { LINES[at].drop(n).take(1) }, look.label_pitch(r), look.ink());
+  }
+}

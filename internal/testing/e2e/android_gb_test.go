@@ -49,6 +49,12 @@ func TestAndroidGbPatches(t *testing.T) {
 	runAppSuite(t, gbApp, "patch_test.fern")
 }
 
+// cheats_test.fern runs each kind of code on a small machine of its console,
+// and reads and writes the text of the cheats.
+func TestAndroidGbCheats(t *testing.T) {
+	runAppSuite(t, gbApp, "cheats_test.fern")
+}
+
 // tape_test.fern goes back on the last states of a machine, and reads the
 // files of the slots.
 func TestAndroidGbTape(t *testing.T) {
