@@ -46,7 +46,7 @@ func (i *Interp) returnChainMove(rhs ast.Expr, e *env) (bool, Value) {
 		if i.returnRoots == nil {
 			i.returnRoots = map[ast.Expr]string{}
 		}
-		name = chainMoved(rhs)
+		name = i.chainMoved(rhs, e)
 		i.returnRoots[rhs] = name
 	}
 	if name == "" {
@@ -63,7 +63,8 @@ func (i *Interp) returnChainMove(rhs ast.Expr, e *env) (bool, Value) {
 
 // chainMoved gives the root of rhs when rhs is an update chain that reads
 // its root more than once, or "".
-func chainMoved(rhs ast.Expr) string {
+func (i *Interp) chainMoved(rhs ast.Expr, scope *env) string {
+	hoists := func(c *ast.Call) bool { return i.hoistRoot(c, scope) != "" }
 	e := rhs
 	for {
 		if fa, ok := e.(*ast.FieldAccess); ok {
@@ -74,7 +75,7 @@ func chainMoved(rhs ast.Expr) string {
 			return ""
 		}
 		if id, ok := c.Args[0].(*ast.Ident); ok {
-			if reads(rhs, usePath{name: id.Name}) > 1 && updateChain(rhs, id.Name) {
+			if reads(rhs, usePath{name: id.Name}) > 1 && updateChain(rhs, id.Name, hoists) {
 				return id.Name
 			}
 			return ""
@@ -238,7 +239,7 @@ func (w *lastUseWalk) simple(st ast.Stmt) {
 			return false
 		}
 		if target != nil && p.name == target.Name {
-			return !compound && p.field == "" && reads(value, p) == 1 && !updateChain(value, p.name)
+			return !compound && p.field == "" && reads(value, p) == 1 && !updateChain(value, p.name, func(*ast.Call) bool { return false })
 		}
 		return reads(st, p) == 1 && (returns || w.deadAfter(p))
 	}
