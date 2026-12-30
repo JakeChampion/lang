@@ -1,0 +1,31 @@
+struct Box[T] { v: T }
+
+function boxed[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function either[T](a: T, b: T): T {
+  return if (args().len() >= 0) { a } else { b };
+}
+
+function first(): boolean {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  let a = boxed(if (first()) { 7000000000 } else { 2 });
+  print(a.v.to_string());
+  let b = boxed(match (first()) { true => 2, false => 7000000000 });
+  print(b.v.to_string());
+  let c = either(if (first()) { 7000000000 } else { 2 }, 3);
+  print(c.to_string());
+  let small = 5;
+  let d = boxed(if (first()) { small } else { 7000000000 });
+  let wide: i64 = d.v;
+  print(wide.to_string());
+  let byte = 6;
+  let e = boxed(if (first()) { byte } else { 2 });
+  let settled: u8 = e.v;
+  print(settled.to_string());
+  return 0;
+}

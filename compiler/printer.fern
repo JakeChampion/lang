@@ -1,6 +1,7 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./typeref";
 import "./astbuild";
 import "./util";
 import "core/map";
@@ -315,7 +316,7 @@ function print_lit(e: ast.Expr): string {
 }
 
 function arrow_return_type(ret: string): string {
-  if (parser.top_arrow_at(ret) >= 0) {
+  if (typeref.top_arrow_at(ret) >= 0) {
     return "(" + ret + ")";
   }
   return ret;
