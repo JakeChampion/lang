@@ -20,6 +20,9 @@ pub const KIND_HOME: i32 = 100;
 
 pub const KIND_HELD: i32 = 101;
 
+// The answer to `stop_press` of a Device. Its argument is `press_answer`.
+pub const KIND_PRESS: i32 = 102;
+
 pub const SETTINGS_FILE: string = "settings";
 
 pub const HELD_FILE: string = "held";
@@ -75,10 +78,11 @@ const STOP_POLL_MS: i32 = 120;
 // with the phone, or keeps it upright.
 // `stop_ready` is true while the accessibility service of Paper is on.
 // `stoppable` gives the packages of a list that a force stop changes and
-// does not break. `stop_press` presses a button of the settings app for a
-// package: "force" for "Force stop" on its App info page, which
-// `open("stop-info", package)` shows, and "ok" for the dialog that asks.
-// `stop_home` goes to the home screen.
+// does not break. `stop_press` asks for a press of a button of the settings
+// app for a package: "force" for "Force stop" on its App info page, which
+// `open("stop-info", package)` shows, and "ok" for the dialog that asks. It
+// does not wait. The result comes as a `Posted` event of KIND_PRESS with the
+// number of the request. `stop_home` goes to the home screen.
 pub struct Device {
   mono_ms: () => i64,
   wall_ms: () => i64,
@@ -97,7 +101,7 @@ pub struct Device {
   rotate: (bool) => void,
   stop_ready: () => bool,
   stoppable: (string[]) => string[],
-  stop_press: (string, string) => i32,
+  stop_press: (string, string, i32) => void,
   stop_home: () => void,
   notifications: () => void,
   show_field: (string, i32) => void,
@@ -134,8 +138,9 @@ struct Slide { active: bool, opening: bool, t0: i64 }
 // A run of "Force stop other apps": the packages still to stop, with the
 // one in work first, the step of that one, the time at which the step
 // gives up, the time since which its "Force stop" button is disabled, or 0,
-// and the number of apps stopped.
-struct Stopping { queue: string[], step: i32, until: i64, off_since: i64, done: i32 }
+// and the number of apps stopped. `asked` is true while a press has no
+// answer, and `seq` is the number of the last press.
+struct Stopping { queue: string[], step: i32, until: i64, off_since: i64, done: i32, asked: bool, seq: i32 }
 
 const STEP_FORCE: i32 = 0;
 
@@ -203,8 +208,16 @@ function no_fling(): Fling {
   return Fling { group: "", f: motion.no_fling() };
 }
 
-function no_stopping(): Stopping {
-  return Stopping { queue: [], step: STEP_FORCE, until: 0i64, off_since: 0i64, done: 0 };
+// No run. The numbers of the presses go on from `seq`, so the answer to a
+// press of an earlier run does not match a press of the next run.
+function no_stopping(seq: i32): Stopping {
+  return Stopping { queue: [], step: STEP_FORCE, until: 0i64, off_since: 0i64, done: 0, asked: false, seq: seq };
+}
+
+// The argument of a KIND_PRESS event: the number of the request and its
+// result.
+pub function press_answer(seq: i32, result: i32): usize {
+  return (seq * 4 + result) as usize;
 }
 
 function no_slide(): Slide {
@@ -219,7 +232,7 @@ function path(s: App, name: string): string {
 pub function new(dev: Device, dir: string, fonts: face.Fonts): App {
   let settings = paper.parse_settings(dev.read(dir + "/" + SETTINGS_FILE));
   let held = paper.parse_held(dev.read(dir + "/" + HELD_FILE));
-  return load_weather(App { dev: dev, dir: dir, fonts: fonts, window: 0 as usize, w: 0, h: 0, d: 2.0, top: 0, bottom: 0, painter: painter.new(fonts), wall: draw.offscreen(0, 0), slide: no_slide(), stopping: no_stopping(), frame_ns: 0i64, frames: trace.frames(), drawn_ns: 0i64, overlay: false, settings: settings, installed: [], apps: [], held: held, layer: ui.HOME, query: "", typing: false, list_scroll: 0, fav_scroll: 0, sheet: None, sheet_kind: "", sheet_key: "", pick_keys: [], pause_key: "", pause_at: 0i64, press: no_press(), fling: no_fling(), weather: None, weather_at: 0i64, job: None, wall_job: None, wall_for: 0, note: "", note_until: 0i64, shown: false, minute: -1i64, nodes: [], dirty: true, bars_set: false });
+  return load_weather(App { dev: dev, dir: dir, fonts: fonts, window: 0 as usize, w: 0, h: 0, d: 2.0, top: 0, bottom: 0, painter: painter.new(fonts), wall: draw.offscreen(0, 0), slide: no_slide(), stopping: no_stopping(0), frame_ns: 0i64, frames: trace.frames(), drawn_ns: 0i64, overlay: false, settings: settings, installed: [], apps: [], held: held, layer: ui.HOME, query: "", typing: false, list_scroll: 0, fav_scroll: 0, sheet: None, sheet_kind: "", sheet_key: "", pick_keys: [], pause_key: "", pause_at: 0i64, press: no_press(), fling: no_fling(), weather: None, weather_at: 0i64, job: None, wall_job: None, wall_for: 0, note: "", note_until: 0i64, shown: false, minute: -1i64, nodes: [], dirty: true, bars_set: false });
 }
 
 pub function with_density(own s: App, dpi: i32): App {
@@ -808,7 +821,7 @@ function stop_all(own s: App): App {
   if (queue.len() == 0) {
     return show_note(s, "No apps to stop");
   }
-  return stop_page(App { ...s, stopping: Stopping { ...no_stopping(), queue: queue } });
+  return stop_page(App { ...s, stopping: Stopping { ...no_stopping(s.stopping.seq), queue: queue } });
 }
 
 // Opens the App info page of the first package of the run. With no package
@@ -821,12 +834,12 @@ function stop_page(own s: App): App {
     if (st.done == 1) {
       text = "Stopped 1 app";
     }
-    return show_note(App { ...s, stopping: no_stopping() }, text);
+    return show_note(App { ...s, stopping: no_stopping(st.seq) }, text);
   }
   if (!s.dev.open("stop-info", st.queue[0])) {
     return stop_next(s);
   }
-  return App { ...s, stopping: Stopping { ...st, step: STEP_FORCE, until: now_ms(s) + STOP_PAGE_MS, off_since: 0i64 } };
+  return App { ...s, stopping: Stopping { ...st, step: STEP_FORCE, until: now_ms(s) + STOP_PAGE_MS, off_since: 0i64, asked: false } };
 }
 
 function stop_next(own s: App): App {
@@ -839,43 +852,54 @@ function stop_cancel(own s: App): App {
   if (s.stopping.queue.len() == 0) {
     return s;
   }
-  return show_note(App { ...s, stopping: no_stopping() }, "Stopped the run");
+  return show_note(App { ...s, stopping: no_stopping(s.stopping.seq) }, "Stopped the run");
 }
 
-// One look at the settings app for the package in work. A step that gets no
-// button before its time ends leaves that package.
+// Asks for one look at the settings app for the package in work, when the
+// look before has its answer. A step that gets no button before its time
+// ends leaves that package.
 function stop_tick(own s: App, now: i64): App {
   let st = s.stopping;
   if (st.queue.len() == 0) {
     return s;
   }
-  let late = now >= st.until;
-  if (st.step == STEP_SETTLE) {
-    if (late) {
-      return stop_next(s);
-    }
-    return s;
-  }
-  if (st.step == STEP_FORCE) {
-    let r = s.dev.stop_press(st.queue[0], "force");
-    if (r == PRESS_DONE) {
-      return App { ...s, stopping: Stopping { ...st, step: STEP_OK, until: now + STOP_ASK_MS } };
-    }
-    if (late || r == PRESS_OFF && st.off_since > 0i64 && now - st.off_since >= STOP_OFF_MS) {
-      return stop_next(s);
-    }
-    if (r == PRESS_OFF && st.off_since == 0i64) {
-      return App { ...s, stopping: Stopping { ...st, off_since: now } };
-    }
-    return s;
-  }
-  if (s.dev.stop_press(st.queue[0], "ok") == PRESS_DONE) {
-    return App { ...s, stopping: Stopping { ...st, step: STEP_SETTLE, until: now + STOP_SETTLE_MS, done: st.done + 1 } };
-  }
-  if (late) {
+  if (now >= st.until) {
     return stop_next(s);
   }
-  return s;
+  if (st.step == STEP_SETTLE || st.asked) {
+    return s;
+  }
+  let seq = st.seq + 1;
+  s.dev.stop_press(st.queue[0], if (st.step == STEP_FORCE) { "force" } else { "ok" }, seq);
+  return App { ...s, stopping: Stopping { ...st, asked: true, seq: seq } };
+}
+
+// The answer `answer` to a press. An answer to a press that is not the last
+// one of the run changes nothing.
+function stop_pressed(own s: App, answer: usize): App {
+  let st = s.stopping;
+  let r = (answer % (4 as usize)) as i32;
+  if (st.queue.len() == 0 || !st.asked || (answer / (4 as usize)) as i32 != st.seq) {
+    return s;
+  }
+  let now = now_ms(s);
+  let heard = Stopping { ...st, asked: false };
+  if (st.step == STEP_OK) {
+    if (r == PRESS_DONE) {
+      heard = Stopping { ...heard, step: STEP_SETTLE, until: now + STOP_SETTLE_MS, done: st.done + 1 };
+    }
+    return App { ...s, stopping: heard };
+  }
+  if (r == PRESS_DONE) {
+    return App { ...s, stopping: Stopping { ...heard, step: STEP_OK, until: now + STOP_ASK_MS } };
+  }
+  if (r == PRESS_OFF && st.off_since > 0i64 && now - st.off_since >= STOP_OFF_MS) {
+    return stop_next(s);
+  }
+  if (r == PRESS_OFF && st.off_since == 0i64) {
+    heard = Stopping { ...heard, off_since: now };
+  }
+  return App { ...s, stopping: heard };
 }
 
 // --- held notifications
@@ -1513,7 +1537,10 @@ function event(own s: App, e: android.Event): App {
     android.Access(id, action) => {
       return accessed(s, id, action);
     },
-    android.Posted(kind, _) => {
+    android.Posted(kind, arg) => {
+      if (kind == KIND_PRESS) {
+        return stop_pressed(s, arg);
+      }
       if (kind == KIND_HOME) {
         return home(s);
       }

@@ -11,6 +11,7 @@ import "std/android/launch";
 import "std/android/access";
 import "std/android/draw";
 import "std/android/fonts";
+import "std/android/handler";
 import "std/android/keyboard";
 import "std/android/property";
 import "std/android/ui/painter";
@@ -768,7 +769,12 @@ function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bo
 // info page of the settings. It asks for no events: the loop looks at the
 // window when it needs to. The static field `fern` of the class holds a
 // global reference to the connected service, or 0.
-@jni("dev.fern.paper.Stopper extends android.accessibilityservice.AccessibilityService", "void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent)")
+//
+// The service looks at the window on the UI thread, in `handleMessage`.
+// While the window of Paper is the active one, Android needs the UI thread
+// for the look, and the UI thread waits for the loop thread in each
+// callback of the activity.
+@jni("dev.fern.paper.Stopper extends android.accessibilityservice.AccessibilityService implements android.os.Handler$Callback", "void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent)")
 pub function stopper_event(env: jni.Env, thiz: usize, event: usize): void {}
 
 @jni("dev.fern.paper.Stopper", "void onInterrupt()")
@@ -785,6 +791,33 @@ pub function stopper_unbind(env: jni.Env, thiz: usize, intent: usize): u8 {
   set_stopper(env, thiz, 0 as usize);
   return 0u8;
 }
+
+// One press that `stop_press` asked for: the kind in `what`, the number of
+// the request in `arg`, and the package as a String. The result goes to the
+// loop thread.
+@jni("dev.fern.paper.Stopper", "boolean handleMessage(android.os.Message)")
+pub function stopper_message(env: jni.Env, thiz: usize, msg: usize): u8 {
+  let Ok(cmd) = handler.command(env, msg) else {
+    return 1u8;
+  };
+  let pkg = jni.string_of(env, cmd.obj.ref);
+  drop(env, cmd.obj);
+  let what = if (cmd.what == PRESS_OK) { "ok" } else { "force" };
+  let out = control.PRESS_NONE;
+  if let Ok(j) = bindings.classes(env) {
+    out = press_in(bindings.Context { ref: thiz }, env, j, thiz, pkg, what);
+    j.release(env);
+  }
+  let cleared = failed(env);
+  log.info("paper: stop " + what + " " + pkg + " " + out.to_string());
+  let sent = android.tell(env, control.KIND_PRESS, control.press_answer(cmd.arg, out));
+  return 1u8;
+}
+
+// The numbers of the two presses in a message to the service.
+const PRESS_FORCE: i32 = 0;
+
+const PRESS_OK: i32 = 1;
 
 // Keeps `service` in the field of the class of `thiz`, and frees the
 // reference that the field held.
@@ -811,9 +844,9 @@ function stopper(ctx: usize, e: jni.Env): usize {
 }
 
 // The package of the settings app, which shows the App info pages.
-function settings_package(ctx: usize, e: jni.Env, j: bindings.Classes): string {
+function settings_package(c: bindings.Context, e: jni.Env, j: bindings.Classes): string {
   let intent = uri_intent(e, j, "android.settings.APPLICATION_DETAILS_SETTINGS", "package:" + paper.OWN_PACKAGE);
-  let pm = package_manager(ctx, e, j);
+  let pm = value_or(j.context.get_package_manager(e, c), bindings.PackageManager { ref: 0 as usize });
   let ri = value_or(j.package_manager.resolve_activity(e, pm, intent, bindings.PACKAGE_MANAGER_MATCH_DEFAULT_ONLY), bindings.ResolveInfo { ref: 0 as usize });
   let pkg = "";
   if (!ri.is_null()) {
@@ -836,7 +869,7 @@ function stoppable(ctx: usize, pkgs: string[]): string[] {
   let Ok(j) = bindings.classes(e) else {
     return out;
   };
-  kept = kept.append(settings_package(ctx, e, j));
+  kept = kept.append(settings_package(context(ctx), e, j));
   let keyboard = secure(ctx, e, j, "default_input_method");
   let pm = package_manager(ctx, e, j);
   for pkg in pkgs {
@@ -858,9 +891,9 @@ function stoppable(ctx: usize, pkgs: string[]): string[] {
 
 // The text of the "Force stop" button in the language of the settings app
 // `host`.
-function force_label(ctx: usize, e: jni.Env, j: bindings.Classes, host: string): string {
+function force_label(c: bindings.Context, e: jni.Env, j: bindings.Classes, host: string): string {
   let out = "Force stop";
-  let pm = package_manager(ctx, e, j);
+  let pm = value_or(j.context.get_package_manager(e, c), bindings.PackageManager { ref: 0 as usize });
   if let Ok(res) = j.package_manager.get_resources_for_application(e, pm, host) {
     let id = value_or(j.resources.get_identifier(e, res, "force_stop", "string", host), 0);
     if (id != 0) {
@@ -931,23 +964,24 @@ function no_list(): bindings.List {
 // Presses a button of the settings app in the window that shows: for
 // "force", the "Force stop" button of the App info page of `pkg`, and for
 // "ok", the first button of the dialog that asks. It presses nothing in a
-// window of another app, or on the page of another package.
-function press_in(ctx: usize, e: jni.Env, j: bindings.Classes, service: usize, pkg: string, what: string): i32 {
+// window of another app, or on the page of another package. `c` is a
+// Context of Paper. Call it on the UI thread.
+function press_in(c: bindings.Context, e: jni.Env, j: bindings.Classes, service: usize, pkg: string, what: string): i32 {
   let root = value_or(j.accessibility_service.get_root_in_active_window(e, bindings.AccessibilityService { ref: service }), no_node());
   if (root.is_null()) {
     return control.PRESS_NONE;
   }
-  let host = settings_package(ctx, e, j);
+  let host = settings_package(c, e, j);
   let out = control.PRESS_NONE;
   if (text_of(e, j, j.accessibility_node_info.get_package_name(e, root)) == host) {
     if (what == "ok") {
       out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_view_id(e, root, "android:id/button1"), no_list()), "");
     } else {
-      let named = value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, app_label_of(e, j, context(ctx).ref, pkg)), no_list());
+      let named = value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, app_label_of(e, j, c.ref, pkg)), no_list());
       let shown = !named.is_null() && value_or(j.list.size(e, named), 0) > 0;
       drop(e, named.local());
       if (shown) {
-        let label = force_label(ctx, e, j, host);
+        let label = force_label(c, e, j, host);
         out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, label), no_list()), label);
       }
     }
@@ -956,20 +990,21 @@ function press_in(ctx: usize, e: jni.Env, j: bindings.Classes, service: usize, p
   return out;
 }
 
-function stop_press(ctx: usize, pkg: string, what: string): i32 {
+// Asks the service for the press `what` for `pkg`, as the request with the
+// number `seq`. With the service off, no answer comes.
+function stop_press(ctx: usize, pkg: string, what: string, seq: i32): void {
   let e = android.env(ctx);
   let service = stopper(ctx, e);
   if (service == 0 as usize) {
-    return control.PRESS_NONE;
+    return;
   }
-  let Ok(j) = bindings.classes(e) else {
-    return control.PRESS_NONE;
-  };
-  let out = press_in(ctx, e, j, service, pkg, what);
-  j.release(e);
+  if let Ok(h) = handler.new(e, service) {
+    let name = jni.new_string(e, pkg);
+    let sent = h.send(e, if (what == "ok") { PRESS_OK } else { PRESS_FORCE }, seq, name.ref);
+    drop(e, name);
+    h.close(e);
+  }
   let cleared = failed(e);
-  log.info("paper: stop " + what + " " + pkg + " " + out.to_string());
-  return out;
 }
 
 // Goes to the home screen, as the home key does.
@@ -1037,7 +1072,7 @@ function device(ctx: usize, wall: u8[]): control.Device {
     rotate: (on: bool): void => rotate(ctx, on),
     stop_ready: (): bool => stopper(ctx, android.env(ctx)) != 0 as usize,
     stoppable: (pkgs: string[]): string[] => stoppable(ctx, pkgs),
-    stop_press: (pkg: string, what: string): i32 => stop_press(ctx, pkg, what),
+    stop_press: (pkg: string, what: string, seq: i32): void => stop_press(ctx, pkg, what, seq),
     stop_home: (): void => stop_home(ctx),
     notifications: (): void => expand_notifications(ctx),
     show_field: (text: string, action: i32): void => keyboard.show(ctx, text, android.INPUT_TEXT, action),
