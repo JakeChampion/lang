@@ -36,9 +36,19 @@ function arguments(): () {
   print(c.get(1).unwrap_or(0).to_string() + " " + d.unwrap_or(0).to_string());
 }
 
+function calls_and_fields(): () {
+  let a: Option[u8] = same(Map { 1: 250 }).get(1);
+  let b: u8[] = same(Map { 1: 6 }).values();
+  let c: Box[Map[i32, u8]] = Box { v: Map { 1: 251 } };
+  let d: Box[Map[string, i64]] = Box { v: Map { "k": 5000000000 } };
+  print(a.unwrap_or(0).to_string() + " " + b[0].to_string());
+  print(c.v.get(1).unwrap_or(0).to_string() + " " + d.v.get("k").unwrap_or(0).to_string());
+}
+
 function main(): i32 {
   reads();
   parts();
   arguments();
+  calls_and_fields();
   return 0;
 }

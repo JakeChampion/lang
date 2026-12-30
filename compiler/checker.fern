@@ -52120,13 +52120,22 @@ function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
 
 // settle_before_annotate gives two forms the types of the place t before
 // annotation: the array literals that a value block yields, at a float array
-// place, and the entries of a map literal, at a Map place. Annotation
+// place, and the entries of a map literal, at a Map place. The place can be a
+// field of a struct literal. Annotation
 // otherwise gives them the types of their first element or entry.
 function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   if let typeinfo.TypeMap(wm) = t {
     if mlit_is_desugared(e) {
       return settle_map_literal_at(e, wm, s);
     }
+  }
+  if let ast.ExprStructLit(sl) = e {
+    let dests = lit_field_dests(sl, t, s);
+    let fields: ast.Expr[] = [];
+    for i in 0..sl.field_values.len() {
+      fields = fields.append(if let Some(ft) = dests[i] { settle_before_annotate(sl.field_values[i], ft, s) } else { sl.field_values[i] });
+    }
+    return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: fields });
   }
   if !float_array_type(t) {
     return e;
@@ -58148,6 +58157,9 @@ function lit_map_receiver_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st:
   };
   let receiver = check_expr(fa.obj, s);
   let given = if let typeinfo.TypeMap(have) = receiver { map_receiver_giving(fa.field, have, want) } else { method_receiver_giving(fa.field, receiver, want, s) };
+  if lit_map_argument_call(fa.obj) {
+    return if settled_type(given) { lit_demand(fa.obj, given, s, st) } else { st };
+  }
   if !mlit_is_desugared(fa.obj) {
     return if settled_type(given) { lit_map_receiver_demand(fa.obj, given, s, st) } else { st };
   }
@@ -58170,12 +58182,23 @@ function method_receiver_giving(name: string, have: typeinfo.Type, want: typeinf
   return type_from_ref_subst(receiver, all, bound, s.type_names());
 }
 
-// lit_map_method is e as a method call on a map literal, or on the result of
-// such a call.
+// lit_map_argument_call is true for a call of a function with a map literal
+// as an argument, such as `same(Map { 1: 2 })`.
+function lit_map_argument_call(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprIdent(_) = c.callee {
+      return c.args.any(mlit_is_desugared);
+    }
+  }
+  return false;
+}
+
+// lit_map_method is e as a method call on a map literal, on a
+// lit_map_argument_call, or on the result of such a method call.
 function lit_map_method(e: ast.Expr): Option[(ast.ExprCall, ast.ExprFieldAccess)] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprFieldAccess(fa) = c.callee {
-      if !(c.line == 0 && c.col == 0) && (mlit_is_desugared(fa.obj) || lit_map_method(fa.obj).is_some()) {
+      if !(c.line == 0 && c.col == 0) && (mlit_is_desugared(fa.obj) || lit_map_argument_call(fa.obj) || lit_map_method(fa.obj).is_some()) {
         return Some((c, fa));
       }
     }
