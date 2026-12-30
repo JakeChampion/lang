@@ -472,6 +472,16 @@ function inside(edges: f64[], w: i32): f64[] {
   return out;
 }
 
+// Adds the part of an edge from the row `ay` to the row `by`. A cut at a
+// corner of the mask can leave a part with no height, which is no edge.
+@inline
+function side_part(own edges: f64[], ax: f64, ay: f64, bx: f64, by: f64, slope: f64, dir: f64): f64[] {
+  if (!(ay < by)) {
+    return edges;
+  }
+  return edges.append(ax).append(bx).append(ay).append(by).append(slope).append(dir);
+}
+
 // Adds an edge that goes past a side of the mask. The part to the left of the
 // pixels becomes a line down their left edge. The part to the right of `w`
 // changes no pixel, so it is no edge.
@@ -481,16 +491,16 @@ function sided(own edges: f64[], w: f64, ax: f64, ay: f64, bx: f64, by: f64, slo
     return edges;
   }
   if (greater(ax, bx) <= 0.0) {
-    return edges.append(0.0).append(0.0).append(ay).append(by).append(0.0).append(dir);
+    return side_part(edges, 0.0, ay, 0.0, by, 0.0, dir);
   }
   if (ax < 0.0) {
     let y = lesser(ay - ax / slope, by);
-    edges = edges.append(0.0).append(0.0).append(ay).append(y).append(0.0).append(dir);
+    edges = side_part(edges, 0.0, ay, 0.0, y, 0.0, dir);
     ax = 0.0;
     ay = y;
   } else if (bx < 0.0) {
     let y = lesser(ay - ax / slope, by);
-    edges = edges.append(0.0).append(0.0).append(y).append(by).append(0.0).append(dir);
+    edges = side_part(edges, 0.0, y, 0.0, by, 0.0, dir);
     bx = 0.0;
     by = y;
   }
@@ -501,7 +511,7 @@ function sided(own edges: f64[], w: f64, ax: f64, ay: f64, bx: f64, by: f64, slo
     by = lesser(ay + (w - ax) / slope, by);
     bx = w;
   }
-  return edges.append(ax).append(bx).append(ay).append(by).append(slope).append(dir);
+  return side_part(edges, ax, ay, bx, by, slope, dir);
 }
 
 // Adds the line from (x0, y0) to (x1, y1) to the edges.
