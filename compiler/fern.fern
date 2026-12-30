@@ -9017,10 +9017,6 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   if (mode_fmt) {
     return run_format_files(st, pos, fmt_write, fmt_diff, out_path);
   }
-  if (prog_args.len() > 0 && !mode_interp && !tf.run_it) {
-    eprint("fern: one program expected, got \"" + entry_path + "\" and \"" + prog_args[0] + "\": only -run and -interp pass arguments to the program");
-    return 2;
-  }
   let (form, refused) = output_form(target, emit, out_path.len() > 0);
   if (refused.len() > 0 && !(mode_check || mode_interp || mode_caps || mode_effects || array_report == semarrayreport.Stdout)) {
     eprint("fern: " + refused);
@@ -9036,6 +9032,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       report_entry_read_failure(st, entry_path, e);
       return 1;
     }
+  }
+  if (prog_args.len() > 0 && !mode_interp && !tf.run_it) {
+    eprint("fern: one program expected, got \"" + entry_path + "\" and \"" + prog_args[0] + "\": only -run and -interp pass arguments to the program");
+    return 2;
   }
   if (is_literate(entry_path)) {
     warn_unused_chunks(entry_path, literate.parse(esrc));
