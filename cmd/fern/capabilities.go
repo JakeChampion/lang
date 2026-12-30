@@ -9,16 +9,16 @@ import (
 	"github.com/jakechampion/lang/internal/tools/gates"
 )
 
-func runCapabilities(srcPath string, w io.Writer) error {
+func runCapabilities(srcPath, target string, w io.Writer) error {
 	e, err := loadEntry(srcPath)
 	if err != nil {
 		return err
 	}
 	prog := e.prog
-	if err := constfold.Fold(prog, nil); err != nil {
+	if err := constfold.FoldWith(prog, gates.FoldInputs(target, nil)); err != nil {
 		return e.format(err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	if _, err := checker.CheckTarget(prog, target); err != nil {
 		return e.format(err)
 	}
 	constfold.PruneDeadArms(prog)

@@ -1104,3 +1104,30 @@ pub struct FuncDecl { stdlib: string, no_inline: bool, always_inline: bool, name
 pub struct StructFieldDecl { name: string, type_name: string, fn_ret: string, fn_param_types: string[], line: i32, col: i32 }
 
 pub struct StructDecl { name: string, fields: StructFieldDecl[], type_params: string[], const_params: string[], derives: string[], line: i32, col: i32, enum_owner: string, must_consume: bool, secret: bool, value_type: bool, variant_field_names: string[], is_pub: bool, is_package: bool, opaque: bool, module: string }
+
+pub struct Import { path: string, is_reexport: bool, reexport_names: string[], alias: string, line: i32, col: i32, resolved: string }
+
+pub struct TodoSite { line: i32, col: i32 }
+
+pub struct ModuleSight { module: string, imports: string[], qualifiers: string[], direct: string[], reaches: string[], reexport_keys: string[], reexport_targets: string[], package: string }
+
+pub struct Module { funcs: FuncDecl[], structs: StructDecl[], imports: Import[], faults: Stmt[], enums: EnumDecl[], resources: ResourceDecl[], exports: ExportBinding[], marks: FuncMark[], impls: ImplInfo[], trait_reqs: TraitReq[], trait_decls: TraitDecl[], substituted_consts: string[], todo_sites: TodoSite[], sights: ModuleSight[] }
+
+pub struct TraitReq { trait_name: string, type_params: string[], methods: string[], req_sigs: FuncDecl[], supertraits: string[], assoc_sigs: FuncDecl[], provided: string[], assoc_types: string[], module: string, default_sigs: FuncDecl[], visible_from: string[] }
+
+pub struct TraitDecl { name: string, type_params: string[], const_params: string[], supertraits: string[], methods: FuncDecl[], line: i32, col: i32, is_pub: bool, is_package: bool, assoc_types: string[] }
+
+pub struct ResourceDecl { name: string, iface: string, wit: string, line: i32, col: i32 }
+
+// A function that the image exports. @export names a wasm world export,
+// and -export a C symbol (c_abi). @jni names a JNI method: `iface` is the
+// Java class and `wit` the Java declaration.
+pub struct ExportBinding { func_name: string, iface: string, wit: string, c_abi: bool, method: bool, jni: bool }
+
+// An attribute on a function that a later pass reads: `@provide("log")`, with
+// the capability as `arg`, or `@norc`.
+pub struct FuncMark { attr: string, arg: string, func_name: string, line: i32, col: i32 }
+
+pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: bool, try_marker: bool, is_pub: bool, is_package: bool, module: string, instance: string, visible_from: string[] }
+
+pub struct ImplInfo { trait_name: string, impl_type: string, type_params: string[], all_type_params: string[], bounds: string[], method_names: string[], trait_spelling: string, trait_ref: string, assoc_names: string[], assoc_values: string[], trait_module: string, module: string, line: i32, col: i32, trait_line: i32, trait_col: i32 }
