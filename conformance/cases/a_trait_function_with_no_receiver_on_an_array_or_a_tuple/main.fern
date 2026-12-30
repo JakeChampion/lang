@@ -1,0 +1,59 @@
+// Trait functions with no receiver on the types that have no name.
+trait Arb {
+  function arb(): Self;
+  const NAME: string;
+  function twice(): Self[] {
+    return [Self.arb(), Self.arb()];
+  }
+}
+
+impl Arb for i32 {
+  const NAME: string = "i32";
+  function arb(): i32 {
+    return 4;
+  }
+}
+
+impl Arb for string[] {
+  const NAME: string = "strings";
+  function arb(): string[] {
+    return ["a", "b"];
+  }
+}
+
+impl[T: Arb, U: Arb] Arb for (T, U) {
+  const NAME: string = "pair";
+  function arb(): (T, U) {
+    return (T.arb(), U.arb());
+  }
+}
+
+struct W[T] { v: T }
+
+impl[T: Arb] Arb for W[T] {
+  const NAME: string = "w";
+  function arb(): W[T] {
+    let w: W[T] = W { v: T.arb() };
+    return w;
+  }
+}
+
+function any[T: Arb](): T {
+  return T.arb();
+}
+
+function name[T: Arb](x: T): string {
+  return T.NAME;
+}
+
+function main(): i32 {
+  print(any[string[]]().len());
+  print(any[(i32, string[])]().1.len());
+  print(any[((i32, i32), W[(i32, i32)])]().1.v.0);
+  let s: string[] = any();
+  print(s[1]);
+  print(name(["x"]));
+  print(name((1, 2)));
+  print(name(1));
+  return 0;
+}

@@ -974,19 +974,57 @@ function lit_field_binds(lb: LitBinds, spelling: string, actual: string, tparams
   return LitBinds { binds: binds, blocked: blocked };
 }
 
-function mono_associated_call(c: ast.ExprCall, owner: string, field: string, expected: string, env: parser.MEnv, funcs: monofns.MFns, ins: parser.Insts): Option[RExpr] {
+// AssocOwner is the template of an associated function, and the type arguments
+// that its owner gives.
+struct AssocOwner { template: ast.FuncDecl, args: string[] }
+
+// structural_assoc_owner finds the function field in the impl whose pattern
+// covers the array, view or tuple type owner.
+function structural_assoc_owner(owner: string, field: string, funcs: monofns.MFns): Option[AssocOwner] {
+  for at in funcs.structural_assoc {
+    let fd = funcs.decls[at];
+    if fd.name == field {
+      let vars = typeref.type_str_vars(fd.receiver_type, []);
+      let binds = parser.bind_unify(fd.receiver_type, owner, vars, parser.MEnv { mnames: [], mtypes: [] }, funcs);
+      let args: string[] = [];
+      for tv in vars {
+        args = args.append(binds.elook(tv));
+      }
+      if typeref.subst_ty(fd.receiver_type, vars, args) == owner {
+        return Some(AssocOwner { template: structural_assoc_template(fd), args: args });
+      }
+    }
+  }
+  return None;
+}
+
+function assoc_owner(owner: string, field: string, funcs: monofns.MFns): Option[AssocOwner] {
+  if monofns.is_structural(owner) {
+    return structural_assoc_owner(owner, field, funcs);
+  }
   if typeref.first_bracket(owner) <= 0 {
     return None;
   }
-  let name = associated_template_name(parser.strip_struct_base(owner), field);
-  let at = parser.bg_find(funcs, name);
+  let at = parser.bg_find(funcs, associated_template_name(parser.strip_struct_base(owner), field));
   if at < 0 {
     return None;
   }
-  let fd = funcs.decls[at];
-  let written = util.append_all(typeref.type_args_of(owner), c.type_args);
+  return Some(AssocOwner { template: funcs.decls[at], args: typeref.type_args_of(owner) });
+}
+
+function mono_associated_call(c: ast.ExprCall, owner: string, field: string, expected: string, env: parser.MEnv, funcs: monofns.MFns, ins: parser.Insts): Option[RExpr] {
+  let Some(found) = assoc_owner(owner, field, funcs) else {
+    return None;
+  };
+  let fd = found.template;
+  let written = util.append_all(found.args, c.type_args);
   if written.len() > fd.type_params.len() {
     return None;
+  }
+  let name = fd.name;
+  if fd.type_params.len() == 0 {
+    let (args, cur) = mono_call_args(c, "", env, funcs, ins);
+    return Some(RExpr { rexpr: assoc_call(c, name, args), rins: cur });
   }
   let binds = parser.full_ret_binds(fd, c.args, env, funcs, fd.type_params);
   for i in 0..written.len() {
@@ -1000,8 +1038,12 @@ function mono_associated_call(c: ast.ExprCall, owner: string, field: string, exp
     return None;
   }
   let (values, cur) = mono_keyed_args(c, fd, key, env, funcs, ins);
-  let callee = ast.ExprIdent(ast.ExprIdent { name: instkey.instance_name(name, key), line: c.line, col: c.col, ty: "", builtin: false, slot: 0 });
-  return Some(RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: callee, args: values, type_args: [] }), rins: cur.iadd(name, key) });
+  return Some(RExpr { rexpr: assoc_call(c, instkey.instance_name(name, key), values), rins: cur.iadd(name, key) });
+}
+
+function assoc_call(c: ast.ExprCall, name: string, args: ast.Expr[]): ast.Expr {
+  let callee = ast.ExprIdent(ast.ExprIdent { name: name, line: c.line, col: c.col, ty: "", builtin: false, slot: 0 });
+  return ast.ExprCall(ast.ExprCall { ...c, callee: callee, args: args, type_args: [] });
 }
 
 function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, funcs: monofns.MFns, ins: parser.Insts): RExpr {
@@ -1700,6 +1742,15 @@ function associated_template_name(base: string, field: string): string {
   return "__assoc_" + base + "." + field;
 }
 
+function structural_assoc_name(fd: ast.FuncDecl): string {
+  return associated_template_name(instkey.sanitize_key(fd.receiver_type), fd.name);
+}
+
+function structural_assoc_template(fd: ast.FuncDecl): ast.FuncDecl {
+  let vars = typeref.type_str_vars(fd.receiver_type, []);
+  return ast.FuncDecl { ...associated_template(fd, vars), name: structural_assoc_name(fd) };
+}
+
 function associated_receiver_vars(fd: ast.FuncDecl): string[] {
   if fd.receiver_name.len() > 0 || fd.type_params.len() == 0 {
     return [];
@@ -1730,7 +1781,7 @@ function associated_template(fd: ast.FuncDecl, recv: string[]): ast.FuncDecl {
 pub function register_struct_method_generics(mod: ast.Module): ast.Module {
   let any_sm = false;
   for ci in 0..mod.funcs.len() {
-    if is_generic_method_own_tps(mod.funcs[ci], mod.structs, mod.enums) || associated_receiver_vars(mod.funcs[ci]).len() > 0 {
+    if is_generic_method_own_tps(mod.funcs[ci], mod.structs, mod.enums) || associated_receiver_vars(mod.funcs[ci]).len() > 0 || monofns.is_structural_assoc(mod.funcs[ci]) {
       any_sm = true;
     }
   }
@@ -1772,6 +1823,9 @@ pub function register_struct_method_generics(mod: ast.Module): ast.Module {
       });
     } else {
       out = out.append(fd);
+      if monofns.is_structural_assoc(fd) {
+        out = out.append(structural_assoc_template(fd));
+      }
       let recv = associated_receiver_vars(fd);
       if recv.len() > 0 {
         out = out.append(associated_template(fd, recv));

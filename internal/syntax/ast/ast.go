@@ -999,6 +999,16 @@ func ReceiverNamespace(t Type) (string, bool) {
 	return ReceiverTypeName(t)
 }
 
+// Structural reports a type with no name of its own: an array, a view or a
+// tuple.
+func Structural(t Type) bool {
+	switch t.(type) {
+	case ArrayType, SliceType, TupleType:
+		return true
+	}
+	return false
+}
+
 // TupleNamespace is the method namespace of a tuple with arity elements.
 func TupleNamespace(arity int) string { return "tuple" + strconv.Itoa(arity) }
 

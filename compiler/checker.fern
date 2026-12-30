@@ -3852,11 +3852,24 @@ function (s: Scope) is_bound(name: string): bool {
 }
 
 function assoc_receiver_matches(sig: FuncSig, owner: string): bool {
-  return sig.receiver.len() > 0 && receiver_namespace(util.base_type_name(sig.receiver)) == owner;
+  return sig.receiver.len() > 0 && assoc_namespace(sig.receiver) == owner;
+}
+
+function method_namespace(ty: string): string {
+  return receiver_namespace(parser.receiver_namespace(ty));
+}
+
+// assoc_namespace is the one name that the associated functions of ty are
+// under. A program cannot write the name for an array, a view or a tuple.
+function assoc_namespace(ty: string): string {
+  if monofns.is_structural(ty) {
+    return "[]" + method_namespace(ty);
+  }
+  return method_namespace(ty);
 }
 
 pub function (s: Scope) lookup_assoc_sig(tyname: string, field: string): Option[FuncSig] {
-  let owner = receiver_namespace(tyname);
+  let owner = assoc_namespace(tyname);
   // For small modules hashing the field costs more than scanning the table.
   if s.sigs.sigs.len() <= 8 {
     for sig in s.sigs.sigs {
@@ -20848,10 +20861,10 @@ function tp_receiver(recv: typeinfo.Type, s: Scope): string {
 }
 
 function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
-  let base = receiver_namespace(util.base_type_name(tyname));
+  let base = assoc_namespace(tyname);
   for imp in s.impls.list {
-    if receiver_namespace(imp.impl_type) == base && util.has_str(imp.method_names, field) {
-      if let None = s.lookup_method(field, base) {
+    if assoc_namespace(imp.impl_type) == base && util.has_str(imp.method_names, field) {
+      if let None = s.lookup_method(field, method_namespace(tyname)) {
         let spelling = imp.trait_ref;
         if spelling.len() == 0 {
           spelling = imp.trait_name;
@@ -20883,7 +20896,7 @@ function assoc_func_impls(impls: ast.ImplInfo[], funcs: ast.FuncDecl[]): ast.Imp
   for fd in funcs {
     if fd.receiver_name.len() == 0 && fd.receiver_type.len() > 0 {
       let noargs: string[] = [];
-      out = out.append(ast.ImplInfo { trait_name: "", impl_type: util.base_type_name(fd.receiver_type), type_params: noargs, all_type_params: noargs, bounds: noargs, method_names: [fd.name], trait_spelling: "", trait_ref: "", assoc_names: noargs, assoc_values: noargs, trait_module: "", module: "", line: fd.line, col: fd.col, trait_line: fd.line, trait_col: fd.col });
+      out = out.append(ast.ImplInfo { trait_name: "", impl_type: fd.receiver_type, type_params: noargs, all_type_params: noargs, bounds: noargs, method_names: [fd.name], trait_spelling: "", trait_ref: "", assoc_names: noargs, assoc_values: noargs, trait_module: "", module: "", line: fd.line, col: fd.col, trait_line: fd.line, trait_col: fd.col });
     }
   }
   return out;

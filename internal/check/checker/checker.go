@@ -4686,7 +4686,7 @@ func (c *checker) synthesizeTraitDefaults(prog *ast.Program) {
 			if m.Assoc {
 				method.Params = append([]ast.Param(nil), m.Params...)
 				method.AssocConst = m.Const
-				if tn, ok := methodTypeName(impl.Type); ok {
+				if tn, ok := receiverNamespace(impl.Type); ok {
 					method.AssocType = tn
 				} else {
 					method.AssocType = impl.Type.String()
@@ -15521,7 +15521,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					_, isStruct := c.info.Structs[tid.Name]
 					_, isEnum := c.info.Enums[tid.Name]
 					isPrim := isPrimitiveTypeName(tid.Name)
-					if isStruct || isEnum || isPrim {
+					structural := onSelf || n.Method != nil && n.Method.Assoc && ast.Structural(n.Method.Receiver)
+					if isStruct || isEnum || isPrim || structural {
 						var prefer []string
 						if n.Method != nil && n.Method.Assoc && n.Method.OwnerTrait != "" {
 							prefer = []string{n.Method.OwnerTrait}

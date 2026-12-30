@@ -765,7 +765,7 @@ func assocCallee(prog *ast.Program, info *checker.Info, c *ast.Call) (string, []
 	if containsParamType(recv) {
 		return "", nil, false
 	}
-	if len(c.TypeArgs) == 0 {
+	if len(c.TypeArgs) == 0 && !ast.Structural(recv) {
 		et, ok := recv.(ast.EnumType)
 		if !ok || len(et.Args) == 0 {
 			return "", nil, false
@@ -1229,7 +1229,11 @@ func substituteAssocReceiver(c *ast.Call, sub map[string]ast.Type) {
 		fa.Target = &ast.Ident{P: tid.P, Name: ast.MangleInst(st.Name, st.Args)}
 		return
 	}
-	if name, ok := concreteTypeNameOf(ct); ok {
+	name, ok := concreteTypeNameOf(ct)
+	if !ok && ast.Structural(ct) {
+		name, ok = ast.ReceiverNamespace(ct)
+	}
+	if ok {
 		fa.Target = &ast.Ident{P: tid.P, Name: name}
 	}
 }
