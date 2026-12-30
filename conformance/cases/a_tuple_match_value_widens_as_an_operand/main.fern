@@ -1,0 +1,14 @@
+// The value of a match on a tuple is a literal when each arm gives one, so it
+// takes the type of the other operand.
+function main(): i32 {
+  let t = (3, 4);
+  print(match t { (a, b) => a } + 5000000000);
+  print(match (3, 4) { (a, b) => b } + 5000000000);
+  let z = match (5, 6) { (a, b) => { let q = b; q + a } } + 5000000000;
+  print(z);
+  let xs = [match (3, 4) { (3, b) => b, (a, _) => a }, 5000000000];
+  print(xs[0] + xs[1]);
+  print(match (200, 1) { (a, b) => a } + 55u8);
+  print(match (3, 4) { (a, b) => a + b } + 1);
+  return 0;
+}

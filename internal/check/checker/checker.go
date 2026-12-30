@@ -11846,7 +11846,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			s.set(name, elemT)
 			c.info.VarTypes[v] = elemT
 			c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
-			c.bindDestructuredPart(tempVar, strconv.Itoa(i), v, s)
+			c.bindDestructuredPart(tempVar, strconv.Itoa(i), v, s, nil)
 		}
 		for i := range n.Nested {
 			if n.Nested[i] != nil {
@@ -11979,7 +11979,7 @@ func (c *checker) checkStructDestructure(n *ast.Destructure, got ast.Type, s *sc
 		s.set(name, ft)
 		c.info.VarTypes[v] = ft
 		c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
-		c.bindDestructuredPart(tempVar, field, v, s)
+		c.bindDestructuredPart(tempVar, field, v, s, nil)
 	}
 }
 
@@ -13370,6 +13370,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		return
 	}
 	n.StructMatch = st.Name
+	holder := c.structScrutinee(n.Tag, st, s)
 	var sub map[string]ast.Type
 	if len(sd.TypeParams) > 0 && len(st.Args) == len(sd.TypeParams) {
 		sub = make(map[string]ast.Type, len(sd.TypeParams))
@@ -13464,6 +13465,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 			}
 			seen[b] = true
 			armScope.set(b, ft)
+			c.bindStructLiteralField(holder, field, b, &arm.BindingTypes[k], armScope)
 		}
 		structArms = append(structArms, structArmPatOf(sd, arm.Bindings, arm.FieldNames, arm.Payloads, arm.BindingTypes, arm.Guard != nil))
 		irrefutable := !armPayloadsRefutable(arm.Payloads)
@@ -13700,6 +13702,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		return nil
 	}
 	n.StructMatch = st.Name
+	holder := c.structScrutinee(n.Tag, st, s)
 	var sub map[string]ast.Type
 	if len(sd.TypeParams) > 0 && len(st.Args) == len(sd.TypeParams) {
 		sub = make(map[string]ast.Type, len(sd.TypeParams))
@@ -13822,6 +13825,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 			}
 			seen[b] = true
 			armScope.set(b, ft)
+			c.bindStructLiteralField(holder, field, b, &arm.BindingTypes[k], armScope)
 		}
 		structArms = append(structArms, structArmPatOf(sd, arm.Bindings, arm.FieldNames, arm.Payloads, arm.BindingTypes, arm.Guard != nil))
 		irrefutable := !armPayloadsRefutable(arm.Payloads)
