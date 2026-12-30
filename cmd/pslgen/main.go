@@ -192,7 +192,7 @@ func generate(data []byte) (string, int, error) {
 		b.WriteString(r)
 		b.WriteString(`\n`)
 	}
-	b.WriteString("\";\n}\n")
+	b.WriteString("\"\n}\n")
 	return b.String(), len(rules), nil
 }
 
@@ -277,4 +277,4 @@ function __rule(r: string): bool {
 }
 
 function __rules(): string {
-  return "`
+  "`

@@ -23,7 +23,7 @@ func readSelfHost(t *testing.T) string {
 
 func fernListBody(t *testing.T, src, name string) string {
 	t.Helper()
-	m := regexp.MustCompile(`(?s)(?:pub )?function ` + name + `\(\): (?:string|i32)\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(src)
+	m := regexp.MustCompile(`(?s)(?:pub )?function ` + name + `\(\): (?:string|i32)\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(src)
 	if m == nil {
 		t.Fatalf("no %s() list found — the extraction pattern has gone stale, which would make this test vacuous", name)
 	}

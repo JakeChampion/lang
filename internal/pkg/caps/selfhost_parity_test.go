@@ -31,7 +31,7 @@ func fernStringList(body string) []string {
 
 func fernList(t *testing.T, src, fn string) []string {
 	t.Helper()
-	m := regexp.MustCompile(`(?s)` + fn + `\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(src)
+	m := regexp.MustCompile(`(?s)` + fn + `\(\): string\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(src)
 	if m == nil {
 		t.Fatalf("no %s() list found in %s — the extraction pattern has gone stale, which would make this test vacuous", fn, selfHostCapsSrc)
 	}
@@ -47,7 +47,7 @@ func TestSelfHostCapabilityVocabularyMatches(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(Capabilities, ",") {
 		t.Errorf("vocabulary:\nnative    [%s]\nself-host [%s]", strings.Join(Capabilities, " "), strings.Join(got, " "))
 	}
-	if !regexp.MustCompile(`(?s)pub function capabilities\(\): string\[\] \{\s*return capvocab\.capabilities\(\);\s*\}`).MatchString(readSelfHostCaps(t)) {
+	if !regexp.MustCompile(`(?s)pub function capabilities\(\): string\[\] \{\s*capvocab\.capabilities\(\)\s*\}`).MatchString(readSelfHostCaps(t)) {
 		t.Error("caps.capabilities must use the same vocabulary as manifest validation")
 	}
 }
@@ -170,7 +170,7 @@ func selfHostBuiltinRegistry(t *testing.T) map[string]bool {
 	if err != nil {
 		t.Fatalf("reading %s: %v", parserSrc, err)
 	}
-	m := regexp.MustCompile(`(?s)builtin_function_names\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(string(b))
+	m := regexp.MustCompile(`(?s)builtin_function_names\(\): string\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(string(b))
 	if m == nil {
 		t.Fatalf("no builtin_function_names() list found in %s", parserSrc)
 	}

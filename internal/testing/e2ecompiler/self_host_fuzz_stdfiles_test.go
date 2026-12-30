@@ -320,7 +320,7 @@ func bitmapFonts(tb testing.TB) [][]byte {
 		tb.Fatal(err)
 	}
 	var out [][]byte
-	for _, m := range regexp.MustCompile(`return "([A-Za-z0-9+/=]+)";`).FindAllSubmatch(src, -1) {
+	for _, m := range regexp.MustCompile(`\n  "([A-Za-z0-9+/=]+)"\n`).FindAllSubmatch(src, -1) {
 		font, err := base64.StdEncoding.DecodeString(string(m[1]))
 		if err != nil {
 			tb.Fatal(err)

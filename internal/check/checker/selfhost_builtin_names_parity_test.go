@@ -83,7 +83,7 @@ func nativeBuiltinNames(t *testing.T) []string {
 }
 
 var selfHostBuiltinNamesRE = regexp.MustCompile(
-	`(?s)function builtin_function_names\(\): string\[\] \{.*?return \[(.*?)\n\s*\];`)
+	`(?s)function builtin_function_names\(\): string\[\] \{.*?\n  \[(.*?)\n\s*\]\n\}`)
 
 func selfHostBuiltinNames(t *testing.T) map[string]bool {
 	t.Helper()

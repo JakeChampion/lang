@@ -113,7 +113,7 @@ func coverageStringTransfer(chunk genFnChunk, name string, call int, allocator s
 			store := regexp.MustCompile(`__raw_store_ptr\(\s*__raw_cover\(\)\s*,\s*0\s*,\s*` + pointer + `\s*\)\s*;`).FindStringIndex(tail)
 			returned := regexp.MustCompile(`\n\s*` + pointer + `\s*\n\}`).FindStringIndex(tail)
 			assigned := regexp.MustCompile(`(?m)(?:^\s*|\blet\s+)` + pointer + `\s*(?::[^;=\n]+)?(?:(?:[+\-*/%&|^]|<<|>>)?=|\+\+|--)`)
-			if store != nil && returned != nil && returned[0] > store[1] && !assigned.MatchString(tail) && !regexp.MustCompile(`\breturn\b`).MatchString(tail) {
+			if store != nil && returned != nil && returned[0] >= store[1] && !assigned.MatchString(tail) && !regexp.MustCompile(`\breturn\b`).MatchString(tail) {
 				return true
 			}
 		}
