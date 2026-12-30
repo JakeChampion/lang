@@ -7,6 +7,7 @@ import "./util";
 import "./instkey";
 import "./consttable";
 import "./blockspans";
+import "./implmethods";
 import "./lexer";
 import "./vecimpls";
 import "./typesubst";
@@ -13373,7 +13374,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
         impl_bad = vc_bad;
         out = out.append(vc_func);
       } else {
-        out = out.append(finalize_impl_method(ic_func, impl_type, impl_tps, impl_tbs));
+        out = out.append(implmethods.finalize_impl_method(ic_func, impl_type, impl_tps, impl_tbs));
       }
       method_names = method_names.append(ic_func.name);
       continue;
@@ -13428,7 +13429,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
       impl_bad = vm_bad;
       out = out.append(vm);
     } else {
-      out = out.append(finalize_impl_method(m, impl_type, impl_tps, impl_tbs));
+      out = out.append(implmethods.finalize_impl_method(m, impl_type, impl_tps, impl_tbs));
     }
     method_names = method_names.append(m.name);
   }
@@ -13911,19 +13912,6 @@ pub function token_in_tuple_param(ty: string, name: string): bool {
   return false;
 }
 
-function renamed_list(xs: string[], from: string[], to: string[]): string[] {
-  let out: string[] = [];
-  for x in xs {
-    let at = util.index_of_str(from, x);
-    if at >= 0 {
-      out = out.append(to[at]);
-    } else {
-      out = out.append(x);
-    }
-  }
-  return out;
-}
-
 // tparam_consts is the names in tpl that are const parameters.
 function tparam_consts(tpl: TpList): string[] {
   let out: string[] = [];
@@ -13933,88 +13921,6 @@ function tparam_consts(tpl: TpList): string[] {
     }
   }
   return out;
-}
-
-pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_consts: string[], im: ast.ImplInfo): ast.FuncDecl {
-  let args = typeref.type_args_of(im.trait_ref);
-  let from: string[] = [];
-  let to: string[] = [];
-  for v in m.all_type_params {
-    let fresh = v;
-    let n = 1;
-    while util.has_str(im.all_type_params, fresh) || util.has_str(args, fresh) || fresh != v && util.has_str(m.all_type_params, fresh) {
-      fresh = v + util.i32_to_string(n);
-      n += 1;
-    }
-    if fresh != v {
-      from = from.append(v);
-      to = to.append(fresh);
-    }
-  }
-  if args.len() == trait_params.len() {
-    from = util.append_all(from, trait_params);
-    to = util.append_all(to, args);
-  }
-  from = from.append("Self");
-  to = to.append(im.impl_type);
-  let params: ast.ParamDecl[] = [];
-  for pd in m.params {
-    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, from, to), fn_ret: typeref.subst_ty(pd.fn_ret, from, to), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, from, to) });
-  }
-  let sub = ast.FuncDecl { ...m, type_params: renamed_list(m.type_params, from, to), all_type_params: renamed_list(m.all_type_params, from, to), params: params, ret_type: typeref.subst_ty(m.ret_type, from, to), ret_fn_ret: typeref.subst_ty(m.ret_fn_ret, from, to), ret_fn_param_types: typeref.subst_ty_each(m.ret_fn_param_types, from, to), body: typesubst.trait_const_reads(m, typesubst.subst_stmts(m.body, from, to), trait_consts, trait_params, args) };
-  let modules: string[] = [];
-  for i in 0..m.type_params.len() {
-    let module = m.module;
-    if i < m.bound_modules.len() {
-      module = m.bound_modules[i];
-    }
-    modules = modules.append(module);
-  }
-  for tp in im.type_params {
-    modules = modules.append(im.module);
-  }
-  return ast.FuncDecl { ...finalize_impl_method(sub, im.impl_type, im.type_params, im.bounds), bound_modules: modules };
-}
-
-function finalize_impl_method(m0: ast.FuncDecl, impl_type: string, impl_tps: string[], impl_tbs: string[]): ast.FuncDecl {
-  let m = ast.FuncDecl { ...m0, body: typesubst.subst_stmts(m0.body, ["Self"], [impl_type]) };
-  let rt = typesubst.subst_self(m.ret_type, impl_type);
-  let mtps = m.type_params;
-  let mtbs = m.bound_traits;
-  while mtbs.len() < m.type_params.len() {
-    mtbs = mtbs.append("");
-  }
-  for ti in 0..impl_tps.len() {
-    mtps = mtps.append(impl_tps[ti]);
-    mtbs = mtbs.append(impl_tbs[ti]);
-  }
-  let has_self = false;
-  if m.params.len() > 0 {
-    if m.params[0].recv && m.params[0].type_name.len() > 0 {
-      has_self = true;
-    }
-  }
-  if !has_self {
-    let aparams: ast.ParamDecl[] = [];
-    for ai in 0..m.params.len() {
-      let apt = m.params[ai].type_name;
-      apt = typesubst.subst_self(apt, impl_type);
-      aparams = aparams.append(ast.ParamDecl { ...m.params[ai], type_name: apt });
-    }
-    return ast.FuncDecl { ...m, receiver_name: "", receiver_type: impl_type, type_params: mtps, bound_traits: mtbs, params: aparams, ret_type: rt };
-  }
-  let rname = "self";
-  let newparams: ast.ParamDecl[] = [];
-  for i in 0..m.params.len() {
-    if i == 0 {
-      rname = m.params[i].name;
-    } else {
-      let pt = m.params[i].type_name;
-      pt = typesubst.subst_self(pt, impl_type);
-      newparams = newparams.append(ast.ParamDecl { ...m.params[i], type_name: pt });
-    }
-  }
-  return ast.FuncDecl { ...m, receiver_name: rname, receiver_type: impl_type, receiver_own: m.params[0].own, receiver_line: m.params[0].line, receiver_col: m.params[0].col, type_params: mtps, bound_traits: mtbs, params: newparams, ret_type: rt };
 }
 
 function required_own_tps(bad: ast.Stmt[], at: Par, fd: ast.FuncDecl): ast.Stmt[] {
@@ -14508,7 +14414,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       let td = trait_defaults[ddi];
       if td.trait_name == info.trait_name {
         if !util.has_str(info.method_names, td.method.name) {
-          let td_cl = claim_method_name(inherit_default(td.method, td.trait_params, td.trait_consts, info), info.trait_name, mth_keys, mth_traits);
+          let td_cl = claim_method_name(implmethods.inherit_default(td.method, td.trait_params, td.trait_consts, info), info.trait_name, mth_keys, mth_traits);
           mth_keys = td_cl.keys;
           mth_traits = td_cl.traits;
           funcs = funcs.append(td_cl.fn);
