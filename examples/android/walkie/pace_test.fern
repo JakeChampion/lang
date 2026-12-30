@@ -18,11 +18,17 @@ function test_voice_keeps_the_pace_for_a_second(): test.TestOutcome {
   return test.assert_eq(got, pace.LIVE_MS.to_string() + " " + pace.IDLE_MS.to_string());
 }
 
+function test_speaker_runs_for_sound(): test.TestOutcome {
+  let got = [pace.speaker(false, false, 4500i64, 5000i64), pace.speaker(false, true, 0i64, 5000i64), pace.speaker(true, false, 4500i64, 5000i64), pace.speaker(true, false, 2000i64, 5000i64), pace.speaker(true, false, 0i64, 5000i64)];
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "false true true false false");
+}
+
 function main(): i32 {
   let r = test.new("walkie pace");
   r = r.it("an idle phone waits for a datagram", test_idle_phone_waits);
   r = r.it("a socket that the loop does not watch keeps the pace of sound", test_no_watch_keeps_the_pace);
   r = r.it("a busy phone keeps the pace of sound", test_busy_phone_keeps_the_pace);
   r = r.it("a voice frame keeps the pace of sound for a second", test_voice_keeps_the_pace_for_a_second);
+  r = r.it("the speaker stream runs only for sound", test_speaker_runs_for_sound);
   return r.finish();
 }
