@@ -4586,7 +4586,7 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: ast.EnumDecl[],
       }
       match (c.callee) {
         ast.ExprIdent(cid) => {
-          let fr = parser.me_fn_ret_spelling(env.elook(cid.name));
+          let fr = typeref.spelling_without_own(parser.me_fn_ret_spelling(env.elook(cid.name)));
           if (fr.len() > 0) {
             return fr;
           }

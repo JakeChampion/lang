@@ -11128,7 +11128,7 @@ function builtin_method_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): 
 // The result of a call of a name with no Fern signature: a function value,
 // a generic variant, or a builtin. The checker has not typed the call yet.
 function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFns): string {
-  let fn_value = fn_spelling_ret(env.elook(name));
+  let fn_value = typeref.spelling_without_own(fn_spelling_ret(env.elook(name)));
   if (fn_value.len() > 0) {
     return fn_value;
   }
@@ -11261,7 +11261,7 @@ function field_call_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): stri
   if (owner.len() == 0) {
     return "";
   }
-  return callable_ret_spelling(lit_field_spelling(funcs, owner, owner, cfa.field));
+  return typeref.spelling_without_own(callable_ret_spelling(lit_field_spelling(funcs, owner, owner, cfa.field)));
 }
 
 pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
