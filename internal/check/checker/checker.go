@@ -6804,9 +6804,24 @@ func (c *checker) resolveType(slot *ast.Type, params map[string]bool, pos ast.Po
 	}
 }
 
+// withSelf is params with `Self`, which names a type in a trait or an impl.
+func withSelf(params map[string]bool, more ...string) map[string]bool {
+	out := map[string]bool{"Self": true}
+	for name := range params {
+		out[name] = true
+	}
+	for _, name := range more {
+		out[name] = true
+	}
+	return out
+}
+
 func (c *checker) validateKnownTypes(prog *ast.Program) {
 	for _, fn := range prog.Funcs {
 		params := typeParamSet(fn.TypeParams)
+		if fn.ImplWritten != nil || fn.ImplTrait != "" || fn.TraitDefault != "" {
+			params = withSelf(params)
+		}
 		if fn.Receiver != nil {
 			c.checkTypeKnown(fn.Receiver.Type, params, fn.P)
 		}
@@ -6864,6 +6879,21 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 	for _, impl := range prog.Impls {
 		params := typeParamSet(impl.TypeParams)
 		c.checkTypeKnown(impl.Type, params, impl.P)
+	}
+	for _, td := range prog.Traits {
+		// The load keeps a trait of another module, but not each type that
+		// the trait names.
+		if td.SourceModule != "" && td.SourceModule != c.entryModule {
+			continue
+		}
+		known := withSelf(typeParamSet(td.TypeParams), td.AssocTypes...)
+		for _, m := range td.Methods {
+			params := withSelf(known, m.TypeParams...)
+			for i := range m.Params {
+				c.checkTypeKnown(m.Params[i].Type, params, paramPos(m.Params[i], m.P))
+			}
+			c.checkTypeKnown(m.Result, params, m.P)
+		}
 	}
 	for _, cd := range prog.Consts {
 		c.checkTypeKnown(cd.Type, nil, cd.P)
@@ -6979,6 +7009,11 @@ func (c *checker) checkTypeNames(t ast.Type, params map[string]bool, pos ast.Pos
 		for _, a := range x.Args {
 			c.checkTypeNames(a, params, pos)
 		}
+	case ast.SelfType:
+		if !params["Self"] {
+			c.errfCode(pos, "E064", "cannot find type %q in this scope%s", "Self", c.unknownTypeHint("Self"))
+			c.noteUnknownType("Self")
+		}
 	case ast.EnumType:
 		if !c.knownTypeName(x.Name, params) {
 			c.errfCode(pos, "E064", "cannot find type %q in this scope%s", demangle(x.Name), c.unknownTypeHint(x.Name))
@@ -7038,6 +7073,8 @@ func (c *checker) isUnknownType(t ast.Type) bool {
 		name = x.Name
 	case ast.EnumType:
 		name = x.Name
+	case ast.SelfType:
+		return c.unknownTypeNames["Self"]
 	default:
 		return false
 	}
@@ -7117,6 +7154,8 @@ func (c *checker) unknownTypeHint(name string) string {
 		return " (did you mean `f64`?)"
 	case "String":
 		return " (did you mean `string`?)"
+	case "Self":
+		return " (`Self` names a type only in a trait or an impl)"
 	}
 	return ""
 }

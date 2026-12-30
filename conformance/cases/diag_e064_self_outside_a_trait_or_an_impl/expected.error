@@ -1,0 +1,1 @@
+cannot find type "Self" in this scope (`Self` names a type only in a trait or an impl)

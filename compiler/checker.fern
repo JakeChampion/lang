@@ -45249,8 +45249,11 @@ function e064_unknown_bare(type_name: string, tn: TypeNames): bool {
   if (type_name.len() == 0) {
     return false;
   }
-  if (type_name == "()" || type_name == "Self") {
+  if (type_name == "()") {
     return false;
+  }
+  if (type_name == "Self") {
+    return true;
   }
   if (type_name == "u8" || type_name == "usize" || type_name == "str" || type_name == "char") {
     return false;
@@ -45529,7 +45532,33 @@ function unknown_type_hint(name: string, traits: string[]): string {
   if (name == "String") {
     return " (did you mean `string`?)";
   }
+  if (name == "Self") {
+    return " (`Self` names a type only in a trait or an impl)";
+  }
   return "";
+}
+
+// E064 for each type in a method signature of a trait that names nothing.
+function trait_signature_diags(reqs: ast.TraitReq[], tn: TypeNames, extra_known: string[], traits: string[]): util.Diag[] {
+  let out: util.Diag[] = [];
+  for req in reqs {
+    let known = util.append_all(util.append_all(["Self"], req.type_params), req.assoc_types);
+    for m in util.append_all(util.append_all(req.req_sigs, req.assoc_sigs), req.default_sigs) {
+      let tps = util.append_all(known, m.all_type_params);
+      for param in m.params {
+        let pu = e064_unknown_name(typeref.fn_tag_spelling(param.type_name, param.fn_ret, param.fn_param_types), tn, extra_known, tps);
+        if (pu.len() > 0) {
+          let (pl, pc) = param_pos(param, m.line, m.col);
+          out = out.append(unknown_type_diag(pu, traits, pl, pc));
+        }
+      }
+      let ru = e064_unknown_name(typeref.fn_tag_spelling(m.ret_type, m.ret_fn_ret, m.ret_fn_param_types), tn, extra_known, tps);
+      if (ru.len() > 0) {
+        out = out.append(unknown_type_diag(ru, traits, m.line, m.col));
+      }
+    }
+  }
+  return out;
 }
 
 function e064_fn_tparams(fd: ast.FuncDecl, owners: ConstOwner[]): string[] {
@@ -49138,6 +49167,9 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
       signature_diags = util.append_diags(signature_diags, e057_fn_diags(efn, annots[ei], tsc, e064_owners));
     }
   }
+  if (focus.names.len() == 0) {
+    signature_diags = util.append_diags(signature_diags, trait_signature_diags(mod.trait_reqs, e064_tn, e064_extra, e064_traits));
+  }
   signature_diags = util.append_diags(signature_diags, handle_type_diags(mod, focus, e064_tn, annots));
   signature_diags = util.append_diags(signature_diags, const_kind_module_diags(mod, focus, annots));
   let fip_names: string[] = [];
@@ -49228,14 +49260,18 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
   let enames = enum_names(mod.enums);
   let enum_ix = util.last_index_of(enames);
   for esd in mod.structs {
-    if (esd.type_params.len() == 0 && esd.enum_owner.len() == 0) {
-      for field in esd.fields {
-        let fu = e064_unknown_name(typeref.fn_tag_spelling(field.type_name, field.fn_ret, field.fn_param_types), e064_tn, e064_extra, esd.type_params);
-        if (fu.len() > 0) {
-          unresolved_field = true;
-          let (fl, fc) = field_pos(field, esd.line, esd.col);
-          body_diags = body_diags.append(unknown_type_diag(fu, e064_traits, fl, fc));
-        }
+    let field_tparams = util.append_all(esd.type_params, esd.const_params);
+    let owner_at = enum_ix.find(enames, esd.enum_owner);
+    if (esd.enum_owner.len() > 0 && owner_at >= 0) {
+      let owner = mod.enums[owner_at];
+      field_tparams = util.append_all(util.append_all(field_tparams, owner.type_params), owner.const_params);
+    }
+    for field in esd.fields {
+      let fu = e064_unknown_name(typeref.fn_tag_spelling(field.type_name, field.fn_ret, field.fn_param_types), e064_tn, e064_extra, field_tparams);
+      if (fu.len() > 0) {
+        unresolved_field = true;
+        let (fl, fc) = field_pos(field, esd.line, esd.col);
+        body_diags = body_diags.append(unknown_type_diag(fu, e064_traits, fl, fc));
       }
     }
     body_diags = util.append_diags(body_diags, e057_struct_diags(esd, mod.enums, enames, enum_ix, fld_scope));
