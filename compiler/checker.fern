@@ -31347,7 +31347,7 @@ function lu_escapes_at(fx: LuFn, name: string, at: ast.ExprIdent): bool {
   }
   let place = lu_place(at.line, at.col);
   for h in fx.facts.holders {
-    if (h.name == name && (h.line == 0 || lu_flow_reaches(lu_flow_of(fx), lu_flow_node(lu_flow_of(fx), lu_place(h.line, h.col)), place))) {
+    if (h.name == name && (h.line == 0 || lu_flow_reaches(lu_flow_of(fx), lu_flow_node(lu_flow_of(fx), lu_place(h.line, h.col)), place, 0))) {
       return true;
     }
   }
@@ -33393,10 +33393,11 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): bool {
       }
     }
   }
-  // A call makes a new value on each turn of a loop.
+  // A call makes a new value on each turn of a loop. An if expression gives
+  // the value of one of its branches.
   if (util.has_str(fx.looped, name)) {
     if let Some(made) = lu_init_of(fx, name) {
-      return lu_owned_part_result(fx, name, made);
+      return lu_owned_part_result(fx, name, made) || lu_if_value_owned(fx, name, made, inner);
     }
     return false;
   }
@@ -34572,7 +34573,7 @@ function lu_path_spread_taken(fx: LuFn, sl: ast.ExprStructLit, path: ast.ExprFie
   let fl = lu_flow_of(fx);
   let n = lu_flow_node(fl, lu_place(reads.line, reads.col));
   for sel in fx.facts.sels {
-    if (sel.obj == q.name && sel.field == path.field && (sel.line > reads.line || sel.line == reads.line && sel.col > reads.col) && lu_flow_reaches(fl, n, lu_place(sel.line, sel.col))) {
+    if (sel.obj == q.name && sel.field == path.field && (sel.line > reads.line || sel.line == reads.line && sel.col > reads.col) && lu_flow_reaches(fl, n, lu_place(sel.line, sel.col), 0)) {
       return false;
     }
   }
@@ -34822,7 +34823,7 @@ function lu_lambda_done(fx: LuFn, lm: ast.ExprLambda, q: ast.ExprIdent): bool {
     if (!direct) {
       return false;
     }
-    if ((o.line > q.line || o.line == q.line && o.col > q.col) && lu_flow_reaches(fl, n, lu_place(o.line, o.col))) {
+    if ((o.line > q.line || o.line == q.line && o.col > q.col) && lu_flow_reaches(fl, n, lu_place(o.line, o.col), 0)) {
       return false;
     }
   }
@@ -35367,6 +35368,29 @@ function lu_value_owned(fx: LuFn, target: string, e: ast.Expr, seen: string[]): 
   return false;
 }
 
+// An if expression that gives a local of a loop its value, and whose each
+// branch gives an owned value.
+function lu_if_value_owned(fx: LuFn, target: string, e: ast.Expr, seen: string[]): bool {
+  let Some(branch) = lu_value_if(e) else {
+    return false;
+  };
+  return lu_if_body_value_owned(fx, target, branch.then_body, seen) && lu_if_body_value_owned(fx, target, branch.else_body, seen);
+}
+
+function lu_if_body_value_owned(fx: LuFn, target: string, body: ast.Stmt[], seen: string[]): bool {
+  if (body.len() == 0) {
+    return false;
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return lu_value_owned(fx, target, r.value, seen);
+  }
+  if let ast.StmtIf(branch) = last {
+    return lu_if_body_value_owned(fx, target, branch.then_body, seen) && lu_if_body_value_owned(fx, target, branch.else_body, seen);
+  }
+  return false;
+}
+
 // A self-update `T { ...target, f: v }`, or the same literal with each field
 // written, whose each field value that can hold a handle is owned.
 function lu_owned_update(fx: LuFn, target: string, sl: ast.ExprStructLit, seen: string[]): bool {
@@ -35650,8 +35674,11 @@ function lu_flow_node(fl: LuFlow, at: i64): i32 {
 // Whether a run can reach the place `at` after statement `n`, which holds
 // the earlier read. A run goes on through the statements after `n` until one
 // ends it, and out of the block to the statements after its owner. The end of
-// a loop body goes back to the loop, so it reaches every place after.
-function lu_flow_reaches(fl: LuFlow, n: i32, at: i64): bool {
+// a loop body goes back to the loop, so it reaches every place after. The
+// value of a local ends with the body of the loop that declares it: `dies`
+// is the count of the loops around that body, or 0 for a value that no loop
+// body ends.
+function lu_flow_reaches(fl: LuFlow, n: i32, at: i64, dies: i32): bool {
   if (n < 0 || lu_holds(fl, n, at)) {
     return true;
   }
@@ -35676,7 +35703,7 @@ function lu_flow_reaches(fl: LuFlow, n: i32, at: i64): bool {
       return false;
     }
     if (fl.looping[up]) {
-      return true;
+      return dies == 0 || lu_loops_from(fl, up) != dies;
     }
     // The rest of the statement runs after a value block in it.
     if (fl.inline[b]) {
@@ -35701,13 +35728,14 @@ function lu_value_reaches(fx: LuFn, name: string, n: i32, at: i64): bool {
   if (n < 0 || lu_holds(fl, n, at) || fl.looping[n]) {
     return true;
   }
+  let dies = lu_scope_loops(fx, name);
   if (!fx.assigned.has(name) || lu_decl_count(fx, name) + util.count_str(fx.params, name) != 1) {
-    return lu_flow_reaches(fl, n, at);
+    return lu_flow_reaches(fl, n, at, dies);
   }
   // A lambda and a deferred action read the value that the name holds when
   // they run.
   if (util.has_str(fx.facts.captured, name) || util.has_str(fx.facts.escaping, name)) {
-    return lu_flow_reaches(fl, n, at);
+    return lu_flow_reaches(fl, n, at, 0);
   }
   let cx = LuValueWalk { fx: fx, fl: fl, name: name, at: at };
   let first = lu_value_after(cx, n, lu_flow_stmts(fx, fl, fl.block[n])[fl.slot[n]]);
@@ -35726,7 +35754,7 @@ function lu_value_reaches(fx: LuFn, name: string, n: i32, at: i64): bool {
       return false;
     }
     if (fl.looping[up]) {
-      return true;
+      return dies == 0 || lu_loops_from(fl, up) != dies;
     }
     if (fl.inline[b]) {
       let nodes = fl.blocks[b];
@@ -35739,6 +35767,17 @@ function lu_value_reaches(fx: LuFn, name: string, n: i32, at: i64): bool {
     }
     cur = up;
   }
+}
+
+// The count of the loops around the one declaration of the local `name`.
+// The end of the body of the innermost of them ends the value of the local.
+// 0 for a name with no such loop, and for a name that a lambda or a deferred
+// action can read later.
+function lu_scope_loops(fx: LuFn, name: string): i32 {
+  if (lu_decl_count(fx, name) != 1 || util.has_str(fx.params, name) || util.has_str(fx.facts.captured, name) || util.has_str(fx.facts.escaping, name)) {
+    return 0;
+  }
+  return util.count_str(fx.looped, name);
 }
 
 struct LuValueWalk { fx: LuFn, fl: LuFlow, name: string, at: i64 }
@@ -35754,8 +35793,12 @@ function lu_stores_whole(st: ast.Stmt, name: string): bool {
   return false;
 }
 
+// What ends a run in the block of a statement: the functions that never
+// return, and whether a return gives the value of a value block.
+struct LuEnds { noret: util.NameIndex, yields: bool }
+
 // Each run that goes on after `st` gave `name` a new value in it.
-function lu_stores_on_each_path(st: ast.Stmt, name: string): bool {
+function lu_stores_on_each_path(st: ast.Stmt, name: string, ends: LuEnds): bool {
   match (st) {
     ast.StmtAssign(_) => {
       return lu_stores_whole(st, name);
@@ -35764,14 +35807,14 @@ function lu_stores_on_each_path(st: ast.Stmt, name: string): bool {
       // The parser makes `if (true)` for a block and for a literal match.
       if let ast.ExprBool(c) = f.cond {
         if (c.value) {
-          return lu_block_stores(f.then_body, name);
+          return lu_block_stores(f.then_body, name, ends);
         }
       }
-      return lu_block_stores(f.then_body, name) && lu_block_stores(f.else_body, name);
+      return lu_block_settles(f.then_body, name, ends) && lu_block_settles(f.else_body, name, ends);
     },
     ast.StmtMatch(m) => {
       for arm in m.arms {
-        if (!lu_block_stores(arm.body, name)) {
+        if (!lu_block_settles(arm.body, name, ends)) {
           return false;
         }
       }
@@ -35783,13 +35826,18 @@ function lu_stores_on_each_path(st: ast.Stmt, name: string): bool {
   }
 }
 
-function lu_block_stores(stmts: ast.Stmt[], name: string): bool {
+function lu_block_stores(stmts: ast.Stmt[], name: string, ends: LuEnds): bool {
   for st in stmts {
-    if (lu_stores_on_each_path(st, name)) {
+    if (lu_stores_on_each_path(st, name, ends)) {
       return true;
     }
   }
   return false;
+}
+
+// No run goes on after the block with the old value of `name`.
+function lu_block_settles(stmts: ast.Stmt[], name: string, ends: LuEnds): bool {
+  return lu_block_stores(stmts, name, ends) || lu_block_ends(ends.noret, stmts, ends.yields);
 }
 
 // The state after statement `m`, which does not hold the place.
@@ -35800,7 +35848,7 @@ function lu_value_after(cx: LuValueWalk, m: i32, st: ast.Stmt): LuValue {
   if (lu_jumps_anywhere(st)) {
     return ValueRead;
   }
-  if (lu_stores_on_each_path(st, cx.name)) {
+  if (lu_stores_on_each_path(st, cx.name, LuEnds { noret: cx.fx.noret, yields: cx.fl.yields[cx.fl.block[m]] })) {
     return ValueDead;
   }
   return ValueGoesOn;
@@ -38497,7 +38545,7 @@ function lu_read_beside_lambda(fx: LuFn, lm: ast.ExprLambda, name: string, insid
     if (o.name != name || lu_place_index(inside, at) >= 0) {
       continue;
     }
-    if (lu_holds(lu_flow_of(fx), n, at) || (o.line > lm.line || o.line == lm.line && o.col > lm.col) && lu_flow_reaches(lu_flow_of(fx), n, at)) {
+    if (lu_holds(lu_flow_of(fx), n, at) || (o.line > lm.line || o.line == lm.line && o.col > lm.col) && lu_flow_reaches(lu_flow_of(fx), n, at, 0)) {
       return true;
     }
   }

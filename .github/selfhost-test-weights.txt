@@ -1543,6 +1543,7 @@ TestSelfHostStdFileReaderSeeds 21
 TestSelfHostStdFlowCost 21
 TestSelfHostStdGIFAgainstGo 20
 TestSelfHostStdHyphenSeeds 23
+TestSelfHostStdJBIG2Seeds 20
 TestSelfHostStdJPEGAgainstGo 31
 TestSelfHostStdLinebreakSeeds 30
 TestSelfHostStdPDFReaderSeeds 29
