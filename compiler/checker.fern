@@ -37368,7 +37368,7 @@ function lu_held_arg(a: ast.Expr, e: ast.Expr, site: LuSite, fx: LuFn, own acc: 
     return acc;
   }
   if let ast.ExprCall(c) = a {
-    if (parser.is_value_block(c) && lu_fresh_value(fx, a)) {
+    if (ast.is_value_block(c) && lu_fresh_value(fx, a)) {
       return acc.append(lu_key(ast.expr_line(a), ast.expr_col(a)) + "&");
     }
   }
