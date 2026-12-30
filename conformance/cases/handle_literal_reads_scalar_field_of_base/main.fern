@@ -3,17 +3,17 @@
 // call in an enclosing expression runs before the call too.
 import "std/worker";
 
-struct Out { k: i32, on: boolean, w: Option[worker.Worker[i32]] }
+struct Out { k: i32, on: bool, w: Option[worker.Worker[i32]] }
 
 function bump(own o: Out, d: i32): Out {
   return Out { ...o, k: o.k + d };
 }
 
-function take(own o: Out): boolean {
+function take(own o: Out): bool {
   return o.on;
 }
 
-function same(b: boolean): boolean {
+function same(b: bool): bool {
   return b;
 }
 
@@ -27,7 +27,7 @@ function plus(own o: Out): Out {
   return bump(Out { ...t, k: t.k + 10 }, 1);
 }
 
-function both(own o: Out): boolean {
+function both(own o: Out): bool {
   let t = Out { ...o, k: 1 };
   return same(t.on && take(t));
 }

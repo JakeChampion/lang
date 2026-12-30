@@ -759,7 +759,7 @@ func TestWASMU8Array(t *testing.T) {
 
 func TestWASMEnumMethod(t *testing.T) {
 	src := `enum Color { Red, Green, Blue }
-function (self: Color) is_red(): boolean {
+function (self: Color) is_red(): bool {
     match (self) {
         Red => { return true; },
         _ => { return false; },
@@ -1001,7 +1001,7 @@ function main(): i32 {
     if (!m.contains(7i64)) { return 1; }
     if (!m.contains(42i64)) { return 2; }
     if (m.contains(99i64)) { return 3; }
-    let had7: boolean = m.contains(7i64);
+    let had7: bool = m.contains(7i64);
     let m7 = m.remove(7i64);
     if (!had7) { return 4; }
     m = m7;
@@ -1123,7 +1123,7 @@ function main(): i32 {
     m = m.insert(2, 20);
     m = m.insert(3, 30);
     if (m.len() != 3) { return 1; }
-    let had2: boolean = m.contains(2);
+    let had2: bool = m.contains(2);
     let m2 = m.remove(2);
     if (!had2) { return 2; }   // present → true
     m = m2;
@@ -1683,7 +1683,7 @@ func TestWASMParseFloat(t *testing.T) {
 	src := `
 import "std/number_parse";
 import "std/string";
-function near(actual: f64, expected: f64, eps: f64): boolean {
+function near(actual: f64, expected: f64, eps: f64): bool {
 		let diff: f64 = actual - expected;
 		if (diff < 0.0) { diff = 0.0 - diff; }
 		let bound: f64 = expected;
@@ -1807,7 +1807,7 @@ function main(): i32 {
     if let Some(v) = m.get("GET") {
         if (v != 30) { return 22; }
     } else { return 23; }
-    let hadg: boolean = m.contains("GET");
+    let hadg: bool = m.contains("GET");
     let mg = m.remove("GET");
     if (!hadg) { return 24; }
     m = mg;
@@ -1856,7 +1856,7 @@ function main(): i32 {
         return 12;
     }
     // Delete.
-    let hadf: boolean = m.contains("foo");
+    let hadf: bool = m.contains("foo");
     let mf = m.remove("foo");
     if (!hadf) { return 13; }
     m = mf;
@@ -1930,7 +1930,7 @@ function main(): i32 {
     // miss and odd keys must still hit.
     let d: i32 = 0;
     while (d < 100) {
-        let hadd: boolean = m.contains(d);
+        let hadd: bool = m.contains(d);
         let md = m.remove(d);
         if (!hadd) { return 300 + d; }
         m = md;
@@ -2276,7 +2276,7 @@ function main(): i32 {
 
 func TestWASMDeferConditional(t *testing.T) {
 	src := `
-function run(fired: Cell[i32], taken: boolean): i32 {
+function run(fired: Cell[i32], taken: bool): i32 {
     if (taken) {
         defer fired.set(fired.get() + 1);
     }
@@ -2850,11 +2850,11 @@ function main(): i32 {
 
 func TestWASMMutualRecursionLocalFns(t *testing.T) {
 	src := `function main(): i32 {
-    function isEven(n: i32): boolean {
+    function isEven(n: i32): bool {
         if (n == 0) { return true; }
         return isOdd(n - 1);
     }
-    function isOdd(n: i32): boolean {
+    function isOdd(n: i32): bool {
         if (n == 0) { return false; }
         return isEven(n - 1);
     }
@@ -2969,7 +2969,7 @@ function main(): i32 {
 
 func TestWASMMatchLiteralBool(t *testing.T) {
 	src := `function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     return match (b) {
         true => 1,
         false => 0,
@@ -2996,7 +2996,7 @@ func TestWASMMatchLiteralString(t *testing.T) {
 }
 
 func TestWASMMatchLiteralWithGuard(t *testing.T) {
-	src := `function classify(n: i32, big: boolean): i32 {
+	src := `function classify(n: i32, big: bool): i32 {
     return match (n) {
         0 when big => 100,
         0 => 0,
@@ -3823,8 +3823,8 @@ func TestWASMStringIndexAndCompare(t *testing.T) {
 	src := `function main(): i32 {
 		let s: string = "abc";
 		let byte: i32 = s[1] as i32;
-		let equal: boolean = "yes" == "yes";
-		let different: boolean = "yes" == "no";
+		let equal: bool = "yes" == "yes";
+		let different: bool = "yes" == "no";
 		// 'b' = 98; equal=1, different=0 → 98 + 1 - 0 = 99
 		let ok: i32 = 0;
 		if (equal) { ok = ok + 1; }
@@ -11912,7 +11912,7 @@ import "std/i32";
 import "std/wasm/component";
 function main(): i32 {
     let names: string[] = ["ok", "err", "abort"];
-    let has_payload: boolean[] = [true, true, false];
+    let has_payload: bool[] = [true, true, false];
     let payload_vts: u8[] = [component.CVALTYPE_U32, component.CVALTYPE_STRING, 0u8];
     let comp: u8[] = component.put_component_header([]);
     comp = component.put_type_section_one_variant(comp, names, has_payload, payload_vts);
@@ -14302,12 +14302,12 @@ function main(): i32 {
     m = m.insert("a", 1);
     m = m.insert("b", 2);
     m = m.insert("c", 3);
-    let hadb: boolean = m.contains("b");
+    let hadb: bool = m.contains("b");
     let mb = m.remove("b");
     if (!hadb) { return 1; }
     m = mb;
     if (m.remove("z").len() != m.len())  { return 2; }
-    let ok: boolean = m.contains("a");
+    let ok: bool = m.contains("a");
     let m2 = m.remove("a");
     if (!ok) { return 3; }
     if (m2.contains("a")) { return 4; }
@@ -14366,7 +14366,7 @@ function main(): i32 {
     m1 = m1.insert("a", 1);
     m1 = m1.insert("b", 2);
     let m2 = m1;                       // alias → rc=2
-    let ok: boolean = m2.contains("a");
+    let ok: bool = m2.contains("a");
     let m3 = m2.remove("a");     // rc>1 → copy; m1/m2 intact
     if (!ok)            { return 1; }
     if (m1.len() != 2)  { return 2; }

@@ -2,11 +2,11 @@ import "../packages/codecs/jpeg/entropy_writer" as writer;
 import "../packages/codecs/jpeg/header";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function table(ac: boolean): header.HuffmanTable {
+function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
     if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {
@@ -40,7 +40,7 @@ function values(count: i32): i32[] {
   return result;
 }
 
-function produced(input: [i32], components: [writer.ScanComponent], config: writer.ScanOptions, cancelled: () => boolean): Result[u8[], writer.ProducerError[writer.EncodeError]] {
+function produced(input: [i32], components: [writer.ScanComponent], config: writer.ScanOptions, cancelled: () => bool): Result[u8[], writer.ProducerError[writer.EncodeError]] {
   return writer.encode_mcus_produced(
     input, components, tables(), config, cancelled,
     (source: [i32], emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
@@ -52,7 +52,7 @@ function produced(input: [i32], components: [writer.ScanComponent], config: writ
   );
 }
 
-function equal(a: [u8], b: [u8]): boolean {
+function equal(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -115,7 +115,7 @@ function predictors_and_restarts(): test.TestOutcome {
 
 function admission(): test.TestOutcome {
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -189,7 +189,7 @@ function cancellation(): test.TestOutcome {
   let components = [component(2, 2), component(1, 1), component(1, 1)];
   let config = options(2, 1, 8192);
   let total = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     total.set(total.get() + 1);
     return false;
   };
@@ -198,7 +198,7 @@ function cancellation(): test.TestOutcome {
   }
   for stop in 1..total.get() + 1 {
     let polls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     };
@@ -250,7 +250,7 @@ function aliases(): test.TestOutcome {
 function ignored_cancel(): test.TestOutcome {
   let input = values(1);
   let stopped = cell_new(false);
-  let cancel = (): boolean => stopped.get();
+  let cancel = (): bool => stopped.get();
   let result = writer.encode_mcus_produced(
     (), [component(1, 1)], tables(), options(1, 0, 8192), cancel,
     (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {

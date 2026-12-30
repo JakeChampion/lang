@@ -76,7 +76,7 @@ pub function all(): Viewer[] {
 // The models that a phone with `memory` kilobytes can run. A phone whose
 // memory is not known gets each model.
 pub function offered(memory: i64): Viewer[] {
-  return all().filter((v: Viewer): boolean => memory < 0i64 || memory >= v.needs);
+  return all().filter((v: Viewer): bool => memory < 0i64 || memory >= v.needs);
 }
 
 // The model that the app offers first to a phone with `memory` kilobytes.
@@ -91,8 +91,8 @@ pub function named(name: string): Viewer {
 }
 
 // True for the name of a model that reads pictures.
-pub function is_one(name: string): boolean {
-  return all().any((v: Viewer): boolean => v.name == name);
+pub function is_one(name: string): bool {
+  return all().any((v: Viewer): bool => v.name == name);
 }
 
 // The address of the file `name` of the model.
@@ -117,7 +117,7 @@ function selection(dir: string): string {
 }
 
 // Keeps `name` as the model that reads the pictures.
-pub function select(dir: string, name: string): boolean {
+pub function select(dir: string, name: string): bool {
   let part = selection(dir) + ".part";
   return dir != "" && write_file(part, name).is_ok() && rename(part, selection(dir)).is_ok();
 }

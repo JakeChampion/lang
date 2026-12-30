@@ -132,13 +132,13 @@ An examination stops at the first run that cannot be a run of a finder. A run is
 // True when `count` pixels are one module, for a module of `module / 256`
 // pixels. The tolerance is half a module, and half a pixel for the edges
 // of the run.
-function wide(count: i32, module: i32): boolean {
+function wide(count: i32, module: i32): bool {
   return count > 0 && ((count << 8) - module).abs() <= module / 2 + 128;
 }
 
 // True when seven runs have the same width. `sides` is the sum of the six
 // runs that are not the middle run `r3`.
-function rings(a: i32, b: i32, c: i32, r3: i32, d: i32, e: i32, f: i32): boolean {
+function rings(a: i32, b: i32, c: i32, r3: i32, d: i32, e: i32, f: i32): bool {
   let total = a + b + c + r3 + d + e + f;
   if (total < 10) {
     return false;
@@ -161,7 +161,7 @@ function steps(at: i32, d: i32, size: i32): i32 {
 
 // The number of pixels with the color `dark` from (x, y) along the step
 // (dx, dy). It stops at the edge of the picture, and at `most + 1`.
-function run(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, dark: boolean, most: i32): i32 {
+function run(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, dark: bool, most: i32): i32 {
   if (x < 0 || y < 0 || x >= m.width || y >= m.height) {
     return 0;
   }
@@ -178,7 +178,7 @@ function run(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, dark: boolean, mo
 }
 
 // True when two runs can be runs of the same color of one finder.
-function alike(a: i32, b: i32): boolean {
+function alike(a: i32, b: i32): bool {
   return 2 * (a - b).abs() <= a.min(b) + 3;
 }
 
@@ -559,7 +559,7 @@ The first frame can have each of the four rotations of the symbol, and it can be
 <<frame>>=
 // Whether the module point (u, v) is dark: the brightness at the point,
 // through the frame `t`.
-function dark_at(p: vision.Picture, t: vision.Transform, u: f64, v: f64): boolean {
+function dark_at(p: vision.Picture, t: vision.Transform, u: f64, v: f64): bool {
   let (x, y) = t.map(u, v);
   // The pixels `level - 1` and `level` are on the two sides of a level.
   return p.gray.sample(x, y) < p.levels.at(x.floor() as i32, y.floor() as i32) as f64 - 0.5;
@@ -833,7 +833,7 @@ The scanner starts with the square that is 7 modules from the middle, where the 
 ```fern
 <<read>>=
 // The modules of the square that goes `reach` modules from the middle.
-function sample(p: vision.Picture, t: vision.Transform, reach: i32): boolean[] {
+function sample(p: vision.Picture, t: vision.Transform, reach: i32): bool[] {
   let size = 2 * reach + 1;
   let out = __alloc_bool(size * size);
   for v in 0..size {
@@ -911,7 +911,7 @@ function first_frame(p: vision.Picture, f: Finder, ring: i32): Option[vision.Tra
 
 // The frame of the finder `f` in the position of its symbol, and true for
 // a compact symbol.
-function frame(p: vision.Picture, f: Finder): Option[(vision.Transform, boolean)] {
+function frame(p: vision.Picture, f: Finder): Option[(vision.Transform, bool)] {
   // Damage to the second light ring, or to the dark ring around it,
   // changes the outline. The first light ring is smaller, thus its
   // outline gives a frame that is less accurate.
@@ -947,7 +947,7 @@ function read_one(p: vision.Picture, f: Finder): Option[Symbol] {
 }
 
 // True when the point (x, y) is in the symbol `s`.
-function holds(s: Symbol, x: f64, y: f64): boolean {
+function holds(s: Symbol, x: f64, y: f64): bool {
   let (ax, ay) = s.corners[0];
   let (cx, cy) = s.corners[2];
   let mx = (ax + cx) / 2.0;

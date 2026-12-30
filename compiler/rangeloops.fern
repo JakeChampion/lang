@@ -60,7 +60,7 @@ function literal_suffix_of(e: ast.Expr): string {
   }
 }
 
-function makes_closure(stmts: ast.Stmt[]): boolean {
+function makes_closure(stmts: ast.Stmt[]): bool {
   let found = false;
   for st in stmts {
     found = astwalk.fold_stmt_nodes(st, found, keep_found, lambda_found, astwalk.descend_all);
@@ -68,11 +68,11 @@ function makes_closure(stmts: ast.Stmt[]): boolean {
   return found;
 }
 
-function keep_found(st: ast.Stmt, own found: boolean): boolean {
+function keep_found(st: ast.Stmt, own found: bool): bool {
   return found;
 }
 
-function lambda_found(e: ast.Expr, own found: boolean): boolean {
+function lambda_found(e: ast.Expr, own found: bool): bool {
   if let ast.ExprLambda(_) = e {
     return true;
   }
@@ -83,7 +83,7 @@ function inclusive_range_loop(fr: ast.StmtFor, dbody: ast.Stmt[], lovar: ast.Stm
   let v = fr.var_name;
   let go_name = "$go_" + v;
   let one = astbuild.e_number("1", "", false);
-  let govar = astbuild.s_var(go_name, "boolean", astbuild.e_binary("<=", astbuild.e_ident(v), astbuild.e_ident(hi_name)));
+  let govar = astbuild.s_var(go_name, "bool", astbuild.e_binary("<=", astbuild.e_ident(v), astbuild.e_ident(hi_name)));
   let back = astbuild.s_assign(v, astbuild.e_binary("-", astbuild.e_ident(v), one));
   let incr = astbuild.s_assign(v, astbuild.e_binary("+", astbuild.e_ident(v), one));
   let last = astbuild.s_assign(go_name, astbuild.e_binary("!=", astbuild.e_ident(v), astbuild.e_ident(hi_name)));
@@ -97,13 +97,13 @@ function inclusive_range_loop(fr: ast.StmtFor, dbody: ast.Stmt[], lovar: ast.Stm
 // A counted loop steps at its latch, as a `while` written by hand does, so a
 // `continue` that targets the loop takes the step with it. `shadowed` records a
 // body that rebinds the counter or defers work, where the step stays at the head.
-struct StepCtx { step: ast.Stmt, var_name: string, label: string, depth: i32, shadowed: boolean }
+struct StepCtx { step: ast.Stmt, var_name: string, label: string, depth: i32, shadowed: bool }
 
 function step_continues(body: ast.Stmt[], ctx: StepCtx): (ast.Stmt[], StepCtx) {
   return astwalk.map_stmts_where(body, ctx, step_continue_stmt, step_continue_expr, astwalk.descend_all);
 }
 
-function step_continue_stmt(st: ast.Stmt, ctx: StepCtx): (ast.Stmt, StepCtx, boolean) {
+function step_continue_stmt(st: ast.Stmt, ctx: StepCtx): (ast.Stmt, StepCtx, bool) {
   match (st) {
     ast.StmtContinue(c) => {
       if (c.label.len() == 0 && ctx.depth == 0 || c.label.len() > 0 && c.label == ctx.label) {
@@ -140,7 +140,7 @@ function nested_step(ctx: StepCtx, label: string): StepCtx {
 
 // A `continue` in a value block is a jump of the loop around the block. A
 // lambda that the program wrote has its own loops.
-function step_continue_expr(e: ast.Expr, ctx: StepCtx): (ast.Expr, StepCtx, boolean) {
+function step_continue_expr(e: ast.Expr, ctx: StepCtx): (ast.Expr, StepCtx, bool) {
   if let ast.ExprLambda(lm) = e {
     return (e, ctx, parser.is_written_lambda_origin(lm.origin));
   }
@@ -267,7 +267,7 @@ pub function desugar_ranges_body(body: ast.Stmt[]): ast.Stmt[] {
   return desugar_ranges_block(body);
 }
 
-function has_range_for(stmts: ast.Stmt[]): boolean {
+function has_range_for(stmts: ast.Stmt[]): bool {
   let found = false;
   for st in stmts {
     found = astwalk.fold_stmt_nodes(st, found, range_for_at, astwalk.keep_flag, astwalk.descend_all);
@@ -275,7 +275,7 @@ function has_range_for(stmts: ast.Stmt[]): boolean {
   return found;
 }
 
-function range_for_at(st: ast.Stmt, own acc: boolean): boolean {
+function range_for_at(st: ast.Stmt, own acc: bool): bool {
   if let ast.StmtFor(fr) = st {
     return acc || ast.range_call_name(fr.iter) != "";
   }

@@ -93,7 +93,7 @@ struct Conn {
   // the HTTP/2 connection `proxy_h2` with the proxy.
   proxy_h2: Option[h2.Conn],
   tunnel: Option[h2.StreamId],
-  tunneled: boolean,
+  tunneled: bool,
   peer: options.Origin,
   pick: i32,
   url: options.Origin,
@@ -105,9 +105,9 @@ struct Conn {
   // The QUIC connection of HTTP/3, on the UDP socket `sock`.
   q: Option[h3q.Conn],
   // A connection of HTTP/2 or HTTP/3 is open and takes requests.
-  open: boolean,
+  open: bool,
   streams: Stream[],
-  parked: boolean,
+  parked: bool,
 }
 
 // The part of a run that one reactor does: `connections` connections, and
@@ -139,10 +139,10 @@ struct Run {
   // request is the same (`fixed`).
   base: fields.Field[],
   request: u8[],
-  fixed: boolean,
+  fixed: bool,
   // The connections speak HTTP/2, or HTTP/3.
-  h2: boolean,
-  h3: boolean,
+  h2: bool,
+  h3: bool,
   limit: i64,
   deadline: i64,
   issued: i64,
@@ -230,7 +230,7 @@ function resolve(host: string, port: i32, family: i32): Result[net.SocketAddr, s
 // The roots that verify the certificate of an https server: the system
 // roots and the roots of --cacert. `required` says that the first URL or
 // the proxy is https, so that a run with no root cannot succeed.
-function trust(o: options.Options, tls: boolean, required: boolean): Result[verify.Roots, string] {
+function trust(o: options.Options, tls: bool, required: bool): Result[verify.Roots, string] {
   let roots = verify.no_roots();
   if (!tls || o.insecure) {
     return Ok(roots);
@@ -553,7 +553,7 @@ function parts(job: Job, j: i32, n: i32): report.Tally {
 
 // Whether the connections of the run speak HTTP/2: an https URL or a direct
 // one with HTTP/2, and an http URL through a proxy of HTTP/2.
-function speaks_h2(o: options.Options): boolean {
+function speaks_h2(o: options.Options): bool {
   if (o.http == options.HTTP_3) {
     return false;
   }
@@ -608,7 +608,7 @@ function shown(job: Job): report.Tally {
   return r.tally;
 }
 
-function env_set(name: string): boolean {
+function env_set(name: string): bool {
   return env(name).unwrap_or("").len() > 0;
 }
 
@@ -746,7 +746,7 @@ function expire(own r: Run, now: i64): Run {
 
 // The time at which the request or the connect of `c` times out, or 0. -t
 // does not apply to the connect of a connection of HTTP/2 (`h2`).
-function due_of(o: options.Options, c: Conn, h2: boolean): i64 {
+function due_of(o: options.Options, c: Conn, h2: bool): i64 {
   if (!busy(c.phase)) {
     return 0;
   }
@@ -762,7 +762,7 @@ function due_of(o: options.Options, c: Conn, h2: boolean): i64 {
   return due;
 }
 
-function opening(phase: i32): boolean {
+function opening(phase: i32): bool {
   return phase == CONNECTING || phase == HANDSHAKE || phase == PROXY_TLS || phase == TUNNEL;
 }
 
@@ -808,14 +808,14 @@ function dispatch(own r: Run, events: i32[]): Run {
   return r;
 }
 
-function busy(phase: i32): boolean {
+function busy(phase: i32): bool {
   return phase != CLOSED && phase != IDLE && phase != H2;
 }
 
 // At the end of the -z time, no request starts. A request in flight is
 // aborted, or with -w or HTTP/2 it is complete when its response is. A
 // connection of HTTP/2 that is still opening stops.
-function stop(own r: Run, wait: boolean): Run {
+function stop(own r: Run, wait: bool): Run {
   r = Run { ...r, limit: r.issued, deadline: 0 };
   for i in 0..r.conns.len() {
     let c = r.conns[i];
@@ -828,7 +828,7 @@ function stop(own r: Run, wait: boolean): Run {
   return r;
 }
 
-function same_peer(a: options.Origin, b: options.Origin): boolean {
+function same_peer(a: options.Origin, b: options.Origin): bool {
   return a.tls == b.tls && a.port == b.port && a.host == b.host;
 }
 
@@ -981,7 +981,7 @@ function address(own r: Run, at: options.Origin, pick: i32): (Run, Result[net.So
 // The socket of a new connection to `at`: a Unix socket of --unix-socket or a
 // VSOCK socket of --vsock-addr for a URL that is not https, or a TCP
 // connection that starts.
-function open_socket(own r: Run, at: options.Origin, pick: i32): (Run, Result[Socket, string], boolean, i64) {
+function open_socket(own r: Run, at: options.Origin, pick: i32): (Run, Result[Socket, string], bool, i64) {
   let o = r.job.o;
   if (o.unix_socket.len() > 0 && !at.tls) {
     let looked = clock.monotonic_nanos();
@@ -1196,7 +1196,7 @@ function send_tunneled(own r: Run, i: i32): Run {
 
 // Starts a TLS handshake with `host`: with the proxy when `proxy`, or with
 // the host of the URL through the proxy and its tunnel.
-function start_tls(own r: Run, i: i32, host: string, alpn: string[], proxy: boolean): Run {
+function start_tls(own r: Run, i: i32, host: string, alpn: string[], proxy: bool): Run {
   let config = client.config(host, r.job.roots).with_alpn(alpn);
   if (r.job.o.insecure) {
     config = config.without_verification();
@@ -1472,7 +1472,7 @@ function tunnel_in(own r: Run, i: i32, sock: Socket, data: u8[]): Run {
 // What the events of HTTP/2 from the proxy mean for the tunnel on stream
 // `id`: its bytes, the reason that it failed or "", and whether it opened
 // and whether it ended.
-function tunnel_events(events: h2.Event[], id: h2.StreamId): (u8[], string, boolean, boolean) {
+function tunnel_events(events: h2.Event[], id: h2.StreamId): (u8[], string, bool, bool) {
   let inner: u8[] = [];
   let why = "";
   let opened = false;
@@ -1634,7 +1634,7 @@ function received(own r: Run, i: i32, got: u8[]): Run {
 
 // The response in `buf` has a byte after its head: the first data of its
 // body, where oha takes the first byte.
-function has_body_data(buf: u8[]): boolean {
+function has_body_data(buf: u8[]): bool {
   let end = report.head_end(buf);
   return end > 0 && buf.len() > end;
 }
@@ -1677,7 +1677,7 @@ function counted(own r: Run, done: report.Response): Run {
 // Counts the response to the request of connection `i`, and starts the next
 // request on it, on the same connection when `keep` is true. With -r, a
 // response with a Location field sends the request again to that location.
-function complete(own r: Run, i: i32, reply: report.Reply, keep: boolean): Run {
+function complete(own r: Run, i: i32, reply: report.Reply, keep: bool): Run {
   let o = r.job.o;
   if (o.redirects > 0 && reply.location.len() > 0) {
     return redirect(r, i, reply.location, keep);
@@ -1694,7 +1694,7 @@ function complete(own r: Run, i: i32, reply: report.Reply, keep: boolean): Run {
 // Sends the request of connection `i` again, to `location`. A location on
 // the open connection's host uses the connection when the response keeps it
 // open.
-function redirect(own r: Run, i: i32, location: string, keep: boolean): Run {
+function redirect(own r: Run, i: i32, location: string, keep: bool): Run {
   let c = r.conns[i];
   if (c.hops >= r.job.o.redirects) {
     return fail(r, i, "Redirection limit has reached");
@@ -2225,7 +2225,7 @@ function h3_fill(own r: Run, i: i32): Run {
 
 // Starts one request on the connection `i` of HTTP/3, due at `due`. It
 // gives false when the connection takes no request.
-function h3_request(own r: Run, i: i32, due: i64): (Run, boolean) {
+function h3_request(own r: Run, i: i32, due: i64): (Run, bool) {
   let o = r.job.o;
   let now = clock.monotonic_nanos();
   let (drawn, url) = draw(r);
@@ -2301,7 +2301,7 @@ function fields_of(h: HeaderMap): fields.Field[] {
 }
 
 // With --debug, keeps the response of HTTP/1 at the start of `buf`.
-function seen_h1(own r: Run, buf: u8[], eof: boolean): Run {
+function seen_h1(own r: Run, buf: u8[], eof: bool): Run {
   if (!r.job.o.debug) {
     return r;
   }

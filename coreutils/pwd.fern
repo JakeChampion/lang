@@ -25,7 +25,7 @@ function opt_physical(): i32 {
   return 2;
 }
 
-function has_dot_component(wd: string): boolean {
+function has_dot_component(wd: string): bool {
   let i = 0;
   while (i + 1 < wd.len()) {
     if (wd[i] as i32 == 47 && wd[i + 1] as i32 == 46) {

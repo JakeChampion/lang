@@ -8,7 +8,7 @@ import "./ssalargepushwideisacases" as reference;
 import "std/i64";
 import "std/i32";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("wide large-push decoder controls failed: " + group);
     exit(180);
@@ -132,7 +132,7 @@ function actual(): void {
   require(p.ops[23].instruction.symbol == "__fern_large_freelist" && p.ops[24].instruction.base == 2 && p.ops[24].instruction.index == 0 && p.ops[24].instruction.scale == 8 && p.ops[26].instruction.source == 8, "actual freelist operands");
 }
 
-function exact_op(actual: wide.WideOp, expected: reference.ExpectedOp): boolean {
+function exact_op(actual: wide.WideOp, expected: reference.ExpectedOp): bool {
   let op = actual.instruction;
   return op.kind == expected.kind && op.width == expected.width && op.source == expected.source && op.destination == expected.destination && op.base == expected.base && op.index == expected.index && op.scale == expected.scale && op.offset == expected.offset && op.immediate == expected.narrow_immediate && actual.immediate == expected.immediate && op.condition == expected.condition && op.target == expected.target && op.symbol == expected.symbol;
 }

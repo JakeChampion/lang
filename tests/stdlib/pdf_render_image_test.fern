@@ -148,7 +148,7 @@ function test_smaller(): test.TestOutcome {
 
 // The content `content`, then a fill of the page. The result is true when
 // the budget `limit` permits the fill.
-function reaches(content: string, extra: string[], limit: i32): boolean {
+function reaches(content: string, extra: string[], limit: i32): bool {
   let Some(p) = drawn(file_of(BOX, IM1, content + " 0 0 1 rg 0 0 8 8 re f", extra), limit) else {
     return false;
   };
@@ -189,7 +189,7 @@ function test_budget(): test.TestOutcome {
 // A page of 256 by 256 pixels with `count` paints of an image of 4
 // samples, and then a fill of the page. The result is true when the
 // budget `limit` permits the fill.
-function paints(count: i32, limit: i32): boolean {
+function paints(count: i32, limit: i32): bool {
   let small = image("/Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00FF FF00");
   let content = "q 256 0 0 256 0 0 cm /Im1 Do Q ".repeat(count) + "0 0 1 rg 0 0 256 256 re f";
   let Some(p) = drawn(file_of("/MediaBox [0 0 256 256]", IM1, content, [small]), limit) else {
@@ -365,7 +365,7 @@ function test_jpeg_spaces(): test.TestOutcome {
 // The red, the green and the blue that the standard gives for the
 // levels `levels` of the four inks of each pixel. With `reversed`, a
 // level of 255 is no ink.
-function ink_colours(levels: [u8], reversed: boolean): u8[] {
+function ink_colours(levels: [u8], reversed: bool): u8[] {
   let out: u8[] = [];
   for i in 0..levels.len() / 4 {
     let k = if (reversed) { 255 - levels[4 * i + 3] as i32 } else { levels[4 * i + 3] as i32 };

@@ -21,20 +21,20 @@ function test_map_change_type(): test.TestOutcome {
 
 function test_filter(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4, 5, 6];
-  let evens: i32[] = array.filter(xs, (n: i32): boolean => n % 2 == 0);
+  let evens: i32[] = array.filter(xs, (n: i32): bool => n % 2 == 0);
   return test.assert_eq(evens.len() * 100 + evens[0] + evens[1] + evens[2], 312);
 }
 
 function test_filter_empty(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  let none: i32[] = array.filter(xs, (n: i32): boolean => n > 100);
+  let none: i32[] = array.filter(xs, (n: i32): bool => n > 100);
   return test.assert_eq(none.len(), 0);
 }
 
 function test_filter_capture(): test.TestOutcome {
   let threshold = 3;
   let xs: i32[] = [1, 2, 3, 4, 5];
-  let big: i32[] = array.filter(xs, (n: i32): boolean => n > threshold);
+  let big: i32[] = array.filter(xs, (n: i32): bool => n > threshold);
   return test.assert_eq(big.len() * 100 + big[0] + big[1], 209);
 }
 
@@ -58,37 +58,37 @@ function test_fold_acc_type(): test.TestOutcome {
 
 function test_any_true(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  return test.assert_true(array.any(xs, (n: i32): boolean => n == 2));
+  return test.assert_true(array.any(xs, (n: i32): bool => n == 2));
 }
 
 function test_any_false(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  return test.assert_false(array.any(xs, (n: i32): boolean => n == 9));
+  return test.assert_false(array.any(xs, (n: i32): bool => n == 9));
 }
 
 function test_any_empty(): test.TestOutcome {
   let xs: i32[] = [];
-  return test.assert_false(array.any(xs, (n: i32): boolean => true));
+  return test.assert_false(array.any(xs, (n: i32): bool => true));
 }
 
 function test_all_true(): test.TestOutcome {
   let xs: i32[] = [2, 4, 6];
-  return test.assert_true(array.all(xs, (n: i32): boolean => n % 2 == 0));
+  return test.assert_true(array.all(xs, (n: i32): bool => n % 2 == 0));
 }
 
 function test_all_false(): test.TestOutcome {
   let xs: i32[] = [2, 4, 5];
-  return test.assert_false(array.all(xs, (n: i32): boolean => n % 2 == 0));
+  return test.assert_false(array.all(xs, (n: i32): bool => n % 2 == 0));
 }
 
 function test_all_empty(): test.TestOutcome {
   let xs: i32[] = [];
-  return test.assert_true(array.all(xs, (n: i32): boolean => false));
+  return test.assert_true(array.all(xs, (n: i32): bool => false));
 }
 
 function test_find_some(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4];
-  match (array.find(xs, (n: i32): boolean => n > 2)) {
+  match (array.find(xs, (n: i32): bool => n > 2)) {
     Some(v) => {
       return test.assert_eq(v, 3);
     },
@@ -101,7 +101,7 @@ function test_find_some(): test.TestOutcome {
 
 function test_find_none(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  match (array.find(xs, (n: i32): boolean => n > 99)) {
+  match (array.find(xs, (n: i32): bool => n > 99)) {
     Some(v) => {
       return test.fail("find returned Some, expected None");
     },

@@ -57,7 +57,7 @@ function die(msg: string): void {
   exit(canceled());
 }
 
-struct Seen { role: boolean, type_: boolean, user: boolean, range: boolean }
+struct Seen { role: bool, type_: bool, user: bool, range: bool }
 
 function note(seen: Seen, id: i32): Seen {
   if (id == opt_role()) {
@@ -84,7 +84,7 @@ function note(seen: Seen, id: i32): Seen {
   return Seen { ...seen, range: true };
 }
 
-function any(seen: Seen): boolean {
+function any(seen: Seen): bool {
   return seen.role || seen.type_ || seen.user || seen.range;
 }
 

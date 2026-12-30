@@ -33,7 +33,7 @@ pub enum Ast {
   // A call. `true` tells that the call is the last step of the body of its
   // function, or of the program: each output of the call is an output of
   // that body.
-  Call(string, Ast[], boolean),
+  Call(string, Ast[], bool),
   Catch(Ast, Ast),
   Interp(string, string[], Ast[]),
   Format(string),
@@ -71,15 +71,15 @@ pub enum Tok {
 
 struct Lexed { toks: Tok[], offs: i32[], error: string, at: i32 }
 
-function is_ident_start(b: u8): boolean {
+function is_ident_start(b: u8): bool {
   return b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b == b'_';
 }
 
-function is_ident_char(b: u8): boolean {
+function is_ident_char(b: u8): bool {
   return is_ident_start(b) || b >= b'0' && b <= b'9';
 }
 
-function is_digit(b: u8): boolean {
+function is_digit(b: u8): bool {
   return b >= b'0' && b <= b'9';
 }
 
@@ -211,7 +211,7 @@ function utf8_width(b: u8): i32 {
   return 4;
 }
 
-function is_alnum(b: u8): boolean {
+function is_alnum(b: u8): bool {
   return b >= b'0' && b <= b'9' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
 }
 
@@ -399,7 +399,7 @@ pub struct Parsed { ast: Ast, error: string, at: i32, defs: string[], undefined:
 // defined, and `undefined_at` its offset. jq reports each of them.
 // `ended` is true when the definitions of a library reach the end of the
 // text with no main expression.
-struct P { toks: Tok[], offs: i32[], at: i32, error: string, err_at: i32, defs: string[], library: boolean, file: string, check: boolean, undefined: string[], undefined_at: i32[], ended: boolean }
+struct P { toks: Tok[], offs: i32[], at: i32, error: string, err_at: i32, defs: string[], library: bool, file: string, check: bool, undefined: string[], undefined_at: i32[], ended: bool }
 
 function (p: P) peek(): Tok {
   return p.toks[p.at];
@@ -420,14 +420,14 @@ function (p: P) fail(message: string): P {
   return P { ...p, error: message, err_at: at };
 }
 
-function (p: P) is_punct(s: string): boolean {
+function (p: P) is_punct(s: string): bool {
   if let TPunct(x) = p.peek() {
     return x == s;
   }
   return false;
 }
 
-function (p: P) is_ident(s: string): boolean {
+function (p: P) is_ident(s: string): bool {
   if let TIdent(x) = p.peek() {
     return x == s;
   }
@@ -600,7 +600,7 @@ pub function parse_unchecked(program: string, file: string, skip: i32): Parsed {
 // `f` with the mark of each call. `last` tells that each output of `f` is an
 // output of the body around it. An argument of a call is not a body, because
 // a `$` parameter takes its outputs one at a time.
-function marked(f: Ast, last: boolean): Ast {
+function marked(f: Ast, last: bool): Ast {
   return match (f) {
     Call(name, args, _) => Call(name, all_marked(args), last),
     Pipe(a, b) => Pipe(marked(a, false), marked(b, last)),
@@ -670,7 +670,7 @@ function defined_before(defs: Ast, program: Ast): Ast {
 
 // The filter of `program` from the token `skip`, which can call the
 // functions of `defs`. A library gives its definitions before `.`.
-pub function parse_in(program: string, defs: string[], file: string, library: boolean, skip: i32): Parsed {
+pub function parse_in(program: string, defs: string[], file: string, library: bool, skip: i32): Parsed {
   let lx = lex(program);
   if (lx.error.len() > 0) {
     return Parsed { ast: Identity, error: lx.error, at: lx.at, defs: [], undefined: [], undefined_at: [] };
@@ -1096,7 +1096,7 @@ function parse_negate(p: P): (Ast, P) {
 }
 
 // Whether the term at `p` starts with a step of a path: `.a`, `."a"`, `.[`.
-function starts_with_step(p: P): boolean {
+function starts_with_step(p: P): bool {
   if let TField(_) = p.peek() {
     return true;
   }
@@ -1223,7 +1223,7 @@ function parse_primary(p: P): (Ast, P) {
   }
 }
 
-function (p: P) is_string(): boolean {
+function (p: P) is_string(): bool {
   return match (p.peek()) {
     TString(_) => true,
     TInterp(_, _) => true,
@@ -1333,7 +1333,7 @@ pub function label_var(name: string): string {
 }
 
 // `TERM as $x (INIT; UPDATE)` at `p`. A `foreach` can have `; EXTRACT`.
-function parse_fold(each: boolean, p: P): (Ast, P) {
+function parse_fold(each: bool, p: P): (Ast, P) {
   let (source, q) = parse_postfix(p);
   if (q.error.len() > 0) {
     return (Identity, q);
@@ -1659,7 +1659,7 @@ function undefined_in_def(params: string[], body: Ast, rest: Ast, names: string[
 // A directive at the start of a program or a module: `import PATH as NAME`,
 // `import PATH as $NAME` for data, or `include PATH`, with optional
 // metadata.
-pub struct Directive { include: boolean, path: string, alias: string, is_data: boolean, meta: json.JsonValue }
+pub struct Directive { include: bool, path: string, alias: string, is_data: bool, meta: json.JsonValue }
 
 // The metadata of `module`, the directives, and the token after them.
 pub struct Directives { meta: json.JsonValue, deps: Directive[], next: i32, error: string, at: i32 }
@@ -1755,7 +1755,7 @@ function key_error(k: Ast): string {
 }
 
 // The value of a constant filter, and whether it is constant.
-function const_of(e: Ast): (json.JsonValue, boolean) {
+function const_of(e: Ast): (json.JsonValue, bool) {
   match (e) {
     Literal(v) => {
       return (v, true);
@@ -1804,7 +1804,7 @@ function const_of(e: Ast): (json.JsonValue, boolean) {
 // jq's constant_fold of an operator of arithmetic on two constants. jq
 // folds each operator, and an error gives no constant. This folds the
 // operators on numbers, and `+` on null, strings and arrays.
-function fold_arith(op: string, a: Ast, b: Ast): (json.JsonValue, boolean) {
+function fold_arith(op: string, a: Ast, b: Ast): (json.JsonValue, bool) {
   let (x, xc) = const_of(a);
   let (y, yc) = const_of(b);
   if (!xc || !yc) {
@@ -1855,7 +1855,7 @@ function fold_arith(op: string, a: Ast, b: Ast): (json.JsonValue, boolean) {
 }
 
 // The remainder of jq on two integers of intmax_t, as eval gives it.
-function fold_remainder(u: f64, v: f64): (json.JsonValue, boolean) {
+function fold_remainder(u: f64, v: f64): (json.JsonValue, bool) {
   if (u != u || v != v) {
     return (json.JNumber(number.format(0.0 / 0.0)), true);
   }
@@ -1869,7 +1869,7 @@ function fold_remainder(u: f64, v: f64): (json.JsonValue, boolean) {
 
 // jq's constant_fold of a comparison of two constants that are null,
 // booleans, numbers or strings.
-function fold_compare(op: string, a: Ast, b: Ast): (json.JsonValue, boolean) {
+function fold_compare(op: string, a: Ast, b: Ast): (json.JsonValue, bool) {
   let (x, xc) = const_of(a);
   let (y, yc) = const_of(b);
   if (!xc || !yc) {

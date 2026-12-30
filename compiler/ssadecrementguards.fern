@@ -1,13 +1,13 @@
 import "./ssacapacityisa" as isa;
 import "./ssadecrementcount" as flags;
 
-struct Half { kind: i32, identity: i32, high: boolean }
+struct Half { kind: i32, identity: i32, high: bool }
 
 struct Word { low: Half, high: Half }
 
-struct State { regs: Word[], flags: flags.Flags, ok: boolean }
+struct State { regs: Word[], flags: flags.Flags, ok: bool }
 
-function half(kind: i32, identity: i32, high: boolean): Half {
+function half(kind: i32, identity: i32, high: bool): Half {
   return Half { kind: kind, identity: identity, high: high };
 }
 
@@ -24,11 +24,11 @@ function pointer(family: i32): Word {
   return if (family == 2) { w } else { Word { ...w, high: zero() } };
 }
 
-function same_half(a: Half, b: Half): boolean {
+function same_half(a: Half, b: Half): bool {
   return a.kind == b.kind && a.identity == b.identity && a.high == b.high;
 }
 
-function same_word(a: Word, b: Word): boolean {
+function same_word(a: Word, b: Word): bool {
   return same_half(a.low, b.low) && same_half(a.high, b.high);
 }
 
@@ -36,7 +36,7 @@ function unknown(): flags.Flags {
   return flags.Flags { zero: -1, negative: -1, carry: -1, overflow: -1, signed_less: -1 };
 }
 
-function initial(family: i32, register_entry: boolean): State {
+function initial(family: i32, register_entry: bool): State {
   let regs: Word[] = [];
   for i in 0..16 {
     regs = regs.append(if (i == 4) { token(3, 0) } else { token(1, i) });
@@ -55,7 +55,7 @@ function write(s: State, reg: i32, w: Word): State {
   return State { ...s, regs: s.regs.with(reg, w) };
 }
 
-function load(s: State, family: i32, register_entry: boolean, op: isa.Op): State {
+function load(s: State, family: i32, register_entry: bool, op: isa.Op): State {
   if (op.index >= 0 || !same_word(s.regs[op.base], token(3, 0))) {
     return State { ...s, ok: false };
   }
@@ -99,7 +99,7 @@ function compare(s: State, family: i32, op: isa.Op): State {
   return State { ...s, flags: flags.Flags { zero: eq, negative: less, carry: less, overflow: 0, signed_less: less } };
 }
 
-function step(s: State, family: i32, register_entry: boolean, op: isa.Op): State {
+function step(s: State, family: i32, register_entry: bool, op: isa.Op): State {
   return match (op.kind) {
     1 => s,
     2 => write(s, op.destination, narrowed(s.regs[op.source], op.width)),
@@ -183,7 +183,7 @@ function overflow(f: flags.Flags, name: string): i32 {
   return if (name == "jno") { invert(f.overflow) } else { -1 };
 }
 
-function finished(s: State, family: i32): boolean {
+function finished(s: State, family: i32): bool {
   for i in 0..16 {
     let expected = if (i == 0) { pointer(family) } else { if (i == 4) { token(3, 0) } else { token(1, i) } };
     if (!same_word(s.regs[i], expected)) {
@@ -193,13 +193,13 @@ function finished(s: State, family: i32): boolean {
   return true;
 }
 
-function in_program(p: isa.ArrayProgram, pc: i32): boolean {
+function in_program(p: isa.ArrayProgram, pc: i32): bool {
   return pc >= 0 && pc < p.ops.len();
 }
 
-function path(p: isa.ArrayProgram, family: i32, register_entry: boolean): boolean {
+function path(p: isa.ArrayProgram, family: i32, register_entry: bool): bool {
   let s = initial(family, register_entry);
-  let visited: boolean[] = [];
+  let visited: bool[] = [];
   for op in p.ops {
     visited = visited.append(false);
   }
@@ -230,7 +230,7 @@ function path(p: isa.ArrayProgram, family: i32, register_entry: boolean): boolea
   return false;
 }
 
-pub function check(output: string, string_entry: boolean): boolean {
+pub function check(output: string, string_entry: bool): bool {
   let p = if (string_entry) { isa.string_program(output) } else { isa.array_program(output) };
   if (p.error != "" || p.register_entry < 0) {
     return false;

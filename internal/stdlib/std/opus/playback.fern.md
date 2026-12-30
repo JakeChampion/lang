@@ -33,7 +33,7 @@ pub struct Control {
   channels: i32,
   mode: i32,
   previous_mode: i32,
-  previous_redundancy: boolean,
+  previous_redundancy: bool,
   bandwidth: i32,
   celt_bandwidth: i32,
   stream_channels: i32,
@@ -192,7 +192,7 @@ function lost_frame(own state: State, size: i32, current_mode: i32): Result[(Sta
   return Ok((State { ...state, control: Control { ...state.control, previous_mode: current_mode, previous_redundancy: false, final_range: 0u32 } }, samples));
 }
 
-function valid_loss_duration(control: Control, frames: i32): boolean {
+function valid_loss_duration(control: Control, frames: i32): bool {
   return frames > 0 && frames <= control.sample_rate * 120 / 1000 && frames % (control.sample_rate / 400) == 0;
 }
 
@@ -221,9 +221,9 @@ pub function decode_lost(own state: State, frames: i32): Result[(State, f32[]), 
   return Ok((state, samples));
 }
 
-struct Redundancy { present: boolean, to_silk: boolean, bytes: i32, primary: i32 }
+struct Redundancy { present: bool, to_silk: bool, bytes: i32, primary: i32 }
 
-function redundancy(own entropy: range.Decoder, size: i32, current_mode: i32, fec: boolean): (range.Decoder, Redundancy) {
+function redundancy(own entropy: range.Decoder, size: i32, current_mode: i32, fec: bool): (range.Decoder, Redundancy) {
   let empty = Redundancy { present: false, to_silk: false, bytes: 0, primary: size };
   let extra = if (current_mode == 2) { 20 } else { 0 };
   if (fec || current_mode == 3 || entropy.tell() + 17 + extra > size * 8) {
@@ -251,14 +251,14 @@ function redundancy(own entropy: range.Decoder, size: i32, current_mode: i32, fe
   return (range.Decoder { ...entropy, storage: entropy.storage - bytes }, Redundancy { present: true, to_silk: to_silk, bytes: bytes, primary: primary });
 }
 
-function silk_decode(own low: output.State, own entropy: range.Decoder, duration: i32, fec: boolean): Result[(output.State, range.Decoder, f32[]), pcm.AudioError] {
+function silk_decode(own low: output.State, own entropy: range.Decoder, duration: i32, fec: bool): Result[(output.State, range.Decoder, f32[]), pcm.AudioError] {
   if (fec) {
     return output.decode_fec(low, entropy, duration);
   }
   return output.decode_frame(low, entropy, duration);
 }
 
-function lowpass(own state: State, own entropy: range.Decoder, fec: boolean): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
+function lowpass(own state: State, own entropy: range.Decoder, fec: bool): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
   if (state.control.mode == 3) {
     let samples = zeros(state.control.frame_size * state.control.channels);
     return Ok((state, entropy, samples));
@@ -270,7 +270,7 @@ function lowpass(own state: State, own entropy: range.Decoder, fec: boolean): Re
   return Ok((State { ...state, lowpass: Some(next) }, last, samples));
 }
 
-function redundant_audio(own state: State, bytes: [u8], reset: boolean): Result[(State, f32[]), pcm.AudioError] {
+function redundant_audio(own state: State, bytes: [u8], reset: bool): Result[(State, f32[]), pcm.AudioError] {
   if (reset) {
     state = State { ...state, celt: state.celt.reset() };
   }
@@ -278,7 +278,7 @@ function redundant_audio(own state: State, bytes: [u8], reset: boolean): Result[
   return highpass(state, range.decoder(bytes), bytes.len(), frame);
 }
 
-function primary_celt(own state: State, own entropy: range.Decoder, size: i32, frame: celt.Frame, fec: boolean): Result[(State, f32[]), pcm.AudioError] {
+function primary_celt(own state: State, own entropy: range.Decoder, size: i32, frame: celt.Frame, fec: bool): Result[(State, f32[]), pcm.AudioError] {
   if (fec) {
     return highpass(state, range.decoder([]), 0, frame);
   }
@@ -295,7 +295,7 @@ function silk_audio(own state: State, final_range: u32, own low: f32[], red: Red
   return Ok((State { ...state, control: Control { ...state.control, final_range: final_range } }, low));
 }
 
-function primary_audio(own state: State, own entropy: range.Decoder, size: i32, own low: f32[], fec: boolean, red: Redundancy): Result[(State, f32[]), pcm.AudioError] {
+function primary_audio(own state: State, own entropy: range.Decoder, size: i32, own low: f32[], fec: bool, red: Redundancy): Result[(State, f32[]), pcm.AudioError] {
   if (state.control.mode == 1) {
     return silk_audio(state, entropy.rng, low, red);
   }
@@ -310,7 +310,7 @@ function primary_audio(own state: State, own entropy: range.Decoder, size: i32, 
   return Ok((State { ...state, control: Control { ...state.control, final_range: final_range } }, samples));
 }
 
-function has_transition(state: State): boolean {
+function has_transition(state: State): bool {
   if (state.control.previous_mode == 0) {
     return false;
   }
@@ -320,7 +320,7 @@ function has_transition(state: State): boolean {
   return state.control.previous_mode == 3;
 }
 
-function transition_before(own state: State, change: boolean): Result[(State, f32[]), pcm.AudioError] {
+function transition_before(own state: State, change: bool): Result[(State, f32[]), pcm.AudioError] {
   if (change && state.control.mode == 3) {
     let size = if (state.control.frame_size < state.control.sample_rate / 200) { state.control.frame_size } else { state.control.sample_rate / 200 };
     return decode_lost(state, size);
@@ -328,7 +328,7 @@ function transition_before(own state: State, change: boolean): Result[(State, f3
   return Ok((state, []));
 }
 
-function transition_after(own state: State, change: boolean, red: Redundancy): Result[(State, f32[]), pcm.AudioError] {
+function transition_after(own state: State, change: bool, red: Redundancy): Result[(State, f32[]), pcm.AudioError] {
   if (change && state.control.mode != 3 && !red.present) {
     let size = state.control.sample_rate / 200;
     return decode_lost(state, size);
@@ -361,7 +361,7 @@ function trailing_redundancy(own state: State, bytes: [u8], own samples: f32[], 
   return Ok((state, samples, final_range));
 }
 
-function blend(state: State, own samples: f32[], prior: [f32], redundant: [f32], red: Redundancy, change: boolean): f32[] {
+function blend(state: State, own samples: f32[], prior: [f32], redundant: [f32], red: Redundancy, change: bool): f32[] {
   if (red.present && red.to_silk && (state.control.previous_mode != 1 || state.control.previous_redundancy)) {
     return transition(samples, redundant, state.control.sample_rate, state.control.channels);
   }
@@ -376,7 +376,7 @@ function finish_frame(own state: State, own samples: f32[], red: Redundancy, red
   return Ok((State { ...state, control: Control { ...state.control, previous_mode: state.control.mode, previous_redundancy: red.present && !red.to_silk, final_range: final_range } }, samples));
 }
 
-function received(own state: State, bytes: [u8], fec: boolean): Result[(State, f32[]), pcm.AudioError] {
+function received(own state: State, bytes: [u8], fec: bool): Result[(State, f32[]), pcm.AudioError] {
   if (bytes.len() <= 1) {
     let size = state.control.frame_size;
     return decode_lost(state, size);
@@ -426,7 +426,7 @@ pub function decode(own state: State, input: [u8]): Result[(State, f32[]), pcm.A
   return Ok((state, samples));
 }
 
-function can_recover(control: Control, toc: u8, frames: i32): boolean {
+function can_recover(control: Control, toc: u8, frames: i32): bool {
   return frames >= packet.samples_per_frame(toc, control.sample_rate) && mode(toc) != 3 && control.mode != 3;
 }
 

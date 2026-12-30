@@ -8,11 +8,11 @@ import "./ssaallocationchain" as allocation;
 import "./ssaboxroutines" as release;
 import "./ssaprepare";
 
-struct Object { address: i64, generation: i32, fields: machineword.Word[], live: boolean }
+struct Object { address: i64, generation: i32, fields: machineword.Word[], live: bool }
 
-struct Flags { left: i64, right: i64, width: i32, known: boolean }
+struct Flags { left: i64, right: i64, width: i32, known: bool }
 
-struct State { regs: machineword.Word[], memory: machineword.Half[], objects: Object[], heap: heap.Heap, event: i32, flags: Flags, ok: boolean }
+struct State { regs: machineword.Word[], memory: machineword.Half[], objects: Object[], heap: heap.Heap, event: i32, flags: Flags, ok: bool }
 
 function narrow(w: machineword.Word, width: i32): machineword.Word {
   return if (width == 32) { machineword.Word { ...w, high: machineword.number(0).high } } else { w };
@@ -22,21 +22,21 @@ function unknown_flags(): Flags {
   return Flags { left: 0, right: 0, width: 64, known: false };
 }
 
-function initial_register(params: i32, register_entry: boolean, i: i32): machineword.Word {
+function initial_register(params: i32, register_entry: bool, i: i32): machineword.Word {
   if (register_entry && (i == 0 || i == 6 && params == 2)) {
     return machineword.token(6, if (i == 0) { 0 } else { 1 });
   }
   return if (i == 4) { machineword.token(2, 0) } else { machineword.token(1, i as i64) };
 }
 
-function initial_word(params: i32, register_entry: boolean, i: i32): machineword.Word {
+function initial_word(params: i32, register_entry: bool, i: i32): machineword.Word {
   if (!register_entry && i >= 18 && i < 18 + params * 2) {
     return machineword.token(6, ((i - 18) / 2) as i64);
   }
   return if (i == 16 || i == 17) { machineword.token(4, 0) } else { machineword.token(5, (i / 2) as i64) };
 }
 
-function initial(params: i32, register_entry: boolean, h: heap.Heap): State {
+function initial(params: i32, register_entry: bool, h: heap.Heap): State {
   let regs: machineword.Word[] = [];
   let memory: machineword.Half[] = [];
   let i = 0;
@@ -55,7 +55,7 @@ function write(s: State, reg: i32, w: machineword.Word): State {
   return State { ...s, regs: s.regs.with(reg, w) };
 }
 
-function exact(w: machineword.Word, kind: i32): boolean {
+function exact(w: machineword.Word, kind: i32): bool {
   return w.low.kind == kind && machineword.equal(w, machineword.token(kind, w.low.identity));
 }
 
@@ -74,7 +74,7 @@ function stack_read(s: State, at: i32, width: i32): machineword.Word {
   return machineword.from_halves(s.memory[at], if (width == 64) { s.memory[at + 1] } else { machineword.number(0).high });
 }
 
-function readable(w: machineword.Word): boolean {
+function readable(w: machineword.Word): bool {
   return w.low.kind != 10 && w.high.kind != 10;
 }
 
@@ -161,7 +161,7 @@ function frame_step(s: State, op: isa.Op): State {
   return write(State { ...s, flags: if (op.kind == 15) { s.flags } else { unknown_flags() } }, op.destination, machineword.token(2, at));
 }
 
-function frame_operand(w: machineword.Word, op: isa.Op): boolean {
+function frame_operand(w: machineword.Word, op: isa.Op): bool {
   return exact(w, 2) && op.width == 64 && (if (op.kind == 15) { op.index < 0 } else { op.source < 0 });
 }
 
@@ -169,11 +169,11 @@ function scalar(v: flow.Value): machineword.Word {
   return if (v.kind == 0) { machineword.number(v.identity as i64) } else { machineword.token(6, v.identity as i64) };
 }
 
-function call_argument(s: State, register_entry: boolean, i: i32): machineword.Word {
+function call_argument(s: State, register_entry: bool, i: i32): machineword.Word {
   return if (register_entry) { s.regs[if (i == 0) { 0 } else { 6 }] } else { stack_read(s, stack_cell(s.regs[4], i * 8, 64), 64) };
 }
 
-function construct(s: State, r: flow.Relation, e: flow.Event, register_entry: boolean): State {
+function construct(s: State, r: flow.Relation, e: flow.Event, register_entry: bool): State {
   if (e.kind != 0 || e.allocation != s.objects.len()) {
     return State { ...s, ok: false };
   }
@@ -202,7 +202,7 @@ function construct(s: State, r: flow.Relation, e: flow.Event, register_entry: bo
   return write(write(write(next, 0, machineword.token(3, e.allocation as i64)), 6, machineword.token(7, 0)), 7, machineword.number(r.words as i64));
 }
 
-function consume(s: State, r: flow.Relation, e: flow.Event, register_entry: boolean): State {
+function consume(s: State, r: flow.Relation, e: flow.Event, register_entry: bool): State {
   let arg = call_argument(s, register_entry, 0);
   let i = object_index(s, arg);
   if (e.kind != 1 || i < 0 || i != e.allocation) {
@@ -241,7 +241,7 @@ function call(s: State, r: flow.Relation, producer: string, pc: i32, op: isa.Op)
   return State { ...next, event: s.event + 1, flags: unknown_flags() };
 }
 
-function call_stack(sp: machineword.Word): boolean {
+function call_stack(sp: machineword.Word): bool {
   return exact(sp, 2) && sp.low.identity >= -56 && sp.low.identity <= 0 && sp.low.identity % 8 == 0;
 }
 
@@ -375,7 +375,7 @@ function step(s: State, r: flow.Relation, producer: string, pc: i32, op: isa.Op)
   return simple(s, op);
 }
 
-function finished(s: State, original: State, r: flow.Relation): boolean {
+function finished(s: State, original: State, r: flow.Relation): bool {
   if (!s.ok || s.event != r.events.len() || !machineword.equal(s.regs[0], scalar(r.result)) || !machineword.equal(s.regs[4], machineword.token(2, 0))) {
     return false;
   }
@@ -387,7 +387,7 @@ function finished(s: State, original: State, r: flow.Relation): boolean {
   return finished_memory(s, original, r);
 }
 
-function finished_memory(s: State, original: State, r: flow.Relation): boolean {
+function finished_memory(s: State, original: State, r: flow.Relation): bool {
   for i in 16..s.memory.len() {
     if (!machineword.same(s.memory[i], original.memory[i])) {
       return false;
@@ -401,14 +401,14 @@ function finished_memory(s: State, original: State, r: flow.Relation): boolean {
   return heap.valid(heap.capacity_of(r.words), s.heap);
 }
 
-function path(p: isa.ArrayProgram, r: flow.Relation, producer: string, params: i32, h: heap.Heap, register_entry: boolean): boolean {
+function path(p: isa.ArrayProgram, r: flow.Relation, producer: string, params: i32, h: heap.Heap, register_entry: bool): bool {
   let original = initial(params, register_entry, h);
   return execute(p, r, producer, original, if (register_entry) { p.register_entry } else { 0 });
 }
 
-function execute(p: isa.ArrayProgram, r: flow.Relation, producer: string, original: State, entry: i32): boolean {
+function execute(p: isa.ArrayProgram, r: flow.Relation, producer: string, original: State, entry: i32): bool {
   let s = original;
-  let visited: boolean[] = [];
+  let visited: bool[] = [];
   for op in p.ops {
     visited = visited.append(false);
   }
@@ -439,7 +439,7 @@ function execute(p: isa.ArrayProgram, r: flow.Relation, producer: string, origin
   return false;
 }
 
-pub function check(output: ssaprepare.Output, caller: string, producer: string, initial_heap: heap.Heap): boolean {
+pub function check(output: ssaprepare.Output, caller: string, producer: string, initial_heap: heap.Heap): bool {
   let r = flow.derive(output, caller, producer);
   if (r.error != "" || !heap.valid(heap.capacity_of(r.words), initial_heap)) {
     return false;

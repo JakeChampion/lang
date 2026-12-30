@@ -94,7 +94,7 @@ function resolve(name: string, mode: i32, links: i32): Result[string, IoError] {
   }
 }
 
-function under(base: string, p: string): boolean {
+function under(base: string, p: string): bool {
   if (base.len() == 1) {
     return true;
   }

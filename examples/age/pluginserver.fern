@@ -13,7 +13,7 @@ pub struct Wrapped { stanzas: format.Stanza[], labels: string[] }
 // The conversation with the client. A plugin uses it to show a message, to
 // ask for a value and to ask for a confirmation. broken is true after a
 // failure of the conversation itself.
-pub struct Session { conn: plugin.Conn, broken: boolean }
+pub struct Session { conn: plugin.Conn, broken: bool }
 
 pub struct Handlers[K] {
   name: string,
@@ -188,7 +188,7 @@ pub function display_message(own s: Session, message: string): (Session, Option[
 }
 
 // age's Plugin.RequestValue.
-pub function request_value(own s: Session, prompt: string, secret: boolean): (Session, Result[u8[], string]) {
+pub function request_value(own s: Session, prompt: string, secret: bool): (Session, Result[u8[], string]) {
   let kind = if (secret) { "request-secret" } else { "request-public" };
   let (s2, got) = ask(s, format.Stanza { kind: kind, args: [], body: prompt.bytes() }, "stanza");
   let answer = match (got) {
@@ -208,7 +208,7 @@ pub function request_value(own s: Session, prompt: string, secret: boolean): (Se
 }
 
 // age's Plugin.Confirm.
-pub function confirm(own s: Session, prompt: string, yes: string, no: string): (Session, Result[boolean, string]) {
+pub function confirm(own s: Session, prompt: string, yes: string, no: string): (Session, Result[bool, string]) {
   let args = [text.b64_raw(yes.as_bytes())];
   if (no.len() > 0) {
     args = args.append(text.b64_raw(no.as_bytes()));
@@ -230,7 +230,7 @@ pub function confirm(own s: Session, prompt: string, yes: string, no: string): (
 }
 
 // The stanzas of the client up to done in recipient-v1.
-struct Request { recipients: string[], identities: string[], file_keys: u8[][], labels: boolean }
+struct Request { recipients: string[], identities: string[], file_keys: u8[][], labels: bool }
 
 function read_request(own c: plugin.Conn): (plugin.Conn, Result[Request, string]) {
   let r = Request { recipients: [], identities: [], file_keys: [], labels: false };
@@ -279,7 +279,7 @@ function key_of[K](name: string, parsed: Result[plugin.Decoded, string], handler
 
 // The keys of the recipients or the identities, or the index and the
 // message of the first one that fails.
-function keys_of[K](h: Handlers[K], encodings: string[], identities: boolean): Result[K[], (i32, string)] {
+function keys_of[K](h: Handlers[K], encodings: string[], identities: bool): Result[K[], (i32, string)] {
   let out: K[] = [];
   for i in 0..encodings.len() {
     let k = if (identities) {
@@ -299,7 +299,7 @@ function keys_of[K](h: Handlers[K], encodings: string[], identities: boolean): R
   return Ok(out);
 }
 
-function same_labels(a: string[], b: string[]): boolean {
+function same_labels(a: string[], b: string[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -314,7 +314,7 @@ function same_labels(a: string[], b: string[]): boolean {
 // The wraps of the file keys so far: the stanzas of the file key, the
 // labels, and the failure that stops the machine: a broken conversation, or
 // the kind and the index of a key with its message.
-struct Wraps { stanzas: format.Stanza[], labels: string[], first: boolean, broken: boolean, fail: Option[(string, i32, string)] }
+struct Wraps { stanzas: format.Stanza[], labels: string[], first: bool, broken: bool, fail: Option[(string, i32, string)] }
 
 function wrap_all[K](h: Handlers[K], own s: Session, keys: K[], kind: string, file_key: u8[], own w: Wraps): (Session, Wraps) {
   for j in 0..keys.len() {
@@ -339,7 +339,7 @@ function wrap_all[K](h: Handlers[K], own s: Session, keys: K[], kind: string, fi
   return (s, w);
 }
 
-function stopped(w: Wraps): boolean {
+function stopped(w: Wraps): bool {
   return w.broken || w.fail.is_some();
 }
 
@@ -398,7 +398,7 @@ function recipient_v1[K](h: Handlers[K], own s: Session): i32 {
 }
 
 // The second half of recipient-v1: grease, the labels and the stanzas.
-function send_result(own s: Session, files: format.Stanza[][], labels: string[], with_labels: boolean): i32 {
+function send_result(own s: Session, files: format.Stanza[][], labels: string[], with_labels: bool): i32 {
   let (s2, g) = send_grease(s);
   s = s2;
   if let Some(why) = g {
@@ -600,7 +600,7 @@ pub function flags(names: goflag.Names, usage: string, args: string[]): Result[g
 }
 
 // The value of --age-plugin, and true for -version.
-pub function machine_of(flags: goflag.Flag[]): (string, boolean) {
+pub function machine_of(flags: goflag.Flag[]): (string, bool) {
   let machine = "";
   let version = false;
   for f in flags {

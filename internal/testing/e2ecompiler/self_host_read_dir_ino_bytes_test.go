@@ -17,7 +17,7 @@ import (
 // failed. With dots, the reader of all entries gives the two dot entries.
 func readDirInoBytesSource(bad, kinds, handles, dots bool) string {
 	src := `import "std/filesystem";
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
     if (a.len() != b.len()) { return false; }
     for i in 0..a.len() {
         if (a[i] != b[i]) { return false; }
@@ -37,7 +37,7 @@ function check(es: DirEntryBytes[]): i32 {
         let name: string = unsafe { string_from_bytes_unchecked(e.name) };
         let Ok(st) = lstat("d/" + name) else { return -20; };
         // A WASI host does not give the dot entries the inode that lstat gives.
-        let dot: boolean = name == "." || name == "..";
+        let dot: bool = name == "." || name == "..";
         if (KINDS && !dot && st.ino != e.ino) { return -21; }
         // Preview 2 lists names without inode numbers; lstat gives a metadata hash.
         if (!KINDS && (e.ino != 0 as i64 || st.ino == 0 as i64)) { return -21; }

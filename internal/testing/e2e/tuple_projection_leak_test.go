@@ -12,7 +12,7 @@ function step(n: i32): Option[(i32, u8[])] {
 function main(): i32 {
     let cur: u8[] = [0];
     let i: i32 = 0;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
         match (step(i)) {
             Some(t) => { i = t.0; cur = t.1; },
@@ -30,7 +30,7 @@ function step(n: i32): Option[(i32, u8[])] {
     return None;
 }
 function main(): i32 {
-    let i: i32 = 0; let go: boolean = true;
+    let i: i32 = 0; let go: bool = true;
     while (go) { match (step(i)) { Some(t) => { i = i + 1; }, None => { go = false; }, } }
     return i;
 }
@@ -41,7 +41,7 @@ function step(n: i32): Option[(i32, u8[])] {
     return None;
 }
 function main(): i32 {
-    let i: i32 = 0; let go: boolean = true;
+    let i: i32 = 0; let go: bool = true;
     while (go) { match (step(i)) { Some(t) => { i = t.0; }, None => { go = false; }, } }
     return i;
 }
@@ -52,7 +52,7 @@ function step(n: i32): Option[(i32, i32)] {
     return None;
 }
 function main(): i32 {
-    let i: i32 = 0; let go: boolean = true;
+    let i: i32 = 0; let go: bool = true;
     while (go) { match (step(i)) { Some(t) => { i = t.0; }, None => { go = false; }, } }
     return i;
 }

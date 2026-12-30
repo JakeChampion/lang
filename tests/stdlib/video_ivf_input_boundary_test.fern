@@ -18,7 +18,7 @@ function word(bytes: [u8], at: i32, value: u64, width: i32): u8[] {
   return output;
 }
 
-function truncated(bytes: [u8]): boolean {
+function truncated(bytes: [u8]): bool {
   return match (check.run(check.copy(bytes), 3, input.default_limits())) { Err(input.ReadVideo(frame.Truncated)) => true, _ => false };
 }
 

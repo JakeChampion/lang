@@ -450,7 +450,7 @@ pub function load_blocks(path: string): Result[safetensors.Tensors, Error] {
 ```fern
 <<halve>>=
 // Whether `halve` writes the tensor `e` as F16.
-function halves(e: safetensors.Entry): boolean {
+function halves(e: safetensors.Entry): bool {
   return e.dtype.name() == "F32" && e.shape.len() == 2;
 }
 
@@ -477,7 +477,7 @@ function half_head(entries: safetensors.Entry[]): u8[] {
 
 // Writes the values of the tensor `e` of the file `bytes` to `w`. False
 // if a write fails.
-function wrote(w: Writer, bytes: [u8], e: safetensors.Entry): boolean {
+function wrote(w: Writer, bytes: [u8], e: safetensors.Entry): bool {
   let width = e.dtype.width();
   let done = 0;
   while (done < e.count) {
@@ -634,7 +634,7 @@ function word_at(bytes: [u8], at: i32): i32 {
 }
 
 // Writes the first `count` places of each head of `values`.
-function wrote_heads(w: Writer, values: [f32], heads: i32, limit: i32, dim: i32, count: i32): boolean {
+function wrote_heads(w: Writer, values: [f32], heads: i32, limit: i32, dim: i32, count: i32): bool {
   for head in 0..heads {
     let from = head * limit * dim;
     let out: u8[] = [];
@@ -651,7 +651,7 @@ function wrote_heads(w: Writer, values: [f32], heads: i32, limit: i32, dim: i32,
 // Writes the first tokens of the cache `c` of the model of the directory
 // `dir` to its file. `tokens` are those tokens. The result is false when
 // the system does not take the file.
-pub function save_start(dir: string, m: decoder.Model, c: decoder.Cache, tokens: [i32]): boolean {
+pub function save_start(dir: string, m: decoder.Model, c: decoder.Cache, tokens: [i32]): bool {
   let count = tokens.len();
   let Some(mark) = start_mark(dir, m) else {
     return false;

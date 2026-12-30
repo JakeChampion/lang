@@ -3,8 +3,8 @@
 
 
 function main(): i32 {
-    let a: boolean = true;
-    let b: boolean = true;
+    let a: bool = true;
+    let b: bool = true;
 outer: while (a) {
     while (b) {
         break inner;

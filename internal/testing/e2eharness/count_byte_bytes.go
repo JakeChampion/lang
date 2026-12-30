@@ -30,7 +30,7 @@ const countByteBytesProgram = `function slow(bytes: u8[], byte: i32): i32 {
     for b in bytes { if (b as i32 == byte) { n = n + 1; } }
     return n;
 }
-function check(bytes: u8[], byte: i32): boolean {
+function check(bytes: u8[], byte: i32): bool {
     return __count_byte_bytes(bytes, byte) == slow(bytes, byte);
 }
 fip function count(bytes: u8[], byte: i32): i32 {

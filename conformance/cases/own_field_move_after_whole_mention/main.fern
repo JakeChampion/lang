@@ -10,7 +10,7 @@ function eat(own b: Box): i32 {
   return b.items.len() as i32;
 }
 
-function (own self: Box) send(m: i32): (Box, boolean) {
+function (own self: Box) send(m: i32): (Box, bool) {
   return (Box { items: self.items.append(m) }, true);
 }
 
@@ -39,7 +39,7 @@ function after_borrow(): i32 {
   return n * 10 + eat(a) + k;
 }
 
-function after_branch(leave: boolean): i32 {
+function after_branch(leave: bool): i32 {
   let t = make();
   if (leave) {
     return whole(t) + 100;
@@ -50,7 +50,7 @@ function after_branch(leave: boolean): i32 {
   return n * 10 + eat(a);
 }
 
-function after_field_branch(leave: boolean): i32 {
+function after_field_branch(leave: bool): i32 {
   let t = make();
   if (leave) {
     return eat(t.a) + 200;
@@ -61,7 +61,7 @@ function after_field_branch(leave: boolean): i32 {
   return n * 10 + eat(b);
 }
 
-function before_loop(leave: boolean): i32 {
+function before_loop(leave: bool): i32 {
   let t = make();
   if (leave) {
     return whole(t) + 300;

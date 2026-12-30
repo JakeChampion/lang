@@ -9,7 +9,7 @@ import "std/clock";
 
 const CLASS: string = "dev.fern.playertest.Listener";
 
-struct App { ctx: usize, media: Option[player.Player], window: Option[android.Window], uri: string, error_uri: string, phase: i32, round: i32, paused_ms: i64, wait_ns: i64, deadline_ns: i64, timestamps: i32, rendered: boolean, done: boolean, sped_ns: i64 }
+struct App { ctx: usize, media: Option[player.Player], window: Option[android.Window], uri: string, error_uri: string, phase: i32, round: i32, paused_ms: i64, wait_ns: i64, deadline_ns: i64, timestamps: i32, rendered: bool, done: bool, sped_ns: i64 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());

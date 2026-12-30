@@ -1,7 +1,7 @@
 import "../packages/pipeline/pipeline";
 import "../packages/pixels/pixels";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 

@@ -36,9 +36,9 @@ function the_link(): tag.Link {
 
 // What the phone of a test did, and the commands that it sent. `links`
 // and `sends` tell what the phone answers.
-struct Phone { calls: Cell[string[]], sent: Cell[u8[][]], links: boolean, sends: boolean }
+struct Phone { calls: Cell[string[]], sent: Cell[u8[][]], links: bool, sends: bool }
 
-function phone(links: boolean, sends: boolean): Phone {
+function phone(links: bool, sends: bool): Phone {
   let no_calls: string[] = [];
   let no_commands: u8[][] = [];
   return Phone { calls: cell_new(no_calls), sent: cell_new(no_commands), links: links, sends: sends };
@@ -54,23 +54,23 @@ function number(h: usize): string {
 
 function device(p: Phone): tag.Device {
   return tag.Device {
-    listen: (): boolean => true,
+    listen: (): bool => true,
     stop: (): void => {},
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
       p.did("link " + number(held.ref));
       return if (p.links) { Some(the_link()) } else { None };
     },
-    wait: (l: tag.Link, ms: i32): boolean => {
+    wait: (l: tag.Link, ms: i32): bool => {
       p.did("wait " + ms.to_string());
       return true;
     },
-    send: (l: tag.Link, command: u8[]): boolean => {
+    send: (l: tag.Link, command: u8[]): bool => {
       p.did("send");
       p.sent.set(p.sent.get().append(command));
       return p.sends;
     },
-    write: (l: tag.Link, message: u8[]): boolean => false,
-    lock: (l: tag.Link): boolean => false,
+    write: (l: tag.Link, message: u8[]): bool => false,
+    lock: (l: tag.Link): bool => false,
     close: (l: tag.Link): void => p.did("close " + number(l.held.ref)),
     release: (held: jni.Global): void => p.did("release " + number(held.ref)),
   };
@@ -84,7 +84,7 @@ function heard(signal: tag.Signal): document.Msg {
   return document.Heard(signal);
 }
 
-function a_tag(card: boolean): tag.Tag {
+function a_tag(card: bool): tag.Tag {
   return tag.Tag { held: jni.Global { ref: TAG }, card: card, lines: [], store: tag.NoStore };
 }
 

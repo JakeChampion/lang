@@ -49,7 +49,7 @@ func TestSelfHostFnValueIR(t *testing.T) {
 	}{
 		{"value-call", `function work(): i32 { return 42; } function run(fn: () => i32): i32 { return fn(); } function main(): i32 { return run(work); }`, 42},
 		{"value-arg", `function inc(x: i32): i32 { return x + 1; } function apply(f: (i32) => i32, v: i32): i32 { return f(v); } function main(): i32 { return apply(inc, 41); }`, 42},
-		{"predicate", `function count_if(arr: i32[], pred: (i32) => boolean): i32 { let c: i32 = 0; for x in arr { if (pred(x)) { c = c + 1; } } return c; } function is_big(n: i32): boolean { return n > 10; } function main(): i32 { let a: i32[] = [5, 20, 8, 30, 15]; return count_if(a, is_big); }`, 3},
+		{"predicate", `function count_if(arr: i32[], pred: (i32) => bool): i32 { let c: i32 = 0; for x in arr { if (pred(x)) { c = c + 1; } } return c; } function is_big(n: i32): bool { return n > 10; } function main(): i32 { let a: i32[] = [5, 20, 8, 30, 15]; return count_if(a, is_big); }`, 3},
 		{"mixed-arity", `function z(): i32 { return 5; } function s(x: i32): i32 { return x * 2; } function run0(f: () => i32): i32 { return f(); } function run1(g: (i32) => i32, n: i32): i32 { return g(n); } function main(): i32 { return run0(z) + run1(s, 18); }`, 41},
 		{"bind-zero-arg", `function f(): i32 { return 7; } function main(): i32 { let g: () => i32 = f; return g(); }`, 7},
 		{"bind-call-twice", `function f(): i32 { return 7; } function main(): i32 { let g: () => i32 = f; return g() + g(); }`, 14},

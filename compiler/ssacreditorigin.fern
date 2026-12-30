@@ -9,7 +9,7 @@ function refused(f: ssa.SFunc, why: string): Origin {
   return Origin { proof: helper.Proof { ok: false, function_name: f.name, message: why }, words: 0 };
 }
 
-pub function producer(f: ssa.SFunc, shape: string, references: boolean[]): Origin {
+pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
   if (f.name == "" || f.name.starts_with("__fern_") || shape == "" || references.len() < 1 || references.len() > 2 || f.nparams != references.len() || f.takes_env || f.blocks.len() != 1) {
     return refused(f, "unsupported allocation producer boundary");
   }
@@ -21,8 +21,8 @@ pub function producer(f: ssa.SFunc, shape: string, references: boolean[]): Origi
   let defined: i32[] = [];
   let last = -1;
   let i = 0;
-  let params: boolean[] = [];
-  let fields: boolean[] = [];
+  let params: bool[] = [];
+  let fields: bool[] = [];
   let credits: i32[] = [];
   for ref in references {
     params = params.append(false);

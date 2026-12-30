@@ -190,7 +190,7 @@ function checked[T](r: Result[T, tensor.Error]): Result[T, Error] {
 // of the keys has an RMS norm, as Qwen3 has. `turns` is the number of
 // pairs of a head that turn by the row of a place of a picture, and the
 // number that turn by its column. It is 0 for a model with no such pairs.
-pub struct Config { vocab: i32, hidden: i32, layers: i32, heads: i32, kv_heads: i32, head_dim: i32, mlp: i32, eps: f32, rope_base: f64, context: i32, first_token: i32, last_token: i32, qk_norm: boolean, tied: boolean, turns: i32 }
+pub struct Config { vocab: i32, hidden: i32, layers: i32, heads: i32, kv_heads: i32, head_dim: i32, mlp: i32, eps: f32, rope_base: f64, context: i32, first_token: i32, last_token: i32, qk_norm: bool, tied: bool, turns: i32 }
 
 function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   let Some(json.JNumber(text)) = o.get(name) else {
@@ -235,7 +235,7 @@ function text_is(o: json.JsonObject, name: string, want: string): Result[void, E
 
 // The field `name` must be `want`. Without the field, `fallback` is its
 // value.
-function flag_is(o: json.JsonObject, name: string, want: boolean, fallback: boolean): Result[void, Error] {
+function flag_is(o: json.JsonObject, name: string, want: bool, fallback: bool): Result[void, Error] {
   let got = fallback;
   match (o.get(name)) {
     Some(json.JBool(b)) => {
@@ -265,7 +265,7 @@ function not_set(o: json.JsonObject, name: string): Result[void, Error] {
 
 // Whether the model has the norms of Qwen3. The `model_type` field must be
 // `llama`, `qwen3` or `qwen3_vl_text`.
-function has_qk_norm(o: json.JsonObject): Result[boolean, Error] {
+function has_qk_norm(o: json.JsonObject): Result[bool, Error] {
   match (o.get("model_type")) {
     Some(json.JString(got)) => {
       if (got == "llama" || got == "qwen3" || got == "qwen3_vl_text") {
@@ -367,7 +367,7 @@ function wholes(o: json.JsonObject, names: string[]): Result[i32[], Error] {
 
 // Whether the scores come from the embeddings: the `tie_word_embeddings`
 // field, which is true without the field.
-function is_tied(o: json.JsonObject): boolean {
+function is_tied(o: json.JsonObject): bool {
   match (o.get("tie_word_embeddings")) {
     Some(json.JBool(b)) => {
       return b;

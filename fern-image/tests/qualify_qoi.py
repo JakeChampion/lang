@@ -167,12 +167,12 @@ def main():
         array = '[' + ','.join(str(b) for b in encoded) + ']'
         want = '[' + ','.join(str(b) for b in raw) + ']'
         color = "qoi.Srgb" if desc.colorspace == 0 else "qoi.Linear"
-        lines += [f'function case{i}(): boolean {{', f'  let input: u8[] = {array};',
-                  '  let Ok(decoded) = qoi.decode(input, qoi.default_limits(), (): boolean => false) else { return false; };',
+        lines += [f'function case{i}(): bool {{', f'  let input: u8[] = {array};',
+                  '  let Ok(decoded) = qoi.decode(input, qoi.default_limits(), (): bool => false) else { return false; };',
                   f'  let want: u8[] = {want};',
                   f'  if (decoded.image.layout.width != {desc.width} || decoded.image.layout.height != {desc.height} || decoded.color_space != {color} || decoded.image.data.len() != want.len()) {{ return false; }}',
                   '  for j in 0..want.len() { if (decoded.image.data[j] != want[j]) { return false; } }',
-                  '  let Ok(encoded) = qoi.encode(decoded.image, decoded.color_space, 10000, (): boolean => false) else { return false; };',
+                  '  let Ok(encoded) = qoi.encode(decoded.image, decoded.color_space, 10000, (): bool => false) else { return false; };',
                   '  print(hex.encode(encoded));', '  return true;', '}']
     lines += ['function main(): i32 {']
     lines += [f'  if (!case{i}()) {{ return 1; }}' for i in range(len(expected))]

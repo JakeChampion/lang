@@ -669,7 +669,7 @@ function add(rs: RefSet, name: string): RefSet {
     let head: i32[] = rs.head.with(bk, names.len() - 1);
     return RefSet { names: names, head: head, next: next };
 }
-function has(rs: RefSet, name: string): boolean {
+function has(rs: RefSet, name: string): bool {
     let i: i32 = rs.head[bucket(name, rs.head.len())];
     while (i >= 0) {
         if (rs.names[i] == name) { return true; }

@@ -8,7 +8,7 @@ import "./state";
 import "./waits";
 
 // The copy `n` runs for the requests `requests`.
-function wanted(g: state.Gba, n: i32, requests: i32): boolean {
+function wanted(g: state.Gba, n: i32, requests: i32): bool {
   let c = copies.control(g, n);
   if ((c & 0x8000) == 0) {
     return false;

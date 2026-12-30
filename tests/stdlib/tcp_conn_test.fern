@@ -20,7 +20,7 @@ function bytes(n: i32, first: i32): u8[] {
   return out;
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

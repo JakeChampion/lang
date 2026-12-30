@@ -32,9 +32,9 @@ struct TwoRefDropCell { p: usize }
 impl mem.Drop for TwoRefDropCell { function (self: Self) drop(): void { unsafe { __store_i64(self.p, __load_i64(self.p) + 1i64); } } }
 struct A { xs: string[], cell: TwoRefDropCell }
 struct B { label: string, cell: TwoRefDropCell }
-@noinline function records(a: A, b: B, n: i32): (A, B, boolean) { return (a, b, n % 2 == 0); }
-@noinline function quad(a: A, b: B, lo: boolean, hi: boolean): (A, B, boolean, boolean) { return (a, b, lo, hi); }
-@noinline function texts(a: string, b: string, lo: boolean, hi: boolean): (string, string, boolean, boolean) { return (a, b, lo, hi); }
+@noinline function records(a: A, b: B, n: i32): (A, B, bool) { return (a, b, n % 2 == 0); }
+@noinline function quad(a: A, b: B, lo: bool, hi: bool): (A, B, bool, bool) { return (a, b, lo, hi); }
+@noinline function texts(a: string, b: string, lo: bool, hi: bool): (string, string, bool, bool) { return (a, b, lo, hi); }
 @noinline function wide(a: string[], b: string[], n: i64): (string[], string[], i64) { return (a, b, n + 4294967338i64); }
 @noinline function floating(a: string[], b: string[], n: i32): (string[], string[], f64) { return (a, b, if (n % 2 == 0) { 1.5 } else { 2.5 }); }
 function main(): i32 { unsafe {
@@ -60,7 +60,7 @@ function main(): i32 { unsafe {
  return 0;
 } }
 `
-const twoReferenceAlloc = `@noinline function pair(a: i64[], b: i64[], n: i32): (i64[], i64[], boolean) { return (a, b, n % 2 == 0); }
+const twoReferenceAlloc = `@noinline function pair(a: i64[], b: i64[], n: i32): (i64[], i64[], bool) { return (a, b, n % 2 == 0); }
 function main(): i32 {
  let a = __alloc_i64(args().len() + 1); a = a.with(0, 17i64);
  let b = __alloc_i64(args().len() + 1); b = b.with(0, 23i64);
@@ -71,7 +71,7 @@ function main(): i32 {
 }
 `
 
-const twoReferenceQuadAlloc = `@noinline function quad(a: i64[], b: i64[], lo: boolean, hi: boolean): (i64[], i64[], boolean, boolean) { return (a, b, lo, hi); }
+const twoReferenceQuadAlloc = `@noinline function quad(a: i64[], b: i64[], lo: bool, hi: bool): (i64[], i64[], bool, bool) { return (a, b, lo, hi); }
 function main(): i32 {
  let a = __alloc_i64(args().len() + 1); a = a.with(0, 17i64);
  let b = __alloc_i64(args().len() + 1); b = b.with(0, 23i64);

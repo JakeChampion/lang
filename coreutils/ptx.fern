@@ -213,11 +213,11 @@ function copy_range(bytes: u8[], lo: i32, hi: i32): u8[] {
   return out;
 }
 
-function is_alpha(c: i32): boolean {
+function is_alpha(c: i32): bool {
   return c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
@@ -229,11 +229,11 @@ function upper(c: i32): i32 {
 }
 
 struct Opts {
-  gnu_ext: boolean,
-  auto_ref: boolean,
-  input_ref: boolean,
-  right_ref: boolean,
-  fold: boolean,
+  gnu_ext: bool,
+  auto_ref: bool,
+  input_ref: bool,
+  right_ref: bool,
+  fold: bool,
   format: i32,
   trunc: u8[],
   macro: string,
@@ -241,18 +241,18 @@ struct Opts {
   gap: i64,
   word_pat: u8[],
   sent_pat: u8[],
-  have_word: boolean,
-  have_sent: boolean,
-  no_sent: boolean,
+  have_word: bool,
+  have_sent: bool,
+  no_sent: bool,
   break_file: string,
-  have_break: boolean,
+  have_break: bool,
   ignore_file: string,
-  have_ignore: boolean,
+  have_ignore: bool,
   only_file: string,
-  have_only: boolean,
+  have_only: bool,
 }
 
-struct Geom { half: i32, col_half: i32, gap: i32, tlen: i32, ka_max: i32, bef_max: i32, tail_base: i32, head_base: i32, room_adj: i32, refw: i32, refs_left: boolean, has_ref: boolean }
+struct Geom { half: i32, col_half: i32, gap: i32, tlen: i32, ka_max: i32, bef_max: i32, tail_base: i32, head_base: i32, room_adj: i32, refw: i32, refs_left: bool, has_ref: bool }
 
 struct Words { starts: i32[], ends: i32[] }
 
@@ -341,7 +341,7 @@ function word_list(path: string, w: io_buffered.BufWriter): u8[][] {
   return out;
 }
 
-function in_list(list: u8[][], buf: u8[], lo: i32, hi: i32, fold: boolean): boolean {
+function in_list(list: u8[][], buf: u8[], lo: i32, hi: i32, fold: bool): bool {
   let i = 0;
   while (i < list.len()) {
     let entry = list[i];
@@ -447,7 +447,7 @@ function compile(pat: u8[], w: io_buffered.BufWriter): bre.Bre {
 
 struct Run { buf: u8[], words: Words, lines: Lines, occs: Occ[], maxword: i32 }
 
-function find_words(buf: u8[], lo: i32, hi: i32, brk: u8[], re: bre.Bre, have_re: boolean, w: Words): Words {
+function find_words(buf: u8[], lo: i32, hi: i32, brk: u8[], re: bre.Bre, have_re: bool, w: Words): Words {
   let starts = w.starts;
   let ends = w.ends;
   if (have_re) {
@@ -538,7 +538,7 @@ function line_of(l: Lines, p: i32): i32 {
   return best;
 }
 
-function key_less(kbuf: u8[], a_start: i32, a_end: i32, b_start: i32, b_end: i32): boolean {
+function key_less(kbuf: u8[], a_start: i32, a_end: i32, b_start: i32, b_end: i32): bool {
   let an = a_end - a_start;
   let bn = b_end - b_start;
   let n = an;
@@ -583,7 +583,7 @@ function scratch64(n: i32): i64[] {
   return out;
 }
 
-function sort_occs(buf: u8[], occs: Occ[], fold: boolean): i32[] {
+function sort_occs(buf: u8[], occs: Occ[], fold: bool): i32[] {
   let n = occs.len();
   let ks = scratch(n);
   let ke = scratch(n);
@@ -752,7 +752,7 @@ function rtrim_span(buf: u8[], a: i32, b: i32): i64 {
   return span(a, j);
 }
 
-function has_text(buf: u8[], a: i32, b: i32): boolean {
+function has_text(buf: u8[], a: i32, b: i32): bool {
   let i = a;
   while (i < b) {
     if (!is_space(buf[i] as i32)) {
@@ -763,7 +763,7 @@ function has_text(buf: u8[], a: i32, b: i32): boolean {
   return false;
 }
 
-struct Fields { tail: i64, before: i64, keyafter: i64, keyword: i64, after: i64, head: i64, tail_flag: boolean, before_flag: boolean, keyafter_flag: boolean, head_flag: boolean, blank_pad: i32 }
+struct Fields { tail: i64, before: i64, keyafter: i64, keyword: i64, after: i64, head: i64, tail_flag: bool, before_flag: bool, keyafter_flag: bool, head_flag: bool, blank_pad: i32 }
 
 function cut_fields(buf: u8[], o: Occ, w: Words, g: Geom, maxword: i32): Fields {
   let t = g.tlen;
@@ -882,7 +882,7 @@ function cut_fields(buf: u8[], o: Occ, w: Words, g: Geom, maxword: i32): Fields 
   return Fields { tail: tail, before: before, keyafter: ka, keyword: keyword, after: after, head: head, tail_flag: tail_flag, before_flag: before_flag, keyafter_flag: ka_flag, head_flag: head_flag, blank_pad: blank_pad };
 }
 
-function flag_of(on: boolean, opts: Opts): u8[] {
+function flag_of(on: bool, opts: Opts): u8[] {
   if (on) {
     return opts.trunc;
   }
@@ -909,7 +909,7 @@ function roff_field(h: usize, text: u8[], a: i32, n: i32, pre: u8[], post: u8[])
 }
 
 // Bits 35–38, 92, 95, 123 and 125 mark the TeX special bytes.
-function tex_special(c: i32): boolean {
+function tex_special(c: i32): bool {
   let mask = 515396075520u64;
   if (c >= 64) {
     mask = 2882303763933036544u64;
@@ -917,9 +917,9 @@ function tex_special(c: i32): boolean {
   return c < 128 && (mask >> (c & 63) as u64 & 1u64) != 0u64;
 }
 
-struct TexText { bytes: u8[], plain: boolean }
+struct TexText { bytes: u8[], plain: bool }
 
-function tex_plain(text: u8[]): boolean {
+function tex_plain(text: u8[]): bool {
   for c in text {
     if (tex_special(c as i32)) {
       return false;
@@ -978,7 +978,7 @@ function spaces(n: i32): string {
 
 const BLANKS: string = "                                                                ";
 
-struct Line { h: usize, width: i32, mode: i32, cursor: i32, pending: i32, emitted: i32, e2: i32, ok: boolean, buf: u8[] }
+struct Line { h: usize, width: i32, mode: i32, cursor: i32, pending: i32, emitted: i32, e2: i32, ok: bool, buf: u8[] }
 
 function push_spaces(h: usize, count: i32): void {
   let n = count;
@@ -1024,7 +1024,7 @@ function put(own l: Line, at: i32, s: u8[], a: i32, b: i32): Line {
   return Line { ...l, cursor: p + n, pending: pending, emitted: emitted };
 }
 
-function put_marked(own l: Line, at: i32, s: u8[], sp: i64, mark_at: i32, mark: u8[], flag: boolean): Line {
+function put_marked(own l: Line, at: i32, s: u8[], sp: i64, mark_at: i32, mark: u8[], flag: bool): Line {
   if (l.mode == 2) {
     l = put(l, at, s, span_lo(sp), span_hi(sp));
     if (flag) {

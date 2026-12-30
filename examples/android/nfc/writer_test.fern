@@ -12,9 +12,9 @@ const TAG: usize = 7;
 
 // What the phone of a test did. `links`, `writes` and `locks` tell what
 // the phone answers.
-struct Phone { calls: Cell[string[]], wrote: Cell[u8[]], links: boolean, writes: boolean, locks: boolean }
+struct Phone { calls: Cell[string[]], wrote: Cell[u8[]], links: bool, writes: bool, locks: bool }
 
-function phone(links: boolean, writes: boolean, locks: boolean): Phone {
+function phone(links: bool, writes: bool, locks: bool): Phone {
   let no_calls: string[] = [];
   let no_bytes: u8[] = [];
   return Phone { calls: cell_new(no_calls), wrote: cell_new(no_bytes), links: links, writes: writes, locks: locks };
@@ -47,20 +47,20 @@ function link_to(t: tag.Tech): tag.Link {
 
 function device(p: Phone): tag.Device {
   return tag.Device {
-    listen: (): boolean => true,
+    listen: (): bool => true,
     stop: (): void => {},
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
       p.did("link " + number(held.ref) + " " + tech_text(t));
       return if (p.links) { Some(link_to(t)) } else { None };
     },
-    wait: (l: tag.Link, ms: i32): boolean => false,
-    send: (l: tag.Link, bytes: u8[]): boolean => false,
-    write: (l: tag.Link, bytes: u8[]): boolean => {
+    wait: (l: tag.Link, ms: i32): bool => false,
+    send: (l: tag.Link, bytes: u8[]): bool => false,
+    write: (l: tag.Link, bytes: u8[]): bool => {
       p.did("write " + number(l.held.ref) + " " + reader.size_text(bytes.len()));
       p.wrote.set(bytes);
       return p.writes;
     },
-    lock: (l: tag.Link): boolean => {
+    lock: (l: tag.Link): bool => {
       p.did("lock " + number(l.held.ref));
       return p.locks;
     },
@@ -78,7 +78,7 @@ function heard(signal: tag.Signal): writer.Msg {
 }
 
 // A tag with the NDEF format and room for 137 bytes.
-function sticker(writable: boolean, lockable: boolean): tag.Tag {
+function sticker(writable: bool, lockable: bool): tag.Tag {
   return tag.Tag { held: jni.Global { ref: TAG }, card: false, lines: [], store: tag.Formatted { capacity: 137, writable: writable, lockable: lockable, message: [] } };
 }
 
@@ -87,7 +87,7 @@ function with_store(store: tag.Store): tag.Tag {
 }
 
 // A writer that waits for a tag with the text `text`.
-function waiting(p: Phone, text: string, lock: boolean): writer.Model {
+function waiting(p: Phone, text: string, lock: bool): writer.Model {
   let m = step(step(writer.start(), p, writer.Typed(text)), p, writer.ReadOnly(lock));
   return step(m, p, writer.Write);
 }

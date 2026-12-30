@@ -21,7 +21,7 @@ function build(n: i32): List {
 function sum(l: List): i32 {
     let a: i32 = 0;
     let c: List = l;
-    let g: boolean = true;
+    let g: bool = true;
     while (g) { match (c) { Cons(h, t) => { a = a + h; c = t; }, Nil => { g = false; } } }
     return a;
 }

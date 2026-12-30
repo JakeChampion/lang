@@ -420,7 +420,7 @@ function emptied(c: ssh.Conn, dir: string, depth: i32): Result[ssh.Conn, string]
 }
 
 // Removes the file, or the folder and all that it holds.
-pub function remove(s: ssh.Server, path: string, dir: boolean): Result[void, string] {
+pub function remove(s: ssh.Server, path: string, dir: bool): Result[void, string] {
   return session(s, (c: ssh.Conn): Result[void, string] => {
     let target = full(s, path);
     let c2 = if (dir) { emptied(c, target, 0)? } else { done(c, REMOVE, path_body(target))? };

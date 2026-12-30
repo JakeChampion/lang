@@ -29,11 +29,11 @@ import "std/tls/identity";
 import "std/tls/verify";
 import "core/int";
 
-struct Outcome { answer: string, tickets: client.Ticket[], resumed: boolean }
+struct Outcome { answer: string, tickets: client.Ticket[], resumed: bool }
 
 // Raw is what a read loop got: the bytes, and whether the peer ended the
 // stream with no close_notify after them.
-struct Raw { conn: client.Connection, data: u8[], truncated: boolean }
+struct Raw { conn: client.Connection, data: u8[], truncated: bool }
 
 function setting(name: string, fallback: string): string {
   return match (env(name)) { Some(v) => v, None => fallback };
@@ -123,7 +123,7 @@ function over(cfg: client.Config, port: i32): Result[Outcome, tls.TlsError] {
   return Ok(Outcome { answer: answered(raw.data) + alpn + cut, tickets: c.tickets, resumed: c.session.resumed() });
 }
 
-function describe(r: Result[Outcome, tls.TlsError], resumption: boolean): string {
+function describe(r: Result[Outcome, tls.TlsError], resumption: bool): string {
   match (r) {
     Ok(o) => {
       if (!resumption) {

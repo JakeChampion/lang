@@ -13,7 +13,7 @@ import "std/string";
 // this replaced, as the oracle.
 function ref_itos(n: i32): string {
     if (n == 0) { return "0"; }
-    let neg: boolean = false;
+    let neg: bool = false;
     let m: i64 = n as i64;
     if (m < 0) { neg = true; m = 0 - m; }
     let out: string = "";
@@ -28,7 +28,7 @@ function ref_itos(n: i32): string {
 
 function ref_itos64(m0: i64): string {
     if (m0 == (0 as i64)) { return "0"; }
-    let neg: boolean = false;
+    let neg: bool = false;
     let m: i64 = m0;
     if (m < (0 as i64)) { neg = true; m = 0 - m; }
     let out: string = "";

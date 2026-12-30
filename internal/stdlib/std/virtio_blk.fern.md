@@ -73,7 +73,7 @@ const HEADER_PAGE: usize = 4096;
 
 ```fern
 <<pub struct Block>>=
-pub struct Block { dev: virtio.Device, q: virtio.Queue, buf: dma.Buffer, sectors: u64, read_only: boolean, can_flush: boolean }
+pub struct Block { dev: virtio.Device, q: virtio.Queue, buf: dma.Buffer, sectors: u64, read_only: bool, can_flush: bool }
 
 pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables): Option[Block] {
   if (dev.id != virtio.ID_BLOCK) {
@@ -112,13 +112,13 @@ pub function (b: Block) bytes(): u64 {
 }
 
 // Whether count sectors from sector lie on the disk.
-function (b: Block) fits(sector: u64, count: u64): boolean {
+function (b: Block) fits(sector: u64, count: u64): bool {
   return sector <= b.sectors && count <= b.sectors - sector;
 }
 
 // Sends one request of kind with len data bytes at the start of the chunk, and
 // waits for the device. True when the device reports success.
-function (b: Block) request(kind: u32, sector: u64, len: usize): boolean {
+function (b: Block) request(kind: u32, sector: u64, len: usize): bool {
   let h = b.buf.virtual;
   raw.store_u32(h, kind);
   raw.store_u32(h + 4 as usize, 0 as u32);
@@ -173,7 +173,7 @@ pub function (b: Block) read(sector: u64, count: i32): Option[u8[]] {
 }
 
 // Writes data, whole sectors, from sector.
-pub function (b: Block) write(sector: u64, data: u8[]): boolean {
+pub function (b: Block) write(sector: u64, data: u8[]): bool {
   let len = data.len() as usize;
   if (b.read_only || len % SECTOR_BYTES != 0 as usize || !b.fits(sector, (len / SECTOR_BYTES) as u64)) {
     return false;
@@ -201,7 +201,7 @@ pub function (b: Block) write(sector: u64, data: u8[]): boolean {
 }
 
 // Asks the device to make every finished write durable.
-pub function (b: Block) flush(): boolean {
+pub function (b: Block) flush(): bool {
   if (!b.can_flush) {
     return true;
   }

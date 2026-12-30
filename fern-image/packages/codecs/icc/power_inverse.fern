@@ -3,7 +3,7 @@ import "parametric_eval";
 import "std/f64";
 
 // This standalone inverse admits only the pure power in ICC.1:2022 Table 68.
-pub function invert(data: tag_data.ParametricData, input: f64, cancelled: () => boolean): Result[f64, parametric_eval.EvalError] {
+pub function invert(data: tag_data.ParametricData, input: f64, cancelled: () => bool): Result[f64, parametric_eval.EvalError] {
   if (!input.is_finite() || input < 0.0 || input > 1.0) {
     return Err(parametric_eval.EvalError.Input);
   }

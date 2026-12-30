@@ -97,7 +97,7 @@ function test_broken(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(drawn(f, "A", 8.0).width.to_string() + " " + drawn(f, "B", 8.0).width.to_string() + " " + drawn(f, "A", 16.0).width.to_string() + " " + widths.all((w: i32): boolean => w == 0 || w == 4).to_string(), "0 4 8 true");
+  return test.assert_eq(drawn(f, "A", 8.0).width.to_string() + " " + drawn(f, "B", 8.0).width.to_string() + " " + drawn(f, "A", 16.0).width.to_string() + " " + widths.all((w: i32): bool => w == 0 || w == 4).to_string(), "0 4 8 true");
 }
 
 // The sbix table gives the images of the type "png ", and the image of

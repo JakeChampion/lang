@@ -467,7 +467,7 @@ const DINGBATS_WIDE: i32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 pub enum Family { Sans, Serif, Mono, Symbol, Dingbats }
 
 // The family of a font, and whether the font is bold or italic.
-pub struct Look { family: Family, bold: boolean, italic: boolean }
+pub struct Look { family: Family, bold: bool, italic: bool }
 
 // The family that the start of the font name `lower` tells. The name is
 // in lower case.
@@ -618,8 +618,8 @@ pub struct Vertical { fall: f64, x: f64, y: f64 }
 
 // A font of a document.
 pub struct Font {
-  composite: boolean,
-  vertical: boolean,
+  composite: bool,
+  vertical: bool,
   // The value of each of the 256 codes of a simple font.
   values: i32[],
   texts: string[],
@@ -630,7 +630,7 @@ pub struct Font {
   // each code of a simple font, or "".
   names: string[],
   // Whether the encoding of a simple font names a base encoding.
-  based: boolean,
+  based: bool,
   look: Look,
   // The widths of the codes of a simple font from `first`, and the width
   // of each other code.
@@ -643,9 +643,9 @@ pub struct Font {
   fixed: i32,
   maps: Mapped[],
   // Whether a code is a code unit of UTF-16.
-  direct: boolean,
+  direct: bool,
   // Whether a code is a character identifier.
-  identity: boolean,
+  identity: bool,
   wides: Wide[],
   // The metrics of a vertical font. `above` and `fall` are the `y` and
   // the `fall` of each glyph that `talls` does not have.

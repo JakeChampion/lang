@@ -99,7 +99,7 @@ impl cmp.Display for Plain {
   return d.to_string().len();
 }
 
-@noinline function same[X: cmp.Eq](a: X, b: X): boolean {
+@noinline function same[X: cmp.Eq](a: X, b: X): bool {
   return a.eq(b);
 }
 

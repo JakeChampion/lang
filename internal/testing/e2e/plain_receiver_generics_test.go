@@ -14,7 +14,7 @@ pub trait It[T] {
   function (self: Self) fold[A](init: A, f: (A, T) => A): A {
     let acc: A = init;
     let cur: Self = self;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
       match (cur.next()) {
         Some(t) => { acc = f(acc, t.0); cur = t.1; },

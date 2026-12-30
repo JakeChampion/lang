@@ -57,12 +57,12 @@ func TestSelfHostWasmAsyncImport(t *testing.T) {
 	consumer, printed := buildAsyncComponent(t, cli, dir, `@import("test:dep/d", "compute") async function compute(n: i32): i32;
 @import("test:dep/d", "big") async function big(): u64;
 @import("test:dep/e", "half") async function half(x: f64, k: f32): f64;
-@import("test:dep/e", "flag") async function flag(b: boolean): boolean;
+@import("test:dep/e", "flag") async function flag(b: bool): bool;
 @import("test:dep/e", "note") async function note(n: u8): void;
 async function go(): i32 { return compute(39) + 2; }
 async function wide(): u64 { return big(); }
 async function halve(): f64 { let k: f32 = 0.5; return half(83.0, k); }
-async function negate(b: boolean): boolean { return flag(b); }
+async function negate(b: bool): bool { return flag(b); }
 async function noted(): i32 { note(7); return 42; }
 function main(): i32 { return 0; }
 `)

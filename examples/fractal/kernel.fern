@@ -8,7 +8,7 @@ pub struct View { size: i32, x: i64, y: i64, step: f64, limit: i32 }
 pub struct Pixels { counts: i32[], magnitudes: i64[], iterations: i64 }
 
 struct Lane {
-  active: boolean,
+  active: bool,
   column: i32,
   parameter: f64,
   real: f64,
@@ -22,7 +22,7 @@ struct Lane {
   checkpoint: i32,
 }
 
-pub fip function known_interior(real: f64, imaginary: f64): boolean {
+pub fip function known_interior(real: f64, imaginary: f64): bool {
   let y2 = imaginary * imaginary;
   let x = real - 0.25;
   let bulb = real + 1.0;
@@ -60,7 +60,7 @@ function seed(own lane: Lane, view: View, imaginary: f64, column: i32, round: i3
 
 // fern-lint: allow cyclomatic-complexity
 pub function render(view: View, ref: Option[linear.Reference]): Pixels {
-  match (render_cancellable(view, ref, (): boolean => false)) {
+  match (render_cancellable(view, ref, (): bool => false)) {
     Ok(pixels) => {
       return pixels;
     },
@@ -71,7 +71,7 @@ pub function render(view: View, ref: Option[linear.Reference]): Pixels {
 }
 
 // fern-lint: allow cyclomatic-complexity
-pub function render_cancellable(view: View, ref: Option[linear.Reference], stop: () => boolean): Result[Pixels, RenderError] {
+pub function render_cancellable(view: View, ref: Option[linear.Reference], stop: () => bool): Result[Pixels, RenderError] {
   if (stop()) {
     return Err(RenderError.Interrupted);
   }

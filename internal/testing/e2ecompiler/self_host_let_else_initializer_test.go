@@ -11,7 +11,7 @@ func TestSelfHostLetElseFullInitializer(t *testing.T) {
 	const source = `
 struct Box { n: i32 }
 function (b: Box) get(): Option[i32] { return Some(b.n); }
-function early(flag: boolean): i32 {
+function early(flag: bool): i32 {
   let Some(n) = { if (flag) { return 17; } Some(3) } else { return 18; };
   return n;
 }
@@ -20,11 +20,11 @@ function absent(): i32 {
   let Some(n) = { missing } else { return 19; };
   return n;
 }
-function if_return(flag: boolean): i32 {
+function if_return(flag: bool): i32 {
   let n: i32 = if (flag) { return 23; } else { 4 };
   return n + 30;
 }
-function match_return(flag: boolean): i32 {
+function match_return(flag: bool): i32 {
   let input: Option[i32] = if (flag) { Some(5) } else { None };
   let n: i32 = match (input) { Some(value) => { return value + 20; }, None => 4 };
   return n + 30;
@@ -39,11 +39,11 @@ function captured_scope(base: i32): i32 {
   let escaped: i32 = { let f: () => i32 = (): i32 => { return base + 2; }; call_zero(f) };
   return direct + escaped;
 }
-function propagated(flag: boolean): Result[i32, string] {
+function propagated(flag: bool): Result[i32, string] {
   let n: i32 = { let source: Result[i32, string] = if (flag) { Err("failed") } else { Ok(6) }; source? };
   return Ok(n + 1);
 }
-function only_exit(flag: boolean): string {
+function only_exit(flag: bool): string {
   loop {
     let value: string = { if (flag) { return "done"; } break; };
     return value;

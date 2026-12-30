@@ -76,7 +76,7 @@ function bound(plat: platform.Host): string {
 
 function hangup(plat: platform.Host): HttpResponse {
   plat.sleep(time.duration_seconds(4 as i64));
-  let early: boolean = false;
+  let early: bool = false;
   match (plat.deadline()) {
     Some(at) => {
       early = plat.instant().cmp(at) < 0;

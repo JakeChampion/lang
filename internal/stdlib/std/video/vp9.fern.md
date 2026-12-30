@@ -72,11 +72,11 @@ pub function split_packet(input: [u8], limits: frame.Limits): Result[Packet, fra
   return indexed_packet(input, count, width, start);
 }
 
-pub struct Keyframe { profile: i32, coded: frame.Format, render: frame.Format, bit_depth: i32, color_space: i32, full_range: boolean, subsampling_x: i32, subsampling_y: i32, show_frame: boolean, error_resilient: boolean, filter_level: i32, sharpness: i32, base_quantizer: i32, segmentation: boolean, tile_columns_log2: i32, tile_rows_log2: i32, uncompressed_bytes: i32, compressed_bytes: i32, tile_offset: i32 }
+pub struct Keyframe { profile: i32, coded: frame.Format, render: frame.Format, bit_depth: i32, color_space: i32, full_range: bool, subsampling_x: i32, subsampling_y: i32, show_frame: bool, error_resilient: bool, filter_level: i32, sharpness: i32, base_quantizer: i32, segmentation: bool, tile_columns_log2: i32, tile_rows_log2: i32, uncompressed_bytes: i32, compressed_bytes: i32, tile_offset: i32 }
 
-struct Prefix { at: i64, profile: i32, show: boolean, resilient: boolean }
+struct Prefix { at: i64, profile: i32, show: bool, resilient: bool }
 
-struct Color { at: i64, depth: i32, space: i32, full: boolean, x: i32, y: i32 }
+struct Color { at: i64, depth: i32, space: i32, full: bool, x: i32, y: i32 }
 
 struct Extent { at: i64, coded: frame.Format, render: frame.Format }
 
@@ -86,7 +86,7 @@ struct Quantizer { at: i64, base: i32 }
 
 struct Tiles { at: i64, columns: i32, rows: i32 }
 
-struct Syntax { filter: Filter, quantizer: Quantizer, segmented: boolean, tiles: Tiles }
+struct Syntax { filter: Filter, quantizer: Quantizer, segmented: bool, tiles: Tiles }
 
 function read(input: [u8], at: i64, width: i32): Result[(i64, u32), frame.VideoError] {
   return match (bits.read(input, at, width)) { Ok(value) => Ok(value), Err(pcm.Truncated) => Err(frame.Truncated), _ => Err(frame.Header) };
@@ -128,7 +128,7 @@ function prefix(input: [u8]): Result[Prefix, frame.VideoError] {
   return Ok(Prefix { at: at, profile: profile, show: show != 0u32, resilient: resilient != 0u32 });
 }
 
-function chroma_samples(input: [u8], at: i64, space: i32, depth: i32, full: boolean): Result[Color, frame.VideoError] {
+function chroma_samples(input: [u8], at: i64, space: i32, depth: i32, full: bool): Result[Color, frame.VideoError] {
   let (next1, x) = read(input, at, 1)?;
   let (next2, y) = read(input, next1, 1)?;
   if (x == 1u32 && y == 1u32) {
@@ -206,7 +206,7 @@ function filter_deltas(input: [u8], at: i64): Result[i64, frame.VideoError] {
   return Ok(at);
 }
 
-function filter(input: [u8], at: i64, resilient: boolean): Result[Filter, frame.VideoError] {
+function filter(input: [u8], at: i64, resilient: bool): Result[Filter, frame.VideoError] {
   let (next1, _) = read(input, at, if (resilient) { 2 } else { 4 })?;
   let (next2, level) = read(input, next1, 6)?;
   let (next3, sharpness) = read(input, next2, 3)?;
@@ -255,7 +255,7 @@ function features(input: [u8], at: i64): Result[i64, frame.VideoError] {
   return Ok(at);
 }
 
-function segmentation(input: [u8], at: i64): Result[(i64, boolean), frame.VideoError] {
+function segmentation(input: [u8], at: i64): Result[(i64, bool), frame.VideoError] {
   let (next, enabled) = read(input, at, 1)?;
   if (enabled == 0u32) {
     return Ok((next, false));
@@ -298,7 +298,7 @@ function aligned(input: [u8], at: i64): Result[i32, frame.VideoError] {
   return Ok((at / 8i64) as i32);
 }
 
-function syntax(input: [u8], extent: Extent, resilient: boolean): Result[Syntax, frame.VideoError] {
+function syntax(input: [u8], extent: Extent, resilient: bool): Result[Syntax, frame.VideoError] {
   let f = filter(input, extent.at, resilient)?;
   let q = quantizer(input, f.at)?;
   let (at, segmented) = segmentation(input, q.at)?;

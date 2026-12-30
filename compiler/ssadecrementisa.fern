@@ -84,7 +84,7 @@ function flags(name: string, a: string, b: string): Op {
   return pointer_flags(name, a, b);
 }
 
-function branch(name: string): boolean {
+function branch(name: string): bool {
   for candidate in ["jmp", "je", "jz", "jne", "jnz", "js", "jns", "jb", "jc", "jnae", "jae", "jnb", "jnc", "jl", "jnge", "jge", "jnl", "jg", "jnle", "jle", "jng", "jo", "jno"] {
     if (name == candidate) {
       return true;

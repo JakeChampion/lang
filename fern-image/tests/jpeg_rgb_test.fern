@@ -8,11 +8,11 @@ import "./fixtures/jpeg_rgb" as fixtures;
 import "./fixtures/jpeg_headers" as headers;
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function near(actual: [u8], expected: [u8], tolerance: i32): boolean {
+function near(actual: [u8], expected: [u8], tolerance: i32): bool {
   if (actual.len() != expected.len()) {
     return false;
   }
@@ -89,7 +89,7 @@ function limits(): test.TestOutcome {
   let input = fixtures.input(0);
   for cap in [rgb.RgbLimits { ...rgb.default_limits(), max_output_bytes: 0 }, rgb.RgbLimits { ...rgb.default_limits(), max_planned_bytes: 0 }] {
     let polls = cell_new(0);
-    let result = rgb.decode(input, chroma.Filter.Nearest, cap, (): boolean => {
+    let result = rgb.decode(input, chroma.Filter.Nearest, cap, (): bool => {
       polls.set(polls.get() + 1);
       return true;
     });
@@ -158,7 +158,7 @@ function framing(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let input = fixtures.input(1);
   let shared = cell_new(input);
-  let first = match (rgb.decode(input, chroma.Filter.Bilinear, rgb.default_limits(), (): boolean => {
+  let first = match (rgb.decode(input, chroma.Filter.Bilinear, rgb.default_limits(), (): bool => {
     shared.set(shared.get().with(0, 0));
     return false;
   })) { Ok(v) => v, Err(_) => { return test.fail("callback source update"); } };
@@ -174,7 +174,7 @@ function reentry(): test.TestOutcome {
   let nested = cell_new(false);
   let entered = cell_new(false);
   let input = fixtures.input(4);
-  let result = rgb.decode(input, chroma.Filter.Nearest, rgb.default_limits(), (): boolean => {
+  let result = rgb.decode(input, chroma.Filter.Nearest, rgb.default_limits(), (): bool => {
     if (!entered.get()) {
       entered.set(true);
       nested.set(match (rgb.decode(input, chroma.Filter.Bilinear, rgb.default_limits(), never)) { Ok(v) => near(v.data, fixtures.bilinear(4), 3), Err(_) => false });
@@ -188,7 +188,7 @@ function cancellation(): test.TestOutcome {
   let input = fixtures.input(4);
   for filter in [chroma.Filter.Nearest, chroma.Filter.Bilinear] {
     let count = cell_new(0);
-    let success = rgb.decode(input, filter, rgb.default_limits(), (): boolean => {
+    let success = rgb.decode(input, filter, rgb.default_limits(), (): bool => {
       count.set(count.get() + 1);
       return false;
     });
@@ -197,7 +197,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=count.get() {
       let polls = cell_new(0);
-      let result = rgb.decode(input, filter, rgb.default_limits(), (): boolean => {
+      let result = rgb.decode(input, filter, rgb.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });
@@ -212,14 +212,14 @@ function cancellation(): test.TestOutcome {
 function wide_cancellation(): test.TestOutcome {
   let input = fixtures.input(5);
   let planning = cell_new(0);
-  if (match (rgb.inspect(input, rgb.default_limits(), (): boolean => {
+  if (match (rgb.inspect(input, rgb.default_limits(), (): bool => {
     planning.set(planning.get() + 1);
     return false;
   })) { Ok(_) => false, Err(_) => true }) {
     return test.fail("wide plan");
   }
   let raw = cell_new(0);
-  if (match (planes.decode(input, planes.default_limits(), (): boolean => {
+  if (match (planes.decode(input, planes.default_limits(), (): bool => {
     raw.set(raw.get() + 1);
     return false;
   })) { Ok(_) => false, Err(_) => true }) {
@@ -228,7 +228,7 @@ function wide_cancellation(): test.TestOutcome {
   let base = planning.get() + raw.get();
   for filter in [chroma.Filter.Nearest, chroma.Filter.Bilinear] {
     let count = cell_new(0);
-    let full = rgb.decode(input, filter, rgb.default_limits(), (): boolean => {
+    let full = rgb.decode(input, filter, rgb.default_limits(), (): bool => {
       count.set(count.get() + 1);
       return false;
     });
@@ -237,7 +237,7 @@ function wide_cancellation(): test.TestOutcome {
     }
     for stop in [base + 1, base + 2, base + 6, base + 9, base + 14, base + 17, base + 22, base + 25, base + 30, base + 33, base + 36, base + 39, count.get() - 1, count.get()] {
       let calls = cell_new(0);
-      let result = rgb.decode(input, filter, rgb.default_limits(), (): boolean => {
+      let result = rgb.decode(input, filter, rgb.default_limits(), (): bool => {
         calls.set(calls.get() + 1);
         return calls.get() == stop;
       });

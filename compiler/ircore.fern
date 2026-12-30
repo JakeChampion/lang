@@ -25,7 +25,7 @@ import "./valueclass";
 import "std/string";
 import "std/clock";
 
-pub function release_entry(r: irtables.Lowered, architecture: string, debug: boolean, entries: irtables.SigReg): ssaprepare.ReleaseEntry {
+pub function release_entry(r: irtables.Lowered, architecture: string, debug: bool, entries: irtables.SigReg): ssaprepare.ReleaseEntry {
   if (debug || !counted_release_body(r)) {
     return ssaprepare.ReleaseEntry { counted: false, unique_drop: "" };
   }
@@ -39,7 +39,7 @@ pub function release_entry(r: irtables.Lowered, architecture: string, debug: boo
   return ssaprepare.ReleaseEntry { counted: true, unique_drop: drop };
 }
 
-pub function counted_release_body(r: irtables.Lowered): boolean {
+pub function counted_release_body(r: irtables.Lowered): bool {
   let n = r.ops.len();
   if (r.n_params != 1 || n < 5 || !r.name.starts_with("__sem_release_")) {
     return false;
@@ -74,7 +74,7 @@ pub function nominal_release_drop(r: irtables.Lowered): string {
   return o[4].str;
 }
 
-function is_array_type(t: string): boolean {
+function is_array_type(t: string): bool {
   let n = t.len();
   if (n < 2) {
     return false;
@@ -82,24 +82,24 @@ function is_array_type(t: string): boolean {
   return t.ends_with("[]");
 }
 
-pub function is_task_runtime_fn(name: string): boolean {
+pub function is_task_runtime_fn(name: string): bool {
   return name.starts_with("__fern_task_");
 }
 
-pub function is_fern_helper(name: string): boolean {
+pub function is_fern_helper(name: string): bool {
   return name == "__fern_oob_abort" || name == "__fern_slice_abort" || name == "__fern_alloc_size_abort" || is_rc_helper(name)
     || is_release_helper(name)
     || is_text_helper(name) || rtbytecopy.is_helper(name);
 }
 
 // A helper name that the module defines itself is an ordinary call.
-pub function is_runtime_helper_call(name: string, s: asmcore.EmitState): boolean {
+pub function is_runtime_helper_call(name: string, s: asmcore.EmitState): bool {
   return is_fern_helper(name) && asmcore.top_level_fn(name, s) < 0;
 }
 
 // A compiled Fern helper that its callers enter with the arguments in
 // registers. It takes the arguments of its call in reverse order.
-pub function register_helper(name: string): boolean {
+pub function register_helper(name: string): bool {
   return rtbytecopy.is_helper(name) || name == "__fern_arr_concat";
 }
 
@@ -110,7 +110,7 @@ pub function helper_arg_index(name: string, nargs: i32, a: i32): i32 {
   return a;
 }
 
-function is_rc_helper(name: string): boolean {
+function is_rc_helper(name: string): bool {
   return name == "__fern_rc_inc"
     || name == "__fern_rc_dec"
     || name == "__fern_arr_share_inc"
@@ -130,13 +130,13 @@ function is_rc_helper(name: string): boolean {
     || name == "__fern_set_args";
 }
 
-function is_release_helper(name: string): boolean {
+function is_release_helper(name: string): bool {
   return name == "__fern_str_free"
     || name == "__fern_str_view_free"
     || name == "__fern_str_arr_free";
 }
 
-function is_text_helper(name: string): boolean {
+function is_text_helper(name: string): bool {
   return name == "__fern_i32_to_string"
     || name == "__fern_u32_to_string"
     || name == "__fern_i64_to_string"
@@ -148,7 +148,7 @@ function is_text_helper(name: string): boolean {
     || name == "__fern_bytes_into";
 }
 
-pub function is_c_call(name: string): boolean {
+pub function is_c_call(name: string): bool {
   if (name.len() < 9) {
     return false;
   }
@@ -228,12 +228,12 @@ pub function ir_helper_symbol(name: string): string {
   return "__fn_" + name;
 }
 
-pub function strict_ir_on(): boolean {
+pub function strict_ir_on(): bool {
   return util.debug_flag("FERN_DEBUG_STRICT_IR", "FERN_STRICT_IR");
 }
 
 // The monotonic clock when a report needs it, and 0 otherwise.
-pub function report_clock(on: boolean): i64 {
+pub function report_clock(on: bool): i64 {
   if (on) {
     return clock.monotonic_nanos();
   }
@@ -374,14 +374,14 @@ function scale_lambda_factor(lm: ast.ExprLambda): Option[ast.Expr] {
   return None;
 }
 
-function scale_is_param(e: ast.Expr, name: string): boolean {
+function scale_is_param(e: ast.Expr, name: string): bool {
   if let ast.ExprIdent(id) = e {
     return id.name == name;
   }
   return false;
 }
 
-function scale_is_f64_literal(e: ast.Expr): boolean {
+function scale_is_f64_literal(e: ast.Expr): bool {
   if let ast.ExprNumber(n) = e {
     return n.is_float;
   }
@@ -471,7 +471,7 @@ pub function eprint_ir_ineligible(): void {
 }
 
 // The host-call name of a cache or TLB op.
-pub function maintenance_op(name: string): boolean {
+pub function maintenance_op(name: string): bool {
   return name.starts_with("dev_cache_") || name.starts_with("dev_tlb_");
 }
 
@@ -514,9 +514,9 @@ pub struct Sub {
   physical_origins: physicalbody.Origins,
   rt_lower: (parser.Module) => physicalbody.Lowered,
   lifted: parser.Module,
-  has_lifted: boolean,
+  has_lifted: bool,
   records: ast.StructDecl[],
-  checked: boolean,
+  checked: bool,
   switches: asmcore.Switches,
   refused: util.Diag[],
 }
@@ -812,7 +812,7 @@ function source_digest(d: i64, source: sourcepos.SourceInfo): i64 {
   return d;
 }
 
-function digest_flags(x: boolean, y: boolean): i32 {
+function digest_flags(x: bool, y: bool): i32 {
   let v = 0;
   if (x) {
     v += 1;
@@ -874,7 +874,7 @@ pub function inline_tiny_leaves(mod: parser.Module, cache: irtables.LowerResult[
 }
 
 function cull_spliced_leaves(mod: parser.Module, cache: irtables.LowerResult[], names: string[], at: i32[]): irtables.LowerResult[] {
-  let dead: boolean[] = [];
+  let dead: bool[] = [];
   let k = 0;
   while (k < names.len()) {
     let fd = mod.funcs[at[k]];
@@ -913,7 +913,7 @@ pub function body_for_emit(name: string, r: irtables.LowerResult): irtables.Lowe
   return match (irtables.body_payload(r)) { Some(body) => body, None => { eprint("fern: error: internal: superseded body reached emission: " + name); exit(3); } };
 }
 
-function inline_leaf(fd: ast.FuncDecl, r: irtables.LowerResult): boolean {
+function inline_leaf(fd: ast.FuncDecl, r: irtables.LowerResult): bool {
   if (!r.ok || r.superseded || fd.no_inline || r.n_params > r.n_locals) {
     return false;
   }
@@ -947,10 +947,10 @@ function inline_leaf(fd: ast.FuncDecl, r: irtables.LowerResult): boolean {
   return true;
 }
 
-struct Spliced { r: irtables.LowerResult, changed: boolean, budget: i32 }
+struct Spliced { r: irtables.LowerResult, changed: bool, budget: i32 }
 
 // A direct call from `self` to a leaf of `reg`.
-function leaf_call(o: ir.Op, self: string, reg: irtables.SigReg): boolean {
+function leaf_call(o: ir.Op, self: string, reg: irtables.SigReg): bool {
   return o.kind_tag == ir.K_CALL_DIRECT && o.str != self && irtables.sig_reg_has_exact(reg, o.str);
 }
 
@@ -1095,7 +1095,7 @@ function leaf_word(o: ir.Op, captured: i32): ir.Op {
 }
 
 // A call whose result words the call_word ops after it read.
-function word_call(k: i32): boolean {
+function word_call(k: i32): bool {
   return k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT || k == ir.K_DYN_DISPATCH;
 }
 

@@ -1,4 +1,4 @@
-function apply(f: (i32) => boolean, n: i32): boolean {
+function apply(f: (i32) => bool, n: i32): bool {
   return f(n);
 }
 
@@ -77,11 +77,11 @@ function twice(f: (i32) => i32): i32 {
 }
 
 function main(): i32 {
-  function is_even(n: i32): boolean {
+  function is_even(n: i32): bool {
     if (n == 0) { return true; }
     return is_odd(n - 1);
   }
-  function is_odd(n: i32): boolean {
+  function is_odd(n: i32): bool {
     if (n == 0) { return false; }
     return is_even(n - 1);
   }

@@ -83,7 +83,7 @@ pub function (l: Learned) with_names(full: string[]): Learned {
 }
 
 // True when `key` is a word of the name of a contact.
-function (l: Learned) named(key: string): boolean {
+function (l: Learned) named(key: string): bool {
   let at = lower(l.names, key);
   return at < l.names.len() && l.names[at] == key;
 }
@@ -104,7 +104,7 @@ function lower(sorted: string[], key: string): i32 {
 }
 
 // True for a word of letters and apostrophes that starts with a letter.
-pub function is_word(word: string): boolean {
+pub function is_word(word: string): bool {
   if (word.len() == 0 || word.len() > LONGEST || word[0] == 39u8) {
     return false;
   }
@@ -204,7 +204,7 @@ pub function (l: Learned) take(before: string, word: string): Learned {
 }
 
 // True when the person typed `word` before.
-pub function (l: Learned) knows(word: string): boolean {
+pub function (l: Learned) knows(word: string): bool {
   let key = word.to_lower();
   let at = lower(l.keys, key);
   return at < l.keys.len() && l.keys[at] == key;
@@ -437,7 +437,7 @@ function started(m: Model, own r: Ranked, prefix: string, more: f32, most: i32):
 
 // True when `key` has a letter with an accent that is not of `l`: the person
 // selected it with care.
-function strange(l: language.Language, key: string): boolean {
+function strange(l: language.Language, key: string): bool {
   let letters = l.letters();
   for (_, accent) in l.slips {
     letters = letters.append(accent);

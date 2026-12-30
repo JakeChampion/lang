@@ -5,7 +5,7 @@ import "core/cmp";
 
 struct Version { major: i32, label: string }
 
-function (a: Version) eq(b: Version): boolean {
+function (a: Version) eq(b: Version): bool {
     return a.major == b.major;
 }
 impl cmp.Eq for Version {}

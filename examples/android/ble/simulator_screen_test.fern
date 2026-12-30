@@ -58,7 +58,7 @@ enum Msg { Screen(simulator_screen.Msg), Back }
 
 // The phone of the tests. `calls` has each command for the GATT server.
 // The server refuses each command when `refuse` is true.
-struct Fake { now: Cell[i64], calls: Cell[string[]], refuse: Cell[boolean] }
+struct Fake { now: Cell[i64], calls: Cell[string[]], refuse: Cell[bool] }
 
 function fake(): Fake {
   let none: string[] = [];
@@ -85,7 +85,7 @@ function update(own a: App, f: Fake, msg: Msg): App {
 }
 
 function effects(own a: App, f: Fake): App {
-  let serve = (c: simulator.Command): boolean => {
+  let serve = (c: simulator.Command): bool => {
     f.calls.set(f.calls.get().append(c.to_string()));
     return !f.refuse.get();
   };

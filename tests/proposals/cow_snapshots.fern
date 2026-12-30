@@ -24,7 +24,7 @@ function snapshot(s: Store, at: i32): (Store, i32) {
   return (next, next.layers.len() - 1);
 }
 
-function has_str(xs: string[], k: string): boolean {
+function has_str(xs: string[], k: string): bool {
   for i in 0..xs.len() {
     if (xs[i] == k) {
       return true;
@@ -314,7 +314,7 @@ function test_visible_keys_agree_with_lookup(): test.TestOutcome {
   return test.pass();
 }
 
-function bool_str(b: boolean): string {
+function bool_str(b: bool): string {
   if (b) {
     return "present";
   }

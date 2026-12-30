@@ -14,7 +14,7 @@ function stream(name: string): Result[u8[], string] {
   return Err("no vector " + name);
 }
 
-function checksum(bytes: u8[], at: i32, bit: i32): boolean {
+function checksum(bytes: u8[], at: i32, bit: i32): bool {
   if let Err(pcm.Checksum) = aac.decode(bytes.with(at, bytes[at] ^ 1u8 << bit as u8), pcm.default_limits()) {
     return true;
   }

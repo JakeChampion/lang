@@ -1,7 +1,7 @@
 import "./interpheap" as heap;
 import "std/number_parse";
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     print("heap churn check failed");
     exit(1);

@@ -3,7 +3,7 @@ import "./ssadeps";
 import "./util";
 import "core/map";
 
-pub struct Boundary { params: i32[], owned_result: boolean }
+pub struct Boundary { params: i32[], owned_result: bool }
 
 pub struct Verdict { status: i32, function_name: string, point: i32, message: string }
 

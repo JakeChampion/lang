@@ -7,7 +7,7 @@ import "std/android/launch";
 import "std/android/speech";
 import "std/log";
 
-struct App { ctx: usize, recognizer: Option[speech.Recognizer], asked: boolean, started: boolean }
+struct App { ctx: usize, recognizer: Option[speech.Recognizer], asked: bool, started: bool }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());

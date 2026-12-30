@@ -152,7 +152,7 @@ const MAX_MESSAGE: i32 = 65535;
 
 // The tokens of a pattern, and whether the initiator and the responder
 // each have a pre-message `s`.
-struct Pattern { tokens: __Token[], pre_i: boolean, pre_r: boolean }
+struct Pattern { tokens: __Token[], pre_i: bool, pre_r: bool }
 
 function __pattern(name: string): Option[Pattern] {
   return match (name) {
@@ -204,12 +204,12 @@ function __with_modifiers(tokens: __Token[], mods: string): Option[__Token[]] {
   return Some(out);
 }
 
-function __is_digit(c: u8): boolean {
+function __is_digit(c: u8): bool {
   return c >= b'0' && c <= b'9';
 }
 
 // Whether the parts of a name other than the pattern are the supported ones.
-function __supported(parts: string[]): boolean {
+function __supported(parts: string[]): bool {
   if (parts.len() != 5) {
     return false;
   }
@@ -218,7 +218,7 @@ function __supported(parts: string[]): boolean {
 }
 
 // The pattern of a name, with its modifiers, and whether the cipher is AESGCM.
-function __protocol(name: string): Result[(Pattern, boolean), NoiseError] {
+function __protocol(name: string): Result[(Pattern, bool), NoiseError] {
   let parts = name.split("_");
   if (!__supported(parts)) {
     return Err(Name(name));
@@ -242,8 +242,8 @@ function __protocol(name: string): Result[(Pattern, boolean), NoiseError] {
 @secret
 pub opaque struct Setup {
   name: string,
-  aes: boolean,
-  initiator: boolean,
+  aes: bool,
+  initiator: bool,
   pattern: Pattern,
   prologue: u8[],
   s: u8[],
@@ -252,7 +252,7 @@ pub opaque struct Setup {
   e: u8[],
 }
 
-pub function setup(name: string, initiator: boolean): Result[Setup, NoiseError] {
+pub function setup(name: string, initiator: bool): Result[Setup, NoiseError] {
   let (pattern, aes) = __protocol(name)?;
   return Ok(Setup { name: name, aes: aes, initiator: initiator, pattern: pattern, prologue: [], s: [], rs: [], psks: [], e: [] });
 }
@@ -292,12 +292,12 @@ pub function (own c: Setup) with_ephemeral(private_key: [u8]): Result[Setup, Noi
 }
 
 // Whether the initiator writes message `msg`.
-function __writer(msg: i32): boolean {
+function __writer(msg: i32): bool {
   return msg % 2 == 0;
 }
 
 // Whether this peer writes an `s` token.
-function __writes_s(tokens: [__Token], initiator: boolean): boolean {
+function __writes_s(tokens: [__Token], initiator: bool): bool {
   let msg = 0;
   for t in tokens {
     match (t) {
@@ -316,7 +316,7 @@ function __writes_s(tokens: [__Token], initiator: boolean): boolean {
 }
 
 // Refuses a key that the pattern needs and the setup does not have, or the reverse.
-function __key_use(needed: boolean, key: [u8], what: string): Result[void, NoiseError] {
+function __key_use(needed: bool, key: [u8], what: string): Result[void, NoiseError] {
   if (needed && key.len() == 0) {
     return Err(MissingKey(what));
   }
@@ -461,12 +461,12 @@ function __decrypt_and_hash(own hs: Handshake, ciphertext: [u8]): Result[(u8[], 
 <<handshake>>=
 @secret
 pub opaque struct Handshake {
-  aes: boolean,
-  initiator: boolean,
+  aes: bool,
+  initiator: bool,
   tokens: __Token[],
   at: i32,
   msg: i32,
-  psk_mode: boolean,
+  psk_mode: bool,
   ck: u8[],
   h: u8[],
   k: u8[],
@@ -481,7 +481,7 @@ pub opaque struct Handshake {
   psk_at: i32,
 }
 
-pub function (hs: Handshake) finished(): boolean {
+pub function (hs: Handshake) finished(): bool {
   return hs.at == hs.tokens.len();
 }
 
@@ -521,7 +521,7 @@ function __mix_dh(own hs: Handshake, step: __Dh): Result[Handshake, NoiseError] 
   return Ok(hs);
 }
 
-function __my_turn(hs: Handshake): boolean {
+function __my_turn(hs: Handshake): bool {
   return __writer(hs.msg) == hs.initiator;
 }
 
@@ -592,7 +592,7 @@ function __read_token(own hs: Handshake, t: __Token, message: [u8], at: i32): Re
   }
 }
 
-function __ends(t: __Token): boolean {
+function __ends(t: __Token): bool {
   return match (t) { MessageEnd => true, _ => false };
 }
 
@@ -690,9 +690,9 @@ function main(): i32 {
 const LAST_NONCE: u64 = 18446744073709551615u64;
 
 @secret
-pub opaque struct CipherState { aes: boolean, k: u8[], n: u64 }
+pub opaque struct CipherState { aes: bool, k: u8[], n: u64 }
 
-function __nonce(aes: boolean, n: u64): u8[] {
+function __nonce(aes: bool, n: u64): u8[] {
   let out = __alloc_u8(12);
   let v = n;
   let i = 0;
@@ -706,7 +706,7 @@ function __nonce(aes: boolean, n: u64): u8[] {
 }
 
 // The AEAD of the cipher, without the check of the reserved nonce.
-function __aead_seal(aes: boolean, k: [u8], n: u64, ad: [u8], plaintext: [u8]): Result[u8[], NoiseError] {
+function __aead_seal(aes: bool, k: [u8], n: u64, ad: [u8], plaintext: [u8]): Result[u8[], NoiseError] {
   let nonce = __nonce(aes, n);
   if (aes) {
     let Ok(key) = aes_gcm.key(k) else {
@@ -726,14 +726,14 @@ function __aead_seal(aes: boolean, k: [u8], n: u64, ad: [u8], plaintext: [u8]): 
   return Ok(ct);
 }
 
-function __seal(aes: boolean, k: [u8], n: u64, ad: [u8], plaintext: [u8]): Result[u8[], NoiseError] {
+function __seal(aes: bool, k: [u8], n: u64, ad: [u8], plaintext: [u8]): Result[u8[], NoiseError] {
   if (n == LAST_NONCE) {
     return Err(NonceLimit);
   }
   return __aead_seal(aes, k, n, ad, plaintext);
 }
 
-function __open(aes: boolean, k: [u8], n: u64, ad: [u8], ciphertext: [u8]): Result[u8[], NoiseError] {
+function __open(aes: bool, k: [u8], n: u64, ad: [u8], ciphertext: [u8]): Result[u8[], NoiseError] {
   if (n == LAST_NONCE) {
     return Err(NonceLimit);
   }

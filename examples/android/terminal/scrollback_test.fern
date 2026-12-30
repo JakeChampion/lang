@@ -26,7 +26,7 @@ function line(id: i32, n: i32): i32[] {
   return out;
 }
 
-function same(a: [i32], b: [i32]): boolean {
+function same(a: [i32], b: [i32]): bool {
   if (a.len() != b.len()) {
     return false;
   }

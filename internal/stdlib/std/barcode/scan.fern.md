@@ -249,7 +249,7 @@ function edge(v: [u8], i: i32, level: i32): f64 {
 // sample is dark and the sample before it is not, or the opposite. `dark`
 // is the colour of the sample before `at`. The samples from `to` are not
 // in the result.
-function changes(v: [u8], at: i32, to: i32, level: i32, dark: boolean): i32 {
+function changes(v: [u8], at: i32, to: i32, level: i32, dark: bool): i32 {
   let bits = 0;
   if (at + 16 <= to) {
     bits = simd.bitmask_u8x16(simd.lt_u8x16(simd.load_view_u8x16(v, at), simd.splat_u8x16(level as u8)));
@@ -276,7 +276,7 @@ function first_level(level: [i32]): i32 {
 
 // True when the samples before the block `first` are dark. They have one
 // colour: that of the last of them, for the level of the block.
-function dark_before(v: [u8], level: [i32], first: i32): boolean {
+function dark_before(v: [u8], level: [i32], first: i32): bool {
   return first > 0 && first < level.len() && v[first * BLOCK - 1] as i32 < level[first];
 }
 
@@ -356,7 +356,7 @@ const REACH: i32 = 12;
 
 // True when the three samples from `i`, each `step` from the next, have
 // values that are not more than `most` apart.
-function level(v: [u8], i: i32, step: i32, most: i32): boolean {
+function level(v: [u8], i: i32, step: i32, most: i32): bool {
   let a = v[i] as i32;
   let b = v[i + step] as i32;
   let c = v[i + 2 * step] as i32;
@@ -462,7 +462,7 @@ Each other line has a main axis, which is the axis that its direction is nearer 
 // x for the first two directions and the last one, and y for the others.
 const SLOPE: f64[] = [0.0, 0.41421356237309503, 1.0, 0.41421356237309503, 0.0, -0.41421356237309503, -1.0, -0.41421356237309503];
 
-function along_x(way: i32): boolean {
+function along_x(way: i32): bool {
   return way < 3 || way == 7;
 }
 
@@ -592,7 +592,7 @@ The direction with the most lines has the most accurate ends. Two lines of that 
 
 ```fern
 <<groups>>=
-function same(a: barcode.Reading, b: barcode.Reading): boolean {
+function same(a: barcode.Reading, b: barcode.Reading): bool {
   return a.text == b.text && a.kind.name() == b.kind.name();
 }
 
@@ -608,7 +608,7 @@ function text_way(h: Hit): (f64, f64) {
 // (tx, ty) is the direction of a line that reads the symbol. The tangent
 // of 24 degrees is 0.45, and the limit has room for an edge that is not
 // sharp.
-function on_bar(a: (f64, f64), b: (f64, f64), tx: f64, ty: f64): boolean {
+function on_bar(a: (f64, f64), b: (f64, f64), tx: f64, ty: f64): bool {
   let along = (b.0 - a.0) * tx + (b.1 - a.1) * ty;
   let down = (b.1 - a.1) * tx - (b.0 - a.0) * ty;
   return along.abs() <= 0.45 * down.abs() + 4.0;
@@ -616,19 +616,19 @@ function on_bar(a: (f64, f64), b: (f64, f64), tx: f64, ty: f64): boolean {
 
 // True when the ends of the hit `h` can be on the bars that the ends of
 // the hit `g` are on, as `g` gives the direction.
-function on_bars(g: Hit, h: Hit): boolean {
+function on_bars(g: Hit, h: Hit): bool {
   let (tx, ty) = text_way(g);
   return on_bar(g.from, h.from, tx, ty) && on_bar(g.to, h.to, tx, ty);
 }
 
 // True when the hit `h` reads the symbol that the hit `g` reads.
-function same_symbol(g: Hit, h: Hit): boolean {
+function same_symbol(g: Hit, h: Hit): bool {
   return same(g.reading, h.reading) && (on_bars(g, h) || on_bars(h, g));
 }
 
 // The hits that read the symbol of the hit `i`, with `i` first. `used` is
 // true for each hit that has a group.
-function members_of(hits: [Hit], i: i32, own used: boolean[]): (i32[], boolean[]) {
+function members_of(hits: [Hit], i: i32, own used: bool[]): (i32[], bool[]) {
   let members: i32[] = [i];
   used = used.with(i, true);
   let next = 0;
@@ -724,7 +724,7 @@ const NEEDED: i32 = 2;
 // of the first hit of each group.
 function grouped(hits: [Hit]): Symbol[] {
   let out: Symbol[] = [];
-  let used: boolean[] = [];
+  let used: bool[] = [];
   for _ in hits {
     used = used.append(false);
   }

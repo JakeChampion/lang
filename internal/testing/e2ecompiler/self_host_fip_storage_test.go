@@ -240,7 +240,7 @@ func (m *storageModel) state() []int64 {
 }
 
 const storageModelHelpers = `
-function matches(s: storage_core.State, v: i64[]): boolean {
+function matches(s: storage_core.State, v: i64[]): bool {
   if (s.serial!=v[0] || s.tick!=v[1] || s.outstanding as i64!=v[2] || s.cursor as i64!=v[3] || s.work as i64!=v[4] || s.transitions as i64!=v[5]
     || s.status as i64!=v[6] || s.result_slot as i64!=v[7] || s.result_ticket!=v[8] || s.result_value!=v[9]) { return false; }
   if (s.outstanding<0 || s.outstanding>s.capacity || s.work>s.batch || s.transitions>s.work) { return false; }

@@ -11,15 +11,15 @@ function built(r: Result[guard.Built, guard.BuildError]): guard.Built {
   return match (r) { Ok(value) => value, Err(error) => { print(error.message); exit(1); } };
 }
 
-function build_failed(r: Result[guard.Built, guard.BuildError], expected: string): boolean {
+function build_failed(r: Result[guard.Built, guard.BuildError], expected: string): bool {
   return match (r) { Ok(_) => false, Err(error) => error.message == expected };
 }
 
-function is_failed(r: Result[guard.Built, guard.BuildError]): boolean {
+function is_failed(r: Result[guard.Built, guard.BuildError]): bool {
   return match (r) { Ok(_) => false, Err(_) => true };
 }
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }

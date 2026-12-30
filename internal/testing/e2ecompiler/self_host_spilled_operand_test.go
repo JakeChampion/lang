@@ -53,7 +53,7 @@ const spilledOperandProg = `@noinline function bump(x: i64): i64 {
         if (g == 8i64) {
             s = s + 1i64;
         }
-        let lt: boolean = s < h;
+        let lt: bool = s < h;
         if (lt) {
             s = s + 5i64;
         }

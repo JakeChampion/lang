@@ -43,14 +43,14 @@ import "./walk";
 // (`text_eol_is_crlf` of git). `filters` holds the filter drivers by name,
 // and `filter_error` is the error and the message of git for a bad setting
 // of one.
-pub struct Options { repo: Option[refs.Repo], style: i32, algo: linediff.Options, renames: boolean, renormalize: boolean, autocrlf: boolean, autocrlf_crlf: boolean, eol_crlf: boolean, filters: Map[string, Filter], filter_error: Option[(string, string)], patch_headers: boolean, dir_renames: boolean, dir_moves: boolean, rename_limit: i64, default_driver: string, driver_error: Option[(string, string)], drivers: Map[string, Driver], verbosity: i32, abbrev: i32, attrs: attr.Attrs[] }
+pub struct Options { repo: Option[refs.Repo], style: i32, algo: linediff.Options, renames: bool, renormalize: bool, autocrlf: bool, autocrlf_crlf: bool, eol_crlf: bool, filters: Map[string, Filter], filter_error: Option[(string, string)], patch_headers: bool, dir_renames: bool, dir_moves: bool, rename_limit: i64, default_driver: string, driver_error: Option[(string, string)], drivers: Map[string, Driver], verbosity: i32, abbrev: i32, attrs: attr.Attrs[] }
 
 // A merge driver of the configuration (`merge.NAME.*`). `command` is
 // `merge.NAME.driver`, and `recursive` names the driver of an inner merge.
 pub struct Driver { command: Option[string], recursive: string }
 
 // A filter driver of the configuration (`filter.NAME.*`).
-pub struct Filter { smudge: Option[string], clean: Option[string], process: Option[string], required: boolean }
+pub struct Filter { smudge: Option[string], clean: Option[string], process: Option[string], required: bool }
 
 // The text of a gap: a part of a merge that the port does not have.
 function gap(what: string): string {
@@ -272,7 +272,7 @@ pub const BINARY_CONFLICT: i32 = 2;
 pub const DEFAULT_MARKER_SIZE: i32 = 7;
 
 // True when the content is binary for git: a NUL in its first 8000 bytes.
-function is_binary(data: u8[]): boolean {
+function is_binary(data: u8[]): bool {
   let n = data.len().min(8000);
   return __memchr_bytes(array.slice(data, 0, n), 0, 0) >= 0;
 }
@@ -281,7 +281,7 @@ function is_binary(data: u8[]): boolean {
 // driver `driver` of git: "text", "union" or "binary". `marker` is the
 // size of a conflict marker. In the merge of two merge bases (`inner`),
 // a binary file keeps the content of the base.
-pub function merge_text(o: Options, driver: string, marker: i32, inner: boolean, base: u8[], ours: u8[], theirs: u8[], l: Labels): Text {
+pub function merge_text(o: Options, driver: string, marker: i32, inner: bool, base: u8[], ours: u8[], theirs: u8[], l: Labels): Text {
   if (driver == "binary" || is_binary(base) || is_binary(ours) || is_binary(theirs)) {
     if (inner) {
       return Text { status: CLEAN, bytes: base };
@@ -299,7 +299,7 @@ pub function merge_text(o: Options, driver: string, marker: i32, inner: boolean,
 // The size of a conflict marker that the value of the attribute
 // `conflict-marker-size` gives. The second value is false for a value
 // that is not an integer (`strtol_i` of git).
-pub function marker_size(value: string): (i32, boolean) {
+pub function marker_size(value: string): (i32, bool) {
   if (value == attr.UNSPECIFIED) {
     return (DEFAULT_MARKER_SIZE, true);
   }
@@ -336,20 +336,20 @@ struct Version { mode: string, hash: string }
 // the directory of the path. `stages` and `names` hold the base and the
 // two sides. `filemask` and `dirmask` have the bit 1 for the base, 2 for
 // the first side and 4 for the second side.
-struct Info { dir: string, clean: boolean, is_null: boolean, result: Version, stages: Version[], names: string[], filemask: i32, dirmask: i32, match_mask: i32, df_conflict: boolean, path_conflict: boolean }
+struct Info { dir: string, clean: bool, is_null: bool, result: Version, stages: Version[], names: string[], filemask: i32, dirmask: i32, match_mask: i32, df_conflict: bool, path_conflict: bool }
 
 // The directories of one side that the merge can take with no walk when
 // the side has no rename (`deferred` of git), in the order of the walk,
 // each with the mask of the directory renames at its place. `targets`
 // holds the directories above the new path of a rename that the merge
 // knows, which need a walk.
-struct Deferred { dirs: string[], masks: Map[string, i32], okay: boolean, targets: Map[string, boolean] }
+struct Deferred { dirs: string[], masks: Map[string, i32], okay: bool, targets: Map[string, bool] }
 
 // The renames that the merge of three trees found, for the second time
 // that git does the merge (`cached_pairs` of git): the new path of each
 // renamed file and "" for each deleted file, the deleted files that the
 // merge does not need, and the new paths.
-struct Cache { pairs: Map[string, string], irrelevant: Map[string, boolean], targets: Map[string, boolean] }
+struct Cache { pairs: Map[string, string], irrelevant: Map[string, bool], targets: Map[string, bool] }
 
 // The attributes of a merge with `merge.renormalize`. `index_ready` and
 // `index_root` describe the temporary index of `initialize_attr_index` for
@@ -357,7 +357,7 @@ struct Cache { pairs: Map[string, string], irrelevant: Map[string, boolean], tar
 // the index shows, or "". `convert` and `merge` are the attributes that the
 // checks of `convert_attrs` and `ll_merge` read at their first use. Each
 // check keeps them until the merge of the two commits ends.
-struct Checks { index_ready: boolean, index_root: string, convert_ready: boolean, convert: attr.Attrs[], merge_ready: boolean, merge: attr.Attrs[] }
+struct Checks { index_ready: bool, index_root: string, convert_ready: bool, convert: attr.Attrs[], merge_ready: bool, merge: attr.Attrs[] }
 
 // The state of the merge of three trees. `depth` is above 0 in the merge
 // of two merge bases. `messages` holds the header lines of each path, and
@@ -368,7 +368,7 @@ struct Checks { index_ready: boolean, index_root: string, convert_ready: boolean
 // renames of each side when git does the merge of the trees again
 // (`redo`), and `dir_counts` holds the renames from the removed
 // directories of each side. `fatal` is the reason why the merge stops.
-struct State { checks: Checks, store: store.Store, o: Options, depth: i32, branch1: string, branch2: string, ancestor: string, paths: Map[string, Info], messages: Map[string, string[]], message_paths: string[], pairs: treediff.Change[][], relevant: Map[string, i32][], removed: Map[string, i32][], deferred: Deferred[], tables: i32[], cache: Cache[], mask: i32, redo: boolean, dir_counts: treediff.DirCount[][], warnings: string[], output: u8[], fatal: string }
+struct State { checks: Checks, store: store.Store, o: Options, depth: i32, branch1: string, branch2: string, ancestor: string, paths: Map[string, Info], messages: Map[string, string[]], message_paths: string[], pairs: treediff.Change[][], relevant: Map[string, i32][], removed: Map[string, i32][], deferred: Deferred[], tables: i32[], cache: Cache[], mask: i32, redo: bool, dir_counts: treediff.DirCount[][], warnings: string[], output: u8[], fatal: string }
 
 function no_version(s: store.Store): Version {
   return Version { mode: "", hash: objects.null_name(s.width) };
@@ -400,7 +400,7 @@ function kind_of(mode: string): i32 {
   };
 }
 
-function same(a: Version, b: Version): boolean {
+function same(a: Version, b: Version): bool {
   return a.mode == b.mode && a.hash == b.hash;
 }
 
@@ -532,7 +532,7 @@ function with_path(st: State, path: string, info: Info): State {
 // Adds the deleted file or the added file `path` of the side `side` to
 // the files of the search of renames (`add_pair` of git). The other side
 // changed a deleted file when `match_mask` is 0.
-function add_pair(st: State, e: Entry, path: string, side: i32, is_add: boolean, match_mask: i32): State {
+function add_pair(st: State, e: Entry, path: string, side: i32, is_add: bool, match_mask: i32): State {
   let zero = no_version(st.store).hash;
   let cache = st.cache[side];
   if (is_add) {
@@ -706,7 +706,7 @@ function handle_deferred(st_in: State): State {
   for side in 1..3 {
     let cache = st.cache[side];
     let okay = true;
-    let targets: Map[string, boolean] = Map { };
+    let targets: Map[string, bool] = Map { };
     for e in st.relevant[side].entries() {
       let (source, _) = e;
       if (cache.irrelevant.contains(source)) {
@@ -1022,7 +1022,7 @@ function encoding_checked(st: State, path: string): State {
 // The attributes of the check of `convert_attrs` (with `merge.renormalize`)
 // or of `ll_merge`. With `merge.renormalize`, git reads the attributes in
 // the checkout direction: the temporary index first, then the worktree.
-function attrs_of(st_in: State, convert: boolean): (State, attr.Attrs[]) {
+function attrs_of(st_in: State, convert: bool): (State, attr.Attrs[]) {
   if (!st_in.o.renormalize) {
     return (st_in, st_in.o.attrs);
   }
@@ -1095,7 +1095,7 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
 @derive(cmp.Eq)
 pub enum SafeCrlf { IgnoreChanges, WarnChanges, RejectChanges }
 
-pub struct CleanEol { auto_enabled: boolean, checkout_crlf: boolean, check: SafeCrlf }
+pub struct CleanEol { auto_enabled: bool, checkout_crlf: bool, check: SafeCrlf }
 
 pub function clean_eol_config(c: config.Config): Result[CleanEol, string] {
   let enabled = false;
@@ -1127,7 +1127,7 @@ pub function clean_eol_config(c: config.Config): Result[CleanEol, string] {
 }
 
 // Hash-object does not load the index before applying its clean conversions.
-pub function clean_eol(c: CleanEol, a: Map[string, string], bytes: u8[], writing: boolean): (u8[], string) {
+pub function clean_eol(c: CleanEol, a: Map[string, string], bytes: u8[], writing: bool): (u8[], string) {
   let text = crlf_action(a.get_or("text", attr.UNSPECIFIED));
   if (text == attr.UNSPECIFIED) {
     text = crlf_action(a.get_or("crlf", attr.UNSPECIFIED));
@@ -1163,7 +1163,7 @@ pub function clean_eol(c: CleanEol, a: Map[string, string], bytes: u8[], writing
 // Convert one side of Git's checkout/check-in ident round trip. A foreign
 // expansion is retained on checkout, so its closing dollar can open another
 // keyword. Check-in then contracts every expansion on a single line.
-function ident_keywords(bytes: u8[], replacement: u8[], checkout: boolean): u8[] {
+function ident_keywords(bytes: u8[], replacement: u8[], checkout: bool): u8[] {
   let out: u8[] = [];
   let copied = 0;
   let i = 0;
@@ -1211,7 +1211,7 @@ pub function clean_ident(bytes: u8[]): u8[] {
 
 // The binary test of `convert_is_binary` in git: a lone CR, a NUL, or
 // more than one control byte for each 128 printable bytes.
-function binary_text(bytes: u8[]): boolean {
+function binary_text(bytes: u8[]): bool {
   let printable = 0;
   let control = 0;
   let i = 0;
@@ -1240,7 +1240,7 @@ function binary_text(bytes: u8[]): boolean {
   return printable >> 7 < control;
 }
 
-function has_ident(how: Conversion): boolean {
+function has_ident(how: Conversion): bool {
   return how == Ident || how == TextIdent || how == AutoIdent;
 }
 
@@ -1269,7 +1269,7 @@ function filter_of(o: Options, attrs: attr.Attrs[], path: string): Option[(strin
 // How the conversion to the worktree of `path` writes the ends of lines
 // (`output_eol` of git): NO_CRLF, ALL_CRLF, or AUTO_CRLF, which changes
 // no file that is binary or that has a CR.
-function worktree_crlf(autocrlf_crlf: boolean, eol_crlf: boolean, attrs: attr.Attrs[], path: string): i32 {
+function worktree_crlf(autocrlf_crlf: bool, eol_crlf: bool, attrs: attr.Attrs[], path: string): i32 {
   if (attrs.len() > 0) {
     let a = attrs[0];
     let text = crlf_action(attr.value_of(a, path, "text"));
@@ -1305,7 +1305,7 @@ const AUTO_CRLF: i32 = 2;
 // The bytes with CRLF for each LF with no CR before it
 // (`crlf_to_worktree` of git).
 function with_crlf(bytes: u8[], how: i32): u8[] {
-  if (how == NO_CRLF || !bytes.any((b: u8): boolean => b == 10u8)) {
+  if (how == NO_CRLF || !bytes.any((b: u8): bool => b == 10u8)) {
     return bytes;
   }
   let lone_lf = false;
@@ -1331,7 +1331,7 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
   return out;
 }
 
-function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): (State, u8[]) {
+function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: bool): (State, u8[]) {
   let name = encoding.to_ascii_lower();
   if (bytes.len() == 0 || !workencoding.can_renormalize(name)) {
     return (st, bytes);
@@ -1385,7 +1385,7 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
 // The bytes from the filter driver `f` for the request `wanted` (`apply_filter`
 // of git). A driver with a `process` command uses only that command, and an
 // empty one does nothing.
-function run_driver(st: State, path: string, bytes: u8[], f: Filter, wanted: i32): (State, u8[], boolean) {
+function run_driver(st: State, path: string, bytes: u8[], f: Filter, wanted: i32): (State, u8[], bool) {
   let command = f.process.unwrap_or("");
   if (command == "") {
     return run_filter(st, path, bytes, if (f.process.is_some()) { None } else if (wanted == filterproc.CLEAN) { f.clean } else { f.smudge });
@@ -1402,7 +1402,7 @@ function run_driver(st: State, path: string, bytes: u8[], f: Filter, wanted: i32
 // the end with the status 0. Else the bytes stay as they are. The command
 // runs in the shell from the top of the worktree, and `%f` is the quoted
 // path.
-function run_filter(st: State, path: string, bytes: u8[], command: Option[string]): (State, u8[], boolean) {
+function run_filter(st: State, path: string, bytes: u8[], command: Option[string]): (State, u8[], bool) {
   let (data, ok, warnings, fatal) = filter_bytes(st.o.repo, path, bytes, command);
   return (State { ...st, warnings: st.warnings.concat(warnings), fatal: if (fatal != "") { fatal } else { st.fatal } }, data, ok);
 }
@@ -1421,7 +1421,7 @@ function filter_input(bytes: u8[]): string {
   return input.path;
 }
 
-function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], command: Option[string]): (u8[], boolean, string[], string) {
+function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], command: Option[string]): (u8[], bool, string[], string) {
   let Some(cmd) = command else {
     return (bytes, false, [], "");
   };
@@ -1525,7 +1525,7 @@ pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: s
 // A missing or failed optional command leaves the original bytes in place.
 // Both directions forward the driver's stderr before reporting a required failure.
 // `blob` is the name of the blob for a process of a checkout, or "".
-pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: string, driver: Filter, clean: boolean, blob: string): Result[u8[], string] {
+pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: string, driver: Filter, clean: bool, blob: string): Result[u8[], string] {
   let command = driver.process.unwrap_or("");
   let (result, ok, warnings, fatal) = if (command != "") {
     let a = filterproc.apply(r.filters, command, r.top, path, body, if (clean) { filterproc.CLEAN } else { filterproc.SMUDGE }, blob);
@@ -1626,7 +1626,7 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
 
 // A missing path or empty directory cannot contain a Git repository.
 // A .git file can point elsewhere, so preserve it for repository lookup.
-function missing_or_empty_dir(path: string): boolean {
+function missing_or_empty_dir(path: string): bool {
   return match (read_dir(path)) {
     Ok(names) => names.len() == 0,
     Err(_) => stat(path).is_err(),
@@ -1725,7 +1725,7 @@ enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), Bad
 
 // A reachable merge resolution changes the conflict header, but the
 // remerged tree always keeps the gitlink from the first parent.
-function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: string, patch_headers: boolean, abbrev: i32): SubmoduleHistory {
+function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: string, patch_headers: bool, abbrev: i32): SubmoduleHistory {
   if (sub.config.get("extensions.refstorage").unwrap_or("files") != "files") {
     return Unresolved;
   }
@@ -1800,7 +1800,7 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
 
 // Local alternate databases have already been searched by the object store.
 // A partial clone can still retrieve a missing object from its promisor.
-function may_fetch_objects(sub: refs.Repo): boolean {
+function may_fetch_objects(sub: refs.Repo): bool {
   if (sub.config.all("extensions.partialclone").len() > 0) {
     return true;
   }
@@ -1813,7 +1813,7 @@ function may_fetch_objects(sub: refs.Repo): boolean {
 }
 
 // Compare the commits of a checked-out submodule with their base.
-function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version, inner: boolean, patch_headers: boolean, abbrev: i32): SubmoduleHistory {
+function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version, inner: bool, patch_headers: bool, abbrev: i32): SubmoduleHistory {
   if (kind_of(base.mode) != KIND_COMMIT || a.hash.len() != 2 * sub.width) {
     return Unresolved;
   }
@@ -1888,7 +1888,7 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
 // The merge of the versions `o`, `a` and `b` of one path
 // (`handle_content_merge` of git): true for a merge with no conflict, and
 // the version of the result.
-function content_merge(st_in: State, path: string, o: Version, a: Version, b: Version, names: string[], extra_marker: i32): (State, boolean, Version) {
+function content_merge(st_in: State, path: string, o: Version, a: Version, b: Version, names: string[], extra_marker: i32): (State, bool, Version) {
   let st = st_in;
   let clean = true;
   let mode = b.mode;
@@ -2075,7 +2075,7 @@ function process_renames(st_in: State, renames: Rename[]): State {
 // The paths of one side that the directory renames of the other side
 // move to one new path, in their order, and whether the conflict of the
 // new path has its message (`collision_info` of git).
-struct Collision { sources: string[], reported: boolean }
+struct Collision { sources: string[], reported: bool }
 
 // The new place of each removed directory of each side that most of its
 // renamed files give (`get_provisional_directory_renames` of git). A
@@ -2244,9 +2244,9 @@ function move_path(st_in: State, old_path: string, new_path: string): State {
 // The deleted, the added and the renamed files of each side after the
 // search of renames. `detected` is true when a side had a search, and
 // `limited` when a side had too many files for the search.
-struct Searched { st: State, queues: treediff.Change[][], detected: boolean, limited: boolean }
+struct Searched { st: State, queues: treediff.Change[][], detected: bool, limited: bool }
 
-function side_renames_possible(st: State, side: i32): boolean {
+function side_renames_possible(st: State, side: i32): bool {
   return st.pairs[side].len() > 0 && !st.relevant[side].is_empty();
 }
 
@@ -2369,7 +2369,7 @@ function with_directory_renames(st_in: State, moves: Rename[][]): (State, Rename
 // Finds the renames of each side and applies them. The result is true
 // when git does the merge of the trees again with the renames, which the
 // state then holds (`detect_and_process_renames` of git).
-function detect_renames(st_in: State): (State, boolean) {
+function detect_renames(st_in: State): (State, bool) {
   let known = !st_in.cache[1].pairs.is_empty() || !st_in.cache[2].pairs.is_empty();
   if (!side_renames_possible(st_in, 1) && !side_renames_possible(st_in, 2) && !known || !st_in.o.renames) {
     return (st_in, false);
@@ -2395,7 +2395,7 @@ function detect_renames(st_in: State): (State, boolean) {
 // The entries of the trees that the merge writes: the entries of each
 // directory that is not complete, with the place of the first entry of
 // each directory (`directory_versions` of git).
-struct Dirs { names: string[], versions: Version[], offset_dirs: string[], offsets: i32[], last: string, started: boolean }
+struct Dirs { names: string[], versions: Version[], offset_dirs: string[], offsets: i32[], last: string, started: bool }
 
 // The order of two paths where a directory comes next to its entries:
 // each path sorts as if `/` ends it.
@@ -2710,7 +2710,7 @@ struct Merge { g: walk.Graph, st: State, made: i32 }
 // The merge of the commits `h1` and `h2`: the name of its tree
 // (`merge_ort_internal` of git). `bases` holds the merge bases when
 // `given` is true. The merge of more than one base is the base.
-function merge_recursive(m_in: Merge, bases_in: string[], given: boolean, h1: string, h2: string): (Merge, string) {
+function merge_recursive(m_in: Merge, bases_in: string[], given: bool, h1: string, h2: string): (Merge, string) {
   let m = m_in;
   let bases = bases_in;
   if (!given) {

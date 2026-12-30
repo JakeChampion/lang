@@ -19,7 +19,7 @@ function capped(count: i32, limit: string, period: string): i32 {
   return if (cores >= count as u64) { count } else if (cores == 0u64) { 1 } else { cores as i32 };
 }
 
-function hierarchy(root: string, group: string, unified: boolean, cpus: i32): i32 {
+function hierarchy(root: string, group: string, unified: bool, cpus: i32): i32 {
   let count = cpus;
   let dir = if (group == "/") { root } else { root + group };
   loop {

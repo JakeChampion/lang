@@ -63,7 +63,7 @@ struct Transform { analysis: f32[], matrix: f32[], mdct: f32[], cs: f32[], ca: f
 // `heads` holds the header and the side information of each coded frame that is not written, and `slots` the size of its main data bytes.
 // `main` holds the main data from the first byte of the first of these frames.
 // `lsf` is true for an MPEG-2 or MPEG-2.5 stream. Its frames hold one granule of each channel.
-pub opaque struct Encoder { sample_rate: i32, channels: i32, lsf: boolean, bitrate_index: i32, rate_index: i32, transform: Transform, history: f32[], offset: i32, previous: f32[], pending: f32[], remainder: i32, consumed: i64, coded: i64, audio_bytes: i64, crc: i32, heads: u8[][], slots: i32[], main: u8[] }
+pub opaque struct Encoder { sample_rate: i32, channels: i32, lsf: bool, bitrate_index: i32, rate_index: i32, transform: Transform, history: f32[], offset: i32, previous: f32[], pending: f32[], remainder: i32, consumed: i64, coded: i64, audio_bytes: i64, crc: i32, heads: u8[][], slots: i32[], main: u8[] }
 
 pub function default_options(): Options {
   return Options { bitrate: 128 };
@@ -78,16 +78,16 @@ function bitrate_index(table: [i32], bitrate: i32): i32 {
   return 0;
 }
 
-function kbps(lsf: boolean, index: i32): i32 {
+function kbps(lsf: bool, index: i32): i32 {
   return if (lsf) { LSF_BITRATES[index] } else { BITRATES[index] };
 }
 
 // The bytes of a frame are `unit * kbps / sample_rate`, plus the padding byte.
-function unit(lsf: boolean): i32 {
+function unit(lsf: bool): i32 {
   return if (lsf) { 72000 } else { 144000 };
 }
 
-function side_size(lsf: boolean, channels: i32): i32 {
+function side_size(lsf: bool, channels: i32): i32 {
   return if (lsf) { if (channels == 1) { 9 } else { 17 } } else { if (channels == 1) { 17 } else { 32 } };
 }
 
@@ -230,9 +230,9 @@ function spectrum(t: Transform, previous: [f32], base: i32, current: [f32]): f32
   return xr;
 }
 
-struct Granule { gain: i32, plan: codes.Plan, ix: i32[], negative: boolean[] }
+struct Granule { gain: i32, plan: codes.Plan, ix: i32[], negative: bool[] }
 
-function quantize(magnitude: [f32], gain: i32, own ix: i32[]): (i32[], boolean) {
+function quantize(magnitude: [f32], gain: i32, own ix: i32[]): (i32[], bool) {
   let step = (-0.1875f32 * ((gain - 210) as f32)).exp2();
   let fits = true;
   for i in 0..576 {
@@ -250,7 +250,7 @@ function quantize(magnitude: [f32], gain: i32, own ix: i32[]): (i32[], boolean) 
 // Binary search for the smallest global gain whose code fits `budget` bits.
 function granule(t: Transform, xr: [f32], budget: i32): Granule {
   let magnitude = f32_zeros(576);
-  let negative: boolean[] = [];
+  let negative: bool[] = [];
   for i in 0..576 {
     magnitude = magnitude.with(i, xr[i].abs().pow(0.75f32));
     negative = negative.append(xr[i] < 0.0f32);
@@ -273,7 +273,7 @@ function granule(t: Transform, xr: [f32], budget: i32): Granule {
 }
 
 // A scalefac_compress of zero codes no scalefactor bits. MPEG-2 has no preflag bit.
-function side(own b: codes.Bits, g: Granule, lsf: boolean): codes.Bits {
+function side(own b: codes.Bits, g: Granule, lsf: bool): codes.Bits {
   let p = g.plan;
   b = b.put(p.bits, 12).put(p.big, 9).put(g.gain, 8).put(0, if (lsf) { 9 } else { 4 }).put(0, 1);
   b = b.put(p.table0, 5).put(p.table1, 5).put(p.table2, 5).put(p.region0, 4).put(p.region1, 3);
@@ -294,7 +294,7 @@ function energy(xr: [f32]): f64 {
 
 // Mid-side coding gains when the product of the mid and side energies is less than that of left and right.
 // The encoder requires half the product, so that two uncorrelated channels of equal energy stay left and right.
-function use_midside(spectra: [f32[]]): boolean {
+function use_midside(spectra: [f32[]]): bool {
   let l = 0.0;
   let r = 0.0;
   let m = 0.0;
@@ -415,7 +415,7 @@ function frame(own e: Encoder, input: [f32], start: i32): Encoder {
 }
 
 // Write each coded frame whose main data bytes are full. `flush` fills the bytes of the other frames with zeros and writes them.
-function emit(own e: Encoder, own output: u8[], limits: pcm.Limits, flush: boolean): Result[(Encoder, u8[]), pcm.AudioError] {
+function emit(own e: Encoder, own output: u8[], limits: pcm.Limits, flush: bool): Result[(Encoder, u8[]), pcm.AudioError] {
   let at = 0;
   let main = e.main;
   let crc = e.crc;
@@ -453,7 +453,7 @@ function emit(own e: Encoder, own output: u8[], limits: pcm.Limits, flush: boole
   return Ok((Encoder { ...e, heads: heads, slots: slots, main: main, crc: crc, audio_bytes: audio_bytes }, output));
 }
 
-function valid(samples: [f32], channels: i32): boolean {
+function valid(samples: [f32], channels: i32): bool {
   if (samples.len() % channels != 0) {
     return false;
   }

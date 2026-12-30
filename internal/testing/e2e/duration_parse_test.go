@@ -4,13 +4,13 @@ import "testing"
 
 const durationParseProg = `
 import "std/format" as fmt;
-function chk(s: string, want: i64): boolean {
+function chk(s: string, want: i64): bool {
     match (fmt.parse_duration(s)) {
         Ok(v) => { return v.as_millis() == want; },
         Err(_) => { return false; },
     }
 }
-function isnone(s: string): boolean {
+function isnone(s: string): bool {
     match (fmt.parse_duration(s)) {
         Ok(v) => { return false; },
         Err(_) => { return true; },

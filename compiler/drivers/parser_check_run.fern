@@ -82,7 +82,7 @@ function check_nominal_callback_signatures(): test.TestOutcome {
 
 function check_callback_receiver_methods(): test.TestOutcome {
   let prefix = "enum Fut[T] { Ready(T), Gone } struct Host { n: i32 } enum Choice { A, B } ";
-  for receiver in ["i32", "f64", "boolean", "string", "Host", "Choice"] {
+  for receiver in ["i32", "f64", "bool", "string", "Host", "Choice"] {
     for signature in ["(i32) => Fut[T]", "(Fut[T]) => i32", "((Fut[T]) => i32) => i32"] {
       let source = prefix + "function (x: " + receiver + ") run[T](k: " + signature + "): i32 { return 1; }";
       let mod = monomorph.register_struct_method_generics(parser.parse_module(lexer.tokenize(source)));
@@ -156,7 +156,7 @@ function check_invalid_ownership_prefixes(): test.TestOutcome {
 }
 
 // Whether m records a P001 fault whose message holds text, in its own faults or in a function body.
-function has_fault(m: parser.Module, text: string): boolean {
+function has_fault(m: parser.Module, text: string): bool {
   let stmts = m.faults;
   for f in m.funcs {
     stmts = stmts.concat(f.body);
@@ -1141,7 +1141,7 @@ function check_receiver_methods(): test.TestOutcome {
     return test.fail("modRP.funcs[0].receiver_type != \"\"");
   }
 
-  let srcR0 = "function (s: Scope) is_empty(): boolean { return false; }";
+  let srcR0 = "function (s: Scope) is_empty(): bool { return false; }";
   let modR0 = parser.parse_module(lexer.tokenize(srcR0));
   if (modR0.funcs.len() != 1) {
     return test.fail("modR0.funcs.len() != 1");
@@ -2195,7 +2195,7 @@ function check_callback_returns(): test.TestOutcome {
 
 function check_generic_call_returns(): test.TestOutcome {
   let prefix = "function fixed[T](key: T, value: i64): i64 { return value; } function second[A, B](left: A, right: B): B { return right; }";
-  for fixture in [("fixed(true, 1)", "i64"), ("second(1, true)", "boolean"), ("second(1, 1.25f32)", "f32"), ("second(1, 1.25)", "f64"), ("second[boolean, i64](true, 1)", "i64")] {
+  for fixture in [("fixed(true, 1)", "i64"), ("second(1, true)", "bool"), ("second(1, 1.25f32)", "f32"), ("second(1, 1.25)", "f64"), ("second[bool, i64](true, 1)", "i64")] {
     let source = prefix + " function run(): " + fixture.1 + " { return " + fixture.0 + "; }";
     let mod = parser.parse_module(lexer.tokenize(source));
     if (mod.funcs.len() != 3) {
@@ -2214,7 +2214,7 @@ function check_generic_result_substitution(): test.TestOutcome {
   let prefix = "function wrap[T](value: T): Option[T] { return Some(value); }"
     + " function first[T](xs: T[]): T { return xs[0]; }"
     + " function both[A, B](a: A, b: B): (B, A) { return (b, a); }";
-  for fixture in [("wrap(true)", "Option[boolean]"), ("first([true])", "boolean"), ("first([[true]])", "boolean[]"), ("both(1, true)", "(boolean, i32)")] {
+  for fixture in [("wrap(true)", "Option[bool]"), ("first([true])", "bool"), ("first([[true]])", "bool[]"), ("both(1, true)", "(bool, i32)")] {
     let source = prefix + " function run(): " + fixture.1 + " { return " + fixture.0 + "; }";
     let mod = parser.parse_module(lexer.tokenize(source));
     if (mod.funcs.len() != 4) {

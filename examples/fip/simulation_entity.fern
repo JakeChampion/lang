@@ -11,7 +11,7 @@ pub struct Entity {
   mode: i32,
 }
 
-pub function initial(index: i32, count: i32, clustered: boolean): Entity {
+pub function initial(index: i32, count: i32, clustered: bool): Entity {
   let x = if (clustered) { index % 8 } else { index * 73 % 4096 };
   let y = if (clustered) { index / 8 % 8 } else { index * 151 % 4096 };
   let target = if (index % 3 != 0) { (index + 1) % count } else { -1 };

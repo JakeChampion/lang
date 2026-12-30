@@ -71,7 +71,7 @@ function (p: Phone) did(call: string): void {
 
 function tags_device(p: Phone): tag.Device {
   return tag.Device {
-    listen: (): boolean => {
+    listen: (): bool => {
       p.did("listen");
       return true;
     },
@@ -80,20 +80,20 @@ function tags_device(p: Phone): tag.Device {
       p.did("link");
       return Some(link_to(t));
     },
-    wait: (l: tag.Link, ms: i32): boolean => {
+    wait: (l: tag.Link, ms: i32): bool => {
       p.did("wait " + ms.to_string());
       return true;
     },
-    send: (l: tag.Link, bytes: u8[]): boolean => {
+    send: (l: tag.Link, bytes: u8[]): bool => {
       p.commands.set(p.commands.get().append(bytes));
       return true;
     },
-    write: (l: tag.Link, bytes: u8[]): boolean => {
+    write: (l: tag.Link, bytes: u8[]): bool => {
       p.did("write");
       p.commands.set(p.commands.get().append(bytes));
       return true;
     },
-    lock: (l: tag.Link): boolean => {
+    lock: (l: tag.Link): bool => {
       p.did("lock");
       return true;
     },
@@ -104,7 +104,7 @@ function tags_device(p: Phone): tag.Device {
 
 function device(p: Phone): wallet.Device {
   return wallet.Device {
-    respond: (to: hce.Card, bytes: u8[]): boolean => {
+    respond: (to: hce.Card, bytes: u8[]): bool => {
       p.sent.set(p.sent.get().append(wallet.Answer { to: to, bytes: bytes }));
       return true;
     },

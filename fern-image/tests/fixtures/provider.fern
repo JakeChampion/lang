@@ -26,7 +26,7 @@ pub function image(width: i32, height: i32, format: pixels.Format): Result[pixel
 }
 
 pub function spec(width: i32, height: i32, format: pixels.Format, access: pipeline.SourceAccess, mode: i32, bytes: u8[], counts: Counters): pipeline.ProviderSpec {
-  let open = (cancelled: () => boolean): Result[pipeline.RowProvider, pipeline.PipelineError] => {
+  let open = (cancelled: () => bool): Result[pipeline.RowProvider, pipeline.PipelineError] => {
     if (cancelled()) {
       return Err(pipeline.Cancelled);
     }
@@ -35,7 +35,7 @@ pub function spec(width: i32, height: i32, format: pixels.Format, access: pipeli
       return Err(pipeline.ProviderFailure(args()[0] + ": open failure"));
     }
     let last = cell_new(-1);
-    let read = (y: i32, cancel: () => boolean): Result[pipeline.SourceRow, pipeline.PipelineError] => {
+    let read = (y: i32, cancel: () => bool): Result[pipeline.SourceRow, pipeline.PipelineError] => {
       if (cancel()) {
         return Err(pipeline.Cancelled);
       }

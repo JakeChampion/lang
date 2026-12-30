@@ -6,7 +6,7 @@ import "testing"
 // the composite that holds it. A later use of that value adds no diagnostic
 // (#20840, #20841).
 func TestSelfHostCheckFaultedPartAgreesWithGo(t *testing.T) {
-	before := "function f(x: Undef, c: boolean, o: Option[i32], y: i32): i32 {\n  "
+	before := "function f(x: Undef, c: bool, o: Option[i32], y: i32): i32 {\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\nfunction main(): i32 {\n  return 0;\n}\n", []string{
 		// A value of a type with an E064.
 		"let p = [x, 1]; let q: string = p;",

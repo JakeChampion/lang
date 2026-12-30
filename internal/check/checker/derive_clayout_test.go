@@ -63,7 +63,7 @@ function next(p: usize, n: i32): i64 {
 	}
 	bad := []struct{ src, want string }{
 		{"@derive(CLayout) struct S { a: string }", "field a has type string, which has no C form"},
-		{"@derive(CLayout) struct S { a: boolean }", "field a has type boolean, which has no C form"},
+		{"@derive(CLayout) struct S { a: bool }", "field a has type bool, which has no C form"},
 		{"@derive(CLayout) struct S[T] { a: T }", "a struct with a C layout has no type parameters"},
 		{"@derive(CLayout) enum S { A(i32) }", "only a struct has a C layout"},
 		{"@derive(CLayout) struct S { a: i32 }\nfunction f(): i32 { return S.c_load(0 as usize).a; }", `unsafe function "c_load" is called outside an unsafe block`},

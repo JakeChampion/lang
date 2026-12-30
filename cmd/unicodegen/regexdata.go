@@ -527,7 +527,7 @@ func regexData(b *strings.Builder) int {
 
 const regexFunctions = `// _prop_kept says whether a byte of a name counts: not a space, an
 // underscore, a hyphen or a byte outside ASCII.
-function _prop_kept(c: i32): boolean {
+function _prop_kept(c: i32): bool {
     return c != 32 && c != 95 && c != 45 && c < 128;
 }
 
@@ -574,7 +574,7 @@ function _prop_index(key: string): (i32, i32) {
     return (-1, 0);
 }
 
-function _same_at(t: string, at: i32, key: string): boolean {
+function _same_at(t: string, at: i32, key: string): bool {
     for k in 0..key.len() {
         if (t[at + k] != key[k]) { return false; }
     }

@@ -8,7 +8,7 @@ import "../packages/codecs/icc/envelope";
 import "../packages/codecs/icc/tag_data";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -25,7 +25,7 @@ function run(data: matrix_model.ForwardData, r: i32, g: i32, b: i32): Result[srg
   return srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: r as u8, g: g as u8, b: b as u8 }, matrix_trc_eval.default_limits(), never);
 }
 
-function bytes(result: Result[srgb_destination.Srgb8, srgb_transform.TransformError], r: i32, g: i32, b: i32): boolean {
+function bytes(result: Result[srgb_destination.Srgb8, srgb_transform.TransformError], r: i32, g: i32, b: i32): bool {
   return match (result) { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false };
 }
 
@@ -86,7 +86,7 @@ function admission(): test.TestOutcome {
     (matrix_model.ForwardData { ...data, matrix: [] }, matrix_trc_eval.default_limits(), matrix_trc_eval.EvalError.Shape),
   ] {
     let polls = cell_new(0);
-    let result = srgb_transform.transform(model, srgb_transform.DeviceRgb8 { r: 128, g: 128, b: 128 }, limits, (): boolean => {
+    let result = srgb_transform.transform(model, srgb_transform.DeviceRgb8 { r: 128, g: 128, b: 128 }, limits, (): bool => {
       polls.set(polls.get() + 1);
       return false;
     });
@@ -108,7 +108,7 @@ function destination_domain(): test.TestOutcome {
   }
   let outside = linear(original, [131073, 0, 0, 0, 65536, 0, 0, 0, 65536]);
   let polls = cell_new(0);
-  let result = srgb_transform.transform(outside, srgb_transform.DeviceRgb8 { r: 255, g: 0, b: 0 }, matrix_trc_eval.default_limits(), (): boolean => {
+  let result = srgb_transform.transform(outside, srgb_transform.DeviceRgb8 { r: 255, g: 0, b: 0 }, matrix_trc_eval.default_limits(), (): bool => {
     polls.set(polls.get() + 1);
     return false;
   });
@@ -125,7 +125,7 @@ function cancellation(): test.TestOutcome {
   let data = linear(original, srgb_destination.matrix());
   for stop in 1..14 {
     let polls = cell_new(0);
-    let result = srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: 64, g: 128, b: 192 }, matrix_trc_eval.default_limits(), (): boolean => {
+    let result = srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: 64, g: 128, b: 192 }, matrix_trc_eval.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });

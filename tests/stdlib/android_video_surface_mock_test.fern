@@ -69,11 +69,11 @@ function pending(): Result[player.Player, frame.VideoError] {
   return Ok(p);
 }
 
-function idle(event: player.Event): boolean {
+function idle(event: player.Event): bool {
   return match (event) { player.Idle => true, _ => false };
 }
 
-function failure(event: player.Event, error: frame.VideoError): boolean {
+function failure(event: player.Event, error: frame.VideoError): bool {
   return match (event) { player.Failure(value) => value == error, _ => false };
 }
 
@@ -105,7 +105,7 @@ function renders(own p: player.Player, code: i32): i32 {
   return finish(result.player, code + 1);
 }
 
-function switched(result: player.Tick, before: i64[]): boolean {
+function switched(result: player.Tick, before: i64[]): bool {
   return idle(result.event) && snapshot(result.player) == before && result.player.window == 456 as usize && current_window() == 456 as usize;
 }
 
@@ -156,7 +156,7 @@ function recovery(): i32 {
   return finish(recovered.player, 304);
 }
 
-function retained_failure(result: player.Tick): boolean {
+function retained_failure(result: player.Tick): bool {
   return failure(result.event, frame.Platform) && result.player.failed && result.player.window == 123 as usize && current_window() == 123 as usize;
 }
 

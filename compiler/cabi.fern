@@ -12,7 +12,7 @@ import "core/cmp";
 
 // A struct with the layout of C: the type and the offset of each field, and
 // the size in bytes. `ok` is false for a type that is not such a struct.
-pub struct Agg { ok: boolean, types: string[], offs: i32[], size: i32 }
+pub struct Agg { ok: bool, types: string[], offs: i32[], size: i32 }
 
 // IntPiece is 8 bytes for an integer register, F64Piece is 8 bytes for a
 // vector register, and F32Piece is 4 bytes for a vector register.
@@ -23,7 +23,7 @@ enum Piece { IntPiece, F64Piece, F32Piece }
 // registers. Each other struct is a list of pieces, and piece `i` holds the
 // bytes at `offs[i]`. `regs[i]` is the place of the piece among the
 // registers of its kind.
-struct Passing { memory: boolean, kinds: Piece[], offs: i32[], regs: i32[] }
+struct Passing { memory: bool, kinds: Piece[], offs: i32[], regs: i32[] }
 
 // The stack words that __c_callv copies.
 const STACK_WORDS: i32 = 8;
@@ -31,19 +31,19 @@ const STACK_WORDS: i32 = 8;
 // The result kind of __c_callv that keeps every result register.
 const KIND_STRUCT: string = "3";
 
-pub function is_int(t: string): boolean {
+pub function is_int(t: string): bool {
   return util.has_str(["usize", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"], t);
 }
 
-pub function is_float(t: string): boolean {
+pub function is_float(t: string): bool {
   return t == "f32" || t == "f64";
 }
 
-function is_scalar(t: string): boolean {
+function is_scalar(t: string): bool {
   return is_int(t) || is_float(t);
 }
 
-function derives_clayout(sd: ast.StructDecl): boolean {
+function derives_clayout(sd: ast.StructDecl): bool {
   for d in sd.derives {
     if (parser.derive_simple_name(d) == "CLayout") {
       return true;
@@ -78,7 +78,7 @@ function words(a: Agg): i32 {
 }
 
 // True when each field that has a byte in the 8 bytes at `at` is a float.
-function all_float(a: Agg, at: i32): boolean {
+function all_float(a: Agg, at: i32): bool {
   for i in 0..a.types.len() {
     if (a.offs[i] >= at && a.offs[i] < at + 8 && !is_float(a.types[i])) {
       return false;
@@ -114,7 +114,7 @@ function passing_sysv(a: Agg): Passing {
 }
 
 // AAPCS64: a struct of one to four floats of one type is homogeneous.
-function homogeneous(a: Agg): boolean {
+function homogeneous(a: Agg): bool {
   if (a.types.len() > 4 || !is_float(a.types[0])) {
     return false;
   }
@@ -156,7 +156,7 @@ function passing_aapcs(a: Agg): Passing {
   return Passing { memory: false, kinds: kinds, offs: offs, regs: regs };
 }
 
-function passing(a: Agg, arm64: boolean): Passing {
+function passing(a: Agg, arm64: bool): Passing {
   if (arm64) {
     return passing_aapcs(a);
   }
@@ -177,7 +177,7 @@ function int_pieces(p: Passing): i32 {
 // vector argument registers in use, and `nb` the stack bytes. `pre` makes
 // the copies of the struct arguments, `stores` fills the blocks of
 // __c_callv, and `post` frees the copies.
-struct Call { arm64: boolean, apple: boolean, ni: i32, nf: i32, nb: i32, pre: string, stores: string, post: string }
+struct Call { arm64: bool, apple: bool, ni: i32, nf: i32, nb: i32, pre: string, stores: string, post: string }
 
 function int_regs(c: Call): i32 {
   if (c.arm64) {
@@ -196,7 +196,7 @@ function store(block: string, off: i32, value: string): string {
 
 // The size in bytes of scalar type `t`.
 pub function scalar_size(t: string): i32 {
-  if (t == "i8" || t == "u8" || t == "boolean") {
+  if (t == "i8" || t == "u8" || t == "bool") {
     return 1;
   }
   if (t == "i16" || t == "u16") {
@@ -268,7 +268,7 @@ function pieces_to_regs(c: Call, p: Passing, copy: string): Call {
 
 // The Apple ABI puts each float of a homogeneous struct on the stack as it
 // puts a float argument, so an f32 takes 4 bytes.
-function packed_floats(a: Agg, arm64: boolean, apple: boolean): boolean {
+function packed_floats(a: Agg, arm64: bool, apple: bool): bool {
   return arm64 && apple && homogeneous(a) && a.types[0] == "f32";
 }
 
@@ -408,7 +408,7 @@ function build(f: ast.FuncDecl, structs: ast.StructDecl[], target: string): Buil
 }
 
 // True when `f` has a struct parameter or a struct result.
-pub function has_struct(f: ast.FuncDecl): boolean {
+pub function has_struct(f: ast.FuncDecl): bool {
   for p in f.params {
     if (!is_scalar(p.type_name)) {
       return true;
@@ -452,7 +452,7 @@ pub const FRAME_BYTES: i32 = 144;
 
 // The reads of the arguments from a register frame. `ni`, `nf` and `nb` count
 // as in Call. `lines` makes a parameter `__p` of each argument.
-struct Take { arm64: boolean, apple: boolean, ni: i32, nf: i32, nb: i32, lines: string }
+struct Take { arm64: bool, apple: bool, ni: i32, nf: i32, nb: i32, lines: string }
 
 function frame_at(off: i32): string {
   return "__frame + " + num(off) + " as usize";
@@ -480,7 +480,7 @@ function take_stack(t: Take, size: i32): (string, Take) {
 }
 
 // The bits of the next integer argument, or float argument, as an i64.
-function take_scalar(t: Take, float: boolean, size: i32): (string, Take) {
+function take_scalar(t: Take, float: bool, size: i32): (string, Take) {
   if (float && t.nf < 8) {
     return ("__load_i64(" + frame_at(64 + 8 * t.nf) + ")", Take { ...t, nf: t.nf + 1 });
   }
@@ -545,7 +545,7 @@ function store_piece(p: Passing, i: i32, to: string, bits: string): string {
 // The statements that give `call`, a call of a function that returns `ret`,
 // to the caller: in the result registers of the frame, or at `__hidden`, the
 // address that the caller gave for a struct in memory.
-function frame_result(call: string, ret: string, structs: ast.StructDecl[], arm64: boolean): string {
+function frame_result(call: string, ret: string, structs: ast.StructDecl[], arm64: bool): string {
   if (ret == "" || ret == "void") {
     return "    " + call + ";\n";
   }
@@ -609,7 +609,7 @@ pub function entry_refusal(f: ast.FuncDecl, structs: ast.StructDecl[]): string {
 
 // Why `f` cannot be a C import, or "". `sized` is false where the target has
 // no C convention, and then the stack limit is not checked.
-pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: boolean, target: string): string {
+pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: bool, target: string): string {
   let fixed = f.import_form.fixed;
   if (fixed > f.params.len()) {
     return "variadic(" + num(fixed) + ") needs " + num(fixed) + " parameters before the variadic ones (it has " + num(f.params.len()) + ")";

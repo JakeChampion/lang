@@ -8,7 +8,7 @@ struct Context {
   args: ast.Expr[],
   bindings: ast.TypedBinding[],
   injected: string[],
-  blocked: boolean,
+  blocked: bool,
   value: Option[ast.Expr],
 }
 
@@ -107,7 +107,7 @@ function lambda(lm: ast.ExprLambda, ctx: Context): ast.Expr {
   return ast.ExprLambda(ast.ExprLambda { ...rewritten, captures: caps });
 }
 
-function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, boolean) {
+function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, bool) {
   if (ctx.blocked) {
     return (e, ctx, true);
   }
@@ -145,7 +145,7 @@ function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, boolean) {
   }
 }
 
-function stmt_at(st: ast.Stmt, ctx: Context): (ast.Stmt, Context, boolean) {
+function stmt_at(st: ast.Stmt, ctx: Context): (ast.Stmt, Context, bool) {
   if (ctx.blocked) {
     return (st, ctx, true);
   }

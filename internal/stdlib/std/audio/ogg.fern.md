@@ -34,9 +34,9 @@ pub struct Page {
   serial: u32,
   sequence: u32,
   granule: i64,
-  continued: boolean,
-  bos: boolean,
-  eos: boolean,
+  continued: bool,
+  bos: bool,
+  eos: bool,
   offset: i64,
   packets: Packet[],
 }
@@ -45,7 +45,7 @@ pub struct Stream {
   serial: u32,
   next_sequence: u32,
   partial: u8[],
-  incomplete: boolean,
+  incomplete: bool,
   offset: i64,
   page_offset: i64,
 }

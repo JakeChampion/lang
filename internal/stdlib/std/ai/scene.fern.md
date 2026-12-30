@@ -470,7 +470,7 @@ function (m: Model) merged(g: Merger, x: [f32], width: i32): Result[f32[], pictu
 }
 
 // The picture `p` has groups of squares only, with all its pixels.
-function (c: Config) divides(p: picture.Shaped): boolean {
+function (c: Config) divides(p: picture.Shaped): bool {
   let unit = c.patch * c.group;
   return p.width >= unit && p.height >= unit && p.width % unit == 0 && p.height % unit == 0 && p.rgb.len() == p.width * p.height * 3;
 }

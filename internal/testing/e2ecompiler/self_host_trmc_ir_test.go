@@ -50,7 +50,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(i, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let ys: List = inc_all(build(50)); if (sum(ys) != 1275) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-value", 0)
 
@@ -62,7 +62,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let ys: List = inc_all(build(300000)); if (sum(ys) != 600000) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-deep-stack", 0)
 
@@ -73,7 +73,7 @@ function tag_all(xs: SList): SList {
         SNil => { return SNil; },
     }
 }
-function len_all(l: SList): i32 { let acc: i32 = 0; let cur: SList = l; let go: boolean = true; while (go) { match (cur) { SCons(h, t) => { acc = acc + h.len(); cur = t; }, SNil => { go = false; } } } return acc; }
+function len_all(l: SList): i32 { let acc: i32 = 0; let cur: SList = l; let go: bool = true; while (go) { match (cur) { SCons(h, t) => { acc = acc + h.len(); cur = t; }, SNil => { go = false; } } } return acc; }
 function main(): i32 { let xs: SList = SCons("ab", SCons("cde", SNil)); let ys: SList = tag_all(xs); if (len_all(ys) != 7) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-string-head", 0)
 
@@ -101,7 +101,7 @@ function main(): i32 { let t: Tree = Node(Leaf(1), Node(Leaf(2), Leaf(3))); let 
         Nil => { return Nil; },
     }
 }
-function score(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Wrap(t) => { acc = acc + 100; cur = t; }, Nil => { go = false; } } } return acc; }
+function score(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Wrap(t) => { acc = acc + 100; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let xs: List = Cons(1, Wrap(Cons(2, Nil))); if (score(step(xs)) != 105) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-mixed-hole-pos", 0)
 	if n := countSelfCalls(asm, "step"); n != 1 {
@@ -116,7 +116,7 @@ function main(): i32 { let xs: List = Cons(1, Wrap(Cons(2, Nil))); if (score(ste
         Nil => { return Nil; },
     }
 }
-function score(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function score(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let xs: List = Cons(1, Cons(0, Cons(3, Nil))); if (score(step(xs)) != 6) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-guarded-arm", 0)
 	if n := countSelfCalls(asm, "step"); n != 1 {
@@ -131,7 +131,7 @@ function main(): i32 { let xs: List = Cons(1, Cons(0, Cons(3, Nil))); if (score(
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(i, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { if (sum(step(build(50))) != 1275) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-multi-statement-arm", 0)
 	if n := countSelfCalls(asm, "step"); n != 1 {
@@ -148,7 +148,7 @@ function main(): i32 { if (sum(step(build(50))) != 1275) { return 1; } return __
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(i, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { if (sum(take(build(6), 3)) != 15) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-setup-statements", 0)
 	if n := countSelfCalls(asm, "take"); n != 1 {
@@ -162,7 +162,7 @@ function main(): i32 { if (sum(take(build(6), 3)) != 15) { return 1; } return __
         _ => { return Nil; },
     }
 }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let xs: List = Cons(3, Cons(0, Cons(4, Nil))); if (sum(stop_at_zero(xs)) != 3) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-wildcard-and-inner-guard", 0)
 	if n := countSelfCalls(asm, "stop_at_zero"); n != 1 {
@@ -177,7 +177,7 @@ function main(): i32 { let xs: List = Cons(3, Cons(0, Cons(4, Nil))); if (sum(st
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; let s: i32 = 1; while (i < n) { acc = Cons(i * s, acc); s = 0 - s; i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { if (sum(drop_neg(build(6))) != 6) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-branch-tail-self-call", 0)
 	if n := countSelfCalls(asm, "drop_neg"); n != 1 {
@@ -191,7 +191,7 @@ function drop_neg(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { if (sum(drop_neg(build(200000))) != 400000) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-branch-tail-deep", 0)
 
@@ -204,7 +204,7 @@ enum Rev { Node(Rev, i32), End }
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(i, acc); i = i + 1; } return acc; }
-function sum_rev(r: Rev): i32 { let acc: i32 = 0; let cur: Rev = r; let go: boolean = true; while (go) { match (cur) { Node(nx, v) => { acc = acc + v; cur = nx; }, End => { go = false; } } } return acc; }
+function sum_rev(r: Rev): i32 { let acc: i32 = 0; let cur: Rev = r; let go: bool = true; while (go) { match (cur) { Node(nx, v) => { acc = acc + v; cur = nx; }, End => { go = false; } } } return acc; }
 function main(): i32 { if (sum_rev(to_rev(build(6))) != 21) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-hole-first-payload", 0)
 	if n := countSelfCalls(asm, "to_rev"); n != 1 {
@@ -222,7 +222,7 @@ function step(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(10, Neg(10, acc)); i = i + 1; } return acc; }
-function score(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Neg(h, t) => { acc = acc - h; cur = t; }, Nil => { go = false; } } } return acc; }
+function score(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Neg(h, t) => { acc = acc - h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let ys: List = step(build(%d)); if (score(ys) != %d) { return 1; } return __rc_underflow_count(); }`, n, want)
 }
 
@@ -236,7 +236,7 @@ function step(xs: L): L {
         Nil => { return Nil; },
     }
 }
-function score(l: L): i32 { let acc: i32 = 0; let cur: L = l; let go: boolean = true; while (go) { match (cur) { A(h, t) => { acc = acc + h; cur = t; }, Z(h, t) => { acc = acc - h; cur = t; }, B(t) => { acc = acc + 1000; cur = t; }, Nil => { go = false; } } } return acc; }
+function score(l: L): i32 { let acc: i32 = 0; let cur: L = l; let go: bool = true; while (go) { match (cur) { A(h, t) => { acc = acc + h; cur = t; }, Z(h, t) => { acc = acc - h; cur = t; }, B(t) => { acc = acc + 1000; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let xs: L = A(1, Z(5, B(A(3, Nil)))); if (score(step(xs)) != 9) { return 1; } return __rc_underflow_count(); }`
 }
 
@@ -266,7 +266,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(i, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let ys: List = inc_all(build(50)); if (sum(ys) != 1275) { return 1; } return __rc_underflow_count(); }`, 0},
 		{"trmc-deep-stack-wasm", `enum List { Cons(i32, List), Nil }
 function inc_all(xs: List): List {
@@ -276,7 +276,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let ys: List = inc_all(build(200000)); if (sum(ys) != 400000) { return 1; } return __rc_underflow_count(); }`, 0},
 		{"trmc-mixed-ctor-wasm", mixedCtorProg(3, 6), 0},
 		{"trmc-mixed-ctor-deep-wasm", mixedCtorProg(100000, 200000), 0},
@@ -340,7 +340,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 { let ys: List = inc_all(build(200000)); if (sum(ys) != 400000) { return 1; } return __rc_underflow_count(); }`,
 		"trmc-deep-stack-arm64", 0)
 }

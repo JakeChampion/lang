@@ -8,10 +8,10 @@ import (
 const nestedExhaustiveDecls = `enum Color { Red, Black }
 enum Shade { Light, Mid, Dark }
 enum Tree { Node(Color, Tree, i32, Tree), Leaf }
-enum Swatch { Patch(Shade, boolean), Blank }
+enum Swatch { Patch(Shade, bool), Blank }
 enum Pair { Two((Color, Color)), Zero }
-struct Lamp { on: boolean, level: i32 }
-struct Pair2 { x: boolean, y: boolean }
+struct Lamp { on: bool, level: i32 }
+struct Pair2 { x: bool, y: bool }
 `
 
 func TestNestedPatternExhaustiveness(t *testing.T) {
@@ -32,7 +32,7 @@ func TestNestedPatternExhaustiveness(t *testing.T) {
     Blank => { return 4; }
   }
 }`,
-		"boolean literals together": `function f(s: Swatch): i32 {
+		"bool literals together": `function f(s: Swatch): i32 {
   match (s) {
     Patch(_, true) => { return 1; },
     Patch(_, false) => { return 2; },
@@ -61,7 +61,7 @@ func TestNestedPatternExhaustiveness(t *testing.T) {
     (Black(), Black()) => { return 3; }
   }
 }`,
-		"a struct field's boolean literals": `function f(l: Lamp): i32 {
+		"a struct field's bool literals": `function f(l: Lamp): i32 {
   match (l) {
     Lamp { on: true, level } => { return level; },
     Lamp { on: false, level } => { return 0; }

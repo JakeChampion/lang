@@ -53,16 +53,16 @@ function main(): i32 {
   if (grown.len() != 6400 || grown[6399] != 189) { return 4; }
   return 0;
 }`},
-	{"boolean", "cat_flags", `@noinline function cat_flags(own a: boolean[], b: [boolean], lo: i32, hi: i32): boolean[] {
+	{"bool", "cat_flags", `@noinline function cat_flags(own a: bool[], b: [bool], lo: i32, hi: i32): bool[] {
   for i in lo..hi { a = a.append(b[i]); }
   return a;
 }
 function main(): i32 {
-  let src: boolean[] = [];
+  let src: bool[] = [];
   for k in 0..args().len() + 63 { src = src.append(k % 3 == 0); }
   let out = cat_flags([false], src, 1, 40);
   if (out.len() != 40 || out[0] || out[1] || !out[3] || !out[39]) { return 1; }
-  let grown: boolean[] = [];
+  let grown: bool[] = [];
   for k in 0..50 { grown = cat_flags(grown, src, 0, 64); }
   if (grown.len() != 3200 || grown[3198] || !grown[3199]) { return 2; }
   return 0;

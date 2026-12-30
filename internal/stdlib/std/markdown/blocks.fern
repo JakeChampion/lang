@@ -124,7 +124,7 @@ pub function (d: Doc) kind(r: i32): i32 {
   return (d.log[r * 2] & 15i64) as i32;
 }
 
-pub function (d: Doc) has_flag(r: i32, flag: i32): boolean {
+pub function (d: Doc) has_flag(r: i32, flag: i32): bool {
   return (d.log[r * 2] & flag as i64) != 0i64;
 }
 
@@ -178,7 +178,7 @@ function span(from: i32, to: i32): i64 {
 // line that the parser reads, and `ls` is where it starts in the source.
 // `cur` is its length, and `prev` is the length of the line before it. `end`
 // is true after the last line.
-struct Kept { refs: Map[string, refs.Ref], on: boolean, tables: boolean, line: i32, ls: i32, cur: i32, prev: i32, end: boolean }
+struct Kept { refs: Map[string, refs.Ref], on: bool, tables: bool, line: i32, ls: i32, cur: i32, prev: i32, end: bool }
 
 // `pos` holds the positions of the records, as Doc does.
 struct P { log: i64[], segs: i64[], nseg: i32, st: i32[], depth: i32, pos: i32[], kept: Kept }
@@ -199,12 +199,12 @@ function skind(p: P, d: i32): i32 {
 }
 
 @inline
-function has_flag(p: P, d: i32, flag: i32): boolean {
+function has_flag(p: P, d: i32, flag: i32): bool {
   return (p.st[d * SS + S_FLAGS] & flag) != 0;
 }
 
 @inline
-function set_flag(p: P, d: i32, flag: i32, on: boolean): P {
+function set_flag(p: P, d: i32, flag: i32, on: bool): P {
   let f = sget(p, d, S_FLAGS);
   if (on == ((f & flag) != 0)) {
     return p;
@@ -226,11 +226,11 @@ function at(src: u8[], le: i32, i: i32): i32 {
 }
 
 @inline
-function is_space_or_tab(c: i32): boolean {
+function is_space_or_tab(c: i32): bool {
   return c == 32 || c == 9;
 }
 
-function can_contain(parent: i32, child: i32): boolean {
+function can_contain(parent: i32, child: i32): bool {
   if (parent == DOCUMENT || parent == QUOTE || parent == ITEM) {
     return child != ITEM;
   }
@@ -238,7 +238,7 @@ function can_contain(parent: i32, child: i32): boolean {
 }
 
 @inline
-function accepts_lines(k: i32): boolean {
+function accepts_lines(k: i32): bool {
   return k == PARAGRAPH || k == HEADING || k == CODE || k == HTML;
 }
 
@@ -264,7 +264,7 @@ function first_nonspace(src: u8[], le: i32, off: i32, col: i32): (i32, i32) {
 // The cursor `off`, `col` and `partial` moved on by `count` bytes, or by
 // `count` columns when `columns` is true. A tab that is wider than the
 // columns that are left is used only in part, and then `partial` is true.
-function advance(src: u8[], le: i32, off0: i32, col0: i32, partial0: boolean, count: i32, columns: boolean): (i32, i32, boolean) {
+function advance(src: u8[], le: i32, off0: i32, col0: i32, partial0: bool, count: i32, columns: bool): (i32, i32, bool) {
   let off = off0;
   let col = col0;
   let partial = partial0;
@@ -301,7 +301,7 @@ function advance(src: u8[], le: i32, off0: i32, col0: i32, partial0: boolean, co
 
 // Adds the rest of the line from the cursor, up to `end`, to the open leaf
 // block.
-function add_line(p: P, off: i32, col: i32, partial: boolean, end: i32): P {
+function add_line(p: P, off: i32, col: i32, partial: bool, end: i32): P {
   let pad = 0;
   let start = off;
   if (partial) {
@@ -342,7 +342,7 @@ function last_info(p: P, d: i32, k: i32): i32 {
 // True when the closed block that `info` describes ends with a blank line.
 // A list or an item ends with one when its last child does.
 @inline
-function ends_blank(info: i32): boolean {
+function ends_blank(info: i32): bool {
   if ((info & L_DEEP) != 0) {
     return (info & L_DEEP_BLANK) != 0;
   }
@@ -600,7 +600,7 @@ pub function table_columns(src: u8[], segs: i64[], header: i32): i32[] {
 
 // A table interrupts a paragraph before it can register reference
 // definitions. The lines before its header remain inline paragraph text.
-function contains_table(src: u8[], segs: i64[], from: i32, to: i32): boolean {
+function contains_table(src: u8[], segs: i64[], from: i32, to: i32): bool {
   for header in from..to - 1 {
     if (table_columns(src, segs, header).len() > 0) {
       return true;
@@ -611,7 +611,7 @@ function contains_table(src: u8[], segs: i64[], from: i32, to: i32): boolean {
 
 // Takes the link reference definitions at the start of the paragraph at `d`
 // out of its lines. Gives false when no text is left.
-function take_defs(p: P, src: u8[], d: i32): (P, boolean) {
+function take_defs(p: P, src: u8[], d: i32): (P, bool) {
   let from = sget(p, d, S_FROM);
   let to = p.nseg;
   if (from == to) {
@@ -636,7 +636,7 @@ function take_defs(p: P, src: u8[], d: i32): (P, boolean) {
   return (q, k < to);
 }
 
-function blank_segment(src: u8[], s: i64): boolean {
+function blank_segment(src: u8[], s: i64): bool {
   for i in seg_start(s)..seg_end(s) {
     if (!is_space_or_tab(src[i] as i32)) {
       return false;
@@ -733,7 +733,7 @@ function setext_level(src: u8[], le: i32, i: i32): i32 {
 
 // True for three or more `*`, `-` or `_` of one kind, with only spaces and
 // tabs between them.
-function is_rule(src: u8[], le: i32, i: i32): boolean {
+function is_rule(src: u8[], le: i32, i: i32): bool {
   let c = at(src, le, i);
   if (c != 42 && c != 45 && c != 95) {
     return false;
@@ -798,11 +798,11 @@ function rtrim(src: u8[], start: i32, end: i32): i32 {
 
 // The document `source`, with the source positions of its blocks when
 // `positions` is true.
-pub function parse(source: u8[], positions: boolean): Doc {
+pub function parse(source: u8[], positions: bool): Doc {
   return parse_options(source, positions, false);
 }
 
-pub function parse_options(source: u8[], positions: boolean, tables: boolean): Doc {
+pub function parse_options(source: u8[], positions: bool, tables: bool): Doc {
   let src = without_nul(source);
   let n = src.len();
   let ends = __alloc_u8(14).with(10, 1 as u8).with(13, 1 as u8);
@@ -952,7 +952,7 @@ function process_line(p0: P, src: u8[], ls: i32, le: i32, line: i32): P {
 // there, and only an open code block or HTML block gets the line. Thus a
 // blank line does not visit each block of a deep list. Gives true when the
 // line stops.
-function list_line(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: boolean): (P, boolean) {
+function list_line(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool): (P, bool) {
   let (fns, fnscol) = first_nonspace(src, le, off, col);
   if (fns != le) {
     return (set_flag(p, i, F_LIST_BLANK, false), false);
@@ -979,7 +979,7 @@ const ENDS: i32 = 2;
 // line closes the block and ends there. Gives the cursor after the marks of
 // the block on the line.
 @inline
-function continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: boolean): (i32, i32, i32, boolean) {
+function continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool): (i32, i32, i32, bool) {
   let (fns, fnscol) = first_nonspace(src, le, off, col);
   let k = skind(p, i);
   if (k == QUOTE) {
@@ -998,7 +998,7 @@ function continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial
   return (GOES_ON, off, col, partial);
 }
 
-function quote_continues(src: u8[], le: i32, off: i32, col: i32, partial: boolean, fns: i32, indent: i32): (i32, i32, i32, boolean) {
+function quote_continues(src: u8[], le: i32, off: i32, col: i32, partial: bool, fns: i32, indent: i32): (i32, i32, i32, bool) {
   if (indent <= 3 && fns < le && src[fns] == b'>') {
     let (o, c, t) = advance(src, le, off, col, partial, indent + 1, true);
     let (o2, c2, t2) = after_quote_marker(src, le, o, c, t);
@@ -1009,7 +1009,7 @@ function quote_continues(src: u8[], le: i32, off: i32, col: i32, partial: boolea
 
 // An item goes on at a line with the indent of its content, and at a blank
 // line when the item is not empty.
-function item_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: boolean, fns: i32, fnscol: i32): (i32, i32, i32, boolean) {
+function item_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool, fns: i32, fnscol: i32): (i32, i32, i32, bool) {
   let width = sget(p, i, S_C) + sget(p, i, S_D);
   if (fnscol - col >= width) {
     let (o, c, t) = advance(src, le, off, col, partial, width, true);
@@ -1021,7 +1021,7 @@ function item_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, pa
   return (STOPS, off, col, partial);
 }
 
-function code_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: boolean, fns: i32, fnscol: i32): (i32, i32, i32, boolean) {
+function code_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool, fns: i32, fnscol: i32): (i32, i32, i32, bool) {
   let indent = fnscol - col;
   if (!has_flag(p, i, F_FENCED)) {
     if (indent >= 4) {
@@ -1038,7 +1038,7 @@ function code_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, pa
 
 // A fenced code block ends at a closing fence. Else the line goes on in the
 // block without the indent of the opening fence.
-function fence_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: boolean, fns: i32, indent: i32): (i32, i32, i32, boolean) {
+function fence_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool, fns: i32, indent: i32): (i32, i32, i32, bool) {
   let fence = sget(p, i, S_A);
   if (indent <= 3 && fns < le && src[fns] as i32 == fence && closing_fence(src, le, fns, fence) >= sget(p, i, S_B)) {
     return (ENDS, off, col, partial);
@@ -1059,7 +1059,7 @@ function fence_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, p
 
 // Moves the cursor over the space or tab after a `>`, if there is one.
 @inline
-function after_quote_marker(src: u8[], le: i32, off: i32, col: i32, partial: boolean): (i32, i32, boolean) {
+function after_quote_marker(src: u8[], le: i32, off: i32, col: i32, partial: bool): (i32, i32, bool) {
   if (off < le && is_space_or_tab(src[off] as i32)) {
     return advance(src, le, off, col, partial, 1, true);
   }
@@ -1070,7 +1070,7 @@ function after_quote_marker(src: u8[], le: i32, off: i32, col: i32, partial: boo
 // four columns: `>`, `#`, a code fence, `<`, `=`, `-`, `*`, `_`, `+` and the
 // digits.
 @inline
-function can_start(c: i32): boolean {
+function can_start(c: i32): bool {
   if (c < 64) {
     return (0x73FF2C0800000000i64 >> c as i64 & 1i64) != 0i64;
   }
@@ -1080,7 +1080,7 @@ function can_start(c: i32): boolean {
 // False when no block can start at `fns`, after an indent of `indent`
 // columns.
 @inline
-function may_open(src: u8[], le: i32, fns: i32, indent: i32, maybe_lazy: boolean): boolean {
+function may_open(src: u8[], le: i32, fns: i32, indent: i32, maybe_lazy: bool): bool {
   if (indent >= 4) {
     return !maybe_lazy && fns < le;
   }
@@ -1090,7 +1090,7 @@ function may_open(src: u8[], le: i32, fns: i32, indent: i32, maybe_lazy: boolean
 // Opens the block that starts at `fns`, the first byte after the indent, if
 // one does. The new block is the deepest open block. Gives the cursor after
 // the start of the block.
-function open_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: boolean, maybe_lazy: boolean, off: i32, col: i32, partial: boolean, fns: i32, fnscol: i32): (P, boolean, i32, i32, boolean) {
+function open_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: bool, maybe_lazy: bool, off: i32, col: i32, partial: bool, fns: i32, fnscol: i32): (P, bool, i32, i32, bool) {
   let indent = fnscol - col;
   if (indent >= 4) {
     let (o, c, t) = advance(src, le, off, col, partial, 4, true);
@@ -1111,7 +1111,7 @@ function open_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: boolean, 
 
 // The blocks that start with `=`, `-`, `*`, `_`, `+` or a digit: a setext
 // heading line, a thematic break and a list item.
-function open_line_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: boolean, c: i32, ck: i32, fns: i32, indent: i32, off: i32, col: i32, partial: boolean): (P, boolean, i32, i32, boolean) {
+function open_line_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: bool, c: i32, ck: i32, fns: i32, indent: i32, off: i32, col: i32, partial: bool): (P, bool, i32, i32, bool) {
   if (ck == PARAGRAPH && (c == 61 || c == 45)) {
     let level = setext_level(src, le, fns);
     if (level > 0) {
@@ -1132,7 +1132,7 @@ function open_line_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: bool
 
 // The blocks that start with `#`, a code fence or `<`: an ATX heading, a
 // fenced code block and an HTML block. Gives the cursor after the start.
-function open_leaf(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, fns: i32, off: i32, col: i32, partial: boolean, in_paragraph: boolean): (P, boolean, i32, i32, boolean) {
+function open_leaf(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, fns: i32, off: i32, col: i32, partial: bool, in_paragraph: bool): (P, bool, i32, i32, bool) {
   if (c == 35) {
     let len = atx_start(src, le, fns);
     if (len > 0) {
@@ -1168,7 +1168,7 @@ function open_leaf(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, fns: i3
 // Makes the paragraph at `d` a setext heading, unless it holds only link
 // reference definitions. Then the line is text of the paragraph, and the
 // result is false.
-function setext(p: P, src: u8[], d: i32, level: i32): (P, boolean) {
+function setext(p: P, src: u8[], d: i32, level: i32): (P, bool) {
   let (q, has_text) = take_defs(p, src, d);
   if (!has_text) {
     return (q, false);
@@ -1178,7 +1178,7 @@ function setext(p: P, src: u8[], d: i32, level: i32): (P, boolean) {
 
 // A list item, and the list around it when the item does not continue the
 // open list.
-function open_item(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, ck: i32, fns: i32, indent: i32, off: i32, col: i32, partial: boolean): (P, boolean, i32, i32, boolean) {
+function open_item(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, ck: i32, fns: i32, indent: i32, off: i32, col: i32, partial: bool): (P, bool, i32, i32, bool) {
   let (len, ordered, mark, start) = list_marker(src, le, fns, c);
   if (len == 0 || !refs.is_space(at(src, le, fns + len))) {
     return (p, false, off, col, partial);
@@ -1203,7 +1203,7 @@ function open_item(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, ck: i32
 // A list marker at `fns` that starts with `c`: `-`, `+` or `*`, or one to
 // nine digits and `.` or `)`. Gives its length, true when it is ordered, the
 // byte that ends it, and the start number. A length of 0 is no marker.
-function list_marker(src: u8[], le: i32, fns: i32, c: i32): (i32, boolean, i32, i32) {
+function list_marker(src: u8[], le: i32, fns: i32, c: i32): (i32, bool, i32, i32) {
   if (c == 42 || c == 45 || c == 43) {
     return (1, false, c, 0);
   }
@@ -1222,7 +1222,7 @@ function list_marker(src: u8[], le: i32, fns: i32, c: i32): (i32, boolean, i32, 
 
 // The width of a list marker of `len` bytes at `fns` and the spaces after
 // it, and the cursor at the content of the item.
-function item_content(src: u8[], le: i32, len: i32, fns: i32, off: i32, col: i32, partial: boolean): (i32, i32, i32, boolean) {
+function item_content(src: u8[], le: i32, len: i32, fns: i32, off: i32, col: i32, partial: bool): (i32, i32, i32, bool) {
   let (o0, c0, t0) = advance(src, le, off, col, partial, fns + len - off, false);
   let o = o0;
   let c = c0;
@@ -1244,12 +1244,12 @@ function item_content(src: u8[], le: i32, len: i32, fns: i32, off: i32, col: i32
   return (len + 1, o0, c0, t0);
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
 // True when only spaces and tabs are after `i` on the line.
-function rest_is_blank(src: u8[], le: i32, i: i32): boolean {
+function rest_is_blank(src: u8[], le: i32, i: i32): bool {
   let j = i;
   while (j < le && is_space_or_tab(src[j] as i32)) {
     j += 1;
@@ -1260,7 +1260,7 @@ function rest_is_blank(src: u8[], le: i32, i: i32): boolean {
 // Adds the text that is left on the line to the right block: a lazy line to
 // the open paragraph, or a line to the deepest open block, or a line to a new
 // paragraph.
-function add_text(p0: P, src: u8[], le: i32, line: i32, cd: i32, matched: i32, off: i32, col: i32, partial: boolean, fns: i32, fnscol: i32): P {
+function add_text(p0: P, src: u8[], le: i32, line: i32, cd: i32, matched: i32, off: i32, col: i32, partial: bool, fns: i32, fnscol: i32): P {
   let blank = fns == le;
   let p = mark_blank(p0, cd, blank, line);
   let top = p.depth - 1;
@@ -1294,13 +1294,13 @@ function add_text(p0: P, src: u8[], le: i32, line: i32, cd: i32, matched: i32, o
 // each open block, where the deepest open block is a paragraph and no new
 // block starts.
 @inline
-function is_lazy(p: P, top: i32, cd: i32, matched: i32, blank: boolean): boolean {
+function is_lazy(p: P, top: i32, cd: i32, matched: i32, blank: bool): bool {
   return top != matched && cd == matched && !blank && skind(p, top) == PARAGRAPH;
 }
 
 // Adds the line from the cursor to the code block or the HTML block at `cd`.
 // The line can be the end of an HTML block.
-function add_verbatim(p: P, src: u8[], le: i32, cd: i32, ck: i32, off: i32, col: i32, partial: boolean, fns: i32): P {
+function add_verbatim(p: P, src: u8[], le: i32, cd: i32, ck: i32, off: i32, col: i32, partial: bool, fns: i32): P {
   let q = add_line(p, off, col, partial, le);
   if (ck == HTML && tags.block_end(sget(q, cd, S_A), src, fns, le)) {
     return close_top(q, src);
@@ -1312,7 +1312,7 @@ function add_verbatim(p: P, src: u8[], le: i32, cd: i32, ck: i32, off: i32, col:
 // block at `cd`, and of the last child of that block. The blocks above `cd`
 // do not end with a blank line.
 @inline
-function mark_blank(p0: P, cd: i32, blank: boolean, line: i32): P {
+function mark_blank(p0: P, cd: i32, blank: bool, line: i32): P {
   let p = p0;
   if (blank) {
     p = mark_blank_line(p, cd, line);
@@ -1344,7 +1344,7 @@ function mark_blank_line(p0: P, cd: i32, line: i32): P {
 // False for the blocks whose blank lines do not make a list loose: a block
 // quote, a heading, a thematic break, a fenced code block, and a list item
 // that is empty on its first line.
-function blank_counts(p: P, d: i32, line: i32): boolean {
+function blank_counts(p: P, d: i32, line: i32): bool {
   let k = skind(p, d);
   if (k == QUOTE || k == HEADING || k == RULE) {
     return false;

@@ -23,7 +23,7 @@ pub function contracts(row: ssaprepare.Emitted): ssasem.Contract[] {
   return found;
 }
 
-function ordinary(m: physicalbody.Metadata, t: typeinfo.Type): boolean {
+function ordinary(m: physicalbody.Metadata, t: typeinfo.Type): bool {
   if (!semtypes.concrete(t, false)) {
     return false;
   }
@@ -48,7 +48,7 @@ function index(m: physicalbody.Metadata, t: typeinfo.Type): i32 {
   return found;
 }
 
-pub function compatible(a: physicalbody.Metadata, b: physicalbody.Metadata, t: typeinfo.Type, depth: i32): boolean {
+pub function compatible(a: physicalbody.Metadata, b: physicalbody.Metadata, t: typeinfo.Type, depth: i32): bool {
   if (!ordinary(a, t) || !ordinary(b, t) || depth < 0 || depth > 1) {
     return false;
   }
@@ -65,7 +65,7 @@ pub function compatible(a: physicalbody.Metadata, b: physicalbody.Metadata, t: t
   return compatible_fields(a, b, x.fields, y.fields, depth);
 }
 
-function compatible_fields(a: physicalbody.Metadata, b: physicalbody.Metadata, fields: semrecords.Field[], others: semrecords.Field[], depth: i32): boolean {
+function compatible_fields(a: physicalbody.Metadata, b: physicalbody.Metadata, fields: semrecords.Field[], others: semrecords.Field[], depth: i32): bool {
   let i = 0;
   for field in fields {
     let other = others[i];
@@ -98,11 +98,11 @@ pub function child_offsets(m: physicalbody.Metadata, t: typeinfo.Type): i32[] {
   return offsets;
 }
 
-function wrapper_modes(c: ssasem.Contract): boolean {
+function wrapper_modes(c: ssasem.Contract): bool {
   return c.params.len() == 4 && c.modes.len() == 4 && c.modes[0] == passing.Value && c.modes[1] == passing.Counted && c.modes[2] == passing.Counted && c.modes[3] == passing.Counted;
 }
 
-pub function wrapper(m: physicalbody.Metadata, c: ssasem.Contract): boolean {
+pub function wrapper(m: physicalbody.Metadata, c: ssasem.Contract): bool {
   if (!wrapper_modes(c)) {
     return false;
   }
@@ -113,7 +113,7 @@ pub function wrapper(m: physicalbody.Metadata, c: ssasem.Contract): boolean {
   return boolean_param && semtypes.equal(c.params[1], c.params[2]) && semtypes.equal(c.params[1], c.params[3]) && compatible(m, m, c.params[1], 0) && ordinary(m, c.result);
 }
 
-function pair(m: physicalbody.Metadata, t: typeinfo.Type, child: typeinfo.Type): boolean {
+function pair(m: physicalbody.Metadata, t: typeinfo.Type, child: typeinfo.Type): bool {
   if (!compatible(m, m, t, 1)) {
     return false;
   }
@@ -121,21 +121,21 @@ function pair(m: physicalbody.Metadata, t: typeinfo.Type, child: typeinfo.Type):
   return r.fields.len() == 2 && semtypes.equal(r.fields[0].ty, child) && semtypes.equal(r.fields[1].ty, child);
 }
 
-pub function consumer(w: physicalbody.Metadata, c: ssasem.Contract, m: physicalbody.Metadata, d: ssasem.Contract): boolean {
+pub function consumer(w: physicalbody.Metadata, c: ssasem.Contract, m: physicalbody.Metadata, d: ssasem.Contract): bool {
   if (d.params.len() != 2 || d.modes.len() != 2 || d.modes[0] != passing.Counted || d.modes[1] != passing.Counted || !semtypes.equal(d.params[1], c.params[3]) || !semtypes.equal(d.result, c.result)) {
     return false;
   }
   return compatible(w, m, d.params[1], 0) && compatible(w, m, d.result, 1) && pair(m, d.params[0], d.params[1]) && pair(m, d.result, d.params[1]);
 }
 
-pub function producer(m: physicalbody.Metadata, p: ssasem.Contract, consumer_metadata: physicalbody.Metadata, d: ssasem.Contract): boolean {
+pub function producer(m: physicalbody.Metadata, p: ssasem.Contract, consumer_metadata: physicalbody.Metadata, d: ssasem.Contract): bool {
   if (p.params.len() != 2 || p.modes.len() != 2 || p.modes[0] != passing.Counted || p.modes[1] != passing.Counted || !semtypes.equal(p.params[0], d.params[1]) || !semtypes.equal(p.params[1], d.params[1]) || !semtypes.equal(p.result, d.params[0])) {
     return false;
   }
   return compatible(m, consumer_metadata, p.result, 1) && compatible(m, consumer_metadata, p.params[0], 0);
 }
 
-pub function assertion(c: ssasem.Contract): boolean {
+pub function assertion(c: ssasem.Contract): bool {
   if (c.params.len() != 2 || c.modes.len() != 2 || c.modes[0] != passing.Value || c.modes[1] != passing.Value) {
     return false;
   }
@@ -150,7 +150,7 @@ pub function assertion(c: ssasem.Contract): boolean {
   return boolean_param && signed_code(c.params[1]) && void_result;
 }
 
-function signed_code(t: typeinfo.Type): boolean {
+function signed_code(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 32 && !i.unsigned && !i.is_char && !i.polymorphic;
   }

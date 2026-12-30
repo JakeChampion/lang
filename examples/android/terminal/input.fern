@@ -57,7 +57,7 @@ function modifier(mods: i32): i32 {
 
 // A key that ends with a letter: ESC [ 1 ; m X with modifiers. With no
 // modifier it is ESC O X when `ss3` is on, and ESC [ X when it is off.
-function letter_key(last: string, mods: i32, ss3: boolean): u8[] {
+function letter_key(last: string, mods: i32, ss3: bool): u8[] {
   if (modifier(mods) != 1) {
     return bytes_of(f"\x1b[1;{modifier(mods)}{last}");
   }
@@ -136,7 +136,7 @@ function control_of(code: i32): i32 {
   };
 }
 
-function is_scalar(code: i32): boolean {
+function is_scalar(code: i32): bool {
   return code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
 }
 
@@ -211,7 +211,7 @@ pub function paste(text: [u8], modes: i32): u8[] {
 }
 
 // True when the modes ask for a report of the event.
-function reported(m: Mouse, modes: i32): boolean {
+function reported(m: Mouse, modes: i32): bool {
   let motion = (modes & grid.MOUSE_MOTION) != 0;
   let drag = motion || (modes & grid.MOUSE_DRAG) != 0;
   if let Move = m.action {

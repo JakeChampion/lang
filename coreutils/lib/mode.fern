@@ -37,11 +37,11 @@ pub function complement(m: i32): i32 {
   return m ^ all_bits();
 }
 
-pub struct Change { who: i32, explicit: boolean, op: i32, kind: i32, bits: i32, x_if: boolean }
+pub struct Change { who: i32, explicit: bool, op: i32, kind: i32, bits: i32, x_if: bool }
 
 pub struct Changes { list: Change[] }
 
-pub struct Adjusted { mode: i32, mentioned: i32, touches_setid: boolean }
+pub struct Adjusted { mode: i32, mentioned: i32, touches_setid: bool }
 
 function kind_perm(): i32 {
   return 0;
@@ -59,11 +59,11 @@ function kind_octal(): i32 {
   return 3;
 }
 
-function is_octal_digit(b: i32): boolean {
+function is_octal_digit(b: i32): bool {
   return b >= 48 && b <= 55;
 }
 
-function is_op(b: i32): boolean {
+function is_op(b: i32): bool {
   return b == 43 || b == 45 || b == 61;
 }
 
@@ -80,7 +80,7 @@ function who_mask(b: i32): i32 {
   return all_bits();
 }
 
-function is_who(b: i32): boolean {
+function is_who(b: i32): bool {
   return b == 117 || b == 103 || b == 111 || b == 97;
 }
 
@@ -116,7 +116,7 @@ function perm_bits(b: i32): i32 {
   return 0;
 }
 
-function is_perm(b: i32): boolean {
+function is_perm(b: i32): bool {
   return b == 88 || perm_bits(b) > 0;
 }
 
@@ -183,7 +183,7 @@ function parse_clause(spec: string, at: i32, list0: Change[]): (Change[], i32) {
   return (list, i);
 }
 
-function parse_action(spec: string, at: i32, who: i32, explicit: boolean): (Change, i32) {
+function parse_action(spec: string, at: i32, who: i32, explicit: bool): (Change, i32) {
   let n = spec.len();
   let op = spec[at] as i32;
   let i = at + 1;
@@ -232,7 +232,7 @@ function scan_octal(spec: string, at: i32): (i32, i32) {
   return (v, i);
 }
 
-pub function (c: Changes) adjust(oldmode: i32, is_dir: boolean, mask: i32): Adjusted {
+pub function (c: Changes) adjust(oldmode: i32, is_dir: bool, mask: i32): Adjusted {
   let mode = oldmode & all_bits();
   let mentioned = 0;
   let touches = false;
@@ -271,14 +271,14 @@ pub function (c: Changes) adjust(oldmode: i32, is_dir: boolean, mask: i32): Adju
   return Adjusted { mode: mode & all_bits(), mentioned: mentioned, touches_setid: touches };
 }
 
-function whole_mode(bits: i32, mode: i32, is_dir: boolean): i32 {
+function whole_mode(bits: i32, mode: i32, is_dir: bool): i32 {
   if (!is_dir) {
     return bits;
   }
   return bits | mode & setid_bits() & complement(bits);
 }
 
-function change_value(ch: Change, mode: i32, is_dir: boolean, affected: i32, mask: i32): i32 {
+function change_value(ch: Change, mode: i32, is_dir: bool, affected: i32, mask: i32): i32 {
   if (ch.kind == kind_num()) {
     return ch.bits & affected;
   }
@@ -324,8 +324,8 @@ function triple(v: i32, shift: i32, sp: i32, lo: string, hi: string): string {
   } else {
     out += "-";
   }
-  let has_x: boolean = (v & 1 << shift) != 0;
-  let has_sp: boolean = (v & sp) != 0;
+  let has_x: bool = (v & 1 << shift) != 0;
+  let has_sp: bool = (v & sp) != 0;
   if (has_sp && has_x) {
     return out + lo;
   }

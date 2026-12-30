@@ -3,11 +3,11 @@ import "std/clock";
 import "std/time";
 import "std/number_parse";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

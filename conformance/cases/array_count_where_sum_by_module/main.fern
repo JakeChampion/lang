@@ -2,7 +2,7 @@
 
 
 import "std/array" as arr;
-function is_even(x: i32): boolean { return x % 2 == 0; }
+function is_even(x: i32): bool { return x % 2 == 0; }
 function slen(s: string): i32 { return s.len(); }
 function main(): i32 {
     let r = 0;

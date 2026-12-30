@@ -10,8 +10,8 @@ func TestDeclaredReturnTypes(t *testing.T) {
 	}{
 		{"add-i32", `function add(a: i32, b: i32): i32 { return a + b; } function main(): i32 { return add(40, 2); }`, 42},
 		{"string-len", `function greet(): string { return "hi"; } function main(): i32 { return greet().len(); }`, 2},
-		{"bool", `function pos(n: i32): boolean { return n > 0; } function main(): i32 { if (pos(5)) { return 7; } return 0; }`, 7},
-		{"branches", `function pick(b: boolean): i32 { if (b) { return 10; } return 20; } function main(): i32 { return pick(true) + pick(false); }`, 30},
+		{"bool", `function pos(n: i32): bool { return n > 0; } function main(): i32 { if (pos(5)) { return 7; } return 0; }`, 7},
+		{"branches", `function pick(b: bool): i32 { if (b) { return 10; } return 20; } function main(): i32 { return pick(true) + pick(false); }`, 30},
 		{"struct", `struct P { x: i32, y: i32 } function mk(): P { return P { x: 3, y: 4 }; } function main(): i32 { let p = mk(); return p.x * 10 + p.y; }`, 34},
 		{"chain", `function base(): i32 { return 21; } function dbl(): i32 { return base() * 2; } function main(): i32 { return dbl(); }`, 42},
 		{"option-some", `function find(n: i32): Option[i32] { if (n > 0) { return Some(n); } return None; } function main(): i32 { match (find(5)) { Some(v) => { return v; }, None => { return 0; } } return 9; }`, 5},

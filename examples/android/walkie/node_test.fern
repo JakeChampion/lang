@@ -42,7 +42,7 @@ struct Sim {
   // The notice of each node when its session ended, or "".
   lost: string[],
   // Both nodes transmitted at the same time.
-  overlap: boolean,
+  overlap: bool,
 }
 
 function addr(i: i32): net.SocketAddr {
@@ -118,7 +118,7 @@ function cue(own n: node.Node, what: i32, now: i64): node.Node {
   return node.release(n, now);
 }
 
-function shows_code(n: node.Node): boolean {
+function shows_code(n: node.Node): bool {
   match (n.link.phase) {
     lan.Verifying => {
       return true;
@@ -151,7 +151,7 @@ function run(nw: Network, cues: Cue[], end: i64): Sim {
 function run_nodes(own start: node.Node[], nw: Network, cues: Cue[], end: i64): Sim {
   let s = Sim { nodes: start, flights: [], rng: 12345i64, now: 0i64, heard: [0, 0], lost: ["", ""], overlap: false };
   let voice = tone();
-  let done: boolean[] = [];
+  let done: bool[] = [];
   for c in cues {
     done = done.append(false);
   }

@@ -3,7 +3,7 @@ import "std/test";
 
 // A GIF file read back: the global palette, and the RGBA pixels and the
 // delay in hundredths of a second of each frame.
-struct Read { palette: u8[], frames: u8[][], delays: i32[], loops: boolean }
+struct Read { palette: u8[], frames: u8[][], delays: i32[], loops: bool }
 
 function le16(b: [u8], at: i32): i32 {
   return b[at] as i32 | b[at + 1] as i32 << 8;

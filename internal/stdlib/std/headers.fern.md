@@ -102,7 +102,7 @@ pub function (h: HeaderMap) get(name: string): Option[string] {
   return None;
 }
 
-pub function (h: HeaderMap) has(name: string): boolean {
+pub function (h: HeaderMap) has(name: string): bool {
   let i = 0;
   while (i < h.names.len()) {
     if (h.names[i].len() == name.len() && h.names[i].eq_ignore_ascii_case(name)) {
@@ -234,7 +234,7 @@ function __member_token(m: string): string {
   return m.slice_snap(0, semi).trim();
 }
 
-function __same_coding(name: string, coding: string): boolean {
+function __same_coding(name: string, coding: string): bool {
   if (name.eq_ignore_ascii_case(coding)) {
     return true;
   }

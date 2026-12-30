@@ -85,19 +85,19 @@ function u8_at(b: [u8], at: i32): i32 {
 }
 
 // Whether the byte `c` is a blank, a tab or the end of a line.
-function is_break(c: i32): boolean {
+function is_break(c: i32): bool {
   return c == 32 || c == 9 || c == 10 || c == 13;
 }
 
 // Whether the byte `c` is white space between tokens.
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return is_break(c) || c == 12 || c == 0;
 }
 
 // The bytes that stop a token and start a new one.
 const MARKS: string = "()<>[]{}/%";
 
-function is_mark(c: i32): boolean {
+function is_mark(c: i32): bool {
   for m in MARKS.as_bytes() {
     if (m as i32 == c) {
       return true;
@@ -168,7 +168,7 @@ function token(b: [u8], at: i32, end: i32): (i32, i32) {
 }
 
 // Whether the bytes of `b` from `s` up to `e` are the text `word`.
-function is_word(b: [u8], s: i32, e: i32, word: string): boolean {
+function is_word(b: [u8], s: i32, e: i32, word: string): bool {
   let w = word.as_bytes();
   if (e - s != w.len() || e > b.len()) {
     return false;
@@ -300,7 +300,7 @@ function digit(c: i32): i32 {
 }
 
 // Whether the 4 bytes of `b` from `at` are hexadecimal digits.
-function is_hex(b: [u8], at: i32): boolean {
+function is_hex(b: [u8], at: i32): bool {
   for k in 0..4 {
     if (digit(u8_at(b, at + k)) < 0 || at + k >= b.len()) {
       return false;
@@ -596,7 +596,7 @@ const ROOM: i32 = 48;
 // the outline has a part that is not closed.
 struct Draw {
   path: vector.Path,
-  open: boolean,
+  open: bool,
   stack: f64[],
   x: f64,
   y: f64,
@@ -604,12 +604,12 @@ struct Draw {
   oy: f64,
   left: f64,
   width: f64,
-  flexing: boolean,
+  flexing: bool,
   flex: f64[],
   results: f64[],
-  part: boolean,
+  part: bool,
   ops: i32,
-  done: boolean,
+  done: bool,
 }
 
 function draw(): Draw {

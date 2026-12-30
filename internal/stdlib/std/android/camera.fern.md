@@ -204,7 +204,7 @@ pub struct Frame { width: i32, height: i32, ns: i64, y: u8[], u: u8[], v: u8[] }
 // and `steady` whether it can keep the picture sharp with no request.
 // `zoom` is the largest zoom, and 1.0 is no zoom. `width` and `height` are
 // the size of the sensor in pixels.
-pub struct Lens { torch: boolean, focus: boolean, steady: boolean, zoom: f64, width: i32, height: i32 }
+pub struct Lens { torch: bool, focus: bool, steady: bool, zoom: f64, width: i32, height: i32 }
 
 pub struct Camera { manager: usize, device: usize, reader: usize, container: usize, output: usize, target: usize, request: usize, session: usize, pipe: i32, block: usize, width: i32, height: i32, lens: Lens }
 
@@ -406,7 +406,7 @@ pub function (f: Frame) rgba(): draw.Image {
 
 ```fern
 <<the camera>>=
-pub function allowed(ctx: usize): boolean {
+pub function allowed(ctx: usize): bool {
   return android.has_permission(ctx, PERMISSION);
 }
 
@@ -517,7 +517,7 @@ function no_lens(): Lens {
 }
 
 // True when the entry `tag` of `meta` has the byte `want`.
-function has_byte(meta: usize, tag: u32, want: u8): boolean {
+function has_byte(meta: usize, tag: u32, want: u8): bool {
   unsafe {
     let (n, at) = entry_of(meta, tag);
     for i in 0..n {
@@ -530,7 +530,7 @@ function has_byte(meta: usize, tag: u32, want: u8): boolean {
 }
 
 // True when the camera of `meta` takes a region for the focus.
-function takes_region(meta: usize): boolean {
+function takes_region(meta: usize): bool {
   unsafe {
     let (n, at) = entry_of(meta, MAX_REGIONS);
     return n > 2 && __load_i32(at + 8 as usize) > 0;
@@ -633,7 +633,7 @@ pub function lens(facing: i32): Lens {
   return of_camera(facing, no_lens(), (manager: usize, id: usize): Lens => lens_of(manager, id));
 }
 
-pub function has(facing: i32): boolean {
+pub function has(facing: i32): bool {
   return sizes(facing).len() > 0;
 }
 
@@ -708,7 +708,7 @@ pub function start(ctx: usize, facing: i32, width: i32, height: i32): Option[Cam
 // Gives the request of `c` to its session: for each frame from now when
 // `each` is true, and for one frame when it is false. A change of the
 // request has an effect only after this.
-function given(c: Camera, each: boolean): boolean {
+function given(c: Camera, each: bool): bool {
   unsafe {
     let requests: usize = __alloc(8);
     __store_ptr(requests, c.request);
@@ -810,7 +810,7 @@ The camera takes the place of the focus as a region of the sensor. `focus` puts 
 ```fern
 <<the controls>>=
 // Sets the entry `tag` of the request of `c` to one byte.
-function set_byte(c: Camera, tag: u32, value: u8): boolean {
+function set_byte(c: Camera, tag: u32, value: u8): bool {
   unsafe {
     let at: usize = __alloc(8);
     __store_u8(at, value as i32);
@@ -821,7 +821,7 @@ function set_byte(c: Camera, tag: u32, value: u8): boolean {
 }
 
 // Sets the entry `tag` of the request of `c` to `values`.
-function set_numbers(c: Camera, tag: u32, values: [i32]): boolean {
+function set_numbers(c: Camera, tag: u32, values: [i32]): bool {
   unsafe {
     let n = values.len();
     let at: usize = __alloc(n * 4);
@@ -835,7 +835,7 @@ function set_numbers(c: Camera, tag: u32, values: [i32]): boolean {
 }
 
 // Turns the light of `c` on or off.
-pub function torch(c: Camera, on: boolean): boolean {
+pub function torch(c: Camera, on: bool): bool {
   if (!c.lens.torch) {
     return false;
   }
@@ -855,7 +855,7 @@ function crop_of(l: Lens, ratio: f64): i32[] {
 // With 2.0 it shows half of the width and half of the height, around the
 // middle. A ratio outside 1.0 to `c.lens.zoom` becomes the nearest of the
 // two.
-pub function zoom(c: Camera, ratio: f64): boolean {
+pub function zoom(c: Camera, ratio: f64): bool {
   if (c.lens.zoom <= 1.0) {
     return false;
   }
@@ -898,7 +898,7 @@ function region_of(crop: [i32], fw: i32, fh: i32, x: f64, y: f64): i32[] {
 // Makes the point (x, y) of the frames of `c` sharp. (0.0, 0.0) is the
 // first corner of a frame, and (1.0, 1.0) is the opposite corner. The lens
 // then stays at that distance until the next `focus` or `refocus`.
-pub function focus(c: Camera, x: f64, y: f64): boolean {
+pub function focus(c: Camera, x: f64, y: f64): bool {
   if (!c.lens.focus) {
     return false;
   }
@@ -911,7 +911,7 @@ pub function focus(c: Camera, x: f64, y: f64): boolean {
 
 // Gives the focus back to the camera. A camera that is steady then keeps
 // the picture sharp while the scene changes.
-pub function refocus(c: Camera): boolean {
+pub function refocus(c: Camera): bool {
   if (!c.lens.focus) {
     return false;
   }

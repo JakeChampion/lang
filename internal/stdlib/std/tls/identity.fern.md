@@ -49,11 +49,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<14 pub function pair(chain: u8[][], key: PrivateKey): Result[Identity, KeyError]>>
 
-<<15 function __key_matches(public: x509.PublicKey, key: PrivateKey): boolean>>
+<<15 function __key_matches(public: x509.PublicKey, key: PrivateKey): bool>>
 
 <<16 pub function (key: PrivateKey) scheme(): i32>>
 
-<<17 function __same(a: [u8], b: [u8]): boolean>>
+<<17 function __same(a: [u8], b: [u8]): bool>>
 
 <<18 RSA private keys>>
 ```
@@ -223,7 +223,7 @@ function __scalar_size(c: ecdsa.Curve): i32 {
   }
 }
 
-function __same_curve(a: ecdsa.Curve, b: ecdsa.Curve): boolean {
+function __same_curve(a: ecdsa.Curve, b: ecdsa.Curve): bool {
   return __scalar_size(a) == __scalar_size(b);
 }
 ```
@@ -432,11 +432,11 @@ pub function from_pem(chain_text: string, key_text: string): Result[Identity, Ke
 }
 ```
 
-### `15 function __key_matches(public: x509.PublicKey, key: PrivateKey): boolean`
+### `15 function __key_matches(public: x509.PublicKey, key: PrivateKey): bool`
 
 ```fern
-<<15 function __key_matches(public: x509.PublicKey, key: PrivateKey): boolean>>=
-function __key_matches(public: x509.PublicKey, key: PrivateKey): boolean {
+<<15 function __key_matches(public: x509.PublicKey, key: PrivateKey): bool>>=
+function __key_matches(public: x509.PublicKey, key: PrivateKey): bool {
   match (key) {
     EcdsaKey(k) => {
       match (public) {
@@ -524,11 +524,11 @@ pub function (key: PrivateKey) sign(scheme: i32, content: [u8]): Result[u8[], Ke
 }
 ```
 
-### `17 function __same(a: [u8], b: [u8]): boolean`
+### `17 function __same(a: [u8], b: [u8]): bool`
 
 ```fern
-<<17 function __same(a: [u8], b: [u8]): boolean>>=
-function __same(a: [u8], b: [u8]): boolean {
+<<17 function __same(a: [u8], b: [u8]): bool>>=
+function __same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

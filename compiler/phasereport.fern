@@ -5,14 +5,14 @@ import "std/clock";
 // The readings at the start of the compile and at the end of the last phase.
 // A CPU reading is -1 where /proc/self/stat cannot be read. `lines` counts
 // the source lines of the modules that the compile loads.
-pub struct Clock { on: boolean, start_ns: i64, start_ticks: i64, start_bytes: i64, ns: i64, ticks: i64, bytes: i64, lines: i64 }
+pub struct Clock { on: bool, start_ns: i64, start_ticks: i64, start_bytes: i64, ns: i64, ticks: i64, bytes: i64, lines: i64 }
 
 pub function off(): Clock {
   return Clock { on: false, start_ns: 0, start_ticks: 0, start_bytes: 0, ns: 0, ticks: 0, bytes: 0, lines: 0 };
 }
 
 // Prints the header and starts the first phase.
-pub function start(on: boolean): Clock {
+pub function start(on: bool): Clock {
   if (!on) {
     return off();
   }

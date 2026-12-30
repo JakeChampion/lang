@@ -9,11 +9,11 @@ pub struct Sampling { horizontal: i32, vertical: i32 }
 
 pub struct Plan { columns: i32, rows: i32, mcus: i32, units: i32, blocks: i32, max_horizontal: i32, max_vertical: i32 }
 
-pub struct Address { mcu: i32, unit: i32, component: i32, x: i32, y: i32, width: i32, height: i32, dummy: boolean }
+pub struct Address { mcu: i32, unit: i32, component: i32, x: i32, y: i32, width: i32, height: i32, dummy: bool }
 
 pub struct Fold[S] { value: S, plan: Plan }
 
-function valid(item: Sampling): boolean {
+function valid(item: Sampling): bool {
   return item.horizontal >= 1 && item.horizontal <= 4 && item.vertical >= 1 && item.vertical <= 4;
 }
 
@@ -54,7 +54,7 @@ pub function inspect(width: i32, height: i32, sampling: [Sampling], max_blocks: 
   return Ok(Plan { columns: columns, rows: rows, mcus: columns * rows, units: units, blocks: blocks as i32, max_horizontal: horizontal, max_vertical: vertical });
 }
 
-function visit[S, E](width: i32, height: i32, item: Sampling, plan: Plan, mcu: i32, component: i32, first: i32, interleaved: boolean, cancelled: () => boolean, value: S, consume: (S, Address) => Result[S, E]): Result[S, FoldError[E]] {
+function visit[S, E](width: i32, height: i32, item: Sampling, plan: Plan, mcu: i32, component: i32, first: i32, interleaved: bool, cancelled: () => bool, value: S, consume: (S, Address) => Result[S, E]): Result[S, FoldError[E]] {
   let columns = if (interleaved) { item.horizontal } else { 1 };
   let rows = if (interleaved) { item.vertical } else { 1 };
   let component_width = (width * item.horizontal + plan.max_horizontal - 1) / plan.max_horizontal;
@@ -74,7 +74,7 @@ function visit[S, E](width: i32, height: i32, item: Sampling, plan: Plan, mcu: i
 }
 
 // The complete frame forms one scan. Component order follows its frame header.
-pub function fold_blocks[S, E](width: i32, height: i32, sampling: [Sampling], max_blocks: i32, cancelled: () => boolean, value: S, consume: (S, Address) => Result[S, E]): Result[Fold[S], FoldError[E]] {
+pub function fold_blocks[S, E](width: i32, height: i32, sampling: [Sampling], max_blocks: i32, cancelled: () => bool, value: S, consume: (S, Address) => Result[S, E]): Result[Fold[S], FoldError[E]] {
   let plan = match (inspect(width, height, sampling, max_blocks)) { Ok(v) => v, Err(e) => { return Err(Order(e)); } };
   if (cancelled()) {
     return Err(Order(OrderError.Cancelled));

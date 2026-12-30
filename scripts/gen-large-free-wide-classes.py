@@ -137,7 +137,7 @@ def driver(bundle):
             def n(v): return f'-({-v} as i64)' if v < 0 else f'{v} as i64'
             out.append('    Case { mode: %d, low: %s, high: %s, minimum: %d, maximum: %d, expected: [%s] },' % (mode, n(lo), n(hi), mn, mx, ', '.join(n(v) for v in c['expected'])))
         out.extend(['  ];', '}', ''])
-    out += ['function check(cases: Case[]): boolean {', '  for c in cases {', '    let actual = classes.result(c.mode, c.low, c.high, c.minimum, c.maximum);', '    if (actual.len() != c.expected.len()) {', '      return false;', '    }', '    for at in 0..actual.len() {', '      if (actual[at] != c.expected[at]) {', '        return false;', '      }', '    }', '  }', '  return true;', '}', '', 'pub function run(): boolean {']
+    out += ['function check(cases: Case[]): bool {', '  for c in cases {', '    let actual = classes.result(c.mode, c.low, c.high, c.minimum, c.maximum);', '    if (actual.len() != c.expected.len()) {', '      return false;', '    }', '    for at in 0..actual.len() {', '      if (actual[at] != c.expected[at]) {', '        return false;', '      }', '    }', '  }', '  return true;', '}', '', 'pub function run(): bool {']
     out += [f'  if (!check(batch_{start}())) {{\n    return false;\n  }}' for start in range(0, len(cases), 48)]
     out += ['  return true;', '}', '']
     return '\n'.join(out)

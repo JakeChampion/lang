@@ -95,7 +95,7 @@ func builtinUdpBindWith(i *Interp, args []Value) (Value, error) {
 	}
 	reuse, ok := args[2].(Bool)
 	if !ok {
-		return nil, fmt.Errorf("udp_bind_with: expected boolean reuse_port arg, got %T", args[2])
+		return nil, fmt.Errorf("udp_bind_with: expected bool reuse_port arg, got %T", args[2])
 	}
 	mode := reuseNone
 	if reuse {

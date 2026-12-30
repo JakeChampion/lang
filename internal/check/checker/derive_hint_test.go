@@ -87,7 +87,7 @@ function main(): i32 {
 }`, `import "core/cmp";
 struct P { x: i32 }
 impl cmp.Eq for P {
-    function (self: Self) eq(other: Self): boolean { return self.x == other.x; }
+    function (self: Self) eq(other: Self): bool { return self.x == other.x; }
 }
 function main(): i32 {
     let a: P = P { x: 1 };
@@ -234,7 +234,7 @@ func TestUnknownTypeHintOnlyFiresForUnknownNames(t *testing.T) {
 	}
 
 	if err := checkSource(t, `function main(): i32 {
-    let a: boolean = true;
+    let a: bool = true;
     let b: i32 = 1;
     let c: u32 = 2 as u32;
     let d: f64 = 1.5;
@@ -260,7 +260,7 @@ var foreignHintCases = []struct {
 import "std/result";
 import "core/cmp";
 impl cmp.Eq for regex.Match {
-    function (self: Self) eq(other: Self): boolean { return true; }
+    function (self: Self) eq(other: Self): bool { return true; }
 }
 function main(): i32 { return 0; }`,
 	},

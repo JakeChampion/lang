@@ -88,7 +88,7 @@ pub struct Probe { uri: string, state: i32 }
 
 // An artist, an album or a playlist that shows: its albums or its tracks,
 // when `loaded` is true.
-pub struct Page { entry: music.Entry, entries: music.Entry[], tracks: music.Track[], loaded: boolean }
+pub struct Page { entry: music.Entry, entries: music.Entry[], tracks: music.Track[], loaded: bool }
 
 // The bytes of a picture that a worker gave, for the picture `thumb`.
 pub struct Raw { thumb: string, bytes: u8[] }
@@ -102,7 +102,7 @@ pub struct Radio { title: string, artist: string, seed: music.Track[] }
 
 // An item for a media browser, such as Android Auto: the browser opens an
 // item that is not playable, and plays a playable one.
-pub struct Shown { id: string, title: string, subtitle: string, playable: boolean }
+pub struct Shown { id: string, title: string, subtitle: string, playable: bool }
 
 // A media browser asked, with the number `id`, for the items under the
 // item `parent`.
@@ -129,7 +129,7 @@ pub struct Unread { tag: string, request: plex.Request, seconds: i32, reply: ple
 
 // Whether the request `r` with the name `tag` reads the library, so that
 // the player can send it again.
-pub function rereads(tag: string, r: plex.Request): boolean {
+pub function rereads(tag: string, r: plex.Request): bool {
   let name = tag.split(":")[0];
   return r.method == "GET" && ["hubs", "page", "playlists", "children", "items", "search", "leaves", "station", "nearest", "radioqueue", "radiomix", "radiomore"].contains(name);
 }
@@ -181,7 +181,7 @@ pub enum Job { Ask(string, plex.Request, i32), Fetch(plex.Client, plex.Base, mus
 //
 // The other fields are those of the same names of ../tune/tune.fern.
 pub struct Model {
-  fresh: boolean,
+  fresh: bool,
   early: Msg[],
   now_ms: i64,
   client: plex.Client,
@@ -218,17 +218,17 @@ pub struct Model {
   queue_name: string,
   spot: i32,
   radio: Radio,
-  endless: boolean,
+  endless: bool,
   refill_at: i64,
-  playing: boolean,
-  waiting: boolean,
+  playing: bool,
+  waiting: bool,
   at_ms: i64,
   length_ms: i64,
-  shuffle: boolean,
+  shuffle: bool,
   repeat: i32,
-  open: boolean,
-  lined: boolean,
-  sung: boolean,
+  open: bool,
+  lined: bool,
+  sung: bool,
   lyrics: tune.Line[],
   art: Option[draw.Image],
   art_of: string,
@@ -238,22 +238,22 @@ pub struct Model {
   fade_s: i32,
   tone: i32[],
   filters: eq.Equalizer,
-  tuning: boolean,
+  tuning: bool,
   bars: f64[],
   sleep_min: i32,
   sleep_us: i64,
-  settings: boolean,
+  settings: bool,
   look: i32,
-  tint: boolean,
+  tint: bool,
   chosen: music.Track[],
-  picking: boolean,
+  picking: bool,
   naming: string,
   error: string,
   sound: tune.Sound,
   pending: i32[],
   told: string,
   awake: tune.Awake,
-  lost: boolean,
+  lost: bool,
   have: string[],
   fetching: string[],
   failed: string[],
@@ -290,7 +290,7 @@ pub enum Msg {
   Pictured(Raw[]),
   PickTrack(i32),
   PickShelf(i32, i32),
-  PlayAll(boolean),
+  PlayAll(bool),
   ArtistRadio,
   LibraryRadio,
   TrackRadio,
@@ -311,7 +311,7 @@ pub enum Msg {
   Enqueue,
   ToAlbum,
   ToArtist,
-  Fetched(string, boolean, string),
+  Fetched(string, bool, string),
   Cut(string, string),
   Lost(Unread),
   Gone(string),
@@ -320,15 +320,15 @@ pub enum Msg {
   Previous,
   Sought(i32),
   SeekMs(i64),
-  Play(boolean),
-  Focus(boolean),
+  Play(bool),
+  Focus(bool),
   Finished,
   Failed(string),
   Opened,
   Closed,
   Shuffled,
   Repeated,
-  Lined(boolean),
+  Lined(bool),
   Jump(i32),
   Drop(i32),
   Shift(i32, i32),
@@ -336,12 +336,12 @@ pub enum Msg {
   Sleep,
   Slept(i64),
   Lyrics,
-  Settings(boolean),
+  Settings(bool),
   Look,
   Tint,
   Fade,
   Level,
-  Tuning(boolean),
+  Tuning(bool),
   Boost(i32, f64),
   Preset(i32),
   Returned,
@@ -425,7 +425,7 @@ pub function session_from(text: string): Session {
 }
 
 // The settings.
-pub struct Prefs { look: i32, tint: boolean, fade: i32, level: i32, tone: i32[], shuffle: boolean, repeat: i32, sort: i32 }
+pub struct Prefs { look: i32, tint: bool, fade: i32, level: i32, tone: i32[], shuffle: bool, repeat: i32, sort: i32 }
 
 pub function no_prefs(): Prefs {
   return Prefs { look: tune.LOOK_DARK, tint: true, fade: 0, level: tune.LEVEL_TRACK, tone: [0, 0, 0, 0, 0], shuffle: false, repeat: tune.NO_REPEAT, sort: 0 };
@@ -522,20 +522,20 @@ pub function pinned(m: Model, text: string): Model {
   return Model { ...m, pins: pins };
 }
 
-function is_pinned(m: Model, key: string): boolean {
-  return m.pins.any((t: music.Track): boolean => t.key == key);
+function is_pinned(m: Model, key: string): bool {
+  return m.pins.any((t: music.Track): bool => t.key == key);
 }
 
 // The player with each track of `tracks` in its downloads, or with none
 // of them there when it has each of them.
 function repinned(m: Model, tracks: music.Track[]): Model {
-  let all = tracks.len() > 0 && tracks.all((t: music.Track): boolean => is_pinned(m, t.key));
+  let all = tracks.len() > 0 && tracks.all((t: music.Track): bool => is_pinned(m, t.key));
   let pins = m.pins;
   if (all) {
-    pins = pins.filter((p: music.Track): boolean => !tracks.any((t: music.Track): boolean => t.key == p.key));
+    pins = pins.filter((p: music.Track): bool => !tracks.any((t: music.Track): bool => t.key == p.key));
   } else {
     for t in tracks {
-      if (!pins.any((p: music.Track): boolean => p.key == t.key)) {
+      if (!pins.any((p: music.Track): bool => p.key == t.key)) {
         pins = pins.append(t);
       }
     }
@@ -793,7 +793,7 @@ function hunted(m: Model, next: Model): Model {
   return ask(Model { ...next, hunt_at: m.now_ms + HUNT_MS, probes: [] }, "resources", plex.resources_request(m.client));
 }
 
-function hunting(m: Model): boolean {
+function hunting(m: Model): bool {
   return m.stage == READY && (m.cut.len() > 0 || m.unread.len() > 0);
 }
 
@@ -827,7 +827,7 @@ function got_addresses(m: Model, r: plex.Reply): Model {
   for s in if (r.ok()) { plex.parse_servers(r.text()) } else { [] } {
     if (s.id.len() > 0 && (s.id == m.server.id || s.id == m.machine)) {
       let order = plex.connection_order(s);
-      let others = order.filter((uri: string): boolean => uri != m.base.uri);
+      let others = order.filter((uri: string): bool => uri != m.base.uri);
       if (others.len() < order.len()) {
         others = others.append(m.base.uri);
       }
@@ -903,7 +903,7 @@ function got_sections(m: Model, r: plex.Reply): Model {
     }
     return Model { ...m, note: m.server.name + ": " + r.problem() };
   }
-  let sections = plex.parse_sections(r.text()).filter((s: plex.Section): boolean => s.kind == music.ARTIST);
+  let sections = plex.parse_sections(r.text()).filter((s: plex.Section): bool => s.kind == music.ARTIST);
   let known = Model { ...m, sections: sections };
   if (sections.len() == 0) {
     return Model { ...known, note: m.server.name + " has no music library" };
@@ -922,7 +922,7 @@ function got_sections(m: Model, r: plex.Reply): Model {
 // The player in the music library `s`, with the first requests for its
 // lists.
 function entered(m: Model, s: plex.Section): Model {
-  let asked = m.asked.filter((t: string): boolean => !m.unread.any((u: Unread): boolean => u.tag == t));
+  let asked = m.asked.filter((t: string): bool => !m.unread.any((u: Unread): bool => u.tag == t));
   let next = Model { ...m, stage: READY, section: s, asked: asked, cut: [], unread: [], hunt_at: 0i64, note: "", tab: HOME, pages: [], shelves: [], artists: [], artists_total: 0, albums: [], albums_total: 0, playlists: [], found: [], query: "", wants: m.wants.append(KeepSession) };
   next = ask(next, "identity", plex.identity(m.client, m.base));
   next = ask(next, "hubs", music.hubs(m.client, m.base, s.key));
@@ -1065,7 +1065,7 @@ function started(m: Model, tracks: music.Track[], i: i32, name: string): Model {
   return played_at(Model { ...next, queue: tracks }, i);
 }
 
-function shuffled(m: Model, on: boolean): Model {
+function shuffled(m: Model, on: bool): Model {
   let next = Model { ...m, shuffle: on, wants: m.wants.append(KeepPrefs) };
   if (on) {
     return Model { ...next, queue: mixed(m.queue, m.spot, salt(m)) };
@@ -1140,7 +1140,7 @@ function stopped(m: Model): Model {
   return Model { ...m, playing: false, at_ms: 0i64, wants: m.wants.append(Hold).append(Seek(0.0)).append(KeepPlace) };
 }
 
-function went_on(m: Model, again: boolean): Model {
+function went_on(m: Model, again: bool): Model {
   if (m.queue.len() == 0) {
     return m;
   }
@@ -1243,10 +1243,10 @@ function shown_under(m: Model, parent: string): Option[Shown[]] {
   if (parent == "playlists" && !m.asked.contains("playlists")) {
     return Some(shown_entries("playlist:", m.playlists));
   }
-  if (parent == "albums" && !m.asked.any((t: string): boolean => t.starts_with("page:" + music.ALBUM))) {
+  if (parent == "albums" && !m.asked.any((t: string): bool => t.starts_with("page:" + music.ALBUM))) {
     return Some(shown_entries("album:", m.albums));
   }
-  if (parent == "artists" && !m.asked.any((t: string): boolean => t.starts_with("page:" + music.ARTIST))) {
+  if (parent == "artists" && !m.asked.any((t: string): bool => t.starts_with("page:" + music.ARTIST))) {
     return Some(shown_entries("artist:", m.artists));
   }
   if (parent != "playlists" && parent != "albums" && parent != "artists") {
@@ -1323,7 +1323,7 @@ function got_edit(m: Model, key: string, r: plex.Reply): Model {
   if (!r.ok()) {
     next = Model { ...next, note: "The server did not change the playlist: " + r.problem() };
   }
-  let shows = next.pages.any((p: Page): boolean => p.entry.kind == music.PLAYLIST && p.entry.key == key);
+  let shows = next.pages.any((p: Page): bool => p.entry.kind == music.PLAYLIST && p.entry.key == key);
   if (!shows) {
     return next;
   }
@@ -1394,10 +1394,10 @@ function got_station(m: Model, r: plex.Reply): Model {
 // The queue of the radio from the tracks of a reply: the track that the
 // radio starts from, and then each other track. A reply with no track
 // asks for tracks in a random order, when `mix` is false.
-function got_radio(m: Model, r: plex.Reply, mix: boolean): Model {
+function got_radio(m: Model, r: plex.Reply, mix: bool): Model {
   let tracks = m.radio.seed;
   for t in music.parse(r.text()).tracks {
-    if (!tracks.any((have: music.Track): boolean => have.key == t.key)) {
+    if (!tracks.any((have: music.Track): bool => have.key == t.key)) {
       tracks = tracks.append(t);
     }
   }
@@ -1428,7 +1428,7 @@ function refilled(m: Model): Model {
 function got_more(m: Model, r: plex.Reply): Model {
   let fresh: music.Track[] = [];
   for t in music.parse(r.text()).tracks {
-    if (!m.queue.any((have: music.Track): boolean => have.key == t.key) && !fresh.any((have: music.Track): boolean => have.key == t.key)) {
+    if (!m.queue.any((have: music.Track): bool => have.key == t.key) && !fresh.any((have: music.Track): bool => have.key == t.key)) {
       fresh = fresh.append(t);
     }
   }
@@ -1449,8 +1449,8 @@ pub function cover_of(m: Model, thumb: string): Option[draw.Image] {
   return None;
 }
 
-function knows(m: Model, thumb: string): boolean {
-  return thumb.len() == 0 || m.bare.contains(thumb) || m.drawing.contains(thumb) || cover_of(m, thumb).is_some() || m.raw.any((r: Raw): boolean => r.thumb == thumb);
+function knows(m: Model, thumb: string): bool {
+  return thumb.len() == 0 || m.bare.contains(thumb) || m.drawing.contains(thumb) || cover_of(m, thumb).is_some() || m.raw.any((r: Raw): bool => r.thumb == thumb);
 }
 
 // The player with the picture `image` of the address `thumb`, or with the
@@ -1573,7 +1573,7 @@ function supplied(m: Model): Model {
     }
   }
   // One download at a time, after the tracks that play.
-  if (m.stage == READY && !next.fetching.any((k: string): boolean => is_pinned(m, k))) {
+  if (m.stage == READY && !next.fetching.any((k: string): bool => is_pinned(m, k))) {
     for t in m.pins {
       if (!next.have.contains(t.key) && !next.failed.contains(t.key) && !next.cut.contains(t.key)) {
         if (!keys.contains(t.key)) {
@@ -1598,7 +1598,7 @@ function supplied(m: Model): Model {
   }
   if let Some(t) = current(m) {
     let name = BIG + t.thumb;
-    if (t.thumb.len() > 0 && t.thumb != m.art_of && m.base.uri.len() > 0 && !next.drawing.contains(name) && !next.raw.any((r: Raw): boolean => r.thumb == name)) {
+    if (t.thumb.len() > 0 && t.thumb != m.art_of && m.base.uri.len() > 0 && !next.drawing.contains(name) && !next.raw.any((r: Raw): bool => r.thumb == name)) {
       next = Model { ...next, drawing: next.drawing.append(name), jobs: next.jobs.append(Art([Picture { thumb: name, url: music.cover_url(m.base, t.thumb, ART) }])) };
     }
   }
@@ -1628,7 +1628,7 @@ function reported(m: Model): Model {
 }
 
 function replied(m: Model, tag: string, r: plex.Reply): Model {
-  let n = Model { ...m, asked: m.asked.filter((t: string): boolean => t != tag) };
+  let n = Model { ...m, asked: m.asked.filter((t: string): bool => t != tag) };
   if (tag == "pin") {
     return got_pin(n, r);
   }
@@ -1853,7 +1853,7 @@ function changed(own m: Model, msg: Msg): Model {
     },
     Pictured(raws) => {
       let names = raws.map((r: Raw): string => r.thumb);
-      return Model { ...m, raw: m.raw.concat(raws), drawing: m.drawing.filter((t: string): boolean => !names.contains(t)) };
+      return Model { ...m, raw: m.raw.concat(raws), drawing: m.drawing.filter((t: string): bool => !names.contains(t)) };
     },
     PickTrack(i) => {
       let Some(p) = top(m) else {
@@ -1967,7 +1967,7 @@ function changed(own m: Model, msg: Msg): Model {
       return opened(m, music.Entry { ...music.no_entry(), key: t.artist_key, kind: music.ARTIST, title: t.artist });
     },
     Fetched(key, ok, why) => {
-      let next = Model { ...m, fetching: m.fetching.filter((k: string): boolean => k != key) };
+      let next = Model { ...m, fetching: m.fetching.filter((k: string): bool => k != key) };
       if (ok) {
         return Model { ...next, have: next.have.append(key), hunt_at: 0i64 };
       }
@@ -1981,13 +1981,13 @@ function changed(own m: Model, msg: Msg): Model {
       return next;
     },
     Cut(key, why) => {
-      return lost_file(Model { ...m, fetching: m.fetching.filter((k: string): boolean => k != key) }, key, why);
+      return lost_file(Model { ...m, fetching: m.fetching.filter((k: string): bool => k != key) }, key, why);
     },
     Lost(u) => {
       return lost_reply(m, u);
     },
     Gone(key) => {
-      return Model { ...m, have: m.have.filter((k: string): boolean => k != key) };
+      return Model { ...m, have: m.have.filter((k: string): bool => k != key) };
     },
     Toggle => {
       return toggled(m);
@@ -2165,7 +2165,7 @@ pub function back(m: Model): Option[Msg] {
 // The colors of the player: light or dark as the person chose, or as the
 // system is. With `tint`, they come from the picture of the track that
 // plays.
-pub function theme(m: Model, dark: boolean): ui.Theme {
+pub function theme(m: Model, dark: bool): ui.Theme {
   let d = m.look == tune.LOOK_DARK || m.look == tune.LOOK_SYSTEM && dark;
   if (m.tint) {
     if let Some(seed) = m.accent {
@@ -2222,11 +2222,11 @@ function icon(paint: (draw.Frame, i32, i32, i32, i32) => void, key: string, side
 }
 
 // The color of a button that is on, or of one that is off.
-function lit(theme: ui.Theme, on: boolean): i32 {
+function lit(theme: ui.Theme, on: bool): i32 {
   return if (on) { theme.primary } else { theme.ink };
 }
 
-function toggle_label(name: string, on: boolean): string {
+function toggle_label(name: string, on: bool): string {
   if (on) {
     return name + " on";
   }
@@ -2278,7 +2278,7 @@ function more_button(t: music.Track): ui.El[Msg] {
 
 // A track of a list. On the screen of an album, it has its number and its
 // length in the place of its picture.
-function song_row(m: Model, t: music.Track, i: i32, numbered: boolean): ui.El[Msg] {
+function song_row(m: Model, t: music.Track, i: i32, numbered: bool): ui.El[Msg] {
   let color = if (t.key == current_key(m)) { ui.PRIMARY } else { ui.INK };
   if (numbered) {
     let name = if (t.number > 0) { t.number.to_string() + ". " + t.title } else { t.title };
@@ -2411,14 +2411,14 @@ function page_head(m: Model, p: Page): ui.El[Msg] {
   if (e.kind == music.ARTIST) {
     keys = keys.append(ui.outlined_button("Radio", ArtistRadio));
   } else if (p.tracks.len() > 0) {
-    let kept = p.tracks.filter((t: music.Track): boolean => is_pinned(m, t.key));
+    let kept = p.tracks.filter((t: music.Track): bool => is_pinned(m, t.key));
     if (kept.len() == p.tracks.len()) {
       keys = keys.append(ui.text_button("Remove download", Pin));
     } else if (e.kind != DOWNLOADS) {
       keys = keys.append(ui.text_button("Download", Pin));
     }
     if (kept.len() > 0 && m.error.len() == 0 && m.note.len() == 0) {
-      let here = kept.filter((t: music.Track): boolean => m.have.contains(t.key)).len();
+      let here = kept.filter((t: music.Track): bool => m.have.contains(t.key)).len();
       detail = if (here == kept.len()) { count(p.tracks.len(), "song") + " · On the phone" } else { "Downloading " + (here + 1).to_string() + " of " + kept.len().to_string() };
     }
   }
@@ -2578,7 +2578,7 @@ function star_shape(f: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): void {
   }
 }
 
-function star(color: i32, filled: boolean, bg: i32): (draw.Frame, i32, i32, i32, i32) => void {
+function star(color: i32, filled: bool, bg: i32): (draw.Frame, i32, i32, i32, i32) => void {
   return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
     let r = w.min(h) as f64 * 0.36;
     let (cx, cy) = (x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0 + r * 0.06);

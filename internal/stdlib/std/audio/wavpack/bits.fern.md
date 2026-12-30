@@ -11,7 +11,7 @@ Unary limits must be nonnegative.
 import "std/audio/pcm";
 import "std/u32";
 
-function valid_span(input: [u8], at: i64, end: i64): boolean {
+function valid_span(input: [u8], at: i64, end: i64): bool {
   return at >= 0i64 && end >= at && end <= input.len() as i64 * 8i64;
 }
 

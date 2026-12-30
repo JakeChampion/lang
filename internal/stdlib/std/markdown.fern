@@ -14,7 +14,7 @@ import "std/markdown/tables";
 // link to a `javascript:`, `vbscript:`, `file:` or `data:` URL has an empty
 // destination. `width` is the width of a line for the renderers that wrap
 // text, or 0 for no wrap.
-pub struct Options { sourcepos: boolean, hardbreaks: boolean, nobreaks: boolean, smart: boolean, unsafe_html: boolean, tasklist: boolean, strikethrough: boolean, autolink: boolean, tables: boolean, width: i32 }
+pub struct Options { sourcepos: bool, hardbreaks: bool, nobreaks: bool, smart: bool, unsafe_html: bool, tasklist: bool, strikethrough: bool, autolink: bool, tables: bool, width: i32 }
 
 // The defaults of cmark: no option is set.
 pub function options(): Options {
@@ -123,7 +123,7 @@ pub function write(w: io_buffered.BufWriter, src: u8[], part: i32, o: Options): 
 // feed. `tight` has an entry for each open container. The entry is 1 when
 // the paragraphs directly in the container have no `<p>` tags, as in an
 // item of a tight list.
-struct State { w: inlines.Work, open: boolean, tight: i32[], depth: i32, o: Options }
+struct State { w: inlines.Work, open: bool, tight: i32[], depth: i32, o: Options }
 
 function start(o: Options): State {
   let flags = inline_flags(o);
@@ -208,7 +208,7 @@ function enter(out: usize, d: blocks.Doc, r: i32, k: i32, s: State): State {
   return push(s, s.tight[s.depth - 1], true);
 }
 
-function push(s: State, v: i32, open: boolean): State {
+function push(s: State, v: i32, open: bool): State {
   if (s.depth < s.tight.len()) {
     return State { ...s, tight: s.tight.with(s.depth, v), depth: s.depth + 1, open: open };
   }
@@ -216,7 +216,7 @@ function push(s: State, v: i32, open: boolean): State {
 }
 
 // Starts a new line of output when the output does not end with a line feed.
-function cr(out: usize, open: boolean): void {
+function cr(out: usize, open: bool): void {
   if (open) {
     buf_push_byte(out, 10);
   }
@@ -252,7 +252,7 @@ function list_start(out: usize, d: blocks.Doc, r: i32, s: State): void {
   }
 }
 
-function task_marker(src: u8[], a: i32, e: i32): boolean {
+function task_marker(src: u8[], a: i32, e: i32): bool {
   return e - a >= 3 && src[a] == 91 as u8 && src[a + 2] == 93 as u8;
 }
 
@@ -446,6 +446,6 @@ pub function info_string(d: blocks.Doc, k: i32, t: inlines.Tables): u8[] {
   return inlines.unescape(raw[a:b]);
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }

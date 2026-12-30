@@ -33,7 +33,7 @@ function main(): i32 {
 			{"u64", "u64[]", "[1, 2, 3]", "2"},
 			{"f64", "f64[]", "[1.5, 2.5]", "2.5"},
 			{"string", "string[]", `["a", "bb"]`, `"bb"`},
-			{"boolean", "boolean[]", "[true, false]", "false"},
+			{"bool", "bool[]", "[true, false]", "false"},
 		} {
 			recv := recv
 			t.Run(recv.name, func(t *testing.T) {

@@ -272,7 +272,7 @@ function characters(text: string): Chars {
 
 // Whether `n` is in one of the ranges of `ranges`, which holds the first
 // and the last code point of each range, in order.
-function in_ranges(n: i32, ranges: i32[]): boolean {
+function in_ranges(n: i32, ranges: i32[]): bool {
   let k = 0;
   while (k + 1 < ranges.len() && n >= ranges[k]) {
     if (n <= ranges[k + 1]) {
@@ -300,11 +300,11 @@ function char_props(c: char): i32 {
 
 // Whether HarfBuzz hides `n`: a default ignorable code point, but not a
 // Hangul filler or a shorthand format control.
-pub function default_ignorable(n: i32): boolean {
+pub function default_ignorable(n: i32): bool {
   return n >= 0xAD && in_ranges(n, DEFAULT_IGNORABLES);
 }
 
-function holds(xs: i32[], v: i32): boolean {
+function holds(xs: i32[], v: i32): bool {
   for x in xs {
     if (x == v) {
       return true;
@@ -346,7 +346,7 @@ function invalid_pairs(script: string): i32[] {
 }
 
 // Whether the vowel `a` and the matra `b` are one of the pairs `pairs`.
-function invalid_pair(pairs: i32[], a: i32, b: i32): boolean {
+function invalid_pair(pairs: i32[], a: i32, b: i32): bool {
   let k = 0;
   while (k < pairs.len()) {
     let vowel = pairs[k];
@@ -420,11 +420,11 @@ function ordered(cs: Chars, script: string): Chars {
 // splits each character that it can, and whether it composes no mark with a
 // mark. With `none`, as for Hangul, a character that has a glyph stays
 // whole, and no mark composes.
-struct Normalizer { script: string, indic: boolean, forms: boolean, splits_all: boolean, marks_stay: boolean, none: boolean }
+struct Normalizer { script: string, indic: bool, forms: bool, splits_all: bool, marks_stay: bool, none: bool }
 
 // The normalizer of the shapers of the syllabic scripts, other than the
 // Indic shaper, for the script `script`.
-function syllabic_normalizer(script: string, marks_stay: boolean): Normalizer {
+function syllabic_normalizer(script: string, marks_stay: bool): Normalizer {
   return Normalizer { script: script, indic: false, forms: false, splits_all: true, marks_stay: marks_stay, none: false };
 }
 
@@ -494,7 +494,7 @@ function parts_of(f: truetype.Font, cs: Chars, i: i32, n: Normalizer): Option[ch
 
 // Whether the character at `i` of `cs` splits by the fewest steps: outside
 // a sequence of marks, or always with `n.none`.
-function shortest_at(cs: Chars, i: i32, n: Normalizer): boolean {
+function shortest_at(cs: Chars, i: i32, n: Normalizer): bool {
   return n.none || !n.splits_all && (i == 0 || !cs.unicode[i].is_mark()) && (i + 1 >= cs.cps.len() || !cs.unicode[i + 1].is_mark());
 }
 
@@ -502,7 +502,7 @@ function shortest_at(cs: Chars, i: i32, n: Normalizer): boolean {
 // glyph of each second part, as HarfBuzz decomposes. With `shortest`, it
 // stops at the first step whose first part has a glyph. It is None when
 // `c` does not decompose so.
-function steps_of(f: truetype.Font, c: char, shortest: boolean, n: Normalizer): Option[char[]] {
+function steps_of(f: truetype.Font, c: char, shortest: bool, n: Normalizer): Option[char[]] {
   let step = step_of(c, n);
   if (step[0] == c) {
     return None;
@@ -631,7 +631,7 @@ function run_of_chars(f: truetype.Font, cs: Chars, masks: i32[], vars: i32[], ma
 // Whether the character at `i` of `cs` is not a CGJ that HarfBuzz makes
 // skippable after the normalization: a CGJ between two characters whose
 // marks would keep their order without it.
-function keeps_marks_apart(cs: Chars, i: i32): boolean {
+function keeps_marks_apart(cs: Chars, i: i32): bool {
   if (cs.cps[i] as i32 != 0x34F || i == 0 || i + 1 >= cs.cps.len()) {
     return true;
   }
@@ -661,7 +661,7 @@ function nonspacing_marks(): i32[] {
 
 // Whether `n` is in one of the ranges of `ranges`, which are in order and
 // hold the first and the last code point of each range.
-function in_sorted_ranges(n: i32, ranges: i32[]): boolean {
+function in_sorted_ranges(n: i32, ranges: i32[]): bool {
   let lo = 0;
   let hi = ranges.len() / 2;
   while (lo < hi) {
@@ -794,7 +794,7 @@ function sort_class(c: char): i32 {
 }
 
 // The modifier combining marks of Unicode Technical Report 53.
-function is_mcm(c: char): boolean {
+function is_mcm(c: char): bool {
   for m in [0x654, 0x655, 0x658, 0x6DC, 0x6E3, 0x6E7, 0x6E8, 0x8CA, 0x8CB, 0x8CD, 0x8CE, 0x8CF, 0x8D3, 0x8F3] {
     if (c as i32 == m) {
       return true;
@@ -983,7 +983,7 @@ const FALLBACK_MASKS: i32[] = [INIT, MEDI, FINA, ISOL];
 // `shaper` with the lookups that the Arabic fallback of HarfBuzz makes for its
 // font, when the GSUB and the GPOS tables have no feature of the joining
 // forms for Arabic.
-function with_arabic_fallback(shaper: Shaper, prepare: boolean): Shaper {
+function with_arabic_fallback(shaper: Shaper, prepare: bool): Shaper {
   let f = shaper.font;
   for tag in ["isol", "fina", "medi", "init"] {
     if (f.has_feature("arab", tag)) {
@@ -1211,7 +1211,7 @@ function am_split_at(cs0: Chars, i: i32, u: i32): Chars {
 }
 
 // Whether `n` is an above-base mark of Thai or Lao.
-function thai_above(n: i32): boolean {
+function thai_above(n: i32): bool {
   return in_ranges(n - (n & 0x80), THAI_ABOVE);
 }
 
@@ -1364,7 +1364,7 @@ function position_features(): Feature[] {
 
 // The features of the direction of a run, which apply in the stage after
 // `rvrn`. The feature `rtlm` applies to the characters that do not mirror.
-function direction_features(rtl: boolean): Feature[] {
+function direction_features(rtl: bool): Feature[] {
   if (rtl) {
     return [feature("rtla", GLOBAL, 0), feature("rtlm", RTLM, 0)];
   }
@@ -1378,7 +1378,7 @@ const RLIG_STAGE: i32 = 7;
 const LAST_FEATURES: string[] = ["rlig", "calt", "clig", "liga", "rclt"];
 
 // The features of the first two stages of each shaper.
-function first_features(rtl: boolean): Feature[][] {
+function first_features(rtl: bool): Feature[][] {
   return [[feature("rvrn", GLOBAL, 0)], direction_features(rtl)];
 }
 
@@ -1390,7 +1390,7 @@ function features_of(tags: string[], opts: i32): Feature[] {
 // The features of each stage for the script `script` in the font `f`. In
 // Arabic, a ZWJ stops a ligature, and `calt` has a stage of its own only
 // when the font has no `rclt`.
-function default_features(f: truetype.Font, script: string, rtl: boolean): Feature[][] {
+function default_features(f: truetype.Font, script: string, rtl: bool): Feature[][] {
   let zwj = truetype.MANUAL_ZWJ;
   if (script == "arab") {
     let start = [[feature("rvrn", GLOBAL, 0)], direction_features(true), [feature("ccmp", GLOBAL, zwj), feature("locl", GLOBAL, zwj)], [feature("isol", ISOL, zwj)], [feature("fina", FINA, zwj)], [feature("medi", MEDI, zwj)], [feature("init", INIT, zwj)], [feature("rlig", GLOBAL, zwj)]];
@@ -1424,28 +1424,28 @@ pub struct Shaper {
   forms: truetype.Font,
   fallback: Stage,
   marks: i32[],
-  apart: boolean,
+  apart: bool,
 }
 
 // Whether the words of a text have the same glyphs in each text. With true,
 // the glyphs of a word depend only on the word, on the space before it and
 // on the space after it. The glyph of a space depends only on the two words
 // at its sides. The space is U+0020, and no combining mark is after it.
-pub function (shaper: Shaper) has_words_apart(): boolean {
+pub function (shaper: Shaper) has_words_apart(): bool {
   return shaper.apart;
 }
 
 // Whether `shaper` has its words apart, as `has_words_apart` tells it. The
 // kern table divides the distance of a pair between the two glyphs, so a
 // word does not have the full distance.
-function words_apart(shaper: Shaper): boolean {
+function words_apart(shaper: Shaper): bool {
   let plain = match (shaper.kind) {
     Default => shaper.script != "arab" && !shaper.placing.rtl && !shaper.placing.kern,
     _ => false,
   };
   let space = shaper.font.glyph(0x20);
   let f = shaper.font;
-  return plain && !f.joins(shaper.positioning.lookups, true, space) && shaper.stages.all((s: Stage): boolean => !f.joins(s.lookups, false, space));
+  return plain && !f.joins(shaper.positioning.lookups, true, space) && shaper.stages.all((s: Stage): bool => !f.joins(s.lookups, false, space));
 }
 
 // The glyphs of `text` in the font `f`, for the script `script`, an
@@ -1464,7 +1464,7 @@ pub function shaper(f: truetype.Font, script: string): Shaper {
 
 // The shaper of `script` in `font`. With `prepare`, it keeps the tables that
 // make each run faster.
-function shaper_of(font: truetype.Font, script: string, prepare: boolean): Shaper {
+function shaper_of(font: truetype.Font, script: string, prepare: bool): Shaper {
   let f = if (prepare) { font.with_glyph_classes().with_character_table() } else { font };
   let (kind, gsub, gpos) = kind_of(f, script, prepare);
   let stages: Stage[] = [];
@@ -1483,7 +1483,7 @@ function shaper_of(font: truetype.Font, script: string, prepare: boolean): Shape
 
 // The shaper of `script` in the font `f`, and the scripts of its GSUB and
 // GPOS lookups.
-function kind_of(f: truetype.Font, script: string, prepare: boolean): (Kind, string, string) {
+function kind_of(f: truetype.Font, script: string, prepare: bool): (Kind, string, string) {
   if (script == "khmr") {
     return (Khmer, script, script);
   }
@@ -1555,7 +1555,7 @@ pub function script_tag(code: string): string {
 }
 
 // Whether a run of the script `script` goes from right to left.
-pub function rtl(script: string): boolean {
+pub function rtl(script: string): bool {
   return script == "arab" || script == "hebr" || has_tag(USE_RTL, script);
 }
 
@@ -1578,7 +1578,7 @@ function default_shaped(shaper: Shaper, text: string): truetype.Run {
 }
 
 // The mask of each character of `cs`, with its joining form in Arabic.
-function masks_of(cs: Chars, arabic: boolean): i32[] {
+function masks_of(cs: Chars, arabic: bool): i32[] {
   if (!arabic) {
     return cs.masks;
   }
@@ -1600,7 +1600,7 @@ function gpos_tag(f: truetype.Font, script: string): string {
 // each sara am in Thai and Lao, the glyphs of the private use area for a
 // Thai font with no Thai GSUB script, and the mirrors in a run from right
 // to left.
-function preprocessed(f: truetype.Font, cs: Chars, script: string, rtl: boolean): Chars {
+function preprocessed(f: truetype.Font, cs: Chars, script: string, rtl: bool): Chars {
   let out = if (script == "thai" || script == "lao ") { sara_am_split(cs) } else { cs };
   if (script == "thai" && !f.has_script("thai", false)) {
     out = thai_pua(f, out);
@@ -1629,7 +1629,7 @@ struct Stage { lookups: i32[], masks: i32[], opts: i32[], prepared: truetype.Pre
 
 // With `prepare`, for a shaper that keeps the stage, the stage has a prepared
 // lookup for each of its lookups.
-function stage_lookups(f: truetype.Font, script: string, features: Feature[], gpos: boolean, prepare: boolean): Stage {
+function stage_lookups(f: truetype.Font, script: string, features: Feature[], gpos: bool, prepare: bool): Stage {
   let lookups: i32[] = [];
   let masks: i32[] = [];
   let opts: i32[] = [];
@@ -1670,7 +1670,7 @@ function stage_lookups(f: truetype.Font, script: string, features: Feature[], gp
   return Stage { lookups: lookups, masks: masks, opts: opts, prepared: if (prepare) { f.prepare_lookups(lookups, gpos) } else { [] } };
 }
 
-function apply_lookups(f: truetype.Font, r: truetype.Run, stage: Stage, gpos: boolean): truetype.Run {
+function apply_lookups(f: truetype.Font, r: truetype.Run, stage: Stage, gpos: bool): truetype.Run {
   if (stage.prepared.len() > 0) {
     return truetype.apply_each(stage.prepared, r, stage.masks, stage.opts);
   }
@@ -1865,7 +1865,7 @@ function either(xs: i32[], ys: i32[]): i32[] {
 }
 
 // Whether each position of `ys` is in `xs`. Both are in order, each one time.
-function holds_all(xs: i32[], ys: i32[]): boolean {
+function holds_all(xs: i32[], ys: i32[]): bool {
   if (ys.len() > xs.len()) {
     return false;
   }
@@ -1904,7 +1904,7 @@ function optional(cats: i32[], xs: i32[], set: i64): i32[] {
 }
 
 // Whether the character at `x` is of a category of `set`.
-function steps_at(cats: i32[], x: i32, set: i64): boolean {
+function steps_at(cats: i32[], x: i32, set: i64): bool {
   return x < cats.len() && (set >> cats[x] as i64 & 1i64) != 0i64;
 }
 
@@ -2092,7 +2092,7 @@ const MODE_LOG_REPHA: i32 = 2;
 // The configuration of an Indic script: its old tag and its new tag, its
 // virama, where its reph goes, how a reph forms, and whether the
 // below-base forms apply only after the base.
-struct Config { script: string, tag: string, virama: i32, reph_pos: i32, reph_mode: i32, post_only: boolean }
+struct Config { script: string, tag: string, virama: i32, reph_pos: i32, reph_mode: i32, post_only: bool }
 
 // The characters that the Indic shaper does not decompose.
 const KEPT_WHOLE: i32[] = [0x931, 0x9DC, 0x9DD, 0xB94];
@@ -2108,11 +2108,11 @@ struct IndicRules {
   config: Config,
   gsub: string,
   gpos: string,
-  old_spec: boolean,
-  zero: boolean,
+  old_spec: bool,
+  zero: bool,
   virama: i32,
-  rphf: boolean,
-  pref: boolean,
+  rphf: bool,
+  pref: bool,
   blwf_lookups: truetype.PreparedLookup[],
   vatu_lookups: truetype.PreparedLookup[],
   pstf_lookups: truetype.PreparedLookup[],
@@ -2201,7 +2201,7 @@ function indic_features(): Feature[][] {
 // The rules of the Indic shaper for `script` in the font `f`, or None when
 // the shaper does not apply. With `prepare`, they have the position of each
 // consonant.
-function indic_rules(f: truetype.Font, script: string, prepare: boolean): Option[IndicRules] {
+function indic_rules(f: truetype.Font, script: string, prepare: bool): Option[IndicRules] {
   let p = rules_of(f, indic_config(script)?)?;
   return Some(if (prepare) { IndicRules { ...p, consonants: consonant_table(f, p) } } else { p });
 }
@@ -2290,18 +2290,18 @@ function syllable_of(g: Glyph): i32 {
   return g.prop >> truetype.SYLLABLE_SHIFT;
 }
 
-function has_prop(g: Glyph, prop: i32): boolean {
+function has_prop(g: Glyph, prop: i32): bool {
   return (g.prop & prop) != 0;
 }
 
 // Whether `g` is of a category of `set`. A glyph that ligated is of no
 // category.
-function is_one_of(g: Glyph, set: i64): boolean {
+function is_one_of(g: Glyph, set: i64): bool {
   return !has_prop(g, truetype.LIGATED) && (set >> cat_of(g) as i64 & 1i64) != 0i64;
 }
 
 // Whether the category of `g` is in `set`, when it ligated too.
-function in_set(g: Glyph, set: i64): boolean {
+function in_set(g: Glyph, set: i64): bool {
   return (set >> cat_of(g) as i64 & 1i64) != 0i64;
 }
 
@@ -2310,7 +2310,7 @@ function consonant_bits(): i64 {
 }
 
 // Whether `g` is a ligature and not the part of a multiple substitution.
-function ligated_alone(g: Glyph): boolean {
+function ligated_alone(g: Glyph): bool {
   return has_prop(g, truetype.LIGATED) && !has_prop(g, truetype.MULTIPLIED);
 }
 
@@ -2463,7 +2463,7 @@ function consonant_position(p: IndicRules, g: i32): i32 {
 
 // Whether one of the lookups joins the virama and the glyph `g`, in either
 // order: some fonts have the order of the old specification in new tables.
-function with_virama(p: IndicRules, lookups: truetype.PreparedLookup[], g: i32): boolean {
+function with_virama(p: IndicRules, lookups: truetype.PreparedLookup[], g: i32): bool {
   if (lookups.len() == 0) {
     return false;
   }
@@ -2512,7 +2512,7 @@ function with_dotted_circles(f: truetype.Font, gs: Glyph[], broken: i32, value: 
 // The index of the base of the syllable from `start` to `end`, the last
 // consonant that has no below-base or post-base form, and whether a reph
 // forms at the start.
-function base_of(p: IndicRules, gs: Glyph[], start: i32, end: i32): (i32, boolean) {
+function base_of(p: IndicRules, gs: Glyph[], start: i32, end: i32): (i32, bool) {
   let limit = reph_limit(p, gs, start, end);
   let reph = limit > start;
   let base = base_search(gs, start, end, limit, if (reph) { start } else { end });
@@ -2536,7 +2536,7 @@ function reph_limit(p: IndicRules, gs: Glyph[], start: i32, end: i32): i32 {
 
 // Whether a Ra and a virama at `start` form a reph by rphf. In Telugu a ZWJ
 // must follow them.
-function reph_formed(p: IndicRules, gs: Glyph[], start: i32): boolean {
+function reph_formed(p: IndicRules, gs: Glyph[], start: i32): bool {
   let two = [gs[start].id, gs[start + 1].id];
   if (p.config.reph_mode == MODE_IMPLICIT) {
     return !is_one_of(gs[start + 2], joiner_bits()) && truetype.would_substitute_lookups(p.rphf_lookups, two, p.zero);
@@ -2570,13 +2570,13 @@ function base_search(gs: Glyph[], start: i32, end: i32, limit: i32, base0: i32):
 }
 
 // Whether a consonant at the position `pos` can be the base.
-function full_form(pos: i32, below: boolean): boolean {
+function full_form(pos: i32, below: bool): bool {
   return pos != POS_BELOW_C && (pos != POS_POST_C || below);
 }
 
 // Whether the glyph at `i` is a ZWJ after a halant, which asks for a half
 // form and stops the search for the base.
-function half_requested(gs: Glyph[], start: i32, i: i32): boolean {
+function half_requested(gs: Glyph[], start: i32, i: i32): bool {
   return start < i && cat_of(gs[i]) == CAT_ZWJ && cat_of(gs[i - 1]) == CAT_H;
 }
 
@@ -2621,7 +2621,7 @@ function kannada_swapped(p: IndicRules, gs: Glyph[], start: i32, end: i32): Glyp
 
 // `gs` with the first halant after the base moved after the last consonant,
 // as the old specification asks. In Kannada a second halant stops the move.
-function halant_moved(gs: Glyph[], base: i32, end: i32, kannada: boolean): Glyph[] {
+function halant_moved(gs: Glyph[], base: i32, end: i32, kannada: bool): Glyph[] {
   for i in base + 1..end {
     if (cat_of(gs[i]) != CAT_H) {
       continue;
@@ -2758,7 +2758,7 @@ function left_matras_flipped(gs: Glyph[], start: i32, base: i32): Glyph[] {
 // `gs` with the clusters of each cycle of the sort joined, from the base on.
 function cycles_merged(gs0: Glyph[], start: i32, end: i32, base: i32): Glyph[] {
   let gs = gs0;
-  let done: boolean[] = [];
+  let done: bool[] = [];
   for _ in start..end {
     done = done.append(false);
   }
@@ -2876,7 +2876,7 @@ function finally_reordered(p: IndicRules, gs0: Glyph[]): Glyph[] {
 // candidate that did not ligate makes the glyph after its halants the base.
 // In Malayalam a consonant after a halant that took no below-base form is
 // the base.
-function final_base(p: IndicRules, gs0: Glyph[], start: i32, end: i32): (Glyph[], i32, boolean) {
+function final_base(p: IndicRules, gs0: Glyph[], start: i32, end: i32): (Glyph[], i32, bool) {
   let base = start;
   while (base < end && pos_of(gs0[base]) < POS_BASE_C) {
     base += 1;
@@ -2899,7 +2899,7 @@ function final_base(p: IndicRules, gs0: Glyph[], start: i32, end: i32): (Glyph[]
 
 // `gs`, the base and whether pref can still move, after a pref candidate
 // that did not ligate makes the glyph after its halants the base.
-function pref_rebased(gs: Glyph[], base: i32, end: i32, try_pref: boolean): (Glyph[], i32, boolean) {
+function pref_rebased(gs: Glyph[], base: i32, end: i32, try_pref: bool): (Glyph[], i32, bool) {
   let to = pref_base(gs, base, end, try_pref);
   if (to < 0) {
     return (gs, base, try_pref);
@@ -2940,7 +2940,7 @@ function after_joiners(gs: Glyph[], i0: i32, end: i32): i32 {
 
 // The glyph after the halants of a pref candidate after `base` that did not
 // ligate, or -1 when the candidate ligated, or there is none.
-function pref_base(gs: Glyph[], base: i32, end: i32, try_pref: boolean): i32 {
+function pref_base(gs: Glyph[], base: i32, end: i32, try_pref: bool): i32 {
   if (!try_pref || base + 1 >= end) {
     return -1;
   }
@@ -3070,7 +3070,7 @@ function pre_matra_target(p: IndicRules, gs: Glyph[], start: i32, end: i32, base
 
 // Whether the script has no half forms or explicit viramas: what half forms
 // there are Chillus or ligated viramas, which a matra goes after.
-function no_half_forms(p: IndicRules): boolean {
+function no_half_forms(p: IndicRules): bool {
   return p.config.script == "taml" || p.config.script == "mlym";
 }
 
@@ -3119,7 +3119,7 @@ function after_halant(gs: Glyph[], start: i32, base: i32): i32 {
 }
 
 // Whether a reph of the position `rp` goes after a glyph at `pos`.
-function before_reph(pos: i32, rp: i32): boolean {
+function before_reph(pos: i32, rp: i32): bool {
   if (rp == REPH_AFTER_MAIN) {
     return pos <= POS_AFTER_MAIN;
   }
@@ -3178,7 +3178,7 @@ function last_mover_before(gs: Glyph[], start: i32, base: i32): i32 {
 // Whether the character `cp` is of a general category that HarfBuzz counts
 // as part of a word: a letter, a mark, a format character, a private use
 // character, a surrogate or an unassigned code point.
-function letter_like(cp: i32): boolean {
+function letter_like(cp: i32): bool {
   let c = cp as char;
   if (c.is_letter() || c.is_mark()) {
     return true;
@@ -3347,7 +3347,7 @@ function khmer_reordered(f: truetype.Font, gs0: Glyph[]): Glyph[] {
 
 // The syllable from `start` to `end` of `gs` with its masks, and with a
 // coeng and a Ro, and a pre-base vowel, moved to its start.
-function khmer_syllable(gs0: Glyph[], start: i32, end: i32, cfar: boolean): Glyph[] {
+function khmer_syllable(gs0: Glyph[], start: i32, end: i32, cfar: bool): Glyph[] {
   let gs = gs0;
   for i in start + 1..end {
     gs = with_mask(gs, i, BLWF | ABVF | PSTF);
@@ -3371,7 +3371,7 @@ function khmer_syllable(gs0: Glyph[], start: i32, end: i32, cfar: boolean): Glyp
 // `gs` with the coeng at `i` and the Ro after it moved to `start`, with the
 // mask of pref, and the glyphs after them to `end` with the mask of cfar
 // when `cfar`.
-function coeng_ro_moved(gs0: Glyph[], start: i32, end: i32, i: i32, cfar: boolean): Glyph[] {
+function coeng_ro_moved(gs0: Glyph[], start: i32, end: i32, i: i32, cfar: bool): Glyph[] {
   let gs = with_mask(with_mask(gs0, i, PREF), i + 1, PREF);
   gs = moved(moved(merged(gs, start, i + 2), i, start), i + 1, start + 1);
   if (cfar) {
@@ -3579,7 +3579,7 @@ function myanmar_consonant_bits(): i64 {
 
 // The base of the syllable from `start` to `end` of `gs`, and whether the
 // syllable starts with a kinzi.
-function myanmar_base(gs: Glyph[], start: i32, end: i32): (i32, boolean) {
+function myanmar_base(gs: Glyph[], start: i32, end: i32): (i32, bool) {
   let kinzi = start + 3 <= end && cat_of(gs[start]) == CAT_RA && cat_of(gs[start + 1]) == CAT_AS && cat_of(gs[start + 2]) == CAT_H;
   for i in if (kinzi) { start + 3 } else { start }..end {
     if (is_one_of(gs[i], myanmar_consonant_bits())) {
@@ -3820,7 +3820,7 @@ const USE_RTL: string[] = ["adlm", "chrs", "elym", "gara", "rohg", "khar", "mand
 const INDIC_USE_TAGS: string[] = ["deva", "dev3", "beng", "bng3", "guru", "gur3", "gujr", "gjr3", "orya", "ory3", "taml", "tml3", "telu", "tel3", "knda", "knd3", "mlym", "mlm3"];
 
 // Whether `xs` holds `s`.
-function has_tag(xs: string[], s: string): boolean {
+function has_tag(xs: string[], s: string): bool {
   for x in xs {
     if (x == s) {
       return true;
@@ -3879,7 +3879,7 @@ function use_shaped(shaper: Shaper, text: string): truetype.Run {
 
 // The features of each stage of the USE: the two first stages, those of
 // `use_substituted`, that of the joining forms, and the last one.
-function use_features(rtl: boolean): Feature[][] {
+function use_features(rtl: bool): Feature[][] {
   let per = truetype.PER_SYLLABLE;
   let zwj = truetype.MANUAL_ZWJ;
   let before = [features_of(["locl", "ccmp", "nukt"], per).append(feature("akhn", GLOBAL, per | zwj)), [feature("rphf", RPHF, per | zwj)], [feature("pref", GLOBAL, per | zwj)], features_of(["rkrf", "abvf", "blwf", "half", "pstf", "vatu", "cjct"], per | zwj)];
@@ -3975,7 +3975,7 @@ function with_use_syllables(r: truetype.Run): truetype.Run {
 }
 
 // Whether the grammar sees the glyph at `i`, of the shaper values `vars`.
-function use_seen(vars: i32[], i: i32): boolean {
+function use_seen(vars: i32[], i: i32): bool {
   let cat = vars[i] & CAT_MASK;
   if (cat == U_CGJ) {
     return false;
@@ -4146,7 +4146,7 @@ function use_broken_cluster(cats: i32[], xs: i32[]): i32[] {
 // `r` with the mask of rphf on the start of each syllable when the font has
 // rphf, and the topographical forms of the syllables in a script that does
 // not join.
-function use_masked(f: truetype.Font, r: truetype.Run, gsub: string, joining: boolean): truetype.Run {
+function use_masked(f: truetype.Font, r: truetype.Run, gsub: string, joining: bool): truetype.Run {
   let masks = r.masks;
   let starts = syllable_starts(r);
   if (f.has_feature(gsub, "rphf")) {
@@ -4241,7 +4241,7 @@ function use_reordered(f: truetype.Font, gs0: Glyph[]): Glyph[] {
 }
 
 // Whether `g` is a halant of the USE that did not ligate.
-function use_halant(g: Glyph): boolean {
+function use_halant(g: Glyph): bool {
   return is_one_of(g, cat_bit(U_H) | cat_bit(U_HVM) | cat_bit(U_IS));
 }
 
@@ -4318,19 +4318,19 @@ const V_JAMO: i32[] = [0x1160, 0x11A7, 0xD7B0, 0xD7C6];
 const T_JAMO: i32[] = [0x11A8, 0x11FF, 0xD7CB, 0xD7FB];
 
 // Whether `u` is a jamo.
-function is_jamo(u: i32): boolean {
+function is_jamo(u: i32): bool {
   return in_ranges(u, L_JAMO) || in_ranges(u, V_JAMO) || in_ranges(u, T_JAMO);
 }
 
 // Whether the leading jamo `l`, the vowel jamo `v` and the trailing jamo
 // `t`, or 0, compose into a syllable of Unicode.
-function jamo_compose(l: i32, v: i32, t: i32): boolean {
+function jamo_compose(l: i32, v: i32, t: i32): bool {
   let t_ok = t == 0 || t > T_BASE && t < T_BASE + T_COUNT;
   return l >= L_BASE && l < L_BASE + 19 && v >= V_BASE && v < V_BASE + 21 && t_ok;
 }
 
 // Whether the glyph of `u` in the font `f` has no advance.
-function zero_width(f: truetype.Font, u: i32): boolean {
+function zero_width(f: truetype.Font, u: i32): bool {
   let g = f.glyph(u);
   return g != 0 && f.advance(g) == 0;
 }
@@ -4449,7 +4449,7 @@ function syllable_split(f: truetype.Font, all: Chars, pos: i32): (Chars, i32, i3
   let s = all.cps[pos] as i32;
   let has = f.glyph(s) != 0;
   let parts = jamo_of(s);
-  if (split_wanted(all, pos, has) && parts.all((c: i32): boolean => f.glyph(c) != 0)) {
+  if (split_wanted(all, pos, has) && parts.all((c: i32): bool => f.glyph(c) != 0)) {
     let k = parts.len() + (if (has && parts.len() == 2) { 1 } else { 0 });
     let out = replaced(all, pos, 1, parts.map((c: i32): char => c as char), parts);
     return (jamo_masked(out, pos, k), pos + k, pos + k);
@@ -4472,7 +4472,7 @@ function lv_t_composed(f: truetype.Font, all: Chars, pos: i32): Option[(Chars, i
 // Whether the syllable of Unicode at `pos` of `all` splits: when the font
 // does not have it, by `has`, or a trailing jamo follows a syllable with
 // none.
-function split_wanted(all: Chars, pos: i32, has: boolean): boolean {
+function split_wanted(all: Chars, pos: i32, has: bool): bool {
   let t = (all.cps[pos] as i32 - S_BASE) % T_COUNT;
   return !has || t == 0 && pos + 1 < all.cps.len() && in_ranges(all.cps[pos + 1] as i32, T_JAMO);
 }
@@ -4540,7 +4540,7 @@ const ZERO_LATE: i32 = 2;
 // with `shift` they also move back by it. With `bases`, the marks go on
 // their bases by the boxes of the glyphs, and `marks` has the ranges of Mn.
 // `rtl` is the direction of the run.
-struct Placing { gpos: boolean, kern: boolean, zeroing: i32, shift: boolean, bases: boolean, rtl: boolean, marks: i32[] }
+struct Placing { gpos: bool, kern: bool, zeroing: i32, shift: bool, bases: bool, rtl: bool, marks: i32[] }
 
 // The positioning of `shaper` for `script` in the font `f`, with the GPOS
 // lookups of the script `gpos`. Only the default shaper and the Hangul
@@ -4558,13 +4558,13 @@ function placing_of(f: truetype.Font, kind: Kind, script: string, gpos: string):
 
 // Whether the GPOS table of `f` applies to `script`. In Hebrew, it applies
 // only when it has the script.
-function is_positioned(f: truetype.Font, script: string): boolean {
+function is_positioned(f: truetype.Font, script: string): bool {
   return f.gpos >= 0 && (script != "hebr" || f.has_script("hebr", true));
 }
 
 // When the marks lose their advance with `shaper`, and whether it applies the
 // kern table and puts the marks on their bases.
-function zeroing_of(kind: Kind, script: string): (i32, boolean) {
+function zeroing_of(kind: Kind, script: string): (i32, bool) {
   return match (kind) {
     Default => (ZERO_LATE, script != "thai" && script != "lao "),
     Hangul => (ZERO_NONE, true),
@@ -4598,7 +4598,7 @@ function finished(r: truetype.Run): truetype.Run {
   }
   let n = r.glyphs.len();
   let rtl = p.rtl;
-  for k in 0..if (p.chain.any((c: i32): boolean => c != 0)) { n } else { 0 } {
+  for k in 0..if (p.chain.any((c: i32): bool => c != 0)) { n } else { 0 } {
     let i = if (rtl) { n - 1 - k } else { k };
     if (p.chain[i] != 0) {
       p = propagated(p, i, MAX_CHAIN);
@@ -4609,7 +4609,7 @@ function finished(r: truetype.Run): truetype.Run {
 
 // `r` with no advance for each mark, of the class 3. With `shift`, a mark
 // also moves back by its advance.
-function marks_zeroed(f: truetype.Font, r: truetype.Run, shift: boolean): truetype.Run {
+function marks_zeroed(f: truetype.Font, r: truetype.Run, shift: bool): truetype.Run {
   let p = r.pos;
   let (gs, classes) = (r.glyphs, f.classes);
   for i in 0..gs.len() {
@@ -4701,19 +4701,19 @@ function char_at(r: truetype.Run, i: i32): char {
 
 // Whether the glyph at `i` of `r` has the general category Mn. As in
 // HarfBuzz, a ligature that starts with such a character is a letter.
-function nonspacing_at(r: truetype.Run, i: i32, mn: i32[]): boolean {
+function nonspacing_at(r: truetype.Run, i: i32, mn: i32[]): bool {
   return in_sorted_ranges(char_at(r, i) as i32, mn) && (r.ligs[i] & 16) == 0;
 }
 
 // Whether the glyph at `i` of `r` has a general category of a mark.
-function is_mark_at(r: truetype.Run, i: i32, mn: i32[]): boolean {
+function is_mark_at(r: truetype.Run, i: i32, mn: i32[]): bool {
   return nonspacing_at(r, i, mn) || char_at(r, i).is_mark() && !in_sorted_ranges(char_at(r, i) as i32, mn);
 }
 
 // `r` with the marks placed on their bases by the boxes of the ink of the
 // glyphs, as the fallback positioning of HarfBuzz places them. `shift` is
 // that of `marks_zeroed`, and `mn` has the ranges of Mn.
-function fallback_placed(f: truetype.Font, r: truetype.Run, shift: boolean, mn: i32[]): truetype.Run {
+function fallback_placed(f: truetype.Font, r: truetype.Run, shift: bool, mn: i32[]): truetype.Run {
   let p = r.pos;
   let start = 0;
   for i in 1..r.glyphs.len() {
@@ -4727,13 +4727,13 @@ function fallback_placed(f: truetype.Font, r: truetype.Run, shift: boolean, mn: 
 
 // Whether the fallback positioning passes over the glyph at `i`: a hidden
 // or a default ignorable glyph.
-function passed_over(r: truetype.Run, i: i32): boolean {
+function passed_over(r: truetype.Run, i: i32): bool {
   return (r.props[i] & truetype.HIDDEN) != 0 || truetype.is_ignorable(r.props[i]);
 }
 
 // The positions of `r` with the marks of the cluster from `start` to `end`
 // placed on the first base of each sequence of a base and its marks.
-function cluster_placed(f: truetype.Font, r: truetype.Run, start: i32, end: i32, shift: boolean, mn: i32[]): truetype.Positions {
+function cluster_placed(f: truetype.Font, r: truetype.Run, start: i32, end: i32, shift: bool, mn: i32[]): truetype.Positions {
   let p = r.pos;
   if (end - start < 2) {
     return p;
@@ -4756,7 +4756,7 @@ function cluster_placed(f: truetype.Font, r: truetype.Run, start: i32, end: i32,
 
 // The positions of `r` with the marks from `base` to `end` placed on the
 // glyph at `base`.
-function around_base(f: truetype.Font, r: truetype.Run, base: i32, end: i32, shift: boolean, mn: i32[]): truetype.Positions {
+function around_base(f: truetype.Font, r: truetype.Run, base: i32, end: i32, shift: bool, mn: i32[]): truetype.Positions {
   let p = r.pos;
   let Some(e) = f.extents(r.glyphs[base]) else {
     return nonspacing_zeroed(r, base + 1, end, shift, mn);
@@ -4806,7 +4806,7 @@ function part_of(r: truetype.Run, i: i32, id: i32, parts: i32): i32 {
 // The positions of `r` with no advance for each glyph of a character of
 // the general category Mn from `start` to `end`. With `shift`, such a
 // glyph also moves back by its advance.
-function nonspacing_zeroed(r: truetype.Run, start: i32, end: i32, shift: boolean, mn: i32[]): truetype.Positions {
+function nonspacing_zeroed(r: truetype.Run, start: i32, end: i32, shift: bool, mn: i32[]): truetype.Positions {
   let p = r.pos;
   for i in start..end {
     if (nonspacing_at(r, i, mn)) {
@@ -4830,7 +4830,7 @@ function mark_placed(f: truetype.Font, p: truetype.Positions, box: truetype.Exte
 
 // The x offset of the mark with the box `m` and the class `cc` on the box
 // `b`: at its center, its left or its right edge.
-function mark_x(b: truetype.Extents, m: truetype.Extents, cc: i32, rtl: boolean): i32 {
+function mark_x(b: truetype.Extents, m: truetype.Extents, cc: i32, rtl: bool): i32 {
   if (cc == CLASS_DOUBLE_BELOW || cc == CLASS_DOUBLE_ABOVE) {
     return if (rtl) { b.x_bearing - m.width / 2 - m.x_bearing } else { b.x_bearing + b.width - m.width / 2 - m.x_bearing };
   }

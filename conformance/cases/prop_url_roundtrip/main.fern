@@ -59,7 +59,7 @@ function gen_text(seed: i32, n: i32, alpha: string[]): string {
     return out;
 }
 
-function same_bytes(a: u8[], b: u8[]): boolean {
+function same_bytes(a: u8[], b: u8[]): bool {
     if (a.len() != b.len()) {
         return false;
     }

@@ -15,7 +15,7 @@ func TestSelfHostQualifiedTypeVariantHeads(t *testing.T) {
 	for _, tc := range []struct{ name, source string }{
 		{"nullary", `enum Direction { North, South }
 enum Problem { Direction, Bad }
-function choose(flag: boolean): Direction { return if (flag) { Direction.North } else { Direction.South() }; }
+function choose(flag: bool): Direction { return if (flag) { Direction.North } else { Direction.South() }; }
 function main(): i32 {
  let seed = args()[0]; if (seed.len() == 0) { return 90; }
  if (match (choose(true)) { North => false, _ => true }) { return 1; }
@@ -23,7 +23,7 @@ function main(): i32 {
 }`},
 		{"generic-payload", `enum Packet[T] { Item(T), End }
 enum Problem { Packet, Bad }
-function make(flag: boolean): Packet[string] { return if (flag) { Packet.Item(args()[0] + "-owned-payload-for-qualified-constructors") } else { Packet.End }; }
+function make(flag: bool): Packet[string] { return if (flag) { Packet.Item(args()[0] + "-owned-payload-for-qualified-constructors") } else { Packet.End }; }
 function main(): i32 {
  match (make(true)) { Item(value) => { if (value.len() < 30) { return 1; } }, End => { return 2; } }
  return match (make(false)) { End => 0, _ => 3 };

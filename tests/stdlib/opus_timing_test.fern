@@ -2,11 +2,11 @@ import "std/audio/opusfile/timing";
 import "std/audio/pcm";
 import "std/test";
 
-function same(r: timing.Range, start: i32, end: i32, position: i64, granule: i64): boolean {
+function same(r: timing.Range, start: i32, end: i32, position: i64, granule: i64): bool {
   return r.start == start && r.end == end && r.position == position && r.granule == granule;
 }
 
-function valid_boundaries(one: timing.Range, two: timing.Range, three: timing.Range): boolean {
+function valid_boundaries(one: timing.Range, two: timing.Range, three: timing.Range): bool {
   return same(one, 312, 960, 0i64, 312i64) && same(two, 0, 960, 648i64, 960i64) && same(three, 0, 840, 1608i64, 1920i64);
 }
 

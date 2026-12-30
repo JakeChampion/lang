@@ -7,7 +7,7 @@ import "./coefficient_order";
 pub enum IdctError { Shape, Quantizer, Coefficient, NonFinite, Cancelled }
 
 // Coefficients use natural order. Quantizers use transmitted zig-zag order.
-pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boolean): Result[f64[], IdctError] {
+pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => bool): Result[f64[], IdctError] {
   if (coefficients.len() != 64 || quantizers.len() != 64) {
     return Err(IdctError.Shape);
   }
@@ -108,7 +108,7 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
 }
 
 // Inverse level shift, nearest integer with ties upward, and sample clipping.
-pub function samples(values: [f64], cancelled: () => boolean): Result[u8[], IdctError] {
+pub function samples(values: [f64], cancelled: () => bool): Result[u8[], IdctError] {
   if (values.len() != 64) {
     return Err(IdctError.Shape);
   }
@@ -134,7 +134,7 @@ pub function samples(values: [f64], cancelled: () => boolean): Result[u8[], Idct
   return Ok(output);
 }
 
-pub function reconstruct(coefficients: [i32], quantizers: [u8], cancelled: () => boolean): Result[u8[], IdctError] {
+pub function reconstruct(coefficients: [i32], quantizers: [u8], cancelled: () => bool): Result[u8[], IdctError] {
   let values = inverse(coefficients, quantizers, cancelled)?;
   return samples(values, cancelled);
 }

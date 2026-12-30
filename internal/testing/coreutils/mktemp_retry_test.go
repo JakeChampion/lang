@@ -43,7 +43,7 @@ func newMktempRetryFault(t *testing.T) *mktempRetryFault {
   }
   `, 1)
 	s = strings.Replace(s, attempt, "retry_fixture_candidate(tries, stop)", 1) + `
-function retry_fixture_candidate(at: i32, stop: i32): (Attempt, boolean) {
+function retry_fixture_candidate(at: i32, stop: i32): (Attempt, bool) {
   assert(at <= attempt_limit());
   if (at == stop || at == attempt_limit()) {
     print("attempts:" + at.to_string());

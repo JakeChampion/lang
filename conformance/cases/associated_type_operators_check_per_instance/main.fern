@@ -17,7 +17,7 @@ impl Src for Byte {
 
 function scale[T: Src](a: T): T::Item { return a.get() * (3000000000 + 1); }
 function bump[T: Src](a: T): T::Item { return a.get() + 1; }
-function less[T: Src](a: T, b: T): boolean { return a.get() < b.get(); }
+function less[T: Src](a: T, b: T): bool { return a.get() < b.get(); }
 function neg[T: Src](a: T): T::Item { return -a.get(); }
 
 function main(): void {

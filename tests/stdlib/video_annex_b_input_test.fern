@@ -44,7 +44,7 @@ function complete(bytes: [u8]): Result[i32, frame.VideoError] {
   return Ok(units);
 }
 
-function same_admission(bytes: u8[], short: i32): boolean {
+function same_admission(bytes: u8[], short: i32): bool {
   let expected = complete(bytes);
   let actual = check.run(bytes, short, check.limits());
   return match (expected) {

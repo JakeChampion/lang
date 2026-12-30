@@ -145,7 +145,7 @@ const CANCEL: i32 = 4;
 const RELEASE: i32 = 5;
 
 // Whether the person gave the app the permission to record.
-pub function allowed(ctx: usize): boolean {
+pub function allowed(ctx: usize): bool {
   return android.has_permission(ctx, RECORD);
 }
 
@@ -157,7 +157,7 @@ pub function ask(ctx: usize): void {
 }
 
 // Whether the device has a recognition service that the app sees.
-pub function available(ctx: usize): boolean {
+pub function available(ctx: usize): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -175,7 +175,7 @@ pub function available(ctx: usize): boolean {
 
 // Whether the device has a recognition service that does all its work on
 // the device. It is false before Android 12.
-pub function available_on_device(ctx: usize): boolean {
+pub function available_on_device(ctx: usize): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -254,7 +254,7 @@ function recognizer(ctx: usize, where: i32): Option[Recognizer] {
   return Some(r);
 }
 
-function send(ctx: usize, r: Recognizer, what: i32): boolean {
+function send(ctx: usize, r: Recognizer, what: i32): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -265,7 +265,7 @@ function send(ctx: usize, r: Recognizer, what: i32): boolean {
 
 // Starts to listen for speech in the language of the BCP 47 tag
 // `language`, or in the language of the device for an empty tag.
-pub function start(ctx: usize, r: Recognizer, language: string): boolean {
+pub function start(ctx: usize, r: Recognizer, language: string): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -280,12 +280,12 @@ pub function start(ctx: usize, r: Recognizer, language: string): boolean {
 
 // Tells the recognizer to listen no more. The words that it heard come
 // as Words.
-pub function stop(ctx: usize, r: Recognizer): boolean {
+pub function stop(ctx: usize, r: Recognizer): bool {
   return send(ctx, r, STOP);
 }
 
 // Ends the recognition with no event.
-pub function cancel(ctx: usize, r: Recognizer): boolean {
+pub function cancel(ctx: usize, r: Recognizer): bool {
   return send(ctx, r, CANCEL);
 }
 
@@ -366,7 +366,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
 }
 
 // Makes the SpeechRecognizer of the listener `box`, which holds it.
-function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, activity: bindings.Context, on_device: boolean): Result[void, jni.JavaError] {
+function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, activity: bindings.Context, on_device: bool): Result[void, jni.JavaError] {
   let r = if (on_device) { c.speech_recognizer.create_on_device_speech_recognizer(e, activity)? } else { c.speech_recognizer.create_speech_recognizer(e, activity)? };
   if (r.is_null()) {
     return Err(jni.JavaError { text: "no speech recognizer" });

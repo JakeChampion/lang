@@ -18,12 +18,12 @@ func arrayJoinLengthValidSource() string {
 	var source strings.Builder
 	source.WriteString(`import "std/array";
 import "std/string";
-@noinline function joined(input: string[], sep: string, last: string, special: boolean): string {
+@noinline function joined(input: string[], sep: string, last: string, special: bool): string {
   let heap: string[] = [];
   for item in input { heap = heap.append(item.repeat(2)); }
   return if (special) { heap.join_with_last(sep, last) } else { heap.join(sep) };
 }
-@noinline function check(input: string[], sep: string, last: string, special: boolean, want: string): boolean {
+@noinline function check(input: string[], sep: string, last: string, special: bool, want: string): bool {
   let result = joined(input, sep, last, special);
   let churn = "heap churn".repeat(32);
   return churn.len() == 320 && result == want;

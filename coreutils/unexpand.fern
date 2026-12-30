@@ -113,7 +113,7 @@ pub function main(): i32 {
 
 // Pending blanks occupy a contiguous input span. GNU can replace only the
 // first byte by a tab when the first pending blank ended at a tab stop.
-function flush_blanks(h: usize, buf: u8[], start: i32, count: i32, first_tab: boolean): void {
+function flush_blanks(h: usize, buf: u8[], start: i32, count: i32, first_tab: bool): void {
   if (count == 0) {
     return;
   }
@@ -128,13 +128,13 @@ function flush_blanks(h: usize, buf: u8[], start: i32, count: i32, first_tab: bo
 struct Classes { blanks: locale.Class, widths: locale.Widths, ascii_blanks: u8[], ascii_widths: u8[] }
 
 // Only unfinished blank runs crossing a read boundary need separate storage.
-struct Wide { column: u64, idx: i32, at_stop: boolean, prev_blank: boolean, converting: boolean, carry: usize }
+struct Wide { column: u64, idx: i32, at_stop: bool, prev_blank: bool, converting: bool, carry: usize }
 
 function new_wide(): Wide {
   return Wide { column: 0u64, idx: 0, at_stop: false, prev_blank: true, converting: true, carry: 0 as usize };
 }
 
-function flush_wide(h: usize, carry: usize, buf: u8[], start: i32, count: i32, tab: boolean): void {
+function flush_wide(h: usize, carry: usize, buf: u8[], start: i32, count: i32, tab: bool): void {
   if (carry != 0 as usize) {
     let prefix = buf_take_bytes(carry);
     buf_free(carry);
@@ -145,7 +145,7 @@ function flush_wide(h: usize, carry: usize, buf: u8[], start: i32, count: i32, t
   }
 }
 
-function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: tabs.Tabs, all: boolean, classes: Classes): Wide {
+function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: tabs.Tabs, all: bool, classes: Classes): Wide {
   if (!state.converting) {
     buf_push_bytes_range(h, buf, lo, hi);
     return state;
@@ -268,7 +268,7 @@ function emit_spaces(o: io_buffered.BufWriter, count: u64): io_buffered.BufWrite
   return o;
 }
 
-function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
+function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let ok = true;

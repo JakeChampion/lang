@@ -106,7 +106,7 @@ function bytes(data: u8[], start: i32, end: i32): u8[] {
   return out;
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -193,7 +193,7 @@ function entry_mac(i: Interface, n: i32): u8[] {
   return out;
 }
 
-function entry_live(i: Interface, n: i32): boolean {
+function entry_live(i: Interface, n: i32): bool {
   return raw.load_u8(entry(i, n) + 10 as usize) != 0 as u8;
 }
 
@@ -251,7 +251,7 @@ function arp_frame(i: Interface, op: i32, target_mac: u8[], target: u8[]): u8[] 
   return push_all(f, target);
 }
 
-pub function (i: Interface) request(address: u8[]): boolean {
+pub function (i: Interface) request(address: u8[]): bool {
   return i.net.send(arp_frame(i, 1, broadcast(), address));
 }
 ```
@@ -398,11 +398,11 @@ function (i: Interface) next_id(): i32 {
 
 // Whether an address is on the link: the first three bytes match the
 // interface's address.
-function (i: Interface) on_link(address: u8[]): boolean {
+function (i: Interface) on_link(address: u8[]): bool {
   return address[0] == i.address[0] && address[1] == i.address[1] && address[2] == i.address[2];
 }
 
-pub function (i: Interface) send_ipv4(destination: u8[], proto: i32, segment: u8[]): boolean {
+pub function (i: Interface) send_ipv4(destination: u8[], proto: i32, segment: u8[]): bool {
   let hop = destination;
   if (!i.on_link(destination)) {
     hop = i.gateway;
@@ -432,7 +432,7 @@ function (i: Interface) with_checksum(destination: u8[], proto: i32, segment: u8
   return segment.with(at, (c >> 8) as u8).with(at + 1, (c & 255) as u8);
 }
 
-pub function (i: Interface) send_udp(destination: u8[], destination_port: i32, source_port: i32, payload: u8[]): boolean {
+pub function (i: Interface) send_udp(destination: u8[], destination_port: i32, source_port: i32, payload: u8[]): bool {
   let udp: u8[] = [];
   udp = push_be16(push_be16(udp, source_port), destination_port);
   udp = push_be16(push_be16(udp, 8 + payload.len()), 0);
@@ -442,7 +442,7 @@ pub function (i: Interface) send_udp(destination: u8[], destination_port: i32, s
 
 // Sends a TCP segment of std/tcp/conn, with the maximum segment size option
 // when the segment carries one. The segment's source is this interface.
-pub function (i: Interface) send_tcp(s: conn.Segment): boolean {
+pub function (i: Interface) send_tcp(s: conn.Segment): bool {
   let header = 20;
   if (s.mss > 0) {
     header = 24;

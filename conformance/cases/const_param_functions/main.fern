@@ -21,7 +21,7 @@ function count[const N: i32, T](x: T): i32 {
 }
 
 function capped[const N: i32](xs: i32[]): i32[] {
-  let keep = (i: i32): boolean => i < N;
+  let keep = (i: i32): bool => i < N;
   let out: i32[] = [];
   let i: i32 = 0;
   while (i < xs.len()) {

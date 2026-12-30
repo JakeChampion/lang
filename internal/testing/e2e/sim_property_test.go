@@ -58,7 +58,7 @@ function schedule(d: sim.Sim, first_ms: i32, chunk_ms: i32, chunks: i32): i32[] 
     return at;
 }
 
-function faulty(d: sim.Sim, pct: i32): boolean {
+function faulty(d: sim.Sim, pct: i32): bool {
     return (d.next_i32() & 1023) % 100 < pct;
 }
 

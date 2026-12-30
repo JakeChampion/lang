@@ -10,7 +10,7 @@ import "std/string";
 // True when `text` is one link of the web: it starts with "http://" or
 // "https://", in letters of either case, and it has no space and no control
 // character.
-pub function link(text: string): boolean {
+pub function link(text: string): bool {
   let host = if (text.starts_with_ci("https://")) { 8 } else if (text.starts_with_ci("http://")) { 7 } else { -1 };
   if (host < 0 || host >= text.len()) {
     return false;
@@ -42,7 +42,7 @@ pub function empty(): History {
   return History { entries: [], frames: 0 };
 }
 
-function has(entries: Entry[], r: Read): boolean {
+function has(entries: Entry[], r: Read): bool {
   for e in entries {
     if (e.kind == r.kind && e.text == r.text) {
       return true;
@@ -51,7 +51,7 @@ function has(entries: Entry[], r: Read): boolean {
   return false;
 }
 
-function read_again(reads: Read[], e: Entry): boolean {
+function read_again(reads: Read[], e: Entry): bool {
   for r in reads {
     if (e.kind == r.kind && e.text == r.text) {
       return true;
@@ -83,7 +83,7 @@ pub function (h: History) after(reads: Read[]): History {
 }
 
 // True when the last frame had the message of entry `i`.
-pub function (h: History) live(i: i32): boolean {
+pub function (h: History) live(i: i32): bool {
   return h.frames > 0 && h.entries[i].frame == h.frames;
 }
 
@@ -110,7 +110,7 @@ pub function spacing(heat: i32): i64 {
 
 // True when the detector reads a frame that comes at `now`, on a phone
 // with the thermal level `heat`.
-pub function (p: Pace) due(now: i64, heat: i32): boolean {
+pub function (p: Pace) due(now: i64, heat: i32): bool {
   return now - p.at >= spacing(heat) * p.took;
 }
 
@@ -247,7 +247,7 @@ pub function first_corners(w: i32, h: i32): (f64, f64)[] {
 // True when the four points go around a shape in the direction of a clock,
 // no corner of the shape points in, and each side has `least` pixels or
 // more.
-pub function is_page(corners: [(f64, f64)], least: f64): boolean {
+pub function is_page(corners: [(f64, f64)], least: f64): bool {
   if (corners.len() != 4) {
     return false;
   }

@@ -54,7 +54,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<9 pub function iana_zone(name: string): Result[Zone, ZoneError]>>
 
-<<10 function has_table_separator(name: string): boolean>>
+<<10 function has_table_separator(name: string): bool>>
 
 <<11 struct TypeTable>>
 
@@ -72,7 +72,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<18 function us_dst_start(): DateRule>>
 
-<<19 function parse_date_rule(s: string, p: i32): (boolean, DateRule, i32)>>
+<<19 function parse_date_rule(s: string, p: i32): (bool, DateRule, i32)>>
 
 <<20 function epoch_day(year: i32, mon: i32, day: i32): i32>>
 
@@ -104,9 +104,9 @@ import "std/android/property";
 
 ```fern
 <<2 pub struct Zone>>=
-pub struct Zone { times: i64[], offs: i32[], abbrs: string[], dsts: boolean[], first: i32, first_abbr: string, first_dst: boolean, rule: Rule }
+pub struct Zone { times: i64[], offs: i32[], abbrs: string[], dsts: bool[], first: i32, first_abbr: string, first_dst: bool, rule: Rule }
 
-pub struct Rule { valid: boolean, has_dst: boolean, std_off: i32, dst_off: i32, std_name: string, dst_name: string, start: DateRule, end: DateRule }
+pub struct Rule { valid: bool, has_dst: bool, std_off: i32, dst_off: i32, std_name: string, dst_name: string, start: DateRule, end: DateRule }
 
 pub struct DateRule { kind: i32, mon: i32, week: i32, day: i32, n: i32, time: i32 }
 
@@ -126,7 +126,7 @@ pub function fixed_zone(off: i32, name: string): Zone {
   let t: i64[] = [];
   let o: i32[] = [];
   let a: string[] = [];
-  let d: boolean[] = [];
+  let d: bool[] = [];
   return Zone { times: t, offs: o, abbrs: a, dsts: d, first: off, first_abbr: name, first_dst: false, rule: utc_rule() };
 }
 
@@ -212,7 +212,7 @@ function rule_zone(r: Rule): Zone {
   let t: i64[] = [];
   let o: i32[] = [];
   let a: string[] = [];
-  let d: boolean[] = [];
+  let d: bool[] = [];
   return Zone { times: t, offs: o, abbrs: a, dsts: d, first: r.std_off, first_abbr: r.std_name, first_dst: false, rule: r };
 }
 
@@ -244,11 +244,11 @@ pub function (z: Zone) offset_at(t: time.Timestamp): i32 {
   return z.entry_at(t).off;
 }
 
-pub function (z: Zone) is_dst_at(t: time.Timestamp): boolean {
+pub function (z: Zone) is_dst_at(t: time.Timestamp): bool {
   return z.entry_at(t).dst;
 }
 
-pub function (z: Zone) is_fixed(): boolean {
+pub function (z: Zone) is_fixed(): bool {
   return z.times.len() == 0 && !(z.rule.valid && z.rule.has_dst);
 }
 ```
@@ -257,7 +257,7 @@ pub function (z: Zone) is_fixed(): boolean {
 
 ```fern
 <<6 pub struct Entry>>=
-pub struct Entry { off: i32, abbrev: string, dst: boolean }
+pub struct Entry { off: i32, abbrev: string, dst: bool }
 ```
 
 ### `7 pub function (z: Zone) entry_at(t: time.Timestamp): Entry`
@@ -411,11 +411,11 @@ pub function iana_zone(name: string): Result[Zone, ZoneError] {
 }
 ```
 
-### `10 function has_table_separator(name: string): boolean`
+### `10 function has_table_separator(name: string): bool`
 
 ```fern
-<<10 function has_table_separator(name: string): boolean>>=
-function has_table_separator(name: string): boolean {
+<<10 function has_table_separator(name: string): bool>>=
+function has_table_separator(name: string): bool {
   let i = 0;
   while (i < name.len()) {
     let c = name[i] as i32;
@@ -437,7 +437,7 @@ function decode_record(s: string, at: i32): Zone {
   let times: i64[] = [];
   let offs: i32[] = [];
   let abbrs: string[] = [];
-  let dsts: boolean[] = [];
+  let dsts: bool[] = [];
   let t: i64 = 0;
   p = ty.next;
   while (s[p] as i32 != 59) {
@@ -462,7 +462,7 @@ function decode_record(s: string, at: i32): Zone {
 
 ```fern
 <<11 struct TypeTable>>=
-struct TypeTable { offs: i32[], abbrs: string[], dsts: boolean[], next: i32 }
+struct TypeTable { offs: i32[], abbrs: string[], dsts: bool[], next: i32 }
 ```
 
 ### `12 function decode_types(s: string, from: i32): TypeTable`
@@ -472,7 +472,7 @@ struct TypeTable { offs: i32[], abbrs: string[], dsts: boolean[], next: i32 }
 function decode_types(s: string, from: i32): TypeTable {
   let offs: i32[] = [];
   let abbrs: string[] = [];
-  let dsts: boolean[] = [];
+  let dsts: bool[] = [];
   let p = from;
   while (s[p] as i32 != 124) {
     let a = p;
@@ -673,7 +673,7 @@ function read_zone_block(bs: [u8], c: Counts, off: i32, width: i32, footer: stri
   let type_off = idx_off + c.time;
   let chars_off = type_off + c.type_ * 6;
   let offs: i32[] = [];
-  let isdst: boolean[] = [];
+  let isdst: bool[] = [];
   let names: string[] = [];
   let i = 0;
   while (i < c.type_) {
@@ -692,7 +692,7 @@ function read_zone_block(bs: [u8], c: Counts, off: i32, width: i32, footer: stri
   let times: i64[] = [];
   let tofs: i32[] = [];
   let tabb: string[] = [];
-  let tdst: boolean[] = [];
+  let tdst: bool[] = [];
   i = 0;
   while (i < c.time) {
     let t = 0;
@@ -838,15 +838,15 @@ function take_name(s: string, p: i32): (string, i32) {
   return (slice_unchecked(s, p, j) + "", j);
 }
 
-function is_alpha(c: i32): boolean {
+function is_alpha(c: i32): bool {
   return c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
-function parse_offset(s: string, p: i32): (boolean, i32, i32) {
+function parse_offset(s: string, p: i32): (bool, i32, i32) {
   let i = p;
   let neg = false;
   if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
@@ -897,11 +897,11 @@ function parse_offset(s: string, p: i32): (boolean, i32, i32) {
 }
 ```
 
-### `19 function parse_date_rule(s: string, p: i32): (boolean, DateRule, i32)`
+### `19 function parse_date_rule(s: string, p: i32): (bool, DateRule, i32)`
 
 ```fern
-<<19 function parse_date_rule(s: string, p: i32): (boolean, DateRule, i32)>>=
-function parse_date_rule(s: string, p: i32): (boolean, DateRule, i32) {
+<<19 function parse_date_rule(s: string, p: i32): (bool, DateRule, i32)>>=
+function parse_date_rule(s: string, p: i32): (bool, DateRule, i32) {
   let bad = DateRule { kind: 2, mon: 0, week: 0, day: 0, n: 0, time: 0 };
   let i = p;
   let out = bad;
@@ -949,7 +949,7 @@ function parse_date_rule(s: string, p: i32): (boolean, DateRule, i32) {
   return (true, out, i);
 }
 
-function parse_rule_time(s: string, p: i32): (boolean, i32, i32) {
+function parse_rule_time(s: string, p: i32): (bool, i32, i32) {
   let i = p;
   let sign = 1;
   if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
@@ -958,7 +958,7 @@ function parse_rule_time(s: string, p: i32): (boolean, i32, i32) {
     }
     i += 1;
   }
-  let h: (boolean, i32, i32) = parse_uint(s, i);
+  let h: (bool, i32, i32) = parse_uint(s, i);
   if (!h.0 || h.1 > 167) {
     return (false, 0, p);
   }
@@ -966,7 +966,7 @@ function parse_rule_time(s: string, p: i32): (boolean, i32, i32) {
   i = h.2;
   let unit = 60;
   while (unit > 0 && i < s.len() && s[i] as i32 == 58) {
-    let v: (boolean, i32, i32) = parse_uint(s, i + 1);
+    let v: (bool, i32, i32) = parse_uint(s, i + 1);
     if (!v.0 || v.1 > 59) {
       return (false, 0, p);
     }
@@ -977,7 +977,7 @@ function parse_rule_time(s: string, p: i32): (boolean, i32, i32) {
   return (true, sign * total, i);
 }
 
-function parse_uint(s: string, p: i32): (boolean, i32, i32) {
+function parse_uint(s: string, p: i32): (bool, i32, i32) {
   let i = p;
   let v = 0;
   while (i < s.len() && is_digit(s[i] as i32)) {
@@ -990,7 +990,7 @@ function parse_uint(s: string, p: i32): (boolean, i32, i32) {
   return (true, v, i);
 }
 
-function rule_dst(r: Rule, sec: i64): boolean {
+function rule_dst(r: Rule, sec: i64): bool {
   if (!r.has_dst) {
     return false;
   }
@@ -1092,7 +1092,7 @@ function darwin_rule_zone(r: Rule): Zone {
   let times: i64[] = [];
   let offs: i32[] = [];
   let abbrs: string[] = [];
-  let dsts: boolean[] = [];
+  let dsts: bool[] = [];
   let year = 1970;
   while (year < 1970 + 600) {
     let start = rule_instant(r.start, year) - r.std_off as i64;
@@ -1119,7 +1119,7 @@ function darwin_parse_posix(s: string): Rule {
   if (std_name.1 >= s.len()) {
     return bad;
   }
-  let std: (boolean, i32, i32) = darwin_offset(s, std_name.1);
+  let std: (bool, i32, i32) = darwin_offset(s, std_name.1);
   if (!std.0) {
     return bad;
   }
@@ -1132,14 +1132,14 @@ function darwin_parse_posix(s: string): Rule {
 }
 
 function darwin_parse_dst(s: string, from: i32, std: Rule): Rule {
-  let name: (boolean, string, i32) = darwin_dst_name(s, from);
+  let name: (bool, string, i32) = darwin_dst_name(s, from);
   if (!name.0) {
     return utc_rule();
   }
   let p = name.2;
   let r = Rule { ...std, has_dst: true, dst_off: std.std_off + 3600, dst_name: name.1 };
   if (p < s.len() && !is_rule_comma(s[p] as i32)) {
-    let d: (boolean, i32, i32) = darwin_offset(s, p);
+    let d: (bool, i32, i32) = darwin_offset(s, p);
     if (!d.0) {
       return utc_rule();
     }
@@ -1160,22 +1160,22 @@ function darwin_rule_dates(r: Rule, s: string, p: i32): Rule {
 }
 
 function darwin_parse_dates(s: string, from: i32, r: Rule): Rule {
-  let a: (boolean, DateRule, i32) = darwin_date_rule(s, from);
+  let a: (bool, DateRule, i32) = darwin_date_rule(s, from);
   if (!a.0 || a.2 >= s.len() || s[a.2] as i32 != 44) {
     return utc_rule();
   }
-  let b: (boolean, DateRule, i32) = darwin_date_rule(s, a.2 + 1);
+  let b: (bool, DateRule, i32) = darwin_date_rule(s, a.2 + 1);
   if (!b.0 || b.2 != s.len()) {
     return utc_rule();
   }
   return Rule { ...r, start: a.1, end: b.1 };
 }
 
-function is_rule_comma(c: i32): boolean {
+function is_rule_comma(c: i32): bool {
   return c == 44 || c == 59;
 }
 
-function darwin_dst_name(s: string, p: i32): (boolean, string, i32) {
+function darwin_dst_name(s: string, p: i32): (bool, string, i32) {
   if (s[p] as i32 != 60) {
     let n: (string, i32) = darwin_name(s, p);
     return (true, n.0, n.1);
@@ -1189,7 +1189,7 @@ function darwin_dst_name(s: string, p: i32): (boolean, string, i32) {
 ```fern
 <<25 function darwin_name(s: string, p: i32): (string, i32)>>=
 function darwin_name(s: string, p: i32): (string, i32) {
-  let q: (boolean, string, i32) = darwin_quoted(s, p);
+  let q: (bool, string, i32) = darwin_quoted(s, p);
   if (q.0) {
     return (q.1, q.2);
   }
@@ -1208,11 +1208,11 @@ function darwin_close(s: string, p: i32): i32 {
   return k;
 }
 
-function ends_name(c: i32): boolean {
+function ends_name(c: i32): bool {
   return is_digit(c) || c == 44 || c == 43 || c == 45;
 }
 
-function darwin_quoted(s: string, p: i32): (boolean, string, i32) {
+function darwin_quoted(s: string, p: i32): (bool, string, i32) {
   if (p >= s.len() || s[p] as i32 != 60) {
     return (false, "", p);
   }
@@ -1223,36 +1223,36 @@ function darwin_quoted(s: string, p: i32): (boolean, string, i32) {
   return (true, slice_unchecked(s, p + 1, k) + "", k + 1);
 }
 
-function darwin_offset(s: string, p: i32): (boolean, i32, i32) {
+function darwin_offset(s: string, p: i32): (bool, i32, i32) {
   let i = p;
   let neg = false;
   if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
     neg = s[i] as i32 == 45;
     i += 1;
   }
-  let t: (boolean, i32, i32) = darwin_secs(s, i);
+  let t: (bool, i32, i32) = darwin_secs(s, i);
   if (!t.0 || !neg) {
     return t;
   }
   return (true, 0 - t.1, t.2);
 }
 
-function darwin_secs(s: string, p: i32): (boolean, i32, i32) {
-  let h: (boolean, i32, i32) = darwin_num(s, p, 0, 167);
+function darwin_secs(s: string, p: i32): (bool, i32, i32) {
+  let h: (bool, i32, i32) = darwin_num(s, p, 0, 167);
   if (!h.0) {
     return h;
   }
   let total = h.1 * 3600;
   let i = h.2;
   if (i < s.len() && s[i] as i32 == 58) {
-    let m: (boolean, i32, i32) = darwin_num(s, i + 1, 0, 59);
+    let m: (bool, i32, i32) = darwin_num(s, i + 1, 0, 59);
     if (!m.0) {
       return m;
     }
     total = total + m.1 * 60;
     i = m.2;
     if (i < s.len() && s[i] as i32 == 58) {
-      let sec: (boolean, i32, i32) = darwin_num(s, i + 1, 0, 60);
+      let sec: (bool, i32, i32) = darwin_num(s, i + 1, 0, 60);
       if (!sec.0) {
         return sec;
       }
@@ -1263,7 +1263,7 @@ function darwin_secs(s: string, p: i32): (boolean, i32, i32) {
   return (true, total, i);
 }
 
-function darwin_num(s: string, p: i32, min: i32, max: i32): (boolean, i32, i32) {
+function darwin_num(s: string, p: i32, min: i32, max: i32): (bool, i32, i32) {
   if (p >= s.len() || !is_digit(s[p] as i32)) {
     return (false, 0, p);
   }
@@ -1282,44 +1282,44 @@ function darwin_num(s: string, p: i32, min: i32, max: i32): (boolean, i32, i32) 
   return (true, v, i);
 }
 
-function darwin_month_rule(s: string, p: i32): (boolean, DateRule, i32) {
+function darwin_month_rule(s: string, p: i32): (bool, DateRule, i32) {
   let bad = DateRule { kind: 2, mon: 0, week: 0, day: 0, n: 0, time: 0 };
-  let m: (boolean, i32, i32) = darwin_num(s, p, 1, 12);
+  let m: (bool, i32, i32) = darwin_num(s, p, 1, 12);
   if (!m.0 || m.2 >= s.len() || s[m.2] as i32 != 46) {
     return (false, bad, p);
   }
-  let w: (boolean, i32, i32) = darwin_num(s, m.2 + 1, 1, 5);
+  let w: (bool, i32, i32) = darwin_num(s, m.2 + 1, 1, 5);
   if (!w.0 || w.2 >= s.len() || s[w.2] as i32 != 46) {
     return (false, bad, p);
   }
-  let d: (boolean, i32, i32) = darwin_num(s, w.2 + 1, 0, 6);
+  let d: (bool, i32, i32) = darwin_num(s, w.2 + 1, 0, 6);
   if (!d.0) {
     return (false, bad, p);
   }
   return (true, DateRule { kind: 0, mon: m.1, week: w.1, day: d.1, n: 0, time: 7200 }, d.2);
 }
 
-function darwin_date_rule(s: string, p: i32): (boolean, DateRule, i32) {
-  let day: (boolean, DateRule, i32) = darwin_rule_day(s, p);
+function darwin_date_rule(s: string, p: i32): (bool, DateRule, i32) {
+  let day: (bool, DateRule, i32) = darwin_rule_day(s, p);
   if (!day.0 || day.2 >= s.len() || s[day.2] as i32 != 47) {
     return day;
   }
-  let t: (boolean, i32, i32) = darwin_secs(s, day.2 + 1);
+  let t: (bool, i32, i32) = darwin_secs(s, day.2 + 1);
   if (!t.0) {
     return (false, day.1, p);
   }
   return (true, DateRule { ...day.1, time: t.1 }, t.2);
 }
 
-function darwin_rule_day(s: string, p: i32): (boolean, DateRule, i32) {
+function darwin_rule_day(s: string, p: i32): (bool, DateRule, i32) {
   if (p < s.len() && s[p] as i32 == 74) {
-    let j: (boolean, i32, i32) = darwin_num(s, p + 1, 1, 365);
+    let j: (bool, i32, i32) = darwin_num(s, p + 1, 1, 365);
     return (j.0, DateRule { kind: 1, mon: 0, week: 0, day: 0, n: j.1, time: 7200 }, j.2);
   }
   if (p < s.len() && s[p] as i32 == 77) {
     return darwin_month_rule(s, p + 1);
   }
-  let n: (boolean, i32, i32) = darwin_num(s, p, 0, 365);
+  let n: (bool, i32, i32) = darwin_num(s, p, 0, 365);
   return (n.0, DateRule { kind: 2, mon: 0, week: 0, day: 0, n: n.1, time: 7200 }, n.2);
 }
 ```

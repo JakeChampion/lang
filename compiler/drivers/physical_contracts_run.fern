@@ -5,13 +5,13 @@ import "../ssasem";
 import "../typeinfo";
 import "../passing";
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }
 }
 
-function nominal(t: typeinfo.Type, name: string): boolean {
+function nominal(t: typeinfo.Type, name: string): bool {
   if let typeinfo.TypeStruct(s) = t {
     return s.name == name && s.args.len() == 0;
   }

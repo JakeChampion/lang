@@ -69,17 +69,17 @@ function help_text(): string {
   return out;
 }
 
-struct Fmt { number: boolean, nonblank: boolean, squeeze: boolean, ends: boolean, tabs: boolean, np: boolean, spell: u8[][], stop: u8[], expand: u8[], tails: string }
+struct Fmt { number: bool, nonblank: bool, squeeze: bool, ends: bool, tabs: bool, np: bool, spell: u8[][], stop: u8[], expand: u8[], tails: string }
 
-function is_plain(f: Fmt): boolean {
+function is_plain(f: Fmt): bool {
   return !f.number && !f.nonblank && !f.squeeze && !f.ends && !f.tabs && !f.np;
 }
 
-function is_spell_only(f: Fmt): boolean {
+function is_spell_only(f: Fmt): bool {
   return (f.np || f.tabs || f.ends) && !f.number && !f.nonblank && !f.squeeze;
 }
 
-function is_squeeze_only(f: Fmt): boolean {
+function is_squeeze_only(f: Fmt): bool {
   return f.squeeze && !f.number && !f.nonblank && !f.ends && !f.tabs && !f.np;
 }
 
@@ -139,7 +139,7 @@ function spell_table(f: Fmt): Fmt {
   return Fmt { ...f, spell: tab, stop: stop, expand: expand };
 }
 
-struct State { w: io_buffered.BufWriter, num: u64, head: string, base: u64, at_start: boolean, prev_blank: boolean, pending_cr: boolean, ok: boolean }
+struct State { w: io_buffered.BufWriter, num: u64, head: string, base: u64, at_start: bool, prev_blank: bool, pending_cr: bool, ok: bool }
 
 function read_size(): i32 {
   return 131072;
@@ -362,7 +362,7 @@ function fail(st: State, msg: string): State {
   return State { ...s, w: gnu.error_out(s.w, msg), ok: false };
 }
 
-function splice_all(r: Reader): Result[boolean, IoError] {
+function splice_all(r: Reader): Result[bool, IoError] {
   let out = stdout();
   match (copy_all(r, out)) {
     Ok(done) => {
@@ -396,7 +396,7 @@ function splice_all(r: Reader): Result[boolean, IoError] {
   }
 }
 
-function copy_all(r: Reader, out: Writer): Result[boolean, IoError] {
+function copy_all(r: Reader, out: Writer): Result[bool, IoError] {
   let copied = false;
   while (true) {
     match (r.copy_range_to(out, splice_size())) {

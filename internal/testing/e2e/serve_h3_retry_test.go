@@ -79,7 +79,7 @@ import "std/string";
 import "std/utf8";
 
 import "std/rand";
-struct Leg { c: h3q.Conn, sock: Socket, answer: string, dropped: boolean }
+struct Leg { c: h3q.Conn, sock: Socket, answer: string, dropped: bool }
 
 function request(): HttpRequest {
   return HttpRequest { method: "GET", path: "/hello", body: ByteStream { data: [], pos: 0, source: None }, headers: headers.new().append("host", "localhost"), trailers: headers.new() };

@@ -39,7 +39,7 @@ function fill_ints(out: i32[], n: i32): i32[] {
 
 
 
-function maybe_grow(acc: string[], go: boolean, twice: boolean): string[] {
+function maybe_grow(acc: string[], go: bool, twice: bool): string[] {
   if (!go) { return acc; }
   acc = acc.append("g1");
   if (!twice) { return acc; }

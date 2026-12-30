@@ -3,7 +3,7 @@ package e2eharness
 // ScanSetRuntimeSource checks __scan_set and __scan_set_bytes with sets that
 // are not constants against a scalar scan. The sets are picked at run time from
 // several, or built at run time. It exits 0 when every scan agrees.
-const ScanSetRuntimeSource = `function member(b: u8, set: u8[]): boolean {
+const ScanSetRuntimeSource = `function member(b: u8, set: u8[]): bool {
   return b as i32 < set.len() && set[b as i32] != 0u8;
 }
 
@@ -31,7 +31,7 @@ function scan_text(s: u8[], from: i32, set: u8[]): i32 {
 }
 
 // Both scans of s from from against the scalar answer.
-function agrees(s: u8[], from: i32, set: u8[]): boolean {
+function agrees(s: u8[], from: i32, set: u8[]): bool {
   let want = slow_scan(s, from, set);
   return scan_text(s, from, set) == want && scan_bytes(s, from, set) == want;
 }

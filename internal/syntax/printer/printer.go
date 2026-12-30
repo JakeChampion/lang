@@ -574,7 +574,7 @@ func printType(t ast.Type) string {
 		}
 		return "i32"
 	case ast.BoolType:
-		return "boolean"
+		return "bool"
 	case ast.VoidType:
 		return "void"
 	case ast.StringType:

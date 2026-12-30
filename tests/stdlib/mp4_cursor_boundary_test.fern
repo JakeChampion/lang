@@ -57,7 +57,7 @@ function wide(): test.TestOutcome {
   return test.pass();
 }
 
-function refused(index: mp4.Index, number: i32, limits: file.Limits, expected: pcm.AudioError): boolean {
+function refused(index: mp4.Index, number: i32, limits: file.Limits, expected: pcm.AudioError): bool {
   return match (cursor.create(index, number, limits)) { Err(source.ReadAudio(value)) => value == expected, _ => false };
 }
 

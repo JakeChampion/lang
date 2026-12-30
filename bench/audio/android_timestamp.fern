@@ -35,7 +35,7 @@ function synchronize(own p: player.Player, channels: i32): player.Tick {
   return p.synchronize_music(audio.Music { ptr: 123 as usize, rate: 48000, channels: channels }, origin);
 }
 
-function measure(own p: player.Player, channels: i32, unavailable: boolean, rounds: i32): player.Player {
+function measure(own p: player.Player, channels: i32, unavailable: bool, rounds: i32): player.Player {
   audio_mode(if (unavailable) { 2 } else { 1 });
   let allocations = bench.alloc_count();
   let started = clock.monotonic_nanos();

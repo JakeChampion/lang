@@ -159,7 +159,7 @@ function zigzag(n: i32): Bst {
 function path_score(t: Bst, k: i32): i32 {
     let acc: i32 = 0;
     let cur: Bst = t;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
         match (cur) {
             Bin(l, key, r) => {
@@ -193,7 +193,7 @@ function score(l: List): i32 {
     let acc: i32 = 0;
     let n: i32 = 0;
     let cur: List = l;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
         match (cur) {
             Cons(h, t) => { acc = acc + h; n = n + 1; cur = t; },
@@ -207,7 +207,7 @@ function score(l: List): i32 {
 function rev_score(r: Rev): i32 {
     let acc: i32 = 0;
     let cur: Rev = r;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) { match (cur) { Node(nx, v) => { acc = acc + v; cur = nx; }, End => { go = false; } } }
     return acc;
 }
@@ -215,7 +215,7 @@ function rev_score(r: Rev): i32 {
 function text_len(l: SList): i32 {
     let acc: i32 = 0;
     let cur: SList = l;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) { match (cur) { SCons(h, t) => { acc = acc + h.len(); cur = t; }, SNil => { go = false; } } }
     return acc;
 }
@@ -231,7 +231,7 @@ function leaning(n: i32): Tree {
 function right_spine(t: Tree): i32 {
     let acc: i32 = 0;
     let cur: Tree = t;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
         match (cur) {
             Fork(l, r) => { match (l) { Leaf(v) => { acc = acc + v; }, Fork(_, _) => { acc = acc + 100000; } } cur = r; },

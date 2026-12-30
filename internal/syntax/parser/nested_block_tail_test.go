@@ -10,7 +10,7 @@ import (
 func TestNestedBlockTail(t *testing.T) {
 	thenOf := func(t *testing.T, body string) ast.Expr {
 		t.Helper()
-		prog, err := Parse(`function f(b: boolean): i32 { return if (b) ` + body + ` else { 2 }; }`)
+		prog, err := Parse(`function f(b: bool): i32 { return if (b) ` + body + ` else { 2 }; }`)
 		if err != nil {
 			t.Fatalf("parse %s: %v", body, err)
 		}

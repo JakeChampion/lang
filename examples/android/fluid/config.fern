@@ -19,18 +19,18 @@ pub struct Config {
   curl: f64,
   splat_radius: f64,
   splat_force: f64,
-  shading: boolean,
-  colorful: boolean,
+  shading: bool,
+  colorful: bool,
   color_update_speed: f64,
-  paused: boolean,
+  paused: bool,
   back_color: Rgb,
-  bloom: boolean,
+  bloom: bool,
   bloom_iterations: i32,
   bloom_resolution: i32,
   bloom_intensity: f64,
   bloom_threshold: f64,
   bloom_soft_knee: f64,
-  sunrays: boolean,
+  sunrays: bool,
   sunrays_resolution: i32,
   sunrays_weight: f64,
   max_pixel_ratio: f64,
@@ -131,7 +131,7 @@ pub function keys(): string[] {
 }
 
 // The value of a setting.
-enum Value { Int(i32), Number(f64), Flag(boolean), Color(Rgb) }
+enum Value { Int(i32), Number(f64), Flag(bool), Color(Rgb) }
 
 // `key` in the form of the names of `keys`: `SIM_RESOLUTION` and
 // `sim-resolution` are `sim_resolution`.
@@ -139,7 +139,7 @@ function canonical(key: string): string {
   return key.trim().to_ascii_lower().replace("-", "_");
 }
 
-function read_boolean(raw: string): Option[boolean] {
+function read_boolean(raw: string): Option[bool] {
   let v = raw.trim().to_ascii_lower();
   if (v == "1" || v == "true" || v == "yes" || v == "on") {
     return Some(true);
@@ -311,7 +311,7 @@ function with_number(c: Config, key: string, v: f64): Config {
   return Config { ...c, touch_prediction: v };
 }
 
-function with_flag(c: Config, key: string, v: boolean): Config {
+function with_flag(c: Config, key: string, v: bool): Config {
   if (key == "shading") {
     return Config { ...c, shading: v };
   }

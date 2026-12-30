@@ -123,7 +123,7 @@ pub struct Entry { name: string, method: i32, flags: i32, crc: u32, packed: i32,
 pub struct Archive { entries: Entry[] }
 
 // True for an entry that is a directory.
-pub function (e: Entry) is_dir(): boolean {
+pub function (e: Entry) is_dir(): bool {
   return e.name.ends_with("/");
 }
 
@@ -164,7 +164,7 @@ function size_at(b: [u8], i: i32): Result[i32, ZipError] {
 }
 
 // True when the four bytes at `i` are "PK" and the bytes `c` and `d`.
-function signed(b: [u8], i: i32, c: i32, d: i32): boolean {
+function signed(b: [u8], i: i32, c: i32, d: i32): bool {
   return b[i] == 80 as u8 && b[i + 1] == 75 as u8 && b[i + 2] as i32 == c && b[i + 3] as i32 == d;
 }
 

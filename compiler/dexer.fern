@@ -599,7 +599,7 @@ function successors(i: Insn): i32[] {
 // The merge of two frames at the same offset, and whether `a` changed. A
 // slot whose types differ loses its type. A reference whose descriptors
 // differ loses its descriptor.
-function merged(a: Frame, b: Frame): Result[(Frame, boolean), string] {
+function merged(a: Frame, b: Frame): Result[(Frame, bool), string] {
   if (a.stack.len() != b.stack.len()) {
     return Err("the stack has two depths at one offset");
   }
@@ -610,7 +610,7 @@ function merged(a: Frame, b: Frame): Result[(Frame, boolean), string] {
 
 // The merge of the slots `at` and `ad` with `bt` and `bd`, and whether it
 // changed the slots of `a`.
-function merged_slots(at: Slot[], ad: string[], bt: Slot[], bd: string[]): (Slot[], string[], boolean) {
+function merged_slots(at: Slot[], ad: string[], bt: Slot[], bd: string[]): (Slot[], string[], bool) {
   let (ts, ds, changed) = (at, ad, false);
   for k in 0..at.len() {
     let t = if (at[k] == bt[k]) { at[k] } else { NoSlot };
@@ -626,7 +626,7 @@ function merged_slots(at: Slot[], ad: string[], bt: Slot[], bd: string[]): (Slot
 
 // The frames of a method, by the index of each instruction, and whether
 // each instruction is reachable.
-struct Flow { frames: Frame[], reached: boolean[] }
+struct Flow { frames: Frame[], reached: bool[] }
 
 // The index of the instruction at each offset of the code, or -1.
 function index_by_offset(insns: Insn[], size: i32): i32[] {
@@ -701,12 +701,12 @@ function joined(flow: Flow, index: i32[], target: i32, f: Frame): Result[(Flow, 
 // A branch whose offset the generator writes when it knows the addresses:
 // the unit of the offset, the address of the branch, the offset of its
 // target in the JVM code, and whether the offset has 32 bits.
-struct Patch { at: i32, base: i32, target: i32, wide: boolean }
+struct Patch { at: i32, base: i32, target: i32, wide: bool }
 
 // The table of a switch, which follows the code: the address of the
 // switch, the unit of the offset of the table, and the keys and the
 // targets of the switch.
-struct Table { base: i32, at: i32, packed: boolean, keys: i32[], targets: i32[] }
+struct Table { base: i32, at: i32, packed: bool, keys: i32[], targets: i32[] }
 
 // The code as it grows.
 struct Gen { units: i32[], fixups: dexfile.Fixup[], patches: Patch[], tables: Table[], outs: i32 }
@@ -735,7 +735,7 @@ function emit_ref(g: Gen, units: i32[], rel: i32, kind: dexfile.Index, text: str
 
 // `g` with `units`, whose unit `rel` gets the offset to the instruction at
 // the JVM offset `target`.
-function emit_branch(g: Gen, units: i32[], rel: i32, target: i32, wide: boolean): Gen {
+function emit_branch(g: Gen, units: i32[], rel: i32, target: i32, wide: bool): Gen {
   let p = Patch { at: g.units.len() + rel, base: g.units.len(), target: target, wide: wide };
   return Gen { ...g, units: g.units.concat(units), patches: g.patches.append(p) };
 }
@@ -791,7 +791,7 @@ function op12x(g0: Gen, op: i32, dst: i32, dt: Slot, src: i32, st: Slot): Gen {
 // type `at`, which the instruction writes with `a_out`, the register `b` of
 // the type `bt`, and the unit `extra` after them. `then` gives the
 // reference or the branch of that unit.
-function op22(g0: Gen, op: i32, a: i32, at: Slot, a_out: boolean, b: i32, bt: Slot, extra: i32): (Gen, i32) {
+function op22(g0: Gen, op: i32, a: i32, at: Slot, a_out: bool, b: i32, bt: Slot, extra: i32): (Gen, i32) {
   let (g1, rb) = low_src(g0, b, bt, 0);
   let (g, ra) = if (a <= 15) { (g1, a) } else if (a_out) { (g1, 2) } else { low_src(g1, a, at, 2) };
   let at_unit = g.units.len();
@@ -805,7 +805,7 @@ function op22_out(g: Gen, a: i32, at: Slot): Gen {
 }
 
 // An instruction of the format 22c with a reference.
-function op22c(g0: Gen, op: i32, a: i32, at: Slot, a_out: boolean, b: i32, bt: Slot, kind: dexfile.Index, text: string, name: string, ret: string): Gen {
+function op22c(g0: Gen, op: i32, a: i32, at: Slot, a_out: bool, b: i32, bt: Slot, kind: dexfile.Index, text: string, name: string, ret: string): Gen {
   let (g, unit) = op22(g0, op, a, at, a_out, b, bt, 0);
   let f = dexfile.Fixup { at: unit + 1, kind: kind, text: text, name: name, ret: ret, params: [] };
   return if (a_out) { op22_out(Gen { ...g, fixups: g.fixups.append(f) }, a, at) } else { Gen { ...g, fixups: g.fixups.append(f) } };
@@ -845,7 +845,7 @@ function emit_ldc(c: classfile.Class, g: Gen, r: i32, index: i32): Result[Gen, s
 // An array load or store of `op` on the stack of the depth `d`. A byte
 // load or store on an array of booleans takes the instruction of the
 // booleans.
-function emit_array(x: Ctx, g: Gen, f: Frame, op: i32, store: boolean): Gen {
+function emit_array(x: Ctx, g: Gen, f: Frame, op: i32, store: bool): Gen {
   let d = f.stack.len();
   let t = value_type(op);
   let n = if (store) { slots(t) } else { 0 };
@@ -944,7 +944,7 @@ function emit_field(x: Ctx, g: Gen, f: Frame, i: Insn, k: FieldOp): Result[Gen, 
 
 // Whether the class `c` has the private method `name` with the descriptor
 // `desc`, which ART calls with invoke-direct.
-function private_method(c: classfile.Class, name: string, desc: string): boolean {
+function private_method(c: classfile.Class, name: string, desc: string): bool {
   for m in c.methods {
     if (m.name == name && m.descriptor == desc && classfile.has(m.access, classfile.PRIVATE)) {
       return true;
@@ -1060,7 +1060,7 @@ function emit_insn(x: Ctx, g: Gen, f: Frame, i: Insn): Result[Gen, string] {
 }
 
 // Whether the instruction at `at` starts a handler of `code`.
-function handler_at(code: classfile.Code, at: i32): boolean {
+function handler_at(code: classfile.Code, at: i32): bool {
   for h in code.handlers {
     if (h.target == at) {
       return true;
@@ -1071,7 +1071,7 @@ function handler_at(code: classfile.Code, at: i32): boolean {
 
 // Whether an instruction other than a throw reaches the instruction at `at`
 // by a branch or by falling through.
-function reached_by_flow(insns: Insn[], flow: Flow, at: i32): boolean {
+function reached_by_flow(insns: Insn[], flow: Flow, at: i32): bool {
   for k in 0..insns.len() {
     if (flow.reached[k] && successors(insns[k]).contains(at)) {
       return true;
@@ -1211,7 +1211,7 @@ function tries_of(b: Body, code: classfile.Code, index: i32[], sync: (i32, i32, 
   for h in code.handlers {
     points = points.append(addr_of(b, index, h.start)).append(addr_of(b, index, h.end));
   }
-  points = util.sorted_by(points, (a: i32, c: i32): boolean => a > c);
+  points = util.sorted_by(points, (a: i32, c: i32): bool => a > c);
   let tries: dexfile.Try[] = [];
   let catches: dexfile.Catch[] = [];
   let keys: string[] = [];

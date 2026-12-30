@@ -107,7 +107,7 @@ function bind_all(s: Scope, bound: string[], line: i32, col: i32): Scope {
 }
 
 // A packed name holds several names: `a,(b,c)`.
-function packed_name(name: string): boolean {
+function packed_name(name: string): bool {
   for i in 0..name.len() {
     if (name[i] == b',' || name[i] == b'(' || name[i] == b')') {
       return true;
@@ -186,7 +186,7 @@ function params(ps: ast.ParamDecl[], s: Scope, line: i32, col: i32): (ast.ParamD
   return (out, cur);
 }
 
-function expr_at(e: ast.Expr, s: Scope): (ast.Expr, Scope, boolean) {
+function expr_at(e: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
   match (e) {
     ast.ExprIdent(i) => {
       // An identifier that keeps its name is not a change, so the walker
@@ -306,7 +306,7 @@ function var_at(v: ast.StmtVar, s: Scope, mutual: string[]): (ast.Stmt, Scope) {
   return (ast.StmtVar(ast.StmtVar { ...v, name: lookup(tail, v.name), init: init, destr: destr_in(v.destr, tail) }), tail);
 }
 
-function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
+function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, bool) {
   match (st) {
     ast.StmtVar(v) => {
       let (local, tail) = var_at(v, s, []);
@@ -430,7 +430,7 @@ function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast
 }
 
 // A match on a scrutinee that is not a name binds it to a local first.
-function scrut_local_head(f: ast.StmtIf): boolean {
+function scrut_local_head(f: ast.StmtIf): bool {
   if (f.then_body.len() != 2) {
     return false;
   }
@@ -442,7 +442,7 @@ function scrut_local_head(f: ast.StmtIf): boolean {
   return false;
 }
 
-struct ChainArm { found: boolean, at: string, body: ast.Stmt[] }
+struct ChainArm { found: bool, at: string, body: ast.Stmt[] }
 
 // chain_arms finds the body of each written arm in the if chain that the
 // parser builds from the arms, and the name of the `@` local of the body.
@@ -548,7 +548,7 @@ function bound_params(e: ast.Expr, own names: string[]): string[] {
 }
 
 // Return true when two bindings use the same name.
-pub function binds_a_name_twice(fd: ast.FuncDecl): boolean {
+pub function binds_a_name_twice(fd: ast.FuncDecl): bool {
   let names: string[] = [];
   for st in fd.body {
     names = astwalk.fold_stmt_nodes(st, names, astwalk.binders_of, bound_params, astwalk.descend_all);

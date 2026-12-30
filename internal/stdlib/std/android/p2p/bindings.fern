@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -96,7 +96,7 @@ pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0
 // A android.content.BroadcastReceiver.
 pub struct BroadcastReceiver { ref: usize }
 
-pub function (x: BroadcastReceiver) is_null(): boolean {
+pub function (x: BroadcastReceiver) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -126,7 +126,7 @@ pub function (c: BroadcastReceiverClass) release(e: jni.Env): void {
 // A android.content.Intent.
 pub struct Intent { ref: usize }
 
-pub function (x: Intent) is_null(): boolean {
+pub function (x: Intent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -203,7 +203,7 @@ pub function (c: IntentClass) get_parcelable_extra(e: jni.Env, self: Intent, a0:
 // A android.content.IntentFilter.
 pub struct IntentFilter { ref: usize }
 
-pub function (x: IntentFilter) is_null(): boolean {
+pub function (x: IntentFilter) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -263,7 +263,7 @@ pub function (c: IntentFilterClass) add_action(e: jni.Env, self: IntentFilter, a
 // A android.os.Looper.
 pub struct Looper { ref: usize }
 
-pub function (x: Looper) is_null(): boolean {
+pub function (x: Looper) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -293,7 +293,7 @@ pub function (c: LooperClass) release(e: jni.Env): void {
 // A android.os.Parcelable.
 pub struct Parcelable { ref: usize }
 
-pub function (x: Parcelable) is_null(): boolean {
+pub function (x: Parcelable) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -323,7 +323,7 @@ pub function (c: ParcelableClass) release(e: jni.Env): void {
 // A android.net.wifi.p2p.WifiP2pManager.
 pub struct WifiP2pManager { ref: usize }
 
-pub function (x: WifiP2pManager) is_null(): boolean {
+pub function (x: WifiP2pManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -434,7 +434,7 @@ pub function (c: WifiP2pManagerClass) stop_peer_discovery(e: jni.Env, self: Wifi
 // A android.net.wifi.p2p.WifiP2pManager.Channel.
 pub struct WifiP2pManager_Channel { ref: usize }
 
-pub function (x: WifiP2pManager_Channel) is_null(): boolean {
+pub function (x: WifiP2pManager_Channel) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -464,7 +464,7 @@ pub function (c: WifiP2pManager_ChannelClass) release(e: jni.Env): void {
 // A android.net.wifi.p2p.WifiP2pManager.ChannelListener.
 pub struct WifiP2pManager_ChannelListener { ref: usize }
 
-pub function (x: WifiP2pManager_ChannelListener) is_null(): boolean {
+pub function (x: WifiP2pManager_ChannelListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -494,7 +494,7 @@ pub function (c: WifiP2pManager_ChannelListenerClass) release(e: jni.Env): void 
 // A android.net.wifi.p2p.WifiP2pManager.ActionListener.
 pub struct WifiP2pManager_ActionListener { ref: usize }
 
-pub function (x: WifiP2pManager_ActionListener) is_null(): boolean {
+pub function (x: WifiP2pManager_ActionListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -524,7 +524,7 @@ pub function (c: WifiP2pManager_ActionListenerClass) release(e: jni.Env): void {
 // A android.net.wifi.p2p.WifiP2pConfig.
 pub struct WifiP2pConfig { ref: usize }
 
-pub function (x: WifiP2pConfig) is_null(): boolean {
+pub function (x: WifiP2pConfig) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -588,7 +588,7 @@ pub function (c: WifiP2pConfigClass) set_device_address(e: jni.Env, self: WifiP2
 // A android.net.wifi.p2p.WifiP2pDeviceList.
 pub struct WifiP2pDeviceList { ref: usize }
 
-pub function (x: WifiP2pDeviceList) is_null(): boolean {
+pub function (x: WifiP2pDeviceList) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -634,7 +634,7 @@ pub function (c: WifiP2pDeviceListClass) get_device_list(e: jni.Env, self: WifiP
 // A android.net.wifi.p2p.WifiP2pDevice.
 pub struct WifiP2pDevice { ref: usize }
 
-pub function (x: WifiP2pDevice) is_null(): boolean {
+pub function (x: WifiP2pDevice) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -719,7 +719,7 @@ pub function (c: WifiP2pDeviceClass) set_status(e: jni.Env, self: WifiP2pDevice,
 // A android.net.wifi.p2p.WifiP2pInfo.
 pub struct WifiP2pInfo { ref: usize }
 
-pub function (x: WifiP2pInfo) is_null(): boolean {
+pub function (x: WifiP2pInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -758,13 +758,13 @@ pub function (c: WifiP2pInfoClass) release(e: jni.Env): void {
 }
 
 // android.net.wifi.p2p.WifiP2pInfo.groupFormed
-pub function (c: WifiP2pInfoClass) group_formed(e: jni.Env, self: WifiP2pInfo): Result[boolean, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) group_formed(e: jni.Env, self: WifiP2pInfo): Result[bool, jni.JavaError] {
   let got = jni.read_field(e, 1, self.ref, c.id_group_formed);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
 }
 
-pub function (c: WifiP2pInfoClass) set_group_formed(e: jni.Env, self: WifiP2pInfo, value: boolean): Result[void, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) set_group_formed(e: jni.Env, self: WifiP2pInfo, value: bool): Result[void, jni.JavaError] {
   jni.write_field(e, 1, self.ref, c.id_group_formed, jni.jbool(value));
   return jni.check(e);
 }
@@ -782,13 +782,13 @@ pub function (c: WifiP2pInfoClass) set_group_owner_address(e: jni.Env, self: Wif
 }
 
 // android.net.wifi.p2p.WifiP2pInfo.isGroupOwner
-pub function (c: WifiP2pInfoClass) is_group_owner(e: jni.Env, self: WifiP2pInfo): Result[boolean, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) is_group_owner(e: jni.Env, self: WifiP2pInfo): Result[bool, jni.JavaError] {
   let got = jni.read_field(e, 1, self.ref, c.id_is_group_owner);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
 }
 
-pub function (c: WifiP2pInfoClass) set_is_group_owner(e: jni.Env, self: WifiP2pInfo, value: boolean): Result[void, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) set_is_group_owner(e: jni.Env, self: WifiP2pInfo, value: bool): Result[void, jni.JavaError] {
   jni.write_field(e, 1, self.ref, c.id_is_group_owner, jni.jbool(value));
   return jni.check(e);
 }
@@ -796,7 +796,7 @@ pub function (c: WifiP2pInfoClass) set_is_group_owner(e: jni.Env, self: WifiP2pI
 // A java.net.InetAddress.
 pub struct InetAddress { ref: usize }
 
-pub function (x: InetAddress) is_null(): boolean {
+pub function (x: InetAddress) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -840,7 +840,7 @@ pub function (c: InetAddressClass) get_host_address(e: jni.Env, self: InetAddres
 // A java.util.Collection.
 pub struct Collection { ref: usize }
 
-pub function (x: Collection) is_null(): boolean {
+pub function (x: Collection) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -882,7 +882,7 @@ pub function (c: CollectionClass) to_array(e: jni.Env, self: Collection): Result
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -924,7 +924,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

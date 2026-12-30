@@ -59,12 +59,12 @@ function main(): i32 { match (last(RangeIter { cur: 0, end: 5 })) { Some(v) => {
 	{"contains-count-value", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
 impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
-function contains[I: Iterator[i32]](it: I, target: i32): boolean { let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (t.0 == target) { return true; } cur = t.1; }, None => { go = false; }, } } return false; }
+function contains[I: Iterator[i32]](it: I, target: i32): bool { let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (t.0 == target) { return true; } cur = t.1; }, None => { go = false; }, } } return false; }
 function count_value[I: Iterator[i32]](it: I, target: i32): i32 { let n = 0; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (t.0 == target) { n = n + 1; } cur = t.1; }, None => { go = false; }, } } return n; }
 function main(): i32 { let a = 0; if (contains(RangeIter { cur: 0, end: 5 }, 3)) { a = 5; } return a + count_value(RangeIter { cur: 0, end: 5 }, 2) + 1; }`, 7},
 	{"last-bool", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct BoolSeq { n: i32 }
-impl Iterator[boolean] for BoolSeq { function (self: Self) next(): Option[(boolean, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
+impl Iterator[bool] for BoolSeq { function (self: Self) next(): Option[(bool, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
 function last[T, I: Iterator[T]](it: I, dflt: T): T { let acc = dflt; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { acc = t.0; cur = t.1; }, None => { go = false; }, } } return acc; }
 function main(): i32 { if (last(BoolSeq { n: 2 }, false)) { return 7; } return 0; }`, 7},
 }
@@ -73,7 +73,7 @@ const foldCrossTypeProg = `pub trait Iterator[T] { function (self: Self) next():
 struct RangeIter { cur: i32, end: i32 }
 impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function fold[T, A, I: Iterator[T]](it: I, init: A, f: (A, T) => A): A { let acc = init; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { acc = f(acc, t.0); cur = t.1; }, None => { go = false; }, } } return acc; }
-function main(): i32 { if (fold(RangeIter { cur: 0, end: 4 }, true, (a: boolean, x: i32): boolean => { if (x < 10) { return a; } return false; })) { return 5; } return 0; }
+function main(): i32 { if (fold(RangeIter { cur: 0, end: 4 }, true, (a: bool, x: i32): bool => { if (x < 10) { return a; } return false; })) { return 5; } return 0; }
 `
 
 func TestNativeGenericFoldCrossType(t *testing.T) {

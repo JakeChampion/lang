@@ -103,10 +103,10 @@ pub function needs_note(v: viewers.Viewer): string {
 // What the screen takes from the system: its downloads, the worker of the
 // model of a directory, the files of a model, and the picker of photos.
 // The picker gives its photo later, as the message `Show`.
-pub struct System { fetch: fetch.Fetch, model: (string) => own session.Session, files: (viewers.Viewer) => install.Manifest, pick: () => boolean }
+pub struct System { fetch: fetch.Fetch, model: (string) => own session.Session, files: (viewers.Viewer) => install.Manifest, pick: () => bool }
 
 pub function system(f: fetch.Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start_viewer(dir), files: (v: viewers.Viewer): install.Manifest => v.files, pick: (): boolean => false };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start_viewer(dir), files: (v: viewers.Viewer): install.Manifest => v.files, pick: (): bool => false };
 }
 
 // `dir` is the private directory of the small model, and `memory` is the
@@ -114,13 +114,13 @@ pub function system(f: fetch.Fetch): System {
 // picture, and `shape` is the picture for the screen. `question` and
 // `answer` are the turn that the model answers now, or "".
 pub struct State {
-  open: boolean,
+  open: bool,
   phase: i32,
   // The names of the models on the phone, the smallest first, and the one
   // that reads the pictures. They are correct when `counted` is true.
   have: string[],
   mine: string,
-  counted: boolean,
+  counted: bool,
   note: string,
   dir: string,
   shared: string,
@@ -140,7 +140,7 @@ pub struct State {
   // The model that the person asked for, and true for a download on Wi-Fi
   // only.
   getting: string,
-  wifi: boolean,
+  wifi: bool,
   model: Option[session.Session],
   parcel: parcel.Parcel,
   // The start of the question, and the times of the
@@ -155,7 +155,7 @@ pub struct State {
 
 // `Show` has the bytes of the file of a picture. `Unread` has the reason
 // that a file is not on the screen.
-pub enum Msg { Open, Show(u8[]), Unread(string), Draft(string), Ask, Stop, Load, Download(string, boolean), Use(string), Pick, Close, Halt, Drop(string) }
+pub enum Msg { Open, Show(u8[]), Unread(string), Draft(string), Ask, Stop, Load, Download(string, bool), Use(string), Pick, Close, Halt, Drop(string) }
 
 // The way of the model `v` to the phone.
 function parcel_of(v: viewers.Viewer, dir: string, shared: string): parcel.Parcel {
@@ -179,13 +179,13 @@ function phase_of(p: parcel.Parcel): i32 {
 
 // True when the screen reads a file with the name `name` and the type
 // `mime`.
-pub function wanted(name: string, mime: string): boolean {
+pub function wanted(name: string, mime: string): bool {
   let low = name.to_ascii_lower();
-  return mime.to_ascii_lower().starts_with("image/") || [".jpg", ".jpeg", ".png"].any((end: string): boolean => low.ends_with(end));
+  return mime.to_ascii_lower().starts_with("image/") || [".jpg", ".jpeg", ".png"].any((end: string): bool => low.ends_with(end));
 }
 
 // True while the model writes an answer, or starts one at the next step.
-pub function at_answer(s: State): boolean {
+pub function at_answer(s: State): bool {
   return s.phase == WRITING || s.phase == READY && s.want == ASK;
 }
 
@@ -324,7 +324,7 @@ function find(own s: State, sys: System): State {
 
 // True when the screen shows the download or the copy, because it has no
 // model.
-function waits(s: State): boolean {
+function waits(s: State): bool {
   return s.phase == NO_MODEL || s.phase == DOWNLOADING || s.phase == COPYING;
 }
 
@@ -413,7 +413,7 @@ function left(own s: State): State {
 // The state after a failure of the model with the message `why`. When the
 // conversation has more tokens than the context of the model, the screen
 // asks again with the more recent half of the turns.
-function not_answered(own s: State, why: string): (State, boolean) {
+function not_answered(own s: State, why: string): (State, bool) {
   if (s.phase == LOADING) {
     return (without_model(s, STOPPED, why), false);
   }
@@ -436,7 +436,7 @@ function figures_of(s: State): string {
 
 // The state after the event `e` of the model, and true when the model can
 // have more events now.
-function heard(own s: State, e: session.Event): (State, boolean) {
+function heard(own s: State, e: session.Event): (State, bool) {
   match (e) {
     session.Token(_, text) => {
       // No question is on the screen after a new picture came.
@@ -499,7 +499,7 @@ function counted(own s: State, sys: System): State {
   }
   let files = sys.files;
   let dir = s.dir;
-  let have = viewers.all().filter((v: viewers.Viewer): boolean => dir != "" && files(v).installed(v.home(dir))).map((v: viewers.Viewer): string => v.name);
+  let have = viewers.all().filter((v: viewers.Viewer): bool => dir != "" && files(v).installed(v.home(dir))).map((v: viewers.Viewer): string => v.name);
   return State { ...s, mine: viewers.current(dir, have), have: have, counted: true };
 }
 

@@ -270,7 +270,7 @@ func TestSelfHostLSPCompletionX86_64(t *testing.T) {
 			lspItem{"Circle", 20, "(variant of Shape) Circle(f64)"}, lspItem{"Square", 20, "(variant of Shape) Square(i32)"})),
 		completeAt("array-members", "members.fern", 11, 16, someItems(lspItem{"len", 2, "function len(): i32"})),
 		completeAt("string-members-after-non-ascii", "members.fern", 7, sDot, someItems(
-			lspItem{"len", 2, "function len(): i32"}, lspItem{"starts_with", 2, "function starts_with(string): boolean"})),
+			lspItem{"len", 2, "function len(): i32"}, lspItem{"starts_with", 2, "function starts_with(string): bool"})),
 		completeAt("unparsed-access", "unparsed.fern", 3, 11, exactItems(lspItem{"x", 5, "i32"}, lspItem{"y", 5, "i32"})),
 	}
 	open := []string{"body.fern", "local.fern", "top.fern", "enum.fern", "sorted.fern", "message.fern", "t.fern.md", "past.fern", "scoped.fern", "members.fern", "unparsed.fern"}

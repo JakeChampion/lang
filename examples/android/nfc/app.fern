@@ -94,7 +94,7 @@ function app_main(ctx: usize): usize {
   let (number, points) = kept_card(ctx);
   let adapter = nfc.open(ctx);
   let d = wallet.Device {
-    respond: (to: hce.Card, bytes: u8[]): boolean => hce.respond(ctx, to, bytes),
+    respond: (to: hce.Card, bytes: u8[]): bool => hce.respond(ctx, to, bytes),
     keep: (n: i32): void => keep_points(ctx, n),
     tags: tags.device(ctx, adapter),
     random: (n: i32): u8[] => rand.bytes(n),

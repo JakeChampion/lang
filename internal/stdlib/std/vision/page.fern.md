@@ -231,7 +231,7 @@ const CLOSE: i32 = 3;
 // a row, or along a column when `step` is the length of a row. With
 // `invert`, a result is 255 minus that. The picture has a band of `r` black
 // pixels around it, and so has the result.
-function lightest(p: [u8], w: i32, h: i32, r: i32, step: i32, invert: boolean): u8[] {
+function lightest(p: [u8], w: i32, h: i32, r: i32, step: i32, invert: bool): u8[] {
   let stride = w + 2 * r;
   let out = __alloc_u8(stride * (h + 2 * r));
   let flip = simd.splat_u8x16(if (invert) { 255u8 } else { 0u8 });
@@ -461,7 +461,7 @@ struct Line { cos: f64, sin: f64, far: f64, degrees: i32 }
 
 // Whether the edge `k` is on the line: at most `reach` pixels from it, and
 // with its direction.
-function (e: Edges) near(k: i32, l: Line, reach: f64): boolean {
+function (e: Edges) near(k: i32, l: Line, reach: f64): bool {
   let far = (e.xs[k] as f64 + 0.5) * l.cos + (e.ys[k] as f64 + 0.5) * l.sin - l.far;
   return far.abs() <= reach && between(e.turns[k], l.degrees) <= 2 * TURN;
 }
@@ -629,7 +629,7 @@ A corner of a page can have a fold, and a finger can hide it. Thus the quarter o
 struct Track { line: Line, reach: i32, sums: i32[] }
 
 // Whether the pixel of the point has an edge in the direction of `l`.
-function edge_at(e: Edges, l: Line, x: f64, y: f64): boolean {
+function edge_at(e: Edges, l: Line, x: f64, y: f64): bool {
   let px = x.floor() as i32;
   let py = y.floor() as i32;
   if (px < 0 || px >= e.width || py < 0 || py >= e.height) {
@@ -763,7 +763,7 @@ function corners_of(tracks: [Track], i: i32, j: i32, k: i32, l: i32): Option[(f6
 
 // Whether each side of the four corners is 15 percent or more of the
 // smaller dimension of the picture.
-function long_sides(c: [(f64, f64)], e: Edges): boolean {
+function long_sides(c: [(f64, f64)], e: Edges): bool {
   let least = 0.15 * (e.width.min(e.height) as f64);
   for n in 0..4 {
     if (distance(c[n], c[(n + 1) % 4]) < least) {
@@ -951,7 +951,7 @@ function paper(planes: [vision.Gray], c: [(f64, f64)]): f64 {
 }
 
 // Whether each corner is from 70 to 110 degrees.
-function square(c: [(f64, f64)]): boolean {
+function square(c: [(f64, f64)]): bool {
   for n in 0..4 {
     let (ax, ay) = c[(n + 3) % 4];
     let (bx, by) = c[n];
@@ -969,7 +969,7 @@ function square(c: [(f64, f64)]): boolean {
 struct Cross { track: i32, a: (f64, f64), b: (f64, f64), part: f64 }
 
 // Whether the point is in the picture, or 2 pixels or less from it.
-function in_picture(e: Edges, p: (f64, f64)): boolean {
+function in_picture(e: Edges, p: (f64, f64)): bool {
   let (x, y) = p;
   return x >= -2.0 && y >= -2.0 && x <= e.width as f64 + 2.0 && y <= e.height as f64 + 2.0;
 }
@@ -1163,7 +1163,7 @@ pub function find(g: vision.Gray): Option[Quad] {
 }
 
 // Whether the plane `c` has one pixel for each 2 by 2 pixels of `g`.
-function half_of(c: vision.Gray, g: vision.Gray): boolean {
+function half_of(c: vision.Gray, g: vision.Gray): bool {
   return c.width == (g.width + 1) / 2 && c.height == (g.height + 1) / 2 || c.width == g.width / 2 && c.height == g.height / 2;
 }
 
@@ -1364,7 +1364,7 @@ function (l: Limits) span(): i32 {
 // curved span is a parabola through the true positions of its two ends and
 // of its middle, as straight parts of 16 pixels. The parabola is at most
 // n^3 / 124 times the third derivative from the true position.
-function (l: Limits) curved(): boolean {
+function (l: Limits) curved(): bool {
   return l.bend * 32.0 + l.twist * 2115.0 <= NEAR;
 }
 
@@ -1397,7 +1397,7 @@ const ACROSS: f64 = 18000.0;
 // pixel. The positions of a row are each between those of its two ends.
 // At the two ends, the picture has 16 columns and 4 rows from the first
 // pixel that `eight` reads, and the steps are not above ALONG and ACROSS.
-function (r: Row) calm(l: Limits, g: vision.Gray, width: i32): boolean {
+function (r: Row) calm(l: Limits, g: vision.Gray, width: i32): bool {
   if (width < 16 || !(l.along < ALONG && l.across < ACROSS && l.curved())) {
     return false;
   }
@@ -1516,7 +1516,7 @@ function onto(width: i32, height: i32, a: (f64, f64), b: (f64, f64), c: (f64, f6
 }
 
 // True when the row in the middle of the flat picture is calm.
-function calm_middle(g: vision.Gray, t: vision.Transform, width: i32, height: i32): boolean {
+function calm_middle(g: vision.Gray, t: vision.Transform, width: i32, height: i32): bool {
   let r = row_of(t, height / 2);
   return match (r.limits(width)) { Some(l) => r.calm(l, g, width), None => false };
 }

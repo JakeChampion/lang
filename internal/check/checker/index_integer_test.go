@@ -13,7 +13,7 @@ function main(): i32 { return 0; }`
 			t.Errorf("%s index: %v", ty, err)
 		}
 	}
-	for _, ty := range []string{"f64", "boolean", "string", "char"} {
+	for _, ty := range []string{"f64", "bool", "string", "char"} {
 		src := `function f(xs: i32[], i: ` + ty + `): i32 { return xs[i]; }
 function main(): i32 { return 0; }`
 		err := checkSource(t, src)

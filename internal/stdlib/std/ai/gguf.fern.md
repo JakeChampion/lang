@@ -278,7 +278,7 @@ pub function (e: Entry) size(): i64 {
 
 // Whether `tensors` keeps the blocks of the tensor. It is a matrix of
 // Q8_0 or of Q4_0 with values.
-pub function (e: Entry) keeps_blocks(): boolean {
+pub function (e: Entry) keeps_blocks(): bool {
   match (e.kind) {
     Q8 => {
       return e.shape.len() == 2 && e.count > 0;
@@ -294,7 +294,7 @@ pub function (e: Entry) keeps_blocks(): boolean {
 
 // Whether `tensors` makes blocks of 8 bits from the values of the tensor.
 // It is a matrix of Q4_1 or of Q6_K with values.
-pub function (e: Entry) makes_blocks(): boolean {
+pub function (e: Entry) makes_blocks(): bool {
   match (e.kind) {
     Q4Least => {
       return e.shape.len() == 2 && e.count > 0;

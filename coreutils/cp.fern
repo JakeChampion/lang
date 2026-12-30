@@ -228,7 +228,7 @@ function option_table(): gnu.Opt[] {
   return opts;
 }
 
-struct Scan { cfg: copy.Cfg, target_dir: string, have_target_dir: boolean, no_target_dir: boolean, parents: boolean, strip: boolean, deref_given: boolean, backup_given: boolean, control_given: boolean, control_text: string, suffix_given: boolean, warn_context: boolean }
+struct Scan { cfg: copy.Cfg, target_dir: string, have_target_dir: bool, no_target_dir: bool, parents: bool, strip: bool, deref_given: bool, backup_given: bool, control_given: bool, control_text: string, suffix_given: bool, warn_context: bool }
 
 function scan_new(): Scan {
   return Scan { cfg: copy.cfg_new(), target_dir: "", have_target_dir: false, no_target_dir: false, parents: false, strip: false, deref_given: false, backup_given: false, control_given: false, control_text: "", suffix_given: false, warn_context: false };
@@ -373,7 +373,7 @@ function apply_option(s: Scan, m: gnu.OptMatch): Scan {
   return Scan { ...s, cfg: copy.Cfg { ...c, verbose: true } };
 }
 
-function apply_attr_list(a: copy.Attrs, list: string, on: boolean, option: string): copy.Attrs {
+function apply_attr_list(a: copy.Attrs, list: string, on: bool, option: string): copy.Attrs {
   let out = a;
   let start = 0;
   let i = 0;
@@ -517,7 +517,7 @@ pub function main(): i32 {
   return finish(st);
 }
 
-function is_directory(path: string): boolean {
+function is_directory(path: string): bool {
   match (stat(path)) {
     Ok(st) => {
       return st.is_dir;

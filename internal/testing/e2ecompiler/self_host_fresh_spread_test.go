@@ -28,7 +28,7 @@ function tried(): Result[i32, string] {
   let value = factory.Buffer { ...(result(11)?), tag: 5 };
   return Ok(value.sum());
 }
-function branch(flag: boolean): i32 {
+function branch(flag: bool): i32 {
   let value = factory.Buffer { ...(if (flag) { factory.fresh(7) } else { factory.fresh(9) }), tag: 5 };
   return value.sum();
 }

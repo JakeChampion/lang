@@ -6,25 +6,25 @@ pub struct FlatChild { offset: i32 }
 
 pub struct FlatChildren { offsets: i32[] }
 
-pub struct Proof { ok: boolean, function_name: string, message: string }
+pub struct Proof { ok: bool, function_name: string, message: string }
 
 function refused(f: ssa.SFunc, why: string): Proof {
   return Proof { ok: false, function_name: f.name, message: why };
 }
 
-function unary(op: ssa.SInst, kind: i32, value: i32, name: string): boolean {
+function unary(op: ssa.SInst, kind: i32, value: i32, name: string): bool {
   return op.kind_tag == kind && op.args.len() == 1 && op.args[0] == value && op.str == name;
 }
 
-function zero(op: ssa.SInst): boolean {
+function zero(op: ssa.SInst): bool {
   return op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.imm == 0 && op.str == "";
 }
 
-function parameter(op: ssa.SInst): boolean {
+function parameter(op: ssa.SInst): bool {
   return op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.imm == 0 && op.str == "";
 }
 
-function shape(f: ssa.SFunc): boolean {
+function shape(f: ssa.SFunc): bool {
   if (f.name == "" || f.name.starts_with("__fern_") || f.nparams != 1 || f.takes_env || f.nvals < 1) {
     return false;
   }
@@ -45,7 +45,7 @@ function shape(f: ssa.SFunc): boolean {
   return util.index_of_i32(ids, f.entry) >= 0;
 }
 
-function single_pred(b: ssa.SBlock, id: i32): boolean {
+function single_pred(b: ssa.SBlock, id: i32): bool {
   return b.preds.len() == 1 && b.preds[0] == id;
 }
 

@@ -512,7 +512,7 @@ pub function decode_xz_with_limit(input: [u8], limit: i32): Decoded {
 // error for -1.
 struct __XzRun { out: u8[], at: i32, error: XzError }
 
-function __xz_stream(input: [u8], at: i32, own out: u8[], first: boolean, cap: i32): __XzRun {
+function __xz_stream(input: [u8], at: i32, own out: u8[], first: bool, cap: i32): __XzRun {
   if let Some(e) = __xz_header(input, at, first) {
     return __XzRun { out: out, at: -1, error: e };
   }
@@ -533,7 +533,7 @@ function __xz_stream(input: [u8], at: i32, own out: u8[], first: boolean, cap: i
 }
 
 // The error of the header of a stream at `at`, or None.
-function __xz_header(input: [u8], at: i32, first: boolean): Option[XzError] {
+function __xz_header(input: [u8], at: i32, first: bool): Option[XzError] {
   let magic = [253u8, 55u8, 122u8, 88u8, 90u8, 0u8];
   for k in 0..6 {
     if (at + k >= input.len()) {
@@ -616,7 +616,7 @@ function __xz_block_header(input: [u8], at: i32): Option[XzError] {
 
 // Whether the check of the kind `kind` at `at` agrees with the bytes of
 // `out` from `first`. A kind that the decoder does not know agrees.
-function __xz_checked(kind: i32, out: u8[], first: i32, input: [u8], at: i32): boolean {
+function __xz_checked(kind: i32, out: u8[], first: i32, input: [u8], at: i32): bool {
   let data = out[first:];
   if (kind == 1) {
     return __xz_le(input, at, 4) == crc32.of(data) as u64;
@@ -663,7 +663,7 @@ function __xz_crc64(data: [u8]): u64 {
 
 // Whether the filter flags at `pos`, before `end`, name LZMA2 with a size
 // of dictionary that is valid.
-function __xz_lzma2(input: [u8], pos: i32, end: i32): boolean {
+function __xz_lzma2(input: [u8], pos: i32, end: i32): bool {
   return pos >= 0 && pos + 3 <= end && input[pos] == 33u8 && input[pos + 1] == 1u8 && input[pos + 2] <= 40u8;
 }
 
@@ -720,7 +720,7 @@ function __lzma2_stored(input: [u8], pos: i32, own out: u8[]): __XzRun {
 struct __Lzma2Chunk { run: __XzRun, lz: __Lz }
 
 // An LZMA chunk from its control byte at `pos`.
-function __lzma2_chunk(input: [u8], pos: i32, own out: u8[], lz0: __Lz, have_props: boolean, cap: i32): __Lzma2Chunk {
+function __lzma2_chunk(input: [u8], pos: i32, own out: u8[], lz0: __Lz, have_props: bool, cap: i32): __Lzma2Chunk {
   let c = input[pos] as i32;
   let reset = c >> 5 & 3;
   let head = if (reset >= 2) { 6 } else { 5 };

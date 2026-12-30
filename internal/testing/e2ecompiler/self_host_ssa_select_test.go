@@ -26,7 +26,7 @@ const ssaSelectProg = `@noinline function mn(a: i32, b: i32): i32 { return if (a
     if (b < a) { lo = b; hi = a; }
     return hi * 1000 + lo;
 }
-@noinline function both(a: i32, b: i32): boolean { return a > 0 && b > 0; }
+@noinline function both(a: i32, b: i32): bool { return a > 0 && b > 0; }
 @noinline function fpick(x: f64, a: i32, b: i32): i32 { return if (x < 0.5) { a } else { b }; }
 @noinline function busy(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64): i64 {
     let p: i64 = a * b;
@@ -86,7 +86,7 @@ function probe(i: i32): Probe {
     if (a > b) { best = a; at = i; }
     return best + (at as f64);
 }
-@noinline function sticky(xs: i32[], lim: i32): boolean {
+@noinline function sticky(xs: i32[], lim: i32): bool {
     let big = false;
     let i: i32 = 0;
     while (i < xs.len()) {

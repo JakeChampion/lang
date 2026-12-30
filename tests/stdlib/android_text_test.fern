@@ -60,7 +60,7 @@ function test_load_with_italics(): test.TestOutcome {
   };
   let fs = text.load_with_italics([Some(file)], [400], [Some((file, false)), Some((other, true))], [400, 700], read);
   let slants = fs.faces.map((f: truetype.Font): string => f.slant.to_string()).join(" ");
-  let flags = fs.slanted.map((b: boolean): string => b.to_string()).join(" ");
+  let flags = fs.slanted.map((b: bool): string => b.to_string()).join(" ");
   return test.assert_eq(slants + ", " + flags + ", " + reads.get().to_string(), "0 0.25 0, false true true, 2");
 }
 
@@ -417,7 +417,7 @@ function test_hidden_characters(): test.TestOutcome {
   };
   let count = (fs: text.Fonts, s: string): string => {
     let (_, placed) = text.layout(text.new_cache(), fs, 0, 16, 0, s);
-    return placed.filter((p: text.Placed): boolean => p.bm.width > 0).len().to_string() + "/" + text.width(fs, 0, 16, s).to_string();
+    return placed.filter((p: text.Placed): bool => p.bm.width > 0).len().to_string() + "/" + text.width(fs, 0, 16, s).to_string();
   };
   let plain = text.from_faces([face], [400]);
   let Ok(made) = io.temp_file("android-text-test") else {

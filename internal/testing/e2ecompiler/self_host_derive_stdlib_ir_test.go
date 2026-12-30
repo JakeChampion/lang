@@ -41,12 +41,12 @@ function main(): i32 {
     match (User.from_json("{\"id\":9,\"name\":\"xy\"}")) { Ok(u) => { return u.id + u.name.len(); }, Err(e) => { return 100; } }
 }`},
 	{"json-from-bool", `import "std/json";
-@derive(json.FromJson) struct Flag { id: i32, on: boolean }
+@derive(json.FromJson) struct Flag { id: i32, on: bool }
 function main(): i32 {
     match (Flag.from_json("{\"id\":4,\"on\":true}")) { Ok(f) => { if (f.on) { return f.id + 10; } return f.id; }, Err(e) => { return 1; } }
 }`},
 	{"json-roundtrip-bool", `import "std/json";
-@derive(json.Json, json.FromJson) struct Flag { id: i32, on: boolean, off: boolean }
+@derive(json.Json, json.FromJson) struct Flag { id: i32, on: bool, off: bool }
 function main(): i32 {
     let f = Flag { id: 5, on: true, off: false };
     match (Flag.from_json(f.to_json())) { Ok(g) => { let r = g.id; if (g.on) { r = r + 10; } if (!g.off) { r = r + 100; } return r; }, Err(e) => { return 1; } }

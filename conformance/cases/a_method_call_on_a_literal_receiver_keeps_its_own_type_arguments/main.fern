@@ -8,7 +8,7 @@ struct W[T] {
   b: Box[T]
 }
 
-function (self: Box[T]) has(): boolean {
+function (self: Box[T]) has(): bool {
   return true;
 }
 
@@ -28,7 +28,7 @@ function main(): void {
   let weights = [400, 500, 700];
   let found = weights.map((weight: i32): Option[i32] => Some(weight + 1));
   print(found.len());
-  let marks = weights.mapped((weight: i32): boolean => weight > 450);
+  let marks = weights.mapped((weight: i32): bool => weight > 450);
   print(marks[1]);
   let b = Box { v: 250 };
   let has = b.has();

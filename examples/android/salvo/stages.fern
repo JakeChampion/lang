@@ -51,7 +51,7 @@ pub struct Ground { floor: i32[], ceil: i32[] }
 // `n` foes of `kind`, the first when the view is at `at` and each other one
 // `gap` pixels later. They come at the height `y`, or on the ground. `up`
 // tells that they are on the ceiling, or that a hook turns up.
-pub struct Wave { at: f64, kind: i32, n: i32, gap: f64, y: f64, up: boolean }
+pub struct Wave { at: f64, kind: i32, n: i32, gap: f64, y: f64, up: bool }
 
 // Three numbers for each part of the ground: its columns, and the heights
 // of the floor and of the ceiling at its end. The heights change in a line
@@ -116,11 +116,11 @@ pub function ceil_y(g: Ground, x: f64): f64 {
 }
 
 // True when the point at `x` of the stage and `y` is in the ground.
-pub function solid(g: Ground, x: f64, y: f64): boolean {
+pub function solid(g: Ground, x: f64, y: f64): bool {
   return y >= floor_y(g, x) || y < ceil_y(g, x);
 }
 
-function wave(at: i32, kind: i32, n: i32, gap: i32, y: i32, up: boolean): Wave {
+function wave(at: i32, kind: i32, n: i32, gap: i32, y: i32, up: bool): Wave {
   return Wave { at: at as f64, kind: kind, n: n, gap: gap as f64, y: y as f64, up: up };
 }
 

@@ -26,7 +26,7 @@ function frand(own g: Gen, lo: f32, hi: f32): (Gen, f32) {
   return (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32);
 }
 
-function reach(a: i32, b: i32): boolean {
+function reach(a: i32, b: i32): bool {
   let mn = a;
   let mx = b;
   if (b < a) {
@@ -36,7 +36,7 @@ function reach(a: i32, b: i32): boolean {
   return mn <= 14 && mx <= LAST[mn];
 }
 
-function fits(n: i32, k: i32): boolean {
+function fits(n: i32, k: i32): bool {
   if (!reach(n, k) || !reach(n, k + 1)) {
     return false;
   }

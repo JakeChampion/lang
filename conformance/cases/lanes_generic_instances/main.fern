@@ -8,7 +8,7 @@ function same[T](x: T): T {
 }
 
 function main(): i32 {
-  let b: boolean = same(true);
+  let b: bool = same(true);
   let v: f64x2 = same(__f64x2_splat(1.5));
   let w: f32x4 = same(__f32x4_splat(2.5));
   let n: i32 = 0;

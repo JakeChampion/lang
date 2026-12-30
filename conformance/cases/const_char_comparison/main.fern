@@ -1,10 +1,10 @@
 // The comparison operators fold on char constants. A byte literal is a u8,
 // so arithmetic folds on it as well.
-const LESS: boolean = 'a' < 'b';
-const AT_MOST: boolean = 'z' <= 'b';
-const SAME: boolean = 'a' == 'a';
-const OTHER: boolean = 'a' != 'a';
-const BYTE_LESS: boolean = b'a' < b'b';
+const LESS: bool = 'a' < 'b';
+const AT_MOST: bool = 'z' <= 'b';
+const SAME: bool = 'a' == 'a';
+const OTHER: bool = 'a' != 'a';
+const BYTE_LESS: bool = b'a' < b'b';
 const NEXT: u8 = b'a' + 1;
 
 function main(): i32 {

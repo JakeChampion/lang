@@ -3,7 +3,7 @@ import "../packages/pixels/pixels";
 import "std/i32";
 import "std/i64";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 

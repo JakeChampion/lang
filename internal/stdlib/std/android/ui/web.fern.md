@@ -169,7 +169,7 @@ const ITALIC_WEIGHTS: i32[] = [400, 700];
 // slant.
 function loaded(files: u8[][]): text.Fonts {
   let found: Option[fonts.Found][] = [];
-  let italics: Option[(fonts.Found, boolean)][] = [];
+  let italics: Option[(fonts.Found, bool)][] = [];
   for i in 0..files.len() {
     let file: Option[fonts.Found] = None;
     if (files[i].len() > 0) {
@@ -177,7 +177,7 @@ function loaded(files: u8[][]): text.Fonts {
     }
     found = found.append(file);
     if (i < WEIGHTS.len() && ITALIC_WEIGHTS.contains(WEIGHTS[i])) {
-      italics = italics.append(file.map((f: fonts.Found): (fonts.Found, boolean) => (f, false)));
+      italics = italics.append(file.map((f: fonts.Found): (fonts.Found, bool) => (f, false)));
     }
   }
   return text.load_with_italics(found, WEIGHTS, italics, ITALIC_WEIGHTS, (path: string): u8[] => files[int(path)]);

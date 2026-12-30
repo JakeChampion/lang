@@ -27,7 +27,7 @@ function kind(e: IoError): string {
   }
 }
 
-function find(ok: boolean): Result[i32, NotFound] {
+function find(ok: bool): Result[i32, NotFound] {
   if (ok) {
     return Ok(1);
   }
@@ -38,7 +38,7 @@ function missing(path: string): Result[string, IoError] {
   return Err(NotFound(path));
 }
 
-function load(path: string, ok: boolean): Result[i32, dyn error.Error] {
+function load(path: string, ok: bool): Result[i32, dyn error.Error] {
   let n: i32 = find(ok)?;
   let text: string = missing(path)?;
   return Ok(n + text.len());

@@ -12,7 +12,7 @@ function pick(n: i32): Option[u8[]] {
 function main(): i32 {
     let cur: u8[] = [0];
     let i: i32 = 0;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
         match (pick(i)) {
             Some(v) => { cur = v; i = i + 1; },

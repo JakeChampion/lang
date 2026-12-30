@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -82,7 +82,7 @@ pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0
 // A android.content.BroadcastReceiver.
 pub struct BroadcastReceiver { ref: usize }
 
-pub function (x: BroadcastReceiver) is_null(): boolean {
+pub function (x: BroadcastReceiver) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -112,7 +112,7 @@ pub function (c: BroadcastReceiverClass) release(e: jni.Env): void {
 // A android.content.IntentFilter.
 pub struct IntentFilter { ref: usize }
 
-pub function (x: IntentFilter) is_null(): boolean {
+pub function (x: IntentFilter) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -157,7 +157,7 @@ pub function (c: IntentFilterClass) new(e: jni.Env, a0: string): Result[IntentFi
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -199,7 +199,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

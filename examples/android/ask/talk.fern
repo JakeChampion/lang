@@ -41,11 +41,11 @@ pub const LAST_USE: string = "You cannot call a function again. Answer the quest
 // the model writes its thoughts before each answer. `summary` has the
 // summary of the turns that the model does not read again, or "". With
 // `files`, the model can search the files of the person.
-pub struct Form { tools: boolean, context: string, choice: sample.Options, thinks: boolean, summary: string, memory: tools.Memory, files: boolean }
+pub struct Form { tools: bool, context: string, choice: sample.Options, thinks: bool, summary: string, memory: tools.Memory, files: bool }
 
 // The form of a model with tools or without them. A model with tools
 // thinks. A model without tools takes the best token each time.
-pub function form(calls: boolean, context: string, seed: i64): Form {
+pub function form(calls: bool, context: string, seed: i64): Form {
   let f = Form { tools: calls, context: context, choice: sample.Options { ...sample.greedy(), seed: seed }, thinks: false, summary: "", memory: tools.Off, files: false };
   return f.thinking(calls);
 }
@@ -56,7 +56,7 @@ pub function form(calls: boolean, context: string, seed: i64): Form {
 // thoughts they are a temperature of 0.7 and a top-p of 0.8. The card
 // tells not to use the best token each time, because the text can then
 // repeat. A model without tools does not change.
-pub function (f: Form) thinking(on: boolean): Form {
+pub function (f: Form) thinking(on: bool): Form {
   if (!f.tools) {
     return f;
   }
@@ -77,7 +77,7 @@ pub function (f: Form) remembering(memory: tools.Memory): Form {
 }
 
 // The form `f` for a person with files that the model can search.
-pub function (f: Form) with_files(on: boolean): Form {
+pub function (f: Form) with_files(on: bool): Form {
   return Form { ...f, files: f.tools && on };
 }
 
@@ -207,13 +207,13 @@ function plain_words(text: string): string[] {
 }
 
 // True when the words `heard` end a conversation by voice.
-pub function ends_talk(heard: string): boolean {
+pub function ends_talk(heard: string): bool {
   return ["stop", "goodbye", "good bye", "bye", "stop listening"].contains(plain_words(heard).join(" "));
 }
 
 // True when the microphone heard the voice of the phone: the words
 // `heard` are in sequence in the text `said` that the voice says.
-pub function echo(heard: string, said: string): boolean {
+pub function echo(heard: string, said: string): bool {
   let h = plain_words(heard);
   let s = plain_words(said);
   if (h.len() == 0 || h.len() > s.len()) {
@@ -237,7 +237,7 @@ pub function echo(heard: string, said: string): boolean {
 // The index after the last complete sentence or line of `text` at or
 // after `from`. It is `from` when no sentence is complete. All of a text
 // that is `done` is complete.
-pub function said_end(text: string, from: i32, done: boolean): i32 {
+pub function said_end(text: string, from: i32, done: bool): i32 {
   if (done || from >= text.len()) {
     return text.len().max(from);
   }
@@ -281,7 +281,7 @@ pub function noted(name: string, notes: [string], all: i32): string {
 }
 
 // True when `attached` has the notes about the sections of a file.
-pub function has_notes(attached: string): boolean {
+pub function has_notes(attached: string): bool {
   return attached.contains(NOTES_HEAD);
 }
 
@@ -368,7 +368,7 @@ pub enum Next {
 const THOUGHTS_END: string = "</think>";
 
 // True when the model stopped in its thoughts and wrote no answer.
-function in_thoughts(f: Form, raw: string): boolean {
+function in_thoughts(f: Form, raw: string): bool {
   return f.thinks && !raw.contains(THOUGHTS_END) && chat.thought(raw) != "";
 }
 

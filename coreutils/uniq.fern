@@ -86,11 +86,11 @@ function help_text(): string {
   return out;
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
@@ -151,7 +151,7 @@ function size_max(): u64 {
   return 18446744073709551615 as u64;
 }
 
-function obsolete_plus_allowed(): boolean {
+function obsolete_plus_allowed(): bool {
   let v = gnu.posix2_version();
   return v < 200112 as i64 || v >= 200809 as i64;
 }
@@ -224,9 +224,9 @@ function argmatch(v: string, names: string[], opt: string): i32 {
   return 0;
 }
 
-struct Cfg { wide: boolean, blanks: locale.Class, count: boolean, unique: boolean, first_repeated: boolean, later_repeated: boolean, delimit: i32, grouping: i32, skip_fields: u64, skip_chars: u64, check_chars: u64, ignore_case: boolean, term: i32, plain: boolean, seps: u8[], ink: u8[] }
+struct Cfg { wide: bool, blanks: locale.Class, count: bool, unique: bool, first_repeated: bool, later_repeated: bool, delimit: i32, grouping: i32, skip_fields: u64, skip_chars: u64, check_chars: u64, ignore_case: bool, term: i32, plain: bool, seps: u8[], ink: u8[] }
 
-function is_field_sep(c: i32): boolean {
+function is_field_sep(c: i32): bool {
   return c == 32 || c == 9 || c == 10;
 }
 
@@ -242,7 +242,7 @@ function cap(v: u64, hi: i32): i32 {
 
 // GNU counts one character for each malformed byte. At a record boundary
 // the ASCII terminator also ends any incomplete UTF-8 sequence.
-function character_bytes(s: u8[], at: i32, size: i32, limit: u64, wide: boolean): i32 {
+function character_bytes(s: u8[], at: i32, size: i32, limit: u64, wide: bool): i32 {
   if (!wide || limit >= size as u64) {
     return cap(limit, size);
   }
@@ -328,7 +328,7 @@ function to_lower(c: i32): i32 {
   return c;
 }
 
-function eq_fold(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): boolean {
+function eq_fold(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): bool {
   let i = 0;
   if (n >= 16) {
     if (a[ao] == b[bo]) {
@@ -356,7 +356,7 @@ function eq_fold(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): boolean {
   return true;
 }
 
-function same_key(a: u8[], at: i32, an: i32, key: u8[], key_at: i32, key_len: i32, cfg: Cfg): boolean {
+function same_key(a: u8[], at: i32, an: i32, key: u8[], key_at: i32, key_len: i32, cfg: Cfg): bool {
   if (an != key_len) {
     return false;
   }
@@ -565,7 +565,7 @@ function push_count(h: usize, v: u64): void {
   buf_push_byte(h, 32);
 }
 
-function show(cfg: Cfg, matched: boolean, linecount: u64): boolean {
+function show(cfg: Cfg, matched: bool, linecount: u64): bool {
   if (linecount == 0 as u64) {
     return cfg.unique;
   }

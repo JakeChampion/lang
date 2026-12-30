@@ -48,7 +48,7 @@ pub enum Work {
 pub struct Model {
   kind: Kind,
   draft: string,
-  lock: boolean,
+  lock: bool,
   stage: Stage,
   job: Option[Job],
   todo: Work[],
@@ -57,7 +57,7 @@ pub struct Model {
 pub enum Msg {
   Picked(Kind),
   Typed(string),
-  ReadOnly(boolean),
+  ReadOnly(bool),
   // The person asks for a write to the next tag.
   Write,
   Cancel,
@@ -107,7 +107,7 @@ function ended(own m: Model, stage: Stage): own Model {
 
 // Why the phone cannot write `size` bytes to a tag with this room, or "".
 // `lock` is true when the tag must become read-only also.
-pub function refusal(store: tag.Store, size: i32, lock: boolean): string {
+pub function refusal(store: tag.Store, size: i32, lock: bool): string {
   match (store) {
     NoStore => {
       return "This tag cannot hold a message.";
@@ -321,7 +321,7 @@ pub function stage_text(s: Stage): string {
 }
 
 // A row with the text `say` and a switch.
-function option[M](say: string, on: boolean, m: M): ui.El[M] {
+function option[M](say: string, on: bool, m: M): ui.El[M] {
   return ui.row([ui.text(say).wide().grow(1.0), ui.toggle(on, say, m)]).spaced(12.0).wide();
 }
 
@@ -343,7 +343,7 @@ function action[M](m: Model, lift: (Msg) => M): ui.El[M] {
 // The screen of the writer. `ready` is true while the reader mode of the
 // phone is on. `lift` makes the message of the app from a message of the
 // writer.
-pub function view[M](m: Model, ready: boolean, lift: (Msg) => M): ui.El[M] {
+pub function view[M](m: Model, ready: bool, lift: (Msg) => M): ui.El[M] {
   let link = m.kind == AsLink;
   let hint = if (link) { "A link, such as example.com" } else { "A text for the tag" };
   let rows: ui.El[M][] = [

@@ -68,7 +68,7 @@ function told(s: ears.Said): string {
 }
 
 // The steps of `s` until the last text.
-function all_of(own s: ears.State, sys: ears.System, stay: boolean): (ears.State, string[]) {
+function all_of(own s: ears.State, sys: ears.System, stay: bool): (ears.State, string[]) {
   let out: string[] = [];
   for i in 0..3000 {
     let (after, said) = ears.step(s, sys, stay);
@@ -149,7 +149,7 @@ function test_download(): test.TestOutcome {
   let shared = new_dir("shared");
   let asked = cell_new("");
   let f = fetch.Fetch {
-    start: (address: string, name: string, wifi: boolean): i64 => {
+    start: (address: string, name: string, wifi: bool): i64 => {
       asked.set(asked.get() + address + " " + wifi.to_string() + "\n");
       let put = write_file_bytes(shared + "/" + name, if (name.ends_with(engine.TOKENIZER)) { WORDS.bytes() } else { read_file_bytes(TINY).unwrap_or([]) });
       return 5i64;

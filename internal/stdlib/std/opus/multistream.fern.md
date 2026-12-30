@@ -39,7 +39,7 @@ pub function default_limits(): Limits {
   return Limits { max_streams: 8, max_samples: 46080, max_input_bytes: 1048576 };
 }
 
-function valid_layout(config: Config): boolean {
+function valid_layout(config: Config): bool {
   return config.channels >= 1 && config.channels <= 255 && config.mapping.len() == config.channels
     && config.streams >= 1 && config.coupled >= 0 && config.coupled <= config.streams
     && config.streams + config.coupled <= 255;
@@ -62,7 +62,7 @@ function routes(config: Config, stream: i32): Result[Route[], pcm.AudioError] {
   return Ok(out);
 }
 
-function valid_limits(limits: Limits, streams: i32): boolean {
+function valid_limits(limits: Limits, streams: i32): bool {
   return limits.max_streams >= 1 && limits.max_streams <= 255 && limits.max_samples >= 0
     && limits.max_input_bytes >= 0 && streams <= limits.max_streams;
 }

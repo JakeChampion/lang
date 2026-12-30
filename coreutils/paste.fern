@@ -294,9 +294,9 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
   let rs: Reader[] = [];
   let chunks: u8[][] = [];
   let poss: i32[] = [];
-  let eofs: boolean[] = [];
-  let live: boolean[] = [];
-  let stdins: boolean[] = [];
+  let eofs: bool[] = [];
+  let live: bool[] = [];
+  let stdins: bool[] = [];
   let slot: i32[] = [];
   // Each operand that shares standard input reports its read error.
   let stdin_error = "";

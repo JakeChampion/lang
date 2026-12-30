@@ -102,7 +102,7 @@ function driven(cs: h3q.Conn[], socks: Socket[], peer: net.SocketAddr, buf: u8[]
     for d in out {
       let sent: Result[i32, net.NetError] = net.send_to(socks[i], d, peer);
     }
-    let reading: boolean = true;
+    let reading: bool = true;
     while (reading) {
       match (net.recv_from(socks[i], buf)) {
         Ok(got) => {

@@ -33,7 +33,7 @@ pub function challenge(verifier: string): string {
   return base64.encode_url(crypto.sha256(verifier.bytes())).trim_end_matches("=");
 }
 
-function authorization_url(client: string, verifier: string, state: string, editing: boolean): string {
+function authorization_url(client: string, verifier: string, state: string, editing: bool): string {
   let scopes = "family:devices:view family:devices:control family:devices:manage family:library:view user:content:view offline_access";
   if (editing) {
     scopes += " family:library:manage user:content:manage";
@@ -50,7 +50,7 @@ function authorization_url(client: string, verifier: string, state: string, edit
   ]);
 }
 
-pub function begin(client: string, now: i64, editing: boolean): Result[(Flow, string), string] {
+pub function begin(client: string, now: i64, editing: bool): Result[(Flow, string), string] {
   let addr = net.socket_addr(net.ipv4_loopback(), PORT);
   let Ok(listener) = net.listen_at(addr, net.listen_options()) else {
     return Err("Could not open the local sign-in callback. Try again.");

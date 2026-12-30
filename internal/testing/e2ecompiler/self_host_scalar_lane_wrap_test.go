@@ -11,7 +11,7 @@ import (
 // Negative and narrow values return in the lanes of a scalar return and of a
 // pair. main checks each value, also after a widening to 64 bits.
 const scalarLaneWrapProg = `struct Bits { pos: i32, buf: i32, cnt: i32 }
-struct Mixed { a: i32, b: i16, c: u8, d: boolean }
+struct Mixed { a: i32, b: i16, c: u8, d: bool }
 
 // The parameter of the record's type keeps the tuple unsplit, so the i32
 // returns in a lane of its own.

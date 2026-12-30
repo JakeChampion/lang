@@ -121,7 +121,7 @@ pub function pitch_xcorr(x: [f32], xa: i32, y: [f32], ya: i32, len: i32, max_pit
 
 // The autocorrelation of the `n` values of `x` from `at`, at the lags 0 to
 // `lag`. With `windowed`, the mode window fades both ends over the overlap.
-pub function autocorr(x: [f32], at: i32, windowed: boolean, lag: i32, n: i32): f32[] {
+pub function autocorr(x: [f32], at: i32, windowed: bool, lag: i32, n: i32): f32[] {
   let xx: f32[] = [];
   for i in 0..n {
     xx = xx.append(x[at + i]);

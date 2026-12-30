@@ -4,7 +4,7 @@ import "testing"
 
 func TestSelfHostLiteralFloatLocals(t *testing.T) {
 	const program = `function pick[T](a: T, b: T): T { return a; }
-@noinline function exercise(c: boolean): i32 {
+@noinline function exercise(c: bool): i32 {
     let q = 2;
     let x = if (c) { q } else { 2.5 };
     if (c && x != 2.0 || !c && x != 2.5) { return 1; }

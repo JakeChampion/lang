@@ -132,7 +132,7 @@ function x86_osz(own buf: i32[], size: i32): i32[] {
   return buf;
 }
 
-function x86_rex8_force(size: i32, reg: i32): boolean {
+function x86_rex8_force(size: i32, reg: i32): bool {
   return size == 8 && reg >= 4 && reg <= 7;
 }
 
@@ -174,7 +174,7 @@ function x86_op0f_rr(own buf: i32[], size: i32, op: i32, reg: i32, rm: i32): i32
   return buf.append(x86_modrm(3, reg, rm));
 }
 
-function x86_imm_fits8(v: i32): boolean {
+function x86_imm_fits8(v: i32): bool {
   return v >= -128 && v <= 127;
 }
 
@@ -317,7 +317,7 @@ function x86_mov_store_r64(own buf: i32[], base: i32, disp: i32, src: i32): i32[
   return x86_emit_mem(buf, src, base, disp);
 }
 
-function x86_lea_load(own buf: i32[], size: i32, dst: i32, base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_lea_load(own buf: i32[], size: i32, dst: i32, base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   let ix = 0;
   if (has_index) {
     ix = index;
@@ -389,7 +389,7 @@ function x86_mov_store_r64_idx(own buf: i32[], base: i32, index: i32, scale: i32
   return x86_emit_mem_idx(buf, src, base, index, scale, disp);
 }
 
-function x86_byte_mem_rex(own buf: i32[], w: i32, reg: i32, has_index: boolean, index: i32, base: i32): i32[] {
+function x86_byte_mem_rex(own buf: i32[], w: i32, reg: i32, has_index: bool, index: i32, base: i32): i32[] {
   let ix = 0;
   if (has_index) {
     ix = index;
@@ -402,31 +402,31 @@ function x86_byte_mem_rex(own buf: i32[], w: i32, reg: i32, has_index: boolean, 
   return buf;
 }
 
-function x86_byte_mem_operand(own buf: i32[], reg: i32, base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_byte_mem_operand(own buf: i32[], reg: i32, base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   if (has_index) {
     return x86_emit_mem_idx(buf, reg, base, index, scale, disp);
   }
   return x86_emit_mem(buf, reg, base, disp);
 }
 
-function x86_movb_imm_mem(own buf: i32[], base: i32, has_index: boolean, index: i32, scale: i32, disp: i32, imm: i32): i32[] {
+function x86_movb_imm_mem(own buf: i32[], base: i32, has_index: bool, index: i32, scale: i32, disp: i32, imm: i32): i32[] {
   buf = x86_byte_mem_rex(buf, 0, 0, has_index, index, base);
   buf = buf.append(198);
   buf = x86_byte_mem_operand(buf, 0, base, has_index, index, scale, disp);
   return buf.append(imm & 255);
 }
 
-function x86_movb_reg_mem(own buf: i32[], reg8: i32, base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_movb_reg_mem(own buf: i32[], reg8: i32, base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   buf = x86_byte_mem_rex(buf, 0, reg8, has_index, index, base);
   buf = buf.append(136);
   return x86_byte_mem_operand(buf, reg8, base, has_index, index, scale, disp);
 }
 
-function x86_movzb_mem(own buf: i32[], w: i32, dst: i32, base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_movzb_mem(own buf: i32[], w: i32, dst: i32, base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   return x86_movext_mem(buf, 182, w, dst, base, has_index, index, scale, disp);
 }
 
-function x86_movext_mem(own buf: i32[], op: i32, w: i32, dst: i32, base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_movext_mem(own buf: i32[], op: i32, w: i32, dst: i32, base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   let ix = 0;
   if (has_index) {
     ix = index;
@@ -455,7 +455,7 @@ function x86_movext_reg(own buf: i32[], op: i32, w: i32, dst: i32, src: i32): i3
   return buf.append(x86_modrm(3, dst, src));
 }
 
-function x86_push_mem(own buf: i32[], base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_push_mem(own buf: i32[], base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   let ix = 0;
   if (has_index) {
     ix = index;
@@ -468,7 +468,7 @@ function x86_push_mem(own buf: i32[], base: i32, has_index: boolean, index: i32,
   return x86_byte_mem_operand(buf, 6, base, has_index, index, scale, disp);
 }
 
-function x86_pop_mem(own buf: i32[], base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_pop_mem(own buf: i32[], base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   let ix = 0;
   if (has_index) {
     ix = index;
@@ -752,7 +752,7 @@ function x86_mov_r32_r32(own buf: i32[], dst: i32, src: i32): i32[] {
   return buf.append(x86_modrm(3, src, dst));
 }
 
-function x86_movl_load(own buf: i32[], dst: i32, base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_movl_load(own buf: i32[], dst: i32, base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   let ix = 0;
   if (has_index) {
     ix = index;
@@ -762,7 +762,7 @@ function x86_movl_load(own buf: i32[], dst: i32, base: i32, has_index: boolean, 
   return x86_byte_mem_operand(buf, dst, base, has_index, index, scale, disp);
 }
 
-function x86_movslq_load(own buf: i32[], dst: i32, base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_movslq_load(own buf: i32[], dst: i32, base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   let ix = 0;
   if (has_index) {
     ix = index;
@@ -778,7 +778,7 @@ function x86_movslq_rr(own buf: i32[], dst: i32, src: i32): i32[] {
   return buf.append(x86_modrm(3, dst, src));
 }
 
-function x86_movzwq_load(own buf: i32[], dst: i32, base: i32, has_index: boolean, index: i32, scale: i32, disp: i32): i32[] {
+function x86_movzwq_load(own buf: i32[], dst: i32, base: i32, has_index: bool, index: i32, scale: i32, disp: i32): i32[] {
   let ix = 0;
   if (has_index) {
     ix = index;
@@ -933,7 +933,7 @@ pub struct X86Asm {
   fixq: usize,
   fix_names: string[],
   fixes: u8[],
-  relaxing: boolean,
+  relaxing: bool,
   brq: usize,
   br_offs: i32[],
   br_hi: i32[],
@@ -1346,7 +1346,7 @@ function x86_le32_split(b: u8[]): LeSplit {
   return LeSplit { lo: lo, hi: hi };
 }
 
-function x86_branch_record(own a: X86Asm, at: i32, name: string, idx: i32, short: boolean): X86Asm {
+function x86_branch_record(own a: X86Asm, at: i32, name: string, idx: i32, short: bool): X86Asm {
   let hi = idx << 2;
   if (idx < 0) {
     hi = a.br_names.len() << 2 | 2;
@@ -1426,7 +1426,7 @@ function x86_call_label_at(own a: X86Asm, name: string, idx: i32): X86Asm {
   return x86_queue_rel32_at(a, name, idx);
 }
 
-function x86_gas_is_symbol(tok: string): boolean {
+function x86_gas_is_symbol(tok: string): bool {
   if (tok.len() == 0) {
     return false;
   }
@@ -1674,7 +1674,7 @@ function x86_patch(own a: X86Asm): X86Asm {
   return X86Asm { ...a, text: code };
 }
 
-function x86_gas_has_paren(s: string): boolean {
+function x86_gas_has_paren(s: string): bool {
   return __memchr(s, 40, 0) >= 0;
 }
 
@@ -1712,14 +1712,14 @@ function x86_str_split(s: string, sep: string): string[] {
 }
 
 struct GasMem {
-  is_rip: boolean,
+  is_rip: bool,
   label: string,
   base: i32,
   disp: i32,
-  has_index: boolean,
+  has_index: bool,
   index: i32,
   scale: i32,
-  no_base: boolean,
+  no_base: bool,
 }
 
 function x86_gas_trimmed(s: str): str {
@@ -1901,7 +1901,7 @@ function x86_gas_strip_suffix(mnem: string): string {
   return slice_unchecked(mnem, 0, mnem.len() - 1).to_owned();
 }
 
-function x86_gas_is_xmm(tok: string): boolean {
+function x86_gas_is_xmm(tok: string): bool {
   let at = 0;
   if (tok.len() > 0 && tok[0] == b'%') {
     at = 1;
@@ -2249,15 +2249,15 @@ function x86_gas_rep_pfx(mnem: string): Option[i32] {
   }
 }
 
-function x86_gas_is_lock(mnem: string): boolean {
+function x86_gas_is_lock(mnem: string): bool {
   return mnem == "lock";
 }
 
-function x86_gas_is_branch(mnem: string): boolean {
+function x86_gas_is_branch(mnem: string): bool {
   return mnem == "call" || mnem == "jmp";
 }
 
-function x86_gas_is_pushpop(mnem: string): boolean {
+function x86_gas_is_pushpop(mnem: string): bool {
   return mnem == "pushq" || mnem == "popq";
 }
 
@@ -2298,7 +2298,7 @@ function x86_gas_mov_size(mnem: string): i32 {
   }
 }
 
-function x86_gas_is_movabs(mnem: string): boolean {
+function x86_gas_is_movabs(mnem: string): bool {
   return mnem == "movabsq" || mnem == "movabs";
 }
 
@@ -2342,15 +2342,15 @@ function x86_gas_extend_op(mnem: string): Option[i32] {
   }
 }
 
-function x86_gas_is_movsxd(mnem: string): boolean {
+function x86_gas_is_movsxd(mnem: string): bool {
   return mnem == "movslq" || mnem == "movsxd";
 }
 
-function x86_gas_is_test(mnem: string): boolean {
+function x86_gas_is_test(mnem: string): bool {
   return mnem == "test";
 }
 
-function x86_gas_is_imul(mnem: string): boolean {
+function x86_gas_is_imul(mnem: string): bool {
   return mnem == "imul";
 }
 
@@ -2408,7 +2408,7 @@ function x86_gas_shld_op(mnem: string): Option[i32] {
   }
 }
 
-function x86_gas_is_bswap(mnem: string): boolean {
+function x86_gas_is_bswap(mnem: string): bool {
   return mnem == "bswap";
 }
 
@@ -2426,11 +2426,11 @@ function x86_gas_rmw_op(mnem: string): Option[i32] {
   }
 }
 
-function x86_gas_is_xchg(mnem: string): boolean {
+function x86_gas_is_xchg(mnem: string): bool {
   return mnem == "xchg";
 }
 
-function x86_gas_is_crc32(mnem: string): boolean {
+function x86_gas_is_crc32(mnem: string): bool {
   return mnem == "crc32";
 }
 
@@ -2489,7 +2489,7 @@ function x86_gas_memext_op(mnem: string): Option[i32] {
   }
 }
 
-function x86_gas_is_movqd(mnem: string): boolean {
+function x86_gas_is_movqd(mnem: string): bool {
   return mnem == "movd";
 }
 
@@ -2668,11 +2668,11 @@ function x86_gas_shuf_op(mnem: string): i32 {
   }
 }
 
-function x86_gas_is_pextr(mnem: string): boolean {
+function x86_gas_is_pextr(mnem: string): bool {
   return mnem == "pextrb" || mnem == "pextrw" || mnem == "pextrd" || mnem == "pextrq";
 }
 
-function x86_gas_is_pinsr(mnem: string): boolean {
+function x86_gas_is_pinsr(mnem: string): bool {
   return mnem == "pinsrb" || mnem == "pinsrw" || mnem == "pinsrd" || mnem == "pinsrq";
 }
 
@@ -2884,7 +2884,7 @@ function x86_gas_bad(own a: X86Asm, what: string): X86Asm {
   return X86Asm { ...a, unknown: a.unknown.append(what) };
 }
 
-function x86_gas_mem_ok(m: GasMem): boolean {
+function x86_gas_mem_ok(m: GasMem): bool {
   if (m.is_rip) {
     return true;
   }
@@ -2897,7 +2897,7 @@ function x86_gas_mem_ok(m: GasMem): boolean {
   return true;
 }
 
-function x86_gas_mem_rex(own buf: i32[], size: i32, reg: i32, m: GasMem, force8: boolean): i32[] {
+function x86_gas_mem_rex(own buf: i32[], size: i32, reg: i32, m: GasMem, force8: bool): i32[] {
   let ix = 0;
   let bs = 0;
   if (!m.is_rip) {
@@ -2955,7 +2955,7 @@ function x86_gas_membytes(own a: X86Asm, reg: i32, m: GasMem, tail: i32): X86Asm
   return a;
 }
 
-function x86_gas_mem_op(own a: X86Asm, size: i32, op0f: boolean, op: i32, reg: i32, m: GasMem, force8: boolean, tail: i32): X86Asm {
+function x86_gas_mem_op(own a: X86Asm, size: i32, op0f: bool, op: i32, reg: i32, m: GasMem, force8: bool, tail: i32): X86Asm {
   if (!m.is_rip) {
     util.push_bytes(a.code, x86_mem_op_bytes([], size, op0f, op, reg, m, force8));
     return a;
@@ -2969,7 +2969,7 @@ function x86_gas_mem_op(own a: X86Asm, size: i32, op0f: boolean, op: i32, reg: i
   return x86_gas_membytes(a, reg, m, tail);
 }
 
-function x86_mem_op_bytes(own buf: i32[], size: i32, op0f: boolean, op: i32, reg: i32, m: GasMem, force8: boolean): i32[] {
+function x86_mem_op_bytes(own buf: i32[], size: i32, op0f: bool, op: i32, reg: i32, m: GasMem, force8: bool): i32[] {
   buf = x86_osz(buf, size);
   buf = x86_gas_mem_rex(buf, size, reg, m, force8);
   if (op0f) {
@@ -2987,7 +2987,7 @@ pub function x86_rec_mov_rr(size: i32, dst: i32, src: i32): i32[] {
   return x86_op_rr([], size, 136, src, dst);
 }
 
-pub function x86_rec_mov_rm(size: i32, load: boolean, reg: i32, base: i32, disp: i32): i32[] {
+pub function x86_rec_mov_rm(size: i32, load: bool, reg: i32, base: i32, disp: i32): i32[] {
   let op = 136;
   if (load) {
     op = 138;
@@ -3022,7 +3022,7 @@ pub function x86_rec_alu_im(ext: i32, size: i32, imm: i32, base: i32, disp: i32)
   return x86_imm_wide(x86_mem_op_bytes([], size, false, 129, ext, x86_mem_at(base, disp), false), size, imm);
 }
 
-pub function x86_rec_alu_rm(ext: i32, size: i32, load: boolean, reg: i32, base: i32, disp: i32): i32[] {
+pub function x86_rec_alu_rm(ext: i32, size: i32, load: bool, reg: i32, base: i32, disp: i32): i32[] {
   let op = ext * 8;
   if (load) {
     op |= 2;
@@ -3058,7 +3058,7 @@ pub function x86_rec_leave(): i32[] {
   return [201];
 }
 
-pub function x86_rec_lea(size: i32, dst: i32, base: i32, has_index: boolean, index: i32, disp: i32): i32[] {
+pub function x86_rec_lea(size: i32, dst: i32, base: i32, has_index: bool, index: i32, disp: i32): i32[] {
   return x86_lea_load([], size, dst, base, has_index, index, 1, disp);
 }
 
@@ -3079,7 +3079,7 @@ pub function x86_rec_movslq_rr(dst: i32, src: i32): i32[] {
   return x86_movslq_rr([], dst, src);
 }
 
-pub function x86_rec_mov_rmi(size: i32, load: boolean, reg: i32, base: i32, index: i32, scale: i32, disp: i32): i32[] {
+pub function x86_rec_mov_rmi(size: i32, load: bool, reg: i32, base: i32, index: i32, scale: i32, disp: i32): i32[] {
   let op = 136;
   if (load) {
     op = 138;
@@ -3370,7 +3370,7 @@ function x86_gas_bt_idx(mnem: string): Option[i32] {
   }
 }
 
-function x86_gas_lockable(mnem: string): boolean {
+function x86_gas_lockable(mnem: string): bool {
   let names: string[] = [
     "adc",
     "add",
@@ -3498,7 +3498,7 @@ function x86_gas_cc_code(cond: string): i32 {
 
 // END GENERATED CONDITION TABLE
 
-function x86_vex(own buf: i32[], rex_r: boolean, rex_x: boolean, rex_b: boolean, mmmmm: i32, w: boolean, vvvv: i32, l: boolean, pp: i32): i32[] {
+function x86_vex(own buf: i32[], rex_r: bool, rex_x: bool, rex_b: bool, mmmmm: i32, w: bool, vvvv: i32, l: bool, pp: i32): i32[] {
   let vinv: i32 = (15 - (vvvv & 15)) * 8;
   let lbit = 0;
   if (l) {
@@ -3531,7 +3531,7 @@ function x86_vex(own buf: i32[], rex_r: boolean, rex_x: boolean, rex_b: boolean,
   return buf.append(c3);
 }
 
-function x86_gas_vex_rm(own a: X86Asm, mnem: string, mmmmm: i32, pp: i32, vvvv: i32, op: i32, reg: i32, rm: string, l: boolean, w: boolean, tail: i32 = 0): X86Asm {
+function x86_gas_vex_rm(own a: X86Asm, mnem: string, mmmmm: i32, pp: i32, vvvv: i32, op: i32, reg: i32, rm: string, l: bool, w: bool, tail: i32 = 0): X86Asm {
   if (x86_gas_has_paren(rm)) {
     let m = x86_gas_parse_mem(rm);
     if (!x86_gas_mem_ok(m)) {
@@ -3683,7 +3683,7 @@ function x86_vex_store_delta(mnem: string): i32 {
   return 16;
 }
 
-function x86_gas_is_vex_two(mnem: string): boolean {
+function x86_gas_is_vex_two(mnem: string): bool {
   return mnem == "vmovdqu" || mnem == "vmovupd" || mnem == "vpbroadcastb" || mnem == "vpbroadcastw" || mnem == "vpbroadcastd" || mnem == "vbroadcastsd" || mnem == "vbroadcasti128" || mnem == "vpmovmskb" || mnem == "vmovmskpd" || mnem == "vmovq"
     || mnem == "vcvtdq2ps" || x86_vex_extend_op(mnem) >= 0;
 }
@@ -3838,7 +3838,7 @@ function x86_gas_vpinsrw(own a: X86Asm, rest: string): X86Asm {
 }
 
 // The VEX forms that end in an immediate byte.
-function x86_gas_vex_imm_tail(mnem: string): boolean {
+function x86_gas_vex_imm_tail(mnem: string): bool {
   return mnem == "vpinsrw" || mnem == "vshufps" || mnem == "vcmpps" || mnem == "vcmppd" || mnem == "vperm2i128" || mnem == "vblendvps" || mnem == "vcvtps2ph";
 }
 
@@ -4251,7 +4251,7 @@ function x86_gas_fixed_op(mnem: string): i32 {
   }
 }
 
-function x86_gas_rep_ok(mnem: string): boolean {
+function x86_gas_rep_ok(mnem: string): bool {
   if (mnem == "ret") {
     return true;
   }
@@ -5295,7 +5295,7 @@ function x86_gas_sse_int_op(mnem: string): i32 {
   }
 }
 
-function x86_gas_sse_reg_only(mnem: string): boolean {
+function x86_gas_sse_reg_only(mnem: string): bool {
   return mnem == "movhlps" || mnem == "movlhps";
 }
 
@@ -5978,7 +5978,7 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
   return X86Asm { ...a, unknown: a.unknown.append(mnem) };
 }
 
-function x86_gas_directive_ignorable(line: string): boolean {
+function x86_gas_directive_ignorable(line: string): bool {
   return line.starts_with(".globl") || line.starts_with(".weak")
     || line.starts_with(".type") || line.starts_with(".size")
     || line.starts_with(".ident");
@@ -6264,17 +6264,17 @@ function x86_events_before(starts: i32[], off: i32): i32 {
   return lo;
 }
 
-function x86_relax_fresh(n: i32, short: boolean[]): RelaxPass {
+function x86_relax_fresh(n: i32, short: bool[]): RelaxPass {
   return RelaxPass { new_start: __alloc_i32(n), new_size: __alloc_i32(n), prefix: __alloc_i32(n), short: short };
 }
 
-struct RelaxPass { new_start: i32[], new_size: i32[], prefix: i32[], short: boolean[] }
+struct RelaxPass { new_start: i32[], new_size: i32[], prefix: i32[], short: bool[] }
 
 function x86_relax_settle(a: X86Asm): RelaxPlan {
   let l = x86_relax_layout(a);
   let t = x86_relax_targets(a, l);
   let n = l.ev.len();
-  let short: boolean[] = [];
+  let short: bool[] = [];
   let nb = a.br_offs.len();
   for k in 0..nb {
     short = short.append(t.off[k] >= 0);
@@ -6283,7 +6283,7 @@ function x86_relax_settle(a: X86Asm): RelaxPlan {
   if (r.settled) {
     return RelaxPlan { l: l, st: r.st };
   }
-  let longs: boolean[] = [];
+  let longs: bool[] = [];
   for k in 0..nb {
     longs = longs.append(false);
   }
@@ -6292,7 +6292,7 @@ function x86_relax_settle(a: X86Asm): RelaxPlan {
 
 struct RelaxPlan { l: RelaxLayout, st: RelaxPass }
 
-function x86_plan_long(p: RelaxPlan): boolean {
+function x86_plan_long(p: RelaxPlan): bool {
   for s in p.st.short {
     if (!s) {
       return true;
@@ -6440,7 +6440,7 @@ function x86_relax_moved(xs: i32[], l: RelaxLayout, st: RelaxPass, marks: i32[],
   return out;
 }
 
-function x86_relax_before(l: RelaxLayout, marks: i32[], cat: i32, j: i32, x: i32, i: i32): boolean {
+function x86_relax_before(l: RelaxLayout, marks: i32[], cat: i32, j: i32, x: i32, i: i32): bool {
   let e = l.ev[j];
   if (e < 0) {
     return marks[(-e - 1) * 4 + cat] <= i;
@@ -6464,7 +6464,7 @@ function x86_relax_lay(a: X86Asm, l: RelaxLayout, own st: RelaxPass): RelaxPass 
   return RelaxPass { new_start: new_start, new_size: new_size, prefix: prefix, short: st.short };
 }
 
-function x86_relax_size(a: X86Asm, l: RelaxLayout, short: boolean[], e: i32, at: i32): i32 {
+function x86_relax_size(a: X86Asm, l: RelaxLayout, short: bool[], e: i32, at: i32): i32 {
   if (e < 0) {
     let p = -e - 1;
     return x86_pad_width(at, a.pads[p * 5 + 2], a.pads[p * 5 + 3]);
@@ -6475,7 +6475,7 @@ function x86_relax_size(a: X86Asm, l: RelaxLayout, short: boolean[], e: i32, at:
   return 2 + l.grow[e];
 }
 
-struct RelaxRounds { st: RelaxPass, settled: boolean }
+struct RelaxRounds { st: RelaxPass, settled: bool }
 
 // The passes of relax_frag in gas, each from the start of the text to its
 // end. A pass makes a short branch long when its target is out of range. The
@@ -6604,7 +6604,7 @@ function x86_relax_rounds(a: X86Asm, l: RelaxLayout, t: RelaxTargets, own st: Re
   return RelaxRounds { st: x86_relax_settled(l, short, size, stored, moves), settled: false };
 }
 
-function x86_relax_settled(l: RelaxLayout, short: boolean[], size: i32[], stored: i32[], moves: RelaxMoves): RelaxPass {
+function x86_relax_settled(l: RelaxLayout, short: bool[], size: i32[], stored: i32[], moves: RelaxMoves): RelaxPass {
   let n = l.ev.len();
   let new_start = __alloc_i32(n);
   let prefix = __alloc_i32(n);
@@ -6710,7 +6710,7 @@ function x86_relax_at(l: RelaxLayout, stored: i32[], moves: RelaxMoves, c: i32, 
 // before x whose target is at or after it in the next pass. A short branch that
 // no mark holds is in range, so it lies within 160 bytes of x. Only the growth
 // of this pass, at most `drift`, has moved it away since it was judged.
-function x86_relax_cross(l: RelaxLayout, d: RelaxDeps, short: boolean[], stored: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, x: i32, drift: i32, own now: i64[], own next: i64[]): RelaxCross {
+function x86_relax_cross(l: RelaxLayout, d: RelaxDeps, short: bool[], stored: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, x: i32, drift: i32, own now: i64[], own next: i64[]): RelaxCross {
   let n = l.ev.len();
   let edge = x86_relax_at(l, stored, moves, c, fresh, x, x, drift);
   let j = x - 1;
@@ -6849,14 +6849,14 @@ function x86_relax_target(d: RelaxDeps, stored: i32[], moves: RelaxMoves, c: i32
   return place + shifted;
 }
 
-function x86_relax_far(disp: i32): boolean {
+function x86_relax_far(disp: i32): bool {
   return disp < -128 || disp > 127;
 }
 
 // A forward branch keeps its size for this pass when the pass grew the code
 // before it, an alignment pad lies between it and its target, and the target
 // without that growth is behind it. relax_frag in gas does the same.
-function x86_relax_held(l: RelaxLayout, d: RelaxDeps, k: i32, i: i32, stretch: i32, seen: i32, at: i32): boolean {
+function x86_relax_held(l: RelaxLayout, d: RelaxDeps, k: i32, i: i32, stretch: i32, seen: i32, at: i32): bool {
   let r = d.dep[k];
   if (stretch <= 0 || seen > at || r < i) {
     return false;
@@ -7053,7 +7053,7 @@ function x86_gas_label_lookup(labs: GasLabels, name: string): i32 {
   return x86_bucket_find(labs.names, labs.head, labs.next, name);
 }
 
-function x86_gas_number_label(name: string): boolean {
+function x86_gas_number_label(name: string): bool {
   if (name.len() == 0) {
     return false;
   }
@@ -7155,7 +7155,7 @@ function x86_line_memo_added(own m: LineMemo, raw: str, li: i32): LineMemo {
   return m;
 }
 
-function x86_line_memoable(l: GasLine): boolean {
+function x86_line_memoable(l: GasLine): bool {
   if (l.kind == GK_JCC) {
     return false;
   }
@@ -7165,7 +7165,7 @@ function x86_line_memoable(l: GasLine): boolean {
   return !util.contains(l.rest, "%rip");
 }
 
-struct MnemVerdict { vz: boolean, fixed: i32, a_kind: i32, a_ext: i32, a_sfx: i32, sfx: i32, b_kind: i32, b_ext: i32, vshift: i32, c_kind: i32, c_ext: i32 }
+struct MnemVerdict { vz: bool, fixed: i32, a_kind: i32, a_ext: i32, a_sfx: i32, sfx: i32, b_kind: i32, b_ext: i32, vshift: i32, c_kind: i32, c_ext: i32 }
 
 function x86_gas_bmi_verdict(v: MnemVerdict, mnem: string): MnemVerdict {
   if (mnem == "andnl" || mnem == "andnq" || mnem == "mulxl" || mnem == "mulxq") {

@@ -89,7 +89,7 @@ function number(n: i64): json.JsonValue {
 }
 
 // Keeps the index `x` in `dir`.
-pub function keep(dir: string, x: Index): boolean {
+pub function keep(dir: string, x: Index): bool {
   if (dir == "" || create_dir_all(dir).is_err()) {
     return false;
   }
@@ -103,17 +103,17 @@ pub function keep(dir: string, x: Index): boolean {
 }
 
 // Deletes the index of `dir` and each text.
-pub function forget(dir: string): boolean {
+pub function forget(dir: string): bool {
   return dir != "" && (remove_dir_all(dir).is_ok() || stat(dir).is_err());
 }
 
 // The files of `all` that the app reads: `MOST` documents at most.
 pub function wanted(all: folder.File[]): folder.File[] {
-  let some = all.filter((f: folder.File): boolean => document.wanted(f.name, f.mime));
+  let some = all.filter((f: folder.File): bool => document.wanted(f.name, f.mime));
   return some.slice(0, some.len().min(MOST));
 }
 
-function same(a: folder.File, b: folder.File): boolean {
+function same(a: folder.File, b: folder.File): bool {
   return a.id == b.id && a.name == b.name && a.size == b.size && a.changed == b.changed;
 }
 
@@ -122,13 +122,13 @@ function same(a: folder.File, b: folder.File): boolean {
 pub function compared(dir: string, x: Index, now: folder.File[]): (Index, folder.File[]) {
   let items: Item[] = [];
   for item in x.items {
-    if (now.any((f: folder.File): boolean => same(f, item.file))) {
+    if (now.any((f: folder.File): bool => same(f, item.file))) {
       items = items.append(item);
     } else {
       let _ = remove_file(text_path(dir, item.number));
     }
   }
-  let todo = now.filter((f: folder.File): boolean => !items.any((item: Item): boolean => same(f, item.file)));
+  let todo = now.filter((f: folder.File): bool => !items.any((item: Item): bool => same(f, item.file)));
   let next = Index { ...x, items: items };
   let _ = keep(dir, next);
   return (next, todo);

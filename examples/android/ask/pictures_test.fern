@@ -52,7 +52,7 @@ function started_with(private: string, shared: string, f: fetch.Fetch, picks: Ce
     pictures: pictures.System {
       ...base.pictures,
       files: viewers.fixture,
-      pick: (): boolean => {
+      pick: (): bool => {
         picks.set(picks.get() + 1);
         return true;
       },
@@ -73,7 +73,7 @@ function show(own s: sim.Sim[page.Page, page.Msg], bytes: u8[]): sim.Sim[page.Pa
 }
 
 // The simulator after `done` is true, or after 20 seconds.
-function until(own s: sim.Sim[page.Page, page.Msg], done: (pictures.State) => boolean): sim.Sim[page.Page, page.Msg] {
+function until(own s: sim.Sim[page.Page, page.Msg], done: (pictures.State) => bool): sim.Sim[page.Page, page.Msg] {
   let steps = 0;
   while (!done(s.shell.app.look) && steps < 2000) {
     clock.sleep_millis(10i64);
@@ -83,14 +83,14 @@ function until(own s: sim.Sim[page.Page, page.Msg], done: (pictures.State) => bo
   return s;
 }
 
-function ready(s: pictures.State): boolean {
+function ready(s: pictures.State): bool {
   return s.phase == pictures.READY && s.drawing.is_none();
 }
 
 function ask(own s: sim.Sim[page.Page, page.Msg], question: string): sim.Sim[page.Page, page.Msg] {
   let before = s.shell.app.look.turns.len();
   let asked = sim.tap(sim.type_in(s, "picture prompt", question), "Ask");
-  return until(asked, (at: pictures.State): boolean => at.turns.len() > before);
+  return until(asked, (at: pictures.State): bool => at.turns.len() > before);
 }
 
 // A photo from another app opens the screen, and the model answers two
@@ -106,7 +106,7 @@ function test_questions(): test.TestOutcome {
   let got = [
     shape.to_string(),
     turns.map((t: picture.Turn): string => t.question).join(","),
-    turns.all((t: picture.Turn): boolean => t.answer != "").to_string(),
+    turns.all((t: picture.Turn): bool => t.answer != "").to_string(),
     sim.shows(second, "What color?").to_string(),
     sim.says(second, "The picture").to_string(),
     (second.shell.app.look.skip > 0).to_string(),
@@ -138,7 +138,7 @@ function test_back(): test.TestOutcome {
   let again = until(sim.tap(gone, page.PHOTO_LABEL), ready);
   let asks = sim.shows(again, pictures.NOTE_NO_PICTURE);
   let picked = sim.tap(again, pictures.PICK_LABEL);
-  return test.assert_eq(left.map((b: boolean): string => b.to_string()).join(" ") + " " + asks.to_string() + " " + picks.get().to_string(), "false false false true true 1");
+  return test.assert_eq(left.map((b: bool): string => b.to_string()).join(" ") + " " + asks.to_string() + " " + picks.get().to_string(), "false false false true true 1");
 }
 
 // The downloads of a system that puts the files of the checkpoint in
@@ -146,7 +146,7 @@ function test_back(): test.TestOutcome {
 // that the page deleted.
 function downloads(shared: string, asked: Cell[string], gone: Cell[i32]): fetch.Fetch {
   return fetch.Fetch {
-    start: (address: string, name: string, wifi: boolean): i64 => {
+    start: (address: string, name: string, wifi: bool): i64 => {
       asked.set(asked.get() + name + (if (wifi) { " " } else { "* " }));
       let file = name.drop(8);
       let from = if (address.contains("/Qwen")) { args()[3] } else { args()[1] };
@@ -184,7 +184,7 @@ function test_no_download(): test.TestOutcome {
 // the page deleted.
 function endless(gone: Cell[i32]): fetch.Fetch {
   return fetch.Fetch {
-    start: (address: string, name: string, wifi: boolean): i64 => 5i64,
+    start: (address: string, name: string, wifi: bool): i64 => 5i64,
     state: (id: i64): (i32, i64) => (fetch.FETCH_RUNNING, 10i64),
     remove: (id: i64): void => gone.set(gone.get() + 1),
   };
@@ -225,11 +225,11 @@ function test_delete(): test.TestOutcome {
   let after = [stat(private + "-pictures").is_ok(), sim.shows(s, label), sim.shows(s, page.GET_LABEL + viewers.small().name)];
   s = sim.after(show(sim.back(s), photo()), 30i64);
   let got = [there, once].concat(after).append(sim.shows(s, "Download on Wi-Fi"));
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true false false true true");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true false false true true");
 }
 
 // The screen tells that the phone can run a stronger model.
-function hinted(s: sim.Sim[page.Page, page.Msg]): boolean {
+function hinted(s: sim.Sim[page.Page, page.Msg]): bool {
   return sim.texts(s).join(" ").replace("  ", " ").contains(pictures.STRONGER.trim());
 }
 
@@ -250,7 +250,7 @@ function test_two_models(): test.TestOutcome {
   let hint = hinted(s);
   s = sim.after(sim.send(sim.back(s), page.Settings), 30i64);
   s = sim.send(s, page.Picture(pictures.Download(large, true)));
-  s = until(s, (at: pictures.State): boolean => at.counted && at.have.len() == 2);
+  s = until(s, (at: pictures.State): bool => at.counted && at.have.len() == 2);
   let came = s.shell.app.look.mine;
   let offers = sim.shows(s, page.USE_LABEL + small) && !sim.shows(s, page.USE_LABEL + large);
   s = ask(until(show(sim.back(s), photo()), ready), "What color?");
@@ -260,7 +260,7 @@ function test_two_models(): test.TestOutcome {
   let again = sim.after(show(started_with(private, shared, system, cell_new(0), MUCH), photo()), 30i64).shell.app.look.mine;
   s = sim.after(sim.send(sim.send(s, page.Drop(small)), page.Drop(small)), 30i64);
   let got = [hint, came == large, offers, answered, s.shell.app.look.mine == large, again == small, stat(private + "-pictures-large").is_ok(), stat(private + "-pictures").is_ok()];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true false");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true true true true false");
 }
 
 // The model that a phone gets first, and the addresses of its files.
@@ -280,7 +280,7 @@ function test_offers(): test.TestOutcome {
 
 function test_wanted(): test.TestOutcome {
   let got = [pictures.wanted("a.bin", "image/jpeg"), pictures.wanted("A.JPG", ""), pictures.wanted("a.png", "application/octet-stream"), pictures.wanted("a.txt", "text/plain"), pictures.wanted("model.gguf", "")];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true true false false");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true false false");
 }
 
 function main(): i32 {

@@ -46,7 +46,7 @@ var embedBytesBlob = []byte{'A', 0x00, 0xc3, 0xa9, 0xff, 0xc0, 0x80, 0xed, 0xa0,
 const embedBytesSource = `const WANT: u8[] = [65u8, 0u8, 195u8, 169u8, 255u8, 192u8, 128u8, 237u8, 160u8, 128u8, 245u8, 122u8];
 const BLOB: u8[] = __fern_asset_bytes("bin/blob.bin");
 
-function same(b: u8[]): boolean {
+function same(b: u8[]): bool {
   if (b.len() != WANT.len()) {
     return false;
   }

@@ -270,7 +270,7 @@ White space is between the words of a list. The first pass of the compiler reads
 
 ```fern
 <<the words of a list>>=
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == 32u8 || b >= 9u8 && b <= 13u8;
 }
 
@@ -295,7 +295,7 @@ function word_end(b: [u8], from: i32): i32 {
 // True for an ASCII character that a list cannot have: a control character
 // or a character of the TeX syntax.
 @inline
-function is_syntax(c: i32): boolean {
+function is_syntax(c: i32): bool {
   return c < 32 || c == 37 || c == 92 || c == 123 || c == 125 || c == 127;
 }
 
@@ -317,12 +317,12 @@ function letter_at(b: [u8], i: i32): Result[(i32, i32), HyphenError] {
 }
 
 // True for a character of a pattern that is not a letter: a digit or a dot.
-function is_mark(cp: i32): boolean {
+function is_mark(cp: i32): bool {
   return cp == 46 || cp >= 48 && cp <= 57;
 }
 
 // `a` with the letters of the word of `text` from `from` to `to`.
-function with_letters(own a: Alphabet, text: [u8], from: i32, to: i32, exception: boolean): Result[Alphabet, HyphenError] {
+function with_letters(own a: Alphabet, text: [u8], from: i32, to: i32, exception: bool): Result[Alphabet, HyphenError] {
   let i = from;
   let count = 0;
   while (i < to) {
@@ -344,7 +344,7 @@ function with_letters(own a: Alphabet, text: [u8], from: i32, to: i32, exception
 }
 
 // `a` with the letters of each word of the list `text`.
-function with_alphabet(own a: Alphabet, text: string, exception: boolean): Result[Alphabet, HyphenError] {
+function with_alphabet(own a: Alphabet, text: string, exception: bool): Result[Alphabet, HyphenError] {
   let b = text.as_bytes();
   let from = word_start(b, 0);
   while (from < b.len()) {
@@ -490,7 +490,7 @@ function with_word(own t: Trie, w: Word): Trie {
 }
 
 // `t` with each word of the list `text`.
-function with_words(own t: Trie, a: Alphabet, text: string, exception: boolean): Result[Trie, HyphenError] {
+function with_words(own t: Trie, a: Alphabet, text: string, exception: bool): Result[Trie, HyphenError] {
   let b = text.as_bytes();
   let from = word_start(b, 0);
   while (from < b.len()) {
@@ -753,7 +753,7 @@ function no_comments(source: string): u8[] {
 }
 
 // True when `b` has the bytes `n` at `i`.
-function has_at(b: [u8], n: [u8], i: i32): boolean {
+function has_at(b: [u8], n: [u8], i: i32): bool {
   for k in 0..n.len() {
     if (b[i + k] != n[k]) {
       return false;

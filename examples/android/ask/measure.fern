@@ -48,7 +48,7 @@ function form_for(f: talk.Form, c: score.Case): talk.Form {
 
 // Keeps the texts of the files of the directory `from` in `shelf`, as the
 // app does for a folder.
-function shelve(shelf: string, from: string): boolean {
+function shelve(shelf: string, from: string): bool {
   let x = archive.Index { address: from, items: [] };
   for name in read_dir(from).unwrap_or([]) {
     let text = read_file(path.join([from, name])).unwrap_or("");
@@ -89,7 +89,7 @@ function question_of(f: talk.Form, shelf: string, c: score.Case): string {
   };
 }
 
-function mark(ok: boolean): string {
+function mark(ok: bool): string {
   return if (ok) { "ok  " } else { "MISS" };
 }
 

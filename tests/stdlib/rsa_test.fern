@@ -57,7 +57,7 @@ function message(): u8[] {
   return "fern rsa verification".bytes();
 }
 
-function pkcs1(n: string, h: sha2.Hash, msg: u8[], sig: string): boolean {
+function pkcs1(n: string, h: sha2.Hash, msg: u8[], sig: string): bool {
   match (rsa.public_key(__codec_bytes(hex.decode(n)), __codec_bytes(hex.decode("010001")))) {
     Ok(k) => {
       return k.verify_pkcs1v15(h, msg, __codec_bytes(hex.decode(sig)));
@@ -69,7 +69,7 @@ function pkcs1(n: string, h: sha2.Hash, msg: u8[], sig: string): boolean {
   return false;
 }
 
-function pss(n: string, h: sha2.Hash, msg: u8[], sig: string): boolean {
+function pss(n: string, h: sha2.Hash, msg: u8[], sig: string): bool {
   match (rsa.public_key(__codec_bytes(hex.decode(n)), __codec_bytes(hex.decode("010001")))) {
     Ok(k) => {
       return k.verify_pss(h, msg, __codec_bytes(hex.decode(sig)));

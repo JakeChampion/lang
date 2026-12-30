@@ -4,7 +4,7 @@ import "std/string";
 
 function main(): i32 {
   let total: i32 = 0;
-  let done: boolean = false;
+  let done: bool = false;
   while (!done) {
     match (io.read_line(stdin())) {
       Ok(Some(line)) => {

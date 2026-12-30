@@ -1,4 +1,4 @@
-function is_ident_byte(c: u8): boolean {
+function is_ident_byte(c: u8): bool {
   if (c >= b'a' && c <= b'z') {
     return true;
   }

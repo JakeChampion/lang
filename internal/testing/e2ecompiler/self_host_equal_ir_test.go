@@ -2,10 +2,10 @@ package e2ecompiler
 
 import "testing"
 
-const equalIRPrelude = `trait Eq { function (self: Self) eq(other: Self): boolean; }
-impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
-impl Eq for string { function (self: Self) eq(other: Self): boolean { return self == other; } }
-pub function equal[T: Eq](a: T[], b: T[]): boolean {
+const equalIRPrelude = `trait Eq { function (self: Self) eq(other: Self): bool; }
+impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } }
+impl Eq for string { function (self: Self) eq(other: Self): bool { return self == other; } }
+pub function equal[T: Eq](a: T[], b: T[]): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
     while (i < a.len()) {

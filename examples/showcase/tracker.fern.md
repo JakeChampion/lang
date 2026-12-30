@@ -65,7 +65,7 @@ struct Offer { info_hash: string, name: string, length: i64 }
 struct Registered { info_hash: string, expires_in: i64, peers: i32 }
 
 function live_swarms(state: State, now: i64): Swarm[] {
-  let kept = state.swarms.get() |> array.filter((swarm: Swarm): boolean => swarm.expires > now);
+  let kept = state.swarms.get() |> array.filter((swarm: Swarm): bool => swarm.expires > now);
   state.swarms.set(kept);
   return kept;
 }
@@ -80,11 +80,11 @@ function find_swarm(state: State, hash: string): Option[Swarm] {
 }
 
 function store_swarm(state: State, swarm: Swarm): void {
-  let swarms = state.swarms.get() |> array.filter((s: Swarm): boolean => s.hash != swarm.hash);
+  let swarms = state.swarms.get() |> array.filter((s: Swarm): bool => s.hash != swarm.hash);
   state.swarms.set(swarms.append(swarm));
 }
 
-function is_hash(text: string): boolean {
+function is_hash(text: string): bool {
   if (text.len() != 40) {
     return false;
   }
@@ -204,7 +204,7 @@ function take(state: State, conn: string): string[] {
   return queued;
 }
 
-function join(state: State, conn: string, id: string, swarm: Swarm): boolean {
+function join(state: State, conn: string, id: string, swarm: Swarm): bool {
   let outbox: string[] = [];
   for peer in state.peers.get() {
     if (peer.conn == conn) {
@@ -214,19 +214,19 @@ function join(state: State, conn: string, id: string, swarm: Swarm): boolean {
       outbox = peer.outbox;
     }
   }
-  if (!array.any(swarm.peers, (p: string): boolean => p == conn)) {
+  if (!array.any(swarm.peers, (p: string): bool => p == conn)) {
     if (swarm.peers.len() >= MAX_PEERS) {
       return false;
     }
     store_swarm(state, Swarm { ...swarm, peers: swarm.peers.append(conn) });
   }
-  let peers = state.peers.get() |> array.filter((peer: Peer): boolean => peer.conn != conn);
+  let peers = state.peers.get() |> array.filter((peer: Peer): bool => peer.conn != conn);
   state.peers.set(peers.append(Peer { conn: conn, id: id, hash: swarm.hash, outbox: outbox }));
   return true;
 }
 
 pub function leave(state: State, conn: string): void {
-  let swarms = state.swarms.get() |> array.map((swarm: Swarm): Swarm => Swarm { ...swarm, peers: swarm.peers |> array.filter((p: string): boolean => p != conn) });
+  let swarms = state.swarms.get() |> array.map((swarm: Swarm): Swarm => Swarm { ...swarm, peers: swarm.peers |> array.filter((p: string): bool => p != conn) });
   state.swarms.set(swarms);
 }
 
@@ -316,7 +316,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
     drain: (connection: websocket.Conn): void => {},
     close: (connection: websocket.Conn, code: i32, reason: string): void => {
       leave(state, conn);
-      state.peers.set(state.peers.get() |> array.filter((peer: Peer): boolean => peer.conn != conn));
+      state.peers.set(state.peers.get() |> array.filter((peer: Peer): bool => peer.conn != conn));
       live.cancel(subscription);
     },
   };

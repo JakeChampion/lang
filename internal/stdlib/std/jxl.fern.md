@@ -134,7 +134,7 @@ function size_field(own b: Bits, v: i32): Bits {
 
 // The signature, the size header, the image metadata and the default
 // transform data, to the end of the byte.
-function headers(width: i32, height: i32, alpha: boolean): Bits {
+function headers(width: i32, height: i32, alpha: bool): Bits {
   let b = put(put(bits(), 8, 255), 8, 10);
   b = put(b, 1, 0);
   b = size_field(b, height - 1);
@@ -147,7 +147,7 @@ function headers(width: i32, height: i32, alpha: boolean): Bits {
   return padded(put(b, 1, 1));
 }
 
-function frame_header(own b: Bits, alpha: boolean): Bits {
+function frame_header(own b: Bits, alpha: bool): Bits {
   let extra = if (alpha) { 2 } else { 0 };
   b = put(put(put(b, 1, 0), 2, 0), 1, 1);
   b = put(put(put(b, 2, 0), 1, 0), 2, 0);
@@ -207,7 +207,7 @@ function used_symbols(counts: [i64]): i32[] {
 function depths(counts: [i64], used: [i32]): i32[] {
   let weight: i64[] = [];
   let parent: i32[] = [];
-  let live: boolean[] = [];
+  let live: bool[] = [];
   for s in used {
     weight = weight.append(counts[s]);
     parent = parent.append(-1);
@@ -233,7 +233,7 @@ function depths(counts: [i64], used: [i32]): i32[] {
   return count_of;
 }
 
-function two_least(weight: [i64], live: [boolean]): (i32, i32) {
+function two_least(weight: [i64], live: [bool]): (i32, i32) {
   let a = -1;
   let b = -1;
   for i in 0..weight.len() {
@@ -739,7 +739,7 @@ function encode(width: i32, height: i32, px: [u8], bpp: i32): Result[u8[], Encod
 }
 
 // The headers, the table of contents and the sections.
-function assembled(width: i32, height: i32, alpha: boolean, sections: [u8[]]): u8[] {
+function assembled(width: i32, height: i32, alpha: bool, sections: [u8[]]): u8[] {
   let b = padded(put(frame_header(headers(width, height, alpha), alpha), 1, 0));
   for s in sections {
     b = toc_entry(b, s.len());

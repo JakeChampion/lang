@@ -49,11 +49,11 @@ function signature_type(): i32 {
   return 10;
 }
 
-function darwin(): boolean {
+function darwin(): bool {
   return target_os() == "darwin";
 }
 
-function time64_compat32(): boolean {
+function time64_compat32(): bool {
   return target_arch() == "x86-64";
 }
 
@@ -180,7 +180,7 @@ pub function read_all_result(path: string): Result[Entry[], IoError] {
   }
 }
 
-function signed(bs: u8[]): boolean {
+function signed(bs: u8[]): bool {
   if (bs.len() < record_bytes() || u16_at(bs, 296) != signature_type()) {
     return false;
   }
@@ -195,7 +195,7 @@ function signed(bs: u8[]): boolean {
   return bs[magic.len()] as i32 == 0;
 }
 
-pub function (e: Entry) is_login(): boolean {
+pub function (e: Entry) is_login(): bool {
   return e.kind == user_process() && e.user.len() > 0;
 }
 
@@ -234,7 +234,7 @@ pub function device_path(line: string): string {
   return "/dev/" + device;
 }
 
-pub struct Line { present: boolean, writable: boolean, atime: i64 }
+pub struct Line { present: bool, writable: bool, atime: i64 }
 
 pub function line_info(l: string): Line {
   match (stat(device_path(l))) {

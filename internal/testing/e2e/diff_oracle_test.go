@@ -103,7 +103,7 @@ func FuzzGenerate_ExecutionAgrees(f *testing.F) {
 
 func TestInterpOracleRunsGenericBodies(t *testing.T) {
 	src := `import "core/cmp" as cmp;
-function same[T: cmp.Eq](a: T, b: T): boolean { return a.eq(b); }
+function same[T: cmp.Eq](a: T, b: T): bool { return a.eq(b); }
 function main(): i32 {
     let r: i32 = 0;
     if (same(1, 1)) { r = r + 1; }

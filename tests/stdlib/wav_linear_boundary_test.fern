@@ -24,7 +24,7 @@ function riff(body: [u8]): u8[] {
   return join(join(wire.put_le([82u8, 73u8, 70u8, 70u8], (body.len() + 4) as u64, 4), [87u8, 65u8, 86u8, 69u8]), body);
 }
 
-function format(bits: i32, extensible: boolean): u8[] {
+function format(bits: i32, extensible: bool): u8[] {
   let out = wire.put_le([], if (extensible) { 65534u64 } else { 3u64 }, 2);
   out = wire.put_le(out, 1u64, 2);
   out = wire.put_le(out, 48000u64, 4);
@@ -40,7 +40,7 @@ function format(bits: i32, extensible: boolean): u8[] {
   return out;
 }
 
-function fixture(bits: i32, extensible: boolean, data: [u8]): u8[] {
+function fixture(bits: i32, extensible: bool, data: [u8]): u8[] {
   return riff(join(chunk("fmt ", format(bits, extensible)), chunk("data", data)));
 }
 
@@ -288,7 +288,7 @@ function starts(): test.TestOutcome {
   }
   let refused = [wav.inspect_start(file[0:40], size, pcm.default_limits()).is_err(), wav.inspect_start(file[0:64], size + 2i64, pcm.default_limits()).is_err(), wav.inspect_start(file[0:64], 30i64, pcm.default_limits()).is_err(), wav.inspect_start(field(file[0:64], 36, 4, 4294967295u64), size, pcm.default_limits()).is_err()];
   let got = [found.data_offset == whole.data_offset(), found.data_bytes == whole.data_bytes(), again.data_offset == found.data_offset && again.data_bytes == found.data_bytes, block.samples == expected];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" ") + " | " + refused.map((b: boolean): string => b.to_string()).join(" "), "true true true true | true true true true");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" ") + " | " + refused.map((b: bool): string => b.to_string()).join(" "), "true true true true | true true true true");
 }
 
 function data_padding(): test.TestOutcome {

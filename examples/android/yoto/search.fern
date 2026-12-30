@@ -34,7 +34,7 @@ pub function category(kind: api.Kind): i32 {
   }
 }
 
-function in_collection(card: api.Card, filter: i32): boolean {
+function in_collection(card: api.Card, filter: i32): bool {
   match (filter) {
     0 => {
       return true;
@@ -61,11 +61,11 @@ pub function section(hit: Hit, cards: api.Card[]): i32 {
   return if (hit.track >= 0) { 1 } else { 0 };
 }
 
-pub function sorted(hits: Hit[], cards: api.Card[], by_title: boolean): Hit[] {
+pub function sorted(hits: Hit[], cards: api.Card[], by_title: bool): Hit[] {
   return order(hits, cards, by_title, false);
 }
 
-pub function order(hits: Hit[], cards: api.Card[], by_title: boolean, grouped: boolean): Hit[] {
+pub function order(hits: Hit[], cards: api.Card[], by_title: bool, grouped: bool): Hit[] {
   return cmp.sort_by(hits, (a: Hit, b: Hit): i32 => {
     if (grouped) {
       let group = section(a, cards) - section(b, cards);
@@ -88,7 +88,7 @@ pub function order(hits: Hit[], cards: api.Card[], by_title: boolean, grouped: b
   });
 }
 
-function matches(terms: string[], card: string, track: string): boolean {
+function matches(terms: string[], card: string, track: string): bool {
   for term in terms {
     if (!card.contains(term) && !track.contains(term)) {
       return false;
@@ -97,7 +97,7 @@ function matches(terms: string[], card: string, track: string): boolean {
   return true;
 }
 
-function track_matches(terms: string[], card: string, track: string): boolean {
+function track_matches(terms: string[], card: string, track: string): bool {
   for term in terms {
     if (track.contains(term)) {
       return matches(terms, card, track);
@@ -143,7 +143,7 @@ pub function find_in(cards: api.Card[], query: string, filter: i32, scope: i32):
 }
 
 pub function find_slice(cards: api.Card[], query: string, filter: i32, scope: i32, first: i32, last: i32): Hit[] {
-  let terms = query.to_lower().replace("\t", " ").replace("\n", " ").split(" ").filter((word: string): boolean => word.len() > 0);
+  let terms = query.to_lower().replace("\t", " ").replace("\n", " ").split(" ").filter((word: string): bool => word.len() > 0);
   let titles: Hit[] = [];
   let tracks: Hit[] = [];
   for i in first..last.min(cards.len()) {
@@ -155,7 +155,7 @@ pub function find_slice(cards: api.Card[], query: string, filter: i32, scope: i3
       titles = titles.append(Hit { card: i, track: -1 });
     }
     if (terms.len() > 0 && scope != TITLES) {
-      let chapters: Map[string, boolean] = map_new(16);
+      let chapters: Map[string, bool] = map_new(16);
       for j in 0..card.tracks.len() {
         let track = card.tracks[j];
         if (scope == CHAPTERS) {

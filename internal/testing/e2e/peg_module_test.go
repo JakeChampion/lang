@@ -27,7 +27,7 @@ function main(): i32 {
     if (!ok(peg.parse_pattern(kw, "if (x)"))) { return 95; }
     return 55;
 }
-function ok(r: Result[peg.PegMatch, peg.PegError]): boolean {
+function ok(r: Result[peg.PegMatch, peg.PegError]): bool {
     if let Ok(_) = r { return true; }
     return false;
 }`
@@ -79,7 +79,7 @@ function main(): i32 {
     if (!ok(peg.parse(g4, "((()))"))) { return 97; }
     return 55;
 }
-function ok(r: Result[peg.PegMatch, peg.PegError]): boolean {
+function ok(r: Result[peg.PegMatch, peg.PegError]): bool {
     if let Ok(_) = r { return true; }
     return false;
 }`

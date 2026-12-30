@@ -26,7 +26,7 @@ pub const SLICE: i32 = 7;
 // A field and the tags of its `asn1` struct tag. `tag` is -1 when there is
 // none. For STRUCT and SLICE, `sub` is the index of the struct type in the
 // table of types.
-pub struct Field { kind: i32, optional: boolean, explicit: boolean, tag: i32, omit_empty: boolean, sub: i32 }
+pub struct Field { kind: i32, optional: bool, explicit: bool, tag: i32, omit_empty: bool, sub: i32 }
 
 // A Go struct type: its name, which is empty for a struct with no name, and
 // its fields.
@@ -50,10 +50,10 @@ pub function nested(kind: i32, sub: i32): Field {
 // `full` is all of its bytes, and `n` is the value of an INT, the number of
 // elements of a SLICE, and the bit length of a BITS. `oid` is the dotted
 // form of an OID.
-pub struct Value { present: boolean, content: u8[], full: u8[], n: i64, oid: string }
+pub struct Value { present: bool, content: u8[], full: u8[], n: i64, oid: string }
 
 // An error of Go's encoding/asn1: a StructuralError, or else a SyntaxError.
-pub struct AsnError { msg: string, structural: boolean }
+pub struct AsnError { msg: string, structural: bool }
 
 pub function (e: AsnError) message(): string {
   if (e.structural) {
@@ -73,7 +73,7 @@ function syntax(msg: string): AsnError {
 const ABSENT: Value = Value { present: false, content: [], full: [], n: 0, oid: "" };
 
 // Go's tagAndLength.
-struct Tag { class: i32, tag: i32, length: i32, compound: boolean }
+struct Tag { class: i32, tag: i32, length: i32, compound: bool }
 
 // asn1.Unmarshal of `b` into the type `t` of `types`: the values and the
 // number of bytes that it reads. The rest of `b` is after them.
@@ -162,7 +162,7 @@ function base128(b: [u8], at: i32): Result[(i32, i32), AsnError] {
 }
 
 // The universal tag of a kind, and whether its element is compound.
-function universal(kind: i32): (i32, boolean) {
+function universal(kind: i32): (i32, bool) {
   if (kind == INT || kind == BIG) {
     return (2, false);
   }

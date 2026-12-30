@@ -40,8 +40,8 @@ const scalarZeroFillProgram = `
   for _ in 0..n { out = out.append(0u8); }
   return out;
 }
-@noinline function zero_bool(n: i32): boolean[] {
-  let out: boolean[] = [];
+@noinline function zero_bool(n: i32): bool[] {
+  let out: bool[] = [];
   for _ in 0..n { out = out.append(false); }
   return out;
 }

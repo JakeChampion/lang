@@ -5,7 +5,7 @@ import "std/jpeg";
 import "std/number_parse";
 import "std/time";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

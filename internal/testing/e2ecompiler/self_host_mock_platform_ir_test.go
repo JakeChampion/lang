@@ -35,7 +35,7 @@ function (m: MPlat) calls(): MCall[] {
 }
 function (m: MPlat) call_count(): i32 { return m.calls().len(); }
 function (m: MPlat) reset(): void { m.sink.set(""); }
-function (m: MPlat) has_call(name: string): boolean {
+function (m: MPlat) has_call(name: string): bool {
     let cs: MCall[] = m.calls();
     let i: i32 = 0;
     while (i < cs.len()) {

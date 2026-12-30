@@ -1,4 +1,4 @@
-function __fern_mount_octal(buf: usize, i: i32, b: i32): boolean {
+function __fern_mount_octal(buf: usize, i: i32, b: i32): bool {
   if (i + 3 >= b || __raw_load8(buf, i) != 92) {
     return false;
   }

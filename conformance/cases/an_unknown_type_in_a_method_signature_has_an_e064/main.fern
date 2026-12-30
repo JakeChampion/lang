@@ -4,7 +4,7 @@ struct Pt {
   x: i32,
 }
 
-function (p: Pt) m(flag: boolean): Undef {
+function (p: Pt) m(flag: bool): Undef {
   if (flag) {
     return;
   }
@@ -31,7 +31,7 @@ function (p: Pt) gs(): Undef[] {
 function main(): i32 {
   let p = Pt { x: 1 };
   let a: string = p.gs().len();
-  let b: boolean[] = p.gs();
+  let b: bool[] = p.gs();
   let c: i32 = p.m(true);
   let d: i32 = p.q(true, [false]);
   return 0;

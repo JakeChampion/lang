@@ -16,11 +16,11 @@ function fixture(name: string): Result[(u8[], u8[]), string] {
   return Err("missing fixture");
 }
 
-function rejected(input: [u8], limits: wavpack.Limits): boolean {
+function rejected(input: [u8], limits: wavpack.Limits): bool {
   return match (wavpack.decode(input, limits)) { Err(_) => true, _ => false };
 }
 
-function error_is(input: [u8], limits: wavpack.Limits, expected: pcm.AudioError): boolean {
+function error_is(input: [u8], limits: wavpack.Limits, expected: pcm.AudioError): bool {
   return match (wavpack.decode(input, limits)) { Err(actual) => actual == expected, _ => false };
 }
 
@@ -135,7 +135,7 @@ function bounded_stream(): test.TestOutcome {
   return exact_seek(input, expected, index, 0);
 }
 
-function matches_prefix(samples: [i32], expected: [u8], count: i32, capacity: i32): boolean {
+function matches_prefix(samples: [i32], expected: [u8], count: i32, capacity: i32): bool {
   for i in 0..count {
     if (samples[i] != ref.word(expected, i * 4)) {
       return false;
@@ -221,7 +221,7 @@ function bit_boundaries(): test.TestOutcome {
   return test.pass();
 }
 
-function correct_position(frame: wavpack.Frame, at: i64, count: i32, next: i64): boolean {
+function correct_position(frame: wavpack.Frame, at: i64, count: i32, next: i64): bool {
   return frame.first_frame == at && frame.frames == count && next == at + count as i64;
 }
 

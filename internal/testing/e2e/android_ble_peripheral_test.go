@@ -42,14 +42,14 @@ function steps(ctx: usize, s: peripheral.Server): i32 {
   return 1;
 }
 
-function same(ev: peripheral.Event): boolean {
+function same(ev: peripheral.Event): bool {
   let (kind, text) = peripheral.encode(ev);
   let Some(back) = peripheral.decode(kind, text) else { return false; };
   let (kind2, text2) = peripheral.encode(back);
   return kind == kind2 && text == text2;
 }
 
-function fields(): boolean {
+function fields(): bool {
   let r = peripheral.Request { address: CENTRAL, id: 41, offset: 3, service: HEART, characteristic: MEASUREMENT, descriptor: peripheral.CCCD };
   let (kind, text) = peripheral.encode(peripheral.WriteRequest(r, [1u8, 0u8], true, false));
   match (peripheral.decode(kind, text)) {

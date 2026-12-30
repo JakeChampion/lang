@@ -500,7 +500,7 @@ def emit_blake2b(p):
     p("")
     p("// __blake2b_blocks compresses `nblocks` blocks from byte `from`.")
     p("// `t` counts bytes after the first block. `last` identifies the final block.")
-    p("function __blake2b_blocks(st: Blake2b, bs: [u8], from: i32, nblocks: i32, t: u64, last: boolean): Blake2b {")
+    p("function __blake2b_blocks(st: Blake2b, bs: [u8], from: i32, nblocks: i32, t: u64, last: bool): Blake2b {")
     for i in range(8):
         p(f"    let h{i} = st.h{i};")
     for i in range(16):

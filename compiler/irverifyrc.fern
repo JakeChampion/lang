@@ -36,33 +36,33 @@ pub function rc_coverage_str(r: RcResult): string {
   return out;
 }
 
-function is_reuse_alloc(op: ir.Op, k_calld: i32): boolean {
+function is_reuse_alloc(op: ir.Op, k_calld: i32): bool {
   if (op.kind_tag != k_calld) {
     return false;
   }
   return op.str == "__fern_alloc_reuse" || op.str == "__alloc_reuse";
 }
 
-function is_call_named(op: ir.Op, name: string): boolean {
+function is_call_named(op: ir.Op, name: string): bool {
   return op.kind_tag == ir.K_CALL_DIRECT && op.str == name;
 }
 
-function is_is_unique(op: ir.Op): boolean {
+function is_is_unique(op: ir.Op): bool {
   return is_call_named(op, "__fern_rc_is_unique");
 }
 
-function releases_operand(name: string): boolean {
+function releases_operand(name: string): bool {
   return rcsigs.releases_operand(name);
 }
 
-function is_rc_dec(op: ir.Op): boolean {
+function is_rc_dec(op: ir.Op): bool {
   if (op.kind_tag != ir.K_CALL_DIRECT) {
     return false;
   }
   return releases_operand(op.str);
 }
 
-struct IfSpan { ok: boolean, if_at: i32, else_at: i32, end_at: i32 }
+struct IfSpan { ok: bool, if_at: i32, else_at: i32, end_at: i32 }
 
 function match_if_backwards(ops: ir.Op[], end_at: i32): IfSpan {
   let depth = 0;
@@ -92,7 +92,7 @@ function match_if_backwards(ops: ir.Op[], end_at: i32): IfSpan {
   return IfSpan { ok: false, if_at: 0, else_at: -1, end_at: end_at };
 }
 
-struct SlotFind { ok: boolean, slot: i32, at: i32 }
+struct SlotFind { ok: bool, slot: i32, at: i32 }
 
 function scope_delta(op: ir.Op): i32 {
   if (op.kind_tag == ir.K_BLOCK || op.kind_tag == ir.K_LOOP || op.kind_tag == ir.K_IF) {
@@ -143,7 +143,7 @@ function read_token_operand(ops: ir.Op[], from: i32, at: i32): i32 {
   return -1;
 }
 
-struct DeclineRead { ok: boolean, found: boolean, slot: i32, at: i32 }
+struct DeclineRead { ok: bool, found: bool, slot: i32, at: i32 }
 
 function sole_decline(ops: ir.Op[], from: i32, to: i32): DeclineRead {
   let found = DeclineRead { ok: true, found: false, slot: 0, at: 0 };
@@ -172,9 +172,9 @@ function sole_decline(ops: ir.Op[], from: i32, to: i32): DeclineRead {
 // The reuse path is the ops after unique_at up to the select's else_at, and
 // the ops after the select's end_at up to the reuse call.
 struct Site {
-  ok: boolean,
+  ok: bool,
   why: string,
-  have_dec: boolean,
+  have_dec: bool,
   gate: i32,
   token: i32,
   dec: i32,
@@ -340,7 +340,7 @@ function match_if_forwards(ops: ir.Op[], if_at: i32): IfSpan {
 }
 
 // A reuse call whose token is the literal 0 allocates and claims no box.
-function null_token(ops: ir.Op[], call: i32): boolean {
+function null_token(ops: ir.Op[], call: i32): bool {
   return call >= 2 && ops[call - 1].kind_tag == ir.K_CONST_I32
     && ops[call - 2].kind_tag == ir.K_CONST_I32 && ops[call - 2].i32_imm == 0;
 }
@@ -422,14 +422,14 @@ function arg_local(ops: ir.Op[], i: i32, k: i32): i32 {
   return ops[j].i32_imm;
 }
 
-function is_flow_kind(t: i32): boolean {
+function is_flow_kind(t: i32): bool {
   return t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF || t == ir.K_ELSE || t == ir.K_END
     || t == ir.K_BR || t == ir.K_BRIF || t == ir.K_BR_TABLE || t == ir.K_RETURN;
 }
 
 // True when the call at i retains, releases or moves one of the locals in
 // held through one of its arguments.
-function changes_count_of(ops: ir.Op[], i: i32, held: i32[], sigs: rcsigs.Table): boolean {
+function changes_count_of(ops: ir.Op[], i: i32, held: i32[], sigs: rcsigs.Table): bool {
   if (ops[i].kind_tag != ir.K_CALL_DIRECT) {
     return false;
   }
@@ -451,7 +451,7 @@ function changes_count_of(ops: ir.Op[], i: i32, held: i32[], sigs: rcsigs.Table)
 
 // True when no scope that is open at i closes before to, so each path from
 // i reaches to.
-function stays_open(ops: ir.Op[], i: i32, to: i32): boolean {
+function stays_open(ops: ir.Op[], i: i32, to: i32): bool {
   let depth = 0;
   for j in i + 1..to {
     depth += scope_delta(ops[j]);
@@ -563,7 +563,7 @@ const H_OTHER: i32 = 4;
 
 const H_CHANGED: i32 = 8;
 
-struct Held { ok: boolean, why: string, donor: i32, problems: irverify.Problem[] }
+struct Held { ok: bool, why: string, donor: i32, problems: irverify.Problem[] }
 
 function held_skip(why: string): Held {
   let none: irverify.Problem[] = [];
@@ -810,7 +810,7 @@ function flow_graph(ops: ir.Op[]): Flow {
 }
 
 // True when an op after `from` and before `to` writes the local.
-function writes_between(ops: ir.Op[], from: i32, to: i32, slot: i32): boolean {
+function writes_between(ops: ir.Op[], from: i32, to: i32, slot: i32): bool {
   for k in from + 1..to {
     if (writes_local(ops[k], slot)) {
       return true;
@@ -830,7 +830,7 @@ function branch_target(ops: ir.Op[], ends: i32[], at: i32): i32 {
   return ends[at] + 1;
 }
 
-function reaches(ops: ir.Op[], flow: Flow, from: i32, to: i32, donor: i32): boolean {
+function reaches(ops: ir.Op[], flow: Flow, from: i32, to: i32, donor: i32): bool {
   let seen = __alloc_bool(ops.len());
   let work: i32[] = [from + 1];
   let at = 0;
@@ -873,7 +873,7 @@ function carried_donor(ops: ir.Op[], call: i32): i32 {
 // True when the ops after the reuse call clear the donor with `const 0; store`
 // before any read of it or any branch. A direct token leaves the donor holding
 // the reused box until that clear.
-function cleared_after(ops: ir.Op[], call: i32, d: i32): boolean {
+function cleared_after(ops: ir.Op[], call: i32, d: i32): bool {
   for j in call + 1..ops.len() {
     let op = ops[j];
     if (writes_local(op, d)) {
@@ -912,13 +912,13 @@ function preds_of(ops: ir.Op[], flow: Flow): Preds {
   return Preds { start: start, list: list };
 }
 
-function tests_unique(ops: ir.Op[], if_at: i32, donor: i32): boolean {
+function tests_unique(ops: ir.Op[], if_at: i32, donor: i32): bool {
   return if_at >= 2 && is_is_unique(ops[if_at - 1])
     && (ops[if_at - 2].kind_tag == ir.K_LOAD_LOCAL || ops[if_at - 2].kind_tag == ir.K_TEE_LOCAL)
     && ops[if_at - 2].i32_imm == donor;
 }
 
-function writes_local(op: ir.Op, slot: i32): boolean {
+function writes_local(op: ir.Op, slot: i32): bool {
   return (op.kind_tag == ir.K_STORE_LOCAL || op.kind_tag == ir.K_TEE_LOCAL) && op.i32_imm == slot;
 }
 
@@ -954,7 +954,7 @@ function keep_select_end(ops: ir.Op[], at: i32, flag: i32, donor: i32): i32 {
 // True when the ops after from and before to are structured code with no
 // exit and no write of the donor or the flag. A branch to a scope that opens
 // in the span stays in the span.
-function plain_span(ops: ir.Op[], from: i32, to: i32, donor: i32, flag: i32): boolean {
+function plain_span(ops: ir.Op[], from: i32, to: i32, donor: i32, flag: i32): bool {
   let depth = 0;
   for j in from + 1..to {
     let t = ops[j].kind_tag;
@@ -972,7 +972,7 @@ function plain_span(ops: ir.Op[], from: i32, to: i32, donor: i32, flag: i32): bo
 
 // A site whose paths all end at a clear of the donor takes a null token, so
 // the reuse call allocates and claims no box.
-struct Carried { ok: boolean, why: string, donor: i32, at: i32, null_only: boolean }
+struct Carried { ok: bool, why: string, donor: i32, at: i32, null_only: bool }
 
 function carried_skip(why: string, donor: i32): Carried {
   return Carried { ok: false, why: why, donor: donor, at: -1, null_only: false };
@@ -980,7 +980,7 @@ function carried_skip(why: string, donor: i32): Carried {
 
 // The test `local == const` of an if, as the local in slot and the constant
 // in value. ok is false for any other test.
-struct EqTest { ok: boolean, slot: i32, value: i32 }
+struct EqTest { ok: bool, slot: i32, value: i32 }
 
 function eq_test(ops: ir.Op[], if_at: i32): EqTest {
   if (if_at < 3 || ops[if_at - 1].kind_tag != ir.K_EQ || ops[if_at - 2].kind_tag != ir.K_CONST_I32
@@ -995,13 +995,13 @@ function eq_test(ops: ir.Op[], if_at: i32): EqTest {
 // that they are equal. The edge that the false test takes gives the fact
 // that they are not equal. A path holds a set of facts: bit k is the fact at
 // index k.
-struct Facts { slots: i32[], values: i32[], equal: boolean[] }
+struct Facts { slots: i32[], values: i32[], equal: bool[] }
 
 const MAX_FACTS: i32 = 30;
 
 const MAX_REACHED: i32 = 1000000;
 
-struct FactStep { ok: boolean, held: i32, facts: Facts }
+struct FactStep { ok: bool, held: i32, facts: Facts }
 
 // The facts on the path into the if at p from the op j after it, or ok false
 // when the edge cannot run with the facts of held true at j.
@@ -1014,7 +1014,7 @@ function fact_across_if(ops: ir.Op[], flow: Flow, p: i32, j: i32, held: i32, fac
 
 // The facts on a path that the test t sent to its then-arm or past it, or ok
 // false when the facts of held do not let the test go that way.
-function fact_of_arm(t: EqTest, then_edge: boolean, held: i32, facts: Facts): FactStep {
+function fact_of_arm(t: EqTest, then_edge: bool, held: i32, facts: Facts): FactStep {
   if (!t.ok) {
     return FactStep { ok: true, held: held, facts: facts };
   }
@@ -1047,7 +1047,7 @@ function fact_of_arm(t: EqTest, then_edge: boolean, held: i32, facts: Facts): Fa
 // False when the facts of held do not let a path be at the op p: p is in an
 // arm of a test `local == const`, the arm does not write the local, and a
 // fact does not let the test go to that arm.
-function can_be_at(ops: ir.Op[], flow: Flow, p: i32, held: i32, facts: Facts): boolean {
+function can_be_at(ops: ir.Op[], flow: Flow, p: i32, held: i32, facts: Facts): bool {
   if (held == 0) {
     return true;
   }
@@ -1102,7 +1102,7 @@ function reached_new(n: i32): Reached {
   return Reached { head: head, held: [], next: [] };
 }
 
-function reached_has(r: Reached, p: i32, held: i32): boolean {
+function reached_has(r: Reached, p: i32, held: i32): bool {
   let at = r.head[p];
   while (at >= 0) {
     if ((r.held[at] & held) == r.held[at]) {

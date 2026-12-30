@@ -30,7 +30,7 @@ pub const PALETTES: string[] = ["GREY", "GREEN", "SEPIA"];
 // `fast` tells that the machine runs fast. `kept` tells that the ROM has a
 // state to go back to. `lit` is the button of the bar that the person
 // used a moment ago, or 0.
-pub struct View { page: i32, top: i32, rows: string[], details: string[], crossed: i32, doomed: i32, scroll: i32, note: string, sound: boolean, palette: i32, keys: i32, fast: boolean, kept: boolean, lit: i32, machine: Option[console.Console] }
+pub struct View { page: i32, top: i32, rows: string[], details: string[], crossed: i32, doomed: i32, scroll: i32, note: string, sound: bool, palette: i32, keys: i32, fast: bool, kept: bool, lit: i32, machine: Option[console.Console] }
 
 // The buttons of the bar above the display.
 pub const MENU: i32 = 1;
@@ -64,7 +64,7 @@ pub struct Layout {
   btn_r: i32,
   select: look.Rect,
   start: look.Rect,
-  shoulders: boolean,
+  shoulders: bool,
   left: look.Rect,
   right: look.Rect,
 }
@@ -262,7 +262,7 @@ function screen(f: draw.Frame, l: Layout, m: console.Console, palette: i32): voi
 }
 
 // A round button with its letter. A button that is down is white.
-function round_button(f: draw.Frame, x: i32, y: i32, r: i32, label: string, down: boolean): void {
+function round_button(f: draw.Frame, x: i32, y: i32, r: i32, label: string, down: bool): void {
   let edge = arcade.at_least(r / 12, 1);
   f.disc(x, y, r, if (down) { look.ink() } else { look.surface() });
   f.ring(x, y, r, edge, look.outline());
@@ -271,7 +271,7 @@ function round_button(f: draw.Frame, x: i32, y: i32, r: i32, label: string, down
 }
 
 // One arm of the pad, from the middle to (`dx`, `dy`) times its radius.
-function arm(f: draw.Frame, l: Layout, dx: i32, dy: i32, down: boolean): void {
+function arm(f: draw.Frame, l: Layout, dx: i32, dy: i32, down: bool): void {
   let wide = l.pad_r * 36 / 100;
   let long = l.pad_r * 62 / 100;
   let x = l.pad_x + dx * (l.pad_r * 58 / 100) - (if (dx == 0) { wide } else { long }) / 2;
@@ -281,7 +281,7 @@ function arm(f: draw.Frame, l: Layout, dx: i32, dy: i32, down: boolean): void {
 
 // A button with the form of a pill and the text `label`. A button that
 // is down is white.
-function pill_button(f: draw.Frame, r: look.Rect, label: string, down: boolean): void {
+function pill_button(f: draw.Frame, r: look.Rect, label: string, down: bool): void {
   if (down) {
     look.pill(f, r, label, look.ink(), look.bg());
   } else {

@@ -15,7 +15,7 @@ import (
 func TestArrayLiteralComparesAtTheOtherSideElemType(t *testing.T) {
 	for _, side := range []string{"xs == [1.5, -2.25]", "[1.5, -2.25] != xs"} {
 		t.Run(side, func(t *testing.T) {
-			prog, err := parser.Parse("function main(): i32 {\n    let xs: f32[] = [1.5, -2.25];\n    let same: boolean = " + side + ";\n    return 0;\n}\n")
+			prog, err := parser.Parse("function main(): i32 {\n    let xs: f32[] = [1.5, -2.25];\n    let same: bool = " + side + ";\n    return 0;\n}\n")
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
@@ -42,7 +42,7 @@ func TestArrayLiteralComparesAtTheOtherSideElemType(t *testing.T) {
 			}
 		})
 	}
-	msg := checkSrc(t, "function main(): i32 {\n    let xs: f32[] = [1.5];\n    let s: boolean = xs == [\"a\"];\n    return 0;\n}\n")
+	msg := checkSrc(t, "function main(): i32 {\n    let xs: f32[] = [1.5];\n    let s: bool = xs == [\"a\"];\n    return 0;\n}\n")
 	if !strings.Contains(msg, "cannot compare f32[] with string[]") {
 		t.Errorf("a string literal against f32[]: got %q, want the mismatch", msg)
 	}

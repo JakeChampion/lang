@@ -15,7 +15,7 @@ function state(p: i32, f: i32, w: i32, c: i32, b: i32): storage_core.State {
   }
 }
 function snapshot(s: storage_core.State): storage_core.State { return s; }
-fip function transaction(own s: storage_core.State, kind: i32, page: i32, offset: i32, value: i64, fault: boolean): storage_core.State {
+fip function transaction(own s: storage_core.State, kind: i32, page: i32, offset: i32, value: i64, fault: bool): storage_core.State {
   s=storage_fip.submit(s,kind,page,offset,value,0,fault);
   if(s.status!=0) { return s; }
   let slot:i32=s.result_slot; let ticket:i64=s.result_ticket;
@@ -23,7 +23,7 @@ fip function transaction(own s: storage_core.State, kind: i32, page: i32, offset
   while(s.phase[slot]!=3 && steps<2*s.capacity) { s=storage_fip.advance(s); steps=steps+1; }
   return storage_fip.collect(s,slot,ticket);
 }
-function same_data(a: storage_core.State,b: storage_core.State):boolean {
+function same_data(a: storage_core.State,b: storage_core.State):bool {
   let i:i32=0;
   while(i<a.disk.len()) { if(a.disk[i]!=b.disk[i]) {return false;} i=i+1; }
   i=0; while(i<a.cache.len()) { if(a.cache[i]!=b.cache[i]) {return false;} i=i+1; }

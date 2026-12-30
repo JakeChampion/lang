@@ -7,17 +7,17 @@ import "./ssalargepushranges" as large;
 
 pub struct Interval { low: i64, high: i64, min_residue: i32, max_residue: i32 }
 
-pub struct Parts { low: i64, high: i64, valid: boolean }
+pub struct Parts { low: i64, high: i64, valid: bool }
 
-pub function valid_interval(r: Interval): boolean {
+pub function valid_interval(r: Interval): bool {
   return r.low >= 0 && r.low <= r.high && r.high <= 2305843009213693948 as i64 && r.min_residue >= 0 && r.min_residue <= r.max_residue && r.max_residue <= 7 && (r.low > 0 || r.max_residue == 0);
 }
 
-function bounded(n: i64): boolean {
+function bounded(n: i64): bool {
   return n >= -(4294967295 as i64) && n <= 4294967295 as i64;
 }
 
-function shape(v: affine.Value): boolean {
+function shape(v: affine.Value): bool {
   return (v.factor == 0 || v.factor == 1 || v.factor == 8) && bounded(v.offset) && (v.residue == 0 || v.residue == -1);
 }
 
@@ -40,7 +40,7 @@ function endpoint(v: affine.Value, w: i64, d: i32): Parts {
   return normalize(n % (4294967296 as i64), n / (4294967296 as i64));
 }
 
-pub function valid(r: Interval, v: affine.Value): boolean {
+pub function valid(r: Interval, v: affine.Value): bool {
   if (!valid_interval(r) || !shape(v)) {
     return false;
   }
@@ -106,11 +106,11 @@ pub function zero32(r: Interval, v: affine.Value): affine.Value {
   return if (hi.valid && hi.high == 0) { v } else { affine.unknown() };
 }
 
-function below(p: Parts, n: i64): boolean {
+function below(p: Parts, n: i64): bool {
   return p.high == 0 && p.low < n;
 }
 
-function equal(p: Parts, n: i64): boolean {
+function equal(p: Parts, n: i64): bool {
   return p.high == 0 && p.low == n;
 }
 
@@ -124,7 +124,7 @@ pub function compare(r: Interval, v: affine.Value, n: i64): condition.Comparison
   return condition.Comparison { less: condition.truth(below(hi, n), !below(lo, n)), equal: condition.truth(equal(lo, n) && equal(hi, n), below(hi, n) || above_low), less_equal: condition.truth(below(hi, n) || equal(hi, n), above_low) };
 }
 
-function extra_words(fused: boolean): i64 {
+function extra_words(fused: bool): i64 {
   return if (fused) { 3 as i64 } else { 0 as i64 };
 }
 
@@ -132,7 +132,7 @@ function row(low: i64, high: i64): Interval {
   return Interval { low: low, high: high, min_residue: 0, max_residue: 7 };
 }
 
-function small_intervals(fused: boolean): Interval[] {
+function small_intervals(fused: bool): Interval[] {
   let result: Interval[] = [];
   if (fused) {
     result = result.append(Interval { low: 0 as i64, high: 0 as i64, min_residue: 0, max_residue: 0 });
@@ -151,7 +151,7 @@ function small_intervals(fused: boolean): Interval[] {
   return result;
 }
 
-pub function intervals(fused: boolean): Interval[] {
+pub function intervals(fused: bool): Interval[] {
   let result = small_intervals(fused);
   let extra = extra_words(fused);
   let low = 65536 as i64 - extra;
@@ -167,7 +167,7 @@ pub function intervals(fused: boolean): Interval[] {
   return result.append(Interval { low: 1152921504606846976 as i64, high: 1152921504606846976 as i64, min_residue: 1, max_residue: 7 });
 }
 
-function class_at(w: i64, fused: boolean, bins: i32[]): i32 {
+function class_at(w: i64, fused: bool, bins: i32[]): i32 {
   let n = w + extra_words(fused);
   if (n <= 65535 as i64) {
     return -3;
@@ -182,7 +182,7 @@ function class_at(w: i64, fused: boolean, bins: i32[]): i32 {
   return -2;
 }
 
-pub function expected_class(r: Interval, fused: boolean): i32 {
+pub function expected_class(r: Interval, fused: bool): i32 {
   if (!valid_interval(r)) {
     return -1;
   }
@@ -191,7 +191,7 @@ pub function expected_class(r: Interval, fused: boolean): i32 {
   return if (low == class_at(r.high, fused, bins)) { low } else { -1 };
 }
 
-pub function expected_small(r: Interval, fused: boolean): affine.Value {
+pub function expected_small(r: Interval, fused: bool): affine.Value {
   if (!valid_interval(r) || expected_class(r, fused) != -3) {
     return affine.unknown();
   }

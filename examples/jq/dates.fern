@@ -77,7 +77,7 @@ function month_names(): string[] {
   return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 }
 
-function name_of(names: string[], at: i64, short: boolean): string {
+function name_of(names: string[], at: i64, short: bool): string {
   if (at < 0 || at >= names.len() as i64) {
     return "?";
   }
@@ -223,13 +223,13 @@ pub function strftime(format: string, t: Tm): string {
 
 // `xday` is true after a conversion that gives a part of the date. The day
 // of the week and the day of the year then come from the date.
-struct Scan { t: Tm, at: i32, ok: boolean, xday: boolean, have_wday: boolean, have_yday: boolean, have_date: boolean, pm: i32, hour12: boolean }
+struct Scan { t: Tm, at: i32, ok: bool, xday: bool, have_wday: bool, have_yday: bool, have_date: bool, pm: i32, hour12: bool }
 
 function failed(s: Scan): Scan {
   return Scan { ...s, ok: false };
 }
 
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == b' ' || b >= 9 && b <= 13;
 }
 
@@ -267,7 +267,7 @@ function lower(b: u8): u8 {
   return b;
 }
 
-function has_word(text: string, at: i32, word: str): boolean {
+function has_word(text: string, at: i32, word: str): bool {
   if (at + word.len() > text.len()) {
     return false;
   }
@@ -508,7 +508,7 @@ function from_year_day(t: Tm): Tm {
 // The time that `text` holds in the format `format`. The second result is
 // false when the text does not match the format. With no date in the text,
 // the day of the week is 8 and the day of the year is 367, as in jq with glibc.
-pub function strptime(text: string, format: string): (Tm, boolean) {
+pub function strptime(text: string, format: string): (Tm, bool) {
   let zero = Tm { year: 1900, mon: 0, mday: 0, hour: 0, min: 0, sec: 0, wday: 8, yday: 367 };
   let s = scan(text, format, Scan { t: zero, at: 0, ok: true, xday: false, have_wday: false, have_yday: false, have_date: false, pm: -1, hour12: false });
   if (!s.ok || s.at != text.len()) {

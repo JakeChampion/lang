@@ -5,7 +5,7 @@ import "vorbis_file_check";
 import "vorbis_file_smoke_vectors";
 import "aac_kernel_check" as ref;
 
-function event(own state: input.Input, reader: Reader, cooperative: boolean): Result[(input.Input, input.ReadEvent), source.ReadError] {
+function event(own state: input.Input, reader: Reader, cooperative: bool): Result[(input.Input, input.ReadEvent), source.ReadError] {
   if (cooperative) {
     return state.step(reader);
   }
@@ -13,7 +13,7 @@ function event(own state: input.Input, reader: Reader, cooperative: boolean): Re
   return Ok((next, match (value) { Some(value) => input.Output(value), None => input.Finished }));
 }
 
-function decode(reader: Reader, encoded_bytes: i32, formats: [u8], expected: [u8], cooperative: boolean): Result[void, string] {
+function decode(reader: Reader, encoded_bytes: i32, formats: [u8], expected: [u8], cooperative: bool): Result[void, string] {
   let state = match (input.create(vorbisfile.default_limits(), 17)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let progress = vorbis_file_check.create();
   while (true) {
@@ -37,7 +37,7 @@ function decode(reader: Reader, encoded_bytes: i32, formats: [u8], expected: [u8
   return Ok(());
 }
 
-function read_file(path: string, encoded_bytes: i32, formats: [u8], expected: [u8], cooperative: boolean): Result[void, string] {
+function read_file(path: string, encoded_bytes: i32, formats: [u8], expected: [u8], cooperative: bool): Result[void, string] {
   let reader = match (open_reader(path)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = decode(reader, encoded_bytes, formats, expected, cooperative);
   let closed = reader.close();

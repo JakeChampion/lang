@@ -7,7 +7,7 @@ import "std/string";
 // The call of the miss path of a small box.
 const MISS: string = "call .Lalloc_fast_miss";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("array-box machine controls failed: " + group);
     exit(180);
@@ -24,7 +24,7 @@ function fixture(code: string): string {
   return ".text\n__fern_arr_box:\n" + code + "\n";
 }
 
-function altered(body: string, from: string, to: string, expected: boolean): void {
+function altered(body: string, from: string, to: string, expected: bool): void {
   require(machine.check(fixture(change(body, from, to))) == expected, from + " -> " + to);
 }
 

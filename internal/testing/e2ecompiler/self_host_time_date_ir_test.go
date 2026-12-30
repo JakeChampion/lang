@@ -4,7 +4,7 @@ import "testing"
 
 const timeDateIRPrelude = `import "std/i32";
 struct Civil { year: i32, month: i32, day: i32 }
-function is_leap_year(y: i32): boolean {
+function is_leap_year(y: i32): bool {
     if (y % 4 != 0) { return false; }
     if (y % 100 != 0) { return true; }
     return y % 400 == 0;
@@ -51,7 +51,7 @@ function civil_from_days(z_in: i32): Civil {
     if (m <= 2) { y = y + 1; }
     return Civil { year: y, month: m, day: d };
 }
-function (d: Civil) is_valid(): boolean {
+function (d: Civil) is_valid(): bool {
     if (d.month < 1) { return false; }
     if (d.month > 12) { return false; }
     if (d.day < 1) { return false; }

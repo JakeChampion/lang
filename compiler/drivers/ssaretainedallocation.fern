@@ -21,7 +21,7 @@ import "../lexer";
 import "../parser";
 import "../ast";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
@@ -58,7 +58,7 @@ function unfused(fusions: ssaprepare.Fusion[]): void {
   }
 }
 
-function emit(g: ircore.Gated, r: irtables.LowerResult, arm: boolean, retain: boolean): ssaprepare.Output {
+function emit(g: ircore.Gated, r: irtables.LowerResult, arm: bool, retain: bool): ssaprepare.Output {
   let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   let cache = g.cache.with(0, r);
   if (arm) {
@@ -67,7 +67,7 @@ function emit(g: ircore.Gated, r: irtables.LowerResult, arm: boolean, retain: bo
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, retain);
 }
 
-function checked(g: ircore.Gated, r: irtables.LowerResult, arm: boolean): ssaprepare.Output {
+function checked(g: ircore.Gated, r: irtables.LowerResult, arm: bool): ssaprepare.Output {
   let off = emit(g, r, arm, false);
   let on = emit(g, r, arm, true);
   require(off.bodies.len() == 0 && on.bodies.len() == 1 && off.text == on.text, 116);
@@ -79,11 +79,11 @@ function checked(g: ircore.Gated, r: irtables.LowerResult, arm: boolean): ssapre
   return on;
 }
 
-function frame_matches(text: string, bytes: i32): boolean {
+function frame_matches(text: string, bytes: i32): bool {
   return text.contains("    subq $" + util.i32_to_string(bytes) + ", %rsp\n");
 }
 
-function spill_frame(out: ssaprepare.Output, arm: boolean): void {
+function spill_frame(out: ssaprepare.Output, arm: bool): void {
   if (arm) {
     return;
   }
@@ -97,7 +97,7 @@ function spill_frame(out: ssaprepare.Output, arm: boolean): void {
   }
 }
 
-function spills(g: ircore.Gated, arm: boolean, params: i32): void {
+function spills(g: ircore.Gated, arm: bool, params: i32): void {
   let ops = [ir.op_load_local(0)];
   for i in 1..params {
     ops = ops.append(ir.op_load_local(i)).append(ir.op_bin("add", 32, false));
@@ -127,7 +127,7 @@ function spills(g: ircore.Gated, arm: boolean, params: i32): void {
   }
 }
 
-function uniqueness_body(g: ircore.Gated, fused: boolean, inverted: boolean, aligned: boolean): irtables.LowerResult {
+function uniqueness_body(g: ircore.Gated, fused: bool, inverted: bool, aligned: bool): irtables.LowerResult {
   let call = ir.op_call_direct("__fern_rc_is_unique", 1);
   call = ir.Op { ...call, i64_imm: if (aligned) { 4i64 } else { 0i64 } };
   let ops = [ir.op_load_local(0), call];
@@ -142,7 +142,7 @@ function uniqueness_body(g: ircore.Gated, fused: boolean, inverted: boolean, ali
   return irtables.LowerResult { ...g.cache[0], n_params: 1, n_locals: 1, ops: ops };
 }
 
-function uniqueness(g: ircore.Gated, arm: boolean, fused: boolean, inverted: boolean, aligned: boolean): ssaprepare.Output {
+function uniqueness(g: ircore.Gated, arm: bool, fused: bool, inverted: bool, aligned: bool): ssaprepare.Output {
   let out = checked(g, uniqueness_body(g, fused, inverted, aligned), arm);
   fusion(out, fused, inverted, aligned);
   sites.unique(out.bodies[0], fused, inverted, aligned);
@@ -152,7 +152,7 @@ function uniqueness(g: ircore.Gated, arm: boolean, fused: boolean, inverted: boo
   return out;
 }
 
-function selected_uniqueness(arm: boolean): void {
+function selected_uniqueness(arm: bool): void {
   for parameter in ["i32[]", "string", "str", "(i32, string)", "Map[string, i32]"] {
     selected_parameter(arm, "", parameter);
   }
@@ -162,10 +162,10 @@ function selected_uniqueness(arm: boolean): void {
   selected_parameter(arm, "enum Choice { Full(i32), Empty } ", "Choice");
   selected_parameter(arm, "enum Box[T] { Full(T), Empty } ", "Box[i32]");
   selected_parameter(arm, "enum Box[T] { Full(T), Empty } ", "Box[string]");
-  selected_parameter(arm, "struct Left { n: i32, text: string } struct Right { flag: boolean } enum Choice { Left(Left), Right(Right) } ", "Choice");
+  selected_parameter(arm, "struct Left { n: i32, text: string } struct Right { flag: bool } enum Choice { Left(Left), Right(Right) } ", "Choice");
 }
 
-function selected_parameter(arm: boolean, prelude: string, parameter: string): void {
+function selected_parameter(arm: bool, prelude: string, parameter: string): void {
   let mod = parser.parse_module(lexer.tokenize(prelude + "function first(xs: " + parameter + "): i32 { return 0; } function main(): i32 { return 0; }"));
   let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
   if (prelude == "" && parameter == "i32[]") {
@@ -184,7 +184,7 @@ function selected_parameter(arm: boolean, prelude: string, parameter: string): v
   }
 }
 
-function selected_dotted(g: ircore.Gated, arm: boolean): void {
+function selected_dotted(g: ircore.Gated, arm: bool): void {
   let fd = ast.FuncDecl { ...g.im.funcs[0], receiver_type: "Token" };
   let renamed = ircore.Gated { ...g, im: parser.Module { ...g.im, funcs: g.im.funcs.with(0, fd) } };
   for aligned in [false, true] {
@@ -197,7 +197,7 @@ function selected_dotted(g: ircore.Gated, arm: boolean): void {
   }
 }
 
-function selected_record(g: ircore.Gated, arm: boolean, fused: boolean, inverted: boolean): void {
+function selected_record(g: ircore.Gated, arm: bool, fused: bool, inverted: bool): void {
   let body = uniqueness_body(g, fused, inverted, true);
   let off = emit(g, body, arm, false);
   let on = emit(g, body, arm, true);
@@ -211,7 +211,7 @@ function selected_record(g: ircore.Gated, arm: boolean, fused: boolean, inverted
   alignmentproof.record_output(on);
 }
 
-function phi_join(g: ircore.Gated, arm: boolean, inverted: boolean): void {
+function phi_join(g: ircore.Gated, arm: bool, inverted: bool): void {
   let ops = [ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1)];
   if (inverted) {
     ops = ops.append(ir.op_bin("not", 32, false));
@@ -221,7 +221,7 @@ function phi_join(g: ircore.Gated, arm: boolean, inverted: boolean): void {
   phiproof.run(checked(g, r, arm));
 }
 
-function fusion(out: ssaprepare.Output, fused: boolean, inverted: boolean, aligned: boolean): void {
+function fusion(out: ssaprepare.Output, fused: bool, inverted: bool, aligned: bool): void {
   let row = out.bodies[0];
   let count = 0;
   let bi = 0;
@@ -241,7 +241,7 @@ function fusion(out: ssaprepare.Output, fused: boolean, inverted: boolean, align
   require(fused || out.text.contains(".Lssa_first_rcuniq"), 125);
 }
 
-function comparison(g: ircore.Gated, arm: boolean, mode: i32): void {
+function comparison(g: ircore.Gated, arm: bool, mode: i32): void {
   let left = if (mode == 2) { ir.op_const_i32(13) } else { ir.op_load_local(0) };
   let right = if (mode == 1) { ir.op_const_i32(13) } else { ir.op_load_local(1) };
   let ops = [left, right, ir.op_bin("gt_s", 32, false)];
@@ -278,7 +278,7 @@ function compare_operands(blk: ssa.SBlock, fu: ssaprepare.Fusion, mode: i32): vo
   require(fu.a == cmp.args[first] && fu.b == cmp.args[1 - first], 135);
 }
 
-function unique_pressure(g: ircore.Gated, arm: boolean): void {
+function unique_pressure(g: ircore.Gated, arm: bool): void {
   let ops: ir.Op[] = [];
   let i = 0;
   while (i < 25) {
@@ -295,7 +295,7 @@ function unique_pressure(g: ircore.Gated, arm: boolean): void {
   inlineproof.run(row, false);
 }
 
-function rotated(g: ircore.Gated, arm: boolean): void {
+function rotated(g: ircore.Gated, arm: bool): void {
   let ops = [
     ir.op_block(0), ir.op_loop(0), ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1), ir.op_bin("not", 32, false), ir.op_brif(1),
     ir.op_load_local(0), ir.op_const_i32(8), ir.op_bin("add", 32, false), ir.op_store_local(0), ir.op_br(0), ir.op_end(), ir.op_end(), ir.op_const_i32(9), ir.op_return(),
@@ -305,7 +305,7 @@ function rotated(g: ircore.Gated, arm: boolean): void {
   inlineproof.run(out.bodies[0], false);
 }
 
-pub function run(g: ircore.Gated, arm: boolean): void {
+pub function run(g: ircore.Gated, arm: bool): void {
   selected_uniqueness(arm);
   collectionproof.run(g, arm);
   phi_join(g, arm, false);

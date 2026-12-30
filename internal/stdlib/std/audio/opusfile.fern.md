@@ -109,7 +109,7 @@ pub function default_limits(): Limits {
   return Limits { ogg: ogg.default_limits(), tags: headers.default_tag_limits(), audio: multistream.default_limits(), max_links: 4096 };
 }
 
-function valid_limits(limits: Limits): boolean {
+function valid_limits(limits: Limits): bool {
   return limits.max_links > 0 && limits.tags.max_bytes >= 0 && limits.tags.max_comments >= 0
     && limits.audio.max_streams > 0 && limits.audio.max_streams <= 255
     && limits.audio.max_input_bytes >= 0 && limits.audio.max_samples >= 0;
@@ -122,7 +122,7 @@ pub function decoder(limits: Limits): Result[Decoder, pcm.AudioError] {
   return Ok(Decoder { control: Control { limits: limits, links: 0 }, container: ogg.decoder(limits.ogg)?, link: None, queue: None, index: 0 });
 }
 
-function incomplete(container: ogg.Decoder, serial: u32): boolean {
+function incomplete(container: ogg.Decoder, serial: u32): bool {
   for stream in container.streams {
     if (stream.serial == serial) {
       return stream.incomplete;
@@ -131,7 +131,7 @@ function incomplete(container: ogg.Decoder, serial: u32): boolean {
   return false;
 }
 
-function head_page(page: ogg.Page, container: ogg.Decoder): boolean {
+function head_page(page: ogg.Page, container: ogg.Decoder): bool {
   return page.bos && !page.eos && !page.continued && page.granule == 0i64
     && page.sequence == 0u32 && page.packets.len() == 1 && !incomplete(container, page.serial);
 }
@@ -159,7 +159,7 @@ function begin(control: Control, own container: ogg.Decoder, page: ogg.Page): Re
   return Ok((next, Some(Begin(info))));
 }
 
-function tag_page(page: ogg.Page, link: Link, container: ogg.Decoder): boolean {
+function tag_page(page: ogg.Page, link: Link, container: ogg.Decoder): bool {
   return page.packets.len() == 1 && !page.eos && page.granule == 0i64
     && page.packets[0].page_offset == link.tag_page && !incomplete(container, page.serial);
 }
@@ -432,13 +432,13 @@ function append_index(own index: SeekIndex, own event: IndexEvent, end: i32): Re
   }
 }
 
-function valid_seek_limits(size: i32, limits: SeekLimits): boolean {
+function valid_seek_limits(size: i32, limits: SeekLimits): bool {
   return limits.max_input_bytes >= 0 && size <= limits.max_input_bytes
     && limits.max_packets > 0 && limits.max_packets <= 715827882
     && limits.preroll >= 3840 && limits.preroll <= 480000;
 }
 
-function index_finished(event: IndexEvent, used: i32, at: i32, total: i32): boolean {
+function index_finished(event: IndexEvent, used: i32, at: i32, total: i32): bool {
   return used == 0 && at == total && match (event) { IndexWait => true, _ => false };
 }
 
@@ -487,7 +487,7 @@ pub function inspect_seek_with(size: i64, read: (i64, i32) => Result[u8[], IoErr
 
 // The state of `inspect_seek_with`: the decoder, the index so far, and the
 // bytes of the file that the decoder did not take yet.
-struct Scan { state: Decoder, index: SeekIndex, chunk: Chunk, done: boolean }
+struct Scan { state: Decoder, index: SeekIndex, chunk: Chunk, done: bool }
 
 // The scan after one step of the decoder on the bytes of the file.
 function scan_step(own s: Scan, read: (i64, i32) => Result[u8[], IoError], n: i32): Result[Scan, source.ReadError] {
@@ -508,7 +508,7 @@ function scan_step(own s: Scan, read: (i64, i32) => Result[u8[], IoError], n: i3
 
 // Whether a step that read a page took no bytes and gave no event: the
 // page goes on past the bytes that the step had.
-function wants_bytes(reads: boolean, used: i32, event: IndexEvent): boolean {
+function wants_bytes(reads: bool, used: i32, event: IndexEvent): bool {
   return reads && used == 0 && match (event) { IndexWait => true, _ => false };
 }
 
@@ -578,7 +578,7 @@ function preroll_packet(index: SeekIndex, track: SeekTrack, target: i64): i32 {
   return if (low > track.first) { low - 1 } else { track.first };
 }
 
-function seek_to(own cursor: SeekCursor, link: i32, position: i64, exact: boolean): Result[SeekCursor, pcm.AudioError] {
+function seek_to(own cursor: SeekCursor, link: i32, position: i64, exact: bool): Result[SeekCursor, pcm.AudioError] {
   if (link < 0 || link >= cursor.index.tracks.len() || position < 0i64) {
     return Err(pcm.Header);
   }
@@ -663,7 +663,7 @@ function seek_step(own cursor: SeekCursor, input: [u8], base: i32, track: SeekTr
   return Ok((next_cursor, None));
 }
 
-function seek_link_ended(cursor: SeekCursor, track: SeekTrack): boolean {
+function seek_link_ended(cursor: SeekCursor, track: SeekTrack): bool {
   let limit = track.frames + track.info.header.pre_skip as i64;
   return cursor.packet >= track.first + track.packets || cursor.target >= limit || cursor.index.positions[cursor.packet] >= limit;
 }

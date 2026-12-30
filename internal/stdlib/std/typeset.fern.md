@@ -193,7 +193,7 @@ One string has all the parts, so that a place where a line can end is found with
 // of a part that is a box, or -1. `sizes` has the width, the ascent and
 // the descent of each box. `track` and `unbroken` are the values for the
 // parts that come next.
-pub struct Text { text: string, ends: i32[], faces: i32[], tracks: i32[], whole: boolean[], boxes: i32[], sizes: i32[], track: i32, unbroken: boolean }
+pub struct Text { text: string, ends: i32[], faces: i32[], tracks: i32[], whole: bool[], boxes: i32[], sizes: i32[], track: i32, unbroken: bool }
 
 // A text with no part.
 pub function text(): Text {
@@ -202,7 +202,7 @@ pub function text(): Text {
 
 // `true` when a new part with the face `face` continues the last part of
 // `t`.
-function continues(t: Text, face: i32): boolean {
+function continues(t: Text, face: i32): bool {
   let last = t.ends.len() - 1;
   return last >= 0 && t.faces[last] == face && t.boxes[last] < 0 && t.tracks[last] == t.track && t.whole[last] == t.unbroken;
 }
@@ -228,7 +228,7 @@ pub function (own t: Text) spaced(by: i32): Text {
 
 // `t` in which, with `on`, no line ends in the parts that come next. A
 // line can end before the first of these parts and after the last of them.
-pub function (own t: Text) joined(on: boolean): Text {
+pub function (own t: Text) joined(on: bool): Text {
   return Text { ...t, unbroken: on };
 }
 
@@ -257,13 +257,13 @@ pub function (own t: Text) add_box(face: i32, width: i32, ascent: i32, descent: 
 }
 
 // Whether the face `k` of `faces` is a face with the script tag `tag`.
-function has_script(faces: Face[], k: i32, tag: string): boolean {
+function has_script(faces: Face[], k: i32, tag: string): bool {
   return k >= 0 && k < faces.len() && faces[k].shaper.script == tag;
 }
 
 // `order` with each face of `faces` other than `face` that has the script
 // tag `tag`, or with each one that does not have it when `with` is false.
-function with_faces(own order: i32[], faces: Face[], tag: string, face: i32, with: boolean): i32[] {
+function with_faces(own order: i32[], faces: Face[], tag: string, face: i32, with: bool): i32[] {
   for k in 0..faces.len() {
     if (k != face && has_script(faces, k, tag) == with) {
       order = order.append(k);
@@ -299,7 +299,7 @@ function face_with(faces: Face[], order: i32[], c: i32, other: i32): i32 {
 
 // Whether `c` stays in the face `k` of the character before it: a mark or
 // a joiner that the font of that face has.
-function stays(faces: Face[], k: i32, c: i32): boolean {
+function stays(faces: Face[], k: i32, c: i32): bool {
   if (k < 0 || k >= faces.len() || faces[k].shaper.font.glyph(c) == 0) {
     return false;
   }
@@ -359,7 +359,7 @@ pub function (own t: Text) add_scripts(part: string, faces: Face[], face: i32): 
 //
 // `direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or
 // `bidi.AUTO` for the direction of its first strong letter.
-pub struct Options { justify: boolean, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options, direction: i32 }
+pub struct Options { justify: bool, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options, direction: i32 }
 
 // Justified lines with no hyphenation, the costs of Plain TeX, and the
 // direction of the first strong letter.
@@ -388,7 +388,7 @@ struct Levels { of: u8[], starts: i32[], paras: i32[] }
 // `false` when a text with the bytes `b` has no character from right to
 // left and no character that sets a direction. Each such character is
 // U+0590 or after it.
-function may_turn(b: [u8]): boolean {
+function may_turn(b: [u8]): bool {
   for i in 0..b.len() {
     if (b[i] >= 0xd6u8) {
       return true;
@@ -439,7 +439,7 @@ function paragraph_end(cls: i32[], a: i32): i32 {
 }
 
 // `true` when no level of `lv` is more than 0.
-function flat(lv: i32[]): boolean {
+function flat(lv: i32[]): bool {
   for v in lv {
     if (v > 0) {
       return false;
@@ -748,7 +748,7 @@ struct Work { shaped: Shaped, words: Words, ids: i32[] }
 // after the space is not a combining mark. Only a character of a block with
 // no such mark permits it.
 @inline
-function divides(b: [u8], i: i32): boolean {
+function divides(b: [u8], i: i32): bool {
   if (b[i] != 32u8 || i + 1 >= b.len()) {
     return false;
   }
@@ -776,7 +776,7 @@ function word_slot(w: Words, id: i32, b: [u8], a: i32, z: i32): i32 {
 }
 
 // Whether the entry `e` is for the bytes of `b` from `a` to `z` and `id`.
-function is_entry(w: Words, e: i32, id: i32, b: [u8], a: i32, z: i32): boolean {
+function is_entry(w: Words, e: i32, id: i32, b: [u8], a: i32, z: i32): bool {
   let first = before(w, e, 1);
   if (w.entries[3 * e] != id || w.entries[3 * e + 1] - first != z - a) {
     return false;
@@ -947,7 +947,7 @@ function char_at(b: [u8], i: i32): i32 {
 }
 
 // `true` for a character of a word: a letter or a mark.
-function is_word(cp: i32): boolean {
+function is_word(cp: i32): bool {
   if (cp < 128) {
     return (cp | 32) >= 97 && (cp | 32) <= 122;
   }
@@ -1002,7 +1002,7 @@ function places(text: string, patterns: Option[hyphen.Patterns]): i32[] {
 }
 
 // `true` when a part of `t` is a part in which no line ends.
-function has_whole(t: Text): boolean {
+function has_whole(t: Text): bool {
   for w in t.whole {
     if (w) {
       return true;
@@ -1014,7 +1014,7 @@ function has_whole(t: Text): boolean {
 // `true` when no line can end at the byte `at` of `t`, which is in the
 // part `k`: the part `k` is a part in which no line ends, and so is the
 // part of the character before `at`.
-function in_whole(t: Text, k: i32, at: i32): boolean {
+function in_whole(t: Text, k: i32, at: i32): bool {
   if (k >= t.ends.len() || !t.whole[k]) {
     return false;
   }
@@ -1116,7 +1116,7 @@ struct Parts { kind: u8[], width: i32[], stretch: i32[], shrink: i32[], first: i
 
 // What the items need of the faces and of the options. `marks` has the
 // glyph of the hyphen of each face, or 0, and `mark_widths` has its width.
-struct Setup { justify: boolean, hyphen_cost: i32, explicit_hyphen_cost: i32, sizes: i32[], marks: i32[], mark_widths: i32[] }
+struct Setup { justify: bool, hyphen_cost: i32, explicit_hyphen_cost: i32, sizes: i32[], marks: i32[], mark_widths: i32[] }
 
 function no_parts(): Parts {
   return Parts { kind: [], width: [], stretch: [], shrink: [], first: [], last: [], from: [], to: [], mark: [], at: 0, g: 0 };
@@ -1235,14 +1235,14 @@ function with_break(own p: Parts, c: Setup, face: i32, ends: i32, last: i32, to:
 
 // `true` when `p` has no item after the start of the paragraph or after
 // the last place where a line must end.
-function at_line_start(p: Parts): boolean {
+function at_line_start(p: Parts): bool {
   let n = p.kind.len();
   return n == 0 || p.kind[n - 1] == paragraph.PENALTY && p.stretch[n - 1] == -paragraph.INFINITE;
 }
 
 // `p` with the text up to the byte `cur`, where a line can end or, with
 // `forced`, must end.
-function with_place(own p: Parts, s: Shaped, c: Setup, b: [u8], cur: i32, forced: boolean): Parts {
+function with_place(own p: Parts, s: Shaped, c: Setup, b: [u8], cur: i32, forced: bool): Parts {
   let from = p.at;
   let end = content_end(b, from, cur);
   if (end == from && !forced && at_line_start(p)) {
@@ -1324,7 +1324,7 @@ function setup_of(faces: Face[], o: Options): Setup {
 // box of the text, in order.
 pub struct Prepared {
   text: Text,
-  justify: boolean,
+  justify: bool,
   breaks: paragraph.Options,
   face: i32[],
   glyph: i32[],
@@ -1440,7 +1440,7 @@ TeX gives a line that is too wide when its two passes find no set of lines, unle
 //
 // `first`, `last` and `ratio` are for `glyphs`: the items of the line, and
 // how its spaces change.
-pub struct Line { from: i32, to: i32, hyphen: boolean, width: i32, ascent: i32, descent: i32, rtl: boolean, first: i32, last: i32, ratio: f64 }
+pub struct Line { from: i32, to: i32, hyphen: bool, width: i32, ascent: i32, descent: i32, rtl: bool, first: i32, last: i32, ratio: f64 }
 
 function rounded(v: f64): i64 {
   return if (v >= 0.0) { (v + 0.5) as i64 } else { -((0.5 - v) as i64) };
@@ -1709,7 +1709,7 @@ function order_of(p: Prepared, l: Line, levels: i32[]): i32[] {
 
 // `g` with the glyphs from `a` to `b`, whose piece starts at `x`. With
 // `turned`, the glyphs go from right to left.
-function with_run(own g: Glyphs, p: Prepared, a: i32, b: i32, x: i64, turned: boolean): Glyphs {
+function with_run(own g: Glyphs, p: Prepared, a: i32, b: i32, x: i64, turned: bool): Glyphs {
   for k in 0..b - a {
     let j = if (turned) { b - 1 - k } else { a + k };
     let before = if (turned) { p.pen[b] - p.pen[j + 1] } else { p.pen[j] - p.pen[a] };

@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -71,7 +71,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 // A android.location.LocationManager.
 pub struct LocationManager { ref: usize }
 
-pub function (x: LocationManager) is_null(): boolean {
+pub function (x: LocationManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -146,7 +146,7 @@ pub function (c: LocationManagerClass) request_location_updates(e: jni.Env, self
 // A android.location.LocationListener.
 pub struct LocationListener { ref: usize }
 
-pub function (x: LocationListener) is_null(): boolean {
+pub function (x: LocationListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -176,7 +176,7 @@ pub function (c: LocationListenerClass) release(e: jni.Env): void {
 // A android.location.Location.
 pub struct Location { ref: usize }
 
-pub function (x: Location) is_null(): boolean {
+pub function (x: Location) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -284,7 +284,7 @@ pub function (c: LocationClass) get_time(e: jni.Env, self: Location): Result[i64
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -326,7 +326,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

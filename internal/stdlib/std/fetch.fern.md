@@ -52,19 +52,19 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<17 pub function idle(): Idle>>
 
-<<18 function __has_fd(marks: u8[], fd: i32): boolean>>
+<<18 function __has_fd(marks: u8[], fd: i32): bool>>
 
-<<19 pub function (p: Idle) armed(fd: i32): boolean>>
+<<19 pub function (p: Idle) armed(fd: i32): bool>>
 
 <<20 pub struct Shared>>
 
-<<21 pub function (sh: Shared) quiet(): boolean>>
+<<21 pub function (sh: Shared) quiet(): bool>>
 
 <<22 pub function (sh: Shared) unwatched(): i32[]>>
 
 <<23 function __driven_kernel(sh: Shared, at: i32, d: Driven, bytes: u8[]): Option[i32]>>
 
-<<24 pub function (sh: Shared) event(fd: i32, readable: boolean): Option[i32]>>
+<<24 pub function (sh: Shared) event(fd: i32, readable: bool): Option[i32]>>
 
 <<25 function __driven_read_failed(sh: Shared, at: i32, d: Driven, e: net.NetError): Option[i32]>>
 
@@ -76,7 +76,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<29 struct __Place>>
 
-<<30 function __place_of(t: __Target, guard: boolean, roots: Option[verify.Roots]): __Place>>
+<<30 function __place_of(t: __Target, guard: bool, roots: Option[verify.Roots]): __Place>>
 
 <<31 pub struct Lookup>>
 
@@ -116,7 +116,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<48 struct __Conn>>
 
-<<49 function __has_tls(conn: __Conn): boolean>>
+<<49 function __has_tls(conn: __Conn): bool>>
 
 <<50 enum __Record>>
 
@@ -128,7 +128,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<54 struct __Read>>
 
-<<55 function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: boolean): boolean>>
+<<55 function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: bool): bool>>
 
 <<56 function __codings(h: HeaderMap): string[]>>
 
@@ -372,7 +372,7 @@ pub function timeouts(): Timeouts {
 
 ```fern
 <<9 pub struct Request>>=
-pub struct Request { method: string, url: string, headers: HeaderMap, body: Body, timeouts: Timeouts, limits: http.HttpLimits, redirects: i32, decoding: Decoding, ktls: boolean, http1: boolean }
+pub struct Request { method: string, url: string, headers: HeaderMap, body: Body, timeouts: Timeouts, limits: http.HttpLimits, redirects: i32, decoding: Decoding, ktls: bool, http1: bool }
 
 pub struct Decoding { depth: i32, ratio: i32 }
 
@@ -449,7 +449,7 @@ pub function (r: HttpResponse) ok_or_status(): Result[HttpResponse, i32] {
 
 ```fern
 <<11 struct __Target>>=
-struct __Target { host: string, port: i32, target: string, host_field: string, proxy_auth: string, direct: boolean, origin: string, authority: string, tls: boolean }
+struct __Target { host: string, port: i32, target: string, host_field: string, proxy_auth: string, direct: bool, origin: string, authority: string, tls: bool }
 ```
 
 ### `12 function __target_of(raw: string, policy: Policy): Result[__Target, FetchError]`
@@ -503,7 +503,7 @@ function __http_url_checked(raw: string, u: url.Url): Result[url.Url, FetchError
   return Ok(u);
 }
 
-function __ambiguous_ipv4(host: string): boolean {
+function __ambiguous_ipv4(host: string): bool {
   if (host.contains(":")) {
     return false;
   }
@@ -555,7 +555,7 @@ function __request_ok(req: Request): Result[void, FetchError] {
 // __Upload is the body of a request that comes from a file, and how much of
 // it was sent. `file` is None for a body that is in memory. `open` holds
 // until the end of the body is sent.
-struct __Upload { file: Option[http.FileBody], next: i32, left: i64, open: boolean }
+struct __Upload { file: Option[http.FileBody], next: i32, left: i64, open: bool }
 
 function __no_upload(): __Upload {
   return __Upload { file: None, next: 0, left: 0 as i64, open: false };
@@ -601,7 +601,7 @@ function __in_time[T: Transport](tr: T, req: Request, started: i64): Result[void
   return Ok(());
 }
 
-function __host_field(host: string, port: i32, tls: boolean): string {
+function __host_field(host: string, port: i32, tls: bool): string {
   let h = host;
   if (h.contains(":")) {
     h = "[" + h + "]";
@@ -688,7 +688,7 @@ function __sent_fields(req: Request, t: __Target, body_len: i64): HeaderMap {
   return out;
 }
 
-function __sent(h: HeaderMap, i: i32): boolean {
+function __sent(h: HeaderMap, i: i32): bool {
   let name = h.names[i];
   if (http.hop_by_hop(name) || http.connection_names(h, name)) {
     return false;
@@ -703,15 +703,15 @@ function __sent(h: HeaderMap, i: i32): boolean {
   return true;
 }
 
-function __carries_length(req: Request, body_len: i64): boolean {
+function __carries_length(req: Request, body_len: i64): bool {
   return body_len > 0 as i64 || req.method == "POST" || req.method == "PUT" || req.method == "PATCH";
 }
 
-function __sends_proxy_auth(req: Request, t: __Target): boolean {
+function __sends_proxy_auth(req: Request, t: __Target): bool {
   return t.proxy_auth.len() > 0 && !t.tls && !__holds(req.headers.names, "proxy-authorization");
 }
 
-function __asks_codings(req: Request): boolean {
+function __asks_codings(req: Request): bool {
   return req.decoding.depth > 0 && !__holds(req.headers.names, "accept-encoding");
 }
 ```
@@ -724,7 +724,7 @@ pub trait Transport {
   function (self: Self) now(): time.Instant;
   function (self: Self) wall(): time.Timestamp;
   function (self: Self) random_bytes(n: i32): u8[];
-  function (self: Self) lookup(host: string, checked: boolean): Result[Lookup, dns.DnsError];
+  function (self: Self) lookup(host: string, checked: bool): Result[Lookup, dns.DnsError];
   function (self: Self) connect(addrs: net.IpAddr[], port: i32, timeout: time.Duration): Result[i32, net.NetError];
   function (self: Self) write(conn: i32, data: u8[]): i32;
   function (self: Self) read(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError];
@@ -815,11 +815,11 @@ pub function (p: Idle) read_interest(fd: i32): i32 {
 }
 ```
 
-### `18 function __has_fd(marks: u8[], fd: i32): boolean`
+### `18 function __has_fd(marks: u8[], fd: i32): bool`
 
 ```fern
-<<18 function __has_fd(marks: u8[], fd: i32): boolean>>=
-function __has_fd(marks: u8[], fd: i32): boolean {
+<<18 function __has_fd(marks: u8[], fd: i32): bool>>=
+function __has_fd(marks: u8[], fd: i32): bool {
   return fd >= 0 && fd < marks.len() && marks[fd] != 0;
 }
 
@@ -874,11 +874,11 @@ function __drop_sock(c: Cell[Option[Socket][]], fd: i32): i32 {
 }
 ```
 
-### `19 pub function (p: Idle) armed(fd: i32): boolean`
+### `19 pub function (p: Idle) armed(fd: i32): bool`
 
 ```fern
-<<19 pub function (p: Idle) armed(fd: i32): boolean>>=
-pub function (p: Idle) armed(fd: i32): boolean {
+<<19 pub function (p: Idle) armed(fd: i32): bool>>=
+pub function (p: Idle) armed(fd: i32): bool {
   match (p.armed) {
     Some(c) => {
       return __has_fd(c.get(), fd);
@@ -929,7 +929,7 @@ pub function shared_of(pool: Idle): Shared {
 <<20 pub struct Shared>>=
 pub struct Shared { rows: Cell[Driven[]], mail: Cell[Mail[]], next: Cell[i32], dialing: Cell[string[]], socks: Cell[Option[Socket][]] }
 
-pub struct Driven { key: string, fd: i32, tls: client.Session, h2: h2.Conn, out: u8[], wire: u8[], streams: i32, since: time.Instant, watched: boolean, writing: boolean }
+pub struct Driven { key: string, fd: i32, tls: client.Session, h2: h2.Conn, out: u8[], wire: u8[], streams: i32, since: time.Instant, watched: bool, writing: bool }
 
 // The name of a slot that a task waits on. The number is below 0, so a set
 // of descriptors that `async.wait_any` takes can hold it.
@@ -944,15 +944,15 @@ pub const MAIL_INTEREST: i32 = 4;
 pub const SHARED_STREAMS: i32 = 100;
 ```
 
-### `21 pub function (sh: Shared) quiet(): boolean`
+### `21 pub function (sh: Shared) quiet(): bool`
 
 ```fern
-<<21 pub function (sh: Shared) quiet(): boolean>>=
-pub function (sh: Shared) quiet(): boolean {
+<<21 pub function (sh: Shared) quiet(): bool>>=
+pub function (sh: Shared) quiet(): bool {
   return sh.rows.get().len() == 0 && sh.mail.get().len() == 0 && sh.dialing.get().len() == 0;
 }
 
-pub function (sh: Shared) owns(fd: i32): boolean {
+pub function (sh: Shared) owns(fd: i32): bool {
   return __driven_at(sh.rows.get(), fd) >= 0;
 }
 
@@ -994,7 +994,7 @@ function (sh: Shared) next_mail(): MailId {
   return MailId { number: 0 - n };
 }
 
-pub function (sh: Shared) dialing(key: string): boolean {
+pub function (sh: Shared) dialing(key: string): bool {
   for k in sh.dialing.get() {
     if (k == key) {
       return false;
@@ -1203,10 +1203,10 @@ function __sealed(d: Driven): Driven {
 }
 ```
 
-### `24 pub function (sh: Shared) event(fd: i32, readable: boolean): Option[i32]`
+### `24 pub function (sh: Shared) event(fd: i32, readable: bool): Option[i32]`
 
 ```fern
-<<24 pub function (sh: Shared) event(fd: i32, readable: boolean): Option[i32]>>=
+<<24 pub function (sh: Shared) event(fd: i32, readable: bool): Option[i32]>>=
 function __write_rest(sh: Shared, fd: i32, data: u8[]): Result[u8[], net.NetError] {
   match (__sock_at(sh.socks, fd)) {
     Some(sock) => {
@@ -1227,7 +1227,7 @@ function __read_up_to(sh: Shared, fd: i32, max: i32): Result[u8[], net.NetError]
   return Err(net.Other(9));
 }
 
-pub function (sh: Shared) event(fd: i32, readable: boolean): Option[i32] {
+pub function (sh: Shared) event(fd: i32, readable: bool): Option[i32] {
   if (!readable) {
     return None;
   }
@@ -1339,7 +1339,7 @@ function __mail_deliver(sh: Shared, fd: i32, stream: h2.StreamId, answer: Result
   let mail = sh.mail.get();
   let i = 0;
   while (i < mail.len()) {
-    if (mail[i].fd == fd && mail[i].stream.is_some_and((s: h2.StreamId): boolean => s.number == stream.number)) {
+    if (mail[i].fd == fd && mail[i].stream.is_some_and((s: h2.StreamId): bool => s.number == stream.number)) {
       sh.mail.set(mail.with(i, Mail { ...mail[i], answer: Some(answer) }));
       return 1;
     }
@@ -1427,14 +1427,14 @@ pub function close_idle[T: Transport](tr: T): void {
 
 ```fern
 <<29 struct __Place>>=
-struct __Place { guard: boolean, host: string, port: i32, tls: string }
+struct __Place { guard: bool, host: string, port: i32, tls: string }
 ```
 
-### `30 function __place_of(t: __Target, guard: boolean, roots: Option[verify.Roots]): __Place`
+### `30 function __place_of(t: __Target, guard: bool, roots: Option[verify.Roots]): __Place`
 
 ```fern
-<<30 function __place_of(t: __Target, guard: boolean, roots: Option[verify.Roots]): __Place>>=
-function __place_of(t: __Target, guard: boolean, roots: Option[verify.Roots]): __Place {
+<<30 function __place_of(t: __Target, guard: bool, roots: Option[verify.Roots]): __Place>>=
+function __place_of(t: __Target, guard: bool, roots: Option[verify.Roots]): __Place {
   let tls = "";
   if (t.tls) {
     tls = t.authority + " " + __roots_key(roots);
@@ -1442,7 +1442,7 @@ function __place_of(t: __Target, guard: boolean, roots: Option[verify.Roots]): _
   return __Place { guard: guard, host: t.host, port: t.port, tls: tls };
 }
 
-function __place_eq(a: __Place, b: __Place): boolean {
+function __place_eq(a: __Place, b: __Place): bool {
   return a.port == b.port && a.guard == b.guard && a.host == b.host && a.tls == b.tls;
 }
 
@@ -1668,7 +1668,7 @@ function __forget_h3(p: Idle, host: string, port: i32): void {
 // alternative's UDP port, 0 when the value names none this client can use.
 // `max_age` is how long the alternative holds. `clear` says the origin
 // withdraws every alternative it named before.
-pub struct AltSvc { h3_port: i32, max_age: time.Duration, clear: boolean }
+pub struct AltSvc { h3_port: i32, max_age: time.Duration, clear: bool }
 
 // alt_svc reads an Alt-Svc field value (RFC 7838 section 3) sent by the
 // origin at `host`. The first `h3` alternative on the origin's own host
@@ -1816,7 +1816,7 @@ impl Transport for Sockets {
   function (self: Sockets) random_bytes(n: i32): u8[] {
     return random_bytes(n);
   }
-  function (self: Sockets) lookup(host: string, checked: boolean): Result[Lookup, dns.DnsError] {
+  function (self: Sockets) lookup(host: string, checked: bool): Result[Lookup, dns.DnsError] {
     let none: net.IpAddr[] = [];
     let names = self.pool.names;
     if (!checked) {
@@ -2031,7 +2031,7 @@ function __proxies(): ProxyEnv {
 
 ```fern
 <<36 pub struct Policy>>=
-pub struct Policy { public_only: boolean, proxies: ProxyEnv, roots: Option[verify.Roots], jar: Option[cookie.Jar], allow: Option[Allow] }
+pub struct Policy { public_only: bool, proxies: ProxyEnv, roots: Option[verify.Roots], jar: Option[cookie.Jar], allow: Option[Allow] }
 ```
 
 ### `37 pub function public_policy(): Policy`
@@ -2068,7 +2068,7 @@ impl error.Error for AllowError {}
 
 impl cmp.Display for AllowError {}
 
-struct __AllowRule { host: string, sub: boolean, port: i32 }
+struct __AllowRule { host: string, sub: bool, port: i32 }
 ```
 
 ### `39 pub function allow(entries: string[]): Result[Allow, AllowError]`
@@ -2113,7 +2113,7 @@ function __allow_rule(e: string): Option[__AllowRule] {
   return None;
 }
 
-function __allow_host(named: string, bracketed: boolean, port: i32): Option[__AllowRule] {
+function __allow_host(named: string, bracketed: bool, port: i32): Option[__AllowRule] {
   let host = named;
   let sub = !bracketed && host.starts_with("*.");
   if (sub) {
@@ -2332,7 +2332,7 @@ function __open_dialled[T: Transport](tr: T, req: Request, t: __Target, started:
   }
 }
 
-function __open_attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64, guard: boolean, roots: Option[verify.Roots], reuse: boolean): Result[Reply, FetchError] {
+function __open_attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64, guard: bool, roots: Option[verify.Roots], reuse: bool): Result[Reply, FetchError] {
   let place = __place_of(t, guard, roots);
   let conn = __no_conn();
   if (reuse && http.method_idempotent(req.method)) {
@@ -2382,7 +2382,7 @@ function __open_h2[T: Transport](tr: T, req: Request, t: __Target, started: i64,
 
 // What the events of a stream gave: the head of the response, the pieces of
 // its body that the caller did not take, and whether the body ended.
-struct __H2Got { head: Option[HttpResponse], pieces: u8[][], ended: boolean }
+struct __H2Got { head: Option[HttpResponse], pieces: u8[][], ended: bool }
 
 function __h2_sorted(events: h2.Event[], stream: h2.StreamId, got: __H2Got): Result[__H2Got, FetchError] {
   let head = got.head;
@@ -2450,7 +2450,7 @@ function __h2_headed[T: Transport](tr: T, req: Request, started: i64, call: __H2
 
 // The stream of a response over HTTP/2 whose body the caller reads. `keep`
 // is false when the answer came before the end of the body of the request.
-struct __H2Flow { line: Cell[__Line], h2: Cell[Option[h2.Conn]], stream: h2.StreamId, pieces: Cell[u8[][]], ended: Cell[boolean], done: Cell[boolean], keep: boolean, place: __Place, timeouts: Timeouts, started: i64 }
+struct __H2Flow { line: Cell[__Line], h2: Cell[Option[h2.Conn]], stream: h2.StreamId, pieces: Cell[u8[][]], ended: Cell[bool], done: Cell[bool], keep: bool, place: __Place, timeouts: Timeouts, started: i64 }
 
 function __h2_reply[T: Transport](tr: T, t: __Target, req: Request, started: i64, place: __Place, headed: __H2Headed, stream: h2.StreamId): Reply {
   let none: u8[][] = [];
@@ -2487,7 +2487,7 @@ function __h2_conn(f: __H2Flow): __Conn {
 
 // Ends the body: the connection goes to the idle set when `keep` is true
 // and it can take another stream, and closes if not.
-function __h2_end[T: Transport](tr: T, f: __H2Flow, keep: boolean): void {
+function __h2_end[T: Transport](tr: T, f: __H2Flow, keep: bool): void {
   if (f.done.get()) {
     return;
   }
@@ -2555,7 +2555,7 @@ function __h2_step[T: Transport](tr: T, f: __H2Flow): Result[Option[u8[]], Fetch
 }
 
 // An HTTP/1.x connection as a cell can hold it.
-struct __Line { fd: i32, tls: Option[client.Session], closed: boolean, heard: HeaderMap }
+struct __Line { fd: i32, tls: Option[client.Session], closed: bool, heard: HeaderMap }
 
 function __line_of(conn: __Conn): __Line {
   return __Line { fd: conn.fd, tls: conn.tls, closed: conn.closed, heard: conn.heard };
@@ -2566,7 +2566,7 @@ function __conn_of(f: __Flow): __Conn {
   return __Conn { ...__no_conn(), fd: l.fd, tls: l.tls, closed: l.closed, heard: l.heard };
 }
 
-struct __Flow { line: Cell[__Line], pending: Cell[u8[]], left: Cell[i64], chunks: Cell[http.ChunkDecoder], kind: http.ResponseBody, done: Cell[boolean], keep: boolean, place: __Place, timeouts: Timeouts, started: i64 }
+struct __Flow { line: Cell[__Line], pending: Cell[u8[]], left: Cell[i64], chunks: Cell[http.ChunkDecoder], kind: http.ResponseBody, done: Cell[bool], keep: bool, place: __Place, timeouts: Timeouts, started: i64 }
 
 function __open_head[T: Transport](tr: T, conn: __Conn, req: Request, t: __Target, started: i64, place: __Place): Result[Reply, FetchError] {
   let buf: u8[] = [];
@@ -2631,7 +2631,7 @@ function __reply_of[T: Transport](tr: T, conn: __Conn, head: http.HttpResponseHe
   return Reply { status: head.status, headers: http.end_to_end(head.headers), pull: (): Result[Option[u8[]], FetchError] => __flow_next(tr, f), shut: (): void => __flow_end(tr, f, false) };
 }
 
-function __no_body(kind: http.ResponseBody): boolean {
+function __no_body(kind: http.ResponseBody): bool {
   match (kind) {
     BodyNone => {
       return true;
@@ -2647,7 +2647,7 @@ function __no_body(kind: http.ResponseBody): boolean {
 
 // Ends the body: the connection goes to the idle set when `keep` is true,
 // and closes if not.
-function __flow_end[T: Transport](tr: T, f: __Flow, keep: boolean): void {
+function __flow_end[T: Transport](tr: T, f: __Flow, keep: bool): void {
   if (f.done.get()) {
     return;
   }
@@ -2799,7 +2799,7 @@ function __stored[T: Transport](tr: T, jar: Option[cookie.Jar], request_url: str
   }
 }
 
-function __redirects(status: i32): boolean {
+function __redirects(status: i32): bool {
   return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 }
 
@@ -2833,7 +2833,7 @@ function __next_hop(cur: Request, resp: HttpResponse): Result[Request, FetchErro
   return Ok(next);
 }
 
-function __rewrites_to_get(status: i32, method: string): boolean {
+function __rewrites_to_get(status: i32, method: string): bool {
   if (status == 303) {
     return method != "HEAD";
   }
@@ -2852,7 +2852,7 @@ function __without(h: HeaderMap, names: string[]): HeaderMap {
   return out;
 }
 
-function __holds(names: string[], name: string): boolean {
+function __holds(names: string[], name: string): bool {
   for n in names {
     if (n.eq_ignore_ascii_case(name)) {
       return true;
@@ -2861,7 +2861,7 @@ function __holds(names: string[], name: string): boolean {
   return false;
 }
 
-function __same_origin(a: string, b: string): boolean {
+function __same_origin(a: string, b: string): bool {
   let ua = url.Url { scheme: "", host: "", port: 0, path: "", query: "", fragment: "" };
   let ub = ua;
   match (url.parse(a)) {
@@ -2952,7 +2952,7 @@ function __origin_checked[T: Transport](tr: T, t: __Target, policy: Policy): Res
   return Ok(());
 }
 
-function __reset(e: FetchError): boolean {
+function __reset(e: FetchError): bool {
   match (e) {
     Io(n) => {
       return n.eq(net.ConnectionReset) || n.eq(net.ConnectionAborted) || n.eq(net.Other(errno.EPIPE));
@@ -2963,7 +2963,7 @@ function __reset(e: FetchError): boolean {
   }
 }
 
-function __attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64, guard: boolean, roots: Option[verify.Roots], reuse: boolean): Result[HttpResponse, FetchError] {
+function __attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64, guard: bool, roots: Option[verify.Roots], reuse: bool): Result[HttpResponse, FetchError] {
   let place = __place_of(t, guard, roots);
   if (!req.http1) {
     if let Some(r) = __over_h3(tr, req, t, started, place, guard, roots, reuse) {
@@ -2990,7 +2990,7 @@ function __attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64,
 
 // A body from a file has a connection of its own: the task feeds the pieces,
 // and a shared connection takes a whole body from its loop.
-function __shares(req: Request, t: __Target): boolean {
+function __shares(req: Request, t: __Target): bool {
   return t.tls && async.in_task() && !__from_file(req) && !req.http1;
 }
 
@@ -3017,7 +3017,7 @@ function __take_idle_for[T: Transport](tr: T, place: __Place, req: Request): __C
 
 // The newest row of `rows` for `place` that is an HTTP/2 connection, or
 // that is not one, as `h2` says. -1 when there is none.
-function __kept_at(rows: Kept[], place: __Place, h2: boolean): i32 {
+function __kept_at(rows: Kept[], place: __Place, h2: bool): i32 {
   let pick = rows.len() - 1;
   while (pick >= 0) {
     if (__place_eq(rows[pick].place, place) && rows[pick].h2.is_some() == h2) {
@@ -3028,7 +3028,7 @@ function __kept_at(rows: Kept[], place: __Place, h2: boolean): i32 {
   return -1;
 }
 
-function __from_file(req: Request): boolean {
+function __from_file(req: Request): bool {
   match (req.body) {
     BodyFile(path) => {
       return true;
@@ -3049,7 +3049,7 @@ function __attempt_opened[T: Transport](tr: T, req: Request, t: __Target, starte
   return __attempt_h1(tr, req, t, started, place, conn);
 }
 
-function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, guard: boolean, roots: Option[verify.Roots], sh: Shared): Result[HttpResponse, FetchError] {
+function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, guard: bool, roots: Option[verify.Roots], sh: Shared): Result[HttpResponse, FetchError] {
   let fd = -1;
   match (__shared_socket(tr, req, t, started, __place_key(place), guard, roots, sh)?) {
     OnLoop(socket) => {
@@ -3078,7 +3078,7 @@ enum __SharedPick { OnLoop(i32), OnTask(__Conn) }
 
 ```fern
 <<45 function __shared_socket[T: Transport](tr: T, req: Request, t: __Target, started: i64, key: string, guard: ...>>=
-function __shared_socket[T: Transport](tr: T, req: Request, t: __Target, started: i64, key: string, guard: boolean, roots: Option[verify.Roots], sh: Shared): Result[__SharedPick, FetchError] {
+function __shared_socket[T: Transport](tr: T, req: Request, t: __Target, started: i64, key: string, guard: bool, roots: Option[verify.Roots], sh: Shared): Result[__SharedPick, FetchError] {
   while (true) {
     if let Some(fd) = sh.pick(key) {
       return Ok(OnLoop(fd));
@@ -3242,7 +3242,7 @@ function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.
 
 // The stream takes a piece when it holds less than one. When the window of
 // the server is shut, the caller reads, and waits for it to open.
-function __h2_feeds(call: __H2Call, stream: h2.StreamId): boolean {
+function __h2_feeds(call: __H2Call, stream: h2.StreamId): bool {
   return call.up.open && call.h2.producing(stream) && call.h2.pending(stream) < 65536;
 }
 
@@ -3342,7 +3342,7 @@ function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[Htt
 
 // __over_h3 is the request over HTTP/3 when the origin itself, reached
 // directly over TLS, offers it and a QUIC connection could be made.
-function __over_h3[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, guard: boolean, roots: Option[verify.Roots], reuse: boolean): Option[Result[HttpResponse, FetchError]] {
+function __over_h3[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, guard: bool, roots: Option[verify.Roots], reuse: bool): Option[Result[HttpResponse, FetchError]] {
   if (!t.tls || !t.direct) {
     return None;
   }
@@ -3356,7 +3356,7 @@ function __over_h3[T: Transport](tr: T, req: Request, t: __Target, started: i64,
 // __attempt_h3 is the request over HTTP/3 to the origin's alternative on UDP
 // `port`. None says no QUIC connection could be made: the alternative is
 // forgotten and the request goes over TCP (RFC 9114 section 3.1).
-function __attempt_h3[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, guard: boolean, roots: Option[verify.Roots], port: i32, reuse: boolean): Option[Result[HttpResponse, FetchError]] {
+function __attempt_h3[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, guard: bool, roots: Option[verify.Roots], port: i32, reuse: bool): Option[Result[HttpResponse, FetchError]] {
   let at = __Place { ...place, port: port, tls: place.tls + " h3" };
   let conn = __no_conn();
   if (reuse && http.method_idempotent(req.method)) {
@@ -3379,7 +3379,7 @@ function __attempt_h3[T: Transport](tr: T, req: Request, t: __Target, started: i
   return Some(__attempt_h3_opened(tr, req, t, started, at, conn));
 }
 
-function __cancelled(e: FetchError): boolean {
+function __cancelled(e: FetchError): bool {
   match (e) {
     FetchError.Cancelled => {
       return true;
@@ -3412,7 +3412,7 @@ function __take_h3[T: Transport](tr: T, at: __Place): __Conn {
   return __Conn { ...conn, h3: Some(h) };
 }
 
-function __h3_due(h: h3q.Conn, now: time.Instant): boolean {
+function __h3_due(h: h3q.Conn, now: time.Instant): bool {
   let Some(at) = h.deadline() else {
     return false;
   };
@@ -3423,7 +3423,7 @@ function __h3_due(h: h3q.Conn, now: time.Instant): boolean {
 // answered last first. Each attempt has an equal share of the time left.
 // A request goes in 0-RTT only to an address known to answer, because a
 // dead address gives no handshake to fall back from.
-function __connect_h3[T: Transport](tr: T, t: __Target, req: Request, guard: boolean, roots: Option[verify.Roots], port: i32, ticket: Option[quic.Ticket]): Result[__Conn, FetchError] {
+function __connect_h3[T: Transport](tr: T, t: __Target, req: Request, guard: bool, roots: Option[verify.Roots], port: i32, ticket: Option[quic.Ticket]): Result[__Conn, FetchError] {
   let deadline = time.instant_nanos(tr.now()) + __connect_bound(req.timeouts).as_nanos();
   let answered = __answered_addr(tr.idle(), t.origin, t.port);
   let addrs = __answered_first(__resolve(tr, t.host, guard)?, answered);
@@ -3452,7 +3452,7 @@ function __connect_h3[T: Transport](tr: T, t: __Target, req: Request, guard: boo
   return Err(last);
 }
 
-function __h3_dialled[T: Transport](tr: T, addr: net.IpAddr, port: i32, cfg: quic.Config, early: boolean, deadline: i64): Result[__Conn, FetchError] {
+function __h3_dialled[T: Transport](tr: T, addr: net.IpAddr, port: i32, cfg: quic.Config, early: bool, deadline: i64): Result[__Conn, FetchError] {
   let fd = 0 - 1;
   match (tr.datagram_open([addr], port)) {
     Ok(opened) => {
@@ -3496,7 +3496,7 @@ function __answered_first(addrs: net.IpAddr[], answered: Option[net.IpAddr]): ne
   return first.concat(rest);
 }
 
-function __same_addr(a: Option[net.IpAddr], b: net.IpAddr): boolean {
+function __same_addr(a: Option[net.IpAddr], b: net.IpAddr): bool {
   let Some(x) = a else {
     return false;
   };
@@ -3515,7 +3515,7 @@ function __h3_config(t: __Target, roots: Option[verify.Roots], ticket: Option[qu
 
 // __h3_handshake returns once the handshake ends, or at once when the
 // request may go in 0-RTT (`early`).
-function __h3_handshake[T: Transport](tr: T, fd: i32, cfg: quic.Config, early: boolean, deadline: i64): Result[h3q.Conn, FetchError] {
+function __h3_handshake[T: Transport](tr: T, fd: i32, cfg: quic.Config, early: bool, deadline: i64): Result[h3q.Conn, FetchError] {
   let h = h3q.client(__quic_started(tr, cfg)?, h3.config());
   if (early && h.early()) {
     return Ok(h);
@@ -3563,7 +3563,7 @@ function __h3_flush[T: Transport](tr: T, fd: i32, h: h3q.Conn): h3q.Conn {
 // __h3_pump waits up to `most` nanoseconds for a datagram, or until the
 // connection's next timer when that comes first, and says whether a
 // datagram arrived.
-function __h3_pump[T: Transport](tr: T, fd: i32, h: h3q.Conn, most: i64): Result[(h3q.Conn, boolean), FetchError] {
+function __h3_pump[T: Transport](tr: T, fd: i32, h: h3q.Conn, most: i64): Result[(h3q.Conn, bool), FetchError] {
   let wait = most;
   if let Some(at) = h.deadline() {
     let left = time.instant_nanos(at) - time.instant_nanos(tr.now());
@@ -3706,7 +3706,7 @@ function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: i64, up: 
 
 // The stream takes a piece when it holds less than one. When the server or
 // the congestion window holds the bytes back, the caller waits for a datagram.
-function __h3_feeds(h: h3q.Conn, id: i64, up: __Upload): boolean {
+function __h3_feeds(h: h3q.Conn, id: i64, up: __Upload): bool {
   return up.open && h.quic().buffered(id) < 65536 as i64;
 }
 
@@ -3788,14 +3788,14 @@ function __h3_closed(h: h3q.Conn, during: string): FetchError {
 <<48 struct __Conn>>=
 // heard is the header block of the last response read on the connection.
 // early is the data that came with the last flight of the TLS handshake.
-struct __Conn { fd: i32, tls: Option[client.Session], closed: boolean, early: u8[], h2: Option[h2.Conn], h3: Option[h3q.Conn], heard: HeaderMap }
+struct __Conn { fd: i32, tls: Option[client.Session], closed: bool, early: u8[], h2: Option[h2.Conn], h3: Option[h3q.Conn], heard: HeaderMap }
 ```
 
-### `49 function __has_tls(conn: __Conn): boolean`
+### `49 function __has_tls(conn: __Conn): bool`
 
 ```fern
-<<49 function __has_tls(conn: __Conn): boolean>>=
-function __has_tls(conn: __Conn): boolean {
+<<49 function __has_tls(conn: __Conn): bool>>=
+function __has_tls(conn: __Conn): bool {
   match (conn.tls) {
     Some(_) => {
       return true;
@@ -3832,7 +3832,7 @@ function __send_framed[T: Transport](tr: T, fd: i32, s: client.Session, output: 
   }
 }
 
-function __connect[T: Transport](tr: T, t: __Target, req: Request, guard: boolean, roots: Option[verify.Roots]): Result[__Conn, FetchError] {
+function __connect[T: Transport](tr: T, t: __Target, req: Request, guard: bool, roots: Option[verify.Roots]): Result[__Conn, FetchError] {
   let timeouts = req.timeouts;
   let begun = time.instant_nanos(tr.now());
   let addrs = __resolve(tr, t.host, guard)?;
@@ -3880,7 +3880,7 @@ function __h2_opened[T: Transport](tr: T, conn: __Conn): Result[__Conn, FetchErr
   }
 }
 
-struct __Shook { session: client.Session, early: u8[], closed: boolean }
+struct __Shook { session: client.Session, early: u8[], closed: bool }
 
 function __secured[T: Transport](tr: T, fd: i32, t: __Target, deadline: i64, roots: Option[verify.Roots], req: Request): Result[__Shook, FetchError] {
   if (!t.direct) {
@@ -3915,7 +3915,7 @@ function __kernel_attach(sock: Socket, s: client.Session): Result[client.Session
   return Ok(s);
 }
 
-function __ktls_asked(req: Request): boolean {
+function __ktls_asked(req: Request): bool {
   return req.ktls || envflag.on("FERN_KTLS");
 }
 ```
@@ -4050,7 +4050,7 @@ function __tunnel_status(head: string): Result[void, FetchError] {
   return Ok(());
 }
 
-function __tls_handshake[T: Transport](tr: T, fd: i32, host: string, deadline: i64, given: Option[verify.Roots], http1: boolean): Result[__Shook, FetchError] {
+function __tls_handshake[T: Transport](tr: T, fd: i32, host: string, deadline: i64, given: Option[verify.Roots], http1: bool): Result[__Shook, FetchError] {
   let roots = __roots(given)?;
   let offered = ["h2", "http/1.1"];
   if (http1) {
@@ -4150,7 +4150,7 @@ function __connect_bound(timeouts: Timeouts): time.Duration {
   return timeouts.connect;
 }
 
-function __resolve[T: Transport](tr: T, host: string, guard: boolean): Result[net.IpAddr[], FetchError] {
+function __resolve[T: Transport](tr: T, host: string, guard: bool): Result[net.IpAddr[], FetchError] {
   match (tr.lookup(host, guard)) {
     Ok(found) => {
       if (guard) {
@@ -4352,14 +4352,14 @@ function __host_late_code(code: wasi_http.ErrorCode): FetchError {
 
 ```fern
 <<54 struct __Read>>=
-struct __Read { response: HttpResponse, keep: boolean, conn: __Conn }
+struct __Read { response: HttpResponse, keep: bool, conn: __Conn }
 ```
 
-### `55 function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: boolean): boolean`
+### `55 function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: bool): bool`
 
 ```fern
-<<55 function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: boolean): boolean>>=
-function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: boolean): boolean {
+<<55 function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: bool): bool>>=
+function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: bool): bool {
   return framed.keep_alive && !eof && from + framed.len == read;
 }
 
@@ -4454,11 +4454,11 @@ function __read_size(held: i32): i32 {
 
 // A TLS stream that ends with no close_notify can be cut by an attacker
 // (RFC 8446 section 6.1), so its end does not complete a response.
-function __cut(conn: __Conn): boolean {
+function __cut(conn: __Conn): bool {
   return __has_tls(conn) && !conn.closed;
 }
 
-function __clean_end(conn: __Conn, eof: boolean): boolean {
+function __clean_end(conn: __Conn, eof: bool): bool {
   return eof && !__cut(conn);
 }
 
@@ -4524,7 +4524,7 @@ function __codings(h: HeaderMap): string[] {
   return out;
 }
 
-function __all_asked(codings: string[]): boolean {
+function __all_asked(codings: string[]): bool {
   for c in codings {
     if (c != "gzip" && c != "x-gzip" && c != "zstd" && c != "br") {
       return false;
@@ -4607,7 +4607,7 @@ function __after_interim(framed: http.HttpResponseFramed, from: i32, limits: htt
   return Ok(next);
 }
 
-function __interim(status: i32): boolean {
+function __interim(status: i32): bool {
   return status >= 100 && status < 200;
 }
 ```
@@ -4849,7 +4849,7 @@ function __proxy_for_url(p: ProxyEnv, u: url.Url): Option[string] {
 
 // A global IPv4 literal cannot match a private or loopback address rule.
 // Name rules need only text; address and CIDR rules may need its value.
-function __global_rule_needs_address(rule: __Rule, port: i32): boolean {
+function __global_rule_needs_address(rule: __Rule, port: i32): bool {
   if (rule.port != 0 && rule.port != port) {
     return false;
   }
@@ -4866,7 +4866,7 @@ function __global_rule_needs_address(rule: __Rule, port: i32): boolean {
   }
 }
 
-function __address_shaped(host: string): boolean {
+function __address_shaped(host: string): bool {
   if (host.len() == 0) {
     return false;
   }
@@ -4874,7 +4874,7 @@ function __address_shaped(host: string): boolean {
   return b >= 48 as u8 && b <= 57 as u8 || host.contains(":");
 }
 
-function __never_proxied(host: string, ip: Option[net.IpAddr]): boolean {
+function __never_proxied(host: string, ip: Option[net.IpAddr]): bool {
   if (host == "localhost" || host.ends_with(".localhost")) {
     return true;
   }
@@ -4988,7 +4988,7 @@ function __block_of(block: string): __Match {
   }
 }
 
-function __no_proxy_matches(rule: __Rule, host: string, port: i32, ip: Option[net.IpAddr]): boolean {
+function __no_proxy_matches(rule: __Rule, host: string, port: i32, ip: Option[net.IpAddr]): bool {
   if (rule.port != 0 && rule.port != port) {
     return false;
   }
@@ -5014,7 +5014,7 @@ function __no_proxy_matches(rule: __Rule, host: string, port: i32, ip: Option[ne
   }
 }
 
-function __under(host: string, name: string): boolean {
+function __under(host: string, name: string): bool {
   let at = host.len() - name.len() - 1;
   return at >= 0 && host[at] == 46 as u8 && host.ends_with(name);
 }
@@ -5077,7 +5077,7 @@ function __rule_port(rest: string): i32 {
   }
 }
 
-function __same_ip(ip: Option[net.IpAddr], a: net.IpAddr): boolean {
+function __same_ip(ip: Option[net.IpAddr], a: net.IpAddr): bool {
   match (ip) {
     Some(h) => {
       return h.eq(a);
@@ -5088,7 +5088,7 @@ function __same_ip(ip: Option[net.IpAddr], a: net.IpAddr): boolean {
   }
 }
 
-function __in_block(ip: Option[net.IpAddr], prefix: u8[], bits: i32): boolean {
+function __in_block(ip: Option[net.IpAddr], prefix: u8[], bits: i32): bool {
   match (ip) {
     Some(a) => {
       return __prefix_matches(a.bytes(), prefix, bits);
@@ -5099,7 +5099,7 @@ function __in_block(ip: Option[net.IpAddr], prefix: u8[], bits: i32): boolean {
   }
 }
 
-function __prefix_matches(ab: u8[], pb: u8[], bits: i32): boolean {
+function __prefix_matches(ab: u8[], pb: u8[], bits: i32): bool {
   if (ab.len() != pb.len()) {
     return false;
   }
@@ -5168,7 +5168,7 @@ function __proxy_read(spec: string): Option[__Proxy] {
   }
 }
 
-function __proxy_named(p: ProxyEnv, spec: string, tls: boolean): Result[__Proxy, FetchError] {
+function __proxy_named(p: ProxyEnv, spec: string, tls: bool): Result[__Proxy, FetchError] {
   let read = p.http;
   let name = "http_proxy";
   if (tls) {

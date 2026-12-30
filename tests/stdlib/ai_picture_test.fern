@@ -413,7 +413,7 @@ function with_exif(jpg: u8[], value: u8): u8[] {
   return jpg.take(2).concat([255u8, 225u8, 0u8, (body.len() + 2) as u8]).concat(body).concat(jpg.drop(2));
 }
 
-function is_red(rgb: [u8], at: i32): boolean {
+function is_red(rgb: [u8], at: i32): bool {
   return rgb[at * 3] > 150u8 && rgb[at * 3 + 1] < 100u8;
 }
 

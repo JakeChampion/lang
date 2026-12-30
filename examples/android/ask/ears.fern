@@ -76,9 +76,9 @@ const HALT: i32 = 2;
 // the model, and `asked` is true while the model works on one. `said` has
 // the text of the parts before that. `ending` is true after the person
 // stopped.
-pub struct State { dir: string, parcel: parcel.Parcel, have: i32, want: i32, wifi: boolean, rate: i32, ear: endpoint.Endpoint, part: i32[], loud_ms: i32, todo: i32[][], asked: boolean, said: string, ending: boolean, model: Option[listener.Listener] }
+pub struct State { dir: string, parcel: parcel.Parcel, have: i32, want: i32, wifi: bool, rate: i32, ear: endpoint.Endpoint, part: i32[], loud_ms: i32, todo: i32[][], asked: bool, said: string, ending: bool, model: Option[listener.Listener] }
 
-pub enum Msg { Download(boolean), Halt }
+pub enum Msg { Download(bool), Halt }
 
 // What the app heard: the words up to now, all the words of the person, or
 // no words.
@@ -98,12 +98,12 @@ pub function start(dir: string, shared: string): State {
 }
 
 // True when the phone has the model.
-pub function (s: State) ready(): boolean {
+pub function (s: State) ready(): bool {
   return s.have == HAVE;
 }
 
 // True from the start of the microphone to the last text.
-pub function (s: State) at_work(): boolean {
+pub function (s: State) at_work(): bool {
   return s.rate > 0 || s.ending;
 }
 
@@ -178,7 +178,7 @@ function heard(own s: State, sys: System): State {
   let (ear, events) = s.ear.feed(samples);
   let part = s.part.concat(samples);
   let at = State { ...s, ear: ear, part: part };
-  if (events.any((e: endpoint.Event): boolean => match (e) {
+  if (events.any((e: endpoint.Event): bool => match (e) {
     endpoint.Started => false,
     _ => true,
   })) {
@@ -229,7 +229,7 @@ function without_model(own s: State): State {
   return State { ...s, model: None };
 }
 
-function moved(own p: parcel.Parcel, sys: System, want: i32, wifi: boolean): parcel.Parcel {
+function moved(own p: parcel.Parcel, sys: System, want: i32, wifi: bool): parcel.Parcel {
   if (want == DOWNLOAD) {
     return p.begin(sys.fetch, sys.files, (name: string): string => parcel.address_of(sys.files, name), wifi);
   }
@@ -252,7 +252,7 @@ function carried(own s: State, sys: System): State {
 // Does the next step of the download, of the microphone and of the model.
 // With `stay`, the worker of the model stays after the last text, for a
 // conversation by voice. If not, its memory goes back to the system.
-pub function step(own s: State, sys: System, stay: boolean): (State, Option[Said]) {
+pub function step(own s: State, sys: System, stay: bool): (State, Option[Said]) {
   let at = carried(s, sys);
   if (!stay && !at.at_work() && at.model.is_some()) {
     at = without_model(at);

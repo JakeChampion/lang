@@ -30,7 +30,7 @@ function apart(got: [f32], want: [f32]): f32 {
   return most;
 }
 
-function near(got: [f32], want: [f32]): boolean {
+function near(got: [f32], want: [f32]): bool {
   let off = apart(got, want);
   return off >= 0.0f32 && off < 0.00005f32;
 }
@@ -165,7 +165,7 @@ function test_view(): test.TestOutcome {
     });
   }
   let bad = "picture: the picture does not have the size of the configuration";
-  return test.assert_eq(joined([v.high, v.wide]) + " " + got.map((b: boolean): string => b.to_string()).join(" ") + "\n" + faults.join("\n"), "2 3 true true true\n" + bad + "\n" + bad + "\n" + bad);
+  return test.assert_eq(joined([v.high, v.wide]) + " " + got.map((b: bool): string => b.to_string()).join(" ") + "\n" + faults.join("\n"), "2 3 true true true\n" + bad + "\n" + bad + "\n" + bad);
 }
 
 // The scores after `tokens`, when the model reads them in parts of `part`

@@ -10,7 +10,7 @@ function ident[T](v: T): T {
   return v;
 }
 
-function yes(): boolean {
+function yes(): bool {
   return args().len() >= 0;
 }
 

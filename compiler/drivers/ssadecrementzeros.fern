@@ -2,7 +2,7 @@ import "../ssadecrementmachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     print("decrement zero machine controls failed");
     exit(239);
@@ -18,7 +18,7 @@ function change(s: string, from: string, to: string): string {
   return parts.join(to);
 }
 
-function check(s: string, entry: string, ok: boolean): void {
+function check(s: string, entry: string, ok: bool): void {
   let result = machine.check_zero(s, entry);
   if (result != ok) {
     print(entry + ": expected zero proof " + ok.to_string());

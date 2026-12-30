@@ -34,7 +34,7 @@ function main(): i32 {
   let x: i32 = g();
   let z = g();
   let w: i32 = z;
-  let s: boolean[] = gs();
+  let s: bool[] = gs();
   let c: string = gs().len();
   return f(1, [2]);
 }

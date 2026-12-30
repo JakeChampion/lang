@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const semReachProg = `struct Opts { fast: boolean, level: i32 }
+const semReachProg = `struct Opts { fast: bool, level: i32 }
 
 function opts(): Opts {
   return Opts { fast: false, level: 3 };
@@ -323,7 +323,7 @@ const semReachCaptureProg = `@noinline function each(xs: i32[], f: (i32) => i32)
   return t;
 }
 
-@noinline function pick(flag: boolean, xs: i32[]): i32 {
+@noinline function pick(flag: bool, xs: i32[]): i32 {
   return each(xs, (x: i32): i32 => {
     if (flag) {
       return x * 2;
@@ -346,7 +346,7 @@ func TestSelfHostSemReachCapture(t *testing.T) {
 	}
 }
 
-const semReachTransportProg = `struct Cfg { loud: boolean, n: i32 }
+const semReachTransportProg = `struct Cfg { loud: bool, n: i32 }
 
 struct Job { id: i32 }
 

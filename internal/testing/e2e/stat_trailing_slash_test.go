@@ -12,7 +12,7 @@ import (
 
 const statSlashSource = `import "std/errno";
 
-function notdir(r: Result[FileStat, IoError]): boolean {
+function notdir(r: Result[FileStat, IoError]): bool {
   match (r) {
     Ok(_) => {
       return false;
@@ -23,7 +23,7 @@ function notdir(r: Result[FileStat, IoError]): boolean {
   }
 }
 
-function dir(r: Result[FileStat, IoError]): boolean {
+function dir(r: Result[FileStat, IoError]): bool {
   match (r) {
     Ok(st) => {
       return st.is_dir;

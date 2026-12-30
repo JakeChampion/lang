@@ -205,9 +205,9 @@ function res_width(res: i64): i32 {
   return digits;
 }
 
-struct Show { zone: tz.Zone, tzstring: string, has_tz: boolean, format: string, debug: boolean }
+struct Show { zone: tz.Zone, tzstring: string, has_tz: bool, format: string, debug: bool }
 
-function show_date(o: io_buffered.BufWriter, s: Show, sec: i64, nsec: i64): (boolean, io_buffered.BufWriter) {
+function show_date(o: io_buffered.BufWriter, s: Show, sec: i64, nsec: i64): (bool, io_buffered.BufWriter) {
   let w = o;
   if (s.debug) {
     w = gnu.error_out(w, "output format: " + diagnostic.quote(s.format));
@@ -235,7 +235,7 @@ function parse_bytes(s: Show, text: [u8], hint: i64): datetime.ByteResult {
   return datetime.parse_full_bytes(text, s.zone, s.tzstring, s.has_tz, ns / (1000000000 as i64), ns % (1000000000 as i64), hint, s.debug);
 }
 
-function batch(o: io_buffered.BufWriter, s: Show, name: string): (boolean, io_buffered.BufWriter) {
+function batch(o: io_buffered.BufWriter, s: Show, name: string): (bool, io_buffered.BufWriter) {
   let w = o;
   let shown = name;
   let r = stdin();
@@ -284,7 +284,7 @@ function batch(o: io_buffered.BufWriter, s: Show, name: string): (boolean, io_bu
           w = gnu.error_out(w, "invalid date " + diagnostic.quote_bytes(line[:end]));
           ok = false;
         } else {
-          let shown: (boolean, io_buffered.BufWriter) = show_date(w, s, res.sec, res.nsec);
+          let shown: (bool, io_buffered.BufWriter) = show_date(w, s, res.sec, res.nsec);
           w = shown.1;
           if (!shown.0) {
             ok = false;
@@ -459,7 +459,7 @@ pub function main(): i32 {
   let s = Show { zone: zone, tzstring: tzstring, has_tz: has_tz, format: adjust_resolution(format), debug: debug };
   let o = gnu.out_new();
   if (has_batch) {
-    let b: (boolean, io_buffered.BufWriter) = batch(o, s, batch_file);
+    let b: (bool, io_buffered.BufWriter) = batch(o, s, batch_file);
     gnu.finish_with(b.1, 1);
     if (b.0) {
       return 0;
@@ -474,7 +474,7 @@ pub function main(): i32 {
     if (has_operand) {
       set_date = true;
       shown = operand;
-      let pt: (boolean, i64, i64) = datetime.posixtime(operand, 2 + 4 + 8, zone, clock.unix_nanos() / (1000000000 as i64), 0);
+      let pt: (bool, i64, i64) = datetime.posixtime(operand, 2 + 4 + 8, zone, clock.unix_nanos() / (1000000000 as i64), 0);
       valid = pt.0;
       when_sec = pt.1;
     } else {
@@ -520,7 +520,7 @@ pub function main(): i32 {
       }
     }
   }
-  let printed: (boolean, io_buffered.BufWriter) = show_date(o, s, when_sec, when_nsec);
+  let printed: (bool, io_buffered.BufWriter) = show_date(o, s, when_sec, when_nsec);
   if (!printed.0) {
     ok = false;
   }

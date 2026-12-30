@@ -10,7 +10,7 @@ import "./util";
 import "core/cmp";
 import "std/string";
 
-pub struct Ref { line: i32, col: i32, len: i32, decl: boolean }
+pub struct Ref { line: i32, col: i32, len: i32, decl: bool }
 
 pub function references(p: lspquery.Program, line: i32, col: i32): Ref[] {
   let t: Target = match (target_at(p, line, col)) { Some(value) => value, None => { return []; } };
@@ -96,7 +96,7 @@ function variant_target(p: lspquery.Program, v: checker.QueryView, s: checker.Sc
   return Target { ...named_target(VariantName, util.unqualified(name, checker.union_module(s, owner)), lspquery.variant_def(p, v, owner, name)), owner: owner };
 }
 
-function member_target(p: lspquery.Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess, called: boolean): Option[Target] {
+function member_target(p: lspquery.Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): Option[Target] {
   let owner = lspquery.enum_qualifier(s, fa);
   if (owner.len() > 0) {
     return Some(variant_target(p, v, s, owner, fa.field));
@@ -240,11 +240,11 @@ function tok_answer(toks: lspquery.Tok[], at: Option[i32]): Option[lspquery.Sour
   return Some(lspquery.SourceSpan { line: toks[i].line, col: toks[i].col, len: toks[i].text.len() });
 }
 
-function at_site(a: Option[lspquery.SourceSpan], site: lspquery.Site): boolean {
+function at_site(a: Option[lspquery.SourceSpan], site: lspquery.Site): bool {
   return match (a) { Some(span) => span.line == site.line && span.col == site.name_col, None => false };
 }
 
-struct Anchor { line: i32, col: i32, pattern: boolean }
+struct Anchor { line: i32, col: i32, pattern: bool }
 
 function uses(p: lspquery.Program, t: Target): Anchor[] {
   let v = lspquery.view_of(p).types;
@@ -319,7 +319,7 @@ function variant_uses(v: checker.QueryView, t: Target): Anchor[] {
   return f.out;
 }
 
-function names_variant(f: VariantFind, name: string): boolean {
+function names_variant(f: VariantFind, name: string): bool {
   return name.ends_with(f.name) && util.unqualified(name, f.prefix) == f.name && checker.variant_enum(f.s, name) == f.owner;
 }
 
@@ -367,7 +367,7 @@ function member_uses(v: checker.QueryView, t: Target): Anchor[] {
   return out;
 }
 
-struct MemberSite { line: i32, col: i32, called: boolean, fa: ast.ExprFieldAccess, literal: string }
+struct MemberSite { line: i32, col: i32, called: bool, fa: ast.ExprFieldAccess, literal: string }
 
 struct Sites { name: string, out: MemberSite[] }
 
@@ -412,11 +412,11 @@ function no_access(): ast.ExprFieldAccess {
   return ast.ExprFieldAccess { obj: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }), field: "", line: 0, col: 0, ty: "", const_read: false, display: false };
 }
 
-function called_at(acc: MemberSite[], fa: ast.ExprFieldAccess): boolean {
+function called_at(acc: MemberSite[], fa: ast.ExprFieldAccess): bool {
   return acc.len() > 0 && acc[acc.len() - 1].called && acc[acc.len() - 1].line == fa.line && acc[acc.len() - 1].col == fa.col;
 }
 
-function member_is(v: checker.QueryView, fd: ast.FuncDecl, site: MemberSite, t: Target): boolean {
+function member_is(v: checker.QueryView, fd: ast.FuncDecl, site: MemberSite, t: Target): bool {
   if (site.literal.len() > 0) {
     return t.kind == FieldName && site.literal == t.owner;
   }
@@ -447,7 +447,7 @@ function placed(p: lspquery.Program, t: Target, anchors: Anchor[]): Ref[] {
       }
     }
     let quals = type_quals(p, t, m);
-    let declared: boolean = match (t.decl) { Some(span) => util.pos_file_index(span.line) == m, None => false };
+    let declared: bool = match (t.decl) { Some(span) => util.pos_file_index(span.line) == m, None => false };
     if (mine.len() > 0 || quals.len() > 0 || declared) {
       out = module_refs(p, t, m, mine, quals, out);
     }
@@ -587,7 +587,7 @@ function type_ref_at(toks: lspquery.Tok[], i: i32, name: string, quals: string[]
   return None;
 }
 
-struct Read { line: i32, col: i32, value: boolean }
+struct Read { line: i32, col: i32, value: bool }
 
 struct Reads { name: string, out: Read[] }
 
@@ -628,7 +628,7 @@ function reads_expr(e: ast.Expr, own f: Reads): Reads {
   return f;
 }
 
-function is_value(xs: Read[], line: i32, col: i32): boolean {
+function is_value(xs: Read[], line: i32, col: i32): bool {
   for r in xs {
     if (r.line == line && r.col == col) {
       return r.value;

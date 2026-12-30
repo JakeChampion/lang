@@ -12,7 +12,7 @@ function frame_size(bytes: [u8], at: i32): i32 {
   return (bytes[at + 3] as i32 & 3) << 11 | bytes[at + 4] as i32 << 3 | bytes[at + 5] as i32 >> 5;
 }
 
-function finite(samples: [f32]): boolean {
+function finite(samples: [f32]): bool {
   for sample in samples {
     if (!sample.is_finite()) {
       return false;

@@ -153,7 +153,7 @@ function sync_tables(): test.TestOutcome {
   return test.pass();
 }
 
-function same_timing(actual: mp4.Track, expected: mp4.Track, has_composition: boolean, has_sync: boolean): boolean {
+function same_timing(actual: mp4.Track, expected: mp4.Track, has_composition: bool, has_sync: bool): bool {
   if (actual.packets.len() != expected.packets.len()) {
     return false;
   }
@@ -168,7 +168,7 @@ function same_timing(actual: mp4.Track, expected: mp4.Track, has_composition: bo
   return true;
 }
 
-function public_timing(input: [u8], children: [boxes.Box], track: mp4.Track): boolean {
+function public_timing(input: [u8], children: [boxes.Box], track: mp4.Track): bool {
   let Ok(composition) = timing.composition(input, children, track.packets.len()) else {
     return false;
   };
@@ -187,7 +187,7 @@ function public_timing(input: [u8], children: [boxes.Box], track: mp4.Track): bo
   return true;
 }
 
-function default_case(input: u8[], expected: mp4.Track, has_composition: boolean, has_sync: boolean): boolean {
+function default_case(input: u8[], expected: mp4.Track, has_composition: bool, has_sync: bool): bool {
   let Ok(ctts) = sample_box(input, "ctts") else {
     return false;
   };
@@ -257,11 +257,11 @@ function sync_bytes(input: u8[], samples: u32[]): Result[u8[], pcm.AudioError] {
   return Ok(output);
 }
 
-function same_packet(a: mp4.Packet, e: mp4.Packet): boolean {
+function same_packet(a: mp4.Packet, e: mp4.Packet): bool {
   return a.offset == e.offset && a.bytes == e.bytes && a.description == e.description && a.decode_time == e.decode_time && a.presentation_time == e.presentation_time && a.duration == e.duration;
 }
 
-function sync_pattern(actual: mp4.Track, expected: mp4.Track, samples: [u32]): boolean {
+function sync_pattern(actual: mp4.Track, expected: mp4.Track, samples: [u32]): bool {
   if (actual.packets.len() != expected.packets.len()) {
     return false;
   }
@@ -279,7 +279,7 @@ function sync_pattern(actual: mp4.Track, expected: mp4.Track, samples: [u32]): b
   return true;
 }
 
-function sync_case(input: u8[], expected: mp4.Track, samples: u32[]): boolean {
+function sync_case(input: u8[], expected: mp4.Track, samples: u32[]): bool {
   let Ok(bytes) = sync_bytes(input, samples) else {
     return false;
   };
@@ -319,7 +319,7 @@ function explicit_sync_patterns(): test.TestOutcome {
   return test.pass();
 }
 
-function sync_rejected(input: u8[], samples: u32[]): boolean {
+function sync_rejected(input: u8[], samples: u32[]): bool {
   let Ok(bytes) = sync_bytes(input, samples) else {
     return false;
   };
@@ -435,7 +435,7 @@ function main(): i32 {
   return r.finish();
 }
 
-function composition_case(errors: boolean): test.TestOutcome {
+function composition_case(errors: bool): test.TestOutcome {
   let Ok(bytes) = fixture("avc-bframes") else {
     return test.fail("fixture");
   };

@@ -29,7 +29,7 @@ for bytes in one runtime call.
 ## What changed
 
 The three builtins take `n: i32` and return a fresh `i32[]`, `i64[]` or
-`boolean[]` of n zeros, owned by the caller, on every engine:
+`bool[]` of n zeros, owned by the caller, on every engine:
 
 - the checkers (`checker.fern`'s `intrinsic_result`, `intrinsic_params`,
   `registered_intrinsics` and `ow_fresh_builtins`; the Go checker's

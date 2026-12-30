@@ -7,11 +7,11 @@ import "../packages/resize/resize";
 import "./fixtures/png" as fixtures;
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
-function same_bytes(a: [u8], b: [u8]): boolean {
+function same_bytes(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -27,7 +27,7 @@ function make_source(input: u8[]): Result[pipeline.Graph, pipeline.PipelineError
   return provider.source(input, pixels.default_limits(), png.default_row_limits(), pipeline.default_limits());
 }
 
-function collect(graph: pipeline.Graph, limits: pipeline.Limits, cache: i32, fused: boolean, cancelled: () => boolean): Result[pipeline.RowFold[pixels.Image[]], pipeline.RowFailure[string]] {
+function collect(graph: pipeline.Graph, limits: pipeline.Limits, cache: i32, fused: bool, cancelled: () => bool): Result[pipeline.RowFold[pixels.Image[]], pipeline.RowFailure[string]] {
   let meta = match (pipeline.metadata(graph, limits)) { Ok(v) => v, Err(e) => { return Err(pipeline.GraphFailure(e)); } };
   let seed: pixels.Image[] = [];
   let consume = (rows: pixels.Image[], row: pixels.Image): Result[pixels.Image[], string] => Ok(rows.append(row));
@@ -148,7 +148,7 @@ function admission(): test.TestOutcome {
   return test.assert_true(scratch && setup && cache && exact && work && memory && short_cache && codec_memory && codec_work && unsupported);
 }
 
-function rejected(data: u8[], expected: string): boolean {
+function rejected(data: u8[], expected: string): bool {
   let graph = match (make_source(data)) { Ok(v) => v, Err(pipeline.ProviderFailure(e)) => { return e == expected; }, Err(_) => { return false; } };
   let Ok(cache) = pipeline.required_cache(graph, pipeline.default_limits()) else {
     return false;
@@ -212,7 +212,7 @@ function cancellation(): test.TestOutcome {
     return test.fail("cache");
   };
   let polls = cell_new(0);
-  let control_cancel = (): boolean => {
+  let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -220,7 +220,7 @@ function cancellation(): test.TestOutcome {
   let total = polls.get();
   for stop in 1..=total {
     polls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };

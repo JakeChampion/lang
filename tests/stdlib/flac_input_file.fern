@@ -5,7 +5,7 @@ import "std/audio/pcm";
 import "audio_vectors";
 import "flac_input_check";
 
-function event(own state: input.Input, reader: Reader, cooperative: boolean): Result[(input.Input, input.ReadEvent), source.ReadError] {
+function event(own state: input.Input, reader: Reader, cooperative: bool): Result[(input.Input, input.ReadEvent), source.ReadError] {
   if (cooperative) {
     return state.step(reader);
   }
@@ -13,7 +13,7 @@ function event(own state: input.Input, reader: Reader, cooperative: boolean): Re
   return Ok((next, match (value) { Some(value) => input.Output(value), None => input.Finished }));
 }
 
-function decode(reader: Reader, ref: pcm.Block, bytes: i32, cooperative: boolean): Result[void, string] {
+function decode(reader: Reader, ref: pcm.Block, bytes: i32, cooperative: bool): Result[void, string] {
   let state = match (input.create(input.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let progress = flac_input_check.Progress { stage: 0, frames: 0i64 };
   while (true) {
@@ -32,7 +32,7 @@ function decode(reader: Reader, ref: pcm.Block, bytes: i32, cooperative: boolean
   return Ok(());
 }
 
-function read_file(path: string, ref: pcm.Block, bytes: i32, cooperative: boolean): Result[void, string] {
+function read_file(path: string, ref: pcm.Block, bytes: i32, cooperative: bool): Result[void, string] {
   let reader = match (open_reader(path)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = decode(reader, ref, bytes, cooperative);
   let closed = reader.close();

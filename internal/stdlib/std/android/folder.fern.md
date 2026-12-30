@@ -81,12 +81,12 @@ function within[T](e: jni.Env, refs: i32, body: (bindings.Classes) => Result[T, 
 // Shows the picker of folders. The result comes to onActivityResult of
 // the activity with the request code `request`. It is false when Android
 // shows no picker.
-pub function pick(ctx: usize, request: i32): boolean {
+pub function pick(ctx: usize, request: i32): bool {
   if (android.detached(ctx)) {
     return false;
   }
   let e = android.env(ctx);
-  return within(e, 16, (c: bindings.Classes): Result[boolean, jni.JavaError] => {
+  return within(e, 16, (c: bindings.Classes): Result[bool, jni.JavaError] => {
     let intent = c.intent.new(e, "android.intent.action.OPEN_DOCUMENT_TREE")?;
     c.intent.add_flags(e, intent, READ_AND_KEEP)?;
     c.activity.start_activity_for_result(e, bindings.Activity { ref: android.activity_object(ctx) }, intent, request)?;

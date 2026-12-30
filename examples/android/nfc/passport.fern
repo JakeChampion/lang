@@ -82,7 +82,7 @@ pub struct Mrz {
   birth: string,
   sex: string,
   expiry: string,
-  checked: boolean,
+  checked: bool,
 }
 
 // A check digit at `at`, for the characters of `fields`.
@@ -159,7 +159,7 @@ function places(size: i32): Option[Places] {
 
 // The check digit at `c.at` is correct. A filler in the place of the digit
 // is a zero.
-function digit_correct(b: [u8], c: Check): boolean {
+function digit_correct(b: [u8], c: Check): bool {
   let covered: u8[] = [];
   for f in c.fields {
     covered = covered.concat(part(b, f.0, f.1));
@@ -179,7 +179,7 @@ function names_break(b: [u8], from: i32, to: i32): i32 {
   return to;
 }
 
-function is_mrz_character(c: u8): boolean {
+function is_mrz_character(c: u8): bool {
   return c == FILLER || c >= 0x30 && c <= 0x39 || c >= 0x41 && c <= 0x5a;
 }
 

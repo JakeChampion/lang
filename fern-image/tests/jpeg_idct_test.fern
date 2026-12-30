@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/idct";
 import "std/f64";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -30,7 +30,7 @@ function uniform(value: f64): f64[] {
   return out;
 }
 
-function close(a: f64, b: f64): boolean {
+function close(a: f64, b: f64): bool {
   return (a - b).abs() <= 0.000000000001;
 }
 
@@ -227,7 +227,7 @@ function cancellation(): test.TestOutcome {
   let q = quantizers(255);
   for c in [coefficients(8), coefficients(8).with(7, 5), coefficients(8).with(63, 5)] {
     let count = cell_new(0);
-    match (idct.reconstruct(c, q, (): boolean => {
+    match (idct.reconstruct(c, q, (): bool => {
       count.set(count.get() + 1);
       return false;
     })) {
@@ -242,7 +242,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=count.get() {
       let polls = cell_new(0);
-      match (idct.reconstruct(c, q, (): boolean => {
+      match (idct.reconstruct(c, q, (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       })) {

@@ -26,7 +26,7 @@ function id3_footer(input: [u8], at: i32, size: i32): Result[void, pcm.AudioErro
   return Ok(());
 }
 
-function id3_size(input: [u8], at: i32): Result[(i32, boolean), pcm.AudioError] {
+function id3_size(input: [u8], at: i32): Result[(i32, bool), pcm.AudioError] {
   let version = input[at + 3] as i32;
   let flags = input[at + 5] as i32;
   if (version < 2 || version > 4 || input[at + 4] == 255) {
@@ -89,7 +89,7 @@ function ape_start(input: [u8], own end: i32): Result[i32, pcm.AudioError] {
   return Ok(end);
 }
 
-struct Ape { bytes: i64, header: boolean }
+struct Ape { bytes: i64, header: bool }
 
 function ape_footer(input: [u8], end: i64): Result[Ape, pcm.AudioError] {
   if (input.len() != 32 || !wire.tag(input, 0, "APETAGEX")) {
@@ -109,9 +109,9 @@ function ape_footer(input: [u8], end: i64): Result[Ape, pcm.AudioError] {
 }
 
 // Describe trailing tags from the final min(160, input_bytes) file bytes.
-pub struct Tail { bytes: i64, header: boolean }
+pub struct Tail { bytes: i64, header: bool }
 
-function trailing_id3v1(input: [u8]): boolean {
+function trailing_id3v1(input: [u8]): bool {
   return input.len() >= 128 && wire.tag(input, input.len() - 128, "TAG");
 }
 
@@ -140,7 +140,7 @@ pub function inspect_tail(input: [u8], input_bytes: i64): Result[Tail, pcm.Audio
   return Ok(Tail { bytes: bytes, header: footer.header });
 }
 
-pub struct Id3 { payload_bytes: i32, footer: boolean }
+pub struct Id3 { payload_bytes: i32, footer: bool }
 
 pub function inspect_id3(input: [u8]): Result[Id3, pcm.AudioError] {
   if (input.len() < 10) {

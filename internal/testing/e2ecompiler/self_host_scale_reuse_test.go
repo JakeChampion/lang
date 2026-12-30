@@ -23,7 +23,7 @@ import "std/i64";
   return f64_from_bits(bits[i % bits.len()]);
 }
 @noinline function scalar(x: f64, k: f64): f64 { return x * k; }
-function same_result(actual: f64, expected: f64): boolean {
+function same_result(actual: f64, expected: f64): bool {
   if (expected != expected) { return actual != actual; }
   return f64_bits(actual) == f64_bits(expected);
 }
@@ -46,7 +46,7 @@ function build(n: i32): f64[] {
 @noinline function consumed_nd(own a: ndarray.NdArray[f64]): ndarray.NdArray[f64] {
   return a.map((x: f64): f64 => x * 2.0);
 }
-function correct(xs: f64[], n: i32, k: f64): boolean {
+function correct(xs: f64[], n: i32, k: f64): bool {
   if (xs.len() != n) { return false; }
   let i: i32 = 0;
   while (i < n) {
@@ -62,7 +62,7 @@ function correct(xs: f64[], n: i32, k: f64): boolean {
   }
   return true;
 }
-function unchanged(xs: f64[], n: i32): boolean {
+function unchanged(xs: f64[], n: i32): bool {
   if (xs.len() != n) { return false; }
   let i: i32 = 0;
   while (i < n) {

@@ -17,7 +17,7 @@ import "std/video/frame";
 import "std/audio/mp4/time" as sample_time;
 import "std/audio/pcm";
 
-pub struct Clock { media_us: i64, monotonic_ns: i64, paused_ns: i64, paused: boolean }
+pub struct Clock { media_us: i64, monotonic_ns: i64, paused_ns: i64, paused: bool }
 
 pub struct AudioOrigin { frame_position: i64, media_us: i64 }
 

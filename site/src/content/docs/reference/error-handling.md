@@ -197,9 +197,9 @@ the complete sets; [`std/option`](../../stdlib/option/) and
 
 | Method                       | Returns          | Meaning                              |
 | ---------------------------- | ---------------- | ------------------------------------ |
-| `is_some()` / `is_none()`    | `boolean`        | Tag test.                            |
-| `is_some_and(pred)`          | `boolean`        | `Some` *and* the payload satisfies `pred`. |
-| `is_none_or(pred)`           | `boolean`        | `None`, or the payload satisfies `pred`. |
+| `is_some()` / `is_none()`    | `bool`        | Tag test.                            |
+| `is_some_and(pred)`          | `bool`        | `Some` *and* the payload satisfies `pred`. |
+| `is_none_or(pred)`           | `bool`        | `None`, or the payload satisfies `pred`. |
 | `unwrap_or(fallback)`        | `T`              | The value, or `fallback` if `None`.  |
 | `unwrap_or_else(f)`          | `T`              | …or compute the fallback lazily.     |
 | `map(f)`                     | `Option[U]`      | Transform the `Some` payload.        |
@@ -222,9 +222,9 @@ the complete sets; [`std/option`](../../stdlib/option/) and
 
 | Method                       | Returns          | Meaning                              |
 | ---------------------------- | ---------------- | ------------------------------------ |
-| `is_ok()` / `is_err()`       | `boolean`        | Tag test.                            |
-| `is_ok_and(pred)`            | `boolean`        | `Ok` *and* the payload satisfies `pred`. |
-| `is_err_and(pred)`           | `boolean`        | `Err` *and* the error satisfies `pred`. |
+| `is_ok()` / `is_err()`       | `bool`        | Tag test.                            |
+| `is_ok_and(pred)`            | `bool`        | `Ok` *and* the payload satisfies `pred`. |
+| `is_err_and(pred)`           | `bool`        | `Err` *and* the error satisfies `pred`. |
 | `unwrap_or(fallback)`        | `T`              | The value, or `fallback` if `Err`.   |
 | `unwrap_or_else(f)`          | `T`              | …with access to the error value.     |
 | `map(f)`                     | `Result[U, E]`   | Transform the `Ok` payload.          |

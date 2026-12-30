@@ -76,7 +76,7 @@ function predecessors(sl: SkipList, key: i32): i32[] {
   return preds;
 }
 
-function contains(sl: SkipList, key: i32): boolean {
+function contains(sl: SkipList, key: i32): bool {
   let preds = predecessors(sl, key);
   let nxt = sl.nodes[preds[0]].next[0];
   if (nxt < 0) {
@@ -111,7 +111,7 @@ function insert(sl_in: SkipList, key: i32): SkipList {
   return SkipList { nodes: nodes, max_level: sl.max_level };
 }
 
-function remove(sl_in: SkipList, key: i32): (SkipList, boolean) {
+function remove(sl_in: SkipList, key: i32): (SkipList, bool) {
   if (!contains(sl_in, key)) {
     return (sl_in, false);
   }
@@ -171,7 +171,7 @@ function render(sl: SkipList): string {
   return out;
 }
 
-function bf_contains(keys: i32[], k: i32): boolean {
+function bf_contains(keys: i32[], k: i32): bool {
   let i = 0;
   while (i < keys.len()) {
     if (keys[i] == k) {

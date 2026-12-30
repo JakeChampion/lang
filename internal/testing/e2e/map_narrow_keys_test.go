@@ -23,7 +23,7 @@ function check(): i32 {
     if (!m.contains(-1)) { return 4; }
     m = m.insert(-20, 5);
     if (m.len() != 40) { return 5; }
-    let r_had: boolean = m.contains(-18);
+    let r_had: bool = m.contains(-18);
     let r: Map[i32, i32] = m.remove(-18);
     if (!r_had) { return 6; }
     m = r;
@@ -41,7 +41,7 @@ function check(): i32 {
     let ui: i32 = 0;
     while (ui < 3) { us = us.insert(u + (ui as u32), ui); ui = ui + 1; }
     if (us.get_or(3000000001 as u32, 9) != 1) { return 10; }
-    let flags: Map[boolean, i32] = map_new(4);
+    let flags: Map[bool, i32] = map_new(4);
     let f: i32 = 0;
     while (f < 4) { flags = flags.insert(f % 2 == 1, f); f = f + 1; }
     if (flags.len() != 2 || flags.get_or(true, 0) != 3 || flags.get_or(false, 0) != 2) { return 11; }

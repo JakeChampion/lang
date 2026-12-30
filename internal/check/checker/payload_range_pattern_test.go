@@ -13,7 +13,7 @@ func TestRangePatternInAPatternPart(t *testing.T) {
 		{"float payload", "function k(o: Option[f32]): i32 { return match (o) { Some(0.5..1.5) => 2, Some(_) => 3, None => 0 }; }", ""},
 		{"string payload", "function k(o: Option[string]): i32 { return match (o) { Some(\"a\"..=\"x\") => 2, Some(_) => 3, None => 0 }; }", "E035"},
 		{"char payload", "function k(o: Option[char]): i32 { return match (o) { Some('a'..='z') => 2, Some(_) => 3, None => 0 }; }", "E035"},
-		{"boolean payload", "function k(o: Option[boolean]): i32 { return match (o) { Some(false..=true) => 2, Some(_) => 3, None => 0 }; }", "E035"},
+		{"bool payload", "function k(o: Option[bool]): i32 { return match (o) { Some(false..=true) => 2, Some(_) => 3, None => 0 }; }", "E035"},
 		{"high bound of another type", "function k(o: Option[u64]): i32 { return match (o) { Some(0..=\"x\") => 2, Some(_) => 3, None => 0 }; }", "E035"},
 		{"float bound on an integer", "function k(o: Option[i32]): i32 { return match (o) { Some(0..=2.5) => 2, Some(_) => 3, None => 0 }; }", "E035"},
 		{"high bound out of range", "function k(o: Option[u8]): i32 { return match (o) { Some(0..=300) => 2, Some(_) => 3, None => 0 }; }", "E047"},

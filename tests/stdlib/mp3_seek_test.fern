@@ -5,7 +5,7 @@ import "std/hex";
 import "std/test";
 import "mp3_vectors";
 
-function samples_match(audio: seek.Audio, expected: mp3.Decoded, position: i64): boolean {
+function samples_match(audio: seek.Audio, expected: mp3.Decoded, position: i64): bool {
   if (audio.sample_rate != expected.sample_rate || audio.channels != expected.channels) {
     return false;
   }

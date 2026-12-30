@@ -1,6 +1,6 @@
 import "core/iter";
 
-function matches(r: iter.Range, expected: i32[]): boolean {
+function matches(r: iter.Range, expected: i32[]): bool {
   let rest = r;
   for want in expected {
     match (rest.next()) {

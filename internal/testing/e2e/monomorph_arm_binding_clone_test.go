@@ -7,7 +7,7 @@ import (
 )
 
 const armBindingCloneShapes = `struct Slice { arr: i32 }
-struct Lit { has_base: boolean }
+struct Lit { has_base: bool }
 enum E { Slice(Slice), Lit(Lit) }
 
 function fold[T](e: E, acc: T, visit: (E, T) => T): T {

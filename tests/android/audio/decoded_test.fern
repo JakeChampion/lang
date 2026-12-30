@@ -57,7 +57,7 @@ function silent_frames(samples: [i32]): i32 {
   return n;
 }
 
-function plays_each_decoded_frame(input: [u8]): boolean {
+function plays_each_decoded_frame(input: [u8]): bool {
   let want = reference(input);
   if (want.len() != 44100 || silent_frames(want) != 0) {
     return false;
@@ -72,7 +72,7 @@ function plays_each_decoded_frame(input: [u8]): boolean {
 
 // The decode times are in order, and the device took at least 23 pulls of
 // 1000 frames. The allocations are recorded, not judged.
-function measured(r: decoded.Report): boolean {
+function measured(r: decoded.Report): bool {
   let h = r.decode;
   return h.count == 25 && h.rank(500) <= h.rank(950) && h.rank(950) <= h.max && h.max > 0i64
     && r.first_allocations >= 0i64 && r.steady_allocations >= 0i64
@@ -80,7 +80,7 @@ function measured(r: decoded.Report): boolean {
 }
 
 // A frame that does not decode ends the decode. The frames before it play.
-function stops_at_a_truncated_frame(input: [u8]): boolean {
+function stops_at_a_truncated_frame(input: [u8]): bool {
   let m = audio.buffered(44100, 2);
   let r = decoded.play(m, input[0:input.len() - 1], (): void => { let _ = pull(1000); });
   m.close();
@@ -89,7 +89,7 @@ function stops_at_a_truncated_frame(input: [u8]): boolean {
 
 // A device that takes no sample: the player reports it and stops after
 // PAUSES pauses.
-function reports_a_stalled_device(input: [u8]): boolean {
+function reports_a_stalled_device(input: [u8]): bool {
   let m = audio.buffered(44100, 2);
   let pauses = cell_new(0);
   let r = decoded.play(m, input, (): void => pauses.set(pauses.get() + 1));
@@ -97,13 +97,13 @@ function reports_a_stalled_device(input: [u8]): boolean {
   return !r.played && r.blocks < 25 && pauses.get() == decoded.PAUSES && r.callbacks.calls == 0i64 && r.callbacks.largest_gap_ns == -1i64;
 }
 
-function reports_a_stream_that_did_not_open(input: [u8]): boolean {
+function reports_a_stream_that_did_not_open(input: [u8]): bool {
   let r = decoded.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, input, (): void => {});
   return !r.started && r.blocks == 0 && r.decode.count == 0 && r.decode.rank(500) == 0i64;
 }
 
 // The rank is the top of the bucket of the value, limited to the maximum.
-function ranks_values(): boolean {
+function ranks_values(): bool {
   let h = decoded.histogram();
   for v in [3i64, 1000i64, 1001i64, 1002i64, 5000i64] {
     h = h.add(v);

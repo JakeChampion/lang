@@ -28,7 +28,7 @@ func TestSelfHostCheckFloatJoinedLabelAgreesWithGo(t *testing.T) {
 		"let a = pr((1, 2 as u8), (2.5, true));",
 		"let a = idg2([1], true);",
 		// A destination that binds no part gives the label its literal parts.
-		"let a: (f32, boolean) = pr((1, 2), (2.5, true));",
+		"let a: (f32, bool) = pr((1, 2), (2.5, true));",
 		"let a: string = pr((1, 2), (2.5, true));",
 	})
 }

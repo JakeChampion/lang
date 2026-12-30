@@ -3,7 +3,7 @@ import "../packages/codecs/icc/tag_data";
 import "std/test";
 import "std/f64";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -11,11 +11,11 @@ function evaluate(kind: i32, values: i32[], input: f64): Result[f64, quadratic_i
   return quadratic_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, input, never);
 }
 
-function exact(result: Result[f64, quadratic_inverse.InvertError], expected: f64): boolean {
+function exact(result: Result[f64, quadratic_inverse.InvertError], expected: f64): bool {
   return match (result) { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
 }
 
-function close(result: Result[f64, quadratic_inverse.InvertError], expected: f64): boolean {
+function close(result: Result[f64, quadratic_inverse.InvertError], expected: f64): bool {
   return match (result) { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
 }
 
@@ -79,7 +79,7 @@ function admission(): test.TestOutcome {
     (3, [157286, 62119, 3417, 5072, 2651], quadratic_inverse.InvertError.Unsupported),
   ] {
     let polls = cell_new(0);
-    let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, 0.5, (): boolean => {
+    let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, 0.5, (): bool => {
       polls.set(polls.get() + 1);
       return true;
     });
@@ -99,7 +99,7 @@ function cancellation(): test.TestOutcome {
   for input in [0.0, 0.03125, 0.0625, 0.5, 1.0] {
     for stop in [1, 2, 3] {
       let polls = cell_new(0);
-      let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: 3, coefficients: [131072, 65536, 0, 16384, 16384] }, input, (): boolean => {
+      let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: 3, coefficients: [131072, 65536, 0, 16384, 16384] }, input, (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });
@@ -118,7 +118,7 @@ function cancellation(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let values = [131072, 65536, 0, 16384, 16384];
   let shared = cell_new(values);
-  let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: 3, coefficients: values }, 0.25, (): boolean => {
+  let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: 3, coefficients: values }, 0.25, (): bool => {
     shared.set(shared.get().with(0, 65536));
     return false;
   });

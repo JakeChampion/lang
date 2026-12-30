@@ -7,7 +7,7 @@ import "mp4_alac_vectors";
 
 // Compare nonsequential ranges, including a packet boundary and the empty
 // range at EOF, against independently decoded PCM.
-function seek_ranges(encoded: [u8], index: alac.Index, expected: [u8], frames: i32, channels: i32): boolean {
+function seek_ranges(encoded: [u8], index: alac.Index, expected: [u8], frames: i32, channels: i32): bool {
   let limits = alac.default_limits();
   let Ok(cursor) = alac.seek_index(encoded, index, 0, limits) else {
     return false;
@@ -176,7 +176,7 @@ function sources(): test.TestOutcome {
 }
 
 // A packet number out of range has no place.
-function other_places_refused(): boolean {
+function other_places_refused(): bool {
   let vector = mp4_alac_vectors.all()[0];
   let Ok(encoded) = ref.unpack(vector.encoded) else {
     return false;

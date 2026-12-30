@@ -12,11 +12,11 @@ function cross(o: Pt, a: Pt, b: Pt): i64 {
   return ax * by - ay * bx;
 }
 
-function pt_eq(a: Pt, b: Pt): boolean {
+function pt_eq(a: Pt, b: Pt): bool {
   return a.x == b.x && a.y == b.y;
 }
 
-function pt_less(a: Pt, b: Pt): boolean {
+function pt_less(a: Pt, b: Pt): bool {
   if (a.x != b.x) {
     return a.x < b.x;
   }
@@ -147,7 +147,7 @@ function dist2(a: Pt, b: Pt): i64 {
   return dx * dx + dy * dy;
 }
 
-function all_collinear(ps: Pt[]): boolean {
+function all_collinear(ps: Pt[]): bool {
   if (ps.len() < 3) {
     return true;
   }
@@ -176,7 +176,7 @@ function canonical(ring: Pt[]): Pt[] {
   return out;
 }
 
-function rings_equal(a: Pt[], b: Pt[]): boolean {
+function rings_equal(a: Pt[], b: Pt[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -188,7 +188,7 @@ function rings_equal(a: Pt[], b: Pt[]): boolean {
   return true;
 }
 
-function inside_or_on(ring: Pt[], p: Pt): boolean {
+function inside_or_on(ring: Pt[], p: Pt): bool {
   if (ring.len() == 1) {
     return pt_eq(ring[0], p);
   }
@@ -214,7 +214,7 @@ function inside_or_on(ring: Pt[], p: Pt): boolean {
   return true;
 }
 
-function is_convex_ccw(ring: Pt[]): boolean {
+function is_convex_ccw(ring: Pt[]): bool {
   if (ring.len() < 3) {
     return true;
   }

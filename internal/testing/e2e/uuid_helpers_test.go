@@ -4,7 +4,7 @@ import "testing"
 
 const uuidHelpersProg = `
 import "std/uuid" as uuid;
-function is(o: Result[i32, uuid.ParseError], want: i32): boolean {
+function is(o: Result[i32, uuid.ParseError], want: i32): bool {
     if let Ok(v) = o { return v == want; }
     return false;
 }

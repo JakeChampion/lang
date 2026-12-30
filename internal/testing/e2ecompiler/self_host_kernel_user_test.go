@@ -241,7 +241,7 @@ function set_reg(frame: usize, n: i32, v: i64): void {
   raw.store_u64(frame + (8 * n) as usize, v as u64);
 }
 
-function map_all(tables: pagetable.Tables, regions: pvh.MemoryRegion[]): boolean {
+function map_all(tables: pagetable.Tables, regions: pvh.MemoryRegion[]): bool {
   for r in regions {
     if (r.is_ram()) {
       let start = (r.address as usize) - (r.address as usize) % pagetable.PAGE_BYTES;

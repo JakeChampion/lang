@@ -22,7 +22,7 @@ pub function first(g: state.Gba, r: i32): i32 {
 
 // The region `r` has a bus of 16 bits and waits: an access of 32 bits
 // is two accesses.
-pub function narrow(r: i32): boolean {
+pub function narrow(r: i32): bool {
   return r == 2 || r >= 8 && r < 14;
 }
 
@@ -59,7 +59,7 @@ pub function instruction(g: state.Gba, pc: i32, size: i32): i32 {
 // The processor did `cycles` cycles of work after it got an instruction.
 // `jumped` tells that it starts again at a different address, so what
 // the cartridge read is of no use.
-pub function worked(g: state.Gba, cycles: i32, jumped: boolean): void {
+pub function worked(g: state.Gba, cycles: i32, jumped: bool): void {
   if (jumped || (state.io(g, WAITCNT) & 0x4000) == 0) {
     state.set(g, state.AHEAD, 0);
   } else if (cycles > 0) {

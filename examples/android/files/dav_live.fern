@@ -69,8 +69,8 @@ function test_round_trip(): test.TestOutcome {
     test.assert_eq(wrote && made.is_ok() && small.is_ok() && sent.is_ok(), true),
     test.assert_eq(listed.len(), 2),
     test.assert_eq(shown.contains("Ünï up.bin:3000000") && shown.contains("note.txt:13"), true),
-    test.assert_eq(middle.map((p: smb.Part): boolean => p.data == big.drop(1000000).take(65536) && p.size == 3000000i64).unwrap_or(false), true),
-    test.assert_eq(end.map((p: smb.Part): boolean => p.data == big.drop(2999990)).unwrap_or(false), true),
+    test.assert_eq(middle.map((p: smb.Part): bool => p.data == big.drop(1000000).take(65536) && p.size == 3000000i64).unwrap_or(false), true),
+    test.assert_eq(end.map((p: smb.Part): bool => p.data == big.drop(2999990)).unwrap_or(false), true),
     test.assert_eq(past.map((p: smb.Part): i32 => p.data.len()).unwrap_or(-1), 0),
     test.assert_eq(text, "Fern & WebDAV"),
     test.assert_eq(dav.write(s, "live/note.txt", 5i64, "x".bytes()).is_err(), true),
@@ -154,7 +154,7 @@ function test_large_file(): test.TestOutcome {
   }
   let s = server();
   let sent = dav.put_file(s, "large.bin", local);
-  let sizes = dav.list(s, "").unwrap_or([]).filter((e: smb.Entry): boolean => e.name == "large.bin").map((e: smb.Entry): string => e.size.to_string()).join(",");
+  let sizes = dav.list(s, "").unwrap_or([]).filter((e: smb.Entry): bool => e.name == "large.bin").map((e: smb.Entry): string => e.size.to_string()).join(",");
   let removed = dav.remove(s, "large.bin");
   let held = most_memory();
   return all([

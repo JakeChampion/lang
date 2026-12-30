@@ -67,7 +67,7 @@ function below(roots: string[], path: string): string {
 
 // The byte is between a number and a name: a space, a dot, a hyphen or a
 // low line.
-function between(c: u8): boolean {
+function between(c: u8): bool {
   return c == b' ' || c == b'.' || c == b'-' || c == b'_';
 }
 
@@ -290,7 +290,7 @@ pub function picture(size: i64, part: (i64, i32) => u8[]): u8[] {
 
 // True for the name of an image file that holds the picture of the album
 // of its directory.
-pub function picture_name(name: string): boolean {
+pub function picture_name(name: string): bool {
   let lower = name.to_lower();
   for stem in ["cover", "folder", "front", "album", "albumart"] {
     for end in [".jpg", ".jpeg", ".png", ".webp"] {
@@ -484,7 +484,7 @@ pub function parts_of(bytes: u8[]): (i64, i32) => u8[] {
 // True for a name that ends as a file that is not sound, such as a
 // picture or a document. The scan does not ask the device about such a
 // name, because the answer costs time for each file of a large directory.
-pub function other_file(name: string): boolean {
+pub function other_file(name: string): bool {
   let lower = name.to_lower();
   for end in [".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp", ".pdf", ".txt", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".zip", ".rar", ".7z", ".apk", ".mp4", ".mkv", ".mov", ".avi", ".webm", ".aac", ".wma", ".lrc", ".cue", ".log", ".json", ".xml", ".html", ".csv", ".epub", ".nomedia", ".tmp", ".crdownload"] {
     if (lower.ends_with(end)) {
@@ -581,7 +581,7 @@ pub function lists_from(text: string): tune.Playlist[] {
 }
 
 // True for the name of a playlist file: an M3U file.
-pub function playlist_name(name: string): boolean {
+pub function playlist_name(name: string): bool {
   let lower = name.to_lower();
   return lower.ends_with(".m3u") || lower.ends_with(".m3u8");
 }
@@ -730,7 +730,7 @@ pub function lrc(text: string): tune.Line[] {
   if (!timed) {
     return out;
   }
-  return cmp.sort_by(out.filter((l: tune.Line): boolean => l.ms >= 0i64), (a: tune.Line, b: tune.Line): i32 => (a.ms - b.ms) as i32);
+  return cmp.sort_by(out.filter((l: tune.Line): bool => l.ms >= 0i64), (a: tune.Line, b: tune.Line): i32 => (a.ms - b.ms) as i32);
 }
 
 // The settings as a text: a line for the theme, a line for the order, a

@@ -10,9 +10,9 @@ function firstt[T](xs: T[]): T {
 }
 
 function main(): i32 {
-  let p: boolean = hh([Some(1)], 2);
-  let q: Option[boolean] = firstt([Some(1)]);
-  let r: boolean = hh([Some(1 as u8)], 2);
-  let t: Option[boolean] = firstt([None, Some(1)]);
+  let p: bool = hh([Some(1)], 2);
+  let q: Option[bool] = firstt([Some(1)]);
+  let r: bool = hh([Some(1 as u8)], 2);
+  let t: Option[bool] = firstt([None, Some(1)]);
   return 0;
 }

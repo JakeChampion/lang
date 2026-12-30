@@ -6,13 +6,13 @@ import "../semlower";
 import "../util";
 import "std/string";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-function has(mod: parser.Module, name: string): boolean {
+function has(mod: parser.Module, name: string): bool {
   for fd in mod.funcs {
     if (fd.name == name) {
       return true;

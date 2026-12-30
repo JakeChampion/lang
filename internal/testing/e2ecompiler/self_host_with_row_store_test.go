@@ -24,7 +24,7 @@ function through(deps: i32[][]): i32[][] {
 }
 
 @noinline
-function units(dependencies: i32[][], payloads: boolean[]): i32[][] {
+function units(dependencies: i32[][], payloads: bool[]): i32[][] {
     let deps: i32[][] = dependencies;
     let i: i32 = 0;
     while (i < payloads.len()) {
@@ -39,7 +39,7 @@ function units(dependencies: i32[][], payloads: boolean[]): i32[][] {
 
 function main(): i32 {
     let rows: i32[][] = [[1], [2], [3], [4], [5], [6]];
-    let payloads: boolean[] = [false, true, false, true, false, false];
+    let payloads: bool[] = [false, true, false, true, false, false];
     let deps: i32[][] = units(rows, payloads);
     let sum: i32 = 0;
     for row in deps { for v in row { sum = sum + v; } }

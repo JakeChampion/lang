@@ -7,7 +7,7 @@ import "aac_kernel_check" as ref;
 
 struct Seen { stage: i32, frames: i64, groups: i64 }
 
-pub function bytes_reader(bytes: u8[], position: Cell[i32], calls: Cell[i32], partial: boolean): (i32) => Result[u8[], IoError] {
+pub function bytes_reader(bytes: u8[], position: Cell[i32], calls: Cell[i32], partial: bool): (i32) => Result[u8[], IoError] {
   return (requested: i32): Result[u8[], IoError] => {
     let sizes = [1, 3, 17, 255, 4096];
     let count = if (partial && requested > sizes[calls.get() % sizes.len()]) { sizes[calls.get() % sizes.len()] } else { requested };
@@ -66,7 +66,7 @@ function event(value: input.ReadEvent, output: [i32], expected: [u8], vector: wa
   return Ok(seen);
 }
 
-pub function run(vector: wavpack_check.Vector, chunk: i32, partial: boolean): Result[void, string] {
+pub function run(vector: wavpack_check.Vector, chunk: i32, partial: bool): Result[void, string] {
   let bytes = ref.unpack(vector.encoded)?;
   let expected = ref.unpack(vector.pcm)?;
   let limits = input.default_limits();

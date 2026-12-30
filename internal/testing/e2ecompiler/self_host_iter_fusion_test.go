@@ -22,7 +22,7 @@ function build(n: i32): i64[] {
 
 function via_filter_map(xs: i64[]): i64 {
 	return iter.of(xs)
-		.filter((x: i64): boolean => x % (2 as i64) == (0 as i64))
+		.filter((x: i64): bool => x % (2 as i64) == (0 as i64))
 		.map((x: i64): i64 => x * (10 as i64))
 		.fold(0 as i64, (a: i64, b: i64): i64 => a * (3 as i64) + b);
 }
@@ -52,7 +52,7 @@ function loop_take(xs: i64[], k: i32): i64 {
 function via_float(xs: i64[]): f64 {
 	return iter.of(xs)
 		.map((x: i64): f64 => (x as f64) * 0.5)
-		.filter((y: f64): boolean => y > 1.0)
+		.filter((y: f64): bool => y > 1.0)
 		.fold(0.25, (a: f64, b: f64): f64 => a + b);
 }
 function loop_float(xs: i64[]): f64 {
@@ -77,7 +77,7 @@ function loop_bare(xs: i64[]): i64 {
 }
 
 function via_count(xs: i64[]): i32 {
-	return iter.of(xs).filter((x: i64): boolean => x > (2 as i64)).len();
+	return iter.of(xs).filter((x: i64): bool => x > (2 as i64)).len();
 }
 function loop_count(xs: i64[]): i32 {
 	let n: i32 = 0;
@@ -97,7 +97,7 @@ function loop_range(lo: i32, hi: i32): i32 {
 }
 
 function via_range_count(lo: i32, hi: i32, k: i32): i32 {
-	return iter.range(lo, hi).filter((i: i32): boolean => i % 3 != 0).take(k).len();
+	return iter.range(lo, hi).filter((i: i32): bool => i % 3 != 0).take(k).len();
 }
 function loop_range_count(lo: i32, hi: i32, k: i32): i32 {
 	let n: i32 = 0;
@@ -188,13 +188,13 @@ func TestSelfHostIterFusion(t *testing.T) {
 const iterFusionAllocationSrc = `import "core/iter";
 import "std/i64";
 @noinline function mapped(xs: i64[]): i64 {
-	return iter.of(xs).filter((x: i64): boolean => x > (1 as i64)).map((x: i64): i64 => x * x).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
+	return iter.of(xs).filter((x: i64): bool => x > (1 as i64)).map((x: i64): i64 => x * x).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 @noinline function taken(xs: i64[]): i64 {
 	return iter.of(xs).take(3).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 @noinline function counted(xs: i64[]): i32 {
-	return iter.of(xs).filter((x: i64): boolean => x % (2 as i64) == (0 as i64)).len();
+	return iter.of(xs).filter((x: i64): bool => x % (2 as i64) == (0 as i64)).len();
 }
 @noinline function ranged(n: i32): i32 {
 	return iter.range(0, n).map((i: i32): i32 => i + 1).fold(0, (a: i32, b: i32): i32 => a + b);
@@ -246,7 +246,7 @@ func TestSelfHostIterFusionAllocatesNothing(t *testing.T) {
 
 const iterFusionReportSrc = `import "core/iter";
 function filtered(xs: i64[]): i64 {
-	return iter.of(xs).filter((x: i64): boolean => x > (1 as i64)).map((x: i64): i64 => x * x).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
+	return iter.of(xs).filter((x: i64): bool => x > (1 as i64)).map((x: i64): i64 => x * x).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 function counted(n: i32): i32 {
 	return iter.range(0, n).take(4).len();

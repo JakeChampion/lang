@@ -12,21 +12,21 @@ import "../util";
 import "./ssacreditboxed" as boxed;
 import "../passing";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-function source(generic: boolean, exiting: boolean, boxed: boolean): string {
+function source(generic: bool, exiting: bool, boxed: bool): string {
   let leaf = if (generic) { "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n" } else { "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\n" };
   let child = if (generic) { "Leaf[i32]" } else { "Leaf" };
   let assertion = if (exiting) { "if (!ok) { exit(code); }" } else { "if (ok) { return; } return;" };
   return leaf + "struct Parent { left: " + child + ", right: " + child + " }\nstruct Other { first: " + child + ", second: " + child + " }\n"
-    + "@noinline\nfunction require(ok: boolean, code: i32): void { " + assertion + " }\n"
+    + "@noinline\nfunction require(ok: bool, code: i32): void { " + assertion + " }\n"
     + "@noinline\nfunction parent(left: " + child + ", right: " + child + "): Parent { return Parent { left: left, right: right }; }\n"
     + "@noinline\nfunction replace(own p: Parent, child: " + child + "): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; }\n"
-    + "@noinline\nfunction handoff(flag: boolean, left: " + child + ", right: " + child + ", incoming: " + child + "): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
+    + "@noinline\nfunction handoff(flag: bool, left: " + child + ", right: " + child + ", incoming: " + child + "): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
     + (if (boxed) { "@noinline\nfunction boxed_result(p: Other): i32 { return p.first.n - 7; }\n" } else { "" })
     + "function main(): i32 { let c: " + child + " = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return " + (if (boxed) { "boxed_result(p)" } else { "p.first.n - 7" }) + "; }\n";
 }
@@ -66,8 +66,8 @@ function assertion_contracts(sub: ircore.Sub): void {
       for modes in mode_sets {
         check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, modes: modes }) }, "replace", "require: assertion requires two scalar parameters");
       }
-      check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, params: [c.params[1], c.params[0]] }) }, "replace", "require: assertion requires boolean, concrete signed i32 and void result");
-      check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, result: c.params[0] }) }, "replace", "require: assertion requires boolean, concrete signed i32 and void result");
+      check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, params: [c.params[1], c.params[0]] }) }, "replace", "require: assertion requires bool, concrete signed i32 and void result");
+      check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, result: c.params[0] }) }, "replace", "require: assertion requires bool, concrete signed i32 and void result");
     }
   }
   require(found == 1, 92);
@@ -122,7 +122,7 @@ function renamed(name: string): string {
   return if (util.has_str(["handoff", "replace", "parent", "require", "__sem_drop_Parent", "__sem_release_Parent"], name)) { "bound_" + name } else { name };
 }
 
-function changed_body(b: irtables.LowerResult, rename: boolean): irtables.LowerResult {
+function changed_body(b: irtables.LowerResult, rename: bool): irtables.LowerResult {
   let ops: ir.Op[] = [];
   for op in b.ops {
     if (!rename && b.name == "require" && op.kind_tag == ir.kind_id("return")) {
@@ -133,7 +133,7 @@ function changed_body(b: irtables.LowerResult, rename: boolean): irtables.LowerR
   return irtables.LowerResult { ...b, name: if (rename) { renamed(b.name) } else { b.name }, ops: ops };
 }
 
-function changed(sub: ircore.Sub, rename: boolean): ircore.Sub {
+function changed(sub: ircore.Sub, rename: bool): ircore.Sub {
   let rows: irtables.LowerResult[] = [];
   for b in util.append_all(sub.bodies, sub.extra) {
     rows = rows.append(changed_body(b, rename));

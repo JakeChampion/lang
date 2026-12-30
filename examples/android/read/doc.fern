@@ -43,7 +43,7 @@ pub struct Passage { text: string, x: i32, y: i32, width: i32, height: i32 }
 
 // True for the bytes of a PDF file: `%PDF` is in the first 1024 bytes,
 // and the bytes do not start as a ZIP archive does.
-function is_pdf(bytes: [u8]): boolean {
+function is_pdf(bytes: [u8]): bool {
   if (bytes.len() >= 2 && bytes[0] == b'P' && bytes[1] == b'K') {
     return false;
   }
@@ -95,7 +95,7 @@ pub function (d: Reading) id(): string {
 }
 
 // True for a document whose pages go from right to left.
-pub function (d: Reading) turns_left(): boolean {
+pub function (d: Reading) turns_left(): bool {
   return match (d) {
     Epub(r) => r.book.direction == "rtl",
     Pdf(_) => false,
@@ -186,7 +186,7 @@ pub function (own d: Reading) previous(): Reading {
 // The document at the next page for a voice, and true. The document
 // stays, with false, at its end. A PDF file goes to its next page that
 // has text.
-pub function (own d: Reading) spoken_next(): (Reading, boolean) {
+pub function (own d: Reading) spoken_next(): (Reading, bool) {
   match (d) {
     Epub(r) => {
       let to = r.next();
@@ -201,7 +201,7 @@ pub function (own d: Reading) spoken_next(): (Reading, boolean) {
 }
 
 // True while a worker makes the picture of the open page.
-pub function (d: Reading) busy(): boolean {
+pub function (d: Reading) busy(): bool {
   return match (d) {
     Epub(_) => false,
     Pdf(r) => r.busy(),
@@ -263,7 +263,7 @@ pub function (d: Reading) link_at(x: i32, y: i32, m: Room): string {
 
 // The document at the target of the link `href`, and true. The document
 // stays, with false, for a target that is not in it.
-pub function (own d: Reading) followed(href: string): (Reading, boolean) {
+pub function (own d: Reading) followed(href: string): (Reading, bool) {
   match (d) {
     Epub(r) => {
       if let Some(to) = r.followed(href) {
@@ -301,7 +301,7 @@ pub function (own d: Reading) moved(left: i32, top: i32): Reading {
 }
 
 // True for a page that is wider than the column.
-pub function (d: Reading) wide(): boolean {
+pub function (d: Reading) wide(): bool {
   return match (d) {
     Epub(_) => false,
     Pdf(r) => r.wide(),

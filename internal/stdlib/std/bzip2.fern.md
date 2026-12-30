@@ -135,13 +135,13 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
 }
 
 // Whether `BZh` and a size from 1 to 9 start at `at`.
-function __bz_magic(input: [u8], at: i32): boolean {
+function __bz_magic(input: [u8], at: i32): bool {
   return at + 4 <= input.len() && input[at] == 66u8 && input[at + 1] == 90u8 && input[at + 2] == 104u8 && input[at + 3] >= 49u8 && input[at + 3] <= 57u8;
 }
 
 // Whether the input ends in the bytes from `at`, and they are a start of
 // `BZh`. No bytes are a start too.
-function __bz_cut_magic(input: [u8], at: i32): boolean {
+function __bz_cut_magic(input: [u8], at: i32): bool {
   let magic = [66u8, 90u8, 104u8];
   if (input.len() - at > 3) {
     return false;

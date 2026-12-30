@@ -257,7 +257,7 @@ pub function parse_status(bytes: u8[]): Option[api.DeviceStatus] {
   return Some(api.DeviceStatus {
     volume: json.get[i32](data, "userVolume").unwrap_or(json.get[i32](data, "volume").unwrap_or(-1)),
     battery: json.get[i32](data, "batteryLevel").unwrap_or(-1), free_bytes: free,
-    syncing: json.get[boolean](data, "isBackgroundDownloadActive"),
+    syncing: json.get[bool](data, "isBackgroundDownloadActive"),
   });
 }
 

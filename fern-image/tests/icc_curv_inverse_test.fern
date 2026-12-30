@@ -4,7 +4,7 @@ import "../packages/codecs/icc/tag_data";
 import "std/test";
 import "std/f64";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -12,11 +12,11 @@ function eval(curve: tag_data.CurveData, input: f64): Result[f64, curv_inverse.I
   return curv_inverse.invert(curve, input, curv_eval.default_limits(), never);
 }
 
-function close(result: Result[f64, curv_inverse.InvertError], expected: f64): boolean {
+function close(result: Result[f64, curv_inverse.InvertError], expected: f64): bool {
   return match (result) { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
 }
 
-function exact(result: Result[f64, curv_inverse.InvertError], expected: f64): boolean {
+function exact(result: Result[f64, curv_inverse.InvertError], expected: f64): bool {
   return match (result) { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
 }
 
@@ -85,7 +85,7 @@ function admission(): test.TestOutcome {
     (tag_data.Parametric(tag_data.ParametricData { function_type: 0, coefficients: [65536] }), curv_inverse.InvertError.Unsupported),
   ] {
     let polls = cell_new(0);
-    let result = curv_inverse.invert(curve, 0.5, curv_eval.default_limits(), (): boolean => {
+    let result = curv_inverse.invert(curve, 0.5, curv_eval.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
       return false;
     });
@@ -113,7 +113,7 @@ function admission(): test.TestOutcome {
   for maximum in [0, -1] {
     for curve in [tag_data.Identity, tag_data.Gamma(256), tag_data.Samples([0, 65535])] {
       let polls = cell_new(0);
-      let result = curv_inverse.invert(curve, 0.5, curv_eval.EvalLimits { max_samples: maximum }, (): boolean => {
+      let result = curv_inverse.invert(curve, 0.5, curv_eval.EvalLimits { max_samples: maximum }, (): bool => {
         polls.set(polls.get() + 1);
         return false;
       });
@@ -133,7 +133,7 @@ function cancellation(): test.TestOutcome {
   for (curve, count) in [(tag_data.Identity, 2), (tag_data.Gamma(512), 2), (tag_data.Samples(values), 5)] {
     for stop in 1..=count {
       let polls = cell_new(0);
-      let result = curv_inverse.invert(curve, 0.5, curv_eval.default_limits(), (): boolean => {
+      let result = curv_inverse.invert(curve, 0.5, curv_eval.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });
@@ -175,7 +175,7 @@ function phase(): test.TestOutcome {
 function ownership_and_limits(): test.TestOutcome {
   let values = [0, 21845, 43690, 65535];
   let shared = cell_new(values);
-  let result = curv_inverse.invert(tag_data.Samples(values), 0.5, curv_eval.default_limits(), (): boolean => {
+  let result = curv_inverse.invert(tag_data.Samples(values), 0.5, curv_eval.default_limits(), (): bool => {
     shared.set(shared.get().with(1, 0));
     return false;
   });
@@ -191,7 +191,7 @@ function ownership_and_limits(): test.TestOutcome {
     return test.fail("maximum sample identity");
   }
   let polls = cell_new(0);
-  let rejected = curv_inverse.invert(tag_data.Samples(large.append(65535)), 0.5, limits, (): boolean => {
+  let rejected = curv_inverse.invert(tag_data.Samples(large.append(65535)), 0.5, limits, (): bool => {
     polls.set(polls.get() + 1);
     return false;
   });

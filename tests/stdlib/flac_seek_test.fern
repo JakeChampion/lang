@@ -5,7 +5,7 @@ import "std/hex";
 import "std/test";
 import "audio_vectors";
 
-function same(audio: seek.Audio, full: pcm.Block, position: i64): boolean {
+function same(audio: seek.Audio, full: pcm.Block, position: i64): bool {
   if (audio.position != position || audio.format != full.format || audio.frames <= 0) {
     return false;
   }

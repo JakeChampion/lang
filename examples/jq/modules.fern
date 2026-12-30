@@ -16,7 +16,7 @@ import "./input";
 
 // A dependency of a module: an import or an include of the module at the
 // index `module`, or the value `data` of a data import.
-pub struct Dep { alias: string, include: boolean, is_data: boolean, module: i32, data: json.JsonValue }
+pub struct Dep { alias: string, include: bool, is_data: bool, module: i32, data: json.JsonValue }
 
 // A module: its definitions before `.`, the functions that they give, and
 // its dependencies.
@@ -274,7 +274,7 @@ function directive_search(d: filter.Directive, library: string[], jq_origin: str
   return expanded(["."].concat(library), jq_origin, "");
 }
 
-function is_raw(d: filter.Directive): boolean {
+function is_raw(d: filter.Directive): bool {
   if let json.JObject(o) = d.meta {
     if let json.JBool(b) = o.get_or("raw", json.JNull) {
       return b;
@@ -283,7 +283,7 @@ function is_raw(d: filter.Directive): boolean {
   return false;
 }
 
-function is_optional(d: filter.Directive): boolean {
+function is_optional(d: filter.Directive): bool {
   if let json.JObject(o) = d.meta {
     if let json.JBool(b) = o.get_or("optional", json.JNull) {
       return b;
@@ -457,7 +457,7 @@ function undefined_names(parsed: filter.Parsed, vars: string[], file: string, te
     ats = ats.append(at);
   }
   let out: string[] = [];
-  let used: boolean[] = [];
+  let used: bool[] = [];
   for i in 0..ats.len() {
     used = used.append(false);
   }

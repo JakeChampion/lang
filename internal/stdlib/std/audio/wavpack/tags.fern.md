@@ -53,7 +53,7 @@ function items(input: [u8], at: i32, end: i32, count: i32): Result[void, pcm.Aud
   return Ok(());
 }
 
-function footer(input: [u8], at: i32, max_items: i32): Result[(i32, i32, boolean), pcm.AudioError] {
+function footer(input: [u8], at: i32, max_items: i32): Result[(i32, i32, bool), pcm.AudioError] {
   let version = wire.le(input, at + 8, 4);
   let size = wire.le(input, at + 12, 4);
   let count = wire.le(input, at + 16, 4);

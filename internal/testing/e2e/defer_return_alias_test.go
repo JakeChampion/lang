@@ -42,7 +42,7 @@ function maybe(n: i32): Option[P] {
     if (n < 0) { return None; }
     return Some(P { a: n, s: "m" });
 }
-function risky(fail: boolean): Result[i32, i32] {
+function risky(fail: bool): Result[i32, i32] {
     let code: i32 = 0;
     errdefer { code = code + 7; }
     if (fail) { return Err(code + 1); }

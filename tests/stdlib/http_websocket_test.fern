@@ -51,7 +51,7 @@ function mask(): u8[] {
   return [55 as u8, 250 as u8, 33 as u8, 61 as u8];
 }
 
-function masked(fin: boolean, opcode: i32, payload: u8[]): u8[] {
+function masked(fin: bool, opcode: i32, payload: u8[]): u8[] {
   return websocket.frame(fin, opcode, payload, mask());
 }
 
@@ -281,7 +281,7 @@ function test_ended_without_close(): test.TestOutcome {
   return test.assert_eq(seen.get() + " " + out, "1006 81026869");
 }
 
-function compressed(fin: boolean, opcode: i32, payload: u8[]): u8[] {
+function compressed(fin: bool, opcode: i32, payload: u8[]): u8[] {
   let packed = deflate.deflate_flushed(payload, 15);
   let f = masked(fin, opcode, array.take(packed, packed.len() - 4));
   return f.with(0, (f[0] as i32 | 64) as u8);

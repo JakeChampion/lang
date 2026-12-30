@@ -13,8 +13,8 @@ import (
 // The guards of the EMI blocks. They are @noinline, so the compiler cannot
 // fold a guarded block away before the passes under test see it.
 const emiGuards = `
-@noinline function emi_false(): boolean { return false; }
-@noinline function emi_true(): boolean { return true; }
+@noinline function emi_false(): bool { return false; }
+@noinline function emi_true(): bool { return true; }
 `
 
 // EMI rewrites a program in ways that must not change its output or its exit

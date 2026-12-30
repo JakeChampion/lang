@@ -27,7 +27,7 @@ function slow(a: string, b: string): i32 {
     return 0;
 }
 
-function agrees(a: string, b: string): boolean {
+function agrees(a: string, b: string): bool {
     let want: i32 = slow(a, b);
     return (a < b) == (want < 0) && (a <= b) == (want <= 0) && (a > b) == (want > 0)
         && (a >= b) == (want >= 0) && (a == b) == (want == 0);

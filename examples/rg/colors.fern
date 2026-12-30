@@ -11,7 +11,7 @@ const RGB: i32 = 16777216;
 const NAMES: string[] = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
 
 // The style of one kind of output.
-pub struct Spec { fg: i32, bg: i32, bold: boolean, intense: boolean, underline: boolean }
+pub struct Spec { fg: i32, bg: i32, bold: bool, intense: bool, underline: bool }
 
 // The styles of the file names, the line numbers, the columns and the
 // matches.
@@ -32,7 +32,7 @@ pub function defaults(): Colors {
 
 // Whether the spec sets nothing. ripgrep writes a match with no escapes
 // when its spec is empty.
-pub function (s: Spec) is_none(): boolean {
+pub function (s: Spec) is_none(): bool {
   return s.fg < 0 && s.bg < 0 && !s.bold && !s.intense && !s.underline;
 }
 
@@ -55,7 +55,7 @@ pub function (s: Spec) escape(): string {
   return out;
 }
 
-function color_escape(c: i32, fg: boolean, intense: boolean): string {
+function color_escape(c: i32, fg: bool, intense: bool): string {
   let base = if (fg) { "\x1b[3" } else { "\x1b[4" };
   if (c < 8 && !intense) {
     return base + c.to_string() + "m";
@@ -207,7 +207,7 @@ function color_number(text: string): i32 {
   return v;
 }
 
-function digit(c: u8, hex: boolean): i32 {
+function digit(c: u8, hex: bool): i32 {
   if (c >= b'0' && c <= b'9') {
     return c as i32 - 48;
   }
@@ -218,7 +218,7 @@ function digit(c: u8, hex: boolean): i32 {
   return -1;
 }
 
-function all_hex(text: string): boolean {
+function all_hex(text: string): bool {
   for i in 0..text.len() {
     if (digit(text[i], true) < 0) {
       return false;

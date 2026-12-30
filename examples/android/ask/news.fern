@@ -18,7 +18,7 @@ const GENERAL: string[] = ["a", "about", "are", "breaking", "current", "daily", 
 // The words that make a search a question about the news.
 const NEWS: string[] = ["news", "headline", "headlines", "events"];
 
-function is_date(word: string, today: time.Date): boolean {
+function is_date(word: string, today: time.Date): bool {
   let rest = word;
   for end in ["st", "nd", "rd", "th"] {
     rest = rest.strip_suffix(end).unwrap_or(rest);
@@ -27,7 +27,7 @@ function is_date(word: string, today: time.Date): boolean {
 }
 
 // Whether `query` asks for the news of the day `today`, with no subject.
-pub function asks(query: string, today: time.Date): boolean {
+pub function asks(query: string, today: time.Date): bool {
   let found = false;
   let words = query.to_ascii_lower().replace("'", "").replace("’", "").replace(",", " ").replace("?", " ").replace(".", " ").replace("-", " ").replace("!", " ");
   for word in words.split(" ") {

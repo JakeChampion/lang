@@ -51,7 +51,7 @@ function main(): i32 {
 }
 `
 const scalarRecordMixed = `import "std/i64";
-struct Mixed { a: f64, b: f64, n: i32, flag: boolean }
+struct Mixed { a: f64, b: f64, n: i32, flag: bool }
 @noinline function mixed(i: i32): Mixed {return Mixed {a:f64_from_bits(0x7ff8000000000042i64+(i as i64)),b:f64_from_bits(0x8000000000000000u64 as i64),n:0-i,flag:i%2==0};}
 function main(): i32 {
  let before=__heap_alloc_count();let i=0;
@@ -60,7 +60,7 @@ function main(): i32 {
 }
 `
 const scalarRecordNarrow = `import "std/i64";
-struct Narrow { a: f32, b: u32, c: i64, flag: boolean }
+struct Narrow { a: f32, b: u32, c: i64, flag: bool }
 @noinline function narrow(i: i32): Narrow {return Narrow {a:1.25 as f32,b:0xffff0000u32+(i as u32),c:0x123456789abcdef0i64+(i as i64),flag:i%2==0};}
 function main(): i32 {
  let before=__heap_alloc_count();let i=0;
@@ -96,7 +96,7 @@ function main():i32 {
 const scalarRecordSmallPhis = `import "std/i64";
 struct One {a:usize}
 struct Two {a:i32,b:f64}
-struct Three {a:u8,b:i64,c:boolean}
+struct Three {a:u8,b:i64,c:bool}
 @noinline function one(x:usize):One{return One {a:x};}
 @noinline function two(i:i32):Two {let q=Two {a:i,b:3.5};if(i%2==0){q=Two {a:0-i,b:0.0-2.5};}return q;}
 @noinline function three(i:i32):Three {return Three {a:(i%251) as u8,b:0x123456789abcdef0i64+(i as i64),c:i%2==0};}
@@ -138,7 +138,7 @@ var scalarReturnCases = []struct{ name, source, want string }{
 }
 
 const scalarTupleLanes = `import "std/i64";
-@noinline function three(i:i32):(i32,u64,boolean){return (0-i,0xfedcba9876543210u64+(i as u64),i%2==0);}
+@noinline function three(i:i32):(i32,u64,bool){return (0-i,0xfedcba9876543210u64+(i as u64),i%2==0);}
 @noinline function four(i:i32):(i64,i64,f64,u8){let t=(i as i64,2i64,0.5,(i%251) as u8);if(i%3==0){t=(0i64-1i64,0i64,0.0-1.5,7u8);}return t;}
 @noinline function wide(i:i32):(i32,i64){return (i,0x123456789abcdef0i64+(i as i64));}
 @noinline function float(i:i32):(i32,f64){return (i,0.25);}

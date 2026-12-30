@@ -188,7 +188,7 @@ function test_kern_table_flags(): test.TestOutcome {
   let (Some(f), Some(g)) = (truetype.parse(b), truetype.parse(cut)) else {
     return test.fail("the font did not parse");
   };
-  return test.assert_eq([f.has_kern_table(), f.has_cross_kern(), f.has_kern_machine(), g.has_kern_table()].map((x: boolean): string => x.to_string()).join(","), "true,true,false,false");
+  return test.assert_eq([f.has_kern_table(), f.has_cross_kern(), f.has_kern_machine(), g.has_kern_table()].map((x: bool): string => x.to_string()).join(","), "true,true,false,false");
 }
 
 // A presentation form that the font does not have splits by one step when

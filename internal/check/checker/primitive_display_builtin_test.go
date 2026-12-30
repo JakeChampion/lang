@@ -6,7 +6,7 @@ import (
 )
 
 func TestPrimitiveDisplayBuiltin(t *testing.T) {
-	for _, ty := range []string{"i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "boolean", "char", "string"} {
+	for _, ty := range []string{"i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "bool", "char", "string"} {
 		t.Run(ty, func(t *testing.T) {
 			src := `function show(x: ` + ty + `): string { print(x); write(x); eprint(x); write(f"{x}"); return x.to_string(); } function main(): i32 { return 0; }`
 			if err := checkSource(t, src); err != nil {

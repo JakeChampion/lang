@@ -9,7 +9,7 @@ pub struct Descriptor {
   isa: string,
   environment: string,
   capabilities: string[],
-  known: boolean,
+  known: bool,
 }
 
 function capability_profile(profile: string): string[] {
@@ -159,7 +159,7 @@ pub function for_target(name: string): Descriptor {
   };
 }
 
-pub function has_capability(target: string, capability: string): boolean {
+pub function has_capability(target: string, capability: string): bool {
   let d = for_target(target);
   if (!d.known) {
     return false;
@@ -468,7 +468,7 @@ pub function core_builtins(): string[] {
   ];
 }
 
-pub function core_builtin(name: string): boolean {
+pub function core_builtin(name: string): bool {
   return util.has_str(core_builtins(), name);
 }
 
@@ -503,7 +503,7 @@ pub function provider_signature(capability: string): string {
 // target that does not grant `log`, and an `exit` provider serves a target
 // whose entry is not a process, because only a process can exit through its
 // kernel.
-pub function provider_used(target: string, capability: string): boolean {
+pub function provider_used(target: string, capability: string): bool {
   if (capability == "exit") {
     return entry_shape(target) != "process";
   }
@@ -672,7 +672,7 @@ function provider_problem(mod: parser.Module, pv: parser.FuncMark): string {
   return "the `" + pv.arg + "` provider \"" + util.mangled_name(pv.func_name) + "\" must be a function with the signature " + sig;
 }
 
-function provider_params(capability: string, params: ast.ParamDecl[]): boolean {
+function provider_params(capability: string, params: ast.ParamDecl[]): bool {
   if (capability == "exit") {
     return params.len() == 1 && params[0].type_name == "i32";
   }

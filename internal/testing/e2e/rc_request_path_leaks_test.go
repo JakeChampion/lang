@@ -124,7 +124,7 @@ function main(): i32 {
     }
     return t - 540;
 }`},
-		{"fresh-array-returned-unchanged-by-a-threading-callee", 40, `function grow(a: i32[], more: boolean): i32[] { if (more) { a = a.append(7); } return a; }
+		{"fresh-array-returned-unchanged-by-a-threading-callee", 40, `function grow(a: i32[], more: bool): i32[] { if (more) { a = a.append(7); } return a; }
 function mk(n: i32): i32[] { let v: i32[] = []; let i: i32 = 0; while (i < n) { v = v.append(i); i = i + 1; } return v; }
 function main(): i32 {
     let t: i32 = 0;

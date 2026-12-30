@@ -121,9 +121,9 @@ pub struct Row { text: string, sub: string, check: i32, act: string }
 
 // A dialog over the screen: a title, rows that scroll, a text field when
 // `field` is true, and buttons. The first button of three goes on the left.
-pub struct Sheet { title: string, rows: Row[], buttons: Row[], field: boolean, text: string, hint: string, scroll: i32 }
+pub struct Sheet { title: string, rows: Row[], buttons: Row[], field: bool, text: string, hint: string, scroll: i32 }
 
-pub struct Pause { title: string, lines: string[], open: string, ready: boolean, breath: f64 }
+pub struct Pause { title: string, lines: string[], open: string, ready: bool, breath: f64 }
 
 pub struct View {
   m: Metrics,
@@ -135,9 +135,9 @@ pub struct View {
   favourites: paper.Entry[],
   fav_scroll: i32,
   held: i32,
-  hint: boolean,
+  hint: bool,
   query: string,
-  typing: boolean,
+  typing: bool,
   results: paper.Entry[],
   dim: string[],
   list_scroll: i32,
@@ -147,9 +147,9 @@ pub struct View {
   // The layer of the wallpaper at the width of the window.
   wall: draw.Frame,
   // The home screen shows the wallpaper of the system, not `wall`.
-  system_wall: boolean,
-  show_weather: boolean,
-  show_music: boolean,
+  system_wall: bool,
+  show_weather: bool,
+  show_music: bool,
 }
 
 // The colour under the nodes of the screen. The window is translucent while
@@ -263,7 +263,7 @@ function wallpaper_node(m: Metrics, wall: draw.Frame): scene.Node {
 
 // The wallpaper drawn back over the edge of a list: all of it at the edge
 // of the list, and none of it `h` pixels in.
-function fade_node(m: Metrics, wall: draw.Frame, x: i32, y: i32, w: i32, h: i32, top: boolean): scene.Node {
+function fade_node(m: Metrics, wall: draw.Frame, x: i32, y: i32, w: i32, h: i32, top: bool): scene.Node {
   let paper_color = m.pal.paper;
   let win_h = m.h;
   let key = "fade|" + top.to_string() + "|" + x.to_string() + "," + y.to_string() + "|" + wall.width.to_string() + "x" + wall.height.to_string() + "|" + win_h.to_string() + "|" + paper_color.to_string();
@@ -298,7 +298,7 @@ function breath_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, scale: f64): sc
 
 // The check box of a row. The app draws the image of such a node again when
 // its key changes.
-pub function check_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, on: boolean): scene.Node {
+pub function check_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, on: bool): scene.Node {
   let d = m.d;
   let pal = m.pal;
   return shape(x, y, w, h, "check|" + on.to_string() + "|" + pal_key(pal), shape_margin(m), (fr: draw.Frame, b: scene.Node): void => paint_check(fr, b, on, d, pal));
@@ -844,7 +844,7 @@ function dialog(m: Metrics, f: face.Fonts, s: Sheet): scene.Node[] {
 
 // --- the pause before an app
 
-function pause(m: Metrics, f: face.Fonts, p: Pause, blocked: boolean): scene.Node[] {
+function pause(m: Metrics, f: face.Fonts, p: Pause, blocked: bool): scene.Node[] {
   let ns: scene.Node[] = [barrier(tap(fill(0, 0, m.w, m.h, night(), 0), "none"))];
   let tpx = dp(m, 34.0);
   let spx = dp(m, 18.0);
@@ -952,7 +952,7 @@ function screen_nodes(f: face.Fonts, v: View): scene.Node[] {
 // and wy of a window of `win_h` rows: all of it at the edge of the list,
 // and none of it at the other edge of the box. The wallpaper sits on the
 // bottom edge of the window.
-function paint_fade(fr: draw.Frame, n: scene.Node, wx: i32, wy: i32, wall: draw.Frame, win_h: i32, top: boolean, paper_color: i32): void {
+function paint_fade(fr: draw.Frame, n: scene.Node, wx: i32, wy: i32, wall: draw.Frame, win_h: i32, top: bool, paper_color: i32): void {
   if (wall.width <= 0) {
     return;
   }
@@ -1170,7 +1170,7 @@ function paint_breath(fr: draw.Frame, n: scene.Node, scale: f64, d: f64): void {
 
 // A check box of Android's dialogs: a rounded square with a 2 dp border,
 // filled with a tick when it is on.
-function paint_check(fr: draw.Frame, n: scene.Node, on: boolean, d: f64, pal: Palette): void {
+function paint_check(fr: draw.Frame, n: scene.Node, on: bool, d: f64, pal: Palette): void {
   let r = (2.0 * d) as i32;
   let b = (2.0 * d) as i32;
   if (on) {

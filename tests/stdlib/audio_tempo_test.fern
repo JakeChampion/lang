@@ -47,7 +47,7 @@ function played(sound: i32[], channels: i32, speed: f64, chunk: i32): i32[] {
   return out;
 }
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -59,7 +59,7 @@ function same(a: i32[], b: i32[]): boolean {
   return true;
 }
 
-function near(got: i32, want: i32, percent: i32): boolean {
+function near(got: i32, want: i32, percent: i32): bool {
   return (got - want).abs() * 100 <= want * percent;
 }
 
@@ -97,7 +97,7 @@ function test_two_parts_join_with_no_step(): test.TestOutcome {
   let sound = tone(440.0, RATE);
   let limit = steepest(sound) * 5 / 4;
   let got = [steepest(played(sound, 1, 1.5, 4096)) <= limit, steepest(played(sound, 1, 0.75, 4096)) <= limit, steepest(played(sound, 1, 3.0, 4096)) <= limit];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true true");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true");
 }
 
 function test_the_size_of_a_push_changes_nothing(): test.TestOutcome {
@@ -153,7 +153,7 @@ function test_a_step_changes_the_pitch(): test.TestOutcome {
     }
   }
   let got = [kept && whole.len() >= sound.len() - 3, near(high.len(), RATE / 2, 1), near(pitch(high), 880, 2), near(low.len(), RATE * 2, 1), near(pitch(low), 220, 2), same(read(sound, 1.3, 100), read(sound, 1.3, 100000))];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true true true true true");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true true true");
 }
 
 function test_the_pitch_changes_and_the_speed_stays(): test.TestOutcome {

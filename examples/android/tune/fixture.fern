@@ -15,7 +15,7 @@ function frame(): u8[] {
 
 // An MP3 file of `frames` frames with no sound. With `told`, a frame
 // before them tells their number.
-pub function silent_mp3(frames: i32, told: boolean): u8[] {
+pub function silent_mp3(frames: i32, told: bool): u8[] {
   let out: u8[] = [];
   if (told) {
     let first = frame();

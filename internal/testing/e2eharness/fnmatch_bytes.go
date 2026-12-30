@@ -59,8 +59,8 @@ function main(): i32 {
   }
   let pats: string[] = ["", "?", "*", "a*b?", "[[:digit:]]", "[[:digit:]]", "[![:digit:]]", "[[:digit:]", "[[.a.]-c]", "[[=a=]]", "[[:bogus:]]", "[![:bogus:]]", "abc\\", "[]]", "[", "?", "???", "a/*"];
   let texts: string[] = ["", "", "", "axxxby", "7", "x", "x", "[d", "b", "a", "b", "b", "abc", "]", "[", "€", "€", "a/.x/y"];
-  let collates: boolean = target_os() != "darwin";
-  let wants: boolean[] = [true, false, true, true, true, false, true, true, collates, collates, false, false, false, true, true, false, true, true];
+  let collates: bool = target_os() != "darwin";
+  let wants: bool[] = [true, false, true, true, true, false, true, true, collates, collates, false, false, false, true, true, false, true, true];
   i = 0;
   while (i < pats.len()) {
     if (fnmatch.fnmatch(pats[i], texts[i]) != wants[i]) { return 10 + i; }

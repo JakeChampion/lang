@@ -42,7 +42,7 @@ const constMaskBranches = `
   }
   return sum;
 }
-@noinline function dynamic(n: i32, positive: boolean): i32 {
+@noinline function dynamic(n: i32, positive: bool): i32 {
   let end = if (positive) { n / 2 } else { n };
   let sum = 0;
   let i = 0;

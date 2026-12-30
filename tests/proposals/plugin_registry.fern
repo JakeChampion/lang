@@ -4,7 +4,7 @@ import "std/string";
 
 struct Transform { name: string, prio: i32, seq: i32, run: (string) => string }
 
-struct Predicate { name: string, prio: i32, seq: i32, test: (string) => boolean }
+struct Predicate { name: string, prio: i32, seq: i32, test: (string) => bool }
 
 struct Registry { transforms: Transform[], predicates: Predicate[], next_seq: i32 }
 
@@ -17,7 +17,7 @@ function add_transform(r: Registry, name: string, prio: i32, run: (string) => st
   return Registry { ...r, transforms: r.transforms.append(t), next_seq: r.next_seq + 1 };
 }
 
-function add_predicate(r: Registry, name: string, prio: i32, test: (string) => boolean): Registry {
+function add_predicate(r: Registry, name: string, prio: i32, test: (string) => bool): Registry {
   let p = Predicate { name: name, prio: prio, seq: r.next_seq, test: test };
   return Registry { ...r, predicates: r.predicates.append(p), next_seq: r.next_seq + 1 };
 }
@@ -66,7 +66,7 @@ function transform_names(r: Registry): string[] {
   return out;
 }
 
-function all_accept(r: Registry, s: string): boolean {
+function all_accept(r: Registry, s: string): bool {
   for i in 0..r.predicates.len() {
     if (!r.predicates[i].test(s)) {
       return false;

@@ -33,7 +33,7 @@ struct V { e: E, n: i32 }
   return e.size() + n;
 }
 
-@noinline function reassigned(c: boolean): i32 {
+@noinline function reassigned(c: bool): i32 {
   let w: W = make(3);
   let W { a: a, n: n } = w;
   if (c) {

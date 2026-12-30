@@ -14,7 +14,7 @@ import (
 // the box of each Step (#14440). Each call allocates 5 boxes, not 6.
 const threadedSplitProg = `struct Srv { key: u8[], seq: u64 }
 struct Session { server: Srv, held: u8[] }
-struct Step { session: Session, output: u8[], data: u8[], closed: boolean }
+struct Step { session: Session, output: u8[], data: u8[], closed: bool }
 struct SStep { server: Srv, output: u8[], data: u8[] }
 struct Failure { code: i32, alert: u8[] }
 

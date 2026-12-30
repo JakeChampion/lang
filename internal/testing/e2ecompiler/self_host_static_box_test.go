@@ -2,12 +2,12 @@ package e2ecompiler
 
 import "testing"
 
-const staticBoxProgram = `struct P { x: i32, y: i32, on: boolean }
-struct TInt { width: i32, signed: boolean }
+const staticBoxProgram = `struct P { x: i32, y: i32, on: bool }
+struct TInt { width: i32, signed: bool }
 struct TVoid {}
 struct TName { n: string }
 enum Ty { TInt(TInt), TVoid(TVoid), TName(TName) }
-enum Shade { Dark, Light(i32), Mixed(i32, boolean) }
+enum Shade { Dark, Light(i32), Mixed(i32, bool) }
 struct Inst { kind: i32, args: i32[] }
 struct U { x: u32 }
 @noinline function origin(): P { return P { x: 0 - 3, y: 7, on: true }; }
@@ -110,7 +110,7 @@ struct U { x: u32 }
 @noinline function table(): i32[] { return [4, 5, 6]; }
 function seven(): i32 { return 7; }
 @noinline function spliced(): i32[] { return [seven(), 8]; }
-@noinline function flags(): boolean[] { return [true, false, true]; }
+@noinline function flags(): bool[] { return [true, false, true]; }
 @noinline function names(): string[] { return ["a", "b"]; }
 @noinline function lookup_rounds(): i32 {
     let before: i64 = __heap_alloc_count();
@@ -137,7 +137,7 @@ function seven(): i32 { return 7; }
     let before: i64 = __heap_alloc_count();
     let t: i32 = 0;
     let i: i32 = 0;
-    while (i < 100) { let fs: boolean[] = flags(); if (fs[0] && !fs[1]) { t = t + fs.len(); } i = i + 1; }
+    while (i < 100) { let fs: bool[] = flags(); if (fs[0] && !fs[1]) { t = t + fs.len(); } i = i + 1; }
     return t * 1000 + ((__heap_alloc_count() - before) as i32);
 }
 @noinline function spliced_rounds(): i32 {
