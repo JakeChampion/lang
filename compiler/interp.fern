@@ -8790,7 +8790,7 @@ function runtime_receiver_name(spelling: string): string {
   if (spelling == "str") {
     return "string";
   }
-  let tuple = parser.tuple_namespace(spelling);
+  let tuple = typeref.tuple_namespace(spelling);
   if (tuple.len() > 0) {
     return tuple;
   }
@@ -8812,7 +8812,7 @@ function dispatch_type_name(v: Value): string {
     }
   }
   if let VTuple(tv) = v {
-    return parser.tuple_arity_namespace(tv.elements.len());
+    return typeref.tuple_arity_namespace(tv.elements.len());
   }
   return value_type_name(v);
 }
@@ -12709,7 +12709,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
         }
         match (sv) {
           VStruct(vs) => {
-            if (vs.type_name == pv.type_name || vs.type_name == parser.derive_simple_name(pv.type_name)) {
+            if (vs.type_name == pv.type_name || vs.type_name == typeref.derive_simple_name(pv.type_name)) {
               matched = true;
               let is_payload = vs.field_names.len() > 0 && vs.field_names[0] == parser.VARIANT_PAYLOAD_PREFIX;
               if (pv.at_binding.len() > 0) {
@@ -12732,7 +12732,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
                 }
                 if (first < count) {
                   let r = env.funcs.types.ref_of(bound_type_spelling(env.static_type_of(m.scrutinee), env));
-                  let simple = parser.derive_simple_name(pv.type_name);
+                  let simple = typeref.derive_simple_name(pv.type_name);
                   let owner = r.base;
                   if (simple.len() < pv.type_name.len()) {
                     owner = slice_unchecked(pv.type_name, 0, pv.type_name.len() - simple.len() - 1).to_owned();
