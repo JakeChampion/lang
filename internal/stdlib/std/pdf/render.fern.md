@@ -3988,10 +3988,11 @@ function (l: Lookup) sample(at: Rows, col: i32): (Color, i32) {
   return l.mean(at.above + left, at.above + right, at.below + left, at.below + right);
 }
 
-// A row of a gray image as the pixels of a row see it: for each of the
-// pixels, 256 times the level between its two columns, as two bytes with
-// the low byte first. `row` is the first sample of the row of the image,
-// or -1 for no row. `wide` has room for 8 pixels more.
+// A row of an image as the pixels of a row see it: for each byte of
+// colour of each of the pixels, 256 times the level between its two
+// columns, as two bytes with the low byte first. `row` is the first sample
+// of the row of the image, or -1 for no row. `wide` has room for 8
+// numbers more.
 struct Wide { row: i32, wide: u8[] }
 
 // `w` for the row of the image with the first sample `row`. `data` has
@@ -4009,11 +4010,29 @@ function widened(own w: Wide, data: [u8], at: Rows, row: i32, width: i32): Wide 
   return Wide { row: row, wide: wide };
 }
 
+// `widened` for an image with three bytes for each sample. A step reads
+// 16 bytes at a sample and writes 8 numbers, of which the first three are
+// those of the pixel. `data` thus has 16 bytes or more after each sample
+// of the row.
+function widened_colours(own w: Wide, data: [u8], at: Rows, row: i32, width: i32): Wide {
+  if (w.row == row) {
+    return w;
+  }
+  let Wide { row: _, wide } = w;
+  for col in 0..width {
+    let wx = at.parts[col];
+    let a = __u8x16_widen_lo(__u8x16_load_view(data, 3 * (row + at.columns[2 * col])));
+    let b = __u8x16_widen_lo(__u8x16_load_view(data, 3 * (row + at.columns[2 * col + 1])));
+    wide = __u16x8_with(wide, 6 * col, a * __u16x8_splat((256 - wx) as u16) + b * __u16x8_splat(wx as u16));
+  }
+  return Wide { row: row, wide: wide };
+}
+
 // `levels` with the level between the rows `above` and `below` for each
-// of `width` pixels. `part` is the part of `below` from 0 to 256. Each
-// level is the number that `level_between` gives. A step is 8 pixels, and
-// `levels` has room for 16 bytes more than the pixels.
-function gray_between(own levels: u8[], above: [u8], below: [u8], part: i32, width: i32): u8[] {
+// of `width` numbers. `part` is the part of `below` from 0 to 256. Each
+// level is the number that `level_between` gives. A step is 8 numbers,
+// and `levels` has room for 16 bytes more than the numbers.
+function rows_between(own levels: u8[], above: [u8], below: [u8], part: i32, width: i32): u8[] {
   let up = __u32x4_splat((256 - part) as u32);
   let down = __u32x4_splat(part as u32);
   let half = __u32x4_splat(32768u32);
@@ -4030,20 +4049,20 @@ function gray_between(own levels: u8[], above: [u8], below: [u8], part: i32, wid
 
 // The arrays that `plain_row` uses again for each row. `levels` has room
 // for the bytes of colour of a row and 16 bytes more. `first` and
-// `second` are for a gray image with a colour between samples.
+// `second` are for an image with a colour between samples.
 struct Spare { levels: u8[], first: Wide, second: Wide }
 
-// `s` with the levels of a row of `width` pixels of a gray image with a
-// colour between samples. `data` has the samples. The row of the image
-// that was below is frequently the row above for the next row of pixels,
-// and `s` then keeps its numbers.
-function spare_between(own s: Spare, data: [u8], at: Rows, width: i32): Spare {
+// `s` with the levels of a row of `width` pixels of an image with a
+// colour between samples. `data` has the samples of `parts` bytes: 1 or
+// 3. The row of the image that was below is frequently the row above for
+// the next row of pixels, and `s` then keeps its numbers.
+function spare_between(own s: Spare, data: [u8], parts: i32, at: Rows, width: i32): Spare {
   let Spare { levels, first, second } = s;
   let turned = second.row == at.above;
   let (one, two) = if (turned) { (second, first) } else { (first, second) };
-  let above = widened(one, data, at, at.above, width);
-  let below = widened(two, data, at, at.below, width);
-  let next = gray_between(levels, above.wide, below.wide, at.part, width);
+  let above = if (parts == 1) { widened(one, data, at, at.above, width) } else { widened_colours(one, data, at, at.above, width) };
+  let below = if (parts == 1) { widened(two, data, at, at.below, width) } else { widened_colours(two, data, at, at.below, width) };
+  let next = rows_between(levels, above.wide, below.wide, at.part, parts * width);
   return Spare { levels: next, first: above, second: below };
 }
 
@@ -4064,13 +4083,32 @@ function gray_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32)
   return levels;
 }
 
-// `levels` with the bytes of colour of each of the `width` pixels of a
-// row of the image of `l`, which has no alpha: one byte for a pixel of a
-// gray image, and three bytes for a pixel of an other image.
-function row_levels(own levels: u8[], l: Lookup, at: Rows, width: i32): u8[] {
-  if (l.s.parts == 1) {
-    return gray_row(levels, l.s.data, at, width, l.taps);
+// `levels` with the three bytes of colour of each of the `width` pixels
+// of a row. `data` has the samples of an image with three bytes for each
+// sample, and `taps` is 1 or 2 as in `Lookup`. A step reads 16 bytes at a
+// sample and writes 16 bytes, of which the first three are those of the
+// pixel. `data` thus has 16 bytes or more after each sample of the rows.
+function colour_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32): u8[] {
+  if (taps == 1) {
+    for col in 0..width {
+      levels = __u8x16_with(levels, 3 * col, __u8x16_load_view(data, 3 * (at.above + at.columns[2 * col])));
+    }
+    return levels;
   }
+  let round = __u16x8_splat(2u16);
+  for col in 0..width {
+    let (left, right) = (3 * at.columns[2 * col], 3 * at.columns[2 * col + 1]);
+    let top = __u8x16_widen_lo(__u8x16_load_view(data, 3 * at.above + left)) + __u8x16_widen_lo(__u8x16_load_view(data, 3 * at.above + right));
+    let bottom = __u8x16_widen_lo(__u8x16_load_view(data, 3 * at.below + left)) + __u8x16_widen_lo(__u8x16_load_view(data, 3 * at.below + right));
+    let v = __u16x8_shr(top + bottom + round, 2);
+    levels = __u8x16_with(levels, 3 * col, __u16x8_narrow(v, v));
+  }
+  return levels;
+}
+
+// `levels` with the three bytes of colour of each of the `width` pixels
+// of a row of the image of `l`, one pixel after the other.
+function colour_few(own levels: u8[], l: Lookup, at: Rows, width: i32): u8[] {
   for col in 0..width {
     let (c, _) = l.sample(at, col);
     levels = levels.with(3 * col, c.r as u8).with(3 * col + 1, c.g as u8).with(3 * col + 2, c.b as u8);
@@ -4078,14 +4116,36 @@ function row_levels(own levels: u8[], l: Lookup, at: Rows, width: i32): u8[] {
   return levels;
 }
 
-// `s` with the bytes of colour of a row of `width` pixels in its
-// `levels`, as `row_levels` gives them.
-function spare_row(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
-  if (l.s.parts == 1 && l.taps == 4) {
-    return spare_between(s, l.s.data, at, width);
+// True when the image of `l` has 16 bytes or more after each sample of
+// the two rows of `at`. The image has three bytes for each sample.
+@inline
+function (l: Lookup) roomy(at: Rows): bool {
+  return 3 * (at.above.max(at.below) + l.s.width) + 16 <= l.s.data.len();
+}
+
+// `s` with the bytes of colour of a row of `width` pixels of an image
+// with three bytes for each sample, in its `levels`.
+function spare_colours(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
+  if (l.taps == 4 && l.roomy(at)) {
+    return spare_between(s, l.s.data, 3, at, width);
   }
   let Spare { levels, first, second } = s;
-  let next = row_levels(levels, l, at, width);
+  let next = if (l.roomy(at)) { colour_row(levels, l.s.data, at, width, l.taps) } else { colour_few(levels, l, at, width) };
+  return Spare { levels: next, first: first, second: second };
+}
+
+// `s` with the bytes of colour of a row of `width` pixels in its
+// `levels`. The image of `l` has no alpha. A pixel has one byte for a
+// gray image, and three bytes for an other image.
+function spare_row(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
+  if (l.s.parts != 1) {
+    return spare_colours(s, l, at, width);
+  }
+  if (l.taps == 4) {
+    return spare_between(s, l.s.data, 1, at, width);
+  }
+  let Spare { levels, first, second } = s;
+  let next = gray_row(levels, l.s.data, at, width, l.taps);
   return Spare { levels: next, first: first, second: second };
 }
 
@@ -4135,11 +4195,10 @@ function pictured_few(own out: u8[], k: Sheet, m: vector.Mask, l: Lookup, at: Ro
 function plain_row(own out: u8[], own spare: Spare, k: Sheet, m: vector.Mask, l: Lookup, at: Rows, row: i32): (u8[], Spare) {
   let Spare { levels, first: one, second: two } = spare_row(spare, l, at, m.width);
   let first = 4 * ((m.top + row) * k.w + m.left);
-  let parts = if (l.s.parts == 1) { 1 } else { 3 };
   for step in 0..(m.width + 15) / 16 {
     let col = 16 * step;
     if (col + 16 <= m.width && sixteen_full(m.coverage, row * m.width + col)) {
-      out = levels_stored(out, first + 4 * col, levels, parts * col, parts);
+      out = levels_stored(out, first + 4 * col, levels, l.s.parts * col, l.s.parts);
     } else {
       out = pictured_few(out, k, m, l, at, row, col, (col + 16).min(m.width));
     }
@@ -4150,7 +4209,7 @@ function plain_row(own out: u8[], own spare: Spare, k: Sheet, m: vector.Mask, l:
 // The arrays for the rows of a plain paint of the image of `l` in the
 // mask `m`.
 function spare_of(l: Lookup, m: vector.Mask): Spare {
-  let wide = if (l.taps == 4 && l.s.parts == 1) { 2 * m.width + 16 } else { 0 };
+  let wide = if (l.taps == 4) { 2 * l.s.parts * m.width + 16 } else { 0 };
   return Spare { levels: __alloc_u8(3 * m.width + 16), first: Wide { row: -1, wide: __alloc_u8(wide) }, second: Wide { row: -1, wide: __alloc_u8(wide) } };
 }
 
@@ -4163,7 +4222,7 @@ function no_spare(): Spare {
 // pixels has two rows of samples, and each column has two columns.
 function pictured_upright(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
   let (columns, parts) = columns_of(l, m);
-  let k = Sheet { w: w, clip: clip, alpha: alpha, plain: l.s.alpha.len() == 0 && alpha == 255 && clip.all };
+  let k = Sheet { w: w, clip: clip, alpha: alpha, plain: l.s.parts != 0 && l.s.alpha.len() == 0 && alpha == 255 && clip.all };
   let spare = if (k.plain) { spare_of(l, m) } else { no_spare() };
   for row in 0..m.height {
     let (above, below, part) = l.rows_at((m.top + row) as f64 + 0.5);
