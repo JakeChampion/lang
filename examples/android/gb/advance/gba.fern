@@ -2,6 +2,7 @@
 // timers, the sound and the memory of a cartridge. The app has no part
 // of the ROM of the system of the console.
 import "std/string";
+import "./bus";
 import "./arm";
 import "./audio";
 import "./bios";
@@ -23,6 +24,32 @@ pub const LCD_H: i32 = state.LCD_H;
 // A machine with a cartridge in it. `title` is the title in the header of
 // the ROM.
 pub struct Machine { g: state.Gba, title: string }
+
+// The byte at `a` of the memory of the machine or of its ROM, or 0.
+pub function peek(m: Machine, a: i32): i32 {
+  let at = bus.plain(m.g, a);
+  return if (at < 0) { 0 } else { state.byte(m.g, at) };
+}
+
+pub function poke(m: Machine, a: i32, v: i32): () {
+  bus.poke8(m.g, a, v);
+}
+
+// The byte at `a` of the ROM becomes `v`. The result has its place and its
+// old byte.
+pub function patched(m: Machine, a: i32, v: i32): i32[] {
+  let at = bus.plain(m.g, a);
+  if (at < state.ROM) {
+    return [];
+  }
+  let old = state.byte(m.g, at);
+  state.set_byte(m.g, at, v);
+  return [at, old];
+}
+
+pub function unpatched(m: Machine, at: i32, old: i32): () {
+  state.set_byte(m.g, at, old);
+}
 
 // The program at the address 18 of the ROM of the system, where the
 // processor goes for an interrupt. It calls the program whose address the
