@@ -75,9 +75,9 @@ drivers/asm_load_run.fern 19768768
 drivers/asm_modload_run.fern 17843792
 drivers/asm_ir_run.fern 17333568
 drivers/asm_run.fern 15994944
-drivers/wasm_ir_run.fern 14140976
-drivers/wasm_run.fern 14151792
-drivers/wasm_runio_run.fern 14124320
+drivers/wasm_ir_run.fern 14897936
+drivers/wasm_run.fern 14909072
+drivers/wasm_runio_run.fern 14877344
 drivers/asm_pathprobe_run.fern 8895552
 drivers/checker_modload_run.fern 6742384
 drivers/checker_codes_run.fern 6422112
