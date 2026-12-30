@@ -1,0 +1,9 @@
+// `worker.Worker` holds the address and the size of a region that `join`
+// unmaps. Only `std/worker` can build one.
+
+import "std/worker";
+
+function main(): i32 {
+  let forged: worker.Worker[i32] = worker.Worker { sched: None, index: 0, pid: 1, region: 4194304, size: 1048576, ended: 0 };
+  return forged.join();
+}
