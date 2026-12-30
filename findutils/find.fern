@@ -434,12 +434,12 @@ function traits(n: Pred, rate: f32, needs: i32, side: bool): Pred {
 // ---------------------------------------------------------------------------
 // Messages
 
-function fail(msg: string): void {
+function fail(msg: string): () {
   gnu.error(msg);
   exit(1);
 }
 
-function warn(msg: string): void {
+function warn(msg: string): () {
   gnu.error("warning: " + msg);
 }
 
@@ -1382,7 +1382,7 @@ function ref_stat(ps: Parser, f: string): FileStat {
 }
 
 // The trace of -D stat for a reference file.
-function ref_debug(ps: Parser, f: string): void {
+function ref_debug(ps: Parser, f: string): () {
   if ((ps.o.dbg & D_STAT) != 0) {
     debug_stat(ps.o.dbg, f, ps.o.follow != FOLLOW_NEVER && dangling(stat(f)));
   }
@@ -1845,7 +1845,7 @@ function root_fs_type(): string {
 
 // The trace of a stat of -D stat. A stat that follows a link and finds
 // nothing goes back to the link, and -D stat says so.
-function debug_stat(dbg: i32, path: string, fell_back: bool): void {
+function debug_stat(dbg: i32, path: string, fell_back: bool): () {
   if ((dbg & D_STAT) == 0) {
     return;
   }
@@ -1857,7 +1857,7 @@ function debug_stat(dbg: i32, path: string, fell_back: bool): void {
 
 // What -D tree prints for -atime, -ctime and -mtime: the time that the
 // test compares with.
-function debug_inserting(name: string, cmp: i32, sec: i64): void {
+function debug_inserting(name: string, cmp: i32, sec: i64): () {
   let z = tz.local_zone();
   let out = "inserting " + name + "\n";
   if (cmp == CMP_EQ) {
@@ -1953,12 +1953,12 @@ function count_test(own ps0: Parser, name: string, kind: i32): Parser {
   return add_node(ps, Pred { ...id_node(kind, v as i64), cmp: cmp }, name);
 }
 
-function show_help(): void {
+function show_help(): () {
   gnu.write_out(help_text());
   exit(0);
 }
 
-function show_version(): void {
+function show_version(): () {
   gnu.write_out("find (Fern findutils) " + gnu.version() + "\n");
   exit(0);
 }
@@ -2166,7 +2166,7 @@ function ends_operand(t: Tok): bool {
 
 // A stray word in the expression. GNU adds a hint when the word names a
 // file, as an unquoted pattern that the shell expanded would.
-function stray(ps: Parser, a: string): void {
+function stray(ps: Parser, a: string): () {
   gnu.error("paths must precede expression: `" + a + "'");
   let exists = false;
   if (target_os() == "wasi") {
@@ -2416,7 +2416,7 @@ struct Opt { nodes: Pred[], root: i32, level: i32, dbg: i32 }
 // each cost.
 struct Lists { head: i32[], tail: i32[] }
 
-function dbg_out(s: string): void {
+function dbg_out(s: string): () {
   let w = stderr();
   w.write(s);
 }
@@ -3792,7 +3792,7 @@ const STDOUT_CHUNK: i32 = 65536;
 const FILE_BLOCK: i32 = 4096;
 
 // Writes the first `n` bytes of the buffer of an output and keeps the rest.
-function write_out(o: Out, n: i32): void {
+function write_out(o: Out, n: i32): () {
   if (n == 0) {
     return;
   }
@@ -3839,11 +3839,11 @@ function listed(own o: Out): Out {
   }
 }
 
-function flush_stdout(outs: Out[]): void {
+function flush_stdout(outs: Out[]): () {
   flush_stream(outs[0]);
 }
 
-function flush_stream(o: Out): void {
+function flush_stream(o: Out): () {
   if let Listed(stream) = o.sink {
     let s = stream.get().fflush();
     if let Some(e) = s.err {
@@ -3855,7 +3855,7 @@ function flush_stream(o: Out): void {
   }
 }
 
-function settle(o: Out): void {
+function settle(o: Out): () {
   let n = buf_len(o.h);
   if (o.kind == OUT_STDERR) {
     write_out(o, n);
@@ -3872,11 +3872,11 @@ function settle(o: Out): void {
 // observable at exit but does not prevent subsequent operations from writing.
 const FORMAT_STAGE: i32 = -1;
 
-function list_field(outs: Out[], o: Out, stream: Cell[gnu.Stdio], text: string, stage: i32): void {
+function list_field(outs: Out[], o: Out, stream: Cell[gnu.Stdio], text: string, stage: i32): () {
   list_result(outs, o, stream, stream.get().fwrite(text), stage);
 }
 
-function list_result(outs: Out[], o: Out, stream: Cell[gnu.Stdio], s: gnu.Stdio, stage: i32): void {
+function list_result(outs: Out[], o: Out, stream: Cell[gnu.Stdio], s: gnu.Stdio, stage: i32): () {
   if (o.kind == OUT_STDERR) {
     s = s.fflush();
   }
@@ -3905,7 +3905,7 @@ function list_result(outs: Out[], o: Out, stream: Cell[gnu.Stdio], s: gnu.Stdio,
   }
 }
 
-function emit_line(r: Run, dest: i32, s: string, end: i32): void {
+function emit_line(r: Run, dest: i32, s: string, end: i32): () {
   let o = r.outs[dest];
   if let Listed(stream) = o.sink {
     list_field(r.outs, o, stream, s, 0);
@@ -4586,7 +4586,7 @@ function exec_dir(e: Ent): (string, string) {
 // GNU find opens the directory of the entry before the first argument of a
 // command, and stops when it cannot. Through the directory that the walk
 // holds open, the open needs search permission on that directory.
-function open_exec_dir(p: Prog, r: Run, e: Ent, d: string): Result[void, IoError] {
+function open_exec_dir(p: Prog, r: Run, e: Ent, d: string): Result[(), IoError] {
   if (e.rel && p.o.follow != FOLLOW_ALL) {
     if let Some(pd) = r.pd {
       let here = pd.open_dir(".");
@@ -4685,7 +4685,7 @@ function run_traced(p: Prog, argv: string[], dir: string, ask: bool): cmdline.Ou
 
 // The trace of -D exec after a command ends. A command that could not
 // start ends with status 1, as GNU's child does. A signal has no trace.
-function exit_trace(p: Prog, res: cmdline.Outcome): void {
+function exit_trace(p: Prog, res: cmdline.Outcome): () {
   if ((p.o.dbg & D_EXEC) != 0 && res.signal == 0) {
     let code = if (res.errno != 0) { 1 } else { res.code };
     dbg_out("DebugExec: process (PID=" + res.pid.to_string() + ") terminated with exit status: " + code.to_string() + "\n");
@@ -5052,7 +5052,7 @@ function bit(b: bool): string {
 }
 
 // The second line of -D search, before find evaluates the entry.
-function late(p: Prog, e: Ent, info: string, isdir: bool, ignore: bool): void {
+function late(p: Prog, e: Ent, info: string, isdir: bool, ignore: bool): () {
   if ((p.o.dbg & D_SEARCH) == 0) {
     return;
   }
@@ -5062,7 +5062,7 @@ function late(p: Prog, e: Ent, info: string, isdir: bool, ignore: bool): void {
 
 // GNU's symlink_loop for an entry that fts could not follow: a stat that
 // -D stat traces.
-function loop_trace(p: Prog, e: Ent): void {
+function loop_trace(p: Prog, e: Ent): () {
   if ((p.o.dbg & D_STAT) == 0) {
     return;
   }

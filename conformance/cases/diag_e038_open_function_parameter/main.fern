@@ -12,7 +12,7 @@ function (b: B) run[U](g: (i32) => U): i32 {
   return b.v;
 }
 
-function main(): void {
+function main(): () {
   print(ap(1, 2));
   let r: i32 = ap(1, 2);
   let q = ap(1, 2);

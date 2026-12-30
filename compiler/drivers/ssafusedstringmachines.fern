@@ -2,7 +2,7 @@ import "../ssafusedstringmachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("fused-string machine controls failed: " + group);
     exit(180);
@@ -19,11 +19,11 @@ function change(s: string, from: string, to: string): string {
   return outer[0] + "__fn___fern_str_free:\n" + parts.join(to) + "__fn___fern_str_view_free:\n" + next[1];
 }
 
-function mutation(s: string, from: string, to: string, expected: bool): void {
+function mutation(s: string, from: string, to: string, expected: bool): () {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 
-function arithmetic(s: string): void {
+function arithmetic(s: string): () {
   for line in ["movl 8(%rax), %edx", "movq (%rax), %rdx", "movq 12(%rax), %rdx"] {
     mutation(s, "movq 8(%rax), %rdx", line, false);
   }
@@ -50,7 +50,7 @@ function arithmetic(s: string): void {
   mutation(s, "jae .Lstrfree_fused_large", "addq $0, %rdx\njae .Lstrfree_fused_large", false);
 }
 
-function memory(s: string): void {
+function memory(s: string): () {
   let zero = "movl $0, -8(%rax)";
   for line in ["", "movq $0, -8(%rax)", "movl $1, -8(%rax)", "movl $0, -4(%rax)", "movl $0, -12(%rax)", zero + "\n" + zero] {
     mutation(s, zero, line, false);
@@ -71,7 +71,7 @@ function memory(s: string): void {
   mutation(s, "leaq __fern_freelist(%rip), %r8", "leaq __fern_large_freelist(%rip), %r8", false);
 }
 
-function grown(s: string): void {
+function grown(s: string): () {
   for line in ["movq -8(%rax), %rdx", "movl -16(%rax), %edx", "movq -12(%rax), %rdx", "movq 8(%rax), %rdx"] {
     mutation(s, "movq -16(%rax), %rdx", line, false);
   }
@@ -83,7 +83,7 @@ function grown(s: string): void {
   mutation(s, "jmp .Lstrfree_block", "jmp .Lstrfree_ret", false);
 }
 
-function calls(s: string): void {
+function calls(s: string): () {
   for line in ["", "call __fern_large_push", "call __other", "call __fern_capw\ncall __fern_capw", "movq %rax, (%rsp)\ncall __fern_capw"] {
     mutation(s, "call __fern_capw", line, false);
   }
@@ -106,7 +106,7 @@ function calls(s: string): void {
   require(machine.check(argument.join("movl %eax, 32(%rsp)")), "capacity store preserves known zero high half");
 }
 
-function identities(s: string): void {
+function identities(s: string): () {
   let regs = registers.registers(false, 64);
   let words = registers.registers(false, 32);
   for i in 0..regs.len() {
@@ -121,7 +121,7 @@ function identities(s: string): void {
   mutation(s, "    ret\n", "ret $8\n", false);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(machine.check(output), "actual complete output, both entries, all intervals");
   arithmetic(output);
   memory(output);

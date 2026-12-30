@@ -2,7 +2,7 @@
 // The built-in close consumes its Writer, so a close is not the Writer's last
 // use when a write follows it. The close is refused at compile time.
 
-function write_after_close(path: string): Result[void, IoError] {
+function write_after_close(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   w.close()?;
   w.write("late")?;

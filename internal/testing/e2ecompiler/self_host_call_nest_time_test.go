@@ -119,7 +119,7 @@ func TestSelfHostCheckOfACallOnALargeValueIsFast(t *testing.T) {
 	for range depth {
 		value = "match (c) { 0 => [5], _ => { let q = 1; let z = " + value + "; z } }"
 	}
-	const header = "function arr[U](x: i32): U[] {\n  return [];\n}\n\nfunction id[T](x: T): T {\n  return x;\n}\n\nfunction two[T](a: T, b: T): T {\n  return a;\n}\n\nfunction main(): void {\n  let c = 1;\n  let x = "
+	const header = "function arr[U](x: i32): U[] {\n  return [];\n}\n\nfunction id[T](x: T): T {\n  return x;\n}\n\nfunction two[T](a: T, b: T): T {\n  return a;\n}\n\nfunction main(): () {\n  let c = 1;\n  let x = "
 	cli := buildSelfHostCLI(t)
 	for _, tc := range []struct{ name, value string }{
 		{"a value block", value},

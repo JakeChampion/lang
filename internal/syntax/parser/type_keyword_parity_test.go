@@ -31,12 +31,12 @@ func fernNamesOf(t *testing.T, file, head string) []string {
 	t.Helper()
 	var names []string
 	body := fernBody(t, file, head)
-	for _, m := range regexp.MustCompile(`== "([a-z0-9]+)"`).FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(`== "([a-z0-9()]+)"`).FindAllStringSubmatch(body, -1) {
 		names = append(names, m[1])
 	}
 	if strings.Contains(body, "lanes_width(") {
 		lanes := fernBody(t, "typeinfo.fern", "pub function lanes_width(t: string): i32 {\n")
-		for _, m := range regexp.MustCompile(`t == "([a-z0-9]+)"`).FindAllStringSubmatch(lanes, -1) {
+		for _, m := range regexp.MustCompile(`t == "([a-z0-9()]+)"`).FindAllStringSubmatch(lanes, -1) {
 			names = append(names, m[1])
 		}
 	}

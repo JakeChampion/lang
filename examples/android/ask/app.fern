@@ -36,7 +36,7 @@ import "./photo";
 import "./pictures";
 import "./store";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -46,7 +46,7 @@ function app_main_entry(): usize;
 // The activity of the app. Android gives an intent to an activity that
 // runs with this call.
 @jni("dev.fern.ask.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
   intents.arrived(env, thiz, intent);
 }
 
@@ -55,7 +55,7 @@ const FOLDER: i32 = 7422;
 
 // The result of the picker of photos, or of the picker of folders.
 @jni("dev.fern.ask.Main", "void onActivityResult(int, int, android.content.Intent)")
-pub function main_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): void {
+pub function main_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
   if (request == FOLDER) {
     folder.picked(env, thiz, result, data);
     return;
@@ -81,7 +81,7 @@ const SPEAK_QUESTION: string = "Speak a question";
 
 // The tile of the Quick Settings panel opens a new conversation.
 @jni("dev.fern.ask.Question extends android.service.quicksettings.TileService", "void onClick()")
-pub function question_click(env: jni.Env, thiz: usize): void {
+pub function question_click(env: jni.Env, thiz: usize): () {
   let opened = tile.open(env, thiz, QUESTION);
 }
 
@@ -90,7 +90,7 @@ const WIDGET: string = "dev.fern.ask.Widget";
 // The widget of the home screen: the item 0 is a field, and the item 1 is
 // the button of the microphone.
 @jni("dev.fern.ask.Widget extends android.appwidget.AppWidgetProvider", "void onReceive(android.content.Context, android.content.Intent)")
-pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): void {
+pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
   if (widget.action(env, intent) == widget.UPDATE) {
     let shown = widget.show(env, context, WIDGET, widget.Look { texts: [], actions: [], opens: [], starts: [(0, QUESTION), (1, SPEAK)] });
   }
@@ -123,7 +123,7 @@ pub function day_stop(env: jni.Env, thiz: usize, params: usize): u8 {
 }
 
 @jni("dev.fern.ask.Day", "void onDestroy()")
-pub function day_destroy(env: jni.Env, thiz: usize): void {
+pub function day_destroy(env: jni.Env, thiz: usize): () {
   job.destroyed(env, thiz);
 }
 
@@ -143,7 +143,7 @@ const HOUR_MS: i64 = 3600000i64;
 
 // Asks Android for the next job of `d`, in the place of the job that waits.
 // While the job `runs` is at work, its next one is on a later day.
-function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): void {
+function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
   let busy = match (runs) {
     Some(j) => job.id(ctx, j),
     None => 0,
@@ -162,7 +162,7 @@ function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): void {
 
 // Changes the summary of the day to `d`. The system asks the person for the
 // notifications and the calendar, which the summary needs.
-function changed(ctx: usize, d: daily.Daily, runs: Option[job.Job]): void {
+function changed(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
   if (d.on && !(notify.allowed(ctx) && calendar.allowed(ctx))) {
     android.request_permissions(ctx, [notify.PERMISSION, calendar.PERMISSION]);
   }
@@ -170,7 +170,7 @@ function changed(ctx: usize, d: daily.Daily, runs: Option[job.Job]): void {
 }
 
 // Shows the summary `text`, and ends its job.
-function brief(ctx: usize, day: Cell[Option[job.Job]], text: string): void {
+function brief(ctx: usize, day: Cell[Option[job.Job]], text: string): () {
   if (text != "") {
     let posted = notify.post(ctx, notify.Note { ...notify.note(SUMMARY, DAYS, "Your day", text), action: OPEN_DAY });
   }
@@ -211,7 +211,7 @@ struct Work { running: Cell[bool], lock: Cell[jni.Global], asked: Cell[bool], aw
 
 // Lets the system stop the app again: stops the service and releases the
 // lock.
-function rest(ctx: usize, w: Work): void {
+function rest(ctx: usize, w: Work): () {
   if (w.running.get()) {
     service.stop(ctx, ANSWERING);
     w.running.set(false);
@@ -224,7 +224,7 @@ function rest(ctx: usize, w: Work): void {
 // The model starts the work for an answer, or the work ended. During the
 // work, a foreground service and a lock keep the app and the CPU at work.
 // A person who is away gets a notification when the answer is complete.
-function working(ctx: usize, w: Work, on: bool): void {
+function working(ctx: usize, w: Work, on: bool): () {
   if (!on) {
     rest(ctx, w);
     if (w.away.get() && w.day.get().is_none()) {
@@ -243,7 +243,7 @@ function working(ctx: usize, w: Work, on: bool): void {
 
 // Keeps in `w` if the window of the app is away. A person who comes back
 // needs the notification of a complete answer no more.
-function seen(ctx: usize, w: Work, e: android.Event): void {
+function seen(ctx: usize, w: Work, e: android.Event): () {
   match (e) {
     android.Stop => {
       w.away.set(true);
@@ -379,7 +379,7 @@ function microphone(ctx: usize): ears.Mic {
       let mic = at.get();
       return if (mic.disconnected()) { None } else { Some(mic.read(mic.rate / 5, 0)) };
     },
-    close: (): void => {
+    close: (): () => {
       at.get().close();
       at.set(none);
     },
@@ -442,7 +442,7 @@ function fetch(ctx: usize): page.Fetch {
       }
       return (page.FETCH_RUNNING, p.done);
     },
-    remove: (id: i64): void => download.remove(ctx, id),
+    remove: (id: i64): () => download.remove(ctx, id),
   };
 }
 
@@ -471,7 +471,7 @@ function app_main(ctx: usize): usize {
   let base = page.system(fetch(ctx));
   let sys = page.System {
     ...base,
-    folders: page.Folders { pick: (): bool => folder.pick(ctx, FOLDER), list: (address: string): Option[folder.File[]] => folder.files(ctx, address), open: (address: string, id: string): Option[i32] => folder.open(ctx, address, id), drop: (address: string): void => folder.drop(ctx, address) },
+    folders: page.Folders { pick: (): bool => folder.pick(ctx, FOLDER), list: (address: string): Option[folder.File[]] => folder.files(ctx, address), open: (address: string, id: string): Option[i32] => folder.open(ctx, address, id), drop: (address: string): () => folder.drop(ctx, address) },
     ears: ears.System { ...base.ears, mic: microphone(ctx) },
     pictures: pictures.System { ...base.pictures, pick: (): bool => photo.pick(ctx) },
     copy: (text: string): bool => clipboard.set_text(ctx, "Fern Ask", text),
@@ -479,8 +479,8 @@ function app_main(ctx: usize): usize {
     browse: (link: string): bool => intents.browse(ctx, link),
     act: (a: actions.Action): bool => intents.start(ctx, a.action, a.uri, a.extras),
     events: (from: i64, to: i64): agenda.Reply => events(ctx, from, to),
-    plan: (d: daily.Daily): void => changed(ctx, d, work.day.get()),
-    brief: (text: string): void => brief(ctx, work.day, text),
+    plan: (d: daily.Daily): () => changed(ctx, d, work.day.get()),
+    brief: (text: string): () => brief(ctx, work.day, text),
     share: (text: string): bool => intents.share(ctx, text),
     keep: (name: string, text: string): bool => media.share(ctx, name, "application/json", "Download/Fern Ask/", text.bytes()),
     hears: ears.is_some(),
@@ -497,7 +497,7 @@ function app_main(ctx: usize): usize {
       Some(v) => voice.stop(ctx, v),
       None => false,
     },
-    working: (on: bool): void => working(ctx, work, on),
+    working: (on: bool): () => working(ctx, work, on),
   };
   let program = page.program(sys).with_effects((own p: page.Page): own page.Page => effects(p, sys)).with_system((e: android.Event): Option[page.Msg] => {
     seen(ctx, work, e);

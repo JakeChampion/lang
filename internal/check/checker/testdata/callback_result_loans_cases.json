@@ -1,262 +1,262 @@
 [
   {
     "name": "borrowed tuple",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f(make: () => (H, Mark)): own (H, Mark) { let p = make(); return (p.0, p.1); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f(make: () => (H, Mark)): own (H, Mark) { let p = make(); return (p.0, p.1); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "borrowed direct tuple",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f(make: () => H): own (H, i32) { return (make(), 0); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f(make: () => H): own (H, i32) { return (make(), 0); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "borrowed array",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f(make: () => H): own H[] { return [make()]; }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f(make: () => H): own H[] { return [make()]; }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "borrowed record",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nstruct Wrap { h: H } function f(make: () => H): own Wrap { return Wrap { h: make() }; }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nstruct Wrap { h: H } function f(make: () => H): own Wrap { return Wrap { h: make() }; }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "callback field",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nstruct Holder { make: () => H } function f(x: Holder): own (H, i32) { return (x.make(), 0); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nstruct Holder { make: () => H } function f(x: Holder): own (H, i32) { return (x.make(), 0); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "forwarded callback",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction forward(make: () => H): H { return make(); } function f(make: () => H): own (H, i32) { return (forward(make), 0); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction forward(make: () => H): H { return make(); } function f(make: () => H): own (H, i32) { return (forward(make), 0); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "forwarded holder",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nstruct Holder { make: () => H } function forward(x: Holder): H { return x.make(); } function f(x: Holder): own (H, i32) { return (forward(x), 0); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nstruct Holder { make: () => H } function forward(x: Holder): H { return x.make(); } function f(x: Holder): own (H, i32) { return (forward(x), 0); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "owned callback parameter",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction forward(own make: () => H): H { return make(); } function f(own make: () => H): own (H, i32) { return (forward(make), 0); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction forward(own make: () => H): H { return make(); } function f(own make: () => H): own (H, i32) { return (forward(make), 0); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "checked callback tuple",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f(make: () => own (H, Mark)): own (H, Mark) { let p = make(); return (p.0, p.1); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f(make: () => own (H, Mark)): own (H, Mark) { let p = make(); return (p.0, p.1); }\nfunction main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "checked callback resource",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f(make: () => own H): own (H, i32) { return (make(), 0); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f(make: () => own H): own (H, i32) { return (make(), 0); }\nfunction main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "checked callback generic",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f[T](make: () => own T): own T { return make(); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f[T](make: () => own T): own T { return make(); }\nfunction main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "borrowed callback generic",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f[T](make: () => T): own T { return make(); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f[T](make: () => T): own T { return make(); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "copied string",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f(make: () => string): own string { return make(); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f(make: () => string): own string { return make(); }\nfunction main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "copied array",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f(make: () => i32[]): own i32[] { return make(); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f(make: () => i32[]): own i32[] { return make(); }\nfunction main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "copied tuple",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f(make: () => (i32[], Mark)): own (i32[], Mark) { return make(); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f(make: () => (i32[], Mark)): own (i32[], Mark) { return make(); }\nfunction main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "copied record",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nstruct Data { xs: i32[] } function f(make: () => Data): own Data { return make(); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nstruct Data { xs: i32[] } function f(make: () => Data): own Data { return make(); }\nfunction main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "borrowed cell",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nfunction f(make: () => Cell[i32]): own Cell[i32] { return make(); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nfunction f(make: () => Cell[i32]): own Cell[i32] { return make(); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "borrowed receiver method",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nstruct Wrap { h: H } function (w: Wrap) get(): H { return w.h; } function f(w: Wrap): own (H, i32) { return (w.get(), 0); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nstruct Wrap { h: H } function (w: Wrap) get(): H { return w.h; } function f(w: Wrap): own (H, i32) { return (w.get(), 0); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "ordinary receiver needs contract",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nstruct Wrap { h: H } function (w: Wrap) fresh(): H { return H { fd: 1 }; } function f(w: Wrap): own H { return w.fresh(); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nstruct Wrap { h: H } function (w: Wrap) fresh(): H { return H { fd: 1 }; } function f(w: Wrap): own H { return w.fresh(); }\nfunction main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "checked receiver method",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Mark { n: i32 }\nstruct Wrap { h: H } function (w: Wrap) fresh(): own H { return H { fd: 1 }; } function f(w: Wrap): own H { return w.fresh(); }\nfunction main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Mark { n: i32 }\nstruct Wrap { h: H } function (w: Wrap) fresh(): own H { return H { fd: 1 }; } function f(w: Wrap): own H { return w.fresh(); }\nfunction main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "borrowed cell field",
-    "source": "struct Token { closed: Cell[i32] } function (own t: Token) close(): void { t.closed.set(t.closed.get() + 1); }\nfunction f(closed: Cell[i32]): own Token { let t = Token { closed: closed }; return t; } function main(): i32 { return 0; }\n",
+    "source": "struct Token { closed: Cell[i32] } function (own t: Token) close(): () { t.closed.set(t.closed.get() + 1); }\nfunction f(closed: Cell[i32]): own Token { let t = Token { closed: closed }; return t; } function main(): i32 { return 0; }\n",
     "want": "E051"
   },
   {
     "name": "owned cell field",
-    "source": "struct Token { closed: Cell[i32] } function (own t: Token) close(): void { t.closed.set(t.closed.get() + 1); }\nfunction f(own closed: Cell[i32]): own Token { let t = Token { closed: closed }; return t; } function main(): i32 { return 0; }\n",
+    "source": "struct Token { closed: Cell[i32] } function (own t: Token) close(): () { t.closed.set(t.closed.get() + 1); }\nfunction f(own closed: Cell[i32]): own Token { let t = Token { closed: closed }; return t; } function main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "background callback has no result loan",
-    "source": "struct H { fd: i32 } function (own h: H) close(): void {}\nstruct State { h: H, work: (() => void)[] } function append(own state: State, work: () => void): own State { return State { ...state, work: state.work.append(work) }; } function main(): i32 { return 0; }\n",
+    "source": "struct H { fd: i32 } function (own h: H) close(): () {}\nstruct State { h: H, work: (() => ())[] } function append(own state: State, work: () => ()): own State { return State { ...state, work: state.work.append(work) }; } function main(): i32 { return 0; }\n",
     "want": ""
   },
   {
     "name": "deferred spread owner",
-    "source": "struct H { fd:i32 } function (own h:H) close():void {} struct S { h:H, n:i32 } function consume(own s:S):void {s.h.close();}\nfunction f(own s:S):own S{defer consume(s);return S{...s,n:1};} function main():i32{return 0;}",
+    "source": "struct H { fd:i32 } function (own h:H) close():() {} struct S { h:H, n:i32 } function consume(own s:S):() {s.h.close();}\nfunction f(own s:S):own S{defer consume(s);return S{...s,n:1};} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "deferred tuple payload",
-    "source": "struct H { fd:i32 } function (own h:H) close():void {} struct S { h:H, n:i32 } function consume(own s:S):void {s.h.close();}\nfunction f(own h:H):own(H,i32){defer h.close();return(h,1);} function main():i32{return 0;}",
+    "source": "struct H { fd:i32 } function (own h:H) close():() {} struct S { h:H, n:i32 } function consume(own s:S):() {s.h.close();}\nfunction f(own h:H):own(H,i32){defer h.close();return(h,1);} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "deferred array payload",
-    "source": "struct H { fd:i32 } function (own h:H) close():void {} struct S { h:H, n:i32 } function consume(own s:S):void {s.h.close();}\nfunction f(own h:H):own H[]{defer h.close();return[h];} function main():i32{return 0;}",
+    "source": "struct H { fd:i32 } function (own h:H) close():() {} struct S { h:H, n:i32 } function consume(own s:S):() {s.h.close();}\nfunction f(own h:H):own H[]{defer h.close();return[h];} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "deferred variant payload",
-    "source": "struct H { fd:i32 } function (own h:H) close():void {} struct S { h:H, n:i32 } function consume(own s:S):void {s.h.close();}\nenum E {Have(H)} function f(own h:H):own E{defer h.close();return Have(h);} function main():i32{return 0;}",
+    "source": "struct H { fd:i32 } function (own h:H) close():() {} struct S { h:H, n:i32 } function consume(own s:S):() {s.h.close();}\nenum E {Have(H)} function f(own h:H):own E{defer h.close();return Have(h);} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "deferred map payload",
-    "source": "struct H { fd:i32 } function (own h:H) close():void {} struct S { h:H, n:i32 } function consume(own s:S):void {s.h.close();}\nimport \"core/map\"; function f(own h:H):own Map[i32,H]{defer h.close();return Map {1:h};} function main():i32{return 0;}",
+    "source": "struct H { fd:i32 } function (own h:H) close():() {} struct S { h:H, n:i32 } function consume(own s:S):() {s.h.close();}\nimport \"core/map\"; function f(own h:H):own Map[i32,H]{defer h.close();return Map {1:h};} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "deferred sibling copy",
-    "source": "struct H { fd:i32 } function (own h:H) close():void {} struct S { h:H, n:i32 } function consume(own s:S):void {s.h.close();}\nstruct Pair {a:H,b:H} function f(own p:Pair):own H{defer p.a.close();return p.b;} function main():i32{return 0;}",
+    "source": "struct H { fd:i32 } function (own h:H) close():() {} struct S { h:H, n:i32 } function consume(own s:S):() {s.h.close();}\nstruct Pair {a:H,b:H} function f(own p:Pair):own H{defer p.a.close();return p.b;} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "deferred scalar copy",
-    "source": "struct H { fd:i32 } function (own h:H) close():void {} struct S { h:H, n:i32 } function consume(own s:S):void {s.h.close();}\nfunction f(own h:H):own H{defer h.close();return H{fd:h.fd};} function main():i32{return 0;}",
+    "source": "struct H { fd:i32 } function (own h:H) close():() {} struct S { h:H, n:i32 } function consume(own s:S):() {s.h.close();}\nfunction f(own h:H):own H{defer h.close();return H{fd:h.fd};} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "deferred data copy",
-    "source": "struct H { fd:i32 } function (own h:H) close():void {} struct S { h:H, n:i32 } function consume(own s:S):void {s.h.close();}\nfunction f(own h:H,xs:i32[]):own i32[]{defer h.close();return xs;} function main():i32{return 0;}",
+    "source": "struct H { fd:i32 } function (own h:H) close():() {} struct S { h:H, n:i32 } function consume(own s:S):() {s.h.close();}\nfunction f(own h:H,xs:i32[]):own i32[]{defer h.close();return xs;} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested local field",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let p=pair(h);p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let p=pair(h);p.0.h.close();} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested scalar copy",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let p=pair(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let p=pair(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested owned parameter",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own p:(Wrap,i32)):void{let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own p:(Wrap,i32)):(){let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested siblings",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function both(own a:H,own b:H):own(Wrap,Wrap){return(Wrap{h:a},Wrap{h:b});} function f(own a:H,own b:H):void{let p=both(a,b);let n=p.0.h.fd;let m=p.1.h.fd;p.0.h.close();p.1.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function both(own a:H,own b:H):own(Wrap,Wrap){return(Wrap{h:a},Wrap{h:b});} function f(own a:H,own b:H):(){let p=both(a,b);let n=p.0.h.fd;let m=p.1.h.fd;p.0.h.close();p.1.h.close();} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested field alias",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let p=pair(h);let alias=p.0.h;p.0.h.close();alias.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let p=pair(h);let alias=p.0.h;p.0.h.close();alias.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested holder alias",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let p=pair(h);let alias=p;p.0.h.close();alias.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let p=pair(h);let alias=p;p.0.h.close();alias.0.h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested duplicate close",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let p=pair(h);p.0.h.close();p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let p=pair(h);p.0.h.close();p.0.h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested later read",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):i32{let p=pair(h);p.0.h.close();return p.0.h.fd;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):i32{let p=pair(h);p.0.h.close();return p.0.h.fd;} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested deferred close",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let p=pair(h);defer p.0.h.close();p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let p=pair(h);defer p.0.h.close();p.0.h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested resource borrow",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function read(h:H):void{} function f(own h:H):void{let p=pair(h);read(p.0.h);p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function read(h:H):(){} function f(own h:H):(){let p=pair(h);read(p.0.h);p.0.h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested reassigned holder",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own a:H,own b:H):void{let p=pair(a);p=pair(b);p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own a:H,own b:H):(){let p=pair(a);p=pair(b);p.0.h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested borrowed result",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function lend(w:Wrap):(Wrap,i32){return(w,0);} function f(w:Wrap):void{let p=lend(w);p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function lend(w:Wrap):(Wrap,i32){return(w,0);} function f(w:Wrap):(){let p=lend(w);p.0.h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested callback parameter",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H,make:(own H)=>own(Wrap,i32)):void{let p=make(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H,make:(own H)=>own(Wrap,i32)):(){let p=make(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested generic callback",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f[T](own h:H,make:(own H)=>own(Wrap,T)):void{let p=make(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f[T](own h:H,make:(own H)=>own(Wrap,T)):(){let p=make(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested callback shadows function",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H,pair:(H)=>(Wrap,i32)):void{let p=pair(h);p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H,pair:(H)=>(Wrap,i32)):(){let p=pair(h);p.0.h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested local shadows function",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let pair=(x:H):(Wrap,i32)=>(Wrap{h:x},0);let p=pair(h);p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let pair=(x:H):(Wrap,i32)=>(Wrap{h:x},0);let p=pair(h);p.0.h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested callback alias",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H,make:(own H)=>own(Wrap,i32)):void{let alias=make;let p=alias(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H,make:(own H)=>own(Wrap,i32)):(){let alias=make;let p=alias(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested function alias",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let alias=pair;let p=alias(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let alias=pair;let p=alias(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested local lambda",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let make=(own x:H):own(Wrap,i32)=>(Wrap{h:x},1);let p=make(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let make=(own x:H):own(Wrap,i32)=>(Wrap{h:x},1);let p=make(h);let n=p.0.h.fd;p.0.h.close();} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "checked nested weakened function",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):void{let alias:(own H)=>(Wrap,i32)=pair;let p=alias(h);p.0.h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Wrap{h:H} function pair(own h:H):own(Wrap,i32){return(Wrap{h:h},1);} function f(own h:H):(){let alias:(own H)=>(Wrap,i32)=pair;let p=alias(h);p.0.h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked nested ordinary generic after scalar",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Box[T]{value:T} function lend[T](box:Box[T]):(Box[T],i32){return(box,0);} function f(own h:H):void{let warm=lend(Box{value:1});let n=warm.0.value;let p=lend(Box{value:h});p.0.value.close();h.close();} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Box[T]{value:T} function lend[T](box:Box[T]):(Box[T],i32){return(box,0);} function f(own h:H):(){let warm=lend(Box{value:1});let n=warm.0.value;let p=lend(Box{value:h});p.0.value.close();h.close();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
@@ -321,7 +321,7 @@
   },
   {
     "name": "checked_array_field_copy_deferred_owner",
-    "source": "struct H{n:i32} function(own h:H)close():i32{return h.n;} struct S{h:H,data:u8[][]}function consume(own s:S):void{} function f(own p:(S,i32)):i32{let kept=p.0.data;defer consume(p.0);return p.0.h.close()+kept.len();}function main():i32{return 0;}",
+    "source": "struct H{n:i32} function(own h:H)close():i32{return h.n;} struct S{h:H,data:u8[][]}function consume(own s:S):(){} function f(own p:(S,i32)):i32{let kept=p.0.data;defer consume(p.0);return p.0.h.close()+kept.len();}function main():i32{return 0;}",
     "want": "E051"
   },
   {
@@ -331,197 +331,197 @@
   },
   {
     "name": "checked_array_field_copy_refuses_resource",
-    "source": "struct H{n:i32} function(own h:H)close():void{} struct Many{items:H[]} function consume(own items:H[]):void{} function f(own p:(Many,i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
+    "source": "struct H{n:i32} function(own h:H)close():(){} struct Many{items:H[]} function consume(own items:H[]):(){} function f(own p:(Many,i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked_array_field_copy_refuses_cell",
-    "source": "struct H{n:i32} function(own h:H)close():void{} struct Many{items:Cell[i32][]} function consume(own items:Cell[i32][]):void{} function f(own p:(Many,i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
+    "source": "struct H{n:i32} function(own h:H)close():(){} struct Many{items:Cell[i32][]} function consume(own items:Cell[i32][]):(){} function f(own p:(Many,i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked_array_field_copy_refuses_view",
-    "source": "struct H{n:i32} function(own h:H)close():void{} struct Many{items:[u8][]} function consume(own items:[u8][]):void{} function f(own p:(Many,i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
+    "source": "struct H{n:i32} function(own h:H)close():(){} struct Many{items:[u8][]} function consume(own items:[u8][]):(){} function f(own p:(Many,i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked_array_field_copy_refuses_callback",
-    "source": "struct H{n:i32} function(own h:H)close():void{} struct Many{items:(() => i32)[]} function consume(own items:(() => i32)[]):void{} function f(own p:(Many,i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
+    "source": "struct H{n:i32} function(own h:H)close():(){} struct Many{items:(() => i32)[]} function consume(own items:(() => i32)[]):(){} function f(own p:(Many,i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "checked_array_field_copy_refuses_generic",
-    "source": "struct H{n:i32} function(own h:H)close():void{} struct Many[T]{items:T[]} function consume[T](own items:T[]):void{} function f[T](own p:(Many[T],i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
+    "source": "struct H{n:i32} function(own h:H)close():(){} struct Many[T]{items:T[]} function consume[T](own items:T[]):(){} function f[T](own p:(Many[T],i32)):i32{let kept=p.0.items;consume(p.0.items);return kept.len();} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_callback_borrow_read",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "owned_field_match_callback_branch_read",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{if(answer.status==101){touch(answer);return Chunk(p);}return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{if(answer.status==101){touch(answer);return Chunk(p);}return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "owned_field_match_callback_scalar_read",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{let n=answer.status;return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{let n=answer.status;return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "owned_field_match_callback_plain_match",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "owned_field_match_custom_owned_record",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Producer{next:(i32) => i32} enum WireBody{Bytes(u8[]),Chunks(Producer)} struct Response{body:WireBody} enum Tail{Empty,File(H),Chunk(Producer)} function wire(own answer:Response):own Tail{match(answer.body){Chunks(p)=>{return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Producer{next:(i32) => i32} enum WireBody{Bytes(u8[]),Chunks(Producer)} struct Response{body:WireBody} enum Tail{Empty,File(H),Chunk(Producer)} function wire(own answer:Response):own Tail{match(answer.body){Chunks(p)=>{return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "owned_field_match_borrowed_builtin",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function wire(answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function wire(answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_borrowed_record",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Producer{next:(i32) => i32} enum WireBody{Bytes(u8[]),Chunks(Producer)} struct Response{body:WireBody} enum Tail{Empty,File(H),Chunk(Producer)} function wire(answer:Response):own Tail{match(answer.body){Chunks(p)=>{return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Producer{next:(i32) => i32} enum WireBody{Bytes(u8[]),Chunks(Producer)} struct Response{body:WireBody} enum Tail{Empty,File(H),Chunk(Producer)} function wire(answer:Response):own Tail{match(answer.body){Chunks(p)=>{return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_borrowed_replacement",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function wire(own answer:HttpResponse,other:HttpResponse):own Tail{answer=other;match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function wire(own answer:HttpResponse,other:HttpResponse):own Tail{answer=other;match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_borrowed_payload_replacement",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function wire(own answer:HttpResponse,other:ChunkProducer):own Tail{answer=HttpResponse{...answer,body:BodyChunks(other)};match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function wire(own answer:HttpResponse,other:ChunkProducer):own Tail{answer=HttpResponse{...answer,body:BodyChunks(other)};match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;}function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_borrowed_capture",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function outer(answer:HttpResponse):void{let f=():own Tail=>{match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;};}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function outer(answer:HttpResponse):(){let f=():own Tail=>{match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;};}function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_effectful_read",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{print(r.status);} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){print(r.status);} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);return Chunk(p);},_=>{}}return Empty;} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "owned_field_match_borrowed_owner_alias",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function wire(answer:HttpResponse):own Tail{let alias=answer;match(alias.body){BodyChunks(p)=>{touch(alias);return Chunk(p);},_=>{}}return Empty;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function wire(answer:HttpResponse):own Tail{let alias=answer;match(alias.body){BodyChunks(p)=>{touch(alias);return Chunk(p);},_=>{}}return Empty;} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_cell_owned",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Payload{CellPayload(Cell[i32])} struct Holder{payload:Payload} enum Out{Empty,File(H),Held(Cell[i32])} function touch(h:Holder):void{} function f(own holder:Holder):own Out{match(holder.payload){CellPayload(c)=>{touch(holder);return Held(c);}}return Empty;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Payload{CellPayload(Cell[i32])} struct Holder{payload:Payload} enum Out{Empty,File(H),Held(Cell[i32])} function touch(h:Holder):(){} function f(own holder:Holder):own Out{match(holder.payload){CellPayload(c)=>{touch(holder);return Held(c);}}return Empty;} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "owned_field_match_cell_borrowed",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Payload{CellPayload(Cell[i32])} struct Holder{payload:Payload} enum Out{Empty,File(H),Held(Cell[i32])} function touch(h:Holder):void{} function f(holder:Holder):own Out{match(holder.payload){CellPayload(c)=>{touch(holder);return Held(c);}}return Empty;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Payload{CellPayload(Cell[i32])} struct Holder{payload:Payload} enum Out{Empty,File(H),Held(Cell[i32])} function touch(h:Holder):(){} function f(holder:Holder):own Out{match(holder.payload){CellPayload(c)=>{touch(holder);return Held(c);}}return Empty;} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "owned_field_match_borrowed_resource",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Payload{HandlePayload(H)} struct Holder{payload:Payload} enum Out{Empty,Held(H)} function take(own h:H):void{} function consume(own h:Holder):void{} function f(holder:Holder):own Out{match(holder.payload){HandlePayload(h)=>{return Held(h);}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Payload{HandlePayload(H)} struct Holder{payload:Payload} enum Out{Empty,Held(H)} function take(own h:H):(){} function consume(own h:Holder):(){} function f(holder:Holder):own Out{match(holder.payload){HandlePayload(h)=>{return Held(h);}}return Empty;}function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_resource_repeated",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Payload{HandlePayload(H)} struct Holder{payload:Payload} enum Out{Empty,Held(H)} function take(own h:H):void{} function consume(own h:Holder):void{} function f(own holder:Holder):own Out{match(holder.payload){HandlePayload(h)=>{take(h);return Held(h);}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Payload{HandlePayload(H)} struct Holder{payload:Payload} enum Out{Empty,Held(H)} function take(own h:H):(){} function consume(own h:Holder):(){} function f(own holder:Holder):own Out{match(holder.payload){HandlePayload(h)=>{take(h);return Held(h);}}return Empty;}function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_owner_consumed",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Payload{HandlePayload(H)} struct Holder{payload:Payload} enum Out{Empty,Held(H)} function take(own h:H):void{} function consume(own h:Holder):void{} function f(own holder:Holder):own Out{consume(holder);match(holder.payload){HandlePayload(h)=>{return Held(h);}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Payload{HandlePayload(H)} struct Holder{payload:Payload} enum Out{Empty,Held(H)} function take(own h:H):(){} function consume(own h:Holder):(){} function f(own holder:Holder):own Out{consume(holder);match(holder.payload){HandlePayload(h)=>{return Held(h);}}return Empty;}function main():i32{return 0;}",
     "want": "E050"
   },
   {
     "name": "owned_field_match_resource_defer",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Payload{HandlePayload(H)} struct Holder{payload:Payload} enum Out{Empty,Held(H)} function take(own h:H):void{} function consume(own h:Holder):void{} function f(own holder:Holder):own Out{match(holder.payload){HandlePayload(h)=>{defer{h.close();}return Held(h);}}return Empty;}function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Payload{HandlePayload(H)} struct Holder{payload:Payload} enum Out{Empty,Held(H)} function take(own h:H):(){} function consume(own h:Holder):(){} function f(own holder:Holder):own Out{match(holder.payload){HandlePayload(h)=>{defer{h.close();}return Held(h);}}return Empty;}function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "generic_enum_data_copy_string",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):void{} function f(x:Data[string]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):(){} function f(x:Data[string]):(){take(loan(x));} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "generic_enum_data_copy_nested_data",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct Bytes{items:u8[]} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[Bytes]):Data[Bytes]{return x;} function take(own x:Data[Bytes]):void{} function f(x:Data[Bytes]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct Bytes{items:u8[]} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[Bytes]):Data[Bytes]{return x;} function take(own x:Data[Bytes]):(){} function f(x:Data[Bytes]):(){take(loan(x));} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "generic_enum_data_copy_two_parameters",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Data[A,B]{Empty,First(A),Second(B)} function loan(x:Data[string,u8[]]):Data[string,u8[]]{return x;} function take(own x:Data[string,u8[]]):void{} function f(x:Data[string,u8[]]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Data[A,B]{Empty,First(A),Second(B)} function loan(x:Data[string,u8[]]):Data[string,u8[]]{return x;} function take(own x:Data[string,u8[]]):(){} function f(x:Data[string,u8[]]):(){take(loan(x));} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "generic_enum_data_copy_nested_enum",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Inner[T]{NoInner,SomeInner(T)} enum Data[T]{Empty,SomeData(Inner[T])} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):void{} function f(x:Data[string]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Inner[T]{NoInner,SomeInner(T)} enum Data[T]{Empty,SomeData(Inner[T])} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):(){} function f(x:Data[string]):(){take(loan(x));} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "generic_enum_data_copy_resource",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[H]):Data[H]{return x;} function take(own x:Data[H]):void{} function f(x:Data[H]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[H]):Data[H]{return x;} function take(own x:Data[H]):(){} function f(x:Data[H]):(){take(loan(x));} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "generic_enum_data_copy_cell",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[Cell[i32]]):Data[Cell[i32]]{return x;} function take(own x:Data[Cell[i32]]):void{} function f(x:Data[Cell[i32]]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[Cell[i32]]):Data[Cell[i32]]{return x;} function take(own x:Data[Cell[i32]]):(){} function f(x:Data[Cell[i32]]):(){take(loan(x));} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "generic_enum_data_copy_callback",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[() => i32]):Data[() => i32]{return x;} function take(own x:Data[() => i32]):void{} function f(x:Data[() => i32]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[() => i32]):Data[() => i32]{return x;} function take(own x:Data[() => i32]):(){} function f(x:Data[() => i32]):(){take(loan(x));} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "generic_enum_data_copy_hidden_cell",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Data[T]{Empty,SomeData(T,Cell[i32])} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):void{} function f(x:Data[string]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Data[T]{Empty,SomeData(T,Cell[i32])} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):(){} function f(x:Data[string]):(){take(loan(x));} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "generic_enum_data_copy_hidden_callback",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Data[T]{Empty,SomeData(T,() => i32)} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):void{} function f(x:Data[string]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Data[T]{Empty,SomeData(T,() => i32)} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):(){} function f(x:Data[string]):(){take(loan(x));} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "generic_enum_data_copy_must_consume",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} @must_consume enum Data[T]{Empty,SomeData(T)} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):void{} function f(x:Data[string]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} @must_consume enum Data[T]{Empty,SomeData(T)} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):(){} function f(x:Data[string]):(){take(loan(x));} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "generic_enum_data_copy_unresolved",
-    "source": "enum Data[T]{Empty,SomeData(T)} function loan[T](x:Data[T]):Data[T]{return x;} function take[T](own x:Data[T]):void{} function f[T](x:Data[T]):void{take(loan(x));} function main():i32{return 0;}",
+    "source": "enum Data[T]{Empty,SomeData(T)} function loan[T](x:Data[T]):Data[T]{return x;} function take[T](own x:Data[T]):(){} function f[T](x:Data[T]):(){take(loan(x));} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_owned_helper",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);return emit(p);},_=>{}}return Empty;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(own answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);return emit(p);},_=>{}}return Empty;} function main():i32{return 0;}",
     "want": ""
   },
   {
     "name": "owned_field_match_borrowed_helper",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);return emit(p);},_=>{}}return Empty;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(answer:HttpResponse):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);return emit(p);},_=>{}}return Empty;} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_replaced_helper",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(own answer:HttpResponse,other:HttpResponse):own Tail{answer=other;match(answer.body){BodyChunks(p)=>{touch(answer);return emit(p);},_=>{}}return Empty;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(own answer:HttpResponse,other:HttpResponse):own Tail{answer=other;match(answer.body){BodyChunks(p)=>{touch(answer);return emit(p);},_=>{}}return Empty;} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_payload_reassigned_helper",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(own answer:HttpResponse,other:ChunkProducer):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);p=other;return emit(p);},_=>{}}return Empty;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(own answer:HttpResponse,other:ChunkProducer):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);p=other;return emit(p);},_=>{}}return Empty;} function main():i32{return 0;}",
     "want": "E051"
   },
   {
     "name": "owned_field_match_payload_reassigned_result",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):void{} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(own answer:HttpResponse,other:ChunkProducer):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);p=other;return Chunk(p);},_=>{}}return Empty;} function main():i32{return 0;}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} enum Tail{Empty,File(H),Chunk(ChunkProducer)} function touch(r:HttpResponse):(){} function emit(own p:ChunkProducer):own Tail{return Chunk(p);} function wire(own answer:HttpResponse,other:ChunkProducer):own Tail{match(answer.body){BodyChunks(p)=>{touch(answer);p=other;return Chunk(p);},_=>{}}return Empty;} function main():i32{return 0;}",
     "want": "E051"
   },
   {
@@ -646,97 +646,97 @@
   },
   {
     "name": "local callback reads consumed capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H): i32 { let read = (): i32 => h.read(); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H): i32 { let read = (): i32 => h.read(); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "callback alias reads consumed capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H): i32 { let read = (): i32 => h.read(); let alias = read; h.close(); return alias(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H): i32 { let read = (): i32 => h.read(); let alias = read; h.close(); return alias(); }",
     "want": "E050"
   },
   {
     "name": "named callback reads consumed capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H): i32 { function read(): i32 { return h.read(); } h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H): i32 { function read(): i32 { return h.read(); } h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "nested callback reads consumed capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H): i32 { let read = (): i32 => h.read(); let outer = (): i32 => read(); h.close(); return outer(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H): i32 { let read = (): i32 => h.read(); let outer = (): i32 => read(); h.close(); return outer(); }",
     "want": "E050"
   },
   {
     "name": "callback passed after capture consumed",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function invoke(f: () => i32): i32 { return f(); } function run(own h: H): i32 { let read = (): i32 => h.read(); h.close(); return invoke(read); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function invoke(f: () => i32): i32 { return f(); } function run(own h: H): i32 { let read = (): i32 => h.read(); h.close(); return invoke(read); }",
     "want": "E050"
   },
   {
     "name": "callback returned after capture consumed",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H): () => i32 { let read = (): i32 => h.read(); h.close(); return read; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H): () => i32 { let read = (): i32 => h.read(); h.close(); return read; }",
     "want": "E050"
   },
   {
     "name": "callback capture consumed through helper",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function drop(own h: H): void { h.close(); } function run(own h: H): i32 { let read = (): i32 => h.read(); drop(h); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function drop(own h: H): () { h.close(); } function run(own h: H): i32 { let read = (): i32 => h.read(); drop(h); return read(); }",
     "want": "E050"
   },
   {
     "name": "callback reads after conditional capture consumption",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H, b: bool): i32 { let read = (): i32 => h.read(); if (b) { h.close(); } return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H, b: bool): i32 { let read = (): i32 => h.read(); if (b) { h.close(); } return read(); }",
     "want": "E050"
   },
   {
     "name": "callback last use before capture consumption",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H): i32 { let read = (): i32 => h.read(); let n = read() + read(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H): i32 { let read = (): i32 => h.read(); let n = read() + read(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "unused callback permits capture consumption",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H): void { let read = (): i32 => h.read(); h.close(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H): () { let read = (): i32 => h.read(); h.close(); }",
     "want": ""
   },
   {
     "name": "owned callback factory retains transferred capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(own h: H): own () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let read = make(h); return read() + read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(own h: H): own () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let read = make(h); return read() + read(); }",
     "want": ""
   },
   {
     "name": "unrelated owner consumption preserves callback",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H, own other: H): i32 { let read = (): i32 => h.read(); other.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H, own other: H): i32 { let read = (): i32 => h.read(); other.close(); return read(); }",
     "want": ""
   },
   {
     "name": "callback scalar result keeps its copy",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H): i32 { let read = (): i32 => h.read(); let n = read(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H): i32 { let read = (): i32 => h.read(); let n = read(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "shadowed capture name preserves outer callback",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H): i32 { let read = (): i32 => h.read(); { let h = H { n: 2 }; h.close(); } let n = read(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H): i32 { let read = (): i32 => h.read(); { let h = H { n: 2 }; h.close(); } let n = read(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "replaced callback drops previous capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H, own other: H): i32 { let read = (): i32 => h.read(); read = (): i32 => other.read(); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H, own other: H): i32 { let read = (): i32 => h.read(); read = (): i32 => other.read(); h.close(); return read(); }",
     "want": ""
   },
   {
     "name": "callback immutable array copy survives owned transfer",
-    "source": "function change(own xs: i32[]): void { xs = xs.with(0, 9); } function run(own xs: i32[]): i32 { let read = (): i32 => xs[0]; change(xs); return read(); }",
+    "source": "function change(own xs: i32[]): () { xs = xs.with(0, 9); } function run(own xs: i32[]): i32 { let read = (): i32 => xs[0]; change(xs); return read(); }",
     "want": ""
   },
   {
     "name": "callback checked value copy survives cleanup",
-    "source": "@value struct V { n: i32 } function (own v: V) erase(): void {} function run(own v: V): i32 { let read = (): i32 => v.n; v.erase(); return read(); }",
+    "source": "@value struct V { n: i32 } function (own v: V) erase(): () {} function run(own v: V): i32 { let read = (): i32 => v.n; v.erase(); return read(); }",
     "want": ""
   },
   {
     "name": "callback reads consumed mutable cell capture",
-    "source": "function drop(own c: Cell[i32]): void {} function run(own c: Cell[i32]): i32 { let read = (): i32 => c.get(); drop(c); return read(); }",
+    "source": "function drop(own c: Cell[i32]): () {} function run(own c: Cell[i32]): i32 { let read = (): i32 => c.get(); drop(c); return read(); }",
     "want": "E050"
   },
   {
     "name": "captured aggregate retains its transfer guard",
-    "source": "struct H { n: i32 } function (own h: H) close(): void {} struct Owner { h: H, n: i32 } function run(own owner: Owner): i32 { let read = (): i32 => owner.n; owner.h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (own h: H) close(): () {} struct Owner { h: H, n: i32 } function run(own owner: Owner): i32 { let read = (): i32 => owner.n; owner.h.close(); return read(); }",
     "want": "E051"
   },
   {
@@ -791,7 +791,7 @@
   },
   {
     "name": "inline callback retains owner across owned input",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function invoke(f: () => i32, own h: H): i32 { h.close(); return f(); } function run(own h: H): i32 { return invoke((): i32 => h.read(), h); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function invoke(f: () => i32, own h: H): i32 { h.close(); return f(); } function run(own h: H): i32 { return invoke((): i32 => h.read(), h); }",
     "want": "E050"
   },
   {
@@ -871,7 +871,7 @@
   },
   {
     "name": "conditional callback copies immutable array",
-    "source": "function changed(own xs: i32[]): void { xs = xs.with(0, 99); } function run(own xs: i32[], flag: bool): i32 { let read = if (flag) { (): i32 => xs[0] } else { (): i32 => 0 }; changed(xs); return read(); }",
+    "source": "function changed(own xs: i32[]): () { xs = xs.with(0, 99); } function run(own xs: i32[], flag: bool): i32 { let read = if (flag) { (): i32 => xs[0] } else { (): i32 => 0 }; changed(xs); return read(); }",
     "want": ""
   },
   {
@@ -881,147 +881,147 @@
   },
   {
     "name": "borrowed factory callback reads consumed capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let read = make(h); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let read = make(h); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "factory wrapper retains owned callback environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function wrap(own read: () => i32): own () => i32 { return (): i32 => read(); } function make(h: H): own () => i32 { return wrap((): i32 => h.read()); } function run(own h: H): i32 { let read = make(h); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function wrap(own read: () => i32): own () => i32 { return (): i32 => read(); } function make(h: H): own () => i32 { return wrap((): i32 => h.read()); } function run(own h: H): i32 { let read = make(h); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "factory callback can run before capture consumed",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let read = make(h); let n = read(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let read = make(h); let n = read(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "factory callback excludes unrelated argument",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H, other: H): () => i32 { return (): i32 => h.read(); } function run(own h: H, own other: H): i32 { let read = make(h, other); other.close(); let n = read(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H, other: H): () => i32 { return (): i32 => h.read(); } function run(own h: H, own other: H): i32 { let read = make(h, other); other.close(); let n = read(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "factory callback alias retains environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => i32 { let read = (): i32 => h.read(); let alias = read; return alias; } function run(own h: H): i32 { let read = make(h); let alias = read; h.close(); return alias(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => i32 { let read = (): i32 => h.read(); let alias = read; return alias; } function run(own h: H): i32 { let read = make(h); let alias = read; h.close(); return alias(); }",
     "want": "E050"
   },
   {
     "name": "generic callback forwarding retains environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function forward[T](own value: T): own T { return value; } function make(h: H): own () => i32 { return forward((): i32 => h.read()); } function run(own h: H): i32 { let read = make(h); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function forward[T](own value: T): own T { return value; } function make(h: H): own () => i32 { return forward((): i32 => h.read()); } function run(own h: H): i32 { let read = make(h); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "recursive callback factory retains environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H, n: i32): () => i32 { if (n > 0) { return make(h, n - 1); } return (): i32 => h.read(); } function run(own h: H): i32 { let read = make(h, 2); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H, n: i32): () => i32 { if (n > 0) { return make(h, n - 1); } return (): i32 => h.read(); } function run(own h: H): i32 { let read = make(h, 2); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "mutual callback factories retain environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function first(h: H, n: i32): () => i32 { return second(h, n); } function second(h: H, n: i32): () => i32 { if (n > 0) { return first(h, n - 1); } return (): i32 => h.read(); } function run(own h: H): i32 { let read = first(h, 2); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function first(h: H, n: i32): () => i32 { return second(h, n); } function second(h: H, n: i32): () => i32 { if (n > 0) { return first(h, n - 1); } return (): i32 => h.read(); } function run(own h: H): i32 { let read = first(h, 2); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "callback factory condition does not retain environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => i32 { return if (h.read() == 1) { (): i32 => 1 } else { (): i32 => 2 }; } function run(own h: H): i32 { let read = make(h); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => i32 { return if (h.read() == 1) { (): i32 => 1 } else { (): i32 => 2 }; } function run(own h: H): i32 { let read = make(h); h.close(); return read(); }",
     "want": ""
   },
   {
     "name": "method callback factory retains receiver",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function (h: H) callback(): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let read = h.callback(); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function (h: H) callback(): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let read = h.callback(); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "factory scalar result ends environment loan",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let n = make(h)(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { let n = make(h)(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "factory nested call reads consumed capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { h.close(); return make(h)(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(own h: H): i32 { h.close(); return make(h)(); }",
     "want": "E050"
   },
   {
     "name": "factory callback retains fresh local capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(): i32 { let h = H { n: 1 }; let read = make(h); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(): i32 { let h = H { n: 1 }; let read = make(h); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "generic copied array does not retain a loan",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function forward[T](value: T): T { return value; } function drop(own xs: i32[]): void {} function run(own xs: i32[]): i32 { let copy = forward(xs); drop(xs); return copy[0]; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function forward[T](value: T): T { return value; } function drop(own xs: i32[]): () {} function run(own xs: i32[]): i32 { let copy = forward(xs); drop(xs); return copy[0]; }",
     "want": ""
   },
   {
     "name": "inline callback retains fresh local capture",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function invoke(read: () => i32): i32 { return read(); } function run(): i32 { let h = H { n: 1 }; h.close(); return invoke((): i32 => h.read()); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function invoke(read: () => i32): i32 { return read(); } function run(): i32 { let h = H { n: 1 }; h.close(); return invoke((): i32 => h.read()); }",
     "want": "E050"
   },
   {
     "name": "fresh local factory result permits unrelated cleanup",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(): i32 { let h = H { n: 1 }; let other = H { n: 2 }; let read = make(h); other.close(); let n = read(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => i32 { return (): i32 => h.read(); } function run(): i32 { let h = H { n: 1 }; let other = H { n: 2 }; let read = make(h); other.close(); let n = read(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "factory wrapper moves owned callback without losing loan",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function wrap(own read: () => i32): own () => i32 { return (): i32 => read(); } function run(own h: H): i32 { let read = (): i32 => h.read(); let wrapped = wrap(read); h.close(); return wrapped(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function wrap(own read: () => i32): own () => i32 { return (): i32 => read(); } function run(own h: H): i32 { let read = (): i32 => h.read(); let wrapped = wrap(read); h.close(); return wrapped(); }",
     "want": "E050"
   },
   {
     "name": "dynamic factory retains nested callback environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(own h: H): i32 { let next = make(h); let read = next(); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(own h: H): i32 { let next = make(h); let read = next(); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "dynamic factory parameter retains callback environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function invoke(make: () => () => i32): () => i32 { return make(); } function run(own h: H): i32 { let read = invoke((): () => i32 => { return (): i32 => h.read(); }); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function invoke(make: () => () => i32): () => i32 { return make(); } function run(own h: H): i32 { let read = invoke((): () => i32 => { return (): i32 => h.read(); }); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "generic dynamic factory retains callback environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function invoke[T](make: () => T): T { return make(); } function run(own h: H): i32 { let read = invoke((): () => i32 => { return (): i32 => h.read(); }); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function invoke[T](make: () => T): T { return make(); } function run(own h: H): i32 { let read = invoke((): () => i32 => { return (): i32 => h.read(); }); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "dynamic factory retains borrowed resource input",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H, make: (H) => () => i32): i32 { let read = make(h); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H, make: (H) => () => i32): i32 { let read = make(h); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "dynamic factory transfers owned resource input",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H, make: (own H) => own () => i32): i32 { let read = make(h); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H, make: (own H) => own () => i32): i32 { let read = make(h); return read(); }",
     "want": ""
   },
   {
     "name": "dynamic factory retains owned callback input environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function run(own h: H, make: (own () => i32) => own () => i32): i32 { let read = make((): i32 => h.read()); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function run(own h: H, make: (own () => i32) => own () => i32): i32 { let read = make((): i32 => h.read()); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "dynamic factory scalar result ends environment loan",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(own h: H): i32 { let next = make(h); let n = next()(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(own h: H): i32 { let next = make(h); let n = next()(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "dynamic factory runs before captured owner consumption",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(own h: H): i32 { let next = make(h); let read = next(); let n = read(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(own h: H): i32 { let next = make(h); let read = next(); let n = read(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "dynamic factory preserves unrelated resource",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(own h: H, own other: H): i32 { let next = make(h); let read = next(); other.close(); let n = read(); h.close(); return n; }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(own h: H, own other: H): i32 { let next = make(h); let read = next(); other.close(); let n = read(); h.close(); return n; }",
     "want": ""
   },
   {
     "name": "dynamic factory result retains fresh local environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(): i32 { let h = H { n: 7 }; let next = make(h); let read = next(); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => () => i32 { return (): () => i32 => { return (): i32 => h.read(); }; } function run(): i32 { let h = H { n: 7 }; let next = make(h); let read = next(); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "dynamic factory owned result retains environment",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function make(h: H): () => own () => i32 { return (): own () => i32 => { return (): i32 => h.read(); }; } function run(own h: H): i32 { let next = make(h); let read = next(); h.close(); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function make(h: H): () => own () => i32 { return (): own () => i32 => { return (): i32 => h.read(); }; } function run(own h: H): i32 { let next = make(h); let read = next(); h.close(); return read(); }",
     "want": "E050"
   },
   {
     "name": "dynamic factory copied array input does not retain loan",
-    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): void {} function drop(own xs: i32[]): void {} function run(own xs: i32[], make: (i32[]) => () => i32): i32 { let read = make(xs); drop(xs); return read(); }",
+    "source": "struct H { n: i32 } function (h: H) read(): i32 { return h.n; } function (own h: H) close(): () {} function drop(own xs: i32[]): () {} function run(own xs: i32[], make: (i32[]) => () => i32): i32 { let read = make(xs); drop(xs); return read(); }",
     "want": ""
   },
   {
@@ -1341,92 +1341,92 @@
   },
   {
     "name": "spawned task holds a closed handle",
-    "source": "import \"std/async\";\nstruct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction main(): i32 { let h = H { fd: 1 }; let f = async.spawn((): i32 => read(h)); h.close(); match (async.block_on(f)) { Some(v) => { return v; }, None => { return 0; } } }\n",
+    "source": "import \"std/async\";\nstruct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction main(): i32 { let h = H { fd: 1 }; let f = async.spawn((): i32 => read(h)); h.close(); match (async.block_on(f)) { Some(v) => { return v; }, None => { return 0; } } }\n",
     "want": "E051"
   },
   {
     "name": "enum factory payload callback refused after close",
-    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): void {}\nenum Source { Lazy(() => i32), Fixed(i32) }\nfunction factory(h: H): own Source { return Lazy((): i32 => h.read()); }\nfunction run(own h: H): i32 { let source = factory(h); h.close(); return match (source) { Lazy(r) => r(), Fixed(n) => n, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): () {}\nenum Source { Lazy(() => i32), Fixed(i32) }\nfunction factory(h: H): own Source { return Lazy((): i32 => h.read()); }\nfunction run(own h: H): i32 { let source = factory(h); h.close(); return match (source) { Lazy(r) => r(), Fixed(n) => n, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "qualified variant payload callback refused after close",
-    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): void {}\nenum Source { Lazy(() => i32), Fixed(i32) }\nfunction run(own h: H): i32 { let source = Source.Lazy((): i32 => h.read()); h.close(); return match (source) { Lazy(r) => r(), Fixed(n) => n, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): () {}\nenum Source { Lazy(() => i32), Fixed(i32) }\nfunction run(own h: H): i32 { let source = Source.Lazy((): i32 => h.read()); h.close(); return match (source) { Lazy(r) => r(), Fixed(n) => n, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "option factory payload callback refused after close",
-    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): void {}\nfunction factory(h: H): Option[() => i32] { return Some((): i32 => h.read()); }\nfunction run(own h: H): i32 { let source = factory(h); h.close(); return match (source) { Some(r) => r(), None => 0, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): () {}\nfunction factory(h: H): Option[() => i32] { return Some((): i32 => h.read()); }\nfunction run(own h: H): i32 { let source = factory(h); h.close(); return match (source) { Some(r) => r(), None => 0, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "local option payload callback refused after close",
-    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): void {}\nfunction run(own h: H): i32 { let source = Some((): i32 => h.read()); h.close(); return match (source) { Some(r) => r(), None => 0, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): () {}\nfunction run(own h: H): i32 { let source = Some((): i32 => h.read()); h.close(); return match (source) { Some(r) => r(), None => 0, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "match statement payload callback refused after close",
-    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): void {}\nfunction run(own h: H): i32 { let source = Some((): i32 => h.read()); h.close(); match (source) { Some(r) => { return r(); }, None => { return 0; } } }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): () {}\nfunction run(own h: H): i32 { let source = Some((): i32 => h.read()); h.close(); match (source) { Some(r) => { return r(); }, None => { return 0; } } }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "if let payload callback refused after close",
-    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): void {}\nfunction run(own h: H): i32 { let source = Some((): i32 => h.read()); h.close(); if let Some(r) = source { return r(); } return 0; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): () {}\nfunction run(own h: H): i32 { let source = Some((): i32 => h.read()); h.close(); if let Some(r) = source { return r(); } return 0; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "tuple pattern callback refused after close",
-    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): void {}\nfunction run(own h: H): i32 { let pair = ((): i32 => h.read(), 3); h.close(); return match (pair) { (cb, n) => cb() + n, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): () {}\nfunction run(own h: H): i32 { let pair = ((): i32 => h.read(), 3); h.close(); return match (pair) { (cb, n) => cb() + n, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "variant payload callback accepted before close",
-    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): void {}\nenum Source { Lazy(() => i32), Fixed(i32) }\nfunction factory(h: H): own Source { return Lazy((): i32 => h.read()); }\nfunction run(own h: H): i32 { let source = factory(h); let n = match (source) { Lazy(r) => r(), Fixed(n) => n, }; h.close(); return n; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): () {}\nenum Source { Lazy(() => i32), Fixed(i32) }\nfunction factory(h: H): own Source { return Lazy((): i32 => h.read()); }\nfunction run(own h: H): i32 { let source = factory(h); let n = match (source) { Lazy(r) => r(), Fixed(n) => n, }; h.close(); return n; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": ""
   },
   {
     "name": "data binder beside a callback accepted after close",
-    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): void {}\nfunction run(own h: H): i32 { let pair = ((): i32 => h.read(), 3); h.close(); return match (pair) { (cb, n) => n, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (h: H) read(): i32 { return h.n; }\nfunction (own h: H) close(): () {}\nfunction run(own h: H): i32 { let pair = ((): i32 => h.read(), 3); h.close(); return match (pair) { (cb, n) => n, }; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": ""
   },
   {
     "name": "binder that is not a callback accepted in a loop",
-    "source": "struct H { n: i32 }\nfunction (own h: H) close(): void {}\nstruct Box { run: () => i32 }\nfunction pick(h: H): Option[Box] { return Some(Box { run: (): i32 => h.n }); }\nfunction renew(own h: H): H { return h; }\nfunction run(own h0: H): i32 { let h = h0; let total = 0; for k in 0..2 { if (k == 0) { h = renew(h); } if let Some(b) = pick(h) { total += 1; } } h.close(); return total; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
+    "source": "struct H { n: i32 }\nfunction (own h: H) close(): () {}\nstruct Box { run: () => i32 }\nfunction pick(h: H): Option[Box] { return Some(Box { run: (): i32 => h.n }); }\nfunction renew(own h: H): H { return h; }\nfunction run(own h0: H): i32 { let h = h0; let total = 0; for k in 0..2 { if (k == 0) { h = renew(h); } if let Some(b) = pick(h) { total += 1; } } h.close(); return total; }\nfunction main(): i32 { return run(H { n: 7 }); }\n",
     "want": ""
   },
   {
     "name": "record that holds a callback refused as an argument after close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let b = Box { run: (): i32 => read(h), n: 2 }; h.close(); return call(b); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let b = Box { run: (): i32 => read(h), n: 2 }; h.close(); return call(b); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "factory record that holds a callback refused as an argument after close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let b = make((): i32 => read(h)); h.close(); return call(b); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let b = make((): i32 => read(h)); h.close(); return call(b); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "tuple that holds a callback refused as an argument after close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction first(p: (() => i32, i32)): i32 { return p.0(); }\nfunction run(own h: H): i32 { let p = ((): i32 => read(h), 3); h.close(); return first(p); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction first(p: (() => i32, i32)): i32 { return p.0(); }\nfunction run(own h: H): i32 { let p = ((): i32 => read(h), 3); h.close(); return first(p); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "array that holds a callback refused as an argument after close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction head(fs: (() => i32)[]): i32 { return fs[0](); }\nfunction run(own h: H): i32 { let fs = [(): i32 => read(h)]; h.close(); return head(fs); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction head(fs: (() => i32)[]): i32 { return fs[0](); }\nfunction run(own h: H): i32 { let fs = [(): i32 => read(h)]; h.close(); return head(fs); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
     "want": "E050"
   },
   {
     "name": "record that holds a callback accepted as an argument before close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let b = Box { run: (): i32 => read(h), n: 2 }; let k = call(b); h.close(); return k; }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let b = Box { run: (): i32 => read(h), n: 2 }; let k = call(b); h.close(); return k; }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
     "want": ""
   },
   {
     "name": "data field of a record that holds a callback accepted after close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let b = Box { run: (): i32 => read(h), n: 2 }; let k = call(b); h.close(); return num(b.n) + k; }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let b = Box { run: (): i32 => read(h), n: 2 }; let k = call(b); h.close(); return num(b.n) + k; }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
     "want": ""
   },
   {
     "name": "record that holds a callback of plain data accepted after close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let k = h.fd; let b = Box { run: (): i32 => k, n: 2 }; h.close(); return call(b); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction num(n: i32): i32 { return n; }\nfunction make(g: () => i32): Box { return Box { run: g, n: 2 }; }\nfunction run(own h: H): i32 { let k = h.fd; let b = Box { run: (): i32 => k, n: 2 }; h.close(); return call(b); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
     "want": ""
   },
   {
@@ -1471,227 +1471,227 @@
   },
   {
     "name": "factory record that holds a callback of a fresh local refused as an argument after close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h), n: 2 }; }\nfunction main(): i32 { let h = H { fd: 7 }; let b = make(h); h.close(); return call(b); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h), n: 2 }; }\nfunction main(): i32 { let h = H { fd: 7 }; let b = make(h); h.close(); return call(b); }\n",
     "want": "E050"
   },
   {
     "name": "factory record that holds a callback of a fresh local accepted as an argument before close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h), n: 2 }; }\nfunction main(): i32 { let h = H { fd: 7 }; let b = make(h); let k = call(b); h.close(); return k; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h), n: 2 }; }\nfunction main(): i32 { let h = H { fd: 7 }; let b = make(h); let k = call(b); h.close(); return k; }\n",
     "want": ""
   },
   {
     "name": "factory record that holds a callback of plain data accepted after close of a fresh local",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { let k = h.fd; return Box { run: (): i32 => k, n: 2 }; }\nfunction main(): i32 { let h = H { fd: 7 }; let b = make(h); h.close(); return call(b); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { let k = h.fd; return Box { run: (): i32 => k, n: 2 }; }\nfunction main(): i32 { let h = H { fd: 7 }; let b = make(h); h.close(); return call(b); }\n",
     "want": ""
   },
   {
     "name": "factory record of a reassigned fresh local accepted in a loop",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h), n: 2 }; }\nfunction renew(own h: H): H { return h; }\nfunction main(): i32 { let h = H { fd: 7 }; let t = 0; for k in 0..2 { let b = make(h); t += call(b); h = renew(h); } h.close(); return t; }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h), n: 2 }; }\nfunction renew(own h: H): H { return h; }\nfunction main(): i32 { let h = H { fd: 7 }; let t = 0; for k in 0..2 { let b = make(h); t += call(b); h = renew(h); } h.close(); return t; }\n",
     "want": ""
   },
   {
     "name": "factory callback that captures a plain data field accepted after close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction mk(h: H): () => i32 { let k = h.fd; return (): i32 => k; }\nfunction run(own h: H): i32 { let g = mk(h); h.close(); return g(); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction mk(h: H): () => i32 { let k = h.fd; return (): i32 => k; }\nfunction run(own h: H): i32 { let g = mk(h); h.close(); return g(); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
     "want": ""
   },
   {
     "name": "factory record with a callback that captures a plain data field accepted after close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { let k = h.fd; return Box { run: (): i32 => k, n: 2 }; }\nfunction run(own h: H): i32 { let b = make(h); h.close(); return call(b); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nstruct Box { run: () => i32, n: i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { let k = h.fd; return Box { run: (): i32 => k, n: 2 }; }\nfunction run(own h: H): i32 { let b = make(h); h.close(); return call(b); }\nfunction main(): i32 { return run(H { fd: 7 }); }\n",
     "want": ""
   },
   {
     "name": "reassigned fresh owner of a callback in each pass of a loop accepted",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(): i32 { let h = H { fd: 1 }; let t = 0; for k in 0..2 { let g = mk(h); t += g(); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(): i32 { let h = H { fd: 1 }; let t = 0; for k in 0..2 { let g = mk(h); t += g(); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
     "want": ""
   },
   {
     "name": "reassigned own owner of a callback in each pass of a loop accepted",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let t = 0; for k in 0..2 { let g = mk(h); t += g(); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let t = 0; for k in 0..2 { let g = mk(h); t += g(); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": ""
   },
   {
     "name": "reassigned own owner of a lambda in each pass of a loop accepted",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let t = 0; for k in 0..2 { let g = (): i32 => read(h); t += g(); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let t = 0; for k in 0..2 { let g = (): i32 => read(h); t += g(); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": ""
   },
   {
     "name": "factory callback after its own owner is consumed and reassigned",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = mk(h); h = shut(h); return g(); }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = mk(h); h = shut(h); return g(); }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": "E050"
   },
   {
     "name": "factory record after its own owner is consumed and reassigned",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let b = make(h); h = shut(h); return call(b); }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let b = make(h); h = shut(h); return call(b); }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": "E050"
   },
   {
     "name": "lambda after its own owner is consumed and reassigned",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = (): i32 => read(h); h = shut(h); return g(); }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = (): i32 => read(h); h = shut(h); return g(); }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": "E050"
   },
   {
     "name": "lambda after its fresh owner is consumed and reassigned",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); h = shut(h); return g(); }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); h = shut(h); return g(); }\nfunction main(): i32 { return run(); }\n",
     "want": "E050"
   },
   {
     "name": "factory callback after its fresh owner is consumed and reassigned",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = mk(h); h = shut(h); return g(); }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = mk(h); h = shut(h); return g(); }\nfunction main(): i32 { return run(); }\n",
     "want": "E050"
   },
   {
     "name": "callback made again after its owner is reassigned accepted",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = mk(h); let a = g(); h = shut(h); g = mk(h); let b = g(); h.close(); return a + b; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = mk(h); let a = g(); h = shut(h); g = mk(h); let b = g(); h.close(); return a + b; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": ""
   },
   {
     "name": "callback declared after its owner is reassigned accepted",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { h = shut(h); let g = mk(h); let n = g(); h.close(); return n; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { h = shut(h); let g = mk(h); let n = g(); h.close(); return n; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": ""
   },
   {
     "name": "callback used before its owner is consumed and reassigned accepted",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = mk(h); let n = g(); h = shut(h); h.close(); return n; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = mk(h); let n = g(); h = shut(h); h.close(); return n; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": ""
   },
   {
     "name": "callback declared before a loop that reassigns its owner",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = mk(h); let t = 0; for k in 0..2 { t += g(); h = shut(h); } h.close(); return t; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let g = mk(h); let t = 0; for k in 0..2 { t += g(); h = shut(h); } h.close(); return t; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": "E050"
   },
   {
     "name": "callback after a branch consumes and reassigns its owner",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H, c: bool): i32 { let g = mk(h); if (c) { h = shut(h); } let n = g(); h.close(); return n; }\nfunction main(): i32 { return run(H { fd: 1 }, true); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H, c: bool): i32 { let g = mk(h); if (c) { h = shut(h); } let n = g(); h.close(); return n; }\nfunction main(): i32 { return run(H { fd: 1 }, true); }\n",
     "want": "E050"
   },
   {
     "name": "record made again in each pass of a loop accepted",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let t = 0; for k in 0..2 { let b = make(h); t += call(b); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct Box { run: () => i32 }\nfunction call(b: Box): i32 { return b.run(); }\nfunction make(h: H): Box { return Box { run: (): i32 => read(h) }; }\nfunction mk(h: H): () => i32 { return (): i32 => read(h); }\nfunction renew(own h: H): H { return h; }\nfunction shut(own h: H): H { return H { fd: 0 }; }\nfunction run(own h: H): i32 { let t = 0; for k in 0..2 { let b = make(h); t += call(b); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(H { fd: 1 }); }\n",
     "want": ""
   },
   {
     "name": "owner read before the last lambda call, then renewed two times, accepted",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): void {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); let t = g(); h = renew(h); h = renew(h); h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): () {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); let t = g(); h = renew(h); h = renew(h); h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
     "want": ""
   },
   {
     "name": "owner read before the last lambda call, then moved and replaced, accepted",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): void {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); let t = g(); eat(h); h = H { fd: 2 }; h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): () {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); let t = g(); eat(h); h = H { fd: 2 }; h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
     "want": ""
   },
   {
     "name": "owner read, then renewed before the lambda call",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): void {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); h = renew(h); let t = g(); h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): () {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); h = renew(h); let t = g(); h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
     "want": "E050"
   },
   {
     "name": "owner read, then moved before the lambda call and replaced",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): void {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); eat(h); let t = g(); h = H { fd: 2 }; h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): () {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); eat(h); let t = g(); h = H { fd: 2 }; h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
     "want": "E051"
   },
   {
     "name": "owner read, then replaced before the lambda call",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): void {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); h = H { fd: 2 }; let t = g(); h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): () {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); h = H { fd: 2 }; let t = g(); h.close(); return t + n; }\nfunction main(): i32 { return run(); }\n",
     "want": "E051"
   },
   {
     "name": "owner read, then renewed before a copy of the lambda",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): void {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); let t = g(); h = renew(h); let k = g; h.close(); return t + n + k(); }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction eat(own h: H): () {}\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let n = read(h); let t = g(); h = renew(h); let k = g; h.close(); return t + n + k(); }\nfunction main(): i32 { return run(); }\n",
     "want": "E050"
   },
   {
     "name": "fresh owner rebound after the last direct callback call",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let t = g(); h = renew(h); h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let t = g(); h = renew(h); h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
     "want": ""
   },
   {
     "name": "fresh owner renewed at the tail of each range iteration after the last callback call",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let t = 0; for i in 0..3 { let g = (): i32 => read(h); t += g(); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let t = 0; for i in 0..3 { let g = (): i32 => read(h); t += g(); h = renew(h); } h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
     "want": ""
   },
   {
     "name": "direct callback ends before a later argument transfers its owner",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(i: i32, own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let t = g(); h = renew(t, h); h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(i: i32, own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); let t = g(); h = renew(t, h); h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
     "want": ""
   },
   {
     "name": "while loop renews the owner after its local callback ends",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let t = 0; let i = 0; while (i < 3) { let g = (): i32 => read(h); t += g(); h = renew(h); i += 1; } h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let t = 0; let i = 0; while (i < 3) { let g = (): i32 => read(h); t += g(); h = renew(h); i += 1; } h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
     "want": ""
   },
   {
     "name": "callback still live at owner reassignment",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); h = renew(h); let t = g(); h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); h = renew(h); let t = g(); h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
     "want": "E050"
   },
   {
     "name": "closure result of a declared handle type used after the capture closes",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = () => h; let g: H = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = () => h; let g: H = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
     "want": "E050"
   },
   {
     "name": "typed closure result bound without a type used after the capture closes",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => h; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => h; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
     "want": "E050"
   },
   {
     "name": "closure result that wraps the captured handle in an option",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): Option[H] => Some(h); let g = f(); h.close(); match (g) { Some(x) => { return read(x); }, None => { return 0; } } }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): Option[H] => Some(h); let g = f(); h.close(); match (g) { Some(x) => { return read(x); }, None => { return 0; } } }\nfunction main(): i32 { return run(2); }\n",
     "want": "E050"
   },
   {
     "name": "closure result that holds the captured handle in an array",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H[] => [h]; let g = f(); h.close(); return read(g[0]); }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H[] => [h]; let g = f(); h.close(); return read(g[0]); }\nfunction main(): i32 { return run(2); }\n",
     "want": "E050"
   },
   {
     "name": "closure result borrows from a handle argument",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (x: H): H => x; let g = f(h); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (x: H): H => x; let g = f(h); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
     "want": "E050"
   },
   {
     "name": "closure result of a declared handle type is dead before the close",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => h; let g = f(); let t = read(g); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => h; let g = f(); let t = read(g); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
     "want": ""
   },
   {
     "name": "closure result read in the call that makes it",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => h; let t = read(f()); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => h; let t = read(f()); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
     "want": ""
   },
   {
     "name": "closure with no handle capture returns a fresh handle",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => H { fd: k }; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => H { fd: k }; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
     "want": ""
   },
   {
     "name": "scalar closure result has no loan of the captured handle",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): i32 => h.fd; let t = f(); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): i32 => h.fd; let t = f(); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
     "want": ""
   },
   {
     "name": "method result that takes its own argument is not a closure result",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct S { n: i32 }\nfunction (s: S) wrap(own b: H): H { return b; }\nfunction run(k: i32): i32 { let s = S { n: k }; let b = H { fd: 1 }; let r = s.wrap(b); let t = read(r); r.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct S { n: i32 }\nfunction (s: S) wrap(own b: H): H { return b; }\nfunction run(k: i32): i32 { let s = S { n: k }; let b = H { fd: 1 }; let r = s.wrap(b); let t = read(r); r.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
     "want": ""
   },
   {
     "name": "callback field result of a declared handle type used after the capture closes",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct R { cb: () => H }\nfunction run(k: i32): i32 { let h = H { fd: k }; let r = R { cb: (): H => h }; let g = r.cb(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct R { cb: () => H }\nfunction run(k: i32): i32 { let h = H { fd: k }; let r = R { cb: (): H => h }; let g = r.cb(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
     "want": "E050"
   },
   {
     "name": "callback field with an own result gives a new value",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct P { start: (H) => own H[] }\nfunction run(k: i32): i32 { let p = P { start: (m: H): own H[] => [H { fd: m.fd }] }; let m = H { fd: k }; let jobs = p.start(m); m.close(); return read(jobs[0]); }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct P { start: (H) => own H[] }\nfunction run(k: i32): i32 { let p = P { start: (m: H): own H[] => [H { fd: m.fd }] }; let m = H { fd: k }; let jobs = p.start(m); m.close(); return read(jobs[0]); }\nfunction main(): i32 { return run(2); }\n",
     "want": ""
   },
   {
     "name": "local closure with an own result gives a new value",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: k }; let f = (): own H => H { fd: h.fd }; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: k }; let f = (): own H => H { fd: h.fd }; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
     "want": ""
   },
   {
     "name": "closure result of one handle kind has no loan of an argument of another kind",
-    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct B { n: i32 }\nfunction (own b: B) drop(): void {}\nfunction size(b: B): i32 { return b.n; }\nfunction run(k: i32): i32 { let h = H { fd: k }; let f = (x: H): B => B { n: x.fd }; let b = f(h); h.close(); return size(b); }\nfunction main(): i32 { return run(2); }\n",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): () {}\nfunction read(h: H): i32 { return h.fd; }\nstruct B { n: i32 }\nfunction (own b: B) drop(): () {}\nfunction size(b: B): i32 { return b.n; }\nfunction run(k: i32): i32 { let h = H { fd: k }; let f = (x: H): B => B { n: x.fd }; let b = f(h); h.close(); return size(b); }\nfunction main(): i32 { return run(2); }\n",
     "want": ""
   }
 ]

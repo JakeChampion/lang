@@ -33,6 +33,6 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<2 pub trait Drop>>=
 pub trait Drop {
-  function (self: Self) drop(): void;
+  function (self: Self) drop(): ();
 }
 ```

@@ -1,6 +1,6 @@
 // An integer literal assigned to an open float local is a float. The local
 // keeps the width that a later use gives it.
-function main(): void {
+function main(): () {
   let x = 1.5;
   x = 2;
   print(x / 4);

@@ -15,7 +15,7 @@ struct Handler { name: string, run: () => i32 }
 
 enum Slot { Empty, Full(Cell[i32]) }
 
-function tie(c: Cell[Handler]): void {
+function tie(c: Cell[Handler]): () {
     c.set(Handler { name: "loop", run: () => c.get().run() });
 }
 

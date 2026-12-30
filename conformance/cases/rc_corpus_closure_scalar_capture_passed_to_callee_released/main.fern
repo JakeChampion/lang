@@ -14,7 +14,7 @@
 function apply(f: (i32) => i32, v: i32): i32 { return f(v); }
 
 @noinline
-function run(f: (i32) => void, v: i32): void { f(v); }
+function run(f: (i32) => (), v: i32): () { f(v); }
 
 @noinline
 function returning(): i32 {

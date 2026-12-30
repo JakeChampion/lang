@@ -4,7 +4,7 @@
 // of the record after the close of the handle is refused.
 struct Sinks { writers: Writer[], n: i32 }
 
-function keep(path: string): Result[void, IoError] {
+function keep(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   let sinks = Sinks { writers: [], n: 0 };
   sinks = Sinks { ...sinks, writers: [w] };

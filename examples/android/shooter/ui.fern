@@ -58,7 +58,7 @@ function len(p: Pen, n: f64): i32 {
 
 // A rectangle with round corners, `w` by `h` units, with its middle at x
 // and y.
-function slab(p: Pen, x: f64, y: f64, w: f64, h: f64, color: i32): void {
+function slab(p: Pen, x: f64, y: f64, w: f64, h: f64, color: i32): () {
   let pw = len(p, w);
   let ph = len(p, h);
   let r = pw;
@@ -69,7 +69,7 @@ function slab(p: Pen, x: f64, y: f64, w: f64, h: f64, color: i32): void {
 }
 
 // Dot-matrix words with their middle at x and y.
-function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): void {
+function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): () {
   let d = len(p, pitch);
   matrix.text(p.f, px(p, x) - matrix.width(text, d) / 2, py(p, y) - matrix.height(d) / 2, text, d, color);
 }
@@ -85,7 +85,7 @@ pub function foe_color(): i32 {
 
 // The stars go down with the time: the near stars go faster and are
 // lighter.
-function stars(p: Pen, time: f64, high: f64): void {
+function stars(p: Pen, time: f64, high: f64): () {
   for k in 0..48 {
     let layer = k % 3;
     let speed = 50.0 + 60.0 * (layer as f64);
@@ -96,7 +96,7 @@ function stars(p: Pen, time: f64, high: f64): void {
 }
 
 // The ship with its middle at x and y.
-function ship(p: Pen, x: f64, y: f64, color: i32): void {
+function ship(p: Pen, x: f64, y: f64, color: i32): () {
   slab(p, x, y + 14.0, 84.0, 20.0, color);
   slab(p, x, y, 28.0, 70.0, color);
   p.f.disc(px(p, x), py(p, y - 34.0), len(p, 13.0), color);
@@ -104,7 +104,7 @@ function ship(p: Pen, x: f64, y: f64, color: i32): void {
   slab(p, x + 38.0, y + 4.0, 10.0, 36.0, color);
 }
 
-function player(p: Pen, g: shooter.Game): void {
+function player(p: Pen, g: shooter.Game): () {
   if (g.state != shooter.PLAY) {
     return;
   }
@@ -119,7 +119,7 @@ function player(p: Pen, g: shooter.Game): void {
   }
 }
 
-function foe(p: Pen, f: shooter.Foe, wave: i32): void {
+function foe(p: Pen, f: shooter.Foe, wave: i32): () {
   let x = px(p, f.x);
   let y = py(p, f.y);
   if (f.kind == shooter.DRONE) {
@@ -157,7 +157,7 @@ pub function drop_letter(kind: i32): string {
   return ["G", "S", "R", "B", "L"][kind];
 }
 
-function things(p: Pen, g: shooter.Game): void {
+function things(p: Pen, g: shooter.Game): () {
   for s in g.shots {
     slab(p, s.x, s.y, 9.0, 30.0, look.ink());
   }
@@ -180,7 +180,7 @@ function things(p: Pen, g: shooter.Game): void {
 }
 
 // Space: the stars, the foes, the shots, the drops and the ship.
-function space(f: draw.Frame, l: Layout, g: shooter.Game): void {
+function space(f: draw.Frame, l: Layout, g: shooter.Game): () {
   let p = Pen { f: f, l: l };
   stars(p, g.time, g.h);
   for e in g.foes {
@@ -201,7 +201,7 @@ function space(f: draw.Frame, l: Layout, g: shooter.Game): void {
 }
 
 // The bar: the score, the ships that are left and the best score.
-function bar(f: draw.Frame, l: Layout, v: View): void {
+function bar(f: draw.Frame, l: Layout, v: View): () {
   let w = f.width;
   let h = f.height;
   let m = arcade.dp(w, h, 16);
@@ -236,7 +236,7 @@ pub const NAME: string = "SHOOTER";
 
 // A small picture: the ship, its shots and 3 foes above it. The picture
 // is `side` pixels wide, with its top middle at (cx, y).
-function picture(f: draw.Frame, cx: i32, y: i32, side: i32): void {
+function picture(f: draw.Frame, cx: i32, y: i32, side: i32): () {
   let p = Pen { f: f, l: Layout { x0: cx - side / 2, y0: y, scale: side as f64 / 400.0, bar_y: 0, bar_h: 0 } };
   for k in 0..3 {
     let e = shooter.Foe { kind: k, x: 80.0 + 120.0 * (k as f64), y: 60.0, x0: 0.0, hp: 3, age: 0.0, fire: 0.0 };
@@ -249,7 +249,7 @@ function picture(f: draw.Frame, cx: i32, y: i32, side: i32): void {
 }
 
 // The title: the name, the picture, and the table of scores.
-function title(f: draw.Frame, v: View): void {
+function title(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   let y = arcade.heading(f, v.top, NAME);
@@ -266,7 +266,7 @@ function title(f: draw.Frame, v: View): void {
 }
 
 // Draws the view `v` on the whole frame.
-pub function render(f: draw.Frame, v: View): void {
+pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
   if (v.page == arcade.TITLE) {
     title(f, v);
@@ -290,7 +290,7 @@ pub function render(f: draw.Frame, v: View): void {
 
 // The launcher icon on a square frame: the ship, a shot and a foe on a
 // black disc, with transparent corners.
-pub function icon(f: draw.Frame): void {
+pub function icon(f: draw.Frame): () {
   let n = f.width;
   f.store(0, 0, n, n, 0);
   f.disc(n / 2, n / 2, n / 2, look.bg());

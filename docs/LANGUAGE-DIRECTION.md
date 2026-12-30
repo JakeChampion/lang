@@ -1489,7 +1489,7 @@ pure function can't suspend."
   Roc and Koka do. For Fern, a return type like
   `function handle(req): HttpResponse <io, throws[Bad
   Request]>` reads cleanly and the checker can verify
-  call-site effect closure. We already track `void` vs
+  call-site effect closure. We already track `()` vs
   result types; this is the same idea at finer
   granularity.
 - *Auto-widening pure → effectful.* No need for explicit

@@ -8,31 +8,31 @@ import (
 )
 
 func TestSelfHostCheckedValueTypes(t *testing.T) {
-	const key = `@value struct Key { bytes: u8[] } function (own k: Key) erase(): void {} `
+	const key = `@value struct Key { bytes: u8[] } function (own k: Key) erase(): () {} `
 	cases := []struct {
 		name, source string
 		code         string
 	}{
 		{"borrowed cleanup", key + `function f(k: Key): i32 { k.erase(); return k.bytes.len(); }`, ""},
 		{"aggregate loan", key + `struct Identity { key: Key } function consume(own i: Identity): i32 { return i.key.bytes.len(); } function f(k: Key): i32 { return consume(Identity { key: k }) + k.bytes.len(); }`, ""},
-		{"nested immutable", `struct Data { items: Option[u8[]] } @value struct Key { data: Data } function (own k: Key) erase(): void {} function f(k: Key): void { k.erase(); }`, ""},
-		{"recursive immutable", `@value struct Tree { children: Tree[], data: u8[] } function (own t: Tree) erase(): void {} function f(t: Tree): void { t.erase(); }`, ""},
+		{"nested immutable", `struct Data { items: Option[u8[]] } @value struct Key { data: Data } function (own k: Key) erase(): () {} function f(k: Key): () { k.erase(); }`, ""},
+		{"recursive immutable", `@value struct Tree { children: Tree[], data: u8[] } function (own t: Tree) erase(): () {} function f(t: Tree): () { t.erase(); }`, ""},
 		{"descriptor", `@value struct Bad { socket: Socket }`, "E051"},
 		{"nested descriptor", `struct Part { socket: Socket } @value struct Bad { parts: Part[] }`, "E051"},
 		{"cell", `@value struct Bad { data: Cell[i32] }`, "E051"},
 		{"callback", `@value struct Bad { data: () => i32 }`, "E051"},
 		{"view", `@value struct Bad { data: [u8] }`, "E051"},
 		{"unbounded parameter", `@value struct Bad[T] { data: T }`, "E051"},
-		{"inferred handle", `struct Handle { fd: i32 } function (own h: Handle) close(): void {} @value struct Bad { handle: Handle }`, "E051"},
+		{"inferred handle", `struct Handle { fd: i32 } function (own h: Handle) close(): () {} @value struct Bad { handle: Handle }`, "E051"},
 		{"obligation", `@must_consume struct Part { bytes: u8[] } @value struct Bad { part: Part }`, "E051"},
 		{"enum obligation", `@must_consume enum Part { SomeData(u8[]), Empty } @value struct Bad { part: Part }`, "E051"},
 		{"enum cell", `struct A { data: Cell[i32] } struct B { n: i32 } enum Choice { A(A), B(B) } @value struct Bad { data: Choice }`, "E051"},
-		{"enum data", `struct A { n: i32 } struct B { s: string } enum Choice { A(A), B(B) } @value struct Key { data: Choice } function (own k: Key) erase(): void {} function f(k: Key): void { k.erase(); }`, ""},
+		{"enum data", `struct A { n: i32 } struct B { s: string } enum Choice { A(A), B(B) } @value struct Key { data: Choice } function (own k: Key) erase(): () {} function f(k: Key): () { k.erase(); }`, ""},
 		{"enum payload cell", `enum Part { Hold(Cell[i32]), Empty } @value struct Bad { part: Part }`, "E051"},
 		{"second variant cell", `enum Part { Empty, Plain(i32), Hold(Cell[i32]) } @value struct Bad { part: Part }`, "E051"},
-		{"generic enum data", `enum Maybe[T] { Just(T), Nothing } @value struct Key { data: Maybe[u8[]] } function (own k: Key) erase(): void {} function f(k: Key): void { k.erase(); }`, ""},
+		{"generic enum data", `enum Maybe[T] { Just(T), Nothing } @value struct Key { data: Maybe[u8[]] } function (own k: Key) erase(): () {} function f(k: Key): () { k.erase(); }`, ""},
 		{"generic enum cell", `enum Maybe[T] { Just(T), Nothing } @value struct Bad { data: Maybe[Cell[i32]] }`, "E051"},
-		{"unmarked cleanup", `struct Key { bytes: u8[] } function (own k: Key) erase(): void {} function f(k: Key): void { k.erase(); }`, "E051"},
+		{"unmarked cleanup", `struct Key { bytes: u8[] } function (own k: Key) erase(): () {} function f(k: Key): () { k.erase(); }`, "E051"},
 		{"explicit own stays moved", key + `function f(own k: Key): i32 { k.erase(); return k.bytes.len(); }`, "E050"},
 	}
 	for _, target := range []string{e2eharness.TargetX86_64Linux, e2eharness.TargetWasm32Wasi} {

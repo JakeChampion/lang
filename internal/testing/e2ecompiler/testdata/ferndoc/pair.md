@@ -32,7 +32,7 @@ pub function c_load_a(p: usize): i32
 ## `Pair.c_store_a`
 
 ```fern
-pub function c_store_a(p: usize, v: i32): void
+pub function c_store_a(p: usize, v: i32): ()
 ```
 
 ## `Pair.c_offset_b`
@@ -50,7 +50,7 @@ pub function c_load_b(p: usize): i32
 ## `Pair.c_store_b`
 
 ```fern
-pub function c_store_b(p: usize, v: i32): void
+pub function c_store_b(p: usize, v: i32): ()
 ```
 
 ## `Pair.c_load`
@@ -62,7 +62,7 @@ pub function c_load(p: usize): Pair
 ## `c_store`
 
 ```fern
-pub function (self: Pair) c_store(p: usize): void
+pub function (self: Pair) c_store(p: usize): ()
 ```
 
 ## `struct Pair`

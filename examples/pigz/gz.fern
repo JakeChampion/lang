@@ -1174,7 +1174,7 @@ pub function fill_all(own f: Feed): Result[Feed, Fail] {
 
 // The input bytes left after `at`, through the end of the input, to `out`.
 // It gives the count of bytes.
-pub function copy_rest(own f: Feed, out: (u8[]) => Result[void, Fail]): Result[i64, Fail] {
+pub function copy_rest(own f: Feed, out: (u8[]) => Result[(), Fail]): Result[i64, Fail] {
   let total = 0i64;
   loop {
     f = fill(f, 1)?;
@@ -1363,7 +1363,7 @@ struct Inflated {
   error: Option[deflate.InflateError],
 }
 
-function inflate_member(own feed: Feed, adler: bool, out: (u8[]) => Result[void, Fail]): Result[Inflated, Fail] {
+function inflate_member(own feed: Feed, adler: bool, out: (u8[]) => Result[(), Fail]): Result[Inflated, Fail] {
   let f = feed;
   let st = deflate.inflate_stream();
   let c = new_check(adler);
@@ -1387,13 +1387,13 @@ function inflate_member(own feed: Feed, adler: bool, out: (u8[]) => Result[void,
 // infchk() for the deflate data after the header `first`: each gzip member,
 // or one zlib stream or zip entry, with its trailer. The output goes to
 // `out` as it decodes, so the output before an error is there.
-pub function infchk(own feed: Feed, first: Header, path: string, o: Options, now: i64, out: (u8[]) => Result[void, Fail]): Result[Decoded, Fail] {
+pub function infchk(own feed: Feed, first: Header, path: string, o: Options, now: i64, out: (u8[]) => Result[(), Fail]): Result[Decoded, Fail] {
   return inflate_stream(feed, first, path, o, now, true, out);
 }
 
 // Validate each trailer even when the caller does not need member statistics.
 // fern-lint: allow cyclomatic-complexity
-pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Options, now: i64, collect_members: bool, out: (u8[]) => Result[void, Fail]): Result[Decoded, Fail] {
+pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Options, now: i64, collect_members: bool, out: (u8[]) => Result[(), Fail]): Result[Decoded, Fail] {
   let f = Feed { ...feed, at: first.next };
   let members: Member[] = [];
   let h = first;
@@ -1659,7 +1659,7 @@ function lzw_end(z: Lzw): i32 {
   return if (z.f.ended) { z.f.buf.len() } else { 2147483647 };
 }
 
-function lzw_flush(own z: Lzw, out: (u8[]) => Result[void, Fail]): Result[Lzw, Fail] {
+function lzw_flush(own z: Lzw, out: (u8[]) => Result[(), Fail]): Result[Lzw, Fail] {
   if (z.pend.len() > 0) {
     out(z.pend)?;
   }
@@ -1681,7 +1681,7 @@ const LZW_OUT: i32 = 32768;
 // there.
 // It keeps the branches of unlzw() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[void, Fail]): Result[Decoded, Fail] {
+pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]): Result[Decoded, Fail] {
   let at = feed.at;
   let z = lzw_fill(Lzw { f: feed, pos: at, pend: [], total: 0i64 })?;
   if (z.pos >= lzw_end(z)) {
@@ -1873,7 +1873,7 @@ pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]],
 
 // Append one visible row directly to the caller's output buffer.
 // fern-lint: allow cyclomatic-complexity
-pub function append_info(row: usize, first: bool, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): void {
+pub function append_info(row: usize, first: bool, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): () {
   if (first) {
     if (o.verbosity > 1) {
       buf_push(row, "method    check    timestamp    ");
@@ -1907,7 +1907,7 @@ pub function append_info(row: usize, first: bool, o: Options, path: string, name
 }
 
 // printf("%10ju") of a length.
-function append_length(row: usize, v: u64): void {
+function append_length(row: usize, v: u64): () {
   let padding = 9;
   let digits = v;
   while (digits >= 10u64 && padding > 0) {
@@ -1918,7 +1918,7 @@ function append_length(row: usize, v: u64): void {
   buf_push_decimal(row, v);
 }
 
-function append_lengths(row: usize, clen: i64, len: i64): void {
+function append_lengths(row: usize, clen: i64, len: i64): () {
   append_length(row, clen as u64);
   buf_push_byte(row, 32);
   append_length(row, len as u64);
@@ -1926,7 +1926,7 @@ function append_lengths(row: usize, clen: i64, len: i64): void {
 
 // The name in a listing: the name in the header, or the name of the input
 // without its suffix, cut to 48 bytes, or to 16 with -v.
-function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], cont: bool): void {
+function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], cont: bool): () {
   if (cont) {
     buf_push(row, "<...>");
     return;
@@ -1979,7 +1979,7 @@ function stamp_text(stamp: i64, clock: ListingTime, cont: bool): string {
 }
 
 // The method and the check in a verbose listing.
-function append_method(row: usize, o: Options, form: i32, method: i32, check: u32): void {
+function append_method(row: usize, o: Options, form: i32, method: i32, check: u32): () {
   if (form < 1 && method == 257) {
     buf_push(row, "lzw     --------  ");
     return;
@@ -2008,7 +2008,7 @@ pub function show_total(l: Listing, o: Options, check: u32, clen: i64, len: i64)
   return Listing { ...l, text: text };
 }
 
-pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i64): void {
+pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i64): () {
   if (o.verbosity > 1) {
     buf_push(row, "        ");
     append_check(row, check);
@@ -2019,7 +2019,7 @@ pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i6
   buf_push(row, "  (total)\n");
 }
 
-function append_check(row: usize, check: u32): void {
+function append_check(row: usize, check: u32): () {
   let shift = 28;
   while (shift >= 0) {
     let digit = (check >> shift as u32 & 15u32) as i32;
@@ -2030,7 +2030,7 @@ function append_check(row: usize, check: u32): void {
 
 // printf("%6.1f%%") of 100 * (len - clen) / len, with -inf% and -nan% when
 // len is 0, as glibc prints them. clen is unsigned.
-function append_percent(row: usize, len: i64, clen: i64): void {
+function append_percent(row: usize, len: i64, clen: i64): () {
   if (len == 0i64) {
     buf_push(row, if (clen == 0i64) { "   -nan%" } else { "   -inf%" });
     return;

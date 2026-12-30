@@ -50,7 +50,7 @@ pub function add(env: usize, cls: usize, a: i64, b: i32): i64 {
 }
 
 @jni("dev.fern.demo.Native", "static void reset()")
-pub function reset(env: usize, cls: usize): void {
+pub function reset(env: usize, cls: usize): () {
 }
 
 @jni("dev.fern.demo.View", "boolean visible(Object)")
@@ -81,11 +81,11 @@ pub function visible(env: usize, thiz: usize, other: usize): u8 {
 // name the class alone.
 func TestJNIJavaClassHead(t *testing.T) {
 	const src = `@jni("dev.fern.demo.Tick extends java.lang.Thread implements java.lang.Runnable, java.io.Closeable", "void run()")
-pub function run(env: usize, thiz: usize): void {
+pub function run(env: usize, thiz: usize): () {
 }
 
 @jni("dev.fern.demo.Tick", "void close()")
-pub function close(env: usize, thiz: usize): void {
+pub function close(env: usize, thiz: usize): () {
 }
 `
 	java, out, err := jniBuild(t, src, "-shared")
@@ -111,7 +111,7 @@ pub function close(env: usize, thiz: usize): void {
 // The Java source writes it as "Outer.Inner".
 func TestJNIJavaClassHeadNestedInterface(t *testing.T) {
 	const src = `@jni("dev.fern.demo.Catch implements java.lang.Thread$UncaughtExceptionHandler", "void uncaughtException(java.lang.Thread, java.lang.Throwable)")
-pub function caught(env: usize, thiz: usize, thread: usize, e: usize): void {
+pub function caught(env: usize, thiz: usize, thread: usize, e: usize): () {
 }
 `
 	java, out, err := jniBuild(t, src, "-shared")
@@ -138,19 +138,19 @@ pub function caught(env: usize, thiz: usize, thread: usize, e: usize): void {
 // the Java source writes it before ".super".
 func TestJNIJavaConstructor(t *testing.T) {
 	const src = `@jni("dev.fern.demo.Named(java.lang.ThreadGroup, java.lang.Runnable, java.lang.String, long) extends java.lang.Thread", "void go()")
-pub function go(env: usize, thiz: usize): void {
+pub function go(env: usize, thiz: usize): () {
 }
 
 @jni("dev.fern.demo.Sync extends java.util.concurrent.locks.AbstractQueuedSynchronizer", "void go()")
-pub function sync_go(env: usize, thiz: usize): void {
+pub function sync_go(env: usize, thiz: usize): () {
 }
 
 @jni("dev.fern.demo.Cond(outer java.util.concurrent.locks.AbstractQueuedSynchronizer) extends java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject", "void go()")
-pub function cond_go(env: usize, thiz: usize): void {
+pub function cond_go(env: usize, thiz: usize): () {
 }
 
 @jni("dev.fern.demo.Cond", "void stop()")
-pub function cond_stop(env: usize, thiz: usize): void {
+pub function cond_stop(env: usize, thiz: usize): () {
 }
 `
 	java, out, err := jniBuild(t, src, "-shared")

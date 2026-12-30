@@ -2,7 +2,7 @@
 // can be a part of a borrowed value, at each depth.
 struct Handle { fd: i32 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 struct Box { h: Handle }
 
@@ -42,4 +42,4 @@ function deep(b: Box): i32 {
   return id(wrap(id(read(b)))).done();
 }
 
-function main(): void {}
+function main(): () {}

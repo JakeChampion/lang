@@ -57,7 +57,7 @@ pub function valid(format: Format): bool {
     && format.bits_per_sample > 0 && format.bits_per_sample <= 32;
 }
 
-pub function check_input(input: [u8], limits: Limits): Result[void, AudioError] {
+pub function check_input(input: [u8], limits: Limits): Result[(), AudioError] {
   if (limits.max_input_bytes < 0 || limits.max_samples < 0 || input.len() > limits.max_input_bytes) {
     return Err(Limit);
   }

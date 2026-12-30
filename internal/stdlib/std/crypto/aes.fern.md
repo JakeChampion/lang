@@ -109,7 +109,7 @@ pub function (e: AesError) message(): string {
 pub struct Cipher { keys: u8[] }
 
 // Consumes the key and zeroes its round keys when it owns the last reference.
-pub function (own c: Cipher) erase(): void {
+pub function (own c: Cipher) erase(): () {
   crypto.erase(c.keys);
 }
 

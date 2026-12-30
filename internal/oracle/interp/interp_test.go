@@ -91,7 +91,7 @@ func TestArrayIndexAndAssign(t *testing.T) {
 }
 
 func TestPrintBuiltin(t *testing.T) {
-	prog, err := parser.Parse(`function main(): void { print("hello"); }`)
+	prog, err := parser.Parse(`function main(): () { print("hello"); }`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestPutcharWritesOneByte(t *testing.T) {
 		{"negative-takes-its-low-byte", "0 - 1", "\xff"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prog, err := parser.Parse(`function main(): void { putchar(` + tc.arg + `); }`)
+			prog, err := parser.Parse(`function main(): () { putchar(` + tc.arg + `); }`)
 			if err != nil {
 				t.Fatal(err)
 			}

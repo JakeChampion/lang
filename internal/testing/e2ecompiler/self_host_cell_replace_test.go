@@ -123,7 +123,7 @@ func TestSelfHostCellReplaceDiagnostics(t *testing.T) {
 func TestSelfHostCellGetSnapshotLends(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	const handle = `struct H { n: i32 }
-function (own h: H) close(): void { print(h.n); }
+function (own h: H) close(): () { print(h.n); }
 `
 	for name, tc := range map[string]struct {
 		src  string
@@ -147,7 +147,7 @@ function (own h: H) close(): void { print(h.n); }
   return 0;
 }
 `, 1},
-		"direct-handle": {handle + `function take(c: Cell[H]): void {
+		"direct-handle": {handle + `function take(c: Cell[H]): () {
   let h = c.get();
   h.close();
 }

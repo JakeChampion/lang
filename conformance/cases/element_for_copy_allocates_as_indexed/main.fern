@@ -70,7 +70,7 @@ function records_idx(xs: P[]): P[] {
   return out;
 }
 
-function verdict(name: string, by_element: i64, by_index: i64): void {
+function verdict(name: string, by_element: i64, by_index: i64): () {
   if (by_element == by_index) {
     print(name + ": same allocations");
   } else {

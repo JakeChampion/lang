@@ -46,4 +46,4 @@ struct ByteStream { data: u8[], pos: i32, source: Option[BodySource] }
 
 struct HttpRequest { method: string, path: string, body: ByteStream, headers: HeaderMap, trailers: HeaderMap }
 
-struct HttpResponse { status: i32, body: Body, headers: HeaderMap, trailers: HeaderMap, background: Option[() => void] }
+struct HttpResponse { status: i32, body: Body, headers: HeaderMap, trailers: HeaderMap, background: Option[() => ()] }

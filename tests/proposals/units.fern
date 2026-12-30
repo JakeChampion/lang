@@ -401,7 +401,7 @@ function test_unknown_units_are_not_invented(): test.TestOutcome {
   return test.pass();
 }
 
-function show_convert(v: f64, from: string, to: string): void {
+function show_convert(v: f64, from: string, to: string): () {
   let q = quantity(v, unit_or_die(from));
   match (convert(q, unit_or_die(to))) {
     Ok(out) => {

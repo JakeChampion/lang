@@ -20,7 +20,7 @@ func TestCtMarkBuiltinSignatures(t *testing.T) {
 		{"secret refuses an i32[]", `function main(): i32 { let k: i32[] = [1, 2]; __ct_secret(k); return 0; }`, "argument"},
 		{"public refuses a string", `function main(): i32 { __ct_public("abc"); return 0; }`, "argument"},
 		{"secret takes one argument", `function main(): i32 { let k: u8[] = __alloc_u8(4); __ct_secret(k, k); return 0; }`, "argument"},
-		{"public answers nothing", `function main(): i32 { let k: u8[] = __alloc_u8(4); let r: i32 = __ct_public(k); return r; }`, "void"},
+		{"public answers nothing", `function main(): i32 { let k: u8[] = __alloc_u8(4); let r: i32 = __ct_public(k); return r; }`, "()"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

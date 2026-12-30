@@ -28,7 +28,7 @@ function phone(has_nfc: bool, links: bool): Phone {
   return Phone { calls: cell_new(no_calls), sent: cell_new(no_bytes), has_nfc: has_nfc, links: links };
 }
 
-function (p: Phone) did(call: string): void {
+function (p: Phone) did(call: string): () {
   p.calls.set(p.calls.get().append(call));
 }
 
@@ -42,7 +42,7 @@ function device(p: Phone): tag.Device {
       p.did("listen");
       return p.has_nfc;
     },
-    stop: (): void => p.did("stop"),
+    stop: (): () => p.did("stop"),
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
       p.did("link " + number(held.ref));
       return if (p.links) { Some(the_link()) } else { None };
@@ -55,8 +55,8 @@ function device(p: Phone): tag.Device {
     },
     write: (l: tag.Link, bytes: u8[]): bool => false,
     lock: (l: tag.Link): bool => false,
-    close: (l: tag.Link): void => p.did("close " + number(l.held.ref)),
-    release: (held: jni.Global): void => p.did("release " + number(held.ref)),
+    close: (l: tag.Link): () => p.did("close " + number(l.held.ref)),
+    release: (held: jni.Global): () => p.did("release " + number(held.ref)),
   };
 }
 

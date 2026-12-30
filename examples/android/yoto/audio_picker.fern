@@ -88,7 +88,7 @@ pub function open(ctx: usize): bool {
   }
 }
 
-pub function selected(e: jni.Env, result: i32, data: usize): void {
+pub function selected(e: jni.Env, result: i32, data: usize): () {
   if (result != -1 || data == 0 as usize) {
     let sent = android.tell(e, SELECTED, 0 as usize);
     return;

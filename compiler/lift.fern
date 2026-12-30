@@ -1181,7 +1181,7 @@ function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs):
   }
   let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: fnname, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: args, line: 0, col: 0, type_args: [], ty: "" });
   let body: ast.Stmt = ast.StmtReturn(ast.StmtReturn { value: call, line: tgt.line, col: tgt.col });
-  if (tgt.ret_type == "void") {
+  if (tgt.ret_type == "()") {
     body = ast.StmtExpr(ast.StmtExpr { value: call, line: tgt.line, op: "" });
   }
   let bd: ast.Stmt[] = [body];

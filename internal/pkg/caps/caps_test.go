@@ -12,7 +12,7 @@ import (
 
 func checkerBuiltins(t *testing.T) map[string]bool {
 	t.Helper()
-	prog, err := parser.Parse("function main(): void {}")
+	prog, err := parser.Parse("function main(): () {}")
 	if err != nil {
 		t.Fatal(err)
 	}

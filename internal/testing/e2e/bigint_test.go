@@ -162,7 +162,7 @@ func TestX86_64BigIntDifferential(t *testing.T) {
 	src.WriteString(bigintPrelude)
 	want := make([]string, 0, len(cases))
 	for start := 0; start < len(cases); start += casesPerFunction {
-		fmt.Fprintf(&src, "\n@noinline function cases_%d(): void {\n", start)
+		fmt.Fprintf(&src, "\n@noinline function cases_%d(): () {\n", start)
 		for _, c := range cases[start:min(start+casesPerFunction, len(cases))] {
 			src.WriteString("    print(" + c.expr + ");\n")
 			want = append(want, c.want)

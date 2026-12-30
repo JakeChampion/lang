@@ -394,8 +394,8 @@ pub function (own player: Player) recover_software(env: jni.Env, api_level: i32)
   return match (result.event) { Failure(_) => result, _ => Tick { player: result.player, event: Recovered(selected.info) } };
 }
 
-pub function (own player: Player) close(): Result[void, frame.VideoError] {
-  let decoder: Result[void, frame.VideoError] = if (player.decoder_live) { player.decoder.close() } else { Ok(()) };
+pub function (own player: Player) close(): Result[(), frame.VideoError] {
+  let decoder: Result[(), frame.VideoError] = if (player.decoder_live) { player.decoder.close() } else { Ok(()) };
   let reader = player.reader.close();
   let format = player.format.close();
   decoder?;

@@ -132,7 +132,7 @@ pub function allowed(ctx: usize, precise: bool): bool {
 }
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
-pub function ask(ctx: usize, precise: bool): void {
+pub function ask(ctx: usize, precise: bool): () {
   if (allowed(ctx, precise)) {
     return;
   }
@@ -208,7 +208,7 @@ pub function start(ctx: usize, class: string, precise: bool, period_ms: i64): Op
 }
 
 // Stops the fixes and releases the references retained by start.
-pub function stop(ctx: usize, l: Location): void {
+pub function stop(ctx: usize, l: Location): () {
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, l.manager);
   defer jni.delete_global_ref(e, l.listener);
@@ -286,7 +286,7 @@ function fix_of(e: jni.Env, loc: bindings.Location): Option[Fix] {
 
 // The onLocationChanged of the app's listener: `env`, `listener` and
 // `location` are its arguments. It sends the fix to the loop thread.
-pub function changed(e: jni.Env, listener: usize, location: usize): void {
+pub function changed(e: jni.Env, listener: usize, location: usize): () {
   if (!jni.push_local_frame(e, 32)) {
     return;
   }
@@ -301,12 +301,12 @@ pub function changed(e: jni.Env, listener: usize, location: usize): void {
 }
 
 // The onProviderEnabled of the app's listener.
-pub function enabled(e: jni.Env, listener: usize, provider: usize): void {
+pub function enabled(e: jni.Env, listener: usize, provider: usize): () {
   let sent = android.tell(e, ON, 0 as usize);
 }
 
 // The onProviderDisabled of the app's listener.
-pub function disabled(e: jni.Env, listener: usize, provider: usize): void {
+pub function disabled(e: jni.Env, listener: usize, provider: usize): () {
   let sent = android.tell(e, OFF, 0 as usize);
 }
 ```

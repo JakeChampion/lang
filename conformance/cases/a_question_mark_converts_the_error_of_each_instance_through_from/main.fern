@@ -26,7 +26,7 @@ function show(r: Result[i32, A]): string {
     return match (r) { Ok(v) => v.to_string(), Err(A.X) => "X", Err(A.Wrapped(n)) => "W" + n.to_string() };
 }
 
-function main(): void {
+function main(): () {
     let ra: Result[i32, A] = Err(A.X);
     print(show(g(ra)));
     let rb: Result[i32, B] = Err(B.Y);

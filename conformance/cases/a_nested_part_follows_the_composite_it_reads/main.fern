@@ -1,6 +1,6 @@
 struct P[T] { a: T }
 
-function main(): void {
+function main(): () {
   let x = 0.1;
   let p = (x, 2);
   let t = if (true) { p } else { (0.2, 3) };

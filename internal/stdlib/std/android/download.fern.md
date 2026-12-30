@@ -147,7 +147,7 @@ function long_column(s: Session, cursor: bindings.Cursor, name: string): Result[
   return s.c.cursor.get_long(s.e, cursor, at);
 }
 
-pub function remove(ctx: usize, id: i64): void {
+pub function remove(ctx: usize, id: i64): () {
   let removed = remove_many(ctx, [id]);
 }
 
@@ -204,12 +204,12 @@ function session(ctx: usize): Option[Session] {
   return Some(Session { e: e, app: bindings.Context { ref: android.activity_object(ctx) }, c: c });
 }
 
-function close(s: Session): void {
+function close(s: Session): () {
   s.c.release(s.e);
   jni.pop_local_frame(s.e, 0 as usize);
 }
 
-function close_cursor(s: Session, cursor: bindings.Cursor): void {
+function close_cursor(s: Session, cursor: bindings.Cursor): () {
   let closed = s.c.cursor.close(s.e, cursor);
 }
 

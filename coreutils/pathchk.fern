@@ -82,7 +82,7 @@ function check_leading_dash(name: string): bool {
   return true;
 }
 
-function nonportable(name: string, at: i32): void {
+function nonportable(name: string, at: i32): () {
   let printable = diagnostic_printable();
   let width = 1;
   if (printable.len() > 0 && name[at] >= 128u8) {

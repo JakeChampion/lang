@@ -35,7 +35,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -101,7 +101,7 @@ pub function content_resolver_class(e: jni.Env): Result[ContentResolverClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContentResolverClass) release(e: jni.Env): void {
+pub function (c: ContentResolverClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -190,7 +190,7 @@ pub function content_values_class(e: jni.Env): Result[ContentValuesClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContentValuesClass) release(e: jni.Env): void {
+pub function (c: ContentValuesClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -204,7 +204,7 @@ pub function (c: ContentValuesClass) new(e: jni.Env): Result[ContentValues, jni.
 }
 
 // android.content.ContentValues.put(Ljava/lang/String;Ljava/lang/Long;)V
-pub function (c: ContentValuesClass) put_string_long(e: jni.Env, self: ContentValues, a0: string, a1: Long): Result[void, jni.JavaError] {
+pub function (c: ContentValuesClass) put_string_long(e: jni.Env, self: ContentValues, a0: string, a1: Long): Result[(), jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
@@ -217,7 +217,7 @@ pub function (c: ContentValuesClass) put_string_long(e: jni.Env, self: ContentVa
 }
 
 // android.content.ContentValues.put(Ljava/lang/String;Ljava/lang/String;)V
-pub function (c: ContentValuesClass) put_string_string(e: jni.Env, self: ContentValues, a0: string, a1: string): Result[void, jni.JavaError] {
+pub function (c: ContentValuesClass) put_string_string(e: jni.Env, self: ContentValues, a0: string, a1: string): Result[(), jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let s1 = jni.checked_string(e, a1)?;
@@ -260,7 +260,7 @@ pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PackageManagerClass) release(e: jni.Env): void {
+pub function (c: PackageManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -311,12 +311,12 @@ pub function cursor_class(e: jni.Env): Result[CursorClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CursorClass) release(e: jni.Env): void {
+pub function (c: CursorClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.database.Cursor.close()V
-pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[void, jni.JavaError] {
+pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
@@ -386,7 +386,7 @@ pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: UriClass) release(e: jni.Env): void {
+pub function (c: UriClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -442,12 +442,12 @@ pub function tv_contract_class(e: jni.Env): Result[TvContractClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TvContractClass) release(e: jni.Env): void {
+pub function (c: TvContractClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.media.tv.TvContract.requestChannelBrowsable(Landroid/content/Context;J)V
-pub function (c: TvContractClass) request_channel_browsable(e: jni.Env, a0: Context, a1: i64): Result[void, jni.JavaError] {
+pub function (c: TvContractClass) request_channel_browsable(e: jni.Env, a0: Context, a1: i64): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_long(args, 1, a1);
@@ -486,7 +486,7 @@ pub function long_class(e: jni.Env): Result[LongClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LongClass) release(e: jni.Env): void {
+pub function (c: LongClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -538,7 +538,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.content_resolver.release(e);
   c.content_values.release(e);

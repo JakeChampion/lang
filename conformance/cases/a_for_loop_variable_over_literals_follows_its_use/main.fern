@@ -2,7 +2,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let arr = [250, 1];
   for a in arr {
     let x: u8 = a;

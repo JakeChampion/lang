@@ -10,7 +10,7 @@ struct Two[A] {
   y: A,
 }
 
-function show(o: Op[i32]): void {
+function show(o: Op[i32]): () {
   match (o) {
     Op.Has(v) => {
       print(v);
@@ -29,7 +29,7 @@ function keep[T](a: T, b: (T, i32)): T {
   return a;
 }
 
-function main(): void {
+function main(): () {
   let two = Two { x: No, y: Has(1) };
   show(two.x);
   show(two.y);

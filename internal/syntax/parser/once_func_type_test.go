@@ -7,7 +7,7 @@ import (
 )
 
 func TestOnceFuncTypeParses(t *testing.T) {
-	ty := parseTypeOfParam(t, `function f(own g: once (own i32[]) => own string): void {}`)
+	ty := parseTypeOfParam(t, `function f(own g: once (own i32[]) => own string): () {}`)
 	ft, ok := ty.(*ast.FuncType)
 	if !ok {
 		t.Fatalf("expected a function type, got %T", ty)
@@ -21,18 +21,18 @@ func TestOnceFuncTypeParses(t *testing.T) {
 }
 
 func TestOnceFuncTypeInsideOtherTypes(t *testing.T) {
-	ty := parseTypeOfParam(t, `function f(g: Option[(once (i32) => i32)[]]): void {}`)
+	ty := parseTypeOfParam(t, `function f(g: Option[(once (i32) => i32)[]]): () {}`)
 	if got, want := ty.String(), "Option[(once (i32) => i32)[]]"; got != want {
 		t.Errorf("String() = %q, want %q", got, want)
 	}
-	plain := parseTypeOfParam(t, `function f(g: (i32) => i32): void {}`)
-	if ast.Equal(plain, parseTypeOfParam(t, `function f(g: once (i32) => i32): void {}`)) {
+	plain := parseTypeOfParam(t, `function f(g: (i32) => i32): () {}`)
+	if ast.Equal(plain, parseTypeOfParam(t, `function f(g: once (i32) => i32): () {}`)) {
 		t.Error("a once function type equals the plain one")
 	}
 }
 
 func TestOnceMarksOnlyAFunctionType(t *testing.T) {
-	if _, err := Parse(`function f(g: once (i32)): void {}`); err == nil {
+	if _, err := Parse(`function f(g: once (i32)): () {}`); err == nil {
 		t.Fatal("`once (i32)` parsed; want an error that names a function type")
 	}
 }

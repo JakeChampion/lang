@@ -40,11 +40,11 @@ pub struct Device {
   now: () => i64,
   wall: () => i64,
   allowed: () => bool,
-  ask: () => void,
+  ask: () => (),
   scan: (bool) => bool,
   gatt: (string, queue.Command) => bool,
   keep: (bool) => bool,
-  hide: () => void,
+  hide: () => (),
   save: (string, string, u8[]) => bool,
   share: (string, string, u8[]) => bool,
   offset: (i64) => i32,
@@ -558,7 +558,7 @@ function chart_rows(log: session.Log, c: session.Channel, name: string): ui.El[M
   };
   let span = span_text(c, p);
   let key = "chart:" + name + ":" + log.len().to_string();
-  let bars: ui.El[Msg] = ui.tinted(key, ui.PRIMARY, (ink: i32): ((draw.Frame, i32, i32, i32, i32) => void) => chart.paint(p, ink)).wide().height(56.0);
+  let bars: ui.El[Msg] = ui.tinted(key, ui.PRIMARY, (ink: i32): ((draw.Frame, i32, i32, i32, i32) => ()) => chart.paint(p, ink)).wide().height(56.0);
   let head: ui.El[Msg] = ui.text(name + ", " + span).sized(13.0).colored(ui.MUTED);
   return [ui.column([head, bars]).spaced(4.0).wide().described("Chart of the " + name.to_lower() + ", " + span)];
 }

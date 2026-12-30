@@ -239,7 +239,7 @@ pub function shown(colors: [i32], pixel: i32): i32 {
 }
 
 // Draws the last whole picture of the machine `m` on the display.
-function screen(f: draw.Frame, l: Layout, m: console.Console, palette: i32): void {
+function screen(f: draw.Frame, l: Layout, m: console.Console, palette: i32): () {
   let r = l.lcd;
   if (r.x < 0 || r.y < 0 || r.x + r.w > f.width || r.y + r.h > f.height) {
     return;
@@ -262,7 +262,7 @@ function screen(f: draw.Frame, l: Layout, m: console.Console, palette: i32): voi
 }
 
 // A round button with its letter. A button that is down is white.
-function round_button(f: draw.Frame, x: i32, y: i32, r: i32, label: string, down: bool): void {
+function round_button(f: draw.Frame, x: i32, y: i32, r: i32, label: string, down: bool): () {
   let edge = arcade.at_least(r / 12, 1);
   f.disc(x, y, r, if (down) { look.ink() } else { look.surface() });
   f.ring(x, y, r, edge, look.outline());
@@ -271,7 +271,7 @@ function round_button(f: draw.Frame, x: i32, y: i32, r: i32, label: string, down
 }
 
 // One arm of the pad, from the middle to (`dx`, `dy`) times its radius.
-function arm(f: draw.Frame, l: Layout, dx: i32, dy: i32, down: bool): void {
+function arm(f: draw.Frame, l: Layout, dx: i32, dy: i32, down: bool): () {
   let wide = l.pad_r * 36 / 100;
   let long = l.pad_r * 62 / 100;
   let x = l.pad_x + dx * (l.pad_r * 58 / 100) - (if (dx == 0) { wide } else { long }) / 2;
@@ -281,7 +281,7 @@ function arm(f: draw.Frame, l: Layout, dx: i32, dy: i32, down: bool): void {
 
 // A button with the form of a pill and the text `label`. A button that
 // is down is white.
-function pill_button(f: draw.Frame, r: look.Rect, label: string, down: bool): void {
+function pill_button(f: draw.Frame, r: look.Rect, label: string, down: bool): () {
   if (down) {
     look.pill(f, r, label, look.ink(), look.bg());
   } else {
@@ -290,7 +290,7 @@ function pill_button(f: draw.Frame, r: look.Rect, label: string, down: bool): vo
 }
 
 // The pad and the buttons. `keys` are the buttons that are down.
-function controls(f: draw.Frame, l: Layout, keys: i32): void {
+function controls(f: draw.Frame, l: Layout, keys: i32): () {
   f.disc(l.pad_x, l.pad_y, l.pad_r, look.surface());
   f.ring(l.pad_x, l.pad_y, l.pad_r, arcade.at_least(l.pad_r / 30, 1), look.outline());
   arm(f, l, 1, 0, (keys & console.RIGHT) != 0);
@@ -316,7 +316,7 @@ pub function layout_of(w: i32, h: i32, top: i32, machine: Option[console.Console
 }
 
 // The page of the machine.
-function play(f: draw.Frame, v: View): void {
+function play(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   let l = layout_of(w, h, v.top, v.machine);
@@ -400,7 +400,7 @@ pub function free_button(w: i32, h: i32): look.Rect {
 
 // The row `r` of a list, with the small line `detail` below its text. The
 // text has the width `room`, and the outline the colour `edge`.
-function row_card(f: draw.Frame, r: look.Rect, room: i32, edge: i32, text: string, detail: string): void {
+function row_card(f: draw.Frame, r: look.Rect, room: i32, edge: i32, text: string, detail: string): () {
   let w = f.width;
   let h = f.height;
   let side = arcade.dp(w, h, 20);
@@ -418,7 +418,7 @@ function row_card(f: draw.Frame, r: look.Rect, room: i32, edge: i32, text: strin
 }
 
 // The row `k` of the list at `r`, with its cross.
-function list_row(f: draw.Frame, v: View, k: i32, r: look.Rect): void {
+function list_row(f: draw.Frame, v: View, k: i32, r: look.Rect): () {
   let side = arcade.dp(f.width, f.height, 20);
   let edge = if (k == v.doomed) { look.red() } else { look.outline() };
   let detail = if (k < v.details.len()) { v.details[k] } else { "" };
@@ -433,7 +433,7 @@ function list_row(f: draw.Frame, v: View, k: i32, r: look.Rect): void {
 
 // The head `name`, each row that is whole in the box of the list, and the
 // note.
-function list(f: draw.Frame, v: View, name: string): void {
+function list(f: draw.Frame, v: View, name: string): () {
   let w = f.width;
   let h = f.height;
   let below = arcade.heading(f, v.top, name);
@@ -452,7 +452,7 @@ function list(f: draw.Frame, v: View, name: string): void {
 }
 
 // The page of the list of the ROMs, with its three buttons.
-function library(f: draw.Frame, v: View): void {
+function library(f: draw.Frame, v: View): () {
   list(f, v, NAME);
   look.pill(f, arcade.button(f.width, f.height), "OPEN A ROM", look.ink(), look.bg());
   look.outlined(f, free_button(f.width, f.height), "FREE GAMES", look.muted());
@@ -464,7 +464,7 @@ function library(f: draw.Frame, v: View): void {
 pub const FREE_NAME: string = "FREE";
 
 // The page of the free games, with the place that they come from.
-function free_games(f: draw.Frame, v: View): void {
+function free_games(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   list(f, v, FREE_NAME);
@@ -483,7 +483,7 @@ pub function palette_row(w: i32, h: i32): look.Rect {
 }
 
 // The page of the settings: the sound and the shades.
-function settings(f: draw.Frame, v: View): void {
+function settings(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   arcade.settings(f, v.top, v.sound);
@@ -497,7 +497,7 @@ function settings(f: draw.Frame, v: View): void {
 }
 
 // Draws the view `v` on the whole frame.
-pub function render(f: draw.Frame, v: View): void {
+pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
   if (v.page == PLAY) {
     play(f, v);
@@ -512,7 +512,7 @@ pub function render(f: draw.Frame, v: View): void {
 
 // The launcher icon on a square frame: a display with a ball on it, a pad
 // and two buttons on a black disc, with transparent corners.
-pub function icon(f: draw.Frame): void {
+pub function icon(f: draw.Frame): () {
   let n = f.width;
   f.store(0, 0, n, n, 0);
   f.disc(n / 2, n / 2, n / 2, look.bg());

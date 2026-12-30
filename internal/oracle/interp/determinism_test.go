@@ -61,7 +61,7 @@ function main(): i32 {
 
 	"map_print_order": `
 import "core/map";
-function main(): void {
+function main(): () {
 	let m: Map[string, i32] = Map { "a": 1, "b": 2, "c": 3 };
 	for (k, v) in m { print(k); }
 }`,
@@ -77,7 +77,7 @@ function main(): i32 {
 }`,
 
 	"string_build": `
-function main(): void {
+function main(): () {
 	let xs: string[] = ["a", "b", "c", "d"];
 	let out: string = "";
 	for x in xs { out = out + x; }

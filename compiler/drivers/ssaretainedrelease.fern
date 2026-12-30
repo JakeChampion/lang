@@ -13,13 +13,13 @@ import "../typeinfo";
 import "./ssaretainedmutations" as mutations;
 import "./ssaretainedselectedrelease" as selected_release;
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
 }
 
-function check(rows: ssaprepare.Emitted[], architecture: string, parent: typeinfo.Type, ok: bool): void {
+function check(rows: ssaprepare.Emitted[], architecture: string, parent: typeinfo.Type, ok: bool): () {
   let p = bound.release(rows, "__sem_release_Parent", "__sem_drop_Parent", architecture, parent);
   if ((p.error == "" && p.rows.len() == 2) != ok) {
     print("retained release: " + p.error);
@@ -42,7 +42,7 @@ function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare
   return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } };
 }
 
-function schema(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: string, parent: typeinfo.Type): void {
+function schema(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: string, parent: typeinfo.Type): () {
   let rest = without(rows, row.label_name);
   let m = selected.metadata(row);
   check(rest.append(metadata(row, physicalbody.Metadata { ...m, records: semrecords.no_records() })), arch, parent, false);
@@ -56,7 +56,7 @@ function schema(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: strin
   check(rest.append(metadata(row, physicalbody.Metadata { ...m, records: semrecords.records_of(records) })), arch, parent, false);
 }
 
-function shortcut(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: string, parent: typeinfo.Type): void {
+function shortcut(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: string, parent: typeinfo.Type): () {
   if (row.release_entry.unique_drop == "") {
     return;
   }
@@ -76,7 +76,7 @@ function shortcut(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: str
   check(rest.append(ssaprepare.Emitted { ...row, context: context, release_entry: entry }), arch, parent, true);
 }
 
-function controls(rows: ssaprepare.Emitted[], arch: string, parent: typeinfo.Type): void {
+function controls(rows: ssaprepare.Emitted[], arch: string, parent: typeinfo.Type): () {
   check(rows, arch, parent, true);
   check([], arch, parent, false);
   check(rows, "wasm32-wasi", parent, false);
@@ -106,7 +106,7 @@ function controls(rows: ssaprepare.Emitted[], arch: string, parent: typeinfo.Typ
   check([pair[1], pair[0]], arch, parent, true);
 }
 
-pub function run(rows: ssaprepare.Emitted[], architecture: string): void {
+pub function run(rows: ssaprepare.Emitted[], architecture: string): () {
   selected_release.run(rows, architecture);
   let hits = 0;
   for row in rows {

@@ -121,7 +121,7 @@ pub function new(capacity: i32, wake_fd: i32): usize {
 }
 
 // Gives the memory of `ring` back.
-pub function free(ring: usize): void {
+pub function free(ring: usize): () {
   unsafe {
     __free(ring, __load_i64(ring + BYTES_AT as usize) as i32);
   }
@@ -190,7 +190,7 @@ pub function wanted(ring: usize): bool {
 
 // Wakes the consumer when it waits: writes one byte to the wake descriptor.
 @norc
-pub function signal(ring: usize): void {
+pub function signal(ring: usize): () {
   if (wanted(ring)) {
     unsafe {
       let fd = __load_i64(ring + WAKE_FD_AT as usize) as i32;

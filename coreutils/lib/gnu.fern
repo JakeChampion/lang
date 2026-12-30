@@ -14,7 +14,7 @@ pub function unsupported_path_bytes(path: string): bool {
   return target_os() == "wasi" && !utf8.is_valid(path);
 }
 
-pub function push_signed_decimal(h: usize, n: i64): void {
+pub function push_signed_decimal(h: usize, n: i64): () {
   if (n < 0 as i64) {
     buf_push_byte(h, 45);
     buf_push_decimal(h, 0 as u64 - n as u64);
@@ -65,13 +65,13 @@ pub function version(): string {
   return "0.1";
 }
 
-pub function error(msg: string): void {
+pub function error(msg: string): () {
   eprint(prog() + ": " + msg);
 }
 
 // gnulib xstdopen: a standard stream that is closed at the start opens on a
 // device where each read or write fails.
-pub function open_std_streams(status: i32): void {
+pub function open_std_streams(status: i32): () {
   let closed: bool[] = [is_closed(stdin().stat()), is_closed(stdout().stat()), is_closed(stderr().stat())];
   for fd in 0..3 {
     if (closed[fd]) {
@@ -146,7 +146,7 @@ function stdout_open(): bool {
 
 // The writer is borrowed, so die flushes it and leaves the close to the
 // kernel at exit. It reports a write error as close_stdout_with does.
-pub function die(o: io_buffered.BufWriter, msg: string, status: i32): void {
+pub function die(o: io_buffered.BufWriter, msg: string, status: i32): () {
   let w = error_out(o, msg);
   let pending = w.buffered() > 0;
   let failed = false;
@@ -168,7 +168,7 @@ pub function die(o: io_buffered.BufWriter, msg: string, status: i32): void {
   exit(status);
 }
 
-pub function try_help(status: i32): void {
+pub function try_help(status: i32): () {
   try_help_in("coreutils", status);
 }
 
@@ -177,7 +177,7 @@ pub function try_help_message(): string {
 }
 
 // diffutils prefixes the hint with the program name, as it does each error.
-pub function try_help_in(package: string, status: i32): void {
+pub function try_help_in(package: string, status: i32): () {
   let line = try_help_message();
   if (package == "diffutils") {
     line = prog() + ": " + line;
@@ -186,7 +186,7 @@ pub function try_help_in(package: string, status: i32): void {
   exit(status);
 }
 
-pub function die_usage(msg: string, status: i32): void {
+pub function die_usage(msg: string, status: i32): () {
   error(msg);
   try_help(status);
 }
@@ -355,11 +355,11 @@ function ends_in_slash(p: string): bool {
   return p.len() > 0 && p[p.len() - 1] as i32 == 47;
 }
 
-pub function write_out(s: string): void {
+pub function write_out(s: string): () {
   write_out_with(s, 1);
 }
 
-pub function write_out_with(s: string, status: i32): void {
+pub function write_out_with(s: string, status: i32): () {
   let w = stdout();
   if let Err(e) = w.write(s) {
     error("write error: " + io_error_text(e));
@@ -692,11 +692,11 @@ pub function stream_flush(o: Stream): Stream {
   return Stream { ...o, w: flush(o.w) };
 }
 
-pub function stream_finish(own o: Stream): void {
+pub function stream_finish(own o: Stream): () {
   finish(o.w);
 }
 
-pub function stream_finish_with(own o: Stream, status: i32): void {
+pub function stream_finish_with(own o: Stream, status: i32): () {
   finish_with(o.w, status);
   exit(status);
 }
@@ -1177,19 +1177,19 @@ pub function flush(o: io_buffered.BufWriter): io_buffered.BufWriter {
   return written_or_die(o.flush(), 1);
 }
 
-pub function finish(own o: io_buffered.BufWriter): void {
+pub function finish(own o: io_buffered.BufWriter): () {
   close_stdout(o, false);
 }
 
-pub function finish_with(own o: io_buffered.BufWriter, status: i32): void {
+pub function finish_with(own o: io_buffered.BufWriter, status: i32): () {
   close_stdout_with(o, false, status);
 }
 
-pub function close_stdout(own o: io_buffered.BufWriter, prev_fail: bool): void {
+pub function close_stdout(own o: io_buffered.BufWriter, prev_fail: bool): () {
   close_stdout_with(o, prev_fail, 1);
 }
 
-pub function close_stdout_with(own o: io_buffered.BufWriter, prev_fail: bool, status: i32): void {
+pub function close_stdout_with(own o: io_buffered.BufWriter, prev_fail: bool, status: i32): () {
   let some_pending = o.buffered() > 0;
   let prev = prev_fail;
   match (o.error()) {
@@ -1350,11 +1350,11 @@ pub function (s: Stdio) report(msg: string): Stdio {
   return flushed;
 }
 
-pub function (own s: Stdio) close_stdout(): void {
+pub function (own s: Stdio) close_stdout(): () {
   s.close_stdout_with(1);
 }
 
-pub function (own s: Stdio) close_stdout_with(status: i32): void {
+pub function (own s: Stdio) close_stdout_with(status: i32): () {
   let some_pending = s.buf.len() > 0;
   let prev_fail = false;
   match (s.err) {
@@ -1396,7 +1396,7 @@ pub function (own s: Stdio) close_stdout_with(status: i32): void {
 
 // check_stdout of diffutils: a write that failed before the close gives
 // "write failed", and a failure at the close names standard output.
-pub function (own s: Stdio) check_stdout(status: i32): void {
+pub function (own s: Stdio) check_stdout(status: i32): () {
   if (stdio_failed(s)) {
     error("write failed");
     exit(status);
@@ -1502,7 +1502,7 @@ function long_parts(a: string): (string, bool) {
   return (body + "", false);
 }
 
-function print_info(text: string, package: string, status: i32, fail_status: i32): void {
+function print_info(text: string, package: string, status: i32, fail_status: i32): () {
   if (package == "diffutils") {
     let out = stdio_new().fwrite(text);
     out.check_stdout(fail_status);
@@ -1512,11 +1512,11 @@ function print_info(text: string, package: string, status: i32, fail_status: i32
   exit(status);
 }
 
-function print_help(help_text: string, package: string, status: i32, fail_status: i32): void {
+function print_help(help_text: string, package: string, status: i32, fail_status: i32): () {
   print_info(help_text, package, status, fail_status);
 }
 
-function print_version(name: string, package: string, status: i32, fail_status: i32): void {
+function print_version(name: string, package: string, status: i32, fail_status: i32): () {
   print_info(name + " (Fern " + package + ") " + version() + "\n", package, status, fail_status);
 }
 
@@ -1592,7 +1592,7 @@ pub function (g: Getopt) fault_hint(line: string): Getopt {
 }
 
 // GNU sed writes its whole usage after a bad option, not the hint.
-function die_fault(g: Getopt, msg: string): void {
+function die_fault(g: Getopt, msg: string): () {
   eprint(invocation_name() + ": " + msg);
   if (g.hint.len() > 0) {
     eprint(g.hint);
@@ -1873,11 +1873,11 @@ pub function parse_standard_options_only(argv: string[], name: string, help_text
   return g.operands();
 }
 
-pub function sole_help_version(argv: string[], name: string, help_text: string, status: i32): void {
+pub function sole_help_version(argv: string[], name: string, help_text: string, status: i32): () {
   sole_help_version_with(argv, name, help_text, status, 1);
 }
 
-pub function sole_help_version_with(argv: string[], name: string, help_text: string, status: i32, fail_status: i32): void {
+pub function sole_help_version_with(argv: string[], name: string, help_text: string, status: i32, fail_status: i32): () {
   if (argv.len() != 2) {
     return;
   }
@@ -2095,7 +2095,7 @@ pub function backup_name(dest: string, control: i32, suffix: string): string {
 
 // Filesystems without an exclusive rename use the same existence check
 // as GNU's rename fallback.
-function numbered_rename(path: string, target: string): Result[void, IoError] {
+function numbered_rename(path: string, target: string): Result[(), IoError] {
   match (filesystem.rename_new(path, target)) {
     Ok(_) => {
       return Ok(());

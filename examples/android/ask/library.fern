@@ -323,7 +323,7 @@ pub function deleted(root: string, name: string): bool {
 
 // Deletes what the models read before the first question of a
 // conversation.
-pub function forget_starts(root: string): void {
+pub function forget_starts(root: string): () {
   let _ = remove_file(root + "/" + files.START);
   for m in known() {
     let _ = remove_file(home(root, m.name) + "/" + files.START);

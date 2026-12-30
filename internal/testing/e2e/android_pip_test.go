@@ -11,7 +11,7 @@ func TestAndroidPipAuto(t *testing.T) {
 	src := androidSource(t)
 	src += `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): void {
+pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): () {
   unsafe {
     Context.c_store_activity(ctx, activity);
     Context.c_store_ui_read(ctx, read);
@@ -20,7 +20,7 @@ pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize):
     Context.c_store_sdk(ctx, 31);
   }
 }
-pub function shape(ctx: usize, on: i32, w: i32, h: i32): void { pip_auto(ctx, on != 0, w, h); }
+pub function shape(ctx: usize, on: i32, w: i32, h: i32): () { pip_auto(ctx, on != 0, w, h); }
 pub function requests(ctx: usize, read: i32): i32 { return on_ui_request(read, 0, ctx); }
 `
 	const check = `#include <stdint.h>

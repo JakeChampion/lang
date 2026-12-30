@@ -1,5 +1,5 @@
 // A literal bound takes the type of the other bound, and 300 does not fit in u8.
-function main(): void {
+function main(): () {
   let low: u8 = 5;
   for i in low..300 {
     print(i.to_string());

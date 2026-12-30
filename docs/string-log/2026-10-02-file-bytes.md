@@ -1,6 +1,6 @@
 # File byte sink for D9
 
-`write_file_bytes(path: string, content: u8[]): Result[void, IoError]` writes
+`write_file_bytes(path: string, content: u8[]): Result[(), IoError]` writes
 an owned byte array without first constructing a string from its contents.
 It borrows the array, so callers can retain and reuse it. Empty input still
 creates or truncates the file. Creation follows `write_file`: native code and

@@ -329,7 +329,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
           + whole.records.len().to_string() + " records");
       }
       let cut = log.len() - 2;
-      let _t: Result[void, IoError] = write_file(
+      let _t: Result[(), IoError] = write_file(
         path,
         unsafe { string_from_bytes_unchecked(take_bytes(log, cut)) },
       );

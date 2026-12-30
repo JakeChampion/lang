@@ -23,34 +23,34 @@ const KEYS: string = "dev.fern.imetest.Keys";
 pub function make(e: usize, service: usize): usize {
   return ime.input_view(jni.Env { ptr: e }, service, "dev.fern.imetest.Board", 240, 0 as usize);
 }
-pub function on_start(e: usize, service: usize, info: usize, restarting: i32): void {
+pub function on_start(e: usize, service: usize, info: usize, restarting: i32): () {
   ime.started(jni.Env { ptr: e }, service, info, restarting as u8);
 }
-pub function on_finish(e: usize): void {
+pub function on_finish(e: usize): () {
   ime.finished(jni.Env { ptr: e });
 }
-pub function on_config(e: usize, service: usize, config: usize): void {
+pub function on_config(e: usize, service: usize, config: usize): () {
   ime.configured(jni.Env { ptr: e }, service, config);
 }
-pub function on_select(e: usize, service: usize, start: i32, end: i32): void {
+pub function on_select(e: usize, service: usize, start: i32, end: i32): () {
   ime.selected(jni.Env { ptr: e }, service, 4, 4, start, end, -1, -1);
 }
-pub function on_destroy(e: usize, service: usize): void {
+pub function on_destroy(e: usize, service: usize): () {
   ime.destroyed(jni.Env { ptr: e }, service);
 }
 pub function on_message(e: usize, service: usize, msg: usize): i32 {
   return ime.message(jni.Env { ptr: e }, service, msg) as i32;
 }
-pub function on_surface(e: usize, view: usize, holder: usize): void {
+pub function on_surface(e: usize, view: usize, holder: usize): () {
   ime.surface_created(jni.Env { ptr: e }, view, holder);
 }
-pub function on_size(e: usize, view: usize, holder: usize, width: i32, height: i32): void {
+pub function on_size(e: usize, view: usize, holder: usize, width: i32, height: i32): () {
   ime.surface_changed(jni.Env { ptr: e }, view, holder, 1, width, height);
 }
-pub function on_gone(e: usize, view: usize, holder: usize): void {
+pub function on_gone(e: usize, view: usize, holder: usize): () {
   ime.surface_destroyed(jni.Env { ptr: e }, view, holder);
 }
-pub function on_measure(e: usize, view: usize, width_spec: i32): void {
+pub function on_measure(e: usize, view: usize, width_spec: i32): () {
   ime.measured(jni.Env { ptr: e }, view, width_spec, 0);
 }
 pub function on_insets(e: usize, view: usize, insets: usize): usize {

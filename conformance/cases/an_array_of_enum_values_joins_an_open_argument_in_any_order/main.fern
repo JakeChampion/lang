@@ -11,7 +11,7 @@ function (o: Two[A, B]) right(d: B): B {
   };
 }
 
-function main(): void {
+function main(): () {
   let d = [Two.Has(Some(4), 3), Two.Has(None, 2)];
   let e: u8 = d[1].right(0);
   print(e);

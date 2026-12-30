@@ -38,7 +38,7 @@ function be16(input: [u8], at: i32): i32 {
   return input[at] as i32 << 8 | input[at + 1] as i32;
 }
 
-function extent(input: [u8], end: i32, limits: HeaderLimits): Result[void, JpegError] {
+function extent(input: [u8], end: i32, limits: HeaderLimits): Result[(), JpegError] {
   if (end > limits.max_header_bytes || end > 1048576) {
     return Err(JpegError.Limit);
   }

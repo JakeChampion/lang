@@ -21,7 +21,7 @@ function both[T](x: T, y: T): T[] {
   return [x, y];
 }
 
-function main(): void {
+function main(): () {
   let a = twice(twice(4294967296));
   print(a.a.b);
   let b = wrap(wrap(4294967296));

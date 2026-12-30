@@ -2,7 +2,7 @@ struct P[T] {
   a: T,
 }
 
-function main(): void {
+function main(): () {
   let o = Some((2, 1));
   match (o) {
     Some(p) => {

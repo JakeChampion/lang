@@ -24,7 +24,7 @@ function bare(r: Bare[u8][]): u8 {
   }
 }
 
-function main(): void {
+function main(): () {
   let n: u8 = 7;
   let a = [Some(30), Some(n)];
   let b = if (n > 3) { Some(40) } else { Some(n) };

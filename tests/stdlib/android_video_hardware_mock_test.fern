@@ -8,7 +8,7 @@ import "std/option";
 import "std/video/frame";
 
 @import("libmediandk.so", "mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "mock_live")
 function live(): i32;
@@ -23,13 +23,13 @@ function parameters(): i32;
 function writes(): i32;
 
 @import("libmediandk.so", "mock_fail_next_queue")
-function fail_queue(): void;
+function fail_queue(): ();
 
 @import("libmediandk.so", "mock_jni_env")
 function jni_env(): jni.Env;
 
 @import("libmediandk.so", "mock_jni_mode")
-function jni_mode(value: i32): void;
+function jni_mode(value: i32): ();
 
 @import("libmediandk.so", "mock_jni_frames")
 function jni_frames(): i32;
@@ -47,13 +47,13 @@ function hardware_queries(): i32;
 function reads(): i32;
 
 @import("libmediandk.so", "mock_allow_hardware")
-function allow_hardware(): void;
+function allow_hardware(): ();
 
 @import("libmediandk.so", "mock_seek_time")
 function seek_time(): i64;
 
 @import("libmediandk.so", "mock_output_format")
-function output_format(width: i32, height: i32, right: i32, bottom: i32): void;
+function output_format(width: i32, height: i32, right: i32, bottom: i32): ();
 
 @import("libmediandk.so", "mock_released")
 function released(): i32;

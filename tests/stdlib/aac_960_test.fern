@@ -8,7 +8,7 @@ import "std/test";
 import "aac_960_vectors";
 import "aac_kernel_check" as ref;
 
-function reference(v: aac_960_vectors.Vector): Result[void, string] {
+function reference(v: aac_960_vectors.Vector): Result[(), string] {
   let input = ref.unpack(v.packets)?;
   let expected = ref.unpack(v.pcm)?;
   let Ok(asc) = hex.decode(v.config) else {

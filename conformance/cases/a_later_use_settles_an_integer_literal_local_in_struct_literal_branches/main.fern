@@ -9,7 +9,7 @@ struct Two[T] {
   b: T,
 }
 
-function main(): void {
+function main(): () {
   let x = 3;
   let a = if (x > 1) { Box { v: x } } else { Box { v: 7 } };
   let z: Box[u64] = a;

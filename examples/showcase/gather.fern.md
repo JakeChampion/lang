@@ -92,7 +92,7 @@ function new_seed(state: State, index: i32): Seed {
   return Seed { x: (index % 8 * 128 + 12) as f64 + (x % 104) as f64, y: (index / 8 * 80 + 12) as f64 + (y % 56) as f64, ready: None };
 }
 
-function start_round(state: State, now: i64): void {
+function start_round(state: State, now: i64): () {
   state.round.set(state.round.get() + 1);
   state.pooled.set(0);
   state.ends.set(now + 120000000000);
@@ -139,7 +139,7 @@ pub function reserve(state: State): Result[Seat, http.HttpError] {
   return Ok(Seat { at: at, key: key });
 }
 
-pub function release(state: State, seat: Seat): void {
+pub function release(state: State, seat: Seat): () {
   let players = state.players.get();
   if (seat.at >= players.len() || players[seat.at].key != seat.key) {
     return;
@@ -190,7 +190,7 @@ pub function collected(seed: Seed, before: Player, after: Player): bool {
   return x * x + y * y <= 144.0;
 }
 
-pub function advance(state: State, now: i64): void {
+pub function advance(state: State, now: i64): () {
   if (state.count.get() == 0) {
     return;
   }
@@ -380,14 +380,14 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
   let alive = cell_new(true);
   let sent = cell_new(0 as i64);
   let handlers = websocket.Handlers {
-    open: (connection: websocket.Conn): void => {
+    open: (connection: websocket.Conn): () => {
       advance(state, clock.monotonic_nanos());
       let welcome = connection.send_text(Welcome { kind: "welcome", id: seat.at + 1, capacity: CAPACITY, snapshot_hz: 10, speed: 180, instance: state.instance }.to_json());
       let packet = connection.send_binary(state.packet.get());
       sent.set(state.tick.get());
       opened.set(true);
     },
-    message: (connection: websocket.Conn, message: websocket.Message): void => {
+    message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.monotonic_nanos();
       match (message) {
         Binary(bytes) => {
@@ -408,14 +408,14 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
         }
       }
     },
-    drain: (connection: websocket.Conn): void => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): void => {
+    drain: (connection: websocket.Conn): () => {},
+    close: (connection: websocket.Conn, code: i32, reason: string): () => {
       alive.set(false);
       release(state, seat);
     },
   };
   let options = websocket.Options { ...websocket.options(), compression: false, max_message: 8, backpressure: 65536, max_backpressure: 262144 };
-  match (websocket.accept_with_push(request, options, handlers, (connection: websocket.Conn): void => {
+  match (websocket.accept_with_push(request, options, handlers, (connection: websocket.Conn): () => {
     while (alive.get() && !async.task_cancelled()) {
       if (!opened.get()) {
         let waited = async.wait_any([] as i32[], Some(clock.instant().add(time.duration_millis(1))));

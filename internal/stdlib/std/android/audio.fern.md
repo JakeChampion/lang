@@ -139,31 +139,31 @@ import "std/f32";
 function c_create_builder(out_builder: usize): i32;
 
 @import("libaaudio.so", "AAudioStreamBuilder_setDirection")
-function c_set_direction(builder: usize, direction: i32): void;
+function c_set_direction(builder: usize, direction: i32): ();
 
 @import("libaaudio.so", "AAudioStreamBuilder_setSampleRate")
-function c_set_sample_rate(builder: usize, rate: i32): void;
+function c_set_sample_rate(builder: usize, rate: i32): ();
 
 @import("libaaudio.so", "AAudioStreamBuilder_setChannelCount")
-function c_set_channel_count(builder: usize, count: i32): void;
+function c_set_channel_count(builder: usize, count: i32): ();
 
 @import("libaaudio.so", "AAudioStreamBuilder_setFormat")
-function c_set_format(builder: usize, format: i32): void;
+function c_set_format(builder: usize, format: i32): ();
 
 @import("libaaudio.so", "AAudioStreamBuilder_setPerformanceMode")
-function c_set_performance_mode(builder: usize, mode: i32): void;
+function c_set_performance_mode(builder: usize, mode: i32): ();
 
 @import("libaaudio.so", "AAudioStreamBuilder_setBufferCapacityInFrames")
-function c_set_buffer_capacity(builder: usize, frames: i32): void;
+function c_set_buffer_capacity(builder: usize, frames: i32): ();
 
 @import("libaaudio.so", "AAudioStreamBuilder_setUsage")
-function c_set_usage(builder: usize, usage: i32): void;
+function c_set_usage(builder: usize, usage: i32): ();
 
 @import("libaaudio.so", "AAudioStreamBuilder_setContentType")
-function c_set_content_type(builder: usize, content: i32): void;
+function c_set_content_type(builder: usize, content: i32): ();
 
 @import("libaaudio.so", "AAudioStreamBuilder_setInputPreset")
-function c_set_input_preset(builder: usize, preset: i32): void;
+function c_set_input_preset(builder: usize, preset: i32): ();
 
 @import("libaaudio.so", "AAudioStreamBuilder_openStream")
 function c_open_stream(builder: usize, out_stream: usize): i32;
@@ -229,7 +229,7 @@ function c_xrun_count(stream: usize): i32;
 function c_timestamp(stream: usize, clock: i32, position: usize, time_ns: usize): i32;
 
 @import("libaaudio.so", "AAudioStreamBuilder_setDataCallback")
-function c_set_data_callback(builder: usize, callback: usize, user: usize): void;
+function c_set_data_callback(builder: usize, callback: usize, user: usize): ();
 
 @import("libaaudio.so", "AAudioStream_getBufferSizeInFrames")
 function c_buffer_size(stream: usize): i32;
@@ -374,13 +374,13 @@ pub function (s: Stream) start(): bool {
   return s.ptr != 0 as usize && c_request_start(s.ptr) == 0;
 }
 
-pub function (s: Stream) stop(): void {
+pub function (s: Stream) stop(): () {
   if (s.ptr != 0 as usize) {
     let stopped: i32 = c_request_stop(s.ptr);
   }
 }
 
-pub function (s: Stream) close(): void {
+pub function (s: Stream) close(): () {
   if (s.ptr != 0 as usize) {
     let closed: i32 = c_close(s.ptr);
   }
@@ -597,7 +597,7 @@ pub function (m: Music) start(): bool {
 
 // Stops the sound. The stream keeps the samples that it holds, and `start`
 // plays them.
-pub function (m: Music) pause(): void {
+pub function (m: Music) pause(): () {
   if (m.ptr != 0 as usize) {
     let paused: i32 = c_request_pause(m.ptr);
   }
@@ -609,7 +609,7 @@ const PAUSING: i32 = 5;
 const FLUSHING: i32 = 7;
 
 // Waits at most 200 ms while the stream `ptr` is in `state`.
-function settled(ptr: usize, state: i32): void {
+function settled(ptr: usize, state: i32): () {
   unsafe {
     let slot: usize = __alloc(4);
     let waited: i32 = c_wait_for_state_change(ptr, state, slot, 200000000i64);
@@ -620,7 +620,7 @@ function settled(ptr: usize, state: i32): void {
 // Drops the samples that the stream holds. Call it after `pause`. A stream
 // drops its samples only after it stopped, so `flush` waits for that, and
 // then for the samples to go.
-pub function (m: Music) flush(): void {
+pub function (m: Music) flush(): () {
   if (m.ptr != 0 as usize) {
     settled(m.ptr, PAUSING);
     let flushed: i32 = c_request_flush(m.ptr);
@@ -628,7 +628,7 @@ pub function (m: Music) flush(): void {
   }
 }
 
-pub function (m: Music) close(): void {
+pub function (m: Music) close(): () {
   if (m.ptr != 0 as usize) {
     let closed: i32 = c_close(m.ptr);
   }
@@ -788,7 +788,7 @@ function new_ring(samples: i32, channels: i32): usize {
   }
 }
 
-function free_ring(ring: usize): void {
+function free_ring(ring: usize): () {
   unsafe {
     __free(ring, DATA_AT + 2 * (__load_i64(ring + CAPACITY_AT as usize) as i32));
   }
@@ -840,7 +840,7 @@ pub function (m: Buffered) start(): bool {
 
 // Stops the sound. The stream keeps the samples that it holds, and `start`
 // plays them.
-pub function (m: Buffered) pause(): void {
+pub function (m: Buffered) pause(): () {
   if (m.ptr != 0 as usize) {
     let paused: i32 = c_request_pause(m.ptr);
   }
@@ -849,7 +849,7 @@ pub function (m: Buffered) pause(): void {
 // Drops the samples that the stream holds. Call it after `pause`. A stream
 // drops its samples only after it stopped, so `flush` waits for that, and
 // then for the samples to go.
-pub function (m: Buffered) flush(): void {
+pub function (m: Buffered) flush(): () {
   if (m.ptr == 0 as usize) {
     return;
   }
@@ -865,7 +865,7 @@ pub function (m: Buffered) flush(): void {
 
 // Closes the stream. The device calls the callback no more after that, so
 // the ring goes too.
-pub function (m: Buffered) close(): void {
+pub function (m: Buffered) close(): () {
   if (m.ptr != 0 as usize) {
     let closed: i32 = c_close(m.ptr);
   }
@@ -1037,14 +1037,14 @@ pub function (d: Driven) start(): bool {
   return d.ptr != 0 as usize && c_request_start(d.ptr) == 0;
 }
 
-pub function (d: Driven) stop(): void {
+pub function (d: Driven) stop(): () {
   if (d.ptr != 0 as usize) {
     let stopped: i32 = c_request_stop(d.ptr);
   }
 }
 
 // Closes the stream. The device calls the function no more after that.
-pub function (d: Driven) close(): void {
+pub function (d: Driven) close(): () {
   if (d.ptr != 0 as usize) {
     let closed: i32 = c_close(d.ptr);
   }

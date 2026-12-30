@@ -46,7 +46,7 @@ function n0_of(p0: u64): i64 {
   return (0u64 - x) as i64;
 }
 
-function show(n: i32, kind: i32, t: [i64]): void {
+function show(n: i32, kind: i32, t: [i64]): () {
   let out: string = n.to_string() + " " + kind.to_string();
   for w in t {
     out = out + " " + hex64(w as u64);
@@ -54,7 +54,7 @@ function show(n: i32, kind: i32, t: [i64]): void {
   print(out);
 }
 
-function run(n: i32, kind: i32, seed: u64): void {
+function run(n: i32, kind: i32, seed: u64): () {
   let x: u64 = seed;
   let m: i64[] = __alloc_i64(n + 1);
   let a: i64[] = __alloc_i64(n);

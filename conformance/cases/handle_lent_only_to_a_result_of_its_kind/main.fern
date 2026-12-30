@@ -6,13 +6,13 @@
 
 struct Source { id: i32, log: Cell[string] }
 
-function (own s: Source) close(): void {
+function (own s: Source) close(): () {
   s.log.set(s.log.get() + "source " + s.id.to_string() + " closed\n");
 }
 
 struct Sink { id: i32, log: Cell[string] }
 
-function (own k: Sink) close(): void {
+function (own k: Sink) close(): () {
   k.log.set(k.log.get() + "sink " + k.id.to_string() + " closed\n");
 }
 

@@ -51,7 +51,7 @@ struct Span { at: i32, row: i32, end: i32 }
 struct Row { pixels: u32[], at: i32, finished: bool }
 
 // The size word: the packet's own length, with the two flag bits clear.
-function decode_size(input: [u8]): Result[void, frame.VideoError] {
+function decode_size(input: [u8]): Result[(), frame.VideoError] {
   if (input.len() < 4) {
     return Err(frame.Truncated);
   }
@@ -182,7 +182,7 @@ function decode_row(input: [u8], at0: i32, row: i32, format: frame.Format, bpp: 
 }
 
 // After the last row: a frame terminator some encoders omit, then the end.
-function decode_end(input: [u8], at0: i32): Result[void, frame.VideoError] {
+function decode_end(input: [u8], at0: i32): Result[(), frame.VideoError] {
   let at = at0;
   if (at < input.len() && input[at] == 0) {
     at += 1;
@@ -300,7 +300,7 @@ function encode_row(own out: u8[], pixels: [u32], previous: [u32], row: i32, wid
 }
 
 // The frame buffer and, when a delta is asked, the previous one, each whole.
-function buffers_ok(pixels: [u32], previous: [u32], count: i32): Result[void, frame.VideoError] {
+function buffers_ok(pixels: [u32], previous: [u32], count: i32): Result[(), frame.VideoError] {
   if (pixels.len() != count || previous.len() != 0 && previous.len() != count) {
     return Err(frame.Buffer);
   }
@@ -308,7 +308,7 @@ function buffers_ok(pixels: [u32], previous: [u32], count: i32): Result[void, fr
 }
 
 // RGB24 input must be opaque: the depth has no room for alpha.
-function opaque(pixels: [u32], depth: i32): Result[void, frame.VideoError] {
+function opaque(pixels: [u32], depth: i32): Result[(), frame.VideoError] {
   if (depth != 24) {
     return Ok(());
   }

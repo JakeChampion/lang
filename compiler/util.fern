@@ -16,7 +16,7 @@ pub function i32_to_string(n: i32): string {
 
 // A fixed-point loop stopped at its round cap while it still changed the
 // code. The output is correct but depends on the cap.
-pub function report_unsettled(pass: string, rounds: i32, where: string): void {
+pub function report_unsettled(pass: string, rounds: i32, where: string): () {
   let at = "";
   if (where != "") {
     at = " in " + where;
@@ -915,7 +915,7 @@ pub function is_symbol_byte(c: u8): bool {
   return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_' || c == b'.' || c == b'$';
 }
 
-pub function push_bytes(b: usize, xs: i32[]): void {
+pub function push_bytes(b: usize, xs: i32[]): () {
   for x in xs {
     buf_push_byte(b, x);
   }
@@ -1907,7 +1907,7 @@ pub function split_char(s: string, c: u8): string[] {
 
 // Writes text to a new file at path with mode 0600, and refuses a path that
 // exists, a symbolic link included.
-pub function write_new_file(path: string, text: string): Result[void, IoError] {
+pub function write_new_file(path: string, text: string): Result[(), IoError] {
   match (open_exclusive(path)) {
     Ok(writer) => {
       let written = writer.write(text);

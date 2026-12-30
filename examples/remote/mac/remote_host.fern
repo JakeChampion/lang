@@ -38,7 +38,7 @@ function usage(): i32 {
 }
 
 // Prints the invite as a line of text and as a QR code.
-function show(v: invite.Invite): void {
+function show(v: invite.Invite): () {
   print("invite " + v.text());
   match (qr.encode(v.text().as_bytes(), qr.Medium)) {
     Ok(code) => {
@@ -103,13 +103,13 @@ function main(): i32 {
   let format = c.size();
   let down = 0;
   let settings = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: system.host_name(), iface: iface };
-  let code = serve.run(settings, "remote_host", format, (tick: i32): Option[u32[]] => capture.newest(c), (event: host.Input): void => {
+  let code = serve.run(settings, "remote_host", format, (tick: i32): Option[u32[]] => capture.newest(c), (event: host.Input): () => {
     if (control) {
       down = input.give(format, down, event);
     } else {
       print(serve.describe(event));
     }
-  }, (bound: i32, public_key: u8[]): void => { show(invite.Invite { address: argv[1], port: bound, key: public_key, secret: secret }); }, (client: u8[]): void => {
+  }, (bound: i32, public_key: u8[]): () => { show(invite.Invite { address: argv[1], port: bound, key: public_key, secret: secret }); }, (client: u8[]): () => {
     match (store.add_client(service, client)) {
       Ok(_) => {},
       Err(e) => {

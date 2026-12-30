@@ -712,7 +712,7 @@ function lower_defers_body(body0: ast.Stmt[], ret: string, fn_ret: string, fn_pa
   let cleanup_err = dl_cleanup_kind(cr.actions, cr.flags, 1, cr.actions.len());
   let expanded = dl_expand_returns(cr.stmts, cr.actions, cr.flags, 0);
   let body: ast.Stmt[] = [];
-  if (ret != "void") {
+  if (ret != "()") {
     body = body.append(dl_defret_decl(ret, fn_ret, fn_param_types));
   }
   for i in 0..cr.actions.len() {

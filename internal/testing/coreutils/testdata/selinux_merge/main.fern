@@ -3,7 +3,7 @@
 
 import "../../../../../coreutils/lib/selinux" as selinux;
 
-function show(ctx: string, comps: string[], set: bool[]): void {
+function show(ctx: string, comps: string[], set: bool[]): () {
   match (selinux.merge_context(ctx, comps, set)) {
     Ok(c) => {
       print("ok " + c);

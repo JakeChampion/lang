@@ -69,7 +69,7 @@ function run(g: vision.Gray): (i64[], i32[]) {
 }
 
 // Prints the line of the frame `g` with the name `name`.
-function measure(name: string, g: vision.Gray): void {
+function measure(name: string, g: vision.Gray): () {
   let (best, counts) = run(g);
   for _ in 1..RUNS {
     let (took, _) = run(g);

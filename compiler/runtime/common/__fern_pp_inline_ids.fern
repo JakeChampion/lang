@@ -1,5 +1,5 @@
 // Gives a number from 1 to each inlined call that a sample is in.
-function __fern_pp_inline_ids(base: usize): void {
+function __fern_pp_inline_ids(base: usize): () {
   let count = __load_i64(base) as usize;
   let i: usize = 0;
   while (i < count) {

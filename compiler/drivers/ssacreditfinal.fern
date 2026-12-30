@@ -13,13 +13,13 @@ import "../ssacreditabi" as abi;
 import "./ssacreditsparse" as sparse;
 import "../util";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
 }
 
-function check(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[], ok: bool): void {
+function check(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[], ok: bool): () {
   let p = abi.check_wrapper_final(sub, fs, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", calls);
   if (p.ok != ok || p.function_name == "" || p.message == "" || ok && (p.function_name != "handoff" || p.message != "proved checked storage wrapper continuation")) {
     print(p.function_name + ": " + p.message);
@@ -90,7 +90,7 @@ function damaged(f: ssa.SFunc): ssa.SFunc {
   return ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + (if (f.name == "require") { 1 } else { 0 }) };
 }
 
-function body_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): void {
+function body_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): () {
   let wanted = ["handoff", "replace", "parent", "__sem_drop_Parent", "__sem_release_Parent"];
   wanted = util.append_all(wanted, calls);
   let hits = 0;
@@ -108,7 +108,7 @@ function body_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): void 
   require(hits == wanted.len(), 103);
 }
 
-function metadata_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): void {
+function metadata_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): () {
   for name in util.append_all(["handoff", "replace", "parent"], calls) {
     let rows: ssasem.Contract[] = [];
     for c in sub.physical_contracts {
@@ -127,7 +127,7 @@ function metadata_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): v
   check(ircore.Sub { ...sub, physical_finalizers: [ssasem.Finalizer { receiver: "Parent", symbol: "finalize", writes: true }] }, fs, calls, false);
 }
 
-function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: bool): void {
+function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: bool): () {
   let actual: ssa.SFunc[] = [];
   for f in fs {
     actual = actual.append(if (sparse_ids && f.name != "require") { sparse.rename(f) } else { f });
@@ -157,7 +157,7 @@ function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: bool): void {
   }
 }
 
-pub function run(source: string, target: string, exiting: bool): void {
+pub function run(source: string, target: string, exiting: bool): () {
   let driven = semlower.driven(boxed.parsed(source, ["parent", "replace", "handoff"]), target);
   let sub = driven.sub;
   let initial: ssa.SFunc[] = [];

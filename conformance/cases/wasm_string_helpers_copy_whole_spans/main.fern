@@ -1,6 +1,6 @@
 import "std/string";
 
-function show(label: string, s: string): void {
+function show(label: string, s: string): () {
   print(label + "=[" + s + "] " + s.len().to_string());
 }
 

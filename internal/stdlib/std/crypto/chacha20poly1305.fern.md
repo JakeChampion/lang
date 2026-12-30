@@ -75,7 +75,7 @@ import "std/crypto/aead";
 pub struct Key { k: u8[] }
 
 // Consumes the key and zeroes its key bytes when it owns the last reference.
-pub function (own k: Key) erase(): void {
+pub function (own k: Key) erase(): () {
   crypto.erase(k.k);
 }
 ```

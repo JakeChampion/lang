@@ -42,7 +42,7 @@ function rows(): i32[][] {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let a: i32[][] = [empty(), "z"];
   let b: El[Msg][] = [text("d"), 5];
   let c: El[Msg][] = [5, text("e")];

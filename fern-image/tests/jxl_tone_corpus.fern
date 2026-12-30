@@ -15,7 +15,7 @@ function word(input: [u8], at: i32, width: i32): u64 {
   return value;
 }
 
-function encode(mapping: tone_metadata.Mapping, prefix: i32, budget: i32, index: i32, item: i32): void {
+function encode(mapping: tone_metadata.Mapping, prefix: i32, budget: i32, index: i32, item: i32): () {
   let fields = match (tone_metadata.fields(mapping)) {
     Ok(value) => value,
     Err(error) => {

@@ -27,7 +27,7 @@ function no_more_reads(_: i32): Result[u8[], IoError] {
   return Err(IoError.Interrupted);
 }
 
-function completed(own state: input.Input): Result[void, string] {
+function completed(own state: input.Input): Result[(), string] {
   let (next, value) = match (state.step_with(no_more_reads)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   if let input.Finished = value {
     let (_, end) = match (next.next_with(no_more_reads)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
@@ -69,7 +69,7 @@ function complete_progress(ref: opus_file_check.Reference, progress: opus_file_c
   return progress.link == ref.links.len() && progress.stage == 0 && position == ref.bytes.len();
 }
 
-pub function run(ref: opus_file_check.Reference, chunk_size: i32, partial: bool): Result[void, string] {
+pub function run(ref: opus_file_check.Reference, chunk_size: i32, partial: bool): Result[(), string] {
   let state = match (input.create(opusfile.default_limits(), chunk_size)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let position = cell_new(0);
   let calls = cell_new(0);
@@ -95,7 +95,7 @@ pub function run(ref: opus_file_check.Reference, chunk_size: i32, partial: bool)
   return completed(state);
 }
 
-pub function run_next(ref: opus_file_check.Reference): Result[void, string] {
+pub function run_next(ref: opus_file_check.Reference): Result[(), string] {
   let state = match (input.create(opusfile.default_limits(), 17)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let position = cell_new(0);
   let calls = cell_new(0);

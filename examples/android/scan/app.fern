@@ -17,7 +17,7 @@ import "./scanner";
 // The media type of the file of a document.
 const PDF: string = "application/pdf";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -60,7 +60,7 @@ function heat(last: Cell[i32], ctx: usize): i32 {
   return level;
 }
 
-function closed(c: camera.Camera): void {
+function closed(c: camera.Camera): () {
   camera.stop(c);
   log.info("scan: camera closed");
 }
@@ -82,10 +82,10 @@ function app_main(ctx: usize): usize {
   let d = scanner.Device {
     now: (): i64 => clock.monotonic_nanos(),
     allowed: (): bool => camera.allowed(ctx),
-    ask: (): void => camera.ask(ctx),
+    ask: (): () => camera.ask(ctx),
     open: (width: i32, height: i32): Option[scanner.Opened] => opened(ctx, width, height),
     frame: (c: camera.Camera): Option[camera.Frame] => newest(seen, c),
-    close: (c: camera.Camera): void => closed(c),
+    close: (c: camera.Camera): () => closed(c),
     control: (c: camera.Camera, k: scanner.Control): bool => controlled(c, k),
     copy: (text: string): bool => clipboard.set_text(ctx, "Scanned code", text),
     browse: (link: string): bool => intents.browse(ctx, link),

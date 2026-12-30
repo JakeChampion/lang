@@ -6,19 +6,19 @@ import "./diag";
 import "./parser";
 import "./check";
 
-function report_parse(path: string, diags: diag.Diag[]): void {
+function report_parse(path: string, diags: diag.Diag[]): () {
   for d in diags {
     eprint(d.render(path));
   }
 }
 
-function report_problems(path: string, ps: check.Problem[]): void {
+function report_problems(path: string, ps: check.Problem[]): () {
   for p in ps {
     eprint(p.render(path));
   }
 }
 
-function report_unreachable(names: string[]): void {
+function report_unreachable(names: string[]): () {
   for name in names {
     eprint(f"note: subroutine '{name}' is never called");
   }

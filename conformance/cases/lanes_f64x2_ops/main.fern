@@ -4,7 +4,7 @@
 
 import "std/f64";
 
-function show(tag: string, v: f64x2): void {
+function show(tag: string, v: f64x2): () {
   print(tag + " " + __f64x2_lane(v, 0).to_string() + " " + __f64x2_lane(v, 1).to_string());
 }
 

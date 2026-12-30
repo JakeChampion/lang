@@ -31,8 +31,8 @@ func TestFormatArrowLambdaBodyShapes(t *testing.T) {
 			"  let f = (x: i32) => {\n    let y: i32 = x + 1;\n    return y * 2;\n  };\n",
 		},
 		{
-			"annotated return type", `function main(): i32 { let n: i32 = 0; let f = (x: i32): void => { n = n + x; }; f(1); return n; }`,
-			"  let f = (x: i32): void => { n = n + x; };\n",
+			"annotated return type", `function main(): i32 { let n: i32 = 0; let f = (x: i32): () => { n = n + x; }; f(1); return n; }`,
+			"  let f = (x: i32): () => { n = n + x; };\n",
 		},
 		{
 			"once lambda", `function main(): i32 { let f: once (i32) => i32 = once (x: i32): i32 => x * 2; return f(1); }`,

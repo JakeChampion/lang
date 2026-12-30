@@ -1,4 +1,4 @@
-function __fern_writer_write_bytes(fd: i32, bytes: i32[]): Result[void, IoError] {
+function __fern_writer_write_bytes(fd: i32, bytes: i32[]): Result[(), IoError] {
   let n: i32 = bytes.len();
   let raw: usize = __raw_arr_box(n / 8 + 1);
   let scratch: i32[] = __raw_array(raw);

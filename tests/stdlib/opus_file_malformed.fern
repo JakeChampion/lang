@@ -47,7 +47,7 @@ function stopped(event: Option[opusfile.Event], used: i32, at: i32, total: i32):
   return Ok(false);
 }
 
-function consume(bytes: [u8], limits: opusfile.Limits): Result[void, pcm.AudioError] {
+function consume(bytes: [u8], limits: opusfile.Limits): Result[(), pcm.AudioError] {
   let state = opusfile.decoder(limits)?;
   let at = 0;
   let turn = 0;
@@ -133,7 +133,7 @@ pub function limits(): test.TestOutcome {
   return test.assert_true(expect(chain.bytes, opusfile.Limits { ...base, max_links: 1 }, pcm.Limit));
 }
 
-function drain_events(own state: opusfile.Decoder): Result[void, pcm.AudioError] {
+function drain_events(own state: opusfile.Decoder): Result[(), pcm.AudioError] {
   let empty = false;
   while (!empty) {
     let (next, _, event) = state.feed([])?;

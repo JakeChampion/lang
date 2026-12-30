@@ -79,15 +79,15 @@ type hintTextCase struct {
 
 var hintTextCases = []hintTextCase{
 	{name: "E009 ordering operands", src: `function main(): i32 { let x: i32 = 1 < true; return 0; }`, code: "E009", spelling: `requires matching numeric or string operands, got i32 and bool`},
-	{name: "E043 matching IoError receiver", src: `function probe(x: Option[IoError]): void { x.failure(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
-	{name: "E043 matching nested Option receiver", src: `function probe(x: Option[Option[i32]]): void { x.flatten(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/option"`},
-	{name: "E043 matching Option Result receiver", src: `function probe(x: Option[Result[i32, string]]): void { x.transpose(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/option"`},
-	{name: "E043 matching nested Result receiver", src: `function probe(x: Result[Result[i32, string], string]): void { x.flatten(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/result"`},
-	{name: "E043 matching Result failure receiver", src: `function probe(x: Result[void, IoError]): void { x.failure(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
-	{name: "E043 matching generic tuple receiver", src: `function probe[A, B](x: Option[(A, B)]): void { x.unzip(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/option"`},
-	{name: "E043 matching restricted receiver near miss", src: `function probe(x: Option[IoError]): void { x.failur(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
-	{name: "E043 mismatching repeated Result parameter", src: `function probe(x: Result[Result[i32, string], i32]): void { x.flatten(); } function main(): i32 { return 0; }`, code: "E043", spelling: `is declared for Result[Result[T, E], E] in "std/result"`},
-	{name: "E043 generic receiver is not IoError", src: `function probe[A](x: Option[A]): void { x.failure(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
+	{name: "E043 matching IoError receiver", src: `function probe(x: Option[IoError]): () { x.failure(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
+	{name: "E043 matching nested Option receiver", src: `function probe(x: Option[Option[i32]]): () { x.flatten(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/option"`},
+	{name: "E043 matching Option Result receiver", src: `function probe(x: Option[Result[i32, string]]): () { x.transpose(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/option"`},
+	{name: "E043 matching nested Result receiver", src: `function probe(x: Result[Result[i32, string], string]): () { x.flatten(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/result"`},
+	{name: "E043 matching Result failure receiver", src: `function probe(x: Result[(), IoError]): () { x.failure(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
+	{name: "E043 matching generic tuple receiver", src: `function probe[A, B](x: Option[(A, B)]): () { x.unzip(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/option"`},
+	{name: "E043 matching restricted receiver near miss", src: `function probe(x: Option[IoError]): () { x.failur(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
+	{name: "E043 mismatching repeated Result parameter", src: `function probe(x: Result[Result[i32, string], i32]): () { x.flatten(); } function main(): i32 { return 0; }`, code: "E043", spelling: `is declared for Result[Result[T, E], E] in "std/result"`},
+	{name: "E043 generic receiver is not IoError", src: `function probe[A](x: Option[A]): () { x.failure(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
 	{name: "E043 narrow Option receiver", src: `function main(): i32 { let x: Option[i32] = Some(1); x.failure(); return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
 	{name: "E043 nested Option receiver", src: `function main(): i32 { let x: Option[i32] = Some(1); x.unzip(); return 0; }`, code: "E043", spelling: `"unzip" is declared for Option[(T, U)]`},
 	{name: "E021 unsafe object reason", src: `trait Bad { function (self: Self) copy(): Self; } function f(x: dyn Bad): i32 { return 0; } function main(): i32 { return 0; }`, code: "E021", spelling: `method "copy" returns Self, so it cannot be used as`},
@@ -335,10 +335,10 @@ function main(): i32 { return 0; }`,
 	},
 	{
 		name: "E042 Option operand in a void function",
-		src: `function f(o: Option[i32]): void { let v: i32 = o?; }
+		src: `function f(o: Option[i32]): () { let v: i32 = o?; }
 function main(): i32 { return 0; }`,
 		code:     "E042",
-		spelling: "got void",
+		spelling: "got ()",
 	},
 	{
 		name: "E021 associated function called as a method",

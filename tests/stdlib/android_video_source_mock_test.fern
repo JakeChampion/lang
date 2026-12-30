@@ -10,7 +10,7 @@ function env(): jni.Env;
 function context(): usize;
 
 @import("libandroid.so", "mock_source_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libandroid.so", "mock_source_clean")
 function clean(): i32;

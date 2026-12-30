@@ -48,7 +48,7 @@ function plays_each_frame(): bool {
   let m = audio.buffered(44100, 2);
   let heard = cell_new(0);
   let wrong = cell_new(0);
-  let report = ring.play(m, (): void => {
+  let report = ring.play(m, (): () => {
     if (!take(heard)) {
       wrong.set(wrong.get() + 1);
     }
@@ -62,13 +62,13 @@ function plays_each_frame(): bool {
 function reports_a_stalled_device(): bool {
   let m = audio.buffered(44100, 2);
   let waits = cell_new(0);
-  let report = ring.play(m, (): void => waits.set(waits.get() + 1));
+  let report = ring.play(m, (): () => waits.set(waits.get() + 1));
   m.close();
   return report.line() == "wrote 44100 samples, 4 before the flush, played false, last , kept 0, 4 after the flush, played false, last " && waits.get() == 300;
 }
 
 function reports_a_stream_that_did_not_open(): bool {
-  let report = ring.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, (): void => {});
+  let report = ring.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, (): () => {});
   return !report.started && report.wrote == 0;
 }
 

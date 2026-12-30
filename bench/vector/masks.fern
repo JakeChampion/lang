@@ -44,7 +44,7 @@ function mask_of(p: vector.Path, pen: vector.Pen, size: i32): vector.Mask {
   return vector.stroke(p, pen, vector.identity(), within);
 }
 
-function report(p: vector.Path, pen: vector.Pen, size: i32, runs: i32): void {
+function report(p: vector.Path, pen: vector.Pen, size: i32, runs: i32): () {
   let least = 0i64;
   let sum = 0i64;
   for run in 0..runs {

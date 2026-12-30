@@ -479,7 +479,7 @@ pub function save_group(token: string, id: string, name: string, members: string
   return Ok(groups[0]);
 }
 
-pub function delete_group(token: string, id: string): Result[void, Failure] {
+pub function delete_group(token: string, id: string): Result[(), Failure] {
   let reply = send(request(token, "DELETE", "/card/family/library/groups/" + url.encode(id)))?;
   return Ok(());
 }
@@ -716,7 +716,7 @@ pub function command_body(c: Command): string {
   return "{}";
 }
 
-pub function send_command(token: string, player: string, c: Command): Result[void, Failure] {
+pub function send_command(token: string, player: string, c: Command): Result[(), Failure] {
   let path = "/device-v2/" + url.encode(player) + "/command/" + command_name(c);
   let req = request(token, "POST", path).with_header("Content-Type", "application/json").with_text(command_body(c));
   let response = send(req)?;

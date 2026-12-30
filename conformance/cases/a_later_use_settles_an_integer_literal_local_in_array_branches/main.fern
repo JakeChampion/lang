@@ -1,6 +1,6 @@
 // A later typed use of a value if or match whose branches are array
 // literals settles the integer literal locals that the arrays read.
-function main(): void {
+function main(): () {
   let x = 3;
   let a = if (x > 1) { [x, 7] } else { [3] };
   let z: u64[] = a;

@@ -34,7 +34,7 @@ function complete(): test.TestOutcome {
   return test.pass();
 }
 
-function packet_bytes(reader: memory.Source, bytes: [u8], packet: tables.Packet): Result[void, string] {
+function packet_bytes(reader: memory.Source, bytes: [u8], packet: tables.Packet): Result[(), string] {
   let window = match (file.create(packet.offset, packet.bytes, source.Limits { chunk_size: 7, max_buffer_bytes: 65536 })) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   while (!window.ready) {
     window = match (window.step_with(reader.seek, reader.read)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };

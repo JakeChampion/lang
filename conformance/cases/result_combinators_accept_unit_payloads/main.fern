@@ -1,11 +1,11 @@
 import "std/result";
 import "std/option";
 
-function success(): Result[void, i32] {
+function success(): Result[(), i32] {
   return Ok(());
 }
 
-function failure(): Result[void, i32] {
+function failure(): Result[(), i32] {
   return Err(3);
 }
 
@@ -16,7 +16,7 @@ function change(e: i32): string {
   return "wrong";
 }
 
-function unit_to_int(u: void): i32 {
+function unit_to_int(u: ()): i32 {
   return 7;
 }
 
@@ -32,12 +32,12 @@ function main(): i32 {
   if (err.unwrap_or(0) != 3 || success().err().is_some()) {
     return 2;
   }
-  let ok: Option[void] = success().ok();
+  let ok: Option[()] = success().ok();
   if (!ok.is_some() || failure().ok().is_some()) {
     return 3;
   }
-  let mapped_ok: Result[void, string] = success().map_err(change);
-  let mapped_err: Result[void, string] = failure().map_err(change);
+  let mapped_ok: Result[(), string] = success().map_err(change);
+  let mapped_err: Result[(), string] = failure().map_err(change);
   if (!mapped_ok.is_ok() || mapped_err.err().unwrap_or("") != "changed") {
     return 4;
   }
@@ -46,7 +46,7 @@ function main(): i32 {
     return 5;
   }
   let unit = identity(());
-  let rebuilt: Option[void] = Some(unit);
+  let rebuilt: Option[()] = Some(unit);
   if (!rebuilt.is_some()) {
     return 6;
   }

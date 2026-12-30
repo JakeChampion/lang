@@ -13,22 +13,22 @@ import "mp4_file_check" as audio;
 import "video_mp4_file_check" as video;
 
 @import("libandroid.so", "mock_source_asset")
-function seed(data: usize, bytes: i32, offset: i64): void;
+function seed(data: usize, bytes: i32, offset: i64): ();
 
 @import("libandroid.so", "mock_source_asset_close")
-function close_seed(): void;
+function close_seed(): ();
 
 @import("libandroid.so", "mock_source_position")
 function position(fd: i32): i32;
 
 @import("libandroid.so", "mock_source_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libandroid.so", "mock_source_descriptors")
 function descriptors(): i32;
 
 @import("libandroid.so", "mock_source_truncate")
-function truncate(fd: i32, length: i64): void;
+function truncate(fd: i32, length: i64): ();
 
 enum Kind { Audio, Video, Raw }
 
@@ -53,7 +53,7 @@ function input(src: asset.Source): Input {
   return Input { seek: seek, read: read };
 }
 
-function packet(reader: Input, bytes: [u8], offset: i64, count: i32): Result[void, string] {
+function packet(reader: Input, bytes: [u8], offset: i64, count: i32): Result[(), string] {
   let window = match (file.create(offset, count, source.Limits { chunk_size: 7, max_buffer_bytes: 65536 })) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   while (!window.ready) {
     window = match (window.step_with(reader.seek, reader.read)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
@@ -67,7 +67,7 @@ function packet(reader: Input, bytes: [u8], offset: i64, count: i32): Result[voi
   return Ok(());
 }
 
-function audio_index(src: asset.Source, bytes: [u8]): Result[void, string] {
+function audio_index(src: asset.Source, bytes: [u8]): Result[(), string] {
   let expected = match (audiomp4.inspect(bytes, audiomp4.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   let reader = input(src);
   let index = match (audiofile.inspect_with(src.length, reader.seek, reader.read, audiofile.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
@@ -82,7 +82,7 @@ function audio_index(src: asset.Source, bytes: [u8]): Result[void, string] {
   return Ok(());
 }
 
-function video_index(src: asset.Source, bytes: [u8]): Result[void, string] {
+function video_index(src: asset.Source, bytes: [u8]): Result[(), string] {
   let expected = match (videomp4.inspect(bytes, videomp4.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   let reader = input(src);
   let index = match (videofile.inspect_with(src.length, reader.seek, reader.read, videofile.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
@@ -97,7 +97,7 @@ function video_index(src: asset.Source, bytes: [u8]): Result[void, string] {
   return Ok(());
 }
 
-function large_read(src: asset.Source, bytes: [u8]): Result[void, string] {
+function large_read(src: asset.Source, bytes: [u8]): Result[(), string] {
   let full = match (src.read_at(0i64, 1048576)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   if (full.len() != 1048576) {
     return Err("exact one-MiB read");
@@ -110,7 +110,7 @@ function large_read(src: asset.Source, bytes: [u8]): Result[void, string] {
   return short_read(src, bytes);
 }
 
-function short_read(src: asset.Source, bytes: [u8]): Result[void, string] {
+function short_read(src: asset.Source, bytes: [u8]): Result[(), string] {
   truncate(src.fd, src.offset + src.length - 3i64);
   let partial = match (src.read_at(0i64, 1048576)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   if (partial.len() != bytes.len() - 3) {
@@ -128,7 +128,7 @@ function short_read(src: asset.Source, bytes: [u8]): Result[void, string] {
   return Ok(());
 }
 
-function reference(e: jni.Env, ctx: usize, bytes: [u8], offset: i64, kind: Kind): Result[void, string] {
+function reference(e: jni.Env, ctx: usize, bytes: [u8], offset: i64, kind: Kind): Result[(), string] {
   let before = descriptors();
   unsafe {
     seed(__bytes_data(bytes), bytes.len(), offset);

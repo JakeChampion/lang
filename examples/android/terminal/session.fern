@@ -49,7 +49,7 @@ pub function (own s: Session) read(max: i32): Session {
 
 // Sends bytes to the program: the bytes of a key, a paste or a mouse
 // report.
-pub function (s: Session) write(bytes: [u8]): Result[void, IoError] {
+pub function (s: Session) write(bytes: [u8]): Result[(), IoError] {
   return s.child.input.write_bytes(bytes);
 }
 

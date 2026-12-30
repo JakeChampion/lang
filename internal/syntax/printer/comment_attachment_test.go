@@ -136,7 +136,7 @@ function f(a: bool, b: bool, o: Option[i32]): i32 {
   return n;
 }
 
-function g(): void {
+function g(): () {
   // Nothing yet.
 }
 `},
@@ -147,12 +147,12 @@ function apply(f: (i32) => i32, v: i32): i32 {
 }
 
 function main(): i32 {
-  let g = (): void => {
+  let g = (): () => {
     // Two statements.
     print("x");
     print("y");
   };
-  let h = (): void => {
+  let h = (): () => {
     // One statement.
     print("x");
   };
@@ -160,13 +160,13 @@ function main(): i32 {
     // A return.
     return x + 1;
   };
-  let t = (): void => {
+  let t = (): () => {
     print("x");  // Trailing.
   };
-  let e = (): void => {
+  let e = (): () => {
     // Only a comment.
   };
-  let o = (): void => {  // On the brace.
+  let o = (): () => {  // On the brace.
     print("o");
   };
   let a = apply((x: i32): i32 => {

@@ -12,10 +12,10 @@ var selfHostProgCases = []struct {
 }{
 	{"array-with", `function main(): i32 { let a: i32[] = [1, 2, 3]; a = a.with(1, 20); return a[0] + a[1] + a[2]; }`, 24},
 	{"cell-get-set", `function main(): i32 { let c: Cell[i32] = cell_new(0); c.set(c.get() + 5); c.set(c.get() * 2); return c.get(); }`, 10},
-	{"cell-shared", `function bump(c: Cell[i32]): void { c.set(c.get() + 1); } function main(): i32 { let c: Cell[i32] = cell_new(10); bump(c); bump(c); bump(c); return c.get(); }`, 13},
+	{"cell-shared", `function bump(c: Cell[i32]): () { c.set(c.get() + 1); } function main(): i32 { let c: Cell[i32] = cell_new(10); bump(c); bump(c); bump(c); return c.get(); }`, 13},
 	{"cell-string", `function main(): i32 { let c: Cell[string] = cell_new("A"); c.set("Z"); return c.get()[0] as i32; }`, 90},
 	{"cell-string-field", `struct Box { c: Cell[string] } function main(): i32 { let b: Box = Box { c: cell_new("ab") }; b.c.set("xyz"); return b.c.get().len(); }`, 3},
-	{"cell-string-shared", `struct Box { c: Cell[string] } function bump(b: Box): void { b.c.set(b.c.get() + "!"); } function main(): i32 { let b: Box = Box { c: cell_new("hi") }; bump(b); bump(b); return b.c.get().len(); }`, 4},
+	{"cell-string-shared", `struct Box { c: Cell[string] } function bump(b: Box): () { b.c.set(b.c.get() + "!"); } function main(): i32 { let b: Box = Box { c: cell_new("hi") }; bump(b); bump(b); return b.c.get().len(); }`, 4},
 	{"cell-i64", `function main(): i32 { let c: Cell[i64] = cell_new(5000000000i64); c.set(c.get() + 1000000000i64); return (c.get() / 1000000000i64) as i32; }`, 6},
 	{"cell-f64", `function main(): i32 { let c: Cell[f64] = cell_new(3.5); c.set(c.get() + 2.5); return c.get() as i32; }`, 6},
 	{"float-const-accessor", `const HALF: f64 = 2.5; function main(): i32 { return (HALF + 1.5) as i32; }`, 4},
@@ -31,7 +31,7 @@ var selfHostProgCases = []struct {
 	{"prim-recv-opt-match", `function (n: i64) tryadd(x: i64): Option[i64] { if (x > 0 as i64) { return Some(n + x); } return None; } function main(): i32 { let a: i64 = 3 as i64; match (a.tryadd(4 as i64)) { Some(v) => { return v as i32; }, None => { return 0; } } }`, 7},
 	{"map-field-get-opt-match", `import "core/map";
 struct R { caps: Map[string, i32] } function mk(): R { let m: Map[string, i32] = map_new(4); m = m.insert("a", 7); return R { caps: m }; } function main(): i32 { let r: R = mk(); match (r.caps.get("a")) { Some(v) => { return v; }, None => { return 0; } } }`, 7},
-	{"array-build", `function main(): i32 { let xs: i32[] = [1,2,3]; let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => { for x in xs { b.append(x * x); } }); return out[0] + out[1] + out[2]; }`, 14},
+	{"array-build", `function main(): i32 { let xs: i32[] = [1,2,3]; let out: i32[] = Array.build((b: ArrayBuilder[i32]): () => { for x in xs { b.append(x * x); } }); return out[0] + out[1] + out[2]; }`, 14},
 	{"array-with-chain", `function main(): i32 { let a: i32[] = [0, 0, 0]; a = a.with(0, 5); a = a.with(2, 7); return a[0] * 10 + a[2]; }`, 57},
 	{"map-insert", `import "core/map";
 function main(): i32 { let m: Map[i32,i32] = map_new(8); m = m.insert(1,10); m = m.insert(2,20); m = m.insert(1,99); return m.get_or(1,-1) + m.get_or(2,-1); }`, 119},

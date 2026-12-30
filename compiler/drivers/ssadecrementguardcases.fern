@@ -2,7 +2,7 @@ import "../ssadecrementguards" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("decrement guard controls failed: " + group);
     exit(180);
@@ -21,11 +21,11 @@ function change(s: string, string_entry: bool, from: string, to: string): string
   return outer[0] + name + ":\n" + parts.join(to) + after + ":\n" + body[1];
 }
 
-function mutation(s: string, string_entry: bool, from: string, to: string, expected: bool): void {
+function mutation(s: string, string_entry: bool, from: string, to: string, expected: bool): () {
   require(machine.check(change(s, string_entry, from, to), string_entry) == expected, if (string_entry) { "string: " + from + " -> " + to } else { "array: " + from + " -> " + to });
 }
 
-function identities(s: string, string_entry: bool): void {
+function identities(s: string, string_entry: bool): () {
   let regs = registers.registers(false, 64);
   let words = registers.registers(false, 32);
   for i in 0..regs.len() {
@@ -41,7 +41,7 @@ function identities(s: string, string_entry: bool): void {
   mutation(s, string_entry, "    ret\n", "movq %rax, (%rsp)\nret\n", false);
 }
 
-function guards(s: string, string_entry: bool): void {
+function guards(s: string, string_entry: bool): () {
   let prefix = if (string_entry) { ".Lstrfree" } else { ".Larrdec" };
   let edge = "jb " + prefix + "_ret";
   mutation(s, string_entry, edge, "", false);
@@ -61,7 +61,7 @@ function guards(s: string, string_entry: bool): void {
   mutation(s, string_entry, "    ret\n", "cmpq $65536, %rbx\nje " + prefix + "_ret\nret\n", false);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   for string_entry in [false, true] {
     require(machine.check(output, string_entry), "actual complete output, both entries and pointer families");
     identities(output, string_entry);

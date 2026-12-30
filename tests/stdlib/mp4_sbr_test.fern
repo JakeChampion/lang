@@ -27,7 +27,7 @@ function expected(stereo: bool): Result[u8[], string] {
   return Err("missing stereo reference");
 }
 
-function reference(samples: [f32], m: Movie): Result[void, string] {
+function reference(samples: [f32], m: Movie): Result[(), string] {
   let pcm = expected(m.stereo)?;
   let squared = 0.0f32;
   for i in 0..samples.len() {
@@ -78,7 +78,7 @@ function drain(own initial: cursor.Cursor, input: memory.Source, want: mp4.Decod
 }
 
 // The complete view and the file index both keep the unchanged AudioSpecificConfig.
-function specific_configs(encoded: string, specific: u8[]): Result[void, string] {
+function specific_configs(encoded: string, specific: u8[]): Result[(), string] {
   let bytes = ref.unpack(encoded)?;
   let index = match (mp4.inspect(bytes, file.default_limits().index)) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
   let source = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 0);
@@ -89,7 +89,7 @@ function specific_configs(encoded: string, specific: u8[]): Result[void, string]
   return Ok(());
 }
 
-function movie(m: Movie): Result[void, string] {
+function movie(m: Movie): Result[(), string] {
   let frames = m.frames;
   let bytes = ref.unpack(m.encoded)?;
   let base = file.default_limits();

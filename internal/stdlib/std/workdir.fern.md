@@ -30,7 +30,7 @@ pub function current(): Result[string, IoError] {
 }
 
 // Makes `path` the working directory.
-pub function change(path: string): Result[void, IoError] {
+pub function change(path: string): Result[(), IoError] {
   return chdir(path);
 }
 ```
@@ -42,7 +42,7 @@ pub function change(path: string): Result[void, IoError] {
 // Makes `path` the root directory, which needs the privilege for chroot(2).
 // The working directory does not change, so a program that must stay below
 // the new root calls `change("/")` next.
-pub function change_root(path: string): Result[void, IoError] {
+pub function change_root(path: string): Result[(), IoError] {
   return chroot(path);
 }
 ```

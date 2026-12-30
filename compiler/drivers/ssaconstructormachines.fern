@@ -14,7 +14,7 @@ import "./ssaboxroutinecontrols" as routines;
 import "../util";
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     eprint("constructor machine controls failed: " + group);
     exit(180);
@@ -54,11 +54,11 @@ function coherent(output: ssaprepare.Output, from: string, to: string): ssaprepa
   return ssaprepare.Output { text: change(output.text, row.assembly, assembly), bodies: [ssaprepare.Emitted { ...row, assembly: assembly }] };
 }
 
-function altered(output: ssaprepare.Output, from: string, to: string, expected: bool): void {
+function altered(output: ssaprepare.Output, from: string, to: string, expected: bool): () {
   require(machine.check(coherent(output, from, to), "parent") == expected, from + " -> " + to);
 }
 
-function boundary_only(output: ssaprepare.Output, capacity: string): void {
+function boundary_only(output: ssaprepare.Output, capacity: string): () {
   let froms = [box_call(output), field_store(output.text, "0")];
   let tos = ["unknown_instruction", ""];
   let i = 0;
@@ -108,7 +108,7 @@ function tag_store(text: string): string {
   return "";
 }
 
-function stores(output: ssaprepare.Output, single: bool): void {
+function stores(output: ssaprepare.Output, single: bool): () {
   let tag = tag_store(output.text);
   let value = slice_unchecked(tag, 5, tag.len() - 10).to_owned();
   let first = field_store(output.text, "0");
@@ -138,7 +138,7 @@ function stores(output: ssaprepare.Output, single: bool): void {
   }
 }
 
-function frame(output: ssaprepare.Output, single: bool): void {
+function frame(output: ssaprepare.Output, single: bool): () {
   let call = box_call(output);
   altered(output, call, "pushq %rcx\n" + call, false);
   altered(output, "ret\n", "leaq 8(%rsp), %rsp\nret\n", false);
@@ -158,7 +158,7 @@ function frame(output: ssaprepare.Output, single: bool): void {
   }
 }
 
-function identities(output: ssaprepare.Output): void {
+function identities(output: ssaprepare.Output): () {
   let wide = registers.registers(false, 64);
   let narrow = registers.registers(false, 32);
   let i = 0;
@@ -169,7 +169,7 @@ function identities(output: ssaprepare.Output): void {
   }
 }
 
-function dependency_frame(output: ssaprepare.Output): void {
+function dependency_frame(output: ssaprepare.Output): () {
   altered(output, box_call(output), "subq $8, %rsp\n" + box_call(output) + "\naddq $8, %rsp", true);
   altered(output, box_call(output), "subq $8, %rsp\n" + box_call(output) + "\nmovq -16(%rsp), %rdi\naddq $8, %rsp", false);
   altered(output, box_call(output), "subq $48, %rsp\n" + box_call(output) + "\naddq $48, %rsp", false);
@@ -188,7 +188,7 @@ function dependency_frame(output: ssaprepare.Output): void {
 
 // The general routine takes the number of words in %rdi. A call of it with
 // that number still makes the box, and a call with another number does not.
-function general(output: ssaprepare.Output, capacity: string): void {
+function general(output: ssaprepare.Output, capacity: string): () {
   altered(output, box_call(output), "movq $" + capacity + ", %rdi\ncall __fern_rec_box", true);
   altered(output, box_call(output), "movl $" + capacity + ", %edi\ncall __fern_rec_box", true);
   for n in ["0", "3", "4", "-1"] {
@@ -198,7 +198,7 @@ function general(output: ssaprepare.Output, capacity: string): void {
   altered(output, box_call(output), box_call(output) + "\nmovq %rdi, 0(%rax)", false);
 }
 
-function control(output: ssaprepare.Output, capacity: string): void {
+function control(output: ssaprepare.Output, capacity: string): () {
   for to in ["", box_call(output) + "\n" + box_call(output), "call __fern_alloc", "call absent"] {
     altered(output, box_call(output), to, false);
   }
@@ -221,7 +221,7 @@ function control(output: ssaprepare.Output, capacity: string): void {
   require(!machine.check(ssaprepare.Output { ...output, bodies: [] }, "parent"), "missing retained graph");
 }
 
-pub function run(): void {
+pub function run(): () {
   for single in [true, false] {
     let output = emit(single, true);
     require(machine.check(output, "parent"), "actual complete constructor");

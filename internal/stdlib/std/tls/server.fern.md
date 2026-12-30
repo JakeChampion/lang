@@ -64,9 +64,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<22 function __kernel_next(c: Connection, s: Session, read: ktls.Read): Result[Kerneled, tls.TlsError]>>
 
-<<23 pub function (c: Connection) close(): Result[void, tls.TlsError]>>
+<<23 pub function (c: Connection) close(): Result[(), tls.TlsError]>>
 
-<<24 function __send_fd(sock: Socket, data: [u8]): Result[void, tls.TlsError]>>
+<<24 function __send_fd(sock: Socket, data: [u8]): Result[(), tls.TlsError]>>
 ```
 
 ### `module introduction`
@@ -124,7 +124,7 @@ pub function config(id: identity.Identity, ticket_key: [u8]): Result[Config, tls
   return Ok(Config { ...config_without_tickets(id), tickets: true, ticket_key: key });
 }
 
-pub function (c: Config) validate_ticket_key(): Result[void, tls.TlsError] {
+pub function (c: Config) validate_ticket_key(): Result[(), tls.TlsError] {
   if (c.tickets && c.ticket_key.len() != 32) {
     return Err(tls.InvalidTicketKey);
   }
@@ -459,7 +459,7 @@ function __resumable(config: Config, found: Option[handshake.Resumed], now: i64)
   return Some(r);
 }
 
-function __client_trusted(config: Config, v: handshake.Verification, now: i64): Result[void, tls.TlsError] {
+function __client_trusted(config: Config, v: handshake.Verification, now: i64): Result[(), tls.TlsError] {
   let roots = verify.no_roots();
   match (config.client_roots) {
     Some(r) => {
@@ -1036,7 +1036,7 @@ function __exchange_fd(sock: Socket, s: Session, input: [u8]): Result[Step, tls.
   }
 }
 
-function __send_out(sock: Socket, s: Session, out: [u8]): Result[void, tls.TlsError] {
+function __send_out(sock: Socket, s: Session, out: [u8]): Result[(), tls.TlsError] {
   if (!s.offloaded()) {
     return __send_fd(sock, out);
   }
@@ -1048,11 +1048,11 @@ function __send_out(sock: Socket, s: Session, out: [u8]): Result[void, tls.TlsEr
 }
 ```
 
-### `23 pub function (c: Connection) close(): Result[void, tls.TlsError]`
+### `23 pub function (c: Connection) close(): Result[(), tls.TlsError]`
 
 ```fern
-<<23 pub function (c: Connection) close(): Result[void, tls.TlsError]>>=
-pub function (c: Connection) close(): Result[void, tls.TlsError] {
+<<23 pub function (c: Connection) close(): Result[(), tls.TlsError]>>=
+pub function (c: Connection) close(): Result[(), tls.TlsError] {
   if (!c.open.get()) {
     return Ok(());
   }
@@ -1072,17 +1072,17 @@ function __shut(c: Connection): i32 {
   }
 }
 
-function __close_notify(c: Connection): Result[void, tls.TlsError] {
+function __close_notify(c: Connection): Result[(), tls.TlsError] {
   let step: Step = c.session.close()?;
   return __send_out(c.sock, c.session, step.output);
 }
 ```
 
-### `24 function __send_fd(sock: Socket, data: [u8]): Result[void, tls.TlsError]`
+### `24 function __send_fd(sock: Socket, data: [u8]): Result[(), tls.TlsError]`
 
 ```fern
-<<24 function __send_fd(sock: Socket, data: [u8]): Result[void, tls.TlsError]>>=
-function __send_fd(sock: Socket, data: [u8]): Result[void, tls.TlsError] {
+<<24 function __send_fd(sock: Socket, data: [u8]): Result[(), tls.TlsError]>>=
+function __send_fd(sock: Socket, data: [u8]): Result[(), tls.TlsError] {
   let at = 0;
   while (at < data.len()) {
     let n = tcp_send_bytes(sock, __cat([], data[at:data.len()]));

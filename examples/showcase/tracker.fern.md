@@ -79,7 +79,7 @@ function find_swarm(state: State, hash: string): Option[Swarm] {
   return None;
 }
 
-function store_swarm(state: State, swarm: Swarm): void {
+function store_swarm(state: State, swarm: Swarm): () {
   let swarms = state.swarms.get() |> array.filter((s: Swarm): bool => s.hash != swarm.hash);
   state.swarms.set(swarms.append(swarm));
 }
@@ -182,7 +182,7 @@ function failure(text: json.JsonValue, reason: string): string {
   return reply([("action", json.JString("announce")), ("info_hash", text), ("failure reason", json.JString(reason))]);
 }
 
-function deliver(state: State, conn: string, message: string): void {
+function deliver(state: State, conn: string, message: string): () {
   let peers = state.peers.get() |> array.map((peer: Peer): Peer => if (peer.conn == conn && peer.outbox.len() < 64) { Peer { ...peer, outbox: peer.outbox.append(message) } } else { peer });
   state.peers.set(peers);
   live.notify(state.live, conn, "");
@@ -225,7 +225,7 @@ function join(state: State, conn: string, id: string, swarm: Swarm): bool {
   return true;
 }
 
-pub function leave(state: State, conn: string): void {
+pub function leave(state: State, conn: string): () {
   let swarms = state.swarms.get() |> array.map((swarm: Swarm): Swarm => Swarm { ...swarm, peers: swarm.peers |> array.filter((p: string): bool => p != conn) });
   state.swarms.set(swarms);
 }
@@ -294,8 +294,8 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
   let conn = common.token();
   let subscription = live.subscribe(state.live, conn)?;
   let handlers = websocket.Handlers {
-    open: (connection: websocket.Conn): void => {},
-    message: (connection: websocket.Conn, message: websocket.Message): void => {
+    open: (connection: websocket.Conn): () => {},
+    message: (connection: websocket.Conn, message: websocket.Message): () => {
       match (message) {
         Text(text) => {
           let Ok(msg) = json.parse(text) else {
@@ -313,15 +313,15 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
         }
       }
     },
-    drain: (connection: websocket.Conn): void => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): void => {
+    drain: (connection: websocket.Conn): () => {},
+    close: (connection: websocket.Conn, code: i32, reason: string): () => {
       leave(state, conn);
       state.peers.set(state.peers.get() |> array.filter((peer: Peer): bool => peer.conn != conn));
       live.cancel(subscription);
     },
   };
   let options = websocket.Options { ...websocket.options(), max_message: 65536, backpressure: 65536, max_backpressure: 262144 };
-  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): void => {
+  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
     while (live.wait(subscription)) {
       for message in take(state, conn) {
         let sent = connection.send_text(message);

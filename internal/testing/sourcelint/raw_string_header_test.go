@@ -222,7 +222,7 @@ func TestCoverageStringTransfer(t *testing.T) {
   __raw_store_ptr(__raw_cover(), 0, t);
   return t;
 }`
-	const report = `function __fern_cov_report(): void {
+	const report = `function __fern_cov_report(): () {
   let t: usize = __raw_load_ptr(__raw_cover(), 0);
   if (t != 0 as usize) {
     __raw_store_ptr(__raw_cover(), 0, 0 as usize);

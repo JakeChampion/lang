@@ -44,7 +44,7 @@ function load(path: string, ok: bool): Result[i32, dyn error.Error] {
   return Ok(n + text.len());
 }
 
-function report(r: Result[i32, dyn error.Error]): void {
+function report(r: Result[i32, dyn error.Error]): () {
   match (r) {
     Ok(n) => {
       print("ok " + n.to_string());

@@ -42,7 +42,7 @@ pub function reg(g: state.Gba, n: i32): i32 {
   return state.get(g, n);
 }
 
-pub function set_reg(g: state.Gba, n: i32, v: i32): void {
+pub function set_reg(g: state.Gba, n: i32, v: i32): () {
   state.set(g, n, v);
 }
 
@@ -74,7 +74,7 @@ pub function ror(v: i32, n: i32): i32 {
 
 // Moves the registers of the mode `old` to their words, and takes those
 // of the mode `new`.
-function banked(g: state.Gba, old: i32, new: i32): void {
+function banked(g: state.Gba, old: i32, new: i32): () {
   let from = SETS[old & 15];
   let to = SETS[new & 15];
   if (from == to) {
@@ -97,13 +97,13 @@ function banked(g: state.Gba, old: i32, new: i32): void {
 }
 
 // The flags and the mode become `v`.
-pub function set_flags(g: state.Gba, v: i32): void {
+pub function set_flags(g: state.Gba, v: i32): () {
   banked(g, state.get(g, state.CPSR), v);
   state.set(g, state.CPSR, v);
 }
 
 // The next instruction is at `a`.
-pub function jump(g: state.Gba, a: i32): void {
+pub function jump(g: state.Gba, a: i32): () {
   if ((flags(g) & THUMB) != 0) {
     state.set(g, 15, a & ~1);
   } else {
@@ -112,13 +112,13 @@ pub function jump(g: state.Gba, a: i32): void {
 }
 
 // The flags and the mode come back from the saved ones.
-pub function restored(g: state.Gba): void {
+pub function restored(g: state.Gba): () {
   set_flags(g, state.get(g, state.SPSR));
 }
 
 // The processor takes an interrupt: it goes to the mode of interrupts and
 // to the vector at 18 of the ROM of the system.
-pub function interrupt(g: state.Gba): void {
+pub function interrupt(g: state.Gba): () {
   let old = flags(g);
   let back = state.get(g, 15) + 4;
   set_flags(g, old & ~0x3F | 0x12 | NO_IRQ);
@@ -127,7 +127,7 @@ pub function interrupt(g: state.Gba): void {
   state.set(g, 15, 0x18);
 }
 
-pub function set_nz(g: state.Gba, v: i32): void {
+pub function set_nz(g: state.Gba, v: i32): () {
   let f = flags(g) & 0x3FFFFFFF | v & FLAG_N;
   if (v == 0) {
     f |= FLAG_Z;
@@ -136,7 +136,7 @@ pub function set_nz(g: state.Gba, v: i32): void {
 }
 
 // The flags N and Z from `v`, and the flag C from the last shift.
-pub function set_nzc(g: state.Gba, v: i32): void {
+pub function set_nzc(g: state.Gba, v: i32): () {
   set_nz(g, v);
   let f = flags(g) & ~FLAG_C;
   if (state.get(g, state.SHIFT_CARRY) != 0) {
@@ -209,7 +209,7 @@ pub function logic(opc: i32, a: i32, b: i32): i32 {
   return b;
 }
 
-function set_shift_carry(g: state.Gba, bit: i32): void {
+function set_shift_carry(g: state.Gba, bit: i32): () {
   state.set(g, state.SHIFT_CARRY, bit & 1);
 }
 
@@ -477,7 +477,7 @@ function swap(g: state.Gba, op: i32): i32 {
 }
 
 // BX: a jump that selects the instructions of 16 bits or of 32 bits.
-pub function exchange(g: state.Gba, target: i32): void {
+pub function exchange(g: state.Gba, target: i32): () {
   if ((target & 1) != 0) {
     state.set(g, state.CPSR, flags(g) | THUMB);
   } else {
@@ -567,7 +567,7 @@ function count_bits(list: i32): i32 {
 }
 
 // The registers of `list` come from the memory at `a`, the lowest first.
-function block_load(g: state.Gba, list: i32, a: i32): void {
+function block_load(g: state.Gba, list: i32, a: i32): () {
   let at = a;
   for r in 0..16 {
     if ((list >> r & 1) != 0) {
@@ -585,7 +585,7 @@ function block_load(g: state.Gba, list: i32, a: i32): void {
 // The registers of `list` go to the memory at `a`. The base register `rn`
 // goes as it was when it is the first of the list, and as `after` when it
 // is not.
-function block_store(g: state.Gba, list: i32, a: i32, rn: i32, after: i32): void {
+function block_store(g: state.Gba, list: i32, a: i32, rn: i32, after: i32): () {
   let at = a;
   for r in 0..16 {
     if ((list >> r & 1) != 0) {
@@ -614,7 +614,7 @@ function block_first(op: i32, base: i32, n: i32): i32 {
 // Moves the registers of `list` from or to the memory at `a`, and writes
 // the new base `after` when the instruction asks for it. A load of the
 // base keeps the value that it loaded.
-function block_moved(g: state.Gba, op: i32, list: i32, a: i32, after: i32): void {
+function block_moved(g: state.Gba, op: i32, list: i32, a: i32, after: i32): () {
   let rn = op >> 16 & 15;
   let load = (op & 0x00100000) != 0;
   let written = (op & 0x00200000) != 0;

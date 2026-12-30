@@ -24,7 +24,7 @@ pub function encode(input: [u8], layout: blocks.PlaneLayout, edge: blocks.Edge, 
   let config = frame.Options { width: layout.width, height: layout.height, restart_interval: options.restart_interval, max_output_bytes: options.max_output_bytes };
   let result = frame.encode_produced(
     input, tables, config, cancelled,
-    (source: [u8], emit: ([i32]) => Result[void, entropy.EncodeError]): Result[void, WriteError] => {
+    (source: [u8], emit: ([i32]) => Result[(), entropy.EncodeError]): Result[(), WriteError] => {
       let folded = plane.fold_blocks(
         source, layout, tables.quantization, edge, options.max_blocks, cancelled, 0,
         (state: i32, block: plane.QuantizedBlock): Result[i32, entropy.EncodeError] => {

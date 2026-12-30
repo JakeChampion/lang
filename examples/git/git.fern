@@ -99,11 +99,11 @@ function usage(): i32 {
   return 129;
 }
 
-function put(bytes: u8[]): void {
+function put(bytes: u8[]): () {
   let _ = stdout().write_bytes(bytes);
 }
 
-function put_line(text: string): void {
+function put_line(text: string): () {
   put((text + "\n").bytes());
 }
 
@@ -1636,7 +1636,7 @@ function short_length(s: store.Store, flag: string): i32 {
 }
 
 // Prints the lines that git prints while it reads a revision.
-function print_errors(lines: string[]): void {
+function print_errors(lines: string[]): () {
   for line in lines {
     eprint(line);
   }
@@ -1779,7 +1779,7 @@ function show_path(p: RevParse, path: string): bool {
 }
 
 // Positional arguments and flags are shell-quoted when --sq is active.
-function show_arg(p: RevParse, arg: string): void {
+function show_arg(p: RevParse, arg: string): () {
   if (p.sq) {
     put(("'" + arg.replace("'", "'\\''") + "' ").bytes());
   } else {
@@ -1972,7 +1972,7 @@ const LOCAL_REPO_ENV: string[] = [
   "GIT_COMMON_DIR",
 ];
 
-function show_local_env(): void {
+function show_local_env(): () {
   for name in LOCAL_REPO_ENV {
     put_line(name);
   }
@@ -1994,7 +1994,7 @@ function sq_quote_table(): u8[] {
 }
 
 // Quote each argument for the shell. Git also escapes ! outside the quotes.
-function sq_quote(argv: string[]): void {
+function sq_quote(argv: string[]): () {
   let table: u8[] = [];
   let out = buf_new(128);
   for i in 1..argv.len() {
@@ -6144,7 +6144,7 @@ function stage_pack_file(path: string, kind: string, mode: i32, bytes: u8[]): Re
 }
 
 // Named indexes replace the directory entry even if the previous index is read-only.
-function replace_index(path: string, bytes: u8[]): Result[void, string] {
+function replace_index(path: string, bytes: u8[]): Result[(), string] {
   let temp = stage_pack_file(path, "idx", 0o444, bytes)?;
   if let Err(e) = rename(temp, path) {
     remove_file(temp);
@@ -6175,7 +6175,7 @@ function matches_pack_file(path: string, bytes: u8[]): Result[bool, IoError] {
 }
 
 // An automatically named file may already have been published by another index-pack.
-function install_pack_file(stem: string, kind: string, bytes: u8[]): Result[void, string] {
+function install_pack_file(stem: string, kind: string, bytes: u8[]): Result[(), string] {
   let path = stem + "." + kind;
   let mask = filemode.mask();
   let temp = stage_pack_file(path, kind, 0o444 & (0o777 ^ mask), bytes)?;
@@ -6973,7 +6973,7 @@ function verify_pack(argv: string[]): i32 {
 
 // Give initially closed standard streams their normal /dev/null behavior.
 // A valid descriptor with the wrong access mode still belongs to the caller.
-function open_standard_streams(): Result[void, IoError] {
+function open_standard_streams(): Result[(), IoError] {
   if let Err(e) = stdin().flags() {
     if (errno.of(e) == errno.EBADF) {
       let source = open_reader("/dev/null")?;

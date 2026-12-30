@@ -4,7 +4,7 @@ function main(): i32 {
   };
   if (read(0) != 1 || read(1) != 2) { return 1; }
   let observed: i32 = 0;
-  let mark: (i32) => void = (n: i32): void => {
+  let mark: (i32) => () = (n: i32): () => {
     match (n) { 0 => { observed = 1; }, _ => { observed = 2; } }
   };
   mark(0);

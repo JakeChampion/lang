@@ -22,7 +22,7 @@ function graph(ops: ssa.SInst[], np: i32, nv: i32, result: i32): ssa.SFunc {
   };
 }
 
-function expect(f: ssa.SFunc, modes: i32[], owned: bool, status: i32, phrase: string, id: i32): void {
+function expect(f: ssa.SFunc, modes: i32[], owned: bool, status: i32, phrase: string, id: i32): () {
   let v = ssacredit.check(f, ssacredit.Boundary { params: modes, owned_result: owned });
   if (v.status != status || v.function_name != f.name || !util.contains(ssacredit.render(v), phrase)) {
     print(ssacredit.render(v) + "\n");
@@ -38,7 +38,7 @@ function ret(v: i32): ssa.STerm {
   return ssa.STerm { kind_tag: ssa.RetTerm, value: v, target: 0, t: 0, f: 0, cond: 0, targets: [] };
 }
 
-function flow_checks(): void {
+function flow_checks(): () {
   let entry = ssa.SBlock {
     id: 7, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, ""), inst(ssa.CONST_INT, 2, [], 0, "")],
     term: ssa.STerm { kind_tag: ssa.BrIfTerm, value: 0, target: 0, t: 17, f: 27, cond: 1, targets: [] },
@@ -79,7 +79,7 @@ function flow_checks(): void {
 
 // A large sparse graph takes the indexed path. The successors precede their
 // predecessors in storage and the final block has the largest signed ID.
-function sparse_chain(): void {
+function sparse_chain(): () {
   let blocks: ssa.SBlock[] = [];
   for k in 0..40 {
     let id = 2147483647 - 17 * k;
@@ -102,7 +102,7 @@ function sparse_chain(): void {
   }
 }
 
-function loop_checks(): void {
+function loop_checks(): () {
   let entry = ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, ""), inst(ssa.CONST_INT, 2, [], 0, "")], term: br(17) };
   let header = ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(ssa.PHI, 3, [0, 5], 0, "")], term: ssa.STerm { kind_tag: ssa.BrIfTerm, value: 0, target: 0, t: 27, f: 37, cond: 1, targets: [] } };
   let body = ssa.SBlock { id: 27, preds: [17], insts: [call(4, 3, "__fern_rc_inc"), call(5, 4, "__fern_rc_dec")], term: br(17) };

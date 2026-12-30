@@ -446,7 +446,7 @@ function grand_total(rows: Row[]): Row {
   return Row { dev: "total", dir: "-", kind: "-", file: "-", u: Usage { ok: true, bsize: 1 as u64, blocks: blk, bfree: free, bavail: avail, files: files, ffree: ffree }, total: true };
 }
 
-function print_table(c: Conf, rows: Row[]): void {
+function print_table(c: Conf, rows: Row[]): () {
   let out = gnu.stdio_new();
 
   let cells: string[] = [];

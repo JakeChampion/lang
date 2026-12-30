@@ -14,7 +14,7 @@ pub struct Frame { rate: i32, channels: i32, bytes: i32, free: i32 }
 
 pub struct Index { offsets: i32[], bytes: i32, audio_end: i32, rate: i32, channels: i32, free: i32, size: i32, limits: pcm.Limits }
 
-function valid_extent(h: Frame, remaining: i32): Result[void, pcm.AudioError] {
+function valid_extent(h: Frame, remaining: i32): Result[(), pcm.AudioError] {
   if (h.bytes <= 0 || h.bytes > remaining || h.free < 0) {
     return Err(pcm.Header);
   }

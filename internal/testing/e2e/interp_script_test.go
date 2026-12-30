@@ -826,7 +826,7 @@ func TestInterpScriptCivilDateArith(t *testing.T) {
 		{
 			name: "add_days crosses month + year boundaries",
 			source: `import "std/time";
-function show(d: time.Date): void {
+function show(d: time.Date): () {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -840,7 +840,7 @@ function main(): i32 {
 		{
 			name: "add_days respects leap years",
 			source: `import "std/time";
-function show(d: time.Date): void {
+function show(d: time.Date): () {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -901,7 +901,7 @@ function main(): i32 {
 		{
 			name: "is_valid rejects bad month/day/feb-30",
 			source: `import "std/time";
-function show_v(d: time.Date): void {
+function show_v(d: time.Date): () {
     if (d.is_valid()) { print("valid"); } else { print("invalid"); }
 }
 function main(): i32 {
@@ -920,7 +920,7 @@ function main(): i32 {
 		{
 			name: "leap year rule (4 / 100 / 400)",
 			source: `import "std/time";
-function show(y: i32): void {
+function show(y: i32): () {
     if (time.is_leap_year(y)) { print(y.to_string() + " leap"); } else { print(y.to_string() + " no"); }
 }
 function main(): i32 {
@@ -937,7 +937,7 @@ function main(): i32 {
 		{
 			name: "pre-epoch dates round-trip through add_days",
 			source: `import "std/time";
-function show(d: time.Date): void {
+function show(d: time.Date): () {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -995,7 +995,7 @@ function main(): i32 {
 		{
 			name: "date_parse_iso accepts canonical form",
 			source: `import "std/time";
-function show(r: Result[time.Date, time.TimeParseError]): void {
+function show(r: Result[time.Date, time.TimeParseError]): () {
     match (r) {
         Ok(d) => { print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string()); },
         Err(_) => { print("none"); }
@@ -1012,7 +1012,7 @@ function main(): i32 {
 		{
 			name: "date_parse_iso rejects malformed input",
 			source: `import "std/time";
-function show(s: string): void {
+function show(s: string): () {
     match (time.date_parse_iso(s)) {
         Ok(_) => { print("ACCEPTED " + s); },
         Err(_) => { print("rejected " + s); }
@@ -1050,7 +1050,7 @@ function main(): i32 {
 		{
 			name: "timestamp_parse_rfc3339 round-trips through format",
 			source: `import "std/time";
-function show(s: string): void {
+function show(s: string): () {
     match (time.timestamp_parse_rfc3339(s)) {
         Ok(p) => { print(p.format_rfc3339()); },
         Err(_) => { print("rejected"); }
@@ -1073,7 +1073,7 @@ function main(): i32 {
 		{
 			name: "timestamp_parse_rfc3339 rejects malformed input",
 			source: `import "std/time";
-function show(s: string): void {
+function show(s: string): () {
     match (time.timestamp_parse_rfc3339(s)) {
         Ok(_) => { print("ACCEPTED"); },
         Err(_) => { print("rejected"); }
@@ -1137,7 +1137,7 @@ func TestInterpScriptZonedFixedOffset(t *testing.T) {
 		{
 			name: "zoned_parse_rfc3339 names offset zones UTC±HH:MM",
 			source: `import "std/tz";
-function show(s: string): void {
+function show(s: string): () {
     match (tz.zoned_parse_rfc3339(s)) {
         Ok(z) => { print(z.zone.abbrev_at(z.timestamp)); },
         Err(_) => { print("rejected"); }
@@ -1183,7 +1183,7 @@ function main(): i32 {
 		{
 			name: "Zoned round-trip parse / format",
 			source: `import "std/tz";
-function show(s: string): void {
+function show(s: string): () {
     match (tz.zoned_parse_rfc3339(s)) {
         Ok(z) => { print(z.format_rfc3339()); },
         Err(_) => { print("rejected"); }
@@ -1230,7 +1230,7 @@ function main(): i32 {
 		{
 			name: "Parser rejects malformed zoned input",
 			source: `import "std/tz";
-function show(s: string): void {
+function show(s: string): () {
     match (tz.zoned_parse_rfc3339(s)) {
         Ok(_) => { print("ACCEPTED"); },
         Err(_) => { print("rejected"); }
@@ -1288,7 +1288,7 @@ func TestInterpScriptSpanDurationArith(t *testing.T) {
 		{
 			name: "add_span months clamps day-end overflow",
 			source: `import "std/time";
-function show(d: time.Date): void {
+function show(d: time.Date): () {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -1307,7 +1307,7 @@ function main(): i32 {
 		{
 			name: "add_span years clamps Feb 29 in non-leap target",
 			source: `import "std/time";
-function show(d: time.Date): void {
+function show(d: time.Date): () {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -1325,7 +1325,7 @@ function main(): i32 {
 		{
 			name: "add_span composes months + days",
 			source: `import "std/time";
-function show(d: time.Date): void {
+function show(d: time.Date): () {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -1347,7 +1347,7 @@ function main(): i32 {
 		{
 			name: "add_span with negative months walks backward",
 			source: `import "std/time";
-function show(d: time.Date): void {
+function show(d: time.Date): () {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {

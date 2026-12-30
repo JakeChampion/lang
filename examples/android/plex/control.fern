@@ -32,25 +32,25 @@ import "./ui";
 pub struct Device {
   mono_ms: () => i64,
   read: (string) => string,
-  write: (string, string) => void,
+  write: (string, string) => (),
   // Deletes the file at the path.
-  remove: (string) => void,
+  remove: (string) => (),
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
-  post: (draw.Frame) => void,
-  finish: () => void,
-  keep_screen_on: (bool) => void,
-  immersive: (bool) => void,
+  post: (draw.Frame) => (),
+  finish: () => (),
+  keep_screen_on: (bool) => (),
+  immersive: (bool) => (),
   // Turns the screen to the wide side of the video, or gives the turn back
   // to the device.
-  turn: (bool) => void,
+  turn: (bool) => (),
   has_voice: bool,
   voice_result: (android.Event) => Option[string],
   voice_start: () => bool,
-  voice_cancel: () => void,
-  show_field: (string) => void,
-  set_field: (string) => void,
-  hide_field: () => void,
+  voice_cancel: () => (),
+  show_field: (string) => (),
+  set_field: (string) => (),
+  hide_field: () => (),
   fetch: (plex.Request[]) => worker.Worker[plex.Reply[]],
   // As fetch, for images: an image that the phone keeps comes from its
   // storage, and a new one goes there.
@@ -61,7 +61,7 @@ pub struct Device {
   show_video: (usize) => bool,
   // Asks the display of the window to show it at a frame rate, or takes the
   // request away with 0.
-  frame_rate: (usize, f32) => void,
+  frame_rate: (usize, f32) => (),
   // Shows the subtitle track of the file with an index among its subtitle
   // tracks, or none with -1. The player draws the subtitles of images.
   select_text: (i32) => bool,
@@ -73,89 +73,89 @@ pub struct Device {
   // then the app draws with `lock` and `post`.
   attach: (usize) => bool,
   // Takes the painter off the window, before the window goes.
-  detach: () => void,
+  detach: () => (),
   // Draws the nodes on the window with the GPU, over the newest frame of
   // the video when the bool is true. False when it cannot.
   present: (usize, scene.Node[], bool) => bool,
-  hide_video: () => void,
+  hide_video: () => (),
   // Takes the video off the window for a pause. The next show_video goes on
   // from the same place.
-  pause_video: () => void,
+  pause_video: () => (),
   // Asks for a Vsync event at the next frame of the display.
-  request_frame: () => void,
-  start: () => void,
-  pause: () => void,
-  seek: (i64) => void,
+  request_frame: () => (),
+  start: () => (),
+  pause: () => (),
+  seek: (i64) => (),
   position: () => i64,
   duration: () => i64,
-  stop: () => void,
+  stop: () => (),
   // The index of each sound track of the prepared player, and the track
   // that plays.
   audio_tracks: () => i32[],
   select_track: (i32) => bool,
   // Plays at a rate in hundredths: 100 is the normal speed. A rate also
   // starts a paused player, so the app sets it only while the player plays.
-  set_speed: (i32) => void,
+  set_speed: (i32) => (),
   // True when the prepared player selected a sound track.
   has_audio: () => bool,
   // Sets the brightness of the window from 0.0 to 1.0, or that of the
   // system for a negative level, and gives the brightness of the system.
-  brightness: (f32) => void,
+  brightness: (f32) => (),
   system_brightness: () => f32,
   // The volume of the music and its greatest value, and a new volume.
   volume: () => (i32, i32),
-  set_volume: (i32) => void,
+  set_volume: (i32) => (),
   // Tells the media controls of Android the track that plays: its title,
   // artist and album, its length, whether it plays, and where. The system
   // then keeps the app at work while its window is away.
-  now_playing: (string, string, string, i64, bool, i64) => void,
+  now_playing: (string, string, string, i64, bool, i64) => (),
   // Ends the media controls, and lets the app stop with its window.
-  media_end: () => void,
+  media_end: () => (),
   // Asks Android for the audio focus, so another app that plays stops.
   // False when Android refuses it, as during a call. And lets it go.
   take_focus: () => bool,
-  drop_focus: () => void,
+  drop_focus: () => (),
   // Asks for the permission to post notifications, where Android needs it
   // and the app has not got it, so the media controls can show.
-  ask_notifications: () => void,
+  ask_notifications: () => (),
   // Lets Android show the video in a picture-in-picture window when the
   // user leaves the app, or stops that. True while the app shows in one.
-  pip: (bool) => void,
+  pip: (bool) => (),
   in_pip: () => bool,
   // Puts a video on the Watch Next row of Android TV: its key, title, kind
   // (watchnext.MOVIE or EPISODE), place, length and poster address. And
   // takes the video of a key off the row.
-  watch_next: (string, string, i32, i64, i64, string) => void,
-  watch_next_drop: (string) => void,
+  watch_next: (string, string, i32, i64, i64, string) => (),
+  watch_next_drop: (string) => (),
   // Gives the channel row of the app on Android TV its items. A phone has
   // no such row, and this changes nothing.
-  channel: (Card[]) => void,
+  channel: (Card[]) => (),
   // Gives Android a download of the request to the file `name` in
   // `downloads_dir`, with the title of its notification. The ID of the
   // download, or -1.
   download: (plex.Request, string, string) => i64,
   download_progress: (i64) => download.Progress,
   // Stops a download and deletes its file.
-  download_remove: (i64) => void,
+  download_remove: (i64) => (),
   downloads_dir: string,
   // Prepares `uri` on the second player, to follow the track that plays.
   queue_next: (string) => bool,
   // Gives the prepared second player to the one that plays, so it starts
   // with no gap at the end of the track. False takes it away and stops it.
-  chain: (bool) => void,
+  chain: (bool) => (),
   // The second player took over at the end of the track, and plays now.
-  swap: () => void,
+  swap: () => (),
   // Whether the second player sent the event.
   from_next: (android.Event) => bool,
   // Gives an accessibility service, such as TalkBack, the items that the
   // screen shows.
-  access: (android.AccessItem[]) => void,
+  access: (android.AccessItem[]) => (),
   random: () => i32,
   // The MIME types that the decoders of the phone take.
   decoders: string[],
   // Gives the media browser of the app the token of its media session,
   // so Android Auto shows the app.
-  browse_connect: (browse.Service) => void,
+  browse_connect: (browse.Service) => (),
   // The id of the parent of a request of a media browser, the answer to
   // it, and the id of an item to play.
   browse_parent: (browse.Request) => string,
@@ -510,7 +510,7 @@ function settings_path(s: App): string {
   return s.dir + "/settings";
 }
 
-function save(s: App): void {
+function save(s: App): () {
   if (s.dir.len() == 0) {
     return;
   }
@@ -835,7 +835,7 @@ function load_pending(dev: Device, dir: string): Pending[] {
   return out;
 }
 
-function save_pending(s: App): void {
+function save_pending(s: App): () {
   if (s.dir.len() == 0) {
     return;
   }
@@ -1872,7 +1872,7 @@ function load_downloads(dev: Device, dir: string): Saved[] {
   return out;
 }
 
-function save_downloads(s: App): void {
+function save_downloads(s: App): () {
   if (s.dir.len() == 0) {
     return;
   }
@@ -2709,13 +2709,13 @@ function prepared(own s: App): App {
 
 // Shows the chosen subtitle of images of a file that plays as it is, or no
 // subtitle track of the player.
-function pick_text(dev: Device, p: Play): void {
+function pick_text(dev: Device, p: Play): () {
   let ok = dev.select_text(plex.image_subtitle_index(p.item, p.choice));
 }
 
 // Plays the chosen sound track of a file that plays as it is. The sound
 // tracks of the server and of the player are both in the order of the file.
-function pick_sound(dev: Device, p: Play): void {
+function pick_sound(dev: Device, p: Play): () {
   if (p.choice.audio.len() == 0) {
     return;
   }
@@ -2973,7 +2973,7 @@ function seek_to(own s: App, ms: i64): App {
 }
 
 // Tells the media controls of Android the state of a track.
-function announce(s: App): void {
+function announce(s: App): () {
   let p = s.play;
   if (p.active && audio(p)) {
     s.dev.now_playing(p.item.title, p.item.grandparent, p.item.parent, p.duration, !p.paused, p.position);
@@ -4828,7 +4828,7 @@ function untwist(own s: App): App {
 }
 
 // Joins the workers that still run, and stops the player.
-pub function close(own s: App): void {
+pub function close(own s: App): () {
   if (s.play.active) {
     s.dev.stop();
   }

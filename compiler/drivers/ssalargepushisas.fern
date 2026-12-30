@@ -4,7 +4,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("large-push instruction controls failed: " + group);
     exit(180);
@@ -21,12 +21,12 @@ function exact_address(op: isa.Op, width: i32, base: i32, index: i32, scale: i32
   return op.width == width && op.base == base && op.index == index && op.scale == scale && op.offset == offset;
 }
 
-function global_address(reg: string, i: i32): void {
+function global_address(reg: string, i: i32): () {
   let global = sample("leaq __fern_large_freelist(%rip), " + reg);
   require(global.kind == 19 && global.width == 64 && global.destination == i && global.symbol == "__fern_large_freelist", "global " + reg);
 }
 
-function indexed_pair(addr: string, value: string, suffix: string, i: i32, width: i32, scale: i32): void {
+function indexed_pair(addr: string, value: string, suffix: string, i: i32, width: i32, scale: i32): () {
   let load = sample("mov" + suffix + " " + addr + ", " + value);
   let store = sample("mov" + suffix + " " + value + ", " + addr);
   let group = "indexed " + i.to_string() + "/" + width.to_string() + "/" + scale.to_string();
@@ -34,7 +34,7 @@ function indexed_pair(addr: string, value: string, suffix: string, i: i32, width
   require(store.kind == 4 && store.source == i && exact_address(store, width, 4, i, scale, -2147483648), group + " store");
 }
 
-function addresses(): void {
+function addresses(): () {
   let regs = registers.registers(false, 64);
   for i in 0..regs.len() {
     for width in [32, 64] {
@@ -53,7 +53,7 @@ function addresses(): void {
   require(default_scale.kind == 3 && exact_address(default_scale, 64, 15, 12, 1, 2147483647), "default scale");
 }
 
-function shifts(): void {
+function shifts(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
     let suffix = if (width == 32) { "l" } else { "q" };
@@ -69,7 +69,7 @@ function shifts(): void {
   }
 }
 
-function literals(): void {
+function literals(): () {
   for literal in ["0x40000000", "0X40000000"] {
     let op = sample("cmpq $" + literal + ", %rsi");
     require(op.kind == 16 && op.width == 64 && op.source == 6 && op.immediate == 1073741824, literal);
@@ -83,7 +83,7 @@ function literals(): void {
   }
 }
 
-function unsupported(): void {
+function unsupported(): () {
   for line in ["leaq __fern_large_freelist+8(%rip), %rax", "leaq wrong(%rip), %rax", "leaq __fern_large_freelist(%rax), %rax", "leaq __fern_large_freelist(%eip), %rax", "leal __fern_large_freelist(%rip), %eax", "leaq __fern_large_freelist(%rip), %eax", "movq __fern_large_freelist(%rip), %rax", "movq (%rax,%rsp,8), %rcx", "movq (%rax,%rdx,3), %rcx", "movq (%rax,%edx,8), %rcx", "movq (,%rdx,8), %rcx", "movq ((%rax,%rdx,8)), %rcx", "movq (%rax,,8), %rcx", "movq (%rax,%rdx,8), %ecx", "movl %rcx, (%rax,%rdx,8)", "movq (%rax,%rdx,8), (%r8)", "movq 2147483648(%rax,%rdx,8), %rcx", "movq (%rax,%rdx,8), %rcx, %rdx", "shlq $2, %eax", "shll $2, %rax", "sarq $2, %rax", "shlq %dl, %rax", "ret $8", "retq", "call __fern_large_push", "unknown_instruction"] {
     require(sample(line).kind == 0, line);
   }
@@ -93,7 +93,7 @@ function unsupported(): void {
   }
 }
 
-function boundaries(): void {
+function boundaries(): () {
   let prefix = ".text\n__fern_large_push:\n";
   require(isa.large_program(prefix + "jmp .Lmissing\n").error != "", "missing branch");
   require(isa.large_program(prefix + "jmp .Loutside\n__other:\n.Loutside:\nret\n").error != "", "cross-body branch");
@@ -106,14 +106,14 @@ function boundaries(): void {
   require(empty.error == "" && empty.ops.len() == 0, "empty is data");
 }
 
-function actual_branch(p: wide.WideProgram, body: text.Body, at: i32, op: isa.Op): void {
+function actual_branch(p: wide.WideProgram, body: text.Body, at: i32, op: isa.Op): () {
   if (op.kind == 17) {
     require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].instruction.kind == 1, "actual branch " + at.to_string());
     require(body.lines[at].ends_with(body.lines[op.target].split(":")[0]), "actual branch identity " + at.to_string());
   }
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   let body = text.dependency(output, "__fern_large_push");
   let p = wide.large_program(output);
   let kinds = [41, 28, 17, 2, 16, 17, 5, 1, 8, 9, 5, 13, 15, 12, 11, 8, 9, 2, 14, 20, 10, 9, 2, 19, 3, 4, 4, 1, 18];

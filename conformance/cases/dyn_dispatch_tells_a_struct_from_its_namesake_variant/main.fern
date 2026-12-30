@@ -31,7 +31,7 @@ impl Named for Tile {
   }
 }
 
-function show(n: dyn Named): void {
+function show(n: dyn Named): () {
   print(n.name());
 }
 

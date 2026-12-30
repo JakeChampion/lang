@@ -190,6 +190,6 @@ pub function (own p: Peer) stop(): Peer {
   return Peer { link: p.link.stop(), stage: Ended, kind: kind, error: error };
 }
 
-pub function (own p: Peer) close(): void {
+pub function (own p: Peer) close(): () {
   p.link.close();
 }

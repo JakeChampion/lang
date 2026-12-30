@@ -92,7 +92,7 @@ function tile_pixel(g: state.Gba, tiles: i32, entry: i32, wide: bool, x: i32, y:
 
 // Draws the line `y` of the background `b` of tiles. Its map has 1, 2 or
 // 4 blocks of 32 by 32 tiles.
-function tiles(g: state.Gba, b: i32, y: i32): void {
+function tiles(g: state.Gba, b: i32, y: i32): () {
   let control = state.io(g, 0x08 + b * 2);
   let chars = (control >> 2 & 3) * 0x4000;
   let map = state.VRAM + (control >> 8 & 31) * 0x800;
@@ -166,7 +166,7 @@ function map_at(g: state.Gba, control: i32, x: i32, y: i32): i32 {
 // turn place: a map of tiles in the modes 1 and 2, and a picture in the
 // modes from 3. The point of the picture for the left of the line is in
 // the words AFFINE, and each pixel adds the registers PA and PC to it.
-function turned(g: state.Gba, b: i32, mode: i32): void {
+function turned(g: state.Gba, b: i32, mode: i32): () {
   let control = state.io(g, 0x08 + b * 2);
   let px = state.get(g, state.AFFINE + (b - 2) * 2);
   let py = state.get(g, state.AFFINE + (b - 2) * 2 + 1);
@@ -204,7 +204,7 @@ function object_index(g: state.Gba, a0: i32, a2: i32, w: i32, x: i32, y: i32): i
 // rows. An object of the mode 2 makes the window of the objects. The
 // first object in the memory is in front of an object with the same
 // priority.
-function object_pixel(g: state.Gba, x: i32, a0: i32, a2: i32, index: i32): void {
+function object_pixel(g: state.Gba, x: i32, a0: i32, a2: i32, index: i32): () {
   if (index == 0) {
     return;
   }
@@ -233,7 +233,7 @@ function first_of(col: i32, x: i32, wide: i32): i32 {
 // Draws the row `row` of an object that the registers of a turn place.
 // `n` is the offset of the object in its memory, and `box_w` and `box_h`
 // the size of the part of the screen that the object can cover.
-function turned_object(g: state.Gba, n: i32, row: i32, left: i32, box_w: i32, box_h: i32): void {
+function turned_object(g: state.Gba, n: i32, row: i32, left: i32, box_w: i32, box_h: i32): () {
   let a0 = state.half(g, n);
   let a1 = state.half(g, n + 2);
   let a2 = state.half(g, n + 4);
@@ -258,7 +258,7 @@ function turned_object(g: state.Gba, n: i32, row: i32, left: i32, box_w: i32, bo
 }
 
 // Draws the row `row` of an object with no turn.
-function plain_object(g: state.Gba, n: i32, row: i32, left: i32, w: i32, h: i32): void {
+function plain_object(g: state.Gba, n: i32, row: i32, left: i32, w: i32, h: i32): () {
   let a0 = state.half(g, n);
   let a1 = state.half(g, n + 2);
   let a2 = state.half(g, n + 4);
@@ -276,7 +276,7 @@ function plain_object(g: state.Gba, n: i32, row: i32, left: i32, w: i32, h: i32)
 
 // Draws the objects of the line `y`. An object of the mode 3 does not
 // show.
-function objects(g: state.Gba, y: i32): void {
+function objects(g: state.Gba, y: i32): () {
   for k in 0..128 {
     let n = state.OAM + k * 8;
     let a0 = state.half(g, n);
@@ -376,7 +376,7 @@ function effect(g: state.Gba, top: i32, first: i32, below: i32, second: i32, eff
 // A layer shows the colour `shown` at the pixel, or 0 for nothing.
 // `which` is the number of the layer. The first two layers that show
 // stay in the words FOUND.
-function seen(g: state.Gba, shown: i32, which: i32): void {
+function seen(g: state.Gba, shown: i32, which: i32): () {
   let found = state.get(g, FOUND);
   if (shown != 0 && found < 2) {
     state.set(g, FOUND + 1 + found * 2, shown);
@@ -389,7 +389,7 @@ function seen(g: state.Gba, shown: i32, which: i32): void {
 // front at the pixel, and the effect of colour on them. `count` is the
 // count of the backgrounds in ORDER. `windows` tells that a window is on.
 // The objects are in front of a background with the same priority.
-function pixel(g: state.Gba, x: i32, y: i32, count: i32, windows: bool): void {
+function pixel(g: state.Gba, x: i32, y: i32, count: i32, windows: bool): () {
   let mask = if (windows) { window_mask(g, x, y) } else { 0x3F };
   let flags = state.byte(g, FLAGS + x);
   let object = if ((flags & SOLID) != 0 && (mask & 0x10) != 0) { flags & 3 } else { 9 };
@@ -437,7 +437,7 @@ function ordered(g: state.Gba, shown: i32): i32 {
 }
 
 // The points of the two turned backgrounds go down by one line.
-function next_points(g: state.Gba): void {
+function next_points(g: state.Gba): () {
   for b in 0..2 {
     let at = state.AFFINE + b * 2;
     state.set(g, at, state.get(g, at) + signed(state.io(g, 0x22 + b * 16)));
@@ -447,14 +447,14 @@ function next_points(g: state.Gba): void {
 
 // The point of the turned background `b`, 0 or 1, comes from its
 // registers: a signed number of 28 bits for x and one for y.
-pub function point_set(g: state.Gba, b: i32): void {
+pub function point_set(g: state.Gba, b: i32): () {
   state.set(g, state.AFFINE + b * 2, state.word(g, state.IO + 0x28 + b * 16) << 4 >> 4);
   state.set(g, state.AFFINE + b * 2 + 1, state.word(g, state.IO + 0x2C + b * 16) << 4 >> 4);
 }
 
 // Each pixel of the row of the background `b` becomes the pixel at the
 // left of its block of `wide` pixels.
-function widened(g: state.Gba, b: i32, wide: i32): void {
+function widened(g: state.Gba, b: i32, wide: i32): () {
   for x in 0..state.LCD_W {
     if (x % wide != 0) {
       state.set_half(g, layer(b) + x * 2, state.half(g, layer(b) + (x - x % wide) * 2));
@@ -465,7 +465,7 @@ function widened(g: state.Gba, b: i32, wide: i32): void {
 // Draws the line `y` of each background of the bits `shown` to its row.
 // A background of tiles with the mosaic effect draws the first line of
 // its block. The effect does not change the lines of a turned background.
-function drawn(g: state.Gba, mode: i32, shown: i32, y: i32): void {
+function drawn(g: state.Gba, mode: i32, shown: i32, y: i32): () {
   for b in 0..4 {
     if ((shown >> b & 1) != 0) {
       let mosaic = (state.io(g, 0x08 + b * 2) & 0x40) != 0;
@@ -482,7 +482,7 @@ function drawn(g: state.Gba, mode: i32, shown: i32, y: i32): void {
 }
 
 // Draws the line `y`.
-function line(g: state.Gba, y: i32): void {
+function line(g: state.Gba, y: i32): () {
   let control = state.io(g, DISPCNT);
   let mode = control & 7;
   for at in 0..2880 / 8 {
@@ -510,7 +510,7 @@ function line(g: state.Gba, y: i32): void {
 
 // Sets the bit of DISPSTAT that tells that the line is the line of its
 // high byte, and asks for the interrupt of that line.
-function line_matched(g: state.Gba): void {
+function line_matched(g: state.Gba): () {
   let stat = state.io(g, DISPSTAT) & ~4;
   if (state.io(g, VCOUNT) == stat >> 8) {
     stat |= 4;
@@ -523,7 +523,7 @@ function line_matched(g: state.Gba): void {
 
 // The part of the line that shows ends: the display draws the line, and
 // the copies of the end of a line can run.
-function line_ended(g: state.Gba): void {
+function line_ended(g: state.Gba): () {
   let stat = state.io(g, DISPSTAT) | 2;
   state.set_io(g, DISPSTAT, stat);
   if ((stat & 0x10) != 0) {
@@ -540,7 +540,7 @@ function line_ended(g: state.Gba): void {
 // The next line starts. The line 160 starts the time between two
 // pictures: the picture that the display drew becomes the last whole
 // picture.
-function line_started(g: state.Gba): void {
+function line_started(g: state.Gba): () {
   let y = (state.io(g, VCOUNT) + 1) % LINES;
   state.set_io(g, VCOUNT, y);
   let stat = state.io(g, DISPSTAT) & ~3;
@@ -566,7 +566,7 @@ function line_started(g: state.Gba): void {
 }
 
 // The display goes on by `cycles` cycles of the clock.
-pub function tick(g: state.Gba, cycles: i32): void {
+pub function tick(g: state.Gba, cycles: i32): () {
   let left = cycles;
   while (left > 0) {
     let step = until(g);
@@ -597,7 +597,7 @@ pub function until(g: state.Gba): i32 {
 
 // A write of `v` to the register of the display at `a`. The program
 // cannot write the three low bits of DISPSTAT or the line counter.
-pub function write(g: state.Gba, a: i32, v: i32): void {
+pub function write(g: state.Gba, a: i32, v: i32): () {
   if (a == DISPSTAT) {
     state.set_io(g, a, state.io(g, a) & 7 | v & 0xFFF8);
   } else if (a != VCOUNT) {

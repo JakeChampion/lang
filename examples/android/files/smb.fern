@@ -740,9 +740,9 @@ pub function shares(s: Server): Result[string[], string] {
 
 // Writes `data` to the file `path` from the byte `offset`. A write from
 // the byte 0 makes the file, or empties the file that is there.
-pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[void, string] {
+pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(), string] {
   let (at, below) = item_of(s, path)?;
-  return with_share(at, (sock: Socket, st: State): Result[void, string] => {
+  return with_share(at, (sock: Socket, st: State): Result[(), string] => {
     let (st1, opened) = open(sock, st, below, 0x120116i64, if (offset == 0i64) { 5i64 } else { 1i64 }, 0x60i64, 0x80i64);
     let file = opened?;
     let state = st1;
@@ -769,9 +769,9 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[voi
 }
 
 // Makes the directory `path`.
-pub function make_dir(s: Server, path: string): Result[void, string] {
+pub function make_dir(s: Server, path: string): Result[(), string] {
   let (at, below) = item_of(s, path)?;
-  return with_share(at, (sock: Socket, st: State): Result[void, string] => {
+  return with_share(at, (sock: Socket, st: State): Result[(), string] => {
     let (st1, opened) = open(sock, st, below, 0x100081i64, 2i64, 0x21i64, 0x10i64);
     let dir = opened?;
     let (last, closed) = close(sock, st1, dir.id);
@@ -781,7 +781,7 @@ pub function make_dir(s: Server, path: string): Result[void, string] {
 
 // Removes one file or one empty directory: the server deletes it when the
 // handle closes.
-function removed(sock: Socket, st: State, path: string, dir: bool): (State, Result[void, string]) {
+function removed(sock: Socket, st: State, path: string, dir: bool): (State, Result[(), string]) {
   let (st1, opened) = open(sock, st, path, 0x10080i64, 1i64, if (dir) { 0x1001i64 } else { 0x1040i64 }, 0i64);
   let Ok(it) = opened else {
     return (st1, Err(opened.err().unwrap_or("")));
@@ -798,7 +798,7 @@ function removed(sock: Socket, st: State, path: string, dir: bool): (State, Resu
 }
 
 // Removes a directory after each thing that it holds.
-function removed_tree(sock: Socket, st: State, path: string): (State, Result[void, string]) {
+function removed_tree(sock: Socket, st: State, path: string): (State, Result[(), string]) {
   let (st1, got) = listed(sock, st, path);
   let Ok(items) = got else {
     return (st1, Err(got.err().unwrap_or("")));
@@ -816,34 +816,34 @@ function removed_tree(sock: Socket, st: State, path: string): (State, Result[voi
 }
 
 // Removes the file `path`, or the directory `path` and all that it holds.
-pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
+pub function remove(s: Server, path: string, dir: bool): Result[(), string] {
   let (at, below) = item_of(s, path)?;
-  return with_share(at, (sock: Socket, st: State): Result[void, string] => {
+  return with_share(at, (sock: Socket, st: State): Result[(), string] => {
     let (after, got) = if (dir) { removed_tree(sock, st, below) } else { removed(sock, st, below, false) };
     return got;
   });
 }
 
 // Gives the file or the directory `from` the path `to` in the same share.
-pub function rename(s: Server, from: string, to: string): Result[void, string] {
+pub function rename(s: Server, from: string, to: string): Result[(), string] {
   return renamed_to(s, from, to, false);
 }
 
 // Renames the file `from` to `to`, and replaces a file that has the name
 // `to`. The server does it in one step, so `to` is never a part of a file.
-pub function replace(s: Server, from: string, to: string): Result[void, string] {
+pub function replace(s: Server, from: string, to: string): Result[(), string] {
   return renamed_to(s, from, to, true);
 }
 
 // The rename of FileRenameInformation, whose first byte is
 // ReplaceIfExists.
-function renamed_to(s: Server, from: string, to: string, replace: bool): Result[void, string] {
+function renamed_to(s: Server, from: string, to: string, replace: bool): Result[(), string] {
   let (at, old) = item_of(s, from)?;
   let (into, new) = item_of(s, to)?;
   if (at.share != into.share) {
     return Err("A server does not rename an item from one share to another.");
   }
-  return with_share(at, (sock: Socket, st: State): Result[void, string] => {
+  return with_share(at, (sock: Socket, st: State): Result[(), string] => {
     let (st1, opened) = open(sock, st, old, 0x110080i64, 1i64, 0i64, 0i64);
     let it = opened?;
     let name = ntlm.utf16(wire_path(new));

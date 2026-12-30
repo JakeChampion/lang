@@ -54,7 +54,7 @@ pub function title(rom: [u8]): Result[string, string] {
 }
 
 // Gives the memory of the machine back. No call can use `c` after.
-pub function release(c: Console): void {
+pub function release(c: Console): () {
   match (c) {
     Classic(m) => {
       gb.release(m);
@@ -87,7 +87,7 @@ pub function height(c: Console): i32 {
 const ADVANCE_BITS: i32[] = [0x10, 0x20, 0x40, 0x80, 0x01, 0x02, 0x04, 0x08, 0x200, 0x100];
 
 // The buttons of the bits `keys` are down, and no other button.
-pub function press(c: Console, keys: i32): void {
+pub function press(c: Console, keys: i32): () {
   match (c) {
     Classic(m) => {
       gb.press(m, keys & 0xFF);
@@ -105,7 +105,7 @@ pub function press(c: Console, keys: i32): void {
 }
 
 // The machine runs for `seconds` seconds of its clock.
-pub function run(c: Console, seconds: f64): void {
+pub function run(c: Console, seconds: f64): () {
   match (c) {
     Classic(m) => {
       gb.run(m, (seconds * (mem.CLOCK as f64)) as i32);
@@ -136,7 +136,7 @@ pub function pixel(c: Console, x: i32, y: i32): i32 {
 // place of the person is `zone` seconds ahead of that time. The clock of
 // the first machine counts the seconds that pass. The clock of the second
 // machine tells the date and the time of the place.
-pub function time(c: Console, now: i64, zone: i32): void {
+pub function time(c: Console, now: i64, zone: i32): () {
   match (c) {
     Classic(m) => {
       gb.time(m, now);

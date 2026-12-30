@@ -10,7 +10,7 @@ import "../ssacredithelper" as helper;
 import "../util";
 import "./ssacreditsparse" as sparse_ids;
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -19,7 +19,7 @@ function require(ok: bool, code: i32): void {
 function source(exiting: bool): string {
   let assertion = if (exiting) { "if (!ok) { exit(code); }" } else { "if (ok) { return; } return;" };
   return "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\nstruct Other { first: Leaf, second: Leaf }\n"
-    + "@noinline\nfunction require(ok: bool, code: i32): void { " + assertion + " }\n"
+    + "@noinline\nfunction require(ok: bool, code: i32): () { " + assertion + " }\n"
     + "@noinline\nfunction parent(left: Leaf, right: Leaf): Parent { return Parent { left: left, right: right }; }\n"
     + "@noinline\nfunction replace(own p: Parent, child: Leaf): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; }\n"
     + "@noinline\nfunction handoff(flag: bool, left: Leaf, right: Leaf, incoming: Leaf): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
@@ -39,7 +39,7 @@ function body(sub: ircore.Sub, name: string): ssa.SFunc {
   return ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
 }
 
-function expect(p: helper.Proof, name: string, why: string): void {
+function expect(p: helper.Proof, name: string, why: string): () {
   let ok = why == "proved checked storage wrapper continuation";
   if (p.ok != ok || p.function_name != name || p.message != why) {
     print(p.function_name + ": " + p.message + " expected " + name + ": " + why);
@@ -155,7 +155,7 @@ function branched(f: ssa.SFunc, mode: i32): ssa.SFunc {
   return ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + 4 };
 }
 
-function controls(sub: ircore.Sub, wrapper: ssa.SFunc): void {
+function controls(sub: ircore.Sub, wrapper: ssa.SFunc): () {
   let fields = [reuse.ScalarField { root: 3, offset: 0 }, reuse.ScalarField { root: 4, offset: 0 }, reuse.ScalarField { root: 5, offset: 0 }];
   let invocation = reuse.check_invocations(straight(wrapper, 0), [body(sub, "parent")], body(sub, "replace"), body(sub, "__sem_drop_Parent"), body(sub, "__sem_release_Parent"), "Parent", "Other", fields, [body(sub, "require")]);
   require(invocation.ok && invocation.function_name == "replace" && invocation.message == "proved checked-capacity consumer invocation", 7);
@@ -201,7 +201,7 @@ function cycling(f: ssa.SFunc): ssa.SFunc {
   return ssa.SFunc { ...f, blocks: blocks };
 }
 
-function target_checks(target: string): void {
+function target_checks(target: string): () {
   let original = semlower.driven(boxed.parsed(source(true), ["parent", "replace", "handoff"]), target).sub;
   expect(check(original, body(original, "handoff")), "replace", "scalar call may exit with unproved caller obligations");
   let sub = semlower.driven(boxed.parsed(source(false), ["parent", "replace", "handoff"]), target).sub;

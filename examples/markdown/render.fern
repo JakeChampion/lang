@@ -128,7 +128,7 @@ function code(t0: nodes.Tree, d: blocks.Doc, r: i32, x: i32, tables: inlines.Tab
 }
 
 // The lines `from` to `to`, each with a line feed after it.
-function push_lines(out: usize, d: blocks.Doc, from: i32, to: i32): void {
+function push_lines(out: usize, d: blocks.Doc, from: i32, to: i32): () {
   for k in from..to {
     let s = d.segs[k];
     for _ in 0..blocks.seg_pad(s) {

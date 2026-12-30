@@ -182,7 +182,7 @@ pub function (m: Tables) map_user(va: usize, pa: usize, len: usize, write: bool,
   return true;
 }
 
-function clear(table: usize): void {
+function clear(table: usize): () {
   unsafe {
     let i = ZERO;
     while (i < ENTRIES) {
@@ -308,7 +308,7 @@ function block_attr(entry: i64): i64 {
   return attr & (0x7fi64 | 0xffff000000000f00u64 as i64);
 }
 
-function split(table: usize, block: i64): void {
+function split(table: usize, block: i64): () {
   unsafe {
     let base = block as usize & 0xffffffe00000 as usize;
     let attr = block_attr(block);
@@ -323,7 +323,7 @@ function split(table: usize, block: i64): void {
 // Makes entries that a change only added visible to the walker. An entry that
 // was invalid is in no TLB, so the change needs a barrier and no
 // invalidation.
-pub function (m: Tables) publish(): void {
+pub function (m: Tables) publish(): () {
   unsafe {
     __fence();
   }
@@ -331,7 +331,7 @@ pub function (m: Tables) publish(): void {
 
 // Drops every translation that the core cached, after a change to the active
 // mapping.
-pub function (m: Tables) flush(): void {
+pub function (m: Tables) flush(): () {
   unsafe {
     __fence();
     __tlb_flush_all();
@@ -412,11 +412,11 @@ pub function (m: Tables) leaf(va: usize): Option[Leaf] {
 }
 
 // Returns each table frame, and the frame of each user page, to the frames.
-pub function (m: Tables) free_user(): void {
+pub function (m: Tables) free_user(): () {
   m.free_table(m.root, 0);
 }
 
-function (m: Tables) free_table(table: usize, level: i32): void {
+function (m: Tables) free_table(table: usize, level: i32): () {
   let i = ZERO;
   while (i < ENTRIES) {
     unsafe {
@@ -473,7 +473,7 @@ pub function (m: Tables) protect_user(va: usize, len: usize, read: bool, write: 
 
 ```fern
 <<activate>>=
-pub function (m: Tables) activate(): void {
+pub function (m: Tables) activate(): () {
   unsafe {
     if (target_arch() == "arm64") {
       __fence();

@@ -25,7 +25,7 @@ function run(op: string, input: [u8], width: i32, height: i32, quality: i32): Re
 
 // Usage: jpeg_worker OP INPUT OUTPUT WIDTH HEIGHT QUALITY ITERATIONS
 // It prints the nanoseconds of each timed call, one on each line.
-function work(av: string[]): Result[void, i32] {
+function work(av: string[]): Result[(), i32] {
   let numbers: i32[] = [];
   for i in 4..8 {
     let Ok(value) = av[i].parse[i32]() else {

@@ -647,10 +647,10 @@ function line_end(s: string, from: i32): i32 {
   return -1;
 }
 
-function print_raw(s: string): void {
+function print_raw(s: string): () {
   let _ = stdout().write(s);
 }
 
-function eprint_raw(s: string): void {
+function eprint_raw(s: string): () {
   let _ = stderr().write(s);
 }

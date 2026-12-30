@@ -55,7 +55,7 @@ function tail(own cursor: file.Cursor, reader: Reader, expected: [u8], vector: c
   }
 }
 
-function decode(reader: Reader): Result[void, string] {
+function decode(reader: Reader): Result[(), string] {
   let index = inspect(reader)?;
   let source = alac_smoke_vectors.vector();
   let vector = caf_smoke_vectors.vector();
@@ -73,7 +73,7 @@ function decode(reader: Reader): Result[void, string] {
   return Ok(());
 }
 
-function read_file(path: string): Result[void, string] {
+function read_file(path: string): Result[(), string] {
   let reader = match (open_reader(path)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = decode(reader);
   let closed = reader.close();

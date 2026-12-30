@@ -158,12 +158,12 @@ struct Opts {
   show_limits: bool,
 }
 
-function fail(msg: string, status: i32): void {
+function fail(msg: string, status: i32): () {
   gnu.error(msg);
   exit(status);
 }
 
-function usage_fail(msg: string): void {
+function usage_fail(msg: string): () {
   gnu.error(msg);
   gnu.try_help_in("findutils", EXIT_USAGE);
 }
@@ -726,7 +726,7 @@ function abort_status(name: string, res: cmdline.Outcome): i32 {
 
 // SIGUSR1 and SIGUSR2 add a command to -P and take one away, as in GNU
 // xargs. The handlers do not restart a wait, so a wait can see them.
-function catch_usr_signals(): void {
+function catch_usr_signals(): () {
   signal.catch_interrupting(signals.number("USR1"));
   signal.catch_interrupting(signals.number("USR2"));
 }
@@ -868,7 +868,7 @@ function finish(own run0: Run, code: i32): i32 {
 }
 
 // Reports an error and ends xargs after the commands that still run end.
-function stop(own run: Run, msg: string, code: i32): void {
+function stop(own run: Run, msg: string, code: i32): () {
   gnu.error(msg);
   exit(finish(run, code));
 }
@@ -1036,7 +1036,7 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string, ma
   return execute(o, run, argv);
 }
 
-function show_limits(o: Opts, command: string): Result[void, IoError] {
+function show_limits(o: Opts, command: string): Result[(), IoError] {
   let w = stderr();
   let env = cmdline.env_size(o.env);
   let posix = cmdline.posix_limit();

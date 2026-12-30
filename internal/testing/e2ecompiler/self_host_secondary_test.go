@@ -15,7 +15,7 @@ import (
 // CPU_ON at the address that __secondary_entry gives, and the secondary entry
 // calls the @secondary function with the context id of the start.
 const secondaryEmitSrc = `@secondary
-function idle(context: usize): void {}
+function idle(context: usize): () {}
 
 function main(): i32 {
   unsafe {
@@ -47,11 +47,11 @@ func TestSelfHostSecondaryRules(t *testing.T) {
 	for name, c := range map[string]struct {
 		src, code, msg string
 	}{
-		"no parameter":  {"@secondary\nfunction s(): void {}" + main, "E105", "must take one usize, the context id, and return void"},
-		"an i32":        {"@secondary\nfunction s(n: i32): void {}" + main, "E105", "must take one usize, the context id, and return void"},
+		"no parameter":  {"@secondary\nfunction s(): () {}" + main, "E105", "must take one usize, the context id, and return void"},
+		"an i32":        {"@secondary\nfunction s(n: i32): () {}" + main, "E105", "must take one usize, the context id, and return void"},
 		"a result":      {"@secondary\nfunction s(c: usize): i32 {\n  return 1;\n}" + main, "E105", "must take one usize, the context id, and return void"},
-		"two entries":   {"@secondary\nfunction a(c: usize): void {}\n@secondary\nfunction b(c: usize): void {}" + main, "E105", "is a second entry: \"a\" is the first"},
-		"implies @norc": {"@secondary\nfunction s(c: usize): void {\n  let t = \"x\";\n}" + main, "E102", "`@secondary` function \"s\" may not use a string"},
+		"two entries":   {"@secondary\nfunction a(c: usize): () {}\n@secondary\nfunction b(c: usize): () {}" + main, "E105", "is a second entry: \"a\" is the first"},
+		"implies @norc": {"@secondary\nfunction s(c: usize): () {\n  let t = \"x\";\n}" + main, "E102", "`@secondary` function \"s\" may not use a string"},
 	} {
 		src := filepath.Join(dir, strings.ReplaceAll(name, " ", "_")+".fern")
 		if err := os.WriteFile(src, []byte(c.src), 0o644); err != nil {
@@ -66,7 +66,7 @@ func TestSelfHostSecondaryRules(t *testing.T) {
 		}
 	}
 	src := filepath.Join(dir, "x86.fern")
-	if err := os.WriteFile(src, []byte("@secondary\nfunction s(c: usize): void {}"+main), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte("@secondary\nfunction s(c: usize): () {}"+main), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	msg, err := cli.compileCmd("x86-64-kernel", filepath.Join(dir, "x86.elf"), src, "-ram", kernelX86RAM).CombinedOutput()
@@ -82,7 +82,7 @@ func TestSelfHostSecondaryFormatKeepsTheAttribute(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := exec.Command(h.cli, "-fmt", src).CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "@secondary\nfunction idle(context: usize): void {") {
+	if err != nil || !strings.Contains(string(out), "@secondary\nfunction idle(context: usize): () {") {
 		t.Errorf("-fmt: %v\n%s", err, out)
 	}
 }
@@ -95,7 +95,7 @@ const secondaryCountSrc = `import "./board";
 const ROUNDS: i64 = 200000;
 
 @secondary
-function count(shared: usize): void {
+function count(shared: usize): () {
   unsafe {
     let i = 0i64;
     while (i < ROUNDS) {

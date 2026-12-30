@@ -30,7 +30,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -72,7 +72,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -117,7 +117,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -159,7 +159,7 @@ pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: UriClass) release(e: jni.Env): void {
+pub function (c: UriClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -205,7 +205,7 @@ pub function audio_attributes_class(e: jni.Env): Result[AudioAttributesClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AudioAttributesClass) release(e: jni.Env): void {
+pub function (c: AudioAttributesClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -244,7 +244,7 @@ pub function audio_attributes_builder_class(e: jni.Env): Result[AudioAttributes_
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): void {
+pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -317,7 +317,7 @@ pub function playback_params_class(e: jni.Env): Result[PlaybackParamsClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PlaybackParamsClass) release(e: jni.Env): void {
+pub function (c: PlaybackParamsClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -371,7 +371,7 @@ pub function media_timestamp_class(e: jni.Env): Result[MediaTimestampClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaTimestampClass) release(e: jni.Env): void {
+pub function (c: MediaTimestampClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -424,7 +424,7 @@ pub function media_player_track_info_class(e: jni.Env): Result[MediaPlayer_Track
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaPlayer_TrackInfoClass) release(e: jni.Env): void {
+pub function (c: MediaPlayer_TrackInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -463,7 +463,7 @@ pub function media_player_on_prepared_listener_class(e: jni.Env): Result[MediaPl
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaPlayer_OnPreparedListenerClass) release(e: jni.Env): void {
+pub function (c: MediaPlayer_OnPreparedListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -493,7 +493,7 @@ pub function media_player_on_completion_listener_class(e: jni.Env): Result[Media
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaPlayer_OnCompletionListenerClass) release(e: jni.Env): void {
+pub function (c: MediaPlayer_OnCompletionListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -523,7 +523,7 @@ pub function media_player_on_error_listener_class(e: jni.Env): Result[MediaPlaye
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaPlayer_OnErrorListenerClass) release(e: jni.Env): void {
+pub function (c: MediaPlayer_OnErrorListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -553,7 +553,7 @@ pub function media_player_on_info_listener_class(e: jni.Env): Result[MediaPlayer
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaPlayer_OnInfoListenerClass) release(e: jni.Env): void {
+pub function (c: MediaPlayer_OnInfoListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -583,7 +583,7 @@ pub function media_player_on_seek_complete_listener_class(e: jni.Env): Result[Me
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaPlayer_OnSeekCompleteListenerClass) release(e: jni.Env): void {
+pub function (c: MediaPlayer_OnSeekCompleteListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -624,7 +624,7 @@ pub function surface_texture_class(e: jni.Env): Result[SurfaceTextureClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: SurfaceTextureClass) release(e: jni.Env): void {
+pub function (c: SurfaceTextureClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -648,7 +648,7 @@ pub function (c: SurfaceTextureClass) get_timestamp(e: jni.Env, self: SurfaceTex
 }
 
 // android.graphics.SurfaceTexture.getTransformMatrix([F)V
-pub function (c: SurfaceTextureClass) get_transform_matrix(e: jni.Env, self: SurfaceTexture, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: SurfaceTextureClass) get_transform_matrix(e: jni.Env, self: SurfaceTexture, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_get_transform_matrix, args);
@@ -658,7 +658,7 @@ pub function (c: SurfaceTextureClass) get_transform_matrix(e: jni.Env, self: Sur
 }
 
 // android.graphics.SurfaceTexture.release()V
-pub function (c: SurfaceTextureClass) release_(e: jni.Env, self: SurfaceTexture): Result[void, jni.JavaError] {
+pub function (c: SurfaceTextureClass) release_(e: jni.Env, self: SurfaceTexture): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
@@ -667,7 +667,7 @@ pub function (c: SurfaceTextureClass) release_(e: jni.Env, self: SurfaceTexture)
 }
 
 // android.graphics.SurfaceTexture.updateTexImage()V
-pub function (c: SurfaceTextureClass) update_tex_image(e: jni.Env, self: SurfaceTexture): Result[void, jni.JavaError] {
+pub function (c: SurfaceTextureClass) update_tex_image(e: jni.Env, self: SurfaceTexture): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_update_tex_image, args);
   jni.free_buffer(args);
@@ -706,7 +706,7 @@ pub function surface_class(e: jni.Env): Result[SurfaceClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: SurfaceClass) release(e: jni.Env): void {
+pub function (c: SurfaceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -721,7 +721,7 @@ pub function (c: SurfaceClass) new(e: jni.Env, a0: SurfaceTexture): Result[Surfa
 }
 
 // android.view.Surface.release()V
-pub function (c: SurfaceClass) release_(e: jni.Env, self: Surface): Result[void, jni.JavaError] {
+pub function (c: SurfaceClass) release_(e: jni.Env, self: Surface): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
@@ -816,7 +816,7 @@ pub function media_player_class(e: jni.Env): Result[MediaPlayerClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaPlayerClass) release(e: jni.Env): void {
+pub function (c: MediaPlayerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -912,7 +912,7 @@ pub function (c: MediaPlayerClass) is_playing(e: jni.Env, self: MediaPlayer): Re
 }
 
 // android.media.MediaPlayer.pause()V
-pub function (c: MediaPlayerClass) pause(e: jni.Env, self: MediaPlayer): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) pause(e: jni.Env, self: MediaPlayer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_pause, args);
   jni.free_buffer(args);
@@ -921,7 +921,7 @@ pub function (c: MediaPlayerClass) pause(e: jni.Env, self: MediaPlayer): Result[
 }
 
 // android.media.MediaPlayer.prepareAsync()V
-pub function (c: MediaPlayerClass) prepare_async(e: jni.Env, self: MediaPlayer): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) prepare_async(e: jni.Env, self: MediaPlayer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_prepare_async, args);
   jni.free_buffer(args);
@@ -930,7 +930,7 @@ pub function (c: MediaPlayerClass) prepare_async(e: jni.Env, self: MediaPlayer):
 }
 
 // android.media.MediaPlayer.release()V
-pub function (c: MediaPlayerClass) release_(e: jni.Env, self: MediaPlayer): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) release_(e: jni.Env, self: MediaPlayer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
@@ -939,7 +939,7 @@ pub function (c: MediaPlayerClass) release_(e: jni.Env, self: MediaPlayer): Resu
 }
 
 // android.media.MediaPlayer.reset()V
-pub function (c: MediaPlayerClass) reset(e: jni.Env, self: MediaPlayer): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) reset(e: jni.Env, self: MediaPlayer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_reset, args);
   jni.free_buffer(args);
@@ -948,7 +948,7 @@ pub function (c: MediaPlayerClass) reset(e: jni.Env, self: MediaPlayer): Result[
 }
 
 // android.media.MediaPlayer.seekTo(JI)V
-pub function (c: MediaPlayerClass) seek_to(e: jni.Env, self: MediaPlayer, a0: i64, a1: i32): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) seek_to(e: jni.Env, self: MediaPlayer, a0: i64, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_long(args, 0, a0);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -959,7 +959,7 @@ pub function (c: MediaPlayerClass) seek_to(e: jni.Env, self: MediaPlayer, a0: i6
 }
 
 // android.media.MediaPlayer.selectTrack(I)V
-pub function (c: MediaPlayerClass) select_track(e: jni.Env, self: MediaPlayer, a0: i32): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) select_track(e: jni.Env, self: MediaPlayer, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_select_track, args);
@@ -969,7 +969,7 @@ pub function (c: MediaPlayerClass) select_track(e: jni.Env, self: MediaPlayer, a
 }
 
 // android.media.MediaPlayer.setAudioAttributes(Landroid/media/AudioAttributes;)V
-pub function (c: MediaPlayerClass) set_audio_attributes(e: jni.Env, self: MediaPlayer, a0: AudioAttributes): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_audio_attributes(e: jni.Env, self: MediaPlayer, a0: AudioAttributes): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_audio_attributes, args);
@@ -979,7 +979,7 @@ pub function (c: MediaPlayerClass) set_audio_attributes(e: jni.Env, self: MediaP
 }
 
 // android.media.MediaPlayer.setDataSource(Landroid/content/Context;Landroid/net/Uri;)V
-pub function (c: MediaPlayerClass) set_data_source(e: jni.Env, self: MediaPlayer, a0: Context, a1: Uri): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_data_source(e: jni.Env, self: MediaPlayer, a0: Context, a1: Uri): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -990,7 +990,7 @@ pub function (c: MediaPlayerClass) set_data_source(e: jni.Env, self: MediaPlayer
 }
 
 // android.media.MediaPlayer.setNextMediaPlayer(Landroid/media/MediaPlayer;)V
-pub function (c: MediaPlayerClass) set_next_media_player(e: jni.Env, self: MediaPlayer, a0: MediaPlayer): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_next_media_player(e: jni.Env, self: MediaPlayer, a0: MediaPlayer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_next_media_player, args);
@@ -1000,7 +1000,7 @@ pub function (c: MediaPlayerClass) set_next_media_player(e: jni.Env, self: Media
 }
 
 // android.media.MediaPlayer.setOnCompletionListener(Landroid/media/MediaPlayer$OnCompletionListener;)V
-pub function (c: MediaPlayerClass) set_on_completion_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnCompletionListener): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_on_completion_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnCompletionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_on_completion_listener, args);
@@ -1010,7 +1010,7 @@ pub function (c: MediaPlayerClass) set_on_completion_listener(e: jni.Env, self: 
 }
 
 // android.media.MediaPlayer.setOnErrorListener(Landroid/media/MediaPlayer$OnErrorListener;)V
-pub function (c: MediaPlayerClass) set_on_error_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnErrorListener): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_on_error_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnErrorListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_on_error_listener, args);
@@ -1020,7 +1020,7 @@ pub function (c: MediaPlayerClass) set_on_error_listener(e: jni.Env, self: Media
 }
 
 // android.media.MediaPlayer.setOnInfoListener(Landroid/media/MediaPlayer$OnInfoListener;)V
-pub function (c: MediaPlayerClass) set_on_info_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnInfoListener): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_on_info_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnInfoListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_on_info_listener, args);
@@ -1030,7 +1030,7 @@ pub function (c: MediaPlayerClass) set_on_info_listener(e: jni.Env, self: MediaP
 }
 
 // android.media.MediaPlayer.setOnPreparedListener(Landroid/media/MediaPlayer$OnPreparedListener;)V
-pub function (c: MediaPlayerClass) set_on_prepared_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnPreparedListener): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_on_prepared_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnPreparedListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_on_prepared_listener, args);
@@ -1040,7 +1040,7 @@ pub function (c: MediaPlayerClass) set_on_prepared_listener(e: jni.Env, self: Me
 }
 
 // android.media.MediaPlayer.setOnSeekCompleteListener(Landroid/media/MediaPlayer$OnSeekCompleteListener;)V
-pub function (c: MediaPlayerClass) set_on_seek_complete_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnSeekCompleteListener): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_on_seek_complete_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnSeekCompleteListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_on_seek_complete_listener, args);
@@ -1050,7 +1050,7 @@ pub function (c: MediaPlayerClass) set_on_seek_complete_listener(e: jni.Env, sel
 }
 
 // android.media.MediaPlayer.setPlaybackParams(Landroid/media/PlaybackParams;)V
-pub function (c: MediaPlayerClass) set_playback_params(e: jni.Env, self: MediaPlayer, a0: PlaybackParams): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_playback_params(e: jni.Env, self: MediaPlayer, a0: PlaybackParams): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_playback_params, args);
@@ -1060,7 +1060,7 @@ pub function (c: MediaPlayerClass) set_playback_params(e: jni.Env, self: MediaPl
 }
 
 // android.media.MediaPlayer.setSurface(Landroid/view/Surface;)V
-pub function (c: MediaPlayerClass) set_surface(e: jni.Env, self: MediaPlayer, a0: Surface): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_surface(e: jni.Env, self: MediaPlayer, a0: Surface): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_surface, args);
@@ -1070,7 +1070,7 @@ pub function (c: MediaPlayerClass) set_surface(e: jni.Env, self: MediaPlayer, a0
 }
 
 // android.media.MediaPlayer.setVolume(FF)V
-pub function (c: MediaPlayerClass) set_volume(e: jni.Env, self: MediaPlayer, a0: f32, a1: f32): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) set_volume(e: jni.Env, self: MediaPlayer, a0: f32, a1: f32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_f32(args, 0, a0);
   jni.jvalue_set_f32(args, 1, a1);
@@ -1081,7 +1081,7 @@ pub function (c: MediaPlayerClass) set_volume(e: jni.Env, self: MediaPlayer, a0:
 }
 
 // android.media.MediaPlayer.start()V
-pub function (c: MediaPlayerClass) start(e: jni.Env, self: MediaPlayer): Result[void, jni.JavaError] {
+pub function (c: MediaPlayerClass) start(e: jni.Env, self: MediaPlayer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_start, args);
   jni.free_buffer(args);
@@ -1145,7 +1145,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.class_loader.release(e);
   c.class.release(e);

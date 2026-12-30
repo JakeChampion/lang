@@ -87,7 +87,7 @@ function unit_obj(ns: string, unit: ast.Module, cache: irtables.LowerResult[], a
   };
 }
 
-function write_cached(cf: string, ns: string, obj: wasm_objfile.UnitObj): void {
+function write_cached(cf: string, ns: string, obj: wasm_objfile.UnitObj): () {
   if (cf.len() == 0) {
     return;
   }

@@ -140,7 +140,7 @@ function measured(own s: session.Session, f: talk.Form, dir: string, shelf: stri
     let Some(c) = score.case_of(line) else {
       continue;
     };
-    let (after, got) = answer.to(s, form_for(f, c), [], question_of(f, shelf, c), (u: tools.Use): string => result_of(dir, shelf, c, u), (part: string): void => {});
+    let (after, got) = answer.to(s, form_for(f, c), [], question_of(f, shelf, c), (u: tools.Use): string => result_of(dir, shelf, c, u), (part: string): () => {});
     s = after;
     match (got) {
       Ok(told) => {

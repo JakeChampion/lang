@@ -29,7 +29,7 @@ function reference(input: [u8]): i32[] {
 // The device takes 1000 frames, and `heard` counts those with sound. A
 // frame of silence is a frame that the ring did not hold. `wrong` counts the
 // frames that differ from `want`.
-function take(want: [i32], heard: Cell[i32], wrong: Cell[i32]): void {
+function take(want: [i32], heard: Cell[i32], wrong: Cell[i32]): () {
   if (pull(1000) != 0) {
     wrong.set(wrong.get() + 1);
     return;
@@ -65,7 +65,7 @@ function plays_each_decoded_frame(input: [u8]): bool {
   let m = audio.buffered(44100, 2);
   let heard = cell_new(0);
   let wrong = cell_new(0);
-  let r = decoded.play(m, input, (): void => take(want, heard, wrong));
+  let r = decoded.play(m, input, (): () => take(want, heard, wrong));
   m.close();
   return r.started && r.line() == "blocks 25, wrote 44100 samples, played true" && wrong.get() == 0 && heard.get() == 22050 && measured(r);
 }
@@ -82,7 +82,7 @@ function measured(r: decoded.Report): bool {
 // A frame that does not decode ends the decode. The frames before it play.
 function stops_at_a_truncated_frame(input: [u8]): bool {
   let m = audio.buffered(44100, 2);
-  let r = decoded.play(m, input[0:input.len() - 1], (): void => { let _ = pull(1000); });
+  let r = decoded.play(m, input[0:input.len() - 1], (): () => { let _ = pull(1000); });
   m.close();
   return r.line() == "blocks 24, wrote 42336 samples, played true" && r.decode.count == 24;
 }
@@ -92,13 +92,13 @@ function stops_at_a_truncated_frame(input: [u8]): bool {
 function reports_a_stalled_device(input: [u8]): bool {
   let m = audio.buffered(44100, 2);
   let pauses = cell_new(0);
-  let r = decoded.play(m, input, (): void => pauses.set(pauses.get() + 1));
+  let r = decoded.play(m, input, (): () => pauses.set(pauses.get() + 1));
   m.close();
   return !r.played && r.blocks < 25 && pauses.get() == decoded.PAUSES && r.callbacks.calls == 0i64 && r.callbacks.largest_gap_ns == -1i64;
 }
 
 function reports_a_stream_that_did_not_open(input: [u8]): bool {
-  let r = decoded.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, input, (): void => {});
+  let r = decoded.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, input, (): () => {});
   return !r.started && r.blocks == 0 && r.decode.count == 0 && r.decode.rank(500) == 0i64;
 }
 

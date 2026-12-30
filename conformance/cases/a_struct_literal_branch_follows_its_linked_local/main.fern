@@ -2,7 +2,7 @@ struct P[T] {
   x: T,
 }
 
-function main(): void {
+function main(): () {
   let c = true;
   let o = Some(1);
   let p = P { x: 5 };

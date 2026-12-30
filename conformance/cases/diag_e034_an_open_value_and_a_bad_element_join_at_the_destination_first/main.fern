@@ -39,6 +39,6 @@ function each(): i32 {
   return 0;
 }
 
-function main(): void {
+function main(): () {
   print(anchored() + open_anchor() + settled() + closed() + each());
 }

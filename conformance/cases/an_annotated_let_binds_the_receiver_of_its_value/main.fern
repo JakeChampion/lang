@@ -22,7 +22,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let x: u8 = of2([200]).first();
   let y: u8 = id(of2([7]).first());
   let e: u8[] = of2([]).all();

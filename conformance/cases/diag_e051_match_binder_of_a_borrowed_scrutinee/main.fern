@@ -1,6 +1,6 @@
 struct St { xs: i32[] }
 
-function (own s: St) close(): void {}
+function (own s: St) close(): () {}
 
 enum Box { Full(St), Empty }
 

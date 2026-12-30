@@ -1,4 +1,4 @@
-function __fern_pp_names(base: usize, out: usize, buf: usize, im: usize, size: usize): void {
+function __fern_pp_names(base: usize, out: usize, buf: usize, im: usize, size: usize): () {
   let count: usize = __load_i64(base) as usize;
   let i: usize = 0;
   while (i < count) {

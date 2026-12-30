@@ -294,7 +294,7 @@ pub function serve_folder(place: store.Place, top: string, token: string, port: 
 
 // Ends the server that listens on `port` with the token `token`, when
 // there is one.
-pub function stop(port: i32, token: string): void {
+pub function stop(port: i32, token: string): () {
   if (port <= 0) {
     return;
   }

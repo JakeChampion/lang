@@ -201,7 +201,7 @@ pub function buffer_size(): i64 {
 
 // -execdir refuses a PATH with a relative directory in it, since the
 // command would then come from the directory of the file.
-pub function check_path_for_execdir(name: string): void {
+pub function check_path_for_execdir(name: string): () {
   let path = "";
   match (env("PATH")) {
     Some(v) => {
@@ -322,7 +322,7 @@ pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[])
 // xargs --open-tty in the child. When the terminal does not open, GNU
 // xargs reports it from the child and then fails an assertion there, so
 // the child dies of SIGABRT.
-function reopen_tty(): void {
+function reopen_tty(): () {
   match (open_reader("/dev/tty")) {
     Ok(tty) => {
       tty.dup_onto(0);
@@ -349,7 +349,7 @@ pub function without_var(envp: string[], name: string): string[] {
   return out;
 }
 
-function child(argv: string[], dir: string, stdin_mode: i32, envp: string[], ew: Writer): void {
+function child(argv: string[], dir: string, stdin_mode: i32, envp: string[], ew: Writer): () {
   if (stdin_mode == STDIN_CLOSE) {
     let rd = stdin();
     rd.close();

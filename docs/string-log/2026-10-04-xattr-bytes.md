@@ -11,8 +11,8 @@ The raw siblings preserve every byte:
 | --- | --- |
 | `getxattr_bytes(path, name)` | `Result[u8[], IoError]`, following the final symlink |
 | `lgetxattr_bytes(path, name)` | `Result[u8[], IoError]`, inspecting the link itself |
-| `setxattr_bytes(path, name, value)` | `Result[void, IoError]`, following the final symlink |
-| `lsetxattr_bytes(path, name, value)` | `Result[void, IoError]`, setting the link itself |
+| `setxattr_bytes(path, name, value)` | `Result[(), IoError]`, following the final symlink |
+| `lsetxattr_bytes(path, name, value)` | `Result[(), IoError]`, setting the link itself |
 
 Raw getters return owned arrays. Raw setters borrow `u8[]` values; their
 public parameter is an array, not a byte view. Existing text setters remain

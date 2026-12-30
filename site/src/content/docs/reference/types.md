@@ -12,7 +12,7 @@ sidebar:
 | Integers   | `i16` `i32` `i64` `u8` `u16` `u32` `u64` `usize`      |
 | Floats     | `f32` `f64`                                          |
 | Text       | `string` (owned UTF-8), `str` (a borrowed string slice), `char` (a Unicode scalar value) |
-| Other      | `bool` `void` (its value is `()`)                 |
+| Other      | `bool` `()` (its value is `()`)                 |
 | Composite  | `T[]` (array), `[T]` (slice), `(T, U, ...)` (tuple), `Map[K, V]`, `Cell[T]` |
 | Function   | `(T1, T2) => R`                                      |
 | Trait object | `dyn Trait` — see [Traits](../traits/#runtime-dispatch--dyn-trait) |
@@ -232,21 +232,21 @@ with `let (a, b) = t;`. The empty tuple `()` is the unit value, below.
 
 ## The unit type
 
-`void` is the type of "no interesting value", and `()` is its sole
+`()` is the type of "no interesting value", and `()` is its sole
 value — the **unit value**. Write `()` when a generic needs a type
 argument but there is nothing to carry:
 
 ```fern
-function ensure_readable(path: string): Result[void, IoError] {
+function ensure_readable(path: string): Result[(), IoError] {
     read_file(path)?;   // the contents don't matter, only that it worked
     return Ok(());
 }
 ```
 
-The type is written `void` and its one value `()`: `()` in type
-position is refused with a diagnostic naming `void`.
+The type is written `()` and its one value `()`: `()` in type
+position is refused with a diagnostic naming `()`.
 
-A void-returning *call* is not a value: `Ok(log_it())` is an error, not
+A *call* that returns nothing is not a value: `Ok(log_it())` is an error, not
 a unit value (`fern -explain E072`). Call it as a statement, then return
 `Ok(())`.
 
@@ -391,7 +391,7 @@ import "std/i32";
 
 function main(): i32 {
     let hits: Cell[i32] = cell_new(0);
-    let record = (): void => { hits.set(hits.get() + 1); };
+    let record = (): () => { hits.set(hits.get() + 1); };
     record();
     record();
     print(hits.get().to_string());   // 2
@@ -408,7 +408,7 @@ import "core/map";
 
 function main(): i32 {
     let hits: Cell[Map[string, i32]] = cell_new(map_new(8));
-    let record = (path: string): void => {
+    let record = (path: string): () => {
         let m: Map[string, i32] = hits.get();
         hits.set(m.insert(path, m.get_or(path, 0) + 1));
     };

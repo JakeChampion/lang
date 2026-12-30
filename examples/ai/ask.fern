@@ -116,7 +116,7 @@ function digest(path: string): Result[string, string] {
 }
 
 // Each file that `sums` names must be in `dir` with its sum.
-function verified(dir: string, sums: string): Result[void, string] {
+function verified(dir: string, sums: string): Result[(), string] {
   for line in sums.split("\n") {
     if (line == "") {
       continue;
@@ -167,7 +167,7 @@ function rate(count: i32, ms: i64): string {
   return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string();
 }
 
-function show(text: string): void {
+function show(text: string): () {
   let _ = stdout().write(text);
 }
 
@@ -306,7 +306,7 @@ function stats(load: i64, prompt: i32, prompt_ms: i64, first: i64, answer: i32, 
 }
 
 // The answer to a question about the picture file at `path`.
-function run_picture(a: cli.CliArgs, dir: string, path: string, question: string, limit: i32): Result[void, string] {
+function run_picture(a: cli.CliArgs, dir: string, path: string, question: string, limit: i32): Result[(), string] {
   let options = options_of(a)?;
   verified(dir, sums_of(a)?)?;
   let t0 = clock.monotonic_nanos();
@@ -337,7 +337,7 @@ function run_picture(a: cli.CliArgs, dir: string, path: string, question: string
   return Ok(());
 }
 
-function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[void, string] {
+function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[(), string] {
   if let Some(path) = a.value("picture") {
     return run_picture(a, dir, path, question, limit);
   }

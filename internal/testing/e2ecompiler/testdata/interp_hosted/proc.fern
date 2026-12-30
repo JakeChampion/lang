@@ -82,7 +82,7 @@ function main(): i32 {
   }
 }
 
-function opt_print(r: Result[void, IoError]): void {
+function opt_print(r: Result[(), IoError]): () {
   match (r) {
     Ok(_) => { print("write: ok"); },
     Err(e) => { print("write: " + kind(e)); }

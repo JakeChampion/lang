@@ -195,7 +195,7 @@ function two(a: Option[i32], b: Option[string]): string {
 }
 function each(xs: Option[i32][]): i32 {
   let total = 0;
-  let add = (o: Option[i32]): void => {
+  let add = (o: Option[i32]): () => {
     let Some(v) = o else {
       return;
     };

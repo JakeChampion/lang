@@ -216,7 +216,7 @@ function test_strings(): test.TestOutcome {
 function test_for_each(): test.TestOutcome {
   let v = pvec.from_array([3, 1, 2]);
   let seen = 0;
-  function visit(x: i32): void {
+  function visit(x: i32): () {
     seen = seen * 10 + x;
   }
   v.for_each(visit);

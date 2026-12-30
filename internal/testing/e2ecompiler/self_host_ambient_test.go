@@ -44,7 +44,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "through a helper",
 			src: `import "std/http";
 import "std/platform";
-function helper(): void { eprint("hit"); }
+function helper(): () { eprint("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     helper();` + tail,
 			want: []string{"4:1 handle eprint log"},
@@ -72,7 +72,7 @@ function route(bag: platform.Platform, req: HttpRequest): HttpResponse {
 			name: "through the bag",
 			src: `import "std/http";
 import "std/platform";
-function helper(plat: platform.Platform): void { plat.log("hit"); }
+function helper(plat: platform.Platform): () { plat.log("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     helper(plat);
     let a: i64 = plat.now().sec;` + tail,
@@ -142,10 +142,10 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "a std local named like an entry function",
 			src: `import "std/http";
 import "std/platform";
-function mid(): void { eprint("hit"); }
+function mid(): () { eprint("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let h: HttpResponse = http.ok("");
-    h.headers.set("X-Mode", "Plain");` + tail + `function run(): void { mid(); }
+    h.headers.set("X-Mode", "Plain");` + tail + `function run(): () { mid(); }
 `,
 			want: nil,
 		},
@@ -153,9 +153,9 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "a nested function named like a function",
 			src: `import "std/http";
 import "std/platform";
-function noisy(): void { eprint("hit"); }
+function noisy(): () { eprint("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    function noisy(): void {}
+    function noisy(): () {}
     noisy();` + tail,
 			want: nil,
 		},
@@ -164,7 +164,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			src: `import "std/http";
 import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    function helper(): void { eprint("hit"); }
+    function helper(): () { eprint("hit"); }
     helper();` + tail,
 			want: []string{"3:1 handle eprint log"},
 		},
@@ -172,7 +172,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "a free function spelled like a bag method",
 			src: `import "std/http";
 import "std/platform";
-function log(msg: string): void { eprint(msg); }
+function log(msg: string): () { eprint(msg); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     plat.log("hit");` + tail,
 			want: nil,
@@ -182,7 +182,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			src: `import "std/http";
 import "std/platform";
 struct Sink { n: i32 }
-function (s: Sink) log(msg: string): void { eprint(msg); }
+function (s: Sink) log(msg: string): () { eprint(msg); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     plat.log("hit");` + tail,
 			want: nil,
@@ -192,7 +192,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			src: `import "std/http";
 import "std/platform";
 struct Sink { n: i32 }
-function (s: Sink) log(msg: string): void { eprint(msg); }
+function (s: Sink) log(msg: string): () { eprint(msg); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let s: Sink = Sink { n: 1 };
     s.log("hit");` + tail,
@@ -202,7 +202,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "an array receiver method reached on a typed receiver",
 			src: `import "std/http";
 import "std/platform";
-function (arr: i32[]) noisy(): void { eprint("hit"); }
+function (arr: i32[]) noisy(): () { eprint("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let xs: i32[] = [1];
     xs.noisy();` + tail,
@@ -213,7 +213,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			src: `import "std/http";
 import "std/platform";
 struct Logger { n: i32 }
-function (l: Logger) log(m: string): void { eprint(m); }
+function (l: Logger) log(m: string): () { eprint(m); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     plat.log("hit");` + tail,
 			want: nil,

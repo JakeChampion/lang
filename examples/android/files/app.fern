@@ -28,7 +28,7 @@ import "./prefs";
 import "./store";
 import "./vault";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -38,12 +38,12 @@ function app_main_entry(): usize;
 // The content provider that lets another app read one file. Android makes
 // it when the process starts, and calls it on a thread of its own.
 @jni("dev.fern.files.VideoListener implements android.media.MediaPlayer$OnPreparedListener, android.media.MediaPlayer$OnCompletionListener, android.media.MediaPlayer$OnErrorListener, android.media.MediaPlayer$OnInfoListener, android.media.MediaPlayer$OnSeekCompleteListener", "void onPrepared(android.media.MediaPlayer)")
-pub function video_prepared(env: jni.Env, listener: usize, media: usize): void {
+pub function video_prepared(env: jni.Env, listener: usize, media: usize): () {
   player.prepared(env, listener, media);
 }
 
 @jni("dev.fern.files.VideoListener", "void onCompletion(android.media.MediaPlayer)")
-pub function video_completed(env: jni.Env, listener: usize, media: usize): void {
+pub function video_completed(env: jni.Env, listener: usize, media: usize): () {
   player.completed(env, listener, media);
 }
 
@@ -58,7 +58,7 @@ pub function video_info(env: jni.Env, listener: usize, media: usize, what: i32, 
 }
 
 @jni("dev.fern.files.VideoListener", "void onSeekComplete(android.media.MediaPlayer)")
-pub function video_seeked(env: jni.Env, listener: usize, media: usize): void {
+pub function video_seeked(env: jni.Env, listener: usize, media: usize): () {
   player.seeked(env, listener, media);
 }
 
@@ -129,14 +129,14 @@ pub function shared_update(env: jni.Env, thiz: usize, uri: usize, change: usize,
 // The activity of the app. Android gives an intent to an activity that
 // runs with this call.
 @jni("dev.fern.files.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
   intents.arrived(env, thiz, intent);
 }
 
 // The receiver that installs the parts of a bundle. Android calls it on
 // the thread that `installer.start` gives it.
 @jni("dev.fern.files.Installer extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
-pub function installer_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): void {
+pub function installer_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
   installer.received(env, context, intent);
 }
 
@@ -213,7 +213,7 @@ pub function documents_make(env: jni.Env, thiz: usize, parent: usize, kind: usiz
 }
 
 @jni("dev.fern.files.Documents", "void deleteDocument(java.lang.String)")
-pub function documents_delete(env: jni.Env, thiz: usize, id: usize): void {
+pub function documents_delete(env: jni.Env, thiz: usize, id: usize): () {
   docs.delete(env, thiz, id);
 }
 
@@ -221,7 +221,7 @@ pub function documents_delete(env: jni.Env, thiz: usize, id: usize): void {
 // sends the file. It is a java.util.Properties, which keeps the record of
 // the upload.
 @jni("dev.fern.files.Upload extends java.util.Properties implements android.os.ParcelFileDescriptor$OnCloseListener", "void onClose(java.io.IOException)")
-pub function upload_closed(env: jni.Env, thiz: usize, failure: usize): void {
+pub function upload_closed(env: jni.Env, thiz: usize, failure: usize): () {
   docs.closed(env, thiz, failure);
 }
 
@@ -337,7 +337,7 @@ function app_main(ctx: usize): usize {
     pdf: (path: string, at: i32, wide: i32, password: string): files.Paper => paper(ctx, path, at, wide, password),
   };
   let dp = (n: i32): i32 => n * android.density(ctx) / 160;
-  let under = (own p: painter.Painter): (painter.Painter, Option[(gl.Canvas) => void]) => video.under(ctx, show, p, dp(files.FILM_TOP_DP), dp(files.FILM_BOTTOM_DP));
+  let under = (own p: painter.Painter): (painter.Painter, Option[(gl.Canvas) => ()]) => video.under(ctx, show, p, dp(files.FILM_TOP_DP), dp(files.FILM_BOTTOM_DP));
   let listed = shortcuts.set(ctx, files.SHORTCUTS.map((s: (string, string)): shortcuts.Shortcut => shortcuts.Shortcut { id: s.0, label: s.1, action: open.SHORTCUT + s.0 }));
   let last = app.run_over(ctx, files.start(roots(), has_access(ctx), vault.load(dir, android.env(ctx)), cache, prefs.load(dir)), files.program(platform), under);
   return 0 as usize;

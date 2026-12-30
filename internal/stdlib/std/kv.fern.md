@@ -264,7 +264,7 @@ pub function open(path: string): Result[Store, KvError] {
   };
 }
 
-function write_synced(path: string, text: string): Result[void, IoError] {
+function write_synced(path: string, text: string): Result[(), IoError] {
   let w = open_writer(path)?;
   match (w.write(text)) {
     Ok(_) => {},
@@ -285,7 +285,7 @@ function write_synced(path: string, text: string): Result[void, IoError] {
 
 // Writes the file of `s`. The file has the old contents or the new
 // contents at each time.
-pub function (s: Store) save(): Result[void, KvError] {
+pub function (s: Store) save(): Result[(), KvError] {
   let tmp = s.path + ".tmp";
   match (write_synced(tmp, s.encode())) {
     Ok(_) => {},

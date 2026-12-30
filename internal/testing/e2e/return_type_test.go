@@ -17,7 +17,7 @@ func TestDeclaredReturnTypes(t *testing.T) {
 		{"option-some", `function find(n: i32): Option[i32] { if (n > 0) { return Some(n); } return None; } function main(): i32 { match (find(5)) { Some(v) => { return v; }, None => { return 0; } } return 9; }`, 5},
 		{"option-none", `function find(n: i32): Option[i32] { if (n > 0) { return Some(n); } return None; } function main(): i32 { match (find(-1)) { Some(v) => { return v; }, None => { return 8; } } return 9; }`, 8},
 		{"nested-call", `function twice(n: i32): i32 { return n + n; } function main(): i32 { return twice(twice(10)) + 2; }`, 42},
-		{"void-fn", `function bump(n: i32): void { let x: i32 = n + 1; } function main(): i32 { bump(1); return 42; }`, 42},
+		{"void-fn", `function bump(n: i32): () { let x: i32 = n + 1; } function main(): i32 { bump(1); return 42; }`, 42},
 	}
 	for _, c := range cases {
 		c := c

@@ -9,7 +9,7 @@ struct Reference { low: i64, high: i64, index: i32, rounded: i64 }
 
 struct WordReference { number: i64, low: i64, high: i64 }
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     eprint("wide large-push arithmetic controls failed: " + group);
     exit(180);
@@ -102,7 +102,7 @@ function references(): Reference[] {
   ];
 }
 
-function partitions(): void {
+function partitions(): () {
   let actual = ranges.intervals();
   let expected = references();
   let bins = ranges.capacities();
@@ -139,7 +139,7 @@ function word_references(): WordReference[] {
   ];
 }
 
-function words(): void {
+function words(): () {
   let r = ranges.Interval { low: 0, high: 0 };
   for row in word_references() {
     let v = value.number(r, row.number);
@@ -159,7 +159,7 @@ function words(): void {
   require(!value.valid(r, value.zero32(r, value.original(r))) && !value.valid(r, value.high32(r, value.original(r))), "word crossing remains unknown");
 }
 
-function arithmetic(): void {
+function arithmetic(): () {
   let r = ranges.Interval { low: 3758096385, high: 4294967295 };
   let v = value.original(r);
   let sum = value.add(r, v, 536870911 as i64);
@@ -237,7 +237,7 @@ function value_operation(op: i32): bool {
   return op == 3 || op == 4 || op == 6 || op == 7 || op == 8 || op == 9 || op == 10 || op == 13;
 }
 
-function reference_case(row: reference.Case): void {
+function reference_case(row: reference.Case): () {
   let r = ranges.Interval { low: row.low, high: row.high };
   let v = value.Value { factor: row.factor, offset: row.offset, residue: 0 };
   let other = value.Value { factor: row.other_factor, offset: row.other_offset, residue: 0 };
@@ -254,7 +254,7 @@ function reference_case(row: reference.Case): void {
   }
 }
 
-function reference_cases(): void {
+function reference_cases(): () {
   let rows = reference.rows();
   require(rows.len() == reference.count() && rows.len() == 4474, "fixed independent reference coverage");
   let next = 0;

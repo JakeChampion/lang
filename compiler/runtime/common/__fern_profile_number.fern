@@ -1,4 +1,4 @@
-function __fern_profile_number(buf: usize, n: usize): void {
+function __fern_profile_number(buf: usize, n: usize): () {
   let i: i32 = 31;
   while (true) {
     __raw_store8(buf, i, (n % 10) as i32 + 48);

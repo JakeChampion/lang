@@ -12,7 +12,7 @@ import "./control";
 import "./stopwatch";
 import "std/clock";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -30,7 +30,7 @@ function read_text(path: string): string {
   return "";
 }
 
-function write_text(path: string, text: string): void {
+function write_text(path: string, text: string): () {
   let written = write_file(path, text);
 }
 
@@ -49,7 +49,7 @@ function open_tone(usage: i32): (usize, i32) {
   return (tone.ptr, tone.rate);
 }
 
-function play_tone(ptr: usize, rate: i32): void {
+function play_tone(ptr: usize, rate: i32): () {
   let tone = audio.Stream { ptr: ptr, rate: rate };
   if (tone.start()) {
     let wrote = tone.write(stopwatch.beep_samples(rate), stopwatch.BEEP_MS * 2);
@@ -57,7 +57,7 @@ function play_tone(ptr: usize, rate: i32): void {
   }
 }
 
-function close_tone(ptr: usize): void {
+function close_tone(ptr: usize): () {
   let tone = audio.Stream { ptr: ptr, rate: 0 };
   tone.stop();
   tone.close();
@@ -69,17 +69,17 @@ function device(ctx: usize): control.Device {
     wall_ms: (): i64 => clock.unix_millis(),
     utc_offset_ms: (unix_ms: i64): i32 => android.utc_offset_ms(ctx, unix_ms),
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): void => write_text(path, text),
+    write: (path: string, text: string): () => write_text(path, text),
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
-    post: (f: draw.Frame): void => android.post(f),
-    immersive: (on: bool): void => android.immersive(ctx, on),
-    keep_screen_on: (on: bool): void => android.keep_screen_on(ctx, on),
-    volume_stream: (stream: i32): void => android.volume_stream(ctx, stream),
-    finish: (): void => android.finish(ctx),
+    post: (f: draw.Frame): () => android.post(f),
+    immersive: (on: bool): () => android.immersive(ctx, on),
+    keep_screen_on: (on: bool): () => android.keep_screen_on(ctx, on),
+    volume_stream: (stream: i32): () => android.volume_stream(ctx, stream),
+    finish: (): () => android.finish(ctx),
     open_tone: (usage: i32): (usize, i32) => open_tone(usage),
-    play_tone: (ptr: usize, rate: i32): void => play_tone(ptr, rate),
-    close_tone: (ptr: usize): void => close_tone(ptr),
+    play_tone: (ptr: usize, rate: i32): () => play_tone(ptr, rate),
+    close_tone: (ptr: usize): () => close_tone(ptr),
     random: (): i32 => rand.next_i32() & 2147483647,
   };
 }

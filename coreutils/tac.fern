@@ -37,7 +37,7 @@ function write_size(): i32 {
   return 8192;
 }
 
-function write_out(o: Out, data: u8[]): void {
+function write_out(o: Out, data: u8[]): () {
   if (data.len() == 0) {
     return;
   }

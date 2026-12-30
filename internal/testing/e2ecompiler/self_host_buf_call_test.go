@@ -9,8 +9,8 @@ import (
 )
 
 const bufCallProg = `@noinline function swap(x: i32, h: usize, s: string): i32 { buf_push(h, s); return x; }
-@noinline function four(h: usize, s: string, a: i32, b: i32): void { buf_push_range(h, s, a, b); }
-@noinline function one(h: usize, c: i32): void { buf_push_byte(h, c); }
+@noinline function four(h: usize, s: string, a: i32, b: i32): () { buf_push_range(h, s, a, b); }
+@noinline function one(h: usize, c: i32): () { buf_push_byte(h, c); }
 function main(): i32 {
     let h: usize = buf_new(4);
     let k: i32 = swap(7, h, "ab" + "");

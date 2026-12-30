@@ -32,7 +32,7 @@ function frame(): draw.Frame {
   }
 }
 
-function free_frame(own f: draw.Frame): void {
+function free_frame(own f: draw.Frame): () {
   unsafe {
     __free(f.bits, f.stride * f.height * 4);
   }
@@ -66,7 +66,7 @@ function text(l: Log, path: string): string {
   return unsafe { string_from_bytes_unchecked(file(l, path)) };
 }
 
-function put(l: Log, path: string, bytes: u8[]): void {
+function put(l: Log, path: string, bytes: u8[]): () {
   let paths = l.paths.get();
   for k in 0..paths.len() {
     if (paths[k] == path) {
@@ -78,7 +78,7 @@ function put(l: Log, path: string, bytes: u8[]): void {
   l.files.set(l.files.get().append(bytes));
 }
 
-function take(l: Log, path: string): void {
+function take(l: Log, path: string): () {
   let paths: string[] = [];
   let files: u8[][] = [];
   for k in 0..l.paths.get().len() {
@@ -107,29 +107,29 @@ function asked_for(l: Log, url: string): i64 {
 function fake(f: draw.Frame, l: Log): control.Device {
   return control.Device {
     read: (path: string): string => text(l, path),
-    write: (path: string, t: string): void => put(l, path, bytes_of(t)),
+    write: (path: string, t: string): () => put(l, path, bytes_of(t)),
     read_bytes: (path: string): u8[] => file(l, path),
-    write_bytes: (path: string, bytes: u8[]): void => put(l, path, bytes),
-    remove: (path: string): void => take(l, path),
+    write_bytes: (path: string, bytes: u8[]): () => put(l, path, bytes),
+    remove: (path: string): () => take(l, path),
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
-    post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
-    immersive: (on: bool): void => {},
-    keep_screen_on: (on: bool): void => l.on.set(on),
-    finish: (): void => l.closed.set(true),
-    request_frame: (): void => l.asked.set(l.asked.get() + 1),
+    post: (g: draw.Frame): () => l.posted.set(l.posted.get() + 1),
+    immersive: (on: bool): () => {},
+    keep_screen_on: (on: bool): () => l.on.set(on),
+    finish: (): () => l.closed.set(true),
+    request_frame: (): () => l.asked.set(l.asked.get() + 1),
     rate: (): i32 => 48000,
-    sound: (frames: i32[]): void => l.sounds.set(l.sounds.get() + 1),
-    quiet: (): void => l.quiet.set(l.quiet.get() + 1),
+    sound: (frames: i32[]): () => l.sounds.set(l.sounds.get() + 1),
+    quiet: (): () => l.quiet.set(l.quiet.get() + 1),
     touches: (action: i32): f32[] => l.fingers.get(),
-    pick: (): void => l.picks.set(l.picks.get() + 1),
+    pick: (): () => l.picks.set(l.picks.get() + 1),
     wall: (): i64 => l.wall.get(),
     zone: (): i32 => 3600,
     waiting: (): i32 => l.waiting.get(),
     fetch: (url: string, name: string, title: string): i64 => asked_for(l, url),
     progress: (id: i64): download.Progress => l.far.get(),
     fetched: (name: string): u8[] => l.came.get(),
-    forget: (id: i64): void => l.gone.set(l.gone.get() + 1),
+    forget: (id: i64): () => l.gone.set(l.gone.get() + 1),
   };
 }
 
@@ -172,7 +172,7 @@ function back(s: control.App): control.App {
   return at(at(s, android.Key(4, 0)), android.Key(4, 1));
 }
 
-function save(f: draw.Frame, name: string): void {
+function save(f: draw.Frame, name: string): () {
   if let Some(dir) = env("GB_CONTROL_PNG") {
     let saved = testkit.save_png(f, dir + "/" + name + ".png");
   }
@@ -203,7 +203,7 @@ function shade(s: control.App, x: i32, y: i32): i32 {
   return -1;
 }
 
-function free_machine(s: control.App): void {
+function free_machine(s: control.App): () {
   if let Some(m) = s.machine {
     console.release(m);
   }
@@ -581,7 +581,7 @@ function tap_cross(s: control.App, k: i32): control.App {
 }
 
 // The files of the ROMs A, B and C, with the saves of A and B.
-function put_roms(l: Log): void {
+function put_roms(l: Log): () {
   put(l, "/data/library", bytes_of("A\nB\nC\n"));
   for path in ["/data/A.gb", "/data/A.sav", "/data/A.state", "/data/B.gb", "/data/B.sav", "/data/C.gb"] {
     put(l, path, if (path.ends_with(".gb")) { saving_rom() } else { [1u8] });
@@ -643,7 +643,7 @@ function in_free(f: draw.Frame, l: Log): control.App {
   return tap_on(shown(f, l), ui.free_button(W, H));
 }
 
-function far(l: Log, status: i32, done: i64, total: i64): void {
+function far(l: Log, status: i32, done: i64, total: i64): () {
   l.far.set(download.Progress { status: status, done: done, total: total });
 }
 

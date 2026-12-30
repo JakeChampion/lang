@@ -36,7 +36,7 @@ function through_u8x16(a: u8x16, b: u8x16): u8x16 {
   return __u8x16_select(a, b, __u8x16_lt(a, b));
 }
 
-function run_u8x16(): void {
+function run_u8x16(): () {
   let a = __u8x16_of(1 as u8, 2 as u8, 3 as u8, 250 as u8, 255 as u8, 0 as u8, 7 as u8, 100 as u8, 9 as u8, 10 as u8, 11 as u8, 12 as u8, 13 as u8, 14 as u8, 15 as u8, 16 as u8);
   let b = __u8x16_of(5 as u8, 5 as u8, 5 as u8, 10 as u8, 1 as u8, 1 as u8, 255 as u8, 255 as u8, 2 as u8, 2 as u8, 2 as u8, 2 as u8, 3 as u8, 3 as u8, 3 as u8, 3 as u8);
   print("u8x16 add" + bytes_u8x16(a + b));
@@ -67,7 +67,7 @@ function through_i8x16(a: i8x16, b: i8x16): i8x16 {
   return __i8x16_select(a, b, __i8x16_lt(a, b));
 }
 
-function run_i8x16(): void {
+function run_i8x16(): () {
   let a = __i8x16_of(1, -2, 3, -4, 127, -128, 7, -100, 9, -10, 11, -12, 13, -14, 15, -16);
   let b = __i8x16_of(5, 5, -5, -5, 1, -1, 127, 127, 2, 2, -2, -2, 3, 3, -3, -3);
   print("i8x16 add" + bytes_i8x16(a + b));
@@ -99,7 +99,7 @@ function through_u16x8(a: u16x8, b: u16x8): u16x8 {
   return __u16x8_select(a, b, __u16x8_lt(a, b));
 }
 
-function run_u16x8(): void {
+function run_u16x8(): () {
   let a = __u16x8_of(1, 2, 3, 65530, 65535, 0, 7, 100);
   let b = __u16x8_of(5, 5, 5, 10, 1, 1, 65535, 65535);
   print("u16x8 add" + bytes_u16x8(a + b));
@@ -131,7 +131,7 @@ function through_i16x8(a: i16x8, b: i16x8): i16x8 {
   return __i16x8_select(a, b, __i16x8_lt(a, b));
 }
 
-function run_i16x8(): void {
+function run_i16x8(): () {
   let a = __i16x8_of(1, -2, 3, -4, 32767, -32768, 7, -100);
   let b = __i16x8_of(5, 5, -5, -5, 1, -1, 32767, 32767);
   print("i16x8 add" + bytes_i16x8(a + b));
@@ -164,7 +164,7 @@ function through_u32x4(a: u32x4, b: u32x4): u32x4 {
   return __u32x4_select(a, b, __u32x4_lt(a, b));
 }
 
-function run_u32x4(): void {
+function run_u32x4(): () {
   let a = __u32x4_of(1 as u32, 2 as u32, 3 as u32, 4294967290 as u32);
   let b = __u32x4_of(5 as u32, 5 as u32, 5 as u32, 10 as u32);
   print("u32x4 add" + bytes_u32x4(a + b));
@@ -193,7 +193,7 @@ function through_i32x4(a: i32x4, b: i32x4): i32x4 {
   return __i32x4_select(a, b, __i32x4_lt(a, b));
 }
 
-function run_i32x4(): void {
+function run_i32x4(): () {
   let a = __i32x4_of(1, -2, 3, -4);
   let b = __i32x4_of(5, 5, -5, -5);
   print("i32x4 add" + bytes_i32x4(a + b));

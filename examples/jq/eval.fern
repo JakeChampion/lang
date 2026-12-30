@@ -1581,7 +1581,7 @@ function halt_with(v: json.JsonValue, code: json.JsonValue, silent: bool, own st
   return St { ...st, sig: HALT, code: number.value(t) as i32 };
 }
 
-function eprint_raw(s: string): void {
+function eprint_raw(s: string): () {
   let _ = stderr().write(s);
 }
 

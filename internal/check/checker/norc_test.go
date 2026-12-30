@@ -22,7 +22,7 @@ function joined(n: i32): i32 {
   return a + b as i32;
 }
 @norc
-function put(b: i32): void {
+function put(b: i32): () {
   unsafe {
     while ((__mmio_load32(UART + 24) & 32) != 0) {
     }
@@ -119,9 +119,9 @@ function c_write(fd: i32, data: usize, len: usize): i64;
 @import("libc.so.6", "sqrt")
 function c_sqrt(x: f64): f64;
 @import("libc.so.6", "seven")
-function c_seven(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize): void;
+function c_seven(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize): ();
 @norc
-function work(at: usize): void {
+function work(at: usize): () {
   `
 	const tail = `
 }
@@ -277,15 +277,15 @@ func TestNoRCRefusesNonScalarReads(t *testing.T) {
 
 func TestEarlyHookRules(t *testing.T) {
 	const main = "\nfunction main(): i32 { return 0; }\n"
-	ok := "@early\nfunction setup(): void {\n  unsafe { __sysreg_write(\"tpidr_el1\", 1i64); }\n}" + main
+	ok := "@early\nfunction setup(): () {\n  unsafe { __sysreg_write(\"tpidr_el1\", 1i64); }\n}" + main
 	if errs := checkErrors(t, ok); len(errs) != 0 {
 		t.Fatalf("a well-formed @early hook refused: %v", errs)
 	}
 	for name, c := range map[string]struct{ src, want string }{
-		"a parameter":   {"@early\nfunction h(n: i32): void {}" + main, "must take no parameters and return void"},
-		"a result":      {"@early\nfunction h(): i32 { return 1; }" + main, "must take no parameters and return void"},
-		"two hooks":     {"@early\nfunction a(): void {}\n@early\nfunction b(): void {}" + main, "is a second hook"},
-		"implies @norc": {"@early\nfunction h(): void { let s = \"x\"; }" + main, "`@early` function \"h\""},
+		"a parameter":   {"@early\nfunction h(n: i32): () {}" + main, "must take no parameters and return ()"},
+		"a result":      {"@early\nfunction h(): i32 { return 1; }" + main, "must take no parameters and return ()"},
+		"two hooks":     {"@early\nfunction a(): () {}\n@early\nfunction b(): () {}" + main, "is a second hook"},
+		"implies @norc": {"@early\nfunction h(): () { let s = \"x\"; }" + main, "`@early` function \"h\""},
 	} {
 		errs := checkErrors(t, c.src)
 		if len(errs) == 0 || !strings.Contains(fmt.Sprint(errs), c.want) {
@@ -296,15 +296,15 @@ func TestEarlyHookRules(t *testing.T) {
 
 func TestSecondaryEntryRules(t *testing.T) {
 	const main = "\nfunction main(): i32 { return 0; }\n"
-	if errs := checkErrors(t, "@secondary\nfunction run(context: usize): void {}"+main); len(errs) != 0 {
+	if errs := checkErrors(t, "@secondary\nfunction run(context: usize): () {}"+main); len(errs) != 0 {
 		t.Fatalf("a well-formed @secondary entry refused: %v", errs)
 	}
 	for name, c := range map[string]struct{ src, want string }{
-		"no parameter":  {"@secondary\nfunction s(): void {}" + main, "must take one usize, the context id, and return void"},
-		"an i32":        {"@secondary\nfunction s(n: i32): void {}" + main, "must take one usize, the context id, and return void"},
-		"a result":      {"@secondary\nfunction s(c: usize): i32 { return 1; }" + main, "must take one usize, the context id, and return void"},
-		"two entries":   {"@secondary\nfunction a(c: usize): void {}\n@secondary\nfunction b(c: usize): void {}" + main, "is a second entry"},
-		"implies @norc": {"@secondary\nfunction s(c: usize): void { let t = \"x\"; }" + main, "`@secondary` function \"s\""},
+		"no parameter":  {"@secondary\nfunction s(): () {}" + main, "must take one usize, the context id, and return ()"},
+		"an i32":        {"@secondary\nfunction s(n: i32): () {}" + main, "must take one usize, the context id, and return ()"},
+		"a result":      {"@secondary\nfunction s(c: usize): i32 { return 1; }" + main, "must take one usize, the context id, and return ()"},
+		"two entries":   {"@secondary\nfunction a(c: usize): () {}\n@secondary\nfunction b(c: usize): () {}" + main, "is a second entry"},
+		"implies @norc": {"@secondary\nfunction s(c: usize): () { let t = \"x\"; }" + main, "`@secondary` function \"s\""},
 	} {
 		errs := checkErrors(t, c.src)
 		if len(errs) == 0 || !strings.Contains(fmt.Sprint(errs), c.want) {
@@ -316,7 +316,7 @@ func TestSecondaryEntryRules(t *testing.T) {
 func TestInterruptRecursion(t *testing.T) {
 	const main = "\nfunction main(): i32 { return 0; }\n"
 	const twice = "@norc\nfunction (n: i64) twice(): i64 { return n * 2i64; }\n@norc\nfunction (n: i32) twice(): i32 { return (n as i64).twice() as i32; }\n"
-	if errs := checkErrors(t, twice+"@interrupt(\"irq\")\nfunction h(): void { let a = 1i32; let b = a.twice() + a.twice(); }"+main); len(errs) != 0 {
+	if errs := checkErrors(t, twice+"@interrupt(\"irq\")\nfunction h(): () { let a = 1i32; let b = a.twice() + a.twice(); }"+main); len(errs) != 0 {
 		t.Fatalf("a handler with no recursion refused: %v", errs)
 	}
 	const loop = "@norc\nfunction again(n: i64): i64 { return if (n == 0i64) { 0i64 } else { again(n - 1i64) }; }\n"
@@ -324,9 +324,9 @@ func TestInterruptRecursion(t *testing.T) {
 		t.Fatalf("a recursion that no handler reaches refused: %v", errs)
 	}
 	for name, c := range map[string]struct{ src, want string }{
-		"the handler itself": {"@interrupt(\"irq\")\nfunction h(): void { h(); }" + main, "function \"h\" reaches \"h\", which can call itself again"},
-		"a function":         {loop + "@interrupt(\"irq\")\nfunction h(): void { let n = again(3i64); }" + main, "function \"h\" reaches \"again\", which can call itself again"},
-		"a method":           {"@norc\nfunction (n: i64) down(): i64 { return (n - 1i64).down(); }\n@interrupt(\"irq\")\nfunction h(): void { let n = 3i64; let m = n.down(); }" + main, "function \"h\" reaches \"down\", which can call itself again"},
+		"the handler itself": {"@interrupt(\"irq\")\nfunction h(): () { h(); }" + main, "function \"h\" reaches \"h\", which can call itself again"},
+		"a function":         {loop + "@interrupt(\"irq\")\nfunction h(): () { let n = again(3i64); }" + main, "function \"h\" reaches \"again\", which can call itself again"},
+		"a method":           {"@norc\nfunction (n: i64) down(): i64 { return (n - 1i64).down(); }\n@interrupt(\"irq\")\nfunction h(): () { let n = 3i64; let m = n.down(); }" + main, "function \"h\" reaches \"down\", which can call itself again"},
 	} {
 		errs := checkErrors(t, c.src)
 		if len(errs) != 1 || !strings.Contains(fmt.Sprint(errs), c.want) {

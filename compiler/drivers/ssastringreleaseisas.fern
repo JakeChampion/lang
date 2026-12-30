@@ -3,7 +3,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("string-release instruction controls failed: " + group);
     exit(180);
@@ -24,7 +24,7 @@ function sample(line: string): isa.Op {
   return p.ops[1];
 }
 
-function byte_tests(): void {
+function byte_tests(): () {
   let regs = registers.registers(false, 8);
   let i = 0;
   for reg in regs {
@@ -39,7 +39,7 @@ function byte_tests(): void {
   require(hex.kind == 26 && hex.immediate == 255 && hex.source == 15, "byte hex");
 }
 
-function comparisons(): void {
+function comparisons(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
     let name = if (width == 32) { "cmpl" } else { "cmpq" };
@@ -57,7 +57,7 @@ function comparisons(): void {
   }
 }
 
-function wide_tests(): void {
+function wide_tests(): () {
   let i = 0;
   for reg in registers.registers(false, 64) {
     let op = sample("testq " + reg + ", " + reg);
@@ -66,7 +66,7 @@ function wide_tests(): void {
   }
 }
 
-function heap_pair(symbol: string, reg: string, suffix: string, width: i32, i: i32): void {
+function heap_pair(symbol: string, reg: string, suffix: string, width: i32, i: i32): () {
   let load = sample("mov" + suffix + " " + symbol + "(%rip), " + reg);
   let cmp = sample("cmp" + suffix + " " + symbol + "(%rip), " + reg);
   let group = symbol + " " + reg;
@@ -74,7 +74,7 @@ function heap_pair(symbol: string, reg: string, suffix: string, width: i32, i: i
   require(cmp.kind == 30 && cmp.width == width && cmp.source == i && cmp.symbol == symbol, "cmp " + group);
 }
 
-function heap_bounds(): void {
+function heap_bounds(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
     let suffix = if (width == 32) { "l" } else { "q" };
@@ -88,23 +88,23 @@ function heap_bounds(): void {
   }
 }
 
-function fixed_load(): void {
+function fixed_load(): () {
   let load = sample("movq 24(%r8), %rsi");
   require(load.kind == 3 && load.width == 64 && load.base == 8 && load.index == -1 && load.offset == 24 && load.destination == 6, "fixed slot load");
 }
 
-function fixed_store(): void {
+function fixed_store(): () {
   let store = sample("movq %rdx, 24(%r8)");
   require(store.kind == 4 && store.width == 64 && store.base == 8 && store.index == -1 && store.offset == 24 && store.source == 2, "fixed slot store");
 }
 
-function unsupported(): void {
+function unsupported(): () {
   for line in ["testb $-1, %al", "testb $256, %al", "testb $0x100, %al", "testb $2147483648, %al", "testb $1, %ah", "testb $1, %eax", "testb $1, %rax", "testb %al, %al", "testb $1, (%rax)", "testb $1, %al, %cl", "testq %rax, %rcx", "testq %eax, %eax", "testq $1, %rax", "cmpq %eax, %rcx", "cmpl %rax, %ecx", "cmpq (%rax), %rcx", "cmpq %rax, (%rcx)", "cmpq %rax, %rcx, %rdx", "movq __fern_heap_base+0(%rip), %rax", "movq __fern_heap_base(%eip), %rax", "movq __fern_heap_base(%rax), %rax", "movq __fern_heap_base(%rip), %eax", "movl __fern_heap_end(%rip), %rax", "movb __fern_heap_end(%rip), %al", "cmpq __fern_heap_end+8(%rip), %rcx", "cmpq __other(%rip), %rcx", "movq __fern_freelist(%rip), %rax", "movq %rax, __fern_heap_base(%rip)", "leaq __fern_heap_base(%rip), %rax", "cmpq __fern_heap_end((%rip)), %rcx", "cmpq __fern_heap_end(%rip), %ecx", "call __fn___fern_str_free", "ret $8", "unknown_instruction"] {
     require(sample(line).kind == 0, line);
   }
 }
 
-function isolation(): void {
+function isolation(): () {
   for line in ["testb $1, %al", "testq %rdx, %rdx", "cmpq %rsi, %rcx", "cmpl %esi, %ecx", "movq __fern_heap_base(%rip), %rsi", "cmpq __fern_heap_end(%rip), %rcx"] {
     let cap = isa.program(".text\n__fern_capw:\n" + line + "\nret\n");
     let large = isa.large_program(".text\n__fern_large_push:\n" + line + "\nret\n");
@@ -114,7 +114,7 @@ function isolation(): void {
   }
 }
 
-function boundaries(): void {
+function boundaries(): () {
   require(isa.string_program(prefix() + "jmp .Lmissing\n").error != "", "missing branch");
   require(isa.string_program(prefix() + "jmp .Loutside\n__other:\n.Loutside:\nret\n").error != "", "cross-body branch");
   require(isa.string_program(prefix() + "ret\n.data\n__fn___fern_str_free: .quad 0\n").error != "", "duplicate entry");
@@ -129,14 +129,14 @@ function boundaries(): void {
   require(sample("call __fern_capw").kind == 25 && sample("call __fern_large_push").kind == 25, "calls are data");
 }
 
-function actual_branch(op: isa.Op, p: isa.ArrayProgram, body: text.Body, i: i32): void {
+function actual_branch(op: isa.Op, p: isa.ArrayProgram, body: text.Body, i: i32): () {
   if (op.kind == 17) {
     require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].kind == 1, "actual branch " + i.to_string());
     require(body.lines[i].ends_with(body.lines[op.target].split(":")[0]), "actual target " + i.to_string());
   }
 }
 
-function actual(output: string): void {
+function actual(output: string): () {
   let body = text.select(output, "__fn___fern_str_free");
   let p = isa.string_program(output);
   let kinds = [3, 1, 26, 17, 16, 17, 1, 3, 16, 17, 3, 16, 17, 16, 17, 16, 17, 3, 3, 29, 28, 17, 30, 17, 27, 17, 10, 21, 16, 17, 16, 17, 6, 25, 7, 1, 19, 3, 4, 4, 1, 22, 15, 19, 3, 4, 4, 17, 1, 2, 15, 6, 25, 7, 17, 1, 3, 15, 17, 1, 3, 10, 21, 10, 15, 1, 22, 16, 17, 1, 19, 3, 4, 4, 17, 1, 16, 17, 6, 25, 7, 17, 1, 2, 15, 25, 17, 1, 23, 17, 17, 9, 4, 18, 1, 24, 1, 18];
@@ -153,7 +153,7 @@ function actual(output: string): void {
   require(p.ops[33].symbol == "__fern_capw" && p.ops[52].symbol == "__fern_large_push" && p.ops[79].symbol == "__fern_capw" && p.ops[85].symbol == "__fern_large_push", "actual dependencies");
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   actual(output);
   byte_tests();
   comparisons();

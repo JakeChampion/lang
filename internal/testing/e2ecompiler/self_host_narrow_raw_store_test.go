@@ -10,21 +10,21 @@ import (
 )
 
 const narrowRawStoreFunctions = `
-@noinline unsafe function store32(p: usize, x: i64, y: i64): void { unsafe { __store_i32(p, ((x as i32) + (y as i32)) ^ ((x as i32) * 3)); } }
-@noinline unsafe function store8(p: usize, x: i64, y: i64): void { unsafe { __store_u8(p, ((x as i32) ^ ((y as i32) << 3)) as u8); } }
-@noinline unsafe function store64(p: usize, x: i64): void { unsafe { __store_i64(p, (x as i32) as i64); } }
-@noinline unsafe function store_unsigned64(p: usize, x: i64): void { unsafe { __store_i64(p, (x as u32) as i64); } }
+@noinline unsafe function store32(p: usize, x: i64, y: i64): () { unsafe { __store_i32(p, ((x as i32) + (y as i32)) ^ ((x as i32) * 3)); } }
+@noinline unsafe function store8(p: usize, x: i64, y: i64): () { unsafe { __store_u8(p, ((x as i32) ^ ((y as i32) << 3)) as u8); } }
+@noinline unsafe function store64(p: usize, x: i64): () { unsafe { __store_i64(p, (x as i32) as i64); } }
+@noinline unsafe function store_unsigned64(p: usize, x: i64): () { unsafe { __store_i64(p, (x as u32) as i64); } }
 @noinline unsafe function mixed(p: usize, x: i64): i64 { let v=x as i32; unsafe { __store_i32(p,v); } return v as i64; }
-@noinline unsafe function addressed(p: usize, x: i64, expected: i64): void { let offset=((x as i32) as i64)-expected; unsafe { __store_u8(p + offset as usize,99); } }
-@noinline unsafe function masked_store(p: usize, x: i64): void { unsafe { __store_i32(p, ((x as i32) >> 8) & 65535); } }
+@noinline unsafe function addressed(p: usize, x: i64, expected: i64): () { let offset=((x as i32) as i64)-expected; unsafe { __store_u8(p + offset as usize,99); } }
+@noinline unsafe function masked_store(p: usize, x: i64): () { unsafe { __store_i32(p, ((x as i32) >> 8) & 65535); } }
 @noinline function masked_return(x: i64): i64 { return (((x as i32) >> 16) & 255) as i64; }
 @noinline function byte_return(x: i64): i64 { return (x as u8) as i64; }
-@noinline unsafe function far_store(p: usize, x: i64): void { unsafe { __store_i32(p, ((((x as i32) as i64) >> 40i64) & 255i64) as i32); } }
-@noinline unsafe function loop_byte(p: usize, x: i64, y: i64): void {
+@noinline unsafe function far_store(p: usize, x: i64): () { unsafe { __store_i32(p, ((((x as i32) as i64) >> 40i64) & 255i64) as i32); } }
+@noinline unsafe function loop_byte(p: usize, x: i64, y: i64): () {
  let v=x as u8;
  for i in 0..4 { v=(v >> 1u8)+(y as u8); unsafe { __store_u8(p+i as usize,v); } }
 }
-@noinline unsafe function loop_store(p: usize, x: i64, y: i64): void {
+@noinline unsafe function loop_store(p: usize, x: i64, y: i64): () {
  let v = x as i32;
  for i in 0..4 {
   v = if ((i & 1)==0) { v+(y as i32) } else { v*3 };

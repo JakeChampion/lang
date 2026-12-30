@@ -143,9 +143,9 @@ function main(): i32 {
     return a;
 }
 `, 44, ""},
-	{"try-unit-success", `function ok(): Result[void, IoError] { return Ok(()); }
-function bad(): Result[void, IoError] { return Err(Interrupted); }
-function chain(fail: bool): Result[void, IoError] {
+	{"try-unit-success", `function ok(): Result[(), IoError] { return Ok(()); }
+function bad(): Result[(), IoError] { return Err(Interrupted); }
+function chain(fail: bool): Result[(), IoError] {
     ok()?;
     if (fail) { bad()?; }
     return Ok(());

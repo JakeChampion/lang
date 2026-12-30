@@ -8,6 +8,6 @@ function classify(b: u8): string {
   };
 }
 
-function main(): void {
+function main(): () {
   print(classify(255));
 }

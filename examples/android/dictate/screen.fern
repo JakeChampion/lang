@@ -81,7 +81,7 @@ function icon_of(b: keys.Button, m: board.Model): Option[icons.Icon] {
 
 // Draws a button of the strip. The microphone, and the clipboard while its
 // texts show, are on a disc.
-function tool(f: draw.Frame, t: theme.Theme, b: keys.Button, m: board.Model): void {
+function tool(f: draw.Frame, t: theme.Theme, b: keys.Button, m: board.Model): () {
   let r = b.rect;
   let (disc, color) = match (b.key) {
     keys.Mic => (true, t.live),
@@ -233,7 +233,7 @@ pub function meter_rect(strip: look.Rect): look.Rect {
 
 // The loudness of the microphone at the right of the strip: ten dots, with
 // `level` of them red.
-function meter(f: draw.Frame, t: theme.Theme, strip: look.Rect, level: i32): void {
+function meter(f: draw.Frame, t: theme.Theme, strip: look.Rect, level: i32): () {
   let pitch = meter_rect(strip).w / 12;
   let r = (pitch / 3).max(1);
   for k in 0..10 {

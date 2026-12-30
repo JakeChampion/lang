@@ -132,11 +132,11 @@ function load_world(folder: string, name: string): model.World {
   match (store.recover(folder, name)) {
     Ok(recovered) => {
       let disk = store.store(folder, name, recovered.journal_bytes);
-      return model.world(name, recovered.blocks, recovered.revision, (blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[void, string] => store.commit(disk, blocks, changes, revision));
+      return model.world(name, recovered.blocks, recovered.revision, (blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[(), string] => store.commit(disk, blocks, changes, revision));
     },
     Err(error) => {
       eprint("Blockyard recovery: " + error);
-      let unavailable = model.world(name, map_new(4), 0, (blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[void, string] => Err("World storage is unavailable."));
+      let unavailable = model.world(name, map_new(4), 0, (blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[(), string] => Err("World storage is unavailable."));
       unavailable.fault.set(error);
       return unavailable;
     }
@@ -233,7 +233,7 @@ struct Travel { kind: string, seq: i64, x: f64, y: f64, z: f64 }
 @derive(json.Json)
 struct Receipt { kind: string, nonce: i64 }
 
-function rejected(connection: websocket.Conn, nonce: i64, message: string): void {
+function rejected(connection: websocket.Conn, nonce: i64, message: string): () {
   let result = connection.send_text(Rejection { kind: "reject", nonce: nonce, message: message }.to_json());
   if let websocket.Dropped = result {
     connection.close(1013, "Cannot receive block results.");
@@ -248,7 +248,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
   let sent = cell_new(0 as i64);
   let cursor = cell_new(value.serial.get());
   let handlers = websocket.Handlers {
-    open: (connection: websocket.Conn): void => {
+    open: (connection: websocket.Conn): () => {
       model.advance(value, clock.monotonic_nanos());
       let player = value.players.get()[seat.at];
       cursor.set(value.serial.get());
@@ -257,7 +257,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
       sent.set(value.tick.get());
       opened.set(true);
     },
-    message: (connection: websocket.Conn, message: websocket.Message): void => {
+    message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.monotonic_nanos();
       match (message) {
         Binary(bytes) => {
@@ -303,14 +303,14 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
         }
       }
     },
-    drain: (connection: websocket.Conn): void => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): void => {
+    drain: (connection: websocket.Conn): () => {},
+    close: (connection: websocket.Conn, code: i32, reason: string): () => {
       alive.set(false);
       model.release(value, seat);
     },
   };
   let options = websocket.Options { ...websocket.options(), compression: false, max_message: 16, backpressure: 131072, max_backpressure: 262144 };
-  match (websocket.accept_with_push(request, options, handlers, (connection: websocket.Conn): void => {
+  match (websocket.accept_with_push(request, options, handlers, (connection: websocket.Conn): () => {
     while (alive.get() && !async.task_cancelled()) {
       if (!opened.get()) {
         let waited = async.wait_any([] as i32[], Some(clock.instant().add(time.duration_millis(1))));

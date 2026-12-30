@@ -81,38 +81,38 @@ pub function event(e: android.Event): Option[Command] {
   return Some(plain[kind - PLAY]);
 }
 
-function command(e: jni.Env, kind: i32, arg: usize): void {
+function command(e: jni.Env, kind: i32, arg: usize): () {
   let sent = android.tell(e, kind, arg);
 }
 
 // The onPlay of the app's callback: `e` is its JNIEnv. Each of these six
 // functions runs on the UI thread, and sends its command to the loop thread.
-pub function play(e: jni.Env): void {
+pub function play(e: jni.Env): () {
   command(e, PLAY, 0 as usize);
 }
 
 // The onPause of the app's callback.
-pub function pause(e: jni.Env): void {
+pub function pause(e: jni.Env): () {
   command(e, PAUSE, 0 as usize);
 }
 
 // The onSkipToNext of the app's callback.
-pub function next(e: jni.Env): void {
+pub function next(e: jni.Env): () {
   command(e, NEXT, 0 as usize);
 }
 
 // The onSkipToPrevious of the app's callback.
-pub function previous(e: jni.Env): void {
+pub function previous(e: jni.Env): () {
   command(e, PREVIOUS, 0 as usize);
 }
 
 // The onStop of the app's callback.
-pub function stop(e: jni.Env): void {
+pub function stop(e: jni.Env): () {
   command(e, STOP, 0 as usize);
 }
 
 // The onSeekTo of the app's callback, with its time in ms.
-pub function seek_to(e: jni.Env, ms: i64): void {
+pub function seek_to(e: jni.Env, ms: i64): () {
   command(e, SEEK_TO, ms.max(0i64) as usize);
 }
 ```
@@ -129,7 +129,7 @@ pub struct Session { obj: jni.Global, callback: jni.Global }
 // The room of the local frame of one call of this module.
 const FRAME: i32 = 32;
 
-function end_frame(e: jni.Env): void {
+function end_frame(e: jni.Env): () {
   let _ = jni.pop_local_frame(e, 0 as usize);
 }
 
@@ -187,7 +187,7 @@ const ART_SIDE: i32 = 320;
 // Puts the picture `img` of the album in the track of `builder`, at a
 // size of `ART_SIDE` pixels or less. A pixel of a Bitmap is alpha, red,
 // green and blue in one int.
-function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadata_Builder, img: draw.Image): Result[void, jni.JavaError] {
+function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadata_Builder, img: draw.Image): Result[(), jni.JavaError] {
   let small = img;
   let longest = img.width.max(img.height);
   if (longest > ART_SIDE) {
@@ -217,7 +217,7 @@ function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadat
   return Ok(());
 }
 
-function publish_track(e: jni.Env, c: bindings.Classes, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): Result[void, jni.JavaError] {
+function publish_track(e: jni.Env, c: bindings.Classes, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): Result[(), jni.JavaError] {
   let builder = c.media_metadata_builder.new(e)?;
   if let Some(img) = art {
     // A track with no picture is better than no track.
@@ -233,7 +233,7 @@ function publish_track(e: jni.Env, c: bindings.Classes, s: Session, title: strin
 
 // Gives the session the track that plays: its title, its artist, its
 // album, its length in ms, and the picture of its album or None.
-pub function set_track(ctx: usize, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): void {
+pub function set_track(ctx: usize, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): () {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, FRAME)) {
     return;
@@ -253,20 +253,20 @@ function default_actions(): i64 {
 }
 
 // Gives the session the state of the player, with its default controls.
-pub function set_state(ctx: usize, s: Session, playing: bool, at_ms: i64): void {
+pub function set_state(ctx: usize, s: Session, playing: bool, at_ms: i64): () {
   let state = if (playing) { bindings.PLAYBACK_STATE_STATE_PLAYING } else { bindings.PLAYBACK_STATE_STATE_PAUSED };
   let rate = if (playing) { 1.0f32 } else { 0.0f32 };
   set_transport(ctx, s, state, at_ms, rate, default_actions());
 }
 
 // Publishes the Android playback state, speed, and action flags.
-pub function set_transport(ctx: usize, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64): void {
+pub function set_transport(ctx: usize, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64): () {
   set_transport_actions(ctx, s, state, at_ms, rate, actions, []);
 }
 
 pub struct TransportAction { id: string, label: string, icon: i32 }
 
-function publish_state(e: jni.Env, sessions: bindings.MediaSessionClass, builders: bindings.PlaybackState_BuilderClass, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): Result[void, jni.JavaError] {
+function publish_state(e: jni.Env, sessions: bindings.MediaSessionClass, builders: bindings.PlaybackState_BuilderClass, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): Result[(), jni.JavaError] {
   let builder = builders.new(e)?;
   let acted = builders.set_actions(e, builder, actions)?;
   let stated = builders.set_state(e, builder, state, at_ms.max(0i64), rate)?;
@@ -279,7 +279,7 @@ function publish_state(e: jni.Env, sessions: bindings.MediaSessionClass, builder
 }
 
 // Adds custom media controls to the published Android playback state.
-pub function set_transport_actions(ctx: usize, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): void {
+pub function set_transport_actions(ctx: usize, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): () {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, FRAME)) {
     return;
@@ -317,7 +317,7 @@ pub function token(ctx: usize, s: Session): jni.Global {
 }
 
 // Ends the session and frees it. Call it before Destroy.
-pub function close(ctx: usize, s: Session): void {
+pub function close(ctx: usize, s: Session): () {
   let e = android.env(ctx);
   if let Ok(sessions) = bindings.media_session_class(e) {
     let _ = sessions.release_(e, session_of(s));

@@ -10,7 +10,7 @@ import (
 const ticketDecl = `@must_consume
 struct Ticket { id: i32 }
 function sink(t: Ticket): Ticket { return t; }
-function spend(own t: Ticket): void {}
+function spend(own t: Ticket): () {}
 `
 
 const pendingDecl = `@must_consume
@@ -53,11 +53,11 @@ function f(): i32 {
     }
     return 0;
 }`},
-		{"consumed_on_both_arms", ticketDecl + `function f(n: i32): void {
+		{"consumed_on_both_arms", ticketDecl + `function f(n: i32): () {
     let t: Ticket = Ticket { id: 1 };
     if (n > 0) { spend(t); } else { spend(t); }
 }`},
-		{"consumed_on_both_arms_of_an_if_let", ticketDecl + `function f(o: Option[i32]): void {
+		{"consumed_on_both_arms_of_an_if_let", ticketDecl + `function f(o: Option[i32]): () {
     let t: Ticket = Ticket { id: 1 };
     if let Some(n) = o { spend(t); } else { spend(t); }
     let u: Ticket = Ticket { id: 2 };
@@ -79,7 +79,7 @@ function f(): i32 {
     }
     return n;
 }`},
-		{"for_binding_consumed", ticketDecl + `function f(ts: Ticket[]): void {
+		{"for_binding_consumed", ticketDecl + `function f(ts: Ticket[]): () {
     for t in ts { spend(t); }
 }`},
 		{"returned_in_a_tuple", ticketDecl + `function f(): (Ticket, i32) {
@@ -111,10 +111,10 @@ function f(): i32 {
     let u: Ticket = t;
     return u;
 }`},
-		{"own_param_is_the_sink", ticketDecl + `function take(own t: Ticket): void {
+		{"own_param_is_the_sink", ticketDecl + `function take(own t: Ticket): () {
     print("this function owns and discharges t");
 }
-function f(): void {
+function f(): () {
     take(Ticket { id: 9 });
 }`},
 		{"non_own_param_passed_on", ticketDecl + `function f(t: Ticket): Ticket {
@@ -141,14 +141,14 @@ function f(): void {
 }`},
 		{"stored_into_marked_struct", ticketDecl + `@must_consume
 struct Envelope { inner: Ticket }
-function open_env(own e: Envelope): void {}
-function f(): void {
+function open_env(own e: Envelope): () {}
+function f(): () {
     let t: Ticket = Ticket { id: 1 };
     let e: Envelope = Envelope { inner: t };
     open_env(e);
 }`},
 		{"unmarked_types_unaffected", `struct Plain { id: i32 }
-function f(): void {
+function f(): () {
     let p: Plain = Plain { id: 1 };
 }
 `},
@@ -166,18 +166,18 @@ func TestSelfHostMustConsumeLeaksX86_64(t *testing.T) {
 	checkerBin, runner, _ := buildCheckerCodesBin(t)
 	scopeMsg := "may go out of scope without being consumed"
 	cases := []struct{ name, src, frag string }{
-		{"plain_leak", ticketDecl + `function f(): void {
+		{"plain_leak", ticketDecl + `function f(): () {
     let t: Ticket = Ticket { id: 1 };
 }`, scopeMsg},
-		{"call_result_not_used", ticketDecl + `function f(): void {
+		{"call_result_not_used", ticketDecl + `function f(): () {
     let t: Ticket = Ticket { id: 1 };
     sink(t);
 }`, "is the result of a call and is not used"},
-		{"while_with_a_condition_can_run_no_times", ticketDecl + `function f(n: i32): void {
+		{"while_with_a_condition_can_run_no_times", ticketDecl + `function f(n: i32): () {
     let t: Ticket = Ticket { id: 1 };
     while (n > 0) { spend(t); return; }
 }`, scopeMsg},
-		{"break_before_the_consume_in_a_loop", ticketDecl + `function f(n: i32): void {
+		{"break_before_the_consume_in_a_loop", ticketDecl + `function f(n: i32): () {
     let t: Ticket = Ticket { id: 1 };
     loop {
         if (n > 0) { break; }
@@ -185,7 +185,7 @@ func TestSelfHostMustConsumeLeaksX86_64(t *testing.T) {
         return;
     }
 }`, scopeMsg},
-		{"one_arm_leaks", ticketDecl + `function f(n: i32): void {
+		{"one_arm_leaks", ticketDecl + `function f(n: i32): () {
     let t: Ticket = Ticket { id: 1 };
     if (n > 0) { spend(t); }
 }`, scopeMsg},
@@ -195,7 +195,7 @@ func TestSelfHostMustConsumeLeaksX86_64(t *testing.T) {
     spend(t);
     return 0;
 }`, scopeMsg},
-		{"one_arm_of_an_if_let_leaks", ticketDecl + `function f(o: Option[i32]): void {
+		{"one_arm_of_an_if_let_leaks", ticketDecl + `function f(o: Option[i32]): () {
     let t: Ticket = Ticket { id: 1 };
     if let Some(n) = o { spend(t); }
 }`, scopeMsg},
@@ -207,16 +207,16 @@ func TestSelfHostMustConsumeLeaksX86_64(t *testing.T) {
     spend(t);
     return x;
 }`, scopeMsg},
-		{"for_binding_dropped", ticketDecl + `function f(ts: Ticket[]): void {
+		{"for_binding_dropped", ticketDecl + `function f(ts: Ticket[]): () {
     for t in ts { print("skip"); }
 }`, scopeMsg},
-		{"non_own_param_dropped", ticketDecl + `function f(t: Ticket): void {
+		{"non_own_param_dropped", ticketDecl + `function f(t: Ticket): () {
     print("ignored");
 }`, scopeMsg},
-		{"enum_leak", pendingDecl + `function f(): void {
+		{"enum_leak", pendingDecl + `function f(): () {
     let p: Pending = Close;
 }`, scopeMsg},
-		{"loop_consume_does_not_discharge", ticketDecl + `function f(n: i32): void {
+		{"loop_consume_does_not_discharge", ticketDecl + `function f(n: i32): () {
     let t: Ticket = Ticket { id: 1 };
     while (n > 0) {
         spend(t);
@@ -228,25 +228,25 @@ func TestSelfHostMustConsumeLeaksX86_64(t *testing.T) {
     if (sink(t).id > 0) { return 1; }
     return 0;
 }`, "dropped after the read of its field"},
-		{"array_that_holds_one_leaks", ticketDecl + `function f(): void {
+		{"array_that_holds_one_leaks", ticketDecl + `function f(): () {
     let t: Ticket = Ticket { id: 1 };
     let arr: Ticket[] = [t];
 }`, `bound to "arr"`},
 		{"laundered_into_unmarked_struct", ticketDecl + `struct Box { inner: Ticket }
-function f(): void {
+function f(): () {
     let t: Ticket = Ticket { id: 1 };
     let b: Box = Box { inner: t };
 }`, "stored into unmarked struct"},
-		{"tuple_that_holds_one_leaks", ticketDecl + `function f(): void {
+		{"tuple_that_holds_one_leaks", ticketDecl + `function f(): () {
     let t: Ticket = Ticket { id: 1 };
     let p: (Ticket, i32) = (t, 3);
 }`, `bound to "p"`},
-		{"captured_by_closure", ticketDecl + `function f(): void {
+		{"captured_by_closure", ticketDecl + `function f(): () {
     let t: Ticket = Ticket { id: 1 };
     let g = () => t.id;
     print("captured");
 }`, "captured by a closure"},
-		{"overwrite_unconsumed", pendingDecl + `function f(): void {
+		{"overwrite_unconsumed", pendingDecl + `function f(): () {
     let p: Pending = Close;
     p = Reply("again");
     match (p) { Reply(s) => {}, Close => {} }

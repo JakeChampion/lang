@@ -23,10 +23,10 @@ var dropFinalizerCases = []dropCase{
 	{"generic-specializations-and-aliases", `import "core/mem" as memory;
 struct Leaf[T] { n: T }
 impl[T] memory.Drop for Leaf[T] {
-    function (self: Self) drop(): void { print("drop Leaf"); }
+    function (self: Self) drop(): () { print("drop Leaf"); }
 }
 struct Plain[T] { n: T }
-function (self: Plain[T]) drop(): void { print("unexpected inherent drop"); }
+function (self: Plain[T]) drop(): () { print("unexpected inherent drop"); }
 @noinline function make(n: i32): Leaf[i32] { return Leaf { n: n }; }
 @noinline function read(l: Leaf[i32]): i32 { return l.n; }
 @noinline function text(s: string): Leaf[string] { return Leaf { n: s }; }
@@ -44,20 +44,20 @@ function main(): i32 {
 }
 `, "hello\nused\ndrop Leaf\ndrop Leaf\ndrop Leaf"},
 	{"trait-method-collision", `import "core/mem";
-trait Other { function (self: Self) drop(): void; }
+trait Other { function (self: Self) drop(): (); }
 struct Leaf[T] { n: T }
 impl[T] Other for Leaf[T] {
-    function (self: Self) drop(): void { print("wrong generic Other"); }
+    function (self: Self) drop(): () { print("wrong generic Other"); }
 }
 impl[T] mem.Drop for Leaf[T] {
-    function (self: Self) drop(): void { print("generic Drop"); }
+    function (self: Self) drop(): () { print("generic Drop"); }
 }
 struct Plain { n: i32 }
 impl Other for Plain {
-    function (self: Self) drop(): void { print("wrong plain Other"); }
+    function (self: Self) drop(): () { print("wrong plain Other"); }
 }
 impl mem.Drop for Plain {
-    function (self: Self) drop(): void { print("plain Drop"); }
+    function (self: Self) drop(): () { print("plain Drop"); }
 }
 @noinline function make(n: i32): Leaf[i32] { return Leaf { n: n }; }
 function main(): i32 {
@@ -70,7 +70,7 @@ function main(): i32 {
 	{"generic-enum-specializations", `import "core/mem";
 enum Signal[T] { Value(T), Empty }
 impl[T] mem.Drop for Signal[T] {
-  function (self: Self) drop(): void { print("drop Signal"); }
+  function (self: Self) drop(): () { print("drop Signal"); }
 }
 @noinline function make(n: i32): Signal[i32] { return Signal.Value(n); }
 @noinline function read(s: Signal[i32]): i32 {
@@ -92,7 +92,7 @@ function main(): i32 {
 import "std/i32";
 struct W { n: i32 }
 impl mem.Drop for W {
-    function (self: Self) drop(): void { print("drop " + self.n.to_string()); }
+    function (self: Self) drop(): () { print("drop " + self.n.to_string()); }
 }
 struct Holder { w: W }
 enum E { Wrap(W), Empty }
@@ -113,7 +113,7 @@ function main(): i32 {
 import "std/i32";
 struct W { n: i32 }
 impl mem.Drop for W {
-    function (self: Self) drop(): void { print("drop W " + self.n.to_string()); }
+    function (self: Self) drop(): () { print("drop W " + self.n.to_string()); }
 }
 struct V { s: string }
 enum Carried { Wrap(W), Other(V) }
@@ -121,7 +121,7 @@ struct Note { text: string }
 struct Memo { text: string }
 enum Tagged { Note(Note), Memo(Memo) }
 impl mem.Drop for Tagged {
-    function (self: Self) drop(): void { print("drop Tagged"); }
+    function (self: Self) drop(): () { print("drop Tagged"); }
 }
 @noinline function carried(n: i32): Carried { if (n > 0) { return Wrap(W { n: n }); } return Other(V { s: "v" }); }
 @noinline function tagged(n: i32): Tagged { if (n > 0) { return Note(Note { text: "a" }); } return Memo(Memo { text: "b" }); }
@@ -139,7 +139,7 @@ function main(): i32 {
 import "std/i32";
 struct W { n: i32 }
 impl mem.Drop for W {
-    function (self: Self) drop(): void { print("drop " + self.n.to_string()); }
+    function (self: Self) drop(): () { print("drop " + self.n.to_string()); }
 }
 function main(): i32 {
     let a: W = W { n: 1 };
@@ -152,7 +152,7 @@ function main(): i32 {
 import "std/i32";
 enum Sig { Open(i32), Closed }
 impl mem.Drop for Sig {
-    function (self: Self) drop(): void { print("drop Sig"); }
+    function (self: Self) drop(): () { print("drop Sig"); }
 }
 function main(): i32 {
     let s: Sig = Sig.Open(7);
@@ -165,11 +165,11 @@ function main(): i32 {
 import "std/i32";
 struct W { v: i32[] }
 impl mem.Drop for W {
-    function (self: Self) drop(): void { print("drop W" + self.v.len().to_string()); }
+    function (self: Self) drop(): () { print("drop W" + self.v.len().to_string()); }
 }
 enum B { Keep(i32[]), Swap(i32[]) }
 impl mem.Drop for B {
-    function (self: Self) drop(): void { print("drop B"); }
+    function (self: Self) drop(): () { print("drop B"); }
 }
 function main(): i32 {
     let w: W = W { v: [0, 0] };
@@ -186,7 +186,7 @@ function main(): i32 {
 import "std/i32";
 struct W { n: i32 }
 impl mem.Drop for W {
-    function (self: Self) drop(): void { print("drop " + self.n.to_string()); }
+    function (self: Self) drop(): () { print("drop " + self.n.to_string()); }
 }
 @noinline function passthru(w: W): W { return w; }
 function main(): i32 {
@@ -209,13 +209,13 @@ struct Heap { state: Cell[State] }
 struct Root { state: Cell[State], key: i32 }
 
 impl mem.Drop for Root {
-  @noinline function (self: Self) drop(): void {
+  @noinline function (self: Self) drop(): () {
     let state = self.state.get();
     self.state.set(State { roots: state.roots - 1, drops: state.drops + 1 });
   }
 }
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     print("root lease check failed");
     exit(1);
@@ -233,7 +233,7 @@ function root(h: Heap): Root {
   return roots[0].key;
 }
 
-@noinline function aliases(h: Heap): void {
+@noinline function aliases(h: Heap): () {
   let first = root(h);
   let second = first;
   let values = [first, second];
@@ -244,16 +244,16 @@ function root(h: Heap): Root {
   return root(h);
 }
 
-@noinline function returned(h: Heap): void {
+@noinline function returned(h: Heap): () {
   let kept = escaped(h);
   require(observe(h, [kept]) == 7);
 }
 
-@noinline function temporary(h: Heap): void {
+@noinline function temporary(h: Heap): () {
   require(observe(h, [root(h)]) == 7);
 }
 
-@noinline function captured(h: Heap): void {
+@noinline function captured(h: Heap): () {
   let kept = root(h);
   let read = (): i32 => {
     require(h.state.get().roots == 1);
@@ -282,7 +282,7 @@ var dropOrderCases = []dropCase{
 	{"inlined-finalizer-reads-counted-field", `import "core/mem";
 struct Res { id: i32, name: string }
 impl mem.Drop for Res {
-    function (self: Self) drop(): void { print(self.name); }
+    function (self: Self) drop(): () { print(self.name); }
 }
 @noinline function make(n: i32): Res {
     return Res { id: n, name: "r" + n.to_string() };
@@ -298,7 +298,7 @@ function main(): i32 {
 	{"inlined-finalizer-reads-counted-field-on-one-branch", `import "core/mem";
 struct Res { id: i32, name: string, tag: string }
 impl mem.Drop for Res {
-    function (self: Self) drop(): void {
+    function (self: Self) drop(): () {
         if (self.id > 0) {
             print(self.name);
         }
@@ -321,7 +321,7 @@ import "std/i32";
 import "core/mem";
 struct Guard { name: string, n: i32 }
 impl mem.Drop for Guard {
-    function (self: Self) drop(): void { print(f"dropping {self.name}"); }
+    function (self: Self) drop(): () { print(f"dropping {self.name}"); }
 }
 function make(n: i32): Guard {
     return Guard { name: "g" + n.to_string(), n: n };
@@ -342,7 +342,7 @@ function main(): i32 {
 import "std/i32";
 struct Guard { name: string, n: i32 }
 impl mem.Drop for Guard {
-    function (self: Self) drop(): void { print("drop " + self.name); }
+    function (self: Self) drop(): () { print("drop " + self.name); }
 }
 function local_fields(): i32 {
     let g: Guard = Guard { name: "local", n: 1 };
@@ -369,10 +369,10 @@ function main(): i32 {
 import "std/i32";
 struct Guard { name: string, n: i32 }
 impl mem.Drop for Guard {
-    function (self: Self) drop(): void { print("drop " + self.name); }
+    function (self: Self) drop(): () { print("drop " + self.name); }
 }
 function mk(s: string, n: i32): Guard { return Guard { name: s, n: n }; }
-function show(g: Guard): void { print("show " + g.name); }
+function show(g: Guard): () { print("show " + g.name); }
 function consume(g: Guard): i32 { print("consume " + g.name); return g.n; }
 function borrowed(): i32 {
     let g: Guard = mk("borrowed", 2);
@@ -397,7 +397,7 @@ function main(): i32 {
 import "std/i32";
 struct Guard { name: string, n: i32 }
 impl mem.Drop for Guard {
-    function (self: Self) drop(): void { print("drop " + self.name); }
+    function (self: Self) drop(): () { print("drop " + self.name); }
 }
 function built_returned(): Guard {
     let g: Guard = Guard { name: "returned", n: 4 };
@@ -427,13 +427,13 @@ function main(): i32 {
 import "std/i32";
 struct Guard { name: string, n: i32 }
 impl mem.Drop for Guard {
-    function (self: Self) drop(): void { print("drop " + self.name); }
+    function (self: Self) drop(): () { print("drop " + self.name); }
 }
 struct Holder { g: Guard, k: i32 }
 enum Slot { Full(Guard), Empty }
 enum Sig { Open(i32), Closed }
 impl mem.Drop for Sig {
-    function (self: Self) drop(): void { print("drop Sig"); }
+    function (self: Self) drop(): () { print("drop Sig"); }
 }
 function in_struct(): i32 {
     let h: Holder = Holder { g: Guard { name: "field", n: 5 }, k: 1 };
@@ -479,7 +479,7 @@ func importedGenericDropProject(t *testing.T) string {
 	source := `import "core/mem" as memory;
 pub struct Leaf[T] { n: T }
 impl[T] memory.Drop for Leaf[T] {
-    function (self: Self) drop(): void { print("imported Drop"); }
+    function (self: Self) drop(): () { print("imported Drop"); }
 }
 @noinline pub function make(n: i32): Leaf[i32] { return Leaf { n: n }; }
 `

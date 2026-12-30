@@ -26,7 +26,7 @@ function exercise(): i32 {
   let box: Holder = Holder { c: c };
   let pair: (i32, Cell[u8[]]) = (1, c);
   let wrapped: Wrapped = Has(c);
-  let mutate: () => void = (): void => { box.c.set([255 as u8, 0 as u8, 128 as u8]); };
+  let mutate: () => () = (): () => { box.c.set([255 as u8, 0 as u8, 128 as u8]); };
   mutate();
   if (pair.1.get().len() != 3) { return 3; }
   match (wrapped) {

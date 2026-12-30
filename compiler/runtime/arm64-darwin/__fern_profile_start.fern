@@ -1,4 +1,4 @@
-function __fern_profile_start(base: usize, hi: usize, act: usize, timer: usize): void {
+function __fern_profile_start(base: usize, hi: usize, act: usize, timer: usize): () {
   __raw_store_ptr(base + 128, 0, __syscall3(20, 0, 0, 0) as usize);
   __raw_store_ptr(base + 16, 0, hi);
   __raw_store_ptr(base + 24, 0, 1);

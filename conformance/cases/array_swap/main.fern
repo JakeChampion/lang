@@ -63,7 +63,7 @@ function main(): i32 {
   bytes = bytes.swap(0, 2);
   print(bytes[0].to_string() + bytes[2].to_string());
 
-  let built: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+  let built: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
     b.append(7);
     b.append(8);
     b.swap(0, 1);

@@ -17,7 +17,7 @@ const LONGITUDE: f64 = 0.0 - 122.084;
 
 struct App { ctx: usize, on: Option[location.Location], fixes: i32 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -25,22 +25,22 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 @jni("dev.fern.locationtest.Where implements android.location.LocationListener", "void onLocationChanged(android.location.Location)")
-pub function where_changed(env: jni.Env, thiz: usize, loc: usize): void {
+pub function where_changed(env: jni.Env, thiz: usize, loc: usize): () {
   location.changed(env, thiz, loc);
 }
 
 @jni("dev.fern.locationtest.Where", "void onProviderEnabled(java.lang.String)")
-pub function where_enabled(env: jni.Env, thiz: usize, provider: usize): void {
+pub function where_enabled(env: jni.Env, thiz: usize, provider: usize): () {
   location.enabled(env, thiz, provider);
 }
 
 @jni("dev.fern.locationtest.Where", "void onProviderDisabled(java.lang.String)")
-pub function where_disabled(env: jni.Env, thiz: usize, provider: usize): void {
+pub function where_disabled(env: jni.Env, thiz: usize, provider: usize): () {
   location.disabled(env, thiz, provider);
 }
 
 @jni("dev.fern.locationtest.Where", "void onStatusChanged(java.lang.String, int, android.os.Bundle)")
-pub function where_status(env: jni.Env, thiz: usize, provider: usize, status: i32, extras: usize): void {}
+pub function where_status(env: jni.Env, thiz: usize, provider: usize, status: i32, extras: usize): () {}
 
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, on: None, fixes: 0 };

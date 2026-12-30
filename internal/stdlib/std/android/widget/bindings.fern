@@ -32,7 +32,7 @@ pub function pending_intent_class(e: jni.Env): Result[PendingIntentClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PendingIntentClass) release(e: jni.Env): void {
+pub function (c: PendingIntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -93,7 +93,7 @@ pub function app_widget_manager_class(e: jni.Env): Result[AppWidgetManagerClass,
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AppWidgetManagerClass) release(e: jni.Env): void {
+pub function (c: AppWidgetManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -108,7 +108,7 @@ pub function (c: AppWidgetManagerClass) get_instance(e: jni.Env, a0: Context): R
 }
 
 // android.appwidget.AppWidgetManager.updateAppWidget(Landroid/content/ComponentName;Landroid/widget/RemoteViews;)V
-pub function (c: AppWidgetManagerClass) update_app_widget(e: jni.Env, self: AppWidgetManager, a0: ComponentName, a1: RemoteViews): Result[void, jni.JavaError] {
+pub function (c: AppWidgetManagerClass) update_app_widget(e: jni.Env, self: AppWidgetManager, a0: ComponentName, a1: RemoteViews): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -147,7 +147,7 @@ pub function component_name_class(e: jni.Env): Result[ComponentNameClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ComponentNameClass) release(e: jni.Env): void {
+pub function (c: ComponentNameClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -197,7 +197,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -258,7 +258,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: jni.Env): void {
+pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -351,7 +351,7 @@ pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PackageManagerClass) release(e: jni.Env): void {
+pub function (c: PackageManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -400,7 +400,7 @@ pub function remote_views_class(e: jni.Env): Result[RemoteViewsClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: RemoteViewsClass) release(e: jni.Env): void {
+pub function (c: RemoteViewsClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -418,7 +418,7 @@ pub function (c: RemoteViewsClass) new(e: jni.Env, a0: string, a1: i32): Result[
 }
 
 // android.widget.RemoteViews.setOnClickPendingIntent(ILandroid/app/PendingIntent;)V
-pub function (c: RemoteViewsClass) set_on_click_pending_intent(e: jni.Env, self: RemoteViews, a0: i32, a1: PendingIntent): Result[void, jni.JavaError] {
+pub function (c: RemoteViewsClass) set_on_click_pending_intent(e: jni.Env, self: RemoteViews, a0: i32, a1: PendingIntent): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -429,7 +429,7 @@ pub function (c: RemoteViewsClass) set_on_click_pending_intent(e: jni.Env, self:
 }
 
 // android.widget.RemoteViews.setTextViewText(ILjava/lang/CharSequence;)V
-pub function (c: RemoteViewsClass) set_text_view_text(e: jni.Env, self: RemoteViews, a0: i32, a1: jni.Object): Result[void, jni.JavaError] {
+pub function (c: RemoteViewsClass) set_text_view_text(e: jni.Env, self: RemoteViews, a0: i32, a1: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -475,7 +475,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.pending_intent.release(e);
   c.app_widget_manager.release(e);
   c.component_name.release(e);

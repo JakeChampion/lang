@@ -9,7 +9,7 @@ function two[T](a: Option[T], b: Option[T]): i64 {
   return 0;
 }
 
-function main(): void {
+function main(): () {
   let o = None;
   print(sz(o));
   let p = None;

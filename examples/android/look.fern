@@ -54,7 +54,7 @@ pub function center_x(r: Rect, text_w: i32): i32 {
 }
 
 // Dot-matrix words in the middle of `r`, at most `cap` pixels from dot to dot.
-pub function dots_in(f: draw.Frame, r: Rect, text: string, cap: i32, color: i32): void {
+pub function dots_in(f: draw.Frame, r: Rect, text: string, cap: i32, color: i32): () {
   let p = matrix.fit_pitch(text, r.w * 8 / 10, cap);
   matrix.text(f, center_x(r, matrix.width(text, p)), r.y + (r.h - matrix.height(p)) / 2, text, p, color);
 }
@@ -69,18 +69,18 @@ pub function label_pitch(r: Rect): i32 {
 }
 
 // A pill: a rounded button with its words in the middle.
-pub function pill(f: draw.Frame, r: Rect, label: string, fill: i32, text: i32): void {
+pub function pill(f: draw.Frame, r: Rect, label: string, fill: i32, text: i32): () {
   f.round_rect(r.x, r.y, r.w, r.h, r.h / 2, fill);
   dots_in(f, r, label, label_pitch(r), text);
 }
 
 // A pill with only its outline in `color`.
-pub function outlined(f: draw.Frame, r: Rect, label: string, color: i32): void {
+pub function outlined(f: draw.Frame, r: Rect, label: string, color: i32): () {
   outlined_on(f, r, label, color, bg());
 }
 
 // A pill with its outline in `color` and the color `inside` in it.
-pub function outlined_on(f: draw.Frame, r: Rect, label: string, color: i32, inside: i32): void {
+pub function outlined_on(f: draw.Frame, r: Rect, label: string, color: i32, inside: i32): () {
   let t = r.h / 24 + 1;
   f.round_rect(r.x, r.y, r.w, r.h, r.h / 2, color);
   f.round_rect(r.x + t, r.y + t, r.w - 2 * t, r.h - 2 * t, r.h / 2 - t, inside);
@@ -88,14 +88,14 @@ pub function outlined_on(f: draw.Frame, r: Rect, label: string, color: i32, insi
 }
 
 // A card: a rounded rectangle of the surface, with an outline in `edge`.
-pub function card(f: draw.Frame, r: Rect, edge: i32): void {
+pub function card(f: draw.Frame, r: Rect, edge: i32): () {
   let t = r.h / 28 + 2;
   f.round_rect(r.x, r.y, r.w, r.h, r.h / 4, edge);
   f.round_rect(r.x + t, r.y + t, r.w - 2 * t, r.h - 2 * t, r.h / 4 - t, surface());
 }
 
 // A ring of `n` round dots of radius `d` on the circle of radius `r`.
-pub function dotted_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, d: i32, n: i32, color: i32): void {
+pub function dotted_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, d: i32, n: i32, color: i32): () {
   for k in 0..n {
     let a: f64 = 6.283185307179586 * (k as f64) / (n as f64);
     f.disc(cx + (r as f64 * a.sin()) as i32, cy - (r as f64 * a.cos()) as i32, d, color);

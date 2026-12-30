@@ -384,7 +384,7 @@ function gapless_fields(input: [u8], cursor: i32, end: i32): Result[(i32, i32), 
   return Ok((0, 0));
 }
 
-function xing_side(input: [u8], at: i32, h: header.Header): Result[void, pcm.AudioError] {
+function xing_side(input: [u8], at: i32, h: header.Header): Result[(), pcm.AudioError] {
   let side_start = at + 4 + (if (h.crc) { 2 } else { 0 });
   let end = side_start + header.side_bytes(h);
   if (h.crc && crc.checksum(input[at + 2:at + 4], input[side_start:end], (end - side_start) * 8) != wire.be(input, at + 4, 2) as i32) {

@@ -1,4 +1,4 @@
-function main(): void {
+function main(): () {
   let n = 3;
   n = n * 100;
   let turns = 0;

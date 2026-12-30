@@ -15,7 +15,7 @@ function pixels_hex(pixels: [u32]): string {
   return hex.encode(bytes);
 }
 
-function emit_track(reader: Reader, track: mp4.Track): Result[void, string] {
+function emit_track(reader: Reader, track: mp4.Track): Result[(), string] {
   let description = track.descriptions[0];
   if (description.codec != mp4.QTRLE) {
     return Err("not QTRLE");
@@ -43,7 +43,7 @@ function emit_track(reader: Reader, track: mp4.Track): Result[void, string] {
   return Ok(());
 }
 
-function emit(reader: Reader): Result[void, string] {
+function emit(reader: Reader): Result[(), string] {
   let index = match (mp4file.inspect(reader, mp4file.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   for track in index.tracks {
     emit_track(reader, track)?;

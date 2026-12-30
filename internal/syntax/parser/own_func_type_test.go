@@ -22,7 +22,7 @@ func parseTypeOfParam(t *testing.T, src string) ast.Type {
 }
 
 func TestFuncTypeParsesOwnParam(t *testing.T) {
-	ty := parseTypeOfParam(t, `function f(g: (own i32[], string) => i32): void {}`)
+	ty := parseTypeOfParam(t, `function f(g: (own i32[], string) => i32): () {}`)
 	ft, ok := ty.(*ast.FuncType)
 	if !ok {
 		t.Fatalf("expected a function type, got %T", ty)
@@ -36,7 +36,7 @@ func TestFuncTypeParsesOwnParam(t *testing.T) {
 }
 
 func TestFuncTypeOwnSlotOverPrimitive(t *testing.T) {
-	ty := parseTypeOfParam(t, `function f(g: (own string) => i32): void {}`)
+	ty := parseTypeOfParam(t, `function f(g: (own string) => i32): () {}`)
 	ft, ok := ty.(*ast.FuncType)
 	if !ok {
 		t.Fatalf("expected a function type, got %T", ty)
@@ -50,7 +50,7 @@ func TestFuncTypeOwnSlotOverPrimitive(t *testing.T) {
 }
 
 func TestFuncTypeWithoutOwnHasNoFlags(t *testing.T) {
-	ty := parseTypeOfParam(t, `function f(g: (i32[]) => i32): void {}`)
+	ty := parseTypeOfParam(t, `function f(g: (i32[]) => i32): () {}`)
 	ft := ty.(*ast.FuncType)
 	if ft.AnyOwn() || ft.ParamOwn != nil {
 		t.Fatalf("own flags = %v, want none", ft.ParamOwn)
@@ -59,7 +59,7 @@ func TestFuncTypeWithoutOwnHasNoFlags(t *testing.T) {
 
 func TestOwnHandleTypeInParensUnchanged(t *testing.T) {
 	ty := parseTypeOfParam(t, `resource Conn;
-function f(h: (own Conn)): void {}`)
+function f(h: (own Conn)): () {}`)
 	if _, ok := ty.(ast.HandleType); !ok {
 		t.Fatalf("expected a handle type, got %T (%v)", ty, ty)
 	}

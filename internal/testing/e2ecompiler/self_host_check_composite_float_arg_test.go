@@ -2,7 +2,7 @@ package e2ecompiler
 
 import "testing"
 
-const compositeFloatArgBefore = "struct Box[T] {\n  v: T,\n}\nfunction g2[T](a: T, b: T): void {}\nfunction r2[T](a: T, b: T): T { return b; }\nfunction main(): i32 {\n  let u: u8 = 1;\n  let x: f32 = 1.0;\n  "
+const compositeFloatArgBefore = "struct Box[T] {\n  v: T,\n}\nfunction g2[T](a: T, b: T): () {}\nfunction r2[T](a: T, b: T): T { return b; }\nfunction main(): i32 {\n  let u: u8 = 1;\n  let x: f32 = 1.0;\n  "
 
 const compositeFloatArgAfter = "\n  return 0;\n}\n"
 

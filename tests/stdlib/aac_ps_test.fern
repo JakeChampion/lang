@@ -18,7 +18,7 @@ const EXPLICIT: string = "eb8a0800";
 
 const COMPATIBLE: string = "138856e5a54880";
 
-function close(name: string, samples: [f32], expected: [u8], most: f32): Result[void, string] {
+function close(name: string, samples: [f32], expected: [u8], most: f32): Result[(), string] {
   if (expected.len() != 4 * samples.len()) {
     return Err(name + ": " + samples.len().to_string() + " samples, expected " + (expected.len() / 4).to_string());
   }
@@ -37,7 +37,7 @@ function decoded(name: string, encoded: string): Result[aac.Decoded, string] {
   return match (aac.decode(input, pcm.default_limits())) { Ok(value) => Ok(value), Err(e) => Err(name + ": " + e.message()) };
 }
 
-function stream(v: aac_ps_vectors.Vector): Result[void, string] {
+function stream(v: aac_ps_vectors.Vector): Result[(), string] {
   let value = decoded(v.name, v.bytes)?;
   if (value.sample_rate != v.rate || value.channels != 2 || value.channel_config != 1 || value.samples.len() != v.count) {
     return Err(v.name + " format: " + value.sample_rate.to_string() + " Hz, " + value.channels.to_string() + " channels, " + value.samples.len().to_string() + " samples");
@@ -67,7 +67,7 @@ function absent_parameters(): test.TestOutcome {
   };
 }
 
-function outcome(value: Result[void, string]): test.TestOutcome {
+function outcome(value: Result[(), string]): test.TestOutcome {
   if let Err(message) = value {
     return test.fail(message);
   }
@@ -82,7 +82,7 @@ function configured(asc_hex: string): Result[config.Config, string] {
 }
 
 // Decode the raw access unit of each ADTS frame twice with one decoder, with a reset between the two passes.
-function units(asc_hex: string): Result[void, string] {
+function units(asc_hex: string): Result[(), string] {
   let v = aac_ps_vectors.vectors()[0];
   let c = configured(asc_hex)?;
   if (!c.sbr || !c.stereo || c.channels != 1 || c.output_channels() != 2 || c.output_rate() != v.rate || c.output_frames() != 2048) {
@@ -140,7 +140,7 @@ function late_start(): test.TestOutcome {
   return outcome(changes());
 }
 
-function changes(): Result[void, string] {
+function changes(): Result[(), string] {
   let mono = ref.unpack(aac_sbr_vectors.PROTECTED)?;
   let wide = ref.unpack(aac_ps_vectors.vectors()[0].bytes)?;
   let first = match (config.adts(wide, 0, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };

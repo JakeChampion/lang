@@ -279,7 +279,7 @@ function flow(r: plex.Request, seconds: i32): player.Flow {
       at.set(to);
       return Ok(Some(array.slice(body, from, to)));
     },
-    close: (): void => {},
+    close: (): () => {},
   };
 }
 
@@ -381,16 +381,16 @@ function device(r: Rig): player.Device {
     dir: dir,
     spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn(dir, job),
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => decoded(bytes, w, h),
-    keep_session: (text: string): void => r.session.set(text),
-    keep_prefs: (text: string): void => r.prefs.set(text),
-    keep_place: (text: string): void => r.place.set(text),
-    write_text: (path: string, text: string): void => { let wrote = write_file(path, text); },
-    to_back: (): void => r.backs.set(r.backs.get() + 1),
-    show: (now: tune.Now): void => r.shown.set(r.shown.get().append(now.title + " " + now.playing.to_string() + " " + now.art.is_some().to_string())),
-    quit: (title: string): void => {},
-    answer: (id: i32, items: jukebox.Shown[]): void => r.answers.set(r.answers.get().append(id.to_string() + "=" + items.map((i: jukebox.Shown): string => i.id + (if (i.playable) { "!" } else { "" })).join(","))),
+    keep_session: (text: string): () => r.session.set(text),
+    keep_prefs: (text: string): () => r.prefs.set(text),
+    keep_place: (text: string): () => r.place.set(text),
+    write_text: (path: string, text: string): () => { let wrote = write_file(path, text); },
+    to_back: (): () => r.backs.set(r.backs.get() + 1),
+    show: (now: tune.Now): () => r.shown.set(r.shown.get().append(now.title + " " + now.playing.to_string() + " " + now.art.is_some().to_string())),
+    quit: (title: string): () => {},
+    answer: (id: i32, items: jukebox.Shown[]): () => r.answers.set(r.answers.get().append(id.to_string() + "=" + items.map((i: jukebox.Shown): string => i.id + (if (i.playable) { "!" } else { "" })).join(","))),
     wake: (): tune.Awake => tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: 1 as usize } },
-    sleep: (a: tune.Awake): void => {},
+    sleep: (a: tune.Awake): () => {},
     size: (path: string): i64 => file_len(path),
     part: (path: string, at: i64, n: i32): u8[] => part(path, at, n),
     read: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
@@ -399,10 +399,10 @@ function device(r: Rig): player.Device {
       return tune.Sound { ptr: r.sounds.get().len() as usize, rate: rate, channels: channels, ring: 0 as usize };
     },
     rerouted: (s: tune.Sound): tune.Sound => s,
-    start: (s: tune.Sound): void => r.started.set(r.started.get().append(s.ptr as i32)),
-    pause: (s: tune.Sound): void => {},
-    flush: (s: tune.Sound): void => {},
-    close: (s: tune.Sound): void => {},
+    start: (s: tune.Sound): () => r.started.set(r.started.get().append(s.ptr as i32)),
+    pause: (s: tune.Sound): () => {},
+    flush: (s: tune.Sound): () => {},
+    close: (s: tune.Sound): () => {},
     write: (s: tune.Sound, samples: [i32]): i32 => samples.len().min(s.rate * s.channels / 50),
     queued: (s: tune.Sound): i32 => 0,
     recent: (s: tune.Sound, n: i32): i32[] => [],
@@ -448,7 +448,7 @@ function started(r: Rig): sim.Sim[player.Player, jukebox.Msg] {
   return settle(r, begin(r, device(r), session(), jukebox.no_prefs()));
 }
 
-function saved(s: sim.Sim[player.Player, jukebox.Msg], name: string): void {
+function saved(s: sim.Sim[player.Player, jukebox.Msg], name: string): () {
   if let Some(out) = env("PLEXMUSIC_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");

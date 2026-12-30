@@ -2,6 +2,6 @@
 
 import "./shapes";
 
-function f(x: (shapes.Hidden) => i32): void {}
+function f(x: (shapes.Hidden) => i32): () {}
 
-function main(): void {}
+function main(): () {}

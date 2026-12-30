@@ -16,7 +16,7 @@ function count(pixels: kernel.Pixels, at: i32): i32 {
   return pixels.counts[at];
 }
 
-function sample(z: i32, x: i64, y: i64): void {
+function sample(z: i32, x: i64, y: i64): () {
   let step: f64 = 4.0 / ((1 as i64 << (z + 8) as i64) as f64);
   let view: kernel.View = kernel.View { size: 256, x: x * 256, y: y * 256, step: step, limit: 256 + 64 * z };
   let ref: Option[linear.Reference] = None;

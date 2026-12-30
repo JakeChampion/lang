@@ -68,7 +68,7 @@ function no_read(_: i32): Result[u8[], IoError] {
   return Err(IoError.Interrupted);
 }
 
-function complete(own state: input.Input, progress: Progress): Result[void, string] {
+function complete(own state: input.Input, progress: Progress): Result[(), string] {
   if (progress.stage != 2) {
     return Err("missing end event");
   }
@@ -82,7 +82,7 @@ function complete(own state: input.Input, progress: Progress): Result[void, stri
   return Err("source read after completion");
 }
 
-pub function run(bytes: u8[], ref: pcm.Block, chunk: i32, partial: bool, frame_samples: i32): Result[void, string] {
+pub function run(bytes: u8[], ref: pcm.Block, chunk: i32, partial: bool, frame_samples: i32): Result[(), string] {
   let limits = input.default_limits();
   limits = input.Limits { ...limits, audio: pcm.Limits { max_input_bytes: 4096, max_samples: frame_samples }, input: source.Limits { chunk_size: chunk, max_buffer_bytes: 4096 } };
   let state = match (input.create(limits)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };

@@ -714,7 +714,7 @@ function html_index(s: string, a: i32, b: i32): i32 {
 }
 
 // Add the UTF-8 bytes of the character `c` to the buffer `h`.
-function push_character(h: usize, c: i32): void {
+function push_character(h: usize, c: i32): () {
   if (c < 0x80) {
     buf_push_byte(h, c);
   } else if (c < 0x800) {
@@ -734,7 +734,7 @@ function push_character(h: usize, c: i32): void {
 
 // Add the text of an entity to `h`. In the value of an attribute, each
 // white space character of the text is a space.
-function push_entity(h: usize, text: string, attribute: bool): void {
+function push_entity(h: usize, text: string, attribute: bool): () {
   if (!attribute) {
     buf_push(h, text);
     return;
@@ -747,7 +747,7 @@ function push_entity(h: usize, text: string, attribute: bool): void {
 
 // Add the text of the entity reference `&s[a:b];` to `h`. The parser
 // accepted the reference, thus the entity has text.
-function push_named(k: Known, s: string, a: i32, b: i32, h: usize, attribute: bool): void {
+function push_named(k: Known, s: string, a: i32, b: i32, h: usize, attribute: bool): () {
   let text = fixed(s, a, b);
   if (text != "") {
     buf_push(h, text);

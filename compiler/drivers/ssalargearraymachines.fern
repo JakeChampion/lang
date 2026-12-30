@@ -2,7 +2,7 @@ import "../ssalargearraymachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("large-array machine controls failed: " + group);
     exit(180);
@@ -19,11 +19,11 @@ function change(s: string, from: string, to: string): string {
   return outer[0] + "__fn___fern_arr_dec:\n" + parts.join(to) + "__fn___fern_str_free:\n" + next[1];
 }
 
-function mutation(s: string, from: string, to: string, expected: bool): void {
+function mutation(s: string, from: string, to: string, expected: bool): () {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 
-function memory(s: string): void {
+function memory(s: string): () {
   let clear = "movl $0, -8(%rax)";
   for line in ["", "movl $1, -8(%rax)", "movq $0, -8(%rax)", "movl $0, -4(%rax)", "movl $0, -12(%rax)", clear + "\n" + clear] {
     mutation(s, clear, line, false);
@@ -38,7 +38,7 @@ function memory(s: string): void {
   }
 }
 
-function arithmetic(s: string): void {
+function arithmetic(s: string): () {
   mutation(s, "addq $3, %rcx", "addl $3, %ecx", false);
   mutation(s, "addq $3, %rcx", "addq $2, %rcx", false);
   mutation(s, "addq $3, %rcx", "addq $3, %rcx\nmovl %ecx, %ecx", false);
@@ -55,7 +55,7 @@ function arithmetic(s: string): void {
   mutation(s, "jae .Larrdec_large", "addq $0, %rcx\njae .Larrdec_large", false);
 }
 
-function calls(s: string): void {
+function calls(s: string): () {
   let call = "call __fern_large_push";
   for line in ["", "call __fern_capw", "call __other", call + "\n" + call, "pushq %rax\n" + call + "\npopq %rax", "leaq -8(%rsp), %rsp\n" + call, "movq %rax, (%rsp)\n" + call] {
     mutation(s, call, line, false);
@@ -73,7 +73,7 @@ function calls(s: string): void {
   }
 }
 
-function identities(s: string): void {
+function identities(s: string): () {
   let regs = registers.registers(false, 64);
   let words = registers.registers(false, 32);
   for i in 0..regs.len() {
@@ -88,7 +88,7 @@ function identities(s: string): void {
   mutation(s, "    ret\n", "ret $8\n", false);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(machine.check(output), "actual complete output, both entries, all intervals");
   memory(output);
   arithmetic(output);

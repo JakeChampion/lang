@@ -16,7 +16,7 @@ import "../ircore";
 import "../ssacreditabi" as abi;
 import "../ssacreditbound" as bound;
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -38,7 +38,7 @@ function emit(arm: bool, scalar: bool, single: bool): ssaprepare.Emitted[] {
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies;
 }
 
-function check(rows: ssaprepare.Emitted[], name: string, architecture: string, ok: bool): void {
+function check(rows: ssaprepare.Emitted[], name: string, architecture: string, ok: bool): () {
   let p = abi.check_emitted_producer(rows, name, architecture);
   if (p.proof.ok != ok || p.proof.function_name != name || ok && (p.words < 1 || p.words > 2)) {
     print(p.proof.function_name + ": " + p.proof.message);
@@ -56,7 +56,7 @@ function renamed(row: ssaprepare.Emitted, name: string): ssaprepare.Emitted {
   return ssaprepare.Emitted { ...row, label_name: name, body: ssaprepare.Body { ...row.body, formed: formed } };
 }
 
-function effects(row: ssaprepare.Emitted, architecture: string): void {
+function effects(row: ssaprepare.Emitted, architecture: string): () {
   let f = row.body.formed.f;
   let b = f.blocks[0];
   let hits = 0;
@@ -78,7 +78,7 @@ function effects(row: ssaprepare.Emitted, architecture: string): void {
   }
 }
 
-function origins(row: ssaprepare.Emitted, architecture: string): void {
+function origins(row: ssaprepare.Emitted, architecture: string): () {
   let selected = row.body.selected;
   for index in [-1, selected.producers.len(), 2147483647] {
     let changed = physicalbody.Selected { ...selected, origin: physicalbody.Origin { producer: index, symbol: selected.origin.symbol, helper: None } };
@@ -94,7 +94,7 @@ function origins(row: ssaprepare.Emitted, architecture: string): void {
   check([metadata(row, physicalbody.Metadata { ...m, contracts: contracts })], row.label_name, architecture, false);
 }
 
-function entry(row: ssaprepare.Emitted, architecture: string): void {
+function entry(row: ssaprepare.Emitted, architecture: string): () {
   let r = irtables.Lowered { ...row.body.lowered, name: "__sem_release_Parent", n_params: 1, ops: [ir.op_load_local(0), ir.op_call_direct("__fern_rc_dec", 1), ir.op_drop(), ir.op_const_i32(0), ir.op_return()] };
   let f = ssa.SFunc { ...row.body.formed.f, nparams: 1 };
   let body = ssaprepare.Body { ...row.body, lowered: r, formed: ssa.Formed { ...row.body.formed, f: f } };
@@ -109,7 +109,7 @@ function entry(row: ssaprepare.Emitted, architecture: string): void {
   check([release], row.label_name, architecture, false);
 }
 
-pub function run(arm: bool): void {
+pub function run(arm: bool): () {
   let architecture = if (arm) { "arm64" } else { "x86-64" };
   let rows = emit(arm, false, false);
   check(rows, "parent", architecture, true);

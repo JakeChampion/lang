@@ -13,7 +13,7 @@ function takes_u8(x: u8): u8 {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let n: i64 = 5000000000;
   let p = Pair { a: None, b: 2 };
   p = Pair { a: Some(n), b: 3 };

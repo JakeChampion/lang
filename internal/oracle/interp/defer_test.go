@@ -37,7 +37,7 @@ func evalProgramCapture(t *testing.T, src string) (Value, string) {
 }
 
 func TestInterpDeferRunsAtExit(t *testing.T) {
-	_, out := evalProgramCapture(t, `function main(): void {
+	_, out := evalProgramCapture(t, `function main(): () {
 		defer print("cleanup");
 		print("body");
 	}`)
@@ -47,7 +47,7 @@ func TestInterpDeferRunsAtExit(t *testing.T) {
 }
 
 func TestInterpDeferLIFO(t *testing.T) {
-	_, out := evalProgramCapture(t, `function main(): void {
+	_, out := evalProgramCapture(t, `function main(): () {
 		defer print("a");
 		defer print("b");
 		defer print("c");
@@ -59,7 +59,7 @@ func TestInterpDeferLIFO(t *testing.T) {
 }
 
 func TestInterpDeferUnreachedIsNoop(t *testing.T) {
-	_, out := evalProgramCapture(t, `function main(): void {
+	_, out := evalProgramCapture(t, `function main(): () {
 		if (false) { defer print("never"); }
 		print("body");
 	}`)
@@ -84,7 +84,7 @@ func TestInterpDeferOnEarlyReturn(t *testing.T) {
 }
 
 func TestInterpDeferReturnValueComputedFirst(t *testing.T) {
-	v, _ := evalProgramCapture(t, `function set0(c: Cell[i32]): void { c.set(99); }
+	v, _ := evalProgramCapture(t, `function set0(c: Cell[i32]): () { c.set(99); }
 	function helper(): i32 {
 		let c: Cell[i32] = cell_new(5);
 		defer set0(c);
@@ -101,14 +101,14 @@ func TestInterpDeferReturnValueComputedFirst(t *testing.T) {
 func TestInterpDeferSeesTheArrayBeforeAReturnWrite(t *testing.T) {
 	for _, mode := range []string{"", "copy", "verify"} {
 		t.Setenv("FERN_INTERP_ARRAY_COW", mode)
-		_, out := evalProgramCapture(t, `function show(w: i32[]): void {
+		_, out := evalProgramCapture(t, `function show(w: i32[]): () {
 			if (w[0] == 1) { print("old"); } else { print("new"); }
 		}
 		function put(own w: i32[]): i32[] {
 			defer show(w);
 			return w.with(0, 9);
 		}
-		function main(): void {
+		function main(): () {
 			let a: i32[] = [1, 2, 3];
 			a = put(a);
 			show(a);

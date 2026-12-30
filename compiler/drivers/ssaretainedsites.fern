@@ -3,7 +3,7 @@ import "../ssa";
 import "../ssaprepare";
 import "std/string";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -18,7 +18,7 @@ pub function arm_frame_record(row: ssaprepare.Emitted, check_restore: bool): boo
   return row.assembly.contains("    stp x29, x30, [sp, #-" + size + "]!\n") && (!check_restore || row.assembly.contains("    ldp x29, x30, [sp], #" + size + "\n"));
 }
 
-pub function consistent(row: ssaprepare.Emitted): void {
+pub function consistent(row: ssaprepare.Emitted): () {
   if (row.context.records) {
     require(row.assembly == "" && row.sites.len() == 0, 140);
     return;
@@ -70,14 +70,14 @@ function occurs_once(text: string, sub: string): bool {
   }
 }
 
-pub function output(out: ssaprepare.Output): void {
+pub function output(out: ssaprepare.Output): () {
   for row in out.bodies {
     consistent(row);
     require(row.assembly != "" && occurs_once(out.text, row.assembly), 149);
   }
 }
 
-pub function unique(row: ssaprepare.Emitted, fused: bool, inverted: bool, aligned: bool): void {
+pub function unique(row: ssaprepare.Emitted, fused: bool, inverted: bool, aligned: bool): () {
   require(row.sites.len() == 1, 150);
   let site = row.sites[0];
   require(site.flags == fused && site.inverted == (fused && inverted) && site.aligned == aligned, 151);
@@ -93,7 +93,7 @@ pub function unique(row: ssaprepare.Emitted, fused: bool, inverted: bool, aligne
   require(count == 1, 153);
 }
 
-pub function pressure(row: ssaprepare.Emitted): void {
+pub function pressure(row: ssaprepare.Emitted): () {
   let input_spills = 0;
   let result_spills = 0;
   let cached_results = 0;
@@ -133,7 +133,7 @@ pub function spill_address(row: ssaprepare.Emitted, home: i32): string {
   return offset.to_string() + "(%rbp)";
 }
 
-pub function rotated(row: ssaprepare.Emitted): void {
+pub function rotated(row: ssaprepare.Emitted): () {
   require(row.sites.len() == 2, 154);
   let a = row.sites[0];
   let b = row.sites[1];

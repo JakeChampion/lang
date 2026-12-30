@@ -74,7 +74,7 @@ function own_param(own w: Wrap): i32 {
   return w.n + w.h.close();
 }
 
-function main(): void {
+function main(): () {
   print(fresh());
   print(looped(3));
   match (tried()) {

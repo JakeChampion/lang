@@ -1049,7 +1049,7 @@ function ignores_case(o: Options, syntax: Option[string]): bool {
   if let Some(pattern) = syntax {
     let literal = cell_new(false);
     let upper = cell_new(false);
-    let _ = regex.check_literals(pattern, !o.has(NO_UNICODE), Some((cp: i32): void => {
+    let _ = regex.check_literals(pattern, !o.has(NO_UNICODE), Some((cp: i32): () => {
       literal.set(true);
       if (!upper.get() && uppercase(cp, extra)) {
         upper.set(true);

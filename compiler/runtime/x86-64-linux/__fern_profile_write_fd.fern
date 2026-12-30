@@ -1,4 +1,4 @@
-function __fern_profile_write_fd(fd: i64, p: usize, n: usize): void {
+function __fern_profile_write_fd(fd: i64, p: usize, n: usize): () {
   while (n > 0) {
     let w: i64 = __syscall3(1, fd, p as i64, n as i64);
     if (w == (-4) as i64) {

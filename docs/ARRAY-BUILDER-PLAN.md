@@ -29,7 +29,7 @@ replacement before subscript assignment can become a compile error.
 ## Surface
 
 ```fern
-let out: i32[] = Array.build(function(b: ArrayBuilder[i32]): void {
+let out: i32[] = Array.build(function(b: ArrayBuilder[i32]): () {
     for x in xs {
         b.append(x.abs());     // statement — in-place append to b
     }
@@ -63,7 +63,7 @@ Two architectures were considered:
    desugar, which lowers to existing constructs:
 
    ```fern
-   Array.build(function(b: ArrayBuilder[T]): void { BODY })
+   Array.build(function(b: ArrayBuilder[T]): () { BODY })
    ```
    →
    ```fern

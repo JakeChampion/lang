@@ -303,13 +303,13 @@ function main(): i32 {
 func TestBlockExprCompiledVoidLambdaBranchTail(t *testing.T) {
 	src := `import "std/i32";
 enum M { A(i32), B(string), C }
-function each(xs: M[], f: (M) => void): void {
+function each(xs: M[], f: (M) => ()): () {
 	for x in xs {
 		f(x);
 	}
 }
 function main(): i32 {
-	each([A(7), B("x"), C], (m: M): void => {
+	each([A(7), B("x"), C], (m: M): () => {
 		match (m) {
 			A(n) => {
 				print("a=" + n.to_string());
@@ -322,7 +322,7 @@ function main(): i32 {
 			}
 		}
 	});
-	let sign: (i32) => void = (n: i32): void => {
+	let sign: (i32) => () = (n: i32): () => {
 		if (n > 0) {
 			print("pos");
 		} else {

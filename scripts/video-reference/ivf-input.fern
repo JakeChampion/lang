@@ -3,7 +3,7 @@ import "std/video/ivf/input";
 import "std/audio/source";
 import "std/hex";
 
-function emit(reader: Reader): Result[void, string] {
+function emit(reader: Reader): Result[(), string] {
   let limits = input.Limits { ...input.default_limits(), input: source.Limits { chunk_size: 3, max_buffer_bytes: 1048576 } };
   let stream = match (input.create(limits)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   loop {

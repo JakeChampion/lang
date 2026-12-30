@@ -57,7 +57,7 @@ function assigned(): i32 {
   return out;
 }
 
-function main(): void {
+function main(): () {
   print(part(1, 4).to_string());
   print(through((from: i32, n: i32): i32 => from * n).to_string());
   print(from_let().to_string());

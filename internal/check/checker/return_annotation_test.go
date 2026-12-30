@@ -37,8 +37,8 @@ func TestExplicitReturnTypeAccepted(t *testing.T) {
 		`function greet(): string { return "hi"; } function main(): i32 { return greet().len(); }`,
 		`function pos(n: i32): bool { return n > 0; } function main(): i32 { if (pos(5)) { return 7; } return 0; }`,
 		`function find(n: i32): Option[i32] { if (n > 0) { return Some(n); } return None; } function main(): i32 { return 0; }`,
-		`function log(): void { return; } function main(): i32 { log(); return 0; }`,
-		`function noop(): void { } function main(): i32 { noop(); return 0; }`,
+		`function log(): () { return; } function main(): i32 { log(); return 0; }`,
+		`function noop(): () { } function main(): i32 { noop(); return 0; }`,
 	} {
 		if err := checkSource(t, src); err != nil {
 			t.Errorf("annotated program wrongly rejected %q: %v", src, err)
@@ -47,7 +47,7 @@ func TestExplicitReturnTypeAccepted(t *testing.T) {
 }
 
 func TestExplicitVoidRejectsValueReturn(t *testing.T) {
-	if err := checkSource(t, `function f(): void { return 5; } function main(): i32 { return 0; }`); err == nil {
+	if err := checkSource(t, `function f(): () { return 5; } function main(): i32 { return 0; }`); err == nil {
 		t.Error("expected an error: explicit : void returning a value")
 	}
 }

@@ -584,7 +584,7 @@ pub function (own r: Reading) searched(query: string, step: i32): Reading {
 }
 
 // Stops the worker of the reader.
-pub function (own r: Reading) closed(): void {
+pub function (own r: Reading) closed(): () {
   let _ = r.painter.stop();
 }
 
@@ -896,7 +896,7 @@ pub function (r: Reading) frames(): Line[] {
 
 // Draws the part of the page that shows. (x, y) is the top left corner
 // of the column. A page with no picture is white.
-pub function (r: Reading) draw(f: draw.Frame, x: i32, y: i32): void {
+pub function (r: Reading) draw(f: draw.Frame, x: i32, y: i32): () {
   let (left, top, w, h) = r.bounds();
   if (r.picture.width == 0) {
     f.store(x + left, y + top, w, h, draw.rgb(255, 255, 255));

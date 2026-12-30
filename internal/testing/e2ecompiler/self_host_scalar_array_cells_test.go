@@ -34,8 +34,8 @@ func scalarArrayCellSources() []struct{ name, source string } {
 	} {
 		source := strings.NewReplacer("TYPE", tc.typ, "VALUE", tc.value, "OBSERVE", tc.observe, "WANT", tc.want).Replace(`
 struct Shared { slot: Cell[TYPE[]] }
-function check(x: TYPE): void { assert((OBSERVE) == (WANT)); }
-function exercise(): void {
+function check(x: TYPE): () { assert((OBSERVE) == (WANT)); }
+function exercise(): () {
   let input: TYPE[] = [VALUE];
   let empty: TYPE[] = [];
   let inferred = cell_new(empty);
@@ -49,7 +49,7 @@ function exercise(): void {
   let c: Cell[TYPE[]] = cell_new(input);
   let old: TYPE[] = c.get();
   let alias: Shared = Shared { slot: c };
-  let replace: () => void = (): void => { alias.slot.set([]); };
+  let replace: () => () = (): () => { alias.slot.set([]); };
   replace();
   assert(c.get().len() == 0);
   check(input[0]);

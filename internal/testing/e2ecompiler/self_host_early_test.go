@@ -16,7 +16,7 @@ import (
 // one `@early` function after the stack, .bss, the translation and the vector
 // table or IDT exist, and before the heap starts.
 const earlySrc = `@early
-function setup(): void {
+function setup(): () {
   unsafe {
     __sysreg_write("tpidr_el1", 77i64);
   }
@@ -56,10 +56,10 @@ func TestSelfHostEarlyHookRules(t *testing.T) {
 	for name, c := range map[string]struct {
 		src, code, msg string
 	}{
-		"a parameter":   {"@early\nfunction h(n: i32): void {}" + main, "E104", "must take no parameters and return void"},
+		"a parameter":   {"@early\nfunction h(n: i32): () {}" + main, "E104", "must take no parameters and return void"},
 		"a result":      {"@early\nfunction h(): i32 {\n  return 1;\n}" + main, "E104", "must take no parameters and return void"},
-		"two hooks":     {"@early\nfunction a(): void {}\n@early\nfunction b(): void {}" + main, "E104", "is a second hook: \"a\" is the first"},
-		"implies @norc": {"@early\nfunction h(): void {\n  let s = \"x\";\n}" + main, "E102", "`@early` function \"h\" may not use a string"},
+		"two hooks":     {"@early\nfunction a(): () {}\n@early\nfunction b(): () {}" + main, "E104", "is a second hook: \"a\" is the first"},
+		"implies @norc": {"@early\nfunction h(): () {\n  let s = \"x\";\n}" + main, "E102", "`@early` function \"h\" may not use a string"},
 	} {
 		src := filepath.Join(dir, strings.ReplaceAll(name, " ", "_")+".fern")
 		if err := os.WriteFile(src, []byte(c.src), 0o644); err != nil {
@@ -90,7 +90,7 @@ func TestSelfHostEarlyFormatKeepsTheAttribute(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := exec.Command(h.cli, "-fmt", src).CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "@early\nfunction setup(): void {") {
+	if err != nil || !strings.Contains(string(out), "@early\nfunction setup(): () {") {
 		t.Errorf("-fmt: %v\n%s", err, out)
 	}
 }
@@ -101,7 +101,7 @@ func TestSelfHostEarlyFormatKeepsTheAttribute(t *testing.T) {
 const earlyBootMainSrc = `import "./board";
 
 @interrupt("sync")
-function on_sync(): void {
+function on_sync(): () {
   unsafe {
     __sysreg_write("tpidrro_el0", __sysreg_read("tpidrro_el0") + 1i64);
     __sysreg_write("elr_el1", __sysreg_read("elr_el1") + 4i64);
@@ -109,7 +109,7 @@ function on_sync(): void {
 }
 
 @early
-function setup(): void {
+function setup(): () {
   unsafe {
     __sysreg_write("tpidr_el1", 77i64);
     __breakpoint();
@@ -129,14 +129,14 @@ function main(): i32 {
 const earlyBootX86MainSrc = `import "./board";
 
 @interrupt("bp")
-function on_bp(): void {
+function on_bp(): () {
   unsafe {
     __sysreg_write("kernel_gs_base", __sysreg_read("kernel_gs_base") + 100i64);
   }
 }
 
 @early
-function setup(): void {
+function setup(): () {
   unsafe {
     __sysreg_write("kernel_gs_base", 77i64);
     __breakpoint();

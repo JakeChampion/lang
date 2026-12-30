@@ -20,7 +20,7 @@ func ByteBuilderMapsSource(allocations bool) string {
 	return strings.Replace(byteBuilderMapsProgram, "// Allocation probe", probe, 1)
 }
 
-const byteBuilderMapsProgram = `function push(h: usize, kind: i32, src: u8[], table: u8[]): void {
+const byteBuilderMapsProgram = `function push(h: usize, kind: i32, src: u8[], table: u8[]): () {
     if (kind == 0) { buf_push_bytes_mapped(h, src, table); }
     else if (kind == 1) { buf_push_bytes_filtered(h, src, table); }
     else { buf_push_bytes_expanded(h, src, table); }

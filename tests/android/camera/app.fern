@@ -16,7 +16,7 @@ const HEIGHT: i32 = 240;
 
 struct App { ctx: usize, on: Option[camera.Camera], frames: i32 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 

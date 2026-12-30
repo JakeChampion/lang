@@ -1,4 +1,4 @@
-function __fern_pp_message(out: usize, tag: usize, buf: usize, n: usize): void {
+function __fern_pp_message(out: usize, tag: usize, buf: usize, n: usize): () {
   __fern_pp_uint(out, tag);
   __fern_pp_uint(out, n);
   let i: usize = 0;

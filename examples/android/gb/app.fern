@@ -19,7 +19,7 @@ import "std/result";
 import "../document";
 import "./control";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -34,14 +34,14 @@ const REQUEST: i32 = 7411;
 const MOST_BYTES: i32 = 33554432;
 
 @jni("dev.fern.gb.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
-pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): void {
+pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
   if (request == REQUEST) {
     document.picked(env, PICKED, result, data);
   }
 }
 
 @jni("dev.fern.gb.MainActivity", "void onNewIntent(android.content.Intent)")
-pub function new_intent(env: jni.Env, thiz: usize, intent: usize): void {
+pub function new_intent(env: jni.Env, thiz: usize, intent: usize): () {
   intents.arrived(env, thiz, intent);
 }
 
@@ -55,16 +55,16 @@ function read_text(path: string): string {
   return "";
 }
 
-function write_text(path: string, text: string): void {
+function write_text(path: string, text: string): () {
   let written = write_file(path, text);
 }
 
 // A file that is not there is not an error.
-function remove(path: string): void {
+function remove(path: string): () {
   let removed = remove_file(path);
 }
 
-function write_bytes(path: string, bytes: u8[]): void {
+function write_bytes(path: string, bytes: u8[]): () {
   let written = write_file_bytes(path, bytes);
 }
 
@@ -132,7 +132,7 @@ function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
 
 // Writes the frames `frames` to the stream. The stream drops them when it
 // holds more than a fifth of a second, so the sound stays with the picture.
-function play(stream: Cell[audio.Buffered], floor: Cell[i32], frames: i32[]): void {
+function play(stream: Cell[audio.Buffered], floor: Cell[i32], frames: i32[]): () {
   let now = stream.get();
   if (now.ptr == 0 as usize || waiting(stream, floor) > now.rate / 5) {
     return;
@@ -140,7 +140,7 @@ function play(stream: Cell[audio.Buffered], floor: Cell[i32], frames: i32[]): vo
   let wrote = now.write(frames);
 }
 
-function quiet(stream: Cell[audio.Buffered]): void {
+function quiet(stream: Cell[audio.Buffered]): () {
   stream.get().close();
   stream.set(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
 }
@@ -157,29 +157,29 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
   let floor = cell_new(0);
   return control.Device {
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): void => write_text(path, text),
+    write: (path: string, text: string): () => write_text(path, text),
     read_bytes: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
-    write_bytes: (path: string, bytes: u8[]): void => write_bytes(path, bytes),
-    remove: (path: string): void => remove(path),
+    write_bytes: (path: string, bytes: u8[]): () => write_bytes(path, bytes),
+    remove: (path: string): () => remove(path),
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
-    post: (f: draw.Frame): void => android.post(f),
-    immersive: (on: bool): void => android.immersive(ctx, on),
-    keep_screen_on: (on: bool): void => android.keep_screen_on(ctx, on),
-    finish: (): void => android.finish(ctx),
-    request_frame: (): void => android.request_frame(ctx),
+    post: (f: draw.Frame): () => android.post(f),
+    immersive: (on: bool): () => android.immersive(ctx, on),
+    keep_screen_on: (on: bool): () => android.keep_screen_on(ctx, on),
+    finish: (): () => android.finish(ctx),
+    request_frame: (): () => android.request_frame(ctx),
     rate: (): i32 => rate(stream, floor),
-    sound: (frames: i32[]): void => play(stream, floor, frames),
-    quiet: (): void => quiet(stream),
+    sound: (frames: i32[]): () => play(stream, floor, frames),
+    quiet: (): () => quiet(stream),
     touches: (action: i32): f32[] => fingers(ctx, action),
-    pick: (): void => { let shown = document.pick(ctx, "*/*", document.DOWNLOADS, REQUEST); },
+    pick: (): () => { let shown = document.pick(ctx, "*/*", document.DOWNLOADS, REQUEST); },
     wall: (): i64 => clock.unix_millis() / 1000i64,
     zone: (): i32 => android.utc_offset_ms(ctx, clock.unix_millis()) / 1000,
     waiting: (): i32 => waiting(stream, floor),
     fetch: (url: string, name: string, title: string): i64 => fetch(ctx, url, name, title),
     progress: (id: i64): download.Progress => download.progress(ctx, id),
     fetched: (name: string): u8[] => read_file_bytes(download.dir(ctx) + "/" + name).unwrap_or([]),
-    forget: (id: i64): void => download.remove(ctx, id),
+    forget: (id: i64): () => download.remove(ctx, id),
   };
 }
 

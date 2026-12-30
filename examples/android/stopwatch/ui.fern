@@ -137,7 +137,7 @@ pub function about_max_scroll(w: i32, h: i32, text: string): i32 {
 }
 
 // Draws the view `v` on the whole frame.
-function paint(f: draw.Frame, v: View): void {
+function paint(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
   if (v.page == screen.SETTINGS) {
     settings(f, v);
@@ -189,7 +189,7 @@ function settings_targets(v: View, w: i32, h: i32): scene.Node[] {
 // The nodes of the view `v` on a window of `w` by `h`: the node that draws
 // the screen, then the parts that take a tap.
 pub function nodes(v: View, w: i32, h: i32): scene.Node[] {
-  let ns = [scene.node(0, 0, w, h, scene.Custom("screen", 0, (f: draw.Frame, x: i32, y: i32, bw: i32, bh: i32): void => paint(f, v)))];
+  let ns = [scene.node(0, 0, w, h, scene.Custom("screen", 0, (f: draw.Frame, x: i32, y: i32, bw: i32, bh: i32): () => paint(f, v)))];
   let targets = main_targets(v, w, h);
   if (v.page == screen.SETTINGS) {
     targets = settings_targets(v, w, h);
@@ -203,7 +203,7 @@ pub function nodes(v: View, w: i32, h: i32): scene.Node[] {
 }
 
 // Draws the view `v` on the frame.
-pub function render(f: draw.Frame, v: View): void {
+pub function render(f: draw.Frame, v: View): () {
   let c = scene.render(f, text.from_faces([], []), text.new_cache(), nodes(v, f.width, f.height));
 }
 
@@ -216,7 +216,7 @@ function dot_r(pitch: i32, thin: bool): i32 {
   return pitch * 2 / 5;
 }
 
-function main_screen(f: draw.Frame, v: View): void {
+function main_screen(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   if (stopwatch.on(v.values, "clock_enabled")) {
@@ -244,7 +244,7 @@ function main_screen(f: draw.Frame, v: View): void {
 pub const TITLE: string = "STOPWATCH";
 
 // The dial: a dark disc in a ring of dots, the time and the state.
-function dial(f: draw.Frame, r: screen.Rect, v: View): void {
+function dial(f: draw.Frame, r: screen.Rect, v: View): () {
   let cx = r.x + r.w / 2;
   let cy = r.y + r.h / 2;
   let rad = r.w / 2;
@@ -279,7 +279,7 @@ function dial(f: draw.Frame, r: screen.Rect, v: View): void {
 }
 
 // The title of a list screen and its BACK button, moved up by `scroll`.
-function list_header(f: draw.Frame, title: string, scroll: i32): void {
+function list_header(f: draw.Frame, title: string, scroll: i32): () {
   let w = f.width;
   let h = f.height;
   let t = screen.title_box(w, h, title);
@@ -293,7 +293,7 @@ function visible(f: draw.Frame, r: screen.Rect): bool {
   return r.y + r.h > 0 && r.y < f.height;
 }
 
-function settings(f: draw.Frame, v: View): void {
+function settings(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   list_header(f, "SETTINGS", v.scroll);
@@ -321,7 +321,7 @@ function settings(f: draw.Frame, v: View): void {
 
 // One card of the settings screen: the title, the value or the switch, the
 // summary and the slider.
-function setting(f: draw.Frame, v: View, k: i32, r: screen.Rect, p: i32, summary: string[], lh: i32, ts: i32): void {
+function setting(f: draw.Frame, v: View, k: i32, r: screen.Rect, p: i32, summary: string[], lh: i32, ts: i32): () {
   let w = f.width;
   let h = f.height;
   let s = stopwatch.settings()[k];
@@ -348,7 +348,7 @@ function setting(f: draw.Frame, v: View, k: i32, r: screen.Rect, p: i32, summary
 
 // A switch: a white pill with a black dot when on, and an outline with a
 // grey dot when off.
-function toggle(f: draw.Frame, r: screen.Rect, on: bool): void {
+function toggle(f: draw.Frame, r: screen.Rect, on: bool): () {
   let rad = r.h / 2;
   if (on) {
     f.round_rect(r.x, r.y, r.w, r.h, rad, look.ink());
@@ -362,7 +362,7 @@ function toggle(f: draw.Frame, r: screen.Rect, on: bool): void {
 }
 
 // A slider: a row of dots, white up to the value, with a large dot at it.
-function slider(f: draw.Frame, r: screen.Rect, value: i32, lo: i32, hi: i32): void {
+function slider(f: draw.Frame, r: screen.Rect, value: i32, lo: i32, hi: i32): () {
   let kn = screen.knob(f.width, f.height);
   let small = screen.dp(f.width, f.height, 24) / 10;
   if (small < 1) {
@@ -382,7 +382,7 @@ function slider(f: draw.Frame, r: screen.Rect, value: i32, lo: i32, hi: i32): vo
   }
 }
 
-function about(f: draw.Frame, v: View): void {
+function about(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   list_header(f, "ABOUT", v.scroll);
@@ -414,7 +414,7 @@ function about(f: draw.Frame, v: View): void {
 
 // A line "name: value" with the name in white at the left and the value in
 // grey at the right.
-function about_line(f: draw.Frame, r: screen.Rect, pad: i32, y: i32, line: string, ts: i32): void {
+function about_line(f: draw.Frame, r: screen.Rect, pad: i32, y: i32, line: string, ts: i32): () {
   let parts = line.split(": ");
   f.text(r.x + pad, y, parts[0], ts, look.ink());
   if (parts.len() > 1) {
@@ -426,7 +426,7 @@ function about_line(f: draw.Frame, r: screen.Rect, pad: i32, y: i32, line: strin
 // The launcher icon on a square frame: the dial of the stopwatch on a black
 // disc, with transparent corners. The passed seconds are white, the current
 // one is red, and the rest are grey.
-pub function icon(f: draw.Frame): void {
+pub function icon(f: draw.Frame): () {
   let n = f.width;
   let c = n / 2;
   f.store(0, 0, n, n, 0);

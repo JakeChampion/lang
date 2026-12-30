@@ -127,7 +127,7 @@ function opened(path: string): Writer {
   }
 }
 
-function report(label: string, r: Result[i32, IoError]): void {
+function report(label: string, r: Result[i32, IoError]): () {
   match (r) {
     Ok(n) => {
       print(label + " " + n.to_string());

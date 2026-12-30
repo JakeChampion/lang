@@ -162,7 +162,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<74 function __h3_pending_max(): i64>>
 
-<<75 function __h3_sent(sock: Socket, out: u8[][], path: [u8]): void>>
+<<75 function __h3_sent(sock: Socket, out: u8[][], path: [u8]): ()>>
 
 <<76 struct __H3Req>>
 
@@ -260,7 +260,7 @@ pub struct Config {
   metrics: metrics.Registry,
   metrics_port: i32,
   // Called after the exporter binds. With port zero, opt in to a kernel-assigned port.
-  on_metrics_listen: Option[(i32) => void],
+  on_metrics_listen: Option[(i32) => ()],
   h2: bool,
   io_uring: bool,
   io_uring_zc_bytes: i32,
@@ -338,10 +338,10 @@ function __loop_driver(opts: Config): async.RealDriver {
 ```fern
 <<9 pub function run(port: i32, opts: Config, handler: (HttpRequest, platform.Host)>>=
 pub function run(port: i32, opts: Config, handler: (HttpRequest, platform.Host) => HttpResponse): Result[i32, ListenError] {
-  return run_shutdown(port, opts, handler, (reason: string): void => {});
+  return run_shutdown(port, opts, handler, (reason: string): () => {});
 }
 
-pub function run_shutdown(port: i32, opts: Config, handler: (HttpRequest, platform.Host) => HttpResponse, shutdown: (string) => void): Result[i32, ListenError] {
+pub function run_shutdown(port: i32, opts: Config, handler: (HttpRequest, platform.Host) => HttpResponse, shutdown: (string) => ()): Result[i32, ListenError] {
   __validate_tls(port, opts)?;
   let l = __serve_listener(port, opts);
   if (l.sock.fd < 0) {
@@ -380,7 +380,7 @@ function __listen(sock: Socket, inherited: bool): __Listen {
 
 // __listen_release closes a listener serve bound itself. An inherited
 // LISTEN_FDS listener stays open, so a caller can retry on it.
-function __listen_release(l: __Listen): void {
+function __listen_release(l: __Listen): () {
   if (l.sock.fd >= 0 && !l.inherited) {
     __shut(l.sock);
   }
@@ -442,7 +442,7 @@ function __listen_error(port: i32, code: i32): ListenError {
   return ListenError { port: port, error: net.error_from_host(code), tls_error: None };
 }
 
-function __validate_tls(port: i32, opts: Config): Result[void, ListenError] {
+function __validate_tls(port: i32, opts: Config): Result[(), ListenError] {
   if let Some(cfg) = opts.tls {
     if let Err(cause) = cfg.validate_ticket_key() {
       return Err(ListenError { port: port, error: net.error_from_host(-22), tls_error: Some(cause) });
@@ -483,10 +483,10 @@ function __listener_of(port: i32, opts: Config): __Listen {
 ```fern
 <<13 pub function run_with[S](port: i32, opts: Config, init: S, handler: (S, HttpRequest, platform.Host)>>=
 pub function run_with[S](port: i32, opts: Config, init: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse)): Result[i32, ListenError] {
-  return run_with_shutdown(port, opts, init, handler, (reason: string, state: S): void => {});
+  return run_with_shutdown(port, opts, init, handler, (reason: string, state: S): () => {});
 }
 
-pub function run_with_shutdown[S](port: i32, opts: Config, init: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), shutdown: (string, S) => void): Result[i32, ListenError] {
+pub function run_with_shutdown[S](port: i32, opts: Config, init: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), shutdown: (string, S) => ()): Result[i32, ListenError] {
   __validate_tls(port, opts)?;
   let l = __serve_listener(port, opts);
   if (l.sock.fd < 0) {
@@ -552,7 +552,7 @@ function __lent_to(own lent: __Lent, peer: Option[net.SocketAddr]): own __Lent {
   return __Lent { host: lent.host.with_peer(peer) };
 }
 
-struct __Conns { open: i32, free: i32, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: i64[], due: i64, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: i64[], rate_base: i32[], send_since: i64[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: usize, lent: i32, parked: __Flight[], later: (() => void)[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: i32, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
+struct __Conns { open: i32, free: i32, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: i64[], due: i64, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: i64[], rate_base: i32[], send_since: i64[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: usize, lent: i32, parked: __Flight[], later: (() => ())[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: i32, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
 
 // The open connections of each peer key, in an open-addressing table whose
 // size is a power of two. A zero key marks an empty slot, and no peer key is 0.
@@ -1099,7 +1099,7 @@ function __staged_taken[D: async.Driver](drv: D, own c: __Conns, own fls: __Flig
     return (c, fls);
   }
   let work = c.later;
-  let none: (() => void)[] = [];
+  let none: (() => ())[] = [];
   c = __Conns { ...c, later: none };
   for w in work {
     fls = __background_start(drv, fls, w, opts);
@@ -1107,7 +1107,7 @@ function __staged_taken[D: async.Driver](drv: D, own c: __Conns, own fls: __Flig
   return (c, fls);
 }
 
-function __background_start[D: async.Driver](drv: D, fls: __Flights, work: () => void, opts: Config): __Flights {
+function __background_start[D: async.Driver](drv: D, fls: __Flights, work: () => (), opts: Config): __Flights {
   let t = async.task_new((): i32 => __background_run(work));
   match (async.task_start(t)) {
     Suspended(w) => {
@@ -1120,7 +1120,7 @@ function __background_start[D: async.Driver](drv: D, fls: __Flights, work: () =>
   return fls;
 }
 
-function __background_run(work: () => void): i32 {
+function __background_run(work: () => ()): i32 {
   work();
   return 0;
 }
@@ -2922,7 +2922,7 @@ function __serve_send[D: async.Driver](drv: D, own c: __Conns, at: i32, payload:
   return __serve_send_raw(drv, c, at, payload, opts);
 }
 
-function __lent_closed(c: __Conns, at: i32): void {
+function __lent_closed(c: __Conns, at: i32): () {
   match (c.framing[at]) {
     Pulling(body) => {
       match (body.tls.get()) {
@@ -2992,7 +2992,7 @@ function __out_new(): usize {
   return b;
 }
 
-function __out_reset(b: usize): void {
+function __out_reset(b: usize): () {
   buf_clear(b);
   buf_push(b, OUT_HEAD);
 }
@@ -3717,7 +3717,7 @@ function __pull_opened(p: __Pull, sess: server.Session, raw: u8[]): Option[u8[]]
   }
 }
 
-function __pull_send(p: __Pull, bytes: u8[]): void {
+function __pull_send(p: __Pull, bytes: u8[]): () {
   match (p.body.tls.get()) {
     Some(sess) => {
       if let Ok(step) = sess.write(bytes) {
@@ -4298,7 +4298,7 @@ function __flight_watch[D: async.Driver](drv: D, fl: __Flight): __Flight {
   return __Flight { ...fl, set: w.set, due: due };
 }
 
-function __flight_unwatch[D: async.Driver](drv: D, fl: __Flight, fired: i32): void {
+function __flight_unwatch[D: async.Driver](drv: D, fl: __Flight, fired: i32): () {
   let spent = -1;
   if (drv.oneshot()) {
     spent = fired;
@@ -4317,7 +4317,7 @@ function __kept_pair(keeps: bool, interest: i32): bool {
   return keeps && (interest & (async.KEEP | async.WATCHED)) != 0;
 }
 
-function __orphan_event[D: async.Driver](drv: D, pool: fetch.Idle, fd: i32): void {
+function __orphan_event[D: async.Driver](drv: D, pool: fetch.Idle, fd: i32): () {
   if (pool.armed(fd)) {
     let unwatched: i32 = drv.unwatch(fd);
     pool.disarm(fd);
@@ -4332,7 +4332,7 @@ function __own_connection(fl: __Flight, fd: i32): bool {
   return shared && fd == fl.fd;
 }
 
-function __flight_cancel[D: async.Driver](drv: D, fl: __Flight): void {
+function __flight_cancel[D: async.Driver](drv: D, fl: __Flight): () {
   __flight_unwatch(drv, fl, -1);
   match (fl.job) {
     Handler(call) => {
@@ -4347,7 +4347,7 @@ function __flight_cancel[D: async.Driver](drv: D, fl: __Flight): void {
   }
 }
 
-function __flights_cancel[D: async.Driver](drv: D, fls: __Flights): void {
+function __flights_cancel[D: async.Driver](drv: D, fls: __Flights): () {
   for fl in fls.all {
     __flight_cancel(drv, fl);
   }
@@ -4765,7 +4765,7 @@ function __shared_turn[D: async.Driver](drv: D, pool: fetch.Idle, own c: __Conns
   return (c, fls);
 }
 
-function __shared_close[D: async.Driver](drv: D, pool: fetch.Idle): void {
+function __shared_close[D: async.Driver](drv: D, pool: fetch.Idle): () {
   match (pool.shared) {
     Some(s) => {
       for fd in s.sockets() {
@@ -4786,7 +4786,7 @@ function __init_platform(): platform.Host {
 
 ```fern
 <<63 function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host)>>=
-function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, on_stop: (string) => void, snap: Option[Writer]): Result[i32, ListenError] {
+function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, on_stop: (string) => (), snap: Option[Writer]): Result[i32, ListenError] {
   let listener = l.sock;
   let drv = __loop_driver(opts);
   let watched = drv.watch(listener.fd, LISTENER_INTEREST);
@@ -4987,7 +4987,7 @@ function __serve_burst[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, ow
 
 ```fern
 <<65 function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, platform.Host)>>=
-function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), opts: Config, on_stop: (string, S) => void, snap: Option[Writer]): Result[i32, ListenError] {
+function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), opts: Config, on_stop: (string, S) => (), snap: Option[Writer]): Result[i32, ListenError] {
   let listener = l.sock;
   let st = init;
   let drv = __loop_driver(opts);
@@ -5149,18 +5149,18 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
 ```fern
 <<66 pub function supervise(port: i32, opts: Config, handler: (HttpRequest, platform.Host)>>=
 pub function supervise(port: i32, opts: Config, handler: (HttpRequest, platform.Host) => HttpResponse): Result[i32, ListenError] {
-  return supervise_shutdown(port, opts, handler, (reason: string): void => {});
+  return supervise_shutdown(port, opts, handler, (reason: string): () => {});
 }
 
-pub function supervise_shutdown(port: i32, opts: Config, handler: (HttpRequest, platform.Host) => HttpResponse, shutdown: (string) => void): Result[i32, ListenError] {
+pub function supervise_shutdown(port: i32, opts: Config, handler: (HttpRequest, platform.Host) => HttpResponse, shutdown: (string) => ()): Result[i32, ListenError] {
   return __supervise(port, opts, (l: __Listen, worker_opts: Config, snap: Option[Writer]): Result[i32, ListenError] => __serve_loop(l, handler, worker_opts, shutdown, snap));
 }
 
 pub function supervise_with[S](port: i32, opts: Config, init: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse)): Result[i32, ListenError] {
-  return supervise_with_shutdown(port, opts, init, handler, (reason: string, state: S): void => {});
+  return supervise_with_shutdown(port, opts, init, handler, (reason: string, state: S): () => {});
 }
 
-pub function supervise_with_shutdown[S](port: i32, opts: Config, init: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), shutdown: (string, S) => void): Result[i32, ListenError] {
+pub function supervise_with_shutdown[S](port: i32, opts: Config, init: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), shutdown: (string, S) => ()): Result[i32, ListenError] {
   return __supervise(port, opts, (l: __Listen, worker_opts: Config, snap: Option[Writer]): Result[i32, ListenError] => __serve_loop_with(l, init, handler, worker_opts, shutdown, snap));
 }
 ```
@@ -5421,7 +5421,7 @@ function __snapshot_writer(own snap: Option[Pipe]): Option[Writer] {
   }
 }
 
-function __snapshot_pipe_close(own snap: Option[Pipe]): void {
+function __snapshot_pipe_close(own snap: Option[Pipe]): () {
   match (snap) {
     Some(q) => {
       q.r.close();
@@ -5442,7 +5442,7 @@ function __snapshot_timeout(snap: Option[Writer], timeout: i32): i32 {
   }
 }
 
-function __snapshot_send(snap: Option[Writer], m: metrics.ServerMetrics, opts: Config): void {
+function __snapshot_send(snap: Option[Writer], m: metrics.ServerMetrics, opts: Config): () {
   match (snap) {
     Some(w) => {
       w.write(__loop_exposition(m, opts) + metrics.EOF);
@@ -5534,7 +5534,7 @@ function __scrape_wake(drv: async.RealDriver, ex: Option[metrics.Exporter], fd: 
   }
 }
 
-function __exporter_close(drv: async.RealDriver, ex: Option[metrics.Exporter]): void {
+function __exporter_close(drv: async.RealDriver, ex: Option[metrics.Exporter]): () {
   match (ex) {
     Some(e) => {
       e.close(drv);
@@ -5580,7 +5580,7 @@ function __worker_listen(shared: __Listen, sup: __Supervisor): __Listen {
   return __Listen { sock: __adopt(sup.tcp_free[0]), inherited: false, h3_key: shared.h3_key };
 }
 
-function __supervisor_release(shared: __Listen, sup: __Supervisor): void {
+function __supervisor_release(shared: __Listen, sup: __Supervisor): () {
   __listen_release(shared);
   __pool_close(sup.tcp_free, -1);
   __pool_close(sup.tcp, -1);
@@ -5602,7 +5602,7 @@ function (s: __Supervisor) gave_up(): bool {
   return s.fast_deaths >= 8;
 }
 
-function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): void {
+function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): () {
   let s: __Supervisor = __supervisor_stop(sup, 15);
   let until: i64 = now_unix_ms() + 5000 as i64;
   while (s.pids.len() > 0) {
@@ -5849,7 +5849,7 @@ function __h3_pool(listener: i32, opts: Config): i32[] {
   return pool;
 }
 
-function __pool_close(pool: i32[], keep: i32): void {
+function __pool_close(pool: i32[], keep: i32): () {
   let i = 0;
   while (i < pool.len()) {
     if (pool[i] != keep) {
@@ -5903,7 +5903,7 @@ function __quic_owns(c: __Conns, fd: i32): bool {
   return fd == sock.fd;
 }
 
-function __quic_close[D: async.Driver](drv: D, q: __Quic): void {
+function __quic_close[D: async.Driver](drv: D, q: __Quic): () {
   let Some(sock) = q.sock else {
     return;
   };
@@ -5943,13 +5943,13 @@ function __with_alt_svc(c: __Conns, resp: HttpResponse): HttpResponse {
 }
 ```
 
-### `75 function __h3_sent(sock: Socket, out: u8[][], path: [u8]): void`
+### `75 function __h3_sent(sock: Socket, out: u8[][], path: [u8]): ()`
 
 ```fern
-<<75 function __h3_sent(sock: Socket, out: u8[][], path: [u8]): void>>=
+<<75 function __h3_sent(sock: Socket, out: u8[][], path: [u8]): ()>>=
 // __h3_sent sends a connection's flight to the address at path, as the
 // socket reported it, in as few system calls as the host offers.
-function __h3_sent(sock: Socket, out: u8[][], path: [u8]): void {
+function __h3_sent(sock: Socket, out: u8[][], path: [u8]): () {
   let r = net.send_many(sock, path, out);
 }
 ```

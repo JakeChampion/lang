@@ -64,7 +64,7 @@ pub function file_context(path: string, follow: bool): Result[string, IoError] {
   }
 }
 
-pub function set_file_context(path: string, ctx: string, follow: bool): Result[void, IoError] {
+pub function set_file_context(path: string, ctx: string, follow: bool): Result[(), IoError] {
   if (target_os() == "darwin") {
     return Err(Unsupported);
   }

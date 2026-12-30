@@ -11,7 +11,7 @@ function eqs[T: cmp.Eq](a: T, b: T): bool {
   return a == b;
 }
 
-function main(): void {
+function main(): () {
   let a = Box { v: cell_new(1) };
   print(eqs(a, a).to_string());
 }

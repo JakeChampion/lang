@@ -12,7 +12,7 @@ function floats(c: bool): f32 {
   return q[0];
 }
 
-function main(): void {
+function main(): () {
   print(wide(true));
   print(wide(false));
   print(floats(true));

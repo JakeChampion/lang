@@ -86,7 +86,7 @@ function atoi(s: string): i32 {
   return if (negative) { -n } else { n };
 }
 
-function out(s: string): void {
+function out(s: string): () {
   let _ = stdout().write(s);
 }
 

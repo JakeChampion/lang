@@ -1151,7 +1151,7 @@ function opened(own r: Run, i: i32): Run {
 // head of the first request, and the panic aborts the process. The tool
 // writes the text of the panic and aborts in the same way. Its thread
 // number is the process id of the tool.
-function http09_abort(): void {
+function http09_abort(): () {
   let id = match (read_file_bytes("/proc/self/stat")) {
     Ok(b) => unsafe { string_from_bytes_unchecked(b) }.split(" ")[0],
     Err(_) => "0",

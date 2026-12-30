@@ -46,7 +46,7 @@ function read_tail(own cursor: seek.Cursor, bytes: [u8], expected: mp3.Decoded, 
   }
 }
 
-function case_matches(v: mp3_vectors.Vector): Result[void, pcm.AudioError] {
+function case_matches(v: mp3_vectors.Vector): Result[(), pcm.AudioError] {
   let bytes = match (hex.decode(v.bytes)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
   let full = mp3.decode(bytes, pcm.default_limits())?;
   let index = seek.inspect(bytes, seek.default_limits())?;

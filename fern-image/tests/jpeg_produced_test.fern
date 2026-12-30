@@ -43,7 +43,7 @@ function values(count: i32): i32[] {
 function produced(input: [i32], restart: i32, limit: i32, cancelled: () => bool): Result[u8[], writer.ProducerError[writer.EncodeError]] {
   return writer.encode_produced(
     input, input.len() / 64, table(false), table(true), restart, limit, cancelled,
-    (source: [i32], emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
+    (source: [i32], emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), writer.EncodeError] => {
       for i in 0..source.len() / 64 {
         emit(source[i * 64:i * 64 + 64])?;
       }
@@ -93,7 +93,7 @@ function counts(): test.TestOutcome {
   for declared in [1, 2, 3] {
     let result = writer.encode_produced(
       (), declared, table(false), table(true), 1, 8192, never,
-      (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+      (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
         for i in 0..2 {
           let ignored = emit(input);
         }
@@ -108,7 +108,7 @@ function counts(): test.TestOutcome {
     let bad = values(2);
     let result = writer.encode_produced(
       (), 1, table(false), table(true), 0, 8192, never,
-      (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+      (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
         let ignored = emit(bad[:length]);
         let ignored_again = emit(input);
         return Ok(());
@@ -126,7 +126,7 @@ function failures(): test.TestOutcome {
   for limit in [0, 1, 8192] {
     let result = writer.encode_produced(
       (), 1, table(false), table(true), 0, limit, never,
-      (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+      (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
         let ignored = emit(input);
         return Err("producer failure");
       },
@@ -138,7 +138,7 @@ function failures(): test.TestOutcome {
   let bad = input.with(63, 1024);
   let result = writer.encode_produced(
     (), 1, table(false), table(true), 0, 8192, never,
-    (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+    (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
       let ignored = emit(bad);
       let ignored_again = emit(input);
       return Ok(());
@@ -179,7 +179,7 @@ function admission(): test.TestOutcome {
   for count in [-1, 0] {
     let result = writer.encode_produced(
       (), count, table(false), table(true), 0, 8192, cancel,
-      (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+      (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
         calls.set(calls.get() + 1);
         return Ok(());
       },
@@ -195,7 +195,7 @@ function lifetime(): test.TestOutcome {
   let input = values(1);
   let result = writer.encode_produced(
     (), 1, table(false), table(true), 0, 8192, never,
-    (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, ([i32]) => Result[void, writer.EncodeError]] => {
+    (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), ([i32]) => Result[(), writer.EncodeError]] => {
       let ignored = emit(input);
       return Err(emit);
     },
@@ -221,7 +221,7 @@ function ignored_cancel(): test.TestOutcome {
   let cancel = (): bool => stopped.get();
   let result = writer.encode_produced(
     (), 1, table(false), table(true), 0, 8192, cancel,
-    (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+    (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
       stopped.set(true);
       let ignored = emit(input);
       stopped.set(false);
@@ -235,7 +235,7 @@ function ignored_cancel(): test.TestOutcome {
 function produced_frame(input: [i32], tables: frame.Tables, options: frame.Options, cancelled: () => bool): Result[u8[], frame.ProducedError[writer.EncodeError]] {
   return frame.encode_produced(
     input, tables, options, cancelled,
-    (source: [i32], emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
+    (source: [i32], emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), writer.EncodeError] => {
       for i in 0..source.len() / 64 {
         emit(source[i * 64:i * 64 + 64])?;
       }

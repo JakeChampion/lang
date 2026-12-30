@@ -2,7 +2,7 @@ import "std/async";
 
 struct Handle { fd: i32 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 function read(h: Handle): i32 {
   return h.fd;

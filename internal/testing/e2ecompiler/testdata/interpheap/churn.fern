@@ -1,7 +1,7 @@
 import "./interpheap" as heap;
 import "std/number_parse";
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     print("heap churn check failed");
     exit(1);
@@ -9,13 +9,13 @@ function require(ok: bool): void {
 }
 
 @noinline
-function request(h: heap.Heap, n: i32): void {
+function request(h: heap.Heap, n: i32): () {
   let value = heap.allocate(h, "temporary", [n as i64], []);
   require(heap.get(value).words[0] == n as i64);
 }
 
 @noinline
-function graph(h: heap.Heap, count: i32): void {
+function graph(h: heap.Heap, count: i32): () {
   let chain: heap.Root[] = [];
   for i in 0..count {
     chain = [heap.allocate(h, "node", [i as i64], chain)];

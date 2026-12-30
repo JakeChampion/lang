@@ -316,7 +316,7 @@ function __writes_s(tokens: [__Token], initiator: bool): bool {
 }
 
 // Refuses a key that the pattern needs and the setup does not have, or the reverse.
-function __key_use(needed: bool, key: [u8], what: string): Result[void, NoiseError] {
+function __key_use(needed: bool, key: [u8], what: string): Result[(), NoiseError] {
   if (needed && key.len() == 0) {
     return Err(MissingKey(what));
   }

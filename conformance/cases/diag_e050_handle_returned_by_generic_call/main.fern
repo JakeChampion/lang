@@ -9,7 +9,7 @@ function first[T](xs: T[]): T {
   return xs[0];
 }
 
-function keep(path: string): Result[void, IoError] {
+function keep(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   let a = first([id(w)]);
   w.close()?;

@@ -184,7 +184,7 @@ function fern_type(t: classfile.Type, bound: string[]): string {
     return "jni.Object";
   }
   return match (t.base) {
-    "V" => "void",
+    "V" => "()",
     "Z" => "bool",
     "J" => "i64",
     "F" => "f32",
@@ -594,7 +594,7 @@ function class_struct(c: classfile.Class, members: Bound[]): string {
   }
   out += finds + "  return Ok(" + t + "Class { " + values + " });\n}\n\n";
   out += "// Deletes the reference to the class. Do not use `c` after this call.\n";
-  return out + "pub function (c: " + t + "Class) release(e: jni.Env): void {\n  jni.delete_global_class(e, c.class);\n}\n\n";
+  return out + "pub function (c: " + t + "Class) release(e: jni.Env): () {\n  jni.delete_global_class(e, c.class);\n}\n\n";
 }
 
 // The type of the ID of `m`. A member that a device can lack has an Option.
@@ -787,7 +787,7 @@ function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature,
 
 function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound: string[]): string {
   let t = type_name(c.name);
-  let out = "pub function (c: " + t + "Class) " + m.setter + "(" + parameters(t, m, [], bound) + ", value: " + fern_type(kind, bound) + "): Result[void, jni.JavaError] {\n";
+  let out = "pub function (c: " + t + "Class) " + m.setter + "(" + parameters(t, m, [], bound) + ", value: " + fern_type(kind, bound) + "): Result[(), jni.JavaError] {\n";
   out += absent_lines(c, m);
   let dest = target(m) + ", " + id_value(m);
   let slot = result_index(kind);
@@ -909,7 +909,7 @@ function all_classes(bound: string[]): string {
   out += "// `r`, after the deletion of the classes `made` if `r` is an error.\nfunction deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_class(e, class);\n    }\n  }\n  return r;\n}\n\n";
   out += "// Makes the struct of IDs of each class. Call it one time, and call\n// `release` when the app does not call Java again. One lookup for each\n// class, and each one can fail.\n// fern-lint: allow cyclomatic-complexity\n";
   out += "pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.GlobalClass[] = [];\n" + makes + "  return Ok(Classes { " + values + " });\n}\n\n";
-  return out + "// Deletes the reference to each class. Do not use `c` after this call.\npub function (c: Classes) release(e: jni.Env): void {\n" + releases + "}\n\n";
+  return out + "// Deletes the reference to each class. Do not use `c` after this call.\npub function (c: Classes) release(e: jni.Env): () {\n" + releases + "}\n\n";
 }
 
 // The text of a Fern module with the wrappers of `requests`. `classes`

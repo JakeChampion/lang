@@ -1,4 +1,4 @@
-function __fern_create_symlink(target: string, path: string): Result[void, IoError] {
+function __fern_create_symlink(target: string, path: string): Result[(), IoError] {
   if (__count_byte(target, 0) > 0) {
     return Err(__fern_io_error(22, __fern_path_copy(target, target.len())));
   }

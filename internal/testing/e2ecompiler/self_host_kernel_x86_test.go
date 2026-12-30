@@ -22,7 +22,7 @@ const kernelX86BoardSrc = `import "std/pvh";
 const COM1: i32 = 0x3f8;
 
 @provide("log")
-pub function uart_write(data: usize, len: i32): void {
+pub function uart_write(data: usize, len: i32): () {
   unsafe {
     let i = 0;
     while (i < len) {
@@ -58,7 +58,7 @@ pub function command_line(info: pvh.StartInfo): u8[] {
 
 // qemu exits with the status value * 2 + 1.
 @norc
-pub function exit_qemu(value: i32): void {
+pub function exit_qemu(value: i32): () {
   unsafe {
     __port_out8(0xf4, value);
   }
@@ -104,7 +104,7 @@ function registers(): string {
 
 // int3 is a trap, so the handler returns to the instruction after it.
 @interrupt("bp")
-function on_bp(): void {
+function on_bp(): () {
   unsafe {
     __sysreg_write("kernel_gs_base", 103i64);
   }

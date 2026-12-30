@@ -8,7 +8,7 @@ import (
 
 func TestParseOwnedResults(t *testing.T) {
 	p, err := Parse(`function fold[T](own x: T, f: (own T) => own T): own T { return f(x); }
-function main(): void { let f = (own x: string): own string => x; }`)
+function main(): () { let f = (own x: string): own string => x; }`)
 	if err != nil {
 		t.Fatal(err)
 	}

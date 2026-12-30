@@ -3,7 +3,7 @@
 import "./first";
 import "./second";
 
-function main(): void {
+function main(): () {
   print(first.run());
   print(second.run());
 }

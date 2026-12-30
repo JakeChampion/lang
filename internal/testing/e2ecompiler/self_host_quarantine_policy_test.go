@@ -228,7 +228,7 @@ var unwrittenAtomics = []unwrittenCase{
 
 // A read of an element of an array after the release of the array.
 const releasedElementSrc = `@noinline
-function release(at: usize): void {
+function release(at: usize): () {
   unsafe {
     __fern_rc_dec(at);
   }

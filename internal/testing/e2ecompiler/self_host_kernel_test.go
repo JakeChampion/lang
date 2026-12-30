@@ -23,7 +23,7 @@ const kernelBoardSrc = `const UART: usize = 0x09000000;
 const DEVICE_TREE: usize = 0x40000000;
 
 @provide("log")
-pub function uart_write(data: usize, len: i32): void {
+pub function uart_write(data: usize, len: i32): () {
   unsafe {
     let i = 0;
     while (i < len) {
@@ -50,14 +50,14 @@ pub function device_tree(): u8[] {
 
 // PSCI SYSTEM_OFF.
 @norc
-pub function power_off_hvc(): void {
+pub function power_off_hvc(): () {
   unsafe {
     __hvc(0x84000008i64, 0i64, 0i64, 0i64);
   }
 }
 
 @norc
-pub function power_off_smc(): void {
+pub function power_off_smc(): () {
   unsafe {
     __smc(0x84000008i64, 0i64, 0i64, 0i64);
   }
@@ -93,7 +93,7 @@ function registers(): string {
 // exception. The handler records the exception class plus 100 and steps over
 // the instruction.
 @interrupt("sync")
-function on_sync(): void {
+function on_sync(): () {
   unsafe {
     __sysreg_write("tpidrro_el0", (__sysreg_read("esr_el1") >> 26i64) + 100i64);
     __sysreg_write("elr_el1", __sysreg_read("elr_el1") + 4i64);

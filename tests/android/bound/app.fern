@@ -10,11 +10,11 @@ pub function on_create_engine(env: jni.Env, thiz: usize): usize {
 }
 
 @jni("dev.fern.boundtest.Tile extends android.service.quicksettings.TileService", "void onClick()")
-pub function on_click(env: jni.Env, thiz: usize): void {}
+pub function on_click(env: jni.Env, thiz: usize): () {}
 
 @jni("dev.fern.boundtest.Day extends android.app.job.JobService", "boolean onStartJob(android.app.job.JobParameters)")
 pub function on_start_job(env: jni.Env, thiz: usize, params: usize): u8 {
   return 0u8;
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {}

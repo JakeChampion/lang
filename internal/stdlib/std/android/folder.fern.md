@@ -102,7 +102,7 @@ function resolver_of(e: jni.Env, c: bindings.Classes, context: usize): Result[bi
 // `activity` got for the request of `pick`. It keeps the right to read the
 // folder, and sends its address to the loop. A person who chose nothing
 // gives no event.
-pub function picked(e: jni.Env, activity: usize, result: i32, data: usize): void {
+pub function picked(e: jni.Env, activity: usize, result: i32, data: usize): () {
   if (result != DONE || data == 0 as usize) {
     return;
   }
@@ -129,9 +129,9 @@ pub function event(e: android.Event): Option[string] {
 }
 
 // Gives the right to read `folder` back to Android.
-pub function drop(ctx: usize, folder: string): void {
+pub function drop(ctx: usize, folder: string): () {
   let e = android.env(ctx);
-  let done = within(e, 16, (c: bindings.Classes): Result[void, jni.JavaError] => c.content_resolver.release_persistable_uri_permission(e, resolver_of(e, c, android.activity_object(ctx))?, c.uri.parse(e, folder)?, READ));
+  let done = within(e, 16, (c: bindings.Classes): Result[(), jni.JavaError] => c.content_resolver.release_persistable_uri_permission(e, resolver_of(e, c, android.activity_object(ctx))?, c.uri.parse(e, folder)?, READ));
 }
 ```
 

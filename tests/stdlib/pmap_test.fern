@@ -285,7 +285,7 @@ function test_random_steps_agree_with_a_map(): test.TestOutcome {
 function test_for_each(): test.TestOutcome {
   let m = pmap.from([(2, 20), (1, 10)]);
   let seen = 0;
-  function visit(k: i32, v: i32): void {
+  function visit(k: i32, v: i32): () {
     seen = seen + k * 100 + v;
   }
   m.for_each(visit);

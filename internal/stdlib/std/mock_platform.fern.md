@@ -60,7 +60,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 impl platform.Platform for MockPlatform>>
 
-<<6 pub function (m: MockPlatform) record(name: string, args: string): void>>
+<<6 pub function (m: MockPlatform) record(name: string, args: string): ()>>
 
 <<7 pub function (m: MockPlatform) materialize(resp: HttpResponse): HttpResponse>>
 
@@ -165,7 +165,7 @@ pub function (m: MockPlatform) with_cancelled(cancelled: bool): MockPlatform {
 ```fern
 <<5 impl platform.Platform for MockPlatform>>=
 impl platform.Platform for MockPlatform {
-  function (self: MockPlatform) log(msg: string): void {
+  function (self: MockPlatform) log(msg: string): () {
     self.record("log", msg);
   }
 
@@ -199,7 +199,7 @@ impl platform.Platform for MockPlatform {
     return self.random;
   }
 
-  function (self: MockPlatform) sleep(d: time.Duration): void {
+  function (self: MockPlatform) sleep(d: time.Duration): () {
     self.record("sleep", d.as_millis().to_string());
   }
 
@@ -256,11 +256,11 @@ impl platform.Platform for MockPlatform {
 }
 ```
 
-### `6 pub function (m: MockPlatform) record(name: string, args: string): void`
+### `6 pub function (m: MockPlatform) record(name: string, args: string): ()`
 
 ```fern
-<<6 pub function (m: MockPlatform) record(name: string, args: string): void>>=
-pub function (m: MockPlatform) record(name: string, args: string): void {
+<<6 pub function (m: MockPlatform) record(name: string, args: string): ()>>=
+pub function (m: MockPlatform) record(name: string, args: string): () {
   m.sink.set(m.sink.get().append(MockCall { name: name, args: args }));
 }
 
@@ -273,7 +273,7 @@ pub function (m: MockPlatform) call_count(): i32 {
 }
 
 // The configuration stays. Only the call log is cleared.
-pub function (m: MockPlatform) reset(): void {
+pub function (m: MockPlatform) reset(): () {
   let none: MockCall[] = [];
   m.sink.set(none);
 }

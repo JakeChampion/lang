@@ -17,7 +17,7 @@ func TestSelfHostMainInImportedModule(t *testing.T) {
 	for _, tc := range []struct {
 		name, lib, want string
 	}{
-		{"parameter", "function main(n: i32): void {}\npub function f(): i32 { return 1; }\n", "lib.fern:1:1: error[E084]: main takes no parameters"},
+		{"parameter", "function main(n: i32): () {}\npub function f(): i32 { return 1; }\n", "lib.fern:1:1: error[E084]: main takes no parameters"},
 		{"valid", "function main(): i32 { return 0; }\npub function f(): i32 { return 1; }\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

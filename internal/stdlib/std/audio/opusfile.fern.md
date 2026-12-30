@@ -312,7 +312,7 @@ function read_page(own d: Decoder, input: [u8]): Result[(Decoder, i32, Option[Ev
   }
 }
 
-pub function (d: Decoder) finish(): Result[void, pcm.AudioError] {
+pub function (d: Decoder) finish(): Result[(), pcm.AudioError] {
   if let Some(_) = d.queue {
     return Err(pcm.Buffer);
   }

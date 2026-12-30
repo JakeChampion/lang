@@ -68,7 +68,7 @@ pub function subscribe(state: State, room: string): Result[Subscription, http.Ht
   return Ok(Subscription { state: state, listener: listener, alive: cell_new(true), held: cell_new(Some(sock)) });
 }
 
-pub function move(subscription: Subscription, room: string): void {
+pub function move(subscription: Subscription, room: string): () {
   let listeners = subscription.state.listeners.get();
   for index in 0..listeners.len() {
     if (listeners[index].id == subscription.listener.id) {
@@ -88,11 +88,11 @@ Task cancellation and a close notification end the wait. The producer needs no t
 
 ```fern
 <<Publish and wait>>=
-function signal(listener: Listener): void {
+function signal(listener: Listener): () {
   let sent = net.send_to(listener.sock, [1 as u8], listener.address);
 }
 
-pub function notify(state: State, room: string, except: string): void {
+pub function notify(state: State, room: string, except: string): () {
   for listener in state.listeners.get() {
     if (listener.room == room && listener.id != except) {
       signal(listener);
@@ -100,7 +100,7 @@ pub function notify(state: State, room: string, except: string): void {
   }
 }
 
-pub function wake(subscription: Subscription): void {
+pub function wake(subscription: Subscription): () {
   signal(subscription.listener);
 }
 
@@ -130,7 +130,7 @@ An upgrade error calls `dispose` directly because no producer started.
 
 ```fern
 <<End a subscription>>=
-pub function cancel(subscription: Subscription): void {
+pub function cancel(subscription: Subscription): () {
   if (!subscription.alive.get()) {
     return;
   }
@@ -140,7 +140,7 @@ pub function cancel(subscription: Subscription): void {
   wake(subscription);
 }
 
-pub function dispose(subscription: Subscription): void {
+pub function dispose(subscription: Subscription): () {
   cancel(subscription);
   if let Some(sock) = subscription.held.replace(None) {
     let closed = net.close(sock);

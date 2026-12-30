@@ -454,7 +454,7 @@ pub function extract(place: store.Place, path: string, to: store.Place, into: st
 
 // Writes the file `m` of the archive `path` to the file `to` of the
 // phone.
-pub function extract_one(place: store.Place, path: string, m: archive.Member, to: string, secret: string): Result[void, string] {
+pub function extract_one(place: store.Place, path: string, m: archive.Member, to: string, secret: string): Result[(), string] {
   if (is_tar(path)) {
     if (tar_extract(place, path, store.Local, to, m.name)? == 0) {
       return Err(NOT_READ);

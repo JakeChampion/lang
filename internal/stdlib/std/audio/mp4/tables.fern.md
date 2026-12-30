@@ -40,7 +40,7 @@ function count(input: [u8], box: boxes.Box, at: i32, maximum: i32): Result[i32, 
   return Ok(count as i32);
 }
 
-function extent(box: boxes.Box, header: i32, bytes: i64): Result[void, pcm.AudioError] {
+function extent(box: boxes.Box, header: i32, bytes: i64): Result[(), pcm.AudioError] {
   if ((box.end - box.data) as i64 != header as i64 + bytes) {
     return Err(pcm.Header);
   }

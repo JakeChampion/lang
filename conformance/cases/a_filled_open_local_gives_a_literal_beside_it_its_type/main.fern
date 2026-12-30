@@ -7,7 +7,7 @@ function wide(o: Opt[i64]): i64 {
   }
 }
 
-function main(): void {
+function main(): () {
   // A use fills the open local before the join.
   let a = Opt.None;
   print(wide(a));

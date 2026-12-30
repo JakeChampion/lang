@@ -1543,13 +1543,13 @@ function main(): i32 {
 }
 `},
 	{name: "the-unit-value-in-every-position", atLeast: 5, want: "0|", src: `
-function sink(u: void): i32 { return 7; }
-function fallible(): Result[void, i32] { return Ok(()); }
+function sink(u: ()): i32 { return 7; }
+function fallible(): Result[(), i32] { return Ok(()); }
 function main(): i32 {
-    let u: void = ();
+    let u: () = ();
     let v = ();
-    let t: (void, i32) = ((), 5);
-    let w: (i32, void) = (4, u);
+    let t: ((), i32) = ((), 5);
+    let w: (i32, ()) = (4, u);
     let n: i32 = 0;
     match (fallible()) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 10; } }
     let (a, b) = t;
@@ -2895,19 +2895,19 @@ function apply(p: (i32, (i32) => i32)): i32 { return p.00001(41); }
 function main(): i32 { return apply((0, inc)); }
 `},
 	{name: "void-callback", atLeast: 5, want: "1|a\nb\nc!\nd\ne\nf\n", src: `
-function each(xs: string[], f: (string) => void): void {
+function each(xs: string[], f: (string) => ()): () {
     for x in xs { f(x); }
 }
-function show(x: string): void { print(x); }
-struct Visitor { hit: (string) => void }
+function show(x: string): () { print(x); }
+struct Visitor { hit: (string) => () }
 function main(): i32 {
     each(["a", "b"], show);
-    each(["c"], (x: string): void => { print(x + "!"); });
+    each(["c"], (x: string): () => { print(x + "!"); });
     let v: Visitor = Visitor { hit: show };
     v.hit("d");
-    let g: (string) => void = show;
+    let g: (string) => () = show;
     g("e");
-    let pair: ((string) => void, i32) = (show, 1);
+    let pair: ((string) => (), i32) = (show, 1);
     pair.0("f");
     return pair.1;
 }
@@ -4005,7 +4005,7 @@ function f(n: i32): string {
 function main(): i32 { print(f(3) + " " + f(0)); return f(2).len(); }
 `},
 	{name: "a-void-function-with-a-defer-and-a-return-is-produced", atLeast: 2, want: "0|adbd", src: `
-function f(n: i32): void {
+function f(n: i32): () {
     defer write("d");
     if (n > 0) { write("a"); return; }
     write("b");
@@ -4778,7 +4778,7 @@ function main(): i32 {
 }
 `},
 	{name: "unit-result-literal", atLeast: 2, want: "9|", src: `
-function check(x: i32): Result[void, IoError] {
+function check(x: i32): Result[(), IoError] {
     if (x < 0) { return Err(NotFound("negative")); }
     return Ok(());
 }
@@ -4797,10 +4797,10 @@ function main(): i32 {
 	}, src: `import "std/filemode";
 import "std/filesystem";
 import "std/process";
-function ok(r: Result[void, IoError]): i32 {
+function ok(r: Result[(), IoError]): i32 {
     match (r) { Ok(_) => { return 1; }, Err(_) => { return 0; } }
 }
-function missing(r: Result[void, IoError]): i32 {
+function missing(r: Result[(), IoError]): i32 {
     match (r) { Err(NotFound(p)) => { return p.len(); }, _ => { return 100; } }
 }
 function main(): i32 {
@@ -5709,7 +5709,7 @@ function main(): i32 {
 `},
 	{name: "a-try-exit-runs-the-deferred-cleanup-on-the-failure-edge", atLeast: 3, want: "81|", src: `
 function fails(k: i32): Option[i32] { if (k % 2 == 0) { return None; } return Some(k); }
-function bump(c: Cell[i32]): void { c.set(c.get() + 1); }
+function bump(c: Cell[i32]): () { c.set(c.get() + 1); }
 function step(k: i32, out: Cell[i32]): Option[i32] {
     let n: i32 = 0;
     defer bump(out);
@@ -6581,7 +6581,7 @@ function main(): i32 {
 // same: 601 allocations when the uniqueness read comes before the store.
 const semGrowPastSiblingReadSource = `
 struct P { a: i32[], b: i32[] }
-function grows(c: Cell[P]): void {
+function grows(c: Cell[P]): () {
   let p = c.get();
   c.set(P { a: [], b: p.b });
   c.set(P { a: p.a.append(1), b: p.b });

@@ -16,7 +16,7 @@ function payload(o: Option[u8]): u8 {
   };
 }
 
-function main(): void {
+function main(): () {
   let a = [Box { v: Some(255) }, Box { v: Some(1 as u8) }];
   print(payload(a[0].v) + 1);
   let c = [Some(Box { v: 200 }), Some(Box { v: 2 as u8 })];

@@ -49,13 +49,13 @@ function len(p: Pen, n: f64): i32 {
 }
 
 // Dot-matrix words with their middle at x and y on the table.
-function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): void {
+function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): () {
   let d = len(p, pitch);
   matrix.text(p.f, px(p, x) - matrix.width(text, d) / 2, py(p, y) - matrix.height(d) / 2, text, d, color);
 }
 
 // A line of round dots of radius `r` units, one each `gap` units.
-function dots(p: Pen, x1: f64, y1: f64, x2: f64, y2: f64, r: f64, gap: f64, color: i32): void {
+function dots(p: Pen, x1: f64, y1: f64, x2: f64, y2: f64, r: f64, gap: f64, color: i32): () {
   let dx = x2 - x1;
   let dy = y2 - y1;
   let n = ((dx * dx + dy * dy).sqrt() / gap).ceil() as i32;
@@ -73,7 +73,7 @@ pub function wall_color(): i32 {
   return draw.rgb(110, 110, 110);
 }
 
-function walls(p: Pen, g: pinball.Game): void {
+function walls(p: Pen, g: pinball.Game): () {
   for s in pinball.segments() {
     if (s.kind == pinball.TARGET) {
       if (g.targets[s.n]) {
@@ -95,7 +95,7 @@ function walls(p: Pen, g: pinball.Game): void {
   }
 }
 
-function bumpers(p: Pen, g: pinball.Game): void {
+function bumpers(p: Pen, g: pinball.Game): () {
   let all = pinball.bumpers();
   for k in 0..all.len() {
     let x = px(p, all[k].0);
@@ -109,7 +109,7 @@ function bumpers(p: Pen, g: pinball.Game): void {
   }
 }
 
-function lanes(p: Pen, g: pinball.Game): void {
+function lanes(p: Pen, g: pinball.Game): () {
   for k in 0..pinball.LANES {
     let color = look.outline();
     if (g.lanes[k]) {
@@ -120,7 +120,7 @@ function lanes(p: Pen, g: pinball.Game): void {
 }
 
 // The saucer is red while it gives more balls.
-function saucer(p: Pen, g: pinball.Game): void {
+function saucer(p: Pen, g: pinball.Game): () {
   let color = look.muted();
   if (g.lit) {
     color = look.red();
@@ -128,7 +128,7 @@ function saucer(p: Pen, g: pinball.Game): void {
   p.f.ring(px(p, pinball.SAUCER_X), py(p, pinball.SAUCER_Y), len(p, pinball.SAUCER_R), len(p, 6.0), color);
 }
 
-function flippers(p: Pen, g: pinball.Game): void {
+function flippers(p: Pen, g: pinball.Game): () {
   let left = pinball.flipper_tip(0, g.left);
   dots(p, pinball.FLIP_LEFT_X, pinball.FLIP_Y, left.0, left.1, pinball.FLIP_R, 5.0, look.ink());
   let right = pinball.flipper_tip(1, g.right);
@@ -137,7 +137,7 @@ function flippers(p: Pen, g: pinball.Game): void {
 
 // The balls. The ball on the plunger goes down with the charge, and the
 // dots of the lane show the charge.
-function balls(p: Pen, g: pinball.Game): void {
+function balls(p: Pen, g: pinball.Game): () {
   for b in g.balls {
     let y = b.y;
     if (b.stuck) {
@@ -163,7 +163,7 @@ function has_stuck(g: pinball.Game): bool {
   return false;
 }
 
-function table(f: draw.Frame, l: Layout, g: pinball.Game): void {
+function table(f: draw.Frame, l: Layout, g: pinball.Game): () {
   let p = Pen { f: f, l: l };
   if (g.mult > 1) {
     words(p, 465.0, 1000.0, "X" + g.mult.to_string(), 26.0, look.faded(look.red(), 5));
@@ -218,7 +218,7 @@ pub function display_rect(f: draw.Frame, l: Layout): look.Rect {
 }
 
 // The display is red for a thing that does not stay long.
-function panel(f: draw.Frame, l: Layout, g: pinball.Game): void {
+function panel(f: draw.Frame, l: Layout, g: pinball.Game): () {
   let r = display_rect(f, l);
   if (r.h < arcade.dp(f.width, f.height, 36)) {
     return;
@@ -231,7 +231,7 @@ function panel(f: draw.Frame, l: Layout, g: pinball.Game): void {
   look.dots_in(f, r, display(g), r.h / 3 / matrix.ROWS, color);
 }
 
-function bar(f: draw.Frame, l: Layout, v: View): void {
+function bar(f: draw.Frame, l: Layout, v: View): () {
   let w = f.width;
   let h = f.height;
   let m = arcade.dp(w, h, 16);
@@ -265,7 +265,7 @@ function bar(f: draw.Frame, l: Layout, v: View): void {
 pub const NAME: string = "PINBALL";
 
 // The title: the name, 3 bumpers with a ball, and the table of scores.
-function title(f: draw.Frame, v: View): void {
+function title(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   let y = arcade.heading(f, v.top, NAME);
@@ -287,7 +287,7 @@ function title(f: draw.Frame, v: View): void {
 }
 
 // Draws the view `v` on the whole frame.
-pub function render(f: draw.Frame, v: View): void {
+pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
   if (v.page == arcade.TITLE) {
     title(f, v);
@@ -312,7 +312,7 @@ pub function render(f: draw.Frame, v: View): void {
 
 // The launcher icon on a square frame: 3 bumpers, a red ball and two
 // flippers on a black disc, with transparent corners.
-pub function icon(f: draw.Frame): void {
+pub function icon(f: draw.Frame): () {
   let n = f.width;
   let c = n / 2;
   f.store(0, 0, n, n, 0);

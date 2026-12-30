@@ -30,7 +30,7 @@ func TestPrimitiveTypeNamesMatchCompiler(t *testing.T) {
 		}
 		return rest[:end]
 	}
-	name := regexp.MustCompile(`t == "([a-z0-9]+)"`)
+	name := regexp.MustCompile(`t == "([a-z0-9()]+)"`)
 	prim := body("pub function is_primitive_type_name(t: string): bool {\n")
 	if !strings.Contains(prim, "lanes_width(t) > 0") {
 		t.Fatal("is_primitive_type_name does not name the lane types through lanes_width")
@@ -51,7 +51,7 @@ func TestPrimitiveTypeNamesMatchCompiler(t *testing.T) {
 }
 
 // A trait function is callable on each type that a keyword spells, the lane
-// types included. `void` is no impl target.
+// types included. `()` is no impl target.
 func TestTraitFunctionOnTypeKeyword(t *testing.T) {
 	for _, ty := range []string{"i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "f64x2", "f32x4",
 		"u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "string", "str", "bool", "char"} {
@@ -62,8 +62,8 @@ func TestTraitFunctionOnTypeKeyword(t *testing.T) {
 			t.Errorf("%s.label(): %v", ty, err)
 		}
 	}
-	err := checkSource(t, "trait Named { function label(): string; }\nimpl Named for void { function label(): string { return \"void\"; } }\n")
-	if err == nil || !strings.Contains(err.Error(), "`impl … for void`: type must be") {
-		t.Errorf("impl Named for void: got %v, want the E021 of an impl target", err)
+	err := checkSource(t, "trait Named { function label(): string; }\nimpl Named for () { function label(): string { return \"void\"; } }\n")
+	if err == nil || !strings.Contains(err.Error(), "`impl … for ()`: type must be") {
+		t.Errorf("impl Named for (): got %v, want the E021 of an impl target", err)
 	}
 }

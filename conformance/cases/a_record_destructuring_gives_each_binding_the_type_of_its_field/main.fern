@@ -10,7 +10,7 @@ struct Plain {
   b: i32,
 }
 
-function show(o: Op[i32]): void {
+function show(o: Op[i32]): () {
   match (o) {
     Op.Has(v) => {
       print(v);
@@ -25,7 +25,7 @@ function make(): Pair[Op[i32], Op[i32]] {
   return Pair { a: Op.Has(1), b: Op.No };
 }
 
-function main(): void {
+function main(): () {
   let Plain { a, b } = Plain { a: Op.Has(2), b: 3 };
   match (a) {
     Op.Has(v) => {

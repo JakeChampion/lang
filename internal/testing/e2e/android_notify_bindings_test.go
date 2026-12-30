@@ -11,10 +11,10 @@ pub function send(ctx: usize): bool {
 pub function send_to(ctx: usize): bool {
   return notify.post(ctx, notify.Note { ...notify.note(42, "news", "Title", "Body"), action: "dev.fern.OPEN" });
 }
-pub function channel(ctx: usize): void {
+pub function channel(ctx: usize): () {
   notify.channel(ctx, notify.Channel { id: "news", name: "News", importance: notify.DEFAULT });
 }
-pub function cancel(ctx: usize): void { notify.cancel(ctx, 42); }
+pub function cancel(ctx: usize): () { notify.cancel(ctx, 42); }
 `
 	const check = `
 #include <assert.h>

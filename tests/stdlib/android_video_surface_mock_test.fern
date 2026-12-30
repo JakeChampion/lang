@@ -6,25 +6,25 @@ import "std/video/frame";
 import "std/option";
 
 @import("libmediandk.so", "mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "mock_jni_mode")
-function jni_mode(value: i32): void;
+function jni_mode(value: i32): ();
 
 @import("libmediandk.so", "mock_jni_env")
 function env(): jni.Env;
 
 @import("libmediandk.so", "mock_allow_hardware")
-function allow_hardware(): void;
+function allow_hardware(): ();
 
 @import("libmediandk.so", "mock_live")
 function live(): i32;
 
 @import("libmediandk.so", "mock_surface_status")
-function status(value: i32): void;
+function status(value: i32): ();
 
 @import("libmediandk.so", "mock_expected_window")
-function expect_window(value: usize): void;
+function expect_window(value: usize): ();
 
 @import("libmediandk.so", "mock_surface_calls")
 function calls(): i32;
@@ -48,7 +48,7 @@ function configured_window(): usize;
 function render_window(): usize;
 
 @import("libmediandk.so", "mock_expected_deadline")
-function expect_deadline(value: i64): void;
+function expect_deadline(value: i64): ();
 
 function opened(): Result[player.Player, frame.VideoError] {
   mode(17);

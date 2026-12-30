@@ -29,7 +29,7 @@ unsafe function decoded_buffer(h: audio.Header, bits: i32, blocks: i32): Result[
   }
 }
 
-function clear_block(out: u8[], at: i32, count: i32, bits: i32): void {
+function clear_block(out: u8[], at: i32, count: i32, bits: i32): () {
   unsafe {
     __memset(out as usize + 8 as usize + at as usize, if (bits == 8) { 128 } else { 0 }, count);
   }
@@ -162,7 +162,7 @@ pub function decode(data: u8[], bits: i32, threads: i32): Result[u8[], string] {
   return Ok(combine([first?, second?, third?, fourth?]));
 }
 
-function shared_part(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, begin: i32, end: i32, bits: i32, destination: usize): Result[void, string] {
+function shared_part(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, begin: i32, end: i32, bits: i32, destination: usize): Result[(), string] {
   let start = if (begin > 0) { begin - 1 } else { 0 };
   let state = packed_decoder.Decoder { ...template, seed: codec.advance_seed(1234567u32, ix.noise[start]), last_size: ix.last_size[start] };
   let block_bytes = h.block_size * h.channels * (bits / 8);
@@ -187,7 +187,7 @@ function shared_part(data: u8[], h: audio.Header, ix: Index, template: packed_de
   return Ok(());
 }
 
-struct Child { pid: i32, status: usize, outcome: Result[void, string] }
+struct Child { pid: i32, status: usize, outcome: Result[(), string] }
 
 function launch(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, begin: i32, end: i32, bits: i32, destination: usize, status: usize): Child {
   let pid = proc_fork();
@@ -206,7 +206,7 @@ function launch(data: u8[], h: audio.Header, ix: Index, template: packed_decoder
   return Child { pid: pid, status: status, outcome: Ok(()) };
 }
 
-function join(child: Child): Result[void, string] {
+function join(child: Child): Result[(), string] {
   if (child.pid == 0) {
     return child.outcome;
   }
@@ -225,7 +225,7 @@ function join(child: Child): Result[void, string] {
   return Ok(());
 }
 
-function shared_work(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, bits: i32, threads: i32, destination: usize, controls: usize): Result[void, string] {
+function shared_work(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, bits: i32, threads: i32, destination: usize, controls: usize): Result[(), string] {
   let half = h.blocks / 2;
   if (threads == 2) {
     let left = launch(data, h, ix, template, 0, half, bits, destination, controls);
@@ -251,14 +251,14 @@ function shared_work(data: u8[], h: audio.Header, ix: Index, template: packed_de
 }
 
 // The mapping stays live until every worker joins and the file write ends.
-pub function write(data: u8[], bits: i32, threads: i32, path: string): Result[void, string] {
+pub function write(data: u8[], bits: i32, threads: i32, path: string): Result[(), string] {
   if (target_os() == "linux") {
     return write_linux(data, bits, threads, path);
   }
   return save(path, decode(data, bits, threads)?);
 }
 
-function write_linux(data: u8[], bits: i32, threads: i32, path: string): Result[void, string] {
+function write_linux(data: u8[], bits: i32, threads: i32, path: string): Result[(), string] {
   if (threads != 1 && threads != 2 && threads != 4) {
     return Err("decoder threads must be 1, 2, or 4");
   }
@@ -308,7 +308,7 @@ function write_linux(data: u8[], bits: i32, threads: i32, path: string): Result[
     }
     return Err(error);
   }
-  let written: Result[void, string] = Ok(());
+  let written: Result[(), string] = Ok(());
   unsafe {
     let bytes = box as u8[];
     written = save(path, bytes);
@@ -319,6 +319,6 @@ function write_linux(data: u8[], bits: i32, threads: i32, path: string): Result[
   return written;
 }
 
-function save(path: string, bytes: u8[]): Result[void, string] {
+function save(path: string, bytes: u8[]): Result[(), string] {
   return write_file_bytes(path, bytes).map_err((e: IoError): string => e.message());
 }

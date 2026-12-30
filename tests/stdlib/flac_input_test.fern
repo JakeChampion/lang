@@ -8,7 +8,7 @@ import "std/test";
 import "audio_vectors";
 import "flac_input_check";
 
-function reference(v: audio_vectors.Flac): Result[void, string] {
+function reference(v: audio_vectors.Flac): Result[(), string] {
   let Ok(bytes) = hex.decode(v.bytes) else {
     return Err("reference bytes");
   };

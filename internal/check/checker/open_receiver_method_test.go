@@ -251,8 +251,8 @@ func TestUseOfAnOpenCallLocalAddsNoE040(t *testing.T) {
 		"let o = of0(); let n = get2(o) + 1;",
 		"let o = of0(); let n = get2(o);",
 	} {
-		err := checkSource(t, decls+"function main(): void { "+body+" }\n")
-		const want = "4:36: could not infer type parameter T for of0"
+		err := checkSource(t, decls+"function main(): () { "+body+" }\n")
+		const want = "4:34: could not infer type parameter T for of0"
 		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: want only %q, got: %v", body, want, err)
 		}

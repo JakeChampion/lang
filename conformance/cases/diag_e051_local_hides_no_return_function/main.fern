@@ -3,7 +3,7 @@
 // parameter is read again after the branch.
 struct W { d: i32[], n: i32 }
 
-function die(code: i32): void {
+function die(code: i32): () {
   exit(code);
 }
 
@@ -13,7 +13,7 @@ function eat(own w: W): i32 {
 
 function main(): i32 {
   let w: W = W { d: [1], n: 1 };
-  let die = (k: i32): void => {};
+  let die = (k: i32): () => {};
   if (w.n > 5) {
     die(eat(w));
   }

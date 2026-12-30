@@ -49,7 +49,7 @@ function curve_values(own values: i64[], curve: tag_data.CurveData): i64[] {
   return values;
 }
 
-function report(path: string, polls: i32, data: matrix_model.ForwardData): void {
+function report(path: string, polls: i32, data: matrix_model.ForwardData): () {
   let info = data.info;
   let values: i64[] = [info.bytes as i64, if (info.device_class == envelope.DeviceClass.Input) { 0i64 } else { 1i64 }, intent(info.preferred_intent) as i64, intent(data.requested_intent) as i64, info.unique_elements as i64, info.created.year as i64, info.created.month as i64, info.created.day as i64, info.created.hour as i64, info.created.minute as i64, info.created.second as i64, info.flags, info.attributes_high, info.attributes_low];
   for value in info.unverified_id {

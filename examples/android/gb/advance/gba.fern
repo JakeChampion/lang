@@ -69,7 +69,7 @@ pub function load(rom: [u8], rate: i32): Machine {
 }
 
 // Gives the memory of the machine back. No call can use `m` after.
-pub function release(m: Machine): void {
+pub function release(m: Machine): () {
   audio.release(m.g);
   state.release(m.g);
 }
@@ -77,13 +77,13 @@ pub function release(m: Machine): void {
 // The buttons of the bits `keys` are down, and no other button. The bits
 // are those of the register of the console: A, B, Select, Start, right,
 // left, up, down, R and L, from the bit 0.
-pub function press(m: Machine, keys: i32): void {
+pub function press(m: Machine, keys: i32): () {
   state.set(m.g, state.KEYS, keys);
 }
 
 // The processor takes an interrupt that the program lets through. A
 // request for an interrupt also ends the wait of the processor.
-function interrupts(g: state.Gba): void {
+function interrupts(g: state.Gba): () {
   if ((state.io(g, 0x200) & state.io(g, 0x202) & 0x3FFF) == 0) {
     return;
   }
@@ -133,7 +133,7 @@ function step(g: state.Gba): i32 {
 }
 
 // The machine runs for `cycles` cycles of the clock at least.
-pub function run(m: Machine, cycles: i32): void {
+pub function run(m: Machine, cycles: i32): () {
   let g = m.g;
   let spent = 0;
   while (spent < cycles) {
@@ -149,7 +149,7 @@ pub function run(m: Machine, cycles: i32): void {
 
 // The time is `now` seconds from 1970 at the place of the person, for a
 // cartridge with a clock.
-pub function time(m: Machine, now: i64): void {
+pub function time(m: Machine, now: i64): () {
   rtc.time(m.g, now);
 }
 
