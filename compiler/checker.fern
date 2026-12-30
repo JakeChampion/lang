@@ -2488,9 +2488,6 @@ function (s: Scope) next_id(): i32 {
 // larger than the limit never compares the same. The memo keeps the position
 // of such a call as an entry of the query AskLarge, and then it does not
 // compare a call at that position again.
-//
-// The memo keeps no answer for a value block. A value block is not a call of
-// a function, and the check reads its body one time without the memo.
 struct QueryMemo {
   // The first entry of each bucket plus 1, or 0. The number of buckets is a
   // power of 2, or 0 with no entry.
@@ -2572,7 +2569,7 @@ function memo_large(m: QueryMemo, c: ast.ExprCall): bool {
 // type dest in the scope s, when the memo has it. The first part is false
 // when the memo does not have it.
 function memo_read(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type): (bool, typeinfo.Type, bool, bool) {
-  if (s.unions.queries.size.get() == 0 || parser.is_value_block(c)) {
+  if (s.unions.queries.size.get() == 0) {
     return (false, dest, false, false);
   }
   let Some(m) = s.unions.queries.memo.get() else {
@@ -2600,9 +2597,6 @@ function memo_read(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type)
 // memo_keep puts an answer that memo_read did not have in the memo. A full
 // memo starts again with no answer, so the memo of a large module stays small.
 function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: bool, held: bool): void {
-  if (parser.is_value_block(c)) {
-    return;
-  }
   let size = s.unions.queries.size.get();
   let m = if (size > 0 && size < MEMO_LIMIT) { s.unions.queries.memo.get().unwrap_or(empty_query_memo()) } else { empty_query_memo() };
   if (memo_large(m, c)) {
