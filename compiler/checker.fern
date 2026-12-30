@@ -59882,7 +59882,7 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(w) };
     } else if (sig.param_type_names[k] == tp && lit_ctor_literal(c.args[k], s)) {
       st = lit_ctor_dest_literals(c.args[k], w, s, st);
-    } else if (sig.param_type_names[k] == tp && settled_number(w) && (lit_number_arg(c.args[k]) || lit_number_branch(c.args[k])) && c.type_args.len() == 0) {
+    } else if (sig.param_type_names[k] == tp && settled_number(w) && (lit_number_arg(c.args[k]) || lit_number_branch(c.args[k])) && !(is_integer(w) && float_literal_tree(c.args[k])) && c.type_args.len() == 0) {
       st = gcall_settle_arg(c, sig, k, tp, w, s, st);
     } else if (sig.param_type_names[k] == tp) {
       st = lit_first_demand(c.args[k], w, s, st);
