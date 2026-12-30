@@ -407,6 +407,10 @@ function test_rows(): test.TestOutcome {
     test.assert_eq(whole_amiss(60, 3, 1, 40, 2), 0),
     test.assert_eq(whole_amiss(60, 3, 3, 40, 2), 0),
     test.assert_eq(whole_amiss(33, 2, 3, 17, 2), 0),
+    // Three bytes for each sample, in many rows: a step reads 16 bytes
+    // at a sample, and the last rows do not have them.
+    test.assert_eq(whole_amiss(7, 9, 3, 37, 21), 0),
+    test.assert_eq(whole_amiss(60, 30, 3, 40, 20), 0),
     // A clip: the image is only in the columns of the clip.
     test.assert_eq(amiss(p, 60, 3, 3, 8, 32), 0),
     // The image starts at the middle of pixel 4 and ends before pixel 55.
@@ -511,6 +515,8 @@ function test_between(): test.TestOutcome {
     test.assert_eq(whole_rough(5, 3, 1, 40, 7), 0),
     test.assert_eq(whole_rough(5, 3, 3, 37, 7), 0),
     test.assert_eq(whole_rough(16, 1, 1, 40, 1), 0),
+    test.assert_eq(whole_rough(5, 9, 3, 37, 21), 0),
+    test.assert_eq(whole_rough(16, 6, 3, 40, 11), 0),
     // An image with a pixel for each sample, and one with more samples.
     test.assert_eq(whole_rough(16, 2, 3, 16, 2), 0),
     test.assert_eq(number_of(40, 12, [pattern(163, 47, 1, "/Interpolate true")]), 824014137i64),
