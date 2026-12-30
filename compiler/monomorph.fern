@@ -69,7 +69,7 @@ function whole_spelling(t: string, funcs: parser.MFns): bool {
   if (typeref.type_ends_arr(t)) {
     return whole_spelling(typeref.elem_spelling(t), funcs);
   }
-  let parts = parser.type_args_of(t);
+  let parts = typeref.type_args_of(t);
   if (util.is_tuple_type_name(t) && t.ends_with(")")) {
     parts = typeref.split_top_commas(slice_unchecked(t, 1, t.len() - 1));
   } else if (parts.len() == 0) {
@@ -975,7 +975,7 @@ function mono_associated_call(c: ast.ExprCall, owner: string, field: string, exp
     return None;
   }
   let fd = funcs.decls[at];
-  let written = util.append_all(parser.type_args_of(owner), c.type_args);
+  let written = util.append_all(typeref.type_args_of(owner), c.type_args);
   if (written.len() > fd.type_params.len()) {
     return None;
   }
@@ -1089,7 +1089,7 @@ function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, fun
         }
       },
       ast.ExprStructLit(sl) => {
-        if (sl.written.len() == 0 && parser.type_args_of(expected).len() > 0 && parser.strip_struct_base(expected) == parser.strip_struct_base(sl.type_name)) {
+        if (sl.written.len() == 0 && typeref.type_args_of(expected).len() > 0 && parser.strip_struct_base(expected) == parser.strip_struct_base(sl.type_name)) {
           return mono_struct_lit(sl, expected, env, funcs, ins);
         }
       },
@@ -2672,7 +2672,7 @@ function member_lit_dest(dest: string, name: string, funcs: parser.MFns): string
     }
     let cts: string[] = [];
     if (typeref.first_bracket(dest) >= 0 && parser.strip_struct_base(dest) == ed.name) {
-      cts = parser.type_args_of(dest);
+      cts = typeref.type_args_of(dest);
     } else if (util.has_mangled_head(dest, ed.name)) {
       cts = parser.split_key(slice_unchecked(dest, ed.name.len() + util.NAME_SEP.len(), dest.len()).to_owned(), ed.type_params.len(), funcs.structs, funcs.enums);
     }
@@ -2849,7 +2849,7 @@ function variant_payload_dests(name: string, dest: string, argc: i32, gstructs: 
 
 function variant_payload_spellings(name: string, dest: string, funcs: parser.MFns): string[] {
   let base = parser.strip_struct_base(dest);
-  let args = parser.type_args_of(dest);
+  let args = typeref.type_args_of(dest);
   if (base == "Result" && args.len() == 2) {
     if (name == "Ok") {
       return [args[0]];
@@ -4244,7 +4244,7 @@ function me_variant_bound(ed: ast.EnumDecl, vname: string, args: ast.Expr[], env
 
 function me_variant_field_expectations(ed: ast.EnumDecl, vname: string, expected: string, key: string, carg: string, structs: ast.StructDecl[], enums: ast.EnumDecl[]): string[] {
   let none: string[] = [];
-  let cts = parser.type_args_of(expected);
+  let cts = typeref.type_args_of(expected);
   if (cts.len() != ed.type_params.len() || parser.strip_struct_base(expected) != ed.name) {
     cts = [carg];
     if (ed.type_params.len() != 1) {
@@ -4272,7 +4272,7 @@ function me_call_arg_types(funcs: parser.MFns, fname: string, args: ast.Expr[], 
   } else if (fname == "Err" && parser.strip_struct_base(expected) == "Result") {
     at = 1;
   }
-  let targs = parser.type_args_of(expected);
+  let targs = typeref.type_args_of(expected);
   if (at >= 0 && at < targs.len()) {
     return [targs[at]];
   }
@@ -4819,7 +4819,7 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: ast.Enum
           if (gidx >= 0) {
             npat = me_rewrite_arm_pattern(m.arms[i].pattern, enums[gidx], gi.key);
             cur = cur.iadd_arg(gi.base, gi.key, genum_single_arg(sty));
-            let cts = parser.type_args_of(sty);
+            let cts = typeref.type_args_of(sty);
             if (cts.len() == enums[gidx].type_params.len()) {
               armenv = me_bind_pat_vars(m.arms[i].pattern, enums[gidx], cts, structs, armenv);
             }

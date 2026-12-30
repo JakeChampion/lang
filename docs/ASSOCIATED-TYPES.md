@@ -121,7 +121,7 @@ declared types are SPELLINGS rather than a tree:
   `mod.Type` is a module qualifier and `Base::Name` a projection, and in
   expression position `::` is a P001.
 - A projection is the string `Base::Name`, and
-  `parser.resolve_assoc_projections` rewrites every one to the impl's binding
+  `assocproj.resolve_assoc_projections` rewrites every one to the impl's binding
   as a module pass. The base carries its type arguments (`Box[i32]::Ok`), so
   the rewrite steps back over the bracket group to recover it, matches the
   impl on the base NAME, and substitutes the impl's parameters — recovered

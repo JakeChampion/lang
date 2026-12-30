@@ -677,3 +677,16 @@ pub function is_const_arg(spelling: string): bool {
   }
   return true;
 }
+
+pub function type_args_of(ty: string): string[] {
+  let out: string[] = [];
+  let lb = first_bracket(ty);
+  if (lb <= 0 || !ty.ends_with("]")) {
+    return out;
+  }
+  let parts = split_top_commas(slice_unchecked(ty, lb + 1, ty.len() - 1));
+  for i in 0..parts.len() {
+    out = out.append(parts[i].trim());
+  }
+  return out;
+}

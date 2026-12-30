@@ -4,6 +4,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./assocproj";
 import "./typevars";
 import "./variantfields";
 import "./typeref";
@@ -6998,7 +6999,7 @@ function binary_scalar(ty: string, scalar: ast.Scalar, env: Env): (string, ast.S
   }
   let sep = util.index_of_sub(ty, "::");
   let base = bound_type_spelling(slice_unchecked(ty, 0, sep).to_owned(), env);
-  let bound = parser.resolve_proj_in_type(base + slice_unchecked(ty, sep, ty.len()), env.funcs.impls);
+  let bound = assocproj.resolve_proj_in_type(base + slice_unchecked(ty, sep, ty.len()), env.funcs.impls);
   return (bound, ast.scalar_of(bound));
 }
 
@@ -8082,7 +8083,7 @@ function float_width_at(v: Value, ty: string, tp: string, env: Env): string {
     return "";
   };
   let at = env.type_decls.first(sv.type_name);
-  let args = parser.type_args_of(ty);
+  let args = typeref.type_args_of(ty);
   if (at < 0 || args.len() == 0 || args.len() != env.type_decls.decls[at].type_params.len() || util.base_type_name(ty) != sv.type_name) {
     return "";
   }
@@ -8115,7 +8116,7 @@ function literal_settled_at(v: Value, e: ast.Expr, ty: string, tp: string, width
   let Some(sd) = literal_decl(sl, env) else {
     return v;
   };
-  let args = parser.type_args_of(ty);
+  let args = typeref.type_args_of(ty);
   if (sl.written.len() > 0 || sl.has_base || args.len() == 0 || args.len() != sd.type_params.len() || util.base_type_name(ty) != sl.type_name) {
     return v;
   }
