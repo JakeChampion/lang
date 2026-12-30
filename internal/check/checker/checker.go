@@ -21021,7 +21021,7 @@ func commonIntegerWidth(lt, rt ast.Type) (ast.NumberType, bool) {
 		return ast.NumberType{}, false
 	}
 	if ln.IsSigned() != rn.IsSigned() {
-		for _, candidate := range []ast.NumberType{{Width: 32, Signed: true}, {Width: 64, Signed: true}} {
+		for _, candidate := range []ast.NumberType{{Width: 16, Signed: true}, {Width: 32, Signed: true}, {Width: 64, Signed: true}} {
 			if (ast.Equal(ln, candidate) || losslessNumericWiden(ln, candidate)) && (ast.Equal(rn, candidate) || losslessNumericWiden(rn, candidate)) {
 				return candidate, true
 			}

@@ -1117,6 +1117,7 @@ method_type_arg_names_the_method                     0
 method_written_type_arg_result                       0
 methods_follow_pub_and_package_scope                 0
 minimum_i32_crc_seed                                 0
+mixed_integers_compute_at_the_smallest_common_type   0
 mock_platform_log                                    0
 module_scoped_variant                                0
 module_variant_takes_the_expected_enum               0

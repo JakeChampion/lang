@@ -1,0 +1,274 @@
+@noinline
+function add_i16_u8(a: i16, b: u8): i16 {
+  return a + b;
+}
+
+@noinline
+function sub_i16_u8(a: i16, b: u8): i16 {
+  return a - b;
+}
+
+@noinline
+function mul_i16_u8(a: i16, b: u8): i16 {
+  return a * b;
+}
+
+@noinline
+function sadd_i16_u8(a: i16, b: u8): i16 {
+  return a +| b;
+}
+
+@noinline
+function ssub_i16_u8(a: i16, b: u8): i16 {
+  return a -| b;
+}
+
+@noinline
+function smul_i16_u8(a: i16, b: u8): i16 {
+  return a *| b;
+}
+
+@noinline
+function and_i16_u8(a: i16, b: u8): i16 {
+  return a & b;
+}
+
+@noinline
+function or_i16_u8(a: i16, b: u8): i16 {
+  return a | b;
+}
+
+@noinline
+function xor_i16_u8(a: i16, b: u8): i16 {
+  return a ^ b;
+}
+
+@noinline
+function div_i16_u8(a: i16, b: u8): i16 {
+  return a / b;
+}
+
+@noinline
+function rem_i16_u8(a: i16, b: u8): i16 {
+  return a % b;
+}
+
+@noinline
+function shl_i16_u8(a: i16, b: u8): i16 {
+  return a << b;
+}
+
+@noinline
+function shr_i16_u8(a: i16, b: u8): i16 {
+  return a >> b;
+}
+
+@noinline
+function lt_i16_u8(a: i16, b: u8): bool {
+  return a < b;
+}
+
+@noinline
+function le_i16_u8(a: i16, b: u8): bool {
+  return a <= b;
+}
+
+@noinline
+function gt_i16_u8(a: i16, b: u8): bool {
+  return a > b;
+}
+
+@noinline
+function ge_i16_u8(a: i16, b: u8): bool {
+  return a >= b;
+}
+
+@noinline
+function eq_i16_u8(a: i16, b: u8): bool {
+  return a == b;
+}
+
+@noinline
+function ne_i16_u8(a: i16, b: u8): bool {
+  return a != b;
+}
+
+@noinline
+function add_u8_i16(a: u8, b: i16): i16 {
+  return a + b;
+}
+
+@noinline
+function sub_u8_i16(a: u8, b: i16): i16 {
+  return a - b;
+}
+
+@noinline
+function mul_u8_i16(a: u8, b: i16): i16 {
+  return a * b;
+}
+
+@noinline
+function sadd_u8_i16(a: u8, b: i16): i16 {
+  return a +| b;
+}
+
+@noinline
+function ssub_u8_i16(a: u8, b: i16): i16 {
+  return a -| b;
+}
+
+@noinline
+function smul_u8_i16(a: u8, b: i16): i16 {
+  return a *| b;
+}
+
+@noinline
+function and_u8_i16(a: u8, b: i16): i16 {
+  return a & b;
+}
+
+@noinline
+function or_u8_i16(a: u8, b: i16): i16 {
+  return a | b;
+}
+
+@noinline
+function xor_u8_i16(a: u8, b: i16): i16 {
+  return a ^ b;
+}
+
+@noinline
+function div_u8_i16(a: u8, b: i16): i16 {
+  return a / b;
+}
+
+@noinline
+function rem_u8_i16(a: u8, b: i16): i16 {
+  return a % b;
+}
+
+@noinline
+function shl_u8_i16(a: u8, b: i16): i16 {
+  return a << b;
+}
+
+@noinline
+function shr_u8_i16(a: u8, b: i16): i16 {
+  return a >> b;
+}
+
+@noinline
+function lt_u8_i16(a: u8, b: i16): bool {
+  return a < b;
+}
+
+@noinline
+function le_u8_i16(a: u8, b: i16): bool {
+  return a <= b;
+}
+
+@noinline
+function gt_u8_i16(a: u8, b: i16): bool {
+  return a > b;
+}
+
+@noinline
+function ge_u8_i16(a: u8, b: i16): bool {
+  return a >= b;
+}
+
+@noinline
+function eq_u8_i16(a: u8, b: i16): bool {
+  return a == b;
+}
+
+@noinline
+function ne_u8_i16(a: u8, b: i16): bool {
+  return a != b;
+}
+
+@noinline
+function add_i16_u16(a: i16, b: u16): i32 {
+  return a + b;
+}
+
+@noinline
+function add_u8_i32(a: u8, b: i32): i32 {
+  return a + b;
+}
+
+@noinline
+function add_i32_u32(a: i32, b: u32): i64 {
+  return a + b;
+}
+
+@noinline
+function add_i16_u32(a: i16, b: u32): i64 {
+  return a + b;
+}
+
+@noinline
+function add_u8_i64(a: u8, b: i64): i64 {
+  return a + b;
+}
+
+@noinline
+function add_u8_u16(a: u8, b: u16): u16 {
+  return a + b;
+}
+
+// The sum wraps as an i16 and then converts to the wider result.
+@noinline
+function widened(a: i16, b: u8): i32 {
+  return a + b;
+}
+
+function main(): i32 {
+  print(f"add_i16_u8 {add_i16_u8(32767i16, 236u8)} {add_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {add_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"sub_i16_u8 {sub_i16_u8(32767i16, 236u8)} {sub_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {sub_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"mul_i16_u8 {mul_i16_u8(32767i16, 236u8)} {mul_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {mul_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"sadd_i16_u8 {sadd_i16_u8(32767i16, 236u8)} {sadd_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {sadd_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"ssub_i16_u8 {ssub_i16_u8(32767i16, 236u8)} {ssub_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {ssub_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"smul_i16_u8 {smul_i16_u8(32767i16, 236u8)} {smul_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {smul_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"and_i16_u8 {and_i16_u8(32767i16, 236u8)} {and_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {and_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"or_i16_u8 {or_i16_u8(32767i16, 236u8)} {or_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {or_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"xor_i16_u8 {xor_i16_u8(32767i16, 236u8)} {xor_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {xor_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"div_i16_u8 {div_i16_u8(32767i16, 236u8)} {div_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {div_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"rem_i16_u8 {rem_i16_u8(32767i16, 236u8)} {rem_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {rem_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"shl_i16_u8 {shl_i16_u8(32767i16, 236u8)} {shl_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {shl_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"shr_i16_u8 {shr_i16_u8(32767i16, 236u8)} {shr_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {shr_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"lt_i16_u8 {lt_i16_u8(32767i16, 236u8)} {lt_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {lt_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"le_i16_u8 {le_i16_u8(32767i16, 236u8)} {le_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {le_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"gt_i16_u8 {gt_i16_u8(32767i16, 236u8)} {gt_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {gt_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"ge_i16_u8 {ge_i16_u8(32767i16, 236u8)} {ge_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {ge_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"eq_i16_u8 {eq_i16_u8(32767i16, 236u8)} {eq_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {eq_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"ne_i16_u8 {ne_i16_u8(32767i16, 236u8)} {ne_i16_u8(0i16 - 32767i16 - 1i16, 255u8)} {ne_i16_u8(0i16 - 6i16 - 1i16, 3u8)}");
+  print(f"add_u8_i16 {add_u8_i16(236u8, 32767i16)} {add_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {add_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"sub_u8_i16 {sub_u8_i16(236u8, 32767i16)} {sub_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {sub_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"mul_u8_i16 {mul_u8_i16(236u8, 32767i16)} {mul_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {mul_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"sadd_u8_i16 {sadd_u8_i16(236u8, 32767i16)} {sadd_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {sadd_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"ssub_u8_i16 {ssub_u8_i16(236u8, 32767i16)} {ssub_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {ssub_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"smul_u8_i16 {smul_u8_i16(236u8, 32767i16)} {smul_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {smul_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"and_u8_i16 {and_u8_i16(236u8, 32767i16)} {and_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {and_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"or_u8_i16 {or_u8_i16(236u8, 32767i16)} {or_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {or_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"xor_u8_i16 {xor_u8_i16(236u8, 32767i16)} {xor_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {xor_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"div_u8_i16 {div_u8_i16(236u8, 32767i16)} {div_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {div_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"rem_u8_i16 {rem_u8_i16(236u8, 32767i16)} {rem_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {rem_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"shl_u8_i16 {shl_u8_i16(236u8, 32767i16)} {shl_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {shl_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"shr_u8_i16 {shr_u8_i16(236u8, 32767i16)} {shr_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {shr_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"lt_u8_i16 {lt_u8_i16(236u8, 32767i16)} {lt_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {lt_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"le_u8_i16 {le_u8_i16(236u8, 32767i16)} {le_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {le_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"gt_u8_i16 {gt_u8_i16(236u8, 32767i16)} {gt_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {gt_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"ge_u8_i16 {ge_u8_i16(236u8, 32767i16)} {ge_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {ge_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"eq_u8_i16 {eq_u8_i16(236u8, 32767i16)} {eq_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {eq_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"ne_u8_i16 {ne_u8_i16(236u8, 32767i16)} {ne_u8_i16(255u8, 0i16 - 32767i16 - 1i16)} {ne_u8_i16(3u8, 0i16 - 6i16 - 1i16)}");
+  print(f"add_i16_u16 {add_i16_u16(32767i16, 65535u16)}");
+  print(f"add_u8_i32 {add_u8_i32(255u8, 2147483647i32)}");
+  print(f"add_i32_u32 {add_i32_u32(2147483647i32, 4294967295u32)}");
+  print(f"add_i16_u32 {add_i16_u32(0i16 - 0i16 - 1i16, 4294967295u32)}");
+  print(f"add_u8_i64 {add_u8_i64(255u8, 9223372036854775807i64)}");
+  print(f"add_u8_u16 {add_u8_u16(255u8, 65535u16)}");
+  print(f"widened {widened(32767i16, 236u8)}");
+  return 0;
+}

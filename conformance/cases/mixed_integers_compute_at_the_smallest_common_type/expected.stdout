@@ -1,0 +1,45 @@
+add_i16_u8 -32533 -32513 -4
+sub_i16_u8 32531 32513 -10
+mul_i16_u8 -236 -32768 -21
+sadd_i16_u8 32767 -32513 -4
+ssub_i16_u8 32531 -32768 -10
+smul_i16_u8 32767 -32768 -21
+and_i16_u8 236 0 1
+or_i16_u8 32767 -32513 -5
+xor_i16_u8 32531 -32513 -6
+div_i16_u8 138 -128 -2
+rem_i16_u8 199 -128 -1
+shl_i16_u8 -4096 0 -56
+shr_i16_u8 7 -1 -1
+lt_i16_u8 false true true
+le_i16_u8 false true true
+gt_i16_u8 true false false
+ge_i16_u8 true false false
+eq_i16_u8 false false false
+ne_i16_u8 true true true
+add_u8_i16 -32533 -32513 -4
+sub_u8_i16 -32531 -32513 10
+mul_u8_i16 -236 -32768 -21
+sadd_u8_i16 32767 -32513 -4
+ssub_u8_i16 -32531 32767 10
+smul_u8_i16 32767 -32768 -21
+and_u8_i16 236 0 1
+or_u8_i16 32767 -32513 -5
+xor_u8_i16 32531 -32513 -6
+div_u8_i16 0 0 0
+rem_u8_i16 236 255 3
+shl_u8_i16 0 255 0
+shr_u8_i16 0 255 0
+lt_u8_i16 true false false
+le_u8_i16 true false false
+gt_u8_i16 false true true
+ge_u8_i16 false true true
+eq_u8_i16 false false false
+ne_u8_i16 true true true
+add_i16_u16 98302
+add_u8_i32 -2147483394
+add_i32_u32 6442450942
+add_i16_u32 4294967294
+add_u8_i64 -9223372036854775554
+add_u8_u16 254
+widened -32533
