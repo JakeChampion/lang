@@ -792,6 +792,7 @@ function device(ctx: usize, wall: u8[]): control.Device {
     launch: (key: string, x: i32, y: i32, w: i32, h: i32): boolean => launch(ctx, key, x, y, w, h),
     open: (what: string, arg: string): boolean => open(ctx, what, arg),
     translucent: (on: boolean): void => translucent(ctx, on),
+    rotate: (on: boolean): void => rotate(ctx, on),
     notifications: (): void => expand_notifications(ctx),
     show_field: (text: string, action: i32): void => keyboard.show(ctx, text, android.INPUT_TEXT, action),
     set_field: (text: string): void => keyboard.set_text(ctx, text),
@@ -817,6 +818,15 @@ function device(ctx: usize, wall: u8[]): control.Device {
 function translucent(ctx: usize, on: boolean): void {
   log.info("paper: translucent " + on.to_string());
   android.translucent(ctx, on);
+}
+
+// ActivityInfo.SCREEN_ORIENTATION_PORTRAIT. With it, Android offers no
+// rotate button in the navigation bar when the phone turns.
+const UPRIGHT: i32 = 1;
+
+function rotate(ctx: usize, on: boolean): void {
+  log.info("paper: rotate " + on.to_string());
+  android.orientation(ctx, if (on) { android.ORIENTATION_ANY } else { UPRIGHT });
 }
 
 function attach_gpu(p: painter.Painter, window: usize): painter.Painter {
