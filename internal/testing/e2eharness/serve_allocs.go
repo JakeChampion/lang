@@ -576,6 +576,7 @@ const ED_PKCS8: string = "-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VwBCIE
 // its codepoint and whether the server's packets arrived marked ECT(0).
 var ServeH3EcnClientSource = `import "std/net";
 import "std/quic/conn";
+import "std/quic/recovery";
 import "std/http/h3";
 import "std/http/h3q";
 import "std/tls/verify";
@@ -706,7 +707,7 @@ function main(): i32 {
     }
     i = i + 1;
   }
-  print("ecn " + k.c.ecn_codepoint().to_string() + " " + (k.c.quic.ecn_counts(2).ect0 > 0i64).to_string());
+  print("ecn " + k.c.ecn_codepoint().to_string() + " " + (k.c.quic.ecn_counts(recovery.ApplicationSpace).ect0 > 0i64).to_string());
   return 0;
 }
 `

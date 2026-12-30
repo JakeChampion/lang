@@ -174,7 +174,7 @@ def main():
         run('reference-encode-' + str(form), [tools['reference_encoder'], ppm, out / f'source-{form}.jxl', '-d', '0', '-e', '1', '--num_threads=1', f'--container={form}'])
     values = list(islice(cases((out / 'source-0.jxl').read_bytes(), (out / 'source-1.jxl').read_bytes()), args.max_cases))
     binary = out / ('worker.wasm' if args.target == 'wasm32-wasi' else 'worker')
-    run('build', [compiler, '-target', args.target, '-sanitize', '-o', binary, repo / 'fern-image/tests/jxl_boxes_corpus.fern', repo / 'internal/stdlib'], cwd=repo)
+    run('build', [compiler, '-stdlib', repo / 'internal/stdlib', '-target', args.target, '-sanitize', '-o', binary, repo / 'fern-image/tests/jxl_boxes_corpus.fern'], cwd=repo)
     record['binary_sha256'] = digest(binary)
     for first in range(0, len(values), 16):
         batch = values[first:first + 16]

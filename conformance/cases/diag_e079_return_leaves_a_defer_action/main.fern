@@ -1,0 +1,11 @@
+function v(): () {
+  defer { print("d1"); }
+  defer { print("d2"); return; }
+  defer { print("d3"); }
+  print("body");
+}
+
+function main(): i32 {
+  v();
+  return 0;
+}

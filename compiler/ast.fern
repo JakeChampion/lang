@@ -1240,3 +1240,7 @@ pub function vb_body(c: ExprCall): Stmt[] {
     }
   }
 }
+
+pub function is_cast_op(op: string): bool {
+  return op == CAST;
+}

@@ -109,8 +109,8 @@ The class check and the effect check then accept each function of the compiler o
 ## Commands
 
 ```
-FERN_IR_VERIFY=1 bin/fern -target x86-64-linux -embed build/embed -o OUT compiler/fern_main.fern internal/stdlib
-bin/fern -target x86-64-linux -embed build/embed -o OUT compiler/fern_main.fern internal/stdlib
+FERN_IR_VERIFY=1 bin/fern -target x86-64-linux -embed build/embed -o OUT compiler/fern_main.fern
+bin/fern -target x86-64-linux -embed build/embed -o OUT compiler/fern_main.fern
 go test ./internal/testing/e2ecompiler -run 'TestSelfHostIRVerify|TestSelfHostIREffects'
 FERN_SELFHOST_FIXTURES=1 go test ./internal/testing/e2e -run 'TestFernFixturesSelfHost(X86_64|Wasm|Arm64)$'
 ```
