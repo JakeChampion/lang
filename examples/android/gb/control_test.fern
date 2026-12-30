@@ -392,8 +392,8 @@ function test_settings(): test.TestOutcome {
   let l = new_log();
   let s = tap_on(shown(f, l), ui.settings_button(W, H));
   let got = s.page.to_string() + " ";
-  s = tap_on(s, arcade.sound_row(W, H));
-  s = tap_on(tap_on(s, ui.palette_row(W, H)), ui.palette_row(W, H));
+  s = tap_row(s, 0);
+  s = tap_row(tap_row(s, 1), 1);
   save(f, "settings");
   got += s.sound.to_string() + " " + s.palette.to_string() + " " + text(l, "/data/settings").replace("\n", "|") + " ";
   s = tap_on(s, arcade.button(W, H));
@@ -403,8 +403,8 @@ function test_settings(): test.TestOutcome {
   got += l.sounds.get().to_string() + " ";
   let again = shown(f, l);
   got += again.sound.to_string() + " " + again.palette.to_string() + " ";
-  let third = tap_on(tap_on(tap_on(again, ui.settings_button(W, H)), ui.palette_row(W, H)), arcade.sound_row(W, H));
-  return test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2| 0 0 false 2 0 true 0");
+  let third = tap_row(tap_row(tap_on(again, ui.settings_button(W, H)), 1), 0);
+  return test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3| 0 0 false 2 0 true 0");
 }
 
 // OPEN A ROM shows the picker of documents.
@@ -512,32 +512,108 @@ function test_import_snes(): test.TestOutcome {
   return test.assert_eq(got + s.touched.to_string() + " " + control.key_button(99).to_string() + " " + control.key_button(31).to_string(), "1 SUPER true 256 224 1024 256 1024 2048");
 }
 
-// SAVE keeps the state of the machine in a file of the ROM, and LOAD
-// takes the machine back to it. The state is there when the ROM starts
-// again. FAST runs the machine at three times its speed with no sound.
-function test_state_and_fast(): test.TestOutcome {
+// A tap on the button `r` of the bar.
+function bar(s: control.App, r: look.Rect): control.App {
+  return at(s, android.Touch(0, (r.x + 10) as f32, (r.y + 10) as f32));
+}
+
+// SAVE shows the slots, and a tap keeps the state in the files of one. LOAD
+// goes back to the state of a slot. A full slot asks before it changes, and
+// an empty slot has nothing to load.
+function test_slots(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log();
   let s = frames(control.imported(shown(f, l), "game.gb", demo.rom()), 0, 10);
   let lay = ui.layout(W, H, 0);
-  let got = s.state.len().to_string() + " ";
-  s = at(s, android.Touch(0, (lay.load.x + 10) as f32, (lay.load.y + 10) as f32));
-  s = at(s, android.Touch(0, (lay.save.x + 10) as f32, (lay.save.y + 10) as f32));
   let then = pictures(s);
-  got += (file(l, "/data/GAME.state").len() > 100000).to_string() + " " + s.lit.to_string() + " ";
+  s = tap_on(bar(s, lay.save), ui.slot_rect(W, H, 0, 1));
+  let got = s.page.to_string() + " " + (file(l, "/data/GAME.state2").len() > 100000).to_string() + " " + s.lit.to_string() + " ";
   s = frames(s, 10, 30);
-  save(f, "state");
   got += (pictures(s) - then).to_string() + " " + s.lit.to_string() + " ";
-  s = at(s, android.Touch(0, (lay.load.x + 10) as f32, (lay.load.y + 10) as f32));
-  got += (pictures(s) == then).to_string() + " " + s.lit.to_string() + " ";
+  l.wall.set(1000i64 + 7200i64);
+  s = bar(s, lay.load);
+  save(f, "slots");
+  got += s.page.to_string() + " " + s.slots[1].full.to_string() + " ";
+  s = tap_on(s, ui.slot_rect(W, H, 0, 0));
+  got += s.page.to_string() + " ";
+  s = tap_on(s, ui.slot_rect(W, H, 0, 1));
+  got += s.page.to_string() + " " + (pictures(s) == then).to_string() + " " + s.lit.to_string() + " ";
+  let old = file(l, "/data/GAME.picture2");
+  s = frames(s, 40, 5);
+  s = tap_on(bar(s, lay.save), ui.slot_rect(W, H, 0, 1));
+  save(f, "slots-ask");
+  got += s.page.to_string() + " " + s.asking.to_string() + " " + (file(l, "/data/GAME.picture2") == old).to_string() + " ";
+  s = tap_on(s, ui.slot_rect(W, H, 0, 1));
+  defer free_machine(s);
+  got += s.page.to_string() + " " + (file(l, "/data/GAME.picture2") == old).to_string() + " ";
+  return test.assert_eq(got + back(bar(s, lay.save)).page.to_string(), "1 true 3 30 0 5 true 5 1 true 4 4 1 true 1 false 1");
+}
+
+// The machine runs as fast as the setting tells, with no sound.
+function test_fast(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(control.imported(shown(f, l), "game.gb", demo.rom()), 0, 10);
+  let then = pictures(s);
   let sounds = l.sounds.get();
-  s = at(s, android.Touch(0, (lay.fast.x + 10) as f32, (lay.fast.y + 10) as f32));
-  s = frames(s, 40, 10);
-  got += s.fast.to_string() + " " + (pictures(s) - then).to_string() + " " + (l.sounds.get() - sounds).to_string() + " ";
+  s = frames(bar(s, ui.layout(W, H, 0).fast), 10, 10);
+  let got = s.fast.to_string() + " " + (pictures(s) - then).to_string() + " " + (l.sounds.get() - sounds).to_string() + " ";
+  s = tap_row(tap_on(back(s), ui.settings_button(W, H)), 2);
+  s = tap_row(tap_on(s, arcade.button(W, H)), 0);
+  let before = pictures(s);
+  s = frames(s, 20, 10);
+  got += s.speed.to_string() + " " + (pictures(s) - before).to_string() + " ";
   s = control.imported(back(s), "game.gb", demo.rom());
   defer free_machine(s);
-  return test.assert_eq(got + (s.state.len() > 100000).to_string() + " " + s.fast.to_string(), "0 true 3 30 0 true 4 true 30 0 true false");
+  return test.assert_eq(got + s.fast.to_string(), "true 30 0 4 40 false");
+}
+
+// The machine goes back on the tape while a finger holds the button, and
+// then runs again from there.
+function test_rewind(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(control.imported(shown(f, l), "game.gb", demo.rom()), 0, 120);
+  let r = ui.layout(W, H, 0).rewind;
+  let then = pictures(s);
+  let point = [(r.x + 10) as f32, (r.y + 10) as f32];
+  s = frames(fingers(s, l, 0, point), 120, 20);
+  save(f, "rewind");
+  let gone = then - pictures(s);
+  let got = s.rewound.to_string() + " " + (gone >= 50 && gone <= 66).to_string() + " ";
+  let low = pictures(s);
+  s = frames(fingers(s, l, 1, []), 140, 30);
+  got += s.rewound.to_string() + " " + (pictures(s) - low).to_string() + " ";
+  // The tape ends at the start of the game.
+  s = frames(fingers(s, l, 0, point), 170, 200);
+  defer free_machine(s);
+  return test.assert_eq(got + (pictures(s) <= 1).to_string(), "true true false 30 true");
+}
+
+// A game goes on from where the person left it, also after Android stops
+// the app. START AGAIN starts it from its first moment. A different ROM
+// with the same name does not get the old state.
+function test_goes_on(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let first = frames(control.imported(shown(f, l), "game.gb", demo.rom()), 0, 100);
+  let then = pictures(first);
+  let left = at(first, android.Pause);
+  free_machine(left);
+  let s = tap_row(shown(f, l), 1);
+  let got = (pictures(s) == then).to_string() + " ";
+  s = tap_on(bar(s, ui.layout(W, H, 0).load), arcade.settings_button(W, H));
+  got += s.page.to_string() + " " + pictures(s).to_string() + " ";
+  s = frames(s, 100, 50);
+  s = control.imported(s, "game.gb", demo.rom());
+  got += (pictures(s) > 40).to_string() + " ";
+  s = control.imported(s, "game.gb", demo.rom().with(0x7FFF, 9u8));
+  defer free_machine(s);
+  return test.assert_eq(got + pictures(s).to_string(), "true 1 0 true 0");
 }
 
 // A file that is not a ROM leaves a note on the list, and no file.
@@ -570,7 +646,7 @@ function test_lost_file(): test.TestOutcome {
 }
 
 // The memory of a cartridge with a battery goes in a file when the person
-// leaves the machine, and comes back when the ROM starts again.
+// leaves the machine, and it is there when the game starts again.
 function test_battery_file(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
@@ -582,7 +658,8 @@ function test_battery_file(): test.TestOutcome {
   got += kept.len().to_string() + " " + (kept[0] as i32).to_string() + " ";
   let first = if let Some(m) = s.machine { console.serial(m).as_bytes()[0] as i32 } else { -1 };
   free_machine(s);
-  let again = frames(tap_row(shown(f, l), 1), 0, 3);
+  let again = bar(tap_row(shown(f, l), 1), ui.layout(W, H, 0).load);
+  again = frames(tap_on(again, arcade.settings_button(W, H)), 0, 3);
   defer free_machine(again);
   let second = if let Some(m) = again.machine { console.serial(m).as_bytes()[0] as i32 } else { -1 };
   return test.assert_eq(got + first.to_string() + " " + second.to_string(), "0 8192 90 0 90");
@@ -811,13 +888,16 @@ function main(): i32 {
   r = r.it("a ROM that the person chose", test_import);
   r = r.it("a ROM of the Game Boy Advance console", test_import_advance);
   r = r.it("a patch for a ROM", test_patch);
+  r = r.it("the machine goes back", test_rewind);
+  r = r.it("a game goes on", test_goes_on);
+  r = r.it("the machine runs fast", test_fast);
   r = r.it("a ROM of the NES console", test_import_nes);
   r = r.it("a ROM of the SNES console", test_import_snes);
   r = r.it("a file that is not a ROM", test_refused);
   r = r.it("a ROM whose file is not there", test_lost_file);
   r = r.it("the file of a battery", test_battery_file);
   r = r.it("the file of a battery when the app stops", test_battery_on_stop);
-  r = r.it("a state and the fast speed", test_state_and_fast);
+  r = r.it("a state and the fast speed", test_slots);
   r = r.it("the names of files", test_file_names);
   r = r.it("a list that moves", test_list_moves);
   r = r.it("a ROM that the person deletes", test_delete);

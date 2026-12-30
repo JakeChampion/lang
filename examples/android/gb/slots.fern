@@ -1,0 +1,87 @@
+// The states that a person keeps for a game: a few slots, each with its
+// state in one file, and its picture and its time in a different one.
+import "./console";
+
+// The count of the slots of a game.
+pub const COUNT: i32 = 6;
+
+// The picture of a slot at `at` seconds from 1970. `pixels` has the 16 bits
+// of each pixel, the low byte first. A picture with no pixel has `w` 0.
+// `full` tells that the slot has a state.
+pub struct Slot { full: bool, w: i32, h: i32, at: i64, pixels: u8[] }
+
+pub function empty(): Slot {
+  return Slot { full: false, w: 0, h: 0, at: 0i64, pixels: [] };
+}
+
+// The end of the name of the file of the state `k`, and of its picture.
+pub function state_end(k: i32): string {
+  return if (k == 0) { ".state" } else { ".state" + (k + 1).to_string() };
+}
+
+pub function picture_end(k: i32): string {
+  return ".picture" + (k + 1).to_string();
+}
+
+// The bytes before the pixels of the file of a picture.
+const HEAD: i32 = 12;
+
+// The file of the picture that the machine `m` shows at `now`.
+pub function picture(m: console.Console, now: i64): u8[] {
+  let w = console.width(m);
+  let h = console.height(m);
+  let out: u8[] = [w as u8, (w >> 8) as u8, h as u8, (h >> 8) as u8];
+  for k in 0..8 {
+    out = out.append((now >> (k * 8) as i64) as u8);
+  }
+  for y in 0..h {
+    for x in 0..w {
+      let p = console.pixel(m, x, y);
+      out = out.append(p as u8).append((p >> 8) as u8);
+    }
+  }
+  return out;
+}
+
+// The slot of the file `bytes` of a picture. A file that is not whole gives
+// a slot with no picture.
+pub function slot(bytes: u8[]): Slot {
+  if (bytes.len() < HEAD) {
+    return empty();
+  }
+  let w = bytes[0] as i32 | bytes[1] as i32 << 8;
+  let h = bytes[2] as i32 | bytes[3] as i32 << 8;
+  let at = 0i64;
+  for k in 0..8 {
+    at |= bytes[4 + k] as i64 << (k * 8) as i64;
+  }
+  if (bytes.len() != HEAD + w * h * 2) {
+    return Slot { ...empty(), full: true, at: at };
+  }
+  return Slot { full: true, w: w, h: h, at: at, pixels: bytes };
+}
+
+// The pixel at `x` and `y` of the picture of `s`.
+pub function pixel(s: Slot, x: i32, y: i32): i32 {
+  let at = HEAD + (y * s.w + x) * 2;
+  return s.pixels[at] as i32 | s.pixels[at + 1] as i32 << 8;
+}
+
+// How long ago `at` is at `now`.
+pub function age(at: i64, now: i64): string {
+  let minutes = (now - at) / 60i64;
+  if (at == 0i64) {
+    return "KEPT";
+  }
+  if (minutes < 1i64) {
+    return "NOW";
+  }
+  if (minutes < 60i64) {
+    return minutes.to_string() + " MIN AGO";
+  }
+  if (minutes < 1440i64) {
+    return (minutes / 60i64).to_string() + " H AGO";
+  }
+  let days = minutes / 1440i64;
+  return days.to_string() + (if (days == 1i64) { " DAY AGO" } else { " DAYS AGO" });
+}

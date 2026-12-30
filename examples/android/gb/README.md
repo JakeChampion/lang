@@ -30,6 +30,7 @@ run. Use only the ROM files that you have the right to use.
 - Open a patch file (IPS, BPS or UPS) to use a ROM hack.
 - Tap the cross of a ROM to delete it. The row asks first. Tap the row to
   delete the ROM and its saves, or tap the cross again to keep them.
+- A game goes on from the moment that you left it.
 - Tap FREE GAMES to show the free games. Tap a game to get it.
 
 A different app, such as a file manager, can also give a ROM to Fern GB. Use
@@ -127,14 +128,23 @@ They are below the display. The fourth machine also has X and Y.
 The ROM of the app shows a ball. The pad moves the ball, A makes a tone,
 and B turns the shades of the background over.
 
-## The state and the speed
+## The states and the speed
 
-SAVE keeps the whole state of the machine for the ROM. LOAD takes the
-machine back to that state. The app keeps one state for each ROM, and
-SAVE replaces it. LOAD is dim when the ROM has no state.
+The app keeps the whole state of a game when you leave it. The game goes on
+from there, also after Android stops the app.
 
-FAST runs the machine at three times the speed of the console, with no
-sound. Tap FAST again for the speed of the console.
+SAVE shows six slots for the game, each with its picture and its age. Tap a
+slot to keep the state in it. A slot that is full asks before it changes.
+LOAD shows the same slots. Tap one to go back to its state. START AGAIN on
+that page starts the game from its first moment, with the memory of its
+cartridge.
+
+Hold REW to turn the game back, at three times its speed. The app keeps up
+to 32 MiB of the last moments. That is a minute or more of most games.
+
+FAST runs the machine faster than the console, with no sound. Tap FAST again
+for the speed of the console. The settings have the speed: 2, 3, 4 or 8
+times that of the console. A slow phone does not reach the highest speeds.
 
 ## What the machine has
 
@@ -156,8 +166,6 @@ The machine does not have these parts:
   goes nowhere, and the port reads FF.
 - The program that the console runs before a cartridge. The machine
   starts with the registers that this program leaves.
-- A file of the state of the machine. The machine starts each ROM from
-  its start.
 
 The display draws a line in parts. A program that changes a register in
 the middle of a line shows the change from the pixel of that moment. The
@@ -289,6 +297,8 @@ run of characters.
 | `snes/spc.fern`, `snes/boot.fern`, `snes/dsp.fern` | The sound processor, its start and the sound chip. |
 | `snes/cart.fern` | The header of a ROM of the fourth machine, and the places of its banks. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |
+| `tape.fern` | The last states of the machine, to turn the game back. |
+| `slots.fern` | The files of the slots, with their pictures. |
 | `archive.fern` | The ROM or the patch in a ZIP file. |
 | `demo.fern` | The ROM of the app. |
 | `free.fern` | The free games and their addresses. |
@@ -324,7 +334,7 @@ and it builds the APK. It requires that `icon.png` is the icon that
 results. It checks each part of the table above. `gba_test.fern` does the
 same for the second machine, `nes_test.fern` for the third and
 `snes_test.fern` for the fourth. `patch_test.fern` checks the patches and
-the ZIP files.
+the ZIP files, and `tape_test.fern` the tape and the slots.
 
 During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg

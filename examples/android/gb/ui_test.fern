@@ -12,6 +12,7 @@ import "./console";
 import "./demo";
 import "./free";
 import "../matrix";
+import "./slots";
 import "./ui";
 
 const W: i32 = 1080;
@@ -32,7 +33,7 @@ function free_frame(own f: draw.Frame): () {
 }
 
 function view(page: i32): ui.View {
-  return ui.View { page: page, top: 0, rows: ["DEMO"], details: [], crossed: 1000, doomed: -1, scroll: 0, note: "", sound: true, palette: 0, keys: 0, fast: false, kept: false, lit: 0, machine: None };
+  return ui.View { page: page, top: 0, rows: ["DEMO"], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: 0, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], machine: None };
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -135,18 +136,18 @@ function test_play_buttons(): test.TestOutcome {
   return test.assert_eq(got, "true true true true true true true true true");
 }
 
-// The bar has four buttons in the window that do not touch. FAST is
-// white while the machine runs fast, a button that the person used is
-// white for a moment, and LOAD is dim with no state.
+// The bar has five buttons in the window that do not touch. REW is white
+// while the machine goes back, FAST while it runs fast, and a button that
+// the person used for a moment.
 function test_bar(): test.TestOutcome {
   let l = ui.layout(W, H, 0);
-  let got = (l.menu.x + l.menu.w < l.fast.x && l.fast.x + l.fast.w < l.save.x && l.save.x + l.save.w < l.load.x && l.load.x + l.load.w <= W).to_string() + " ";
+  let got = (l.menu.x + l.menu.w < l.rewind.x && l.rewind.x + l.rewind.w < l.fast.x && l.fast.x + l.fast.w < l.save.x && l.save.x + l.save.w < l.load.x && l.load.x + l.load.w <= W).to_string() + " ";
   got += ui.bar_button(l, (l.menu.x + 5) as f32, (l.menu.y + 5) as f32).to_string() + ui.bar_button(l, (l.fast.x + 5) as f32, (l.fast.y + 5) as f32).to_string() + ui.bar_button(l, (l.save.x + 5) as f32, (l.save.y + 5) as f32).to_string() + ui.bar_button(l, (l.load.x + 5) as f32, (l.load.y + 5) as f32).to_string() + ui.bar_button(l, 0.0f32, 0.0f32).to_string() + " ";
-  let points = [[l.fast.x + l.fast.h / 2, l.fast.y + l.fast.h / 2], [l.save.x + l.save.h / 2, l.save.y + l.save.h / 2], [l.load.x + l.load.w / 2, l.load.y + 1]];
+  let points = [[l.fast.x + l.fast.h / 2, l.fast.y + l.fast.h / 2], [l.save.x + l.save.h / 2, l.save.y + l.save.h / 2], [l.rewind.x + l.rewind.h / 2, l.rewind.y + l.rewind.h / 2]];
   let plain = colours_at("bar", W, H, view(ui.PLAY), points);
-  let used = colours_at("bar-used", W, H, ui.View { ...view(ui.PLAY), fast: true, kept: true, lit: ui.SAVE }, points);
-  got += same(plain[0], look.bg()) + " " + same(used[0], look.ink()) + " " + same(plain[1], look.bg()) + " " + same(used[1], look.ink()) + " " + same(plain[2], look.outline()) + " " + same(used[2], look.muted());
-  return test.assert_eq(got, "true 12340 true true true true true true");
+  let used = colours_at("bar-used", W, H, ui.View { ...view(ui.PLAY), fast: true, rewound: true, lit: ui.SAVE }, points);
+  got += same(plain[0], look.bg()) + " " + same(used[0], look.ink()) + " " + same(plain[1], look.bg()) + " " + same(used[1], look.ink()) + " " + same(plain[2], look.bg()) + " " + same(used[2], look.ink()) + " " + ui.rewinds(l, [10.0f32, 10.0f32, (l.rewind.x + 5) as f32, (l.rewind.y + 5) as f32]).to_string() + ui.rewinds(l, [10.0f32, 10.0f32]).to_string();
+  return test.assert_eq(got, "true 12340 true true true true true true truefalse");
 }
 
 // The list has a card for each row, its two buttons and the note.
@@ -246,12 +247,47 @@ function test_cross(): test.TestOutcome {
   return test.assert_eq(got + same(f.pixel(last.x + last.w / 2, last.y + 1), look.red()), "false true true true");
 }
 
-// The settings have a row for the sound and a row for the shades.
+// Each setting has a row with its value at the right. A value that is off is
+// dim.
 function test_settings(): test.TestOutcome {
-  let sound = arcade.sound_row(W, H);
-  let row = ui.palette_row(W, H);
-  let got = colours_at("settings", W, H, ui.View { ...view(ui.SETTINGS), palette: 2 }, [[row.x + row.w / 2, row.y + 1], [row.x + 60, row.y + 12], [sound.x + sound.w / 2, sound.y + 1]]);
-  return test.assert_eq((row.y > sound.y + sound.h && row.y + row.h < arcade.button(W, H).y).to_string() + " " + same(got[0], look.outline()) + " " + same(got[1], look.surface()) + " " + same(got[2], look.outline()), "true true true true");
+  let v = ui.View { ...view(ui.SETTINGS), rows: ["SOUND", "SHADES", "FAST SPEED"], values: ["OFF", "SEPIA", "3X"] };
+  let points: i32[][] = [];
+  for k in 0..3 {
+    let r = ui.row_rect(W, H, 0, 0, k);
+    points = points.append([r.x + r.w / 2, r.y + 1]).append([r.x + r.w - arcade.dp(W, H, 20), r.y + r.h / 2]);
+  }
+  let got = colours_at("settings", W, H, v, points);
+  return test.assert_eq(same(got[0], look.outline()) + " " + same(got[1], look.outline()) + " " + same(got[2], look.outline()) + " " + same(got[3], look.ink()) + " " + same(got[5], look.ink()), "true true true true true");
+}
+
+// The slots are in the box of the list and do not touch, on a high and on a
+// wide window. A slot shows its picture in its middle.
+function test_slots(): test.TestOutcome {
+  let bad = 0;
+  for size in [(W, H), (2400, 1080), (320, 480)] {
+    let (w, h) = size;
+    let box = ui.list_box(w, h, 0);
+    for k in 0..slots.COUNT {
+      let r = ui.slot_rect(w, h, 0, k);
+      bad += if (r.x < 0 || r.x + r.w > w || r.y < box.y || r.y + r.h > box.end) { 1 } else { 0 };
+      bad += if (ui.slot_at(w, h, 0, (r.x + r.w - 1) as f32, (r.y + r.h - 1) as f32) == k) { 0 } else { 1 };
+    }
+  }
+  let m = running();
+  defer console.release(m);
+  let full = slots.slot(slots.picture(m, 1000i64));
+  let all = [full];
+  let ages = ["2 H AGO"];
+  for k in 1..slots.COUNT {
+    all = all.append(slots.empty());
+    ages = ages.append("EMPTY");
+  }
+  let v = ui.View { ...view(ui.LOADS), slots: all, ages: ages, doomed: 1 };
+  let a = ui.slot_rect(W, H, 0, 0);
+  let b = ui.slot_rect(W, H, 0, 1);
+  let got = colours_at("slots", W, H, v, [[a.x + a.w / 2, a.y + a.h / 2 - 40], [b.x + b.w / 2, b.y + b.h / 2 - 40], [b.x + b.w / 2, b.y + 1]]);
+  let wide = colours_at("slots-wide", 2400, 1080, v, []);
+  return test.assert_eq(bad.to_string() + " " + (got[0] != look.surface()).to_string() + " " + same(got[1], look.surface()) + " " + same(got[2], look.red()), "0 true true true");
 }
 
 // Each palette has four colours, and its name on the settings.
@@ -338,6 +374,7 @@ function main(): i32 {
   r = r.it("the free games", test_free);
   r = r.it("the cross of a row", test_cross);
   r = r.it("the settings", test_settings);
+  r = r.it("the slots", test_slots);
   r = r.it("the palettes", test_palettes);
   r = r.it("a pixel of the colour model", test_color_pixel);
   r = r.it("the display of the Game Boy Advance console", test_wide_display);

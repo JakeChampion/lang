@@ -1,0 +1,135 @@
+// The last states of a machine, for the button that turns the game back.
+// The tape has the newest state whole. For each older state it has only
+// the words that differ from the state after it.
+import "std/array";
+
+// The most bytes of the changes that the tape keeps.
+const MOST_BYTES: i32 = 33554432;
+
+// `last` is the newest state, or no byte. `steps` has the changes from each
+// state to the one before it, the newest last. The changes before `first`
+// are gone. `bytes` is the size of those that stay.
+pub struct Tape { last: u8[], steps: u8[][], first: i32, bytes: i32 }
+
+pub function new(): Tape {
+  return Tape { last: [], steps: [], first: 0, bytes: 0 };
+}
+
+// The count of the states before the newest one.
+pub function depth(t: Tape): i32 {
+  return t.steps.len() - t.first;
+}
+
+// Writes at `out` the words of 8 bytes that differ between the `n` words at
+// `a` and at `b`, and gives the count of the bytes. Each run of words has
+// the count of the equal words before it, its own count, and the exclusive
+// OR of its words. Three equal words end a run, so the runs need no more
+// than the state and the head of one run.
+function difference(a: usize, b: usize, n: i32, out: usize): i32 {
+  let used = 0;
+  let k = 0;
+  let from = 0;
+  unsafe {
+    while (k < n) {
+      if (__load_i64(a + (k * 8) as usize) == __load_i64(b + (k * 8) as usize)) {
+        k += 1;
+        continue;
+      }
+      let head = used;
+      let start = k;
+      let equal = 0;
+      used += 8;
+      while (k < n && equal < 3) {
+        let x = __load_i64(a + (k * 8) as usize) ^ __load_i64(b + (k * 8) as usize);
+        __store_i64(out + used as usize, x);
+        used += 8;
+        equal = if (x == 0i64) { equal + 1 } else { 0 };
+        k += 1;
+      }
+      used -= equal * 8;
+      __store_i32(out + head as usize, start - from);
+      __store_i32(out + (head + 4) as usize, k - equal - start);
+      from = k - equal;
+    }
+  }
+  return used;
+}
+
+// The changes between the states `a` and `b`, which have the same size.
+function changes(a: [u8], b: [u8]): u8[] {
+  unsafe {
+    let room = a.len() + 64;
+    let out = __alloc(room);
+    let used = difference(__bytes_data(a), __bytes_data(b), a.len() / 8, out);
+    let kept = __alloc_u8(used);
+    if (used > 0) {
+      __memcpy(__bytes_data(kept[0:used]), out, used);
+    }
+    __free(out, room);
+    return kept;
+  }
+}
+
+// Puts the `n` bytes of changes at `step` in the state at `to`.
+function change(to: usize, step: usize, n: i32): () {
+  let at = 0;
+  let p = 0;
+  unsafe {
+    while (p < n) {
+      at += __load_i32(step + p as usize);
+      let count = __load_i32(step + (p + 4) as usize);
+      p += 8;
+      for k in 0..count {
+        let place = to + (at * 8) as usize;
+        __store_i64(place, __load_i64(place) ^ __load_i64(step + p as usize));
+        at += 1;
+        p += 8;
+      }
+    }
+  }
+}
+
+// The state `state` with the changes `step`.
+function changed(state: [u8], step: [u8]): u8[] {
+  unsafe {
+    let n = state.len();
+    let out = __alloc_u8(n);
+    __memcpy(__bytes_data(out[0:n]), __bytes_data(state), n);
+    if (step.len() > 0) {
+      change(__bytes_data(out[0:n]), __bytes_data(step), step.len());
+    }
+    return out;
+  }
+}
+
+// The tape with one more state. The oldest states go when there is no room.
+pub function recorded(own t: Tape, state: u8[]): Tape {
+  if (t.last.len() != state.len()) {
+    return Tape { ...new(), last: state };
+  }
+  let step = changes(t.last, state);
+  let bytes = t.bytes + step.len();
+  let first = t.first;
+  let steps = t.steps.append(step);
+  while (bytes > MOST_BYTES) {
+    bytes -= steps[first].len();
+    steps = steps.with(first, []);
+    first += 1;
+  }
+  if (first > 256) {
+    steps = steps.drop(first);
+    first = 0;
+  }
+  return Tape { last: state, steps: steps, first: first, bytes: bytes };
+}
+
+// The tape without its newest state, so `last` is the one before it. A tape
+// with one state stays as it is.
+pub function back(own t: Tape): Tape {
+  if (depth(t) == 0) {
+    return t;
+  }
+  let step = t.steps[t.steps.len() - 1];
+  let last = changed(t.last, step);
+  return Tape { ...t, last: last, steps: t.steps.take(t.steps.len() - 1), bytes: t.bytes - step.len() };
+}
