@@ -40,13 +40,13 @@ func TestSelfHostDebugVarsInLinearTime(t *testing.T) {
 	}
 	// The time above a program with no assignments, so the start of the
 	// compiler does not hide a square law.
-	base, short, long := growthTimes(func(i int) time.Duration {
+	base, short, long, over := growthTimes(8, func(i int) time.Duration {
 		return cpuTime(t, cli, "-g", "-o", filepath.Join(dir, "vars"), paths[i], stdlib)
 	})
 	t.Logf("no assignments: %v, 4000 assignments: +%v, 16000 assignments: +%v", base, short, long)
 	// Four times the assignments gives 4 for a linear time, 8 for the power
 	// 1.5 and 16 for a square law.
-	if long > 8*short {
+	if over {
 		t.Errorf("4000 assignments take %v and 16000 assignments take %v: the time grows faster than the count of assignments", short, long)
 	}
 }

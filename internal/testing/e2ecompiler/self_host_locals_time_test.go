@@ -67,13 +67,13 @@ func localsCompileInLinearTime(t *testing.T, cli, stdlib string) {
 				}
 				paths = append(paths, path)
 			}
-			base, short, long := growthTimes(func(i int) time.Duration {
+			base, short, long, over := growthTimes(8, func(i int) time.Duration {
 				return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
 			})
 			t.Logf("no locals: %v, %d locals: +%v, %d locals: +%v", base, locals, short, 4*locals, long)
 			// Four times the count gives 4 for a linear time and 16 for a
 			// square law.
-			if long > 8*short {
+			if over {
 				t.Errorf("%d locals take %v and %d locals take %v: the time grows faster than the count", locals, short, 4*locals, long)
 			}
 		})

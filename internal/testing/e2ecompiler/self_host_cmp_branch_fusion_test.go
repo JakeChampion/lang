@@ -177,7 +177,7 @@ func TestSelfHostCmpBranchFusion(t *testing.T) {
 		{
 			name:    "not-only",
 			src:     "@noinline function two(): i32 { return 2; }\n@noinline function f(a: bool): i32 { if (!a) { return 1; } return two(); }\nfunction main(): i32 { return f(false); }",
-			wantX86: []string{`testq %r[a-z0-9]+, %r[a-z0-9]+\n    jn?z `},
+			wantX86: []string{`testq %r[a-z0-9]+, %r[a-z0-9]+\n    jn?e `},
 			deadX86: []string{"setz", "movzbq"},
 			wantArm: []string{`cbn?z x[0-9]+, `},
 			deadArm: []string{"cset"},
