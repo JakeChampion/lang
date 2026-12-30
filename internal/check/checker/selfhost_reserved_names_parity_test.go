@@ -24,9 +24,9 @@ var (
 
 func selfHostReservedNamesSource(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "parser.fern"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "reserved.fern"))
 	if err != nil {
-		t.Fatalf("read self-host parser.fern: %v", err)
+		t.Fatalf("read self-host reserved.fern: %v", err)
 	}
 	return string(b)
 }
