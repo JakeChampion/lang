@@ -1,3 +1,4 @@
+import "std/async";
 import "std/reactor";
 import "std/poll";
 import "std/i32";
@@ -95,10 +96,6 @@ function main(): i32 {
   let r = reactor.open();
   print(f"reactor ok: {r.token >= 0}");
   print(f"reactor_ctl: {r.close()}");
-  print(f"ring_new<0: {ring_new(8) < 0i64}");
-  print(f"ring_ctl<0: {ring_ctl(0i64, 1, 0, 0) < 0}");
-  print(f"ring_wait<0: {ring_wait(0i64, [0, 0], 0) < 0}");
-  print(f"ring_recv<0: {ring_recv(0i64, 0, [0u8]) < 0}");
-  print(f"ring_send_zc<0: {ring_send_zc(0i64, 0, [0u8], 0) < 0}");
+  print(f"io_uring: {async.real_driver_io_uring().io_uring()}");
   return 0;
 }

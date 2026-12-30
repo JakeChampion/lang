@@ -1,0 +1,42 @@
+import "core/cmp";
+
+@derive(cmp.Debug, cmp.Default)
+struct Inner { a: i32, s: string }
+
+@derive(cmp.Debug, cmp.Default)
+struct Box[T] { v: T }
+
+@derive(cmp.Debug)
+struct Row {
+  ids: i32[],
+  name: Option[string],
+  state: Result[i32, string],
+  pair: (i32, string),
+  parts: Inner[],
+  wide: (i32, bool, f64),
+  marks: char[],
+}
+
+@derive(cmp.Debug, cmp.Default)
+struct Config { b: Box[i32], inner: Inner, size: usize, nested: Box[Inner] }
+
+@derive(cmp.Debug, cmp.Default)
+enum Mode { First(Box[bool], usize), Other }
+
+function main(): i32 {
+  let row = Row {
+    ids: [1, 2],
+    name: Some("x"),
+    state: Err("bad"),
+    pair: (2, "y"),
+    parts: [Inner { a: 3, s: "q" }],
+    wide: (1, true, 2.5),
+    marks: ['a', '\n'],
+  };
+  print(row.to_debug());
+  let none: Option[i32[]] = None;
+  print(none.to_debug());
+  print(Config.default().to_debug());
+  print(Mode.default().to_debug());
+  return 0;
+}

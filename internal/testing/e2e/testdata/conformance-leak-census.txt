@@ -20,6 +20,7 @@
 a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
+a_block_reads_a_part_of_a_composite_literal 0
 a_block_that_holds_only_a_value_is_that_value 0
 a_block_value_reads_the_names_of_its_branch 0
 a_body_can_declare_again_a_name_its_header_binds     0
@@ -60,6 +61,7 @@ a_declared_range_function_leaves_range_loops_alone 0
 a_deep_type_argument_that_does_not_grow_is_accepted  0
 a_defer_in_a_block_reads_the_locals_of_the_block     0
 a_deferred_action_keeps_its_own_loops_and_value_blocks 0
+a_derive_composes_through_arrays_options_and_tuples  0
 a_derived_json_on_a_generic_type_takes_an_array_argument 0
 a_destination_gives_the_type_argument_of_a_variant_constructor 0
 a_destination_gives_an_inner_generic_call_its_type_argument 0
@@ -168,6 +170,7 @@ a_literal_argument_of_a_generic_call_takes_a_usize_destination 0
 a_literal_array_argument_joins_a_float_array_argument 0
 a_literal_handed_to_reactor_wait_is_fresh            0
 a_literal_in_a_closed_part_of_a_generic_field_takes_that_part_type 0
+a_literal_local_of_a_block_widens_with_its_join 0
 a_literal_local_shares_the_width_of_a_generic_call   0
 a_literal_local_shares_the_width_of_a_generic_call_part 0
 a_literal_local_stored_in_a_literal_part_takes_its_type 0
@@ -2005,4 +2008,11 @@ wrap_drops_high_half                                 0
 zero_width_slice                                     0
 a_nested_call_result_is_an_owned_argument            0
 a_long_chain_of_method_calls_checks_fast             0
+a_match_on_a_struct_literal_keeps_its_literals_open 0
+a_nested_struct_pattern_keeps_its_literals_open     0
+a_read_of_a_call_of_composite_literals_widens       0
+a_stored_match_value_widens_with_a_wide_literal     0
+a_tuple_match_value_widens_as_an_operand            0
 a_unit_result_before_a_lambda_body                   0
+a_wide_literal_argument_widens_a_literal_payload 0
+a_wide_literal_beside_a_literal_local_in_a_call_in_place 0
