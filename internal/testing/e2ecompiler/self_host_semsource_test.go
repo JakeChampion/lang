@@ -15,6 +15,7 @@ import (
 
 const semsourcePrintFixture = `
 import "std/string";
+import "std/filesystem";
 import "core/map";
 function alias(xs: i32[][], own ys: i32[]): i32[] {
     let a: i32[] = xs[0];
@@ -670,7 +671,7 @@ function made(path: string): i32 {
     return 0 - 1;
 }
 function saved_exec(path: string, text: string): i32 {
-    match (write_file_exec(path, text)) {
+    match (filesystem.write_program(path, text)) {
         Ok(_) => { return 1; },
         Err(e) => { return 0; }
     }

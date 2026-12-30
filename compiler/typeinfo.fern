@@ -15,6 +15,10 @@ pub function is_primitive_type_name(t: string): bool {
     || t == "string" || t == "str" || t == "char" || t == "void";
 }
 
+pub function is_float_type_name(t: string): bool {
+  return t == "f64" || t == "f32";
+}
+
 // The name of an integer type, a float type, `bool` or `char`.
 pub function is_scalar_type_name(t: str): bool {
   let n = t.len();

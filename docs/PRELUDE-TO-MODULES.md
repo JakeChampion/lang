@@ -383,7 +383,8 @@ directory builtins (`getcwd`, `chdir`, `chroot`), the file mode builtins
 (`umask`, `chmod`, `chmod_at`, `chown_at`, `access`), the extended attribute
 builtins (`getxattr`, `setxattr` and their forms), the file system builtins
 (`statfs`, `mounts`, `sync`, `rename_noreplace`, `rename_exchange`, `mknod`,
-`create_link`, `create_symlink`, `read_link`, `read_link_bytes`, `clone_file`), and
+`create_link`, `create_symlink`, `read_link`, `read_link_bytes`, `clone_file`,
+`truncate`, `write_file_exec`), the file times builtin (`set_file_times`), and
 the process builtins (`process_alive`, `set_process_group`, `priority`,
 `set_priority`, `rlimit_nofile`, `disable_core_dumps`). A program that calls one
 gets E097, which names the stdlib function to call. #14400 moves the other

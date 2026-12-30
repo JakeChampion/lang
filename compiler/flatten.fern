@@ -2,6 +2,7 @@ import "./ast";
 import "./util";
 import "./parser";
 import "./typeref";
+import "./settle";
 import "./astbuild";
 import "./decltypes";
 import "./astwalk";
@@ -1823,7 +1824,9 @@ pub function bundle_with_prefixes(entry0: parser.Module, imports0: LoadedModule[
     todo_sites: e.todo_sites,
     sights: module_sights(entry, imports, graph, ids, pfxs, rx),
   };
-  return parser.lower_stream_signatures(parser.route_inherited_defaults(parser.resolve_dyn_traits(parser.settle_module(parser.rewrite_assoc_const_reads(parser.substitute_const_refs(merged, merged_const_table(funcs, inferred)))))));
+  let read = parser.rewrite_assoc_const_reads(parser.substitute_const_refs(merged, merged_const_table(funcs, inferred)));
+  let settled = parser.Module { ...read, funcs: settle.settle_funcs(read.funcs, read.structs) };
+  return parser.lower_stream_signatures(parser.route_inherited_defaults(parser.resolve_dyn_traits(settled)));
 }
 
 function mangled_substituted_consts(imports: LoadedModule[], pfxs: string[], entry: parser.Module): string[] {

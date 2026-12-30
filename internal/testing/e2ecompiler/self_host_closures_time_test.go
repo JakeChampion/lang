@@ -729,3 +729,24 @@ func TestSelfHostEnumsThatShareVariantNamesCompileInLinearTime(t *testing.T) {
 		t.Errorf("%d enums take %v and %d enums take %v: the time grows faster than the count", enums, short, 4*enums, long)
 	}
 }
+
+// The time to compile a function with N `if` expressions and 8N other
+// statements must grow with N, not with the square of N. A value block with no
+// closure must not copy the body of the function.
+func TestSelfHostIfExpressionsCompileInLinearTime(t *testing.T) {
+	program := func(ifs int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let t = args().len() as i32;\n")
+		for i := range ifs {
+			fmt.Fprintf(&b, "  t = if (t > %d) { t ^ %d } else { t + 1 };\n", i, i)
+			b.WriteString(strings.Repeat("  t = t ^ 5;\n  t = t + 3;\n", 4))
+		}
+		b.WriteString("  return t & 63;\n}\n")
+		return b.String()
+	}
+	const ifs = 1000
+	short, long, over := compileGrowth(t, program, ifs, 8)
+	if over {
+		t.Errorf("%d `if` expressions take %v and %d take %v: the time grows faster than the count", ifs, short, 4*ifs, long)
+	}
+}

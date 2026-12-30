@@ -102,6 +102,12 @@ function validate_rows(first: i32, rows: i32[][], nregs: i32, positions: i32): v
 }
 
 pub function allows(t: Table, reg: i32, lo: i32, hi: i32): bool {
+  return allows_range(t, reg, lo, hi, lo + 1, hi);
+}
+
+// The same test for one range of a value that has more: `before` counts from
+// `lo` to `hi`, and `clobbers` from `from` to before `to`.
+pub function allows_range(t: Table, reg: i32, lo: i32, hi: i32, from: i32, to: i32): bool {
   if (denied(t, reg)) {
     return false;
   }
@@ -111,9 +117,9 @@ pub function allows(t: Table, reg: i32, lo: i32, hi: i32): bool {
       return false;
     }
   }
-  if (reg >= t.clobber_first && reg - t.clobber_first < t.clobbers.len() && hi > lo + 1) {
+  if (reg >= t.clobber_first && reg - t.clobber_first < t.clobbers.len() && to > from) {
     let row = t.clobbers[reg - t.clobber_first];
-    return row[hi] == row[lo + 1];
+    return row[to] == row[from];
   }
   return true;
 }

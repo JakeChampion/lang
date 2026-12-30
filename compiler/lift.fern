@@ -1545,7 +1545,38 @@ function iife_arms_all_marked(stmts: ast.Stmt[], mfuncs: MFuncs): bool {
   return true;
 }
 
+// Whether a block can have a closure to lift. A block with no lambda and no
+// function value has none.
+function block_can_lift(body: ast.Stmt[], mfuncs: MFuncs): bool {
+  function visit(e: ast.Expr, own n: i32): i32 {
+    if let ast.ExprLambda(_) = e {
+      return n + 1;
+    }
+    if let ast.ExprIdent(id) = e {
+      if (lift_names_fn_value(mfuncs, id.name) || names_local_fn_value(id, mfuncs)) {
+        return n + 1;
+      }
+    }
+    if let ast.ExprCall(c) = e {
+      if let ast.ExprIdent(callee) = c.callee {
+        if (lift_names_fn_value(mfuncs, callee.name) || names_local_fn_value(callee, mfuncs)) {
+          return n - 1;
+        }
+      }
+    }
+    return n;
+  }
+  let n = 0;
+  for st in body {
+    n = astwalk.fold_stmt_pruned(st, n, visit, astwalk.not_lambda);
+  }
+  return n > 0;
+}
+
 function lift_iife_body(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: VarDecls, funcs: Hoisted, counter: i32, mfuncs: MFuncs, structs: irtables.StructTab): (ast.Stmt[], InlineCloAcc) {
+  if (!block_can_lift(stmts, mfuncs)) {
+    return (stmts, InlineCloAcc { funcs: funcs, counter: counter });
+  }
   let scope = iife_scope_fd(fd, stmts);
   let scope_vars = iife_scope_vars(vars, stmts);
   let cl = closure_lift_all(stmts, scope, parser.decl_key(scope) + "$direct", vars.deferred, LiftAcc { funcs: [], counter: counter });
@@ -2180,8 +2211,8 @@ function array_elem_is_env_boxed(e: ast.Expr, fd: ast.FuncDecl, structs: irtable
       match (c.callee) {
         ast.ExprLambda(il) => {
           return c.args.len() == 0 && il.params.len() == 0
-            && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs)
-            && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs);
+            && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs)
+            && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs);
         },
         ast.ExprIdent(cid) => {
           for i in 0..c.args.len() {
@@ -2599,9 +2630,9 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
       match (call.callee) {
         ast.ExprIdent(_) => {},
         ast.ExprLambda(ielam) => {
-          if (call.args.len() == 0 && ielam.params.len() == 0
-            && iife_arms_have_unboxed_fn(ielam.body, iife_scope_fd(fd, ielam.body), mfuncs)
-            && iife_arms_hold_fn_value(ielam.body, fd, structs, mfuncs)) {
+          let lifts = call.args.len() == 0 && ielam.params.len() == 0 && block_can_lift(ielam.body, mfuncs);
+          if (lifts && iife_arms_hold_fn_value(ielam.body, fd, structs, mfuncs)
+            && iife_arms_have_unboxed_fn(ielam.body, iife_scope_fd(fd, ielam.body), mfuncs)) {
             let iar = hoist_value_iife(ielam, fd, fs, ct, structs, mfuncs);
             if (iar.counter > ct) {
               fs = iar.funcs;
@@ -2609,8 +2640,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
               return (iar.expr, InlineCloAcc { funcs: fs, counter: ct }, true);
             }
           }
-          if (call.args.len() == 0 && ielam.params.len() == 0
-            && iife_arms_return_fn_array_literal(ielam.body, iife_scope_fd(fd, ielam.body), structs, mfuncs)) {
+          if (lifts && iife_arms_return_fn_array_literal(ielam.body, iife_scope_fd(fd, ielam.body), structs, mfuncs)) {
             let (ibrs, ibra) = box_iife_arm_array_elems(ielam.body, iife_scope_fd(fd, ielam.body), iife_scope_vars(vars, ielam.body), fs, ct, structs, mfuncs);
             if (ibra.counter > ct) {
               fs = ibra.funcs;
@@ -2618,7 +2648,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
               ncallee = ast.ExprLambda(ast.ExprLambda { ...ielam, body: ibrs });
             }
           }
-          if (call.args.len() == 0 && ielam.params.len() == 0) {
+          if (lifts) {
             let iebody = ielam.body;
             if let ast.ExprLambda(nl) = ncallee {
               iebody = nl.body;
@@ -2630,7 +2660,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
               ncallee = ast.ExprLambda(ast.ExprLambda { ...ielam, body: icrs });
             }
           }
-          if (call.args.len() == 0 && ielam.params.len() == 0) {
+          if (lifts) {
             let avbody = ielam.body;
             if let ast.ExprLambda(nl2) = ncallee {
               avbody = nl2.body;
@@ -3021,8 +3051,8 @@ function hoisted_iife_captures(fd: ast.FuncDecl, structs: irtables.StructTab, mf
     if let ast.ExprCall(c) = e {
       if let ast.ExprLambda(il) = c.callee {
         if (irtables.is_iife_callee(c)
-          && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs)
-          && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs)) {
+          && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs)
+          && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs)) {
           return astwalk.collect_lambda_idents(il, names);
         }
       }
@@ -3354,7 +3384,7 @@ function binds_lambda(stmts: ast.Stmt[]): bool {
 }
 
 function is_wide_cap_type(t: string): bool {
-  return parser.is_wide_int_type_name(t) || parser.is_float_type_name(t) || parser.looks_type_var(t);
+  return parser.is_wide_int_type_name(t) || typeinfo.is_float_type_name(t) || parser.looks_type_var(t);
 }
 
 function wcap_cell_name(c: string): string {

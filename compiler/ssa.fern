@@ -6,6 +6,7 @@ import "./util";
 import "./ssafixed";
 import "./ir";
 import "std/string";
+import "core/cmp";
 
 // `ir_kind` is the IR kind of a lifted binary or lane instruction. It is 0
 // when the instruction has no IR kind. `counted` marks a load that gives its
@@ -2889,7 +2890,8 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   }
   reg_of = spilled_phi_cycles(f, reg_of);
   let shape = SlotShape { at: at, blk_start: blk_start, def_blk: def_blk, def_pos: def_pos, def_a: def_a, def_b: def_b };
-  let gaps = fill_register_gaps(f, reg_of, shape, lo, hi, weight, fl, nregs, nsaved, fixed, sites);
+  let rules = GapRules { nregs: nregs, nsaved: nsaved, abi_reg: abi_reg, fixed: fixed, calls: cum_all, abi: calls_before(abi_cl, total_pos), bw: bw };
+  let gaps = fill_register_gaps(f, reg_of, shape, hi, weight, fl, rules, sites);
   reg_of = gaps.reg_of;
   sites = gaps.sites;
   if (sites.start.len() == 0 && spilled_mates(reg_of, def_pos, mates.hint)) {
@@ -2902,81 +2904,468 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
 // memory after it, so assign_spill_slots uses it again.
 struct GapFill { reg_of: i32[], sites: ReadSites, live: SpillLive }
 
-// Look for a saved register whose values are dead where the spill is live.
-// Use registers already in the frame so this adds no save or restore.
-function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i32[], hi: i32[], weight: i32[], fl: bool[], first: i32, count: i32, fixed: ssafixed.Table, sites: ReadSites): GapFill {
-  if (count == 0 || f.blocks.len() < 2) {
-    return GapFill { reg_of: reg_of, sites: sites, live: no_spill_live() };
-  }
-  let holders: i32[][] = [];
-  for _ in 0..count {
-    holders = holders.append([]);
-  }
+// What a value in a gap of a register must keep. `calls` and `abi` count the
+// calls, and the writes of `abi_reg`, before each position. `bw` has the
+// weight of each block.
+struct GapRules { nregs: i32, nsaved: i32, abi_reg: i32, fixed: ssafixed.Table, calls: i32[], abi: i32[], bw: i32[] }
+
+// The positions where each value is live, as one range for each block. The
+// ranges of v are at start[v] to start[v + 1] - 1. `enters` and `leaves` say
+// that the value is live at the start and after the end of the block.
+struct LiveRanges { start: i32[], lo: i32[], hi: i32[], enters: bool[], leaves: bool[] }
+
+// Each value that stays in memory takes a register whose values are all dead
+// where it is live, the largest gain first. A saved register must be in the
+// frame already, so that this adds no save or restore.
+function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i32[], weight: i32[], fl: bool[], rules: GapRules, sites: ReadSites): GapFill {
   let spills: i32[] = [];
+  let values: i32[] = [];
+  let ints = rules.nregs + rules.nsaved;
+  let usable = (1 << rules.nregs) - 1;
   for v in 0..f.nvals {
-    let reg = reg_of[v] - first;
-    if (reg >= 0 && reg < count) {
-      holders = holders.with(reg, holders[reg].append(v));
-    } else if (reg_of[v] == -1 && v >= f.nparams && shape.def_blk[v] >= 0 && hi[v] >= 0 && weight[v] > 0 && (v >= fl.len() || !fl[v])) {
+    let r = reg_of[v];
+    if (r >= 0 && r < ints) {
+      values = values.append(v);
+      usable |= 1 << r;
+    } else if (r == -1 && v >= f.nparams && shape.def_blk[v] >= 0 && hi[v] >= 0 && weight[v] > 0 && (v >= fl.len() || !fl[v])) {
       spills = spills.append(v);
     }
   }
-  if (spills.len() == 0) {
+  if (spills.len() == 0 || f.blocks.len() < 2) {
     return GapFill { reg_of: reg_of, sites: sites, live: no_spill_live() };
   }
-  let phi = phi_values(f);
-  let live = no_spill_live();
-  for v in spills {
-    if (phi[v]) {
+  sites = cached_read_sites(f, sites, shape.at, shape.blk_start);
+  let live = spill_live(sites, shape.def_blk, values.concat(spilled_values(reg_of, hi)), f.nvals);
+  let ranges = live_ranges(f, values.concat(spills), live, sites, shape);
+  // The registers in use at each position, one bit for each.
+  let busy = __alloc_i32(rules.calls.len());
+  for v in values {
+    busy = with_busy(busy, ranges, v, 1 << reg_of[v]);
+  }
+  let moves = phi_moves(f, spills, shape.at, rules.bw);
+  let wants = loop_wants(f, reg_of, hi, fl, sites, shape, rules.bw);
+  let saved = usable & ~((1 << rules.nregs) - 1);
+  let order = cmp.sort_by_in_place(spills, (a: i32, b: i32): i32 => weight[b] - weight[a]);
+  // A value in a register can make the move of its phi mate worth a register.
+  for _ in 0..3 {
+    let left: i32[] = [];
+    for v in order {
+      let free = usable & ~busy_in(busy, ranges, v);
+      free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[v], v);
+      let r = if (free != 0 && gap_gain(moves, reg_of, hi, weight, v) > 0) { gap_register(free, moves, reg_of, ranges, rules, v) } else { -1 };
+      if (r < 0) {
+        left = left.append(v);
+      } else {
+        reg_of = reg_of.with(v, r);
+        busy = with_busy(busy, ranges, v, 1 << r);
+      }
+    }
+    if (left.len() == order.len()) {
+      break;
+    }
+    order = left;
+  }
+  // The phis of a loop and their operands can be worth registers together
+  // when no one of them is alone.
+  for v in order {
+    if (reg_of[v] >= 0 || moves.start[v] == moves.start[v + 1]) {
       continue;
     }
-    if (live.words == 0) {
-      if (sites.start.len() == 0) {
-        sites = read_sites(f, shape.at, shape.blk_start);
+    let web: i32[] = [v];
+    let placed: i32[] = [];
+    for next in 0..GAP_WEB {
+      if (next >= web.len()) {
+        break;
       }
-      let values = spilled_values(reg_of, hi);
-      for row in holders {
-        for h in row {
-          values = values.append(h);
+      let m = web[next];
+      let free = usable & ~busy_in(busy, ranges, m);
+      free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[m], m);
+      let r = if (free != 0) { gap_register(free, moves, reg_of, ranges, rules, m) } else { -1 };
+      if (r < 0) {
+        continue;
+      }
+      reg_of = reg_of.with(m, r);
+      busy = with_busy(busy, ranges, m, 1 << r);
+      placed = placed.append(m);
+      for i in moves.start[m]..moves.start[m + 1] {
+        let mate = moves.mate[i];
+        if (reg_of[mate] == -1 && ranges.start[mate] < ranges.start[mate + 1] && moves.start[mate] < moves.start[mate + 1] && !util.has_i32(web, mate)) {
+          web = web.append(mate);
         }
       }
-      live = spill_live(sites, shape.def_blk, values, f.nvals);
     }
-    for r in 0..count {
-      if (holders[r].len() > 0 && ssafixed.allows(fixed, first + r, lo[v], hi[v]) && fits_register_gap(v, holders[r], live, sites, shape, lo, hi, phi)) {
-        reg_of = reg_of.with(v, first + r);
-        holders = holders.with(r, holders[r].append(v));
-        break;
+    if (web_gain(moves, reg_of, hi, weight, placed) <= 0) {
+      for m in placed {
+        busy = without_busy(busy, ranges, m, 1 << reg_of[m]);
+        reg_of = reg_of.with(m, -1);
       }
     }
   }
   return GapFill { reg_of: reg_of, sites: sites, live: live };
 }
 
-function fits_register_gap(v: i32, holders: i32[], live: SpillLive, sites: ReadSites, shape: SlotShape, lo: i32[], hi: i32[], phi: bool[]): bool {
-  for h in holders {
-    if (hi[h] < lo[v] || hi[v] < lo[h]) {
+// The loops where entry_homes can give a value in memory a saved register, by
+// position, from the end of the block before each loop to its last latch. The
+// values of loop i are at start[i] to start[i + 1] - 1. `gain` is the weight
+// of the reads in the loop less the load, and `most` is the largest of them.
+struct LoopWants { lo: i32[], hi: i32[], start: i32[], value: i32[], gain: i32[], most: i32[] }
+
+function loop_wants(f: SFunc, reg_of: i32[], hi: i32[], fl: bool[], sites: ReadSites, shape: SlotShape, bw: i32[]): LoopWants {
+  let w = LoopWants { lo: [], hi: [], start: [0], value: [], gain: [], most: [] };
+  let latch = furthest_latches(f, shape.at);
+  let homeless: i32[] = [];
+  for v in 0..f.nvals {
+    if (reg_of[v] == -1 && hi[v] >= 0 && (v >= fl.len() || !fl[v]) && sites.start[v] < sites.start[v + 1]) {
+      homeless = homeless.append(v);
+    }
+  }
+  for h in 0..latch.len() {
+    let pre = if (latch[h] > h) { entry_block(f, shape.at, h) } else { -1 };
+    if (pre < 0) {
       continue;
     }
-    // Edge copies can write outside a phi's interval. An instruction
-    // can also need its result register while it still reads operands.
-    if (h < sites.nparams || phi[h] || shape.def_pos[h] == shape.def_pos[v] || read_at(sites, h, shape.def_pos[v]) || read_at(sites, v, shape.def_pos[h])) {
+    let most = 0;
+    for v in homeless {
+      if (shape.def_blk[v] >= h) {
+        continue;
+      }
+      let gain = -bw[pre];
+      let outside = false;
+      for i in sites.start[v]..sites.start[v + 1] {
+        let b = sites.blk[i];
+        // A phi reads at the end of a block, and it keeps its read.
+        if (b >= h && b <= latch[h] && sites.pos[i] < sites.first[b] + f.blocks[b].insts.len()) {
+          gain += bw[b];
+        } else {
+          outside = true;
+        }
+      }
+      if (outside && gain > 0) {
+        w = LoopWants { ...w, value: w.value.append(v), gain: w.gain.append(gain) };
+        most = most.max(gain);
+      }
+    }
+    if (most > 0) {
+      w = LoopWants {
+        ...w,
+        lo: w.lo.append(sites.first[pre] + f.blocks[pre].insts.len()),
+        hi: w.hi.append(sites.first[latch[h]] + f.blocks[latch[h]].insts.len()),
+        start: w.start.append(w.value.len()),
+        most: w.most.append(most),
+      };
+    }
+  }
+  return w;
+}
+
+// The registers of `saved` that v must leave to a loop: values that gain more
+// than `weight` there need each register that the loop has free.
+function kept_for_loops(w: LoopWants, reg_of: i32[], ranges: LiveRanges, busy: i32[], saved: i32, weight: i32, v: i32): i32 {
+  let kept = 0;
+  for l in 0..w.lo.len() {
+    if (w.most[l] <= weight || !live_between(ranges, v, w.lo[l], w.hi[l])) {
+      continue;
+    }
+    let open = saved;
+    for p in w.lo[l]..=w.hi[l] {
+      open &= ~busy[p];
+    }
+    let left = open;
+    for i in w.start[l]..w.start[l + 1] {
+      if (w.value[i] != v && w.gain[i] > weight && reg_of[w.value[i]] == -1) {
+        left &= left - 1;
+      }
+    }
+    if (left == 0) {
+      kept |= open;
+    }
+  }
+  return kept;
+}
+
+function live_between(ranges: LiveRanges, v: i32, lo: i32, hi: i32): bool {
+  for i in ranges.start[v]..ranges.start[v + 1] {
+    if (ranges.lo[i] <= hi && ranges.hi[i] >= lo) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The most values that fill_register_gaps tries to place together.
+const GAP_WEB: i32 = 12;
+
+// The weight that the values of `web` save together. A move between two of
+// them had no cost in one slot, and it has none now.
+function web_gain(moves: PhiMoves, reg_of: i32[], hi: i32[], weight: i32[], web: i32[]): i32 {
+  let gain = 0;
+  for v in web {
+    gain += gap_gain(moves, reg_of, hi, weight, v);
+    for i in moves.start[v]..moves.start[v + 1] {
+      if (util.has_i32(web, moves.mate[i])) {
+        gain -= moves.weight[i];
+      }
+    }
+  }
+  return gain;
+}
+
+// The inverse of with_busy. No other value has the register at these positions.
+function without_busy(own busy: i32[], ranges: LiveRanges, v: i32, bit: i32): i32[] {
+  for i in ranges.start[v]..ranges.start[v + 1] {
+    for p in ranges.lo[i]..=ranges.hi[i] {
+      busy = busy.with(p, busy[p] & ~bit);
+    }
+  }
+  return busy;
+}
+
+function with_busy(own busy: i32[], ranges: LiveRanges, v: i32, bit: i32): i32[] {
+  for i in ranges.start[v]..ranges.start[v + 1] {
+    for p in ranges.lo[i]..=ranges.hi[i] {
+      busy = busy.with(p, busy[p] | bit);
+    }
+  }
+  return busy;
+}
+
+function busy_in(busy: i32[], ranges: LiveRanges, v: i32): i32 {
+  let mask = 0;
+  for i in ranges.start[v]..ranges.start[v + 1] {
+    for p in ranges.lo[i]..=ranges.hi[i] {
+      mask |= busy[p];
+    }
+  }
+  return mask;
+}
+
+// The moves between a phi and its operands that concern a value in memory:
+// the other value of each move, and the weight of its edge. The moves of v
+// are at start[v] to start[v + 1] - 1.
+struct PhiMoves { start: i32[], mate: i32[], weight: i32[] }
+
+function phi_moves(f: SFunc, spills: i32[], at: i32[], bw: i32[]): PhiMoves {
+  let wanted = __alloc_bool(f.nvals);
+  for v in spills {
+    wanted = wanted.with(v, true);
+  }
+  let start = __alloc_i32(f.nvals + 1);
+  let mate: i32[] = [];
+  let weight: i32[] = [];
+  let fill: i32[] = [];
+  for pass in 0..2 {
+    for b in f.blocks {
+      for ins in b.insts {
+        if (ins.kind_tag != PHI) {
+          break;
+        }
+        for sl in 0..ins.args.len() {
+          let a = ins.args[sl];
+          let pb = if (sl < b.preds.len()) { position_of(at, b.preds[sl]) } else { -1 };
+          if (a < 0 || a >= f.nvals || a == ins.result || pb < 0) {
+            continue;
+          }
+          for side in 0..2 {
+            let v = if (side == 0) { ins.result } else { a };
+            if (!wanted[v]) {
+              continue;
+            }
+            if (pass == 0) {
+              start = start.with(v + 1, start[v + 1] + 1);
+            } else {
+              mate = mate.with(fill[v], if (side == 0) { a } else { ins.result });
+              weight = weight.with(fill[v], bw[pb]);
+              fill = fill.with(v, fill[v] + 1);
+            }
+          }
+        }
+      }
+    }
+    if (pass == 0) {
+      for v in 0..f.nvals {
+        start = start.with(v + 1, start[v + 1] + start[v]);
+      }
+      fill = start;
+      mate = __alloc_i32(start[f.nvals]);
+      weight = __alloc_i32(start[f.nvals]);
+    }
+  }
+  return PhiMoves { start: start, mate: mate, weight: weight };
+}
+
+// The weight that v saves in a register. A phi and its operand in one slot
+// have no move, so a mate that stays in memory costs a transfer and saves none.
+function gap_gain(moves: PhiMoves, reg_of: i32[], hi: i32[], weight: i32[], v: i32): i32 {
+  let gain = weight[v];
+  for i in moves.start[v]..moves.start[v + 1] {
+    let m = moves.mate[i];
+    if (reg_of[m] < 0 && hi[m] >= 0) {
+      gain -= 2 * moves.weight[i];
+    }
+  }
+  return gain;
+}
+
+// A register of `free` that the rules let v have, or -1. The register of a
+// phi mate comes first, because the move to it then goes.
+function gap_register(free: i32, moves: PhiMoves, reg_of: i32[], ranges: LiveRanges, rules: GapRules, v: i32): i32 {
+  for i in moves.start[v]..moves.start[v + 1] {
+    let r = reg_of[moves.mate[i]];
+    if (r >= 0 && r < rules.nregs + rules.nsaved && (free & 1 << r) != 0 && gap_allows(rules, ranges, v, r)) {
+      return r;
+    }
+  }
+  while (free != 0) {
+    let r = __ctz32(free as u32) as i32;
+    if (gap_allows(rules, ranges, v, r)) {
+      return r;
+    }
+    free &= free - 1;
+  }
+  return -1;
+}
+
+function gap_allows(rules: GapRules, ranges: LiveRanges, v: i32, r: i32): bool {
+  for i in ranges.start[v]..ranges.start[v + 1] {
+    let lo = ranges.lo[i];
+    let hi = ranges.hi[i];
+    // The positions strictly between the first and the last, with an end where
+    // the value is live on the other side of it.
+    let from = if (ranges.enters[i]) { lo } else { lo + 1 };
+    let to = if (ranges.leaves[i]) { hi + 1 } else { hi };
+    if (!ssafixed.allows_range(rules.fixed, r, lo, hi, from, to)) {
       return false;
     }
-    if (spill_live_at(live, sites, h, v, shape.def_blk, shape.def_pos) || spill_live_at(live, sites, v, h, shape.def_blk, shape.def_pos)) {
+    if (from < to && (r < rules.nregs && rules.calls[to] != rules.calls[from] || r == rules.abi_reg && rules.abi[to] != rules.abi[from])) {
       return false;
     }
   }
   return true;
 }
 
-function read_at(sites: ReadSites, v: i32, pos: i32): bool {
-  for i in sites.start[v]..sites.start[v + 1] {
-    if (sites.pos[i] == pos) {
-      return true;
+function live_ranges(f: SFunc, values: i32[], live: SpillLive, sites: ReadSites, shape: SlotShape): LiveRanges {
+  let n = f.blocks.len();
+  let tracked = __alloc_bool(f.nvals);
+  let named = util.minus_ones(live.words * 64);
+  for v in values {
+    tracked = tracked.with(v, true);
+    named = named.with(live.index[v], v);
+  }
+  let first = __alloc_i32(f.nvals);
+  let last = __alloc_i32(f.nvals);
+  let seen = util.minus_ones(f.nvals);
+  let out = util.minus_ones(f.nvals);
+  // The ranges in the order of the blocks, and then in the order of the values.
+  let of: i32[] = [];
+  let lo: i32[] = [];
+  let hi: i32[] = [];
+  let enters: bool[] = [];
+  let leaves: bool[] = [];
+  for bi in 0..n {
+    let b = f.blocks[bi];
+    let start = shape.blk_start[bi];
+    let end = start + b.insts.len();
+    let touched: i32[] = [];
+    for w in 0..live.words {
+      let bits = 0i64;
+      for i in sites.succ_at[bi]..sites.succ_at[bi + 1] {
+        bits |= live.live_in[sites.succ[i] * live.words + w];
+      }
+      while (bits != 0i64) {
+        let v = named[w * 64 + __ctz64(bits as u64) as i32];
+        bits &= bits - 1i64;
+        if (v >= 0 && seen[v] != bi) {
+          seen = seen.with(v, bi);
+          out = out.with(v, bi);
+          first = first.with(v, start);
+          last = last.with(v, end);
+          touched = touched.append(v);
+        }
+      }
+    }
+    let reads: i32[] = [];
+    for i in sites.succ_at[bi]..sites.succ_at[bi + 1] {
+      let s = f.blocks[sites.succ[i]];
+      for ins in s.insts {
+        if (ins.kind_tag != PHI) {
+          break;
+        }
+        for sl in 0..ins.args.len() {
+          if (sl < s.preds.len() && s.preds[sl] == b.id) {
+            reads = reads.append(ins.args[sl]);
+          }
+        }
+      }
+    }
+    reads = reads.append(term_operand(b.term));
+    for k in 0..=b.insts.len() {
+      let args = if (k == b.insts.len()) { reads } else if (b.insts[k].kind_tag == PHI) { [] } else { b.insts[k].args };
+      for a in args {
+        if (a < 0 || a >= f.nvals || !tracked[a]) {
+          continue;
+        }
+        if (seen[a] != bi) {
+          seen = seen.with(a, bi);
+          first = first.with(a, start);
+          last = last.with(a, start + k);
+          touched = touched.append(a);
+        } else if (last[a] < start + k) {
+          last = last.with(a, start + k);
+        }
+      }
+      if (k == b.insts.len()) {
+        break;
+      }
+      let v = b.insts[k].result;
+      if (v < 0 || v >= f.nvals || !tracked[v]) {
+        continue;
+      }
+      // The moves of each edge write the phis together. One instruction
+      // writes the two halves of a wide product.
+      let phi = b.insts[k].kind_tag == PHI;
+      let written = if (phi) { sites.phi_end[bi] - 1 } else if (wide_product_at(b, k)) { start + k + 1 } else { start + k };
+      if (seen[v] != bi) {
+        seen = seen.with(v, bi);
+        last = last.with(v, written);
+        touched = touched.append(v);
+      }
+      first = first.with(v, if (phi) { start } else { start + k });
+      last = last.with(v, last[v].max(written));
+    }
+    for v in touched {
+      of = of.append(v);
+      lo = lo.append(first[v]);
+      hi = hi.append(last[v]);
+      enters = enters.append(shape.def_blk[v] != bi);
+      leaves = leaves.append(out[v] == bi);
     }
   }
-  return false;
+  return ranges_by_value(f.nvals, of, LiveRanges { start: [], lo: lo, hi: hi, enters: enters, leaves: leaves });
+}
+
+// The ranges `r`, where range i is of the value of[i], in the order of the values.
+function ranges_by_value(nvals: i32, of: i32[], r: LiveRanges): LiveRanges {
+  let start = __alloc_i32(nvals + 1);
+  for v in of {
+    start = start.with(v + 1, start[v + 1] + 1);
+  }
+  for v in 0..nvals {
+    start = start.with(v + 1, start[v + 1] + start[v]);
+  }
+  let fill = start;
+  let lo = __alloc_i32(of.len());
+  let hi = __alloc_i32(of.len());
+  let enters = __alloc_bool(of.len());
+  let leaves = __alloc_bool(of.len());
+  for i in 0..of.len() {
+    let k = fill[of[i]];
+    fill = fill.with(of[i], k + 1);
+    lo = lo.with(k, r.lo[i]);
+    hi = hi.with(k, r.hi[i]);
+    enters = enters.with(k, r.enters[i]);
+    leaves = leaves.with(k, r.leaves[i]);
+  }
+  return LiveRanges { start: start, lo: lo, hi: hi, enters: enters, leaves: leaves };
 }
 
 // A phi in a register whose only reads are phis in memory, one of which is
@@ -5013,25 +5402,6 @@ function phi_results(f: SFunc): bool[] {
     for ins in b.insts {
       if (ins.kind_tag == PHI && ins.result >= 0 && ins.result < f.nvals) {
         out = out.with(ins.result, true);
-      }
-    }
-  }
-  return out;
-}
-
-function phi_values(f: SFunc): bool[] {
-  let out = __alloc_bool(f.nvals + 1);
-  for b in f.blocks {
-    for ins in b.insts {
-      if (ins.kind_tag == PHI) {
-        if (ins.result >= 0 && ins.result < f.nvals) {
-          out = out.with(ins.result, true);
-        }
-        for a in ins.args {
-          if (a >= 0 && a < f.nvals) {
-            out = out.with(a, true);
-          }
-        }
       }
     }
   }

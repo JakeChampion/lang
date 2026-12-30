@@ -2,6 +2,7 @@ import "core/map";
 import "./ast";
 import "./parser";
 import "./typeref";
+import "./typeinfo";
 import "./returninfer";
 import "./rtmodule";
 import "./util";
@@ -4673,7 +4674,7 @@ function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast
       if (nimpl == 0) {
         if (parser.is_wide_int_type_name(funcs[df0].ret_type)) {
           drt = "i64";
-        } else if (parser.is_float_type_name(funcs[df0].ret_type)) {
+        } else if (typeinfo.is_float_type_name(funcs[df0].ret_type)) {
           drt = "f64";
         }
       }
@@ -5638,7 +5639,7 @@ function decl_result_wat(fd: ast.FuncDecl, structs: irtables.StructTab): string 
   if (parser.is_wide_int_type_name(fd.ret_type)) {
     return " (result i64)\n";
   }
-  if (parser.is_float_type_name(fd.ret_type)) {
+  if (typeinfo.is_float_type_name(fd.ret_type)) {
     return " (result f64)\n";
   }
   if (parser.is_lanes_type_name(fd.ret_type)) {
@@ -11586,7 +11587,7 @@ pub function is_struct_type(structs: irtables.StructTab, t: string): bool {
 }
 
 pub function wat_extern_valtype(t: string): string {
-  if (parser.is_float_type_name(t)) {
+  if (typeinfo.is_float_type_name(t)) {
     return "f64";
   }
   if (t == "i64" || t == "u64" || t == "s64") {
@@ -11648,7 +11649,7 @@ function extern_span_type(t: string): bool {
 }
 
 pub function extern_field_is_scalar(ft: string): bool {
-  return ft == "i32" || ft == "u32" || ft == "u8" || ft == "bool" || ft == "i64" || ft == "u64" || parser.is_float_type_name(ft);
+  return ft == "i32" || ft == "u32" || ft == "u8" || ft == "bool" || ft == "i64" || ft == "u64" || typeinfo.is_float_type_name(ft);
 }
 
 function extern_param_field_load(ft: string, addr: string): string {
@@ -11658,7 +11659,7 @@ function extern_param_field_load(ft: string, addr: string): string {
   if (ft == "f32") {
     return "(f32.demote_f64 (f64.load " + addr + "))";
   }
-  if (parser.is_float_type_name(ft)) {
+  if (typeinfo.is_float_type_name(ft)) {
     return "(f64.load " + addr + ")";
   }
   return "(" + extern_field_load_op(ft) + " " + addr + ")";
@@ -12314,7 +12315,7 @@ function extern_canon_load(ft: string, addr: string): string {
   if (ft == "f32") {
     return "(f32.load " + addr + ")";
   }
-  if (parser.is_float_type_name(ft)) {
+  if (typeinfo.is_float_type_name(ft)) {
     return "(f64.load " + addr + ")";
   }
   return "(" + extern_field_load_op(ft) + " " + addr + ")";
@@ -12327,7 +12328,7 @@ function extern_slot_store(ft: string, addr: string, v: string): string {
   if (ft == "f32") {
     return "(f64.store " + addr + " (f64.promote_f32 " + v + "))";
   }
-  if (parser.is_float_type_name(ft)) {
+  if (typeinfo.is_float_type_name(ft)) {
     return "(f64.store " + addr + " " + v + ")";
   }
   return "(i32.store " + addr + " " + v + ")";
@@ -13864,7 +13865,7 @@ pub function elem_slot_size(kind: string): i32 {
   if (kind == "f32") {
     return 4;
   }
-  if (elem_is_i64slot(kind) || parser.is_float_type_name(kind)) {
+  if (elem_is_i64slot(kind) || typeinfo.is_float_type_name(kind)) {
     return 8;
   }
   return 4;
@@ -13877,7 +13878,7 @@ pub function elem_store_op(kind: string): string {
   if (kind == "f32") {
     return "f32.store";
   }
-  if (parser.is_float_type_name(kind)) {
+  if (typeinfo.is_float_type_name(kind)) {
     return "f64.store";
   }
   return "i32.store";
@@ -13894,7 +13895,7 @@ pub function elem_load_op(kind: string): string {
   if (kind == "f32") {
     return "f32.load";
   }
-  if (parser.is_float_type_name(kind)) {
+  if (typeinfo.is_float_type_name(kind)) {
     return "f64.load";
   }
   return "i32.load";
@@ -14469,7 +14470,7 @@ function emit_wasm_tuple_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32,
     if (tk == "i64") {
       parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
       parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(tem * 8) + "\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
-    } else if (parser.is_float_type_name(tk)) {
+    } else if (typeinfo.is_float_type_name(tk)) {
       parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n");
       parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(tem * 8) + "\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
     } else {

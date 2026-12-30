@@ -16,6 +16,7 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/sim";
 import "std/clock";
+import "std/filesystem";
 import "std/i64";
 import "std/number_parse";
 import "std/result";
@@ -407,7 +408,7 @@ function pretend(root: string, m: library.Model): void {
   let lines: string[] = [];
   for f in m.files.files {
     let _ = write_file(dir + "/" + f.name, "");
-    let _ = truncate(dir + "/" + f.name, f.size);
+    let _ = filesystem.resize(dir + "/" + f.name, f.size);
     lines = lines.append(f.sha256 + "  " + f.name);
   }
   let _ = write_file(dir + "/installed.sha256", lines.join("\n") + "\n");

@@ -171,7 +171,12 @@ pub function (ix: LastIndex) room(k: i32): bool {
 
 // The index with one more entry, whose name is `name`.
 pub function (ix: LastIndex) with_entry(name: string): LastIndex {
-  let b = name_bucket(name, ix.heads.len() - 1);
+  return ix.with_hash(__str_hash(name, 0));
+}
+
+// The index with one more entry, whose key has the hash `hash`.
+function (ix: LastIndex) with_hash(hash: i32): LastIndex {
+  let b = hash & ix.heads.len() - 1;
   let before = ix.heads[b];
   return LastIndex { heads: ix.heads.with(b, ix.prior.len()), prior: ix.prior.append(before) };
 }
@@ -244,6 +249,37 @@ pub function (ix: LastIndex) find(names: string[], name: string): i32 {
 // The last entry in the bucket of `name`, or -1.
 pub function (ix: LastIndex) head(name: string): i32 {
   return ix.heads[name_bucket(name, ix.heads.len() - 1)];
+}
+
+function position_hash(at: i64): i32 {
+  return (at >> 32) as i32 * 31 + at as i32;
+}
+
+// The index of the source positions `list` after the last of them joined the
+// list that `ix` is the index of.
+pub function (ix: LastIndex) with_last_position(list: i64[]): LastIndex {
+  let from = list.len() - 1;
+  if (!ix.on() || !ix.room(from)) {
+    ix = last_index_for(2 * list.len());
+    from = 0;
+  }
+  for k in from..list.len() {
+    ix = ix.with_hash(position_hash(list[k]));
+  }
+  return ix;
+}
+
+// The last place of the source position `at` in `list`, the list that `ix`
+// is the index of, or -1.
+pub function (ix: LastIndex) find_position(list: i64[], at: i64): i32 {
+  if (!ix.on()) {
+    return -1;
+  }
+  let k = ix.heads[position_hash(at) & ix.heads.len() - 1];
+  while (k >= 0 && list[k] != at) {
+    k = ix.prior[k];
+  }
+  return k;
 }
 
 pub function name_index(names: string[]): NameIndex {

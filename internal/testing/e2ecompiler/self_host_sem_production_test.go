@@ -3018,6 +3018,7 @@ function main(): i32 { return sockets(); }
 `},
 	{name: "os-floor-times-nodes-terminal", atLeast: 3, want: "12|", nativeOnly: true, src: `import "std/filemode";
 import "std/filesystem";
+import "std/filetime";
 import "std/terminal";
 import "std/workdir";
 function files(dir: string): i32 {
@@ -3031,7 +3032,7 @@ function files(dir: string): i32 {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
-    match (set_file_times(f, 1000000i64, 0i64, 2000000i64, 0i64, 0)) {
+    match (filetime.set_with(f, 1000000i64, 0i64, 2000000i64, 0i64, 0)) {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
@@ -3159,6 +3160,7 @@ function main(): i32 {
 `},
 	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/filemode";
 import "std/filesystem";
+import "std/filetime";
 import "std/system";
 import "std/terminal";
 import "std/identity";
@@ -3174,7 +3176,7 @@ function leaves(dir: string, p: string): i32 {
     match (filemode.set(p, 420)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set_at(p, 420, true)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set_owner(p, 0 - 1, 0 - 1, true)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
-    match (set_file_times(p, 1000i64, 0i64, 1000i64, 0i64, 0)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
+    match (filetime.set_with(p, 1000i64, 0i64, 1000i64, 0i64, 0)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (workdir.change(dir)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     return n;
 }
@@ -3202,7 +3204,7 @@ function each(dir: string): i32 {
     }
     match (write_file(dir + "/f", "hello")) {
         Ok(_) => {
-            match (truncate(dir + "/f", 3i64)) {
+            match (filesystem.resize(dir + "/f", 3i64)) {
                 Ok(_) => { n = n + 3; },
                 Err(_) => {}
             }
@@ -4813,7 +4815,7 @@ function main(): i32 {
     n = n + ok(remove_file(d + "/t"));
     n = n + ok(remove_dir(d));
     n = n + ok(process.set_niceness(process.niceness()));
-    n = n + missing(truncate(d + "/gone", 2 as i64));
+    n = n + missing(filesystem.resize(d + "/gone", 2 as i64));
     n = n + missing(remove_file(d + "/gone"));
     return n;
 }
