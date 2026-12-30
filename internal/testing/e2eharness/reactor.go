@@ -3,6 +3,7 @@ package e2eharness
 func ReactorProbe() string {
 	return `import "std/clock";
 import "core/int";
+import "std/reactor";
 
 function fail(n: i32): i32 {
     print(n.to_string());
@@ -24,13 +25,13 @@ function eagain(): i32 {
 // The floor exposes -errno, including a kernel wait a signal interrupts
 // where nothing restarts it. Keep the original deadline when retrying
 // EINTR.
-function wait_until(r: i32, events: i32[], timeout_ms: i32): i32 {
+function wait_until(r: reactor.Reactor, events: i32[], timeout_ms: i32): i32 {
     let interrupted: i32 = 0 - 4;
     if (target_os() == "wasi") { interrupted = 0 - 27; }
     let deadline: i64 = clock.monotonic_nanos() + timeout_ms as i64 * (1000000 as i64);
     let remaining: i32 = timeout_ms;
     while (true) {
-        let n: i32 = reactor_wait(r, events, remaining);
+        let n: i32 = r.wait(events, remaining);
         if (n != interrupted) { return n; }
         let ns: i64 = deadline - clock.monotonic_nanos();
         if (ns <= (0 as i64)) { return 0; }
@@ -42,7 +43,7 @@ function wait_until(r: i32, events: i32[], timeout_ms: i32): i32 {
 // One wait that must report want with the readiness bits in ready
 // among its pairs; a host may report a socket ready spuriously, so other
 // pairs are not a failure. Anything else is the failing check.
-function expect_ready(r: i32, want: i32, ready: i32, timeout_ms: i32, check: i32): i32 {
+function expect_ready(r: reactor.Reactor, want: i32, ready: i32, timeout_ms: i32, check: i32): i32 {
     let events: i32[] = [0, 0, 0, 0, 0, 0, 0, 0];
     let n: i32 = wait_until(r, events, timeout_ms);
     if (n < 1 || n > 4) { return fail(check); }
@@ -59,7 +60,7 @@ function expect_ready(r: i32, want: i32, ready: i32, timeout_ms: i32, check: i32
 // wait come back in one batch, which is what shows each of the kernel's
 // events turned into its pair in the caller's array without treading on
 // the next.
-function expect_both(r: i32, want_a: i32, ready_a: i32, want_b: i32, ready_b: i32, timeout_ms: i32, check: i32): i32 {
+function expect_both(r: reactor.Reactor, want_a: i32, ready_a: i32, want_b: i32, ready_b: i32, timeout_ms: i32, check: i32): i32 {
     let events: i32[] = [0, 0, 0, 0, 0, 0, 0, 0];
     let n: i32 = wait_until(r, events, timeout_ms);
     if (n < 2 || n > 4) { return fail(check); }
@@ -76,30 +77,29 @@ function expect_both(r: i32, want_a: i32, ready_a: i32, want_b: i32, ready_b: i3
 }
 
 function main(): i32 {
-    let r: i32 = reactor_new();
-    if (r < 0) { return fail(1); }
-    if (reactor_ctl(r, 9, 0, 0) != 0 - einval()) { return fail(2); }
+    let r = reactor.open();
+    if (r.token < 0) { return fail(1); }
     let one: i32[] = [0];
-    if (reactor_wait(r, one, 0) != 0 - einval()) { return fail(3); }
+    if (r.wait(one, 0) != 0 - einval()) { return fail(3); }
     let events: i32[] = [0, 0, 0, 0];
     if (wait_until(r, events, 20) != 0) { return fail(4); }
     let any: u8[] = [0u8, 0u8, 0u8, 0u8];
     let ln: Socket = tcp_listen_with(any, 0, 4, false);
     if (ln.fd < 0) { return fail(5); }
     let port: i32 = tcp_local_port(ln);
-    if (reactor_ctl(r, 1, ln.fd, 1) != 0) { return fail(6); }
+    if (r.watch(ln.fd, 1) != 0) { return fail(6); }
     if (wait_until(r, events, 20) != 0) { return fail(7); }
     // Interest 4 is EPOLLEXCLUSIVE, which the kernel refuses on a
     // modification: asking it of a descriptor already in the set proves
     // the bit reached epoll_ctl rather than being masked off.
-    if (target_os() == "linux" && reactor_ctl(r, 1, ln.fd, 5) != 0 - einval()) { return fail(31); }
+    if (target_os() == "linux" && r.watch(ln.fd, 5) != 0 - einval()) { return fail(31); }
     let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
     if (c.fd < 0) { return fail(8); }
     if (expect_ready(r, ln.fd, 1, 2000, 9) != 0) { return 9; }
     let a: Socket = tcp_accept(ln);
     if (a.fd < 0) { return fail(10); }
-    if (reactor_ctl(r, 1, a.fd, 1) != 0) { return fail(11); }
-    if (reactor_ctl(r, 2, ln.fd, 0) != 0) { return fail(12); }
+    if (r.watch(a.fd, 1) != 0) { return fail(11); }
+    if (r.unwatch(ln.fd) != 0) { return fail(12); }
     // A host may report a new connection readable before any bytes come
     // (wasmtime 51 does), so a read clears that before the idle wait.
     if (tcp_socket_ctl(a, 3, 1) != 0) { return fail(39); }
@@ -111,9 +111,9 @@ function main(): i32 {
     let buf: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
     if (tcp_recv_into(a, buf) != 2) { return fail(16); }
     if (buf[0] != 104u8 || buf[1] != 105u8) { return fail(17); }
-    if (reactor_ctl(r, 1, c.fd, 2) != 0) { return fail(18); }
+    if (r.watch(c.fd, 2) != 0) { return fail(18); }
     if (expect_ready(r, c.fd, 2, 2000, 19) != 0) { return 19; }
-    if (reactor_ctl(r, 1, c.fd, 1) != 0) { return fail(20); }
+    if (r.watch(c.fd, 1) != 0) { return fail(20); }
     if (tcp_socket_ctl(a, 3, 1) != 0) { return fail(21); }
     // Reading until -EAGAIN is what clears a readiness the host reported
     // spuriously, so the idle wait after it must be quiet. A serve loop
@@ -136,19 +136,19 @@ function main(): i32 {
     // two pairs. The connection reaches the listener on the host's time
     // (Darwin's loopback is asynchronous), so the listener is waited for
     // alone, with a unwatched, before both are watched for the one wait.
-    if (reactor_ctl(r, 2, a.fd, 0) != 0) { return fail(36); }
-    if (reactor_ctl(r, 1, ln.fd, 1) != 0) { return fail(32); }
+    if (r.unwatch(a.fd) != 0) { return fail(36); }
+    if (r.watch(ln.fd, 1) != 0) { return fail(32); }
     let c2: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
     if (c2.fd < 0) { return fail(33); }
     if (expect_ready(r, ln.fd, 1, 2000, 37) != 0) { return 37; }
-    if (reactor_ctl(r, 1, a.fd, 1) != 0) { return fail(38); }
+    if (r.watch(a.fd, 1) != 0) { return fail(38); }
     if (expect_both(r, ln.fd, 1, a.fd, 1, 2000, 34) != 0) { return 34; }
     tcp_close(c2);
-    if (reactor_ctl(r, 2, ln.fd, 0) != 0) { return fail(35); }
-    if (reactor_ctl(r, 2, a.fd, 0) != 0) { return fail(42); }
+    if (r.unwatch(ln.fd) != 0) { return fail(35); }
+    if (r.unwatch(a.fd) != 0) { return fail(42); }
     tcp_close(a);
     tcp_close(ln);
-    if (reactor_ctl(r, 3, 0, 0) != 0) { return fail(30); }
+    if (r.close() != 0) { return fail(30); }
     print("ok");
     return 42;
 }

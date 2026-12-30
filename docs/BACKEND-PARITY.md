@@ -288,6 +288,7 @@ a kqueue of its own and raises SIGTERM), -ENOTSUP on wasm. The
 Driver seam wraps the floor as `watch`, `unwatch`, `wait`, `watch_signal`,
 `unwatch_signal`, `watch_parent` and `close` (std/async), std/sim scripts readiness for
 its leg with `ready_at`, and the serve loops run on it.
+A program that has its own loop uses `std/reactor`.
 
 `ring_new(entries)`, `ring_ctl(ring, op, fd, arg)` and `ring_wait(ring,
 events, timeout_ms)` are the same floor over an io_uring

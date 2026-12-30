@@ -3,6 +3,7 @@
 // accepted end are each closed while watched, and the reactor then reports
 // only the pair watched after them. On wasm a watch holds pollables that are
 // children of the socket, so the close unwatches it first.
+import "std/reactor";
 import "std/string";
 
 function main(): i32 {
@@ -10,8 +11,8 @@ function main(): i32 {
   let ls: Socket = tcp_listen_with(lo, 0, 16, false);
   let c: Socket = tcp_connect_with(lo, tcp_local_port(ls), false);
   let s: Socket = tcp_accept(ls);
-  let r: i32 = reactor_new();
-  print(f"watch: {reactor_ctl(r, 1, ls.fd, 1)} {reactor_ctl(r, 1, c.fd, 3)} {reactor_ctl(r, 1, s.fd, 3)}");
+  let r = reactor.open();
+  print(f"watch: {r.watch(ls.fd, 1)} {r.watch(c.fd, 3)} {r.watch(s.fd, 3)}");
   print(f"send: {tcp_send_bytes(c, "ABC".bytes())}");
   print(f"close while watched: {tcp_close(s)} {tcp_close(c)}");
 
@@ -19,12 +20,12 @@ function main(): i32 {
   let c2: Socket = tcp_connect_with(lo, tcp_local_port(ls), false);
   let s2: Socket = tcp_accept(ls);
   print(f"close the listener while watched: {tcp_close(ls)}");
-  print(f"idle wait: {reactor_wait(r, events, 10)}");
+  print(f"idle wait: {r.wait(events, 10)}");
 
-  print(f"watch the new pair: {reactor_ctl(r, 1, s2.fd, 1)}");
+  print(f"watch the new pair: {r.watch(s2.fd, 1)}");
   print(f"send: {tcp_send_bytes(c2, "D".bytes())}");
-  let got: i32 = reactor_wait(r, events, 1000);
+  let got: i32 = r.wait(events, 1000);
   print(f"reactor_wait: {got} fd {events[0] == s2.fd} readable {(events[1] & 1) == 1}");
-  print(f"close: {tcp_close(s2)} {tcp_close(c2)} {reactor_ctl(r, 3, 0, 0)}");
+  print(f"close: {tcp_close(s2)} {tcp_close(c2)} {r.close()}");
   return 0;
 }

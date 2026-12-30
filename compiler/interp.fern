@@ -33,6 +33,7 @@ import "std/filemode";
 import "std/filesystem";
 import "std/filetime";
 import "std/poll";
+import "std/reactor";
 import "std/process";
 import "std/system";
 import "std/terminal";
@@ -4483,16 +4484,38 @@ function call_host_signal(name: string, args: Value[]): Value {
   };
 }
 
+function reactor_by_op(r: reactor.Reactor, op: i32, fd: i32, arg: i32): i32 {
+  if (op == 1) {
+    return r.watch(fd, arg);
+  }
+  if (op == 2) {
+    return r.unwatch(fd);
+  }
+  if (op == 3) {
+    return r.close();
+  }
+  if (op == 4) {
+    return r.watch_signal(fd);
+  }
+  if (op == 5) {
+    return r.unwatch_signal(fd, arg);
+  }
+  if (op == 6) {
+    return r.watch_parent();
+  }
+  return if (target_os() == "wasi") { -28 } else { -22 };
+}
+
 function call_host_reactor(name: string, args: Value[]): Value {
   if (name == "reactor_new") {
-    return v_int(reactor_new());
+    return v_int(reactor.open().token);
   }
   if (name == "reactor_ctl") {
-    return v_int(reactor_ctl(arg_i32(args, 0), arg_i32(args, 1), arg_i32(args, 2), arg_i32(args, 3)));
+    return v_int(reactor_by_op(reactor.Reactor { token: arg_i32(args, 0) }, arg_i32(args, 1), arg_i32(args, 2), arg_i32(args, 3)));
   }
   if (name == "reactor_wait") {
     let events = arg_i32s(args, 1);
-    let n = reactor_wait(arg_i32(args, 0), events, arg_i32(args, 2));
+    let n = reactor.Reactor { token: arg_i32(args, 0) }.wait(events, arg_i32(args, 2));
     arr_fill(arg_at(args, 1), i32s_as_i64s(events));
     return v_int(n);
   }

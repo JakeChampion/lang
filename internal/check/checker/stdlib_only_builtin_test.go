@@ -440,3 +440,27 @@ func TestPollBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program keeps a set of descriptors through std/reactor.
+func TestReactorBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, wrapper string }{
+		{`reactor_new()`, `reactor.open()`},
+		{`reactor_ctl(3, 1, 4, 1)`, `reactor.open().watch(4, 1)`},
+		{`reactor_wait(3, [0, 0], 0)`, `reactor.open().wait([0, 0], 0)`},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/reactor\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

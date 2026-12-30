@@ -99,11 +99,24 @@ func TestSelfHostInterpManagedSocketIdentity(t *testing.T) {
 	testSelfHostInterpManagedIdentity(t, "tcp", e2eharness.UdpStdSend, e2eharness.UdpRawSend, "managed interpreter socket identity pass\n", false)
 }
 
+const reactorStdCalls = `import "std/reactor";
+function new_set(): i32 { return reactor.open().token; }
+function watch_reads(set: i32, fd: i32): i32 { return reactor.Reactor { token: set }.watch(fd, 1); }
+function wait_set(set: i32, events: i32[], ms: i32): i32 { return reactor.Reactor { token: set }.wait(events, ms); }
+function close_set(set: i32): i32 { return reactor.Reactor { token: set }.close(); }
+`
+
+const reactorRawCalls = `function new_set(): i32 { return reactor_new(); }
+function watch_reads(set: i32, fd: i32): i32 { return reactor_ctl(set, 1, fd, 1); }
+function wait_set(set: i32, events: i32[], ms: i32): i32 { return reactor_wait(set, events, ms); }
+function close_set(set: i32): i32 { return reactor_ctl(set, 3, 0, 0); }
+`
+
 func TestSelfHostInterpManagedReactorIdentity(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("requires the Linux reactor")
 	}
-	testSelfHostInterpManagedIdentity(t, "reactor", "", "", "managed interpreter reactor identity pass\n", false)
+	testSelfHostInterpManagedIdentity(t, "reactor", reactorStdCalls, reactorRawCalls, "managed interpreter reactor identity pass\n", false)
 }
 
 // The declarations in calls precede the fixture. The interp_run driver has no

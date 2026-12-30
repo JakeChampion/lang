@@ -10469,6 +10469,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"wasm_block":          "poll.wait from \"std/poll\"",
 	"wasm_timer_pollable": "poll.timer from \"std/poll\"",
 	"wasm_pollable_drop":  "the close method of poll.Source from \"std/poll\"",
+	"reactor_new":         "reactor.open from \"std/reactor\"",
+	"reactor_ctl":         "the methods of reactor.Reactor from \"std/reactor\"",
+	"reactor_wait":        "the wait method of reactor.Reactor from \"std/reactor\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

@@ -1,3 +1,4 @@
+import "std/reactor";
 import "std/poll";
 import "std/i32";
 import "std/net";
@@ -91,9 +92,9 @@ function main(): i32 {
   unsafe {
     print(f"ktls: {ktls.install(__socket_from_fd(0), handshake.KernelKeys { transmit: [0u8], receive: [] }) < 0}");
   }
-  let r: i32 = reactor_new();
-  print(f"reactor ok: {r >= 0}");
-  print(f"reactor_ctl: {reactor_ctl(r, 3, 0, 0)}");
+  let r = reactor.open();
+  print(f"reactor ok: {r.token >= 0}");
+  print(f"reactor_ctl: {r.close()}");
   print(f"ring_new<0: {ring_new(8) < 0i64}");
   print(f"ring_ctl<0: {ring_ctl(0i64, 1, 0, 0) < 0}");
   print(f"ring_wait<0: {ring_wait(0i64, [0, 0], 0) < 0}");
