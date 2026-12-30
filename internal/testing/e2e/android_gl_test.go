@@ -181,6 +181,12 @@ func TestAndroidGbGPU(t *testing.T) {
 	runGLCheck(t, "examples/android/gb/gpu_test.fern", "1111")
 }
 
+// The GPU of the remote desktop client draws the picture of the host, at
+// each size and place, as the CPU draws it.
+func TestRemoteAndroidGPU(t *testing.T) {
+	runGLCheck(t, "examples/remote/android/gpu_test.fern", "11111")
+}
+
 // The GPU of Fern Salvo draws the title, a game, and a game with a finger
 // on a button, as the CPU draws them.
 func TestAndroidSalvoGPU(t *testing.T) {
