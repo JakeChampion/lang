@@ -45,6 +45,20 @@ func TestSelfHostDepImportDifferentialX86_64(t *testing.T) {
 			"helper/sub/y.fern": "pub function w(): i32 { return 8; }\n",
 			"helper/y.fern":     "pub function w(): i32 { return 100; }\n",
 		}, "app", "main.fern", 9, false},
+		{"dep-submodule-two-paths", map[string]string{
+			"app/fern.toml":        appDep,
+			"app/main.fern":        "import \"helper/sub/kind\";\nimport \"helper/sub/user\";\nfunction main(): i32 { return user.f(kind.B(7)); }\n",
+			"helper/fern.toml":     "[package]\nname = \"helper\"\n",
+			"helper/sub/kind.fern": "pub enum Kind { A, B(i32) }\n",
+			"helper/sub/user.fern": "import \"./kind\";\npub function f(k: kind.Kind): i32 { return match (k) { kind.A => 1, kind.B(n) => n }; }\n",
+		}, "app", "main.fern", 7, false},
+		{"dep-lib-and-its-path", map[string]string{
+			"app/fern.toml":    appDep,
+			"app/main.fern":    "import \"helper\";\nimport \"./sub/two\";\nfunction main(): i32 { return two.f(helper.B(6)); }\n",
+			"app/sub/two.fern": "import \"helper\";\npub function f(k: helper.Kind): i32 { return match (k) { helper.A => 1, helper.B(n) => n }; }\n",
+			"helper/fern.toml": "[package]\nname = \"helper\"\n",
+			"helper/lib.fern":  "pub enum Kind { A, B(i32) }\n",
+		}, "app", "main.fern", 6, false},
 		{"dep-submodule-named-like-dep", map[string]string{
 			"app/fern.toml":      appDep,
 			"app/main.fern":      "import \"helper/helper\";\nfunction main(): i32 { return helper.h(); }\n",

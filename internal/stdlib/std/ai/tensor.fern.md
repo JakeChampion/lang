@@ -1030,6 +1030,26 @@ pub function add(own a: f32[], b: [f32]): Result[f32[], Error] {
   }
   return Ok(a);
 }
+
+// Turns each pair of each head of the `rows` rows `x` by an angle (rotary
+// positions). The pair `j` of a head of `dim` values is the value `j` and
+// the value `j + dim / 2`. `turns` has `dim` values for each row: the
+// cosine of the angle of each pair, and then the sine of each angle.
+pub function turned(own x: f32[], rows: i32, heads: i32, dim: i32, turns: [f32]): f32[] {
+  let half = dim / 2;
+  for row in 0..rows {
+    let turn = turns[row * dim:(row + 1) * dim];
+    for head in 0..heads {
+      let at = (row * heads + head) * dim;
+      for j in 0..half {
+        let a = x[at + j];
+        let b = x[at + half + j];
+        x = x.with(at + j, a * turn[j] - b * turn[half + j]).with(at + half + j, b * turn[j] + a * turn[half + j]);
+      }
+    }
+  }
+  return x;
+}
 ```
 
 ### `norms`

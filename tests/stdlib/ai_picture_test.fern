@@ -376,8 +376,23 @@ function reds(o: i32): string {
   for i in 0..4 {
     rgb = rgb.concat([i as u8, 0u8, 0u8]);
   }
-  let out = picture.upright(rgb, 2, o);
+  let Ok(out) = picture.upright(rgb, 2, 2, o) else {
+    return "a fault";
+  };
   return [0, 3, 6, 9].map((i: i32): string => out[i].to_string()).join("");
+}
+
+// The red values of a picture of 3 by 2 pixels after `upright`: 0 to 5
+// before it. From 5, the result has 2 by 3 pixels.
+function wide_reds(o: i32): string {
+  let rgb: u8[] = [];
+  for i in 0..6 {
+    rgb = rgb.concat([i as u8, 0u8, 0u8]);
+  }
+  let Ok(out) = picture.upright(rgb, 3, 2, o) else {
+    return "a fault";
+  };
+  return [0, 3, 6, 9, 12, 15].map((i: i32): string => out[i].to_string()).join("");
 }
 
 // Each EXIF orientation, and a number that is not one.
@@ -386,7 +401,10 @@ function test_upright(): test.TestOutcome {
   for o in 1..10 {
     got = got.append(reds(o));
   }
-  return test.assert_eq(got.join(" "), "0123 1032 3210 2301 0213 2031 3120 1302 0123");
+  for o in 1..9 {
+    got = got.append(wide_reds(o));
+  }
+  return test.assert_eq(got.join(" "), "0123 1032 3210 2301 0213 2031 3120 1302 0123 012345 210543 543210 345012 031425 304152 524130 251403");
 }
 
 // `jpg` with an EXIF segment for the orientation `value` after its start.
