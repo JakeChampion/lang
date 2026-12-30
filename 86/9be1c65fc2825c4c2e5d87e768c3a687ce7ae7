@@ -737,3 +737,15 @@ bootstrap/x86-64-linux/stage2.size_bytes	25819264
 bootstrap/x86-64-linux/stage3.wall_s	54
 bootstrap/x86-64-linux/stage3.peak_rss_mb	2792
 bootstrap/x86-64-linux/stage3.size_bytes	25819264
+
+# lane: net-tls-interop
+tls/client/openssl.bulk_mbytes_per_s	621.4
+tls/client/openssl.handshakes_per_s	127.4
+tls/client/go.bulk_mbytes_per_s	508.4
+tls/client/go.handshakes_per_s	125.8
+tls/client/rustls.handshakes_per_s	129.0
+tls/client/bssl.handshakes_per_s	129.9
+tls/server/go.bulk_mbytes_per_s	294.3
+tls/server/curl.bulk_mbytes_per_s	332.2
+tls/server/handshakes_per_s	827.8
+tls/server/resumed_handshakes_per_s	902.5
