@@ -8,8 +8,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestSelfHostCapsRules(t *testing.T) {
@@ -143,6 +141,12 @@ func TestSelfHostPackageCapabilityDifferentialX86_64(t *testing.T) {
 	const cImport = "@import(\"libc.so.6\", \"getpid\")\nfunction c_getpid(): i32;\npub function save(s: string): i32 {\n  return c_getpid() + s.len();\n}\n"
 	const deniedImport = "error helper privileged getpid c_getpid → getpid lib.fern:2:1"
 
+	// The build for Linux does not take the branch of another target.
+	const wasiBranch = "pub function save(s: string): i32 {\n  if (target_os() == \"wasi\") {\n    write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  }\n  return s.len();\n}\n"
+	const linuxBranch = "pub function save(s: string): i32 {\n  if (target_os() == \"linux\") {\n    write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  }\n  return s.len();\n}\n"
+	// The wait of a worker has a branch for a kernel, which uses __mmio_load32.
+	const joinsWorker = "import \"std/worker\";\npub function save(s: string): i32 {\n  let w = worker.spawn((): i32 => 3);\n  return w.join() + s.len();\n}\n"
+
 	for _, c := range []struct {
 		name      string
 		depEntry  string
@@ -161,6 +165,9 @@ func TestSelfHostPackageCapabilityDifferentialX86_64(t *testing.T) {
 		{"raw-memory", "helper = { path = \"../helper\", capabilities = [] }", rawMemory, false, "", deniedRaw},
 		{"raw-memory-granted", "helper = { path = \"../helper\", capabilities = [\"privileged\"] }", rawMemory, true, "", ""},
 		{"c-import", "helper = { path = \"../helper\", capabilities = [] }", cImport, false, "", deniedImport},
+		{"branch-of-another-target", "helper = { path = \"../helper\", capabilities = [] }", wasiBranch, true, "", ""},
+		{"branch-of-the-target", "helper = { path = \"../helper\", capabilities = [] }", linuxBranch, false, "", deniedSave},
+		{"worker", "helper = { path = \"../helper\", capabilities = [\"fs\", \"subprocess\", \"net\", \"time\"] }", joinsWorker, true, "", ""},
 		{"standard-library-strings", "helper = { path = \"../helper\", capabilities = [] }", callsStdString, true, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -267,6 +274,23 @@ func TestSelfHostCapabilitiesReportAgreesWithNative(t *testing.T) {
 	if !strings.Contains(reportRows(string(oracleOut)), "helper fs,net") {
 		t.Errorf("Go report did not attribute fs,net to helper: %q", oracleOut)
 	}
+
+	entry = writeCapsProject(t, t.TempDir(), "helper = { path = \"../helper\" }",
+		"import \"std/worker\";\npub function save(s: string): i32 {\n  if (target_os() == \"wasi\") {\n    let e = env(s);\n  }\n  let w = worker.spawn((): i32 => 3);\n  return w.join();\n}\n")
+	for target, want := range map[string]string{"x86-64-linux": "helper fs,subprocess", "wasm32-wasi": "helper env"} {
+		oracleOut, err := exec.Command(oracleBin, "-target", target, "-capabilities", entry).CombinedOutput()
+		if err != nil {
+			t.Fatalf("Go -capabilities for %s: %v\n%s", target, err, oracleOut)
+		}
+		shOut, err := exec.Command(driverBin, "-target", target, "-capabilities", entry, stdlib).CombinedOutput()
+		if err != nil {
+			t.Fatalf("self-host -capabilities for %s: %v\n%s", target, err, shOut)
+		}
+		goRows, shRows := reportRows(string(oracleOut)), reportRows(string(shOut))
+		if goRows != shRows || !strings.HasSuffix(goRows, want) {
+			t.Errorf("report for %s:\nGo        %q\nself-host %q\nwant the row %q", target, goRows, shRows, want)
+		}
+	}
 }
 
 func reportRows(out string) string {
@@ -369,24 +393,6 @@ func TestSelfHostCapsModuleBelowPackageRoot(t *testing.T) {
 					t.Errorf("refused without naming helper's fs reach:\n%s", out)
 				}
 			})
-		}
-	}
-}
-
-// A package needs no grant for a branch of a different target, and it needs
-// the grant when a build is for that target.
-func TestSelfHostCapsReadTheTarget(t *testing.T) {
-	proj := t.TempDir()
-	entry := writeCapsProject(t, proj, "helper = { path = \"../helper\", capabilities = [] }",
-		"pub function save(s: string): i32 {\n  if (target_os() == \"wasi\") {\n    write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  }\n  return 0;\n}\n")
-	for _, tc := range []struct {
-		target string
-		code   int
-	}{{"x86-64-linux", 0}, {"wasm32-wasi", 1}} {
-		out, _ := exec.Command(e2eharness.SelfHostCLI(t), "-target", tc.target, "-check", entry, e2eharness.SelfHostStdlibRoot(t)).CombinedOutput()
-		refused := strings.Contains(string(out), "error[E070]")
-		if refused != (tc.code == 1) {
-			t.Errorf("-target %s: refused = %v\n%s", tc.target, refused, out)
 		}
 	}
 }

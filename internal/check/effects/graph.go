@@ -16,10 +16,7 @@ type Graph struct {
 	EscapingBuiltins []string
 }
 
-// Build makes the call graph of prog. With os, which is a value of target_os,
-// the graph leaves out each `if` branch that this value never takes. With an
-// empty os, it has all the branches.
-func Build(prog *ast.Program, isBuiltin func(name string) bool, os string) *Graph {
+func Build(prog *ast.Program, isBuiltin func(name string) bool) *Graph {
 	g := &Graph{
 		Funcs:    make(map[string]*ast.FuncDecl, len(prog.Funcs)),
 		Edges:    map[string][]string{},
@@ -54,13 +51,13 @@ func Build(prog *ast.Program, isBuiltin func(name string) bool, os string) *Grap
 		applied := map[ast.Node]bool{}
 		calleeIdent := map[ast.Node]bool{}
 		locals := map[string]bool{}
-		walkTaken(fn.Body, os, func(n ast.Node) bool {
+		ast.Walk(fn.Body, func(n ast.Node) bool {
 			if d, ok := n.(*ast.FuncDecl); ok && d.IsLocal {
 				locals[d.Name] = true
 			}
 			return true
 		})
-		walkTaken(fn.Body, os, func(n ast.Node) bool {
+		ast.Walk(fn.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.Call:
 				switch callee := x.Callee.(type) {
@@ -104,12 +101,12 @@ func Build(prog *ast.Program, isBuiltin func(name string) bool, os string) *Grap
 			}
 			return true
 		})
-		walkTaken(fn.Body, os, func(n ast.Node) bool {
+		ast.Walk(fn.Body, func(n ast.Node) bool {
 			lam, ok := n.(*ast.Lambda)
 			if !ok || applied[lam] || lam.Body == nil {
 				return true
 			}
-			walkTaken(lam.Body, os, func(m ast.Node) bool {
+			ast.Walk(lam.Body, func(m ast.Node) bool {
 				switch y := m.(type) {
 				case *ast.Call:
 					if id, ok := y.Callee.(*ast.Ident); ok && !id.Local {
@@ -134,57 +131,4 @@ func Build(prog *ast.Program, isBuiltin func(name string) bool, os string) *Grap
 	}
 	sort.Strings(g.EscapingBuiltins)
 	return g
-}
-
-// walkTaken is ast.Walk without the `if` branches that os never takes.
-func walkTaken(root ast.Node, os string, fn func(ast.Node) bool) {
-	ast.Walk(root, func(n ast.Node) bool {
-		branch, ok := n.(*ast.If)
-		if !ok || os == "" {
-			return fn(n)
-		}
-		taken, known := onTarget(branch.Cond, os)
-		if !known {
-			return fn(n)
-		}
-		live := branch.Then
-		if !taken {
-			live = branch.Else
-		}
-		if fn(n) && live != nil {
-			walkTaken(live, os, fn)
-		}
-		return false
-	})
-}
-
-// onTarget gives the value of cond when only target_os decides it.
-func onTarget(cond ast.Expr, os string) (value, known bool) {
-	switch x := cond.(type) {
-	case *ast.Unary:
-		v, ok := onTarget(x.Operand, os)
-		return !v, ok && x.Op == "!"
-	case *ast.Binary:
-		switch x.Op {
-		case "==", "!=":
-			name, ok := x.Right.(*ast.StringLit)
-			call, isCall := x.Left.(*ast.Call)
-			if !ok || !isCall || len(call.Args) != 0 {
-				return false, false
-			}
-			if id, ok := call.Callee.(*ast.Ident); !ok || id.Name != "target_os" || id.Local {
-				return false, false
-			}
-			return (name.Value == os) == (x.Op == "=="), true
-		case "&&", "||":
-			l, okL := onTarget(x.Left, os)
-			r, okR := onTarget(x.Right, os)
-			decides := x.Op == "||"
-			if okL && l == decides || okR && r == decides {
-				return decides, true
-			}
-			return !decides, okL && okR
-		}
-	}
-	return false, false
 }

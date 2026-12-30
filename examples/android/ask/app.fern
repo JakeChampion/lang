@@ -112,12 +112,12 @@ const DAY: string = "dev.fern.ask.Day";
 
 // The job of the summary of the day. Android can start the process for it,
 // with no window.
-@jni("dev.fern.ask.Day extends android.app.job.JobService", "bool onStartJob(android.app.job.JobParameters)")
+@jni("dev.fern.ask.Day extends android.app.job.JobService", "boolean onStartJob(android.app.job.JobParameters)")
 pub function day_start(env: jni.Env, thiz: usize, params: usize): u8 {
   return job.started(env, thiz, params, app_main_entry());
 }
 
-@jni("dev.fern.ask.Day", "bool onStopJob(android.app.job.JobParameters)")
+@jni("dev.fern.ask.Day", "boolean onStopJob(android.app.job.JobParameters)")
 pub function day_stop(env: jni.Env, thiz: usize, params: usize): u8 {
   return job.stopped(env);
 }

@@ -82,8 +82,7 @@ Rules:
   builtin (directly or through a transitive callee in the same or a
   deeper package) without the grant is an error carrying the chain:
   `json_fast → helper.fetch_cached → tcp_connect_with: package
-  'json_fast' has no 'net' capability`. The walk reads the program as the
-  target builds it, so a branch for a different target needs no grant.
+  'json_fast' has no 'net' capability`.
 - **Closures and `dyn` values** count at their *definition* package,
   not their call site — a callback the root hands to a dependency
   doesn't need the dependency to hold the callback's capabilities.
@@ -117,7 +116,9 @@ Rules:
    reports *declared* reachability (every declared function is a
    root, uncalled or not), counts closures at their definition
    package, and follows calls into deeper packages, mirroring the
-   enforcement rule above.
+   enforcement rule above. The report and the enforcement read the
+   program without the branches of `target_os()` and `target_arch()`
+   that a build for the `-target` does not take.
 2. **Enforcement.** `capabilities` key honoured; violations are
    checker errors (new E-code) when the key is present; absent key =
    warn-and-allow for one release, then default-deny.
