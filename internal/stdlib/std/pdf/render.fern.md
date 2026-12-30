@@ -83,7 +83,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - A code of such a font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A character that the substitute font does not have paints nothing.
 - A glyph of a substitute font that is wider than the width that the font gives to its code becomes narrower, to that width. For an italic font, the glyphs of a substitute font that is not italic slant.
 - Text of each other font paints nothing, and the widths of that font still move the text after it. That is a simple font when the caller gave no substitute font, and a composite font with no font program.
-- A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. The module does not find a glyph from its name in the `post` table.
+- A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. A code with no glyph in that map has the glyph that the `post` table of the program names for it.
 - Each other simple font with TrueType outlines finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
 - A simple font with CFF outlines finds a glyph from the name that its `Differences` array gives to a code. So does a simple font with a Type 1 program. A name with no glyph has the glyph of a name with the same code point. A code with no name has the glyph of its character when the font names a base encoding: `WinAnsiEncoding`, `MacRomanEncoding` or `StandardEncoding`. In each other font, such a code has the glyph that the encoding of the program gives to it.
 - A composite font paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it. A composite font with a `FontFile` stream paints nothing.
@@ -1127,6 +1127,8 @@ function (own t: Trace) traced(op: read.Operation): Trace {
 
 A simple font finds the glyph of a code in one of two ways. A font with the `Nonsymbolic` flag, or with the encoding `WinAnsiEncoding` or `MacRomanEncoding`, uses the character that its encoding gives to the code. Each other font uses the code directly, in the symbol map of its program first.
 
+The `post` table of a program can name each glyph. A font that uses the characters of its encoding reads those names for a code with no glyph in the map. A code with a name in the `Differences` array has the glyph of that name. Each other code has the glyph whose name is a name of its character.
+
 A code of a composite font is a character identifier. The `CIDToGIDMap` stream of the font has two bytes for the glyph of each identifier.
 
 ```fern
@@ -1428,7 +1430,26 @@ function glyphs_of(p: truetype.Font, f: font.Font, named: boolean): i32[] {
   for code in 0..256 {
     out = out.append(if (named) { named_glyph(p, maps, code, f.encoded[code]) } else { coded_glyph(p, maps, code) });
   }
-  return out;
+  return if (named) { with_post_names(out, p.glyph_names(), f) } else { out };
+}
+
+// `glyphs` with a glyph for each code of the simple font `f` that has
+// none. `each` has the name of each glyph in the `post` table of the
+// program. A code with a name in the `Differences` array of the font
+// gets the glyph of that name. Each other code gets the glyph with a
+// name for its character.
+function with_post_names(own glyphs: i32[], each: [string], f: font.Font): i32[] {
+  if (each.len() == 0) {
+    return glyphs;
+  }
+  let named = named_of(each);
+  for code in 0..256 {
+    if (glyphs[code] == 0) {
+      let g = if (f.names[code] != "") { named.glyph(f.names[code]) } else { named.points.get(f.encoded[code]).unwrap_or(0) };
+      glyphs = glyphs.with(code, g);
+    }
+  }
+  return glyphs;
 }
 
 // The glyphs of a font program by their names, and by the code points

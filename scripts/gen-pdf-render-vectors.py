@@ -229,6 +229,18 @@ BARE = program([])
 # to the right.
 MOVED = program([subtable(4, 3, 1, LETTERS)],
                 metrics={name: (ADVANCES[name], {'C': 0, 'B': 100}.get(name, LEFT[name])) for name in ORDER})
+# Font programs whose maps have no code for the rectangle. The `post`
+# table of each has the name of each glyph. The rectangle has the name
+# "C" in `POSTED`, and the name "fern.c" in `POSTED_OWN` and in
+# `POSTED_SYMBOL`.
+SHORT = {32: 'space', 65: 'A', 66: 'B'}
+OWN_ORDER = ['fern.c' if name == 'C' else name for name in ORDER]
+OWN_SHAPES = dict(zip(OWN_ORDER, [glyphs()[name] for name in ORDER]))
+OWN_METRICS = dict(zip(OWN_ORDER, [(ADVANCES[name], LEFT[name]) for name in ORDER]))
+POSTED = program([subtable(4, 3, 1, SHORT)])
+POSTED_OWN = program([subtable(4, 3, 1, SHORT)], OWN_ORDER, OWN_SHAPES, OWN_METRICS)
+POSTED_SYMBOL = program([subtable(4, 3, 0, {0xF000 + code: name for code, name in SHORT.items()})],
+                        OWN_ORDER, OWN_SHAPES, OWN_METRICS)
 WIDTHS = ' '.join(str(ADVANCES[LETTERS[code]]) if code in LETTERS else '0' for code in range(32, 69))
 # A font program with 80 glyphs after the glyph 0. The glyph `k` is a
 # rectangle that is 500 units high and `50 * (k % 8 + 1)` units wide. The
@@ -637,6 +649,12 @@ TEXT_CASES = [
      composite('Identity-V', '/CIDToGIDMap /Identity', BARE, []), 22),
     ('text of a font with left side bearings that move its glyphs', BOX, F1, 'BT /F1 20 Tf 2 8 Td (CB) Tj ET',
      simple('/Encoding /WinAnsiEncoding', 32, MOVED), 11),
+    ('text of a font with a character in its `post` table only', BOX, F1, 'BT /F1 20 Tf 2 8 Td (CB) Tj ET',
+     simple('/Encoding /WinAnsiEncoding', 32, POSTED), 11),
+    ('text of a font with a name of its encoding in its `post` table only', BOX, F1, 'BT /F1 20 Tf 2 8 Td (DB) Tj ET',
+     simple('/Encoding << /BaseEncoding /WinAnsiEncoding /Differences [68 /fern.c] >>', 32, POSTED_OWN), 11),
+    ('text of a symbol font with a name of its encoding in its `post` table only', BOX, F1,
+     'BT /F1 20 Tf 2 8 Td (DB) Tj ET', simple('/Encoding << /Differences [68 /fern.c] >>', 4, POSTED_SYMBOL), 11),
 ]
 # The cases with text of a CFF font program. PDFium moves the sides of
 # such a glyph to whole pixels. It also adds one row of pixels to a thin
