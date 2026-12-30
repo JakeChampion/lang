@@ -1,0 +1,272 @@
+// The memory of the SNES machine of Fern GB: one block that holds each
+// part. The registers are words of 4 bytes, and the memories are bytes.
+// Each number of a word here is the place of the word, and each offset is
+// a count of bytes.
+
+pub const LCD_W: i32 = 256;
+
+pub const LCD_H: i32 = 224;
+
+// The ticks of the main clock in a second, on the console of 60 pictures
+// a second and on the console of 50. A line takes LINE_TICKS.
+pub const CLOCK: i32 = 21477272;
+
+pub const CLOCK_50: i32 = 21281370;
+
+pub const LINE_TICKS: i32 = 1364;
+
+// The processor. PB and DB are the bank of the program and the bank of
+// the data, times 10000. E is 1 while the processor acts as a 6502.
+pub const A: i32 = 0;
+
+pub const X: i32 = 1;
+
+pub const Y: i32 = 2;
+
+pub const S: i32 = 3;
+
+pub const D: i32 = 4;
+
+pub const PC: i32 = 5;
+
+pub const PB: i32 = 6;
+
+pub const DB: i32 = 7;
+
+pub const P: i32 = 8;
+
+pub const E: i32 = 9;
+
+// 1 while the processor waits for an interrupt, and 2 when it stopped.
+pub const HALTED: i32 = 10;
+
+pub const NMI: i32 = 11;
+
+pub const IRQ: i32 = 12;
+
+// The last byte on the bus.
+pub const BUS: i32 = 13;
+
+// The clock. H is the tick in the line, and BASE the tick of the start of
+// the line. NEXT is the tick in the line at which a part has work, IRQ_AT
+// the one of the interrupt of the timer, and STAGE the number of the next
+// work of the line.
+pub const H: i32 = 14;
+
+pub const LINE: i32 = 15;
+
+pub const BASE: i32 = 16;
+
+pub const NEXT: i32 = 17;
+
+pub const IRQ_AT: i32 = 18;
+
+pub const STAGE: i32 = 19;
+
+pub const FRAMES: i32 = 20;
+
+pub const FIELD: i32 = 21;
+
+// 1 on the console of 50 pictures a second.
+pub const SLOW: i32 = 22;
+
+pub const SIZE: i32 = 23;
+
+pub const FORM: i32 = 24;
+
+// The buttons, and the bits that a program reads one at a time.
+pub const KEYS: i32 = 25;
+
+pub const SHIFT: i32 = 26;
+
+pub const STROBE: i32 = 27;
+
+// The registers from 4200.
+pub const ENABLES: i32 = 28;
+
+pub const H_TIME: i32 = 29;
+
+pub const V_TIME: i32 = 30;
+
+pub const FACTOR: i32 = 31;
+
+pub const DIVIDEND: i32 = 32;
+
+pub const QUOTIENT: i32 = 33;
+
+pub const PRODUCT: i32 = 34;
+
+pub const NMI_FLAG: i32 = 35;
+
+pub const IRQ_FLAG: i32 = 36;
+
+pub const PADS: i32 = 37;
+
+// The address of the port of the memory of the console.
+pub const WORK_AT: i32 = 38;
+
+// The channels that copy at the end of each line, those that ended in
+// this picture, and those that copy in the next line.
+pub const LINE_COPIES: i32 = 39;
+
+pub const LINE_ENDED: i32 = 40;
+
+pub const LINE_DUE: i32 = 41;
+
+pub const RAM_DIRTY: i32 = 42;
+
+pub const RAM_BYTES: i32 = 43;
+
+pub const ROM_BYTES: i32 = 44;
+
+pub const MAPPING: i32 = 45;
+
+pub const OUT_PORT: i32 = 46;
+
+// The registers of the display that are wider than a byte.
+pub const H_SCROLL: i32 = 48;
+
+pub const V_SCROLL: i32 = 52;
+
+pub const TURN: i32 = 56;
+
+pub const TURN_H: i32 = 62;
+
+pub const TURN_V: i32 = 63;
+
+pub const V_ADDRESS: i32 = 64;
+
+pub const V_HELD: i32 = 65;
+
+pub const O_ADDRESS: i32 = 66;
+
+pub const O_HELD: i32 = 67;
+
+pub const C_ADDRESS: i32 = 68;
+
+pub const C_HELD: i32 = 69;
+
+pub const LAST_1: i32 = 70;
+
+pub const LAST_2: i32 = 71;
+
+pub const TURN_LAST: i32 = 72;
+
+pub const FIXED: i32 = 73;
+
+pub const H_LATCH: i32 = 74;
+
+pub const V_LATCH: i32 = 75;
+
+pub const LATCHED: i32 = 76;
+
+pub const HIGH_READ: i32 = 77;
+
+pub const OBJECT_FLAGS: i32 = 78;
+
+pub const PRODUCT_7: i32 = 79;
+
+// The lines that a square of the mosaic effect still has, and its first
+// line, for each background.
+pub const SQUARE_LEFT: i32 = 80;
+
+pub const SQUARE_LINE: i32 = 84;
+
+// The sound processor. LEFT is the ticks that it can still do, and AT the
+// time of the last work.
+pub const SA: i32 = 96;
+
+pub const SX: i32 = 97;
+
+pub const SY: i32 = 98;
+
+pub const SS: i32 = 99;
+
+pub const SPC: i32 = 100;
+
+pub const SP: i32 = 101;
+
+pub const S_LEFT: i32 = 102;
+
+pub const S_PART: i32 = 103;
+
+pub const S_AT: i32 = 104;
+
+pub const S_BOOT: i32 = 105;
+
+pub const S_CONTROL: i32 = 106;
+
+pub const S_PICK: i32 = 107;
+
+pub const S_STOPPED: i32 = 108;
+
+// The bytes that the main processor wrote, and those that it can read.
+pub const S_IN: i32 = 112;
+
+pub const S_OUT: i32 = 116;
+
+// The three timers: the ticks, the count and the 4 bits to read.
+pub const S_TICKS: i32 = 120;
+
+pub const S_COUNT: i32 = 123;
+
+pub const S_READ: i32 = 126;
+
+// The words of the sound chip.
+pub const VOICES: i32 = 160;
+
+pub const MIXER: i32 = 384;
+
+// The byte offsets of the parts of the block. SPREAD has a word for each
+// byte of a tile: the bit of each pixel in its own 4 bits. READS and
+// WRITES have the offset of each page of 8 KB, or 0 for a page with
+// registers, and SPEEDS the ticks of an access.
+pub const COPIES: i32 = 0x0800;
+
+pub const REGS: i32 = 0x0880;
+
+pub const SOUND_REGS: i32 = 0x0900;
+
+pub const OAM: i32 = 0x0A00;
+
+pub const MASK: i32 = 0x0D00;
+
+pub const MASK_2: i32 = 0x0E00;
+
+pub const CGRAM: i32 = 0x1000;
+
+pub const SPREAD: i32 = 0x1400;
+
+pub const ROW: i32 = 0x1800;
+
+pub const OBJECTS: i32 = 0x2400;
+
+pub const MAIN: i32 = 0x3000;
+
+pub const SUB: i32 = 0x3800;
+
+pub const READS: i32 = 0x4000;
+
+pub const WRITES: i32 = 0x6000;
+
+pub const SPEEDS: i32 = 0x8000;
+
+pub const CURVE: i32 = 0x8800;
+
+pub const SOUND: i32 = 0x9000;
+
+pub const BACK: i32 = 0x11000;
+
+pub const FRONT: i32 = 0x2F000;
+
+pub const VRAM: i32 = 0x4D000;
+
+pub const SOUND_RAM: i32 = 0x5D000;
+
+pub const WORK: i32 = 0x6D000;
+
+pub const SAVE: i32 = 0x8D000;
+
+pub const SAVE_BYTES: i32 = 0x20000;
+
+pub const ROM: i32 = 0xAD000;

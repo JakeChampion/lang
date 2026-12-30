@@ -840,7 +840,7 @@ construction operand (retained, or moved at the argument's last use), a
 borrowed parameter as a read, and a reference result as a fresh unit of the
 caller's own. A discarded call result is released at the call.
 
-A value-position block is not a call at all. `parser.is_value_block` names the
+A value-position block is not a call at all. `ast.is_value_block` names the
 zero-argument call of a zero-parameter lambda the parser desugars an
 if-expression, a match-expression, a comprehension or a `{ … }` body to, and
 this boundary INLINES it the way every backend does. The if-expression shape is

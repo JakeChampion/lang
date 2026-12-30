@@ -156,7 +156,7 @@ function bare(keys: string, more: string[]): string[] {
 // "1" for each pixel of `points` that is black, and "0" for each other
 // one. The page has the content `content`, the objects `extra` from
 // object 5, and the fonts `known`.
-function black(content: string, extra: string[], own known: render.Fonts, points: [(i32, i32)]): string {
+function black(content: string, extra: string[], own known: render.Known, points: [(i32, i32)]): string {
   let Ok(d) = read.open(file_of(BOX, F1, content, extra).bytes()) else {
     return "no file";
   };
@@ -180,8 +180,8 @@ const HELVETICA: string = "/BaseFont /Helvetica";
 
 // The fonts with `program` as the substitute font for a font with no
 // serifs.
-function sans(program: truetype.Font): render.Fonts {
-  return render.fonts().with_substitute(font.Sans, false, false, program);
+function sans(program: truetype.Font): render.Known {
+  return render.known().with_substitute(font.Sans, false, false, program);
 }
 
 // A font with no font program has the glyphs of a substitute font. The
@@ -197,7 +197,7 @@ function test_substitute(): test.TestOutcome {
   let win = font_of("text of a font with a Unicode map");
   let damaged = [win[0], win[1], "<< /Length 9 /Filter /ASCIIHexDecode >>\nstream\n00010000>\nendstream"];
   return all_of([
-    test.assert_eq(black(show, bare(HELVETICA, []), render.fonts(), TWO), "00"),
+    test.assert_eq(black(show, bare(HELVETICA, []), render.known(), TWO), "00"),
     test.assert_eq(black(show, bare(HELVETICA, []), sans(program), TWO), "10"),
     // The substitute font has no glyph "J". The width of "J" in
     // Helvetica still moves the text by 10 units.
@@ -241,7 +241,7 @@ function test_substitute_composite(): test.TestOutcome {
   let show = "BT /F2 20 Tf 1 2 Td <0005> Tj ET";
   let across = [(3, 8), (8, 8)];
   return all_of([
-    test.assert_eq(black(show, bare_composite(identity, "/DW 500", mapped), render.fonts(), TWO), "00"),
+    test.assert_eq(black(show, bare_composite(identity, "/DW 500", mapped), render.known(), TWO), "00"),
     test.assert_eq(black(show, bare_composite(identity, "/DW 500", mapped), sans(program), TWO), "10"),
     // The code 6 has no text, and the text of the code 7 is two
     // characters. The width of each still moves the text by 10 units.
@@ -279,7 +279,7 @@ function test_substitute_shape(): test.TestOutcome {
     test.assert_eq(black(show, wide, sans(program), across), "11"),
     test.assert_eq(black(show, bare(HELVETICA, []), sans(program), top), "10"),
     test.assert_eq(black(show, bare("/BaseFont /Helvetica-Oblique", []), sans(program), top), "01"),
-    test.assert_eq(black(show, bare("/BaseFont /Helvetica-Oblique", []), render.fonts().with_substitute(font.Sans, false, true, program), top), "10"),
+    test.assert_eq(black(show, bare("/BaseFont /Helvetica-Oblique", []), render.known().with_substitute(font.Sans, false, true, program), top), "10"),
   ]);
 }
 
@@ -287,24 +287,24 @@ const SHOW: string = "BT /F2 20 Tf 1 2 Td (C) Tj ET";
 
 // Whether the glyph "C" of the font with the keys `keys` has ink, with
 // the fonts `known`.
-function shown(keys: string, own known: render.Fonts): string {
+function shown(keys: string, own known: render.Known): string {
   return black(SHOW, bare(keys, []), known, [(5, 8)]);
 }
 
 // Substitute fonts of two families: `empty` with no serifs, and `full`
 // with fixed widths.
-function families(empty: truetype.Font, full: truetype.Font): render.Fonts {
-  return render.fonts().with_substitute(font.Sans, false, false, empty).with_substitute(font.Mono, false, false, full);
+function families(empty: truetype.Font, full: truetype.Font): render.Known {
+  return render.known().with_substitute(font.Sans, false, false, empty).with_substitute(font.Mono, false, false, full);
 }
 
 // Two substitute fonts with serifs: `empty`, and `full` that is bold.
-function weights(empty: truetype.Font, full: truetype.Font): render.Fonts {
-  return render.fonts().with_substitute(font.Serif, false, false, empty).with_substitute(font.Serif, true, false, full);
+function weights(empty: truetype.Font, full: truetype.Font): render.Known {
+  return render.known().with_substitute(font.Serif, false, false, empty).with_substitute(font.Serif, true, false, full);
 }
 
 // Two substitute fonts with serifs: `full` that is italic, and `empty`.
-function slants(empty: truetype.Font, full: truetype.Font): render.Fonts {
-  return render.fonts().with_substitute(font.Serif, false, true, full).with_substitute(font.Serif, false, false, empty);
+function slants(empty: truetype.Font, full: truetype.Font): render.Known {
+  return render.known().with_substitute(font.Serif, false, true, full).with_substitute(font.Serif, false, false, empty);
 }
 
 // The module uses the substitute font with the family of a font, then
@@ -321,7 +321,7 @@ function test_substitute_choice(): test.TestOutcome {
     shown(HELVETICA, families(empty, full)) + shown("/BaseFont /Courier", families(empty, full)) + shown("/BaseFont /CourierNew,Bold", families(empty, full)),
     // No substitute font has serifs: the first one that fits best.
     shown("/BaseFont /Times-Roman", families(empty, full)),
-    shown("/BaseFont /Times-Roman", render.fonts().with_substitute(font.Mono, false, false, full)),
+    shown("/BaseFont /Times-Roman", render.known().with_substitute(font.Mono, false, false, full)),
     shown("/BaseFont /Times-Roman", weights(empty, full)) + shown("/BaseFont /Times-Bold", weights(empty, full)) + shown("/BaseFont /Times-BoldItalic", weights(empty, full)),
     shown("/BaseFont /Times-Roman", slants(empty, full)) + shown("/BaseFont /Times-Italic", slants(empty, full)) + shown("/BaseFont /Times-BoldItalic", slants(empty, full)),
     // The flags of the font descriptor: a font with serifs.
@@ -373,7 +373,7 @@ function test_text_known(): test.TestOutcome {
   let Some(p) = d.page(0) else {
     return test.fail("the file has no page");
   };
-  let Ok((first, known)) = render.page_with(d, p, 1.0, render.fonts()) else {
+  let Ok((first, known)) = render.page_with(d, p, 1.0, render.known()) else {
     return test.fail("the page has no picture");
   };
   let count = known.numbers.len();
@@ -404,7 +404,7 @@ function test_text_unmade(): test.TestOutcome {
   };
   let (stopped, same) = (0, 0);
   for step in 0..140 {
-    let Some((known, _)) = fonts_after(file, 6800 + 5 * step, render.fonts()) else {
+    let Some((known, _)) = fonts_after(file, 6800 + 5 * step, render.known()) else {
       continue;
     };
     stopped += 1;
@@ -936,7 +936,7 @@ function zigzag(n: i32): string {
 
 // The fonts after the first page of the file `file`, and whether the
 // page reached its last fill. `limit` is the limit of the document.
-function fonts_after(file: string, limit: i32, own known: render.Fonts): Option[(render.Fonts, bool)] {
+function fonts_after(file: string, limit: i32, own known: render.Known): Option[(render.Known, bool)] {
   let Ok(d) = read.open_with(file.bytes(), read.Options { ...read.options(), limit: limit }) else {
     return None;
   };
@@ -957,7 +957,7 @@ function test_type3_unread(): test.TestOutcome {
   let stencil = "1000 0 0 0 800 800 d1 800 0 0 800 0 0 cm BI /IM true /W 128 /H 128 /BPC 1 /F /AHx ID " + "0".repeat(4096) + "> EI";
   let content = "BT /F1 10 Tf 1 2 Td (" + "A".repeat(2000) + ") Tj ET 0 0 1 rg 0 0 16 16 re f";
   let file = file_of(BOX, F1, content, type3_at(5, PROCS, stencil, SQUARE));
-  let Some((known, first)) = fonts_after(file, 30000, render.fonts()) else {
+  let Some((known, first)) = fonts_after(file, 30000, render.known()) else {
     return test.fail("the page has no picture");
   };
   let Some((_, second)) = fonts_after(file, 100000, known) else {
@@ -977,7 +977,7 @@ function test_type3_known(): test.TestOutcome {
   let Some(p) = d.page(0) else {
     return test.fail("the file has no page");
   };
-  let Ok((first, known)) = render.page_with(d, p, 1.0, render.fonts()) else {
+  let Ok((first, known)) = render.page_with(d, p, 1.0, render.known()) else {
     return test.fail("the page has no picture");
   };
   let Ok((second, after)) = render.page_with(d, p, 1.0, known) else {

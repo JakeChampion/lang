@@ -1,6 +1,5 @@
 import "./ast";
 import "./astwalk";
-import "./parser";
 import "./astbuild";
 import "./util";
 import "./checker";
@@ -312,7 +311,7 @@ function cover_node(e: ast.Expr, c: Ctx): ast.Expr {
       return ast.binary(b.op, and(and(ev, b.left), tk), b.right, b.line, b.col, b.ty);
     },
     ast.ExprLambda(lm) => {
-      if (lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == parser.ORIGIN_IF_EXPR) {
+      if (lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_IF_EXPR) {
         return cover_value_lambda(lm, c);
       }
       return ast.ExprLambda(ast.ExprLambda { ...lm, body: cover_stmts(lm.body, c, false) });

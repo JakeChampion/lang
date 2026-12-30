@@ -1156,3 +1156,87 @@ pub function payload_binder(pv: PatVariant, i: i32): string {
 pub function is_record_pattern(pv: PatVariant): bool {
   return pv.record_syntax;
 }
+
+pub const ORIGIN_ASSERT: string = "assert";
+
+pub const ORIGIN_TODO: string = "todo";
+
+pub const ORIGIN_MATCH_EXPR: string = "match_expr";
+
+pub const ORIGIN_PATTERN_PROBE: string = "pattern_probe";
+
+pub const ORIGIN_IF_EXPR: string = "if_expr";
+
+pub const ORIGIN_IF_DEAD_THEN: string = "if_expr_dead_then";
+
+pub const ORIGIN_IF_DEAD_ELSE: string = "if_expr_dead_else";
+
+pub const ORIGIN_IF_DEAD_BOTH: string = "if_expr_dead_both";
+
+pub const ORIGIN_ARR_COMP: string = "arr_comp";
+
+pub const ORIGIN_MAP_COMP: string = "map_comp";
+
+pub const ORIGIN_IIFE_SCOPED: string = "iife_scoped";
+
+pub const ORIGIN_USE: string = "use";
+
+pub function is_value_block(c: ExprCall): bool {
+  if (c.args.len() != 0) {
+    return false;
+  }
+  match (c.callee) {
+    ExprLambda(l) => {
+      if (l.params.len() != 0) {
+        return false;
+      }
+      return is_value_block_origin(l.origin);
+    },
+    _ => {
+      return false;
+    }
+  }
+}
+
+pub function is_value_block_origin(origin: string): bool {
+  if (origin == ORIGIN_BLOCK) {
+    return true;
+  }
+  if (origin == ORIGIN_MATCH_EXPR) {
+    return true;
+  }
+  if (origin == ORIGIN_IF_EXPR) {
+    return true;
+  }
+  if (origin == ORIGIN_ARR_COMP) {
+    return true;
+  }
+  if (origin == ORIGIN_MAP_COMP) {
+    return true;
+  }
+  return false;
+}
+
+pub function dl_vb_rebuild(c: ExprCall, body: Stmt[]): Expr {
+  match (c.callee) {
+    ExprLambda(l) => {
+      let lam: Expr = ExprLambda(ExprLambda { ...l, body: body });
+      return ExprCall(ExprCall { callee: lam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
+    },
+    _ => {
+      return ExprCall(ExprCall { callee: c.callee, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
+    }
+  }
+}
+
+pub function vb_body(c: ExprCall): Stmt[] {
+  match (c.callee) {
+    ExprLambda(l) => {
+      return l.body;
+    },
+    _ => {
+      let none: Stmt[] = [];
+      return none;
+    }
+  }
+}

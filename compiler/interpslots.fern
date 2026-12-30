@@ -1,7 +1,6 @@
 import "./ast";
 import "./astwalk";
 import "./interpheap";
-import "./parser";
 import "./util";
 
 // The `slot` of an identifier that this pass visited has SEEN. LAST is on at
@@ -122,7 +121,7 @@ function stmt_binds(st: ast.Stmt): bool {
 }
 
 pub function is_value_block_lambda(lm: ast.ExprLambda): bool {
-  return lm.params.len() == 0 && parser.is_value_block_origin(lm.origin);
+  return lm.params.len() == 0 && ast.is_value_block_origin(lm.origin);
 }
 
 // The names of a destructuring pattern, in the order in which the interpreter

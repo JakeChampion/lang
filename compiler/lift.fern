@@ -153,7 +153,7 @@ function lift_call_arg(e: ast.Expr, acc: LiftAcc): LiftExpr {
 }
 
 function lift_call_callee(c: ast.ExprCall, acc: LiftAcc): LiftExpr {
-  if (parser.is_value_block(c)) {
+  if (ast.is_value_block(c)) {
     match (c.callee) {
       ast.ExprLambda(lam) => {
         return lift_lambda_body_only(lam, acc);
@@ -217,7 +217,7 @@ function lift_expr_walk(e: ast.Expr, acc: LiftAcc): LiftExpr {
     ast.ExprCall(c) => {
       let a = acc;
       if let ast.ExprLambda(clam) = c.callee {
-        if (!parser.is_value_block_origin(clam.origin) && !irtables.lambda_has_no_captures(clam)) {
+        if (!ast.is_value_block_origin(clam.origin) && !irtables.lambda_has_no_captures(clam)) {
           let hoisted = lift_capturing_iife(c, clam, a);
           if (hoisted.acc.counter > a.counter) {
             return hoisted;
@@ -3878,7 +3878,7 @@ pub function box_recursive_captures(fd: ast.FuncDecl): ast.FuncDecl {
   let outer = box_mutated_scalar_captures(lexical.resolve_func(fd).func);
   function nested(e: ast.Expr): ast.Expr {
     if let ast.ExprLambda(lam) = e {
-      if (!parser.is_value_block_origin(lam.origin) && localfuncs.has_recursive_local(lam.body)) {
+      if (!ast.is_value_block_origin(lam.origin) && localfuncs.has_recursive_local(lam.body)) {
         let frame = ast.FuncDecl { ...fd, params: lam.params, body: lam.body, line: lam.line, col: lam.col };
         return ast.ExprLambda(ast.ExprLambda { ...lam, body: box_mutated_scalar_captures(frame).body });
       }
@@ -4074,7 +4074,7 @@ function box_nested_lambdas(e: ast.Expr, acc: ast.ExprLambda[]): ast.ExprLambda[
   let out = acc;
   match (e) {
     ast.ExprLambda(l) => {
-      if (parser.is_value_block_origin(l.origin)) {
+      if (ast.is_value_block_origin(l.origin)) {
         return box_nested_lambdas_stmts(l.body, out);
       }
       return out.append(l);

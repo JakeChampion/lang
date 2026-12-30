@@ -14,7 +14,7 @@ The module follows the content from its start to its end. A paint operation chan
 
 A *blend mode* is a function that gives a colour from the colour of a paint and the colour below it. A paint with a blend mode goes into a *layer* first: a second picture with no paint. The layer then goes over the page with the function of the mode. A *transparency group* is a form that paints as one object, and it also uses a layer. A *soft mask* makes each paint more or less transparent at each pixel, and its values come from a group that paints in a layer.
 
-`page_with(d, p, scale, known)` also gives the fonts that the module read, with the masks of the glyphs that it painted. A caller gives them back for the next page. The module then does not read a font again, and it does not fill the outline of a glyph again.
+`page_with(d, p, scale, known)` also gives what the module knows of the document: the fonts that it read, the masks of the glyphs that it painted, and the samples of the images that it read. A caller gives that back for the next page of the same document. The module then does not read a font or an image again, and it does not fill the outline of a glyph again.
 
 Many files do not have the font programs of their fonts: the reader of the file has fonts for them. `with_substitute` gives the module a *substitute font* for such fonts. A caller gives the substitute fonts before the first page, because a font that the module read before keeps its glyphs.
 
@@ -121,6 +121,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with the filter `JPXDecode`. A JPEG file with damage also paints nothing.
 - Data that stops before the end of an image has samples of 0 after its end.
 - An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. A JPEG image uses the budget for the samples of its file, and its keys can give a different size. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
+- `Known` keeps the samples of the images that the module read: 64 images and 67108864 bytes at most, and `with_image_limit` gives a different count of bytes. The oldest images go first. A later paint of such an image does not read it again. That paint uses the budget of the first read, so a page has the same picture with the image and without it.
 - The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading along an axis uses 8 times the cost of its mask, and each other shading uses 16 times that cost. A shading with a `BBox` uses 2 times its count. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The read of a mesh also uses 1 for each number that the module keeps. The paint of a mesh also uses 8 for each triangle. The box of a triangle is its part of the rectangle of the mask. The paint uses 4 for each row of the box, and 1 for each pixel of the box. A patch uses 1 for each corner of its grid, and it uses the work of the triangles of the grid. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
 - A *scope* is the content of a page or of a form. A scope keeps the last 16 shadings that its content named, each with its ramp. A shading that the scope keeps uses 1 of the budget for its read. It has a new ramp only for a different count of colours.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
@@ -1239,23 +1240,25 @@ function (p: Program) path(g: i32): vector.Path {
 // bytes of the `CIDToGIDMap` stream of a composite font.
 struct Face { font: font.Font, program: Program, glyphs: i32[], map: u8[] }
 
-// The fonts of a document that the module read: the object number of
+// What the module knows of a document from the pages before. `numbers`
+// and `faces` have the fonts that the module read: the object number of
 // each, and the font. The first font is for text with no font. `strikes`
 // has the masks of the glyphs of the fonts, and `turn` is the count of
 // the strikes that took the place of a strike. `substitutes` has the
-// substitute fonts of the caller.
-pub struct Fonts { numbers: i32[], faces: Face[], strikes: Strike[], turn: i32, substitutes: Substitute[] }
+// substitute fonts of the caller. `images` has the samples of the images
+// that the module read.
+pub struct Known { numbers: i32[], faces: Face[], strikes: Strike[], turn: i32, substitutes: Substitute[], images: Images }
 
-// The fonts of no document, with no substitute font.
-pub function fonts(): Fonts {
-  return Fonts { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0, substitutes: [] };
+// What the module knows of no document, with no substitute font.
+pub function known(): Known {
+  return Known { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0, substitutes: [], images: Images { seen: [], most: IMAGE_BYTES } };
 }
 
-// `f` with the substitute font `program` for the fonts of the family
+// `k` with the substitute font `program` for the fonts of the family
 // `family`. `bold` and `italic` tell the look of `program`.
-pub function (own f: Fonts) with_substitute(family: font.Family, bold: bool, italic: bool, program: truetype.Font): Fonts {
+pub function (own k: Known) with_substitute(family: font.Family, bold: bool, italic: bool, program: truetype.Font): Known {
   let look = font.Look { family: family, bold: bold, italic: italic };
-  return Fonts { ...f, substitutes: f.substitutes.append(Substitute { look: look, font: program }) };
+  return Known { ...k, substitutes: k.substitutes.append(Substitute { look: look, font: program }) };
 }
 
 // The font `f` with no font program. Its text paints nothing.
@@ -1784,19 +1787,19 @@ function strike_at(strikes: [Strike], face: i32, a: f64, d: f64): i32 {
 // index of that place. The strike takes the place of the strike at `k`
 // that has its font and its scales. For `k` below 0, it is a new strike,
 // or it takes the place of the oldest strike.
-function lent_strike(own known: Fonts, k: i32, fresh: Strike): (Strike, Fonts, i32) {
-  let Fonts { numbers, faces, strikes, turn, substitutes } = known;
+function lent_strike(own known: Known, k: i32, fresh: Strike): (Strike, Known, i32) {
+  let Known { numbers, faces, strikes, turn, substitutes, images } = known;
   let none = strike(fresh.face, fresh.a, fresh.d);
   if (k >= 0) {
     let found = strikes[k];
-    return (found, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, none), turn: turn, substitutes: substitutes }, k);
+    return (found, Known { numbers: numbers, faces: faces, strikes: strikes.with(k, none), turn: turn, substitutes: substitutes, images: images }, k);
   }
   if (strikes.len() < STRIKES) {
     let at = strikes.len();
-    return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn, substitutes: substitutes }, at);
+    return (fresh, Known { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn, substitutes: substitutes, images: images }, at);
   }
   let at = turn % STRIKES;
-  return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1, substitutes: substitutes }, at);
+  return (fresh, Known { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1, substitutes: substitutes, images: images }, at);
 }
 
 // The mask of the glyph `g` of `p` in a strike with the scales `a` and
@@ -1925,7 +1928,7 @@ struct Run {
   // The glyphs of a text object that go into the clip at its end. Their
   // points are pixels.
   letters: vector.Path,
-  known: Fonts,
+  known: Known,
   // The state of the optional content of the document.
   layers: read.Layers,
   // The rectangle of the paint in the pixels, and a spare layer.
@@ -2440,7 +2443,7 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
   };
   let (face, left) = face_of(d, dict, r.known.substitutes, r.budget - search - cost);
   let slot = r.known.faces.len();
-  return (Run { ...r, known: Fonts { ...r.known, numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
+  return (Run { ...r, known: Known { ...r.known, numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
 }
 
 // `r` with the text state `style`.
@@ -2647,8 +2650,8 @@ function (own r: Run) lent(k: i32, fresh: Strike): (u8[], Strike, Run, i32) {
 // its strikes.
 function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32, mark: Mark): Run {
   let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
-  let Fonts { numbers, faces, strikes, turn, substitutes } = known;
-  let rest = Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn, substitutes: substitutes };
+  let Known { numbers, faces, strikes, turn, substitutes, images } = known;
+  let rest = Known { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn, substitutes: substitutes, images: images };
   return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer.with_mark(mark) };
 }
 
@@ -2780,6 +2783,8 @@ function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
 ### Images
 
 An image is a rectangle of *samples*. The dictionary of the image gives the count of its columns and of its rows, the bits of each number, and the colour space. The module reads the samples into bytes: one byte for each sample of a gray image, and three bytes for each sample of each other image. It also keeps one byte of alpha for each sample when the image has a mask.
+
+The module keeps the samples of the images that it read in `Known`, with the object number of each. A page that paints one image many times reads it one time. A reader gives `Known` back for each section of a page. Each section then has the samples that the first one read.
 
 The content paints an image in the unit square of the user space. The first row of the samples is at the top of the square. For each pixel of the square, the module finds the sample at the middle of the pixel. When the image has many more samples than the square has pixels, the module first makes a smaller image: each sample of the smaller image is the mean of a block of samples. It then takes the mean of four places in each pixel when the smaller image still has more samples than pixels.
 
@@ -3414,6 +3419,103 @@ function masked_image(d: read.Document, number: i32, dict: pdf.Object, budget: i
   return (both, spent + fourth);
 }
 
+// The most bytes of the samples of the images that the module keeps,
+// when the caller gives no other limit.
+const IMAGE_BYTES: i64 = 67108864i64;
+
+// The most images that the module keeps.
+const IMAGES: i32 = 64;
+
+// An image that the module read: the object number of its stream, its
+// samples with the alpha of its mask, and the cost of its read.
+struct Seen { number: i32, samples: Samples, cost: i64 }
+
+// The images of a document that the module keeps, from the oldest.
+// `most` is the most bytes of their samples.
+struct Images { seen: Seen[], most: i64 }
+
+// The count of the bytes of `s`.
+function (s: Samples) bytes(): i64 {
+  return s.data.len() as i64 + s.alpha.len() as i64;
+}
+
+// The count of the bytes of the samples of `all`.
+function (all: Images) bytes(): i64 {
+  let n = 0i64;
+  for image in all.seen {
+    n += image.samples.bytes();
+  }
+  return n;
+}
+
+// The index in `all` of the image stream `number`, or -1.
+function (all: Images) find(number: i32): i32 {
+  for k in 0..all.seen.len() {
+    if (all.seen[k].number == number) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// `all` with `IMAGES` images and the bytes of its limit at most. The
+// oldest images go first.
+function (all: Images) trimmed(): Images {
+  let first = (all.seen.len() - IMAGES).max(0);
+  let total = all.bytes();
+  for k in 0..first {
+    total -= all.seen[k].samples.bytes();
+  }
+  while (first < all.seen.len() && total > all.most) {
+    total -= all.seen[first].samples.bytes();
+    first += 1;
+  }
+  let seen: Seen[] = [];
+  for k in first..all.seen.len() {
+    seen = seen.append(all.seen[k]);
+  }
+  return Images { seen: seen, most: all.most };
+}
+
+// `all` with the samples `s` of the image stream `number`, whose read
+// had the cost `cost`. An image with more bytes than the limit is not
+// kept.
+function (all: Images) with_image(number: i32, s: Samples, cost: i64): Images {
+  if (s.bytes() > all.most) {
+    return all;
+  }
+  return Images { seen: all.seen.append(Seen { number: number, samples: s, cost: cost }), most: all.most }.trimmed();
+}
+
+// The count of the bytes of the samples of the images that `k` keeps.
+pub function (k: Known) image_bytes(): i64 {
+  return k.images.bytes();
+}
+
+// `k` with `most` bytes at most for the samples of the images that it
+// keeps. `k` then keeps no image for a `most` of 0.
+pub function (own k: Known) with_image_limit(most: i64): Known {
+  let seen = k.images.seen;
+  return Known { ...k, images: Images { seen: seen, most: most.max(0i64) }.trimmed() };
+}
+
+// The samples of the image stream `number` with its mask, and the cost
+// of the read, as `masked_image` gives them. An image of `all` has the
+// samples and the cost of its first read, and no second read. The last
+// result tells that the image is new and that `all` can keep it.
+function seen_image(all: Images, d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64, bool) {
+  let at = all.find(number);
+  if (at < 0) {
+    let (s, cost) = masked_image(d, number, dict, budget);
+    return (s, cost, s.width != 0 && cost <= budget);
+  }
+  let found = all.seen[at];
+  if (found.cost > budget) {
+    return (no_samples(), budget + 1i64, false);
+  }
+  return (found.samples, found.cost, false);
+}
+
 // `sums` plus the row of `plane` that starts at the byte `row`. The row
 // has `w` samples of `n` bytes, and each `kx` samples add to one sum for
 // each of the `n` bytes.
@@ -3716,15 +3818,28 @@ function (own r: Run) with_inline(d: read.Document, op: read.Operation): Run {
   return spent.imaged(s);
 }
 
+// `r` with the samples `s` of the image stream `number` in what it knows.
+// The read of the image had the cost `cost`.
+function (own r: Run) keeping(number: i32, s: Samples, cost: i64): Run {
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
+  let Known { numbers, faces, strikes, turn, substitutes, images } = known;
+  let rest = Known { numbers: numbers, faces: faces, strikes: strikes, turn: turn, substitutes: substitutes, images: images.with_image(number, s, cost) };
+  return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer };
+}
+
 // `r` after a paint of the image stream `number` with the dictionary
 // `dict`.
 function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object): Run {
-  let (s, cost) = masked_image(d, number, dict, r.budget);
+  let (s, cost, fresh) = seen_image(r.known.images, d, number, dict, r.budget);
   let spent = Run { ...r, budget: r.budget - cost };
   if (s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0) {
     return spent;
   }
-  return spent.imaged(s);
+  if (!fresh) {
+    return spent.imaged(s);
+  }
+  let kept = spent.keeping(number, s, cost);
+  return kept.imaged(s);
 }
 ```
 
@@ -5335,7 +5450,7 @@ function finished(own p: u8[], lay: Lay): u8[] {
 
 // The pixels of the tile of `c` that the run `r` paints, with the budget
 // and the fonts of `r` after the paint. The picture of `r` has no paint.
-function tile_pixels(d: read.Document, c: Cell, lay: Lay, content: [u8], own r: Run): (u8[], i64, Fonts) {
+function tile_pixels(d: read.Document, c: Cell, lay: Lay, content: [u8], own r: Run): (u8[], i64, Known) {
   let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget, text: _, line: _, letters: _, known, layers: _, layer: _ } = r.with_cells(d, c, lay, content);
   let pixels = if (c.colours) { out } else { stenciled(out) };
   return (finished(pixels, lay), budget, known);
@@ -6010,7 +6125,7 @@ function (own r: Run) with_shapes(d: read.Document, face: i32, items: [pdf.Objec
   }
   let program = Drawn(Procedures { procs: procs, kinds: kinds, outlines: outlines, contents: contents, matrix: matrix, resources: resources });
   let faces = r.known.faces.with(face, Face { ...c, program: program });
-  return Run { ...r, budget: budget, known: Fonts { ...r.known, faces: faces } };
+  return Run { ...r, budget: budget, known: Known { ...r.known, faces: faces } };
 }
 
 // Whether one of the forms `forms` is a glyph procedure of `procs`.
@@ -6895,13 +7010,13 @@ function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Mat
 // The picture of the page `p` of `d`, with `scale` pixels for each unit
 // of the page.
 pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, read.ReadError] {
-  let (picture, _) = page_with(d, p, scale, fonts())?;
+  let (picture, _) = page_with(d, p, scale, known())?;
   return Ok(picture);
 }
 
 // As `page`, with the fonts `known` that the module read before. Also the
 // fonts after the page.
-pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
+pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Known): Result[(Picture, Known), read.ReadError] {
   let Some(view) = view_of(p, scale) else {
     return Err(no_size());
   };
@@ -6914,13 +7029,13 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fo
 // The rectangle `at` of the picture of the page `p` of `d` at the scale
 // `scale`. `extent_of` gives the size of the whole picture.
 pub function section(d: read.Document, p: read.Page, scale: f64, at: Section): Result[Picture, read.ReadError] {
-  let (picture, _) = section_with(d, p, scale, at, fonts())?;
+  let (picture, _) = section_with(d, p, scale, at, known())?;
   return Ok(picture);
 }
 
 // As `section`, with the fonts `known` that the module read before. Also
 // the fonts after the section.
-pub function section_with(d: read.Document, p: read.Page, scale: f64, at: Section, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
+pub function section_with(d: read.Document, p: read.Page, scale: f64, at: Section, own known: Known): Result[(Picture, Known), read.ReadError] {
   let Some(view) = view_of(p, scale) else {
     return Err(no_size());
   };
@@ -6939,7 +7054,7 @@ function no_size(): read.ReadError {
 
 // The picture of `w` by `h` pixels of the page `p` of `d` through the
 // view `view`, and the fonts after it.
-function page_through(d: read.Document, p: read.Page, view: vector.Matrix, w: i32, h: i32, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
+function page_through(d: read.Document, p: read.Page, view: vector.Matrix, w: i32, h: i32, own known: Known): Result[(Picture, Known), read.ReadError] {
   let content = d.contents(p)?;
   let (scope, cost) = scope_of(d, p.resources, view);
   let start = Run {

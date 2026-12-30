@@ -569,11 +569,11 @@ function print_if_value_branch(body: ast.Stmt[], dead: bool, depth: i32, f: Fmt)
 }
 
 function print_if_value(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
-  if (ifs.origin != parser.ORIGIN_IF_EXPR && ifs.origin != parser.ORIGIN_IF_DEAD_THEN && ifs.origin != parser.ORIGIN_IF_DEAD_ELSE && ifs.origin != parser.ORIGIN_IF_DEAD_BOTH) {
+  if (ifs.origin != ast.ORIGIN_IF_EXPR && ifs.origin != ast.ORIGIN_IF_DEAD_THEN && ifs.origin != ast.ORIGIN_IF_DEAD_ELSE && ifs.origin != ast.ORIGIN_IF_DEAD_BOTH) {
     return ("", f);
   }
-  let then_dead = ifs.origin == parser.ORIGIN_IF_DEAD_THEN || ifs.origin == parser.ORIGIN_IF_DEAD_BOTH;
-  let else_dead = ifs.origin == parser.ORIGIN_IF_DEAD_ELSE || ifs.origin == parser.ORIGIN_IF_DEAD_BOTH;
+  let then_dead = ifs.origin == ast.ORIGIN_IF_DEAD_THEN || ifs.origin == ast.ORIGIN_IF_DEAD_BOTH;
+  let else_dead = ifs.origin == ast.ORIGIN_IF_DEAD_ELSE || ifs.origin == ast.ORIGIN_IF_DEAD_BOTH;
   let (cond, g) = print_expr_c(ifs.cond, prec_lowest(), depth, f);
   let (tv, g1) = print_if_value_branch(ifs.then_body, then_dead, depth, g);
   let (ev, g2) = print_if_value_else(ifs, else_dead, depth, g1);
@@ -609,7 +609,7 @@ function print_expr_iife(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt):
       if (lm.params.len() != 0) {
         return ("", f);
       }
-      if (lm.origin == parser.ORIGIN_IF_EXPR && lm.body.len() == 1) {
+      if (lm.origin == ast.ORIGIN_IF_EXPR && lm.body.len() == 1) {
         if let ast.StmtIf(ifs) = lm.body[0] {
           if (ifs.sugar.lits.len() == 0) {
             let (text, g) = print_if_value(ifs, depth, f);
@@ -1091,7 +1091,7 @@ function value_let_else(e: ast.Expr): ValueLetElse {
   let ast.ExprLambda(lm) = c.callee else {
     return none;
   };
-  if (c.args.len() != 0 || lm.params.len() != 0 || lm.origin != parser.ORIGIN_IF_EXPR || lm.body.len() != 3) {
+  if (c.args.len() != 0 || lm.params.len() != 0 || lm.origin != ast.ORIGIN_IF_EXPR || lm.body.len() != 3) {
     return none;
   }
   let v = value_local_name(lm.body[0], lm.body[2]);
@@ -2411,7 +2411,7 @@ function as_use(e: ast.Expr): Option[UseSugar] {
       return None;
     }
     if let ast.ExprLambda(lm) = c.args[c.args.len() - 1] {
-      if (lm.origin != parser.ORIGIN_USE || lm.params.len() != 1) {
+      if (lm.origin != ast.ORIGIN_USE || lm.params.len() != 1) {
         return None;
       }
       let written: ast.Expr[] = [];
@@ -2941,10 +2941,10 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
           }
         }
       }
-      if (ifs.origin == parser.ORIGIN_ASSERT) {
+      if (ifs.origin == ast.ORIGIN_ASSERT) {
         return print_assert(ifs, depth, f);
       }
-      if (ifs.origin == parser.ORIGIN_TODO) {
+      if (ifs.origin == ast.ORIGIN_TODO) {
         return print_todo(ifs.then_body, depth, f);
       }
       return print_if_chain(ifs, depth, f);

@@ -365,7 +365,7 @@ function call_wants_expected(ac: ast.ExprCall, env: parser.MEnv, funcs: parser.M
     return env.elook(cid.name).len() == 0 && (parser.bg_find(funcs, cid.name) >= 0 || call_args_want_expected(ac, env, funcs));
   }
   if let ast.ExprLambda(block) = ac.callee {
-    return parser.is_value_block(ac) && result_wants_expected(block.body, env, funcs);
+    return ast.is_value_block(ac) && result_wants_expected(block.body, env, funcs);
   }
   if let ast.ExprFieldAccess(fa) = ac.callee {
     if let ast.ExprIdent(m) = fa.obj {
@@ -804,7 +804,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
 // around the block.
 function mono_lambda(lm: ast.ExprLambda, result: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): RExpr {
   let inner = parser.bind_params(env, lm.params);
-  let bodyr = if (parser.is_value_block_origin(lm.origin)) {
+  let bodyr = if (ast.is_value_block_origin(lm.origin)) {
     mono_stmts(typed_value_local(lm.body, result, inner, funcs), inner, funcs, ins, result)
   } else {
     mono_body(lm.body, inner, funcs, ins, result)
@@ -1030,7 +1030,7 @@ function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, fun
           },
           ast.ExprLambda(vb) => {
             let result = written_result(expected);
-            if (parser.is_value_block(c) && result.len() > 0) {
+            if (ast.is_value_block(c) && result.len() > 0) {
               let rl = mono_lambda(vb, result, env, funcs, ins);
               return RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: rl.rexpr }), rins: rl.rins };
             }
@@ -4361,7 +4361,7 @@ function me_ident(id: ast.ExprIdent, expected: string, env: parser.MEnv, enums: 
 
 function me_block_at(c: ast.ExprCall, expected: string, enums: ast.EnumDecl[]): ast.Expr {
   if let ast.ExprLambda(lm) = c.callee {
-    if (parser.is_value_block(c) && me_rewrite_ty(expected, enums) != expected) {
+    if (ast.is_value_block(c) && me_rewrite_ty(expected, enums) != expected) {
       return ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: expected, ret_fn_ret: "", ret_fn_param_types: [] });
     }
   }

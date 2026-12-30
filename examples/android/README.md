@@ -68,8 +68,8 @@ stages. It charges a beam, and it has a pod that it sends away and calls
 back. A boss is at the end of each stage. Its music is Fern code also.
 
 [Fern GB](gb/README.md) is an emulator of the Game Boy, Game Boy Color,
-Game Boy Advance and NES consoles. The processor, the display and the sound
-of each machine are Fern code. It runs a ROM file that the person
+Game Boy Advance, NES and SNES consoles. The processor, the display and the
+sound of each machine are Fern code. It runs a ROM file that the person
 chose with the picker of documents (`document.fern`, which Press uses also).
 
 [Fern Scan](scan/README.md) is a scanner of codes and of documents. It

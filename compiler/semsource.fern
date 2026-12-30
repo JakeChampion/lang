@@ -3679,7 +3679,7 @@ function bound_call(c: ast.ExprCall, bound: i32, s: State, statement: bool): Val
 
 function value_block(e: ast.Expr, c: ast.ExprCall, s: State, expected: typeinfo.Type): Value {
   let ty = block_type(e, c, s, expected);
-  let body = parser.vb_body(c);
+  let body = ast.vb_body(c);
   if (body.len() == 0) {
     return refused(s, "unsupported value block: no statements");
   }
@@ -4053,7 +4053,7 @@ function call(e: ast.Expr, c: ast.ExprCall, s: State, statement: bool, expected:
     }
     return unit_value(done);
   }
-  if (parser.is_value_block(c)) {
+  if (ast.is_value_block(c)) {
     return value_block(e, c, s, expected);
   }
   if let ast.ExprFieldAccess(mfa) = c.callee {
@@ -6007,8 +6007,8 @@ function prefix_loops(xs: Loop[], n: i32): Loop[] {
 
 function discard(e: ast.Expr, s: State): State {
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c) && typeinfo.is_void(block_type(e, c, s, typeinfo.t_void()))) {
-      return stmts(discarded_tail(parser.vb_body(c)), s);
+    if (ast.is_value_block(c) && typeinfo.is_void(block_type(e, c, s, typeinfo.t_void()))) {
+      return stmts(discarded_tail(ast.vb_body(c)), s);
     }
     return call(e, c, s, true, typeinfo.t_void()).s;
   }

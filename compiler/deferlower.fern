@@ -97,7 +97,7 @@ function dl_exprs_have_defer(es: ast.Expr[]): bool {
 function dl_expr_has_defer(e: ast.Expr): bool {
   match (e) {
     ast.ExprCall(c) => {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         match (c.callee) {
           ast.ExprLambda(l) => {
             return dl_stmts_have_defer(l.body);
@@ -200,11 +200,11 @@ struct DeferEdgeExpr { expr: ast.Expr, armed: i32 }
 function dl_edges_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], start: i32, armed0: i32, label: string, own_level: bool): DeferEdgeExpr {
   match (e) {
     ast.ExprCall(c) => {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         match (c.callee) {
           ast.ExprLambda(l) => {
             let vb = dl_expand_loop_edges(l.body, actions, flags, start, armed0, label, own_level);
-            return DeferEdgeExpr { expr: parser.dl_vb_rebuild(c, vb.stmts), armed: vb.armed };
+            return DeferEdgeExpr { expr: ast.dl_vb_rebuild(c, vb.stmts), armed: vb.armed };
           },
           _ => {}
         }
@@ -368,11 +368,11 @@ struct DeferExprAcc { expr: ast.Expr, actions: ast.Stmt[], flags: i32[] }
 function dl_collect_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[]): DeferExprAcc {
   match (e) {
     ast.ExprCall(c) => {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         match (c.callee) {
           ast.ExprLambda(l) => {
             let vb = dl_collect_stmts(l.body, actions, flags);
-            return DeferExprAcc { expr: parser.dl_vb_rebuild(c, vb.stmts), actions: vb.actions, flags: vb.flags };
+            return DeferExprAcc { expr: ast.dl_vb_rebuild(c, vb.stmts), actions: vb.actions, flags: vb.flags };
           },
           _ => {}
         }
@@ -534,7 +534,7 @@ function dl_arm_expr(e: ast.Expr, own acc: i32): i32 {
 
 function dl_arm_descend(e: ast.Expr): bool {
   if let ast.ExprLambda(l) = e {
-    return parser.is_value_block_origin(l.origin);
+    return ast.is_value_block_origin(l.origin);
   }
   return true;
 }
@@ -582,9 +582,9 @@ function dl_vb_value_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], armed
 
 function dl_return_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], armed: i32): ast.Expr {
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       if let ast.ExprLambda(l) = c.callee {
-        return parser.dl_vb_rebuild(c, dl_expand_returns_vb(l.body, actions, flags, armed));
+        return ast.dl_vb_rebuild(c, dl_expand_returns_vb(l.body, actions, flags, armed));
       }
     }
   }
@@ -825,14 +825,14 @@ function dl_ll_expr(e: ast.Expr): ast.Expr {
       return ast.ExprLambda(ast.ExprLambda { ...lm, body: lower_defers_body(lm.body, lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types) });
     },
     ast.ExprCall(c) => {
-      if (parser.is_value_block(c)) {
-        return parser.dl_vb_rebuild(c, dl_lower_lambda_bodies(parser.vb_body(c)));
+      if (ast.is_value_block(c)) {
+        return ast.dl_vb_rebuild(c, dl_lower_lambda_bodies(ast.vb_body(c)));
       }
       if (dl_is_source_iife(c)) {
         match (c.callee) {
           ast.ExprLambda(lm) => {
             if (dl_stmts_have_defer(lm.body)) {
-              let scoped: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, origin: parser.ORIGIN_IIFE_SCOPED, body: lower_defers_body(lm.body, lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types) });
+              let scoped: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, origin: ast.ORIGIN_IIFE_SCOPED, body: lower_defers_body(lm.body, lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types) });
               return ast.ExprCall(ast.ExprCall { ...c, callee: scoped });
             }
           },
@@ -856,7 +856,7 @@ function dl_is_source_iife(c: ast.ExprCall): bool {
       if (lm.params.len() != 0) {
         return false;
       }
-      return !parser.is_value_block_origin(lm.origin);
+      return !ast.is_value_block_origin(lm.origin);
     },
     _ => {
       return false;

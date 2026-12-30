@@ -560,33 +560,9 @@ function parse_struct_destructure(p: Par, struct_name: string, at: string, line:
   return (astbuild.s_destr_at(record_pattern(struct_name, bindings, fields, at, fields_rest), init_expr, line, col), p);
 }
 
-pub const ORIGIN_ASSERT: string = "assert";
-
-pub const ORIGIN_TODO: string = "todo";
-
-pub const ORIGIN_MATCH_EXPR: string = "match_expr";
-
-pub const ORIGIN_PATTERN_PROBE: string = "pattern_probe";
-
-pub const ORIGIN_IF_EXPR: string = "if_expr";
-
-pub const ORIGIN_IF_DEAD_THEN: string = "if_expr_dead_then";
-
-pub const ORIGIN_IF_DEAD_ELSE: string = "if_expr_dead_else";
-
-pub const ORIGIN_IF_DEAD_BOTH: string = "if_expr_dead_both";
-
-pub const ORIGIN_ARR_COMP: string = "arr_comp";
-
-pub const ORIGIN_MAP_COMP: string = "map_comp";
-
-pub const ORIGIN_IIFE_SCOPED: string = "iife_scoped";
-
 pub const DFA_TRYALL: string = "__dfa_tryall";
 
 pub const DFA_TRYERR: string = "__dfa_tryerr";
-
-pub const ORIGIN_USE: string = "use";
 
 pub function with_loop_label(st: ast.Stmt, label: string): ast.Stmt {
   if (label.len() == 0) {
@@ -723,7 +699,7 @@ function maybe_desugar_array_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, use_infer: false, origin: ORIGIN_ARR_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, use_infer: false, origin: ast.ORIGIN_ARR_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
                   return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
@@ -800,7 +776,7 @@ function maybe_desugar_map_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, use_infer: false, origin: ORIGIN_MAP_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, use_infer: false, origin: ast.ORIGIN_MAP_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
                   return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
@@ -1130,7 +1106,7 @@ function defer_action(st: ast.Stmt, p: Par): ast.Stmt {
     return st;
   }
   if let ast.StmtIf(f) = st {
-    if (f.origin == "block" || f.origin == "unsafe" || f.origin == ORIGIN_ASSERT) {
+    if (f.origin == "block" || f.origin == "unsafe" || f.origin == ast.ORIGIN_ASSERT) {
       return st;
     }
   }
@@ -1227,8 +1203,8 @@ function rl_expr(e: ast.Expr, labels: string[]): ast.Expr {
       return ast.ExprLambda(ast.ExprLambda { ...lm, body: resolve_labels_block(lm.body, fresh) });
     },
     ast.ExprCall(c) => {
-      if (is_value_block(c)) {
-        return dl_vb_rebuild(c, resolve_labels_block(vb_body(c), labels));
+      if (ast.is_value_block(c)) {
+        return ast.dl_vb_rebuild(c, resolve_labels_block(ast.vb_body(c), labels));
       }
       return rl_expr_kids(e, labels);
     },
@@ -2786,12 +2762,12 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
       }
       if (x.name == "match") {
         let mc = parse_match_expr(p);
-        let expr = chain_value(mc, ORIGIN_MATCH_EXPR, x.line, x.col);
+        let expr = chain_value(mc, ast.ORIGIN_MATCH_EXPR, x.line, x.col);
         return parse_postfix(mc.par, expr);
       }
       if (x.name == "if") {
         let ic = parse_if_chain(p);
-        let iife = chain_value(ic, ORIGIN_IF_EXPR, x.line, x.col);
+        let iife = chain_value(ic, ast.ORIGIN_IF_EXPR, x.line, x.col);
         return parse_postfix(ic.par, iife);
       }
       if (is_type_keyword(x.name)) {
@@ -3918,7 +3894,7 @@ function stmt_exits(st: ast.Stmt, loops: bool): bool {
 function exiting_if_tail(e: ast.Expr): Option[ast.Stmt] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lam) = c.callee {
-      if (lam.origin != ORIGIN_IF_EXPR || c.args.len() != 0 || lam.body.len() != 1) {
+      if (lam.origin != ast.ORIGIN_IF_EXPR || c.args.len() != 0 || lam.body.len() != 1) {
         return None;
       }
       if let ast.StmtIf(f) = lam.body[0] {
@@ -4294,7 +4270,7 @@ function parse_if_chain(p: Par): IfChain {
     }
     else_body = [nested.stmt];
     if (nested_pattern) {
-      else_body = [astbuild.s_return(value_chain_expr(nested, ORIGIN_IF_EXPR, p.peek_line(), p.peek_col()))];
+      else_body = [astbuild.s_return(value_chain_expr(nested, ast.ORIGIN_IF_EXPR, p.peek_line(), p.peek_col()))];
     }
     p = nested.par;
   } else if (else_written || p.peek_punct() == "{") {
@@ -4306,13 +4282,13 @@ function parse_if_chain(p: Par): IfChain {
     else_body = elseb_body;
     else_dead = elseb_dead;
   }
-  let origin = ORIGIN_IF_EXPR;
+  let origin = ast.ORIGIN_IF_EXPR;
   if (then_dead && else_dead) {
-    origin = ORIGIN_IF_DEAD_BOTH;
+    origin = ast.ORIGIN_IF_DEAD_BOTH;
   } else if (then_dead) {
-    origin = ORIGIN_IF_DEAD_THEN;
+    origin = ast.ORIGIN_IF_DEAD_THEN;
   } else if (else_dead) {
-    origin = ORIGIN_IF_DEAD_ELSE;
+    origin = ast.ORIGIN_IF_DEAD_ELSE;
   }
   let stmt: ast.Stmt = ast.StmtIf(ast.StmtIf { cond: condr_expr, then_body: then_body, else_body: else_body, line: 0, kw_line: if_line, kw_col: if_col, else_chained: chained, sugar: astbuild.no_match_sugar(), origin: origin });
   return IfChain { par: p, stmt: stmt, value_local: "", scrut_bind: [] };
@@ -4885,7 +4861,7 @@ function let_else_stmt(stmt: ast.Stmt, tail: LetElseTail, line: i32, col: i32): 
     return (stmt, tail.par);
   }
   let chain = IfChain { par: tail.par, stmt: stmt, value_local: tail.value_local, scrut_bind: [] };
-  return (astbuild.s_return_at(value_chain_expr(chain, ORIGIN_IF_EXPR, line, col), line, col), tail.par);
+  return (astbuild.s_return_at(value_chain_expr(chain, ast.ORIGIN_IF_EXPR, line, col), line, col), tail.par);
 }
 
 function parse_block(p: Par): (ast.Stmt[], Par) {
@@ -4974,7 +4950,7 @@ function parse_use_stmt(p: Par, body: ast.Stmt[]): (ast.Stmt[], Par) {
   p = rest_p;
   let cbparam = ast.ParamDecl { recv: false, name: uname, type_name: utype, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
   let cbparams: ast.ParamDecl[] = [cbparam];
-  let cb: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: cbparams, ret_own: false, ret_type: "", body: rest_body, use_infer: utype.len() == 0, origin: ORIGIN_USE, line: uline, col: ucol, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
+  let cb: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: cbparams, ret_own: false, ret_type: "", body: rest_body, use_infer: utype.len() == 0, origin: ast.ORIGIN_USE, line: uline, col: ucol, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
   match (usrc_expr) {
     ast.ExprCall(c) => {
       let newargs = c.args.append(cb);
@@ -5702,7 +5678,7 @@ pub function lower_struct_record_match(m: ast.StmtMatch, value: string): ast.Stm
 // position would shadow the temporaries of the parent. Its scrutinee is a
 // fresh temporary, so that name is unique.
 function struct_match_base(m: ast.StmtMatch): string {
-  if (m.origin == ORIGIN_PATTERN_PROBE) {
+  if (m.origin == ast.ORIGIN_PATTERN_PROBE) {
     if let ast.ExprIdent(id) = m.scrutinee {
       return id.name;
     }
@@ -5800,7 +5776,7 @@ function match_sub_pattern(path: ast.Stmt[], scrut: string, pat: ast.Pattern, li
   if (tuple_slot) {
     mk_arms = desugar_nested_arms(mk_arms, 0, scrut);
   }
-  return [astbuild.s_match_origin(astbuild.e_ident_at(scrut, line, col), mk_arms, line, col, ORIGIN_PATTERN_PROBE)];
+  return [astbuild.s_match_origin(astbuild.e_ident_at(scrut, line, col), mk_arms, line, col, ast.ORIGIN_PATTERN_PROBE)];
 }
 
 function wrap_payload_pats(path: ast.Stmt[], pv: ast.PatVariant, line: i32, col: i32): ast.Stmt[] {
@@ -5854,14 +5830,14 @@ function build_nested_arm_match(scrut: ast.Expr, arms: ast.MatchArm[], written: 
         }
         let skip: ast.Stmt[] = [];
         marms = marms.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: skip, line: a.line, col: a.col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
-        inner = [astbuild.s_match_origin(astbuild.e_ident_at(sname, a.line, a.col), marms, a.line, a.col, ORIGIN_PATTERN_PROBE)];
+        inner = [astbuild.s_match_origin(astbuild.e_ident_at(sname, a.line, a.col), marms, a.line, a.col, ast.ORIGIN_PATTERN_PROBE)];
       },
       ast.PatLiteral(_) => {
         let marms: ast.MatchArm[] = [
           ast.MatchArm { ...a, body: flagged },
           ast.MatchArm { pattern: astbuild.p_wildcard(), body: [], line: a.line, col: a.col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false },
         ];
-        inner = [astbuild.s_match_origin(astbuild.e_ident_at(sname, a.line, a.col), marms, a.line, a.col, ORIGIN_PATTERN_PROBE)];
+        inner = [astbuild.s_match_origin(astbuild.e_ident_at(sname, a.line, a.col), marms, a.line, a.col, ast.ORIGIN_PATTERN_PROBE)];
       }
     }
     outer = outer.append(astbuild.s_if(cond, inner, []));
@@ -6009,7 +5985,7 @@ function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fa
     if (!tuple_covers && has_fall) {
       tarms = tarms.append(ast.TupArm { is_wild: true, elem_kinds: no_k, binds: no_b, lits: no_l, elem_pats: no_p, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: fall, line: gp_line, col: gp_col, alt_cont: false });
     }
-    let tmatch = with_sugar_origin(build_tuple_match(astbuild.e_ident(tmp), tarms, gp_line, gp_col), ORIGIN_PATTERN_PROBE, false);
+    let tmatch = with_sugar_origin(build_tuple_match(astbuild.e_ident(tmp), tarms, gp_line, gp_col), ast.ORIGIN_PATTERN_PROBE, false);
     let t_no_extra: string[] = [];
     let t_no_nested: ast.Pattern[] = [];
     let t_nk: i32[] = [];
@@ -6741,7 +6717,7 @@ function parse_pattern_if_branches(p: Par, value_form: bool): PatternIfBranches 
   let chained = p.peek_keyword() == "if";
   if (chained) {
     let chain = parse_if_chain(p);
-    let expr = value_chain_expr(chain, ORIGIN_IF_EXPR, p.peek_line(), p.peek_col());
+    let expr = value_chain_expr(chain, ast.ORIGIN_IF_EXPR, p.peek_line(), p.peek_col());
     no = [astbuild.s_return(expr)];
     p = chain.par;
   } else {
@@ -7110,7 +7086,7 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
         as_text = astbuild.e_binary("+", astbuild.e_string("assertion failed: "), as_msg);
       }
       let as_noelse: ast.Stmt[] = [];
-      return (astbuild.s_if_origin(astbuild.e_unary("!", as_cond), abort_body(as_text, "1"), as_noelse, ORIGIN_ASSERT), asp);
+      return (astbuild.s_if_origin(astbuild.e_unary("!", as_cond), abort_body(as_text, "1"), as_noelse, ast.ORIGIN_ASSERT), asp);
     }
   }
   if (p.peek_ident() == "todo") {
@@ -7143,7 +7119,7 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
       if (td_has_msg) {
         td_text = astbuild.e_binary("+", astbuild.e_string("todo: "), td_msg);
       }
-      return (astbuild.s_if_tagged(abort_body(td_text, "101"), ORIGIN_TODO), Par { ...tdp, todos: tdp.todos.append(td_site) });
+      return (astbuild.s_if_tagged(abort_body(td_text, "101"), ast.ORIGIN_TODO), Par { ...tdp, todos: tdp.todos.append(td_site) });
     }
   }
   let kw = p.peek_keyword();
@@ -13059,7 +13035,7 @@ pub function is_clone_of(mangled: string, base: string): bool {
 pub function array_element_expected(e: ast.Expr, expected: string): string {
   if (expected.len() > 0 && expected[0] == b'(' && typeref.parse_type_ref(expected).is_tuple) {
     if let ast.ExprCall(c) = e {
-      if (is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         return "";
       }
     }
@@ -13499,23 +13475,6 @@ pub function is_value_local_name(name: string): bool {
   return head == "__tm" || head == "__sm" || head == "__nt" || head == "__na" || head == "__il";
 }
 
-pub function is_value_block(c: ast.ExprCall): bool {
-  if (c.args.len() != 0) {
-    return false;
-  }
-  match (c.callee) {
-    ast.ExprLambda(l) => {
-      if (l.params.len() != 0) {
-        return false;
-      }
-      return is_value_block_origin(l.origin);
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
 // The three send builtins take one argument and type it from the site.
 pub function is_send_builtin(name: string): bool {
   return name == "__send_copy" || name == "__send_adopt" || name == "__send_root" || name == "__send_release";
@@ -13560,38 +13519,7 @@ pub function mkclo_body(name: string): string {
 }
 
 pub function is_written_lambda_origin(origin: string): bool {
-  return origin.len() == 0 || origin == ast.ORIGIN_NESTED_FN || origin == ORIGIN_USE;
-}
-
-pub function is_value_block_origin(origin: string): bool {
-  if (origin == ast.ORIGIN_BLOCK) {
-    return true;
-  }
-  if (origin == ORIGIN_MATCH_EXPR) {
-    return true;
-  }
-  if (origin == ORIGIN_IF_EXPR) {
-    return true;
-  }
-  if (origin == ORIGIN_ARR_COMP) {
-    return true;
-  }
-  if (origin == ORIGIN_MAP_COMP) {
-    return true;
-  }
-  return false;
-}
-
-pub function dl_vb_rebuild(c: ast.ExprCall, body: ast.Stmt[]): ast.Expr {
-  match (c.callee) {
-    ast.ExprLambda(l) => {
-      let lam: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...l, body: body });
-      return ast.ExprCall(ast.ExprCall { callee: lam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
-    },
-    _ => {
-      return ast.ExprCall(ast.ExprCall { callee: c.callee, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
-    }
-  }
+  return origin.len() == 0 || origin == ast.ORIGIN_NESTED_FN || origin == ast.ORIGIN_USE;
 }
 
 pub function param_names(params: ast.ParamDecl[]): string[] {
@@ -13600,18 +13528,6 @@ pub function param_names(params: ast.ParamDecl[]): string[] {
     out = out.append(p.name);
   }
   return out;
-}
-
-pub function vb_body(c: ast.ExprCall): ast.Stmt[] {
-  match (c.callee) {
-    ast.ExprLambda(l) => {
-      return l.body;
-    },
-    _ => {
-      let none: ast.Stmt[] = [];
-      return none;
-    }
-  }
 }
 
 pub function is_reserved_enum_name(name: string): bool {

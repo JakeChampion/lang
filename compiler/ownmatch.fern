@@ -95,7 +95,7 @@ function value_block(e: ast.Expr): Option[ast.Expr] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if (!parser.is_value_block(c) || lm.body.len() != 3) {
+  if (!ast.is_value_block(c) || lm.body.len() != 3) {
     return None;
   }
   let ast.StmtVar(v) = lm.body[0] else {

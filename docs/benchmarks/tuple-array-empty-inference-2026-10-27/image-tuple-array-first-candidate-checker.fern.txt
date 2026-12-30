@@ -4901,7 +4901,7 @@ function check_call_expr(c: ast.ExprCall, s: Scope): typeinfo.Type {
             if (!is_unknown(result)) {
               return result;
             }
-            if (parser.is_value_block_origin(lm.origin)) {
+            if (ast.is_value_block_origin(lm.origin)) {
               let arms: ast.Expr[] = mx_body_result_exprs(lm.body);
               let fold: MxFold = vb_arms_fold(bts, arms, s);
               if (is_unknown(fold.acc.t)) {
@@ -4927,7 +4927,7 @@ function check_call_expr(c: ast.ExprCall, s: Scope): typeinfo.Type {
         }
         // A computed scrutinee adds a temporary before the inner value expression.
         if (lm.params.len() == 0 && (lm.origin == parser.ORIGIN_BLOCK
-          || lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == parser.ORIGIN_IF_EXPR)) {
+          || lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_IF_EXPR)) {
           return value_block_tail_type(lm.body, s);
         }
       },
@@ -5660,7 +5660,7 @@ function value_if_results(e: ast.Expr): ast.Expr[] {
   let none: ast.Expr[] = [];
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lam) = c.callee {
-      if (c.args.len() != 0 || lam.origin != parser.ORIGIN_IF_EXPR && lam.origin != parser.ORIGIN_MATCH_EXPR) {
+      if (c.args.len() != 0 || lam.origin != ast.ORIGIN_IF_EXPR && lam.origin != ast.ORIGIN_MATCH_EXPR) {
         return none;
       }
       let out: ast.Expr[] = [];
@@ -6602,7 +6602,7 @@ function check_lambda_expr(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
       if (!is_unknown(inferred)) {
         rt = inferred;
       }
-    } else if (!parser.is_value_block_origin(lm.origin)) {
+    } else if (!ast.is_value_block_origin(lm.origin)) {
       rt = t_void();
     }
   }
@@ -6880,7 +6880,7 @@ const INFERRED_RESULT: string = "inferred lambda result";
 
 function lambda_ret_type(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
   if (lm.ret_type.len() == 0) {
-    if (lm.origin == parser.ORIGIN_USE && !is_unknown(s.ret_type)) {
+    if (lm.origin == ast.ORIGIN_USE && !is_unknown(s.ret_type)) {
       return s.ret_type;
     }
     return t_unknown(INFERRED_RESULT);
@@ -8128,8 +8128,8 @@ function ret_diags_in_exprs(st: ast.Stmt, cur: Scope, ret_ty: typeinfo.Type, uni
       e, out, (x: ast.Expr, own a: util.Diag[]): util.Diag[] => {
         match (x) {
           ast.ExprCall(c) => {
-            if (parser.is_value_block(c)) {
-              return util.append_diags(a, vb_ret_diags(parser.vb_body(c), cur, ret_ty, unions, is_void));
+            if (ast.is_value_block(c)) {
+              return util.append_diags(a, vb_ret_diags(ast.vb_body(c), cur, ret_ty, unions, is_void));
             }
             return a;
           },
@@ -9526,7 +9526,7 @@ function lambda_body_diags(lm: ast.ExprLambda, lsc: Scope, rt: typeinfo.Type, un
   if (lm.ret_type.len() > 0 && is_void(rt)) {
     return void_ret_diags(lm.body, lsc, unions);
   }
-  if (lm.ret_type.len() > 0 || lm.origin == parser.ORIGIN_USE && !is_unknown(rt)) {
+  if (lm.ret_type.len() > 0 || lm.origin == ast.ORIGIN_USE && !is_unknown(rt)) {
     return ret_diags(lm.body, lsc, rt, unions);
   }
   return lambda_exit_diags(lm, lsc);
@@ -9705,7 +9705,7 @@ function unsettled_value_block(c: ast.ExprCall, path: i32[], at: i32, lits: stri
     return false;
   }
   if let ast.ExprLambda(lm) = c.callee {
-    let branches: boolean = lm.body.len() == 1 && (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR);
+    let branches: boolean = lm.body.len() == 1 && (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR);
     if (lm.params.len() > 0 || !branches && lm.origin != parser.ORIGIN_BLOCK) {
       return false;
     }
@@ -10101,14 +10101,14 @@ function mx_named_fold_diags(f: MxFold, line: i32, col: i32, kind: string): util
 }
 
 function mx_if_diags(f: ast.StmtIf, types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], enums: parser.EnumDecl[], origin: string, origin_line: i32, origin_col: i32): util.Diag[] {
-  let fold: MxFold = mx_fold_arms(types, exprs, unions, enums, origin == parser.ORIGIN_IF_EXPR, origin == parser.ORIGIN_MATCH_EXPR);
+  let fold: MxFold = mx_fold_arms(types, exprs, unions, enums, origin == ast.ORIGIN_IF_EXPR, origin == ast.ORIGIN_MATCH_EXPR);
   let kind: string = "if-expression branches differ: ";
-  if (origin == parser.ORIGIN_MATCH_EXPR) {
+  if (origin == ast.ORIGIN_MATCH_EXPR) {
     kind = "match arms have incompatible types: ";
   }
   let line: i32 = expr_line(f.cond);
   let col: i32 = expr_col(f.cond);
-  if (origin == parser.ORIGIN_IF_EXPR) {
+  if (origin == ast.ORIGIN_IF_EXPR) {
     line = origin_line;
     col = origin_col;
   }
@@ -10886,8 +10886,8 @@ function expr_can_break(e: ast.Expr, label: string, nested: boolean): boolean {
 function value_block_can_break(e: ast.Expr, label: string, nested: boolean): boolean {
   match (e) {
     ast.ExprCall(c) => {
-      if (parser.is_value_block(c)) {
-        return loop_can_break(parser.vb_body(c), label, nested);
+      if (ast.is_value_block(c)) {
+        return loop_can_break(ast.vb_body(c), label, nested);
       }
       return false;
     },
@@ -10912,8 +10912,8 @@ function loop_diags_in_exprs(st: ast.Stmt, in_loop: boolean, labels: string[]): 
     st, no_diags(), (e: ast.Expr, own a: util.Diag[]): util.Diag[] => {
       match (e) {
         ast.ExprCall(c) => {
-          if (parser.is_value_block(c)) {
-            return util.append_diags(a, loop_diags(parser.vb_body(c), in_loop, labels));
+          if (ast.is_value_block(c)) {
+            return util.append_diags(a, loop_diags(ast.vb_body(c), in_loop, labels));
           }
           return a;
         },
@@ -10937,7 +10937,7 @@ function not_a_scope_root(e: ast.Expr): boolean {
       return false;
     },
     ast.ExprCall(c) => {
-      return !parser.is_value_block(c);
+      return !ast.is_value_block(c);
     },
     _ => {
       return true;
@@ -11960,8 +11960,8 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
     return true;
   }
   if let ast.ExprCall(vc) = e {
-    if (parser.is_value_block(vc)) {
-      let body: ast.Stmt[] = parser.vb_body(vc);
+    if (ast.is_value_block(vc)) {
+      let body: ast.Stmt[] = ast.vb_body(vc);
       if (vb_numeric_recovery(body, want, s)) {
         return true;
       }
@@ -12125,7 +12125,7 @@ function tuple_literal_settles(e: ast.Expr, elements: typeinfo.Type[], s: Scope)
 function array_element_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
   if let typeinfo.TypeTuple(_) = want {
     if let ast.ExprCall(c) = e {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         return nested_assignable(check_expr(e, s), want, s.unions.unions);
       }
     }
@@ -14455,7 +14455,7 @@ pub function lambda_body_scope(lm: ast.ExprLambda, s: Scope): Scope {
   for param in lm.params {
     lsc = lsc.bind(param.name, s.resolve_param(param));
   }
-  if (parser.is_value_block_origin(lm.origin)) {
+  if (ast.is_value_block_origin(lm.origin)) {
     return lsc.with_block_ret(lambda_ret_type(lm, s));
   }
   return lsc.with_ret_type(lambda_ret_type(lm, s));
@@ -15684,7 +15684,7 @@ function cover_tail(r: CoverPat[]): CoverPat[] {
 }
 
 function ordinary_match_origin(origin: string): boolean {
-  return origin == "" || origin == parser.ORIGIN_PATTERN_PROBE;
+  return origin == "" || origin == ast.ORIGIN_PATTERN_PROBE;
 }
 
 function literal_bound_diags(value: ast.Expr, scrut: typeinfo.Type, scope: Scope, subject: string, line: i32, col: i32): util.Diag[] {
@@ -16705,7 +16705,7 @@ function e079_note_try(e: ast.Expr, own acc: E079Probe): E079Probe {
 
 function e079_not_lambda(e: ast.Expr): boolean {
   if let ast.ExprLambda(lam) = e {
-    return parser.is_value_block_origin(lam.origin);
+    return ast.is_value_block_origin(lam.origin);
   }
   return true;
 }
@@ -18454,7 +18454,7 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
 }
 
 function ow_value_block_walk(lm: ast.ExprLambda, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
-  let generated = lm.origin == parser.ORIGIN_BLOCK || ow_value_if_origin(lm.origin) || lm.origin == parser.ORIGIN_MATCH_EXPR;
+  let generated = lm.origin == parser.ORIGIN_BLOCK || ow_value_if_origin(lm.origin) || lm.origin == ast.ORIGIN_MATCH_EXPR;
   let returns = cell_new(OwnReturns { synthetic: generated, moved: [] });
   let result = ow_stmts(ow_value_block_stmts(lm), moved, OwnCtx { ...ctx, returns: returns });
   let resumed: MovedEntry[] = [];
@@ -18479,7 +18479,7 @@ function ow_value_block_stmts(lm: ast.ExprLambda): ast.Stmt[] {
   if (lm.origin == parser.ORIGIN_BLOCK) {
     return ow_branch_stmts(lm.body);
   }
-  if (lm.origin != parser.ORIGIN_IF_EXPR && lm.origin != parser.ORIGIN_MATCH_EXPR) {
+  if (lm.origin != ast.ORIGIN_IF_EXPR && lm.origin != ast.ORIGIN_MATCH_EXPR) {
     return lm.body;
   }
   let out: ast.Stmt[] = [];
@@ -19077,15 +19077,15 @@ function ow_value_block_call(c: ast.ExprCall, lm: ast.ExprLambda): boolean {
   if (c.args.len() > 0 || lm.params.len() > 0) {
     return false;
   }
-  return lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == parser.ORIGIN_BLOCK;
+  return lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == parser.ORIGIN_BLOCK;
 }
 
 function ow_value_if_origin(origin: string): boolean {
-  return origin == parser.ORIGIN_IF_EXPR || origin == parser.ORIGIN_IF_DEAD_THEN || origin == parser.ORIGIN_IF_DEAD_ELSE || origin == parser.ORIGIN_IF_DEAD_BOTH;
+  return origin == ast.ORIGIN_IF_EXPR || origin == ast.ORIGIN_IF_DEAD_THEN || origin == ast.ORIGIN_IF_DEAD_ELSE || origin == ast.ORIGIN_IF_DEAD_BOTH;
 }
 
 function ow_value_block_borrows(lm: ast.ExprLambda, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex): boolean {
-  if (lm.origin != parser.ORIGIN_IF_EXPR || lm.body.len() != 1) {
+  if (lm.origin != ast.ORIGIN_IF_EXPR || lm.body.len() != 1) {
     return true;
   }
   return ow_value_arm_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins);
@@ -19526,7 +19526,7 @@ function e049_value_blocks(st: ast.Stmt): ast.ExprLambda[] {
 
 function e049_value_block_at(n: ast.Expr, own acc: ast.ExprLambda[]): ast.ExprLambda[] {
   if let ast.ExprLambda(lm) = n {
-    if (parser.is_value_block_origin(lm.origin)) {
+    if (ast.is_value_block_origin(lm.origin)) {
       return acc.append(lm);
     }
   }
@@ -19561,7 +19561,7 @@ function e049_stmt_own_lambdas(st: ast.Stmt, enclosing: NameTy[], locals: NameTy
   function at_lambda(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprLambda(lm) => {
-        if (parser.is_value_block_origin(lm.origin)) {
+        if (ast.is_value_block_origin(lm.origin)) {
           return util.append_diags(acc, e049_check_assigns(lm.body, enclosing, locals));
         }
         return util.append_diags(acc, e049_check_assigns(lm.body, nested_encl, e049_lambda_locals_nt(lm)));
@@ -19624,7 +19624,7 @@ function e049_expr_lambdas(e: ast.Expr, enclosing: NameTy[]): util.Diag[] {
   function at_lambda(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprLambda(lm) => {
-        if (parser.is_value_block_origin(lm.origin)) {
+        if (ast.is_value_block_origin(lm.origin)) {
           return util.append_diags(acc, e049_find(lm.body, enclosing));
         }
         return util.append_diags(acc, e049_check_assigns(lm.body, enclosing, e049_lambda_locals_nt(lm)));
@@ -19735,7 +19735,7 @@ function e049_body_stores(fn: parser.FuncDecl, mod: parser.Module, env: ModuleEn
 
 function e049_lambda_at(n: ast.Expr, own acc: ast.ExprLambda[]): ast.ExprLambda[] {
   if let ast.ExprLambda(lm) = n {
-    if (!parser.is_value_block_origin(lm.origin)) {
+    if (!ast.is_value_block_origin(lm.origin)) {
       return acc.append(lm);
     }
   }
@@ -19781,7 +19781,7 @@ function e049_nested_stmt_captures(st: ast.Stmt, acc: string[]): string[] {
 
 function e049_lambda_captures(n: ast.Expr, own acc: string[]): string[] {
   if let ast.ExprLambda(lm) = n {
-    if (!parser.is_value_block_origin(lm.origin)) {
+    if (!ast.is_value_block_origin(lm.origin)) {
       return astwalk.collect_lambda_idents(lm, acc);
     }
   }
@@ -19790,7 +19790,7 @@ function e049_lambda_captures(n: ast.Expr, own acc: string[]): string[] {
 
 function e049_not_into_lambda(n: ast.Expr): boolean {
   if let ast.ExprLambda(lm) = n {
-    return parser.is_value_block_origin(lm.origin);
+    return ast.is_value_block_origin(lm.origin);
   }
   return true;
 }
@@ -24505,7 +24505,7 @@ function annotate_callee(c: ast.ExprCall, ct: typeinfo.Type, s: Scope): ast.Expr
     return annotate_expr(c.callee, s);
   }
   if let ast.ExprLambda(lm) = c.callee {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return annotate_lambda_expr(lm, s, "", ct);
     }
   }
@@ -24556,7 +24556,7 @@ function annotate_lambda_expr(lm: ast.ExprLambda, s: Scope, self_name: string, b
   }
   let rt: typeinfo.Type = lambda_ret_type(lm, s);
   let ls: Scope = Scope { ...s, loop_depth: 0, ret_type: rt, try_ret: rt };
-  if (parser.is_value_block_origin(lm.origin)) {
+  if (ast.is_value_block_origin(lm.origin)) {
     ls = Scope { ...s, loop_depth: 0, ret_type: rt };
   }
   if (self_name.len() > 0) {
@@ -24568,11 +24568,11 @@ function annotate_lambda_expr(lm: ast.ExprLambda, s: Scope, self_name: string, b
     i = i + 1;
   }
   let typed: ast.ExprLambda = lm;
-  if (lm.ret_type.len() == 0 || parser.is_value_block_origin(lm.origin)) {
+  if (lm.ret_type.len() == 0 || ast.is_value_block_origin(lm.origin)) {
     typed = inferred_lambda_result(lm, ls, lm.ret_type.len() > 0, block);
   }
   let body: Scope = ls;
-  if (lm.ret_type.len() == 0 || parser.is_value_block_origin(lm.origin)) {
+  if (lm.ret_type.len() == 0 || ast.is_value_block_origin(lm.origin)) {
     body = Scope { ...ls, ret_type: t_unknown("") };
   }
   return ast.ExprLambda { ...typed, body: annotate_block(lm.body, body), captures: captures, captures_known: true };
@@ -25416,10 +25416,10 @@ function vb_retype(e: ast.Expr, s: Scope): ast.Expr {
 function vb_retype_dest(e: ast.Expr, s: Scope, dest: string): ast.Expr {
   match (e) {
     ast.ExprCall(c) => {
-      if (!parser.is_value_block(c)) {
+      if (!ast.is_value_block(c)) {
         return e;
       }
-      let body: ast.Stmt[] = parser.vb_body(c);
+      let body: ast.Stmt[] = ast.vb_body(c);
       let name: string = vb_local_name(body);
       if (name.len() == 0) {
         return e;
@@ -25493,7 +25493,7 @@ function pretype_at_expr(x: ast.Expr, s: Scope): (ast.Expr, Scope, boolean) {
         }
         return (ast.ExprCall { ...uc, callee: pretype_expr(uc.callee, s), args: nargs }, s, true);
       }
-      if (!parser.is_value_block(c)) {
+      if (!ast.is_value_block(c)) {
         return (x, s, false);
       }
       match (c.callee) {
@@ -25624,10 +25624,10 @@ function pretype_at(x: ast.Expr, own acc: boolean): boolean {
       if (use_untyped(c)) {
         return true;
       }
-      if (!parser.is_value_block(c)) {
+      if (!ast.is_value_block(c)) {
         return false;
       }
-      return vb_local_name(parser.vb_body(c)).len() > 0;
+      return vb_local_name(ast.vb_body(c)).len() > 0;
     },
     _ => {
       return false;
@@ -25764,7 +25764,7 @@ function struct_record_match(m: ast.StmtMatch, s: Scope): boolean {
 }
 
 function struct_record_value_body(lm: ast.ExprLambda, s: Scope): ast.Stmt[] {
-  if (lm.origin != parser.ORIGIN_MATCH_EXPR) {
+  if (lm.origin != ast.ORIGIN_MATCH_EXPR) {
     return lm.body;
   }
   if (lm.body.len() == 1) {
@@ -25800,7 +25800,7 @@ function use_untyped(c: ast.ExprCall): boolean {
     return false;
   }
   if let ast.ExprLambda(lm) = c.args[c.args.len() - 1] {
-    if (lm.origin != parser.ORIGIN_USE || lm.params.len() == 0) {
+    if (lm.origin != ast.ORIGIN_USE || lm.params.len() == 0) {
       return false;
     }
     return lm.ret_type.len() == 0 || lm.use_infer && lm.params[0].type_name.len() == 0;
@@ -26218,7 +26218,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
 
 function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return lit_value_block(c, want, s, st);
     }
   }
@@ -26283,7 +26283,7 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
     for el in arr.elements {
       if let typeinfo.TypeTuple(_) = wa.elem {
         if let ast.ExprCall(c) = el {
-          if (parser.is_value_block(c)) {
+          if (ast.is_value_block(c)) {
             out = lit_expr(el, s, out);
             continue;
           }
@@ -26431,7 +26431,7 @@ function gcall_of(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, typein
     return gcall_of(fa.obj, lifted, s);
   }
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return (e, want, false);
     }
     return (e, want, gcall_sig(c, s).ret_type_name.len() > 0 && gcall_sig(c, s).typevars.len() > 0);
@@ -26569,7 +26569,7 @@ function gcall_arg_key(c: ast.ExprCall, k: i32): string {
 }
 
 function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
-  if (parser.is_value_block(c)) {
+  if (ast.is_value_block(c)) {
     return lit_value_block(c, t_unknown("value block"), s, st);
   }
   let out: LitInfer = lit_expr(c.callee, s, st);
@@ -26721,8 +26721,8 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
     }
   }
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
-      return lit_value_body(parser.vb_body(c), want, s, st);
+    if (ast.is_value_block(c)) {
+      return lit_value_body(ast.vb_body(c), want, s, st);
     }
     st = lit_float_constructor(c, want, s, st);
   }
@@ -26888,7 +26888,7 @@ function lit_composite(e: ast.Expr): boolean {
     return true;
   }
   if let ast.ExprCall(c) = e {
-    return parser.is_value_block(c);
+    return ast.is_value_block(c);
   }
   return false;
 }

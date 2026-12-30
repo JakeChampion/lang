@@ -35,6 +35,14 @@ func TestAndroidGbNesMachine(t *testing.T) {
 	runAppSuite(t, gbApp, "nes_test.fern")
 }
 
+// snes_test.fern checks the machine of the SNES console: the header of a
+// ROM, the processor and its time on small programs, the display, the
+// copies of memory, the buttons, the sound processor with its chip, the
+// memory of a cartridge, and the state of the machine.
+func TestAndroidGbSnesMachine(t *testing.T) {
+	runAppSuite(t, gbApp, "snes_test.fern")
+}
+
 // control_test.fern gives the app touches, keys and frames of the display
 // through a fake device: a tap on a row starts the machine, the fingers
 // hold its buttons, the back key shows the list, and a ROM that the person

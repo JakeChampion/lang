@@ -1,0 +1,54 @@
+// The rows of the display of the SNES machine. A layer goes in a row of 256
+// words, or of 512 in some modes. A word has the depth of its dot in the
+// bits from 20, the number of its layer from the bit 16, and its colour of
+// 15 bits. The largest word is the dot in front, and 0 is no dot.
+import "../block";
+import "./state";
+
+// The place of the first dot in a row. A tile can start before it.
+pub const ROW_AT: i32 = state.ROW / 4 + 16;
+
+// The words of a row of 512 dots, with a tile at each end.
+const ROW_WORDS: i32 = 528;
+
+pub const OBJECTS_AT: i32 = state.OBJECTS / 4;
+
+pub const MAIN_AT: i32 = state.MAIN / 4;
+
+pub const SUB_AT: i32 = state.SUB / 4;
+
+// The colour `k` of the palettes.
+pub function color(g: block.Block, k: i32): i32 {
+  return block.half(g, state.CGRAM + k * 2);
+}
+
+// Clears `count` words from `at`.
+pub function cleared(g: block.Block, at: i32, count: i32): void {
+  for k in 0..count {
+    block.set(g, at + k, 0);
+  }
+}
+
+// Clears the row of one background.
+pub function row_cleared(g: block.Block): void {
+  cleared(g, ROW_AT - 8, ROW_WORDS);
+}
+
+// Puts the dot `v` in the row, if it is in front of the dot there.
+pub function in_front(g: block.Block, at: i32, v: i32): void {
+  if (v > block.get(g, at)) {
+    block.set(g, at, v);
+  }
+}
+
+// The bits of the 8 dots of a line of a tile: a word with 4 bits for each
+// dot, from the first `bits` bits of a colour at `at`.
+pub function nibbles(g: block.Block, at: i32, bits: i32): i32 {
+  let low = block.half(g, state.VRAM + (at & 0xFFFF));
+  let out = block.get(g, state.SPREAD / 4 + (low & 0xFF)) | block.get(g, state.SPREAD / 4 + (low >> 8)) << 1;
+  if (bits > 2) {
+    let high = block.half(g, state.VRAM + (at + 16 & 0xFFFF));
+    out |= block.get(g, state.SPREAD / 4 + (high & 0xFF)) << 2 | block.get(g, state.SPREAD / 4 + (high >> 8)) << 3;
+  }
+  return out;
+}
