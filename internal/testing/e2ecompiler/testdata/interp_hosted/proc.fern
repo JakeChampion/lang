@@ -40,7 +40,7 @@ function main(): i32 {
       None => { print("config: none"); }
     }
     let found: bool = false;
-    for kv in environ() {
+    for kv in process.environment() {
       if (kv == "FERN_HOSTED_PROBE=yes") {
         found = true;
       }

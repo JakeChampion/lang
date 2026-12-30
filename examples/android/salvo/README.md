@@ -93,10 +93,11 @@ in the file `scores`.
 | `stages.fern` | The ground and the waves of foes of each stage. Every function is pure. |
 | `salvo.fern` | The rules: the ship, the pod, the shots, the foes, the bosses and the score. Every function is pure. |
 | `art.fern` | The pixel pictures, the palettes and the pens. |
-| `ui.fern` | The stages, the pages and the buttons. It draws a picture that is 216 pixels high, and it copies the picture to the window in whole pixels. |
+| `ui.fern` | The stages, the pages and the buttons. It draws a picture that is 216 pixels high. The GPU makes the picture larger in whole pixels, and draws the buttons on it. |
 | `music.fern` | The songs, the synthesizer that plays them, and the sounds. Every function is pure. |
 | `control.fern` | The behaviour of the app on its events: the fingers, the keys, the frames of the display, the sound and the files. Each input and output goes through a `Device`. |
-| `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. |
+| `../gpu.fern` | The canvas of the GPU, with the texture of the picture and the texture of the buttons. Fern GB uses it also. |
+| `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. On a phone with no OpenGL ES 2, `ui.fern` copies the picture to the window with the CPU. |
 | `../scores.fern` | The table of the best scores and the text of its file. |
 | `../tone.fern` | The samples of one tone. |
 

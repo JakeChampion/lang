@@ -209,6 +209,26 @@ function test_snake_moves_with_the_frames(): test.TestOutcome {
   return test.assert_eq(got, "true 1 31");
 }
 
+// The app draws a picture for a move of the snake, and none for a frame of
+// the display between two moves.
+function test_draws_for_a_move(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = frames(swipe(in_play(f, l), 200, 600, 0, 120), 0, 2);
+  let before = l.posted.get();
+  let moves = 0;
+  for k in 0..60 {
+    let head = s.game.body[0];
+    s = frames(s, 2 + k, 1);
+    if s.game.body[0] != head {
+      moves += 1;
+    }
+  }
+  let posts = l.posted.get() - before;
+  return test.assert_eq(f"{posts >= moves} {posts < 40} {moves > 0}", "true true true");
+}
+
 function test_frame_time(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
@@ -313,6 +333,7 @@ function main(): i32 {
   r = r.it("a swipe turns the snake", test_swipe_turns);
   r = r.it("one finger turns two times", test_one_finger_turns_two_times);
   r = r.it("the snake moves with the frames", test_snake_moves_with_the_frames);
+  r = r.it("a picture for each move of the snake", test_draws_for_a_move);
   r = r.it("the time of a frame", test_frame_time);
   r = r.it("the back key pauses", test_back_pauses);
   r = r.it("the Pause event pauses", test_pause_event_pauses);

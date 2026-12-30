@@ -10,7 +10,8 @@ import (
 	"testing"
 )
 
-const sharedEnvironSource = `pub function state(): i32 {
+const sharedEnvironSource = `import "std/process";
+pub function state(): i32 {
   match (env("FERN_SHARED_ENV_PROBE")) {
     Some(v) => {
       if (v == "before") { return 11; }
@@ -23,7 +24,7 @@ const sharedEnvironSource = `pub function state(): i32 {
 }
 
 pub function visible(): i32 {
-  for value in environ() {
+  for value in process.environment() {
     if (value == "FERN_SHARED_ENV_PROBE=before" || value == "FERN_SHARED_ENV_PROBE=after" || value == "FERN_SHARED_ENV_PROBE=") {
       return 1;
     }

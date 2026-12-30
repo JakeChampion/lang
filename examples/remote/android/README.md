@@ -9,6 +9,9 @@ its handshake and its video decoder are Fern code.
   window. The picture keeps its shape. A tap of three fingers shows the
   keyboard of the phone, and the back key hides it. When the keyboard does
   not show, the back key closes the app.
+- `gpu.fern` gives the picture to the GPU as a texture, one time for each
+  picture of the host. The GPU makes the picture larger or smaller, so a
+  pan or a zoom needs no work on the pixels by the CPU.
 - `screen.fern` puts the picture in the window, with the zoom and the
   position of the view. The picture stays in the part of the window that
   the system bars, the cutout of the display and the keyboard of the phone
@@ -184,14 +187,16 @@ host accepts.
   the text after the change on the host and types it again.
 - While the app connects or has bytes to send, it steps the session each
   4 milliseconds. It does not wait until the socket takes bytes.
-- The app scales the picture on the CPU.
+- The GPU scales the picture with no filter. A phone that gives no OpenGL
+  ES 2 canvas scales the picture on the CPU.
 
 ## Tests
 
 `TestSelfHostExampleRemoteUnit` and `TestSelfHostExampleRemoteLink` in
 `internal/testing/e2ecompiler` run the five host tests on each target.
 `TestRemoteAndroidLibrary` in `internal/testing/e2e` builds the library for
-the two Android ABIs. `emulator_check.py` drives the APK on the emulator of
+the two Android ABIs. `TestRemoteAndroidGPU` draws pictures with the GPU of
+the host, and compares each one with the picture that the CPU makes. `emulator_check.py` drives the APK on the emulator of
 `.github/workflows/android.yml` against a host process on the runner, and
 `test_emulator_check.py` tests the assertions of that check. The check
 starts the app five times. The first four starts are with the wrong key

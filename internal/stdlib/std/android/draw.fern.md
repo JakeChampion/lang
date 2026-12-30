@@ -158,6 +158,26 @@ pub function (f: Frame) store(x: i32, y: i32, w: i32, h: i32, color: i32): () {
   }
 }
 
+// Writes one opaque pixel for each word of `words`, row after row from the
+// top. A word has red, green and blue as 0xRRGGBB. False, with no pixel
+// written, when `words` does not have one word for each pixel of the frame.
+pub function (f: Frame) store_words(words: [u32]): bool {
+  if f.width <= 0 || f.height <= 0 || words.len() != f.width * f.height {
+    return false;
+  }
+  for y in 0..f.height {
+    let from = y * f.width;
+    unsafe {
+      let to = f.bits + (y * f.stride * 4) as usize;
+      for x in 0..f.width {
+        let w = words[from + x];
+        __store_i32(to + (x * 4) as usize, (0xFF000000u32 | (w & 255u32) << 16u32 | w & 0xFF00u32 | w >> 16u32 & 255u32) as i32);
+      }
+    }
+  }
+  return true;
+}
+
 // Blends `color` over the pixel at x and y, which it covers by `a`, from 0
 // for none to 255 for all of it. A pixel outside the frame is not drawn.
 pub function (f: Frame) cover(x: i32, y: i32, color: i32, a: i32): () {

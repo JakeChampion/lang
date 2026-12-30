@@ -333,7 +333,7 @@ function frame(own s: App, ns: i64): App {
   let game = blocks.step(before, dt);
   heard(s, game);
   note(s, game);
-  let t = App { ...s, game: game, last_ns: ns, dirty: true };
+  let t = App { ...s, game: game, last_ns: ns, dirty: s.dirty || !ui.same(before, game) };
   if game.state == blocks.OVER {
     return ended(t);
   }

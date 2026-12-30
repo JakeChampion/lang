@@ -12,6 +12,7 @@ import "std/string";
 import "std/test";
 import "std/zip";
 import "../arcade";
+import "../compose";
 import "../look";
 import "./console";
 import "./control";
@@ -53,10 +54,10 @@ function free_frame(own f: draw.Frame): () {
 // `gone` the count of the downloads that the app removed. `taps` counts the
 // vibrations, `turned` is the way that the screen turns, `axes` are those of
 // the controller, and `wide` tells that the window is H by W.
-struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool], now: Cell[i64] }
+struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool], now: Cell[i64], layers: Cell[bool], shows: Cell[i32], redrawn: Cell[i32] }
 
 function new_log(): Log {
-  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64) };
+  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0) };
 }
 
 // The bytes of the file `path`, or no byte.
@@ -118,6 +119,14 @@ function ticked(l: Log): i64 {
   return l.now.get();
 }
 
+function showed(f: draw.Frame, l: Log, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () {
+  l.shows.set(l.shows.get() + 1);
+  if changed {
+    l.redrawn.set(l.redrawn.get() + 1);
+  }
+  compose.composed(f, draw.rgb(0, 0, 0), over, small, to);
+}
+
 function fake(f: draw.Frame, l: Log): control.Device {
   return control.Device {
     read: (path: string): string => text(l, path),
@@ -128,6 +137,8 @@ function fake(f: draw.Frame, l: Log): control.Device {
     size: (window: usize): (i32, i32) => if l.wide.get() { (H, W) } else { (W, H) },
     lock: (window: usize): draw.Frame => if l.wide.get() { draw.Frame { ...f, width: H, height: W, stride: H } } else { f },
     post: (g: draw.Frame): () => l.posted.set(l.posted.get() + 1),
+    layered: (window: usize): bool => l.layers.get(),
+    show: (window: usize, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () => showed(f, l, over, changed, small, to),
     immersive: (on: bool): () => {},
     keep_screen_on: (on: bool): () => l.on.set(on),
     finish: (): () => l.closed.set(true),
@@ -289,6 +300,38 @@ function test_fast_display(): test.TestOutcome {
   }
   let shown = l.posted.get() - before;
   return test.assert_eq(f"{shown == pictures(s) - made} {shown >= 29 && shown <= 31}", "true true");
+}
+
+// With a GPU, the app draws its frame one time and then gives only the
+// pictures of the machine. The GPU shows the picture that the CPU draws,
+// in each look of the display.
+function test_layers(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  l.layers.set(true);
+  let s = frames(in_demo(f, l), 0, 5);
+  let shows = l.shows.get();
+  let redrawn = l.redrawn.get();
+  let made = pictures(s);
+  s = frames(s, 5, 30);
+  let got = f"{l.shows.get() - shows == pictures(s) - made} {l.redrawn.get() - redrawn} {l.posted.get()}";
+  for kind in [0, 1, 2] {
+    l.layers.set(true);
+    s = at(control.App { ...s, look: kind, dirty: true }, android.Focus(true));
+    let gpu = f.bytes();
+    l.layers.set(false);
+    s = at(control.App { ...s, dirty: true }, android.Focus(true));
+    got += f" {compose.differ(f, gpu, 2)}";
+  }
+  if let Some(over) = s.over {
+    draw.release(over);
+  }
+  if let Some(small) = s.small {
+    draw.release(small);
+  }
+  free_machine(s);
+  return test.assert_eq(got, "true 0 0 0 0 0");
 }
 
 // The machine and its sound stop while Android pauses the app, and go on
@@ -1304,6 +1347,7 @@ function main(): i32 {
   r = r.it("the list shows", test_list_shows);
   r = r.it("the ROM of the app runs", test_demo_runs);
   r = r.it("a display of 120 Hz shows each picture one time", test_fast_display);
+  r = r.it("a GPU shows the pictures under the frame of the app", test_layers);
   r = r.it("a pause stops the machine", test_pause);
   r = r.it("a long frame", test_long_frame);
   r = r.it("the sound that waits sets the speed", test_sound_paces);

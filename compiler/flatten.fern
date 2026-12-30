@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./implmethods";
 import "./consttable";
 import "./traitparams";
 import "./reserved";
@@ -1562,7 +1563,7 @@ function inherit_trait_defaults(mod: ast.Module, own: string, defaults: TraitDef
       let key = parser.impl_trait_key(im);
       for d in defaults {
         if d.key == key && util.index_of_str(im.method_names, d.method.name) < 0 {
-          funcs = funcs.append(ast.FuncDecl { ...parser.inherit_default(d.method, d.params, d.consts, im), module: d.method.module, impl_trait: im.trait_name });
+          funcs = funcs.append(ast.FuncDecl { ...implmethods.inherit_default(d.method, d.params, d.consts, im), module: d.method.module, impl_trait: im.trait_name });
         }
       }
     }

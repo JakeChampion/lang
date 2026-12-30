@@ -1233,7 +1233,7 @@ function piece_open(s: Settings, so: io_buffered.BufWriter, name: string): Piece
 }
 
 function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Piece {
-  let envp = with_file(environ(), name);
+  let envp = with_file(process.environment(), name);
   let shell: (string, bool) = gnu.env_value(envp, "SHELL");
   let prog = "/bin/sh";
   if shell.1 {

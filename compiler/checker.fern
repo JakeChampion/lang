@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./typesubst";
 import "./instkey";
 import "./reserved";
 import "./builtinenums";
@@ -2552,14 +2553,14 @@ function steps_with(own m: ScopeSteps, h: i32, from: i32, step: ScopeStep, name:
 // time of a nest of calls is not exponential in its depth.
 //
 // An answer is for one query, one scope, one call and one destination type.
-// The call and the type compare by value, because a call node has no
-// identity and the checker builds changed copies of a call at one position.
+// The call and the type compare by value, because the checker builds changed
+// copies of a call at one position.
 //
 // A comparison reads a limited number of nodes (`asteq.same_expr_call`),
-// because the tree of a `match` holds each arm two times. A call that is
-// larger than the limit never compares the same. The memo keeps the position
-// of such a call as an entry of the query AskLarge, and then it does not
-// compare a call at that position again.
+// because the tree of a `match` holds each arm two times. A comparison that
+// needs more nodes gives no answer. The memo keeps the position of such a call
+// as an entry of the query AskLarge, and then it does not compare a call at
+// that position again.
 struct QueryMemo {
   // The first entry of each bucket plus 1, or 0. The number of buckets is a
   // power of 2, or 0 with no entry.
@@ -2612,11 +2613,12 @@ function memo_hash(q: MemoQuery, c: ast.ExprCall, scope: i32): i32 {
   return (line & 65535) * 31 + (col & 4095) * 7 + (scope & 65535) * 131 + memo_query_hash(q);
 }
 
-// memo_holds_position is true when m has an entry of the query q in the
-// scope `scope` for a call at the position of c.
-function memo_holds_position(m: QueryMemo, q: MemoQuery, scope: i32, c: ast.ExprCall): bool {
+// memo_calls gives the calls of the entries of the query q in the scope
+// `scope` at the position of c.
+function memo_calls(m: QueryMemo, q: MemoQuery, scope: i32, c: ast.ExprCall): ast.ExprCall[] {
+  let calls: ast.ExprCall[] = [];
   if m.head.len() == 0 {
-    return false;
+    return calls;
   }
   let h = memo_hash(q, c, scope);
   let place = memo_place(c);
@@ -2624,17 +2626,17 @@ function memo_holds_position(m: QueryMemo, q: MemoQuery, scope: i32, c: ast.Expr
   let i = m.head[h & mask] - 1;
   while i >= 0 {
     if m.hashes[i] == h && m.queries[i] == q && m.scopes[i] == scope && memo_place(m.calls[i]) == place {
-      return true;
+      calls = calls.append(m.calls[i]);
     }
     i = m.next[i];
   }
-  return false;
+  return calls;
 }
 
 // memo_large is true when m has the position of c as that of a call that is
 // too large for one comparison.
 function memo_large(m: QueryMemo, c: ast.ExprCall): bool {
-  return memo_holds_position(m, AskLarge, 0, c);
+  return memo_calls(m, AskLarge, 0, c).len() > 0;
 }
 
 // memo_read is the answer of the query q on the call c at the destination
@@ -2676,8 +2678,8 @@ function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type,
   }
   let h = memo_hash(q, c, s.id);
   // memo_read did not find c at an answer for its position. Then c differs
-  // from the call of that answer, or c is too large to compare the same.
-  let large = memo_holds_position(m, q, s.id, c) && !asteq.same_expr_call(c, c);
+  // from the call of that answer, or the two are too large to compare.
+  let large = memo_calls(m, q, s.id, c).any((k: ast.ExprCall): bool => asteq.too_large_expr_call(k, c));
   // The cell gives up the memo, so the arrays of the memo grow in place.
   s.unions.queries.memo.set(None);
   if large {
@@ -8387,7 +8389,7 @@ function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, 
   if !type_contains_unknown(sig.param_types[ai]) {
     return false;
   }
-  let want = type_from_ref_subst(sig_param_ref(sig, ai), wn, wt, s.type_names());
+  let want = bound_param_type(sig, ai, wn, wt, s);
   if is_unknown(want) || type_eq(at, want) {
     return false;
   }
@@ -8395,6 +8397,28 @@ function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, 
     return open_param_refused(sig, c, ai, s, wn, wt);
   }
   return !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s);
+}
+
+// The type of parameter ai under the bindings wn and wt. A projection such as
+// `H::Item` takes the associated type of the impl that the binding of H selects.
+function bound_param_type(sig: FuncSig, ai: i32, wn: string[], wt: typeinfo.Type[], s: Scope): typeinfo.Type {
+  if projects_bound(sig, ai, wn) {
+    // The walk also binds the projection to the type of its argument. Only
+    // the type parameters select the impl.
+    let names: string[] = [];
+    let types: typeinfo.Type[] = [];
+    for i in 0..wn.len() {
+      if !util.contains(wn[i], "::") {
+        names = names.append(wn[i]);
+        types = types.append(wt[i]);
+      }
+    }
+    let projected = projected_ret(sig.param_type_names[ai], names, types, s);
+    if !type_contains_unknown(projected) {
+      return projected;
+    }
+  }
+  return type_from_ref_subst(sig_param_ref(sig, ai), wn, wt, s.type_names());
 }
 
 function written_type_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
@@ -8422,8 +8446,7 @@ function written_type_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string
 // binding cannot take its type. A struct literal is then refused as a whole.
 function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, s: Scope, wn: string[], wt: typeinfo.Type[], refused_label: string, literal: bool): util.Diag[] {
   let none: util.Diag[] = [];
-  let pref = sig_param_ref(sig, ai);
-  let want = type_from_ref_subst(pref, wn, wt, s.type_names());
+  let want = bound_param_type(sig, ai, wn, wt, s);
   // A nested call reports its own float literal.
   if type_contains_unknown(want) || marked_float_call(c.args[ai], want, s) {
     return none;
@@ -8489,7 +8512,23 @@ function vec_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type
 }
 
 function param_has_bindings(sig: FuncSig, ai: i32, names: string[]): bool {
-  return names.len() > 0 && type_contains_unknown(sig.param_types[ai]) && type_ref_names_any(sig_param_ref(sig, ai), names);
+  if names.len() == 0 {
+    return false;
+  }
+  return type_contains_unknown(sig.param_types[ai]) && type_ref_names_any(sig_param_ref(sig, ai), names) || projects_bound(sig, ai, names);
+}
+
+// The type of parameter ai has a projection, such as `H::Item`, of a name of names.
+function projects_bound(sig: FuncSig, ai: i32, names: string[]): bool {
+  if ai >= sig.param_type_names.len() || !util.contains(sig.param_type_names[ai], "::") {
+    return false;
+  }
+  for name in names {
+    if util.contains(sig.param_type_names[ai], name + "::") {
+      return true;
+    }
+  }
+  return false;
 }
 
 function bound_arg_accepts(e: ast.Expr, actual: typeinfo.Type, want: typeinfo.Type, own: bool, s: Scope): bool {
@@ -14734,9 +14773,28 @@ function mc_walk_body(stmts: ast.Stmt[], s: Scope, ret: string, structs: ast.Str
     }
     out = util.append_diags(out, mc_fresh_stmt_diags(st, cur, structs, enums));
     out = util.append_diags(out, mc_erased_diags(st, cur, ret, structs, enums));
+    for lm in astwalk.fold_stmt_own_pruned(st, [], astwalk.collect_lambda, astwalk.not_lambda) {
+      out = util.append_diags(out, mc_lambda_diags(lm, cur, structs, enums, noret));
+    }
     cur = bind_stmt(st, cur);
   }
   return out;
+}
+
+// A lambda or a value block has its own scope, so each binding of its body
+// has the obligation there.
+function mc_lambda_diags(lm: ast.ExprLambda, s: Scope, structs: ast.StructDecl[], enums: ast.EnumDecl[], noret: util.NameIndex): util.Diag[] {
+  let out: util.Diag[] = [];
+  for p in lm.params {
+    if !p.own {
+      let tn = mc_marked_type_name(p.type_name, structs, enums);
+      if tn.len() > 0 {
+        out = util.append_diags(out, mc_check_binding(lm.body, 0, p.name, tn, lm.line, lm.col, structs, enums, noret));
+      }
+    }
+  }
+  let ret = if lm.ret_type.len() > 0 { lm.ret_type } else { typeinfo.spelling(lambda_ret_type(lm, s)) };
+  return util.append_diags(out, mc_walk_body(lm.body, lambda_body_scope(lm, s), ret, structs, enums, noret));
 }
 
 // The names of a for loop's variable, or of the top level of its pattern.
@@ -15417,6 +15475,9 @@ function stdlib_only_wrapper(name: string): string {
   }
   if name == "subprocess" {
     return "process.run_text from \"std/process\"";
+  }
+  if name == "environ" {
+    return "process.environment from \"std/process\"";
   }
   if name == "pipe" {
     return "process.new_pipe from \"std/process\"";
@@ -20480,7 +20541,7 @@ function dyn_method_type(traits: string, name: string, s: Scope): typeinfo.Type 
   let Some(ret) = dynsigs.dyn_result("dyn " + traits, name, s.trait_reqs) else {
     return t_unknown("no method `" + name + "` on `dyn " + traits + "`");
   };
-  if ret.len() == 0 || parser.subst_self(ret, "__dyn") != ret {
+  if ret.len() == 0 || typesubst.subst_self(ret, "__dyn") != ret {
     return t_unknown("dyn method result spells Self");
   }
   return enum_instances(s.resolve_type(ret), s);
@@ -20497,7 +20558,7 @@ function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinf
           }
           let p = m.params[k];
           let pt = dynsigs.at_trait_args(typeref.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), tr, s.trait_reqs[idx].type_params);
-          if pt.len() == 0 || parser.subst_self(pt, "__dyn") != pt {
+          if pt.len() == 0 || typesubst.subst_self(pt, "__dyn") != pt {
             return t_unknown("dyn method parameter spells Self");
           }
           return enum_instances(s.resolve_type(pt), s);
@@ -20712,12 +20773,12 @@ function trait_bound_method(s: Scope, bound: string, self: string, field: string
       let owns: bool[] = [];
       for i in 1..m.params.len() {
         let p = m.params[i];
-        let spelling = typeref.subst_ty(parser.subst_self(typeref.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), self), req.type_params, args);
+        let spelling = typeref.subst_ty(typesubst.subst_self(typeref.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), self), req.type_params, args);
         owns = owns.append(p.own);
         ptn = ptn.append(spelling);
         pts = pts.append(type_from_name_subst(spelling, tps, subst, s.type_names()));
       }
-      let rt = typeref.subst_ty(parser.subst_self(typeref.fn_tag_spelling(m.ret_type, m.ret_fn_ret, m.ret_fn_param_types), self), req.type_params, args);
+      let rt = typeref.subst_ty(typesubst.subst_self(typeref.fn_tag_spelling(m.ret_type, m.ret_fn_ret, m.ret_fn_param_types), self), req.type_params, args);
       return Some(MethodSig { ret_own: m.ret_own, name: m.name, receiver_type: self, receiver_own: m.params[0].own, param_types: pts, param_own: owns, ret_type: type_from_name_subst(rt, tps, subst, s.type_names()), ret_type_name: rt, param_type_names: ptn, all_type_params: m.all_type_params, type_params: m.type_params, type_bounds: m.bound_traits, module: m.module, impl_trait: req.trait_name, line: m.line, col: m.col, file: decl_file_label(m), is_unsafe: m.is_unsafe, is_pub: true, is_package: false });
     }
   }
@@ -20776,9 +20837,9 @@ function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
           if base == "string" && imp.impl_type != tyname {
             let params: string[] = [];
             for param in h.params {
-              params = params.append(parser.subst_self(param, imp.impl_type));
+              params = params.append(typesubst.subst_self(param, imp.impl_type));
             }
-            return AssocHit { ...h, ret: parser.subst_self(h.ret, imp.impl_type), params: params };
+            return AssocHit { ...h, ret: typesubst.subst_self(h.ret, imp.impl_type), params: params };
           }
           return h;
         }
@@ -20847,7 +20908,7 @@ function assoc_hit_type(h: AssocHit, obj: ast.Expr, s: Scope): typeinfo.Type {
     },
     _ => {}
   }
-  return s.resolve_type(parser.subst_self(h.ret, self_name));
+  return s.resolve_type(typesubst.subst_self(h.ret, self_name));
 }
 
 function assoc_base_name(obj: ast.Expr): string {
@@ -20935,7 +20996,7 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
   if h.owner.len() > 0 {
     let spellings: string[] = [];
     for ps in h.params {
-      let spelling = parser.subst_self(ps, self_name);
+      let spelling = typesubst.subst_self(ps, self_name);
       pts = pts.append(s.resolve_type(spelling));
       if let Some(_) = h.generic_decl {
         spellings = spellings.append(spelling);
@@ -21820,6 +21881,34 @@ function argument_diags_for_dests(c: ast.ExprCall, dests: typeinfo.Type[], s: Sc
   return out;
 }
 
+// Tuple methods share one namespace for each arity. A receiver is refused
+// when an element cannot have the type that the method declares for it.
+function tuple_receiver_refused(declared: typeinfo.Type, recv: typeinfo.TypeTuple, s: Scope): bool {
+  if let typeinfo.TypeTuple(want) = declared {
+    if want.elements.len() != recv.elements.len() {
+      return false;
+    }
+    for i in 0..want.elements.len() {
+      let to = want.elements[i];
+      let from = recv.elements[i];
+      if type_contains_unknown(to) || type_contains_unknown(from) || is_erased(to) {
+        continue;
+      }
+      if !type_eq(from, to) && !coercible(from, to, s) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function is_erased(t: typeinfo.Type): bool {
+  if let typeinfo.TypeErased(_) = t {
+    return true;
+  }
+  return typeinfo.any_child(t, is_erased);
+}
+
 function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typeinfo.Type, s: Scope, dest: typeinfo.Type, out: util.Diag[]): util.Diag[] {
   if mfa.display {
     let fault = display_fault("an interpolated value of type ", mfa.obj, recv, s);
@@ -21832,6 +21921,9 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       if tuple_element_field(recv, mfa.field) {
         out = util.append_diags(out, callable_arg_diags(c, check_expr(c.callee, s), s));
       } else if let Some(tmsig) = s.lookup_method(mfa.field, typeref.tuple_arity_namespace(tup.elements.len())) {
+        if tuple_receiver_refused(type_from_name_erasing_tparams(tmsig.receiver_type, tmsig.all_type_params, s.type_names()), tup, s) {
+          return out.append(dg_at("E043", "no method \"" + mfa.field + "\" on " + type_label(recv) + " — \"" + mfa.field + "\" is declared for " + tmsig.receiver_type, mfa.line, mfa.col + 1));
+        }
         out = util.append_diags(out, method_arity_diags(c, mfa.field, tmsig.param_types.len()));
         out = util.append_diags(out, method_arg_diags(c, mfa.field, tmsig, recv, s));
         out = util.append_diags(out, method_type_arg_diags(c, mfa.field, tmsig, recv, s));
@@ -45063,6 +45155,10 @@ function e049_inferred_ref_ty(v: ast.StmtVar, s: Scope): string {
   if is_unknown(t) || typeinfo.is_void(t) {
     return "";
   }
+  // A type parameter can stand for a reference type.
+  if let typeinfo.TypeErased(tp) = t {
+    return tp.name;
+  }
   let sp = typeinfo.spelling(t);
   if sp != "string" && sp != "str" && typeinfo.is_primitive_type_name(sp) {
     return "";
@@ -45300,8 +45396,12 @@ function e049_body_stores(fn: ast.FuncDecl, mod: ast.Module, env: ModuleEnv): ut
   if captured.len() == 0 {
     return [];
   }
-  let vars = e049_lambda_var_types(fn.body, e049_scope(fn.body, None));
   let sc = build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
+  let locals = e049_scope(fn.body, None);
+  if e049_has_untyped(locals) {
+    locals = e049_scope(fn.body, Some(sc));
+  }
+  let vars = e049_lambda_var_types(fn.body, locals);
   return e049_store_walk(fn.body, sc, vars, util.name_index(captured), fn.type_params, mod, []);
 }
 
@@ -47341,7 +47441,7 @@ function e021_const_kind_diags(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: ast
     return [];
   }
   if req.is_const {
-    return [dg_at("E021", im.impl_type + "." + req.name + " is an associated constant of trait " + im.trait_name + "; bind it with `const " + req.name + ": " + parser.subst_self(req.ret_type, im.impl_type) + " = …;`, not a function", im.line, im.col)];
+    return [dg_at("E021", im.impl_type + "." + req.name + " is an associated constant of trait " + im.trait_name + "; bind it with `const " + req.name + ": " + typesubst.subst_self(req.ret_type, im.impl_type) + " = …;`, not a function", im.line, im.col)];
   }
   return [dg_at("E021", im.impl_type + "." + req.name + " is an associated function of trait " + im.trait_name + "; provide it with `function`, not a const", im.line, im.col)];
 }
@@ -47488,7 +47588,7 @@ function e021_self_matches(req: ast.FuncDecl, im: ast.ImplInfo, tparams: string[
 }
 
 function e021_req_spelling(t: string, im: ast.ImplInfo, tparams: string[], impls: ast.ImplInfo[]): string {
-  let spelled = parser.subst_self(t, im.impl_type);
+  let spelled = typesubst.subst_self(t, im.impl_type);
   if tparams.len() > 0 {
     spelled = dynsigs.at_trait_args(spelled, im.trait_ref, tparams);
   }
@@ -50216,12 +50316,50 @@ function settle_generic_lit_fields(sl: ast.ExprStructLit, fields: ast.Expr[], de
     if let Some(ft) = dests[i] {
       if generic {
         v = settle_wide_literals(v, ft);
+      } else {
+        v = settle_int_parts(v, ft, s);
       }
       v = settle_lit_read_at(v, ft, s);
     }
     out = out.append(v);
   }
   return out;
+}
+
+// settle_int_parts gives an expression of integer literals the type of its
+// place in the written type t: the value itself, an element of an array or a
+// part of a tuple. A type that the checker infers from e is not a place.
+function settle_int_parts(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if is_integer(t) && settled_number(t) {
+    if let ast.ExprNumber(_) = e {
+      return e;
+    }
+    if int_literal_side(e, s) {
+      return settle_int_side(e, t, s);
+    }
+    return e;
+  }
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(at) = t {
+      let elements: ast.Expr[] = [];
+      for element in a.elements {
+        elements = elements.append(settle_int_parts(element, at.elem, s));
+      }
+      return ast.ExprArray(ast.ExprArray { ...a, elements: elements });
+    }
+  }
+  if let ast.ExprTuple(tup) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if tup.elements.len() == tt.elements.len() {
+        let parts: ast.Expr[] = [];
+        for i in 0..tup.elements.len() {
+          parts = parts.append(settle_int_parts(tup.elements[i], tt.elements[i], s));
+        }
+        return ast.ExprTuple(ast.ExprTuple { ...tup, elements: parts });
+      }
+    }
+  }
+  return e;
 }
 
 function settle_wide_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
@@ -51780,7 +51918,7 @@ function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
 // Apply the local's type to its annotated initializer and record its callable signature.
 function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type): ast.Stmt {
   if v.type_name.len() > 0 {
-    init = settle_at(init, t, s);
+    init = settle_int_parts(settle_at(init, t, s), t, s);
   }
   let callable = decltypes.fn_param_from_type(v.name, t);
   if callable.type_name == "fn" {

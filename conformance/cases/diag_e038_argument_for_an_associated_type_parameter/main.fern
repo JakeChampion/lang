@@ -1,0 +1,26 @@
+// A parameter of type `H::Item` takes the associated type of the impl that
+// the call selects for `H`.
+
+trait Holder {
+  type Item;
+  function (self: Self) get(): Self::Item;
+}
+
+struct Wide {
+  v: i64,
+}
+
+impl Holder for Wide {
+  type Item = i64;
+  function (self: Self) get(): i64 {
+    return self.v;
+  }
+}
+
+function pick[H: Holder](d: H::Item): i32 {
+  return 1;
+}
+
+function main(): i32 {
+  return pick[Wide]("text");
+}

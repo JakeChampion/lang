@@ -1354,3 +1354,26 @@ function tokenize_impl(src: string, keep: bool, first_line: i32): LexResult {
     return LexResult { tokens: out, comments: l.comments };
   }
 }
+
+pub function tok_spelling(t: Token): string {
+  match t {
+    TokPunct(x) => {
+      return x.text;
+    },
+    TokIdent(x) => {
+      return x.name;
+    },
+    TokKeyword(x) => {
+      return x.name;
+    },
+    TokNumber(x) => {
+      return x.text;
+    },
+    TokString(x) => {
+      return x.value;
+    },
+    _ => {
+      return "";
+    }
+  }
+}

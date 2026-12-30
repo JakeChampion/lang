@@ -1,6 +1,7 @@
 // The rules of Fern Blocks: pieces of 3 to 5 blocks fall into a well, and
 // a row with no gap goes away. Every function is pure: a game and a time
 // give the next game, so the host runs each rule with no phone.
+import "core/cmp";
 import "std/string";
 
 pub const COLS: i32 = 10;
@@ -54,6 +55,7 @@ pub const S_OVER: i32 = 64;
 // A piece of `kind` after `rot` quarter turns, with the top left corner of
 // its box at column `x` of row `y`. `bomb` is the number of its block that
 // is a bomb, or -1.
+@derive(cmp.Eq)
 pub struct Piece { kind: i32, rot: i32, x: i32, y: i32, bomb: i32 }
 
 // `well` has each cell, row after row from the top. `next` is the piece
