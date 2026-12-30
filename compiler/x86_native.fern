@@ -5583,11 +5583,14 @@ function x86_gas_emit(own a: X86Asm, mnem: string, rest: string): X86Asm {
   return x86_gas_emit_op(a, x86_gas_classify(mnem, rest));
 }
 
+// A jump with no condition, in the place of the code of a condition.
+pub const X86_REC_JMP: i64 = 16;
+
 function x86_gas_jump_id(own a: X86Asm, labs: GasLabels, kind: i32, lid: i32): X86Asm {
   if (lid < 0 || lid >= labs.nids) {
     return x86_gas_bad(a, "branch to a label id nothing defines");
   }
-  if (kind == 16) {
+  if (kind == X86_REC_JMP as i32) {
     return x86_jmp_label_at(a, "", labs.names.len() + lid);
   }
   return x86_jcc_label_at(a, kind, "", labs.names.len() + lid);

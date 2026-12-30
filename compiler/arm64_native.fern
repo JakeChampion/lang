@@ -5,6 +5,7 @@ import "./macsign";
 import "std/string";
 import "std/option";
 import "std/number_parse";
+import "core/cmp";
 
 function arm64_x0(): i32 {
   return 0;
@@ -147,13 +148,65 @@ pub function arm64_rec_b(link: boolean): i64 {
   return arm64_b_word(0);
 }
 
-pub function arm64_rec_bcond(cond: i32): i64 {
-  return arm64_bcond_word(cond & 15, 0);
+// The condition of a branch, a csel or a trap.
+@derive(cmp.Eq)
+pub enum Cond { IfEq, IfNe, IfHs, IfLo, IfMi, IfPl, IfHi, IfLs, IfGe, IfLt, IfGt, IfLe }
+
+pub function cond_name(c: Cond): string {
+  return match (c) {
+    IfEq => "eq",
+    IfNe => "ne",
+    IfHs => "hs",
+    IfLo => "lo",
+    IfMi => "mi",
+    IfPl => "pl",
+    IfHi => "hi",
+    IfLs => "ls",
+    IfGe => "ge",
+    IfLt => "lt",
+    IfGt => "gt",
+    IfLe => "le",
+  };
 }
 
-pub function arm64_cond_name(cond: i32): string {
-  let names: string[] = ["eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al", "nv"];
-  return names[cond & 15];
+// The condition that is true when `c` is false.
+pub function cond_not(c: Cond): Cond {
+  return match (c) {
+    IfEq => IfNe,
+    IfNe => IfEq,
+    IfHs => IfLo,
+    IfLo => IfHs,
+    IfMi => IfPl,
+    IfPl => IfMi,
+    IfHi => IfLs,
+    IfLs => IfHi,
+    IfGe => IfLt,
+    IfLt => IfGe,
+    IfGt => IfLe,
+    IfLe => IfGt,
+  };
+}
+
+// The condition as the machine code has it.
+function cond_code(c: Cond): i32 {
+  return match (c) {
+    IfEq => 0,
+    IfNe => 1,
+    IfHs => 2,
+    IfLo => 3,
+    IfMi => 4,
+    IfPl => 5,
+    IfHi => 8,
+    IfLs => 9,
+    IfGe => 10,
+    IfLt => 11,
+    IfGt => 12,
+    IfLe => 13,
+  };
+}
+
+pub function arm64_rec_bcond(c: Cond): i64 {
+  return arm64_bcond_word(cond_code(c), 0);
 }
 
 pub function arm64_rec_cbz(nonzero: boolean, rt: string): i64 {
