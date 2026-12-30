@@ -17,6 +17,7 @@ import "std/android/speech";
 import "std/android/text";
 import "std/ai/install";
 import "std/jni";
+import "std/process";
 import "std/utf8";
 import "std/clock";
 import "std/worker";
@@ -1386,7 +1387,7 @@ const STREAM: string = "android.intent.extra.STREAM";
 // The line of the page after the file of the descriptor `fd` went to the
 // directory `to`, or did not.
 function take_given(fd: i32, to: string, others: string[], files: install.Manifest): string {
-  let Ok(r) = reader_from_fd(fd) else {
+  let Ok(r) = process.reader_on(fd) else {
     return board.NOT_READ;
   };
   let got = engine.take_file(r, to, files);
@@ -1438,7 +1439,7 @@ function take_shared(own s: App): App {
   let job = worker.spawn((): string => take_given(fd, to, others, files));
   // The worker process has its own copy of the descriptor.
   if (worker.parallel()) {
-    if let Ok(mine) = reader_from_fd(fd) {
+    if let Ok(mine) = process.reader_on(fd) {
       let closed = mine.close();
     }
   }

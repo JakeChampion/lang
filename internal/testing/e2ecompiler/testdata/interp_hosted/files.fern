@@ -145,7 +145,7 @@ function main(): i32 {
     },
     Err(e) => { print("read_dir_ino_all_bytes: " + kind(e)); }
   }
-  match (open_dir(d + "/deep")) {
+  match (filesystem.directory(d + "/deep")) {
     Ok(h) => {
       match (h.entries_ino()) {
         Ok(es) => { print(f"entries_ino: {es.len()}"); },

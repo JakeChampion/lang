@@ -1,3 +1,4 @@
+import "std/process";
 import "core/cmp";
 import "std/tz";
 import "std/utf8";
@@ -3793,9 +3794,9 @@ pub function run_diff(argv: string[]): i32 {
 // the name in argv[0].
 pub function capture_diff(argv: string[]): (i32, u8[]) {
   let saved = args();
-  set_args(argv);
+  process.set_arguments(argv);
   let r = run_with(argv, true);
-  set_args(saved);
+  process.set_arguments(saved);
   return r;
 }
 

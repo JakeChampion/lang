@@ -5,6 +5,7 @@ import "std/ai/files";
 import "std/ai/install";
 import "std/ai/tensor";
 import "std/clock";
+import "std/filesystem";
 import "std/worker";
 import "../parakeet/model" as parakeet;
 import "../parakeet/sound";
@@ -194,7 +195,7 @@ function best_weights(dir: string): string {
 // `dir`, which brings the file into the memory of the phone.
 function touched(dir: string): i64 {
   let from = clock.monotonic_nanos();
-  let mapped = unsafe { map_file_unchecked(best_weights(dir)) };
+  let mapped = unsafe { filesystem.map_unchecked(best_weights(dir)) };
   let Ok(file) = mapped else {
     return 0i64;
   };

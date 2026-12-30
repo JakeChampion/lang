@@ -105,7 +105,7 @@ function open_under(top: Dir, sub: Dir, root: string): i32 {
 }
 
 function main(): i32 {
-    let Ok(top) = open_dir(%[1]q) else { return 10; };
+    let Ok(top) = filesystem.directory(%[1]q) else { return 10; };
     match (top.lstat("f")) {
         Ok(st) => { if (!st.is_file) { return 11; } if (st.size != 5i64) { return 12; } },
         Err(_) => { return 13; }
@@ -160,7 +160,7 @@ function main(): i32 {
     match (sub.remove_file("g")) { Ok(_) => { return 38; }, Err(_) => {} }
     match (sub.close()) { Ok(_) => {}, Err(_) => { return 39; } }
     match (top.remove_dir("sub")) { Ok(_) => {}, Err(_) => { return 40; } }
-    match (open_dir(%[2]q)) { Ok(_) => { return 41; }, Err(_) => {} }%[3]s
+    match (filesystem.directory(%[2]q)) { Ok(_) => { return 41; }, Err(_) => {} }%[3]s
     unsafe { match (top.close_unchecked()) { Ok(_) => {}, Err(_) => { return 43; } } }
     match (top.close()) { Ok(_) => { return 44; }, Err(_) => {} }
     return 0;

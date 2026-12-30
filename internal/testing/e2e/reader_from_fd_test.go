@@ -10,16 +10,19 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 // Descriptor 3 is a regular file at offset 5, descriptor 4 is a pipe, and
 // descriptor 5 is a socket. Each Reader must start where its descriptor
 // stands. The exit code names the step that fails.
-const readerFromFdSource = `function drain(fd: i32, want: string, code: i32): i32 {
-    match (reader_from_fd(fd)) {
+const readerFromFdSource = `import "std/process";
+
+function drain(fd: i32, want: string, code: i32): i32 {
+    match (process.reader_on(fd)) {
         Ok(r) => {
             let got = "";
             let more = true;
@@ -50,7 +53,7 @@ const readerFromFdSource = `function drain(fd: i32, want: string, code: i32): i3
 }
 
 function bad_descriptor(fd: i32, code: i32): i32 {
-    match (reader_from_fd(fd)) {
+    match (process.reader_on(fd)) {
         Ok(r) => {
             r.close();
             return code;
@@ -167,8 +170,10 @@ func TestArm64DarwinReaderFromFdBuilds(t *testing.T) {
 // A WASI component and a freestanding image have no descriptor table that a
 // parent fills. The gate refuses the builtin under proc.
 func TestReaderFromFdRefused(t *testing.T) {
-	const src = `function main(): i32 {
-    match (reader_from_fd(3)) {
+	const src = `import "std/process";
+
+function main(): i32 {
+    match (process.reader_on(3)) {
         Ok(r) => {
             r.close();
             return 0;
@@ -178,13 +183,15 @@ func TestReaderFromFdRefused(t *testing.T) {
         }
     }
 }`
-	prog, err := parser.Parse(src)
+	prog, _, err := modload.LoadSource(src)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{e2eharness.TargetWasm32Wasi, "wasm32-wasi-http", "arm64-freestanding", "x86-64-freestanding"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 || vs[0].Builtin != "reader_from_fd" || vs[0].Capability != "proc" {
@@ -205,7 +212,7 @@ func TestReaderFromFdRefused(t *testing.T) {
 	if err == nil {
 		t.Errorf("the compiler built reader_from_fd for wasm32-wasi, which has no descriptor numbers")
 	}
-	if !strings.Contains(string(out), "required by `reader_from_fd`; targets providing it") {
+	if !strings.Contains(string(out), "required by `reader_from_fd` (reached via \"reader_on\" from module \"process\"); targets providing it") {
 		t.Errorf("the wasm32-wasi refusal does not name the builtin:\n%s", out)
 	}
 }

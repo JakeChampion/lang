@@ -131,4 +131,19 @@ pub function resize(path: string, length: i64): Result[void, IoError] {
 pub function write_program(path: string, text: string): Result[void, IoError] {
   return write_file_exec(path, text);
 }
+
+// Opens the directory at `path`. Each method of a `Dir` starts from the open
+// directory, so a different entry at `path` does not change where it works.
+// The last part of `path` must not be a symbolic link.
+pub function directory(path: string): Result[Dir, IoError] {
+  return open_dir(path);
+}
+
+// The bytes of the file at `path` as text, with no copy where the system can
+// map a file. No check finds bytes that are not UTF-8. The text can
+// change when the file changes. When the file gets shorter, a read after its
+// new end can stop the program.
+pub unsafe function map_unchecked(path: string): Result[string, IoError] {
+  return unsafe { map_file_unchecked(path) };
+}
 ```

@@ -12,13 +12,15 @@ import (
 // directory. The kernel gives each of them descriptor 0, and the runtime
 // moves it above the standard descriptors. The program that the child runs
 // must find none of the moved descriptors open.
-const openCloexecSource = `function main(): i32 {
+const openCloexecSource = `import "std/filesystem";
+
+function main(): i32 {
     stdin().close();
     let Ok(r) = open_reader("/dev/null") else { return 10; };
     if (r.fd < 3) {
         return 11;
     }
-    let Ok(d) = open_dir("/") else { return 12; };
+    let Ok(d) = filesystem.directory("/") else { return 12; };
     let Ok(e) = d.open_reader("dev/null") else { return 13; };
     if (e.fd < 3) {
         return 14;

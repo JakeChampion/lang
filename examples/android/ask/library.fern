@@ -4,6 +4,7 @@
 import "std/ai/files";
 import "std/ai/install";
 import "std/number_parse";
+import "std/process";
 
 pub const WEIGHTS: string = "model.safetensors";
 
@@ -191,7 +192,7 @@ function every_file(): install.Manifest {
 // directory `root`, or did not. With the last file of a model, the model
 // goes to its own directory.
 pub function taken(fd: i32, root: string): string {
-  let Ok(r) = reader_from_fd(fd) else {
+  let Ok(r) = process.reader_on(fd) else {
     return NOTE_NOT_READ;
   };
   let got = every_file().take(root, r);
