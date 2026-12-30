@@ -1,0 +1,32 @@
+// A method with an `own` receiver makes its record a resource. The value
+// that `seen` gives is then not a copy, and `used` cannot give it away.
+struct Samples { width: i32, data: u8[] }
+
+struct Kept { all: Samples[] }
+
+function seen(k: Kept, n: i32): (Samples, i32) {
+  if (n < k.all.len()) {
+    return (k.all[n], 0);
+  }
+  return (Samples { width: n, data: [1u8] }, 1);
+}
+
+function total(own s: Samples): i32 {
+  return s.width + s.data.len();
+}
+
+function used(k: Kept, n: i32): i32 {
+  let (s, cost) = seen(k, n);
+  return total(s) + cost;
+}
+
+function (own s: Samples) wider(by: i32): Samples {
+  return Samples { ...s, width: s.width + by };
+}
+
+function main(): i32 {
+  let k = Kept { all: [Samples { width: 2, data: [] }] };
+  let n = used(k, 0) + used(k, 3) + Samples { width: 1, data: [] }.wider(1).width;
+  print(f"{n}");
+  return 0;
+}
