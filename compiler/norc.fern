@@ -3,6 +3,7 @@ import "./derive";
 import "./parser";
 import "./util";
 import "./sysreg";
+import "./typeinfo";
 import "std/string";
 
 // A `@norc` function allocates nothing and does no RC operation, so it can run
@@ -241,11 +242,7 @@ pub function scalar_tuple(ty: string): bool {
     return false;
   }
   let parts = ty.remove_prefix("(").remove_suffix(")").split(", ");
-  return parts.len() >= 2 && parts.len() <= MAX_RESULTS && parts.all(scalar);
-}
-
-pub function scalar(ty: string): bool {
-  return util.has_str(["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char"], ty);
+  return parts.len() >= 2 && parts.len() <= MAX_RESULTS && parts.all((part: string): bool => typeinfo.is_scalar_type_name(part));
 }
 
 // The intrinsics that a `@norc` function may call. Each takes and returns
@@ -296,7 +293,7 @@ pub function diags(mod: ast.Module): util.Diag[] {
   let methods = scalar_methods(mod, rule);
   let tuples = tuple_functions(mod, rule);
   let layouts = mod.funcs.filter(derive.clayout_scalar_function).map((fd: ast.FuncDecl): string => method_key(fd.receiver_type, fd.name));
-  let tables = mod.funcs.filter((fd: ast.FuncDecl): bool => fd.is_const && fd.ret_type.ends_with("[]") && scalar(fd.ret_type.remove_suffix("[]"))).map((fd: ast.FuncDecl): string => fd.name);
+  let tables = mod.funcs.filter((fd: ast.FuncDecl): bool => fd.is_const && fd.ret_type.ends_with("[]") && typeinfo.is_scalar_type_name(fd.ret_type.remove_suffix("[]"))).map((fd: ast.FuncDecl): string => fd.name);
   let bodies: Body[] = [];
   for m in rule {
     for fd in mod.funcs {
@@ -394,7 +391,7 @@ function scalar_methods(mod: ast.Module, rule: ast.FuncMark[]): string[] {
   let with_mark: string[] = [];
   let no_mark: string[] = [];
   for fd in mod.funcs {
-    if fd.receiver_name.len() > 0 && scalar(fd.receiver_type) {
+    if fd.receiver_name.len() > 0 && typeinfo.is_scalar_type_name(fd.receiver_type) {
       let key = method_key(fd.receiver_type, util.mangled_name(fd.name));
       if marked_by(rule, fd) {
         with_mark = with_mark.append(key);
@@ -418,11 +415,11 @@ pub function direct_c_import(fd: ast.FuncDecl): bool {
     return false;
   }
   for p in fd.params {
-    if !scalar(p.type_name) || p.type_name == "f32" || p.type_name == "f64" {
+    if !typeinfo.is_scalar_type_name(p.type_name) || p.type_name == "f32" || p.type_name == "f64" {
       return false;
     }
   }
-  return fd.ret_type == "()" || fd.ret_type == "" || scalar(fd.ret_type);
+  return fd.ret_type == "()" || fd.ret_type == "" || typeinfo.is_scalar_type_name(fd.ret_type);
 }
 
 function bad(cx: Ctx, what: string, line: i32, col: i32, own out: Found): own Found {
@@ -432,15 +429,15 @@ function bad(cx: Ctx, what: string, line: i32, col: i32, own out: Found): own Fo
 function check_function(fd: ast.FuncDecl, cx: Ctx, m: ast.FuncMark, own out: Found): own Found {
   // The parser erases a type parameter that binds nothing, so the written
   // list tells that the function is generic.
-  if fd.all_type_params.len() > 0 || fd.receiver_name.len() > 0 && !scalar(fd.receiver_type) {
+  if fd.all_type_params.len() > 0 || fd.receiver_name.len() > 0 && !typeinfo.is_scalar_type_name(fd.receiver_type) {
     return bad(cx, "must be a plain function or a method of a scalar, and not generic", m.line, m.col, out);
   }
   for p in fd.params {
-    if !scalar(p.type_name) {
+    if !typeinfo.is_scalar_type_name(p.type_name) {
       out = bad(cx, "takes \"" + p.name + "\" of type " + p.type_name + ", which is not a scalar", p.line, p.col, out);
     }
   }
-  if fd.ret_type != "()" && !scalar(fd.ret_type) && !scalar_tuple(fd.ret_type) {
+  if fd.ret_type != "()" && !typeinfo.is_scalar_type_name(fd.ret_type) && !scalar_tuple(fd.ret_type) {
     out = bad(cx, "returns " + fd.ret_type + ", which is not a scalar or a tuple of two to four scalars", m.line, m.col, out);
   }
   return check_block(fd.body, cx, out);
@@ -459,7 +456,7 @@ function check_stmt(s: ast.Stmt, cx: Ctx, own out: Found): own Found {
       if ast.destructures(v) && v.destr.at.len() == 0 {
         return check_results(v.init, cx, out);
       }
-      if !ast.destructures(v) && v.type_name.len() > 0 && !scalar(v.type_name) {
+      if !ast.destructures(v) && v.type_name.len() > 0 && !typeinfo.is_scalar_type_name(v.type_name) {
         out = bad(cx, "declares \"" + v.name + "\" of type " + v.type_name + ", which is not a scalar", v.line, v.col, out);
       }
       return check_expr(v.init, cx, out);
@@ -572,7 +569,7 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
       return out;
     },
     ast.ExprIdent(id) => {
-      if !scalar(id.ty) {
+      if !typeinfo.is_scalar_type_name(id.ty) {
         return bad(cx, "uses \"" + id.name + "\" of type " + util.demangle(id.ty) + ", which is not a scalar", id.line, id.col, out);
       }
       return out;
@@ -582,7 +579,7 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
       return check_expr(b.right, cx, out);
     },
     ast.ExprUnary(u) => {
-      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) && !scalar(u.ty) {
+      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) && !typeinfo.is_scalar_type_name(u.ty) {
         out = bad(cx, "casts to " + util.demangle(u.ty) + ", which is not a scalar", u.line, u.col, out);
       }
       return check_expr(u.operand, cx, out);

@@ -10,24 +10,25 @@ import (
 // The scalar types, the intrinsics of @norc and the named interrupt slots are
 // the same in both checkers.
 func TestNoRCListsMatchSelfHost(t *testing.T) {
-	b, err := os.ReadFile("../../../compiler/norc.fern")
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := string(b)
 	for _, c := range []struct {
+		file string
 		fns  []string
 		want map[string]bool
 	}{
-		{[]string{"scalar"}, noRCScalars},
-		{[]string{"intrinsics"}, noRCIntrinsics},
-		{[]string{"arm64_slots", "x86_exceptions"}, interruptSlots},
+		{"typeinfo.fern", []string{"is_scalar_type_name"}, noRCScalars},
+		{"norc.fern", []string{"intrinsics"}, noRCIntrinsics},
+		{"norc.fern", []string{"arm64_slots", "x86_exceptions"}, interruptSlots},
 	} {
+		b, err := os.ReadFile("../../../compiler/" + c.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(b)
 		got := map[string]bool{}
 		for _, fn := range c.fns {
 			body := regexp.MustCompile(`(?s)\n(?:pub )?function ` + fn + `\([^)]*\): [a-z\[\]]+ \{(.*?)\n\}`).FindStringSubmatch(src)
 			if body == nil {
-				t.Fatalf("no %s() in compiler/norc.fern; the extraction pattern has gone stale", fn)
+				t.Fatalf("no %s() in compiler/%s; the extraction pattern has gone stale", fn, c.file)
 			}
 			for _, m := range regexp.MustCompile(`"([^"]*)"`).FindAllStringSubmatch(body[1], -1) {
 				if m[1] != "" {
