@@ -228,7 +228,13 @@ let after = reader.next();
 
 The painter keeps the bitmap of each glyph that it drew, for each quarter
 of a pixel of the pen. It keeps also each picture at the size of the
-page. One painter is for one document at one size.
+page, while the pictures have the bytes of 4 frames at most. One painter
+is for one document at one size.
+
+A chapter holds the file of each picture and the size of its image. The
+painter reads the pixels when it draws the picture for the first time. A
+JPEG file gives its pixels at the smallest of its sizes that is not
+smaller than the picture on the page.
 
 `pdfbook.open` gives a `Reading` at the first page of a PDF file, and
 `pdfbook.open_with` takes the password of an encrypted file. The

@@ -755,8 +755,11 @@ pub function receiver_base(receiver: string): string {
 }
 
 // tuple_namespace names the method namespace of a tuple spelling, `tuple2`
-// for `(A, B)`, and is empty for any other spelling.
+// for `(A, B)` and `tuple0` for `()`, and is empty for any other spelling.
 pub function tuple_namespace(spelling: string): string {
+  if spelling == "()" {
+    return tuple_arity_namespace(0);
+  }
   if !util.is_tuple_type_name(spelling) {
     return "";
   }

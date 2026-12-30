@@ -529,6 +529,21 @@ function chunks(b: [u8], max_pixels: i32): Result[Parts, DecodeError] {
   }
 }
 
+// The width and the height of the image in the PNG data `bytes`. The
+// function reads only the IHDR chunk.
+pub function size_of(bytes: [u8]): Result[(i32, i32), DecodeError] {
+  if !has_signature(bytes) {
+    return Err(NotPng);
+  }
+  let len = chunk_len(bytes, 8)?;
+  if !is_chunk(bytes, 12, "IHDR") {
+    return Err(BadHeader);
+  }
+  let empty = Parts { width: 0, height: 0, depth: 0, color: 0, palette: [], alpha: [], rows: [] };
+  let p = with_header(empty, bytes, 16, len, 2147483647)?;
+  return Ok((p.width, p.height));
+}
+
 function taken(b: [u8], at: i32, len: i32): u8[] {
   let out: u8[] = [];
   for i in 0..len {

@@ -51,7 +51,7 @@ function escape(out: usize, s: [u8], table: u8[]): () {
 const HEAD: string = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE document SYSTEM \"CommonMark.dtd\">\n";
 
 pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
-  let out = buf_new(t.text.len() * 2 + 256);
+  let out = buf_new(t.text_len() * 2 + 256);
   let table = escapes();
   buf_push(out, HEAD);
   let x = Walk { s: nodes.Step { node: 0, exit: false }, indent: 0 };
