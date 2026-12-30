@@ -1062,6 +1062,7 @@ map_column_snapshot_outlives_the_map                 0
 map_columns_give_their_type_to_literals              0
 map_columns_of_every_scalar_width                    0
 map_delete_and_clear_rebuild_the_map                 0
+map_deleted_slots_do_not_fill_the_table              0
 map_f32_column                                       0
 map_f32_derived_key                                  0
 map_hand_written_eq_hash_keys                        0
@@ -1118,6 +1119,7 @@ method_type_arg_names_the_method                     0
 method_written_type_arg_result                       0
 methods_follow_pub_and_package_scope                 0
 minimum_i32_crc_seed                                 0
+mixed_integers_compute_at_the_smallest_common_type   0
 mock_platform_log                                    0
 module_scoped_variant                                0
 module_variant_takes_the_expected_enum               0

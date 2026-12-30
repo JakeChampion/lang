@@ -27,7 +27,7 @@ struct fields, array literal elements, and operators.
 A conversion from a signed integer extends the sign.
 A conversion from an unsigned integer fills the added bits with zero.
 A mixed integer operation uses the smallest type that holds both operand ranges.
-For example, `u8 + i32` uses `i32`, and `u32 + i32` uses `i64`.
+For example, `u8 + i16` uses `i16`, `u8 + i32` uses `i32`, and `u32 + i32` uses `i64`.
 There is no lossless common integer type for `u64` and `i32`.
 
 An expression first computes at its own type.

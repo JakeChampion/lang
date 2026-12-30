@@ -49,6 +49,17 @@ function main(): i32 {
 }`,
 		},
 		{
+			name: "FString interpolant in a generic body",
+			src: `
+import "std/i32";
+function id[T](x: T): T { return x; }
+function count[T](x: T): string {
+    let xs: T[] = [id(x)];
+    return f"{xs.len()} {id(xs).len()}";
+}
+function main(): i32 { return count(42).len(); }`,
+		},
+		{
 			name: "Assign rhs",
 			src: `function id[T](x: T): T { return x; }
 function main(): i32 {
