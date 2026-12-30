@@ -2,6 +2,7 @@
 // a phone, with the Roboto fonts of the paper app.
 import "std/epub/flow";
 import "std/epub/page";
+import "std/gif";
 import "std/hyphen/en_us";
 import "std/option";
 import "std/result";
@@ -222,11 +223,7 @@ function shown(bytes: u8[]): string {
 
 // A WebP picture of 2 by 3 pixels with one colour.
 function still(red: u8): u8[] {
-  let pixels: u8[] = [];
-  for _ in 0..6 {
-    pixels = pixels.concat([red, 20u8, 30u8, 255u8]);
-  }
-  return webp.encode_lossless(webp.Image { width: 2, height: 3, pixels: pixels }).unwrap_or([]);
+  return webp.encode_lossless(webp.Image { width: 2, height: 3, pixels: plain(red) }).unwrap_or([]);
 }
 
 // A WebP picture shows, and an animated file shows its first frame. A
@@ -238,6 +235,32 @@ function test_webp(): test.TestOutcome {
   let short: u8[] = [];
   short = short.concat(one[0:30]);
   let large = one.with(21, 255u8).with(22, 255u8).with(23, 255u8).with(24, one[24] | 15u8);
+  return all_of([
+    test.assert_eq(shown(one), "2x3 200,20,30,255"),
+    test.assert_eq(shown(moving), "2x3 90,20,30,255"),
+    test.assert_eq(shown(large), "0x0 none"),
+    test.assert_eq(shown(short), "0x0 none"),
+  ]);
+}
+
+// The pixels of a picture of 2 by 3 pixels with one colour.
+function plain(red: u8): u8[] {
+  let pixels: u8[] = [];
+  for _ in 0..6 {
+    pixels = pixels.concat([red, 20u8, 30u8, 255u8]);
+  }
+  return pixels;
+}
+
+// A GIF picture shows, and an animated file shows its first frame. A
+// picture with more pixels than the app accepts does not show: the
+// header of the third file gives 65535 by 65535 pixels.
+function test_gif(): test.TestOutcome {
+  let one = gif.encode_rgba8(2, 3, plain(200u8), gif.options()).unwrap_or([]);
+  let moving = gif.encode_frames(2, 3, [plain(90u8), plain(200u8)], [100, 100], gif.options()).unwrap_or([]);
+  let short: u8[] = [];
+  short = short.concat(one[0:one.len() - 4]);
+  let large = one.with(6, 255u8).with(7, 255u8).with(8, 255u8).with(9, 255u8);
   return all_of([
     test.assert_eq(shown(one), "2x3 200,20,30,255"),
     test.assert_eq(shown(moving), "2x3 90,20,30,255"),
@@ -722,6 +745,7 @@ function main(): i32 {
   r = r.it("a place in the book", test_marks);
   r = r.it("the pictures of a chapter", test_pictures);
   r = r.it("a WebP picture", test_webp);
+  r = r.it("a GIF picture", test_gif);
   r = r.it("documents that the app cannot read", test_faults);
   r = r.it("hyphens in the language of the book", test_hyphens);
   r = r.it("a search of the text of a book", test_search);

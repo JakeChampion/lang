@@ -8,6 +8,7 @@ import "std/css";
 import "std/epub";
 import "std/epub/flow";
 import "std/epub/page";
+import "std/gif";
 import "std/jpeg";
 import "std/option";
 import "std/png";
@@ -204,14 +205,17 @@ function webp_picture(bytes: u8[]): Picture {
   return first.get();
 }
 
-// The picture of the bytes of a PNG file, of a JPEG file or of a WebP
-// file.
+// The picture of the bytes of a PNG file, of a JPEG file, of a GIF file
+// or of a WebP file. An animated GIF file gives its first frame.
 pub function decoded(bytes: u8[]): Picture {
   if let Ok(p) = png.decode_rgba8(bytes, MOST_PIXELS) {
     return Picture { width: p.width, height: p.height, pixels: p.rgba };
   }
   if let Ok(j) = jpeg.decode_image_limit(bytes, MOST_PIXELS as i64) {
     return Picture { width: j.width, height: j.height, pixels: j.pixels };
+  }
+  if let Ok(g) = gif.decode(bytes, MOST_PIXELS as i64) {
+    return Picture { width: g.width, height: g.height, pixels: g.pixels };
   }
   return webp_picture(bytes);
 }
