@@ -11,6 +11,10 @@ pub function send(ctx: usize): bool {
 pub function send_to(ctx: usize): bool {
   return notify.post(ctx, notify.Note { ...notify.note(42, "news", "Title", "Body"), action: "dev.fern.OPEN" });
 }
+pub function send_buttons(ctx: usize): bool {
+  let buttons = [notify.Button { label: "Darker", action: "darker" }, notify.Button { label: "Lighter", action: "lighter" }];
+  return notify.post(ctx, notify.Note { ...notify.note(42, "news", "Title", "Body"), buttons: buttons, service: "dev.fern.Buttons" });
+}
 pub function channel(ctx: usize): () {
   notify.channel(ctx, notify.Channel { id: "news", name: "News", importance: notify.DEFAULT });
 }
@@ -22,7 +26,7 @@ pub function cancel(ctx: usize): () { notify.cancel(ctx, 42); }
 #include <stdint.h>
 #include <string.h>
 
-static int frames, globals, posted, styles, actions, cancelled, channels, builders, legacy, enabled = 1, pending;
+static int frames, globals, posted, styles, actions, cancelled, channels, builders, buttons, services, aimed, legacy, enabled = 1, pending;
 static const char *fail;
 static uintptr_t push(uintptr_t e, int capacity) { assert(!frames); frames++; return 0; }
 static uintptr_t pop(uintptr_t e, uintptr_t keep) { assert(frames && !globals && !pending); frames--; return 0; }
@@ -38,11 +42,12 @@ static uintptr_t find(uintptr_t e, const char *name) {
 static const char *methods[] = { "getSystemService", "getPackageManager", "getPackageName", "cancel",
   "notify", "createNotificationChannel", "areNotificationsEnabled", "setContentTitle", "setContentText",
   "setSmallIcon", "setAutoCancel", "setOngoing", "setProgress", "setContentIntent", "getLaunchIntentForPackage",
-  "getActivity", "setAction", "setStyle", "bigText", "build", "toString", "getCause" };
+  "getActivity", "getService", "addAction", "setClassName", "setAction", "setStyle", "bigText", "build", "toString", "getCause" };
 static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
   if (!strcmp(name, "<init>")) {
     if (cls == 2) return (uintptr_t)"channel";
     if (!strcmp(sig, "()V")) return (uintptr_t)"style";
+    if (!strcmp(sig, "(Ljava/lang/String;)V")) return (uintptr_t)"intent";
     if (!strcmp(sig, "(Landroid/content/Context;)V")) return (uintptr_t)"old";
     if (legacy) { pending = 1; return 0; }
     return (uintptr_t)"modern";
@@ -60,6 +65,9 @@ static uintptr_t invoke(uintptr_t e, uintptr_t obj, const char *name, const uint
   if (!strcmp(name,"notify")) { posted++; assert(args[0] == 42 && args[1]); }
   if (!strcmp(name,"setStyle")) { styles++; assert(args[0]); }
   if (!strcmp(name,"setAction")) { actions++; assert(args[0]); }
+  if (!strcmp(name,"setClassName")) { aimed++; assert(args[0] && args[1]); }
+  if (!strcmp(name,"getService")) { services++; assert(args[0] == 100 && args[2] && (unsigned)args[3] == 0x0c000000); }
+  if (!strcmp(name,"addAction")) { buttons++; assert(args[1] && args[2]); }
   if (!strcmp(name,"cancel")) { cancelled++; assert(args[0] == 42); }
   if (!strcmp(name,"createNotificationChannel")) { channels++; assert(args[0]); }
   if (!strcmp(name,"areNotificationsEnabled")) return 0x100 | enabled;
@@ -76,9 +84,9 @@ static void done(uintptr_t e, uintptr_t s, const char *p) {}
 
 int main(int argc, char **argv) {
   void *lib=dlopen(argv[1],RTLD_NOW); assert(lib);
-  int (*send)(uintptr_t)=dlsym(lib,"send"), (*send_to)(uintptr_t)=dlsym(lib,"send_to");
+  int (*send)(uintptr_t)=dlsym(lib,"send"), (*send_to)(uintptr_t)=dlsym(lib,"send_to"), (*send_buttons)(uintptr_t)=dlsym(lib,"send_buttons");
   void (*channel)(uintptr_t)=dlsym(lib,"channel"), (*cancel)(uintptr_t)=dlsym(lib,"cancel");
-  assert(send && send_to && channel && cancel);
+  assert(send && send_to && send_buttons && channel && cancel);
   uintptr_t table[240] = {[6]=(uintptr_t)find,[15]=(uintptr_t)exception,[17]=(uintptr_t)clear,[19]=(uintptr_t)push,
     [20]=(uintptr_t)pop,[21]=(uintptr_t)global,[22]=(uintptr_t)release,[23]=(uintptr_t)drop,[30]=(uintptr_t)invoke,
     [31]=(uintptr_t)class_of,[33]=(uintptr_t)method,[36]=(uintptr_t)invoke,[39]=(uintptr_t)invoke,[63]=(uintptr_t)invoke,
@@ -88,6 +96,8 @@ int main(int argc, char **argv) {
   uintptr_t context=(uintptr_t)ctx;
   channel(context); assert(channels == 1);
   assert(send(context) && posted == 1 && builders == 1 && styles == 1 && !actions);
+  assert(!buttons && send_buttons(context) && posted == 2 && buttons == 2 && services == 2 && aimed == 2 && !actions);
+  posted = builders = styles = 1;
   fail="setContentTitle"; assert(!send(context) && posted == 1);
   fail="notify"; assert(!send(context) && posted == 2);
   fail=0; enabled=0; assert(!send(context) && builders == 3);
@@ -99,5 +109,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "send,send_to,channel,cancel", check)
+	androidJNIMockCheck(t, src, "send,send_to,send_buttons,channel,cancel", check)
 }

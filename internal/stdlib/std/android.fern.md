@@ -22,7 +22,7 @@ An app can have more than one activity: each `[[android.activity]]` table of its
 
 Another activity comes in front in three cases: Android makes a new activity of the app, an activity that is not in front gets its Start or its Resume, or the activity in front gets its Destroy while the loop has another activity. In the last case the newest of the other activities comes in front, and `step` gets no Destroy event. Each time, the loop first gives `WindowDestroyed` for the window that the old activity has. It also lets the input queue of that activity go. Then `step` gets `Posted(FRONT, 0)`, and `activity_name` gives the Java class of the activity that is now in front. An activity can come back in front with the window that it had. Then `WindowCreated` for that window comes after the `FRONT` event. The first activity of a loop gives no `FRONT` event. An activity that takes over a loop with no activity gives one. A loop keeps 8 activities that are not in front, and it finishes an activity that comes after them.
 
-A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, the Quick Settings tile of `std/android/tile`, the input method of `std/android/ime`, or the card of `std/android/hce`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
+A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, the Quick Settings tile of `std/android/tile`, the input method of `std/android/ime`, the card of `std/android/hce`, or the overlay of `std/android/overlay`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
 
 When the loop has no activity and the app does not keep it alive, `step` gets a last Destroy event, and `run` returns. Thus Destroy is always the last event of a loop. While the loop has no activity, `activity_object` gives the Application Context, and `detached` is true.
 
@@ -1033,6 +1033,8 @@ pub(package) const HOLDER_IME: i32 = 8;
 pub(package) const HOLDER_CARD: i32 = 16;
 
 pub(package) const HOLDER_JOB: i32 = 32;
+
+pub(package) const HOLDER_OVERLAY: i32 = 64;
 
 // Starts a loop with no activity at `thread_main`, for the service
 // `service` of the app, such as the media browser that Android Auto binds

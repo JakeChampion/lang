@@ -10,5 +10,7 @@ label = "Paper"
 icon = "icon.png"
 min_sdk = 26
 home = true
+# The accessibility service looks for the "Force stop" button.
+window_content = true
 permissions = ["INTERNET", "ACCESS_COARSE_LOCATION", "EXPAND_STATUS_BAR", "REQUEST_DELETE_PACKAGES", "QUERY_ALL_PACKAGES"]
 assets = ["assets/wallpaper.jpg"]
