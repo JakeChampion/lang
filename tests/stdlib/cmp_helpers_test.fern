@@ -95,6 +95,45 @@ function test_string_debug_multibyte(): test.TestOutcome {
   return test.assert_eq(s.to_debug(), "\"a\\\"é\\nb\"");
 }
 
+function test_array_debug(): test.TestOutcome {
+  let rows = [["a"], ["b", "c\n"]];
+  return test.assert_eq(rows.to_debug(), "[[\"a\"], [\"b\", \"c\\n\"]]");
+}
+
+function test_empty_array_debug(): test.TestOutcome {
+  let none: i32[] = [];
+  return test.assert_eq(none.to_debug(), "[]");
+}
+
+function test_option_debug(): test.TestOutcome {
+  let some: Option[string] = Some("x");
+  let none: Option[i32] = None;
+  return test.assert_eq(some.to_debug() + " " + none.to_debug(), "Some(\"x\") None");
+}
+
+function test_result_debug(): test.TestOutcome {
+  let ok: Result[i32, string] = Ok(4);
+  let err: Result[i32, string] = Err("bad");
+  return test.assert_eq(ok.to_debug() + " " + err.to_debug(), "Ok(4) Err(\"bad\")");
+}
+
+function test_tuple_debug(): test.TestOutcome {
+  let two = (1, "a");
+  let three = (true, 2.5, [1u8]);
+  let four = (1i64, 2u32, 'c', Some(3));
+  return test.assert_eq(two.to_debug() + " " + three.to_debug() + " " + four.to_debug(), "(1, \"a\") (true, 2.5, [1]) (1, 2, 'c', Some(3))");
+}
+
+function test_char_debug(): test.TestOutcome {
+  let cs = ['a', '\n', '\t', '\'', '\\', 'é'];
+  return test.assert_eq(cs.to_debug(), "['a', '\\n', '\\t', '\\'', '\\\\', 'é']");
+}
+
+function test_usize_debug(): test.TestOutcome {
+  let n = 7 as usize;
+  return test.assert_eq(n.to_debug(), "7");
+}
+
 // The contract of cmp_prefix: a below b gives a word no higher, and equal values give equal words.
 function prefix_ordered[T: cmp.Ord](xs: T[], offset: i32): bool {
   for a in xs {
@@ -151,6 +190,13 @@ function main(): i32 {
   r = r.it("array == false", test_array_eq_false);
   r = r.it("string sort", test_string_sort);
   r = r.it("string debug multibyte", test_string_debug_multibyte);
+  r = r.it("array debug", test_array_debug);
+  r = r.it("empty array debug", test_empty_array_debug);
+  r = r.it("option debug", test_option_debug);
+  r = r.it("result debug", test_result_debug);
+  r = r.it("tuple debug", test_tuple_debug);
+  r = r.it("char debug", test_char_debug);
+  r = r.it("usize debug", test_usize_debug);
   r = r.it("integer prefixes", test_integer_prefixes);
   r = r.it("string prefixes", test_string_prefixes);
   return r.finish();

@@ -1,0 +1,4 @@
+Row { ids: [1, 2], name: Some("x"), state: Err("bad"), pair: (2, "y"), parts: [Inner { a: 3, s: "q" }], wide: (1, true, 2.5), marks: ['a', '\n'] }
+None
+Config { b: Box { v: 0 }, inner: Inner { a: 0, s: "" }, size: 0, nested: Box { v: Inner { a: 0, s: "" } } }
+First(Box { v: false }, 0)

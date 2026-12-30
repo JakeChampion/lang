@@ -1,0 +1,5 @@
+main.fern:4:1: error[E021]: cannot @derive(cmp.Default) for Rows: field "all" has type i32[], which has no default; implement cmp.Default by hand
+main.fern:7:1: error[E021]: cannot @derive(cmp.Default) for Maybe: field "one" has type Option[i32], which has no default; implement cmp.Default by hand
+main.fern:10:1: error[E021]: cannot @derive(cmp.Default) for Pair: field "both" has type (i32, string), which has no default; implement cmp.Default by hand
+main.fern:13:1: error[E021]: cannot @derive(cmp.Default) for Mark: field "c" has type char, which has no default; implement cmp.Default by hand
+main.fern:16:1: error[E021]: cannot @derive(cmp.Default) for enum Shape: first variant has a payload of type bool[], which has no default; implement cmp.Default by hand
