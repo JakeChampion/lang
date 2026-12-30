@@ -25,7 +25,7 @@ function reg(g: block.Block, r: i32): i32 {
   return block.get(g, r);
 }
 
-function set(g: block.Block, r: i32, v: i32): void {
+function set(g: block.Block, r: i32, v: i32): () {
   block.set(g, r, v);
 }
 
@@ -33,7 +33,7 @@ function flag(g: block.Block, bit: i32): bool {
   return (reg(g, state.P) & bit) != 0;
 }
 
-function set_flag(g: block.Block, bit: i32, up: bool): void {
+function set_flag(g: block.Block, bit: i32, up: bool): () {
   let p = reg(g, state.P);
   set(g, state.P, if (up) { p | bit } else { p & ~bit });
 }
@@ -43,7 +43,7 @@ function old(g: block.Block): bool {
 }
 
 // Puts `v` in P. The high halves of X and Y are 0 while they are short.
-function set_p(g: block.Block, v: i32): void {
+function set_p(g: block.Block, v: i32): () {
   let p = if (old(g)) { v | SHORT_X | SHORT_A } else { v };
   set(g, state.P, p);
   if ((p & SHORT_X) != 0) {
@@ -91,14 +91,14 @@ function read_sized(g: block.Block, a: i32, short: bool): i32 {
   return if (short) { bus.read(g, a) } else { read16(g, a) };
 }
 
-function write_sized(g: block.Block, a: i32, v: i32, short: bool): void {
+function write_sized(g: block.Block, a: i32, v: i32, short: bool): () {
   bus.write(g, a, v & 0xFF);
   if (!short) {
     bus.write(g, after(a), v >> 8 & 0xFF);
   }
 }
 
-function push(g: block.Block, v: i32): void {
+function push(g: block.Block, v: i32): () {
   let s = reg(g, state.S);
   bus.write(g, s, v & 0xFF);
   set(g, state.S, if (old(g)) { 0x100 | s - 1 & 0xFF } else { s - 1 & 0xFFFF });
@@ -111,7 +111,7 @@ function pull(g: block.Block): i32 {
   return bus.read(g, s);
 }
 
-function push16(g: block.Block, v: i32): void {
+function push16(g: block.Block, v: i32): () {
   push(g, v >> 8);
   push(g, v);
 }
@@ -121,7 +121,7 @@ function pull16(g: block.Block): i32 {
   return low | pull(g) << 8;
 }
 
-function push_sized(g: block.Block, v: i32, short: bool): void {
+function push_sized(g: block.Block, v: i32, short: bool): () {
   if (!short) {
     push(g, v >> 8);
   }
@@ -132,21 +132,21 @@ function pull_sized(g: block.Block, short: bool): i32 {
   return if (short) { pull(g) } else { pull16(g) };
 }
 
-function set_nz(g: block.Block, v: i32, short: bool): void {
+function set_nz(g: block.Block, v: i32, short: bool): () {
   let zero = if (short) { (v & 0xFF) == 0 } else { (v & 0xFFFF) == 0 };
   let high = (if (short) { v } else { v >> 8 }) & NEGATIVE;
   set(g, state.P, reg(g, state.P) & ~(ZERO | NEGATIVE) | high | (if (zero) { ZERO } else { 0 }));
 }
 
 // Puts `v` in A. A short A keeps its high half.
-function set_a(g: block.Block, v: i32): void {
+function set_a(g: block.Block, v: i32): () {
   let short = short_a(g);
   set(g, state.A, if (short) { reg(g, state.A) & 0xFF00 | v & 0xFF } else { v & 0xFFFF });
   set_nz(g, v, short);
 }
 
 // Puts `v` in X or Y.
-function set_index(g: block.Block, r: i32, v: i32): void {
+function set_index(g: block.Block, r: i32, v: i32): () {
   let short = short_x(g);
   set(g, r, v & (if (short) { 0xFF } else { 0xFFFF }));
   set_nz(g, v, short);
@@ -253,7 +253,7 @@ function decimal(g: block.Block, a: i32, b: i32, bits: i32, minus: bool): i32 {
   return out;
 }
 
-function add(g: block.Block, v: i32, minus: bool): void {
+function add(g: block.Block, v: i32, minus: bool): () {
   let short = short_a(g);
   let bits = if (short) { 8 } else { 16 };
   let mask = (1 << bits) - 1;
@@ -269,14 +269,14 @@ function add(g: block.Block, v: i32, minus: bool): void {
   set_a(g, sum);
 }
 
-function compare(g: block.Block, a: i32, v: i32, short: bool): void {
+function compare(g: block.Block, a: i32, v: i32, short: bool): () {
   let mask = if (short) { 0xFF } else { 0xFFFF };
   set_flag(g, CARRY, (a & mask) >= v);
   set_nz(g, (a & mask) - v, short);
 }
 
 // The main group: `op` >> 5 is the work, and the low 5 bits the operand.
-function arithmetic(g: block.Block, op: i32): void {
+function arithmetic(g: block.Block, op: i32): () {
   let short = short_a(g);
   let kind = op >> 5;
   if (kind == 4) {
@@ -315,7 +315,7 @@ function arithmetic(g: block.Block, op: i32): void {
   }
 }
 
-function branch(g: block.Block, taken: bool): void {
+function branch(g: block.Block, taken: bool): () {
   let by = fetch(g) << 24 >> 24;
   if (!taken) {
     return;
@@ -331,7 +331,7 @@ function branch(g: block.Block, taken: bool): void {
 
 // The branches: the bits 6 and 7 of the opcode choose the flag, and the
 // bit 5 its value.
-function on_flag(g: block.Block, op: i32): void {
+function on_flag(g: block.Block, op: i32): () {
   let flags = [NEGATIVE, OVERFLOW, CARRY, ZERO];
   branch(g, flag(g, flags[op >> 6]) == ((op & 0x20) != 0));
 }
@@ -339,7 +339,7 @@ function on_flag(g: block.Block, op: i32): void {
 // Goes to the program of an interrupt. `vector` is its place on the new
 // processor, and `old_vector` the one on the old. `p` is the P that the
 // stack gets.
-function interrupt(g: block.Block, vector: i32, old_vector: i32, p: i32): void {
+function interrupt(g: block.Block, vector: i32, old_vector: i32, p: i32): () {
   if (!old(g)) {
     push(g, reg(g, state.PB) >> 16);
   }
@@ -350,7 +350,7 @@ function interrupt(g: block.Block, vector: i32, old_vector: i32, p: i32): void {
   set(g, state.PC, read16(g, if (old(g)) { old_vector } else { vector }));
 }
 
-function returned(g: block.Block): void {
+function returned(g: block.Block): () {
   bus.idle(g);
   bus.idle(g);
   set_p(g, pull(g));
@@ -360,14 +360,14 @@ function returned(g: block.Block): void {
   }
 }
 
-function call(g: block.Block): void {
+function call(g: block.Block): () {
   let to = fetch16(g);
   bus.idle(g);
   push16(g, reg(g, state.PC) - 1 & 0xFFFF);
   set(g, state.PC, to);
 }
 
-function long_call(g: block.Block): void {
+function long_call(g: block.Block): () {
   let low = fetch16(g);
   push(g, reg(g, state.PB) >> 16);
   bus.idle(g);
@@ -377,7 +377,7 @@ function long_call(g: block.Block): void {
   set(g, state.PB, bank << 16);
 }
 
-function call_return(g: block.Block, long: bool): void {
+function call_return(g: block.Block, long: bool): () {
   bus.idle(g);
   bus.idle(g);
   set(g, state.PC, pull16(g) + 1 & 0xFFFF);
@@ -396,12 +396,12 @@ function index_operand(g: block.Block, at: i32): i32 {
   return read_sized(g, at, short_x(g));
 }
 
-function index_compare(g: block.Block, r: i32, at: i32): void {
+function index_compare(g: block.Block, r: i32, at: i32): () {
   compare(g, reg(g, r), index_operand(g, at), short_x(g));
 }
 
 // The opcodes with 0 in the low 4 bits.
-function column_0(g: block.Block, op: i32): void {
+function column_0(g: block.Block, op: i32): () {
   if ((op & 0x10) != 0) {
     on_flag(g, op);
     return;
@@ -436,7 +436,7 @@ function column_0(g: block.Block, op: i32): void {
 }
 
 // The opcodes with 2 in the low 5 bits.
-function column_2(g: block.Block, op: i32): void {
+function column_2(g: block.Block, op: i32): () {
   match (op >> 5) {
     0 => {
       let skipped = fetch(g);
@@ -475,7 +475,7 @@ function column_2(g: block.Block, op: i32): void {
 }
 
 // Sets or clears the bits of A in the memory at `a`.
-function test_bits(g: block.Block, a: i32, sets: bool): void {
+function test_bits(g: block.Block, a: i32, sets: bool): () {
   let short = short_a(g);
   let v = read_sized(g, a, short);
   let bits = reg(g, state.A) & (if (short) { 0xFF } else { 0xFFFF });
@@ -485,7 +485,7 @@ function test_bits(g: block.Block, a: i32, sets: bool): void {
 }
 
 // The flags of the bits of A in `v`.
-function bits_tested(g: block.Block, v: i32): void {
+function bits_tested(g: block.Block, v: i32): () {
   let short = short_a(g);
   let high = if (short) { v } else { v >> 8 };
   set(g, state.P, reg(g, state.P) & ~(NEGATIVE | OVERFLOW) | high & 0xC0);
@@ -494,7 +494,7 @@ function bits_tested(g: block.Block, v: i32): void {
 
 // Copies one byte from bank to bank. The instruction runs again until the
 // count in A is FFFF.
-function block_copy(g: block.Block, by: i32): void {
+function block_copy(g: block.Block, by: i32): () {
   let to = fetch(g) << 16;
   let from = fetch(g) << 16;
   let mask = if (short_x(g)) { 0xFF } else { 0xFFFF };
@@ -514,7 +514,7 @@ function block_copy(g: block.Block, by: i32): void {
 
 // The opcodes with 4 in the low 4 bits.
 // fern-lint: allow cyclomatic-complexity
-function column_4(g: block.Block, op: i32): void {
+function column_4(g: block.Block, op: i32): () {
   match (op >> 4) {
     0x0 => {
       test_bits(g, direct(g, 0), true);
@@ -588,7 +588,7 @@ function shifted(g: block.Block, kind: i32, v: i32, short: bool): i32 {
   return out;
 }
 
-function changed(g: block.Block, kind: i32, a: i32): void {
+function changed(g: block.Block, kind: i32, a: i32): () {
   let short = short_a(g);
   let v = read_sized(g, a, short);
   bus.idle(g);
@@ -596,7 +596,7 @@ function changed(g: block.Block, kind: i32, a: i32): void {
 }
 
 // The opcodes with 6 in the low 4 bits.
-function column_6(g: block.Block, op: i32): void {
+function column_6(g: block.Block, op: i32): () {
   let kind = op >> 5;
   let r = if (kind == 4 || kind == 5) { state.Y } else { state.X };
   let a = if ((op & 0x10) != 0) { direct_indexed(g, r) } else { direct(g, 0) };
@@ -611,7 +611,7 @@ function column_6(g: block.Block, op: i32): void {
 
 // The opcodes with 8 in the low 4 bits.
 // fern-lint: allow cyclomatic-complexity
-function column_8(g: block.Block, op: i32): void {
+function column_8(g: block.Block, op: i32): () {
   bus.idle(g);
   match (op >> 4) {
     0x0 => {
@@ -667,7 +667,7 @@ function column_8(g: block.Block, op: i32): void {
   }
 }
 
-function changed_a(g: block.Block, kind: i32): void {
+function changed_a(g: block.Block, kind: i32): () {
   let short = short_a(g);
   let a = reg(g, state.A);
   let v = shifted(g, kind, a & (if (short) { 0xFF } else { 0xFFFF }), short);
@@ -675,13 +675,13 @@ function changed_a(g: block.Block, kind: i32): void {
 }
 
 // Puts X in S. The old processor has its stack in the page 1.
-function set_stack(g: block.Block, v: i32): void {
+function set_stack(g: block.Block, v: i32): () {
   set(g, state.S, if (old(g)) { 0x100 | v & 0xFF } else { v });
 }
 
 // The opcodes with A in the low 4 bits.
 // fern-lint: allow cyclomatic-complexity
-function column_a(g: block.Block, op: i32): void {
+function column_a(g: block.Block, op: i32): () {
   bus.idle(g);
   match (op >> 4) {
     0x1 => {
@@ -726,13 +726,13 @@ function column_a(g: block.Block, op: i32): void {
   }
 }
 
-function moved(g: block.Block, r: i32, v: i32): void {
+function moved(g: block.Block, r: i32, v: i32): () {
   set(g, r, v);
   set_nz(g, v, false);
 }
 
 // The two halves of A change places.
-function swapped(g: block.Block): void {
+function swapped(g: block.Block): () {
   bus.idle(g);
   let a = reg(g, state.A);
   let v = a >> 8 | (a & 0xFF) << 8;
@@ -741,7 +741,7 @@ function swapped(g: block.Block): void {
 }
 
 // The carry and E change places.
-function exchanged(g: block.Block): void {
+function exchanged(g: block.Block): () {
   let e = reg(g, state.E);
   set(g, state.E, reg(g, state.P) & CARRY);
   set_flag(g, CARRY, e != 0);
@@ -753,7 +753,7 @@ function exchanged(g: block.Block): void {
 
 // The opcodes with B in the low 4 bits.
 // fern-lint: allow cyclomatic-complexity
-function column_b(g: block.Block, op: i32): void {
+function column_b(g: block.Block, op: i32): () {
   if (op == 0x6B) {
     call_return(g, true);
     return;
@@ -812,7 +812,7 @@ function column_b(g: block.Block, op: i32): void {
   }
 }
 
-function long_jump(g: block.Block, to: i32): void {
+function long_jump(g: block.Block, to: i32): () {
   set(g, state.PC, to & 0xFFFF);
   set(g, state.PB, to & 0xFF0000);
 }
@@ -825,7 +825,7 @@ function table_entry(g: block.Block): i32 {
   return read16(g, reg(g, state.PB) | at + reg(g, state.X) & 0xFFFF);
 }
 
-function table_call(g: block.Block): void {
+function table_call(g: block.Block): () {
   let back = reg(g, state.PC) + 1 & 0xFFFF;
   let to = table_entry(g);
   push16(g, back);
@@ -834,7 +834,7 @@ function table_call(g: block.Block): void {
 
 // The opcodes with C in the low 4 bits.
 // fern-lint: allow cyclomatic-complexity
-function column_c(g: block.Block, op: i32): void {
+function column_c(g: block.Block, op: i32): () {
   match (op >> 4) {
     0x0 => {
       test_bits(g, absolute(g), true);
@@ -888,7 +888,7 @@ function column_c(g: block.Block, op: i32): void {
 }
 
 // The opcodes with E in the low 4 bits.
-function column_e(g: block.Block, op: i32): void {
+function column_e(g: block.Block, op: i32): () {
   let kind = op >> 5;
   if (op == 0x8E) {
     write_sized(g, absolute(g), reg(g, state.X), short_x(g));
@@ -906,14 +906,14 @@ function column_e(g: block.Block, op: i32): void {
 }
 
 // bit #v changes the flag of zero only.
-function bit_immediate(g: block.Block): void {
+function bit_immediate(g: block.Block): () {
   let short = short_a(g);
   let v = if (short) { fetch(g) } else { fetch16(g) };
   set_flag(g, ZERO, (v & reg(g, state.A)) == 0);
 }
 
 // fern-lint: allow cyclomatic-complexity
-function execute(g: block.Block, op: i32): void {
+function execute(g: block.Block, op: i32): () {
   if (op == 0x89) {
     bit_immediate(g);
     return;
@@ -978,7 +978,7 @@ function interrupted(g: block.Block): bool {
 
 // The processor does one instruction, or it waits to the next work of the
 // machine.
-pub function step(g: block.Block): void {
+pub function step(g: block.Block): () {
   let halted = reg(g, state.HALTED);
   if (halted != 2 && (reg(g, state.NMI) | reg(g, state.IRQ)) != 0) {
     if (interrupted(g)) {
@@ -992,7 +992,7 @@ pub function step(g: block.Block): void {
 }
 
 // The processor starts at the address that the cartridge has at FFFC.
-pub function reset(g: block.Block): void {
+pub function reset(g: block.Block): () {
   set(g, state.E, 1);
   set(g, state.S, 0x1FF);
   set(g, state.P, SHORT_A | SHORT_X | NO_IRQ);
