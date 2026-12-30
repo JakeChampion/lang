@@ -190,6 +190,13 @@ function test_urls(): test.TestOutcome {
   ]);
 }
 
+// The style of the first declaration of `text`, read again from its name
+// and its value.
+function reread(text: string): string {
+  let d = css.parse_declarations(text)[0];
+  return style(d.name + ":" + d.value + (if (d.important) { "!important" } else { "" }));
+}
+
 function test_style_attributes(): test.TestOutcome {
   return all_of([
     test.assert_eq(style("color: red; margin: 0 !important"), "color=red;margin=0!;"),
@@ -198,6 +205,14 @@ function test_style_attributes(): test.TestOutcome {
     test.assert_eq(style(";;x;a:b"), "a=b;"),
     test.assert_eq(style("a:{b;c};d:e"), "a={b;c};d=e;"),
     test.assert_eq(style("@x {a:b} c:d"), "c=d;"),
+    // A backslash before a line end keeps the line end, so the value
+    // reads again as it is before `!important` and before `;`.
+    test.assert_eq(style("a:\\\n!important"), "a=\\\n!;"),
+    test.assert_eq(style("a:\\\r\n !important;b:\\\n;c:d"), "a=\\\r\n!;b=\\\n;c=d;"),
+    test.assert_eq(reread("A:\\\n!importAnt"), "a=\\\n!;"),
+    test.assert_eq(style("a:x \\\n y"), "a=x \\\n y;"),
+    // At the end of the text, a backslash is an escape.
+    test.assert_eq(style("a:b\\"), "a=b\\;"),
   ]);
 }
 

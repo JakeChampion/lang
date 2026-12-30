@@ -250,7 +250,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdLzma` | 11512 in 90 s (2026-11-15) | 0 | none by the target. One by the review of the decoder, fixed in this change |
 | `FuzzSelfHostStdZip` | 11926 in 90 s (2026-11-15), and 37516 in 90 s with the write and the second read (2026-12-27) | 2 | none |
 | `FuzzSelfHostStdPDF` | 211824 in 90 s (2026-12-26) | 0 | none by the target. Hostile files made by hand found two slow paths, fixed in this change |
-| `FuzzSelfHostStdPDFRender` | 351034 in 600 s (2026-12-29), and 5360 in 150 s of the coverage-guided loop | 0 | none by the target. Hostile files made by hand found #21687: the budget of a page did not limit its time. `scripts/bench-pdf-budget` makes such files |
+| `FuzzSelfHostStdPDFRender` | 351034 in 600 s (2026-12-29), and 5360 in 150 s of the coverage-guided loop | 1 | one by the nightly run of 2026-12-30 (#21771): `vector.fill` stopped with an index out of range. A cut at a side of a mask left an edge with no height at the last row. Hostile files made by hand found #21687: the budget of a page did not limit its time. `scripts/bench-pdf-budget` makes such files |
 | `FuzzSelfHostStdXML` | 45756 in 90 s (2026-12-27), and 11099 in 150 s of the coverage-guided loop | 0 | none by the target. The test of the module found a method that read outside the tape for a very large node number, fixed in this change |
 | `FuzzSelfHostStdEPUB` | 29623 in 90 s (2026-12-27), and 7320 in 150 s of the coverage-guided loop | 1 | none |
 | `FuzzSelfHostStdWOFF` | 46776 in 90 s (2026-12-27), and 9709 in 150 s of the coverage-guided loop | 0 | none by the target. The review of the decoder found three limit checks that came too late, fixed in this change |
@@ -258,7 +258,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdParagraph` | 49126 in 90 s (2026-12-27), and 9861 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdLinebreak` | 48721 in 90 s (2026-12-27), and 8022 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdTypeset` | 66281 in 240 s of the coverage-guided loop (2026-12-27) | 0 | none |
-| `FuzzSelfHostStdCSS` | 36391 in 90 s, 42391 in 90 s with the values (2026-12-27), and 45059 in 90 s with the style pass (2026-12-28) | 0 | none by the target. The fuzz case of the test of the module found a token of no length for a NUL byte in a name, fixed in this change |
+| `FuzzSelfHostStdCSS` | 36391 in 90 s, 42391 in 90 s with the values (2026-12-27), and 45059 in 90 s with the style pass (2026-12-28) | 1 | one by the nightly run of 2026-12-30 (#21771), fixed in the change that added the entry: a value that ends with a backslash before a line end did not read again before `!important`. The fuzz case of the test of the module found a token of no length for a NUL byte in a name |
 | `FuzzSelfHostStdFlow` | 29482 in 60 s (2026-12-28) | 0 | none by the target. `TestSelfHostStdFlowCost` found a hash of the styles that gave one key to each number above 30000, fixed in this change |
 | `FuzzSelfHostStdPage` | 28384 in 60 s (2026-12-28) | 0 | none by the target. `TestSelfHostStdPageCost` found three costs that were not in proportion to the size: the line breaker for very small letters, a copy of the text of a paragraph for each run (#21491), and a `page_at` that read each row of a block. The three are fixed in this change. The hardened run of the test found a buffer that the module did not free |
 
