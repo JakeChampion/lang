@@ -3,6 +3,7 @@ import "./ast";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./typeinfer";
 import "./dyntraits";
 import "./typeref";
 import "./astbuild";
@@ -2930,7 +2931,7 @@ function builtin_concat(c: ast.ExprCall, s: State): Value {
 }
 
 function join_kernel(name: string, c: ast.ExprCall, s: State): bool {
-  if c.args.len() != 2 || name != parser.concrete_array_method_name("string[]", "join") || !is_string_array(checked(c.args[0], s)) {
+  if c.args.len() != 2 || name != typeinfer.concrete_array_method_name("string[]", "join") || !is_string_array(checked(c.args[0], s)) {
     return false;
   }
   return match s.scope.lookup_sig(name) { Some(sig) => sig.module == util.mangle_prefix("array"), None => false };
@@ -3119,7 +3120,7 @@ function array_method_prefix(t: typeinfo.Type): string {
 // array_method_contract finds the contract of an array or a slice method:
 // the instance for the element type first, then the generic fold.
 function array_method_contract(receiver: typeinfo.Type, field: string, contracts: ssasem.Contracts): i32 {
-  let at = ssasem.find_contract(contracts, parser.concrete_array_method_name(typeinfo.spelling(receiver), field));
+  let at = ssasem.find_contract(contracts, typeinfer.concrete_array_method_name(typeinfo.spelling(receiver), field));
   if at < 0 {
     at = ssasem.find_contract(contracts, array_method_prefix(receiver) + field);
   }
@@ -4988,7 +4989,7 @@ function defining_kind(s: State, id: i32): i32 {
 }
 
 function value_local_placeholder(v: ast.StmtVar): bool {
-  if !parser.is_value_local_name(lexical.source_name(v.name)) {
+  if !typeinfer.is_value_local_name(lexical.source_name(v.name)) {
     return false;
   }
   if let ast.ExprNumber(n) = v.init {
@@ -11572,7 +11573,7 @@ function outside_uncalled(p: Produced, name: string, i: i32, mod: ast.Module, la
   if p.template || p.bodyless || !p.ok || late.has(name) {
     return false;
   }
-  if parser.is_smm_name(name) {
+  if typeinfer.is_smm_name(name) {
     return true;
   }
   if i >= mod.funcs.len() {

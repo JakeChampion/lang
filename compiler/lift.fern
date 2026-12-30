@@ -2,6 +2,7 @@ import "./deferlower";
 import "./viewerase";
 import "./ast";
 import "./parser";
+import "./typeinfer";
 import "./typeref";
 import "./astbuild";
 import "./returninfer";
@@ -2381,7 +2382,7 @@ function passthrough_arg_has_lambda(e: ast.Expr, scope: BoundNames, mfuncs: MFun
 }
 
 function is_arm_value_store(a: ast.StmtAssign): bool {
-  return parser.is_value_local_name(lexical.source_name(a.target));
+  return typeinfer.is_value_local_name(lexical.source_name(a.target));
 }
 
 function iife_return_holds_fn_value(v: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): bool {

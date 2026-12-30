@@ -2,6 +2,7 @@ import "./ast";
 import "./astwalk";
 import "./lexer";
 import "./parser";
+import "./typeinfer";
 import "./typeref";
 import "./typeinfo";
 import "./util";
@@ -243,7 +244,7 @@ function ts_array_tag(): string {
 // The tag that qualifies the roots of a method on `receiver`. An array and a
 // slice view share the array tag.
 function ts_recv_base(receiver: string): string {
-  if parser.array_method_element(receiver).len() > 0 {
+  if typeinfer.array_method_element(receiver).len() > 0 {
     return ts_array_tag();
   }
   return util.base_type_name(receiver);
