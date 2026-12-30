@@ -361,7 +361,7 @@ function scale_lambda_factor(lm: ast.ExprLambda): Option[ast.Expr] {
   }
   if let ast.StmtReturn(r) = lm.body[0] {
     if let ast.ExprBinary(b) = r.value {
-      if b.op != "*" {
+      if b.op != ast.MulOp {
         return None;
       }
       if scale_is_param(b.left, lm.params[0].name) && scale_is_f64_literal(b.right) {
@@ -387,7 +387,7 @@ function scale_is_f64_literal(e: ast.Expr): bool {
     return n.is_float;
   }
   if let ast.ExprUnary(u) = e {
-    if u.op != "-" {
+    if u.op != ast.NegOp {
       return false;
     }
     return scale_is_f64_literal(u.operand);

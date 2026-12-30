@@ -8,7 +8,7 @@ function lit_int(v: i64, suffix: string): ast.Expr {
   if v >= 0 {
     return num_lit(s, suffix);
   }
-  return ast.unary("-", num_lit(slice_unchecked(s, 1, s.len()), suffix), 0, 0, "");
+  return ast.unary(ast.NegOp, num_lit(slice_unchecked(s, 1, s.len()), suffix), 0, 0, "");
 }
 
 function num_lit(text: string, suffix: string): ast.Expr {
@@ -44,7 +44,7 @@ function as_int_lit(e: ast.Expr): Option[IntLiteral] {
       return Some(IntLiteral { v: util.lit_to_i64(n.text), suffix: n.suffix });
     },
     ast.ExprUnary(u) => {
-      if u.op == "-" {
+      if u.op == ast.NegOp {
         if let Some(inner) = as_int_lit(u.operand) {
           if !float_negative_zero(inner.v, inner.suffix) {
             return Some(IntLiteral { v: -inner.v, suffix: inner.suffix });
@@ -77,7 +77,7 @@ function fold_node(e: ast.Expr): ast.Expr {
   }
 }
 
-function fold_binary(op: string, lhs: ast.Expr, rhs: ast.Expr, unfolded: ast.Expr): ast.Expr {
+function fold_binary(op: ast.Operator, lhs: ast.Expr, rhs: ast.Expr, unfolded: ast.Expr): ast.Expr {
   if let Some(li) = as_int_lit(lhs) {
     if let Some(ri) = as_int_lit(rhs) {
       if li.suffix == ri.suffix && fits(li.v, li.suffix, li.v) && fits(ri.v, ri.suffix, ri.v) && !float_differs(op, li.v, ri.v, li.suffix) {
@@ -89,34 +89,34 @@ function fold_binary(op: string, lhs: ast.Expr, rhs: ast.Expr, unfolded: ast.Exp
         if let Some(ar) = int_arith(op, li.v, ri.v) {
           return fold_arith(ar, sfx, peak, unfolded);
         }
-        if op == "/" {
+        if op == ast.DivOp {
           if ri.v == 0 {
             return unfolded;
           }
           return fold_arith(li.v / ri.v, sfx, peak, unfolded);
         }
-        if op == "%" {
+        if op == ast.RemOp {
           if ri.v == 0 {
             return unfolded;
           }
           return fold_arith(li.v % ri.v, sfx, peak, unfolded);
         }
-        if op == "<" {
+        if op == ast.LtOp {
           return lit_bool(li.v < ri.v);
         }
-        if op == "<=" {
+        if op == ast.LeOp {
           return lit_bool(li.v <= ri.v);
         }
-        if op == ">" {
+        if op == ast.GtOp {
           return lit_bool(li.v > ri.v);
         }
-        if op == ">=" {
+        if op == ast.GeOp {
           return lit_bool(li.v >= ri.v);
         }
-        if op == "==" {
+        if op == ast.EqOp {
           return lit_bool(li.v == ri.v);
         }
-        if op == "!=" {
+        if op == ast.NeOp {
           return lit_bool(li.v != ri.v);
         }
       }
@@ -124,29 +124,29 @@ function fold_binary(op: string, lhs: ast.Expr, rhs: ast.Expr, unfolded: ast.Exp
   }
   if let ast.ExprBool(lb) = lhs {
     if let ast.ExprBool(rb) = rhs {
-      if op == "&&" {
+      if op == ast.AndOp {
         return lit_bool(lb.value && rb.value);
       }
-      if op == "||" {
+      if op == ast.OrOp {
         return lit_bool(lb.value || rb.value);
       }
-      if op == "==" {
+      if op == ast.EqOp {
         return lit_bool(lb.value == rb.value);
       }
-      if op == "!=" {
+      if op == ast.NeOp {
         return lit_bool(lb.value != rb.value);
       }
     }
   }
   if let ast.ExprString(ls) = lhs {
     if let ast.ExprString(rs) = rhs {
-      if op == "+" {
+      if op == ast.AddOp {
         return lit_string(ls.value + rs.value);
       }
-      if op == "==" {
+      if op == ast.EqOp {
         return lit_bool(ls.value == rs.value);
       }
-      if op == "!=" {
+      if op == ast.NeOp {
         return lit_bool(ls.value != rs.value);
       }
     }
@@ -156,14 +156,14 @@ function fold_binary(op: string, lhs: ast.Expr, rhs: ast.Expr, unfolded: ast.Exp
 
 // An unsuffixed literal can settle to a float later, so a fold must give the
 // value that float arithmetic gives.
-function float_differs(op: string, l: i64, r: i64, suffix: string): bool {
+function float_differs(op: ast.Operator, l: i64, r: i64, suffix: string): bool {
   if suffix.len() > 0 {
     return false;
   }
-  if op == "/" {
+  if op == ast.DivOp {
     return r != 0 && (l % r != 0 || l == 0 && r < 0);
   }
-  if op == "*" {
+  if op == ast.MulOp {
     return l == 0 && r < 0 || r == 0 && l < 0;
   }
   return false;
@@ -173,11 +173,11 @@ function float_negative_zero(v: i64, suffix: string): bool {
   return v == 0 && suffix.len() == 0;
 }
 
-function int_arith(op: string, l: i64, r: i64): Option[i64] {
+function int_arith(op: ast.Operator, l: i64, r: i64): Option[i64] {
   return match op {
-    "+" => Some(l + r),
-    "-" => Some(l - r),
-    "*" => Some(l * r),
+    ast.AddOp => Some(l + r),
+    ast.SubOp => Some(l - r),
+    ast.MulOp => Some(l * r),
     _ => None,
   };
 }
@@ -189,15 +189,15 @@ function fold_arith(v: i64, suffix: string, peak: i64, unfolded: ast.Expr): ast.
   return lit_int(v, suffix);
 }
 
-function fold_unary(op: string, operand: ast.Expr, unfolded: ast.Expr): ast.Expr {
-  if op == "-" {
+function fold_unary(op: ast.UnaryOperator, operand: ast.Expr, unfolded: ast.Expr): ast.Expr {
+  if op == ast.NegOp {
     if let Some(oi) = as_int_lit(operand) {
       if !float_negative_zero(oi.v, oi.suffix) && fits(-oi.v, oi.suffix, oi.v) {
         return lit_int(-oi.v, oi.suffix);
       }
     }
   }
-  if op == "!" {
+  if op == ast.NotOp {
     if let ast.ExprBool(ob) = operand {
       return lit_bool(!ob.value);
     }

@@ -70,13 +70,13 @@ function float_settleable(e: ast.Expr): bool {
       return n.is_float;
     },
     ast.ExprUnary(u) => {
-      if u.op != "-" && u.op != "+" {
+      if u.op != ast.NegOp {
         return false;
       }
       return float_settleable(u.operand);
     },
     ast.ExprBinary(b) => {
-      if b.op != "+" && b.op != "-" && b.op != "*" && b.op != "/" {
+      if b.op != ast.AddOp && b.op != ast.SubOp && b.op != ast.MulOp && b.op != ast.DivOp {
         return false;
       }
       return float_settleable(b.left) && float_settleable(b.right);
