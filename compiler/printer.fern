@@ -855,7 +855,8 @@ function value_match_lines(head: string, arms: WrittenArm[], v: string, depth: i
   if (lines.len() == 0) {
     return ("", f);
   }
-  return (head + lines + indent_str(depth) + "}", g);
+  let (tail, gt) = drain_list_tail(g, f.limit, depth + 1);
+  return (head + lines + tail + indent_str(depth) + "}", gt);
 }
 
 // Arm groups written on one source line stay together, but an arm group that
@@ -1528,6 +1529,26 @@ function take_span(f: Fmt, first: i32): (i32, i32, Fmt) {
     }
   }
   return (0, 0, f);
+}
+
+// list_close_line gives the line of the `}` that closes the struct, enum, trait
+// or impl whose keyword is on line decl, or 0.
+function list_close_line(f: Fmt, decl: i32): i32 {
+  for m in f.spans.matches {
+    if (m.line == decl) {
+      return m.close;
+    }
+  }
+  return 0;
+}
+
+// drain_list_tail gives the comments that stand between the last member of a
+// declaration and its `}` on line close.
+function drain_list_tail(f: Fmt, close: i32, depth: i32): (string, Fmt) {
+  if (close <= 0) {
+    return ("", f);
+  }
+  return drain_leading(f, close, depth);
 }
 
 function (f: Fmt) blank_at(line: i32): bool {
@@ -2217,7 +2238,8 @@ function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, F
     }
     out += "\n";
   }
-  return (out + pad + "}", g);
+  let (tail, gt) = drain_list_tail(g, arms_close(g, sg.line, sg.col), depth + 1);
+  return (out + tail + pad + "}", gt);
 }
 
 function print_sugared_let_else(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, Fmt) {
@@ -2343,7 +2365,8 @@ function print_match(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
     out += "\n";
     i += 1;
   }
-  return (out + pad + "}", g);
+  let (tail, gt) = drain_list_tail(g, arms_close(g, m.line, m.col), depth + 1);
+  return (out + tail + pad + "}", gt);
 }
 
 function print_if_let(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
@@ -3185,7 +3208,8 @@ function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: F
   }
   out = out + "struct " + sd.name + print_decl_tparams(sd.type_params, sd.const_params);
   let lns = field_lines_for(flines, sd.name, sd.line);
-  if (lns.len() == sd.fields.len() && lns.len() > 0 && keep_list_lines(f, sd.line, lns[lns.len() - 1])) {
+  let close = list_close_line(f, sd.line);
+  if (lns.len() == sd.fields.len() && lns.len() > 0 && keep_list_lines(f, sd.line, max_line(lns[lns.len() - 1], close - 1))) {
     out += " {\n";
     for mi in 0..sd.fields.len() {
       let (lead, f1) = drain_leading(f, lns[mi], 1);
@@ -3199,7 +3223,14 @@ function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: F
       }
       out += "\n";
     }
-    return (out + "}\n", f);
+    let (tail, ft) = drain_list_tail(f, close, 1);
+    return (out + tail + "}\n", ft);
+  }
+  if (sd.fields.len() == 0) {
+    let (only, fo) = drain_list_tail(f, close, 1);
+    if (only.len() > 0) {
+      return (out + " {\n" + only + "}\n", fo);
+    }
   }
   out += " { ";
   for i in 0..sd.fields.len() {
@@ -3289,7 +3320,8 @@ function print_enum_decl(ed: ast.EnumDecl, structs: ast.StructDecl[], d0: i32, f
   }
   out = out + "enum " + ed.name + print_decl_tparams(ed.type_params, ed.const_params);
   let lns = field_lines_for(flines, ed.name, ed.line);
-  if (lns.len() == ed.variant_names.len() && lns.len() > 0 && keep_list_lines(f, ed.line, lns[lns.len() - 1])) {
+  let close = list_close_line(f, ed.line);
+  if (lns.len() == ed.variant_names.len() && lns.len() > 0 && keep_list_lines(f, ed.line, max_line(lns[lns.len() - 1], close - 1))) {
     out += " {\n";
     for mvi in 0..ed.variant_names.len() {
       let (lead, f1) = drain_leading(f, lns[mvi], 1);
@@ -3303,7 +3335,8 @@ function print_enum_decl(ed: ast.EnumDecl, structs: ast.StructDecl[], d0: i32, f
       }
       out += "\n";
     }
-    return (out + "}\n", f);
+    let (tail, ft) = drain_list_tail(f, close, 1);
+    return (out + tail + "}\n", ft);
   }
   out += " { ";
   for vi in 0..ed.variant_names.len() {
@@ -3361,7 +3394,12 @@ function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
     out += "]";
   }
   out = out + " " + id.trait_ref + " for " + id.type_ref;
+  let close = list_close_line(f, id.line);
   if (id.methods.len() == 0 && id.assoc_names.len() == 0) {
+    let (only, fo) = drain_list_tail(f, close, 1);
+    if (only.len() > 0) {
+      return (out + " {\n" + only + "}\n", fo);
+    }
     return (out + " {}\n", f);
   }
   out += " {";
@@ -3388,7 +3426,8 @@ function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
     out = out + lead + mtext;
     g = mg;
   }
-  return (out + "}\n", g);
+  let (tail, gt) = drain_list_tail(g, close, 1);
+  return (out + tail + "}\n", gt);
 }
 
 // head_receiver gives the receiver clause of a function head, and the type
@@ -3486,7 +3525,12 @@ function print_trait_decl(td: ast.TraitDecl, f: Fmt): (string, Fmt) {
       out += td.supertraits[spi];
     }
   }
+  let close = list_close_line(f, td.line);
   if (td.methods.len() == 0 && td.assoc_types.len() == 0) {
+    let (only, fo) = drain_list_tail(f, close, 1);
+    if (only.len() > 0) {
+      return (out + " {\n" + only + "}\n", fo);
+    }
     return (out + " {}\n", f);
   }
   out += " {";
@@ -3509,7 +3553,8 @@ function print_trait_decl(td: ast.TraitDecl, f: Fmt): (string, Fmt) {
     out = out + lead + mtext;
     g = mg;
   }
-  return (out + "}\n", g);
+  let (tail, gt) = drain_list_tail(g, close, 1);
+  return (out + tail + "}\n", gt);
 }
 
 function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
