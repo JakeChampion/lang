@@ -1633,16 +1633,16 @@ pub function (x: AccessibilityNodeInfo) local(): jni.Local {
 pub const ACCESSIBILITY_NODE_INFO_ACTION_CLICK: i32 = 16;
 
 // The class android.view.accessibility.AccessibilityNodeInfo and the IDs of its members.
-pub struct AccessibilityNodeInfoClass { class: jni.GlobalClass, id_find_accessibility_node_infos_by_text: jni.MethodId, id_find_accessibility_node_infos_by_view_id: jni.MethodId, id_get_package_name: jni.MethodId, id_get_parent: jni.MethodId, id_get_text: jni.MethodId, id_is_clickable: jni.MethodId, id_is_enabled: jni.MethodId, id_perform_action: jni.MethodId }
+pub struct AccessibilityNodeInfoClass { class: jni.GlobalClass, id_get_child: jni.MethodId, id_get_child_count: jni.MethodId, id_get_package_name: jni.MethodId, id_get_parent: jni.MethodId, id_get_text: jni.MethodId, id_is_clickable: jni.MethodId, id_is_enabled: jni.MethodId, id_perform_action: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function accessibility_node_info_class(e: jni.Env): Result[AccessibilityNodeInfoClass, jni.JavaError] {
   let held = jni.global_class(e, "android/view/accessibility/AccessibilityNodeInfo")?;
   let class = held.borrow();
-  let id_find_accessibility_node_infos_by_text = jni.get_method_id(e, class, "findAccessibilityNodeInfosByText", "(Ljava/lang/String;)Ljava/util/List;");
+  let id_get_child = jni.get_method_id(e, class, "getChild", "(I)Landroid/view/accessibility/AccessibilityNodeInfo;");
   jni.check_lookup(e, held)?;
-  let id_find_accessibility_node_infos_by_view_id = jni.get_method_id(e, class, "findAccessibilityNodeInfosByViewId", "(Ljava/lang/String;)Ljava/util/List;");
+  let id_get_child_count = jni.get_method_id(e, class, "getChildCount", "()I");
   jni.check_lookup(e, held)?;
   let id_get_package_name = jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/CharSequence;");
   jni.check_lookup(e, held)?;
@@ -1656,7 +1656,7 @@ pub function accessibility_node_info_class(e: jni.Env): Result[AccessibilityNode
   jni.check_lookup(e, held)?;
   let id_perform_action = jni.get_method_id(e, class, "performAction", "(I)Z");
   jni.check_lookup(e, held)?;
-  return Ok(AccessibilityNodeInfoClass { class: held, id_find_accessibility_node_infos_by_text: id_find_accessibility_node_infos_by_text, id_find_accessibility_node_infos_by_view_id: id_find_accessibility_node_infos_by_view_id, id_get_package_name: id_get_package_name, id_get_parent: id_get_parent, id_get_text: id_get_text, id_is_clickable: id_is_clickable, id_is_enabled: id_is_enabled, id_perform_action: id_perform_action });
+  return Ok(AccessibilityNodeInfoClass { class: held, id_get_child: id_get_child, id_get_child_count: id_get_child_count, id_get_package_name: id_get_package_name, id_get_parent: id_get_parent, id_get_text: id_get_text, id_is_clickable: id_is_clickable, id_is_enabled: id_is_enabled, id_perform_action: id_perform_action });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1664,28 +1664,23 @@ pub function (c: AccessibilityNodeInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
-// android.view.accessibility.AccessibilityNodeInfo.findAccessibilityNodeInfosByText(Ljava/lang/String;)Ljava/util/List;
-pub function (c: AccessibilityNodeInfoClass) find_accessibility_node_infos_by_text(e: jni.Env, self: AccessibilityNodeInfo, a0: string): Result[List, jni.JavaError] {
-  let s0 = jni.checked_string(e, a0)?;
-  defer jni.delete_local_ref(e, s0);
+// android.view.accessibility.AccessibilityNodeInfo.getChild(I)Landroid/view/accessibility/AccessibilityNodeInfo;
+pub function (c: AccessibilityNodeInfoClass) get_child(e: jni.Env, self: AccessibilityNodeInfo, a0: i32): Result[AccessibilityNodeInfo, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  let got = jni.invoke(e, 0, self.ref, c.id_find_accessibility_node_infos_by_text, args);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_child, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(List { ref: got });
+  return Ok(AccessibilityNodeInfo { ref: got });
 }
 
-// android.view.accessibility.AccessibilityNodeInfo.findAccessibilityNodeInfosByViewId(Ljava/lang/String;)Ljava/util/List;
-pub function (c: AccessibilityNodeInfoClass) find_accessibility_node_infos_by_view_id(e: jni.Env, self: AccessibilityNodeInfo, a0: string): Result[List, jni.JavaError] {
-  let s0 = jni.checked_string(e, a0)?;
-  defer jni.delete_local_ref(e, s0);
-  let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  let got = jni.invoke(e, 0, self.ref, c.id_find_accessibility_node_infos_by_view_id, args);
+// android.view.accessibility.AccessibilityNodeInfo.getChildCount()I
+pub function (c: AccessibilityNodeInfoClass) get_child_count(e: jni.Env, self: AccessibilityNodeInfo): Result[i32, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_child_count, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(List { ref: got });
+  return Ok(got as i32);
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.getPackageName()Ljava/lang/CharSequence;

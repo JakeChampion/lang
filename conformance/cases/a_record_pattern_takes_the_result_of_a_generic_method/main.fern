@@ -1,0 +1,16 @@
+// The method gives an instance of the record that no other code names.
+struct Pair[A, B] { a: A, b: B }
+
+function (p: Pair[A, B]) flip(): Pair[B, A] {
+  return Pair { a: p.b, b: p.a };
+}
+
+function main(): i32 {
+  let r = Pair { a: 1, b: "x" + args().len().to_string() };
+  let q = r.flip();
+  let Pair { a, b } = q;
+  print(a + b.to_string());
+  let Pair { a: c, b: d } = Pair { a: 2.5, b: 7000000000 }.flip();
+  print(f"{c} {d}");
+  return 0;
+}

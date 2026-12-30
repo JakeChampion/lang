@@ -872,7 +872,7 @@ function info_poll(info: i32, c: Counts, truncated: i64, s: Settings, started: i
 }
 
 function interrupt_signal(): i32 {
-  if signal.disposition(signal.SIGINT) == signal.IGN {
+  if signal.disposition(signal.SIGINT) == Some(signal.Ignored) {
     return 0;
   }
   return signal.SIGINT;

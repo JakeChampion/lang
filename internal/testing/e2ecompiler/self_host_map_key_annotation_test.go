@@ -70,6 +70,12 @@ function main(): i32 { let m: Map[f64, i32] = Map {}; return 0; }
 	{"non-empty-literal-with-an-annotation", `import "core/map";
 function main(): i32 { let m: Map[f64, i32] = Map { 1.5: 7 }; return 0; }
 `, true},
+	{"unit-value-in-a-literal", `import "core/map";
+function main(): i32 { let m = Map { "a": (), "b": () }; return m.len(); }
+`, true},
+	{"unit-value-in-a-literal-with-an-annotation", `import "core/map";
+function main(): i32 { let m: Map[string, ()] = Map { "a": () }; return m.len(); }
+`, true},
 	{"f32-key", `import "core/map";
 function take(m: Map[f32, i32]): i32 { return 0; }
 function main(): i32 { return 0; }

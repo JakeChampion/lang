@@ -37,7 +37,7 @@ function main(): i32 {
     let usr1: i32 = 10;
     if (target_os() == "darwin") { usr1 = 30; }
     if (signal.catch_interrupting(usr1) != 0) { return 10; }
-    if (signal.disposition(usr1) != 2) { return 11; }
+    if (signal.disposition(usr1) != Some(signal.Caught)) { return 11; }
     if (signal.taken(usr1)) { return 12; }
     // The kernel's EINVAL for what cannot be caught, and for no signal.
     if (signal.catch_interrupting(9) != 0 - 22) { return 13; }

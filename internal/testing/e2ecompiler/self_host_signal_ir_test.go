@@ -66,7 +66,8 @@ func throughStdSignal(prog string) string {
 		"signal_mask(1, ", "signal.unblock(",
 		"signal_ignore(", "signal.ignore(",
 		"signal_default(", "signal.default(",
-		"signal_disposition(", "signal.disposition(",
+		"signal_disposition(2) != 0", "signal.disposition(2) != Some(signal.Default)",
+		"signal_disposition(2) != 1", "signal.disposition(2) != Some(signal.Ignored)",
 	).Replace(prog)
 }
 

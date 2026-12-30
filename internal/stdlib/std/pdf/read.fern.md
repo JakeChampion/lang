@@ -225,7 +225,9 @@ function is_delimiter(b: u8): bool {
   return b == 40u8 || b == 41u8 || b == 60u8 || b == 62u8 || b == 91u8 || b == 93u8 || b == 123u8 || b == 125u8 || b == 47u8 || b == 37u8;
 }
 
-function is_regular(b: u8): bool {
+// Whether the byte `b` can be a part of a name, of a number or of an
+// operator: it is not white space and it is not a delimiter.
+pub function is_regular(b: u8): bool {
   return !is_space(b) && !is_delimiter(b);
 }
 

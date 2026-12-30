@@ -3149,7 +3149,11 @@ function mg_var_record(v: ast.StmtVar, env: parser.MEnv, gstructs: ast.StructDec
   if mg_clone_of(ins, head, init) {
     return parser.TyIns { ty: init, mins: ins };
   }
-  if parser.gstruct_index(gstructs, head) < 0 || typeref.parse_type_ref(init).base != head {
+  let at = parser.gstruct_index(gstructs, head);
+  if at >= 0 && parser.is_clone_of(init, head) {
+    init = parser.clone_spelling(init, gstructs[at], funcs);
+  }
+  if at < 0 || typeref.parse_type_ref(init).base != head {
     return parser.TyIns { ty: head, mins: ins };
   }
   return parser.mg_ty(init, gstructs, ins);
