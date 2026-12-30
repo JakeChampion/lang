@@ -2331,7 +2331,7 @@ function as_cast_allowed(src: typeinfo.Type, tgt: typeinfo.Type): bool {
   if src_num && tgt_num {
     return true;
   }
-  if cast_owned_text(src) && cast_pointer_int(tgt) {
+  if cast_owned_text(src) && is_usize(tgt) {
     return true;
   }
   if cast_pointer_int(src) && cast_owned_text(tgt) {
@@ -22635,14 +22635,14 @@ function primitive_cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typeinf
   if !as_cast_allowed(cot, tgt) {
     return [e033_cast(u, cot, tgt)];
   }
-  if cast_owned_text(tgt) && cast_pointer_int(cot) || cast_owned_text(cot) && cast_pointer_int(tgt) {
+  if cast_owned_text(tgt) && cast_pointer_int(cot) || cast_owned_text(cot) && is_usize(tgt) {
     return pointer_cast_diags(u, cot, tgt, s);
   }
   return [];
 }
 
 function heap_pointer_cast(cot: typeinfo.Type, tgt: typeinfo.Type): bool {
-  return cast_pointer_int(cot) && cast_pointer_shaped(tgt, false) || cast_pointer_int(tgt) && cast_pointer_shaped(cot, true);
+  return cast_pointer_int(cot) && cast_pointer_shaped(tgt, false) || is_usize(tgt) && cast_pointer_shaped(cot, true);
 }
 
 // A cast between an integer and a heap value reads or forges an address.
