@@ -1,5 +1,6 @@
 import "./ast";
 import "./parser";
+import "./typeinfo";
 import "./typeref";
 import "./astbuild";
 import "std/string";
@@ -82,11 +83,6 @@ function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: ast.Module
   }
 }
 
-function irt_is_scalar_ty(t: string): bool {
-  return t == "i32" || t == "i64" || t == "u32" || t == "u64" || t == "u8" || t == "u16" || t == "i16"
-    || t == "usize" || t == "f64" || t == "f32";
-}
-
 function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.ParamDecl[], mod: ast.Module): ast.ParamDecl[] {
   if let ast.PatVariant(pv) = pattern {
     if pv.binding == "" && pv.extra_bindings.len() == 0 {
@@ -95,7 +91,7 @@ function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.Param
     let types: string[] = [];
     if scrut_ty.starts_with("Option[") || scrut_ty.starts_with("Result[") {
       types = [parser.builtin_variant_payload_type(scrut_ty, pv.type_name)];
-    } else if irt_is_scalar_ty(scrut_ty) {
+    } else if typeinfo.is_scalar_type_name(scrut_ty) {
       types = [scrut_ty];
     } else {
       types = parser.variant_field_types(scrut_ty, pv.type_name, mod.enums, mod.structs, pv.field_names);
