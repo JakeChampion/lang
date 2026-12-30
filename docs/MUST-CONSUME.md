@@ -67,6 +67,8 @@ it claims:
    one also. A `?` that can return before a call takes the binding is
    an exit, and so is a `return` in a loop body. A call to a function
    that never returns, such as `exit`, ends the path.
+   The body of a lambda and the block of a value `if` or `match` are
+   scopes of their own. The walk checks each binding of such a body there.
    Implemented as the same style of conservative divergence-aware
    walk as `slc_walk` in `compiler/checker.fern` — if/match arms
    each checked, loops treated conservatively (a consuming use

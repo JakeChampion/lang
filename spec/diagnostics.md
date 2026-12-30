@@ -126,7 +126,7 @@ language does not have. It is deleted.
 | `E046` | Tuple field access error | `diag_e046` |
 | `E047` | Integer literal out of range | `diag_e047` |
 | `E048` | Field is immutable after construction | `compound_field_assign` |
-| `E049` | A captured reference is read-only, on both sides of the capture | `diag_e049` |
+| `E049` | A captured reference is read-only, on both sides of the capture | `diag_e049`, `diag_e049_generic_captured_variable` |
 | `E050` | Use of an owned parameter after it was consumed | `diag_e050` |
 | `E051` | Argument to an owned parameter must be an owned value | `diag_e051` |
 | `E052` | missing return in a value-returning function | `diag_e052` |
@@ -144,7 +144,7 @@ language does not have. It is deleted.
 | `E064` | unknown type | `diag_struct_field_positions` |
 | `E065` | returning a `str` view of a function-local string | `diag_e065` |
 | `E066` | target does not provide a required capability | — |
-| `E067` | a `@must_consume` value was not consumed on every path | `diag_e067` |
+| `E067` | a `@must_consume` value was not consumed on every path | `diag_e067`, `diag_e067_binding_in_a_lambda_body`, `diag_e067_binding_in_a_value_block` |
 | `E068` | `fip` / `fbip` function fails IR allocation verification | `diag_e068` |
 | `E069` | a 32-bit value was reinterpreted as a pointer-shaped type | — |
 | `E070` | a dependency package reaches a capability it was not granted | — |

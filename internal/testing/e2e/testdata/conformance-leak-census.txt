@@ -729,6 +729,7 @@ enum_reuse_churn                                     0
 enum_shares_a_struct_name                            0
 enum_str                                             0
 enum_u64_payload_unsigned_shift                      0
+eq_method_of_array_and_tuple_elements                0
 eq_operator_calls_a_user_eq_method                   0
 eq_struct_enum                                       0
 eq_wide_array_with_literal_array                     0
@@ -1040,6 +1041,7 @@ let_else_tuple_of_patterns                           0
 let_else_variant_binding_outlives_stmt               0
 let_function_type_gives_lambda_result                0
 literal_composite_takes_the_type_of_a_nested_part    0
+literal_expression_takes_the_type_of_its_place       0
 literal_local_read_at_two_widths                     0
 literal_local_settles_from_every_use                 0
 literal_local_takes_its_use_width                    0

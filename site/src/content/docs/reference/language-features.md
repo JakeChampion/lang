@@ -631,6 +631,34 @@ own scope — `shapes.fern` above still imports `geo` to use them itself.
 The [modules tutorial](../../tutorial/modules/) walks through imports
 step by step, and [Packages](../packages/) covers dependencies.
 
+### Private fields — `opaque struct`
+
+A `pub struct` exports its fields with its name. Any module can read a
+field, and any module can build a value with a struct literal. When a field
+holds an invariant, mark the struct `opaque`:
+
+```fern
+// account.fern
+pub opaque struct Account { cents: i64 }
+
+pub function open(cents: i64): Result[Account, string] {
+    if (cents < 0) {
+        return Err("a balance cannot be negative");
+    }
+    return Ok(Account { cents: cents });
+}
+
+pub function (a: Account) balance(): i64 { return a.cents; }
+```
+
+Other modules can name the type and call its functions and methods. They
+cannot read a field, assign to a field, or write a struct literal of the
+type (`E021`). Thus each `Account` in the program came from `open`.
+
+Use `opaque` for each public struct that holds a handle, an address, a
+length that must agree with a buffer, or a value that a constructor
+validates.
+
 ## Values that must be used — `@must_consume`
 
 A struct or enum marked `@must_consume` carries an obligation: every

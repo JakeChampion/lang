@@ -1,0 +1,22 @@
+// A captured variable whose type is a type parameter can hold a closure, so a
+// closure cannot assign to it.
+
+struct Slot[T] {
+  get: () => T,
+  set: (T) => i32,
+}
+
+function slot[T](init: T): Slot[T] {
+  let x = init;
+  return Slot {
+    get: (): T => x,
+    set: (v: T): i32 => {
+      x = v;
+      return 0;
+    },
+  };
+}
+
+function main(): i32 {
+  return slot(1).get();
+}
