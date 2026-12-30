@@ -76,11 +76,19 @@ func TestUnresolvedImportIsPlacedAtTheImport(t *testing.T) {
 			"a.fern":    "import \"./b\";\npub function x(): i32 { return 1; }\n",
 			"b.fern":    "import \"./a\";\npub function y(): i32 { return 2; }\n",
 		}, "b.fern", "b.fern:1:1: error[E086]: import \"./a\" closes an import cycle"},
+		{"two modules with one name", map[string]string{
+			"main.fern":   "import \"./a/util\";\nimport \"./b/util\";\nfunction main(): i32 { return util.x(); }\n",
+			"a/util.fern": "pub function x(): i32 { return 1; }\n",
+			"b/util.fern": "pub function x(): i32 { return 2; }\n",
+		}, "main.fern", "main.fern:2:1: error[E086]: import \"./b/util\" has the name `util`, which import \"./a/util\" has already"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			for name, src := range tc.files {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+					t.Fatal(err)
+				}
 				if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
 					t.Fatal(err)
 				}

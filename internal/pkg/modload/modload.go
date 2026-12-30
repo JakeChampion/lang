@@ -321,8 +321,9 @@ func loadRecursive(path string, loaded map[string]*module, stack map[string]bool
 	for i, imp := range prog.Imports {
 		child := loaded[childPaths[i]]
 		if existing, dup := mod.imports[imp.LocalName]; dup && existing != child {
-			return fmt.Errorf("%s: import name %q bound twice (paths %s and %s)",
-				path, imp.LocalName, existing.path, child.path)
+			return &importError{path: path, pos: imp.P, code: "E086", msg: fmt.Sprintf(
+				"import %q has the name `%s`, which import %q has already: give one of them a different name with `as`",
+				imp.Path, imp.LocalName, firstImport(prog, imp.LocalName).Path)}
 		}
 		mod.imports[imp.LocalName] = child
 		mod.importPaths[imp.LocalName] = childPaths[i]
@@ -655,6 +656,16 @@ func checkStdlibImport(path string, pos ast.Position, importPath string) error {
 		return nil
 	}
 	return diag.Errors{&importError{path: path, pos: pos, code: "E086", msg: fmt.Sprintf("unknown stdlib module %q", importPath)}}
+}
+
+// firstImport is the first import of prog with the local name name.
+func firstImport(prog *ast.Program, name string) *ast.Import {
+	for _, imp := range prog.Imports {
+		if imp.LocalName == name {
+			return imp
+		}
+	}
+	return nil
 }
 
 var errImportCycle = errors.New("import cycle")

@@ -581,31 +581,52 @@ function import_base(path: string, dir: string, root: string): string {
   return dir;
 }
 
-function import_key(ov: Overlay, path: string, dir: string, root: string): string {
+// What decides the file that an import names. A bare path can name a declared
+// dependency or a file beside the importer, so its key is not a file path.
+pub function import_key(ov: Overlay, path: string, dir: string, root: string): string {
   if (util.index_of_str(ov.paths, rel_path(path)) >= 0) {
     return "stdlib://" + rel_path(path);
+  }
+  if (!util.is_local(path) && !util.is_stdlib_path(path)) {
+    return dir + "\n" + rel_path(path);
   }
   return util.clean_path(import_base(path, dir, root) + rel_path(path));
 }
 
-function resolved_ident(r: Resolved): string {
+pub function resolved_ident(r: Resolved): string {
   if (r.shown.starts_with("stdlib://")) {
     return flatten.module_ident(r.shown);
   }
   return flatten.module_ident(util.clean_path(r.shown));
 }
 
-function stamp_imports(ov: Overlay, mod: parser.Module, dir: string, root: string, keys: string[], idents: string[]): parser.Module {
+// `mod` with the ident of its module in each import. `idents` maps an
+// `import_key` to that ident.
+pub function stamp_imports(ov: Overlay, mod: parser.Module, dir: string, root: string, idents: Map[string, string]): parser.Module {
   let out: parser.Import[] = [];
   for imp in mod.imports {
-    let k = util.index_of_str(keys, import_key(ov, imp.path, dir, root));
-    let r = "";
-    if (k >= 0) {
-      r = idents[k];
-    }
-    out = out.append(parser.Import { ...imp, resolved: r });
+    out = out.append(parser.Import { ...imp, resolved: idents.get_or(import_key(ov, imp.path, dir, root), "") });
   }
   return parser.Module { ...mod, imports: out };
+}
+
+// The first import of `mod` that gives the name of an earlier import to a
+// different module, with its message. The imports have their idents.
+pub function import_name_clash(mod: parser.Module): Option[(parser.Import, string)] {
+  let names = flatten.mod_names(mod);
+  for i in 0..names.len() {
+    let imp = mod.imports[i];
+    if (imp.is_reexport || imp.resolved.len() == 0) {
+      continue;
+    }
+    for k in 0..i {
+      let first = mod.imports[k];
+      if (names[k] == names[i] && !first.is_reexport && first.resolved.len() > 0 && first.resolved != imp.resolved) {
+        return Some((imp, "import \"" + imp.path + "\" has the name `" + names[i] + "`, which import \"" + first.path + "\" has already: give one of them a different name with `as`"));
+      }
+    }
+  }
+  return None;
 }
 
 function overlay_gives_stdlib(ov: Overlay): boolean {
@@ -683,8 +704,7 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: parser.Module, r
   let mod_dirs: string[] = [];
   let files: string[] = [];
   let missing: string[] = [];
-  let keys: string[] = [];
-  let idents: string[] = [];
+  let idents: Map[string, string] = map_new(64);
   let queue = graph_queue_module(GraphQueue { imports: [], dirs: [], display_queued: false }, entry, edir);
   let qi = 0;
   while (qi < queue.imports.len()) {
@@ -693,14 +713,13 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: parser.Module, r
     let dir = queue.dirs[qi];
     qi += 1;
     let key = import_key(ov, path, dir, sroot);
-    if (util.has_str(keys, key)) {
+    if (idents.contains(key)) {
       continue;
     }
-    keys = keys.append(key);
     let base = import_base(path, dir, sroot);
     let r = resolve_module(ov, base, path);
     if (!r.ok) {
-      idents = idents.append("");
+      idents = idents.insert(key, "");
       let line = missing_line(ov, imp, base, r, entry_path, files);
       if (line.len() > 0) {
         missing = missing.append(line);
@@ -708,7 +727,7 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: parser.Module, r
       continue;
     }
     let ident = resolved_ident(r);
-    idents = idents.append(ident);
+    idents = idents.insert(key, ident);
     if (util.has_str(loaded_ids, ident)) {
       continue;
     }
@@ -729,9 +748,18 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: parser.Module, r
   }
   let stamped: flatten.LoadedModule[] = [];
   for i in 0..loaded.len() {
-    stamped = stamped.append(flatten.LoadedModule { ...loaded[i], mod: stamp_imports(ov, loaded[i].mod, mod_dirs[i], sroot, keys, idents) });
+    stamped = stamped.append(flatten.LoadedModule { ...loaded[i], mod: stamp_imports(ov, loaded[i].mod, mod_dirs[i], sroot, idents) });
   }
-  return Graph { entry: stamp_imports(ov, entry, edir, sroot, keys, idents), loaded: stamped, files: files, missing: missing };
+  let stamped_entry = stamp_imports(ov, entry, edir, sroot, idents);
+  if let Some((imp, msg)) = import_name_clash(stamped_entry) {
+    missing = missing.append(util.pos_str(entry_path, files, imp.line, imp.col) + ": error[E086]: " + msg);
+  }
+  for lm in stamped {
+    if let Some((imp, msg)) = import_name_clash(lm.mod) {
+      missing = missing.append(util.pos_str(entry_path, files, imp.line, imp.col) + ": error[E086]: " + msg);
+    }
+  }
+  return Graph { entry: stamped_entry, loaded: stamped, files: files, missing: missing };
 }
 
 // A sealed overlay reads no manifest from the disk.
