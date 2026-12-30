@@ -25,12 +25,17 @@ fi
 
 go build -o "$tmp/fern" ./cmd/fern || exit 1
 
+check() {
+  [ -f "$2" ] || return 0
+  local out rc
+  out=$("$1" -check "$2" 2>&1)
+  rc=$?
+  [ -z "$out" ] || printf '%s\n' "$out"
+  return $rc
+}
+export -f check
+jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || jobs=1
 status=0
-while IFS= read -r -d '' f; do
-  [ -f "$f" ] || continue
-  if ! "$tmp/fern" -check "$f"; then
-    status=1
-  fi
-done < "$tmp/files"
+xargs -0 -n 1 -P "$jobs" bash -c 'check "$0" "$1"' "$tmp/fern" < "$tmp/files" || status=1
 [ "$status" -eq 0 ] || echo "check-changed-programs: fix the files above; TestEveryExampleChecks checks each file alone" >&2
 exit $status
