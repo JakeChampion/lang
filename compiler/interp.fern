@@ -13374,6 +13374,10 @@ pub function exit_status(v: Value): (bool, i32) {
       }
       return (true, 0);
     },
+    // A `main` that returns the unit value ends with status 0.
+    VTuple(tv) => {
+      return (tv.elements.len() == 0, 0);
+    },
     _ => {
       return (false, 0);
     }
