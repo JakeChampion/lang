@@ -192,7 +192,7 @@ module `const` already is), so conformance, `T.f()` dispatch through a bound,
 monomorphisation and the interpreters need no new case. A read is a field
 access on a TYPE name, which has no value-level fields: a scope-aware pass
 (`checker.rewriteAssocConstReads` over `ast.ScopeWalker`;
-`parser.rewrite_assoc_const_reads` over `astwalk`'s const-substitution walker,
+`consttable.rewrite_assoc_const_reads` over `astwalk`'s const-substitution walker,
 on the parsed module and again on the flattened bundle) turns it into the
 argument-less call marked as a read (`Call.AssocConst`;
 `ExprFieldAccess.const_read`), which is how the checker tells `T.NAME` from
