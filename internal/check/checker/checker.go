@@ -6067,8 +6067,12 @@ type checker struct {
 	// reported an error, or because a part of it failed or reads a poisoned
 	// name. failures counts each time an expression fails.
 	failedExprs map[ast.Expr]bool
-	failures    int
-	entryModule string
+
+	// failedReturns holds each function without a return type that returns a
+	// value of failedExprs.
+	failedReturns map[*ast.FuncDecl]bool
+	failures      int
+	entryModule   string
 	// Retain source types until contextual settlement selects conversions.
 	// Apply the casts after checking so every consumer sees the same AST.
 	numericTypes map[ast.Expr]ast.Type
@@ -10546,7 +10550,7 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	}
 
 	if fn.ReturnUnannotated {
-		c.errfCode(fn.P, "E081", "missing return type on function %q; declare it explicitly (use `: void` if it returns nothing)", fn.Name)
+		c.errMissingReturnType(fn)
 	}
 
 	infer := fn.ReturnUnannotated && fn.Receiver == nil && fn.MethodRecv == "" && fn.AssocType == "" && len(fn.TypeParams) == 0
@@ -10658,6 +10662,10 @@ func fitsAll(open, known []ast.Type, inScope map[string]bool) bool {
 		}
 	}
 	return true
+}
+
+func (c *checker) errMissingReturnType(fn *ast.FuncDecl) {
+	c.errfCode(fn.P, "E081", "missing return type on function %q; declare it explicitly (use `: void` if it returns nothing)", fn.Name)
 }
 
 func (c *checker) inferReturnType(fn *ast.FuncDecl, rets []ast.Type) {
@@ -11471,6 +11479,13 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				return
 			}
 			got := c.checkExpr(n.Value, s)
+			if c.failedExprs[n.Value] {
+				if c.failedReturns == nil {
+					c.failedReturns = map[*ast.FuncDecl]bool{}
+				}
+				c.failedReturns[c.current] = true
+				return
+			}
 			got = c.postSettleType(n.Value, got)
 			if isFloat(got) && !isPolymorphicNumeric(got) {
 				// A float type argument is stored as f64, so a tree of open
@@ -14319,6 +14334,13 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	}
 	sig := paramSig(fn.Params, fn.ReturnType, fn.ReturnOwn)
 	outer.set(fn.Name, sig)
+	prevInfer := c.inferReturns
+	c.inferReturns = nil
+	if fn.ReturnUnannotated {
+		c.errMissingReturnType(fn)
+		outer.poison(fn.Name)
+		c.inferReturns = &[]ast.Type{}
+	}
 
 	root := newScope(nil)
 	for _, p := range fn.Params {
@@ -14362,6 +14384,7 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	c.captureOuter = outer
 	c.captureChain = append(c.captureChain, captureEntry{sink: c.captureSink, scope: outer, outer: prev})
 	defer func() {
+		c.inferReturns = prevInfer
 		c.current = prev
 		c.captureSink = prevSink
 		c.captureOuter = prevOuter
@@ -16875,6 +16898,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.restampLitCaptures(n.Captures, s)
 		if lanesSignature(n.Params, n.ReturnType) {
 			c.errfCode(n.P, "E085", "a lambda cannot take or return a lane value; a lane value crosses only a direct call")
+		}
+		if c.failedReturns[synth] && len(lamRets) == 0 {
+			return nil
 		}
 		sig := paramSig(n.Params, n.ReturnType, n.ReturnOwn)
 		sig.Once = n.Once

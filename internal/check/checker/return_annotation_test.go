@@ -15,6 +15,7 @@ func TestMissingReturnTypeRejected(t *testing.T) {
 		`function find(n: i32) { if (n > 0) { return Some(n); } return None; } function main(): i32 { return 0; }`,
 		`function log() { return; } function main(): i32 { log(); return 0; }`,
 		`function noop() { } function main(): i32 { noop(); return 0; }`,
+		`function main(): i32 { function noop() { } noop(); return 0; }`,
 	} {
 		err := checkSource(t, src)
 		if err == nil {
@@ -67,6 +68,9 @@ func TestUnannotatedFunctionReportsOnce(t *testing.T) {
 		`function add(a: i32, b: i32) { return a + b; } function main(): i32 { return add(40, 2); }`,
 		`function greet() { return "hi"; } function main(): i32 { return greet().len(); }`,
 		`function base() { return 21; } function dbl(): i32 { return base() * 2; } function main(): i32 { return dbl(); }`,
+		`function main(): i32 { function h(z: i32) { return 2u8; } print(h(1)); return 0; }`,
+		`function main(): i32 { function h(z: i32) { if (z == 0) { return 1; } return z * h(z - 1); } return h(3); }`,
+		`function main(): i32 { let f = () => { function g() { return 1; } return g(); }; return f(); }`,
 	} {
 		err := checkSource(t, src)
 		if err == nil {
@@ -95,6 +99,22 @@ func TestSelfReturningInferenceIsRefused(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "returns itself") {
 			t.Errorf("%q: want the self-returning inference error, got: %v", src, err)
+		}
+	}
+}
+
+// A returned value that does not check gives a lambda no type, so a use of
+// the lambda reports nothing more.
+func TestLambdaWithAFailedResultReportsOnce(t *testing.T) {
+	for _, body := range []string{
+		`let f = () => { return nope; }; return f();`,
+		`let f = () => nope; return f();`,
+		`let f = (z: i32) => { if (z == 0) { return nope; } return 1; }; return f(1);`,
+		`let f = () => { return nope; }; let s: string = f(); return 0;`,
+	} {
+		err := checkSource(t, "function main(): i32 { "+body+" }")
+		if err == nil || strings.Count(err.Error(), "type error at") != 1 || !strings.Contains(err.Error(), "nope") {
+			t.Errorf("%s: want one error, for nope, got: %v", body, err)
 		}
 	}
 }

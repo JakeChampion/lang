@@ -14814,6 +14814,9 @@ function lambda_body_diags(lm: ast.ExprLambda, lsc: Scope, rt: typeinfo.Type, un
     }
     return out;
   }
+  if (lm.origin == ast.ORIGIN_NESTED_FN) {
+    return [missing_return_type(self_name, lm.line, lm.col)];
+  }
   let out = lambda_exit_diags(lm, lsc);
   if (out.len() > 0 || !parser.is_written_lambda_origin(lm.origin)) {
     return out;
@@ -27652,13 +27655,17 @@ function resource_diags(mod: parser.Module): util.Diag[] {
   return out;
 }
 
+function missing_return_type(name: string, line: i32, col: i32): util.Diag {
+  return dg_at("E081", "missing return type on function \"" + name + "\"; declare it explicitly (use `: void` if it returns nothing)", line, col);
+}
+
 function return_type_diags(mod: parser.Module): util.Diag[] {
   let out: util.Diag[] = [];
   for func in mod.funcs {
     if (func.ret_type == "" && func.body.len() > 0 && func.is_const) {
       out = out.append(dg_at("E081", "cannot infer the type of const \"" + func.name + "\"; declare it explicitly", func.line, func.col));
     } else if (func.ret_type == "" && func.import_iface == "" && !func.is_const) {
-      out = out.append(dg_at("E081", "missing return type on function \"" + func.name + "\"; declare it explicitly (use `: void` if it returns nothing)", func.line, func.col));
+      out = out.append(missing_return_type(func.name, func.line, func.col));
     }
   }
   for func in mod.funcs {
