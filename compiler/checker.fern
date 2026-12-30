@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./typevars";
 import "./variantfields";
 import "./typeref";
 import "./settle";
@@ -12209,11 +12210,11 @@ function receiver_const_vars(s: Scope, receiver_type: string): string[] {
   let r = typeref.parse_type_ref(receiver_type);
   match (s.lookup_struct(r.base)) {
     Some(sig) => {
-      return parser.const_arg_names(r, sig.type_params, sig.const_params);
+      return typevars.const_arg_names(r, sig.type_params, sig.const_params);
     },
     None => {}
   }
-  return match (s.lookup_union(r.base)) { Some(u) => parser.const_arg_names(r, u.type_params, u.const_params), None => out };
+  return match (s.lookup_union(r.base)) { Some(u) => typevars.const_arg_names(r, u.type_params, u.const_params), None => out };
 }
 
 function func_scope_tparams(fd: ast.FuncDecl): string[] {
@@ -26968,7 +26969,7 @@ function list_type_elem(t: string): Option[string] {
   return None;
 }
 
-function receiver_type_ok(rt: string, types: parser.TypeNames): bool {
+function receiver_type_ok(rt: string, types: typevars.TypeNames): bool {
   if (rt.len() == 0) {
     return true;
   }
@@ -27812,7 +27813,7 @@ function collect_decl_diags(mod: ast.Module): util.Diag[] {
   out = util.append_diags(out, method_ambiguity_diags(mod));
   let decl_index = util.name_index(decl_names);
   let array_symbol_index = util.name_index(array_symbols);
-  let types = parser.type_names(mod);
+  let types = typevars.type_names(mod);
   for di in 0..mod.funcs.len() {
     let f2 = mod.funcs[di];
     if (redeclares(mod.funcs, decl_index, array_symbol_index, di)) {
@@ -45486,7 +45487,7 @@ function fn_const_names(fd: ast.FuncDecl, owners: ConstOwner[]): string[] {
 function owner_arg_names(owners: ConstOwner[], r: typeref.TypeRef): string[] {
   for o in owners {
     if (o.name == r.base) {
-      return parser.const_arg_names(r, o.type_params, o.const_params);
+      return typevars.const_arg_names(r, o.type_params, o.const_params);
     }
   }
   return [];

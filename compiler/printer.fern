@@ -1,6 +1,7 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./typevars";
 import "./typeref";
 import "./astbuild";
 import "./util";
@@ -3567,7 +3568,7 @@ function print_import(im: ast.Import): string {
 }
 
 pub function print_module(mod: ast.Module): string {
-  return format_module(parser.written_type_vars_module(mod), [], [], [], [], []);
+  return format_module(typevars.written_type_vars_module(mod), [], [], [], [], []);
 }
 
 pub function format_module(mod: ast.Module, traits: ast.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], comments: lexer.Comment[], blanks: bool[]): string {
