@@ -65364,10 +65364,14 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
   if seed {
     let marked = lit_call_literals(a.value, s, seeded, tk);
-    if parser.is_value_local_name(a.target) && value_leaf_any(a.value, float_literal_tree) {
+    if !parser.is_value_local_name(a.target) {
+      return lit_link(marked, lit_not_wide(ids).append(tk));
+    }
+    if value_leaf_any(a.value, float_literal_tree) {
       marked = lit_mark_float(marked, tk);
     }
-    return lit_link(marked, lit_not_wide(ids).append(tk));
+    // A value local has no type from its first value, so a wide literal widens it.
+    return lit_link(marked, ids.append(tk));
   }
   let walked = lit_expr(a.value, s, st);
   if parser.is_value_local_name(a.target) {
