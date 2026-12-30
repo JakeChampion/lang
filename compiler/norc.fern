@@ -643,7 +643,7 @@ function result_name(c: ast.ExprCall): string {
 // the place of the call, so it makes no closure.
 function value_if(c: ast.ExprCall): Option[ast.Stmt[]] {
   if let ast.ExprLambda(lm) = c.callee {
-    let value = lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_IF_DEAD_THEN || lm.origin == parser.ORIGIN_IF_DEAD_ELSE || lm.origin == parser.ORIGIN_IF_DEAD_BOTH || lm.origin == parser.ORIGIN_MATCH_EXPR;
+    let value = lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_IF_DEAD_THEN || lm.origin == ast.ORIGIN_IF_DEAD_ELSE || lm.origin == ast.ORIGIN_IF_DEAD_BOTH || lm.origin == ast.ORIGIN_MATCH_EXPR;
     if (value && c.args.len() == 0 && lm.params.len() == 0) {
       return Some(lm.body);
     }

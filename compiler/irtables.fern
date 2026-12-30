@@ -1559,7 +1559,7 @@ pub function lambda_write_targets(stmts: ast.Stmt[]): string[] {
 
 pub function capture_frame_descend(e: ast.Expr): bool {
   if let ast.ExprLambda(lm) = e {
-    return parser.is_value_block_origin(lm.origin);
+    return ast.is_value_block_origin(lm.origin);
   }
   return true;
 }

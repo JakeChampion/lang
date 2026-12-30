@@ -211,7 +211,7 @@ function stmt_forks(st: ast.Stmt): i32 {
         return sugar_forks(i.sugar);
       }
       let own_fork = 1;
-      if (i.origin == "block" || i.origin == "unsafe" || i.origin == "chain_assign" || i.origin == parser.ORIGIN_ASSERT || i.origin == parser.ORIGIN_TODO) {
+      if (i.origin == "block" || i.origin == "unsafe" || i.origin == "chain_assign" || i.origin == ast.ORIGIN_ASSERT || i.origin == ast.ORIGIN_TODO) {
         own_fork = 0;
       }
       return own_fork + expr_forks(i.cond) + stmts_forks(i.then_body) + stmts_forks(i.else_body);
