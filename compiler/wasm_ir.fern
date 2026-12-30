@@ -4672,7 +4672,7 @@ function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast
       && (irtables.decl_is_struct(structs, dbn0) || irtables.decl_is_prim_recv(structs, dbn0)
       || !asmcore.recv_is_array(funcs[df0].receiver_type) && irtables.decl_is_enum(structs, dbn0))) {
       if (nimpl == 0) {
-        if (parser.is_wide_int_type_name(funcs[df0].ret_type)) {
+        if (typeinfo.is_wide_int_type_name(funcs[df0].ret_type)) {
           drt = "i64";
         } else if (typeinfo.is_float_type_name(funcs[df0].ret_type)) {
           drt = "f64";
@@ -5636,13 +5636,13 @@ function result_wat(r: irtables.Lowered, fd: ast.FuncDecl, structs: irtables.Str
 }
 
 function decl_result_wat(fd: ast.FuncDecl, structs: irtables.StructTab): string {
-  if (parser.is_wide_int_type_name(fd.ret_type)) {
+  if (typeinfo.is_wide_int_type_name(fd.ret_type)) {
     return " (result i64)\n";
   }
   if (typeinfo.is_float_type_name(fd.ret_type)) {
     return " (result f64)\n";
   }
-  if (parser.is_lanes_type_name(fd.ret_type)) {
+  if (typeinfo.is_lanes_type_name(fd.ret_type)) {
     return " (result v128)\n";
   }
   if (irtables.erased_passthrough_safe(fd)) {
@@ -14398,7 +14398,7 @@ function emit_wasm_struct_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32
   while (em >= 0) {
     let emoff = 8 + em * 8;
     let emft = irtables.decl_at_field_type(structs, o.decl, em);
-    if (parser.is_wide_int_type_name(emft)) {
+    if (typeinfo.is_wide_int_type_name(emft)) {
       parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
       parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(emoff) + "\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
     } else if (emft == "f64" || emft == "f32") {

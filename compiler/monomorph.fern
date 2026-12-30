@@ -2247,7 +2247,7 @@ function lane_bound_spellings(mod: ast.Module): string[] {
       }
       for imp in mod.imports {
         if (parser.library_path_is(imp.path, want)) {
-          out = out.append(im.impl_type + " " + parser.import_qualifier(imp) + "." + im.trait_name);
+          out = out.append(im.impl_type + " " + ast.import_qualifier(imp) + "." + im.trait_name);
         }
       }
     }

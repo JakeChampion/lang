@@ -1186,3 +1186,13 @@ function integer_widens(a: TypeI32, b: TypeI32): bool {
   }
   return a.width < b.width && (a.unsigned == b.unsigned || a.unsigned && !b.unsigned);
 }
+
+pub function is_lanes_type_name(t: string): bool {
+  return lanes_width(t) > 0;
+}
+
+// The names of the types that a 64-bit integer slot holds. A Socket is one:
+// its descriptor number, and above it the close count of that number.
+pub function is_wide_int_type_name(t: string): bool {
+  return t == "i64" || t == "u64" || t == "Socket";
+}

@@ -1,5 +1,6 @@
 import "core/cmp";
 import "./typeinfo";
+import "./util";
 import "std/string";
 
 // bits is parsed once from text: the f64 bit pattern of a float literal, and
@@ -1243,4 +1244,24 @@ pub function vb_body(c: ExprCall): Stmt[] {
 
 pub function is_cast_op(op: string): bool {
   return op == CAST;
+}
+
+pub function is_quoted_literal(n: ExprNumber): bool {
+  return n.raw.len() > 0 && (n.raw[0] == b'\'' || n.raw.len() > 1 && n.raw[0] == b'b' && n.raw[1] == b'\'');
+}
+
+// import_qualifier is the name an import gives to the module it loads: its
+// alias, or the last segment of its path (`json` for `import "std/json"`).
+pub function import_qualifier(im: Import): string {
+  if (im.alias.len() > 0) {
+    return im.alias;
+  }
+  let p = util.without_fern_ext(im.path);
+  let start = 0;
+  for i in 0..p.len() {
+    if (p[i] == b'/') {
+      start = i + 1;
+    }
+  }
+  return slice_unchecked(p, start, p.len()).to_owned();
 }

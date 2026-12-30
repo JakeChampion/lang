@@ -314,10 +314,6 @@ pub function discard_name(name: string, line: i32, col: i32, nth: i32): string {
   return "__discard_" + util.i32_to_string(line) + "_" + util.i32_to_string(col) + "_" + util.i32_to_string(nth);
 }
 
-pub function is_quoted_literal(n: ast.ExprNumber): bool {
-  return n.raw.len() > 0 && (n.raw[0] == b'\'' || n.raw.len() > 1 && n.raw[0] == b'b' && n.raw[1] == b'\'');
-}
-
 function cast_result_name(u: ast.ExprUnary): string {
   let target = if (u.cast == "float") { "f64" } else { u.cast };
   return if (u.op == ast.CHECKED_CAST) { "Option[" + target + "]" } else { target };
@@ -9578,22 +9574,6 @@ pub function import_paths(mod: ast.Module): string[] {
   return out;
 }
 
-// import_qualifier is the name an import gives to the module it loads: its
-// alias, or the last segment of its path (`json` for `import "std/json"`).
-pub function import_qualifier(im: ast.Import): string {
-  if (im.alias.len() > 0) {
-    return im.alias;
-  }
-  let p = util.without_fern_ext(im.path);
-  let start = 0;
-  for i in 0..p.len() {
-    if (p[i] == b'/') {
-      start = i + 1;
-    }
-  }
-  return slice_unchecked(p, start, p.len()).to_owned();
-}
-
 pub function std_qualifier(mod: ast.Module, name: string): string {
   return module_qualifier(mod, "std/" + name);
 }
@@ -9602,7 +9582,7 @@ pub function std_qualifier(mod: ast.Module, name: string): string {
 pub function module_qualifier(mod: ast.Module, want: string): string {
   for imp in mod.imports {
     if (library_path_is(imp.path, want)) {
-      return import_qualifier(imp);
+      return ast.import_qualifier(imp);
     }
   }
   return "";
@@ -13392,7 +13372,7 @@ pub function derive_qualifier_imported(mod: ast.Module, d: string): bool {
   }
   let qualifier = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
   for imported in mod.imports {
-    if (import_qualifier(imported) == qualifier) {
+    if (ast.import_qualifier(imported) == qualifier) {
       return true;
     }
   }
@@ -14765,16 +14745,6 @@ function skip_decl_modifier(p: Par, name: string, before: string): Par {
   return probe;
 }
 
-pub function is_lanes_type_name(t: string): bool {
-  return typeinfo.lanes_width(t) > 0;
-}
-
-// The names of the types that a 64-bit integer slot holds. A Socket is one:
-// its descriptor number, and above it the close count of that number.
-pub function is_wide_int_type_name(t: string): bool {
-  return t == "i64" || t == "u64" || t == "Socket";
-}
-
 pub struct ConstTable { names: string[], values: ast.Expr[] }
 
 pub function inferred_const_table(funcs: ast.FuncDecl[], names: string[], t: ConstTable): ConstTable {
@@ -14839,7 +14809,7 @@ pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
 pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
   let qualifiers: string[] = [];
   for imp in mod.imports {
-    qualifiers = qualifiers.append(import_qualifier(imp));
+    qualifiers = qualifiers.append(ast.import_qualifier(imp));
   }
   let types: string[] = [];
   for prim in ["Self", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "bool", "string", "str", "char"] {
@@ -14901,7 +14871,7 @@ function typed_literal_const(fd: ast.FuncDecl): bool {
   };
   match (r.value) {
     ast.ExprNumber(n) => {
-      return fd.ret_type == "i32" && n.suffix == "" && !n.is_float && !ast.is_unit_literal(n) && !is_quoted_literal(n);
+      return fd.ret_type == "i32" && n.suffix == "" && !n.is_float && !ast.is_unit_literal(n) && !ast.is_quoted_literal(n);
     },
     ast.ExprBool(_) => {
       return fd.ret_type == "bool";
