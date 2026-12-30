@@ -12,6 +12,7 @@ import "std/jpeg";
 import "std/option";
 import "std/png";
 import "std/result";
+import "std/webp";
 import "std/string";
 import "std/truetype";
 import "std/utf8";
@@ -184,7 +185,27 @@ function no_picture(): Picture {
   return Picture { width: 0, height: 0, pixels: [] };
 }
 
-// The picture of the bytes of a PNG file or of a JPEG file.
+// The picture of the bytes of a WebP file. An animated file gives its
+// first frame.
+function webp_picture(bytes: u8[]): Picture {
+  let Ok((w, h)) = webp.size_of(bytes) else {
+    return no_picture();
+  };
+  if (w as i64 * (h as i64) > MOST_PIXELS as i64) {
+    return no_picture();
+  }
+  let first = cell_new(no_picture());
+  let keep = (f: webp.Frame): void => {
+    if (first.get().width == 0) {
+      first.set(Picture { width: f.image.width, height: f.image.height, pixels: f.image.pixels });
+    }
+  };
+  let _ = webp.visit_animation(bytes, keep);
+  return first.get();
+}
+
+// The picture of the bytes of a PNG file, of a JPEG file or of a WebP
+// file.
 pub function decoded(bytes: u8[]): Picture {
   if let Ok(p) = png.decode_rgba8(bytes, MOST_PIXELS) {
     return Picture { width: p.width, height: p.height, pixels: p.rgba };
@@ -192,7 +213,7 @@ pub function decoded(bytes: u8[]): Picture {
   if let Ok(j) = jpeg.decode_image_limit(bytes, MOST_PIXELS as i64) {
     return Picture { width: j.width, height: j.height, pixels: j.pixels };
   }
-  return no_picture();
+  return webp_picture(bytes);
 }
 
 function pictures_of(b: epub.Book, path: string, f: flow.Flow): Picture[] {

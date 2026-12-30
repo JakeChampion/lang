@@ -7,6 +7,7 @@ import "std/option";
 import "std/result";
 import "std/test";
 import "std/truetype";
+import "std/webp";
 import "std/zip";
 import "./book";
 import "./sample";
@@ -209,6 +210,39 @@ function test_pictures(): test.TestOutcome {
     test.assert_eq(c.shaped.widths[0], 24 * page.UNIT),
     test.assert_eq(opened().chapter.pictures.len(), 0),
     test.assert_eq(book.decoded([1u8, 2u8, 3u8]).width, 0),
+  ]);
+}
+
+// The width, the height and the first pixel of the picture of `bytes`.
+function shown(bytes: u8[]): string {
+  let p = book.decoded(bytes);
+  let first = if (p.pixels.len() >= 4) { f"{p.pixels[0]},{p.pixels[1]},{p.pixels[2]},{p.pixels[3]}" } else { "none" };
+  return p.width.to_string() + "x" + p.height.to_string() + " " + first;
+}
+
+// A WebP picture of 2 by 3 pixels with one colour.
+function still(red: u8): u8[] {
+  let pixels: u8[] = [];
+  for _ in 0..6 {
+    pixels = pixels.concat([red, 20u8, 30u8, 255u8]);
+  }
+  return webp.encode_lossless(webp.Image { width: 2, height: 3, pixels: pixels }).unwrap_or([]);
+}
+
+// A WebP picture shows, and an animated file shows its first frame. A
+// picture with more pixels than the app accepts does not show: the
+// header of the third file gives 16384 by 16384 pixels.
+function test_webp(): test.TestOutcome {
+  let one = still(200u8);
+  let moving = webp.animate(2, 3, [still(90u8), one], [100, 100]).unwrap_or([]);
+  let short: u8[] = [];
+  short = short.concat(one[0:30]);
+  let large = one.with(21, 255u8).with(22, 255u8).with(23, 255u8).with(24, one[24] | 15u8);
+  return all_of([
+    test.assert_eq(shown(one), "2x3 200,20,30,255"),
+    test.assert_eq(shown(moving), "2x3 90,20,30,255"),
+    test.assert_eq(shown(large), "0x0 none"),
+    test.assert_eq(shown(short), "0x0 none"),
   ]);
 }
 
@@ -687,6 +721,7 @@ function main(): i32 {
   r = r.it("the fonts of a book", test_fonts);
   r = r.it("a place in the book", test_marks);
   r = r.it("the pictures of a chapter", test_pictures);
+  r = r.it("a WebP picture", test_webp);
   r = r.it("documents that the app cannot read", test_faults);
   r = r.it("hyphens in the language of the book", test_hyphens);
   r = r.it("a search of the text of a book", test_search);
