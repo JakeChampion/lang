@@ -4684,6 +4684,12 @@ function borrows_storage(ins: ssa.SInst, f: Func): bool {
   return reference(f.values[ins.args[0]]) && is_usize(f.values[ins.result]);
 }
 
+// Whether a value of `t` that a function reads from a box needs the box to
+// stay. The index of a variant is a copy, so it does not.
+function borrows_box(f: Func, t: typeinfo.Type): bool {
+  return semtypes.needs_anchor(t) && !immediate_enum(f, t);
+}
+
 // These projections borrow stored values from an immutable container.
 // Their source retains the projected storage across a control-flow join.
 function stored_projection(kind: i32): bool {
@@ -4884,7 +4890,7 @@ function borrow_parents(f: Func): i32[][] {
         addresses = addresses.with(ins.result, true);
         parents = parents.with(ins.result, [base]);
       }
-      let anchors = projects(ins.kind_tag) && semtypes.needs_anchor(f.values[ins.result]);
+      let anchors = projects(ins.kind_tag) && borrows_box(f, f.values[ins.result]);
       if (anchors || borrows_storage(ins, f) || ins.kind_tag == cell_get() && cell_borrowed(cells, ins.result)) {
         parents = parents.with(ins.result, [ins.args[0]]);
       }
@@ -5216,7 +5222,7 @@ pub function cell_borrows(f: Func): bool[] {
     let b = f.graph.blocks[bi];
     for pos in 0..b.insts.len() {
       let ins = b.insts[pos];
-      if (ins.kind_tag != cell_get() || ins.result < 0 || ins.result >= f.graph.nvals || !semtypes.needs_anchor(f.values[ins.result])) {
+      if (ins.kind_tag != cell_get() || ins.result < 0 || ins.result >= f.graph.nvals || !borrows_box(f, f.values[ins.result])) {
         continue;
       }
       if (quiet_cell_read(f.graph, bi, pos, ins.result)) {
