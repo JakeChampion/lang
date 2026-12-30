@@ -295,12 +295,21 @@ function lock(window: usize): draw.Frame {
 
 // The MIME types that the decoders of the phone take, and the types that
 // its sound output takes as they are, or none when Android does not tell
-// the decoders.
+// the decoders. A video type that only software decoders take is not in
+// the list, and the server then transcodes such a video. A phone with no
+// hardware video decoder, such as an emulator, keeps each type.
 function decoders(ctx: usize): string[] {
-  let Ok(types) = capabilities.decoder_types(android.env(ctx), capabilities.default_limits()) else {
+  let limits = capabilities.default_limits();
+  let Ok(all) = capabilities.decoder_types(android.env(ctx), limits) else {
     log.warn("plex: no list of decoders");
     return [];
   };
+  let types = all;
+  if let Ok(fast) = capabilities.accelerated_decoder_types(android.env(ctx), android.sdk_version(ctx), limits) {
+    if (fast.any((t: string): bool => t.starts_with("video/"))) {
+      types = fast;
+    }
+  }
   let passthrough = exoplayer.passthrough_types(ctx).filter((t: string): bool => !types.contains(t));
   log.info("plex: decoders " + types.join(" ") + ", passthrough " + passthrough.join(" "));
   return types.concat(passthrough);
