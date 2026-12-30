@@ -21,7 +21,7 @@ function phis(f: ssa.SFunc): i32 {
 }
 
 // load cond; if {} else { load cond; if {} else { load cond; if { t = 5; read t } end } end } end
-function chain(read_after: boolean): ir.Op[] {
+function chain(read_after: bool): ir.Op[] {
     let ops: ir.Op[] = [
         ir.op_load_local(0), ir.op_if(0), ir.op_else(),
         ir.op_load_local(0), ir.op_if(0), ir.op_else(),

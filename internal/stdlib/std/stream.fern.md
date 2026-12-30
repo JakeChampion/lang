@@ -133,7 +133,7 @@ pub function (s: ByteStream) remaining(): i32 {
   return total - s.pos;
 }
 
-pub function (s: ByteStream) is_empty(): boolean {
+pub function (s: ByteStream) is_empty(): bool {
   return s.pos >= s.data.len();
 }
 

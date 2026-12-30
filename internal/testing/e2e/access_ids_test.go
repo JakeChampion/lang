@@ -31,14 +31,14 @@ func accessProbeTree(t *testing.T) (readable, executable, missing string) {
 func accessIdsSource(readable, executable, missing string, euid, egid int) string {
 	return fmt.Sprintf(`import "std/filemode";
 import "std/identity";
-function ok(p: string, m: i32): boolean {
+function ok(p: string, m: i32): bool {
     match (filemode.check_access(p, m)) {
         Ok(_) => { return true; },
         Err(e) => { return false; },
     }
     return false;
 }
-function notfound(p: string, m: i32): boolean {
+function notfound(p: string, m: i32): bool {
     match (filemode.check_access(p, m)) {
         Ok(_) => { return false; },
         Err(e) => {

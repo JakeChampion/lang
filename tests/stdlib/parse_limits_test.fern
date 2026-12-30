@@ -39,7 +39,7 @@ function parens(depth: i32): string {
 
 // A hosted native program has a stack of 1 GiB. On the other targets the
 // stack is smaller, and the peg frame limit stops a match first.
-function hosted(): boolean {
+function hosted(): bool {
   let os = target_os();
   return os == "linux" || os == "android" || os == "darwin";
 }
@@ -52,7 +52,7 @@ function parens_grammar(start: string, rules: Map[string, peg.Pattern]): peg.Gra
   return g;
 }
 
-function too_deep(r: Result[peg.PegMatch, peg.PegError]): boolean {
+function too_deep(r: Result[peg.PegMatch, peg.PegError]): bool {
   match (r) {
     Ok(_) => {
       return false;
@@ -146,7 +146,7 @@ function test_json_depth_limit(): test.TestOutcome {
 }
 
 // One row of a lower limit: the text, the limit, and whether it must parse.
-struct Depth { text: string, limit: i32, parses: boolean }
+struct Depth { text: string, limit: i32, parses: bool }
 
 function depth_rows(): Depth[] {
   return [

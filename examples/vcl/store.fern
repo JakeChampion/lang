@@ -2,7 +2,7 @@ import "std/string";
 import "std/number_parse";
 import "./runtime";
 
-struct Cur { at: i32, ok: boolean }
+struct Cur { at: i32, ok: bool }
 
 function field(s: string): string {
   return f"{s.len()}\n{s}";

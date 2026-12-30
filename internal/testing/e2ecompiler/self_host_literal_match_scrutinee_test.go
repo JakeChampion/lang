@@ -16,7 +16,7 @@ function main(): i32 { let c: Cell[i32] = cell_new(0); let r: i32 = match (tick(
 	{"string", `import "std/string";
 function next(c: Cell[i32]): string { c.set(c.get() + 1); if (c.get() == 1) { return "b"; } return "a"; }
 function main(): i32 { let c: Cell[i32] = cell_new(0); let r: i32 = match (next(c)) { "a" => 1, "b" => 2, _ => 3 }; return r * 10 + c.get(); }`, 21},
-	{"boolean_value", `function tick(c: Cell[i32]): boolean { c.set(c.get() + 1); return c.get() > 5; }
+	{"boolean_value", `function tick(c: Cell[i32]): bool { c.set(c.get() + 1); return c.get() > 5; }
 function main(): i32 { let c: Cell[i32] = cell_new(0); let r: i32 = match (tick(c)) { true => 5, false => 6, _ => 7 }; return r * 10 + c.get(); }`, 61},
 	{"boolean_statement", `function main(): i32 { let n: i32 = 3; let r: i32 = 0; match (n > 2) { true => { r = 4; }, _ => { r = 9; } } return r; }`, 4},
 	{"name", `function main(): i32 { let n: i32 = 4; return match (n) { 3 => 1, 4 => 2, _ => 3 }; }`, 2},

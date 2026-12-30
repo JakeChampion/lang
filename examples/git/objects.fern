@@ -52,7 +52,7 @@ pub function null_name(width: i32): string {
 }
 
 // An absent name is empty or consists entirely of ASCII zeros.
-pub function is_null_name(name: string): boolean {
+pub function is_null_name(name: string): bool {
   for i in 0..name.len() {
     if (name[i] != b'0') {
       return false;
@@ -62,7 +62,7 @@ pub function is_null_name(name: string): boolean {
 }
 
 // True if `s` is a full name of `width` bytes in hexadecimal.
-pub function is_name(width: i32, s: string): boolean {
+pub function is_name(width: i32, s: string): bool {
   return s.len() == 2 * width && is_hex(s, 2 * width);
 }
 
@@ -78,7 +78,7 @@ pub function hex_digit(b: u8): i32 {
 }
 
 // True if `s` has `least` hexadecimal digits or more, and no other byte.
-pub function is_hex(s: string, least: i32): boolean {
+pub function is_hex(s: string, least: i32): bool {
   if (s.len() < least) {
     return false;
   }
@@ -126,7 +126,7 @@ pub function raw_name(name: string): Option[u8[]] {
 
 // The white space of git: `isspace` of its `sane_ctype`. A vertical tab
 // and a form feed are not white space.
-pub function is_space(b: u8): boolean {
+pub function is_space(b: u8): bool {
   return b == b' ' || b == b'\t' || b == b'\n' || b == b'\r';
 }
 
@@ -179,7 +179,7 @@ pub function hash_of(width: i32, kind: string, body: [u8]): string {
   return hex.encode(crypto.sha1_new().update(header(kind, body.len())).update(body).finish());
 }
 
-pub function is_kind(kind: string): boolean {
+pub function is_kind(kind: string): bool {
   return kind == "blob" || kind == "tree" || kind == "commit" || kind == "tag";
 }
 
@@ -201,7 +201,7 @@ pub function loose_path(objects: string, name: string): string {
 }
 
 // The kind and the size in `KIND SIZE\0`, and the place of the body.
-struct Header { kind: string, size: i64, body_at: i32, ok: boolean }
+struct Header { kind: string, size: i64, body_at: i32, ok: bool }
 
 function parse_header(data: u8[]): Header {
   let bad = Header { kind: "", size: 0, body_at: 0, ok: false };
@@ -355,7 +355,7 @@ function octal3(b: u8): u8[] {
 }
 
 // True when git writes the path with no quotes.
-pub function plain_name(name: u8[], quote_high: boolean = true): boolean {
+pub function plain_name(name: u8[], quote_high: bool = true): bool {
   for b in name {
     if (b < 32 || b == 127 || quote_high && b > 127 || b == b'"' || b == b'\\') {
       return false;
@@ -366,7 +366,7 @@ pub function plain_name(name: u8[], quote_high: boolean = true): boolean {
 
 // A path as git writes it: in quotes with C escapes when it has a control
 // byte, a quote, a backslash or a byte that is not ASCII.
-pub function quoted(name: u8[], quote_high: boolean = true): u8[] {
+pub function quoted(name: u8[], quote_high: bool = true): u8[] {
   if (plain_name(name, quote_high)) {
     return name;
   }
@@ -460,7 +460,7 @@ pub function (t: RawTree) count(): i32 {
 }
 
 // True if the entry `k` is a tree: its mode is `40000`.
-pub function (t: RawTree) is_tree(k: i32): boolean {
+pub function (t: RawTree) is_tree(k: i32): bool {
   return t.modes[k] == 0o40000;
 }
 
@@ -484,7 +484,7 @@ pub function (t: RawTree) hash_hex(k: i32): string {
 
 // True if the entries `i` of `a` and `j` of `b` have the same mode and
 // the same object.
-pub function same_entry(a: RawTree, i: i32, b: RawTree, j: i32): boolean {
+pub function same_entry(a: RawTree, i: i32, b: RawTree, j: i32): bool {
   let n = a.width;
   let pa = a.hash[i];
   let pb = b.hash[j];
@@ -532,7 +532,7 @@ pub function entry_head(e: TreeEntry): string {
 
 // The lines of `cat-file -p` for the body of a tree: the mode with six
 // digits, the kind, the name of the object, a tab, and the path.
-pub function tree_text(body: u8[], width: i32, quote_high: boolean = true): Result[u8[], string] {
+pub function tree_text(body: u8[], width: i32, quote_high: bool = true): Result[u8[], string] {
   let out: u8[] = [];
   for e in tree_entries(body, width)? {
     out = out.concat((entry_head(e) + "\t").bytes()).concat(quoted(e.name, quote_high)).append(b'\n');
@@ -543,7 +543,7 @@ pub function tree_text(body: u8[], width: i32, quote_high: boolean = true): Resu
 // ---- Commits and tags ----
 
 // True if the bytes of `body` at `at` are the text `key`.
-pub function starts_at(body: u8[], at: i32, key: string): boolean {
+pub function starts_at(body: u8[], at: i32, key: string): bool {
   for k in 0..key.len() {
     if (body[at + k] != key[k]) {
       return false;

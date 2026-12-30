@@ -3,11 +3,11 @@ import "../lib/bre";
 // The syntax of GNU sed: ERE, the I and M flags, --posix, and the errors of
 // a repetition with nothing to repeat.
 
-function err_of(pat: string, ext: boolean): string {
+function err_of(pat: string, ext: bool): string {
   return bre.bre_compile_syntax(pat, bre.sed_syntax(ext, false, false, false)).err;
 }
 
-function span(pat: string, subj: string, ext: boolean, icase: boolean, multi: boolean, posix: boolean): string {
+function span(pat: string, subj: string, ext: bool, icase: bool, multi: bool, posix: bool): string {
   let re = bre.bre_compile_syntax(pat, bre.sed_syntax(ext, icase, multi, posix));
   if (re.err.len() > 0) {
     return "error " + re.err;
@@ -115,7 +115,7 @@ function check_flags(): i32 {
   return 0;
 }
 
-function icase(pat: string, subj: string, utf8: boolean): string {
+function icase(pat: string, subj: string, utf8: bool): string {
   let re = bre.bre_compile_syntax(pat, bre.Syntax { ...bre.sed_syntax(false, true, false, false), utf8: utf8 });
   if (re.err.len() > 0) {
     return "error " + re.err;
@@ -145,7 +145,7 @@ function check_icase(): i32 {
   return 0;
 }
 
-function utf8_span(pat: string, subj: string, gnulib: boolean): string {
+function utf8_span(pat: string, subj: string, gnulib: bool): string {
   let re = bre.bre_compile_syntax(pat, bre.Syntax { ...bre.sed_syntax(false, false, false, false), utf8: true, gnulib: gnulib });
   if (re.err.len() > 0) {
     return "error " + re.err;
@@ -246,7 +246,7 @@ function char_len(b: u8[], i: i32): i32 {
 // The matches that s///g of GNU sed replaces: each search starts where the
 // last match ends, and an empty match at the end of the last match does not
 // count.
-function utf8_all(pat: string, subj: u8[], icase: boolean, gnulib: boolean): string {
+function utf8_all(pat: string, subj: u8[], icase: bool, gnulib: bool): string {
   let re = bre.bre_compile_syntax(pat, bre.Syntax { ...bre.sed_syntax(false, icase, false, false), utf8: true, gnulib: gnulib });
   if (re.err.len() > 0) {
     return "error " + re.err;
@@ -278,7 +278,7 @@ function utf8_all(pat: string, subj: u8[], icase: boolean, gnulib: boolean): str
 // is the character with the value of the byte for \b and \w, so \xff is a
 // letter there. `.` and a bracket do not match it. Surrogates, overlong forms
 // and code points above U+10FFFF start no character.
-function check_invalid(gnulib: boolean): i32 {
+function check_invalid(gnulib: bool): i32 {
   let ff: u8[] = [97, 255, 98];
   let ffb: u8[] = [255, 98];
   let c3: u8[] = [97, 195];
@@ -317,7 +317,7 @@ function check_invalid(gnulib: boolean): i32 {
 }
 
 // from_of gives the match and the groups of a search that starts at `from`.
-function from_of(pat: string, subj: string, from: i32, icase: boolean, utf8: boolean): string {
+function from_of(pat: string, subj: string, from: i32, icase: bool, utf8: bool): string {
   let re = bre.bre_compile_syntax(pat, bre.Syntax { ...bre.sed_syntax(false, icase, false, false), utf8: utf8 });
   let m = re.search_groups_bytes(subj.bytes(), from, subj.len());
   if (!m.matched) {
@@ -409,7 +409,7 @@ function check_fast_paths(): i32 {
 
 // groups_of gives the match of `pat` in `subj` with its groups, in the
 // default syntax or in the syntax of GNU sed.
-function groups_of(pat: string, subj: u8[], sed: boolean, ext: boolean): string {
+function groups_of(pat: string, subj: u8[], sed: bool, ext: bool): string {
   let re = if (sed) { bre.bre_compile_syntax(pat, bre.sed_syntax(ext, false, false, false)) } else { bre.bre_compile(pat) };
   let m = re.search_groups_bytes(subj, 0, subj.len());
   if (!m.matched) {
@@ -422,7 +422,7 @@ function groups_of(pat: string, subj: u8[], sed: boolean, ext: boolean): string 
   return out;
 }
 
-struct NulCase { pat: string, subj: u8[], sed: boolean, ext: boolean, want: string }
+struct NulCase { pat: string, subj: u8[], sed: bool, ext: bool, want: string }
 
 // In the default syntax . does not match a NUL byte, as RE_DOT_NOT_NULL
 // gives. In the syntax of GNU sed it does. [^a] matches it in both. The
@@ -493,7 +493,7 @@ function check_anchor_byte(): i32 {
   return 0;
 }
 
-function dfa_of(pat: string, subj: string, utf8: boolean): string {
+function dfa_of(pat: string, subj: string, utf8: bool): string {
   let syntax = bre.Syntax { ...bre.sed_syntax(false, false, true, false), utf8: utf8 };
   let re = bre.bre_compile_syntax(pat, syntax);
   let hit = bre.bre_dfa_bytes(pat.bytes(), syntax).search_bytes(subj.bytes());

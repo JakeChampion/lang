@@ -29,7 +29,7 @@ function count(f: draw.Frame, r: look.Rect, color: i32): i32 {
 }
 
 // How many of `flags` are true, of how many.
-function score(flags: boolean[]): string {
+function score(flags: bool[]): string {
   let n = 0;
   for f in flags {
     if (f) {
@@ -401,7 +401,7 @@ function test_forget_dialog(): test.TestOutcome {
 // one line for each setting, with its value, and a button that closes
 // it. A tap finds the line under it.
 function test_settings_page(): test.TestOutcome {
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for size in [[1080, 2400], [2268, 2440], [2400, 1080]] {
     let w = size[0];
     let h = size[1];
@@ -449,7 +449,7 @@ function test_words_page(): test.TestOutcome {
     listed = listed.append("word" + k.to_string());
   }
   let out: string[] = [];
-  let drawn: boolean[] = [];
+  let drawn: bool[] = [];
   for (w, h) in [(1080, 2400), (2268, 2440), (2400, 1080)] {
     let at = (count: i32, from: i32, r: look.Rect): string => name(words.tap(count, from, w, h, (r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32));
     let feet = (count: i32, from: i32): string => [at(count, from, words.foot_rect(w, h, 0)), at(count, from, words.foot_rect(w, h, 1)), at(count, from, words.foot_rect(w, h, 2))].join(",");
@@ -481,7 +481,7 @@ function test_words_page(): test.TestOutcome {
 // font, the page draws its lines as dots.
 function test_features(): test.TestOutcome {
   let sizes = [[1080, 2400], [2268, 2440], [2400, 1080]];
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for size in sizes {
     let w = size[0];
     let h = size[1];
@@ -514,7 +514,7 @@ function test_features(): test.TestOutcome {
 // above the button that closes the page.
 function test_models_page(): test.TestOutcome {
   let cards = [models.Card { name: "Tiny", megabytes: 178i64, about: "MIT licence, English, version f8e9dfd", there: true, used: true, note: models.result(200i64, 3210i64, 1870i64, [300, 800, 100, 570], models.Live { worst: models.Wait { ms: 2654i64, at_ms: 3120i64, took_ms: 1702i64, parts: [40, 1200, 90, 330] }, last_ms: 688i64, parts: [20, 300, 40, 328] }) }, models.Card { name: "Small", megabytes: 563i64, about: "MIT licence, English, version 2c03650", there: true, used: false, note: "" }, models.Card { name: "Medium", megabytes: 1066i64, about: "MIT licence, English, version 57b8436", there: false, used: false, note: "Now open the downloaded file with Fern Dictate" }, models.Card { name: "Parakeet", megabytes: 716i64, about: "CC BY 4.0 licence, NVIDIA, 25 languages, version 541d1f9", there: true, used: false, note: "" }];
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for size in [[1080, 2400], [2268, 2440], [2400, 1080]] {
     let w = size[0];
     let h = size[1];
@@ -541,7 +541,7 @@ function test_themes(): test.TestOutcome {
   defer draw.release(f);
   defer draw.release(g);
   let (d, l) = (theme.dark(), theme.light());
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for panel in [keys.Shift, keys.Marks, keys.Clips, keys.Mic] {
     let m = board.update(board.update(board.start(), board.Copied("a text")).0, board.Pressed(panel)).0;
     let one = screen.paint(text.new_cache(), f, test_fonts(), d, m, ["the"], [], keys.no_popup(), 60);
@@ -583,7 +583,7 @@ function contrast(a: i32, b: i32): f64 {
 
 // Each label is clear on what is behind it: 4.5 to 1 for a text.
 function test_contrast(): test.TestOutcome {
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for t in [theme.dark(), theme.light()] {
     for behind in [t.back, t.key, t.raised, t.edge, t.on, t.off] {
       out = out.append(contrast(t.ink, behind) >= 4.5);
@@ -594,7 +594,7 @@ function test_contrast(): test.TestOutcome {
 }
 
 function test_theme_of(): test.TestOutcome {
-  let light = (kind: i32, night: boolean): boolean => theme.of(kind, night).light;
+  let light = (kind: i32, night: bool): bool => theme.of(kind, night).light;
   let got = [light(theme.DARK, false), light(theme.LIGHT, true), light(theme.PHONE, true), light(theme.PHONE, false)];
   return test.assert_true(!got[0] && got[1] && !got[2] && got[3]);
 }

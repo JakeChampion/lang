@@ -70,7 +70,7 @@ pub function label(key: string): string {
   return "";
 }
 
-pub function is_shortcut(key: string): boolean {
+pub function is_shortcut(key: string): bool {
   if let Some(field) = field_for(key) {
     if let Shortcut = field.kind {
       return true;
@@ -79,7 +79,7 @@ pub function is_shortcut(key: string): boolean {
   return false;
 }
 
-pub function light_key(key: string): boolean {
+pub function light_key(key: string): bool {
   return key == "ambientColour" || key == "nightAmbientColour";
 }
 
@@ -100,7 +100,7 @@ pub function choices(key: string): Choice[] {
   return [];
 }
 
-pub function shortcut_track(track: api.Track): boolean {
+pub function shortcut_track(track: api.Track): bool {
   return track.chapter_key.len() > 0 && !track.chapter_key.contains("/") && !track.track_key.contains("/");
 }
 
@@ -192,7 +192,7 @@ function original(config: api.PlayerConfig, key: string): Option[json.JsonValue]
   return json.get[json.JsonValue](config.values, key);
 }
 
-function clock_time(s: string): boolean {
+function clock_time(s: string): bool {
   let parts = s.split(":");
   if (parts.len() != 2 || parts[0].len() != 2 || parts[1].len() != 2) {
     return false;
@@ -202,7 +202,7 @@ function clock_time(s: string): boolean {
   return h >= 0 && h < 24 && m >= 0 && m < 60;
 }
 
-function valid(field: Field, text: string): boolean {
+function valid(field: Field, text: string): bool {
   let n = text.parse[i32]().unwrap_or(-1);
   match (field.kind) {
     Text => {
@@ -221,7 +221,7 @@ function valid(field: Field, text: string): boolean {
       return n >= 0 && n <= 16;
     },
     TimeoutChoice => {
-      return choices(field.key).any((item: Choice): boolean => item.value == text);
+      return choices(field.key).any((item: Choice): bool => item.value == text);
     },
     Switch => {
       return text == "0" || text == "1";

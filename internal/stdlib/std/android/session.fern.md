@@ -253,7 +253,7 @@ function default_actions(): i64 {
 }
 
 // Gives the session the state of the player, with its default controls.
-pub function set_state(ctx: usize, s: Session, playing: boolean, at_ms: i64): void {
+pub function set_state(ctx: usize, s: Session, playing: bool, at_ms: i64): void {
   let state = if (playing) { bindings.PLAYBACK_STATE_STATE_PLAYING } else { bindings.PLAYBACK_STATE_STATE_PAUSED };
   let rate = if (playing) { 1.0f32 } else { 0.0f32 };
   set_transport(ctx, s, state, at_ms, rate, default_actions());

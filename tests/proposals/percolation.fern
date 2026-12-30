@@ -43,14 +43,14 @@ function uf_union(u: UF, a: i32, b: i32): UF {
   return UF { parent: u2.parent.with(ra, rb) };
 }
 
-function uf_connected(u: UF, a: i32, b: i32): boolean {
+function uf_connected(u: UF, a: i32, b: i32): bool {
   return uf_root(u, a) == uf_root(u, b);
 }
 
-struct Grid { n: i32, open: boolean[], uf: UF }
+struct Grid { n: i32, open: bool[], uf: UF }
 
 function grid_new(n: i32): Grid {
-  let o: boolean[] = [];
+  let o: bool[] = [];
   let i = 0;
   while (i < n * n) {
     o = o.append(false);
@@ -63,7 +63,7 @@ function idx(n: i32, r: i32, c: i32): i32 {
   return r * n + c;
 }
 
-function is_open(g: Grid, r: i32, c: i32): boolean {
+function is_open(g: Grid, r: i32, c: i32): bool {
   return g.open[idx(g.n, r, c)];
 }
 
@@ -98,7 +98,7 @@ function grid_open(g: Grid, r: i32, c: i32): Grid {
   return Grid { n: n, open: o, uf: u };
 }
 
-function percolates(g: Grid): boolean {
+function percolates(g: Grid): bool {
   return uf_connected(g.uf, g.n * g.n, g.n * g.n + 1);
 }
 

@@ -55,7 +55,7 @@ pub function source(o: options.Options): Result[Source, string] {
 }
 
 // Whether each request has the same URL.
-pub function (s: Source) fixed(): boolean {
+pub function (s: Source) fixed(): bool {
   return s.kind == options.URL_ONE;
 }
 

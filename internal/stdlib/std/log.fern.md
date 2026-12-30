@@ -105,7 +105,7 @@ pub function level_name(level: Level): string {
 <<5 pub struct Logger>>=
 pub struct Logger {
   min_level: Level,
-  json: boolean,
+  json: bool,
   sink: (string) => void,
 }
 ```
@@ -142,7 +142,7 @@ function __to_stderr(line: string): void {
 <<8 pub struct LogEntry>>=
 pub struct LogEntry {
   min_level: Level,
-  is_json: boolean,
+  is_json: bool,
   level: Level,
   text: string,
   json: string,
@@ -190,7 +190,7 @@ pub function (e: LogEntry) int(key: string, val: i32): LogEntry {
   return LogEntry { min_level: e.min_level, is_json: e.is_json, level: e.level, text: t, json: j, sink: e.sink };
 }
 
-pub function (e: LogEntry) bool(key: string, val: boolean): LogEntry {
+pub function (e: LogEntry) bool(key: string, val: bool): LogEntry {
   let vs = "false";
   if (val) {
     vs = "true";

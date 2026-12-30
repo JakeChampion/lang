@@ -50,12 +50,12 @@ function frame(message: string): camera.Frame {
 // True when the barcode of the modules `bars` is dark at a pixel. The
 // barcode is below the place of the QR code symbol, at 2 pixels for each
 // module.
-function on_bar(bars: boolean[], col: i32, row: i32): boolean {
+function on_bar(bars: bool[], col: i32, row: i32): bool {
   return row >= 150 && row < 220 && col >= 40 && (col - 40) / 2 < bars.len() && bars[(col - 40) / 2];
 }
 
 // The frame of `message` with the barcode of the modules `bars`.
-function frame_with(message: string, bars: boolean[]): camera.Frame {
+function frame_with(message: string, bars: bool[]): camera.Frame {
   let code = qr.encode(message.as_bytes(), qr.Medium).unwrap_or(qr.Code { version: 0, ecc: qr.Medium, mask: 0, size: 0, modules: [] });
   let y: u8[] = [];
   for row in 0..HEIGHT {
@@ -125,10 +125,10 @@ function with_pdf417(f: camera.Frame, text: string): camera.Frame {
 // The device of the tests. `frames` has the frames that the camera gives
 // next. Each read of the clock gives `clock` and then adds `step` to it.
 struct Fake {
-  allowed: Cell[boolean],
-  has_camera: Cell[boolean],
-  copies: Cell[boolean],
-  browses: Cell[boolean],
+  allowed: Cell[bool],
+  has_camera: Cell[bool],
+  copies: Cell[bool],
+  browses: Cell[bool],
   asks: Cell[i32],
   opens: Cell[i32],
   closes: Cell[i32],
@@ -140,8 +140,8 @@ struct Fake {
   // The sizes of the frames that the app asked of the camera.
   sizes: Cell[string[]],
   today: Cell[i64],
-  saves: Cell[boolean],
-  shares: Cell[boolean],
+  saves: Cell[bool],
+  shares: Cell[bool],
   // The names of the files that the app saved and shared, and the bytes of
   // the last of them.
   saved: Cell[string[]],
@@ -150,7 +150,7 @@ struct Fake {
   // What the camera can do, whether it does each control, and the controls
   // that the app asked for.
   lens: Cell[camera.Lens],
-  controls: Cell[boolean],
+  controls: Cell[bool],
   controlled: Cell[string[]],
   // The last point of the focus, in parts of 1/100 of the frame.
   pointed: Cell[i32[]],
@@ -166,7 +166,7 @@ function full_lens(): camera.Lens {
   return camera.Lens { torch: true, focus: true, steady: true, zoom: 4.0, width: 4000, height: 3000 };
 }
 
-function fake(allowed: boolean): Fake {
+function fake(allowed: bool): Fake {
   let no_frames: camera.Frame[] = [];
   let no_texts: string[] = [];
   return Fake {
@@ -209,7 +209,7 @@ function device(f: Fake): scanner.Device {
       f.clock.set(at + f.step.get());
       return at;
     },
-    allowed: (): boolean => f.allowed.get(),
+    allowed: (): bool => f.allowed.get(),
     ask: (): void => { f.asks.set(f.asks.get() + 1); },
     open: (width: i32, height: i32): Option[scanner.Opened] => {
       f.opens.set(f.opens.get() + 1);
@@ -232,28 +232,28 @@ function device(f: Fake): scanner.Device {
       return Some(waiting[0]);
     },
     close: (c: camera.Camera): void => { f.closes.set(f.closes.get() + 1); },
-    control: (c: camera.Camera, k: scanner.Control): boolean => {
+    control: (c: camera.Camera, k: scanner.Control): bool => {
       f.controlled.set(f.controlled.get().append(control_name(k)));
       if let scanner.Point(x, y) = k {
         f.pointed.set([(x * 100.0).round() as i32, (y * 100.0).round() as i32]);
       }
       return f.controls.get();
     },
-    copy: (text: string): boolean => {
+    copy: (text: string): bool => {
       f.copied.set(f.copied.get().append(text));
       return f.copies.get();
     },
-    browse: (link: string): boolean => {
+    browse: (link: string): bool => {
       f.browsed.set(f.browsed.get().append(link));
       return f.browses.get();
     },
     today: (): i64 => f.today.get(),
-    save: (name: string, bytes: u8[]): boolean => {
+    save: (name: string, bytes: u8[]): bool => {
       f.saved.set(f.saved.get().append(name));
       f.file.set(bytes);
       return f.saves.get();
     },
-    share: (name: string, bytes: u8[]): boolean => {
+    share: (name: string, bytes: u8[]): bool => {
       f.shared.set(f.shared.get().append(name));
       f.file.set(bytes);
       return f.shares.get();
@@ -287,7 +287,7 @@ function shown(own s: sim.Sim[scanner.Model, scanner.Msg], f: Fake, fr: camera.F
 }
 
 // The modules of the barcode of `text`.
-function bars_of(kind: barcode.Kind, text: string): boolean[] {
+function bars_of(kind: barcode.Kind, text: string): bool[] {
   return barcode.modules(barcode.encode(kind, text).unwrap_or([]));
 }
 
@@ -621,7 +621,7 @@ function test_system_events(): test.TestOutcome {
 }
 
 // True when `v` is from `low` to before `high`.
-function within(v: i32, low: i32, high: i32): boolean {
+function within(v: i32, low: i32, high: i32): bool {
   return v >= low && v < high;
 }
 
@@ -636,7 +636,7 @@ function page_luma(col: i32, row: i32): u8 {
 // A frame of a dark table. With `page`, a light page has its corners at
 // (60, 40) and (260, 200), and a dark mark is near its corner at (60, 200).
 // The picture of the app shows that corner as the top left of the page.
-function table(page: boolean): camera.Frame {
+function table(page: bool): camera.Frame {
   let y = __alloc_u8(WIDTH * HEIGHT);
   for row in 0..HEIGHT {
     for col in 0..WIDTH {
@@ -772,7 +772,7 @@ function test_adds_a_page(): test.TestOutcome {
   let small = m.sheets[0].small.width.to_string() + "x" + m.sheets[0].small.height.to_string();
   let screen = [sim.shows(s, "Page 1").to_string(), sim.shows(s, "Page 1 added").to_string(), sim.says(s, "Picture of Page 1").to_string(), sim.shows(s, "Save PDF").to_string(), sim.says(s, "Clear").to_string()];
   s = added(s, f, table(true));
-  let got = [size, marks.map((b: boolean): string => b.to_string()).join(" "), (small == document.small(kept, document.SMALL).width.to_string() + "x" + document.SMALL.to_string()).to_string(), screen.join(" "), s.shell.app.sheets.len().to_string(), sim.shows(s, "Page 2 added").to_string(), kept.color.is_some().to_string()];
+  let got = [size, marks.map((b: bool): string => b.to_string()).join(" "), (small == document.small(kept, document.SMALL).width.to_string() + "x" + document.SMALL.to_string()).to_string(), screen.join(" "), s.shell.app.sheets.len().to_string(), sim.shows(s, "Page 2 added").to_string(), kept.color.is_some().to_string()];
   return test.assert_eq(got.join(", "), "true, true true true, true, true true true true true, 2, true, true");
 }
 
@@ -796,7 +796,7 @@ function test_moves_a_page(): test.TestOutcome {
   let first = [sim.says(s, "Move page 1 up"), sim.says(s, "Move page 1 down")];
   s = three_pages(f, 2);
   let ends = first.append(sim.says(s, "Move page 3 up")).append(sim.says(s, "Move page 3 down"));
-  let got = [sequence(s), ends.map((b: boolean): string => b.to_string()).join(" ")];
+  let got = [sequence(s), ends.map((b: bool): string => b.to_string()).join(" ")];
   s = sim.tap(s, "Move page 3 up");
   got = got.append(sequence(s)).append(sim.shows(s, "Page 3 is now page 2").to_string());
   s = sim.send(s, scanner.Msg.Move(0, 1));
@@ -822,8 +822,8 @@ function test_removes_a_page(): test.TestOutcome {
 }
 
 // "true" or "false" for each of `flags`, with a space between two.
-function flags_of(flags: boolean[]): string {
-  return flags.map((b: boolean): string => b.to_string()).join(" ");
+function flags_of(flags: bool[]): string {
+  return flags.map((b: bool): string => b.to_string()).join(" ");
 }
 
 // "Add page" on a frame with no page shows corners that a person moves.

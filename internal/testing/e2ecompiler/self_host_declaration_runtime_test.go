@@ -34,7 +34,7 @@ function main(): i32 { let call: ((f32, f64) => f64) = sum;
 if (call(3.5, 4.5) == 8.0) { return 7; } return 99; }`},
 		{"branch-inferred-callable", `function plus(n: i64): i64 { return n + 7; }
 function make(): ((i64) => i64) { return plus; }
-function apply(flag: boolean): i32 { if (flag) { let call = make();
+function apply(flag: bool): i32 { if (flag) { let call = make();
 if (call(5000000000) == 5000000007) { return 7; } } return 99; }
 function main(): i32 { return apply(true); }`},
 		{"loop-inferred-callable", `function plus(n: i64): i64 { return n + 7; }
@@ -50,7 +50,7 @@ function make(): ((i64) => i64) { return plus; }
 function apply(f: (i64) => i64): i64 { return f(5000000000); }
 function main(): i32 { if (apply(make()) == 5000000007) { return 7; } return 99; }`},
 		{"returned-callable-join", `function plus(n: i64): i64 { return n + 7; }
-function make(flag: boolean): ((i64) => i64) {
+function make(flag: bool): ((i64) => i64) {
 if (flag) { return plus; } let offset: i64 = 7; return (n: i64): i64 => n + offset; }
 function main(): i32 { for flag in [false, true] { let call = make(flag);
 if (call(5000000000) != 5000000007) { return 99; } } return 7; }`},

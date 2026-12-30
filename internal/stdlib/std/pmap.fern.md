@@ -46,7 +46,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<8 function node_fold[K, V, A](n: PMap[K, V], init: A, f: (A, K, V)>>
 
-<<9 function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, shift: i32): boolean>>
+<<9 function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, shift: i32): bool>>
 
 <<10 pub function (m: PMap[K, V]) len(): i32>>
 
@@ -283,7 +283,7 @@ function node_find[K: cmp.Hash + cmp.Eq, V](n: PMap[K, V], h: i32, k: K): PMap[K
   return e;
 }
 
-function node_is_branch[K, V](n: PMap[K, V]): boolean {
+function node_is_branch[K, V](n: PMap[K, V]): bool {
   match (n) {
     Branch(bm, s, kids) => {
       return true;
@@ -540,7 +540,7 @@ function node_map_values[K, V, W](n: PMap[K, V], f: (V) => W): PMap[K, W] {
   }
 }
 
-function node_prefix_ok(lh: i32, h: i32, shift: i32): boolean {
+function node_prefix_ok(lh: i32, h: i32, shift: i32): bool {
   if (shift == 0) {
     return true;
   }
@@ -548,7 +548,7 @@ function node_prefix_ok(lh: i32, h: i32, shift: i32): boolean {
   return (lh as u32 << keep) as i32 == (h as u32 << keep) as i32;
 }
 
-function node_valid_coll[K, V](ch: i32, leaves: PMap[K, V][]): boolean {
+function node_valid_coll[K, V](ch: i32, leaves: PMap[K, V][]): bool {
   if (leaves.len() < 2) {
     return false;
   }
@@ -593,11 +593,11 @@ function node_child_hash[K, V](n: PMap[K, V]): i32 {
 }
 ```
 
-### `9 function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, shift: i32): boolean`
+### `9 function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, shift: i32): bool`
 
 ```fern
-<<9 function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, shift: i32): boolean>>=
-function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, shift: i32): boolean {
+<<9 function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, shift: i32): bool>>=
+function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, shift: i32): bool {
   if (bm.count_ones() != kids.len() || kids.len() == 0) {
     return false;
   }
@@ -625,7 +625,7 @@ function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, sh
   return total == s;
 }
 
-function node_valid[K, V](n: PMap[K, V], h: i32, shift: i32): boolean {
+function node_valid[K, V](n: PMap[K, V], h: i32, shift: i32): bool {
   match (n) {
     Empty => {
       return shift == 0;
@@ -651,7 +651,7 @@ pub function (m: PMap[K, V]) len(): i32 {
   return node_size(m);
 }
 
-pub function (m: PMap[K, V]) is_empty(): boolean {
+pub function (m: PMap[K, V]) is_empty(): bool {
   return node_size(m) == 0;
 }
 
@@ -697,7 +697,7 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) get_or(k: K, fallback: V): V {
   }
 }
 
-pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) contains(k: K): boolean {
+pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) contains(k: K): bool {
   match (node_find(m, node_mix(k.hash()), k)) {
     Leaf(h, lk, lv) => {
       return true;
@@ -756,7 +756,7 @@ pub function (m: PMap[K, V]) map_values[W](f: (V) => W): PMap[K, W] {
   return node_map_values(m, f);
 }
 
-pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) filter(pred: (K, V) => boolean): PMap[K, V] {
+pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) filter(pred: (K, V) => bool): PMap[K, V] {
   let out = new();
   let ks = m.keys();
   let vs = m.values();
@@ -831,12 +831,12 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) difference(other: PMap[K, V]): P
   return out;
 }
 
-pub function (m: PMap[K, V]) is_valid(): boolean {
+pub function (m: PMap[K, V]) is_valid(): bool {
   return node_valid(m, 0, 0);
 }
 
 impl[K: cmp.Hash + cmp.Eq, V: cmp.Eq] cmp.Eq for PMap[K, V] {
-  function (self: PMap[K, V]) eq(other: PMap[K, V]): boolean {
+  function (self: PMap[K, V]) eq(other: PMap[K, V]): bool {
     if (self.len() != other.len()) {
       return false;
     }

@@ -13,7 +13,7 @@ import "./text";
 
 // The public key of a tag recipient: the uncompressed P-256 point, or the
 // MLKEM768-P256 public key.
-pub struct TagKey { hybrid: boolean, public: u8[] }
+pub struct TagKey { hybrid: bool, public: u8[] }
 
 const CLASSIC_LABEL: string = "age-encryption.org/p256tag";
 
@@ -43,7 +43,7 @@ pub function classic(data: [u8]): Result[TagKey, string] {
 const P_BYTES: string = "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff";
 
 // The x coordinate of a compressed point is below p.
-function below_p(data: [u8]): boolean {
+function below_p(data: [u8]): bool {
   for i in 0..32 {
     let hi = P_BYTES[2 * i];
     let lo = P_BYTES[2 * i + 1];

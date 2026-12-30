@@ -91,7 +91,7 @@ pub struct Node {
   left: i32,
   right: i32,
   // Touches do not go to the nodes below a barrier.
-  barrier: boolean,
+  barrier: bool,
   // What an accessibility service reads for the node, or "".
   say: string,
 }
@@ -101,12 +101,12 @@ pub function node(x: i32, y: i32, w: i32, h: i32, paint: Paint): Node {
 }
 
 // A node acts when it has an action for a tap or for a long press.
-pub function (n: Node) acts(): boolean {
+pub function (n: Node) acts(): bool {
   return n.tap.name.len() > 0 || n.long.name.len() > 0;
 }
 
 // The part of the node that shows holds the point x and y.
-pub function (n: Node) holds(x: i32, y: i32): boolean {
+pub function (n: Node) holds(x: i32, y: i32): bool {
   return x >= n.x && x < n.x + n.w && y >= n.y && y < n.y + n.h && y >= n.clip0 && y < n.clip1 && x >= n.left && x < n.right;
 }
 
@@ -199,7 +199,7 @@ function visible(n: Node): (i32, i32, i32, i32) {
 }
 
 // The middle of node `n` is in the box `r`.
-function within(r: (i32, i32, i32, i32), n: Node): boolean {
+function within(r: (i32, i32, i32, i32), n: Node): bool {
   let (x, y, w, h) = r;
   let cx = n.x + n.w / 2;
   let cy = n.y + n.h / 2;
@@ -229,7 +229,7 @@ function access_id(key: string, used: i32[]): i32 {
 // What a service reads for the node `n` that acts, with the box `r`: its
 // description, or the texts in the box, or the name of its action. `named`
 // tells which nodes of `reach` are in an item already.
-function said(reach: Node[], n: Node, r: (i32, i32, i32, i32), own named: boolean[]): (string, boolean[]) {
+function said(reach: Node[], n: Node, r: (i32, i32, i32, i32), own named: bool[]): (string, bool[]) {
   let parts: string[] = [];
   let marks = named;
   for k in 0..reach.len() {
@@ -268,7 +268,7 @@ function access_pairs(ns: Node[]): (android.AccessItem, Node)[] {
   let reach = reachable(ns);
   let out: (android.AccessItem, Node)[] = [];
   let used: i32[] = [];
-  let named: boolean[] = [];
+  let named: bool[] = [];
   for n in reach {
     named = named.append(false);
   }
@@ -412,7 +412,7 @@ function outline(fr: draw.Frame, n: Node, color: i32, r0: i32, width: i32): void
 
 // The pixel at px and py of the box of `n` is in one of its four corner
 // squares of side `r`.
-function in_corner(n: Node, r: i32, px: i32, py: i32): boolean {
+function in_corner(n: Node, r: i32, px: i32, py: i32): bool {
   return (py < r || py >= n.h - r) && (px < r || px >= n.w - r);
 }
 

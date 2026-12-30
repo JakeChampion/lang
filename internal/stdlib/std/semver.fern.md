@@ -39,7 +39,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 pub struct SemVer>>
 
-<<6 function __sv_all_digits(s: string): boolean>>
+<<6 function __sv_all_digits(s: string): bool>>
 
 <<7 pub function parse(s: string): Result[SemVer, ParseError]>>
 ```
@@ -125,11 +125,11 @@ pub struct SemVer {
 }
 ```
 
-### `6 function __sv_all_digits(s: string): boolean`
+### `6 function __sv_all_digits(s: string): bool`
 
 ```fern
-<<6 function __sv_all_digits(s: string): boolean>>=
-function __sv_all_digits(s: string): boolean {
+<<6 function __sv_all_digits(s: string): bool>>=
+function __sv_all_digits(s: string): bool {
   if (s.len() == 0) {
     return false;
   }
@@ -165,7 +165,7 @@ function __sv_num(s: string, offset: i32): Result[i32, ParseError] {
   }
 }
 
-function __sv_identifiers(s: string, offset: i32, prerelease: boolean): Result[boolean, ParseError] {
+function __sv_identifiers(s: string, offset: i32, prerelease: bool): Result[bool, ParseError] {
   let start = 0;
   for i in 0..s.len() + 1 {
     if (i == s.len() || s[i] == 46) {
@@ -344,7 +344,7 @@ impl cmp.Ord for SemVer {
 }
 
 impl cmp.Eq for SemVer {
-  function (self: SemVer) eq(other: SemVer): boolean {
+  function (self: SemVer) eq(other: SemVer): bool {
     return self.cmp(other) == 0;
   }
 }

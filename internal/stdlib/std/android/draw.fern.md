@@ -510,7 +510,7 @@ function squared_at(x: i32, cx: i32, dy2: f64): f64 {
 // distance falls to the pixel `cx` and rises after it, so the pixels are one
 // span, and the ends of the span have the same distance. An empty span is at
 // `cx` clamped to [lo, hi], which each span of the row reaches.
-function span(cx: i32, dy2: f64, t: f64, strict: boolean, lo: i32, hi: i32): (i32, i32) {
+function span(cx: i32, dy2: f64, t: f64, strict: bool, lo: i32, hi: i32): (i32, i32) {
   let mid = clamp(cx, lo, hi);
   if (!within(squared_at(cx, cx, dy2), t, strict)) {
     return (mid, mid);
@@ -533,7 +533,7 @@ function span(cx: i32, dy2: f64, t: f64, strict: boolean, lo: i32, hi: i32): (i3
   return if (first < end) { (first, end) } else { (mid, mid) };
 }
 
-function within(v: f64, t: f64, strict: boolean): boolean {
+function within(v: f64, t: f64, strict: bool): bool {
   return if (strict) { v < t } else { v <= t };
 }
 
@@ -577,7 +577,7 @@ pub function (f: Frame) round_rect(x: i32, y: i32, w: i32, h: i32, r0: i32, colo
 
 // Paints the part inside a quarter circle, or its complement for clipping
 // an image. Each row has at most one solid span and one antialiased edge.
-function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: boolean): void {
+function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: bool): void {
   let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
   let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
   let left = clamp(x0, 0, f.width);
@@ -606,7 +606,7 @@ function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32
 
 // The pixels [a, b) of the edge of a corner, each with the part of `color`
 // that the corner covers, or that it leaves when `outside`.
-function corner_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, radius: f64, color: i32, outside: boolean): void {
+function corner_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, radius: f64, color: i32, outside: bool): void {
   for x in a..b {
     let c = cover(squared_at(x, cx, dy2).sqrt(), radius);
     put(f, x, y, color, if (outside) { 15 - c } else { c });
@@ -811,7 +811,7 @@ function linear_rgb(lch: Lch): (f64, f64, f64) {
   return (4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3, -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3, -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3);
 }
 
-function fits(v: f64): boolean {
+function fits(v: f64): bool {
   return v >= -0.0005 && v <= 1.0005;
 }
 

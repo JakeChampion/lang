@@ -31,7 +31,7 @@ func TestSelfHostReaderWasmIR(t *testing.T) {
 		{"drain_to_eof", `function main(): i32 {
     let r: Reader = stdin();
     let total: i32 = 0;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
         match (r.read_chunk(3)) { Ok(s) => { if (s.len() == 0) { go = false; } total = total + s.len(); }, Err(e) => { go = false; } }
     }

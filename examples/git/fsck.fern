@@ -58,7 +58,7 @@ function check_headers(body: u8[]): Finding {
   return fails("unterminatedHeader", "unterminated header");
 }
 
-function is_digit(b: u8): boolean {
+function is_digit(b: u8): bool {
   return b >= b'0' && b <= b'9';
 }
 
@@ -144,7 +144,7 @@ function check_ident(body: u8[], at: i32): (Finding, i32) {
 }
 
 // True if `body` has `key` at `at`, and the place after it.
-function skip(body: u8[], at: i32, key: string): (boolean, i32) {
+function skip(body: u8[], at: i32, key: string): (bool, i32) {
   if (at + key.len() > body.len()) {
     return (false, at);
   }
@@ -157,7 +157,7 @@ function skip(body: u8[], at: i32, key: string): (boolean, i32) {
 }
 
 // True if a full name in hexadecimal is at `at`, with a line end after it.
-function name_line(a: i32, body: u8[], at: i32): boolean {
+function name_line(a: i32, body: u8[], at: i32): bool {
   let n = 2 * a;
   if (at + n >= body.len()) {
     return false;
@@ -273,7 +273,7 @@ function disposition(b: u8): i32 {
 }
 
 // True if `name` is a sound name of a ref with two components or more.
-pub function ref_name_ok(name: u8[]): boolean {
+pub function ref_name_ok(name: u8[]): bool {
   if (name.len() == 1 && name[0] == b'@') {
     return false;
   }
@@ -413,7 +413,7 @@ function lower(c: i32): i32 {
 }
 
 // True if HFS+ reads `name` as `.` and `needle`.
-function is_hfs_dot(name: u8[], needle: string): boolean {
+function is_hfs_dot(name: u8[], needle: string): bool {
   let (first, at) = hfs_char(name, 0);
   if (first != b'.' as i32) {
     return false;
@@ -439,7 +439,7 @@ function lower_byte(b: u8): u8 {
 }
 
 // True if the bytes from `i` are spaces and dots only, to the end or a `:`.
-function spaces_and_dots(name: u8[], from: i32): boolean {
+function spaces_and_dots(name: u8[], from: i32): bool {
   let i = from;
   while (true) {
     let c = byte_at(name, i);
@@ -453,7 +453,7 @@ function spaces_and_dots(name: u8[], from: i32): boolean {
   }
 }
 
-function is_ntfs_dotgit(name: u8[]): boolean {
+function is_ntfs_dotgit(name: u8[]): bool {
   let i = 0;
   if (byte_at(name, 0) == b'.') {
     if (lower_byte(byte_at(name, 1)) != b'g' || lower_byte(byte_at(name, 2)) != b'i' || lower_byte(byte_at(name, 3)) != b't') {
@@ -481,7 +481,7 @@ function is_ntfs_dotgit(name: u8[]): boolean {
 }
 
 // True if NTFS reads `name` as `.` and `needle`, or as its short name.
-function is_ntfs_dot(name: u8[], needle: string, short: string): boolean {
+function is_ntfs_dot(name: u8[], needle: string, short: string): bool {
   let n = needle.len();
   if (byte_at(name, 0) == b'.') {
     let same = true;
@@ -530,7 +530,7 @@ function is_ntfs_dot(name: u8[], needle: string, short: string): boolean {
 }
 
 // The special blob names that Git reads on HFS and NTFS.
-pub function special_name(name: u8[], kind: string): boolean {
+pub function special_name(name: u8[], kind: string): bool {
   let short = if (kind == "gitmodules") { "gi7eba" } else { "gi7d29" };
   if (is_hfs_dot(name, kind) || is_ntfs_dot(name, kind, short)) {
     return true;
@@ -550,11 +550,11 @@ pub function special_name(name: u8[], kind: string): boolean {
 // not trees and that a later tree can have.
 struct Order { verdict: i32, waiting: u8[][] }
 
-function less_than_slash(c: u8): boolean {
+function less_than_slash(c: u8): bool {
   return c != 0 && c < b'/';
 }
 
-function has_prefix(name: u8[], prefix: u8[]): boolean {
+function has_prefix(name: u8[], prefix: u8[]): bool {
   if (prefix.len() > name.len()) {
     return false;
   }
@@ -689,7 +689,7 @@ function check_tree(a: i32, body: u8[]): Finding[] {
     }
     let name = array.slice(body, path, end);
     let entry = array.slice(body, end + 1, end + 1 + raw);
-    null_name = null_name || entry.all((b: u8): boolean => b == 0);
+    null_name = null_name || entry.all((b: u8): bool => b == 0);
     full = full || name.contains(b'/');
     dot = dot || name.len() == 1 && name[0] == b'.';
     dotdot = dotdot || name.len() == 2 && name[0] == b'.' && name[1] == b'.';

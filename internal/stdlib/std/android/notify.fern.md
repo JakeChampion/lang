@@ -57,7 +57,7 @@ pub struct Channel { id: string, name: string, importance: i32 }
 // A notification. `icon` is the resource ID of a drawable for the status
 // bar, or 0 for the icon of information of the system. `action` is the
 // action of the intent of a tap, or "" for the usual start of the app.
-pub struct Note { id: i32, channel: string, title: string, text: string, progress: i32, ongoing: boolean, open: boolean, action: string, icon: i32 }
+pub struct Note { id: i32, channel: string, title: string, text: string, progress: i32, ongoing: bool, open: bool, action: string, icon: i32 }
 
 // A notification on `channel` with no progress bar. A tap on it opens the
 // app, and the person can take it away.
@@ -111,18 +111,18 @@ pub function channel(ctx: usize, c: Channel): void {
   }
 }
 
-function permission(ctx: usize): boolean {
+function permission(ctx: usize): bool {
   return android.sdk_version(ctx) < 33 || android.has_permission(ctx, PERMISSION);
 }
 
-function enabled(e: jni.Env, obj: bindings.Context): Result[boolean, jni.JavaError] {
+function enabled(e: jni.Env, obj: bindings.Context): Result[bool, jni.JavaError] {
   let service = manager(e, obj)?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
   return m.are_notifications_enabled(e, service);
 }
 
-pub function allowed(ctx: usize): boolean {
+pub function allowed(ctx: usize): bool {
   let e = android.env(ctx);
   if (!permission(ctx) || !jni.push_local_frame(e, 48)) {
     return false;
@@ -195,7 +195,7 @@ function built(ctx: usize, e: jni.Env, obj: bindings.Context, n: Note): Result[b
   return c.build(e, builder);
 }
 
-function publish(ctx: usize, e: jni.Env, n: Note): Result[boolean, jni.JavaError] {
+function publish(ctx: usize, e: jni.Env, n: Note): Result[bool, jni.JavaError] {
   let obj = activity(ctx);
   let service = manager(e, obj)?;
   let m = bindings.notification_manager_class(e)?;
@@ -209,7 +209,7 @@ function publish(ctx: usize, e: jni.Env, n: Note): Result[boolean, jni.JavaError
   return Ok(true);
 }
 
-pub function post(ctx: usize, n: Note): boolean {
+pub function post(ctx: usize, n: Note): bool {
   let e = android.env(ctx);
   if (!permission(ctx) || !jni.push_local_frame(e, 48)) {
     return false;

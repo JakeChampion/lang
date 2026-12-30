@@ -102,7 +102,7 @@ func TestWasmArraySetProjectionNoUnderflow(t *testing.T) {
 }
 
 func ifYieldBalanceSrc(cond string) string {
-	return `function pick(c: boolean, k: i32): i32 {
+	return `function pick(c: bool, k: i32): i32 {
     let a: i32[][] = [[k, k + 1]];
     let b2: i32[][] = [[k + 2]];
     let v: i32[][] = if (c) { a } else { b2 };

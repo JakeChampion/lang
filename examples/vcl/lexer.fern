@@ -12,7 +12,7 @@ pub struct LexResult { toks: Tok[], diags: diag.Diag[] }
 struct Pos { i: i32, line: i32, col: i32 }
 
 // True when the bytes of `t` are in `src` at byte offset `i`.
-function has_at(src: string, i: i32, t: string): boolean {
+function has_at(src: string, i: i32, t: string): bool {
   if (i + t.len() > src.len()) {
     return false;
   }
@@ -38,15 +38,15 @@ function advance(src: string, p: Pos, to: i32): Pos {
   return Pos { i: to, line: line, col: col };
 }
 
-function is_digit(b: u8): boolean {
+function is_digit(b: u8): bool {
   return b >= b'0' && b <= b'9';
 }
 
-function is_alpha(b: u8): boolean {
+function is_alpha(b: u8): bool {
   return b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b == b'_';
 }
 
-function is_alphanumeric(b: u8): boolean {
+function is_alphanumeric(b: u8): bool {
   return is_alpha(b) || is_digit(b);
 }
 
@@ -94,7 +94,7 @@ function match_unit(src: string, i: i32, units: string[]): string {
   return "";
 }
 
-struct Run { start: i32, end: i32, close: i32, ok: boolean }
+struct Run { start: i32, end: i32, close: i32, ok: bool }
 
 function delimited(src: string, from: i32, closer: string): Run {
   for j in from..=src.len() - closer.len() {
@@ -127,7 +127,7 @@ function comment_end(src: string, i: i32): Option[i32] {
   return match (src[i + 1]) { b'/' => Some(line_end(src, i)), b'*' => Some(delimited(src, i + 2, "*/").close), _ => None };
 }
 
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == b' ' || b == b'\t' || b == b'\r' || b == b'\n';
 }
 
@@ -162,7 +162,7 @@ function punct_bytes(): string {
   return "{}();,=<>~!+-*/&|";
 }
 
-function is_punct_byte(b: u8): boolean {
+function is_punct_byte(b: u8): bool {
   for c in punct_bytes() {
     if (c == b) {
       return true;
@@ -171,7 +171,7 @@ function is_punct_byte(b: u8): boolean {
   return false;
 }
 
-struct Scan { tok: Tok, next: Pos, ok: boolean, err: diag.Diag }
+struct Scan { tok: Tok, next: Pos, ok: bool, err: diag.Diag }
 
 function scanned(t: Tok, next: Pos): Scan {
   return Scan { tok: t, next: next, ok: true, err: diag.at("", 0, 0) };
@@ -239,11 +239,11 @@ function scan_c_source(src: string, p: Pos): Scan {
   return scanned(tok, advance(src, p, sp.close));
 }
 
-function at_c_source(src: string, i: i32): boolean {
+function at_c_source(src: string, i: i32): bool {
   return src[i] == b'C' && i + 1 < src.len() && src[i + 1] == b'{';
 }
 
-function at_brace_string(src: string, i: i32): boolean {
+function at_brace_string(src: string, i: i32): bool {
   return src[i] == b'{' && i + 1 < src.len() && src[i + 1] == b'"';
 }
 
@@ -295,26 +295,26 @@ pub function lex(src: string): LexResult {
   }
 }
 
-pub function (t: Tok) is_eof(): boolean {
+pub function (t: Tok) is_eof(): bool {
   return match (t.kind) { TEOF => true, _ => false };
 }
 
-pub function (t: Tok) is_ident(): boolean {
+pub function (t: Tok) is_ident(): bool {
   return match (t.kind) { TIdent => true, _ => false };
 }
 
-pub function (t: Tok) is_string(): boolean {
+pub function (t: Tok) is_string(): bool {
   return match (t.kind) { TString => true, _ => false };
 }
 
-pub function (t: Tok) is_punct(): boolean {
+pub function (t: Tok) is_punct(): bool {
   return match (t.kind) { TPunct => true, _ => false };
 }
 
-pub function (t: Tok) punct(s: string): boolean {
+pub function (t: Tok) punct(s: string): bool {
   return t.is_punct() && t.text == s;
 }
 
-pub function (t: Tok) word(s: string): boolean {
+pub function (t: Tok) word(s: string): bool {
   return t.is_ident() && t.text == s;
 }

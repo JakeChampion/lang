@@ -61,7 +61,7 @@ function hl_link(found: NestedFn[]): NestedFn[] {
   return out;
 }
 
-pub function nested_fns(stmts: ast.Stmt[], mutual_only: boolean = false): NestedFn[] {
+pub function nested_fns(stmts: ast.Stmt[], mutual_only: bool = false): NestedFn[] {
   let found: NestedFn[] = [];
   for st in stmts {
     found = hl_add_nested_fn(st, found);
@@ -110,14 +110,14 @@ pub function nested_fn_cycle(sibs: NestedFn[], name: string): string[] {
   return out;
 }
 
-pub function has_recursive_local(stmts: ast.Stmt[]): boolean {
+pub function has_recursive_local(stmts: ast.Stmt[]): bool {
   if (hl_list_has_cycle(stmts)) {
     return true;
   }
-  function vs(st: ast.Stmt, own hit: boolean): boolean {
+  function vs(st: ast.Stmt, own hit: bool): bool {
     return hit || hl_owned_lists_have_cycle(st);
   }
-  function ve(e: ast.Expr, own hit: boolean): boolean {
+  function ve(e: ast.Expr, own hit: bool): bool {
     if let ast.ExprLambda(lam) = e {
       return hit || hl_list_has_cycle(lam.body);
     }
@@ -131,7 +131,7 @@ pub function has_recursive_local(stmts: ast.Stmt[]): boolean {
   return false;
 }
 
-function hl_owned_lists_have_cycle(st: ast.Stmt): boolean {
+function hl_owned_lists_have_cycle(st: ast.Stmt): bool {
   match (st) {
     ast.StmtIf(f) => {
       return hl_list_has_cycle(f.then_body) || hl_list_has_cycle(f.else_body);
@@ -156,7 +156,7 @@ function hl_owned_lists_have_cycle(st: ast.Stmt): boolean {
   }
 }
 
-function hl_list_has_cycle(stmts: ast.Stmt[]): boolean {
+function hl_list_has_cycle(stmts: ast.Stmt[]): bool {
   let sibs = nested_fns(stmts);
   for sb in sibs {
     if (nested_fn_cycle(sibs, sb.name).len() > 0) {
@@ -346,8 +346,8 @@ function hl_members(stmts: ast.Stmt[], from: i32, cycle: string[]): NestedFn[] {
 
 // For each statement of stmts after index at, true when it is the first
 // declaration of a function of cycle.
-function hl_decls_after(stmts: ast.Stmt[], at: i32, cycle: string[]): boolean[] {
-  let out: boolean[] = [];
+function hl_decls_after(stmts: ast.Stmt[], at: i32, cycle: string[]): bool[] {
+  let out: bool[] = [];
   let dropped: string[] = [];
   if let ast.StmtVar(first) = stmts[at] {
     dropped = dropped.append(first.name);
@@ -484,7 +484,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
   let sc = outer;
   let sibs = nested_fns(stmts);
   let work = stmts;
-  let gone: boolean[] = [];
+  let gone: bool[] = [];
   for st in stmts {
     gone = gone.append(false);
   }

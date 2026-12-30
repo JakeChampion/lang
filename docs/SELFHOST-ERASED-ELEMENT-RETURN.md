@@ -104,7 +104,7 @@ ever used and refusing it bought nothing.
 
 Measured before narrowing rather than assumed: of the 47 single-typevar
 `T[]`-param generics in `std/array`, exactly **one** is element-blind —
-`is_empty[T](xs: T[]): boolean { return xs.len() == 0; }`. All the other
+`is_empty[T](xs: T[]): bool { return xs.len() == 0; }`. All the other
 concrete-return shapes (`all`, `any`, `count_where`, `position`, `sum_by`, …)
 feed elements to a predicate and are genuinely width-sensitive; the gate is right
 to refuse those.

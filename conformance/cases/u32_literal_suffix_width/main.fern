@@ -9,7 +9,7 @@
 import "std/i32";
 import "std/u32";
 
-function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }
+function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }
 
 function main(): i32 {
 

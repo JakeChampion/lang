@@ -5,7 +5,7 @@ function note(tag: string): void {
   print(tag);
 }
 
-function f(n: i32, raw: boolean): void {
+function f(n: i32, raw: bool): void {
   match (n) {
     1 => if (raw) { note("raw") } else { note("cooked") },
     2 => if (raw) { note("a"); note("b") } else if (n == 2) { note("two") } else { note("c") },

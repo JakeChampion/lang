@@ -36,7 +36,7 @@ function histo(arr: i32[]): i32[] {
     return h;
 }
 
-function histos_equal(a: i32[], b: i32[]): boolean {
+function histos_equal(a: i32[], b: i32[]): bool {
     let i: i32 = 0;
     while (i < 100) {
         if (a[i] != b[i]) { return false; }
@@ -45,7 +45,7 @@ function histos_equal(a: i32[], b: i32[]): boolean {
     return true;
 }
 
-function is_non_decreasing(arr: i32[]): boolean {
+function is_non_decreasing(arr: i32[]): bool {
     let i: i32 = 1;
     while (i < arr.len()) {
         if (arr[i - 1] > arr[i]) { return false; }
@@ -54,7 +54,7 @@ function is_non_decreasing(arr: i32[]): boolean {
     return true;
 }
 
-function arrays_equal(a: i32[], b: i32[]): boolean {
+function arrays_equal(a: i32[], b: i32[]): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
     while (i < a.len()) {

@@ -70,7 +70,7 @@ pub function tokenize(text: string): string[] {
   for separator in ["\n", "\r", "\t", ".", ",", ";", ":", "!", "?", "(", ")", "[", "]", "{", "}", "\"", "'", "/", "\\", "-", "—", "\u{3000}"] {
     clean = clean.replace(separator, " ");
   }
-  return clean.split(" ") |> array.filter((term: string): boolean => term.len() > 0 && term.len() <= 128);
+  return clean.split(" ") |> array.filter((term: string): bool => term.len() > 0 && term.len() <= 128);
 }
 ```
 
@@ -118,7 +118,7 @@ A bounded selection retains twenty hits. Equal scores use document ID as the tie
 <<Rank a query>>=
 pub function search(index: Index, query: string): Results {
   let output: Hit[] = [];
-  let seen: Map[string, boolean] = map_new(16);
+  let seen: Map[string, bool] = map_new(16);
   let terms: string[] = [];
   for term in tokenize(query.take(1024)) {
     if (!seen.contains(term) && terms.len() < 16) {

@@ -247,7 +247,7 @@ function test_error_values(): test.TestOutcome {
 }
 
 function test_modules(): test.TestOutcome {
-  let small = barcode.modules([1u8, 2u8, 3u8, 1u8]).map((b: boolean): string => if (b) { "#" } else { "." }).join("");
+  let small = barcode.modules([1u8, 2u8, 3u8, 1u8]).map((b: bool): string => if (b) { "#" } else { "." }).join("");
   let Ok(ean13) = barcode.encode(barcode.Kind.Ean13, "590123412345") else {
     return test.fail("EAN-13");
   };

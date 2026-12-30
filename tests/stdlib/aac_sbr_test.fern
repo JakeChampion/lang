@@ -120,7 +120,7 @@ function compatible(): test.TestOutcome {
   return test.pass();
 }
 
-function refused(asc_hex: string): boolean {
+function refused(asc_hex: string): bool {
   let Ok(asc) = hex.decode(asc_hex) else {
     return false;
   };

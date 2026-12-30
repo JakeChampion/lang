@@ -4,7 +4,7 @@ import "./typeref";
 import "./astbuild";
 import "std/string";
 
-function irt_is_option(s: string): boolean {
+function irt_is_option(s: string): bool {
   return s.len() >= 7 && s.starts_with("Option[");
 }
 
@@ -82,7 +82,7 @@ function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: parser.Mod
   }
 }
 
-function irt_is_scalar_ty(t: string): boolean {
+function irt_is_scalar_ty(t: string): bool {
   return t == "i32" || t == "i64" || t == "u32" || t == "u64" || t == "u8" || t == "u16" || t == "i16"
     || t == "usize" || t == "f64" || t == "f32";
 }
@@ -149,7 +149,7 @@ function irt_infer_func(fd: ast.FuncDecl, mod: parser.Module): string {
   return unified;
 }
 
-pub function infer_func_returns(mod: parser.Module, widen_lambdas: boolean): ast.FuncDecl[] {
+pub function infer_func_returns(mod: parser.Module, widen_lambdas: bool): ast.FuncDecl[] {
   let funcs = mod.funcs;
   let changed = true;
   while (changed) {

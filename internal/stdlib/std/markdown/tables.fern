@@ -38,7 +38,7 @@ struct Position { line: i32, column: i32, offset: i32, end: i32 }
 
 // Source columns count bytes. Body cells are relative to the table's start
 // column, even when a body row uses different indentation from the header.
-function position(d: blocks.Doc, r: i32, k: i32, header: boolean): Position {
+function position(d: blocks.Doc, r: i32, k: i32, header: bool): Position {
   let p = Position { line: 0, column: 0, offset: 0, end: 0 };
   if (d.pos.len() == 0) {
     return p;
@@ -88,7 +88,7 @@ function row(out: usize, d: blocks.Doc, spans: i32[], cols: i32[], tag: string, 
 
 // A complete HTML tag can interrupt a table even when it cannot interrupt
 // a CommonMark paragraph.
-pub function html_block(d: blocks.Doc, k: i32): boolean {
+pub function html_block(d: blocks.Doc, k: i32): bool {
   let seg = d.segs[k];
   let a = blocks.seg_start(seg);
   let e = blocks.seg_end(seg);

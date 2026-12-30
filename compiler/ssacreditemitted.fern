@@ -112,7 +112,7 @@ function checked_helpers(rows: ssaprepare.Emitted[], drop: string, release: stri
   return Functions { bodies: [pair.rows[1].body.formed.f, pair.rows[0].body.formed.f], error: "" };
 }
 
-function continuation_proof(rows: ssaprepare.Emitted[], w: ssaprepare.Emitted, c: ssaprepare.Emitted, d: ssasem.Contract, drop: string, release: string, calls: string[], architecture: string, native_entry: boolean): helper.Proof {
+function continuation_proof(rows: ssaprepare.Emitted[], w: ssaprepare.Emitted, c: ssaprepare.Emitted, d: ssasem.Contract, drop: string, release: string, calls: string[], architecture: string, native_entry: bool): helper.Proof {
   let ps = producers(rows, w, c, d, architecture);
   if (ps.error != "") {
     return refused(w.label_name, ps.error);
@@ -136,7 +136,7 @@ pub function check_wrapper_native(rows: ssaprepare.Emitted[], name: string, cons
   return wrapper(rows, name, consumer, drop, release, calls, architecture, true);
 }
 
-function wrapper(rows: ssaprepare.Emitted[], name: string, consumer: string, drop: string, release: string, calls: string[], architecture: string, native_entry: boolean): helper.Proof {
+function wrapper(rows: ssaprepare.Emitted[], name: string, consumer: string, drop: string, release: string, calls: string[], architecture: string, native_entry: bool): helper.Proof {
   let wrapper = resolve(rows, name, architecture, 4);
   let callee = resolve(rows, consumer, architecture, 2);
   if (wrapper.error != "") {

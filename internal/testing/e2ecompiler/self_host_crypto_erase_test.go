@@ -99,17 +99,17 @@ function nonzero_in_class(size: i32): i32 {
     return n;
   }
 }
-function aes_key(erase: boolean): i32 {
+function aes_key(erase: bool): i32 {
   let Ok(k) = aes_gcm.key(filled(16, 65 as u8)) else { return -1; };
   if (erase) { k.erase(); }
   return 0;
 }
-function ed25519_key(erase: boolean): i32 {
+function ed25519_key(erase: bool): i32 {
   let Ok(k) = ed25519.private_key(filled(32, 65 as u8)) else { return -1; };
   if (erase) { k.erase(); }
   return 0;
 }
-function ecdsa_key(erase: boolean): i32 {
+function ecdsa_key(erase: bool): i32 {
   // A read-only input avoids a separate caller-owned copy in the scan.
   let Ok(k) = ecdsa.private_key(ecdsa.P256, "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD".as_bytes()) else { return -1; };
   if (erase) { k.erase(); }

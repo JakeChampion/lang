@@ -4,19 +4,19 @@ import "std/string";
 
 struct Count { word: string, n: i32 }
 
-function is_lower(c: u8): boolean {
+function is_lower(c: u8): bool {
   return c >= 97 && c <= 122;
 }
 
-function is_upper(c: u8): boolean {
+function is_upper(c: u8): bool {
   return c >= 65 && c <= 90;
 }
 
-function is_digit(c: u8): boolean {
+function is_digit(c: u8): bool {
   return c >= 48 && c <= 57;
 }
 
-function is_word_byte(c: u8): boolean {
+function is_word_byte(c: u8): bool {
   return is_lower(c) || is_upper(c) || is_digit(c) || c == 39;
 }
 
@@ -46,7 +46,7 @@ function words_of(text: string): string[] {
   return out;
 }
 
-function str_lt(a: string, b: string): boolean {
+function str_lt(a: string, b: string): bool {
   let n = a.len();
   if (b.len() < n) {
     n = b.len();
@@ -61,7 +61,7 @@ function str_lt(a: string, b: string): boolean {
   return a.len() < b.len();
 }
 
-function beats(a: Count, b: Count): boolean {
+function beats(a: Count, b: Count): bool {
   if (a.n != b.n) {
     return a.n > b.n;
   }

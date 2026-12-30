@@ -34,13 +34,13 @@ pub function decoder(): Decoder {
   return Decoder { rate: 0, channels: 0, free: 0, history: spectral.zeros(960), bands: spectral.zeros(1152), lines: spectral.zeros(1728), transform: spectral.zeros(128), widths: __alloc_u8(64), scales: spectral.zeros(64) };
 }
 
-struct Header { rate: i32, channels: i32, separate: i32, bytes: i32, free: i32, crc: boolean }
+struct Header { rate: i32, channels: i32, separate: i32, bytes: i32, free: i32, crc: bool }
 
 const RATES: i32[] = [44100, 48000, 32000];
 
 const LOW_BITRATES: i32[] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256];
 
-function invalid_header(input: [u8], a: i32, version: i32, rate_index: i32, bitrate_index: i32): boolean {
+function invalid_header(input: [u8], a: i32, version: i32, rate_index: i32, bitrate_index: i32): bool {
   return input[0] != 255u8 || a >> 5 != 7 || version == 1 || (a & 6) == 0 || rate_index == 3 || bitrate_index == 15 || (input[3] & 3u8) == 2u8;
 }
 

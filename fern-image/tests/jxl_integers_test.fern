@@ -3,7 +3,7 @@ import "../packages/codecs/jxl/u32_fields";
 import "../packages/codecs/jxl/u64_fields";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -11,7 +11,7 @@ function distribution(width: i32, offset: u32): u32_fields.Distribution {
   return u32_fields.Distribution { width: width, offset: offset };
 }
 
-function u64_roundtrip(value: u64, offset: i32): boolean {
+function u64_roundtrip(value: u64, offset: i32): bool {
   let fields = [bits.Field { value: 0u64, width: offset }].concat(u64_fields.fields(value));
   let Ok(output) = bits.pack(fields, 11, never) else {
     return false;

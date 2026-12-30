@@ -63,19 +63,19 @@ pub struct Crop { left: i32, top: i32, right: i32, bottom: i32 }
 
 pub struct AspectRatio { numerator: u32, denominator: u32 }
 
-pub struct Vui { aspect_ratio: AspectRatio, video_signal_present: boolean, colour_description_present: boolean, video_format: i32, full_range: boolean, colour_primaries: i32, transfer_characteristics: i32, matrix_coefficients: i32, num_units_in_tick: u32, time_scale: u32, fixed_frame_rate: boolean }
+pub struct Vui { aspect_ratio: AspectRatio, video_signal_present: bool, colour_description_present: bool, video_format: i32, full_range: bool, colour_primaries: i32, transfer_characteristics: i32, matrix_coefficients: i32, num_units_in_tick: u32, time_scale: u32, fixed_frame_rate: bool }
 
-pub struct Sequence { profile_idc: i32, level_idc: i32, sequence_id: i32, chroma_format_idc: i32, separate_colour_plane: boolean, bit_depth_luma: i32, bit_depth_chroma: i32, coded: frame.Format, visible: frame.Format, crop: Crop, frame_mbs_only: boolean, mb_adaptive_frame_field: boolean, max_reference_frames: i32, vui: Vui }
+pub struct Sequence { profile_idc: i32, level_idc: i32, sequence_id: i32, chroma_format_idc: i32, separate_colour_plane: bool, bit_depth_luma: i32, bit_depth_chroma: i32, coded: frame.Format, visible: frame.Format, crop: Crop, frame_mbs_only: bool, mb_adaptive_frame_field: bool, max_reference_frames: i32, vui: Vui }
 
 struct Prefix { at: i64, profile: i32, level: i32, id: i32 }
 
-struct Chroma { at: i64, idc: i32, separate: boolean, luma: i32, chroma: i32 }
+struct Chroma { at: i64, idc: i32, separate: bool, luma: i32, chroma: i32 }
 
-struct Picture { at: i64, coded: frame.Format, crop: Crop, frame_only: boolean, adaptive: boolean, references: i32 }
+struct Picture { at: i64, coded: frame.Format, crop: Crop, frame_only: bool, adaptive: bool, references: i32 }
 
-struct Signal { present: boolean, description: boolean, format: i32, full: boolean, primaries: i32, transfer: i32, matrix: i32 }
+struct Signal { present: bool, description: bool, format: i32, full: bool, primaries: i32, transfer: i32, matrix: i32 }
 
-struct Timing { tick: u32, scale: u32, fixed: boolean }
+struct Timing { tick: u32, scale: u32, fixed: bool }
 
 pub(package) function read(input: [u8], at: i64, count: i32): Result[(i64, u32), frame.VideoError] {
   return match (bit_input.read(input, at, count)) {
@@ -175,7 +175,7 @@ pub(package) function rbsp_bytes(input: [u8]): Result[u8[], frame.VideoError] {
   return rbsp_prefix(input, input.len());
 }
 
-function extended(profile: i32): boolean {
+function extended(profile: i32): bool {
   for value in [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135] {
     if (profile == value) {
       return true;
@@ -243,7 +243,7 @@ function chroma_header(input: [u8], p: Prefix): Result[Chroma, frame.VideoError]
   return chroma_depth(input, at, idc as i32, separate);
 }
 
-function chroma_depth(input: [u8], at: i64, idc: i32, separate: boolean): Result[Chroma, frame.VideoError] {
+function chroma_depth(input: [u8], at: i64, idc: i32, separate: bool): Result[Chroma, frame.VideoError] {
   let (position1, luma) = bounded_ue(input, at, 6u32)?;
   at = position1;
   let (position2, chroma) = bounded_ue(input, at, 6u32)?;
@@ -289,7 +289,7 @@ function picture_order(input: [u8], at: i64): Result[i64, frame.VideoError] {
   return Ok(at);
 }
 
-function frame_mode(input: [u8], at: i64): Result[(i64, boolean, boolean), frame.VideoError] {
+function frame_mode(input: [u8], at: i64): Result[(i64, bool, bool), frame.VideoError] {
   let (position1, only) = read(input, at, 1)?;
   at = position1;
   let adaptive = false;
@@ -303,7 +303,7 @@ function frame_mode(input: [u8], at: i64): Result[(i64, boolean, boolean), frame
   return Ok((at, only != 0u32, adaptive));
 }
 
-function extent(width: u32, height: u32, only: boolean, limits: frame.Limits): Result[frame.Format, frame.VideoError] {
+function extent(width: u32, height: u32, only: bool, limits: frame.Limits): Result[frame.Format, frame.VideoError] {
   let w = (width as i64 + 1i64) * 16i64;
   let h = (height as i64 + 1i64) * 16i64 * (if (only) { 1i64 } else { 2i64 });
   if (w > 2147483647i64 || h > 2147483647i64) {
@@ -326,7 +326,7 @@ function crop_codes(input: [u8], at: i64): Result[(i64, u32, u32, u32, u32), fra
   return Ok((at, left, right, top, bottom));
 }
 
-function crop_margins(codes: (i64, u32, u32, u32, u32), chroma: Chroma, only: boolean, format: frame.Format): Result[Crop, frame.VideoError] {
+function crop_margins(codes: (i64, u32, u32, u32, u32), chroma: Chroma, only: bool, format: frame.Format): Result[Crop, frame.VideoError] {
   let (_, left, right, top, bottom) = codes;
   let array_type = if (chroma.separate) { 0 } else { chroma.idc };
   let x = if (array_type == 1 || array_type == 2) { 2i64 } else { 1i64 };
@@ -339,7 +339,7 @@ function crop_margins(codes: (i64, u32, u32, u32, u32), chroma: Chroma, only: bo
   return Ok(Crop { left: (left as i64 * x) as i32, right: (right as i64 * x) as i32, top: (top as i64 * y) as i32, bottom: (bottom as i64 * y) as i32 });
 }
 
-function crop_header(input: [u8], at: i64, chroma: Chroma, only: boolean, format: frame.Format): Result[(i64, Crop), frame.VideoError] {
+function crop_header(input: [u8], at: i64, chroma: Chroma, only: bool, format: frame.Format): Result[(i64, Crop), frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
   if (present == 0u32) {
@@ -497,7 +497,7 @@ function hrd(input: [u8], at: i64): Result[i64, frame.VideoError] {
   return Ok(at);
 }
 
-function optional_hrd(input: [u8], at: i64): Result[(i64, boolean), frame.VideoError] {
+function optional_hrd(input: [u8], at: i64): Result[(i64, bool), frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
   if (present != 0u32) {
@@ -599,9 +599,9 @@ pub function inspect_sps(input: [u8], limits: frame.Limits): Result[Sequence, fr
   return sequence_bytes(bytes, limits);
 }
 
-pub(package) struct SliceSequence { sequence: Sequence, frame_bits: i32, order_type: i32, order_bits: i32, delta_zero: boolean }
+pub(package) struct SliceSequence { sequence: Sequence, frame_bits: i32, order_type: i32, order_bits: i32, delta_zero: bool }
 
-function slice_order(input: [u8], at: i64): Result[(i32, i32, i32, boolean), frame.VideoError] {
+function slice_order(input: [u8], at: i64): Result[(i32, i32, i32, bool), frame.VideoError] {
   let (next, frame_bits) = bounded_ue(input, at, 12u32)?;
   let (at, kind) = bounded_ue(input, next, 2u32)?;
   if (kind == 0u32) {
@@ -626,19 +626,19 @@ pub(package) function inspect_slice_sequence(input: [u8], limits: frame.Limits):
 
 pub const MAX_PPS_BYTES: i32 = 65536;
 
-pub struct PictureParameters { parameter_id: i32, sequence_id: i32, entropy_coding_mode: boolean, bottom_field_pic_order_in_frame_present: boolean, slice_group_count: i32, slice_group_map_type: i32, slice_group_change_direction: boolean, slice_group_change_rate: i32, explicit_map_units: i32, default_reference_l0: i32, default_reference_l1: i32, weighted_pred: boolean, weighted_bipred_idc: i32, initial_qp: i32, initial_qs: i32, chroma_qp_offset: i32, second_chroma_qp_offset: i32, deblocking_filter_control_present: boolean, constrained_intra_pred: boolean, redundant_pic_cnt_present: boolean, transform_8x8_mode: boolean, scaling_matrix_present: boolean }
+pub struct PictureParameters { parameter_id: i32, sequence_id: i32, entropy_coding_mode: bool, bottom_field_pic_order_in_frame_present: bool, slice_group_count: i32, slice_group_map_type: i32, slice_group_change_direction: bool, slice_group_change_rate: i32, explicit_map_units: i32, default_reference_l0: i32, default_reference_l1: i32, weighted_pred: bool, weighted_bipred_idc: i32, initial_qp: i32, initial_qs: i32, chroma_qp_offset: i32, second_chroma_qp_offset: i32, deblocking_filter_control_present: bool, constrained_intra_pred: bool, redundant_pic_cnt_present: bool, transform_8x8_mode: bool, scaling_matrix_present: bool }
 
-struct SliceGroups { at: i64, count: i32, kind: i32, direction: boolean, rate: i32, map_units: i32 }
+struct SliceGroups { at: i64, count: i32, kind: i32, direction: bool, rate: i32, map_units: i32 }
 
-struct PredictionDefaults { at: i64, l0: i32, l1: i32, weighted: boolean, bipred: i32 }
+struct PredictionDefaults { at: i64, l0: i32, l1: i32, weighted: bool, bipred: i32 }
 
-struct QuantizerDefaults { at: i64, qp: i32, qs: i32, chroma: i32, deblock: boolean, intra: boolean, redundant: boolean }
+struct QuantizerDefaults { at: i64, qp: i32, qs: i32, chroma: i32, deblock: bool, intra: bool, redundant: bool }
 
-struct PictureExtension { transform: boolean, scaling: boolean, chroma: i32 }
+struct PictureExtension { transform: bool, scaling: bool, chroma: i32 }
 
-struct PicturePrefix { at: i64, id: i32, entropy: boolean, bottom: boolean }
+struct PicturePrefix { at: i64, id: i32, entropy: bool, bottom: bool }
 
-function valid_depth(depth: i32): boolean {
+function valid_depth(depth: i32): bool {
   return depth >= 8 && depth <= 14;
 }
 
@@ -773,7 +773,7 @@ function quantizer_defaults(input: [u8], at: i64, depth: i32): Result[QuantizerD
   return Ok(QuantizerDefaults { at: position6, qp: qp + 26, qs: qs + 26, chroma: chroma, deblock: deblock != 0u32, intra: intra != 0u32, redundant: redundant != 0u32 });
 }
 
-function picture_scaling(input: [u8], at: i64, chroma: i32, transform: boolean): Result[i64, frame.VideoError] {
+function picture_scaling(input: [u8], at: i64, chroma: i32, transform: bool): Result[i64, frame.VideoError] {
   let extra = if (!transform) { 0 } else if (chroma == 3) { 6 } else { 2 };
   for index in 0..6 + extra {
     let (end, present) = read(input, at, 1)?;
@@ -819,7 +819,7 @@ function picture_prefix(input: [u8], expected: i32): Result[PicturePrefix, frame
   return Ok(PicturePrefix { at: at, id: id as i32, entropy: entropy != 0u32, bottom: bottom != 0u32 });
 }
 
-function valid_entropy(profile: i32, entropy: boolean): boolean {
+function valid_entropy(profile: i32, entropy: bool): bool {
   return !entropy || profile != 66 && profile != 88;
 }
 

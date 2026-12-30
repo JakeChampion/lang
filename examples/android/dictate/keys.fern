@@ -102,7 +102,7 @@ pub function enter_label(action: i32): string {
 // the editor. With `digits`, a row of digits is above the other rows. With
 // `two`, the person uses two languages: a key changes the language, and the
 // Space key shows its name.
-pub function typing(w: i32, h: i32, layer: Layer, action: i32, digits: boolean, l: language.Language, two: boolean): Button[] {
+pub function typing(w: i32, h: i32, layer: Layer, action: i32, digits: bool, l: language.Language, two: bool): Button[] {
   let rows = if (digits) { 5 } else { 4 };
   let top = rows - 4;
   let letters = match (layer) {
@@ -179,7 +179,7 @@ pub const EDITS: string[] = ["all", "copy", "cut", "paste", "undo", "redo"];
 // `w` by `h` pixels: three rows of two texts, and a row with the key for
 // letters, the key that removes the texts that the person does not keep
 // when `clear` is true, and the Delete key.
-pub function clips(w: i32, h: i32, texts: string[], clear: boolean): Button[] {
+pub function clips(w: i32, h: i32, texts: string[], clear: bool): Button[] {
   let out: Button[] = [];
   for k in 0..texts.len().min(CLIPS) {
     out = out.append(Button { key: Clip(k), rect: slot(w, h, k / 2, 5, k % 2, k % 2 + 1, 2), label: texts[k] });
@@ -467,7 +467,7 @@ pub function dictation(w: i32, h: i32): Button[] {
 // Where the keys are in the view: `x` and `w` are the left edge and the
 // width of the part that has them. With `split`, the keys for text are in
 // two halves at the two sides of that part.
-pub struct Shape { x: i32, w: i32, split: boolean }
+pub struct Shape { x: i32, w: i32, split: bool }
 
 // A view of this width in dp or more is wide.
 const WIDE_DP: i32 = 600;
@@ -477,7 +477,7 @@ const HAND_DP: i32 = 400;
 
 // The shape of the keys on a view of `w` by `h` pixels, which is
 // `height_dp` high. `split` and `hand` are the settings.
-pub function shape(w: i32, h: i32, height_dp: i32, split: boolean, hand: i32): Shape {
+pub function shape(w: i32, h: i32, height_dp: i32, split: bool, hand: i32): Shape {
   let dp = w * height_dp / h.max(1);
   if (hand == 0) {
     return Shape { x: 0, w: w, split: split && dp >= WIDE_DP };
@@ -499,7 +499,7 @@ pub function (s: Shape) key_width(l: language.Language): f32 {
 // How far a finger on the Space key moved the cursor: `steps` characters to
 // the right, or lines down when `lines` holds. The first step of a touch
 // selects the direction, so a finger that goes along the key changes no line.
-pub struct Drag { begun: boolean, lines: boolean, steps: i32 }
+pub struct Drag { begun: bool, lines: bool, steps: i32 }
 
 pub function no_drag(): Drag {
   return Drag { begun: false, lines: false, steps: 0 };
@@ -518,7 +518,7 @@ pub function (d: Drag) to(dx: f32, dy: f32, key_w: f32): Drag {
 }
 
 // `r` moved from the full width to the half at the left or at the right.
-function half(s: Shape, r: look.Rect, right: boolean): look.Rect {
+function half(s: Shape, r: look.Rect, right: bool): look.Rect {
   let w = r.w * 20 / SPLIT_COLUMNS;
   let x = if (right) { s.w - (s.w - r.x) * 20 / SPLIT_COLUMNS } else { r.x * 20 / SPLIT_COLUMNS };
   return look.Rect { ...r, x: x, w: w };

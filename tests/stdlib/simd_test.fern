@@ -241,7 +241,7 @@ function test_eq_nan(): test.TestOutcome {
   return test.pass();
 }
 
-function close_rel(a: f64, b: f64, tol: f64): boolean {
+function close_rel(a: f64, b: f64, tol: f64): bool {
   let m = b.abs();
   if (m < 1.0e-300) {
     m = 1.0e-300;
@@ -409,7 +409,7 @@ function test_lane_math_sweep(): test.TestOutcome {
   return test.pass();
 }
 
-function same_f64(a: f64, b: f64): boolean {
+function same_f64(a: f64, b: f64): bool {
   if (a != a) {
     return b != b;
   }
@@ -665,7 +665,7 @@ function zeros16(): u8[] {
 
 // The number of lane `k` of the 16 bytes of `bytes` from `at`. The low byte
 // of a lane is first.
-function lane_number(bytes: u8[], at: i32, k: i32, width: i32, signed: boolean): i64 {
+function lane_number(bytes: u8[], at: i32, k: i32, width: i32, signed: bool): i64 {
   let size = width / 8;
   let x = 0i64;
   for b in 0..size {
@@ -675,7 +675,7 @@ function lane_number(bytes: u8[], at: i32, k: i32, width: i32, signed: boolean):
 }
 
 // The low `width` bits of `x`, as the number of a lane.
-function cut(x: i64, width: i32, signed: boolean): i64 {
+function cut(x: i64, width: i32, signed: bool): i64 {
   let ones = (1i64 << width as i64) - 1i64;
   let low = x & ones;
   if (signed && low >> (width - 1) as i64 != 0i64) {
@@ -685,7 +685,7 @@ function cut(x: i64, width: i32, signed: boolean): i64 {
 }
 
 // `x` held to the limits of a lane.
-function limited(x: i64, width: i32, signed: boolean): i64 {
+function limited(x: i64, width: i32, signed: bool): i64 {
   let high = (1i64 << (if (signed) { width - 1 } else { width }) as i64) - 1i64;
   let low = if (signed) { 0i64 - high - 1i64 } else { 0i64 };
   if (x > high) {
@@ -694,13 +694,13 @@ function limited(x: i64, width: i32, signed: boolean): i64 {
   return if (x < low) { low } else { x };
 }
 
-function ones_if(hold: boolean): i64 {
+function ones_if(hold: bool): i64 {
   return if (hold) { -1i64 } else { 0i64 };
 }
 
 // One scalar form of a function of two lanes, for the lanes to agree with.
 // A shift has its count in `y`.
-function scalar_lane(verb: string, x: i64, y: i64, width: i32, signed: boolean): i64 {
+function scalar_lane(verb: string, x: i64, y: i64, width: i32, signed: bool): i64 {
   let by = y & (width - 1) as i64;
   let r = match (verb) {
     "add" => x + y,
@@ -726,7 +726,7 @@ function scalar_lane(verb: string, x: i64, y: i64, width: i32, signed: boolean):
 }
 
 // The lanes of `got` that are not `verb` of the lanes of `xs` and `ys`.
-function wrong_lanes(name: string, verb: string, got: u8[], xs: u8[], ys: u8[], at: i32, width: i32, signed: boolean): string[] {
+function wrong_lanes(name: string, verb: string, got: u8[], xs: u8[], ys: u8[], at: i32, width: i32, signed: bool): string[] {
   let bad: string[] = [];
   for k in 0..128 / width {
     let want = scalar_lane(verb, lane_number(xs, at, k, width, signed), lane_number(ys, at, k, width, signed), width, signed);
@@ -738,7 +738,7 @@ function wrong_lanes(name: string, verb: string, got: u8[], xs: u8[], ys: u8[], 
 }
 
 // The lanes of `got` that are not the shift of the lanes of `xs` by `count`.
-function wrong_shift(name: string, verb: string, got: u8[], xs: u8[], count: i32, width: i32, signed: boolean): string[] {
+function wrong_shift(name: string, verb: string, got: u8[], xs: u8[], count: i32, width: i32, signed: bool): string[] {
   let bad: string[] = [];
   for k in 0..128 / width {
     if (lane_number(got, 0, k, width, signed) != scalar_lane(verb, lane_number(xs, 16, k, width, signed), count as i64, width, signed)) {
@@ -1041,7 +1041,7 @@ function test_integer_lane_masks(): test.TestOutcome {
 // The 16 bytes of the lanes of `xs` from `at` after `verb`, from one scalar
 // form. `count` is the number of lanes that a widen takes, and the number
 // that each value of a narrow gives.
-function scalar_shape(verb: string, xs: u8[], ys: u8[], at: i32, width: i32, signed: boolean): u8[] {
+function scalar_shape(verb: string, xs: u8[], ys: u8[], at: i32, width: i32, signed: bool): u8[] {
   let out = zeros16();
   let count = 128 / width;
   if (verb == "widen_lo" || verb == "widen_hi") {
@@ -1340,7 +1340,7 @@ function long_counts(): i32[] {
 
 // One scalar form of each operation on two lanes of 64 bits. A shift has
 // its count in `y`. An unsigned lane holds the bits of `x` and `y`.
-function scalar_long(verb: string, x: i64, y: i64, signed: boolean): i64 {
+function scalar_long(verb: string, x: i64, y: i64, signed: bool): i64 {
   let by = y & 63i64;
   return match (verb) {
     "add" => x + y,

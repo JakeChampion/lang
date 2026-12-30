@@ -34,7 +34,7 @@ func TestSelfHostResultAreaGivenOn(t *testing.T) {
 
 const resultAreaGivenOnMain = `import "std/bench";
 
-struct Out { output: u8[], data: u8[], events: i32[], closed: boolean }
+struct Out { output: u8[], data: u8[], events: i32[], closed: bool }
 struct Conn { id: i32, buf: u8[] }
 struct Absorbed { conn: Conn, out: Out }
 struct Step { conn: Conn, output: u8[], data: u8[], events: i32[] }

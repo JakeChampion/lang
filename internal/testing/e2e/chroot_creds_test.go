@@ -27,7 +27,7 @@ function code_of(e: IoError): i32 {
 
 function main(): i32 {
     let uid0: u32 = identity.effective_user();
-    let root: boolean = uid0 == 0;
+    let root: bool = uid0 == 0;
     let neg: i64 = 0i64 - 1i64;
     let big: i64 = 4294967296i64;
 

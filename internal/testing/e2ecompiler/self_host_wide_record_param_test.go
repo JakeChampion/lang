@@ -14,7 +14,7 @@ import (
 // stay whole.
 const wideRecordParamLib = `pub struct Five { depth: i32, mode: i32, shift: i32, factor: u32, order: i32 }
 
-pub struct Eight { a: i64, b: f64, c: i32, d: u8, e: f64, f: i64, g: boolean, h: u32 }
+pub struct Eight { a: i64, b: f64, c: i32, d: u8, e: f64, f: i64, g: bool, h: u32 }
 
 pub struct Nine { a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32 }
 

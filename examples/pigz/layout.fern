@@ -68,9 +68,9 @@ pub struct Settings {
   strategy: i32,
   // The input bytes of one job: -b in KiB.
   block: i32,
-  rsync: boolean,
+  rsync: bool,
   // False for -i: each block is independent.
-  setdict: boolean,
+  setdict: bool,
   // The settings of level 11.
   zopts: zopfli.Options,
 }
@@ -121,7 +121,7 @@ function engine(own z: zd.Z, size: i32, flush: i32): (zd.Z, i32) {
 
 // Deflate with the output buffer of a job (`single` false) or of
 // single_compress, which writes `size` bytes at a time.
-function run(own z: zd.Z, size: i32, flush: i32, single: boolean): (zd.Z, i32) {
+function run(own z: zd.Z, size: i32, flush: i32, single: bool): (zd.Z, i32) {
   if (single) {
     return (written(z, size, flush), size);
   }
@@ -130,7 +130,7 @@ function run(own z: zd.Z, size: i32, flush: i32, single: boolean): (zd.Z, i32) {
 
 // The end of a run of input that more input follows: a byte boundary, with
 // empty static blocks when that is shorter, and a full flush for -i.
-function boundary(own z: zd.Z, size: i32, setdict: boolean, single: boolean): (zd.Z, i32) {
+function boundary(own z: zd.Z, size: i32, setdict: bool, single: bool): (zd.Z, i32) {
   let (a, s1) = run(z, size, zd.BLOCK, single);
   z = a;
   let room = s1;
@@ -160,7 +160,7 @@ function boundary(own z: zd.Z, size: i32, setdict: boolean, single: boolean): (z
 // with the 32 KiB before `from` as its dictionary unless -i. `lens` are the
 // lengths of the rsyncable parts of the job, or empty for one part. `more`
 // is true when another job follows.
-pub function job(own z: zd.Z, s: Settings, data: u8[], from: i32, len: i32, lens: i32[], more: boolean): (zd.Z, u8[]) {
+pub function job(own z: zd.Z, s: Settings, data: u8[], from: i32, len: i32, lens: i32[], more: bool): (zd.Z, u8[]) {
   if (s.level > 9) {
     return (z, zopfli_job(s, data, from, len, lens, more));
   }
@@ -197,7 +197,7 @@ pub function job(own z: zd.Z, s: Settings, data: u8[], from: i32, len: i32, lens
 
 // A job of level 11: each part has the window before it, back to the
 // dictionary of the job.
-function zopfli_job(s: Settings, data: u8[], from: i32, len: i32, lens: i32[], more: boolean): u8[] {
+function zopfli_job(s: Settings, data: u8[], from: i32, len: i32, lens: i32[], more: bool): u8[] {
   let start = if (s.setdict && from > DICT) { from - DICT } else if (s.setdict) { 0 } else { from };
   let out: u8[] = [];
   let left = len;
@@ -243,7 +243,7 @@ pub function single_start(s: Settings): Single {
 
 // One block of single_compress without -R: the deflate data of
 // data[from:from + len], where `more` is true when more input follows.
-pub function single_block(s: Settings, own st: Single, data: u8[], from: i32, len: i32, more: boolean): (Single, u8[]) {
+pub function single_block(s: Settings, own st: Single, data: u8[], from: i32, len: i32, more: bool): (Single, u8[]) {
   let z = st.z;
   let have = st.have;
   let fresh = false;
@@ -305,7 +305,7 @@ pub struct Lazy {
   buf: u8[],
   used: i32,
   base: i64,
-  ended: boolean,
+  ended: bool,
   read: (i32) => u8[],
 }
 
@@ -367,11 +367,11 @@ function room_for(n: i32): i32 {
 function single_rsync(s: Settings, data: u8[]): u8[] {
   let out: u8[] = [];
   let all = cell_new(out);
-  single_rsync_to(s, lazy_memory(data), (b: u8[]): boolean => appended(all, b));
+  single_rsync_to(s, lazy_memory(data), (b: u8[]): bool => appended(all, b));
   return all.get();
 }
 
-function appended(all: Cell[u8[]], b: u8[]): boolean {
+function appended(all: Cell[u8[]], b: u8[]): bool {
   all.set(all.get().concat(b));
   return true;
 }
@@ -381,7 +381,7 @@ function appended(all: Cell[u8[]], b: u8[]): boolean {
 // to `write` until `write` gives false.
 // It keeps the branches of single_compress() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => boolean): void {
+pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool): void {
   let z = zd.start(zd.new(), s.level, s.strategy);
   let block = s.block;
   let (l0, first) = take(input, 0i64, block);
@@ -549,7 +549,7 @@ pub struct RsyncJob {
   from: i64,
   len: i32,
   lens: i32[],
-  last: boolean,
+  last: bool,
 }
 
 pub function rsync_start(s: Settings, own input: Lazy): (RsyncJobs, Lazy) {
@@ -642,7 +642,7 @@ pub function lazy_bytes(l: Lazy, from: i64, to: i64, room: i32): u8[] {
 // The deflate data of the jobs of parallel_compress in data[start:end], one for
 // each block, each with the 32 KiB before it as its dictionary. data[:start]
 // is the input before them, and `more` is true when more input follows data.
-pub function blocks(s: Settings, data: u8[], start: i32, end: i32, more: boolean): u8[] {
+pub function blocks(s: Settings, data: u8[], start: i32, end: i32, more: bool): u8[] {
   let z = zd.new();
   let none: i32[] = [];
   let out: u8[] = [];
@@ -702,7 +702,7 @@ function run_jobs(s: Settings, data: u8[], all: Job[], first: i32, end: i32): u8
 
 // The deflate data of consecutive jobs. `more` is true when a job follows
 // the last of them.
-pub function run_group(s: Settings, data: u8[], all: Job[], more: boolean): u8[] {
+pub function run_group(s: Settings, data: u8[], all: Job[], more: bool): u8[] {
   let z = zd.new();
   let out: u8[] = [];
   for i in 0..all.len() {

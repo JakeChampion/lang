@@ -14,7 +14,7 @@ function or_default[T](o: Option[T], d: T): T {
   return match (o) { Some(x) => x, None => d };
 }
 
-function yes(): boolean {
+function yes(): bool {
   return args().len() >= 0;
 }
 

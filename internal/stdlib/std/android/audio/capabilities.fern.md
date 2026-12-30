@@ -24,9 +24,9 @@ import "core/cmp";
 @derive(cmp.Eq, cmp.Debug)
 pub struct Request { mime: string, sample_rate: i32, channels: i32, profile: i32 }
 
-pub struct CodecInfo { name: string, request: Request, implementation: shared.Implementation, vendor: boolean, alias: boolean, supported: boolean }
+pub struct CodecInfo { name: string, request: Request, implementation: shared.Implementation, vendor: bool, alias: bool, supported: bool }
 
-pub function valid(request: Request): boolean {
+pub function valid(request: Request): bool {
   if (!request.mime.starts_with("audio/") || request.mime.len() < 7 || request.mime.len() > 128 || request.sample_rate < 1 || request.sample_rate > 768000 || request.channels < 1 || request.channels > 8 || request.profile < 0) {
     return false;
   }

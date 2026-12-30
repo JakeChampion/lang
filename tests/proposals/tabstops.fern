@@ -2,11 +2,11 @@ import "std/test";
 import "std/i32";
 import "std/string";
 
-function is_tab(c: u8): boolean {
+function is_tab(c: u8): bool {
   return c == 9;
 }
 
-function is_space(c: u8): boolean {
+function is_space(c: u8): bool {
   return c == 32;
 }
 
@@ -106,7 +106,7 @@ function visible_of(line: string): string {
   return out;
 }
 
-function same_columns(a: i32[], b: i32[]): boolean {
+function same_columns(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -120,7 +120,7 @@ function same_columns(a: i32[], b: i32[]): boolean {
   return true;
 }
 
-function has_tab(s: string): boolean {
+function has_tab(s: string): bool {
   let i = 0;
   while (i < s.len()) {
     if (is_tab(s[i])) {

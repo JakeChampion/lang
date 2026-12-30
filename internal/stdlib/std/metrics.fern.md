@@ -38,7 +38,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<4 pub function counter(name: string, help: string): Counter>>
 
-<<5 function __escape(s: string, quotes: boolean): string>>
+<<5 function __escape(s: string, quotes: bool): string>>
 
 <<6 pub struct Registry>>
 
@@ -224,11 +224,11 @@ pub function labels(parts: string[]): string {
 }
 ```
 
-### `5 function __escape(s: string, quotes: boolean): string`
+### `5 function __escape(s: string, quotes: bool): string`
 
 ```fern
-<<5 function __escape(s: string, quotes: boolean): string>>=
-function __escape(s: string, quotes: boolean): string {
+<<5 function __escape(s: string, quotes: bool): string>>=
+function __escape(s: string, quotes: bool): string {
   let out = "";
   let i = 0;
   while (i < s.len()) {
@@ -446,7 +446,7 @@ pub function frames(buf: string): (string[], string) {
 
 ```fern
 <<17 struct __Merged>>=
-struct __Merged { names: string[], heads: string[], keys: string[], ints: i64[], floats: f64[], is_float: boolean[] }
+struct __Merged { names: string[], heads: string[], keys: string[], ints: i64[], floats: f64[], is_float: bool[] }
 ```
 
 ### `18 pub function merge(parts: string[]): string`
@@ -526,7 +526,7 @@ function __merge_sample(m: __Merged, key: string, value: string): __Merged {
   return __Merged { ...m, floats: m.floats.with(at, m.floats[at] + f), is_float: m.is_float.with(at, true) };
 }
 
-function __is_integer(s: string): boolean {
+function __is_integer(s: string): bool {
   if (s.len() == 0) {
     return false;
   }
@@ -574,7 +574,7 @@ function __index_of_str(xs: string[], x: string): i32 {
 
 function __merged_text(m: __Merged): string {
   let out = "";
-  let placed: boolean[] = [];
+  let placed: bool[] = [];
   let k = 0;
   while (k < m.keys.len()) {
     placed = placed.append(false);
@@ -664,7 +664,7 @@ pub function (e: Exporter) port(): i32 {
   return tcp_local_port(e.listener);
 }
 
-pub function (e: Exporter) owns(fd: i32): boolean {
+pub function (e: Exporter) owns(fd: i32): bool {
   return fd == e.listener.fd || __index_of_fd(e.scrapes, fd) >= 0;
 }
 ```
@@ -833,7 +833,7 @@ pub function exposition(body: string): HttpResponse {
   return http.text(200, body).with_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8").with_header("Cache-Control", "no-store");
 }
 
-pub function scrape(path: string, body: () => string, ready: boolean): HttpResponse {
+pub function scrape(path: string, body: () => string, ready: bool): HttpResponse {
   if (path == "/metrics") {
     return exposition(body());
   }

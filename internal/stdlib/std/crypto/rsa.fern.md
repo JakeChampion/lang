@@ -38,11 +38,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<10 function __modpow(b: bigint.BigInt, e: bigint.BigInt, n: bigint.BigInt): bigint.BigInt>>
 
-<<11 pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean>>
+<<11 pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): bool>>
 
 <<12 function __mgf1(hash: sha2.Hash, seed: [u8], len: i32): u8[]>>
 
-<<13 pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean>>
+<<13 pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]): bool>>
 
 <<14 pub struct PrivateKey>>
 
@@ -285,7 +285,7 @@ function __range(b: [u8], from: i32, len: i32): u8[] {
   return out;
 }
 
-function __same(a: [u8], b: [u8]): boolean {
+function __same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -327,11 +327,11 @@ function __pkcs1_em(hash: sha2.Hash, msg: [u8], len: i32): Option[u8[]] {
 }
 ```
 
-### `11 pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean`
+### `11 pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): bool`
 
 ```fern
-<<11 pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean>>=
-pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+<<11 pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): bool>>=
+pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): bool {
   match (__open(key, sig, key.bytes)) {
     Some(got) => {
       match (__pkcs1_em(hash, msg, key.bytes)) {
@@ -420,11 +420,11 @@ function __pss_hash(hash: sha2.Hash, m_hash: [u8], salt: [u8]): u8[] {
 }
 ```
 
-### `13 pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean`
+### `13 pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]): bool`
 
 ```fern
-<<13 pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean>>=
-pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+<<13 pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]): bool>>=
+pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]): bool {
   let em_bits = key.bits - 1;
   let em_len = (em_bits + 7) / 8;
   let top = 8 * em_len - em_bits;
@@ -837,7 +837,7 @@ function __zero_mask(b: u8): i64 {
 // The checks of EM after the decryption: the first byte is 0, the label
 // hash matches, and a 1 ends the zero padding. The result is the verdict
 // and the index of the message, and both are public.
-function __oaep_unpad(em: [u8], l_hash: [u8]): (boolean, i32) {
+function __oaep_unpad(em: [u8], l_hash: [u8]): (bool, i32) {
   let h_len = l_hash.len();
   let good = __zero_mask(em[0]);
   let i = 0;

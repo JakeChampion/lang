@@ -190,7 +190,7 @@ function offsets_of(data: string, count: i32, raw: i32): Result[i64[], string] {
 }
 
 // True if an object of the packfile starts at `at`.
-function starts(offsets: i64[], at: i64): boolean {
+function starts(offsets: i64[], at: i64): bool {
   let lo = 0;
   let hi = offsets.len() - 1;
   while (lo < hi) {
@@ -351,7 +351,7 @@ struct Thin { data: string, offsets: i64[], before: string[], after: string[], a
 
 // True if the delta at `place` gets its name from the bases `added` and
 // the objects of the packfile.
-function resolves(t: Thin, place: i32, added: string[]): boolean {
+function resolves(t: Thin, place: i32, added: string[]): bool {
   let at = place;
   for step in 0..t.offsets.len() {
     if (t.before[at].len() > 0) {
@@ -520,7 +520,7 @@ function idx_bytes(data: string, ends: i64[], names: string[], sum: u8[], o: Opt
   for i in 0..count {
     last = last.max(ends[i]);
   }
-  let large = (offset: i64): boolean => offset >= 2147483648 || offset > o.limit;
+  let large = (offset: i64): bool => offset >= 2147483648 || offset > o.limit;
   let version = if (large(last)) { 2 } else { o.version };
   let fanout = __alloc_i32(256);
   let table: u8[] = [];

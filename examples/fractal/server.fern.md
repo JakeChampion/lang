@@ -122,7 +122,7 @@ function (state: Stats) render(z: i32, x: i64, y: i64, key: Option[string]): Res
   let started_ns = clock.unix_nanos();
   state.active.set(state.active.get() + 1);
   let next_yield = cell_new(0i64);
-  let result = fractal.render_cancellable(z, x, y, (): boolean => request_stopped(state, key, next_yield));
+  let result = fractal.render_cancellable(z, x, y, (): bool => request_stopped(state, key, next_yield));
   state.active.set(state.active.get() - 1);
   forget_cancel(state, key);
   let tile = result?;
@@ -286,7 +286,7 @@ pub function parse_request(request: string): Result[TileRequest, RequestError] {
   return Ok(TileRequest { id: id as u32, z: z as i32, x: x, y: y });
 }
 
-fip function request_range(id: i64, z: i64): boolean {
+fip function request_range(id: i64, z: i64): bool {
   return id >= 1 && id <= 4294967295 && z >= 0 && z <= fractal.MAX_ZOOM as i64;
 }
 
@@ -342,11 +342,11 @@ pub function request_key(session_id: string, id: string): Result[string, TokenEr
 
 function forget_cancel(state: Stats, key: Option[string]): void {
   if let Some(token) = key {
-    state.cancelled.set(state.cancelled.get().filter((value: string): boolean => value != token));
+    state.cancelled.set(state.cancelled.get().filter((value: string): bool => value != token));
   }
 }
 
-function request_stopped(state: Stats, key: Option[string], next_yield: Cell[i64]): boolean {
+function request_stopped(state: Stats, key: Option[string], next_yield: Cell[i64]): bool {
   if (async.in_task() && clock.unix_nanos() >= next_yield.get()) {
     next_yield.set(clock.unix_nanos() + 4000000);
     let ready = async.wait_any([], Some(clock.instant().add(time.duration_millis(1))));

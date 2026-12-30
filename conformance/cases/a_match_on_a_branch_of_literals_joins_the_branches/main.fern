@@ -4,7 +4,7 @@ function wrap[T](x: T): Box[T] {
   return Box { v: x };
 }
 
-function yes(): boolean {
+function yes(): bool {
   return args().len() >= 0;
 }
 

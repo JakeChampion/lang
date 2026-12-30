@@ -61,7 +61,7 @@ pub function state(instance: string): State {
   if (hosts.len() == 0 || hosts.len() > 8) {
     error = "The world directory needs one to eight worlds.";
   }
-  let names: Map[string, boolean] = map_new(8);
+  let names: Map[string, bool] = map_new(8);
   for host in hosts {
     if (!common.room_name(host.name) || names.contains(host.name) || host.server == "") {
       error = "The world directory has an invalid or duplicate world.";
@@ -168,7 +168,7 @@ pub function inputs(state: State): i64 {
 }
 
 @derive(json.Json)
-struct Directory { worlds: WorldHost[], server: string, persistent: boolean }
+struct Directory { worlds: WorldHost[], server: string, persistent: bool }
 
 pub function directory(state: State): HttpResponse {
   return http.json_of(Directory { worlds: state.hosts, server: state.server, persistent: state.directory != "" }).with_header("Cache-Control", "no-store");
@@ -184,7 +184,7 @@ That order prevents a block change from falling between the initial snapshot and
 ```fern
 <<HTTP snapshots>>=
 @derive(json.Json)
-struct Status { world: string, players: i32, capacity: i32, revision: i64, edited_blocks: i32, persistent: boolean, instance: string }
+struct Status { world: string, players: i32, capacity: i32, revision: i64, edited_blocks: i32, persistent: bool, instance: string }
 
 @derive(json.Json)
 struct Block { at: i32, material: i32 }
@@ -222,7 +222,7 @@ Socket backpressure has a hard bound. An overloaded participant cannot create an
 ```fern
 <<WebSocket>>=
 @derive(json.Json)
-struct Welcome { kind: string, id: i32, capacity: i32, instance: string, world: string, cursor: i64, revision: i64, persistent: boolean, snapshot_hz: i32, x: f64, y: f64, z: f64 }
+struct Welcome { kind: string, id: i32, capacity: i32, instance: string, world: string, cursor: i64, revision: i64, persistent: bool, snapshot_hz: i32, x: f64, y: f64, z: f64 }
 
 @derive(json.Json)
 struct Rejection { kind: string, nonce: i64, message: string }

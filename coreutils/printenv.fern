@@ -26,7 +26,7 @@ function write_value(o: gnu.Stdio, entry: string, start: i32, qstyle: i32, term:
 
 // Walk backwards so the first index for a name and its links visit duplicates
 // in their original environment order.
-function indexed_values(o: gnu.Stdio, all: string[], names: string[], qstyle: i32, term: string): (gnu.Stdio, boolean) {
+function indexed_values(o: gnu.Stdio, all: string[], names: string[], qstyle: i32, term: string): (gnu.Stdio, bool) {
   let first: Map[string, i32] = Map { };
   let next: i32[] = [];
   let i = all.len();

@@ -6,7 +6,7 @@ function greet(s: string): string {
   return "hello " + s;
 }
 
-function long(s: string): boolean {
+function long(s: string): bool {
   return s.len() > 1;
 }
 

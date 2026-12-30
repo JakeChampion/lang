@@ -13,7 +13,7 @@ const READ_CHUNK: i32 = 65536;
 // While `connected` is false, the connection is not up yet. `lost` tells
 // that the connection ended or that the peer sent a record that is not
 // valid.
-pub struct Link { sock: Socket, connected: boolean, pending: u8[], deframer: record.Deframer, lost: boolean }
+pub struct Link { sock: Socket, connected: bool, pending: u8[], deframer: record.Deframer, lost: bool }
 
 // A socket that listens on one address. Give the loopback address or the
 // address of the local network interface, not the address of all
@@ -29,7 +29,7 @@ pub function listen(address: net.IpAddr, port: i32): Option[Socket] {
   return Some(s);
 }
 
-function ready(own s: Socket, connected: boolean): Option[Link] {
+function ready(own s: Socket, connected: bool): Option[Link] {
   let Ok(_) = net.set_nonblocking(s, true) else {
     let closed = net.close(s);
     return None;
@@ -67,7 +67,7 @@ pub function (l: Link) waiting(): i32 {
 
 // Adds bytes to send. The second result is false when too many bytes wait:
 // the link then does not hold `bytes`.
-pub function (own l: Link) send(bytes: [u8]): (Link, boolean) {
+pub function (own l: Link) send(bytes: [u8]): (Link, bool) {
   if (bytes.len() > MAX_PENDING - l.pending.len()) {
     return (l, false);
   }

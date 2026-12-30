@@ -90,10 +90,10 @@ pub function (h: Histogram) rank(per_mille: i32): i64 {
 }
 
 pub struct Report {
-  started: boolean,
+  started: bool,
   blocks: i32,
   wrote: i32,
-  played: boolean,
+  played: bool,
   decode: Histogram,
   first_allocations: i64,
   steady_allocations: i64,

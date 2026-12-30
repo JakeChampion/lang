@@ -28,7 +28,7 @@ function main(): i32 {
 		{"every-position", `struct P { x: i32, y: i32 }
 struct Box { items: i32[] }
 function mk(j: i32): i32[] { return { let q = [j, j * 2]; q = q.append(3); q }; }
-function pick(b: boolean, j: i32): i32[] {
+function pick(b: bool, j: i32): i32[] {
     return if (b) { let q = [j, 7]; q = q.append(4); q } else { let r = [j, 8]; r = r.append(5); r };
 }
 function sum(xs: i32[]): i32 { let s = 0; let i = 0; while (i < xs.len()) { s = s + xs[i]; i = i + 1; } return s; }
@@ -201,7 +201,7 @@ function sum(xs: i32[]): i32 { let t: i32 = 0; for x in xs { t = t + x; } return
 function slen(s: string): i32 { return s.len(); }
 function px(p: P): i32 { return p.x; }
 function mk(j: i32): i32[] { return [j, j, j]; }
-function via_param(a: i32[], b: i32[], c: boolean): i32 { return sum(if (c) { a } else { b }); }
+function via_param(a: i32[], b: i32[], c: bool): i32 { return sum(if (c) { a } else { b }); }
 function main(): i32 {
     let t: i32 = 0;
     let j: i32 = 0;

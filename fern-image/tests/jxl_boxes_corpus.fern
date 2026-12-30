@@ -1,7 +1,7 @@
 import "../packages/codecs/jxl/boxes";
 import "core/cmp";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

@@ -90,7 +90,7 @@ pub struct Field { order: i32, exp: i32[], log: i32[] }
 
 // True when the powers of 2 with the polynomial `polynomial` give each
 // element of the field of `bits` bits but 0.
-pub function primitive(bits: i32, polynomial: i32): boolean {
+pub function primitive(bits: i32, polynomial: i32): bool {
   // A polynomial with no constant term has the factor x.
   if (bits < 2 || bits > 12 || polynomial >> bits != 1 || (polynomial & 1) == 0) {
     return false;
@@ -262,7 +262,7 @@ function (c: Code) syndromes(b: [i32], n: i32): i32[] {
   return s;
 }
 
-function all_zero(s: i32[]): boolean {
+function all_zero(s: i32[]): bool {
   for x in s {
     if (x != 0) {
       return false;
@@ -394,7 +394,7 @@ The erasures have their own locator, which the places give directly. The product
 <<prime code>>=
 // True when `prime` is a prime in 3 to 46337, and the powers of `root`
 // give each element of the integers modulo `prime` but 0.
-pub function primitive_root(prime: i32, root: i32): boolean {
+pub function primitive_root(prime: i32, root: i32): bool {
   if (prime < 3 || prime > 46337 || root < 2 || root >= prime) {
     return false;
   }
@@ -618,7 +618,7 @@ function (c: PrimeCode) product(a: i32[], da: i32, b: i32[], db: i32): i32[] {
 
 // True when each entry of `erasures` is a place of a block of `len`
 // symbols.
-function places(erasures: [i32], len: i32): boolean {
+function places(erasures: [i32], len: i32): bool {
   for at in erasures {
     if (at < 0 || at >= len) {
       return false;

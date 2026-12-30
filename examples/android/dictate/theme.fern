@@ -7,7 +7,7 @@ import "../look";
 // is a second label. `on` and `off` are a setting in the menu. `live` is
 // what is active, and `on_live` is a label on it. `light` tells that the
 // background is light.
-pub struct Theme { light: boolean, back: i32, key: i32, raised: i32, edge: i32, ink: i32, dim: i32, on: i32, off: i32, live: i32, on_live: i32 }
+pub struct Theme { light: bool, back: i32, key: i32, raised: i32, edge: i32, ink: i32, dim: i32, on: i32, off: i32, live: i32, on_live: i32 }
 
 // The values of the setting for the theme.
 pub const DARK: i32 = 0;
@@ -26,6 +26,6 @@ pub function light(): Theme {
 
 // The theme for the setting `kind`. `night` tells that the phone uses its
 // dark theme.
-pub function of(kind: i32, night: boolean): Theme {
+pub function of(kind: i32, night: bool): Theme {
   return if (kind == LIGHT || kind == PHONE && !night) { light() } else { dark() };
 }

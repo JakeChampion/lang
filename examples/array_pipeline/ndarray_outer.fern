@@ -50,7 +50,7 @@ function run_outer(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], mode: i32):
   return ordinary_outer(a, b);
 }
 
-function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], n: i32, m: i32): boolean {
+function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], n: i32, m: i32): bool {
   if (out.shape().len() != 2 || out.shape()[0] != n || out.shape()[1] != m || !out.is_packed()) {
     return false;
   }

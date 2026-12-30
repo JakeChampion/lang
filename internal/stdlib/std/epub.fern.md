@@ -146,7 +146,7 @@ A value of the metadata and a title of the table of contents can have line ends 
 
 ```fern
 <<text>>=
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8;
 }
 
@@ -177,7 +177,7 @@ function squeezed(s: string): string {
 
 // Does the list of words `list` have the word `word`? White space is
 // between the words.
-function has_word(list: string, word: string): boolean {
+function has_word(list: string, word: string): bool {
   let from = 0;
   for i in 0..list.len() + 1 {
     if (i == list.len() || is_space(list[i])) {
@@ -209,7 +209,7 @@ function first_of(s: string, b: u8): i32 {
 
 // Does `href` name a different host: does it start with a scheme or with
 // two slashes?
-function is_remote(href: string): boolean {
+function is_remote(href: string): bool {
   if (href.starts_with("//")) {
     return true;
   }
@@ -294,7 +294,7 @@ pub struct Item { id: string, href: string, path: string, media_type: string, pr
 // One entry of the spine. `item` is an index in `Book.items`. `linear` is
 // false for a document that is not a part of the reading order, for
 // example a note.
-pub struct Ref { item: i32, linear: boolean }
+pub struct Ref { item: i32, linear: bool }
 
 // One entry of the table of contents. `path` and `fragment` name the
 // place in the book, and `item` is the index of the file in `Book.items`,
@@ -981,7 +981,7 @@ pub function (b: Book) find(path: string): Option[i32] {
 
 // Is the file `path` encrypted with an encryption that the module does
 // not read?
-pub function (b: Book) locked(path: string): boolean {
+pub function (b: Book) locked(path: string): bool {
   return match (b.locks.get(path)) {
     Some(lock) => lock.kind == OtherCipher,
     None => false,

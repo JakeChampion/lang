@@ -39,7 +39,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 const __FIRST_SEED: u64>>
 
-<<6 function __check(keys: string[], values: u64[]): Result[boolean, string]>>
+<<6 function __check(keys: string[], values: u64[]): Result[bool, string]>>
 
 <<7 function __peel(keys: string[], seed: u64, lay: Layout): Peeled>>
 ```
@@ -70,7 +70,7 @@ pub struct VerifiedConstMap { len: i32, seed: u64, segment_length: u64, segment_
 
 struct Layout { segment_length: u64, segment_length_mask: u64, segment_count_length: u64, array_length: i32 }
 
-struct Peeled { ok: boolean, hashes: u64[], indices: i32[], found: i32[] }
+struct Peeled { ok: bool, hashes: u64[], indices: i32[], found: i32[] }
 
 const ATTEMPTS: i32 = 64;
 ```
@@ -147,7 +147,7 @@ pub function (m: VerifiedConstMap) get(key: string): Option[u64] {
   return Some(m.data[h0] ^ m.data[h1] ^ m.data[h2]);
 }
 
-pub function (m: VerifiedConstMap) contains(key: string): boolean {
+pub function (m: VerifiedConstMap) contains(key: string): bool {
   match (m.get(key)) {
     Some(_) => {
       return true;
@@ -177,11 +177,11 @@ pub function (m: VerifiedConstMap) get_or(key: string, fallback: u64): u64 {
 const __FIRST_SEED: u64 = 0x5BD1E9955BD1E995;
 ```
 
-### `6 function __check(keys: string[], values: u64[]): Result[boolean, string]`
+### `6 function __check(keys: string[], values: u64[]): Result[bool, string]`
 
 ```fern
-<<6 function __check(keys: string[], values: u64[]): Result[boolean, string]>>=
-function __check(keys: string[], values: u64[]): Result[boolean, string] {
+<<6 function __check(keys: string[], values: u64[]): Result[bool, string]>>=
+function __check(keys: string[], values: u64[]): Result[bool, string] {
   if (keys.len() != values.len()) {
     return Err("constmap: " + __i32_str(keys.len()) + " keys but " + __i32_str(values.len()) + " values");
   }

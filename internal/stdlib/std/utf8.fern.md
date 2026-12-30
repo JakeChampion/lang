@@ -36,9 +36,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<2 pub function decode_at(s: string, i: i32): Option[(i32, i32)]>>
 
-<<3 pub function is_valid(s: string): boolean>>
+<<3 pub function is_valid(s: string): bool>>
 
-<<4 pub function is_char_boundary(s: string, i: i32): boolean>>
+<<4 pub function is_char_boundary(s: string, i: i32): bool>>
 ```
 ### `dependencies 1`
 
@@ -148,11 +148,11 @@ pub function encode(ch: char): string {
   return utf8_scalar.from_codepoint(ch);
 }
 ```
-### `3 pub function is_valid(s: string): boolean`
+### `3 pub function is_valid(s: string): bool`
 
 ```fern
-<<3 pub function is_valid(s: string): boolean>>=
-pub function is_valid(s: string): boolean {
+<<3 pub function is_valid(s: string): bool>>=
+pub function is_valid(s: string): bool {
   return valid_prefix(s) == s.len();
 }
 
@@ -359,7 +359,7 @@ function surrogate_bits(bytes: [u8], i: i32, prefix: i32): i32 {
 // scalar as two three-byte surrogate units. Leave other bytes for the
 // caller's UTF-8 validator. A Java string can contain an unpaired
 // surrogate. Replace it for lossy conversion or leave it for rejection.
-pub(package) function normalize_modified(bytes: [u8], replace_unpaired: boolean): u8[] {
+pub(package) function normalize_modified(bytes: [u8], replace_unpaired: bool): u8[] {
   let out: u8[] = [];
   let i = 0;
   while (i < bytes.len()) {
@@ -442,11 +442,11 @@ pub function char_at(s: string, index: i32): Option[string] {
   return None;
 }
 ```
-### `4 pub function is_char_boundary(s: string, i: i32): boolean`
+### `4 pub function is_char_boundary(s: string, i: i32): bool`
 
 ```fern
-<<4 pub function is_char_boundary(s: string, i: i32): boolean>>=
-pub function is_char_boundary(s: string, i: i32): boolean {
+<<4 pub function is_char_boundary(s: string, i: i32): bool>>=
+pub function is_char_boundary(s: string, i: i32): bool {
   let n = s.len();
   if (i < 0 || i > n) {
     return false;

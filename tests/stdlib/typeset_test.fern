@@ -484,7 +484,7 @@ function test_rtl_numbers_and_paragraphs(fx: Fixture): test.TestOutcome {
 // is for a space, and a space keeps its width.
 function arabic_model(font: truetype.Font, text: string): string {
   let run = shape.shape(font, text, "arab");
-  let spaces = text.chars().map((c: char): boolean => c == ' ');
+  let spaces = text.chars().map((c: char): bool => c == ' ');
   let glyphs: i32[] = [];
   let xs: i32[] = [];
   let pen = 0;
@@ -729,7 +729,7 @@ function mixed(input: u8[]): Mixed {
 }
 
 // `true` when the byte `at` of `text` ends a line of the text itself.
-function feed_before(text: string, at: i32): boolean {
+function feed_before(text: string, at: i32): bool {
   let b = text.as_bytes();
   let c = b[at - 1];
   let wide = at >= 2 && b[at - 2] == 0xc2u8 && c == 0x85u8 || at >= 3 && b[at - 3] == 0xe2u8 && b[at - 2] == 0x80u8 && (c == 0xa8u8 || c == 0xa9u8);
@@ -738,7 +738,7 @@ function feed_before(text: string, at: i32): boolean {
 
 // `true` when the byte `at` is in one of the parts with the bounds
 // `wholes`, after its first byte.
-function starts_in(wholes: i32[], at: i32): boolean {
+function starts_in(wholes: i32[], at: i32): bool {
   for k in 0..wholes.len() / 2 {
     if (at > wholes[2 * k] && at < wholes[2 * k + 1]) {
       return true;
@@ -747,7 +747,7 @@ function starts_in(wholes: i32[], at: i32): boolean {
   return false;
 }
 
-function has_box(g: typeset.Glyphs): boolean {
+function has_box(g: typeset.Glyphs): bool {
   for glyph in g.glyphs {
     if (glyph < 0) {
       return true;
@@ -787,7 +787,7 @@ function check_mixed(fx: Fixture, input: u8[]): test.TestOutcome {
 // The rich font with the GPOS or the GSUB lookup of `words` for the feature
 // `tag`, at the end of its data. The table has one script, one feature and
 // one lookup.
-function with_lookup(f: truetype.Font, gpos: boolean, tag: string, lookup: i32[]): truetype.Font {
+function with_lookup(f: truetype.Font, gpos: bool, tag: string, lookup: i32[]): truetype.Font {
   let data: u8[] = [];
   for b in f.data {
     data = data.append(b);
@@ -815,7 +815,7 @@ function with_lookup(f: truetype.Font, gpos: boolean, tag: string, lookup: i32[]
 }
 
 // Do the two paragraphs have the same glyphs at the same places?
-function same_glyphs(a: typeset.Prepared, b: typeset.Prepared): boolean {
+function same_glyphs(a: typeset.Prepared, b: typeset.Prepared): bool {
   return a.glyph == b.glyph && a.face == b.face && a.at == b.at && a.dx == b.dx && a.dy == b.dy && a.pen == b.pen;
 }
 

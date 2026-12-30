@@ -15,7 +15,7 @@ func TestNprocCPUQuotaParsing(t *testing.T) {
 	root := repoRoot(t)
 	e2eharness.TrackFernSources(t, filepath.Join(root, "coreutils", "lib"), "cpuquota.fern")
 	template := `import %q;
-function check(text: string, expected: u64): boolean {
+function check(text: string, expected: u64): bool {
     return cpuquota.count(text) == expected;
 }
 function main(): i32 {

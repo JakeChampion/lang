@@ -18,9 +18,9 @@ func TestCollectionMutatorsMatchCompiler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fn := regexp.MustCompile(`function is_collection_mutator\(field: string\): boolean \{\n  return ([^;]+);\n\}`).FindStringSubmatch(string(raw))
+	fn := regexp.MustCompile(`function is_collection_mutator\(field: string\): bool \{\n  return ([^;]+);\n\}`).FindStringSubmatch(string(raw))
 	if fn == nil {
-		t.Fatal("compiler/checker.fern has no `function is_collection_mutator(field: string): boolean { return ...; }`")
+		t.Fatal("compiler/checker.fern has no `function is_collection_mutator(field: string): bool { return ...; }`")
 	}
 	test := regexp.MustCompile(`^field == "([a-z_]+)"$`)
 	got := map[string]bool{}

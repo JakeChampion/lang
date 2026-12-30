@@ -502,7 +502,7 @@ struct Left { cause: Cause, rest: string, cache: decoder.Cache, tokens: i32[], r
 // `emit` takes the progress between two parts. The scores are None when
 // `emit` or `go` asked for a stop there: the cache then has the parts
 // before the stop.
-function prompt_read(m: decoder.Model, own c: decoder.Cache, count: i32, rows: (i32, i32) => Result[f32[], decoder.Error], emit: (u8[]) => boolean, go: () => boolean): Result[(decoder.Cache, Option[f32[]]), decoder.Error] {
+function prompt_read(m: decoder.Model, own c: decoder.Cache, count: i32, rows: (i32, i32) => Result[f32[], decoder.Error], emit: (u8[]) => bool, go: () => bool): Result[(decoder.Cache, Option[f32[]]), decoder.Error] {
   let row: f32[] = [];
   let at = 0;
   while (at < count) {
@@ -519,7 +519,7 @@ function prompt_read(m: decoder.Model, own c: decoder.Cache, count: i32, rows: (
   return Ok((c, Some(scores)));
 }
 
-function cause_of_end(stop: Option[generate.Stop], cancelled: boolean): Cause {
+function cause_of_end(stop: Option[generate.Stop], cancelled: bool): Cause {
   if (cancelled) {
     return Cancelled;
   }
@@ -531,7 +531,7 @@ function cause_of_end(stop: Option[generate.Stop], cancelled: boolean): Cause {
 
 // Writes the answer of the run `r` to `emit`. `ids` has the tokens of the
 // prompt, and the model read `read` of them.
-function written(l: files.Checkpoint, own r: generate.Run, ids: i32[], read: i32, emit: (u8[]) => boolean): Result[Left, decoder.Error] {
+function written(l: files.Checkpoint, own r: generate.Run, ids: i32[], read: i32, emit: (u8[]) => bool): Result[Left, decoder.Error] {
   let s = tokenizer.stream(true);
   let all = ids.slice(0, ids.len());
   let cancelled = false;
@@ -558,7 +558,7 @@ function written(l: files.Checkpoint, own r: generate.Run, ids: i32[], read: i32
 // the tokens that the prompt and the cache have in common from the start.
 // It reads the last token of the prompt each time, for the scores after
 // it.
-function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, o: sample.Options, emit: (u8[]) => boolean, go: () => boolean): Result[Left, decoder.Error] {
+function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, o: sample.Options, emit: (u8[]) => bool, go: () => bool): Result[Left, decoder.Error] {
   let ids = l.words.encode(prompt);
   if (ids.len() == 0) {
     return Err(decoder.NoTokens);
@@ -571,7 +571,7 @@ function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], p
 // The answer to the prompt with the tokens `ids`, after the model read
 // them from the token `same`. `rows` gives the rows of those tokens, with
 // 0 for the token `same`. A negative `limit` asks for no answer.
-function read_on(l: files.Checkpoint, own kept: Option[decoder.Cache], ids: i32[], same: i32, rows: (i32, i32) => Result[f32[], decoder.Error], limit: i32, o: sample.Options, emit: (u8[]) => boolean, go: () => boolean): Result[Left, decoder.Error] {
+function read_on(l: files.Checkpoint, own kept: Option[decoder.Cache], ids: i32[], same: i32, rows: (i32, i32) => Result[f32[], decoder.Error], limit: i32, o: sample.Options, emit: (u8[]) => bool, go: () => bool): Result[Left, decoder.Error] {
   let cache = room_for(l.model, kept, (ids.len() + limit.abs()).min(l.model.config.context), same)?;
   let (filled, scores) = prompt_read(l.model, cache, ids.len() - same, rows, emit, go)?;
   let read = filled.len() - same;
@@ -587,7 +587,7 @@ function read_on(l: files.Checkpoint, own kept: Option[decoder.Cache], ids: i32[
 
 // `run` for a prompt about the picture with the rows `picture`. `eyes`
 // has the sizes of the encoder.
-function run_seen(l: files.Checkpoint, sizes: picture.Config, picture_rows: f32[], own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, o: sample.Options, emit: (u8[]) => boolean, go: () => boolean): Result[Left, decoder.Error] {
+function run_seen(l: files.Checkpoint, sizes: picture.Config, picture_rows: f32[], own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, o: sample.Options, emit: (u8[]) => bool, go: () => bool): Result[Left, decoder.Error] {
   let ids = l.words.encode(picture.shown(prompt, sizes.tokens()));
   if (ids.len() == 0) {
     return Err(decoder.NoTokens);
@@ -608,7 +608,7 @@ function run_seen(l: files.Checkpoint, sizes: picture.Config, picture_rows: f32[
 
 // The work of one request with the model `l`: the cache and its tokens
 // for the next request, and the number of tokens that the model read.
-function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], request: [u8], emit: (u8[]) => boolean, go: () => boolean): (Option[decoder.Cache], i32[], i32) {
+function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], request: [u8], emit: (u8[]) => bool, go: () => bool): (Option[decoder.Cache], i32[], i32) {
   match (l) {
     NotReady(why) => {
       let _ = emit(failed_part(why));
@@ -634,7 +634,7 @@ function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], reques
 
 // Sends the end of the answer `r`, and gives the cache and its tokens for
 // the next request, and the number of tokens that the model read.
-function kept_after(r: Result[Left, decoder.Error], emit: (u8[]) => boolean): (Option[decoder.Cache], i32[], i32) {
+function kept_after(r: Result[Left, decoder.Error], emit: (u8[]) => bool): (Option[decoder.Cache], i32[], i32) {
   match (r) {
     Ok(left) => {
       let _ = emit(ended_part(left.cause, left.rest, left.tokens.len()));
@@ -666,7 +666,7 @@ function rows_of(eyes: picture.Model, had: Seen, mark: string, file: [u8]): Resu
 // `h`, and returns them for the next request. `emit` takes each part and
 // returns false to ask for a stop. `go` returns false to ask for a stop
 // while the model reads the prompt.
-pub function answer(own h: Held, request: [u8], emit: (u8[]) => boolean, go: () => boolean): Held {
+pub function answer(own h: Held, request: [u8], emit: (u8[]) => bool, go: () => bool): Held {
   let dir = h.dir;
   let model = h.model;
   let eyes = h.eyes;
@@ -704,7 +704,7 @@ function looked(h: Held, limit: i32, mark: string, file: [u8]): Result[(files.Ch
 
 // `answer` for a worker that reads pictures. A request with the file of
 // a picture is a prompt about that picture.
-pub function answer_seen(own h: Held, request: [u8], emit: (u8[]) => boolean, go: () => boolean): Held {
+pub function answer_seen(own h: Held, request: [u8], emit: (u8[]) => bool, go: () => bool): Held {
   let at = if (request.len() < HEAD) { request.len() } else { file_at(request) };
   if (at == request.len()) {
     // The cache of a picture is not for a prompt with no picture.
@@ -734,7 +734,7 @@ pub function answer_seen(own h: Held, request: [u8], emit: (u8[]) => boolean, go
 // True when `why` is the message of a `Failed` event for a prompt that has
 // more tokens than the context of the model. A shorter prompt can then
 // get an answer.
-pub function too_long(why: string): boolean {
+pub function too_long(why: string): bool {
   return why == decoder.ContextFull.message();
 }
 
@@ -767,7 +767,7 @@ pub function prompt_in(request: [u8]): Option[string] {
 
 // Sends `text` as an answer: one token for each word, and then the end at
 // a stop token. It stops after a token that `emit` refuses.
-function said(text: string, before: i32, emit: (u8[]) => boolean): void {
+function said(text: string, before: i32, emit: (u8[]) => bool): void {
   let words = text.split(" ");
   for i in 0..words.len() {
     let word = if (i == 0) { words[i] } else { " " + words[i] };
@@ -794,13 +794,13 @@ pub struct Session { service: worker.Service[Held], peak: i32, context: i32 }
 // Starts a worker that loads the checkpoint in the directory `dir`. The
 // call does not wait for the load.
 pub function start(dir: string): Session {
-  return Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())), peak: 0, context: 0 };
+  return Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 };
 }
 
 // Starts a worker that loads the checkpoint of a model that reads
 // pictures in the directory `dir`. The call does not wait for the load.
 pub function start_viewer(dir: string): Session {
-  return Session { service: worker.service((): Held => held_viewer(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer_seen(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())), peak: 0, context: 0 };
+  return Session { service: worker.service((): Held => held_viewer(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer_seen(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 };
 }
 
 // One answer of a scripted session: the worker writes `text` for a prompt
@@ -819,7 +819,7 @@ function line_for(lines: Line[], prompt: string): string {
 
 // The work of one request of a scripted session.
 function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Outbox): Held {
-  let emit = (part: u8[]): boolean => out.emit(part) && !out.cancelled();
+  let emit = (part: u8[]): bool => out.emit(part) && !out.cancelled();
   match (prompt_in(request)) {
     Some(prompt) => {
       if (number_at(request, 0) < 0) {
@@ -843,7 +843,7 @@ pub function scripted(lines: Line[]): Session {
 }
 
 // True from `ask` or `check` to the last event of its answer.
-pub function (s: Session) busy(): boolean {
+pub function (s: Session) busy(): bool {
   return s.service.busy();
 }
 

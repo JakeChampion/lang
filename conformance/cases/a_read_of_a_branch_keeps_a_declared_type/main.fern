@@ -6,7 +6,7 @@ function same[T](x: T): T {
   return x;
 }
 
-function yes(): boolean {
+function yes(): bool {
   return args().len() >= 0;
 }
 

@@ -188,7 +188,7 @@ func TestIntLiteralPastU64IsE047(t *testing.T) {
 		{`let b = ` + lit + ` + 1;`, lit, "i64", 32},
 		{`let a = ` + lit + ` as u64;`, lit, "u64", 32},
 		{`let a = ` + lit + `u64;`, lit, "u64", 32},
-		{`let b: boolean = ` + lit + ` > 1;`, lit, "i64", 41},
+		{`let b: bool = ` + lit + ` > 1;`, lit, "i64", 38},
 		{`let t = (` + lit + `, 1);`, lit, "i64", 33},
 		{`let xs = [` + lit + `];`, lit, "i64", 34},
 		{`let a: u64 = 0xFFFFFFFFFFFFFFFFFFFF;`, "0xFFFFFFFFFFFFFFFFFFFF", "u64", 37},
@@ -226,7 +226,7 @@ func TestWideIntLiteralLeftUnsettledIsE047(t *testing.T) {
 		{`let b = 9223372036854775808 + 1;`, 32, "i64"},
 		{`let t = (9223372036854775808, 1);`, 33, "i64"},
 		{`let xs = [18446744073709551615];`, 34, "i64"},
-		{`let b: boolean = 9223372036854775808 > 1;`, 41, "i64"},
+		{`let b: bool = 9223372036854775808 > 1;`, 38, "i64"},
 	}
 	for _, c := range rejected {
 		errs := checkErrors(t, "function main(): i32 { "+c.src+" return 0; }")

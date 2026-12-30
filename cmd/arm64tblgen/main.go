@@ -183,7 +183,7 @@ func genScalar() string {
 		lookup(&b, f.Base, "i64", rows)
 	}
 	b.WriteString(`
-function arm64_gas_known(mnem: string): boolean {
+function arm64_gas_known(mnem: string): bool {
     if (arm64_gas_family(mnem) >= 0) { return true; }
     if (arm64_across_entry(mnem) >= 0) { return true; }
     if (arm64_gas_vecgen_handles(mnem)) { return true; }

@@ -96,7 +96,7 @@ function trace(seed: u32, cases: i32): u32 {
     }
     let count = 1 + ((x >> 8u32) % most) as i32;
     x = next(x);
-    let same: boolean = (x >> 8u32) % 2u32 == 1u32;
+    let same: bool = (x >> 8u32) % 2u32 == 1u32;
     x = next(x);
     let base = ((x >> 8u32) % 400u32) as i32;
     let frames: u8[][] = [];

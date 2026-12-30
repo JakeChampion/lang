@@ -33,7 +33,7 @@ function boundaries(): test.TestOutcome {
   return test.pass();
 }
 
-function refused(key: [u8], data: [u8]): boolean {
+function refused(key: [u8], data: [u8]): bool {
   return match (stream.open_all(key, data)) { Ok(_) => false, Err(_) => true };
 }
 

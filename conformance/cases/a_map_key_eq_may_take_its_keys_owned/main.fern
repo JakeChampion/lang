@@ -4,7 +4,7 @@ import "core/map";
 struct Key { xs: i32[] }
 
 impl cmp.Eq for Key {
-  function (self: Key) eq(other: Key): boolean {
+  function (self: Key) eq(other: Key): bool {
     let both: Key[] = [self, other];
     return both[0].xs.len() == both[1].xs.len();
   }

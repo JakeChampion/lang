@@ -13,7 +13,7 @@ func TestSelfHostNestedEnumValueResult(t *testing.T) {
 	const library = `pub enum Wrap[E] { Problem(E), Empty }
 pub enum Outcome { Pass(i32), Fail(string) }
 pub enum Box[T] { Boxed(T), Vacant }
-pub function outcome(flag: boolean, message: string): Outcome {
+pub function outcome(flag: bool, message: string): Outcome {
   return if (flag) { Pass(7) } else { Fail(message + "-failure") };
 }
 `
@@ -26,7 +26,7 @@ function generic(value: Result[i32, lib.Wrap[string]]): lib.Outcome {
 function ordinary(value: Outer): lib.Outcome {
   return match (value) { Outer.Wrapped(Inner.Data(message)) => lib.outcome(message.len() > 0, message), _ => lib.outcome(false, "other") };
 }
-function early(value: Result[i32, lib.Wrap[string]], flag: boolean): lib.Outcome {
+function early(value: Result[i32, lib.Wrap[string]], flag: bool): lib.Outcome {
   return match (value) { Err(lib.Problem(message)) => { if (flag) { return lib.outcome(false, message); } lib.outcome(true, message) }, _ => lib.outcome(true, "other") };
 }
 function packed[T](value: Result[i32, lib.Wrap[T]], seed: T): lib.Box[T] {

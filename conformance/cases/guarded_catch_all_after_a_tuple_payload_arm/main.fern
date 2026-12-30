@@ -10,7 +10,7 @@ function make(n: i32): Option[(i32, i32)] {
   return Some((n, 5));
 }
 
-function value_form(o: Option[(i32, i32)], flag: boolean): string {
+function value_form(o: Option[(i32, i32)], flag: bool): string {
   return match (o) {
     Some((1, _)) => "one",
     _ when flag => "flag",
@@ -18,7 +18,7 @@ function value_form(o: Option[(i32, i32)], flag: boolean): string {
   };
 }
 
-function statement_form(o: Option[(i32, i32)], flag: boolean): string {
+function statement_form(o: Option[(i32, i32)], flag: bool): string {
   match (o) {
     Some((1, _)) => {
       return "one";
@@ -32,7 +32,7 @@ function statement_form(o: Option[(i32, i32)], flag: boolean): string {
   }
 }
 
-function guard_then_same_variant(n: i32, flag: boolean): string {
+function guard_then_same_variant(n: i32, flag: bool): string {
   return match (make(n)) {
     Some((1, _)) => "one",
     _ when flag => "flag",
@@ -41,7 +41,7 @@ function guard_then_same_variant(n: i32, flag: boolean): string {
   };
 }
 
-function user_enum(s: Sh, flag: boolean): string {
+function user_enum(s: Sh, flag: bool): string {
   let r = "";
   match (s) {
     Ln((1, x)) => {
@@ -66,7 +66,7 @@ function user_enum(s: Sh, flag: boolean): string {
   return r;
 }
 
-function guards_on_tuple_arms(o: Option[(i32, i32)], flag: boolean): string {
+function guards_on_tuple_arms(o: Option[(i32, i32)], flag: bool): string {
   return match (o) {
     Some((1, b)) when b > 7 => "big",
     None => "none",

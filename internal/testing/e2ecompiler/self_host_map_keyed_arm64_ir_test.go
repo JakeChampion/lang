@@ -29,7 +29,7 @@ function main(): i32 {
     m = m.insert(Name { first: "a" + "da", rank: 1 }, 99);                       // map_set overwrite
     if (m.len() != 2) { return 5; }
     if (m.get_or(Name { first: "ada", rank: 1 }, -1) != 99) { return 6; }
-    let gone: boolean = m.contains(Name { first: "a" + "da", rank: 1 });
+    let gone: bool = m.contains(Name { first: "a" + "da", rank: 1 });
     let m2 = m.remove(Name { first: "a" + "da", rank: 1 });             // map_delete
     if (!gone) { return 7; }
     if (m2.contains(Name { first: "ada", rank: 1 })) { return 8; }

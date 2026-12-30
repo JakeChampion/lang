@@ -19,16 +19,16 @@ import "std/string";
 
 struct Box { v: i32 }
 
-function yes(): boolean { return true; }
-function no(): boolean { return false; }
-function (b: Box) over_ten(): boolean { return b.v > 10; }
-function (b: Box) under_ten(): boolean { return b.v < 10; }
+function yes(): bool { return true; }
+function no(): bool { return false; }
+function (b: Box) over_ten(): bool { return b.v > 10; }
+function (b: Box) under_ten(): bool { return b.v < 10; }
 
 function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     let big: Box = Box { v: 42 };
     let small: Box = Box { v: 3 };
-    let flags: boolean[] = [true, false];
+    let flags: bool[] = [true, false];
 
 
     print("call_true=" + yes().to_string());

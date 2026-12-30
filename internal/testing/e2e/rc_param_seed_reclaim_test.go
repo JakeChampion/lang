@@ -26,21 +26,21 @@ function seed_alias(src: P): i32 {
 }
 
 // Escapes via return, on one path the seed survives.
-function seed_return(src: P, c: boolean): P {
+function seed_return(src: P, c: bool): P {
     let s: P = src;
     if (c) { s = P { a: 7, b: 7 }; }
     return s;
 }
 
 // Escapes into a container, on one path still holding the seed.
-function seed_into_container(src: P, c: boolean): i32 {
+function seed_into_container(src: P, c: bool): i32 {
     let s: P = src;
     if (c) { s = P { a: 5, b: 5 }; }
     let box: P[] = [s];
     return box[0].a + box[0].b;
 }
 
-function seed_cond(src: P, c: boolean): i32 {
+function seed_cond(src: P, c: bool): i32 {
     let s: P = src;
     if (c) { s = P { a: 3, b: 4 }; }
     return s.a * 10 + s.b;

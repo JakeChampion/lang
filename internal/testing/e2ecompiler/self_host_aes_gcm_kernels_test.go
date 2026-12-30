@@ -37,7 +37,7 @@ function pattern(n: i32, mul: i32, add: i32): u8[] {
   return out;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -190,7 +190,7 @@ function folded(iv: [u8], seq: u64): u8[] {
 
 // composed is GCM from the separate kernels: the data through CTR from J0 + 1
 // and the tag over the ciphertext, which is data itself when opening.
-function composed(rk: [u8], h: [u8], nonce: [u8], aad: [u8], data: [u8], seal: boolean): u8[] {
+function composed(rk: [u8], h: [u8], nonce: [u8], aad: [u8], data: [u8], seal: bool): u8[] {
   let out: u8[] = __aes_ctr32(rk, counter(nonce, 2 as u8), data);
   let y: u8[] = __ghash(h, __alloc_u8(16), aad);
   if (seal) {

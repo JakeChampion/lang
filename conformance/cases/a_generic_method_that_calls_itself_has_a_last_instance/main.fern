@@ -9,7 +9,7 @@ struct Box[T] {
   v: T,
 }
 
-function (s: S) pick[T](x: T, y: T, first: boolean): T {
+function (s: S) pick[T](x: T, y: T, first: bool): T {
   if (first) {
     return x;
   }

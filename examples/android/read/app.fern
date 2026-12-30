@@ -154,7 +154,7 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     access: (items: android.AccessItem[]): void => access.publish(ctx, items),
     say: (words: string): void => say(ctx, mouth, words),
     hush: (): void => hush(ctx, mouth),
-    night: (): boolean => android.night_mode(ctx),
+    night: (): bool => android.night_mode(ctx),
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): void => saved(ctx, text),
     finish: (): void => android.finish(ctx),

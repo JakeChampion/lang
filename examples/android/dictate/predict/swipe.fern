@@ -42,8 +42,8 @@ function placed(own found: Found, key: string, form: string, value: f32, most: i
 }
 
 // True for each letter whose key is near the point `p`.
-function near(centres: finger.Point[], p: finger.Point, key_w: f32): boolean[] {
-  let out: boolean[] = [];
+function near(centres: finger.Point[], p: finger.Point, key_w: f32): bool[] {
+  let out: bool[] = [];
   for c in centres {
     let dx = c.x - p.x;
     let dy = c.y - p.y;
@@ -95,7 +95,7 @@ pub function (b: Board) moved(l: language.Language, p: finger.Point): finger.Poi
 
 // What the network read of a path: how probable each key is, the keys near its
 // first point and near its last one, and the two forms of the slots.
-struct Reading { path: f32[], starts: boolean[], ends: boolean[], own: finger.Slots, plain: finger.Slots }
+struct Reading { path: f32[], starts: bool[], ends: bool[], own: finger.Slots, plain: finger.Slots }
 
 // `found` with the word `key`, when it costs less than the last of `most`
 // words. `path` is the result of finger.read. The finger can go to the key of

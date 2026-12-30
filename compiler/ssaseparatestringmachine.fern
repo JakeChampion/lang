@@ -5,7 +5,7 @@ import "./ssastringvalue" as value;
 import "./ssacapacitymachine" as capacity;
 import "./ssalargepushwidemachine" as large;
 
-function initial(r: value.Interval, register_entry: boolean, family: i32): machine.State {
+function initial(r: value.Interval, register_entry: bool, family: i32): machine.State {
   let regs: machine.Word[] = [];
   let i = 0;
   while (i < 16) {
@@ -246,7 +246,7 @@ function expected_scratch(s: machine.State, r: value.Interval): machine.Half[] {
   return machine.put(expected, 14, 64, machine.numeric(r, value.expected_small(r, false))).cells;
 }
 
-function final_registers(s: machine.State, r: value.Interval): boolean {
+function final_registers(s: machine.State, r: value.Interval): bool {
   for i in 0..16 {
     if (!machine.same_word(s.regs[i], expected_register(s, r, i))) {
       return false;
@@ -255,12 +255,12 @@ function final_registers(s: machine.State, r: value.Interval): boolean {
   return true;
 }
 
-function final_counts(s: machine.State, r: value.Interval): boolean {
+function final_counts(s: machine.State, r: value.Interval): bool {
   let called = s.family == 4 && r.low > 256 as i64;
   return s.zeros == 1 && s.links == 1 && s.slots == 1 && buffer_done(s, r) && called == s.call_return >= 0;
 }
 
-function expected_memory(s: machine.State, r: value.Interval, register_entry: boolean): machine.State {
+function expected_memory(s: machine.State, r: value.Interval, register_entry: bool): machine.State {
   let expected = initial(r, register_entry, s.family);
   expected = machine.put(expected, 0, 64, box_head(s, r));
   if (s.family == 4 && value.expected_class(r, false) != -2) {
@@ -270,7 +270,7 @@ function expected_memory(s: machine.State, r: value.Interval, register_entry: bo
   return machine.put(expected, 20, 64, machine.identity(6, -8));
 }
 
-function finished(s: machine.State, r: value.Interval, register_entry: boolean): boolean {
+function finished(s: machine.State, r: value.Interval, register_entry: bool): bool {
   if (!final_counts(s, r) || !final_registers(s, r)) {
     return false;
   }
@@ -305,12 +305,12 @@ function unguarded(s: machine.State, original: machine.State, r: value.Interval)
   return machine.State { ...s, regs: regs, flags: condition.unknown_flags(), ok: s.ok && s.zeros == 0 && s.links == 0 && s.slots == 0 && s.call_return == -1 && s.buffer_links == 0 && s.buffer_slots == 0 };
 }
 
-function path(p: isa.ArrayProgram, r: value.Interval, register_entry: boolean, family: i32): boolean {
+function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool, family: i32): bool {
   let ops = machine.Instructions { address: address, heap_store: heap_store, stack_step: stack_step, pointer_lea: pointer_lea, comparison: comparison, test: test, dependency_call: dependency_call, heap_operation: heap_operation };
   return machine.path(p, r, register_entry, initial(r, register_entry, family), unguarded, ops, finished);
 }
 
-pub function check(output: string): boolean {
+pub function check(output: string): bool {
   let p = isa.string_program(output);
   if (p.error != "" || p.register_entry < 0 || p.unguarded_entry < 0 || !capacity.check(output) || !large.check(output)) {
     return false;
@@ -329,11 +329,11 @@ pub function check(output: string): boolean {
   return true;
 }
 
-function both_entries(p: isa.ArrayProgram, r: value.Interval, family: i32): boolean {
+function both_entries(p: isa.ArrayProgram, r: value.Interval, family: i32): bool {
   return path(p, r, false, family) && path(p, r, true, family);
 }
 
-function positive_interval(p: isa.ArrayProgram, r: value.Interval): boolean {
+function positive_interval(p: isa.ArrayProgram, r: value.Interval): bool {
   if (r.low > 3 as i64 || r.high < 3 as i64) {
     return both_entries(p, r, 4);
   }
@@ -350,7 +350,7 @@ function family_length(r: value.Interval, family: i32): machine.Word {
   return if (family == 3) { machine.identity(14, 0) } else { machine.identity(5, 4) };
 }
 
-function shared_slot(r: value.Interval): boolean {
+function shared_slot(r: value.Interval): bool {
   return r.low == 3 as i64 && r.high == 3 as i64;
 }
 
@@ -366,7 +366,7 @@ function box_head(s: machine.State, r: value.Interval): machine.Word {
   return if (s.family == 4 && shared_slot(r)) { machine.identity(11, 0) } else { machine.identity(8, 0) };
 }
 
-function buffer_done(s: machine.State, r: value.Interval): boolean {
+function buffer_done(s: machine.State, r: value.Interval): bool {
   let recycled = if (s.family == 4 && value.expected_class(r, false) != -2) { 1 } else { 0 };
   return s.buffer_links == recycled && s.buffer_slots == recycled;
 }

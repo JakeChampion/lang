@@ -18,7 +18,7 @@ pub function same(): Difference {
   return Difference { line: 0, out_line: 0, msg: "" };
 }
 
-pub function (d: Difference) found(): boolean {
+pub function (d: Difference) found(): bool {
   return d.line > 0;
 }
 
@@ -58,7 +58,7 @@ function differs(line: i32, out_line: i32, msg: string): Difference {
 @derive(cmp.Eq)
 enum Class { Content, Separator, Brace, Comment, Fault }
 
-struct Item { line: i32, key: string, show: string, class: Class, trailing: boolean }
+struct Item { line: i32, key: string, show: string, class: Class, trailing: bool }
 
 pub function difference(src: string, out: string): Difference {
   let a = lexer.tokenize_full(src);
@@ -77,13 +77,10 @@ function quoted(text: string): string {
 
 function word_item(name: string, line: i32): Item {
   let class = Content;
-  let key = name;
   if (name == "return" || name == "void") {
     class = Separator;
-  } else if (name == "bool") {
-    key = "boolean";
   }
-  return Item { line: line, key: "w" + key, show: quoted(name), class: class, trailing: false };
+  return Item { line: line, key: "w" + name, show: quoted(name), class: class, trailing: false };
 }
 
 function punct_item(text: string, line: i32): Item {
@@ -152,11 +149,11 @@ function token_item(t: lexer.Token): Item {
   }
 }
 
-function before_comment(line: i32, col: i32, c: lexer.Comment): boolean {
+function before_comment(line: i32, col: i32, c: lexer.Comment): bool {
   return line < c.line || line == c.line && col < c.col;
 }
 
-function token_before(t: lexer.Token, c: lexer.Comment): boolean {
+function token_before(t: lexer.Token, c: lexer.Comment): bool {
   match (t) {
     lexer.TokIdent(x) => {
       return before_comment(x.line, x.col, c);
@@ -234,7 +231,7 @@ function without_shorthand(xs: Item[]): Item[] {
   return out;
 }
 
-function is_content(it: Item): boolean {
+function is_content(it: Item): bool {
   return it.class == Content || it.class == Fault;
 }
 
@@ -274,7 +271,7 @@ function before_modifiers(a: Item[], b: Item[]): Item[] {
   return out;
 }
 
-function has_comment_at(xs: Item[], before: i32[], key: string, at: i32): boolean {
+function has_comment_at(xs: Item[], before: i32[], key: string, at: i32): bool {
   for k in 0..xs.len() {
     if (xs[k].class == Comment && xs[k].key == key && before[k] == at) {
       return true;
@@ -283,7 +280,7 @@ function has_comment_at(xs: Item[], before: i32[], key: string, at: i32): boolea
   return false;
 }
 
-function is_modifier(key: string): boolean {
+function is_modifier(key: string): bool {
   return key == "wpub" || key == "wunsafe" || key == "wfip" || key == "wfbip" || key == "wasync";
 }
 
@@ -497,7 +494,7 @@ function gap_difference(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32
   return same();
 }
 
-function same_braces(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32): boolean {
+function same_braces(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32): bool {
   let i = next_of(a, a0, a1, Brace, Brace);
   let j = next_of(b, b0, b1, Brace, Brace);
   while (i < a1 && j < b1) {
@@ -540,7 +537,7 @@ function num(n: i32): string {
   return util.i32_to_string(n);
 }
 
-function flag(name: string, on: boolean): string {
+function flag(name: string, on: bool): string {
   if (on) {
     return " " + name;
   }
@@ -758,7 +755,7 @@ function expr_entry(e: ast.Expr, own out: Entry[]): Entry[] {
       return out.append(Entry { line: line, text: "string " + util.quoted(s.value) });
     },
     ast.ExprBool(b) => {
-      return out.append(Entry { line: line, text: "boolean" + flag("true", b.value) });
+      return out.append(Entry { line: line, text: "bool" + flag("true", b.value) });
     },
     ast.ExprBinary(b) => {
       return out.append(Entry { line: line, text: "binary " + b.op });

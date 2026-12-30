@@ -145,7 +145,7 @@ function style_round(): i32 {
   return 2;
 }
 
-struct Settings { mode: i32, units: u64, chunk_k: u64, style: i32, alpha: string, suffix_len: i32, start: string, have_start: boolean, add_suffix: string, sep: i32, elide: boolean, verbose: boolean, filter: boolean, command: string, sigpipe_default: boolean, prefix: string }
+struct Settings { mode: i32, units: u64, chunk_k: u64, style: i32, alpha: string, suffix_len: i32, start: string, have_start: bool, add_suffix: string, sep: i32, elide: bool, verbose: bool, filter: bool, command: string, sigpipe_default: bool, prefix: string }
 
 function alpha_alpha(): string {
   return "abcdefghijklmnopqrstuvwxyz";
@@ -174,7 +174,7 @@ function i64_max(): u64 {
   return 9223372036854775807 as u64;
 }
 
-function add_digit(s: Settings, digit: u64, restart: boolean): Settings {
+function add_digit(s: Settings, digit: u64, restart: bool): Settings {
   if (s.mode != mode_none() && s.mode != mode_digits()) {
     gnu.die_usage("cannot split in more than one way", 1);
   }
@@ -250,7 +250,7 @@ function suffix_length_operand(value: string): i32 {
   return r.0 as i32;
 }
 
-function start_operand(value: string, hex: boolean): string {
+function start_operand(value: string, hex: bool): string {
   let base = if (hex) { 16 } else { 10 };
   let first = 0;
   while (first < value.len() && value[first] as i32 == 48) {
@@ -323,7 +323,7 @@ function chunk_operand(value: string, s: Settings): Settings {
   return Settings { ...set_mode(s, mode_chunks()), units: n, chunk_k: k, style: style };
 }
 
-function chunk_count(value: string, blame: string, selector: boolean): u64 {
+function chunk_count(value: string, blame: string, selector: bool): u64 {
   let i = 0;
   while (i < value.len() && gnu.is_blank(value[i] as i32)) {
     i += 1;
@@ -350,9 +350,9 @@ function chunk_count(value: string, blame: string, selector: boolean): u64 {
   return n.max(0i64) as u64;
 }
 
-struct Suffix { alpha: string, idx: i32[], reserved: i32, auto: boolean, done: boolean }
+struct Suffix { alpha: string, idx: i32[], reserved: i32, auto: bool, done: bool }
 
-function suffix_new(alpha: string, width: i32, auto: boolean, start: string): Suffix {
+function suffix_new(alpha: string, width: i32, auto: bool, start: string): Suffix {
   if (start.len() > width) {
     gnu.die_usage("numerical suffix start value is too large for the suffix length", 1);
   }
@@ -437,9 +437,9 @@ function suffix_needed(n: u64, base: i32): i32 {
   return w;
 }
 
-struct Out { s: Settings, sfx: Suffix, w: io_buffered.BufWriter, open: boolean, name: string, so: io_buffered.BufWriter, to_stdout: boolean, pid: i32 }
+struct Out { s: Settings, sfx: Suffix, w: io_buffered.BufWriter, open: bool, name: string, so: io_buffered.BufWriter, to_stdout: bool, pid: i32 }
 
-function out_new(s: Settings, sfx: Suffix, to_stdout: boolean): Out {
+function out_new(s: Settings, sfx: Suffix, to_stdout: bool): Out {
   let so = gnu.out_with(65536);
   return Out { s: s, sfx: sfx, w: so, open: false, name: "", so: so, to_stdout: to_stdout, pid: 0 };
 }
@@ -507,7 +507,7 @@ function out_finish(own o: Out): void {
   gnu.finish(done.so);
 }
 
-struct Src { r: Reader, name: string, mem: u8[], pos: i32, eof: boolean }
+struct Src { r: Reader, name: string, mem: u8[], pos: i32, eof: bool }
 
 function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
   if (lo == 0 && hi == bytes.len()) {
@@ -827,7 +827,7 @@ function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
     }
     if (!eof && buf.len() as u64 < avail) {
       if (buf.len() > 0) {
-        let more: (u8[], Src, boolean) = extend_record(input, buf, avail, s.sep);
+        let more: (u8[], Src, bool) = extend_record(input, buf, avail, s.sep);
         buf = more.0;
         input = more.1;
         eof = more.2;
@@ -873,7 +873,7 @@ function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
   }
 }
 
-function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Src, boolean) {
+function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Src, bool) {
   let input = src;
   let h = buf_new(prefix.len());
   buf_push_bytes_range(h, prefix, 0, prefix.len());
@@ -1041,7 +1041,7 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
   let ws: Writer[] = [];
   let pids: i32[] = [];
   let names: string[] = [];
-  let live: boolean[] = [];
+  let live: bool[] = [];
   let i = 0 as u64;
   while (i < s.units) {
     let r: (string, Out) = out_name(out);
@@ -1233,7 +1233,7 @@ function piece_open(s: Settings, so: io_buffered.BufWriter, name: string): Piece
 
 function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Piece {
   let envp = with_file(environ(), name);
-  let shell: (string, boolean) = gnu.env_value(envp, "SHELL");
+  let shell: (string, bool) = gnu.env_value(envp, "SHELL");
   let prog = "/bin/sh";
   if (shell.1) {
     prog = shell.0;
@@ -1416,7 +1416,7 @@ function scan(argv: string[]): (Settings, string[]) {
   return (s, g.operands());
 }
 
-function suffix_shape(s: Settings): (i32, boolean) {
+function suffix_shape(s: Settings): (i32, bool) {
   let width = 2;
   let auto = true;
   if (s.suffix_len > 0) {
@@ -1473,7 +1473,7 @@ pub function main(): i32 {
     }
     s = Settings { ...s, mode: mode_lines() };
   }
-  let shape: (i32, boolean) = suffix_shape(s);
+  let shape: (i32, bool) = suffix_shape(s);
   if (operands.len() > 2) {
     gnu.die_usage("extra operand " + gnu.quote(operands[2]), 1);
   }

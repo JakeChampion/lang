@@ -73,7 +73,7 @@ function admit(data: tag_data.ParametricData): Result[void, EvalError] {
   return Ok(());
 }
 
-function finish(value: f64, cancelled: () => boolean): Result[f64, EvalError] {
+function finish(value: f64, cancelled: () => bool): Result[f64, EvalError] {
   if (!value.is_finite()) {
     return Err(EvalError.Numeric);
   }
@@ -83,7 +83,7 @@ function finish(value: f64, cancelled: () => boolean): Result[f64, EvalError] {
   return Ok(if (value < 0.0) { 0.0 } else if (value > 1.0) { 1.0 } else { value });
 }
 
-function power_identity(data: tag_data.ParametricData): boolean {
+function power_identity(data: tag_data.ParametricData): bool {
   let values = data.coefficients;
   if (values[0] != 65536) {
     return false;
@@ -97,7 +97,7 @@ function power_identity(data: tag_data.ParametricData): boolean {
   return match (data.function_type) { 1 => true, 2 => values[3] == 0, 3 => true, _ => values[5] == 0 };
 }
 
-pub function evaluate(data: tag_data.ParametricData, input: f64, cancelled: () => boolean): Result[f64, EvalError] {
+pub function evaluate(data: tag_data.ParametricData, input: f64, cancelled: () => bool): Result[f64, EvalError] {
   if (!input.is_finite() || input < 0.0 || input > 1.0) {
     return Err(EvalError.Input);
   }

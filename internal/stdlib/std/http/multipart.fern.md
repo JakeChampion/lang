@@ -55,11 +55,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<12 pub function open(req: HttpRequest, limits: Limits): Result[Reader, MultipartError]>>
 
-<<13 function __closing(r: Reader): boolean>>
+<<13 function __closing(r: Reader): bool>>
 
-<<14 pub function (r: Reader) read(n: i32): Result[(u8[], boolean, Reader), MultipartError]>>
+<<14 pub function (r: Reader) read(n: i32): Result[(u8[], bool, Reader), MultipartError]>>
 
-<<15 function __take(r: Reader, n: i32, limit: i32): Result[(u8[], boolean, Reader), MultipartError]>>
+<<15 function __take(r: Reader, n: i32, limit: i32): Result[(u8[], bool, Reader), MultipartError]>>
 
 <<16 pub function (r: Reader) content(): Result[(u8[], Reader), MultipartError]>>
 
@@ -239,7 +239,7 @@ function __status(e: MultipartError): i32 {
 <<11 pub struct Part>>=
 pub struct Part { name: string, filename: string, content_type: string, headers: HeaderMap }
 
-pub struct Reader { s: ByteStream, delim: u8[], carry: u8[], eof: boolean, limits: Limits, parts: i32, total: i32, part_total: i32, in_part: boolean, after_delim: boolean }
+pub struct Reader { s: ByteStream, delim: u8[], carry: u8[], eof: bool, limits: Limits, parts: i32, total: i32, part_total: i32, in_part: bool, after_delim: bool }
 
 pub enum Step {
   NextPart(Part, Reader),
@@ -284,11 +284,11 @@ pub function (r: Reader) next(): Result[Step, MultipartError] {
 }
 ```
 
-### `13 function __closing(r: Reader): boolean`
+### `13 function __closing(r: Reader): bool`
 
 ```fern
-<<13 function __closing(r: Reader): boolean>>=
-function __closing(r: Reader): boolean {
+<<13 function __closing(r: Reader): bool>>=
+function __closing(r: Reader): bool {
   return r.carry.len() >= 2 && r.carry[0] == 45 as u8 && r.carry[1] == 45 as u8;
 }
 
@@ -300,11 +300,11 @@ function __opened(part: Part, r: Reader): Result[Step, MultipartError] {
 }
 ```
 
-### `14 pub function (r: Reader) read(n: i32): Result[(u8[], boolean, Reader), MultipartError]`
+### `14 pub function (r: Reader) read(n: i32): Result[(u8[], bool, Reader), MultipartError]`
 
 ```fern
-<<14 pub function (r: Reader) read(n: i32): Result[(u8[], boolean, Reader), MultipartError]>>=
-pub function (r: Reader) read(n: i32): Result[(u8[], boolean, Reader), MultipartError] {
+<<14 pub function (r: Reader) read(n: i32): Result[(u8[], bool, Reader), MultipartError]>>=
+pub function (r: Reader) read(n: i32): Result[(u8[], bool, Reader), MultipartError] {
   let none: u8[] = [];
   if (!r.in_part || n <= 0) {
     return Ok((none, !r.in_part, r));
@@ -327,11 +327,11 @@ pub function (r: Reader) read(n: i32): Result[(u8[], boolean, Reader), Multipart
 }
 ```
 
-### `15 function __take(r: Reader, n: i32, limit: i32): Result[(u8[], boolean, Reader), MultipartError]`
+### `15 function __take(r: Reader, n: i32, limit: i32): Result[(u8[], bool, Reader), MultipartError]`
 
 ```fern
-<<15 function __take(r: Reader, n: i32, limit: i32): Result[(u8[], boolean, Reader), MultipartError]>>=
-function __take(r: Reader, n: i32, limit: i32): Result[(u8[], boolean, Reader), MultipartError] {
+<<15 function __take(r: Reader, n: i32, limit: i32): Result[(u8[], bool, Reader), MultipartError]>>=
+function __take(r: Reader, n: i32, limit: i32): Result[(u8[], bool, Reader), MultipartError] {
   let take = n;
   if (take > limit) {
     take = limit;

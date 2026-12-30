@@ -1,7 +1,7 @@
 
 function main(): i32 {
-    let t: boolean = true;
-    let f: boolean = false;
+    let t: bool = true;
+    let f: bool = false;
     if (t && !f && (t || f)) {
         return 42;
     }

@@ -478,7 +478,7 @@ pub function gradient_subtract(): string {
 // a loop to ITERATIONS that many times.
 pub function taps(source: string): i32 {
   let defined: string[] = [];
-  let live: boolean[] = [true];
+  let live: bool[] = [true];
   let iterations = 1;
   let in_loop = false;
   let n = 0;

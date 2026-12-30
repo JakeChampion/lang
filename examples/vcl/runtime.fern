@@ -28,7 +28,7 @@ pub function (h: Headers) get(name: string): value.Value {
   return VString(h.values[i]);
 }
 
-pub function (h: Headers) has(name: string): boolean {
+pub function (h: Headers) has(name: string): bool {
   return index_of(h, name).is_some();
 }
 
@@ -77,7 +77,7 @@ pub struct Txn {
   beresp_ttl: f64,
   beresp_grace: f64,
   beresp_keep: f64,
-  beresp_uncacheable: boolean,
+  beresp_uncacheable: bool,
   obj_ttl: f64,
   obj_hits: i64,
   hash_parts: string[],

@@ -28,7 +28,7 @@ function (t: string) apply(f: (string) => string): string {
   return f(t);
 }
 
-function (b: boolean) apply(f: (boolean) => boolean): boolean {
+function (b: bool) apply(f: (bool) => bool): bool {
   return f(b);
 }
 

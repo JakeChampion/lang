@@ -160,7 +160,7 @@ function pieces_result(req: HttpRequest): Result[string, multipart.MultipartErro
       r = r1;
       let done = false;
       while (!done) {
-        let piece: (u8[], boolean, multipart.Reader) = r.read(2)?;
+        let piece: (u8[], bool, multipart.Reader) = r.read(2)?;
         first += unsafe { string_from_bytes_unchecked(piece.0) };
         done = piece.1;
         r = piece.2;
@@ -174,7 +174,7 @@ function pieces_result(req: HttpRequest): Result[string, multipart.MultipartErro
   let second = "";
   match (r.next()?) {
     NextPart(part, r1) => {
-      let piece: (u8[], boolean, multipart.Reader) = r1.read(4)?;
+      let piece: (u8[], bool, multipart.Reader) = r1.read(4)?;
       second = unsafe { string_from_bytes_unchecked(piece.0) };
       r = piece.2;
       let rest: (u8[], multipart.Reader) = r.content()?;

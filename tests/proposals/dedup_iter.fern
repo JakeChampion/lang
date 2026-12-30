@@ -33,7 +33,7 @@ function dedup_all(xs: i32[]): i32[] {
   return out;
 }
 
-function is_sorted(xs: i32[]): boolean {
+function is_sorted(xs: i32[]): bool {
   let i = 1;
   while (i < xs.len()) {
     if (xs[i] < xs[i - 1]) {
@@ -44,7 +44,7 @@ function is_sorted(xs: i32[]): boolean {
   return true;
 }
 
-function eq(a: i32[], b: i32[]): boolean {
+function eq(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -58,7 +58,7 @@ function eq(a: i32[], b: i32[]): boolean {
   return true;
 }
 
-function has_repeat(xs: i32[]): boolean {
+function has_repeat(xs: i32[]): bool {
   let i = 0;
   while (i < xs.len()) {
     let j = i + 1;

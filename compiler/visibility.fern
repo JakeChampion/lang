@@ -35,11 +35,11 @@ function module_key(lm: flatten.LoadedModule): string {
 }
 
 // Public declarations take precedence over hidden variants with the same name.
-function declaration_visible(is_pub: boolean, is_package: boolean, with_package: boolean): boolean {
+function declaration_visible(is_pub: bool, is_package: bool, with_package: bool): bool {
   return is_pub || with_package && is_package;
 }
 
-function visible_enum_names(en: parser.EnumDecl, with_package: boolean, own names: string[]): string[] {
+function visible_enum_names(en: parser.EnumDecl, with_package: bool, own names: string[]): string[] {
   if (declaration_visible(en.is_pub, en.is_package, with_package)) {
     names = names.append(en.name);
     for name in en.variant_names {
@@ -49,7 +49,7 @@ function visible_enum_names(en: parser.EnumDecl, with_package: boolean, own name
   return names;
 }
 
-function visible_names(mod: parser.Module, with_package: boolean): util.NameIndex {
+function visible_names(mod: parser.Module, with_package: bool): util.NameIndex {
   let names: string[] = [];
   for f in mod.funcs {
     if (f.receiver_name.len() == 0 && declaration_visible(f.is_pub, f.is_package, with_package)) {
@@ -91,7 +91,7 @@ function reexported_variant_names(loaded: flatten.LoadedModule[], lm: flatten.Lo
   return out;
 }
 
-function private_top_function(f: ast.FuncDecl): boolean {
+function private_top_function(f: ast.FuncDecl): bool {
   return !f.is_pub && !f.is_package && f.receiver_name.len() == 0 && f.name.len() > 0;
 }
 
@@ -272,7 +272,7 @@ function reexported_variants(loaded: flatten.LoadedModule[], ident: string, name
   return [];
 }
 
-function member_name_after(a: string, b: string): boolean {
+function member_name_after(a: string, b: string): bool {
   return a > b;
 }
 
@@ -302,7 +302,7 @@ function shorter_len(a: string, b: string): i32 {
   return b.len();
 }
 
-function enum_exported(mod: parser.Module, name: string): boolean {
+function enum_exported(mod: parser.Module, name: string): bool {
   for en in mod.enums {
     if (en.name == name) {
       return en.is_pub;
@@ -311,11 +311,11 @@ function enum_exported(mod: parser.Module, name: string): boolean {
   return false;
 }
 
-function struct_exported(mod: parser.Module, sd: ast.StructDecl): boolean {
+function struct_exported(mod: parser.Module, sd: ast.StructDecl): bool {
   return sd.is_pub || sd.enum_owner.len() > 0 && enum_exported(mod, sd.enum_owner);
 }
 
-function member_candidates(mod: parser.Module, methods: boolean): string[] {
+function member_candidates(mod: parser.Module, methods: bool): string[] {
   let out: string[] = [];
   for f in mod.funcs {
     if (f.is_pub && f.receiver_name.len() > 0 == methods) {
@@ -417,7 +417,7 @@ function loaded_index(cx: VisCtx, qual: string): Option[i32] {
   return None;
 }
 
-function package_scope(cx: VisCtx, qual: string, name: string): (boolean, boolean) {
+function package_scope(cx: VisCtx, qual: string, name: string): (bool, bool) {
   let owner = owner_ident(cx.src, qual);
   if (owner.len() == 0 || !cx.pkg.has(owner + "." + name)) {
     return (false, false);
@@ -465,7 +465,7 @@ function module_diags(cx: VisCtx): util.Diag[] {
 
 // Only parser-generated FromJson bodies can call these stdlib helpers.
 // Source functions keep their positive source line, including manual impls.
-function derived_json_helper(cx: VisCtx, fd: ast.FuncDecl, r: astwalk.QualRef): boolean {
+function derived_json_helper(cx: VisCtx, fd: ast.FuncDecl, r: astwalk.QualRef): bool {
   if (fd.line != 0 || fd.col != 0 || fd.impl_trait != "FromJson" || fd.name != "from_json_value" || r.line != 0 || r.col != 0) {
     return false;
   }
@@ -559,7 +559,7 @@ function qual_type_parts(tn: string): (string, string) {
   return (q, slice_unchecked(rest, 0, cut).to_owned());
 }
 
-function declares_private_type(mod: parser.Module, name: string): boolean {
+function declares_private_type(mod: parser.Module, name: string): bool {
   for i in 0..mod.structs.len() {
     if (mod.structs[i].name == name) {
       let owner = mod.structs[i].enum_owner;
@@ -579,7 +579,7 @@ function declares_private_type(mod: parser.Module, name: string): boolean {
 
 // declares_trait_or_resource is true for a name that a type position can hold
 // and that is not a struct, an enum or an alias.
-function declares_trait_or_resource(mod: parser.Module, name: string): boolean {
+function declares_trait_or_resource(mod: parser.Module, name: string): bool {
   for td in mod.trait_decls {
     if (td.name == name) {
       return true;
@@ -593,7 +593,7 @@ function declares_trait_or_resource(mod: parser.Module, name: string): boolean {
   return false;
 }
 
-function declares_private_trait(mod: parser.Module, name: string): boolean {
+function declares_private_trait(mod: parser.Module, name: string): bool {
   for td in mod.trait_decls {
     if (td.name == name) {
       return !td.is_pub && !td.is_package;
@@ -602,7 +602,7 @@ function declares_private_trait(mod: parser.Module, name: string): boolean {
   return false;
 }
 
-function declares_variant(mod: parser.Module, name: string): boolean {
+function declares_variant(mod: parser.Module, name: string): bool {
   for en in mod.enums {
     if (util.has_str(en.variant_names, name)) {
       return true;
@@ -645,7 +645,7 @@ function private_diag(cx: VisCtx, mi: i32, name: string, kw: string, line: i32, 
 
 // check_type_member examines `q.base` where the source names a type. With
 // `missing`, a name that the module does not declare is an E087.
-function check_type_member(q: string, base: string, cx: VisCtx, line: i32, col: i32, missing: boolean, acc: util.Diag[]): util.Diag[] {
+function check_type_member(q: string, base: string, cx: VisCtx, line: i32, col: i32, missing: bool, acc: util.Diag[]): util.Diag[] {
   if (q.len() == 0 || base.len() == 0 || !util.has_str(cx.quals, q)) {
     return acc;
   }
@@ -671,7 +671,7 @@ function check_type_member(q: string, base: string, cx: VisCtx, line: i32, col: 
   return acc;
 }
 
-function type_name_byte(c: u8): boolean {
+function type_name_byte(c: u8): bool {
   return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_' || c == b'.';
 }
 
@@ -701,7 +701,7 @@ function check_written_type(tn: string, cx: VisCtx, line: i32, col: i32, acc: ut
 // `module.Enum.Variant` names the enum as a type. `module.Name` names a
 // struct or a variant, and only a struct literal refuses a name that the
 // module does not declare.
-function check_member_name(tn: string, cx: VisCtx, line: i32, col: i32, literal: boolean, acc: util.Diag[]): util.Diag[] {
+function check_member_name(tn: string, cx: VisCtx, line: i32, col: i32, literal: bool, acc: util.Diag[]): util.Diag[] {
   let (q, base) = qual_type_parts(tn);
   let end = q.len() + 1 + base.len();
   if (end < tn.len() && tn[end] == b'.') {
@@ -768,7 +768,7 @@ function type_diags(cx: VisCtx): util.Diag[] {
   return out;
 }
 
-function declares_const(mod: parser.Module, name: string): boolean {
+function declares_const(mod: parser.Module, name: string): bool {
   for f in mod.funcs {
     if (f.is_const && f.receiver_type.len() == 0 && f.name == name) {
       return true;
@@ -844,7 +844,7 @@ function stmt_type_diags(st: ast.Stmt, cx: VisCtx, own acc: util.Diag[]): util.D
   return astwalk.fold_stmt_nodes(st, acc, in_stmt, in_expr, astwalk.descend_all);
 }
 
-function public_value_name(mod: parser.Module, name: string): boolean {
+function public_value_name(mod: parser.Module, name: string): bool {
   for f in mod.funcs {
     if (f.is_pub && f.receiver_name.len() == 0 && f.name == name) {
       return true;
@@ -853,7 +853,7 @@ function public_value_name(mod: parser.Module, name: string): boolean {
   return false;
 }
 
-function public_aggregate_name(mod: parser.Module, name: string): boolean {
+function public_aggregate_name(mod: parser.Module, name: string): bool {
   for sd in mod.structs {
     if (sd.is_pub && sd.enum_owner.len() == 0 && sd.name == name) {
       return true;
@@ -862,7 +862,7 @@ function public_aggregate_name(mod: parser.Module, name: string): boolean {
   return false;
 }
 
-function public_enum_or_trait_name(mod: parser.Module, name: string): boolean {
+function public_enum_or_trait_name(mod: parser.Module, name: string): bool {
   for en in mod.enums {
     if (en.is_pub && en.name == name) {
       return true;
@@ -876,7 +876,7 @@ function public_enum_or_trait_name(mod: parser.Module, name: string): boolean {
   return false;
 }
 
-function public_declared_name(mod: parser.Module, name: string): boolean {
+function public_declared_name(mod: parser.Module, name: string): bool {
   return public_value_name(mod, name) || public_aggregate_name(mod, name) || public_enum_or_trait_name(mod, name);
 }
 

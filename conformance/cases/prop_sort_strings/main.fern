@@ -32,7 +32,7 @@ function count_of(xs: string[], target: string): i32 {
     return c;
 }
 
-function is_sorted_str(xs: string[]): boolean {
+function is_sorted_str(xs: string[]): bool {
     let i: i32 = 1;
     while (i < xs.len()) {
         if (xs[i - 1].cmp(xs[i]) > 0) { return false; }
@@ -41,7 +41,7 @@ function is_sorted_str(xs: string[]): boolean {
     return true;
 }
 
-function is_sorted_str_desc(xs: string[]): boolean {
+function is_sorted_str_desc(xs: string[]): bool {
     let i: i32 = 1;
     while (i < xs.len()) {
         if (xs[i - 1].cmp(xs[i]) < 0) { return false; }
@@ -50,7 +50,7 @@ function is_sorted_str_desc(xs: string[]): boolean {
     return true;
 }
 
-function is_sorted_str_ci(xs: string[]): boolean {
+function is_sorted_str_ci(xs: string[]): bool {
     let i: i32 = 1;
     while (i < xs.len()) {
         if (fold_order(xs[i - 1], xs[i]) > 0) { return false; }
@@ -59,7 +59,7 @@ function is_sorted_str_ci(xs: string[]): boolean {
     return true;
 }
 
-function permutation_of(a: string[], b: string[]): boolean {
+function permutation_of(a: string[], b: string[]): bool {
     if (a.len() != b.len()) { return false; }
     for x in a {
         if (count_of(a, x) != count_of(b, x)) { return false; }

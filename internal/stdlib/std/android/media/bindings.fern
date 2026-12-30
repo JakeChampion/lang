@@ -5,7 +5,7 @@ import "std/option";
 // A android.app.Activity.
 pub struct Activity { ref: usize }
 
-pub function (x: Activity) is_null(): boolean {
+pub function (x: Activity) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -69,7 +69,7 @@ pub function (c: ActivityClass) start_intent_sender_for_result(e: jni.Env, self:
 // A android.app.PendingIntent.
 pub struct PendingIntent { ref: usize }
 
-pub function (x: PendingIntent) is_null(): boolean {
+pub function (x: PendingIntent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -115,7 +115,7 @@ pub function (c: PendingIntentClass) get_intent_sender(e: jni.Env, self: Pending
 // A android.content.ContentResolver.
 pub struct ContentResolver { ref: usize }
 
-pub function (x: ContentResolver) is_null(): boolean {
+pub function (x: ContentResolver) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -216,7 +216,7 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
 // A android.content.ContentUris.
 pub struct ContentUris { ref: usize }
 
-pub function (x: ContentUris) is_null(): boolean {
+pub function (x: ContentUris) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -260,7 +260,7 @@ pub function (c: ContentUrisClass) with_appended_id(e: jni.Env, a0: Uri, a1: i64
 // A android.content.ContentValues.
 pub struct ContentValues { ref: usize }
 
-pub function (x: ContentValues) is_null(): boolean {
+pub function (x: ContentValues) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -323,7 +323,7 @@ pub function (c: ContentValuesClass) put(e: jni.Env, self: ContentValues, a0: st
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -365,7 +365,7 @@ pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): 
 // A android.content.Intent.
 pub struct Intent { ref: usize }
 
-pub function (x: Intent) is_null(): boolean {
+pub function (x: Intent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -470,7 +470,7 @@ pub function (c: IntentClass) set_type(e: jni.Env, self: Intent, a0: string): Re
 // A android.content.IntentSender.
 pub struct IntentSender { ref: usize }
 
-pub function (x: IntentSender) is_null(): boolean {
+pub function (x: IntentSender) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -504,7 +504,7 @@ pub function (c: IntentSenderClass) release(e: jni.Env): void {
 // A android.database.Cursor.
 pub struct Cursor { ref: usize }
 
-pub function (x: Cursor) is_null(): boolean {
+pub function (x: Cursor) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -558,7 +558,7 @@ pub function (c: CursorClass) get_long(e: jni.Env, self: Cursor, a0: i32): Resul
 }
 
 // android.database.Cursor.moveToFirst()Z
-pub function (c: CursorClass) move_to_first(e: jni.Env, self: Cursor): Result[boolean, jni.JavaError] {
+pub function (c: CursorClass) move_to_first(e: jni.Env, self: Cursor): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_move_to_first, args);
   jni.free_buffer(args);
@@ -569,7 +569,7 @@ pub function (c: CursorClass) move_to_first(e: jni.Env, self: Cursor): Result[bo
 // A android.net.Uri.
 pub struct Uri { ref: usize }
 
-pub function (x: Uri) is_null(): boolean {
+pub function (x: Uri) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -603,7 +603,7 @@ pub function (c: UriClass) release(e: jni.Env): void {
 // A android.os.Parcelable.
 pub struct Parcelable { ref: usize }
 
-pub function (x: Parcelable) is_null(): boolean {
+pub function (x: Parcelable) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -633,7 +633,7 @@ pub function (c: ParcelableClass) release(e: jni.Env): void {
 // A android.provider.MediaStore.
 pub struct MediaStore { ref: usize }
 
-pub function (x: MediaStore) is_null(): boolean {
+pub function (x: MediaStore) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -663,7 +663,7 @@ pub function (c: MediaStoreClass) release(e: jni.Env): void {
 }
 
 // False when the device does not have the member of `create_write_request`.
-pub function (c: MediaStoreClass) has_create_write_request(): boolean {
+pub function (c: MediaStoreClass) has_create_write_request(): bool {
   return c.id_create_write_request.is_some();
 }
 
@@ -684,7 +684,7 @@ pub function (c: MediaStoreClass) create_write_request(e: jni.Env, a0: ContentRe
 // A android.provider.MediaStore.Audio.Media.
 pub struct MediaStore_Audio_Media { ref: usize }
 
-pub function (x: MediaStore_Audio_Media) is_null(): boolean {
+pub function (x: MediaStore_Audio_Media) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -729,7 +729,7 @@ pub function (c: MediaStore_Audio_MediaClass) get_content_uri(e: jni.Env, a0: st
 // A android.provider.MediaStore.Downloads.
 pub struct MediaStore_Downloads { ref: usize }
 
-pub function (x: MediaStore_Downloads) is_null(): boolean {
+pub function (x: MediaStore_Downloads) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -774,7 +774,7 @@ pub function (c: MediaStore_DownloadsClass) get_content_uri(e: jni.Env, a0: stri
 // A android.provider.MediaStore.Files.
 pub struct MediaStore_Files { ref: usize }
 
-pub function (x: MediaStore_Files) is_null(): boolean {
+pub function (x: MediaStore_Files) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -819,7 +819,7 @@ pub function (c: MediaStore_FilesClass) get_content_uri(e: jni.Env, a0: string):
 // A android.provider.MediaStore.Images.Media.
 pub struct MediaStore_Images_Media { ref: usize }
 
-pub function (x: MediaStore_Images_Media) is_null(): boolean {
+pub function (x: MediaStore_Images_Media) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -864,7 +864,7 @@ pub function (c: MediaStore_Images_MediaClass) get_content_uri(e: jni.Env, a0: s
 // A android.provider.MediaStore.Video.Media.
 pub struct MediaStore_Video_Media { ref: usize }
 
-pub function (x: MediaStore_Video_Media) is_null(): boolean {
+pub function (x: MediaStore_Video_Media) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -909,7 +909,7 @@ pub function (c: MediaStore_Video_MediaClass) get_content_uri(e: jni.Env, a0: st
 // A java.io.OutputStream.
 pub struct OutputStream { ref: usize }
 
-pub function (x: OutputStream) is_null(): boolean {
+pub function (x: OutputStream) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -965,7 +965,7 @@ pub function (c: OutputStreamClass) write(e: jni.Env, self: OutputStream, a0: jn
 // A java.lang.CharSequence.
 pub struct CharSequence { ref: usize }
 
-pub function (x: CharSequence) is_null(): boolean {
+pub function (x: CharSequence) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -995,7 +995,7 @@ pub function (c: CharSequenceClass) release(e: jni.Env): void {
 // A java.util.Collections.
 pub struct Collections { ref: usize }
 
-pub function (x: Collections) is_null(): boolean {
+pub function (x: Collections) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1038,7 +1038,7 @@ pub function (c: CollectionsClass) singleton_list(e: jni.Env, a0: jni.Object): R
 // A java.util.Collection.
 pub struct Collection { ref: usize }
 
-pub function (x: Collection) is_null(): boolean {
+pub function (x: Collection) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1068,7 +1068,7 @@ pub function (c: CollectionClass) release(e: jni.Env): void {
 // A java.util.List.
 pub struct List { ref: usize }
 
-pub function (x: List) is_null(): boolean {
+pub function (x: List) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

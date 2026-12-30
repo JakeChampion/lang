@@ -6,7 +6,7 @@ function (b: Box[T]) or_value(d: T): T {
   return if (args().len() >= 0) { b.v } else { d };
 }
 
-function yes(): boolean {
+function yes(): bool {
   return args().len() >= 0;
 }
 

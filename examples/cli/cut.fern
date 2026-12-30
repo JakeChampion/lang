@@ -19,7 +19,7 @@ function parse_list(spec: string): (i32, i32)[] {
   return out;
 }
 
-function selected(pos: i32, ranges: (i32, i32)[]): boolean {
+function selected(pos: i32, ranges: (i32, i32)[]): bool {
   for r in ranges {
     let (lo, hi) = r;
     if (pos >= lo && (hi == 0 || pos <= hi)) {

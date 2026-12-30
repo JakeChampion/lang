@@ -22,7 +22,7 @@ import "std/audio/vorbisfile";
 
 pub enum ReadEvent { Pending, Output(vorbisfile.Event), Finished }
 
-pub opaque struct Input { codec: vorbisfile.Decoder, buffer: source.Buffer, drain: boolean, done: boolean }
+pub opaque struct Input { codec: vorbisfile.Decoder, buffer: source.Buffer, drain: bool, done: bool }
 
 pub function create(limits: vorbisfile.Limits, chunk_size: i32): Result[Input, source.ReadError] {
   let buffer = source.create(source.Limits { chunk_size: chunk_size, max_buffer_bytes: chunk_size })?;

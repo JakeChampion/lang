@@ -60,7 +60,7 @@ const SOURCE_BYTES_FLAG: string = "-source-bytes";
 // The interpreted program's argv[0]. The arguments after `--` follow it.
 const PROGRAM_NAME: string = "main";
 
-function report_diags(diags: util.Diag[], files: string[]): boolean {
+function report_diags(diags: util.Diag[], files: string[]): bool {
   for d in util.sorted_by(diags, util.diag_after) {
     let tag = "";
     if (d.code.len() > 0) {
@@ -75,7 +75,7 @@ function report_diags(diags: util.Diag[], files: string[]): boolean {
   return diags.len() > 0;
 }
 
-function check(merged: parser.Module, files: string[], target: string, target_given: boolean): i32 {
+function check(merged: parser.Module, files: string[], target: string, target_given: bool): i32 {
   if (report_diags(asmcore.parse_errors(merged), files)) {
     return 1;
   }
@@ -115,7 +115,7 @@ function interpret(merged: parser.Module, prog_args: string[]): i32 {
 }
 
 // source_bytes is ALL_OF_STDIN, BAD_BYTE_COUNT, or the length of the source.
-struct Argv { check: boolean, interp: boolean, lsp: boolean, target: string, target_given: boolean, form: string, source_bytes: i32, prog_args: string[] }
+struct Argv { check: bool, interp: bool, lsp: bool, target: string, target_given: bool, form: string, source_bytes: i32, prog_args: string[] }
 
 const ALL_OF_STDIN: i32 = -1;
 
@@ -148,7 +148,7 @@ function args_after(av: string[], at: i32): string[] {
   return rest;
 }
 
-function takes_value(flag: string): boolean {
+function takes_value(flag: string): bool {
   return flag == TARGET_FLAG || flag == EMIT_FLAG || flag == SOURCE_BYTES_FLAG;
 }
 
@@ -334,7 +334,6 @@ function emit(merged: parser.Module, files: string[], target: string, form: stri
   }
   merged = checked.typed;
   let errs = asmcore.check_call_arity(defaultargs.fill_module(merged));
-  errs = util.append_diags(errs, asmcore.check_map_new_chain(merged));
   errs = util.append_diags(errs, asmcore.check_undefined_calls(merged));
   if (report_diags(errs, files)) {
     return 1;

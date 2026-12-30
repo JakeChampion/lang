@@ -2,7 +2,7 @@
 
 Part of #11534 under #8171.
 
-The checker gives a call of a declared function its result type in `sig_call_type`. For a generic function, it first bound each type parameter from the arguments of the call. It used the bindings only when the declared result held a type parameter. A call of `has[T](xs: T[], x: T): boolean` thus typed each argument and matched it against its parameter, and then returned `boolean`.
+The checker gives a call of a declared function its result type in `sig_call_type`. For a generic function, it first bound each type parameter from the arguments of the call. It used the bindings only when the declared result held a type parameter. A call of `has[T](xs: T[], x: T): bool` thus typed each argument and matched it against its parameter, and then returned `bool`.
 
 `inferred_sig_ret` now finds the bindings itself, and only for a declared result that holds a type parameter. It needs no bindings from its caller, and `sig_call_type` no longer makes them. A call whose result comes from `ret_typevar_arg_type` makes none.
 
@@ -35,6 +35,6 @@ valgrind --tool=callgrind --callgrind-out-file=/dev/null ./cc -check compiler/ch
 
 The branch compiler reproduced its stage-2 binary at stage 3.
 
-The new conformance case `a_generic_call_with_a_concrete_result_takes_its_declared_type` calls generic functions that return `i32`, `string`, `boolean` and `i64`. The arguments are literals, lambdas, generic records, generic enum values and an empty array with a written type argument. The Go oracle, the self-host interpreter and the x86-64, ARM64 and WASI outputs agree on the case. It has a row of 0 in the leak census.
+The new conformance case `a_generic_call_with_a_concrete_result_takes_its_declared_type` calls generic functions that return `i32`, `string`, `bool` and `i64`. The arguments are literals, lambdas, generic records, generic enum values and an empty array with a written type argument. The Go oracle, the self-host interpreter and the x86-64, ARM64 and WASI outputs agree on the case. It has a row of 0 in the leak census.
 
 These tests passed: the checker code, code sequence, differential, bundle differential, variant scope differential and hint text suites, `TestSelfHostCheckerX86_64`, `TestSelfHostCheckerWasm` and `TestConformanceLeakCensusX86_64`.

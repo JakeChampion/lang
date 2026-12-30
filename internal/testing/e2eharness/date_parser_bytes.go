@@ -24,7 +24,7 @@ function main(): i32 {
   original = [];
   if (raw.result.ok || raw.tail.len() == 0 || !utf8.is_valid(raw.result.dbg)) { return 2; }
   let i: i32 = 0;
-  let found: boolean = false;
+  let found: bool = false;
   while (i < raw.tail.len()) {
     if (raw.tail[i] == 169 as u8) { found = true; }
     i = i + 1;

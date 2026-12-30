@@ -2,9 +2,9 @@ import "std/test";
 import "std/i32";
 import "std/string";
 
-struct Node { name: string, deps: string[], mtime: i32, exists: boolean }
+struct Node { name: string, deps: string[], mtime: i32, exists: bool }
 
-struct Plan { order: string[], rebuilt: string[], cyclic: boolean }
+struct Plan { order: string[], rebuilt: string[], cyclic: bool }
 
 function index_of(ns: Node[], name: string): i32 {
   let i = 0;
@@ -17,7 +17,7 @@ function index_of(ns: Node[], name: string): i32 {
   return -1;
 }
 
-function contains(xs: string[], v: string): boolean {
+function contains(xs: string[], v: string): bool {
   let i = 0;
   while (i < xs.len()) {
     if (xs[i] == v) {
@@ -28,7 +28,7 @@ function contains(xs: string[], v: string): boolean {
   return false;
 }
 
-function strings_equal(a: string[], b: string[]): boolean {
+function strings_equal(a: string[], b: string[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -42,7 +42,7 @@ function strings_equal(a: string[], b: string[]): boolean {
   return true;
 }
 
-function same_set(a: string[], b: string[]): boolean {
+function same_set(a: string[], b: string[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -109,7 +109,7 @@ function topo_order(ns: Node[]): Plan {
   return Plan { order: order, rebuilt: none, cyclic: false };
 }
 
-function dfs_cyclic_from(ns: Node[], at: i32, colour: i32[]): boolean {
+function dfs_cyclic_from(ns: Node[], at: i32, colour: i32[]): bool {
   if (colour[at] == 1) {
     return true;
   }
@@ -131,7 +131,7 @@ function dfs_cyclic_from(ns: Node[], at: i32, colour: i32[]): boolean {
   return false;
 }
 
-function dfs_cyclic(ns: Node[]): boolean {
+function dfs_cyclic(ns: Node[]): bool {
   let colour: i32[] = [];
   let i = 0;
   while (i < ns.len()) {
@@ -148,7 +148,7 @@ function dfs_cyclic(ns: Node[]): boolean {
   return false;
 }
 
-function initially_stale(ns: Node[], at: i32): boolean {
+function initially_stale(ns: Node[], at: i32): bool {
   if (!ns[at].exists) {
     return true;
   }
@@ -246,7 +246,7 @@ function build(ns: Node[]): Built {
   } };
 }
 
-function node(name: string, deps: string[], mtime: i32, exists: boolean): Node {
+function node(name: string, deps: string[], mtime: i32, exists: bool): Node {
   return Node { name: name, deps: deps, mtime: mtime, exists: exists };
 }
 

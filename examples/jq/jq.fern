@@ -21,35 +21,35 @@ import "./runtests";
 //   status of an option that ends the command line.
 struct Options {
   progname: string,
-  slurp: boolean,
-  raw_input: boolean,
-  null_input: boolean,
-  raw_output: boolean,
-  raw_output0: boolean,
-  join: boolean,
-  ascii: boolean,
-  color: boolean,
-  no_color: boolean,
-  sort: boolean,
+  slurp: bool,
+  raw_input: bool,
+  null_input: bool,
+  raw_output: bool,
+  raw_output0: bool,
+  join: bool,
+  ascii: bool,
+  color: bool,
+  no_color: bool,
+  sort: bool,
   indent: i32,
-  tab: boolean,
-  unbuffered: boolean,
-  seq: boolean,
-  stream: boolean,
-  stream_errors: boolean,
-  from_file: boolean,
-  exit_status: boolean,
+  tab: bool,
+  unbuffered: bool,
+  seq: bool,
+  stream: bool,
+  stream_errors: bool,
+  from_file: bool,
+  exit_status: bool,
   library: string[],
   names: string[],
   named: json.JsonValue[],
   positional: json.JsonValue[],
   program: string,
-  have_program: boolean,
+  have_program: bool,
   files: string[],
   fail: string,
   exit: i32,
   // `--run-tests` and the arguments after it.
-  run_tests: boolean,
+  run_tests: bool,
   test_args: string[],
 }
 
@@ -93,13 +93,13 @@ function new_options(progname: string): Options {
 }
 
 // jq reads an argument as an option when it is `--...` or `-` and a letter.
-function optish(a: string): boolean {
+function optish(a: string): bool {
   return a.len() > 1 && a[0] == b'-' && (a[1] == b'-' || a[1] >= b'a' && a[1] <= b'z' || a[1] >= b'A' && a[1] <= b'Z');
 }
 
 // Whether `a` is the long option `name`, or a group of short options that
 // holds `short`.
-function is_option(a: string, short: u8, name: string): boolean {
+function is_option(a: string, short: u8, name: string): bool {
   if (a.len() > 2 && a[1] == b'-') {
     return slice_unchecked(a, 2, a.len()).to_owned() == name;
   }
@@ -115,7 +115,7 @@ function is_option(a: string, short: u8, name: string): boolean {
 }
 
 // The help text of jq. The short form ends with a note on `--help`.
-function usage(progname: string, short: boolean): string {
+function usage(progname: string, short: bool): string {
   let head = "jq - commandline JSON processor [version " + VERSION + "]\n\nUsage:\t" + progname + " [options] <jq filter> [file...]\n\t" + progname + " [options] --args <jq filter> [strings...]\n\t" + progname + " [options] --jsonargs <jq filter> [JSON_TEXTS...]\n\n"
     + "jq is a tool for processing JSON inputs, applying the given filter to\nits JSON text inputs and producing the filter's results as JSON on\nstandard output.\n\n"
     + "The simplest filter is ., which copies jq's input to its output\nunmodified except for formatting. For more advanced filters see\nthe jq(1) manpage (\"man jq\") and/or https://jqlang.github.io/jq/.\n\n"
@@ -476,7 +476,7 @@ function flush(own st: eval.St): own eval.St {
 // - `code` is the exit status of a halt, or 5 after an error.
 // - `kind` is the kind of the last output: 0 for none, 1 for false or null,
 //   and 2 for each other value.
-struct Ran { st: eval.St, code: i32, halted: boolean }
+struct Ran { st: eval.St, code: i32, halted: bool }
 
 function apply(f: filter.Ast, v: json.JsonValue, e: eval.Env, k: (json.JsonValue, own eval.St) => own eval.St, own st: eval.St): Ran {
   let s = eval.evaluate(f, v, e, k, eval.St { ...st, last: 0 });

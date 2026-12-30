@@ -162,7 +162,7 @@ function sample_ready(output: usize, sel: usize, stream: usize, sample: usize, k
 
 // Waits until the wake descriptor has a byte and reads it. The result is
 // false when `millis` passed first.
-function wait(c: Capture, millis: i32): boolean {
+function wait(c: Capture, millis: i32): bool {
   unsafe {
     let fds = __alloc(8);
     __store_i32(fds, c.wake.r.fd);

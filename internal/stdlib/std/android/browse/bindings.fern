@@ -4,7 +4,7 @@ import "std/jni";
 // A android.service.media.MediaBrowserService.
 pub struct MediaBrowserService { ref: usize }
 
-pub function (x: MediaBrowserService) is_null(): boolean {
+pub function (x: MediaBrowserService) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -47,7 +47,7 @@ pub function (c: MediaBrowserServiceClass) set_session_token(e: jni.Env, self: M
 // A android.service.media.MediaBrowserService.BrowserRoot.
 pub struct MediaBrowserService_BrowserRoot { ref: usize }
 
-pub function (x: MediaBrowserService_BrowserRoot) is_null(): boolean {
+pub function (x: MediaBrowserService_BrowserRoot) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -93,7 +93,7 @@ pub function (c: MediaBrowserService_BrowserRootClass) new(e: jni.Env, a0: strin
 // A android.service.media.MediaBrowserService.Result.
 pub struct MediaBrowserService_Result { ref: usize }
 
-pub function (x: MediaBrowserService_Result) is_null(): boolean {
+pub function (x: MediaBrowserService_Result) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -147,7 +147,7 @@ pub function (c: MediaBrowserService_ResultClass) send_result(e: jni.Env, self: 
 // A android.media.session.MediaSession.Token.
 pub struct MediaSession_Token { ref: usize }
 
-pub function (x: MediaSession_Token) is_null(): boolean {
+pub function (x: MediaSession_Token) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -177,7 +177,7 @@ pub function (c: MediaSession_TokenClass) release(e: jni.Env): void {
 // A android.media.browse.MediaBrowser.MediaItem.
 pub struct MediaBrowser_MediaItem { ref: usize }
 
-pub function (x: MediaBrowser_MediaItem) is_null(): boolean {
+pub function (x: MediaBrowser_MediaItem) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -221,7 +221,7 @@ pub function (c: MediaBrowser_MediaItemClass) new(e: jni.Env, a0: MediaDescripti
 // A android.media.MediaDescription.
 pub struct MediaDescription { ref: usize }
 
-pub function (x: MediaDescription) is_null(): boolean {
+pub function (x: MediaDescription) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -251,7 +251,7 @@ pub function (c: MediaDescriptionClass) release(e: jni.Env): void {
 // A android.media.MediaDescription.Builder.
 pub struct MediaDescription_Builder { ref: usize }
 
-pub function (x: MediaDescription_Builder) is_null(): boolean {
+pub function (x: MediaDescription_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -342,7 +342,7 @@ pub function (c: MediaDescription_BuilderClass) set_title(e: jni.Env, self: Medi
 // A java.util.ArrayList.
 pub struct ArrayList { ref: usize }
 
-pub function (x: ArrayList) is_null(): boolean {
+pub function (x: ArrayList) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -384,7 +384,7 @@ pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaErro
 }
 
 // java.util.ArrayList.add(Ljava/lang/Object;)Z
-pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[boolean, jni.JavaError] {
+pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_add, args);

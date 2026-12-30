@@ -27,15 +27,15 @@ function log2_milli(n: i32): i32 {
   return (e as i64 * 1000 + frac * 1000 / 1048576) as i32;
 }
 
-function is_lower(b: i32): boolean {
+function is_lower(b: i32): bool {
   return b >= 97 && b <= 122;
 }
 
-function is_upper(b: i32): boolean {
+function is_upper(b: i32): bool {
   return b >= 65 && b <= 90;
 }
 
-function is_digit(b: i32): boolean {
+function is_digit(b: i32): bool {
   return b >= 48 && b <= 57;
 }
 

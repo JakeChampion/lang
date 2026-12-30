@@ -61,7 +61,7 @@ import "std/video/frame";
 import "std/video/playback_clock";
 import "std/android/audio";
 
-pub struct Player { reader: extractor.Extractor, decoder: video.Decoder, decoder_live: boolean, format: video.CodecFormat, info: capabilities.CodecInfo, request: capabilities.Request, policy: capabilities.Policy, limits: frame.Limits, window: usize, clock: Option[playback_clock.Clock], pending: Option[video.OutputBuffer], paused: boolean, input_eos: boolean, output_eos: boolean, failed: boolean, config_next: i32, target_us: i64, last_input_us: i64, last_frame_us: i64, recovery_us: i64, fallback_used: boolean, scheduled_frames: i64, dropped_frames: i64 }
+pub struct Player { reader: extractor.Extractor, decoder: video.Decoder, decoder_live: bool, format: video.CodecFormat, info: capabilities.CodecInfo, request: capabilities.Request, policy: capabilities.Policy, limits: frame.Limits, window: usize, clock: Option[playback_clock.Clock], pending: Option[video.OutputBuffer], paused: bool, input_eos: bool, output_eos: bool, failed: bool, config_next: i32, target_us: i64, last_input_us: i64, last_frame_us: i64, recovery_us: i64, fallback_used: bool, scheduled_frames: i64, dropped_frames: i64 }
 
 pub enum Event { Idle, FrameScheduled(i64), FrameDropped(i64), FormatChanged(video.OutputFormat), Recovered(capabilities.CodecInfo), End, Failure(frame.VideoError) }
 
@@ -265,7 +265,7 @@ function failure(own player: Player, error: frame.VideoError): Tick {
   return Tick { player: Player { ...player, failed: true }, event: Failure(error) };
 }
 
-function release(own player: Player, buffer: video.OutputBuffer, render: boolean, deadline: i64): Tick {
+function release(own player: Player, buffer: video.OutputBuffer, render: bool, deadline: i64): Tick {
   let result = if (render) { player.decoder.release_at(buffer, deadline) } else { player.decoder.release(buffer, false) };
   match (result) {
     Err(e) => {

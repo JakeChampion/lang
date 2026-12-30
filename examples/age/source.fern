@@ -29,7 +29,7 @@ pub function (f: Fail) message(): string {
   };
 }
 
-pub function (f: Fail) is_eof(): boolean {
+pub function (f: Fail) is_eof(): bool {
   return match (f) {
     Eof => true,
     _ => false,
@@ -37,7 +37,7 @@ pub function (f: Fail) is_eof(): boolean {
 }
 
 // The input ends, after all of its bytes or in the middle of a read.
-pub function (f: Fail) is_end(): boolean {
+pub function (f: Fail) is_end(): bool {
   return match (f) {
     Eof | Short => true,
     _ => false,
@@ -47,7 +47,7 @@ pub function (f: Fail) is_end(): boolean {
 // The bytes of a file. With no reader, the bytes in buf are all there is.
 // read counts the bytes of the reads from the file. With tee, each read also
 // goes to the standard error, as Go's io.TeeReader copies it.
-pub struct Raw { r: Option[Reader], name: string, buf: u8[], pos: i32, fail: Option[Fail], read: i64, tee: boolean }
+pub struct Raw { r: Option[Reader], name: string, buf: u8[], pos: i32, fail: Option[Fail], read: i64, tee: bool }
 
 pub function open_raw(r: Reader, name: string): Raw {
   return Raw { r: Some(r), name: name, buf: [], pos: 0, fail: None, read: 0i64, tee: false };
@@ -145,7 +145,7 @@ function raw_take(own s: Raw, n: i32): (Raw, u8[], Option[Fail]) {
 }
 
 // The input as age reads it. When armored, buf holds the decoded bytes.
-pub struct Src { raw: Raw, armored: boolean, started: boolean, buf: u8[], pos: i32, fail: Option[Fail] }
+pub struct Src { raw: Raw, armored: bool, started: bool, buf: u8[], pos: i32, fail: Option[Fail] }
 
 // A plain input takes the bytes that a peek left in raw.
 pub function plain(raw: Raw): Src {
@@ -178,7 +178,7 @@ pub function start(own raw: Raw): Src {
 pub const PEEK: i32 = 1058;
 
 // True when the first PEEK bytes of a file, after white space, start with p.
-pub function after_space(head: [u8], p: string): boolean {
+pub function after_space(head: [u8], p: string): bool {
   let n = if (head.len() < PEEK) { head.len() } else { PEEK };
   let at = 0;
   while (at < n && text.blank(head[at:at + 1])) {
@@ -391,7 +391,7 @@ pub function peek(own s: Src, n: i32): (Src, Option[Fail]) {
   return (s, None);
 }
 
-pub function next_is(s: Src, p: string): boolean {
+pub function next_is(s: Src, p: string): bool {
   return avail(s) >= p.len() && text.has_prefix(s.buf[s.pos:s.buf.len()], p);
 }
 

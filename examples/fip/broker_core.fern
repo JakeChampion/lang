@@ -125,7 +125,7 @@ pub fip function cancel(own b: Broker): Broker {
   return Broker { ...b, free_count: b.free_count + 1, producer_slot: -1, status: 0, result_slot: slot };
 }
 
-pub fip function queues_fit(b: Broker, topic: i32): boolean {
+pub fip function queues_fit(b: Broker, topic: i32): bool {
   let s = 0;
   while (s < b.subscribers) {
     if (s % b.topics == topic && b.lengths[s] == b.queue_capacity) {

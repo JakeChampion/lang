@@ -20,16 +20,16 @@
 
 import "std/json";
 
-struct Cfg { on: boolean, n: i32 }
-enum Verdict { Yes(boolean), No }
+struct Cfg { on: bool, n: i32 }
+enum Verdict { Yes(bool), No }
 
 
 
-function show(b: boolean): string { return b.to_json(); }
+function show(b: bool): string { return b.to_json(); }
 
 function main(): i32 {
 
-    let ok: boolean = true;
+    let ok: bool = true;
     if (ok.to_json() != "true") { return 1; }
     let inferred = false;
     if (inferred.to_json() != "false") { return 2; }
@@ -57,7 +57,7 @@ function main(): i32 {
 
 
 
-    let bs: boolean[] = [true, false];
+    let bs: bool[] = [true, false];
     let seen: string = "";
     for b in bs { seen = seen + b.to_json() + ","; }
     if (seen != "true,false,") { return 10; }

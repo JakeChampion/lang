@@ -57,8 +57,8 @@ func TestFoldComparisonOperators(t *testing.T) {
 		c := c
 		t.Run(c.op, func(t *testing.T) {
 			src := "const A: i32 = " + itoa(c.l) + ";\n" +
-				"const R: boolean = A " + c.op + " " + itoa(c.r) + ";\n" +
-				"function main(): boolean { return R; }"
+				"const R: bool = A " + c.op + " " + itoa(c.r) + ";\n" +
+				"function main(): bool { return R; }"
 			prog := fold(t, src)
 			lit, ok := returnLit(t, prog).(*ast.BoolLit)
 			if !ok {
@@ -73,8 +73,8 @@ func TestFoldComparisonOperators(t *testing.T) {
 
 func TestFoldComparisonFloat(t *testing.T) {
 	prog := fold(t, `const X: f32 = 1.5;
-const Y: boolean = X == 1.5;
-function main(): boolean { return Y; }`)
+const Y: bool = X == 1.5;
+function main(): bool { return Y; }`)
 	lit, ok := returnLit(t, prog).(*ast.BoolLit)
 	if !ok {
 		t.Fatalf("return should be BoolLit, got %T", returnLit(t, prog))
@@ -86,9 +86,9 @@ function main(): boolean { return Y; }`)
 
 func TestFoldComparisonString(t *testing.T) {
 	prog := fold(t, `const A: string = "a";
-const EQ: boolean = A == "a";
-const NE: boolean = A != "b";
-function main(): boolean { return EQ; }`)
+const EQ: bool = A == "a";
+const NE: bool = A != "b";
+function main(): bool { return EQ; }`)
 	lit, ok := returnLit(t, prog).(*ast.BoolLit)
 	if !ok {
 		t.Fatalf("return should be BoolLit, got %T", returnLit(t, prog))
@@ -155,12 +155,12 @@ function main(): i32 {
 
 func TestIllTypedConstIsTheCheckersError(t *testing.T) {
 	for src, want := range map[string]string{
-		`const X: i32 = 1 - true;`:     `type error at 1:18: operator "-" requires an integer type, got boolean`,
+		`const X: i32 = 1 - true;`:     `type error at 1:18: operator "-" requires an integer type, got bool`,
 		`const X: string = 1;`:         `type error at 1:1: const X: expected string, got i32`,
 		`const X: f32 = 1 + 1.5;`:      `type error at 1:18: operator "+" requires float, got i32`,
-		`const X: i32 = true + 1;`:     `type error at 1:21: operator "+" requires an integer type, got boolean`,
+		`const X: i32 = true + 1;`:     `type error at 1:21: operator "+" requires an integer type, got bool`,
 		`const S: string = "a" - "b";`: `type error at 1:23: operator "-" requires an integer type, got string`,
-		"const A: i32 = 1 + true;\nconst B: i32 = A + 1;\nfunction main(): i32 { return A + B; }": `type error at 1:18: operator "+" requires an integer type, got boolean`,
+		"const A: i32 = 1 + true;\nconst B: i32 = A + 1;\nfunction main(): i32 { return A + B; }": `type error at 1:18: operator "+" requires an integer type, got bool`,
 	} {
 		if got := foldErr(t, src); got != want {
 			t.Errorf("%s\n  error %q, want %q", src, got, want)

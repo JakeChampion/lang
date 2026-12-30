@@ -36,7 +36,7 @@ function (s: Sink) name(): string {
 @noinline function code(s: Sink): i32 {
     return title(s).len() * 100 + s.name().len();
 }
-@noinline function failed(s: Sink): boolean {
+@noinline function failed(s: Sink): bool {
     return title(s) == s.name();
 }
 function print_int(n: i32): i32 {

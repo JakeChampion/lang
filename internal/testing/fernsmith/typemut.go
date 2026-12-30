@@ -13,7 +13,7 @@ type TypeMutant struct {
 	Src    string
 }
 
-var typeMutantRepls = []string{"i32", "i64", "u8", "boolean", "string", "i32[]", "Option[i32]"}
+var typeMutantRepls = []string{"i32", "i64", "u8", "bool", "string", "i32[]", "Option[i32]"}
 
 var (
 	letAnnotation = regexp.MustCompile(`let [A-Za-z_][A-Za-z0-9_]*: `)

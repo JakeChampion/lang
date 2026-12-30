@@ -47,7 +47,7 @@ if (small(a) + 1.0 == a && large(b) + 1.0 > b) { return 7; } return 99; }`},
 function (a: f64) next(): f64 { return a + 1.0; }
 function main(): i32 { let a: f32 = 16777216.0; let b: f64 = 16777216.0;
 if (a.next() == a && b.next() > b) { return 7; } return 99; }`},
-		{"if-join", `function pick(c: boolean, a: f32): f32 { return if (c) { 0.5 } else { a }; }
+		{"if-join", `function pick(c: bool, a: f32): f32 { return if (c) { 0.5 } else { a }; }
 function main(): i32 { let a: f32 = 16777216.0;
 if (pick(false, a) + 1.0 != a) { return 91; }
 if (pick(true, a) != 0.5) { return 92; } return 7; }`},

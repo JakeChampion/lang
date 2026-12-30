@@ -29,13 +29,13 @@ const BINS: i32 = 11;
 const INTERVAL: f64 = 0.01;
 
 // `body` is the length of the body after the transfer coding is removed.
-pub struct Reply { status: i32, len: i32, keep_alive: boolean, body: i64, location: string }
+pub struct Reply { status: i32, len: i32, keep_alive: bool, body: i64, location: string }
 
 pub enum Framed { Done(Reply), Partial, Bad(string) }
 
 // Frames the response at the start of `buf`. `eof` says that the peer closed
 // the connection after these bytes.
-pub function frame(buf: u8[], method: string, eof: boolean): Framed {
+pub function frame(buf: u8[], method: string, eof: bool): Framed {
   let limits = http.HttpLimits { ...http.limits(), body: 1 << 30 };
   match (http.parse_response_framed(buf, method, eof, limits)) {
     http.Complete(f) => {
@@ -140,10 +140,10 @@ pub struct Tally {
   dialup: Stat,
   lookup: Stat,
   ends: i64[],
-  split: boolean,
+  split: bool,
   ok: histogram.Histogram,
   not_ok: histogram.Histogram,
-  keep: boolean,
+  keep: bool,
   records: i64[],
   urls: string[],
 }
@@ -152,7 +152,7 @@ pub function tally(): Tally {
   return tally_for(false, false);
 }
 
-pub function tally_for(split: boolean, keep: boolean): Tally {
+pub function tally_for(split: bool, keep: bool): Tally {
   let statuses: i64[] = [];
   for _ in 0..1000 {
     statuses = statuses.append(0);
@@ -294,7 +294,7 @@ pub function (t: Tally) summary(elapsed_ns: i64, unit_name: string): string {
 
 // The colors of the summary of oha on a terminal, or none when `on` is
 // false.
-pub struct Style { on: boolean }
+pub struct Style { on: bool }
 
 const GREEN: string = "10";
 
@@ -600,7 +600,7 @@ function seconds(ns: i64): json.JsonValue {
 }
 
 // A time in seconds, or null when `none` is true.
-function maybe_seconds(ns: i64, none: boolean): json.JsonValue {
+function maybe_seconds(ns: i64, none: bool): json.JsonValue {
   if (none) {
     return json.JNull;
   }

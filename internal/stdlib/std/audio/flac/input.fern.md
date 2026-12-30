@@ -51,7 +51,7 @@ pub struct Input {
   stage: Stage,
   header: Option[flac.Header],
   info: Option[Info],
-  last_metadata: boolean,
+  last_metadata: bool,
   remaining: i32,
   offset: i64,
   metadata_bytes: i64,
@@ -60,11 +60,11 @@ pub struct Input {
   needed: i32,
   position: i64,
   encoded_frames: i64,
-  variable: boolean,
+  variable: bool,
   block_size: i32,
   previous: i32,
   hash: crypto.Md5,
-  check_md5: boolean,
+  check_md5: bool,
 }
 
 pub function default_limits(): Limits {
@@ -94,7 +94,7 @@ function pending(own state: Input): Result[(Input, ReadEvent), source.ReadError]
   return Ok((state, Pending));
 }
 
-function ensure(own state: Input, count: i32, read: (i32) => Result[u8[], IoError]): Result[(Input, boolean), source.ReadError] {
+function ensure(own state: Input, count: i32, read: (i32) => Result[u8[], IoError]): Result[(Input, bool), source.ReadError] {
   let (buffer, ready) = state.buffer.ensure(count, read)?;
   if (!ready && buffer.eof) {
     return Err(audio_error(pcm.Truncated));
@@ -102,7 +102,7 @@ function ensure(own state: Input, count: i32, read: (i32) => Result[u8[], IoErro
   return Ok((Input { ...state, buffer: buffer }, ready));
 }
 
-function supplied(digest: [u8]): boolean {
+function supplied(digest: [u8]): bool {
   for byte in digest {
     if (byte != 0u8) {
       return true;
@@ -218,7 +218,7 @@ function retry(own state: Input, e: pcm.AudioError): Result[(Input, ReadEvent), 
   return pending(Input { ...state, needed: needed, stage: ReadFrame });
 }
 
-function follows(state: Input, frame: flac.Frame): boolean {
+function follows(state: Input, frame: flac.Frame): bool {
   if (state.encoded_frames == 0i64) {
     return frame.number == 0u64;
   }

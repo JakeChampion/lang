@@ -5,7 +5,7 @@ import "testing"
 const stringEqualityLengthsProg = `
 import "std/string";
 
-function ref_eq(a: string, b: string): boolean {
+function ref_eq(a: string, b: string): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
     while (i < a.len()) {

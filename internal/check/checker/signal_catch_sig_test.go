@@ -17,7 +17,7 @@ func TestSignalCatchSignatures(t *testing.T) {
 		{"catch answers an i32", `import "std/signal";
 function main(): i32 { let r: i32 = signal.catch(10); return r; }`, ""},
 		{"catch is not a boolean", `import "std/signal";
-function main(): i32 { if (signal.catch(10)) { return 1; } return 0; }`, "boolean"},
+function main(): i32 { if (signal.catch(10)) { return 1; } return 0; }`, "bool"},
 		{"catch takes one signal", `import "std/signal";
 function main(): i32 { return signal.catch(); }`, "argument"},
 		{"catch takes a number", `import "std/signal";
@@ -25,13 +25,13 @@ function main(): i32 { return signal.catch("USR1"); }`, "string"},
 		{"taken answers a boolean", `import "std/signal";
 function main(): i32 { if (signal.taken(10)) { return 1; } return 0; }`, ""},
 		{"taken is not an i32", `import "std/signal";
-function main(): i32 { let n: i32 = signal.taken(10); return n; }`, "boolean"},
+function main(): i32 { let n: i32 = signal.taken(10); return n; }`, "bool"},
 		{"taken takes one signal", `import "std/signal";
 function main(): i32 { if (signal.taken(10, 12)) { return 1; } return 0; }`, "argument"},
 		{"interrupting catch answers an i32", `import "std/signal";
 function main(): i32 { let r: i32 = signal.catch_interrupting(2); return r; }`, ""},
 		{"interrupting catch is not a boolean", `import "std/signal";
-function main(): i32 { if (signal.catch_interrupting(2)) { return 1; } return 0; }`, "boolean"},
+function main(): i32 { if (signal.catch_interrupting(2)) { return 1; } return 0; }`, "bool"},
 		{"interrupting catch takes one signal", `import "std/signal";
 function main(): i32 { return signal.catch_interrupting(2, 15); }`, "argument"},
 		{"interrupting catch takes a number", `import "std/signal";
@@ -39,7 +39,7 @@ function main(): i32 { return signal.catch_interrupting("INT"); }`, "string"},
 		{"raise answers an i32", `import "std/signal";
 function main(): i32 { let r: i32 = signal.raise(15); return r; }`, ""},
 		{"raise is not a boolean", `import "std/signal";
-function main(): i32 { if (signal.raise(15)) { return 1; } return 0; }`, "boolean"},
+function main(): i32 { if (signal.raise(15)) { return 1; } return 0; }`, "bool"},
 		{"raise takes one signal", `import "std/signal";
 function main(): i32 { return signal.raise(); }`, "argument"},
 		{"raise takes a number", `import "std/signal";

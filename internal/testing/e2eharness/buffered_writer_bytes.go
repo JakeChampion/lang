@@ -101,7 +101,7 @@ function run(): Result[i32, IoError] {
   return Ok(0);
 }
 
-function first_or_ok(r: Result[io.BufWriter, IoError]): boolean {
+function first_or_ok(r: Result[io.BufWriter, IoError]): bool {
   match (r) {
     Ok(_) => { return true; },
     Err(Other(path, message, _)) => { return path == "first" && message == "failure"; },

@@ -11,7 +11,7 @@ function main(): i32 {
     m = m.insert("a", 1);
     m = m.insert("b", 2);
     m = m.insert("c", 3);
-    let r_had: boolean = m.contains("b");
+    let r_had: bool = m.contains("b");
     let r: Map[string, i32] = m.remove("b");
     if (!r_had) { return 80; }
     let n: Map[string, i32] = r;
@@ -25,7 +25,7 @@ function main(): i32 {
     m = m.insert(10, 1);
     m = m.insert(20, 2);
     m = m.insert(30, 3);
-    let r_had: boolean = m.contains(20);
+    let r_had: bool = m.contains(20);
     let r: Map[i32, i32] = m.remove(20);
     if (!r_had) { return 80; }
     let n: Map[i32, i32] = r;
@@ -42,7 +42,7 @@ function main(): i32 {
     m = m.insert(K { a: 1, b: 1 }, 1);
     m = m.insert(K { a: 2, b: 2 }, 2);
     m = m.insert(K { a: 3, b: 3 }, 3);
-    let r_had: boolean = m.contains(K { a: 2, b: 2 });
+    let r_had: bool = m.contains(K { a: 2, b: 2 });
     let r: Map[K, i32] = m.remove(K { a: 2, b: 2 });
     if (!r_had) { return 80; }
     let n: Map[K, i32] = r;

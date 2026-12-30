@@ -25,7 +25,7 @@ function close(s: app.App, code: i32): i32 {
   return code;
 }
 
-function stopped(s: app.App): boolean {
+function stopped(s: app.App): bool {
   let Some(p) = s.playback else {
     return false;
   };
@@ -35,11 +35,11 @@ function stopped(s: app.App): boolean {
   return p.paused && sound.paused_ns.is_some() && !s.done;
 }
 
-function no_io(reads: Cell[i32], before: i32, writes: i32): boolean {
+function no_io(reads: Cell[i32], before: i32, writes: i32): bool {
   return reads.get() == before && count(2) == writes;
 }
 
-function running(s: app.App): boolean {
+function running(s: app.App): bool {
   let Some(p) = s.playback else {
     return false;
   };

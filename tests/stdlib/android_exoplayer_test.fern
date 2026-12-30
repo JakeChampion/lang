@@ -22,7 +22,7 @@ function names(cs: player.Change[]): string {
   return out.join(", ");
 }
 
-function phase(stage: i32, buffering: boolean): exoplayer.Phase {
+function phase(stage: i32, buffering: bool): exoplayer.Phase {
   return exoplayer.Phase { stage: stage, buffering: buffering };
 }
 

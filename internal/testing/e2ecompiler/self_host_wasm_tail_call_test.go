@@ -13,12 +13,12 @@ import (
 // returns from a call through the table.
 const selfHostWasmTailCallSource = `import "std/i32";
 
-function is_even(n: i32): boolean {
+function is_even(n: i32): bool {
     if (n == 0) { return true; }
     return is_odd(n - 1);
 }
 
-function is_odd(n: i32): boolean {
+function is_odd(n: i32): bool {
     if (n == 0) { return false; }
     return is_even(n - 1);
 }

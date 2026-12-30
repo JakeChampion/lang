@@ -44,7 +44,7 @@ func WriteBuilderTextFixture(t testing.TB) string {
 	}
 	source.WriteString(`import "std/utf8";
 
-function check(bytes: u8[], want: string): boolean {
+function check(bytes: u8[], want: string): bool {
   let h: usize = buf_new(1);
   for byte in bytes { buf_push_byte(h, byte as i32); }
   let first: string = buf_take(h);
@@ -69,7 +69,7 @@ function check(bytes: u8[], want: string): boolean {
   return true;
 }
 
-function special(): boolean {
+function special(): bool {
   let h: usize = buf_new(0);
   buf_push_range(h, "a€z", 1, 2);
   buf_push_range(h, "a€z", 2, 4);

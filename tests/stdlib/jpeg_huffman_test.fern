@@ -32,7 +32,7 @@ function encoded(w: i32, h: i32, px: u8[], quality: i32, sub: jpeg.Subsampling):
   }
 }
 
-function decodes(file: u8[]): boolean {
+function decodes(file: u8[]): bool {
   return match (jpeg.decode_image(file)) {
     Ok(img) => img.width == 256 && img.height == 256,
     Err(_) => false,

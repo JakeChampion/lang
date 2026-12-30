@@ -8,7 +8,7 @@ import "./ssaretainedprogram" as retained;
 import "./ssalargepushwidemachines" as controls;
 import "std/string";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("wide large-push proof controls failed: " + group);
     exit(180);

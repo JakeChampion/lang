@@ -144,7 +144,7 @@ function check_search(): i32 {
   let line: i32 = 0;
   while (line < 2000) {
     let text: string = line.to_string();
-    let want: boolean = text[text.len() - 1] as i32 == 53;
+    let want: bool = text[text.len() - 1] as i32 == 53;
     if (digits.search(text) != want) {
       return 44;
     }

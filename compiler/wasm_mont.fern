@@ -19,7 +19,7 @@ function below(a: string, b: string): string {
 }
 
 // The borrow of T - (p & mask) for each limb in turn into $borrow, and with `write` the difference into T.
-function sub_wat(write: boolean): string {
+function sub_wat(write: bool): string {
   let o = set("borrow", "(i64.const 0)") + set("j", "(i32.const 0)")
     + "    (block $sd (loop $sl\n      (br_if $sd (i32.ge_u " + g("j") + " " + g("n") + "))\n"
     + set("x", word("tp", g("j"))) + set("h", "(i64.and " + word("pp", g("j")) + " " + g("mask") + ")")

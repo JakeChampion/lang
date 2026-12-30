@@ -47,7 +47,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<7 impl async.Driver for Sim>>
 
-<<8 pub function (s: Sim) advance_to(to: time.Instant): boolean>>
+<<8 pub function (s: Sim) advance_to(to: time.Instant): bool>>
 
 <<9 function __next_due[T](drv: Sim, out: async.TaskStatus[T][], cancel_at: Option[time.Instant][]): i32>>
 
@@ -83,7 +83,7 @@ pub struct Sim { clock_ns: Cell[i64], rng: Cell[i64], watched: Cell[string], rea
 // A worker of the simulation: its task, the root of its thunk while it is
 // parked, its wait, and the root of its result once it is done. A worker
 // that is running has no root yet.
-pub struct WorkerSlot { id: i32, root: i64, set: i32[], until: Option[time.Instant], done: boolean }
+pub struct WorkerSlot { id: i32, root: i64, set: i32[], until: Option[time.Instant], done: bool }
 ```
 
 ### `4 pub function new(seed: i64): Sim`
@@ -182,7 +182,7 @@ pub function (s: Sim) rng_state(): i64 {
   return s.rng.get();
 }
 
-pub function sweep_seeds(n: i64, prop: (i64) => boolean): i64 {
+pub function sweep_seeds(n: i64, prop: (i64) => bool): i64 {
   let s: i64 = 1;
   while (s <= n) {
     if (!prop(s)) {
@@ -279,7 +279,7 @@ impl async.Driver for Sim {
 }
 ```
 
-### `8 pub function (s: Sim) advance_to(to: time.Instant): boolean`
+### `8 pub function (s: Sim) advance_to(to: time.Instant): bool`
 
 Inside a task, the clock moves only when the scheduler resumes the task. So
 `advance_to` parks until `to`, and `run_tasks` moves the clock to the earliest
@@ -287,9 +287,9 @@ instant that some task waits for. A pair in a wait set never becomes ready
 under the simulation: a task waits only for a deadline or a cancellation.
 
 ```fern
-<<8 pub function (s: Sim) advance_to(to: time.Instant): boolean>>=
+<<8 pub function (s: Sim) advance_to(to: time.Instant): bool>>=
 // False when the calling task is cancelled before `to`.
-pub function (s: Sim) advance_to(to: time.Instant): boolean {
+pub function (s: Sim) advance_to(to: time.Instant): bool {
   if (async.in_task()) {
     let none: i32[] = [];
     if let async.Wake.Cancelled = async.wait_any(none, Some(to)) {

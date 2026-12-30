@@ -542,7 +542,7 @@ pub function (c: Canvas) make_current(): Aimed {
 }
 
 // The canvas is on a window or on an image.
-pub function (c: Canvas) attached(): boolean {
+pub function (c: Canvas) attached(): bool {
   return c.surface != c.pbuffer;
 }
 

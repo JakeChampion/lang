@@ -2,7 +2,7 @@
 // Slice data is opaque. These controls do not establish entropy or pixel conformance.
 import "std/video/frame";
 
-pub struct Vector { name: string, bytes: string, offsets: i64[], idr: boolean[], packets: string[] }
+pub struct Vector { name: string, bytes: string, offsets: i64[], idr: bool[], packets: string[] }
 
 pub struct Invalid { name: string, bytes: string, error: frame.VideoError }
 

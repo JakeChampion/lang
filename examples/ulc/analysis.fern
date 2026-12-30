@@ -71,7 +71,7 @@ pub function fast_logs(input: f64x2): f64x2 {
 
 pub struct Spectrum { mask: f64[], noise: f64[] }
 
-pub function spectrum(power: [f64], p: Profile, noise_mode: boolean): f64[] {
+pub function spectrum(power: [f64], p: Profile, noise_mode: bool): f64[] {
   let n = power.len();
   let floor = transform.zeros(n + 1);
   let peak = transform.zeros(n + 1);

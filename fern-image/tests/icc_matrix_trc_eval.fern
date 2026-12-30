@@ -8,7 +8,7 @@ import "../packages/codecs/icc/matrix_eval";
 import "std/i32";
 import "std/i64";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -92,7 +92,7 @@ function emit(path: string, original: matrix_model.ForwardData): i32 {
     data = matrix_model.ForwardData { ...data, matrix: matrix, red: red, green: green, blue: blue };
   }
   let polls = cell_new(0);
-  let result = matrix_trc_eval.evaluate(data, matrix_trc_eval.DeviceRGB { r: f64_from_bits(bits(input[:], 24)), g: f64_from_bits(bits(input[:], 32)), b: f64_from_bits(bits(input[:], 40)) }, matrix_trc_eval.EvalLimits { max_samples: maximum }, (): boolean => {
+  let result = matrix_trc_eval.evaluate(data, matrix_trc_eval.DeviceRGB { r: f64_from_bits(bits(input[:], 24)), g: f64_from_bits(bits(input[:], 32)), b: f64_from_bits(bits(input[:], 40)) }, matrix_trc_eval.EvalLimits { max_samples: maximum }, (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

@@ -38,7 +38,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<11 function __double(p: bigint.BigInt, q: Point): Point>>
 
-<<12 pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean>>
+<<12 pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): bool>>
 
 <<13 pub struct PrivateKey>>
 
@@ -46,7 +46,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<15 pub function private_key(curve: Curve, d: [u8]): Result[PrivateKey, EcdsaError]>>
 
-<<16 function __scalar_ok(curve: Curve, d: [u8]): boolean>>
+<<16 function __scalar_ok(curve: Curve, d: [u8]): bool>>
 
 <<17 pub function (k: PrivateKey) public_point(): u8[]>>
 
@@ -266,7 +266,7 @@ function __from_be(b: [u8], from: i32, len: i32): bigint.BigInt {
   return v;
 }
 
-function __on_curve(c: Params, x: bigint.BigInt, y: bigint.BigInt): boolean {
+function __on_curve(c: Params, x: bigint.BigInt, y: bigint.BigInt): bool {
   let p = c.p;
   if (x.cmp(p) >= 0 || y.cmp(p) >= 0) {
     return false;
@@ -410,7 +410,7 @@ function __der_bytes(sig: [u8], at: i32, width: i32): Option[(u8[], i32)] {
   return Some((out, at + 2 + len));
 }
 
-function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: bigint.BigInt, s: bigint.BigInt): boolean {
+function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: bigint.BigInt, s: bigint.BigInt): bool {
   let n = c.n;
   if (r.is_zero() || s.is_zero() || r.cmp(n) >= 0 || s.cmp(n) >= 0) {
     return false;
@@ -440,11 +440,11 @@ function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: b
 }
 ```
 
-### `12 pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean`
+### `12 pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): bool`
 
 ```fern
-<<12 pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean>>=
-pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+<<12 pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): bool>>=
+pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): bool {
   return __verify(key, None, hash, msg, sig);
 }
 
@@ -464,11 +464,11 @@ pub function (key: PublicKey) verifying_key(): VerifyingKey {
   return VerifyingKey { public: key, table: [] };
 }
 
-pub function (key: VerifyingKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+pub function (key: VerifyingKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): bool {
   return __verify(key.public, Some(key.table), hash, msg, sig);
 }
 
-function __verify(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+function __verify(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], sig: [u8]): bool {
   if (sig.len() < 8 || sig.len() > 129 || sig[0] != 48 as u8 || sig[1] as i32 != sig.len() - 2) {
     return false;
   }
@@ -498,7 +498,7 @@ function __verify(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u
 
 // P-256 reads r and s as bytes and tests them against n with
 // `p256.in_scalar_range`, with no curve parameters to build.
-function __verify_p256(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+function __verify_p256(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], sig: [u8]): bool {
   let Some(r) = __der_bytes(sig, 2, 32) else {
     return false;
   };
@@ -573,11 +573,11 @@ pub function (own key: PrivateKey) erase(): void {
 }
 ```
 
-### `16 function __scalar_ok(curve: Curve, d: [u8]): boolean`
+### `16 function __scalar_ok(curve: Curve, d: [u8]): bool`
 
 ```fern
-<<16 function __scalar_ok(curve: Curve, d: [u8]): boolean>>=
-function __scalar_ok(curve: Curve, d: [u8]): boolean {
+<<16 function __scalar_ok(curve: Curve, d: [u8]): bool>>=
+function __scalar_ok(curve: Curve, d: [u8]): bool {
   match (curve) {
     P256 => {
       return d.len() == 32 && __revealed(p256.in_scalar_range(d));
@@ -809,13 +809,13 @@ function __sign_with(s: Signer, d: [u8], e: [i64], k: [u8]): (u8[], u8[]) {
   return (mont.to_bytes(s.fn, r), mont.to_bytes(s.fn, sm));
 }
 
-function __revealed(flag: i64): boolean {
+function __revealed(flag: i64): bool {
   let verdict = [flag as u8];
   __ct_public(verdict);
   return verdict[0] == 1 as u8;
 }
 
-function __all_zero(b: [u8]): boolean {
+function __all_zero(b: [u8]): bool {
   for x in b {
     if (x != 0 as u8) {
       return false;

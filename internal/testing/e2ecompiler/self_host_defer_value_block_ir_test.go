@@ -69,7 +69,7 @@ function main(): i32 {
     let a: Cell[i32] = cell_new(0);
     return g(a) + a.get();
 }`},
-	{"return_inside_value_block", `function g(a: Cell[i32], c: boolean): i32 {
+	{"return_inside_value_block", `function g(a: Cell[i32], c: bool): i32 {
     defer a.set(a.get() + 5);
     let x: i32 = { if (c) { return 7; } 3 };
     return x;
@@ -110,7 +110,7 @@ function main(): i32 {
     let q: i32 = g(b, 1);
     return p * 1000 + a.get() * 100 + q + b.get();
 }`},
-	{"errdefer_in_value_block", `function g(a: Cell[i32], ok: boolean): Option[i32] {
+	{"errdefer_in_value_block", `function g(a: Cell[i32], ok: bool): Option[i32] {
     let x: i32 = { errdefer a.set(a.get() + 1); 3 };
     if (ok) { return Some(x); }
     return None;

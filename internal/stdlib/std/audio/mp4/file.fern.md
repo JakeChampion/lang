@@ -93,7 +93,7 @@ function checked_window(offset: i64, bytes: i32, limits: Limits): Result[packet_
   return packet_file.create(offset, bytes, limits.input);
 }
 
-function packet_window(reader: Reader, offset: i64, bytes: i32, remaining: i32, limits: Limits, header_only: boolean): Result[(packet_file.Window, i32), source.ReadError] {
+function packet_window(reader: Reader, offset: i64, bytes: i32, remaining: i32, limits: Limits, header_only: bool): Result[(packet_file.Window, i32), source.ReadError] {
   let window = checked_window(offset, bytes, limits)?;
   if (header_only && bytes > 7) {
     // Three tag bits and the longest audio header fit in seven bytes.
@@ -135,7 +135,7 @@ pub function read_alac_packet_into(reader: Reader, own stream: alac.Stream, numb
   return match (stream.decode_bytes_into(window.view(), output, limits.index.audio)) { Ok(decoded) => Ok(decoded), Err(e) => Err(source.ReadAudio(e)) };
 }
 
-function fetch(reader: Reader, limits: Limits, header_only: boolean): alac.Fetch {
+function fetch(reader: Reader, limits: Limits, header_only: bool): alac.Fetch {
   return alac.Fetch { load: (offset: i64, bytes: i32, remaining: i32): Result[(packet_file.Window, i32), source.ReadError] => packet_window(reader, offset, bytes, remaining, limits, header_only) };
 }
 

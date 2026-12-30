@@ -16,7 +16,7 @@ function label[T](x: T): string {
   return "value";
 }
 
-function applies[T, U](x: T, f: (T) => U): boolean {
+function applies[T, U](x: T, f: (T) => U): bool {
   f(x);
   return true;
 }

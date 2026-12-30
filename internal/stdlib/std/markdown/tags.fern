@@ -30,22 +30,22 @@ function lower(c: i32): i32 {
   return c;
 }
 
-function is_letter(c: i32): boolean {
+function is_letter(c: i32): bool {
   return c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
 // The whitespace that cmark allows inside a tag: space, tab, line feed,
 // vertical tab, form feed and carriage return.
-function is_tag_space(c: i32): boolean {
+function is_tag_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
 // True when `word` is at `i`, with ASCII letters in any case.
-function word_at(s: u8[], i: i32, lim: i32, word: string): boolean {
+function word_at(s: u8[], i: i32, lim: i32, word: string): bool {
   for k in 0..word.len() {
     if (lower(at(s, i + k, lim)) != word[k] as i32) {
       return false;
@@ -63,7 +63,7 @@ function name_end(s: u8[], i: i32, lim: i32): i32 {
   return j;
 }
 
-function name_in(s: u8[], i: i32, j: i32, lim: i32, names: string[]): boolean {
+function name_in(s: u8[], i: i32, j: i32, lim: i32, names: string[]): bool {
   for name in names {
     if (name.len() == j - i && word_at(s, i, lim, name)) {
       return true;
@@ -94,11 +94,11 @@ function tag_name_end(s: u8[], i: i32, lim: i32): i32 {
   return j;
 }
 
-function is_attr_name_start(c: i32): boolean {
+function is_attr_name_start(c: i32): bool {
   return is_letter(c) || c == 95 || c == 58;
 }
 
-function is_attr_name_char(c: i32): boolean {
+function is_attr_name_char(c: i32): bool {
   return is_attr_name_start(c) || is_digit(c) || c == 46 || c == 45;
 }
 
@@ -127,7 +127,7 @@ function attr_value_end(s: u8[], i: i32, lim: i32): i32 {
 
 // A byte of an attribute value without quotes: not whitespace, NUL, `"`,
 // `'`, `=`, `<`, `>` or a backtick.
-function is_unquoted_char(c: i32): boolean {
+function is_unquoted_char(c: i32): bool {
   if (c == 0 || is_tag_space(c)) {
     return false;
   }
@@ -196,7 +196,7 @@ pub function closing_tag_end(s: u8[], i: i32, lim: i32): i32 {
 // The kind (1 to 7) of the HTML block that starts with the `<` at `i` on the
 // line that ends at `le`, or 0. Kind 7 cannot interrupt a paragraph, and
 // cannot start on a line that can be a lazy continuation line.
-pub function block_start(s: u8[], i: i32, le: i32, in_paragraph: boolean): i32 {
+pub function block_start(s: u8[], i: i32, le: i32, in_paragraph: bool): i32 {
   let c = at(s, i + 1, le);
   if (c == 33) {
     return bang_start(s, i, le);
@@ -213,7 +213,7 @@ pub function block_start(s: u8[], i: i32, le: i32, in_paragraph: boolean): i32 {
 
 // Kind 1, `<pre` and the other names of raw text, or kind 6, the name of a
 // block element, or 0.
-function named_start(s: u8[], i: i32, le: i32, close: boolean): i32 {
+function named_start(s: u8[], i: i32, le: i32, close: bool): i32 {
   let ns = i + 1;
   if (close) {
     ns += 1;
@@ -248,7 +248,7 @@ function bang_start(s: u8[], i: i32, le: i32): i32 {
 // A complete open or closing tag alone on its line. The spec leaves out the
 // names of kind 1, but cmark and commonmark.js do not, so `<pre/>` starts a
 // block of kind 7.
-function seventh_start(s: u8[], i: i32, le: i32, close: boolean): i32 {
+function seventh_start(s: u8[], i: i32, le: i32, close: bool): i32 {
   let end = -1;
   if (close) {
     end = closing_tag_end(s, i, le);
@@ -271,7 +271,7 @@ function seventh_start(s: u8[], i: i32, le: i32, close: boolean): i32 {
 
 // True when the text from `from` to the end of the line `le` holds the end
 // condition of an HTML block of `kind` 1 to 5.
-pub function block_end(kind: i32, s: u8[], from: i32, le: i32): boolean {
+pub function block_end(kind: i32, s: u8[], from: i32, le: i32): bool {
   if (kind == 1) {
     return contains_ci(s, from, le, "</script>") || contains_ci(s, from, le, "</pre>") || contains_ci(s, from, le, "</style>") || contains_ci(s, from, le, "</textarea>");
   }
@@ -292,7 +292,7 @@ pub function block_end(kind: i32, s: u8[], from: i32, le: i32): boolean {
 
 // True when `word`, which has no capital letters, is in `s[from:le]` with
 // ASCII letters in any case.
-function contains_ci(s: u8[], from: i32, le: i32, word: string): boolean {
+function contains_ci(s: u8[], from: i32, le: i32, word: string): bool {
   let first = word[0] as i32;
   let i = from;
   while (i + word.len() <= le) {

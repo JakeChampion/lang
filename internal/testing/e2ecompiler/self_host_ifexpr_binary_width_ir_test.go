@@ -23,7 +23,7 @@ var ifExprBinaryWidthIRCases = []struct {
     return v & 63i32;
 }`, 3},
 	{"comparison-branch-control", `function main(): i32 {
-    let v: boolean = (if (true) { (3i64 > 2i64) } else { false });
+    let v: bool = (if (true) { (3i64 > 2i64) } else { false });
     if (v) { return 21i32; }
     return 1i32;
 }`, 21},

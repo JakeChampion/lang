@@ -16,7 +16,7 @@ func TestSelfHostMethodVisibilityFollowsImports(t *testing.T) {
 	root := e2eharness.SelfHostStdlibRoot(t)
 	oracle := e2eharness.BuildLangBinForInterp(t)
 	const entry = "import \"std/string\";\nimport \"./a\";\nfunction main(): i32 {\n  if (a.has_x(\"xyz\")) {\n    return 1;\n  }\n  return 0;\n}\n"
-	const body = "pub function has_x(s: string): boolean {\n  return s.contains(\"x\");\n}\n"
+	const body = "pub function has_x(s: string): bool {\n  return s.contains(\"x\");\n}\n"
 	const arrayEntry = "import \"std/array\";\nimport \"./a\";\nfunction main(): i32 {\n  let xs: string[] = [\"a\"];\n  return a.f(xs);\n}\n"
 	cases := []struct {
 		name  string
@@ -25,7 +25,7 @@ func TestSelfHostMethodVisibilityFollowsImports(t *testing.T) {
 		entry string
 	}{
 		{"sibling-import-does-not-reach", map[string]string{"a.fern": body}, true, ""},
-		{"typo-without-import", map[string]string{"a.fern": "pub function has_x(s: string): boolean {\n  return s.contans(\"x\");\n}\n"}, true, ""},
+		{"typo-without-import", map[string]string{"a.fern": "pub function has_x(s: string): bool {\n  return s.contans(\"x\");\n}\n"}, true, ""},
 		{"direct-import", map[string]string{"a.fern": "import \"std/string\";\n" + body}, false, ""},
 		{"transitive-import", map[string]string{"a.fern": "import \"./b\";\n" + body, "b.fern": "import \"std/string\";\npub function one(): i32 { return 1; }\n"}, false, ""},
 		{"array-sibling-import-does-not-reach", map[string]string{"a.fern": "pub function f(xs: string[]): i32 {\n  return xs.join(123).len();\n}\n"}, true, arrayEntry},

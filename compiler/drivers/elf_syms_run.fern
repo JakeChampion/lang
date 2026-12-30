@@ -42,7 +42,7 @@ function le32_at(b: i32[], off: i32): i32 {
   return b[off] | b[off + 1] << 8 | b[off + 2] << 16 | b[off + 3] << 24;
 }
 
-function bytes_equal(a: i32[], b: i32[]): boolean {
+function bytes_equal(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

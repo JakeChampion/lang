@@ -91,9 +91,9 @@ pub(package) function composition_offset(run: u64, version: i32): i64 {
   return if (version == 0) { (run as u32) as i64 } else { (run as i32) as i64 };
 }
 
-pub function sync_samples(input: [u8], children: [boxes.Box], samples: i32): Result[boolean[], pcm.AudioError] {
+pub function sync_samples(input: [u8], children: [boxes.Box], samples: i32): Result[bool[], pcm.AudioError] {
   let table = indexed_sync_samples(input, children, samples)?;
-  let output: boolean[] = [];
+  let output: bool[] = [];
   if (table.all_sync) {
     for _ in 0..samples {
       output = output.append(true);
@@ -115,7 +115,7 @@ pub function sync_samples(input: [u8], children: [boxes.Box], samples: i32): Res
   return Ok(output);
 }
 
-pub(package) struct SyncTable { data: i32, count: i32, all_sync: boolean }
+pub(package) struct SyncTable { data: i32, count: i32, all_sync: bool }
 
 // The view preserves the distinction between absent and explicit empty tables.
 pub(package) function indexed_sync_samples(input: [u8], children: [boxes.Box], samples: i32): Result[SyncTable, pcm.AudioError] {

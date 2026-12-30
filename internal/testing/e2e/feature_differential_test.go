@@ -80,7 +80,7 @@ function main(): i32 { print(outer().to_string()); return 0; }`},
 
 	{"string_ops", `import "std/string";
 import "std/i32";
-function pb(x: boolean): string { if (x) { return "T"; } return "F"; }
+function pb(x: bool): string { if (x) { return "T"; } return "F"; }
 function main(): i32 {
     let s: string = "Hello, World";
     print(s.len().to_string());
@@ -115,7 +115,7 @@ function main(): i32 {
 
 	{"map_ops", `import "std/i32";
 import "core/map";
-function pb(x: boolean): string { if (x) { return "T"; } return "F"; }
+function pb(x: bool): string { if (x) { return "T"; } return "F"; }
 function main(): i32 {
     let m: Map[i32, i32] = map_new(8);
     m = m.insert(1, 100);
@@ -655,7 +655,7 @@ import "core/cmp";
 function main(): i32 {
     let a: i32 = 42;
     let b: i64 = 9000000000;
-    let ok: boolean = true;
+    let ok: bool = true;
     print(a);
     print(b);
     print(ok);

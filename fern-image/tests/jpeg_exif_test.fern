@@ -1,7 +1,7 @@
 import "../packages/codecs/jpeg/exif";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -12,11 +12,11 @@ function append(output: u8[], input: [u8]): u8[] {
   return output;
 }
 
-function word(value: i32, big: boolean): u8[] {
+function word(value: i32, big: bool): u8[] {
   return if (big) { [(value >> 8) as u8, (value & 255) as u8] } else { [(value & 255) as u8, (value >> 8) as u8] };
 }
 
-function number(value: i64, big: boolean): u8[] {
+function number(value: i64, big: bool): u8[] {
   let bytes: u8[] = [];
   for index in 0..4 {
     let shift = (if (big) { 3 - index } else { index }) * 8;
@@ -25,11 +25,11 @@ function number(value: i64, big: boolean): u8[] {
   return bytes;
 }
 
-function field(tag: i32, kind: i32, count: i64, value: [u8], big: boolean): u8[] {
+function field(tag: i32, kind: i32, count: i64, value: [u8], big: bool): u8[] {
   return append(append(append(word(tag, big), word(kind, big)), number(count, big)), value);
 }
 
-function make(fields: u8[][], big: boolean): u8[] {
+function make(fields: u8[][], big: bool): u8[] {
   let input = [b'E', b'x', b'i', b'f', 0, 0];
   input = append(input, if (big) { [b'M', b'M'] } else { [b'I', b'I'] });
   input = append(append(input, word(42, big)), number(8i64, big));
@@ -40,7 +40,7 @@ function make(fields: u8[][], big: boolean): u8[] {
   return append(input, number(0i64, big));
 }
 
-function oriented(value: i32, big: boolean): u8[] {
+function oriented(value: i32, big: bool): u8[] {
   return make([field(274, 3, 1i64, append(word(value, big), [165 as u8, 90 as u8]), big)], big);
 }
 
@@ -54,7 +54,7 @@ function two_directories(): u8[] {
   return append(first, second[14:]);
 }
 
-function rejects(input: [u8], wanted: exif.ExifError): boolean {
+function rejects(input: [u8], wanted: exif.ExifError): bool {
   return match (exif.inspect(input, exif.default_limits(), never)) { Err(e) => e == wanted, Ok(_) => false };
 }
 
@@ -205,7 +205,7 @@ function limits(): test.TestOutcome {
   }
   let oversized = __alloc_u8(65534);
   let polls = cell_new(0);
-  let result = exif.inspect(oversized, exif.ExifLimits { max_bytes: 2147483647, max_entries: 1 }, (): boolean => {
+  let result = exif.inspect(oversized, exif.ExifLimits { max_bytes: 2147483647, max_entries: 1 }, (): bool => {
     polls.set(polls.get() + 1);
     return true;
   });
@@ -215,7 +215,7 @@ function limits(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let input = oriented(1, false);
   let shared = cell_new(input);
-  let result = exif.inspect(input, exif.default_limits(), (): boolean => {
+  let result = exif.inspect(input, exif.default_limits(), (): bool => {
     shared.set(shared.get().with(24, 8));
     return false;
   });
@@ -225,7 +225,7 @@ function ownership(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   for input in [oriented(8, false), two_directories()] {
     let count = cell_new(0);
-    let success = exif.inspect(input, exif.default_limits(), (): boolean => {
+    let success = exif.inspect(input, exif.default_limits(), (): bool => {
       count.set(count.get() + 1);
       return false;
     });
@@ -234,7 +234,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=count.get() {
       let polls = cell_new(0);
-      let result = exif.inspect(input, exif.default_limits(), (): boolean => {
+      let result = exif.inspect(input, exif.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });

@@ -11,7 +11,7 @@ var annotateIndexMonoCases = []struct {
 	name string
 	src  string
 }{
-	{"generic_if_expr_index_f64", `function pick[T](flag: boolean, t: T): f64 {
+	{"generic_if_expr_index_f64", `function pick[T](flag: bool, t: T): f64 {
     return (if (flag) { [1.5, 2.5] } else { [3.5, 4.5] })[1];
 }
 function main(): i32 {
@@ -21,7 +21,7 @@ function main(): i32 {
 function mk(): Box { return Box { data: [1.5, 2.5, 4.5] }; }
 function grab[T](t: T): f64 { return mk().data[2]; }
 function main(): i32 { return (grab(3) * 10.0) as i32; }`},
-	{"generic_if_expr_index_i32", `function idx[T](flag: boolean, t: T): i32 {
+	{"generic_if_expr_index_i32", `function idx[T](flag: bool, t: T): i32 {
     return (if (flag) { [1, 2] } else { [30, 40] })[1];
 }
 function main(): i32 { return idx(false, 9) + 2; }`},

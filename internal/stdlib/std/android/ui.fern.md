@@ -171,7 +171,7 @@ pub struct Theme { background: i32, surface: i32, primary: i32, on_primary: i32,
 // The colors of the light theme, or of the dark theme, from the color
 // `seed`. The primary color has the hue of the seed, and the surfaces and
 // the text have a hint of it, as the dynamic colors of Android do.
-pub function seeded(seed: i32, dark: boolean): Theme {
+pub function seeded(seed: i32, dark: bool): Theme {
   let s = draw.lch_of(seed);
   let c = s.c.max(0.04).min(0.15);
   let tone = (l: f64, chroma: f64): i32 => draw.color_of(draw.Lch { l: l, c: chroma, h: s.h });
@@ -186,7 +186,7 @@ pub function seeded(seed: i32, dark: boolean): Theme {
 }
 
 // The colors of the light theme, or of the dark theme.
-pub function theme(dark: boolean): Theme {
+pub function theme(dark: bool): Theme {
   if (dark) {
     return Theme { background: draw.rgb(20, 18, 24), surface: draw.rgb(33, 31, 38), primary: draw.rgb(208, 188, 255), action: draw.rgb(208, 188, 255), on_primary: draw.rgb(56, 30, 114), ink: draw.rgb(230, 224, 233), muted: draw.rgb(202, 196, 208), outline: draw.rgb(147, 143, 153), track: draw.rgba(147, 143, 153, 77), pressed: draw.rgba(230, 224, 233, 31), error: draw.rgb(242, 184, 181) };
   }
@@ -252,7 +252,7 @@ pub function (t: Theme) color(c: i32): i32 {
 // theme, and the parts at its edges that the bars of the system cover.
 // `font` is the scale of the text of the system: a text of 1 sp is `font`
 // dp high.
-pub struct Screen { w: i32, h: i32, d: f64, dark: boolean, theme: Theme, left: i32, top: i32, right: i32, bottom: i32, font: f64, rtl: boolean }
+pub struct Screen { w: i32, h: i32, d: f64, dark: bool, theme: Theme, left: i32, top: i32, right: i32, bottom: i32, font: f64, rtl: bool }
 
 // The width and the height of the part of the screen that is free, in dp.
 pub function (s: Screen) width(): f64 {
@@ -328,7 +328,7 @@ pub struct El[M] {
   // The messages of a tap and of a long press.
   tap: Option[M],
   long: Option[M],
-  barrier: boolean,
+  barrier: bool,
   say: string,
   // The name of the list that the element is, or "".
   list: string,
@@ -349,9 +349,9 @@ pub struct El[M] {
   count: i32,
   row: f64,
   build: Option[(i32) => El[M]],
-  start_pinned: boolean,
+  start_pinned: bool,
   // A list that stays at its end while its elements grow.
-  follows: boolean,
+  follows: bool,
   // A text field: its name and the text that it shows while it is empty.
   // `content` is its text.
   field: string,
@@ -359,7 +359,7 @@ pub struct El[M] {
   // A text field: the number of the last request of the program for the focus.
   ask: i32,
   // A text field that shows a dot for each character of its text.
-  secret: boolean,
+  secret: bool,
   // A text field: the message of a change of its text, and the message of
   // the action key of the keyboard.
   edit: Option[(string) => M],
@@ -376,13 +376,13 @@ pub struct El[M] {
   moves: Option[(i32, i32) => M],
   swipes: Option[(i32) => M],
   // The element is the largest square that fits in its room.
-  square: boolean,
+  square: bool,
   // A row: the elements that do not fit go on the next line.
-  wraps: boolean,
+  wraps: bool,
   // A text of one line: its letters get smaller to fit its room.
-  fit: boolean,
+  fit: bool,
   // A text in italics.
-  slant: boolean,
+  slant: bool,
 }
 
 function element[M](kind: i32, kids: El[M][]): El[M] {
@@ -452,7 +452,7 @@ pub function list[M](name: string, count: i32, row: f64, build: (i32) => El[M]):
 
 // The list with content before and after a header that stays at the top.
 // A new list starts at the header when start_pinned is true.
-pub function (e: El[M]) sticky_header(before: El[M], header: El[M], after: El[M], start_pinned: boolean): El[M] {
+pub function (e: El[M]) sticky_header(before: El[M], header: El[M], after: El[M], start_pinned: bool): El[M] {
   return El { ...e, kids: [before, header, after], start_pinned: start_pinned };
 }
 ```
@@ -771,7 +771,7 @@ pub function divider[M](): El[M] {
 
 // A switch that is on or off. A tap gives the message `m`. An accessibility
 // service reads `say` and the state of the switch.
-pub function toggle[M](on: boolean, say: string, m: M): El[M] {
+pub function toggle[M](on: bool, say: string, m: M): El[M] {
   let track: El[M] = row([box().width(16.0).height(16.0).rounded(8.0).background(OUTLINE)]).padding(8.0).border(OUTLINE, 2.0);
   let state = "off";
   if (on) {
@@ -809,7 +809,7 @@ pub function progress[M](part: f64): El[M] {
 }
 
 // The box of a checkbox, and how an accessibility service reads its state.
-function check_mark[M](on: boolean): (El[M], string) {
+function check_mark[M](on: bool): (El[M], string) {
   if (on) {
     let checked: El[M] = tinted("check", ON_PRIMARY, icons.check);
     return (checked.width(18.0).height(18.0).rounded(2.0).background(PRIMARY), "checked");
@@ -821,14 +821,14 @@ function check_mark[M](on: boolean): (El[M], string) {
 // A box that is checked or not, with room of 48 dp for a finger. A tap
 // gives the message `m`. An accessibility service reads `say` and the
 // state of the box. The box shows no text: `labelled_checkbox` does.
-pub function checkbox[M](on: boolean, say: string, m: M): El[M] {
+pub function checkbox[M](on: bool, say: string, m: M): El[M] {
   let (mark, state) = check_mark[M](on);
   return row([mark]).centered().width(48.0).height(48.0).on_tap(m).described(say + ", " + state);
 }
 
 // A checkbox with the text `label` after it. A tap on the box or on the
 // text gives the message `m`.
-pub function labelled_checkbox[M](on: boolean, label: string, m: M): El[M] {
+pub function labelled_checkbox[M](on: bool, label: string, m: M): El[M] {
   let (mark, state) = check_mark[M](on);
   let room: El[M] = row([mark]).centered().width(48.0).height(48.0);
   return row([room, text(label).wide()]).aligned(CENTER).wide().on_tap(m).described(label + ", " + state);
@@ -836,7 +836,7 @@ pub function labelled_checkbox[M](on: boolean, label: string, m: M): El[M] {
 
 // A radio button: one of a group of choices, selected or not. A tap gives
 // the message `m`. An accessibility service reads `say` and the state.
-pub function radio[M](on: boolean, say: string, m: M): El[M] {
+pub function radio[M](on: bool, say: string, m: M): El[M] {
   let ring: El[M] = box().width(20.0).height(20.0).rounded(10.0).border(OUTLINE, 2.0);
   let state = "not selected";
   if (on) {
@@ -924,7 +924,7 @@ pub function (n: Nav[P]) push(p: P): Nav[P] {
 }
 
 // Whether a page is under the top page.
-pub function (n: Nav[P]) can_pop(): boolean {
+pub function (n: Nav[P]) can_pop(): bool {
   return n.pages.len() > 1;
 }
 
@@ -953,11 +953,11 @@ pub function (n: Nav[P]) depth(): i32 {
 <<measurement>>=
 const UNBOUNDED: i32 = 1 << 28;
 
-function bounded(v: i32): boolean {
+function bounded(v: i32): bool {
   return v < UNBOUNDED / 2;
 }
 
-struct Env { fonts: text.Fonts, d: f64, font: f64, theme: Theme, offsets: Map[string, i32], focus: Focus, grab: Grab, rtl: boolean }
+struct Env { fonts: text.Fonts, d: f64, font: f64, theme: Theme, offsets: Map[string, i32], focus: Focus, grab: Grab, rtl: bool }
 
 function px(env: Env, dp: f64): i32 {
   return (dp * env.d).round() as i32;
@@ -996,7 +996,7 @@ function weight_of(s: Size): f64 {
 // The lines of a text in the order to show them, whether each line is in a
 // paragraph that is right to left, the pixels of its em, its face and the
 // height of a line.
-struct Lines { lines: string[], rtl: boolean[], px: i32, face: i32, line: i32 }
+struct Lines { lines: string[], rtl: bool[], px: i32, face: i32, line: i32 }
 
 // The face of the text of `e`.
 function face_of[M](env: Env, e: El[M]): i32 {
@@ -1016,7 +1016,7 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
     n = n.min(e.lines);
   }
   let lines: string[] = [];
-  let rtl: boolean[] = [];
+  let rtl: bool[] = [];
   for i in 0..n {
     let (a, b) = ranges[i];
     let level = r.paragraph_level_at(a);
@@ -1057,7 +1057,7 @@ function rest_of(s: string, ranges: (i32, i32)[], i: i32): string {
 }
 
 // The weight of `k` along a row when `across` is true, or along a column.
-function weight_along[M](k: El[M], across: boolean): f64 {
+function weight_along[M](k: El[M], across: bool): f64 {
   if (across) {
     return weight_of(k.w);
   }
@@ -1335,7 +1335,7 @@ pub struct Scroller {
   w: i32,
   h: i32,
   limit: i32,
-  across: boolean,
+  across: bool,
   parent: string,
   row: i32,
   count: i32,
@@ -1344,8 +1344,8 @@ pub struct Scroller {
   rows_y: i32,
   rows_clip: (i32, i32),
   initial: i32,
-  pinned: boolean,
-  follows: boolean,
+  pinned: bool,
+  follows: bool,
 }
 
 // The first row that shows and the index after the last row that shows.
@@ -1425,7 +1425,7 @@ function clipped(n: scene.Node, clip: Clip): scene.Node {
 
 // The alignment `a` of a line of text: START and STRETCH are at the right
 // of a line that is right to left.
-function along_line(a: i32, rtl: boolean): i32 {
+function along_line(a: i32, rtl: bool): i32 {
   if (!rtl || a == CENTER) {
     return a;
   }
@@ -1478,7 +1478,7 @@ function paints[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32): scene.No
 }
 
 // The element takes touches, or an accessibility service reads it.
-function takes_part[M](e: El[M]): boolean {
+function takes_part[M](e: El[M]): bool {
   return e.tap.is_some() || e.long.is_some() || e.slide.is_some() || e.fingers.is_some() || e.kind == FIELD || e.barrier || e.say.len() > 0 || e.list.len() > 0;
 }
 
@@ -1616,7 +1616,7 @@ function shown_as_is[M](env: Env, e: El[M], w: i32, s: string, direction: i32): 
 
 // A field of one line in `w` pixels. In focus it shows the part of its
 // text around the caret. Out of focus it shows the end of its text.
-function line_view[M](env: Env, e: El[M], w: i32, focused: boolean): FieldView {
+function line_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
   let (size, face, _) = field_type(env, e);
   if (!focused) {
     return shown_as_is(env, e, w, text.fit_end(env.fonts, face, size, e.content, w), bidi.paragraph_level(e.content, bidi.AUTO));
@@ -1636,7 +1636,7 @@ function line_view[M](env: Env, e: El[M], w: i32, focused: boolean): FieldView {
 
 // A field of more than one line in `w` pixels. In focus it shows the lines
 // around the caret. Out of focus it shows its first lines.
-function area_view[M](env: Env, e: El[M], w: i32, focused: boolean): FieldView {
+function area_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
   let (size, face, _) = field_type(env, e);
   let cs = text.letters(e.content);
   let ranges = text.wrap_ranges(env.fonts, face, size, e.content, w);
@@ -1827,7 +1827,7 @@ function place_virtual_rows[M](env: Env, e: El[M], list: Scroller, clip: Clip, o
 
 // The index that a function gets at the end of a list of `len`, or -1
 // when there is no function.
-function index_of_some(len: i32, some: boolean): i32 {
+function index_of_some(len: i32, some: bool): i32 {
   if (some) {
     return len;
   }
@@ -2121,7 +2121,7 @@ const LONG_PRESS_NS: i64 = 400000000i64;
 // was pulled when the drag started. `row` is the row of `inner` under the
 // finger when `inner` moves or swipes its rows, and -1 when it does not.
 // `lifts` tells that a long press lifts that row.
-pub struct Press { active: boolean, x0: i32, y0: i32, x: i32, y: i32, at: i64, moved: boolean, fired: boolean, target: Option[scene.Node], inner: string, group: string, across: boolean, scroll0: i32, samples: motion.Sample[], row: i32, lifts: boolean }
+pub struct Press { active: bool, x0: i32, y0: i32, x: i32, y: i32, at: i64, moved: bool, fired: bool, target: Option[scene.Node], inner: string, group: string, across: bool, scroll0: i32, samples: motion.Sample[], row: i32, lifts: bool }
 
 // The row `row` that a finger holds in the list `list`. The row goes with
 // the finger across the list when `across` is true, and down the list when
@@ -2130,12 +2130,12 @@ pub struct Press { active: boolean, x0: i32, y0: i32, x: i32, y: i32, at: i64, m
 // move, and `scroll0` is how far the list scrolled then. `pull` is from -1
 // to 1: how fast the list scrolls under the row, up or down. `at` is the
 // time of the last scroll.
-pub struct Grab { list: string, row: i32, across: boolean, shift: i32, from: i32, scroll0: i32, pull: f64, at: i64 }
+pub struct Grab { list: string, row: i32, across: bool, shift: i32, from: i32, scroll0: i32, pull: f64, at: i64 }
 
 // A pointer of a touch event: a finger, a pen or a mouse. `id` is the
 // number that it keeps while it is down, x and y are its place in pixels of
 // the layout, and `down` tells that it is on the screen after the event.
-pub struct Pointer { id: i32, x: i32, y: i32, down: boolean }
+pub struct Pointer { id: i32, x: i32, y: i32, down: bool }
 
 // A finger that is down on the element `on` of `on_fingers`.
 pub struct Held { id: i32, on: string, x: i32, y: i32 }
@@ -2202,7 +2202,7 @@ function limit_of(lay: Layout, name: string): i32 {
 
 // The list that a drag scrolls, across or down: the list `name`, or the
 // nearest list around it that scrolls that way, or "".
-function list_for(lay: Layout, name: string, across: boolean): string {
+function list_for(lay: Layout, name: string, across: bool): string {
   let at = name;
   for turn in 0..32 {
     let Some(s) = scroller_of(lay, at) else {
@@ -2278,7 +2278,7 @@ function row_at(lay: Layout, name: string, y: i32): i32 {
 }
 
 // The list `name` of `lay` moves its rows.
-function moves_rows(lay: Layout, name: string): boolean {
+function moves_rows(lay: Layout, name: string): bool {
   if let Some(s) = scroller_of(lay, name) {
     return s.moves >= 0;
   }
@@ -2286,7 +2286,7 @@ function moves_rows(lay: Layout, name: string): boolean {
 }
 
 // The list `name` of `lay` swipes its rows.
-function swipes_rows(lay: Layout, name: string): boolean {
+function swipes_rows(lay: Layout, name: string): bool {
   if let Some(s) = scroller_of(lay, name) {
     return s.swipes >= 0;
   }
@@ -2301,7 +2301,7 @@ function down(inp: Input, lay: Layout, x: i32, y: i32, now: i64): Input {
 }
 
 // The finger of `p` went down on a node that it slides on.
-function on_slider(p: Press): boolean {
+function on_slider(p: Press): bool {
   if let Some(n) = p.target {
     return n.tap.name == SLIDER_ACTION;
   }
@@ -2359,7 +2359,7 @@ function held(inp: Input, lay: Layout, now: i64): Input {
 }
 
 // The press of `p` drags across a row of a list that swipes its rows.
-function swipes(lay: Layout, p: Press): boolean {
+function swipes(lay: Layout, p: Press): bool {
   return p.across && p.row >= 0 && !on_slider(p) && swipes_rows(lay, p.inner);
 }
 
@@ -2612,7 +2612,7 @@ pub function sorted(f: Fingers, lay: Layout, action: i32, ps: Pointer[]): Sorted
 
 // The fingers of `f` on the element `on`, whose node is `n`. `rtl` tells
 // that the layout is right to left: the places are those of the screen.
-function fingers_on(f: Fingers, on: string, n: scene.Node, rtl: boolean): Finger[] {
+function fingers_on(f: Fingers, on: string, n: scene.Node, rtl: bool): Finger[] {
   let out: Finger[] = [];
   for h in f.held {
     if (h.on == on) {
@@ -2625,7 +2625,7 @@ function fingers_on(f: Fingers, on: string, n: scene.Node, rtl: boolean): Finger
 
 // The message of the fingers of `f` on the element `on` of the layout
 // `lay`. None when the layout has no such element.
-pub function fingers_message[M](said: Messages[M], lay: Layout, f: Fingers, on: string, rtl: boolean): Option[M] {
+pub function fingers_message[M](said: Messages[M], lay: Layout, f: Fingers, on: string, rtl: bool): Option[M] {
   for n in lay.nodes {
     if (taker_of(n.tap) == on && n.tap.arg >= 0 && n.tap.arg < said.fingers.len()) {
       let taken = said.fingers[n.tap.arg];
@@ -2651,7 +2651,7 @@ function long_target(inp: Input): Option[scene.Node] {
 }
 
 // A long press of the finger can lift the row under it.
-function can_lift(inp: Input): boolean {
+function can_lift(inp: Input): bool {
   let p = inp.press;
   return p.active && p.lifts && !p.moved && !p.fired && inp.grab.list.len() == 0 && !on_slider(p);
 }
@@ -2724,7 +2724,7 @@ pub function dropped[M](said: Messages[M], lay: Layout, inp: Input): Option[M] {
 }
 
 // A list flings, springs back to its end, or scrolls under a held row.
-pub function (inp: Input) flinging(): boolean {
+pub function (inp: Input) flinging(): bool {
   return motion.moving(inp.fling) || inp.sprung.len() > 0 || inp.grab.pull != 0.0;
 }
 
@@ -2821,7 +2821,7 @@ function corner(n: scene.Node): i32 {
 }
 
 // `n` has the box and the actions of `t`.
-function same_node(n: scene.Node, t: scene.Node): boolean {
+function same_node(n: scene.Node, t: scene.Node): bool {
   let boxes = n.x == t.x && n.y == t.y && n.w == t.w && n.h == t.h;
   return boxes && n.tap.name == t.tap.name && n.tap.arg == t.tap.arg && n.long.name == t.long.name && n.long.arg == t.long.arg;
 }
@@ -2934,7 +2934,7 @@ pub struct Program[S, M] {
   update: (own S, M) => own S,
   wait: (S) => i32,
   tick: Option[M],
-  animating: (S) => boolean,
+  animating: (S) => bool,
   frame: Option[(i64) => M],
   back: (S) => Option[M],
   system: (android.Event) => Option[M],
@@ -2945,14 +2945,14 @@ pub struct Program[S, M] {
   restore: (own S, kv.Store) => own S,
   start: (S, M) => own worker.Worker[M][],
   poll: (own worker.Worker[M][]) => (worker.Worker[M][], M[]),
-  theme: (S, boolean) => Theme,
-  meter: boolean,
+  theme: (S, bool) => Theme,
+  meter: bool,
 }
 
 // A program with no messages of its own, which the back key closes, in the
 // colors of `theme`.
 pub function program[S, M](view: (S, Screen) => El[M], update: (own S, M) => own S): Program[S, M] {
-  return Program { view: view, update: update, wait: (s: S): i32 => -1, tick: None, animating: (s: S): boolean => false, frame: None, back: (s: S): Option[M] => None, system: (e: android.Event): Option[M] => None, visible: None, effects: (own s: S): own S => s, close: (own s: S): own S => s, save: (s: S, k: kv.Store): kv.Store => k, restore: (own s: S, k: kv.Store): own S => s, start: (s: S, m: M): own worker.Worker[M][] => [], poll: (own ws: worker.Worker[M][]): (worker.Worker[M][], M[]) => (ws, []), theme: (s: S, dark: boolean): Theme => theme(dark), meter: false };
+  return Program { view: view, update: update, wait: (s: S): i32 => -1, tick: None, animating: (s: S): bool => false, frame: None, back: (s: S): Option[M] => None, system: (e: android.Event): Option[M] => None, visible: None, effects: (own s: S): own S => s, close: (own s: S): own S => s, save: (s: S, k: kv.Store): kv.Store => k, restore: (own s: S, k: kv.Store): own S => s, start: (s: S, m: M): own worker.Worker[M][] => [], poll: (own ws: worker.Worker[M][]): (worker.Worker[M][], M[]) => (ws, []), theme: (s: S, dark: bool): Theme => theme(dark), meter: false };
 }
 
 // After each message, the shell gives the state to `effects`, which does
@@ -3016,7 +3016,7 @@ pub function (p: Program[S, M]) with_tick(wait: (S) => i32, m: M): Program[S, M]
 
 // While `animating` is true, `update` gets the message of `frame` for each
 // frame.
-pub function (p: Program[S, M]) with_frames(animating: (S) => boolean, frame: (i64) => M): Program[S, M] {
+pub function (p: Program[S, M]) with_frames(animating: (S) => bool, frame: (i64) => M): Program[S, M] {
   return Program { ...p, animating: animating, frame: Some(frame) };
 }
 
@@ -3044,13 +3044,13 @@ pub function (p: Program[S, M]) with_visible(visible: (S, Screen, Layout, Input)
 
 // The program in the colors that `theme` gives for the light system and
 // for the dark system.
-pub function (p: Program[S, M]) with_theme(theme: (boolean) => Theme): Program[S, M] {
-  return Program { ...p, theme: (s: S, dark: boolean): Theme => theme(dark) };
+pub function (p: Program[S, M]) with_theme(theme: (bool) => Theme): Program[S, M] {
+  return Program { ...p, theme: (s: S, dark: bool): Theme => theme(dark) };
 }
 
 // The program in the colors that `theme` gives for its state, so the
 // person can choose them in the program.
-pub function (p: Program[S, M]) with_theme_of(theme: (S, boolean) => Theme): Program[S, M] {
+pub function (p: Program[S, M]) with_theme_of(theme: (S, bool) => Theme): Program[S, M] {
   return Program { ...p, theme: theme };
 }
 ```
@@ -3078,10 +3078,10 @@ A change asks for a frame, and the frame draws at the next vsync. So many change
 // argument, with their places in pixels of the window. A device that gives
 // none has one pointer, at the place of the event.
 pub struct Device {
-  stays: () => boolean,
+  stays: () => bool,
   size: (usize) => (i32, i32),
   density: () => f64,
-  dark: () => boolean,
+  dark: () => bool,
   font_scale: () => f64,
   now: () => i64,
   request_frame: () => void,
@@ -3091,12 +3091,12 @@ pub struct Device {
   close: (painter.Painter) => painter.Painter,
   present: (own painter.Painter, usize, scene.Node[], i32) => painter.Painter,
   publish: (android.AccessItem[]) => void,
-  show_keyboard: (string, boolean) => void,
+  show_keyboard: (string, bool) => void,
   set_keyboard: (string, i32) => void,
   hide_keyboard: () => void,
   state_file: () => string,
   fallbacks: (i32, i32) => fonts.Found[],
-  rtl: () => boolean,
+  rtl: () => bool,
   pointers: (i32) => Pointer[],
 }
 
@@ -3109,7 +3109,7 @@ pub struct Device {
 // must show when the window gets it. `cost` is the cost of the last frame.
 // `ticked` is the time of the last
 // tick of the program, in ns.
-pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: usize, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: boolean, asked: i32, awake: boolean, due: boolean, cost: Cost, ticked: i64, backspace_at: i64 }
+pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: usize, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: bool, asked: i32, awake: bool, due: bool, cost: Cost, ticked: i64, backspace_at: i64 }
 
 // The milliseconds of the parts of the last frame: `view`, the layout, the
 // painter and the accessibility tree. `frame` is the longest frame and
@@ -3288,7 +3288,7 @@ function initial_scrolls(input: Input, lay: Layout): Input {
 
 // Draws the layout `lay` on the screen `screen`, with the nodes `over` on
 // top of it. `cost` has the costs of the frame before the painter.
-function painted(own h: Host, lay: Layout, over: scene.Node[], screen: Screen, animating: boolean, cost: Cost): Host {
+function painted(own h: Host, lay: Layout, over: scene.Node[], screen: Screen, animating: bool, cost: Cost): Host {
   let t0 = h.dev.now();
   let nodes = on_screen(shown(h.input, lay, screen.theme.pressed), screen);
   for n in over {
@@ -3417,7 +3417,7 @@ function field_tapped[M](h: Host, f: El[M], n: scene.Node, x: i32, y: i32): Host
 
 // The shell after a finger at `x` on the slider node `n`. `down` tells
 // that the finger went down now.
-function slid[S, M](own s: Shell[S, M], p: Program[S, M], input: Input, n: scene.Node, x: i32, down: boolean): Shell[S, M] {
+function slid[S, M](own s: Shell[S, M], p: Program[S, M], input: Input, n: scene.Node, x: i32, down: bool): Shell[S, M] {
   let m = slide_message(s.said, n, x, s.host.screen.d);
   let host = Host { ...s.host, input: input };
   if (down) {
@@ -3596,7 +3596,7 @@ function stepped[S, M](own s: Shell[S, M], by: i32): Shell[S, M] {
 }
 
 // The event is one that changes the text of a field.
-function types(e: android.Event): boolean {
+function types(e: android.Event): bool {
   match (e) {
     android.Text(_) => {
       return true;

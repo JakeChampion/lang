@@ -32,7 +32,7 @@ pub struct Entry { offset: i64, position: i64, bytes: i32, frames: i32 }
 
 pub struct Index { info: input.Info, entries: Entry[], frames: i64, input_bytes: i64, limits: Limits }
 
-pub struct Builder { decoder: input.Input, entries: Entry[], started: boolean, done: boolean, limits: Limits }
+pub struct Builder { decoder: input.Input, entries: Entry[], started: bool, done: bool, limits: Limits }
 
 pub enum BuildEvent { BuildPending, BuildReady(Index), BuildFinished }
 

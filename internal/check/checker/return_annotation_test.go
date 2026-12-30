@@ -10,7 +10,7 @@ func TestMissingReturnTypeRejected(t *testing.T) {
 		`function add(a: i32, b: i32) { return a + b; } function main(): i32 { return add(40, 2); }`,
 		`function greet() { return "hi"; } function main(): i32 { return greet().len(); }`,
 		`function pos(n: i32) { return n > 0; } function main(): i32 { if (pos(5)) { return 7; } return 0; }`,
-		`function pick(b: boolean) { if (b) { return 10; } return 20; } function main(): i32 { return pick(true); }`,
+		`function pick(b: bool) { if (b) { return 10; } return 20; } function main(): i32 { return pick(true); }`,
 		`function base() { return 21; } function dbl(): i32 { return base() * 2; } function main(): i32 { return dbl(); }`,
 		`function find(n: i32) { if (n > 0) { return Some(n); } return None; } function main(): i32 { return 0; }`,
 		`function log() { return; } function main(): i32 { log(); return 0; }`,
@@ -35,7 +35,7 @@ func TestExplicitReturnTypeAccepted(t *testing.T) {
 	for _, src := range []string{
 		`function add(a: i32, b: i32): i32 { return a + b; } function main(): i32 { return add(40, 2); }`,
 		`function greet(): string { return "hi"; } function main(): i32 { return greet().len(); }`,
-		`function pos(n: i32): boolean { return n > 0; } function main(): i32 { if (pos(5)) { return 7; } return 0; }`,
+		`function pos(n: i32): bool { return n > 0; } function main(): i32 { if (pos(5)) { return 7; } return 0; }`,
 		`function find(n: i32): Option[i32] { if (n > 0) { return Some(n); } return None; } function main(): i32 { return 0; }`,
 		`function log(): void { return; } function main(): i32 { log(); return 0; }`,
 		`function noop(): void { } function main(): i32 { noop(); return 0; }`,
@@ -53,11 +53,11 @@ func TestExplicitVoidRejectsValueReturn(t *testing.T) {
 }
 
 func TestDeclaredReturnTypeKeepsFlowAnalyses(t *testing.T) {
-	err := checkSource(t, `function f(b: boolean): i32 { if (b) { return 5; } } function main(): i32 { return 0; }`)
+	err := checkSource(t, `function f(b: bool): i32 { if (b) { return 5; } } function main(): i32 { return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), "missing return") {
 		t.Errorf("expected a missing-return error, got: %v", err)
 	}
-	err = checkSource(t, `function f(b: boolean): i32 { if (b) { return 5; } return; } function main(): i32 { return 0; }`)
+	err = checkSource(t, `function f(b: bool): i32 { if (b) { return 5; } return; } function main(): i32 { return 0; }`)
 	if err == nil {
 		t.Error("expected an error for a bare return in a value-returning function")
 	}

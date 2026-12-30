@@ -59,7 +59,7 @@ pub function hover_doc(p: Program, line: i32, col: i32): string {
   return ferndoc.take_doc(comments, 0, d.line - util.line_base(m - 1)).doc;
 }
 
-function names_a_parameter(p: Program, line: i32, col: i32): boolean {
+function names_a_parameter(p: Program, line: i32, col: i32): bool {
   let q: Query = match (query(p, line, col)) { Some(value) => value, None => { return false; } };
   let f: Found = match (q.f) { Some(value) => value, None => { return false; } };
   if (f.kind == QualifiedSite) {
@@ -103,7 +103,7 @@ function source_function(v: checker.QueryView, original: ast.FuncDecl): Option[i
   return None;
 }
 
-function constant_declaration(v: checker.QueryView, target: string): boolean {
+function constant_declaration(v: checker.QueryView, target: string): bool {
   for fd in v.mod.funcs {
     if (fd.is_const && fd.name == target) {
       return true;
@@ -143,7 +143,7 @@ function constant_source_node(p: Program, v: checker.QueryView, site: Site, targ
   return None;
 }
 
-pub struct Tok { text: string, ident: boolean, line: i32, col: i32 }
+pub struct Tok { text: string, ident: bool, line: i32, col: i32 }
 
 pub function module_toks(p: Program, m: i32): Tok[] {
   let out: Tok[] = [];
@@ -243,7 +243,7 @@ function ident_at(toks: Tok[], q: flatten.Qualifiers, line: i32, col: i32): Opti
   return None;
 }
 
-pub function names_something(t: Tok, q: flatten.Qualifiers): boolean {
+pub function names_something(t: Tok, q: flatten.Qualifiers): bool {
   return t.ident || util.has_str(q.aliases, t.text);
 }
 
@@ -254,11 +254,11 @@ pub function text_at(toks: Tok[], i: i32): string {
   return toks[i].text;
 }
 
-pub function punct_before(toks: Tok[], i: i32, text: string): boolean {
+pub function punct_before(toks: Tok[], i: i32, text: string): bool {
   return i >= 1 && !toks[i - 1].ident && toks[i - 1].text == text && toks[i - 1].line == toks[i].line;
 }
 
-function dot_ident_after(toks: Tok[], i: i32): boolean {
+function dot_ident_after(toks: Tok[], i: i32): bool {
   return i + 2 < toks.len() && toks[i + 2].ident && punct_before(toks, i + 2, ".") && toks[i + 1].line == toks[i].line;
 }
 
@@ -277,7 +277,7 @@ function probe(site: Site): Probe {
 
 function probe_expr(e: ast.Expr, own p: Probe): Probe {
   if let Some(k) = node_kind(e, p.site) {
-    let first: boolean = match (p.node) { Some(node) => k > node.kind, None => true };
+    let first: bool = match (p.node) { Some(node) => k > node.kind, None => true };
     if (first) {
       return Probe { ...p, node: Some(Node { kind: k, expr: e }) };
     }
@@ -332,11 +332,11 @@ function ident_kind(id: ast.ExprIdent, site: Site): Option[SiteKind] {
   return None;
 }
 
-function after_dot(fa: ast.ExprFieldAccess, site: Site): boolean {
+function after_dot(fa: ast.ExprFieldAccess, site: Site): bool {
   return site.dot_col > 0 && site.qual.len() == 0 && fa.line == site.line && fa.col == site.dot_col && names(fa.field, site.name);
 }
 
-function names(n: string, name: string): boolean {
+function names(n: string, name: string): bool {
   let s = lexical.source_name(n);
   return s == name || util.has_mangled_tail(s, name);
 }
@@ -365,11 +365,11 @@ function probe_all(stmts: ast.Stmt[], site: Site): Probe {
   return p;
 }
 
-function holds(stmts: ast.Stmt[], site: Site): boolean {
+function holds(stmts: ast.Stmt[], site: Site): bool {
   return match (probe_all(stmts, site).node) { Some(_) => true, None => false };
 }
 
-function holds_expr(e: ast.Expr, site: Site): boolean {
+function holds_expr(e: ast.Expr, site: Site): bool {
   return match (astwalk.fold_expr_nodes(e, probe(site), probe_stmt, probe_expr, astwalk.descend_all).node) { Some(_) => true, None => false };
 }
 
@@ -387,7 +387,7 @@ pub function call_parts(v: checker.QueryView, site: Site): Option[Option[Parts]]
   let s = scope_at(v, fd, site);
   match (f.expr) {
     ast.ExprIdent(id) => {
-      let local: boolean = match (binding_of(fd, site)) { Some(_) => true, None => false };
+      let local: bool = match (binding_of(fd, site)) { Some(_) => true, None => false };
       let Some(sig) = checker.func_sig(s, id.name) else {
         return Some(None);
       };
@@ -425,11 +425,11 @@ pub function enclosing(mod: parser.Module, toks: Tok[], m: i32, line: i32, col: 
   return None;
 }
 
-pub function declared_in(line: i32, m: i32): boolean {
+pub function declared_in(line: i32, m: i32): bool {
   return line > 0 && util.pos_file_index(line) == m;
 }
 
-pub function before(l0: i32, c0: i32, l1: i32, c1: i32): boolean {
+pub function before(l0: i32, c0: i32, l1: i32, c1: i32): bool {
   return l0 < l1 || l0 == l1 && c0 < c1;
 }
 
@@ -537,7 +537,7 @@ pub function binding_of(fd: ast.FuncDecl, site: Site): Option[lexical.Binding] {
   return None;
 }
 
-pub function is_param(b: lexical.Binding, fd: ast.FuncDecl): boolean {
+pub function is_param(b: lexical.Binding, fd: ast.FuncDecl): bool {
   if (b.line == fd.line && b.col == fd.col) {
     return true;
   }
@@ -632,7 +632,7 @@ pub function enum_qualifier(s: checker.Scope, fa: ast.ExprFieldAccess): string {
   return "";
 }
 
-function member_text(s: checker.Scope, fa: ast.ExprFieldAccess, called: boolean): string {
+function member_text(s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): string {
   if (enum_qualifier(s, fa).len() > 0) {
     return type_text(s, fa.field);
   }
@@ -819,7 +819,7 @@ function written_name(q: flatten.Qualifiers, name: string): string {
   return util.unqualified(name, q.own);
 }
 
-function word_byte(b: u8): boolean {
+function word_byte(b: u8): bool {
   return b == b'_' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b >= b'0' && b <= b'9';
 }
 
@@ -880,11 +880,11 @@ function node_def(p: Program, v: checker.QueryView, s: checker.Scope, fd: ast.Fu
   return None;
 }
 
-pub function local_def(p: Program, b: lexical.Binding, param: boolean, name: string): Option[SourceSpan] {
+pub function local_def(p: Program, b: lexical.Binding, param: bool, name: string): Option[SourceSpan] {
   return binding_decl(module_toks(p, util.pos_file_index(b.line)), b, param, name);
 }
 
-pub function binding_decl(toks: Tok[], b: lexical.Binding, param: boolean, name: string): Option[SourceSpan] {
+pub function binding_decl(toks: Tok[], b: lexical.Binding, param: bool, name: string): Option[SourceSpan] {
   let at = first_ident(toks, after(toks, b.line, b.col), name);
   while (param) {
     let i: i32 = match (at) { Some(found) => found, None => { break; } };
@@ -933,7 +933,7 @@ pub function variant_def(p: Program, v: checker.QueryView, owner: string, name: 
   return None;
 }
 
-function member_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess, called: boolean): Option[SourceSpan] {
+function member_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): Option[SourceSpan] {
   let owner = enum_qualifier(s, fa);
   if (owner.len() > 0) {
     return variant_def(p, v, owner, fa.field);
@@ -1026,7 +1026,7 @@ pub function pattern_end(toks: Tok[], from: i32): i32 {
   return i;
 }
 
-function ends_pattern(t: Tok): boolean {
+function ends_pattern(t: Tok): bool {
   return !t.ident && (t.text == "=>" || t.text == "=" || t.text == "if");
 }
 

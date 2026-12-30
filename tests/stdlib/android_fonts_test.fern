@@ -57,7 +57,7 @@ function test_pick_family(): test.TestOutcome {
   return test.assert_eq(got, "RobotoCondensed-Regular.ttf 400, none, none");
 }
 
-function written(dir: string, names: string[]): boolean {
+function written(dir: string, names: string[]): bool {
   for name in names {
     if let Err(_) = write_file(dir + "/" + name, "") {
       return false;

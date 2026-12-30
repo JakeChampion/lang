@@ -319,7 +319,7 @@ function __sample_ntt(own a: i32[], at: i32, rho: [u8], j: i32, i: i32): i32[] {
   return a;
 }
 
-function __matrix(rho: [u8], transposed: boolean): i32[] {
+function __matrix(rho: [u8], transposed: bool): i32[] {
   let a = __alloc_i32(2304);
   let i = 0;
   while (i < 3) {
@@ -495,7 +495,7 @@ function __decrypt(s: [i32], c: [u8]): u8[] {
   return __encode(__alloc_u8(32), 0, __compress(v, 1), 256, 1);
 }
 
-function __same(a: [u8], b: [u8], n: i32): boolean {
+function __same(a: [u8], b: [u8], n: i32): bool {
   let diff: u8 = 0;
   let i = 0;
   while (i < n) {

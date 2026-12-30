@@ -12,7 +12,7 @@ import (
 // arrays, for an annotated or an unannotated local.
 const bindInferredDriver = `import "./checker"; import "./parser"; import "./lexer"; import "./util";
 
-function lets(n: i32, annotated: boolean): string {
+function lets(n: i32, annotated: bool): string {
   let body = "";
   for k in 0..n {
     let ty = if (annotated) { ": string" } else { "" };

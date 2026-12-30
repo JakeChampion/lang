@@ -49,7 +49,7 @@ function later(s: Socket): () => i32 {
   return (): i32 => send(s);
 }
 
-function maybe(s: Socket, yes: boolean): Option[Socket] {
+function maybe(s: Socket, yes: bool): Option[Socket] {
   if (yes) {
     return Some(s);
   }

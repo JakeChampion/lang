@@ -38,7 +38,7 @@ const MOST_BODY: i32 = 16777216;
 // path is encoded on its own, so a slash in a name cannot occur.
 pub function address(s: Server, path: string): string {
   let top = if (s.url.ends_with("/")) { s.url.take(s.url.len() - 1) } else { s.url };
-  let parts = path.split("/").filter((p: string): boolean => p.len() > 0).map((p: string): string => url.encode(p));
+  let parts = path.split("/").filter((p: string): bool => p.len() > 0).map((p: string): string => url.encode(p));
   return if (parts.len() == 0) { top + "/" } else { top + "/" + parts.join("/") };
 }
 
@@ -341,7 +341,7 @@ function numbered(name: string): string {
 }
 
 // One response of a multistatus: its href and its properties.
-struct Found { href: string, dir: boolean, size: i64, modified: i64 }
+struct Found { href: string, dir: bool, size: i64, modified: i64 }
 
 // The entries of a PROPFIND multistatus `xml` for the folder whose path
 // is `folder`. The folder itself is not an entry.

@@ -38,7 +38,7 @@ function first_diff_u8(a: u8[], b: u8[]): i32 {
 // (1 to 5) starts, each one record the assembler takes in place of text.
 function marks(text: string): i32 {
     let n: i32 = 0;
-    let at_start: boolean = true;
+    let at_start: bool = true;
     let i: i32 = 0;
     while (i < text.len()) {
         if (at_start && text[i] >= 1 && text[i] <= 5) { n = n + 1; }
@@ -48,7 +48,7 @@ function marks(text: string): i32 {
     return n;
 }
 // starts_at is true when prefix is at text[at].
-function starts_at(text: string, at: i32, prefix: string): boolean {
+function starts_at(text: string, at: i32, prefix: string): bool {
     if (at + prefix.len() > text.len()) { return false; }
     let i: i32 = 0;
     while (i < prefix.len()) {
@@ -59,7 +59,7 @@ function starts_at(text: string, at: i32, prefix: string): boolean {
 }
 // runtime_label is true for the label at text[at] of a function of the
 // runtime bundle. The compiler emits that bundle as text on purpose.
-function runtime_label(text: string, at: i32): boolean {
+function runtime_label(text: string, at: i32): bool {
     return starts_at(text, at, "__fern_") || starts_at(text, at, "__fn___fern_");
 }
 // text_insns counts the instruction lines the mixed text still hands the
@@ -68,7 +68,7 @@ function runtime_label(text: string, at: i32): boolean {
 function text_insns(text: string): i32 {
     let n: i32 = 0;
     let at: i32 = 0;
-    let runtime: boolean = false;
+    let runtime: bool = false;
     while (at < text.len()) {
         let end: i32 = at;
         while (end < text.len() && text[end] != b'\n') { end = end + 1; }

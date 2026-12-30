@@ -5,9 +5,9 @@ import "std/i32";
 import "./analysis";
 import "./windows";
 
-pub struct BitWriter { bytes: u8[], count: Cell[i32], low: i32, measure: boolean }
+pub struct BitWriter { bytes: u8[], count: Cell[i32], low: i32, measure: bool }
 
-function writer(measure: boolean): BitWriter {
+function writer(measure: bool): BitWriter {
   return BitWriter { bytes: [], count: cell_new(0), low: 0, measure: measure };
 }
 
@@ -35,7 +35,7 @@ function put[const MEASURE: i32](own w: BitWriter, code: i32): BitWriter {
   return write_nybble(w, code);
 }
 
-function quantizer[const MEASURE: i32](own w: BitWriter, q: i32, lead: boolean): BitWriter {
+function quantizer[const MEASURE: i32](own w: BitWriter, q: i32, lead: bool): BitWriter {
   if (lead) {
     w = put[MEASURE](w, 15);
   }
@@ -249,7 +249,7 @@ function pass_impl[const MEASURE: i32](coefs: [f64], noise: [f64], ranks: [i32],
   return Encoded { bytes: bytes, bits: (count + 1) / 2 * 8 };
 }
 
-pub function pass(coefs: [f64], noise: [f64], ranks: [i32], block_size: i32, channels: i32, control: i32, keep: i32, measure: boolean): Encoded {
+pub function pass(coefs: [f64], noise: [f64], ranks: [i32], block_size: i32, channels: i32, control: i32, keep: i32, measure: bool): Encoded {
   if (measure) {
     return pass_impl[1](coefs, noise, ranks, block_size, channels, control, keep);
   }

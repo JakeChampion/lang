@@ -117,7 +117,7 @@ pub function (own enc: Encoder) with_bitrate(bitrate: i32): Result[Encoder, pcm.
 }
 
 // With `on`, each packet of the same duration has the same size.
-pub function (own enc: Encoder) with_constant_size(on: boolean): Result[Encoder, pcm.AudioError] {
+pub function (own enc: Encoder) with_constant_size(on: bool): Result[Encoder, pcm.AudioError] {
   let settings = packet_encoder.Settings { ...enc.state.settings, constant: on };
   return Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? });
 }
@@ -139,7 +139,7 @@ pub function (enc: Encoder) final_range(): u32 {
   return enc.state.final_range;
 }
 
-function valid_frame(size: i32): boolean {
+function valid_frame(size: i32): bool {
   for valid in [120, 240, 480, 960, 1920, 2880] {
     if (size == valid) {
       return true;

@@ -5,7 +5,7 @@ import "std/option";
 // A dev.fern.Point.
 pub struct Point { ref: usize }
 
-pub function (x: Point) is_null(): boolean {
+pub function (x: Point) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -134,7 +134,7 @@ pub function (c: PointClass) low(e: jni.Env, self: Point): Result[i32, jni.JavaE
 }
 
 // dev.fern.Point.match(Ldev/fern/Point;F)Z
-pub function (c: PointClass) match_(e: jni.Env, self: Point, a0: Point, a1: f32): Result[boolean, jni.JavaError] {
+pub function (c: PointClass) match_(e: jni.Env, self: Point, a0: Point, a1: f32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_f32(args, 1, a1);
@@ -274,7 +274,7 @@ pub function (c: PointClass) set_x(e: jni.Env, self: Point, value: i32): Result[
 // A dev.fern.Shape.
 pub struct Shape { ref: usize }
 
-pub function (x: Shape) is_null(): boolean {
+pub function (x: Shape) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -318,7 +318,7 @@ pub function (c: ShapeClass) area(e: jni.Env, self: Shape): Result[f64, jni.Java
 // A dev.fern.Sample.
 pub struct Sample { ref: usize }
 
-pub function (x: Sample) is_null(): boolean {
+pub function (x: Sample) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -376,7 +376,7 @@ pub function (c: SampleClass) new(e: jni.Env, a0: Option[string], a1: i32): Resu
 }
 
 // False when the device does not have the member of `size`.
-pub function (c: SampleClass) has_size(): boolean {
+pub function (c: SampleClass) has_size(): bool {
   return c.id_size.is_some();
 }
 

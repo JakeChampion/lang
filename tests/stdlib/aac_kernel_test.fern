@@ -7,7 +7,7 @@ import "std/test";
 import "aac_kernel_check" as ref;
 import "aac_kernel_vectors";
 
-function codeword(bytes: [u8], at: i32): boolean {
+function codeword(bytes: [u8], at: i32): bool {
   let book = ref.word(bytes, at);
   let symbol = ref.word(bytes, at + 4);
   let code = ref.word(bytes, at + 8);

@@ -8,7 +8,7 @@ import (
 
 func TestSelfHostFormatterDivergentMatchArms(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	const source = `function choose(ok: boolean): i32 {
+	const source = `function choose(ok: bool): i32 {
   let text: string = match (ok) {
     true => "ok",
     false => { eprint(""); return 7; }

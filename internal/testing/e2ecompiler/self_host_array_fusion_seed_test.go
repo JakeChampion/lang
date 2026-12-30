@@ -22,7 +22,7 @@ function scalar(xs: f64[], k: f64): Option[f64] {
   while (i < xs.len()) { acc = subtract(acc, mapped(xs[i], k)); i = i + 1; }
   return Some(acc);
 }
-function same(a: Option[f64], b: Option[f64]): boolean {
+function same(a: Option[f64], b: Option[f64]): bool {
   match (a) {
     Some(x) => { match (b) {
       Some(y) => {

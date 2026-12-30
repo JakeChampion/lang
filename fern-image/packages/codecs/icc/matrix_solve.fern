@@ -74,7 +74,7 @@ function dot(a: i64, b: i64, c: i64, denominator: i64, input: matrix_eval.XYZ): 
 }
 
 // The bounded raw coefficients keep cofactors and the determinant exact in i64.
-pub function solve(coefficients: [i32], input: matrix_eval.XYZ, cancelled: () => boolean): Result[matrix_eval.LinearRGB, SolveError] {
+pub function solve(coefficients: [i32], input: matrix_eval.XYZ, cancelled: () => bool): Result[matrix_eval.LinearRGB, SolveError] {
   if (coefficients.len() != 9) {
     return Err(SolveError.Shape);
   }

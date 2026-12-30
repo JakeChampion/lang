@@ -1,7 +1,7 @@
 import "../packages/codecs/icc/tag_data";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -40,7 +40,7 @@ function xyz(values: [i32]): u8[] {
   return output;
 }
 
-function rejects(input: [u8], error: tag_data.TagError): boolean {
+function rejects(input: [u8], error: tag_data.TagError): bool {
   return match (tag_data.read_curve(input, tag_data.default_curve_limits(), never)) { Err(e) => e == error, Ok(_) => false };
 }
 
@@ -133,7 +133,7 @@ function limits(): test.TestOutcome {
   let input = curve([0, 65535]);
   for limits in [tag_data.CurveLimits { max_bytes: 0, max_samples: 2 }, tag_data.CurveLimits { max_bytes: 15, max_samples: 2 }, tag_data.CurveLimits { max_bytes: 16, max_samples: 0 }, tag_data.CurveLimits { max_bytes: 16, max_samples: 1 }] {
     let polls = cell_new(0);
-    let result = tag_data.read_curve(input, limits, (): boolean => {
+    let result = tag_data.read_curve(input, limits, (): bool => {
       polls.set(polls.get() + 1);
       return false;
     });
@@ -149,7 +149,7 @@ function limits(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let input = curve([1, 65535]);
   let shared = cell_new(input);
-  let output = match (tag_data.read_curve(input, tag_data.default_curve_limits(), (): boolean => {
+  let output = match (tag_data.read_curve(input, tag_data.default_curve_limits(), (): bool => {
     shared.set(shared.get().with(12, 255));
     return false;
   })) { Ok(tag_data.Samples(v)) => v, _ => { return test.fail("borrowed input COW"); } };
@@ -168,7 +168,7 @@ function cancellation(): test.TestOutcome {
   }
   for input in [curve([]), curve([256]), curve(many), parametric(4, [1, 2, 3, 4, 5, 6, 7])] {
     let total = cell_new(0);
-    let success = tag_data.read_curve(input, tag_data.default_curve_limits(), (): boolean => {
+    let success = tag_data.read_curve(input, tag_data.default_curve_limits(), (): bool => {
       total.set(total.get() + 1);
       return false;
     });
@@ -177,7 +177,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=total.get() {
       let polls = cell_new(0);
-      let result = tag_data.read_curve(input, tag_data.default_curve_limits(), (): boolean => {
+      let result = tag_data.read_curve(input, tag_data.default_curve_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });
@@ -188,7 +188,7 @@ function cancellation(): test.TestOutcome {
   }
   for stop in 1..3 {
     let polls = cell_new(0);
-    let result = tag_data.read_xyz_triplet(xyz([1, 2, 3]), (): boolean => {
+    let result = tag_data.read_xyz_triplet(xyz([1, 2, 3]), (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });

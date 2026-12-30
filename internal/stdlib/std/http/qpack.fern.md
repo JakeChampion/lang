@@ -90,7 +90,7 @@ import "core/cmp";
 
 ```fern
 <<3 pub struct Field>>=
-pub struct Field { name: string, value: string, sensitive: boolean }
+pub struct Field { name: string, value: string, sensitive: bool }
 ```
 
 ### `4 pub function field(name: string, value: string): Field`
@@ -252,7 +252,7 @@ function __str(buf: [u8], at: i32, prefix: i32, room: i64): Result[(string, i32)
   }
 }
 
-function __most_coded(room: i64, coded: boolean): i64 {
+function __most_coded(room: i64, coded: bool): i64 {
   if (!coded) {
     return room;
   }
@@ -335,7 +335,7 @@ function __static(i: i64): Result[Field, QpackError] {
 
 ```fern
 <<13 pub struct Decoder>>=
-pub struct Decoder { table: Table, max_blocked: i64, blocked: i64[], max_list: i64, pending: u8[], out: u8[], reported: i64, fields: Field[], waiting: boolean, failed: Option[QpackError] }
+pub struct Decoder { table: Table, max_blocked: i64, blocked: i64[], max_list: i64, pending: u8[], out: u8[], reported: i64, fields: Field[], waiting: bool, failed: Option[QpackError] }
 ```
 
 ### `14 pub function decoder(max_capacity: i64, max_blocked: i64, max_list: i64): Decoder`
@@ -654,7 +654,7 @@ function (d: Decoder) __line_name(section: [u8], at: i32, required: i64, base: i
   return Ok((d.__dynamic(base + i, required)?.name, next));
 }
 
-function (d: Decoder) __indexed(is_static: boolean, i: i64, required: i64, base: i64): Result[Field, QpackError] {
+function (d: Decoder) __indexed(is_static: bool, i: i64, required: i64, base: i64): Result[Field, QpackError] {
   if (is_static) {
     return __static(i);
   }
@@ -668,7 +668,7 @@ function (d: Decoder) __dynamic(a: i64, required: i64): Result[Field, QpackError
   return d.table.__entry(a);
 }
 
-function __valued(name: string, never: boolean, section: [u8], at: i32, room: i64): Result[(Field, i32), QpackError] {
+function __valued(name: string, never: bool, section: [u8], at: i32, room: i64): Result[(Field, i32), QpackError] {
   let (value, next) = __sec_str(section, at, 7, room - name.len() as i64)?;
   return Ok((Field { name: name, value: value, sensitive: never }, next));
 }
@@ -705,7 +705,7 @@ function __sec_str(buf: [u8], at: i32, prefix: i32, room: i64): Result[(string, 
 
 ```fern
 <<21 pub struct Encoder>>=
-pub struct Encoder { huffman: boolean, pending: u8[] }
+pub struct Encoder { huffman: bool, pending: u8[] }
 ```
 
 ### `22 pub function encoder(): Encoder`
@@ -804,7 +804,7 @@ function (e: Encoder) __put_field(own out: u8[], f: Field): u8[] {
   return e.__put_line(out, f.name, f.value, f.sensitive);
 }
 
-function (e: Encoder) __put_line(own out: u8[], name: string, value: string, sensitive: boolean): u8[] {
+function (e: Encoder) __put_line(own out: u8[], name: string, value: string, sensitive: bool): u8[] {
   let (exact, named) = __find_static(name, value);
   if (exact >= 0 && !sensitive) {
     return __put_int(out, 192, 6, exact as i64);

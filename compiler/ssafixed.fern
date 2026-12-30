@@ -12,7 +12,7 @@ pub function with_deny(t: Table, deny: i64): Table {
   return Table { ...t, deny: deny };
 }
 
-pub function denied(t: Table, reg: i32): boolean {
+pub function denied(t: Table, reg: i32): bool {
   return t.deny != 0i64 && reg < 63 && (t.deny >> reg as i64 & 1i64) != 0i64;
 }
 
@@ -24,7 +24,7 @@ pub function with_clobbers(t: Table, first: i32, count: i32, masks: i32[]): Tabl
   return Table { ...t, clobber_first: first, clobbers: rows(first, count, masks) };
 }
 
-pub function empty(t: Table): boolean {
+pub function empty(t: Table): bool {
   return t.before.len() == 0 && t.clobbers.len() == 0 && t.deny == 0i64;
 }
 
@@ -61,7 +61,7 @@ function rows(first: i32, count: i32, masks: i32[]): i32[][] {
 }
 
 // Whether each mask is 0 or `any`. Then each register of `any` has the same row.
-function all_or_none(masks: i32[], any: i32): boolean {
+function all_or_none(masks: i32[], any: i32): bool {
   if (any == 0) {
     return false;
   }
@@ -101,13 +101,13 @@ function validate_rows(first: i32, rows: i32[][], nregs: i32, positions: i32): v
   }
 }
 
-pub function allows(t: Table, reg: i32, lo: i32, hi: i32): boolean {
+pub function allows(t: Table, reg: i32, lo: i32, hi: i32): bool {
   return allows_range(t, reg, lo, hi, lo + 1, hi);
 }
 
 // The same test for one range of a value that has more: `before` counts from
 // `lo` to `hi`, and `clobbers` from `from` to before `to`.
-pub function allows_range(t: Table, reg: i32, lo: i32, hi: i32, from: i32, to: i32): boolean {
+pub function allows_range(t: Table, reg: i32, lo: i32, hi: i32, from: i32, to: i32): bool {
   if (denied(t, reg)) {
     return false;
   }

@@ -12,29 +12,29 @@ var chainedFnArgCallCases = []struct {
 	src  string
 	want int
 }{
-	{"chained-len-generic", `function take_while[T](xs: T[], p: (T) => boolean): T[] {
+	{"chained-len-generic", `function take_while[T](xs: T[], p: (T) => bool): T[] {
     let out: T[] = [];
     let i: i32 = 0;
     while (i < xs.len() && p(xs[i])) { out = out.append(xs[i]); i = i + 1; }
     return out;
 }
-function lt5(x: i32): boolean { return x < 5; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 {
     let c: i32[] = [1, 2, 3];
     return take_while(c, lt5).len();
 }`, 3},
-	{"chained-len-nongeneric", `function take_while_i(xs: i32[], p: (i32) => boolean): i32[] {
+	{"chained-len-nongeneric", `function take_while_i(xs: i32[], p: (i32) => bool): i32[] {
     let out: i32[] = [];
     let i: i32 = 0;
     while (i < xs.len() && p(xs[i])) { out = out.append(xs[i]); i = i + 1; }
     return out;
 }
-function lt5(x: i32): boolean { return x < 5; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 {
     let c: i32[] = [1, 2, 3];
     return take_while_i(c, lt5).len();
 }`, 3},
-	{"chained-len-lambda-arg", `function take_while[T](xs: T[], p: (T) => boolean): T[] {
+	{"chained-len-lambda-arg", `function take_while[T](xs: T[], p: (T) => bool): T[] {
     let out: T[] = [];
     let i: i32 = 0;
     while (i < xs.len() && p(xs[i])) { out = out.append(xs[i]); i = i + 1; }
@@ -44,24 +44,24 @@ function main(): i32 {
     let c: i32[] = [1, 2, 3];
     return take_while(c, (x: i32) => x < 2).len();
 }`, 1},
-	{"chained-len-nested", `function take_while[T](xs: T[], p: (T) => boolean): T[] {
+	{"chained-len-nested", `function take_while[T](xs: T[], p: (T) => bool): T[] {
     let out: T[] = [];
     let i: i32 = 0;
     while (i < xs.len() && p(xs[i])) { out = out.append(xs[i]); i = i + 1; }
     return out;
 }
-function lt5(x: i32): boolean { return x < 5; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 {
     let c: i32[] = [1, 2, 3];
     return take_while(take_while(c, lt5), (x: i32) => x < 3).len();
 }`, 2},
-	{"chained-index", `function take_while[T](xs: T[], p: (T) => boolean): T[] {
+	{"chained-index", `function take_while[T](xs: T[], p: (T) => bool): T[] {
     let out: T[] = [];
     let i: i32 = 0;
     while (i < xs.len() && p(xs[i])) { out = out.append(xs[i]); i = i + 1; }
     return out;
 }
-function lt5(x: i32): boolean { return x < 5; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 {
     let c: i32[] = [1, 2, 3];
     return take_while(c, lt5)[1];

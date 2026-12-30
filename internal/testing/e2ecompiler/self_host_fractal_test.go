@@ -191,7 +191,7 @@ function scalar_escape(real: f64, imaginary: f64, limit: i32): ScalarEscape {
   return ScalarEscape { magnitude: -1.0, steps: limit };
 }
 
-function agrees(magnitude: f64, steps: i32, real: f64, imaginary: f64, limit: i32): boolean {
+function agrees(magnitude: f64, steps: i32, real: f64, imaginary: f64, limit: i32): bool {
   let scalar: ScalarEscape = scalar_escape(real, imaginary, limit);
   if (scalar.magnitude < 0.0) {
     return magnitude < 0.0 && steps >= 0 && steps <= limit;
@@ -199,7 +199,7 @@ function agrees(magnitude: f64, steps: i32, real: f64, imaginary: f64, limit: i3
   return magnitude == scalar.magnitude && steps == scalar.steps;
 }
 
-function differential(): boolean {
+function differential(): bool {
   let limits: i32[] = [0, 1, 4, 5, 15, 16, 17, 63, 64, 65, 256, 1520, 2944];
   for limit in limits {
     let result: EscapeBatch = new_escape_state(limit);

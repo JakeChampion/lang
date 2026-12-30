@@ -27,7 +27,7 @@ function emit(path: string): i32 {
     return 4;
   }
   let polls = cell_new(0);
-  let result = exif.inspect(bytes[16:], limits, (): boolean => {
+  let result = exif.inspect(bytes[16:], limits, (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

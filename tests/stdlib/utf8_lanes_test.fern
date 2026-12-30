@@ -3,7 +3,7 @@
 import "std/test";
 import "std/utf8" as utf8;
 
-function continuation(b: u8[], i: i32): boolean {
+function continuation(b: u8[], i: i32): bool {
   return i < b.len() && b[i] as i32 >= 128 && b[i] as i32 < 192;
 }
 

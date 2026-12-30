@@ -85,7 +85,7 @@ function emit(path: string): i32 {
   }
   let limits = matrix_model.ModelLimits { profile: envelope.IccLimits { max_bytes: signed(input, 8), max_tags: signed(input, 12) }, curve: tag_data.CurveLimits { max_bytes: signed(input, 16), max_samples: signed(input, 20) } };
   let polls = cell_new(0);
-  let result = matrix_model.read(input[28:], requested, limits, (): boolean => {
+  let result = matrix_model.read(input[28:], requested, limits, (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

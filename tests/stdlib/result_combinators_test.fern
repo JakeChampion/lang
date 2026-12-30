@@ -59,12 +59,12 @@ function test_map_or(): test.TestOutcome {
 
 function test_is_ok_and(): test.TestOutcome {
   let ok: Result[i32, string] = Ok(5);
-  return test.assert_true(ok.is_ok_and((x: i32): boolean => x > 3));
+  return test.assert_true(ok.is_ok_and((x: i32): bool => x > 3));
 }
 
 function test_is_err_and(): test.TestOutcome {
   let er: Result[i32, string] = Err("bad");
-  return test.assert_true(er.is_err_and((e: string): boolean => e.len() > 2));
+  return test.assert_true(er.is_err_and((e: string): bool => e.len() > 2));
 }
 
 function test_or(): test.TestOutcome {

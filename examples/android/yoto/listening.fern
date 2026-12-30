@@ -13,15 +13,15 @@ pub struct Bookmark { item: Item, chapter: string, key: string, position: i64, n
 
 pub struct Lineup { id: string, name: string, cards: Item[] }
 
-pub struct Heard { card: Item, at: i64, done: boolean }
+pub struct Heard { card: Item, at: i64, done: bool }
 
 pub struct Profile { name: string, marks: Bookmark[], pins: Bookmark[], history: Heard[], favourites: Item[] }
 
-pub struct Collection { name: string, cards: string[], available: boolean, category: i32, scope: i32 }
+pub struct Collection { name: string, cards: string[], available: bool, category: i32, scope: i32 }
 
 pub struct Routine { profile: string, story: Item, sound: Item, minutes: i32 }
 
-pub struct TagLink { uid: string, card: Item, routine: boolean, profile: string }
+pub struct TagLink { uid: string, card: Item, routine: bool, profile: string }
 
 pub struct Saved {
   queue: Item[],
@@ -32,17 +32,17 @@ pub struct Saved {
   favourites: Item[],
   downloads: api.Card[],
   parent_key: string,
-  kids: boolean,
+  kids: bool,
   attempts: i32,
   retry_pin_at: i64,
   profile: string,
   other_profiles: Profile[],
   collections: Collection[],
-  compact: boolean,
-  wifi_only: boolean,
+  compact: bool,
+  wifi_only: bool,
   held_downloads: api.Card[],
   budget_mb: i32,
-  fade: boolean,
+  fade: bool,
   routines: Routine[],
   tags: TagLink[],
 }
@@ -91,12 +91,12 @@ pub function load(dir: string): Saved {
   let collections = json.get_array(value, "collections").unwrap_or([]).map((row: json.JsonValue): Collection => Collection {
     name: json.get[string](row, "name").unwrap_or("Collection"),
     cards: json.get_array(row, "cards").unwrap_or([]).map((id: json.JsonValue): string => if let json.JString(name) = id { name } else { "" }),
-    available: json.get[boolean](row, "available").unwrap_or(false),
+    available: json.get[bool](row, "available").unwrap_or(false),
     category: json.get[i32](row, "category").unwrap_or(0).max(0).min(6),
     scope: json.get[i32](row, "scope").unwrap_or(0).max(0).min(3),
   });
   let queue = json.parse(k.get("queue").unwrap_or("[]")).unwrap_or(json.JNull);
-  let kids = json.get[boolean](value, "kids").unwrap_or(false);
+  let kids = json.get[bool](value, "kids").unwrap_or(false);
   let key = json.get[string](value, "key").unwrap_or("");
   return Saved {
     ...empty(), queue: if let json.JArray(entries) = queue {
@@ -107,23 +107,23 @@ pub function load(dir: string): Saved {
     downloads: decode_downloads(value, "downloads"), parent_key: key, kids: kids && key.len() > 0,
     attempts: json.get[i32](value, "attempts").unwrap_or(0), retry_pin_at: json.get[i64](value, "retry").unwrap_or(0i64),
     profile: json.get[string](value, "profile").unwrap_or("Family"), other_profiles: profiles, collections: collections,
-    compact: json.get[boolean](value, "compact").unwrap_or(false), wifi_only: json.get[boolean](value, "wifiOnly").unwrap_or(false),
+    compact: json.get[bool](value, "compact").unwrap_or(false), wifi_only: json.get[bool](value, "wifiOnly").unwrap_or(false),
     held_downloads: decode_downloads(value, "heldDownloads"),
     budget_mb: json.get[i32](value, "budget").unwrap_or(0).max(0),
-    fade: json.get[boolean](value, "fade").unwrap_or(false),
+    fade: json.get[bool](value, "fade").unwrap_or(false),
     routines: json.get_array(value, "routines").unwrap_or([]).map((row: json.JsonValue): Routine => Routine {
       profile: json.get[string](row, "profile").unwrap_or("Family"), story: item(json.get[json.JsonValue](row, "story").unwrap_or(json.JNull)),
       sound: item(json.get[json.JsonValue](row, "sound").unwrap_or(json.JNull)), minutes: json.get[i32](row, "minutes").unwrap_or(30).max(1).min(120),
     }),
     tags: json.get_array(value, "tags").unwrap_or([]).map((row: json.JsonValue): TagLink => TagLink {
       uid: json.get[string](row, "uid").unwrap_or(""), card: item(json.get[json.JsonValue](row, "card").unwrap_or(json.JNull)),
-      routine: json.get[boolean](row, "routine").unwrap_or(false), profile: json.get[string](row, "profile").unwrap_or("Family"),
-    }).filter((link: TagLink): boolean => link.uid.len() > 0),
+      routine: json.get[bool](row, "routine").unwrap_or(false), profile: json.get[string](row, "profile").unwrap_or("Family"),
+    }).filter((link: TagLink): bool => link.uid.len() > 0),
   };
 }
 
 function items(rows: json.JsonValue[]): Item[] {
-  return rows.map(item).filter((i: Item): boolean => i.id.len() > 0);
+  return rows.map(item).filter((i: Item): bool => i.id.len() > 0);
 }
 
 function encode_item(i: Item): json.JsonValue {
@@ -140,8 +140,8 @@ function encode_marks(marks: Bookmark[]): string {
 
 function decode_history(value: json.JsonValue): Heard[] {
   return json.get_array(value, "history").unwrap_or([]).map((row: json.JsonValue): Heard => Heard {
-    card: item(row), at: json.get[i64](row, "at").unwrap_or(0i64), done: json.get[boolean](row, "done").unwrap_or(false),
-  }).filter((row: Heard): boolean => row.card.id.len() > 0);
+    card: item(row), at: json.get[i64](row, "at").unwrap_or(0i64), done: json.get[bool](row, "done").unwrap_or(false),
+  }).filter((row: Heard): bool => row.card.id.len() > 0);
 }
 
 function encode_history(rows: Heard[]): json.JsonValue {
@@ -169,12 +169,12 @@ pub function switch_profile(s: Saved, name: string): Saved {
     return s;
   }
   let prior = Profile { name: s.profile, marks: s.marks, pins: s.pins, history: s.history, favourites: s.favourites };
-  let next = s.other_profiles.find((p: Profile): boolean => p.name == name).unwrap_or(Profile { name: name, marks: [], pins: [], history: [], favourites: [] });
-  let others = s.other_profiles.filter((p: Profile): boolean => p.name != name).append(prior);
+  let next = s.other_profiles.find((p: Profile): bool => p.name == name).unwrap_or(Profile { name: name, marks: [], pins: [], history: [], favourites: [] });
+  let others = s.other_profiles.filter((p: Profile): bool => p.name != name).append(prior);
   return Saved { ...s, profile: name, other_profiles: others, marks: next.marks, pins: next.pins, history: next.history, favourites: next.favourites };
 }
 
-pub function save(dir: string, value: Saved): boolean {
+pub function save(dir: string, value: Saved): bool {
   if (dir.len() == 0) {
     return false;
   }
@@ -216,7 +216,7 @@ pub function mark(saved: Saved, id: string): Option[Bookmark] {
 }
 
 pub function without(saved: Saved, id: string): Saved {
-  return Saved { ...saved, marks: saved.marks.filter((entry: Bookmark): boolean => entry.item.id != id) };
+  return Saved { ...saved, marks: saved.marks.filter((entry: Bookmark): bool => entry.item.id != id) };
 }
 
 pub function remember(saved: Saved, pin: Bookmark): Saved {
@@ -225,7 +225,7 @@ pub function remember(saved: Saved, pin: Bookmark): Saved {
 }
 
 pub function unpin(saved: Saved, id: string, name: string): Saved {
-  return Saved { ...saved, pins: saved.pins.filter((entry: Bookmark): boolean => entry.item.id != id || entry.name != name) };
+  return Saved { ...saved, pins: saved.pins.filter((entry: Bookmark): bool => entry.item.id != id || entry.name != name) };
 }
 
 pub function pin(saved: Saved, mark: Bookmark): Saved {
@@ -233,16 +233,16 @@ pub function pin(saved: Saved, mark: Bookmark): Saved {
   return Saved { ...saved, pins: [mark].concat(remaining.pins) };
 }
 
-pub function heard(saved: Saved, card: Item, done: boolean, now: i64): Saved {
+pub function heard(saved: Saved, card: Item, done: bool, now: i64): Saved {
   if (card.id.len() == 0) {
     return saved;
   }
-  let previous = saved.history.filter((row: Heard): boolean => row.card.id != card.id);
+  let previous = saved.history.filter((row: Heard): bool => row.card.id != card.id);
   return Saved { ...saved, history: [Heard { card: card, at: now, done: done }].concat(previous) };
 }
 
 pub function keep_lineup(s: Saved, old: string, name: string, cards: Item[]): Saved {
-  let index = s.lineups.position((item: Lineup): boolean => item.name == old);
+  let index = s.lineups.position((item: Lineup): bool => item.name == old);
   if let Some(at) = index {
     let previous = s.lineups[at];
     return Saved { ...s, lineups: s.lineups.with(at, Lineup { ...previous, name: name, cards: cards }) };
@@ -251,18 +251,18 @@ pub function keep_lineup(s: Saved, old: string, name: string, cards: Item[]): Sa
   return Saved { ...s, lineups: s.lineups.append(Lineup { id: id, name: name, cards: cards }) };
 }
 
-pub function favourite(s: Saved, id: string): boolean {
-  return s.favourites.any((item: Item): boolean => item.id == id);
+pub function favourite(s: Saved, id: string): bool {
+  return s.favourites.any((item: Item): bool => item.id == id);
 }
 
 pub function toggle_favourite(s: Saved, card: Item): Saved {
   if (favourite(s, card.id)) {
-    return Saved { ...s, favourites: s.favourites.filter((item: Item): boolean => item.id != card.id) };
+    return Saved { ...s, favourites: s.favourites.filter((item: Item): bool => item.id != card.id) };
   }
   return Saved { ...s, favourites: s.favourites.append(card) };
 }
 
-pub function valid_pin(pin: string): boolean {
+pub function valid_pin(pin: string): bool {
   return pin.len() >= 4 && pin.len() <= 8 && pin.contains_only("0123456789");
 }
 
@@ -274,7 +274,7 @@ pub function make_key(pin: string): string {
   return base64.encode(salt.concat(hash));
 }
 
-pub function check_pin(pin: string, key: string): boolean {
+pub function check_pin(pin: string, key: string): bool {
   let Ok(data) = base64.decode(key) else {
     return false;
   };
@@ -284,7 +284,7 @@ pub function check_pin(pin: string, key: string): boolean {
   return crypto.pbkdf2_sha256_verify(pin.bytes(), data.take(16), 120000, data.drop(16));
 }
 
-function audio_header(bytes: u8[]): boolean {
+function audio_header(bytes: u8[]): bool {
   if (bytes.len() < 32) {
     return false;
   }
@@ -298,7 +298,7 @@ function audio_header(bytes: u8[]): boolean {
     || bytes.drop(4).take(4) == "ftyp".bytes();
 }
 
-function readable(path: string): boolean {
+function readable(path: string): bool {
   let Ok(file) = open_reader(path) else {
     return false;
   };

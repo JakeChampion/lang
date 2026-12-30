@@ -31,7 +31,7 @@ function emit(path: string): i32 {
     return 4;
   }
   let polls = cell_new(0);
-  let result = srgb_destination.encode(matrix_eval.XYZ { x: f64_from_bits(bits(input, 8)), y: f64_from_bits(bits(input, 16)), z: f64_from_bits(bits(input, 24)) }, (): boolean => {
+  let result = srgb_destination.encode(matrix_eval.XYZ { x: f64_from_bits(bits(input, 8)), y: f64_from_bits(bits(input, 16)), z: f64_from_bits(bits(input, 24)) }, (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

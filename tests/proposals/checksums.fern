@@ -2,7 +2,7 @@ import "std/test";
 import "std/i32";
 import "std/string";
 
-function is_digit(c: u8): boolean {
+function is_digit(c: u8): bool {
   return c >= 48 && c <= 57;
 }
 
@@ -10,7 +10,7 @@ function digit_of(c: u8): i32 {
   return c as i32 - 48;
 }
 
-function all_digits(s: string): boolean {
+function all_digits(s: string): bool {
   if (s.len() == 0) {
     return false;
   }
@@ -24,7 +24,7 @@ function all_digits(s: string): boolean {
   return true;
 }
 
-function luhn_valid(s: string): boolean {
+function luhn_valid(s: string): bool {
   if (!all_digits(s) || s.len() < 2) {
     return false;
   }
@@ -65,7 +65,7 @@ function luhn_check_digit(body: string): i32 {
   return (10 - sum % 10) % 10;
 }
 
-function isbn10_valid(s: string): boolean {
+function isbn10_valid(s: string): bool {
   if (s.len() != 10) {
     return false;
   }
@@ -100,7 +100,7 @@ function isbn10_check_char(body: string): string {
   return c.to_string();
 }
 
-function isbn13_valid(s: string): boolean {
+function isbn13_valid(s: string): bool {
   if (s.len() != 13 || !all_digits(s)) {
     return false;
   }
@@ -131,11 +131,11 @@ function isbn13_check_digit(body: string): i32 {
   return (10 - sum % 10) % 10;
 }
 
-function is_upper(c: u8): boolean {
+function is_upper(c: u8): bool {
   return c >= 65 && c <= 90;
 }
 
-function iban_valid(s: string): boolean {
+function iban_valid(s: string): bool {
   if (s.len() < 15 || s.len() > 34) {
     return false;
   }
@@ -196,7 +196,7 @@ function valid_iban(): string[] {
   ];
 }
 
-function check(kind: string, s: string): boolean {
+function check(kind: string, s: string): bool {
   if (kind == "luhn") {
     return luhn_valid(s);
   }

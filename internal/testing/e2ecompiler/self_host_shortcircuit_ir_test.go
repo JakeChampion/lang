@@ -13,17 +13,17 @@ var shortCircuitIRCases = []struct {
 	expected int
 }{
 	{"and-method-both-true",
-		`struct P { x: i32 } function (p: P) ok(): boolean { return p.x > 0; } function main(): i32 { let a: P = P { x: 1 }; let b: P = P { x: 2 }; if (a.ok() && b.ok()) { return 1; } return 0; }`, 1},
+		`struct P { x: i32 } function (p: P) ok(): bool { return p.x > 0; } function main(): i32 { let a: P = P { x: 1 }; let b: P = P { x: 2 }; if (a.ok() && b.ok()) { return 1; } return 0; }`, 1},
 	{"and-shortcircuit-skips-trap-rhs",
-		`function rhs(): boolean { let z: i32 = 0; return (10 / z) == 0; } function main(): i32 { let f: boolean = false; if (f && rhs()) { return 1; } return 7; }`, 7},
+		`function rhs(): bool { let z: i32 = 0; return (10 / z) == 0; } function main(): i32 { let f: bool = false; if (f && rhs()) { return 1; } return 7; }`, 7},
 	{"or-shortcircuit-skips-trap-rhs",
-		`function rhs(): boolean { let z: i32 = 0; return (10 / z) == 0; } function main(): i32 { let t: boolean = true; if (t || rhs()) { return 7; } return 1; }`, 7},
+		`function rhs(): bool { let z: i32 = 0; return (10 / z) == 0; } function main(): i32 { let t: bool = true; if (t || rhs()) { return 7; } return 1; }`, 7},
 	{"and-rhs-false",
-		`function rhs(): boolean { return false; } function main(): i32 { let t: boolean = true; if (t && rhs()) { return 1; } return 9; }`, 9},
+		`function rhs(): bool { return false; } function main(): i32 { let t: bool = true; if (t && rhs()) { return 1; } return 9; }`, 9},
 	{"or-rhs-true",
-		`function rhs(): boolean { return true; } function main(): i32 { let f: boolean = false; if (f || rhs()) { return 5; } return 1; }`, 5},
+		`function rhs(): bool { return true; } function main(): i32 { let f: bool = false; if (f || rhs()) { return 5; } return 1; }`, 5},
 	{"and-chain-eq-methods",
-		`trait Eq { function (self: Self) eq(other: Self): boolean; } impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } } struct P { x: i32, y: i32 } function (p: P) same(o: P): boolean { return p.x.eq(o.x) && p.y.eq(o.y); } function main(): i32 { let a: P = P { x: 1, y: 2 }; let b: P = P { x: 1, y: 2 }; let c: P = P { x: 1, y: 9 }; let r: i32 = 0; if (a.same(b)) { r = r + 1; } if (!a.same(c)) { r = r + 2; } return r; }`, 3},
+		`trait Eq { function (self: Self) eq(other: Self): bool; } impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } } struct P { x: i32, y: i32 } function (p: P) same(o: P): bool { return p.x.eq(o.x) && p.y.eq(o.y); } function main(): i32 { let a: P = P { x: 1, y: 2 }; let b: P = P { x: 1, y: 2 }; let c: P = P { x: 1, y: 9 }; let r: i32 = 0; if (a.same(b)) { r = r + 1; } if (!a.same(c)) { r = r + 2; } return r; }`, 3},
 }
 
 func TestSelfHostShortCircuitIRX86_64(t *testing.T) {

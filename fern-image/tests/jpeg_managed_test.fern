@@ -14,7 +14,7 @@ import "./fixtures/jpeg_rgb" as fixtures;
 import "./fixtures/jpeg_headers" as headers;
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -79,7 +79,7 @@ function exif_segment(): u8[] {
   return segment(225, [b'E', b'x', b'i', b'f', 0, 0, b'M', b'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, 6, 165, 90, 0, 0, 0, 0]);
 }
 
-function equal(actual: [u8], wanted: [u8]): boolean {
+function equal(actual: [u8], wanted: [u8]): bool {
   if (actual.len() != wanted.len()) {
     return false;
   }
@@ -91,7 +91,7 @@ function equal(actual: [u8], wanted: [u8]): boolean {
   return true;
 }
 
-function same_layout(a: pixels.Layout, b: pixels.Layout): boolean {
+function same_layout(a: pixels.Layout, b: pixels.Layout): bool {
   return a.width == b.width && a.height == b.height && a.stride == b.stride && a.bytes == b.bytes && pixels.channels(a.format) == pixels.channels(b.format);
 }
 
@@ -107,7 +107,7 @@ function decode(input: [u8], filter: chroma.Filter): Result[managed.ManagedImage
   return managed.decode(input, filter, envelope.Intent.Relative, managed.default_limits(), never);
 }
 
-function rejected(input: [u8], wanted: managed.ManagedError): boolean {
+function rejected(input: [u8], wanted: managed.ManagedError): bool {
   let planned = match (managed.inspect(input, envelope.Intent.Relative, managed.default_limits(), never)) { Err(e) => e == wanted, Ok(_) => false };
   return planned && match (decode(input, chroma.Filter.Nearest)) { Err(e) => e == wanted, Ok(_) => false };
 }
@@ -250,7 +250,7 @@ function intents(): test.TestOutcome {
   for intent in [envelope.Intent.Perceptual, envelope.Intent.Saturation, envelope.Intent.Absolute] {
     for source in [input, fixtures.input(0)] {
       let polls = cell_new(0);
-      let result = managed.decode(source, chroma.Filter.Nearest, intent, managed.default_limits(), (): boolean => {
+      let result = managed.decode(source, chroma.Filter.Nearest, intent, managed.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return false;
       });
@@ -296,12 +296,12 @@ function limits(): test.TestOutcome {
     managed.ManagedLimits { ...exact, image: srgb_image.ImageLimits { ...exact.image, max_planned_bytes: transform.planned_bytes - 1 } },
   ] {
     let polls = cell_new(0);
-    let result = managed.decode(input, chroma.Filter.Nearest, envelope.Intent.Relative, less, (): boolean => {
+    let result = managed.decode(input, chroma.Filter.Nearest, envelope.Intent.Relative, less, (): bool => {
       polls.set(polls.get() + 1);
       return false;
     });
     let planning = cell_new(0);
-    let _ = managed.inspect(input, envelope.Intent.Relative, less, (): boolean => {
+    let _ = managed.inspect(input, envelope.Intent.Relative, less, (): bool => {
       planning.set(planning.get() + 1);
       return false;
     });
@@ -326,7 +326,7 @@ function framing(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   let input = tagged(fixtures.input(4), wide()[:], 3);
   let count = cell_new(0);
-  let success = managed.decode(input, chroma.Filter.Bilinear, envelope.Intent.Relative, managed.default_limits(), (): boolean => {
+  let success = managed.decode(input, chroma.Filter.Bilinear, envelope.Intent.Relative, managed.default_limits(), (): bool => {
     count.set(count.get() + 1);
     return false;
   });
@@ -335,7 +335,7 @@ function cancellation(): test.TestOutcome {
   }
   for stop in 1..=count.get() {
     let polls = cell_new(0);
-    let result = managed.decode(input, chroma.Filter.Bilinear, envelope.Intent.Relative, managed.default_limits(), (): boolean => {
+    let result = managed.decode(input, chroma.Filter.Bilinear, envelope.Intent.Relative, managed.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });

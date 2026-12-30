@@ -61,11 +61,11 @@ function whole(path: string): string {
     return match (read_file(path)) { Ok(t) => t, Err(_) => "READ-ERR-SENTINEL" };
 }
 
-function readable(path: string): boolean {
+function readable(path: string): bool {
     return match (read_file(path)) { Ok(_) => true, Err(_) => false };
 }
 
-function agrees(path: string): boolean {
+function agrees(path: string): bool {
     let want: string = drain(path);
     let got: string = whole(path);
     if (got.len() != want.len()) { return false; }
@@ -120,7 +120,7 @@ function fail(step: string, n: i32): i32 {
     return 1;
 }
 
-function round_trips(n: i32): boolean {
+function round_trips(n: i32): bool {
     let want: string = body(n);
     if (want.len() != n) { return false; }
     match (write_file("size.bin", want)) { Ok(_) => {}, Err(_) => { return false; } }

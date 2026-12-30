@@ -97,14 +97,14 @@ function help_text(): string {
   return out;
 }
 
-function file_terse_format(context: boolean): string {
+function file_terse_format(context: bool): string {
   if (context) {
     return "%n %s %b %f %u %g %D %i %h %t %T %X %Y %Z %W %o %C\n";
   }
   return "%n %s %b %f %u %g %D %i %h %t %T %X %Y %Z %W %o\n";
 }
 
-function file_default_format(device: boolean, context: boolean): string {
+function file_default_format(device: bool, context: bool): string {
   let f = "  File: %N\n";
   f += "  Size: %-10s\tBlocks: %-10b IO Block: %-6o %F\n";
   if (device) {
@@ -156,17 +156,17 @@ function opt_cached(): i32 {
 }
 
 struct Directive {
-  minus: boolean,
-  zero: boolean,
-  hash: boolean,
-  plus: boolean,
-  space: boolean,
+  minus: bool,
+  zero: bool,
+  hash: bool,
+  plus: bool,
+  space: bool,
   width: i32,
   prec: i32,
-  has_prec: boolean,
+  has_prec: bool,
   // A "." with no digits: zero for a number, nine digits for a time.
-  bare_prec: boolean,
-  raw: boolean,
+  bare_prec: bool,
+  raw: bool,
   plain_flags: i32,
   mod: i32,
   conv: i32,
@@ -177,13 +177,13 @@ function max_width(): i32 {
   return 1048576;
 }
 
-struct Piece { literal: u8[], dir: Directive, is_dir: boolean, escapes: boolean }
+struct Piece { literal: u8[], dir: Directive, is_dir: bool, escapes: bool }
 
-function is_digit_byte(b: i32): boolean {
+function is_digit_byte(b: i32): bool {
   return b >= 48 && b <= 57;
 }
 
-function scan(fmt: string, fs_mode: boolean, escapes: boolean): Piece[] {
+function scan(fmt: string, fs_mode: bool, escapes: bool): Piece[] {
   let out: Piece[] = [];
   let lit: u8[] = [];
   let i = 0;
@@ -299,7 +299,7 @@ function scan(fmt: string, fs_mode: boolean, escapes: boolean): Piece[] {
   return flush_literal(out, lit, escapes);
 }
 
-function flush_literal(out: Piece[], lit: u8[], escapes: boolean): Piece[] {
+function flush_literal(out: Piece[], lit: u8[], escapes: bool): Piece[] {
   if (lit.len() == 0) {
     return out;
   }
@@ -693,11 +693,11 @@ function mount_point(name: string, st: FileStat): Option[string] {
   return Some("/");
 }
 
-struct Item { name: string, st: FileStat, link: string, is_link: boolean, deref: boolean, owner: string, group: string }
+struct Item { name: string, st: FileStat, link: string, is_link: bool, deref: bool, owner: string, group: string }
 
 struct FsItem { name: string, fs: FsStat }
 
-function darwin_no_birth(st: FileStat): boolean {
+function darwin_no_birth(st: FileStat): bool {
   return st.btime == 0 as i64 || st.btime_nsec < 0 as i64 || st.btime_nsec >= 1000000000 as i64;
 }
 
@@ -709,7 +709,7 @@ function fsstat_zero(): FsStat {
   return FsStat { block_size: 0 as i64, blocks: 0 as i64, blocks_free: 0 as i64, blocks_avail: 0 as i64, files: 0 as i64, files_free: 0 as i64, name_max: 0 as i64, path_max: 0 as i64, fs_type: 0 as i64, fsid: 0 as i64, frag_size: 0 as i64, fs_type_name: "" };
 }
 
-enum Rendered { RenderText(string, boolean), RenderBytes(u8[], boolean), RenderNumber(u64) }
+enum Rendered { RenderText(string, bool), RenderBytes(u8[], bool), RenderNumber(u64) }
 
 function unknown_rendered(): Rendered {
   return RenderText("?", false);
@@ -730,7 +730,7 @@ function ok_number(d: Directive, v: u64): Rendered {
   return ok_rendered(out_unsigned(d, v));
 }
 
-struct Quoting { style: i32, ready: boolean }
+struct Quoting { style: i32, ready: bool }
 
 function quoting_new(): Quoting {
   return Quoting { style: 0, ready: false };
@@ -994,7 +994,7 @@ function fstype_text(magic: i64): string {
   }
 }
 
-function render_pieces(o: io_buffered.BufWriter, pieces: Piece[], fs_mode: boolean, it: Item, fs: FsItem, z: tz.Zone, qi: Quoting): (io_buffered.BufWriter, boolean, Quoting) {
+function render_pieces(o: io_buffered.BufWriter, pieces: Piece[], fs_mode: bool, it: Item, fs: FsItem, z: tz.Zone, qi: Quoting): (io_buffered.BufWriter, bool, Quoting) {
   let w = o;
   let q = qi;
   let failed = false;
@@ -1042,7 +1042,7 @@ function render_pieces(o: io_buffered.BufWriter, pieces: Piece[], fs_mode: boole
   return (w, failed, q);
 }
 
-function names_conv(pieces: Piece[], conv: i32): boolean {
+function names_conv(pieces: Piece[], conv: i32): bool {
   let i = 0;
   while (i < pieces.len()) {
     if (pieces[i].is_dir && pieces[i].dir.conv == conv) {
@@ -1053,7 +1053,7 @@ function names_conv(pieces: Piece[], conv: i32): boolean {
   return false;
 }
 
-function needs_zone(pieces: Piece[]): boolean {
+function needs_zone(pieces: Piece[]): bool {
   let i = 0;
   while (i < pieces.len()) {
     let c = pieces[i].dir.conv;
@@ -1065,7 +1065,7 @@ function needs_zone(pieces: Piece[]): boolean {
   return false;
 }
 
-function stat_of(name: string, deref: boolean): Result[FileStat, IoError] {
+function stat_of(name: string, deref: bool): Result[FileStat, IoError] {
   if (name == "-") {
     return stdin().stat();
   }
@@ -1075,11 +1075,11 @@ function stat_of(name: string, deref: boolean): Result[FileStat, IoError] {
   return lstat(name);
 }
 
-function is_symlink(st: FileStat): boolean {
+function is_symlink(st: FileStat): bool {
   return filetype.is_link(st.mode);
 }
 
-function do_file(o: io_buffered.BufWriter, pieces: Piece[], device_pieces: Piece[], name: string, deref: boolean, newline: boolean, z: tz.Zone, qi: Quoting, names: pwdb.Names): (io_buffered.BufWriter, boolean, Quoting, pwdb.Names) {
+function do_file(o: io_buffered.BufWriter, pieces: Piece[], device_pieces: Piece[], name: string, deref: bool, newline: bool, z: tz.Zone, qi: Quoting, names: pwdb.Names): (io_buffered.BufWriter, bool, Quoting, pwdb.Names) {
   let w = o;
   match (stat_of(name, deref)) {
     Ok(st) => {
@@ -1104,7 +1104,7 @@ function do_file(o: io_buffered.BufWriter, pieces: Piece[], device_pieces: Piece
       if (fmt == 8192 as u32 || fmt == 24576 as u32) {
         layout = device_pieces;
       }
-      let rendered: (io_buffered.BufWriter, boolean, Quoting) = render_pieces(w, layout, false, it, empty_fs, z, qi);
+      let rendered: (io_buffered.BufWriter, bool, Quoting) = render_pieces(w, layout, false, it, empty_fs, z, qi);
       w = rendered.0;
       if (newline) {
         w = gnu.put(w, "\n");
@@ -1149,7 +1149,7 @@ function fsstat_fallback(name: string, original: IoError): Result[FsStat, IoErro
   return Err(original);
 }
 
-function do_fs(o: io_buffered.BufWriter, pieces: Piece[], name: string, newline: boolean, qi: Quoting): (io_buffered.BufWriter, boolean, Quoting) {
+function do_fs(o: io_buffered.BufWriter, pieces: Piece[], name: string, newline: bool, qi: Quoting): (io_buffered.BufWriter, bool, Quoting) {
   let w = o;
   let probe = filesystem.info(name);
   if (target_os() == "darwin") {
@@ -1161,7 +1161,7 @@ function do_fs(o: io_buffered.BufWriter, pieces: Piece[], name: string, newline:
     Ok(fs) => {
       let it = FsItem { name: name, fs: fs };
       let empty_st = Item { name: name, st: stat_zero(), link: "", is_link: false, deref: false, owner: "", group: "" };
-      let rendered: (io_buffered.BufWriter, boolean, Quoting) = render_pieces(w, pieces, true, empty_st, it, tz.utc_zone(), qi);
+      let rendered: (io_buffered.BufWriter, bool, Quoting) = render_pieces(w, pieces, true, empty_st, it, tz.utc_zone(), qi);
       w = rendered.0;
       if (newline) {
         w = gnu.put(w, "\n");
@@ -1269,12 +1269,12 @@ pub function main(): i32 {
     }
     let ok = true;
     if (fs_mode) {
-      let fs_res: (io_buffered.BufWriter, boolean, Quoting) = do_fs(o, pieces, name, newline, quoting);
+      let fs_res: (io_buffered.BufWriter, bool, Quoting) = do_fs(o, pieces, name, newline, quoting);
       o = fs_res.0;
       ok = fs_res.1;
       quoting = fs_res.2;
     } else {
-      let file_res: (io_buffered.BufWriter, boolean, Quoting, pwdb.Names) = do_file(o, pieces, device_pieces, name, deref, newline, z, quoting, names);
+      let file_res: (io_buffered.BufWriter, bool, Quoting, pwdb.Names) = do_file(o, pieces, device_pieces, name, deref, newline, z, quoting, names);
       o = file_res.0;
       ok = file_res.1;
       quoting = file_res.2;

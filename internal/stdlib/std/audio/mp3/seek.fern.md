@@ -37,7 +37,7 @@ pub function default_limits(): Limits {
   return Limits { audio: pcm.default_limits(), max_entries: 1048576 };
 }
 
-function frame_matches(h: header.Header, track: mp3.Track, size: i32): boolean {
+function frame_matches(h: header.Header, track: mp3.Track, size: i32): bool {
   return h.sample_rate == track.sample_rate && h.channels == track.channels && h.frames == size;
 }
 

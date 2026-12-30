@@ -100,24 +100,24 @@ A segment is one program header: `offset` and `file_size` name its bytes in the 
 <<pub struct Segment>>=
 pub struct Segment { kind: u32, flags: u32, offset: u64, address: u64, physical: u64, file_size: u64, memory_size: u64, align: u64 }
 
-pub function (s: Segment) is_load(): boolean {
+pub function (s: Segment) is_load(): bool {
   return s.kind == PT_LOAD;
 }
 
 // Reports whether a loader gives the segment memory.
-pub function (s: Segment) occupies(): boolean {
+pub function (s: Segment) occupies(): bool {
   return s.kind == PT_LOAD && s.memory_size != 0 as u64;
 }
 
-pub function (s: Segment) readable(): boolean {
+pub function (s: Segment) readable(): bool {
   return (s.flags & PF_R) != 0 as u32;
 }
 
-pub function (s: Segment) writable(): boolean {
+pub function (s: Segment) writable(): bool {
   return (s.flags & PF_W) != 0 as u32;
 }
 
-pub function (s: Segment) executable(): boolean {
+pub function (s: Segment) executable(): bool {
   return (s.flags & PF_X) != 0 as u32;
 }
 
@@ -192,7 +192,7 @@ pub function (i: Image) layout_fault(): Option[ElfError] {
 }
 
 // Reports whether segment n shares a byte of memory with a load segment before it.
-function (i: Image) overlaps_earlier(n: i32): boolean {
+function (i: Image) overlaps_earlier(n: i32): bool {
   let s = i.segments[n];
   let k = 0;
   while (k < n) {

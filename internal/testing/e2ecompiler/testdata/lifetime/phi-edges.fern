@@ -1,7 +1,7 @@
 import "./ast";
 import "./ssa";
 import "./ssalive";
-function same(a: i32[], b: i32[]): boolean { if (a.len() != b.len()) { return false; } let i: i32 = 0; while (i < a.len()) { if (a[i] != b[i]) { return false; } i = i + 1; } return true; }
+function same(a: i32[], b: i32[]): bool { if (a.len() != b.len()) { return false; } let i: i32 = 0; while (i < a.len()) { if (a[i] != b[i]) { return false; } i = i + 1; } return true; }
 function main(): i32 {
 let blocks: ssa.SBlock[] = [];
 blocks = blocks.append(ssa.SBlock { id: 17, insts: [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 1, result: 0, args: [], imm: 0, str: "", counted: false }], preds: [], term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 0, target: 0, t: 27, f: 37, value: -1, targets: [] } });

@@ -12,9 +12,9 @@ var selfHostFieldReclaimNestedCases = []struct {
 	name string
 	src  string
 }{
-	{"nested-field-rebind-from-call", "struct CfiState { bad: i32[], open: boolean }\nstruct Asm { cfi: CfiState, n: i32 }\n@noinline\nfunction step(a: Asm, v: i32): Asm {\n    return Asm { cfi: CfiState { bad: [v], open: false }, n: a.n };\n}\nfunction main(): i32 {\n    let a: Asm = Asm { cfi: CfiState { bad: [], open: false }, n: 0 };\n    a = step(a, 1);\n    return a.cfi.bad.len() + __rc_underflow_count();\n}"},
+	{"nested-field-rebind-from-call", "struct CfiState { bad: i32[], open: bool }\nstruct Asm { cfi: CfiState, n: i32 }\n@noinline\nfunction step(a: Asm, v: i32): Asm {\n    return Asm { cfi: CfiState { bad: [v], open: false }, n: a.n };\n}\nfunction main(): i32 {\n    let a: Asm = Asm { cfi: CfiState { bad: [], open: false }, n: 0 };\n    a = step(a, 1);\n    return a.cfi.bad.len() + __rc_underflow_count();\n}"},
 
-	{"nested-field-rebind-spread", "struct CfiState { bad: i32[], open: boolean }\nstruct Asm { cfi: CfiState, n: i32 }\n@noinline\nfunction step(a: Asm, v: i32): Asm {\n    return Asm { ...a, cfi: CfiState { bad: [v], open: false } };\n}\nfunction main(): i32 {\n    let a: Asm = Asm { cfi: CfiState { bad: [], open: false }, n: 0 };\n    a = step(a, 1);\n    return a.cfi.bad.len() + __rc_underflow_count();\n}"},
+	{"nested-field-rebind-spread", "struct CfiState { bad: i32[], open: bool }\nstruct Asm { cfi: CfiState, n: i32 }\n@noinline\nfunction step(a: Asm, v: i32): Asm {\n    return Asm { ...a, cfi: CfiState { bad: [v], open: false } };\n}\nfunction main(): i32 {\n    let a: Asm = Asm { cfi: CfiState { bad: [], open: false }, n: 0 };\n    a = step(a, 1);\n    return a.cfi.bad.len() + __rc_underflow_count();\n}"},
 
 	{"nested-two-deep", "struct Inner { xs: i32[] }\nstruct Mid { i: Inner }\nstruct Asm { m: Mid, n: i32 }\n@noinline\nfunction step(a: Asm, v: i32): Asm {\n    return Asm { ...a, m: Mid { i: Inner { xs: [v] } } };\n}\nfunction main(): i32 {\n    let a: Asm = Asm { m: Mid { i: Inner { xs: [] } }, n: 0 };\n    a = step(a, 1);\n    return a.m.i.xs.len() + __rc_underflow_count();\n}"},
 
@@ -22,7 +22,7 @@ var selfHostFieldReclaimNestedCases = []struct {
 
 	{"scalar-payload-enum-control", "enum Payload { None, Some(i32) }\nstruct Asm { p: Payload, n: i32 }\n@noinline\nfunction step(a: Asm, v: i32): Asm {\n    return Asm { ...a, p: Payload.Some(v) };\n}\nfunction main(): i32 {\n    let a: Asm = Asm { p: Payload.Some(0), n: 0 };\n    a = step(a, 1);\n    let r: i32 = 0;\n    match (a.p) { Payload.None => { r = 0; }, Payload.Some(g) => { r = g; } }\n    return r + __rc_underflow_count();\n}"},
 
-	{"no-call-control", "struct CfiState { bad: i32[], open: boolean }\nstruct Asm { cfi: CfiState, n: i32 }\nfunction main(): i32 {\n    let a: Asm = Asm { cfi: CfiState { bad: [], open: false }, n: 0 };\n    a = Asm { ...a, cfi: CfiState { bad: [1], open: false } };\n    return a.cfi.bad.len() + __rc_underflow_count();\n}"},
+	{"no-call-control", "struct CfiState { bad: i32[], open: bool }\nstruct Asm { cfi: CfiState, n: i32 }\nfunction main(): i32 {\n    let a: Asm = Asm { cfi: CfiState { bad: [], open: false }, n: 0 };\n    a = Asm { ...a, cfi: CfiState { bad: [1], open: false } };\n    return a.cfi.bad.len() + __rc_underflow_count();\n}"},
 }
 
 func TestSelfHostFieldReclaimNestedLeakCheck(t *testing.T) {

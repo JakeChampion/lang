@@ -347,7 +347,7 @@ function synthesis_history(): test.TestOutcome {
   return test.assert_true(true);
 }
 
-function stream_allocations(bytes: [u8], drop_scratch: boolean): (i64, i32) {
+function stream_allocations(bytes: [u8], drop_scratch: bool): (i64, i32) {
   let state = mp3.decoder();
   let buffer = spectral.zeros(2304);
   let before = 0i64;

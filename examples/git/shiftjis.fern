@@ -3,17 +3,17 @@ import "core/map";
 import "std/encoding";
 import "std/utf8";
 
-pub function windows(name: string): boolean {
+pub function windows(name: string): bool {
   return name == "cp932" || name == "ms932" || name == "windows-31j" || name == "sjis-open" || name == "sjis-win";
 }
 
-pub function recognizes(name: string): boolean {
+pub function recognizes(name: string): bool {
   return name == "shift-jis" || name == "shift_jis" || name == "sjis" || name == "ms_kanji" || name == "csshiftjis" || windows(name);
 }
 
 // The shared JIS index uses Windows mappings for six symbols and includes
 // vendor rows. Git's Shift-JIS conversion uses standard JIS X 0208.
-function character(index: i32[], pointer: i32, cp932: boolean): i32 {
+function character(index: i32[], pointer: i32, cp932: bool): i32 {
   if (cp932) {
     if (pointer >= 8836 && pointer < 10716) {
       return 0xe000 + pointer - 8836;
@@ -42,8 +42,8 @@ function double_pointer(lead: i32, trail: i32): i32 {
   return row * 188 + trail - (if (trail < 127) { 64 } else { 65 });
 }
 
-pub function decode(bytes: u8[], cp932: boolean): Option[u8[]] {
-  if (!bytes.any((b: u8): boolean => b >= 128u8 || !cp932 && (b == 92u8 || b == 126u8))) {
+pub function decode(bytes: u8[], cp932: bool): Option[u8[]] {
+  if (!bytes.any((b: u8): bool => b >= 128u8 || !cp932 && (b == 92u8 || b == 126u8))) {
     return Some(bytes);
   }
   let index = encoding.decoder("Shift_JIS").table;
@@ -78,7 +78,7 @@ pub function decode(bytes: u8[], cp932: boolean): Option[u8[]] {
   return Some(utf8.encode_all(chars).bytes());
 }
 
-function reverse_index(cp932: boolean): Map[i32, i32] {
+function reverse_index(cp932: bool): Map[i32, i32] {
   let index = encoding.decoder("Shift_JIS").table;
   let reverse: Map[i32, i32] = Map { };
   let limit = if (cp932) { index.len().max(10716) } else { 7808 };
@@ -98,7 +98,7 @@ function reverse_index(cp932: boolean): Map[i32, i32] {
   return reverse.insert(0xffe0, 80).insert(0xffe1, 81).insert(0xffe2, 137);
 }
 
-pub function encode(bytes: u8[], cp932: boolean): Option[u8[]] {
+pub function encode(bytes: u8[], cp932: bool): Option[u8[]] {
   let reverse: Map[i32, i32] = Map { };
   let out: u8[] = [];
   let at = 0;

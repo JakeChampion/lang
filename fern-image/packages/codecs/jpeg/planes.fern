@@ -33,7 +33,7 @@ function transform_error(error: idct.IdctError): PlaneError {
   return match (error) { idct.Cancelled => PlaneCancelled, _ => PlaneTransform(error) };
 }
 
-function prepare(input: [u8], limits: PlaneLimits, cancelled: () => boolean): Result[Preparation, PlaneError] {
+function prepare(input: [u8], limits: PlaneLimits, cancelled: () => bool): Result[Preparation, PlaneError] {
   if (limits.max_plane_bytes <= 0) {
     return Err(PlaneLimit);
   }
@@ -68,11 +68,11 @@ function prepare(input: [u8], limits: PlaneLimits, cancelled: () => boolean): Re
 }
 
 // Header and storage planning does not validate entropy data or EOI.
-pub function inspect(input: [u8], limits: PlaneLimits, cancelled: () => boolean): Result[PlanePlan, PlaneError] {
+pub function inspect(input: [u8], limits: PlaneLimits, cancelled: () => bool): Result[PlanePlan, PlaneError] {
   return Ok(prepare(input, limits, cancelled)?.plan);
 }
 
-function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, values: u8[], cancelled: () => boolean): Result[SamplePlane, PlaneError] {
+function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, values: u8[], cancelled: () => bool): Result[SamplePlane, PlaneError] {
   if (values.len() != 64 || block.x < 0 || block.y < 0) {
     return Err(PlaneStorage);
   }
@@ -100,7 +100,7 @@ function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, va
 }
 
 // Raw component planes retain their frame order and sampling factors.
-pub function decode(input: [u8], limits: PlaneLimits, cancelled: () => boolean): Result[PlaneImage, PlaneError] {
+pub function decode(input: [u8], limits: PlaneLimits, cancelled: () => bool): Result[PlaneImage, PlaneError] {
   let prepared = prepare(input, limits, cancelled)?;
   let slots: PlaneSlot[] = [];
   for i in 0..prepared.plan.planes.len() {

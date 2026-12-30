@@ -10,9 +10,9 @@ import "./viewer";
 pub const BUSY: i32 = 262144;
 
 // `skipped` counts the pictures that the end did not send.
-pub struct HostEnd { peer: peer.Peer, host: host.Host, released: boolean, skipped: i64 }
+pub struct HostEnd { peer: peer.Peer, host: host.Host, released: bool, skipped: i64 }
 
-pub function host_end(own p: peer.Peer, format: frame.Format, depth: i32, session: u64, view_only: boolean): HostEnd {
+pub function host_end(own p: peer.Peer, format: frame.Format, depth: i32, session: u64, view_only: bool): HostEnd {
   return HostEnd { peer: p, host: host.host(format, depth, session, view_only), released: false, skipped: 0i64 };
 }
 
@@ -45,7 +45,7 @@ pub function (own e: HostEnd) step(): (HostEnd, host.Input[]) {
 // Sends one picture. The second result is false when the end did not send
 // it: the client did not send its greeting, the session ended, the socket
 // is busy, or the picture does not have the format of the stream.
-pub function (own e: HostEnd) show(pixels: [u32], timestamp_us: u64): (HostEnd, boolean) {
+pub function (own e: HostEnd) show(pixels: [u32], timestamp_us: u64): (HostEnd, bool) {
   if (!e.host.streams() || !e.peer.open() || e.peer.waiting() > BUSY) {
     return (HostEnd { ...e, skipped: e.skipped + 1i64 }, false);
   }
@@ -59,7 +59,7 @@ pub function (own e: HostEnd) show(pixels: [u32], timestamp_us: u64): (HostEnd, 
 }
 
 // The session ended, and no bytes of a last message wait for the socket.
-pub function (e: HostEnd) over(): boolean {
+pub function (e: HostEnd) over(): bool {
   return e.peer.ended() || e.host.closed && e.peer.waiting() == 0;
 }
 
@@ -67,7 +67,7 @@ pub function (own e: HostEnd) close(): void {
   e.peer.close();
 }
 
-pub struct ClientEnd { peer: peer.Peer, viewer: viewer.Viewer, hello_sent: boolean }
+pub struct ClientEnd { peer: peer.Peer, viewer: viewer.Viewer, hello_sent: bool }
 
 pub function client_end(own p: peer.Peer): ClientEnd {
   return ClientEnd { peer: p, viewer: viewer.viewer(), hello_sent: false };
@@ -97,7 +97,7 @@ pub function (own e: ClientEnd) step(): ClientEnd {
 
 // Sends one encoded input message. The second result is false when the
 // host did not permit input, or when the session is not open.
-pub function (own e: ClientEnd) send(message: [u8]): (ClientEnd, boolean) {
+pub function (own e: ClientEnd) send(message: [u8]): (ClientEnd, bool) {
   if (!e.viewer.greeted || !e.viewer.can_send_input || e.viewer.closed) {
     return (e, false);
   }
@@ -107,7 +107,7 @@ pub function (own e: ClientEnd) send(message: [u8]): (ClientEnd, boolean) {
   return (ClientEnd { peer: p, viewer: v, hello_sent: hello_sent }, sent);
 }
 
-pub function (e: ClientEnd) over(): boolean {
+pub function (e: ClientEnd) over(): bool {
   return e.peer.ended() || e.viewer.closed;
 }
 

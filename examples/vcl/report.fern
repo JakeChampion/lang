@@ -13,7 +13,7 @@ import "std/array";
 import "./runtime";
 import "./machine";
 
-pub struct Args { method: string, url: string, client_ip: string, names: string[], values: string[], repeat: i32, ok: boolean }
+pub struct Args { method: string, url: string, client_ip: string, names: string[], values: string[], repeat: i32, ok: bool }
 
 pub function parse_args(argv: string[], first: i32): Args {
   let n: string[] = [];

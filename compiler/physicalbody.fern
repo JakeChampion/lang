@@ -11,7 +11,7 @@ import "./passing";
 // lent names the functions that lend their result (`ssaunits.lend_rows`).
 pub struct Metadata { contracts: ssasem.Contract[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], lent: string[] }
 
-pub struct Helper { ty: typeinfo.Type, children_only: boolean }
+pub struct Helper { ty: typeinfo.Type, children_only: bool }
 
 pub struct Origin { producer: i32, symbol: string, helper: Option[Helper] }
 
@@ -94,11 +94,11 @@ pub function lowered_origins(lowered: Lowered, producer: i32): Origin[] {
 pub function abis(c: Collection): rccertify.Abis {
   let names: string[] = [];
   let modes: passing.Mode[][] = [];
-  let results: boolean[] = [];
-  let firsts: boolean[] = [];
+  let results: bool[] = [];
+  let firsts: bool[] = [];
   let seconds: i32[] = [];
   let splits: i32[][] = [];
-  let words: boolean[] = [];
+  let words: bool[] = [];
   let lenders: string[] = [];
   for m in c.producers {
     lenders = util.append_all(lenders, m.lent);
@@ -167,7 +167,7 @@ function pair_parts(m: Metadata, t: typeinfo.Type): typeinfo.Type[] {
   return sempair.split_parts(m.records, m.finalizers, t);
 }
 
-function pair_first(m: Metadata, t: typeinfo.Type): boolean {
+function pair_first(m: Metadata, t: typeinfo.Type): bool {
   let parts = pair_parts(m, t);
   return (parts.len() == 2 || semscalarreturn.two_reference_tail(t) || semscalarreturn.three_reference_tuple(t)) && ssasem.counted_in(m.enums, m.finalizers, parts[0]);
 }

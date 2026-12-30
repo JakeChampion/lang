@@ -135,9 +135,9 @@ The values of a band of the mode are at its index in each array. `pulses` holds 
 
 ```fern
 <<allocation>>=
-pub struct Request { start: i32, end: i32, offsets: i32[], cap: i32[], alloc_trim: i32, intensity: i32, dual_stereo: boolean, total: i32, channels: i32, lm: i32, prev: i32, signal_bandwidth: i32 }
+pub struct Request { start: i32, end: i32, offsets: i32[], cap: i32[], alloc_trim: i32, intensity: i32, dual_stereo: bool, total: i32, channels: i32, lm: i32, prev: i32, signal_bandwidth: i32 }
 
-pub struct Allocation { coded_bands: i32, intensity: i32, dual_stereo: boolean, balance: i32, pulses: i32[], ebits: i32[], fine_priority: i32[] }
+pub struct Allocation { coded_bands: i32, intensity: i32, dual_stereo: bool, balance: i32, pulses: i32[], ebits: i32[], fine_priority: i32[] }
 
 function width(j: i32): i32 {
   return modes.EBANDS[j + 1] - modes.EBANDS[j];
@@ -333,7 +333,7 @@ struct Skip { c: range.Coder, coded: i32, bits: i32[], psum: i32, total: i32, in
 
 // The encoder's choice to code band `j` and stop skipping. A threshold with
 // some hysteresis keeps a band from going in and out of the coded set.
-function keep_band(r: Request, coded: i32, j: i32, band_bits: i32, band_width: i32): boolean {
+function keep_band(r: Request, coded: i32, j: i32, band_bits: i32, band_width: i32): bool {
   let depth = 0;
   if (coded > 17) {
     depth = 9;
@@ -397,7 +397,7 @@ struct FineSplit { ebits: i32, priority: i32 }
 
 // The fine energy bits of band `j`, which has `n` values and `b` bits, and
 // whether it is a candidate for the final fine energy pass.
-function fine_split(r: Request, j: i32, n: i32, b: i32, intensity: i32, dual_stereo: boolean): FineSplit {
+function fine_split(r: Request, j: i32, n: i32, b: i32, intensity: i32, dual_stereo: bool): FineSplit {
   let c = r.channels;
   let den = c * n;
   if (c == 2 && n > 2 && !dual_stereo && j < intensity) {
@@ -427,7 +427,7 @@ function fine_split(r: Request, j: i32, n: i32, b: i32, intensity: i32, dual_ste
 
 // Splits the bits of each coded band between fine energy and the shape, and
 // gives the skipped bands all their bits as fine energy.
-function split_bands(r: Request, coded: i32, own bits: i32[], intensity: i32, dual_stereo: boolean): Split {
+function split_bands(r: Request, coded: i32, own bits: i32[], intensity: i32, dual_stereo: bool): Split {
   let ebits = zeros(modes.BANDS);
   let fine = zeros(modes.BANDS);
   let stereo = 0;
@@ -479,7 +479,7 @@ function split_bands(r: Request, coded: i32, own bits: i32[], intensity: i32, du
   return Split { pulses: bits, ebits: ebits, fine_priority: fine, balance: balance };
 }
 
-struct Stereo { c: range.Coder, intensity: i32, dual_stereo: boolean, total: i32 }
+struct Stereo { c: range.Coder, intensity: i32, dual_stereo: bool, total: i32 }
 
 // Codes the intensity band and the dual stereo flag, when their bits are kept.
 // The bits of a flag that is not coded go back to the total.

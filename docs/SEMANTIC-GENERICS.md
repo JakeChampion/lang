@@ -43,7 +43,7 @@ instances the bodies request, to a fixpoint.
 
 Inside an instance every type is concrete. `acc: T` at `T = string[]` is a
 borrowed `string[]` parameter; at `T = i32` a value. A `T[]` is an array whose
-element has a store width and a drop; `(ast.Expr, T, boolean)` a tuple whose
+element has a store width and a drop; `(ast.Expr, T, bool)` a tuple whose
 element can be released. So a generic body needs no rule of its own: the
 unit planner and the physical lowering see an ordinary function, and every
 retain, release and drop is the one that type would get anywhere else.

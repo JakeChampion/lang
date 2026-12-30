@@ -86,8 +86,8 @@ function main(): i32 {
     return a[9];
 }`},
 	{"two-loops", "twice", inPlace, `@noinline
-function twice(n: i32): boolean[] {
-    let seen: boolean[] = __alloc_bool(n);
+function twice(n: i32): bool[] {
+    let seen: bool[] = __alloc_bool(n);
     let i: i32 = 0;
     while (i < n) {
         if (i % 3 == 0) {
@@ -103,7 +103,7 @@ function twice(n: i32): boolean[] {
     return seen;
 }
 function main(): i32 {
-    let s: boolean[] = twice(12);
+    let s: bool[] = twice(12);
     let c: i32 = 0;
     for b in s { if (b) { c = c + 1; } }
     return c;

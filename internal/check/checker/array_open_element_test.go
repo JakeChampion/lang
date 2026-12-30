@@ -132,10 +132,10 @@ function first[M](xs: Option[M][]): Option[M] { return xs[0]; }
 		want []string
 		e040 bool
 	}{
-		{`let y = first([text("c"), Some(true), 5]);`, []string{"expected Option[boolean], got i32"}, false},
-		{`let o: Option[boolean] = Some(true); let y = first([text("c"), o, 5]);`, []string{"expected Option[boolean], got i32"}, false},
+		{`let y = first([text("c"), Some(true), 5]);`, []string{"expected Option[bool], got i32"}, false},
+		{`let o: Option[bool] = Some(true); let y = first([text("c"), o, 5]);`, []string{"expected Option[bool], got i32"}, false},
 		{`let y = first([text("c"), 5]);`, []string{"expected Option[M], got i32"}, true},
-		{`let y = first([text("c"), true, 5]);`, []string{"expected Option[M], got boolean", "expected Option[M], got i32"}, true},
+		{`let y = first([text("c"), true, 5]);`, []string{"expected Option[M], got bool", "expected Option[M], got i32"}, true},
 	} {
 		err := checkSource(t, decls+`function main(): i32 { `+tc.body+` return 0; }`)
 		if err == nil {
@@ -201,7 +201,7 @@ function pair[U](): (U, U) { return pair(); }
 		{`let a = first([Some(1), text("a"), Some(true)]);`, 1},
 	} {
 		err := checkSource(t, decls+`function main(): i32 { `+tc.body+` return 0; }`)
-		if err == nil || diagCount(err) != tc.count || strings.Count(err.Error(), "array element: expected Option[boolean], got Option[i32]") != tc.count {
+		if err == nil || diagCount(err) != tc.count || strings.Count(err.Error(), "array element: expected Option[bool], got Option[i32]") != tc.count {
 			t.Errorf("%s: want %d E034 at the literals, got: %v", tc.body, tc.count, err)
 		}
 	}
@@ -255,7 +255,7 @@ function mk[T](): T { return mk(); }
 	// An operator with an integer and a float literal has no type and is not
 	// a literal tree. Option[_] settles mk.
 	for _, body := range []string{
-		`let w: boolean = 1 + 2.5;`,
+		`let w: bool = 1 + 2.5;`,
 		`let a = [mk(), Some(-1 * 2.5)];`,
 	} {
 		if err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`); errCodes(err) != "E009" {

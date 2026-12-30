@@ -103,6 +103,6 @@ pub function (t: Table) of(cp: i32): i32 {
 }
 
 // A regional indicator. Two of them are one flag.
-pub function is_regional(cp: i32): boolean {
+pub function is_regional(cp: i32): bool {
   return cp >= 0x1f1e6 && cp <= 0x1f1ff;
 }

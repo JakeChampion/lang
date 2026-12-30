@@ -9,7 +9,7 @@ function fold_order(a: string, b: string): i32 {
   return a.cmp_ignore_ascii_case(b);
 }
 
-struct Opts { reverse: boolean, numeric: boolean, uniq: boolean, fold: boolean }
+struct Opts { reverse: bool, numeric: bool, uniq: bool, fold: bool }
 
 function slurp(path: string): string {
   return io.read_input(path).unwrap_or("");

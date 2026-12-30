@@ -65,7 +65,7 @@ func TestSelfHostConstOperandReachesImmediateFormArm64(t *testing.T) {
 			name: "alu",
 			src: `@noinline function bump(x: i64): i64 { return x + 1i64; }
 @noinline function down(x: i32): i32 { return x - 4095; }
-@noinline function less(x: i32): boolean { return x < 7; }
+@noinline function less(x: i32): bool { return x < 7; }
 function main(): i32 {
     let i: i64 = 0i64; let s: i64 = 0i64;
     while (i < 3i64) { s = s + bump(i); if (less(i as i32)) { s = s + 100i64; } i = i + 1i64; }

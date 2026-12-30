@@ -1,1 +1,1 @@
-variable "x": expected i32, got boolean
+variable "x": expected i32, got bool

@@ -55,7 +55,7 @@ import "core/cmp";
 ```fern
 <<is_ok>>=
 // is_ok returns true for Ok.
-pub function (r: Result[T, E]) is_ok(): boolean {
+pub function (r: Result[T, E]) is_ok(): bool {
   match (r) {
     Ok(x) => {
       return true;
@@ -70,7 +70,7 @@ pub function (r: Result[T, E]) is_ok(): boolean {
 ```fern
 <<is_err>>=
 // is_err returns true for Err.
-pub function (r: Result[T, E]) is_err(): boolean {
+pub function (r: Result[T, E]) is_err(): bool {
   match (r) {
     Ok(x) => {
       return false;
@@ -85,7 +85,7 @@ pub function (r: Result[T, E]) is_err(): boolean {
 ```fern
 <<is_ok_and>>=
 // is_ok_and tests the successful value, or returns false for Err.
-pub function (r: Result[T, E]) is_ok_and(pred: (T) => boolean): boolean {
+pub function (r: Result[T, E]) is_ok_and(pred: (T) => bool): bool {
   match (r) {
     Ok(x) => {
       return pred(x);
@@ -100,7 +100,7 @@ pub function (r: Result[T, E]) is_ok_and(pred: (T) => boolean): boolean {
 ```fern
 <<is_err_and>>=
 // is_err_and tests the error, or returns false for Ok.
-pub function (r: Result[T, E]) is_err_and(pred: (E) => boolean): boolean {
+pub function (r: Result[T, E]) is_err_and(pred: (E) => bool): bool {
   match (r) {
     Ok(x) => {
       return false;

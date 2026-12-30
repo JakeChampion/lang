@@ -29,10 +29,10 @@ import "std/clock";
 pub enum Job {
   Load(string),
   Find(SearchWork),
-  SortMatches(i64, api.Card[], search.Hit[], boolean),
+  SortMatches(i64, api.Card[], search.Hit[], bool),
   Send(i64, string, string, api.Command),
   Tracks(i64, i32, string, api.Card),
-  Cover(i64, string, string, boolean, i32),
+  Cover(i64, string, string, bool, i32),
   WarmArt(i64, string, string),
   ReadPlayback(i64, i64, string, string),
   ReadDeviceStatus(i64, string, string),
@@ -54,7 +54,7 @@ pub enum Job {
   TripCheck(offline.Catalog, listening.Item[]),
   PinWork(string, string),
   SaveIndex(i64, api.Card[], i64),
-  TransferPlayback(i64, i64, string, string, api.Command, boolean),
+  TransferPlayback(i64, i64, string, string, api.Command, bool),
 }
 
 enum Storage { SaveSession, ClearSession, ClearAuth }
@@ -65,8 +65,8 @@ struct SearchWork {
   query: string,
   category: i32,
   scope: i32,
-  restricted: boolean,
-  allowed: Map[string, boolean],
+  restricted: bool,
+  allowed: Map[string, bool],
   first: i32,
 }
 
@@ -83,41 +83,41 @@ struct Shelf {
   group: string,
   groups: api.Group[],
   groups_note: string,
-  by_title: boolean,
-  pinned: boolean,
-  downloaded_only: boolean,
+  by_title: bool,
+  pinned: bool,
+  downloaded_only: bool,
   search_scope: i32,
   search_revision: i64,
   search_serial: i64,
   search_due: i64,
-  search_busy: boolean,
+  search_busy: bool,
   search_at: i32,
   search_matches: search.Hit[],
   search_cache: Map[string, Matches],
-  background_search: boolean,
+  background_search: bool,
   search_keys: string[],
   sections: i32[],
   personal: string,
-  filters_open: boolean,
+  filters_open: bool,
   opened: string,
   first_art: i32,
   last_art: i32,
   next: i32,
   paused: string,
-  attempted: Map[string, boolean],
+  attempted: Map[string, bool],
   note: string,
   covers: Map[string, Option[Artwork]],
   cover_order: string[],
   received: Option[(string, u8[])],
 }
 
-struct GroupEdit { local: boolean, id: string, name: string, members: string[], image: string, query: string, confirm: boolean, busy: boolean, note: string }
+struct GroupEdit { local: bool, id: string, name: string, members: string[], image: string, query: string, confirm: bool, busy: bool, note: string }
 
 // A night display that goes dim. `night` is the night brightness setting
 // from before, which comes back when the person stops it. Each step lowers
 // the brightness by 1. `steps` is the number of the steps, and `sent` is
 // the number of them that the player has.
-pub struct Dimming { player: api.Player, config: Option[api.PlayerConfig], night: string, started: i64, steps: i32, sent: i32, working: boolean }
+pub struct Dimming { player: api.Player, config: Option[api.PlayerConfig], night: string, started: i64, steps: i32, sent: i32, working: bool }
 
 // The night display goes to DIM_TARGET percent in DIM_NS.
 const DIM_NS: i64 = 120000000000i64;
@@ -126,9 +126,9 @@ const DIM_TARGET: i32 = 5;
 
 struct NowPlaying {
   revision: i64,
-  requested: boolean,
+  requested: bool,
   due: i64,
-  running: boolean,
+  running: bool,
   playback: Option[player_status.Playback],
   note: string,
 }
@@ -140,15 +140,15 @@ struct ConfigPanel {
   device: Option[api.Player],
   config: Option[api.PlayerConfig],
   draft: Map[string, string],
-  working: boolean,
+  working: bool,
   note: string,
   picker: Option[ConfigPicker],
   query: string,
 }
 
-struct TripDraft { original: string, title: string, items: listening.Item[], adding: boolean, query: string }
+struct TripDraft { original: string, title: string, items: listening.Item[], adding: bool, query: string }
 
-struct ParentGate { open: boolean, code: string, first: string, busy: boolean, note: string }
+struct ParentGate { open: bool, code: string, first: string, busy: bool, note: string }
 
 function closed_gate(): ParentGate {
   return ParentGate { open: false, code: "", first: "", busy: false, note: "" };
@@ -163,8 +163,8 @@ struct TravelPanel {
   card: string,
   choice: i32,
   selected_tag: string,
-  nfc_routine: boolean,
-  tap_to_play: boolean,
+  nfc_routine: bool,
+  tap_to_play: bool,
   scan_uid: string,
   last_tag: string,
   last_tag_at: i64,
@@ -187,7 +187,7 @@ struct AudioEditor {
   source: api.LocalAudio,
   title: string,
   wave: Option[myo_audio.Wave],
-  working: boolean,
+  working: bool,
   note: string,
   marker: i32,
   edit: myo_audio.Edit,
@@ -195,17 +195,17 @@ struct AudioEditor {
 
 struct PlaybackTools {
   saved: listening.Saved,
-  dirty: boolean,
-  sample: boolean,
-  bookmark_now: boolean,
+  dirty: bool,
+  sample: bool,
+  bookmark_now: bool,
   bookmark_name: string,
-  naming_bookmark: boolean,
+  naming_bookmark: bool,
   sample_at: i64,
   sleep_at: i64,
-  trip_running: boolean,
-  history_open: boolean,
+  trip_running: bool,
+  history_open: bool,
   history_filter: i32,
-  profile_open: boolean,
+  profile_open: bool,
   profile_name: string,
   profile_target: string,
   trip_focus: string,
@@ -219,33 +219,33 @@ pub struct Model {
   client: string,
   token: string,
   refresh: string,
-  reconnect: boolean,
+  reconnect: bool,
   auth: worker.Worker[Result[api.Tokens, api.Failure]][],
   storage: Option[Storage],
   session_note: string,
-  load_after_auth: boolean,
+  load_after_auth: bool,
   players: api.Player[],
   cards: api.Card[],
   shelf: Shelf,
   generation: i64,
-  background_busy: boolean,
-  cover_busy: boolean,
+  background_busy: bool,
+  cover_busy: bool,
   cover_active: string,
   cover_stop: i32,
   cover_pipe: () => (i32, i32),
   art_dir: string,
-  warmed: Map[string, boolean],
-  trip_select: boolean,
-  trip_cards: Map[string, boolean],
+  warmed: Map[string, bool],
+  trip_select: bool,
+  trip_cards: Map[string, bool],
   selected: string,
-  on_phone: boolean,
+  on_phone: bool,
   phone: phone.State,
   playback_tools: PlaybackTools,
   travel_panel: TravelPanel,
   now_playing: NowPlaying,
-  now_open: boolean,
+  now_open: bool,
   expanded_art: Option[ExpandedArtwork],
-  target_open: boolean,
+  target_open: bool,
   tools_page: panel_tools.State,
   audio_revision: i64,
   audio_editor: Option[AudioEditor],
@@ -267,13 +267,13 @@ pub struct Model {
   volume_due: i64,
   dimming: Option[Dimming],
   dim_revision: i64,
-  library_loaded: boolean,
+  library_loaded: bool,
   cache_dir: string,
-  cache_available: boolean,
+  cache_available: bool,
   changed_index: i64,
   stored_index: i64,
-  index_saving: boolean,
-  wifi: boolean,
+  index_saving: bool,
+  wifi: bool,
   retry_download_at: i64,
   wifi_requeue: string,
   parent: ParentGate,
@@ -283,9 +283,9 @@ pub struct Model {
   transfer_revision: i64,
   transfer_target: string,
   transfer_note: string,
-  enrich_downloads: boolean,
-  busy: boolean,
-  open_login: boolean,
+  enrich_downloads: bool,
+  busy: bool,
+  open_login: bool,
   flow: Option[oauth.Flow],
   job: Option[Job],
 }
@@ -329,7 +329,7 @@ pub enum Msg {
   ToggleSort,
   DownloadedOnly,
   SearchScope(i32),
-  PostersVisible(i32, i32, boolean),
+  PostersVisible(i32, i32, bool),
   OpenCard(string),
   CloseCard,
   TracksLoaded(i64, i32, Result[api.Card, api.Failure]),
@@ -393,7 +393,7 @@ pub enum Msg {
   PickShortcutTrack(i32),
   ShortcutTracksLoaded(i64, Result[api.Card, api.Failure]),
   BackToSettings,
-  ConfigLoaded(i64, boolean, Result[api.PlayerConfig, api.Failure]),
+  ConfigLoaded(i64, bool, Result[api.PlayerConfig, api.Failure]),
   Download(string),
   DownloadPrepared(i64, Result[api.DownloadPlan, api.Failure]),
   CancelDownload,
@@ -426,7 +426,7 @@ pub enum Msg {
   EnterKids,
   ParentCode(i32),
   ParentSubmit,
-  ParentResult(string, boolean),
+  ParentResult(string, bool),
   CloseParent,
   PinCard(string),
   PinResume,
@@ -436,7 +436,7 @@ pub enum Msg {
   ChapterSleep,
   MoveToPlayer(string),
   MoveToPhone,
-  PlaybackMoved(i64, i64, string, boolean, Result[void, api.Failure]),
+  PlaybackMoved(i64, i64, string, bool, Result[void, api.Failure]),
   ResumeBookmark(listening.Bookmark),
   RemoveBookmark(string, string),
   SetSleep(i32),
@@ -472,7 +472,7 @@ pub enum Msg {
   EditAudio(i32),
   CloseAudioEditor,
   WaveReady(i64, Result[myo_audio.Wave, string]),
-  AudioTrim(boolean, i32),
+  AudioTrim(bool, i32),
   AudioMarker(i32),
   AddAudioMarker,
   DropAudioMarker(i32),
@@ -558,7 +558,7 @@ pub function with_index(m: Model, dir: string, cards: api.Card[]): Model {
   return found(Model { ...m, cache_dir: dir, cache_available: cards.len() > 0, cards: api.merge_cards(cards, m.cards) });
 }
 
-pub function with_wifi(m: Model, ready: boolean): Model {
+pub function with_wifi(m: Model, ready: bool): Model {
   return Model { ...m, wifi: ready, retry_download_at: if (ready && !m.wifi) { 0i64 } else { m.retry_download_at } };
 }
 
@@ -569,7 +569,7 @@ pub function shortcut_received(m: Model, action: string): Model {
   return m;
 }
 
-pub function shortcut_result_notice(m: Model, accepted: boolean): Model {
+pub function shortcut_result_notice(m: Model, accepted: bool): Model {
   let note = if (accepted) { "Confirm the shortcut on your home screen." } else { "This launcher could not add the shortcut." };
   return Model { ...m, shortcut: "", note: note, playback_tools: PlaybackTools { ...m.playback_tools, note: note } };
 }
@@ -635,7 +635,7 @@ function poll_auth(own m: Model): Model {
   return next;
 }
 
-function save_session(m: Model, persist: (Option[api.Session]) => boolean): Model {
+function save_session(m: Model, persist: (Option[api.Session]) => bool): Model {
   let Some(action) = m.storage else {
     return m;
   };
@@ -664,7 +664,7 @@ function save_session(m: Model, persist: (Option[api.Session]) => boolean): Mode
   return next;
 }
 
-function close_app(own m: Model, persist: (Option[api.Session]) => boolean): Model {
+function close_app(own m: Model, persist: (Option[api.Session]) => bool): Model {
   let clean = cancel(m);
   let next = Model { ...clean, auth: [] };
   for work in clean.auth {
@@ -688,7 +688,7 @@ function scan_card(own m: Model, raw: string): Model {
     return tools_update(m, panel_tools.State { ...next, note: "No Yoto card code found. Try scanning the card again." });
   }
   let source = if (raw.trim().starts_with("https://yoto.io/")) { raw.trim().to_owned() } else { id };
-  if let Some(card) = m.cards.find((card: api.Card): boolean => card.id == id) {
+  if let Some(card) = m.cards.find((card: api.Card): bool => card.id == id) {
     return tools_update(m, panel_tools.State { ...next, address: source, scan_result: Some(card), note: "" });
   }
   let entered = panel_tools.State { ...next, address: source };
@@ -728,12 +728,12 @@ function open_group(m: Model, id: string): Model {
     return m;
   }
   let blank = GroupEdit { local: false, id: "", name: "", members: [], image: "", query: "", confirm: false, busy: false, note: "" };
-  let editor = m.shelf.groups.find((g: api.Group): boolean => g.id == id).map((g: api.Group): GroupEdit => GroupEdit { ...blank, id: g.id, name: g.name, members: g.members, image: g.image }).unwrap_or(blank);
+  let editor = m.shelf.groups.find((g: api.Group): bool => g.id == id).map((g: api.Group): GroupEdit => GroupEdit { ...blank, id: g.id, name: g.name, members: g.members, image: g.image }).unwrap_or(blank);
   return Model { ...m, editing_group: Some(editor) };
 }
 
 function personal_collection(m: Model, name: string): Option[listening.Collection] {
-  return m.playback_tools.saved.collections.find((item: listening.Collection): boolean => item.name == name);
+  return m.playback_tools.saved.collections.find((item: listening.Collection): bool => item.name == name);
 }
 
 function use_personal(m: Model, name: string): Model {
@@ -764,7 +764,7 @@ function save_personal(m: Model, edit: GroupEdit): Model {
     return group_problem(m, "That name is already in use.");
   }
   let saved = m.playback_tools.saved;
-  let keep = saved.collections.filter((item: listening.Collection): boolean => item.name != edit.id);
+  let keep = saved.collections.filter((item: listening.Collection): bool => item.name != edit.id);
   let shelf = m.shelf;
   let collection = listening.Collection { name: title, cards: edit.members, available: shelf.downloaded_only, category: shelf.filter, scope: shelf.search_scope };
   return use_personal(set_saved(m, listening.Saved { ...saved, collections: keep.append(collection) }), title);
@@ -783,7 +783,7 @@ function group_problem(m: Model, message: string): Model {
 
 function selected_group(shelf: Shelf): Option[api.Group] {
   if (shelf.group.len() > 0) {
-    return shelf.groups.find((group: api.Group): boolean => group.id == shelf.group);
+    return shelf.groups.find((group: api.Group): bool => group.id == shelf.group);
   }
   return None;
 }
@@ -798,13 +798,13 @@ function search_work(m: Model, first: i32, last: i32): SearchWork {
   let local = personal_collection(m, shelf.personal);
   let restricted = group.is_some() || local.is_some() || shelf.downloaded_only;
   let slice = array.slice(m.cards, first, last);
-  let members: Map[string, boolean] = map_new(32);
+  let members: Map[string, bool] = map_new(32);
   if let Some(collection) = local {
     for id in collection.cards {
       members = members.insert(id, true);
     }
   }
-  let ready: Map[string, boolean] = map_new(32);
+  let ready: Map[string, bool] = map_new(32);
   if (shelf.downloaded_only) {
     for entry in m.downloads.catalog.entries {
       if (entry.ready) {
@@ -812,11 +812,11 @@ function search_work(m: Model, first: i32, last: i32): SearchWork {
       }
     }
   }
-  let allowed: Map[string, boolean] = map_new(32);
+  let allowed: Map[string, bool] = map_new(32);
   if (restricted) {
     for card in slice {
-      if (group.map((entry: api.Group): boolean => entry.cards.contains(card.id)).unwrap_or(true)
-        && (local.map((entry: listening.Collection): boolean => entry.cards.len() == 0).unwrap_or(true) || members.contains(card.id)) && (!shelf.downloaded_only || ready.contains(card.id))) {
+      if (group.map((entry: api.Group): bool => entry.cards.contains(card.id)).unwrap_or(true)
+        && (local.map((entry: listening.Collection): bool => entry.cards.len() == 0).unwrap_or(true) || members.contains(card.id)) && (!shelf.downloaded_only || ready.contains(card.id))) {
         allowed = allowed.insert(card.id, true);
       }
     }
@@ -830,7 +830,7 @@ function search_work(m: Model, first: i32, last: i32): SearchWork {
 function search_part(work: SearchWork): search.Hit[] {
   let hits = search.find_in(work.cards, work.query, work.category, work.scope);
   if (work.restricted) {
-    hits = hits.filter((hit: search.Hit): boolean => work.allowed.contains(work.cards[hit.card].id));
+    hits = hits.filter((hit: search.Hit): bool => work.allowed.contains(work.cards[hit.card].id));
   }
   if (work.first == 0) {
     return hits;
@@ -838,7 +838,7 @@ function search_part(work: SearchWork): search.Hit[] {
   return hits.map((hit: search.Hit): search.Hit => search.Hit { card: hit.card + work.first, track: hit.track });
 }
 
-function make_matches(cards: api.Card[], hits: search.Hit[], title: boolean, grouped: boolean): Matches {
+function make_matches(cards: api.Card[], hits: search.Hit[], title: bool, grouped: bool): Matches {
   let sections: i32[] = [];
   if (grouped) {
     let title_count = 0;
@@ -866,7 +866,7 @@ function show_hits(m: Model, result: Matches): Model {
   return Model { ...m, shelf: Shelf { ...m.shelf, hits: result.hits, sections: result.sections, search_due: 0i64, search_at: 0, search_matches: [] } };
 }
 
-function edit_search(m: Model, query: string, clear_cache: boolean): Model {
+function edit_search(m: Model, query: string, clear_cache: bool): Model {
   let shelf = m.shelf;
   let ready = Shelf {
     ...shelf, query: query, search_serial: shelf.search_serial + 1i64, search_at: 0, search_matches: [],
@@ -885,7 +885,7 @@ function edit_search(m: Model, query: string, clear_cache: boolean): Model {
   return show_hits(next, make_matches(m.cards, search_part(work), shelf.by_title, key.len() > 0));
 }
 
-function large_search(cards: api.Card[]): boolean {
+function large_search(cards: api.Card[]): bool {
   if (cards.len() >= 160) {
     return true;
   }
@@ -950,7 +950,7 @@ function opened_card(m: Model): Option[api.Card] {
   return None;
 }
 
-function needs_tracks(shelf: Shelf, card: api.Card): boolean {
+function needs_tracks(shelf: Shelf, card: api.Card): bool {
   return !card.indexed && !shelf.attempted.contains(card.id);
 }
 
@@ -1030,7 +1030,7 @@ function player_art(m: Model, playback: player_status.Playback): string {
   return card.cover;
 }
 
-function needs_cover(shelf: Shelf, address: string): boolean {
+function needs_cover(shelf: Shelf, address: string): bool {
   return address.len() > 0 && !shelf.covers.contains(address);
 }
 
@@ -1198,7 +1198,7 @@ function warm_art(m: Model): string {
   return "";
 }
 
-function needs_index_save(m: Model): boolean {
+function needs_index_save(m: Model): bool {
   if (!m.library_loaded || m.token.len() == 0 || m.cache_dir.len() == 0 || m.index_saving || m.changed_index <= m.stored_index) {
     return false;
   }
@@ -1330,7 +1330,7 @@ function store_cover(m: Model, decode: (u8[], i32) => Option[draw.Image]): Model
   let Some((address, data)) = shelf.received else {
     return m;
   };
-  let full = opened_card(m).map((card: api.Card): boolean => card.cover == address).unwrap_or(false) || m.now_open && playback_pictures(m).contains(address);
+  let full = opened_card(m).map((card: api.Card): bool => card.cover == address).unwrap_or(false) || m.now_open && playback_pictures(m).contains(address);
   let limit = if (full) { 448 } else { if (m.playback_tools.saved.compact) { 192 } else { 320 } };
   let cache = shelf.covers.insert(address, decode(data, limit).map(prepare_artwork));
   let order = shelf.cover_order.append(address);
@@ -1362,7 +1362,7 @@ function request_playback(m: Model): Model {
   return Model { ...m, now_playing: NowPlaying { ...now, revision: now.revision + 1i64, requested: player.online, due: 0i64, playback: None, note: note } };
 }
 
-function should_read_playback(m: Model): boolean {
+function should_read_playback(m: Model): bool {
   let now = m.now_playing;
   if (now.running || m.busy || m.token.len() == 0) {
     return false;
@@ -1370,7 +1370,7 @@ function should_read_playback(m: Model): boolean {
   if (now.requested) {
     return true;
   }
-  return now.due > 0i64 && clock.monotonic_nanos() >= now.due && selected(m).map((player: api.Player): boolean => player.online).unwrap_or(false);
+  return now.due > 0i64 && clock.monotonic_nanos() >= now.due && selected(m).map((player: api.Player): bool => player.online).unwrap_or(false);
 }
 
 function read_playback(m: Model): Model {
@@ -1397,7 +1397,7 @@ function playback_result(m: Model, generation: i64, revision: i64, result: Resul
   }
 }
 
-function can_control(m: Model): boolean {
+function can_control(m: Model): bool {
   if (m.token.len() == 0 || m.busy) {
     return false;
   }
@@ -1410,7 +1410,7 @@ function can_control(m: Model): boolean {
   return false;
 }
 
-function can_play_card(m: Model, id: string): boolean {
+function can_play_card(m: Model, id: string): bool {
   return can_control(m) || (m.token.len() == 0 || m.on_phone || m.selected.len() == 0) && offline.saved(m.downloads, id).is_some();
 }
 
@@ -1708,7 +1708,7 @@ function queue_check(m: Model, items: listening.Item[]): Model {
 }
 
 function lineup_by_name(m: Model, title: string): Option[listening.Lineup] {
-  return m.playback_tools.saved.lineups.find((item: listening.Lineup): boolean => item.name == title);
+  return m.playback_tools.saved.lineups.find((item: listening.Lineup): bool => item.name == title);
 }
 
 function save_lineup(m: Model, draft: TripDraft): Model {
@@ -1737,14 +1737,14 @@ function prime_lineup(m: Model, line: listening.Lineup): Model {
   let downloads = m.downloads;
   let missing: (string, i32)[] = [];
   for item in line.cards {
-    if let Some(result) = m.playback_tools.trip.find((report: listening.Trip): boolean => report.id == item.id && report.first_bad >= 0) {
+    if let Some(result) = m.playback_tools.trip.find((report: listening.Trip): bool => report.id == item.id && report.first_bad >= 0) {
       missing = missing.append((result.id, result.first_bad));
     }
     let at = card_index(m, item.id);
     if (at >= 0) {
       cards = cards.append(m.cards[at]);
       downloads = offline.retry(downloads, item.id);
-      if (downloads.held.any((card: api.Card): boolean => card.id == item.id)) {
+      if (downloads.held.any((card: api.Card): bool => card.id == item.id)) {
         downloads = offline.resume_card(downloads, item.id);
       }
     }
@@ -1758,7 +1758,7 @@ function kids_mode(m: Model, saved: listening.Saved): Model {
   return Model { ...ready, phone: audio, parent: closed_gate() };
 }
 
-function parent_result(m: Model, key: string, accepted: boolean): Model {
+function parent_result(m: Model, key: string, accepted: bool): Model {
   let saved = m.playback_tools.saved;
   let parent = m.parent;
   if (key.len() > 0 && saved.parent_key.len() == 0) {
@@ -1791,14 +1791,14 @@ function apply_shortcut(own m: Model, action: string): Model {
   }
   if (action.starts_with("dev.fern.storydeck.TRIP.")) {
     let id = action.drop("dev.fern.storydeck.TRIP.".len());
-    if let Some(line) = s.lineups.find((line: listening.Lineup): boolean => line.id == id) {
+    if let Some(line) = s.lineups.find((line: listening.Lineup): bool => line.id == id) {
       return start_lineup(m, line);
     }
   }
   return m;
 }
 
-function send_transfer(m: Model, id: string, command: api.Command, to_player: boolean): Model {
+function send_transfer(m: Model, id: string, command: api.Command, to_player: bool): Model {
   return Model { ...m, transfer_from: "", transfer_note: "Switching playback…", job: Some(TransferPlayback(m.generation, m.phone.revision, m.token, id, command, to_player)) };
 }
 
@@ -1808,7 +1808,7 @@ function move_to_player(m: Model, id: string): Model {
     return m;
   }
   let track = phone.queue[phone.at];
-  if (track.chapter.len() == 0 || track.key.len() == 0 || !m.players.any((player: api.Player): boolean => player.id == id && player.online)) {
+  if (track.chapter.len() == 0 || track.key.len() == 0 || !m.players.any((player: api.Player): bool => player.id == id && player.online)) {
     return m;
   }
   return send_transfer(m, id, api.PlayAt(phone.card, track.chapter, track.key, (phone.elapsed / 1000i64) as i32), true);
@@ -1865,7 +1865,7 @@ function save_settings(m: Model): Model {
   return m;
 }
 
-function config_result(own m: Model, revision: i64, saved: boolean, result: Result[api.PlayerConfig, api.Failure]): Model {
+function config_result(own m: Model, revision: i64, saved: bool, result: Result[api.PlayerConfig, api.Failure]): Model {
   let p = m.config_panel;
   let Some(device) = p.device else {
     return m;
@@ -2076,7 +2076,7 @@ function select_tab(m: Model, tab: i32): Model {
   if (tab == m.tab) {
     return m;
   }
-  let history = m.tab_history.filter((item: i32): boolean => item != tab).append(m.tab);
+  let history = m.tab_history.filter((item: i32): bool => item != tab).append(m.tab);
   return switch_tab(m, tab, history);
 }
 
@@ -2120,7 +2120,7 @@ function library_request(m: Model, msg: Msg): Model {
     SaveProfile => {
       let tools = m.playback_tools;
       let name = tools.profile_name.trim().to_owned();
-      if (name.len() == 0 || name.len() > 32 || name == tools.saved.profile || tools.saved.other_profiles.any((p: listening.Profile): boolean => p.name == name)) {
+      if (name.len() == 0 || name.len() > 32 || name == tools.saved.profile || tools.saved.other_profiles.any((p: listening.Profile): bool => p.name == name)) {
         return Model { ...m, playback_tools: PlaybackTools { ...tools, note: "Choose a unique profile name of up to 32 characters." } };
       }
       return Model { ...m, playback_tools: PlaybackTools { ...tools, profile_target: name, profile_open: false } };
@@ -2167,7 +2167,7 @@ function travel_request(m: Model, msg: Msg): Model {
     TestTrip(name) => {
       if let Some(line) = lineup_by_name(m, name) {
         for item in line.cards {
-          let passes = m.playback_tools.trip.any((row: listening.Trip): boolean => row.id == item.id && row.expected > 0 && row.present == row.expected);
+          let passes = m.playback_tools.trip.any((row: listening.Trip): bool => row.id == item.id && row.expected > 0 && row.present == row.expected);
           if (!passes) {
             continue;
           }
@@ -2193,7 +2193,7 @@ function travel_note(m: Model, text: string): Model {
 }
 
 function downloaded_items(m: Model): listening.Item[] {
-  return m.downloads.catalog.entries.filter((entry: offline.Entry): boolean => entry.ready).map((entry: offline.Entry): listening.Item => listening.Item { id: entry.id, title: entry.title });
+  return m.downloads.catalog.entries.filter((entry: offline.Entry): bool => entry.ready).map((entry: offline.Entry): listening.Item => listening.Item { id: entry.id, title: entry.title });
 }
 
 function scan_finished(m: Model): Model {
@@ -2202,9 +2202,9 @@ function scan_finished(m: Model): Model {
   return tools_update(m, panel_tools.State { ...tool, scanning: false, action: action });
 }
 
-function save_tag(m: Model, uid: string, card: listening.Item, routine: boolean): Model {
+function save_tag(m: Model, uid: string, card: listening.Item, routine: bool): Model {
   let s = m.playback_tools.saved;
-  let rest = s.tags.filter((link: listening.TagLink): boolean => link.uid != uid);
+  let rest = s.tags.filter((link: listening.TagLink): bool => link.uid != uid);
   let link = listening.TagLink { uid: uid, card: card, routine: routine, profile: s.profile };
   return set_saved(m, listening.Saved { ...s, tags: rest.append(link) });
 }
@@ -2235,7 +2235,7 @@ function physical_tag(own m: Model, payload: string): Model {
   if (panel.tap_to_play) {
     let saved = m.playback_tools.saved;
     let tapped = Model { ...m, travel_panel: TravelPanel { ...panel, last_tag: uid, last_tag_at: now } };
-    if let Some(link) = saved.tags.find((tag: listening.TagLink): boolean => uid.len() > 0 && tag.uid == uid) {
+    if let Some(link) = saved.tags.find((tag: listening.TagLink): bool => uid.len() > 0 && tag.uid == uid) {
       let ready = tapped;
       if (link.routine) {
         return if (link.profile == saved.profile) { start_routine(ready) } else { travel_note(ready, "Select the " + link.profile + " profile to start this routine.") };
@@ -2256,7 +2256,7 @@ function physical_tag(own m: Model, payload: string): Model {
 
 function edit_routine(m: Model, routine: listening.Routine): Model {
   let s = m.playback_tools.saved;
-  let rest = s.routines.filter((item: listening.Routine): boolean => item.profile != routine.profile);
+  let rest = s.routines.filter((item: listening.Routine): bool => item.profile != routine.profile);
   return set_saved(m, listening.Saved { ...s, routines: rest.append(routine) });
 }
 
@@ -2280,8 +2280,8 @@ function update_travel(own m: Model, msg: Msg): Model {
       return Model { ...next, travel_panel: TravelPanel { ...panel, page: None, choice: 0, selected_tag: "", nfc_routine: false, storage_confirm: "", scan_uid: "" } };
     },
     PlayCarTrip(id) => {
-      if let Some(line) = saved.lineups.find((item: listening.Lineup): boolean => item.id == id) {
-        let ready = line.cards.filter((card: listening.Item): boolean => offline.saved(m.downloads, card.id).is_some());
+      if let Some(line) = saved.lineups.find((item: listening.Lineup): bool => item.id == id) {
+        let ready = line.cards.filter((card: listening.Item): bool => offline.saved(m.downloads, card.id).is_some());
         if (ready.len() == 0) {
           return travel_note(m, "Download a card from this trip first.");
         }
@@ -2301,7 +2301,7 @@ function update_travel(own m: Model, msg: Msg): Model {
       let next = if (fit.chapter.len() == 0) { stream_card(phone_target(m), fit.card.id, "", "") } else { stream_at(phone_target(m), fit.card.id, fit.chapter, fit.track, fit.position) };
       let state = next.phone;
       if (fit.chapter.len() > 0 && state.queue.len() > 0) {
-        let queue = if (fit.track.len() > 0) { state.queue.take(1) } else { state.queue.filter((track: api.Stream): boolean => track.chapter == fit.chapter) };
+        let queue = if (fit.track.len() > 0) { state.queue.take(1) } else { state.queue.filter((track: api.Stream): bool => track.chapter == fit.chapter) };
         state = phone.State { ...state, queue: queue };
       }
       return Model { ...next, phone: state, travel_panel: TravelPanel { ...panel, page: None, single_listen: state.card }, now_open: true };
@@ -2315,7 +2315,7 @@ function update_travel(own m: Model, msg: Msg): Model {
     RemoveForBudget(id) => {
       if (panel.storage_confirm == id && !travel.protected(saved, id) && m.phone.card != id) {
         let tools = m.playback_tools;
-        let report = tools.trip.filter((row: listening.Trip): boolean => row.id != id);
+        let report = tools.trip.filter((row: listening.Trip): bool => row.id != id);
         return Model { ...m, downloads: offline.remove(m.downloads, id), travel_panel: TravelPanel { ...panel, storage_confirm: "" }, playback_tools: PlaybackTools { ...tools, trip: report } };
       }
       return m;
@@ -2355,7 +2355,7 @@ function update_travel(own m: Model, msg: Msg): Model {
       return Model { ...m, travel_panel: TravelPanel { ...panel, selected_tag: "", nfc_routine: true } };
     },
     RemoveTag(uid) => {
-      let tags = saved.tags.filter((link: listening.TagLink): boolean => link.uid != uid);
+      let tags = saved.tags.filter((link: listening.TagLink): bool => link.uid != uid);
       return set_saved(m, listening.Saved { ...saved, tags: tags });
     },
     ReadPhysicalTag(payload) => {
@@ -2372,7 +2372,7 @@ function update_travel(own m: Model, msg: Msg): Model {
       let (_, selected) = api.download_selection(id);
       if (selected.len() == 0 && at >= 0 && m.token.len() > 0 && offline.saved(m.downloads, id).is_none()) {
         let card = m.cards[at];
-        if let Some(track) = card.tracks.find((track: api.Track): boolean => track.chapter_key == chapter) {
+        if let Some(track) = card.tracks.find((track: api.Track): bool => track.chapter_key == chapter) {
           let name = if (track.chapter.len() > 0) { track.chapter } else { track.title };
           return Model { ...m, downloads: offline.enqueue(m.downloads, [api.chapter_download(card, chapter, name)]) };
         }
@@ -2453,7 +2453,7 @@ function audio_editor_update(own m: Model, msg: Msg): Model {
       return Model { ...m, audio_editor: Some(AudioEditor { ...e, note: "Choose a new marker inside the trim range." }) };
     },
     DropAudioMarker(ms) => {
-      let edit = myo_audio.Edit { ...e.edit, markers: e.edit.markers.filter((item: i32): boolean => item != ms) };
+      let edit = myo_audio.Edit { ...e.edit, markers: e.edit.markers.filter((item: i32): bool => item != ms) };
       return Model { ...m, audio_editor: Some(AudioEditor { ...e, edit: edit }) };
     },
     ToggleMatchAudio => {
@@ -2482,7 +2482,7 @@ function audio_editor_update(own m: Model, msg: Msg): Model {
           let draft = tool.draft;
           let chapters = draft.chapters;
           let new_parts = parts.map((audio: api.LocalAudio): api.Chapter => api.Chapter { title: audio.title, audio: Some(audio), prior: json.JNull });
-          if (e.index >= chapters.len() || chapters.len() + parts.len() - 1 > api.MAX_PLAYLIST_CHAPTERS || !chapters[e.index].audio.map((audio: api.LocalAudio): boolean => audio.path == e.source.path).unwrap_or(false)) {
+          if (e.index >= chapters.len() || chapters.len() + parts.len() - 1 > api.MAX_PLAYLIST_CHAPTERS || !chapters[e.index].audio.map((audio: api.LocalAudio): bool => audio.path == e.source.path).unwrap_or(false)) {
             myo_audio.discard(parts);
             return Model { ...m, audio_editor: Some(AudioEditor { ...e, working: false, note: "Apply the edits to a playlist with up to 100 chapters." }) };
           }
@@ -2621,7 +2621,7 @@ pub function update(own m: Model, msg: Msg): own Model {
     },
     GroupMember(id) => {
       if let Some(edit) = m.editing_group {
-        let members = if (edit.members.contains(id)) { edit.members.filter((member: string): boolean => member != id) } else { edit.members.append(id) };
+        let members = if (edit.members.contains(id)) { edit.members.filter((member: string): bool => member != id) } else { edit.members.append(id) };
         return Model { ...m, editing_group: Some(GroupEdit { ...edit, members: members }) };
       }
       return m;
@@ -2646,7 +2646,7 @@ pub function update(own m: Model, msg: Msg): own Model {
             return Model { ...m, editing_group: Some(GroupEdit { ...edit, confirm: true }) };
           }
           let saved = m.playback_tools.saved;
-          let keep = saved.collections.filter((item: listening.Collection): boolean => item.name != edit.id);
+          let keep = saved.collections.filter((item: listening.Collection): bool => item.name != edit.id);
           let next = set_saved(m, listening.Saved { ...saved, collections: keep });
           return use_personal(next, "");
         }
@@ -2665,7 +2665,7 @@ pub function update(own m: Model, msg: Msg): own Model {
         return m;
       }
       if let Ok(group) = result {
-        let groups = m.shelf.groups.filter((item: api.Group): boolean => item.id != group.id).append(group);
+        let groups = m.shelf.groups.filter((item: api.Group): bool => item.id != group.id).append(group);
         return changed_groups(m, groups, group.id);
       }
       if let Err(err) = result {
@@ -2680,7 +2680,7 @@ pub function update(own m: Model, msg: Msg): own Model {
       if let Err(err) = result {
         return group_problem(m, err.message);
       }
-      let groups = m.shelf.groups.filter((item: api.Group): boolean => item.id != id);
+      let groups = m.shelf.groups.filter((item: api.Group): bool => item.id != id);
       return changed_groups(m, groups, if (m.shelf.group == id) { "" } else { m.shelf.group });
     },
     FilterGroup(group) => {
@@ -2724,7 +2724,7 @@ pub function update(own m: Model, msg: Msg): own Model {
       if (m.token.len() == 0) {
         return m;
       }
-      let cards = m.cards.filter((card: api.Card): boolean => m.trip_cards.get(card.id).unwrap_or(false));
+      let cards = m.cards.filter((card: api.Card): bool => m.trip_cards.get(card.id).unwrap_or(false));
       return Model { ...m, trip_select: false, trip_cards: map_new(32), downloads: offline.enqueue(m.downloads, cards) };
     },
     RetryTrack(id) => {
@@ -2887,7 +2887,7 @@ pub function update(own m: Model, msg: Msg): own Model {
         panel_tools.clear_audio(tool.draft);
         return tools_update(m, panel_tools.State { ...tool, draft: api.empty_playlist(), note: "" });
       }
-      if let Some(card) = m.cards.find((card: api.Card): boolean => card.id == id && card.myo) {
+      if let Some(card) = m.cards.find((card: api.Card): bool => card.id == id && card.myo) {
         let editor = panel_tools.open_page(tool, panel_tools.Create);
         return Model { ...m, tools_page: panel_tools.State { ...editor, busy: true, note: "Loading playlist…" }, job: Some(ReadPlaylist(m.generation, m.token, card)) };
       }
@@ -3065,7 +3065,7 @@ pub function update(own m: Model, msg: Msg): own Model {
     ChooseSettingValue(value) => {
       let p = m.config_panel;
       if let Some(SettingChoices(key)) = p.picker {
-        if (settings.choices(key).any((item: settings.Choice): boolean => item.value == value)) {
+        if (settings.choices(key).any((item: settings.Choice): bool => item.value == value)) {
           return picked_setting(m, key, value);
         }
       }
@@ -3140,7 +3140,7 @@ pub function update(own m: Model, msg: Msg): own Model {
     },
     Download(id) => {
       if (m.token.len() > 0) {
-        let cards = m.cards.filter((card: api.Card): boolean => id.len() == 0 || card.id == id);
+        let cards = m.cards.filter((card: api.Card): bool => id.len() == 0 || card.id == id);
         return Model { ...m, downloads: offline.enqueue(m.downloads, cards) };
       }
       return m;
@@ -3400,7 +3400,7 @@ pub function update(own m: Model, msg: Msg): own Model {
       }
       let items = tools.saved.queue;
       if (m.tab == 2 || items.len() == 0) {
-        items = m.downloads.catalog.entries.filter((e: offline.Entry): boolean => e.ready).map((e: offline.Entry): listening.Item => listening.Item { id: e.id, title: e.title });
+        items = m.downloads.catalog.entries.filter((e: offline.Entry): bool => e.ready).map((e: offline.Entry): listening.Item => listening.Item { id: e.id, title: e.title });
       }
       return queue_check(m, items);
     },
@@ -3608,7 +3608,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
   })];
 }
 
-function save_listening(m: Model, output: phone.Output, store: (listening.Saved) => boolean, force: boolean): Model {
+function save_listening(m: Model, output: phone.Output, store: (listening.Saved) => bool, force: bool): Model {
   let state = m.playback_tools;
   let phone = m.phone;
   if (state.trip_test_until == 0i64 && (state.sample || force) && phone.card.len() > 0 && phone.at < phone.queue.len()) {
@@ -3617,7 +3617,7 @@ function save_listening(m: Model, output: phone.Output, store: (listening.Saved)
         let track = phone.queue[phone.at];
         let ms = output.position(media).max(0i64);
         let before = listening.mark(state.saved, phone.card);
-        let changed = before.is_none() || before.map((mark: listening.Bookmark): boolean => mark.chapter != track.chapter || mark.key != track.key || (mark.position - ms).abs() >= 5000i64).unwrap_or(false);
+        let changed = before.is_none() || before.map((mark: listening.Bookmark): bool => mark.chapter != track.chapter || mark.key != track.key || (mark.position - ms).abs() >= 5000i64).unwrap_or(false);
         if (force || state.bookmark_now || changed) {
           let item = listening.Item { id: phone.card, title: phone.title };
           let name = state.bookmark_name.trim().to_owned();
@@ -3643,7 +3643,7 @@ function save_listening(m: Model, output: phone.Output, store: (listening.Saved)
   return Model { ...m, playback_tools: PlaybackTools { ...state, sample: false, bookmark_now: false } };
 }
 
-function effects(m: Model, open_browser: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], persist: (Option[api.Session]) => boolean, output: phone.Output, disk: offline.Output, store: (listening.Saved) => boolean): Model {
+function effects(m: Model, open_browser: (string) => bool, decode: (u8[], i32) => Option[draw.Image], persist: (Option[api.Session]) => bool, output: phone.Output, disk: offline.Output, store: (listening.Saved) => bool): Model {
   let state = Model { ...m, job: None };
   if (m.cover_stop >= 0 && !playback_pictures(m).contains(m.cover_active) && !visible_covers(m).contains(m.cover_active)) {
     close_pipe(m.cover_stop);
@@ -3718,7 +3718,7 @@ function effects(m: Model, open_browser: (string) => boolean, decode: (u8[], i32
 }
 
 function ready_downloads(s: offline.State): i32 {
-  return s.catalog.entries.filter((entry: offline.Entry): boolean => entry.ready).len();
+  return s.catalog.entries.filter((entry: offline.Entry): bool => entry.ready).len();
 }
 
 // A note of the app. A note that tells of a fault has the color of an
@@ -3797,7 +3797,7 @@ function sign_in(m: Model): ui.El[Msg] {
   return ui.card(items).spaced(14.0).wide();
 }
 
-function player_row(player: api.Player, active: boolean): ui.El[Msg] {
+function player_row(player: api.Player, active: bool): ui.El[Msg] {
   let state = "Offline";
   if (player.online) {
     state = "Online";
@@ -3919,7 +3919,7 @@ function player_list(m: Model): ui.El[Msg] {
 function settings_card_picker(m: Model, heading: string): ui.El[Msg] {
   let query = m.config_panel.query;
   let terms = query.trim().to_lower().to_owned();
-  let cards = m.cards.filter((card: api.Card): boolean => card.search.contains(terms));
+  let cards = m.cards.filter((card: api.Card): bool => card.search.contains(terms));
   let inputs: ui.El[Msg][] = [
     ui.field[Msg]("settings-card-search", query, "Search your library").on_edit((text: string): Msg => FilterSettingCards(text)),
     ui.list("settings-cards:" + heading + ":" + query, cards.len(), 60.0, (at: i32): ui.El[Msg] => {
@@ -4197,7 +4197,7 @@ function phone_now_playing(m: Model, screen: ui.Screen): ui.El[Msg][] {
     }
   }
   rows = rows.append(actions_row(more));
-  let index = [75, 100, 125, 150, 200].position((rate: i32): boolean => rate == s.rate).unwrap_or(1);
+  let index = [75, 100, 125, 150, 200].position((rate: i32): bool => rate == s.rate).unwrap_or(1);
   rows = rows.append(ui.text[Msg]("Playback speed").colored(ui.MUTED));
   return rows.append(ui.tabs(["0.75×", "1×", "1.25×", "1.5×", "2×"], index, (i: i32): Msg => PhoneRate([75, 100, 125, 150, 200][i])));
 }
@@ -4212,7 +4212,7 @@ function device_transport(m: Model, state: player_status.Playback, play: ui.El[M
   let i = card_index(m, state.card);
   if (i >= 0) {
     let all = m.cards[i].tracks;
-    let at = all.position((item: api.Track): boolean => item.chapter_key == state.chapter_key && item.track_key == state.track_key).unwrap_or(-1);
+    let at = all.position((item: api.Track): bool => item.chapter_key == state.chapter_key && item.track_key == state.track_key).unwrap_or(-1);
     if (at > 0) {
       let previous = all[at - 1];
       tracks = [ui.text_button("Previous", Control(api.PlayTrack(state.card, previous.chapter_key, previous.track_key)))].concat(tracks);
@@ -4445,7 +4445,7 @@ function track_command(id: string, track: api.Track): Option[api.Command] {
   return None;
 }
 
-function track_row(shelf: Shelf, card: api.Card, track: api.Track, ready: boolean): ui.El[Msg] {
+function track_row(shelf: Shelf, card: api.Card, track: api.Track, ready: bool): ui.El[Msg] {
   let items: ui.El[Msg][] = [art(shelf, artwork(shelf, track.art, card.cover), 44.0), ui.text(track.title).clamped(2).wide()];
   if (ready) {
     if let Some(command) = track_command(card.id, track) {
@@ -4482,7 +4482,7 @@ function card_details(m: Model, card: api.Card, screen: ui.Screen): ui.El[Msg] {
     ui.text_button("Pin to home screen", PinCard(card.id)),
   ];
   let (_, section) = api.download_selection(card.id);
-  if (section.len() == 0 && card.tracks.any((track: api.Track): boolean => track.chapter_key.len() > 0)) {
+  if (section.len() == 0 && card.tracks.any((track: api.Track): bool => track.chapter_key.len() > 0)) {
     more = more.append(ui.text_button("Chapter downloads", OpenChapterDownloads(card.id)));
   }
   if (card.myo && m.token.len() > 0) {
@@ -4507,7 +4507,7 @@ function download_row(m: Model, entry: offline.Entry): ui.El[Msg] {
   if (entry.creator.len() > 0) {
     label = label.append(ui.text(entry.creator).colored(ui.MUTED).clamped(1));
   }
-  if let Some(size) = m.playback_tools.trip.find((item: listening.Trip): boolean => item.id == entry.id && item.bytes > 0i64) {
+  if let Some(size) = m.playback_tools.trip.find((item: listening.Trip): bool => item.id == entry.id && item.bytes > 0i64) {
     label = label.append(ui.text(size_text(size.bytes)).colored(ui.MUTED));
   }
   let title = ui.column(label).wide().on_tap(OpenDownload(entry.id)).described("Tracks for " + entry.title);
@@ -4516,8 +4516,8 @@ function download_row(m: Model, entry: offline.Entry): ui.El[Msg] {
 }
 
 function batch_downloads(m: Model): ui.El[Msg] {
-  let cards = m.cards.filter((card: api.Card): boolean => !offline.contains(m.downloads, card.id));
-  let picked = cards.filter((card: api.Card): boolean => m.trip_cards.get(card.id).unwrap_or(false));
+  let cards = m.cards.filter((card: api.Card): bool => !offline.contains(m.downloads, card.id));
+  let picked = cards.filter((card: api.Card): bool => m.trip_cards.get(card.id).unwrap_or(false));
   let seconds = 0i64;
   let bytes = 0i64;
   let unknown = 0;
@@ -4603,9 +4603,9 @@ function download_list(m: Model): ui.El[Msg] {
     });
     return ui.column([title, tools].concat(fields).append(tracks)).spaced(8.0).wide().tall();
   }
-  let entries = m.downloads.catalog.entries.filter((entry: offline.Entry): boolean => entry.ready);
+  let entries = m.downloads.catalog.entries.filter((entry: offline.Entry): bool => entry.ready);
   let actions: ui.El[Msg][] = [];
-  if (m.token.len() > 0 && m.cards.any((card: api.Card): boolean => !offline.contains(m.downloads, card.id))) {
+  if (m.token.len() > 0 && m.cards.any((card: api.Card): bool => !offline.contains(m.downloads, card.id))) {
     actions = actions.append(ui.outlined_button("Choose cards to download", ChooseDownloads));
   }
   if (offline.busy(m.downloads)) {
@@ -4613,7 +4613,7 @@ function download_list(m: Model): ui.El[Msg] {
     if (m.downloads.paused && m.token.len() > 0) {
       actions = actions.append(ui.text_button("Resume downloads", ResumeDownload));
     }
-  } else if (m.token.len() > 0 && !m.busy && m.cards.any((card: api.Card): boolean => offline.saved(m.downloads, card.id).is_none())) {
+  } else if (m.token.len() > 0 && !m.busy && m.cards.any((card: api.Card): bool => offline.saved(m.downloads, card.id).is_none())) {
     actions = actions.append(ui.text_button("Download all cards", Download("")));
   }
   actions = actions.append(ui.text_button("Storage budget", OpenTravel(StorageBudget)));
@@ -4625,7 +4625,7 @@ function download_list(m: Model): ui.El[Msg] {
   if (m.downloads.queue.len() > 0) {
     fields = fields.append(pending_downloads(m).height((m.downloads.queue.len() as f64 * 60.0).min(144.0)));
   }
-  let failed = m.downloads.catalog.entries.filter((entry: offline.Entry): boolean => entry.failed_at >= 0 && entry.failed_at < entry.tracks.len());
+  let failed = m.downloads.catalog.entries.filter((entry: offline.Entry): bool => entry.failed_at >= 0 && entry.failed_at < entry.tracks.len());
   for entry in failed {
     let repairs = [ui.text_button(remove_label(m, entry.id, "Remove"), RemoveDownload(entry.id))];
     if (m.token.len() > 0) {
@@ -4760,11 +4760,11 @@ function more_view(m: Model): ui.El[Msg] {
   return ui.column(rows).spaced(4.0).wide().tall().scroll("more");
 }
 
-function library_status(m: Model, has_matches: boolean): string {
+function library_status(m: Model, has_matches: bool): string {
   if (!m.library_loaded) {
     return "";
   }
-  let ready = m.cards.filter((c: api.Card): boolean => c.indexed).len();
+  let ready = m.cards.filter((c: api.Card): bool => c.indexed).len();
   let total = m.cards.len();
   if (m.shelf.paused.len() > 0) {
     if (has_matches) {
@@ -4790,7 +4790,7 @@ function menu_icon(color: i32): (draw.Frame, i32, i32, i32, i32) => void {
   };
 }
 
-function collection_chip(label: string, selected: boolean, message: Msg): ui.El[Msg] {
+function collection_chip(label: string, selected: bool, message: Msg): ui.El[Msg] {
   let color = if (selected) { ui.ON_PRIMARY } else { ui.INK };
   let text = ui.text[Msg](label).sized(13.0).weighted(600).colored(color).clamped(1);
   let chip = ui.row([text]).centered().height(48.0).padding_xy(14.0, 0.0).rounded(24.0).on_tap(message).described(label);
@@ -4806,7 +4806,7 @@ function collection_filters(shelf: Shelf): ui.El[Msg] {
   return ui.row(chips).spaced(8.0).wide().scroll("library-collections");
 }
 
-function group_filters(shelf: Shelf, online: boolean): ui.El[Msg][] {
+function group_filters(shelf: Shelf, online: bool): ui.El[Msg][] {
   let top = [ui.text[Msg]("Family groups").weighted(600).wide()];
   if (online) {
     if let Some(group) = selected_group(shelf) {
@@ -4938,7 +4938,7 @@ function group_editor(m: Model, edit: GroupEdit): ui.El[Msg] {
     ui.field[Msg]("group-search", edit.query, "Find cards to add").on_edit((query: string): Msg => GroupQuery(query)),
   ]);
   let query = edit.query.trim().to_lower();
-  let cards = m.cards.filter((card: api.Card): boolean => card.search.contains(query));
+  let cards = m.cards.filter((card: api.Card): bool => card.search.contains(query));
   let list = ui.list("group-editor:" + query, cards.len(), 56.0, (i: i32): ui.El[Msg] => {
     let card = cards[i];
     let tap = GroupMember(card.id);
@@ -5039,7 +5039,7 @@ function create_view(m: Model): ui.El[Msg][] {
     return [];
   }
   if (tool.choosing_cover) {
-    let cards = m.cards.filter((card: api.Card): boolean => card.cover.len() > 0);
+    let cards = m.cards.filter((card: api.Card): bool => card.cover.len() > 0);
     let rows: ui.El[Msg][] = [ui.text[Msg]("Choose a cover from your library.").colored(ui.MUTED)];
     if (cards.len() == 0) {
       return rows.append(ui.text("No covers are available in your library yet.").colored(ui.MUTED));
@@ -5169,7 +5169,7 @@ function lineup_summary(m: Model, cards: listening.Item[]): string {
 function trip_editor(m: Model, draft: TripDraft): ui.El[Msg] {
   if (draft.adding) {
     let query = draft.query.trim().to_lower();
-    let cards = m.cards.filter((c: api.Card): boolean => c.search.contains(query));
+    let cards = m.cards.filter((c: api.Card): bool => c.search.contains(query));
     let list = ui.list("trip-card-picker:" + query, cards.len(), 52.0, (i: i32): ui.El[Msg] => {
       let card = cards[i];
       return ui.text_button(card.title, AddLineupCard(card.id)).described("Add " + card.title).wide();
@@ -5203,7 +5203,7 @@ function trip_editor(m: Model, draft: TripDraft): ui.El[Msg] {
 function history_view(m: Model): ui.El[Msg] {
   let tools = m.playback_tools;
   let filter = tools.history_filter;
-  let history = tools.saved.history.filter((item: listening.Heard): boolean => filter == 0 || item.done == (filter == 2));
+  let history = tools.saved.history.filter((item: listening.Heard): bool => filter == 0 || item.done == (filter == 2));
   let rows = [ui.tabs(["Recent", "In progress", "Finished"], filter, (at: i32): Msg => FilterHistory(at))];
   if (history.len() == 0) {
     let note = if (filter == 0) { "Cards you play on this phone appear here." } else { "No cards in this view." };
@@ -5336,8 +5336,8 @@ function trip_dashboard(m: Model, line: listening.Lineup): ui.El[Msg] {
   let unknown = 0;
   let checklist: ui.El[Msg][] = [];
   for item in line.cards {
-    let report = tools.trip.find((result: listening.Trip): boolean => result.id == item.id);
-    let complete = report.map((result: listening.Trip): boolean => result.expected > 0 && result.present == result.expected).unwrap_or(false);
+    let report = tools.trip.find((result: listening.Trip): bool => result.id == item.id);
+    let complete = report.map((result: listening.Trip): bool => result.expected > 0 && result.present == result.expected).unwrap_or(false);
     let state = offline.label(m.downloads, item.id);
     let label = if (tools.trip_running) { "Checking…" } else { if (complete) { "Ready offline" } else { if (state.len() > 0 && state != "Saved") { state } else { "Audio missing" } } };
     let controls = [ui.text[Msg](item.title).clamped(2).wide(), ui.text[Msg](label).colored(ui.MUTED).clamped(2)];
@@ -5402,7 +5402,7 @@ function car_view(m: Model): ui.El[Msg][] {
   }
   let trips = m.playback_tools.saved.lineups;
   for line in trips {
-    let count = line.cards.filter((item: listening.Item): boolean => offline.saved(m.downloads, item.id).is_some()).len();
+    let count = line.cards.filter((item: listening.Item): bool => offline.saved(m.downloads, item.id).is_some()).len();
     if (count > 0) {
       rows = rows.append(ui.outlined_button(line.name + " · " + count.to_string() + " saved", PlayCarTrip(line.id)).height(60.0).wide());
     }
@@ -5413,7 +5413,7 @@ function car_view(m: Model): ui.El[Msg][] {
 function time_view(m: Model): ui.El[Msg][] {
   let choices = [10, 20, 45];
   let limit = m.travel_panel.duration;
-  let selected = choices.position((minutes: i32): boolean => minutes == limit).unwrap_or(1);
+  let selected = choices.position((minutes: i32): bool => minutes == limit).unwrap_or(1);
   let results = travel.fit(m.cards, m.downloads.catalog, m.playback_tools.saved, limit);
   let rows = [ui.tabs(["10 min", "20 min", "45 min"], selected, (i: i32): Msg => PickTime(choices[i]))];
   if (results.len() == 0) {
@@ -5430,13 +5430,13 @@ function time_view(m: Model): ui.El[Msg][] {
 function storage_view(m: Model): ui.El[Msg][] {
   let s = m.playback_tools.saved;
   let panel = m.travel_panel;
-  let report = m.playback_tools.trip.filter((row: listening.Trip): boolean => offline.saved(m.downloads, row.id).is_some());
+  let report = m.playback_tools.trip.filter((row: listening.Trip): bool => offline.saved(m.downloads, row.id).is_some());
   let bytes = 0i64;
   for row in report {
     bytes += row.bytes;
   }
   let choices = [0, 1024, 2048, 4096, 8192];
-  let selected = choices.position((mb: i32): boolean => mb == s.budget_mb).unwrap_or(0);
+  let selected = choices.position((mb: i32): bool => mb == s.budget_mb).unwrap_or(0);
   let rows = [
     ui.tabs(["Off", "1 GB", "2 GB", "4 GB", "8 GB"], selected, (i: i32): Msg => PickBudget(choices[i])),
     ui.text_button("Check storage", OpenTravel(StorageBudget)),
@@ -5462,7 +5462,7 @@ function storage_view(m: Model): ui.El[Msg][] {
 
 function card_picker_for_travel(m: Model, choice: i32): ui.El[Msg][] {
   let query = m.travel_panel.query.to_lower().trim();
-  let selected = m.cards.filter((card: api.Card): boolean => {
+  let selected = m.cards.filter((card: api.Card): bool => {
     if (!card.search.contains(query)) {
       return false;
     }
@@ -5490,7 +5490,7 @@ function bedtime_view(m: Model): ui.El[Msg][] {
   let story = if (r.story.id.len() > 0) { r.story.title } else { "Choose story" };
   let sound = if (r.sound.id.len() > 0) { r.sound.title } else { "Choose sleep sound" };
   let choices = [15, 30, 60];
-  let index = choices.position((minutes: i32): boolean => minutes == r.minutes).unwrap_or(1);
+  let index = choices.position((minutes: i32): bool => minutes == r.minutes).unwrap_or(1);
   return [
     ui.text[Msg](s.profile).colored(ui.MUTED),
     ui.row([ui.text[Msg]("Story").wide(), ui.text_button(story, SetRoutineChoice(1))]).aligned(ui.CENTER),
@@ -5536,7 +5536,7 @@ function chapter_download_view(m: Model): ui.El[Msg][] {
   }
   let card = m.cards[at];
   let rows: ui.El[Msg][] = [ui.text[Msg](card.title).sized(20.0).weighted(650)];
-  let seen: Map[string, boolean] = map_new(32);
+  let seen: Map[string, bool] = map_new(32);
   for track in card.tracks {
     if (track.chapter_key.len() == 0 || seen.contains(track.chapter_key)) {
       continue;
@@ -5817,7 +5817,7 @@ function back_message(m: Model): Option[Msg] {
   return None;
 }
 
-pub function program(open_browser: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], persist: (Option[api.Session]) => boolean, output: phone.Output, disk: offline.Output, store: (listening.Saved) => boolean): ui.Program[Model, Msg] {
+pub function program(open_browser: (string) => bool, decode: (u8[], i32) => Option[draw.Image], persist: (Option[api.Session]) => bool, output: phone.Output, disk: offline.Output, store: (listening.Saved) => bool): ui.Program[Model, Msg] {
   return ui.program(view, update).with_visible(visible_posters).with_system(system).with_effects((own m: Model): own Model => effects(m, open_browser, decode, persist, output, disk, store)).with_jobs(start_job).with_tick(wait, Msg.Tick).with_back(back_message).with_close((own m: Model): own Model => {
     close_pipe(m.cover_stop);
     if (!m.tools_page.busy) {

@@ -79,7 +79,7 @@ import "std/utf8";
 // the indirect object of that number.
 pub enum Object {
   Null,
-  Bool(boolean),
+  Bool(bool),
   Int(i64),
   Real(f64),
   Name(string),
@@ -143,7 +143,7 @@ function __pdf_hex(own out: u8[], b: u8): u8[] {
 
 // Whether a name holds the byte as it is: a printable character that is not
 // a delimiter and not `#`.
-function __pdf_regular(b: u8): boolean {
+function __pdf_regular(b: u8): bool {
   if (b < 33u8 || b > 126u8) {
     return false;
   }
@@ -353,7 +353,7 @@ pub enum Samples { Gray, Rgb, Mono, JpegGray, JpegRgb }
 pub struct Image { width: i32, height: i32, samples: Samples, data: u8[] }
 
 // Whether `count` bytes are `each` bytes for each pixel of the size.
-function __pdf_sized(width: i32, height: i32, each: i64, count: i32): boolean {
+function __pdf_sized(width: i32, height: i32, each: i64, count: i32): bool {
   return width > 0 && height > 0 && width as i64 * (height as i64) * each == count as i64;
 }
 
@@ -410,7 +410,7 @@ function __pdf_jpeg_frame(data: [u8], at: i32): Option[Image] {
 
 // Whether no frame header of the three kinds comes after the marker: the
 // scan, the end of the file, or a frame header of a different kind.
-function __pdf_jpeg_refused(marker: i32): boolean {
+function __pdf_jpeg_refused(marker: i32): bool {
   return marker == 218 || marker == 217 || marker >= 195 && marker <= 207 && marker != 196 && marker != 204;
 }
 

@@ -30,7 +30,7 @@ import "std/test";
 import "std/number_parse";
 import "std/string";
 
-function str_gt(a: string, b: string): boolean {
+function str_gt(a: string, b: string): bool {
   let n = a.len();
   if (b.len() < n) {
     n = b.len();
@@ -125,7 +125,7 @@ function put(c: Cache, k: string, v: i32): Cache {
   return Cache { entries: next, cap: c.cap, hits: c.hits, misses: c.misses };
 }
 
-function contains(c: Cache, k: string): boolean {
+function contains(c: Cache, k: string): bool {
   return index_of_key(c, k) >= 0;
 }
 

@@ -28,7 +28,7 @@ pub struct State {
   lpc: i32[],
   seed: i32,
   random_scale: i32,
-  last_lost: boolean,
+  last_lost: bool,
   concealed_energy: i32,
   concealed_shift: i32,
   previous_scale: i32,
@@ -37,7 +37,7 @@ pub struct State {
   subframes: i32,
   length: i32,
   count: i32,
-  first: boolean,
+  first: bool,
   excitation: i32[],
   noise: noise.State,
 }
@@ -197,7 +197,7 @@ function energy(excitation: [i32], gain0: i32, gain1: i32, length: i32, count: i
   return (a, a_shift, b, b_shift);
 }
 
-function random_gains(previous: State, coefficients: [i32], voiced: boolean, order: i32): (i32, i32, i32) {
+function random_gains(previous: State, coefficients: [i32], voiced: bool, order: i32): (i32, i32, i32) {
   let harmonic = if (previous.count > 0) { 31130 } else { 32440 };
   let random = if (voiced) { if (previous.count > 0) { 26214 } else { 31130 } } else { if (previous.count > 0) { 29491 } else { 32440 } };
   let scale = previous.random_scale;
@@ -289,7 +289,7 @@ function short_term(own synthesis: core.State, own pitch: i32[], coefficients: [
   return (core.State { ...synthesis, lpc: lpc, history: history, output: output, pitch_q15: pitch }, output);
 }
 
-pub function conceal(own previous: State, own synthesis: core.State, voiced: boolean, rate: i32, duration: i32): Result[(State, core.State, i32[], i32), pcm.AudioError] {
+pub function conceal(own previous: State, own synthesis: core.State, voiced: bool, rate: i32, duration: i32): Result[(State, core.State, i32[], i32), pcm.AudioError] {
   if (!entropy.valid_frame(rate, duration)) {
     return Err(pcm.Header);
   }

@@ -20,11 +20,11 @@ pub function default_limits(): EvalLimits {
   return EvalLimits { max_samples: 4096 };
 }
 
-function admitted(value: f64): boolean {
+function admitted(value: f64): bool {
   return value.is_finite() && value >= 0.0 && value <= 1.0;
 }
 
-function curve(data: tag_data.CurveData, input: f64, limits: EvalLimits, cancelled: () => boolean): Result[f64, EvalError] {
+function curve(data: tag_data.CurveData, input: f64, limits: EvalLimits, cancelled: () => bool): Result[f64, EvalError] {
   match (data) {
     tag_data.Parametric(value) => {
       return match (parametric_eval.evaluate(value, input, cancelled)) { Ok(out) => Ok(out), Err(parametric_eval.EvalError.Cancelled) => Err(EvalError.Cancelled), Err(error) => Err(EvalError.Parametric(error)) };
@@ -36,7 +36,7 @@ function curve(data: tag_data.CurveData, input: f64, limits: EvalLimits, cancell
 }
 
 // The supplied columns describe relative D50 XYZ. Model metadata does not certify profile conformance.
-pub function evaluate(data: matrix_model.ForwardData, input: DeviceRGB, limits: EvalLimits, cancelled: () => boolean): Result[Evaluation, EvalError] {
+pub function evaluate(data: matrix_model.ForwardData, input: DeviceRGB, limits: EvalLimits, cancelled: () => bool): Result[Evaluation, EvalError] {
   if (limits.max_samples <= 0) {
     return Err(EvalError.Limit);
   }

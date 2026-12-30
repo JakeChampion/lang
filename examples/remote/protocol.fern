@@ -73,7 +73,7 @@ pub struct PointerInfo { kind: u8, button: i32, x: u16, y: u16, dx: i32, dy: i32
 // `usage` is a USB HID usage: the usage page in the high 16 bits and the
 // usage ID in the low 16 bits. `modifiers` has the bits of the HID keyboard
 // modifier byte.
-pub struct KeyInfo { down: boolean, usage: u32, modifiers: u8 }
+pub struct KeyInfo { down: bool, usage: u32, modifiers: u8 }
 
 pub enum Message {
   Hello(HelloInfo),

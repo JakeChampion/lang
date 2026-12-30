@@ -241,7 +241,7 @@ function __f(r: u64, k: u64): u64 {
   return __permute(s, P, 32);
 }
 
-function __crypt(c: Cipher, block: u64, decrypt: boolean): u64 {
+function __crypt(c: Cipher, block: u64, decrypt: bool): u64 {
   let x = __permute(block, IP, 64);
   let l = x >> 32u64;
   let r = x & 0xffffffffu64;

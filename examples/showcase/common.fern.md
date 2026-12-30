@@ -79,7 +79,7 @@ pub function token(): string {
   return hex.encode(crypto.sha256_new().update(bytes).finish()).take(24);
 }
 
-pub function room_name(value: string): boolean {
+pub function room_name(value: string): bool {
   if (value.len() < 1 || value.len() > 32) {
     return false;
   }

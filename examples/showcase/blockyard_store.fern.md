@@ -60,7 +60,7 @@ function payload(record: string): Result[string, string] {
   return Ok(fields[1]);
 }
 
-function valid(at: i32, value: i32): boolean {
+function valid(at: i32, value: i32): bool {
   return at >= 262144 && at < 47 * 262144 && value >= 0 && value <= 10;
 }
 

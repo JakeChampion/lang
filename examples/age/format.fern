@@ -53,7 +53,7 @@ const MAX_ARGS: i32 = 128;
 const TOO_BIG: string = "parsing age header: header exceeds 2 MiB";
 
 // A stanza argument: one or more bytes from 33 to 126.
-function valid_arg(a: [u8]): boolean {
+function valid_arg(a: [u8]): bool {
   if (a.len() == 0) {
     return false;
   }
@@ -322,7 +322,7 @@ pub function header_mac(file_key: [u8], h: Header): u8[] {
 
 // True when the MAC of the header under the file key is the MAC in the
 // header. Only the verdict is public.
-pub function mac_ok(file_key: [u8], h: Header): boolean {
+pub function mac_ok(file_key: [u8], h: Header): bool {
   let want = header_mac(file_key, h);
   let diff = 0;
   for i in 0..32 {
@@ -337,13 +337,13 @@ pub function mac_ok(file_key: [u8], h: Header): boolean {
 // The nonce of chunk n as the iv and the sequence number that
 // std/crypto/chacha20poly1305 folds into the iv: an 11-byte big-endian counter
 // and a last-chunk flag byte. The counter must be less than 2^55.
-pub function chunk_seq(n: i64, last: boolean): u64 {
+pub function chunk_seq(n: i64, last: bool): u64 {
   let flag = if (last) { 1i64 } else { 0i64 };
   return (n << 8 | flag) as u64;
 }
 
 // The 12 bytes of the nonce of chunk n.
-pub function chunk_nonce(n: i64, last: boolean): u8[] {
+pub function chunk_nonce(n: i64, last: bool): u8[] {
   let seq = chunk_seq(n, last);
   let out = __alloc_u8(12);
   for i in 0..8 {
@@ -365,13 +365,13 @@ pub function payload_key(file_key: [u8], nonce: [u8]): Result[chacha20poly1305.K
 }
 
 // Seals buf[0:n] as chunk index in place and gives the n + 16 sealed bytes.
-pub function seal_chunk(k: chacha20poly1305.Key, index: i64, last: boolean, own buf: u8[], n: i32): Result[u8[], aead.AeadError] {
+pub function seal_chunk(k: chacha20poly1305.Key, index: i64, last: bool, own buf: u8[], n: i32): Result[u8[], aead.AeadError] {
   return k.seal_in_place(ZERO_IV, chunk_seq(index, last), buf, 0, 0, 0, n);
 }
 
 // Opens a sealed chunk. The result holds the plaintext in its first
 // sealed.len() - 16 bytes.
-pub function open_chunk(k: chacha20poly1305.Key, index: i64, last: boolean, own sealed: u8[]): Option[u8[]] {
+pub function open_chunk(k: chacha20poly1305.Key, index: i64, last: bool, own sealed: u8[]): Option[u8[]] {
   let n = sealed.len() - 16;
   if (n < 0) {
     return None;

@@ -93,7 +93,7 @@ function write_entries(tmp: string, t: u8[]): string {
   return "";
 }
 
-function names_next_entry(kind: u8): boolean {
+function names_next_entry(kind: u8): bool {
   return kind == b'g' || kind == b'x' || kind == b'L';
 }
 
@@ -135,7 +135,7 @@ function write_entry(tmp: string, t: u8[], e: Entry): string {
   return "";
 }
 
-function escapes(name: string): boolean {
+function escapes(name: string): bool {
   return name.len() == 0 || name[0] == b'/' || name == ".." || name.starts_with("../");
 }
 

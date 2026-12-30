@@ -186,7 +186,7 @@ func (m *brokerModel) state() []int64 {
 }
 
 const brokerModelHelpers = `
-function matches(b: broker_core.Broker, v: i64[]): boolean {
+function matches(b: broker_core.Broker, v: i64[]): bool {
   if (b.free_count as i64 != v[0] || b.producer_slot as i64 != v[1] || b.serial != v[2] || b.status as i64 != v[3] || b.result_slot as i64 != v[4]
     || b.producer.topic as i64 != v[5] || b.producer.serial != v[6] || b.producer.payload != v[7]) { return false; }
   let at: i32 = 8; let i: i32 = 0;

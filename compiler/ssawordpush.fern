@@ -3,11 +3,11 @@
 import "./ir";
 import "./ssa";
 
-function word_push(ins: ssa.SInst, name: string): boolean {
+function word_push(ins: ssa.SInst, name: string): bool {
   return ins.kind_tag == ssa.RT_CALL && ins.str == name && ins.args.len() == 2 && ins.result >= 0;
 }
 
-function word_operand(ins: ssa.SInst): boolean {
+function word_operand(ins: ssa.SInst): bool {
   return ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssa.UNARY && ins.ir_kind == ir.K_INT_EXTEND;
 }
 

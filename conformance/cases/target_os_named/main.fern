@@ -8,7 +8,7 @@ import "std/i32";
 
 function main(): i32 {
     let os: string = target_os();
-    let named: boolean = os == "linux" || os == "darwin" || os == "android"
+    let named: bool = os == "linux" || os == "darwin" || os == "android"
         || os == "wasi" || os == "wasi-http";
     if (named) {
         print("named");

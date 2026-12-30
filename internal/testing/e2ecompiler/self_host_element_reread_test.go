@@ -9,8 +9,8 @@ import (
 
 const elementRereadProg = `import "std/i32";
 import "std/i64";
-struct Strm { id: i32, pending: u8[], window: i32, done: boolean }
-struct Conn { phase: i32, streams: Strm[], window: i32, handling: i32, client: boolean, inbox: u8[] }
+struct Strm { id: i32, pending: u8[], window: i32, done: bool }
+struct Conn { phase: i32, streams: Strm[], window: i32, handling: i32, client: bool, inbox: u8[] }
 struct Run { conn: Conn, out: u8[], sent: i32 }
 
 @noinline function flush(r: Run, at: i32): Run {

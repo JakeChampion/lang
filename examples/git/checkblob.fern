@@ -4,15 +4,15 @@ import "./config";
 import "./fsck";
 import "./objects";
 
-function space(b: u8): boolean {
+function space(b: u8): bool {
   return b == b' ' || b == b'\t' || b == b'\r';
 }
 
-function alpha(b: u8): boolean {
+function alpha(b: u8): bool {
   return b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
 }
 
-function key_byte(b: u8): boolean {
+function key_byte(b: u8): bool {
   return alpha(b) || b >= b'0' && b <= b'9' || b == b'-';
 }
 
@@ -138,7 +138,7 @@ function hex_digit(b: u8): i32 {
   return -1;
 }
 
-function decoded_newline(text: string): boolean {
+function decoded_newline(text: string): bool {
   let i = 0;
   while (i < text.len()) {
     let b = text[i] as i32;
@@ -157,7 +157,7 @@ function decoded_newline(text: string): boolean {
   return false;
 }
 
-function invalid_escapes(text: string): boolean {
+function invalid_escapes(text: string): bool {
   let i = 0;
   while (i < text.len()) {
     if (text[i] == b'%') {
@@ -189,7 +189,7 @@ function dot_segment(text: string): string {
 }
 
 // These are the validity conditions of Git's URL normalization.
-function bad_curl_url(text: string): boolean {
+function bad_curl_url(text: string): bool {
   let scheme_end = 0;
   while (scheme_end < text.len() && (key_byte(text[scheme_end]) || text[scheme_end] == b'+' || text[scheme_end] == b'.')) {
     scheme_end += 1;
@@ -267,7 +267,7 @@ function bad_curl_url(text: string): boolean {
   return decoded_newline(text);
 }
 
-function bad_url(url: string): boolean {
+function bad_url(url: string): bool {
   if (url.starts_with("-")) {
     return true;
   }

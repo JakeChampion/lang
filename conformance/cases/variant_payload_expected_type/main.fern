@@ -22,7 +22,7 @@ function main(): i32 {
   let o: Option[P[string]] = Some(P { n: 2 });
   print(read(o).to_string());
   print(read(Some(P { n: 3 })).to_string());
-  let r: Result[P[i32], P[boolean]] = Err(P { n: 4 });
+  let r: Result[P[i32], P[bool]] = Err(P { n: 4 });
   let k: i32 = match (r) {
     Ok(p) => p.n,
     Err(q) => q.n * 10,

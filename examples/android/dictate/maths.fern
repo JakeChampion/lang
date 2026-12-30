@@ -3,7 +3,7 @@
 import "std/f64";
 import "std/string";
 
-struct Parse { at: i32, value: f64, ok: boolean }
+struct Parse { at: i32, value: f64, ok: bool }
 
 function bad(): Parse {
   return Parse { at: 0, value: 0.0, ok: false };
@@ -17,7 +17,7 @@ function blank(b: [u8], at: i32): i32 {
   return i;
 }
 
-function digit(c: u8): boolean {
+function digit(c: u8): bool {
   return c >= 48u8 && c <= 57u8;
 }
 
@@ -114,7 +114,7 @@ function shown(x: f64): string {
 
 // True for a byte of an expression: a digit, a point, a space, a
 // parenthesis, and "+", "-", "*" and "/".
-function part(c: u8): boolean {
+function part(c: u8): bool {
   return digit(c) || c == 46u8 || c == 32u8 || c == 40u8 || c == 41u8 || c == 42u8 || c == 43u8 || c == 45u8 || c == 47u8;
 }
 

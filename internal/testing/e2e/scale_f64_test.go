@@ -28,12 +28,12 @@ function ref(xs: f64[], k: f64): f64[] {
 }
 
 // Bitwise-or-both-NaN equality: a kernel owes the reference's exact bits.
-function same(a: f64, b: f64): boolean {
+function same(a: f64, b: f64): bool {
     if (a == b) { return true; }
     return a != a && b != b;
 }
 
-function check(xs: f64[], k: f64, counters: boolean): i32 {
+function check(xs: f64[], k: f64, counters: bool): i32 {
     let want: f64[] = ref(xs, k);
     let before: f64[] = ref(xs, 1.0);
     let c0: i64 = __heap_alloc_count();
@@ -58,7 +58,7 @@ function check(xs: f64[], k: f64, counters: boolean): i32 {
 function verdict(): i32 {
     let probe: i64 = __heap_alloc_count();
     let warm: f64[] = build(3, 0.0);
-    let counters: boolean = __heap_alloc_count() - probe > 0 as i64;
+    let counters: bool = __heap_alloc_count() - probe > 0 as i64;
     if (warm.len() != 3) { return 90; }
     let ks: f64[] = [2.5, 0.0 - 0.5, 0.0, 1.0, 3.0e300, 0.0 / 0.0, 1.0e-310];
     let n: i32 = 0;

@@ -12,7 +12,7 @@ struct TM { key: Ty, value: Ty }
 enum Ty { TU(TU), TI(TI), TM(TM) }
 struct Boxed { inner: Ty, tag: string }
 
-function is_unknown(t: Ty): boolean {
+function is_unknown(t: Ty): bool {
   match (t) {
     TU(_) => { return true; },
     _ => { return false; }
@@ -32,7 +32,7 @@ function make(k: i32, v: i32): Ty {
   return TM(TM { key: TI(TI { w: k }), value: TI(TI { w: v }) });
 }
 
-function columns(done: boolean, mt: TM, recv: Ty): Ty {
+function columns(done: bool, mt: TM, recv: Ty): Ty {
   if (done) { return recv; }
   let ik: Ty = mt.key;
   let iv: Ty = mt.value;
@@ -41,7 +41,7 @@ function columns(done: boolean, mt: TM, recv: Ty): Ty {
   return TM(TM { key: ik, value: iv });
 }
 
-function typed(done: boolean, k: i32, v: i32): Ty {
+function typed(done: bool, k: i32, v: i32): Ty {
   let recv: Ty = make(k, v);
   match (recv) {
     TM(mt) => { return columns(done, mt, recv); },
@@ -50,13 +50,13 @@ function typed(done: boolean, k: i32, v: i32): Ty {
   return TU(TU { reason: "not a map" });
 }
 
-function relabel(done: boolean, inner: Ty, b: Boxed): Boxed {
+function relabel(done: bool, inner: Ty, b: Boxed): Boxed {
   if (done) { return b; }
   let fresh: Ty = TM(TM { key: TI(TI { w: 1 }), value: TU(TU { reason: "zz" }) });
   return Boxed { inner: TI(TI { w: width(inner) + width(fresh) }), tag: "relabelled" };
 }
 
-function boxed(done: boolean, w: i32): Boxed {
+function boxed(done: bool, w: i32): Boxed {
   let b: Boxed = Boxed { inner: TM(TM { key: TI(TI { w: w }), value: TU(TU { reason: "abc" }) }), tag: "fresh" };
   return relabel(done, b.inner, b);
 }

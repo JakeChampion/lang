@@ -309,7 +309,7 @@ function funcname_end(arg: string, at: i32): i32 {
 
 // The end of one place of a range at `at` with no regard to the blob:
 // the scan of `parse_loc`. `first` is true for the start of a range.
-function skip_loc(s: string, at_in: i32, first: boolean): i32 {
+function skip_loc(s: string, at_in: i32, first: bool): i32 {
   let at = at_in;
   let (_, term) = objects.strtol(s, at);
   if (term != at) {
@@ -401,7 +401,7 @@ function parse_loc(s: string, at_in: i32, b: Blob, begin_in: i64): Loc {
 // the hunk headers of git (`match_funcname`): the regex of the driver
 // `finder` finds a name in it, or, with no driver, it starts with a
 // letter, `_` or `$`.
-function funcname_line(finder: Option[userdiff.Finder], data: u8[], bol: i32, eol: i32): boolean {
+function funcname_line(finder: Option[userdiff.Finder], data: u8[], bol: i32, eol: i32): bool {
   if let Some(f) = finder {
     return f.find(data, bol, eol, 1).0 >= 0;
   }
@@ -489,7 +489,7 @@ function parse_funcname(arg: string, b: Blob, anchor_in: i32, funcs: Option[user
 // place that is not given (`parse_range_arg`). The second value is false
 // for a range that is not sound, and the third is the message of git when
 // it stops.
-function parse_range(arg: string, b: Blob, anchor_in: i32, funcs: Option[userdiff.Funcname]): (i64, i64, boolean, string) {
+function parse_range(arg: string, b: Blob, anchor_in: i32, funcs: Option[userdiff.Funcname]): (i64, i64, bool, string) {
   let anchor = anchor_in.max(1);
   if (anchor > b.lines) {
     anchor = b.lines + 1;
@@ -527,14 +527,14 @@ function parse_range(arg: string, b: Blob, anchor_in: i32, funcs: Option[userdif
 // The start and the end of the range `arg` in the blob `data`, from the
 // line `anchor`, as `parse_range` gives them. `funcs` is the regex of the
 // driver of the file for `:FUNCNAME`, or None.
-pub function range_in(arg: string, data: u8[], anchor: i32, funcs: Option[userdiff.Funcname]): (i64, i64, boolean, string) {
+pub function range_in(arg: string, data: u8[], anchor: i32, funcs: Option[userdiff.Funcname]): (i64, i64, bool, string) {
   let ends = line_ends(data);
   return parse_range(arg, Blob { data: data, ends: ends, lines: ends.len() - 1 }, anchor, funcs);
 }
 
 // An absolute name may reach the worktree through a symlink to its root.
 // Once inside, the remaining components name entries in the commit tree.
-function from_worktree(parts: string[], top: string, name: string, directory: boolean): Result[string, string] {
+function from_worktree(parts: string[], top: string, name: string, directory: bool): Result[string, string] {
   let outside = "'" + name + "' is outside repository at '" + top + "'";
   if (top.len() == 0) {
     return Err(outside);
@@ -711,7 +711,7 @@ pub function parse(s_in: store.Store, tree: string, prefix: string, top: string,
 
 // The search of renames for the ranges: off, or the options of `-M` and
 // `-C`.
-pub struct Renames { on: boolean, find: treediff.Detect }
+pub struct Renames { on: bool, find: treediff.Detect }
 
 // The changes of the files of `range` from the tree `base` to the tree
 // `tree` (`queue_diffs`). When a file of a range is new, the deleted files
@@ -719,14 +719,14 @@ pub struct Renames { on: boolean, find: treediff.Detect }
 function queue(s_in: store.Store, range: Entry[], base: string, tree: string, r: Renames): (store.Store, treediff.Change[]) {
   let paths = range.map((e: Entry): string => e.path);
   let (s, found) = treediff.changes(s_in, base, tree, paths);
-  if (!r.on || !found.any((c: treediff.Change): boolean => c.status == b'A')) {
+  if (!r.on || !found.any((c: treediff.Change): bool => c.status == b'A')) {
     return (s, found);
   }
   let (s1, all) = treediff.changes(s, base, tree, []);
-  let named = (c: treediff.Change): boolean => paths.contains(unsafe { string_from_bytes_unchecked(c.path) });
-  let sources: treediff.Change[] = all.filter((c: treediff.Change): boolean => c.status == b'D' || named(c));
+  let named = (c: treediff.Change): bool => paths.contains(unsafe { string_from_bytes_unchecked(c.path) });
+  let sources: treediff.Change[] = all.filter((c: treediff.Change): bool => c.status == b'D' || named(c));
   let (s2, renamed) = treediff.detect(s1, sources, treediff.Detect { ...r.find, harder: false }, base, []);
-  return (s2, renamed.filter((c: treediff.Change): boolean => c.status != b'D' && named(c)));
+  return (s2, renamed.filter((c: treediff.Change): bool => c.status != b'D' && named(c)));
 }
 
 // The text of the blob `hash`, or none for the zero name.

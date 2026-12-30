@@ -41,7 +41,7 @@ function resource_binding_wit(resources: parser.ResourceDecl[], name: string): s
   return "";
 }
 
-function callee_param_is_borrow(funcs: ast.FuncDecl[], fname: string, pos: i32): boolean {
+function callee_param_is_borrow(funcs: ast.FuncDecl[], fname: string, pos: i32): bool {
   for i in 0..funcs.len() {
     if (funcs[i].name == fname) {
       if (pos < funcs[i].params.len()) {
@@ -105,7 +105,7 @@ function moves_target_of(st: ast.Stmt, name: string, acc: i32): i32 {
   }
 }
 
-function stmts_move_handle(stmts: ast.Stmt[], funcs: ast.FuncDecl[], name: string): boolean {
+function stmts_move_handle(stmts: ast.Stmt[], funcs: ast.FuncDecl[], name: string): bool {
   function ve(e: ast.Expr, own acc: i32): i32 {
     return moves_net_of(e, funcs, name, acc);
   }

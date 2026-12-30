@@ -50,7 +50,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<17 pub struct Split>>
 
-<<18 function __known(kind: i32): boolean>>
+<<18 function __known(kind: i32): bool>>
 
 <<19 pub function split(buf: [u8]): Result[Split, MsgError]>>
 
@@ -225,7 +225,7 @@ pub enum Message {
   CertificateMsg(Certificate),
   CertificateVerifyMsg(CertificateVerify),
   Finished(u8[]),
-  KeyUpdate(boolean),
+  KeyUpdate(bool),
 }
 ```
 
@@ -285,7 +285,7 @@ pub function retry_random(): u8[] {
   return RETRY_RANDOM;
 }
 
-pub function (s: ServerHello) is_retry(): boolean {
+pub function (s: ServerHello) is_retry(): bool {
   if (s.random.len() != RETRY_RANDOM.len()) {
     return false;
   }
@@ -696,11 +696,11 @@ pub struct Split { messages: Raw[], rest: u8[] }
 const KINDS: i32[] = [HELLO_REQUEST, CLIENT_HELLO, SERVER_HELLO, NEW_SESSION_TICKET, END_OF_EARLY_DATA, ENCRYPTED_EXTENSIONS, CERTIFICATE, SERVER_KEY_EXCHANGE, CERTIFICATE_REQUEST, SERVER_HELLO_DONE, CERTIFICATE_VERIFY, CLIENT_KEY_EXCHANGE, FINISHED, CERTIFICATE_STATUS, KEY_UPDATE];
 ```
 
-### `18 function __known(kind: i32): boolean`
+### `18 function __known(kind: i32): bool`
 
 ```fern
-<<18 function __known(kind: i32): boolean>>=
-function __known(kind: i32): boolean {
+<<18 function __known(kind: i32): bool>>=
+function __known(kind: i32): bool {
   let i = 0;
   while (i < KINDS.len()) {
     if (KINDS[i] == kind) {
@@ -1067,7 +1067,7 @@ pub function ext_status_request(): Extension {
 }
 
 // asks_ocsp reads whether the status_request of a ClientHello asks for OCSP.
-pub function asks_ocsp(d: [u8]): boolean {
+pub function asks_ocsp(d: [u8]): bool {
   return d.len() >= 1 && d[0] == 1u8;
 }
 

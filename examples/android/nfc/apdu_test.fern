@@ -62,7 +62,7 @@ function command(data: u8[], expects: Option[i32]): apdu.Command {
 }
 
 // True when the bytes of the command give the same command again.
-function round_trip(c: apdu.Command): boolean {
+function round_trip(c: apdu.Command): bool {
   return match (c.encode()) {
     Ok(b) => apdu.parse(b) == Ok(c),
     Err(_) => false,

@@ -168,7 +168,7 @@ function answered(r: plex.Request): plex.Reply {
 
 // The reply of the server to the request `r` for `path`. The address
 // `near` can lose its connections.
-function answered_at(r: plex.Request, path: string, near: boolean): plex.Reply {
+function answered_at(r: plex.Request, path: string, near: bool): plex.Reply {
   if (near && file_len(ROOT + "/small") > 0i64 && path != "/identity" && path != "/library/sections") {
     return plex.Reply { status: 0, body: [], error: "TLS: the peer closed the connection inside a record" };
   }
@@ -456,8 +456,8 @@ function saved(s: sim.Sim[player.Player, jukebox.Msg], name: string): void {
   }
 }
 
-function flags(all: boolean[]): string {
-  return all.map((b: boolean): string => b.to_string()).join(" ");
+function flags(all: bool[]): string {
+  return all.map((b: bool): string => b.to_string()).join(" ");
 }
 
 function queue(m: jukebox.Model): string {
@@ -612,7 +612,7 @@ function test_the_file_gets_its_name_while_the_player_reads(): test.TestOutcome 
   return test.assert_eq(flags([!armed.get(), m.playing, m.at_ms > from + 1500i64]), "true true true");
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

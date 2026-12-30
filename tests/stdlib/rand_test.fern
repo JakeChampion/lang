@@ -11,7 +11,7 @@ function sum_arr(a: i32[]): i32 {
   return s;
 }
 
-function contains_arr(a: i32[], v: i32): boolean {
+function contains_arr(a: i32[], v: i32): bool {
   let i = 0;
   while (i < a.len()) {
     if (a[i] == v) {

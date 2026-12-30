@@ -36,7 +36,7 @@ func TestSelfHostWasmShimCore(t *testing.T) {
 }
 
 const shimCoreSelfTestMain = `
-function shim_eq(got: i32[], want: i32[]): boolean {
+function shim_eq(got: i32[], want: i32[]): bool {
     if (got.len() != want.len()) { return false; }
     let i: i32 = 0;
     while (i < got.len()) {
@@ -89,7 +89,7 @@ func TestSelfHostWasmComponentSuffixStdout(t *testing.T) {
 }
 
 const suffixStdoutSelfTestMain = `
-function suffix_eq(got: i32[], want: i32[]): boolean {
+function suffix_eq(got: i32[], want: i32[]): bool {
     if (got.len() != want.len()) { return false; }
     let i: i32 = 0;
     while (i < got.len()) {

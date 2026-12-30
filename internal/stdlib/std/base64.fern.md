@@ -44,7 +44,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub function encode_url(input: [u8]): string>>
 
-<<7 function __b64_decode(input: string, url: boolean): Result[u8[], codec.DecodeError]>>
+<<7 function __b64_decode(input: string, url: bool): Result[u8[], codec.DecodeError]>>
 ```
 
 ### `module introduction`
@@ -81,7 +81,7 @@ function __b64_alphabet(v: i32): i32 {
   return 47;
 }
 
-function __b64_decode_char(c: i32, url: boolean): i32 {
+function __b64_decode_char(c: i32, url: bool): i32 {
   if (c >= 65 && c < 91) {
     return c - 65;
   }
@@ -245,11 +245,11 @@ pub function decode_url(input: string): Result[u8[], codec.DecodeError] {
 }
 ```
 
-### `7 function __b64_decode(input: string, url: boolean): Result[u8[], codec.DecodeError]`
+### `7 function __b64_decode(input: string, url: bool): Result[u8[], codec.DecodeError]`
 
 ```fern
-<<7 function __b64_decode(input: string, url: boolean): Result[u8[], codec.DecodeError]>>=
-function __b64_decode(input: string, url: boolean): Result[u8[], codec.DecodeError] {
+<<7 function __b64_decode(input: string, url: bool): Result[u8[], codec.DecodeError]>>=
+function __b64_decode(input: string, url: bool): Result[u8[], codec.DecodeError] {
   let encoding = if (url) { "base64url" } else { "base64" };
   let output = __alloc_u8(input.len() / 4 * 3 + 2);
   let lanes = __b64_unlanes(input.as_bytes(), output, url);
@@ -295,7 +295,7 @@ struct __B64Decoded { bytes: u8[], at: i32 }
 // give 12 bytes. A step writes 16 bytes, so it runs only where they fit, and
 // the next step writes over the last 4. `at` is the index of the first
 // character that it does not decode, a multiple of 4.
-function __b64_unlanes(chars: [u8], own bytes: u8[], url: boolean): __B64Decoded {
+function __b64_unlanes(chars: [u8], own bytes: u8[], url: bool): __B64Decoded {
   let none = 255 as u8;
   // Output byte 3k + r takes sextets r and r + 1 of group k.
   let first = __u8x16_of(0 as u8, 1 as u8, 2 as u8, 4 as u8, 5 as u8, 6 as u8, 8 as u8, 9 as u8, 10 as u8, 12 as u8, 13 as u8, 14 as u8, none, none, none, none);

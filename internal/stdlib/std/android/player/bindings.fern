@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -46,7 +46,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -91,7 +91,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -133,7 +133,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A android.net.Uri.
 pub struct Uri { ref: usize }
 
-pub function (x: Uri) is_null(): boolean {
+pub function (x: Uri) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -178,7 +178,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
 // A android.media.AudioAttributes.
 pub struct AudioAttributes { ref: usize }
 
-pub function (x: AudioAttributes) is_null(): boolean {
+pub function (x: AudioAttributes) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -212,7 +212,7 @@ pub function (c: AudioAttributesClass) release(e: jni.Env): void {
 // A android.media.AudioAttributes.Builder.
 pub struct AudioAttributes_Builder { ref: usize }
 
-pub function (x: AudioAttributes_Builder) is_null(): boolean {
+pub function (x: AudioAttributes_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -289,7 +289,7 @@ pub function (c: AudioAttributes_BuilderClass) set_usage(e: jni.Env, self: Audio
 // A android.media.PlaybackParams.
 pub struct PlaybackParams { ref: usize }
 
-pub function (x: PlaybackParams) is_null(): boolean {
+pub function (x: PlaybackParams) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -343,7 +343,7 @@ pub function (c: PlaybackParamsClass) set_speed(e: jni.Env, self: PlaybackParams
 // A android.media.MediaTimestamp.
 pub struct MediaTimestamp { ref: usize }
 
-pub function (x: MediaTimestamp) is_null(): boolean {
+pub function (x: MediaTimestamp) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -396,7 +396,7 @@ pub function (c: MediaTimestampClass) get_anchor_sytem_nano_time(e: jni.Env, sel
 // A android.media.MediaPlayer.TrackInfo.
 pub struct MediaPlayer_TrackInfo { ref: usize }
 
-pub function (x: MediaPlayer_TrackInfo) is_null(): boolean {
+pub function (x: MediaPlayer_TrackInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -440,7 +440,7 @@ pub function (c: MediaPlayer_TrackInfoClass) get_track_type(e: jni.Env, self: Me
 // A android.media.MediaPlayer.OnPreparedListener.
 pub struct MediaPlayer_OnPreparedListener { ref: usize }
 
-pub function (x: MediaPlayer_OnPreparedListener) is_null(): boolean {
+pub function (x: MediaPlayer_OnPreparedListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -470,7 +470,7 @@ pub function (c: MediaPlayer_OnPreparedListenerClass) release(e: jni.Env): void 
 // A android.media.MediaPlayer.OnCompletionListener.
 pub struct MediaPlayer_OnCompletionListener { ref: usize }
 
-pub function (x: MediaPlayer_OnCompletionListener) is_null(): boolean {
+pub function (x: MediaPlayer_OnCompletionListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -500,7 +500,7 @@ pub function (c: MediaPlayer_OnCompletionListenerClass) release(e: jni.Env): voi
 // A android.media.MediaPlayer.OnErrorListener.
 pub struct MediaPlayer_OnErrorListener { ref: usize }
 
-pub function (x: MediaPlayer_OnErrorListener) is_null(): boolean {
+pub function (x: MediaPlayer_OnErrorListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -530,7 +530,7 @@ pub function (c: MediaPlayer_OnErrorListenerClass) release(e: jni.Env): void {
 // A android.media.MediaPlayer.OnInfoListener.
 pub struct MediaPlayer_OnInfoListener { ref: usize }
 
-pub function (x: MediaPlayer_OnInfoListener) is_null(): boolean {
+pub function (x: MediaPlayer_OnInfoListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -560,7 +560,7 @@ pub function (c: MediaPlayer_OnInfoListenerClass) release(e: jni.Env): void {
 // A android.media.MediaPlayer.OnSeekCompleteListener.
 pub struct MediaPlayer_OnSeekCompleteListener { ref: usize }
 
-pub function (x: MediaPlayer_OnSeekCompleteListener) is_null(): boolean {
+pub function (x: MediaPlayer_OnSeekCompleteListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -590,7 +590,7 @@ pub function (c: MediaPlayer_OnSeekCompleteListenerClass) release(e: jni.Env): v
 // A android.graphics.SurfaceTexture.
 pub struct SurfaceTexture { ref: usize }
 
-pub function (x: SurfaceTexture) is_null(): boolean {
+pub function (x: SurfaceTexture) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -678,7 +678,7 @@ pub function (c: SurfaceTextureClass) update_tex_image(e: jni.Env, self: Surface
 // A android.view.Surface.
 pub struct Surface { ref: usize }
 
-pub function (x: Surface) is_null(): boolean {
+pub function (x: Surface) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -732,7 +732,7 @@ pub function (c: SurfaceClass) release_(e: jni.Env, self: Surface): Result[void,
 // A android.media.MediaPlayer.
 pub struct MediaPlayer { ref: usize }
 
-pub function (x: MediaPlayer) is_null(): boolean {
+pub function (x: MediaPlayer) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -903,7 +903,7 @@ pub function (c: MediaPlayerClass) get_video_width(e: jni.Env, self: MediaPlayer
 }
 
 // android.media.MediaPlayer.isPlaying()Z
-pub function (c: MediaPlayerClass) is_playing(e: jni.Env, self: MediaPlayer): Result[boolean, jni.JavaError] {
+pub function (c: MediaPlayerClass) is_playing(e: jni.Env, self: MediaPlayer): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_playing, args);
   jni.free_buffer(args);

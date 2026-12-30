@@ -5,7 +5,7 @@ import "testing"
 func TestUntypedFloatJoinSettlesIntegerArm(t *testing.T) {
 	v := evalProgramValue(t, `function pick[T](a: T, b: T): T { return a; }
 function main(): i32 {
-	let c: boolean = true;
+	let c: bool = true;
 	let x = if (c) { 1 } else { 2.5 };
 	let m = match (c) { true => 2, false => 0.25 };
 	let n = if (!c) { 2.5 } else { let k = 3; 4 };

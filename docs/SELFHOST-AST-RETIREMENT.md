@@ -4667,7 +4667,7 @@ reporting a verdict.
 The first thing `-decide` turned up is a bug, not a gap. For
 
 ```fern
-function eqf[T](a: T, b: T): boolean { return a == b; }
+function eqf[T](a: T, b: T): bool { return a == b; }
 function main(): i32 { let x: i64 = 5000000000; let y: i64 = 5000000000;
                        if (eqf(x, y)) { return 42; } return 1; }
 ```
@@ -4698,7 +4698,7 @@ boundary makes such cases findable.
 the params cannot work here: the body's operation is width-SENSITIVE, which is
 precisely why `erased_passthrough_safe` excludes bodies that USE the variable.
 Promoting the shape to BOUNDED instead makes `monomorphize_module` clone it with
-concrete widths (`eqf__i64(a: i64, b: i64): boolean`), and the wasm IR path then
+concrete widths (`eqf__i64(a: i64, b: i64): bool`), and the wasm IR path then
 lowers it like any concrete function.
 
 The clause fires when every unbounded var is bound by a bare-scalar param
@@ -4706,7 +4706,7 @@ The clause fires when every unbounded var is bound by a bare-scalar param
 (`ret_mentions_any` false). Unlike clause (c) it is NOT limited to one type
 variable — clause (c)'s `all_tp_count == 1` guard exists to stop a var surviving
 ERASED in the clone, and requiring every var to be param-bound rules that out
-directly, so the two-let sibling (`both[T, U](a: T, b: U): boolean`) is covered
+directly, so the two-let sibling (`both[T, U](a: T, b: U): bool`) is covered
 too.
 
 Safety: a scan of every `function f[…](… : T …): <concrete>` across

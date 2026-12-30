@@ -12,7 +12,7 @@ import (
 
 const ndarrayInnerSrc = `import "std/ndarray";
 import "std/i64";
-function check(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64]): boolean {
+function check(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64]): bool {
   let xs = a.to_flat();
   let ys = b.to_flat();
   let extent = a.shape()[a.rank() - 1];
@@ -23,7 +23,7 @@ function check(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64]): boolean {
   d = 1;
   while (d < b.rank()) { columns = columns * b.shape()[d]; d = d + 1; }
   let calls: i32 = 0;
-  let wrong: boolean = false;
+  let wrong: bool = false;
   let out = a.inner(b, 0.25, (x: f64, y: f64): f64 => {
     calls = calls + 1;
     if (calls % 2 != 1) { wrong = true; }
@@ -162,7 +162,7 @@ function build(n: i32, offset: i32): f64[] {
   while (i < n) { xs = xs.append(value(i + offset)); i = i + 1; }
   return xs;
 }
-function check(xs: f64[], ys: f64[], rows: i32, extent: i32, columns: i32, init: f64): boolean {
+function check(xs: f64[], ys: f64[], rows: i32, extent: i32, columns: i32, init: f64): bool {
   let a = ndarray.from_flat(xs, [rows, extent]);
   let b = ndarray.from_flat(ys, [extent, columns]);
   let out = a.inner(b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y);

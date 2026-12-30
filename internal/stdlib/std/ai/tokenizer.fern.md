@@ -144,7 +144,7 @@ struct Added { text: string, id: i32 }
 // `ranks` has the place of each merge in the list, by its pair of tokens,
 // and `joined[place]` is the token that the merge makes. `added` has the
 // longest text first.
-pub struct Tokenizer { pieces: u8[][], special: boolean[], names: Map[string, i32], bytes: i32[], ranks: Map[i64, i32], joined: i32[], added: Added[], nfc: boolean, words: i32, letters: i32[], numbers: i32[], spaces: i32[] }
+pub struct Tokenizer { pieces: u8[][], special: bool[], names: Map[string, i32], bytes: i32[], ranks: Map[i64, i32], joined: i32[], added: Added[], nfc: bool, words: i32, letters: i32[], numbers: i32[], spaces: i32[] }
 
 // The number of tokens.
 pub function (t: Tokenizer) len(): i32 {
@@ -164,7 +164,7 @@ pub function (t: Tokenizer) id_of(piece: string): Option[i32] {
 // A byte-level file writes each byte as one character. A byte that is a
 // visible character of Latin-1 is that character. Each other byte, in
 // order, is a character from U+0100.
-function own_char(b: i32): boolean {
+function own_char(b: i32): bool {
   return b >= 33 && b <= 126 || b >= 161 && b <= 172 || b >= 174 && b <= 255;
 }
 
@@ -235,14 +235,14 @@ function kind_of(v: Option[json.JsonValue]): string {
   }
 }
 
-function flag(o: json.JsonObject, name: string, fallback: boolean): boolean {
+function flag(o: json.JsonObject, name: string, fallback: bool): bool {
   let Some(json.JBool(b)) = o.get(name) else {
     return fallback;
   };
   return b;
 }
 
-function normalizer(all: json.JsonObject): Result[boolean, Error] {
+function normalizer(all: json.JsonObject): Result[bool, Error] {
   let kind = kind_of(all.get("normalizer"));
   if (kind == "null") {
     return Ok(false);
@@ -548,7 +548,7 @@ function merges_of(model: json.JsonObject, names: Map[string, i32]): Result[(Map
 }
 
 // Whether the added token `o` matches text that is not its own text.
-function changes_text(o: json.JsonObject): boolean {
+function changes_text(o: json.JsonObject): bool {
   return flag(o, "single_word", false) || flag(o, "lstrip", false) || flag(o, "rstrip", false) || flag(o, "normalized", false);
 }
 
@@ -557,8 +557,8 @@ function by_length(a: Added, b: Added): i32 {
 }
 
 // The added tokens, the longest first, and which tokens are special.
-function added_of(items: json.JsonValue[], names: Map[string, i32], count: i32): Result[(Added[], boolean[]), Error] {
-  let special: boolean[] = [];
+function added_of(items: json.JsonValue[], names: Map[string, i32], count: i32): Result[(Added[], bool[]), Error] {
+  let special: bool[] = [];
   for _ in 0..count {
     special = special.append(false);
   }
@@ -656,7 +656,7 @@ function char_at(bytes: [u8], i: i32): (i32, i32) {
 
 // Whether `cp` is in the ranges `spans`: pairs of a first and a last code
 // point, in order.
-function within(spans: i32[], cp: i32): boolean {
+function within(spans: i32[], cp: i32): bool {
   let lo = 0;
   let hi = spans.len() / 2;
   while (lo < hi) {
@@ -716,7 +716,7 @@ function (t: Tokenizer) class_of(cp: i32): i32 {
 ```fern
 <<words>>=
 // Whether the bytes from the index `i` are the bytes of `word`.
-function starts(bytes: [u8], i: i32, to: i32, word: [u8]): boolean {
+function starts(bytes: [u8], i: i32, to: i32, word: [u8]): bool {
   if (word.len() > to - i) {
     return false;
   }
@@ -744,7 +744,7 @@ function short_form(bytes: [u8], i: i32, to: i32): i32 {
 
 // Whether the bytes from the index `i` are the ASCII letters of `word`, in
 // small or in capital letters.
-function starts_any_case(bytes: [u8], i: i32, to: i32, word: [u8]): boolean {
+function starts_any_case(bytes: [u8], i: i32, to: i32, word: [u8]): bool {
   if (word.len() > to - i) {
     return false;
   }
@@ -769,7 +769,7 @@ function short_form_any_case(bytes: [u8], i: i32, to: i32): i32 {
   return 0;
 }
 
-function line_end(b: u8): boolean {
+function line_end(b: u8): bool {
   return b == 10u8 || b == 13u8;
 }
 
@@ -1018,7 +1018,7 @@ pub function (t: Tokenizer) encode(text: string): i32[] {
 <<decode>>=
 // The text of the tokens `ids`. A token that is not in the vocabulary
 // gives no text. `plain` leaves out the special tokens.
-pub function (t: Tokenizer) decode(ids: [i32], plain: boolean): string {
+pub function (t: Tokenizer) decode(ids: [i32], plain: bool): string {
   let out: u8[] = [];
   for id in ids {
     if (id < 0 || id >= t.pieces.len() || plain && t.special[id]) {
@@ -1030,10 +1030,10 @@ pub function (t: Tokenizer) decode(ids: [i32], plain: boolean): string {
 }
 
 // The bytes of a character that is not complete, between two tokens.
-pub struct Stream { held: u8[], plain: boolean }
+pub struct Stream { held: u8[], plain: bool }
 
 // A stream with no bytes. `plain` leaves out the special tokens.
-pub function stream(plain: boolean): Stream {
+pub function stream(plain: bool): Stream {
   let none: u8[] = [];
   return Stream { held: none, plain: plain };
 }

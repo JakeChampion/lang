@@ -439,7 +439,7 @@ pub function put_type_section_one_record(buf: u8[], field_names: string[], field
   return encode.put_bytes(out, body);
 }
 
-pub function put_type_section_one_variant(buf: u8[], case_names: string[], case_has_payload: boolean[], case_payload_valtypes: u8[]): u8[] {
+pub function put_type_section_one_variant(buf: u8[], case_names: string[], case_has_payload: bool[], case_payload_valtypes: u8[]): u8[] {
   let body: u8[] = [];
   body = leb128.uleb_u32(body, 1u32);
   body = body.append(113u8);

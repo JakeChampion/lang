@@ -165,8 +165,8 @@ stderr *and* stdout = an extra interface).
 struct WasiImport {
     module: string,    // "wasi:io/streams@0.2.0"
     name: string,      // "[method]output-stream.blocking-write-and-flush"
-    needs_memory: boolean,
-    needs_realloc: boolean,
+    needs_memory: bool,
+    needs_realloc: bool,
 }
 
 // Returns the full component bytes for `core` given the imports it declares,

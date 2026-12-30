@@ -27,24 +27,24 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 
 // Whether (x, y) is in the rectangle from (left, top) to before (right,
 // bottom).
-function box(x: i32, y: i32, left: i32, top: i32, right: i32, bottom: i32): boolean {
+function box(x: i32, y: i32, left: i32, top: i32, right: i32, bottom: i32): bool {
   return x >= left && x < right && y >= top && y < bottom;
 }
 
 // Whether the point (u, v) of a page, from 0 to 1 across it and down it, is
 // in a row of its text.
-function in_text(u: f64, v: f64): boolean {
+function in_text(u: f64, v: f64): bool {
   return u > 0.1 && u < 0.9 && v > 0.08 && v < 0.92 && (v * 40.0) as i32 % 2 == 1;
 }
 
 // The brightness of a pixel of a page with `paper`, or of the table.
-function shade(inside: boolean, mark: boolean, paper: i32, table: i32): i32 {
+function shade(inside: bool, mark: bool, paper: i32, table: i32): i32 {
   return if (!inside) { table } else if (mark) { 40 } else { paper };
 }
 
 // A page with the corners `q` on a table. The table has a texture. With
 // `text`, the page has rows of dark marks.
-function scene(width: i32, height: i32, q: [(f64, f64)], paper: i32, table: i32, text: boolean): vision.Gray {
+function scene(width: i32, height: i32, q: [(f64, f64)], paper: i32, table: i32, text: bool): vision.Gray {
   let Some(t) = vision.quad_to_quad(q, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]) else {
     return picture(width, height, (x: i32, y: i32) => table);
   };
@@ -326,7 +326,7 @@ function test_flatten_same(): test.TestOutcome {
 }
 
 // Whether the point (u, v) of a page is in its dark mark.
-function in_mark(u: f64, v: f64): boolean {
+function in_mark(u: f64, v: f64): bool {
   return u >= 0.2 && u < 0.3 && v >= 0.6 && v < 0.7;
 }
 
@@ -334,7 +334,7 @@ function in_mark(u: f64, v: f64): boolean {
 // with a dark mark from (40, 180) to before (60, 210). The border of the
 // mark is between two pixels of the picture, and each brightness is right
 // there.
-function wrong_at(x: i32, y: i32, value: i32): boolean {
+function wrong_at(x: i32, y: i32, value: i32): bool {
   if (box(x, y, 37, 177, 63, 213) && !box(x, y, 43, 183, 57, 207)) {
     return false;
   }
@@ -420,7 +420,7 @@ function test_flatten_calm_rows(): test.TestOutcome {
   let right_edge = flat_error([(60.0, 40.0), (319.0, 50.0), (319.0, 200.0), (60.0, 190.0)], 259, 150);
   let bottom_edge = flat_error([(60.0, 40.0), (300.0, 50.0), (290.0, 239.0), (50.0, 239.0)], 240, 195);
   let smaller = flat_error([(20.0, 30.0), (300.0, 40.0), (300.0, 210.0), (20.0, 200.0)], 150, 90);
-  return test.assert_eq_array([half_turn, up_tilt, down_tilt, mirror, long, right_edge, bottom_edge, smaller].map((e: i32): boolean => e >= 0 && e <= 1), [true, true, true, true, true, true, true, true]);
+  return test.assert_eq_array([half_turn, up_tilt, down_tilt, mirror, long, right_edge, bottom_edge, smaller].map((e: i32): bool => e >= 0 && e <= 1), [true, true, true, true, true, true, true, true]);
 }
 
 // One side of each page is nearer to the camera. A straight line of 64 pixels
@@ -436,7 +436,7 @@ function test_flatten_curved_spans(): test.TestOutcome {
   let tilt = flat_error([(20.0, 90.0), (295.0, 50.0), (295.0, 178.0), (20.0, 230.0)], 540, 280);
   let columns = flat_error([(262.0, 20.0), (256.0, 225.0), (64.0, 225.0), (58.0, 20.0)], 190, 220);
   let too_curved = flat_error([(20.0, 60.0), (295.0, 120.0), (295.0, 140.0), (20.0, 200.0)], 1200, 100);
-  return test.assert_eq_array([left, right, half_turn, larger, tilt, columns, too_curved].map((e: i32): boolean => e >= 0 && e <= 1), [true, true, true, true, true, true, true]);
+  return test.assert_eq_array([left, right, half_turn, larger, tilt, columns, too_curved].map((e: i32): bool => e >= 0 && e <= 1), [true, true, true, true, true, true, true]);
 }
 
 // A page on its side has calm columns. `flatten` makes its columns as rows.
@@ -445,7 +445,7 @@ function test_flatten_calm_columns(): test.TestOutcome {
   let three_quarters = flat_error([(50.0, 210.0), (60.0, 30.0), (270.0, 40.0), (260.0, 200.0)], 180, 210);
   let wide = flat_error([(300.0, 20.0), (290.0, 225.0), (25.0, 215.0), (35.0, 30.0)], 205, 265);
   let near = flat_error([(300.0, 10.0), (310.0, 230.0), (30.0, 150.0), (40.0, 90.0)], 220, 270);
-  return test.assert_eq_array([quarter, three_quarters, wide, near].map((e: i32): boolean => e >= 0 && e <= 1), [true, true, true, true]);
+  return test.assert_eq_array([quarter, three_quarters, wide, near].map((e: i32): bool => e >= 0 && e <= 1), [true, true, true, true]);
 }
 
 function test_flatten_refuses(): test.TestOutcome {

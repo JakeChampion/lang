@@ -75,7 +75,7 @@ pub function new(fonts: text.Fonts): Painter {
 }
 
 // The painter draws on a window or on an image.
-pub function attached(p: Painter): boolean {
+pub function attached(p: Painter): bool {
   if let Some(c) = p.canvas {
     return c.attached();
   }
@@ -357,7 +357,7 @@ function evict(own p: Painter, passes: scene.Pass[]): Painter {
   if (p.bytes <= BUDGET) {
     return p;
   }
-  let used: Map[string, boolean] = map_new(256);
+  let used: Map[string, bool] = map_new(256);
   for pass in passes {
     for n in pass.nodes {
       used = used.insert(scene.paint_key(n), true);

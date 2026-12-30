@@ -37,14 +37,14 @@ import "../../coreutils/lib/bre";
 // patches are in the order of their old paths, as git gives them with
 // such lines. With `header_pairs`, a path with header lines and no
 // change has a patch of its header.
-pub struct Opts { quote_high: boolean, headers: Map[string, string[]], remerge: boolean, header_pairs: boolean, line_ranges: Map[string, i32[]], pal: color.Palette, attrs: attr.Attrs[], drivers: userdiff.Drivers, color_moved: i32, color_moved_ws: i32, word_diff: i32, word_regex: bre.Bre[], word_regex_error: string, word_utf8: boolean, driver_words: boolean, ws_rule: i32, abbrev: i32, raw: boolean, patch: boolean, stat: boolean, numstat: boolean, shortstat: boolean, summary: boolean, context: i32, interhunk: i32, src: string, dst: string, algo: linediff.Options, full_index: boolean, text: boolean, stat_width: i32, stat_name_width: i32, stat_graph_width: i32, stat_count: i32, color: boolean }
+pub struct Opts { quote_high: bool, headers: Map[string, string[]], remerge: bool, header_pairs: bool, line_ranges: Map[string, i32[]], pal: color.Palette, attrs: attr.Attrs[], drivers: userdiff.Drivers, color_moved: i32, color_moved_ws: i32, word_diff: i32, word_regex: bre.Bre[], word_regex_error: string, word_utf8: bool, driver_words: bool, ws_rule: i32, abbrev: i32, raw: bool, patch: bool, stat: bool, numstat: bool, shortstat: bool, summary: bool, context: i32, interhunk: i32, src: string, dst: string, algo: linediff.Options, full_index: bool, text: bool, stat_width: i32, stat_name_width: i32, stat_graph_width: i32, stat_count: i32, color: bool }
 
 pub function defaults(): Opts {
   return Opts { quote_high: true, headers: Map { }, remerge: false, header_pairs: false, line_ranges: Map { }, pal: color.palette_default(), attrs: [], drivers: userdiff.none(), color_moved: moved.NO, color_moved_ws: 0, word_diff: WORDS_NONE, word_regex: [], word_regex_error: "", word_utf8: false, driver_words: true, ws_rule: ws.DEFAULT_RULE, abbrev: -1, raw: false, patch: false, stat: false, numstat: false, shortstat: false, summary: false, context: 3, interhunk: 0, src: "a/", dst: "b/", algo: linediff.defaults(), full_index: false, text: false, stat_width: -1, stat_name_width: 0, stat_graph_width: 0, stat_count: 0, color: false };
 }
 
 // True when the options print a diff.
-pub function any(o: Opts): boolean {
+pub function any(o: Opts): bool {
   return o.raw || o.patch || o.stat || o.numstat || o.shortstat || o.summary;
 }
 
@@ -54,13 +54,13 @@ pub function any(o: Opts): boolean {
 // diff asks for, as git asks for one with each `diff_line_prefix`.
 // `fatal` is the message of an error that stops the diff, or "".
 // `moved` holds the added and the removed lines for `--color-moved`.
-pub struct Text { lines: string[], uses: i32[], ends: boolean[], calls: i32, fatal: string, moved: Moved }
+pub struct Text { lines: string[], uses: i32[], ends: bool[], calls: i32, fatal: string, moved: Moved }
 
 // The added and the removed lines of a patch: the part of each in the
 // text, its kind (`moved.PLUS` or `moved.MINUS`), its content after the
 // sign, the rules of white space of its file, and whether it is a blank
 // line at the end of a file.
-pub struct Moved { at: i32[], kinds: i32[], texts: string[], rules: i32[], eof: boolean[] }
+pub struct Moved { at: i32[], kinds: i32[], texts: string[], rules: i32[], eof: bool[] }
 
 pub function text_new(): Text {
   return Text { lines: [], uses: [], ends: [], calls: 0, fatal: "", moved: Moved { at: [], kinds: [], texts: [], rules: [], eof: [] } };
@@ -72,7 +72,7 @@ pub function call(t: Text): (Text, i32) {
 
 // Adds the part `line` after the graph line of the call `at_call`, or -1,
 // with a line end when `end` is true.
-pub function push(t: Text, at_call: i32, line: string, end: boolean): Text {
+pub function push(t: Text, at_call: i32, line: string, end: bool): Text {
   return Text { ...t, lines: t.lines.append(line), uses: t.uses.append(at_call), ends: t.ends.append(end) };
 }
 
@@ -120,7 +120,7 @@ pub function add_raw(t_in: Text, text: string): Text {
 }
 
 // One side of a pair: no side when `valid` is false.
-struct Side { valid: boolean, path: u8[], mode: string, hash: string }
+struct Side { valid: bool, path: u8[], mode: string, hash: string }
 
 // A pair of files, as `diff_filepair` of git: the change, the old side
 // and the new side.
@@ -147,13 +147,13 @@ function text(b: u8[]): string {
   return unsafe { string_from_bytes_unchecked(b) };
 }
 
-function quoted(path: u8[], quote_high: boolean): string {
+function quoted(path: u8[], quote_high: bool): string {
   return text(objects.quoted(path, quote_high));
 }
 
 // The prefix and the path as one name, in quotes when one of them needs
 // them: `quote_two` of git.
-pub function quote_two(prefix: string, path: u8[], quote_high: boolean = true): string {
+pub function quote_two(prefix: string, path: u8[], quote_high: bool = true): string {
   let joined = prefix.bytes().concat(path);
   if (objects.plain_name(joined, quote_high)) {
     return text(joined);
@@ -184,7 +184,7 @@ pub function blob(s: store.Store, mode: string, hash: string): (store.Store, u8[
 }
 
 // True when the content is binary for git: a NUL in its first 8000 bytes.
-pub function is_binary(data: u8[]): boolean {
+pub function is_binary(data: u8[]): bool {
   let n = data.len().min(8000);
   for i in 0..n {
     if (data[i] == 0) {
@@ -194,15 +194,15 @@ pub function is_binary(data: u8[]): boolean {
   return false;
 }
 
-function is_regular(mode: string): boolean {
+function is_regular(mode: string): bool {
   return mode == "100644" || mode == "100755";
 }
 
-pub function binary_mode(o: Opts, path: u8[], regular: boolean): i32 {
+pub function binary_mode(o: Opts, path: u8[], regular: bool): i32 {
   return o.drivers.binary_mode(o.attrs, text(path), regular);
 }
 
-function side_is_binary(o: Opts, side: Side, data: u8[]): boolean {
+function side_is_binary(o: Opts, side: Side, data: u8[]): bool {
   let mode = binary_mode(o, side.path, is_regular(side.mode));
   return if (mode < 0) { is_binary(data) } else { mode == 1 };
 }
@@ -219,7 +219,7 @@ function kind_of(mode: string): i32 {
 
 // The short name of `hash` for the index line. A name of zeros has the
 // length that no object shares.
-pub function abbrev_of(s: store.Store, hash: string, least: i32, full: boolean): string {
+pub function abbrev_of(s: store.Store, hash: string, least: i32, full: bool): string {
   if (full) {
     return hash;
   }
@@ -239,7 +239,7 @@ pub function abbrev_of(s: store.Store, hash: string, least: i32, full: boolean):
 
 // Line tables for an xdiff comparison. A zero-context diff may omit the
 // common tail, but when no bytes qualify the original blobs can be shared.
-pub function diff_lines(a: u8[], b: u8[], trim: boolean): (linediff.Lines, linediff.Lines) {
+pub function diff_lines(a: u8[], b: u8[], trim: bool): (linediff.Lines, linediff.Lines) {
   let tail = if (trim) { linediff.common_tail(a, b) } else { 0 };
   if (tail == 0) {
     return (linediff.lines_of(a), linediff.lines_of(b));
@@ -293,7 +293,7 @@ function hunks(o: Opts, a: u8[], b: u8[], one: u8[], two: u8[]): (u8[], string) 
 // that `find` gives, or, with no `find`, the first 80 bytes of a line that
 // starts with a letter, `_` or `$`, with no white space at their end. The
 // third value is false when there is none.
-function func_above(a: linediff.Lines, start: i32, limit: i32, find: Option[(u8[], i32, i32) => (i32, i32)]): (i32, i32, boolean) {
+function func_above(a: linediff.Lines, start: i32, limit: i32, find: Option[(u8[], i32, i32) => (i32, i32)]): (i32, i32, bool) {
   let l = start;
   while (l != limit && 0 <= l && l < a.count()) {
     let s = a.starts[l];
@@ -350,7 +350,7 @@ function digits_of(text: string): i32 {
 // the range now, the next line of each side, the function line of the
 // hunk of xdiff, the hunk of the range that grows, and the removed lines
 // that wait for the next line to tell whether they are in a range.
-struct RangeHunk { cur: i32, post: i32, pre: i32, func: u8[], active: boolean, changes: boolean, old_begin: i32, old_count: i32, new_begin: i32, new_count: i32, lines: u8[], pending: u8[], pending_count: i32, pending_begin: i32 }
+struct RangeHunk { cur: i32, post: i32, pre: i32, func: u8[], active: bool, changes: bool, old_begin: i32, old_count: i32, new_begin: i32, new_count: i32, lines: u8[], pending: u8[], pending_count: i32, pending_begin: i32 }
 
 // Writes the hunk of the range with its header, unless it has only lines
 // of context (`flush_rhunk`).
@@ -575,7 +575,7 @@ function hunk_header(pal: color.Palette, line: string): string {
 
 // The line of an added or a removed line in the colors of git, with the
 // marks of `--color-moved`: `emit_diff_symbol` of git.
-function sign_line(pal: color.Palette, kind: i32, rest: string, rule: i32, eof: boolean, marks: i32): string {
+function sign_line(pal: color.Palette, kind: i32, rest: string, rule: i32, eof: bool, marks: i32): string {
   let moved_line = (marks & moved.MOVED) != 0;
   let alt = (marks & moved.ALT) != 0;
   let dim = (marks & moved.DIM) != 0;
@@ -916,7 +916,7 @@ function words_write(t_in: Text, st: WordStyle, newline: string, text: u8[], fro
 
 // True when the next words start a line, so that the graph goes before
 // them: `color_words_output_graph_prefix` of git.
-function words_line_start(plus: u8[], current: i32, last_minus: i32): boolean {
+function words_line_start(plus: u8[], current: i32, last_minus: i32): bool {
   return last_minus == 0 && current == 0 || current > 0 && plus[current - 1] == b'\n';
 }
 
@@ -1034,7 +1034,7 @@ function word_body(t_in: Text, o: Opts, body: string): Text {
 function with_header_pairs(o: Opts, pairs: Pair[]): Pair[] {
   let all = pairs;
   if (o.header_pairs) {
-    let present: Map[string, boolean] = Map { };
+    let present: Map[string, bool] = Map { };
     for p in pairs {
       present = present.insert(text(p.one.path), true);
     }
@@ -1080,7 +1080,7 @@ function patch_pair(s: store.Store, o: Opts, p: Pair, least: i32, t: Text): (sto
 // ---- The stat ----
 
 // The counts of one pair for the stat.
-struct Stat { name: string, print_name: string, added: i64, deleted: i64, binary: boolean, renamed: boolean }
+struct Stat { name: string, print_name: string, added: i64, deleted: i64, binary: bool, renamed: bool }
 
 function count_lines(o: Opts, a: u8[], b: u8[]): (i64, i64) {
   let (la, lb) = diff_lines(a, b, o.context == 0);
@@ -1096,7 +1096,7 @@ function count_lines(o: Opts, a: u8[], b: u8[]): (i64, i64) {
 
 // The name of a rename in the stat: the common prefix and suffix of the
 // two paths around `{OLD => NEW}`, as `pprint_rename` of git writes it.
-pub function pprint_rename(a: u8[], b: u8[], quote_high: boolean = true): string {
+pub function pprint_rename(a: u8[], b: u8[], quote_high: bool = true): string {
   if (!objects.plain_name(a, quote_high) || !objects.plain_name(b, quote_high)) {
     return quoted(a, quote_high) + " => " + quoted(b, quote_high);
   }
@@ -1367,7 +1367,7 @@ function summary_of(p: Pair, o: Opts): string {
 // The lines of `--check` for the changes, and true when a line has an
 // error: `builtin_checkdiff` of git. The line of a blank line at the end
 // of a file has no line of the graph before it, as in git.
-pub function check(s_in: store.Store, changes: treediff.Change[], o: Opts): (store.Store, Text, boolean) {
+pub function check(s_in: store.Store, changes: treediff.Change[], o: Opts): (store.Store, Text, bool) {
   let s = s_in;
   let t = text_new();
   let failed = false;
@@ -1613,7 +1613,7 @@ pub function patch_id_text(s_in: store.Store, changes: treediff.Change[], o: Opt
 // The pickaxe of `-S` (kind 1) and `-G` (kind 2), or kind 0 for none.
 // `regex` is `--pickaxe-regex`, `all` is `--pickaxe-all`, and `re` holds
 // the compiled pattern when the pickaxe has one.
-pub struct Pickaxe { kind: i32, needle: string, regex: boolean, all: boolean, icase: boolean, re: bre.Bre[] }
+pub struct Pickaxe { kind: i32, needle: string, regex: bool, all: bool, icase: bool, re: bre.Bre[] }
 
 pub function no_pickaxe(): Pickaxe {
   return Pickaxe { kind: 0, needle: "", regex: false, all: false, icase: false, re: [] };
@@ -1671,11 +1671,11 @@ function count_matches(p: Pickaxe, data: u8[], limit: i32): i32 {
 
 // True if a deleted or an added line of the diff of `a` and `b` matches
 // the pattern of `-G`: `diff_grep` of git.
-function grep_lines(p: Pickaxe, o: Opts, a: u8[], b: u8[]): boolean {
+function grep_lines(p: Pickaxe, o: Opts, a: u8[], b: u8[]): bool {
   let la = linediff.lines_of(a);
   let lb = linediff.lines_of(b);
   let script = linediff.diff(la, lb, linediff.Options { ...o.algo, indent_heuristic: false });
-  let line_matches = (l: linediff.Lines, i: i32): boolean => {
+  let line_matches = (l: linediff.Lines, i: i32): bool => {
     let from = l.starts[i];
     let to = l.starts[i + 1];
     let end = if (to > from && l.data[to - 1] == b'\n') { to - 1 } else { to };
@@ -1697,7 +1697,7 @@ function grep_lines(p: Pickaxe, o: Opts, a: u8[], b: u8[]): boolean {
 }
 
 // True if the pair matches the pickaxe: `pickaxe_match` of git.
-function pickaxe_match(s_in: store.Store, p: Pickaxe, o: Opts, c: treediff.Change): (store.Store, boolean) {
+function pickaxe_match(s_in: store.Store, p: Pickaxe, o: Opts, c: treediff.Change): (store.Store, bool) {
   let pair = pair_of(c);
   if (pair.one.valid && pair.two.valid && pair.one.hash == pair.two.hash) {
     return (s_in, false);

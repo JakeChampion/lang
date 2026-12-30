@@ -42,7 +42,7 @@ The receiver runs on the main thread of the app. It sends a `Posted` event of ki
 const NOISY: i32 = 34;
 
 // Whether the event `e` of the loop tells that the sound becomes noisy.
-pub function event(e: android.Event): boolean {
+pub function event(e: android.Event): bool {
   let android.Posted(kind, _) = e else {
     return false;
   };

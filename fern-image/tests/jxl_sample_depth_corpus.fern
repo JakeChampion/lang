@@ -3,7 +3,7 @@ import "../packages/codecs/jxl/sample_depth";
 import "std/hex";
 import "core/cmp";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -15,7 +15,7 @@ function word(input: [u8], at: i32, width: i32): u64 {
   return value;
 }
 
-function emit(floating: boolean, precision: u32, exponent: u32, budget: i32, prefix: i32, path: string, index: i32): i32 {
+function emit(floating: bool, precision: u32, exponent: u32, budget: i32, prefix: i32, path: string, index: i32): i32 {
   let fields = match (sample_depth.fields(floating, precision, exponent)) {
     Ok(value) => value,
     Err(error) => {

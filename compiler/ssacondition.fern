@@ -3,7 +3,7 @@ pub struct Comparison { less: i32, equal: i32, less_equal: i32 }
 
 pub struct Flags { order: Comparison, signed: Comparison, sign: i32 }
 
-pub function truth(always: boolean, never: boolean): i32 {
+pub function truth(always: bool, never: bool): i32 {
   return if (always) { 1 } else { if (never) { 0 } else { -1 } };
 }
 

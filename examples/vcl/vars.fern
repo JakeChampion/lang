@@ -55,7 +55,7 @@ function none_of(): string[] {
   return e;
 }
 
-pub struct VarSpec { name: string, is_prefix: boolean, read_in: string[], write_in: string[] }
+pub struct VarSpec { name: string, is_prefix: bool, read_in: string[], write_in: string[] }
 
 function scalar(name: string, r: string[], w: string[]): VarSpec {
   return VarSpec { name: name, is_prefix: false, read_in: r, write_in: w };
@@ -86,7 +86,7 @@ function suffix_of(name: string, prefix: string): string {
   return slice_unchecked(name, prefix.len(), name.len()).to_owned();
 }
 
-pub function is_var(name: string): boolean {
+pub function is_var(name: string): bool {
   return find_spec(name).is_some();
 }
 

@@ -54,7 +54,7 @@ func checkedScalarSource() string {
 		signed bool
 	}{{"u8", 8, false}, {"i32", 32, true}, {"u32", 32, false}, {"i64", 64, true}, {"u64", 64, false}}
 	for _, ty := range types {
-		fmt.Fprintf(&src, "struct Case_%s { a: %s, b: %s, want: %s[], present: boolean[] }\n", ty.name, ty.name, ty.name, ty.name)
+		fmt.Fprintf(&src, "struct Case_%s { a: %s, b: %s, want: %s[], present: bool[] }\n", ty.name, ty.name, ty.name, ty.name)
 		fmt.Fprintf(&src, "@noinline function check_%s(row: Case_%s): i32 {\n", ty.name, ty.name)
 		for i, op := range ops {
 			fmt.Fprintf(&src, `
@@ -70,7 +70,7 @@ func checkedScalarSource() string {
 	}
 	src.WriteString(`
 @noinline function escaped(a: u32, b: u32): Option[u32] { return a +? b; }
-@noinline function inspect(value: Option[u32], expected: u32): boolean {
+@noinline function inspect(value: Option[u32], expected: u32): bool {
   match (value) { Some(v) => { return v == expected; }, None => { return false; } }
 }
 function main(): i32 {

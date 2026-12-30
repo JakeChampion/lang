@@ -55,7 +55,7 @@ function main(): i32 {
 		{"every line", `import "std/io";
 function main(): i32 {
     let n: i32 = 0;
-    let done: boolean = false;
+    let done: bool = false;
     while (!done) {
         match (io.read_line(stdin())) {
             Ok(Some(line)) => { print("[" + line + "]"); n = n + 1; },

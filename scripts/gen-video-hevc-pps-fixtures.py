@@ -191,7 +191,7 @@ def main():
     lines += ['  ];', '}']
     (ROOT / 'tests/stdlib/video_hevc_pps_vectors.fern').write_text('\n'.join(lines) + '\n')
     checks = ['// Serialize HEVC PPS metadata for independent comparisons.', 'import "std/video/hevc/pps";',
-              'function flag(value: boolean): i64 { return if (value) { 1i64 } else { 0i64 }; }',
+              'function flag(value: bool): i64 { return if (value) { 1i64 } else { 0i64 }; }',
               'pub function values(p: pps.PictureParameters): i64[] {', '  return [']
     checks += ['    ' + ('flag(p.' + name + ')' if name in BOOLEANS else 'p.' + name + ' as i64') + ',' for name, *_ in FIELDS]
     checks += ['  ];', '}']

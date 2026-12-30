@@ -60,7 +60,7 @@ function component_color(parsed: header.JpegHeader): Result[Color, JfifError] {
   return Err(JfifError.Components);
 }
 
-function exif_segment(input: [u8], start: i32, end: i32, limits: exif.ExifLimits, cancelled: () => boolean): Result[exif.ExifInfo, JfifError] {
+function exif_segment(input: [u8], start: i32, end: i32, limits: exif.ExifLimits, cancelled: () => bool): Result[exif.ExifInfo, JfifError] {
   if (end - start < 6 || input[start] != b'E' || input[start + 1] != b'x' || input[start + 2] != b'i'
     || input[start + 3] != b'f' || input[start + 4] != 0 || input[start + 5] != 0) {
     return Err(JfifError.Metadata);
@@ -82,7 +82,7 @@ function owned(input: [u8]): u8[] {
 }
 
 // The segment directly after the JFIF segment can be an Exif APP1 segment, and each later segment can be an APP2 segment.
-function metadata(input: [u8], stop: i32, policy: Policy, cancelled: () => boolean): Result[Declared, JfifError] {
+function metadata(input: [u8], stop: i32, policy: Policy, cancelled: () => bool): Result[Declared, JfifError] {
   let found: Option[AppFields] = None;
   let described: Option[exif.ExifInfo] = None;
   let payloads: icc_app2.Payload[] = [];
@@ -141,7 +141,7 @@ function metadata(input: [u8], stop: i32, policy: Policy, cancelled: () => boole
   return match (found) { Some(value) => Ok(Declared { fields: value, exif: described, icc: payloads }), None => Err(JfifError.Missing) };
 }
 
-function profile(input: [u8], limits: header.HeaderLimits, policy: Policy, cancelled: () => boolean): Result[IccProfile, JfifError] {
+function profile(input: [u8], limits: header.HeaderLimits, policy: Policy, cancelled: () => bool): Result[IccProfile, JfifError] {
   let parsed = match (header.parse(input, limits, cancelled)) { Ok(value) => value, Err(header.JpegError.Cancelled) => { return Err(JfifError.Cancelled); }, Err(error) => { return Err(JfifError.Header(error)); } };
   let declared = metadata(input, parsed.entropy_offset, policy, cancelled)?;
   let fields = declared.fields;
@@ -158,18 +158,18 @@ function profile(input: [u8], limits: header.HeaderLimits, policy: Policy, cance
 }
 
 // This profile identifies sample meaning without entropy or EOI validation.
-pub function inspect(input: [u8], limits: header.HeaderLimits, cancelled: () => boolean): Result[JfifInfo, JfifError] {
+pub function inspect(input: [u8], limits: header.HeaderLimits, cancelled: () => bool): Result[JfifInfo, JfifError] {
   return Ok(profile(input, limits, Policy { exif: None, icc: None }, cancelled)?.info);
 }
 
 // This profile also admits one Exif APP1 segment directly after the JFIF segment.
-pub function inspect_exif(input: [u8], limits: header.HeaderLimits, exif_limits: exif.ExifLimits, cancelled: () => boolean): Result[ExifProfile, JfifError] {
+pub function inspect_exif(input: [u8], limits: header.HeaderLimits, exif_limits: exif.ExifLimits, cancelled: () => bool): Result[ExifProfile, JfifError] {
   let wide = profile(input, limits, Policy { exif: Some(exif_limits), icc: None }, cancelled)?;
   return Ok(ExifProfile { info: wide.info, exif: wide.exif });
 }
 
 // This profile also admits ICC APP2 segments after the JFIF segment and assembles their payloads.
 // The profile bytes stay uninterpreted.
-pub function inspect_icc(input: [u8], limits: header.HeaderLimits, exif_limits: exif.ExifLimits, app2_limits: icc_app2.AssemblyLimits, cancelled: () => boolean): Result[IccProfile, JfifError] {
+pub function inspect_icc(input: [u8], limits: header.HeaderLimits, exif_limits: exif.ExifLimits, app2_limits: icc_app2.AssemblyLimits, cancelled: () => bool): Result[IccProfile, JfifError] {
   return profile(input, limits, Policy { exif: Some(exif_limits), icc: Some(app2_limits) }, cancelled);
 }

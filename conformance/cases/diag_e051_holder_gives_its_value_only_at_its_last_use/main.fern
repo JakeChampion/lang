@@ -76,7 +76,7 @@ function destructure_in_a_loop(path: string): Result[i32, IoError] {
   return Ok(r);
 }
 
-function destructure_in_a_branch(path: string, early: boolean): Result[i32, IoError] {
+function destructure_in_a_branch(path: string, early: bool): Result[i32, IoError] {
   let w = open_writer(path)?;
   let pair = (w, 1);
   let r = 0;

@@ -377,7 +377,7 @@ A `match` has no arm for a variant. Add the arm.
 ```fern E030
 enum Light { Red, Amber, Green }
 
-function go(l: Light): boolean {
+function go(l: Light): bool {
   return match (l) {
     Red => false,
     Green => true,

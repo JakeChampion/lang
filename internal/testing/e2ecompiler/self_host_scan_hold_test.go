@@ -13,7 +13,7 @@ import (
 const scanHoldSrc = `
 struct T { id: i64, state: i64, name: u8[] }
 
-struct S { list: T[], fit: boolean, n: i64 }
+struct S { list: T[], fit: bool, n: i64 }
 
 @noinline
 function (s: S) add(k: i64): S {

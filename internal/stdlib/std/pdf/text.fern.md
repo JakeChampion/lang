@@ -27,7 +27,7 @@ The content puts each string at a place on the page. It does not say where a wor
 - `page` gives an error when a content stream of the page does not decode.
 - The text of a `Placed` is the text that `page` gives. Each glyph that has text has one cell, in the order of the text. `starts[k]` is the byte of the text where the text of the glyph `k` starts, and the numbers do not decrease. A space or a line feed that the module writes between two strings is no glyph, and it has no cell.
 - The numbers of a cell are in the units of the page, before its `UserUnit` and its `Rotate`. `std/pdf/render.page_matrix` gives the matrix from those units to a picture of the page.
-- The cell of a glyph of a horizontal font starts at the origin of the glyph, below the baseline by the descent of the font. The cell of a glyph of a vertical font is one font size long down the page. The origin of that glyph is at the middle of the top of its cell.
+- The cell of a glyph of a horizontal font starts at the origin of the glyph, below the baseline by the descent of the font. The cell of a glyph of a vertical font is as long down the page as the move of the text after the glyph. The origin of that glyph is at the middle of the top of its cell.
 - `cells_of` puts a glyph into the cell before it when the two have the same side across the text. The glyph must also start near the end of that cell. It starts half of the height of the cell before that end at most, and one height after it at most.
 
 ## Executable example
@@ -132,12 +132,12 @@ pub struct Cell { x: f64, y: f64, ax: f64, ay: f64, bx: f64, by: f64 }
 // has the six numbers of the `Cell` of each glyph. `wanted` is false
 // for a caller that reads the text only, and the module then keeps no
 // place.
-struct Marks { wanted: boolean, starts: i32[], cells: f64[] }
+struct Marks { wanted: bool, starts: i32[], cells: f64[] }
 
 // The text of a page while the module writes it. `open` is true when the
 // line has a glyph. `blank` is true after a space. `gap` is true when a
 // space is necessary before the next glyph.
-struct Out { bytes: u8[], pen: Pen, open: boolean, blank: boolean, gap: boolean, marks: Marks }
+struct Out { bytes: u8[], pen: Pen, open: bool, blank: bool, gap: bool, marks: Marks }
 
 // Where an operator shows its glyphs. The glyph at the advance `t` is at
 // the origin and `t` times the axis. `pen` has the direction and the
@@ -194,7 +194,7 @@ function with_point(own out: u8[], point: i32): u8[] {
 }
 
 // Whether the code point `point` is a space.
-function is_blank(point: i32): boolean {
+function is_blank(point: i32): bool {
   return point > 0 && point <= 32 || point == 160;
 }
 
@@ -217,7 +217,7 @@ function with_value(own out: u8[], value: i32, texts: [string]): u8[] {
 // with text of its own before its value `value`. A glyph with no text,
 // and a glyph that is a space, get no space before them.
 @inline
-function needs_space(gap: boolean, blank: boolean, texted: boolean, value: i32): boolean {
+function needs_space(gap: bool, blank: bool, texted: bool, value: i32): bool {
   return gap && !blank && (texted || value != 0 && !is_blank(value));
 }
 ```
@@ -258,9 +258,9 @@ function shown_simple(own o: Out, f: font.Font, t: Style, p: Place, start: f64, 
 
 // The length along the text of the glyph of the code `code` in the
 // composite font `f`, for the cell of the glyph. A glyph of a vertical
-// font is one font size long.
+// font is as long as the move of the text after it.
 function extent(f: font.Font, t: Style, code: i64): f64 {
-  return if (f.vertical) { -t.size } else { f.wide(code) * t.size * t.scale };
+  return if (f.vertical) { f.tall(code).fall * t.size } else { f.wide(code) * t.size * t.scale };
 }
 
 // The advance of the glyph of the code `code` of `n` bytes in the
@@ -268,7 +268,7 @@ function extent(f: font.Font, t: Style, code: i64): f64 {
 function advance(f: font.Font, t: Style, n: i32, code: i64): f64 {
   let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
   if (f.vertical) {
-    return t.spacing + word - t.size;
+    return f.tall(code).fall * t.size + t.spacing + word;
   }
   return (f.wide(code) * t.size + t.spacing + word) * t.scale;
 }
@@ -682,7 +682,7 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
 // The module after the content of the page `p` of `d`. `known` has the
 // fonts of the pages of `d` that the module read before. `wanted` is
 // true for a caller that needs the place of each glyph.
-function read_page(d: read.Document, p: read.Page, own known: Fonts, wanted: boolean): Result[Run, read.ReadError] {
+function read_page(d: read.Document, p: read.Page, own known: Fonts, wanted: bool): Result[Run, read.ReadError] {
   let content = d.contents(p)?;
   let style = Style { font: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0 };
   let (scope, cost) = scope_of(d, p.resources);

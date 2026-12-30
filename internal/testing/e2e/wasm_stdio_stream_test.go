@@ -176,7 +176,7 @@ const failedReadFileSource = `function main(): i32 {
 }
 `
 
-const failedWriteFileSource = `function failed(e: IoError): boolean {
+const failedWriteFileSource = `function failed(e: IoError): bool {
     match (e) { Other(_, m, _) => { return m == "No space left on device" || m == "Input/output error"; }, _ => { return false; } }
 }
 function main(): i32 {

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const frameViewProgram = `@noinline function has_prefix(row: string, head: string): boolean {
+const frameViewProgram = `@noinline function has_prefix(row: string, head: string): bool {
     return row.len() > head.len() && slice_unchecked(row, 0, head.len()) == head;
 }
 @noinline function copy_tail(s: string): string { return slice_unchecked(s, 2, s.len()) + ""; }
