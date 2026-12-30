@@ -10437,6 +10437,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"read_link":          "filesystem.link_target from \"std/filesystem\"",
 	"read_link_bytes":    "filesystem.link_target_bytes from \"std/filesystem\"",
 	"clone_file":         "filesystem.clone from \"std/filesystem\"",
+	"truncate":           "filesystem.resize from \"std/filesystem\"",
+	"write_file_exec":    "filesystem.write_program from \"std/filesystem\"",
+	"set_file_times":     "filetime.set_with from \"std/filetime\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

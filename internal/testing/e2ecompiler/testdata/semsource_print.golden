@@ -2752,7 +2752,7 @@ func saved_exec {
   b0:
     v0 = param 0
     v1 = param 1
-    v2 = call write_file_exec v0 v1
+    v2 = call filesystem__write_program v0 v1
     v3 = variant_is Ok v2
     brif v3 b2 b3
   b2:

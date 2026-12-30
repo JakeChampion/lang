@@ -24,6 +24,8 @@ A `Reader` and a `Writer` have methods that write the data of one file to the di
 <<the entries>>
 
 <<the links>>
+
+<<the contents>>
 ```
 
 ### One file system
@@ -111,5 +113,22 @@ pub function link_target_bytes(path: string): Result[u8[], IoError] {
 // Makes the new file `to` a clone of the file `from`.
 pub function clone(from: string, to: string): Result[void, IoError] {
   return clone_file(from, to);
+}
+```
+
+### The contents
+
+```fern
+<<the contents>>=
+// Sets the length of the file at `path`. A shorter length removes the end of
+// the file, and a longer length adds bytes of zero. The file must exist.
+pub function resize(path: string, length: i64): Result[void, IoError] {
+  return truncate(path, length);
+}
+
+// Writes `text` to the file at `path`, and lets each user run the file. The
+// file mode mask removes bits from the mode.
+pub function write_program(path: string, text: string): Result[void, IoError] {
+  return write_file_exec(path, text);
 }
 ```
