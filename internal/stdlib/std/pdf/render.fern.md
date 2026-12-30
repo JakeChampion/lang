@@ -28,6 +28,11 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 
 - A file from another program is not trusted. No file makes the module read outside an array, recurse without a limit, or loop without an end.
 - The picture has `ceil(width * scale)` by `ceil(height * scale)` pixels for the width and the height of the crop box in points. Each of the two is the size in the units of the page, multiplied by the `unit` of the page. A page with a rotation of 90 or 270 has the two sizes the other way. `page` gives an error for a picture with no pixels or with more than `MAX_PIXELS` pixels. It also gives an error for a scale that is not a number above 0.
+- `section` gives a rectangle of the picture of a page, and it does not make the other pixels. The whole picture can then have more than `MAX_PIXELS` pixels, but each of its sides has `MAX_PIXELS` pixels at most. `section` gives an error for a rectangle with no pixels or with more than `MAX_PIXELS` pixels. It also gives an error for a rectangle with a pixel outside the whole picture.
+- A section has the same pixels as the picture of the same page with its crop box at the rectangle of the section.
+- A section that is the whole picture has the pixels that `page` gives.
+- A section and the same rectangle of the whole picture can be different in a small number of pixels. The move of the view changes the last bit of a place. Thus a place at the edge between two pixels, or between two samples of an image, can go to the other side.
+- Each `section` reads the content of the page from its start, and it has the full budget of a page.
 - `page` gives an error when a content stream of the page does not decode.
 - The colour spaces are `DeviceGray`, `DeviceRGB` and `DeviceCMYK`, and the spaces that the module reads as one of them: `CalGray`, `CalRGB` and `ICCBased` with 1, 3 or 4 numbers. An `Indexed` space with one of those bases gives the colours of its table. The module does not change the colours for the profile of a space.
 - A CMYK colour has the red `1 - min(1, c + k)`, and the green and the blue the same way from `m` and `y`.
@@ -230,6 +235,10 @@ pub struct Picture { width: i32, height: i32, rgba: u8[] }
 
 // The most pixels of a picture.
 pub const MAX_PIXELS: i32 = 16777216;
+
+// A rectangle of the picture of a page. `left` and `top` are the place of
+// its top left pixel in the whole picture.
+pub struct Section { left: i32, top: i32, width: i32, height: i32 }
 
 // A colour with three levels from 0 to 255. A paint with a colour whose
 // `none` is true changes no pixel.
@@ -6667,6 +6676,8 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
 
 The *view* of a page is the size of the picture, and the transform from the units of the page to its pixels. The y of a page goes up, and the rows of a picture go down. A rotation of the page turns the picture to the right by that angle.
 
+A *section* is a rectangle of the picture of a page. A reader that shows a page at a large scale asks for the section on its screen. The view of a section is the view of the page, moved by the corner of the section. Each paint asks `std/vector` for the pixels of the section only.
+
 An annotation with an appearance paints after the content of the page. The appearance is a form. A matrix moves its box, after the matrix of the form, to the rectangle of the annotation.
 
 ```fern
@@ -6699,9 +6710,9 @@ function turned(b: read.Box, s: f64, turn: i32): vector.Matrix {
   return vector.Matrix { a: s, b: 0.0, c: 0.0, d: 0.0 - s, e: 0.0 - left * s, f: top * s };
 }
 
-// The view of the page `p` at the scale `scale`, or `None` for a picture
-// that the module cannot make. `scale` is for one point, and the matrix
-// is for one unit of the page.
+// The view of the whole page `p` at the scale `scale`, or `None` when a
+// side of the picture is not from 1 to `MAX_PIXELS` pixels. `scale` is
+// for one point, and the matrix is for one unit of the page.
 function view_of(p: read.Page, scale: f64): Option[View] {
   let s = scale * p.unit;
   if (!(s > 0.0) || !s.is_finite()) {
@@ -6711,16 +6722,21 @@ function view_of(p: read.Page, scale: f64): Option[View] {
   let across = (p.crop.right - p.crop.left).abs() * s;
   let up = (p.crop.top - p.crop.bottom).abs() * s;
   let (w, h) = if (turn % 2 == 1) { (pixels_of(up), pixels_of(across)) } else { (pixels_of(across), pixels_of(up)) };
-  if (w == 0 || h == 0 || w as i64 * (h as i64) > MAX_PIXELS as i64) {
+  if (w == 0 || h == 0) {
     return None;
   }
   return Some(View { matrix: turned(p.crop, s, turn), width: w, height: h });
 }
 
+// Whether a picture can have `w` by `h` pixels.
+function fits(w: i32, h: i32): bool {
+  return w > 0 && h > 0 && w as i64 * (h as i64) <= MAX_PIXELS as i64;
+}
+
 // The matrix that takes a point of the page `p`, in the units of the
-// page, to its place in the picture that `page` gives at the scale
+// page, to its place in the whole picture of the page at the scale
 // `scale`. The place is in pixels from the top left corner of the
-// picture. It is `None` for a picture that the module cannot make.
+// picture. It is `None` when `extent_of` is `None`.
 pub function page_matrix(p: read.Page, scale: f64): Option[vector.Matrix] {
   let Some(view) = view_of(p, scale) else {
     return None;
@@ -6732,6 +6748,20 @@ pub function page_matrix(p: read.Page, scale: f64): Option[vector.Matrix] {
 // `p` at the scale `scale`. It is `None` for a picture that the module
 // cannot make.
 pub function size_of(p: read.Page, scale: f64): Option[(i32, i32)] {
+  let Some(view) = view_of(p, scale) else {
+    return None;
+  };
+  if (!fits(view.width, view.height)) {
+    return None;
+  }
+  return Some((view.width, view.height));
+}
+
+// The width and the height of the whole picture of the page `p` at the
+// scale `scale`. `section` gives a rectangle of that picture, also when the
+// picture has more pixels than `page` can make. It is `None` when a side
+// is not from 1 to `MAX_PIXELS` pixels.
+pub function extent_of(p: read.Page, scale: f64): Option[(i32, i32)] {
   let Some(view) = view_of(p, scale) else {
     return None;
   };
@@ -6872,16 +6902,51 @@ pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, r
 // As `page`, with the fonts `known` that the module read before. Also the
 // fonts after the page.
 pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
-  let content = d.contents(p)?;
   let Some(view) = view_of(p, scale) else {
-    return Err(read.ReadError { offset: 0, reason: "the picture of the page has no size that the module can make", password: false });
+    return Err(no_size());
   };
-  let (scope, cost) = scope_of(d, p.resources, view.matrix);
+  if (!fits(view.width, view.height)) {
+    return Err(no_size());
+  }
+  return page_through(d, p, view.matrix, view.width, view.height, known);
+}
+
+// The rectangle `at` of the picture of the page `p` of `d` at the scale
+// `scale`. `extent_of` gives the size of the whole picture.
+pub function section(d: read.Document, p: read.Page, scale: f64, at: Section): Result[Picture, read.ReadError] {
+  let (picture, _) = section_with(d, p, scale, at, fonts())?;
+  return Ok(picture);
+}
+
+// As `section`, with the fonts `known` that the module read before. Also
+// the fonts after the section.
+pub function section_with(d: read.Document, p: read.Page, scale: f64, at: Section, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
+  let Some(view) = view_of(p, scale) else {
+    return Err(no_size());
+  };
+  let inside = at.left >= 0 && at.top >= 0 && at.left as i64 + at.width as i64 <= view.width as i64 && at.top as i64 + at.height as i64 <= view.height as i64;
+  if (!fits(at.width, at.height) || !inside) {
+    return Err(read.ReadError { offset: 0, reason: "the section is not a rectangle of the picture that the module can make", password: false });
+  }
+  let whole = at.left == 0 && at.top == 0;
+  let moved = if (whole) { view.matrix } else { view.matrix.then(vector.translation(0.0 - at.left as f64, 0.0 - at.top as f64)) };
+  return page_through(d, p, moved, at.width, at.height, known);
+}
+
+function no_size(): read.ReadError {
+  return read.ReadError { offset: 0, reason: "the picture of the page has no size that the module can make", password: false };
+}
+
+// The picture of `w` by `h` pixels of the page `p` of `d` through the
+// view `view`, and the fonts after it.
+function page_through(d: read.Document, p: read.Page, view: vector.Matrix, w: i32, h: i32, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
+  let content = d.contents(p)?;
+  let (scope, cost) = scope_of(d, p.resources, view);
   let start = Run {
-    out: paper(view.width, view.height),
-    w: view.width,
-    h: view.height,
-    g: first_state(view.matrix),
+    out: paper(w, h),
+    w: w,
+    h: h,
+    g: first_state(view),
     saved: [],
     depth: 0,
     floor: 0,
@@ -6896,9 +6961,9 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fo
     layers: d.layers(),
     layer: no_layer(),
   };
-  let done = interpreted(d, start, content).annotated(d, p, view.matrix);
+  let done = interpreted(d, start, content).annotated(d, p, view);
   let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget: _, text: _, line: _, letters: _, known: fonts, layers: _, layer: _ } = done;
-  return Ok((Picture { width: view.width, height: view.height, rgba: opaque(out) }, fonts));
+  return Ok((Picture { width: w, height: h, rgba: opaque(out) }, fonts));
 }
 ```
 
