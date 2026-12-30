@@ -1,0 +1,44 @@
+import "core/map";
+import "std/option";
+
+struct Box[T] { v: T }
+
+function same[T](x: T): T {
+  return x;
+}
+
+function reads(): () {
+  let a: Option[u8] = Map { 1: 250 }.get(1);
+  let b: u8 = Map { 1: 2 }.get(3).unwrap_or(7);
+  let c: u8[] = Map { 1: 2 }.values();
+  let d: i64[] = Map { 5000000000: 2 }.keys();
+  let e: i64 = Map { 1: 5000000000 }.get_or(1, 4);
+  let f: Option[f32] = Map { 1: 2.5 }.get(1);
+  print(a.unwrap_or(0).to_string() + " " + b.to_string() + " " + c[0].to_string());
+  print(d[0].to_string() + " " + e.to_string() + " " + f.unwrap_or(0.0).to_string());
+}
+
+function parts(): () {
+  let a: u8 = Map { 1: (2, 3) }.get(1).unwrap_or((0, 0)).0;
+  let b: u8 = Map { 1: Box { v: 3 } }.values()[0].v;
+  let c: Option[u8] = Map { 1: same(4) }.get(1);
+  let d: Option[u8] = Map { 1: 2 }.insert(2, 5).get(2);
+  print(a.to_string() + " " + b.to_string());
+  print(c.unwrap_or(0).to_string() + " " + d.unwrap_or(0).to_string());
+}
+
+function arguments(): () {
+  let a: Map[i32, u8] = same(Map { 1: 250, 2: 7 });
+  let b: Map[string, (u8, i64)] = same(Map { "k": (2, 5000000000) });
+  let c: Map[i32, u8] = Map { 1: same(3) };
+  let d = Map { 1: 2 }.get(1);
+  print(a.get(1).unwrap_or(0).to_string() + " " + b.get("k").unwrap_or((0, 0)).1.to_string());
+  print(c.get(1).unwrap_or(0).to_string() + " " + d.unwrap_or(0).to_string());
+}
+
+function main(): i32 {
+  reads();
+  parts();
+  arguments();
+  return 0;
+}
