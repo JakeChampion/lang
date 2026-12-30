@@ -19,7 +19,7 @@ var (
 		`(?s)function reserved_struct_tparams\(name: string\): string\[\] \{(.*?)\n\}`)
 	selfHostReservedEnumTParamsRE = regexp.MustCompile(
 		`(?s)function reserved_enum_tparams\(name: string\): string\[\] \{(.*?)\n\}`)
-	fernTParamsArmRE = regexp.MustCompile(`if \(name == "(\w+)"\) \{\s*return \[(.*?)\];\s*\}`)
+	fernTParamsArmRE = regexp.MustCompile(`if name == "(\w+)" \{\s*return \[(.*?)\];\s*\}`)
 )
 
 func selfHostReservedNamesSource(t *testing.T) string {

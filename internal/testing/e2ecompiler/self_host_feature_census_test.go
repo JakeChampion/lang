@@ -195,7 +195,7 @@ var censusRows = []censusRow{
 
 	{"wildcard match arms", `(^|[^A-Za-z0-9_])_\s*=>`, "=>"},
 	{"arrow tokens", `=>`, "=>"},
-	{"while loops", `\bwhile\s*\(`, "while"},
+	{"while loops", `\bwhile\b`, "while"},
 	{"as casts", `\bas\b`, "as"},
 	{"literal minus-one returns", `\breturn\b\s*(?:0\s*)?-\s*1\s*;`, "return"},
 	{"method decls", `\bfunction\s*\([^()]*\)\s*[A-Za-z_]`, "function"},
