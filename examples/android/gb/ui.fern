@@ -39,6 +39,9 @@ pub const CHEATS: i32 = 9;
 
 pub const CODE: i32 = 10;
 
+// The game of two persons on two phones.
+pub const LINK: i32 = 11;
+
 // The page `page` has the keyboard.
 pub function writes(page: i32): bool {
   return page == FIND || page == CODE;
@@ -540,6 +543,12 @@ function cheat_list(f: draw.Frame, v: View): () {
   look.outlined(f, small_button(f.width, f.height), "ADD A CHEAT", look.muted());
 }
 
+// The page of the game of two persons.
+function link(f: draw.Frame, v: View): () {
+  list(f, v, "2 PLAYERS");
+  look.pill(f, main_button(f.width, f.height), "BACK", look.ink(), look.bg());
+}
+
 // The page of the settings: a row for each one.
 function settings(f: draw.Frame, v: View): () {
   list(f, v, "SETTINGS");
@@ -763,6 +772,9 @@ function drawn(f: draw.Frame, v: View): () {
     },
     CHEATS => {
       cheat_list(f, v);
+    },
+    LINK => {
+      link(f, v);
     },
     SAVES => {
       slot_page(f, v, "SAVE");

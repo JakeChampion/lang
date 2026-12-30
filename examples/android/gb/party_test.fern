@@ -1,0 +1,304 @@
+// The game of two persons, on the host. Two apps with fake devices run side by
+// side, and what one gives to the network goes to the other. The last case
+// uses the real network of the host.
+import "std/android";
+import "std/android/download";
+import "std/android/draw";
+import "std/clock";
+import "std/test";
+import "./console";
+import "./control";
+import "./party";
+import "./testrom";
+import "./ui";
+import "./wire";
+
+const W: i32 = 180;
+
+const H: i32 = 400;
+
+const FRAME_NS: i64 = 16666667;
+
+function frame(): draw.Frame {
+  unsafe {
+    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: __alloc(W * H * 4), width: W, height: H, stride: W };
+  }
+}
+
+// `now` is the time, and `roms` the ROMs of the files of the phone.
+struct Log { now: Cell[i64], roms: (string, u8[])[] }
+
+function file(l: Log, path: string): u8[] {
+  for (name, bytes) in l.roms {
+    if (path == "/data/" + name + ".gb") {
+      return bytes;
+    }
+  }
+  return [];
+}
+
+function fake(l: Log, name: string): control.Device {
+  let f = frame();
+  return control.Device {
+    read: (path: string): string => if (path == "/data/library") { names(l) } else { "" },
+    write: (path: string, t: string): () => {},
+    read_bytes: (path: string): u8[] => file(l, path),
+    write_bytes: (path: string, bytes: u8[]): () => {},
+    remove: (path: string): () => {},
+    size: (window: usize): (i32, i32) => (W, H),
+    lock: (window: usize): draw.Frame => f,
+    post: (g: draw.Frame): () => {},
+    immersive: (on: bool): () => {},
+    keep_screen_on: (on: bool): () => {},
+    finish: (): () => {},
+    request_frame: (): () => {},
+    rate: (): i32 => 48000,
+    sound: (frames: i32[]): () => {},
+    quiet: (): () => {},
+    touches: (action: i32): f32[] => [],
+    tap: (): () => {},
+    paste: (): string => "",
+    turn: (which: i32): () => {},
+    axes: (): f32[] => [],
+    pick: (): () => {},
+    create: (title: string): () => {},
+    wall: (): i64 => 1000i64,
+    zone: (): i32 => 0,
+    waiting: (): i32 => 2880,
+    now: (): i64 => l.now.get(),
+    fetch: (url: string, title: string, text: string): i64 => -1i64,
+    progress: (id: i64): download.Progress => download.Progress { status: download.PENDING, done: 0i64, total: -1i64 },
+    fetched: (title: string): u8[] => [],
+    forget: (id: i64): () => {},
+    phone: (): string => name,
+  };
+}
+
+function names(l: Log): string {
+  let out = "";
+  for (name, _) in l.roms {
+    out += name + "\n";
+  }
+  return out;
+}
+
+function at(own s: control.App, e: android.Event): control.App {
+  return control.step(s, e);
+}
+
+function tap(own s: control.App, x: i32, y: i32): control.App {
+  return at(at(s, android.Touch(0, x as f32, y as f32)), android.Touch(1, x as f32, y as f32));
+}
+
+function tap_row(own s: control.App, k: i32): control.App {
+  let r = ui.row_rect(W, H, s.top, s.scroll, k);
+  return tap(s, r.x + r.w / 2, r.y + r.h / 2);
+}
+
+// The app of the phone `name` with its first game on the page of the game of
+// two persons.
+function phone(l: Log, name: string): control.App {
+  let s = at(control.new(fake(l, name), "/data"), android.Start);
+  s = at(s, android.WindowCreated(android.Window { ptr: 1 as usize }));
+  s = at(tap_row(s, 1), android.Vsync(1i64));
+  s = at(at(s, android.Key(4, 0)), android.Key(4, 1));
+  return tap_row(s, 2);
+}
+
+// Two phones and the stream between them. `late` is the time of a message on
+// the way, in frames.
+struct Two { a: control.App, b: control.App, up: bool, to_a: party.Mail[], to_b: party.Mail[], late: i32, frame: i32 }
+
+function two(l: Log, m: Log, late: i32): Two {
+  return Two { a: phone(l, "ALFA"), b: phone(m, "BRAVO"), up: false, to_a: [], to_b: [], late: late, frame: 0 };
+}
+
+// The orders `o` of one phone for the other phone, which gave the orders
+// `mine`.
+function mail(o: party.Orders, mine: party.Orders, up: bool): party.Mail {
+  let said: party.Said[] = [];
+  for s in o.said {
+    said = said.append(party.Said { address: "10.0.0.1", bytes: s.bytes });
+  }
+  return party.Mail { said: said, up: up && !o.hang && !mine.hang, lost: up && o.hang, frames: o.frames };
+}
+
+// The two phones after `n` frames of the display.
+function run(own t: Two, l: Log, n: i32): Two {
+  let a = t.a;
+  let b = t.b;
+  let to_a = t.to_a;
+  let to_b = t.to_b;
+  let up = t.up;
+  for k in 0..n {
+    let at_frame = t.frame + k + 2;
+    l.now.set(l.now.get() + FRAME_NS);
+    if (to_a.len() > t.late) {
+      a = control.App { ...a, mail: to_a[0] };
+      b = control.App { ...b, mail: to_b[0] };
+      to_a = to_a.drop(1);
+      to_b = to_b.drop(1);
+    }
+    a = at(a, android.Vsync(at_frame as i64 * FRAME_NS));
+    b = at(b, android.Vsync(at_frame as i64 * FRAME_NS));
+    let from_a = a.party.orders;
+    let from_b = b.party.orders;
+    up = up || from_a.call.len() + from_b.call.len() > 0;
+    to_a = to_a.append(mail(from_b, from_a, up));
+    to_b = to_b.append(mail(from_a, from_b, up));
+    up = up && !(from_a.hang || from_b.hang);
+    a = control.posted(a);
+    b = control.posted(b);
+  }
+  return Two { a: a, b: b, up: up, to_a: to_a, to_b: to_b, late: t.late, frame: t.frame + n };
+}
+
+// The phone ALFA chooses the other phone, and both persons say yes.
+function together(own t: Two, l: Log): (Two, string) {
+  let u = run(t, l, 60);
+  let got = u.a.party.peers.len().to_string() + " " + ui_rows(u.a) + "|" + ui_rows(u.b) + " ";
+  u = Two { ...u, a: tap_row(u.a, 0) };
+  u = run(u, l, 90);
+  got += (u.a.party.code == u.b.party.code && u.a.party.code.len() == 6).to_string() + " ";
+  u = Two { ...u, a: tap_row(u.a, 0) };
+  u = run(u, l, 20);
+  got += u.b.party.phase.to_string() + " ";
+  u = Two { ...u, b: tap_row(u.b, 0) };
+  return (run(u, l, 120), got);
+}
+
+function ui_rows(s: control.App): string {
+  return if (s.party.peers.len() > 0) { s.party.peers[0].name } else { "" };
+}
+
+// A program that waits for its button A, sends the byte `byte` with the clock
+// `control`, and keeps the byte that comes at C000.
+function talks(byte: i32, control: i32): u8[] {
+  let wait = [0x3E, 0x10, 0xE0, 0x00, 0xF0, 0x00, 0xCB, 0x47, 0x20, 0xFA];
+  let send = [0x3E, byte, 0xE0, 0x01, 0x3E, control, 0xE0, 0x02, 0xF0, 0x02, 0xCB, 0x7F, 0x20, 0xFA, 0xF0, 0x01, 0xEA, 0x00, 0xC0, 0x18, 0xFE];
+  return testrom.cartridge(0, 0, 2, testrom.joined([wait, send]));
+}
+
+function kept(o: Option[console.Console]): string {
+  if let Some(m) = o {
+    return console.peek(m, 0xC000).to_string() + " ";
+  }
+  return "- ";
+}
+
+const A: i32 = 96;
+
+// Two consoles with a cable: a program sends a byte to the program of the
+// other phone. Each phone runs both, and MENU goes to the page of the game.
+// The person of ALFA ends the game, and each console goes on alone.
+function test_cable(): test.TestOutcome {
+  let one = talks(0x42, 0x81);
+  let two_rom = talks(0x17, 0x80);
+  let l = Log { now: cell_new(1i64), roms: [("ONE", one), ("TWO", two_rom)] };
+  let m = Log { now: l.now, roms: [("TWO", two_rom), ("ONE", one)] };
+  let (t, got) = together(two(l, m, 1), l);
+  got += t.a.page.to_string() + t.b.page.to_string() + " ";
+  t = Two { ...t, b: at(t.b, android.Key(A, 0)) };
+  t = run(t, l, 30);
+  t = Two { ...t, a: at(t.a, android.Key(A, 0)) };
+  t = run(t, l, 150);
+  got += kept(t.a.machine) + kept(t.a.other) + kept(t.b.machine) + kept(t.b.other) + t.a.party.phase.to_string() + t.b.party.phase.to_string() + " ";
+  let a = at(at(t.a, android.Key(4, 0)), android.Key(4, 1));
+  got += a.page.to_string() + " ";
+  t = run(Two { ...t, a: tap_row(a, 1) }, l, 10);
+  got += t.a.joined.to_string() + " " + t.b.joined.to_string() + " " + t.b.page.to_string() + " " + t.b.party.why + " " + kept(t.b.machine);
+  return test.assert_eq(got, "1 BRAVO: TWO|ALFA: ONE true 4 11 23 66 66 23 88 11 false false 11 THE OTHER PHONE LEFT THE GAME 66 ");
+}
+
+// A game that is not on both phones does not start.
+function test_missing(): test.TestOutcome {
+  let l = Log { now: cell_new(1i64), roms: [("ONE", talks(0x42, 0x81))] };
+  let m = Log { now: l.now, roms: [("TWO", talks(0x17, 0x80))] };
+  let (t, got) = together(two(l, m, 0), l);
+  return test.assert_contains(t.a.party.why + "|" + t.b.party.why, "THIS PHONE NEEDS THE GAME ");
+}
+
+// A program of a NES cartridge that keeps the buttons A of the two pads at
+// 0010 and 0011.
+function pads(): u8[] {
+  return testrom.nes(0, 0, 8, "A9 01 8D 16 40 A9 00 8D 16 40 AD 16 40 29 01 85 10 AD 17 40 29 01 85 11 4C 00 E0", "40");
+}
+
+// Two persons use the console of the phone that leads. The other phone has its
+// own console back after the game.
+function test_pads(): test.TestOutcome {
+  let l = Log { now: cell_new(1i64), roms: [("GAME", pads())] };
+  let m = Log { now: l.now, roms: [("SAME", pads())] };
+  let (t, got) = together(two(l, m, 2), l);
+  let got_two = (t.a.aside.is_some() != t.b.aside.is_some()).to_string() + " ";
+  t = Two { ...t, a: at(t.a, android.Key(A, 0)) };
+  t = run(t, l, 60);
+  got_two += (sum(t.a, 0x10) + sum(t.a, 0x11)).to_string() + (sum(t.b, 0x10) + sum(t.b, 0x11)).to_string() + sum(t.a, if (t.a.party.leads) { 0x10 } else { 0x11 }).to_string() + " ";
+  t = Two { ...t, b: at(t.b, android.Key(A, 0)) };
+  t = run(t, l, 60);
+  got_two += (sum(t.a, 0x10) + sum(t.a, 0x11)).to_string() + (sum(t.b, 0x10) + sum(t.b, 0x11)).to_string() + " ";
+  t = run(Two { ...t, b: at(t.b, android.Stop) }, l, 10);
+  return test.assert_eq(got_two + t.a.party.why + " " + t.b.aside.is_some().to_string(), "true 111 22 THE OTHER PHONE LEFT THE GAME false");
+}
+
+function sum(s: control.App, at_byte: i32): i32 {
+  if let Some(m) = s.machine {
+    return console.peek(m, at_byte);
+  }
+  return -1;
+}
+
+// The network with one step: what it gave, and then it does the orders `o`.
+function moved(own n: wire.Net, o: party.Orders): (wire.Net, party.Mail) {
+  let (m, mail) = wire.took(n);
+  return (wire.gave(m, o), mail);
+}
+
+function lengths(frames: u8[][]): string {
+  let out = "";
+  for f in frames {
+    out += f.len().to_string() + " ";
+  }
+  return out;
+}
+
+// Two networks of the host: a datagram, a call, messages and the end.
+function test_wire(): test.TestOutcome {
+  let a = wire.opened(wire.new(47131, 47132), true);
+  let b = wire.opened(wire.new(47132, 47131), true);
+  let none = party.off().orders;
+  let large: u8[] = [];
+  for k in 0..1500 {
+    large = large.append((k & 255) as u8);
+  }
+  let first = [party.Orders { ...none, said: [party.Said { address: "127.0.0.1", bytes: [7u8, 8u8] }] }, party.Orders { ...none, call: "127.0.0.1" }, party.Orders { ...none, frames: [large, large, [1u8]] }, party.Orders { ...none, frames: [[9u8]], hang: true }];
+  let said = "";
+  let at_a = "";
+  let at_b = "";
+  let end = "";
+  for k in 0..200 {
+    let (c, from_b) = moved(a, if (k % 50 == 0) { first[k / 50] } else { none });
+    let (d, from_a) = moved(b, if (k == 100) { party.Orders { ...none, frames: [[2u8, 3u8]] } } else { none });
+    a = c;
+    b = d;
+    for s in from_a.said {
+      said += s.address + " " + s.bytes.len().to_string();
+    }
+    at_a += lengths(from_b.frames);
+    at_b += lengths(from_a.frames);
+    end = from_a.up.to_string() + " " + from_a.lost.to_string();
+    clock.sleep_millis(1i64);
+  }
+  a = wire.opened(a, false);
+  b = wire.opened(b, false);
+  return test.assert_eq(said + "|" + at_a + "|" + at_b + "|" + end, "127.0.0.1 2|2 |1500 1500 1 1 |true true");
+}
+
+function main(): i32 {
+  let r = test.new("fern gb, two persons");
+  r = r.it("two consoles with a cable", test_cable);
+  r = r.it("a game that one phone does not have", test_missing);
+  r = r.it("two pads of one console", test_pads);
+  r = r.it("the network", test_wire);
+  return r.finish();
+}

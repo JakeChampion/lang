@@ -1,5 +1,6 @@
 // The registers of the console of the Game Boy Advance machine.
 import "./audio";
+import "./cable";
 import "./copies";
 import "./devices";
 import "./state";
@@ -10,6 +11,8 @@ import "./waits";
 const KEYINPUT: i32 = 0x130;
 
 const IF: i32 = 0x202;
+
+const SIOCNT: i32 = 0x128;
 
 const HALTCNT: i32 = 0x300;
 
@@ -56,6 +59,8 @@ function copy_write(g: state.Gba, a: i32, v: i32): () {
 function system_write(g: state.Gba, a: i32, v: i32): () {
   if (a == IF) {
     state.set_io(g, a, state.io(g, a) & ~v);
+  } else if (a == SIOCNT) {
+    cable.control(g, v);
   } else if (a == HALTCNT) {
     state.set_byte(g, state.IO + a, v);
     state.set(g, state.HALTED, 1);
