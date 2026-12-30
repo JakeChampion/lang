@@ -1,0 +1,212 @@
+// The parts of the block of the NES machine: the words of its state, and
+// then the offsets of its memories. block.fern reads and writes them.
+
+// The cycles of the clock of the processor in one second, for a console
+// of 60 pictures a second and for one of 50.
+pub const CLOCK: i32 = 1789773;
+
+pub const CLOCK_50: i32 = 1662607;
+
+// The registers of the processor.
+pub const A: i32 = 0;
+
+pub const X: i32 = 1;
+
+pub const Y: i32 = 2;
+
+pub const S: i32 = 3;
+
+pub const PC: i32 = 4;
+
+pub const P: i32 = 5;
+
+// The cycles of the processor from the start.
+pub const CYCLES: i32 = 6;
+
+// 1 when the processor must take the interrupt that it cannot refuse.
+pub const NMI: i32 = 7;
+
+// The parts that ask for an interrupt: FRAME_IRQ, DMC_IRQ and CART_IRQ.
+pub const IRQ: i32 = 8;
+
+pub const FRAME_IRQ: i32 = 1;
+
+pub const DMC_IRQ: i32 = 2;
+
+pub const CART_IRQ: i32 = 4;
+
+// The interrupt that the processor saw before the last cycle of the
+// instruction: 0, 1 for IRQ or 2 for NMI.
+pub const SEEN: i32 = 9;
+
+// The last byte on the bus of the processor.
+pub const BUS: i32 = 10;
+
+// 1 after an instruction that stops the processor.
+pub const JAMMED: i32 = 11;
+
+// The buttons that are down, the bits that the program did not read yet,
+// and the bit that holds them.
+pub const KEYS: i32 = 12;
+
+pub const SHIFT: i32 = 13;
+
+pub const STROBE: i32 = 14;
+
+pub const SIZE: i32 = 15;
+
+pub const FORM: i32 = 16;
+
+// 1 for a console of 50 pictures a second.
+pub const SLOW: i32 = 17;
+
+// The words of the display. LAG is the dots that it is behind the
+// processor, and UNTIL the dots that it can be behind.
+pub const LAG: i32 = 20;
+
+pub const UNTIL: i32 = 21;
+
+pub const LINE: i32 = 22;
+
+pub const DOT: i32 = 23;
+
+pub const FRAMES: i32 = 24;
+
+pub const CTRL: i32 = 25;
+
+pub const MASK: i32 = 26;
+
+pub const STATUS: i32 = 27;
+
+pub const OAM_AT: i32 = 28;
+
+// The address that the display reads, the address that it copies from,
+// the fine scroll and the write that comes next.
+pub const V: i32 = 29;
+
+pub const T: i32 = 30;
+
+pub const FINE: i32 = 31;
+
+pub const SECOND: i32 = 32;
+
+pub const BUFFER: i32 = 33;
+
+// The last byte on the bus of the display.
+pub const LATCH: i32 = 34;
+
+// 1 when a read of the status hides the start of the time between two
+// pictures.
+pub const HIDDEN: i32 = 35;
+
+// The dot at which the display finds a ninth object on the line, or 0.
+pub const OVER_AT: i32 = 36;
+
+// The count of the objects of the next line. FOUND holds their numbers.
+pub const OBJECTS: i32 = 37;
+
+// The fifths of a dot that wait on the console of 50 pictures a second.
+pub const PART: i32 = 38;
+
+pub const FOUND: i32 = 40;
+
+// The words of the sound. apu.fern names the words from 64 to 159.
+pub const APU: i32 = 64;
+
+// The words of the cartridge. The offsets of the 4 banks of 8 KB of the
+// program from 8000 and of the bank at 6000, and the bits that let the
+// program read and write the bank at 6000.
+pub const PRG: i32 = 160;
+
+pub const PRG6: i32 = 164;
+
+pub const PRG6_USE: i32 = 165;
+
+// The offsets of the 8 banks of 1 KB of the tiles, of the 4 tables of the
+// names, and of the 8 banks of the tiles of the background when a chip
+// has two sets.
+pub const CHR: i32 = 168;
+
+pub const NAMES: i32 = 176;
+
+pub const CHR_B: i32 = 180;
+
+// 1 while the background uses the second set.
+pub const SPLIT_CHR: i32 = 188;
+
+pub const MAPPER: i32 = 189;
+
+pub const VARIANT: i32 = 190;
+
+// The offset and the bytes of the program and of the tiles, and 1 when
+// the tiles are in memory that the program can write.
+pub const PRG_BYTES: i32 = 191;
+
+pub const CHR_AT: i32 = 192;
+
+pub const CHR_BYTES: i32 = 193;
+
+pub const CHR_WRITES: i32 = 194;
+
+pub const RAM_DIRTY: i32 = 195;
+
+// The level of the line A12 of the bus of the display.
+pub const A12: i32 = 196;
+
+// 1 when the chip of the cartridge counts the cycles of the processor.
+pub const COUNTS: i32 = 197;
+
+// 1 when each tile has its own palette and its own bank.
+pub const EXTENDED: i32 = 198;
+
+// The family of the chip of the cartridge. cart.fern names them.
+pub const FAMILY: i32 = 199;
+
+// The registers of the chip of the cartridge. banks.fern names them.
+pub const CHIP: i32 = 200;
+
+// The byte offsets of the parts of the block. COLORS has a colour of 15
+// bits for each of the 64 colours of the display with each of its 8 tints.
+pub const COLORS: i32 = 0x0400;
+
+pub const OAM: i32 = 0x0800;
+
+pub const PALETTE: i32 = 0x0900;
+
+// The row of the objects and the row of the background of a line.
+pub const FRONT_ROW: i32 = 0x0A00;
+
+pub const BACK_ROW: i32 = 0x0B00;
+
+pub const RAM: i32 = 0x1000;
+
+pub const NAME_RAM: i32 = 0x1800;
+
+// The memory of 1 KB in the chip MMC5, and a table with one name.
+pub const CHIP_RAM: i32 = 0x2800;
+
+pub const FILL: i32 = 0x2C00;
+
+pub const CHR_RAM: i32 = 0x3000;
+
+pub const CHR_RAM_BYTES: i32 = 0x8000;
+
+// The memory of the cartridge, 64 KB at most.
+pub const SAVE: i32 = 0xB000;
+
+pub const SAVE_BYTES: i32 = 0x10000;
+
+// The picture that the display draws now, and the last whole picture, with
+// 2 bytes a pixel.
+pub const BACK: i32 = 0x1B000;
+
+pub const FRONT: i32 = 0x39000;
+
+pub const SOUND: i32 = 0x57000;
+
+pub const ROM: i32 = 0x5F000;
+
+// The width and the height of the display.
+pub const LCD_W: i32 = 256;
+
+pub const LCD_H: i32 = 240;
