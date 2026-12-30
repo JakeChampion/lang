@@ -18,6 +18,11 @@ function empty(): Value {
   return Value { data: Aggregate, error: "", definite: false, size: 1, code: "" };
 }
 
+// A variant with no payload, which no operator takes.
+pub function variant(): Value {
+  return empty();
+}
+
 function fail(message: string): Value {
   return Value { ...empty(), error: message };
 }

@@ -1456,12 +1456,12 @@ pub function erased_passthrough_safe(fn: ast.FuncDecl): bool {
   if (fn.receiver_type.len() != 0) {
     return false;
   }
-  if (!parser.looks_type_var(fn.ret_type)) {
+  if (!typeref.looks_type_var(fn.ret_type)) {
     return false;
   }
   let enames: string[] = [];
   for i in 0..fn.params.len() {
-    if (parser.looks_type_var(fn.params[i].type_name)) {
+    if (typeref.looks_type_var(fn.params[i].type_name)) {
       enames = enames.append(fn.params[i].name);
     }
   }

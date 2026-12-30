@@ -8,9 +8,10 @@ func TestSelfHostPollIRX86_64(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	interpBin := buildLangBinForInterp(t)
 
-	main := `function main(): i32 {
+	main := `import "std/poll";
+function main(): i32 {
     let fds: i32[] = [];
-    return poll(fds, 0);
+    return poll.wait(fds, 0);
 }`
 	src := []byte(main + "\n")
 	want := interpExit(t, interpBin, string(src))

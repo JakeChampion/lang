@@ -1,0 +1,20 @@
+// A type does not start with `{`, so the arrow in front of the body is the
+// arrow of the lambda, and the result of the annotation is `()` or a tuple.
+function run(f: (i32) => (), n: i32): () {
+  f(n);
+}
+
+function main(): i32 {
+  let seen: i32 = 0;
+  let pick: () => (i32) => () = (): (i32) => () => {
+    return (n: i32): () => { seen += n; };
+  };
+  pick()(7);
+  let pair = (): (i32) => (i32, i32) => {
+    return (n: i32): (i32, i32) => { return (n, n + 1); };
+  };
+  let (a, b) = pair()(3);
+  run((n: i32): () => { seen += n; }, a + b);
+  print(seen.to_string());
+  return 0;
+}

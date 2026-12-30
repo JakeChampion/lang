@@ -1,0 +1,1 @@
+main.fern:3:1: error[E093]: const X: "B" is a variant, and a const that holds a variant must declare its type

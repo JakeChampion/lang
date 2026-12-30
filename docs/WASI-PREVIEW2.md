@@ -209,7 +209,7 @@ Auto-injected struct shape:
   (`http.limits().body`, 1 MiB); a longer one is answered 413 before
   `handle` runs, as the socket server answers it.
 - `HttpResponse { status: number, body: string, headers: HeaderMap,
-  trailers: HeaderMap, background: Option[() => void] }` — `status` is
+  trailers: HeaderMap, background: Option[() => ()] }` — `status` is
   the i32 HTTP status code; `body` is written verbatim; `trailers` are
   not sent, the outgoing body being finished with none; `background`
   runs once the outgoing body is finished, before `handle` returns.

@@ -97,6 +97,7 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 	var deferred, folded []*ast.ConstDecl
 	var errs []error
 
+	variants := newUnitVariants(prog)
 	for _, cd := range foldOrder(prog.Consts) {
 		if earlier[cd.Name] {
 			errs = append(errs, &Error{Pos: cd.P, Path: cd.SourceModule, Msg: fmt.Sprintf("const %q redeclared", sourceName(cd)), ErrCode: "E006"})
@@ -106,7 +107,8 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 			errs = append(errs, rangeErrs...)
 			continue
 		}
-		if msg := constExprErr(cd.Value, earlier); msg != "" {
+		variants.name(&cd.Value, cd.Type, cd.SourceModule)
+		if msg := constExprErr(cd.Value, earlier, cd.Type != nil); msg != "" {
 			errs = append(errs, constError(cd, errors.New(msg)))
 			continue
 		}
@@ -245,31 +247,35 @@ func foldOrder(consts []*ast.ConstDecl) []*ast.ConstDecl {
 // deferred to the checker; that const's own diagnostic covers both.
 var errDeferredOperand = errors.New("reads a const that did not fold")
 
-const notConstant = "expression is not a constant (only literals, earlier consts, and arithmetic / comparison / logical operations on them are allowed)"
+const notConstant = "expression is not a constant (only literals, earlier consts, variants with no payload, and arithmetic / comparison / logical operations on them are allowed)"
 
 // constExprErr reports why e is outside the constant-expression grammar, or ""
 // when it is inside it. Whether it is well-typed is the checker's question.
-func constExprErr(e ast.Expr, earlier map[string]bool) string {
+// typed is whether the const declares its type, which a variant needs.
+func constExprErr(e ast.Expr, earlier map[string]bool, typed bool) string {
 	switch n := e.(type) {
 	case *ast.NumberLit, *ast.FloatLit, *ast.BoolLit, *ast.StringLit, *ast.CharLit:
 		return ""
 	case *ast.Ident:
-		if earlier[n.Name] {
+		if n.EnumName != "" && !typed {
+			return fmt.Sprintf("%q is a variant, and a const that holds a variant must declare its type", n.Name)
+		}
+		if n.EnumName != "" || n.VariantModule != "" || earlier[n.Name] {
 			return ""
 		}
 		return fmt.Sprintf("%q is not a constant (must reference an earlier `const` declaration)", n.Name)
 	case *ast.Unary:
-		return constExprErr(n.Operand, earlier)
+		return constExprErr(n.Operand, earlier, typed)
 	case *ast.ArrayLit:
-		return constElemsErr(n.Elems, earlier)
+		return constElemsErr(n.Elems, earlier, typed)
 	case *ast.TupleLit:
-		return constElemsErr(n.Elems, earlier)
+		return constElemsErr(n.Elems, earlier, typed)
 	case *ast.StructLit:
 		if n.Base != nil {
 			return notConstant
 		}
 		for _, f := range n.Fields {
-			if msg := constExprErr(f.Value, earlier); msg != "" {
+			if msg := constExprErr(f.Value, earlier, typed); msg != "" {
 				return msg
 			}
 		}
@@ -279,10 +285,10 @@ func constExprErr(e ast.Expr, earlier map[string]bool) string {
 		case "+|", "-|", "*|", "<<|", "+?", "-?", "*?", "/?", "%?", "<<?", ">>?":
 			return fmt.Sprintf("operator `%s` not allowed in integer constant expressions", n.Op)
 		}
-		if msg := constExprErr(n.Left, earlier); msg != "" {
+		if msg := constExprErr(n.Left, earlier, typed); msg != "" {
 			return msg
 		}
-		return constExprErr(n.Right, earlier)
+		return constExprErr(n.Right, earlier, typed)
 	case *ast.Call:
 		if isAssetCall(n) || isAssetsCall(n) {
 			return ""
@@ -291,9 +297,9 @@ func constExprErr(e ast.Expr, earlier map[string]bool) string {
 	return notConstant
 }
 
-func constElemsErr(elems []ast.Expr, earlier map[string]bool) string {
+func constElemsErr(elems []ast.Expr, earlier map[string]bool, typed bool) string {
 	for _, el := range elems {
-		if msg := constExprErr(el, earlier); msg != "" {
+		if msg := constExprErr(el, earlier, typed); msg != "" {
 			return msg
 		}
 	}
@@ -380,7 +386,7 @@ func evalConstTyped(e ast.Expr, want ast.Type, values map[string]ast.Expr, asset
 			return resolveAsset(n, assets)
 		}
 	case *ast.Ident:
-		if v, ok := values[n.Name]; ok {
+		if v, ok := values[n.Name]; ok && n.EnumName == "" {
 			return cloneLit(v, n.P), nil
 		}
 	}
@@ -431,6 +437,9 @@ func evalConst(e ast.Expr, w intWidth, values map[string]ast.Expr, assets *embed
 		}
 		return resolveAsset(n, assets)
 	case *ast.Ident:
+		if n.EnumName != "" {
+			return n, nil
+		}
 		v, ok := values[n.Name]
 		if !ok {
 			return nil, errDeferredOperand
@@ -850,6 +859,16 @@ func walkIntLits(e ast.Expr, negated, typed bool, visit func(lit *ast.NumberLit,
 }
 
 func settleConstLit(want ast.Type, val ast.Expr) error {
+	// The checker types a variant where the const names it.
+	if id, ok := val.(*ast.Ident); ok && id.EnumName != "" {
+		switch w := want.(type) {
+		case ast.StructType:
+			id.TypeArgs = w.Args
+		case ast.EnumType:
+			id.TypeArgs = w.Args
+		}
+		return nil
+	}
 	switch w := want.(type) {
 	case ast.NumberType:
 		lit, ok := val.(*ast.NumberLit)
@@ -1192,6 +1211,10 @@ func cloneLit(src ast.Expr, pos ast.Position) ast.Expr {
 			fields[i].Value = cloneLit(f.Value, pos)
 		}
 		return &ast.StructLit{P: pos, TypeName: v.TypeName, Fields: fields, TypeArgs: v.TypeArgs}
+	case *ast.Ident:
+		clone := *v
+		clone.P = pos
+		return &clone
 	case *ast.NumberLit:
 		return &ast.NumberLit{P: pos, Value: v.Value, Raw: v.Raw, Width: v.Width, IsUnsigned: v.IsUnsigned, ExceedsI64: v.ExceedsI64}
 	case *ast.FloatLit:

@@ -1093,7 +1093,7 @@ pub function (x: View) local(): jni.Local {
 pub const VIEW_LAYOUT_DIRECTION_RTL: i32 = 1;
 
 // The class android.view.View and the IDs of its members.
-pub struct ViewClass { class: jni.GlobalClass, id_new: jni.MethodId, id_clear_focus: jni.MethodId, id_get_height: jni.MethodId, id_get_location_in_window: jni.MethodId, id_get_location_on_screen: jni.MethodId, id_get_parent: jni.MethodId, id_get_width: jni.MethodId, id_get_window_token: jni.MethodId, id_on_apply_window_insets: jni.MethodId, id_on_initialize_accessibility_node_info: jni.MethodId, id_perform_accessibility_action: jni.MethodId, id_request_apply_insets: jni.MethodId, id_request_focus: jni.MethodId, id_request_unbuffered_dispatch: Option[jni.MethodId], id_send_accessibility_event: jni.MethodId, id_set_accessibility_delegate: jni.MethodId, id_set_important_for_accessibility: jni.MethodId, id_set_on_apply_window_insets_listener: jni.MethodId, id_set_system_ui_visibility: jni.MethodId }
+pub struct ViewClass { class: jni.GlobalClass, id_new: jni.MethodId, id_clear_focus: jni.MethodId, id_get_height: jni.MethodId, id_get_location_in_window: jni.MethodId, id_get_location_on_screen: jni.MethodId, id_get_parent: jni.MethodId, id_get_width: jni.MethodId, id_get_window_token: jni.MethodId, id_on_apply_window_insets: jni.MethodId, id_on_initialize_accessibility_node_info: jni.MethodId, id_perform_accessibility_action: jni.MethodId, id_perform_haptic_feedback: jni.MethodId, id_request_apply_insets: jni.MethodId, id_request_focus: jni.MethodId, id_request_unbuffered_dispatch: Option[jni.MethodId], id_send_accessibility_event: jni.MethodId, id_set_accessibility_delegate: jni.MethodId, id_set_important_for_accessibility: jni.MethodId, id_set_on_apply_window_insets_listener: jni.MethodId, id_set_system_ui_visibility: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -1122,6 +1122,8 @@ pub function view_class(e: jni.Env): Result[ViewClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_perform_accessibility_action = jni.get_method_id(e, class, "performAccessibilityAction", "(ILandroid/os/Bundle;)Z");
   jni.check_lookup(e, held)?;
+  let id_perform_haptic_feedback = jni.get_method_id(e, class, "performHapticFeedback", "(I)Z");
+  jni.check_lookup(e, held)?;
   let id_request_apply_insets = jni.get_method_id(e, class, "requestApplyInsets", "()V");
   jni.check_lookup(e, held)?;
   let id_request_focus = jni.get_method_id(e, class, "requestFocus", "()Z");
@@ -1137,7 +1139,7 @@ pub function view_class(e: jni.Env): Result[ViewClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_set_system_ui_visibility = jni.get_method_id(e, class, "setSystemUiVisibility", "(I)V");
   jni.check_lookup(e, held)?;
-  return Ok(ViewClass { class: held, id_new: id_new, id_clear_focus: id_clear_focus, id_get_height: id_get_height, id_get_location_in_window: id_get_location_in_window, id_get_location_on_screen: id_get_location_on_screen, id_get_parent: id_get_parent, id_get_width: id_get_width, id_get_window_token: id_get_window_token, id_on_apply_window_insets: id_on_apply_window_insets, id_on_initialize_accessibility_node_info: id_on_initialize_accessibility_node_info, id_perform_accessibility_action: id_perform_accessibility_action, id_request_apply_insets: id_request_apply_insets, id_request_focus: id_request_focus, id_request_unbuffered_dispatch: id_request_unbuffered_dispatch, id_send_accessibility_event: id_send_accessibility_event, id_set_accessibility_delegate: id_set_accessibility_delegate, id_set_important_for_accessibility: id_set_important_for_accessibility, id_set_on_apply_window_insets_listener: id_set_on_apply_window_insets_listener, id_set_system_ui_visibility: id_set_system_ui_visibility });
+  return Ok(ViewClass { class: held, id_new: id_new, id_clear_focus: id_clear_focus, id_get_height: id_get_height, id_get_location_in_window: id_get_location_in_window, id_get_location_on_screen: id_get_location_on_screen, id_get_parent: id_get_parent, id_get_width: id_get_width, id_get_window_token: id_get_window_token, id_on_apply_window_insets: id_on_apply_window_insets, id_on_initialize_accessibility_node_info: id_on_initialize_accessibility_node_info, id_perform_accessibility_action: id_perform_accessibility_action, id_perform_haptic_feedback: id_perform_haptic_feedback, id_request_apply_insets: id_request_apply_insets, id_request_focus: id_request_focus, id_request_unbuffered_dispatch: id_request_unbuffered_dispatch, id_send_accessibility_event: id_send_accessibility_event, id_set_accessibility_delegate: id_set_accessibility_delegate, id_set_important_for_accessibility: id_set_important_for_accessibility, id_set_on_apply_window_insets_listener: id_set_on_apply_window_insets_listener, id_set_system_ui_visibility: id_set_system_ui_visibility });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1246,6 +1248,16 @@ pub function (c: ViewClass) perform_accessibility_action(e: jni.Env, self: View,
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_perform_accessibility_action, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// android.view.View.performHapticFeedback(I)Z
+pub function (c: ViewClass) perform_haptic_feedback(e: jni.Env, self: View, a0: i32): Result[bool, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = jni.invoke(e, 1, self.ref, c.id_perform_haptic_feedback, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);

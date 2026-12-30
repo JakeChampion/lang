@@ -17,9 +17,10 @@ var poolLoad = regexp.MustCompile(`\.K\d+\(%rip\)`)
 func TestSelfHostWrittenLiteralIsHeapX86_64(t *testing.T) {
 	boxedProbes(t)
 	cli := newStrictCLI(t)
-	const watch = "@noinline function watch(r: i32, events: i32[]): i32 { return reactor_wait(r, events, 0); }\n"
-	const relay = "@noinline function relay(r: i32, events: i32[]): i32 { return watch(r, events); }\n"
-	const forward = "@noinline function forward(r: i32, events: i32[]): i32 { return relay(r, events); }\n"
+	const imports = "import \"std/reactor\";\n"
+	const watch = "@noinline function watch(r: reactor.Reactor, events: i32[]): i32 { return r.wait(events, 0); }\n"
+	const relay = "@noinline function relay(r: reactor.Reactor, events: i32[]): i32 { return watch(r, events); }\n"
+	const forward = "@noinline function forward(r: reactor.Reactor, events: i32[]): i32 { return relay(r, events); }\n"
 	const peek = "@noinline function peek(events: i32[]): i32 { return events[0]; }\n"
 	const peekBytes = "@noinline function peek(buf: u8[]): i32 { return buf[0] as i32; }\n"
 	const box = "call __fern_arr_box"
@@ -28,11 +29,11 @@ func TestSelfHostWrittenLiteralIsHeapX86_64(t *testing.T) {
 		name, src, marker string
 		heap, pool        bool
 	}{
-		{"direct", "function main(): i32 { let r: i32 = reactor_new(); let e: i32[] = [0, 0, 0, 0]; return reactor_wait(r, e, 0) + e[0]; }", box, true, false},
-		{"through-a-call", watch + "function main(): i32 { let r: i32 = reactor_new(); let e: i32[] = [0, 0, 0, 0]; return watch(r, e) + e[0]; }", box, true, false},
-		{"through-two-calls", watch + relay + "function main(): i32 { let r: i32 = reactor_new(); let e: i32[] = [0, 0, 0, 0]; return relay(r, e) + e[0]; }", box, true, false},
-		{"caller-first-chain", forward + relay + watch + "function main(): i32 { let r: i32 = reactor_new(); let e: i32[] = [0, 0, 0, 0]; return forward(r, e) + e[0]; }", box, true, false},
-		{"leaf-first-chain", watch + relay + forward + "function main(): i32 { let r: i32 = reactor_new(); let e: i32[] = [0, 0, 0, 0]; return forward(r, e) + e[0]; }", box, true, false},
+		{"direct", imports + "function main(): i32 { let r = reactor.open(); let e: i32[] = [0, 0, 0, 0]; return r.wait(e, 0) + e[0]; }", box, true, false},
+		{"through-a-call", imports + watch + "function main(): i32 { let r = reactor.open(); let e: i32[] = [0, 0, 0, 0]; return watch(r, e) + e[0]; }", box, true, false},
+		{"through-two-calls", imports + watch + relay + "function main(): i32 { let r = reactor.open(); let e: i32[] = [0, 0, 0, 0]; return relay(r, e) + e[0]; }", box, true, false},
+		{"caller-first-chain", imports + forward + relay + watch + "function main(): i32 { let r = reactor.open(); let e: i32[] = [0, 0, 0, 0]; return forward(r, e) + e[0]; }", box, true, false},
+		{"leaf-first-chain", imports + watch + relay + forward + "function main(): i32 { let r = reactor.open(); let e: i32[] = [0, 0, 0, 0]; return forward(r, e) + e[0]; }", box, true, false},
 		{"ring-wait", "function main(): i32 { let e: i32[] = [0, 0, 0, 0]; let n = ring_wait(0 - 1 as i64, e, 0); return e[0]; }", box, true, false},
 		{"udp-data", "import \"std/net\"; import \"std/result\"; function main(): i32 { let e: u8[] = [0u8, 0u8, 0u8, 0u8]; let n = 0; unsafe { let s: Socket = __socket_from_fd(0 - 1); n = net.recv_into(s, e, __alloc_u8(19)).unwrap_or(0); } return e[0] as i32; }", copy, true, true},
 		{"udp-sender", "import \"std/net\"; import \"std/result\"; function main(): i32 { let e: u8[] = [0u8, 0u8, 0u8, 0u8]; let n = 0; unsafe { let s: Socket = __socket_from_fd(0 - 1); n = net.recv_into(s, __alloc_u8(4), e).unwrap_or(0); } return e[0] as i32; }", copy, true, true},
@@ -68,14 +69,15 @@ func TestSelfHostWrittenLiteralImage(t *testing.T) {
 	}
 	dir := t.TempDir()
 	src := filepath.Join(dir, "main.fern")
-	if err := os.WriteFile(src, []byte(`@noinline function watch(r: i32, events: i32[]): i32 { return reactor_wait(r, events, 0); }
+	if err := os.WriteFile(src, []byte(`import "std/reactor";
+@noinline function watch(r: reactor.Reactor, events: i32[]): i32 { return r.wait(events, 0); }
 function main(): i32 {
-  let r: i32 = reactor_new();
+  let r = reactor.open();
   let a: i32[] = [0, 0, 0, 0];
   let b: i32[] = [0, 0, 0, 0];
   let empty: u8[] = __alloc_u8(0);
   unsafe { __arr_set_len(empty, 0); }
-  return reactor_wait(r, a, 0) + watch(r, b) + empty.len() + a[0] + b[0];
+  return r.wait(a, 0) + watch(r, b) + empty.len() + a[0] + b[0];
 }
 `), 0o644); err != nil {
 		t.Fatal(err)

@@ -304,7 +304,7 @@ function spelled_typevar(spelling: string): bool {
     i = ident_end(spelling, i);
     if (i > start && util.str_range_eq(spelling, start, i, "dyn")) {
       i = dyn_set_end(spelling, i);
-    } else if (i > start && parser.looks_type_var(slice_unchecked(spelling, start, i))) {
+    } else if (i > start && typeref.looks_type_var(slice_unchecked(spelling, start, i))) {
       return true;
     }
     if (i == start) {
@@ -602,7 +602,7 @@ function spelled_variables(t: typeinfo.Type, scope: checker.Scope, seen: string[
   if let typeinfo.TypeErased(e) = t {
     name = e.name;
   }
-  if (parser.looks_type_var(name)) {
+  if (typeref.looks_type_var(name)) {
     if (util.index_of_str(out, name) < 0) {
       return out.append(name);
     }
@@ -3731,6 +3731,10 @@ function block_type(e: ast.Expr, c: ast.ExprCall, s: State, expected: typeinfo.T
     // of views cannot give an owned string.
     if (semtypes.equal(expected, typeinfo.t_string()) && semtypes.equal(checked(e, s), typeinfo.t_str())) {
       return typeinfo.t_str();
+    }
+    // `kernel_argument` takes the number out of the socket after the block.
+    if (ssasem.is_i32(expected) && semtypes.is_socket(checked(e, s))) {
+      return checked(e, s);
     }
     return expected;
   }

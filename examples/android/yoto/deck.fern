@@ -275,6 +275,8 @@ pub struct Model {
   index_saving: bool,
   wifi: bool,
   retry_download_at: i64,
+  // False from the Stop event of the activity to its next Start event.
+  shown: bool,
   wifi_requeue: string,
   parent: ParentGate,
   shortcut: string,
@@ -291,6 +293,7 @@ pub struct Model {
 }
 
 pub enum Msg {
+  Shown(bool),
   EditClient(string),
   Connect,
   Cancel,
@@ -514,7 +517,7 @@ function tools(saved: listening.Saved): PlaybackTools {
 
 pub function start(): Model {
   let downloads = offline.empty(offline.Catalog { dir: "", entries: [], cleanup: [], note: "" });
-  return Model { client: "", token: "", refresh: "", reconnect: false, auth: [], storage: None, session_note: "", load_after_auth: false, players: [], cards: [], shelf: empty_shelf(), generation: 0i64, background_busy: false, cover_busy: false, cover_active: "", cover_stop: -1, cover_pipe: (): (i32, i32) => (-1, -1), art_dir: "", warmed: map_new(64), trip_select: false, trip_cards: map_new(32), selected: "", on_phone: false, phone: phone.empty(), playback_tools: tools(listening.empty()), travel_panel: travel_panel(), now_playing: NowPlaying { revision: 0i64, requested: false, due: 0i64, running: false, playback: None, note: "" }, now_open: false, expanded_art: None, target_open: false, tools_page: panel_tools.empty(), audio_revision: 0i64, audio_editor: None, editing_group: None, device_status: None, device_note: "", volume: 50, config_panel: panel(0i64), downloads: downloads, offline_open: "", tab: 0, tab_history: [], note: "", fault: "", confirm: "", volume_due: 0i64, dimming: None, dim_revision: 0i64, library_loaded: false, cache_dir: "", cache_available: false, changed_index: 0i64, stored_index: 0i64, index_saving: false, wifi: false, retry_download_at: 0i64, wifi_requeue: "", parent: closed_gate(), shortcut: "", launch_action: "", transfer_from: "", transfer_revision: 0i64, transfer_target: "", transfer_note: "", enrich_downloads: false, busy: false, open_login: false, flow: None, job: None };
+  return Model { client: "", token: "", refresh: "", reconnect: false, auth: [], storage: None, session_note: "", load_after_auth: false, players: [], cards: [], shelf: empty_shelf(), generation: 0i64, background_busy: false, cover_busy: false, cover_active: "", cover_stop: -1, cover_pipe: (): (i32, i32) => (-1, -1), art_dir: "", warmed: map_new(64), trip_select: false, trip_cards: map_new(32), selected: "", on_phone: false, phone: phone.empty(), playback_tools: tools(listening.empty()), travel_panel: travel_panel(), now_playing: NowPlaying { revision: 0i64, requested: false, due: 0i64, running: false, playback: None, note: "" }, now_open: false, expanded_art: None, target_open: false, tools_page: panel_tools.empty(), audio_revision: 0i64, audio_editor: None, editing_group: None, device_status: None, device_note: "", volume: 50, config_panel: panel(0i64), downloads: downloads, offline_open: "", tab: 0, tab_history: [], note: "", fault: "", confirm: "", volume_due: 0i64, dimming: None, dim_revision: 0i64, library_loaded: false, cache_dir: "", cache_available: false, changed_index: 0i64, stored_index: 0i64, index_saving: false, wifi: false, retry_download_at: 0i64, shown: true, wifi_requeue: "", parent: closed_gate(), shortcut: "", launch_action: "", transfer_from: "", transfer_revision: 0i64, transfer_target: "", transfer_note: "", enrich_downloads: false, busy: false, open_login: false, flow: None, job: None };
 }
 
 function signed_out(m: Model, note: string): Model {
@@ -1370,7 +1373,15 @@ function should_read_playback(m: Model): bool {
   if (now.requested) {
     return true;
   }
-  return now.due > 0i64 && clock.monotonic_nanos() >= now.due && selected(m).map((player: api.Player): bool => player.online).unwrap_or(false);
+  return m.shown && now.due > 0i64 && clock.monotonic_nanos() >= now.due && selected(m).map((player: api.Player): bool => player.online).unwrap_or(false);
+}
+
+// The app on the screen, or off it. An app that comes back reads the
+// status of its remote player at once.
+function shown_app(m: Model, on: bool): Model {
+  let now = m.now_playing;
+  let stale = on && !m.shown && now.due > 0i64;
+  return Model { ...m, shown: on, now_playing: NowPlaying { ...now, requested: now.requested || stale } };
 }
 
 function read_playback(m: Model): Model {
@@ -2522,6 +2533,9 @@ pub function update(own m: Model, msg: Msg): own Model {
         return cancel(m);
       }
       return m;
+    },
+    Shown(on) => {
+      return shown_app(m, on);
     },
     Tick => {
       let now = clock.monotonic_nanos();
@@ -5739,13 +5753,20 @@ function wait(m: Model): i32 {
   if let phone.Playing = m.phone.phase {
     return 1000;
   }
-  if (m.selected.len() > 0 && m.token.len() > 0 && !m.on_phone && m.now_playing.due > 0i64) {
+  // Only the screen shows the status of a remote player.
+  if (m.shown && m.selected.len() > 0 && m.token.len() > 0 && !m.on_phone && m.now_playing.due > 0i64) {
     return 1000;
   }
   return -1;
 }
 
 function system(event: android.Event): Option[Msg] {
+  if let android.Start = event {
+    return Some(Shown(true));
+  }
+  if let android.Stop = event {
+    return Some(Shown(false));
+  }
   let android.Posted(tagged, arg) = event else {
     return None;
   };

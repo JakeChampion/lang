@@ -4,6 +4,7 @@
 // stalls before the end of an 8 MiB payload. tcp_send_buf sends the rest from
 // where the count left off, waiting on the reactor between attempts while the
 // peer drains, and every byte arrives in order.
+import "std/reactor";
 import "std/errno";
 import "std/hash/crc32";
 import "std/string";
@@ -78,8 +79,8 @@ function main(): i32 {
   }
   print(f"stalled before the end: {tx.sent < total} failed {tx.failed}");
 
-  let r: i32 = reactor_new();
-  print(f"watch: {reactor_ctl(r, 1, c.fd, 2)} {reactor_ctl(r, 1, s.fd, 1)}");
+  let r = reactor.open();
+  print(f"watch: {r.watch(c.fd, 2)} {r.watch(s.fd, 1)}");
   let events: i32[] = [0, 0, 0, 0];
   let buf: u8[] = __alloc_u8(65536);
   let rx: Receiver = Receiver { sock: s, got: 0, crc: crc32.new() };
@@ -88,20 +89,20 @@ function main(): i32 {
     if (tx.sent < total) {
       tx = sent(tx, tcp_send_buf(c, payload, tx.sent));
     } else if (watching) {
-      reactor_ctl(r, 2, c.fd, 0);
+      r.unwatch(c.fd);
       watching = false;
     }
     let before: i32 = rx.got;
     rx = drain(rx, buf);
     if ((tx.stalled || tx.sent == total) && rx.got == before) {
-      reactor_wait(r, events, 1000);
+      r.wait(events, 1000);
     }
   }
   buf_free(payload);
   print(f"sent: {tx.sent} failed {tx.failed}");
   print(f"received: {rx.got} crc32 agrees {rx.crc.finish() == want.finish()}");
 
-  print(f"close sender: {reactor_ctl(r, 3, 0, 0)} {tcp_close(c)}");
+  print(f"close sender: {r.close()} {tcp_close(c)}");
   print(f"blocking: {tcp_socket_ctl(s, 3, 0)}");
   print(f"end of stream: {tcp_recv_into(s, buf)}");
   print(f"close: {tcp_close(s)} {tcp_close(ls)}");

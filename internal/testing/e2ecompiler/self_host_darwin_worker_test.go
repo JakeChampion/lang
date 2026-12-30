@@ -69,11 +69,13 @@ func TestSelfHostArm64DarwinWorkers(t *testing.T) {
 		}
 	})
 	t.Run("the watchdog releases inherited pipe writers", func(t *testing.T) {
-		const src = `function main(): i32 {
+		const src = `import "std/poll";
+import "std/reactor";
+function main(): i32 {
   let Ok(p) = pipe() else { return 1; };
-  let linked = reactor_ctl(-1, 6, 0, 0);
+  let linked = reactor.Reactor { token: -1 }.watch_parent();
   let _ = p.w.close();
-  let ready = poll([p.r.fd], 5000);
+  let ready = poll.wait([p.r.fd], 5000);
   let _ = p.r.close();
   return if (linked == 0 && ready == 0) { 0 } else { 1 };
 }

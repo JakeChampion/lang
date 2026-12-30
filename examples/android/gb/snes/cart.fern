@@ -2,13 +2,14 @@
 // of the ROM and of the memories in the address space.
 import "std/string";
 import "../block";
+import "./second";
 import "./state";
 
 // `skip` is the bytes that a copier put before the ROM. `mapping` is 0 for
 // a ROM in halves of a bank, 1 for whole banks, and 2 for whole banks with
 // more than 4 MB. `chip` is the byte that tells the parts of the
-// cartridge.
-pub struct Header { title: string, skip: i32, mapping: i32, chip: i32, ram: i32, battery: bool, slow: bool }
+// cartridge, and `part` the chip of the machine for it.
+pub struct Header { title: string, skip: i32, mapping: i32, chip: i32, ram: i32, battery: bool, part: i32, slow: bool }
 
 // The place of the header for each mapping.
 const PLACES: i32[] = [0x7FC0, 0xFFC0, 0x40FFC0];
@@ -108,6 +109,41 @@ function title_at(rom: [u8], at: i32): string {
   return out.trim();
 }
 
+// The number of the chip DSP that the header at `at` asks for. Three games
+// have a chip other than the first one. The speed of the ROM and the maker
+// tell them.
+function dsp_number(rom: [u8], at: i32): i32 {
+  let fast = byte(rom, at + 0x15) == 0x30;
+  if ((byte(rom, at + 0x16) & 15) == 3) {
+    return if (fast) { 4 } else { 1 };
+  }
+  if (byte(rom, at + 0x15) == 0x20) {
+    return 2;
+  }
+  return if (fast && byte(rom, at + 0x1A) == 0xB2) { 3 } else { 1 };
+}
+
+// The word of the chip of the cartridge with its header at `at`, or why the
+// machine cannot run it.
+function part(rom: [u8], at: i32, mapping: i32): Result[i32, string] {
+  let name = chip_name(byte(rom, at + 0x16));
+  if (name.len() == 0) {
+    return Ok(0);
+  }
+  if (name == "SA-1") {
+    return Ok(state.SECOND);
+  }
+  let number = dsp_number(rom, at);
+  if (name != "DSP" || number != 1) {
+    let whole = if (name == "DSP") { "DSP-" + number.to_string() } else { name };
+    return Err("Fern GB does not have the chip " + whole + " of this SNES game.");
+  }
+  if (mapping != 0) {
+    return Ok(state.DSP_WHOLE);
+  }
+  return Ok(if (rom.len() > 0x100200) { state.DSP_LARGE } else { state.DSP_HALF });
+}
+
 // The name of the chip that the header asks for, or "" for a cartridge
 // with memories only.
 function chip_name(chip: i32): string {
@@ -135,13 +171,10 @@ pub function header(rom: [u8]): Result[Header, string] {
   let at = skip + PLACES[mapping];
   let chip = byte(rom, at + 0x16);
   let title = title_at(rom, at);
-  let name = chip_name(chip);
-  if (name.len() > 0) {
-    return Err("Fern GB does not have the chip " + name + " of this SNES game.");
-  }
+  let part = part(rom, at, mapping)?;
   let ram = byte(rom, at + 0x18);
   let bytes = if (ram == 0 || ram > 7) { 0 } else { 0x400 << ram };
-  return Ok(Header { title: title, skip: skip, mapping: mapping, chip: chip, ram: bytes, battery: (chip & 15) == 2, slow: slow_country(byte(rom, at + 0x19)) });
+  return Ok(Header { title: title, skip: skip, mapping: mapping, chip: chip, ram: bytes, battery: (chip & 15) == 2 || (chip & 15) == 5 || (chip & 15) == 6, part: part, slow: slow_country(byte(rom, at + 0x19)) });
 }
 
 // The place of the byte `at` in a ROM of `size` bytes. A ROM with a size
@@ -188,6 +221,19 @@ function work_place(a: i32): i32 {
   return if ((a & 0x40E000) == 0) { state.WORK } else { 0 };
 }
 
+// The page at `a` has the ports of a chip DSP-1. They are in the place of a
+// part of the ROM of a cartridge with banks of 32 KB.
+pub function solver_at(part: i32, a: i32): bool {
+  let bank = a >> 16 & 0x7F;
+  let at = a & 0xFFFF;
+  return match (part) {
+    state.DSP_HALF => bank >= 0x20 && bank < 0x40 && at >= 0x8000,
+    state.DSP_LARGE => bank >= 0x60 && bank < 0x70 && at < 0x8000,
+    state.DSP_WHOLE => bank < 0x20 && at >= 0x6000 && at < 0x8000,
+    _ => false,
+  };
+}
+
 // Puts the ROM and the memories in the address space, in pages of 8 KB.
 function pages(g: block.Block, h: Header, size: i32): () {
   for page in 0..0x800 {
@@ -199,7 +245,7 @@ function pages(g: block.Block, h: Header, size: i32): () {
     if (work != 0) {
       block.set(g, state.READS / 4 + page, work);
       block.set(g, state.WRITES / 4 + page, work);
-    } else if (place >= 0) {
+    } else if (place >= 0 && !solver_at(h.part, a)) {
       block.set(g, state.READS / 4 + page, state.ROM + folded(place, size));
     }
   }
@@ -207,7 +253,7 @@ function pages(g: block.Block, h: Header, size: i32): () {
 
 // The bytes of the block for the ROM `rom` with the header `h`.
 pub function block_bytes(h: Header, rom: [u8]): i32 {
-  return state.ROM + rom.len() - h.skip;
+  return state.ROM + rom.len() - h.skip + (if (h.part == state.SECOND) { second.TWIN_BYTES + 16 } else { 0 });
 }
 
 // Puts the cartridge in the machine.
@@ -218,5 +264,9 @@ pub function insert(g: block.Block, h: Header, rom: [u8]): () {
   block.set(g, state.RAM_BYTES, h.ram);
   block.set(g, state.MAPPING, h.mapping);
   block.set(g, state.SLOW, if (h.slow) { 1 } else { 0 });
+  block.set(g, state.PART, h.part);
   pages(g, h, size);
+  if (h.part == state.SECOND) {
+    second.start(g, state.ROM + size + 15 & ~15);
+  }
 }

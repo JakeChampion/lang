@@ -10049,47 +10049,132 @@ function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[],
   return pop(e);
 }
 
-function nested(l: ssalayout.Layout, first: i32, last: i32, looping: bool): bool[] {
-  let owned = __alloc_bool(last - first + 1);
-  let i = first + 1;
-  if (!looping) {
-    i = first;
-  }
-  while (i <= last) {
-    let end = l.loop_end[i];
-    if (end >= 0) {
-      let at = i + 1;
-      while (at <= end && at <= last) {
-        owned = owned.with(at - first, true);
-        at += 1;
-      }
-      i = end + 1;
-    } else {
-      i += 1;
+// The labels that the code opens before each place of the layout. `last` has
+// the farthest target that opens there, or -1, and `next` has the nearer ones.
+// `opens` has the targets that some block jumps to.
+struct Labels { last: i32[], next: i32[], opens: bool[] }
+
+// The innermost loop of each place, as the place of its header, or -1. `above`
+// has the loop around the loop of each header.
+struct LoopNest { of: i32[], above: i32[] }
+
+function loop_nest(l: ssalayout.Layout): LoopNest {
+  let of = util.minus_ones(l.order.len());
+  let above = util.minus_ones(l.order.len());
+  let cur: i32 = -1;
+  for i in 0..l.order.len() {
+    while (cur >= 0 && l.loop_end[cur] < i) {
+      cur = above[cur];
     }
+    if (l.loop_end[i] >= 0) {
+      above = above.with(i, cur);
+      cur = i;
+    }
+    of = of.with(i, cur);
   }
-  return owned;
+  return LoopNest { of: of, above: above };
 }
 
-function region(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, l: ssalayout.Layout, first: i32, last: i32, looping: bool, structs: irtables.StructTab, grows: ssaunits.GrowTable): Emit {
+// The place where the label of `target` must be open for a jump from `from`.
+// A label of a target after a loop opens before the loop.
+function label_place(l: ssalayout.Layout, nest: LoopNest, from: i32, target: i32): i32 {
+  let at = from;
+  let h = nest.of[from];
+  while (h >= 0 && l.loop_end[h] < target) {
+    at = h;
+    h = nest.above[h];
+  }
+  return at;
+}
+
+function earliest(own first: i32[], l: ssalayout.Layout, nest: LoopNest, from: i32, target: i32, falls: bool): i32[] {
+  if (target <= from || falls && target == from + 1) {
+    return first;
+  }
+  let at = label_place(l, nest, from, target);
+  if (first[target] < 0 || at < first[target]) {
+    return first.with(target, at);
+  }
+  return first;
+}
+
+// A label opens at its first jump, or where the label of a nearer target
+// opens when the two would cross.
+function labels_of(f: ssasem.Func, l: ssalayout.Layout, ranks: i32[], chains: Chains): Labels {
+  let n = l.order.len();
+  let nest = loop_nest(l);
+  let first = util.minus_ones(n);
+  for i in 0..n {
+    let b = f.graph.blocks[l.order[i]];
+    if (chains.skip[b.id]) {
+      continue;
+    }
+    let ci = chains.of[b.id];
+    if (ci >= 0) {
+      for id in chains.list[ci].to {
+        first = earliest(first, l, nest, i, ranks[id], false);
+      }
+      continue;
+    }
+    for which in 0..ssa.edge_count(b.term) {
+      let id = ssa.successor_id(b.term, which);
+      if (id >= 0) {
+        first = earliest(first, l, nest, i, ranks[id], true);
+      }
+    }
+  }
+  let last = util.minus_ones(n);
+  let next = util.minus_ones(n);
+  let opens = __alloc_bool(n);
+  let done: i32[] = [];
+  let top = 0;
+  for t in 0..n {
+    let at = first[t];
+    if (at < 0) {
+      continue;
+    }
+    while (top > 0 && done[top - 1] > at) {
+      top -= 1;
+      if (first[done[top]] < at) {
+        at = first[done[top]];
+      }
+    }
+    first = first.with(t, at);
+    done = ssadeps.push_at(done, top, t);
+    top += 1;
+    next = next.with(t, last[at]);
+    last = last.with(at, t);
+    opens = opens.with(t, true);
+  }
+  return Labels { last: last, next: next, opens: opens };
+}
+
+// Opens the labels of `place` whose targets are after `low` and not after
+// `high`, the farthest first.
+function open_labels(own e: Emit, ls: Labels, place: i32, low: i32, high: i32): Emit {
+  let t = ls.last[place];
+  while (t >= 0) {
+    if (t > low && t <= high) {
+      e = push(e, ir.op_block(0), t);
+    }
+    t = ls.next[t];
+  }
+  return e;
+}
+
+function region(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, l: ssalayout.Layout, ls: Labels, first: i32, last: i32, looping: bool, structs: irtables.StructTab, grows: ssaunits.GrowTable): Emit {
   if (looping) {
     e = push(e, ir.op_loop(0), first);
   }
-  let owned = nested(l, first, last, looping);
-  let target = last;
-  while (target > first) {
-    if (!owned[target - first]) {
-      e = push(e, ir.op_block(0), target);
-    }
-    target -= 1;
-  }
   let position = first;
   while (position <= last) {
-    if (position > first) {
+    let inner = l.loop_end[position] >= 0 && (position > first || !looping);
+    if (ls.opens[position] && (position > first || !looping)) {
       e = pop(e);
     }
-    if (l.loop_end[position] >= 0 && (position > first || !looping)) {
-      e = region(e, f, p, l, position, l.loop_end[position], true, structs, grows);
+    e = open_labels(e, ls, position, if (inner) { l.loop_end[position] } else { position }, last);
+    if (inner) {
+      e = region(e, f, p, l, ls, position, l.loop_end[position], true, structs, grows);
       position = l.loop_end[position] + 1;
     } else {
       if (!e.chains.skip[f.graph.blocks[l.order[position]].id]) {
@@ -10148,7 +10233,7 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
   let framed = frame(f);
   framed = irtables.LowerState { ...framed, scratch_start: tokens.region.scratch_start + p.reuse.verdicts.count };
   let chains = chains_of(f, p, p.reuse.carry, at, layout.order, structs, susp.on && susp.rows.has(f.graph.name));
-  let e = region(Emit { r: framed, labels: [], opened: util.minus_ones(layout.order.len()), depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, ranks: ranks, tokens: tokens, chains: chains }, f, p, layout, 0, layout.order.len() - 1, false, structs, grows);
+  let e = region(Emit { r: framed, labels: [], opened: util.minus_ones(layout.order.len()), depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, ranks: ranks, tokens: tokens, chains: chains }, f, p, layout, labels_of(f, layout, ranks, chains), 0, layout.order.len() - 1, false, structs, grows);
   if (e.why != "") {
     return empty(e.why);
   }

@@ -58,6 +58,10 @@ def touch_fault(touch, window_us):
     return None
 
 
+# The line of the app about the frames of one second.
+PACE = r"fluid: (\d+ fps, longest \d+ ms.*)"
+
+
 def tap(x, y):
     adb("shell", "input", "tap", str(x), str(y))
 
@@ -66,13 +70,29 @@ def key(text):
     adb("shell", "input", "text", text)
 
 
+def hidden_frames(start):
+    """Behind the home screen the activity has no window, so the fluid
+    draws no frame, and the app writes no line about its frame rate.
+    `start` is the command that brings the app to the front again."""
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(3)
+    before = len(re.findall(PACE, logcat()))
+    time.sleep(4)
+    after = len(re.findall(PACE, logcat()))
+    if after > before:
+        fail(f"the fluid wrote {after - before} lines about its frame rate with no window")
+    adb(*start)
+    time.sleep(2)
+
+
 def main(apk, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("install", "-r", apk)
     adb("shell", "pm", "clear", PACKAGE)
     adb("shell", "rm", "-rf", "/sdcard/Pictures/Fluid")
     adb("logcat", "-c")
-    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity", "--es", "back_color", "000040", "--es", "bloom", "false", "--es", "curl", "fast")
+    start = ("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity", "--es", "back_color", "000040", "--es", "bloom", "false", "--es", "curl", "fast")
+    adb(*start)
 
     m = wait_for(r"fluid: window (\d+)x(\d+)")
     if not m:
@@ -117,9 +137,10 @@ def main(apk, out):
         fault = touch_fault(touch, int((time.monotonic() - first_touch) * 1000000))
         if fault:
             fail(fault)
-    pace = re.findall(r"fluid: (\d+ fps, longest \d+ ms.*)", logcat())
+    pace = re.findall(PACE, logcat())
     if pace:
         print("pace: " + pace[-1], flush=True)
+    hidden_frames(start)
     # The details that the dialog shows, as the log has them.
     details = re.findall(r"fluid: detail (.*)", logcat())
     if len(details) < 5:

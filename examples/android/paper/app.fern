@@ -928,26 +928,24 @@ function no_list(): bindings.List {
   return bindings.List { ref: 0 as usize };
 }
 
-// Presses a button of the settings app in the window that shows: for
-// "force", the "Force stop" button of the App info page of `pkg`, and for
-// "ok", the first button of the dialog that asks. It presses nothing in a
-// window of another app, or on the page of another package.
-function press_in(ctx: usize, e: jni.Env, j: bindings.Classes, service: usize, pkg: string, what: string): i32 {
+// Presses a button of the settings app in the window that shows: with no
+// `name`, the first button of the dialog that asks, and else the button
+// `label` of the App info page that shows the app `name`. It presses
+// nothing in a window of an app other than `host`.
+function press_in(e: jni.Env, j: bindings.Classes, service: usize, host: string, name: string, label: string): i32 {
   let root = value_or(j.accessibility_service.get_root_in_active_window(e, bindings.AccessibilityService { ref: service }), no_node());
   if (root.is_null()) {
     return control.PRESS_NONE;
   }
-  let host = settings_package(ctx, e, j);
   let out = control.PRESS_NONE;
   if (text_of(e, j, j.accessibility_node_info.get_package_name(e, root)) == host) {
-    if (what == "ok") {
+    if (name.len() == 0) {
       out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_view_id(e, root, "android:id/button1"), no_list()), "");
     } else {
-      let named = value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, app_label_of(e, j, context(ctx).ref, pkg)), no_list());
+      let named = value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, name), no_list());
       let shown = !named.is_null() && value_or(j.list.size(e, named), 0) > 0;
       drop(e, named.local());
       if (shown) {
-        let label = force_label(ctx, e, j, host);
         out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, label), no_list()), label);
       }
     }
@@ -956,20 +954,82 @@ function press_in(ctx: usize, e: jni.Env, j: bindings.Classes, service: usize, p
   return out;
 }
 
-function stop_press(ctx: usize, pkg: string, what: string): i32 {
+// Asks the UI thread to press a button for `pkg`: "Force stop" for the
+// `what` "force", and the first button of the dialog for "ok". The answer
+// comes as a `Posted(control.KIND_PRESS, _)` event. The field of the class
+// Press holds the request as a Java string: a letter for each number up to
+// `seq`, `what`, the package, the settings app, the name of the app and
+// the text of the button. A request that the UI thread did not take stays
+// allocated: the UI thread can take it between two calls of this thread.
+function stop_ask(ctx: usize, pkg: string, what: string, seq: i32): () {
   let e = android.env(ctx);
-  let service = stopper(ctx, e);
-  if (service == 0 as usize) {
-    return control.PRESS_NONE;
-  }
   let Ok(j) = bindings.classes(e) else {
-    return control.PRESS_NONE;
+    return;
   };
-  let out = press_in(ctx, e, j, service, pkg, what);
+  let host = settings_package(ctx, e, j);
+  let name = "";
+  let label = "";
+  if (what != "ok") {
+    name = app_label_of(e, j, context(ctx).ref, pkg);
+    label = force_label(ctx, e, j, host);
+  }
+  let count = "";
+  for i in 0..seq {
+    count += "s";
+  }
+  let act = android.activity_object(ctx);
+  let class = jni.load_class(e, act, "dev.fern.paper.Press");
+  if (!failed(e) && !class.is_null()) {
+    let text = jni.new_string(e, [count, what, pkg, host, name, label].join("\n"));
+    let set = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), jni.new_global_ref(e, text.ref).ref);
+    drop(e, text);
+    let a = jni.jvalues([]);
+    let task = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), a);
+    jni.free_buffer(a);
+    if (!failed(e) && !task.is_null()) {
+      let posted = done(j.activity.run_on_ui_thread(e, bindings.Activity { ref: act }, jni.Object { ref: task.ref }));
+      drop(e, task);
+    }
+    jni.delete_local_class(e, class);
+  }
   j.release(e);
   let cleared = failed(e);
-  log.info("paper: stop " + what + " " + pkg + " " + out.to_string());
-  return out;
+}
+
+// Takes the request of stop_ask, presses the button, and sends the result
+// to the loop thread. A call that reads a window is safe only here: the UI
+// thread waits for the loop thread at each event of the activity, and a
+// window of Paper needs the UI thread to answer.
+@jni("dev.fern.paper.Press implements java.lang.Runnable", "void run()")
+pub function press_run(env: jni.Env, thiz: usize): () {
+  let own_class = jni.get_object_class(env, thiz);
+  let field = jni.get_static_field_id(env, own_class.borrow(), "fern", "J");
+  let held = jni.get_static_long_field(env, own_class.borrow(), field);
+  let set = jni.set_static_long_field(env, own_class.borrow(), field, 0 as usize);
+  jni.delete_local_class(env, own_class);
+  if (held == 0 as usize) {
+    return;
+  }
+  let parts = jni.string_of(env, held).split("\n");
+  let gone = jni.delete_global_ref(env, jni.Global { ref: held });
+  if (parts.len() != 6) {
+    return;
+  }
+  let out = control.PRESS_NONE;
+  let class = jni.load_class(env, thiz, "dev.fern.paper.Stopper");
+  if (!failed(env) && !class.is_null()) {
+    let service = jni.get_static_long_field(env, class.borrow(), jni.get_static_field_id(env, class.borrow(), "fern", "J"));
+    jni.delete_local_class(env, class);
+    if (service != 0 as usize) {
+      if let Ok(j) = bindings.classes(env) {
+        out = press_in(env, j, service, parts[3].to_owned(), parts[4].to_owned(), parts[5].to_owned());
+        j.release(env);
+      }
+    }
+  }
+  let cleared = failed(env);
+  log.info("paper: stop " + parts[1] + " " + parts[2] + " " + out.to_string());
+  let sent = android.tell(env, control.KIND_PRESS, (parts[0].len() << 8 | out) as usize);
 }
 
 // Goes to the home screen, as the home key does.
@@ -1037,7 +1097,7 @@ function device(ctx: usize, wall: u8[]): control.Device {
     rotate: (on: bool): () => rotate(ctx, on),
     stop_ready: (): bool => stopper(ctx, android.env(ctx)) != 0 as usize,
     stoppable: (pkgs: string[]): string[] => stoppable(ctx, pkgs),
-    stop_press: (pkg: string, what: string): i32 => stop_press(ctx, pkg, what),
+    stop_ask: (pkg: string, what: string, seq: i32): () => stop_ask(ctx, pkg, what, seq),
     stop_home: (): () => stop_home(ctx),
     notifications: (): () => expand_notifications(ctx),
     show_field: (text: string, action: i32): () => keyboard.show(ctx, text, android.INPUT_TEXT, action),

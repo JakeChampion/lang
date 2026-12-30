@@ -1,0 +1,673 @@
+// The chip SA-1 of some SNES cartridges: a second processor of the same
+// kind, with 2 KB of memory, arithmetic, copies, a timer, and pictures that
+// it turns into tiles. The two processors use the same ROM and the same
+// memory of the cartridge.
+//
+// The second processor has its own block after the ROM: the twin. Its
+// registers and its tables of the address space have the same places as
+// those of the first one, so the code of the processor runs it also. A
+// function here with the name `g` takes one of the two blocks, and `t` is
+// the twin.
+import "../block";
+import "./state";
+
+// The byte offsets of the parts of the twin. REGS has the bytes from 2200.
+const REGS: i32 = 0x0900;
+
+const FAST: i32 = 0x8800;
+
+pub const TWIN_BYTES: i32 = 0xA800;
+
+// The interrupts that wait for the second processor, in the bits of CIE,
+// and those that wait for the first one, in the bits of SIE.
+const HERE: i32 = 160;
+
+const THERE: i32 = 161;
+
+// The tick of the timer in its period, and the time of the last check.
+const TICK: i32 = 162;
+
+const SEEN: i32 = 163;
+
+// The result of the arithmetic, 40 bits in two words, and its overflow.
+const RESULT: i32 = 164;
+
+const RESULT_HIGH: i32 = 165;
+
+const OVER: i32 = 166;
+
+// The bit of the byte at which the next bits of the ROM start.
+const BIT: i32 = 167;
+
+// 1 while the first processor copies tiles that the chip makes, and the
+// next line of a tile that the second one makes.
+const TILES: i32 = 168;
+
+const ROW: i32 = 169;
+
+const H_SEEN: i32 = 170;
+
+const V_SEEN: i32 = 171;
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): () {
+  block.set(g, word, v);
+}
+
+// The register `a` of the chip, from 2200.
+function reg(t: block.Block, a: i32): i32 {
+  return block.byte(t, REGS + a - 0x2200);
+}
+
+function reg16(t: block.Block, a: i32): i32 {
+  return reg(t, a) | reg(t, a + 1) << 8;
+}
+
+function reg24(t: block.Block, a: i32): i32 {
+  return reg16(t, a) | reg(t, a + 2) << 16;
+}
+
+function reg_set(t: block.Block, a: i32, v: i32): () {
+  block.set_byte(t, REGS + a - 0x2200, v);
+}
+
+// The other one of the two blocks.
+pub function other(g: block.Block): block.Block {
+  return block.Block { p: g.p + get(g, state.OTHER) as usize };
+}
+
+function is_twin(g: block.Block): bool {
+  return get(g, state.PART) == state.TWIN;
+}
+
+// The offset in the first block of the byte `at` of the memory of the
+// cartridge.
+function ram_at(home: block.Block, at: i32): i32 {
+  return state.SAVE + (at & get(home, state.RAM_BYTES) - 1);
+}
+
+function ram(home: block.Block, at: i32): i32 {
+  return if (get(home, state.RAM_BYTES) == 0) { 0 } else { block.byte(home, ram_at(home, at)) };
+}
+
+function ram_set(home: block.Block, at: i32, v: i32): () {
+  if (get(home, state.RAM_BYTES) != 0) {
+    block.set_byte(home, ram_at(home, at), v);
+    set(home, state.RAM_DIRTY, 1);
+  }
+}
+
+// The offset in a block of the first byte of the page `page` of the ROM, for
+// the offset `rom` of the ROM.
+function rom_page(home: block.Block, rom: i32, page: i32): i32 {
+  return rom + (page << 13) % get(home, state.ROM_BYTES);
+}
+
+// The four parts of the ROM of 1 MB that the register `a` from 2220 names
+// show in the address space of the two processors.
+function rom_shown(t: block.Block, k: i32): () {
+  let home = other(t);
+  let v = reg(t, 0x2220 + k);
+  let near = if ((v & 0x80) != 0) { v & 7 } else { k };
+  let from = [0x00, 0x20, 0x80, 0xA0][k];
+  for bank in 0..32 {
+    for page in 0..4 {
+      shown(home, from + bank << 3 | page + 4, near << 7 | bank << 2 | page);
+    }
+  }
+  for page in 0..128 {
+    shown(home, 0x600 | k << 7 | page, (v & 7) << 7 | page);
+  }
+}
+
+// The page `page` of the ROM shows in the page `at` of the two processors.
+function shown(home: block.Block, at: i32, page: i32): () {
+  let place = rom_page(home, state.ROM, page);
+  set(home, state.READS / 4 + at, place);
+  set(other(home), state.READS / 4 + at, place - get(home, state.OTHER));
+}
+
+// The memory of the cartridge shows at 6000 in each bank of the registers,
+// from its block `n`. A processor reads it there with no other work.
+function ram_shown(g: block.Block, home: block.Block, n: i32): () {
+  let place = ram_at(home, n << 13) - (if (is_twin(g)) { get(home, state.OTHER) } else { 0 });
+  for bank in 0..64 {
+    set(g, state.READS / 4 + (bank << 3 | 3), place);
+    set(g, state.READS / 4 + (bank << 3 | 0x403), place);
+  }
+}
+
+// The pages of the memory of the cartridge from 400000, or none while the
+// chip makes tiles from it.
+function ram_banks(g: block.Block, home: block.Block, on: bool): () {
+  let less = if (is_twin(g)) { get(home, state.OTHER) } else { 0 };
+  for page in 0..128 {
+    set(g, state.READS / 4 + 0x200 + page, if (on) { ram_at(home, page << 13) - less } else { 0 });
+  }
+}
+
+// The chip starts. The second processor waits.
+pub function start(home: block.Block, at: i32): () {
+  let t = block.Block { p: home.p + at as usize };
+  set(home, state.OTHER, at);
+  set(t, state.OTHER, -at);
+  set(t, state.PART, state.TWIN);
+  set(t, state.NEXT, 0x7FFFFFFF);
+  set(t, state.IDLE_LESS, 4);
+  reg_set(t, 0x2200, 0x20);
+  for k in 0..4 {
+    reg_set(t, 0x2220 + k, k);
+    rom_shown(t, k);
+  }
+  for page in 0..0x800 {
+    let slow = (page & 0x203) == 3 || page >> 7 == 4 || page >> 7 == 6;
+    block.set_byte(t, state.SPEEDS + page, if (slow) { 4 } else { 2 });
+  }
+  for bank in 0..64 {
+    for page in [bank << 3, bank << 3 | 0x400] {
+      set(t, state.READS / 4 + page, FAST);
+      set(t, state.WRITES / 4 + page, FAST);
+    }
+  }
+  if (get(home, state.RAM_BYTES) != 0) {
+    ram_shown(home, home, 0);
+    ram_shown(t, home, 0);
+    ram_banks(home, home, true);
+    ram_banks(t, home, true);
+  }
+}
+
+// The interrupts that wait go to the two processors.
+function told(t: block.Block): () {
+  let home = other(t);
+  set(t, state.IRQ, if ((get(t, HERE) & reg(t, 0x220A) & 0xE0) != 0) { 1 } else { 0 });
+  let line = (get(t, THERE) & reg(t, 0x2201) & 0xA0) != 0;
+  if (line != (get(home, state.CHIP_IRQ) != 0)) {
+    set(home, state.CHIP_IRQ, if (line) { 1 } else { 0 });
+    set(home, state.IRQ, if (line || get(home, state.IRQ_FLAG) != 0) { 1 } else { 0 });
+  }
+  let control = reg(t, 0x2209);
+  set(home, state.NMI_TO, if ((control & 0x10) != 0) { 0x10000 | reg16(t, 0x220C) } else { 0 });
+  set(home, state.IRQ_TO, if ((control & 0x40) != 0) { 0x10000 | reg16(t, 0x220E) } else { 0 });
+  set(t, state.NMI_TO, 0x10000 | reg16(t, 0x2205));
+  set(t, state.IRQ_TO, 0x10000 | reg16(t, 0x2207));
+}
+
+// The first processor controls the second one: it starts, it stops, or it
+// gets an interrupt.
+function controlled(t: block.Block, was: i32, v: i32): () {
+  if ((was & 0x20) != 0 && (v & 0x20) == 0) {
+    for word in [state.D, state.PB, state.DB, state.HALTED, state.NMI, state.X, state.Y, state.A] {
+      set(t, word, 0);
+    }
+    set(t, state.E, 1);
+    set(t, state.S, 0x1FF);
+    set(t, state.P, 0x34);
+    set(t, state.PC, reg16(t, 0x2203));
+  }
+  if ((v & 0x80) != 0) {
+    set(t, HERE, get(t, HERE) | 0x80);
+  }
+  if ((v & 0x10) != 0) {
+    set(t, HERE, get(t, HERE) | 0x10);
+    if ((reg(t, 0x220A) & 0x10) != 0) {
+      set(t, state.NMI, 1);
+    }
+  }
+}
+
+// The registers that change the interrupts.
+// fern-lint: allow cyclomatic-complexity
+function control_write(t: block.Block, a: i32, v: i32): () {
+  let was = reg(t, a);
+  reg_set(t, a, v);
+  match (a) {
+    0x2200 => {
+      controlled(t, was, v);
+    },
+    0x2202 => {
+      set(t, THERE, get(t, THERE) & ~v);
+    },
+    0x2209 => {
+      if ((v & 0x80) != 0) {
+        set(t, THERE, get(t, THERE) | 0x80);
+      }
+    },
+    0x220A => {
+      if ((v & ~was & get(t, HERE) & 0x10) != 0) {
+        set(t, state.NMI, 1);
+      }
+    },
+    0x220B => {
+      set(t, HERE, get(t, HERE) & ~v);
+    },
+    0x2211 => {
+      set(t, TICK, 0);
+    },
+    _ => {}
+  }
+  told(t);
+}
+
+// The registers of the address space, from 2220.
+function map_write(t: block.Block, a: i32, v: i32): () {
+  let home = other(t);
+  reg_set(t, a, v);
+  if (a < 0x2224) {
+    rom_shown(t, a - 0x2220);
+  } else if (get(home, state.RAM_BYTES) == 0) {
+    return;
+  } else if (a == 0x2224) {
+    ram_shown(home, home, v & 0x1F);
+  } else if (a == 0x2225 && v < 0x80) {
+    ram_shown(t, home, v & 0x1F);
+  } else if (a == 0x2225) {
+    for bank in 0..64 {
+      set(t, state.READS / 4 + (bank << 3 | 3), 0);
+      set(t, state.READS / 4 + (bank << 3 | 0x403), 0);
+    }
+  }
+}
+
+// The pixel at `at` of a picture in the memory of the cartridge, in which
+// each address has one pixel of 4 or of 2 bits.
+function dot(t: block.Block, at: i32): i32 {
+  let home = other(t);
+  if ((reg(t, 0x223F) & 0x80) != 0) {
+    return ram(home, at >> 2) >> (at & 3) * 2 & 3;
+  }
+  return ram(home, at >> 1) >> (at & 1) * 4 & 15;
+}
+
+function dot_set(t: block.Block, at: i32, v: i32): () {
+  let home = other(t);
+  let two = (reg(t, 0x223F) & 0x80) != 0;
+  let place = if (two) { at >> 2 } else { at >> 1 };
+  let shift = if (two) { (at & 3) * 2 } else { (at & 1) * 4 };
+  let bits = if (two) { 3 } else { 15 };
+  ram_set(home, place, ram(home, place) & ~(bits << shift) | (v & bits) << shift);
+}
+
+function fast(t: block.Block, at: i32): i32 {
+  return block.byte(t, FAST + (at & 0x7FF));
+}
+
+function fast_set(t: block.Block, at: i32, v: i32): () {
+  block.set_byte(t, FAST + (at & 0x7FF), v);
+}
+
+// A byte of the ROM as the second processor sees it.
+function rom_byte(t: block.Block, a: i32): i32 {
+  let at = get(t, state.READS / 4 + (a >> 13 & 0x7FF));
+  return if (at == 0) { 0 } else { block.byte(t, at + (a & 0x1FFF)) };
+}
+
+// A copy between the ROM, the memory of the chip and the memory of the
+// cartridge. It takes no time.
+function copy(t: block.Block): () {
+  let home = other(t);
+  let mode = reg(t, 0x2230);
+  let from = reg24(t, 0x2232);
+  let to = reg24(t, 0x2235);
+  for k in 0..reg16(t, 0x2238) {
+    let v = match (mode & 3) {
+      0 => rom_byte(t, from + k),
+      1 => ram(home, from + k),
+      2 => fast(t, from + k),
+      _ => 0,
+    };
+    if ((mode & 4) != 0) {
+      ram_set(home, to + k, v);
+    } else {
+      fast_set(t, to + k, v);
+    }
+  }
+  set(t, HERE, get(t, HERE) | 0x20);
+  told(t);
+}
+
+// The first processor gets tiles, or it stops to get them.
+function tiles(t: block.Block, on: bool): () {
+  let home = other(t);
+  set(t, TILES, if (on) { 1 } else { 0 });
+  if (get(home, state.RAM_BYTES) != 0) {
+    ram_banks(home, home, !on);
+  }
+}
+
+// The last byte of the place to copy to starts the copy.
+function copy_started(t: block.Block, a: i32): () {
+  let mode = reg(t, 0x2230);
+  if ((mode & 0x80) == 0) {
+    return;
+  }
+  let far = (mode & 4) != 0;
+  if ((mode & 0x20) == 0) {
+    if (far == (a == 0x2237)) {
+      copy(t);
+    }
+  } else if ((mode & 0x10) != 0 && a == 0x2236) {
+    tiles(t, true);
+    set(t, THERE, get(t, THERE) | 0x20);
+    told(t);
+  }
+}
+
+// The bits of a pixel for the chip: 8, 4 or 2.
+function depth(t: block.Block): i32 {
+  return match (reg(t, 0x2231) & 3) {
+    0 => 8,
+    1 => 4,
+    _ => 2,
+  };
+}
+
+// The tile of the picture that has the byte `at` of the memory goes in the
+// memory of the chip.
+function tile(t: block.Block, at: i32): () {
+  let home = other(t);
+  let bits = depth(t);
+  let wide = reg(t, 0x2231) >> 2 & 7;
+  wide = if (wide > 5) { 5 } else { wide };
+  let from = reg24(t, 0x2232);
+  let to = reg16(t, 0x2235);
+  let n = (at - from & get(home, state.RAM_BYTES) - 1) / (bits * 8);
+  let line = bits << wide;
+  let place = from + (n >> wide) * 8 * line + (n & (1 << wide) - 1) * bits;
+  for y in 0..8 {
+    for plane in 0..bits {
+      let out = 0;
+      for x in 0..8 {
+        let bit = x * bits + plane;
+        out = out << 1 | ram(home, place + y * line + (bit >> 3)) >> (bit & 7) & 1;
+      }
+      fast_set(t, to + y * 2 + ((plane & 6) << 3) + (plane & 1), out);
+    }
+  }
+}
+
+// The byte `at` of the tiles that the first processor copies.
+function tile_byte(t: block.Block, at: i32): i32 {
+  let bytes = depth(t) * 8;
+  if ((at & bytes - 1) == 0) {
+    tile(t, at);
+  }
+  return fast(t, reg16(t, 0x2235) + (at & bytes - 1));
+}
+
+// Eight pixels that the second processor wrote are a line of a tile.
+function line_made(t: block.Block, half: i32): () {
+  if ((reg(t, 0x2230) & 0xB0) != 0xA0) {
+    return;
+  }
+  let bits = depth(t);
+  let row = get(t, ROW);
+  let to = (reg16(t, 0x2235) & ~(bits * 16 - 1)) + (row & 8) * bits + (row & 7) * 2;
+  for plane in 0..bits {
+    let out = 0;
+    for x in 0..8 {
+      out = out << 1 | reg(t, 0x2240 + half + x) >> plane & 1;
+    }
+    fast_set(t, to + ((plane & 6) << 3) + (plane & 1), out);
+  }
+  set(t, ROW, row + 1 & 15);
+}
+
+// The registers of the copies, from 2230.
+function copy_write(t: block.Block, a: i32, v: i32): () {
+  reg_set(t, a, v);
+  match (a) {
+    0x2230 => {
+      if ((v & 0x80) == 0) {
+        set(t, ROW, 0);
+      }
+    },
+    0x2231 => {
+      if ((v & 0x80) != 0) {
+        tiles(t, false);
+        set(t, ROW, 0);
+      }
+    },
+    0x2236 | 0x2237 => {
+      copy_started(t, a);
+    },
+    0x2247 | 0x224F => {
+      line_made(t, a & 8);
+    },
+    _ => {}
+  }
+}
+
+function signed(v: i32): i32 {
+  return v << 16 >> 16;
+}
+
+// The arithmetic with the numbers at 2251 and 2253.
+function solve(t: block.Block): () {
+  let a = signed(reg16(t, 0x2251));
+  let b = reg16(t, 0x2253);
+  let mode = reg(t, 0x2250);
+  if ((mode & 2) != 0) {
+    let sum = (get(t, RESULT) as i64 & 0xFFFFFFFFi64 | get(t, RESULT_HIGH) as i64 << 32) + (a * signed(b)) as i64;
+    set(t, RESULT, sum as i32);
+    set(t, RESULT_HIGH, (sum >> 32) as i32 & 0xFF);
+    set(t, OVER, if (sum < 0i64 || sum >= 0x10000000000i64) { 0x80 } else { 0 });
+  } else if ((mode & 1) == 0) {
+    set(t, RESULT, a * signed(b));
+  } else {
+    let rest = if (b == 0) { 0 } else { a % b };
+    rest = if (rest < 0) { rest + b } else { rest };
+    let q = if (b == 0) { 0 } else { (a - rest) / b };
+    set(t, RESULT, rest << 16 | q & 0xFFFF);
+    reg_set(t, 0x2251, 0);
+    reg_set(t, 0x2252, 0);
+  }
+  reg_set(t, 0x2253, 0);
+  reg_set(t, 0x2254, 0);
+}
+
+// The next bits of the ROM start after those of the last ones.
+function bits_done(t: block.Block): () {
+  let n = reg(t, 0x2258) & 15;
+  let bit = get(t, BIT) + (if (n == 0) { 16 } else { n });
+  let at = reg24(t, 0x2259) + (bit >> 3);
+  set(t, BIT, bit & 7);
+  for k in 0..3 {
+    reg_set(t, 0x2259 + k, at >> k * 8 & 0xFF);
+  }
+}
+
+// The registers of the arithmetic and of the bits of the ROM, from 2250.
+function number_write(t: block.Block, a: i32, v: i32): () {
+  reg_set(t, a, v);
+  if (a == 0x2250 && (v & 2) != 0) {
+    set(t, RESULT, 0);
+    set(t, RESULT_HIGH, 0);
+  } else if (a == 0x2254) {
+    solve(t);
+  } else if (a == 0x2258 && (v & 0x80) == 0) {
+    bits_done(t);
+  } else if (a == 0x225B) {
+    set(t, BIT, 0);
+  }
+}
+
+// The registers that each one of the two processors can write.
+function may_write(a: i32, twin: bool): bool {
+  if (a >= 0x2231 && a < 0x2238) {
+    return true;
+  }
+  let first = a < 0x2209 || a >= 0x2220 && a < 0x2225 || a == 0x2226 || a == 0x2228 || a == 0x2229;
+  return first != twin;
+}
+
+function port_write(g: block.Block, a: i32, v: i32): () {
+  if (a >= 0x2260 || !may_write(a, is_twin(g))) {
+    return;
+  }
+  let t = if (is_twin(g)) { g } else { other(g) };
+  if (a < 0x2220) {
+    control_write(t, a, v);
+  } else if (a < 0x2230) {
+    map_write(t, a, v);
+  } else if (a < 0x2250) {
+    copy_write(t, a, v);
+  } else {
+    number_write(t, a, v);
+  }
+}
+
+// The ticks of a line of the timer, and the lines of its period.
+function timer_line(t: block.Block): i32 {
+  return if ((reg(t, 0x2210) & 0x80) != 0) { 2048 } else { state.LINE_TICKS };
+}
+
+function timer_lines(t: block.Block): i32 {
+  return if ((reg(t, 0x2210) & 0x80) != 0) { 512 } else { 262 };
+}
+
+// The byte `a` of the numbers that the second processor reads.
+// fern-lint: allow cyclomatic-complexity
+function number_read(t: block.Block, a: i32): i32 {
+  return match (a) {
+    0x2301 => get(t, HERE) & 0xF0 | reg(t, 0x2200) & 15,
+    0x2302 => latched(t),
+    0x2303 => get(t, H_SEEN) >> 8,
+    0x2304 => get(t, V_SEEN) & 0xFF,
+    0x2305 => get(t, V_SEEN) >> 8,
+    0x2306 | 0x2307 | 0x2308 | 0x2309 => get(t, RESULT) >> (a - 0x2306) * 8 & 0xFF,
+    0x230A => get(t, RESULT_HIGH),
+    0x230B => get(t, OVER),
+    0x230C => rom_bits(t) & 0xFF,
+    0x230D => next_bits(t),
+    _ => -1,
+  };
+}
+
+// The place of the timer stays for the next reads.
+function latched(t: block.Block): i32 {
+  let line = timer_line(t);
+  set(t, H_SEEN, get(t, TICK) % line >> 2);
+  set(t, V_SEEN, get(t, TICK) / line);
+  return get(t, H_SEEN) & 0xFF;
+}
+
+function rom_bits(t: block.Block): i32 {
+  let a = reg24(t, 0x2259);
+  let v = rom_byte(t, a) | rom_byte(t, a + 1) << 8 | rom_byte(t, a + 2) << 16;
+  return v >> get(t, BIT) & 0xFFFF;
+}
+
+function next_bits(t: block.Block): i32 {
+  let v = rom_bits(t) >> 8;
+  if ((reg(t, 0x2258) & 0x80) != 0) {
+    bits_done(t);
+  }
+  return v;
+}
+
+function port_read(g: block.Block, a: i32): i32 {
+  if (is_twin(g)) {
+    return number_read(g, a);
+  }
+  let t = other(g);
+  if (a != 0x2300) {
+    return -1;
+  }
+  return get(t, THERE) & 0xA0 | reg(t, 0x2209) & 0x5F;
+}
+
+// The byte at `a` of a page with no plain memory, or -1 for no byte.
+pub function load(g: block.Block, a: i32): i32 {
+  if ((a & 0x400000) != 0) {
+    return far_load(g, a);
+  }
+  let low = a & 0xFFFF;
+  if (low >= 0x3000 && low < 0x3800) {
+    return fast(if (is_twin(g)) { g } else { other(g) }, low);
+  }
+  if (low >= 0x2300 && low < 0x2400) {
+    return port_read(g, low);
+  }
+  return if (low >= 0x6000 && is_twin(g)) { dot(g, (reg(g, 0x2225) & 0x7F) << 13 | low & 0x1FFF) } else { -1 };
+}
+
+// The byte at `a` in the banks from 40.
+function far_load(g: block.Block, a: i32): i32 {
+  if (is_twin(g)) {
+    return if (a >> 20 == 6) { dot(g, a & 0xFFFFF) } else { -1 };
+  }
+  return if (a >> 20 == 4) { tile_byte(other(g), a & 0xFFFFF) } else { -1 };
+}
+
+// The byte `v` goes to `a` in the banks from 40.
+function far_store(g: block.Block, a: i32, v: i32): () {
+  if (a >> 20 == 4) {
+    ram_set(if (is_twin(g)) { other(g) } else { g }, a & 0xFFFFF, v);
+  } else if (a >> 20 == 6 && is_twin(g)) {
+    dot_set(g, a & 0xFFFFF, v);
+  }
+}
+
+// The byte `v` goes to the block of the memory of the cartridge that shows
+// from 6000.
+function near_store(g: block.Block, low: i32, v: i32): () {
+  let at = low & 0x1FFF;
+  if (!is_twin(g)) {
+    ram_set(g, (reg(other(g), 0x2224) & 0x1F) << 13 | at, v);
+    return;
+  }
+  let n = reg(g, 0x2225);
+  if (n >= 0x80) {
+    dot_set(g, (n & 0x7F) << 13 | at, v);
+  } else {
+    ram_set(other(g), (n & 0x1F) << 13 | at, v);
+  }
+}
+
+// The byte `v` goes to `a`. The result is false if the chip has nothing at
+// that address.
+pub function store(g: block.Block, a: i32, v: i32): bool {
+  let low = a & 0xFFFF;
+  if ((a & 0x400000) != 0) {
+    far_store(g, a, v);
+  } else if (low >= 0x3000 && low < 0x3800) {
+    fast_set(if (is_twin(g)) { g } else { other(g) }, low, v);
+  } else if (low >= 0x2200 && low < 0x2300) {
+    port_write(g, low, v);
+  } else if (low >= 0x6000 && low < 0x8000) {
+    near_store(g, low, v);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+// The timer goes to the time `now` of the clock.
+pub function timed(t: block.Block, now: i32): () {
+  let mode = reg(t, 0x2210);
+  let line = timer_line(t);
+  let period = line * timer_lines(t);
+  let from = get(t, TICK);
+  let to = from + (now - get(t, SEEN));
+  set(t, SEEN, now);
+  set(t, TICK, to % period);
+  if ((mode & 3) == 0) {
+    return;
+  }
+  let h = if ((mode & 1) != 0) { reg16(t, 0x2212) * 4 } else { 0 };
+  let at = if ((mode & 2) != 0) { reg16(t, 0x2214) * line + h } else { h };
+  let every = if ((mode & 2) != 0) { period } else { line };
+  if (at < every && (to - at + every) / every != (from - at + every) / every) {
+    set(t, HERE, get(t, HERE) | 0x40);
+    told(t);
+  }
+}
+
+// The second processor has work.
+pub function runs(t: block.Block): bool {
+  return (reg(t, 0x2200) & 0x60) == 0 && (get(t, state.HALTED) == 0 || (get(t, state.NMI) | get(t, state.IRQ)) != 0);
+}

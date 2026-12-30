@@ -2639,7 +2639,10 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 		if _, err := p.expect(lexer.Punct, ")"); err != nil {
 			return nil, err
 		}
-		if _, isArrow := p.acceptIf(topArrow, lexer.Punct, "=>"); isArrow {
+		// No type starts with "{", so in `(): (i32) => () => {` the last arrow
+		// is of the lambda.
+		bodyNext := p.peekAt(1).Kind == lexer.Punct && p.peekAt(1).Text == "{"
+		if _, isArrow := p.acceptIf(topArrow && !bodyNext, lexer.Punct, "=>"); isArrow {
 			_, retOwn := p.accept(lexer.Ident, "own")
 			ret, err := p.parseType()
 			if err != nil {

@@ -18,7 +18,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		t.Fatalf("abs stdlib root: %v", err)
 	}
 
-	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/rand\";\n" +
+	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/poll\";\nimport \"std/rand\";\n" +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
@@ -46,9 +46,9 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    if (tcp_accept(bad_socket()).fd >= 0) { return 14; }\n" +
 		"    clock.sleep_millis(1);\n" +
 		"    let pfds: i32[] = [];\n" +
-		"    if (poll(pfds, 0) != 0 - 1) { return 15; }\n" +
+		"    if (poll.wait(pfds, 0) != 0 - 1) { return 15; }\n" +
 		"    if (proc_waitpid(0 - 1) == 0) { return 16; }\n" +
-		"    if (timer_fd(1) < 0) { return 17; }\n" +
+		"    if (poll.timer(1).token < 0) { return 17; }\n" +
 		"    if (tcp_listen(0).fd < 0) { return 18; }\n" +
 		"    if (tcp_connect_with([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 19; }\n" +
 		"    if (tcp_recv_into(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 20; }\n" +

@@ -3143,8 +3143,12 @@ pub function shell[S, M](own state: S, fonts: text.Fonts, dev: Device): Shell[S,
   return Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64 }, said: no_messages(), jobs: [] };
 }
 
+// Asks for a frame. A host with no window draws nothing, so it asks for
+// none: the window that comes next asks.
 function changed(h: Host): Host {
-  h.dev.request_frame();
+  if (h.window != 0 as usize) {
+    h.dev.request_frame();
+  }
   return h;
 }
 
@@ -3231,7 +3235,7 @@ function animated[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S,
 function blurred(h: Host): Host {
   if (h.focus.len() > 0) {
     h.dev.hide_keyboard();
-    h.dev.request_frame();
+    return changed(Host { ...h, focus: "", typed: "", caret: 0, area: false, backspace_at: 0i64 });
   }
   return Host { ...h, focus: "", typed: "", caret: 0, area: false, backspace_at: 0i64 };
 }

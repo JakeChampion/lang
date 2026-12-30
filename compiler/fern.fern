@@ -1480,7 +1480,7 @@ function jni_unify_heads(methods: JniMethod[]): (JniMethod[], string) {
 // String or int[], is a usize. A byte, char or short is an i32, and the
 // wrapper extends it with jni_extend.
 function jni_fern_type(t: string): string {
-  let java: string[] = ["()", "boolean", "byte", "char", "short", "int", "long", "float", "double"];
+  let java: string[] = ["void", "boolean", "byte", "char", "short", "int", "long", "float", "double"];
   let fern: string[] = ["", "u8", "i32", "i32", "i32", "i32", "i64", "f32", "f64"];
   let k = util.index_of_str(java, t);
   if (k >= 0) {

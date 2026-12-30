@@ -1,0 +1,97 @@
+// The tape of the last states, on made states and on a machine, and the
+// files of the slots.
+import "std/array";
+import "std/test";
+import "./console";
+import "./demo";
+import "./slots";
+import "./tape";
+
+// A state of `n` words of 8 bytes for the seed `seed`. About one word in
+// `one_in` differs from the state of the seed 0.
+function state(n: i32, seed: i32, one_in: i32): u8[] {
+  let out: u8[] = [];
+  let x = seed * 7919 + 1;
+  for k in 0..n {
+    x = x * 1103515245 + 12345;
+    let v = if (seed != 0 && (x >> 16 & 0x7FFF) % one_in == 0) { x >> 8 & 255 } else { 0 };
+    for b in 0..8 {
+      out = out.append((v * (b & 1)) as u8);
+    }
+  }
+  return out;
+}
+
+// The tape gives each state again, from the newest to the oldest, when few,
+// some and all words change, and for each small count of words.
+function test_each_state(): test.TestOutcome {
+  let wrong = 0;
+  for one_in in [1, 2, 4, 50, 4000] {
+    for n in [1, 2, 3, 4, 5, 9, 1000] {
+      let t = tape.new();
+      for k in 0..8 {
+        t = tape.recorded(t, state(n, k, one_in));
+      }
+      for k in 0..8 {
+        wrong += if (t.last == state(n, 7 - k, one_in)) { 0 } else { 1 };
+        t = tape.back(t);
+      }
+      wrong += if (t.last == state(n, 0, one_in) && tape.depth(t) == 0 && t.bytes == 0) { 0 } else { 1 };
+    }
+  }
+  return test.assert_eq(wrong, 0);
+}
+
+// The tape has a limit: it forgets the oldest states and keeps the others.
+// A state of a different size starts the tape again.
+function test_limit(): test.TestOutcome {
+  let one = state(131072, 1, 1);
+  let two = state(131072, 2, 1);
+  let t = tape.new();
+  for k in 0..300 {
+    t = tape.recorded(t, if (k % 2 == 0) { one } else { two });
+  }
+  let depth = tape.depth(t);
+  let got = (depth > 30 && depth < 40).to_string() + " " + (t.bytes <= 33554432).to_string() + " " + (t.steps.len() < 300).to_string() + " ";
+  for k in 0..depth + 5 {
+    t = tape.back(t);
+  }
+  got += tape.depth(t).to_string() + " " + (t.last == (if (depth % 2 == 0) { two } else { one })).to_string() + " ";
+  t = tape.recorded(t, state(10, 1, 1));
+  return test.assert_eq(got + tape.depth(t).to_string(), "true true true 0 true 0");
+}
+
+function test_slot_file(): test.TestOutcome {
+  let Ok(m) = console.load(demo.rom(), 48000) else {
+    return test.fail("no machine");
+  };
+  defer console.release(m);
+  console.run(m, 0.2);
+  let file = slots.picture(m, 1234567890123i64);
+  let s = slots.slot(file);
+  let same = true;
+  for y in 0..s.h {
+    for x in 0..s.w {
+      same = same && slots.pixel(s, x, y) == console.pixel(m, x, y);
+    }
+  }
+  let cut = slots.slot(file.take(500));
+  return test.assert_eq(s.w.to_string() + "x" + s.h.to_string() + " " + s.at.to_string() + " " + same.to_string() + " " + cut.full.to_string() + cut.w.to_string() + " " + slots.slot([]).full.to_string(), "160x144 1234567890123 true true0 false");
+}
+
+function test_age(): test.TestOutcome {
+  let got: string[] = [];
+  for seconds in [-5i64, 59i64, 60i64, 3599i64, 7200i64, 86400i64, 200000i64] {
+    got = got.append(slots.age(1000000i64 - seconds, 1000000i64));
+  }
+  return test.assert_eq(got.join(", ") + ", " + slots.age(0i64, 5i64), "NOW, NOW, 1 MIN AGO, 59 MIN AGO, 2 H AGO, 1 DAY AGO, 2 DAYS AGO, KEPT");
+}
+
+function main(): i32 {
+  let r = test.new("android gb tape");
+  r = r.it("each state comes again", test_each_state);
+  r = r.it("the limit of the tape", test_limit);
+  r = r.it("the file of a slot", test_slot_file);
+  r = r.it("the age of a slot", test_age);
+  return r.finish();
+}

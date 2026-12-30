@@ -1,0 +1,262 @@
+// The patches of ROMs. A patch holds the changes that make a new ROM from an
+// old one. This module reads the formats IPS, BPS and UPS.
+import "std/array";
+import "std/hash/crc32";
+
+// The most bytes of the ROM that a patch makes.
+const MOST_BYTES: i32 = 67108864;
+
+const DAMAGED: string = "This patch is damaged.";
+
+const OTHER: string = "This patch is for a different ROM.";
+
+// The bytes of a patch up to `end`, and the place of the next one. A read
+// after the end gives 0 and sets `bad`.
+struct Source { bytes: [u8], end: i32, at: Cell[i32], bad: Cell[bool] }
+
+function source(bytes: [u8], at: i32, end: i32): Source {
+  return Source { bytes: bytes, end: end, at: cell_new(at), bad: cell_new(false) };
+}
+
+function (s: Source) byte(): u8 {
+  let at = s.at.get();
+  if (at >= s.end) {
+    s.bad.set(true);
+    return 0u8;
+  }
+  s.at.set(at + 1);
+  return s.bytes[at];
+}
+
+function (s: Source) more(): bool {
+  return !s.bad.get() && s.at.get() < s.end;
+}
+
+// The number in the next `count` bytes, with the high byte first.
+function (s: Source) high_first(count: i32): i32 {
+  let v = 0;
+  for k in 0..count {
+    v = v << 8 | s.byte() as i32;
+  }
+  return v;
+}
+
+// The next number of a BPS or a UPS patch: 7 bits in each byte, and the bit
+// 7 in the last one.
+function (s: Source) number(): i32 {
+  let v = 0i64;
+  let shift = 0i64;
+  while (shift < 35i64) {
+    let c = s.byte() as i64;
+    v += (c & 127i64) << shift;
+    if ((c & 128i64) != 0i64 && v <= 0x7fffffffi64) {
+      return v as i32;
+    }
+    shift += 7i64;
+    v += 1i64 << shift;
+  }
+  s.bad.set(true);
+  return 0;
+}
+
+function starts(bytes: [u8], text: string): bool {
+  if (bytes.len() < text.len()) {
+    return false;
+  }
+  for k in 0..text.len() {
+    if (bytes[k] != text.as_bytes()[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The bytes are a patch.
+pub function is_patch(bytes: [u8]): bool {
+  return starts(bytes, "PATCH") || starts(bytes, "BPS1") || starts(bytes, "UPS1");
+}
+
+function word(b: [u8], at: i32): u32 {
+  return b[at] as u32 | b[at + 1] as u32 << 8u32 | b[at + 2] as u32 << 16u32 | b[at + 3] as u32 << 24u32;
+}
+
+// The checksum of a BPS or a UPS patch is right.
+function whole(patch: [u8]): bool {
+  return patch.len() >= 19 && word(patch, patch.len() - 4) == crc32.of(patch[0:patch.len() - 4]);
+}
+
+// The ROM that the patch `patch` makes from the ROM `rom`, or why it cannot
+// make one.
+pub function applied(patch: [u8], rom: [u8]): Result[u8[], string] {
+  if (starts(patch, "PATCH")) {
+    return ips(patch, rom);
+  }
+  if (!whole(patch)) {
+    return Err(DAMAGED);
+  }
+  return checked(patch, rom);
+}
+
+// The new ROM of a patch with checksums. Those of the old ROM, of the new
+// ROM and of the patch end the patch.
+function checked(patch: [u8], rom: [u8]): Result[u8[], string] {
+  let end = patch.len() - 12;
+  let s = source(patch, 4, end);
+  let from = s.number();
+  let to = s.number();
+  if (s.bad.get() || to > MOST_BYTES) {
+    return Err(DAMAGED);
+  }
+  if (from != rom.len() || crc32.of(rom) != word(patch, end)) {
+    return Err(OTHER);
+  }
+  let out = if (starts(patch, "BPS1")) { bps(s, rom, to) } else { ups(s, rom, to) };
+  if (s.bad.get() || out.len() != to || crc32.of(out) != word(patch, end + 4)) {
+    return Err(DAMAGED);
+  }
+  return Ok(out);
+}
+
+// `out` with `v` at `at`. The place can be after the end of `out`.
+function put(own out: u8[], at: i32, v: u8): u8[] {
+  if (at < out.len()) {
+    return out.with(at, v);
+  }
+  while (out.len() < at) {
+    out = out.append(0u8);
+  }
+  return out.append(v);
+}
+
+// A patch in the format IPS: runs of new bytes, each with its place. It has
+// no checksum, so it can go on each ROM.
+function ips(patch: [u8], rom: [u8]): Result[u8[], string] {
+  let s = source(patch, 5, patch.len());
+  let out: u8[] = [];
+  out = out.concat(rom);
+  // "EOF" is a place also, but only at the end of the patch.
+  while (s.more() && !ended(s)) {
+    let at = s.high_first(3);
+    let count = s.high_first(2);
+    let run = count == 0;
+    if (run) {
+      count = s.high_first(2);
+    }
+    let v = if (run) { s.byte() } else { 0u8 };
+    for k in 0..count {
+      out = put(out, at + k, if (run) { v } else { s.byte() });
+    }
+  }
+  if (s.bad.get() || !ended(s)) {
+    return Err(DAMAGED);
+  }
+  if (s.at.get() + 6 == s.end) {
+    let mark = s.high_first(3);
+    out = out.take(s.high_first(3));
+  }
+  return Ok(out);
+}
+
+// The end of an IPS patch is next. Some tools write the size of the new ROM
+// after it.
+function ended(s: Source): bool {
+  let left = s.end - s.at.get();
+  return (left == 3 || left == 6) && starts(s.bytes[s.at.get():s.end], "EOF");
+}
+
+// The next distance of a copy: its bit 0 is the sign.
+function (s: Source) distance(): i32 {
+  let v = s.number();
+  return if ((v & 1) != 0) { -(v >> 1) } else { v >> 1 };
+}
+
+// `out` with `count` bytes of `from` from the place `at`.
+function copied(s: Source, own out: u8[], from: [u8], at: i32, count: i32): u8[] {
+  if (at < 0 || at > from.len() - count) {
+    s.bad.set(true);
+    return out;
+  }
+  return out.concat(from[at:at + count]);
+}
+
+// `out` with `count` more bytes of its own from the place `at`. The copy can
+// read the bytes that it writes.
+function repeated(s: Source, own out: u8[], at: i32, count: i32): u8[] {
+  if (at < 0 || at >= out.len()) {
+    s.bad.set(true);
+    return out;
+  }
+  for k in 0..count {
+    out = out.append(out[at + k]);
+  }
+  return out;
+}
+
+// The new ROM of `to` bytes of a patch in the format BPS: a list of copies
+// from the old ROM, from the patch and from the new ROM.
+function bps(s: Source, rom: [u8], to: i32): u8[] {
+  let about = s.number();
+  for k in 0..about {
+    if (s.more()) {
+      let skipped = s.byte();
+    }
+  }
+  let out: u8[] = [];
+  let old_at = 0;
+  let new_at = 0;
+  while (s.more()) {
+    let v = s.number();
+    let count = (v >> 2) + 1;
+    if (count > to - out.len()) {
+      s.bad.set(true);
+      break;
+    }
+    match (v & 3) {
+      0 => {
+        let at = out.len();
+        out = copied(s, out, rom, at, count);
+      },
+      1 => {
+        out = copied(s, out, s.bytes[0:s.end], s.at.get(), count);
+        s.at.set(s.at.get() + count);
+      },
+      2 => {
+        old_at += s.distance();
+        out = copied(s, out, rom, old_at, count);
+        old_at += count;
+      },
+      _ => {
+        new_at += s.distance();
+        out = repeated(s, out, new_at, count);
+        new_at += count;
+      }
+    }
+  }
+  return out;
+}
+
+// The new ROM of `to` bytes of a patch in the format UPS: the exclusive OR
+// of the two ROMs, for each run of bytes that differ.
+function ups(s: Source, rom: [u8], to: i32): u8[] {
+  let out: u8[] = [];
+  out = out.concat(rom[0:if (to < rom.len()) { to } else { rom.len() }]);
+  while (out.len() < to) {
+    out = out.append(0u8);
+  }
+  let at = 0;
+  while (s.more()) {
+    at += s.number();
+    let v = s.byte();
+    while (v != 0u8 && at >= 0 && at < to) {
+      out = out.with(at, out[at] ^ v);
+      at += 1;
+      v = s.byte();
+    }
+    // The bytes of a run after the end of the new ROM are not in it.
+    while (v != 0u8) {
+      v = s.byte();
+    }
+    at += 1;
+  }
+  return out;
+}

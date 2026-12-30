@@ -120,9 +120,10 @@ func TestAsyncGatherTimers(t *testing.T) {
 	dir := t.TempDir()
 
 	src := `import "std/async";
+import "std/poll";
 
 function start_timer(ms: i32): async.Future[i32] {
-    let set: i32[] = [timer_fd(ms), 1];
+    let set: i32[] = [poll.timer(ms).token, 1];
     return Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => Ready(ms));
 }
 
@@ -143,9 +144,10 @@ func TestAsyncRaceTimers(t *testing.T) {
 	dir := t.TempDir()
 
 	src := `import "std/async";
+import "std/poll";
 
 function start_timer(ms: i32): async.Future[i32] {
-    let set: i32[] = [timer_fd(ms), 1];
+    let set: i32[] = [poll.timer(ms).token, 1];
     return Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => Ready(ms));
 }
 
@@ -165,11 +167,12 @@ func TestAsyncWithDeadline(t *testing.T) {
 	dir := t.TempDir()
 
 	helper := `import "std/async";
+import "std/poll";
 import "std/clock";
 import "std/time";
 
 function start_timer(ms: i32): async.Future[i32] {
-    let set: i32[] = [timer_fd(ms), 1];
+    let set: i32[] = [poll.timer(ms).token, 1];
     return Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => Ready(ms));
 }
 `

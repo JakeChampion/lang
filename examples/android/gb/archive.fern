@@ -1,0 +1,49 @@
+// The ZIP files that a person opens. Fern GB takes one file out of an
+// archive: a ROM, or a patch if there is no ROM.
+import "std/string";
+import "std/zip";
+
+// The ends of the names of ROMs and then of patches, the best first.
+const ENDS: string[] = [".gba", ".gbc", ".gb", ".nes", ".sfc", ".smc", ".bps", ".ups", ".ips"];
+
+pub function is_archive(bytes: [u8]): bool {
+  return bytes.len() > 4 && bytes[0] == 80u8 && bytes[1] == 75u8 && bytes[2] == 3u8 && bytes[3] == 4u8;
+}
+
+// The name without the directories.
+function last_part(name: string): string {
+  let parts = name.split("/");
+  return parts[parts.len() - 1];
+}
+
+// The best entry of the archive.
+function chosen(a: zip.Archive): Option[zip.Entry] {
+  for end in ENDS {
+    for e in a.entries {
+      let name = last_part(e.name).to_ascii_lower();
+      // macOS adds a file with "._" before the name of each file.
+      if (name.ends_with(end) && !name.starts_with("._")) {
+        return Some(e);
+      }
+    }
+  }
+  return None;
+}
+
+// The name and the bytes of the file of the archive `bytes`, or why there
+// is no file. A file of more than `most` bytes does not come out.
+pub function taken(bytes: [u8], most: i32): Result[(string, u8[]), string] {
+  let Ok(a) = zip.parse(bytes) else {
+    return Err("This zip file is damaged.");
+  };
+  let Some(e) = chosen(a) else {
+    return Err("This zip file has no ROM.");
+  };
+  if (e.size > most) {
+    return Err("The ROM in this zip file is too large.");
+  }
+  return match (zip.read(bytes, e)) {
+    Ok(data) => Ok((last_part(e.name), data)),
+    Err(_) => Err("This zip file is damaged."),
+  };
+}

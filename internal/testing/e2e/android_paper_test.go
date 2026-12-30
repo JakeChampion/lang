@@ -142,7 +142,7 @@ func TestAndroidPaperApk(t *testing.T) {
 	checkDex(t, classes)
 	exports := []string{"ANativeActivity_onCreate", "Java_dev_fern_paper_Home_onNewIntent", "Java_dev_fern_paper_Bars_run",
 		"Java_dev_fern_paper_Filter_onNotificationPosted", "Java_dev_fern_paper_Filter_onListenerConnected",
-		"Java_dev_fern_paper_Stopper_onAccessibilityEvent", "Java_dev_fern_paper_Stopper_onInterrupt", "Java_dev_fern_paper_Stopper_onServiceConnected", "Java_dev_fern_paper_Stopper_onUnbind"}
+		"Java_dev_fern_paper_Stopper_onAccessibilityEvent", "Java_dev_fern_paper_Stopper_onInterrupt", "Java_dev_fern_paper_Stopper_onServiceConnected", "Java_dev_fern_paper_Stopper_onUnbind", "Java_dev_fern_paper_Press_run"}
 	for _, name := range []string{"lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
 		f, err := elf.NewFile(bytes.NewReader(readZipEntry(t, zr, name)))
 		if err != nil {

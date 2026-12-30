@@ -288,6 +288,7 @@ a kqueue of its own and raises SIGTERM), -ENOTSUP on wasm. The
 Driver seam wraps the floor as `watch`, `unwatch`, `wait`, `watch_signal`,
 `unwatch_signal`, `watch_parent` and `close` (std/async), std/sim scripts readiness for
 its leg with `ready_at`, and the serve loops run on it.
+A program that has its own loop uses `std/reactor`.
 
 `ring_new(entries)`, `ring_ctl(ring, op, fd, arg)` and `ring_wait(ring,
 events, timeout_ms)` are the same floor over an io_uring
@@ -362,7 +363,8 @@ and the tokens it waits on carry their own capability (`tcp_pollable` is
 on, which only the two wasi profiles grant, so E066 refuses them on the
 natives and the freestanding targets. A native readiness token is the
 descriptor itself, a native deadline is the wait's timeout, and `timer_fd`
-is the native timer. std/async reaches the timer and the drop under a
+is the native timer. A program reaches all of these through `std/poll`.
+`std/async` reaches the timer and the drop under a
 `target_os()` branch. Both interpreters answer them as a host without
 pollables would: -1 for a timer and a `wasm_poll`, 0 for a block and a drop.
 

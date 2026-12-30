@@ -1,3 +1,5 @@
+import "std/reactor";
+import "std/poll";
 import "std/i32";
 import "std/net";
 import "std/errno";
@@ -44,7 +46,7 @@ function main(): i32 {
   print(f"listen ok: {ls.fd >= 0}");
   let port: i32 = tcp_local_port(ls);
   print(f"port ok: {port > 0}");
-  print(f"pollable ok: {tcp_pollable(ls.fd) >= 0}");
+  print(f"pollable ok: {poll.socket(ls.fd).token >= 0}");
   let c: Socket = tcp_connect_with(lo, port, false);
   print(f"connect ok: {c.fd >= 0}");
   let s: Socket = tcp_accept(ls);
@@ -56,7 +58,7 @@ function main(): i32 {
   buf_push(h, "!!buf");
   print(f"send_buf: {tcp_send_buf(c, h, 2)}");
   buf_free(h);
-  print(f"poll ready: {poll([s.fd], 1000)}");
+  print(f"poll ready: {poll.wait([s.fd], 1000)}");
   let got: string = "";
   let b: u8[] = __alloc_u8(64);
   while (got.len() < 14) {
@@ -90,9 +92,9 @@ function main(): i32 {
   unsafe {
     print(f"ktls: {ktls.install(__socket_from_fd(0), handshake.KernelKeys { transmit: [0u8], receive: [] }) < 0}");
   }
-  let r: i32 = reactor_new();
-  print(f"reactor ok: {r >= 0}");
-  print(f"reactor_ctl: {reactor_ctl(r, 3, 0, 0)}");
+  let r = reactor.open();
+  print(f"reactor ok: {r.token >= 0}");
+  print(f"reactor_ctl: {r.close()}");
   print(f"ring_new<0: {ring_new(8) < 0i64}");
   print(f"ring_ctl<0: {ring_ctl(0i64, 1, 0, 0) < 0}");
   print(f"ring_wait<0: {ring_wait(0i64, [0, 0], 0) < 0}");

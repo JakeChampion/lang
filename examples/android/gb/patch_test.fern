@@ -1,0 +1,120 @@
+// The patches of ROMs, and the ZIP files with a ROM. The patches come from
+// a small encoder in Python for each format.
+import "std/array";
+import "std/hash/crc32";
+import "std/hex";
+import "std/test";
+import "std/zip";
+import "./archive";
+import "./patch";
+
+const BPS: string = "425053312C811881846E6F74659081013C83810940801E80A881AA1B806082CE570EDE224DF73AB7B53EC3";
+
+const UPS: string = "555053312C8118818527000F801400B0F41414343C2C1C6C747414142C3C2C1C14F4F4141C2C3C2C141474746C1C2C3C341414F4FCEC1C2C39300B02051C176E6178734A4D445F56A9A0BBB2B58C879E91E8E3FAFDF4CFC6D9D02B22253C370EABB2B9C0C7CED5DCE3EAF1F8FF060D141B22293000CE570EDE224DF73AF29A836D";
+
+const IPS: string = "50415443480000050001010000960001090000C800288F969DA4ABB2B9C0C7CED5DCE3EAF1F8FF060D141B222930373E454C535A61686F767D848B9299A00000F000000028AA454F46000118";
+
+// A patch that makes the ROM longer.
+const LONG: string = "504154434800013600020708454F46";
+
+function bytes(text: string): u8[] {
+  let Ok(b) = hex.decode(text) else {
+    exit(1);
+  };
+  return b;
+}
+
+// The old ROM: 300 bytes.
+function old(): u8[] {
+  let out: u8[] = [];
+  for k in 0..300 {
+    out = out.append((k * 7 + 3) as u8);
+  }
+  return out;
+}
+
+// The size and the checksum of the new ROM, or the error.
+function result(patched: [u8], rom: [u8]): string {
+  return match (patch.applied(patched, rom)) {
+    Ok(made) => made.len().to_string() + " " + crc32.of(made).to_string(),
+    Err(why) => why,
+  };
+}
+
+function test_formats(): test.TestOutcome {
+  let got: string[] = [];
+  for text in [BPS, UPS, IPS, LONG] {
+    got = got.append(patch.is_patch(bytes(text)).to_string() + " " + result(bytes(text), old()));
+  }
+  return test.assert_eq(got.join(", ") + " " + patch.is_patch(old()).to_string(), "true 280 989285666, true 280 989285666, true 280 989285666, true 312 273920299 false");
+}
+
+function test_other_rom(): test.TestOutcome {
+  let other = old().with(9, 1u8);
+  return test.assert_eq(result(bytes(BPS), other) + " " + result(bytes(UPS), other), "This patch is for a different ROM. This patch is for a different ROM.");
+}
+
+// The patch with a new checksum of its own, so only its changes are wrong.
+function sealed(own b: u8[]): u8[] {
+  let sum = crc32.of(b[0:b.len() - 4]);
+  for k in 0..4 {
+    let at = b.len() - 4 + k;
+    b = b.with(at, (sum >> k as u32 * 8u32) as u8);
+  }
+  return b;
+}
+
+// Each byte of each patch becomes a different one in turn. The reader must
+// not stop the app, and a patch with a checksum must not give a wrong ROM.
+function test_damage(): test.TestOutcome {
+  let wrong = 0;
+  let rom = old();
+  for text in [BPS, UPS] {
+    let good = bytes(text);
+    for at in 4..good.len() - 12 {
+      for v in [0u8, 0x7Fu8, 0x80u8, 0xFFu8] {
+        let r = result(sealed(good.with(at, v)), rom);
+        if (r != result(good, rom) && r != "This patch is damaged." && r != "This patch is for a different ROM.") {
+          wrong += 1;
+        }
+      }
+    }
+  }
+  let ips = bytes(IPS);
+  // The patch is whole with no size after its end.
+  for at in 0..ips.len() - 3 {
+    let r = result(ips.take(at), rom);
+    if (r != "This patch is damaged.") {
+      wrong += 1;
+    }
+  }
+  return test.assert_eq(wrong.to_string() + " " + result(bytes(BPS).with(20, 1u8), rom), "0 This patch is damaged.");
+}
+
+function picked(names: string[]): string {
+  let files: zip.File[] = [];
+  for name in names {
+    files = files.append(zip.File { name: name, data: old().take(name.len()) });
+  }
+  let Ok(b) = zip.write(files) else {
+    return "no archive";
+  };
+  return match (archive.taken(b, 20)) {
+    Ok((name, data)) => name + " " + data.len().to_string(),
+    Err(why) => why,
+  };
+}
+
+function test_archive(): test.TestOutcome {
+  let got = [picked(["read.txt", "a/__MACOSX/._Game.GB", "a/Game.GB"]), picked(["x.ips", "x.txt"]), picked(["x.txt"]), picked(["a long directory name/x.gba"])];
+  return test.assert_eq(got.join(", ") + " " + archive.is_archive(old()).to_string(), "Game.GB 9, x.ips 5, This zip file has no ROM., The ROM in this zip file is too large. false");
+}
+
+function main(): i32 {
+  let r = test.new("android gb patches");
+  r = r.it("the three formats", test_formats);
+  r = r.it("a patch for a different ROM", test_other_rom);
+  r = r.it("a damaged patch", test_damage);
+  r = r.it("a ROM in an archive", test_archive);
+  return r.finish();
+}

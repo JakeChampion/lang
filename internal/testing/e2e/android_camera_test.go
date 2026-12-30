@@ -70,7 +70,7 @@ int AImageReader_acquireLatestImage(struct reader *r, struct image **out) {
   *out = r->image;
   return r->status;
 }
-() AImage_delete(struct image *image) { deleted++; }
+void AImage_delete(struct image *image) { deleted++; }
 int AImage_getTimestamp(const struct image *image, int64_t *out) { *out = image->ns; return 0; }
 int AImage_getPlaneRowStride(const struct image *image, int plane, int32_t *out) { *out = image->planes[plane].row_stride; return image->planes[plane].status; }
 int AImage_getPlanePixelStride(const struct image *image, int plane, int32_t *out) { *out = image->planes[plane].pixel_stride; return 0; }

@@ -79,8 +79,18 @@ function test_parse_refusals(): test.TestOutcome {
   let directory = signature_at(good, 1, 2);
   // The last byte is in the comment, so the length of the comment is then
   // wrong for each record that the search finds.
-  let got = refusal(good[0:0]) + "; " + refusal(good[0:good.len() - 1]) + "; " + refusal(good.with(directory, 0 as u8)) + "; " + refusal(good.with(directory + 46, 255 as u8)) + "; " + refusal(good.with(directory + 23, 255 as u8));
+  let got = refusal(good[0:0]) + "; " + refusal(good[0:good.len() - 1]) + "; " + refusal(good.with(directory, 0 as u8)) + "; " + refusal(good.with(directory + 46, 255 as u8).with(directory + 9, 8 as u8)) + "; " + refusal(good.with(directory + 23, 255 as u8));
   return test.assert_eq(got, "the archive has no central directory; the archive has no central directory; the record of the central directory has a bad signature; the name is not UTF-8; the value is 2 GiB or more, or the archive is ZIP64");
+}
+
+// A name that is not UTF-8 and has no mark is in the code page 437.
+function test_old_name(): test.TestOutcome {
+  let good = zip_vectors.mixed();
+  let at = signature_at(good, 1, 2) + 46;
+  let Ok(a) = zip.parse(good.with(at, 130 as u8).with(at + 1, 65 as u8).with(at + 2, 225 as u8)) else {
+    return test.fail("the archive does not parse");
+  };
+  return test.assert_eq(a.entries[0].name, "éAß/");
 }
 
 function read_refusal(bytes: [u8], name: string): string {
@@ -217,6 +227,7 @@ function main(): i32 {
   r = r.it("read decompresses a file", test_read_packed);
   r = r.it("parse reads an archive with no entry", test_empty_archive);
   r = r.it("parse refuses a damaged archive", test_parse_refusals);
+  r = r.it("parse reads a name in the code page 437", test_old_name);
   r = r.it("read refuses a damaged file", test_read_refusals);
   r = r.it("parse is safe on each prefix of an archive", test_each_prefix);
   r = r.it("write gives an archive that parse and read accept", test_write);
