@@ -10310,8 +10310,8 @@ pub function settle_open_parts(have: string, other: string, enums: ast.EnumDecl[
       return "(" + settled_parts(hp, op, enums).join(", ") + ")";
     }
   }
-  let ha = type_args_of(have);
-  let oa = type_args_of(other);
+  let ha = typeref.type_args_of(have);
+  let oa = typeref.type_args_of(other);
   if (ha.len() > 0 && ha.len() == oa.len() && strip_struct_base(have) == strip_struct_base(other)) {
     return strip_struct_base(have) + "[" + settled_parts(ha, oa, enums).join(", ") + "]";
   }
@@ -10334,7 +10334,7 @@ pub function has_open_part(t: string, enums: ast.EnumDecl[]): bool {
   if (typeref.type_ends_arr(t)) {
     return has_open_part(typeref.elem_spelling(t), enums);
   }
-  let parts = type_args_of(t);
+  let parts = typeref.type_args_of(t);
   if (util.is_tuple_type_name(t) && t.ends_with(")")) {
     parts = typeref.split_top_commas(slice_unchecked(t, 1, t.len() - 1));
   }
@@ -11609,7 +11609,7 @@ function mapm_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, func
     return "";
   }
   if (gi < 0) {
-    let kv = type_args_of(rt);
+    let kv = typeref.type_args_of(rt);
     if (kv.len() != 2) {
       return "";
     }
@@ -11715,19 +11715,6 @@ function pat_variant_bare(vname: string): string {
   return bare;
 }
 
-pub function type_args_of(ty: string): string[] {
-  let out: string[] = [];
-  let lb = typeref.first_bracket(ty);
-  if (lb <= 0 || !ty.ends_with("]")) {
-    return out;
-  }
-  let parts = typeref.split_top_commas(slice_unchecked(ty, lb + 1, ty.len() - 1));
-  for i in 0..parts.len() {
-    out = out.append(parts[i].trim());
-  }
-  return out;
-}
-
 pub function mono_variant_field_tys(sty: string, vname: string, fns: MFns): string[] {
   if (sty.len() == 0 || hides_var(sty, fns)) {
     return [];
@@ -11760,14 +11747,14 @@ function variant_owner(sty: string, enums: ast.EnumDecl[]): i32 {
   let base = strip_struct_base(sty);
   for i in 0..enums.len() {
     if (enums[i].name == base) {
-      return if (type_args_of(sty).len() == enums[i].type_params.len()) { i } else { -1 };
+      return if (typeref.type_args_of(sty).len() == enums[i].type_params.len()) { i } else { -1 };
     }
   }
   return -1;
 }
 
 function variant_fields_of(sty: string, ed: ast.EnumDecl, variant: ast.StructDecl, field_names: string[]): string[] {
-  let cts = type_args_of(sty);
+  let cts = typeref.type_args_of(sty);
   let fields = variant.fields;
   let out: string[] = [];
   if (field_names.len() > 0) {
@@ -11819,7 +11806,7 @@ pub function field_spelling(f: ast.StructFieldDecl): string {
 struct InstStruct { at: i32, cts: string[] }
 
 pub function inst_struct(ot: string, funcs: MFns): InstStruct {
-  let cts = type_args_of(ot);
+  let cts = typeref.type_args_of(ot);
   let si = first_struct_named(funcs, strip_struct_base(ot), false);
   if (typeref.first_bracket(ot) < 0) {
     let k = 1;
@@ -12982,7 +12969,7 @@ pub function me_field_type_of(structs: ast.StructDecl[], sname: string, fname: s
       let fs = structs[i].fields;
       for j in 0..fs.len() {
         if (fs[j].name == fname) {
-          let targs = type_args_of(sname);
+          let targs = typeref.type_args_of(sname);
           if (structs[i].type_params.len() > 0 && targs.len() == structs[i].type_params.len()) {
             return typeref.subst_ty(fs[j].type_name, structs[i].type_params, targs);
           }
@@ -13003,7 +12990,7 @@ pub function me_field_type_in(funcs: MFns, sname: string, fname: string): string
       let sd = funcs.structs[i];
       for f in sd.fields {
         if (f.name == fname) {
-          let targs = type_args_of(sname);
+          let targs = typeref.type_args_of(sname);
           if (sd.type_params.len() > 0 && targs.len() == sd.type_params.len()) {
             return typeref.subst_ty(f.type_name, sd.type_params, targs);
           }
@@ -13038,7 +13025,7 @@ pub function lit_field_spelling(funcs: MFns, sname: string, written: string, fna
     return spelling;
   }
   let base = strip_struct_base(sname);
-  let args = type_args_of(written);
+  let args = typeref.type_args_of(written);
   let i = funcs.snames.chain(base);
   while (i >= 0) {
     let sd = funcs.structs[i];
@@ -15652,7 +15639,7 @@ function trait_const_reads(m: ast.FuncDecl, body: ast.Stmt[], consts: string[], 
 }
 
 pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_consts: string[], im: ast.ImplInfo): ast.FuncDecl {
-  let args = type_args_of(im.trait_ref);
+  let args = typeref.type_args_of(im.trait_ref);
   let from: string[] = [];
   let to: string[] = [];
   for v in m.all_type_params {
@@ -16641,8 +16628,8 @@ function subst_impl_params(im: ast.ImplInfo, base: string, bound: string): strin
   if (im.all_type_params.len() == 0) {
     return bound;
   }
-  let pats = type_args_of(im.impl_type);
-  let args = type_args_of(base);
+  let pats = typeref.type_args_of(im.impl_type);
+  let args = typeref.type_args_of(base);
   if (pats.len() == 0 || pats.len() != args.len()) {
     return bound;
   }
