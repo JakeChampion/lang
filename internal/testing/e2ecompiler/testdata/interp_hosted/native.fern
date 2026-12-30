@@ -170,7 +170,7 @@ function main(): i32 {
   print(f"subprocess: [{r.stdout}] [{r.stderr}] {r.exit_code}");
   let r2: ProcessResult = subprocess("/bin/sh", ["-c", "cat; echo err >&2; exit 3"], "in");
   print(f"subprocess2: [{r2.stdout}] [{r2.stderr}] {r2.exit_code}");
-  match (pipe()) {
+  match (process.new_pipe()) {
     Ok(p) => {
       done("pipe write", p.w.write("through"));
       done("pipe w close", p.w.close());

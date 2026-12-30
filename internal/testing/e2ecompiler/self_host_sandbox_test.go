@@ -36,7 +36,7 @@ function main(): i32 {
     tcp_close(fd);
     if (terminal.is_terminal(0)) { return 2; }
     if (!process.disable_dumps()) { return 3; }
-    let Ok(q) = pipe() else { return 4; };
+    let Ok(q) = process.new_pipe() else { return 4; };
     let Ok(_) = q.w.set_nonblocking(true) else { return 5; };
     q.r.close();
     q.w.close();

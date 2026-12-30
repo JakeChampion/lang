@@ -10,6 +10,7 @@ import "./lib/signals";
 import "std/rand";
 import "std/signal";
 import "std/terminal";
+import "std/process";
 
 function opt_bytes(): i32 {
   return 1;
@@ -1265,7 +1266,7 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
 }
 
 function open_pipe(so: io_buffered.BufWriter): Pipe {
-  match (pipe()) {
+  match (process.new_pipe()) {
     Ok(p) => {
       return p;
     },

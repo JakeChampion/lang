@@ -44,6 +44,7 @@ import "./daily";
 import "./store";
 import "./talk";
 import "./tools";
+import "std/process";
 
 function fixture_dir(): string {
   return args()[1];
@@ -458,7 +459,7 @@ function test_use_a_different_model(): test.TestOutcome {
 
 // A descriptor that gives the text `text`.
 function open_text(text: string): Option[i32] {
-  let Ok(p) = pipe() else {
+  let Ok(p) = process.new_pipe() else {
     return None;
   };
   let wrote = p.w.write(text);

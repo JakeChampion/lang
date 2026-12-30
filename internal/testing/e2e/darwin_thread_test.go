@@ -14,6 +14,7 @@ import (
 // sends 1,000,000 words through a ring of std/handover while the thread of
 // the program reads them and allocates.
 const darwinThreadSrc = `import "std/handover";
+import "std/process";
 
 @import("/usr/lib/libSystem.B.dylib", "dispatch_get_global_queue")
 function c_global_queue(priority: i64, flags: usize): usize;
@@ -41,7 +42,7 @@ function produce(ring: usize): () {
 }
 
 function main(): i32 {
-  let Ok(wake) = pipe() else {
+  let Ok(wake) = process.new_pipe() else {
     return 1;
   };
   let ring = handover.new(1024, wake.w.fd);

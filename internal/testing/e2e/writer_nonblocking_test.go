@@ -11,6 +11,7 @@ import (
 // The writer fills a pipe that nobody reads. If the flag does not reach the
 // descriptor, the writer waits here and the test timeout stops it.
 const writerNonblockingSource = `import "std/string";
+import "std/process";
 
 function fill(w: Writer): i32 {
     let chunk: string = "x".repeat(4096);
@@ -32,7 +33,7 @@ function fill(w: Writer): i32 {
 }
 
 function main(): i32 {
-    match (pipe()) {
+    match (process.new_pipe()) {
         Ok(q) => {
             match (q.w.set_nonblocking(true)) { Ok(_) => {}, Err(_) => { return 2; } }
             let code: i32 = fill(q.w);
