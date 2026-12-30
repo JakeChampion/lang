@@ -383,6 +383,7 @@ var stdlibModuleReach = map[string]string{
 	"std/jni":                                 "cabi",
 	"std/jni/bind":                            "",
 	"std/jpeg":                                "",
+	"std/jpeg2000":                            "",
 	"std/json":                                "",
 	"std/keychain":                            "rlimit",
 	"std/jxl":                                 "",
