@@ -145,7 +145,7 @@ function main(): i32 {
     c = next;
     for d in out { let r: Result[i32, net.NetError] = net.send_to(sock, d, peer); out_count = out_count + 1; }
     let woke: async.Wake = async.wait_any([sock.fd, 1], Some(clock.instant().add(time.duration_millis(10))));
-    let reading: boolean = true;
+    let reading: bool = true;
     while (reading) {
       match (net.recv_from(sock, buf)) {
         Ok(d) => { c = c.receive(buf[0:d.0], clock.instant()); in_count = in_count + 1; },

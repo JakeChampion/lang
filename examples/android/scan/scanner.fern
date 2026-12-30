@@ -36,7 +36,7 @@ pub struct Opened { cam: camera.Camera, turn: i32 }
 // A change of the camera: the torch on or off, the zoom, the focus on a
 // point of the frames, and the focus back to the camera.
 pub enum Control {
-  Light(boolean),
+  Light(bool),
   Magnify(f64),
   Point(f64, f64),
   Release,
@@ -55,17 +55,17 @@ pub enum Control {
 // it.
 pub struct Device {
   now: () => i64,
-  allowed: () => boolean,
+  allowed: () => bool,
   ask: () => void,
   open: (i32, i32) => Option[Opened],
   frame: (camera.Camera) => Option[camera.Frame],
   close: (camera.Camera) => void,
-  control: (camera.Camera, Control) => boolean,
-  copy: (string) => boolean,
-  browse: (string) => boolean,
+  control: (camera.Camera, Control) => bool,
+  copy: (string) => bool,
+  browse: (string) => bool,
   today: () => i64,
-  save: (string, u8[]) => boolean,
-  share: (string, u8[]) => boolean,
+  save: (string, u8[]) => bool,
+  share: (string, u8[]) => bool,
   heat: () => i32,
 }
 
@@ -146,7 +146,7 @@ pub struct Model {
   outlines: (f64, f64)[][],
   // True while a screen reader says that the picture has a symbol or a
   // page, and the time of the last frame that had one.
-  named: boolean,
+  named: bool,
   seen: i64,
   // The camera picture, and a number that changes with it.
   shown: draw.Image,
@@ -157,10 +157,10 @@ pub struct Model {
   // The count of the pages that the app made.
   made: i32,
   // True from a tap on "Add page" to the next frame.
-  adding: boolean,
+  adding: bool,
   // How the PDF file keeps each page.
   ink: document.Ink,
-  torch: boolean,
+  torch: bool,
   zoom: f64,
   hand: Hand,
   // The time of the last focus on a point, or 0 after the camera got the
@@ -359,12 +359,12 @@ function zoom_limit(c: camera.Camera): f64 {
 
 // The fingers on the picture.
 pub struct Hand {
-  down: boolean,
+  down: bool,
   // The point where the first finger went down, as parts of the picture.
   x: f64,
   y: f64,
   // True while one finger stays near that point.
-  still: boolean,
+  still: bool,
   // The distance between two fingers when the second one went down, or 0.
   span: f64,
   // The zoom at that time.
@@ -917,12 +917,12 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
   return ui.row([pic]).justified(ui.CENTER).wide();
 }
 
-function can_focus(m: Model): boolean {
-  return m.cam.map((c: camera.Camera): boolean => c.lens.focus).unwrap_or(false);
+function can_focus(m: Model): bool {
+  return m.cam.map((c: camera.Camera): bool => c.lens.focus).unwrap_or(false);
 }
 
-function can_zoom(m: Model): boolean {
-  return m.cam.map((c: camera.Camera): boolean => zoom_limit(c) > 1.0).unwrap_or(false);
+function can_zoom(m: Model): bool {
+  return m.cam.map((c: camera.Camera): bool => zoom_limit(c) > 1.0).unwrap_or(false);
 }
 
 // The switch of the torch and the slider of the zoom, for a camera that
@@ -965,7 +965,7 @@ function messages(m: Model): ui.El[Msg] {
   return ui.column(rows).wide().scroll("messages").grow(1.0);
 }
 
-function notice(title: string, body: string, allow: boolean): ui.El[Msg] {
+function notice(title: string, body: string, allow: bool): ui.El[Msg] {
   let kids: ui.El[Msg][] = [ui.text(title).sized(22.0).weighted(500).wrapped(), ui.text(body).colored(ui.MUTED).wrapped()];
   if (allow) {
     kids = kids.append(ui.button("Allow the camera", Allow));
@@ -1034,7 +1034,7 @@ function pages(m: Model): ui.El[Msg] {
 }
 
 // True when the list of the mode on the screen has an entry.
-function has_entries(m: Model): boolean {
+function has_entries(m: Model): bool {
   return match (m.mode) {
     Codes => m.history.entries.len() > 0,
     Document => m.sheets.len() > 0,

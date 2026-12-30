@@ -3,7 +3,7 @@ import "../packages/codecs/jpeg/dct";
 import "../packages/codecs/jpeg/idct";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -103,7 +103,7 @@ function malformed(): test.TestOutcome {
       bad_q = bad_q.append(1);
     }
     let calls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return true;
     };
@@ -180,7 +180,7 @@ function cancellation(): test.TestOutcome {
   let c = coefficients(3.25);
   let q = quantizers(1);
   let polls = cell_new(0);
-  let counter = (): boolean => {
+  let counter = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -192,7 +192,7 @@ function cancellation(): test.TestOutcome {
   }
   for stop in 1..polls.get() + 1 {
     let calls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };

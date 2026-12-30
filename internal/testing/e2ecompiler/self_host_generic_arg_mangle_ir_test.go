@@ -11,7 +11,7 @@ func TestSelfHostGenericArgMangleIR(t *testing.T) {
 	gcc, runner, driverBin := buildModloadDriverX86(t)
 
 	files := map[string]string{
-		"lib.fern": `pub struct Flag { long: string, takes_value: boolean }
+		"lib.fern": `pub struct Flag { long: string, takes_value: bool }
 
 pub function find(fs: Flag[], n: string): Option[Flag] {
     let i: i32 = 0;

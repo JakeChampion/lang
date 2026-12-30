@@ -255,11 +255,11 @@ pub struct Work {
   nf: i32,
   bottoms: i32[],
   ticks: i32[],
-  scanned: boolean,
+  scanned: bool,
   skip: i32,
   // As in cmark 0.31, true until a bracket that is not an image opens, and
   // again after each link.
-  no_links: boolean,
+  no_links: bool,
 }
 
 function put(t: u8[], c: i32, s: string): u8[] {
@@ -272,7 +272,7 @@ function put(t: u8[], c: i32, s: string): u8[] {
 
 // The bytes that a URL keeps as they are. cmark writes `&` and `'` as
 // entity references, and each other byte as `%` and two hex digits.
-function href_safe(c: i32): boolean {
+function href_safe(c: i32): bool {
   return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c > 32 && c < 127 && __memchr("!#$%()*+,-./:;=?@_~", c, 0) >= 0;
 }
 
@@ -368,7 +368,7 @@ pub function decode(s: u8[], a: i32, b: i32, t: Tables): u8[] {
 // Writes `s[a:b]` with each byte as its record in `table`: the text of a
 // link destination, a link title or an autolink. Entity references go
 // first, then backslash escapes when `unescaped`, as in cmark.
-function push_clean(out: usize, s: u8[], a: i32, b: i32, unescaped: boolean, table: u8[], t: Tables): void {
+function push_clean(out: usize, s: u8[], a: i32, b: i32, unescaped: bool, table: u8[], t: Tables): void {
   let view: [u8] = s[0:b];
   if (__memchr_bytes(view, 38, a) < 0 && (!unescaped || __memchr_bytes(view, 92, a) < 0)) {
     buf_push_bytes_expanded(out, s[a:b], table);
@@ -386,11 +386,11 @@ function at(s: u8[], i: i32, e: i32): i32 {
   return 0;
 }
 
-function is_letter(c: i32): boolean {
+function is_letter(c: i32): bool {
   return c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 
-function is_alnum(c: i32): boolean {
+function is_alnum(c: i32): bool {
   return is_letter(c) || c >= 48 && c <= 57;
 }
 
@@ -561,19 +561,19 @@ function push_char(out: usize, cp: i32, esc: u8[]): void {
 
 // Tab, line feed, form feed, carriage return, and the characters of the
 // general category Zs.
-function is_white(c: i32): boolean {
+function is_white(c: i32): bool {
   if (c < 128) {
     return c == 32 || c >= 9 && c <= 13 && c != 11;
   }
   return c == 160 || c == 5760 || is_wide_space(c);
 }
 
-function is_wide_space(c: i32): boolean {
+function is_wide_space(c: i32): bool {
   return c >= 8192 && c <= 8202 || c == 8239 || c == 8287 || c == 12288;
 }
 
 // A character of the general categories P and S of Unicode.
-function is_punctuation(c: i32): boolean {
+function is_punctuation(c: i32): bool {
   if (c < 128) {
     return refs.is_punct(c);
   }
@@ -622,7 +622,7 @@ function char_before(s: u8[], i: i32, a: i32): i32 {
 // True when only a line feed is between two of the lines `from` to `to` of
 // `d` in the source. Then the text is a part of the source.
 @inline
-function in_source(d: blocks.Doc, from: i32, to: i32): boolean {
+function in_source(d: blocks.Doc, from: i32, to: i32): bool {
   let prev = d.segs[from];
   if (blocks.seg_pad(prev) != 0) {
     return false;
@@ -880,7 +880,7 @@ function lines_in(t: nodes.Tree, x: i32, s: u8[], a: i32, b: i32, c: Cursor): (n
 
 // An autolink. As in cmark, its columns do not count the column before the
 // text or the start of the line.
-function autolink_node(t0: nodes.Tree, w: Work, s: u8[], start: i32, end: i32, email: boolean, c: Cursor): nodes.Tree {
+function autolink_node(t0: nodes.Tree, w: Work, s: u8[], start: i32, end: i32, email: bool, c: Cursor): nodes.Tree {
   let from = t0.here();
   if (email) {
     buf_push(t0.bytes(), "mailto:");
@@ -1038,7 +1038,7 @@ function parse(w: Work, s: u8[], a: i32, e: i32, d: blocks.Doc): Work {
 }
 
 // A value of 1 keeps the URL as written. A value of 2 supplies http://.
-function www_prefix(s: u8[], i: i32, e: i32): boolean {
+function www_prefix(s: u8[], i: i32, e: i32): bool {
   return i + 4 < e && s[i] == b'w' && s[i + 1] == b'w' && s[i + 2] == b'w' && s[i + 3] == b'.';
 }
 
@@ -1063,18 +1063,18 @@ function url_prefix(s: u8[], a: i32, i: i32, e: i32): (i32, i32) {
   return (i, 0);
 }
 
-function host_alnum(s: u8[], i: i32, e: i32): boolean {
+function host_alnum(s: u8[], i: i32, e: i32): bool {
   if (s[i] < 128 as u8) {
     return is_alnum(s[i] as i32);
   }
   return !is_white(char_at(s, i, e));
 }
 
-function domain_byte(c: u8): boolean {
+function domain_byte(c: u8): bool {
   return c >= 128 as u8 || c == b'-' || is_alnum(c as i32);
 }
 
-function url_host(s: u8[], a: i32, e: i32, require_dot: boolean): boolean {
+function url_host(s: u8[], a: i32, e: i32, require_dot: bool): bool {
   if (a >= e || !host_alnum(s, a, e)) {
     return false;
   }
@@ -1134,7 +1134,7 @@ function trim_url(s: u8[], a: i32, k: i32, balance: i32): i32 {
   return k;
 }
 
-function next_url(s: u8[], a: i32, i: i32, e: i32, smart: boolean): (i32, i32, i32) {
+function next_url(s: u8[], a: i32, i: i32, e: i32, smart: bool): (i32, i32, i32) {
   let stops = SPECIAL;
   if (smart) {
     stops = SMART_SPECIAL;
@@ -1306,11 +1306,11 @@ function scheme_end(s: u8[], p: i32, e: i32): i32 {
   return j + 1;
 }
 
-function is_scheme_char(c: i32): boolean {
+function is_scheme_char(c: i32): bool {
   return is_alnum(c) || c == 43 || c == 46 || c == 45;
 }
 
-function is_email_char(c: i32): boolean {
+function is_email_char(c: i32): bool {
   return is_alnum(c) || c > 32 && c < 127 && __memchr(".!#$%&'*+/=?^_`{|}~-", c, 0) >= 0;
 }
 
@@ -1398,7 +1398,7 @@ function bang_end(s: u8[], i: i32, e: i32, skip: i32): (i32, i32) {
 
 // True when `word`, which has no capital letters, is at `i`, with ASCII
 // letters in any case.
-function word_ci(s: u8[], i: i32, e: i32, word: string): boolean {
+function word_ci(s: u8[], i: i32, e: i32, word: string): bool {
   if (i + word.len() > e) {
     return false;
   }
@@ -1615,7 +1615,7 @@ function push_dashes(out: usize, n: i32): void {
 
 // GFM emphasis and smart quotes look through adjacent tilde runs. A
 // strikethrough delimiter uses its immediate neighbors.
-function delimiter_neighbors(s: u8[], a: i32, i: i32, k: i32, e: i32, skip_tildes: boolean): (i32, i32) {
+function delimiter_neighbors(s: u8[], a: i32, i: i32, k: i32, e: i32, skip_tildes: bool): (i32, i32) {
   if (skip_tildes) {
     while (i > a && s[i - 1] == b'~') {
       i -= 1;
@@ -1656,7 +1656,7 @@ function delimiters(w: Work, s: u8[], a: i32, i: i32, e: i32): (Work, i32) {
 
 // Whether a run of `*`, or of `_` when `under`, can open and close emphasis,
 // from the characters before and after it.
-function run_flags(under: boolean, before: i32, after: i32): i32 {
+function run_flags(under: bool, before: i32, after: i32): i32 {
   let left = flanking(after, before);
   let right = flanking(before, after);
   let flags = 0;
@@ -1672,7 +1672,7 @@ function run_flags(under: boolean, before: i32, after: i32): i32 {
 // True when a run is left-flanking with the character `next` after it and
 // `prev` before it, or right-flanking with the two the other way round.
 @inline
-function flanking(next: i32, prev: i32): boolean {
+function flanking(next: i32, prev: i32): bool {
   return !is_white(next) && (!is_punctuation(next) || is_white(prev) || is_punctuation(prev));
 }
 
@@ -2045,7 +2045,7 @@ function write_autolinks(out: usize, w: Work, s: u8[], a: i32, e: i32): void {
   buf_free(text);
 }
 
-function email_protocol(s: u8[], start: i32, floor: i32, name: string): boolean {
+function email_protocol(s: u8[], start: i32, floor: i32, name: string): bool {
   let i = start - name.len();
   if (i < floor || i > floor && is_alnum(s[i - 1] as i32)) {
     return false;
@@ -2070,11 +2070,11 @@ function email_local(s: u8[], at_sign: i32, floor: i32): i32 {
   return i;
 }
 
-function email_domain_char(c: u8, xmpp: boolean): boolean {
+function email_domain_char(c: u8, xmpp: bool): bool {
   return is_alnum(c as i32) || c == b'_' || c == b'-' || xmpp && c == b'/';
 }
 
-function email_domain(s: u8[], i: i32, xmpp: boolean, dotted: boolean): (i32, boolean) {
+function email_domain(s: u8[], i: i32, xmpp: bool, dotted: bool): (i32, bool) {
   while (i < s.len()) {
     let c = s[i];
     if (c == b'.' && i + 1 < s.len() && is_alnum(s[i + 1] as i32)) {
@@ -2087,7 +2087,7 @@ function email_domain(s: u8[], i: i32, xmpp: boolean, dotted: boolean): (i32, bo
   return (i, dotted);
 }
 
-function email_start(s: u8[], mark: i32, floor: i32): (i32, boolean, boolean) {
+function email_start(s: u8[], mark: i32, floor: i32): (i32, bool, bool) {
   let xmpp = false;
   let explicit = false;
   let start = email_local(s, mark, floor);
@@ -2105,7 +2105,7 @@ function email_start(s: u8[], mark: i32, floor: i32): (i32, boolean, boolean) {
 
 // cmark-gfm retries at a second @ in the domain, carrying the dots and
 // explicit protocol seen while scanning the candidate.
-function email_candidate(s: u8[], floor: i32, mark: i32): (i32, i32, boolean) {
+function email_candidate(s: u8[], floor: i32, mark: i32): (i32, i32, bool) {
   let dotted = false;
   let xmpp = false;
   let automatic = true;
@@ -2147,7 +2147,7 @@ function email_text(out: usize, s: u8[], depth: i32, t: Tables): void {
   escape(out, s, from, s.len(), t);
 }
 
-function emit_email(out: usize, s: u8[], from: i32, start: i32, end: i32, automatic: boolean, t: Tables): void {
+function emit_email(out: usize, s: u8[], from: i32, start: i32, end: i32, automatic: bool, t: Tables): void {
   escape(out, s, from, start, t);
   buf_push(out, "<a href=\"");
   if (automatic) {
@@ -2179,7 +2179,7 @@ function item(out: usize, w: Work, s: u8[], k: i32, plain: i32): i32 {
 
 // Writes a token that holds no other tokens: the text `s[start:end]` of the
 // kind `kind`, with the value `x`.
-function leaf(out: usize, s: u8[], kind: i32, start: i32, end: i32, x: i32, plain: boolean, t: Tables, opt: i32): void {
+function leaf(out: usize, s: u8[], kind: i32, start: i32, end: i32, x: i32, plain: bool, t: Tables, opt: i32): void {
   if (kind == BREAK) {
     line_break(out, plain, x == 1, opt);
   } else if (kind == ESCAPED || kind == CHAR) {
@@ -2213,7 +2213,7 @@ function write_url(out: usize, s: u8[], start: i32, end: i32, prefix: i32, t: Ta
 }
 
 // Raw HTML is text in the text of an image.
-function raw_html(out: usize, s: u8[], start: i32, end: i32, plain: boolean, t: Tables, opt: i32): void {
+function raw_html(out: usize, s: u8[], start: i32, end: i32, plain: bool, t: Tables, opt: i32): void {
   if (plain) {
     escape(out, s, start, end, t);
   } else if ((opt & O_UNSAFE) != 0) {
@@ -2231,7 +2231,7 @@ pub const OMITTED: string = "<!-- raw HTML omitted -->";
 // any case. Without the option O_UNSAFE, such a link has an empty
 // destination. Entity references go first, then backslash escapes when
 // `unescaped`.
-function dangerous(s: u8[], a: i32, b: i32, unescaped: boolean, t: Tables): boolean {
+function dangerous(s: u8[], a: i32, b: i32, unescaped: bool, t: Tables): bool {
   // Only `d`, `j`, `v`, `f` or an entity reference can start such a URL.
   let c = at(s, a, b) | 32;
   if (c != 100 && c != 106 && c != 118 && c != 102 && c != 38) {
@@ -2248,7 +2248,7 @@ function dangerous(s: u8[], a: i32, b: i32, unescaped: boolean, t: Tables): bool
   return dangerous_url(s, a, b);
 }
 
-pub function dangerous_url(s: u8[], a: i32, b: i32): boolean {
+pub function dangerous_url(s: u8[], a: i32, b: i32): bool {
   if (word_ci(s, a, b, "data:")) {
     let i = a + 5;
     return !(word_ci(s, i, b, "image/png") || word_ci(s, i, b, "image/gif") || word_ci(s, i, b, "image/jpeg") || word_ci(s, i, b, "image/webp"));
@@ -2258,7 +2258,7 @@ pub function dangerous_url(s: u8[], a: i32, b: i32): boolean {
 
 // Writes a code span. A line feed is a space. When the text has a character
 // that is not a space, and both ends are spaces, one space at each end goes.
-function code(out: usize, s: u8[], p: i32, q: i32, plain: boolean, t: Tables): void {
+function code(out: usize, s: u8[], p: i32, q: i32, plain: bool, t: Tables): void {
   let a = p;
   let b = q;
   if (b - a >= 2 && __scan_set_bytes(s[0:b], a, NONSPACE) < b && NONSPACE[s[a] as i32] == 0 as u8 && NONSPACE[s[b - 1] as i32] == 0 as u8) {
@@ -2276,7 +2276,7 @@ function code(out: usize, s: u8[], p: i32, q: i32, plain: boolean, t: Tables): v
 
 // Writes the autolink `s[a:b]`. As in cmark, its entity references are
 // decoded, in the destination and in the text.
-function autolink(out: usize, s: u8[], a: i32, b: i32, email: boolean, plain: boolean, t: Tables, opt: i32): void {
+function autolink(out: usize, s: u8[], a: i32, b: i32, email: bool, plain: bool, t: Tables, opt: i32): void {
   if (!plain) {
     buf_push(out, "<a href=\"");
     if (email) {
@@ -2306,13 +2306,13 @@ function emphasis_tag(c: i32, width: i32): i32 {
 
 // Writes a run of delimiters: the tags that it closes, the delimiters that
 // no emphasis uses, and the tags that it opens.
-function run(out: usize, w: Work, d: i32, plain: boolean): void {
+function run(out: usize, w: Work, d: i32, plain: bool): void {
   close_run(out, w, d, plain);
   run_text(out, w, d);
   open_run(out, w, d, plain);
 }
 
-function close_run(out: usize, w: Work, d: i32, plain: boolean): void {
+function close_run(out: usize, w: Work, d: i32, plain: bool): void {
   let c = dget(w, d, D_CHAR);
   let m = dget(w, d, D_CLOSE);
   while (m >= 0 && !plain) {
@@ -2332,7 +2332,7 @@ function run_text(out: usize, w: Work, d: i32): void {
   }
 }
 
-function open_run(out: usize, w: Work, d: i32, plain: boolean): void {
+function open_run(out: usize, w: Work, d: i32, plain: bool): void {
   let c = dget(w, d, D_CHAR);
   let m = dget(w, d, D_OPEN);
   while (m >= 0 && !plain) {
@@ -2375,7 +2375,7 @@ function close_link(out: usize, w: Work, s: u8[], l: i32, plain: i32): i32 {
 
 // Writes the destination of the link `l` with each byte as its record in
 // `table`. With `safe`, a dangerous destination is empty.
-function destination(out: usize, w: Work, s: u8[], l: i32, table: u8[], safe: boolean): void {
+function destination(out: usize, w: Work, s: u8[], l: i32, table: u8[], safe: bool): void {
   let r = w.ln[l * LS + L_REF];
   if (r >= 0) {
     let dest = w.found[r].dest;
@@ -2396,7 +2396,7 @@ function destination(out: usize, w: Work, s: u8[], l: i32, table: u8[], safe: bo
 // Writes the destination `s[a:b]`, which has no `<` and `>` around it and
 // no whitespace at its ends.
 @inline
-function url(out: usize, w: Work, s: u8[], a: i32, b: i32, table: u8[], safe: boolean): void {
+function url(out: usize, w: Work, s: u8[], a: i32, b: i32, table: u8[], safe: bool): void {
   if (!safe || (w.opt & O_UNSAFE) != 0 || !dangerous(s, a, b, true, w.t)) {
     push_clean(out, s, a, b, true, table, w.t);
   }
@@ -2424,7 +2424,7 @@ function title_text(out: usize, s: u8[], a: i32, b: i32, t: Tables): void {
 
 // In the text of an image, a line break is a space. The options can make a
 // soft break hard, or a space.
-function line_break(out: usize, plain: boolean, hard: boolean, opt: i32): void {
+function line_break(out: usize, plain: bool, hard: bool, opt: i32): void {
   if (plain) {
     buf_push_byte(out, 32);
   } else if (hard || (opt & O_HARDBREAKS) != 0) {

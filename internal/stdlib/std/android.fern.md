@@ -307,7 +307,7 @@ pub enum Event {
   Pause,
   Stop,
   Destroy,
-  Focus(boolean),
+  Focus(bool),
   WindowCreated(Window),
   WindowResized(Window),
   WindowRedraw(Window),
@@ -695,7 +695,7 @@ pub function sender_slot(e: jni.Env, id: i64): i32 {
 // Sends the message `kind` with `arg` to the live loop, and waits for its
 // reply. It is false when no loop runs. Call it on a thread other than the
 // loop thread, such as the UI thread in a callback of a Java class.
-pub function tell(e: jni.Env, kind: i32, arg: usize): boolean {
+pub function tell(e: jni.Env, kind: i32, arg: usize): bool {
   let lock = number_property(e, LOCK);
   if (lock == 0 as usize) {
     return false;
@@ -712,7 +712,7 @@ pub function tell(e: jni.Env, kind: i32, arg: usize): boolean {
 // Sends the message `kind` with the text `text` to the live loop, as `tell`
 // does. The loop reads the text with `taken_text`. It is false when no
 // loop runs.
-pub(package) function tell_text(e: jni.Env, kind: i32, text: string): boolean {
+pub(package) function tell_text(e: jni.Env, kind: i32, text: string): bool {
   let buf = text_buffer(text);
   if (tell(e, kind, buf)) {
     return true;
@@ -725,7 +725,7 @@ pub(package) function tell_text(e: jni.Env, kind: i32, text: string): boolean {
 // true. Then the loop gives its events to the app with no window, and a new
 // activity of the app takes it over. When the loop has no activity and `on`
 // becomes false, `run` returns. Call it on the loop thread.
-pub function keep_alive(ctx: usize, on: boolean): void {
+pub function keep_alive(ctx: usize, on: bool): void {
   unsafe {
     Context.c_store_kept(ctx, if (on) { 1 } else { 0 });
   }
@@ -804,7 +804,7 @@ function hook(activity: usize, ctx: usize): void {
 
 // The loop `ctx`, which runs with no activity, takes `activity` over. It is
 // false when the request pipe of the activity cannot open.
-function taken_over(activity: usize, ctx: usize): boolean {
+function taken_over(activity: usize, ctx: usize): bool {
   unsafe {
     if (c_pipe2(ctx + Context.c_offset_ui_read(), UI_PIPE_FLAGS) != 0) {
       return false;
@@ -939,7 +939,7 @@ function enter_seat(ctx: usize, block: usize): void {
 
 // The new activity `activity` takes the place in front of the loop `ctx`
 // from another activity. It is false when the loop has no free seat.
-function handed_over(activity: usize, ctx: usize): boolean {
+function handed_over(activity: usize, ctx: usize): bool {
   if (seat_count(ctx) == SEATS) {
     return false;
   }
@@ -952,7 +952,7 @@ function handed_over(activity: usize, ctx: usize): boolean {
 // and Resume bring the activity to the front, and it is true: the loop gets
 // the event. Destroy lets its seat go. The loop gets no other event of an
 // activity that is not in front.
-function from_behind(activity: usize, ctx: usize, kind: i32): boolean {
+function from_behind(activity: usize, ctx: usize, kind: i32): bool {
   let k = seat_of(ctx, activity);
   if (k < 0) {
     return false;
@@ -1166,7 +1166,7 @@ pub(package) function end_service(e: jni.Env, service: usize): void {
 // a service after its onDestroy, when the message of the callback came
 // first. No second onDestroy follows, so such a callback must not hold the
 // loop. Call it on the UI thread.
-pub(package) function service_ended(e: jni.Env, service: usize): boolean {
+pub(package) function service_ended(e: jni.Env, service: usize): bool {
   for ref in ended_refs(e) {
     if (jni.is_same_object(e, ref, service) != 0) {
       return true;
@@ -1179,7 +1179,7 @@ pub(package) function service_ended(e: jni.Env, service: usize): boolean {
 // the bit `holder`. A loop with no activity that nothing keeps then ends.
 // The loop can wait with no timeout, so a release wakes it to read its
 // holders again. Call it on the UI thread.
-pub(package) function hold_loop(e: jni.Env, holder: i32, on: boolean): void {
+pub(package) function hold_loop(e: jni.Env, holder: i32, on: bool): void {
   let lock = number_property(e, LOCK);
   if (lock == 0 as usize) {
     return;
@@ -1481,7 +1481,7 @@ pub const IDENT_APP: i32 = 16;
 // the looper has changes its ident. It is false when `ident` is less than
 // `IDENT_APP` or the looper refuses the descriptor. Call it on the loop
 // thread, in a step.
-pub function watch(fd: i32, ident: i32): boolean {
+pub function watch(fd: i32, ident: i32): bool {
   if (ident < IDENT_APP || fd < 0) {
     return false;
   }
@@ -1553,11 +1553,11 @@ function frame_event(ctx: usize): Option[Event] {
 
 // `alone` tells that the loop ended with no activity, so it frees its
 // context itself.
-struct Loop { ctx: usize, looper: usize, queue: usize, done: boolean, alone: boolean }
+struct Loop { ctx: usize, looper: usize, queue: usize, done: bool, alone: bool }
 
 // The app keeps the loop alive, or a service of the app holds it.
 // During a Destroy event, it tells that the loop runs on after it.
-pub function kept(ctx: usize): boolean {
+pub function kept(ctx: usize): bool {
   unsafe {
     return Context.c_load_kept(ctx) != 0 || Context.c_load_held(ctx) != 0;
   }
@@ -1985,7 +1985,7 @@ pub function motion_axis(ctx: usize, pointer: i32, axis: i32): f32[] {
 // trigger or the D-pad of a gamepad. Without it, the loop leaves those
 // events to Android, which makes D-pad keys of the left stick and of the
 // D-pad. Call it on the loop thread.
-pub function joystick_events(ctx: usize, on: boolean): void {
+pub function joystick_events(ctx: usize, on: bool): void {
   unsafe {
     let flags: i32 = Context.c_load_flags(ctx);
     Context.c_store_flags(ctx, if (on) { flags | FLAG_JOYSTICK } else { flags & ~FLAG_JOYSTICK });
@@ -1996,7 +1996,7 @@ pub function joystick_events(ctx: usize, on: boolean): void {
 // (24 and 25): the system does not change the volume after their `Key`
 // events. Without it, the system changes the volume. Call it on the loop
 // thread.
-pub function volume_keys(ctx: usize, on: boolean): void {
+pub function volume_keys(ctx: usize, on: bool): void {
   unsafe {
     let flags: i32 = Context.c_load_flags(ctx);
     Context.c_store_flags(ctx, if (on) { flags | FLAG_VOLUME_KEYS } else { flags & ~FLAG_VOLUME_KEYS });
@@ -2171,7 +2171,7 @@ function input[S](lp: Loop, own state: S, step: (own S, Event) => S): S {
 
 // True for the back key while the activity has a back callback. Android
 // then gives a back to the callback, to the input queue, or to both.
-function back_by_callback(ctx: usize, code: i32): boolean {
+function back_by_callback(ctx: usize, code: i32): bool {
   unsafe {
     return code == KEY_BACK && Context.c_load_back_class(ctx) != 0 as usize;
   }
@@ -2188,7 +2188,7 @@ const BACK_PAIR_NS: i64 = 300000000i64;
 // True when the back key of the input queue, with the action `action` at
 // the time `now`, is a press for the app. The keyboard of the system takes
 // a back that comes while it shows, and the input queue gives that key too.
-function queue_back(ctx: usize, action: i32, now: i64): boolean {
+function queue_back(ctx: usize, action: i32, now: i64): bool {
   unsafe {
     let shows = Context.c_load_ime(ctx) != 0;
     if (action == 0) {
@@ -2207,7 +2207,7 @@ function queue_back(ctx: usize, action: i32, now: i64): boolean {
 // True when the back that came from `from` at the time `now` is a new
 // press. It is false for the second report of a press, which comes from the
 // other source soon after the first.
-function new_back(ctx: usize, from: i32, now: i64): boolean {
+function new_back(ctx: usize, from: i32, now: i64): bool {
   unsafe {
     let last: i64 = Context.c_load_back_ns(ctx);
     let other = Context.c_load_back_from(ctx) != from;
@@ -2252,7 +2252,7 @@ function key_char(ctx: usize, device: i32, code: i32, meta: i32): i32 {
 // the media session that plays.
 // True for a key that the system handles after the step of the app. A
 // volume key is not such a key after `volume_keys`.
-function left_to_system(ctx: usize, code: i32): boolean {
+function left_to_system(ctx: usize, code: i32): bool {
   unsafe {
     if ((code == 24 || code == 25) && (Context.c_load_flags(ctx) & FLAG_VOLUME_KEYS) != 0) {
       return false;
@@ -2261,7 +2261,7 @@ function left_to_system(ctx: usize, code: i32): boolean {
   return system_key(code);
 }
 
-function system_key(code: i32): boolean {
+function system_key(code: i32): bool {
   return code == 24 || code == 25 || code == 164 || code == 79 || code >= 85 && code <= 90 || code == 126 || code == 127 || code == 130 || code == 222 || code >= 272 && code <= 275;
 }
 
@@ -2343,7 +2343,7 @@ pub function activity_name(ctx: usize): string {
 
 // The loop runs now with no activity, after a Destroy that `keep_alive`
 // kept it through. Then `activity_object` gives the Application Context.
-pub function detached(ctx: usize): boolean {
+pub function detached(ctx: usize): bool {
   unsafe {
     return Context.c_load_activity(ctx) == 0 as usize;
   }
@@ -2475,7 +2475,7 @@ function context_dir(ctx: usize, which: AppDir): string {
 
 // The app has permission `name`, such as "android.permission.RECORD_AUDIO".
 // Call it on the loop thread.
-pub function has_permission(ctx: usize, name: string): boolean {
+pub function has_permission(ctx: usize, name: string): bool {
   let e = env(ctx);
   let Ok(contexts) = bindings.context_class(e) else {
     return false;
@@ -2524,7 +2524,7 @@ function files_dir(ctx: usize): string {
 }
 
 // Keeps the screen on while the window shows, or stops that.
-pub function keep_screen_on(ctx: usize, on: boolean): void {
+pub function keep_screen_on(ctx: usize, on: bool): void {
   if (detached(ctx)) {
     return;
   }
@@ -2549,7 +2549,7 @@ const FORMAT_OPAQUE: i32 = 4;
 // alpha below 1. In an app with `home` set, that thing is the wallpaper of
 // the system. Android makes a new surface for the window, so the
 // WindowDestroyed and WindowCreated events follow.
-pub function translucent(ctx: usize, on: boolean): void {
+pub function translucent(ctx: usize, on: bool): void {
   if (detached(ctx)) {
     return;
   }
@@ -2565,7 +2565,7 @@ pub function translucent(ctx: usize, on: boolean): void {
 
 // Hides the status bar and the navigation bar, or shows them again. A
 // swipe from the edge shows hidden bars for a short time.
-pub function immersive(ctx: usize, on: boolean): void {
+pub function immersive(ctx: usize, on: bool): void {
   unsafe {
     let flags: i32 = Context.c_load_flags(ctx) | FLAG_IMMERSIVE_SET;
     if (on) {
@@ -2581,7 +2581,7 @@ pub function immersive(ctx: usize, on: boolean): void {
 // the app at the next frame of the display. With `on`, Android gives each
 // place to the app at once, so a frame has places that are not one frame
 // old. Android 11 and later do this. On Android 10, the call does nothing.
-pub function unbatched_touch(ctx: usize, on: boolean): void {
+pub function unbatched_touch(ctx: usize, on: bool): void {
   let a = 0;
   if (on) {
     a = 1;
@@ -2590,7 +2590,7 @@ pub function unbatched_touch(ctx: usize, on: boolean): void {
 }
 
 // Does the request of `unbatched_touch` on the UI thread.
-function touch_at_once(ctx: usize, on: boolean): void {
+function touch_at_once(ctx: usize, on: bool): void {
   unsafe {
     if (Context.c_load_sdk(ctx) < 30) {
       return;
@@ -2717,7 +2717,7 @@ pub function brightness(ctx: usize, level: f32): void {
 // `on` false. Android does so from version 12 (API 31), and the APK needs
 // the `pip` key of its [android] table. Android 8 to 11 keep only the
 // shape.
-pub function pip_auto(ctx: usize, on: boolean, w: i32, h: i32): void {
+pub function pip_auto(ctx: usize, on: bool, w: i32, h: i32): void {
   let op = PIP_OFF;
   if (on) {
     op = PIP_ON;
@@ -2746,7 +2746,7 @@ function apply_orientation(ctx: usize, which: i32): void {
 }
 
 // True while the activity shows in a picture-in-picture window.
-pub function in_pip(ctx: usize): boolean {
+pub function in_pip(ctx: usize): bool {
   if (sdk_version(ctx) < 26) {
     return false;
   }
@@ -2961,7 +2961,7 @@ pub function density(ctx: usize): i32 {
 
 // The layout is right to left: the language of the person is written right
 // to left, or the developer options force it.
-pub function rtl_layout(ctx: usize): boolean {
+pub function rtl_layout(ctx: usize): bool {
   let e = env(ctx);
   if (!jni.push_local_frame(e, 8)) {
     return false;
@@ -3055,7 +3055,7 @@ pub function screen_dp(ctx: usize): (i32, i32) {
 
 // The system uses the dark theme. Android starts an activity again when the
 // theme changes, unless its manifest handles the change of uiMode itself.
-pub function night_mode(ctx: usize): boolean {
+pub function night_mode(ctx: usize): bool {
   let e = env(ctx);
   if (!jni.push_local_frame(e, 8)) {
     return false;
@@ -3069,7 +3069,7 @@ pub function night_mode(ctx: usize): boolean {
 
 // The battery saver of the system is on. An app draws at a low rate, or
 // does less work, while it is on.
-pub function battery_saver(ctx: usize): boolean {
+pub function battery_saver(ctx: usize): bool {
   let e = env(ctx);
   if (!jni.push_local_frame(e, 8)) {
     return false;
@@ -3081,7 +3081,7 @@ pub function battery_saver(ctx: usize): boolean {
   return saving;
 }
 
-function power_save_mode(e: jni.Env, context: bindings.Context): Result[boolean, jni.JavaError] {
+function power_save_mode(e: jni.Env, context: bindings.Context): Result[bool, jni.JavaError] {
   let contexts = bindings.context_class(e)?;
   defer contexts.release(e);
   let pm = contexts.get_system_service(e, context, bindings.CONTEXT_POWER_SERVICE)?;
@@ -3284,7 +3284,7 @@ function on_ui_request(fd: i32, events: i32, data: usize): i32 {
 
 // Does the request `r` on the UI thread. It is true when the request keeps
 // its buffer.
-function do_request(ctx: usize, r: UiRequest): boolean {
+function do_request(ctx: usize, r: UiRequest): bool {
   if (r.op == SYSTEM_BARS) {
     unsafe {
       apply_system_bars(Context.c_load_activity(ctx));
@@ -3360,7 +3360,7 @@ function light_window(e: jni.Env, activity: bindings.Activity, level: f32): Resu
 // Activity.setPictureInPictureParams with the shape of a w by h video,
 // held to the shapes that Android takes (from 1 by 2.39 to 2.39 by 1), and
 // with setAutoEnterEnabled from API 31.
-function apply_pip(ctx: usize, on: boolean, w: i32, h: i32): void {
+function apply_pip(ctx: usize, on: bool, w: i32, h: i32): void {
   if (sdk_version(ctx) < 26) {
     return;
   }
@@ -3382,7 +3382,7 @@ function apply_pip(ctx: usize, on: boolean, w: i32, h: i32): void {
 // Gives `activity` the picture-in-picture shape of `width` by `height`.
 // With `auto`, it also sets if Android starts the mode when the app goes
 // to the background.
-function shape_pip(e: jni.Env, activity: bindings.Activity, on: boolean, auto: boolean, width: i32, height: i32): Result[void, jni.JavaError] {
+function shape_pip(e: jni.Env, activity: bindings.Activity, on: bool, auto: bool, width: i32, height: i32): Result[void, jni.JavaError] {
   if (!jni.push_local_frame(e, 8)) {
     return Ok(());
   }
@@ -3438,7 +3438,7 @@ function field_request(ctx: usize, r: UiRequest): void {
 
 // Sets the field to one line or to more, with the input type `kind` and the
 // IME options `options`.
-function set_field_kind(e: jni.Env, field: bindings.TextView, one_line: boolean, kind: i32, options: i32): Result[void, jni.JavaError] {
+function set_field_kind(e: jni.Env, field: bindings.TextView, one_line: bool, kind: i32, options: i32): Result[void, jni.JavaError] {
   let texts = bindings.text_view_class(e)?;
   defer texts.release(e);
   texts.set_single_line(e, field, one_line)?;
@@ -3565,7 +3565,7 @@ function set_field_text(e: jni.Env, field: bindings.EditText, text: string, curs
 
 // Puts `s` in the Editable of the field, which the keyboard keeps during a
 // key repeat. It tells whether the Editable took the text.
-function replaced_text(e: jni.Env, edits: bindings.EditTextClass, texts: bindings.TextViewClass, field: bindings.EditText, s: bindings.CharSequence): Result[boolean, jni.JavaError] {
+function replaced_text(e: jni.Env, edits: bindings.EditTextClass, texts: bindings.TextViewClass, field: bindings.EditText, s: bindings.CharSequence): Result[bool, jni.JavaError] {
   let editable = edits.get_text(e, field)?;
   if (editable.ref == 0 as usize) {
     return Ok(false);
@@ -3602,7 +3602,7 @@ function close_ui(activity: usize, ctx: usize): void {
 // Releases the views and the classes of one activity of the loop `ctx`,
 // whose fields are in `own`: the context, or the seat of the activity.
 // `last` tells that the loop has no other activity.
-function close_views(e: jni.Env, own: usize, ctx: usize, last: boolean): void {
+function close_views(e: jni.Env, own: usize, ctx: usize, last: bool): void {
   unsafe {
     let field: usize = Context.c_load_field(own);
     if (field != 0 as usize) {
@@ -3619,7 +3619,7 @@ function close_views(e: jni.Env, own: usize, ctx: usize, last: boolean): void {
 // field. For the last activity of the loop `ctx`, it clears that field when
 // it still holds `ctx`: the objects of the other activities of a loop read
 // the same field.
-function release_class(e: jni.Env, held: jni.GlobalClass, ctx: usize, last: boolean): void {
+function release_class(e: jni.Env, held: jni.GlobalClass, ctx: usize, last: bool): void {
   if (held.is_null()) {
     return;
   }
@@ -3664,7 +3664,7 @@ pub(package) function text_changed(env: jni.Env, thiz: usize, editable: usize): 
 
 // The action key of the keyboard, on the UI thread. It is true when the loop
 // thread gets the action.
-pub(package) function text_action(env: jni.Env, thiz: usize, action: i32): boolean {
+pub(package) function text_action(env: jni.Env, thiz: usize, action: i32): bool {
   let ctx = static_context(env, thiz);
   if (ctx == 0 as usize) {
     return false;
@@ -3849,7 +3849,7 @@ pub(package) function insets_applied(env: jni.Env, thiz: usize, view: usize, ins
 
 // True when `view` is the decor view of the activity in front of the loop
 // `ctx`. The listener of each activity of a loop reads the same context.
-function front_view(e: jni.Env, ctx: usize, view: usize): boolean {
+function front_view(e: jni.Env, ctx: usize, view: usize): bool {
   if (seat_count(ctx) == 0) {
     return true;
   }
@@ -3905,7 +3905,7 @@ function send_insets(e: jni.Env, ctx: usize, insets: usize): void {
 
 // Whether the keyboard shows in a WindowInsets, and the insets of the bars,
 // the keyboard and the cutout.
-struct Seen { ime: boolean, edges: Rect }
+struct Seen { ime: bool, edges: Rect }
 
 function seen_insets(e: jni.Env, insets: bindings.WindowInsets): Result[Seen, jni.JavaError] {
   if (!jni.push_local_frame(e, 4)) {
@@ -4143,7 +4143,7 @@ function item_under(tree: usize, x: i32, y: i32): i32 {
 
 // Does a tree or hover request on the UI thread. It is true when it keeps
 // the buffer of the request.
-function access_request(ctx: usize, r: UiRequest): boolean {
+function access_request(ctx: usize, r: UiRequest): bool {
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
     let e = jni.Env { ptr: NativeActivity.c_load_env(activity) };
@@ -4170,7 +4170,7 @@ function access_request(ctx: usize, r: UiRequest): boolean {
 // A new tree for the view `host`, a global reference, with no items. `owner`
 // is its Java context, and `provider` is a global reference to the object
 // that gives the nodes. The view keeps the owner.
-pub(package) function new_tree(owner: usize, host: jni.Global, provider: jni.Global, inside: boolean): usize {
+pub(package) function new_tree(owner: usize, host: jni.Global, provider: jni.Global, inside: bool): usize {
   unsafe {
     let at: usize = __alloc(Tree.c_size() as i32);
     Tree { owner: owner, host: host.ref, provider: provider.ref, delegate_class: 0 as usize, tree_class: 0 as usize, items: 0 as usize, hovered: NO_ITEM, focused: NO_ITEM, inside: if (inside) { 1 } else { 0 } }.c_store(at);
@@ -4491,7 +4491,7 @@ function set_node_text(e: jni.Env, at: usize, host: bindings.View, nodes: bindin
   return nodes.set_enabled(e, info, true);
 }
 
-function set_node_actions(e: jni.Env, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo, actions: i32, focused: boolean): Result[void, jni.JavaError] {
+function set_node_actions(e: jni.Env, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo, actions: i32, focused: bool): Result[void, jni.JavaError] {
   if ((actions & ACCESS_CLICK) != 0) {
     nodes.add_action(e, info, ACCESS_CLICK)?;
     nodes.set_clickable(e, info, true)?;
@@ -4516,7 +4516,7 @@ function set_node_actions(e: jni.Env, nodes: bindings.AccessibilityNodeInfoClass
 // The places of the items of an activity are in its window. Its view starts
 // below the status bar, so the two rectangles of a node use different
 // offsets.
-function set_node_bounds(e: jni.Env, it: Item, inside: boolean, views: bindings.ViewClass, host: bindings.View, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo): Result[void, jni.JavaError] {
+function set_node_bounds(e: jni.Env, it: Item, inside: bool, views: bindings.ViewClass, host: bindings.View, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo): Result[void, jni.JavaError] {
   let rects = bindings.rect_class(e)?;
   defer rects.release(e);
   let rect = rects.new(e, it.x, it.y, it.x + it.w, it.y + it.h)?;
@@ -4541,7 +4541,7 @@ function set_node_bounds(e: jni.Env, it: Item, inside: boolean, views: bindings.
 
 // The action `action` of the service on the item `id`. It is true when the
 // item takes the action. A click comes to the loop thread.
-pub(package) function access_action(env: jni.Env, thiz: usize, id: i32, action: i32, args: usize): boolean {
+pub(package) function access_action(env: jni.Env, thiz: usize, id: i32, action: i32, args: usize): bool {
   let ctx = static_context(env, thiz);
   let at = static_tree(env, thiz);
   if (!tree_clicks(at, id, action)) {
@@ -4557,7 +4557,7 @@ pub(package) function access_action(env: jni.Env, thiz: usize, id: i32, action: 
 // Whether `action` is a click or a long click that the item `id` of the tree
 // `at` takes. The caller gives it to the loop thread, and then calls
 // `tree_clicked`.
-pub(package) function tree_clicks(at: usize, id: i32, action: i32): boolean {
+pub(package) function tree_clicks(at: usize, id: i32, action: i32): bool {
   if (at == 0 as usize || action != ACCESS_CLICK && action != ACCESS_LONG_CLICK) {
     return false;
   }
@@ -4574,7 +4574,7 @@ pub(package) function tree_clicked(at: usize, env: jni.Env, id: i32, action: i32
 }
 
 // An action of the service on the tree `at` that is not a click of an item.
-pub(package) function tree_action(at: usize, env: jni.Env, id: i32, action: i32, args: usize): boolean {
+pub(package) function tree_action(at: usize, env: jni.Env, id: i32, action: i32, args: usize): bool {
   if (at == 0 as usize) {
     return false;
   }
@@ -4593,7 +4593,7 @@ pub(package) function tree_action(at: usize, env: jni.Env, id: i32, action: i32,
   return false;
 }
 
-function host_access_action(e: jni.Env, host: bindings.View, action: i32, args: bindings.Bundle): Result[boolean, jni.JavaError] {
+function host_access_action(e: jni.Env, host: bindings.View, action: i32, args: bindings.Bundle): Result[bool, jni.JavaError] {
   if (host.is_null() || !jni.push_local_frame(e, 8)) {
     return Ok(false);
   }
@@ -4605,7 +4605,7 @@ function host_access_action(e: jni.Env, host: bindings.View, action: i32, args: 
 
 // Gives the accessibility focus to the item `id`, or takes it away. It is
 // false when the focus does not change.
-function focus_action(at: usize, env: jni.Env, id: i32, take: boolean): boolean {
+function focus_action(at: usize, env: jni.Env, id: i32, take: bool): bool {
   unsafe {
     let focused: i32 = Tree.c_load_focused(at);
     if (focused == id == take) {
@@ -4627,7 +4627,7 @@ function focus_action(at: usize, env: jni.Env, id: i32, take: boolean): boolean 
 
 // Releases the view that holds the tree, and the tree, of the activity
 // whose fields are in `own`. `ctx` and `last` are those of `close_views`.
-function close_access(e: jni.Env, own: usize, ctx: usize, last: boolean): void {
+function close_access(e: jni.Env, own: usize, ctx: usize, last: bool): void {
   unsafe {
     let at: usize = Context.c_load_tree(own);
     if (at == 0 as usize) {
@@ -4694,7 +4694,7 @@ const API_CPU: i32 = 2;
 // Gives the window up as the target of `lock`, so that another producer can
 // connect to it. The next `lock` connects again. It is false when the
 // window refuses, for example when no lock connected it.
-pub function (w: Window) release_cpu(): boolean {
+pub function (w: Window) release_cpu(): bool {
   unsafe {
     if (NativeWindow.c_load_magic(w.ptr) != WINDOW_MAGIC) {
       return false;

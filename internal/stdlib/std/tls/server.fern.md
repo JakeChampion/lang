@@ -46,9 +46,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<13 const TICKET_AAD: string>>
 
-<<14 pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket>>
+<<14 pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: bool): message.NewSessionTicket>>
 
-<<15 function __same(a: [u8], b: [u8]): boolean>>
+<<15 function __same(a: [u8], b: [u8]): bool>>
 
 <<16 pub struct Connection>>
 
@@ -103,7 +103,7 @@ import "std/utf8";
 
 ```fern
 <<3 pub struct Config>>=
-pub struct Config { identity: identity.Identity, alpn: string[], tickets: boolean, ticket_lifetime: time.Duration, ticket_key: u8[], client_roots: Option[verify.Roots], ocsp_response: u8[] }
+pub struct Config { identity: identity.Identity, alpn: string[], tickets: bool, ticket_lifetime: time.Duration, ticket_key: u8[], client_roots: Option[verify.Roots], ocsp_response: u8[] }
 ```
 
 ### `4 pub function config(id: identity.Identity, ticket_key: [u8]): Result[Config, tls.TlsError]`
@@ -169,7 +169,7 @@ pub function (c: Config) with_ocsp_response(response: [u8]): Config {
 <<5 pub struct Session>>=
 pub struct Session { server: handshake.Server, config: Config, ticket_entropy: u8[], held: u8[] }
 
-pub struct Step { session: Session, output: u8[], data: u8[], closed: boolean, rekeyed: handshake.KernelKeys }
+pub struct Step { session: Session, output: u8[], data: u8[], closed: bool, rekeyed: handshake.KernelKeys }
 ```
 
 ### `6 pub function start(config: Config, entropy: [u8]): Result[Step, tls.TlsError]`
@@ -289,7 +289,7 @@ pub function (s: Session) close(): Result[Step, tls.TlsError] {
   return Ok(Step { session: Session { ...s, server: step.server }, output: step.output, data: [], closed: false, rekeyed: __no_keys() });
 }
 
-pub function (s: Session) update_keys(request: boolean): Result[Step, tls.TlsError] {
+pub function (s: Session) update_keys(request: bool): Result[Step, tls.TlsError] {
   let step = __step(s.server.update_keys(request))?;
   return Ok(Step { session: Session { ...s, server: step.server }, output: step.output, data: [], closed: false, rekeyed: handshake.rekeyed(step.server.cipher_suite(), step.events) });
 }
@@ -319,11 +319,11 @@ pub function (s: Session) offload(): Option[Offloaded] {
   return None;
 }
 
-pub function (s: Session) connected(): boolean {
+pub function (s: Session) connected(): bool {
   return s.server.connected();
 }
 
-pub function (s: Session) offloaded(): boolean {
+pub function (s: Session) offloaded(): bool {
   return s.server.offloaded();
 }
 
@@ -335,7 +335,7 @@ pub function (s: Session) server_name(): string {
   return s.server.server_name;
 }
 
-pub function (s: Session) resumed(): boolean {
+pub function (s: Session) resumed(): bool {
   return s.server.resumed();
 }
 
@@ -393,7 +393,7 @@ function __no_keys(): handshake.KernelKeys {
   return handshake.KernelKeys { transmit: [], receive: [] };
 }
 
-function __peer_closed(e: handshake.Event): boolean {
+function __peer_closed(e: handshake.Event): bool {
   match (e) {
     handshake.PeerClosed => {
       return true;
@@ -529,11 +529,11 @@ const TICKET_CHAIN_MAX: i32 = 16384;
 pub const TICKET_ENTROPY: i32 = 16;
 ```
 
-### `14 pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket`
+### `14 pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: bool): message.NewSessionTicket`
 
 ```fern
-<<14 pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket>>=
-pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket {
+<<14 pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: bool): message.NewSessionTicket>>=
+pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: bool): message.NewSessionTicket {
   let nonce = [0 as u8];
   let seconds = lifetime.as_millis() / (1000 as i64);
   if (seconds > TICKET_LIFETIME_MAX) {
@@ -576,7 +576,7 @@ pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Ser
 
 // A ticket that allows early data says so with the largest size, as QUIC
 // requires (RFC 9001 section 4.6.1).
-function __ticket_extensions(early: boolean): message.Extension[] {
+function __ticket_extensions(early: bool): message.Extension[] {
   if (early) {
     return [message.ext_early_data_max(0xffffffff as u32)];
   }
@@ -692,7 +692,7 @@ function __usable_ticket(body: u8[], offer: handshake.Offer, now: i64): Option[h
 
 // __ticket_live says the ticket's suite hashes to `size` bytes, as the
 // offer's does, and that `now` is inside the ticket's lifetime.
-function __ticket_live(body: [u8], size: i32, now: i64): boolean {
+function __ticket_live(body: [u8], size: i32, now: i64): bool {
   let Some(suite) = keyschedule.cipher_suite(body[1] as i32 << 8 | body[2] as i32) else {
     return false;
   };
@@ -746,11 +746,11 @@ function __copy(b: [u8]): u8[] {
 }
 ```
 
-### `15 function __same(a: [u8], b: [u8]): boolean`
+### `15 function __same(a: [u8], b: [u8]): bool`
 
 ```fern
-<<15 function __same(a: [u8], b: [u8]): boolean>>=
-function __same(a: [u8], b: [u8]): boolean {
+<<15 function __same(a: [u8], b: [u8]): bool>>=
+function __same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -776,11 +776,11 @@ function __more(own a: handshake.Event[], b: handshake.Event[]): handshake.Event
 
 ```fern
 <<16 pub struct Connection>>=
-pub struct Connection { sock: Socket, session: Session, pending: u8[], ended: boolean, open: Cell[boolean] }
+pub struct Connection { sock: Socket, session: Session, pending: u8[], ended: bool, open: Cell[bool] }
 
 // ended is true after the close_notify of the peer. A stream that ends
 // with no close_notify gives the error Truncated.
-pub struct Received { conn: Connection, data: u8[], ended: boolean }
+pub struct Received { conn: Connection, data: u8[], ended: bool }
 ```
 
 ### `17 pub function accept(own sock: Socket, config: Config, timeout: time.Duration): Result[Connection, tls.TlsError]`
@@ -799,7 +799,7 @@ pub function accept(own sock: Socket, config: Config, timeout: time.Duration): R
   }
 }
 
-struct Shook { session: Session, pending: u8[], ended: boolean }
+struct Shook { session: Session, pending: u8[], ended: bool }
 ```
 
 ### `18 function __handshake_on(sock: Socket, config: Config, deadline: i64): Result[Shook, tls.TlsError]`
@@ -869,11 +869,11 @@ pub function (c: Connection) offload(): Result[Connection, tls.TlsError] {
   return Ok(c);
 }
 
-pub function (c: Connection) offloaded(): boolean {
+pub function (c: Connection) offloaded(): bool {
   return c.session.offloaded();
 }
 
-pub function (c: Connection) update_keys(request: boolean): Result[Connection, tls.TlsError] {
+pub function (c: Connection) update_keys(request: bool): Result[Connection, tls.TlsError] {
   if (!c.open.get()) {
     return Err(tls.NetFailed(net.ConnectionAborted));
   }
@@ -926,7 +926,7 @@ function __read_kernel(c: Connection, deadline: i64): Result[Received, tls.TlsEr
 
 ```fern
 <<21 struct Kerneled>>=
-struct Kerneled { session: Session, got: Received, done: boolean }
+struct Kerneled { session: Session, got: Received, done: bool }
 ```
 
 ### `22 function __kernel_next(c: Connection, s: Session, read: ktls.Read): Result[Kerneled, tls.TlsError]`
@@ -995,7 +995,7 @@ function __read_until(c: Connection, deadline: i64): Result[Received, tls.TlsErr
   }
 }
 
-function __received(c: Connection, s: Session, data: u8[], ended: boolean): Received {
+function __received(c: Connection, s: Session, data: u8[], ended: bool): Received {
   return Received { conn: Connection { ...c, session: s, ended: ended }, data: data, ended: ended };
 }
 

@@ -128,7 +128,7 @@ pub function no_fling(): Fling {
 }
 
 // The fling moves at all.
-pub function moving(f: Fling): boolean {
+pub function moving(f: Fling): bool {
   return f.dur > 0i64;
 }
 
@@ -187,7 +187,7 @@ pub function fling(start: i32, v: f64, d: f64, t0: i64): Fling {
 }
 
 // The position of the fling at `t`, and whether it has ended.
-pub function position(f: Fling, t: i64): (f64, boolean) {
+pub function position(f: Fling, t: i64): (f64, bool) {
   if (f.dur <= 0i64 || t >= f.t0 + f.dur) {
     return (f.start + f.distance, true);
   }
@@ -218,7 +218,7 @@ pub function spring(from: f64, to: f64, v: f64, t0: i64): Spring {
 }
 
 // The position of the spring at `t`, and whether it has ended.
-pub function spring_position(s: Spring, t: i64): (f64, boolean) {
+pub function spring_position(s: Spring, t: i64): (f64, bool) {
   let w = STIFFNESS.sqrt();
   let x = ((t - s.t0) as f64 / 1.0e9).max(0.0);
   let a = s.from - s.to;

@@ -211,7 +211,7 @@ function summary(method: string, resp: HttpResponse): string {
   return out;
 }
 
-struct Asked { reqs: HttpRequest[], ids: i64[], answers: string[], got: i32, sent: boolean }
+struct Asked { reqs: HttpRequest[], ids: i64[], answers: string[], got: i32, sent: bool }
 
 function asked(c: h3q.Conn, a: Asked): (h3q.Conn, Asked) {
   let evs: h3q.Event[] = c.events;
@@ -312,7 +312,7 @@ function main(): i32 {
     }
     let wait: i32 = 50;
     let woke: async.Wake = async.wait_any([sock.fd, 1], Some(now().add(time.duration_millis(wait))));
-    let going: boolean = true;
+    let going: bool = true;
     while (going) {
       match (net.recv_from(sock, buf)) {
         Ok(got) => {

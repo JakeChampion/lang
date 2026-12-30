@@ -4,7 +4,7 @@ import "./astwalk";
 import "./irtables";
 import "./util";
 
-pub struct Scope { names: util.NameIndex, size: i32, after: boolean[] }
+pub struct Scope { names: util.NameIndex, size: i32, after: bool[] }
 
 pub struct Writes { scope: Scope, last: i32[] }
 
@@ -86,7 +86,7 @@ pub function loop_following(w: Writes, at: i32, locals: string[]): Scope {
 
 // A write of name in statement at or in a later statement, for a closure
 // that statement at creates.
-pub function written_from(w: Writes, at: i32, name: string): boolean {
+pub function written_from(w: Writes, at: i32, name: string): bool {
   let slot = w.scope.names.find(name);
   return slot >= 0 && (w.scope.after[slot] || w.last[slot] >= at);
 }

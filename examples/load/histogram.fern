@@ -6,7 +6,7 @@ import "std/f64";
 import "std/i64";
 
 // `sorted` says that `values` is in ascending order.
-pub struct Histogram { values: i64[], total: i64, min: i64, max: i64, sum: i64, sorted: boolean }
+pub struct Histogram { values: i64[], total: i64, min: i64, max: i64, sum: i64, sorted: bool }
 
 pub function new(): Histogram {
   let values: i64[] = [];
@@ -47,7 +47,7 @@ pub function (h: Histogram) percentiles(hundredths: i64[]): i64[] {
     return out;
   }
   let counts: i64[] = [];
-  let marked: boolean[] = [];
+  let marked: bool[] = [];
   for _ in 0..BUCKETS {
     counts = counts.append(0);
     marked = marked.append(false);

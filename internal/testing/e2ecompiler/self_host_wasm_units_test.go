@@ -39,8 +39,8 @@ func TestSelfHostWasmUnitsN2(t *testing.T) {
 	}{
 		{
 			name: "fern_runtime_string_order",
-			src: `function less(a: string, b: string): boolean { return a < b; }
-function greater(a: string, b: string): boolean { return a > b; }
+			src: `function less(a: string, b: string): bool { return a < b; }
+function greater(a: string, b: string): bool { return a > b; }
 function main(): i32 {
     let values: string[] = ["", "a", "aa", "ab", "b", "é", "界", "𐐀"];
     let i: i32 = 0;
@@ -66,7 +66,7 @@ function main(): i32 {
 		},
 		{
 			name: "utf8_runtime_step",
-			src: `function widths(s: string, want: i32[]): boolean {
+			src: `function widths(s: string, want: i32[]): bool {
     let parts: string[] = s.split("");
     if (parts.len() != want.len()) { return false; }
     let i: i32 = 0; let at: i32 = 0;
@@ -412,7 +412,7 @@ func wasmRuntimeSignedMulhiProgram() string {
 		values = append(values, int64(1)<<bit, -(int64(1) << bit))
 	}
 	var src strings.Builder
-	src.WriteString("@noinline function lost(a: i64, b: i64): boolean {\n  match (a *? b) {\n    Some(_) => { return false; },\n    None => { return true; }\n  }\n  return false;\n}\nfunction main(): i32 {\n")
+	src.WriteString("@noinline function lost(a: i64, b: i64): bool {\n  match (a *? b) {\n    Some(_) => { return false; },\n    None => { return true; }\n  }\n  return false;\n}\nfunction main(): i32 {\n")
 	for i, a := range values {
 		b := values[len(values)-1-i]
 		p := new(big.Int).Mul(big.NewInt(a), big.NewInt(b))

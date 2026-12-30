@@ -110,7 +110,7 @@ pub function inspect_caf(reader: Reader, limits: caf_linear.Limits): Result[line
 
 struct Chunk { header: u8[], data: i32, size: i32, next: i32 }
 
-function chunk_at(reader: Reader, at: i32, end: i32, little: boolean): Result[Chunk, source.ReadError] {
+function chunk_at(reader: Reader, at: i32, end: i32, little: bool): Result[Chunk, source.ReadError] {
   if (end - at < 8) {
     return Err(source.ReadAudio(pcm.Truncated));
   }
@@ -124,7 +124,7 @@ function chunk_at(reader: Reader, at: i32, end: i32, little: boolean): Result[Ch
   return Ok(Chunk { header: header, data: data, size: size, next: data + size + size % 2 });
 }
 
-function check_form(header: [u8], little: boolean, compressed: boolean): Result[void, source.ReadError] {
+function check_form(header: [u8], little: bool, compressed: bool): Result[void, source.ReadError] {
   if (little) {
     if (wire.tag(header, 0, "RF64") || wire.tag(header, 0, "RIFX")) {
       return Err(source.ReadAudio(pcm.Unsupported));
@@ -143,7 +143,7 @@ function check_form(header: [u8], little: boolean, compressed: boolean): Result[
   return Ok(());
 }
 
-function form(reader: Reader, size: i32, little: boolean): Result[boolean, source.ReadError] {
+function form(reader: Reader, size: i32, little: bool): Result[bool, source.ReadError] {
   let header = bytes_at(reader, 0i64, 12)?;
   let compressed = wire.tag(header, 8, "AIFC");
   check_form(header, little, compressed)?;
@@ -190,7 +190,7 @@ pub function inspect_wav(reader: Reader, limits: pcm.Limits): Result[linear.Inde
   return match (index) { Some(i) => Ok(i), None => Err(source.ReadAudio(pcm.Header)) };
 }
 
-function sound_range(reader: Reader, chunk: Chunk): Result[(i32, i32, boolean), source.ReadError] {
+function sound_range(reader: Reader, chunk: Chunk): Result[(i32, i32, bool), source.ReadError] {
   if (chunk.size < 8) {
     return Err(source.ReadAudio(pcm.Header));
   }
@@ -202,7 +202,7 @@ function sound_range(reader: Reader, chunk: Chunk): Result[(i32, i32, boolean), 
   return Ok((chunk.data + 8 + offset as i32, chunk.size - 8 - offset as i32, wire.be(head, 4, 4) != 0u64));
 }
 
-function check_version(reader: Reader, chunk: Chunk, compressed: boolean, version: boolean): Result[void, source.ReadError] {
+function check_version(reader: Reader, chunk: Chunk, compressed: bool, version: bool): Result[void, source.ReadError] {
   if (!compressed || version || chunk.size != 4) {
     return Err(source.ReadAudio(pcm.Header));
   }
@@ -213,7 +213,7 @@ function check_version(reader: Reader, chunk: Chunk, compressed: boolean, versio
   return Ok(());
 }
 
-function aiff_description(reader: Reader, chunk: Chunk, compressed: boolean, previous: Option[aiff.Common]): Result[aiff.Common, source.ReadError] {
+function aiff_description(reader: Reader, chunk: Chunk, compressed: bool, previous: Option[aiff.Common]): Result[aiff.Common, source.ReadError] {
   if let Some(_) = previous {
     return Err(source.ReadAudio(pcm.Header));
   }

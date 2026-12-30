@@ -13,7 +13,7 @@ func TestOrderingMismatchKeepsBooleanResult(t *testing.T) {
 		} {
 			t.Run(body, func(t *testing.T) {
 				err := checkSource(t, "function main(): i32 { "+body+" }")
-				if err == nil || !strings.Contains(err.Error(), "requires matching numeric or string operands, got i32 and boolean") || !strings.Contains(err.Error(), "expected i32, got boolean") {
+				if err == nil || !strings.Contains(err.Error(), "requires matching numeric or string operands, got i32 and bool") || !strings.Contains(err.Error(), "expected i32, got bool") {
 					t.Fatalf("want operand and result errors, got %v", err)
 				}
 			})

@@ -23,7 +23,7 @@ function normalized(fragment: string): string {
   return lines.join("\n");
 }
 
-function matches(fragment: string, actual: string[], entry: string): boolean {
+function matches(fragment: string, actual: string[], entry: string): bool {
   let captured = text.native_body(".text\n" + fragment, entry);
   return captured.error == "" && actual.join("\n") == captured.lines.join("\n") && normalized(fragment) == captured.lines.join("\n");
 }

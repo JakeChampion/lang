@@ -145,7 +145,7 @@ struct Header { flags: u8, type_name: u8[], id: u8[], payload: u8[], next: i32 }
 // The size of the payload in the field at `at`, and the index of the byte
 // after the field. The field has one byte in a short record, and four in
 // each other record.
-function payload_size(b: [u8], at: i32, short: boolean): Result[(i32, i32), Error] {
+function payload_size(b: [u8], at: i32, short: bool): Result[(i32, i32), Error] {
   if (short) {
     return Ok((byte(b, at)? as i32, at + 1));
   }
@@ -225,7 +225,7 @@ function step(open: Option[Record], h: Header, k: i32): Result[Step, Error] {
 // The records of a message whose last header has the number `k`. `open` is
 // true when that record continues, and `excess` is the number of bytes
 // after it.
-function ended(own records: Record[], open: boolean, excess: i32, k: i32): Result[Record[], Error] {
+function ended(own records: Record[], open: bool, excess: i32, k: i32): Result[Record[], Error] {
   // The last record of a message is not a chunk with more to come.
   if (open) {
     return Err(Chunk(k));
@@ -387,7 +387,7 @@ pub function (f: Fault) to_string(): string {
   };
 }
 
-function same(b: [u8], s: string): boolean {
+function same(b: [u8], s: string): bool {
   let want = s.as_bytes();
   if (b.len() != want.len()) {
     return false;
@@ -544,7 +544,7 @@ pub function text(language: string, text: string): Record {
   return Record { tnf: WellKnown, type_name: owned("T"), id: [], payload: payload.concat(part(code, 0, size)).concat(owned(text)) };
 }
 
-function starts(b: [u8], prefix: [u8]): boolean {
+function starts(b: [u8], prefix: [u8]): bool {
   if (prefix.len() > b.len()) {
     return false;
   }

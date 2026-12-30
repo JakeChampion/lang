@@ -15,7 +15,7 @@ function buffer(own samples: f32[], capacity: i32): f32[] {
   return samples;
 }
 
-function decode(own state: multistream.Decoder, bytes: [u8], action: i32, frames: i32, own output: f32[], reuse: boolean): Result[(multistream.Decoder, multistream.Audio), pcm.AudioError] {
+function decode(own state: multistream.Decoder, bytes: [u8], action: i32, frames: i32, own output: f32[], reuse: bool): Result[(multistream.Decoder, multistream.Audio), pcm.AudioError] {
   if (reuse) {
     return decode_into(state, bytes, action, frames, output);
   }
@@ -44,7 +44,7 @@ function decode_into(own state: multistream.Decoder, bytes: [u8], action: i32, f
   return state.decode_into(bytes, output);
 }
 
-function compare(actual: multistream.Audio, config: multistream.Config, bytes: [u8], at: i32, frames: i32, reuse: boolean): test.TestOutcome {
+function compare(actual: multistream.Audio, config: multistream.Config, bytes: [u8], at: i32, frames: i32, reuse: bool): test.TestOutcome {
   if (actual.channels != config.channels || actual.sample_rate != config.sample_rate) {
     return test.fail("decoded channel count or sample rate");
   }
@@ -77,7 +77,7 @@ function configuration(bytes: [u8]): multistream.Config {
   return multistream.Config { sample_rate: word(bytes, 0), channels: channels, streams: word(bytes, 8), coupled: word(bytes, 12), mapping: map };
 }
 
-pub function check_case(bytes: [u8], reuse: boolean): test.TestOutcome {
+pub function check_case(bytes: [u8], reuse: bool): test.TestOutcome {
   let config = configuration(bytes);
   let rate = config.sample_rate;
   let channels = config.channels;

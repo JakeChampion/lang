@@ -26,7 +26,7 @@ function drained(own s: session.Session): session.Session {
 }
 
 // True when a row of the screen is `text`.
-function has_row(s: session.Session, text: string): boolean {
+function has_row(s: session.Session, text: string): bool {
   for y in 0..s.term.screen.rows {
     if (s.term.screen.row_text(y) == text) {
       return true;

@@ -39,7 +39,7 @@ function emit(path: string): i32 {
   }
   let curve = tag_data.ParametricData { function_type: kind, coefficients: values };
   let polls = cell_new(0);
-  let result = parametric_eval.evaluate(curve, f64_from_bits(bits(input, 16)), (): boolean => {
+  let result = parametric_eval.evaluate(curve, f64_from_bits(bits(input, 16)), (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

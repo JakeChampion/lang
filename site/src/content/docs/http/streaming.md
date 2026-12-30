@@ -31,7 +31,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let s: ByteStream = req.body;
     let total: i32 = 0;
     let lines: i32 = 0;
-    let going: boolean = true;
+    let going: bool = true;
     while (going) {
         let got: (u8[], ByteStream) = s.read_n(64 * 1024);
         s = got.1;
@@ -84,16 +84,16 @@ function init(): serve.Config {
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, multipart.MultipartError] {
     let r: multipart.Reader = multipart.open(req, multipart.limits())?;
     let out: string = "";
-    let going: boolean = true;
+    let going: bool = true;
     while (going) {
         match (r.next()?) {
             NextPart(part, rest) => {
                 if (part.filename.len() > 0) {
                     let size: i32 = 0;
                     let cur: multipart.Reader = rest;
-                    let done: boolean = false;
+                    let done: bool = false;
                     while (!done) {
-                        let piece: (u8[], boolean, multipart.Reader) = cur.read(16 * 1024)?;
+                        let piece: (u8[], bool, multipart.Reader) = cur.read(16 * 1024)?;
                         size = size + piece.0.len();   // write piece.0 somewhere here
                         done = piece.1;
                         cur = piece.2;

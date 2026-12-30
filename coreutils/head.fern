@@ -59,13 +59,13 @@ function help_text(): string {
   return out;
 }
 
-struct Count { n: u64, elide: boolean }
+struct Count { n: u64, elide: bool }
 
 function off_t_max(): u64 {
   return 9223372036854775807 as u64;
 }
 
-function count_of(value: string, lines: boolean): Count {
+function count_of(value: string, lines: bool): Count {
   let body = value;
   let elide = false;
   if (value.len() > 0 && value[0] as i32 == 45) {
@@ -91,14 +91,14 @@ function count_of(value: string, lines: boolean): Count {
   return Count { n: r.0, elide: elide };
 }
 
-function off_t_max_or_all(elide: boolean, lines: boolean): u64 {
+function off_t_max_or_all(elide: bool, lines: bool): u64 {
   if (elide && !lines) {
     return off_t_max();
   }
   return 18446744073709551615 as u64;
 }
 
-struct Settings { count: Count, lines: boolean, header: i32, term: i32, presume: boolean }
+struct Settings { count: Count, lines: bool, header: i32, term: i32, presume: bool }
 
 function header_auto(): i32 {
   return 0;
@@ -201,7 +201,7 @@ function copy_head(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Str
   }
 }
 
-struct Region { ok: boolean, start: i64, end: i64 }
+struct Region { ok: bool, start: i64, end: i64 }
 
 function no_region(): Region {
   return Region { ok: false, start: -1, end: 0 };
@@ -270,7 +270,7 @@ function copy_span(r: Reader, o: gnu.Stream, name: string, at: i64, n: i64): gnu
   return out;
 }
 
-function read_at(r: Reader, o: gnu.Stream, name: string, at: i64, n: i32): (gnu.Stream, u8[], boolean) {
+function read_at(r: Reader, o: gnu.Stream, name: string, at: i64, n: i32): (gnu.Stream, u8[], bool) {
   match (r.seek(at, 0)) {
     Ok(_) => {},
     Err(e) => {
@@ -348,7 +348,7 @@ function elide_lines_seekable(r: Reader, o: gnu.Stream, s: Settings, name: strin
   let pos = reg.end - want;
   let first = true;
   while (true) {
-    let rb: (gnu.Stream, u8[], boolean) = read_at(r, out, name, pos, want as i32);
+    let rb: (gnu.Stream, u8[], bool) = read_at(r, out, name, pos, want as i32);
     out = rb.0;
     if (!rb.2) {
       return out;
@@ -478,7 +478,7 @@ function copy_elided(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.S
   return copy_elide_bytes(r, o, s, name, reg.start);
 }
 
-function head_file(path: string, o: gnu.Stream, s: Settings, show: boolean): gnu.Stream {
+function head_file(path: string, o: gnu.Stream, s: Settings, show: bool): gnu.Stream {
   let out = o;
   let stdin_input = path == "-";
   let name = path;

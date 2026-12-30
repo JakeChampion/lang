@@ -21,7 +21,7 @@ var u64IRCases = []struct {
 	{"umax-highbit", `let a: u64 = 18000000000000000007 as u64; let b: u64 = 9 as u64; return (u64_max(a, b) % (100 as u64)) as i32;`},
 	{"uclamp-highbit-hi", `let hi: u64 = 18000000000000000000 as u64; return u64_clamp(50 as u64, 10 as u64, hi) as i32;`},
 	{"concrete-u64-ret-shift", `let a: u64 = 18000000000000000000 as u64; return (u64_id(a) >> 57) as i32;`},
-	{"u64-iife-shift", `let c: boolean = true; let a: u64 = 18000000000000000000 as u64; return ((if (c) { a } else { 0 as u64 }) >> 57) as i32;`},
+	{"u64-iife-shift", `let c: bool = true; let a: u64 = 18000000000000000000 as u64; return ((if (c) { a } else { 0 as u64 }) >> 57) as i32;`},
 	{"struct-u64-field-shift", `let p: UPair = UPair { n: 18000000000000000000 as u64 }; return (p.n >> 57) as i32;`},
 	{"u64-literal-index-shift", `return ([18000000000000000000 as u64, 1 as u64][0] >> 57) as i32;`},
 	{"u64-slice-index-shift", `let a: u64[] = [18000000000000000000 as u64, 1 as u64, 2 as u64]; return (a[0:2][0] >> 57) as i32;`},

@@ -138,7 +138,7 @@ struct Media { session: Option[session.Session], awake: Cell[Option[service.Awak
 
 // Asks for the audio focus, so another app that plays stops. False when
 // Android refuses it, as during a call.
-function take_focus(ctx: usize, media: Media): boolean {
+function take_focus(ctx: usize, media: Media): bool {
   let Some(f) = media.focus else {
     return true;
   };
@@ -152,7 +152,7 @@ function drop_focus(ctx: usize, media: Media): void {
 }
 
 // Holds the locks while `on`, and lets them go otherwise.
-function keep_awake(ctx: usize, media: Media, on: boolean): void {
+function keep_awake(ctx: usize, media: Media, on: bool): void {
   let held = media.awake.get();
   if (on) {
     if (held.is_none()) {
@@ -170,7 +170,7 @@ function keep_awake(ctx: usize, media: Media, on: boolean): void {
 // Tells the media session the track, and starts the foreground service
 // while it plays. The loop then stays alive after the Destroy of the
 // activity.
-function now_playing(ctx: usize, media: Media, title: string, artist: string, album: string, length_ms: i64, playing: boolean, at_ms: i64): void {
+function now_playing(ctx: usize, media: Media, title: string, artist: string, album: string, length_ms: i64, playing: bool, at_ms: i64): void {
   keep_awake(ctx, media, playing);
   let Some(s) = media.session else {
     return;
@@ -301,7 +301,7 @@ function decoders(ctx: usize): string[] {
     log.warn("plex: no list of decoders");
     return [];
   };
-  let passthrough = exoplayer.passthrough_types(ctx).filter((t: string): boolean => !types.contains(t));
+  let passthrough = exoplayer.passthrough_types(ctx).filter((t: string): bool => !types.contains(t));
   log.info("plex: decoders " + types.join(" ") + ", passthrough " + passthrough.join(" "));
   return types.concat(passthrough);
 }
@@ -313,7 +313,7 @@ function decoders(ctx: usize): string[] {
 // frame on the window, `matrix` its transform, `held` is true once the
 // texture holds a frame of the target, `w` and `h` are the size of the
 // window, and `overlaid` is true when controls showed over that frame.
-struct Gpu { painter: painter.Painter, texture: gl.Texture, target: Option[player.Target], window: usize, shown_ns: i64, matrix: f32[], held: boolean, w: i32, h: i32, overlaid: boolean }
+struct Gpu { painter: painter.Painter, texture: gl.Texture, target: Option[player.Target], window: usize, shown_ns: i64, matrix: f32[], held: bool, w: i32, h: i32, overlaid: bool }
 
 function new_gpu(): Option[Gpu] {
   let Some(c) = gl.open_context() else {
@@ -326,7 +326,7 @@ function new_gpu(): Option[Gpu] {
 
 // Puts the painter on the window. False when the phone has no OpenGL ES 2,
 // and then the app draws with the CPU.
-function attach_gpu(gpu: Cell[Option[Gpu]], window: usize): boolean {
+function attach_gpu(gpu: Cell[Option[Gpu]], window: usize): bool {
   let made = gpu.get();
   if (made.is_none()) {
     made = new_gpu();
@@ -351,7 +351,7 @@ function detach_gpu(gpu: Cell[Option[Gpu]]): void {
 // keep its shape. Until the texture holds a frame of this target, the video
 // is black: the texture can still hold a frame of the target before. False
 // when the GPU cannot draw it.
-function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window: usize, nodes: scene.Node[], video: boolean): boolean {
+function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window: usize, nodes: scene.Node[], video: bool): bool {
   let Some(g) = gpu.get() else {
     return false;
   };
@@ -397,7 +397,7 @@ function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window
 // Puts the video on the window. With external textures, the player draws
 // into the texture, and present draws it. Otherwise the player draws on the
 // window itself, so the painter leaves the window first.
-function show_video(ctx: usize, p: exoplayer.Player, has: boolean, gpu: Cell[Option[Gpu]], window: usize): boolean {
+function show_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]], window: usize): bool {
   if (!has) {
     return false;
   }
@@ -432,7 +432,7 @@ function show_video(ctx: usize, p: exoplayer.Player, has: boolean, gpu: Cell[Opt
 // with no surface shuts its video decoder down, and a new decoder after the
 // pause gets no frames. The painter keeps the window, so only the video on
 // the window itself goes.
-function pause_video(ctx: usize, p: exoplayer.Player, has: boolean, gpu: Cell[Option[Gpu]]): void {
+function pause_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]]): void {
   if let Some(g) = gpu.get() {
     if (g.target.is_some()) {
       return;
@@ -443,7 +443,7 @@ function pause_video(ctx: usize, p: exoplayer.Player, has: boolean, gpu: Cell[Op
 
 // Takes the video off the window, and gives the window back to the
 // painter.
-function hide_video(ctx: usize, p: exoplayer.Player, has: boolean, gpu: Cell[Option[Gpu]]): void {
+function hide_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]]): void {
   if (!has) {
     return;
   }
@@ -493,15 +493,15 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): void => android.post(f),
     finish: (): void => android.finish(ctx),
-    keep_screen_on: (on: boolean): void => android.keep_screen_on(ctx, on),
-    immersive: (on: boolean): void => android.immersive(ctx, on),
+    keep_screen_on: (on: bool): void => android.keep_screen_on(ctx, on),
+    immersive: (on: bool): void => android.immersive(ctx, on),
     brightness: (level: f32): void => android.brightness(ctx, level),
     system_brightness: (): f32 => android.system_brightness(ctx),
     volume: (): (i32, i32) => android.volume(ctx),
     set_volume: (level: i32): void => android.set_volume(ctx, level),
-    now_playing: (title: string, artist: string, album: string, length_ms: i64, playing: boolean, at_ms: i64): void => now_playing(ctx, media, title, artist, album, length_ms, playing, at_ms),
+    now_playing: (title: string, artist: string, album: string, length_ms: i64, playing: bool, at_ms: i64): void => now_playing(ctx, media, title, artist, album, length_ms, playing, at_ms),
     media_end: (): void => media_end(ctx, media),
-    take_focus: (): boolean => take_focus(ctx, media),
+    take_focus: (): bool => take_focus(ctx, media),
     drop_focus: (): void => drop_focus(ctx, media),
     ask_notifications: (): void => ask_notifications(ctx),
     has_voice: rec.is_some(),
@@ -518,7 +518,7 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
         }
       }
     },
-    voice_start: (): boolean => {
+    voice_start: (): bool => {
       let Some(r) = rec else {
         return false;
       };
@@ -543,13 +543,13 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     fetch: (rs: plex.Request[]): worker.Worker[plex.Reply[]] => fetch_all(rs),
     fetch_images: (rs: plex.Request[]): worker.Worker[plex.Reply[]] => fetch_images(posters, rs),
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => image.decode_cover(bytes, w, h),
-    play: (uri: string): boolean => exoplayer.open(ctx, playing(ps), uri),
-    show_video: (window: usize): boolean => show_video(ctx, playing(ps), playing(ps).live(), gpu, window),
-    attach: (window: usize): boolean => attach_gpu(gpu, window),
+    play: (uri: string): bool => exoplayer.open(ctx, playing(ps), uri),
+    show_video: (window: usize): bool => show_video(ctx, playing(ps), playing(ps).live(), gpu, window),
+    attach: (window: usize): bool => attach_gpu(gpu, window),
     detach: (): void => detach_gpu(gpu),
-    present: (window: usize, nodes: scene.Node[], video: boolean): boolean => present(ctx, playing(ps), gpu, window, nodes, video),
+    present: (window: usize, nodes: scene.Node[], video: bool): bool => present(ctx, playing(ps), gpu, window, nodes, video),
     hide_video: (): void => hide_video(ctx, playing(ps), playing(ps).live(), gpu),
-    select_text: (index: i32): boolean => exoplayer.select_text(ctx, playing(ps), index),
+    select_text: (index: i32): bool => exoplayer.select_text(ctx, playing(ps), index),
     image_cues: (): ui.Picture[] => exoplayer.image_cues(ctx, playing(ps)).map((c: exoplayer.ImageCue): ui.Picture => ui.Picture { image: c.image, key: "", x: c.x, y: c.y, w: c.width, h: c.height }),
     video_size: (): (i32, i32) => exoplayer.video_size(ctx, playing(ps)),
     frame_rate: (window: usize, fps: f32): void => {
@@ -565,13 +565,13 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     position: (): i64 => exoplayer.position_ms(ctx, playing(ps)),
     duration: (): i64 => exoplayer.duration_ms(ctx, playing(ps)),
     stop: (): void => exoplayer.stop(ctx, playing(ps)),
-    has_audio: (): boolean => exoplayer.has_audio(ctx, playing(ps)),
+    has_audio: (): bool => exoplayer.has_audio(ctx, playing(ps)),
     audio_tracks: (): i32[] => exoplayer.audio_tracks(ctx, playing(ps)),
-    select_track: (i: i32): boolean => exoplayer.select_track(ctx, playing(ps), i),
+    select_track: (i: i32): bool => exoplayer.select_track(ctx, playing(ps), i),
     set_speed: (rate: i32): void => { let ok = exoplayer.set_speed(ctx, playing(ps), rate as f32 / 100.0f32); },
-    pip: (on: boolean): void => pip(ctx, playing(ps), on),
-    turn: (on: boolean): void => turn(ctx, playing(ps), on),
-    in_pip: (): boolean => android.in_pip(ctx),
+    pip: (on: bool): void => pip(ctx, playing(ps), on),
+    turn: (on: bool): void => turn(ctx, playing(ps), on),
+    in_pip: (): bool => android.in_pip(ctx),
     watch_next: (key: string, title: string, kind: i32, at: i64, length: i64, poster: string): void => watch_next(ctx, key, title, kind, at, length, poster),
     watch_next_drop: (key: string): void => watchnext.drop(ctx, key),
     channel: (cards: control.Card[]): void => fill_channel(ctx, android.data_dir(ctx) + "/channel", cards),
@@ -580,15 +580,15 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     download_progress: (id: i64): download.Progress => download.progress(ctx, id),
     download_remove: (id: i64): void => download.remove(ctx, id),
     downloads_dir: download.dir(ctx),
-    queue_next: (uri: string): boolean => queue_next(ctx, ps, uri),
-    chain: (on: boolean): void => chain(ctx, ps, on),
+    queue_next: (uri: string): bool => queue_next(ctx, ps, uri),
+    chain: (on: bool): void => chain(ctx, ps, on),
     swap: (): void => swap(ctx, ps),
-    from_next: (e: android.Event): boolean => waiting(ps).sent(e),
+    from_next: (e: android.Event): bool => waiting(ps).sent(e),
     random: (): i32 => rand.next_i32() & 2147483647,
     decoders: decoders(ctx),
     browse_connect: (svc: browse.Service): void => browse_connect(ctx, media, svc),
     browse_parent: (r: browse.Request): string => browse.parent(ctx, r),
-    browse_answer: (r: browse.Request, items: browse.Item[]): boolean => browse.answer(ctx, r, items),
+    browse_answer: (r: browse.Request, items: browse.Item[]): bool => browse.answer(ctx, r, items),
     media_id: (m: browse.MediaId): string => browse.media_id(ctx, m),
     languages: android.languages(ctx),
   };
@@ -598,7 +598,7 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
 // item. `flipped` is true while the second one plays. `queued` is the
 // address that the second one prepares, and `chained` is true while the
 // first one has it after its own item.
-struct Players { first: exoplayer.Player, second: exoplayer.Player, flipped: Cell[boolean], queued: Cell[string], chained: Cell[boolean] }
+struct Players { first: exoplayer.Player, second: exoplayer.Player, flipped: Cell[bool], queued: Cell[string], chained: Cell[bool] }
 
 function playing(ps: Players): exoplayer.Player {
   if (ps.flipped.get()) {
@@ -616,7 +616,7 @@ function waiting(ps: Players): exoplayer.Player {
 
 // The waiting player prepares the next item, so a stream that does not
 // play fails before the end of the item that plays.
-function queue_next(ctx: usize, ps: Players, uri: string): boolean {
+function queue_next(ctx: usize, ps: Players, uri: string): bool {
   ps.queued.set(uri);
   return exoplayer.open(ctx, waiting(ps), uri);
 }
@@ -624,7 +624,7 @@ function queue_next(ctx: usize, ps: Players, uri: string): boolean {
 // Gives the player that plays the next item, which ExoPlayer plays with no
 // gap after its item, or takes it away. The waiting player stops either
 // way.
-function chain(ctx: usize, ps: Players, on: boolean): void {
+function chain(ctx: usize, ps: Players, on: bool): void {
   if (on) {
     ps.chained.set(exoplayer.chain(ctx, playing(ps), ps.queued.get()));
   } else if (ps.chained.get()) {
@@ -702,7 +702,7 @@ function program_kind(kind: string): i32 {
 
 // Keeps the screen in the shape of the video: landscape for a wide one,
 // portrait for a tall one. Off, the screen follows the device again.
-function turn(ctx: usize, p: exoplayer.Player, on: boolean): void {
+function turn(ctx: usize, p: exoplayer.Player, on: bool): void {
   if (!on) {
     android.orientation(ctx, android.ORIENTATION_ANY);
     return;
@@ -716,7 +716,7 @@ function turn(ctx: usize, p: exoplayer.Player, on: boolean): void {
 }
 
 // Gives Android the shape of the video for a picture-in-picture window.
-function pip(ctx: usize, p: exoplayer.Player, on: boolean): void {
+function pip(ctx: usize, p: exoplayer.Player, on: bool): void {
   let (w, h) = exoplayer.video_size(ctx, p);
   if (w <= 0 || h <= 0) {
     android.pip_auto(ctx, on, 16, 9);

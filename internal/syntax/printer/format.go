@@ -2673,7 +2673,7 @@ func formatType(t ast.Type) string {
 		}
 		return x.String()
 	case ast.BoolType:
-		return "boolean"
+		return "bool"
 	case ast.VoidType:
 		return "void"
 	case ast.StringType:

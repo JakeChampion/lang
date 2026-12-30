@@ -56,7 +56,7 @@ pub enum Application { Voice, Audio, LowDelay }
 
 // `constant` gives each packet the same size. A `loss_percent` above 0
 // with `redundant` puts copies of the speech in the next packet.
-pub struct Settings { application: Application, channels: i32, bitrate: i32, constant: boolean, loss_percent: i32, redundant: boolean }
+pub struct Settings { application: Application, channels: i32, bitrate: i32, constant: bool, loss_percent: i32, redundant: bool }
 
 const NONE: i32 = 0;
 
@@ -88,10 +88,10 @@ pub struct Encoder {
   bandwidth: i32,
   auto_bandwidth: i32,
   coded_channels: i32,
-  to_mono: boolean,
-  redundant: boolean,
-  can_switch: boolean,
-  switched: boolean,
+  to_mono: bool,
+  redundant: bool,
+  can_switch: bool,
+  switched: bool,
   previous_mode: i32,
   previous_channels: i32,
   final_range: u32,
@@ -99,7 +99,7 @@ pub struct Encoder {
 
 pub struct Encoded { encoder: Encoder, packet: u8[] }
 
-function valid(s: Settings): boolean {
+function valid(s: Settings): bool {
   return s.bitrate >= 6000 && s.bitrate <= 510000 && s.loss_percent >= 0 && s.loss_percent <= 100;
 }
 
@@ -171,7 +171,7 @@ const HYBRID_RATES: i32[][] = [
   [24000, 18000, 18000, 21000, 21000], [32000, 22000, 22000, 28000, 28000], [64000, 38000, 38000, 50000, 50000],
 ];
 
-function hybrid_silk_rate(st: Encoder, total: i32, long: boolean): i32 {
+function hybrid_silk_rate(st: Encoder, total: i32, long: bool): i32 {
   let channels = st.coded_channels;
   let rate = total / channels;
   let column = (if (long) { 2 } else { 1 }) + (if (st.redundant) { 2 } else { 0 });
@@ -298,7 +298,7 @@ const COPY_RATES: i32[] = [12000, 1000, 14000, 1000, 16000, 1000, 20000, 1000, 2
 
 // Whether the packet has copies, and the bandwidth, which can be lower to
 // make space for them.
-function choose_redundancy(st: Encoder, rate: i32): (boolean, i32) {
+function choose_redundancy(st: Encoder, rate: i32): (bool, i32) {
   let loss = st.settings.loss_percent;
   if (!st.settings.redundant || loss == 0 || st.mode == CELT) {
     return (false, st.bandwidth);
@@ -327,7 +327,7 @@ function choose_redundancy(st: Encoder, rate: i32): (boolean, i32) {
 // `redundancy`, the packet has a redundant CELT frame. That frame is at
 // the start of the packet with `from_celt`, and else at its end. With
 // `to_celt`, the next packet uses CELT.
-struct Plan { bitrate: i32, max_bytes: i32, rate: i32, redundancy: boolean, from_celt: boolean, to_celt: boolean, prefill: boolean }
+struct Plan { bitrate: i32, max_bytes: i32, rate: i32, redundancy: bool, from_celt: bool, to_celt: bool, prefill: bool }
 
 function choose_channels(st: Encoder, rate: i32): i32 {
   if (st.settings.channels == 1) {
@@ -599,7 +599,7 @@ function silk_control(st: Encoder, plan: Plan, frame_size: i32, transition: i32)
 }
 
 // Gives the SILK encoder the last input before the packet.
-function prefilled(st: Encoder, control: silk_encoder.Control, keeps_rate: boolean): Result[Encoder, pcm.AudioError] {
+function prefilled(st: Encoder, control: silk_encoder.Control, keeps_rate: bool): Result[Encoder, pcm.AudioError] {
   let channels = st.settings.channels;
   let delay = fade(analysis.part(st.delay, 0, HISTORY * channels), 168, 120, channels, 0.0f32, 1.0f32);
   for i in 0..168 * channels {
@@ -621,7 +621,7 @@ function with_layout(st: Encoder, bandwidth: i32): celt_encoder.Encoder {
 }
 
 // With `on`, the next frame does not use the frames before it.
-function independent(own c: celt_encoder.Encoder, on: boolean): celt_encoder.Encoder {
+function independent(own c: celt_encoder.Encoder, on: bool): celt_encoder.Encoder {
   return celt_encoder.Encoder { ...c, force_intra: on, disable_pf: on };
 }
 
@@ -681,14 +681,14 @@ function joined(own a: u8[], b: [u8]): u8[] {
 
 // The SILK data of a frame, and what it changes for the CELT layer:
 // the bandwidth, the gain and the size of the redundant frame.
-struct Speech { encoder: Encoder, range: range.Encoder, rate: i32, gain: f32, bandwidth: i32, transition: i32, from_celt: boolean }
+struct Speech { encoder: Encoder, range: range.Encoder, rate: i32, gain: f32, bandwidth: i32, transition: i32, from_celt: bool }
 
 function speech_bandwidth(rate: i32): i32 {
   return if (rate == 8) { packet.NARROWBAND } else if (rate == 12) { packet.MEDIUMBAND } else { packet.WIDEBAND };
 }
 
 // fern-lint: allow cyclomatic-complexity
-function encode_silk(st: Encoder, plan: Plan, x: [f32], last: boolean): Result[Speech, pcm.AudioError] {
+function encode_silk(st: Encoder, plan: Plan, x: [f32], last: bool): Result[Speech, pcm.AudioError] {
   let e = range.encoder(plan.max_bytes - 1);
   let current = Encoder { ...st, switched: false };
   if (st.mode == CELT) {
@@ -711,7 +711,7 @@ function encode_silk(st: Encoder, plan: Plan, x: [f32], last: boolean): Result[S
 }
 
 // Writes the flags of the redundant CELT frame, and gives its size.
-function encode_transition(st: Encoder, own e: range.Encoder, space: i32, bytes: i32, from_celt: boolean): (range.Encoder, i32) {
+function encode_transition(st: Encoder, own e: range.Encoder, space: i32, bytes: i32, from_celt: bool): (range.Encoder, i32) {
   let hybrid = st.mode == HYBRID;
   if (st.mode == CELT || e.tell() + 17 + (if (hybrid) { 20 } else { 0 }) > 8 * space) {
     return (e, 0);
@@ -760,7 +760,7 @@ function trimmed(own data: u8[]): u8[] {
 }
 
 // The data of the frame after the TOC byte, without the redundant frame.
-struct Layer { celt: celt_encoder.Encoder, data: u8[], range: u32, error: boolean }
+struct Layer { celt: celt_encoder.Encoder, data: u8[], range: u32, error: bool }
 
 function encode_celt(st: Encoder, own c: celt_encoder.Encoder, own e: range.Encoder, x: [f32], history: [f32], bytes: i32): Layer {
   if (st.mode != st.previous_mode && st.previous_mode != NONE) {
@@ -777,7 +777,7 @@ function encode_celt(st: Encoder, own c: celt_encoder.Encoder, own e: range.Enco
   return Layer { celt: done.st, data: done.packet, range: final, error: done.error != 0 };
 }
 
-function encode_layer(st: Encoder, own c: celt_encoder.Encoder, own e: range.Encoder, x: [f32], history: [f32], space: i32, size: i32, trims: boolean): Layer {
+function encode_layer(st: Encoder, own c: celt_encoder.Encoder, own e: range.Encoder, x: [f32], history: [f32], space: i32, size: i32, trims: bool): Layer {
   if (st.mode != SILK) {
     return encode_celt(st, c, e, x, history, space - size);
   }
@@ -817,7 +817,7 @@ function encode_layers(st: Encoder, own c: celt_encoder.Encoder, s: Speech, own 
 
 // One frame. `last` is false for a frame that is not the last one of its
 // packet.
-function encode_frame(st: Encoder, plan: Plan, samples: [f32], last: boolean): Result[Frame, pcm.AudioError] {
+function encode_frame(st: Encoder, plan: Plan, samples: [f32], last: bool): Result[Frame, pcm.AudioError] {
   let channels = st.settings.channels;
   let (current, fresh) = filtered(st, samples);
   let early = analysis.part(st.delay, (HISTORY - lead(st)) * channels, lead(st) * channels);
@@ -854,7 +854,7 @@ function appended(own a: f32[], b: [f32]): f32[] {
 
 ```fern
 <<packet>>=
-function framed(toc: u8, frames: [u8[]], max_bytes: i32, pad: boolean): Result[u8[], pcm.AudioError] {
+function framed(toc: u8, frames: [u8[]], max_bytes: i32, pad: bool): Result[u8[], pcm.AudioError] {
   return match (packet.write(toc, frames, max_bytes, pad)) { Ok(bytes) => Ok(bytes), Err(_) => Err(pcm.Limit) };
 }
 

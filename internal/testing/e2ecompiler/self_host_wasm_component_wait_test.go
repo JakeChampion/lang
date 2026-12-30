@@ -157,7 +157,7 @@ function index_of(fds: i32[], fd: i32): i32 {
 
 // Waits until every descriptor in fds has been reported with bit, or 200
 // waits pass; whether all were.
-function all_report(r: i32, events: i32[], fds: i32[], bit: i32): boolean {
+function all_report(r: i32, events: i32[], fds: i32[], bit: i32): bool {
     let seen: i32[] = [];
     while (seen.len() < fds.len()) {
         seen = seen.append(0);

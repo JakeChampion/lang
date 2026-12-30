@@ -55,7 +55,7 @@ function execute(f: ssa.SFunc, a: ssa.Alloc, first: i32, masks: i32[]): i32 {
 }
 // Whether the rows of a three-register table give, for each register and
 // interval, the answer of a scan of the masks.
-function rows_agree(masks: i32[]): boolean {
+function rows_agree(masks: i32[]): bool {
   let t = ssafixed.table(0, 3, masks);
   for reg in 0..3 {
     for lo in 0..masks.len() {

@@ -124,7 +124,7 @@ function taken_fix(buf: usize): Fix {
 
 ```fern
 <<the listener>>=
-pub function allowed(ctx: usize, precise: boolean): boolean {
+pub function allowed(ctx: usize, precise: bool): bool {
   if (android.has_permission(ctx, FINE)) {
     return true;
   }
@@ -132,7 +132,7 @@ pub function allowed(ctx: usize, precise: boolean): boolean {
 }
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
-pub function ask(ctx: usize, precise: boolean): void {
+pub function ask(ctx: usize, precise: bool): void {
   if (allowed(ctx, precise)) {
     return;
   }
@@ -143,7 +143,7 @@ pub function ask(ctx: usize, precise: boolean): void {
   }
 }
 
-function provider(ctx: usize, precise: boolean): string {
+function provider(ctx: usize, precise: bool): string {
   if (android.sdk_version(ctx) >= 31) {
     return "fused";
   }
@@ -161,7 +161,7 @@ function new_listener(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
 }
 
 // Fixes about each period_ms milliseconds for the app's LocationListener.
-pub function start(ctx: usize, class: string, precise: boolean, period_ms: i64): Option[Location] {
+pub function start(ctx: usize, class: string, precise: bool, period_ms: i64): Option[Location] {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return None;
@@ -223,7 +223,7 @@ pub function stop(ctx: usize, l: Location): void {
   let removed = c.remove_updates(e, bindings.LocationManager { ref: l.manager.ref }, bindings.LocationListener { ref: l.listener.ref });
 }
 
-pub function last(ctx: usize, precise: boolean): Option[Fix] {
+pub function last(ctx: usize, precise: bool): Option[Fix] {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return None;

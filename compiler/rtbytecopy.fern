@@ -1,7 +1,7 @@
 import "./util";
 
 // Each helper name starts with "__fern_", so most names fail the first test.
-pub function is_helper(name: string): boolean {
+pub function is_helper(name: string): bool {
   if (!name.starts_with("__fern_")) {
     return false;
   }
@@ -21,7 +21,7 @@ pub const KERNEL_NAMES: string[] = ["__fern_arr_fill_u8", "__fern_arr_fill_u16",
 
 // A write kernel takes a source and two offsets. Each other kernel takes one
 // argument less.
-pub function is_write(name: string): boolean {
+pub function is_write(name: string): bool {
   return name.starts_with("__fern_arr_write_");
 }
 
@@ -59,7 +59,7 @@ function kernel_shift(name: string): i32 {
 // `kernels` are the names from KERNEL_NAMES that the module calls.
 // `src_view` sets $p and $sn to the first element and the length of the
 // array or view in $src.
-pub function wasm_source(append: boolean, write: boolean, back: boolean, kernels: string[], src_view: string): string {
+pub function wasm_source(append: bool, write: bool, back: bool, kernels: string[], src_view: string): string {
   let out = "  (func $__fern_bytes_copy_bounds (param $a i32) (param $from i32) (param $n i32)\n"
     + "    (if (i32.or (i32.gt_u (local.get $from) (i32.load (local.get $a))) (i32.gt_s (local.get $n) (i32.sub (i32.load (local.get $a)) (local.get $from)))) (then (call $__fern_abort_arr) (unreachable))))\n";
   if (kernels.len() > 0) {

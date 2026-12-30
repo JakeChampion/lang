@@ -35,7 +35,7 @@ pub function put(dir: string, items: smb.Entry[], vault: string, secret: string,
   let taken = store.list(store.Local, vault)?.map((e: smb.Entry): string => e.name);
   let to = store.join(vault, store.free_name(taken, items[0].name + ".zip"));
   let count = pack.pack(store.Local, dir, items, to, secret)?;
-  let inside = unpack.list(store.Local, to, secret)?.filter((m: archive.Member): boolean => !m.name.ends_with("/"));
+  let inside = unpack.list(store.Local, to, secret)?.filter((m: archive.Member): bool => !m.name.ends_with("/"));
   if (inside.len() != count) {
     let dropped = store.remove(store.Local, to, false);
     return Err("The archive of the vault is not complete. The items stay where they are.");

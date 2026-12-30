@@ -6,11 +6,11 @@ import "../packages/pipeline/pipeline";
 import "./fixtures/png_transparency" as fixtures;
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -22,7 +22,7 @@ function same(a: [u8], b: [u8]): boolean {
   return true;
 }
 
-function open(input: [u8], incremental: boolean): Result[png.RowDecoder, png.DecoderError] {
+function open(input: [u8], incremental: bool): Result[png.RowDecoder, png.DecoderError] {
   return if (incremental) { png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(input, pixels.default_limits(), png.default_row_limits(), never) };
 }
 
@@ -154,7 +154,7 @@ function cancellation(): test.TestOutcome {
         return test.fail("sample transparency cancellation baseline");
       };
       let polls = cell_new(0);
-      let counter = (): boolean => {
+      let counter = (): bool => {
         polls.set(polls.get() + 1);
         return false;
       };
@@ -166,7 +166,7 @@ function cancellation(): test.TestOutcome {
           return test.fail("sample transparency cancellation session");
         };
         let calls = cell_new(0);
-        let cancel = (): boolean => {
+        let cancel = (): bool => {
           calls.set(calls.get() + 1);
           return calls.get() == stop;
         };

@@ -26,7 +26,7 @@ function control(g: state.Gba, n: i32): i32 {
 }
 
 // The timer `n` counts the cycles of the clock.
-function runs(g: state.Gba, n: i32): boolean {
+function runs(g: state.Gba, n: i32): bool {
   let c = control(g, n);
   return (c & 0x80) != 0 && ((c & 4) == 0 || n == 0);
 }

@@ -37,7 +37,7 @@ pub function load(dir: string, env: jni.Env): Result[Option[api.Session], string
   return Ok(Some(api.Session { client: client, refresh: refresh }));
 }
 
-pub function save(dir: string, env: jni.Env, remembered: Option[api.Session]): boolean {
+pub function save(dir: string, env: jni.Env, remembered: Option[api.Session]): bool {
   if (dir.len() == 0) {
     return false;
   }

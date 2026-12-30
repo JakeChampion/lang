@@ -2,7 +2,7 @@ import "../packages/codecs/icc/envelope";
 import "std/test";
 import "std/i32";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -41,7 +41,7 @@ function make(sizes: [i32]): u8[] {
   return input;
 }
 
-function rejects(input: [u8], error: envelope.IccError): boolean {
+function rejects(input: [u8], error: envelope.IccError): bool {
   return match (envelope.inspect(input, envelope.default_limits(), never)) { Err(e) => e == error, Ok(_) => false };
 }
 
@@ -144,7 +144,7 @@ function limits(): test.TestOutcome {
   let input = make([8, 8]);
   for allowed in [envelope.IccLimits { max_bytes: 0, max_tags: 2 }, envelope.IccLimits { max_bytes: 172, max_tags: 0 }, envelope.IccLimits { max_bytes: 171, max_tags: 2 }, envelope.IccLimits { max_bytes: 172, max_tags: 1 }] {
     let count = cell_new(0);
-    let result = envelope.inspect(input, allowed, (): boolean => {
+    let result = envelope.inspect(input, allowed, (): bool => {
       count.set(count.get() + 1);
       return false;
     });
@@ -159,7 +159,7 @@ function limits(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let input = put32(make([8]), 84, 4294967295i64);
   let shared = cell_new(input);
-  let first = match (envelope.inspect(input, envelope.default_limits(), (): boolean => {
+  let first = match (envelope.inspect(input, envelope.default_limits(), (): bool => {
     shared.set(shared.get().with(132, 0));
     return false;
   })) { Ok(v) => v, Err(_) => { return test.fail("input COW during callbacks"); } };
@@ -175,7 +175,7 @@ function ownership(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   for input in [make([]), make([8, 9, 10])] {
     let count = cell_new(0);
-    let success = envelope.inspect(input, envelope.default_limits(), (): boolean => {
+    let success = envelope.inspect(input, envelope.default_limits(), (): bool => {
       count.set(count.get() + 1);
       return false;
     });
@@ -184,7 +184,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=count.get() {
       let polls = cell_new(0);
-      let result = envelope.inspect(input, envelope.default_limits(), (): boolean => {
+      let result = envelope.inspect(input, envelope.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });

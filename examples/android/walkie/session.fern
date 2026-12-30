@@ -47,7 +47,7 @@ pub enum Event {
   PeerFound,
   // The transport is up: this side is the controller or not, this side's
   // participant ID, the peer's ID, and the session ID.
-  TransportUp(boolean, i32, i32, i64),
+  TransportUp(bool, i32, i32, i64),
   // The secure channel finished its key exchange, and the user confirmed the
   // short authentication string.
   Authenticated,
@@ -65,7 +65,7 @@ pub enum Event {
 pub enum Action {
   Send(protocol.Message),
   // Start or stop the capture and the sending of voice frames.
-  Capture(boolean),
+  Capture(bool),
   // A short line for the screen: why a request was denied or a session ended.
   Notice(string),
 }
@@ -73,7 +73,7 @@ pub enum Action {
 pub struct Session {
   state: State,
   mode: Mode,
-  controller: boolean,
+  controller: bool,
   me: i32,
   peer: i32,
   id: i64,
@@ -92,13 +92,13 @@ pub struct Session {
   owner_until: i64,
   // The peer holds the floor: the Receiving substate of Listening. The
   // non-controller clears it at `receiving_until` when no grant renews it.
-  receiving: boolean,
+  receiving: bool,
   receiving_until: i64,
-  held: boolean,
+  held: bool,
   last_heard: i64,
   // The peer sent a message after this side confirmed the string, so it
   // confirmed too. Until then, this side sends its Hello again.
-  peer_ready: boolean,
+  peer_ready: bool,
   next_heartbeat: i64,
   heartbeat_seq: i32,
   // The audio codec of this side's voice frames. The peer must use the same.
@@ -114,7 +114,7 @@ pub function with_codec(s: Session, codec: i32): Session {
   return Session { ...s, codec: codec };
 }
 
-pub function connected(s: Session): boolean {
+pub function connected(s: Session): bool {
   match (s.state) {
     Listening => {
       return true;
@@ -131,7 +131,7 @@ pub function connected(s: Session): boolean {
   }
 }
 
-pub function transmitting(s: Session): boolean {
+pub function transmitting(s: Session): bool {
   match (s.state) {
     Transmitting => {
       return true;
@@ -252,7 +252,7 @@ function found(s: Session): (Session, Action[]) {
   }
 }
 
-function up(s: Session, controller: boolean, me: i32, peer: i32, id: i64, now: i64): (Session, Action[]) {
+function up(s: Session, controller: bool, me: i32, peer: i32, id: i64, now: i64): (Session, Action[]) {
   match (s.state) {
     Connecting => {},
     Discovering => {},
@@ -558,7 +558,7 @@ function renew(s: Session, acts: Action[], now: i64): (Session, Action[]) {
 }
 
 // The session is up, or its key exchange is.
-function started(s: Session): boolean {
+function started(s: Session): bool {
   if let Authenticating = s.state {
     return true;
   }

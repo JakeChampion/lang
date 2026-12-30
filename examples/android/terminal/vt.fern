@@ -137,13 +137,13 @@ pub struct Parser {
   params: i32[],
   count: i32,
   value: i32,
-  colon: boolean,
-  started: boolean,
+  colon: bool,
+  started: bool,
   final_byte: i32,
   stopped: i32,
   text: u8[],
   text_from: i32,
-  too_long: boolean,
+  too_long: bool,
   ops: i32[],
   nops: i32,
   next: i32,
@@ -191,7 +191,7 @@ pub function number(param: i32, otherwise: i32): i32 {
   return param & MOST;
 }
 
-pub function is_sub(param: i32): boolean {
+pub function is_sub(param: i32): bool {
   return (param & SUB) != 0;
 }
 
@@ -250,7 +250,7 @@ function (own p: Parser) push(): Parser {
 }
 
 // A `;` or a `:` after a parameter.
-function (own p: Parser) separator(colon: boolean): Parser {
+function (own p: Parser) separator(colon: bool): Parser {
   p = p.push();
   return Parser { ...p, colon: colon, started: true };
 }

@@ -102,7 +102,7 @@ function next_entry(input: [u8], cursor: i32, end: i32): Result[(i32, Entry, i32
   return Ok((cursor + bytes, Entry { id: tag & 63, at: cursor, size: bytes - odd }, tag));
 }
 
-function check_entry(input: [u8], value: Block, entry: Entry, start: i32, stop: i32, tag: i32, checked: boolean): Result[boolean, pcm.AudioError] {
+function check_entry(input: [u8], value: Block, entry: Entry, start: i32, stop: i32, tag: i32, checked: bool): Result[bool, pcm.AudioError] {
   if (entry.id != 47) {
     return Ok(checked);
   }

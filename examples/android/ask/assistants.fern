@@ -72,12 +72,12 @@ pub function after(t: Thoughts): Thoughts {
   };
 }
 
-function same(a: Assistant, b: Assistant): boolean {
+function same(a: Assistant, b: Assistant): bool {
   return a.id == b.id && a.name == b.name && a.notes == b.notes && thoughts_text(a.thoughts) == thoughts_text(b.thoughts);
 }
 
 // True when `all` is the list of a new install.
-pub function are_new(all: [Assistant]): boolean {
+pub function are_new(all: [Assistant]): bool {
   let first = examples();
   if (all.len() != first.len()) {
     return false;

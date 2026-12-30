@@ -16,7 +16,7 @@ struct Maybe { value: Option[i32] }
 function one(value: Point): Point[] { return [value]; }
 function identity[T](value: T): T { return value; }
 function number(value: Point): i32 { return value.x; }
-function positive(value: Point): boolean { return value.x > 0; }
+function positive(value: Point): bool { return value.x > 0; }
 
 function main(): i32 {
     let sum = 0;

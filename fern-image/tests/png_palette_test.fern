@@ -1,7 +1,7 @@
 import "../packages/codecs/png/palette";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -90,7 +90,7 @@ function all_entries(): test.TestOutcome {
 
 function malformed(): test.TestOutcome {
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -130,7 +130,7 @@ function row_errors(): test.TestOutcome {
     }
   }
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -186,7 +186,7 @@ function cancellation(): test.TestOutcome {
   let source = colors(256);
   let row = bytes(257, 0);
   let total = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     total.set(total.get() + 1);
     return false;
   };
@@ -195,7 +195,7 @@ function cancellation(): test.TestOutcome {
   };
   for stop in 1..total.get() + 1 {
     let calls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };
@@ -212,7 +212,7 @@ function cancellation(): test.TestOutcome {
   };
   for stop in 1..total.get() + 1 {
     let calls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };

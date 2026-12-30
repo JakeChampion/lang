@@ -10,7 +10,7 @@ import (
 
 const verdictTakeProgram = `struct Tables { names: string[], closers: i32[] }
 
-struct P { n: i32, toks: string[], pos: i32, tables: Tables, verbatim: boolean, errs: string[], todos: string[], tail_at: i32[], tail_is: i32[] }
+struct P { n: i32, toks: string[], pos: i32, tables: Tables, verbatim: bool, errs: string[], todos: string[], tail_at: i32[], tail_is: i32[] }
 
 function inner(b: P): (i32, P) {
   let k = b.toks.len() + b.errs.len();
@@ -25,7 +25,7 @@ function closers(t: string[]): i32[] {
 // p.errs at the end is the death of p, and it takes errs. Where the first
 // uniqueness read of p found it unique, the death drops nothing.
 @noinline
-function step(p: P, text: string): (i32, P, boolean) {
+function step(p: P, text: string): (i32, P, bool) {
   let toks = [text];
   let sub = P { n: p.n, toks: toks, pos: 0, tables: Tables { names: p.tables.names, closers: closers(toks) }, verbatim: p.verbatim, errs: p.errs, todos: p.todos, tail_at: [], tail_is: [] };
   let (k, r) = inner(sub);

@@ -6,7 +6,7 @@ struct Word { low: Half, high: Half }
 
 struct Flags { zero: i32, carry: i32, sign: i32, overflow: i32 }
 
-struct State { regs: Word[], cells: Half[], flags: Flags, ok: boolean, zeros: i32, links: i32, slots: i32 }
+struct State { regs: Word[], cells: Half[], flags: Flags, ok: bool, zeros: i32, links: i32, slots: i32 }
 
 function token(kind: i32, id: i32, part: i32): Half {
   return Half { kind: kind, id: id, part: part, number: 0 as i64 };
@@ -24,15 +24,15 @@ function immediate(n: i32): Word {
   return Word { low: limb(if (n < 0) { n as i64 + 4294967296 as i64 } else { n as i64 }), high: limb(if (n < 0) { 4294967295 as i64 } else { 0 as i64 }) };
 }
 
-function same_half(a: Half, b: Half): boolean {
+function same_half(a: Half, b: Half): bool {
   return a.kind == b.kind && a.id == b.id && a.part == b.part && a.number == b.number;
 }
 
-function same_word(a: Word, b: Word): boolean {
+function same_word(a: Word, b: Word): bool {
   return same_half(a.low, b.low) && same_half(a.high, b.high);
 }
 
-function pointer(w: Word, kind: i32): boolean {
+function pointer(w: Word, kind: i32): bool {
   return w.low.kind == kind && same_word(w, identity(kind, w.low.id));
 }
 
@@ -44,7 +44,7 @@ function narrowed(w: Word, width: i32): Word {
   return if (width == 32) { Word { low: w.low, high: limb(0 as i64) } } else { w };
 }
 
-function initial(register_entry: boolean): State {
+function initial(register_entry: bool): State {
   let regs: Word[] = [];
   for i in 0..16 {
     regs = regs.append(if (i == 4) { identity(3, 0) } else { identity(2, i) });
@@ -61,7 +61,7 @@ function write(s: State, reg: i32, w: Word): State {
   return State { ...s, regs: s.regs.with(reg, w), ok: s.ok && w.low.kind != 0 && w.high.kind != 0 };
 }
 
-function extent(at: i64, low: i32, high: i32, width: i32): boolean {
+function extent(at: i64, low: i32, high: i32, width: i32): bool {
   return (width == 32 || width == 64) && at >= low as i64 && at + (width / 8) as i64 <= high as i64 && at % (4 as i64) == 0;
 }
 
@@ -155,11 +155,11 @@ function lea(s: State, op: isa.Op): State {
   return State { ...s, ok: false };
 }
 
-function bit(b: boolean): i32 {
+function bit(b: bool): i32 {
   return if (b) { 1 } else { 0 };
 }
 
-function numeric(w: Word): boolean {
+function numeric(w: Word): bool {
   return w.low.kind == 1 && w.high.kind == 1;
 }
 
@@ -328,7 +328,7 @@ function expected_register(reg: i32): Word {
   };
 }
 
-function finished(s: State, register_entry: boolean): boolean {
+function finished(s: State, register_entry: bool): bool {
   if (s.zeros != 1 || s.links != 1 || s.slots != 1) {
     return false;
   }
@@ -348,7 +348,7 @@ function finished(s: State, register_entry: boolean): boolean {
   return true;
 }
 
-function in_program(p: isa.ArrayProgram, pc: i32): boolean {
+function in_program(p: isa.ArrayProgram, pc: i32): bool {
   return pc >= 0 && pc < p.ops.len();
 }
 
@@ -372,10 +372,10 @@ function unguarded(s: State, original: State): State {
   return State { ...s, regs: regs, flags: unknown_flags(), ok: s.ok && s.zeros == 0 && s.links == 0 && s.slots == 0 };
 }
 
-function path(p: isa.ArrayProgram, register_entry: boolean): boolean {
+function path(p: isa.ArrayProgram, register_entry: bool): bool {
   let s = initial(register_entry);
   let original = s;
-  let visited: boolean[] = [];
+  let visited: bool[] = [];
   for op in p.ops {
     visited = visited.append(false);
   }
@@ -409,7 +409,7 @@ function path(p: isa.ArrayProgram, register_entry: boolean): boolean {
   return false;
 }
 
-pub function check(output: string): boolean {
+pub function check(output: string): bool {
   let p = isa.string_program(output);
   return p.error == "" && p.register_entry >= 0 && p.unguarded_entry >= 0 && path(p, false) && path(p, true);
 }

@@ -30,7 +30,7 @@ function bad_f64(x: f64): string {
   return x.to_string(1);
 }
 
-function bad_boolean(x: boolean): string {
+function bad_boolean(x: bool): string {
   return x.to_string(1);
 }
 

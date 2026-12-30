@@ -5,7 +5,7 @@ import "std/option";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -126,7 +126,7 @@ pub function (c: ContextClass) start_service(e: jni.Env, self: Context, a0: Inte
 }
 
 // android.content.Context.stopService(Landroid/content/Intent;)Z
-pub function (c: ContextClass) stop_service(e: jni.Env, self: Context, a0: Intent): Result[boolean, jni.JavaError] {
+pub function (c: ContextClass) stop_service(e: jni.Env, self: Context, a0: Intent): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_stop_service, args);
@@ -138,7 +138,7 @@ pub function (c: ContextClass) stop_service(e: jni.Env, self: Context, a0: Inten
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -183,7 +183,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -213,7 +213,7 @@ pub function (c: ClassClass) release(e: jni.Env): void {
 // A android.app.Service.
 pub struct Service { ref: usize }
 
-pub function (x: Service) is_null(): boolean {
+pub function (x: Service) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -264,7 +264,7 @@ pub function (c: ServiceClass) start_foreground_int_notification(e: jni.Env, sel
 }
 
 // False when the device does not have the member of `start_foreground_int_notification_int`.
-pub function (c: ServiceClass) has_start_foreground_int_notification_int(): boolean {
+pub function (c: ServiceClass) has_start_foreground_int_notification_int(): bool {
   return c.id_start_foreground_int_notification_int.is_some();
 }
 
@@ -295,7 +295,7 @@ pub function (c: ServiceClass) stop_self(e: jni.Env, self: Service): Result[void
 // A android.content.pm.ServiceInfo.
 pub struct ServiceInfo { ref: usize }
 
-pub function (x: ServiceInfo) is_null(): boolean {
+pub function (x: ServiceInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -327,7 +327,7 @@ pub function (c: ServiceInfoClass) release(e: jni.Env): void {
 // A android.content.Intent.
 pub struct Intent { ref: usize }
 
-pub function (x: Intent) is_null(): boolean {
+pub function (x: Intent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -414,7 +414,7 @@ pub function (c: IntentClass) set_action(e: jni.Env, self: Intent, a0: string): 
 // A android.content.pm.PackageManager.
 pub struct PackageManager { ref: usize }
 
-pub function (x: PackageManager) is_null(): boolean {
+pub function (x: PackageManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -459,7 +459,7 @@ pub function (c: PackageManagerClass) get_launch_intent_for_package(e: jni.Env, 
 // A android.app.PendingIntent.
 pub struct PendingIntent { ref: usize }
 
-pub function (x: PendingIntent) is_null(): boolean {
+pub function (x: PendingIntent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -524,7 +524,7 @@ pub function (c: PendingIntentClass) get_service(e: jni.Env, a0: Context, a1: i3
 // A android.app.NotificationManager.
 pub struct NotificationManager { ref: usize }
 
-pub function (x: NotificationManager) is_null(): boolean {
+pub function (x: NotificationManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -582,7 +582,7 @@ pub function (c: NotificationManagerClass) notify(e: jni.Env, self: Notification
 // A android.app.NotificationChannel.
 pub struct NotificationChannel { ref: usize }
 
-pub function (x: NotificationChannel) is_null(): boolean {
+pub function (x: NotificationChannel) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -629,7 +629,7 @@ pub function (c: NotificationChannelClass) new(e: jni.Env, a0: string, a1: jni.O
 // A android.app.Notification.
 pub struct Notification { ref: usize }
 
-pub function (x: Notification) is_null(): boolean {
+pub function (x: Notification) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -659,7 +659,7 @@ pub function (c: NotificationClass) release(e: jni.Env): void {
 // A android.app.Notification.Builder.
 pub struct Notification_Builder { ref: usize }
 
-pub function (x: Notification_Builder) is_null(): boolean {
+pub function (x: Notification_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -782,7 +782,7 @@ pub function (c: Notification_BuilderClass) set_content_title(e: jni.Env, self: 
 }
 
 // android.app.Notification.Builder.setOngoing(Z)Landroid/app/Notification$Builder;
-pub function (c: Notification_BuilderClass) set_ongoing(e: jni.Env, self: Notification_Builder, a0: boolean): Result[Notification_Builder, jni.JavaError] {
+pub function (c: Notification_BuilderClass) set_ongoing(e: jni.Env, self: Notification_Builder, a0: bool): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   let got = jni.invoke(e, 0, self.ref, c.id_set_ongoing, args);
@@ -814,7 +814,7 @@ pub function (c: Notification_BuilderClass) set_style(e: jni.Env, self: Notifica
 // A android.app.Notification.Action.Builder.
 pub struct Notification_Action_Builder { ref: usize }
 
-pub function (x: Notification_Action_Builder) is_null(): boolean {
+pub function (x: Notification_Action_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -869,12 +869,12 @@ pub function (c: Notification_Action_BuilderClass) build(e: jni.Env, self: Notif
 }
 
 // False when the device does not have the member of `set_authentication_required`.
-pub function (c: Notification_Action_BuilderClass) has_set_authentication_required(): boolean {
+pub function (c: Notification_Action_BuilderClass) has_set_authentication_required(): bool {
   return c.id_set_authentication_required.is_some();
 }
 
 // android.app.Notification.Action.Builder.setAuthenticationRequired(Z)Landroid/app/Notification$Action$Builder;
-pub function (c: Notification_Action_BuilderClass) set_authentication_required(e: jni.Env, self: Notification_Action_Builder, a0: boolean): Result[Notification_Action_Builder, jni.JavaError] {
+pub function (c: Notification_Action_BuilderClass) set_authentication_required(e: jni.Env, self: Notification_Action_Builder, a0: bool): Result[Notification_Action_Builder, jni.JavaError] {
   let Some(id) = c.id_set_authentication_required else {
     return Err(jni.absent("android.app.Notification.Action.Builder.setAuthenticationRequired"));
   };
@@ -889,7 +889,7 @@ pub function (c: Notification_Action_BuilderClass) set_authentication_required(e
 // A android.app.Notification.MediaStyle.
 pub struct Notification_MediaStyle { ref: usize }
 
-pub function (x: Notification_MediaStyle) is_null(): boolean {
+pub function (x: Notification_MediaStyle) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -955,7 +955,7 @@ pub function (c: Notification_MediaStyleClass) set_show_actions_in_compact_view(
 // A android.os.PowerManager.
 pub struct PowerManager { ref: usize }
 
-pub function (x: PowerManager) is_null(): boolean {
+pub function (x: PowerManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1003,7 +1003,7 @@ pub function (c: PowerManagerClass) new_wake_lock(e: jni.Env, self: PowerManager
 // A android.os.PowerManager.WakeLock.
 pub struct PowerManager_WakeLock { ref: usize }
 
-pub function (x: PowerManager_WakeLock) is_null(): boolean {
+pub function (x: PowerManager_WakeLock) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1056,7 +1056,7 @@ pub function (c: PowerManager_WakeLockClass) release_(e: jni.Env, self: PowerMan
 // A android.net.wifi.WifiManager.
 pub struct WifiManager { ref: usize }
 
-pub function (x: WifiManager) is_null(): boolean {
+pub function (x: WifiManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1118,7 +1118,7 @@ pub function (c: WifiManagerClass) create_wifi_lock(e: jni.Env, self: WifiManage
 // A android.net.wifi.WifiManager.WifiLock.
 pub struct WifiManager_WifiLock { ref: usize }
 
-pub function (x: WifiManager_WifiLock) is_null(): boolean {
+pub function (x: WifiManager_WifiLock) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1171,7 +1171,7 @@ pub function (c: WifiManager_WifiLockClass) release_(e: jni.Env, self: WifiManag
 // A android.net.wifi.WifiManager.MulticastLock.
 pub struct WifiManager_MulticastLock { ref: usize }
 
-pub function (x: WifiManager_MulticastLock) is_null(): boolean {
+pub function (x: WifiManager_MulticastLock) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1224,7 +1224,7 @@ pub function (c: WifiManager_MulticastLockClass) release_(e: jni.Env, self: Wifi
 // A android.R.drawable.
 pub struct R_drawable { ref: usize }
 
-pub function (x: R_drawable) is_null(): boolean {
+pub function (x: R_drawable) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

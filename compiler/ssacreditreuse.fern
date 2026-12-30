@@ -14,7 +14,7 @@ struct Incoming { state: State, edges: phi.Edge[] }
 
 pub struct ScalarField { root: i32, offset: i32 }
 
-struct CheckedCall { name: string, returns: boolean[], exits: boolean[] }
+struct CheckedCall { name: string, returns: bool[], exits: bool[] }
 
 struct Context { arena: guard.Arena, ids: i32[], values: phi.Value[], state: State, unique: i32, temp: i32, error: string }
 
@@ -154,7 +154,7 @@ function drop_children(c: Context, v: phi.Value): Context {
   return out;
 }
 
-function old_parent_on_path(c: Context, v: phi.Value): boolean {
+function old_parent_on_path(c: Context, v: phi.Value): bool {
   if (v.kind != 1) {
     return false;
   }
@@ -163,7 +163,7 @@ function old_parent_on_path(c: Context, v: phi.Value): boolean {
   return out.error == "" && guard.is_constant(out.arena, out.temp, 1);
 }
 
-function narrow_number(v: phi.Value): boolean {
+function narrow_number(v: phi.Value): bool {
   return v.kind == 0 || v.kind == 3;
 }
 
@@ -213,7 +213,7 @@ function with_contents(c: Context, slot: i32, r: Result[guard.Built, guard.Build
   return match (r) { Ok(value) => Context { ...c, arena: value.arena, error: "", state: State { ...c.state, contents: c.state.contents.with(slot, value.id) } }, Err(error) => Context { ...c, arena: error.arena, error: error.message, state: State { ...c.state, contents: c.state.contents.with(slot, -1) } } };
 }
 
-function reuse_donor(c: Context, donor: phi.Value, composed: boolean): Context {
+function reuse_donor(c: Context, donor: phi.Value, composed: bool): Context {
   let n = phi.is_null(c.arena, donor, c.state.path);
   let id: i32 = match (n) { Ok(value) => value.id, Err(_) => -1 };
   let out = arena_result(c, n);
@@ -243,7 +243,7 @@ function reuse_donor(c: Context, donor: phi.Value, composed: boolean): Context {
   return out;
 }
 
-function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, release: string, fields: ScalarField[], calls: CheckedCall[], composed: boolean): Context {
+function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, release: string, fields: ScalarField[], calls: CheckedCall[], composed: bool): Context {
   let out = c;
   let args: i32[] = [];
   for arg in physical.args {
@@ -668,7 +668,7 @@ pub function check_invocations(wrapper: ssa.SFunc, producers: ssa.SFunc[], f: ss
   return check_body(f, drop, release, new_shape, fields, assertions, true);
 }
 
-function returned(c: Context, value: i32, composed: boolean): Context {
+function returned(c: Context, value: i32, composed: bool): Context {
   let result = c.values[util.index_of_i32(c.ids, value)];
   c = parent(c, result);
   if (composed) {
@@ -697,10 +697,10 @@ function returned(c: Context, value: i32, composed: boolean): Context {
   return c;
 }
 
-function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: string, fields: ScalarField[], assertions: ssa.SFunc[], composed: boolean): helper.Proof {
+function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: string, fields: ScalarField[], assertions: ssa.SFunc[], composed: bool): helper.Proof {
   let calls: CheckedCall[] = [];
   for assertion in assertions {
-    if (assertion.name == f.name || assertion.name == drop.name || assertion.name == release.name || calls.any((call: CheckedCall): boolean => call.name == assertion.name)) {
+    if (assertion.name == f.name || assertion.name == drop.name || assertion.name == release.name || calls.any((call: CheckedCall): bool => call.name == assertion.name)) {
       return helper.Proof { ok: false, function_name: f.name, message: "ambiguous scalar call binding" };
     }
     let checked = scalar_effect.outcomes(assertion);
@@ -748,7 +748,7 @@ function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: st
     }
   }
   let incoming: Incoming[] = [];
-  let done: boolean[] = [];
+  let done: bool[] = [];
   for b in f.blocks {
     let state = empty;
     if (b.id == f.entry) {

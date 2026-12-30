@@ -139,7 +139,7 @@ pub enum Ecc { Low, Medium, Quartile, High }
 
 // A QR code symbol of `size` by `size` modules. `modules` holds the modules
 // row by row, and true is a dark module.
-pub struct Code { version: i32, ecc: Ecc, mask: i32, size: i32, modules: boolean[] }
+pub struct Code { version: i32, ecc: Ecc, mask: i32, size: i32, modules: bool[] }
 
 // The four modes of the data. A mode sets the characters that a segment can
 // hold and the bits that each character takes.
@@ -191,7 +191,7 @@ pub enum QrError {
 // What `decode` reads from a symbol. `corrected` is the number of
 // codewords that the error correction changed. `mirrored` is true when the
 // symbol has its rows and its columns exchanged.
-pub struct Reading { version: i32, ecc: Ecc, mask: i32, message: Message, corrected: i32, mirrored: boolean }
+pub struct Reading { version: i32, ecc: Ecc, mask: i32, message: Message, corrected: i32, mirrored: bool }
 
 impl error.Error for QrError {}
 
@@ -451,7 +451,7 @@ function digit_units(bytes: u8[]): Option[i32[]] {
 // In an FNC1 mode, alphanumeric mode writes `%` as `%%`, and writes the
 // byte 0x1D (GS) as `%`. A reader takes `%%` first, so a GS before a `%`
 // or before a second GS has no encoding.
-function alnum_units(bytes: u8[], fnc1: boolean): Option[i32[]] {
+function alnum_units(bytes: u8[], fnc1: bool): Option[i32[]] {
   let out: i32[] = [];
   let after_gs = false;
   for b in bytes {
@@ -498,7 +498,7 @@ function kanji_units(bytes: u8[]): Option[i32[]] {
 
 // The values that a segment writes, one for each character, or None when
 // its bytes do not fit its mode.
-function units(s: Segment, fnc1: boolean): Option[i32[]] {
+function units(s: Segment, fnc1: bool): Option[i32[]] {
   return match (s.mode) {
     Numeric => digit_units(s.bytes),
     Alphanumeric => alnum_units(s.bytes, fnc1),
@@ -507,7 +507,7 @@ function units(s: Segment, fnc1: boolean): Option[i32[]] {
   };
 }
 
-function fnc1_on(f: Fnc1): boolean {
+function fnc1_on(f: Fnc1): bool {
   return match (f) {
     Off => false,
     _ => true,
@@ -531,7 +531,7 @@ function units_of(m: Message): Result[i32[][], QrError] {
   return Ok(all);
 }
 
-function header_fits(m: Message): boolean {
+function header_fits(m: Message): bool {
   if let Application(n) = m.fnc1 {
     if (n < 0 || n > 255) {
       return false;
@@ -563,7 +563,7 @@ function eci_bits(n: i32): i32 {
 
 // True when version `v` at the level in row `e` holds the message. `all`
 // has the values of each segment.
-function holds(m: Message, all: i32[][], v: i32, e: i32): boolean {
+function holds(m: Message, all: i32[][], v: i32, e: i32): bool {
   let bits = match (m.fnc1) {
     Off => 0,
     Gs1 => 4,
@@ -748,7 +748,7 @@ The function patterns are the three finder patterns with their separators, the t
 ```fern
 <<function patterns>>=
 // Sets the module at column `x` and row `y` as part of a function pattern.
-function fix(own g: u8[], size: i32, x: i32, y: i32, dark: boolean): u8[] {
+function fix(own g: u8[], size: i32, x: i32, y: i32, dark: bool): u8[] {
   return g.with(y * size + x, if (dark) { 3 as u8 } else { 2 as u8 });
 }
 
@@ -839,7 +839,7 @@ function format_bits(e: i32, mask: i32): i32 {
   return (data << 10 | rem & 1023) ^ 21522;
 }
 
-function bit(x: i32, i: i32): boolean {
+function bit(x: i32, i: i32): bool {
   return (x >> i & 1) != 0;
 }
 
@@ -944,7 +944,7 @@ A mask changes the color of each module that is not part of a function pattern, 
 
 ```fern
 <<masks>>=
-function mask_hit(mask: i32, x: i32, y: i32): boolean {
+function mask_hit(mask: i32, x: i32, y: i32): bool {
   return match (mask) {
     0 => (x + y) % 2 == 0,
     1 => y % 2 == 0,
@@ -1050,7 +1050,7 @@ function line_penalty(g: u8[], size: i32, start: i32, stride: i32): i32 {
 }
 
 // The modules `1011101` from position `i` of the line.
-function finder_like(g: u8[], size: i32, start: i32, stride: i32, i: i32): boolean {
+function finder_like(g: u8[], size: i32, start: i32, stride: i32, i: i32): bool {
   for k in 0..7 {
     let want = k != 1 && k != 5;
     if ((g[start + (i + k) * stride] & 1) != 0 != want) {
@@ -1061,7 +1061,7 @@ function finder_like(g: u8[], size: i32, start: i32, stride: i32, i: i32): boole
 }
 
 // Four light modules from position `i` of the line. A module outside the symbol is light.
-function light_run(g: u8[], size: i32, start: i32, stride: i32, i: i32): boolean {
+function light_run(g: u8[], size: i32, start: i32, stride: i32, i: i32): bool {
   for k in i..i + 4 {
     if (k >= 0 && k < size && (g[start + k * stride] & 1) != 0) {
       return false;
@@ -1081,7 +1081,7 @@ The reader then takes the mask off the modules that hold codewords, and reads th
 <<decode>>=
 // The data of the symbol of `size` by `size` modules. `modules` holds the
 // modules row by row, and true is a dark module.
-pub function decode(size: i32, modules: [boolean]): Result[Reading, QrError] {
+pub function decode(size: i32, modules: [bool]): Result[Reading, QrError] {
   if (size < 21 || size > 177 || (size - 17) % 4 != 0 || modules.len() != size * size) {
     return Err(BadSize(size));
   }
@@ -1108,7 +1108,7 @@ pub function decode(size: i32, modules: [boolean]): Result[Reading, QrError] {
 
 // The place in the modules of column `x` and row `y`. A symbol in a mirror
 // has its rows and its columns exchanged.
-function place_of(size: i32, x: i32, y: i32, mirrored: boolean): i32 {
+function place_of(size: i32, x: i32, y: i32, mirrored: bool): i32 {
   return if (mirrored) { x * size + y } else { y * size + x };
 }
 
@@ -1117,7 +1117,7 @@ pub function (c: Code) read(): Result[Reading, QrError] {
   return decode(c.size, c.modules);
 }
 
-function read_symbol(size: i32, m: [boolean], format: Format, mirrored: boolean): Result[Reading, QrError] {
+function read_symbol(size: i32, m: [bool], format: Format, mirrored: bool): Result[Reading, QrError] {
   if (format.least > 3) {
     return Err(NoFormat);
   }
@@ -1161,7 +1161,7 @@ function nearest_format(raw: i32): (i32, i32) {
 // copies give different rows.
 struct Format { row: i32, least: i32, sum: i32 }
 
-function read_format(size: i32, m: [boolean], mirrored: boolean): Format {
+function read_format(size: i32, m: [bool], mirrored: bool): Format {
   let near = 0;
   let far = 0;
   for i in 0..15 {
@@ -1182,13 +1182,13 @@ function read_format(size: i32, m: [boolean], mirrored: boolean): Format {
 // Whether `f` shows that the symbol has the orientation of `f`. In the
 // other orientation, the two copies have 5 errors or more together. Thus
 // a symbol with 2 errors or fewer there has one orientation that is certain.
-function certain(f: Format): boolean {
+function certain(f: Format): bool {
   return f.sum <= 2;
 }
 
 // The codewords of the symbol, in the sequence of the placement, with the
 // mask off. `g` has the function patterns.
-function read_codewords(g: u8[], size: i32, m: [boolean], mask: i32, mirrored: boolean): u8[] {
+function read_codewords(g: u8[], size: i32, m: [bool], mask: i32, mirrored: bool): u8[] {
   let places = data_places(g, size);
   let out = __alloc_u8(places.len() / 8);
   for i in 0..out.len() * 8 {
@@ -1379,7 +1379,7 @@ function alnum_char(v: i32): u8 {
   return ALNUM_MARKS[v - 36] as u8;
 }
 
-function read_pairs(data: u8[], start: i32, n: i32, fnc1: boolean): Option[u8[]] {
+function read_pairs(data: u8[], start: i32, n: i32, fnc1: bool): Option[u8[]] {
   let values: i32[] = [];
   let at = start;
   let left = n;
@@ -1402,7 +1402,7 @@ function read_pairs(data: u8[], start: i32, n: i32, fnc1: boolean): Option[u8[]]
   return Some(alnum_bytes(values, fnc1));
 }
 
-function alnum_bytes(values: i32[], fnc1: boolean): u8[] {
+function alnum_bytes(values: i32[], fnc1: bool): u8[] {
   let out: u8[] = [];
   let i = 0;
   while (i < values.len()) {
@@ -1448,7 +1448,7 @@ function read_kanji(data: u8[], start: i32, n: i32): Option[u8[]] {
 ```fern
 <<rendering>>=
 // The module at column `x` and row `y`. A module outside the symbol is light.
-pub function (c: Code) dark(x: i32, y: i32): boolean {
+pub function (c: Code) dark(x: i32, y: i32): bool {
   if (x < 0 || y < 0 || x >= c.size || y >= c.size) {
     return false;
   }
@@ -1459,7 +1459,7 @@ pub function (c: Code) dark(x: i32, y: i32): boolean {
 // modules on each side. Each character shows two rows. A dark module is a
 // block. With `invert`, a light module is a block: use it on a terminal with
 // light text on a dark background.
-pub function (c: Code) text(border: i32, invert: boolean): string {
+pub function (c: Code) text(border: i32, invert: bool): string {
   let out = "";
   let y = -border;
   while (y < c.size + border) {

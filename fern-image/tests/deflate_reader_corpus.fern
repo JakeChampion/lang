@@ -3,7 +3,7 @@ import "std/i32";
 
 struct Drained { bytes: u8[], consumed: i32 }
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -11,7 +11,7 @@ function error_name(error: deflate.InflateError): string {
   return match (error) { deflate.Truncated => "truncated", deflate.Malformed(_) => "malformed", deflate.OutputLimit => "limit", deflate.BadChecksum => "checksum", deflate.BadLength => "length", deflate.BadHeader(_) => "header" };
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

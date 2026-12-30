@@ -260,7 +260,7 @@ function hash(input: [u8], at: i32): i32 {
   return (word * (0x1e35a7bd as u32) >> 17) as i32;
 }
 
-function block(own w: Writer, input: u8[], start: i32, end: i32, last_block: boolean): Writer {
+function block(own w: Writer, input: u8[], start: i32, end: i32, last_block: bool): Writer {
   let last_flag = 0;
   if (last_block) {
     last_flag = 1;

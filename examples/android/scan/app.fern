@@ -38,7 +38,7 @@ function opened(ctx: usize, width: i32, height: i32): Option[scanner.Opened] {
 }
 
 // The newest frame of `c`. It logs the first frame of the app.
-function newest(seen: Cell[boolean], c: camera.Camera): Option[camera.Frame] {
+function newest(seen: Cell[bool], c: camera.Camera): Option[camera.Frame] {
   let got = camera.newest(c);
   if let Some(f) = got {
     if (!seen.get()) {
@@ -65,7 +65,7 @@ function closed(c: camera.Camera): void {
   log.info("scan: camera closed");
 }
 
-function controlled(c: camera.Camera, k: scanner.Control): boolean {
+function controlled(c: camera.Camera, k: scanner.Control): bool {
   return match (k) {
     scanner.Light(on) => camera.torch(c, on),
     scanner.Magnify(ratio) => camera.zoom(c, ratio),
@@ -81,17 +81,17 @@ function app_main(ctx: usize): usize {
   let hot = cell_new(-1);
   let d = scanner.Device {
     now: (): i64 => clock.monotonic_nanos(),
-    allowed: (): boolean => camera.allowed(ctx),
+    allowed: (): bool => camera.allowed(ctx),
     ask: (): void => camera.ask(ctx),
     open: (width: i32, height: i32): Option[scanner.Opened] => opened(ctx, width, height),
     frame: (c: camera.Camera): Option[camera.Frame] => newest(seen, c),
     close: (c: camera.Camera): void => closed(c),
-    control: (c: camera.Camera, k: scanner.Control): boolean => controlled(c, k),
-    copy: (text: string): boolean => clipboard.set_text(ctx, "Scanned code", text),
-    browse: (link: string): boolean => intents.browse(ctx, link),
+    control: (c: camera.Camera, k: scanner.Control): bool => controlled(c, k),
+    copy: (text: string): bool => clipboard.set_text(ctx, "Scanned code", text),
+    browse: (link: string): bool => intents.browse(ctx, link),
     today: (): i64 => clock.unix_millis() / 1000i64,
-    save: (name: string, bytes: u8[]): boolean => media.save(android.env(ctx), android.activity_object(ctx), name, PDF, scanner.FOLDER, bytes),
-    share: (name: string, bytes: u8[]): boolean => media.share(ctx, name, PDF, scanner.FOLDER, bytes),
+    save: (name: string, bytes: u8[]): bool => media.save(android.env(ctx), android.activity_object(ctx), name, PDF, scanner.FOLDER, bytes),
+    share: (name: string, bytes: u8[]): bool => media.share(ctx, name, PDF, scanner.FOLDER, bytes),
     heat: (): i32 => heat(hot, ctx),
   };
   let last = app.run(ctx, scanner.start(), scanner.program(d));

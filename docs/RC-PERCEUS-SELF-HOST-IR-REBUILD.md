@@ -1411,7 +1411,7 @@ Frontier item 2 (above) is done for the array sub-case. In-arm consuming-match b
 reuse — `let y = match (x) { V(...) => W(...), ... }` over a fresh / sole-owner /
 dead-after / non-escaping enum box `x` where every arm builds a same-size variant —
 now admits **leak-safe scalar-array payload fields** (`i32[]`/`i64[]`/`f64[]`/
-`boolean[]`, `is_leaksafe_array_field`) on the donor variant **and** the constructed
+`bool[]`, `is_leaksafe_array_field`) on the donor variant **and** the constructed
 result, alongside the existing scalars. The box is still reused in place
 (`op_struct_set_shape` + per-field writes); the new part manages the donor's OLD array
 fields via a per-field **cow-guarded** write that mirrors `emit_arr_store` /

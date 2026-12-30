@@ -17,7 +17,7 @@ The caller retains and closes the source after success or failure.
 import "std/audio/pcm";
 import "std/audio/source";
 
-pub struct Window { offset: i64, bytes: i32, buffer: source.Buffer, positioned: boolean, ready: boolean }
+pub struct Window { offset: i64, bytes: i32, buffer: source.Buffer, positioned: bool, ready: bool }
 
 pub function create(offset: i64, bytes: i32, limits: source.Limits): Result[Window, source.ReadError] {
   if (offset < 0i64 || bytes < 1 || bytes > limits.max_buffer_bytes) {
@@ -42,7 +42,7 @@ function positioned(own window: Window, result: Result[i64, IoError]): Result[Wi
   return Ok(Window { ...window, positioned: true });
 }
 
-function after_read(offset: i64, bytes: i32, buffer: source.Buffer, ready: boolean): Result[Window, source.ReadError] {
+function after_read(offset: i64, bytes: i32, buffer: source.Buffer, ready: bool): Result[Window, source.ReadError] {
   if (!ready && buffer.eof) {
     return Err(source.ReadAudio(pcm.Truncated));
   }

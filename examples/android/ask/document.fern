@@ -67,7 +67,7 @@ function kind(name: string): string {
 // True when a file with the name `name` and the type `mime` is a document
 // to ask about. A file of a model is not: it has a different type, or it
 // is a JSON file.
-pub function wanted(name: string, mime: string): boolean {
+pub function wanted(name: string, mime: string): bool {
   let low = mime.to_ascii_lower();
   if (low.starts_with("text/") || low == "application/pdf") {
     return true;

@@ -7,7 +7,7 @@ import "./fixtures/jpeg_headers" as fixtures;
 import "./fixtures/jpeg_entropy" as streams;
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -44,7 +44,7 @@ function marker_at(input: [u8], wanted: i32): Option[i32] {
   return None;
 }
 
-function failed(input: [u8], expected: grayscale.DecodeError): boolean {
+function failed(input: [u8], expected: grayscale.DecodeError): bool {
   return match (grayscale.decode(input, grayscale.default_limits(), never)) { Err(e) => e == expected, Ok(_) => false };
 }
 
@@ -233,7 +233,7 @@ function ownership_windows(): test.TestOutcome {
   let input = zero_stream();
   let padded = append_bytes([9 as u8, 8 as u8, 7 as u8], input).append(6);
   let source = cell_new(padded);
-  let first = match (grayscale.decode(padded[3:3 + input.len()], grayscale.default_limits(), (): boolean => {
+  let first = match (grayscale.decode(padded[3:3 + input.len()], grayscale.default_limits(), (): bool => {
     source.set(source.get().with(3, 0));
     return false;
   })) { Ok(v) => v, Err(_) => { return test.fail("borrowed input window"); } };
@@ -249,7 +249,7 @@ function ownership_windows(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   for input in [zero_stream(), streams.restart_gray()] {
     let observed = cell_new(0);
-    match (grayscale.decode(input, grayscale.default_limits(), (): boolean => {
+    match (grayscale.decode(input, grayscale.default_limits(), (): bool => {
       observed.set(observed.get() + 1);
       return false;
     })) {
@@ -260,7 +260,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=observed.get() {
       let polls = cell_new(0);
-      match (grayscale.decode(input, grayscale.default_limits(), (): boolean => {
+      match (grayscale.decode(input, grayscale.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       })) {

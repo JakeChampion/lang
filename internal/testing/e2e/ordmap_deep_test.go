@@ -16,7 +16,7 @@ function lcg(x: i32): i32 {
   return (x * 1103515245 + 12345) & 2147483647;
 }
 
-function same(m: ordmap.OrdMap[i32, i32], present: i32[]): boolean {
+function same(m: ordmap.OrdMap[i32, i32], present: i32[]): bool {
   let at: i32 = 0;
   for e in m.iter() {
     while (at < present.len() && present[at] < 0) {
@@ -36,7 +36,7 @@ function same(m: ordmap.OrdMap[i32, i32], present: i32[]): boolean {
   return true;
 }
 
-function cut_ok(m: ordmap.OrdMap[i32, i32], present: i32[], k: i32): boolean {
+function cut_ok(m: ordmap.OrdMap[i32, i32], present: i32[], k: i32): bool {
   let below: i32 = 0;
   let j: i32 = 0;
   while (j < k) {

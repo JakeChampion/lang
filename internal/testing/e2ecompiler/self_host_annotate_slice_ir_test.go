@@ -12,7 +12,7 @@ var annotateSliceCases = []struct {
 	src  string
 }{
 	{"slice_of_if_expr_f64", `function main(): i32 {
-    let c: boolean = true;
+    let c: bool = true;
     let xs: [f64] = (if (c) { [1.5, 2.5, 4.5] } else { [3.5, 4.5, 5.5] })[0:2];
     return (xs[1] * 10.0) as i32;
 }`},
@@ -29,7 +29,7 @@ function main(): i32 {
     return (xs[1] / 1000000000) as i32;
 }`},
 	{"slice_of_if_expr_i32_narrow", `function main(): i32 {
-    let c: boolean = true;
+    let c: bool = true;
     let xs: [i32] = (if (c) { [10, 20, 30] } else { [40, 50, 60] })[0:2];
     return xs[1] + 22;
 }`},

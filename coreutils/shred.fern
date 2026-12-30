@@ -54,7 +54,7 @@ function how_wipesync(): i32 {
   return 2;
 }
 
-struct Settings { force: boolean, passes: i32, size: i64, size_given: boolean, remove: boolean, how: i32, verbose: boolean, exact: boolean, zero: boolean, source: string, source_given: boolean }
+struct Settings { force: bool, passes: i32, size: i64, size_given: bool, remove: bool, how: i32, verbose: bool, exact: bool, zero: bool, source: string, source_given: bool }
 
 function help_text(): string {
   let out = "";
@@ -134,7 +134,7 @@ function pow16(shift: i32): i32 {
   return v;
 }
 
-function schedule(passes: i32, zero: boolean, rnd: Rand): i32[] {
+function schedule(passes: i32, zero: bool, rnd: Rand): i32[] {
   if (passes <= 3) {
     return all_random(passes, zero);
   }
@@ -190,7 +190,7 @@ function schedule(passes: i32, zero: boolean, rnd: Rand): i32[] {
   return out;
 }
 
-function all_random(passes: i32, zero: boolean): i32[] {
+function all_random(passes: i32, zero: bool): i32[] {
   let out: i32[] = [];
   let i = 0;
   while (i < passes) {
@@ -205,7 +205,7 @@ function all_random(passes: i32, zero: boolean): i32[] {
 
 struct Choice { value: u64, high: u64 }
 
-struct Rand { from_file: boolean, r: Reader, name: string, st: Cell[i64], block: usize, choice: Cell[Choice] }
+struct Rand { from_file: bool, r: Reader, name: string, st: Cell[i64], block: usize, choice: Cell[Choice] }
 
 function empty_choice(): Cell[Choice] {
   return cell_new(Choice { value: 0 as u64, high: 0 as u64 });
@@ -259,7 +259,7 @@ function rand_open(s: Settings): Option[Rand] {
   }
 }
 
-function rand_block(rnd: Rand, n: i32): (u8[], boolean) {
+function rand_block(rnd: Rand, n: i32): (u8[], bool) {
   if (!rnd.from_file) {
     rnd.st.set(rand.rng_fill(rnd.st.get(), rnd.block, n));
     return (buf_take_bytes(rnd.block), true);
@@ -345,9 +345,9 @@ function block_bytes(code: i32): i32 {
   return 61440;
 }
 
-struct PassFail { msg: string, fatal: boolean }
+struct PassFail { msg: string, fatal: bool }
 
-function pass_chunk(code: i32, n: i32, full: u8[], rnd: Rand): (u8[], boolean) {
+function pass_chunk(code: i32, n: i32, full: u8[], rnd: Rand): (u8[], bool) {
   if (code == random_pass()) {
     return rand_block(rnd, n);
   }
@@ -425,7 +425,7 @@ function write_blocks(w: Writer, path: string, len: i64, code: i32, rnd: Rand): 
     if (len - at < block_size as i64) {
       n = (len - at) as i32;
     }
-    let got: (u8[], boolean) = pass_chunk(code, n, full, rnd);
+    let got: (u8[], bool) = pass_chunk(code, n, full, rnd);
     if (!got.1) {
       return Some(PassFail { msg: gnu.quote(rnd.name) + ": end of file", fatal: true });
     }
@@ -525,7 +525,7 @@ function wipe_names(path: string, s: Settings): string {
   return current;
 }
 
-function remove_entry(path: string, s: Settings): boolean {
+function remove_entry(path: string, s: Settings): bool {
   if (s.verbose) {
     gnu.error(path + ": removing");
   }
@@ -546,9 +546,9 @@ function remove_entry(path: string, s: Settings): boolean {
   return true;
 }
 
-function shred_one(path: string, s: Settings, rnd: Rand): (boolean, boolean) {
+function shred_one(path: string, s: Settings, rnd: Rand): (bool, bool) {
   if (path == "-") {
-    let d: (Writer, boolean) = dash_handle();
+    let d: (Writer, bool) = dash_handle();
     if (!d.1) {
       return (false, false);
     }
@@ -566,7 +566,7 @@ function shred_one(path: string, s: Settings, rnd: Rand): (boolean, boolean) {
   }
 }
 
-function dash_handle(): (Writer, boolean) {
+function dash_handle(): (Writer, bool) {
   let w = stdout();
   match (w.flags()) {
     Err(e) => {
@@ -583,7 +583,7 @@ function dash_handle(): (Writer, boolean) {
   return (w, true);
 }
 
-function unshreddable(mode: u32, tty: boolean): boolean {
+function unshreddable(mode: u32, tty: bool): bool {
   if (tty) {
     return true;
   }
@@ -591,7 +591,7 @@ function unshreddable(mode: u32, tty: boolean): boolean {
   return kind == 4096 as u32 || kind == 49152 as u32;
 }
 
-function shred_type_ok(w: Writer, path: string): boolean {
+function shred_type_ok(w: Writer, path: string): bool {
   match (w.stat()) {
     Err(_) => {
       return true;
@@ -606,14 +606,14 @@ function shred_type_ok(w: Writer, path: string): boolean {
   return true;
 }
 
-function shred_handle(own w: Writer, path: string, s: Settings, rnd: Rand, is_dash: boolean): (boolean, boolean) {
+function shred_handle(own w: Writer, path: string, s: Settings, rnd: Rand, is_dash: bool): (bool, bool) {
   if (!shred_type_ok(w, path)) {
     if (!is_dash) {
       w.close();
     }
     return (false, false);
   }
-  let sized: (Lengths, boolean) = shred_length(w, s);
+  let sized: (Lengths, bool) = shred_length(w, s);
   if (!sized.1) {
     gnu.error(path + ": failed to stat");
     if (!is_dash) {
@@ -621,7 +621,7 @@ function shred_handle(own w: Writer, path: string, s: Settings, rnd: Rand, is_da
     }
     return (false, false);
   }
-  let wrote: (boolean, boolean) = write_passes(w, path, sized.0, s, rnd);
+  let wrote: (bool, bool) = write_passes(w, path, sized.0, s, rnd);
   if (!wrote.0) {
     if (!is_dash) {
       w.close();
@@ -638,7 +638,7 @@ function shred_handle(own w: Writer, path: string, s: Settings, rnd: Rand, is_da
   return (true, false);
 }
 
-function dash_remove(w: Writer, s: Settings): boolean {
+function dash_remove(w: Writer, s: Settings): bool {
   if (!s.remove) {
     return true;
   }
@@ -678,7 +678,7 @@ function open_for_shred(path: string, s: Settings): Result[Writer, IoError] {
 
 struct Lengths { first: i64, total: i64 }
 
-function shred_length(w: Writer, s: Settings): (Lengths, boolean) {
+function shred_length(w: Writer, s: Settings): (Lengths, bool) {
   match (w.stat()) {
     Err(_) => {
       if (s.size_given) {
@@ -727,7 +727,7 @@ function round_up(size: i64, block: i64): i64 {
   return size + block - rem;
 }
 
-function write_sweep(w: Writer, path: string, len: i64, codes: i32[], announce: boolean, rnd: Rand): Option[PassFail] {
+function write_sweep(w: Writer, path: string, len: i64, codes: i32[], announce: bool, rnd: Rand): Option[PassFail] {
   let i = 0;
   while (i < codes.len()) {
     if (announce) {
@@ -744,7 +744,7 @@ function write_sweep(w: Writer, path: string, len: i64, codes: i32[], announce: 
   return None;
 }
 
-function write_passes(w: Writer, path: string, span: Lengths, s: Settings, rnd: Rand): (boolean, boolean) {
+function write_passes(w: Writer, path: string, span: Lengths, s: Settings, rnd: Rand): (bool, bool) {
   let codes = schedule(s.passes, s.zero, rnd);
   if (span.total <= 0 as i64) {
     return (true, false);
@@ -982,7 +982,7 @@ function shred_all(operands: string[], s: Settings, rnd: Rand): i32 {
   let ok = true;
   let i = 0;
   while (i < operands.len()) {
-    let done: (boolean, boolean) = shred_one(operands[i], s, rnd);
+    let done: (bool, bool) = shred_one(operands[i], s, rnd);
     if (!done.0) {
       ok = false;
     }

@@ -235,8 +235,8 @@ struct Outer { p: Inner, n: i64 }
 struct One { v: u64 }
 struct OneF { v: f32 }
 struct Payload { name: string, bytes: u8[] }
-struct Samples { counts: i64[], points: f32[], enabled: boolean[] }
-struct Series { id: u32, data: Samples, mask: boolean[] }
+struct Samples { counts: i64[], points: f32[], enabled: bool[] }
+struct Series { id: u32, data: Samples, mask: bool[] }
 @import("local:test/src@0.1.0", "echo-series")
 function echo_series(v: Series): Series;
 struct Tagged { tag: i32, value: Payload }
@@ -334,8 +334,8 @@ function main(): i32 {
 		cli := buildSelfHostCLI(t)
 		t.Setenv("FERN_LEAKCHECK", "1")
 		src := mustWrite(t, dir, "owned.fern", `struct Payload { name: string, bytes: u8[] }
-struct Samples { counts: i64[], points: f32[], enabled: boolean[] }
-struct Series { id: u32, data: Samples, mask: boolean[] }
+struct Samples { counts: i64[], points: f32[], enabled: bool[] }
+struct Series { id: u32, data: Samples, mask: bool[] }
 @import("local:test/src@0.1.0", "echo-series")
 function echo_series(v: Series): Series;
 struct Tagged { tag: i32, value: Payload }

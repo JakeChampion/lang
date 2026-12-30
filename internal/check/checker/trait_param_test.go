@@ -64,8 +64,8 @@ function main(): i32 { return total(5); }`, "type argument T_a = i32 does not im
 function main(): i32 { return 0; }`, "cannot find type \"Shape\" in this scope (`Shape` is a trait"},
 		{"an undeclared type beside a trait-typed parameter", traitParamDecls + `function total(a: Shape, b: Wibble): i32 { return a.area(); }
 function main(): i32 { return 0; }`, "cannot find type \"Wibble\" in this scope"},
-		{"a trait-typed parameter in an impl method", traitParamDecls + `trait Cmp { function (self: Self) eqto(o: Shape): boolean; }
-impl Cmp for Sq { function (self: Sq) eqto(o: Shape): boolean { return self.s == o.area(); } }
+		{"a trait-typed parameter in an impl method", traitParamDecls + `trait Cmp { function (self: Self) eqto(o: Shape): bool; }
+impl Cmp for Sq { function (self: Sq) eqto(o: Shape): bool { return self.s == o.area(); } }
 function main(): i32 { return 0; }`, "cannot find type \"Shape\" in this scope (`Shape` is a trait"},
 		{"trait as a return type", traitParamDecls + `function make(): Shape { return Sq { s: 1 }; }
 function main(): i32 { return 0; }`, "cannot find type \"Shape\" in this scope (`Shape` is a trait: a parameter of trait type makes the function generic over it; anywhere else write `dyn Shape`)"},

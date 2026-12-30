@@ -36,7 +36,7 @@ function twice(x: i32): i32 {
   return x * 2;
 }
 
-function check_base64_growth(): boolean {
+function check_base64_growth(): bool {
   let b: usize = buf_new(1);
   let source: u8[] = [65u8, 65u8, 65u8];
   let alphabet: u8[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".bytes();

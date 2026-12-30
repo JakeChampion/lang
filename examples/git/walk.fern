@@ -13,7 +13,7 @@ import "./store";
 // `ok` is false for a commit that the store does not have. A commit of
 // the commit graph has its place `pos` in it and its generation number,
 // and `loaded` is false until the walk reads its content for its text.
-pub struct Node { parents: string[], tree: string, time: i64, ok: boolean, commit: log.Commit, pos: i32, generation: i64, loaded: boolean }
+pub struct Node { parents: string[], tree: string, time: i64, ok: bool, commit: log.Commit, pos: i32, generation: i64, loaded: bool }
 
 // The commits read so far, and the commit graph of the repository.
 pub struct Graph { store: store.Store, nodes: Map[string, Node], cg: commitgraph.Graph }
@@ -126,7 +126,7 @@ function paint(g_in: Graph, one: string, twos: string[]): (Graph, string[], Map[
     counter += 1;
   }
   let found: Queued[] = [];
-  while (q.any((c: Queued): boolean => (flag(flags, c.hash) & STALE) == 0)) {
+  while (q.any((c: Queued): bool => (flag(flags, c.hash) & STALE) == 0)) {
     let c = q[0];
     q = array.slice(q, 1, q.len());
     let f = flag(flags, c.hash) & (PARENT1 | PARENT2 | STALE);
@@ -159,12 +159,12 @@ function paint(g_in: Graph, one: string, twos: string[]): (Graph, string[], Map[
 }
 
 // True if `a` reaches `b`.
-pub function reaches(g_in: Graph, a: string, b: string): (Graph, boolean) {
+pub function reaches(g_in: Graph, a: string, b: string): (Graph, bool) {
   if (a == b) {
     return (g_in, true);
   }
   let g = g_in;
-  let seen: Map[string, boolean] = Map { };
+  let seen: Map[string, bool] = Map { };
   let todo: string[] = [a];
   let (gb, nb) = node(g, b);
   g = gb;

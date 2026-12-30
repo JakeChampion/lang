@@ -3,7 +3,7 @@ import "std/uuid";
 import "core/error";
 import "core/cmp";
 
-function sv_invalid(text: string, offset: i32, kind: semver.ParseErrorKind): boolean {
+function sv_invalid(text: string, offset: i32, kind: semver.ParseErrorKind): bool {
   match (semver.parse(text)) {
     Err(problem) => {
       return problem.offset == offset && problem.kind == kind && display(problem) == message(problem);
@@ -14,7 +14,7 @@ function sv_invalid(text: string, offset: i32, kind: semver.ParseErrorKind): boo
   }
 }
 
-function uuid_invalid(text: string, offset: i32, kind: uuid.ParseErrorKind): boolean {
+function uuid_invalid(text: string, offset: i32, kind: uuid.ParseErrorKind): bool {
   match (uuid.version(text)) {
     Err(problem) => {
       return problem.offset == offset && problem.kind == kind && display(problem) == message(problem);

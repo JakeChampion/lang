@@ -38,7 +38,7 @@ function session(ctx: usize, a: nfc.Adapter, t: nfc.Tag): i32 {
   return 1;
 }
 
-function same(ev: nfc.Event): boolean {
+function same(ev: nfc.Event): bool {
   let (kind, text) = nfc.encode(ev);
   let Some(back) = nfc.decode(kind, text) else { return false; };
   let (kind2, text2) = nfc.encode(back);
@@ -64,7 +64,7 @@ function full(): nfc.Seen {
   };
 }
 
-function fields(): boolean {
+function fields(): bool {
   let (kind, text) = nfc.encode(nfc.Found(full()));
   let Some(nfc.Found(s)) = nfc.decode(kind, text) else { return false; };
   if (s.tag.held.ref != 281474976710655 as usize || s.id.len() != 4 || s.id[3] != 195u8 || s.techs.len() != 4 || s.techs[2] != "MifareClassic") { return false; }

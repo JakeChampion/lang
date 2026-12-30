@@ -37,7 +37,7 @@ const LENGTHS: i32[] = [2, 2, 2, 2, 3, 3, 4, 0];
 
 // True for the lead byte `c` and the byte `c1` after it of an overlong
 // form, a surrogate, or a code point above U+10FFFF.
-function out_of_range(c: i32, c1: i32): boolean {
+function out_of_range(c: i32, c1: i32): bool {
   if (c < 0xE0) {
     return c < 0xC2;
   }

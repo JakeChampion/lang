@@ -179,7 +179,7 @@ pub function move(own player: Player, seconds: f64): Player {
   return Player { ...player, applied: player.seq };
 }
 
-pub function collected(seed: Seed, before: Player, after: Player): boolean {
+pub function collected(seed: Seed, before: Player, after: Player): bool {
   let dx = after.x - before.x;
   let dy = after.y - before.y;
   let length = dx * dx + dy * dy;
@@ -369,7 +369,7 @@ The lease check also closes an inactive connection after sixty seconds without i
 
 ```fern
 <<WebSocket session>>=
-function connected(state: State, seat: Seat, now: i64): boolean {
+function connected(state: State, seat: Seat, now: i64): bool {
   let players = state.players.get();
   return seat.at < players.len() && players[seat.at].key == seat.key && now - players[seat.at].seen <= 60000000000;
 }

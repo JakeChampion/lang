@@ -362,7 +362,7 @@ func TestGenFeatureCoverage(t *testing.T) {
 		if strings.Contains(src, "enum Color { Red, Green, Blue }") {
 			want["enum decl"] = true
 		}
-		if strings.Contains(src, "i32[] = [") || strings.Contains(src, "i64[] = [") || strings.Contains(src, "boolean[] = [") {
+		if strings.Contains(src, "i32[] = [") || strings.Contains(src, "i64[] = [") || strings.Contains(src, "bool[] = [") {
 			want["array literal"] = true
 		}
 		if strings.Contains(src, "[0i32]") {
@@ -413,7 +413,7 @@ func TestGenFeatureCoverage(t *testing.T) {
 		if strings.Contains(src, ".swap()") {
 			want["method call (.swap)"] = true
 		}
-		if strings.Contains(src, "struct Xyz { n: i32, valid: boolean }") {
+		if strings.Contains(src, "struct Xyz { n: i32, valid: bool }") {
 			want["Xyz struct decl"] = true
 		}
 		if strings.Contains(src, "(Xyz { n: ") {
@@ -1200,7 +1200,7 @@ func TestGenReachesOwnershipShapes(t *testing.T) {
 		{"trait object in a tuple (9%)", 0.04, regexp.MustCompile(`: \(dyn Tr0, i32\) = `)},
 		{"as? downcast of a trait object (5%)", 0.02, regexp.MustCompile(` as\? S\d+\) \{ Some\(`)},
 		{"generic struct and enum cluster (12%)", 0.06, regexp.MustCompile(`let __gen_a\d+: G0\[`)},
-		{"generic instance over a boxed type (9%)", 0.04, regexp.MustCompile(`let __gen_a\d+: G0\[(string|i32\[\]|i64\[\]|boolean\[\]|Pair|Xyz|Map|Option|Result|\(|S\d|E\d)`)},
+		{"generic instance over a boxed type (9%)", 0.04, regexp.MustCompile(`let __gen_a\d+: G0\[(string|i32\[\]|i64\[\]|bool\[\]|Pair|Xyz|Map|Option|Result|\(|S\d|E\d)`)},
 		{"recursive list enum (54%)", 0.25, regexp.MustCompile(`enum RL0 \{ RNil0, RCons0\(i32, RL0\) \}`)},
 		{"binary tree enum (33%)", 0.14, regexp.MustCompile(`enum RT0 \{`)},
 		{"rose tree holding an array of itself (34%)", 0.14, regexp.MustCompile(`RRose0\(i32, RR0\[\]\)`)},

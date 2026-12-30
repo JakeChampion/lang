@@ -30,7 +30,7 @@ import "./store";
 // read, and `message` is the message of git that tells why a name with a
 // path names no object. Batch link errors carry their protocol status in
 // `link_status` and an outside target in `message`.
-pub struct Rev { path: Option[string], link_status: string, ambiguous_oid: boolean, mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
+pub struct Rev { path: Option[string], link_status: string, ambiguous_oid: bool, mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
 
 // What an ambiguous short hash prefers: any object, a commit or a tag of
 // one, or an object that gives a tree.
@@ -71,7 +71,7 @@ function object_of(st: Rev, hash: string): (Rev, Option[objects.Object]) {
 pub function peel_tags(st: store.Store, hash: string): (store.Store, string, string) {
   let at = hash;
   let s = st;
-  let seen: Map[string, boolean] = Map { };
+  let seen: Map[string, bool] = Map { };
   while (!seen.contains(at)) {
     let got = store.read(s, at);
     s = got.store;
@@ -115,7 +115,7 @@ function commit_reference(st: Rev, hash: string): Rev {
 
 // The parents of the commit `hash`. A commit at the edge of a shallow
 // clone has none. The third value is false when the store has no commit.
-pub function parents_of(st: Rev, hash: string): (Rev, string[], boolean) {
+pub function parents_of(st: Rev, hash: string): (Rev, string[], bool) {
   let (s, read) = object_of(st, hash);
   let Some(o) = read else {
     return (s, [], false);
@@ -163,7 +163,7 @@ function ancestor(st: Rev, n: i32): Rev {
 function peel_to(st: Rev, name: string, hash: string, kind: string): Rev {
   let s = st;
   let at = hash;
-  let seen: Map[string, boolean] = Map { };
+  let seen: Map[string, bool] = Map { };
   while (!seen.contains(at)) {
     let (now, read) = object_of(s, at);
     s = now;
@@ -293,7 +293,7 @@ function describe_name(repo: refs.Repo, st: Rev, name: string): Rev {
 
 // True when the object `hash` after its tags is of a kind that `flags`
 // prefers for an ambiguous short hash.
-function prefers(st: Rev, hash: string, flags: i32): (Rev, boolean) {
+function prefers(st: Rev, hash: string, flags: i32): (Rev, bool) {
   let (s, at, kind) = deref_tag(st, hash);
   if (flags == COMMITTISH) {
     return (s, kind == "commit");
@@ -302,7 +302,7 @@ function prefers(st: Rev, hash: string, flags: i32): (Rev, boolean) {
 }
 
 // The object of a short hash of four digits or more.
-function short_oid(repo: refs.Repo, st: Rev, name: string, flags: i32, quiet: boolean): Rev {
+function short_oid(repo: refs.Repo, st: Rev, name: string, flags: i32, quiet: bool): Rev {
   if (name.len() < 4 || name.len() > 2 * repo.width || !objects.is_hex(name, 4)) {
     return fail(st);
   }
@@ -406,7 +406,7 @@ function push_mark(text: string): i32 {
 
 // True when a ref cannot have the name: a name of dots only, with `//`, or
 // with a `/` at its start or at its end, as `ambiguous_path` of git tells.
-function ambiguous_path(name: string): boolean {
+function ambiguous_path(name: string): bool {
   let slash = true;
   for i in 0..name.len() {
     let b = name[i];
@@ -798,7 +798,7 @@ function oneline(st: Rev, pattern_in: string, starts: string[]): Rev {
   }
   let s = st;
   let list: Walked[] = [];
-  let seen: Map[string, boolean] = Map { };
+  let seen: Map[string, bool] = Map { };
   for h in starts {
     let (now, read) = object_of(s, h);
     s = now;
@@ -834,7 +834,7 @@ function oneline(st: Rev, pattern_in: string, starts: string[]): Rev {
 
 // True when the message of the commit `body`, after its first empty line
 // and to its first NUL, has a match for `re`.
-function message_matches(re: bre.Bre, body: u8[]): boolean {
+function message_matches(re: bre.Bre, body: u8[]): bool {
   let at = -1;
   let i = 0;
   while (at < 0 && i + 1 < body.len()) {
@@ -1000,7 +1000,7 @@ function follow_path(s: store.Store, hash: string, path: string): Rev {
   return r;
 }
 
-function same_bytes(name: u8[], text: string): boolean {
+function same_bytes(name: u8[], text: string): bool {
   for i in 0..name.len() {
     if (name[i] != text[i]) {
       return false;
@@ -1035,7 +1035,7 @@ function relative_path(repo: refs.Repo, path: string): Option[Result[string, str
 }
 
 // True if `path` exists from the top of the worktree, where git reads it.
-function exists(repo: refs.Repo, path: string): boolean {
+function exists(repo: refs.Repo, path: string): bool {
   return match (stat(if (repo.top.len() > 0 && !path.starts_with("/")) { repo.top + "/" + path } else { path })) {
     Ok(_) => true,
     Err(_) => false,
@@ -1141,7 +1141,7 @@ pub function parse_to_die(repo: refs.Repo, s: store.Store, text: string): Rev {
   return read_name(repo, s, text, ANY, true);
 }
 
-function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: boolean, follow: boolean = false): Rev {
+function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: bool, follow: bool = false): Rev {
   let st = Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" };
   let first = get_oid_1(repo, st, text, flags);
   if (first.hash.len() > 0 || first.died.len() > 0) {
@@ -1189,7 +1189,7 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
 }
 
 // The object that the revision `text` names.
-pub function parse(repo: refs.Repo, s: store.Store, text: string, follow: boolean = false): Rev {
+pub function parse(repo: refs.Repo, s: store.Store, text: string, follow: bool = false): Rev {
   return read_name(repo, s, text, ANY, false, follow);
 }
 

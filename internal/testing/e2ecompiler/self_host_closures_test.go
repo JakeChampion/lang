@@ -17,7 +17,7 @@ var closureCases = []struct {
 	{"capture-string", "function main(): i32 { let s: string = \"hello\"; let f = (): i32 => { return s.len(); }; return f() + 37; }", 42},
 	{"return-closure", "function adder(a: i32): (i32) => i32 { return (b: i32): i32 => { return a + b; }; } function main(): i32 { let add10 = adder(10); let add20 = adder(20); return add10(5) + add20(7); }", 42},
 	{"zero-arg-fn-value", "function run(fn: () => i32): i32 { return fn(); } function work(): i32 { return 42; } function main(): i32 { return run(work); }", 42},
-	{"predicate", "function count_if(arr: i32[], pred: (i32) => boolean): i32 { let c: i32 = 0; for x in arr { if (pred(x)) { c = c + 1; } } return c; } function is_big(n: i32): boolean { return n > 10; } function main(): i32 { let a: i32[] = [5, 20, 8, 30, 15]; return count_if(a, is_big) * 14; }", 42},
+	{"predicate", "function count_if(arr: i32[], pred: (i32) => bool): i32 { let c: i32 = 0; for x in arr { if (pred(x)) { c = c + 1; } } return c; } function is_big(n: i32): bool { return n > 10; } function main(): i32 { let a: i32[] = [5, 20, 8, 30, 15]; return count_if(a, is_big) * 14; }", 42},
 }
 
 func TestSelfHostClosuresX86_64(t *testing.T) {

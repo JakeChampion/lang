@@ -22,14 +22,14 @@ const arrayFusionScanAllocationSrc = `import "std/array";
 @noinline function byte_scan(xs: i32[]): u8[] {
   return xs.map((x: i32): u8 => x as u8).scan(0 as u8, (a: u8, x: u8): u8 => a ^ x);
 }
-@noinline function flags(xs: i32[]): boolean[] {
-  return xs.map((x: i32): boolean => x % 2 == 0).scan(false, (a: boolean, x: boolean): boolean => a != x);
+@noinline function flags(xs: i32[]): bool[] {
+  return xs.map((x: i32): bool => x % 2 == 0).scan(false, (a: bool, x: bool): bool => a != x);
 }
 @noinline function selected(xs: i32[]): i32[] {
-  return xs.filter((x: i32): boolean => x % 2 == 0).scan(0, (a: i32, x: i32): i32 => a + x);
+  return xs.filter((x: i32): bool => x % 2 == 0).scan(0, (a: i32, x: i32): i32 => a + x);
 }
 @noinline function rejected(xs: i32[]): i32[] {
-  return xs.filter((x: i32): boolean => x < 0).scan(0, (a: i32, x: i32): i32 => a + x);
+  return xs.filter((x: i32): bool => x < 0).scan(0, (a: i32, x: i32): i32 => a + x);
 }
 function check(xs: i32[]): i32 {
   let mark = __heap_alloc_count();
@@ -60,7 +60,7 @@ function check(xs: i32[]): i32 {
     || cf.len() != xs.len() || d.len() != xs.len() || e.len() != xs.len()) { return 17; }
   let total: i32 = 0;
   let byte_total: u8 = 0 as u8;
-  let flag: boolean = false;
+  let flag: bool = false;
   let select_total: i32 = 0;
   let j: i32 = 0;
   let i: i32 = 0;

@@ -1926,7 +1926,7 @@ function _staged(x: string, y: string, t: string, cp: i32): i32 {
 
 // The bit of cp in the staged table of x, y and the blocks t, where a block
 // has one digit for each four code points.
-function _staged_bit(x: string, y: string, t: string, cp: i32): boolean {
+function _staged_bit(x: string, y: string, t: string, cp: i32): bool {
     if (cp >> 12 >= x.len() / 2) { return false; }
     let c = t[_staged_block(x, y, cp) * 32 + ((cp >> 2) & 31)] as i32;
     return (((c - 48) >> (cp & 3)) & 1) != 0;
@@ -1944,7 +1944,7 @@ function _rows(x: string, n: i32, cp: i32): (i32, i32) {
     return (lo, _fld2(x, 2 * p + 2).min(n - 1));
 }
 
-function _case_apply(cp: i32, want_upper: boolean): i32 {
+function _case_apply(cp: i32, want_upper: bool): i32 {
     let t = _case_table();
     let lo = 0;
     let hi = t.len() / 20 - 1;
@@ -1985,7 +1985,7 @@ function _lower_cp(cp: i32): i32 {
     return _case_apply(cp, false);
 }
 
-function _is_ascii(s: string): boolean {
+function _is_ascii(s: string): bool {
     let n = s.len();
     let i = 0;
     while (i < n) {
@@ -2021,7 +2021,7 @@ function _ascii_fold(s: string, from: i32, to: i32): string {
 // The simple table applies when ` + "`cp`" + ` has no expansion.
 // Binary search over 16-character records; a trailing 0 field means the
 // expansion is shorter than 3 code points.
-function _full_case_append(out: char[], cp: i32, want_upper: boolean): char[] {
+function _full_case_append(out: char[], cp: i32, want_upper: bool): char[] {
     let t = _full_lower_table();
     if (want_upper) { t = _full_upper_table(); }
     let lo = 0;
@@ -2044,7 +2044,7 @@ function _full_case_append(out: char[], cp: i32, want_upper: boolean): char[] {
     return out.append(_case_apply(cp, want_upper) as char);
 }
 
-function _final_sigma(s: string, at: i32, sigma_len: i32): boolean {
+function _final_sigma(s: string, at: i32, sigma_len: i32): bool {
     let before = false;
     let k = at;
     while (k > 0) {
@@ -2195,7 +2195,7 @@ pub function (s: string) case_fold(): string {
 // operands stream byte-wise and allocate nothing; anything else folds
 // both sides, because a fold can change length and so the two cannot be
 // walked in lockstep.
-pub function (a: string) eq_ignore_case(b: string): boolean {
+pub function (a: string) eq_ignore_case(b: string): bool {
     if (_is_ascii(a) && _is_ascii(b)) {
         let na = a.len();
         if (na != b.len()) { return false; }
@@ -2300,12 +2300,12 @@ pub function (s: string) title_case(): string {
     return utf8.encode_all(out);
 }
 
-function _in_ranges(t: string, cp: i32): boolean {
+function _in_ranges(t: string, cp: i32): bool {
     return _in_rows(t, 0, t.len() / 8 - 1, cp);
 }
 
 // Whether a range of the rows from first to last of t holds cp.
-function _in_rows(t: string, first: i32, last: i32, cp: i32): boolean {
+function _in_rows(t: string, first: i32, last: i32, cp: i32): bool {
     let lo = first;
     let hi = last;
     while (lo <= hi) {
@@ -2318,31 +2318,31 @@ function _in_rows(t: string, first: i32, last: i32, cp: i32): boolean {
     return false;
 }
 
-function _is_letter_cp(cp: i32): boolean {
+function _is_letter_cp(cp: i32): bool {
     if (cp < 128) { return (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122); }
     return _in_ranges(_letter_ranges(), cp);
 }
 
-function _is_digit_cp(cp: i32): boolean {
+function _is_digit_cp(cp: i32): bool {
     if (cp < 128) { return cp >= 48 && cp <= 57; }
     return _in_ranges(_digit_ranges(), cp);
 }
 
-function _is_alnum_cp(cp: i32): boolean {
+function _is_alnum_cp(cp: i32): bool {
     return _is_letter_cp(cp) || _is_digit_cp(cp);
 }
 
-function _is_whitespace_cp(cp: i32): boolean {
+function _is_whitespace_cp(cp: i32): bool {
     if (cp < 128) { return cp == 32 || (cp >= 9 && cp <= 13); }
     return _in_ranges(_space_ranges(), cp);
 }
 
-function _is_upper_cp(cp: i32): boolean {
+function _is_upper_cp(cp: i32): bool {
     if (cp < 128) { return cp >= 65 && cp <= 90; }
     return _in_ranges(_upper_ranges(), cp);
 }
 
-function _is_lower_cp(cp: i32): boolean {
+function _is_lower_cp(cp: i32): bool {
     if (cp < 128) { return cp >= 97 && cp <= 122; }
     return _in_ranges(_lower_ranges(), cp);
 }
@@ -2357,38 +2357,38 @@ pub function (c: char) to_lower(): char {
     return _lower_cp(c as i32) as char;
 }
 
-pub function (c: char) is_letter(): boolean {
+pub function (c: char) is_letter(): bool {
     return _is_letter_cp(c as i32);
 }
 
-pub function (c: char) is_digit(): boolean {
+pub function (c: char) is_digit(): bool {
     return _is_digit_cp(c as i32);
 }
 
 // ` + "`c.is_alphanumeric()`" + ` — a letter or a decimal digit.
-pub function (c: char) is_alphanumeric(): boolean {
+pub function (c: char) is_alphanumeric(): bool {
     return _is_alnum_cp(c as i32);
 }
 
-pub function (c: char) is_whitespace(): boolean {
+pub function (c: char) is_whitespace(): bool {
     return _is_whitespace_cp(c as i32);
 }
 
-pub function (c: char) is_upper(): boolean {
+pub function (c: char) is_upper(): bool {
     return _is_upper_cp(c as i32);
 }
 
-pub function (c: char) is_lower(): boolean {
+pub function (c: char) is_lower(): bool {
     return _is_lower_cp(c as i32);
 }
 
 // A mark: of the general category Mn, Mc or Me.
-pub function (c: char) is_mark(): boolean {
+pub function (c: char) is_mark(): bool {
     // U+0300 is the first mark.
     return c as i32 >= 0x300 && _staged_bit(_mark_index(), _mark_pages(), _mark_table(), c as i32);
 }
 
-function _all_cp(s: string, kind: i32): boolean {
+function _all_cp(s: string, kind: i32): bool {
     let n = s.len();
     if (n == 0) { return false; }
     let i = 0;
@@ -2409,12 +2409,12 @@ function _all_cp(s: string, kind: i32): boolean {
 
 // ` + "`is_letters(s)`" + ` — every code point is a Unicode letter, so ` + "`élan`" + ` and
 // ` + "`Ελλάδα`" + ` qualify where the byte-wise ASCII check rejects them.
-pub function (s: string) is_letters(): boolean {
+pub function (s: string) is_letters(): bool {
     return _all_cp(s, 0);
 }
 
 // ` + "`is_alphanumeric(s)`" + ` — every code point is a letter or a decimal digit.
-pub function (s: string) is_alphanumeric(): boolean {
+pub function (s: string) is_alphanumeric(): bool {
     return _all_cp(s, 1);
 }
 
@@ -2422,7 +2422,7 @@ pub function (s: string) is_alphanumeric(): boolean {
 // Nd), which includes the Arabic-Indic and fullwidth digits, not just
 // ASCII 0-9. Note this is a DIGIT test, not a number-parse test: it says
 // nothing about signs, separators or overflow.
-pub function (s: string) is_digits(): boolean {
+pub function (s: string) is_digits(): bool {
     return _all_cp(s, 2);
 }
 
@@ -2431,12 +2431,12 @@ function _ccc_of(cp: char): i32 {
 }
 
 // A character that has a canonical decomposition, Hangul syllables included.
-function _decomposes(n: i32): boolean {
+function _decomposes(n: i32): bool {
     return _staged_bit(_nfd_no_index(), _nfd_no_pages(), _nfd_no_table(), n);
 }
 
 // A character that is the second of the pair of a primary composite.
-function _combines_left(n: i32): boolean {
+function _combines_left(n: i32): bool {
     return _staged_bit(_nfc_maybe_index(), _nfc_maybe_pages(), _nfc_maybe_table(), n);
 }
 
@@ -2575,7 +2575,7 @@ pub function nfc(s: string): string {
     return utf8.encode_all(_compose(_nfd_cps(s)));
 }
 
-pub function is_nfd(s: string): boolean {
+pub function is_nfd(s: string): bool {
     if (_is_ascii(s)) { return true; }
     let cps = (s).chars();
     let prev_cc = 0;
@@ -2591,7 +2591,7 @@ pub function is_nfd(s: string): boolean {
     return true;
 }
 
-pub function is_nfc(s: string): boolean {
+pub function is_nfc(s: string): bool {
     if (_is_ascii(s)) { return true; }
     let cps = (s).chars();
     let prev_cc = 0;
@@ -2609,7 +2609,7 @@ pub function is_nfc(s: string): boolean {
     return true;
 }
 
-pub function eq_canonical(a: string, b: string): boolean {
+pub function eq_canonical(a: string, b: string): bool {
     if (a == b) { return true; }
     return nfc(a) == nfc(b);
 }
@@ -2645,11 +2645,11 @@ pub function eq_canonical(a: string, b: string): boolean {
     return 0;
 }
 
-function _is_extpict(cp: char): boolean {
+function _is_extpict(cp: char): bool {
     return _in_ranges(_extpict_ranges(), cp as i32);
 }
 
-function _gcb_break(prev: i32, cur: i32, ri: i32, pict: i32, cur_pict: boolean): boolean {
+function _gcb_break(prev: i32, cur: i32, ri: i32, pict: i32, cur_pict: bool): bool {
     if (prev == $CR && cur == $LF) { return false; }
     if (prev == $CR || prev == $LF || prev == $CONTROL) { return true; }
     if (cur == $CR || cur == $LF || cur == $CONTROL) { return true; }
@@ -2664,7 +2664,7 @@ function _gcb_break(prev: i32, cur: i32, ri: i32, pict: i32, cur_pict: boolean):
     return true;
 }
 
-function _pict_next(pict: i32, cls: i32, cur_pict: boolean): i32 {
+function _pict_next(pict: i32, cls: i32, cur_pict: bool): i32 {
     if (cur_pict) { return 1; }
     if (pict == 1 && cls == $EXTEND) { return 1; }
     if (pict == 1 && cls == $ZWJ) { return 2; }
@@ -2945,7 +2945,7 @@ function _script_span(n: i32): ScriptSpan {
 // The first byte from i of s that can end a part or that is a bracket.
 // An ASCII character that is no bracket cannot end a part, unless it is a
 // letter and the part is not Latin.
-function _script_plain_end(s: string, i: i32, latin: boolean): i32 {
+function _script_plain_end(s: string, i: i32, latin: bool): i32 {
     let n = s.len();
     let k = i;
     while (k < n) {
@@ -3102,11 +3102,11 @@ function _wb_of(cp: char): i32 {
     return 0;
 }
 
-function _wb_ignorable(cls: i32): boolean {
+function _wb_ignorable(cls: i32): bool {
     return cls == 4 || cls == 5 || cls == 7;
 }
 
-function _wb_needs_next(cls: i32): boolean {
+function _wb_needs_next(cls: i32): bool {
     return cls == 11 || cls == 12 || cls == 13 || cls == 14 || cls == 15;
 }
 
@@ -3127,7 +3127,7 @@ function _wb_next(s: string, i: i32): i32 {
     return 0 - 1;
 }
 
-function _wb_break(prev2: i32, prev: i32, raw_prev: i32, cur: i32, next: i32, ri: i32, cur_pict: boolean): boolean {
+function _wb_break(prev2: i32, prev: i32, raw_prev: i32, cur: i32, next: i32, ri: i32, cur_pict: bool): bool {
     if (raw_prev == 1 && cur == 2) { return false; }
     if (raw_prev == 3 || raw_prev == 1 || raw_prev == 2) { return true; }
     if (cur == 3 || cur == 1 || cur == 2) { return true; }
@@ -3162,7 +3162,7 @@ function _wb_break(prev2: i32, prev: i32, raw_prev: i32, cur: i32, next: i32, ri
     return true;
 }
 
-function _wb_is_word(s: string, a: i32, b: i32): boolean {
+function _wb_is_word(s: string, a: i32, b: i32): bool {
     let i = a;
     while (i < b) {
         let cp = 0 as char;

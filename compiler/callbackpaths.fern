@@ -27,7 +27,7 @@ pub function path_tail(projection: string): string {
 
 // selectors_match for the head of `projection`. `grouped` tells that `part`
 // has a "|".
-pub function head_matches(projection: string, part: string, grouped: boolean): boolean {
+pub function head_matches(projection: string, part: string, grouped: bool): bool {
   let n = part.len();
   if (projection.starts_with(part) && (projection.len() == n || projection[n] == b'/')) {
     return true;
@@ -42,7 +42,7 @@ pub function head_matches(projection: string, part: string, grouped: boolean): b
   return selectors_match(head, part);
 }
 
-function head_has_bar(s: string): boolean {
+function head_has_bar(s: string): bool {
   for i in 0..s.len() {
     let c = s[i];
     if (c == b'|') {
@@ -55,7 +55,7 @@ function head_has_bar(s: string): boolean {
   return false;
 }
 
-pub function selectors_match(a: string, b: string): boolean {
+pub function selectors_match(a: string, b: string): bool {
   if (a == b || a.starts_with("a:") && b.starts_with("a:") && (a == "a:*" || b == "a:*" || a.starts_with("a:$") || b.starts_with("a:$"))) {
     return true;
   }
@@ -187,7 +187,7 @@ function projection_variant_type(table: StructTable, ty: string, args: string[],
 
 // Fold recursive descendants at the first repeated nominal type.
 
-pub function bound_callback_path(table: StructTable, ty: string, projection: string): (string, boolean) {
+pub function bound_callback_path(table: StructTable, ty: string, projection: string): (string, bool) {
   let current = ty;
   let seen: string[] = [];
   let out = "";

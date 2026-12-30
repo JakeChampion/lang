@@ -74,7 +74,7 @@ pub function label(text: string): string {
   return "";
 }
 
-function __enc_same(t: string, at: i32, key: string): boolean {
+function __enc_same(t: string, at: i32, key: string): bool {
   for k in 0..key.len() {
     if (t[at + k] != key[k]) {
       return false;
@@ -288,7 +288,7 @@ function __enc_at(table: i32[], pointer: i32): i32 {
 
 // The bytes as UTF-16, big-endian when `be`. A surrogate without its other
 // half and a last odd byte are U+FFFD.
-function __enc_utf16(h: usize, bytes: [u8], be: boolean): void {
+function __enc_utf16(h: usize, bytes: [u8], be: bool): void {
   let i = 0;
   while (i + 1 < bytes.len()) {
     let u = __enc_unit(bytes, i, be);
@@ -308,7 +308,7 @@ function __enc_utf16(h: usize, bytes: [u8], be: boolean): void {
   }
 }
 
-function __enc_unit(bytes: [u8], i: i32, be: boolean): i32 {
+function __enc_unit(bytes: [u8], i: i32, be: bool): i32 {
   if (be) {
     return bytes[i] as i32 << 8 | bytes[i + 1] as i32;
   }
@@ -419,7 +419,7 @@ function __enc_gb_char(d: Decoder, h: usize, b: [u8], i: i32): i32 {
 }
 
 // Whether `x` is from `lo` to `hi`.
-function __enc_in(x: i32, lo: i32, hi: i32): boolean {
+function __enc_in(x: i32, lo: i32, hi: i32): bool {
   return x >= lo && x <= hi;
 }
 
@@ -620,7 +620,7 @@ function __enc_iso_char(d: Decoder, h: usize, b: [u8], i: i32, state: i32): i32 
 
 // The code point of a byte in the state ASCII, or with `roman` in the state
 // Roman, or -1.
-function __enc_roman(x: i32, roman: boolean): i32 {
+function __enc_roman(x: i32, roman: bool): i32 {
   if (x == 14 || x == 15 || x > 127) {
     return -1;
   }

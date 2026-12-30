@@ -2,11 +2,11 @@ import "../packages/codecs/jxl/bits";
 import "../packages/codecs/jxl/tone_metadata";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function mapping(intensity: f32, minimum: f32, relative: boolean, linear: f32): tone_metadata.Mapping {
+function mapping(intensity: f32, minimum: f32, relative: bool, linear: f32): tone_metadata.Mapping {
   return tone_metadata.Mapping { intensity_target: intensity, min_nits: minimum, relative_to_max_display: relative, linear_below: linear };
 }
 

@@ -16,7 +16,7 @@ function append_hex_escape(out: u8[], b: i32): u8[] {
   return a;
 }
 
-function is_control_byte(b: i32): boolean {
+function is_control_byte(b: i32): bool {
   return b < 32 || b == 127;
 }
 
@@ -65,7 +65,7 @@ function hidden_ranges(): i32[] {
   ];
 }
 
-function is_hidden_scalar(cp: i32, ranges: i32[]): boolean {
+function is_hidden_scalar(cp: i32, ranges: i32[]): bool {
   let k = 0;
   while (k < ranges.len()) {
     if (cp >= ranges[k] && cp <= ranges[k + 1]) {
@@ -98,7 +98,7 @@ function append_scalar_escape(out: u8[], cp: i32): u8[] {
 }
 
 // The byte `b` of a literal as the source has it.
-function append_lit_byte(out: u8[], b: i32, fstring: boolean): u8[] {
+function append_lit_byte(out: u8[], b: i32, fstring: bool): u8[] {
   let a = out;
   if (b == 34) {
     a = a.append(92 as u8);
@@ -130,7 +130,7 @@ function append_lit_byte(out: u8[], b: i32, fstring: boolean): u8[] {
   return a.append(b as u8);
 }
 
-function escape_lit_body(s: string, fstring: boolean): string {
+function escape_lit_body(s: string, fstring: bool): string {
   let out: u8[] = [];
   let ranges = hidden_ranges();
   let i = 0;
@@ -245,13 +245,13 @@ function binary_prec(op: string): i32 {
   return prec_lowest();
 }
 
-function is_bitwise_op(op: string): boolean {
+function is_bitwise_op(op: string): bool {
   return op == "&" || op == "|" || op == "^";
 }
 
 const IS_COMPARISON_OP_SET: string[] = ["==", "!=", "<", "<=", ">", ">="];
 
-function is_comparison_op(op: string): boolean {
+function is_comparison_op(op: string): bool {
   return util.has_str(IS_COMPARISON_OP_SET, op);
 }
 
@@ -271,7 +271,7 @@ function print_expr(e: ast.Expr, depth: i32): string {
   return print_expr_prec(e, prec_lowest(), depth);
 }
 
-function header_needs_parens(e: ast.Expr): boolean {
+function header_needs_parens(e: ast.Expr): bool {
   match (e) {
     ast.ExprStructLit(_) => {
       return true;
@@ -327,7 +327,7 @@ function print_lambda_params(lm: ast.ExprLambda, depth: i32): string {
   return print_params_with(lm.params, pats, true, depth);
 }
 
-function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: boolean, depth: i32): string {
+function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: bool, depth: i32): string {
   let out = "(";
   for pi in 0..params.len() {
     if (pi > 0) {
@@ -351,7 +351,7 @@ function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: bo
   return out + ")";
 }
 
-function print_param_default(p: ast.ParamDecl, defaults: boolean, depth: i32): string {
+function print_param_default(p: ast.ParamDecl, defaults: bool, depth: i32): string {
   if (!defaults || !p.has_default) {
     return "";
   }
@@ -394,7 +394,7 @@ function print_return_only_c(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt
 // print_leading_c prints a value in a place where a first `{` opens a body. A
 // value that starts with a block has parentheses. With block_fits, a value
 // that is only a block has none.
-function print_leading_c(e: ast.Expr, block_fits: boolean, depth: i32, f: Fmt): (string, Fmt) {
+function print_leading_c(e: ast.Expr, block_fits: bool, depth: i32, f: Fmt): (string, Fmt) {
   let (text, g) = print_expr_c(e, prec_lowest(), depth, f);
   if (text.starts_with("{") && !(block_fits && is_block_value(e))) {
     return ("(" + text + ")", g);
@@ -402,7 +402,7 @@ function print_leading_c(e: ast.Expr, block_fits: boolean, depth: i32, f: Fmt): 
   return (text, g);
 }
 
-function is_block_value(e: ast.Expr): boolean {
+function is_block_value(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(l) = c.callee {
       return l.origin == ast.ORIGIN_BLOCK;
@@ -442,7 +442,7 @@ function print_lambda_body(body: ast.Stmt[], line: i32, depth: i32, f: Fmt): (st
 
 // Whether a comment is between the braces of the block whose first statement
 // is on line first.
-function holds_comment(f: Fmt, first: i32): boolean {
+function holds_comment(f: Fmt, first: i32): bool {
   let (open, close, _) = take_span(f, first);
   return open > 0 && inner_comment_pending(f, open - 1, close - 1);
 }
@@ -492,7 +492,7 @@ function unsafe_value_body(body: ast.Stmt[]): Option[ast.Stmt[]] {
 // Whether the parser made the tail of `body`. A value block whose statements
 // all leave has no written tail, and the parser gives it the value of its
 // last `return`, or a zero.
-function is_made_tail(body: ast.Stmt[]): boolean {
+function is_made_tail(body: ast.Stmt[]): bool {
   let n = body.len();
   if (n < 2) {
     return false;
@@ -554,7 +554,7 @@ function iife_value_local(first: ast.Stmt, last: ast.Stmt): string {
   return "";
 }
 
-function print_if_value_branch(body: ast.Stmt[], dead: boolean, depth: i32, f: Fmt): (string, Fmt) {
+function print_if_value_branch(body: ast.Stmt[], dead: bool, depth: i32, f: Fmt): (string, Fmt) {
   if (body.len() == 0) {
     return ("", f);
   }
@@ -583,7 +583,7 @@ function print_if_value(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
   return ("if (" + cond + ") " + tv + " else " + ev, g2);
 }
 
-function print_if_value_else(ifs: ast.StmtIf, dead: boolean, depth: i32, f: Fmt): (string, Fmt) {
+function print_if_value_else(ifs: ast.StmtIf, dead: bool, depth: i32, f: Fmt): (string, Fmt) {
   if (ifs.else_chained && ifs.else_body.len() == 1) {
     match (ifs.else_body[0]) {
       ast.StmtIf(nested) => {
@@ -910,7 +910,7 @@ function print_value_arm(a: WrittenArm, v: string, depth: i32, f: Fmt): (string,
 // arm_expr_value prints the value of an arm body. A body that is only its
 // value prints bare when bare is set, and as a block otherwise. A body that
 // holds a comment stays a block, so that the comment stays in the arm.
-function arm_expr_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, f: Fmt): (string, Fmt) {
+function arm_expr_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f: Fmt): (string, Fmt) {
   if (body.len() == 0) {
     return ("", f);
   }
@@ -935,7 +935,7 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, 
 
 // local_arm_value prints an arm body that ends in an assignment to the value
 // local v.
-function local_arm_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, f: Fmt): (string, Fmt) {
+function local_arm_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f: Fmt): (string, Fmt) {
   let last = body[body.len() - 1];
   if let Some(set) = assign_parts(last) {
     if (print_expr(set.place, depth) == v) {
@@ -957,7 +957,7 @@ function local_arm_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32,
 // print_value_block prints the statements of body before its last, then tail
 // when show_tail is set. The block is on one line when it was written on one
 // line, and has one statement on each line otherwise.
-function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: boolean, depth: i32, f: Fmt): (string, Fmt) {
+function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: bool, depth: i32, f: Fmt): (string, Fmt) {
   let n = body.len() - 1;
   let last = 0;
   if (show_tail) {
@@ -975,7 +975,7 @@ function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: boolean,
   return (text, Fmt { ...h, limit: f.limit, end: close });
 }
 
-function print_value_block_in(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: boolean, open: i32, last: i32, close: i32, depth: i32, g: Fmt): (string, Fmt) {
+function print_value_block_in(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: bool, open: i32, last: i32, close: i32, depth: i32, g: Fmt): (string, Fmt) {
   if (keep_list_lines(g, open, last) || show_tail && is_value_let_else(tail) || open > 0 && inner_comment_pending(g, open, close - 1)) {
     return print_value_block_lines(body, n, tail, show_tail, close, depth, g);
   }
@@ -999,7 +999,7 @@ function print_value_block_in(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tai
 
 // The block with one item on each line. The comments after the last item
 // come before the closing brace, which is on line close, or 0.
-function print_value_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: boolean, close: i32, depth: i32, f: Fmt): (string, Fmt) {
+function print_value_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: bool, close: i32, depth: i32, f: Fmt): (string, Fmt) {
   let (content, g) = print_block_lines(body, n, tail, show_tail, 0, depth + 1, f);
   if (close > 0) {
     let (after, g1) = drain_leading(g, close, depth + 1);
@@ -1011,7 +1011,7 @@ function print_value_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_
 // print_block_lines prints the first n statements of body and then tail, one
 // on each line at depth, after the line prev. A let-else that gives the tail
 // is a statement, and the rest of its block follows it.
-function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: boolean, prev: i32, depth: i32, f: Fmt): (string, Fmt) {
+function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: bool, prev: i32, depth: i32, f: Fmt): (string, Fmt) {
   let le = value_let_else(tail);
   let stmts: ast.Stmt[] = [];
   for i in 0..n {
@@ -1079,7 +1079,7 @@ function last_tail_unknown(): ast.Expr {
 // empty when e is not one), the rest of the block, and the value local.
 struct ValueLetElse { stmts: ast.Stmt[], rest: ast.Stmt[], v: string }
 
-function is_value_let_else(e: ast.Expr): boolean {
+function is_value_let_else(e: ast.Expr): bool {
   return value_let_else(e).stmts.len() > 0;
 }
 
@@ -1125,7 +1125,7 @@ function value_let_else(e: ast.Expr): ValueLetElse {
   return ValueLetElse { stmts: [ast.StmtIf(ast.StmtIf { ...f, sugar: sg })], rest: rest, v: v };
 }
 
-function print_value_tail(tail: ast.Expr, after_stmt: boolean, depth: i32, f: Fmt): (string, Fmt) {
+function print_value_tail(tail: ast.Expr, after_stmt: bool, depth: i32, f: Fmt): (string, Fmt) {
   let ln = first_line(tail);
   let out = "";
   if (after_stmt && ln > 0 && f.blank_before(ln)) {
@@ -1428,7 +1428,7 @@ function grouped_lines(elems: ast.Expr[], open_line: i32, spans: parser.BlockSpa
   return lines;
 }
 
-function follows_comma(e: ast.Expr, spans: parser.BlockSpans): boolean {
+function follows_comma(e: ast.Expr, spans: parser.BlockSpans): bool {
   let line = first_line(e);
   return line > 0 && line < spans.commas.len() && spans.commas[line] > 0 && spans.commas[line] < ast.expr_col(first_part(e));
 }
@@ -1507,7 +1507,7 @@ function indent_str(depth: i32): string {
 // `limit` is the line where the code after the text in print starts, or 0. A
 // comment at the end of that line is after that code. `end` is the line of the
 // brace that closes the last block printed, or 0.
-struct Fmt { comments: lexer.Comment[], ci: i32, blanks: boolean[], spans: parser.BlockSpans, si: i32, at: i32, own: i32, close: i32, limit: i32, end: i32 }
+struct Fmt { comments: lexer.Comment[], ci: i32, blanks: bool[], spans: parser.BlockSpans, si: i32, at: i32, own: i32, close: i32, limit: i32, end: i32 }
 
 function empty_fmt(): Fmt {
   return Fmt { comments: [], ci: 0, blanks: [], spans: no_spans(), si: 0, at: 0, own: -1, close: 0, limit: 0, end: 0 };
@@ -1529,14 +1529,14 @@ function take_span(f: Fmt, first: i32): (i32, i32, Fmt) {
   return (0, 0, f);
 }
 
-function (f: Fmt) blank_at(line: i32): boolean {
+function (f: Fmt) blank_at(line: i32): bool {
   if (line < 0 || line >= f.blanks.len()) {
     return false;
   }
   return f.blanks[line];
 }
 
-function (f: Fmt) blank_before(line: i32): boolean {
+function (f: Fmt) blank_before(line: i32): bool {
   let top = line;
   if (f.ci < f.comments.len() && f.comments[f.ci].line < line) {
     top = f.comments[f.ci].line;
@@ -1607,7 +1607,7 @@ function emit_trailing(f: Fmt, line: i32): (string, Fmt) {
   return ("", f);
 }
 
-function written_break(b: ast.ExprBinary, spans: parser.BlockSpans): boolean {
+function written_break(b: ast.ExprBinary, spans: parser.BlockSpans): bool {
   if (b.line == 0) {
     return false;
   }
@@ -1646,7 +1646,7 @@ function first_part(e: ast.Expr): ast.Expr {
   }
 }
 
-function is_postfix_unary(op: string): boolean {
+function is_postfix_unary(op: string): bool {
   return op == ast.CAST || op == ast.CHECKED_CAST || op == "try_";
 }
 
@@ -1722,11 +1722,11 @@ function max_line(a: i32, b: i32): i32 {
   return b;
 }
 
-function keep_list_lines(f: Fmt, open: i32, last: i32): boolean {
+function keep_list_lines(f: Fmt, open: i32, last: i32): bool {
   return open > 0 && last > open || inner_comment_pending(f, open, last);
 }
 
-function inner_comment_pending(f: Fmt, decl_line: i32, last: i32): boolean {
+function inner_comment_pending(f: Fmt, decl_line: i32, last: i32): bool {
   for i in f.ci..f.comments.len() {
     let ln = f.comments[i].line;
     if (ln > last) {
@@ -1749,7 +1749,7 @@ function field_lines_for(flines: parser.FieldLines[], name: string, decl_line: i
   return none;
 }
 
-function drain_all(f: Fmt, depth: i32, wrote: boolean): (string, Fmt) {
+function drain_all(f: Fmt, depth: i32, wrote: bool): (string, Fmt) {
   let out = "";
   let g = f;
   let last = 0;
@@ -1764,7 +1764,7 @@ function drain_all(f: Fmt, depth: i32, wrote: boolean): (string, Fmt) {
   return (out, g);
 }
 
-function nested_block_owns_trailing(st: ast.Stmt, line: i32, f: Fmt): boolean {
+function nested_block_owns_trailing(st: ast.Stmt, line: i32, f: Fmt): bool {
   if let ast.StmtIf(block) = st {
     if ((block.origin == "block" || block.origin == "unsafe") && block.then_body.len() > 0
       && block.line == line && f.si < f.spans.opens.len()) {
@@ -1871,7 +1871,7 @@ function print_pattern(pat: ast.Pattern): string {
   return print_pattern_ctx(pat, false);
 }
 
-function print_pattern_ctx(pat: ast.Pattern, always_parens: boolean): string {
+function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
   match (pat) {
     ast.PatLiteral(literal) => {
       let out = print_lit(literal.lit);
@@ -2103,7 +2103,7 @@ function print_record_fields(pv: ast.PatVariant): string {
   return out + rest_suffix(pv.rest_written, pv.field_names.len()) + " }";
 }
 
-function rest_suffix(rest_written: boolean, n: i32): string {
+function rest_suffix(rest_written: bool, n: i32): string {
   if (!rest_written) {
     return "";
   }
@@ -2113,7 +2113,7 @@ function rest_suffix(rest_written: boolean, n: i32): string {
   return "..";
 }
 
-struct WrittenArm { head: string, body: ast.Stmt[], guard: ast.Expr, has_guard: boolean, line: i32 }
+struct WrittenArm { head: string, body: ast.Stmt[], guard: ast.Expr, has_guard: bool, line: i32 }
 
 function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
   let out: WrittenArm[] = [];
@@ -2457,7 +2457,7 @@ function print_use(us: UseSugar, line: i32, depth: i32, f: Fmt): (string, Fmt) {
   return (out, g);
 }
 
-function expr_is_missing(e: ast.Expr): boolean {
+function expr_is_missing(e: ast.Expr): bool {
   match (e) {
     ast.ExprUnknown(u) => {
       return u.fault.mark.len() == 0 && u.fault.code.len() == 0 || u.fault.mark == parser.BARE_RETURN || u.fault.mark == parser.PUNCT_FAULT;
@@ -2468,7 +2468,7 @@ function expr_is_missing(e: ast.Expr): boolean {
   }
 }
 
-function stmt_is_single_line(st: ast.Stmt): boolean {
+function stmt_is_single_line(st: ast.Stmt): bool {
   match (st) {
     ast.StmtReturn(r) => {
       return match (as_use(r.value)) { Some(_) => false, None => true };
@@ -2602,7 +2602,7 @@ function assign_parts(st: ast.Stmt): Option[AssignParts] {
   }
 }
 
-function is_block_stmt(st: ast.Stmt): boolean {
+function is_block_stmt(st: ast.Stmt): bool {
   match (st) {
     ast.StmtIf(ifs) => {
       return ifs.origin == "block";
@@ -2637,7 +2637,7 @@ function print_if_chain(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
   return ("if (" + cond_text + ") " + then_text + else_text, g2);
 }
 
-function print_else(els: ast.Stmt[], chained: boolean, depth: i32, f: Fmt): (string, Fmt) {
+function print_else(els: ast.Stmt[], chained: bool, depth: i32, f: Fmt): (string, Fmt) {
   if (els.len() == 0) {
     let Some(at) = else_span(f) else {
       return ("", f);
@@ -3081,7 +3081,7 @@ function import_attr(fd: ast.FuncDecl): string {
   return "";
 }
 
-function print_func_decl(fd: ast.FuncDecl, has_inline_hint: boolean, inline_never: boolean, f: Fmt): (string, Fmt) {
+function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: bool, f: Fmt): (string, Fmt) {
   let out = "";
   out += import_attr(fd);
   if (has_inline_hint) {
@@ -3570,11 +3570,11 @@ pub function print_module(mod: parser.Module): string {
   return format_module(parser.written_type_vars_module(mod), [], [], [], [], []);
 }
 
-pub function format_module(mod: parser.Module, traits: parser.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], comments: lexer.Comment[], blanks: boolean[]): string {
+pub function format_module(mod: parser.Module, traits: parser.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], comments: lexer.Comment[], blanks: bool[]): string {
   return format_module_with_inline(mod, traits, impls, flines, [], no_spans(), comments, blanks);
 }
 
-pub function format_parsed(pf: parser.ParsedFmt, comments: lexer.Comment[], blanks: boolean[]): string {
+pub function format_parsed(pf: parser.ParsedFmt, comments: lexer.Comment[], blanks: bool[]): string {
   return format_module_with_inline(pf.pmod, pf.ptraits, pf.pimpls, pf.pflines, pf.pinline, pf.pspans, comments, blanks);
 }
 
@@ -3610,7 +3610,7 @@ function print_annotated_function(fd: ast.FuncDecl, mod: parser.Module, hints: p
   return (prefix + text, next, next_hint);
 }
 
-function format_module_with_inline(mod: parser.Module, traits: parser.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], hints: parser.FunctionInlineHint[], spans: parser.BlockSpans, comments: lexer.Comment[], blanks: boolean[]): string {
+function format_module_with_inline(mod: parser.Module, traits: parser.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], hints: parser.FunctionInlineHint[], spans: parser.BlockSpans, comments: lexer.Comment[], blanks: bool[]): string {
   let f = Fmt { comments: comments, ci: 0, blanks: blanks, spans: spans, si: 0, at: 0, own: -1, close: 0, limit: 0, end: 0 };
   let chunks: string[] = [];
   let kinds: i32[] = [];
@@ -3970,8 +3970,8 @@ pub function diff_edit_script(a: string[], b: string[]): DiffScript {
     suf += 1;
   }
 
-  let in_a: boolean[] = [];
-  let in_b: boolean[] = [];
+  let in_a: bool[] = [];
+  let in_b: bool[] = [];
   for z in 0..ids.distinct {
     in_a = in_a.append(false);
     in_b = in_b.append(false);

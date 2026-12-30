@@ -54,7 +54,7 @@ function main(): i32 {
 }`},
 	{"if_expression_keys_from_annotation", `import "core/map";
 function main(): i32 {
-    let c: boolean = true;
+    let c: bool = true;
     let m: Map[i32, i32] = Map {
         (if (c) { 11i32 } else { 12i32 }): 9i32,
         (if (c) { 21i32 } else { 22i32 }): 5i32
@@ -75,7 +75,7 @@ function main(): i32 {
 }`},
 
 	{"sibling_literals_one_initialiser", `import "core/map";
-function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }
+function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }
 function main(): i32 {
     let k0: i32 = 144i32;
     let k1: i32 = 145i32;

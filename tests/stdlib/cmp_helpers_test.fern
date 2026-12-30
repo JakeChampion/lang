@@ -96,7 +96,7 @@ function test_string_debug_multibyte(): test.TestOutcome {
 }
 
 // The contract of cmp_prefix: a below b gives a word no higher, and equal values give equal words.
-function prefix_ordered[T: cmp.Ord](xs: T[], offset: i32): boolean {
+function prefix_ordered[T: cmp.Ord](xs: T[], offset: i32): bool {
   for a in xs {
     for b in xs {
       let c = a.cmp(b);

@@ -13,7 +13,7 @@ struct BitOutput { bytes: u8[], pending: i32, used: i32, limit: i32 }
 
 struct ProducedState { output: BitOutput, previous: i32, count: i32, marker: i32 }
 
-struct ProducerSlot { state: Option[ProducedState], failure: Option[EncodeError], open: boolean }
+struct ProducerSlot { state: Option[ProducedState], failure: Option[EncodeError], open: bool }
 
 pub struct ScanComponent { horizontal: i32, vertical: i32, dc: i32, ac: i32 }
 
@@ -25,9 +25,9 @@ struct ScanPrepared { dc: Codes[], ac: Codes[], components: ScanComponent[], mem
 
 struct ScanState { output: BitOutput, previous: i32[], count: i32, marker: i32 }
 
-struct ScanSlot { state: Option[ScanState], failure: Option[EncodeError], open: boolean }
+struct ScanSlot { state: Option[ScanState], failure: Option[EncodeError], open: bool }
 
-function insert_codes(result: Codes, table: header.HuffmanTable, offset: i32, code: i32, count: i32, size: i32, ac: boolean): Result[Codes, EncodeError] {
+function insert_codes(result: Codes, table: header.HuffmanTable, offset: i32, code: i32, count: i32, size: i32, ac: bool): Result[Codes, EncodeError] {
   let output = result;
   for j in 0..count {
     let value = table.symbols[offset + j] as i32;
@@ -39,7 +39,7 @@ function insert_codes(result: Codes, table: header.HuffmanTable, offset: i32, co
   return Ok(output);
 }
 
-function legal_symbol(value: i32, ac: boolean): boolean {
+function legal_symbol(value: i32, ac: bool): bool {
   if (!ac) {
     return value <= 11;
   }
@@ -47,7 +47,7 @@ function legal_symbol(value: i32, ac: boolean): boolean {
   return size >= 1 && size <= 10 || value == 0 || value == 240;
 }
 
-function codes(table: header.HuffmanTable, ac: boolean, cancelled: () => boolean): Result[Codes, EncodeError] {
+function codes(table: header.HuffmanTable, ac: bool, cancelled: () => bool): Result[Codes, EncodeError] {
   let offset = 0;
   let code = 0;
   let result = Codes { bits: __alloc_i32(256), sizes: __alloc_i32(256) };
@@ -77,7 +77,7 @@ function raw_byte(writer: BitOutput, value: u8): Result[BitOutput, EncodeError] 
   return Ok(BitOutput { ...writer, bytes: writer.bytes.append(value) });
 }
 
-function put(writer: BitOutput, value: i32, size: i32, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+function put(writer: BitOutput, value: i32, size: i32, cancelled: () => bool): Result[BitOutput, EncodeError] {
   // A Huffman code has at most 16 bits, and at most seven bits are pending.
   let bits = writer.pending << size | value;
   let used = writer.used + size;
@@ -96,7 +96,7 @@ function put(writer: BitOutput, value: i32, size: i32, cancelled: () => boolean)
   return Ok(BitOutput { ...w, pending: bits & (1 << used) - 1, used: used });
 }
 
-function symbol(writer: BitOutput, table: Codes, value: i32, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+function symbol(writer: BitOutput, table: Codes, value: i32, cancelled: () => bool): Result[BitOutput, EncodeError] {
   let size = table.sizes[value];
   if (size == 0) {
     return Err(EncodeError.MissingSymbol);
@@ -114,12 +114,12 @@ function category(value: i32): i32 {
   return size;
 }
 
-function amplitude(writer: BitOutput, value: i32, size: i32, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+function amplitude(writer: BitOutput, value: i32, size: i32, cancelled: () => bool): Result[BitOutput, EncodeError] {
   let bits = if (value < 0) { value + (1 << size) - 1 } else { value };
   return put(writer, bits, size, cancelled);
 }
 
-function check_block(values: [i32], cancelled: () => boolean): Result[void, EncodeError] {
+function check_block(values: [i32], cancelled: () => bool): Result[void, EncodeError] {
   if (values[0] < -1024 || values[0] > 1023) {
     return Err(EncodeError.Coefficient);
   }
@@ -135,7 +135,7 @@ function check_block(values: [i32], cancelled: () => boolean): Result[void, Enco
   return Ok(());
 }
 
-function nonzero_ac(writer: BitOutput, table: Codes, run: i32, value: i32, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+function nonzero_ac(writer: BitOutput, table: Codes, run: i32, value: i32, cancelled: () => bool): Result[BitOutput, EncodeError] {
   let w = writer;
   let remaining = run;
   while (remaining >= 16) {
@@ -147,7 +147,7 @@ function nonzero_ac(writer: BitOutput, table: Codes, run: i32, value: i32, cance
   return amplitude(w, value, size, cancelled);
 }
 
-function block(writer: BitOutput, values: [i32], previous: i32, dc: Codes, ac: Codes, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+function block(writer: BitOutput, values: [i32], previous: i32, dc: Codes, ac: Codes, cancelled: () => bool): Result[BitOutput, EncodeError] {
   check_block(values, cancelled)?;
   let delta = values[0] - previous;
   let size = category(delta);
@@ -169,7 +169,7 @@ function block(writer: BitOutput, values: [i32], previous: i32, dc: Codes, ac: C
   return Ok(w);
 }
 
-function align(writer: BitOutput, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+function align(writer: BitOutput, cancelled: () => bool): Result[BitOutput, EncodeError] {
   let size = (8 - writer.used) % 8;
   return put(writer, (1 << size) - 1, size, cancelled);
 }
@@ -181,13 +181,13 @@ function check_table_shape(table: header.HuffmanTable): Result[void, EncodeError
   return Ok(());
 }
 
-function restart(writer: BitOutput, marker: i32, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+function restart(writer: BitOutput, marker: i32, cancelled: () => bool): Result[BitOutput, EncodeError] {
   let output = align(writer, cancelled)?;
   output = raw_byte(output, 255)?;
   return raw_byte(output, (208 + marker) as u8);
 }
 
-function write_blocks(coefficients: [i32], dc: Codes, ac: Codes, interval: i32, initial: BitOutput, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+function write_blocks(coefficients: [i32], dc: Codes, ac: Codes, interval: i32, initial: BitOutput, cancelled: () => bool): Result[BitOutput, EncodeError] {
   let writer = initial;
   let previous = 0;
   let marker = 0;
@@ -221,7 +221,7 @@ function admit(length: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, in
 }
 
 // Encode one component's complete natural-order blocks, without frame or EOI.
-pub function encode_blocks(coefficients: [i32], dc: header.HuffmanTable, ac: header.HuffmanTable, restart_interval: i32, max_output_bytes: i32, cancelled: () => boolean): Result[u8[], EncodeError] {
+pub function encode_blocks(coefficients: [i32], dc: header.HuffmanTable, ac: header.HuffmanTable, restart_interval: i32, max_output_bytes: i32, cancelled: () => bool): Result[u8[], EncodeError] {
   admit(coefficients.len(), dc, ac, restart_interval, max_output_bytes)?;
   if (cancelled()) {
     return Err(EncodeError.Cancelled);
@@ -264,7 +264,7 @@ function take(slot: Cell[ProducerSlot], length: i32, count: i32): Result[Produce
   return Ok(state);
 }
 
-function produced_block(state: ProducedState, values: [i32], dc: Codes, ac: Codes, interval: i32, cancelled: () => boolean): Result[ProducedState, EncodeError] {
+function produced_block(state: ProducedState, values: [i32], dc: Codes, ac: Codes, interval: i32, cancelled: () => bool): Result[ProducedState, EncodeError] {
   if (cancelled()) {
     return Err(EncodeError.Cancelled);
   }
@@ -295,7 +295,7 @@ function restore(slot: Cell[ProducerSlot], result: Result[ProducedState, EncodeE
   return Ok(());
 }
 
-function accept(slot: Cell[ProducerSlot], values: [i32], count: i32, dc: Codes, ac: Codes, interval: i32, cancelled: () => boolean): Result[void, EncodeError] {
+function accept(slot: Cell[ProducerSlot], values: [i32], count: i32, dc: Codes, ac: Codes, interval: i32, cancelled: () => bool): Result[void, EncodeError] {
   let state = take(slot, values.len(), count)?;
   return restore(slot, produced_block(state, values, dc, ac, interval, cancelled));
 }
@@ -321,7 +321,7 @@ function admit_producer(count: i32, dc: header.HuffmanTable, ac: header.HuffmanT
   return Ok(());
 }
 
-function produced_state(count: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, interval: i32, limit: i32, cancelled: () => boolean): Result[(Codes, Codes, ProducedState), EncodeError] {
+function produced_state(count: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, interval: i32, limit: i32, cancelled: () => bool): Result[(Codes, Codes, ProducedState), EncodeError] {
   admit_producer(count, dc, ac, interval, limit)?;
   if (cancelled()) {
     return Err(EncodeError.Cancelled);
@@ -333,7 +333,7 @@ function produced_state(count: i32, dc: header.HuffmanTable, ac: header.HuffmanT
 }
 
 // The producer supplies exactly count complete blocks through a synchronous consumer.
-pub function encode_produced[S, E](source: S, count: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, interval: i32, limit: i32, cancelled: () => boolean, produce: (S, ([i32]) => Result[void, EncodeError]) => Result[void, E]): Result[u8[], ProducerError[E]] {
+pub function encode_produced[S, E](source: S, count: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, interval: i32, limit: i32, cancelled: () => bool, produce: (S, ([i32]) => Result[void, EncodeError]) => Result[void, E]): Result[u8[], ProducerError[E]] {
   let (dc_codes, ac_codes, initial) = match (produced_state(count, dc, ac, interval, limit, cancelled)) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
   let slot = cell_new(ProducerSlot { state: Some(initial), failure: None, open: true });
   let result = produce(source, (values: [i32]): Result[void, EncodeError] => accept(slot, values, count, dc_codes, ac_codes, interval, cancelled));
@@ -402,7 +402,7 @@ function scan_admit(components: [ScanComponent], tables: ScanTables, options: Sc
   return Ok((units, count as i32));
 }
 
-function scan_codes(tables: header.HuffmanTable[], ac: boolean, cancelled: () => boolean): Result[Codes[], EncodeError] {
+function scan_codes(tables: header.HuffmanTable[], ac: bool, cancelled: () => bool): Result[Codes[], EncodeError] {
   let result: Codes[] = [];
   for table in tables {
     result = result.append(codes(table, ac, cancelled)?);
@@ -410,7 +410,7 @@ function scan_codes(tables: header.HuffmanTable[], ac: boolean, cancelled: () =>
   return Ok(result);
 }
 
-function scan_prepare(components: [ScanComponent], tables: ScanTables, options: ScanOptions, cancelled: () => boolean): Result[(ScanPrepared, ScanState), EncodeError] {
+function scan_prepare(components: [ScanComponent], tables: ScanTables, options: ScanOptions, cancelled: () => bool): Result[(ScanPrepared, ScanState), EncodeError] {
   let (units, count) = scan_admit(components, tables, options)?;
   if (cancelled()) {
     return Err(EncodeError.Cancelled);
@@ -464,7 +464,7 @@ function scan_take(slot: Cell[ScanSlot], length: i32, count: i32): Result[ScanSt
   return Ok(state);
 }
 
-function scan_block(state: ScanState, values: [i32], prepared: ScanPrepared, interval: i32, cancelled: () => boolean): Result[ScanState, EncodeError] {
+function scan_block(state: ScanState, values: [i32], prepared: ScanPrepared, interval: i32, cancelled: () => bool): Result[ScanState, EncodeError] {
   if (cancelled()) {
     return Err(EncodeError.Cancelled);
   }
@@ -487,7 +487,7 @@ function scan_block(state: ScanState, values: [i32], prepared: ScanPrepared, int
   return Ok(ScanState { output: output, previous: previous, count: state.count + 1, marker: marker });
 }
 
-function scan_accept(slot: Cell[ScanSlot], values: [i32], prepared: ScanPrepared, interval: i32, cancelled: () => boolean): Result[void, EncodeError] {
+function scan_accept(slot: Cell[ScanSlot], values: [i32], prepared: ScanPrepared, interval: i32, cancelled: () => bool): Result[void, EncodeError] {
   let state = scan_take(slot, values.len(), prepared.blocks)?;
   let result = scan_block(state, values, prepared, interval, cancelled);
   if let Some(first) = slot.get().failure {
@@ -514,7 +514,7 @@ function scan_close(slot: Cell[ScanSlot]): Result[ScanState, EncodeError] {
 }
 
 // Produce complete natural-order blocks in component order within each MCU.
-pub function encode_mcus_produced[S, E](source: S, components: [ScanComponent], tables: ScanTables, options: ScanOptions, cancelled: () => boolean, produce: (S, ([i32]) => Result[void, EncodeError]) => Result[void, E]): Result[u8[], ProducerError[E]] {
+pub function encode_mcus_produced[S, E](source: S, components: [ScanComponent], tables: ScanTables, options: ScanOptions, cancelled: () => bool, produce: (S, ([i32]) => Result[void, EncodeError]) => Result[void, E]): Result[u8[], ProducerError[E]] {
   let (prepared, initial) = match (scan_prepare(components, tables, options, cancelled)) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
   let slot = cell_new(ScanSlot { state: Some(initial), failure: None, open: true });
   let result = produce(source, (values: [i32]): Result[void, EncodeError] => scan_accept(slot, values, prepared, options.restart_interval, cancelled));

@@ -11,7 +11,7 @@ var selfHostAppendValueCases = []struct {
   if (noise[0] != 0 as u8 || noise.len() != 32) { return 1; }
   return 0;
 }
-function shared(bytes: u8[]): boolean {
+function shared(bytes: u8[]): bool {
   let alias = bytes;
   let extended = bytes.append(99 as u8);
   if (pressure() != 0 || extended.len() != alias.len()+1) { return false; }
@@ -22,7 +22,7 @@ function shared(bytes: u8[]): boolean {
   }
   return extended[alias.len()] == 99 as u8;
 }
-function consumed(own bytes: u8[], count: i32): boolean {
+function consumed(own bytes: u8[], count: i32): bool {
   let extended = bytes.append(99 as u8);
   if (pressure() != 0 || extended.len() != count+1) { return false; }
   let i = 0;

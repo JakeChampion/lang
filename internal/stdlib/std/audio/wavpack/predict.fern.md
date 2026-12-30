@@ -31,7 +31,7 @@ function signed_log(input: [u8], at: i32): Result[i32, pcm.AudioError] {
   return Ok(entropy.expand(value));
 }
 
-function valid_term(term: i32, channels: i32): boolean {
+function valid_term(term: i32, channels: i32): bool {
   return term != 0 && term >= -3 && (term <= 8 || term >= 17) && term <= 18 && (channels != 1 || term > 0);
 }
 
@@ -116,7 +116,7 @@ function apply(weight: i32, source: i32): i32 {
   return lower + upper + 1 >> 1;
 }
 
-function update(weight: i32, delta: i32, source: i32, residual: i32, clipped: boolean): i32 {
+function update(weight: i32, delta: i32, source: i32, residual: i32, clipped: bool): i32 {
   let result = weight;
   if (source != 0 && residual != 0) {
     result += if ((source ^ residual) < 0) { -delta } else { delta };

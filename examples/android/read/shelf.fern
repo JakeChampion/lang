@@ -59,7 +59,7 @@ pub function empty(): Shelf {
 }
 
 // True when the place `a` is before the place `b` in a document.
-function before(a: book.Mark, b: book.Mark): boolean {
+function before(a: book.Mark, b: book.Mark): bool {
   if (a.spine != b.spine) {
     return a.spine < b.spine;
   }
@@ -102,7 +102,7 @@ function one_line(words: string): string {
   return words.replace("\n", " ").trim().to_owned();
 }
 
-function same(a: Light, b: Light): boolean {
+function same(a: Light, b: Light): bool {
   return a.spine == b.spine && a.range == b.range;
 }
 
@@ -225,6 +225,6 @@ pub function (s: Shelf) with(v: Volume): Shelf {
   if (id == "") {
     return s;
   }
-  let rest = s.volumes.filter((old: Volume): boolean => old.id != id).take(MOST_VOLUMES - 1);
+  let rest = s.volumes.filter((old: Volume): bool => old.id != id).take(MOST_VOLUMES - 1);
   return Shelf { ...s, volumes: [Volume { ...v, id: id }].concat(rest) };
 }

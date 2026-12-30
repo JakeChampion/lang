@@ -12,7 +12,7 @@ pub function none(): Filter {
   return Filter { kind: "", limit: 0 };
 }
 
-pub function (f: Filter) excludes(kind: string, size: i64): boolean {
+pub function (f: Filter) excludes(kind: string, size: i64): bool {
   if (f.kind == "blob:limit") {
     return kind == "blob" && size as u64 >= f.limit;
   }

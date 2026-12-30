@@ -11,7 +11,7 @@ const page = [
   "## `eq`",
   "",
   "```fern",
-  "pub function (self: JsonError) eq(other: JsonError): boolean",
+  "pub function (self: JsonError) eq(other: JsonError): bool",
   "```",
   "",
   "## `enum JsonValue`",
@@ -23,15 +23,15 @@ const page = [
   "## `eq`",
   "",
   "```fern",
-  "pub function (self: JsonValue) eq(other: JsonValue): boolean",
+  "pub function (self: JsonValue) eq(other: JsonValue): bool",
   "```",
 ].join("\n");
 
 test("gives each declaration its name, heading id and signature", () => {
   assert.deepEqual(pageEntries("json", "std/json", page), [
-    { name: "eq", module: "std/json", page: "json", id: "eq", signature: "pub function (self: JsonError) eq(other: JsonError): boolean" },
+    { name: "eq", module: "std/json", page: "json", id: "eq", signature: "pub function (self: JsonError) eq(other: JsonError): bool" },
     { name: "JsonValue", module: "std/json", page: "json", id: "enum-jsonvalue", signature: "pub enum JsonValue {" },
-    { name: "eq", module: "std/json", page: "json", id: "eq-1", signature: "pub function (self: JsonValue) eq(other: JsonValue): boolean" },
+    { name: "eq", module: "std/json", page: "json", id: "eq-1", signature: "pub function (self: JsonValue) eq(other: JsonValue): bool" },
   ]);
 });
 

@@ -15,7 +15,7 @@ import (
 func zeroSlotsProgram() string {
 	var b strings.Builder
 	b.WriteString("function step(n: i64): i64 {\n  return n * 7 + 1;\n}\n\n")
-	b.WriteString("function mix(c: boolean, n: i64): i64 {\n")
+	b.WriteString("function mix(c: bool, n: i64): i64 {\n")
 	sum := []string{}
 	for i := 0; i < 16; i++ {
 		fmt.Fprintf(&b, "  let a%d: i64 = 0;\n", i)

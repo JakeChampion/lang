@@ -78,8 +78,8 @@ func testDSPOracle(t *testing.T, module string) {
 			source := `import "./dsp_core";
 import "./dsp_fip";
 ` + fixtures.String() + `
-function near(a: f64, b: f64): boolean { let d: f64 = a - b; return d >= -0.000000000001 && d <= 0.000000000001; }
-function same(a: f64[], b: f64[]): boolean { if (a.len() != b.len()) { return false; } let i: i32 = 0; while (i < a.len()) { if (!near(a[i], b[i])) { return false; } i = i + 1; } return true; }
+function near(a: f64, b: f64): bool { let d: f64 = a - b; return d >= -0.000000000001 && d <= 0.000000000001; }
+function same(a: f64[], b: f64[]): bool { if (a.len() != b.len()) { return false; } let i: i32 = 0; while (i < a.len()) { if (!near(a[i], b[i])) { return false; } i = i + 1; } return true; }
 function main(): i32 {
 ` + declarations.String() + fmt.Sprintf("match (dsp_core.new_graph(%d, %d)) { None => { return 1; }, Some(g) => { let mark: i64 = __heap_alloc_count();\n", tc.block, tc.delay) + checks.String() + fmt.Sprintf(`
 let saved: dsp_core.Graph = dsp_core.Graph { ...g };

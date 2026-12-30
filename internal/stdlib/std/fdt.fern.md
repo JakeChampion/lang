@@ -151,7 +151,7 @@ function text(b: [u8], start: i32, end: i32): Result[string, FdtError] {
   return Ok(s);
 }
 
-function fits(start: i32, len: i32, end: i32): boolean {
+function fits(start: i32, len: i32, end: i32): bool {
   return start >= 0 && len >= 0 && start <= end && len <= end - start;
 }
 
@@ -172,7 +172,7 @@ The structure block is a sequence of tokens: 1 opens a node, 2 closes it, 3 is a
 <<the walk>>=
 const MAGIC: i64 = 3490578157;
 
-struct Walk { at: i32, open: i32, nodes: Node[], done: boolean }
+struct Walk { at: i32, open: i32, nodes: Node[], done: bool }
 
 struct Limits { structure: i32, structure_end: i32, strings: i32, strings_end: i32 }
 
@@ -187,7 +187,7 @@ function header_end(total: i64, bytes: i32, version: i64): Result[i64, FdtError]
   return Ok(header);
 }
 
-function block_fits(start: i64, len: i64, total: i64, header: i64): boolean {
+function block_fits(start: i64, len: i64, total: i64, header: i64): bool {
   return start >= header && start <= total && len <= total - start;
 }
 

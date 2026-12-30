@@ -36,7 +36,7 @@ func TestSelfHostMktempRetry(t *testing.T) {
 	}
 	loop := string(source)[start : start+end+3]
 	for _, replacement := range [][2]string{
-		{makeDecl, "function retry(limit: i32, candidate: (i32) => (Attempt, boolean)): Attempt {"},
+		{makeDecl, "function retry(limit: i32, candidate: (i32) => (Attempt, bool)): Attempt {"},
 		{"while (tries < attempt_limit())", "while (tries < limit)"},
 		{"try_once(s, head + random_run(run) + tail)", "candidate(tries)"},
 	} {
@@ -97,9 +97,9 @@ func mktempRetryMode(full bool) (env, args []string) {
 }
 
 const mktempRetryChecks = `
-function check_retry(limit: i32, stop: i32, success: boolean): void {
+function check_retry(limit: i32, stop: i32, success: bool): void {
   let seen: i32 = 0;
-  function candidate(at: i32): (Attempt, boolean) {
+  function candidate(at: i32): (Attempt, bool) {
     seen = seen + 1;
     assert(at == seen);
     assert(at <= limit);

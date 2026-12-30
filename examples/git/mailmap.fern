@@ -24,7 +24,7 @@ pub function empty(): Mailmap {
   return Mailmap { entries: Map { } };
 }
 
-pub function (m: Mailmap) is_empty(): boolean {
+pub function (m: Mailmap) is_empty(): bool {
   return m.entries.len() == 0;
 }
 
@@ -40,7 +40,7 @@ function lower(s: string): string {
 // The name and the email of the part of `line` from `at`, and the place
 // after the `>`, as `parse_name_and_email` reads them: (name, email, end),
 // with an end of -1 when there is no email.
-function name_and_email(line: string, at: i32, allow_empty: boolean): (string, string, i32) {
+function name_and_email(line: string, at: i32, allow_empty: bool): (string, string, i32) {
   let left = at;
   while (left < line.len() && line[left] != b'<') {
     left += 1;
@@ -69,7 +69,7 @@ function name_and_email(line: string, at: i32, allow_empty: boolean): (string, s
 // A file is read by fgets into Git's 1024-byte buffer. A NUL ends the
 // current mapping, but later reads still contribute. In a blob a NUL ends
 // the entire input, and there is no limit on the length of a line.
-pub function add_bytes(m_in: Mailmap, bytes: u8[], file: boolean): Mailmap {
+pub function add_bytes(m_in: Mailmap, bytes: u8[], file: bool): Mailmap {
   let m = m_in;
   let start = 0;
   while (start < bytes.len()) {
@@ -111,7 +111,7 @@ pub function add_file(m: Mailmap, path: string): Mailmap {
 
 // Adds one mapping: `add_mapping` of git. With no old email, the email of
 // the line is the old one.
-function add(m: Mailmap, new_name: string, new_email_in: string, old_name: string, has_old: boolean, old_email_in: string): Mailmap {
+function add(m: Mailmap, new_name: string, new_email_in: string, old_name: string, has_old: bool, old_email_in: string): Mailmap {
   let old_email = if (has_old) { old_email_in } else { new_email_in };
   let new_email = if (has_old) { new_email_in } else { "" };
   let key = lower(old_email);

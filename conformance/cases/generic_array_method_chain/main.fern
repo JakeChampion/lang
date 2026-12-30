@@ -5,7 +5,7 @@ import "std/array";
 import "std/option";
 
 function inc(x: i32): i32 { return x + 1; }
-function pos(x: i32): boolean { return x > 0; }
+function pos(x: i32): bool { return x > 0; }
 function add(a: i32, b: i32): i32 { return a + b; }
 
 function main(): i32 {

@@ -187,7 +187,7 @@ function forward(x: i32, rounds: i32): i32 {
     return acc;
 }
 @noinline
-function bit(w: i32, i: i32): boolean { return ((w >> (i & 31)) & 1) == 1; }
+function bit(w: i32, i: i32): bool { return ((w >> (i & 31)) & 1) == 1; }
 function count_bits(w: i32, n: i32): i32 {
     let c: i32 = 0;
     for i in 0..(n + 1) { if (bit(w, i)) { c = c + 1; } }
@@ -222,8 +222,8 @@ function main(): i32 {
 `},
 	{name: "runtime_calls", src: `
 function join(a: string, b: string): string { return a + b; }
-function same(a: string, b: string): boolean { return a == b; }
-function before(a: string, b: string): boolean { return a < b; }
+function same(a: string, b: string): bool { return a == b; }
+function before(a: string, b: string): bool { return a < b; }
 function grow(xs: i32[], v: i32): i32[] { return xs.append(v); }
 function mid(s: string, lo: i32, hi: i32): i32 {
     match (s[lo:hi]) {
@@ -241,8 +241,8 @@ function main(): i32 {
 }
 `},
 	{name: "byte_sieve", src: `
-function sieve(n: i32): boolean[] {
-    let s: boolean[] = [];
+function sieve(n: i32): bool[] {
+    let s: bool[] = [];
     for i in 0..(n + 1) { s = s.append(true); }
     if (n >= 0) { s = s.with(0, false); }
     if (n >= 1) { s = s.with(1, false); }
@@ -256,7 +256,7 @@ function sieve(n: i32): boolean[] {
     }
     return s;
 }
-function count(s: boolean[]): i32 {
+function count(s: bool[]): i32 {
     let n: i32 = 0;
     for b in s { if (b) { n = n + 1; } }
     return n;
@@ -367,7 +367,7 @@ function series(n: i32): f64 {
     }
     return s;
 }
-function pick(c: boolean, a: f64, b: f64): f64 {
+function pick(c: bool, a: f64, b: f64): f64 {
     let r: f64 = 0.5;
     if (c) { r = b * a; }
     return r - 1.0;
@@ -1854,10 +1854,10 @@ func TestSelfHostSSAStrEqBranchReadsFlags(t *testing.T) {
     if (s == "abcdefghijklmnopq") { return 1; }
     return 0;
 }
-@noinline function value(a: string, b: string): boolean {
+@noinline function value(a: string, b: string): bool {
     return a == b;
 }
-@noinline function has(xs: string[], s: string): boolean {
+@noinline function has(xs: string[], s: string): bool {
     for x in xs {
         if (x == s) { return true; }
     }

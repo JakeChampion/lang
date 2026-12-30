@@ -209,7 +209,7 @@ function __content_type(b: i32): Result[ContentType, RecordError] {
   return Err(UnexpectedContentType(b));
 }
 
-function __needs_content(t: ContentType): boolean {
+function __needs_content(t: ContentType): bool {
   return t.code() == 21 || t.code() == 22;
 }
 

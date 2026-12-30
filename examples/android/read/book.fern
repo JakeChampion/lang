@@ -67,7 +67,7 @@ pub struct Reading {
   page: i32,
   anchor: page.Place,
   query: string,
-  missed: boolean,
+  missed: bool,
   seek: i32,
   from: i32,
 }
@@ -82,7 +82,7 @@ function head_of(d: xml.Document): Option[i32] {
 }
 
 // True for a `link` element of a style sheet that is not an alternative.
-function links_sheet(d: xml.Document, n: i32): boolean {
+function links_sheet(d: xml.Document, n: i32): bool {
   let rel = " " + d.attribute(n, "rel").unwrap_or("").to_lower() + " ";
   return d.has_local(n, "link") && rel.contains(" stylesheet ") && !rel.contains(" alternate ");
 }
@@ -135,7 +135,7 @@ function loaded_face(b: epub.Book, file: string, face: css.FontFace): Option[tru
   return None;
 }
 
-function has_face(fonts: page.Fonts, family: string, weight: i32, italic: boolean): boolean {
+function has_face(fonts: page.Fonts, family: string, weight: i32, italic: bool): bool {
   let name = family.trim().to_lower();
   for k in 0..fonts.families.len() {
     if (fonts.families[k] == name && fonts.weights[k] == weight && fonts.italics[k] == italic) {
@@ -156,7 +156,7 @@ function weight_of(face: css.FontFace): i32 {
 function with_faces(b: epub.Book, own fonts: page.Fonts, sheets: css.Stylesheet[], files: string[], v: View): page.Fonts {
   let media = css.screen(v.width, v.height);
   for k in 0..sheets.len() {
-    for r in sheets[k].active(media, (name: string, value: string): boolean => false) {
+    for r in sheets[k].active(media, (name: string, value: string): bool => false) {
       if let Some(face) = sheets[k].font_face(r) {
         let weight = weight_of(face);
         if (!has_face(fonts, face.family, weight, face.italic)) {
@@ -434,7 +434,7 @@ struct Part { passage: Passage, block: i32, from: i32, to: i32 }
 
 // `to` with the row `row` of `c`, whose text is `words`. A row of the
 // block of the last passage goes into that passage.
-function with_row(to: Part[], c: Chapter, row: i32, words: string, joined: boolean): Part[] {
+function with_row(to: Part[], c: Chapter, row: i32, words: string, joined: bool): Part[] {
   let at = c.pages.row(row);
   let (from, end) = c.shaped.span(c.pages, row);
   let (x, y, w, h) = (at.x as f64 / 64.0, at.y as f64 / 64.0, at.width as f64 / 64.0, at.height as f64 / 64.0);
@@ -459,15 +459,15 @@ pub function (r: Reading) passages(): Passage[] {
 
 // The characters after which a sentence can end, and the marks that
 // can follow them in the sentence.
-function is_stop(c: i32): boolean {
+function is_stop(c: i32): bool {
   return c == 0x2E || c == 0x21 || c == 0x3F || c == 0x2026;
 }
 
-function is_closer(c: i32): boolean {
+function is_closer(c: i32): bool {
   return c == 0x22 || c == 0x27 || c == 0x29 || c == 0x5D || c == 0x201D || c == 0x2019 || c == 0xBB;
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 0x20 || c == 0x0A || c == 0x09 || c == 0xA0;
 }
 
@@ -477,7 +477,7 @@ const TITLES: string[] = ["Mr", "Mrs", "Ms", "Dr", "St", "Prof", "Sr", "Jr", "vs
 // True when the full stop before the byte `at` of `text` is after a
 // title such as `Dr`, or after one capital letter. The sentence does
 // not end there.
-function after_title(text: string, at: i32): boolean {
+function after_title(text: string, at: i32): bool {
   let stop = at - 1;
   let from = word_start(text, 0, stop);
   let word = text[from:stop].unwrap_or("");
@@ -653,7 +653,7 @@ const SOFT_HYPHEN: string = "\u{00AD}";
 // `gaps` has the places of the soft hyphens of the text. `start` tells
 // that `k` is the first byte of a part, which a soft hyphen does not
 // start.
-function with_gaps(gaps: i32[], k: i32, start: boolean): i32 {
+function with_gaps(gaps: i32[], k: i32, start: bool): i32 {
   let n = 0;
   while (n < gaps.len() && (gaps[n] - 2 * n < k || start && gaps[n] - 2 * n == k)) {
     n += 1;
@@ -706,7 +706,7 @@ pub function (r: Reading) found(): Box[] {
 // The page of the chapter `c` that a search goes to, or -1. The search
 // looks at the pages after the page `after` for `forward`, and at the
 // pages before the page `after` if not. It takes the nearest page.
-function page_with(c: Chapter, query: string, after: i32, forward: boolean): i32 {
+function page_with(c: Chapter, query: string, after: i32, forward: bool): i32 {
   let found = -1;
   for h in hits_in(c.shaped.source, query, 0, c.shaped.source.blocks.len() - 1) {
     let k = c.shaped.page_at(c.pages, page.Place { block: h.block, at: h.from });
@@ -740,7 +740,7 @@ pub function (r: Reading) searched(query: string, step: i32): Reading {
 }
 
 // True while a search looks in the other documents of the book.
-pub function (r: Reading) seeks(): boolean {
+pub function (r: Reading) seeks(): bool {
   return r.seek != 0;
 }
 
@@ -786,7 +786,7 @@ pub function (r: Reading) sought(): Reading {
 @derive(cmp.Eq)
 pub struct Range { from: page.Place, to: page.Place }
 
-function earlier(a: page.Place, b: page.Place): boolean {
+function earlier(a: page.Place, b: page.Place): bool {
   return a.block < b.block || a.block == b.block && a.at < b.at;
 }
 
@@ -796,13 +796,13 @@ pub function joined(a: Range, b: Range): Range {
 }
 
 // True when the ranges `a` and `b` have a character in common.
-pub function overlap(a: Range, b: Range): boolean {
+pub function overlap(a: Range, b: Range): bool {
   return earlier(a.from, b.to) && earlier(b.from, a.to);
 }
 
 // True for a character of a word: a letter, a mark, a digit, an
 // apostrophe or a soft hyphen.
-pub function in_word(c: i32): boolean {
+pub function in_word(c: i32): bool {
   if (c >= 0x30 && c <= 0x39 || c == 0x27 || c == 0x2019 || c == 0xAD) {
     return true;
   }

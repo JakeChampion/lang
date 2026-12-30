@@ -14,7 +14,7 @@ function channel(value: u8): Channel {
   return Channel { first: value, second: value };
 }
 
-function sample(image: pixels.Image, offset: i32, component: i32, subtract_green: boolean): u8 {
+function sample(image: pixels.Image, offset: i32, component: i32, subtract_green: bool): u8 {
   let value = image.data[offset + component];
   if (subtract_green && (component == 0 || component == 2)) {
     return value - image.data[offset + 1];
@@ -26,7 +26,7 @@ function field(value: u64, width: i32): bits.Field {
   return bits.Field { value: value, width: width };
 }
 
-function literal_channels(image: pixels.Image, order: i32[], n: i32, subtract_green: boolean, cancelled: () => boolean): Result[Channel[], EncodeError] {
+function literal_channels(image: pixels.Image, order: i32[], n: i32, subtract_green: bool, cancelled: () => bool): Result[Channel[], EncodeError] {
   let l = image.layout;
   let channels: Channel[] = [];
   for k in order {
@@ -54,7 +54,7 @@ function literal_channels(image: pixels.Image, order: i32[], n: i32, subtract_gr
   return Ok(channels);
 }
 
-pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () => boolean): Result[u8[], EncodeError] {
+pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () => bool): Result[u8[], EncodeError] {
   if (cancelled()) {
     return Err(Cancelled);
   }

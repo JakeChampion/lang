@@ -44,15 +44,15 @@ pub struct Recorder {
   speed: Option[Timed],
   temperature: Option[Timed],
   distance_mm: i64,
-  moved: boolean,
+  moved: bool,
   wheel: Option[profile.Wheel],
   wheel_at: i64,
   crank: Option[profile.Crank],
   crank_at: i64,
   run: Option[u32],
   run_at: i64,
-  cycled: boolean,
-  ran: boolean,
+  cycled: bool,
+  ran: bool,
   faults: i32,
 }
 
@@ -143,7 +143,7 @@ pub function (r: Recorder) deadline(): i64 {
 }
 
 // A sensor value that came at `got` is a value of the row of the time `at`.
-function fresh(r: Recorder, got: i64, at: i64): boolean {
+function fresh(r: Recorder, got: i64, at: i64): bool {
   return got > 0 && got <= at && at - got <= r.config.stale_ms;
 }
 
@@ -176,7 +176,7 @@ function stopped(v: Option[Timed], now: i64, stale_ms: i64): Option[Timed] {
 
 // True when the count that came at `before` and the count at `now` give a
 // speed: the event time of a sensor wraps after EVENT_TIME_PERIOD_MS.
-function follows(before: i64, now: i64): boolean {
+function follows(before: i64, now: i64): bool {
   return now - before < profile.EVENT_TIME_PERIOD_MS as i64;
 }
 

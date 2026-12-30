@@ -57,7 +57,7 @@ function flush_writer(w: Writer, mode: i32): Result[void, IoError] {
   return w.fsync();
 }
 
-function report(name: string, flushed: Result[void, IoError], closed: Result[void, IoError]): boolean {
+function report(name: string, flushed: Result[void, IoError], closed: Result[void, IoError]): bool {
   let ok = true;
   if let Err(e) = flushed {
     gnu.error("error syncing " + gnu.quotea(name) + ": " + gnu.io_error_text(e));
@@ -70,7 +70,7 @@ function report(name: string, flushed: Result[void, IoError], closed: Result[voi
   return ok;
 }
 
-function sync_arg(name: string, mode: i32): boolean {
+function sync_arg(name: string, mode: i32): bool {
   match (open_reader_with(name, 2)) {
     Ok(r) => {
       return report(name, flush_reader(r, mode), r.close());

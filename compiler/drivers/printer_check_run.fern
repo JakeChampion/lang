@@ -1082,7 +1082,7 @@ function check_traits_and_impls(): test.TestOutcome {
     return test.fail("!util.contains(printer.format_module(pfQ.pmod, pfQ.ptraits, pfQ.pimpls, pfQ.pflines, [], []), \"pub trait Sortable: cmp.Ord {}\")");
   }
 
-  let srcIm = "trait Display { function (self: Self) to_string(): string; } impl Display for i32 {} impl Display for boolean { function (self: Self) to_string(): string { return \"t\"; } } function main(): i32 { return 0; }";
+  let srcIm = "trait Display { function (self: Self) to_string(): string; } impl Display for i32 {} impl Display for bool { function (self: Self) to_string(): string { return \"t\"; } } function main(): i32 { return 0; }";
   let pfIm = parser.parse_module_verbatim(lexer.tokenize(srcIm));
   if (pfIm.pimpls.len() != 2) {
     return test.fail("pfIm.pimpls.len() != 2");
@@ -1115,7 +1115,7 @@ function check_traits_and_impls(): test.TestOutcome {
   }
 
   let pfPa: parser.ParsedFmt = parser.parse_module_verbatim(lexer.tokenize(
-    "import \"core/cmp\"; struct Box[T] { item: T } impl[T: cmp.Eq] cmp.Eq for Box[T] { function (self: Self) eq(other: Self): boolean { return true; } } function main(): i32 { return 0; }",
+    "import \"core/cmp\"; struct Box[T] { item: T } impl[T: cmp.Eq] cmp.Eq for Box[T] { function (self: Self) eq(other: Self): bool { return true; } } function main(): i32 { return 0; }",
   ));
   if (pfPa.pimpls.len() != 1) {
     return test.fail("pfPa.pimpls.len() != 1");
@@ -1124,8 +1124,8 @@ function check_traits_and_impls(): test.TestOutcome {
   if (!util.contains(outPa, "impl[T: cmp.Eq] cmp.Eq for Box[T] {")) {
     return test.fail("!util.contains(outPa, \"impl[T: cmp.Eq] cmp.Eq for Box[T] {\")");
   }
-  if (!util.contains(outPa, "function (self: Self) eq(other: Self): boolean {")) {
-    return test.fail("!util.contains(outPa, \"function (self: Self) eq(other: Self): boolean {\")");
+  if (!util.contains(outPa, "function (self: Self) eq(other: Self): bool {")) {
+    return test.fail("!util.contains(outPa, \"function (self: Self) eq(other: Self): bool {\")");
   }
 
   let pfOor: parser.ParsedFmt = parser.parse_module_verbatim(lexer.tokenize(

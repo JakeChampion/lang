@@ -36,7 +36,7 @@ function edit_b(e: Edit): i32 {
   }
 }
 
-function is_keep(e: Edit): boolean {
+function is_keep(e: Edit): bool {
   match (e) {
     Keep(_, _) => {
       return true;
@@ -428,7 +428,7 @@ function test_the_diff_round_trips(): test.TestOutcome {
   return test.pass();
 }
 
-function same(x: string[], y: string[]): boolean {
+function same(x: string[], y: string[]): bool {
   if (x.len() != y.len()) {
     return false;
   }
@@ -537,7 +537,7 @@ function brute_force_lcs(a: string[], b: string[]): i32 {
   return best;
 }
 
-function is_subsequence(needle: string[], hay: string[]): boolean {
+function is_subsequence(needle: string[], hay: string[]): bool {
   let j = 0;
   for i in 0..hay.len() {
     if (j < needle.len() && needle[j] == hay[i]) {

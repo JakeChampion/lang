@@ -19,9 +19,9 @@ func TestSelfHostCheckCompositeFloatArgumentAgreesWithGo(t *testing.T) {
 		"g2([[2]], [[2.5]]);",
 		"g2([(2, 1)], [(2.5, 1)]);",
 		"g2([Box { v: 2 }], [Box { v: 2.5 }]);",
-		"let a = r2([2], [2.5]); let g: boolean = a;",
-		"let a = r2((2, 1), (2.5, 1)); let g: boolean = a;",
-		"let a = r2(Box { v: 2 }, Box { v: 2.5 }); let g: boolean = a;",
+		"let a = r2([2], [2.5]); let g: bool = a;",
+		"let a = r2((2, 1), (2.5, 1)); let g: bool = a;",
+		"let a = r2(Box { v: 2 }, Box { v: 2.5 }); let g: bool = a;",
 		// A typed argument still decides the type parameter.
 		"g2([2], [u]);",
 		"g2([2.5], [u]);",

@@ -39,11 +39,11 @@ func TestSelfHostPerceusRBTree(t *testing.T) {
 	}
 	var src strings.Builder
 	src.WriteString(`import "./rbtree";
-function walk(t: rbtree.Tree, keys: i32[], values: boolean[], at: i32, parent_red: boolean): (i32, i32) {
+function walk(t: rbtree.Tree, keys: i32[], values: bool[], at: i32, parent_red: bool): (i32, i32) {
   match (t) {
     rbtree.Leaf => { return (at, 1); },
     rbtree.Node(color, left, key, value, right) => {
-      let red: boolean = false;
+      let red: bool = false;
       match (color) { rbtree.Red => { red = true; }, rbtree.Black => {} }
       if (parent_red && red) { return (-1, -1); }
       let (pos, height) = walk(left, keys, values, at, red);
@@ -56,7 +56,7 @@ function walk(t: rbtree.Tree, keys: i32[], values: boolean[], at: i32, parent_re
     }
   }
 }
-function check(t: rbtree.Tree, keys: i32[], values: boolean[]): boolean {
+function check(t: rbtree.Tree, keys: i32[], values: bool[]): bool {
   match (t) {
     rbtree.Node(rbtree.Red(), _, _, _, _) => { return false; },
     _ => {}
@@ -67,7 +67,7 @@ function check(t: rbtree.Tree, keys: i32[], values: boolean[]): boolean {
   for v in values { if (v) { count = count + 1; } }
   return rbtree.count_true(t) == count;
 }
-function run(keys: i32[], values: boolean[], old_keys: i32[], old_values: boolean[], final_keys: i32[], final_values: boolean[]): boolean {
+function run(keys: i32[], values: bool[], old_keys: i32[], old_values: bool[], final_keys: i32[], final_values: bool[]): bool {
   let t: rbtree.Tree = rbtree.Leaf;
   let saved: rbtree.Tree = t;
   let i: i32 = 0;

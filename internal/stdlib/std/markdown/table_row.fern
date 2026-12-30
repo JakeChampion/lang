@@ -1,6 +1,6 @@
 // Shared GFM table row grammar for the block parser and HTML writer.
 
-function space(c: u8): boolean {
+function space(c: u8): bool {
   return c == b' ' || c == b'\t';
 }
 

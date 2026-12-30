@@ -53,7 +53,7 @@ pub struct Device {
   copy: (string) => void,
   // The time of a clock that does not go back, in milliseconds.
   now: () => i64,
-  night: () => boolean,
+  night: () => bool,
   load: () => string,
   save: (string) => void,
   finish: () => void,
@@ -118,7 +118,7 @@ const KEY_PAGE_DOWN: i32 = 93;
 // corner of the page at that time, and whether it moved more than `SLOP`.
 // `since` is the time at which it went down, and `held` tells that it
 // made a long touch.
-struct Finger { down: boolean, x: f32, y: f32, top: i32, corner: (i32, i32), moved: boolean, since: i64, held: boolean }
+struct Finger { down: bool, x: f32, y: f32, top: i32, corner: (i32, i32), moved: bool, since: i64, held: bool }
 
 // The parts of the screen that show above the page. `Find` is the bar
 // of a search, and `Select` is the bar of a selection of text. `Note`
@@ -156,7 +156,7 @@ pub struct App {
   // The bytes of a book that waits for a window, and whether a different
   // app sent them.
   waiting: Option[u8[]],
-  sent: boolean,
+  sent: bool,
   reader: Option[doc.Reading],
   // The places that the person left with a link, the last one at the end.
   trail: book.Mark[],
@@ -171,14 +171,14 @@ pub struct App {
   picked: Option[book.Range],
   anchor: Option[book.Range],
   // True when the device has a voice that can read.
-  speaks: boolean,
+  speaks: bool,
   // The sentence of the page that the voice reads, or -1.
   aloud: i32,
   // The language that the voice has: a BCP 47 tag, or "" for the
   // language of the device.
   tongue: string,
   // True while the voice waits for the text of the page.
-  waits: boolean,
+  waits: bool,
   // The count of the pages with no text that the voice went over in
   // sequence.
   empty: i32,
@@ -193,7 +193,7 @@ pub struct App {
   scroll: i32,
   finger: Finger,
   // The loop has a request for a frame.
-  asked: boolean,
+  asked: bool,
 }
 
 // The app with the book of `bytes`, which opens when the app has a
@@ -297,7 +297,7 @@ function changed(own a: App, change: (own doc.Reading) => doc.Reading): App {
 
 // The app with the document that `step` gives for its document, and
 // whether `step` moved the document.
-function stepped(own a: App, step: (own doc.Reading) => (doc.Reading, boolean)): (App, boolean) {
+function stepped(own a: App, step: (own doc.Reading) => (doc.Reading, bool)): (App, bool) {
   let reader = a.reader;
   let rest = App { ...a, reader: None };
   let Some(r) = reader else {
@@ -427,7 +427,7 @@ function reading(own a: App, k: i32): App {
       a.dev.say(ps[at].text);
       return ask(App { ...a, aloud: at, waits: false, empty: 0, tongue: language });
     }
-    let (next, moved) = stepped(a, (own to: doc.Reading): (doc.Reading, boolean) => to.spoken_next());
+    let (next, moved) = stepped(a, (own to: doc.Reading): (doc.Reading, bool) => to.spoken_next());
     if (!moved) {
       return ask(App { ...next, aloud: -1, waits: false, empty: 0 });
     }
@@ -490,7 +490,7 @@ function note_kept(own a: App): App {
 
 // The app at the next page for `forward`, or at the page before. A turn
 // of the page closes a selection and a note.
-function moved(own a: App, forward: boolean): App {
+function moved(own a: App, forward: bool): App {
   if (a.reader.is_none()) {
     return a;
   }
@@ -502,7 +502,7 @@ function moved(own a: App, forward: boolean): App {
 }
 
 // True for a book whose pages go from right to left.
-function (a: App) turns_left(): boolean {
+function (a: App) turns_left(): bool {
   if let Some(r) = a.reader {
     return r.turns_left();
   }
@@ -510,7 +510,7 @@ function (a: App) turns_left(): boolean {
 }
 
 // True for a page that is wider than the column.
-function (a: App) wide(): boolean {
+function (a: App) wide(): bool {
   if let Some(r) = a.reader {
     return r.wide();
   }
@@ -527,7 +527,7 @@ function (a: App) corner(): (i32, i32) {
 
 // The app with the next size of the text for `larger`, or with the size
 // before.
-function zoomed(own a: App, larger: boolean): App {
+function zoomed(own a: App, larger: bool): App {
   let at = ZOOMS.index_of(a.zoom).unwrap_or(2) + (if (larger) { 1 } else { -1 });
   if (at < 0 || at >= ZOOMS.len()) {
     return a;
@@ -638,7 +638,7 @@ function (a: App) password_buttons(w: i32): Button[] {
 }
 
 // True while the bar has a field that takes the keys of a keyboard.
-function (a: App) types(): boolean {
+function (a: App) types(): bool {
   return a.layer == Find || a.layer == Note || a.layer == Password;
 }
 
@@ -657,7 +657,7 @@ function (a: App) bar(w: i32): Button[] {
 
 // True when the bar of a selection is at the lower edge of the window.
 // It is there when the bar at the top hides a part of the selection.
-function (a: App) low_bar(): boolean {
+function (a: App) low_bar(): bool {
   let Some(r) = a.reader else {
     return false;
   };
@@ -678,7 +678,7 @@ function (a: App) bar_top(h: i32): i32 {
 }
 
 // True when the row `y` of the window is in the bar.
-function (a: App) on_bar(y: i32): boolean {
+function (a: App) on_bar(y: i32): bool {
   let (_, h) = a.dev.size(a.window);
   let top = a.bar_top(h);
   return if (top == a.top) { y < top + a.dp(BAR) } else { y >= top };
@@ -759,7 +759,7 @@ function (a: App) quiet(): i32 {
 }
 
 // True when the open page has a bookmark.
-function (a: App) marked(): boolean {
+function (a: App) marked(): bool {
   let Some(r) = a.reader else {
     return false;
   };
@@ -901,7 +901,7 @@ function (a: App) list_top(): i32 {
 // open page are bold. The highlights follow, and a highlight with a
 // note shows its note. The entries of the table of contents are last,
 // and `here` is the entry of the open page.
-function (a: App) row(r: doc.Reading, k: i32, here: i32): (string, i32, boolean) {
+function (a: App) row(r: doc.Reading, k: i32, here: i32): (string, i32, bool) {
   let n = a.marks.len();
   if (k < n) {
     return (a.marks[k].label, 1, r.holds(a.marks[k].mark));
@@ -1244,7 +1244,7 @@ function (a: App) link_under(x: i32, y: i32): string {
 }
 
 // True for a link that a different app shows.
-function is_remote(href: string): boolean {
+function is_remote(href: string): bool {
   return href.starts_with("http://") || href.starts_with("https://") || href.starts_with("mailto:");
 }
 
@@ -1256,7 +1256,7 @@ function linked(own a: App, href: string): App {
     return a;
   };
   let from = r.mark();
-  let (to, went) = stepped(a, (own d: doc.Reading): (doc.Reading, boolean) => d.followed(href));
+  let (to, went) = stepped(a, (own d: doc.Reading): (doc.Reading, bool) => d.followed(href));
   if (!went) {
     if (is_remote(href)) {
       to.dev.browse(href);
@@ -1309,7 +1309,7 @@ function bookmarked(own a: App): App {
     return a;
   };
   let marks = if (a.marked()) {
-    a.marks.filter((b: shelf.Bookmark): boolean => !r.holds(b.mark))
+    a.marks.filter((b: shelf.Bookmark): bool => !r.holds(b.mark))
   } else { shelf.added(a.marks, shelf.Bookmark { mark: r.mark(), label: r.label(a.room()) }) };
   return turned(App { ...a, marks: marks, layer: Page });
 }
@@ -1405,7 +1405,7 @@ function (a: App) relit(g: book.Range): shelf.Light[] {
   if (a.light().is_none()) {
     return a.lit(g);
   }
-  return a.lights.filter((l: shelf.Light): boolean => l.spine != spine || !book.overlap(l.range, g));
+  return a.lights.filter((l: shelf.Light): bool => l.spine != spine || !book.overlap(l.range, g));
 }
 
 // The app with the field of a note for the selection `g`, and with the
@@ -1534,7 +1534,7 @@ function tapped(own a: App, x: i32, y: i32): App {
 
 // True when the page takes the moves of a finger: no part of the screen
 // is above it, or the bar of a search is.
-function (a: App) reads(): boolean {
+function (a: App) reads(): bool {
   return a.layer == Page || a.layer == Find;
 }
 
@@ -1594,7 +1594,7 @@ function (a: App) word_at(x: f32, y: f32): Option[book.Range] {
 
 // True when a finger that stays down makes a long touch: it is on the
 // page of a book, and not on a bar.
-function (a: App) selects(): boolean {
+function (a: App) selects(): bool {
   let Some(r) = a.reader else {
     return false;
   };
@@ -1776,7 +1776,7 @@ const LOOK: i32 = 30;
 
 // True while the document has work that is not complete: the picture
 // and the text of a page, or a search.
-function (a: App) busy(): boolean {
+function (a: App) busy(): bool {
   if let Some(r) = a.reader {
     return r.busy();
   }

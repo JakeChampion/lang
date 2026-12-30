@@ -71,7 +71,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<17 function __run(i: i32, c: Conn, body: ByteStream, h: Handlers): Option[u8[]]>>
 
-<<18 function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, boolean)>>
+<<18 function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, bool)>>
 
 <<19 function __utf8_lead(v: i32): (i32, i32, i32)>>
 ```
@@ -107,7 +107,7 @@ import "core/cmp";
 
 ```fern
 <<3 pub struct Options>>=
-pub struct Options { max_message: i32, backpressure: i32, max_backpressure: i32, protocols: string[], compression: boolean }
+pub struct Options { max_message: i32, backpressure: i32, max_backpressure: i32, protocols: string[], compression: bool }
 ```
 
 ### `4 pub function options(): Options`
@@ -201,7 +201,7 @@ pub function handlers(message: (Conn, Message) => void): Handlers {
 
 ```fern
 <<11 pub struct Conn>>=
-pub struct Conn { protocol: string, path: string, window: i32, opts: Options, out: Cell[u8[]], state: Cell[i32], code: Cell[i32], reason: Cell[string], pressured: Cell[i32], writing: Cell[boolean], write: (u8[]) => i32 }
+pub struct Conn { protocol: string, path: string, window: i32, opts: Options, out: Cell[u8[]], state: Cell[i32], code: Cell[i32], reason: Cell[string], pressured: Cell[i32], writing: Cell[bool], write: (u8[]) => i32 }
 ```
 
 ### `12 pub function (c: Conn) send_text(s: string): SendResult`
@@ -230,7 +230,7 @@ pub function (c: Conn) close(code: i32, reason: string): void {
   c.out.set(c.out.get().concat(__frame(8, __close_payload(code, reason))));
 }
 
-pub function (c: Conn) is_open(): boolean {
+pub function (c: Conn) is_open(): bool {
   return c.state.get() == 0;
 }
 
@@ -315,7 +315,7 @@ function __deflate_offer(offer: string): i32 {
   return bits;
 }
 
-function __seen(names: string[], name: string): boolean {
+function __seen(names: string[], name: string): bool {
   for n in names {
     if (n == name) {
       return true;
@@ -370,7 +370,7 @@ pub function accept_key(key: string): string {
   return base64.encode(crypto.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes()));
 }
 
-pub function frame(fin: boolean, opcode: i32, payload: u8[], mask: u8[]): u8[] {
+pub function frame(fin: bool, opcode: i32, payload: u8[], mask: u8[]): u8[] {
   let b0 = opcode;
   if (fin) {
     b0 |= 128;
@@ -424,7 +424,7 @@ function __masked(payload: u8[], mask: u8[]): u8[] {
   return out;
 }
 
-function __is_websocket(req: HttpRequest): boolean {
+function __is_websocket(req: HttpRequest): bool {
   if (req.method != "GET") {
     return false;
   }
@@ -441,11 +441,11 @@ function __is_websocket(req: HttpRequest): boolean {
   return false;
 }
 
-function __version_13(req: HttpRequest): boolean {
+function __version_13(req: HttpRequest): bool {
   return req.headers.get("sec-websocket-version").unwrap_or("").trim() == "13";
 }
 
-function __key_ok(key: string): boolean {
+function __key_ok(key: string): bool {
   if (key.len() != 24) {
     return false;
   }
@@ -523,7 +523,7 @@ pub function (c: Conn) flush(): SendResult {
   return Sent;
 }
 
-function __flush(c: Conn, h: Handlers): boolean {
+function __flush(c: Conn, h: Handlers): bool {
   match (c.flush()) {
     Dropped => {
       return false;
@@ -547,9 +547,9 @@ function __flush(c: Conn, h: Handlers): boolean {
 
 ```fern
 <<16 struct __Reading>>=
-struct __Reading { opcode: i32, parts: usize, compressed: boolean, need: i32, lo: i32, hi: i32, history: u8[], peer_closed: boolean, code: i32, reason: string }
+struct __Reading { opcode: i32, parts: usize, compressed: bool, need: i32, lo: i32, hi: i32, history: u8[], peer_closed: bool, code: i32, reason: string }
 
-struct __Frame { fin: boolean, opcode: i32, rsv1: boolean, payload: u8[] }
+struct __Frame { fin: bool, opcode: i32, rsv1: bool, payload: u8[] }
 
 enum __Read { FrameRead(__Frame), BytesEnded, Violation(i32) }
 ```
@@ -600,7 +600,7 @@ function __final_reason(c: Conn, r: __Reading): string {
   return "";
 }
 
-function __step(c: Conn, h: Handlers, r: __Reading, s: ByteStream): (__Reading, ByteStream, boolean) {
+function __step(c: Conn, h: Handlers, r: __Reading, s: ByteStream): (__Reading, ByteStream, bool) {
   let read = __read_frame(s, c.opts.max_message, c.window > 0);
   s = read.1;
   match (read.0) {
@@ -620,7 +620,7 @@ function __step(c: Conn, h: Handlers, r: __Reading, s: ByteStream): (__Reading, 
   }
 }
 
-function __on_frame(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, boolean) {
+function __on_frame(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, bool) {
   if (f.opcode == 9) {
     let pong = __frame(10, f.payload);
     c.out.set(c.out.get().concat(pong));
@@ -635,7 +635,7 @@ function __on_frame(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading,
   return __on_data(c, h, r, f);
 }
 
-function __on_close(c: Conn, r: __Reading, payload: u8[]): (__Reading, boolean) {
+function __on_close(c: Conn, r: __Reading, payload: u8[]): (__Reading, bool) {
   let parsed: (i32, string, i32) = __parse_close(payload);
   if (parsed.2 != 0) {
     c.close(parsed.2, "");
@@ -673,7 +673,7 @@ function __parse_close(payload: u8[]): (i32, string, i32) {
   }
 }
 
-function __close_code_ok(code: i32): boolean {
+function __close_code_ok(code: i32): bool {
   if (code >= 3000 && code <= 4999) {
     return true;
   }
@@ -693,11 +693,11 @@ function __close_payload(code: i32, reason: string): u8[] {
 }
 ```
 
-### `18 function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, boolean)`
+### `18 function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, bool)`
 
 ```fern
-<<18 function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, boolean)>>=
-function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, boolean) {
+<<18 function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, bool)>>=
+function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, bool) {
   let opcode = __message_opcode(r, f);
   if (opcode < 0) {
     return __violated(c, r, 1002);
@@ -720,7 +720,7 @@ function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, 
   return __message_done(c, h, next, opcode);
 }
 
-function __message_done(c: Conn, h: Handlers, r: __Reading, opcode: i32): (__Reading, boolean) {
+function __message_done(c: Conn, h: Handlers, r: __Reading, opcode: i32): (__Reading, bool) {
   let data = buf_take_bytes(r.parts);
   let history = r.history;
   if (r.compressed) {
@@ -775,8 +775,8 @@ function __message_opcode(r: __Reading, f: __Frame): i32 {
   return f.opcode;
 }
 
-function __text_checked(r: __Reading, f: __Frame): (__Reading, boolean) {
-  let checked: (__Reading, boolean) = __utf8_feed(r, f.payload);
+function __text_checked(r: __Reading, f: __Frame): (__Reading, bool) {
+  let checked: (__Reading, bool) = __utf8_feed(r, f.payload);
   if (!checked.1) {
     return (r, false);
   }
@@ -795,12 +795,12 @@ function __deliver(c: Conn, h: Handlers, opcode: i32, parts: u8[]): void {
   message(c, Binary(parts));
 }
 
-function __violated(c: Conn, r: __Reading, code: i32): (__Reading, boolean) {
+function __violated(c: Conn, r: __Reading, code: i32): (__Reading, bool) {
   c.close(code, "");
   return (r, false);
 }
 
-function __utf8_feed(r: __Reading, bytes: u8[]): (__Reading, boolean) {
+function __utf8_feed(r: __Reading, bytes: u8[]): (__Reading, bool) {
   let need = r.need;
   let lo = r.lo;
   let hi = r.hi;
@@ -861,7 +861,7 @@ function __utf8_hi(v: i32, lead: i32, lowered: i32): i32 {
   return 191;
 }
 
-function __read_frame(s: ByteStream, max: i32, compressing: boolean): (__Read, ByteStream) {
+function __read_frame(s: ByteStream, max: i32, compressing: bool): (__Read, ByteStream) {
   let head: (u8[], ByteStream) = s.read_n(2);
   s = head.1;
   if (head.0.len() < 2) {
@@ -870,7 +870,7 @@ function __read_frame(s: ByteStream, max: i32, compressing: boolean): (__Read, B
   let b0 = head.0[0] as i32;
   let b1 = head.0[1] as i32;
   let opcode = b0 & 15;
-  let fin: boolean = (b0 & 128) != 0;
+  let fin: bool = (b0 & 128) != 0;
   if (!__head_ok(b0, b1, compressing)) {
     return (Violation(1002), s);
   }
@@ -893,7 +893,7 @@ function __read_frame(s: ByteStream, max: i32, compressing: boolean): (__Read, B
   return (FrameRead(__Frame { fin: fin, opcode: opcode, rsv1: (b0 & 64) != 0, payload: __masked(rest.0.slice(4, rest.0.len()), rest.0.take(4)) }), s);
 }
 
-function __head_ok(b0: i32, b1: i32, compressing: boolean): boolean {
+function __head_ok(b0: i32, b1: i32, compressing: bool): bool {
   let opcode = b0 & 15;
   if ((b0 & 48) != 0 || (b1 & 128) == 0) {
     return false;

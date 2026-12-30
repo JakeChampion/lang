@@ -98,7 +98,7 @@ function main(): i32 {
     match (h(a, -1)) { Ok(v) => {}, Err(e) => {} }
     return a.get();
 }`, 11},
-		{"conditional_registered_fires", `function cond(out: Cell[i32], reg: boolean, x: i32): Result[i32, i32] {
+		{"conditional_registered_fires", `function cond(out: Cell[i32], reg: bool, x: i32): Result[i32, i32] {
     if (reg) { errdefer out.set(7); }
     if (x < 0) { return Err(1); }
     return Ok(x);
@@ -108,7 +108,7 @@ function main(): i32 {
     match (cond(a, true, -1)) { Ok(v) => {}, Err(e) => {} }
     return a.get();
 }`, 7},
-		{"conditional_unregistered_no_fire", `function cond(out: Cell[i32], reg: boolean, x: i32): Result[i32, i32] {
+		{"conditional_unregistered_no_fire", `function cond(out: Cell[i32], reg: bool, x: i32): Result[i32, i32] {
     if (reg) { errdefer out.set(7); }
     if (x < 0) { return Err(1); }
     return Ok(x);

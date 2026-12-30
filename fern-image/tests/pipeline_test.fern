@@ -4,15 +4,15 @@ import "../packages/color/color";
 import "../packages/resize/resize";
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
-function always_cancel(): boolean {
+function always_cancel(): bool {
   return true;
 }
 
-function virtual_image(): Result[boolean, pipeline.PipelineError] {
+function virtual_image(): Result[bool, pipeline.PipelineError] {
   let limits = pipeline.default_limits();
   let pixel = color.rgba(11, 22, 33, 17);
   let graph = pipeline.solid(1000, 10000, pixels.RGBA8, pixel, limits)?;
@@ -41,7 +41,7 @@ function source_image(format: pixels.Format): Result[pixels.Image, pixels.ImageE
   return Ok(image);
 }
 
-function agrees(format: pixels.Format): boolean {
+function agrees(format: pixels.Format): bool {
   let Ok(source) = source_image(format) else {
     return false;
   };
@@ -93,7 +93,7 @@ function materialized_rows(): test.TestOutcome {
       return test.fail("graph");
     };
     let polls = cell_new(0);
-    let Ok(row) = pipeline.render_row(graph, 1, limits, (): boolean => {
+    let Ok(row) = pipeline.render_row(graph, 1, limits, (): bool => {
       polls.set(polls.get() + 1);
       return false;
     }) else {
@@ -111,7 +111,7 @@ function materialized_rows(): test.TestOutcome {
       return test.fail("vertical resize");
     };
     polls.set(0);
-    let Ok(resized) = pipeline.render_row(vertical, 3, limits, (): boolean => {
+    let Ok(resized) = pipeline.render_row(vertical, 3, limits, (): bool => {
       polls.set(polls.get() + 1);
       return false;
     }) else {
@@ -127,7 +127,7 @@ function materialized_rows(): test.TestOutcome {
     }
     for stop in 1..=5 {
       polls.set(0);
-      match (pipeline.render_row(graph, 1, limits, (): boolean => {
+      match (pipeline.render_row(graph, 1, limits, (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       })) {
@@ -141,7 +141,7 @@ function materialized_rows(): test.TestOutcome {
   return test.pass();
 }
 
-function rejected(graph: pipeline.Graph, limits: pipeline.Limits, error: pipeline.PipelineError): boolean {
+function rejected(graph: pipeline.Graph, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
   let analysis = match (pipeline.requirements(graph, limits)) { Ok(_) => false, Err(e) => e == error };
   return analysis && match (pipeline.render_row(graph, 0, limits, never_cancel)) { Ok(_) => false, Err(e) => e == error };
 }
@@ -179,7 +179,7 @@ function cancellation(): test.TestOutcome {
   graph = match (pipeline.nearest(graph, 128, 1, limits)) { Ok(v) => v, Err(_) => { return test.fail("nearest graph"); } };
   let before = match (pipeline.render_row(graph, 0, limits, always_cancel)) { Err(pipeline.Cancelled) => true, _ => false };
   let calls = cell_new(0);
-  let cancelled = (): boolean => {
+  let cancelled = (): bool => {
     calls.set(calls.get() + 1);
     return calls.get() >= 9;
   };

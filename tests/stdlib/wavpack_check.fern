@@ -2,9 +2,9 @@ import "std/audio/wavpack";
 import "std/test";
 import "aac_kernel_check" as ref;
 
-pub struct Vector { name: string, encoded: string, pcm: string, depth: i32, channels: i32, rate: i32, frames: i32, floating: boolean, mask: u32 }
+pub struct Vector { name: string, encoded: string, pcm: string, depth: i32, channels: i32, rate: i32, frames: i32, floating: bool, mask: u32 }
 
-function metadata(v: Vector, info: wavpack.Info): boolean {
+function metadata(v: Vector, info: wavpack.Info): bool {
   return info.format.bits_per_sample == v.depth && info.format.channels == v.channels
     && info.format.sample_rate == v.rate && info.total_frames == v.frames as i64
     && info.channel_mask == v.mask && info.floating == v.floating;
@@ -23,7 +23,7 @@ function integer(v: Vector, input: [u8], expected: [u8]): test.TestOutcome {
   return test.pass();
 }
 
-function float_value(actual: i32, expected: i32): boolean {
+function float_value(actual: i32, expected: i32): bool {
   let bits = expected as u32;
   if ((bits & 2139095040u32) == 2139095040u32 && (bits & 8388607u32) != 0u32) {
     return (actual as u32 & 2139095040u32) == 2139095040u32 && (actual as u32 & 8388607u32) != 0u32;

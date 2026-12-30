@@ -116,7 +116,7 @@ pub struct Seg { x1: f64, y1: f64, x2: f64, y2: f64, kind: i32, n: i32 }
 // A ball. `stuck` tells that it is on the plunger. `hold` is the seconds
 // that the saucer still holds it. `free` is the seconds in which the
 // saucer does not take it. `still` is the seconds that it did not move.
-pub struct Ball { x: f64, y: f64, vx: f64, vy: f64, stuck: boolean, hold: f64, free: f64, still: f64 }
+pub struct Ball { x: f64, y: f64, vx: f64, vy: f64, stuck: bool, hold: f64, free: f64, still: f64 }
 
 // Words that rise from a place and fade. `life` goes from 1 to 0.
 pub struct Note { x: f64, y: f64, text: string, life: f64 }
@@ -165,18 +165,18 @@ pub struct Game {
   balls: Ball[],
   left: f64,
   right: f64,
-  in_left: boolean,
-  in_right: boolean,
+  in_left: bool,
+  in_right: bool,
   charge: f64,
   score: i32,
   lives: i32,
   mult: i32,
-  lanes: boolean[],
-  targets: boolean[],
-  lit: boolean,
+  lanes: bool[],
+  targets: bool[],
+  lit: bool,
   flash: f64[],
   save: f64,
-  fresh: boolean,
+  fresh: bool,
   bonus: i32,
   notes: Note[],
   seed: i64,
@@ -390,8 +390,8 @@ function flipped(b: Ball, side: i32, up: f64, turn: f64): Ball {
   return bounced(b, q.0, q.1, sx, sy, BALL_R + FLIP_R, 0.3).0;
 }
 
-function with_flag(a: [boolean], k: i32, v: boolean): boolean[] {
-  let out: boolean[] = [];
+function with_flag(a: [bool], k: i32, v: bool): bool[] {
+  let out: bool[] = [];
   for i in 0..a.len() {
     if (i == k) {
       out = out.append(v);
@@ -414,7 +414,7 @@ function with_flash(a: [f64], k: i32): f64[] {
   return out;
 }
 
-function all(a: [boolean], from: i32, to: i32): boolean {
+function all(a: [bool], from: i32, to: i32): bool {
   for i in from..to {
     if (!a[i]) {
       return false;
@@ -453,7 +453,7 @@ function target_hit(g: Game, n: i32): Game {
 
 // Tells that the ball `b` goes through the segment `s`: a target that is
 // down, or the gate for a ball in the lane of the plunger.
-function open_to(g: Game, s: Seg, b: Ball): boolean {
+function open_to(g: Game, s: Seg, b: Ball): bool {
   return s.kind == TARGET && g.targets[s.n] || s.kind == GATE && b.x >= LANE_X;
 }
 
@@ -571,7 +571,7 @@ function fallen(b: Ball, dt: f64): Ball {
 }
 
 // How fast each flipper turns, in radians a second: negative on the way up.
-function turn_of(inp: boolean, up: f64): f64 {
+function turn_of(inp: bool, up: f64): f64 {
   if (inp && up < 1.0) {
     return -FLIP_SWING / FLIP_UP_S;
   }
@@ -581,7 +581,7 @@ function turn_of(inp: boolean, up: f64): f64 {
   return 0.0;
 }
 
-function flipper_moved(inp: boolean, up: f64, dt: f64): f64 {
+function flipper_moved(inp: bool, up: f64, dt: f64): f64 {
   if (inp) {
     return clamp(up + dt / FLIP_UP_S, 0.0, 1.0);
   }
@@ -650,7 +650,7 @@ function sub_step(g: Game, walls: [Seg], dt: f64): Game {
   return Game { ...t, balls: out };
 }
 
-function has_stuck(g: Game): boolean {
+function has_stuck(g: Game): bool {
   for b in g.balls {
     if (b.stuck) {
       return true;
@@ -732,8 +732,8 @@ function settled(g: Game): Game {
 }
 
 // The lit lanes one place to the left (`by` -1) or to the right (`by` 1).
-function turned(lanes: [boolean], by: i32): boolean[] {
-  let out: boolean[] = [];
+function turned(lanes: [bool], by: i32): bool[] {
+  let out: bool[] = [];
   for k in 0..LANES {
     out = out.append(lanes[(k - by + LANES) % LANES]);
   }
@@ -743,7 +743,7 @@ function turned(lanes: [boolean], by: i32): boolean[] {
 // The game with the fingers of the player: `left` and `right` tell that a
 // finger holds each side of the table. A side that a finger starts to hold
 // moves its flipper and turns the lit lanes to that side.
-pub function with_input(g: Game, left: boolean, right: boolean): Game {
+pub function with_input(g: Game, left: bool, right: bool): Game {
   let t = Game { ...g, in_left: left, in_right: right, sounds: 0 };
   if (g.state != PLAY) {
     return t;

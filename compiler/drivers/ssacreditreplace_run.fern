@@ -8,7 +8,7 @@ import "../ssa";
 import "../ssa_lift";
 import "../ssacreditreplace" as replace;
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }
@@ -20,7 +20,7 @@ function lift(r: irtables.LowerResult): ssa.SFunc {
   return out.func;
 }
 
-function expect(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc, ok: boolean, id: i32): void {
+function expect(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc, ok: bool, id: i32): void {
   let proof = replace.check(f, d, r, "Parent");
   if (proof.ok != ok || proof.function_name != f.name || proof.message == "") {
     print(proof.function_name + ": " + proof.message);

@@ -15,21 +15,21 @@ var blockNeverCases = []struct {
     let f = (n: i32): i32 => { return n; };
     return f(4);
 }`},
-	{"var_init_all_paths_return", `function f(c: boolean): i32 {
+	{"var_init_all_paths_return", `function f(c: bool): i32 {
     let x: i32 = { if (c) { return 1; } return 2; };
     return x + 100;
 }
 function main(): i32 {
     return f(true) * 10 + f(false);
 }`},
-	{"if_expression_arm_returns", `function pick(c: boolean): i32 {
+	{"if_expression_arm_returns", `function pick(c: bool): i32 {
     let x: i32 = if (c) { return 1; } else { 2 };
     return x + 100;
 }
 function main(): i32 {
     return pick(true) * 10 + pick(false);
 }`},
-	{"string_block_all_paths_return", `function label(c: boolean): string {
+	{"string_block_all_paths_return", `function label(c: bool): string {
     let s: string = { if (c) { return "yes"; } return "no"; };
     return s + "!";
 }

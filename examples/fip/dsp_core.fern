@@ -8,7 +8,7 @@ pub struct Graph {
   previous2: f64,
   samples: i64,
   output_count: i32,
-  refused: boolean,
+  refused: bool,
 }
 
 function zeros(count: i32): f64[] {
@@ -30,7 +30,7 @@ pub function new_graph(capacity: i32, delay_samples: i32): Option[Graph] {
   });
 }
 
-pub fip function fits(g: Graph, input: f64[], count: i32): boolean {
+pub fip function fits(g: Graph, input: f64[], count: i32): bool {
   return count >= 0 && count <= g.capacity && count <= input.len()
     && g.samples <= 9223372036854775807i64 - count as i64;
 }

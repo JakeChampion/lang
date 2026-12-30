@@ -15,7 +15,7 @@ function help_text(): string {
   return out;
 }
 
-struct Out { w: io_buffered.BufWriter, ok: boolean }
+struct Out { w: io_buffered.BufWriter, ok: bool }
 
 function put_text(s: Out, text: string): Out {
   return Out { ...s, w: gnu.put(s.w, text) };

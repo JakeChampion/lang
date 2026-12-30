@@ -14,7 +14,7 @@ import "./usage";
 // `back` are the steps from the right folder to the left folder. `same`
 // counts the files that need no copy. `whole` is false when a folder holds
 // more than the app read.
-pub struct Plan { there: store.Step[], back: store.Step[], same: i32, whole: boolean }
+pub struct Plan { there: store.Step[], back: store.Step[], same: i32, whole: bool }
 
 // The steps that copy `files` of the folder `from` to the folder `to`,
 // which has the directories `have`: each missing directory, then its files.
@@ -41,7 +41,7 @@ function steps(files: smb.Entry[], from: string, to: string, have: string[]): st
 // With `both` false, no file goes to the left folder, and the left file
 // replaces a right file of a different size or of an earlier time. With
 // `both` true, the later file replaces a file of a different size.
-pub function plan(left: usage.Tree, a: string, right: usage.Tree, b: string, both: boolean): Plan {
+pub function plan(left: usage.Tree, a: string, right: usage.Tree, b: string, both: bool): Plan {
   let found = compare.sides(left.files, right.files);
   let there = found.left;
   let back: smb.Entry[] = if (both) { found.right } else { [] };
@@ -67,7 +67,7 @@ pub function plan(left: usage.Tree, a: string, right: usage.Tree, b: string, bot
 
 // Reads the two folders and makes their plan. A right folder that is not
 // there is an empty folder that the plan makes.
-pub function read(pa: store.Place, a: string, pb: store.Place, b: string, both: boolean): Result[Plan, string] {
+pub function read(pa: store.Place, a: string, pb: store.Place, b: string, both: bool): Result[Plan, string] {
   let left = usage.tree(pa, a)?;
   let right = usage.tree(pb, b)?;
   return Ok(plan(left, a, right, b, both));

@@ -3,9 +3,9 @@ import "std/i32";
 import "std/io";
 import "std/array";
 
-struct Opts { ignore_case: boolean, invert: boolean, show_num: boolean, count_only: boolean }
+struct Opts { ignore_case: bool, invert: bool, show_num: bool, count_only: bool }
 
-function matches(line: string, pat: string, ci: boolean): boolean {
+function matches(line: string, pat: string, ci: bool): bool {
   if (ci) {
     return line.contains_ci(pat);
   }

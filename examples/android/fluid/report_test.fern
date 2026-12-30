@@ -12,7 +12,7 @@ function second(times: i32): pace.Second {
   return pace.Second { fps: 118i64, longest_ns: 18200000i64, every: 1, shown_ns: 24960000i64, period_ns: 8333333i64, done_ns: 7040000i64, times: times };
 }
 
-function facts(times: i32, touch: report.Touch, priority: boolean): report.Facts {
+function facts(times: i32, touch: report.Touch, priority: bool): report.Facts {
   return report.Facts { second: second(times), touch: touch, work: 3149000000i64, priority: priority };
 }
 

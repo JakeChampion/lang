@@ -22,7 +22,7 @@ import "std/f64";
 @derive(cmp.Eq)
 pub enum Kind { Signed, Unsigned, Float, MuLaw, ALaw }
 
-pub struct Format { sample_rate: i32, channels: i32, bits: i32, storage_bits: i32, little_endian: boolean, kind: Kind }
+pub struct Format { sample_rate: i32, channels: i32, bits: i32, storage_bits: i32, little_endian: bool, kind: Kind }
 
 pub struct Info { format: Format, frames: i32 }
 
@@ -34,7 +34,7 @@ pub struct Floats { sample_rate: i32, channels: i32, frames: i32, samples: f64[]
 
 // Validate the fields of each scalar sample representation together.
 // fern-lint: allow cyclomatic-complexity
-function valid(format: Format): boolean {
+function valid(format: Format): bool {
   if (format.sample_rate < 1 || format.sample_rate > 16777215 || format.channels < 1 || format.channels > 8) {
     return false;
   }

@@ -13,7 +13,7 @@ import "std/audio/wire";
 import "std/audio/wavpack/block";
 import "std/audio/wavpack/packet";
 
-pub struct Layout { channels: i32, mask: u32, identities: u8[], declared: boolean }
+pub struct Layout { channels: i32, mask: u32, identities: u8[], declared: bool }
 
 const RATES: i32[] = [6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000, 192000];
 

@@ -132,7 +132,7 @@ pub function cells_of(p: Piece): i32[][] {
 }
 
 // Tells that the piece `p` is in the well and on no block.
-pub function fits(well: [i32], p: Piece): boolean {
+pub function fits(well: [i32], p: Piece): bool {
   for c in cells_of(p) {
     if (c[0] < 0 || c[0] >= COLS || c[1] < 0 || c[1] >= well.len() / COLS || well[c[1] * COLS + c[0]] != EMPTY) {
       return false;
@@ -254,7 +254,7 @@ pub function rest_y(g: Game): i32 {
   return y;
 }
 
-function has(rows: [i32], y: i32): boolean {
+function has(rows: [i32], y: i32): bool {
   for r in rows {
     if (r == y) {
       return true;
@@ -263,7 +263,7 @@ function has(rows: [i32], y: i32): boolean {
   return false;
 }
 
-function full(well: [i32], y: i32): boolean {
+function full(well: [i32], y: i32): bool {
   for x in 0..COLS {
     if (well[y * COLS + x] == EMPTY) {
       return false;
@@ -273,7 +273,7 @@ function full(well: [i32], y: i32): boolean {
 }
 
 // Tells that the row `y` is in the well, has no gap and has a bomb.
-function blasts(well: [i32], y: i32): boolean {
+function blasts(well: [i32], y: i32): bool {
   if (y < 0 || y >= well.len() / COLS || !full(well, y)) {
     return false;
   }

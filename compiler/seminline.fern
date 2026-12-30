@@ -33,7 +33,7 @@ function code_blocks(g: ssa.SFunc): i32 {
   return n;
 }
 
-function only_constants(insts: ssa.SInst[]): boolean {
+function only_constants(insts: ssa.SInst[]): bool {
   for ins in insts {
     if (ins.kind_tag != ssa.CONST_INT && ins.kind_tag != ssa.CONST_BOOL) {
       return false;
@@ -80,12 +80,12 @@ function max_box_saving_caller_insts(): i32 {
   return 6000;
 }
 
-pub struct Inlined { funcs: ssasem.Func[], rewritten: boolean[], spliced: boolean[], modes: passing.Mode[][], laid: semrecords.Record[] }
+pub struct Inlined { funcs: ssasem.Func[], rewritten: bool[], spliced: bool[], modes: passing.Mode[][], laid: semrecords.Record[] }
 
-struct Rewrite { f: ssasem.Func, changed: boolean }
+struct Rewrite { f: ssasem.Func, changed: bool }
 
 // roots[i] is the function that funcs0[i] is a copy of, or i.
-pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], always: boolean[], idle: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
+pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: bool[], rewrite: bool[], unnamed: bool[], always: bool[], idle: bool[], size: bool, whole: bool, roots: i32[]): Inlined {
   let ix = util.name_index(names);
   let calls = call_counts_by_root(funcs0, ix, roots, idle);
   let sp = splice_plan(funcs0, ix, calls, inlinable, unnamed, always, size);
@@ -107,7 +107,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passin
 // The stages of inline_leaves that change only the body of a function. Each
 // signature and each record layout stays as the rest of the program has it,
 // so the result can be spliced into a function that these stages did not see.
-function body_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
+function body_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: bool[], rewrite: bool[]): ssasem.Func[] {
   let ix = util.name_index(names);
   let calls = call_counts_by_root(funcs0, ix, own_roots(funcs0.len()), none_of(funcs0.len()));
   let sp = splice_plan(funcs0, ix, calls, inlinable, inlinable, none_of(funcs0.len()), false);
@@ -135,7 +135,7 @@ function max_unrolled_insts(): i32 {
 // has its body spliced once into each of those calls. A walk of a tree then
 // meets a leaf without a call: the copy tests the child, and only a child with
 // children of its own makes the call.
-function unrolled_all(own out: Inlined, rewrite: boolean[], sp: Spliceable): Inlined {
+function unrolled_all(own out: Inlined, rewrite: bool[], sp: Spliceable): Inlined {
   if (sp.size) {
     return out;
   }
@@ -176,7 +176,7 @@ function self_calls(f: ssasem.Func, ix: util.NameIndex, self: i32): CallSite[] {
   return out;
 }
 
-function unrollable(f: ssasem.Func): boolean {
+function unrollable(f: ssasem.Func): bool {
   if (ssasem.counted(f, f.result) || count_insts(f.graph) > max_unrolled_insts() || loops(f.graph)) {
     return false;
   }
@@ -188,7 +188,7 @@ function unrollable(f: ssasem.Func): boolean {
 }
 
 // The block `id` reaches a return through jumps, and calls nothing on the way.
-function returns_without_call(g: ssa.SFunc, id: i32): boolean {
+function returns_without_call(g: ssa.SFunc, id: i32): bool {
   let pos = ssa.block_positions(g);
   let cur = id;
   for step in 0..4 {
@@ -207,7 +207,7 @@ function returns_without_call(g: ssa.SFunc, id: i32): boolean {
   return false;
 }
 
-function calls_any(b: ssa.SBlock): boolean {
+function calls_any(b: ssa.SBlock): bool {
   for ins in b.insts {
     if (ins.kind_tag == ssasem.call() || ins.kind_tag == ssasem.call_value()) {
       return true;
@@ -216,14 +216,14 @@ function calls_any(b: ssa.SBlock): boolean {
   return false;
 }
 
-function splice_plan(funcs0: ssasem.Func[], ix: util.NameIndex, calls: i32[], inlinable: boolean[], unnamed: boolean[], always: boolean[], size: boolean): Spliceable {
+function splice_plan(funcs0: ssasem.Func[], ix: util.NameIndex, calls: i32[], inlinable: bool[], unnamed: bool[], always: bool[], size: bool): Spliceable {
   let callees = callees_of_all(funcs0, ix);
   let cycle = ownership.cycles(callees);
   let deep = called_from_cycle(callees, cycle);
-  let leaves: boolean[] = [];
-  let once: boolean[] = [];
-  let shared: boolean[] = [];
-  let small: boolean[] = [];
+  let leaves: bool[] = [];
+  let once: bool[] = [];
+  let shared: bool[] = [];
+  let small: bool[] = [];
   for i in 0..funcs0.len() {
     let f = funcs0[i];
     let is_leaf = leaf_spliceable(f, inlinable[i], size);
@@ -270,16 +270,16 @@ function dump_func(f: ssasem.Func): void {
   }
 }
 
-function leaf_spliceable(f: ssasem.Func, inlinable: boolean, size: boolean): boolean {
+function leaf_spliceable(f: ssasem.Func, inlinable: bool, size: bool): bool {
   return !size && inlinable && (leaf(f) || updater(f));
 }
 
-function once_spliceable(f: ssasem.Func, calls: i32, limit: i32): boolean {
+function once_spliceable(f: ssasem.Func, calls: i32, limit: i32): bool {
   return calls == 1 && !lends_view(f) && spliceable(f, limit);
 }
 
 // True for each function that a function on a cycle of the call graph calls.
-function called_from_cycle(callees: i32[][], cycle: i32[]): boolean[] {
+function called_from_cycle(callees: i32[][], cycle: i32[]): bool[] {
   let out = __alloc_bool(callees.len());
   for j in 0..callees.len() {
     if (cycle[j] >= 0) {
@@ -292,12 +292,12 @@ function called_from_cycle(callees: i32[][], cycle: i32[]): boolean[] {
 }
 
 // An @inline function uses the same view restrictions as a function with one call.
-function forced_spliceable(f: ssasem.Func, cycle: i32): boolean {
+function forced_spliceable(f: ssasem.Func, cycle: i32): bool {
   return cycle < 0 && !lends_view(f) && spliceable(f, max_once_insts());
 }
 
 // A body that splicing makes forced_spliceable joins the once set.
-function grown_forced(sofar: Inlined, sp: Spliceable, own once: boolean[]): boolean[] {
+function grown_forced(sofar: Inlined, sp: Spliceable, own once: bool[]): bool[] {
   for i in 0..sofar.funcs.len() {
     if (!once[i] && sp.always[i] && sp.inlinable[i] && !sp.leaves[i] && forced_spliceable(sofar.funcs[i], sp.cycle[i])) {
       once = once.with(i, true);
@@ -311,7 +311,7 @@ function grown_forced(sofar: Inlined, sp: Spliceable, own once: boolean[]): bool
 // call that made the value can return it in words (sempair). It joins only
 // once no callee of its own is still to be spliced into it. A copy made
 // sooner can keep those calls whole in its callers.
-function grown_unpackers(sofar: Inlined, sp: Spliceable, ctors: boolean[], unpacks: boolean[], own once: boolean[]): boolean[] {
+function grown_unpackers(sofar: Inlined, sp: Spliceable, ctors: bool[], unpacks: bool[], own once: bool[]): bool[] {
   if (sp.size) {
     return once;
   }
@@ -326,7 +326,7 @@ function grown_unpackers(sofar: Inlined, sp: Spliceable, ctors: boolean[], unpac
 
 // `constructor_body` for each candidate that `fresh` marks. A function that
 // did not change keeps its earlier answer.
-function constructor_bodies(funcs: ssasem.Func[], sp: Spliceable, fresh: boolean[], own was: boolean[]): boolean[] {
+function constructor_bodies(funcs: ssasem.Func[], sp: Spliceable, fresh: bool[], own was: bool[]): bool[] {
   for i in 0..funcs.len() {
     if (fresh[i] && sp.inlinable[i] && !sp.leaves[i]) {
       was = was.with(i, constructor_body(funcs[i]));
@@ -337,7 +337,7 @@ function constructor_bodies(funcs: ssasem.Func[], sp: Spliceable, fresh: boolean
 
 // `unpacker` for each candidate that `fresh` marks. A function that did not
 // change keeps its earlier answer.
-function unpackers_of(sofar: Inlined, sp: Spliceable, fresh: boolean[], own was: boolean[]): boolean[] {
+function unpackers_of(sofar: Inlined, sp: Spliceable, fresh: bool[], own was: bool[]): bool[] {
   if (sp.size) {
     return was;
   }
@@ -353,9 +353,9 @@ function unpackers_of(sofar: Inlined, sp: Spliceable, fresh: boolean[], own was:
 // runs after the other splices, so that its copies do not use the caller
 // budget a larger body needs. A body joins once no callee of its own is still
 // to be spliced into it.
-struct Tiny { tiny: boolean[], words: Words }
+struct Tiny { tiny: bool[], words: Words }
 
-function grown_tiny(sofar: Inlined, sp: Spliceable, own tiny: boolean[], own w: Words): Tiny {
+function grown_tiny(sofar: Inlined, sp: Spliceable, own tiny: bool[], own w: Words): Tiny {
   if (sp.size) {
     return Tiny { tiny: tiny, words: w };
   }
@@ -376,7 +376,7 @@ struct ResourceOwners { names: util.NameIndex, types: util.NameIndex }
 
 struct OwnerShape { key: string, fields: typeinfo.Type[] }
 
-function owns_resource(t: typeinfo.Type, owners: ResourceOwners): boolean {
+function owns_resource(t: typeinfo.Type, owners: ResourceOwners): bool {
   if (owners.names.names.len() == 0) {
     return false;
   }
@@ -527,7 +527,7 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
 // only while the memory's owner lives. A call keeps its arguments alive until
 // it returns, but in a spliced body the caller can release the owner after
 // its last read, before a call that uses the word.
-function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners): u8[] {
+function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners): u8[] {
   if (!may_have_word_seed(f, funcs, ix, words, owners)) {
     return [];
   }
@@ -578,7 +578,7 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
   return read;
 }
 
-function may_have_word_seed(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners): boolean {
+function may_have_word_seed(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners): bool {
   let bodies: i32[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -596,16 +596,16 @@ function may_have_word_seed(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameI
   return false;
 }
 
-function numeric_load(ins: ssa.SInst, f: ssasem.Func): boolean {
+function numeric_load(ins: ssa.SInst, f: ssasem.Func): bool {
   return ins.kind_tag == ssasem.call() && (ins.str == "__load_u16" || ins.str == "__load_i32" || ins.str == "__load_i64") && !util.has_str(f.shadows, ins.str)
     && ins.args.len() > 0 && !ssasem.is_usize(f.values[ins.result]);
 }
 
-function marked_address(managed: u8[], value: i32): boolean {
+function marked_address(managed: u8[], value: i32): bool {
   return value >= 0 && value < managed.len() && managed[value] != 0u8;
 }
 
-function numeric_store(ins: ssa.SInst, f: ssasem.Func): boolean {
+function numeric_store(ins: ssa.SInst, f: ssasem.Func): bool {
   return ins.kind_tag == ssasem.call() && (ins.str == "__store_i32" || ins.str == "__store_i64") && !util.has_str(f.shadows, ins.str)
     && ins.args.len() == 2;
 }
@@ -629,7 +629,7 @@ function managed_addresses(f: ssasem.Func): u8[] {
   return managed;
 }
 
-function makes_managed_address(ins: ssa.SInst, f: ssasem.Func, managed: u8[]): boolean {
+function makes_managed_address(ins: ssa.SInst, f: ssasem.Func, managed: u8[]): bool {
   if (ins.kind_tag == ssasem.call() && (ins.str == "__raw_arr_ptr" || ins.str == "__raw_data")) {
     return !util.has_str(f.shadows, ins.str) && ins.args.len() > 0 && !can_hold_word(f.values[ins.args[0]]);
   }
@@ -651,7 +651,7 @@ function makes_managed_address(ins: ssa.SInst, f: ssasem.Func, managed: u8[]): b
 }
 
 // A byte or boolean cannot hold a handle on any supported target.
-function can_hold_word(t: typeinfo.Type): boolean {
+function can_hold_word(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == typeinfo.width_ptr() || i.width >= 32;
   }
@@ -669,7 +669,7 @@ function can_hold_word(t: typeinfo.Type): boolean {
 
 // Follow return values through known callees before the splice rounds.
 // A function is examined again only when one of its callees starts to return a word.
-function returned_words(funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners): boolean[] {
+function returned_words(funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners): bool[] {
   let callees = all_word_callees(funcs, ix);
   return returned_words_since(funcs, ix, owners, none_of(funcs.len()), all_of(funcs.len()), word_callers(callees), callees);
 }
@@ -678,7 +678,7 @@ function returned_words(funcs: ssasem.Func[], ix: util.NameIndex, owners: Resour
 // through its callees. The others are found again one strongly connected
 // component at a time, callees first. A component is found again only when
 // it holds a stale function or calls a component whose answer changed.
-function returned_words_since(funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners, prev: boolean[], stale: boolean[], callers: i32[][], callees: i32[][]): boolean[] {
+function returned_words_since(funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners, prev: bool[], stale: bool[], callers: i32[][], callees: i32[][]): bool[] {
   let inside = none_of(funcs.len());
   let region: i32[] = [];
   for i in 0..funcs.len() {
@@ -709,7 +709,7 @@ function returned_words_since(funcs: ssasem.Func[], ix: util.NameIndex, owners: 
   for k in 0..sccs.members.len() {
     if (dirty[k]) {
       let members = sccs.members[k];
-      let before: boolean[] = [];
+      let before: bool[] = [];
       for m in members {
         before = before.append(words[m]);
         words = words.with(m, false);
@@ -741,7 +741,7 @@ function returned_words_since(funcs: ssasem.Func[], ix: util.NameIndex, owners: 
 // each component. A component comes after every component that it reaches.
 struct Sccs { comp: i32[], members: i32[][] }
 
-function region_sccs(region: i32[], inside: boolean[], callees: i32[][], n: i32): Sccs {
+function region_sccs(region: i32[], inside: bool[], callees: i32[][], n: i32): Sccs {
   let index = util.minus_ones(n);
   let low = __alloc_i32(n);
   let on_stack = none_of(n);
@@ -808,7 +808,7 @@ function region_sccs(region: i32[], inside: boolean[], callees: i32[][], n: i32)
   return Sccs { comp: comp, members: members };
 }
 
-function returns_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners): boolean {
+function returns_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners): bool {
   let read = read_word_values(f, funcs, ix, words, owners);
   if (read.len() == 0) {
     return false;
@@ -829,7 +829,7 @@ function returns_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, 
 // The returned words of each function, and the functions changed since they
 // were found. callees and callers hold the call edges once linked is set; a
 // changed function's edges are found again with its answer.
-struct Words { found: boolean[], stale: boolean[], any_stale: boolean, linked: boolean, callees: i32[][], callers: i32[][] }
+struct Words { found: bool[], stale: bool[], any_stale: bool, linked: bool, callees: i32[][], callers: i32[][] }
 
 function unknown_words(n: i32): Words {
   return Words { found: none_of(n), stale: all_of(n), any_stale: n > 0, linked: false, callees: [], callers: [] };
@@ -924,7 +924,7 @@ function word_callers(callees: i32[][]): i32[][] {
   return out;
 }
 
-function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners): boolean {
+function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners): bool {
   let read = read_word_values(f, funcs, ix, words, owners);
   if (read.len() == 0) {
     return false;
@@ -954,7 +954,7 @@ function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.Nam
 }
 
 // `bodies` is `closure_bodies(f, ix)` when `ins` is a call of a value.
-function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners, bodies: i32[]): boolean {
+function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners, bodies: i32[]): bool {
   let k = ins.kind_tag;
   if (k == ssasem.call() && ssabytes.raw_word_read(ins.str)) {
     return true;
@@ -988,7 +988,7 @@ function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], ix: u
 }
 
 // These kernels return counts, indices, or hashes, not borrowed addresses.
-function copied_scalar_result(name: string): boolean {
+function copied_scalar_result(name: string): bool {
   return ssabytes.word_bytes(name) > 0 || name == ssabytes.swap_name(4) || name == ssabytes.swap_name(8)
     || name == "__sum_bytes" || name == "__crc32_cksum" || name == "__crc32_cksum_array"
     || name == "__crc32_ieee_array" || name == "__ascii_run" || name == "__scan_set" || name == "__scan_masks" || name == "__scan_masks_bytes"
@@ -1000,7 +1000,7 @@ function copied_scalar_result(name: string): boolean {
     || name == "__rmemchr" || name == "__mismatch";
 }
 
-function reads_any(args: i32[], read: u8[]): boolean {
+function reads_any(args: i32[], read: u8[]): bool {
   for a in args {
     if (a >= 0 && (read[a] & 2u8) != 0u8) {
       return true;
@@ -1009,7 +1009,7 @@ function reads_any(args: i32[], read: u8[]): boolean {
   return false;
 }
 
-function calls_spliceable(f: ssasem.Func, sp: Spliceable, ctors: boolean[], once: boolean[], self: i32): boolean {
+function calls_spliceable(f: ssasem.Func, sp: Spliceable, ctors: bool[], once: bool[], self: i32): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       let j = called(ins, sp.ix);
@@ -1021,7 +1021,7 @@ function calls_spliceable(f: ssasem.Func, sp: Spliceable, ctors: boolean[], once
   return false;
 }
 
-function unpacker(f: ssasem.Func): boolean {
+function unpacker(f: ssasem.Func): bool {
   if (lends_view(f) || !spliceable(f, max_leaf_insts()) || loops(f.graph)) {
     return false;
   }
@@ -1036,7 +1036,7 @@ function unpacker(f: ssasem.Func): boolean {
 // Whether the blocks hold a cycle, such as the loop tail recursion modulo
 // cons leaves. Blocks are not stored in control-flow order, so this walks the
 // successors depth first and looks for an edge back to a block on the path.
-function loops(g: ssa.SFunc): boolean {
+function loops(g: ssa.SFunc): bool {
   let at = ssa.block_positions(g);
   let state = __alloc_i32(g.blocks.len());
   let path = __alloc_i32(g.blocks.len());
@@ -1068,7 +1068,7 @@ function loops(g: ssa.SFunc): boolean {
 
 // Whether every use of v, and of each phi or copy of it, tests its variant or
 // reads a part of it.
-function only_taken_apart(g: ssa.SFunc, v: i32): boolean {
+function only_taken_apart(g: ssa.SFunc, v: i32): bool {
   if (v < 0 || v >= g.nvals) {
     return false;
   }
@@ -1102,7 +1102,7 @@ function only_taken_apart(g: ssa.SFunc, v: i32): boolean {
 }
 
 // only_taken_apart for each value of g, from one read of the function.
-function taken_apart_values(g: ssa.SFunc): boolean[] {
+function taken_apart_values(g: ssa.SFunc): bool[] {
   let kept = __alloc_bool(g.nvals);
   let read = __alloc_bool(g.nvals);
   for b in g.blocks {
@@ -1158,14 +1158,14 @@ function taken_apart_values(g: ssa.SFunc): boolean[] {
   return apart;
 }
 
-function with_mark(own flags: boolean[], v: i32): boolean[] {
+function with_mark(own flags: bool[], v: i32): bool[] {
   if (v < 0 || v >= flags.len()) {
     return flags;
   }
   return flags.with(v, true);
 }
 
-function holds_any(held: boolean[], args: i32[]): boolean {
+function holds_any(held: bool[], args: i32[]): bool {
   for a in args {
     if (marked(held, a)) {
       return true;
@@ -1174,23 +1174,23 @@ function holds_any(held: boolean[], args: i32[]): boolean {
   return false;
 }
 
-function shared_spliceable(f: ssasem.Func, calls: i32, cycle: i32): boolean {
+function shared_spliceable(f: ssasem.Func, calls: i32, cycle: i32): bool {
   return calls > 1 && calls <= max_shared_callers() && !lends_view(f) && spliceable(f, max_reuse_shared_insts()) && returns_boxes(f)
     && cycle < 0;
 }
 
-function shared_body(f: ssasem.Func, calls: i32, cycle: i32, unnamed: boolean): boolean {
+function shared_body(f: ssasem.Func, calls: i32, cycle: i32, unnamed: bool): bool {
   return cycle < 0 && record_leaf(f) || unnamed && (shared_spliceable(f, calls, cycle) || small_branch(f, calls, cycle));
 }
 
 // A small body with no loop that two callers share is spliced into both. It
 // returns a scalar, so a call to it saves no box and is spliced whatever its
 // caller does with the result.
-function small_branch(f: ssasem.Func, calls: i32, cycle: i32): boolean {
+function small_branch(f: ssasem.Func, calls: i32, cycle: i32): bool {
   return calls > 1 && calls <= max_shared_callers() && cycle < 0 && !lends_view(f) && small_branch_body(f);
 }
 
-function small_branch_body(f: ssasem.Func): boolean {
+function small_branch_body(f: ssasem.Func): bool {
   return ssasem.is_scalar(f.result) && spliceable(f, max_shared_insts()) && !loops(f.graph);
 }
 
@@ -1198,7 +1198,7 @@ function small_branch_body(f: ssasem.Func): boolean {
 // branch's limit, so that the branch can still be spliced into its callers.
 // A host that returns a box is spliced so that its callers take the box
 // apart, and a callee kept out of it stops that.
-function kept_out(funcs: ssasem.Func[], callees: i32[][], calls: i32[], shared: boolean[], own once: boolean[]): boolean[] {
+function kept_out(funcs: ssasem.Func[], callees: i32[][], calls: i32[], shared: bool[], own once: bool[]): bool[] {
   for h in 0..funcs.len() {
     if (!shared[h] || !small_branch_body(funcs[h])) {
       continue;
@@ -1213,15 +1213,15 @@ function kept_out(funcs: ssasem.Func[], callees: i32[][], calls: i32[], shared: 
   return once;
 }
 
-function small_shared_body(f: ssasem.Func): boolean {
+function small_shared_body(f: ssasem.Func): bool {
   return count_insts(f.graph) <= max_shared_insts() || record_leaf(f);
 }
 
-function record_leaf(f: ssasem.Func): boolean {
+function record_leaf(f: ssasem.Func): bool {
   return scalar_record(f, f.result) && leaf_body_limit(f, -1, max_once_insts());
 }
 
-function scalar_record(f: ssasem.Func, t: typeinfo.Type): boolean {
+function scalar_record(f: ssasem.Func, t: typeinfo.Type): bool {
   let at = semrecords.find(f.records, t);
   if (at < 0 || ssasem.has_finalizer(f, t)) {
     return false;
@@ -1234,7 +1234,7 @@ function scalar_record(f: ssasem.Func, t: typeinfo.Type): boolean {
   return true;
 }
 
-function returns_boxes(f: ssasem.Func): boolean {
+function returns_boxes(f: ssasem.Func): bool {
   let defs = defs_of(f.graph);
   let boxed = false;
   for b in f.graph.blocks {
@@ -1249,7 +1249,7 @@ function returns_boxes(f: ssasem.Func): boolean {
   return boxed;
 }
 
-struct Returned { ok: boolean, boxed: boolean }
+struct Returned { ok: bool, boxed: bool }
 
 function returned(defs: Defs, v: i32, depth: i32): Returned {
   let d = def_inst(defs, ssa.copy_root(defs.insts, v));
@@ -1267,12 +1267,12 @@ function returned(defs: Defs, v: i32, depth: i32): Returned {
   if (!construction_kind(d.kind_tag)) {
     return Returned { ok: false, boxed: false };
   }
-  let boxed: boolean = d.kind_tag == ssasem.record_new() || d.kind_tag == ssasem.tuple_new() && d.args.len() != 2
+  let boxed: bool = d.kind_tag == ssasem.record_new() || d.kind_tag == ssasem.tuple_new() && d.args.len() != 2
     || d.kind_tag == ssasem.variant_new() && d.args.len() > 0 || holds_construction(defs, d);
   return Returned { ok: true, boxed: boxed };
 }
 
-function holds_construction(defs: Defs, d: ssa.SInst): boolean {
+function holds_construction(defs: Defs, d: ssa.SInst): bool {
   for a in d.args {
     if (construction_kind(def_inst(defs, ssa.copy_root(defs.insts, a)).kind_tag)) {
       return true;
@@ -1281,21 +1281,21 @@ function holds_construction(defs: Defs, d: ssa.SInst): boolean {
   return false;
 }
 
-function spliced_away(sp: Spliceable, ctors: boolean[], calls: i32[], left: i32[]): boolean[] {
-  let out: boolean[] = [];
+function spliced_away(sp: Spliceable, ctors: bool[], calls: i32[], left: i32[]): bool[] {
+  let out: bool[] = [];
   for i in 0..calls.len() {
     out = out.append((sp.leaves[i] || sp.once[i] || ctors[i]) && calls[i] > 0 && left[i] == 0);
   }
   return out;
 }
 
-struct Spliceable { ix: util.NameIndex, owners: ResourceOwners, leaves: boolean[], once: boolean[], shared: boolean[], small: boolean[], inlinable: boolean[], calls: i32[], unnamed: boolean[], always: boolean[], cycle: i32[], size: boolean }
+struct Spliceable { ix: util.NameIndex, owners: ResourceOwners, leaves: bool[], once: bool[], shared: bool[], small: bool[], inlinable: bool[], calls: i32[], unnamed: bool[], always: bool[], cycle: i32[], size: bool }
 
 struct Rounds { out: Inlined, sp: Spliceable }
 
-function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: passing.Mode[][], sp: Spliceable): Rounds {
+function splice_rounds(funcs0: ssasem.Func[], rewrite: bool[], modes: passing.Mode[][], sp: Spliceable): Rounds {
   let out = Inlined { funcs: funcs0, rewritten: [], spliced: [], modes: [], laid: [] };
-  let alone: boolean[] = [];
+  let alone: bool[] = [];
   for i in 0..funcs0.len() {
     out = Inlined { ...out, rewritten: out.rewritten.append(false) };
     alone = alone.append(sp.once[i] && !sp.shared[i]);
@@ -1326,7 +1326,7 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: passing
     let ctors = constructor_leaves(out.funcs, s, bodies);
     s = Spliceable { ...s, once: kept_out(out.funcs, callees, s.calls, s.shared, s.once) };
     once = kept_out(out.funcs, callees, s.calls, s.shared, grown_unpackers(out, s, ctors, unpacks, grown_forced(out, s, once)));
-    let ready: boolean[] = [];
+    let ready: bool[] = [];
     let j = 0;
     while (j < out.funcs.len()) {
       ready = ready.append(s.leaves[j] || ctors[j] || once[j] && !awaits(out.funcs[j], s.ix, once, settled, s.shared, s.small, j));
@@ -1384,7 +1384,7 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: passing
 
 // `fresh` marks the functions that changed after the last call. A function
 // that did not change gives the same answer.
-function grown_leaves(sofar: Inlined, sp: Spliceable, fresh: boolean[]): Spliceable {
+function grown_leaves(sofar: Inlined, sp: Spliceable, fresh: bool[]): Spliceable {
   if (sp.size) {
     return sp;
   }
@@ -1414,7 +1414,7 @@ function grown_shared(sofar: Inlined, sp: Spliceable): Spliceable {
   return Spliceable { ...sp, shared: shared, once: once, small: small };
 }
 
-struct Round { out: Inlined, changed: boolean, touched: boolean[], sizes: i32[], callees: i32[][], words: Words, tries: Tries }
+struct Round { out: Inlined, changed: bool, touched: bool[], sizes: i32[], callees: i32[][], words: Words, tries: Tries }
 
 // A splice attempt reads the caller, each callee with its flags, and the
 // words of each callee's callees. stamp[i] is the event at which any of these
@@ -1426,7 +1426,7 @@ function no_tries(n: i32): Tries {
   return Tries { stamp: __alloc_i32(n), tried: util.minus_ones(n), event: 1, flags: __alloc_u8(n) };
 }
 
-function packed_flags(at: i32, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], words: boolean[]): u8 {
+function packed_flags(at: i32, ready: bool[], ctors: bool[], shared: bool[], small: bool[], words: bool[]): u8 {
   let out = 32u8;
   if (ready[at]) {
     out |= 1u8;
@@ -1446,7 +1446,7 @@ function packed_flags(at: i32, ready: boolean[], ctors: boolean[], shared: boole
   return out;
 }
 
-function flags_marked(own t: Tries, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], words: boolean[]): Tries {
+function flags_marked(own t: Tries, ready: bool[], ctors: bool[], shared: bool[], small: bool[], words: bool[]): Tries {
   let stamp = t.stamp;
   let flags = t.flags;
   for at in 0..flags.len() {
@@ -1460,7 +1460,7 @@ function flags_marked(own t: Tries, ready: boolean[], ctors: boolean[], shared: 
 }
 
 // The last attempt on i changed nothing, and nothing that it read has changed.
-function tried_already(t: Tries, i: i32, callees: i32[], words: Words): boolean {
+function tried_already(t: Tries, i: i32, callees: i32[], words: Words): bool {
   let since = t.tried[i];
   if (since < 0 || words.callees.len() != t.stamp.len()) {
     return false;
@@ -1478,14 +1478,14 @@ function tried_already(t: Tries, i: i32, callees: i32[], words: Words): boolean 
   return true;
 }
 
-function tried_at(own t: Tries, i: i32, changed: boolean): Tries {
+function tried_at(own t: Tries, i: i32, changed: bool): Tries {
   if (changed) {
     return Tries { ...t, stamp: t.stamp.with(i, t.event), tried: t.tried.with(i, -1), event: t.event + 1 };
   }
   return Tries { ...t, tried: t.tried.with(i, t.event), event: t.event + 1 };
 }
 
-function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own callees: i32[][], rewrite: boolean[], modes: passing.Mode[][], ix: util.NameIndex, owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], own w: Words, own t0: Tries): Round {
+function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own callees: i32[][], rewrite: bool[], modes: passing.Mode[][], ix: util.NameIndex, owners: ResourceOwners, ready: bool[], ctors: bool[], shared: bool[], small: bool[], own w: Words, own t0: Tries): Round {
   let funcs = prev.funcs;
   let state = current_words(w, funcs, ix, owners);
   let words = state.found;
@@ -1519,7 +1519,7 @@ function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own calle
 
 struct Scalars { out: Inlined, modes: passing.Mode[][] }
 
-function scalar_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], modes: passing.Mode[][]): Scalars {
+function scalar_all(prev: Inlined, names: string[], rewrite: bool[], unnamed: bool[], modes: passing.Mode[][]): Scalars {
   let s = sempair.scalar_params(prev.funcs, names, rewrite, unnamed, modes);
   let funcs = s.funcs;
   let rewritten = prev.rewritten;
@@ -1532,7 +1532,7 @@ function scalar_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed:
   return Scalars { out: Inlined { ...prev, funcs: funcs, rewritten: rewritten }, modes: s.modes };
 }
 
-function fields_all(prev: Inlined, names: string[], rewrite: boolean[]): Inlined {
+function fields_all(prev: Inlined, names: string[], rewrite: bool[]): Inlined {
   let l = sempair.laid_fields(prev.funcs, names, rewrite);
   let funcs = l.funcs;
   let rewritten = prev.rewritten;
@@ -1549,7 +1549,7 @@ function split_result_fields(f: ssasem.Func, modes: passing.Mode[]): ssasem.Func
   return split_constructions(f, modes).f;
 }
 
-function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean, modes: passing.Mode[][]): Inlined {
+function paired_all(prev: Inlined, names: string[], rewrite: bool[], unnamed: bool[], whole: bool, modes: passing.Mode[][]): Inlined {
   let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed, whole, modes, split_result_fields);
   let funcs = p.funcs;
   let rewritten = prev.rewritten;
@@ -1564,7 +1564,7 @@ function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed:
   return Inlined { ...prev, funcs: funcs, rewritten: rewritten };
 }
 
-function split_all(prev: Inlined, rewrite: boolean[], modes: passing.Mode[][]): Inlined {
+function split_all(prev: Inlined, rewrite: bool[], modes: passing.Mode[][]): Inlined {
   let funcs = prev.funcs;
   let rewritten = prev.rewritten;
   let i = 0;
@@ -1581,7 +1581,7 @@ function split_all(prev: Inlined, rewrite: boolean[], modes: passing.Mode[][]): 
 
 // A parameter that holds a view keeps the function out of splicing. A `str`
 // or a `[T]` is a view itself, not a value that holds one.
-function lends_view(f: ssasem.Func): boolean {
+function lends_view(f: ssasem.Func): bool {
   for p in f.params {
     if (ssasem.holds_view(f, p) && !ssasem.is_view(p) && !typeinfo.is_array_view(p)) {
       return true;
@@ -1595,7 +1595,7 @@ function lends_view(f: ssasem.Func): boolean {
 // from the caller's own view, which the plan cannot retain. A loop that
 // rebinds a `[T]` can be spliced: the caller's view stays valid, and each
 // view that the loop makes is released.
-function loops_view(f: ssasem.Func): boolean {
+function loops_view(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssa.PHI && ssasem.is_view(f.values[ins.result])) {
@@ -1607,7 +1607,7 @@ function loops_view(f: ssasem.Func): boolean {
 }
 
 // The calls of each function, without the calls that an idle function makes.
-function call_counts(funcs: ssasem.Func[], ix: util.NameIndex, idle: boolean[]): i32[] {
+function call_counts(funcs: ssasem.Func[], ix: util.NameIndex, idle: bool[]): i32[] {
   let out = __alloc_i32(funcs.len());
   for i in 0..funcs.len() {
     if (idle[i]) {
@@ -1629,7 +1629,7 @@ function call_counts(funcs: ssasem.Func[], ix: util.NameIndex, idle: boolean[]):
 // callee specialised to a closure). A call that a copy and its root both make
 // counts once, and a copy counts its root's callers too. So a clone is
 // spliced only where its root would be, and its callees as before.
-function call_counts_by_root(funcs: ssasem.Func[], ix: util.NameIndex, roots: i32[], idle: boolean[]): i32[] {
+function call_counts_by_root(funcs: ssasem.Func[], ix: util.NameIndex, roots: i32[], idle: bool[]): i32[] {
   let counts = call_counts(funcs, ix, idle);
   for k in 0..funcs.len() {
     let r = roots[k];
@@ -1698,11 +1698,11 @@ function called(ins: ssa.SInst, ix: util.NameIndex): i32 {
   return ix.find(ins.str);
 }
 
-struct Kept { settled: boolean[], grew: boolean }
+struct Kept { settled: bool[], grew: bool }
 
 // A once callee that two rounds found ready, and that a body still calls,
 // keeps its call. settled marks each such callee.
-function kept_callees(once: boolean[], ready: boolean[], was: boolean[], callees: i32[][], own settled: boolean[]): Kept {
+function kept_callees(once: bool[], ready: bool[], was: bool[], callees: i32[][], own settled: bool[]): Kept {
   let grew = false;
   for row in callees {
     for c in row {
@@ -1717,8 +1717,8 @@ function kept_callees(once: boolean[], ready: boolean[], was: boolean[], callees
 
 // f has a call that a later round can splice. A settled callee keeps its
 // call, so f does not wait for it.
-function awaits(f: ssasem.Func, ix: util.NameIndex, once: boolean[], settled: boolean[], shared: boolean[], small: boolean[], self: i32): boolean {
-  let whole: boolean[] = [];
+function awaits(f: ssasem.Func, ix: util.NameIndex, once: bool[], settled: bool[], shared: bool[], small: bool[], self: i32): bool {
+  let whole: bool[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
       let j = called(ins, ix);
@@ -1738,7 +1738,7 @@ function awaits(f: ssasem.Func, ix: util.NameIndex, once: boolean[], settled: bo
   return false;
 }
 
-function spliceable(f: ssasem.Func, limit: i32): boolean {
+function spliceable(f: ssasem.Func, limit: i32): bool {
   if (f.graph.takes_env || f.graph.blocks.len() == 0 || f.graph.blocks[f.graph.entry].preds.len() > 0) {
     return false;
   }
@@ -1752,7 +1752,7 @@ function spliceable(f: ssasem.Func, limit: i32): boolean {
   return returns && count_insts(f.graph) <= limit;
 }
 
-pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
+pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: bool[], rewrite: bool[]): ssasem.Func[] {
   let any = false;
   for changed in rewrite {
     any = any || changed;
@@ -1762,7 +1762,7 @@ pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: passi
   }
   let ix = util.name_index(names);
   let candidates = body_leaves(funcs, names, modes, inlinable, inlinable);
-  let callbacks: boolean[] = [];
+  let callbacks: bool[] = [];
   for ci in 0..candidates.len() {
     callbacks = callbacks.append(inlinable[ci] && unused_environment(candidates[ci]) >= 0);
   }
@@ -1773,7 +1773,7 @@ pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: passi
 // inline_closures over the rewritten functions, the closures they make, and
 // the small functions those closures call: the only bodies a splice can use.
 // Its cost follows the rewritten functions, not the module.
-pub function inline_made_closures(funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
+pub function inline_made_closures(funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: bool[], rewrite: bool[]): ssasem.Func[] {
   let ix = util.name_index(names);
   let picked = rewrite;
   let todo: i32[] = [];
@@ -1810,8 +1810,8 @@ pub function inline_made_closures(funcs: ssasem.Func[], names: string[], modes: 
   let sub: ssasem.Func[] = [];
   let sub_names: string[] = [];
   let sub_modes: passing.Mode[][] = [];
-  let sub_inlinable: boolean[] = [];
-  let sub_rewrite: boolean[] = [];
+  let sub_inlinable: bool[] = [];
+  let sub_rewrite: bool[] = [];
   for i in 0..funcs.len() {
     if (picked[i]) {
       index = index.append(i);
@@ -1834,10 +1834,10 @@ pub function inline_made_closures(funcs: ssasem.Func[], names: string[], modes: 
 
 // Splices into each rewritten function the capture-free closures it calls,
 // from candidates whose own leaves the inliner has already spliced.
-pub function splice_closures(funcs: ssasem.Func[], candidates: ssasem.Func[], ix: util.NameIndex, inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
+pub function splice_closures(funcs: ssasem.Func[], candidates: ssasem.Func[], ix: util.NameIndex, inlinable: bool[], rewrite: bool[]): ssasem.Func[] {
   let owners = resource_owners(candidates);
   let words = returned_words(candidates, ix, owners);
-  let leaves: boolean[] = [];
+  let leaves: bool[] = [];
   let i = 0;
   while (i < funcs.len()) {
     let env = unused_environment(candidates[i]);
@@ -1857,7 +1857,7 @@ pub function splice_closures(funcs: ssasem.Func[], candidates: ssasem.Func[], ix
   return out;
 }
 
-function reads(g: ssa.SFunc, value: i32): boolean {
+function reads(g: ssa.SFunc, value: i32): bool {
   for b in g.blocks {
     for ins in b.insts {
       for arg in ins.args {
@@ -1885,7 +1885,7 @@ function unused_environment(f: ssasem.Func): i32 {
   return env;
 }
 
-function scalar_tuple(t: typeinfo.Type): boolean {
+function scalar_tuple(t: typeinfo.Type): bool {
   if let typeinfo.TypeTuple(tt) = t {
     for e in tt.elements {
       if (!ssasem.is_scalar(e)) {
@@ -1897,7 +1897,7 @@ function scalar_tuple(t: typeinfo.Type): boolean {
   return false;
 }
 
-function leaf_word(f: ssasem.Func, t: typeinfo.Type): boolean {
+function leaf_word(f: ssasem.Func, t: typeinfo.Type): bool {
   if (lane_or_number(t)) {
     return true;
   }
@@ -1912,7 +1912,7 @@ function leaf_word(f: ssasem.Func, t: typeinfo.Type): boolean {
   return ssasem.reference(t) && !ssasem.holds_view(f, t);
 }
 
-function member_read(f: ssasem.Func, ins: ssa.SInst): boolean {
+function member_read(f: ssasem.Func, ins: ssa.SInst): bool {
   let e = semrecords.find_enum(f.enums, f.values[ins.args[0]]);
   return e >= 0 && f.enums.list[e].layout == semrecords.MemberStructs;
 }
@@ -1983,17 +1983,17 @@ function narrowings(f: ssasem.Func): ssa.SInst[] {
 
 // Kernel loops keep a call boundary so their expansion does not displace
 // a larger splice that removes a box.
-function leaf_call(f: ssasem.Func, ins: ssa.SInst): boolean {
+function leaf_call(f: ssasem.Func, ins: ssa.SInst): bool {
   return ins.kind_tag == ssasem.call() && ssasem.scalar_primitive(ins.str) || lane_arithmetic(f, ins) || kernel_read(f, ins) && !loops(f.graph);
 }
 
-function lane_or_number(t: typeinfo.Type): boolean {
+function lane_or_number(t: typeinfo.Type): bool {
   return ssasem.is_scalar(t) || typeinfo.is_lanes(t);
 }
 
 // A lane builtin that reads no memory and writes none: each operand and the
 // result is a number or a lane value, and no operand is an address.
-function lane_arithmetic(f: ssasem.Func, ins: ssa.SInst): boolean {
+function lane_arithmetic(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.kind_tag != ssasem.call() || !typeinfo.is_lane_builtin(ins.str)) {
     return false;
   }
@@ -2009,13 +2009,13 @@ function lane_arithmetic(f: ssasem.Func, ins: ssa.SInst): boolean {
   return lane_or_number(f.values[ins.result]);
 }
 
-function leaf_kind(k: i32): boolean {
+function leaf_kind(k: i32): bool {
   return k >= ssa.CONST_INT && k <= ssa.UNARY && k != ssa.CONST_STR || k == ssasem.cast() || k == ssasem.tuple_new() || k == ssasem.tuple_get()
     || k == ssasem.record_get() || k == ssasem.variant_is() || k == ssasem.variant_get() || k == ssasem.variant_new()
     || line_mark(k);
 }
 
-function leaf_array_op(f: ssasem.Func, ins: ssa.SInst): boolean {
+function leaf_array_op(f: ssasem.Func, ins: ssa.SInst): bool {
   if (leaf_element_read(f, ins)) {
     return true;
   }
@@ -2030,7 +2030,7 @@ function leaf_array_op(f: ssasem.Func, ins: ssa.SInst): boolean {
 
 // A reference field that the body only measures, or reads scalar elements
 // or words of, borrows its record as those reads borrow the field.
-function measured_field(f: ssasem.Func, ins: ssa.SInst): boolean {
+function measured_field(f: ssasem.Func, ins: ssa.SInst): bool {
   let v = ins.result;
   if (v < 0 || !ssasem.reference(f.values[v]) || ssasem.holds_view(f, f.values[v])) {
     return false;
@@ -2056,7 +2056,7 @@ function measured_field(f: ssasem.Func, ins: ssa.SInst): boolean {
 
 // A scalar element or word read, or a length, borrows its array, string or
 // view and carries no ownership units.
-function leaf_element_read(f: ssasem.Func, ins: ssa.SInst): boolean {
+function leaf_element_read(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.result < 0 || !ssasem.is_scalar(f.values[ins.result]) && !ssasem.is_usize(f.values[ins.result])) {
     return false;
   }
@@ -2070,13 +2070,13 @@ function leaf_element_read(f: ssasem.Func, ins: ssa.SInst): boolean {
 }
 
 // A byte kernel reads its arguments and returns a count, an index or a hash.
-function kernel_read(f: ssasem.Func, ins: ssa.SInst): boolean {
+function kernel_read(f: ssasem.Func, ins: ssa.SInst): bool {
   return ins.kind_tag == ssasem.call() && !util.has_str(f.shadows, ins.str) && copied_scalar_result(ins.str);
 }
 
 // An array lent as a view only to byte kernels ends its borrow inside the
 // leaf, as a read view parameter does.
-function lent_to_kernels(f: ssasem.Func, ins: ssa.SInst): boolean {
+function lent_to_kernels(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.kind_tag != ssasem.array_lend()) {
     return false;
   }
@@ -2095,7 +2095,7 @@ function lent_to_kernels(f: ssasem.Func, ins: ssa.SInst): boolean {
 
 // A view parameter that only element, word and kernel reads use ends its
 // borrow inside the leaf, so the leaf may be spliced.
-function read_view_param(f: ssasem.Func, ins: ssa.SInst): boolean {
+function read_view_param(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.kind_tag != ssasem.param()) {
     return false;
   }
@@ -2114,12 +2114,12 @@ function read_view_param(f: ssasem.Func, ins: ssa.SInst): boolean {
   return true;
 }
 
-function term_reads(t: ssa.STerm, v: i32): boolean {
+function term_reads(t: ssa.STerm, v: i32): bool {
   return t.value == v && t.kind_tag == ssa.RetTerm || t.cond == v && t.kind_tag == ssa.BrIfTerm;
 }
 
 // Scalar fields carry no ownership units. Keep finalizers out of this rule.
-function leaf_record_build(f: ssasem.Func, ins: ssa.SInst): boolean {
+function leaf_record_build(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.kind_tag != ssasem.record_new() || ins.result < 0 || !scalar_record(f, f.values[ins.result])) {
     return false;
   }
@@ -2133,7 +2133,7 @@ function leaf_record_build(f: ssasem.Func, ins: ssa.SInst): boolean {
 
 // A scalar call can remain in a record builder after the builder is spliced.
 // Its operands carry no ownership units and its result cannot be this builder.
-function leaf_record_call(f: ssasem.Func, ins: ssa.SInst): boolean {
+function leaf_record_call(f: ssasem.Func, ins: ssa.SInst): bool {
   if (!typeinfo.is_record(f.result) || ins.kind_tag != ssasem.call() || ins.result < 0 || !ssasem.is_scalar(f.values[ins.result])) {
     return false;
   }
@@ -2145,11 +2145,11 @@ function leaf_record_call(f: ssasem.Func, ins: ssa.SInst): boolean {
   return true;
 }
 
-function leaf(f: ssasem.Func): boolean {
+function leaf(f: ssasem.Func): bool {
   return leaf_body(f, -1);
 }
 
-function updater(f: ssasem.Func): boolean {
+function updater(f: ssasem.Func): bool {
   if (!updater_shape(f)) {
     return false;
   }
@@ -2171,7 +2171,7 @@ function updater(f: ssasem.Func): boolean {
   return built >= 0 && b.term.value == built && n <= max_leaf_insts();
 }
 
-function updater_shape(f: ssasem.Func): boolean {
+function updater_shape(f: ssasem.Func): bool {
   return straight(f) && !f.graph.takes_env && !lends_view(f) && typeinfo.is_record(f.result);
 }
 
@@ -2189,7 +2189,7 @@ function updater_role(f: ssasem.Func, ins: ssa.SInst): i32 {
   return -1;
 }
 
-function record_param(f: ssasem.Func, v: i32): boolean {
+function record_param(f: ssasem.Func, v: i32): bool {
   if (v < 0 || v >= f.values.len() || !typeinfo.has_fields(f.values[v])) {
     return false;
   }
@@ -2203,8 +2203,8 @@ function record_param(f: ssasem.Func, v: i32): boolean {
 
 // `bodies[i]` is `constructor_body` of function i, for each function that
 // is inlinable and not a leaf.
-function constructor_leaves(funcs: ssasem.Func[], sp: Spliceable, bodies: boolean[]): boolean[] {
-  let out: boolean[] = [];
+function constructor_leaves(funcs: ssasem.Func[], sp: Spliceable, bodies: bool[]): bool[] {
+  let out: bool[] = [];
   let i = 0;
   while (i < funcs.len()) {
     out = out.append(sp.inlinable[i] && !sp.leaves[i] && (!sp.once[i] || sp.shared[i]) && bodies[i]);
@@ -2223,7 +2223,7 @@ function constructor_leaves(funcs: ssasem.Func[], sp: Spliceable, bodies: boolea
   return out;
 }
 
-function constructor_body(f: ssasem.Func): boolean {
+function constructor_body(f: ssasem.Func): bool {
   if (f.graph.takes_env || code_blocks(f.graph) > max_leaf_blocks() || lends_view(f)) {
     return false;
   }
@@ -2256,31 +2256,31 @@ function constructor_body(f: ssasem.Func): boolean {
   return returned >= 0 && (n <= max_leaf_insts() || f.params.len() == 0) && built_kind(defs_of(f.graph).insts[returned].kind_tag);
 }
 
-function constructor_kind(k: i32): boolean {
+function constructor_kind(k: i32): bool {
   return literal_kind(k) || k == ssasem.param() || k == ssa.COPY || line_mark(k) || k == ssasem.call() || built_kind(k);
 }
 
-function built_kind(k: i32): boolean {
+function built_kind(k: i32): bool {
   return construction_kind(k) || k == ssasem.variant_up();
 }
 
-function negation(ins: ssa.SInst): boolean {
+function negation(ins: ssa.SInst): bool {
   return ins.kind_tag == ssa.UNARY && ins.str == "-";
 }
 
-function line_mark(k: i32): boolean {
+function line_mark(k: i32): bool {
   return k == ssa.LINE;
 }
 
-function construction_kind(k: i32): boolean {
+function construction_kind(k: i32): bool {
   return k == ssasem.record_new() || k == ssasem.variant_new() || k == ssasem.tuple_new() || k == ssasem.array_new() || k == ssasem.bytes_new();
 }
 
-function literal_kind(k: i32): boolean {
+function literal_kind(k: i32): bool {
   return k >= ssa.CONST_INT && k <= ssa.CONST_STR;
 }
 
-function calls_constructors(f: ssasem.Func, ix: util.NameIndex, ctors: boolean[], self: i32): boolean {
+function calls_constructors(f: ssasem.Func, ix: util.NameIndex, ctors: bool[], self: i32): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssasem.call()) {
@@ -2294,7 +2294,7 @@ function calls_constructors(f: ssasem.Func, ix: util.NameIndex, ctors: boolean[]
   return true;
 }
 
-function literal_args(b: ssa.SBlock, k: i32): boolean {
+function literal_args(b: ssa.SBlock, k: i32): bool {
   for a in b.insts[k].args {
     if (!literal_before(b, k, a)) {
       return false;
@@ -2303,7 +2303,7 @@ function literal_args(b: ssa.SBlock, k: i32): boolean {
   return true;
 }
 
-function literal_before(b: ssa.SBlock, k: i32, v: i32): boolean {
+function literal_before(b: ssa.SBlock, k: i32, v: i32): bool {
   let j = k - 1;
   while (j >= 0) {
     if (b.insts[j].result == v) {
@@ -2314,7 +2314,7 @@ function literal_before(b: ssa.SBlock, k: i32, v: i32): boolean {
   return false;
 }
 
-function all_of(n: i32): boolean[] {
+function all_of(n: i32): bool[] {
   let out = none_of(n);
   for i in 0..n {
     out = out.with(i, true);
@@ -2322,7 +2322,7 @@ function all_of(n: i32): boolean[] {
   return out;
 }
 
-function none_of(n: i32): boolean[] {
+function none_of(n: i32): bool[] {
   if (n <= 0) {
     return [];
   }
@@ -2346,11 +2346,11 @@ function leaf_value_records(f: ssasem.Func, ignored: i32): i32 {
   return records;
 }
 
-function leaf_body(f: ssasem.Func, ignored: i32): boolean {
+function leaf_body(f: ssasem.Func, ignored: i32): bool {
   return leaf_body_limit(f, ignored, max_leaf_insts());
 }
 
-function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): boolean {
+function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): bool {
   if (f.graph.takes_env && ignored < 0 || code_blocks(f.graph) > max_leaf_blocks()) {
     return false;
   }
@@ -2391,7 +2391,7 @@ function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): boolean {
   return returns && leaf_word(f, f.result) && leaf_value_records(f, ignored) == record_sources;
 }
 
-function ready_callee(f: ssasem.Func, ins: ssa.SInst, ix: util.NameIndex, ready: boolean[], closures: boolean): i32 {
+function ready_callee(f: ssasem.Func, ins: ssa.SInst, ix: util.NameIndex, ready: bool[], closures: bool): i32 {
   let j = called(ins, ix);
   if (closures) {
     j = -1;
@@ -2455,11 +2455,11 @@ struct Small {
 }
 
 // The callees that `splice_small` can splice into the function `self`.
-struct SmallPlan { self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], ctor_ok: boolean[] }
+struct SmallPlan { self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, words: bool[], owners: ResourceOwners, ready: bool[], ctors: bool[], shared: bool[], ctor_ok: bool[] }
 
 // The callee of `ins` when its body is straight and no larger than its
 // call, and the splice needs no examination of the caller. -1 if not.
-function (p: SmallPlan) callee(ins: ssa.SInst, top: boolean): i32 {
+function (p: SmallPlan) callee(ins: ssa.SInst, top: bool): i32 {
   let at = called(ins, p.ix);
   if (at < 0 || at == p.self || !p.ready[at] || p.shared[at] || !no_larger_than_its_call(p.funcs[at], p.sizes[at])) {
     return -1;
@@ -2470,7 +2470,7 @@ function (p: SmallPlan) callee(ins: ssa.SInst, top: boolean): i32 {
   return if (calls_with_read_word(p.funcs[at], p.funcs, p.ix, p.words, p.owners)) { -1 } else { at };
 }
 
-function (p: SmallPlan) calls_one(insts: ssa.SInst[]): boolean {
+function (p: SmallPlan) calls_one(insts: ssa.SInst[]): bool {
   for ins in insts {
     if (p.callee(ins, true) >= 0) {
       return true;
@@ -2482,9 +2482,9 @@ function (p: SmallPlan) calls_one(insts: ssa.SInst[]): boolean {
 // The result of each call of a constructor in `f` that needs no more
 // examination: its arguments are literals, or the caller only takes its
 // result apart. It is empty when `f` has no such call.
-function ctor_calls_ok(f: ssasem.Func, self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, ready: boolean[], ctors: boolean[], shared: boolean[]): boolean[] {
-  let ok: boolean[] = [];
-  let apart: boolean[] = [];
+function ctor_calls_ok(f: ssasem.Func, self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, ready: bool[], ctors: bool[], shared: bool[]): bool[] {
+  let ok: bool[] = [];
+  let apart: bool[] = [];
   let have_apart = false;
   for b in f.graph.blocks {
     for k in 0..b.insts.len() {
@@ -2533,7 +2533,7 @@ function small_of(f: ssasem.Func): Small {
 }
 
 // As `contracts_agree`, for the contracts that `s` has.
-function (s: Small) agrees(callee: ssasem.Func): boolean {
+function (s: Small) agrees(callee: ssasem.Func): bool {
   for c in callee.calls.list {
     let at = s.calls.find(c.name);
     if (at >= 0 && !ssasem.same_contract(s.calls.list[at], c)) {
@@ -2685,7 +2685,7 @@ function splice_small(f: ssasem.Func, p: SmallPlan): Rewrite {
   return Rewrite { f: ssasem.renamed_values(out, s.swap), changed: true };
 }
 
-function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[], sizes: i32[], planned: i32[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], closures: boolean): Rewrite {
+function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[], sizes: i32[], planned: i32[], ix: util.NameIndex, words: bool[], owners: ResourceOwners, ready: bool[], ctors: bool[], shared: bool[], small: bool[], closures: bool): Rewrite {
   let f = f0;
   let fsize = size;
   let first_changed = false;
@@ -2750,13 +2750,13 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
   return Rewrite { f: ssasem.renamed_values(f, swap), changed: first_changed || done > 0 };
 }
 
-function shared_call_saves_box(f: ssasem.Func, callee: ssasem.Func, r: i32, small: boolean, ix: util.NameIndex, shared: boolean[]): boolean {
+function shared_call_saves_box(f: ssasem.Func, callee: ssasem.Func, r: i32, small: bool, ix: util.NameIndex, shared: bool[]): bool {
   let apart = small && !whole_at(sempair.whole_values(f, ix, shared, false), r);
   let projected = record_leaf(callee) && reads_parts_of(f, r);
   return apart || projected || returned_only(f, r) && takes_apart(f, r);
 }
 
-function returned_only(f: ssasem.Func, v: i32): boolean {
+function returned_only(f: ssasem.Func, v: i32): bool {
   let names = copies_of(f, v);
   let returned = false;
   for b in f.graph.blocks {
@@ -2780,7 +2780,7 @@ function copies_of(f: ssasem.Func, v: i32): i32[] {
   return aliases_of(f, v, false);
 }
 
-function aliases_of(f: ssasem.Func, v: i32, phis: boolean): i32[] {
+function aliases_of(f: ssasem.Func, v: i32, phis: bool): i32[] {
   let names: i32[] = [v];
   let grew = true;
   while (grew) {
@@ -2797,7 +2797,7 @@ function aliases_of(f: ssasem.Func, v: i32, phis: boolean): i32[] {
   return names;
 }
 
-function named_arg(args: i32[], names: i32[]): boolean {
+function named_arg(args: i32[], names: i32[]): bool {
   for a in args {
     if (util.index_of_i32(names, a) >= 0) {
       return true;
@@ -2806,7 +2806,7 @@ function named_arg(args: i32[], names: i32[]): boolean {
   return false;
 }
 
-function takes_apart(f: ssasem.Func, v: i32): boolean {
+function takes_apart(f: ssasem.Func, v: i32): bool {
   if (v < 0 || v >= f.values.len()) {
     return false;
   }
@@ -2821,14 +2821,14 @@ function takes_apart(f: ssasem.Func, v: i32): boolean {
   return false;
 }
 
-function whole_at(whole: boolean[], v: i32): boolean {
+function whole_at(whole: bool[], v: i32): bool {
   return v < 0 || v >= whole.len() || whole[v];
 }
 
 // A loop can carry a builder's result back into its own call before the
 // caller reads its fields. Such a phi is a whole use until the call is
 // spliced, but the field read still makes the bounded splice useful.
-function reads_parts_of(f: ssasem.Func, v: i32): boolean {
+function reads_parts_of(f: ssasem.Func, v: i32): bool {
   let names = aliases_of(f, v, true);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -2940,7 +2940,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, name: 
   return with_values(ssasem.Func { ...joined, graph: ssa.SFunc { ...g, blocks: ssasem.swapped_blocks(blocks, swap), nvals: base + callee.graph.nvals }, dbg_vals: ssasem.swapped_all(swap, joined.dbg_vals), dbg_pieces: ssasem.repieced(joined.dbg_pieces, ssasem.swapped_all(swap, ssasem.piece_values(joined.dbg_pieces))), source_positions: ssasem.renamed_source(sourcepos.continued(joined.source_positions, b.id, cont), swap) }, callee.values);
 }
 
-function straight(f: ssasem.Func): boolean {
+function straight(f: ssasem.Func): bool {
   return f.graph.blocks.len() == 1 && f.graph.blocks[0].term.kind_tag == ssa.RetTerm;
 }
 
@@ -2996,7 +2996,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
 // A function has one contract for each callee name. A kernel such as
 // __fern_arr_fill_u32 takes i32 and char arrays, so a caller and its callee
 // can each have a different contract of one name.
-function contracts_agree(f: ssasem.Func, callee: ssasem.Func): boolean {
+function contracts_agree(f: ssasem.Func, callee: ssasem.Func): bool {
   for c in callee.calls.list {
     let at = f.calls.find(c.name);
     if (at >= 0 && !ssasem.same_contract(f.calls.list[at], c)) {
@@ -3094,11 +3094,11 @@ function def_inst(defs: Defs, v: i32): ssa.SInst {
   return defs.insts[v];
 }
 
-function builds(k: i32): boolean {
+function builds(k: i32): bool {
   return k == ssasem.tuple_new() || k == ssasem.record_new() || k == ssasem.variant_new();
 }
 
-struct Part { ok: boolean, value: i32, flag: i32, filler: boolean }
+struct Part { ok: bool, value: i32, flag: i32, filler: bool }
 
 function part(built: ssa.SInst, read: ssa.SInst): Part {
   let none = Part { ok: false, value: -1, flag: -1, filler: false };
@@ -3113,7 +3113,7 @@ function part(built: ssa.SInst, read: ssa.SInst): Part {
     }
     return Part { ok: true, value: -1, flag: flag, filler: false };
   }
-  let fits: boolean = k == ssasem.tuple_get() && built.kind_tag == ssasem.tuple_new()
+  let fits: bool = k == ssasem.tuple_get() && built.kind_tag == ssasem.tuple_new()
     || k == ssasem.record_get() && built.kind_tag == ssasem.record_new()
     || k == ssasem.variant_get() && built.kind_tag == ssasem.variant_new();
   if (!fits) {
@@ -3135,7 +3135,7 @@ struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst, before: i32 
 // leave it. `uses` counts each read. `keep` counts the reads that need the
 // value whole. The counts of a swapped read are on the value that replaces it.
 // `built` holds the types that the function builds.
-struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], last_head: i32[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: boolean[], carried: boolean[] }
+struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], last_head: i32[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: bool[], carried: bool[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
@@ -3175,7 +3175,7 @@ function split_constructions(f0: ssasem.Func, modes: passing.Mode[]): Rewrite {
 // `carried` marks the phis of the webs that the split removes. A counted field
 // of a parameter resolves only through such a phi, because a phi that stays
 // holds the parameter box.
-function split_settled(f0: ssasem.Func, modes: passing.Mode[], carried: boolean[]): Rewrite {
+function split_settled(f0: ssasem.Func, modes: passing.Mode[], carried: bool[]): Rewrite {
   if (!reads_parts(f0.graph)) {
     return Rewrite { f: f0, changed: false };
   }
@@ -3206,9 +3206,9 @@ function split_settled(f0: ssasem.Func, modes: passing.Mode[], carried: boolean[
 // built at each such use instead of at each turn of the loop. A record with
 // counted fields can reuse the box that the loop took apart, so a turn of the
 // loop then tests no count of the record.
-struct Webs { any: boolean, root: i32[], ok: boolean[], built: boolean[], phied: boolean[] }
+struct Webs { any: bool, root: i32[], ok: bool[], built: bool[], phied: bool[] }
 
-function carried_records(f: ssasem.Func, modes: passing.Mode[], cy: Cycles, crowded: boolean[]): Webs {
+function carried_records(f: ssasem.Func, modes: passing.Mode[], cy: Cycles, crowded: bool[]): Webs {
   let g = f.graph;
   let root = util.minus_ones(g.nvals);
   let phied = __alloc_bool(g.nvals);
@@ -3281,17 +3281,17 @@ function carried_records(f: ssasem.Func, modes: passing.Mode[], cy: Cycles, crow
 }
 
 // A record built from the fields of a borrowed parameter has no box to reuse.
-function owned_param(ins: ssa.SInst, modes: passing.Mode[]): boolean {
+function owned_param(ins: ssa.SInst, modes: passing.Mode[]): bool {
   return ins.imm >= 0 && ins.imm < modes.len() && modes[ins.imm] == passing.Counted;
 }
 
-function carried_record(f: ssasem.Func, t: typeinfo.Type): boolean {
+function carried_record(f: ssasem.Func, t: typeinfo.Type): bool {
   return (scalar_record(f, t) || counted_record(f, t)) && !ssasem.secret_record(t, f);
 }
 
 // A record whose fields are scalars or counted references, with no view and
 // no finalizer. Each field can travel apart from the box.
-function counted_record(f: ssasem.Func, t: typeinfo.Type): boolean {
+function counted_record(f: ssasem.Func, t: typeinfo.Type): bool {
   let at = semrecords.find(f.records, t);
   if (at < 0 || ssasem.has_finalizer(f, t) || ssasem.holds_view(f, t) || !typeinfo.is_record(t) || typeinfo.is_cell(t)) {
     return false;
@@ -3304,7 +3304,7 @@ function counted_record(f: ssasem.Func, t: typeinfo.Type): boolean {
   return true;
 }
 
-function any_marked(flags: boolean[]): boolean {
+function any_marked(flags: bool[]): bool {
   for x in flags {
     if (x) {
       return true;
@@ -3335,7 +3335,7 @@ function joined(own root: i32[], a: i32, b: i32): i32[] {
 }
 
 // A use that needs the record itself, not one of its fields.
-function whole_use(f: ssasem.Func, ins: ssa.SInst): boolean {
+function whole_use(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.COPY) {
     return false;
   }
@@ -3343,7 +3343,7 @@ function whole_use(f: ssasem.Func, ins: ssa.SInst): boolean {
 }
 
 // A field read that a carried record can answer from its parts.
-function carried_field(f: ssasem.Func, read: ssa.SInst): boolean {
+function carried_field(f: ssasem.Func, read: ssa.SInst): bool {
   return scalar_field(read, f.values[read.result]) || read.args.len() == 1 && counted_record(f, f.values[read.args[0]]);
 }
 
@@ -3360,7 +3360,7 @@ function term_values(t: ssa.STerm): i32[] {
 // For each block, by position: whether it lies on a cycle, and how many edges
 // leave its strongly connected component. A block lies on a cycle when its
 // component holds two blocks or more, or when it jumps to itself.
-struct Cycles { on: boolean[], exits: i32[] }
+struct Cycles { on: bool[], exits: i32[] }
 
 function cycles_of(g: ssa.SFunc): Cycles {
   let at = ssa.block_positions(g);
@@ -3414,7 +3414,7 @@ const COUNTED_SPLIT_EXITS: i32 = 2;
 
 // For each block, by position: whether it lies in a loop with more exits than
 // COUNTED_SPLIT_EXITS.
-function crowded_blocks(cy: Cycles): boolean[] {
+function crowded_blocks(cy: Cycles): bool[] {
   let out = none_of(cy.on.len());
   for bi in 0..cy.on.len() {
     if (cy.on[bi] && cy.exits[bi] > COUNTED_SPLIT_EXITS) {
@@ -3424,7 +3424,7 @@ function crowded_blocks(cy: Cycles): boolean[] {
   return out;
 }
 
-function carries_record(f: ssasem.Func): boolean {
+function carries_record(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssa.PHI && ins.result >= 0 && ins.result < f.graph.nvals && carried_record(f, f.values[ins.result])) {
@@ -3436,7 +3436,7 @@ function carries_record(f: ssasem.Func): boolean {
 }
 
 // Whether a phi of the web sits in a loop with many exits.
-function carried_web(e: Edits, phis: i32[]): boolean {
+function carried_web(e: Edits, phis: i32[]): bool {
   for x in phis {
     if (x < e.carried.len() && e.carried[x]) {
       return true;
@@ -3446,7 +3446,7 @@ function carried_web(e: Edits, phis: i32[]): boolean {
 }
 
 // Whether an argument of the instruction is in a web.
-function reads_web(g: ssa.SFunc, root: i32[], ins: ssa.SInst): boolean {
+function reads_web(g: ssa.SFunc, root: i32[], ins: ssa.SInst): bool {
   for a in ins.args {
     if (a >= 0 && a < g.nvals && root[a] >= 0) {
       return true;
@@ -3455,17 +3455,17 @@ function reads_web(g: ssa.SFunc, root: i32[], ins: ssa.SInst): boolean {
   return false;
 }
 
-function in_web(w: Webs, v: i32): boolean {
+function in_web(w: Webs, v: i32): bool {
   return v >= 0 && v < w.root.len() && w.root[v] >= 0 && w.ok[w.root[v]];
 }
 
 // The split removes only the phis of a web. A parameter or a record of the web
 // stays a box, so a whole use takes it as it is.
-function split_away(w: Webs, v: i32): boolean {
+function split_away(w: Webs, v: i32): bool {
   return in_web(w, v) && w.phied[v];
 }
 
-function carried_phis(w: Webs): boolean[] {
+function carried_phis(w: Webs): bool[] {
   let out = __alloc_bool(w.root.len());
   for v in 0..w.root.len() {
     if (split_away(w, v)) {
@@ -3530,7 +3530,7 @@ function rebuilt_record(f: ssasem.Func, own values: typeinfo.Type[], own insts: 
 }
 
 // Whether the split removed each phi of the rebuilt webs.
-function webs_gone(g: ssa.SFunc, w: Webs): boolean {
+function webs_gone(g: ssa.SFunc, w: Webs): bool {
   for b in g.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssa.PHI && in_web(w, ins.result)) {
@@ -3541,7 +3541,7 @@ function webs_gone(g: ssa.SFunc, w: Webs): boolean {
   return true;
 }
 
-function split_round(f: ssasem.Func, modes: passing.Mode[], carried: boolean[]): Rewrite {
+function split_round(f: ssasem.Func, modes: passing.Mode[], carried: bool[]): Rewrite {
   let defs = defs_of(f.graph);
   if (!any_splittable(f, defs)) {
     return Rewrite { f: f, changed: false };
@@ -3578,7 +3578,7 @@ function split_round(f: ssasem.Func, modes: passing.Mode[], carried: boolean[]):
 // The read, then each read that it reads through and that the round has not
 // tried. The round tries them last to first. A read into nested constructions
 // then finds its operand swapped, whatever the order of the blocks.
-function read_through(e: Edits, tried: boolean[], read: ssa.SInst): ssa.SInst[] {
+function read_through(e: Edits, tried: bool[], read: ssa.SInst): ssa.SInst[] {
   let up: ssa.SInst[] = [read];
   let d = def_inst(e.defs, ssa.copy_root(e.defs.insts, read.args[0]));
   while (sempair.reads_apart(d.kind_tag) && d.args.len() == 1 && d.result >= 0 && d.result < tried.len() && !tried[d.result] && up.len() <= tried.len()) {
@@ -3588,7 +3588,7 @@ function read_through(e: Edits, tried: boolean[], read: ssa.SInst): ssa.SInst[] 
   return up;
 }
 
-function reads_parts(g: ssa.SFunc): boolean {
+function reads_parts(g: ssa.SFunc): bool {
   for b in g.blocks {
     for ins in b.insts {
       if (sempair.reads_apart(ins.kind_tag)) {
@@ -3599,13 +3599,13 @@ function reads_parts(g: ssa.SFunc): boolean {
   return false;
 }
 
-function splittable(f: ssasem.Func, e: Edits, v: i32): boolean {
+function splittable(f: ssasem.Func, e: Edits, v: i32): bool {
   return can_split(f, def_inst(e.defs, operand(e, v)).kind_tag, v);
 }
 
 // A round splits a read only when one of them takes apart a construction or
 // a phi. Before the round swaps a read, its operand is the copy root.
-function any_splittable(f: ssasem.Func, defs: Defs): boolean {
+function any_splittable(f: ssasem.Func, defs: Defs): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (sempair.reads_apart(ins.kind_tag) && ins.args.len() == 1) {
@@ -3619,14 +3619,14 @@ function any_splittable(f: ssasem.Func, defs: Defs): boolean {
   return false;
 }
 
-function can_split(f: ssasem.Func, k: i32, v: i32): boolean {
+function can_split(f: ssasem.Func, k: i32, v: i32): bool {
   if (!builds(k) && k != ssa.PHI) {
     return false;
   }
   return !ssasem.holds_view(f, f.values[v]) && !ssasem.has_finalizer(f, f.values[v]);
 }
 
-function scalar_field(read: ssa.SInst, ty: typeinfo.Type): boolean {
+function scalar_field(read: ssa.SInst, ty: typeinfo.Type): bool {
   return ssasem.is_scalar(ty) && read.kind_tag != ssasem.variant_is() && read.kind_tag != ssasem.variant_get();
 }
 
@@ -3669,7 +3669,7 @@ function keep_counts(g: ssa.SFunc): i32[] {
   return keep;
 }
 
-function kept_values(g: ssa.SFunc): boolean[] {
+function kept_values(g: ssa.SFunc): bool[] {
   let kept = used_whole(g);
   let copy_b = __alloc_i32(g.nvals);
   let copy_k = __alloc_i32(g.nvals);
@@ -3703,7 +3703,7 @@ function kept_values(g: ssa.SFunc): boolean[] {
   return kept;
 }
 
-function used_whole(g: ssa.SFunc): boolean[] {
+function used_whole(g: ssa.SFunc): bool[] {
   let kept = __alloc_bool(g.nvals);
   for b in g.blocks {
     for ins in b.insts {
@@ -3721,11 +3721,11 @@ function used_whole(g: ssa.SFunc): boolean[] {
   return kept;
 }
 
-function marked(flags: boolean[], v: i32): boolean {
+function marked(flags: bool[], v: i32): bool {
   return v >= 0 && v < flags.len() && flags[v];
 }
 
-function all_kept(own kept: boolean[], vs: i32[]): boolean[] {
+function all_kept(own kept: bool[], vs: i32[]): bool[] {
   let out = kept;
   for v in vs {
     if (v >= 0 && v < out.len()) {
@@ -3737,7 +3737,7 @@ function all_kept(own kept: boolean[], vs: i32[]): boolean[] {
 
 function resolve(f: ssasem.Func, own e: Edits, read: ssa.SInst): Edits {
   let from = operand(e, read.args[0]);
-  let feasible: (boolean, i32[]) = resolvable(f, e, read, from, 0, []);
+  let feasible: (bool, i32[]) = resolvable(f, e, read, from, 0, []);
   if (!feasible.0) {
     return e;
   }
@@ -3818,13 +3818,13 @@ function stepped(f: ssasem.Func, e: Edits, own c: Counts): Counts {
   return c;
 }
 
-function joins(k: i32): boolean {
+function joins(k: i32): bool {
   return k == ssa.COPY || k == ssa.PHI;
 }
 
 // Whether the sweep after the round drops the definition of v when v has no
 // read.
-function droppable(f: ssasem.Func, e: Edits, v: i32): boolean {
+function droppable(f: ssasem.Func, e: Edits, v: i32): bool {
   return e.built.has(f.values[v]) && !ssasem.has_finalizer(f, f.values[v]);
 }
 
@@ -3840,7 +3840,7 @@ function read_more(own c: Counts, v: i32, uses: i32, keep: i32): Counts {
   return Counts { ...c, uses: c.uses.with(v, c.uses[v] + uses), keep: c.keep.with(v, c.keep[v] + keep), rose: rose };
 }
 
-function read_less(own c: Counts, v: i32, whole: boolean): Counts {
+function read_less(own c: Counts, v: i32, whole: bool): Counts {
   if (v < 0 || v >= c.uses.len() || c.uses[v] == 0) {
     return c;
   }
@@ -3866,7 +3866,7 @@ function kept_less(own c: Counts, v: i32): Counts {
   return Counts { ...c, keep: c.keep.with(v, c.keep[v] - 1), fell: fell };
 }
 
-function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i32, phis: i32[]): (boolean, i32[]) {
+function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i32, phis: i32[]): (bool, i32[]) {
   let x = ssa.copy_root(e.defs.insts, v);
   let d = def_inst(e.defs, x);
   if (depth > 32 || blocked(f, e, read, x)) {
@@ -3880,7 +3880,7 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
   }
   let seen = phis.append(x);
   for a in d.args {
-    let step: (boolean, i32[]) = resolvable(f, e, read, a, depth + 1, seen);
+    let step: (bool, i32[]) = resolvable(f, e, read, a, depth + 1, seen);
     seen = step.1;
     if (!step.0) {
       return (false, seen);
@@ -3889,11 +3889,11 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
   return (true, seen);
 }
 
-function blocked(f: ssasem.Func, e: Edits, read: ssa.SInst, x: i32): boolean {
+function blocked(f: ssasem.Func, e: Edits, read: ssa.SInst, x: i32): bool {
   return kept(e, x) && !scalar_field(read, f.values[read.result]) || marked(e.chained, x);
 }
 
-function kept(e: Edits, x: i32): boolean {
+function kept(e: Edits, x: i32): bool {
   return x >= 0 && x < e.keep.len() && e.keep[x] > 0;
 }
 
@@ -3941,7 +3941,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
 }
 
 // A phi can reach a record parameter. Its field is read once at entry.
-function param_field(f: ssasem.Func, d: ssa.SInst, read: ssa.SInst): boolean {
+function param_field(f: ssasem.Func, d: ssa.SInst, read: ssa.SInst): bool {
   return d.kind_tag == ssasem.param() && read.kind_tag == ssasem.record_get() && carried_field(f, read);
 }
 
@@ -3971,7 +3971,7 @@ function made_part(e: Edits, x: i32, read: ssa.SInst, ty: typeinfo.Type): i32 {
   return -1;
 }
 
-function chained_rebuilds(f: ssasem.Func, defs: Defs, modes: passing.Mode[]): boolean[] {
+function chained_rebuilds(f: ssasem.Func, defs: Defs, modes: passing.Mode[]): bool[] {
   let rebuilt = rebuilt_values(f, defs);
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
@@ -3984,7 +3984,7 @@ function chained_rebuilds(f: ssasem.Func, defs: Defs, modes: passing.Mode[]): bo
   return out;
 }
 
-function rebuilds_owned(f: ssasem.Func, defs: Defs, built: ssa.SInst, modes: passing.Mode[]): boolean {
+function rebuilds_owned(f: ssasem.Func, defs: Defs, built: ssa.SInst, modes: passing.Mode[]): bool {
   for a in built.args {
     let donor = rebuilt_from(f, defs, a, built.result);
     if (donor >= 0) {
@@ -3995,7 +3995,7 @@ function rebuilds_owned(f: ssasem.Func, defs: Defs, built: ssa.SInst, modes: pas
   return false;
 }
 
-function rebuilt_values(f: ssasem.Func, defs: Defs): boolean[] {
+function rebuilt_values(f: ssasem.Func, defs: Defs): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -4064,7 +4064,7 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
 
 // unedited is true when applied would rebuild block bi, which gets no phi, as
 // it is.
-function unedited(e: Edits, bi: i32, entry: i32, b: ssa.SBlock): boolean {
+function unedited(e: Edits, bi: i32, entry: i32, b: ssa.SBlock): bool {
   if (bi == entry && e.entry.len() > 0) {
     return false;
   }
@@ -4153,14 +4153,14 @@ function callees_of_all(funcs: ssasem.Func[], ix: util.NameIndex): i32[][] {
 
 // planned[at] is the size at which the splice plan admitted the callee, before
 // the splices of its own callees made it larger.
-function saves_box(funcs: ssasem.Func[], sizes: i32[], planned: i32[], at: i32, shared: boolean[]): boolean {
+function saves_box(funcs: ssasem.Func[], sizes: i32[], planned: i32[], at: i32, shared: bool[]): bool {
   if (shared[at]) {
     return sizes[at] <= max_reuse_shared_insts();
   }
   return (sizes[at] <= max_once_insts() || planned[at] <= max_once_insts()) && returns_boxes(funcs[at]);
 }
 
-function any_box_saving(funcs: ssasem.Func[], sizes: i32[], planned: i32[], callees: i32[], ready: boolean[], shared: boolean[]): boolean {
+function any_box_saving(funcs: ssasem.Func[], sizes: i32[], planned: i32[], callees: i32[], ready: bool[], shared: bool[]): bool {
   for j in callees {
     if (ready[j] && saves_box(funcs, sizes, planned, j, shared)) {
       return true;
@@ -4171,11 +4171,11 @@ function any_box_saving(funcs: ssasem.Func[], sizes: i32[], planned: i32[], call
 
 // A straight body of this size does not make its caller larger, so the
 // size limit of the caller does not apply to it.
-function no_larger_than_its_call(f: ssasem.Func, size: i32): boolean {
+function no_larger_than_its_call(f: ssasem.Func, size: i32): bool {
   return size <= max_tiny_insts() && straight(f);
 }
 
-function any_no_larger_than_its_call(funcs: ssasem.Func[], sizes: i32[], callees: i32[], ready: boolean[]): boolean {
+function any_no_larger_than_its_call(funcs: ssasem.Func[], sizes: i32[], callees: i32[], ready: bool[]): bool {
   for j in callees {
     if (ready[j] && no_larger_than_its_call(funcs[j], sizes[j])) {
       return true;
@@ -4184,7 +4184,7 @@ function any_no_larger_than_its_call(funcs: ssasem.Func[], sizes: i32[], callees
   return false;
 }
 
-function any_ready(callees: i32[], ready: boolean[]): boolean {
+function any_ready(callees: i32[], ready: bool[]): bool {
   for j in callees {
     if (ready[j]) {
       return true;
@@ -4233,7 +4233,7 @@ function count_insts(g: ssa.SFunc): i32 {
 
 // The values that an instruction other than a field step reads, or a
 // terminator.
-function read_outside_steps(g: ssa.SFunc): boolean[] {
+function read_outside_steps(g: ssa.SFunc): bool[] {
   let read = __alloc_bool(g.nvals);
   for b in g.blocks {
     for ins in b.insts {
@@ -4248,7 +4248,7 @@ function read_outside_steps(g: ssa.SFunc): boolean[] {
 }
 
 // The values that a field step reads.
-function read_by_steps(g: ssa.SFunc): boolean[] {
+function read_by_steps(g: ssa.SFunc): bool[] {
   let read = __alloc_bool(g.nvals);
   for b in g.blocks {
     for ins in b.insts {
@@ -4260,14 +4260,14 @@ function read_by_steps(g: ssa.SFunc): boolean[] {
   return read;
 }
 
-function marked_all(own read: boolean[], values: i32[]): boolean[] {
+function marked_all(own read: bool[], values: i32[]): bool[] {
   for v in values {
     read = mark_read(read, v);
   }
   return read;
 }
 
-function mark_read(own read: boolean[], v: i32): boolean[] {
+function mark_read(own read: bool[], v: i32): bool[] {
   if (v >= 0 && v < read.len()) {
     return read.with(v, true);
   }
@@ -4275,7 +4275,7 @@ function mark_read(own read: boolean[], v: i32): boolean[] {
 }
 
 // Whether an instruction of g builds a box, or a closure with no capture.
-function constructs(g: ssa.SFunc): boolean {
+function constructs(g: ssa.SFunc): bool {
   for b in g.blocks {
     for ins in b.insts {
       if (builds(ins.kind_tag) || ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0) {
@@ -4315,13 +4315,13 @@ function drop_unread(f: ssasem.Func): Rewrite {
   return Rewrite { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, changed: true };
 }
 
-function dropped(g: ssa.SFunc, gone: boolean[], ins: ssa.SInst): boolean {
+function dropped(g: ssa.SFunc, gone: bool[], ins: ssa.SInst): bool {
   return ins.result >= 0 && ins.result < g.nvals && gone[ins.result];
 }
 
 // rebases_any is true when a kept update loses its donor, so that rebased
 // changes it.
-function rebases_any(g: ssa.SFunc, gone: boolean[]): boolean {
+function rebases_any(g: ssa.SFunc, gone: bool[]): bool {
   for b in g.blocks {
     for ins in b.insts {
       let base = ssasem.update_base(ins);
@@ -4333,7 +4333,7 @@ function rebases_any(g: ssa.SFunc, gone: boolean[]): boolean {
   return false;
 }
 
-function drops_any(g: ssa.SFunc, gone: boolean[], b: ssa.SBlock): boolean {
+function drops_any(g: ssa.SFunc, gone: bool[], b: ssa.SBlock): bool {
   for ins in b.insts {
     if (dropped(g, gone, ins)) {
       return true;
@@ -4343,7 +4343,7 @@ function drops_any(g: ssa.SFunc, gone: boolean[], b: ssa.SBlock): boolean {
 }
 
 // The blocks of g less the gone instructions. A block with none keeps its array.
-function without_gone(g: ssa.SFunc, gone: boolean[]): ssa.SBlock[] {
+function without_gone(g: ssa.SFunc, gone: bool[]): ssa.SBlock[] {
   let blocks: ssa.SBlock[] = [];
   for b in g.blocks {
     if (!drops_any(g, gone, b)) {
@@ -4365,7 +4365,7 @@ function without_gone(g: ssa.SFunc, gone: boolean[]): ssa.SBlock[] {
 // reused: its base becomes the value at the root of that chain, when every
 // path reaches the same root and the root is in scope. Otherwise the update
 // has no base and builds a fresh box.
-function rebased(f: ssasem.Func, defs: Defs, dom: ssadeps.Dom, gone: boolean[], bi: i32, ins: ssa.SInst): ssa.SInst {
+function rebased(f: ssasem.Func, defs: Defs, dom: ssadeps.Dom, gone: bool[], bi: i32, ins: ssa.SInst): ssa.SInst {
   let base = ssasem.update_base(ins);
   if (base < 0 || base >= gone.len() || !gone[base]) {
     return ins;
@@ -4377,14 +4377,14 @@ function rebased(f: ssasem.Func, defs: Defs, dom: ssadeps.Dom, gone: boolean[], 
   return ssa.SInst { ...ins, imm: root + 1 };
 }
 
-function in_scope(defs: Defs, dom: ssadeps.Dom, v: i32, bi: i32): boolean {
+function in_scope(defs: Defs, dom: ssadeps.Dom, v: i32, bi: i32): bool {
   return defs.blocks[v] >= 0 && ssadeps.dom_holds(dom, bi, defs.blocks[v]);
 }
 
 // The value at the root of the chain of dropped values that ends at v, or -1
 // when two paths of the chain reach different roots, or when a path starts at
 // a value that builds a box. A chain can have a cycle of phis.
-function donor_root(defs: Defs, gone: boolean[], v: i32): i32 {
+function donor_root(defs: Defs, gone: bool[], v: i32): i32 {
   let root: i32 = -1;
   let seen = __alloc_bool(gone.len());
   let work = [v];

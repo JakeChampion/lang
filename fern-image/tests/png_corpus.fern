@@ -9,11 +9,11 @@ function error_name(error: png.PngError): string {
   return match (error) { png.Signature => "signature", png.Truncated => "truncated", png.Length => "length", png.Crc => "crc", png.Order => "order", png.Unsupported => "unsupported", png.Dimensions => "dimensions", png.Limit => "limit", png.Compressed => "compressed", png.Scanline => "scanline" };
 }
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
-function row_bytes(data: [u8], first: i32, count: i32, limits: pixels.Limits, incremental: boolean): Result[u8[], png.RowError[string]] {
+function row_bytes(data: [u8], first: i32, count: i32, limits: pixels.Limits, incremental: bool): Result[u8[], png.RowError[string]] {
   let seed: u8[] = [];
   let consume = (bytes: u8[], row: pixels.Image): Result[u8[], string] => {
     if (row.layout.height != 1 || row.layout.bytes != row.layout.stride || row.data.len() != row.layout.stride) {
@@ -30,7 +30,7 @@ function row_bytes(data: [u8], first: i32, count: i32, limits: pixels.Limits, in
   return Ok(value.value);
 }
 
-function rejected_rows(data: [u8], limits: pixels.Limits, incremental: boolean): string {
+function rejected_rows(data: [u8], limits: pixels.Limits, incremental: bool): string {
   let consume = (value: i32, _row: pixels.Image): Result[i32, string] => Ok(value);
   let result = if (incremental) { png.fold_incremental_rows(data, 0, 1, limits, png.default_row_limits(), never_cancel, 0, consume) } else { png.fold_rows(data, 0, 1, limits, png.default_row_limits(), never_cancel, 0, consume) };
   return match (result) { Err(png.RowCodec(error)) => error_name(error), _ => "unexpected" };
@@ -45,7 +45,7 @@ function provider_error_name(message: string): string {
   return "unexpected";
 }
 
-function rejected_provider(data: u8[], limits: pixels.Limits, incremental: boolean): string {
+function rejected_provider(data: u8[], limits: pixels.Limits, incremental: bool): string {
   let source = if (incremental) { provider.incremental_source(data, limits, png.default_row_limits(), pipeline.default_limits()) } else { provider.source(data, limits, png.default_row_limits(), pipeline.default_limits()) };
   let graph = match (source) { Ok(v) => v, Err(pipeline.ProviderFailure(e)) => { return provider_error_name(e); }, Err(_) => { return "unexpected"; } };
   let Ok(cache) = pipeline.required_cache(graph, pipeline.default_limits()) else {
@@ -55,7 +55,7 @@ function rejected_provider(data: u8[], limits: pixels.Limits, incremental: boole
   return match (pipeline.fold_rows_fused(graph, 0, 1, pipeline.default_limits(), cache, never_cancel, 0, consume)) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => provider_error_name(e), _ => "unexpected" };
 }
 
-function graph_bytes(graph: pipeline.Graph, height: i32, cache: i32, fused: boolean): Result[u8[], string] {
+function graph_bytes(graph: pipeline.Graph, height: i32, cache: i32, fused: bool): Result[u8[], string] {
   let seed: u8[] = [];
   let consume = (bytes: u8[], row: pixels.Image): Result[u8[], string] => {
     if (row.layout.height != 1 || row.layout.bytes != row.layout.stride || row.data.len() != row.layout.stride) {

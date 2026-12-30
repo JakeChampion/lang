@@ -414,7 +414,7 @@ world-driven composer (P2) wires it.
      runs cleanly (an intervening composer/realloc fix resolved it): a
      `func(n: u32) -> list<u8>` lifts into a Fern `u8[]` (the numeric-array result
      wrapper at stride 1), and a `func(n: u32) -> list<bool>` lifts into a Fern
-     `boolean[]` — here the canonical element is 1 byte but a Fern bool array slot
+     `bool[]` — here the canonical element is 1 byte but a Fern bool array slot
      is 4, so `buildExternBoolListResultWrapper` **byte-EXPANDS** each host byte
      into a 4-byte i32 element (the inverse of the bool[]-param byte-repack).
      Gated by `TestExternListU8ResultCustomProvider` and
@@ -423,7 +423,7 @@ world-driven composer (P2) wires it.
      `TestEmitExternBoolArrayResult`. The self-host port of bool[] params is done
      (see below); the self-host **bool[]-result port is done** too. The self-host
      packs a `u8[]` a byte an element (#10987), so a `list<u8>` crosses in place,
-     while a `boolean[]` keeps one 4-byte slot per element: its result wrapper
+     while a `bool[]` keeps one 4-byte slot per element: its result wrapper
      expands each host byte into a slot (`extern_copy_bytes`) and its param
      wrapper repacks them. Gated by `TestSelfHostExternBoolArrayResultCustomProvider`.
    - **Update (#4408):** `i8`/`i16`/`u16` were retired from the Fern
@@ -742,7 +742,7 @@ world-driven composer (P2) wires it.
      `outer { l: mid, r: mid }` / `mid { p: point, n: s32 }` / `point { x, y }`,
      the six leaves weighted so the deref recursion's ordering is checked). **`bool` fields** are also supported (both
      directions), treated as an unsigned 8-bit (`extern_field_is_scalar` accepts
-     `boolean`, `extern_field_load_op` → `i32.load8_u`, `extern_canon_field_size`
+     `bool`, `extern_field_load_op` → `i32.load8_u`, `extern_canon_field_size`
      → 1), gated by `TestSelfHostExternBoolRecordFieldCustomProvider` (a `record
      flag { on: bool, n: s32 }` via `mk`/`rd`).
    - **Self-host port — record (struct) results — ✅ done.** The symmetric
@@ -809,7 +809,7 @@ world-driven composer (P2) wires it.
    - **Self-host port — u8[] / boolean[] params — ✅ done.** A self-host `u8[]`
      is packed a byte an element (#10987), so its bytes at +8 already are the
      canonical `list<u8>` and the wrapper (`extern_byte_array_param` gate)
-     forwards `(arr+8, len)` with no copy. A `boolean[]` stores each bool as 0/1
+     forwards `(arr+8, len)` with no copy. A `bool[]` stores each bool as 0/1
      in a 4-byte slot, so its param needs a *byte-repacking* copy
      (`extern_param_repacks`): the wrapper allocs `len` bytes and writes each
      element's low byte contiguously (`i32.store8`; alignment is moot for 1-byte
@@ -908,7 +908,7 @@ world-driven composer (P2) wires it.
      wide enum slots) *before* the extern marshalling can be ported. The Go-side
      **general multi-field variant join** (mixed-width / float fields,
      position-wise) is now **done** — see the multi-field entry above. So are the
-     sub-4-byte-element `list<T>` *results* (`u8`/`boolean`) via a custom provider
+     sub-4-byte-element `list<T>` *results* (`u8`/`bool`) via a custom provider
      (the suspected `gMemRealloc` trap turned out to be already resolved — see the
      bool[]/u8[]-result entry above). Still deferred: sub-word (s8/s16) fields
      inside a multi-field variant arm (the tight 1-/2-byte canonical packing). The

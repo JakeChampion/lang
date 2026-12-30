@@ -5,7 +5,7 @@ import "std/opus/silk/output";
 import "std/test";
 import "opus_silk_fec_vectors";
 
-function decode(own state: output.State, bytes: [u8], duration: i32, fec: boolean, own buffer: f32[]): Result[(output.State, range.Decoder, f32[]), pcm.AudioError] {
+function decode(own state: output.State, bytes: [u8], duration: i32, fec: bool, own buffer: f32[]): Result[(output.State, range.Decoder, f32[]), pcm.AudioError] {
   if (fec) {
     return output.decode_fec_into(state, range.decoder(bytes), duration, buffer);
   }

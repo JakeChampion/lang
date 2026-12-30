@@ -82,7 +82,7 @@ function main(): i32 {
     s.set(s.get() + "b");
     let f: Cell[f64] = cell_new(1.5);
     f.set(f.get() * 2.0);
-    let b: Cell[boolean] = cell_new(false);
+    let b: Cell[bool] = cell_new(false);
     b.set(!b.get());
     print(s.get());
     if (s.get() == "ab" && f.get() == 3.0 && b.get()) { return n.get(); }

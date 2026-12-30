@@ -58,7 +58,7 @@ function turned(r: book.Reading, n: i32): book.Reading {
   return out;
 }
 
-function centred(a: flow.Align): boolean {
+function centred(a: flow.Align): bool {
   return match (a) {
     flow.Center => true,
     _ => false,
@@ -357,7 +357,7 @@ function hyphens(bytes: u8[], fs: page.Fonts): i32 {
     };
     let c = r.chapter;
     for row in 0..c.pages.starts[c.pages.count()] {
-      n += c.shaped.ink(c.pages, row).glyphs.filter((g: i32): boolean => g == hyphen).len();
+      n += c.shaped.ink(c.pages, row).glyphs.filter((g: i32): bool => g == hyphen).len();
     }
   }
   return n;
@@ -522,7 +522,7 @@ function wrong_passages(bytes: u8[], fs: page.Fonts, want: string): i32 {
 
 // True when each passage is in a column of `width`, below the passage
 // before it.
-function in_order(ps: book.Passage[], width: f64): boolean {
+function in_order(ps: book.Passage[], width: f64): bool {
   let top = 0.0;
   for p in ps {
     if (p.x < 0.0 || p.x + p.width > width + 0.5 || p.y < top || p.height <= 0.0) {

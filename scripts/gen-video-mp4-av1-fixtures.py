@@ -67,7 +67,7 @@ def main():
                'pub struct Config { name: string, bytes: string, values: i32[] }',
                'pub function configurations(): Config[] {', '  return [']
     files = ['// Independent FFmpeg and FFprobe MP4 references.',
-             'pub struct Packet { offset: i64, bytes: i32, dts: i64, pts: i64, duration: u32, sync: boolean }',
+             'pub struct Packet { offset: i64, bytes: i32, dts: i64, pts: i64, duration: u32, sync: bool }',
              'pub struct File { name: string, bytes: string, config: string, scale: u32, packets: Packet[] }',
              'pub function files(): File[] {', '  return [']
     with tempfile.TemporaryDirectory() as temporary:

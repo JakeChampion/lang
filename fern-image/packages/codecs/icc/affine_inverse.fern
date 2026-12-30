@@ -5,7 +5,7 @@ import "core/cmp";
 @derive(cmp.Debug, cmp.Eq)
 pub enum InvertError { Input, Function, Shape, Domain, Unsupported, NonInvertible, Numeric, Cancelled }
 
-struct Parameters { gamma: f64, a: f64, b: f64, offset: f64, white: f64, identity: boolean }
+struct Parameters { gamma: f64, a: f64, b: f64, offset: f64, white: f64, identity: bool }
 
 struct Difference { high: f64, low: f64 }
 
@@ -69,7 +69,7 @@ function coordinate(data: Parameters, input: f64): f64 {
 }
 
 // This bounded kernel implements the continuous monotonic subset declared in #13702.
-pub function invert(data: tag_data.ParametricData, input: f64, cancelled: () => boolean): Result[f64, InvertError] {
+pub function invert(data: tag_data.ParametricData, input: f64, cancelled: () => bool): Result[f64, InvertError] {
   if (!input.is_finite() || input < 0.0 || input > 1.0) {
     return Err(InvertError.Input);
   }

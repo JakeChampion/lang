@@ -82,7 +82,7 @@ function main(): i32 {
   print(a.show());
   let b: Box[string] = Full("s");
   print(b.show());
-  let c: Box[boolean] = Empty;
+  let c: Box[bool] = Empty;
   print(c.show());
   print(round("{\"Left\":3}"));
   print(round("{\"Right\":\"x\"}"));

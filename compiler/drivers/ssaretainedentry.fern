@@ -12,7 +12,7 @@ import "../ssacreditbound" as bound;
 import "../util";
 import "./ssaretainedrelease" as release;
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
@@ -50,7 +50,7 @@ function contexts(row: ssaprepare.Emitted): void {
   }
 }
 
-function select(r: irtables.Lowered, arch: string, debug: boolean, names: string[], counted: boolean, drop: string): void {
+function select(r: irtables.Lowered, arch: string, debug: bool, names: string[], counted: bool, drop: string): void {
   let p = ircore.release_entry(r, arch, debug, irtables.sig_reg_of(names));
   require(p.counted == counted && p.unique_drop == drop, 72);
 }
@@ -76,7 +76,7 @@ function selectors(r: irtables.Lowered): void {
   select(renamed, "x86-64", false, [dotted], true, "");
 }
 
-function emit(g: ircore.Gated, arm: boolean, debug: boolean, retain: boolean): ssaprepare.Output {
+function emit(g: ircore.Gated, arm: bool, debug: bool, retain: bool): ssaprepare.Output {
   let sw = asmcore.Switches { backtrace: false, sanitize: debug, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   if (arm) {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, retain);

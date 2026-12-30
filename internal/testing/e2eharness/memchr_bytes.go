@@ -26,7 +26,7 @@ const memchrBytesProgram = `function slow(bytes: u8[], byte: i32, from: i32): i3
     }
     return 0 - 1;
 }
-function check(bytes: u8[], byte: i32, from: i32): boolean {
+function check(bytes: u8[], byte: i32, from: i32): bool {
     return __memchr_bytes(bytes, byte, from) == slow(bytes, byte, from);
 }
 fip function scan(bytes: u8[], byte: i32, from: i32): i32 {

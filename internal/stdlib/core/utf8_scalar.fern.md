@@ -154,7 +154,7 @@ pub(package) function from_codepoints(cps: char[]): string {
 }
 
 // Maximal-subpart decoding shared by byte-safe text operations and UTF-8.
-pub(package) function is_cont(b: i32): boolean {
+pub(package) function is_cont(b: i32): bool {
   return b >= 128 && b < 192;
 }
 

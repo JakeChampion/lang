@@ -388,7 +388,7 @@ pub struct P256Key {
 }
 
 // A scalar in the range 1 to n - 1. Only the verdict is public.
-function __p256_scalar_ok(scalar: [u8]): boolean {
+function __p256_scalar_ok(scalar: [u8]): bool {
   if (scalar.len() != 32) {
     return false;
   }
@@ -397,7 +397,7 @@ function __p256_scalar_ok(scalar: [u8]): boolean {
   return verdict[0] == 1u8;
 }
 
-pub function p256_scalar_ok(scalar: [u8]): boolean {
+pub function p256_scalar_ok(scalar: [u8]): bool {
   return __p256_scalar_ok(scalar);
 }
 

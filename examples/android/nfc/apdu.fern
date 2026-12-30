@@ -123,7 +123,7 @@ pub function (c: Command) encode(): Result[u8[], Error] {
 // `out` with a size of one byte in the short form, and of two bytes in the
 // extended form. The field keeps the low bits, so the largest size is a
 // zero.
-function size_field(own out: u8[], size: i32, short: boolean): u8[] {
+function size_field(own out: u8[], size: i32, short: bool): u8[] {
   if (short) {
     return out.append(size as u8);
   }

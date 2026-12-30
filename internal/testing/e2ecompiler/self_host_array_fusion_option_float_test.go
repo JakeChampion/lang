@@ -12,7 +12,7 @@ const scalarOptionFloatSrc = `import "std/array";
   match (out) { Some(v) => { return f64_bits(v); }, None => { return 123i64; } }
 }
 @noinline function last(xs: f64[]): i64 {
-  let out = xs.filter((x: f64): boolean => true).reduce((a: f64, b: f64): f64 => b);
+  let out = xs.filter((x: f64): bool => true).reduce((a: f64, b: f64): f64 => b);
   match (out) { None => { return 123i64; }, Some(v) => { return f64_bits(v); } }
 }
 function main(): i32 {

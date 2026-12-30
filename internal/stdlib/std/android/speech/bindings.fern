@@ -5,7 +5,7 @@ import "std/option";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -47,7 +47,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -92,7 +92,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -134,7 +134,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A android.speech.SpeechRecognizer.
 pub struct SpeechRecognizer { ref: usize }
 
-pub function (x: SpeechRecognizer) is_null(): boolean {
+pub function (x: SpeechRecognizer) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -188,7 +188,7 @@ pub function (c: SpeechRecognizerClass) cancel(e: jni.Env, self: SpeechRecognize
 }
 
 // False when the device does not have the member of `create_on_device_speech_recognizer`.
-pub function (c: SpeechRecognizerClass) has_create_on_device_speech_recognizer(): boolean {
+pub function (c: SpeechRecognizerClass) has_create_on_device_speech_recognizer(): bool {
   return c.id_create_on_device_speech_recognizer.is_some();
 }
 
@@ -225,12 +225,12 @@ pub function (c: SpeechRecognizerClass) destroy(e: jni.Env, self: SpeechRecogniz
 }
 
 // False when the device does not have the member of `is_on_device_recognition_available`.
-pub function (c: SpeechRecognizerClass) has_is_on_device_recognition_available(): boolean {
+pub function (c: SpeechRecognizerClass) has_is_on_device_recognition_available(): bool {
   return c.id_is_on_device_recognition_available.is_some();
 }
 
 // android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(Landroid/content/Context;)Z
-pub function (c: SpeechRecognizerClass) is_on_device_recognition_available(e: jni.Env, a0: Context): Result[boolean, jni.JavaError] {
+pub function (c: SpeechRecognizerClass) is_on_device_recognition_available(e: jni.Env, a0: Context): Result[bool, jni.JavaError] {
   let Some(id) = c.id_is_on_device_recognition_available else {
     return Err(jni.absent("android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable"));
   };
@@ -243,7 +243,7 @@ pub function (c: SpeechRecognizerClass) is_on_device_recognition_available(e: jn
 }
 
 // android.speech.SpeechRecognizer.isRecognitionAvailable(Landroid/content/Context;)Z
-pub function (c: SpeechRecognizerClass) is_recognition_available(e: jni.Env, a0: Context): Result[boolean, jni.JavaError] {
+pub function (c: SpeechRecognizerClass) is_recognition_available(e: jni.Env, a0: Context): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 1, c.class.borrow(), c.id_is_recognition_available, args);
@@ -284,7 +284,7 @@ pub function (c: SpeechRecognizerClass) stop_listening(e: jni.Env, self: SpeechR
 // A android.speech.RecognitionListener.
 pub struct RecognitionListener { ref: usize }
 
-pub function (x: RecognitionListener) is_null(): boolean {
+pub function (x: RecognitionListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -314,7 +314,7 @@ pub function (c: RecognitionListenerClass) release(e: jni.Env): void {
 // A android.content.Intent.
 pub struct Intent { ref: usize }
 
-pub function (x: Intent) is_null(): boolean {
+pub function (x: Intent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -376,7 +376,7 @@ pub function (c: IntentClass) put_extra_string_string(e: jni.Env, self: Intent, 
 }
 
 // android.content.Intent.putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
-pub function (c: IntentClass) put_extra_string_boolean(e: jni.Env, self: Intent, a0: string, a1: boolean): Result[Intent, jni.JavaError] {
+pub function (c: IntentClass) put_extra_string_boolean(e: jni.Env, self: Intent, a0: string, a1: bool): Result[Intent, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
@@ -391,7 +391,7 @@ pub function (c: IntentClass) put_extra_string_boolean(e: jni.Env, self: Intent,
 // A android.os.Bundle.
 pub struct Bundle { ref: usize }
 
-pub function (x: Bundle) is_null(): boolean {
+pub function (x: Bundle) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -436,7 +436,7 @@ pub function (c: BundleClass) get_string_array_list(e: jni.Env, self: Bundle, a0
 // A java.util.ArrayList.
 pub struct ArrayList { ref: usize }
 
-pub function (x: ArrayList) is_null(): boolean {
+pub function (x: ArrayList) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -490,7 +490,7 @@ pub function (c: ArrayListClass) size(e: jni.Env, self: ArrayList): Result[i32, 
 // A java.util.concurrent.atomic.AtomicReference.
 pub struct AtomicReference { ref: usize }
 
-pub function (x: AtomicReference) is_null(): boolean {
+pub function (x: AtomicReference) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

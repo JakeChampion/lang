@@ -38,7 +38,7 @@ func TestSelfHostFnKeyEnumIRX86_64(t *testing.T) {
 			`enum Opt[T] { Non, Has(T) } function run(o: Opt[(i32) => i32]): i32 { match (o) { Has(g) => { return g(2); }, Non => { return 0; } } } function main(): i32 { let f: (i32) => i32 = (x: i32): i32 => { return x + 40; }; return run(Has(f)); }`,
 			42},
 		{"fnkey-enum-non-branch",
-			`enum Opt[T] { Non, Has(T) } function pick(b: boolean): Opt[(i32) => i32] { if (b) { return Has((x: i32): i32 => { return x + 40; }); } return Non; } function main(): i32 { let o: Opt[(i32) => i32] = pick(false); match (o) { Has(g) => { return g(2); }, Non => { return 42; } } }`,
+			`enum Opt[T] { Non, Has(T) } function pick(b: bool): Opt[(i32) => i32] { if (b) { return Has((x: i32): i32 => { return x + 40; }); } return Non; } function main(): i32 { let o: Opt[(i32) => i32] = pick(false); match (o) { Has(g) => { return g(2); }, Non => { return 42; } } }`,
 			42},
 		{"fnkey-enum-inline-match",
 			`enum Opt[T] { Non, Has(T) } function main(): i32 { let f: (i32) => i32 = (x: i32): i32 => { return x + 40; }; match (Has(f)) { Has(g) => { return g(2); }, Non => { return 0; } } }`,

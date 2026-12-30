@@ -49,7 +49,7 @@ func TestSelfHostTimeIR(t *testing.T) {
 	}
 
 	const helpers = `
-function is_leap_year(y: i32): boolean {
+function is_leap_year(y: i32): bool {
     if (y % 4 != 0) { return false; }
     if (y % 100 != 0) { return true; }
     return y % 400 == 0;

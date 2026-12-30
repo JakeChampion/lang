@@ -101,7 +101,7 @@ function read_u32(bytes: u8[], at: i32): i64 {
     + bytes[at + 3] as i64 * 16777216i64;
 }
 
-function known_type(t: i32): boolean {
+function known_type(t: i32): bool {
   return t == msg_echo() || t == msg_sum() || t == msg_reverse() || t == msg_upper();
 }
 

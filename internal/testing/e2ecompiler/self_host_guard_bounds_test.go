@@ -110,7 +110,7 @@ function main(): i32 { return fill(F { nvals: 4 }); }`},
 }
 function main(): i32 { return rows(2, 3) + rows(0, 2) + rows(3, 0); }`},
 	{"alloc_bool_marks", `function count(xs: i32[]): i32 {
-    let marks: boolean[] = __alloc_bool(xs.len());
+    let marks: bool[] = __alloc_bool(xs.len());
     let i: i32 = 0;
     while (i < xs.len()) { marks = marks.with(i, xs[i] > 0); i = i + 1; }
     let c: i32 = 0;
@@ -245,7 +245,7 @@ function main(): i32 { return fill(3); }`},
 function main(): i32 { return first(0); }`},
 	{"alloc_guard_on_another_size", `@noinline function pick(n: i32, m: i32, k: i32): i32 { let xs: i32[] = __alloc_i32(n); let ys: i32[] = __alloc_i32(m); if (k >= 0 && k < n) { return ys[k]; } return 0; }
 function main(): i32 { return pick(4, 2, 3); }`},
-	{"alloc_replaced_by_shorter", `@noinline function pick(n: i32, m: i32, c: boolean): i32 { let xs: i32[] = __alloc_i32(n); if (c) { xs = __alloc_i32(m); } let i: i32 = 0; let t: i32 = 0; while (i < n) { t = t + xs[i]; i = i + 1; } return t; }
+	{"alloc_replaced_by_shorter", `@noinline function pick(n: i32, m: i32, c: bool): i32 { let xs: i32[] = __alloc_i32(n); if (c) { xs = __alloc_i32(m); } let i: i32 = 0; let t: i32 = 0; while (i < n) { t = t + xs[i]; i = i + 1; } return t; }
 function main(): i32 { return pick(4, 2, true); }`},
 	{"alloc_shrunk_by_call", `@noinline function shrink(own xs: i32[]): i32[] { return [1]; } @noinline function fill(n: i32): i32 { let xs: i32[] = __alloc_i32(n); let i: i32 = 0; while (i < n) { xs = shrink(xs); xs = xs.with(i, 1); i = i + 1; } return xs[0]; }
 function main(): i32 { return fill(3); }`},

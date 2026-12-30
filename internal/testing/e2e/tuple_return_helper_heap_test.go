@@ -9,7 +9,7 @@ function add(c: C, fd: i32): C {
     return C { a: c.a.append(fd), b: c.b.append(fd), c: c.c.append(fd), d: c.d.append(fd), e: c.e.append(fd), f: c.f.append(fd), g: c.g.append(fd), h: c.h.append(fd), i: c.i.append(fd), j: c.j.append(fd), k: c.k.append(fd) };
 }
 
-function intake(listener: i32, c: C, fd: i32): (C, boolean) {
+function intake(listener: i32, c: C, fd: i32): (C, bool) {
     if (fd == listener) { return (add(c, fd), true); }
     return (c, false);
 }
@@ -21,7 +21,7 @@ function main(): i32 {
     while (i < 600) {
         let fd: i32 = 7;
         if (i % 3 != 0) { fd = 8; }
-        let r: (C, boolean) = intake(7, c, fd);
+        let r: (C, bool) = intake(7, c, fd);
         c = r.0;
         i = i + 1;
     }

@@ -32,7 +32,7 @@ impl[I: Iter[T], T, U] Iter[U] for MapIt[I, T, U] {
   }
 }
 
-pub struct FilterIt[I, T] { it: I, keep: (T) => boolean }
+pub struct FilterIt[I, T] { it: I, keep: (T) => bool }
 
 impl[I: Iter[T], T] Iter[T] for FilterIt[I, T] {
   function (self: FilterIt[I, T]) next(): Option[(T, FilterIt[I, T])] {
@@ -53,7 +53,7 @@ impl[I: Iter[T], T] Iter[T] for FilterIt[I, T] {
 function total[I: Iter[i64]](it: I): i64 {
   let acc: i64 = 0 as i64;
   let cur: I = it;
-  let go: boolean = true;
+  let go: bool = true;
   while (go) {
     match (cur.next()) {
       Some(t) => { acc = acc + t.0; cur = t.1; },
@@ -66,7 +66,7 @@ function total[I: Iter[i64]](it: I): i64 {
 function joined[I: Iter[string]](it: I): string {
   let out: string = "";
   let cur: I = it;
-  let go: boolean = true;
+  let go: bool = true;
   while (go) {
     match (cur.next()) {
       Some(t) => { out = out + t.0 + ";"; cur = t.1; },
@@ -78,12 +78,12 @@ function joined[I: Iter[string]](it: I): string {
 
 function main(): i32 {
   let xs: i64[] = [1 as i64, 2 as i64, 3 as i64, 4 as i64, 5 as i64, 6 as i64];
-  let evens: FilterIt[ArrIt[i64], i64] = FilterIt { it: ArrIt { xs: xs, idx: 0 }, keep: (x: i64): boolean => x % (2 as i64) == (0 as i64) };
+  let evens: FilterIt[ArrIt[i64], i64] = FilterIt { it: ArrIt { xs: xs, idx: 0 }, keep: (x: i64): bool => x % (2 as i64) == (0 as i64) };
   let tens: MapIt[FilterIt[ArrIt[i64], i64], i64, i64] = MapIt { it: evens, f: (x: i64): i64 => x * (10 as i64) };
   print(total(tens));
   let words: MapIt[ArrIt[i64], i64, string] = MapIt { it: ArrIt { xs: xs, idx: 3 }, f: (x: i64): string => "n" + x.to_string() };
   print(joined(words));
-  let none: FilterIt[ArrIt[i64], i64] = FilterIt { it: ArrIt { xs: xs, idx: 0 }, keep: (x: i64): boolean => x > (100 as i64) };
+  let none: FilterIt[ArrIt[i64], i64] = FilterIt { it: ArrIt { xs: xs, idx: 0 }, keep: (x: i64): bool => x > (100 as i64) };
   print(total(none));
   return 0;
 }

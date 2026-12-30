@@ -99,7 +99,7 @@ const EDGE: i32 = 16384;
 // True when the PDF file `path` of the phone has a password. The trailer
 // of such a file names its /Encrypt dictionary. The trailer is at the end
 // of the file, or at its start when the file is linearized.
-pub function locked(path: string): boolean {
+pub function locked(path: string): bool {
   let Ok(head) = store.read(store.Local, path, 0i64, EDGE) else {
     return false;
   };

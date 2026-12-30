@@ -49,7 +49,7 @@ function slow(bytes: u8[], from: i32, set: u8[]): i32 {
     }
     return bytes.len();
 }
-function check(bytes: u8[], from: i32, set: u8[]): boolean {
+function check(bytes: u8[], from: i32, set: u8[]): bool {
     return __scan_set_bytes(bytes, from, set) == slow(bytes, from, set);
 }
 fip function scan(bytes: u8[], from: i32, set: u8[]): i32 {

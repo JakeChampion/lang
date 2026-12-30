@@ -68,7 +68,7 @@ pub struct Deck {
   block: i32,
   stream: Option[flac.Header],
   layer3: mp3.Decoder,
-  done: boolean,
+  done: bool,
   codec: Codec,
 }
 
@@ -91,7 +91,7 @@ function limits(): pcm.Limits {
   return pcm.Limits { max_input_bytes: 1073741824, max_samples: 1048576 };
 }
 
-function starts_with(bytes: [u8], tag: string): boolean {
+function starts_with(bytes: [u8], tag: string): bool {
   if (bytes.len() < tag.len()) {
     return false;
   }
@@ -311,7 +311,7 @@ function open_ogg_source(head: u8[], size: i32, source: (i64, i32) => u8[]): Opt
 
 // An Ogg file has Vorbis sound or Opus sound: its first packet starts at
 // the byte 28 with the name of its codec.
-function is_opus(head: [u8]): boolean {
+function is_opus(head: [u8]): bool {
   return head.len() > 36 && head[28] == 79u8 && head[29] == 112u8 && head[30] == 117u8 && head[31] == 115u8;
 }
 
@@ -341,7 +341,7 @@ function opened(bytes: u8[]): Option[Deck] {
   return open_mp3(bytes, n, -1);
 }
 
-function is_m4a(head: [u8]): boolean {
+function is_m4a(head: [u8]): bool {
   return head.len() >= 12 && head[4] == b'f' && head[5] == b't' && head[6] == b'y' && head[7] == b'p';
 }
 
@@ -363,7 +363,7 @@ pub function open(bytes: u8[]): Option[Deck] {
 
 // The start of a file of `size` bytes from `source`, grown four times at a
 // time until `parses` takes it or it is the whole file.
-function grown(head: u8[], size: i32, source: (i64, i32) => u8[], parses: (u8[]) => boolean): u8[] {
+function grown(head: u8[], size: i32, source: (i64, i32) => u8[], parses: (u8[]) => bool): u8[] {
   let h = head;
   while (!parses(h) && h.len() < size) {
     let more = source(0i64, (h.len() * 4).max(HEAD).min(size));
@@ -386,12 +386,12 @@ function mp3_end(size: i32, source: (i64, i32) => u8[]): i32 {
 // The deck of a WAV, a FLAC or an MP3 file whose start is `head`.
 function streamed(head: u8[], n: i32, source: (i64, i32) => u8[]): Option[Deck] {
   if (starts_with(head, "RIFF")) {
-    return open_wav(grown(head, n, source, (h: u8[]): boolean => wav.inspect_start(h, n as i64, limits()).is_ok()), n);
+    return open_wav(grown(head, n, source, (h: u8[]): bool => wav.inspect_start(h, n as i64, limits()).is_ok()), n);
   }
   if (starts_with(head, "fLaC")) {
-    return open_flac(grown(head, n, source, (h: u8[]): boolean => flac.inspect(h, limits()).is_ok()), n);
+    return open_flac(grown(head, n, source, (h: u8[]): bool => flac.inspect(h, limits()).is_ok()), n);
   }
-  return open_mp3(grown(head, n, source, (h: u8[]): boolean => mp3.inspect_track(h, limits()).is_ok()), n, mp3_end(n, source));
+  return open_mp3(grown(head, n, source, (h: u8[]): bool => mp3.inspect_track(h, limits()).is_ok()), n, mp3_end(n, source));
 }
 
 // The size of a file that still grows: its end is not known.

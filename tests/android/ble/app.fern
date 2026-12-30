@@ -13,7 +13,7 @@ import "std/log";
 
 const NOBODY: string = "02:00:00:00:00:01";
 
-struct App { ctx: usize, done: boolean }
+struct App { ctx: usize, done: bool }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
@@ -53,7 +53,7 @@ const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
 // Bluetooth is on when `on` is true. The server must open then. With
 // Bluetooth off, Android can keep its GATT service for scans, and then the
 // server opens also.
-function server(ctx: usize, on: boolean): void {
+function server(ctx: usize, on: bool): void {
   let line = "bletest: peripheral enabled " + on.to_string();
   match (peripheral.open(ctx)) {
     Some(p) => {

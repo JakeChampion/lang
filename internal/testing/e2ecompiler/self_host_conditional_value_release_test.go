@@ -263,7 +263,7 @@ function measure(d: dyn Shape): i32 { return d.area(); }
 function slen(s: string): i32 { return s.len(); }
 function sum(xs: i32[]): i32 { let t: i32 = 0; for x in xs { t = t + x; } return t; }
 function mk(j: i32): i32[] { return [j, j, j]; }
-function via_param(a: i32[], b: i32[], c: boolean): i32 { return sum(if (c) { a } else { b }); }
+function via_param(a: i32[], b: i32[], c: bool): i32 { return sum(if (c) { a } else { b }); }
 function via_str(a: string, j: i32): i32 { return slen(if (j > 1) { a } else { a + "z" }); }
 function mkd(j: i32): dyn Shape { return Rect { w: j, h: 2, tag: "q" + "r" }; }
 function main(): i32 {

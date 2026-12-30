@@ -17,7 +17,7 @@ function format(): frame.Format {
   return frame.Format { width: WIDTH, height: HEIGHT };
 }
 
-function new_host(view_only: boolean): host.Host {
+function new_host(view_only: bool): host.Host {
   return host.host(format(), 24, 77 as u64, view_only);
 }
 
@@ -44,7 +44,7 @@ function names(messages: [u8[]]): string {
 }
 
 // A host and a viewer after the two Hello messages and the stream.
-function greeted(view_only: boolean): (host.Host, viewer.Viewer) {
+function greeted(view_only: bool): (host.Host, viewer.Viewer) {
   let (h, reply) = new_host(view_only).receive(viewer.hello());
   let v = viewer.viewer();
   for m in reply.messages {
@@ -63,7 +63,7 @@ function frame_of(own h: host.Host, n: i32): (host.Host, u8[]) {
 }
 
 // The viewer shows picture `n` of the source.
-function shows(v: viewer.Viewer, n: i32): boolean {
+function shows(v: viewer.Viewer, n: i32): bool {
   return v.pixels == source.picture(format(), n);
 }
 
@@ -131,7 +131,7 @@ function inputs(list: [host.Input]): string {
   return out;
 }
 
-function key(usage: i32, down: boolean): u8[] {
+function key(usage: i32, down: bool): u8[] {
   return protocol.encode(protocol.Key(protocol.KeyInfo { down: down, usage: usage as u32, modifiers: 0u8 }));
 }
 

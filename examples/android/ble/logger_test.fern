@@ -66,18 +66,18 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // is true. `file` has the bytes of the last file that the app gave. The local time of the phone is one hour ahead of UTC.
 struct Fake {
   now: Cell[i64],
-  allowed: Cell[boolean],
+  allowed: Cell[bool],
   asks: Cell[i32],
   calls: Cell[string[]],
-  no_scan: Cell[boolean],
-  no_gatt: Cell[boolean],
-  no_keep: Cell[boolean],
-  no_file: Cell[boolean],
-  no_server: Cell[boolean],
+  no_scan: Cell[bool],
+  no_gatt: Cell[bool],
+  no_keep: Cell[bool],
+  no_file: Cell[bool],
+  no_server: Cell[bool],
   file: Cell[u8[]],
 }
 
-function fake(allowed: boolean): Fake {
+function fake(allowed: bool): Fake {
   let none: string[] = [];
   let empty: u8[] = [];
   return Fake {
@@ -94,7 +94,7 @@ function fake(allowed: boolean): Fake {
   };
 }
 
-function took(f: Fake, what: string, name: string, mime: string, bytes: u8[]): boolean {
+function took(f: Fake, what: string, name: string, mime: string, bytes: u8[]): bool {
   f.calls.set(f.calls.get().append(what + " " + name + " " + mime));
   f.file.set(bytes);
   return !f.no_file.get();
@@ -104,25 +104,25 @@ function device(f: Fake): logger.Device {
   return logger.Device {
     now: (): i64 => f.now.get(),
     wall: (): i64 => WALL + f.now.get(),
-    allowed: (): boolean => f.allowed.get(),
+    allowed: (): bool => f.allowed.get(),
     ask: (): void => { f.asks.set(f.asks.get() + 1); },
-    scan: (on: boolean): boolean => {
+    scan: (on: bool): bool => {
       f.calls.set(f.calls.get().append(if (on) { "scan" } else { "stop scan" }));
       return !on || !f.no_scan.get();
     },
-    gatt: (address: string, command: queue.Command): boolean => {
+    gatt: (address: string, command: queue.Command): bool => {
       f.calls.set(f.calls.get().append(address + " " + command.to_string()));
       return !f.no_gatt.get();
     },
-    keep: (on: boolean): boolean => {
+    keep: (on: bool): bool => {
       f.calls.set(f.calls.get().append(if (on) { "keep" } else { "let go" }));
       return !on || !f.no_keep.get();
     },
     hide: (): void => { f.calls.set(f.calls.get().append("hide")); },
-    save: (name: string, mime: string, bytes: u8[]): boolean => took(f, "save", name, mime, bytes),
-    share: (name: string, mime: string, bytes: u8[]): boolean => took(f, "share", name, mime, bytes),
+    save: (name: string, mime: string, bytes: u8[]): bool => took(f, "save", name, mime, bytes),
+    share: (name: string, mime: string, bytes: u8[]): bool => took(f, "share", name, mime, bytes),
     offset: (at: i64): i32 => 3600000,
-    serve: (c: simulator.Command): boolean => {
+    serve: (c: simulator.Command): bool => {
       f.calls.set(f.calls.get().append("server " + c.to_string()));
       return !f.no_server.get();
     },

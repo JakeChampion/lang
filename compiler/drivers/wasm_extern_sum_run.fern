@@ -15,7 +15,7 @@ function ref_trim(s: string): string {
   return slice_unchecked(s, lo, hi).to_owned();
 }
 
-function ref_sum_supported(t: string): boolean {
+function ref_sum_supported(t: string): bool {
   if (t.len() > 8 && t.starts_with("Option[") && t[t.len() - 1] == b']') {
     let p = ref_trim(slice_unchecked(t, 7, t.len() - 1));
     return p == "i32" || p == "u32";
@@ -42,11 +42,11 @@ function ref_sum_supported(t: string): boolean {
   return false;
 }
 
-function ref_is_option(t: string): boolean {
+function ref_is_option(t: string): bool {
   return t.len() > 7 && t.starts_with("Option[");
 }
 
-function b(x: boolean): string {
+function b(x: bool): string {
   if (x) {
     return "1";
   }
@@ -60,7 +60,7 @@ function main(): i32 {
     "Option[i32][]", "Option[]", "Option", "Result[i32, u32]", "Result[u32, i32]",
     "Result[i32, string]", "Result[string, i32]", "Result[i32]", "Result[i32, u32, x]",
     "Result[i32, u32][]", "Result", "Result[Map[a, b], i32]", "i32", "u32", "string",
-    "Foo", "u8[]", "", "boolean[]", "Map[string, i32]",
+    "Foo", "u8[]", "", "bool[]", "Map[string, i32]",
   ];
   let out = "";
   let bad = 0;

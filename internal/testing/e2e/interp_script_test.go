@@ -1744,16 +1744,16 @@ function main(): i32 {
 			wantStdout: "42\n-7\n0\n",
 		},
 		{
-			name: "json.get[boolean] extracts true / false correctly",
+			name: "json.get[bool] extracts true / false correctly",
 			source: `import "std/json";
 function main(): i32 {
     match (json.parse("{\"yes\":true,\"no\":false}")) {
         Ok(v) => {
-            match (json.get[boolean](v, "yes")) {
+            match (json.get[bool](v, "yes")) {
                 Some(b) => { if (b) { print("YES"); } else { print("no"); } },
                 None => { print("none"); }
             }
-            match (json.get[boolean](v, "no")) {
+            match (json.get[bool](v, "no")) {
                 Some(b) => { if (b) { print("YES"); } else { print("no"); } },
                 None => { print("none"); }
             }

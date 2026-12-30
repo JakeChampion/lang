@@ -10,11 +10,11 @@ import (
 // The flight is read off the connection before a borrowing call, and the
 // connection is stored back before the flight's loop. Each flush allocates
 // only the transmitted datagram (#14739).
-const rereadPastSpendProg = `struct Cfg { ecn: boolean, name: string }
+const rereadPastSpendProg = `struct Cfg { ecn: bool, name: string }
 
-struct Q { config: Cfg, out: u8[][], failed: boolean, a: i64[], b: i64[], c: string }
+struct Q { config: Cfg, out: u8[][], failed: bool, a: i64[], b: i64[], c: string }
 
-@noinline function (c: Q) __marking(): boolean {
+@noinline function (c: Q) __marking(): bool {
   return c.config.ecn && !c.failed;
 }
 
@@ -25,7 +25,7 @@ function (c: Q) codepoint(): i32 {
   return 0;
 }
 
-struct Outer { quic: Q, session: i64[], started: boolean }
+struct Outer { quic: Q, session: i64[], started: bool }
 
 struct Quic { conns: Outer[], paths: u8[][], out: u8[][] }
 
@@ -104,11 +104,11 @@ func TestSelfHostRereadPastAncestorSpend(t *testing.T) {
 // element is stored back after it. The re-read below the call must not take
 // a new read of the record while the array read above the call stays live:
 // each flush allocates only the transmitted datagram.
-const rereadChildKeptProg = `struct Cfg { ecn: boolean, name: string }
+const rereadChildKeptProg = `struct Cfg { ecn: bool, name: string }
 
-struct Q { config: Cfg, out: u8[][], failed: boolean, a: i64[], b: i64[], c: string }
+struct Q { config: Cfg, out: u8[][], failed: bool, a: i64[], b: i64[], c: string }
 
-@noinline function (c: Q) __marking(): boolean {
+@noinline function (c: Q) __marking(): bool {
   return c.config.ecn && !c.failed;
 }
 
@@ -119,7 +119,7 @@ function (c: Q) codepoint(): i32 {
   return 0;
 }
 
-struct Outer { quic: Q, session: i64[], started: boolean }
+struct Outer { quic: Q, session: i64[], started: bool }
 
 struct Quic { conns: Outer[], paths: u8[][], out: u8[][] }
 
@@ -210,8 +210,8 @@ func TestSelfHostRereadKeepsTheTwinRead(t *testing.T) {
 const rereadTwinKeptProg = `import "std/array";
 
 struct Params { bidi: i64, uni: i64 }
-struct St { id: i64, closed: boolean, buf: u8[] }
-struct Ss { list: St[], closed: i64[], limits: i64[], dirty: boolean[], local: Params, retired: i32 }
+struct St { id: i64, closed: bool, buf: u8[] }
+struct Ss { list: St[], closed: i64[], limits: i64[], dirty: bool[], local: Params, retired: i32 }
 
 function initial(s: Ss, t: i32): i64 {
   if ((t & 2) == 0) {
@@ -320,7 +320,7 @@ function (c: Conn) with_date(d: string): Conn {
   return Conn { ...c, date: d };
 }
 
-function (s: Session) send(bytes: [u8], whole: boolean): Session {
+function (s: Session) send(bytes: [u8], whole: bool): Session {
   let out = s.buf;
   for b in bytes {
     out = out.append(b);
@@ -453,7 +453,7 @@ func TestSelfHostCompareThenTake(t *testing.T) {
 // update block reads the array again and takes the element there (#14440).
 const lentThenTakeAcrossJoinProg = `import "std/array";
 
-struct Stream { buf: u8[], base: i64, sent: i64, fin_sent: boolean }
+struct Stream { buf: u8[], base: i64, sent: i64, fin_sent: bool }
 struct Streams { list: Stream[], filled: u8[], send_sent: i64, next: i32 }
 
 @noinline
@@ -470,7 +470,7 @@ function append_range(out: u8[], b: [u8], from: i32, to: i32): u8[] {
   return o;
 }
 
-function sent_of(st: Stream, n: i64, fin: boolean): Stream {
+function sent_of(st: Stream, n: i64, fin: bool): Stream {
   return Stream { ...st, sent: st.sent + n, fin_sent: st.fin_sent || fin };
 }
 
@@ -530,7 +530,7 @@ func TestSelfHostLentThenTakeAcrossJoin(t *testing.T) {
 const rebuiltAfterJoinProg = `enum Suite { Gcm, Chacha }
 struct G { k: u8[] }
 struct Prot { suite: Suite, key: u8[], iv: u8[], seq: u64, gcm: Option[G], chacha: Option[G] }
-struct Conn { write: Prot, quic: boolean, n: i32, name: string }
+struct Conn { write: Prot, quic: bool, n: i32, name: string }
 struct Sealed { record: u8[], next: Prot }
 struct Wrote { conn: Conn, bytes: u8[] }
 
@@ -617,7 +617,7 @@ const splicedChainTakesTheElementProg = `import "std/array";
 import "std/result";
 
 struct P { key: u8[], seq: u64, suite: i32 }
-struct Conn { write: P, other: u8[], quic: boolean }
+struct Conn { write: P, other: u8[], quic: bool }
 struct Server { conn: Conn, state: i32, names: u8[] }
 struct Session { server: Server, tag: u8[] }
 enum Tls { Plain, Secured(Session) }

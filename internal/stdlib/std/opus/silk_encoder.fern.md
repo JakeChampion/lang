@@ -55,10 +55,10 @@ struct Side {
   saved_rate: i32,
   coder: frame.Channel,
   resampler: resample.State,
-  speech: boolean[],
+  speech: bool[],
   copies: entropy.Indices[][],
-  had_copies: boolean,
-  redundant: boolean,
+  had_copies: bool,
+  redundant: bool,
   gain_increase: i32,
   redundancy_gain: i32,
 }
@@ -72,12 +72,12 @@ pub struct Encoder {
   duration: i32,
   splitter: stereo.Splitter,
   weights: stereo.Weights[],
-  only_mid: boolean[],
-  previous_only_mid: boolean,
+  only_mid: bool[],
+  previous_only_mid: bool,
   redundancy_bits: i32,
   excess_bits: i32,
   since_switch: i32,
-  allows_switch: boolean,
+  allows_switch: bool,
   high_pass_q15: i32,
 }
 
@@ -93,17 +93,17 @@ pub struct Control {
   min_rate: i32,
   max_rate: i32,
   max_bits: i32,
-  constant: boolean,
+  constant: bool,
   loss_percent: i32,
-  redundant: boolean,
-  can_switch: boolean,
-  to_mono: boolean,
+  redundant: bool,
+  can_switch: bool,
+  to_mono: bool,
 }
 
 // `bytes` is the size of the SILK data. With `switch_ready`, the encoder
 // waits for `can_switch` before it changes the internal rate.
 // `offset_q10` is the quantization offset of the last frame.
-pub struct Report { bytes: i32, rate: i32, switch_ready: boolean, allows_switch: boolean, full_band: boolean, stereo_width_q14: i32, voiced: boolean, offset_q10: i32 }
+pub struct Report { bytes: i32, rate: i32, switch_ready: bool, allows_switch: bool, full_band: bool, stereo_width_q14: i32, voiced: bool, offset_q10: i32 }
 
 pub struct Encoded { encoder: Encoder, range: range.Encoder, report: Report }
 
@@ -188,7 +188,7 @@ The low-pass filter of the frame encoder first removes the upper band.
 
 ```fern
 <<bandwidth>>=
-struct Bandwidth { rate: i32, low_pass: frame.LowPass, switch_ready: boolean, max_bits: i32 }
+struct Bandwidth { rate: i32, low_pass: frame.LowPass, switch_ready: bool, max_bits: i32 }
 
 function reduced_bits(b: Bandwidth, duration: i32): i32 {
   return b.max_bits - b.max_bits * 5 / (duration + 5);
@@ -221,7 +221,7 @@ function higher(b: Bandwidth, c: Control): Bandwidth {
 }
 
 // fern-lint: allow cyclomatic-complexity
-function choose_bandwidth(st: Side, c: Control, allows_switch: boolean, switch_ready: boolean, max_bits: i32): Bandwidth {
+function choose_bandwidth(st: Side, c: Control, allows_switch: bool, switch_ready: bool, max_bits: i32): Bandwidth {
   let rate = if (st.rate == 0) { st.saved_rate } else { st.rate };
   let b = Bandwidth { rate: rate, low_pass: st.coder.low_pass, switch_ready: switch_ready, max_bits: max_bits };
   if (rate == 0) {
@@ -337,7 +337,7 @@ function resample_side(own sides: Side[], at: i32, input: [i32]): Result[(Side[]
 // After a change to one coded channel, the first frame mixes both filters.
 // libopus mixes them also at two different rates, which gives noise.
 // fern-lint: allow cyclomatic-complexity
-function take_input(st: Encoder, c: Control, input: [i32], first: boolean): Result[(Side[], i32[], i32[]), pcm.AudioError] {
+function take_input(st: Encoder, c: Control, input: [i32], first: bool): Result[(Side[], i32[], i32[]), pcm.AudioError] {
   let sides = st.sides;
   if (c.coded_channels == 2) {
     if (first && st.previous_channels == 1) {
@@ -368,7 +368,7 @@ A packet starts with the copies of the frames of the previous packet.
 
 ```fern
 <<redundancy>>=
-function has_copy(st: Side, at: i32): boolean {
+function has_copy(st: Side, at: i32): bool {
   return at >= 0 && at < st.copies.len() && st.copies[at].len() == 1;
 }
 
@@ -466,7 +466,7 @@ function follow_pitch(st: Encoder): i32 {
 <<target>>=
 // The bitrate of frame `at` of the packet. `tell` is the number of bits so
 // far, and a prefill packet has none.
-function target_rate(st: Encoder, c: Control, at: i32, tell: i32, prefill: boolean): i32 {
+function target_rate(st: Encoder, c: Control, at: i32, tell: i32, prefill: bool): i32 {
   let bits = c.bitrate * c.duration / 1000;
   if (!prefill) {
     bits -= st.redundancy_bits;
@@ -496,7 +496,7 @@ function bit_limit(max_bits: i32, at: i32, frames: i32): i32 {
 ```fern
 <<frames>>=
 // The bits, the mode and the position of the frame that a channel encodes.
-struct Slot { at: i32, frames: i32, coding: i32, bitrate: i32, max_bits: i32, constant: boolean }
+struct Slot { at: i32, frames: i32, coding: i32, bitrate: i32, max_bits: i32, constant: bool }
 
 function encode_channel(st: Side, own e: range.Encoder, c: Control, slot: Slot, input: [i32]): Result[(Side, range.Encoder), pcm.AudioError] {
   let coder = st.coder;
@@ -538,7 +538,7 @@ function restart_side(st: Side): Side {
   return Side { ...st, coder: frame.restart(st.coder, st.rate, samples) };
 }
 
-function mix_stereo(st: Encoder, own e: range.Encoder, c: Control, at: i32, left: [i32], right: [i32], bitrate: i32, prefill: boolean): Mixed {
+function mix_stereo(st: Encoder, own e: range.Encoder, c: Control, at: i32, left: [i32], right: [i32], bitrate: i32, prefill: bool): Mixed {
   let count = left.len();
   let mid_coder = st.sides[0].coder;
   let split = stereo.split(st.splitter, left, right, bitrate, mid_coder.measured.activity_q8, c.to_mono, mid_coder.rate);
@@ -571,7 +571,7 @@ function copied(x: [i32]): i32[] {
 // Encodes frame `at` of the packet from its 48 kHz input. A prefill frame
 // only gives the encoder its history.
 // fern-lint: allow cyclomatic-complexity
-function encode_frame(st: Encoder, own e: range.Encoder, c: Control, at: i32, input: [i32], prefill: boolean): Result[(Encoder, range.Encoder), pcm.AudioError] {
+function encode_frame(st: Encoder, own e: range.Encoder, c: Control, at: i32, input: [i32], prefill: bool): Result[(Encoder, range.Encoder), pcm.AudioError] {
   let frames = frame_count(c.duration);
   let (sides, left, right) = take_input(st, c, input, at == 0)?;
   let current = Encoder { ...st, sides: sides };
@@ -622,7 +622,7 @@ function encode_frame(st: Encoder, own e: range.Encoder, c: Control, at: i32, in
 ```fern
 <<encode>>=
 // fern-lint: allow cyclomatic-complexity
-function valid(c: Control, input: [i32]): boolean {
+function valid(c: Control, input: [i32]): bool {
   if (c.channels < 1 || c.channels > 2 || c.coded_channels < 1 || c.coded_channels > c.channels) {
     return false;
   }
@@ -636,7 +636,7 @@ function valid(c: Control, input: [i32]): boolean {
 }
 
 // The encoder with the settings of the packet, and the limit of its bits.
-struct Ready { encoder: Encoder, max_bits: i32, switch_ready: boolean }
+struct Ready { encoder: Encoder, max_bits: i32, switch_ready: bool }
 
 function start(st: Encoder, c: Control): Result[Ready, pcm.AudioError] {
   let sides = st.sides;
@@ -680,7 +680,7 @@ function finish(st: Encoder, c: Control, bytes: i32): Encoder {
   return Encoder { ...st, previous_channels: c.coded_channels, excess_bits: excess, allows_switch: quiet, since_switch: if (quiet) { 0 } else { st.since_switch + c.duration } };
 }
 
-function report(st: Encoder, c: Control, bytes: i32, switch_ready: boolean): Report {
+function report(st: Encoder, c: Control, bytes: i32, switch_ready: bool): Report {
   let coder = st.sides[0].coder;
   let voiced = coder.signal == 3;
   return Report {
@@ -714,7 +714,7 @@ pub function encode(st: Encoder, own e: range.Encoder, c: Control, input: [i32])
 // Starts the encoder again and gives it the history in the 10 ms of
 // `input`. With `keeps_rate`, the internal rate and its low-pass filter
 // continue.
-pub function prefill(st: Encoder, c: Control, input: [i32], keeps_rate: boolean): Result[Encoder, pcm.AudioError] {
+pub function prefill(st: Encoder, c: Control, input: [i32], keeps_rate: bool): Result[Encoder, pcm.AudioError] {
   let control = Control { ...c, duration: 10 };
   if (!valid(control, input)) {
     return Err(pcm.Header);

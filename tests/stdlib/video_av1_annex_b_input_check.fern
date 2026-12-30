@@ -11,7 +11,7 @@ pub function piece(bytes: [u8], at: i32, count: i32): u8[] {
   return out;
 }
 
-function stable(own stream: input.Stream): boolean {
+function stable(own stream: input.Stream): bool {
   let operations = stream.operations;
   for _ in 0..3 {
     let Ok(step) = stream.step_with((_: i32): Result[u8[], IoError] => Err(IoError.Interrupted)) else {

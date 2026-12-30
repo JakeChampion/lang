@@ -38,7 +38,7 @@ function main(): i32 {
 	{"elem_type_sweep", map[string]string{"main.fern": `function pu(xs: u64[]): u64 { return xs[1]; }
 function pb(xs: u8[]): u8 { return xs[2]; }
 function ps(xs: string[]): string { return xs[1]; }
-function pl(xs: boolean[]): boolean { return xs[1]; }
+function pl(xs: bool[]): bool { return xs[1]; }
 function pn(m: i64[][]): i64 { return m[1][0]; }
 function main(): i32 {
     let r: i32 = 0;

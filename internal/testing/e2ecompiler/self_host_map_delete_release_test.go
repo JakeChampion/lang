@@ -13,10 +13,10 @@ function build(n: i32): i32 {
     let m: Map[string, i32] = map_new(2);
     let i: i32 = 0;
     while (i < 6) { m = m.insert("k" + i.to_string(), i); i = i + 1; }
-    let gone: boolean = m.contains("k" + "3");
+    let gone: bool = m.contains("k" + "3");
     let m2 = m.remove("k" + "3");
     if (!gone) { return 0 - 1; }
-    let absent: boolean = m2.contains("zz");
+    let absent: bool = m2.contains("zz");
     let m3 = m2.remove("zz");
     if (absent) { return 0 - 2; }
     m3 = m3.insert("k3", 30);
@@ -29,7 +29,7 @@ function build(n: i32): i32 {
     let m: Map[i32, string] = map_new(2);
     let i: i32 = 0;
     while (i < 6) { m = m.insert(i, "v" + i.to_string()); i = i + 1; }
-    let gone: boolean = m.contains(2);
+    let gone: bool = m.contains(2);
     let m2 = m.remove(2);
     if (!gone) { return 0 - 1; }
     return m2.len() + m2.get_or(4, "").len() + n - n;
@@ -41,7 +41,7 @@ function build(n: i32): i32 {
     let m: Map[i32, string[]] = map_new(2);
     let i: i32 = 0;
     while (i < 4) { m = m.insert(i, ["a" + i.to_string(), "b"]); i = i + 1; }
-    let gone: boolean = m.contains(1);
+    let gone: bool = m.contains(1);
     let m2 = m.remove(1);
     if (!gone) { return 0 - 1; }
     return m2.len() + m2.get_or(2, []).len() + n - n;
@@ -55,7 +55,7 @@ function build(n: i32): i32 {
     let m: Map[Name, i32] = map_new(2);
     let i: i32 = 0;
     while (i < 6) { m = m.insert(Name { first: "k" + i.to_string(), rank: i }, i); i = i + 1; }
-    let gone: boolean = m.contains(Name { first: "k" + "3", rank: 3 });
+    let gone: bool = m.contains(Name { first: "k" + "3", rank: 3 });
     let m2 = m.remove(Name { first: "k" + "3", rank: 3 });
     if (!gone) { return 0 - 1; }
     if (m2.contains(Name { first: "k3", rank: 3 })) { return 0 - 2; }
@@ -71,7 +71,7 @@ function build(n: i32): i32 {
     let i: i32 = 0;
     while (i < 6) { m = m.insert(Name { first: "k" + i.to_string(), rank: i }, "v" + i.to_string()); i = i + 1; }
     m = m.insert(Name { first: "k" + "2", rank: 2 }, "w" + "w");
-    let gone: boolean = m.contains(Name { first: "k" + "4", rank: 4 });
+    let gone: bool = m.contains(Name { first: "k" + "4", rank: 4 });
     let m2 = m.remove(Name { first: "k" + "4", rank: 4 });
     if (!gone) { return 0 - 1; }
     return m2.len() + m2.get_or(Name { first: "k2", rank: 2 }, "").len() + n - n;
@@ -85,7 +85,7 @@ function build(n: i32): i32 {
     let m: Map[Name, string[]] = map_new(2);
     let i: i32 = 0;
     while (i < 4) { m = m.insert(Name { first: "k" + i.to_string(), rank: i }, ["a" + i.to_string(), "b"]); i = i + 1; }
-    let gone: boolean = m.contains(Name { first: "k" + "1", rank: 1 });
+    let gone: bool = m.contains(Name { first: "k" + "1", rank: 1 });
     let m2 = m.remove(Name { first: "k" + "1", rank: 1 });
     if (!gone) { return 0 - 1; }
     return m2.len() + m2.get_or(Name { first: "k3", rank: 3 }, []).len() + n - n;
@@ -100,10 +100,10 @@ function build(n: i32): i32 {
     let m: Map[Coord, Box] = map_new(2);
     let i: i32 = 0;
     while (i < 8) { m = m.insert(Coord { a: i, b: i * 2 }, Box { n: i * 10, tag: "t" + i.to_string() }); i = i + 1; }
-    let gone: boolean = m.contains(Coord { a: 3, b: 6 });
+    let gone: bool = m.contains(Coord { a: 3, b: 6 });
     let m2 = m.remove(Coord { a: 3, b: 6 });
     if (!gone) { return 0 - 1; }
-    let gone2: boolean = m2.contains(Coord { a: 5, b: 10 });
+    let gone2: bool = m2.contains(Coord { a: 5, b: 10 });
     let m3 = m2.remove(Coord { a: 5, b: 10 });
     if (!gone2) { return 0 - 2; }
     if (m3.len() != 6) { return 0 - 3; }

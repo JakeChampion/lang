@@ -125,7 +125,7 @@ function main(): i32 { return pair().len(); }
 `,
 		forbid: map[string][]string{"x86-64-linux": {`rc_?inc`}, "arm64-linux": {`rc_?inc`}}},
 	{name: "literal_phi_consumed_no_retain", fn: "pick2", exit: 2, src: `
-@noinline function pick2(c: boolean): string[] {
+@noinline function pick2(c: bool): string[] {
     let s: string = "ab";
     if (c) { s = "abc"; }
     let out: string[] = [];
@@ -137,7 +137,7 @@ function main(): i32 { return pick2(true).len(); }
 `,
 		forbid: map[string][]string{"x86-64-linux": {`rc_?inc`}, "arm64-linux": {`rc_?inc`}}},
 	{name: "mixed_phi_consumed_retained", fn: "pick3", exit: 2, src: `
-@noinline function pick3(c: boolean, t: string): string[] {
+@noinline function pick3(c: bool, t: string): string[] {
     let s: string = "a";
     if (c) { s = t + t; }
     let out: string[] = [];
@@ -149,7 +149,7 @@ function main(): i32 { return pick3(true, "b").len(); }
 `,
 		want: map[string][]string{"x86-64-linux": {`rc_?inc`}, "arm64-linux": {`rc_?inc`}}},
 	{name: "literal_phi_no_release", fn: "pick", exit: 3, src: `
-@noinline function pick(c: boolean): i32 {
+@noinline function pick(c: bool): i32 {
     let s: string = "ab";
     if (c) { s = "abc"; }
     return s.len();
@@ -409,14 +409,14 @@ function main(): i32 { return (two_phase(1i64) % 100i64) as i32; }
 		forbid: map[string][]string{"x86-64-linux": {`-(?:1\d\d)\(%rbp\)`}, "arm64-linux": {`\[sp, #(?:3[2-9]|[4-9]\d|[1-9]\d\d+)\]`}}},
 	{name: "value_test_in_place", fn: "pick", exit: 7, src: `
 @noinline function id(x: i32): i32 { return x; }
-@noinline function pick(b: boolean, x: i32): i32 { if (b) { return id(x); } return 0; }
+@noinline function pick(b: bool, x: i32): i32 { if (b) { return id(x); } return 0; }
 function main(): i32 { return pick(true, 7) + pick(false, 9); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`testq (%r\w+), (%r\w+)`}, "arm64-linux": {`\bcbn?z x\d+,`}},
 		forbid: map[string][]string{"x86-64-linux": {`testq %r11, %r11`, `movq %r\w+, %r11`}, "arm64-linux": {`\bcbn?z x4,`, `mov x4, x`}}},
 	{name: "phi_constant_loads_on_edge", fn: "is_stream", exit: 1, src: `
 enum Ty { Named(string), Other(i32) }
-@noinline function is_stream(t: Ty): boolean {
+@noinline function is_stream(t: Ty): bool {
     if let Ty.Named(s) = t {
         return s == "ReaderOfManyStreams" || s == "Writer";
     }
@@ -604,7 +604,7 @@ function main(): i32 { return area(Line(7)) + area(Tri(4)); }
 	// the path where k == 4 held, and it stays on the path where k != 4.
 	{name: "known_test_threaded", fn: "flat", exit: 71, src: `
 struct I { kind_tag: i32, str: string }
-@noinline function flat(ins: I): boolean {
+@noinline function flat(ins: I): bool {
     return ins.kind_tag == 59 && ins.str == "call_word" || ins.kind_tag == 59 && ins.str == "ret_word" || ins.kind_tag == 59 && (ins.str == "area_set" || ins.str == "area_get");
 }
 @noinline function pick(k: i32, s: string): i32 {
@@ -950,9 +950,9 @@ function main(): i32 {
 const floatCompareSrc = `
 @noinline function pick_le(t: f64, x: f64, a: i32, b: i32): i32 { return if (t <= x) { a } else { b }; }
 @noinline function pick_lt(t: f64, x: f64, a: i32, b: i32): i32 { return if (t < x) { a } else { b }; }
-@noinline function lt(a: f64, b: f64): boolean { return a < b; }
-@noinline function le(a: f64, b: f64): boolean { return a <= b; }
-function one(ok: boolean): i32 { return if (ok) { 1 } else { 0 }; }
+@noinline function lt(a: f64, b: f64): bool { return a < b; }
+@noinline function le(a: f64, b: f64): bool { return a <= b; }
+function one(ok: bool): i32 { return if (ok) { 1 } else { 0 }; }
 function main(): i32 {
     let zero = 0.0;
     let nan = zero / zero;

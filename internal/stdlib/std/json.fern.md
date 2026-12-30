@@ -79,7 +79,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<22 function __json_append_run(out: u8[], s: string, from: i32, stop: i32): u8[]>>
 
-<<23 function __json_word(s: string, i: i32, word: string): boolean>>
+<<23 function __json_word(s: string, i: i32, word: string): bool>>
 
 <<24 pub struct JsonError>>
 
@@ -104,9 +104,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<35 pub function (d: Document) root(): i32>>
 
-<<36 function __json_t_key_is(d: Document, k: i32, key: string): boolean>>
+<<36 function __json_t_key_is(d: Document, k: i32, key: string): bool>>
 
-<<37 pub function (d: Document) as_bool(n: i32): Option[boolean]>>
+<<37 pub function (d: Document) as_bool(n: i32): Option[bool]>>
 
 <<38 function __json_t_elements(d: Document, n: i32): JsonValue[]>>
 
@@ -133,7 +133,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<50 impl FromJson for i32>>
 
-<<51 impl FromJson for boolean>>
+<<51 impl FromJson for bool>>
 
 <<52 pub function decode[T: FromJson](text: string): Result[T, JsonError]>>
 
@@ -164,7 +164,7 @@ import "core/cmp";
 <<2 pub enum JsonValue>>=
 pub enum JsonValue {
   JNull,
-  JBool(boolean),
+  JBool(bool),
   JNumber(string),
   JString(string),
   JArray(JsonValue[]),
@@ -319,11 +319,11 @@ pub function (o: JsonObject) len(): i32 {
   return o.names.len();
 }
 
-pub function (o: JsonObject) is_empty(): boolean {
+pub function (o: JsonObject) is_empty(): bool {
   return o.names.len() == 0;
 }
 
-pub function (o: JsonObject) contains(key: string): boolean {
+pub function (o: JsonObject) contains(key: string): bool {
   return __json_member_at(o, key) >= 0;
 }
 
@@ -413,7 +413,7 @@ pub function (o: JsonObject) entries(): (string, JsonValue)[] {
   return out;
 }
 
-pub function (o: JsonObject) filter(pred: (string, JsonValue) => boolean): JsonObject {
+pub function (o: JsonObject) filter(pred: (string, JsonValue) => bool): JsonObject {
   let keys: string[] = [];
   let values: JsonValue[] = [];
   let i = 0;
@@ -778,7 +778,7 @@ const JSON_NOT_WS: u8[] = [
 // JSON whitespace is tab, LF, CR or space (bytes 9, 10, 13 and 32).
 // Bound the shift before testing the corresponding bit.
 @inline
-function __json_is_ws(b: i32): boolean {
+function __json_is_ws(b: i32): bool {
   return b <= 32 && (0x100002600u64 >> b as u64 & 1u64) != 0u64;
 }
 
@@ -842,7 +842,7 @@ function __json_hex_value(c: u8): i32 {
   return JSON_HEX_DIGITS[c as i32] as i32 - 1;
 }
 
-function __json_number_end(s: string, start: i32, first: i32): (i32, boolean) {
+function __json_number_end(s: string, start: i32, first: i32): (i32, bool) {
   let n = s.len();
   // The caller has consumed the sign or the first digit.
   let intStart = if (first == 45) { start + 1 } else { start };
@@ -1212,11 +1212,11 @@ function __json_p_value(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
 }
 ```
 
-### `23 function __json_word(s: string, i: i32, word: string): boolean`
+### `23 function __json_word(s: string, i: i32, word: string): bool`
 
 ```fern
-<<23 function __json_word(s: string, i: i32, word: string): boolean>>=
-function __json_word(s: string, i: i32, word: string): boolean {
+<<23 function __json_word(s: string, i: i32, word: string): bool>>=
+function __json_word(s: string, i: i32, word: string): bool {
   if (i + word.len() > s.len()) {
     return false;
   }
@@ -1609,7 +1609,7 @@ function __json_t_b(d: Document, n: i32): i32 {
   return d.tape[2 * n + 1] as i32;
 }
 
-function __json_t_flag(d: Document, n: i32): boolean {
+function __json_t_flag(d: Document, n: i32): bool {
   return (d.tape[2 * n] >> 32u64 & 1u64) == 1u64;
 }
 
@@ -1630,28 +1630,28 @@ pub function (d: Document) root(): i32 {
   return 0;
 }
 
-pub function (d: Document) is_null(n: i32): boolean {
+pub function (d: Document) is_null(n: i32): bool {
   return __json_t_kind(d.tape, n) == JSON_T_NULL;
 }
 
-pub function (d: Document) is_bool(n: i32): boolean {
+pub function (d: Document) is_bool(n: i32): bool {
   let k = __json_t_kind(d.tape, n);
   return k == JSON_T_TRUE || k == JSON_T_FALSE;
 }
 
-pub function (d: Document) is_number(n: i32): boolean {
+pub function (d: Document) is_number(n: i32): bool {
   return __json_t_kind(d.tape, n) == JSON_T_NUMBER;
 }
 
-pub function (d: Document) is_string(n: i32): boolean {
+pub function (d: Document) is_string(n: i32): bool {
   return __json_t_kind(d.tape, n) == JSON_T_STRING;
 }
 
-pub function (d: Document) is_array(n: i32): boolean {
+pub function (d: Document) is_array(n: i32): bool {
   return __json_t_kind(d.tape, n) == JSON_T_ARRAY;
 }
 
-pub function (d: Document) is_object(n: i32): boolean {
+pub function (d: Document) is_object(n: i32): bool {
   return __json_t_kind(d.tape, n) == JSON_T_OBJECT;
 }
 
@@ -1732,11 +1732,11 @@ pub function (d: Document) get(n: i32, key: string): Option[i32] {
 }
 ```
 
-### `36 function __json_t_key_is(d: Document, k: i32, key: string): boolean`
+### `36 function __json_t_key_is(d: Document, k: i32, key: string): bool`
 
 ```fern
-<<36 function __json_t_key_is(d: Document, k: i32, key: string): boolean>>=
-function __json_t_key_is(d: Document, k: i32, key: string): boolean {
+<<36 function __json_t_key_is(d: Document, k: i32, key: string): bool>>=
+function __json_t_key_is(d: Document, k: i32, key: string): bool {
   if (__json_t_flag(d, k)) {
     return __json_t_decode(d, k) == key;
   }
@@ -1761,11 +1761,11 @@ function __json_t_decode(d: Document, n: i32): string {
 }
 ```
 
-### `37 pub function (d: Document) as_bool(n: i32): Option[boolean]`
+### `37 pub function (d: Document) as_bool(n: i32): Option[bool]`
 
 ```fern
-<<37 pub function (d: Document) as_bool(n: i32): Option[boolean]>>=
-pub function (d: Document) as_bool(n: i32): Option[boolean] {
+<<37 pub function (d: Document) as_bool(n: i32): Option[bool]>>=
+pub function (d: Document) as_bool(n: i32): Option[bool] {
   let k = __json_t_kind(d.tape, n);
   if (k == JSON_T_TRUE) {
     return Some(true);
@@ -2079,7 +2079,7 @@ pub function pointer(doc: JsonValue, path: string): Option[JsonValue] {
   return Some(cur);
 }
 
-pub function is_null(v: JsonValue): boolean {
+pub function is_null(v: JsonValue): bool {
   match (v) {
     JNull => {
       return true;
@@ -2123,8 +2123,8 @@ impl Json for u64 {
   }
 }
 
-impl Json for boolean {
-  function (self: boolean) to_json(): string {
+impl Json for bool {
+  function (self: bool) to_json(): string {
     if (self) {
       return "true";
     }
@@ -2364,12 +2364,12 @@ impl FromJson for f32 {
 }
 ```
 
-### `51 impl FromJson for boolean`
+### `51 impl FromJson for bool`
 
 ```fern
-<<51 impl FromJson for boolean>>=
-impl FromJson for boolean {
-  function from_json_value(v: JsonValue): Result[boolean, JsonError] {
+<<51 impl FromJson for bool>>=
+impl FromJson for bool {
+  function from_json_value(v: JsonValue): Result[bool, JsonError] {
     match (v) {
       JBool(b) => {
         return Ok(b);
@@ -2729,7 +2729,7 @@ Two values are equal when they have the same kind and equal contents. Numbers co
 ```fern
 <<cmp impls>>=
 impl cmp.Eq for JsonValue {
-  function (self: JsonValue) eq(other: JsonValue): boolean {
+  function (self: JsonValue) eq(other: JsonValue): bool {
     match (self) {
       JNull => {
         return is_null(other);
@@ -2789,7 +2789,7 @@ impl cmp.Eq for JsonValue {
 }
 
 impl cmp.Eq for JsonObject {
-  function (self: JsonObject) eq(other: JsonObject): boolean {
+  function (self: JsonObject) eq(other: JsonObject): bool {
     if (self.len() != other.len()) {
       return false;
     }
@@ -2869,7 +2869,7 @@ impl cmp.Display for JsonObject {
 
 ```fern
 <<json shape predicate>>=
-pub function (s: string) is_json_like(): boolean {
+pub function (s: string) is_json_like(): bool {
   let t = s.trim();
   let n = t.len();
   if (n < 2) {

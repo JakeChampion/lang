@@ -116,7 +116,7 @@ function names_of(ss: Stage[]): string[] {
   return out;
 }
 
-function strings_equal(a: string[], b: string[]): boolean {
+function strings_equal(a: string[], b: string[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

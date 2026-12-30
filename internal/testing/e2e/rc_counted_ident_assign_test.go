@@ -25,7 +25,7 @@ var countedIdentAssignCases = []struct {
 	{"cancelled_alias_copy", countedIdentAssignPrelude + `
 function round(i: i32): i32 {
     let chunk: u8[] = [];
-    let missing: boolean = false;
+    let missing: bool = false;
     let r: Option[u8[]] = mk(i);
     match (r) {
         Some(c) => { let kept: u8[] = c; chunk = kept; },

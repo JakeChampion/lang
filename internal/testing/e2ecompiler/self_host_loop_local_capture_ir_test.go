@@ -36,7 +36,7 @@ func TestSelfHostLoopLocalCaptureIRX86_64(t *testing.T) {
 			`function main(): i32 { let base: i32 = 100; let xs: i32[] = [1, 2, 3]; let acc: i32 = 0; for x in xs { let f: (i32) => i32 = (n: i32): i32 => { return n + base; }; acc = acc + f(x); } return acc - 300; }`,
 			6, ".Lssa_main"},
 		{"if-branch-capture",
-			`function main(): i32 { let base: i32 = 40; let b: boolean = true; if (b) { let f: (i32) => i32 = (n: i32): i32 => { return n + base; }; return f(2); } return 0; }`,
+			`function main(): i32 { let base: i32 = 40; let b: bool = true; if (b) { let f: (i32) => i32 = (n: i32): i32 => { return n + base; }; return f(2); } return 0; }`,
 			42, ".Lssa_main"},
 		{"match-arm-capture",
 			`function main(): i32 { let base: i32 = 40; let o: Option[i32] = Some(2); match (o) { Some(k) => { let f: (i32) => i32 = (n: i32): i32 => { return n + base + k; }; return f(0); }, None => { return 0; } } }`,

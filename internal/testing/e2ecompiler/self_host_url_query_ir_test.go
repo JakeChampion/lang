@@ -40,7 +40,7 @@ function query_parse(s: string): Map[string, string[]] {
     let pair_start: i32 = 0;
     let i: i32 = 0;
     while (i <= n) {
-        let sep: boolean = false;
+        let sep: bool = false;
         if (i == n) { sep = true; } else if (s[i] == 38) { sep = true; }
         if (sep) {
             if (i - pair_start > 0) {

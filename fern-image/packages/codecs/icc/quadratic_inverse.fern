@@ -83,7 +83,7 @@ function coordinate(p: Parameters, input: f64): f64 {
 }
 
 // Exact continuity keeps the unsupported open-gap policy outside this kernel.
-pub function invert(data: tag_data.ParametricData, input: f64, cancelled: () => boolean): Result[f64, InvertError] {
+pub function invert(data: tag_data.ParametricData, input: f64, cancelled: () => bool): Result[f64, InvertError] {
   if (!input.is_finite() || input < 0.0 || input > 1.0) {
     return Err(InvertError.Input);
   }

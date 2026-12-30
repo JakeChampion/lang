@@ -145,7 +145,7 @@ function ended(own r: Run, why: Stop): Run {
   return Run { ...r, ended: Some(why) };
 }
 
-function has(ids: i32[], id: i32): boolean {
+function has(ids: i32[], id: i32): bool {
   for x in ids {
     if (x == id) {
       return true;

@@ -20,7 +20,7 @@ function number(h: usize): string {
   return (h as u64).to_string();
 }
 
-function tag_lines(): boolean {
+function tag_lines(): bool {
   let sticker = nfc.Seen {
     ...seen(["NfcA", "MifareUltralight", "Ndef"]),
     a: Some(nfc.TypeA { atqa: [0x44, 0x00], sak: 0 }),
@@ -43,7 +43,7 @@ function tag_lines(): boolean {
 
 // Only a tag with ISO-DEP can be a card, and only a tag with NDEF has a
 // message.
-function tag_for_the_app(): boolean {
+function tag_for_the_app(): bool {
   let plain = tags.tag_of(seen(["NfcA"]));
   let card = tags.tag_of(seen(["IsoDep", "NfcA"]));
   let stored = nfc.Stored { kind: "", capacity: 8, writable: true, lockable: false, message: [0x01, 0x02] };
@@ -67,7 +67,7 @@ function store_text(s: tag.Store): string {
 
 // The room of a tag for a message comes from its NDEF data, or from the
 // technology that formats a tag.
-function stores(): boolean {
+function stores(): bool {
   let stored = nfc.Stored { kind: "", capacity: 137, writable: true, lockable: false, message: [0x01] };
   let texts = [
     store_text(tags.tag_of(seen(["NfcA"])).store),
@@ -100,7 +100,7 @@ function text(ev: nfc.Event): string {
   };
 }
 
-function inputs(): boolean {
+function inputs(): bool {
   let dep = nfc.Link { held: jni.Global { ref: LINK }, tech: nfc.IsoDep };
   let ndef = nfc.Link { held: jni.Global { ref: LINK }, tech: nfc.Ndef };
   let blank = nfc.Link { held: jni.Global { ref: LINK }, tech: nfc.Formatable };
@@ -118,7 +118,7 @@ function inputs(): boolean {
 
 // A phone with no NFC starts no reader mode, gives no link, and does no
 // operation.
-function no_adapter(): boolean {
+function no_adapter(): bool {
   let d = tags.device(0 as usize, None);
   let link = tag.Link { held: jni.Global { ref: LINK }, tech: tag.Ndef };
   d.stop();

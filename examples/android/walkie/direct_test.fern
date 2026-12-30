@@ -11,7 +11,7 @@ function ip(a: u8, b: u8, c: u8, d: u8): Option[net.IpAddr] {
   return Some(net.V4([a, b, c, d]));
 }
 
-function group(formed: boolean, owner: boolean, address: string): p2p.Group {
+function group(formed: bool, owner: bool, address: string): p2p.Group {
   return p2p.Group { formed: formed, owner: owner, owner_address: address };
 }
 
@@ -31,7 +31,7 @@ function names(list: p2p.Peer[]): string {
   return out.join(", ");
 }
 
-function bools(list: boolean[]): string {
+function bools(list: bool[]): string {
   let out: string[] = [];
   for b in list {
     out = out.append(b.to_string());
@@ -110,7 +110,7 @@ function test_a_new_owner_or_role_joins_again(): test.TestOutcome {
 function test_ungroup_while_talking(): test.TestOutcome {
   let at = ip(192u8, 168u8, 49u8, 1u8);
   let left = change_name(direct.change(lan.ROLE_FOLLOW, at, false, group(false, false, "192.168.49.1")));
-  let got: boolean[] = [
+  let got: bool[] = [
     direct.has_group(lan.ROLE_FOLLOW, true, false),
     direct.has_group(lan.ROLE_ANY, true, false),
     direct.has_group(lan.ROLE_ANY, false, true),
@@ -123,7 +123,7 @@ function test_ungroup_while_talking(): test.TestOutcome {
 function test_same_owner(): test.TestOutcome {
   let a = ip(192u8, 168u8, 49u8, 1u8);
   let b = ip(192u8, 168u8, 49u8, 2u8);
-  let got: boolean[] = [direct.same_owner(None, None), direct.same_owner(a, a), direct.same_owner(a, b), direct.same_owner(None, a), direct.same_owner(a, None)];
+  let got: bool[] = [direct.same_owner(None, None), direct.same_owner(a, a), direct.same_owner(a, b), direct.same_owner(None, a), direct.same_owner(a, None)];
   return test.assert_eq(bools(got), "true true false false false");
 }
 
@@ -137,13 +137,13 @@ function test_subnet_broadcast(): test.TestOutcome {
 // peers again only after a failed request.
 function test_the_search_state(): test.TestOutcome {
   let states: ui.DirectDiscovery[] = [ui.Searching, ui.Disabled, ui.PermissionNeeded, ui.Unavailable, ui.RequestFailed];
-  let enabled: boolean[] = [];
-  let retries: boolean[] = [];
+  let enabled: bool[] = [];
+  let retries: bool[] = [];
   for d in states {
     enabled = enabled.append(direct.enabled(d));
     retries = retries.append(direct.retries(d));
   }
-  let after: boolean[] = [direct.retries(direct.discovery(true)), direct.retries(direct.discovery(false))];
+  let after: bool[] = [direct.retries(direct.discovery(true)), direct.retries(direct.discovery(false))];
   return test.assert_eq(bools(enabled) + " | " + bools(retries) + " | " + bools(after), "true false true true true | false false false false true | false true");
 }
 
@@ -197,7 +197,7 @@ function test_an_invitation_to_a_peer_that_vanished(): test.TestOutcome {
 
 // Only status 1 of WifiP2pDevice is a pending invitation.
 function test_the_invite_status(): test.TestOutcome {
-  let got: boolean[] = [];
+  let got: bool[] = [];
   for status in [0, 1, 2, 3, 4] {
     got = got.append(direct.invited(p2p.Peer { name: "a", address: "b", status: status }));
   }

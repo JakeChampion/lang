@@ -1,5 +1,5 @@
 // `()` is the unit type, the same type as `void`.
-function done(ok: boolean): Result[(), string] {
+function done(ok: bool): Result[(), string] {
     if (ok) {
         return Ok(());
     }

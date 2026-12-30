@@ -79,7 +79,7 @@ func kvConfigFixture(name string, data []byte) string {
 
 const kvConfigMatches = `
 function saved(db: kv_config_core.Db): kv_config_core.Db { return db; }
-function matches(db: kv_config_core.Db, expected: u8[], output: u8[]): boolean {
+function matches(db: kv_config_core.Db, expected: u8[], output: u8[]): bool {
   let width: i32 = db.key_bytes + db.value_bytes;
   if (db.refused || db.live != expected.len() / width || db.out_count != output.len()) { return false; }
   let i: i32 = 0;
@@ -92,7 +92,7 @@ function matches(db: kv_config_core.Db, expected: u8[], output: u8[]): boolean {
     let copies: i32 = 0; let slot: i32 = 0;
     while (slot < db.slots) {
       if (db.used[slot] != 0) {
-        let same: boolean = true; i = 0;
+        let same: bool = true; i = 0;
         while (i < db.key_bytes) { if (db.keys[slot * db.key_bytes + i] != expected[at + i]) { same = false; } i = i + 1; }
         if (same) {
           copies = copies + 1; i = 0;
@@ -106,7 +106,7 @@ function matches(db: kv_config_core.Db, expected: u8[], output: u8[]): boolean {
   }
   return true;
 }
-function same_snapshot(a: kv_config_core.Db, b: kv_config_core.Db): boolean {
+function same_snapshot(a: kv_config_core.Db, b: kv_config_core.Db): bool {
   if (a.live != b.live || a.out_count != b.out_count || a.refused != b.refused) { return false; }
   let i: i32 = 0;
   while (i < a.slots) { if (a.used[i] != b.used[i] || a.hashes[i] != b.hashes[i]) { return false; } i = i + 1; }
@@ -119,7 +119,7 @@ function same_snapshot(a: kv_config_core.Db, b: kv_config_core.Db): boolean {
 
 const kvConfigOrdinaryMatches = `
 function saved(db: subject.Db): subject.Db { return db; }
-function matches(db: subject.Db, expected: u8[], output: u8[]): boolean {
+function matches(db: subject.Db, expected: u8[], output: u8[]): bool {
   let width:i32=db.key_bytes+db.value_bytes;
   if(db.refused || db.entries.len()!=expected.len()/width || db.output.len()!=output.len()){return false;}
   let i:i32=0;while(i<output.len()){if(db.output[i]!=output[i]){return false;}i=i+1;}
@@ -132,7 +132,7 @@ function matches(db: subject.Db, expected: u8[], output: u8[]): boolean {
   }
   return true;
 }
-function same_snapshot(a:subject.Db,b:subject.Db):boolean {
+function same_snapshot(a:subject.Db,b:subject.Db):bool {
   if(a.refused!=b.refused || a.entries.len()!=b.entries.len() || a.output.len()!=b.output.len()){return false;}
   let keys:string[]=a.entries.keys();let i:i32=0;
   while(i<keys.len()){if(a.entries.get_or(keys[i],"")!=b.entries.get_or(keys[i],"")){return false;}i=i+1;}

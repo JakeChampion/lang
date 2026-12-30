@@ -1,8 +1,8 @@
 import "std/test";
 import "std/i32";
 
-function sieve_bytes(n: i32): boolean[] {
-  let s: boolean[] = [];
+function sieve_bytes(n: i32): bool[] {
+  let s: bool[] = [];
   for i in 0..n + 1 {
     s = s.append(true);
   }
@@ -26,7 +26,7 @@ function sieve_bytes(n: i32): boolean[] {
   return s;
 }
 
-function bit_get(w: i32[], i: i32): boolean {
+function bit_get(w: i32[], i: i32): bool {
   return (w[i / 32] >> i % 32 & 1) == 1;
 }
 
@@ -61,8 +61,8 @@ function sieve_bits(n: i32): i32[] {
   return w;
 }
 
-function segment(lo: i32, hi: i32, base: i32[]): boolean[] {
-  let seg: boolean[] = [];
+function segment(lo: i32, hi: i32, base: i32[]): bool[] {
+  let seg: bool[] = [];
   for i in 0..hi - lo + 1 {
     seg = seg.append(true);
   }
@@ -131,7 +131,7 @@ function count_segmented(n: i32, window: i32): i32 {
   return total;
 }
 
-function is_prime_trial(v: i32): boolean {
+function is_prime_trial(v: i32): bool {
   if (v < 2) {
     return false;
   }

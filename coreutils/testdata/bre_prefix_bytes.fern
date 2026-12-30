@@ -1,6 +1,6 @@
 import "../lib/bre";
 
-function check_scalar(pattern: string, text: string, n: i32): boolean {
+function check_scalar(pattern: string, text: string, n: i32): bool {
   let re = bre.bre_compile(pattern);
   if (re.err.len() != 0 || re.pre.len() != n || re.literal) {
     return false;

@@ -113,7 +113,7 @@ function main(): i32 {
     if (u64_bswap(u64_bswap(123456789 as u64)) == (123456789 as u64)) { r = r + 12; }
     return r;
 }`},
-	{"int-bit-accessors", `function i64_bit(n: i64, i: i32): boolean {
+	{"int-bit-accessors", `function i64_bit(n: i64, i: i32): bool {
     if (i < 0 || i >= 64) { return false; }
     let mask: u64 = (1 as u64) << (i as u64);
     return ((n as u64) & mask) != (0 as u64);
@@ -313,11 +313,11 @@ function main(): i32 {
     if (i32_cpow(0 - 3, 3) == ((0 as i64) - 27)) { r = r + 9; }      // negative base
     return r;
 }`},
-	{"int-overflowing", `function i32_oadd(n: i32, other: i32): (i32, boolean) {
+	{"int-overflowing", `function i32_oadd(n: i32, other: i32): (i32, bool) {
     let r: i32 = n + other;
     return (r, (n > 0 && other > 0 && r < 0) || (n < 0 && other < 0 && r >= 0));
 }
-function i32_omul(n: i32, other: i32): (i32, boolean) {
+function i32_omul(n: i32, other: i32): (i32, bool) {
     let p: i64 = (n as i64) * (other as i64);
     let lo: i64 = (0 as i64) - (2147483647 as i64) - (1 as i64);
     let hi: i64 = 2147483647 as i64;
@@ -337,7 +337,7 @@ function main(): i32 {
     if (o4) { r = r + 11; }                                        // 10^10 overflows
     return r;
 }`},
-	{"int-checked-neg", `function i32_oneg(n: i32): (i32, boolean) {
+	{"int-checked-neg", `function i32_oneg(n: i32): (i32, bool) {
     if (n == (0 - 2147483647 - 1)) { return (n, true); }
     return (0 - n, false);
 }
@@ -389,12 +389,12 @@ function main(): i32 {
     if (i32_crem(10, 3) == (1 as i64)) { r = r + 9; }
     return r;
 }`},
-	{"int-overflowing-div", `function i32_odiv(n: i32, other: i32): (i32, boolean) {
+	{"int-overflowing-div", `function i32_odiv(n: i32, other: i32): (i32, bool) {
     let min32: i32 = 0 - 2147483647 - 1;
     if (n == min32 && other == (0 - 1)) { return (min32, true); }
     return (n / other, false);
 }
-function i32_orem(n: i32, other: i32): (i32, boolean) {
+function i32_orem(n: i32, other: i32): (i32, bool) {
     let min32: i32 = 0 - 2147483647 - 1;
     if (n == min32 && other == (0 - 1)) { return (0, true); }
     return (n % other, false);

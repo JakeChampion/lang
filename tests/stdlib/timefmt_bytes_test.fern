@@ -2,7 +2,7 @@ import "../../coreutils/lib/timefmt";
 import "std/tz";
 import "std/utf8";
 
-function equal(a: u8[], b: u8[]): boolean {
+function equal(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

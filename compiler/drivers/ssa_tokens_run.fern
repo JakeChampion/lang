@@ -16,7 +16,7 @@ function peak(starts: i32[], ends: i32[]): i32 {
   return most;
 }
 
-function region_checks(starts: i32[], ends: i32[]): boolean {
+function region_checks(starts: i32[], ends: i32[]): bool {
   let lows: i32[][] = [starts, [], starts];
   let highs: i32[][] = [ends, [], ends];
   let r = ssatokens.region(lows, highs, 17);

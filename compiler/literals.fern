@@ -49,7 +49,7 @@ pub function settle_float_expr(e: ast.Expr): ast.Expr {
   }
 }
 
-function settled_branch_value(body: ast.Stmt[]): (ast.Expr, boolean) {
+function settled_branch_value(body: ast.Stmt[]): (ast.Expr, bool) {
   if (body.len() > 0) {
     match (body[body.len() - 1]) {
       ast.StmtReturn(r) => {
@@ -61,7 +61,7 @@ function settled_branch_value(body: ast.Stmt[]): (ast.Expr, boolean) {
   return (ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark("no-branch-value"), line: 0, col: 0 }), false);
 }
 
-function float_settleable(e: ast.Expr): boolean {
+function float_settleable(e: ast.Expr): bool {
   if (ast.is_unsettled_int_literal(e)) {
     return true;
   }
@@ -90,7 +90,7 @@ function float_settleable(e: ast.Expr): boolean {
   }
 }
 
-function value_branches_float_settleable(e: ast.Expr): boolean {
+function value_branches_float_settleable(e: ast.Expr): bool {
   match (e) {
     ast.ExprCall(c) => {
       if (c.args.len() != 0) {
@@ -145,7 +145,7 @@ function settle_branch_body(body: ast.Stmt[]): ast.Stmt[] {
   return out;
 }
 
-function if_branches_float_settleable(f: ast.StmtIf): boolean {
+function if_branches_float_settleable(f: ast.StmtIf): bool {
   let (tv, t_ok) = settled_branch_value(f.then_body);
   if (!t_ok || !float_settleable(tv)) {
     return false;
@@ -180,7 +180,7 @@ function settle_if_branches(f: ast.StmtIf): ast.Stmt {
   return ast.StmtIf(ast.StmtIf { ...f, then_body: settle_branch_body(f.then_body), else_body: nelse });
 }
 
-function match_arms_float_settleable(m: ast.StmtMatch): boolean {
+function match_arms_float_settleable(m: ast.StmtMatch): bool {
   if (m.arms.len() == 0) {
     return false;
   }
@@ -236,7 +236,7 @@ function settle_value_body(lm: ast.ExprLambda): ast.Stmt[] {
 // branch_leaves gives the values that the value block e yields, such as the
 // 3 and the 4 of `if (c) { 3 } else { 4 }`. It is false when e is not a
 // value block, or when a branch does not end in a value.
-pub function branch_leaves(e: ast.Expr, own out: ast.Expr[]): (ast.Expr[], boolean) {
+pub function branch_leaves(e: ast.Expr, own out: ast.Expr[]): (ast.Expr[], bool) {
   let ast.ExprCall(c) = e else {
     return (out, false);
   };
@@ -249,7 +249,7 @@ pub function branch_leaves(e: ast.Expr, own out: ast.Expr[]): (ast.Expr[], boole
   return body_leaves(lm.body, out);
 }
 
-function body_leaves(body: ast.Stmt[], own out: ast.Expr[]): (ast.Expr[], boolean) {
+function body_leaves(body: ast.Stmt[], own out: ast.Expr[]): (ast.Expr[], bool) {
   if (body.len() == 0) {
     return (out, false);
   }

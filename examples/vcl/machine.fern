@@ -28,11 +28,11 @@ import "./runtime";
 import "./vars";
 import "./eval";
 
-pub struct Outcome { txn: runtime.Txn, cache: runtime.Cache, disposition: string, hit: boolean, steps: string[], ok: boolean, err: string }
+pub struct Outcome { txn: runtime.Txn, cache: runtime.Cache, disposition: string, hit: bool, steps: string[], ok: bool, err: string }
 
 pub struct Backend { name: string, host: string, port: i32 }
 
-pub struct FetchOut { status: i64, reason: string, headers: runtime.Headers, body: string, ttl: f64, ok: boolean, err: string }
+pub struct FetchOut { status: i64, reason: string, headers: runtime.Headers, body: string, ttl: f64, ok: bool, err: string }
 
 pub struct Driver { run_sub: (string, runtime.Txn) => eval.ExecOut, backends: Backend[], fetch: (Backend, runtime.Txn) => FetchOut }
 
@@ -67,7 +67,7 @@ pub function interpreting(decls: ast.Decl[]): Driver {
   return Driver { run_sub: runner, backends: backends_of(decls), fetch: mock_fetch };
 }
 
-struct Run { txn: runtime.Txn, cache: runtime.Cache, steps: string[], ok: boolean, err: string }
+struct Run { txn: runtime.Txn, cache: runtime.Cache, steps: string[], ok: bool, err: string }
 
 function fail(r: Run, msg: string): Run {
   return Run { ...r, ok: false, err: msg };
@@ -212,11 +212,11 @@ function outcome_err(r: Run): Outcome {
   return Outcome { txn: r.txn, cache: r.cache, disposition: "error", hit: false, steps: r.steps, ok: false, err: r.err };
 }
 
-function done(r: Run, disposition: string, hit: boolean): Outcome {
+function done(r: Run, disposition: string, hit: bool): Outcome {
   return Outcome { txn: r.txn, cache: r.cache, disposition: disposition, hit: hit, steps: r.steps, ok: true, err: "" };
 }
 
-function backend_side(ctx: Driver, r0: Run, key: string, store: boolean): Outcome {
+function backend_side(ctx: Driver, r0: Run, key: string, store: bool): Outcome {
   let r = start_bereq(r0);
   let bf = run_stage(ctx, r, "vcl_backend_fetch");
   if (!bf.run.ok) {
@@ -246,14 +246,14 @@ function backend_side(ctx: Driver, r0: Run, key: string, store: boolean): Outcom
   return client_deliver(ctx, deliver_from_beresp(stored), false);
 }
 
-function should_store(act: string, inserts: boolean, t: runtime.Txn): boolean {
+function should_store(act: string, inserts: bool, t: runtime.Txn): bool {
   if (act != "deliver" || !inserts) {
     return false;
   }
   return !t.beresp_uncacheable && t.beresp_ttl > 0.0;
 }
 
-function client_deliver(ctx: Driver, r: Run, hit: boolean): Outcome {
+function client_deliver(ctx: Driver, r: Run, hit: bool): Outcome {
   let d = run_stage(ctx, r, "vcl_deliver");
   if (!d.run.ok) {
     return outcome_err(d.run);

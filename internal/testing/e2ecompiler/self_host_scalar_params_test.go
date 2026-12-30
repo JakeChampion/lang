@@ -18,7 +18,7 @@ import (
 // parameter after it changes on each turn.
 const scalarParamsLib = `import "std/time";
 
-pub struct Mix { a: i32, b: i64, c: f64, d: boolean }
+pub struct Mix { a: i32, b: i64, c: f64, d: bool }
 
 pub trait Waiter {
   function (self: Self) wait(timeout: Option[time.Duration]): i64;
@@ -101,7 +101,7 @@ impl Waiter for Real {
   return Mix { ...m, b: m.b + by };
 }
 
-pub struct Line { pos: i32, pend: i32, tab: boolean }
+pub struct Line { pos: i32, pend: i32, tab: bool }
 
 @noinline pub function (l: Line) space(by: i32): Line {
   if (l.tab) {
@@ -114,7 +114,7 @@ pub trait Bump {
   function (self: Self) bumped(by: f64): f64;
 }
 
-pub struct S0 { f0: f64, f1: boolean, f2: f64 }
+pub struct S0 { f0: f64, f1: bool, f2: f64 }
 
 @noinline function tg0(a: S0, b: S0, k: i32): (f64, S0) {
   return (a.f0 + a.f2 + k as f64, b);

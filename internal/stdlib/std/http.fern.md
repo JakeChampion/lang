@@ -63,7 +63,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<16 pub function body_json[T: json.FromJson](req: HttpRequest): Result[T, BodyError]>>
 
-<<17 function __media_type_is_json(ct: string): boolean>>
+<<17 function __media_type_is_json(ct: string): bool>>
 
 <<18 pub function path_segments(path: string): string[]>>
 
@@ -75,11 +75,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<22 const NOT_TCHAR: u8[]>>
 
-<<23 function __is_token(buf: u8[], from: i32, end: i32): boolean>>
+<<23 function __is_token(buf: u8[], from: i32, end: i32): bool>>
 
-<<24 function __crlf_terminated(buf: u8[], from: i32, end: i32): boolean>>
+<<24 function __crlf_terminated(buf: u8[], from: i32, end: i32): bool>>
 
-<<25 pub function header_block_complete(buf: u8[], from: i32, limits: HttpLimits): boolean>>
+<<25 pub function header_block_complete(buf: u8[], from: i32, limits: HttpLimits): bool>>
 
 <<26 function __find_crlf_crlf(buf: u8[], from: i32, end: i32): i32>>
 
@@ -117,13 +117,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<43 pub function request_target(method: string, target: string): Result[string, i32]>>
 
-<<44 function __target_path(buf: u8[], from: i32, end: i32, options: boolean, prev: string): Result[string, i32]>>
+<<44 function __target_path(buf: u8[], from: i32, end: i32, options: bool, prev: string): Result[string, i32]>>
 
 <<45 const ASTERISK_FORM: i32>>
 
-<<46 function __target_start(buf: u8[], from: i32, end: i32, options: boolean): i32>>
+<<46 function __target_start(buf: u8[], from: i32, end: i32, options: bool): i32>>
 
-<<47 function __plain_path(buf: [u8], from: i32, end: i32): boolean>>
+<<47 function __plain_path(buf: [u8], from: i32, end: i32): bool>>
 
 <<48 function __version_status(buf: u8[], from: i32, end: i32): i32>>
 
@@ -155,7 +155,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<62 function __file_ranges_read(path: string, ranges: i64[], seams: u8[][]): Option[u8[]]>>
 
-<<63 pub function file_ranges_ok(ranges: i64[], seams: u8[][]): boolean>>
+<<63 pub function file_ranges_ok(ranges: i64[], seams: u8[][]): bool>>
 
 <<64 function __read_span(r: Reader, offset: i64, len: i64): Option[u8[]]>>
 
@@ -167,19 +167,19 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<68 pub struct HttpResponseFramed>>
 
-<<69 pub function parse_response_framed(buf: u8[], method: string, eof: boolean, limits: HttpLimits): HttpR...>>
+<<69 pub function parse_response_framed(buf: u8[], method: string, eof: bool, limits: HttpLimits): HttpR...>>
 
-<<70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: boolean): i32>>
+<<70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: bool): i32>>
 
-<<71 pub function hop_by_hop(name: string): boolean>>
+<<71 pub function hop_by_hop(name: string): bool>>
 
-<<72 function __lists_token(value: string, want: string): boolean>>
+<<72 function __lists_token(value: string, want: string): bool>>
 
 <<73 pub function (r: HttpResponse) body_text(): Result[string, BodyError]>>
 
-<<74 function __str_is_token(s: string): boolean>>
+<<74 function __str_is_token(s: string): bool>>
 
-<<75 pub function method_idempotent(method: string): boolean>>
+<<75 pub function method_idempotent(method: string): bool>>
 ```
 
 
@@ -227,31 +227,31 @@ pub function status_text(code: i32): string {
   return "";
 }
 
-pub function is_valid_http_status(code: i32): boolean {
+pub function is_valid_http_status(code: i32): bool {
   return code >= 100 && code <= 599;
 }
 
-pub function is_informational(code: i32): boolean {
+pub function is_informational(code: i32): bool {
   return code >= 100 && code <= 199;
 }
 
-pub function is_success(code: i32): boolean {
+pub function is_success(code: i32): bool {
   return code >= 200 && code <= 299;
 }
 
-pub function is_redirect(code: i32): boolean {
+pub function is_redirect(code: i32): bool {
   return code >= 300 && code <= 399;
 }
 
-pub function is_client_error(code: i32): boolean {
+pub function is_client_error(code: i32): bool {
   return code >= 400 && code <= 499;
 }
 
-pub function is_server_error(code: i32): boolean {
+pub function is_server_error(code: i32): bool {
   return code >= 500 && code <= 599;
 }
 
-pub function is_error(code: i32): boolean {
+pub function is_error(code: i32): bool {
   return code >= 400 && code <= 599;
 }
 
@@ -591,11 +591,11 @@ pub function body_json[T: json.FromJson](req: HttpRequest): Result[T, BodyError]
 }
 ```
 
-### `17 function __media_type_is_json(ct: string): boolean`
+### `17 function __media_type_is_json(ct: string): bool`
 
 ```fern
-<<17 function __media_type_is_json(ct: string): boolean>>=
-function __media_type_is_json(ct: string): boolean {
+<<17 function __media_type_is_json(ct: string): bool>>=
+function __media_type_is_json(ct: string): bool {
   let mt = ct;
   if let Some(semi) = ct.index_of(";") {
     mt = slice_unchecked(ct, 0, semi) + "";
@@ -642,7 +642,7 @@ pub function url_path_only(path: string): string {
   return slice_unchecked(path, 0, q) + "";
 }
 
-pub function user_agent_is_bot(ua: string): boolean {
+pub function user_agent_is_bot(ua: string): bool {
   if (ua.contains_ci("bot")) {
     return true;
   }
@@ -799,19 +799,19 @@ const CR_LF: u8[] = [
 const HTTP_SLASH: u8[] = [72u8, 84u8, 84u8, 80u8, 47u8];
 ```
 
-### `23 function __is_token(buf: u8[], from: i32, end: i32): boolean`
+### `23 function __is_token(buf: u8[], from: i32, end: i32): bool`
 
 ```fern
-<<23 function __is_token(buf: u8[], from: i32, end: i32): boolean>>=
-function __is_token(buf: u8[], from: i32, end: i32): boolean {
+<<23 function __is_token(buf: u8[], from: i32, end: i32): bool>>=
+function __is_token(buf: u8[], from: i32, end: i32): bool {
   return end > from && __token_end(buf, from, end) == end;
 }
 
-function __token_is(s: string, want: string): boolean {
+function __token_is(s: string, want: string): bool {
   return __token_at(s, 0, s.len(), want);
 }
 
-function __token_at(s: string, from: i32, end: i32, want: string): boolean {
+function __token_at(s: string, from: i32, end: i32, want: string): bool {
   while (from < end && __is_ows(s[from])) {
     from += 1;
   }
@@ -831,7 +831,7 @@ function __token_at(s: string, from: i32, end: i32, want: string): boolean {
   return true;
 }
 
-function __is_ows(b: u8): boolean {
+function __is_ows(b: u8): bool {
   return b == 32 as u8 || b == 9 as u8;
 }
 
@@ -940,11 +940,11 @@ function __leading_fields(h: HeaderMap, n: i32): HeaderMap {
 }
 ```
 
-### `24 function __crlf_terminated(buf: u8[], from: i32, end: i32): boolean`
+### `24 function __crlf_terminated(buf: u8[], from: i32, end: i32): bool`
 
 ```fern
-<<24 function __crlf_terminated(buf: u8[], from: i32, end: i32): boolean>>=
-function __crlf_terminated(buf: u8[], from: i32, end: i32): boolean {
+<<24 function __crlf_terminated(buf: u8[], from: i32, end: i32): bool>>=
+function __crlf_terminated(buf: u8[], from: i32, end: i32): bool {
   let i = from;
   while (true) {
     let cr = __memchr_bytes(buf, 13, i);
@@ -962,7 +962,7 @@ function __crlf_terminated(buf: u8[], from: i32, end: i32): boolean {
   }
 }
 
-function __head_shape(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, boolean) {
+function __head_shape(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, bool) {
   let n = buf.len();
   let line_limit = from + limits.request_line + 2;
   let block_limit = from + limits.header_bytes + 4;
@@ -1047,11 +1047,11 @@ function __line_end_past(buf: u8[], i: i32, end: i32, line_limit: i32): i32 {
 }
 ```
 
-### `25 pub function header_block_complete(buf: u8[], from: i32, limits: HttpLimits): boolean`
+### `25 pub function header_block_complete(buf: u8[], from: i32, limits: HttpLimits): bool`
 
 ```fern
-<<25 pub function header_block_complete(buf: u8[], from: i32, limits: HttpLimits): boolean>>=
-pub function header_block_complete(buf: u8[], from: i32, limits: HttpLimits): boolean {
+<<25 pub function header_block_complete(buf: u8[], from: i32, limits: HttpLimits): bool>>=
+pub function header_block_complete(buf: u8[], from: i32, limits: HttpLimits): bool {
   from = __past_empty_line(buf, from);
   let end = buf.len();
   if (from + limits.header_bytes + 4 < end) {
@@ -1221,7 +1221,7 @@ function __http_body_framing(h: HeaderMap, cl: i32, te: i32): Result[__BodyFrami
   return Ok(Chunked);
 }
 
-function __host_ok(h: HeaderMap, at: i32, version: string): boolean {
+function __host_ok(h: HeaderMap, at: i32, version: string): bool {
   if (at == -1) {
     return version != "HTTP/1.1";
   }
@@ -1353,7 +1353,7 @@ function __chunk_size(buf: u8[], at: i32, end: i32, room: i32): (i32, i32, i32) 
   return (0, size, i);
 }
 
-function __chunk_exts_ok(buf: u8[], from: i32, end: i32): boolean {
+function __chunk_exts_ok(buf: u8[], from: i32, end: i32): bool {
   let i = from;
   while (i < end) {
     let semi = __bws_end(buf, i, end);
@@ -1421,7 +1421,7 @@ function __chunk_ext_val_end(buf: u8[], from: i32, end: i32): i32 {
   return -1;
 }
 
-function __is_quoted_byte(b: u8): boolean {
+function __is_quoted_byte(b: u8): bool {
   return b == 9 as u8 || b >= 32 as u8 && b != 127 as u8;
 }
 ```
@@ -1674,7 +1674,7 @@ pub function parse_request_bytes(buf: u8[]): Result[HttpRequest, RequestParseErr
 <<35 pub struct HttpFramed>>=
 // fields holds the bytes of the header section that request.headers came
 // from, or "" when they are not known. Clear it when you change the headers.
-pub struct HttpFramed { request: HttpRequest, len: i32, keep_alive: boolean, version: string, fields: string }
+pub struct HttpFramed { request: HttpRequest, len: i32, keep_alive: bool, version: string, fields: string }
 
 pub enum HttpFraming { Complete(HttpFramed), Incomplete, Continue, Malformed(i32) }
 ```
@@ -1716,14 +1716,14 @@ function __unframed(kind: i32, head: __Head): HttpFraming {
   return Incomplete;
 }
 
-function __repeats(prev: HttpRequest, head: __Head, body: u8[], trailers: HeaderMap): boolean {
+function __repeats(prev: HttpRequest, head: __Head, body: u8[], trailers: HeaderMap): bool {
   if (body.len() != 0 || trailers.names.len() != 0 || prev.trailers.names.len() != 0 || !__empty_body(prev.body)) {
     return false;
   }
   return head.method == prev.method && head.path == prev.path && __same_fields(head.headers, prev.headers);
 }
 
-function __empty_body(s: ByteStream): boolean {
+function __empty_body(s: ByteStream): bool {
   match (s.source) {
     Some(_) => {
       return false;
@@ -1734,7 +1734,7 @@ function __empty_body(s: ByteStream): boolean {
   }
 }
 
-function __same_fields(a: HeaderMap, b: HeaderMap): boolean {
+function __same_fields(a: HeaderMap, b: HeaderMap): bool {
   if (a.names.len() != b.names.len()) {
     return false;
   }
@@ -1852,7 +1852,7 @@ function __head_refused(status: i32): HttpFraming {
 
 ```fern
 <<39 pub struct HttpHead>>=
-pub struct HttpHead { request: HttpRequest, len: i32, keep_alive: boolean, version: string, length: i32, expects_continue: boolean }
+pub struct HttpHead { request: HttpRequest, len: i32, keep_alive: bool, version: string, length: i32, expects_continue: bool }
 
 pub enum HttpHeading { Complete(HttpHead), Incomplete, Malformed(i32) }
 ```
@@ -1892,7 +1892,7 @@ pub function parse_request_head_from(buf: u8[], from: i32, limits: HttpLimits, p
 <<41 struct __Head>>=
 // fields is the header section of the request before, when this one repeats
 // its bytes. fields_len is the length of the header section in the buffer.
-struct __Head { method: string, path: string, headers: HeaderMap, version: string, len: i32, keep_alive: boolean, framing: __BodyFraming, expectation: i32, fields: string, fields_len: i32 }
+struct __Head { method: string, path: string, headers: HeaderMap, version: string, len: i32, keep_alive: bool, framing: __BodyFraming, expectation: i32, fields: string, fields_len: i32 }
 ```
 
 ### `42 function __request_head(buf: u8[], from: i32, limits: HttpLimits, prev: HttpRequest, fields: string): Result[__Head, i32]`
@@ -1905,7 +1905,7 @@ function __request_head(buf: u8[], from: i32, limits: HttpLimits, prev: HttpRequ
   if (from >= buf.len()) {
     return Err(1);
   }
-  let span: (i32, i32, i32, boolean) = __head_span(buf, from, limits, prev.headers, fields);
+  let span: (i32, i32, i32, bool) = __head_span(buf, from, limits, prev.headers, fields);
   if (span.2 != 0) {
     return Err(span.2);
   }
@@ -1981,23 +1981,23 @@ function __repeated_fields(buf: u8[], from: i32, limits: HttpLimits, prev: Heade
 // The offsets of the CRLF that ends the request line and of the CRLF before
 // the empty line, then a status that is not 0 for a head to refuse, then
 // whether the header section is `fields` again.
-function __head_span(buf: u8[], from: i32, limits: HttpLimits, prev: HeaderMap, fields: string): (i32, i32, i32, boolean) {
+function __head_span(buf: u8[], from: i32, limits: HttpLimits, prev: HeaderMap, fields: string): (i32, i32, i32, bool) {
   let first_crlf = __repeated_fields(buf, from, limits, prev, fields);
   if (first_crlf >= 0) {
     return (first_crlf, first_crlf + fields.len() - 2, 0, true);
   }
-  let shape: (i32, i32, boolean) = __head_shape(buf, from, limits);
+  let shape: (i32, i32, bool) = __head_shape(buf, from, limits);
   return (shape.0, shape.1, __head_bounded(shape.0, shape.1, shape.2), false);
 }
 
-function __head_fields(buf: u8[], from: i32, end: i32, limits: HttpLimits, prev: HeaderMap, repeated: boolean): Result[HeaderMap, i32] {
+function __head_fields(buf: u8[], from: i32, end: i32, limits: HttpLimits, prev: HeaderMap, repeated: bool): Result[HeaderMap, i32] {
   if (repeated) {
     return Ok(prev);
   }
   return __parse_header_bytes(buf, from, end, limits.header_fields, prev);
 }
 
-function __head_bounded(first_crlf: i32, headers_end: i32, bare: boolean): i32 {
+function __head_bounded(first_crlf: i32, headers_end: i32, bare: bool): i32 {
   if (first_crlf == -2) {
     return 414;
   }
@@ -2054,7 +2054,7 @@ pub function request_target(method: string, target: string): Result[string, i32]
 
 // __plain_origin says the target is an origin-form path that request_target
 // hands back as it is: a plain path, then a valid query or none.
-function __plain_origin(view: [u8]): boolean {
+function __plain_origin(view: [u8]): bool {
   if (view.len() == 0 || view[0] != 47 as u8) {
     return false;
   }
@@ -2066,11 +2066,11 @@ function __plain_origin(view: [u8]): boolean {
 }
 ```
 
-### `44 function __target_path(buf: u8[], from: i32, end: i32, options: boolean, prev: string): Result[string, i32]`
+### `44 function __target_path(buf: u8[], from: i32, end: i32, options: bool, prev: string): Result[string, i32]`
 
 ```fern
-<<44 function __target_path(buf: u8[], from: i32, end: i32, options: boolean, prev: string): Result[string, i32]>>=
-function __target_path(buf: u8[], from: i32, end: i32, options: boolean, prev: string): Result[string, i32] {
+<<44 function __target_path(buf: u8[], from: i32, end: i32, options: bool, prev: string): Result[string, i32]>>=
+function __target_path(buf: u8[], from: i32, end: i32, options: bool, prev: string): Result[string, i32] {
   let path_from = __target_start(buf, from, end, options);
   if (path_from == BAD_TARGET) {
     return Err(400);
@@ -2098,11 +2098,11 @@ const ASTERISK_FORM: i32 = 0 - 1;
 const BAD_TARGET: i32 = 0 - 2;
 ```
 
-### `46 function __target_start(buf: u8[], from: i32, end: i32, options: boolean): i32`
+### `46 function __target_start(buf: u8[], from: i32, end: i32, options: bool): i32`
 
 ```fern
-<<46 function __target_start(buf: u8[], from: i32, end: i32, options: boolean): i32>>=
-function __target_start(buf: u8[], from: i32, end: i32, options: boolean): i32 {
+<<46 function __target_start(buf: u8[], from: i32, end: i32, options: bool): i32>>=
+function __target_start(buf: u8[], from: i32, end: i32, options: bool): i32 {
   if (end == from + 1 && buf[from] == 42 as u8) {
     if (options) {
       return ASTERISK_FORM;
@@ -2154,7 +2154,7 @@ function __absolute_form_path(target: [u8], from: i32, end: i32): i32 {
   return authority_end;
 }
 
-function __prefix_ci(s: [u8], from: i32, end: i32, want: string): boolean {
+function __prefix_ci(s: [u8], from: i32, end: i32, want: string): bool {
   if (end - from < want.len()) {
     return false;
   }
@@ -2179,17 +2179,17 @@ function __find_char(s: [u8], from: i32, end: i32, c: u8): i32 {
   return -1;
 }
 
-function __is_pchar(b: u8): boolean {
+function __is_pchar(b: u8): bool {
   let v = b as i32;
   return __is_unreserved(v) || __is_sub_delim(v) || v == 58 || v == 64 || v == 37;
 }
 
-function __is_unreserved(b: i32): boolean {
+function __is_unreserved(b: i32): bool {
   return b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57
     || b == 45 || b == 46 || b == 95 || b == 126;
 }
 
-function __is_sub_delim(b: i32): boolean {
+function __is_sub_delim(b: i32): bool {
   let delims = "!$&'()*+,;=";
   let i = 0;
   while (i < delims.len()) {
@@ -2201,7 +2201,7 @@ function __is_sub_delim(b: i32): boolean {
   return false;
 }
 
-function __query_ok(s: [u8], from: i32, end: i32): boolean {
+function __query_ok(s: [u8], from: i32, end: i32): bool {
   let i = from;
   while (i < end) {
     let b = s[i];
@@ -2233,11 +2233,11 @@ function __pct_byte(s: [u8], at: i32, end: i32): i32 {
 }
 ```
 
-### `47 function __plain_path(buf: [u8], from: i32, end: i32): boolean`
+### `47 function __plain_path(buf: [u8], from: i32, end: i32): bool`
 
 ```fern
-<<47 function __plain_path(buf: [u8], from: i32, end: i32): boolean>>=
-function __plain_path(buf: [u8], from: i32, end: i32): boolean {
+<<47 function __plain_path(buf: [u8], from: i32, end: i32): bool>>=
+function __plain_path(buf: [u8], from: i32, end: i32): bool {
   let seg = from + 1;
   let i = from;
   while (i < end) {
@@ -2320,7 +2320,7 @@ function __path_byte_len(b: u8): i32 {
   return 1;
 }
 
-function __dropped_to(out: u8[], seg: i32, dots: i32, escaped_high: boolean): i32 {
+function __dropped_to(out: u8[], seg: i32, dots: i32, escaped_high: bool): i32 {
   if (dots == 1) {
     return seg;
   }
@@ -2337,7 +2337,7 @@ function __dropped_to(out: u8[], seg: i32, dots: i32, escaped_high: boolean): i3
   return prev;
 }
 
-function __finished_path(out: u8[], w: i32, trailing: boolean, escaped_high: boolean, buf: u8[], from: i32, end: i32): Result[string, i32] {
+function __finished_path(out: u8[], w: i32, trailing: bool, escaped_high: bool, buf: u8[], from: i32, end: i32): Result[string, i32] {
   if (w == 0 || trailing) {
     out = __put_byte(out, w, 47 as u8);
     w += 1;
@@ -2394,15 +2394,15 @@ function __version_of(buf: u8[], from: i32): string {
   return "HTTP/1.1";
 }
 
-function __is_digit(b: u8): boolean {
+function __is_digit(b: u8): bool {
   return b >= 48 as u8 && b <= 57 as u8;
 }
 
-function __bytes_are(buf: u8[], from: i32, want: string): boolean {
+function __bytes_are(buf: u8[], from: i32, want: string): bool {
   return __mismatch_bytes_str(buf, from, want, 0, want.len()) == want.len();
 }
 
-function __persists(version: string, h: HeaderMap, at: i32): boolean {
+function __persists(version: string, h: HeaderMap, at: i32): bool {
   let close = false;
   let keep = false;
   while (at >= 0) {
@@ -2454,11 +2454,11 @@ pub function serialize_response(resp: HttpResponse): string {
   return serialize_response_conn(resp, false);
 }
 
-pub function serialize_response_conn(resp: HttpResponse, keep_alive: boolean): string {
+pub function serialize_response_conn(resp: HttpResponse, keep_alive: bool): string {
   return serialize_response_to("GET", "HTTP/1.1", resp, keep_alive);
 }
 
-pub function serialize_response_to(method: string, version: string, resp: HttpResponse, keep_alive: boolean): string {
+pub function serialize_response_to(method: string, version: string, resp: HttpResponse, keep_alive: bool): string {
   if (!fields_ok(resp.headers) || !fields_ok(resp.trailers)) {
     return serialize_response_to(method, version, internal_error(""), keep_alive);
   }
@@ -2483,11 +2483,11 @@ pub function serialize_response_bytes(resp: HttpResponse): u8[] {
   return serialize_response_conn_bytes(resp, false);
 }
 
-pub function serialize_response_conn_bytes(resp: HttpResponse, keep_alive: boolean): u8[] {
+pub function serialize_response_conn_bytes(resp: HttpResponse, keep_alive: bool): u8[] {
   return serialize_response_to_bytes("GET", "HTTP/1.1", resp, keep_alive);
 }
 
-pub function serialize_response_to_bytes(method: string, version: string, resp: HttpResponse, keep_alive: boolean): u8[] {
+pub function serialize_response_to_bytes(method: string, version: string, resp: HttpResponse, keep_alive: bool): u8[] {
   if (!fields_ok(resp.headers) || !fields_ok(resp.trailers)) {
     return serialize_response_to_bytes(method, version, internal_error(""), keep_alive);
   }
@@ -2509,7 +2509,7 @@ pub function serialize_response_to_bytes(method: string, version: string, resp: 
   return __take_wire(b);
 }
 
-pub function serialize_response_into(b: usize, method: string, version: string, resp: HttpResponse, keep_alive: boolean, fields: string): void {
+pub function serialize_response_into(b: usize, method: string, version: string, resp: HttpResponse, keep_alive: bool, fields: string): void {
   if (bodiless(resp.status)) {
     serialize_response_head_into(b, version, resp, keep_alive, fields);
     return;
@@ -2535,7 +2535,7 @@ pub function serialize_response_into(b: usize, method: string, version: string, 
   buf_push_bytes_range(b, body, 0, body.len());
 }
 
-pub function bodiless(status: i32): boolean {
+pub function bodiless(status: i32): bool {
   return status < 200 || status == 204 || status == 304;
 }
 
@@ -2549,14 +2549,14 @@ pub function serialize_fields(fields: HeaderMap): string {
   return out;
 }
 
-pub function serialize_response_head_sized_into(b: usize, version: string, resp: HttpResponse, keep_alive: boolean, fields: string, len: i32): void {
+pub function serialize_response_head_sized_into(b: usize, version: string, resp: HttpResponse, keep_alive: bool, fields: string, len: i32): void {
   __push_head(b, resp);
   buf_push(b, fields);
   __push_length(b, len);
   __push_close(b, version, keep_alive);
 }
 
-pub function serialize_response_head_into(b: usize, version: string, resp: HttpResponse, keep_alive: boolean, fields: string): void {
+pub function serialize_response_head_into(b: usize, version: string, resp: HttpResponse, keep_alive: bool, fields: string): void {
   __push_head(b, resp);
   buf_push(b, fields);
   __push_conn(b, version, resp, keep_alive);
@@ -2592,7 +2592,7 @@ function __push_length(b: usize, len: i32): void {
   buf_push(b, "\r\n");
 }
 
-function __push_conn(b: usize, version: string, resp: HttpResponse, keep_alive: boolean): void {
+function __push_conn(b: usize, version: string, resp: HttpResponse, keep_alive: bool): void {
   if (resp.status == 101) {
     buf_push(b, "Connection: Upgrade\r\n\r\n");
     return;
@@ -2600,7 +2600,7 @@ function __push_conn(b: usize, version: string, resp: HttpResponse, keep_alive: 
   __push_close(b, version, keep_alive);
 }
 
-function __push_close(b: usize, version: string, keep_alive: boolean): void {
+function __push_close(b: usize, version: string, keep_alive: bool): void {
   if (!keep_alive) {
     buf_push(b, "Connection: close\r\n\r\n");
     return;
@@ -2612,7 +2612,7 @@ function __push_close(b: usize, version: string, keep_alive: boolean): void {
   buf_push(b, "\r\n");
 }
 
-function __http10(version: string): boolean {
+function __http10(version: string): bool {
   return version.len() == 8 && version[7] == b'0';
 }
 
@@ -2904,11 +2904,11 @@ function __file_ranges_read(path: string, ranges: i64[], seams: u8[][]): Option[
 }
 ```
 
-### `63 pub function file_ranges_ok(ranges: i64[], seams: u8[][]): boolean`
+### `63 pub function file_ranges_ok(ranges: i64[], seams: u8[][]): bool`
 
 ```fern
-<<63 pub function file_ranges_ok(ranges: i64[], seams: u8[][]): boolean>>=
-pub function file_ranges_ok(ranges: i64[], seams: u8[][]): boolean {
+<<63 pub function file_ranges_ok(ranges: i64[], seams: u8[][]): bool>>=
+pub function file_ranges_ok(ranges: i64[], seams: u8[][]): bool {
   if (ranges.len() % 2 != 0 || seams.len() != ranges.len() / 2 + 1) {
     return false;
   }
@@ -3062,7 +3062,7 @@ function __file_read(f: FileBody, offset: i64, n: i32): Option[u8[]] {
   }
 }
 
-function __same_file(r: Reader, id: FileStat): boolean {
+function __same_file(r: Reader, id: FileStat): bool {
   match (r.stat()) {
     Ok(st) => {
       return st.dev == id.dev && st.ino == id.ino && st.size == id.size && st.mtime == id.mtime && st.mtime_nsec == id.mtime_nsec;
@@ -3190,21 +3190,21 @@ pub function (r: HttpResponse) with_content_type(ct: string): HttpResponse {
 
 ```fern
 <<68 pub struct HttpResponseFramed>>=
-pub struct HttpResponseFramed { response: HttpResponse, len: i32, version: string, keep_alive: boolean }
+pub struct HttpResponseFramed { response: HttpResponse, len: i32, version: string, keep_alive: bool }
 
 pub enum HttpResponseFraming { Complete(HttpResponseFramed), Incomplete, Malformed(i32) }
 ```
 
-### `69 pub function parse_response_framed(buf: u8[], method: string, eof: boolean, limits: HttpLimits): HttpR...`
+### `69 pub function parse_response_framed(buf: u8[], method: string, eof: bool, limits: HttpLimits): HttpR...`
 
 ```fern
-<<69 pub function parse_response_framed(buf: u8[], method: string, eof: boolean, limits: HttpLimits): HttpR...>>=
-pub function parse_response_framed(buf: u8[], method: string, eof: boolean, limits: HttpLimits): HttpResponseFraming {
+<<69 pub function parse_response_framed(buf: u8[], method: string, eof: bool, limits: HttpLimits): HttpR...>>=
+pub function parse_response_framed(buf: u8[], method: string, eof: bool, limits: HttpLimits): HttpResponseFraming {
   return parse_response_framed_from(buf, 0, method, eof, limits, headers.new());
 }
 
 // A field of prev that a response repeats is shared, not copied.
-pub function parse_response_framed_from(buf: u8[], from: i32, method: string, eof: boolean, limits: HttpLimits, prev: HeaderMap): HttpResponseFraming {
+pub function parse_response_framed_from(buf: u8[], from: i32, method: string, eof: bool, limits: HttpLimits, prev: HeaderMap): HttpResponseFraming {
   let shape = __head_shape(buf, from, limits);
   let first_crlf = shape.0;
   let headers_end = shape.1;
@@ -3223,7 +3223,7 @@ pub enum ResponseBody { BodyNone, BodyOfLength(i64), BodyChunked, BodyToClose }
 
 // The head of a response with no body bytes read. `len` is the size of the
 // head from `from`, so the body starts at `from + len`.
-pub struct HttpResponseHead { status: i32, headers: HeaderMap, len: i32, version: string, keep_alive: boolean, body: ResponseBody }
+pub struct HttpResponseHead { status: i32, headers: HeaderMap, len: i32, version: string, keep_alive: bool, body: ResponseBody }
 
 pub enum HttpResponseHeading { HeadComplete(HttpResponseHead), HeadIncomplete, HeadMalformed(i32) }
 
@@ -3317,11 +3317,11 @@ function __content_length_wide(h: HeaderMap, at: i32): Option[i64] {
 }
 ```
 
-### `70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: boolean): i32`
+### `70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: bool): i32`
 
 ```fern
-<<70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: boolean): i32>>=
-function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: boolean): i32 {
+<<70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: bool): i32>>=
+function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: bool): i32 {
   if (first_crlf == -2) {
     return 400;
   }
@@ -3357,11 +3357,11 @@ function __status_line_refused(buf: u8[], from: i32, end: i32): i32 {
   return 0;
 }
 
-function __three_digits(buf: u8[], at: i32): boolean {
+function __three_digits(buf: u8[], at: i32): bool {
   return __is_digit(buf[at]) && __is_digit(buf[at + 1]) && __is_digit(buf[at + 2]);
 }
 
-function __reason_ok(buf: u8[], from: i32, end: i32): boolean {
+function __reason_ok(buf: u8[], from: i32, end: i32): bool {
   let i = from;
   while (i < end) {
     if (buf[i] < 32 as u8 && buf[i] != 9 as u8) {
@@ -3376,7 +3376,7 @@ function __status_code(buf: u8[], from: i32): i32 {
   return (buf[from + 9] as i32 - 48) * 100 + (buf[from + 10] as i32 - 48) * 10 + (buf[from + 11] as i32 - 48);
 }
 
-function __response_body(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, status: i32, method: string, eof: boolean, limits: HttpLimits, prev: HeaderMap): HttpResponseFraming {
+function __response_body(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, status: i32, method: string, eof: bool, limits: HttpLimits, prev: HeaderMap): HttpResponseFraming {
   let hdr_start = first_crlf + 2;
   if (hdr_start > headers_end) {
     hdr_start = headers_end;
@@ -3407,11 +3407,11 @@ function __response_body(buf: u8[], from: i32, first_crlf: i32, headers_end: i32
 
 // A body with no length and no chunked coding ends at the close of the
 // connection, so the connection does not persist (RFC 9112 section 9.3).
-function __ends_at_close(status: i32, method: string, fields: (i32, i32, i32, i32, i32)): boolean {
+function __ends_at_close(status: i32, method: string, fields: (i32, i32, i32, i32, i32)): bool {
   return method != "HEAD" && !bodiless(status) && fields.0 == -1 && fields.1 == -1;
 }
 
-function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: (i32, i32, i32, i32, i32), status: i32, method: string, eof: boolean, version: string, limits: HttpLimits): (i32, u8[], i32, HeaderMap) {
+function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: (i32, i32, i32, i32, i32), status: i32, method: string, eof: bool, version: string, limits: HttpLimits): (i32, u8[], i32, HeaderMap) {
   let empty: u8[] = [];
   let none = headers.new();
   if (method == "HEAD" || bodiless(status)) {
@@ -3437,11 +3437,11 @@ function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: (i32, i32,
 }
 ```
 
-### `71 pub function hop_by_hop(name: string): boolean`
+### `71 pub function hop_by_hop(name: string): bool`
 
 ```fern
-<<71 pub function hop_by_hop(name: string): boolean>>=
-pub function hop_by_hop(name: string): boolean {
+<<71 pub function hop_by_hop(name: string): bool>>=
+pub function hop_by_hop(name: string): bool {
   let n = name.len();
   if (n == 10) {
     return name.eq_ignore_ascii_case("connection") || name.eq_ignore_ascii_case("keep-alive");
@@ -3477,7 +3477,7 @@ pub function end_to_end(h: HeaderMap): HeaderMap {
   return out;
 }
 
-pub function connection_names(h: HeaderMap, name: string): boolean {
+pub function connection_names(h: HeaderMap, name: string): bool {
   let at = __field_at(h, "connection", 0);
   while (at >= 0) {
     if (__lists_token(h.values[at], name)) {
@@ -3489,11 +3489,11 @@ pub function connection_names(h: HeaderMap, name: string): boolean {
 }
 ```
 
-### `72 function __lists_token(value: string, want: string): boolean`
+### `72 function __lists_token(value: string, want: string): bool`
 
 ```fern
-<<72 function __lists_token(value: string, want: string): boolean>>=
-function __lists_token(value: string, want: string): boolean {
+<<72 function __lists_token(value: string, want: string): bool>>=
+function __lists_token(value: string, want: string): bool {
   let from = 0;
   let n = value.len();
   while (from <= n) {
@@ -3525,34 +3525,34 @@ pub function (r: HttpResponse) body_text(): Result[string, BodyError] {
   return __body_utf8(r.body_bytes());
 }
 
-pub function method_ok(method: string): boolean {
+pub function method_ok(method: string): bool {
   return __str_is_token(method);
 }
 ```
 
-### `74 function __str_is_token(s: string): boolean`
+### `74 function __str_is_token(s: string): bool`
 
 ```fern
-<<74 function __str_is_token(s: string): boolean>>=
-function __str_is_token(s: string): boolean {
+<<74 function __str_is_token(s: string): bool>>=
+function __str_is_token(s: string): bool {
   return s.len() > 0 && __scan_set(s, 0, NOT_TCHAR) == s.len();
 }
 ```
 
-### `75 pub function method_idempotent(method: string): boolean`
+### `75 pub function method_idempotent(method: string): bool`
 
 ```fern
-<<75 pub function method_idempotent(method: string): boolean>>=
-pub function method_idempotent(method: string): boolean {
+<<75 pub function method_idempotent(method: string): bool>>=
+pub function method_idempotent(method: string): bool {
   return method == "GET" || method == "HEAD" || method == "PUT" || method == "DELETE" || method == "OPTIONS" || method == "TRACE";
 }
 
 // method_safe says a method only reads (RFC 9110 section 9.2.1).
-pub function method_safe(method: string): boolean {
+pub function method_safe(method: string): bool {
   return method == "GET" || method == "HEAD" || method == "OPTIONS" || method == "TRACE";
 }
 
-pub function target_ok(target: string): boolean {
+pub function target_ok(target: string): bool {
   if (target.len() == 0 || target[0] != 47 as u8) {
     return false;
   }
@@ -3564,15 +3564,15 @@ pub function target_ok(target: string): boolean {
   return __query_ok(bs, 0, q) && __query_ok(bs, q + 1, bs.len());
 }
 
-pub function field_name_ok(name: string): boolean {
+pub function field_name_ok(name: string): bool {
   return __str_is_token(name);
 }
 
-pub function field_name_lower_ok(name: string): boolean {
+pub function field_name_lower_ok(name: string): bool {
   return name.len() > 0 && __scan_set(name, 0, NOT_LOWER_TCHAR) == name.len();
 }
 
-pub function fields_ok(fields: HeaderMap): boolean {
+pub function fields_ok(fields: HeaderMap): bool {
   let i = 0;
   while (i < fields.names.len()) {
     if (!field_name_ok(fields.names[i]) || !field_value_ok(fields.values[i])) {
@@ -3583,13 +3583,13 @@ pub function fields_ok(fields: HeaderMap): boolean {
   return true;
 }
 
-pub function field_value_ok(value: string): boolean {
+pub function field_value_ok(value: string): bool {
   return __scan_set(value, 0, FIELD_CTL) == value.len();
 }
 
 // An authority is a host and an optional port: no control byte, no space,
 // no userinfo and no path, query or fragment delimiter.
-pub function authority_ok(value: string): boolean {
+pub function authority_ok(value: string): bool {
   for b in value.as_bytes() {
     if (b <= 32 as u8 || b == 127 as u8 || b == b'@' || b == b'/' || b == b'?' || b == b'#' || b == b'\\') {
       return false;
@@ -3612,11 +3612,11 @@ The predicates accept case-sensitive method names. Safe methods are GET, HEAD, O
 
 ```fern
 <<method properties>>=
-pub function (s: string) is_http_safe_method(): boolean {
+pub function (s: string) is_http_safe_method(): bool {
   return s == "GET" || s == "HEAD" || s == "OPTIONS" || s == "TRACE";
 }
 
-pub function (s: string) is_http_idempotent_method(): boolean {
+pub function (s: string) is_http_idempotent_method(): bool {
   if (s.is_http_safe_method()) {
     return true;
   }

@@ -15,7 +15,7 @@ function (x: f64) nominal[T](k: (i32) => Fut[T]): i32 {
   return (x as i32) + end(k);
 }
 
-function (x: boolean) nominal[T](k: (i32) => Fut[T]): i32 {
+function (x: bool) nominal[T](k: (i32) => Fut[T]): i32 {
   if (x) { return end(k); }
   return 0;
 }

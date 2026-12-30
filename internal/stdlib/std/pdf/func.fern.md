@@ -268,7 +268,7 @@ const STEPS: i32 = 65536;
 // A program that the module makes from the bytes of a stream. `at` is the
 // index of the next byte. `bad` is true after a part that is not a
 // program.
-struct Maker { code: i32[], numbers: f64[], at: i32, bad: boolean }
+struct Maker { code: i32[], numbers: f64[], at: i32, bad: bool }
 
 function (own m: Maker) failed(): Maker {
   return Maker { ...m, bad: true };
@@ -289,7 +289,7 @@ function (own m: Maker) landed(jump: i32): Maker {
 }
 
 @inline
-function is_space(c: u8): boolean {
+function is_space(c: u8): bool {
   return c == 32u8 || c == 10u8 || c == 13u8 || c == 9u8 || c == 12u8 || c == 0u8;
 }
 
@@ -338,7 +338,7 @@ function digits(b: [u8], from: i32, to: i32): f64 {
 }
 
 @inline
-function is_sign(c: u8): boolean {
+function is_sign(c: u8): bool {
   return c == 43u8 || c == 45u8;
 }
 
@@ -392,7 +392,7 @@ function number_of(w: [u8]): Option[f64] {
 }
 
 // True when the bytes of `b` from `from` to before `to` are `name`.
-function is_word(b: [u8], from: i32, to: i32, name: string): boolean {
+function is_word(b: [u8], from: i32, to: i32, name: string): bool {
   let n = name.as_bytes();
   if (to - from != n.len()) {
     return false;
@@ -433,7 +433,7 @@ function (own m: Maker) word(b: [u8], end: i32): Maker {
 }
 
 // True when the word `name` is at the index `at` of `b`.
-function has_word(b: [u8], at: i32, name: string): boolean {
+function has_word(b: [u8], at: i32, name: string): bool {
   return is_word(b, at, word_end(b, at), name);
 }
 
@@ -504,7 +504,7 @@ const STACK: i32 = 100;
 
 // The stack of a program: the first `n` of `v`. `bad` is true after a
 // step that the stack cannot do.
-struct Stack { v: f64[], logic: u8[], n: i32, bad: boolean }
+struct Stack { v: f64[], logic: u8[], n: i32, bad: bool }
 
 // The integer of `x`, in the range of 32 bits.
 function whole(x: f64): i32 {
@@ -515,7 +515,7 @@ function whole(x: f64): i32 {
 }
 
 @inline
-function truth(b: boolean): f64 {
+function truth(b: bool): f64 {
   return if (b) { 1.0 } else { 0.0 };
 }
 
@@ -598,7 +598,7 @@ function joined(operator: i32, a: f64, b: f64): f64 {
 }
 
 // The result of an operator from 40 to 45 for the numbers `a` and `b`.
-function compared(operator: i32, a: f64, b: f64): boolean {
+function compared(operator: i32, a: f64, b: f64): bool {
   if (operator == 40) {
     return a == b;
   }

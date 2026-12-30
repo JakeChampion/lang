@@ -9,7 +9,7 @@ import (
 
 // overflowArithSrc returns the count of saturating and checked results on
 // an edge grid that differ from a reference built on plain arithmetic.
-const overflowArithSrc = `@noinline function add_lost_i64(a: i64, b: i64, sub: boolean): boolean {
+const overflowArithSrc = `@noinline function add_lost_i64(a: i64, b: i64, sub: bool): bool {
   let big: i64 = 9223372036854775807;
   let small: i64 = 0 - big - 1;
   if (sub) {
@@ -47,7 +47,7 @@ const overflowArithSrc = `@noinline function add_lost_i64(a: i64, b: i64, sub: b
 @noinline function chk_mul_i32(a: i32, b: i32): Option[i32] {
   return a *? b;
 }
-function clamp32(v: i64): (i32, boolean) {
+function clamp32(v: i64): (i32, bool) {
   if (v > 2147483647i64) {
     return (2147483647, true);
   }
@@ -56,7 +56,7 @@ function clamp32(v: i64): (i32, boolean) {
   }
   return (v as i32, false);
 }
-function opt_bad32(o: Option[i32], want: (i32, boolean)): i32 {
+function opt_bad32(o: Option[i32], want: (i32, bool)): i32 {
   match (o) {
     Some(v) => {
       if (want.1 || v != want.0) {
@@ -71,7 +71,7 @@ function opt_bad32(o: Option[i32], want: (i32, boolean)): i32 {
   }
   return 0;
 }
-function opt_bad64(o: Option[i64], lost: boolean, v0: i64): i32 {
+function opt_bad64(o: Option[i64], lost: bool, v0: i64): i32 {
   match (o) {
     Some(v) => {
       if (lost || v != v0) {
@@ -92,7 +92,7 @@ function add_bad(g: i64[]): i32 {
   let bad: i32 = 0;
   for a in g {
     for b in g {
-      let lost: boolean = add_lost_i64(a, b, false);
+      let lost: bool = add_lost_i64(a, b, false);
       let want: i64 = a + b;
       if (lost) {
         want = big;
@@ -123,9 +123,9 @@ function add_bad(g: i64[]): i32 {
     for b in n {
       let wa: i64 = a as i64;
       let wb: i64 = b as i64;
-      let s: (i32, boolean) = clamp32(wa + wb);
-      let d: (i32, boolean) = clamp32(wa - wb);
-      let m: (i32, boolean) = clamp32(wa * wb);
+      let s: (i32, bool) = clamp32(wa + wb);
+      let d: (i32, bool) = clamp32(wa - wb);
+      let m: (i32, bool) = clamp32(wa * wb);
       if (sat_add_i32(a, b) != s.0 || sat_sub_i32(a, b) != d.0 || sat_mul_i32(a, b) != m.0) {
         bad = bad + 1;
       }
@@ -139,7 +139,7 @@ function grid(): i64[] {
   let small: i64 = 0 - big - 1;
   return [0, 1, 0 - 1, 2, 0 - 2, 3, 3037000499, 3037000500, 0 - 3037000499, 0 - 3037000500, 4294967296, 0 - 4294967296, 4611686018427387904, 0 - 4611686018427387904, big, small, big / 2, small / 2, big - 1, small + 1];
 }
-@noinline function lost_i64(a: i64, b: i64): boolean {
+@noinline function lost_i64(a: i64, b: i64): bool {
   let big: i64 = 9223372036854775807;
   let small: i64 = 0 - big - 1;
   if (a == 0) {
@@ -169,7 +169,7 @@ function main(): i32 {
   let g: i64[] = grid();
   for a in g {
     for b in g {
-      let lost: boolean = lost_i64(a, b);
+      let lost: bool = lost_i64(a, b);
       let want: i64 = a * b;
       if (lost) {
         want = big;
@@ -194,7 +194,7 @@ function main(): i32 {
       }
       let ua: u64 = a as u64;
       let ub: u64 = b as u64;
-      let ulost: boolean = ua != 0 as u64 && ub > 18446744073709551615u64 / ua;
+      let ulost: bool = ua != 0 as u64 && ub > 18446744073709551615u64 / ua;
       let uwant: u64 = ua * ub;
       if (ulost) {
         uwant = 18446744073709551615u64;

@@ -97,7 +97,7 @@ function table_entry(table: usize): i64 {
 }
 
 // The descriptor of a user page of normal memory.
-function user_attr(write: boolean, exec: boolean): i64 {
+function user_attr(write: bool, exec: bool): i64 {
   if (target_arch() == "arm64") {
     // AF, inner shareable, Normal (index 1), PXN; AP 01 or AP 11; UXN unless exec.
     let attr = 0x20000000000705i64;
@@ -155,19 +155,19 @@ pub function new(f: frames.Frames): Option[Tables] {
 
 // Maps [start, start + len) as ordinary memory. False when the range is not
 // page aligned or when the frames ran out.
-pub function (m: Tables) map_normal(start: usize, len: usize): boolean {
+pub function (m: Tables) map_normal(start: usize, len: usize): bool {
   return m.map_range(start, len, normal_attr());
 }
 
 // Maps [start, start + len) as device memory.
-pub function (m: Tables) map_device(start: usize, len: usize): boolean {
+pub function (m: Tables) map_device(start: usize, len: usize): bool {
   return m.map_range(start, len, device_attr());
 }
 
 // Maps the user pages [va, va + len) to the physical pages from pa, for code
 // at EL0 or ring 3. False when a bound is not page aligned or when the frames
 // ran out.
-pub function (m: Tables) map_user(va: usize, pa: usize, len: usize, write: boolean, exec: boolean): boolean {
+pub function (m: Tables) map_user(va: usize, pa: usize, len: usize, write: bool, exec: bool): bool {
   if (va % PAGE_BYTES != ZERO || pa % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO) {
     return false;
   }
@@ -228,7 +228,7 @@ function (m: Tables) next_table(table: usize, address: usize, level: i32): usize
 }
 
 // Maps the one page at va to pa.
-function (m: Tables) map_page(va: usize, pa: usize, attr: i64): boolean {
+function (m: Tables) map_page(va: usize, pa: usize, attr: i64): bool {
   let l1 = m.next_table(m.root, va, 0);
   if (l1 == ZERO) {
     return false;
@@ -247,7 +247,7 @@ function (m: Tables) map_page(va: usize, pa: usize, attr: i64): boolean {
   return true;
 }
 
-function (m: Tables) map_range(start: usize, len: usize, attr: i64): boolean {
+function (m: Tables) map_range(start: usize, len: usize, attr: i64): bool {
   if (start % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO) {
     return false;
   }
@@ -288,7 +288,7 @@ After a change to the active mapping, `flush` drops every translation that the c
 
 ```fern
 <<split>>=
-function is_table(entry: i64): boolean {
+function is_table(entry: i64): bool {
   if ((entry & 1i64) == 0i64) {
     return false;
   }
@@ -345,9 +345,9 @@ pub function (m: Tables) flush(): void {
 <<lookup>>=
 // The translation of a page, and its access. valid is false for a page whose
 // entry keeps a frame with no access.
-pub struct Leaf { physical: usize, valid: boolean, user: boolean, write: boolean, exec: boolean }
+pub struct Leaf { physical: usize, valid: bool, user: bool, write: bool, exec: bool }
 
-function is_block(entry: i64, level: i32): boolean {
+function is_block(entry: i64, level: i32): bool {
   return level > 0 && (entry & 1i64) != 0i64 && !is_table(entry);
 }
 
@@ -439,7 +439,7 @@ function (m: Tables) free_table(table: usize, level: i32): void {
 // A page that no entry maps does not change. False when a bound is not page
 // aligned or when the range holds a page that is not a user page. The caller
 // flushes the TLB.
-pub function (m: Tables) protect_user(va: usize, len: usize, read: boolean, write: boolean, exec: boolean): boolean {
+pub function (m: Tables) protect_user(va: usize, len: usize, read: bool, write: bool, exec: bool): bool {
   if (va % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO) {
     return false;
   }

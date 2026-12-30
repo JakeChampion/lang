@@ -99,7 +99,7 @@ struct Wanted { ch: queue.Characteristic, mode: queue.Mode }
 enum Purpose {
   Mtu,
   Discover,
-  Subscribe { ch: queue.Characteristic, again: boolean },
+  Subscribe { ch: queue.Characteristic, again: bool },
   User(i32),
 }
 
@@ -117,7 +117,7 @@ pub struct Link {
   head: i32,
   restoring: i32,
   failures: i32,
-  running: boolean,
+  running: bool,
 }
 
 pub function new(config: Config): Link {
@@ -164,7 +164,7 @@ function (t: Turn) enter(state: State): Turn {
 }
 
 // True when the queue takes operations for the connection that is there.
-function (l: Link) connected(): boolean {
+function (l: Link) connected(): bool {
   return match (l.state) {
     Discovering | Restoring | Ready => true,
     _ => false,

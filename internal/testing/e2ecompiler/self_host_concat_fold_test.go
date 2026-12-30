@@ -17,7 +17,7 @@ function prefix(): string {
     return "tag\t";
 }
 
-@noinline function probe(name: string): boolean {
+@noinline function probe(name: string): bool {
     return name.starts_with(prefix() + ":\n" + "x");
 }
 

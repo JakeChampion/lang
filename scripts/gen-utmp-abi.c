@@ -15,7 +15,7 @@ int main(void) {
     _Static_assert(sizeof(entry.ut_tv.tv_sec) == 4, "unexpected seconds width");
     entry.ut_tv.tv_sec = -1;
     puts("// Generated from the target headers by scripts/gen-utmp-abi.c.");
-    printf("pub const X86_64_UNSIGNED_SECONDS: boolean = %s;\n",
+    printf("pub const X86_64_UNSIGNED_SECONDS: bool = %s;\n",
            entry.ut_tv.tv_sec > 0 ? "true" : "false");
     return 0;
 }

@@ -19,7 +19,7 @@ function test_varints(): test.TestOutcome {
   return test.assert_eq(got + " | " + enc, "151288809941952652 [8] 494878333 [4] 15293 [2] 37 [1] 37 [2] short short | c2197c5eff14e88c 9d7f3e7d 7bbd 25 4025 ffffffffffffffff");
 }
 
-function flag(on: boolean, name: string): string {
+function flag(on: bool, name: string): string {
   if (on) {
     return " " + name;
   }

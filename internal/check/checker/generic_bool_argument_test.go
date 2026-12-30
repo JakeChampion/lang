@@ -8,8 +8,8 @@ import (
 func TestExplicitBoolArgumentNamesTheBooleanType(t *testing.T) {
 	if err := checkSource(t, `function identity[T](x: T): T { return x; }
 function main(): i32 {
-  let a: boolean = identity[bool](true);
-  let b: Option[boolean] = identity[Option[bool]](Some(a));
+  let a: bool = identity[bool](true);
+  let b: Option[bool] = identity[Option[bool]](Some(a));
   return match (b) { Some(v) => 0, None => 1 };
 }`); err != nil {
 		t.Fatal(err)
@@ -19,8 +19,8 @@ function main(): i32 {
 func TestExplicitBoolArgumentRefusesAnotherType(t *testing.T) {
 	err := checkSource(t, `function identity[T](x: T): T { return x; }
 function main(): i32 { let a = identity[bool](1); return 0; }`)
-	if err == nil || !strings.Contains(err.Error(), "boolean") {
-		t.Fatalf("want a type error that names boolean, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "bool") {
+		t.Fatalf("want a type error that names bool, got %v", err)
 	}
 }
 

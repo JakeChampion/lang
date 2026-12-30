@@ -74,7 +74,7 @@ pub function start(ctx: usize, url: string, headers: (string, string)[], name: s
 }
 
 // When wifi_only is true, allow the file to download on Wi-Fi.
-pub function start_with_network(ctx: usize, url: string, headers: (string, string)[], name: string, title: string, wifi_only: boolean): i64 {
+pub function start_with_network(ctx: usize, url: string, headers: (string, string)[], name: string, title: string, wifi_only: bool): i64 {
   let Some(s) = session(ctx) else {
     return -1i64;
   };
@@ -82,7 +82,7 @@ pub function start_with_network(ctx: usize, url: string, headers: (string, strin
   return enqueue(s, url, headers, name, title, wifi_only).unwrap_or(-1i64);
 }
 
-function enqueue(s: Session, url: string, headers: (string, string)[], name: string, title: string, wifi_only: boolean): Result[i64, jni.JavaError] {
+function enqueue(s: Session, url: string, headers: (string, string)[], name: string, title: string, wifi_only: bool): Result[i64, jni.JavaError] {
   let manager = manager_of(s)?;
   let uri = s.c.uri.parse(s.e, url)?;
   let r = s.c.download_manager_request;
@@ -152,7 +152,7 @@ pub function remove(ctx: usize, id: i64): void {
 }
 
 // Removes the files for the IDs in one request. A missing ID is already removed.
-pub function remove_many(ctx: usize, ids: i64[]): boolean {
+pub function remove_many(ctx: usize, ids: i64[]): bool {
   if (ids.len() == 0) {
     return true;
   }

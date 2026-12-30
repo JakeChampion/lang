@@ -1,6 +1,6 @@
 // A value match that names a variant in two arms, with the literals of its
 // payload, after an early return.
-function of_result(r: Result[boolean, string], n: i32): i32 {
+function of_result(r: Result[bool, string], n: i32): i32 {
   if (n == 7) {
     return 0;
   }
@@ -11,7 +11,7 @@ function of_result(r: Result[boolean, string], n: i32): i32 {
   };
 }
 
-function of_option(r: Option[boolean], n: i32): i32 {
+function of_option(r: Option[bool], n: i32): i32 {
   if (n == 7) {
     return 0;
   }

@@ -9,7 +9,7 @@ import "./ssacredithelpertypes" as helper_types;
 import "./ssacredithelperorigins" as helper_origins;
 import "std/string";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }

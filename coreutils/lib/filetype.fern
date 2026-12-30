@@ -34,31 +34,31 @@ pub function kind(mode: u32): u32 {
   return mode & s_ifmt();
 }
 
-pub function is_reg(mode: u32): boolean {
+pub function is_reg(mode: u32): bool {
   return kind(mode) == s_ifreg();
 }
 
-pub function is_dir(mode: u32): boolean {
+pub function is_dir(mode: u32): bool {
   return kind(mode) == s_ifdir();
 }
 
-pub function is_link(mode: u32): boolean {
+pub function is_link(mode: u32): bool {
   return kind(mode) == s_iflnk();
 }
 
-pub function is_chr(mode: u32): boolean {
+pub function is_chr(mode: u32): bool {
   return kind(mode) == s_ifchr();
 }
 
-pub function is_blk(mode: u32): boolean {
+pub function is_blk(mode: u32): bool {
   return kind(mode) == s_ifblk();
 }
 
-pub function is_fifo(mode: u32): boolean {
+pub function is_fifo(mode: u32): bool {
   return kind(mode) == s_ififo();
 }
 
-pub function is_sock(mode: u32): boolean {
+pub function is_sock(mode: u32): bool {
   return kind(mode) == s_ifsock();
 }
 

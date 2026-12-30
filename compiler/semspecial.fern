@@ -11,7 +11,7 @@ import "./passing";
 // clone makes the closures itself, so a call through one names its target and
 // the inliner can splice it. The clones of one module are bounded.
 
-pub struct Specialized { funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], from: i32[], changed: boolean[], contracts: ssasem.Contract[] }
+pub struct Specialized { funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], from: i32[], changed: bool[], contracts: ssasem.Contract[] }
 
 function max_clones(): i32 {
   return 64;
@@ -23,9 +23,9 @@ function max_clone_insts(): i32 {
 
 // A call to a function in kept stays as it is: a later pass reads that call
 // and its closure argument by name.
-pub function specialize(funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], usable: boolean[], kept: util.NameIndex): Specialized {
+pub function specialize(funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], usable: bool[], kept: util.NameIndex): Specialized {
   let from: i32[] = [];
-  let changed: boolean[] = [];
+  let changed: bool[] = [];
   for i in 0..funcs.len() {
     from = from.append(i);
     changed = changed.append(false);
@@ -41,7 +41,7 @@ pub function specialize(funcs: ssasem.Func[], names: string[], modes: passing.Mo
   return r.st;
 }
 
-struct Round { st: Specialized, ix: util.NameIndex, ok: boolean[], base: i32, kept: util.NameIndex }
+struct Round { st: Specialized, ix: util.NameIndex, ok: bool[], base: i32, kept: util.NameIndex }
 
 function calls_bound(r0: Round, at: i32): Round {
   let r = r0;
@@ -260,7 +260,7 @@ function static_closures(f: ssasem.Func): string[] {
   return out;
 }
 
-function read(g: ssa.SFunc, v: i32): boolean {
+function read(g: ssa.SFunc, v: i32): bool {
   for b in g.blocks {
     for ins in b.insts {
       for a in ins.args {

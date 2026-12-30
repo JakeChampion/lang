@@ -17,10 +17,10 @@ import (
 // Folded, the fields of the last update are the reads of the parameter
 // itself, so the parameter's box is spent in the block of that update and
 // the update reuses it. Each round allocates nothing.
-const splicedJoinRebuildProg = `struct Item { id: i64, closed: boolean, fin: boolean, acked: boolean, n: i32 }
-struct Set { refused: string, server: boolean, list: Item[], local: i64[], peer: i64[], limits: i64[], opened: i64[], dirty: boolean[], closed: i64[], retired: i32, index: i32[], base: i64 }
+const splicedJoinRebuildProg = `struct Item { id: i64, closed: bool, fin: bool, acked: bool, n: i32 }
+struct Set { refused: string, server: bool, list: Item[], local: i64[], peer: i64[], limits: i64[], opened: i64[], dirty: bool[], closed: i64[], retired: i32, index: i32[], base: i64 }
 
-function is_local(s: Set, id: i64): boolean {
+function is_local(s: Set, id: i64): bool {
   if (s.server) {
     return (id & 1) == 1;
   }
@@ -41,7 +41,7 @@ function max(a: i64, b: i64): i64 {
   return b;
 }
 
-function done(st: Item): boolean {
+function done(st: Item): bool {
   return st.fin && st.acked;
 }
 

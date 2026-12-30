@@ -266,7 +266,7 @@ pub function (own b: Bits) put(value: i32, count: i32): Bits {
   return Bits { data: data, pos: pos };
 }
 
-function value(own b: Bits, magnitude: i32, negative: boolean, linbits: i32): Bits {
+function value(own b: Bits, magnitude: i32, negative: bool, linbits: i32): Bits {
   if (linbits != 0 && magnitude >= 15) {
     b = b.put(magnitude - 15, linbits);
   }
@@ -277,7 +277,7 @@ function value(own b: Bits, magnitude: i32, negative: boolean, linbits: i32): Bi
 }
 
 // `negative` holds one sign for each of the 576 lines.
-pub function write(c: Codes, own b: Bits, ix: [i32], negative: [boolean], p: Plan, bounds: [i32]): Bits {
+pub function write(c: Codes, own b: Bits, ix: [i32], negative: [bool], p: Plan, bounds: [i32]): Bits {
   let big = p.big * 2;
   let end0 = smaller(bounds[smaller(p.region0 + 1, 22)], big);
   let end1 = smaller(bounds[smaller(p.region0 + p.region1 + 2, 22)], big);

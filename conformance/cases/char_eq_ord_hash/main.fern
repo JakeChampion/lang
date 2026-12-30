@@ -6,7 +6,7 @@ import "core/map";
 import "std/array";
 import "std/i32";
 
-function yes(b: boolean): string {
+function yes(b: bool): string {
   if (b) {
     return "yes";
   }

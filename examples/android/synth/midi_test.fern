@@ -3,7 +3,7 @@ import "std/array";
 import "std/test";
 import "./midi";
 
-function check(ok: boolean, what: string): test.TestOutcome {
+function check(ok: bool, what: string): test.TestOutcome {
   return if (ok) { test.pass() } else { test.fail(what) };
 }
 

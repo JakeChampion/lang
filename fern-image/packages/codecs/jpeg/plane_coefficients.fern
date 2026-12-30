@@ -35,7 +35,7 @@ pub function inspect(input: [u8], layout: blocks.PlaneLayout, quantizers: [u8], 
   return Ok(Plan { columns: columns as i32, rows: rows as i32, blocks: count as i32 });
 }
 
-function prepare(input: [u8], layout: blocks.PlaneLayout, x: i32, y: i32, edge: blocks.Edge, quantizers: [u8], cancelled: () => boolean): Result[QuantizedBlock, PrepareError] {
+function prepare(input: [u8], layout: blocks.PlaneLayout, x: i32, y: i32, edge: blocks.Edge, quantizers: [u8], cancelled: () => bool): Result[QuantizedBlock, PrepareError] {
   let samples = match (blocks.block(input, layout, x, y, edge, cancelled)) {
     Ok(v) => v, Err(blocks.Cancelled) => { return Err(PrepareError.Cancelled); },
     Err(e) => { return Err(PrepareError.Block(e)); },
@@ -52,7 +52,7 @@ function prepare(input: [u8], layout: blocks.PlaneLayout, x: i32, y: i32, edge: 
 }
 
 // Each consumer owns one natural-order block. Blocks follow plane row order.
-pub function fold_blocks[S, E](input: [u8], layout: blocks.PlaneLayout, quantizers: [u8], edge: blocks.Edge, max_blocks: i32, cancelled: () => boolean, value: S, consume: (S, QuantizedBlock) => Result[S, E]): Result[Fold[S], FoldError[E]] {
+pub function fold_blocks[S, E](input: [u8], layout: blocks.PlaneLayout, quantizers: [u8], edge: blocks.Edge, max_blocks: i32, cancelled: () => bool, value: S, consume: (S, QuantizedBlock) => Result[S, E]): Result[Fold[S], FoldError[E]] {
   let plan = match (inspect(input, layout, quantizers, max_blocks)) { Ok(v) => v, Err(e) => { return Err(Prepare(e)); } };
   for y in 0..plan.rows {
     for x in 0..plan.columns {

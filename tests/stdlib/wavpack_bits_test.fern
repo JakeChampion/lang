@@ -2,7 +2,7 @@ import "std/audio/wavpack/bits";
 import "std/audio/pcm";
 import "std/test";
 
-function unary_case(start: i32, run: i32, limit: i32, extent: i32): boolean {
+function unary_case(start: i32, run: i32, limit: i32, extent: i32): bool {
   let input = [255u8, 255u8, 255u8, 255u8, 255u8, 255u8, 255u8, 255u8];
   let stop = start + run;
   let byte = stop / 8;
@@ -30,7 +30,7 @@ function unary_boundaries(): test.TestOutcome {
   return test.pass();
 }
 
-function code_case(maximum: u32, width: i32, value: u32, start: i32): boolean {
+function code_case(maximum: u32, width: i32, value: u32, start: i32): bool {
   let extras = (1u64 << width as u64) - maximum as u64 - 1u64;
   let count = width;
   let encoded = value as u64;

@@ -2,7 +2,7 @@ import "std/regex";
 
 struct Bad { pattern: string, kind: regex.CompileErrorKind, offset: i32 }
 
-struct ClassCase { pattern: string, text: string, hit: boolean }
+struct ClassCase { pattern: string, text: string, hit: bool }
 
 function main(): i32 {
   let bad: Bad[] = [
@@ -71,7 +71,7 @@ function main(): i32 {
       eprint(item.pattern);
       return 4;
     }
-    let captured: boolean = match (compiled.captures(item.text)) { Some(_) => true, None => false };
+    let captured: bool = match (compiled.captures(item.text)) { Some(_) => true, None => false };
     if (captured != item.hit) {
       eprint(item.pattern);
       return 5;

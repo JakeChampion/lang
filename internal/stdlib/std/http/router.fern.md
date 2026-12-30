@@ -64,11 +64,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<12 function __bind[P](route: Route[P], path: string, end: i32): Params>>
 
-<<13 function __is_name(s: string): boolean>>
+<<13 function __is_name(s: string): bool>>
 
 <<14 const REL_SAME: i32>>
 
-<<15 function __conflicts(rel: i32): boolean>>
+<<15 function __conflicts(rel: i32): bool>>
 ```
 
 ### `module introduction`
@@ -345,7 +345,7 @@ function __add_once(xs: string[], x: string): string[] {
   return xs.append(x);
 }
 
-function __method_allows(route: string, method: string): boolean {
+function __method_allows(route: string, method: string): bool {
   return route == "" || route == method || route == "GET" && method == "HEAD";
 }
 
@@ -371,7 +371,7 @@ function __next_slash(path: string, from: i32, end: i32): i32 {
   return end;
 }
 
-function __range_is(path: string, a: i32, b: i32, s: string): boolean {
+function __range_is(path: string, a: i32, b: i32, s: string): bool {
   if (b - a != s.len()) {
     return false;
   }
@@ -385,7 +385,7 @@ function __range_is(path: string, a: i32, b: i32, s: string): boolean {
   return true;
 }
 
-function __matches(segs: Segment[], path: string, end: i32): boolean {
+function __matches(segs: Segment[], path: string, end: i32): bool {
   let pos = 0;
   let i = 0;
   while (i < segs.len()) {
@@ -475,7 +475,7 @@ function __parse(pattern: string): Result[(string, Segment[]), RouteError] {
   return Ok((method, segs));
 }
 
-function __is_method(s: string): boolean {
+function __is_method(s: string): bool {
   if (s.len() == 0) {
     return false;
   }
@@ -521,7 +521,7 @@ function __bound_name(seg: Segment): string {
   }
 }
 
-function __segment(pattern: string, s: string, last: boolean): Result[Segment, RouteError] {
+function __segment(pattern: string, s: string, last: bool): Result[Segment, RouteError] {
   if (s == "") {
     if (!last) {
       return Err(BadPattern(pattern, "empty segment"));
@@ -550,7 +550,7 @@ function __literal(pattern: string, s: string): Result[Segment, RouteError] {
   return Ok(PathLiteral(s));
 }
 
-function __wildcard(pattern: string, inner: string, last: boolean): Result[Segment, RouteError] {
+function __wildcard(pattern: string, inner: string, last: bool): Result[Segment, RouteError] {
   if (inner.ends_with("...")) {
     if (!last) {
       return Err(BadPattern(pattern, "{name...} must be the last segment"));
@@ -568,11 +568,11 @@ function __wildcard(pattern: string, inner: string, last: boolean): Result[Segme
 }
 ```
 
-### `13 function __is_name(s: string): boolean`
+### `13 function __is_name(s: string): bool`
 
 ```fern
-<<13 function __is_name(s: string): boolean>>=
-function __is_name(s: string): boolean {
+<<13 function __is_name(s: string): bool>>=
+function __is_name(s: string): bool {
   if (s.len() == 0) {
     return false;
   }
@@ -586,7 +586,7 @@ function __is_name(s: string): boolean {
   return true;
 }
 
-function __name_byte(c: i32, first: boolean): boolean {
+function __name_byte(c: i32, first: bool): bool {
   if (c >= 65 && c <= 90 || c >= 97 && c <= 122 || c == 95) {
     return true;
   }
@@ -609,11 +609,11 @@ const REL_APART: i32 = 3;
 const REL_CROSSED: i32 = 4;
 ```
 
-### `15 function __conflicts(rel: i32): boolean`
+### `15 function __conflicts(rel: i32): bool`
 
 ```fern
-<<15 function __conflicts(rel: i32): boolean>>=
-function __conflicts(rel: i32): boolean {
+<<15 function __conflicts(rel: i32): bool>>=
+function __conflicts(rel: i32): bool {
   return rel == REL_SAME || rel == REL_CROSSED;
 }
 
@@ -673,7 +673,7 @@ function __path_relation(a: Segment[], b: Segment[]): i32 {
   return acc;
 }
 
-function __is_rest(s: Segment): boolean {
+function __is_rest(s: Segment): bool {
   match (s) {
     PathRest(_) => {
       return true;

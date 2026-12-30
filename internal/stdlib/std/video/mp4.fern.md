@@ -79,9 +79,9 @@ pub struct Limits { video: frame.Limits, max_input_bytes: i32, max_boxes: i32, m
 
 pub struct Description { codec: Codec, format: frame.Format, config: nal.Config, depth: i32 }
 
-pub struct Packet { offset: i64, bytes: i32, description: i32, decode_time: i64, presentation_time: i64, duration: u32, sync: boolean }
+pub struct Packet { offset: i64, bytes: i32, description: i32, decode_time: i64, presentation_time: i64, duration: u32, sync: bool }
 
-pub struct Track { id: u32, enabled: boolean, clock: time.Clock, descriptions: Description[], packets: Packet[], edits: time.Edit[] }
+pub struct Track { id: u32, enabled: bool, clock: time.Clock, descriptions: Description[], packets: Packet[], edits: time.Edit[] }
 
 pub struct Index { movie: time.Clock, tracks: Track[], bytes: i64 }
 
@@ -371,7 +371,7 @@ function add_track(input: [u8], box: boxes.Box, scan: Scan, own previous: Track[
   return Ok((next, previous));
 }
 
-function headers(input: [u8], configured: Limits): Result[(Scan, time.Clock, boxes.Box[], boolean), pcm.AudioError] {
+function headers(input: [u8], configured: Limits): Result[(Scan, time.Clock, boxes.Box[], bool), pcm.AudioError] {
   validate_limits(input, configured)?;
   let (budget, top) = boxes.children(input, 0, input.len(), boxes.Budget { boxes: 0, maximum: configured.max_boxes })?;
   let typed = file_type(input, top)?;
@@ -384,7 +384,7 @@ function headers(input: [u8], configured: Limits): Result[(Scan, time.Clock, box
   return Ok((scan, movie, values, typed));
 }
 
-function file_type(input: [u8], top: [boxes.Box]): Result[boolean, pcm.AudioError] {
+function file_type(input: [u8], top: [boxes.Box]): Result[bool, pcm.AudioError] {
   let Some(ftyp) = boxes.one(top, "ftyp")? else {
     return Ok(false);
   };
@@ -406,7 +406,7 @@ function index(input: [u8], configured: Limits): Result[Index, pcm.AudioError] {
 }
 
 // Legacy QuickTime files can omit ftyp. Keep that exception specific to QTRLE.
-pub(package) function check_file_type(index: Index, typed: boolean): Result[Index, frame.VideoError] {
+pub(package) function check_file_type(index: Index, typed: bool): Result[Index, frame.VideoError] {
   if (!typed) {
     for track in index.tracks {
       for description in track.descriptions {

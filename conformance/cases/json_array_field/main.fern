@@ -21,12 +21,12 @@
 import "std/json";
 
 @derive(json.Json)
-struct Bag { ints: i32[], strs: string[], floats: f64[], bigs: i64[], flags: boolean[] }
+struct Bag { ints: i32[], strs: string[], floats: f64[], bigs: i64[], flags: bool[] }
 
 
 
 
-function render(bs: boolean[]): string { return bs.to_json(); }
+function render(bs: bool[]): string { return bs.to_json(); }
 
 function main(): i32 {
     let b: Bag = Bag { ints: [1, 2, 3], strs: ["a", "b"], floats: [1.5], bigs: [7], flags: [true, false] };
@@ -48,7 +48,7 @@ function main(): i32 {
 
 
 
-    let bs: boolean[] = [true, false, true];
+    let bs: bool[] = [true, false, true];
     if (bs.to_json() != "[true,false,true]") { return 6; }
     let alias = bs;
     if (alias.to_json() != "[true,false,true]") { return 7; }

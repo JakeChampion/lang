@@ -145,7 +145,7 @@ func selfHostParameterisedBuiltins(t *testing.T) []string {
 			continue
 		}
 		harvest(selfHostFileSection(t, "checker.fern",
-			`(?s)function `+m[1]+`\(name: string\): boolean \{.*?\n\}`))
+			`(?s)function `+m[1]+`\(name: string\): bool \{.*?\n\}`))
 	}
 	var out []string
 	for n := range seen {
@@ -266,7 +266,7 @@ func TestSelfHostDispatchNames(t *testing.T) {
 		{"unknown-builtin", `if (name == "not_declared") { return true; }`, "not_declared"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			src := "function probe(name: string): boolean { " + tc.body + " return false; }"
+			src := "function probe(name: string): bool { " + tc.body + " return false; }"
 			if got := strings.Join(selfHostDispatchNames(t, src), ","); got != tc.want {
 				t.Fatalf("names = %q, want %q", got, tc.want)
 			}

@@ -4,11 +4,11 @@ import "../packages/codecs/webp/writer";
 import "../packages/pixels/pixels";
 import "std/test";
 
-function active(): boolean {
+function active(): bool {
   return false;
 }
 
-function stop(): boolean {
+function stop(): bool {
   return true;
 }
 
@@ -91,7 +91,7 @@ function solid_transformed_rows(): test.TestOutcome {
     }
     for stop_at in 1..15 {
       let polls = cell_new(0);
-      let cancel = (): boolean => {
+      let cancel = (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop_at;
       };
@@ -277,7 +277,7 @@ function indexed(): test.TestOutcome {
   }
   let extra = wide.append(0u8);
   let polls = cell_new(0);
-  let cancel_second = (): boolean => {
+  let cancel_second = (): bool => {
     polls.set(polls.get() + 1);
     return polls.get() == 3;
   };

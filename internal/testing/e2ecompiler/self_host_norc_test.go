@@ -317,7 +317,7 @@ function looked_up(k: i32): i64 {
 
 @norc
 @noinline
-function four(n: i32, x: f64): (i32, f64, u8, boolean) {
+function four(n: i32, x: f64): (i32, f64, u8, bool) {
   return (n + 1, x * 2.0, 200u8, n > 2);
 }
 

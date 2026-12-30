@@ -112,7 +112,7 @@ function main(): i32 {
     let options = args();
     if (options.len() > 3 && options[3] == "omit-retains") {
         let broken: ir.Op[] = [];
-        let removed: boolean = false;
+        let removed: bool = false;
         for op in lowered.ops {
             // rc_inc returns its input. Keeping the load and following drop
             // preserves stack shape while deliberately omitting the count.
@@ -164,9 +164,9 @@ func physicalRCSource(setup, modes string) string {
 	source := strings.Replace(physicalRCHelpers, "FIXTURE", setup, 1)
 	source = strings.Replace(source, "MODES", modes, 1)
 	if modes == "[passing.Value]" || modes == "[passing.Value, passing.Value]" {
-		parameters, arguments, expected := "flag: boolean", "j % 2 == 0", "7 + j % 2"
+		parameters, arguments, expected := "flag: bool", "j % 2 == 0", "7 + j % 2"
 		if modes == "[passing.Value, passing.Value]" {
-			parameters, arguments, expected = "flag: boolean, second: boolean", "j % 2 == 0, (j / 2) % 2 == 0", "7 + j % 2 + 2 * ((j / 2) % 2)"
+			parameters, arguments, expected = "flag: bool, second: bool", "j % 2 == 0, (j / 2) % 2 == 0", "7 + j % 2 + 2 * ((j / 2) % 2)"
 		}
 		source = strings.Replace(source, "function produce(): i32[]", "function produce("+parameters+"): i32[]", 1)
 		source = strings.Replace(source, "let xs = produce();", "let xs = produce("+arguments+");", 1)
@@ -203,13 +203,13 @@ func TestSelfHostSSAPhysicalRCIRArm64(t *testing.T) {
 
 func physicalRCRejectSource() string {
 	return strings.Split(physicalRCSource("", ""), "function main(): i32 {")[0] + `
-function refused(outcome: Result[Option[irtables.Lowered], irtables.LowerState], why: string): boolean {
+function refused(outcome: Result[Option[irtables.Lowered], irtables.LowerState], why: string): bool {
     return match (outcome) {
         Err(r) => !r.ok && r.why == why && r.ops.len() == 0 && r.n_locals == 0 && r.n_params == 0,
         Ok(_) => false
     };
 }
-function has_sub(all: string, needle: string): boolean {
+function has_sub(all: string, needle: string): bool {
     let i: i32 = 0;
     while (i + needle.len() <= all.len()) {
         if (slice_unchecked(all, i, i + needle.len()) == needle) { return true; }
@@ -221,7 +221,7 @@ function has_sub(all: string, needle: string): boolean {
 // elements, in the integer form wasm loads an i64 with when asked for it and
 // the float form otherwise. The register backends give every element eight
 // bytes and read neither flag.
-function made_wide(r: irtables.LowerResult, integer: boolean): boolean {
+function made_wide(r: irtables.LowerResult, integer: bool): bool {
     for o in r.ops {
         if (o.kind_tag == ir.kind_id("arr_make")) { return o.width == 64 && o.unsigned == integer; }
     }
@@ -367,11 +367,11 @@ function main(): i32 {
     if (selfHelpers[0].n_params != 1 || selfHelpers[1].n_params != 1) { return 21; }
     // n_locals covers the parameter even before a child slot is reserved.
     if (selfHelpers[0].n_locals < 1 || selfHelpers[1].n_locals < 1) { return 22; }
-    let dropCallsRelease: boolean = false;
+    let dropCallsRelease: bool = false;
     for o in selfHelpers[0].ops {
         if (ir.render_op(o) == "call_direct __sem_release_Node/1") { dropCallsRelease = true; }
     }
-    let releaseCallsDrop: boolean = false;
+    let releaseCallsDrop: bool = false;
     for o in selfHelpers[1].ops {
         if (ir.render_op(o) == "call_direct __sem_drop_Node/1") { releaseCallsDrop = true; }
     }
@@ -422,7 +422,7 @@ function main(): i32 {
     if (!arrLenPlan.ok) { eprint(arrLenPlan.why); return 32; }
     let arrLenLowered = legacy_lower(ssarc.lower(arrLen, [passing.Borrow], arrLenPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!arrLenLowered.ok) { eprint(arrLenLowered.why); return 33; }
-    let sawArrLen: boolean = false;
+    let sawArrLen: bool = false;
     for o in arrLenLowered.ops { if (ir.render_op(o) == "arr_len") { sawArrLen = true; } }
     if (!sawArrLen) { return 34; }
     let strTy: typeinfo.Type = typeinfo.TypeString(typeinfo.TypeString { tag: 0 });
@@ -431,7 +431,7 @@ function main(): i32 {
     if (!strLenPlan.ok) { eprint(strLenPlan.why); return 35; }
     let strLenLowered = legacy_lower(ssarc.lower(strLen, [passing.Borrow], strLenPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!strLenLowered.ok) { eprint(strLenLowered.why); return 36; }
-    let sawStrLen: boolean = false;
+    let sawStrLen: bool = false;
     for o in strLenLowered.ops { if (ir.render_op(o) == "str_len") { sawStrLen = true; } }
     if (!sawStrLen) { return 37; }
     let badRecv = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [boxOnly, i32ty], params: [boxOnly], result: i32ty, records: semrecords.records_of([boxOnlySchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
@@ -452,8 +452,8 @@ function main(): i32 {
     if (!appendPlan.ok) { eprint(appendPlan.why); return 40; }
     let appendLowered = legacy_lower(ssarc.lower(appendFunc, [passing.Counted, passing.Value], appendPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!appendLowered.ok) { eprint(appendLowered.why); return 41; }
-    let sawPush: boolean = false;
-    let sawPushUnique: boolean = false;
+    let sawPush: bool = false;
+    let sawPushUnique: bool = false;
     for o in appendLowered.ops {
         if (ir.render_op(o) == "arr_push_owned") { sawPush = true; }
         if (o.str == "__fern_rc_is_unique") { sawPushUnique = true; }
@@ -474,10 +474,10 @@ function main(): i32 {
     if (!borrowAppendPlan.ok) { eprint(borrowAppendPlan.why); return 43; }
     let borrowAppendLowered = legacy_lower(ssarc.lower(appendFunc, [passing.Borrow, passing.Value], borrowAppendPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!borrowAppendLowered.ok) { eprint(borrowAppendLowered.why); return 104; }
-    let sawRetain: boolean = false;
-    let sawBorrowUnique: boolean = false;
-    let sawBorrowPush: boolean = false;
-    let sawOwnedPush: boolean = false;
+    let sawRetain: bool = false;
+    let sawBorrowUnique: bool = false;
+    let sawBorrowPush: bool = false;
+    let sawOwnedPush: bool = false;
     for o in borrowAppendLowered.ops {
         if (o.str == "__fern_rc_inc") { sawRetain = true; }
         if (o.str == "__fern_rc_is_unique") { sawBorrowUnique = true; }
@@ -511,10 +511,10 @@ function main(): i32 {
     if (growRows.len() != 1 || growRows[0].param != 0 || growRows[0].field != 0) { return 142; }
     let growLowered = legacy_lower(ssarc.lower(growFunc, [passing.Borrow, passing.Value], growPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!growLowered.ok) { eprint(growLowered.why); return 144; }
-    let sawGrowUnique: boolean = false;
-    let sawGrowPush: boolean = false;
-    let sawGrowNull: boolean = false;
-    let sawGrowRetain: boolean = false;
+    let sawGrowUnique: bool = false;
+    let sawGrowPush: bool = false;
+    let sawGrowNull: bool = false;
+    let sawGrowRetain: bool = false;
     for o in growLowered.ops {
         if (o.str == "__fern_rc_is_unique") { sawGrowUnique = true; }
         if (ir.render_op(o) == "arr_push") { sawGrowPush = true; }
@@ -536,8 +536,8 @@ function main(): i32 {
     if (ssaunits.grow_rows("grow", readFunc, readPlan, [], util.name_index([])).len() != 0) { return 148; }
     let readLowered = legacy_lower(ssarc.lower(readFunc, [passing.Borrow, passing.Value], readPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!readLowered.ok) { eprint(readLowered.why); return 149; }
-    let sawReadNull: boolean = false;
-    let sawReadOwnedPush: boolean = false;
+    let sawReadNull: bool = false;
+    let sawReadOwnedPush: bool = false;
     for o in readLowered.ops {
         if (ir.render_op(o) == "struct_set 0") { sawReadNull = true; }
         if (ir.render_op(o) == "arr_push_owned") { sawReadOwnedPush = true; }
@@ -563,10 +563,10 @@ function main(): i32 {
     let fieldWithLowered = legacy_lower(ssarc.lower(fieldWithFunc, [passing.Borrow, passing.Value], fieldWithPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!fieldWithLowered.ok) { eprint(fieldWithLowered.why); return 163; }
     let fieldWithUniques: i32 = 0;
-    let sawFieldWithSet: boolean = false;
-    let sawFieldWithNull: boolean = false;
-    let sawFieldWithCopy: boolean = false;
-    let sawFieldWithRetain: boolean = false;
+    let sawFieldWithSet: bool = false;
+    let sawFieldWithNull: bool = false;
+    let sawFieldWithCopy: bool = false;
+    let sawFieldWithRetain: bool = false;
     for o in fieldWithLowered.ops {
         if (o.str == "__fern_rc_is_unique") { fieldWithUniques = fieldWithUniques + 1; }
         if (ir.render_op(o) == "arr_set") { sawFieldWithSet = true; }
@@ -589,9 +589,9 @@ function main(): i32 {
     if (arrWithRows.len() != 1 || arrWithRows[0].param != 0 || arrWithRows[0].field != 0 - 1) { return 166; }
     let arrWithLowered = legacy_lower(ssarc.lower(arrWithFunc, [passing.Borrow, passing.Value], arrWithPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!arrWithLowered.ok) { eprint(arrWithLowered.why); return 167; }
-    let arrWithTested: boolean = false;
-    let arrWithEarlyRetain: boolean = false;
-    let sawArrWithCopy: boolean = false;
+    let arrWithTested: bool = false;
+    let arrWithEarlyRetain: bool = false;
+    let sawArrWithCopy: bool = false;
     for o in arrWithLowered.ops {
         if (o.str == "__fern_rc_is_unique") { arrWithTested = true; }
         if (o.str == "__fern_rc_inc" && !arrWithTested) { arrWithEarlyRetain = true; }
@@ -615,7 +615,7 @@ function main(): i32 {
     if (!callLowered.ok) { eprint(callLowered.why); return 152; }
     let shareIncs: i32 = 0;
     let shareDecs: i32 = 0;
-    let sawFieldGet: boolean = false;
+    let sawFieldGet: bool = false;
     for o in callLowered.ops {
         if (o.str == "__fern_arr_share_inc") { shareIncs = shareIncs + 1; }
         if (o.str == "__fern_arr_share_dec") { shareDecs = shareDecs + 1; }
@@ -640,8 +640,8 @@ function main(): i32 {
     if (!viaPlan.ok) { eprint(viaPlan.why); return 155; }
     let pushPlan = ssaunits.plan(appendFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
     let table = ssaunits.grow_table(["push", "via"], [appendFunc, viaFunc], [pushPlan, viaPlan]);
-    let sawPushRow: boolean = false;
-    let sawViaRow: boolean = false;
+    let sawPushRow: bool = false;
+    let sawViaRow: bool = false;
     for row in table.rows {
         if (row.callee == "push" && row.param == 0 && row.field == 0 - 1) { sawPushRow = true; }
         if (row.callee == "via" && row.param == 0 && row.field == 0) { sawViaRow = true; }
@@ -652,8 +652,8 @@ function main(): i32 {
     // No retain up front; the share bracket is there, but GATED on the
     // record's count, so a record with a holder this frame cannot see still
     // makes the callee copy.
-    let sawViaGate: boolean = false;
-    let sawViaShare: boolean = false;
+    let sawViaGate: bool = false;
+    let sawViaShare: bool = false;
     for o in viaLowered.ops {
         if (o.str == "__fern_rc_inc") { return 158; }
         if (o.str == "__fern_rc_is_unique") { sawViaGate = true; }
@@ -673,9 +673,9 @@ function main(): i32 {
     if (!withPlan.ok) { eprint(withPlan.why); return 121; }
     let withLowered = legacy_lower(ssarc.lower(withFunc, [passing.Counted, passing.Value, passing.Value], withPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!withLowered.ok) { eprint(withLowered.why); return 122; }
-    let sawUnique: boolean = false;
-    let sawSet: boolean = false;
-    let sawIncElems: boolean = false;
+    let sawUnique: bool = false;
+    let sawSet: bool = false;
+    let sawIncElems: bool = false;
     for o in withLowered.ops {
         if (o.str == "__fern_rc_is_unique") { sawUnique = true; }
         if (ir.render_op(o) == "arr_set") { sawSet = true; }
@@ -699,7 +699,7 @@ function main(): i32 {
     if (!strWithPlan.ok) { eprint(strWithPlan.why); return 127; }
     let strWithLowered = legacy_lower(ssarc.lower(strWith, [passing.Counted, passing.Value, passing.Counted], strWithPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!strWithLowered.ok) { eprint(strWithLowered.why); return 128; }
-    let sawStrFree: boolean = false;
+    let sawStrFree: bool = false;
     sawIncElems = false;
     for o in strWithLowered.ops {
         if (o.str == "__fern_arr_inc_elems") { sawIncElems = true; }
@@ -734,9 +734,9 @@ function main(): i32 {
     if (!slicePlan.ok) { eprint(slicePlan.why); return 46; }
     let sliceLowered = legacy_lower(ssarc.lower(sliceFunc, [passing.Borrow, passing.Value, passing.Value], slicePlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!sliceLowered.ok) { eprint(sliceLowered.why); return 47; }
-    let sawFrameSlice: boolean = false;
-    let sawViewFree: boolean = false;
-    let sawPlainFree: boolean = false;
+    let sawFrameSlice: bool = false;
+    let sawViewFree: bool = false;
+    let sawPlainFree: bool = false;
     for o in sliceLowered.ops {
         let rendered: string = ir.render_op(o);
         if (rendered.len() > 16 && slice_unchecked(rendered, 0, 16) == "str_slice frame:") { sawFrameSlice = true; }
@@ -776,8 +776,8 @@ function main(): i32 {
     if (!widePlan.ok) { eprint(widePlan.why); return 54; }
     let wideLowered = legacy_lower(ssarc.lower(wideFunc, [passing.Counted], widePlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!wideLowered.ok) { eprint(wideLowered.why); return 55; }
-    let sawField1: boolean = false;
-    let sawField0: boolean = false;
+    let sawField1: bool = false;
+    let sawField0: bool = false;
     for outcome in ssarc.drop_helpers(wideFunc, ssasem.contracts_of([]), irtables.struct_tab_empty()) {
         let h = match (outcome) { Ok(r) => r, Err(r) => { eprint(r.why); return 56; } };
         for o in h.ops {
@@ -833,7 +833,7 @@ function main(): i32 {
     if (!idxPlan.ok) { eprint(idxPlan.why); return 61; }
     let idxLowered = legacy_lower(ssarc.lower(idxFunc, [passing.Counted, passing.Value], idxPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!idxLowered.ok) { eprint(idxLowered.why); return 62; }
-    let sawIndex: boolean = false;
+    let sawIndex: bool = false;
     for o in idxLowered.ops { if (ir.render_op(o) == "str_index") { sawIndex = true; } }
     if (!sawIndex) { return 63; }
     // An array receiver has its own projection, and the index is not negotiable.
@@ -909,7 +909,7 @@ function main(): i32 {
     // so it is read off the OPERANDS rather than off a boolean result.
     let wideBin = legacy_lower(ssarc.lower(wide_binary(i64ty, bt, "<"), [passing.Value, passing.Value], ssaunits.plan(wide_binary(i64ty, bt, "<"), [passing.Value, passing.Value], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!wideBin.ok) { eprint(wideBin.why); return 93; }
-    let sawWide: boolean = false;
+    let sawWide: bool = false;
     for o in wideBin.ops { if (o.kind_tag == ir.kind_id("lt_s") && o.width == 64) { sawWide = true; } }
     if (!sawWide) { return 94; }
     // A wide value is an array element and a VALUE, and the array that holds
@@ -937,7 +937,7 @@ function main(): i32 {
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let wideTupLowered = legacy_lower(ssarc.lower(buildFunc, [passing.Value], ssaunits.plan(buildFunc, [passing.Value], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!wideTupLowered.ok) { eprint(wideTupLowered.why); return 96; }
-    let sawWideTuple: boolean = false;
+    let sawWideTuple: bool = false;
     for o in wideTupLowered.ops {
         if (o.kind_tag == ir.kind_id("tuple_make") && o.i32_imm == 2 && o.str == "i64,i64") { sawWideTuple = true; }
     }
@@ -1019,7 +1019,7 @@ function main(): i32 {
     if (!mapPlan.ok) { eprint(mapPlan.why); return 137; }
     let mapLowered = legacy_lower(ssarc.lower(mapFunc, [passing.Borrow], mapPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!mapLowered.ok) { eprint(mapLowered.why); return 138; }
-    let sawMapRetain: boolean = false;
+    let sawMapRetain: bool = false;
     for o in mapLowered.ops {
         if (o.str == "__fern_rc_inc") { sawMapRetain = true; }
     }
@@ -1069,14 +1069,14 @@ function main(): i32 {
     if (!dropIntPlan.ok) { eprint(dropIntPlan.why); return 169; }
     let dropIntLowered = legacy_lower(ssarc.lower(dropIntMap, [passing.Counted], dropIntPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!dropIntLowered.ok) { eprint(dropIntLowered.why); return 170; }
-    let sawIntFree: boolean = false;
+    let sawIntFree: bool = false;
     for o in dropIntLowered.ops { if (o.str == "__map_drop_impl") { sawIntFree = true; } }
     if (!sawIntFree) { return 171; }
     let intStrMapTy: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: i32ty, value: strTy });
     let dropIntStr = ssasem.Func { ...dropIntMap, values: [intStrMapTy, i32ty], params: [intStrMapTy] };
     let dropIntStrLowered = legacy_lower(ssarc.lower(dropIntStr, [passing.Counted], ssaunits.plan(dropIntStr, [passing.Counted], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!dropIntStrLowered.ok) { eprint(dropIntStrLowered.why); return 172; }
-    let sawIntStrFree: boolean = false;
+    let sawIntStrFree: bool = false;
     for o in dropIntStrLowered.ops { if (o.str == "__map_drop_strcols_impl") { sawIntStrFree = true; } }
     if (!sawIntStrFree) { return 173; }
     // A column of boxes on core/map is dropped through __map_drop_boxes_impl,
@@ -1087,15 +1087,15 @@ function main(): i32 {
     let dropArrLowered = legacy_lower(ssarc.lower(dropArrMap, [passing.Counted], ssaunits.plan(dropArrMap, [passing.Counted], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!dropArrLowered.ok) { eprint(dropArrLowered.why); return 187; }
     let releaseName: string = ssarc.release_helper_name(typeinfo.TypeArray(typeinfo.TypeArray { elem: i32ty, view: false }));
-    let sawArrFree: boolean = false;
-    let sawArrRelease: boolean = false;
+    let sawArrFree: bool = false;
+    let sawArrRelease: bool = false;
     for o in dropArrLowered.ops {
         if (ir.render_op(o) == "call_direct __map_drop_boxes_impl/2") { sawArrFree = true; }
         if (ir.render_op(o) == "const_closure " + releaseName + "$env") { sawArrRelease = true; }
     }
     if (!sawArrFree || !sawArrRelease) { return 188; }
-    let sawHelper: boolean = false;
-    let sawEnvHelper: boolean = false;
+    let sawHelper: bool = false;
+    let sawEnvHelper: bool = false;
     for outcome in ssarc.drop_helpers(dropArrMap, ssasem.contracts_of([]), irtables.struct_tab_empty()) {
         let h = match (outcome) { Ok(r) => r, Err(r) => { eprint(r.why); return 189; } };
         if (h.name == releaseName && h.n_params == 1) { sawHelper = true; }
@@ -1111,9 +1111,9 @@ function main(): i32 {
     let arrInsertLowered = legacy_lower(ssarc.lower(arrInsert, [passing.Counted, passing.Counted, passing.Counted], arrInsertPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!arrInsertLowered.ok) { eprint(arrInsertLowered.why); return 191; }
     // The put hands back the box it supersedes, so the key is looked up once.
-    let sawArrPut: boolean = false;
-    let sawOldRead: boolean = false;
-    let sawOldRelease: boolean = false;
+    let sawArrPut: bool = false;
+    let sawOldRead: bool = false;
+    let sawOldRelease: bool = false;
     for o in arrInsertLowered.ops {
         if (o.kind_tag == 149 && o.str == "__map_insert_impl") { sawArrPut = true; }
         if (o.kind_tag == 149 && o.str == "__map_lookup_val") { sawOldRead = true; }
@@ -1131,8 +1131,8 @@ function main(): i32 {
     // A routed insert makes the map the frame's alone with core/map's
     // copy-on-write, releasing the receiver when that copied it, and then
     // puts into it. An owned receiver over scalar columns retains nothing.
-    let sawIntSet: boolean = false;
-    let sawIntCopyRelease: boolean = false;
+    let sawIntSet: bool = false;
+    let sawIntCopyRelease: bool = false;
     for o in intInsertLowered.ops {
         if (o.kind_tag == 149 && o.str == "__map_put_impl") { sawIntSet = true; }
         if (o.str == "__fern_rc_dec") { sawIntCopyRelease = true; }
@@ -1149,8 +1149,8 @@ function main(): i32 {
     if (!lenMapPlan.ok) { eprint(lenMapPlan.why); return 178; }
     let lenMapLowered = legacy_lower(ssarc.lower(lenMap, [passing.Counted], lenMapPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!lenMapLowered.ok) { eprint(lenMapLowered.why); return 179; }
-    let sawLen: boolean = false;
-    let sawLenFree: boolean = false;
+    let sawLen: bool = false;
+    let sawLenFree: bool = false;
     for o in lenMapLowered.ops {
         if (o.str == "__map_len_impl") { sawLen = true; }
         if (o.str == "__map_drop_impl") { sawLenFree = true; }
@@ -1168,8 +1168,8 @@ function main(): i32 {
     if (!endPlan.ok) { eprint(endPlan.why); return 181; }
     let endLowered = legacy_lower(ssarc.lower(endFunc, [passing.Counted], endPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!endLowered.ok) { eprint(endLowered.why); return 182; }
-    let sawExit: boolean = false;
-    let sawEndFree: boolean = false;
+    let sawExit: bool = false;
+    let sawEndFree: bool = false;
     for o in endLowered.ops {
         if (ir.render_op(o) == "exit") { sawExit = true; }
         if (o.str == "__fern_str_free") { sawEndFree = true; }
@@ -1189,8 +1189,8 @@ function main(): i32 {
     if (!getPlan.ok) { eprint(getPlan.why); return 184; }
     let getLowered = legacy_lower(ssarc.lower(getMap, [passing.Counted, passing.Value], getPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!getLowered.ok) { eprint(getLowered.why); return 185; }
-    let sawGet: boolean = false;
-    let sawGetFree: boolean = false;
+    let sawGet: bool = false;
+    let sawGetFree: bool = false;
     for o in getLowered.ops {
         if (o.str == "__map_get_impl") { sawGet = true; }
         if (o.str == "__map_drop_impl") { sawGetFree = true; }
@@ -1337,7 +1337,7 @@ function rec_type(): typeinfo.Type { return typeinfo.TypeStruct(typeinfo.TypeStr
 // v1 dies at v2, a scalar read claiming nothing, and v4 claims its count: in
 // one block the plan takes v1's token at v2 and spends it at v4; split before
 // v4, block 7 holds the token and carries it to block 17's construction.
-function token_func(split: boolean): ssasem.Func {
+function token_func(split: bool): ssasem.Func {
     let i: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
     let t: typeinfo.Type = rec_type();
     let schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: t, fields: [semrecords.Field { name: "a", ty: i }], checked: false };
@@ -1355,13 +1355,13 @@ function token_func(split: boolean): ssasem.Func {
     let g = ssa.SFunc { name: "tok", nparams: 1, nvals: 6, entry: 7, takes_env: false, blocks: blocks };
     return ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [i, t, i, i, t, t], params: [i], result: t, records: semrecords.records_of([schema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
 }
-function token_refused(f: ssasem.Func, p: ssaunits.Plan, pairs: ssaunits.ReusePairs, why: string): boolean {
+function token_refused(f: ssasem.Func, p: ssaunits.Plan, pairs: ssaunits.ReusePairs, why: string): bool {
     let planted = ssaunits.Plan { ...p, reuse: ssaunits.Reuse { ...p.reuse, pairs: p.reuse.pairs.with(0, pairs) } };
     let r = ssarc.lower(f, [passing.Value], planted, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches());
     if (!refused(r, why)) { eprint("planted pairing refusal differs"); return false; }
     return true;
 }
-function carry_refused(f: ssasem.Func, p: ssaunits.Plan, reuse: ssaunits.Reuse, why: string): boolean {
+function carry_refused(f: ssasem.Func, p: ssaunits.Plan, reuse: ssaunits.Reuse, why: string): bool {
     let r = ssarc.lower(f, [passing.Value], ssaunits.Plan { ...p, reuse: reuse }, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches());
     if (!refused(r, why)) { eprint("planted carry refusal differs"); return false; }
     return true;

@@ -152,7 +152,7 @@ function add_found(l: Linked, parts: flatten.PerModule[], u: ShardRef, lk: wasm_
   };
 }
 
-function link_missing(l: Linked): boolean {
+function link_missing(l: Linked): bool {
   if (l.missing.len() == 0) {
     return false;
   }

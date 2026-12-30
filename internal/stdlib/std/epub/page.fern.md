@@ -218,7 +218,7 @@ function limited(v: i64): i32 {
 // The size of the column of a page in CSS pixels. `first_left` tells that
 // the page 0 is a left page, as in a book whose pages go from right to
 // left.
-pub struct Layout { width: f64, height: f64, first_left: boolean }
+pub struct Layout { width: f64, height: f64, first_left: bool }
 
 pub function layout(width: f64, height: f64): Layout {
   return Layout { width: width, height: height, first_left: false };
@@ -237,7 +237,7 @@ The names of the families are in lower case, because CSS compares them without t
 pub struct Fonts {
   families: string[],
   weights: i32[],
-  italics: boolean[],
+  italics: bool[],
   fonts: truetype.Font[],
   generics: string[],
   targets: string[],
@@ -251,7 +251,7 @@ pub function fonts(): Fonts {
 
 // `f` with `font` as the font of `family` for the weight `weight`, from 1
 // to 1000. `italic` tells that the font is italic or oblique.
-pub function (own f: Fonts) add(family: string, weight: i32, italic: boolean, font: truetype.Font): Fonts {
+pub function (own f: Fonts) add(family: string, weight: i32, italic: bool, font: truetype.Font): Fonts {
   return Fonts { ...f, families: f.families.append(family.trim().to_lower()), weights: f.weights.append(weight), italics: f.italics.append(italic), fonts: f.fonts.append(font.with_character_table()) };
 }
 
@@ -330,7 +330,7 @@ function weight_distance(want: i32, have: i32): i32 {
 
 // The font of `family` that is nearest to the weight and to the slope, or
 // -1 for a family that the table does not have.
-function nearest(f: Fonts, family: string, weight: i32, italic: boolean): i32 {
+function nearest(f: Fonts, family: string, weight: i32, italic: bool): i32 {
   let best = -1;
   let least = 0;
   for k in 0..f.families.len() {
@@ -529,7 +529,7 @@ function font_with(f: Fonts, order: i32[], c: i32): i32 {
 }
 
 // Does `c` stay in the font `k` of the character before it?
-function stays(f: Fonts, k: i32, c: i32): boolean {
+function stays(f: Fonts, k: i32, c: i32): bool {
   if (k < 0 || f.fonts[k].glyph(c) == 0) {
     return false;
   }
@@ -653,7 +653,7 @@ pub struct Shaped {
   source: flow.Flow,
   width: i32,
   height: i32,
-  first_left: boolean,
+  first_left: bool,
   faces: typeset.Face[],
   texts: typeset.Prepared[],
   text_of: i32[],
@@ -685,14 +685,14 @@ function (own t: Texts) with_text(b: Build, o: typeset.Options): Texts {
   return Texts { texts: t.texts.append(made), used: used, used_from: t.used_from.append(used.len()), words: words };
 }
 
-function is_justified(a: flow.Align): boolean {
+function is_justified(a: flow.Align): bool {
   return match (a) {
     flow.Justify => true,
     _ => false,
   };
 }
 
-function is_text(k: flow.Kind): boolean {
+function is_text(k: flow.Kind): bool {
   return match (k) {
     flow.Text => true,
     _ => false,
@@ -845,7 +845,7 @@ function known_of(fonts: Fonts, f: flow.Flow, natural: Size[], l: Layout): Known
 // Can the block `k` of `f` use its text of `old`? It can when `same`
 // tells that the blocks, the runs and the styles did not change, and the
 // block has no picture in a line.
-function reusable(old: Shaped, f: flow.Flow, same: boolean, k: i32): boolean {
+function reusable(old: Shaped, f: flow.Flow, same: bool, k: i32): bool {
   if (!same || k >= old.text_of.len() || old.text_of[k] < 0) {
     return false;
   }
@@ -928,7 +928,7 @@ function (own w: Work) marker_of_old(old: Shaped, k: i32): Work {
   return Work { ...w, texts: texts, marker_of: w.marker_of.append(at) };
 }
 
-function shaped(old: Shaped, same: boolean, f: flow.Flow, fonts: Fonts, natural: Size[], l: Layout): Shaped {
+function shaped(old: Shaped, same: bool, f: flow.Flow, fonts: Fonts, natural: Size[], l: Layout): Shaped {
   let known = known_of(fonts, f, natural, l);
   let ends: i32[] = [];
   for _ in f.runs {
@@ -965,25 +965,25 @@ The faces of the old result are not in the tables of the new `Build`. A block th
 
 ```fern
 <<shape>>=
-function same_style(a: flow.Inline, b: flow.Inline): boolean {
+function same_style(a: flow.Inline, b: flow.Inline): bool {
   if (a.family != b.family || a.size != b.size || a.weight != b.weight || a.italic != b.italic) {
     return false;
   }
   return a.spacing == b.spacing && a.wrap == b.wrap && a.lang == b.lang;
 }
 
-function same_run(a: flow.Run, b: flow.Run): boolean {
+function same_run(a: flow.Run, b: flow.Run): bool {
   return a.from == b.from && a.to == b.to && a.style == b.style && a.picture == b.picture;
 }
 
-function same_block(a: flow.Block, b: flow.Block): boolean {
+function same_block(a: flow.Block, b: flow.Block): bool {
   if (a.from != b.from || a.to != b.to || a.style != b.style || a.rtl != b.rtl || a.marker != b.marker) {
     return false;
   }
   return is_text(a.kind) == is_text(b.kind) && is_justified(a.align) == is_justified(b.align) && hyphens_of(a.hyphens) == hyphens_of(b.hyphens);
 }
 
-function same_styles(a: flow.Flow, b: flow.Flow): boolean {
+function same_styles(a: flow.Flow, b: flow.Flow): bool {
   for k in 0..a.styles.len() {
     if (!same_style(a.styles[k], b.styles[k])) {
       return false;
@@ -992,7 +992,7 @@ function same_styles(a: flow.Flow, b: flow.Flow): boolean {
   return true;
 }
 
-function same_runs(a: flow.Flow, b: flow.Flow): boolean {
+function same_runs(a: flow.Flow, b: flow.Flow): bool {
   for k in 0..a.runs.len() {
     if (!same_run(a.runs[k], b.runs[k])) {
       return false;
@@ -1001,7 +1001,7 @@ function same_runs(a: flow.Flow, b: flow.Flow): boolean {
   return true;
 }
 
-function same_blocks(a: flow.Flow, b: flow.Flow): boolean {
+function same_blocks(a: flow.Flow, b: flow.Flow): bool {
   for k in 0..a.blocks.len() {
     if (!same_block(a.blocks[k], b.blocks[k])) {
       return false;
@@ -1012,7 +1012,7 @@ function same_blocks(a: flow.Flow, b: flow.Flow): boolean {
 
 // Do `a` and `b` have the same text in the same blocks, runs and styles?
 // The lengths of the blocks can be different.
-function same_text(a: flow.Flow, b: flow.Flow): boolean {
+function same_text(a: flow.Flow, b: flow.Flow): bool {
   if (a.blocks.len() != b.blocks.len() || a.runs.len() != b.runs.len() || a.styles.len() != b.styles.len() || a.text != b.text) {
     return false;
   }
@@ -1163,7 +1163,7 @@ function side_of(b: flow.Block): i32 {
 
 // The left end of a row of `width` units in a place of `room` units that
 // starts at `from`.
-function moved(from: i32, room: i32, width: i32, side: i32, rtl: boolean): i32 {
+function moved(from: i32, room: i32, width: i32, side: i32, rtl: bool): i32 {
   let free = room as i64 - width as i64;
   if (side == 0) {
     return from;
@@ -1176,7 +1176,7 @@ function moved(from: i32, room: i32, width: i32, side: i32, rtl: boolean): i32 {
 
 // The place of the lines of a block: the left edge, the room of a line
 // and of the first line, and the side of the lines.
-struct Column { left: i32, room: i32, short: i32, side: i32, rtl: boolean }
+struct Column { left: i32, room: i32, short: i32, side: i32, rtl: bool }
 
 function (s: Shaped) column_of(b: flow.Block): Column {
   let left = units(b.left);
@@ -1197,7 +1197,7 @@ function (c: Column) start_of_line(j: i32, width: i32, indent: i32): i32 {
 
 // Does the line `j` of the `count` lines of the block `b` stay on the
 // page of the line before it?
-function glued(b: flow.Block, j: i32, count: i32): boolean {
+function glued(b: flow.Block, j: i32, count: i32): bool {
   return j > 0 && (b.whole || j < b.orphans.max(1) || count - j < b.widows.max(1));
 }
 
@@ -1288,21 +1288,21 @@ pub struct Place { block: i32, at: i32 }
 
 ```fern
 <<fill>>=
-struct Fill { starts: i32[], y: i32[], count: i32, top: i64, kept: boolean }
+struct Fill { starts: i32[], y: i32[], count: i32, top: i64, kept: bool }
 
 // Has the page that is in work no row?
-function (f: Fill) empty(): boolean {
+function (f: Fill) empty(): bool {
   return f.starts[f.starts.len() - 1] == f.count;
 }
 
 // `f` with a new page.
-function (own f: Fill) turned(kept: boolean): Fill {
+function (own f: Fill) turned(kept: bool): Fill {
   return Fill { ...f, starts: f.starts.append(f.count), top: 0, kept: kept };
 }
 
 // `f` at the start of a page for a row that starts with `flag`. `left`
 // tells that the page 0 is a left page.
-function (own f: Fill) started(flag: i32, left: boolean): Fill {
+function (own f: Fill) started(flag: i32, left: bool): Fill {
   if (flag < PAGE) {
     return f;
   }

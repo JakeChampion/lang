@@ -95,7 +95,7 @@ func TestUseOfOpenLocalGivesOnlyTheE040(t *testing.T) {
 		t.Errorf("a later use gives the local the type i32, got %v", err)
 	}
 	err := checkSource(t, decls+"function main(): void { let a = mk([1], []); let b = !a; let n: i32 = a; }")
-	if err == nil || !strings.Contains(err.Error(), `operator "!" requires boolean, got i32`) {
+	if err == nil || !strings.Contains(err.Error(), `operator "!" requires bool, got i32`) {
 		t.Errorf("want the E009 of the type that a later use gives, got %v", err)
 	}
 	err = checkSource(t, decls+"function main(): void { let x = Ok(1); let b = -x; }")
@@ -177,7 +177,7 @@ function main(): i32 { return wrap(7); }`,
 function main(): i32 { return take(Some(Tagged { n: 1 })); }`,
 		`function main(): i32 { let r: Result[Tagged[i32], Tagged[string]] = Err(Tagged { n: 1 }); return 0; }`,
 		`enum Holder[T] { Held(Tagged[T]), Nothing }
-function main(): i32 { let h: Holder[boolean] = Held(Tagged { n: 1 }); return 0; }`,
+function main(): i32 { let h: Holder[bool] = Held(Tagged { n: 1 }); return 0; }`,
 		// A union member literal takes its type from the expected union instance.
 		`struct Q { m: i32 }
 enum U[T] { Tagged(Tagged[T]), Q(Q) }
@@ -602,8 +602,8 @@ func TestUnknownTypeReported(t *testing.T) {
 	mustOK(`struct P { x: i32 } function getx(p: P): i32 { return p.x; }`)
 	mustOK(`struct Box[T] { v: T } function main(): i32 { let b: Box[i32] = Box { v: 7 }; return b.v; }`)
 	mustOK(`function main(): i32 { let o: Option[i32] = None; return 0; }`)
-	mustOK(`function main(): i32 { let n: i32 = 1; let b: boolean = true; if (b) { return n; } return 0; }`)
-	mustOK(`function main(): i32 { let b: bool = true; let c: boolean = b; if (c) { return 1; } return 0; }`)
+	mustOK(`function main(): i32 { let n: i32 = 1; let b: bool = true; if (b) { return n; } return 0; }`)
+	mustOK(`function main(): i32 { let b: bool = true; let c: bool = b; if (c) { return 1; } return 0; }`)
 }
 
 func TestUnknownTypeReachesLambdaAnnotations(t *testing.T) {
@@ -2345,7 +2345,7 @@ func TestGoodPrograms(t *testing.T) {
 	for _, src := range []string{
 		`function f(): i32 { return 1 + 2; }`,
 		`function f(n: i32): i32 { return n * 2; }`,
-		`function f(n: i32): boolean { return n < 10; }`,
+		`function f(n: i32): bool { return n < 10; }`,
 		`function main(): i32 { let x = 1; let y = x + 2; return y; }`,
 		`function main(): i32 { let a: i32[] = [1,2,3]; return a[0]; }`,
 	} {
@@ -2362,10 +2362,10 @@ func TestTypeErrors(t *testing.T) {
 	}{
 		{`function f(): i32 { return true; }`, "return value: expected"},
 		{`function f(): i32 { return 1 + true; }`, "requires an integer type"},
-		{`function f(): boolean { return 1; }`, "return value: expected"},
+		{`function f(): bool { return 1; }`, "return value: expected"},
 		{`function f(): void { x; }`, "cannot find"},
-		{`function f(n: i32): i32 { if (n) { return 0; } return 1; }`, "if condition must be boolean"},
-		{`function f(): void { let x: i32 = true; }`, "got boolean"},
+		{`function f(n: i32): i32 { if (n) { return 0; } return 1; }`, "if condition must be bool"},
+		{`function f(): void { let x: i32 = true; }`, "got bool"},
 	}
 	for _, c := range cases {
 		err := checkSource(t, c.src)
@@ -2548,36 +2548,36 @@ function main(): i32 { return 0; }`)
 
 func TestComparisonOverTypeParam(t *testing.T) {
 	const traits = `trait Ord { function (self: Self) cmp(o: Self): i32; }
-trait Eq { function (self: Self) eq(o: Self): boolean; }
+trait Eq { function (self: Self) eq(o: Self): bool; }
 trait Total: Ord {}
 `
 	for _, src := range []string{
-		`function gt[T: Ord](a: T, b: T): boolean { return a > b && b <= a; }`,
-		`function gt[T: Total](a: T, b: T): boolean { return a >= b; }`,
-		`function same[T: Eq](a: T, b: T): boolean { return a == b || a != b; }`,
+		`function gt[T: Ord](a: T, b: T): bool { return a > b && b <= a; }`,
+		`function gt[T: Total](a: T, b: T): bool { return a >= b; }`,
+		`function same[T: Eq](a: T, b: T): bool { return a == b || a != b; }`,
 	} {
 		if err := checkSource(t, traits+src+"\nfunction main(): i32 { return 0; }"); err != nil {
 			t.Errorf("%s: should type-check, got: %v", src, err)
 		}
 	}
 	for _, src := range []string{
-		`function gt[T](a: T, b: T): boolean { return a > b; }`,
-		`function gt[T: Eq](a: T, b: T): boolean { return a < b; }`,
+		`function gt[T](a: T, b: T): bool { return a > b; }`,
+		`function gt[T: Eq](a: T, b: T): bool { return a < b; }`,
 	} {
 		err := checkSource(t, traits+src+"\nfunction main(): i32 { return 0; }")
 		if err == nil || !strings.Contains(err.Error(), "requires matching numeric or string operands") {
 			t.Errorf("%s: should be rejected (E009), got: %v", src, err)
 		}
 	}
-	err := checkSource(t, traits+"function same[T](a: T, b: T): boolean { return a == b; }\nfunction main(): i32 { return 0; }")
+	err := checkSource(t, traits+"function same[T](a: T, b: T): bool { return a == b; }\nfunction main(): i32 { return 0; }")
 	if err == nil || !strings.Contains(err.Error(), "type parameter T has no `Eq` bound") {
 		t.Errorf("== on an unbounded type parameter should be rejected (E041), got: %v", err)
 	}
 }
 
 func TestCompositeEqualityRoutesToEq(t *testing.T) {
-	const eqI32 = `trait Eq { function (self: Self) eq(other: Self): boolean; }
-impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
+	const eqI32 = `trait Eq { function (self: Self) eq(other: Self): bool; }
+impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } }
 `
 	reject := []struct {
 		src  string
@@ -2589,10 +2589,10 @@ function main(): i32 { let a: P = P{x:1}; let b: P = P{x:1}; if (a == b) { retur
 		{`function main(): i32 { let a: i32[] = [1,2]; let b: i32[] = [1,2]; if (a == b) { return 1; } return 0; }`,
 			"i32[] implements `Eq` in core/cmp: add `import \"core/cmp\";`"},
 		// core/cmp has no Eq for a view, so the hint names none (#14228).
-		{`function f(a: [i32], b: [i32]): boolean { return a == b; }
+		{`function f(a: [i32], b: [i32]): bool { return a == b; }
 function main(): i32 { return 0; }`,
 			"[i32] cannot implement `Eq`: compare its parts instead"},
-		{`function f(a: i32[], b: [i32]): boolean { return a == b; }
+		{`function f(a: i32[], b: [i32]): bool { return a == b; }
 function main(): i32 { return 0; }`,
 			"cannot compare i32[] with [i32]: both sides of \"==\" must have the same type"},
 	}
@@ -2641,14 +2641,14 @@ function main(): i32 {
 }
 
 func TestArrayAndTupleImpls(t *testing.T) {
-	const traits = `trait Eq { function (self: Self) eq(other: Self): boolean; }
+	const traits = `trait Eq { function (self: Self) eq(other: Self): bool; }
 trait Ord { function (self: Self) cmp(other: Self): i32; }
-impl Eq for i32 { function (self: i32) eq(other: i32): boolean { return self - other == 0; } }
+impl Eq for i32 { function (self: i32) eq(other: i32): bool { return self - other == 0; } }
 impl Ord for i32 { function (self: i32) cmp(other: i32): i32 { return self - other; } }
-impl[T: Eq] Eq for T[] { function (self: T[]) eq(other: T[]): boolean { return self.len() == other.len(); } }
-impl[T: Eq] Eq for [T] { function (self: [T]) eq(other: [T]): boolean { return self.len() == other.len(); } }
+impl[T: Eq] Eq for T[] { function (self: T[]) eq(other: T[]): bool { return self.len() == other.len(); } }
+impl[T: Eq] Eq for [T] { function (self: [T]) eq(other: [T]): bool { return self.len() == other.len(); } }
 impl[A: Ord, B: Ord] Ord for (A, B) { function (self: (A, B)) cmp(other: (A, B)): i32 { return self.0.cmp(other.0); } }
-function same[T: Eq](a: T, b: T): boolean { return a.eq(b); }
+function same[T: Eq](a: T, b: T): bool { return a.eq(b); }
 struct S { a: i32 }
 `
 	cases := []struct {
@@ -2694,16 +2694,16 @@ function main(): i32 { let b: Box[Foo] = Box { v: Foo { v: 5 } }; return b.deep(
 function main(): i32 { let a: i32[] = [3, 4]; return a.first(); }`,
 		`function (xs: [T]) head(): T { return xs[0]; }
 function main(): i32 { let a: i32[] = [7, 8]; let s: [i32] = a[0:2]; return s.head(); }`,
-		`function (xs: T[]) count_where(p: (T) => boolean): i32 {
+		`function (xs: T[]) count_where(p: (T) => bool): i32 {
     let n: i32 = 0; let i: i32 = 0;
     while (i < xs.len()) { if (p(xs[i])) { n = n + 1; } i = i + 1; } return n; }
-function pos(x: i32): boolean { return x > 0; }
+function pos(x: i32): bool { return x > 0; }
 function main(): i32 { let a: i32[] = [1, 0 - 1, 2]; return a.count_where(pos); }`,
 		`struct Box[T] { v: T }
 function (b: Box[T]) map[U](f: (T) => U): Box[U] { return Box { v: f(b.v) }; }
 function (b: Box[T]) get(): T { return b.v; }
-function big(x: i32): boolean { return x > 3; }
-function main(): i32 { let b: Box[i32] = Box { v: 7 }; let c: Box[boolean] = b.map(big); if (c.get()) { return 0; } return 1; }`,
+function big(x: i32): bool { return x > 3; }
+function main(): i32 { let b: Box[i32] = Box { v: 7 }; let c: Box[bool] = b.map(big); if (c.get()) { return 0; } return 1; }`,
 	}
 	for _, src := range ok {
 		if err := checkSource(t, src); err != nil {
@@ -2885,7 +2885,7 @@ func TestRawBuiltinFunctionNameIsReserved(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"__primitive_i32_to_string", "__method_boolean_to_string", "__port_text"} {
+	for _, name := range []string{"__primitive_i32_to_string", "__method_bool_to_string", "__port_text"} {
 		t.Run(name, func(t *testing.T) {
 			if err := checkSource(t, "function "+name+"(x: i32): string { return \"\"; }\nfunction main(): i32 { let s: string = "+name+"(0); return 0; }\n"); err != nil {
 				t.Fatalf("%s: %v", name, err)
@@ -2937,7 +2937,7 @@ func TestFloatArithmeticTypechecks(t *testing.T) {
 	for _, src := range []string{
 		`function f(x: f32): f32 { return x + 1.5; }`,
 		`function f(x: f32): f32 { return x * 2.0 - 0.5; }`,
-		`function f(x: f32, y: f32): boolean { return x < y; }`,
+		`function f(x: f32, y: f32): bool { return x < y; }`,
 		`function f(x: f32): f32 { return -x; }`,
 	} {
 		if err := checkSource(t, src); err != nil {
@@ -2963,7 +2963,7 @@ func TestPolyIntLiteralPromotesToFloat(t *testing.T) {
 		`function f(x: f32): f32 { return x + 1; }`,
 		`function f(x: f32): f32 { return x * 2; }`,
 		`function f(x: f64): f64 { return x - 100; }`,
-		`function f(x: f32): boolean { return x <= 0; }`,
+		`function f(x: f32): bool { return x <= 0; }`,
 		`function f(): i32 { let r: f32 = 0; return 0; }`,
 		`function takesF32(x: f32): i32 { return 0; }
 function f(): i32 { return takesF32(0); }`,
@@ -2976,7 +2976,7 @@ function f(): i32 { return takesF32(0); }`,
 }
 
 func TestStringEqualityTypechecks(t *testing.T) {
-	src := `function f(): boolean {
+	src := `function f(): bool {
 		let a: string = "hi";
 		let b: string = "hi";
 		return a == b;
@@ -3058,7 +3058,7 @@ func TestFreeLenIsRejected(t *testing.T) {
 }
 
 func TestStringCmpFlagSet(t *testing.T) {
-	prog, err := parser.Parse(`function f(): boolean {
+	prog, err := parser.Parse(`function f(): bool {
 		let a: string = "x";
 		return a == "x";
 	}`)
@@ -3483,7 +3483,7 @@ func TestLetElseAcceptsDivergentLoop(t *testing.T) {
 func TestExitCallDiverges(t *testing.T) {
 	for _, c := range []struct{ name, src string }{
 		{"body-ends-in-exit", `function f(): i32 { exit(4); }`},
-		{"both-branches-exit", `function f(b: boolean): i32 {
+		{"both-branches-exit", `function f(b: bool): i32 {
 			if (b) { return 1; } else { eprint("no"); exit(2); }
 		}`},
 		{"match-arm-exits", `function f(n: i32): i32 {
@@ -3496,7 +3496,7 @@ func TestExitCallDiverges(t *testing.T) {
 		}`},
 		{"todo", `function f(): i32 { todo("later"); }`},
 		{"exit-moves-nothing-past-it", `function take(own s: string): void { print(s); }
-		function f(b: boolean, own s: string): void {
+		function f(b: bool, own s: string): void {
 			if (b) { take(s); exit(1); }
 			print(s);
 		}`},
@@ -3586,8 +3586,8 @@ func TestFoldedAssertFalseDoesNotDiverge(t *testing.T) {
 
 func TestIfExprTypechecks(t *testing.T) {
 	for _, src := range []string{
-		`function f(b: boolean): i32 { return if (b) { 1 } else { 2 }; }`,
-		`function f(b: boolean): f32 { return if (b) { 1.5 } else { 2.5 }; }`,
+		`function f(b: bool): i32 { return if (b) { 1 } else { 2 }; }`,
+		`function f(b: bool): f32 { return if (b) { 1.5 } else { 2.5 }; }`,
 	} {
 		if err := checkSource(t, src); err != nil {
 			t.Errorf("%q: unexpected error %v", src, err)
@@ -3602,20 +3602,20 @@ func TestIfExprRejectsNonBoolCond(t *testing.T) {
 }
 
 func TestIfExprRejectsBranchTypeMismatch(t *testing.T) {
-	if err := checkSource(t, `function f(b: boolean): i32 { return if (b) { 1 } else { true }; }`); err == nil {
+	if err := checkSource(t, `function f(b: bool): i32 { return if (b) { 1 } else { true }; }`); err == nil {
 		t.Error("expected error for mismatched branches")
 	}
 }
 
 func TestIfExprUnifiesBareEnumWithSpecifiedArm(t *testing.T) {
 	cases := []string{
-		`function f(b: boolean): Option[i32] {
+		`function f(b: bool): Option[i32] {
 			return if (b) { Some(7) } else { None };
 		}`,
-		`function f(b: boolean): Option[i32] {
+		`function f(b: bool): Option[i32] {
 			return if (b) { None } else { Some(7) };
 		}`,
-		`function f(b: boolean): Result[i32, i32] {
+		`function f(b: bool): Result[i32, i32] {
 			return if (b) { Err(0) } else { Ok(1) };
 		}`,
 	}
@@ -3628,8 +3628,8 @@ func TestIfExprUnifiesBareEnumWithSpecifiedArm(t *testing.T) {
 
 func TestIfExprStillRejectsActualBranchMismatch(t *testing.T) {
 	cases := []string{
-		`function f(b: boolean): i32 { return if (b) { 1 } else { true }; }`,
-		`function f(b: boolean): Option[i32] { return if (b) { Some(1) } else { Ok(1) }; }`,
+		`function f(b: bool): i32 { return if (b) { 1 } else { true }; }`,
+		`function f(b: bool): Option[i32] { return if (b) { Some(1) } else { Ok(1) }; }`,
 	}
 	for i, src := range cases {
 		if err := checkSource(t, src); err == nil {
@@ -3640,11 +3640,11 @@ func TestIfExprStillRejectsActualBranchMismatch(t *testing.T) {
 
 func TestNonVariantCallReturningGenericEnum(t *testing.T) {
 	cases := []string{
-		`function f(p: boolean[]): Option[i32] { return None; }
+		`function f(p: bool[]): Option[i32] { return None; }
 function main(): i32 { let v: Option[i32] = f([true]); return 0; }`,
 		`function g(p: i32[], q: string): Option[i64] { return None; }
 function main(): i32 { let v: Option[i64] = g([1], "x"); return 0; }`,
-		`function h(p: boolean[]): Result[i32, i32] { return Ok(0); }
+		`function h(p: bool[]): Result[i32, i32] { return Ok(0); }
 function main(): i32 { let v: Result[i32, i32] = h([true]); return 0; }`,
 	}
 	for _, src := range cases {
@@ -3867,11 +3867,11 @@ func TestStructLitMissingField(t *testing.T) {
 func TestMissingReturnRejected(t *testing.T) {
 	for _, src := range []string{
 		`struct P { x: i32, y: i32 }
-		function f(b: boolean): P {
+		function f(b: bool): P {
 			if (b) { return P { x: 10, y: 20 }; }
 		}`,
 		`function g(): i32 { let x = 1; }`,
-		`function h(b: boolean): i32 {
+		`function h(b: bool): i32 {
 			if (b) { return 1; } else { let z = 2; }
 		}`,
 		`function sw(n: i32): i32 {
@@ -3894,7 +3894,7 @@ func TestMissingReturnRejected(t *testing.T) {
 
 func TestMissingReturnAcceptsDivergentForms(t *testing.T) {
 	for _, src := range []string{
-		`function f(b: boolean): i32 {
+		`function f(b: bool): i32 {
 			if (b) { return 1; } else { return 2; }
 		}`,
 		`function hosted(): i32 {
@@ -3903,7 +3903,7 @@ func TestMissingReturnAcceptsDivergentForms(t *testing.T) {
 		`function dialled(): i32 {
 			if (false) { let z = 1; } else { return 2; }
 		}`,
-		`function g(b: boolean): i32 {
+		`function g(b: bool): i32 {
 			if (b) { return 1; }
 			return 0;
 		}`,
@@ -3929,7 +3929,7 @@ func TestStructLitWrongFieldType(t *testing.T) {
 	src := `struct P { x: i32 }
 		function f(): P { return P { x: true }; }`
 	if err := checkSource(t, src); err == nil {
-		t.Error("expected error for boolean as i32 field")
+		t.Error("expected error for bool as i32 field")
 	}
 }
 
@@ -4417,7 +4417,7 @@ func TestLiteralMatchBindingArm(t *testing.T) {
 		`function f(k: i32): i32 { return match (k) { 0 => 1, n => n + 1 }; }`,
 		`function f(s: string): i32 { return match (s) { "a" => 1, other => other.len() }; }`,
 		`function f(k: i32): i32 { return match (k) { 0 => 10, _ when k > 100 => k, _ => 14 }; }`,
-		`function f(o: Option[i32], c: boolean): i32 { match (o) { _ when c => { return 1; }, Some(x) => { return x; }, None => { return 0; } } }`,
+		`function f(o: Option[i32], c: bool): i32 { match (o) { _ when c => { return 1; }, Some(x) => { return x; }, None => { return 0; } } }`,
 	} {
 		if err := checkSource(t, src); err != nil {
 			t.Errorf("binding arm wrongly rejected: %v\n%s", err, src)
@@ -4432,7 +4432,7 @@ func TestLiteralMatchBindingArm(t *testing.T) {
 		{`function f(k: i32): i32 { match (k) { n => { return n; }, _ => { return 1; } } }`, "E026", "binding arm `n` matches every value and must be last"},
 		{`function f(k: i32): i32 { return match (k) { _ => 1, 0 => 0 }; }`, "E026", "wildcard `_` arm must be last"},
 		{`function f(k: i32): i32 { return match (k) { 0 => 1, n when n > 2 => n }; }`, "E030", "not exhaustive"},
-		{`function f(o: Option[i32], c: boolean): i32 { match (o) { Some(x) => { return x; }, _ when c => { return 1; } } }`, "E030", ""},
+		{`function f(o: Option[i32], c: bool): i32 { match (o) { Some(x) => { return x; }, _ when c => { return 1; } } }`, "E030", ""},
 		{`function f(k: i32): string { return match (k) { 0 => "z", n => n }; }`, "E031", ""},
 		{`function f(k: i32): i32 { return match (k) { m.n => 1, _ => 0 }; }`, "E035", "literal patterns, a binding name, or `_`"},
 	} {
@@ -4484,9 +4484,9 @@ func TestStringLiteralMatchNonExhaustiveRejected(t *testing.T) {
 
 func TestBoolLiteralMatchTrueFalseCloses(t *testing.T) {
 	ok := map[string]string{
-		"statement":  `function f(b: boolean): i32 { match (b) { true => { return 1; }, false => { return 2; } } }`,
-		"expression": `function f(b: boolean): i32 { return match (b) { false => 2, true => 1 }; }`,
-		"guarded arm before the pair": `function f(b: boolean, c: boolean): i32 {
+		"statement":  `function f(b: bool): i32 { match (b) { true => { return 1; }, false => { return 2; } } }`,
+		"expression": `function f(b: bool): i32 { return match (b) { false => 2, true => 1 }; }`,
+		"guarded arm before the pair": `function f(b: bool, c: bool): i32 {
   return match (b) { true when c => 3, true => 1, false => 2 };
 }`,
 	}
@@ -4498,8 +4498,8 @@ func TestBoolLiteralMatchTrueFalseCloses(t *testing.T) {
 		})
 	}
 	bad := map[string]string{
-		"one literal": `function f(b: boolean): i32 { match (b) { true => { return 1; } } return 0; }`,
-		"guarded literal": `function f(b: boolean, c: boolean): i32 {
+		"one literal": `function f(b: bool): i32 { match (b) { true => { return 1; } } return 0; }`,
+		"guarded literal": `function f(b: bool, c: bool): i32 {
   return match (b) { true => 1, false when c => 2 };
 }`,
 	}
@@ -4509,7 +4509,7 @@ func TestBoolLiteralMatchTrueFalseCloses(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected E030: the boolean match is missing an arm")
 			}
-			if !strings.Contains(err.Error(), "match on boolean is not exhaustive") {
+			if !strings.Contains(err.Error(), "match on bool is not exhaustive") {
 				t.Errorf("want the boolean E030 text; got %v", err)
 			}
 		})
@@ -4654,7 +4654,7 @@ func TestUsizeJoinsOnlyWithATypeItHolds(t *testing.T) {
 		`function f(base: usize, idx: i32): usize {
     return base + idx;
 }`,
-		`function f(base: usize, wide: u64): boolean {
+		`function f(base: usize, wide: u64): bool {
     return base < wide;
 }`,
 		`function f(base: usize, mask: i64): usize {
@@ -4783,7 +4783,7 @@ func TestInfoGenericsAggregatesFuncsAndStructs(t *testing.T) {
 	src := `struct Box[T] { v: T }
 struct Pair[A, B] { first: A, second: B }
 function id[T](x: T): T { return x; }
-function pick[A, B](a: A, b: B, take_first: boolean): A { return a; }
+function pick[A, B](a: A, b: B, take_first: bool): A { return a; }
 function main(): i32 {
 	let b = Box { v: 7 };
 	let p = Pair { first: 1, second: "hi" };
@@ -4948,7 +4948,7 @@ func TestBareVariantResolvesAgainstExpectedType(t *testing.T) {
 	struct K { n: i32 }
 	function (k: K) take(a: A): i32 { return k.n; }
 	function take(a: A): i32 { return 0; }
-	function on(): boolean { return true; }
+	function on(): bool { return true; }
 	`
 	good := map[string]string{
 		"return":           `function f(): A { return Foo; }`,
@@ -4980,7 +4980,7 @@ func TestBareVariantResolvesAgainstExpectedType(t *testing.T) {
 	}
 	// The left operand of a comparison gives the right one its expected type.
 	// A has no Eq, so the check can still fail, but not on the variant.
-	cmp := enums + "function f(a: A): boolean { return a == Foo; }\nfunction main(): i32 { return 0; }"
+	cmp := enums + "function f(a: A): bool { return a == Foo; }\nfunction main(): i32 { return 0; }"
 	if err := checkSource(t, cmp); err != nil && strings.Contains(err.Error(), "declared in multiple enums") {
 		t.Errorf("comparison: want the left operand to pick A, got %v", err)
 	}
@@ -5819,7 +5819,7 @@ func TestTupleReturnStillRejectsElementMismatch(t *testing.T) {
 }
 
 func TestObjectSafetyReachesNestedVarDecls(t *testing.T) {
-	const trait = "trait Eq { function (self: Self) eq(other: Self): boolean; }\n"
+	const trait = "trait Eq { function (self: Self) eq(other: Self): bool; }\n"
 	for name, src := range map[string]string{
 		"else if branch": `function pick(n: i32): i32 {
     if (n == 0) {
@@ -5957,7 +5957,7 @@ func TestMergedArmGuardSeesSiblingSlots(t *testing.T) {
 
 	if err := checkSource(t, decls+`function f(w: W): i32 {
   match (w) {
-    V(Ok2(n), m) when ((m: i32): boolean => m > 100)(n) => { return n; },
+    V(Ok2(n), m) when ((m: i32): bool => m > 100)(n) => { return n; },
     V(x, m) => { return m; },
     None2 => { return 0; },
   }
@@ -6100,7 +6100,7 @@ function main(): i32 { return 0; }`)
 	}
 	err = checkSource(t, `trait Container[T] { function (self: Self) get(): T; }
 struct B { v: i32 }
-impl Container[i32] for B { function (self: Self) get(): boolean { return true; } }
+impl Container[i32] for B { function (self: Self) get(): bool { return true; } }
 function main(): i32 { return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), "wrong signature") {
 		t.Errorf("generic-trait impl with a mismatched method should be rejected, got: %v", err)
@@ -6133,7 +6133,7 @@ func TestAssociatedTypeOperatorsAreOpenAtTheDefinition(t *testing.T) {
 	src := `trait Src { type Item; function (self: Self) get(): Self::Item; }
 struct S { n: i32 }
 impl Src for S { type Item = i32; function (self: S) get(): i32 { return self.n; } }
-function less[T: Src](a: T, b: T): boolean { return a.get() < b.get(); }
+function less[T: Src](a: T, b: T): bool { return a.get() < b.get(); }
 function neg[T: Src](a: T): T::Item { return -a.get(); }
 function add[T: Src](a: T): i32 { return a.get() + 1; }
 function mask[T: Src](a: T): T::Item { return a.get() & a.get(); }
@@ -6451,12 +6451,12 @@ function main(): i32 { return 0; }`, "is not pinned"},
 }
 
 func TestTraitSupertraitAccepted(t *testing.T) {
-	src := `trait Eq { function (self: Self) eq(other: Self): boolean; }
-trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
+	src := `trait Eq { function (self: Self) eq(other: Self): bool; }
+trait Ord: Eq { function (self: Self) lt(other: Self): bool; }
 struct P { x: i32 }
-impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.x == other.x; } }
-impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } }
-function cmp[T: Ord](a: T, b: T): boolean { if (a.eq(b)) { return true; } return a.lt(b); }
+impl Eq for P { function (self: Self) eq(other: Self): bool { return self.x == other.x; } }
+impl Ord for P { function (self: Self) lt(other: Self): bool { return self.x < other.x; } }
+function cmp[T: Ord](a: T, b: T): bool { if (a.eq(b)) { return true; } return a.lt(b); }
 function main(): i32 { let p: P = P { x: 1 }; if (cmp(p, p)) { return 1; } return 0; }`
 	prog, err := parser.Parse(src)
 	if err != nil {
@@ -6472,14 +6472,14 @@ func TestTraitSupertraitErrors(t *testing.T) {
 		src  string
 		want string
 	}{
-		{`trait Eq { function (self: Self) eq(other: Self): boolean; }
-trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
+		{`trait Eq { function (self: Self) eq(other: Self): bool; }
+trait Ord: Eq { function (self: Self) lt(other: Self): bool; }
 struct P { x: i32 }
-impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } }
+impl Ord for P { function (self: Self) lt(other: Self): bool { return self.x < other.x; } }
 function main(): i32 { return 0; }`, "supertrait of Ord"},
-		{`trait Ord: Nope { function (self: Self) lt(other: Self): boolean; }
+		{`trait Ord: Nope { function (self: Self) lt(other: Self): bool; }
 struct P { x: i32 }
-impl Ord for P { function (self: Self) lt(other: Self): boolean { return true; } }
+impl Ord for P { function (self: Self) lt(other: Self): bool { return true; } }
 function main(): i32 { return 0; }`, "unknown supertrait"},
 		{`trait A: B { function (self: Self) fa(): i32; }
 trait B: A { function (self: Self) fb(): i32; }
@@ -6681,7 +6681,7 @@ func TestDeriveFieldConformancePreCheck(t *testing.T) {
 		t.Errorf("position = %d:%d, want line 3 with a non-zero column", ce.Pos.Line, ce.Pos.Col)
 	}
 
-	err = checkSource(t, "trait Eq { function (self: Self) eq(other: Self): boolean; }\n@derive(Eq)\nenum E { A, B(i32) }\nfunction main(): i32 { return 0; }")
+	err = checkSource(t, "trait Eq { function (self: Self) eq(other: Self): bool; }\n@derive(Eq)\nenum E { A, B(i32) }\nfunction main(): i32 { return 0; }")
 	if err == nil || !strings.Contains(err.Error(), "cannot @derive(Eq) for E: variant B payload of type i32 does not implement Eq") {
 		t.Errorf("enum payload gap: got %v", err)
 	}
@@ -6700,7 +6700,7 @@ func TestDeriveFieldConformancePreCheck(t *testing.T) {
 
 func TestDeriveFieldPreCheckCoversEveryFieldWiseTrait(t *testing.T) {
 	for _, c := range []struct{ kind, decl string }{
-		{"Eq", "trait Eq { function (self: Self) eq(other: Self): boolean; }"},
+		{"Eq", "trait Eq { function (self: Self) eq(other: Self): bool; }"},
 		{"Ord", "trait Ord { function (self: Self) cmp(other: Self): i32; }"},
 		{"Hash", "trait Hash { function (self: Self) hash(): i32; }"},
 		{"Display", "trait Display { function (self: Self) to_string(): string; }"},
@@ -6743,7 +6743,7 @@ func TestDeriveFieldPreCheckCoversEveryFieldWiseTrait(t *testing.T) {
 
 func TestDeriveEnumErrors(t *testing.T) {
 	cases := []struct{ src, want string }{
-		{`trait Foo { function (self: Self) foo(): boolean; }
+		{`trait Foo { function (self: Self) foo(): bool; }
 @derive(Foo)
 enum E { A, B }
 function main(): i32 { return 0; }`, "only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable"},
@@ -6757,8 +6757,8 @@ function main(): i32 { return 0; }`, "only Eq, Display, Debug, Ord, Hash, Json, 
 }
 
 func TestDeriveGenericEnum(t *testing.T) {
-	src := `trait Eq { function (self: Self) eq(other: Self): boolean; }
-impl Eq for i32 { function (self: i32) eq(other: i32): boolean { return self == other; } }
+	src := `trait Eq { function (self: Self) eq(other: Self): bool; }
+impl Eq for i32 { function (self: i32) eq(other: i32): bool { return self == other; } }
 @derive(Eq)
 enum E[T] { A(T), B }
 function main(): i32 {
@@ -6801,7 +6801,7 @@ func TestDeriveDefault(t *testing.T) {
 	const defTrait = `trait Default { function default(): Self; }
 `
 	ok := []string{
-		defTrait + `@derive(Default) struct P { x: i32, y: string, f: boolean }
+		defTrait + `@derive(Default) struct P { x: i32, y: string, f: bool }
 function main(): i32 { let p: P = P.default(); return p.x + p.y.len(); }`,
 		defTrait + `@derive(Default) struct Inner { n: i32 }
 @derive(Default) struct Outer { i: Inner, k: i32 }
@@ -6991,7 +6991,7 @@ function main(): i32 { return 0; }`,
 function main(): i32 { return 0; }`,
 			"unknown trait"},
 		{"object-unsafe",
-			`trait Eq { function (self: Self) eq(other: Self): boolean; }
+			`trait Eq { function (self: Self) eq(other: Self): bool; }
 function f(d: dyn Eq): i32 { return 0; }
 function main(): i32 { return 0; }`,
 			"not object-safe"},
@@ -7189,7 +7189,7 @@ function main(): i32 { return 0; }`,
 			"unknown trait"},
 		{"non-object-safe trait in set",
 			`trait Show { function (self: Self) show(): i32; }
-trait Eq { function (self: Self) eq(other: Self): boolean; }
+trait Eq { function (self: Self) eq(other: Self): bool; }
 function f(d: dyn Show + Eq): i32 { return 0; }
 function main(): i32 { return 0; }`,
 			"not object-safe"},
@@ -7357,7 +7357,7 @@ resource Pollable;
 function subscribe(ns: u64): own Pollable;
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 `
 	if err := checkSource(t, prelude+`
 function main(): i32 {
@@ -7810,14 +7810,14 @@ function (p: Point) to_string(): string { return "p"; }
 
 func TestComparisonNeedsTheTrait(t *testing.T) {
 	err := checkSource(t, `struct P { x: i32 }
-function (a: P) eq(b: P): boolean { return true; }
+function (a: P) eq(b: P): bool { return true; }
 function (a: P) cmp(b: P): i32 { return 0; }
 function main(): i32 { let a: P = P { x: 1 }; if (a == a) { return 1; } if (a < a) { return 2; } return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), "type does not implement `Eq`") || !strings.Contains(err.Error(), "type does not implement `Ord`") {
 		t.Errorf("an eq or cmp method with no impl of Eq or Ord should not bind == or <, got: %v", err)
 	}
 	err = checkSource(t, `struct P { x: i32 }
-impl cmp.Eq for P { function (self: P) eq(other: P): boolean { return true; } }
+impl cmp.Eq for P { function (self: P) eq(other: P): bool { return true; } }
 function main(): i32 { let a: P = P { x: 1 }; if (a == a) { return 1; } return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), `unknown trait "cmp.Eq" in impl`) || strings.Contains(err.Error(), "E041") || strings.Contains(err.Error(), "does not implement `Eq`") {
 		t.Errorf("an impl of an unknown trait should report its E021 and no E041 at each use, got: %v", err)
@@ -7825,7 +7825,7 @@ function main(): i32 { let a: P = P { x: 1 }; if (a == a) { return 1; } return 0
 	for _, decl := range []string{"struct P { x: i32 }", "enum P { A, B(i32) }"} {
 		err = checkSource(t, `@derive(cmp.Eq, cmp.Ord)
 `+decl+`
-function same(a: P, b: P): boolean { return a == b || a < b; }
+function same(a: P, b: P): bool { return a == b || a < b; }
 function main(): i32 { return 0; }`)
 		if err == nil || !strings.Contains(err.Error(), "@derive(cmp.Eq): unknown trait") || !strings.Contains(err.Error(), "@derive(cmp.Ord): unknown trait") {
 			t.Errorf("%s: a derive of an unknown trait should report its E021, got: %v", decl, err)
@@ -8324,7 +8324,7 @@ func TestStrSliceProducesOption(t *testing.T) {
 		`function f(s: string): str { return s[1:3]; }`,
 		`function f(s: string): string { return s[1:3]; }`,
 		`function f(s: string): i32 { return s[1:3].len(); }`,
-		`function f(s: string): boolean { return s[0:2] == "ab"; }`,
+		`function f(s: string): bool { return s[0:2] == "ab"; }`,
 		`function f(s: string): void { print(s[1:3]); }`,
 	} {
 		err := checkSource(t, src)
@@ -8738,7 +8738,7 @@ func TestCastOnUntypedOperandDoesNotCascade(t *testing.T) {
 }
 
 func TestCastRejectionStillReported(t *testing.T) {
-	err := checkSource(t, `function main(): i32 { let s: string = "x"; return s as boolean; }`)
+	err := checkSource(t, `function main(): i32 { let s: string = "x"; return s as bool; }`)
 	if err == nil {
 		t.Fatalf("expected E033, got no error")
 	}
@@ -8784,16 +8784,16 @@ function main(): i32 { let s: string = "A"; let b: u8 = s[0]; print(b); return 0
 }
 
 func TestUsizeHasItsOwnImplSurface(t *testing.T) {
-	const tr = `trait Same { function (self: Self) same(o: Self): boolean; }
-function need[T: Same](a: T): boolean { return a.same(a); }
+	const tr = `trait Same { function (self: Self) same(o: Self): bool; }
+function need[T: Same](a: T): bool { return a.same(a); }
 `
-	err := checkSource(t, tr+`impl Same for u32 { function (self: Self) same(o: Self): boolean { return true; } }
+	err := checkSource(t, tr+`impl Same for u32 { function (self: Self) same(o: Self): bool { return true; } }
 function main(): i32 { let u: usize = 3; if (need(u)) { return 1; } return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), "type argument T = usize does not implement trait Same required by need") {
 		t.Errorf("a u32 impl met a bound at usize: %v", err)
 	}
-	if err := checkSource(t, tr+`impl Same for u32 { function (self: Self) same(o: Self): boolean { return true; } }
-impl Same for usize { function (self: Self) same(o: Self): boolean { return self == o; } }
+	if err := checkSource(t, tr+`impl Same for u32 { function (self: Self) same(o: Self): bool { return true; } }
+impl Same for usize { function (self: Self) same(o: Self): bool { return self == o; } }
 function main(): i32 { let u: usize = 3; let w: u32 = 4; if (need(u) && need(w) && u.same(u)) { return 1; } return 0; }`); err != nil {
 		t.Errorf("separate impls for usize and u32: %v", err)
 	}
@@ -8908,8 +8908,8 @@ func TestOneErrorPerMistake(t *testing.T) {
 		name, src string
 		want      int
 	}{
-		{"boolean comparison", `function main(): i32 {
-    let a: boolean = true; let b: boolean = false;
+		{"bool comparison", `function main(): i32 {
+    let a: bool = true; let b: bool = false;
     if (a < b) { return 1; }
     return 0;
 }`, 1},
@@ -9753,7 +9753,7 @@ impl[A, B] Holder[B] for Pair[A, B] { function (self: Pair[A, B]) get(): B { ret
 function main(): i32 {
   let b: i32 = IntBox { v: 7 }.get_or(0);
   let w: string = Wrap { v: "w" }.get_or("x");
-  let p: boolean = Pair { a: 1, b: true }.get_or(false);
+  let p: bool = Pair { a: 1, b: true }.get_or(false);
   return 0;
 }`
 	if err := checkSource(t, src); err != nil {
@@ -9767,7 +9767,7 @@ func TestTraitDefaultOwnTypeParamRenamedApart(t *testing.T) {
   function (self: Self) fold[U](init: U, f: (U, T) => U): U {
     let acc: U = init;
     let cur: Self = self;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
       match (cur.next()) {
         Some(t) => { acc = f(acc, t.0); cur = t.1; },
@@ -9777,7 +9777,7 @@ func TestTraitDefaultOwnTypeParamRenamedApart(t *testing.T) {
     return acc;
   }
 }
-struct Pair[T, U] { a: T, b: U, done: boolean }
+struct Pair[T, U] { a: T, b: U, done: bool }
 impl[T, U] Iter[U] for Pair[T, U] {
   function (self: Pair[T, U]) next(): Option[(U, Pair[T, U])] {
     if (self.done) { return None; }
@@ -9786,7 +9786,7 @@ impl[T, U] Iter[U] for Pair[T, U] {
 }
 function main(): i32 {
   let p: Pair[string, i32] = Pair { a: "x", b: 4, done: false };
-  let n: boolean = p.fold(false, (acc: boolean, v: i32): boolean => acc || v == 4);
+  let n: bool = p.fold(false, (acc: bool, v: i32): bool => acc || v == 4);
   return 0;
 }`
 	if err := checkSource(t, src); err != nil {
@@ -9851,13 +9851,13 @@ function main(): i32 {
 
 func TestMapUserMethodBesideBuiltins(t *testing.T) {
 	const has = `import "core/map";
-function (m: Map[string, i32]) has(k: string): boolean { return k.len() > 0; }
+function (m: Map[string, i32]) has(k: string): bool { return k.len() > 0; }
 function main(): i32 { let m: Map[string, i32] = map_new(4); if (m.has("a")) { return 1; } return 0; }`
 	if err := checkSource(t, has); err != nil {
 		t.Errorf("a user `has` on Map is refused: %v", err)
 	}
 	const contains = `import "core/map";
-function (m: Map[string, i32]) contains(k: string): boolean { return false; }
+function (m: Map[string, i32]) contains(k: string): bool { return false; }
 function main(): i32 { let m: Map[string, i32] = map_new(4); if (m.contains("a")) { return 1; } return 0; }`
 	err := checkSource(t, contains)
 	es, _ := err.(diag.Errors)

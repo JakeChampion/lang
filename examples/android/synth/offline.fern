@@ -28,7 +28,7 @@ pub function (o: Offline) close(): void {
 }
 
 // Sends each event. The result is false when the ring took only a part.
-pub function (o: Offline) send(events: [i64]): boolean {
+pub function (o: Offline) send(events: [i64]): bool {
   for e in events {
     if (!engine.send(o.block, e)) {
       return false;
@@ -37,7 +37,7 @@ pub function (o: Offline) send(events: [i64]): boolean {
   return true;
 }
 
-pub function (o: Offline) load(p: patch.Patch): boolean {
+pub function (o: Offline) load(p: patch.Patch): bool {
   return o.send(patch.events(p, o.rate));
 }
 

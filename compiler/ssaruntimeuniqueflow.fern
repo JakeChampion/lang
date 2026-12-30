@@ -5,21 +5,21 @@ pub struct Op { kind: i32, target: i32 }
 
 pub struct Decoded { kind: i32, target: string }
 
-function instructions(arm: boolean): string[] {
+function instructions(arm: bool): string[] {
   if (arm) {
     return ["ldr x2, [sp]", "mov x0, #0", "mov x0, #1", "and x2, x2, #0xfffffffffffffffd", "ldur w3, [x2, #-8]", "mov x9, #0x10000", "", "cmp x2, x9", "", "cmp w3, #1", "ret"];
   }
   return ["movq 8(%rsp), %rcx", "movq $0, %rax", "movq $1, %rax", "andq $-3, %rcx", "movl -8(%rcx), %edx", "", "testb $1, %cl", "cmpq $0x10000, %rcx", "testl %edx, %edx", "cmpl $1, %edx", "ret"];
 }
 
-function branches(arm: boolean): string[] {
+function branches(arm: bool): string[] {
   if (arm) {
     return ["", "blo ", "", "bne ", "tbnz x2, #0, ", "tbnz w3, #31, ", "b ", "", "beq ", "tbz x2, #0, "];
   }
   return ["jnz ", "jb ", "js ", "jne ", "", "", "jmp ", "jz ", "je ", ""];
 }
 
-pub function decode(line: string, arm: boolean): Decoded {
+pub function decode(line: string, arm: bool): Decoded {
   let i = 1;
   for instruction in instructions(arm) {
     if (instruction != "" && instruction == line) {
@@ -37,9 +37,9 @@ pub function decode(line: string, arm: boolean): Decoded {
   return Decoded { kind: 0, target: "" };
 }
 
-struct State { pointer: i32, result: i32, count: boolean, floor: boolean, flags: i32, ok: boolean }
+struct State { pointer: i32, result: i32, count: bool, floor: bool, flags: i32, ok: bool }
 
-function step(s: State, kind: i32, tagged: boolean, low: boolean, arm: boolean): State {
+function step(s: State, kind: i32, tagged: bool, low: bool, arm: bool): State {
   if (kind == 1) {
     return State { ...s, pointer: 1 };
   }
@@ -55,7 +55,7 @@ function step(s: State, kind: i32, tagged: boolean, low: boolean, arm: boolean):
   return flags(s, kind, arm);
 }
 
-function flags(s: State, kind: i32, arm: boolean): State {
+function flags(s: State, kind: i32, arm: bool): State {
   if (kind == 6) {
     return State { ...s, floor: true };
   }
@@ -68,7 +68,7 @@ function flags(s: State, kind: i32, arm: boolean): State {
   return State { ...s, ok: kind == 30 };
 }
 
-function branch(s: State, kind: i32, tagged: boolean, low: boolean, rc: i32): i32 {
+function branch(s: State, kind: i32, tagged: bool, low: bool, rc: i32): i32 {
   let expected = branch_flags(kind);
   if (expected > 0 && s.flags != expected) {
     return -1;
@@ -94,20 +94,20 @@ function branch_flags(kind: i32): i32 {
   return if (kind < 24) { kind - 19 } else { 0 };
 }
 
-function result(s: State, tagged: boolean, low: boolean, rc: i32): boolean {
+function result(s: State, tagged: bool, low: bool, rc: i32): bool {
   let expected = if (!tagged && !low && rc == 1) { 1 } else { 0 };
   return s.result == expected;
 }
 
-function path_marks(size: i32): boolean[] {
-  let marks: boolean[] = [];
+function path_marks(size: i32): bool[] {
+  let marks: bool[] = [];
   for i in 0..size {
     marks = marks.append(false);
   }
   return marks;
 }
 
-pub function path(ops: Op[], tagged: boolean, low: boolean, rc: i32, arm: boolean): boolean {
+pub function path(ops: Op[], tagged: bool, low: bool, rc: i32, arm: bool): bool {
   let s = State { pointer: 0, result: -1, count: false, floor: false, flags: 0, ok: true };
   let pc = 0;
   let seen = path_marks(ops.len());

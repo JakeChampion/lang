@@ -11,7 +11,7 @@ import (
 const registerGapProg = `
 // The arm with the first loop reads none of the values x0 to x23, and the
 // blocks of that arm are between their definitions and their reads.
-@noinline function arms(data: i32[], first: boolean, seed: i32): i32 {
+@noinline function arms(data: i32[], first: bool, seed: i32): i32 {
     let x0 = seed * 2 ^ 0;
     let x1 = seed * 3 ^ 1;
     let x2 = seed * 4 ^ 2;
@@ -86,7 +86,7 @@ const registerGapProg = `
 }
 
 // The same work with one value at a time in an array.
-@noinline function model(data: i32[], first: boolean, seed: i32): i32 {
+@noinline function model(data: i32[], first: bool, seed: i32): i32 {
     let total = 0;
     if (first) {
         let s = [1, 2, 3, 5];

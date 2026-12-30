@@ -18,7 +18,7 @@ function pick(k: i32): i32 {
 }
 
 function main(): i32 {
-    let big: boolean = args().len() == 1;
+    let big: bool = args().len() == 1;
     print(total(if (big) { [10, 20] } else { [30] }).to_string());
     print(total(if (!big) { [10, 20] } else { [30] }).to_string());
     print(pick(1).to_string());

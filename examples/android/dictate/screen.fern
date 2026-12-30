@@ -295,7 +295,7 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Th
 // The lines of the page of the activity: its title, the state of the
 // permission for the microphone, the line `model` about the speech model,
 // and how to turn the keyboard on.
-pub function page_lines(allowed: boolean, model: string): string[] {
+pub function page_lines(allowed: bool, model: string): string[] {
   let first = if (allowed) { "The microphone is allowed" } else { "Tap to allow the microphone" };
   return ["Fern Dictate", first, sentence(model), "1. Open the settings of Android", "2. Find the on-screen keyboards", "3. Turn on Fern Dictate", "4. Select it in a text field"];
 }
@@ -356,7 +356,7 @@ function button(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, 
 // keyboard. With learned words, the bottom of the page has a button that
 // forgets them. `dialog` draws the question that the button opens.
 // `note` is a line for the top of the page, about the font for emoji.
-pub function page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, allowed: boolean, model: string, learned: i32, note: string): text.Cache {
+pub function page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, allowed: bool, model: string, learned: i32, note: string): text.Cache {
   f.fill(0, 0, f.width, f.height, look.bg());
   let row = page_row(f.height);
   let lines = page_lines(allowed, model);
@@ -636,7 +636,7 @@ pub enum Tap { Ignore, Ask, Forget, Leave, Settings, Model }
 // that the dialog shows, and `known` that the keyboard has learned words.
 // With the dialog, only its second button forgets the words: a tap at
 // each other place closes it.
-pub function forget_tap(open: boolean, known: boolean, w: i32, h: i32, x: f32, y: f32): Tap {
+pub function forget_tap(open: bool, known: bool, w: i32, h: i32, x: f32, y: f32): Tap {
   if (open) {
     return if (look.contains(dialog_buttons(w, h).1, x, y)) { Forget } else { Leave };
   }

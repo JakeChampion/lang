@@ -275,11 +275,11 @@ function seek_references(): test.TestOutcome {
   return test.pass();
 }
 
-function valid_frame(frame: streaming.Frame, channels: i32, frames: i32): boolean {
+function valid_frame(frame: streaming.Frame, channels: i32, frames: i32): bool {
   return frame.channels == channels && frame.frames == frames && frame.samples[channels * frames] == -112.0f32;
 }
 
-function stream_case(encoded: string, reference: string, one: boolean, channels: i32): Result[void, string] {
+function stream_case(encoded: string, reference: string, one: bool, channels: i32): Result[void, string] {
   let bytes = ref.unpack(encoded)?;
   let expected = ref.unpack(reference)?;
   let limits = pcm.default_limits();
@@ -299,7 +299,7 @@ function stream_case(encoded: string, reference: string, one: boolean, channels:
   return stream_samples(second, file, expected, channels, frames);
 }
 
-function whole_file(file: [u8], expected: [u8], one: boolean, limits: pcm.Limits): Result[void, string] {
+function whole_file(file: [u8], expected: [u8], one: bool, limits: pcm.Limits): Result[void, string] {
   let samples = if (one) {
     match (mp1.decode(file, limits)) { Ok(v) => v.samples, Err(e) => { return Err(e.message()); } }
   } else {
@@ -341,7 +341,7 @@ function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8],
   return finished(input, read, calls, at == expected.len() / 4, position.get() == bytes.len());
 }
 
-function finished(own input: streaming.Input, read: (i32) => Result[u8[], IoError], calls: Cell[i32], pcm_complete: boolean, bytes_complete: boolean): Result[void, string] {
+function finished(own input: streaming.Input, read: (i32) => Result[u8[], IoError], calls: Cell[i32], pcm_complete: bool, bytes_complete: bool): Result[void, string] {
   if (!pcm_complete || !bytes_complete) {
     return Err("stream extent");
   }

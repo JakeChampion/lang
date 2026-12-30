@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -46,7 +46,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -91,7 +91,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -133,7 +133,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A android.os.Looper.
 pub struct Looper { ref: usize }
 
-pub function (x: Looper) is_null(): boolean {
+pub function (x: Looper) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -175,7 +175,7 @@ pub function (c: LooperClass) get_main_looper(e: jni.Env): Result[Looper, jni.Ja
 // A android.os.Handler.
 pub struct Handler { ref: usize }
 
-pub function (x: Handler) is_null(): boolean {
+pub function (x: Handler) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -218,7 +218,7 @@ pub function (c: HandlerClass) new(e: jni.Env, a0: Looper): Result[Handler, jni.
 // A android.media.session.MediaSession.
 pub struct MediaSession { ref: usize }
 
-pub function (x: MediaSession) is_null(): boolean {
+pub function (x: MediaSession) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -292,7 +292,7 @@ pub function (c: MediaSessionClass) release_(e: jni.Env, self: MediaSession): Re
 }
 
 // android.media.session.MediaSession.setActive(Z)V
-pub function (c: MediaSessionClass) set_active(e: jni.Env, self: MediaSession, a0: boolean): Result[void, jni.JavaError] {
+pub function (c: MediaSessionClass) set_active(e: jni.Env, self: MediaSession, a0: bool): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_active, args);
@@ -335,7 +335,7 @@ pub function (c: MediaSessionClass) set_playback_state(e: jni.Env, self: MediaSe
 // A android.media.session.MediaSession.Callback.
 pub struct MediaSession_Callback { ref: usize }
 
-pub function (x: MediaSession_Callback) is_null(): boolean {
+pub function (x: MediaSession_Callback) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -365,7 +365,7 @@ pub function (c: MediaSession_CallbackClass) release(e: jni.Env): void {
 // A android.media.session.PlaybackState.Builder.
 pub struct PlaybackState_Builder { ref: usize }
 
-pub function (x: PlaybackState_Builder) is_null(): boolean {
+pub function (x: PlaybackState_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -462,7 +462,7 @@ pub function (c: PlaybackState_BuilderClass) set_state(e: jni.Env, self: Playbac
 // A android.media.MediaMetadata.Builder.
 pub struct MediaMetadata_Builder { ref: usize }
 
-pub function (x: MediaMetadata_Builder) is_null(): boolean {
+pub function (x: MediaMetadata_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -562,7 +562,7 @@ pub function (c: MediaMetadata_BuilderClass) put_string(e: jni.Env, self: MediaM
 // A android.graphics.Bitmap.
 pub struct Bitmap { ref: usize }
 
-pub function (x: Bitmap) is_null(): boolean {
+pub function (x: Bitmap) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -608,7 +608,7 @@ pub function (c: BitmapClass) create_bitmap(e: jni.Env, a0: jni.Object, a1: i32,
 // A android.graphics.Bitmap.Config.
 pub struct Bitmap_Config { ref: usize }
 
-pub function (x: Bitmap_Config) is_null(): boolean {
+pub function (x: Bitmap_Config) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -648,7 +648,7 @@ pub function (c: Bitmap_ConfigClass) argb_8888(e: jni.Env): Result[Bitmap_Config
 // A android.media.MediaMetadata.
 pub struct MediaMetadata { ref: usize }
 
-pub function (x: MediaMetadata) is_null(): boolean {
+pub function (x: MediaMetadata) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -688,7 +688,7 @@ pub function (c: MediaMetadataClass) release(e: jni.Env): void {
 // A android.media.session.PlaybackState.
 pub struct PlaybackState { ref: usize }
 
-pub function (x: PlaybackState) is_null(): boolean {
+pub function (x: PlaybackState) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

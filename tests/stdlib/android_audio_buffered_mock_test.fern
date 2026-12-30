@@ -55,7 +55,7 @@ function counted(n: i32, first: i32): i32[] {
   return out;
 }
 
-function compare_floats(m: audio.Buffered, values: [f32]): boolean {
+function compare_floats(m: audio.Buffered, values: [f32]): bool {
   let Ok(reference) = pcm.quantize(values, pcm.Format { sample_rate: 48000, channels: 2, bits_per_sample: 16 }, pcm.default_limits()) else {
     return false;
   };

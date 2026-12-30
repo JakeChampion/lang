@@ -26,7 +26,7 @@ pub struct Player {
   idle: i32,
   blocks: i64,
   wrote: i64,
-  failed: boolean,
+  failed: bool,
   window: Window,
 }
 

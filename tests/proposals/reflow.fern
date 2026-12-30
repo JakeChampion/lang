@@ -10,11 +10,11 @@ function no_words(): string[] {
   return e;
 }
 
-function is_space_byte(b: u8): boolean {
+function is_space_byte(b: u8): bool {
   return b == 32 || b == 9;
 }
 
-function is_blank(line: string): boolean {
+function is_blank(line: string): bool {
   let i = 0;
   while (i < line.len()) {
     if (!is_space_byte(line[i])) {
@@ -213,7 +213,7 @@ function all_words(text: string): string[] {
   return out;
 }
 
-function words_equal(a: string[], b: string[]): boolean {
+function words_equal(a: string[], b: string[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

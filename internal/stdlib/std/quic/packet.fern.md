@@ -28,7 +28,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 function __gcm(suite: keyschedule.CipherSuite, key: [u8]): Option[aes_gcm.Key]>>
 
-<<7 pub function initial_secret(dcid: [u8], client: boolean): u8[]>>
+<<7 pub function initial_secret(dcid: [u8], client: bool): u8[]>>
 
 <<8 function __cid_len(datagram: [u8], p: i32, max: i32, what: string): Result[i32, PacketError]>>
 
@@ -97,7 +97,7 @@ pub struct Header { kind: Kind, version: i64, dcid: u8[], scid: u8[], token: u8[
 
 pub struct Keys { suite: keyschedule.CipherSuite, secret: u8[], key: u8[], iv: u8[], hp: u8[], hp_round_keys: u8[], hp_chacha: Option[chacha20poly1305.Key], gcm: Option[aes_gcm.Key], chacha: Option[chacha20poly1305.Key] }
 
-pub struct Opened { pn: i64, payload: u8[], key_phase: boolean, spin: boolean, reserved_ok: boolean }
+pub struct Opened { pn: i64, payload: u8[], key_phase: bool, spin: bool, reserved_ok: bool }
 ```
 
 ### `4 function __initial_salt(): u8[]`
@@ -176,11 +176,11 @@ function __chacha(suite: keyschedule.CipherSuite, key: [u8]): Option[chacha20pol
 }
 ```
 
-### `7 pub function initial_secret(dcid: [u8], client: boolean): u8[]`
+### `7 pub function initial_secret(dcid: [u8], client: bool): u8[]`
 
 ```fern
-<<7 pub function initial_secret(dcid: [u8], client: boolean): u8[]>>=
-pub function initial_secret(dcid: [u8], client: boolean): u8[] {
+<<7 pub function initial_secret(dcid: [u8], client: bool): u8[]>>=
+pub function initial_secret(dcid: [u8], client: bool): u8[] {
   let h = keyschedule.Sha256;
   let base = keyschedule.hkdf_extract(h, __initial_salt(), dcid);
   if (client) {
@@ -189,7 +189,7 @@ pub function initial_secret(dcid: [u8], client: boolean): u8[] {
   return __protocol_label(h, base, "server in", [], 32);
 }
 
-pub function initial_keys(dcid: [u8], client: boolean): Keys {
+pub function initial_keys(dcid: [u8], client: bool): Keys {
   return keys(keyschedule.Aes128GcmSha256, initial_secret(dcid, client));
 }
 
@@ -505,7 +505,7 @@ function __open(k: Keys, pn: i64, own buf: u8[], n: i32): Option[u8[]] {
 
 ```fern
 <<12 pub struct Unprotected>>=
-pub struct Unprotected { header: u8[], body_at: i32, pn: i64, key_phase: boolean, spin: boolean, reserved_ok: boolean }
+pub struct Unprotected { header: u8[], body_at: i32, pn: i64, key_phase: bool, spin: bool, reserved_ok: bool }
 ```
 
 ### `13 pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result[Unprotected, PacketError]`
@@ -600,7 +600,7 @@ pub function seal_long(l: Long, payload: [u8], k: Keys): u8[] {
   return __protect(__put_pn(head, l.pn, l.pn_len), pn_at, l.pn, l.pn_len, payload, blen, k, 15);
 }
 
-pub function seal_short(dcid: [u8], pn: i64, n: i32, key_phase: boolean, spin: boolean, payload: [u8], k: Keys): u8[] {
+pub function seal_short(dcid: [u8], pn: i64, n: i32, key_phase: bool, spin: bool, payload: [u8], k: Keys): u8[] {
   unsafe {
     let blen = __padded_len(payload.len(), n);
     let b0 = 64 | n - 1;
@@ -705,7 +705,7 @@ pub function retry(dcid: [u8], scid: [u8], odcid: [u8], token: [u8]): u8[] {
   return out.concat(__retry_tag(out, odcid));
 }
 
-pub function retry_valid(packet: [u8], odcid: [u8]): boolean {
+pub function retry_valid(packet: [u8], odcid: [u8]): bool {
   if (packet.len() < TAG_LEN + 7) {
     return false;
   }

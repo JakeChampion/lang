@@ -1,4 +1,4 @@
-function __fern_profile_macho_tag(p: usize, text: string): boolean {
+function __fern_profile_macho_tag(p: usize, text: string): bool {
   if (text.len() > 16) {
     return false;
   }

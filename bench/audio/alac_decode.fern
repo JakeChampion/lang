@@ -44,7 +44,7 @@ function hash(samples: [i32], count: i32, value: u32): u32 {
 
 struct Pass { decoder: alac.Decoder, output: i32[], frames: i64, observed: u32, checksum: u32 }
 
-function pass(own state: Pass, input: Packets, hashed: boolean): Result[Pass, pcm.AudioError] {
+function pass(own state: Pass, input: Packets, hashed: bool): Result[Pass, pcm.AudioError] {
   let Pass { decoder, output, frames, observed, checksum } = state;
   let limits = pcm.default_limits();
   for packet in input.packets {

@@ -14,7 +14,7 @@ import (
 const zeroTestInSlotProgram = `@noinline function bump(a: i64): i64 {
  return a * 3i64 + 1000i64;
 }
-@noinline function pick(n: i64, flag: boolean): i64 {
+@noinline function pick(n: i64, flag: bool): i64 {
  let a = 1i64; let b = 2i64; let c = 3i64; let d = 4i64; let e = 5i64; let f = 6i64;
  let g = 7i64; let h = 8i64; let i = 9i64; let j = 10i64; let k = 11i64; let l = 12i64;
  let x = 0i64;
@@ -28,7 +28,7 @@ const zeroTestInSlotProgram = `@noinline function bump(a: i64): i64 {
  }
  return a + b + c + d + e + f + g + h + i + j + k + l;
 }
-@noinline function jump(n: i64, flag: boolean): i64 {
+@noinline function jump(n: i64, flag: bool): i64 {
  let a = 1i64; let b = 2i64; let c = 3i64; let d = 4i64; let e = 5i64; let f = 6i64;
  let g = 7i64; let h = 8i64; let i = 9i64; let j = 10i64; let k = 11i64; let l = 12i64; let m = 13i64; let o = 14i64;
  let x = 0i64;

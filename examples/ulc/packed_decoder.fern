@@ -9,11 +9,11 @@ import "./audio";
 
 const INVERSE_SCALE: f64 = 1.2621774483536189e-29;
 
-pub struct Decoder { block_size: i32, channels: i32, last_size: i32, seed: u32, plans: packed_transform.Plan[], lap: u8[], coefs: u8[], re: u8[], im: u8[], temp: u8[], samples: u8[], output: u8[], zero_samples: u8[], lap_zero: boolean }
+pub struct Decoder { block_size: i32, channels: i32, last_size: i32, seed: u32, plans: packed_transform.Plan[], lap: u8[], coefs: u8[], re: u8[], im: u8[], temp: u8[], samples: u8[], output: u8[], zero_samples: u8[], lap_zero: bool }
 
-pub struct Block { state: Decoder, samples: u8[], next_byte: i32, silent: boolean }
+pub struct Block { state: Decoder, samples: u8[], next_byte: i32, silent: bool }
 
-pub function decoder(n: i32, channels: i32, defer_plans: boolean = false): Result[Decoder, string] {
+pub function decoder(n: i32, channels: i32, defer_plans: bool = false): Result[Decoder, string] {
   if (!codec.valid_config(n, channels)) {
     return Err("invalid decoder configuration");
   }

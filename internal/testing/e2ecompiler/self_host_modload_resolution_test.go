@@ -62,8 +62,8 @@ func TestSelfHostModloadResolvesBesideImporter(t *testing.T) {
 				"main.fern": `import "./frame";
 import "std/http/h3/frame" as h3;
 import "std/http/h2/frame" as h2;
-function main(): i32 { let a: i32 = h2.value(); let b: string = h3.value(); let c: boolean = frame.value(); return a; }`,
-				"frame.fern":             `pub function value(): boolean { return true; }`,
+function main(): i32 { let a: i32 = h2.value(); let b: string = h3.value(); let c: bool = frame.value(); return a; }`,
+				"frame.fern":             `pub function value(): bool { return true; }`,
 				"std/http/h2/frame.fern": `pub const PING: i32 = 1; pub function value(): i32 { return PING; }`,
 				"std/http/h3/frame.fern": `pub const PING: i32 = 2; pub function value(): string { return "h3"; }`,
 			},

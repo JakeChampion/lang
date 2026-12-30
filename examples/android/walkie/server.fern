@@ -36,8 +36,8 @@ struct Client {
   line: u8[],
   out: u8[],
   until: i64,
-  answered: boolean,
-  closing: boolean,
+  answered: bool,
+  closing: bool,
 }
 
 struct Server {
@@ -351,7 +351,7 @@ function close_client(own c: Client): void {
 }
 
 // True when the server is done with the client.
-function finished(c: Client, now: i64): boolean {
+function finished(c: Client, now: i64): bool {
   return c.closing && c.out.len() == 0 || now >= c.until;
 }
 

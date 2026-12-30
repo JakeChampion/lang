@@ -15,14 +15,14 @@ enum Kind { Pip, Idle, Bad(i32) }
     match (k) { Pip => { return 1; }, Idle => { return 2; }, Bad(n) => { return n; } }
     return 0;
 }
-function took(t: Tab, at: i32, i: i32): (Tab, boolean, Kind) {
+function took(t: Tab, at: i32, i: i32): (Tab, bool, Kind) {
     t = Tab { ...t, a: t.a.with(at, i), c: t.c.with(at, i + 1) };
     let kind: Kind = Idle;
     if (i % 3 == 0) { kind = Pip; } else if (i % 3 == 1) { kind = Bad(i); }
-    let keep: boolean = i % 2 == 0;
+    let keep: bool = i % 2 == 0;
     return (Tab { ...t, b: t.b.with(at, i) }, keep, kind);
 }
-@noinline function weigh(t: Tab, k: boolean): i32 {
+@noinline function weigh(t: Tab, k: bool): i32 {
     if (k) { return t.a[0] + t.b[0] + t.c[0]; }
     return t.b[0];
 }
@@ -32,7 +32,7 @@ function took(t: Tab, at: i32, i: i32): (Tab, boolean, Kind) {
     let total: i32 = 0;
     let i: i32 = 0;
     while (i < 100) {
-        let took: (Tab, boolean, Kind) = took(t, 0, i);
+        let took: (Tab, bool, Kind) = took(t, 0, i);
         t = took.0;
         total = total + note(took.2) + weigh(t, took.1);
         i = i + 1;
@@ -113,7 +113,7 @@ func TestSelfHostReuseCarryKeepsBlockDonor(t *testing.T) {
 
 // The cursor dies on the edge out of the test of input[c.at]. That edge enters
 // a block that only branches on, and the block after it builds the next cursor.
-const reuseCarryPastBranchProgram = `struct Cursor { at: i32, bit: i32, bad: boolean }
+const reuseCarryPastBranchProgram = `struct Cursor { at: i32, bit: i32, bad: bool }
 @noinline
 function skip(input: [u8], own c: Cursor): Cursor {
   while (!c.bad) {

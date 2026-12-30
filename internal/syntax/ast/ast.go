@@ -364,7 +364,7 @@ func (n NumberType) String() string {
 	}
 	return fmt.Sprintf("u%d", n.NormalWidth())
 }
-func (BoolType) String() string   { return "boolean" }
+func (BoolType) String() string   { return "bool" }
 func (VoidType) String() string   { return "void" }
 func (NeverType) String() string  { return "never" }
 func (StringType) String() string { return "string" }
@@ -1041,7 +1041,7 @@ func ReceiverTypeName(t Type) (string, bool) {
 	case LanesType:
 		return rt.String(), true
 	case BoolType:
-		return "boolean", true
+		return "bool", true
 	default:
 		return "", false
 	}

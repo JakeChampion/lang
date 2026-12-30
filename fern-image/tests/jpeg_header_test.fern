@@ -4,11 +4,11 @@ import "./fixtures/jpeg_headers" as fixtures;
 import "std/test";
 import "std/i32";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
-function rejected(input: [u8], expected: header.JpegError): boolean {
+function rejected(input: [u8], expected: header.JpegError): bool {
   return match (header.parse(input, header.default_limits(), never_cancel)) { Ok(_) => false, Err(error) => error == expected };
 }
 
@@ -295,7 +295,7 @@ function metadata_restart_and_fill(): test.TestOutcome {
   return test.assert_true(rejected(invalid, header.Length));
 }
 
-function admitted(input: [u8], bytes: i32, header_bytes: i32, segments: i32, pixel_count: i32, decoded_bytes: i32): boolean {
+function admitted(input: [u8], bytes: i32, header_bytes: i32, segments: i32, pixel_count: i32, decoded_bytes: i32): bool {
   let limits = header.HeaderLimits {
     max_input_bytes: bytes, max_header_bytes: header_bytes, max_segments: segments,
     image: pixels.Limits { max_pixels: pixel_count, max_bytes: decoded_bytes },
@@ -346,7 +346,7 @@ function hard_caps(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   let input = fixtures.rgb420();
   let observed = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     observed.set(observed.get() + 1);
     return false;
   };
@@ -359,7 +359,7 @@ function cancellation(): test.TestOutcome {
   let total = observed.get();
   for stop in 1..=total {
     let polls = cell_new(0);
-    let cancelled = (): boolean => {
+    let cancelled = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };

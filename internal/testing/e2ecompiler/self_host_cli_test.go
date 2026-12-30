@@ -103,7 +103,7 @@ func TestSelfHostCLIX86_64(t *testing.T) {
 		proj := t.TempDir()
 		writeTree(t, proj, map[string]string{
 			"main.fern": "import \"./lib\";\nfunction main(): i32 { return lib.classify(Some(50)) * 10 + lib.classify(Some(3)); }\n",
-			"lib.fern":  "function big(n: i32): boolean { return n > 10; }\npub function classify(o: Option[i32]): i32 {\n  match (o) {\n    Some(n) when big(n) => { return 2; },\n    Some(_) => { return 1; },\n    None => { return 0; }\n  }\n}\n",
+			"lib.fern":  "function big(n: i32): bool { return n > 10; }\npub function classify(o: Option[i32]): i32 {\n  match (o) {\n    Some(n) when big(n) => { return 2; },\n    Some(_) => { return 1; },\n    None => { return 0; }\n  }\n}\n",
 		})
 		if _, code := runDriver(t, "-interp", filepath.Join(proj, "main.fern")); code != 21 {
 			t.Errorf("-interp exit = %d, want 21", code)
@@ -1461,8 +1461,8 @@ function main(): i32 {
 
 	t.Run("check-position-cast", func(t *testing.T) {
 		for _, c := range []struct{ name, src, want string }{
-			{"bool_to_i32", "function main(): i32 { let b: boolean = true; return b as i32; }\n", "1:56: error[E033]"},
-			{"i32_to_bool", "function main(): i32 { let x: i32 = 1; let b: boolean = x as boolean; return 0; }\n", "1:59: error[E033]"},
+			{"bool_to_i32", "function main(): i32 { let b: bool = true; return b as i32; }\n", "1:53: error[E033]"},
+			{"i32_to_bool", "function main(): i32 { let x: i32 = 1; let b: bool = x as bool; return 0; }\n", "1:56: error[E033]"},
 		} {
 			sp := filepath.Join(dir, c.name+".fern")
 			if err := os.WriteFile(sp, []byte(c.src), 0o644); err != nil {
@@ -1546,8 +1546,8 @@ function main(): i32 {
 
 	t.Run("check-position-operator", func(t *testing.T) {
 		for _, c := range []struct{ name, src, want string }{
-			{"and_nonbool", "function main(): i32 { let b: boolean = true; let x: boolean = b && 5; return 0; }\n", "1:66: error[E009]"},
-			{"not_nonbool", "function main(): i32 { let x: boolean = !5; return 0; }\n", "1:41: error[E009]"},
+			{"and_nonbool", "function main(): i32 { let b: bool = true; let x: bool = b && 5; return 0; }\n", "1:60: error[E009]"},
+			{"not_nonbool", "function main(): i32 { let x: bool = !5; return 0; }\n", "1:38: error[E009]"},
 			{"compare_mismatch", "function main(): i32 { let t = (1 == \"x\"); return 0; }\n", "1:35: error[E041]"},
 		} {
 			sp := filepath.Join(dir, c.name+".fern")
@@ -1732,7 +1732,7 @@ function main(): i32 {
 		srcPath := filepath.Join(dir, "else_if_let_fmt.fern")
 		const src = `enum Box { Full(i32), Half(i32), Empty }
 
-function chain(flag: boolean, box: Box): i32 {
+function chain(flag: bool, box: Box): i32 {
   if let Full(v) = box {
     return v;
   } else if let Half(h) = box {

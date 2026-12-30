@@ -328,7 +328,7 @@ The functions of the parser take the state `P` and give the next state. The comp
 enum Form { PlainForm, MarkupForm, ExternalForm }
 
 // The entities that a document declares, and the forms of their values.
-struct Known { names: string[], values: string[], forms: Form[], html: boolean }
+struct Known { names: string[], values: string[], forms: Form[], html: bool }
 
 // The namespace of the prefix `xml`, and the namespace of the declarations.
 pub const XML_NAMESPACE: string = "http://www.w3.org/XML/1998/namespace";
@@ -357,7 +357,7 @@ struct P {
   names: string[],
   values: string[],
   forms: Form[],
-  html: boolean,
+  html: bool,
   top: i32,
   at: i32,
   fault: Option[Fault],
@@ -368,8 +368,8 @@ struct P {
   hints: i32[],
   base: i32,
   depth: i32,
-  spaces: boolean,
-  partial: boolean,
+  spaces: bool,
+  partial: bool,
   noted: i32,
 }
 
@@ -412,14 +412,14 @@ function gap(s: string, i: i32): i32 {
   return blanks(s, i);
 }
 
-function starts(s: string, i: i32, word: string): boolean {
+function starts(s: string, i: i32, word: string): bool {
   let end = i + word.len();
   return end <= s.len() && slice_unchecked(s, i, end) == word;
 }
 
 // Are the `size` bytes of `s` at `a` and at `c` the same? The two ranges
 // are in `s`.
-function twin(s: string, a: i32, c: i32, size: i32): boolean {
+function twin(s: string, a: i32, c: i32, size: i32): bool {
   for k in 0..size {
     if (s[a + k] != s[c + k]) {
       return false;
@@ -429,17 +429,17 @@ function twin(s: string, a: i32, c: i32, size: i32): boolean {
 }
 
 // Are the bytes `s[a:b]` and `s[c:d]` the same?
-function same(s: string, a: i32, b: i32, c: i32, d: i32): boolean {
+function same(s: string, a: i32, b: i32, c: i32, d: i32): bool {
   return b - a == d - c && twin(s, a, c, b - a);
 }
 
 // Is the text `word` the bytes `s[a:b]`?
-function reads(s: string, a: i32, b: i32, word: string): boolean {
+function reads(s: string, a: i32, b: i32, word: string): bool {
   return b - a == word.len() && slice_unchecked(s, a, b) == word;
 }
 
 // Is `c` a character of XML?
-function is_character(c: i32): boolean {
+function is_character(c: i32): bool {
   if (c < 32) {
     return c == 9 || c == 10 || c == 13;
   }
@@ -476,7 +476,7 @@ const STARTS: i32[] = [
 
 const INNERS: i32[] = [0xB7, 0xB7, 0x300, 0x36F, 0x203F, 0x2040];
 
-function within(ranges: [i32], c: i32): boolean {
+function within(ranges: [i32], c: i32): bool {
   let k = 0;
   while (k < ranges.len()) {
     if (c >= ranges[k] && c <= ranges[k + 1]) {
@@ -490,7 +490,7 @@ function within(ranges: [i32], c: i32): boolean {
 // The length in bytes of the name character at `i`, which is above ASCII.
 // 0 when the character is not one of a name. `first` is true for the start
 // of a name.
-function wide(s: string, i: i32, first: boolean): i32 {
+function wide(s: string, i: i32, first: bool): i32 {
   let Some((c, size)) = utf8.decode_at(s, i) else {
     return 0;
   };
@@ -560,7 +560,7 @@ function qualified(s: string, i: i32): (i32, i32) {
 // The name at `i` as `qualified` gives it. Without namespaces, a colon is
 // a character of a name, and the name has no prefix.
 @noinline
-function name_at(s: string, i: i32, spaces: boolean): (i32, i32) {
+function name_at(s: string, i: i32, spaces: bool): (i32, i32) {
   if (spaces) {
     return qualified(s, i);
   }
@@ -585,7 +585,7 @@ function name_run(s: string, from: i32): i32 {
 // character that starts a name is there. The byte at the end tells if the
 // run is a name.
 @inline
-function ascii_name(s: string, i: i32, spaces: boolean): u64 {
+function ascii_name(s: string, i: i32, spaces: bool): u64 {
   let size = s.len();
   if (i < 0 || i >= size || NAME_START[s[i] as i32] == 0u8) {
     return pair(i, -1);
@@ -599,7 +599,7 @@ function ascii_name(s: string, i: i32, spaces: boolean): u64 {
 
 // The end of the name at `i` that can have no prefix: the target of a
 // processing instruction, or the name of an entity.
-function bare_name(s: string, i: i32, spaces: boolean): i32 {
+function bare_name(s: string, i: i32, spaces: bool): i32 {
   if (spaces) {
     return name_end(s, i);
   }
@@ -614,7 +614,7 @@ The parser only checks a reference. It does not make the text of a node. `span` 
 ```fern
 <<references>>=
 // The value of the digit `b`, or -1.
-function digit(b: i32, hex: boolean): i32 {
+function digit(b: i32, hex: bool): i32 {
   if (b >= 48 && b <= 57) {
     return b - 48;
   }
@@ -734,7 +734,7 @@ function push_character(h: usize, c: i32): void {
 
 // Add the text of an entity to `h`. In the value of an attribute, each
 // white space character of the text is a space.
-function push_entity(h: usize, text: string, attribute: boolean): void {
+function push_entity(h: usize, text: string, attribute: bool): void {
   if (!attribute) {
     buf_push(h, text);
     return;
@@ -747,7 +747,7 @@ function push_entity(h: usize, text: string, attribute: boolean): void {
 
 // Add the text of the entity reference `&s[a:b];` to `h`. The parser
 // accepted the reference, thus the entity has text.
-function push_named(k: Known, s: string, a: i32, b: i32, h: usize, attribute: boolean): void {
+function push_named(k: Known, s: string, a: i32, b: i32, h: usize, attribute: bool): void {
   let text = fixed(s, a, b);
   if (text != "") {
     buf_push(h, text);
@@ -766,7 +766,7 @@ function push_named(k: Known, s: string, a: i32, b: i32, h: usize, attribute: bo
 
 // Add the text of the reference at `at` to `h`, and give the position
 // after the reference.
-function push_reference(k: Known, s: string, at: i32, to: i32, h: usize, attribute: boolean): i32 {
+function push_reference(k: Known, s: string, at: i32, to: i32, h: usize, attribute: bool): i32 {
   if (byte(s, at + 1) == 35) {
     let (end, c) = character(s, at + 2);
     if (end < 0) {
@@ -1347,7 +1347,7 @@ function read_section(s: string, own p: P, i: i32): P {
 }
 
 // Is `s[a:b]` the name `xml` in letters of the two cases?
-function is_xml(s: string, a: i32, b: i32): boolean {
+function is_xml(s: string, a: i32, b: i32): bool {
   return b - a == 3 && (s[a] as i32 | 32) == 120 && (s[a + 1] as i32 | 32) == 109 && (s[a + 2] as i32 | 32) == 108;
 }
 
@@ -1439,7 +1439,7 @@ const PREFIXED: i32 = 1;
 const DECLARED: i32 = 2;
 
 // Is the name `s[i:end]` with the colon `colon` a namespace declaration?
-function declares(s: string, i: i32, colon: i32, end: i32): boolean {
+function declares(s: string, i: i32, colon: i32, end: i32): bool {
   return starts(s, i, "xmlns") && (end == i + 5 || colon == i + 5);
 }
 
@@ -1568,7 +1568,7 @@ function prefix_key(s: string, a: i32, b: i32): i32 {
 }
 
 // Is the record `r` of `binds` for the prefix `s[a:b]` with the key `key`?
-function binds_to(s: string, binds: [i32], r: i32, key: i32, a: i32, b: i32): boolean {
+function binds_to(s: string, binds: [i32], r: i32, key: i32, a: i32, b: i32): bool {
   return binds[r] == key && (key < LONG || same(s, binds[r + 1], binds[r + 2], a, b));
 }
 
@@ -1643,7 +1643,7 @@ function interned(own p: P, uri: string): P {
 
 // Can a declaration give the prefix `s[from:to]` the namespace `uri`? The
 // prefix is empty for the default namespace.
-function bindable(s: string, from: i32, to: i32, uri: string): boolean {
+function bindable(s: string, from: i32, to: i32, uri: string): bool {
   if (reads(s, from, to, "xmlns") || uri == XMLNS_NAMESPACE) {
     return false;
   }
@@ -2033,7 +2033,7 @@ function replaced_character(s: string, at: i32, to: i32, h: usize): Option[(i32,
 // Add the text of the byte of `ENTITY_STOP` at `at` to `h`, in the value
 // of an entity that ends at `to`. The result is the position after it and
 // the form that it gives the entity. None is an error.
-function replaced(s: string, at: i32, to: i32, h: usize, spaces: boolean): Option[(i32, Form)] {
+function replaced(s: string, at: i32, to: i32, h: usize, spaces: bool): Option[(i32, Form)] {
   let b = s[at] as i32;
   if (b == 60 || b == 13) {
     if (b == 60 || byte(s, at + 1) != 10) {
@@ -2057,7 +2057,7 @@ function replaced(s: string, at: i32, to: i32, h: usize, spaces: boolean): Optio
 
 // The replacement text of the entity value `s[a:b]`, and its form.
 // None is a value that is not correct.
-function replacement(s: string, a: i32, b: i32, spaces: boolean): Option[(string, Form)] {
+function replacement(s: string, a: i32, b: i32, spaces: bool): Option[(string, Form)] {
   let view = s.as_bytes()[a:b];
   let size = b - a;
   let h = buf_new(size);
@@ -2129,7 +2129,7 @@ function entity_external(s: string, own p: P, end: i32, name: i32, percent: i32)
 // The name of the entity declaration at `i`: its start, its end, and 1
 // for a parameter entity. The start is -1 for a declaration that is not
 // correct.
-function entity_name(s: string, i: i32, spaces: boolean): (i32, i32, i32) {
+function entity_name(s: string, i: i32, spaces: bool): (i32, i32, i32) {
   let at = blanks(s, i + 8);
   let percent = byte(s, at) == 37;
   let name = if (percent) { blanks(s, at + 1) } else { at };
@@ -2254,7 +2254,7 @@ A document is a prolog, one element, and then comments, processing instructions 
 ```fern
 <<document>>=
 // Are the bytes `s[a:b]` digits, and is one there?
-function digits(s: string, a: i32, b: i32): boolean {
+function digits(s: string, a: i32, b: i32): bool {
   for i in a..b {
     if (digit(s[i] as i32, false) < 0) {
       return false;
@@ -2264,7 +2264,7 @@ function digits(s: string, a: i32, b: i32): boolean {
 }
 
 // Are the bytes `s[a:b]` the name of an encoding?
-function encoding_name(s: string, a: i32, b: i32): boolean {
+function encoding_name(s: string, a: i32, b: i32): bool {
   if (b <= a || (s[a] as i32 | 32) < 97 || (s[a] as i32 | 32) > 122) {
     return false;
   }
@@ -2278,7 +2278,7 @@ function encoding_name(s: string, a: i32, b: i32): boolean {
 
 // Is `s[a:b]` a correct value of the pseudo-attribute `name` of an XML
 // declaration?
-function pseudo_value(s: string, a: i32, b: i32, name: string): boolean {
+function pseudo_value(s: string, a: i32, b: i32, name: string): bool {
   if (name == "version") {
     return starts(s, a, "1.") && digits(s, a + 2, b);
   }
@@ -2334,7 +2334,7 @@ function prolog(s: string, own p: P): P {
 // Read the comments, the processing instructions and the white space at
 // `at`, outside the element of the document. `doctype` allows one document
 // type declaration. `at` is then the first byte that is none of these.
-function misc(s: string, own p: P, doctype: boolean): P {
+function misc(s: string, own p: P, doctype: bool): P {
   let allowed = doctype;
   while (p.fault.is_none()) {
     let at = blanks(s, p.at);
@@ -2400,7 +2400,7 @@ pub const DEPTH: i32 = 4096;
 // Namespaces in XML: a colon is then a character of a name as each other.
 // `html_entities` is true to give the named character references of HTML
 // their characters, for example `&nbsp;`.
-pub struct Options { depth: i32, namespaces: boolean, html_entities: boolean }
+pub struct Options { depth: i32, namespaces: bool, html_entities: bool }
 
 // The options of `parse`.
 pub function options(): Options {
@@ -2409,7 +2409,7 @@ pub function options(): Options {
 
 // A parsed document. A node of the document is a number, and the methods
 // of the document read a node.
-pub struct Document { text: string, nodes: u64[], attrs: u64[], uris: string[], known: Known, element: i32, spaces: boolean }
+pub struct Document { text: string, nodes: u64[], attrs: u64[], uris: string[], known: Known, element: i32, spaces: bool }
 
 // The kinds of the nodes. `Top` is the node of the whole document: its
 // children are the element of the document, and the comments, the
@@ -2534,7 +2534,7 @@ function (d: Document) raw(from: i32, to: i32): string {
 }
 
 // Is `word` the bytes `d.text[from:to]`?
-function (d: Document) spells(from: i32, to: i32, word: string): boolean {
+function (d: Document) spells(from: i32, to: i32, word: string): bool {
   return from >= 0 && to >= from && to <= d.text.len() && reads(d.text, from, to, word);
 }
 
@@ -2588,13 +2588,13 @@ pub function (d: Document) kind(n: i32): Kind {
 
 // Does the node `n` have a name: is it an element, a processing
 // instruction, or a document type declaration?
-function (d: Document) has_name(n: i32): boolean {
+function (d: Document) has_name(n: i32): bool {
   let k = d.head(n) & KIND;
   return k == ELEMENT || k == INSTRUCTION || k == DOCTYPE;
 }
 
 // Is the node `n` an element?
-pub function (d: Document) is_element(n: i32): boolean {
+pub function (d: Document) is_element(n: i32): bool {
   return (d.head(n) & KIND) == ELEMENT;
 }
 
@@ -2636,18 +2636,18 @@ pub function (d: Document) namespace(n: i32): string {
 
 // Is the node `n` an element with the name `name`? The name has the
 // prefix of the element.
-pub function (d: Document) named(n: i32, name: string): boolean {
+pub function (d: Document) named(n: i32, name: string): bool {
   return d.is_element(n) && d.spells(d.from(n), d.to(n), name);
 }
 
 // Is the node `n` an element with the local name `local` in the namespace
 // `namespace`?
-pub function (d: Document) named_in(n: i32, namespace: string, local: string): boolean {
+pub function (d: Document) named_in(n: i32, namespace: string, local: string): bool {
   return d.is_element(n) && d.spells(d.local_from(d.from(n), d.to(n)), d.to(n), local) && d.uri(high(d.word(n, 2))) == namespace;
 }
 
 // Does the element `n` have the local name `local`, in each namespace?
-pub function (d: Document) has_local(n: i32, local: string): boolean {
+pub function (d: Document) has_local(n: i32, local: string): bool {
   return d.is_element(n) && d.spells(d.local_from(d.from(n), d.to(n)), d.to(n), local);
 }
 
@@ -2833,7 +2833,7 @@ pub function (d: Document) text(n: i32): string {
 }
 
 // Is the node `n` a text node that has only white space?
-pub function (d: Document) is_blank(n: i32): boolean {
+pub function (d: Document) is_blank(n: i32): bool {
   let w = d.head(n);
   return (w & KIND) == TEXT && (w & BLANK) != 0;
 }
@@ -2884,7 +2884,7 @@ pub function (d: Document) system_id(n: i32): Option[string] {
 ```fern
 <<encodings>>=
 // Do the bytes of `b` from `at` start with the bytes `word`?
-function leads(b: [u8], at: i32, word: [u8]): boolean {
+function leads(b: [u8], at: i32, word: [u8]): bool {
   if (at + word.len() > b.len()) {
     return false;
   }
@@ -2918,7 +2918,7 @@ function declared_encoding(head: string): string {
   return if (name == "") { "?" } else { name };
 }
 
-function is_utf16(name: string): boolean {
+function is_utf16(name: string): bool {
   return name == "UTF-16LE" || name == "UTF-16BE";
 }
 

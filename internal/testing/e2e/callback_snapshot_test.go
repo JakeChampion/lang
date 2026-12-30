@@ -13,7 +13,7 @@ function bind(s: Scope): Scope {
 function restore(inner: Scope, outer: Scope): Scope {
     return Scope { ...inner, visible: outer.visible };
 }
-function map[T](n: i32, s: T, cb: (i32, T) => (i32, T, boolean)): (i32, T, boolean) {
+function map[T](n: i32, s: T, cb: (i32, T) => (i32, T, bool)): (i32, T, bool) {
     let (node, tail, handled) = cb(n, s);
     if (handled) { return (node, tail, true); }
     return (n, tail, false);
@@ -28,7 +28,7 @@ function body(ns: i32[], s: Scope): (i32[], Scope) {
     }
     return (out, cur);
 }
-function visit(n: i32, s: Scope): (i32, Scope, boolean) {
+function visit(n: i32, s: Scope): (i32, Scope, bool) {
     if (n == 0) {
         let (cond, cs, ch) = map(2, s, visit);
         let (left, ls) = body([1], cs);

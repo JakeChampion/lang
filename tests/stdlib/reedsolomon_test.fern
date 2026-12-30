@@ -52,7 +52,7 @@ function next(seed: i32): i32 {
 // places follow from `seed`.
 function damaged(block: i32[], count: i32, order: i32, seed: i32): i32[] {
   let out = block;
-  let hit: boolean[] = [];
+  let hit: bool[] = [];
   for i in 0..block.len() {
     hit = hit.append(false);
   }
@@ -154,7 +154,7 @@ function test_each_place(): test.TestOutcome {
 
 // True when `block` is a block of the code: its check symbols are those of
 // its data symbols.
-function whole(c: reedsolomon.Code, block: i32[], data: i32): boolean {
+function whole(c: reedsolomon.Code, block: i32[], data: i32): bool {
   let checks = c.checks(block[0:data]);
   for i in 0..checks.len() {
     if (checks[i] != block[data + i]) {

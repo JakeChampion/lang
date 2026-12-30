@@ -40,17 +40,17 @@ function bytes_of(text: string): u8[] {
   return out;
 }
 
-function digit(b: u8): boolean {
+function digit(b: u8): bool {
   return b >= 48u8 && b <= 57u8;
 }
 
-function letter(b: u8): boolean {
+function letter(b: u8): bool {
   return b >= 97u8 && b <= 122u8 || b >= 128u8;
 }
 
 // The cursor in an expression: the bytes, and the index of the next one.
 // `failed` is true after a part that is not an expression.
-struct Cursor { bytes: u8[], at: i32, failed: boolean }
+struct Cursor { bytes: u8[], at: i32, failed: bool }
 
 function (r: Cursor) peek(): u8 {
   let at = r.at;

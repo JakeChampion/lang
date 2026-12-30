@@ -45,7 +45,7 @@ const REAP_MS: i32 = 50;
 
 // A finger on the screen. `back` is the scrollback offset when it went
 // down. `moved` tells that it moved the text.
-struct Finger { down: boolean, y: f32, back: i32, moved: boolean }
+struct Finger { down: bool, y: f32, back: i32, moved: bool }
 
 pub struct App {
   dev: Device,
@@ -61,17 +61,17 @@ pub struct App {
   // The picture of the terminal, of the size of the window. `fresh` tells
   // that it does not have the rows of the last view.
   picture: Option[draw.Frame],
-  fresh: boolean,
+  fresh: bool,
   session: Option[session.Session],
   view: view.View,
   // The number of lines of the scrollback above the screen.
   back: i32,
   // The loop has a request for a frame.
-  asked: boolean,
+  asked: bool,
   field: string,
   finger: Finger,
   // The screen has the message of the end of the program.
-  told: boolean,
+  told: bool,
 }
 
 pub function new(own dev: Device, own painter: paint.Painter): App {
@@ -112,7 +112,7 @@ pub function status(a: App): Option[i32] {
   return None;
 }
 
-function stopped(a: App): boolean {
+function stopped(a: App): bool {
   if let Some(_) = status(a) {
     return true;
   }
@@ -167,7 +167,7 @@ function on_session(own a: App, change: (own session.Session) => session.Session
   };
 }
 
-function has_session(a: App): boolean {
+function has_session(a: App): bool {
   if let Some(_) = a.session {
     return true;
   }
@@ -175,7 +175,7 @@ function has_session(a: App): boolean {
 }
 
 // The output of the program ended.
-function ended(a: App): boolean {
+function ended(a: App): bool {
   if let Some(s) = a.session {
     return s.ended;
   }

@@ -20,7 +20,7 @@ function key_of(op: ir.Op): rcmemo.Key {
     return rcmemo.key(rcmemo.off(), "k", f, [ir.op_const_i32(1), op], abis);
 }
 
-function equal(x: rcmemo.Key, y: rcmemo.Key): boolean {
+function equal(x: rcmemo.Key, y: rcmemo.Key): bool {
     return x.a == y.a && x.b == y.b;
 }
 

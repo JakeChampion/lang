@@ -135,7 +135,7 @@ function main(): i32 {
 
     match (io.read_input("-")) {       // "-" means stdin
         Ok(text) => {
-            let found: boolean = false;
+            let found: bool = false;
             let lines: string[] = text.lines();
             let i: i32 = 0;
             while (i < lines.len()) {

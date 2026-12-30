@@ -30,9 +30,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<*>>=
 <<module introduction>>
 
-<<2 pub function value_on(value: string): boolean>>
+<<2 pub function value_on(value: string): bool>>
 
-<<3 function __folds_to(s: string, w: string): boolean>>
+<<3 function __folds_to(s: string, w: string): bool>>
 ```
 
 ### `module introduction`
@@ -42,15 +42,15 @@ The root chunk preserves the declaration order. The chunks below contain the com
 // This module reads boolean environment flags. Empty values, `0`, `false`, `off`, and `no` disable a flag without regard to ASCII case.
 ```
 
-### `2 pub function value_on(value: string): boolean`
+### `2 pub function value_on(value: string): bool`
 
 ```fern
-<<2 pub function value_on(value: string): boolean>>=
-pub function value_on(value: string): boolean {
+<<2 pub function value_on(value: string): bool>>=
+pub function value_on(value: string): bool {
   return !(value == "" || value == "0" || __folds_to(value, "false") || __folds_to(value, "off") || __folds_to(value, "no"));
 }
 
-pub function on(name: string): boolean {
+pub function on(name: string): bool {
   match (env(name)) {
     Some(v) => {
       return value_on(v);
@@ -74,11 +74,11 @@ pub function value(name: string): Option[string] {
 }
 ```
 
-### `3 function __folds_to(s: string, w: string): boolean`
+### `3 function __folds_to(s: string, w: string): bool`
 
 ```fern
-<<3 function __folds_to(s: string, w: string): boolean>>=
-function __folds_to(s: string, w: string): boolean {
+<<3 function __folds_to(s: string, w: string): bool>>=
+function __folds_to(s: string, w: string): bool {
   if (s.len() != w.len()) {
     return false;
   }

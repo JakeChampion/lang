@@ -15,11 +15,11 @@ const floatNumberFuncs = `import "std/f64";
 @noinline function clampw(x: f64, w: i32): f64 {
     return x.max(0.0).min((w - 1) as f64);
 }
-@noinline function pick(a: i32, b: i32, t: boolean): boolean {
+@noinline function pick(a: i32, b: i32, t: bool): bool {
     let c = if (t) { a as f64 } else { b as f64 };
     return c == c && !(c != c) && c <= c && c >= c && !(c < c) && !(c > c);
 }
-@noinline function maybe(a: i32, x: f64, t: boolean): boolean {
+@noinline function maybe(a: i32, x: f64, t: bool): bool {
     let c = if (t) { a as f64 } else { x };
     return c != c;
 }

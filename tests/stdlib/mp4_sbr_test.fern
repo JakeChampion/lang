@@ -13,9 +13,9 @@ import "mp4_sbr_vectors";
 import "video_mp4_file_check" as memory;
 
 // A movie of the first four packets of a frozen stream.
-struct Movie { encoded: string, stereo: boolean, rate: i32, skip: i32, frames: i32 }
+struct Movie { encoded: string, stereo: bool, rate: i32, skip: i32, frames: i32 }
 
-function expected(stereo: boolean): Result[u8[], string] {
+function expected(stereo: bool): Result[u8[], string] {
   if (stereo) {
     return ref.unpack(aac_ps_vectors.vectors()[0].pcm);
   }
@@ -150,7 +150,7 @@ function parametric(): test.TestOutcome {
 }
 
 // Both readers refuse a track whose packets hold a tool that `lc`, its changed configuration, does not declare.
-function undeclared_tool(encoded: string, stereo: boolean): test.TestOutcome {
+function undeclared_tool(encoded: string, stereo: bool): test.TestOutcome {
   let Ok(bytes) = ref.unpack(encoded) else {
     return test.fail("fixture");
   };

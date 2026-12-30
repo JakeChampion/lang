@@ -38,8 +38,8 @@ pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
   post: (draw.Frame) => void,
-  immersive: (boolean) => void,
-  keep_screen_on: (boolean) => void,
+  immersive: (bool) => void,
+  keep_screen_on: (bool) => void,
   finish: () => void,
   request_frame: () => void,
   rate: () => i32,
@@ -92,13 +92,13 @@ pub struct App {
   last_ns: i64,
   touched: i32,
   typed: i32,
-  pressed: boolean,
+  pressed: bool,
   from_y: f32,
   from_scroll: i32,
-  moved: boolean,
-  sound: boolean,
+  moved: bool,
+  sound: bool,
   palette: i32,
-  fast: boolean,
+  fast: bool,
   state: u8[],
   lit: i32,
   lit_frames: i32,
@@ -106,10 +106,10 @@ pub struct App {
   game: i32,
   line: string,
   polls: i32,
-  asked: boolean,
-  shown: boolean,
-  awake: boolean,
-  dirty: boolean,
+  asked: bool,
+  shown: bool,
+  awake: bool,
+  dirty: bool,
 }
 
 // The app before its first event, with its files in the directory `dir`.
@@ -327,7 +327,7 @@ function free_name(k: i32): string {
   return file_name(free.GAMES[k].title);
 }
 
-function has(s: App, name: string): boolean {
+function has(s: App, name: string): bool {
   for other in s.library {
     if (other == name) {
       return true;
@@ -667,7 +667,7 @@ function doomed_row(s: App): i32 {
   return -1;
 }
 
-function on_cross(s: App, row: i32, x: f32): boolean {
+function on_cross(s: App, row: i32, x: f32): bool {
   let (w, h) = size(s);
   return x >= ui.cross_rect(ui.row_rect(w, h, s.top, s.scroll, row)).x as f32;
 }

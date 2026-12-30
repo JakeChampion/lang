@@ -51,7 +51,7 @@ pub function default_limits(): Limits {
   return Limits { max_input_bytes: 16777216, max_samples: 1048576 };
 }
 
-pub function valid(format: Format): boolean {
+pub function valid(format: Format): bool {
   return format.sample_rate > 0 && format.sample_rate <= 16777215
     && format.channels > 0 && format.channels <= 8
     && format.bits_per_sample > 0 && format.bits_per_sample <= 32;
@@ -77,7 +77,7 @@ pub function sample_count(frames: i32, channels: i32, limits: Limits): Result[i3
   return Ok(count);
 }
 
-pub function fits(sample: i32, bits: i32): boolean {
+pub function fits(sample: i32, bits: i32): bool {
   if (bits < 1 || bits > 32) {
     return false;
   }

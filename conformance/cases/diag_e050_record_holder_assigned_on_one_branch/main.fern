@@ -4,7 +4,7 @@
 // close of the handle is refused.
 struct Sinks { writers: Writer[], n: i32 }
 
-function keep(path: string, add: boolean): Result[void, IoError] {
+function keep(path: string, add: bool): Result[void, IoError] {
   let w: Writer = open_writer(path)?;
   let sinks = Sinks { writers: [], n: 0 };
   if (add) {

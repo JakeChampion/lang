@@ -20,7 +20,7 @@ pub function arm64_refusals(target: string, stage: string, unknown: string[]): u
   return [];
 }
 
-pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: boolean, sections: boolean, cu_name: string, dir: string, harden: boolean, pie: boolean): u8[] {
+pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool, pie: bool): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if (p.unknown.len() > 0) {
     return arm64_refusals("arm64-linux", "assembler", p.unknown);
@@ -72,7 +72,7 @@ pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: boolean, sect
 // The image with its symbol table and DWARF when emit_syms is set, or with
 // the section header of its code when sections is set. The text of the image
 // starts at text_off in the file and at tv in memory.
-function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: i64, text_off: i32, emit_syms: boolean, sections: boolean, cu_name: string, dir: string): u8[] {
+function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: i64, text_off: i32, emit_syms: bool, sections: bool, cu_name: string, dir: string): u8[] {
   let aend = arm64_native.arm64_code_len(p);
   if (!emit_syms && sections) {
     return elf.elf_append_text_section(bin, tv, text_off, aend);
@@ -95,7 +95,7 @@ function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: 
   return util.to_u8(wide);
 }
 
-pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: boolean, sections: boolean, cu_name: string, dir: string, harden: boolean): u8[] {
+pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if (p.unknown.len() > 0) {
     return arm64_refusals("arm64-android", "assembler", p.unknown);
@@ -128,7 +128,7 @@ pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: boolean, 
 // The startup reads the address and the page-rounded length of the read-only
 // region from two data slots. Fixed-address images use a read-only load
 // segment instead. A relocating image with constant bytes needs both slots.
-function arm64_relro_slots(own p: arm64_native.Arm64GasProg, tv: i64, dv: i64, runtime: boolean): arm64_native.Arm64GasProg {
+function arm64_relro_slots(own p: arm64_native.Arm64GasProg, tv: i64, dv: i64, runtime: bool): arm64_native.Arm64GasProg {
   if (!runtime) {
     return p;
   }
@@ -147,7 +147,7 @@ function arm64_relro_slots(own p: arm64_native.Arm64GasProg, tv: i64, dv: i64, r
   return arm64_native.Arm64GasProg { ...p, data: data };
 }
 
-function x86_relro_slots(own a: x86_native.X86Asm, tv: i32, dv: i32, runtime: boolean): x86_native.X86Asm {
+function x86_relro_slots(own a: x86_native.X86Asm, tv: i32, dv: i32, runtime: bool): x86_native.X86Asm {
   if (!runtime) {
     return a;
   }
@@ -168,7 +168,7 @@ function x86_relro_slots(own a: x86_native.X86Asm, tv: i32, dv: i32, runtime: bo
 
 // `page_align` is the alignment of the load segments. A fixed-address image
 // uses elf_x86_page_align().
-pub function x86_elf_binary(asm: string, words: u8[], emit_syms: boolean, sections: boolean, cu_name: string, dir: string, pie: boolean, page_align: i32): u8[] {
+pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, pie: bool, page_align: i32): u8[] {
   util.arr_push_cliff_report("x86:emitted", 0);
   let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
   util.arr_push_cliff_report("x86:assembled", 0);

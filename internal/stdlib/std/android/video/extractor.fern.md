@@ -156,7 +156,7 @@ function sample_header(extractor: Extractor, size: i32): Result[Sample, frame.Vi
   return Ok(Sample { size: size, presentation_time_us: pts, flags: flags, track: track });
 }
 
-pub function (extractor: Extractor) advance(): boolean {
+pub function (extractor: Extractor) advance(): bool {
   return c_advance(extractor.handle) != 0u8;
 }
 

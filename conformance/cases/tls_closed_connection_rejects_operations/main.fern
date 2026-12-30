@@ -14,7 +14,7 @@ function zeros(n: i32): u8[] {
   return out;
 }
 
-function aborted[T](result: Result[T, tls.TlsError]): boolean {
+function aborted[T](result: Result[T, tls.TlsError]): bool {
   return match (result) {
     Err(tls.NetFailed(net.ConnectionAborted)) => true,
     _ => false,

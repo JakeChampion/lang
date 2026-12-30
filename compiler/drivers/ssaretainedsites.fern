@@ -3,14 +3,14 @@ import "../ssa";
 import "../ssaprepare";
 import "std/string";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
 // Match the frame record that the emitter retained, including its restore.
-pub function arm_frame_record(row: ssaprepare.Emitted, check_restore: boolean): boolean {
+pub function arm_frame_record(row: ssaprepare.Emitted, check_restore: bool): bool {
   if (row.allocation.frame_record_bytes == 0) {
     return row.assembly.contains("    stp x29, x30, [sp, #-");
   }
@@ -59,7 +59,7 @@ function only_at(text: string, sub: string): Option[i32] {
   return None;
 }
 
-function occurs_once(text: string, sub: string): boolean {
+function occurs_once(text: string, sub: string): bool {
   match (only_at(text, sub)) {
     Some(at) => {
       return true;
@@ -77,7 +77,7 @@ pub function output(out: ssaprepare.Output): void {
   }
 }
 
-pub function unique(row: ssaprepare.Emitted, fused: boolean, inverted: boolean, aligned: boolean): void {
+pub function unique(row: ssaprepare.Emitted, fused: bool, inverted: bool, aligned: bool): void {
   require(row.sites.len() == 1, 150);
   let site = row.sites[0];
   require(site.flags == fused && site.inverted == (fused && inverted) && site.aligned == aligned, 151);

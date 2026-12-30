@@ -71,7 +71,7 @@ diagnostic.
 method must name its first parameter `self`. The self-host uses
 the name to decide that a function is a method.
 
-**Names from the TypeScript start (#14401).** `boolean` and `void` remain.
+**Names from the TypeScript start (#14401).** `bool` and `void` remain.
 `()` is the unit value, but the unit type is `void`. The three-part `for`
 and `use x <- e` duplicate other forms. Lambda parameters must carry types,
 because `=>` is also the function-type arrow and the match-arm arrow.

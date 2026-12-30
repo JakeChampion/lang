@@ -84,7 +84,7 @@ function help_text(): string {
 
 // The options: the arguments that sdiff gives to diff, in their order, the
 // diff program, the output file of -o and -s.
-struct Cfg { diff_args: string[], program: string[], output: string[], suppress: boolean }
+struct Cfg { diff_args: string[], program: string[], output: string[], suppress: bool }
 
 // The options of GNU sdiff in the order of its table, which is the order of
 // the names in an ambiguity message.
@@ -205,10 +205,10 @@ function exec_program(cfg: Cfg, argv: string[]): i32 {
 // The state of the merge: the buffer of standard output, the merged lines
 // and the file of -o, the commands that stdin gives, whether the common
 // lines show, and the temporary file of the editor.
-struct Merge { child: i32, out: usize, merged: Cell[gnu.Stdio], input: Cell[u8[]], at: Cell[i32], eof: Cell[boolean], quiet: Cell[boolean], tmp: Cell[string] }
+struct Merge { child: i32, out: usize, merged: Cell[gnu.Stdio], input: Cell[u8[]], at: Cell[i32], eof: Cell[bool], quiet: Cell[bool], tmp: Cell[string] }
 
 // A line filter over captured diff output or a lazily read input file.
-struct Lines { source: Option[Reader], eof: Cell[boolean], bytes: Cell[u8[]], pos: Cell[i32] }
+struct Lines { source: Option[Reader], eof: Cell[bool], bytes: Cell[u8[]], pos: Cell[i32] }
 
 function lines_of(bytes: u8[]): Lines {
   return Lines { source: None, eof: cell_new(true), bytes: cell_new(bytes), pos: cell_new(0) };
@@ -218,7 +218,7 @@ function lines_from(r: Reader): Lines {
   return Lines { source: Some(r), eof: cell_new(false), bytes: cell_new([]), pos: cell_new(0) };
 }
 
-function refill_lines(m: Merge, f: Lines): boolean {
+function refill_lines(m: Merge, f: Lines): bool {
   let Some(r) = f.source else {
     return false;
   };
@@ -320,7 +320,7 @@ function quit(child: i32, msg: string): void {
 }
 
 // Refill the command input when its current chunk is exhausted.
-function command_input(m: Merge): boolean {
+function command_input(m: Merge): bool {
   if (m.at.get() < m.input.get().len()) {
     return true;
   }
@@ -430,7 +430,7 @@ struct Change { left: Lines, lname: string, lline: i64, llen: i64, right: Lines,
 
 // edit: the commands of the user for one block of changes. It gives false
 // when the user quits.
-function edit(m: Merge, c: Change): boolean {
+function edit(m: Merge, c: Change): bool {
   while (true) {
     let cmd = read_command(m);
     let c0 = cmd.0;
@@ -728,7 +728,7 @@ function bad_command(m: Merge, bytes: u8[], start: i32, end: i32): void {
 // interact: each merge command of diff. "i" gives common lines, "c" a block
 // of changes, and a line that starts with a space is a message. It gives
 // false when the user quits or a command is too long.
-function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right: Lines, rname: string): boolean {
+function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right: Lines, rname: string): bool {
   let lline = 1i64;
   let rline = 1i64;
   while (true) {
@@ -812,7 +812,7 @@ function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right
   return true;
 }
 
-function is_dir_name(name: string): boolean {
+function is_dir_name(name: string): bool {
   return match (stat(name)) {
     Ok(st) => (st.mode & 61440 as u32) == 16384 as u32,
     Err(_) => false,
@@ -821,7 +821,7 @@ function is_dir_name(name: string): boolean {
 
 // expand_name: a directory operand stands for the file in it with the base
 // name of the other operand.
-function expand_name(name: string, dir: boolean, other: string): string {
+function expand_name(name: string, dir: bool, other: string): string {
   if (name == "-") {
     gnu.error("cannot interactively merge standard input");
     exit(EXIT_TROUBLE);

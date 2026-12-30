@@ -61,7 +61,7 @@ function flac_samples(bytes: [u8]): Result[f32[], string] {
   return Ok(out);
 }
 
-function run(paths: string[], numbers: boolean): Result[string, string] {
+function run(paths: string[], numbers: bool): Result[string, string] {
   let Ok(sound) = read_file_bytes(paths[2]) else {
     return Err("cannot read " + paths[2]);
   };

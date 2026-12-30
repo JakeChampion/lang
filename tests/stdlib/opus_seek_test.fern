@@ -149,7 +149,7 @@ function invalid_input(): test.TestOutcome {
   return test.pass();
 }
 
-function step_once(own cursor: opusfile.SeekCursor, view: boolean, part: [u8], from: i64, encoded: [u8]): Result[(opusfile.SeekCursor, opusfile.SeekEvent), pcm.AudioError] {
+function step_once(own cursor: opusfile.SeekCursor, view: bool, part: [u8], from: i64, encoded: [u8]): Result[(opusfile.SeekCursor, opusfile.SeekEvent), pcm.AudioError] {
   if (view) {
     return cursor.step_view(part, from);
   }
@@ -171,7 +171,7 @@ function short_reads(bytes: u8[]): (i64, i32) => Result[u8[], IoError] {
 // A cursor on a view has an index from a source, and reads only the bytes
 // that `want` gives, from a copy of them. A cursor on the whole file has
 // an index of the whole file, and reads the file.
-function played(encoded: u8[], position: i64, view: boolean): Result[f32[], string] {
+function played(encoded: u8[], position: i64, view: bool): Result[f32[], string] {
   let made = if (view) { opusfile.inspect_seek_with(encoded.len() as i64, short_reads(encoded), opusfile.default_seek_limits()) } else {
     match (opusfile.inspect_seek(encoded, opusfile.default_seek_limits())) { Ok(v) => Ok(v), Err(e) => Err(source.ReadAudio(e)) }
   };

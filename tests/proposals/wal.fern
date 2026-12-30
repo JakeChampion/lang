@@ -62,7 +62,7 @@ function append_record(log: u8[], payload: u8[]): u8[] {
   return out;
 }
 
-struct Replay { records: u8[][], torn: boolean, consumed: i32 }
+struct Replay { records: u8[][], torn: bool, consumed: i32 }
 
 function replay(log: u8[]): Replay {
   let recs: u8[][] = [];
@@ -95,7 +95,7 @@ function bytes_of(s: string): u8[] {
   return out;
 }
 
-function bytes_eq(a: u8[], b: u8[]): boolean {
+function bytes_eq(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

@@ -41,11 +41,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 pub function ipv4(a: i32, b: i32, c: i32, d: i32): IpAddr>>
 
-<<6 function __all_zero(b: u8[], from: i32, to: i32): boolean>>
+<<6 function __all_zero(b: u8[], from: i32, to: i32): bool>>
 
-<<7 pub function (a: IpAddr) is_unspecified(): boolean>>
+<<7 pub function (a: IpAddr) is_unspecified(): bool>>
 
-<<8 function __nat64_bits(bits: i32): boolean>>
+<<8 function __nat64_bits(bits: i32): bool>>
 
 <<9 pub function (a: IpAddr) packed_v4(): Option[i32]>>
 
@@ -61,9 +61,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<15 function __prefix_bits(s: string, width: i32): i32>>
 
-<<16 pub function (p: Prefix) contains(ip: IpAddr): boolean>>
+<<16 pub function (p: Prefix) contains(ip: IpAddr): bool>>
 
-<<17 function __in_family(ip: IpAddr, v4: boolean): u8[]>>
+<<17 function __in_family(ip: IpAddr, v4: bool): u8[]>>
 
 <<18 pub function (p: Prefix) to_string(): string>>
 
@@ -101,9 +101,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<35 pub enum Shutdown>>
 
-<<36 pub function set_nodelay(sock: Socket, on: boolean): Result[void, NetError]>>
+<<36 pub function set_nodelay(sock: Socket, on: bool): Result[void, NetError]>>
 
-<<37 function __socket_ctl(sock: Socket, op: i32, on: boolean): Result[void, NetError]>>
+<<37 function __socket_ctl(sock: Socket, op: i32, on: bool): Result[void, NetError]>>
 
 <<38 pub function udp_socket(addr: SocketAddr): Result[Socket, NetError]>>
 
@@ -115,7 +115,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<42 pub function listen_unix(path: string, backlog: i32): Result[Socket, NetError]>>
 
-<<43 function __name_of(sock: Socket, peer: boolean): Result[SocketAddr, NetError]>>
+<<43 function __name_of(sock: Socket, peer: bool): Result[SocketAddr, NetError]>>
 
 <<44 pub function local_port(sock: Socket): Result[i32, NetError]>>
 
@@ -239,7 +239,7 @@ pub function (a: IpAddr) bytes(): u8[] {
   }
 }
 
-pub function (a: IpAddr) is_v4(): boolean {
+pub function (a: IpAddr) is_v4(): bool {
   match (a) {
     V4(b) => {
       return true;
@@ -250,16 +250,16 @@ pub function (a: IpAddr) is_v4(): boolean {
   }
 }
 
-pub function (a: IpAddr) is_v6(): boolean {
+pub function (a: IpAddr) is_v6(): bool {
   return !a.is_v4();
 }
 ```
 
-### `6 function __all_zero(b: u8[], from: i32, to: i32): boolean`
+### `6 function __all_zero(b: u8[], from: i32, to: i32): bool`
 
 ```fern
-<<6 function __all_zero(b: u8[], from: i32, to: i32): boolean>>=
-function __all_zero(b: u8[], from: i32, to: i32): boolean {
+<<6 function __all_zero(b: u8[], from: i32, to: i32): bool>>=
+function __all_zero(b: u8[], from: i32, to: i32): bool {
   let i = from;
   while (i < to) {
     if (b[i] != 0) {
@@ -271,16 +271,16 @@ function __all_zero(b: u8[], from: i32, to: i32): boolean {
 }
 ```
 
-### `7 pub function (a: IpAddr) is_unspecified(): boolean`
+### `7 pub function (a: IpAddr) is_unspecified(): bool`
 
 ```fern
-<<7 pub function (a: IpAddr) is_unspecified(): boolean>>=
-pub function (a: IpAddr) is_unspecified(): boolean {
+<<7 pub function (a: IpAddr) is_unspecified(): bool>>=
+pub function (a: IpAddr) is_unspecified(): bool {
   let b = a.bytes();
   return __all_zero(b, 0, b.len());
 }
 
-pub function (a: IpAddr) is_loopback(): boolean {
+pub function (a: IpAddr) is_loopback(): bool {
   match (a) {
     V4(b) => {
       return b[0] == 127;
@@ -291,7 +291,7 @@ pub function (a: IpAddr) is_loopback(): boolean {
   }
 }
 
-pub function (a: IpAddr) is_private(): boolean {
+pub function (a: IpAddr) is_private(): bool {
   match (a) {
     V4(b) => {
       if (b[0] == 10) {
@@ -308,7 +308,7 @@ pub function (a: IpAddr) is_private(): boolean {
   }
 }
 
-pub function (a: IpAddr) is_link_local(): boolean {
+pub function (a: IpAddr) is_link_local(): bool {
   match (a) {
     V4(b) => {
       return b[0] == 169 && b[1] == 254;
@@ -319,7 +319,7 @@ pub function (a: IpAddr) is_link_local(): boolean {
   }
 }
 
-pub function (a: IpAddr) is_multicast(): boolean {
+pub function (a: IpAddr) is_multicast(): bool {
   match (a) {
     V4(b) => {
       return (b[0] & 240) == 224;
@@ -330,7 +330,7 @@ pub function (a: IpAddr) is_multicast(): boolean {
   }
 }
 
-pub function (a: IpAddr) is_v4_mapped(): boolean {
+pub function (a: IpAddr) is_v4_mapped(): bool {
   match (a) {
     V4(b) => {
       return false;
@@ -349,7 +349,7 @@ pub function (a: IpAddr) to_canonical(): IpAddr {
   return ipv4(b[12] as i32, b[13] as i32, b[14] as i32, b[15] as i32);
 }
 
-pub function (a: IpAddr) is_global(): boolean {
+pub function (a: IpAddr) is_global(): bool {
   match (a) {
     V4(b) => {
       return !__v4_special(b);
@@ -385,11 +385,11 @@ pub function (a: IpAddr) embedded_v4(bits: i32): Option[IpAddr] {
 }
 ```
 
-### `8 function __nat64_bits(bits: i32): boolean`
+### `8 function __nat64_bits(bits: i32): bool`
 
 ```fern
-<<8 function __nat64_bits(bits: i32): boolean>>=
-function __nat64_bits(bits: i32): boolean {
+<<8 function __nat64_bits(bits: i32): bool>>=
+function __nat64_bits(bits: i32): bool {
   return bits == 96 || bits == 64 || bits == 56 || bits == 48 || bits == 40 || bits == 32;
 }
 
@@ -405,11 +405,11 @@ function __nat64_bytes(b: u8[], bits: i32): u8[] {
   return out;
 }
 
-function __local_nat64(b: u8[]): boolean {
+function __local_nat64(b: u8[]): bool {
   return b[0] == 0 && b[1] == 100 && b[2] == 255 && b[3] == 155 && b[4] == 0 && b[5] == 1;
 }
 
-function __local_nat64_global(b: u8[]): boolean {
+function __local_nat64_global(b: u8[]): bool {
   let lengths: i32[] = [48, 56, 64, 96];
   let i = 0;
   while (i < lengths.len()) {
@@ -421,7 +421,7 @@ function __local_nat64_global(b: u8[]): boolean {
   return true;
 }
 
-function __nat64_laid_out(b: u8[], bits: i32): boolean {
+function __nat64_laid_out(b: u8[], bits: i32): bool {
   let start = bits / 8;
   let end = start + 4;
   if (start <= 8) {
@@ -433,15 +433,15 @@ function __nat64_laid_out(b: u8[], bits: i32): boolean {
   return __all_zero(b, end, 16) && !__all_zero(__nat64_bytes(b, bits), 0, 4);
 }
 
-function __v4_special(b: u8[]): boolean {
+function __v4_special(b: u8[]): bool {
   return __v4_special_octets(b[0] as i32, b[1] as i32, b[2] as i32);
 }
 
-function __v4_special_octets(a: i32, b: i32, c: i32): boolean {
+function __v4_special_octets(a: i32, b: i32, c: i32): bool {
   return __v4_low_blocks(a, b) || __v4_doc_blocks(a, b, c) || (a & 240) >= 224;
 }
 
-function __v4_low_blocks(a: i32, b: i32): boolean {
+function __v4_low_blocks(a: i32, b: i32): bool {
   if (a == 0 || a == 10 || a == 127) {
     return true;
   }
@@ -454,7 +454,7 @@ function __v4_low_blocks(a: i32, b: i32): boolean {
   return a == 172 && (b & 240) == 16;
 }
 
-function __v4_doc_blocks(a: i32, b: i32, c: i32): boolean {
+function __v4_doc_blocks(a: i32, b: i32, c: i32): bool {
   if (a == 192) {
     return b == 168 || b == 0 && (c == 0 || c == 2);
   }
@@ -464,7 +464,7 @@ function __v4_doc_blocks(a: i32, b: i32, c: i32): boolean {
   return a == 203 && b == 0 && c == 113;
 }
 
-function __v6_special(b: u8[]): boolean {
+function __v6_special(b: u8[]): bool {
   if (__all_zero(b, 0, 15)) {
     return b[15] == 0 || b[15] == 1;
   }
@@ -508,7 +508,7 @@ pub function (a: IpAddr) packed_v4(): Option[i32] {
   }
 }
 
-pub function (a: IpAddr) eq(other: IpAddr): boolean {
+pub function (a: IpAddr) eq(other: IpAddr): bool {
   if (a.is_v4() != other.is_v4()) {
     return false;
   }
@@ -630,7 +630,7 @@ pub function (s: SocketAddr) to_string(): string {
   return "[" + s.ip.to_string() + "]:" + s.port.to_string();
 }
 
-pub function (s: SocketAddr) eq(other: SocketAddr): boolean {
+pub function (s: SocketAddr) eq(other: SocketAddr): bool {
   return s.port == other.port && s.ip.eq(other.ip);
 }
 ```
@@ -713,7 +713,7 @@ function __prefix_bits(s: string, width: i32): i32 {
   return n;
 }
 
-function __host_bits_clear(b: u8[], bits: i32): boolean {
+function __host_bits_clear(b: u8[], bits: i32): bool {
   let i = 0;
   while (i < b.len()) {
     let keep = bits - i * 8;
@@ -733,11 +733,11 @@ function __low_mask(keep: i32): i32 {
 }
 ```
 
-### `16 pub function (p: Prefix) contains(ip: IpAddr): boolean`
+### `16 pub function (p: Prefix) contains(ip: IpAddr): bool`
 
 ```fern
-<<16 pub function (p: Prefix) contains(ip: IpAddr): boolean>>=
-pub function (p: Prefix) contains(ip: IpAddr): boolean {
+<<16 pub function (p: Prefix) contains(ip: IpAddr): bool>>=
+pub function (p: Prefix) contains(ip: IpAddr): bool {
   let a = p.ip.bytes();
   let b = __in_family(ip, a.len() == 4);
   if (a.len() != b.len()) {
@@ -756,11 +756,11 @@ pub function (p: Prefix) contains(ip: IpAddr): boolean {
 }
 ```
 
-### `17 function __in_family(ip: IpAddr, v4: boolean): u8[]`
+### `17 function __in_family(ip: IpAddr, v4: bool): u8[]`
 
 ```fern
-<<17 function __in_family(ip: IpAddr, v4: boolean): u8[]>>=
-function __in_family(ip: IpAddr, v4: boolean): u8[] {
+<<17 function __in_family(ip: IpAddr, v4: bool): u8[]>>=
+function __in_family(ip: IpAddr, v4: bool): u8[] {
   if (v4) {
     return ip.to_canonical().bytes();
   }
@@ -804,7 +804,7 @@ function __pieces(s: string, sep: i32): string[] {
   return out.append(slice_unchecked(s, start, s.len()) + "");
 }
 
-function __has_byte(s: string, b: i32): boolean {
+function __has_byte(s: string, b: i32): bool {
   let i = 0;
   while (i < s.len()) {
     if (s[i] as i32 == b) {
@@ -877,12 +877,12 @@ function __ipv4(s: string): Option[IpAddr] {
 }
 
 // Test a literal without constructing an IpAddr and its byte array.
-pub function is_global_ipv4(s: string): boolean {
+pub function is_global_ipv4(s: string): bool {
   let bits = __ipv4_bits(s);
   return bits >= 0i64 && !__v4_special_octets((bits >> 24) as i32, (bits >> 16 & 255i64) as i32, (bits >> 8 & 255i64) as i32);
 }
 
-pub function is_ipv4(s: string): boolean {
+pub function is_ipv4(s: string): bool {
   let at = 0;
   let n = 0;
   while (n < 4) {
@@ -932,7 +932,7 @@ function __v6_group(s: string): i32 {
   return v;
 }
 
-function __v6_side(s: string, v4_tail: boolean): Option[i32[]] {
+function __v6_side(s: string, v4_tail: bool): Option[i32[]] {
   let groups: i32[] = [];
   if (s.len() == 0) {
     return Some(groups);
@@ -1417,7 +1417,7 @@ pub function (e: NetError) to_string(): string {
   return e.message();
 }
 
-pub function (e: NetError) eq(other: NetError): boolean {
+pub function (e: NetError) eq(other: NetError): bool {
   let i = __net_error_index(e);
   if (i != __net_error_index(other)) {
     return false;
@@ -1425,7 +1425,7 @@ pub function (e: NetError) eq(other: NetError): boolean {
   return i >= 0 || e.errno() == other.errno();
 }
 
-pub function (e: NetError) ipv6_unavailable(): boolean {
+pub function (e: NetError) ipv6_unavailable(): bool {
   return e.eq(AddrNotAvailable) || e.errno() == errno.EAFNOSUPPORT;
 }
 ```
@@ -1436,7 +1436,7 @@ pub function (e: NetError) ipv6_unavailable(): boolean {
 <<31 pub struct ListenOptions>>=
 pub struct ListenOptions {
   backlog: i32,
-  reuse_port: boolean,
+  reuse_port: bool,
 }
 ```
 
@@ -1587,24 +1587,24 @@ pub enum Shutdown {
 }
 ```
 
-### `36 pub function set_nodelay(sock: Socket, on: boolean): Result[void, NetError]`
+### `36 pub function set_nodelay(sock: Socket, on: bool): Result[void, NetError]`
 
 ```fern
-<<36 pub function set_nodelay(sock: Socket, on: boolean): Result[void, NetError]>>=
-pub function set_nodelay(sock: Socket, on: boolean): Result[void, NetError] {
+<<36 pub function set_nodelay(sock: Socket, on: bool): Result[void, NetError]>>=
+pub function set_nodelay(sock: Socket, on: bool): Result[void, NetError] {
   return __socket_ctl(sock, 1, on);
 }
 
-pub function set_keepalive(sock: Socket, on: boolean): Result[void, NetError] {
+pub function set_keepalive(sock: Socket, on: bool): Result[void, NetError] {
   return __socket_ctl(sock, 2, on);
 }
 
-pub function set_nonblocking(sock: Socket, on: boolean): Result[void, NetError] {
+pub function set_nonblocking(sock: Socket, on: bool): Result[void, NetError] {
   return __socket_ctl(sock, 3, on);
 }
 
 // Lets a UDP socket send to a broadcast address, such as 255.255.255.255.
-pub function set_broadcast(sock: Socket, on: boolean): Result[void, NetError] {
+pub function set_broadcast(sock: Socket, on: bool): Result[void, NetError] {
   return __socket_ctl(sock, 9, on);
 }
 
@@ -1612,13 +1612,13 @@ pub function set_broadcast(sock: Socket, on: boolean): Result[void, NetError] {
 // Inbox as one message that reports the size of its segments (Linux's
 // UDP_GRO). Other hosts refuse it, and an Inbox then brings each datagram
 // on its own.
-pub function set_udp_gro(sock: Socket, on: boolean): Result[void, NetError] {
+pub function set_udp_gro(sock: Socket, on: bool): Result[void, NetError] {
   return __socket_ctl(sock, 10, on);
 }
 
 // Asks for the TOS byte of each datagram an Inbox receives, whose low two
 // bits are the ECN mark (Linux's IP_RECVTOS and IPV6_RECVTCLASS).
-pub function set_recv_tos(sock: Socket, on: boolean): Result[void, NetError] {
+pub function set_recv_tos(sock: Socket, on: bool): Result[void, NetError] {
   return __either_family(sock, 11, 12, __flag(on));
 }
 
@@ -1644,7 +1644,7 @@ pub function set_multicast_ttl(sock: Socket, hops: i32): Result[void, NetError] 
 
 // Controls whether the multicast datagrams the socket sends also reach the
 // members of the group on this host. The default is on.
-pub function set_multicast_loop(sock: Socket, on: boolean): Result[void, NetError] {
+pub function set_multicast_loop(sock: Socket, on: bool): Result[void, NetError] {
   return __either_family(sock, 15, 16, __flag(on));
 }
 
@@ -1665,7 +1665,7 @@ function __either_family(sock: Socket, v4: i32, v6: i32, arg: i32): Result[void,
   return Ok(());
 }
 
-function __flag(on: boolean): i32 {
+function __flag(on: bool): i32 {
   if (on) {
     return 1;
   }
@@ -1701,11 +1701,11 @@ pub function shutdown(sock: Socket, how: Shutdown): Result[void, NetError] {
 }
 ```
 
-### `37 function __socket_ctl(sock: Socket, op: i32, on: boolean): Result[void, NetError]`
+### `37 function __socket_ctl(sock: Socket, op: i32, on: bool): Result[void, NetError]`
 
 ```fern
-<<37 function __socket_ctl(sock: Socket, op: i32, on: boolean): Result[void, NetError]>>=
-function __socket_ctl(sock: Socket, op: i32, on: boolean): Result[void, NetError] {
+<<37 function __socket_ctl(sock: Socket, op: i32, on: bool): Result[void, NetError]>>=
+function __socket_ctl(sock: Socket, op: i32, on: bool): Result[void, NetError] {
   return __socket_result(tcp_socket_ctl(sock, op, __flag(on)));
 }
 
@@ -1736,7 +1736,7 @@ pub function udp_socket(addr: SocketAddr): Result[Socket, NetError] {
 // is true, so other sockets with the option can bind the same port. A
 // multicast datagram reaches each of them. The IPv6 wildcard address also
 // takes IPv4 datagrams.
-pub function udp_socket_with(addr: SocketAddr, reuse_port: boolean): Result[Socket, NetError] {
+pub function udp_socket_with(addr: SocketAddr, reuse_port: bool): Result[Socket, NetError] {
   return __socket_open(udp_bind_with(addr.ip.bytes(), addr.port, reuse_port));
 }
 
@@ -2094,11 +2094,11 @@ pub function peer_addr(sock: Socket): Result[SocketAddr, NetError] {
 }
 ```
 
-### `43 function __name_of(sock: Socket, peer: boolean): Result[SocketAddr, NetError]`
+### `43 function __name_of(sock: Socket, peer: bool): Result[SocketAddr, NetError]`
 
 ```fern
-<<43 function __name_of(sock: Socket, peer: boolean): Result[SocketAddr, NetError]>>=
-function __name_of(sock: Socket, peer: boolean): Result[SocketAddr, NetError] {
+<<43 function __name_of(sock: Socket, peer: bool): Result[SocketAddr, NetError]>>=
+function __name_of(sock: Socket, peer: bool): Result[SocketAddr, NetError] {
   let rec = __alloc_u8(SENDER_BYTES);
   let r = tcp_addr_into(sock, peer, rec);
   if (r < 0) {

@@ -83,7 +83,7 @@ function period(g: mem.Gb, n: i32): i32 {
 }
 
 // The channel `n` has a converter that is on.
-function dac(g: mem.Gb, n: i32): boolean {
+function dac(g: mem.Gb, n: i32): bool {
   if (n == 2) {
     return (mem.io(g, 0x1A) & 0x80) != 0;
   }

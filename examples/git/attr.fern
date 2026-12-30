@@ -19,7 +19,7 @@ pub const UNSPECIFIED: string = "\x01unspecified";
 // One line of a file of attributes: the pattern and its parts as
 // `parse_path_pattern` of git gives them, the directory of the file, and
 // the attributes with their values. A macro line has no pattern.
-struct Line { macro: string, pattern: string, prefix: i32, nodir: boolean, dir_only: boolean, ends_with: boolean, base: string, names: string[], values: string[] }
+struct Line { macro: string, pattern: string, prefix: i32, nodir: bool, dir_only: bool, ends_with: bool, base: string, names: string[], values: string[] }
 
 // The files of attributes of a worktree, from the lowest priority to the
 // highest: the global file and the file at the top of the worktree; the
@@ -27,11 +27,11 @@ struct Line { macro: string, pattern: string, prefix: i32, nodir: boolean, dir_o
 // highest priority.
 pub struct Attrs { top: string, global: Line[], root: Line[], info: Line[], macros: Map[string, Line] }
 
-function is_blank(b: u8): boolean {
+function is_blank(b: u8): bool {
   return b == b' ' || b == b'\t' || b == b'\r' || b == b'\n';
 }
 
-function is_special(b: u8): boolean {
+function is_special(b: u8): bool {
   return b == b'*' || b == b'?' || b == b'[' || b == b'\\';
 }
 
@@ -81,7 +81,7 @@ function pattern_name(raw: string, start: i32, end: i32): (string, i32) {
 
 // The lines of the attributes of `text`, in the directory `base` ("" for
 // the top). `macros` allows the lines `[attr]NAME`.
-function parse(text: string, base: string, macros: boolean): Line[] {
+function parse(text: string, base: string, macros: bool): Line[] {
   let out: Line[] = [];
   let first = true;
   for raw in text.split("\n") {
@@ -148,13 +148,13 @@ function parse(text: string, base: string, macros: boolean): Line[] {
     while (prefix < p.len() && !is_special(p[prefix])) {
       prefix += 1;
     }
-    let ends_with = p.starts_with("*") && objects.part(p, 1, p.len()).bytes().all((b: u8): boolean => !is_special(b));
+    let ends_with = p.starts_with("*") && objects.part(p, 1, p.len()).bytes().all((b: u8): bool => !is_special(b));
     out = out.append(Line { macro: "", pattern: p, prefix: prefix, nodir: !p.contains("/"), dir_only: dir_only, ends_with: ends_with, base: base, names: names, values: values });
   }
   return out;
 }
 
-function read_lines(path: string, base: string, macros: boolean): Line[] {
+function read_lines(path: string, base: string, macros: bool): Line[] {
   return match (read_file_bytes(path)) {
     Ok(bytes) => parse(unsafe { string_from_bytes_unchecked(bytes) }, base, macros),
     Err(_) => [],
@@ -195,7 +195,7 @@ function assemble(top: string, global: Line[], root: Line[], info: Line[]): Attr
 
 // True when the line `l` matches `path`, a path of a file from the top:
 // `path_matches` of git.
-function matches(l: Line, path: string): boolean {
+function matches(l: Line, path: string): bool {
   if (l.macro.len() > 0 || l.dir_only) {
     return false;
   }
@@ -235,7 +235,7 @@ function matches(l: Line, path: string): boolean {
 }
 
 // Git wildmatch without WM_PATHNAME, where a star also matches slashes.
-pub function wildmatch_string(pattern: string, name: string): boolean {
+pub function wildmatch_string(pattern: string, name: string): bool {
   return wildmatch(pattern.bytes(), 0, name.bytes(), 0, false) == MATCH;
 }
 
@@ -252,7 +252,7 @@ function at_or_nul(b: u8[], i: i32): u8 {
   return if (i < b.len()) { b[i] } else { 0 as u8 };
 }
 
-function class_matches(name: string, c: u8): (boolean, boolean) {
+function class_matches(name: string, c: u8): (bool, bool) {
   let alpha = c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z';
   let digit = c >= b'0' && c <= b'9';
   return match (name) {
@@ -274,7 +274,7 @@ function class_matches(name: string, c: u8): (boolean, boolean) {
 
 // The match of the pattern `p` from `pi` with the text `t` from `ti`:
 // `dowild` of git, where `pathname` is WM_PATHNAME.
-function wildmatch(p: u8[], pi_in: i32, t: u8[], ti_in: i32, pathname: boolean): i32 {
+function wildmatch(p: u8[], pi_in: i32, t: u8[], ti_in: i32, pathname: bool): i32 {
   let pi = pi_in;
   let ti = ti_in;
   while (pi < p.len()) {
@@ -310,7 +310,7 @@ function wildmatch(p: u8[], pi_in: i32, t: u8[], ti_in: i32, pathname: boolean):
 }
 
 // The part of `wildmatch` for a `*` at `pi`.
-function star(p: u8[], pi_in: i32, t: u8[], ti_in: i32, pathname: boolean): i32 {
+function star(p: u8[], pi_in: i32, t: u8[], ti_in: i32, pathname: bool): i32 {
   let pi = pi_in + 1;
   let ti = ti_in;
   let match_slash = !pathname;
@@ -374,7 +374,7 @@ function star(p: u8[], pi_in: i32, t: u8[], ti_in: i32, pathname: boolean): i32 
 
 // The match of the class `[...]` at `pi` with the byte `tc`, and the place
 // of its `]`.
-function bracket(p: u8[], pi_in: i32, tc: u8, pathname: boolean): (i32, i32) {
+function bracket(p: u8[], pi_in: i32, tc: u8, pathname: bool): (i32, i32) {
   let pi = pi_in + 1;
   let pc = at_or_nul(p, pi);
   let negated = pc == b'!' || pc == b'^';

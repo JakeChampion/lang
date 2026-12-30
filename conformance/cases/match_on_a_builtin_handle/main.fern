@@ -23,7 +23,7 @@ function writer_name(w: Writer): string {
   }
 }
 
-function socket_is_open(s: Socket): boolean {
+function socket_is_open(s: Socket): bool {
   return match (s) {
     Socket { fd } when fd < 0 => false,
     Socket { .. } => true,

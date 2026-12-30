@@ -54,7 +54,7 @@ pub struct Device {
   mono_ms: () => i64,
   wall_ms: () => i64,
   utc_offset_ms: (i64) => i32,
-  is_24h: () => boolean,
+  is_24h: () => bool,
   country: () => string,
   read: (string) => string,
   write: (string, string) => void,
@@ -62,21 +62,21 @@ pub struct Device {
   wallpaper: (i32) => worker.Worker[draw.Image],
   apps: () => paper.Entry[],
   app_keys: () => string[],
-  launch: (string, i32, i32, i32, i32) => boolean,
-  open: (string, string) => boolean,
-  translucent: (boolean) => void,
-  rotate: (boolean) => void,
+  launch: (string, i32, i32, i32, i32) => bool,
+  open: (string, string) => bool,
+  translucent: (bool) => void,
+  rotate: (bool) => void,
   notifications: () => void,
   show_field: (string, i32) => void,
   set_field: (string) => void,
   hide_field: () => void,
   access: (android.AccessItem[]) => void,
   bars: () => void,
-  has_location: () => boolean,
+  has_location: () => bool,
   ask_location: () => void,
   location: () => Option[(f64, f64)],
   fetch: (string) => worker.Worker[string],
-  listener_on: () => boolean,
+  listener_on: () => bool,
   default_allowed: () => string[],
   open_held: (string, string) => void,
   request_frame: () => void,
@@ -89,14 +89,14 @@ pub struct Device {
 
 // A touch from its down event to its up event. `samples` are the last
 // positions of the finger, for its speed.
-struct Press { active: boolean, x0: f32, y0: f32, x: f32, y: f32, at: i64, moved: boolean, fired: boolean, group: string, scroll0: i32, samples: motion.Sample[] }
+struct Press { active: bool, x0: f32, y0: f32, x: f32, y: f32, at: i64, moved: bool, fired: bool, group: string, scroll0: i32, samples: motion.Sample[] }
 
 // A list that keeps scrolling after a flick.
 struct Fling { group: string, f: motion.Fling }
 
 // The app list sliding in or out: it starts at the first frame after it is
 // asked for, when `t0` is 0.
-struct Slide { active: boolean, opening: boolean, t0: i64 }
+struct Slide { active: bool, opening: bool, t0: i64 }
 
 pub struct App {
   dev: Device,
@@ -117,14 +117,14 @@ pub struct App {
   // whether the overlay shows them: the property debug.fern.frames is 1.
   frames: trace.Frames,
   drawn_ns: i64,
-  overlay: boolean,
+  overlay: bool,
   settings: paper.Settings,
   installed: paper.Entry[],
   apps: paper.Entry[],
   held: paper.Held[],
   layer: i32,
   query: string,
-  typing: boolean,
+  typing: bool,
   list_scroll: i32,
   fav_scroll: i32,
   sheet: Option[ui.Sheet],
@@ -142,11 +142,11 @@ pub struct App {
   wall_for: i32,
   note: string,
   note_until: i64,
-  shown: boolean,
+  shown: bool,
   minute: i64,
   nodes: scene.Node[],
-  dirty: boolean,
-  bars_set: boolean,
+  dirty: bool,
+  bars_set: bool,
 }
 
 function no_press(): Press {
@@ -211,7 +211,7 @@ function show_note(own s: App, text: string): App {
 
 // Loads the apps again when the keys of the apps changed. Loading the
 // labels is the slow part, so the keys come first.
-function reload_apps(own s: App, force: boolean): App {
+function reload_apps(own s: App, force: bool): App {
   if (!force && s.installed.len() > 0 && same_keys(s.installed, s.dev.app_keys())) {
     return s;
   }
@@ -219,7 +219,7 @@ function reload_apps(own s: App, force: boolean): App {
   return App { ...s, installed: installed, apps: paper.named(installed, s.settings), dirty: true };
 }
 
-function same_keys(apps: paper.Entry[], keys: string[]): boolean {
+function same_keys(apps: paper.Entry[], keys: string[]): bool {
   if (apps.len() != keys.len()) {
     return false;
   }
@@ -354,7 +354,7 @@ function sheet_of(title: string, rows: ui.Row[], buttons: ui.Row[]): ui.Sheet {
   return ui.Sheet { title: title, rows: rows, buttons: buttons, field: false, text: "", hint: "", scroll: 0 };
 }
 
-function app_menu(own s: App, key: string, on_home: boolean): App {
+function app_menu(own s: App, key: string, on_home: bool): App {
   let Some(a) = paper.find(s.apps, key) else {
     return s;
   };
@@ -392,7 +392,7 @@ function app_menu(own s: App, key: string, on_home: boolean): App {
   return show_sheet(s, "app", key, sheet_of(a.label, rows, []));
 }
 
-function on_off(on: boolean): string {
+function on_off(on: bool): string {
   if (on) {
     return "on";
   }
@@ -441,7 +441,7 @@ function app_list_sheet(own s: App, kind: string, title: string, keys: string[],
 
 // A list of every app (or each package once, with `packages`) with a check
 // box, `chosen` checked, and Done and Cancel.
-function pick_sheet(own s: App, kind: string, title: string, chosen: string[], packages: boolean): App {
+function pick_sheet(own s: App, kind: string, title: string, chosen: string[], packages: bool): App {
   let rows: ui.Row[] = [];
   let keys: string[] = [];
   for a in s.apps {
@@ -1121,7 +1121,7 @@ function drop_last(q: string): string {
 }
 
 // The app list takes no typing while it slides out.
-function takes_text(s: App): boolean {
+function takes_text(s: App): bool {
   return s.typing && !(s.slide.active && !s.slide.opening);
 }
 
@@ -1195,7 +1195,7 @@ function weather_tap(own s: App): App {
   return refresh_weather(show_note(s, "Updating the weather"), true);
 }
 
-function job_running(s: App): boolean {
+function job_running(s: App): bool {
   match (s.job) {
     Some(_) => {
       return true;
@@ -1206,7 +1206,7 @@ function job_running(s: App): boolean {
   }
 }
 
-function refresh_weather(own s: App, force: boolean): App {
+function refresh_weather(own s: App, force: bool): App {
   if (!s.settings.weather || job_running(s) || !s.dev.has_location()) {
     return s;
   }
@@ -1397,7 +1397,7 @@ function timers(own s: App, now: i64): App {
 }
 
 // Something moves on the screen, so each frame draws.
-function animating(s: App): boolean {
+function animating(s: App): bool {
   return s.slide.active || s.fling.group.len() > 0 || s.layer == ui.PAUSE;
 }
 

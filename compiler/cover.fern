@@ -129,7 +129,7 @@ function report_stmt(): ast.Stmt {
   return ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: none, line: 0, col: 0, type_args: [], ty: "" }), line: 0, op: "" });
 }
 
-function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: boolean): ast.Stmt[] {
+function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: bool): ast.Stmt[] {
   let out: ast.Stmt[] = [];
   let last = 0;
   for st in stmts {
@@ -149,7 +149,7 @@ function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: boolean): ast.Stmt[] {
   return out;
 }
 
-function transfers(st: ast.Stmt): boolean {
+function transfers(st: ast.Stmt): bool {
   match (st) {
     ast.StmtIf(_) => {
       return true;
@@ -178,14 +178,14 @@ function transfers(st: ast.Stmt): boolean {
   }
 }
 
-function is_exit(st: ast.Stmt, c: Ctx): boolean {
+function is_exit(st: ast.Stmt, c: Ctx): bool {
   if let ast.StmtExpr(x) = st {
     return c.exits.has(x.value);
   }
   return false;
 }
 
-function guarded(cond: ast.Expr, c: Ctx, line: i32, exprs: boolean): ast.Expr {
+function guarded(cond: ast.Expr, c: Ctx, line: i32, exprs: bool): ast.Expr {
   let e = cond;
   if (exprs) {
     e = cover_expr(cond, c);
@@ -201,14 +201,14 @@ function opened(key: string, body: ast.Stmt[]): ast.Stmt[] {
   return out;
 }
 
-function maybe(e: ast.Expr, c: Ctx, exprs: boolean): ast.Expr {
+function maybe(e: ast.Expr, c: Ctx, exprs: bool): ast.Expr {
   if (exprs) {
     return cover_expr(e, c);
   }
   return e;
 }
 
-function cover_stmt(st: ast.Stmt, c: Ctx, exprs: boolean): ast.Stmt {
+function cover_stmt(st: ast.Stmt, c: Ctx, exprs: bool): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
       return ast.StmtVar(ast.StmtVar { ...v, init: maybe(v.init, c, exprs) });

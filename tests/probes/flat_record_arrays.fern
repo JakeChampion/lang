@@ -28,7 +28,7 @@ function columns(n: i32): C {
   return c;
 }
 
-function same(gs: G[], c: C): boolean {
+function same(gs: G[], c: C): bool {
   if (gs.len() != c.ids.len()) {
     return false;
   }

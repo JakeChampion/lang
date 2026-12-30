@@ -12,11 +12,11 @@ pub const MAX_FRAME: i32 = 2048;
 // the bytes that the socket did not take, and `inbox` the bytes of a frame
 // that did not come in full. After a step, `frames` holds the frames that
 // came in full, and `lost` tells that the connection is lost.
-pub struct Stream { sock: Socket, peer: net.IpAddr, connected: boolean, pending: u8[], inbox: u8[], frames: u8[][], lost: boolean }
+pub struct Stream { sock: Socket, peer: net.IpAddr, connected: bool, pending: u8[], inbox: u8[], frames: u8[][], lost: bool }
 
 // The datagram `data` of the LAN transport goes over the stream: a message
 // of the key exchange, a control frame or a proof of identity.
-pub function carries(data: [u8]): boolean {
+pub function carries(data: [u8]): bool {
   if (data.len() < 2) {
     return false;
   }
@@ -36,7 +36,7 @@ pub function frame(data: [u8]): u8[] {
 // The frames that came in full in `inbox`, and the bytes after them. A
 // length of 0 or above MAX_FRAME is not a frame of this stream: then `bad`
 // is true.
-pub function frames(inbox: [u8]): (u8[], u8[][], boolean) {
+pub function frames(inbox: [u8]): (u8[], u8[][], bool) {
   let out: u8[][] = [];
   let at = 0;
   while (inbox.len() - at >= 2) {

@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/component_blocks" as blocks;
 import "std/binary";
 import "std/hex";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

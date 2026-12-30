@@ -24,7 +24,7 @@ pub function prune(f: ssasem.Func): Pruned {
 // For each value, whether only dead values read it. The base of an update is
 // not a read here: the caller gives an update with a dead base another base.
 // The result is empty when no value is a candidate.
-pub function unread(f: ssasem.Func): boolean[] {
+pub function unread(f: ssasem.Func): bool[] {
   return dead_cycles(f, f.graph, ssa.use_counts(f.graph), false);
 }
 
@@ -75,7 +75,7 @@ function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
 // A candidate stays dead while only dead candidates read it. A worklist
 // takes each candidate that something else reads out of the set, and then
 // the candidates that it read.
-function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[], bases: boolean): boolean[] {
+function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[], bases: bool): bool[] {
   let c = candidates(f, g, uses.len());
   let dead = c.dead;
   if (dead.len() == 0) {
@@ -112,7 +112,7 @@ function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[], bases: boolean):
 
 // The droppable instructions that no finalizer keeps, and for each value the
 // position of the candidate that defines it.
-struct Candidates { dead: boolean[], insts: ssa.SInst[], at: i32[] }
+struct Candidates { dead: bool[], insts: ssa.SInst[], at: i32[] }
 
 function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): Candidates {
   let c = Candidates { dead: [], insts: [], at: [] };
@@ -129,7 +129,7 @@ function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): Candidates {
   return c;
 }
 
-function reads_by(insts: ssa.SInst[], n: i32, bases: boolean): i32[] {
+function reads_by(insts: ssa.SInst[], n: i32, bases: bool): i32[] {
   let out = __alloc_i32(n);
   for ins in insts {
     for a in ins.args {
@@ -149,25 +149,25 @@ function counted(own out: i32[], v: i32, step: i32): i32[] {
   return out.with(v, out[v] + step);
 }
 
-function with_dead(own work: i32[], dead: boolean[], v: i32): i32[] {
+function with_dead(own work: i32[], dead: bool[], v: i32): i32[] {
   if (in_range(v, dead.len()) && dead[v]) {
     return work.append(v);
   }
   return work;
 }
 
-function in_range(v: i32, n: i32): boolean {
+function in_range(v: i32, n: i32): bool {
   return v >= 0 && v < n;
 }
 
-function droppable(ins: ssa.SInst): boolean {
+function droppable(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
   return k == ssa.PHI || k == ssa.COPY || k == ssasem.record_new() || k == ssasem.tuple_new() || k == ssasem.variant_new()
     || k == ssasem.checked_present() || k == ssasem.checked_value() || k == ssasem.map_slot_get()
     || k == ssasem.closure_new() && ins.args.len() == 0;
 }
 
-function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): boolean {
+function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): bool {
   if (ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 0) {
     return false;
   }
@@ -179,7 +179,7 @@ function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): boole
 }
 
 // A lane builtin that reads only its operands.
-function pure_lane_call(ins: ssa.SInst): boolean {
+function pure_lane_call(ins: ssa.SInst): bool {
   if (ins.kind_tag != ssasem.call()) {
     return false;
   }

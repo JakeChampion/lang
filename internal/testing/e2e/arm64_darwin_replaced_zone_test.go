@@ -18,7 +18,7 @@ import "./lib/gnu";
 import "./lib/timefmt";
 import "std/tz";
 
-struct Scan { date_text: string, has_date: boolean, file: string, has_file: boolean, reference: string, has_reference: boolean, format: string, has_format: boolean, utc: boolean, debug: boolean }
+struct Scan { date_text: string, has_date: bool, file: string, has_file: bool, reference: string, has_reference: bool, format: string, has_format: bool, utc: bool, debug: bool }
 
 function declare_options(): gnu.Opt[] {
   let opts: gnu.Opt[] = [];

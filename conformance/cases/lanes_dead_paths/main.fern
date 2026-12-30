@@ -3,7 +3,7 @@
 // code of such a path still ends with a value of the type of the result.
 
 @noinline
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -30,7 +30,7 @@ function doubled(v: i32x4): i32x4 {
 }
 
 @noinline
-function checked(v: f64x2, ok: boolean): f64x2 {
+function checked(v: f64x2, ok: bool): f64x2 {
   if (ok) {
     return v + v;
   }

@@ -5,8 +5,8 @@ import "std/string";
 
 pub struct FipClaim {
   fn_name: string,
-  is_fip: boolean,
-  is_fbip: boolean,
+  is_fip: bool,
+  is_fbip: bool,
   allowance: i32,
 }
 
@@ -52,7 +52,7 @@ pub function fresh_alloc_what(o: ir.Op): string {
   return "";
 }
 
-pub function is_paired_alloc(o: ir.Op): boolean {
+pub function is_paired_alloc(o: ir.Op): bool {
   return o.kind_tag == ir.K_CALL_DIRECT && o.str == "__fern_alloc_reuse";
 }
 

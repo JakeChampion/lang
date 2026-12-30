@@ -13,13 +13,13 @@ import "../typeinfo";
 import "./ssaretainedmutations" as mutations;
 import "./ssaretainedselectedrelease" as selected_release;
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-function check(rows: ssaprepare.Emitted[], architecture: string, parent: typeinfo.Type, ok: boolean): void {
+function check(rows: ssaprepare.Emitted[], architecture: string, parent: typeinfo.Type, ok: bool): void {
   let p = bound.release(rows, "__sem_release_Parent", "__sem_drop_Parent", architecture, parent);
   if ((p.error == "" && p.rows.len() == 2) != ok) {
     print("retained release: " + p.error);

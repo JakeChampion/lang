@@ -52,11 +52,11 @@ const SLOP: i32 = 5;
 
 // A pattern of `--author`, `--committer` or `--grep`: a regular
 // expression, or a fixed string with `-F`.
-pub struct Pattern { re: bre.Bre, fixed: string, is_fixed: boolean, icase: boolean }
+pub struct Pattern { re: bre.Bre, fixed: string, is_fixed: bool, icase: bool }
 
 // `mailmap` gives the names and emails that `--author` and `--committer`
 // match.
-pub struct Grep { authors: Pattern[], committers: Pattern[], body: Pattern[], all_match: boolean, invert: boolean, mailmap: mailmap.Mailmap }
+pub struct Grep { authors: Pattern[], committers: Pattern[], body: Pattern[], all_match: bool, invert: bool, mailmap: mailmap.Mailmap }
 
 pub function no_grep(): Grep {
   return Grep { authors: [], committers: [], body: [], all_match: false, invert: false, mailmap: mailmap.empty() };
@@ -78,7 +78,7 @@ pub const BY_AUTHOR: i32 = 2;
 // `A...B`. `ancestry` is `--ancestry-path`, with the commits that it names
 // in `ancestry_of`. With `by_decoration`, the commits of `decorated` are
 // the ones that change.
-pub struct Opts { line: boolean, line_renames: linelog.Renames, reflog_walk: boolean, max_age: i64, min_age: i64, first_parent: boolean, topo: boolean, order: i32, items: string[], bloom: i64[][], rewrite: boolean, min_parents: i32, max_parents: i32, grep: Grep, full_history: boolean, simplify_merges: boolean, left_only: boolean, right_only: boolean, cherry_pick: boolean, cherry_mark: boolean, ancestry: boolean, ancestry_of: string[], boundary: boolean, by_decoration: boolean, decorated: Map[string, boolean] }
+pub struct Opts { line: bool, line_renames: linelog.Renames, reflog_walk: bool, max_age: i64, min_age: i64, first_parent: bool, topo: bool, order: i32, items: string[], bloom: i64[][], rewrite: bool, min_parents: i32, max_parents: i32, grep: Grep, full_history: bool, simplify_merges: bool, left_only: bool, right_only: bool, cherry_pick: bool, cherry_mark: bool, ancestry: bool, ancestry_of: string[], boundary: bool, by_decoration: bool, decorated: Map[string, bool] }
 
 pub function options(): Opts {
   return Opts { line: false, line_renames: linelog.Renames { on: false, find: treediff.detect_default() }, reflog_walk: false, max_age: -1, min_age: -1, first_parent: false, topo: false, order: BY_GRAPH, items: [], bloom: [], rewrite: false, min_parents: 0, max_parents: -1, grep: no_grep(), full_history: false, simplify_merges: false, left_only: false, right_only: false, cherry_pick: false, cherry_mark: false, ancestry: false, ancestry_of: [], boundary: false, by_decoration: false, decorated: Map { } };
@@ -86,12 +86,12 @@ pub function options(): Opts {
 
 // True when the walk drops the commits that change nothing it looks at:
 // `prune` of git.
-function prunes(o: Opts): boolean {
+function prunes(o: Opts): bool {
   return o.items.len() > 0 || o.by_decoration;
 }
 
 // True when the walk must find each commit before it shows one.
-pub function must_limit(o: Opts): boolean {
+pub function must_limit(o: Opts): bool {
   return o.left_only || o.right_only || o.cherry_pick || o.cherry_mark || o.ancestry || o.by_decoration || o.simplify_merges || o.line && o.rewrite;
 }
 
@@ -106,7 +106,7 @@ struct Item { hash: string, time: i64 }
 // parent. `lines` holds the ranges of `-L` of each commit that has them.
 // `names` holds the name of each commit of `pending` as the command line
 // gives it, or "".
-pub struct Walk { patch_opts: patch.Opts, g: walk.Graph, flags: Map[string, i32], parents: Map[string, string[]], list: Item[], head: i32, pending: string[], names: string[], opts: Opts, limited: boolean, failed: string, topo: Topo[], treesame: Map[string, boolean[]], lines: Map[string, linelog.Entry[]] }
+pub struct Walk { patch_opts: patch.Opts, g: walk.Graph, flags: Map[string, i32], parents: Map[string, string[]], list: Item[], head: i32, pending: string[], names: string[], opts: Opts, limited: bool, failed: string, topo: Topo[], treesame: Map[string, bool[]], lines: Map[string, linelog.Entry[]] }
 
 pub function walk_of(g: walk.Graph, o: Opts): Walk {
   return Walk { patch_opts: patch.defaults(), g: g, flags: Map { }, parents: Map { }, list: [], head: 0, pending: [], names: [], opts: o, limited: false, failed: "", topo: [], treesame: Map { }, lines: Map { } };
@@ -134,7 +134,7 @@ pub function parents(w: Walk, h: string): (Walk, string[]) {
   return (now, n.parents);
 }
 
-function relevant(w: Walk, h: string): boolean {
+function relevant(w: Walk, h: string): bool {
   return (flag(w, h) & (UNINTERESTING | BOTTOM)) != UNINTERESTING;
 }
 
@@ -256,7 +256,7 @@ function process_parents(w_in: Walk, c: string): Walk {
 }
 
 // True if the trees of `a` and `b` differ in the pathspec.
-function differ(w: Walk, a: string, b: string): (Walk, boolean) {
+function differ(w: Walk, a: string, b: string): (Walk, bool) {
   let (s, d) = treediff.differ(w.g.store, a, b, w.opts.items);
   return (Walk { ...w, g: walk.Graph { ...w.g, store: s } }, d);
 }
@@ -265,7 +265,7 @@ function differ(w: Walk, a: string, b: string): (Walk, boolean) {
 // `rev_compare_tree` of git. With `--simplify-by-decoration`, a decorated
 // commit differs, and with no pathspec another commit does not. The Bloom
 // filter of the commit graph tells a first parent with no change.
-function compare(w: Walk, c: string, n: walk.Node, pn: walk.Node, nth: i32): (Walk, boolean) {
+function compare(w: Walk, c: string, n: walk.Node, pn: walk.Node, nth: i32): (Walk, bool) {
   if (w.opts.by_decoration) {
     if (w.opts.decorated.contains(c)) {
       return (w, true);
@@ -297,7 +297,7 @@ function simplify(w_in: Walk, c: string): Walk {
   let relevant_parents = 0;
   let relevant_change = false;
   let irrelevant_change = false;
-  let ts: boolean[] = [];
+  let ts: bool[] = [];
   for nth in 0..ps.len() {
     let p = ps[nth];
     if (relevant(w, p)) {
@@ -307,7 +307,7 @@ function simplify(w_in: Walk, c: string): Walk {
       break;
     }
     if (nth == 1 && w.opts.full_history && (flag(w, c) & UNINTERESTING) == 0) {
-      ts = __alloc_i32(ps.len()).map((v: i32): boolean => false).with(0, !(irrelevant_change || relevant_change));
+      ts = __alloc_i32(ps.len()).map((v: i32): bool => false).with(0, !(irrelevant_change || relevant_change));
     }
     let (w4, pn) = node(w, p);
     let (w5, d) = compare(w4, c, n, pn, nth);
@@ -343,7 +343,7 @@ function simplify(w_in: Walk, c: string): Walk {
 
 // ---- grep ----
 
-function pattern_matches(p: Pattern, line: u8[], from: i32, to: i32): boolean {
+function pattern_matches(p: Pattern, line: u8[], from: i32, to: i32): bool {
   if (p.is_fixed) {
     let n = p.fixed.len();
     if (n == 0) {
@@ -391,7 +391,7 @@ function person_text(g: Grep, body: u8[], from: i32, stop: i32): (u8[], i32, i32
 
 // True if the commit with the content `body` matches the patterns of
 // `--author`, `--committer` and `--grep`, as `commit_match` of git tells.
-function commit_match(g: Grep, body: u8[]): boolean {
+function commit_match(g: Grep, body: u8[]): bool {
   let author_hit = false;
   let committer_hit = false;
   let hits = __alloc_i32(g.body.len());
@@ -460,7 +460,7 @@ function commit_match(g: Grep, body: u8[]): boolean {
 // ---- The choice of each commit ----
 
 // True if the walk shows `c` now: `get_commit_action` of git.
-pub function interesting(w: Walk, c: string): (Walk, boolean) {
+pub function interesting(w: Walk, c: string): (Walk, bool) {
   if (w.opts.boundary && (flag(w, c) & CHILD_SHOWN) != 0) {
     return (w, true);
   }
@@ -470,7 +470,7 @@ pub function interesting(w: Walk, c: string): (Walk, boolean) {
 // True if a walk of `--walk-reflogs` shows the commit `c`: the commit
 // comes again with no flags of the walk, and the pathspec and the filters
 // apply to it.
-pub function reflog_wanted(w_in: Walk, c: string): (Walk, boolean) {
+pub function reflog_wanted(w_in: Walk, c: string): (Walk, bool) {
   let (w1, n) = node(unset(w_in, c, SHOWN | ADDED | SEEN), c);
   if (!n.ok) {
     return (w1, false);
@@ -485,7 +485,7 @@ pub function with_flag(w: Walk, h: string, f: i32): Walk {
 }
 
 // True if the walk shows `c`: `get_commit_action` of git.
-function wanted(w_in: Walk, c: string): (Walk, boolean) {
+function wanted(w_in: Walk, c: string): (Walk, bool) {
   let w = w_in;
   let f = flag(w, c);
   if ((f & (SHOWN | UNINTERESTING)) != 0) {
@@ -731,7 +731,7 @@ function cherry_pick_list(w_in: Walk): Walk {
 // the option names it (`limit_to_ancestry` of git).
 function limit_to_ancestry(w_in: Walk): Walk {
   let w = w_in;
-  let marks: Map[string, boolean] = Map { };
+  let marks: Map[string, bool] = Map { };
   let bottoms = w.opts.ancestry_of;
   if (bottoms.len() == 0) {
     for h in w.pending {
@@ -788,7 +788,7 @@ function limit_to_ancestry(w_in: Walk): Walk {
 // order of its put.
 struct Queued { hash: string, time: i64, order: i32 }
 
-function queue_put(q: Queued[], c: Queued, by_time: boolean): Queued[] {
+function queue_put(q: Queued[], c: Queued, by_time: bool): Queued[] {
   if (!by_time) {
     return q.append(c);
   }
@@ -1023,7 +1023,7 @@ function tree_of(w: Walk, c: string): (Walk, string) {
 // (`line_log_process_ranges_arbitrary_commit`). A commit that changes no
 // range is TREESAME. When one parent of a merge has each range, that
 // parent is the only parent of the merge, and the merge has no ranges.
-function line_step(w_in: Walk, c: string): (Walk, boolean) {
+function line_step(w_in: Walk, c: string): (Walk, bool) {
   let w = w_in;
   let Some(range) = w.lines.get(c) else {
     return (set(w, c, TREESAME), false);
@@ -1131,7 +1131,7 @@ function heap_new(kind: i32): Heap {
 }
 
 // True when the entry `i` comes out before the entry `j`.
-function before(q: Heap, i: i32, j: i32): boolean {
+function before(q: Heap, i: i32, j: i32): bool {
   if (q.kind == GEN_DATE && q.gens[i] != q.gens[j]) {
     return q.gens[i] > q.gens[j];
   }
@@ -1216,7 +1216,7 @@ function heap_get(own q: Heap): (Heap, string) {
 // that the walk has yet to show plus one, and the least generation that
 // the counts are known for. The cells let an update change the queues and
 // the maps in place, as no copy of the walk holds them.
-struct Topo { explore: Cell[Heap], indegree: Cell[Heap], out: Cell[Heap], degree: Cell[Map[string, i32]], explored: Cell[Map[string, boolean]], counted: Cell[Map[string, boolean]], min_generation: i64 }
+struct Topo { explore: Cell[Heap], indegree: Cell[Heap], out: Cell[Heap], degree: Cell[Map[string, i32]], explored: Cell[Map[string, bool]], counted: Cell[Map[string, bool]], min_generation: i64 }
 
 const TOPO_EXPLORED: i32 = 1;
 
@@ -1255,7 +1255,7 @@ function set_degree(t: Topo, h: string, d: i32): void {
 
 // Marks `h` in the set of the cell `c`, and gives false when it was in
 // the set.
-function mark_new(c: Cell[Map[string, boolean]], h: string): boolean {
+function mark_new(c: Cell[Map[string, bool]], h: string): bool {
   let m = c.get();
   if (m.contains(h)) {
     return false;
@@ -1510,7 +1510,7 @@ function drop_parent(w_in: Walk, c: string, nth: i32): Walk {
     }
     return w;
   };
-  let left: boolean[] = [];
+  let left: bool[] = [];
   for i in 0..ts.len() {
     if (i != nth) {
       left = left.append(ts[i]);
@@ -1566,7 +1566,7 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
   if (w.opts.first_parent) {
     cnt = 1;
   } else {
-    let seen: Map[string, boolean] = Map { };
+    let seen: Map[string, bool] = Map { };
     let i = 0;
     let k = 0;
     while (i < ps.len()) {
@@ -1587,7 +1587,7 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
     w = w2;
     // A parent that another parent reaches, and a TREESAME root parent,
     // go: `mark_redundant_parents` and `mark_treesame_root_parents`.
-    let marked: boolean[] = [];
+    let marked: bool[] = [];
     let count = 0;
     for i in 0..kept.len() {
       let redundant = false;

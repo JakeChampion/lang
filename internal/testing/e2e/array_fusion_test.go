@@ -34,7 +34,7 @@ function loop_map_fold(xs: i64[]): i64 {
 // filter -> map -> fold. The filter makes the fused loop's cursor and the
 // sink's element count disagree, which is the whole of the 'skip' outcome.
 function via_filter_map_fold(xs: i64[]): i64 {
-	return xs.filter((x: i64): boolean => x % (2 as i64) == (0 as i64))
+	return xs.filter((x: i64): bool => x % (2 as i64) == (0 as i64))
 	         .map((x: i64): i64 => x + (10 as i64))
 	         .fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
@@ -86,7 +86,7 @@ function loop_order_sensitive(xs: i64[]): i64 {
 // answer is None and not a zero accumulator dressed up as Some.
 function via_all_filtered(xs: i64[]): i64 {
 	let out: Option[i64] = xs
-		.filter((x: i64): boolean => x < (0 as i64))
+		.filter((x: i64): bool => x < (0 as i64))
 		.reduce((a: i64, b: i64): i64 => a + b);
 	match (out) { Some(v) => { return v; }, None => { return 0 as i64 - (7 as i64); } }
 }
@@ -96,7 +96,7 @@ function via_all_filtered(xs: i64[]): i64 {
 function via_two_chains(xs: i64[]): i64 {
 	let a: i64 = xs.map((x: i64): i64 => x + (1 as i64))
 	               .fold(0 as i64, (p: i64, q: i64): i64 => p + q);
-	let b: i64 = xs.filter((y: i64): boolean => y > (2 as i64))
+	let b: i64 = xs.filter((y: i64): bool => y > (2 as i64))
 	               .fold(0 as i64, (p: i64, q: i64): i64 => p + q);
 	return a + b;
 }
@@ -221,7 +221,7 @@ function build(n: i32): i64[] {
 }
 
 function via_filter_map_fold(xs: i64[]): i64 {
-	return xs.filter((x: i64): boolean => x % (2 as i64) == (0 as i64))
+	return xs.filter((x: i64): bool => x % (2 as i64) == (0 as i64))
 	         .map((x: i64): i64 => x + (10 as i64))
 	         .fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }

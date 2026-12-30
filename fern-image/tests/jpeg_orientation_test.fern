@@ -3,7 +3,7 @@ import "../packages/codecs/jpeg/exif";
 import "../packages/pixels/pixels";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -88,7 +88,7 @@ function shapes(): test.TestOutcome {
 function invalid(): test.TestOutcome {
   let source = image(3, 2, 5, pixels.RGBA8);
   let polls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     polls.set(polls.get() + 1);
     return true;
   };
@@ -138,7 +138,7 @@ function cancellation(): test.TestOutcome {
   for value in directions() {
     let source = image(65, 3, 2, pixels.RGBA8);
     let count = cell_new(0);
-    match (orientation.apply(source, value, orientation.default_limits(), (): boolean => {
+    match (orientation.apply(source, value, orientation.default_limits(), (): bool => {
       count.set(count.get() + 1);
       return false;
     })) {
@@ -153,7 +153,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=count.get() {
       let current = cell_new(0);
-      match (orientation.apply(source, value, orientation.default_limits(), (): boolean => {
+      match (orientation.apply(source, value, orientation.default_limits(), (): bool => {
         current.set(current.get() + 1);
         return current.get() == stop;
       })) {
@@ -174,7 +174,7 @@ function ownership(): test.TestOutcome {
   let source = cell_new(image(3, 2, 0, pixels.RGBA8));
   let saved = source.get();
   let polls = cell_new(0);
-  let output = match (orientation.apply(source.get(), exif.RightTop, orientation.default_limits(), (): boolean => {
+  let output = match (orientation.apply(source.get(), exif.RightTop, orientation.default_limits(), (): bool => {
     polls.set(polls.get() + 1);
     let current = source.get();
     source.set(pixels.Image { layout: current.layout, data: current.data.with(12, 255) });
