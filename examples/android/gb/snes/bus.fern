@@ -4,6 +4,7 @@ import "../block";
 import "./cart";
 import "./draw";
 import "./ppu";
+import "./second";
 import "./solver";
 import "./spc";
 import "./state";
@@ -133,7 +134,7 @@ function advance(g: block.Block, ticks: i32): () {
 
 // An internal step of the processor.
 pub function idle(g: block.Block): () {
-  advance(g, 6);
+  advance(g, 6 - get(g, state.IDLE_LESS));
 }
 
 // The clock goes to the next work of the machine.
@@ -192,7 +193,7 @@ function system_read(g: block.Block, a: i32): i32 {
 }
 
 function irq_taken(g: block.Block): i32 {
-  set(g, state.IRQ, 0);
+  set(g, state.IRQ, get(g, state.CHIP_IRQ));
   return flag_taken(g, state.IRQ_FLAG);
 }
 
@@ -267,7 +268,7 @@ function enables_set(g: block.Block, v: i32): () {
     set(g, state.NMI, 1);
   }
   if ((v & 0x30) == 0) {
-    set(g, state.IRQ, 0);
+    set(g, state.IRQ, get(g, state.CHIP_IRQ));
     set(g, state.IRQ_FLAG, 0);
   }
   if (((v ^ was) & 0x30) != 0) {
@@ -380,6 +381,15 @@ function solver_status(g: block.Block, a: i32): bool {
 
 // The byte at `a` of a page that is not plain memory.
 function odd_load(g: block.Block, a: i32): i32 {
+  if (get(g, state.PART) >= state.SECOND) {
+    let v = second.load(g, a);
+    if (v >= 0) {
+      return v;
+    }
+    if (get(g, state.PART) == state.TWIN || !port(a)) {
+      return get(g, state.BUS);
+    }
+  }
   if (port(a)) {
     return port_read(g, a & 0xFFFF);
   }
@@ -391,6 +401,9 @@ function odd_load(g: block.Block, a: i32): i32 {
 }
 
 function odd_store(g: block.Block, a: i32, v: i32): () {
+  if (get(g, state.PART) >= state.SECOND && (second.store(g, a, v) || get(g, state.PART) == state.TWIN)) {
+    return;
+  }
   if (port(a)) {
     port_write(g, a & 0xFFFF, v);
     return;
@@ -442,6 +455,15 @@ pub function write(g: block.Block, a: i32, v: i32): () {
   advance(g, ticks(g, a));
   set(g, state.BUS, v);
   store(g, a, v);
+}
+
+// The address of the program of the interrupt with the vector `a`. `to` is
+// the word that a chip of the cartridge uses in place of the vector.
+pub function vector(g: block.Block, a: i32, to: i32): i32 {
+  let low = read(g, a);
+  let v = low | read(g, a + 1) << 8;
+  let own_to = get(g, to);
+  return if (own_to != 0) { own_to & 0xFFFF } else { v };
 }
 
 // The registers that the bytes of a copy go to, in each mode: 4 numbers of

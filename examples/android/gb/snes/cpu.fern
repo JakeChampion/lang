@@ -338,8 +338,9 @@ function on_flag(g: block.Block, op: i32): () {
 
 // Goes to the program of an interrupt. `vector` is its place on the new
 // processor, and `old_vector` the one on the old. `p` is the P that the
-// stack gets.
-function interrupt(g: block.Block, vector: i32, old_vector: i32, p: i32): () {
+// stack gets. The word `to` has the program that a chip of the cartridge
+// uses in place of the vector.
+function interrupt(g: block.Block, vector: i32, old_vector: i32, to: i32, p: i32): () {
   if (!old(g)) {
     push(g, reg(g, state.PB) >> 16);
   }
@@ -347,7 +348,7 @@ function interrupt(g: block.Block, vector: i32, old_vector: i32, p: i32): () {
   push(g, p);
   set(g, state.P, reg(g, state.P) & ~DECIMAL | NO_IRQ);
   set(g, state.PB, 0);
-  set(g, state.PC, read16(g, if (old(g)) { old_vector } else { vector }));
+  set(g, state.PC, bus.vector(g, if (old(g)) { old_vector } else { vector }, to));
 }
 
 function returned(g: block.Block): () {
@@ -409,7 +410,7 @@ function column_0(g: block.Block, op: i32): () {
   match (op >> 5) {
     0 => {
       let skipped = fetch(g);
-      interrupt(g, 0xFFE6, 0xFFFE, reg(g, state.P));
+      interrupt(g, 0xFFE6, 0xFFFE, state.NO_WORD, reg(g, state.P));
     },
     1 => {
       call(g);
@@ -440,7 +441,7 @@ function column_2(g: block.Block, op: i32): () {
   match (op >> 5) {
     0 => {
       let skipped = fetch(g);
-      interrupt(g, 0xFFE4, 0xFFF4, reg(g, state.P));
+      interrupt(g, 0xFFE4, 0xFFF4, state.NO_WORD, reg(g, state.P));
     },
     1 => {
       long_call(g);
@@ -964,7 +965,7 @@ function interrupted(g: block.Block): bool {
     set(g, state.NMI, 0);
     set(g, state.HALTED, 0);
     bus.idle(g);
-    interrupt(g, 0xFFEA, 0xFFFA, p);
+    interrupt(g, 0xFFEA, 0xFFFA, state.NMI_TO, p);
     return true;
   }
   set(g, state.HALTED, 0);
@@ -972,7 +973,7 @@ function interrupted(g: block.Block): bool {
     return false;
   }
   bus.idle(g);
-  interrupt(g, 0xFFEE, 0xFFFE, p);
+  interrupt(g, 0xFFEE, 0xFFFE, state.IRQ_TO, p);
   return true;
 }
 

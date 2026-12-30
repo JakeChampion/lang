@@ -101,6 +101,11 @@ function bytes_of(code: string): i32[] {
   return out;
 }
 
+// `rom` with the program `code` at the offset `at`.
+pub function coded(own rom: u8[], at: i32, code: string): u8[] {
+  return patched(rom, at, bytes_of(code));
+}
+
 // A ROM for the machine of the NES console, for a cartridge with the chip
 // `chip` and `banks` banks of 16 KB. Its program is `code` at E000, and an
 // interrupt runs `handler` at E100. The byte at 1FF0 in each bank of 8 KB

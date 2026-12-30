@@ -133,6 +133,30 @@ pub const DSP_LARGE: i32 = 2;
 
 pub const DSP_WHOLE: i32 = 3;
 
+// The chip SA-1: the block of the machine, and the one of its second
+// processor.
+pub const SECOND: i32 = 4;
+
+pub const TWIN: i32 = 5;
+
+// The bytes from this block to the other one of the two.
+pub const OTHER: i32 = 130;
+
+// The ticks that an internal step of the second processor takes less than
+// one of the first.
+pub const IDLE_LESS: i32 = 131;
+
+// 1 while the chip asks for an interrupt. NMI_TO and IRQ_TO are the
+// programs of the interrupts in place of those of the ROM, plus 10000, or 0.
+pub const CHIP_IRQ: i32 = 132;
+
+pub const NMI_TO: i32 = 133;
+
+pub const IRQ_TO: i32 = 134;
+
+// A word that is always 0.
+pub const NO_WORD: i32 = 135;
+
 // The registers of the display that are wider than a byte.
 pub const H_SCROLL: i32 = 48;
 
@@ -280,7 +304,7 @@ pub const SAVE: i32 = 0x8D000;
 pub const SAVE_BYTES: i32 = 0x20000;
 
 // The state of a chip of the cartridge is at the end of its memory. A
-// cartridge with a chip has less than RAM_MOST bytes of memory.
+// cartridge with such a chip has less than RAM_MOST bytes of memory.
 pub const CHIP: i32 = 0xAA000;
 
 pub const RAM_MOST: i32 = 0x1D000;

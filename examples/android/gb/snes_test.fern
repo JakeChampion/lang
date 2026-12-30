@@ -7,6 +7,7 @@ import "./block";
 import "./demo";
 import "./snes/bus";
 import "./snes/cpu";
+import "./snes/second";
 import "./snes/snes";
 import "./snes/state";
 import "./testrom";
@@ -100,6 +101,55 @@ function test_solver_place(): test.TestOutcome {
   defer snes.release(m);
   let got = solved(m, 0x308000, 0x00, [16384, 300], 1) + bus.read(m.g, 0x30C000).to_string() + " ";
   return test.assert_eq(got + refused(rom.with(0x7FD5, 0x30u8)), "150 128 Fern GB does not have the chip DSP-4 of this SNES game.");
+}
+
+// A machine with the chip SA-1, whose second processor runs `second`, and
+// `second_handler` for its interrupts. The first one runs `code` and
+// `handler`.
+function two(code: string, handler: string, second: string, second_handler: string): snes.Machine {
+  let rom = testrom.snes(false, 0x35, 5, 4, code, handler).with(0x7FD5, 0x23u8);
+  let m = started(testrom.coded(testrom.coded(rom, 0x1000, second), 0x1080, second_handler));
+  set(m, [0x2203, 0, 0x2204, 0x90, 0x2207, 0x80, 0x2208, 0x90, 0x2200, 0]);
+  return m;
+}
+
+// The second processor does a product, a sum of 40 bits and a quotient, and
+// writes a line of a tile. It then tells the first one, which has an
+// interrupt for that.
+function test_second(): test.TestOutcome {
+  // clc; xce; rep #$30; stz $2250; lda #-3; sta $2251; lda #1000; sta $2253;
+  // lda $2306; sta $00; ldx #1; stx $2250; lda #-7; sta $2251; lda #2;
+  // sta $2253; lda $2306; sta $02; lda $2308; sta $04; sep #$20; lda #$85;
+  // sta $2209; stay
+  let m = two("58 A980 8D0122 80FE", "A980 8D0222 E620 40", "18FB C230 9C5022 A9FDFF 8D5122 A9E803 8D5322 AD0623 8500 A20100 8E5022 A9F9FF 8D5122 A90200 8D5322 AD0623 8502 AD0823 8504 E220 A985 8D0922 80FE", BACK);
+  defer snes.release(m);
+  snes.run(m, 0.01);
+  let got = memory(m, 0x20) + (bus.read(m.g, 0x2300) & 15).to_string() + " ";
+  for k in 0..6 {
+    got += bus.read(m.g, 0x3000 + k).to_string() + " ";
+  }
+  return test.assert_eq(got, "1 5 72 244 252 255 1 0 ");
+}
+
+// The timer of the chip and the first processor give interrupts to the
+// second one, and the memory of the cartridge shows as pixels of 4 bits.
+function test_second_timer(): test.TestOutcome {
+  // lda #$C0; sta $220A; lda #10; sta $2214; lda #2; sta $2210; cli; stay
+  // The interrupt: lda $2301; sta $220B; asl a; bcs +4; inc $10;
+  // bra +2; inc $11; rti
+  let m = two(IDLE, BACK, "A9C0 8D0A22 A90A 8D1422 A902 8D1022 58 80FE", "AD0123 8D0B22 0A B004 E610 8002 E611 40");
+  defer snes.release(m);
+  snes.run(m, 5.0 * PICTURE);
+  set(m, [0x2200, 0x80]);
+  snes.run(m, 0.2 * PICTURE);
+  let got = bus.read(m.g, 0x3010).to_string() + " " + bus.read(m.g, 0x3011).to_string() + " ";
+  set(m, [0x400010, 0xAB]);
+  let twin = second.other(m.g);
+  got += bus.read(twin, 0x600020).to_string() + " " + bus.read(twin, 0x600021).to_string() + " ";
+  let kept = snes.snapshot(m);
+  set(m, [0x3010, 77]);
+  got += snes.resume(m, kept).to_string() + " " + bus.read(m.g, 0x3010).to_string();
+  return test.assert_eq(got, "6 1 11 10 true 6");
 }
 
 // The banks of a ROM in halves, and of a ROM in whole banks.
@@ -428,6 +478,8 @@ function main(): i32 {
   r = r.it("the header of a ROM", test_header);
   r = r.it("the chip DSP-1", test_solver);
   r = r.it("the place of the chip DSP-1", test_solver_place);
+  r = r.it("the chip SA-1", test_second);
+  r = r.it("the interrupts of the chip SA-1", test_second_timer);
   r = r.it("the banks of a ROM", test_banks);
   r = r.it("the processor", test_processor);
   r = r.it("the time of an instruction", test_time);
