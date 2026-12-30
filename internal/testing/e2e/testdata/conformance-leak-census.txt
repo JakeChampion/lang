@@ -382,6 +382,7 @@ an_if_let_value_joins_the_values_of_its_branches 0
 an_if_let_value_lowers_as_a_match_value 0
 an_iife_returns_a_lambda_that_reads_its_wide_local   0
 an_impl_for_one_instance_of_a_generic_struct         0
+an_impl_of_a_generic_type_calls_its_type_parameter   0
 an_impl_pattern_covers_the_instances_it_binds        0
 an_import_named_like_a_scalar_type                   0
 an_imported_module_does_not_see_the_programs_variants 0

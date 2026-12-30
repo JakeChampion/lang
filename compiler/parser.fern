@@ -11695,6 +11695,10 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
       if (k >= 0) {
         return ast.ExprIdent(ast.ExprIdent { ...id, name: cts[k] });
       }
+      // `Self` in an impl of a generic type is the type with its arguments.
+      if (!typeref.plain_type_spelling(id.name)) {
+        return ast.ExprIdent(ast.ExprIdent { ...id, name: typeref.subst_ty(id.name, tparams, cts) });
+      }
       return e;
     },
     ast.ExprFieldAccess(fa) => {
