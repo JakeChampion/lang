@@ -2437,6 +2437,7 @@ pub struct Scope {
   // the locals whose type the literal pass gave a literal.
   lit_values: LitValues,
   lit_keys: LitBindingSite[],
+  lit_places: LitPlace[],
   in_unsafe: bool,
   range_indexes: i32[],
   // The scope of an instance of a generic function.
@@ -3145,7 +3146,7 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: ast.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  return Scope { reporting: false, names: ns, types: ts, marked: [], by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
+  return Scope { reporting: false, names: ns, types: ts, marked: [], by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], lit_places: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
@@ -24939,7 +24940,7 @@ function with_scoped_leaves(own out: ScopedLeaf[], body: ast.Stmt[], s: Scope): 
     return with_scoped_leaves(with_scoped_leaves(out, f.then_body, cur), f.else_body, cur);
   }
   if let ast.StmtMatch(m) = last {
-    let whole = check_expr(m.scrutinee, cur);
+    let whole = lit_place_at(lit_scrutinee_site(m.scrutinee), cur).unwrap_or(check_expr(m.scrutinee, cur));
     for arm in m.arms {
       out = with_scoped_leaves(out, arm.body, annotate_arm_scope(arm, cur, whole));
     }
@@ -54006,6 +54007,14 @@ const LIT_CALL_RESULT: i32 = 5;
 
 struct LitBindingSite { name: string, kind: i32, position: i64, range_line: i32 }
 
+// The scrutinee of a match, at its position.
+const LIT_SCRUTINEE: i32 = 6;
+
+// A local that holds a composite of literals, or a scrutinee. Its type has
+// the marker of the group of each literal part. The rewrite gives the settled
+// type to the site when settles is true.
+struct LitPlace { site: LitBindingSite, held: typeinfo.Type, settles: bool }
+
 struct LitBindingIndex { sites: LitBindingSite[], heads: i32[], next: i32[] }
 
 function lit_no_binding(): LitBindingSite {
@@ -54100,13 +54109,13 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
 // the destination of the generic call gave it.
 struct LitDemanded { arg: ast.Expr, want: typeinfo.Type }
 
-// keys_id is the number of the list keys. A list with one more site has a new
-// number.
+// keys_id is the number of the lists keys and places. A list with one more
+// item has a new number.
 //
 // unjoined has the position of each value block whose branches do not join as
 // literals. It is a cell because a walk that fails gives back the state from
 // before the walk.
-struct LitInfer { queries: Queries, unjoined: Cell[i64[]], parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], keys_id: i32, cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: bool, wide_seen: bool, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_at: util.LastIndex, tail_scopes: Scope[], sib_open: bool, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
+struct LitInfer { queries: Queries, unjoined: Cell[i64[]], parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], keys_id: i32, cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], places: LitPlace[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: bool, wide_seen: bool, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_at: util.LastIndex, tail_scopes: Scope[], sib_open: bool, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
 
 struct LitRewrite { has_exprs: bool, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
@@ -56233,11 +56242,33 @@ function lit_func_group(e: ast.Expr, s: Scope): i32 {
   return ids[0];
 }
 
+function (st: LitInfer) with_place(site: LitBindingSite, held: typeinfo.Type): LitInfer {
+  return st.with_lit_place(LitPlace { site: site, held: held, settles: true });
+}
+
+function (st: LitInfer) with_lit_place(place: LitPlace): LitInfer {
+  return LitInfer { ...st, places: st.places.append(place), keys_id: next_scope_id(st.queries) };
+}
+
+function lit_scrutinee_site(e: ast.Expr): LitBindingSite {
+  return LitBindingSite { name: "", kind: LIT_SCRUTINEE, position: source_position(expr_line(e), expr_col(e)), range_line: 0 };
+}
+
+// lit_place_at is the type that the literal pass gave the place at site.
+function lit_place_at(site: LitBindingSite, s: Scope): Option[typeinfo.Type] {
+  for place in s.lit_places {
+    if lit_site_eq(place.site, site) {
+      return Some(place.held);
+    }
+  }
+  return None;
+}
+
 // lit_keyed is s with the binding sites of st, so that a reader of a lambda
 // argument finds the literal groups of the locals of its body.
 function lit_keyed(s: Scope, st: LitInfer): Scope {
   let id = keyed_id(s, st);
-  return Scope { ...s, lit_keys: st.keys, id: id };
+  return Scope { ...s, lit_keys: st.keys, lit_places: st.places, id: id };
 }
 
 // keyed_id is the number of the scope s with the binding sites of st. The last
@@ -56575,7 +56606,8 @@ function tree_binds_local(e: ast.Expr): bool {
 }
 
 // block_binds_local is true when the body of a value block, one of its
-// branches, or a value block in one of its values declares a local.
+// branches, or a value block in one of its values declares a local or matches
+// on a composite of literals.
 function block_binds_local(body: ast.Stmt[]): bool {
   for stmt in body {
     if let ast.StmtVar(_) = stmt {
@@ -56592,7 +56624,7 @@ function block_binds_local(body: ast.Stmt[]): bool {
       }
     }
     if let ast.StmtMatch(m) = stmt {
-      if m.arms.any((arm: ast.MatchArm) => block_binds_local(arm.body)) {
+      if composite_literal(m.scrutinee) || m.arms.any((arm: ast.MatchArm) => block_binds_local(arm.body)) {
         return true;
       }
     }
@@ -57065,6 +57097,9 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (LitInfer, boo
     return (st, false);
   };
   let (whole, mst) = lit_scrutinee(m.scrutinee, cur, out);
+  if composite_literal(m.scrutinee) && lit_marked(whole) {
+    mst = mst.with_lit_place(LitPlace { site: lit_scrutinee_site(m.scrutinee), held: whole, settles: false });
+  }
   for arm in m.arms {
     let asc = annotate_arm_scope(arm, cur, whole);
     if arm.has_guard {
@@ -64767,6 +64802,9 @@ function lit_return_bind(stmt: ast.Stmt, s: Scope, keys: LitBindingSite[]): Scop
     }
     k -= 1;
   }
+  if let Some(held) = lit_place_at(site, s) {
+    return s.bind(v.name, held);
+  }
   return bind_stmt(stmt, s);
 }
 
@@ -64950,19 +64988,19 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           if !is_unknown(enum_type) && !untyped_open {
             let (marked, open_state) = lit_open_enum_args(v, enum_type, s, enum_state);
             if open_state.okeys.len() == enum_state.okeys.len() && struct_payload(call, s) {
-              open_state = LitInfer { ...open_state, tkeys: open_state.tkeys.append(lit_var_site(v)), ttypes: open_state.ttypes.append(marked) };
+              open_state = open_state.with_place(lit_var_site(v), marked);
             }
             return (s.bind(v.name, marked), open_state);
           }
           let (ct, cst, found) = lit_call_local(call, s, st);
           if found {
-            return (s.bind(v.name, ct), LitInfer { ...cst, tkeys: cst.tkeys.append(lit_var_site(v)), ttypes: cst.ttypes.append(ct) });
+            return (s.bind(v.name, ct), cst.with_place(lit_var_site(v), ct));
           }
         }
         if lit_field_or_index(v.init) {
           let (ft, fst, found) = lit_call_or_field_local(v.init, s, st);
           if found {
-            return (s.bind(v.name, ft), LitInfer { ...fst, tkeys: fst.tkeys.append(lit_var_site(v)), ttypes: fst.ttypes.append(ft) });
+            return (s.bind(v.name, ft), fst.with_place(lit_var_site(v), ft));
           }
         }
         if let ast.ExprStructLit(sl) = v.init {
@@ -64972,7 +65010,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
             for oi in sst.sfirst[sst.sfirst.len() - 1]..sst.sids.len() {
               own_ids = own_ids.append(sst.sids[oi]);
             }
-            return (s.bind(v.name, lit_struct_marker(ss, own_ids)), sst);
+            let marker = lit_struct_marker(ss, own_ids);
+            return (s.bind(v.name, marker), sst.with_lit_place(LitPlace { site: lit_var_site(v), held: marker, settles: false }));
           }
         }
         let (vt, vst, branches) = lit_value_composite(v.init, s, wst);
@@ -64983,7 +65022,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if !open_composite && !open_join && !holds_split_block(v.init, s) && (lit_composite(v.init) || lit_composite_read_parts(v.init).len() > 0 || float_literal_tree(v.init) || lit_struct_of_literal_reads(v.init, s)) {
           let (ct, cs, found) = lit_composite_local_of(v.init, vt, vst, branches, s, wst);
           if found {
-            return (s.bind(v.name, ct), LitInfer { ...cs, tkeys: cs.tkeys.append(lit_var_site(v)), ttypes: cs.ttypes.append(ct) });
+            return (s.bind(v.name, ct), cs.with_place(lit_var_site(v), ct));
           }
         }
         if let ast.ExprArray(ea) = v.init {
@@ -65124,7 +65163,7 @@ function lit_destructure_site(v: ast.StmtVar, whole: typeinfo.Type, wst: LitInfe
   if !found {
     return (whole, st, false);
   }
-  return (whole, LitInfer { ...wst, tkeys: wst.tkeys.append(lit_var_site(v)), ttypes: wst.ttypes.append(whole) }, true);
+  return (whole, wst.with_place(lit_var_site(v), whole), true);
 }
 
 // lit_for_iterable is the type of the iterable of the for loop fr. An array
@@ -65134,7 +65173,7 @@ function lit_for_iterable(fr: ast.StmtFor, s: Scope, st: LitInfer): (typeinfo.Ty
   if let ast.ExprArray(_) = fr.iter {
     let (ct, cst, found) = lit_composite_local(fr.iter, s, st);
     if found {
-      return (ct, LitInfer { ...cst, tkeys: cst.tkeys.append(lit_for_site(fr)), ttypes: cst.ttypes.append(ct) });
+      return (ct, cst.with_place(lit_for_site(fr), ct));
     }
   }
   let placed = lit_field_place(fr.iter, s, st);
@@ -65885,10 +65924,13 @@ function lit_rewrites(st: LitInfer): LitRewrite {
       ou = ou.append([if st.ofilled_at[oi] >= 0 { st.ofilled_at[oi] } else { LIT_NEVER }]);
     }
   }
-  for ti in 0..st.tkeys.len() {
-    ok = ok.append(st.tkeys[ti]);
-    ot = ot.append(typeinfo.spelling(lit_typed_type(st.ttypes[ti], st, false)));
-    ou = ou.append(lit_part_untils(st.ttypes[ti], st, []));
+  for place in st.places {
+    if !place.settles {
+      continue;
+    }
+    ok = ok.append(place.site);
+    ot = ot.append(typeinfo.spelling(lit_typed_type(place.held, st, false)));
+    ou = ou.append(lit_part_untils(place.held, st, []));
   }
   for si in 0..sk.len() {
     ok = ok.append(sk[si]);
@@ -66793,7 +66835,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { queries: s.unions.queries, unjoined: cell_new([]), parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], keys_id: s.next_id(), cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_at: util.no_last_index(), tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { queries: s.unions.queries, unjoined: cell_new([]), parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], keys_id: s.next_id(), cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], places: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_at: util.no_last_index(), tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
   let rw = lit_rewrites(st);
   if rw.keys.sites.len() == 0 && !rw.has_exprs {
     return (stmts, st.width_types);
