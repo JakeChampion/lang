@@ -59131,6 +59131,10 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
     }
     return lit_seed_tree(e, s, ids);
   }
+  // A unit variant, such as `None`, holds no literal.
+  if (!lit_plain_call(e) && variant_value(e)) {
+    return (true, ids);
+  }
   if let ast.ExprIdent(id) = e {
     return lit_ref_part_ids(r, s.lookup(id.name), tp, ids);
   }
@@ -60068,7 +60072,10 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
     return st;
   };
   let block = lit_literal_block(fa.obj, s);
-  let ctor = block || lit_ctor_literal(fa.obj, s);
+  let parts = lit_read_parts(fa.obj);
+  let read = parts.len() > 0 && parts.all((part: ast.Expr) => lit_ctor_literal(part, s) || variant_value(part) || number_composite_literal(part));
+  let place = lit_call_place(fa.obj, s);
+  let ctor = block || read || place || lit_ctor_literal(fa.obj, s);
   let recv = if (ctor) { check_expr(fa.obj, s) } else { lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st) };
   let marked = ctor || lit_marked(recv) || lit_open_name(recv).len() > 0;
   if let typeinfo.TypeStruct(rs) = recv {
@@ -60120,6 +60127,16 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let want = type_from_ref_subst(rref, tps, types, s.type_names());
   if (block) {
     return lit_block_demand(fa.obj, want, s, st).0;
+  }
+  if (read) {
+    for part in parts {
+      st = lit_part_ctor_dests(part, want, s, st);
+    }
+    return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, c.args.len())), ptypes: st.ptypes.append(want) };
+  }
+  if (place) {
+    let (held, next, found) = lit_call_or_field_local(fa.obj, s, st);
+    return if (found) { lit_type_demand(held, want, next) } else { st };
   }
   if (ctor) {
     return lit_ctor_dest_literals(fa.obj, want, s, st);
@@ -65304,8 +65321,13 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
   if (sc.found) {
     return sc;
   }
+  if let ast.ExprIndex(element) = e {
+    if (literal_value_block(element.array)) {
+      return LitScan { ...sc, found: true };
+    }
+  }
   if let ast.ExprFieldAccess(read) = e {
-    if (literal_value_block(read.obj)) {
+    if (literal_value_block(read.obj) || lit_composite_read_parts(read.obj).len() > 0) {
       return LitScan { ...sc, found: true };
     }
   }

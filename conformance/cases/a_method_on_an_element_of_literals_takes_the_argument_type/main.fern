@@ -1,0 +1,29 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+function (b: Box[T]) or_value(d: T): T {
+  return if (args().len() >= 0) { b.v } else { d };
+}
+
+function yes(): boolean {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  let small = [Some(5)][0].unwrap_or(2u8);
+  print(small.to_string());
+  let given: u8 = [Some(6), None][0].unwrap_or(2);
+  print(given.to_string());
+  let half: f32 = [Some(5.5)][0].unwrap_or(2.5);
+  print(half.to_string());
+  let first = (Some(7), 1).0.unwrap_or(2u8);
+  print(first.to_string());
+  let field = Box { v: Some(8) }.v.unwrap_or(2u8);
+  print(field.to_string());
+  let boxed = [Box { v: 9 }][0].or_value(2u8);
+  print(boxed.to_string());
+  let branch = (if (yes()) { [Some(10)] } else { [Some(1)] })[0].unwrap_or(2u8);
+  print(branch.to_string());
+  return 0;
+}
