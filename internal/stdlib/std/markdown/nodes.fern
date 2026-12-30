@@ -150,6 +150,11 @@ pub function (t: Tree) leave(): Tree {
   return Tree { ...t, open: get(t, t.open, F_PARENT) };
 }
 
+// The node that gets the next child.
+pub function (t: Tree) current(): i32 {
+  return t.open;
+}
+
 // The number of the last node.
 pub function (t: Tree) last(): i32 {
   return t.count - 1;

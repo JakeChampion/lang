@@ -8870,11 +8870,13 @@ function is_true(v: Value): bool {
 }
 
 function holds_elements(v: Value): bool {
-  return match v {
-    VArr(_) => true,
-    VTuple(_) => true,
-    _ => false,
-  };
+  if let VArr(_) = v {
+    return true;
+  }
+  if let VTuple(_) = v {
+    return true;
+  }
+  return false;
 }
 
 // elements_equal compares two values as `==` does. An array or a tuple is
