@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/utf8";
 import "../coreutils/lib/libc_ctype";
@@ -5442,7 +5443,7 @@ function main(): i32 {
   }
   let env: string[] = [];
   if execs.len() > 0 {
-    env = environ();
+    env = process.environment();
   }
   let nodes_n = if (opts.dbg & D_RATES) != 0 { nodes.len() } else { 0 };
   let trace = cell_new(Trace { prev_depth: -2147483648, visits: zeros(nodes_n), wins: zeros(nodes_n) });

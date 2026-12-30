@@ -332,6 +332,7 @@ func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 		{`reader_from_fd(3)`, `process.reader_on(3)`},
 		{`set_args(["a"])`, `process.set_arguments(["a"])`},
 		{`subprocess("p", [], "")`, `process.run_text`},
+		{`environ()`, `process.environment`},
 		{`pipe()`, `process.new_pipe()`},
 		{`proc_fork()`, `process.fork()`},
 		{`proc_exec("p", [])`, `process.exec("p", [])`},

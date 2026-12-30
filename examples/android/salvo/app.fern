@@ -7,6 +7,8 @@ import "std/android/audio";
 import "std/android/draw";
 import "std/android/launch";
 import "std/log";
+import "../gpu";
+import "../look";
 import "./control";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
@@ -106,7 +108,7 @@ function quiet(stream: Cell[audio.Buffered]): () {
   stream.set(no_stream());
 }
 
-function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
+function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen]): control.Device {
   let floor = cell_new(0);
   return control.Device {
     read: (path: string): string => read_text(path),
@@ -114,6 +116,8 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): () => android.post(f),
+    layered: (window: usize): bool => gpu.attached(screen, window, "salvo"),
+    show: (window: usize, background: i32, over: draw.Frame, changed: bool, small: draw.Frame, to: look.Rect): () => gpu.show(screen, background, over, changed, Some(small), to),
     immersive: (on: bool): () => android.immersive(ctx, on),
     keep_screen_on: (on: bool): () => android.keep_screen_on(ctx, on),
     finish: (): () => android.finish(ctx),
@@ -126,11 +130,21 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
   };
 }
 
+// The canvas closes before its window goes.
+function stepped(screen: Cell[gpu.Screen], own s: control.App, e: android.Event): control.App {
+  if let android.WindowDestroyed(_) = e {
+    gpu.closed(screen);
+  }
+  return control.step(s, e);
+}
+
 function app_main(ctx: usize): usize {
   android.orientation(ctx, android.ORIENTATION_LANDSCAPE);
   let stream = cell_new(no_stream());
-  let first = control.new(device(ctx, stream), android.data_dir(ctx));
-  let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => control.step(s, e), (s: control.App): i32 => -1);
+  let screen = gpu.screen();
+  let first = control.new(device(ctx, stream, screen), android.data_dir(ctx));
+  let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => stepped(screen, s, e), (s: control.App): i32 => -1);
+  gpu.closed(screen);
   quiet(stream);
   log.info("salvo: destroyed");
   return 0 as usize;

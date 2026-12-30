@@ -1,0 +1,103 @@
+// The GPU of an app that shows a small picture made larger: a canvas, the
+// texture of the frame of the app, and the texture of the picture. Fern GB
+// and Salvo draw with it.
+import "std/android";
+import "std/android/draw";
+import "std/android/gl";
+import "std/log";
+import "std/option";
+import "./look";
+
+pub struct Gpu { canvas: gl.Canvas, over: gl.Texture, small: gl.Texture }
+
+pub function on(c: gl.Canvas): Gpu {
+  let none = gl.Texture { id: 0, width: 0, height: 0 };
+  return Gpu { canvas: c, over: none, small: none };
+}
+
+// The canvas closes, and its textures go with it.
+pub function close(g: Gpu): () {
+  gl.close(g.canvas);
+}
+
+// The texture `t` with the pixels of the frame `f`. A texture of a
+// different size, or none, gives a new texture.
+function filled(t: gl.Texture, f: draw.Frame, changed: bool): gl.Texture {
+  if t.id != 0 && t.width == f.width && t.height == f.height {
+    if changed {
+      let put = t.update(f);
+    }
+    return t;
+  }
+  gl.free(t);
+  return gl.texture(f);
+}
+
+// Fills the window with the colour `background`. Then draws the picture
+// `small`, made larger to the rectangle `to`, and the frame `over` of the
+// app on it. `changed` tells that the frame is not the one of the last
+// draw. The canvas gets the size of the frame.
+pub function (g: Gpu) draw(background: i32, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): Gpu {
+  let c = if g.canvas.width == over.width && g.canvas.height == over.height { g.canvas } else { g.canvas.sized(over.width, over.height) };
+  let top = filled(g.over, over, changed);
+  let low = g.small;
+  c.clear(background);
+  if let Some(p) = small {
+    low = filled(low, p, true);
+    c.draw_part(low, gl.Part { x: 0, y: 0, w: p.width, h: p.height }, gl.Part { x: to.x, y: to.y, w: to.w, h: to.h }, 1.0, gl.no_fade(), 0, c.height);
+  }
+  c.draw(top, 0, 0, 1.0, 0, c.height);
+  return Gpu { canvas: c, over: top, small: low };
+}
+
+// The GPU that draws on the window `window`. `off` tells that the phone
+// gave no canvas, and the app then draws with the CPU.
+pub struct Screen { gpu: Option[Gpu], window: usize, off: bool }
+
+pub function screen(): Cell[Screen] {
+  return cell_new(Screen { gpu: None, window: 0 as usize, off: false });
+}
+
+// The canvas closes, and its textures go with it.
+pub function closed(at: Cell[Screen]): () {
+  let s = at.get();
+  if let Some(g) = s.gpu {
+    close(g);
+  }
+  at.set(Screen { gpu: None, window: 0 as usize, off: s.off });
+}
+
+// Puts a canvas on the window, one time for each window. False on a phone
+// that gives none. `app` is the name of the app in the log.
+pub function attached(at: Cell[Screen], window: usize, app: string): bool {
+  let s = at.get();
+  if s.off {
+    return false;
+  }
+  if s.gpu.is_some() && s.window == window {
+    return true;
+  }
+  closed(at);
+  let Some(c) = gl.open(android.Window { ptr: window }) else {
+    log.warn(app + ": no OpenGL ES 2, so the app draws with the CPU");
+    at.set(Screen { gpu: None, window: 0 as usize, off: true });
+    return false;
+  };
+  at.set(Screen { gpu: Some(on(c)), window: window, off: false });
+  return true;
+}
+
+// The GPU shows the frame `over` on the picture `small`, as `draw` draws
+// them. A context that the phone lost closes the canvas, and the next
+// frame opens a new one.
+pub function show(at: Cell[Screen], background: i32, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () {
+  let s = at.get();
+  let Some(g) = s.gpu else {
+    return;
+  };
+  let drawn = g.draw(background, over, changed, small, to);
+  at.set(Screen { ...s, gpu: Some(drawn) });
+  if drawn.canvas.present() == gl.Lost {
+    closed(at);
+  }
+}

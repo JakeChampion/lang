@@ -7,6 +7,7 @@ import "std/f64";
 import "std/string";
 import "std/test";
 import "../arcade";
+import "../compose";
 import "../look";
 import "./control";
 import "./music";
@@ -26,10 +27,18 @@ const FRAME_NS: i64 = 16666667;
 // drew, the frames of sound, the last state of the screen lock, whether it
 // closed, and the times that it closed the stream. `down` has the fingers
 // that are on the window.
-struct Log { file: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], heard: Cell[i32], waiting: Cell[i32], on: Cell[bool], closed: Cell[bool], quiet: Cell[i32], down: Cell[control.Finger[]] }
+struct Log { file: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], heard: Cell[i32], waiting: Cell[i32], on: Cell[bool], closed: Cell[bool], quiet: Cell[i32], down: Cell[control.Finger[]], layers: Cell[bool], shows: Cell[i32], redrawn: Cell[i32] }
 
 function new_log(file: string): Log {
-  return Log { file: cell_new(file), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), heard: cell_new(0), waiting: cell_new(0), on: cell_new(false), closed: cell_new(false), quiet: cell_new(0), down: cell_new([]) };
+  return Log { file: cell_new(file), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), heard: cell_new(0), waiting: cell_new(0), on: cell_new(false), closed: cell_new(false), quiet: cell_new(0), down: cell_new([]), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0) };
+}
+
+function showed(f: draw.Frame, l: Log, background: i32, over: draw.Frame, changed: bool, small: draw.Frame, to: look.Rect): () {
+  l.shows.set(l.shows.get() + 1);
+  if changed {
+    l.redrawn.set(l.redrawn.get() + 1);
+  }
+  compose.composed(f, background, over, Some(small), to);
 }
 
 function fake(f: draw.Frame, l: Log): control.Device {
@@ -45,6 +54,8 @@ function fake(f: draw.Frame, l: Log): control.Device {
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
     post: (g: draw.Frame): () => l.posted.set(l.posted.get() + 1),
+    layered: (window: usize): bool => l.layers.get(),
+    show: (window: usize, background: i32, over: draw.Frame, changed: bool, small: draw.Frame, to: look.Rect): () => showed(f, l, background, over, changed, small, to),
     immersive: (on: bool): () => {},
     keep_screen_on: (on: bool): () => l.on.set(on),
     finish: (): () => l.closed.set(true),
@@ -331,6 +342,35 @@ function test_boss_has_its_song(): test.TestOutcome {
   return test.assert_eq(s.player.song.to_string() + " " + (s.player.voices.len() > 0).to_string(), music.BOSS.to_string() + " true");
 }
 
+// With a GPU, the app draws its buttons one time and then gives only the
+// pictures of the game. A finger on the button of the beam draws the
+// buttons again. The GPU shows the picture that the CPU draws.
+function test_layers(): test.TestOutcome {
+  let f = draw.offscreen(W, H);
+  defer draw.release(f);
+  let l = new_log("");
+  l.layers.set(true);
+  let s = frames(in_play(f, l), 0, 2);
+  let shows = l.shows.get();
+  let redrawn = l.redrawn.get();
+  s = frames(s, 2, 30);
+  let got = f"{l.shows.get() - shows} {l.redrawn.get() - redrawn} {l.posted.get()} ";
+  let beam = ui.beam_button(W, H);
+  s = frames(touch(s, l, 0, [finger(0, beam.x, beam.y)]), 32, 2);
+  got += f"{l.redrawn.get() - redrawn} ";
+  let gpu = f.bytes();
+  l.layers.set(false);
+  s = at(control.App { ...s, dirty: true }, android.Focus(true));
+  got += f"{compose.differ(f, gpu, 3)}";
+  if let Some(over) = s.over {
+    draw.release(over);
+  }
+  if let Some(small) = s.small {
+    draw.release(small);
+  }
+  return test.assert_eq(got, "30 0 0 1 0");
+}
+
 function test_no_window(): test.TestOutcome {
   let f = draw.offscreen(W, H);
   defer draw.release(f);
@@ -360,6 +400,7 @@ function main(): i32 {
   r = r.it("back from the pause keeps the score", test_back_from_pause_keeps_the_score);
   r = r.it("the end of a game", test_game_over);
   r = r.it("a boss has its song", test_boss_has_its_song);
+  r = r.it("a GPU shows the pictures under the buttons of the app", test_layers);
   r = r.it("no window", test_no_window);
   return r.finish();
 }

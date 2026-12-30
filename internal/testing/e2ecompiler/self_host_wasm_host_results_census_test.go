@@ -40,7 +40,7 @@ func TestSelfHostWasmHostResultsBalanceTheCensus(t *testing.T) {
     if (clock.unix_nanos() <= 0 as i64 || clock.unix_millis() <= 0 as i64) { return 4; }`), true},
 		{"reader", "function main(): i32 {\n" + loop(`    match (open_reader("d/fff")) { Ok(r) => { match (r.read_chunk(8)) { Ok(_) => {}, Err(_) => { return 1; } } match (r.close()) { Ok(_) => {}, Err(_) => { return 2; } } }, Err(_) => { return 3; } }`), true},
 		{"args", "function main(): i32 {\n" + loop(`    if (args().len() < 1) { return 1; }`), true},
-		{"environ", "function main(): i32 {\n" + loop(`    if (environ().len() < 1) { return 1; }`), true},
+		{"environ", "import \"std/process\";\nfunction main(): i32 {\n" + loop(`    if (process.environment().len() < 1) { return 1; }`), true},
 		{"import_list", "@import(\"wasi:random/random@0.2.0\", \"get-random-bytes\")\nfunction random_text(n: u64): string;\n@import(\"wasi:random/random@0.2.0\", \"get-random-bytes\")\nfunction random_list(n: u64): u8[];\nfunction main(): i32 {\n" + loop(`    if (random_text(16 as u64).len() != 16 || random_list(16 as u64).len() != 16) { return 1; }`), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

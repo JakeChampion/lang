@@ -12,8 +12,8 @@ import (
 )
 
 // The client of the remote desktop is a NativeActivity library on both
-// Android ABIs. It needs libandroid.so and libc.so only: its sockets, its
-// handshake and its video decoder are Fern code.
+// Android ABIs. It needs libandroid.so, libc.so and the libraries of the
+// GPU only: its sockets, its handshake and its video decoder are Fern code.
 func TestRemoteAndroidLibrary(t *testing.T) {
 	for _, tc := range []struct {
 		target  string
@@ -41,8 +41,8 @@ func TestRemoteAndroidLibrary(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Join(libs, " ") != "libandroid.so libc.so" {
-				t.Errorf("NEEDED = %v, want libandroid.so and libc.so", libs)
+			if strings.Join(libs, " ") != "libandroid.so libc.so libEGL.so libGLESv2.so" {
+				t.Errorf("NEEDED = %v, want libandroid.so, libc.so, libEGL.so and libGLESv2.so", libs)
 			}
 			syms, err := f.DynamicSymbols()
 			if err != nil {

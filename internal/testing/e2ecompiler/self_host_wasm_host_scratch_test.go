@@ -27,11 +27,12 @@ func TestSelfHostWasmHostScratchFreed(t *testing.T) {
     while (k < 3) { let xs: string[] = args(); n = n + xs.len() + xs[1].len(); k = k + 1; }
     return n;
 }`, 15, 15},
-		{"environ", `function main(): i32 {
+		{"environ", `import "std/process";
+function main(): i32 {
     let n: i32 = 0;
     let k: i32 = 0;
     while (k < 3) {
-        let es: string[] = environ();
+        let es: string[] = process.environment();
         for e in es { n = n + e.len(); }
         n = n + es.len() * 10;
         k = k + 1;

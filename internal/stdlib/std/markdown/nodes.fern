@@ -91,7 +91,7 @@ pub const NONE: i32 = -1;
 
 // `open` is the node that gets the next child. `b` holds the text while the
 // tree grows, and `text` holds it after `finish`.
-pub struct Tree { n: i32[], count: i32, open: i32, b: usize, text: u8[] }
+pub opaque struct Tree { n: i32[], count: i32, open: i32, b: usize, text: u8[] }
 
 // A tree with only the document node, which is open.
 pub function new(): Tree {
@@ -148,6 +148,11 @@ pub function (t: Tree) enter(kind: i32): Tree {
 // Makes the parent of the open node the open node.
 pub function (t: Tree) leave(): Tree {
   return Tree { ...t, open: get(t, t.open, F_PARENT) };
+}
+
+// The node that gets the next child.
+pub function (t: Tree) current(): i32 {
+  return t.open;
 }
 
 // The number of the last node.

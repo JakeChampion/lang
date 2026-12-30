@@ -1,0 +1,12 @@
+// A lambda body is a scope of its own. A worker that the body spawns and does
+// not join is refused there.
+
+import "std/worker";
+
+function main(): i32 {
+  let f = (): i32 => {
+    let w = worker.spawn((): i32 => 5);
+    return 1;
+  };
+  return f();
+}

@@ -512,6 +512,11 @@ pub function run_text(program: string, args: string[], input: string): ProcessRe
   return subprocess(program, args, input);
 }
 
+// The environment of the process, one "NAME=value" text for each entry.
+pub function environment(): string[] {
+  return environ();
+}
+
 // A new pipe: its reader gives the bytes that its writer takes. The two ends
 // close on `exec`.
 pub function new_pipe(): Result[Pipe, IoError] {

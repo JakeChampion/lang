@@ -280,7 +280,7 @@ function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin:
   }
   workdir.change(temp_directory());
   signal.default(SIGPIPE);
-  let rc = process.exec_as(path, argv, environ());
+  let rc = process.exec_as(path, argv, process.environment());
   let code = 0 - rc;
   status.w.write_bytes(__alloc_u8(1).with(0, (code & 255) as u8));
   exit(127);

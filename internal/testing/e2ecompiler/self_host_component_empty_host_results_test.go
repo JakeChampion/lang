@@ -17,8 +17,9 @@ func TestSelfHostComponentEmptyHostResults(t *testing.T) {
   for i in 0..3 { match (env("FERN_MISSING_TEST_KEY")) { Some(_) => { return 1; }, None => {} } }
   return 0;
 }`},
-		{"environ", `function main(): i32 {
-  for i in 0..3 { for value in environ() { if (value.len() == 0) { return 1; } } }
+		{"environ", `import "std/process";
+function main(): i32 {
+  for i in 0..3 { for value in process.environment() { if (value.len() == 0) { return 1; } } }
   return 0;
 }`},
 		{"args", `function main(): i32 {

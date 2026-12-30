@@ -176,6 +176,76 @@ function copied(f: draw.Frame, l: panel.Layout, row: usize, lines: i32): () {
   }
 }
 
+// The black of a dark line over the picture of the machine, and of the
+// place where two such lines cross.
+const LINE: i32 = 96;
+
+const CROSS: i32 = 155;
+
+// Makes the place of the display transparent, for a picture below the
+// frame. The dark lines of the look stay, as a black that the picture
+// shows through.
+function opening(f: draw.Frame, l: panel.Layout, v: View): () {
+  let r = l.lcd;
+  if !within(f, r) {
+    return;
+  }
+  f.store(r.x, r.y, r.w, r.h, 0);
+  if v.look == 0 || l.scale <= 2 {
+    return;
+  }
+  let grid = v.look == GRID;
+  let line = draw.rgba(0, 0, 0, LINE);
+  let cross = draw.rgba(0, 0, 0, CROSS);
+  let pitch = (f.stride * 4) as usize;
+  unsafe {
+    let first = f.bits + ((r.y * f.stride + r.x) * 4) as usize;
+    let last = first + (l.scale - 1) as usize * pitch;
+    for x in 0..r.w {
+      let dark = grid && x % l.scale == l.scale - 1;
+      if dark {
+        __store_i32(first + (x * 4) as usize, line);
+      }
+      __store_i32(last + (x * 4) as usize, if dark { cross } else { line });
+    }
+    for k in 1..l.scale - 1 {
+      __memcpy(first + k as usize * pitch, first, r.w * 4);
+    }
+    for y in 1..r.h / l.scale {
+      __memcpy(first + (y * l.scale) as usize * pitch, first, (l.scale - 1) * f.stride * 4 + r.w * 4);
+    }
+  }
+}
+
+// The last whole picture of the machine `m` on the frame `small`, which
+// has the size of that picture: one pixel for each pixel of the machine.
+pub function picture(small: draw.Frame, m: console.Console, v: View): () {
+  let colors = shades(v.palette);
+  let soft = v.soft && console.soft(m);
+  unsafe {
+    for y in 0..small.height {
+      let row = small.bits + (y * small.stride * 4) as usize;
+      for x in 0..small.width {
+        __store_i32(row + (x * 4) as usize, pixel_color(m, colors, soft, x, y));
+      }
+    }
+  }
+}
+
+// The place of the picture of the machine on a window of `w` by `h`. Its
+// width is 0 when the view shows no picture.
+pub function lcd(w: i32, h: i32, v: View): look.Rect {
+  let none = look.Rect { x: 0, y: 0, w: 0, h: 0 };
+  if v.page != PLAY {
+    return none;
+  }
+  let Some(_) = v.machine else {
+    return none;
+  };
+  let r = panel.tweaked(panel.layout_for(w, h, v.top, panel.face(v.machine)), v.tweaks, w, h).lcd;
+  return if r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h { r } else { none };
+}
+
 // A round button with its letter. A button that is down is white.
 function round_button(f: draw.Frame, x: i32, y: i32, r: i32, label: string, down: bool): () {
   let edge = arcade.at_least(r / 12, 1);
@@ -227,7 +297,7 @@ function controls(f: draw.Frame, l: panel.Layout, keys: i32): () {
 }
 
 // The page of the machine.
-function play(f: draw.Frame, v: View): () {
+function play(f: draw.Frame, v: View, open: bool): () {
   let w = f.width;
   let h = f.height;
   let l = panel.tweaked(panel.layout_for(w, h, v.top, panel.face(v.machine)), v.tweaks, w, h);
@@ -239,7 +309,11 @@ function play(f: draw.Frame, v: View): () {
   let edge = arcade.dp(w, h, 6);
   f.round_rect(l.lcd.x - edge, l.lcd.y - edge, l.lcd.w + 2 * edge, l.lcd.h + 2 * edge, edge, look.outline());
   if let Some(m) = v.machine {
-    screen(f, l, m, v);
+    if open {
+      opening(f, l, v);
+    } else {
+      screen(f, l, m, v);
+    }
   }
   controls(f, l, v.keys);
   times(f, l, v.times);
@@ -741,16 +815,24 @@ function marked(f: draw.Frame, v: View): () {
 
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
-  drawn(f, v);
+  drawn(f, v, false);
+  marked(f, v);
+}
+
+// Draws the view `v` with no picture of the machine: its place is
+// transparent. A GPU draws this frame over the picture, which it makes
+// larger from the frame of `picture`, in the rectangle of `lcd`.
+pub function render_over(f: draw.Frame, v: View): () {
+  drawn(f, v, true);
   marked(f, v);
 }
 
 // fern-lint: allow cyclomatic-complexity
-function drawn(f: draw.Frame, v: View): () {
+function drawn(f: draw.Frame, v: View, open: bool): () {
   f.fill(0, 0, f.width, f.height, look.bg());
   match v.page {
     PLAY => {
-      play(f, v);
+      play(f, v, open);
     },
     SETTINGS => {
       settings(f, v);
