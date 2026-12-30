@@ -872,9 +872,36 @@ function pdf_render_fonts(): render.Fonts {
   return render.fonts().with_substitute(font.Sans, false, false, spare);
 }
 
+// A checksum of a section of the picture of the first page of `d`, or why
+// the renderer made none. The picture has 4 times the scale of
+// `pdf_render_scale`, and the section is the middle half of each of its
+// sides. A section with a wrong size is a fault.
+function pdf_render_section(d: read.Document): string {
+  let Some(p) = d.page(0) else {
+    return "none";
+  };
+  let scale = 4.0 * pdf_render_scale(p);
+  let Some((w, h)) = render.extent_of(p, scale) else {
+    return "none";
+  };
+  let at = render.Section { left: w / 4, top: h / 4, width: (w / 2).max(1), height: (h / 2).max(1) };
+  match (render.section_with(d, p, scale, at, pdf_render_fonts())) {
+    Ok((picture, _)) => {
+      if (picture.width != at.width || picture.height != at.height || picture.rgba.len() != 4 * at.width * at.height) {
+        return "fault: the section has " + picture.rgba.len().to_string() + " bytes";
+      }
+      return crc32.new().update(picture.rgba).finish().to_string();
+    },
+    Err(e) => {
+      return e.reason;
+    }
+  }
+}
+
 // The count of the pages of the file, the count of the first pages that
 // the renderer painted, and a checksum of the outline and of the pixels of
-// those pages. A picture with a wrong count of bytes is a fault.
+// those pages. Then the checksum of a section of the first page. A picture
+// with a wrong count of bytes is a fault.
 function pdf_render_summary(raw: u8[]): string {
   match (pdf_opened(raw)) {
     Err(e) => {
@@ -907,7 +934,11 @@ function pdf_render_summary(raw: u8[]): string {
           }
         }
       }
-      return "pdf-render ok " + d.page_count().to_string() + " painted " + painted.to_string() + " sum " + sum.finish().to_string();
+      let part = pdf_render_section(d);
+      if (part.starts_with("fault")) {
+        return part;
+      }
+      return "pdf-render ok " + d.page_count().to_string() + " painted " + painted.to_string() + " sum " + sum.finish().to_string() + " section " + part;
     }
   }
 }

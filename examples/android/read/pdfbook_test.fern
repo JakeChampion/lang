@@ -255,6 +255,100 @@ function test_zoom(): Result[test.TestOutcome, string] {
   ]));
 }
 
+// The column of the tests of a large picture, in pixels.
+const WIDE: i32 = 2100;
+
+const LOW: i32 = 600;
+
+// A reader of the file in a column of 2100 by 600 pixels at 200
+// percent. The picture of the first page has 4200 by 6300 pixels, which
+// is more than the module can make. Its top half is red.
+function large(): Result[pdfbook.Reading, string] {
+  return pdfbook.open(fixture.file(), [], pdfbook.Room { width: WIDE, height: LOW, zoom: 200 }, -1);
+}
+
+// The page of a reader, the size of the picture of that page, and the
+// size of the rectangle of that picture that the reader has. Then the
+// corner of that rectangle, and the pixel at the corner of the column.
+function frame(r: pdfbook.Reading): string {
+  return f"{r.page} {r.width}x{r.height} {r.picture.width}x{r.picture.height} {r.window.left},{r.window.top} {r.left},{r.top}";
+}
+
+// The colours of the pixels of the rows `rows` of the column of `r`, at
+// the pixel 1000 of each row.
+function rows_of(r: pdfbook.Reading, rows: i32[]): string {
+  let f = draw.offscreen(WIDE, LOW);
+  f.store(0, 0, WIDE, LOW, draw.rgb(1, 2, 3));
+  r.draw(f, 0, 0);
+  let out: string[] = [];
+  for row in rows {
+    out = out.append(color(f, 1000, row));
+  }
+  draw.release(f);
+  return out.join(" ");
+}
+
+// The reader has a rectangle of a picture that the module cannot make
+// whole: two times the width and three times the height of the column.
+// A move in that rectangle makes no new picture. A move out of it makes
+// a new rectangle, with the column in its centre.
+function test_window(): Result[test.TestOutcome, string] {
+  let r = large()?;
+  let first = frame(r);
+  let inside = r.moved(1050, 1000);
+  let same = frame(inside);
+  let outside = inside.moved(0, 1300);
+  let next = f"{frame(outside)} {outside.busy()} {outside.passages.len()} {outside.words.len()}";
+  // The row 3150 of the picture is its first white row. It is the row
+  // 250 of the column.
+  let edge = outside.moved(0, 2900);
+  let colors = frame(edge) + " " + rows_of(edge, [0, 249, 250, 599]);
+  let link = edge.link_at(1000, 0) + "|" + large()?.moved(0, 4000).link_at(1000, 100);
+  let end = edge.moved(9000, 9000);
+  return Ok(all_of([
+    test.assert_eq(first, "0 4200x6300 4200x1800 0,0 0,0"),
+    test.assert_eq(same, "0 4200x6300 4200x1800 0,0 1050,1000"),
+    test.assert_eq(next, "0 4200x6300 4200x1800 0,700 0,1300 false 1 9"),
+    test.assert_eq(colors, "0 4200x6300 4200x1800 0,2300 0,2900 255,0,0 255,0,0 255,255,255 255,255,255"),
+    test.assert_eq(link, "|#page=4"),
+    test.assert_eq(frame(end), "0 4200x6300 4200x1800 0,4500 2100,5700"),
+  ]));
+}
+
+// A turn to a page gives the rectangle of the place of that turn. The
+// page before a page shows its end. A new room keeps the part of the
+// page at the corner of the column. A search goes to the top of the page
+// that it finds, and then to the place of the query: the row 848 of the
+// picture is 200 rows below the top of the column.
+function test_window_turns(): Result[test.TestOutcome, string] {
+  let second = large()?.moved(700, 5700).next();
+  let down = frame(second);
+  let back = frame(second.previous());
+  let room = zoomed()?.resized(pdfbook.Room { width: WIDE, height: LOW, zoom: 200 });
+  let found = large()?.searched("second", 0);
+  let place = f"{frame(found)} {found.missed} {found.found().len()}";
+  let small = found.resized(pdfbook.Room { width: W, height: H, zoom: 100 });
+  return Ok(all_of([
+    test.assert_eq(down, "1 4200x6300 4200x1800 0,0 700,0"),
+    test.assert_eq(back, "0 4200x6300 4200x1800 0,4500 700,5700"),
+    test.assert_eq(frame(room), "0 4200x6300 4200x1800 0,2025 787,2625"),
+    test.assert_eq(place, "1 4200x6300 4200x1800 0,0 0,648 false 1"),
+    test.assert_eq(frame(small), "1 400x600 400x600 0,0 0,0"),
+  ]));
+}
+
+// A reader whose picture does not have each pixel that shows draws the
+// pixels that it has. The other pixels of the page are white.
+function test_window_late(): Result[test.TestOutcome, string] {
+  let r = large()?;
+  let late = pdfbook.Reading { ...r, top: 1500 };
+  let away = pdfbook.Reading { ...large()?, top: 1800 };
+  return Ok(all_of([
+    test.assert_eq(rows_of(late, [0, 299, 300, 599]), "255,0,0 255,0,0 255,255,255 255,255,255"),
+    test.assert_eq(rows_of(away, [0, 599]), "255,255,255 255,255,255"),
+  ]));
+}
+
 function test_fit(): Result[test.TestOutcome, string] {
   // A page of 400 by 300 units has the width of a column of 400 by 700
   // pixels. In a column of 400 by 250 pixels, the page shows whole: that
@@ -493,6 +587,9 @@ function main(): i32 {
   r = r.it("the first page of a file", () => settled(test_open()));
   r = r.it("the turns of the pages", () => settled(test_turns()));
   r = r.it("a page that is wider than the column", () => settled(test_zoom()));
+  r = r.it("a picture that is larger than the module can make", () => settled(test_window()));
+  r = r.it("the turns and the rooms of a large picture", () => settled(test_window_turns()));
+  r = r.it("a picture that does not have each pixel that shows", () => settled(test_window_late()));
   r = r.it("the size of a page in the column", () => settled(test_fit()));
   r = r.it("a page with a unit of two points", () => settled(test_unit()));
   r = r.it("the links of a page", () => settled(test_links()));

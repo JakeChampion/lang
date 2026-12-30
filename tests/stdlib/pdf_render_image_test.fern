@@ -85,6 +85,68 @@ function test_vectors(): test.TestOutcome {
   return test.pass();
 }
 
+// The page `p` with a smaller crop box, and the rectangle of that box in
+// the whole picture of `p` at the scale `scale`. `None` for a page with
+// no picture.
+function cropped(p: read.Page, scale: f64): Option[(read.Page, render.Section)] {
+  let Some(m) = render.page_matrix(p, scale) else {
+    return None;
+  };
+  let b = p.crop;
+  let small = read.Box { left: b.left.min(b.right) + 4.0, bottom: b.bottom.min(b.top) + 6.0, right: b.left.max(b.right) - 2.0, top: b.bottom.max(b.top) - 4.0 };
+  let (x0, y0) = m.apply(small.left, small.bottom);
+  let (x1, y1) = m.apply(small.right, small.top);
+  let at = render.Section { left: x0.min(x1).round() as i32, top: y0.min(y1).round() as i32, width: (x0 - x1).abs().round() as i32, height: (y0 - y1).abs().round() as i32 };
+  return Some((read.Page { ...p, crop: small }, at));
+}
+
+// The count of the bytes of a section of the first page of the file
+// `file` that are not the bytes of the picture of that page with its crop
+// box at the rectangle of the section, at the scale `scale`. -1 for a
+// file, a page or a section with no picture.
+function crop_errors(file: string, scale: f64): i32 {
+  let Ok(d) = read.open(file.bytes()) else {
+    return -1;
+  };
+  let Some(p) = d.page(0) else {
+    return -1;
+  };
+  let Some((small, at)) = cropped(p, scale) else {
+    return -1;
+  };
+  let Ok(want) = render.page(d, small, scale) else {
+    return -1;
+  };
+  let Ok(got) = render.section(d, p, scale, at) else {
+    return -1;
+  };
+  if (got.width != want.width || got.height != want.height || got.rgba.len() != want.rgba.len()) {
+    return -1;
+  }
+  let wrong = 0;
+  for k in 0..want.rgba.len() {
+    if (want.rgba[k] != got.rgba[k]) {
+      wrong += 1;
+    }
+  }
+  return wrong;
+}
+
+// A section of a page of the vectors has the pixels of the picture of the
+// page with a crop box at the rectangle of the section.
+function test_vector_sections(): test.TestOutcome {
+  for c in pdf_render_image_vectors.cases() {
+    let file = file_of(c.page, c.resources, c.content, c.extra);
+    for scale in [1.0, 2.5] {
+      let wrong = crop_errors(file, scale);
+      if (wrong != 0) {
+        return test.fail(c.name + " at the scale " + scale.to_string() + ": " + wrong.to_string() + " bytes of the section are different");
+      }
+    }
+  }
+  return test.pass();
+}
+
 const BOX: string = "/MediaBox [0 0 8 8]";
 
 const IM1: string = "/XObject << /Im1 5 0 R >>";
@@ -495,6 +557,7 @@ function test_changed(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/pdf/render images");
   r = r.it("the pages of the vectors", test_vectors);
+  r = r.it("the sections of the pages of the vectors", test_vector_sections);
   r = r.it("a CMYK image", test_cmyk);
   r = r.it("an image with more samples than pixels", test_smaller);
   r = r.it("the budget of an image", test_budget);

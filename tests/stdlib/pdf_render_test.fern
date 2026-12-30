@@ -112,6 +112,162 @@ function test_vectors(): test.TestOutcome {
   return test.pass();
 }
 
+// The page `p` with a smaller crop box, and the rectangle of that box in
+// the whole picture of `p` at the scale `scale`. `None` for a page with
+// no picture.
+function cropped(p: read.Page, scale: f64): Option[(read.Page, render.Section)] {
+  let Some(m) = render.page_matrix(p, scale) else {
+    return None;
+  };
+  let b = p.crop;
+  let small = read.Box { left: b.left.min(b.right) + 4.0, bottom: b.bottom.min(b.top) + 6.0, right: b.left.max(b.right) - 2.0, top: b.bottom.max(b.top) - 4.0 };
+  let (x0, y0) = m.apply(small.left, small.bottom);
+  let (x1, y1) = m.apply(small.right, small.top);
+  let at = render.Section { left: x0.min(x1).round() as i32, top: y0.min(y1).round() as i32, width: (x0 - x1).abs().round() as i32, height: (y0 - y1).abs().round() as i32 };
+  return Some((read.Page { ...p, crop: small }, at));
+}
+
+// The count of the bytes of a section of the first page of the file
+// `file` that are not the bytes of the picture of that page with its crop
+// box at the rectangle of the section, at the scale `scale`. -1 for a
+// file, a page or a section with no picture.
+function crop_errors(file: string, scale: f64): i32 {
+  let Ok(d) = read.open(file.bytes()) else {
+    return -1;
+  };
+  let Some(p) = d.page(0) else {
+    return -1;
+  };
+  let Some((small, at)) = cropped(p, scale) else {
+    return -1;
+  };
+  let Ok(want) = render.page(d, small, scale) else {
+    return -1;
+  };
+  let Ok(got) = render.section(d, p, scale, at) else {
+    return -1;
+  };
+  if (got.width != want.width || got.height != want.height || got.rgba.len() != want.rgba.len()) {
+    return -1;
+  }
+  let wrong = 0;
+  for k in 0..want.rgba.len() {
+    if (want.rgba[k] != got.rgba[k]) {
+      wrong += 1;
+    }
+  }
+  return wrong;
+}
+
+// The count of the bytes of the section that is the whole picture of the
+// first page of the file `file` at the scale `scale`, and that are not
+// the bytes that `render.page` gives. -1 for a file or a page with no
+// picture.
+function whole_errors(file: string, scale: f64): i32 {
+  let Ok(d) = read.open(file.bytes()) else {
+    return -1;
+  };
+  let Some(p) = d.page(0) else {
+    return -1;
+  };
+  let Ok(want) = render.page(d, p, scale) else {
+    return -1;
+  };
+  let Ok(got) = render.section(d, p, scale, render.Section { left: 0, top: 0, width: want.width, height: want.height }) else {
+    return -1;
+  };
+  let wrong = 0;
+  for k in 0..want.rgba.len() {
+    if (want.rgba[k] != got.rgba[k]) {
+      wrong += 1;
+    }
+  }
+  return wrong;
+}
+
+// A section of a page of the vectors has the pixels of the picture of the
+// page with a crop box at the rectangle of the section. The section that
+// is the whole picture has the pixels of `render.page`.
+function test_vector_sections(): test.TestOutcome {
+  for c in pdf_render_vectors.cases() {
+    let file = file_with(c.catalog, c.page, c.resources, c.content, c.extra);
+    for scale in [1.0, 2.5] {
+      let (part, whole) = (crop_errors(file, scale), whole_errors(file, scale));
+      if (part != 0 || whole != 0) {
+        return test.fail(c.name + " at the scale " + scale.to_string() + ": " + part.to_string() + " bytes of the section and " + whole.to_string() + " bytes of the whole section are different");
+      }
+    }
+  }
+  return test.pass();
+}
+
+// The pixels of the section `at` of a page of 20 by 10 units at the scale
+// `scale`, a letter for each pixel: `b` for black, `w` for white and `?`
+// for each other colour. The left half of the bottom half of the page is
+// black. Also the error of a section with no picture.
+function section_of(scale: f64, at: render.Section): string {
+  let Ok(d) = read.open(file_of("/MediaBox [0 0 20 10]", "", "0 g 0 0 10 5 re f", []).bytes()) else {
+    return "no file";
+  };
+  let Some(p) = d.page(0) else {
+    return "no page";
+  };
+  match (render.section(d, p, scale, at)) {
+    Err(e) => {
+      return e.reason;
+    },
+    Ok(got) => {
+      let out = "";
+      for k in 0..got.width * got.height {
+        let sum = got.rgba[4 * k] as i32 + got.rgba[4 * k + 1] as i32 + got.rgba[4 * k + 2] as i32;
+        out += if (sum == 0) { "b" } else if (sum == 765) { "w" } else { "?" };
+      }
+      return out;
+    }
+  }
+}
+
+// What `render.extent_of` gives for a page of 20 by 10 units at the scale
+// `scale`, and what `render.size_of` gives.
+function extent(scale: f64): string {
+  let Ok(d) = read.open(file_of("/MediaBox [0 0 20 10]", "", "", []).bytes()) else {
+    return "no file";
+  };
+  let Some(p) = d.page(0) else {
+    return "no page";
+  };
+  let whole = match (render.extent_of(p, scale)) {
+    Some((w, h)) => w.to_string() + " " + h.to_string(),
+    None => "none",
+  };
+  return whole + (if (render.size_of(p, scale).is_some()) { " and a picture" } else { " and no picture" });
+}
+
+function test_sections(): test.TestOutcome {
+  let outside = "the section is not a rectangle of the picture that the module can make";
+  return all_of([
+    test.assert_eq(section_of(1.0, render.Section { left: 8, top: 4, width: 4, height: 2 }), "wwww" + "bbww"),
+    test.assert_eq(section_of(1.0, render.Section { left: 0, top: 0, width: 20, height: 10 }).len(), 200),
+    test.assert_eq(section_of(1.0, render.Section { left: 19, top: 9, width: 1, height: 1 }), "w"),
+    // The whole picture has 40000 by 20000 pixels, which is more than a
+    // picture can have.
+    test.assert_eq(extent(2000.0), "40000 20000 and no picture"),
+    test.assert_eq(extent(2.0), "40 20 and a picture"),
+    test.assert_eq(extent(2000000.0) + "|" + extent(0.0), "none and no picture|none and no picture"),
+    test.assert_eq(section_of(2000.0, render.Section { left: 19998, top: 9998, width: 4, height: 4 }), "wwww" + "wwww" + "bbww" + "bbww"),
+    test.assert_eq(section_of(2000.0, render.Section { left: 39996, top: 19996, width: 4, height: 4 }), "wwwwwwwwwwwwwwww"),
+    test.assert_eq(section_of(1.0, render.Section { left: 17, top: 0, width: 4, height: 2 }), outside),
+    test.assert_eq(section_of(1.0, render.Section { left: 0, top: 9, width: 2, height: 2 }), outside),
+    test.assert_eq(section_of(1.0, render.Section { left: -1, top: 0, width: 2, height: 2 }), outside),
+    test.assert_eq(section_of(1.0, render.Section { left: 0, top: -1, width: 2, height: 2 }), outside),
+    test.assert_eq(section_of(1.0, render.Section { left: 0, top: 0, width: 0, height: 2 }), outside),
+    test.assert_eq(section_of(1.0, render.Section { left: 0, top: 0, width: 2, height: -2 }), outside),
+    test.assert_eq(section_of(1.0, render.Section { left: 2147483647, top: 0, width: 2147483647, height: 1 }), outside),
+    test.assert_eq(section_of(2000.0, render.Section { left: 0, top: 0, width: 8192, height: 4096 }), outside),
+    test.assert_eq(section_of(0.0, render.Section { left: 0, top: 0, width: 1, height: 1 }), "the picture of the page has no size that the module can make"),
+  ]);
+}
+
 // What `render.size_of` gives for the first page of the file `file` at
 // the scale `scale`.
 function told_size(file: string, scale: f64): string {
@@ -1802,6 +1958,8 @@ function main(): i32 {
   let r = test.new("std/pdf/render");
   r = r.it("the pages of the vectors", test_vectors);
   r = r.it("the size of a picture", test_sizes);
+  r = r.it("the sections of the pages of the vectors", test_vector_sections);
+  r = r.it("a section of a picture", test_sections);
   r = r.it("the unit of a page", test_unit);
   r = r.it("the matrix of a page", test_matrix);
   r = r.it("colour spaces", test_colours);

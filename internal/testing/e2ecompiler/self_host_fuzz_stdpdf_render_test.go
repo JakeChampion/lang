@@ -168,7 +168,7 @@ func FuzzSelfHostStdPDFRender(f *testing.F) {
 
 // TestSelfHostStdPDFRenderSeeds runs each seed in a plain test run. A seed
 // must give a summary with exit 0. The renderer must paint the page of each
-// file of the renderer tests.
+// file of the renderer tests, and a section of that page.
 func TestSelfHostStdPDFRenderSeeds(t *testing.T) {
 	bin := fuzzStdParse(t)
 	for i, in := range pdfSeeds(t) {
@@ -176,7 +176,7 @@ func TestSelfHostStdPDFRenderSeeds(t *testing.T) {
 			t.Errorf("seed %d: the summary is %q", i, summary)
 		}
 	}
-	painted := regexp.MustCompile(`^pdf-render ok 1 painted 1 sum \d+$`)
+	painted := regexp.MustCompile(`^pdf-render ok 1 painted 1 sum \d+ section \d+$`)
 	sums := map[string]bool{}
 	files := pdfPaintedSeeds(t)
 	for i, in := range files {
