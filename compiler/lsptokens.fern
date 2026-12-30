@@ -6,7 +6,7 @@ import "./lexical";
 import "./lsp";
 import "./lspassist";
 import "./lspquery";
-import "./parser";
+import "./builtinsigs";
 import "./util";
 import "std/string";
 
@@ -233,7 +233,7 @@ function global_kind(s: checker.Scope, name: string): Option[lsp.TokenKind] {
     }
     return Some(lsp.FunctionToken);
   }
-  if parser.is_builtin_function(name) {
+  if builtinsigs.is_builtin_function(name) {
     return Some(lsp.FunctionToken);
   }
   return type_kind(s, name);

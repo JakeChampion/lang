@@ -1,6 +1,7 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./builtinsigs";
 import "./builtinenums";
 import "./astbuild";
 import "./typeref";
@@ -5376,7 +5377,7 @@ function emitter_call_names(): string[] {
 }
 
 function callgate_known_names(mod: ast.Module): string[] {
-  let out = parser.builtin_function_names();
+  let out = builtinsigs.builtin_function_names();
   let ei = 0;
   let extra = emitter_call_names();
   while ei < extra.len() {
