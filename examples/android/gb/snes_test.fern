@@ -64,6 +64,44 @@ function test_header(): test.TestOutcome {
   return test.assert_eq(got + refused(testrom.snes(false, 0x13, 0, 1, IDLE, BACK)), "true false false [FERN TEST] [FERN TEST] [FERN TEST] Fern GB does not have the chip Super FX of this SNES game.");
 }
 
+// The words of the answer of the chip DSP-1 to a command, from its port of
+// the data at `port`.
+function solved(m: snes.Machine, port: i32, command: i32, words: i32[], count: i32): string {
+  bus.write(m.g, port, command);
+  for w in words {
+    bus.write(m.g, port, w & 255);
+    bus.write(m.g, port, w >> 8 & 255);
+  }
+  let out = "";
+  for _ in 0..count {
+    let low = bus.read(m.g, port);
+    out += ((low | bus.read(m.g, port) << 8) << 16 >> 16).to_string() + " ";
+  }
+  return out;
+}
+
+// The chip DSP-1. The numbers are those of a different emulator.
+function test_solver(): test.TestOutcome {
+  let m = started(testrom.snes(true, 5, 0, 1, IDLE, BACK));
+  defer snes.release(m);
+  let got = solved(m, 0x6000, 0x04, [10865, -25911], 2) + solved(m, 0x6000, 0x1C, [30667, 28165, -113, -64, -2632, 13924], 3);
+  got += solved(m, 0x6000, 0x14, [8561, 11099, 22242, 27914, 84, 120], 3);
+  got += solved(m, 0x6000, 0x02, [1623, -2226, 1486, 29, 560, 29057, 7637], 4);
+  got += solved(m, 0x6000, 0x06, [-239, 3452, -225], 3) + solved(m, 0x6000, 0x0E, [-79, -35], 2);
+  got += solved(m, 0x6000, 0x0A, [198], 8) + bus.read(m.g, 0x7000).to_string();
+  return test.assert_eq(got, "-22369 -13081 -5527 2729 -12760 -22221 -30852 -16516 0 -623 2087 -976 470 -296 32 2434 -701 -660 -330 245 -887 -659 -329 244 -885 128");
+}
+
+// The place of the chip DSP-1 in a cartridge with banks of 32 KB, and the
+// other chips of its family.
+function test_solver_place(): test.TestOutcome {
+  let rom = testrom.snes(false, 3, 0, 1, IDLE, BACK);
+  let m = started(rom);
+  defer snes.release(m);
+  let got = solved(m, 0x308000, 0x00, [16384, 300], 1) + bus.read(m.g, 0x30C000).to_string() + " ";
+  return test.assert_eq(got + refused(rom.with(0x7FD5, 0x30u8)), "150 128 Fern GB does not have the chip DSP-4 of this SNES game.");
+}
+
 // The banks of a ROM in halves, and of a ROM in whole banks.
 function test_banks(): test.TestOutcome {
   let m = started(testrom.snes(false, 0, 0, 4, IDLE, BACK));
@@ -388,6 +426,8 @@ function test_state(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("android gb snes machine");
   r = r.it("the header of a ROM", test_header);
+  r = r.it("the chip DSP-1", test_solver);
+  r = r.it("the place of the chip DSP-1", test_solver_place);
   r = r.it("the banks of a ROM", test_banks);
   r = r.it("the processor", test_processor);
   r = r.it("the time of an instruction", test_time);

@@ -1,8 +1,10 @@
 // The bus of the SNES machine: the address space, the registers from 4000,
 // the copies of memory, and the clock that the other parts follow.
 import "../block";
+import "./cart";
 import "./draw";
 import "./ppu";
+import "./solver";
 import "./spc";
 import "./state";
 
@@ -370,10 +372,19 @@ function save_at(g: block.Block, a: i32): i32 {
   return if (here) { state.SAVE + (bank - 0x20 << 13 | a & 0x1FFF) % bytes } else { -1 };
 }
 
+// The address `a` of a chip DSP-1 has the state of the chip. The other half
+// of its addresses has the data. The chip of this machine is always ready.
+function solver_status(g: block.Block, a: i32): bool {
+  return (a & (if (get(g, state.PART) == state.DSP_WHOLE) { 0x1000 } else { 0x4000 })) != 0;
+}
+
 // The byte at `a` of a page that is not plain memory.
 function odd_load(g: block.Block, a: i32): i32 {
   if (port(a)) {
     return port_read(g, a & 0xFFFF);
+  }
+  if (cart.solver_at(get(g, state.PART), a)) {
+    return if (solver_status(g, a)) { 0x80 } else { solver.read(g) };
   }
   let at = save_at(g, a);
   return if (at < 0) { get(g, state.BUS) } else { block.byte(g, at) };
@@ -382,6 +393,12 @@ function odd_load(g: block.Block, a: i32): i32 {
 function odd_store(g: block.Block, a: i32, v: i32): () {
   if (port(a)) {
     port_write(g, a & 0xFFFF, v);
+    return;
+  }
+  if (cart.solver_at(get(g, state.PART), a)) {
+    if (!solver_status(g, a)) {
+      solver.write(g, v);
+    }
     return;
   }
   let at = save_at(g, a);

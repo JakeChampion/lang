@@ -123,6 +123,16 @@ pub const MAPPING: i32 = 45;
 
 pub const OUT_PORT: i32 = 46;
 
+// The chip of the cartridge: 0 for none, or a DSP-1 at one of its three
+// places.
+pub const PART: i32 = 47;
+
+pub const DSP_HALF: i32 = 1;
+
+pub const DSP_LARGE: i32 = 2;
+
+pub const DSP_WHOLE: i32 = 3;
+
 // The registers of the display that are wider than a byte.
 pub const H_SCROLL: i32 = 48;
 
@@ -268,5 +278,11 @@ pub const WORK: i32 = 0x6D000;
 pub const SAVE: i32 = 0x8D000;
 
 pub const SAVE_BYTES: i32 = 0x20000;
+
+// The state of a chip of the cartridge is at the end of its memory. A
+// cartridge with a chip has less than RAM_MOST bytes of memory.
+pub const CHIP: i32 = 0xAA000;
+
+pub const RAM_MOST: i32 = 0x1D000;
 
 pub const ROM: i32 = 0xAD000;

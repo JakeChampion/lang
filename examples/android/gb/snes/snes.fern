@@ -7,6 +7,7 @@ import "./cart";
 import "./cpu";
 import "./dsp";
 import "./ppu";
+import "./solver";
 import "./spc";
 import "./state";
 
@@ -37,6 +38,7 @@ pub function load(rom: [u8], rate: i32): Result[Machine, string] {
   cart.insert(g, h, rom);
   bus.start(g);
   ppu.start(g);
+  solver.start(g);
   dsp.start(g, rate);
   spc.start(g);
   cpu.reset(g);

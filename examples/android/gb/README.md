@@ -247,8 +247,8 @@ does the work of that ROM: it takes the program of a game and starts it.
 
 The fourth machine does not have these parts:
 
-- A cartridge with a processor of its own, such as the Super FX, the SA-1
-  or the DSP. The app shows the name of the chip, and the machine does not
+- A cartridge with a processor of its own, such as the Super FX or the SA-1,
+  except for the DSP-1. The app shows the name of the chip, and the machine does not
   start.
 - A change of a register in the middle of a line. The change shows from
   the next line.
@@ -310,6 +310,7 @@ run of characters.
 | `snes/snes.fern` | The fourth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `snes/cpu.fern`, `snes/bus.fern`, `snes/state.fern` | The processor, the address space with the copies and the clock, and the block of memory of the fourth machine. |
 | `snes/ppu.fern`, `snes/draw.fern`, `snes/layers.fern`, `snes/objects.fern`, `snes/row.fern` | The registers of the display, the line of the picture, the backgrounds, the objects and the row of dots of a layer. |
+| `snes/solver.fern` | The chip DSP-1. |
 | `snes/spc.fern`, `snes/boot.fern`, `snes/dsp.fern` | The sound processor, its start and the sound chip. |
 | `snes/cart.fern` | The header of a ROM of the fourth machine, and the places of its banks. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |
