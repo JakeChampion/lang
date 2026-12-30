@@ -12,9 +12,10 @@ func TestReactorOneShotWatch(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "oneshot.fern")
 	prog := `import "std/async";
+import "std/process";
 import "std/time";
 function main(): i32 {
-  let p: Pipe = match (pipe()) {
+  let p: Pipe = match (process.new_pipe()) {
     Ok(p) => p,
     Err(_) => { return 10; },
   };

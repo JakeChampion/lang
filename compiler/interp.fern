@@ -4982,7 +4982,7 @@ function call_host_proc(name: string, args: Value[]): Value {
     return v_struct("ProcessResult", ["stdout", "stderr", "exit_code"], [v_string(r.stdout), v_string(r.stderr), v_int(r.exit_code)]);
   }
   if (name == "pipe") {
-    return pipe_result_value(pipe());
+    return pipe_result_value(process.new_pipe());
   }
   // The stage0 pin knows neither builtin, so the interpreter cannot call them until the pin moves.
   if (name == "reader_from_fd" || name == "pty_open") {

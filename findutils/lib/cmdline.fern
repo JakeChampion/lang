@@ -5,6 +5,7 @@ import "std/errno";
 import "../../coreutils/lib/gnu";
 import "std/signal";
 import "std/workdir";
+import "std/process";
 
 // The size of the command buffer of GNU findutils: the bytes of the
 // arguments of a command, each with its terminating zero.
@@ -296,7 +297,7 @@ pub function run(argv: string[], dir: string, close_stdin: bool, envp: string[])
 // Starts a command with the environment `envp`. The result is its process,
 // or the error that stopped it from starting.
 pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[]): (i32, i32) {
-  let ep = match (pipe()) {
+  let ep = match (process.new_pipe()) {
     Ok(made) => made,
     Err(e) => {
       return (-1, errno.of(e));

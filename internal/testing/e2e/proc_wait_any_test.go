@@ -18,6 +18,7 @@ import (
 // the index of the child that proc_wait_any names and its raw status word.
 // The last line is the result when no child is left: -ECHILD.
 const procWaitAnySource = `import "std/clock";
+import "std/process";
 function spawn(code: i32, delay: i64): i32 {
     let pid = proc_fork();
     if (pid == 0) {
@@ -51,7 +52,7 @@ function poll_child(own gate: Pipe): i32 {
 }
 
 function main(): i32 {
-    match (pipe()) {
+    match (process.new_pipe()) {
         Ok(gate) => {
             let rc = poll_child(gate);
             if (rc != 0) { return rc; }

@@ -1,6 +1,7 @@
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "diff";
+import "std/process";
 
 const EXIT_TROUBLE: i32 = 2;
 
@@ -221,7 +222,7 @@ function read_diff(cfg: Cfg, a: string, b: string): u8[] {
 }
 
 function spawn_diff(prog: string, argv: string[]): u8[] {
-  let p = match (pipe()) {
+  let p = match (process.new_pipe()) {
     Ok(p) => p,
     Err(e) => {
       fatal("pipe: " + gnu.io_error_text(e));
