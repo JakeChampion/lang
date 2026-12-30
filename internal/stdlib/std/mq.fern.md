@@ -73,6 +73,7 @@ function main(): i32 {
 ```fern
 <<*>>=
 // This module has the MQ arithmetic decoder of JBIG2 and JPEG 2000.
+
 <<the tables>>
 
 <<the bytes>>
