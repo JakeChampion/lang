@@ -104,6 +104,9 @@ type pdfSeed struct {
 	objects int
 	pages   int
 	streams map[int][]byte
+	// sums has the length and the CRC-32 of a stream whose bytes Go does
+	// not have, in the words of the summary.
+	sums map[int]string
 	// text is the text of the pages, with a form feed after each page. An
 	// empty text is not compared.
 	text string
@@ -223,12 +226,37 @@ func pdfGoodSeeds(tb testing.TB) []pdfSeed {
 	form := []byte("BT /F1 10 Tf 72 700 Td (form) Tj ET /X Do")
 	words.stream(9, "/Subtype /Form /Matrix [1 0 0 1 0 0]", form)
 
+	// An image with JBIG2 data, and an image with its symbol dictionary in
+	// the stream of the shared segments. The rows of an image have the
+	// opposite bits of the rows of the page, and 0 bits after each row.
+	images := newPDF()
+	pdfPages(images, 1, 4)
+	images.stream(4, "", short)
+	gray := "/Subtype /Image /BitsPerComponent 1 /ColorSpace /DeviceGray /Filter /JBIG2Decode"
+	images.stream(5, "/Width 8 /Height 2 "+gray, jbig2Small)
+	v, shared, page := jbig2Split(tb)
+	var width, height int
+	var sum uint32
+	if _, err := fmt.Sscanf(v.want, "%d %d crc %d", &width, &height, &sum); err != nil {
+		tb.Fatalf("the page %q has no size: %v", v.want, err)
+	}
+	images.stream(6, fmt.Sprintf("/Width %d /Height %d %s /DecodeParms << /JBIG2Globals 7 0 R >>", width, height, gray), page)
+	images.stream(7, "", shared)
+	// The CRC-32 of a XOR b is the XOR of three sums: of a, of b, and of
+	// bytes of 0 of the same length. Here b has a 1 bit for each pixel.
+	row := bytes.Repeat([]byte{0xff}, (width+7)/8)
+	row[len(row)-1] = byte(0xff << (8*len(row) - width))
+	pixels := bytes.Repeat(row, height)
+	size := len(pixels)
+	opposite := sum ^ crc32.ChecksumIEEE(pixels) ^ crc32.ChecksumIEEE(make([]byte, size))
+
 	return []pdfSeed{
-		{"words", words.table("/Root 1 0 R"), 10, 1, map[int][]byte{4: shows, 8: cmap, 9: form}, "Hello page\nffH\nform\f"},
-		{"filters", filters.table("/Root 1 0 R"), 13, 2, map[int][]byte{5: plain, 6: plain, 7: plain, 8: short, 9: plain, 10: plain[:16*1000], 11: short, 12: pdfPlainLines(1200)}, ""},
-		{"streams", withStreams, 7, 1, map[int][]byte{4: short}, ""},
-		{"update", updated, 5, 1, map[int][]byte{4: short}, ""},
-		{"search", bare.b.Bytes(), 5, 1, map[int][]byte{4: short}, ""},
+		{name: "words", file: words.table("/Root 1 0 R"), objects: 10, pages: 1, streams: map[int][]byte{4: shows, 8: cmap, 9: form}, text: "Hello page\nffH\nform\f"},
+		{name: "filters", file: filters.table("/Root 1 0 R"), objects: 13, pages: 2, streams: map[int][]byte{5: plain, 6: plain, 7: plain, 8: short, 9: plain, 10: plain[:16*1000], 11: short, 12: pdfPlainLines(1200)}},
+		{name: "streams", file: withStreams, objects: 7, pages: 1, streams: map[int][]byte{4: short}},
+		{name: "update", file: updated, objects: 5, pages: 1, streams: map[int][]byte{4: short}},
+		{name: "search", file: bare.b.Bytes(), objects: 5, pages: 1, streams: map[int][]byte{4: short}},
+		{name: "images", file: images.table("/Root 1 0 R"), objects: 8, pages: 1, streams: map[int][]byte{4: short, 5: {0xe0, 0xe0}, 7: shared}, sums: map[int]string{6: fmt.Sprintf("%d crc %d", size, opposite)}},
 	}
 }
 
@@ -338,6 +366,11 @@ func TestSelfHostStdPDFReaderSeeds(t *testing.T) {
 			for n, plain := range s.streams {
 				want := fmt.Sprintf(" %d=%d crc %d", n, len(plain), crc32.ChecksumIEEE(plain))
 				if !strings.Contains(summary+" ", want+" ") {
+					t.Errorf("the stream %d is not %q in the summary %q", n, want, summary)
+				}
+			}
+			for n, sum := range s.sums {
+				if want := fmt.Sprintf(" %d=%s ", n, sum); !strings.Contains(summary+" ", want) {
 					t.Errorf("the stream %d is not %q in the summary %q", n, want, summary)
 				}
 			}

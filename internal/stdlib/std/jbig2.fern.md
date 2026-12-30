@@ -25,6 +25,8 @@ A row of a `Bitmap` has `stride` bytes, and the first pixel of a row is the high
 
 The segments of a page have a budget of work: four times `max_pixels`. A pixel of a region is one unit of work, because the regions of a page can cover each other. A pixel of a symbol is one unit, and each symbol of a dictionary and of a text region is 64 units more. More work gives `TooLarge`.
 
+`decode_with_work` also gives the work of the decoder in those units, for a caller that has a budget of its own. An error gives the whole budget, because the decoder does not keep the work of a segment that it stops in.
+
 The module reads these segments in this version:
 
 - the page information
@@ -1426,12 +1428,31 @@ function read(own r: Reading, b: [u8], most: i64): Result[Reading, DecodeError] 
   return Ok(r);
 }
 
+// The segments of `globals` and then of `data`, up to the end of the
+// first page.
+function read_all(data: [u8], globals: [u8], most: i64): Result[Reading, DecodeError] {
+  let start = Reading { page: blank(0, 0, 0), seen: false, grows: false, fill: 0, done: false, used: 0i64, dictionaries: [] };
+  return read(read(start, globals, most)?, data, most);
+}
+
+// The first page as `decode` gives it, and the work of the decoder in
+// the units of its budget. An error gives the whole budget.
+pub function decode_with_work(data: [u8], globals: [u8], max_pixels: i64): (Result[Bitmap, DecodeError], i64) {
+  match (read_all(data, globals, max_pixels)) {
+    Ok(r) => {
+      let Reading { page, seen, used, .. } = r;
+      return (if (seen) { Ok(page) } else { Err(NoPage) }, used);
+    },
+    Err(e) => {
+      return (Err(e), budget(max_pixels));
+    }
+  }
+}
+
 // The first page of the JBIG2 data `data`, with `max_pixels` pixels at
 // most. `globals` is the segments that pages share, or no bytes.
 pub function decode(data: [u8], globals: [u8], max_pixels: i64): Result[Bitmap, DecodeError] {
-  let start = Reading { page: blank(0, 0, 0), seen: false, grows: false, fill: 0, done: false, used: 0i64, dictionaries: [] };
-  let shared = read(start, globals, max_pixels)?;
-  let r = read(shared, data, max_pixels)?;
-  return if (r.seen) { Ok(r.page) } else { Err(NoPage) };
+  let (page, _) = decode_with_work(data, globals, max_pixels);
+  return page;
 }
 ```

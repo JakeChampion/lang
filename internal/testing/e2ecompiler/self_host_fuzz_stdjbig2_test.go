@@ -64,23 +64,39 @@ func jbig2Seeds(tb testing.TB) [][]byte {
 	first := vectors[0].data
 	seeds = append(seeds, jbig2Input(first[:30], first[30:]))
 	seeds = append(seeds, damaged(jbig2Input(nil, first))...)
-	// The first case with a symbol dictionary after its page information
-	// gives a seed with the dictionary in the shared segments.
-	for _, v := range vectors {
+	// A seed with the dictionary in the shared segments.
+	v, shared, page := jbig2Split(tb)
+	seeds = append(seeds, jbig2Input(shared, page))
+	return append(seeds, damaged(jbig2Input(nil, v.data))...)
+}
+
+// jbig2Split returns the first case of the vectors with a symbol dictionary
+// after its page information. It also returns the dictionary as shared
+// segments, and the other segments of the page.
+func jbig2Split(tb testing.TB) (v jbig2Vector, shared, page []byte) {
+	tb.Helper()
+	for _, v := range jbig2Vectors(tb) {
 		d := v.data
-		if len(d) < 41 || d[34] != 0 {
+		// The page information segment has the type 48 and is 30 bytes. The
+		// header of the dictionary, which has the type 0, is 11 bytes.
+		if len(d) < 41 || d[4] != 48 || d[34] != 0 {
 			continue
 		}
 		end := 41 + int(binary.BigEndian.Uint32(d[37:41]))
-		if end >= len(d) || end-30 > 255 {
+		if end == 41 || end >= len(d) || end-30 > 255 {
 			continue
 		}
-		page := append(append([]byte{}, d[:30]...), d[end:]...)
-		seeds = append(seeds, jbig2Input(d[30:end], page))
-		return append(seeds, damaged(jbig2Input(nil, d))...)
+		return v, d[30:end], append(append([]byte{}, d[:30]...), d[end:]...)
 	}
 	tb.Fatal("jbig2_vectors.fern has no case with a symbol dictionary")
-	return nil
+	return v, nil, nil
+}
+
+// jbig2Small is a page of 8 by 2 pixels. Each row has 3 white pixels and 5
+// black pixels.
+var jbig2Small = []byte{
+	0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19, 0, 0, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	0, 0, 0, 1, 38, 0, 1, 0, 0, 0, 20, 0, 0, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0x30, 0x78,
 }
 
 // jbig2Holds checks the page of a summary: its rows have one bit for each

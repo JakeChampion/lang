@@ -42,14 +42,16 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - The generation number of a reference is not kept.
 - `Document.object` gives `Null` for a number with no object, and for an object that does not parse. PDF gives a reference to such an object the value null.
 - An object nests arrays and dictionaries 100 deep at most. `Document.resolved` follows 32 references at most.
-- `Document.stream` decodes the filters `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode` and `CCITTFaxDecode`, and their short names. It applies the PNG predictors and the TIFF predictor of 8 and of 16 bits.
-- `Document.stream` stops at `DCTDecode`, `JPXDecode` and `JBIG2Decode`. `Data.codec` has the long name of that filter. It is empty when all the filters are done.
+- `Document.stream` decodes the filters `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode`, `CCITTFaxDecode` and `JBIG2Decode`, and their short names. It applies the PNG predictors and the TIFF predictor of 8 and of 16 bits.
+- `Document.stream` stops at `DCTDecode` and `JPXDecode`. `Data.codec` has the long name of that filter. It is empty when all the filters are done.
+- A `JBIG2Decode` stream gives the rows of an image of `Width` by `Height` pixels, from the page that `std/jbig2` reads. A 0 bit is a black pixel. The `JBIG2Globals` parameter names the stream of the shared segments. A pixel that the page does not have is white, and a page with more pixels than the image is an error.
+- The module does not read the `JBIG2Decode` filter of an object stream, of an inline image, or of the shared segments of a different stream.
 - A `CCITTFaxDecode` stream gives the rows that `std/fax` reads, with the `K`, `Columns`, `Rows`, `EncodedByteAlign` and `BlackIs1` parameters. Damaged data gives the rows before the damage, and `Data.damaged` is true. The module does not read the `EndOfLine`, `EndOfBlock` and `DamagedRowsBeforeError` parameters: `std/fax` reads data with and without the codes that those parameters tell of.
 - A `FlateDecode` stream with a bad checksum, with bytes after its end, or with no zlib header decodes. A stream with no bytes gives no bytes.
 - A `FlateDecode` stream with damaged data gives the bytes before the damage, and `Data.damaged` is true. A stream that gives no byte before the damage is an error.
 - The length of a stream comes from its `Length` key. When the keyword `endstream` is not at that length, the stream goes to the first `endstream`.
 - `Document.stream` gives an error for output above `LIMIT` bytes, which is 256 MiB. `Document.stream_with_limit` takes a different limit. The `limit` of the `Options` of `open_with` gives the document a limit that is not `LIMIT`.
-- `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read. The cost is the count of the bytes of each indirect object that the read parsed, and 1 for each of those objects. `get_with_cost` adds the count of the entries of the dictionary. `stream_with_cost` adds the bytes of the stream before its filters, and the bytes that each filter made. A filter that gives an error also made bytes. A caller with a budget of work for one page takes that cost from its budget.
+- `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read. The cost is the count of the bytes of each indirect object that the read parsed, and 1 for each of those objects. `get_with_cost` adds the count of the entries of the dictionary. `stream_with_cost` adds the bytes of the stream before its filters, and the bytes that each filter made. A filter that gives an error also made bytes. The `JBIG2Decode` filter also adds the work that `std/jbig2` gives for it, which is four times the pixels of the image for data with an error. A caller with a budget of work for one page takes that cost from its budget.
 - The cost of an object includes the bytes after it that the reader looked at: white space, comments, and two numbers that can be a reference.
 - A caller that resolves the items of an array uses `resolved_within(item, spent)`. It gives `Null` for a reference when the reads before it cost more than the limit of the document. Thus one array cannot make the module read the file again without an end.
 - `Document.contents` gives an error when its reads cost more than two times the limit of the document and 65536 more. `stream_with_cost` stops at the same cost, before the next filter.
@@ -167,6 +169,7 @@ import "std/crypto/legacy/rc4";
 import "std/deflate";
 import "std/fax";
 import "std/i32";
+import "std/jbig2";
 import "std/option";
 import "std/pdf";
 import "std/result";
@@ -1403,7 +1406,7 @@ function long_name(name: string): string {
 // Whether the filter with the long name `name` is an image filter, which
 // the module does not decode.
 function is_codec(name: string): boolean {
-  return name == "DCTDecode" || name == "JPXDecode" || name == "JBIG2Decode";
+  return name == "DCTDecode" || name == "JPXDecode";
 }
 
 // Whether `o` is the boolean value true.
@@ -1600,26 +1603,136 @@ function unfiltered(input: [u8], codec: string, from: i32, limit: i32): Result[D
   return Ok(Data { bytes: copied(input), codec: codec, damaged: false });
 }
 
+// The rows of an image of `width` by `height` pixels from the page
+// `page` of a JBIG2 image. A 0 bit is a black pixel in the rows, and a
+// pixel that the page does not have is white.
+function image_rows(page: jbig2.Bitmap, width: i32, height: i32): u8[] {
+  let stride = (width + 7) / 8;
+  let out = __alloc_u8(stride * height);
+  let last = 0xff00 >> width - 8 * (stride - 1) & 0xff;
+  for y in 0..height {
+    for k in 0..stride {
+      let black = if (y < page.height && k < page.stride) { page.bits[y * page.stride + k] as i32 } else { 0 };
+      let mask = if (k == stride - 1) { last } else { 0xff };
+      out = out.with(y * stride + k, ((0xff ^ black) & mask) as u8);
+    }
+  }
+  return out;
+}
+
+// The number of the stream of the shared segments of the `JBIG2Decode`
+// filter `k`, and the cost of the reads. The stream of the filter has
+// the dictionary `dict` and `count` filters. -1 is no such stream.
+function (d: Document) shared_number(dict: [pdf.Entry], k: i32, count: i32): (i32, i64) {
+  let (given, cost) = d.resolved_with_cost(value(dict, "DecodeParms"));
+  let one = if (count == 1) { given } else { pdf.Null };
+  if let pdf.List(each) = given {
+    if (k >= each.len()) {
+      return (-1, cost);
+    }
+    let (item, more) = d.resolved_with_cost(each[k]);
+    one = item;
+    cost += more;
+  }
+  if let pdf.Ref(n) = get(one, "JBIG2Globals") {
+    return (n, cost);
+  }
+  return (-1, cost);
+}
+
+// The shared segments of the `JBIG2Decode` filter `k`, and the cost of
+// the reads. The stream of the filter has the dictionary `dict` and
+// `count` filters. A stream with no such segments gives no bytes.
+function (d: Document) shared_segments(dict: [pdf.Entry], k: i32, count: i32, limit: i32, at: i32): (Result[u8[], ReadError], i64) {
+  let (number, cost) = d.shared_number(dict, k, count);
+  if (number < 0) {
+    return (Ok([]), cost);
+  }
+  let (stream, more) = d.stream_at(number, limit, false);
+  match (stream) {
+    Ok(data) => {
+      if (data.codec != "") {
+        return (Err(bad(at, "JBIG2Decode: the shared segments have the filter " + data.codec)), cost + more);
+      }
+      return (Ok(data.bytes), cost + more);
+    },
+    Err(e) => {
+      return (Err(e), cost + more);
+    }
+  }
+}
+
+// The rows of the JBIG2 data `input` with the shared segments `shared`,
+// for the image with the dictionary `dict`, and the cost of the work.
+// The cost is the work that `std/jbig2` gives, and the bytes of the rows.
+function (d: Document) unsymboled(dict: [pdf.Entry], input: [u8], shared: [u8], limit: i32, at: i32): (Result[(u8[], boolean), ReadError], i64) {
+  let (w, first) = d.resolved_with_cost(value(dict, "Width"));
+  let (h, second) = d.resolved_with_cost(value(dict, "Height"));
+  let width = int_of(w, 0);
+  let height = int_of(h, 0);
+  if (width <= 0 || height <= 0) {
+    return (Err(bad(at, "JBIG2Decode: the stream has no size")), first + second);
+  }
+  let size = (width as i64 + 7i64) / 8i64 * (height as i64);
+  if (size > limit as i64) {
+    return (Err(bad(at, "JBIG2Decode: the output is above the limit")), first + second + limit as i64);
+  }
+  let (page, work) = jbig2.decode_with_work(input, shared, width as i64 * (height as i64));
+  match (page) {
+    Ok(p) => {
+      return (Ok((image_rows(p, width, height), false)), first + second + work + size);
+    },
+    Err(e) => {
+      return (Err(bad(at, "JBIG2Decode: " + e.message())), first + second + work);
+    }
+  }
+}
+
+// The filters of a stream: the long name and the parameters of each
+// filter, and the place of the stream. `images` is true for a stream
+// that can have the `JBIG2Decode` filter.
+struct Chain { names: string[], parms: pdf.Object[], from: i32, images: boolean }
+
+// `input` after the filter `k` of `c`, and the cost of the work. The
+// stream has the dictionary `dict`.
+function (d: Document) stepped(dict: [pdf.Entry], c: Chain, k: i32, input: [u8], limit: i32): (Result[(u8[], boolean), ReadError], i64) {
+  if (c.names[k] != "JBIG2Decode" || !c.images) {
+    return filtered(c.names[k], input, c.parms[k], limit, c.from);
+  }
+  let (shared, cost) = d.shared_segments(dict, k, c.names.len(), limit, c.from);
+  match (shared) {
+    Ok(bytes) => {
+      let (step, made) = d.unsymboled(dict, input, bytes, limit, c.from);
+      return (step, cost + made);
+    },
+    Err(e) => {
+      return (Err(e), cost);
+    }
+  }
+}
+
 // The bytes `input` of a stream after its filters, with `limit` bytes of
 // output at most, and the cost of the work. The stream has the dictionary
 // `dict` and is at `from`. The cost is the count of the bytes of the
-// input and of the bytes that each filter made.
-function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit: i32): (Result[Data, ReadError], i64) {
+// input and of the bytes that each filter made. `images` is true for a
+// stream that can have the `JBIG2Decode` filter.
+function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit: i32, images: boolean): (Result[Data, ReadError], i64) {
   let (names, parms, cost) = d.filters(dict);
   let work = cost + input.len() as i64;
   if (names.len() == 0 || is_codec(names[0])) {
     return (unfiltered(input, if (names.len() == 0) { "" } else { names[0] }, from, limit), work);
   }
+  let c = Chain { names: names, parms: parms, from: from, images: images };
   let data: u8[] = [];
   let damaged = false;
-  for k in 0..names.len() {
-    if (is_codec(names[k])) {
-      return (Ok(Data { bytes: data, codec: names[k], damaged: damaged }), work);
+  for k in 0..c.names.len() {
+    if (is_codec(c.names[k])) {
+      return (Ok(Data { bytes: data, codec: c.names[k], damaged: damaged }), work);
     }
     if (work > budget(d.limit)) {
       return (Err(bad(from, "the filters of the stream make too much work")), work);
     }
-    let (step, made) = if (k == 0) { filtered(names[k], input, parms[k], limit, from) } else { filtered(names[k], data, parms[k], limit, from) };
+    let (step, made) = if (k == 0) { d.stepped(dict, c, k, input, limit) } else { d.stepped(dict, c, k, data, limit) };
     work += made;
     match (step) {
       Ok((out, bad_data)) => {
@@ -1638,16 +1751,16 @@ function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit:
 // filters, and the cost of the work. The stream is in the object `number`
 // with the generation `generation`, and has the dictionary `dict`. The
 // file is encrypted.
-function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pdf.Entry], from: i32, to: i32, limit: i32): (Result[Data, ReadError], i64) {
+function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pdf.Entry], from: i32, to: i32, limit: i32, images: boolean): (Result[Data, ReadError], i64) {
   let cipher = d.stream_cipher(dict);
   if (cipher == CLEAR) {
-    return d.decoded(dict, d.bytes[from:to], from, limit);
+    return d.decoded(dict, d.bytes[from:to], from, limit, images);
   }
   if (cipher == UNKNOWN) {
     return (Err(bad(from, "the stream has an encryption that the module does not read")), 0i64);
   }
   let key = d.crypt.object_key(cipher, number, generation);
-  return d.decoded(dict, deciphered(cipher, key, d.bytes[from:to]), from, limit);
+  return d.decoded(dict, deciphered(cipher, key, d.bytes[from:to]), from, limit, images);
 }
 
 // Whether the object `number` is a stream.
@@ -1658,11 +1771,9 @@ pub function (d: Document) is_stream(number: i32): boolean {
   return false;
 }
 
-// The bytes of the stream of the object `number` after its filters, with
-// `limit` bytes of output at most, and the cost of the read. The cost is
-// the count of the bytes of the object, of the stream, and of the output
-// of each filter.
-pub function (d: Document) stream_with_cost(number: i32, limit: i32): (Result[Data, ReadError], i64) {
+// The stream of the object `number` as `stream_with_cost` gives it.
+// `images` is true for a stream that can have the `JBIG2Decode` filter.
+function (d: Document) stream_at(number: i32, limit: i32, images: boolean): (Result[Data, ReadError], i64) {
   let (indirect, cost) = d.indirect_with_cost(number);
   let Some(found) = indirect else {
     return (Err(bad(0, "the object is not in the file")), cost);
@@ -1678,8 +1789,16 @@ pub function (d: Document) stream_with_cost(number: i32, limit: i32): (Result[Da
   let Some((from, to)) = place else {
     return (Err(bad(found.data, "a stream has no end")), cost + search);
   };
-  let (data, work) = if (d.crypt.key.len() == 0) { d.decoded(dict, d.bytes[from:to], from, limit) } else { d.deciphered_stream(found.number, found.generation, dict, from, to, limit) };
+  let (data, work) = if (d.crypt.key.len() == 0) { d.decoded(dict, d.bytes[from:to], from, limit, images) } else { d.deciphered_stream(found.number, found.generation, dict, from, to, limit, images) };
   return (data, cost + search + work);
+}
+
+// The bytes of the stream of the object `number` after its filters, with
+// `limit` bytes of output at most, and the cost of the read. The cost is
+// the count of the bytes of the object, of the stream, and of the output
+// of each filter.
+pub function (d: Document) stream_with_cost(number: i32, limit: i32): (Result[Data, ReadError], i64) {
+  return d.stream_at(number, limit, true);
 }
 
 // The bytes of the stream of the object `number` after its filters, with
@@ -2608,7 +2727,7 @@ function (d: Document) pack(number: i32, own budget: Budget): (Option[Pack], Bud
     return (None, Budget { raw: budget.raw - (d.bytes.len() - found.data) as i64, left: budget.left });
   };
   let raw = budget.raw - (to - from) as i64;
-  let (stream, _) = d.deciphered_stream(found.number, found.generation, dict, from, to, cmp.min(budget.left, 2147483647i64) as i32);
+  let (stream, _) = d.deciphered_stream(found.number, found.generation, dict, from, to, cmp.min(budget.left, 2147483647i64) as i32, false);
   let Ok(got) = stream else {
     return (None, Budget { raw: raw, left: budget.left });
   };
@@ -3157,7 +3276,7 @@ pub function (d: Document) image_data(dict: pdf.Object, bytes: [u8], limit: i32)
   if let pdf.Dict(given) = dict {
     entries = given;
   }
-  return d.decoded(entries, bytes, 0, limit);
+  return d.decoded(entries, bytes, 0, limit, false);
 }
 
 // The operation at or after `at`, or `None` when no operator is there.

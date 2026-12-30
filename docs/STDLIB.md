@@ -222,7 +222,7 @@ A black-and-white image has the fax data of Group 4 when they are smaller than i
 It finds the objects by a search when the cross-reference data is bad.
 `Document.object(number)` gives an object, and `Document.stream(number)` gives the bytes of a stream after its filters.
 `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read, which a caller takes from its budget of work.
-The filters are Flate, LZW, ASCII85, ASCIIHex, run length and CCITT fax, with the PNG and the TIFF predictors.
+The filters are Flate, LZW, ASCII85, ASCIIHex, run length, CCITT fax and JBIG2, with the PNG and the TIFF predictors.
 
 `std/fax.decode(data, options)` decodes the rows of a black-and-white picture from fax data: the codes of ITU-T T.4 (Group 3) and of ITU-T T.6 (Group 4).
 `fax.options(scheme, columns)` gives the options for one of the three schemes: `OneD`, `Mixed` and `TwoD`.
