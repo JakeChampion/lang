@@ -6,10 +6,10 @@ import "std/android/bindings";
 import "std/jni";
 import "std/log";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {}
 
 @jni("dev.fern.editortest.Editor extends android.app.NativeActivity", "void onStart()")
-pub function on_start(env: jni.Env, thiz: usize): void {
+pub function on_start(env: jni.Env, thiz: usize): () {
   let class = jni.find_class(env, "android/app/NativeActivity");
   let done: usize = jni.call_nonvirtual_void_method_a(env, thiz, class.borrow(), jni.get_method_id(env, class.borrow(), "onStart", "()V"), 0 as usize);
   let window = jni.call_object(env, thiz, "getWindow", "()Landroid/view/Window;", []);
@@ -21,7 +21,7 @@ pub function on_start(env: jni.Env, thiz: usize): void {
 }
 
 // Fills the window of the activity with an empty field that has the focus.
-function show_field(e: jni.Env, activity: bindings.Activity): Result[void, jni.JavaError] {
+function show_field(e: jni.Env, activity: bindings.Activity): Result[(), jni.JavaError] {
   let edits = bindings.edit_text_class(e)?;
   defer edits.release(e);
   let views = bindings.view_class(e)?;

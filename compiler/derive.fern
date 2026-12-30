@@ -808,11 +808,11 @@ function synth_struct_clayout(sd: ast.StructDecl, funcs: ast.FuncDecl[]): ast.Fu
     stores = stores.append(cl_store(f.type_name, cl_addr(offs[i]), dv_self_field(f.name)));
     funcs = funcs.append(cl_func(sd, "c_offset_" + f.name, "", noparams, "usize", [astbuild.s_return(astbuild.e_number(util.i32_to_string(offs[i]), "usize", false))], false, ""));
     funcs = funcs.append(cl_func(sd, "c_load_" + f.name, "", [cl_param("p", "usize")], f.type_name, [astbuild.s_return(cl_load(f.type_name, cl_addr(offs[i])))], true, ""));
-    funcs = funcs.append(cl_func(sd, "c_store_" + f.name, "", [cl_param("p", "usize"), cl_param("v", f.type_name)], "void", [cl_store(f.type_name, cl_addr(offs[i]), astbuild.e_ident("v"))], true, ""));
+    funcs = funcs.append(cl_func(sd, "c_store_" + f.name, "", [cl_param("p", "usize"), cl_param("v", f.type_name)], "()", [cl_store(f.type_name, cl_addr(offs[i]), astbuild.e_ident("v"))], true, ""));
   }
   let lit = astbuild.e_struct_lit(sd.name, fnames, [], [], fvals, 0, 0);
   funcs = funcs.append(cl_func(sd, "c_load", "", [cl_param("p", "usize")], sd.name, [astbuild.s_return(lit)], true, "CLayout"));
-  return funcs.append(cl_func(sd, "c_store", "self", [cl_param("p", "usize")], "void", stores, true, "CLayout"));
+  return funcs.append(cl_func(sd, "c_store", "self", [cl_param("p", "usize")], "()", stores, true, "CLayout"));
 }
 
 // The derived methods of a struct, added to funcs. sd is the declared struct

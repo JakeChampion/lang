@@ -19,7 +19,7 @@ function references(): test.TestOutcome {
   return test.pass();
 }
 
-function tagged_case(index: i32): Result[void, string] {
+function tagged_case(index: i32): Result[(), string] {
   let Ok(bytes) = hex.decode(mp3_vectors.cases()[index].bytes) else {
     return Err("reference bytes");
   };

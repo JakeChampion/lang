@@ -3,7 +3,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("allocator machine controls failed: " + group);
     exit(180);
@@ -15,7 +15,7 @@ function change(s: string, from: string, to: string): string {
   return s.split(from).join(to);
 }
 
-function mutation(s: string, from: string, to: string, expected: bool): void {
+function mutation(s: string, from: string, to: string, expected: bool): () {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 
@@ -23,7 +23,7 @@ function fixture(): string {
   return ".text\n__fern_alloc:\naddq $7, %rdi\nandq $-8, %rdi\ncmpq $2048, %rdi\nja .Lfull\nleaq __fern_freelist(%rip), %rax\naddq %rax, %rdi\nmovq (%rdi), %rax\ntestq %rax, %rax\njz .Lalloc_fast_miss\npushq (%rax)\npopq (%rdi)\nret\n.Lalloc_fast_miss:\nleaq __fern_freelist(%rip), %rax\nsubq %rax, %rdi\nmovq __fern_heap_ptr(%rip), %rax\ntestq %rax, %rax\njz .Lfull\naddq %rax, %rdi\ncmpq __fern_heap_end(%rip), %rdi\nja .Loom\nmovq %rdi, __fern_heap_ptr(%rip)\nret\n.Lfull:\nunknown_instruction\n.section .rodata\n.message:\n.ascii \"oom\"\n.text\n.Loom:\nunknown_instruction\n.bss\n.align 8\n__fern_heap_ptr: .quad 0\n.align 8\n__fern_heap_base: .quad 0\n.align 8\n__fern_heap_end: .quad 0\n.align 8\n__fern_freelist: .skip 524288\n";
 }
 
-function request_and_slot(s: string): void {
+function request_and_slot(s: string): () {
   mutation(s, "addq $7, %rdi", "", true);
   mutation(s, "addq $7, %rdi", "addl $7, %edi", true);
   mutation(s, "addq $7, %rdi", "addq $8, %rdi", false);
@@ -40,7 +40,7 @@ function request_and_slot(s: string): void {
   mutation(s, "movq __fern_heap_ptr(%rip), %rax", "movq __fern_heap_base(%rip), %rax", false);
 }
 
-function writes(s: string): void {
+function writes(s: string): () {
   for code in ["", "popq 8(%rdi)", "popq (%rax)", "popq 0(%rsp)", "popq %rax"] {
     mutation(s, "popq (%rdi)", code, false);
   }
@@ -55,7 +55,7 @@ function writes(s: string): void {
   mutation(s, "pushq (%rax)", "pushq %rax", false);
 }
 
-function current_memory(s: string): void {
+function current_memory(s: string): () {
   mutation(s, "popq (%rdi)", "popq (%rdi)\nmovq (%rdi), %rax", false);
   let pop = "pushq %rcx\npushq %rdx\nmovq (%rax), %rdx\nmovq %rdx, (%rdi)\nmovq $0, %rcx\nmovq (%rdi), %rcx\ncmpq %rdx, %rcx\njne .Lbadnext\npopq %rdx\npopq %rcx";
   mutation(s, "pushq (%rax)\npopq (%rdi)", pop, true);
@@ -68,7 +68,7 @@ function current_memory(s: string): void {
   mutation(saved, "movq %rdi, __fern_heap_ptr(%rip)", "movq %rdi, __fern_heap_ptr(%rip)" + change(suffix, "subq %rcx, %rax", "addq %rcx, %rax"), false);
 }
 
-function stack_order(s: string): void {
+function stack_order(s: string): () {
   mutation(s, "pushq (%rax)\npopq (%rdi)", "pushq (%rax)\npushq (%rsp)\npopq (%rsp)\npopq (%rdi)", true);
   mutation(s, "pushq (%rax)\npopq (%rdi)", "pushq (%rax)\npushq -8(%rsp)\npopq (%rsp)\npopq (%rdi)", false);
   mutation(s, "pushq (%rax)\npopq (%rdi)", "pushq (%rax)\npushq %rcx\npopq (%rsp)\npopq (%rdi)", false);
@@ -79,7 +79,7 @@ function stack_order(s: string): void {
   }
 }
 
-function identities(s: string): void {
+function identities(s: string): () {
   let wide = registers.registers(false, 64);
   let narrow = registers.registers(false, 32);
   let i = 0;
@@ -93,7 +93,7 @@ function identities(s: string): void {
   }
 }
 
-function flags_and_flow(s: string): void {
+function flags_and_flow(s: string): () {
   for condition in ["je", "jne", "jb", "jae", "js", "jns", "jl", "jge", "jg", "jle", "jo", "jno", "jmp"] {
     mutation(s, "ja .Loom", condition + " .Loom", false);
   }
@@ -109,7 +109,7 @@ function flags_and_flow(s: string): void {
   mutation(s, "ret", "jmp .Lmissing\nret", false);
 }
 
-function numeric_flags(s: string): void {
+function numeric_flags(s: string): () {
   let setups = ["movl $-2147483648, %eax\ncmpl $1, %eax", "movl $2147483647, %eax\ncmpl $-1, %eax", "movl $-1, %eax\ncmpl $1, %eax", "movq $40, %rax\ncmpq $40, %rax", "movq $40, %rax\ncmpq $48, %rax", "movq $48, %rax\ncmpq $40, %rax", "movl $-2147483648, %eax\ntestl %eax, %eax", "movl $-2147483648, %eax\ntestq %rax, %rax"];
   let untaken = ["jge", "jl", "jbe", "jne", "jae", "jle", "jns", "js"];
   let taken = ["jl", "jge", "ja", "je", "jb", "jg", "js", "jns"];
@@ -124,7 +124,7 @@ function numeric_flags(s: string): void {
   mutation(s, "addq $7, %rdi", "movl $-2147483648, %eax\ncmpl $1, %eax\njo .Lnumeric_outside\naddq $7, %rdi", false);
 }
 
-function colour(plain: string): void {
+function colour(plain: string): () {
   let step = "cmpw %ax, %di\njb .Lalloc_colour\nret\n.Lalloc_colour:\npushq %rax\nmovq %rdi, %rax\nshrq $16, %rax\nandq $15, %rax\nshlq $6, %rax\naddq %rdi, %rax\ncmpq __fern_heap_end(%rip), %rax\nja .Lalloc_plain\nmovq %rax, __fern_heap_ptr(%rip)\n.Lalloc_plain:\npopq %rax\nret";
   let s = change(plain, "movq %rdi, __fern_heap_ptr(%rip)\nret", "movq %rdi, __fern_heap_ptr(%rip)\n" + step);
   require(machine.check(s), "colour step fixture");
@@ -162,14 +162,14 @@ function colour(plain: string): void {
 
 // The label that takes the address of an empty list must be on the path that
 // takes memory from the end of the heap, where %rdi holds that address.
-function miss_entry(s: string): void {
+function miss_entry(s: string): () {
   let entry = ".Lalloc_fast_miss:\nleaq __fern_freelist(%rip), %rax\nsubq %rax, %rdi";
   mutation(s, entry, "leaq __fern_freelist(%rip), %rax\nsubq %rax, %rdi\n.Lalloc_fast_miss:", false);
   mutation(change(s, "jz .Lalloc_fast_miss", "jz .Lother"), ".Lalloc_fast_miss:", ".Lother:", false);
   mutation(change(s, "jz .Lalloc_fast_miss", "jz .Lother"), ".Lalloc_fast_miss:", ".Lother:\n.Lalloc_fast_miss:", true);
 }
 
-function actual_mutations(output: string): void {
+function actual_mutations(output: string): () {
   mutation(output, "pushq (%rax)", "pushq %rax", false);
   mutation(output, "popq (%rdi)", "popq 8(%rdi)", false);
   mutation(output, "movq %rdi, __fern_heap_ptr(%rip)", "movq %rax, __fern_heap_ptr(%rip)", false);
@@ -183,7 +183,7 @@ function actual_mutations(output: string): void {
   mutation(output, clear, clear + "\n    movq $0, (%rax)", false);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(machine.check(output), "actual complete primary output");
   actual_mutations(output);
   mutation(output, "__fern_heap_ptr: .quad 0", "__fern_heap_ptr: .long 0", false);

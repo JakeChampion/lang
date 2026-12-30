@@ -2,7 +2,7 @@ function apply[T](g: () => T): T {
   return g();
 }
 
-function main(): void {
+function main(): () {
   let x = 0.1;
   let f = () => x;
   let y: f32 = x;

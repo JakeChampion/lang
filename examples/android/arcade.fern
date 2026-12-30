@@ -35,7 +35,7 @@ pub function at_least(n: i32, least: i32): i32 {
 }
 
 // Dot-matrix words with their middle at `cx`, and their top at `y`.
-pub function centred(f: draw.Frame, cx: i32, y: i32, text: string, pitch: i32, color: i32): void {
+pub function centred(f: draw.Frame, cx: i32, y: i32, text: string, pitch: i32, color: i32): () {
   matrix.text(f, cx - matrix.width(text, pitch) / 2, y, text, pitch, color);
 }
 
@@ -62,7 +62,7 @@ pub function heading(f: draw.Frame, top0: i32, name: string): i32 {
 
 // The table of the best scores from `y` down to `end` at most. The score
 // at `place` is red.
-pub function table(f: draw.Frame, y0: i32, end: i32, scores: [i32], place: i32): void {
+pub function table(f: draw.Frame, y0: i32, end: i32, scores: [i32], place: i32): () {
   let w = f.width;
   let h = f.height;
   let small = at_least(dp(w, h, 2), 1);
@@ -125,13 +125,13 @@ pub function sound_row(w: i32, h: i32): look.Rect {
 }
 
 // The buttons of the title.
-pub function buttons(f: draw.Frame): void {
+pub function buttons(f: draw.Frame): () {
   look.pill(f, button(f.width, f.height), "PLAY", look.ink(), look.bg());
   look.outlined(f, settings_button(f.width, f.height), "SETTINGS", look.muted());
 }
 
 // The page of the settings. `sound` tells that the sound is on.
-pub function settings(f: draw.Frame, top0: i32, sound: bool): void {
+pub function settings(f: draw.Frame, top0: i32, sound: bool): () {
   let w = f.width;
   let h = f.height;
   let top = at_least(top0, dp(w, h, 12));
@@ -154,7 +154,7 @@ pub function settings(f: draw.Frame, top0: i32, sound: bool): void {
 
 // The page of the end of a game with `score`. `place` is the place of the
 // score in the table `scores`, or -1. `detail` is a line about the game.
-pub function ended(f: draw.Frame, top0: i32, score0: i32, scores: [i32], place: i32, detail: string): void {
+pub function ended(f: draw.Frame, top0: i32, score0: i32, scores: [i32], place: i32, detail: string): () {
   let w = f.width;
   let h = f.height;
   let top = at_least(top0, dp(w, h, 12));
@@ -193,7 +193,7 @@ pub function pause_card(w: i32, h: i32): look.Rect {
 }
 
 // The card of the pause.
-pub function paused(f: draw.Frame): void {
+pub function paused(f: draw.Frame): () {
   let w = f.width;
   let h = f.height;
   let r = pause_card(w, h);

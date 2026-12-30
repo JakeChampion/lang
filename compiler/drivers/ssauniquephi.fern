@@ -4,13 +4,13 @@ import "../ssaprepare";
 import "../ssauniquecaller" as caller;
 import "./ssauniqueunit" as unit;
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     exit(186);
   }
 }
 
-function check(row: ssaprepare.Emitted, f: ssa.SFunc, expected: bool): void {
+function check(row: ssaprepare.Emitted, f: ssa.SFunc, expected: bool): () {
   let p = caller.check_body(row.assembly, row.context.architecture, f);
   require(p.ok == expected && p.function_name == f.name && (p.ok || p.message != ""));
 }
@@ -56,7 +56,7 @@ function sparse_blocks(f: ssa.SFunc): ssa.SFunc {
   return ssa.SFunc { ...f, entry: 2147483646 - f.entry, blocks: blocks };
 }
 
-function block_controls(row: ssaprepare.Emitted, f: ssa.SFunc): void {
+function block_controls(row: ssaprepare.Emitted, f: ssa.SFunc): () {
   let high = sparse_blocks(f);
   check(row, high, true);
   check(row, sparse_blocks(sparse(f)), true);
@@ -67,7 +67,7 @@ function block_controls(row: ssaprepare.Emitted, f: ssa.SFunc): void {
   check(row, ssa.SFunc { ...high, blocks: high.blocks.with(0, ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: 2147483647 } }) }, false);
 }
 
-function index_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void {
+function index_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): () {
   let b = f.blocks[join];
   let insts = b.insts;
   let last = b.term.value;
@@ -107,7 +107,7 @@ function index_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void 
   check(row, ssa.SFunc { ...chained, blocks: reversed.with(0, ssa.SBlock { ...reversed[0], preds: [2147483647] }) }, false);
 }
 
-function queue_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void {
+function queue_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): () {
   let b = f.blocks[join];
   let branch = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: f.nvals, args: [], imm: 1, str: "", counted: false };
   let split = ssa.SBlock { ...b, insts: b.insts.append(branch), term: ssa.STerm { ...b.term, kind_tag: ssa.BrIfTerm, cond: branch.result, t: 10000, f: 10001 } };
@@ -157,7 +157,7 @@ function predecessor_graph(f: ssa.SFunc, join: i32, take_first: bool): ssa.SFunc
   return ssa.SFunc { ...f, nvals: f.nvals + 67, blocks: blocks };
 }
 
-function predecessor_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void {
+function predecessor_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): () {
   let good = predecessor_graph(f, join, true);
   check(row, good, true);
   check(row, predecessor_graph(f, join, false), true);
@@ -180,7 +180,7 @@ function predecessor_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32):
   check(row, replace(good, tail, ssa.SInst { ...phi, args: args }, preds), false);
 }
 
-pub function run(out: ssaprepare.Output): void {
+pub function run(out: ssaprepare.Output): () {
   let row = out.bodies[0];
   let f = row.body.formed.f;
   require(f.blocks.len() == 4);

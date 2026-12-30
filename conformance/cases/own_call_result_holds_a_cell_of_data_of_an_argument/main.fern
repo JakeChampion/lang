@@ -35,7 +35,7 @@ function consume(own x: Both): i32 {
   return x.out.close();
 }
 
-function main(): void {
+function main(): () {
   let b = Box { c: cell_new(2), f: (): i32 => 3 };
   let m = program(Output { fd: 2, names: ["a"] }, b);
   let fd = consume(both(Output { fd: 7, names: [] }, b));

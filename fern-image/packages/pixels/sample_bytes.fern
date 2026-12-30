@@ -5,7 +5,7 @@ pub enum SampleError { Width, Bounds, Value }
 
 pub enum ByteOrder { Big, Little }
 
-function admit(bytes: [u8], offset: i32, width: i32): Result[void, SampleError] {
+function admit(bytes: [u8], offset: i32, width: i32): Result[(), SampleError] {
   if (width < 1 || width > 8) {
     return Err(SampleError.Width);
   }

@@ -381,7 +381,7 @@ function appended(all: Cell[u8[]], b: u8[]): bool {
 // to `write` until `write` gives false.
 // It keeps the branches of single_compress() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool): void {
+pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool): () {
   let z = zd.start(zd.new(), s.level, s.strategy);
   let block = s.block;
   let (l0, first) = take(input, 0i64, block);

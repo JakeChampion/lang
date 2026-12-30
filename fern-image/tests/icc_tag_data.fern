@@ -10,7 +10,7 @@ function error_name(error: tag_data.TagError): string {
   return match (error) { tag_data.TagError.Limit => "Limit", tag_data.TagError.Length => "Length", tag_data.TagError.Signature => "Signature", tag_data.TagError.Reserved => "Reserved", tag_data.TagError.Function => "Function", tag_data.TagError.Cancelled => "Cancelled" };
 }
 
-function report(path: string, polls: i32, kind: i32, function_type: i32, values: [i32]): void {
+function report(path: string, polls: i32, kind: i32, function_type: i32, values: [i32]): () {
   let text = f"tag {path} ok {polls} {kind} {function_type} {values.len()}";
   for value in values {
     text += f" {value}";

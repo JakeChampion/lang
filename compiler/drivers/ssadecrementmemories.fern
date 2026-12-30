@@ -1,21 +1,21 @@
 import "../ssadecrementcount" as count;
 import "../ssadecrementmemory" as memory;
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     print("decrement header effect controls failed");
     exit(code);
   }
 }
 
-function refused(m: memory.Memory, code: i32): void {
+function refused(m: memory.Memory, code: i32): () {
   require(!memory.valid(m) && !memory.finished(m), code);
   require(!count.valid(memory.load(m, -8, 4)), code);
   let repaired = memory.store(m, -8, 4, count.decrement(count.original(true)));
   require(!memory.valid(repaired) && !memory.finished(repaired), code);
 }
 
-function addresses(m: memory.Memory, value: count.Value, code: i32): void {
+function addresses(m: memory.Memory, value: count.Value, code: i32): () {
   let offsets: i32[] = [-2147483648, -16, -12, -9, -7, -4, 0, 8, 2147483647];
   for offset in offsets {
     require(!count.valid(memory.load(m, offset, 4)), code);
@@ -28,7 +28,7 @@ function addresses(m: memory.Memory, value: count.Value, code: i32): void {
   }
 }
 
-pub function run(): void {
+pub function run(): () {
   let kept = memory.initial(false);
   let shared = memory.initial(true);
   require(memory.valid(kept) && memory.finished(kept), 198);

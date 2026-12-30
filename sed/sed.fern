@@ -175,7 +175,7 @@ function help_text(): string {
   return out;
 }
 
-function usage(status: i32): void {
+function usage(status: i32): () {
   let w = if (status == 0) { stdout() } else { stderr() };
   w.write(help_text());
   exit(status);
@@ -217,7 +217,7 @@ struct Comp { o: Opts, src: u8[], pos: i32, ch: i32, loc: Loc, nexpr: i32, first
 // ---------------------------------------------------------------------------
 // Messages
 
-function say(msg: u8[]): void {
+function say(msg: u8[]): () {
   let h = buf_new(msg.len() + 64);
   buf_push(h, gnu.prog());
   buf_push(h, ": ");
@@ -228,7 +228,7 @@ function say(msg: u8[]): void {
   stderr().write_bytes(b);
 }
 
-function panic(msg: string): void {
+function panic(msg: string): () {
   say(msg.bytes());
   exit(EXIT_PANIC);
 }
@@ -240,12 +240,12 @@ function loc_text(l: Loc, pos: i32): string {
   return f"-e expression #{l.expr}, char {pos}";
 }
 
-function bad_prog(c: Comp, msg: string): void {
+function bad_prog(c: Comp, msg: string): () {
   say((loc_text(c.loc, c.pos) + ": " + msg).bytes());
   exit(EXIT_BAD_USAGE);
 }
 
-function bad_command(c: Comp, ch: i32): void {
+function bad_command(c: Comp, ch: i32): () {
   let h = buf_new(64);
   buf_push(h, loc_text(c.loc, c.pos) + ": unknown command: `");
   buf_push_byte(h, ch);
@@ -412,7 +412,7 @@ function script_char_end(src: u8[], at: i32, width: i32): i32 {
 // GNU sed tests the first delimiter byte by itself. In a UTF-8 locale,
 // NUL and an incomplete character cannot delimit a command. glibc also
 // accepts the lead bytes of five-byte and six-byte encodings.
-function check_delimiter(c: Comp, slash: i32): void {
+function check_delimiter(c: Comp, slash: i32): () {
   if (c.o.utf8 && (slash == 0 || script_char_width(slash) > 1)) {
     bad_prog(c, "delimiter character is not a single-byte character");
   }
@@ -1756,7 +1756,7 @@ function falses(n: i32): bool[] {
 // write_out writes the first n bytes of output i and keeps the rest. An
 // error names the output as GNU sed does: a flush fails as fflush, and
 // else the write of `items` bytes fails as fwrite.
-function write_out(r: Run, i: i32, n: i32, name: string, items: i32): void {
+function write_out(r: Run, i: i32, n: i32, name: string, items: i32): () {
   if (n == 0) {
     return;
   }
@@ -1775,7 +1775,7 @@ function write_out(r: Run, i: i32, n: i32, name: string, items: i32): void {
   }
 }
 
-function flush_out(r: Run, i: i32): void {
+function flush_out(r: Run, i: i32): () {
   if (r.outs[i].kind == KIND_STDOUT && !r.outs[i].model.get().exact) {
     let _ = std_write(r, i, true);
     return;
@@ -1786,14 +1786,14 @@ function flush_out(r: Run, i: i32): void {
 // put adds bytes lo..hi of text to output i, as one fwrite of GNU sed. A
 // file writes its full blocks when the buffer of stdio would overflow.
 // Standard output follows the calls of put in settle_op, or in noted.
-function put(r: Run, i: i32, text: u8[], lo: i32, hi: i32): void {
+function put(r: Run, i: i32, text: u8[], lo: i32, hi: i32): () {
   buf_push_bytes_range(r.outs[i].h, text, lo, hi);
   if (r.outs[i].kind == KIND_FILE) {
     spill(r, i, hi - lo);
   }
 }
 
-function put_byte(r: Run, i: i32, b: i32): void {
+function put_byte(r: Run, i: i32, b: i32): () {
   buf_push_byte(r.outs[i].h, b);
   if (r.outs[i].kind == KIND_FILE) {
     spill(r, i, 1);
@@ -1802,7 +1802,7 @@ function put_byte(r: Run, i: i32, b: i32): void {
 
 // noted follows one call of GNU sed to stdio, of `n` bytes. `checked` tells
 // that GNU sed checks the call for an error, as ck_fwrite does.
-function noted(r: Run, i: i32, n: i32, checked: bool): void {
+function noted(r: Run, i: i32, n: i32, checked: bool): () {
   let kind = r.outs[i].kind;
   if (kind == KIND_STDOUT) {
     if (buf_len(r.outs[i].h) as i64 > r.outs[i].limit.get() && n > 0) {
@@ -1815,7 +1815,7 @@ function noted(r: Run, i: i32, n: i32, checked: bool): void {
 
 // std_piece follows a call of `n` bytes that ends `held` bytes into the
 // buffer, when it does not fit in the buffer of glibc.
-function std_piece(r: Run, i: i32, held: i64, n: i32, how: i32): void {
+function std_piece(r: Run, i: i32, held: i64, n: i32, how: i32): () {
   let o = r.outs[i];
   let g = o.model.get();
   if (n <= 0 || g.alloc && g.base + held <= g.gw + g.bs) {
@@ -1832,7 +1832,7 @@ function std_piece(r: Run, i: i32, held: i64, n: i32, how: i32): void {
 
 // noted_bytes follows the trace of --debug, which GNU sed writes with
 // putchar and printf: calls of a byte or a few, that check for no error.
-function noted_bytes(r: Run, n: i32): void {
+function noted_bytes(r: Run, n: i32): () {
   let o = r.outs[OUT_STDOUT];
   if (buf_len(o.h) as i64 > o.limit.get() && n > 0) {
     std_slow(r, OUT_STDOUT, n, CALL_BYTES);
@@ -1840,7 +1840,7 @@ function noted_bytes(r: Run, n: i32): void {
 }
 
 // std_call follows the trace of the program before the run starts.
-function std_call(o: Out, n: i32): void {
+function std_call(o: Out, n: i32): () {
   if (buf_len(o.h) as i64 > o.limit.get() && n > 0) {
     let g = std_step(o.model.get(), buf_len(o.h) as i64, n as i64, CALL_BYTES);
     o.model.set(g);
@@ -1879,7 +1879,7 @@ function std_step(own g: Gm, held: i64, n: i64, how: i32): Gm {
   return Gm { ...g, alloc: true, gw: gw, ends: g.ends.append(gw), lens: g.lens.append(n), checks: g.checks.append(how == CALL_CHECKED) };
 }
 
-function std_slow(r: Run, i: i32, n: i32, how: i32): void {
+function std_slow(r: Run, i: i32, n: i32, how: i32): () {
   let left = n;
   let kind = how;
   while (left > 0) {
@@ -1959,7 +1959,7 @@ function std_write(r: Run, i: i32, all: bool): i32 {
   return if (keep > 0) { keep } else { 0 };
 }
 
-function std_wrote(o: Out, own g: Gm, n: i64): void {
+function std_wrote(o: Out, own g: Gm, n: i64): () {
   let base = g.base + n;
   let k = 0;
   while (k < g.ends.len() && g.ends[k] <= base) {
@@ -1971,7 +1971,7 @@ function std_wrote(o: Out, own g: Gm, n: i64): void {
   o.limit.set(gw + bs - base);
 }
 
-function spill(r: Run, i: i32, items: i32): void {
+function spill(r: Run, i: i32, items: i32): () {
   let t = buf_len(r.outs[i].h);
   if (t > BLOCK) {
     write_out(r, i, t / BLOCK * BLOCK, r.outs[i].name, items);
@@ -1980,7 +1980,7 @@ function spill(r: Run, i: i32, items: i32): void {
 
 // settle ends a write to output i: with -u all of it goes out, standard
 // error has no buffer, and standard output writes a full buffer.
-function settle(p: Prog, r: Run, i: i32): void {
+function settle(p: Prog, r: Run, i: i32): () {
   let o = r.outs[i];
   let n = buf_len(o.h);
   if (p.o.unbuffered) {
@@ -1994,7 +1994,7 @@ function settle(p: Prog, r: Run, i: i32): void {
 
 // settle_op ends an output of two calls of GNU sed, of `first` and of
 // `last` bytes, which checks each call.
-function settle_op(p: Prog, r: Run, i: i32, first: i32, last: i32): void {
+function settle_op(p: Prog, r: Run, i: i32, first: i32, last: i32): () {
   if (r.outs[i].kind != KIND_STDOUT || p.o.unbuffered) {
     settle(p, r, i);
     return;
@@ -2140,7 +2140,7 @@ function read_appended(name: string): u8[] {
 // close_outputs closes the w files and frees each buffer once: the idle
 // in-place slot and a w file of standard output or standard error share the
 // buffer of that stream.
-function close_outputs(r: Run): void {
+function close_outputs(r: Run): () {
   buf_free(r.outs[OUT_STDOUT].h);
   buf_free(r.outs[OUT_STDERR].h);
   for k in 3..r.outs.len() {
@@ -2156,7 +2156,7 @@ function close_outputs(r: Run): void {
 // close_all writes the rest of each output at the end of the run, in the
 // order of GNU sed: the w files from the last one opened, then standard
 // output. GNU sed then no longer knows the name of a w file.
-function close_all(r: Run): void {
+function close_all(r: Run): () {
   let k = r.outs.len() - 1;
   while (k > OUT_STDERR) {
     if (r.outs[k].kind == KIND_FILE) {
@@ -2170,7 +2170,7 @@ function close_all(r: Run): void {
 
 // stop ends the run as the exit of GNU sed does: stdio writes what it
 // holds, and the temporary file of -i goes away.
-function stop(r: Run, msg: string, code: i32): void {
+function stop(r: Run, msg: string, code: i32): () {
   if let Err(_) = r.outs[OUT_STDERR].w.write_bytes(buf_take_bytes(r.outs[OUT_STDERR].h)) {}
   say(msg.bytes());
   if let Some(e) = r.inp.edit {
@@ -2185,13 +2185,13 @@ function stop(r: Run, msg: string, code: i32): void {
 }
 
 // fail stops the run on an error of the system.
-function fail(r: Run, msg: string): void {
+function fail(r: Run, msg: string): () {
   stop(r, msg, EXIT_PANIC);
 }
 
 // runtime_error stops the run on an error in the script, such as an empty
 // regex with no regex before it.
-function runtime_error(p: Prog, r: Run, msg: string): void {
+function runtime_error(p: Prog, r: Run, msg: string): () {
   stop(r, p.where + ": " + msg, EXIT_BAD_USAGE);
 }
 
@@ -3043,7 +3043,7 @@ function char_is_signed(): bool {
   return target_arch() != "arm64" || target_os() == "darwin";
 }
 
-function push_octal3(h: usize, n: i32): void {
+function push_octal3(h: usize, n: i32): () {
   buf_push_byte(h, 48 + (n >> 6));
   buf_push_byte(h, 48 + (n >> 3 & 7));
   buf_push_byte(h, 48 + (n & 7));
@@ -3201,7 +3201,7 @@ function push_text_utf8(h: usize, t: u8[], lo: i32, hi: i32, cs0: Cased): Cased 
 
 // In a UTF-8 locale each piece of a replacement changes its case a
 // character at a time.
-function append_replacement_utf8(h: usize, sub: Sub, ps: u8[], m: bre.BreMatch, ms: i32, me: i32): void {
+function append_replacement_utf8(h: usize, sub: Sub, ps: u8[], m: bre.BreMatch, ms: i32, me: i32): () {
   let cs = Cased { mode: CASE_ASIS, once: CASE_ASIS };
   for op in sub.ops {
     if (op.kind == R_TEXT) {
@@ -3220,7 +3220,7 @@ function append_replacement_utf8(h: usize, sub: Sub, ps: u8[], m: bre.BreMatch, 
 
 // append_replacement writes the replacement of the match from `ms` to `me`.
 // `m` holds the groups when the replacement uses them.
-function append_replacement(h: usize, sub: Sub, ps: u8[], m: bre.BreMatch, ms: i32, me: i32): void {
+function append_replacement(h: usize, sub: Sub, ps: u8[], m: bre.BreMatch, ms: i32, me: i32): () {
   let cs = Cased { mode: CASE_ASIS, once: CASE_ASIS };
   for op in sub.ops {
     if (op.kind == R_TEXT) {
@@ -3375,7 +3375,7 @@ const REPL_LOWER_FIRST: i32 = 8;
 // debug_char writes a byte as --debug does: a printable byte as it is, a
 // control byte as an escape, and another byte as the octal number of the C
 // char that holds it.
-function debug_char(h: usize, b: i32): void {
+function debug_char(h: usize, b: i32): () {
   if (b >= 32 && b < 127 && b != 92) {
     buf_push_byte(h, b);
     return;
@@ -3403,13 +3403,13 @@ function debug_char(h: usize, b: i32): void {
   push_octal3(h, b);
 }
 
-function debug_bytes(h: usize, t: u8[]): void {
+function debug_bytes(h: usize, t: u8[]): () {
   for b in t {
     debug_char(h, b as i32);
   }
 }
 
-function debug_regex(h: usize, rx: Rx): void {
+function debug_regex(h: usize, rx: Rx): () {
   buf_push_byte(h, 47);
   for b in rx.src {
     if (b == b'/') {
@@ -3420,7 +3420,7 @@ function debug_regex(h: usize, rx: Rx): void {
   buf_push_byte(h, 47);
 }
 
-function debug_addr(h: usize, p: Prog, a: Addr): void {
+function debug_addr(h: usize, p: Prog, a: Addr): () {
   if (a.kind == A_LINE) {
     buf_push(h, f"{a.n}");
   } else if (a.kind == A_LAST) {
@@ -3479,7 +3479,7 @@ function debug_piece(h: usize, last: i32, kind: i32, t: u8[], lo: i32, hi: i32, 
 
 // debug_replacement writes a replacement as GNU sed prints it: in the pieces
 // that GNU sed splits it into, at each backslash and each &.
-function debug_replacement(h: usize, t: u8[], basic: bool): void {
+function debug_replacement(h: usize, t: u8[], basic: bool): () {
   let last = 0;
   let kind = 0;
   let base = 0;
@@ -3529,7 +3529,7 @@ function debug_replacement(h: usize, t: u8[], basic: bool): void {
   }
 }
 
-function debug_subst(h: usize, p: Prog, sub: Sub): void {
+function debug_subst(h: usize, p: Prog, sub: Sub): () {
   let rx = p.rxs[sub.rx];
   debug_regex(h, rx);
   debug_replacement(h, sub.text, p.o.posix == POSIX_BASIC);
@@ -3609,7 +3609,7 @@ function debug_command(p: Prog, cmd: Cmd): u8[] {
 
 // debug_translation writes the table of y in the order of the bytes, with
 // the bytes that the table does not change left out.
-function debug_translation(h: usize, table: u8[]): void {
+function debug_translation(h: usize, table: u8[]): () {
   buf_push_byte(h, 47);
   for b in 0..256 {
     if (table[b] as i32 != b) {
@@ -3626,7 +3626,7 @@ function debug_translation(h: usize, table: u8[]): void {
 }
 
 // In a UTF-8 locale GNU sed prints the pairs of y in their order, as bytes.
-function debug_pairs(h: usize, pairs: u8[][]): void {
+function debug_pairs(h: usize, pairs: u8[][]): () {
   for half in 0..2 {
     buf_push_byte(h, 47);
     let k = half;
@@ -3668,13 +3668,13 @@ function debug_program(p: Prog): u8[] {
 
 // The trace goes to standard output past the missing newline of the output,
 // as GNU sed writes it with stdio.
-function trace_text(p: Prog, r: Run, text: string): void {
+function trace_text(p: Prog, r: Run, text: string): () {
   buf_push(r.outs[OUT_STDOUT].h, text);
   noted_bytes(r, text.len());
   settle(p, r, OUT_STDOUT);
 }
 
-function trace_space(p: Prog, r: Run, hold: bool): void {
+function trace_space(p: Prog, r: Run, hold: bool): () {
   let h = r.outs[OUT_STDOUT].h;
   let before = buf_len(h);
   if (hold) {
@@ -3689,7 +3689,7 @@ function trace_space(p: Prog, r: Run, hold: bool): void {
   settle(p, r, OUT_STDOUT);
 }
 
-function trace_input(p: Prog, r: Run): void {
+function trace_input(p: Prog, r: Run): () {
   let name = if (r.inp.name == "-" && !p.o.in_place) { "STDIN" } else { r.inp.name };
   trace_text(p, r, f"INPUT:   '{name}' line {r.line}\n");
   trace_space(p, r, false);
@@ -3699,7 +3699,7 @@ function trace_input(p: Prog, r: Run): void {
 // blocks goes on from one cycle to the next, and a jump out of a block does
 // not change it, as in GNU sed. The newline at the end of the text of e
 // becomes a NUL after the first run, as GNU sed runs that text.
-function trace_command(p: Prog, r: Run, pc: i32, cmd: Cmd): void {
+function trace_command(p: Prog, r: Run, pc: i32, cmd: Cmd): () {
   let level = p.dbg.level.get();
   if (cmd.op == b'}') {
     level -= 1;
@@ -3730,7 +3730,7 @@ function trace_command(p: Prog, r: Run, pc: i32, cmd: Cmd): void {
 // space, or the end of the cycle.
 // One arm for each command that the trace follows.
 // fern-lint: allow cyclomatic-complexity
-function trace_after(p: Prog, r: Run, pc: i32, cmd: Cmd): void {
+function trace_after(p: Prog, r: Run, pc: i32, cmd: Cmd): () {
   let op = cmd.op;
   if (op == b'g' || op == b'h' || op == b'H') {
     trace_space(p, r, true);
@@ -3756,7 +3756,7 @@ function trace_after(p: Prog, r: Run, pc: i32, cmd: Cmd): void {
 
 // trace_registers writes the groups of the first match of s, up to the
 // first group that did not take part.
-function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32, parts: bool): void {
+function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32, parts: bool): () {
   let m = if (parts) { part_search(re, ps, part_at(ps, 0), 0, true, true).1 } else { re.search_groups_bytes(ps, 0, ps.len()) };
   let h = r.outs[OUT_STDOUT].h;
   let before = buf_len(h);

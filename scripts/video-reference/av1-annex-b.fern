@@ -5,7 +5,7 @@ import "std/audio/source";
 import "std/hex";
 import "std/number_parse";
 
-function emit(bytes: [u8], unit: annex_b.TemporalUnit, base: i64): void {
+function emit(bytes: [u8], unit: annex_b.TemporalUnit, base: i64): () {
   print("T " + (base + unit.offset as i64).to_string() + " " + unit.size.to_string() + " " + (base + unit.next_offset as i64).to_string());
   for frame in unit.frames {
     print("F " + (base + frame.offset as i64).to_string() + " " + frame.size.to_string());
@@ -34,7 +34,7 @@ function packets(path: string): i32 {
   }
 }
 
-function streamed(reader: Reader, chunk: i32): Result[void, string] {
+function streamed(reader: Reader, chunk: i32): Result[(), string] {
   let limits = input.Limits { ...input.default_limits(), input: source.Limits { chunk_size: chunk, max_buffer_bytes: 16777216 } };
   let stream = match (input.create(limits)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   loop {

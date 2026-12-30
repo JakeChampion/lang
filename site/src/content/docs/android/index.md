@@ -53,7 +53,7 @@ function update(own m: Model, msg: Msg): own Model {
   }
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 

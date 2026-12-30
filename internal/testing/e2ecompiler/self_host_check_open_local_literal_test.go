@@ -5,7 +5,7 @@ import "testing"
 // A number literal below a local whose enum type has an open argument follows
 // a later use of the payload (#20927).
 func TestSelfHostCheckOpenLocalLiteralFollowsUseAgreesWithGo(t *testing.T) {
-	before := "function pick[T](xs: T[], y: T): T {\n  return xs[0];\n}\nfunction one[T](x: T, y: T): T {\n  return x;\n}\nfunction main(): void {\n  "
+	before := "function pick[T](xs: T[], y: T): T {\n  return xs[0];\n}\nfunction one[T](x: T, y: T): T {\n  return x;\n}\nfunction main(): () {\n  "
 	wide := " { Ok(v) => { print(v + 5000000000); }, Err(e) => { print(\"e\"); } }"
 	linesAgreeWithGo(t, before, "\n}\n", []string{
 		"let b = pick([Ok(4)], Err(\"x\")); match (b)" + wide,

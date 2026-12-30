@@ -263,7 +263,7 @@ import "std/serve";
 import "std/http/websocket";
 import "std/platform";
 
-function on_message(c: websocket.Conn, m: websocket.Message): void {
+function on_message(c: websocket.Conn, m: websocket.Message): () {
     match (m) {
         Text(s) => {
             if (s == "bye") {
@@ -283,7 +283,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         let opts: websocket.Options = websocket.Options { ...websocket.options(), compression: true };
         let h: websocket.Handlers = websocket.Handlers {
             ...websocket.handlers(on_message),
-            open: (c: websocket.Conn): void => {
+            open: (c: websocket.Conn): () => {
                 let r: websocket.SendResult = c.send_text("hello from " + c.path);
             },
         };

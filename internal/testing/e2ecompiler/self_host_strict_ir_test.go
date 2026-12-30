@@ -276,7 +276,7 @@ function main(): i32 {
 }
 `, 15},
 	{"cell-param", `
-function bump(c: Cell[i32]): void { c.set(c.get() + 1); }
+function bump(c: Cell[i32]): () { c.set(c.get() + 1); }
 function slen(c: Cell[string]): i32 { return c.get().len(); }
 function main(): i32 {
     let c: Cell[i32] = cell_new(10);

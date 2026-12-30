@@ -1,4 +1,4 @@
-function __fern_profile_finish(base: usize): void {
+function __fern_profile_finish(base: usize): () {
   let mask: usize = 4096;
   if (__FERN_PROFILE_MODE == 1 || __FERN_PROFILE_MODE == 3) {
     __syscall3(38, 2, (base + 96) as i64, 0);

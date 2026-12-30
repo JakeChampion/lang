@@ -69,7 +69,7 @@ function session(e: jni.Env, alias: string): Result[bindings.Classes, jni.JavaEr
   return classes;
 }
 
-function close(e: jni.Env, c: bindings.Classes): void {
+function close(e: jni.Env, c: bindings.Classes): () {
   c.release(e);
   jni.pop_local_frame(e, 0 as usize);
 }
@@ -104,11 +104,11 @@ pub function key_options(): KeyOptions {
   return KeyOptions { unlocked_device_required: false, user_authentication_required: false, strongbox_required: false };
 }
 
-pub function ensure_key(e: jni.Env, alias: string): Result[void, jni.JavaError] {
+pub function ensure_key(e: jni.Env, alias: string): Result[(), jni.JavaError] {
   return ensure_key_with_options(e, alias, key_options());
 }
 
-pub function ensure_key_with_options(e: jni.Env, alias: string, options: KeyOptions): Result[void, jni.JavaError] {
+pub function ensure_key_with_options(e: jni.Env, alias: string, options: KeyOptions): Result[(), jni.JavaError] {
   let c = session(e, alias)?;
   defer close(e, c);
   lock(e, c)?;
@@ -156,7 +156,7 @@ function restricted(e: jni.Env, c: bindings.Classes, builder: bindings.KeyGenPar
 }
 
 // MonitorEnter on the shared Java class serializes lookup with generation and deletion.
-function lock(e: jni.Env, c: bindings.Classes): Result[void, jni.JavaError] {
+function lock(e: jni.Env, c: bindings.Classes): Result[(), jni.JavaError] {
   if (jni.call1(e, 217, c.key_store.class.ref) as i32 != 0) {
     jni.check(e)?;
     return Err(failure("cannot lock key creation"));
@@ -164,7 +164,7 @@ function lock(e: jni.Env, c: bindings.Classes): Result[void, jni.JavaError] {
   return Ok(());
 }
 
-function unlock(e: jni.Env, class: jni.Class): void {
+function unlock(e: jni.Env, class: jni.Class): () {
   jni.call1(e, 218, class.ref);
 }
 ```
@@ -229,7 +229,7 @@ function nonce(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher): Result
   return read_bytes(e, iv, IV);
 }
 
-function authenticate(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher, context: [u8]): Result[void, jni.JavaError] {
+function authenticate(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher, context: [u8]): Result[(), jni.JavaError] {
   if (context.len() > 0) {
     let aad = java_bytes(e, context)?;
     c.cipher.update_aad(e, cipher, aad)?;
@@ -413,7 +413,7 @@ pub function sign(e: jni.Env, alias: string, message: [u8]): Result[u8[], jni.Ja
 }
 
 // Deletes the key of an alias. A missing alias is not an error.
-pub function delete_key(e: jni.Env, alias: string): Result[void, jni.JavaError] {
+pub function delete_key(e: jni.Env, alias: string): Result[(), jni.JavaError] {
   let c = session(e, alias)?;
   defer close(e, c);
   lock(e, c)?;

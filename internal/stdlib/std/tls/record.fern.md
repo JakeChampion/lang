@@ -490,7 +490,7 @@ function __open(p: Protection, own buf: u8[], n: i32): Result[u8[], RecordError]
   }
 }
 
-function __advanceable(p: Protection): Result[void, RecordError] {
+function __advanceable(p: Protection): Result[(), RecordError] {
   if (p.key.len() != p.suite.aead().key_len() || p.iv.len() != 12) {
     return Err(BadKeys(p.key.len(), p.iv.len()));
   }

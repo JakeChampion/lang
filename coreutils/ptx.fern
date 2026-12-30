@@ -890,7 +890,7 @@ function flag_of(on: bool, opts: Opts): u8[] {
   return empty;
 }
 
-function roff_field(h: usize, text: u8[], a: i32, n: i32, pre: u8[], post: u8[]): void {
+function roff_field(h: usize, text: u8[], a: i32, n: i32, pre: u8[], post: u8[]): () {
   buf_push_byte(h, 34);
   buf_push_bytes_range(h, pre, 0, pre.len());
   let run = a;
@@ -928,7 +928,7 @@ function tex_plain(text: u8[]): bool {
   return true;
 }
 
-function tex_field(h: usize, text: TexText, a: i32, n: i32): void {
+function tex_field(h: usize, text: TexText, a: i32, n: i32): () {
   if (text.plain) {
     buf_push_bytes_range(h, text.bytes, a, n);
   } else {
@@ -936,7 +936,7 @@ function tex_field(h: usize, text: TexText, a: i32, n: i32): void {
   }
 }
 
-function tex_quote(h: usize, s: u8[], a: i32, n: i32): void {
+function tex_quote(h: usize, s: u8[], a: i32, n: i32): () {
   let i = a;
   let run = a;
   while (i < n) {
@@ -980,7 +980,7 @@ const BLANKS: string = "                                                        
 
 struct Line { h: usize, width: i32, mode: i32, cursor: i32, pending: i32, emitted: i32, e2: i32, ok: bool, buf: u8[] }
 
-function push_spaces(h: usize, count: i32): void {
+function push_spaces(h: usize, count: i32): () {
   let n = count;
   while (n > 0) {
     let k = n;
@@ -1129,7 +1129,7 @@ function rtrim_bytes(line: u8[]): i32 {
   return n;
 }
 
-function render_roff(h: usize, text: u8[], f: Fields, ref: u8[], g: Geom, opts: Opts): void {
+function render_roff(h: usize, text: u8[], f: Fields, ref: u8[], g: Geom, opts: Opts): () {
   let empty: u8[] = [];
   buf_push_byte(h, 46);
   buf_push(h, opts.macro);
@@ -1148,7 +1148,7 @@ function render_roff(h: usize, text: u8[], f: Fields, ref: u8[], g: Geom, opts: 
   buf_push_byte(h, 10);
 }
 
-function render_tex(h: usize, text: TexText, f: Fields, ref: u8[], g: Geom, opts: Opts): void {
+function render_tex(h: usize, text: TexText, f: Fields, ref: u8[], g: Geom, opts: Opts): () {
   buf_push_byte(h, 92);
   buf_push(h, opts.macro);
   buf_push(h, " {");

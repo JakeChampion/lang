@@ -8,7 +8,7 @@ import "std/i32";
 
 struct Handle { fd: i32 }
 
-function (own h: Handle) close(): void {
+function (own h: Handle) close(): () {
   print("closed " + h.fd.to_string());
 }
 

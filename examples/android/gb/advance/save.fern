@@ -90,7 +90,7 @@ function kind_at(g: state.Gba, at: i32): i32 {
 
 // Finds the kind of the memory. A ROM with no text gets a plain memory.
 // A new memory has each bit 1.
-pub function start(g: state.Gba): void {
+pub function start(g: state.Gba): () {
   let kind = 0;
   let at = 0;
   while (kind == 0 && at + 8 <= state.get(g, state.ROM_BYTES)) {
@@ -103,7 +103,7 @@ pub function start(g: state.Gba): void {
 }
 
 // Each bit of the `n` bytes from `at` of the memory becomes 1.
-function fill(g: state.Gba, at: i32, n: i32): void {
+function fill(g: state.Gba, at: i32, n: i32): () {
   for k in 0..n {
     state.set_byte(g, state.SAVE + at + k, 0xFF);
   }
@@ -131,7 +131,7 @@ pub function read(g: state.Gba, a: i32): i32 {
 }
 
 // Clears the whole memory, or the part of 4 KB that has the address `a`.
-function cleared(g: state.Gba, a: i32, whole: bool): void {
+function cleared(g: state.Gba, a: i32, whole: bool): () {
   if (whole) {
     fill(g, 0, bytes(g));
   } else {
@@ -140,7 +140,7 @@ function cleared(g: state.Gba, a: i32, whole: bool): void {
 }
 
 // The command `v` that came after the two bytes that start a command.
-function command(g: state.Gba, a: i32, v: i32): void {
+function command(g: state.Gba, a: i32, v: i32): () {
   let clears = state.get(g, CLEARS) != 0;
   state.set(g, CLEARS, 0);
   if (clears && (v == 0x30 || v == 0x10)) {
@@ -174,7 +174,7 @@ function awaited(g: state.Gba, a: i32, v: i32): bool {
 }
 
 // A write of `v` to the flash memory at `a`.
-function flash(g: state.Gba, a: i32, v: i32): void {
+function flash(g: state.Gba, a: i32, v: i32): () {
   if (awaited(g, a, v)) {
     return;
   }
@@ -191,7 +191,7 @@ function flash(g: state.Gba, a: i32, v: i32): void {
   }
 }
 
-pub function write(g: state.Gba, a: i32, v: i32): void {
+pub function write(g: state.Gba, a: i32, v: i32): () {
   let kind = state.get(g, KIND);
   if (kind == PLAIN) {
     state.set_byte(g, place(g, a), v);
@@ -208,7 +208,7 @@ pub function small(g: state.Gba): bool {
 
 // A copy of `count` units goes to the small memory. The length of the
 // first request tells the width of the addresses.
-pub function sized(g: state.Gba, count: i32): void {
+pub function sized(g: state.Gba, count: i32): () {
   if (state.get(g, WIDTH) != 0) {
     return;
   }
@@ -242,7 +242,7 @@ pub function bit_out(g: state.Gba): i32 {
 }
 
 // The bit `k` of the unit of a request to write becomes `bit`.
-function stored(g: state.Gba, k: i32, bit: i32): void {
+function stored(g: state.Gba, k: i32, bit: i32): () {
   let at = unit_byte(g, k);
   let mask = 0x80 >> (k & 7);
   state.set_byte(g, at, state.byte(g, at) & ~mask | (if (bit != 0) { mask } else { 0 }));
@@ -251,7 +251,7 @@ function stored(g: state.Gba, k: i32, bit: i32): void {
 
 // The bit `bit` came after the address of a request. A request to read
 // ends there. A request to write has 64 bits of data and then its end.
-function after_address(g: state.Gba, k: i32, bit: i32): void {
+function after_address(g: state.Gba, k: i32, bit: i32): () {
   if ((state.get(g, UNIT) & READS) != 0) {
     state.set(g, LEFT, 68);
     state.set(g, RECEIVED, 0);
@@ -264,7 +264,7 @@ function after_address(g: state.Gba, k: i32, bit: i32): void {
 
 // The small memory gets the bit `bit` of a request: a 1, a 1 for a
 // request to read or a 0 for a request to write, and the address.
-pub function bit_in(g: state.Gba, bit: i32): void {
+pub function bit_in(g: state.Gba, bit: i32): () {
   let n = state.get(g, RECEIVED);
   let width = if (state.get(g, WIDTH) == 6) { 6 } else { 14 };
   if (n == 0 && bit == 0) {
@@ -287,11 +287,11 @@ pub function dirty(g: state.Gba): bool {
 }
 
 // The file of the memory has what the memory has now.
-pub function kept(g: state.Gba): void {
+pub function kept(g: state.Gba): () {
   state.set(g, DIRTY, 0);
 }
 
 // The memory changed by a way that is not a write of the program.
-pub function changed(g: state.Gba): void {
+pub function changed(g: state.Gba): () {
   state.set(g, DIRTY, 1);
 }

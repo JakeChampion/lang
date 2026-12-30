@@ -98,7 +98,7 @@ function emit(path: string): i32 {
   let tables = frame.ComponentTables { quantization: quantization, huffman: writer.ScanTables { dc: dc, ac: ac } };
   let result = frame.encode_components_produced(
     values[0:values.len()], components, tables, config, never,
-    (source: [i32], consume: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
+    (source: [i32], consume: ([i32]) => Result[(), writer.EncodeError]): Result[(), writer.EncodeError] => {
       let at = 0;
       while (at < source.len()) {
         let end = if (source.len() - at < 64) { source.len() } else { at + 64 };

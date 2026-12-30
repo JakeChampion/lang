@@ -5,7 +5,7 @@ function pick[M](x: Option[M], y: M): M {
   return y;
 }
 
-function show(rs: Result[u8, i32][]): void {
+function show(rs: Result[u8, i32][]): () {
   for r in rs {
     match (r) {
       Ok(v) => print(v),
@@ -14,7 +14,7 @@ function show(rs: Result[u8, i32][]): void {
   }
 }
 
-function main(): void {
+function main(): () {
   let a = pick(Some([Ok(1)]), [Ok(255 as u8), Err(2)]);
   show(a);
   let b = pick(None, [Ok(255 as u8), Err(-3)]);

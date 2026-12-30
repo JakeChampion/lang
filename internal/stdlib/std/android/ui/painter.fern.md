@@ -159,12 +159,12 @@ pub function with_size(p: Painter, w: i32, h: i32): Painter {
 // shows the frame. A `background` with an alpha below 255 lets the thing
 // behind a translucent window show where no node covers it.
 pub function present(own p: Painter, passes: scene.Pass[], background: i32): Painter {
-  return present_over(p, passes, background, (c: gl.Canvas): void => {});
+  return present_over(p, passes, background, (c: gl.Canvas): () => {});
 }
 
 // As `present`, with `under` drawing on the canvas before the passes, for
 // example the frame of a video under its controls.
-pub function present_over(own p: Painter, passes: scene.Pass[], background: i32, under: (gl.Canvas) => void): Painter {
+pub function present_over(own p: Painter, passes: scene.Pass[], background: i32, under: (gl.Canvas) => ()): Painter {
   let Some(c0) = p.canvas else {
     return p;
   };

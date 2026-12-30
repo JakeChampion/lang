@@ -27,7 +27,7 @@ pub struct Device {
   // Gives the bytes of a response to the reader that sent a command.
   respond: (hce.Card, u8[]) => bool,
   // Keeps the points of the card for the next start of the app.
-  keep: (i32) => void,
+  keep: (i32) => (),
   tags: tag.Device,
   // Gives this number of new random bytes.
   random: (i32) => u8[],

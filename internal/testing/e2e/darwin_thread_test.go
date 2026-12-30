@@ -19,7 +19,7 @@ const darwinThreadSrc = `import "std/handover";
 function c_global_queue(priority: i64, flags: usize): usize;
 
 @import("/usr/lib/libSystem.B.dylib", "dispatch_async_f")
-function c_dispatch_async(queue: usize, context: usize, work: usize): void;
+function c_dispatch_async(queue: usize, context: usize, work: usize): ();
 
 @import("/usr/lib/libSystem.B.dylib", "read")
 function c_read(fd: i32, data: usize, len: usize): i64;
@@ -31,7 +31,7 @@ const WORDS: i64 = 1000000i64;
 
 // Runs on a thread of the dispatch queue.
 @norc
-function produce(ring: usize): void {
+function produce(ring: usize): () {
   let next = 0i64;
   while (next < WORDS) {
     if (handover.send(ring, next)) {
@@ -97,7 +97,7 @@ func norcImportSrc(lib, decl, call string) string {
 function c_f` + decl + `;
 
 @norc
-function work(at: usize): void {
+function work(at: usize): () {
   ` + call + `;
 }
 
@@ -122,10 +122,10 @@ func TestNoRCCallsCImports(t *testing.T) {
 	}{
 		{"direct", norcImportSrc(dylib, "(a: usize, b: i32): i64", "let r = c_f(at, 1)"), "", []string{"-target", "arm64-darwin"}},
 		{"float", norcImportSrc(dylib, "(a: f64): f64", "let r = c_f(1.0)"), "C imports of at most six integers and the raw memory intrinsics, not \"c_f\"", []string{"-target", "arm64-darwin"}},
-		{"seven", norcImportSrc(dylib, "(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize): void", "c_f(at, at, at, at, at, at, at)"), "not \"c_f\"", []string{"-target", "arm64-darwin"}},
-		{"shared", norcImportSrc(so, "(a: usize): void", "c_f(at)"), "", []string{"-target", "x86-64-linux", "-shared", "-export", "main"}},
+		{"seven", norcImportSrc(dylib, "(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize): ()", "c_f(at, at, at, at, at, at, at)"), "not \"c_f\"", []string{"-target", "arm64-darwin"}},
+		{"shared", norcImportSrc(so, "(a: usize): ()", "c_f(at)"), "", []string{"-target", "x86-64-linux", "-shared", "-export", "main"}},
 		{"shared-float", norcImportSrc(so, "(a: f64): f64", "let r = c_f(1.0)"), "C imports of at most six integers and the raw memory intrinsics, not \"c_f\"", []string{"-target", "x86-64-linux", "-shared", "-export", "main"}},
-		{"shared-fern", strings.Replace(norcImportSrc(so, "(a: usize): void", "c_f(at); helper()"), "@norc", "function helper(): void {}\n\n@norc", 1), "not \"helper\"", []string{"-target", "x86-64-linux", "-shared", "-export", "main"}},
+		{"shared-fern", strings.Replace(norcImportSrc(so, "(a: usize): ()", "c_f(at); helper()"), "@norc", "function helper(): () {}\n\n@norc", 1), "not \"helper\"", []string{"-target", "x86-64-linux", "-shared", "-export", "main"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

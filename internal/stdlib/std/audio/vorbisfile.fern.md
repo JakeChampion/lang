@@ -103,7 +103,7 @@ pub function (own value: Scan) feed(input: [u8]): Result[(Scan, i32, Option[Scan
   return Ok((Scan { decoder: next }, used, answer));
 }
 
-pub function (value: Scan) finish(): Result[void, pcm.AudioError] {
+pub function (value: Scan) finish(): Result[(), pcm.AudioError] {
   return value.decoder.finish();
 }
 
@@ -327,7 +327,7 @@ function feed_core(own decoder: Decoder, input: [u8], scanning: bool): Result[(D
   };
 }
 
-pub function (decoder: Decoder) finish(): Result[void, pcm.AudioError] {
+pub function (decoder: Decoder) finish(): Result[(), pcm.AudioError] {
   if let Some(_) = decoder.queue {
     return Err(pcm.Buffer);
   }

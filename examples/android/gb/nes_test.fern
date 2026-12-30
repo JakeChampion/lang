@@ -99,7 +99,7 @@ function test_slow(): test.TestOutcome {
 }
 
 // Writes `bytes` in the memory of the display from `a`.
-function show(m: nes.Machine, a: i32, bytes: i32[]): void {
+function show(m: nes.Machine, a: i32, bytes: i32[]): () {
   let status = bus.read(m.g, 0x2002);
   bus.write(m.g, 0x2006, a >> 8);
   bus.write(m.g, 0x2006, a & 255);
@@ -111,7 +111,7 @@ function show(m: nes.Machine, a: i32, bytes: i32[]): void {
 // The tile 1 is full of the colour 1, and the tile 2 has the colour 1 in
 // its first line only. The background has the tile 1 at the tile 2 of the
 // line 1, in white, and the objects are red.
-function drawn(m: nes.Machine): void {
+function drawn(m: nes.Machine): () {
   show(m, 0x0010, [255, 255, 255, 255, 255, 255, 255, 255]);
   show(m, 0x0020, [255, 0, 0, 0, 0, 0, 0, 0]);
   show(m, 0x2022, [1]);
@@ -128,7 +128,7 @@ function pixel_at(m: nes.Machine, x: i32, y: i32): string {
 
 // The program puts the objects of the page 2 in the display, and shows
 // the objects and the background.
-function with_objects(m: nes.Machine, objects: i32[]): void {
+function with_objects(m: nes.Machine, objects: i32[]): () {
   for k in 0..256 {
     bus.write(m.g, 0x0200 + k, if (k < objects.len()) { objects[k] } else { 0xF8 });
   }
@@ -226,7 +226,7 @@ function banks(m: nes.Machine): string {
 }
 
 // Writes `v` in a register of the chip 1, one bit at a time.
-function serial(m: nes.Machine, a: i32, v: i32): void {
+function serial(m: nes.Machine, a: i32, v: i32): () {
   for k in 0..5 {
     bus.write(m.g, a, v >> k & 1);
     let wait = bus.read(m.g, 0);

@@ -67,7 +67,7 @@ function region(own levels: u32[], base: i32, quotient: u32): (u32[], u32, u32) 
   return (levels, low, high);
 }
 
-function validate(channels: i32, count: i32, levels: [u32], output: [i32]): Result[void, pcm.AudioError] {
+function validate(channels: i32, count: i32, levels: [u32], output: [i32]): Result[(), pcm.AudioError] {
   if (channels != 1 && channels != 2 || levels.len() != 6 || count < 0 || count > output.len()) {
     return Err(pcm.Buffer);
   }

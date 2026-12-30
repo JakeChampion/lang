@@ -185,15 +185,15 @@ impl http.ToResponse for UpgradeError {
   }
 }
 
-pub struct Handlers { open: (Conn) => void, message: (Conn, Message) => void, drain: (Conn) => void, close: (Conn, i32, string) => void }
+pub struct Handlers { open: (Conn) => (), message: (Conn, Message) => (), drain: (Conn) => (), close: (Conn, i32, string) => () }
 ```
 
 ### `10 pub function handlers(message: (Conn, Message)`
 
 ```fern
 <<10 pub function handlers(message: (Conn, Message)>>=
-pub function handlers(message: (Conn, Message) => void): Handlers {
-  return Handlers { open: (c: Conn): void => {}, message: message, drain: (c: Conn): void => {}, close: (c: Conn, code: i32, reason: string): void => {} };
+pub function handlers(message: (Conn, Message) => ()): Handlers {
+  return Handlers { open: (c: Conn): () => {}, message: message, drain: (c: Conn): () => {}, close: (c: Conn, code: i32, reason: string): () => {} };
 }
 ```
 
@@ -220,7 +220,7 @@ pub function (c: Conn) ping(payload: u8[]): SendResult {
   return __send(c, 9, payload.take(125));
 }
 
-pub function (c: Conn) close(code: i32, reason: string): void {
+pub function (c: Conn) close(code: i32, reason: string): () {
   if (c.state.get() != 0) {
     return;
   }
@@ -238,11 +238,11 @@ pub function accept(req: HttpRequest, opts: Options, h: Handlers): Result[HttpRe
   return __accept(req, opts, h, None);
 }
 
-pub function accept_with_push(req: HttpRequest, opts: Options, h: Handlers, push: (Conn) => void): Result[HttpResponse, UpgradeError] {
+pub function accept_with_push(req: HttpRequest, opts: Options, h: Handlers, push: (Conn) => ()): Result[HttpResponse, UpgradeError] {
   return __accept(req, opts, h, Some(push));
 }
 
-function __accept(req: HttpRequest, opts: Options, h: Handlers, push: Option[(Conn) => void]): Result[HttpResponse, UpgradeError] {
+function __accept(req: HttpRequest, opts: Options, h: Handlers, push: Option[(Conn) => ()]): Result[HttpResponse, UpgradeError] {
   if (!__is_websocket(req)) {
     return Err(NotWebSocket);
   }
@@ -266,7 +266,7 @@ function __accept(req: HttpRequest, opts: Options, h: Handlers, push: Option[(Co
     resp = resp.with_header("Sec-WebSocket-Extensions", deflated.1);
   }
   if let Some(produce) = push {
-    resp = resp.with_background((): void => produce(conn));
+    resp = resp.with_background((): () => produce(conn));
   }
   return Ok(resp);
 }
@@ -786,8 +786,8 @@ function __text_checked(r: __Reading, f: __Frame): (__Reading, bool) {
   return checked;
 }
 
-function __deliver(c: Conn, h: Handlers, opcode: i32, parts: u8[]): void {
-  let message: (Conn, Message) => void = h.message;
+function __deliver(c: Conn, h: Handlers, opcode: i32, parts: u8[]): () {
+  let message: (Conn, Message) => () = h.message;
   if (opcode == 1) {
     message(c, Text(utf8.from_bytes_lossy(parts)));
     return;

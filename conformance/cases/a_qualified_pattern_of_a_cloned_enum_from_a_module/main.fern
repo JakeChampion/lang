@@ -1,6 +1,6 @@
 import "./two";
 
-function main(): void {
+function main(): () {
   let n: u8 = 7;
   let o: two.Two[string, u8] = two.Two.Has(None, n);
   print(o.right(0));

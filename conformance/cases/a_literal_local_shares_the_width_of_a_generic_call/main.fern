@@ -7,7 +7,7 @@ function pick[T](a: T, b: T, first: bool): T {
   return b;
 }
 
-function main(): void {
+function main(): () {
   let x = 200;
   let y = id(x);
   let z: u8 = y;

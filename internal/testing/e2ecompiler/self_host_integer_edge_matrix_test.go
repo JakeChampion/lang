@@ -95,7 +95,7 @@ func integerEdgeProgram(ops []string, optional bool, casts string) string {
 				continue
 			}
 			for _, mode := range []string{"run", "const"} {
-				fmt.Fprintf(&b, "function %s(): void {\n  let out = \"%s %s %s:\";\n", next(), t.name, mode, op)
+				fmt.Fprintf(&b, "function %s(): () {\n  let out = \"%s %s %s:\";\n", next(), t.name, mode, op)
 				for i, x := range vs {
 					for j, y := range vs {
 						e := fmt.Sprintf("id_%s(%s) %s id_%s(%s)", t.name, edgeLit(t, x), op, t.name, edgeLit(t, y))
@@ -114,7 +114,7 @@ func integerEdgeProgram(ops []string, optional bool, casts string) string {
 			if casts == "" || u.name == t.name || u.name == "usize" {
 				continue
 			}
-			fmt.Fprintf(&b, "function %s(): void {\n  let out = \"%s %s %s:\";\n", next(), t.name, casts, u.name)
+			fmt.Fprintf(&b, "function %s(): () {\n  let out = \"%s %s %s:\";\n", next(), t.name, casts, u.name)
 			for k, x := range vs {
 				fmt.Fprintf(&b, "  let c%d: %s = %s;\n", k, t.name, edgeLit(t, x))
 				fmt.Fprintf(&b, "  out = out + \" \" + %s + \"=\" + %s;\n",

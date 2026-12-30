@@ -50,7 +50,7 @@ function huffman_payload(table: header.HuffmanTable, kind: u8): u8[] {
   return bytes;
 }
 
-function admit_tables(tables: Tables): Result[void, FrameError] {
+function admit_tables(tables: Tables): Result[(), FrameError] {
   if (tables.quantization.len() != 64
     || tables.dc.counts.len() != 16 || tables.ac.counts.len() != 16
     || tables.dc.symbols.len() > 256 || tables.ac.symbols.len() > 256) {
@@ -73,7 +73,7 @@ function block_count(options: Options): Result[i32, FrameError] {
   return Ok((columns * rows) as i32);
 }
 
-function admit(coefficients: [i32], tables: Tables, options: Options): Result[void, FrameError] {
+function admit(coefficients: [i32], tables: Tables, options: Options): Result[(), FrameError] {
   let count = block_count(options)?;
   if (coefficients.len() as i64 != count as i64 * 64i64) {
     return Err(FrameError.Shape);
@@ -161,7 +161,7 @@ function produced_finish(output: Output, encoded: [u8], cancelled: () => bool): 
   return Ok(result.bytes);
 }
 
-pub function encode_produced[S, E](source: S, tables: Tables, options: Options, cancelled: () => bool, produce: (S, ([i32]) => Result[void, entropy_writer.EncodeError]) => Result[void, E]): Result[u8[], ProducedError[E]] {
+pub function encode_produced[S, E](source: S, tables: Tables, options: Options, cancelled: () => bool, produce: (S, ([i32]) => Result[(), entropy_writer.EncodeError]) => Result[(), E]): Result[u8[], ProducedError[E]] {
   let (count, output) = match (produced_prefix(tables, options, cancelled)) { Ok(v) => v, Err(e) => { return Err(FrameEncode(e)); } };
   let remaining = options.max_output_bytes - output.bytes.len() - 2;
   let encoded = match (entropy_writer.encode_produced(source, count, tables.dc, tables.ac, options.restart_interval, remaining, cancelled, produce)) {
@@ -171,7 +171,7 @@ pub function encode_produced[S, E](source: S, tables: Tables, options: Options, 
   return match (produced_finish(output, encoded, cancelled)) { Ok(v) => Ok(v), Err(e) => Err(FrameEncode(e)) };
 }
 
-function component_selectors(item: Component, tables: ComponentTables): Result[void, FrameError] {
+function component_selectors(item: Component, tables: ComponentTables): Result[(), FrameError] {
   if (item.id < 0 || item.id > 255) {
     return Err(FrameError.Shape);
   }
@@ -184,14 +184,14 @@ function component_selectors(item: Component, tables: ComponentTables): Result[v
   return Ok(());
 }
 
-function component_factors(item: Component): Result[void, FrameError] {
+function component_factors(item: Component): Result[(), FrameError] {
   if (item.horizontal < 1 || item.horizontal > 4 || item.vertical < 1 || item.vertical > 4) {
     return Err(FrameError.Shape);
   }
   return Ok(());
 }
 
-function component_shapes(components: [Component], tables: ComponentTables): Result[void, FrameError] {
+function component_shapes(components: [Component], tables: ComponentTables): Result[(), FrameError] {
   if (components.len() < 1 || components.len() > 4) {
     return Err(FrameError.Shape);
   }
@@ -213,7 +213,7 @@ function component_shapes(components: [Component], tables: ComponentTables): Res
   return Ok(());
 }
 
-function component_quantizers(values: [u8]): Result[void, FrameError] {
+function component_quantizers(values: [u8]): Result[(), FrameError] {
   if (values.len() != 64) {
     return Err(FrameError.Shape);
   }
@@ -225,7 +225,7 @@ function component_quantizers(values: [u8]): Result[void, FrameError] {
   return Ok(());
 }
 
-function component_table_shapes(tables: ComponentTables): Result[void, FrameError] {
+function component_table_shapes(tables: ComponentTables): Result[(), FrameError] {
   if (tables.quantization.len() < 1 || tables.quantization.len() > 4
     || tables.huffman.dc.len() < 1 || tables.huffman.dc.len() > 2
     || tables.huffman.ac.len() < 1 || tables.huffman.ac.len() > 2) {
@@ -237,7 +237,7 @@ function component_table_shapes(tables: ComponentTables): Result[void, FrameErro
   return Ok(());
 }
 
-function component_huffman_shapes(tables: header.HuffmanTable[]): Result[void, FrameError] {
+function component_huffman_shapes(tables: header.HuffmanTable[]): Result[(), FrameError] {
   for table in tables {
     if (table.counts.len() != 16 || table.symbols.len() > 256) {
       return Err(FrameError.Shape);
@@ -246,7 +246,7 @@ function component_huffman_shapes(tables: header.HuffmanTable[]): Result[void, F
   return Ok(());
 }
 
-function component_admit(components: [Component], tables: ComponentTables, options: Options): Result[void, FrameError] {
+function component_admit(components: [Component], tables: ComponentTables, options: Options): Result[(), FrameError] {
   block_count(options)?;
   component_table_shapes(tables)?;
   component_huffman_shapes(tables.huffman.dc)?;
@@ -330,7 +330,7 @@ function component_start(components: [Component], tables: ComponentTables, optio
 }
 
 // Explicit component metadata does not assign a color space or claim JFIF.
-pub function encode_components_produced[S, E](source: S, components: [Component], tables: ComponentTables, options: Options, cancelled: () => bool, produce: (S, ([i32]) => Result[void, entropy_writer.EncodeError]) => Result[void, E]): Result[u8[], ProducedError[E]] {
+pub function encode_components_produced[S, E](source: S, components: [Component], tables: ComponentTables, options: Options, cancelled: () => bool, produce: (S, ([i32]) => Result[(), entropy_writer.EncodeError]) => Result[(), E]): Result[u8[], ProducedError[E]] {
   let (mcus, scan, output) = match (component_start(components, tables, options, cancelled)) { Ok(v) => v, Err(e) => { return Err(FrameEncode(e)); } };
   let remaining = options.max_output_bytes - output.bytes.len() - 2;
   let config = entropy_writer.ScanOptions { mcus: mcus, restart_interval: options.restart_interval, max_output_bytes: remaining };

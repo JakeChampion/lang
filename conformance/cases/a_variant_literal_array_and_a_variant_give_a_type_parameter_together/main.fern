@@ -11,7 +11,7 @@ function shown(r: Result[i32, u8]): i32 {
   };
 }
 
-function main(): void {
+function main(): () {
   let a = pick([Ok(3)], Err(1 as u8));
   print(shown(a));
   let b = pick([Ok(4)], Err("x"));

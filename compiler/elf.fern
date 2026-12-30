@@ -237,7 +237,7 @@ pub function elf_program_x86(text: u8[], hdr: i32[], eh: i32[], data: i32[], bss
   return out;
 }
 
-function elf_push_zeros(b: usize, n: i32): void {
+function elf_push_zeros(b: usize, n: i32): () {
   for i in 0..n {
     buf_push_byte(b, 0);
   }
@@ -968,7 +968,7 @@ function elf_note_phs(note: bool): i32 {
   return 0;
 }
 
-function elf_push_note(img: usize, note: ElfNote, off: i32): void {
+function elf_push_note(img: usize, note: ElfNote, off: i32): () {
   if (note.bytes.len() > 0) {
     elf_push_zeros(img, off - buf_len(img));
     util.push_bytes(img, note.bytes);

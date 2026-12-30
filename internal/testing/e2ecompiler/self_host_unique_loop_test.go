@@ -87,8 +87,8 @@ struct Tally { xs: i64[], n: i32 }
   }
   return xs;
 }
-@noinline function stash(a: string[]): void { process.set_arguments(a); }
-@noinline function pass(a: string[]): void { stash(a); }
+@noinline function stash(a: string[]): () { process.set_arguments(a); }
+@noinline function pass(a: string[]): () { stash(a); }
 @noinline function stash_loop(own names: string[], n: i32): string[] {
   let i: i32 = 0;
   while (i < n) { pass(names); names = names.with(i, names[i] + "?"); i = i + 1; }

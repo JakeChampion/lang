@@ -70,16 +70,16 @@ The font matcher came in API level 29, so each import is weak, and `find` reads 
 function c_matcher_create(): usize;
 
 @import("libandroid.so", "AFontMatcher_destroy", weak)
-function c_matcher_destroy(matcher: usize): void;
+function c_matcher_destroy(matcher: usize): ();
 
 @import("libandroid.so", "AFontMatcher_setStyle", weak)
-function c_matcher_set_style(matcher: usize, weight: i32, italic: i32): void;
+function c_matcher_set_style(matcher: usize, weight: i32, italic: i32): ();
 
 @import("libandroid.so", "AFontMatcher_match", weak)
 function c_matcher_match(matcher: usize, family: usize, text: usize, length: i32, run: usize): usize;
 
 @import("libandroid.so", "AFont_close", weak)
-function c_font_close(font: usize): void;
+function c_font_close(font: usize): ();
 
 @import("libandroid.so", "AFont_getFontFilePath", weak)
 function c_font_path(font: usize): usize;

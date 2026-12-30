@@ -8,7 +8,7 @@ struct Two[A] {
   y: A,
 }
 
-function show(o: Option[i32]): void {
+function show(o: Option[i32]): () {
   match (o) {
     Some(v) => {
       print(v);
@@ -19,7 +19,7 @@ function show(o: Option[i32]): void {
   }
 }
 
-function seen[T](x: T): void {
+function seen[T](x: T): () {
   print("seen");
 }
 
@@ -35,7 +35,7 @@ function pick[T](a: (T, i32), b: T): T {
   return b;
 }
 
-function main(): void {
+function main(): () {
   let p = (Some(2), (None, 2.5));
   match (p) {
     (Some(v), (w, f)) => {

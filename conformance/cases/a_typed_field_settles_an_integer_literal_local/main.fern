@@ -5,7 +5,7 @@ struct Two[T] {
   b: T,
 }
 
-function main(): void {
+function main(): () {
   let x = 20;
   let z: u8 = 100;
   let t = Two { a: z, b: x };

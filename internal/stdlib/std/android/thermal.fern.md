@@ -45,7 +45,7 @@ The three functions came in API level 30, so each import is weak, and `status` r
 function c_acquire(): usize;
 
 @import("libandroid.so", "AThermal_releaseManager", weak)
-function c_release(manager: usize): void;
+function c_release(manager: usize): ();
 
 @import("libandroid.so", "AThermal_getCurrentThermalStatus", weak)
 function c_status(manager: usize): i32;

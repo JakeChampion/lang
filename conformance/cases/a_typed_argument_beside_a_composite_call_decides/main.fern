@@ -18,7 +18,7 @@ function pick[T](a: T, b: T): T {
   return a;
 }
 
-function main(): void {
+function main(): () {
   let b: Box[u8] = mk(3);
   let v = pick(mk(250), b);
   print(v.v + 10);

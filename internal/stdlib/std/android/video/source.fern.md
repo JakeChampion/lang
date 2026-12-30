@@ -48,7 +48,7 @@ function c_read_at(fd: i32, output: usize, bytes: usize, offset: i64): i64;
 
 const MAX_READ_BYTES: i32 = 1048576;
 
-function range_header(offset: i64, declared_length: i64, file_length: i64, maximum_bytes: i64): Result[void, frame.VideoError] {
+function range_header(offset: i64, declared_length: i64, file_length: i64, maximum_bytes: i64): Result[(), frame.VideoError] {
   if (offset < 0i64 || declared_length < -1i64 || file_length < 0i64) {
     return Err(frame.Header);
   }
@@ -80,7 +80,7 @@ pub function checked_range(offset: i64, declared_length: i64, file_length: i64, 
   return Ok(Range { offset: offset, length: length });
 }
 
-pub function (source: Source) close(): Result[void, frame.VideoError] {
+pub function (source: Source) close(): Result[(), frame.VideoError] {
   if (c_close(source.fd) != 0) {
     return Err(frame.Platform);
   }
@@ -144,7 +144,7 @@ function begin(e: jni.Env): bool {
   return true;
 }
 
-function end(e: jni.Env): void {
+function end(e: jni.Env): () {
   let _ = jni.pop_local_frame(e, 0 as usize);
 }
 

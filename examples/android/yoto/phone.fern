@@ -39,7 +39,7 @@ pub struct Output {
   open: (string) => Option[player.Player],
   start: (player.Player) => bool,
   pause: (player.Player) => bool,
-  close: (player.Player) => void,
+  close: (player.Player) => (),
   seek: (player.Player, i64) => bool,
   position: (player.Player) => i64,
   duration: (player.Player) => i64,
@@ -214,7 +214,7 @@ pub function event(s: State, event: android.Event): State {
   return s;
 }
 
-pub function close(s: State, output: Output): void {
+pub function close(s: State, output: Output): () {
   if let Some(media) = s.media {
     output.close(media);
   }

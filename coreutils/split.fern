@@ -502,7 +502,7 @@ function out_end(own o: Out): Out {
   return ended;
 }
 
-function out_finish(own o: Out): void {
+function out_finish(own o: Out): () {
   let done = out_end(o);
   gnu.finish(done.so);
 }
@@ -679,7 +679,7 @@ function spool(s: Src, first: u8[]): (Src, i64) {
   return (src_new(back, s.name), total);
 }
 
-function drop_spool(path: string): void {
+function drop_spool(path: string): () {
   match (remove_file(path)) {
     Ok(_) => {},
     Err(_) => {}
@@ -1191,7 +1191,7 @@ function open_out(name: string): Writer {
   return stdout();
 }
 
-function write_fd(s: Settings, so: io_buffered.BufWriter, w: Writer, name: string, data: u8[]): void {
+function write_fd(s: Settings, so: io_buffered.BufWriter, w: Writer, name: string, data: u8[]): () {
   if (data.len() == 0) {
     return;
   }
@@ -1200,14 +1200,14 @@ function write_fd(s: Settings, so: io_buffered.BufWriter, w: Writer, name: strin
   }
 }
 
-function write_failed(s: Settings, so: io_buffered.BufWriter, name: string, e: IoError): void {
+function write_failed(s: Settings, so: io_buffered.BufWriter, name: string, e: IoError): () {
   if (s.filter && gnu.is_broken_pipe(e)) {
     return;
   }
   fail(so, name + ": " + gnu.io_error_text(e), 1);
 }
 
-function fail(so: io_buffered.BufWriter, msg: string, status: i32): void {
+function fail(so: io_buffered.BufWriter, msg: string, status: i32): () {
   gnu.flush(so);
   gnu.error(msg);
   exit(status);
@@ -1305,7 +1305,7 @@ function with_file(envp: string[], name: string): string[] {
   return out.append("FILE=" + name);
 }
 
-function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): void {
+function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
   if (pid <= 0) {
     return;
   }
@@ -1314,7 +1314,7 @@ function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i
   }
 }
 
-function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): void {
+function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
   let st = proc_waitpid_status(pid);
   if (st < 0) {
     fail(so, "waiting for child process: " + errno.text(-st), 1);

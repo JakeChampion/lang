@@ -149,7 +149,7 @@ function heads_of(v: json.JsonObject, hidden: i32): Result[i32, picture.Error] {
 }
 
 // Only the value `want` of the field `name` has code.
-function only(v: json.JsonObject, name: string, want: i32): Result[void, picture.Error] {
+function only(v: json.JsonObject, name: string, want: i32): Result[(), picture.Error] {
   if (picture.whole(v, name)? != want) {
     return Err(picture.Unsupported(name, "that is not " + want.to_string()));
   }

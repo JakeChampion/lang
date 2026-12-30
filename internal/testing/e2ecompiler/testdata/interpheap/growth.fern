@@ -1,7 +1,7 @@
 import "./interpheap" as heap;
 import "std/number_parse";
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     print("heap growth check failed");
     exit(1);
@@ -9,7 +9,7 @@ function require(ok: bool): void {
 }
 
 @noinline
-function graph(h: heap.Heap, count: i32): void {
+function graph(h: heap.Heap, count: i32): () {
   let chain: heap.Root[] = [];
   for i in 0..count {
     let node = heap.allocate(h, "node", [i as i64], chain);

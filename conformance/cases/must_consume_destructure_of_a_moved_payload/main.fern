@@ -39,7 +39,7 @@ function nested(own c: Option[Option[Call]]): i32 {
   }
 }
 
-function main(): void {
+function main(): () {
   print(run(Some(Call { purpose: "abc", r: Out { items: [1, 2, 3], w: stdout() } })));
   print(run(None));
   print(nested(Some(Some(Call { purpose: "de", r: Out { items: [4, 5], w: stdout() } }))));

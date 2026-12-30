@@ -212,7 +212,7 @@ pub function encode(path: string): string {
 
 // The escape that opens a link to the encoded path `path` at line `ln` and
 // column `col`. A line or a column of 0 is 1 in the link.
-pub function push_open(h: usize, f: Format, path: string, ln: i32, col: i32): void {
+pub function push_open(h: usize, f: Format, path: string, ln: i32, col: i32): () {
   buf_push(h, "\x1b]8;;");
   for p in f.parts {
     match (p) {

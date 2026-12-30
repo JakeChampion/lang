@@ -18,7 +18,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let b = Box { v: 250 };
   let x: u8 = b.get();
   print(id(x) + 10);

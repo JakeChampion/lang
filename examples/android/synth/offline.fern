@@ -20,7 +20,7 @@ pub function open(rate: f64): Offline {
   }
 }
 
-pub function (o: Offline) close(): void {
+pub function (o: Offline) close(): () {
   unsafe {
     __free(o.block, engine.size() as i32);
     __free(o.out, CALL * 8);

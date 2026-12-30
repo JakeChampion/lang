@@ -50,7 +50,7 @@ function (self: Pair[T, i32]) with_first[U](u: U): Pair[U, i32] {
   return Pair { a: u, b: self.b };
 }
 
-function main(): void {
+function main(): () {
   let b: Box[Box[i32]] = Box { v: Box { v: 5 } };
   print(b.inner().get());
   let s: Box[Box[string]] = Box { v: Box { v: "inner" } };

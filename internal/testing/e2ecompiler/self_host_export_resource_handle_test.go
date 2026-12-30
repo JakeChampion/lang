@@ -35,7 +35,7 @@ resource Thing;
 function new_thing(): own Thing;
 
 @export("local:test/handler@0.1.0", "handle")
-function on_request(t: borrow Thing): void {
+function on_request(t: borrow Thing): () {
 	let local: own Thing = new_thing();
 	return;
 }`

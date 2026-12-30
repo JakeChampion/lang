@@ -39,7 +39,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     return http.ok("ok\n");
 }
 
-function shutdown(reason: string): void {
+function shutdown(reason: string): () {
     eprint("stopped: " + reason);
 }
 ```
@@ -69,7 +69,7 @@ function handle(c: Counts, req: HttpRequest, plat: platform.Platform): (Counts, 
     return (next, http.plain(n.to_string() + " of " + next.total.to_string() + "\n"));
 }
 
-function shutdown(reason: string, c: Counts): void {
+function shutdown(reason: string, c: Counts): () {
     eprint("served " + c.total.to_string() + " requests before " + reason);
 }
 ```
@@ -304,7 +304,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     return http.ok("ok\n");
 }
 
-function shutdown(reason: string): void {
+function shutdown(reason: string): () {
     eprint("drained after " + reason);
 }
 ```

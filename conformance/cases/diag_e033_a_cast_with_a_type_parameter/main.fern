@@ -17,7 +17,7 @@ function from[T](x: T): i32 {
   return x as i32;
 }
 
-function main(): void {
+function main(): () {
   print(same(1));
   print(to(A { v: [1] }));
   print(from(2));

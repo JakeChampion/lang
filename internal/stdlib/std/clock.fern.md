@@ -87,17 +87,17 @@ pub function resolution_nanos(): i64 {
 }
 
 // Sets the wall clock to `sec` seconds and `nsec` nanoseconds since the Unix epoch.
-pub function set(sec: i64, nsec: i64): Result[void, IoError] {
+pub function set(sec: i64, nsec: i64): Result[(), IoError] {
   return clock_set(sec, nsec);
 }
 
 // Stops the caller for at least `ms` milliseconds.
-pub function sleep_millis(ms: i64): void {
+pub function sleep_millis(ms: i64): () {
   sleep_ms(ms);
 }
 
 // Stops the caller for at least `ns` nanoseconds.
-pub function sleep_nanos(ns: i64): void {
+pub function sleep_nanos(ns: i64): () {
   sleep_ns(ns);
 }
 ```

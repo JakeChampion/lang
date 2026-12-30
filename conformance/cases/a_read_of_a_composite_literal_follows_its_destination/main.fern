@@ -8,7 +8,7 @@ function head[T](xs: T[]): T {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let a: u8 = (1, 250).1;
   print(a);
   let b: u8 = [1, 240][1];

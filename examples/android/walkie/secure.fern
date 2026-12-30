@@ -160,7 +160,7 @@ pub function start(initiator: bool, own random_key: u8[], random_nonce: u8[], ow
   return h;
 }
 
-function erase_private(h: Handshake): void {
+function erase_private(h: Handshake): () {
   h.phase.set(CLOSED);
   let secret = h.private.get();
   h.private.set([]);
@@ -171,7 +171,7 @@ function erase_private(h: Handshake): void {
 }
 
 // Abort also clears the key in every copy of this handshake.
-pub function close_handshake(own h: Handshake): void {
+pub function close_handshake(own h: Handshake): () {
   erase_private(h);
 }
 
@@ -345,7 +345,7 @@ pub function channel(k: Keys): Channel {
 }
 
 // Clear a rejected key bundle, for example after a failed string comparison.
-pub function close_keys(k: Keys): void {
+pub function close_keys(k: Keys): () {
   let send_id = take_key(k.send_id);
   crypto.erase(send_id);
   let recv_id = take_key(k.recv_id);
@@ -508,7 +508,7 @@ function accept(w: Way, seq: i64): Option[Way] {
 }
 
 // Close clears the shared slots before erasure, so old channel copies close too.
-pub function close(own c: Channel): void {
+pub function close(own c: Channel): () {
   let Channel { send_ctl: sc, recv_ctl: rc, send_voice: sv, recv_voice: rv, sas: _, binding: _ } = c;
   close_way(sc);
   close_way(rc);
@@ -516,13 +516,13 @@ pub function close(own c: Channel): void {
   close_way(rv);
 }
 
-function close_way(state: Cell[Way]): void {
+function close_way(state: Cell[Way]): () {
   let old = state.get();
   state.set(Way { key: [], next: 0 as i64, high: 0 - 1 as i64, seen: [], epoch: 0, old: [], chain: [] });
   erase_way(old);
 }
 
-function erase_way(own w: Way): void {
+function erase_way(own w: Way): () {
   let Way { key, next: _, high: _, seen: _, epoch: _, old, chain } = w;
   crypto.erase(key);
   crypto.erase(old);
@@ -665,7 +665,7 @@ pub function offer(c: Channel, own random: u8[]): Option[Offer] {
   return None;
 }
 
-pub function close_offer(o: Offer): void {
+pub function close_offer(o: Offer): () {
   let secret = o.private.get();
   o.private.set([]);
   crypto.erase(secret);

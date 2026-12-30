@@ -66,7 +66,7 @@ func TestLetElseValueBranchTail(t *testing.T) {
 	if sum, ok := rest.Tail.(*ast.Binary); !ok || sum.Op != "+" {
 		t.Fatalf("success arm tail: got %T, want s + 1", rest.Tail)
 	}
-	stmt, err := Parse(`function f(t: Option[i32]): void { let Some(s) = t else { return; }; print(s); }`)
+	stmt, err := Parse(`function f(t: Option[i32]): () { let Some(s) = t else { return; }; print(s); }`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -35,7 +35,7 @@ function arm64_le32(buf: i32[], v: i64): i32[] {
   return buf;
 }
 
-function arm64_push_word(b: usize, v: i64): void {
+function arm64_push_word(b: usize, v: i64): () {
   buf_push_byte(b, (v & 255) as i32);
   buf_push_byte(b, (v >> 8 & 255) as i32);
   buf_push_byte(b, (v >> 16 & 255) as i32);

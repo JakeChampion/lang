@@ -1,5 +1,5 @@
 // An integer literal payload takes the float type of a typed enum array.
-function main(): void {
+function main(): () {
   let q: Option[f64][] = [Some(1)];
   match (q[0]) {
     Some(v) => {

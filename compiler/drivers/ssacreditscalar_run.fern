@@ -6,13 +6,13 @@ import "../ssa";
 import "../ssa_lift";
 import "../ssacreditscalar" as scalar;
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
 }
 
-function expect(f: ssa.SFunc, ok: bool, why: string, id: i32): void {
+function expect(f: ssa.SFunc, ok: bool, why: string, id: i32): () {
   let p = scalar.zero_or_exit(f);
   if (p.ok != ok || p.function_name != f.name || p.message != why) {
     print(p.function_name + ": " + p.message);
@@ -20,7 +20,7 @@ function expect(f: ssa.SFunc, ok: bool, why: string, id: i32): void {
   }
 }
 
-function expect_outcomes(f: ssa.SFunc, no: bool[], yes: bool[], id: i32): void {
+function expect_outcomes(f: ssa.SFunc, no: bool[], yes: bool[], id: i32): () {
   let p = scalar.outcomes(f);
   if (!p.proof.ok || p.proof.function_name != f.name || p.returns.len() != 2 || p.exits.len() != 2 || p.returns[0] != no[0] || p.exits[0] != no[1] || p.returns[1] != yes[0] || p.exits[1] != yes[1]) {
     print(f.name + ": incorrect normal-return/exit outcomes");
@@ -28,7 +28,7 @@ function expect_outcomes(f: ssa.SFunc, no: bool[], yes: bool[], id: i32): void {
   }
 }
 
-function outcome_controls(f: ssa.SFunc): void {
+function outcome_controls(f: ssa.SFunc): () {
   expect_outcomes(f, [false, true], [true, false], 40);
   let reverse: ssa.SBlock[] = [];
   for b in f.blocks {
@@ -78,7 +78,7 @@ function outcome_controls(f: ssa.SFunc): void {
   select_controls(f);
 }
 
-function select_controls(f: ssa.SFunc): void {
+function select_controls(f: ssa.SFunc): () {
   let params = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 2, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 3, args: [], imm: -2147483648, str: "", counted: false }];
   let pick = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.SELECT, result: 4, args: [0, 3, 2], imm: 0, str: "", counted: false };
   let branch = ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 4, target: 0, t: 1, f: 2, value: 0, targets: [] };
@@ -212,7 +212,7 @@ function joined_form(f: ssa.SFunc): ssa.SFunc {
   return ssa.SFunc { ...f, blocks: blocks };
 }
 
-function mutation_checks(form: ssa.SFunc, phi_form: ssa.SFunc, reasons: string[], first_id: i32): void {
+function mutation_checks(form: ssa.SFunc, phi_form: ssa.SFunc, reasons: string[], first_id: i32): () {
   for i in 0..reasons.len() {
     expect(changed(control_form(form, phi_form, i), i), false, reasons[i], first_id + i);
   }
@@ -266,8 +266,8 @@ function control_form(f: ssa.SFunc, phi_form: ssa.SFunc, i: i32): ssa.SFunc {
   return f;
 }
 
-function target_checks(target: string): void {
-  let source = "@noinline\nfunction require(ok: bool, id: i32): void { if (!ok) { exit(id); } }\nfunction main(): i32 { require(true, 9); return 0; }\n";
+function target_checks(target: string): () {
+  let source = "@noinline\nfunction require(ok: bool, id: i32): () { if (!ok) { exit(id); } }\nfunction main(): i32 { require(true, 9); return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   let funcs: ssa.SFunc[] = [];
   for body in sub.bodies {

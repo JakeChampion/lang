@@ -6,7 +6,7 @@ function first[T](xs: T[]): T {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let x = take(first([(200, 55)]));
   print(x);
   let y = take(first([(3, 4), (5, 6)]));

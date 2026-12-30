@@ -1,6 +1,6 @@
 import "./tree";
 
-function fill(c: Cell[Option[i32]]): void {
+function fill(c: Cell[Option[i32]]): () {
   c.set(Some(4));
 }
 

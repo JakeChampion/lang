@@ -31,7 +31,7 @@ func TestOuterCallOfAWideLiteralCallTakesI64(t *testing.T) {
 		{"tuple part", "let (x, y) = (id(wrap(4294967296)), 1); print(x[0] + y);"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prog, err := parser.Parse(fns + "function main(): void { " + tc.body + " }\n")
+			prog, err := parser.Parse(fns + "function main(): () { " + tc.body + " }\n")
 			if err != nil {
 				t.Fatal(err)
 			}

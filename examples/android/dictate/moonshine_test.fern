@@ -321,7 +321,7 @@ function two_files(): install.Manifest {
   return install.Manifest { model: "test", revision: "1", licence: "MIT", files: [words, weights] };
 }
 
-function outcome(r: Result[void, string]): string {
+function outcome(r: Result[(), string]): string {
   return match (r) {
     Ok(_) => "installed",
     Err(why) => why,

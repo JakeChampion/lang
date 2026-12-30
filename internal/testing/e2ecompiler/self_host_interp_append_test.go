@@ -143,7 +143,7 @@ function grow(p: i32[], v: i32): i32[] {
   return p.append(v);
 }
 
-function show(label: string, xs: i32[]): void {
+function show(label: string, xs: i32[]): () {
   let s: string = label + ":";
   for x in xs {
     s = s + " " + x.to_string();
@@ -151,7 +151,7 @@ function show(label: string, xs: i32[]): void {
   print(s);
 }
 
-function show_bytes(label: string, xs: u8[]): void {
+function show_bytes(label: string, xs: u8[]): () {
   let s: string = label + ":";
   for x in xs {
     s = s + " " + x.to_string();
@@ -349,7 +349,7 @@ func TestSelfHostInterpBuilderReturn(t *testing.T) {
 	const prog = `import "core/int";
 import "core/map";
 function array_case(stop: bool): i32 {
-  let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+  let out: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
     b.append(3);
     if (stop) { return 42; }
     b.append(5);
@@ -357,7 +357,7 @@ function array_case(stop: bool): i32 {
   return out[0] + out[1];
 }
 function map_case(stop: bool): i32 {
-  let out: Map[i32, i32] = Map.build((b: MapBuilder[i32, i32]): void => {
+  let out: Map[i32, i32] = Map.build((b: MapBuilder[i32, i32]): () => {
     b.insert(1, 4);
     if (stop) { return 43; }
     b.insert(2, 6);

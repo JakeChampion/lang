@@ -222,7 +222,7 @@ function made(e: jni.Env, activity: bindings.Context): Result[Voice, jni.JavaErr
   return Ok(Voice { listener: kept, handler: commands });
 }
 
-function forget(e: jni.Env, v: Voice): void {
+function forget(e: jni.Env, v: Voice): () {
   v.handler.close(e);
   jni.delete_global_ref(e, v.listener);
 }
@@ -301,7 +301,7 @@ pub function stop(ctx: usize, v: Voice): bool {
 
 // Shuts the TextToSpeech down on the main thread, and deletes the
 // references of the loop thread. Call it before Destroy.
-pub function close(ctx: usize, v: Voice): void {
+pub function close(ctx: usize, v: Voice): () {
   let sent = send(ctx, v, RELEASE);
   forget(android.env(ctx), v);
 }
@@ -344,7 +344,7 @@ function handle(e: jni.Env, listener: usize, msg: usize): u8 {
   return 1u8;
 }
 
-function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[void, jni.JavaError] {
+function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[(), jni.JavaError] {
   let m = handler.command(e, msg)?;
   let box = bindings.AtomicReference { ref: listener };
   if (m.what == CREATE) {
@@ -374,7 +374,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
 
 // Makes the TextToSpeech of the listener `box`, which holds it. The
 // engine calls onInit of the listener when it can speak.
-function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, activity: bindings.Context): Result[void, jni.JavaError] {
+function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, activity: bindings.Context): Result[(), jni.JavaError] {
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, END_CLASS)?;
   let end = c.class.new_instance(e, class)?;
@@ -388,7 +388,7 @@ function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, 
 
 // Gives the piece `text`, a Java string, to the engine. A piece that the
 // engine does not take is a Failed event.
-function speak(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, text: usize, bits: i32): Result[void, jni.JavaError] {
+function speak(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, text: usize, bits: i32): Result[(), jni.JavaError] {
   let mode = if ((bits & FIRST) != 0) { QUEUE_FLUSH } else { QUEUE_ADD };
   let id = if ((bits & LAST) != 0) { LAST_ID } else { PART_ID };
   let took = c.text_to_speech.speak(e, t, jni.Object { ref: text }, mode, bindings.Bundle { ref: 0 as usize }, id)?;
@@ -402,7 +402,7 @@ function speak(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, text: 
 // tag. No string is the language of the device. A result of
 // `setLanguage` below 0 tells that the engine does not have the
 // language. The engine then gets the language of the device.
-function language(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, tag: usize): Result[void, jni.JavaError] {
+function language(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, tag: usize): Result[(), jni.JavaError] {
   let own = c.locale.get_default(e)?;
   if (tag == 0 as usize) {
     let set = c.text_to_speech.set_language(e, t, own)?;
@@ -438,22 +438,22 @@ pub function handle_message(env: jni.Env, thiz: usize, msg: usize): u8 {
 }
 
 @jni("dev.fern.android.Voice", "void onInit(int)")
-pub function on_init(env: jni.Env, thiz: usize, status: i32): void {
+pub function on_init(env: jni.Env, thiz: usize, status: i32): () {
   let sent = android.tell(env, STARTED, status as usize);
 }
 
 @jni("dev.fern.android.VoiceEnd extends android.speech.tts.UtteranceProgressListener", "void onStart(java.lang.String)")
-pub function on_start(env: jni.Env, thiz: usize, id: usize): void {}
+pub function on_start(env: jni.Env, thiz: usize, id: usize): () {}
 
 @jni("dev.fern.android.VoiceEnd", "void onDone(java.lang.String)")
-pub function on_done(env: jni.Env, thiz: usize, id: usize): void {
+pub function on_done(env: jni.Env, thiz: usize, id: usize): () {
   if (last(env, id)) {
     let sent = android.tell(env, ENDED, 0 as usize);
   }
 }
 
 @jni("dev.fern.android.VoiceEnd", "void onError(java.lang.String)")
-pub function on_error(env: jni.Env, thiz: usize, id: usize): void {
+pub function on_error(env: jni.Env, thiz: usize, id: usize): () {
   let sent = android.tell(env, ENDED, ERROR as usize);
 }
 ```

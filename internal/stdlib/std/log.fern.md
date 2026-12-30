@@ -29,7 +29,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<*>>=
 <<dependencies 1>>
 
-<<2 pub function info(msg: string): void>>
+<<2 pub function info(msg: string): ()>>
 
 <<3 pub enum Level>>
 
@@ -39,7 +39,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub function new(min_level: Level): Logger>>
 
-<<7 function __to_stderr(line: string): void>>
+<<7 function __to_stderr(line: string): ()>>
 
 <<8 pub struct LogEntry>>
 
@@ -58,19 +58,19 @@ import "std/i32";
 import "std/json";
 ```
 
-### `2 pub function info(msg: string): void`
+### `2 pub function info(msg: string): ()`
 
 ```fern
-<<2 pub function info(msg: string): void>>=
-pub function info(msg: string): void {
+<<2 pub function info(msg: string): ()>>=
+pub function info(msg: string): () {
   eprint("[INFO] " + msg);
 }
 
-pub function warn(msg: string): void {
+pub function warn(msg: string): () {
   eprint("[WARN] " + msg);
 }
 
-pub function error(msg: string): void {
+pub function error(msg: string): () {
   eprint("[ERROR] " + msg);
 }
 ```
@@ -106,7 +106,7 @@ pub function level_name(level: Level): string {
 pub struct Logger {
   min_level: Level,
   json: bool,
-  sink: (string) => void,
+  sink: (string) => (),
 }
 ```
 
@@ -122,16 +122,16 @@ pub function new_json(min_level: Level): Logger {
   return Logger { min_level: min_level, json: true, sink: __to_stderr };
 }
 
-pub function (lg: Logger) to(sink: (string) => void): Logger {
+pub function (lg: Logger) to(sink: (string) => ()): Logger {
   return Logger { min_level: lg.min_level, json: lg.json, sink: sink };
 }
 ```
 
-### `7 function __to_stderr(line: string): void`
+### `7 function __to_stderr(line: string): ()`
 
 ```fern
-<<7 function __to_stderr(line: string): void>>=
-function __to_stderr(line: string): void {
+<<7 function __to_stderr(line: string): ()>>=
+function __to_stderr(line: string): () {
   eprint(line);
 }
 ```
@@ -146,7 +146,7 @@ pub struct LogEntry {
   level: Level,
   text: string,
   json: string,
-  sink: (string) => void,
+  sink: (string) => (),
 }
 ```
 
@@ -207,7 +207,7 @@ pub function (e: LogEntry) render(msg: string): string {
   return __line(e, msg) + "\n";
 }
 
-pub function (e: LogEntry) emit(msg: string): void {
+pub function (e: LogEntry) emit(msg: string): () {
   if (e.level < e.min_level) {
     return;
   }

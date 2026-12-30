@@ -5,7 +5,7 @@ import "std/f64";
 import "aac_kernel_check" as ref;
 import "aac_vectors";
 
-pub function reference(v: aac_vectors.Vector): Result[void, string] {
+pub function reference(v: aac_vectors.Vector): Result[(), string] {
   let input = ref.unpack(v.bytes)?;
   let expected = ref.unpack(v.pcm)?;
   let value = match (aac.decode(input, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " decode: " + e.message()); } };

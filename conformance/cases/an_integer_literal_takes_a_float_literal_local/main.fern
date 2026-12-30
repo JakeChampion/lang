@@ -3,7 +3,7 @@
 
 struct Box[T] { v: T }
 
-function main(): void {
+function main(): () {
   let q = 2.5;
   print(q / 2);
   print(3 > q);

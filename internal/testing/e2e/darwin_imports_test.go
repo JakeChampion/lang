@@ -36,7 +36,7 @@ function cf_string(alloc: usize, s: usize, encoding: u32): usize;
 function cf_string_len(s: usize): i64;
 
 @import("` + cfPath + `", "CFRelease")
-function cf_release(p: usize): void;
+function cf_release(p: usize): ();
 
 @import("` + cfPath + `", "kCFBooleanTrue", data)
 function cf_true(): usize;

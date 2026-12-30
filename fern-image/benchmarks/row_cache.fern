@@ -23,7 +23,7 @@ function main(): i32 {
   };
   input = match (pipeline.bilinear(input, 500, 20000, limits)) { Ok(v) => v, Err(_) => { return 3; } };
   let checksum = cell_new(0);
-  let consume = (row: pixels.Image): Result[void, i32] => {
+  let consume = (row: pixels.Image): Result[(), i32] => {
     if (row.layout.width != 500 || row.layout.height != 1 || row.data.len() != 2000) {
       return Err(4);
     }

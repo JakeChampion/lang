@@ -14,7 +14,7 @@ pub function from_env(): Sink {
   return Off;
 }
 
-pub function write(sink: Sink, text: string): void {
+pub function write(sink: Sink, text: string): () {
   if (sink == Stdout) {
     print(text);
   } else if (sink == Stderr) {

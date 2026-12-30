@@ -192,7 +192,7 @@ function ent_lstat(e: Ent): Result[FileStat, IoError] {
   }
 }
 
-function ent_access(e: Ent, mode: i32): Result[void, IoError] {
+function ent_access(e: Ent, mode: i32): Result[(), IoError] {
   match (e.dir) {
     Some(d) => {
       return d.access(e.name, mode);
@@ -203,7 +203,7 @@ function ent_access(e: Ent, mode: i32): Result[void, IoError] {
   }
 }
 
-function ent_remove_file(e: Ent): Result[void, IoError] {
+function ent_remove_file(e: Ent): Result[(), IoError] {
   match (e.dir) {
     Some(d) => {
       return d.remove_file(e.name);
@@ -214,7 +214,7 @@ function ent_remove_file(e: Ent): Result[void, IoError] {
   }
 }
 
-function ent_remove_dir(e: Ent): Result[void, IoError] {
+function ent_remove_dir(e: Ent): Result[(), IoError] {
   match (e.dir) {
     Some(d) => {
       return d.remove_dir(e.name);
@@ -464,7 +464,7 @@ function rm_dir(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64, info: Fi
   }
 }
 
-function release(own held: Option[Dir]): void {
+function release(own held: Option[Dir]): () {
   match (held) {
     Some(d) => {
       d.close();

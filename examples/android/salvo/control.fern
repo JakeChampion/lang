@@ -26,19 +26,19 @@ pub struct Finger { id: i32, x: f32, y: f32 }
 // left then right, and `quiet` closes the stream.
 pub struct Device {
   read: (string) => string,
-  write: (string, string) => void,
+  write: (string, string) => (),
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
-  post: (draw.Frame) => void,
-  immersive: (bool) => void,
-  keep_screen_on: (bool) => void,
-  finish: () => void,
-  request_frame: () => void,
+  post: (draw.Frame) => (),
+  immersive: (bool) => (),
+  keep_screen_on: (bool) => (),
+  finish: () => (),
+  request_frame: () => (),
   fingers: (i32) => Finger[],
   rate: () => i32,
   waiting: () => i32,
-  sound: (i32[]) => void,
-  quiet: () => void,
+  sound: (i32[]) => (),
+  quiet: () => (),
 }
 
 // The finger that moves the ship: its id, or -1 for none, and its last
@@ -425,7 +425,7 @@ function since(s: App, ns: i64): f64 {
 }
 
 // The lines of the log that tell what the game did.
-function told(before: salvo.Game, game: salvo.Game): void {
+function told(before: salvo.Game, game: salvo.Game): () {
   if (game.kills / 10 > before.kills / 10 || before.kills == 0 && game.kills > 0) {
     log.info("salvo: kills " + game.kills.to_string());
   }

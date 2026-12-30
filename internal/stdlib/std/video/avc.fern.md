@@ -136,7 +136,7 @@ function parameter_bytes(input: [u8], limits: frame.Limits, kind: u8, maximum: i
   return rbsp_bytes(input[1:]);
 }
 
-function prevention(input: [u8], at: i32): Result[void, frame.VideoError] {
+function prevention(input: [u8], at: i32): Result[(), frame.VideoError] {
   if (at + 1 == input.len()) {
     return Err(frame.Truncated);
   }
@@ -566,7 +566,7 @@ function vui(input: [u8], at: i64, references: i32): Result[(i64, Vui), frame.Vi
   return Ok((at, Vui { aspect_ratio: ratio, video_signal_present: signal.present, colour_description_present: signal.description, video_format: signal.format, full_range: signal.full, colour_primaries: signal.primaries, transfer_characteristics: signal.transfer, matrix_coefficients: signal.matrix, num_units_in_tick: time.tick, time_scale: time.scale, fixed_frame_rate: time.fixed }));
 }
 
-pub(package) function trailing(input: [u8], at: i64): Result[void, frame.VideoError] {
+pub(package) function trailing(input: [u8], at: i64): Result[(), frame.VideoError] {
   let (position1, stop) = read(input, at, 1)?;
   at = position1;
   if (stop != 1u32) {
@@ -642,7 +642,7 @@ function valid_depth(depth: i32): bool {
   return depth >= 8 && depth <= 14;
 }
 
-function sequence_fields(sequence: Sequence): Result[void, frame.VideoError] {
+function sequence_fields(sequence: Sequence): Result[(), frame.VideoError] {
   if (sequence.sequence_id < 0 || sequence.sequence_id > 31 || sequence.chroma_format_idc < 0 || sequence.chroma_format_idc > 3 || !valid_depth(sequence.bit_depth_luma) || !valid_depth(sequence.bit_depth_chroma)) {
     return Err(frame.Header);
   }

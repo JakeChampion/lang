@@ -10,7 +10,7 @@ function take(x: u8): u8 {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let y: u8 = apply(() => {
     let m = 250;
     return m;

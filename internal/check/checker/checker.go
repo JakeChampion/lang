@@ -4292,7 +4292,7 @@ func (c *checker) typeImplsEqAndHash(typeName string) bool {
 	return hasEq && hasHash
 }
 
-const MapVoidValue = "map value type void is not supported — a set of keys is std/pset's `PSet`"
+const MapVoidValue = "map value type () is not supported — a set of keys is std/pset's `PSet`"
 
 func (c *checker) mapKeyTypeError(k ast.Type) string {
 	switch kt := k.(type) {
@@ -9455,7 +9455,7 @@ func (c *checker) requireValue(e ast.Expr, t ast.Type) {
 		return
 	}
 	c.errfCode(e.Pos(), "E072",
-		"a void expression is not a value here; call it as a statement, and write `()` if you meant the unit value")
+		"an expression of type () is not a value here; call it as a statement, and write `()` if you meant the unit value")
 }
 
 func (c *checker) hasDropImpl(typeName string) bool {
@@ -10678,7 +10678,7 @@ func fitsAll(open, known []ast.Type, inScope map[string]bool) bool {
 }
 
 func (c *checker) errMissingReturnType(fn *ast.FuncDecl) {
-	c.errfCode(fn.P, "E081", "missing return type on function %q; declare it explicitly (use `: void` if it returns nothing)", fn.Name)
+	c.errfCode(fn.P, "E081", "missing return type on function %q; declare it explicitly (use `: ()` if it returns nothing)", fn.Name)
 }
 
 func (c *checker) inferReturnType(fn *ast.FuncDecl, rets []ast.Type) {
@@ -17650,7 +17650,7 @@ var primitiveTypeNames = map[string]bool{
 	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
 	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
 	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
-	"bool": true, "string": true, "str": true, "char": true, "void": true,
+	"bool": true, "string": true, "str": true, "char": true, "()": true,
 }
 
 func isPrimitiveTypeName(name string) bool { return primitiveTypeNames[name] }
@@ -21260,7 +21260,7 @@ func (c *checker) checkMainSignature(fn *ast.FuncDecl) {
 	case ast.NumberType, ast.BoolType, ast.VoidType:
 	default:
 		if !fn.ReturnUnannotated {
-			c.report(mod, fn.P, "E084", fmt.Sprintf("main returns an integer, a boolean or void, not %s", fn.ReturnType))
+			c.report(mod, fn.P, "E084", fmt.Sprintf("main returns an integer, a bool or (), not %s", fn.ReturnType))
 		}
 	}
 }

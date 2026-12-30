@@ -97,7 +97,7 @@ function caller(n: i32): i32[] {
     callee(b, a);
     return callee(b, [n]);
 }
-function noop(): void { return; }
+function noop(): () { return; }
 function void_call(): i32 { noop(); return 1; }
 // The runtime builtins with a contract: the writers read a string, the byte
 // search reads its string; a void call stands only as a statement.
@@ -773,8 +773,8 @@ function map_to[T, U](xs: T[], f: (T) => U): U[] { let out: U[] = []; for x in x
 function (xs: T[]) map_to[U](f: (T) => U): U[] { return map_to(xs, f); }
 function mapped_to(xs: i32[]): i32 { let ws: string[] = xs.map_to((x: i32): string => "s"); return ws.len(); }
 // A void method in statement position is a call like a void function's.
-function (b: Bag) log(): void { print(b.tag); }
-function (o: Option[T]) note(): void { print("n"); }
+function (b: Bag) log(): () { print(b.tag); }
+function (o: Option[T]) note(): () { print("n"); }
 function log_bag(b: Bag, o: Option[i32]): i32 { b.log(); o.note(); return b.items.len(); }
 // A labelled exit leaves the loop the label names and every loop inside it;
 // a parameter with a default is an ordinary parameter, the parser having
@@ -807,7 +807,7 @@ function flipped(m: Swap): Swap { match (m) { Front(n, k) => { return Back(k, fl
 
 const semsourcePrintDriver = `import "./passing"; import "./semsource"; import "./ssa"; import "./ssaunits"; import "./typeinfo";
 import "./parser"; import "./ast"; import "./lexer"; import "./util"; import "./lift"; import "./monomorph"; import "./checker"; import "./modloader"; import "./flatten";
-function show(p: semsource.Produced): void {
+function show(p: semsource.Produced): () {
     if (!p.ok) { print("refused " + p.why); return; }
     if (p.template) { print("template instantiated"); return; }
     let out: string = "";
@@ -2510,7 +2510,7 @@ const TAG: string = "ab";
 // runtime builtins with a contract: the writer copies the bytes it is lent,
 // the builder round-trips its appends into an owned string, and the byte
 // search reads its string.
-@noinline function tick(n: i32): void { if (n > 0) { print("tick"); } }
+@noinline function tick(n: i32): () { if (n > 0) { print("tick"); } }
 @noinline function ticked(n: i32): i32 { tick(n); return n + 1; }
 @noinline function built(s: string): i32 {
     let h: usize = buf_new(8);
@@ -3064,7 +3064,7 @@ function (o: Option[T]) or_val(fallback: T): T { match (o) { Some(x) => { return
 }
 @noinline function inc_by(n: i32, by: i32 = 1): i32 { return n + by; }
 @noinline function inc_calls(n: i32): i32 { return inc_by(n, 1) + inc_by(n, 5); }
-function (p: Pt2) show(): void { print(p.tag + "!"); }
+function (p: Pt2) show(): () { print(p.tag + "!"); }
 @noinline function show_pt(k: i32): i32 { let p: Pt2 = Pt2 { x: k, y: 1, tag: "p" + "t" }; p.show(); return p.x; }
 @noinline function map_lit_words(n: i32): i32 {
     let m: Map[string, i32] = Map { "a" + "b": n, "c": 2 };
@@ -3385,7 +3385,7 @@ function (p: Pt2) show(): void { print(p.tag + "!"); }
     return f(1);
 }
 // ---- the outcome of a write ----------------------------------------------
-// Each writer hands back Result[void, IoError]: the Ok arm carries nothing, so
+// Each writer hands back Result[(), IoError]: the Ok arm carries nothing, so
 // its binding names nothing and the box is released with no payload walked.
 // main runs them in a directory of the test's own, mapped in for wasm; the
 // executable-bit writer is not among them because wasm grants no fsmode,

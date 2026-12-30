@@ -132,130 +132,130 @@ function c_window_set_geometry(window: usize, width: i32, height: i32, format: i
 function gl_create_shader(kind: i32): i32;
 
 @import("libGLESv2.so", "glShaderSource")
-function gl_shader_source(shader: i32, count: i32, strings: usize, lengths: usize): void;
+function gl_shader_source(shader: i32, count: i32, strings: usize, lengths: usize): ();
 
 @import("libGLESv2.so", "glCompileShader")
-function gl_compile_shader(shader: i32): void;
+function gl_compile_shader(shader: i32): ();
 
 @import("libGLESv2.so", "glGetShaderiv")
-function gl_shader_iv(shader: i32, name: i32, out: usize): void;
+function gl_shader_iv(shader: i32, name: i32, out: usize): ();
 
 @import("libGLESv2.so", "glDeleteShader")
-function gl_delete_shader(shader: i32): void;
+function gl_delete_shader(shader: i32): ();
 
 @import("libGLESv2.so", "glCreateProgram")
 function gl_create_program(): i32;
 
 @import("libGLESv2.so", "glAttachShader")
-function gl_attach_shader(program: i32, shader: i32): void;
+function gl_attach_shader(program: i32, shader: i32): ();
 
 @import("libGLESv2.so", "glBindAttribLocation")
-function gl_bind_attrib(program: i32, index: i32, name: usize): void;
+function gl_bind_attrib(program: i32, index: i32, name: usize): ();
 
 @import("libGLESv2.so", "glLinkProgram")
-function gl_link_program(program: i32): void;
+function gl_link_program(program: i32): ();
 
 @import("libGLESv2.so", "glGetProgramiv")
-function gl_program_iv(program: i32, name: i32, out: usize): void;
+function gl_program_iv(program: i32, name: i32, out: usize): ();
 
 @import("libGLESv2.so", "glUseProgram")
-function gl_use_program(program: i32): void;
+function gl_use_program(program: i32): ();
 
 @import("libGLESv2.so", "glGetUniformLocation")
 function gl_uniform_location(program: i32, name: usize): i32;
 
 @import("libGLESv2.so", "glUniform1i")
-function gl_uniform1i(location: i32, v: i32): void;
+function gl_uniform1i(location: i32, v: i32): ();
 
 @import("libGLESv2.so", "glUniform1f")
-function gl_uniform1f(location: i32, v: f32): void;
+function gl_uniform1f(location: i32, v: f32): ();
 
 @import("libGLESv2.so", "glUniform2f")
-function gl_uniform2f(location: i32, a: f32, b: f32): void;
+function gl_uniform2f(location: i32, a: f32, b: f32): ();
 
 @import("libGLESv2.so", "glUniformMatrix4fv")
-function gl_uniform_matrix4(location: i32, count: i32, transpose: i32, value: usize): void;
+function gl_uniform_matrix4(location: i32, count: i32, transpose: i32, value: usize): ();
 
 @import("libGLESv2.so", "glUniform4f")
-function gl_uniform4f(location: i32, a: f32, b: f32, c: f32, d: f32): void;
+function gl_uniform4f(location: i32, a: f32, b: f32, c: f32, d: f32): ();
 
 @import("libGLESv2.so", "glVertexAttribPointer")
-function gl_attrib_pointer(index: i32, size: i32, kind: i32, normalized: i32, stride: i32, data: usize): void;
+function gl_attrib_pointer(index: i32, size: i32, kind: i32, normalized: i32, stride: i32, data: usize): ();
 
 @import("libGLESv2.so", "glEnableVertexAttribArray")
-function gl_enable_attrib(index: i32): void;
+function gl_enable_attrib(index: i32): ();
 
 @import("libGLESv2.so", "glDisableVertexAttribArray")
-function gl_disable_attrib(index: i32): void;
+function gl_disable_attrib(index: i32): ();
 
 @import("libGLESv2.so", "glGenTextures")
-function gl_gen_textures(n: i32, out: usize): void;
+function gl_gen_textures(n: i32, out: usize): ();
 
 @import("libGLESv2.so", "glDeleteTextures")
-function gl_delete_textures(n: i32, ids: usize): void;
+function gl_delete_textures(n: i32, ids: usize): ();
 
 @import("libGLESv2.so", "glBindTexture")
-function gl_bind_texture(target: i32, id: i32): void;
+function gl_bind_texture(target: i32, id: i32): ();
 
 @import("libGLESv2.so", "glActiveTexture")
-function gl_active_texture(unit: i32): void;
+function gl_active_texture(unit: i32): ();
 
 @import("libGLESv2.so", "glTexParameteri")
-function gl_tex_parameter(target: i32, name: i32, value: i32): void;
+function gl_tex_parameter(target: i32, name: i32, value: i32): ();
 
 @import("libGLESv2.so", "glPixelStorei")
-function gl_pixel_store(name: i32, value: i32): void;
+function gl_pixel_store(name: i32, value: i32): ();
 
 @import("libGLESv2.so", "glTexImage2D")
-function gl_tex_image(target: i32, level: i32, inner: i32, width: i32, height: i32, border: i32, format: i32, kind: i32, pixels: usize): void;
+function gl_tex_image(target: i32, level: i32, inner: i32, width: i32, height: i32, border: i32, format: i32, kind: i32, pixels: usize): ();
 
 @import("libGLESv2.so", "glTexSubImage2D")
-function gl_tex_sub_image(target: i32, level: i32, x: i32, y: i32, width: i32, height: i32, format: i32, kind: i32, pixels: usize): void;
+function gl_tex_sub_image(target: i32, level: i32, x: i32, y: i32, width: i32, height: i32, format: i32, kind: i32, pixels: usize): ();
 
 @import("libGLESv2.so", "glGenFramebuffers")
-function gl_gen_framebuffers(n: i32, out: usize): void;
+function gl_gen_framebuffers(n: i32, out: usize): ();
 
 @import("libGLESv2.so", "glDeleteFramebuffers")
-function gl_delete_framebuffers(n: i32, ids: usize): void;
+function gl_delete_framebuffers(n: i32, ids: usize): ();
 
 @import("libGLESv2.so", "glBindFramebuffer")
-function gl_bind_framebuffer(target: i32, id: i32): void;
+function gl_bind_framebuffer(target: i32, id: i32): ();
 
 @import("libGLESv2.so", "glFramebufferTexture2D")
-function gl_framebuffer_texture(target: i32, attachment: i32, textarget: i32, texture: i32, level: i32): void;
+function gl_framebuffer_texture(target: i32, attachment: i32, textarget: i32, texture: i32, level: i32): ();
 
 @import("libGLESv2.so", "glCheckFramebufferStatus")
 function gl_framebuffer_status(target: i32): i32;
 
 @import("libGLESv2.so", "glViewport")
-function gl_viewport(x: i32, y: i32, width: i32, height: i32): void;
+function gl_viewport(x: i32, y: i32, width: i32, height: i32): ();
 
 @import("libGLESv2.so", "glScissor")
-function gl_scissor(x: i32, y: i32, width: i32, height: i32): void;
+function gl_scissor(x: i32, y: i32, width: i32, height: i32): ();
 
 @import("libGLESv2.so", "glEnable")
-function gl_enable(cap: i32): void;
+function gl_enable(cap: i32): ();
 
 @import("libGLESv2.so", "glDisable")
-function gl_disable(cap: i32): void;
+function gl_disable(cap: i32): ();
 
 @import("libGLESv2.so", "glBlendFunc")
-function gl_blend_func(source: i32, dest: i32): void;
+function gl_blend_func(source: i32, dest: i32): ();
 
 @import("libGLESv2.so", "glClearColor")
-function gl_clear_color(r: f32, g: f32, b: f32, a: f32): void;
+function gl_clear_color(r: f32, g: f32, b: f32, a: f32): ();
 
 @import("libGLESv2.so", "glClear")
-function gl_clear(mask: i32): void;
+function gl_clear(mask: i32): ();
 
 @import("libGLESv2.so", "glDrawArrays")
-function gl_draw_arrays(mode: i32, first: i32, count: i32): void;
+function gl_draw_arrays(mode: i32, first: i32, count: i32): ();
 
 @import("libGLESv2.so", "glReadPixels")
-function gl_read_pixels(x: i32, y: i32, width: i32, height: i32, format: i32, kind: i32, pixels: usize): void;
+function gl_read_pixels(x: i32, y: i32, width: i32, height: i32, format: i32, kind: i32, pixels: usize): ();
 
 @import("libGLESv2.so", "glFinish")
-function gl_finish(): void;
+function gl_finish(): ();
 ```
 
 ### `shaders`
@@ -704,7 +704,7 @@ pub function (c: Canvas) sized(width: i32, height: i32): Canvas {
 
 // Gives the context the viewport and the `u_screen` uniforms of the size of
 // the canvas.
-function (c: Canvas) aim(): void {
+function (c: Canvas) aim(): () {
   gl_viewport(0, 0, c.width, c.height);
   gl_use_program(c.text.program);
   gl_uniform2f(c.text.screen, c.width as f32, c.height as f32);
@@ -712,14 +712,14 @@ function (c: Canvas) aim(): void {
   gl_uniform2f(c.places.screen, c.width as f32, c.height as f32);
 }
 
-function free_layer(c: Canvas): void {
+function free_layer(c: Canvas): () {
   if (c.framebuffer != 0) {
     delete_framebuffer(c.framebuffer);
   }
   free(c.layer);
 }
 
-function delete_framebuffer(fb: i32): void {
+function delete_framebuffer(fb: i32): () {
   unsafe {
     let ids: usize = __alloc(8);
     __store_i32(ids, fb);
@@ -730,7 +730,7 @@ function delete_framebuffer(fb: i32): void {
 
 // Gives the canvas its OpenGL ES state again, after OpenGL ES calls of the
 // app. The draws that follow go to the window.
-pub function (c: Canvas) resume(): void {
+pub function (c: Canvas) resume(): () {
   gl_bind_framebuffer(GL_FRAMEBUFFER, 0);
   gl_viewport(0, 0, c.width, c.height);
   gl_active_texture(GL_TEXTURE0);
@@ -842,7 +842,7 @@ pub function (c: Canvas) frame_times(frame: i64): FrameTimes {
 
 // Frees the layer, the program memory, the surfaces and the context. Free
 // the textures first.
-pub function close(c: Canvas): void {
+pub function close(c: Canvas): () {
   let off = c.detach();
   unsafe {
     __free(off.quad, 32);
@@ -896,7 +896,7 @@ function upload(pixels: usize, width: i32, height: i32): Texture {
   return Texture { id: id, width: width, height: height };
 }
 
-pub function free(t: Texture): void {
+pub function free(t: Texture): () {
   if (t.id == 0) {
     return;
   }
@@ -929,7 +929,7 @@ pub function (c: Canvas) read(): draw.Frame {
 // Fills the window, or the layer between `begin_layer` and `end_layer`,
 // with `color`. The window keeps the alpha of `color`, so an alpha of 0
 // leaves it transparent.
-pub function (c: Canvas) clear(color: i32): void {
+pub function (c: Canvas) clear(color: i32): () {
   gl_scissor(0, 0, c.width, c.height);
   let a = (color >> 24 & 255) as f32 / 255.0;
   let part = a / 255.0;
@@ -939,7 +939,7 @@ pub function (c: Canvas) clear(color: i32): void {
 
 // Draws `t` with its top left corner at x and y, with the alpha `alpha`,
 // on the rows from clip0 up to clip1.
-pub function (c: Canvas) draw(t: Texture, x: i32, y: i32, alpha: f64, clip0: i32, clip1: i32): void {
+pub function (c: Canvas) draw(t: Texture, x: i32, y: i32, alpha: f64, clip0: i32, clip1: i32): () {
   c.draw_part(t, Part { x: 0, y: 0, w: t.width, h: t.height }, Part { x: x, y: y, w: t.width, h: t.height }, alpha, no_fade(), clip0, clip1);
 }
 
@@ -949,7 +949,7 @@ pub struct Part { x: i32, y: i32, w: i32, h: i32 }
 
 // Draws the part `from` of `t` on the rectangle `to` of the window, with the
 // alpha `alpha` and the ramp `fade`, on the rows from clip0 up to clip1.
-pub function (c: Canvas) draw_part(t: Texture, from: Part, to: Part, alpha: f64, fade: Fade, clip0: i32, clip1: i32): void {
+pub function (c: Canvas) draw_part(t: Texture, from: Part, to: Part, alpha: f64, fade: Fade, clip0: i32, clip1: i32): () {
   if (t.id == 0 || from.w <= 0 || from.h <= 0) {
     return;
   }
@@ -995,7 +995,7 @@ pub function (c: Canvas) external(): (Canvas, Texture) {
 // Draws the current frame of the external texture `t` on the rectangle
 // `to`. `matrix` is the 16 numbers of the transform of the producer, column
 // by column.
-pub function (c: Canvas) draw_external(t: Texture, matrix: f32[], to: Part): void {
+pub function (c: Canvas) draw_external(t: Texture, matrix: f32[], to: Part): () {
   if (t.id == 0 || c.video.program == 0 || matrix.len() != 16 || to.w <= 0 || to.h <= 0) {
     return;
   }
@@ -1033,18 +1033,18 @@ pub function fit(width: i32, height: i32, box: Part): Part {
 }
 
 // Draws into the layer until `end_layer`. The layer starts transparent.
-pub function (c: Canvas) begin_layer(): void {
+pub function (c: Canvas) begin_layer(): () {
   gl_bind_framebuffer(GL_FRAMEBUFFER, c.framebuffer);
   c.clear(0);
 }
 
-pub function (c: Canvas) end_layer(): void {
+pub function (c: Canvas) end_layer(): () {
   gl_bind_framebuffer(GL_FRAMEBUFFER, 0);
 }
 
 // Draws the layer with its top left corner at x and y, with the alpha
 // `alpha`. The rows of the layer texture go from the bottom.
-pub function (c: Canvas) draw_layer(x: i32, y: i32, alpha: f64): void {
+pub function (c: Canvas) draw_layer(x: i32, y: i32, alpha: f64): () {
   if (c.layer.id == 0) {
     return;
   }
@@ -1056,7 +1056,7 @@ pub function (c: Canvas) columns(x0: i32, x1: i32): Canvas {
   return Canvas { ...c, left: x0, right: x1 };
 }
 
-function (c: Canvas) quad_of(id: i32, to: Part, u0: f32, v0: f32, u1: f32, v1: f32, alpha: f64, fade: Fade, clip0: i32, clip1: i32): void {
+function (c: Canvas) quad_of(id: i32, to: Part, u0: f32, v0: f32, u1: f32, v1: f32, alpha: f64, fade: Fade, clip0: i32, clip1: i32): () {
   let top = clip0.max(0);
   let bottom = clip1.min(c.height);
   let left = c.left.max(0);
@@ -1104,7 +1104,7 @@ pub function atlas(size: i32): Atlas {
 }
 
 // Frees each page of the atlas.
-pub function free_atlas(a: Atlas): void {
+pub function free_atlas(a: Atlas): () {
   for id in a.pages {
     free(Texture { id: id, width: a.size, height: a.size });
   }
@@ -1149,7 +1149,7 @@ function page(size: i32): i32 {
 }
 
 // Writes `cov` of w by h into page `id` with its border, from x and y.
-function upload_glyph(id: i32, x: i32, y: i32, w: i32, h: i32, cov: [u8]): void {
+function upload_glyph(id: i32, x: i32, y: i32, w: i32, h: i32, cov: [u8]): () {
   let bw = w + 2;
   let bh = h + 2;
   unsafe {
@@ -1172,7 +1172,7 @@ function upload_glyph(id: i32, x: i32, y: i32, w: i32, h: i32, cov: [u8]): void 
 
 // Draws the glyphs `gs` of the atlas `a` in `color`, with the alpha
 // `alpha`, on the rows from clip0 up to clip1.
-pub function (c: Canvas) draw_glyphs(a: Atlas, gs: Glyph[], color: i32, alpha: f64, clip0: i32, clip1: i32): void {
+pub function (c: Canvas) draw_glyphs(a: Atlas, gs: Glyph[], color: i32, alpha: f64, clip0: i32, clip1: i32): () {
   let top = clip0.max(0);
   let bottom = clip1.min(c.height);
   let left = c.left.max(0);
@@ -1195,7 +1195,7 @@ pub function (c: Canvas) draw_glyphs(a: Atlas, gs: Glyph[], color: i32, alpha: f
 
 // Draws the glyphs of `gs` on page `pg` in one draw call. Each glyph is six
 // corners of four floats: x and y on the window, and u and v in the atlas.
-function (c: Canvas) glyph_page(a: Atlas, gs: Glyph[], pg: i32): void {
+function (c: Canvas) glyph_page(a: Atlas, gs: Glyph[], pg: i32): () {
   let n = 0;
   for g in gs {
     if (g.slot.page == pg && g.slot.w > 0) {

@@ -23,7 +23,7 @@ function frame(): draw.Frame {
   }
 }
 
-function free_frame(own f: draw.Frame): void {
+function free_frame(own f: draw.Frame): () {
   unsafe {
     __free(f.bits, f.stride * f.height * 4);
   }
@@ -49,7 +49,7 @@ function colours(name: string, v: ui.View, points: i32[][]): i32[] {
   return out;
 }
 
-function save(f: draw.Frame, path: string): void {
+function save(f: draw.Frame, path: string): () {
   let rgb: u8[] = [];
   for y in 0..f.height {
     for x in 0..f.width {

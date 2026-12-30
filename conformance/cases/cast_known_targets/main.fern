@@ -1,6 +1,6 @@
 import "./types";
 
-function accept_pointer(address: usize): void {
+function accept_pointer(address: usize): () {
   unsafe {
     let item = address as types.Item;
   }

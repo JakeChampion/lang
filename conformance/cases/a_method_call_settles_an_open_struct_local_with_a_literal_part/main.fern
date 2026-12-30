@@ -7,7 +7,7 @@ function (p: Pair[A, B]) first(d: A): A {
   };
 }
 
-function main(): void {
+function main(): () {
   let p = Pair { a: None, b: 2 };
   print(p.first("s"));
   let q: i64 = p.b;

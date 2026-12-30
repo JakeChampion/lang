@@ -14,7 +14,7 @@ func TestMainResultStatusAgrees(t *testing.T) {
 		name, src string
 		want      int
 	}{
-		{"void", "function main(): void { print(\"\"); }\n", 0},
+		{"()", "function main(): () { print(\"\"); }\n", 0},
 		{"bool-true", "function main(): bool { return true; }\n", 1},
 		{"bool-false", "function main(): bool { return false; }\n", 0},
 		{"i32", "function main(): i32 { return 42; }\n", 42},

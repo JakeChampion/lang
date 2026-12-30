@@ -28,6 +28,6 @@ function both[T: Meters + Label](t: T): string {
   return t.scale().to_string();
 }
 
-function main(): void {
+function main(): () {
   print(both(P { x: 3 }));
 }

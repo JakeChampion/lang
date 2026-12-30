@@ -24,7 +24,7 @@ enum G { Val(i64), Kids(G, G[]), End }
 enum F { Leaf(i64), Two(F, F) }
 
 impl mem.Drop for F {
-    function (self: Self) drop(): void {
+    function (self: Self) drop(): () {
         match (self) {
             Leaf(n) => { print("leaf " + n.to_string()); },
             Two(_, _) => { print("two"); }

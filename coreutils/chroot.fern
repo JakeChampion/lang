@@ -219,7 +219,7 @@ function fill_from_passwd(db: owner.Db, ids: Ids, has_groups: bool, fatal: bool)
   }
 }
 
-function fail_exec(cmd: string, en: i32): void {
+function fail_exec(cmd: string, en: i32): () {
   gnu.error("failed to run command " + gnu.quote(cmd) + ": " + errno.text(en));
   if (en == 2) {
     exit(127);
@@ -314,7 +314,7 @@ function groups_from_passwd(db: owner.Db, ids: Ids, prior: Supp, report: bool): 
   return prior;
 }
 
-function apply(ids: Ids, supp: Supp, has_groups: bool): void {
+function apply(ids: Ids, supp: Supp, has_groups: bool): () {
   if (is_set(ids.uid) || has_groups) {
     must(identity.set_groups(supp.gids), "failed to set supplemental groups");
   }
@@ -326,7 +326,7 @@ function apply(ids: Ids, supp: Supp, has_groups: bool): void {
   }
 }
 
-function must(r: Result[void, IoError], what: string): void {
+function must(r: Result[(), IoError], what: string): () {
   match (r) {
     Ok(v) => {},
     Err(e) => {

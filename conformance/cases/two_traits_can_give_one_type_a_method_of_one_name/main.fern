@@ -37,7 +37,7 @@ function label_later[T: Label](t: T): string {
   return f();
 }
 
-function main(): void {
+function main(): () {
   let p = P { x: 3 };
   print(meters(p).to_string());
   print(label(p));

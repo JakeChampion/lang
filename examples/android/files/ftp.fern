@@ -286,7 +286,7 @@ function worked[T](s: Server, t: client.Connection, work: (Conn) => Result[(Conn
 
 // Closes the TLS of `link`. `wait` is true when the server must get
 // each byte that was written before the socket closes.
-function ended(link: Link, wait: bool): void {
+function ended(link: Link, wait: bool): () {
   if let Secure(t) = link {
     let closed = if (wait) { t.finish(time.duration_seconds(WAIT_SECONDS)) } else { t.close() };
   }
@@ -616,7 +616,7 @@ function listed(c: Conn, s: Server, dir: string): Result[(Conn, smb.Entry[]), st
   return Ok((now, out));
 }
 
-function settled(r: Result[bool, string]): Result[void, string] {
+function settled(r: Result[bool, string]): Result[(), string] {
   return match (r) {
     Ok(_) => Ok(()),
     Err(e) => Err(e),
@@ -653,7 +653,7 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
 }
 
 // Writes `data` at `offset`. An offset of 0 makes the file new.
-pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[void, string] {
+pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(), string] {
   return settled(session(s, (c: Conn): Result[(Conn, bool), string] => {
     let now = c;
     if (offset > 0i64) {
@@ -682,7 +682,7 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[voi
   }));
 }
 
-pub function make_dir(s: Server, path: string): Result[void, string] {
+pub function make_dir(s: Server, path: string): Result[(), string] {
   return settled(session(s, (c: Conn): Result[(Conn, bool), string] => Ok((done(c, "MKD " + full(s, path))?, true))));
 }
 
@@ -701,7 +701,7 @@ function emptied(c: Conn, s: Server, dir: string, depth: i32): Result[Conn, stri
 }
 
 // Removes the file, or the folder and all that it holds.
-pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
+pub function remove(s: Server, path: string, dir: bool): Result[(), string] {
   return settled(session(s, (c: Conn): Result[(Conn, bool), string] => {
     let name = full(s, path);
     let after = if (dir) { emptied(c, s, name, 0)? } else { done(c, "DELE " + name)? };
@@ -709,7 +709,7 @@ pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
   }));
 }
 
-pub function rename(s: Server, from: string, to: string): Result[void, string] {
+pub function rename(s: Server, from: string, to: string): Result[(), string] {
   return settled(session(s, (c: Conn): Result[(Conn, bool), string] => {
     let (c1, found) = ask(c, "RNFR " + full(s, from))?;
     if (found.code != 350) {

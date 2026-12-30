@@ -2,7 +2,7 @@ import "std/android/audio";
 import "std/option";
 
 @import("libaaudio.so", "mock_timestamp_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libaaudio.so", "mock_timestamp_calls")
 function calls(): i32;
@@ -58,7 +58,7 @@ function repeated(channels: i32): i32 {
 }
 
 @import("libaaudio.so", "mock_timestamp_value")
-function counters(written: i64, read: i64): void;
+function counters(written: i64, read: i64): ();
 
 function pending(ptr: usize, written: i64, read: i64, expected: Option[i64]): bool {
   counters(written, read);

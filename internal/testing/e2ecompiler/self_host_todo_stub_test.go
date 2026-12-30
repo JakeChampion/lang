@@ -20,7 +20,7 @@ func TestSelfHostCheckWarnsOfTodoStubsX86_64(t *testing.T) {
 		want  int
 	}{
 		{"one", map[string]string{"main.fern": "function f(): i32 {\n  todo;\n}\nfunction main(): i32 {\n  return 0;\n}\n"}, 1},
-		{"two-with-message", map[string]string{"main.fern": "function f(): i32 {\n  todo(\"later\");\n}\nfunction g(): void {\n    todo;\n}\nfunction main(): i32 {\n  return 0;\n}\n"}, 2},
+		{"two-with-message", map[string]string{"main.fern": "function f(): i32 {\n  todo(\"later\");\n}\nfunction g(): () {\n    todo;\n}\nfunction main(): i32 {\n  return 0;\n}\n"}, 2},
 		{"in-an-import", map[string]string{
 			"main.fern": "import \"./lib\";\nfunction main(): i32 {\n  return lib.f();\n}\n",
 			"lib.fern":  "pub function f(): i32 {\n  todo;\n}\n",

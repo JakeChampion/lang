@@ -20,7 +20,7 @@ func TestOpenEnumLocalTakesTheTypeOfItsUse(t *testing.T) {
 			"function main(): i32 { let n: Node[i32] = Leaf(1); return swap([n]).len(); }\n"},
 		{"struct spread field", "function cleared[T](h: Holder[T]): Holder[T] { let e = Empty; return Holder { ...h, root: e }; }\n" +
 			"function main(): i32 { let e: Node[i32] = Leaf(2); return cleared(Holder { size: 3, root: e }).size; }\n"},
-		{"cell of an option", "function fill(c: Cell[Option[i32]]): void { c.set(Some(4)); }\n" +
+		{"cell of an option", "function fill(c: Cell[Option[i32]]): () { c.set(Some(4)); }\n" +
 			"function main(): i32 { let errors = cell_new(None); fill(errors); if let Some(n) = errors.get() { return n; } return 0; }\n"},
 		{"argument on the right side of its assignment", "enum List[T] { Nil, Cons(T, List[T]) }\n" +
 			"function size[T](l: List[T]): i32 { match (l) { Cons(_, t) => { return 1 + size(t); }, Nil => { return 0; } } }\n" +
@@ -66,7 +66,7 @@ func TestMethodCallThatLeavesAnOpenLocalOpenTakesItsLaterType(t *testing.T) {
 		`let o = Two.Only(2); let q: u8 = o.right(0); print(o.left("s")); print(q);`,
 		`let o = Two.Only(2); print(o.right(0)); print(o.left("s")); let q: u8 = o.right(1); print(q);`,
 	} {
-		prog, err := parser.Parse(decls + "function main(): void { " + body + " }\n")
+		prog, err := parser.Parse(decls + "function main(): () { " + body + " }\n")
 		if err != nil {
 			t.Fatal(err)
 		}

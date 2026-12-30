@@ -4,7 +4,7 @@ function (p: Pair[A, B]) first(d: A): A {
   return match (p.a) { Some(x) => x, None => d };
 }
 
-function main(): void {
+function main(): () {
   let m: u8 = 1;
   let p = Pair { a: None, b: 2 };
   p = Pair { a: None, b: m };

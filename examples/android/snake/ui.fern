@@ -71,7 +71,7 @@ pub function dot_color(): i32 {
 }
 
 // A block that fills the cell `c` but for a small gap.
-function block(f: draw.Frame, l: Layout, c: i32, color: i32): void {
+function block(f: draw.Frame, l: Layout, c: i32, color: i32): () {
   let gap = arcade.at_least(l.cell / 12, 1);
   let side = l.cell - 2 * gap;
   f.round_rect(l.x0 + c % snake.COLS * l.cell + gap, l.y0 + c / snake.COLS * l.cell + gap, side, side, side / 4, color);
@@ -82,7 +82,7 @@ pub function wall_color(): i32 {
   return grey(110);
 }
 
-function grid(f: draw.Frame, l: Layout, g: snake.Game): void {
+function grid(f: draw.Frame, l: Layout, g: snake.Game): () {
   let r = arcade.at_least(l.cell / 12, 1);
   let t = arcade.at_least(l.cell / 10, 1);
   let gw = l.cell * snake.COLS;
@@ -116,7 +116,7 @@ function grid(f: draw.Frame, l: Layout, g: snake.Game): void {
 }
 
 // The bar: the score, the multiplier of the chain and the best score.
-function bar(f: draw.Frame, l: Layout, v: View): void {
+function bar(f: draw.Frame, l: Layout, v: View): () {
   let w = f.width;
   let h = f.height;
   let m = arcade.dp(w, h, 16);
@@ -145,7 +145,7 @@ function bar(f: draw.Frame, l: Layout, v: View): void {
 pub const NAME: string = "SNAKE";
 
 // The title: the name, a small snake with a food, and the table of scores.
-function title(f: draw.Frame, v: View): void {
+function title(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   let y = arcade.heading(f, v.top, NAME);
@@ -168,7 +168,7 @@ function title(f: draw.Frame, v: View): void {
 }
 
 // Draws the view `v` on the whole frame.
-pub function render(f: draw.Frame, v: View): void {
+pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
   if (v.page == arcade.TITLE) {
     title(f, v);
@@ -195,7 +195,7 @@ pub function render(f: draw.Frame, v: View): void {
 
 // The launcher icon on a square frame: a snake and a red food on a black
 // disc, with transparent corners.
-pub function icon(f: draw.Frame): void {
+pub function icon(f: draw.Frame): () {
   let n = f.width;
   f.store(0, 0, n, n, 0);
   f.disc(n / 2, n / 2, n / 2, look.bg());

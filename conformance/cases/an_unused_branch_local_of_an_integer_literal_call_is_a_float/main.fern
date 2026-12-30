@@ -2,7 +2,7 @@ function idt[T](t: T): T {
   return t;
 }
 
-function main(): void {
+function main(): () {
   let c = true;
   let a = if (c) { idt([2]) } else { [2.5] };
   let t = if (c) { idt((2, 3)) } else { (2.5, 3) };

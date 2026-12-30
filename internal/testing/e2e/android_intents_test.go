@@ -21,7 +21,7 @@ func TestAndroidIntents(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/intents";
 import "std/jni";
-pub function on_new_intent(e: usize, activity: usize, intent: usize): void {
+pub function on_new_intent(e: usize, activity: usize, intent: usize): () {
   intents.arrived(jni.Env { ptr: e }, activity, intent);
 }
 pub function current(ctx: usize): usize {
@@ -82,7 +82,7 @@ pub function asks(ctx: usize, which: i32): i32 {
   let uri = if (which == 1) { "tel:5550100" } else if (which == 2) { "nobody://x" } else { "not a link" };
   return bit(intents.start(ctx, if (which == 4) { "" } else { "android.intent.action.DIAL" }, uri, []), 1);
 }
-pub function drop(ctx: usize, held: usize): void {
+pub function drop(ctx: usize, held: usize): () {
   intents.release(ctx, intents.Intent { held: jni.Global { ref: held } });
 }
 `

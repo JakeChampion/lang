@@ -6,7 +6,7 @@ function (h: Handle) read(): i32 {
   return h.n;
 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 function read_closed(own h: Handle): i32 {
   let read = (): i32 => h.read();

@@ -1,4 +1,4 @@
-function __fern_rename(old: string, newp: string): Result[void, IoError] {
+function __fern_rename(old: string, newp: string): Result[(), IoError] {
   if (__count_byte(old, 0) > 0) {
     return Err(__fern_io_error(22, __fern_path_copy(old, old.len())));
   }

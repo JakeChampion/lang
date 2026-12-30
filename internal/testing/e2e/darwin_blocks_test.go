@@ -11,7 +11,7 @@ import (
 const darwinBlocksSrc = `import "std/objc";
 
 @import("/usr/lib/libSystem.B.dylib", "qsort_b")
-function c_qsort_b(base: usize, count: usize, width: usize, compare: usize): void;
+function c_qsort_b(base: usize, count: usize, width: usize, compare: usize): ();
 
 @callback("compare")
 function compare_entry(): usize;
@@ -35,7 +35,7 @@ function compare(block: usize, a: usize, b: usize): i32 {
 }
 
 // The context word is the address of a total.
-function visit(block: usize, obj: usize, index: usize, stop: usize): void {
+function visit(block: usize, obj: usize, index: usize, stop: usize): () {
   let total = objc.block_context(block);
   let length = objc.send0(obj, objc.selector("length")) as i64;
   unsafe {

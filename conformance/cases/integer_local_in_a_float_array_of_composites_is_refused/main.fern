@@ -4,7 +4,7 @@
 // the same rule.
 enum One[A] { Nil, Has(Option[A]) }
 
-function main(): void {
+function main(): () {
   let y: f64 = 2.5;
   let v = 5;
   let a = [Some(v), Some(0.5)];

@@ -20,7 +20,7 @@ func WebSocketServerSource() string {
 import "std/serve";
 import "std/platform";
 import "std/http/websocket";
-function echo(c: websocket.Conn, m: websocket.Message): void {
+function echo(c: websocket.Conn, m: websocket.Message): () {
     match (m) {
         Text(s) => {
             if (s == "close") { c.close(1001, "handler"); return; }

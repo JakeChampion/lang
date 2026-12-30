@@ -35,7 +35,7 @@ pub function media_codec_list_class(e: jni.Env): Result[MediaCodecListClass, jni
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaCodecListClass) release(e: jni.Env): void {
+pub function (c: MediaCodecListClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -97,7 +97,7 @@ pub function media_codec_info_class(e: jni.Env): Result[MediaCodecInfoClass, jni
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaCodecInfoClass) release(e: jni.Env): void {
+pub function (c: MediaCodecInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -245,7 +245,7 @@ pub function media_codec_info_codec_capabilities_class(e: jni.Env): Result[Media
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaCodecInfo_CodecCapabilitiesClass) release(e: jni.Env): void {
+pub function (c: MediaCodecInfo_CodecCapabilitiesClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -278,7 +278,7 @@ pub function (c: MediaCodecInfo_CodecCapabilitiesClass) color_formats(e: jni.Env
   return Ok(jni.Object { ref: got });
 }
 
-pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_color_formats(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[void, jni.JavaError] {
+pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_color_formats(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_color_formats, value.ref);
   return jni.check(e);
 }
@@ -290,7 +290,7 @@ pub function (c: MediaCodecInfo_CodecCapabilitiesClass) profile_levels(e: jni.En
   return Ok(jni.Object { ref: got });
 }
 
-pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_profile_levels(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[void, jni.JavaError] {
+pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_profile_levels(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_profile_levels, value.ref);
   return jni.check(e);
 }
@@ -326,7 +326,7 @@ pub function media_codec_info_codec_profile_level_class(e: jni.Env): Result[Medi
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaCodecInfo_CodecProfileLevelClass) release(e: jni.Env): void {
+pub function (c: MediaCodecInfo_CodecProfileLevelClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -337,7 +337,7 @@ pub function (c: MediaCodecInfo_CodecProfileLevelClass) level(e: jni.Env, self: 
   return Ok(got as i32);
 }
 
-pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_level(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[void, jni.JavaError] {
+pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_level(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_level, value as usize);
   return jni.check(e);
 }
@@ -349,7 +349,7 @@ pub function (c: MediaCodecInfo_CodecProfileLevelClass) profile(e: jni.Env, self
   return Ok(got as i32);
 }
 
-pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_profile(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[void, jni.JavaError] {
+pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_profile(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_profile, value as usize);
   return jni.check(e);
 }
@@ -387,7 +387,7 @@ pub function media_format_class(e: jni.Env): Result[MediaFormatClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaFormatClass) release(e: jni.Env): void {
+pub function (c: MediaFormatClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -420,7 +420,7 @@ pub function (c: MediaFormatClass) create_video_format(e: jni.Env, a0: string, a
 }
 
 // android.media.MediaFormat.setInteger(Ljava/lang/String;I)V
-pub function (c: MediaFormatClass) set_integer(e: jni.Env, self: MediaFormat, a0: string, a1: i32): Result[void, jni.JavaError] {
+pub function (c: MediaFormatClass) set_integer(e: jni.Env, self: MediaFormat, a0: string, a1: i32): Result[(), jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
@@ -464,7 +464,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.media_codec_list.release(e);
   c.media_codec_info.release(e);
   c.media_codec_info_codec_capabilities.release(e);

@@ -23,7 +23,7 @@ func TestAnonymousFunctionExpressionIsRetired(t *testing.T) {
 		`function g(f: (i32) => i32): i32 { return f(1); }
 function main(): i32 { return g(function (x: i32): i32 { return x + 1; }); }`,
 		`function main(): i32 { return (function (): i32 { return 7; })(); }`,
-		`function main(): void { let f = function (): void {}; f(); }`,
+		`function main(): () { let f = function (): () {}; f(); }`,
 	} {
 		_, err := Parse(src)
 		if err == nil {

@@ -8,7 +8,7 @@ function both[T, U](xs: T[], y: T, u: U): U {
   return u;
 }
 
-function main(): void {
+function main(): () {
   print(count([Ok(3)], Err(1 as u8)));
   print(count([Ok(1.5), Ok(2.5)], Err("x")));
   let n: u8 = both([Ok(4)], Err(true), 7);

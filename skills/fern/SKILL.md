@@ -63,7 +63,7 @@ function main(): i32 {
 }
 ```
 
-- The keyword is `function`, not `fn` or `func`. The result type comes after `:` and is necessary, also when it is `void`.
+- The keyword is `function`, not `fn` or `func`. The result type comes after `:` and is necessary, also when it is `()`.
 - `main` returns `i32`, the exit code.
 - `if` and `while` have parentheses around the condition. `for` and `if let` do not.
 - Each statement ends with `;`. A block has braces, also when it has one statement.
@@ -244,7 +244,7 @@ function main(): i32 {
 }
 ```
 
-- A function that fails and gives no value returns `Result[void, E]`, and its success is `Ok(())`.
+- A function that fails and gives no value returns `Result[(), E]`, and its success is `Ok(())`.
 - `std/option` and `std/result` give the methods `unwrap_or`, `map`, `and_then`, `ok_or` and `ok`.
 - There is no `unwrap` that aborts. Use `match`, `?`, `unwrap_or` or `let ... else`.
 - The file functions fail with the built-in enum `IoError`.

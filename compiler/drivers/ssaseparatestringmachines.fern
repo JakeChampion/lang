@@ -2,7 +2,7 @@ import "../ssaseparatestringmachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("separate-string machine controls failed: " + group);
     exit(180);
@@ -19,11 +19,11 @@ function change(s: string, from: string, to: string): string {
   return outer[0] + "__fn___fern_str_free:\n" + parts.join(to) + "__fn___fern_str_view_free:\n" + next[1];
 }
 
-function mutation(s: string, from: string, to: string, expected: bool): void {
+function mutation(s: string, from: string, to: string, expected: bool): () {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 
-function bounds(s: string): void {
+function bounds(s: string): () {
   mutation(s, "movq __fern_heap_base(%rip), %rsi", "movl __fern_heap_base(%rip), %esi", false);
   mutation(s, "movq __fern_heap_base(%rip), %rsi", "movq __fern_heap_end(%rip), %rsi", false);
   mutation(s, "cmpq %rsi, %rcx", "cmpl %esi, %ecx", false);
@@ -45,7 +45,7 @@ function bounds(s: string): void {
   mutation(s, "movl -8(%rax), %ecx", "movq -8(%rax), %rcx", true);
 }
 
-function arithmetic(s: string): void {
+function arithmetic(s: string): () {
   mutation(s, "addq $7, %rdx", "addl $7, %edx", false);
   mutation(s, "addq $7, %rdx", "addq $6, %rdx", false);
   mutation(s, "addq $7, %rdx", "addq $8, %rdx", false);
@@ -61,7 +61,7 @@ function arithmetic(s: string): void {
   mutation(s, "jae .Lstrfree_large", "shrq $64, %rdx\njae .Lstrfree_large", true);
 }
 
-function buffer(s: string): void {
+function buffer(s: string): () {
   let link = "movq %rsi, (%rcx)";
   let slot = "movq %rcx, (%r8,%rdx,8)";
   for line in ["", "movl %esi, (%rcx)", "movq %rax, (%rcx)", "movq %rsi, 4(%rcx)", link + "\n" + link] {
@@ -80,7 +80,7 @@ function buffer(s: string): void {
   mutation(s, "movq 24(%r8), %rsi", "movq (%rcx), %rsi", false);
 }
 
-function box(s: string): void {
+function box(s: string): () {
   let zero = "movl $0, -8(%rax)";
   for line in ["", "movq $0, -8(%rax)", "movl $1, -8(%rax)", "movl $0, -4(%rax)", zero + "\n" + zero] {
     mutation(s, zero, line, false);
@@ -99,7 +99,7 @@ function box(s: string): void {
   mutation(s, "leaq -8(%rax), %rdx", "leaq -16(%rax), %rdx", false);
 }
 
-function calls(s: string): void {
+function calls(s: string): () {
   for line in ["", "call __other", "call __fern_large_push", "call __fern_capw\ncall __fern_capw"] {
     mutation(s, "call __fern_capw", line, false);
   }
@@ -124,7 +124,7 @@ function calls(s: string): void {
   }
 }
 
-function identities(s: string): void {
+function identities(s: string): () {
   let regs = registers.registers(false, 64);
   let words = registers.registers(false, 32);
   for i in 0..regs.len() {
@@ -137,7 +137,7 @@ function identities(s: string): void {
   mutation(s, "    ret\n", "ret $8\n", false);
 }
 
-function shapes(s: string): void {
+function shapes(s: string): () {
   let fused = "cmpl $1934589965, %edx";
   let boxed = "cmpl $1112494674, %edx";
   mutation(s, fused, "cmpq $1934589965, %rdx", true);
@@ -157,7 +157,7 @@ function shapes(s: string): void {
   mutation(s, boxed, "cmpl $-1, %edx", false);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   shapes(output);
   require(machine.check(output), "actual complete output, both entries, all families and intervals");
   bounds(output);

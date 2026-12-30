@@ -14,7 +14,7 @@ import (
 const providerBoardSrc = `const UART: usize = 0x10000000;
 
 @provide("log")
-pub function uart_write(data: usize, len: i32): void {
+pub function uart_write(data: usize, len: i32): () {
   unsafe {
     let at = __mmio_load32(UART);
     let i = 0;
@@ -138,15 +138,15 @@ func TestSelfHostProviderAbsentIsE066(t *testing.T) {
 func TestSelfHostProviderProblemsAreE101(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	dir := writeProviderProgram(t, map[string]string{"bad.fern": `@provide("now")
-function a(data: usize, len: i32): void {}
+function a(data: usize, len: i32): () {}
 @provide("log")
-function b(data: string): void {}
+function b(data: string): () {}
 @provide("log")
-function c(data: usize, len: i32): void {}
+function c(data: usize, len: i32): () {}
 @provide("log")
-function d(data: usize, len: i32): void {}
+function d(data: usize, len: i32): () {}
 @provide("exit")
-function e(code: i64): void {}
+function e(code: i64): () {}
 function main(): i32 {
   return 0;
 }
@@ -157,9 +157,9 @@ function main(): i32 {
 	}
 	for _, want := range []string{
 		"bad.fern:2:1: error[E101]: `@provide(\"now\")`: no capability `now` takes a provider; a provider can implement `log` or `exit`",
-		"bad.fern:4:1: error[E101]: the `log` provider \"b\" must be a function with the signature (data: usize, len: i32): void",
+		"bad.fern:4:1: error[E101]: the `log` provider \"b\" must be a function with the signature (data: usize, len: i32): ()",
 		"bad.fern:8:1: error[E101]: capability `log` has two providers, \"c\" and \"d\"",
-		"bad.fern:10:1: error[E101]: the `exit` provider \"e\" must be a function with the signature (code: i32): void",
+		"bad.fern:10:1: error[E101]: the `exit` provider \"e\" must be a function with the signature (code: i32): ()",
 	} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("no %q in:\n%s", want, out)

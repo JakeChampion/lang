@@ -5,33 +5,33 @@ import "std/android/tile";
 import "std/jni";
 
 @jni("dev.fern.tiletest.Palette extends android.service.quicksettings.TileService", "void onTileAdded()")
-pub function on_tile_added(env: jni.Env, thiz: usize): void {
+pub function on_tile_added(env: jni.Env, thiz: usize): () {
   tile.added(env, thiz, 0 as usize);
 }
 
 @jni("dev.fern.tiletest.Palette", "void onTileRemoved()")
-pub function on_tile_removed(env: jni.Env, thiz: usize): void {
+pub function on_tile_removed(env: jni.Env, thiz: usize): () {
   tile.removed(env, thiz, 0 as usize);
 }
 
 @jni("dev.fern.tiletest.Palette", "void onStartListening()")
-pub function on_start_listening(env: jni.Env, thiz: usize): void {
+pub function on_start_listening(env: jni.Env, thiz: usize): () {
   tile.listening(env, thiz, 0 as usize);
 }
 
 @jni("dev.fern.tiletest.Palette", "void onStopListening()")
-pub function on_stop_listening(env: jni.Env, thiz: usize): void {
+pub function on_stop_listening(env: jni.Env, thiz: usize): () {
   tile.stopped(env);
 }
 
 @jni("dev.fern.tiletest.Palette", "void onClick()")
-pub function on_click(env: jni.Env, thiz: usize): void {
+pub function on_click(env: jni.Env, thiz: usize): () {
   tile.clicked(env);
 }
 
 @jni("dev.fern.tiletest.Palette", "void onDestroy()")
-pub function on_destroy(env: jni.Env, thiz: usize): void {
+pub function on_destroy(env: jni.Env, thiz: usize): () {
   tile.destroyed(env, thiz);
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {}

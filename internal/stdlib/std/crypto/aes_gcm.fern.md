@@ -162,7 +162,7 @@ pub function (k: Key) open_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i
 }
 
 // Zeroes the round keys and the hash key before their release. The key is consumed.
-pub function (own k: Key) erase(): void {
+pub function (own k: Key) erase(): () {
   crypto.erase(k.rk);
   crypto.erase(k.h);
 }

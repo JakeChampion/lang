@@ -8,7 +8,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function show(p: Op[i32]): void {
+function show(p: Op[i32]): () {
   match (p) {
     Op.Has(v) => {
       print(v);
@@ -19,7 +19,7 @@ function show(p: Op[i32]): void {
   }
 }
 
-function main(): void {
+function main(): () {
   let o = Some(Op.Has(2));
   if let Some(p) = o {
     match (p) {

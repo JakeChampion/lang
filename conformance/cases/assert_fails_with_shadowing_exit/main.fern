@@ -4,14 +4,14 @@ import "std/i32";
 // (and one named eprint) is in scope: the program stops with status 1, and
 // neither closure runs.
 
-function check(exit: (i32) => void, eprint: (string) => void, n: i32): void {
+function check(exit: (i32) => (), eprint: (string) => (), n: i32): () {
   assert(n == 0, f"n is {n}");
   print("after the assert");
 }
 
 function main(): i32 {
   print("before");
-  check((c: i32): void => { print("local exit"); }, (s: string): void => { print("local eprint"); }, 3);
+  check((c: i32): () => { print("local exit"); }, (s: string): () => { print("local eprint"); }, 3);
   print("after the call");
   return 0;
 }

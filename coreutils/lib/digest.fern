@@ -1013,7 +1013,7 @@ pub function parse_bits_value(v: string): i32 {
   return acc as i32;
 }
 
-pub function check_bits_max(a: Algo, bits: i32, v: string): void {
+pub function check_bits_max(a: Algo, bits: i32, v: string): () {
   if (bits > a.bits) {
     gnu.error("invalid length: " + gnu.quote(v));
     gnu.error("maximum digest length for " + gnu.quote(a.tag) + " is " + a.bits.to_string() + " bits");
@@ -1078,7 +1078,7 @@ function apply(a: Algo, s: Settings, m: gnu.OptMatch): Settings {
   return Settings { ...s, strict: true };
 }
 
-function validate(s: Settings): void {
+function validate(s: Settings): () {
   if (s.zero && s.check) {
     gnu.die_usage("the --zero option is not supported when verifying checksums", 1);
   }

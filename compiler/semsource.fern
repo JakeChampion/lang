@@ -8075,7 +8075,7 @@ function dyn_concretes_of(t: typeinfo.Type, s: State): typeinfo.Type[] {
 
 // A refusal can be the result of a union layout. Thus a refused body also
 // gives the enums of its `dyn` values to `dyn_met`.
-function note_dyn_enums(s: State): void {
+function note_dyn_enums(s: State): () {
   let none: string[] = [];
   let empty = TypeSet { types: [], by_spelling: util.name_index(none) };
   let seen = Reach { fns: empty, dyns: empty };

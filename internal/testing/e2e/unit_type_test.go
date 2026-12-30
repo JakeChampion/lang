@@ -3,10 +3,10 @@ package e2e
 import "testing"
 
 const unitProgram = `
-function ok(): Result[void, IoError] { return Ok(()); }
-function bad(): Result[void, IoError] { return Err(Interrupted); }
+function ok(): Result[(), IoError] { return Ok(()); }
+function bad(): Result[(), IoError] { return Err(Interrupted); }
 
-function chain(fail: bool): Result[void, IoError] {
+function chain(fail: bool): Result[(), IoError] {
     ok()?;
     if (fail) { bad()?; }
     return Ok(());

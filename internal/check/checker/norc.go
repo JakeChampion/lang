@@ -125,7 +125,7 @@ func (c *checker) checkInterruptFunctions(prog *ast.Program) {
 		}
 		seen[fn.Interrupt] = true
 		if _, void := fn.ReturnType.(ast.VoidType); len(fn.Params) > 0 || (fn.ReturnType != nil && !void) {
-			c.errfCode(fn.P, "E103", "%s must take no parameters and return void", what)
+			c.errfCode(fn.P, "E103", "%s must take no parameters and return ()", what)
 		}
 	}
 }
@@ -146,7 +146,7 @@ func (c *checker) checkEarlyFunctions(prog *ast.Program) {
 			first = fn.Name
 		}
 		if _, void := fn.ReturnType.(ast.VoidType); len(fn.Params) > 0 || (fn.ReturnType != nil && !void) {
-			c.errfCode(fn.P, "E104", "%s must take no parameters and return void", what)
+			c.errfCode(fn.P, "E104", "%s must take no parameters and return ()", what)
 		}
 	}
 }
@@ -173,7 +173,7 @@ func (c *checker) checkSecondaryFunctions(prog *ast.Program) {
 			usize = ok && n.Width == ast.WidthPtr && !n.Signed
 		}
 		if !usize || (fn.ReturnType != nil && !void) {
-			c.errfCode(fn.P, "E105", "%s must take one usize, the context id, and return void", what)
+			c.errfCode(fn.P, "E105", "%s must take one usize, the context id, and return ()", what)
 		}
 	}
 }
@@ -278,7 +278,7 @@ func directCImport(fn *ast.FuncDecl) bool {
 			return false
 		}
 	}
-	return fn.ReturnType == nil || fn.ReturnType.String() == "void" || noRCScalar(fn.ReturnType)
+	return fn.ReturnType == nil || fn.ReturnType.String() == "()" || noRCScalar(fn.ReturnType)
 }
 
 // noRCCalled is the key of the function that call calls, and its name in the
@@ -318,7 +318,7 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods, tuples map[stri
 			bad(p.NamePos, "takes %q of type %s, which is not a scalar", p.Name, p.Type)
 		}
 	}
-	if fn.ReturnType != nil && fn.ReturnType.String() != "void" && !noRCScalar(fn.ReturnType) && !noRCScalarTuple(fn.ReturnType) {
+	if fn.ReturnType != nil && fn.ReturnType.String() != "()" && !noRCScalar(fn.ReturnType) && !noRCScalarTuple(fn.ReturnType) {
 		bad(fn.P, "returns %s, which is not a scalar or a tuple of two to four scalars", fn.ReturnType)
 	}
 	if fn.Body == nil {

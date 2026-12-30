@@ -11,7 +11,7 @@ const CLASS: string = "dev.fern.playertest.Listener";
 
 struct App { ctx: usize, media: Option[player.Player], window: Option[android.Window], uri: string, error_uri: string, phase: i32, round: i32, paused_ms: i64, wait_ns: i64, deadline_ns: i64, timestamps: i32, rendered: bool, done: bool, sped_ns: i64 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -19,12 +19,12 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 @jni("dev.fern.playertest.Listener implements android.media.MediaPlayer$OnPreparedListener, android.media.MediaPlayer$OnCompletionListener, android.media.MediaPlayer$OnErrorListener, android.media.MediaPlayer$OnInfoListener, android.media.MediaPlayer$OnSeekCompleteListener", "void onPrepared(android.media.MediaPlayer)")
-pub function prepared(env: jni.Env, thiz: usize, mp: usize): void {
+pub function prepared(env: jni.Env, thiz: usize, mp: usize): () {
   player.prepared(env, thiz, mp);
 }
 
 @jni("dev.fern.playertest.Listener", "void onCompletion(android.media.MediaPlayer)")
-pub function completed(env: jni.Env, thiz: usize, mp: usize): void {
+pub function completed(env: jni.Env, thiz: usize, mp: usize): () {
   player.completed(env, thiz, mp);
 }
 
@@ -39,7 +39,7 @@ pub function info(env: jni.Env, thiz: usize, mp: usize, what: i32, extra: i32): 
 }
 
 @jni("dev.fern.playertest.Listener", "void onSeekComplete(android.media.MediaPlayer)")
-pub function seeked(env: jni.Env, thiz: usize, mp: usize): void {
+pub function seeked(env: jni.Env, thiz: usize, mp: usize): () {
   player.seeked(env, thiz, mp);
 }
 

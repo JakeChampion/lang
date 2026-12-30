@@ -2081,7 +2081,7 @@ function parse_arrow_lambda(p: Par, once: bool): (ast.Expr, Par) {
   }
   let body: ast.Stmt[] = [];
   if (p.peek_punct() == "{") {
-    let (lb_body, lb_p) = parse_lambda_body(p, ret_type == "void");
+    let (lb_body, lb_p) = parse_lambda_body(p, ret_type == "()");
     p = lb_p;
     body = lb_body;
   } else {
@@ -2342,7 +2342,7 @@ function is_type_keyword_tok(p: Par, k: i32): bool {
 function is_type_keyword(name: string): bool {
   return name == "i32" || name == "i64" || name == "u8" || name == "u16" || name == "i16" || name == "u32" || name == "u64" || name == "usize"
     || name == "f32" || name == "f64" || typeinfo.lanes_width(name) > 0
-    || name == "string" || name == "void";
+    || name == "string" || name == "()";
 }
 
 // Whether a type can start with the keyword kw.
@@ -7343,7 +7343,7 @@ pub function is_struct_ret_name(n: string): bool {
     }
   }
   if (n == "i32" || n == "i64" || n == "u8" || n == "u16" || n == "i16" || n == "u32" || n == "u64"
-    || n == "f32" || n == "f64" || n == "string" || n == "bool" || n == "void"
+    || n == "f32" || n == "f64" || n == "string" || n == "bool" || n == "()"
     || n == "fn" || n == "unknown" || n == "any") {
     return false;
   }
@@ -7371,7 +7371,7 @@ function is_nominal_ret_name(n: string): bool {
     return false;
   }
   if (base == "i32" || base == "i64" || base == "u8" || base == "u16" || base == "i16" || base == "u32" || base == "u64"
-    || base == "f32" || base == "f64" || base == "string" || base == "bool" || base == "void"
+    || base == "f32" || base == "f64" || base == "string" || base == "bool" || base == "()"
     || base == "fn" || base == "unknown" || base == "any") {
     return false;
   }
@@ -7541,7 +7541,7 @@ function grouped_prefix_space(punct: string): string {
 function parse_type_paren_arrow(p: Par, top_arrow: bool): (string, string, Par) {
   if (at_unit_type(p) || !top_arrow && p.peek_punct() == "(" && p.peek_punct_at(1) == ")") {
     let up = p.advance().advance();
-    return consume_array_suffix(up, "void");
+    return consume_array_suffix(up, "()");
   }
   let dpa = p.advance();
   if (dpa.peek_keyword() == "dyn") {
@@ -7572,7 +7572,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: bool): (string, string, Par) 
       tbuf += grouped_prefix_space(tpk);
     }
     if (at_unit_type(p)) {
-      tbuf += "void";
+      tbuf += "()";
       p = p.advance().advance();
       tprev_word = false;
       tprev_prefix = false;
@@ -7849,7 +7849,7 @@ pub function canonicalise_type_args(s: string): string {
   let head = slice_unchecked(s, 0, i).to_owned();
   let inner = slice_unchecked(s, i + 1, group.close).to_owned();
   let rest_from = group.close + 1;
-  if (group.comma || rest_starts_with_arrow(s, rest_from) || group.arrow && rest_starts_with_array_suffix(s, rest_from)) {
+  if (group.close == i + 1 || group.comma || rest_starts_with_arrow(s, rest_from) || group.arrow && rest_starts_with_array_suffix(s, rest_from)) {
     return head + "(" + canonicalise_type_args(inner) + ")" + canonicalise_type_args(slice_unchecked(s, rest_from, s.len()).to_owned());
   }
   return head + canonicalise_type_args(inner) + canonicalise_type_args(slice_unchecked(s, rest_from, s.len()).to_owned());
@@ -7977,7 +7977,7 @@ function parse_name_args(p: Par, base: string, dyn_head: bool): (string, bool, P
       continue;
     }
     if (at_unit_type(p)) {
-      inner += "void";
+      inner += "()";
       p = p.advance().advance();
       prev_ident = true;
       last_word = "";
@@ -8982,7 +8982,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
   }
   let blk_body: ast.Stmt[] = [];
   if (p.peek_punct() == "{") {
-    let (fb_body, fb_p) = parse_lambda_body(p, ret_type.len() == 0 || ret_type == "void");
+    let (fb_body, fb_p) = parse_lambda_body(p, ret_type.len() == 0 || ret_type == "()");
     blk_body = fb_body;
     p = fb_p;
   } else if (item == "trait") {
@@ -9650,7 +9650,7 @@ pub function inject_builtin_enums(structs: ast.StructDecl[]): ast.StructDecl[] {
     hsf = hsf.append(bare_field("body", "Body"));
     hsf = hsf.append(bare_field("headers", "HeaderMap"));
     hsf = hsf.append(bare_field("trailers", "HeaderMap"));
-    hsf = hsf.append(bare_field("background", "Option[() => void]"));
+    hsf = hsf.append(bare_field("background", "Option[() => ()]"));
     structs = structs.append(ast.StructDecl { name: "HttpResponse", fields: hsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
   }
   return structs;
@@ -10026,7 +10026,7 @@ pub function is_serve_config_type(t: string, qual: string): bool {
 
 pub function init_return_kind(rt: string, qual: string): i32 {
   let s = typeref.strip_type_spaces(rt);
-  if (s.len() == 0 || s == "void") {
+  if (s.len() == 0 || s == "()") {
     return 0;
   }
   if (is_serve_config_type(s, qual)) {

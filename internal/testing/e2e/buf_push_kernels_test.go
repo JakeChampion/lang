@@ -134,7 +134,7 @@ func runBufPushMappedCorpus(t *testing.T, builtin string, run func(t *testing.T,
 
 	out := run(t, `import "std/i32";
 
-function dump(s: u8[]): void {
+function dump(s: u8[]): () {
     let line: string = "";
     let i: i32 = 0;
     while (i < s.len()) {
@@ -402,7 +402,7 @@ func runBufPushExpandedCorpus(t *testing.T, run func(t *testing.T, src string) s
 	}
 	out := run(t, `import "std/i32";
 
-function dump(s: u8[]): void {
+function dump(s: u8[]): () {
     let line: string = "";
     let i: i32 = 0;
     while (i < s.len()) {

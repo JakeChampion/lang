@@ -2,7 +2,7 @@ import "../ssadecrementmachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     print("decrement entry machine controls failed");
     exit(237);
@@ -18,7 +18,7 @@ function change(s: string, from: string, to: string): string {
   return parts.join(to);
 }
 
-function check(s: string, entry: string, ok: bool): void {
+function check(s: string, entry: string, ok: bool): () {
   let result = machine.check(s, entry);
   if (result != ok) {
     print(entry + ": expected " + ok.to_string());
@@ -26,7 +26,7 @@ function check(s: string, entry: string, ok: bool): void {
   require(result == ok);
 }
 
-function actual(s: string, entry: string, local: string): void {
+function actual(s: string, entry: string, local: string): () {
   check(s, entry, true);
   let store = "movl %ecx, -8(%rax)";
   for replacement in ["movl %ecx, -16(%rax)", "movq %rcx, -8(%rax)", "movl %ecx, -8(%rdx)", "movl %ecx, (%rsp)", "movl %eax, -8(%rax)", "movl %ecx, %ecx", store + "\n" + store, "movl -8(%rax), %ecx\n" + store, store + "\nmovl -8(%rax), %ecx\nsubl $1, %ecx\n" + store] {
@@ -49,7 +49,7 @@ function prefix(s: string, entry: string, lines: string): string {
   return change(s, entry + ".r:\n", entry + ".r:\n" + lines + "\n");
 }
 
-function registers_preserved(s: string, entry: string): void {
+function registers_preserved(s: string, entry: string): () {
   let regs = registers.registers(false, 64);
   let words = registers.registers(false, 32);
   for i in 2..regs.len() {
@@ -61,7 +61,7 @@ function registers_preserved(s: string, entry: string): void {
   }
 }
 
-function entry_mutations(s: string, entry: string): void {
+function entry_mutations(s: string, entry: string): () {
   for line in ["movl %eax, %eax", "movq (%rsp), %rax", "movq 8(%rsp), %rax", "movq 16(%rsp), %rcx", "movl (%rsp), %ecx", "movl -16(%rax), %ecx", "movq %rax, (%rsp)", "movq %rax, 8(%rsp)", "call hidden", "unknown_instruction", "jmp " + entry + ".r"] {
     check(prefix(s, entry, line), entry, false);
   }
@@ -74,7 +74,7 @@ function entry_mutations(s: string, entry: string): void {
   check(".set hidden, " + entry + "\n" + s, entry, false);
 }
 
-function flag_mutations(s: string, entry: string, local: string): void {
+function flag_mutations(s: string, entry: string, local: string): () {
   for line in ["je", "jz", "jne", "jnz"] {
     check(prefix(s, entry, "cmpq $65536, %rax\n" + line + " " + local + "_ret"), entry, false);
   }
@@ -84,7 +84,7 @@ function flag_mutations(s: string, entry: string, local: string): void {
   check(change(s, "testl %ecx, %ecx", "testl %eax, %eax"), entry, false);
 }
 
-function aliases(s: string, entry: string, local: string): void {
+function aliases(s: string, entry: string, local: string): () {
   let false_names = ["jne", "jnz", "js", "jb", "jc", "jnae", "jl", "jnge", "jg", "jnle", "jo"];
   let true_names = ["je", "jz", "jns", "jae", "jnb", "jnc", "jge", "jnl", "jle", "jng", "jno", "jmp"];
   for name in false_names {
@@ -97,7 +97,7 @@ function aliases(s: string, entry: string, local: string): void {
   check(change(s, "cmpl $1, %ecx", "cmpl $2147483647, %ecx"), entry, false);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   actual(output, "__fn___fern_arr_dec", ".Larrdec");
   actual(output, "__fn___fern_str_free", ".Lstrfree");
   let entry = "__fn___fern_arr_dec";

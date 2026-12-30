@@ -27,7 +27,7 @@ function text_byte(s: string, i: i32): i64 {
     return s[i] as i32 as i64;
 }
 @noinline
-function poke(base: usize, j: i32, v: i32): void {
+function poke(base: usize, j: i32, v: i32): () {
   unsafe {
       __store_u8(base + j as usize, v);
   }

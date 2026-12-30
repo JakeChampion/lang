@@ -151,7 +151,7 @@ function test_top_of_server(): test.TestOutcome {
   return all([
     test.assert_eq(at(top, "") + " " + at(top, "/") + " " + at(top, "media") + " " + at(top, "media/a/b"), "| | media| media|a/b"),
     test.assert_eq(at(media, "") + " " + at(media, "a/b") + " " + at(smb.Server { ...top, share: "\\media\\Films" }, "a"), "media| media|a/b media|Films/a"),
-    test.assert_eq(notes.filter((r: Result[void, string]): bool => r.err().unwrap_or("") == note).len(), notes.len()),
+    test.assert_eq(notes.filter((r: Result[(), string]): bool => r.err().unwrap_or("") == note).len(), notes.len()),
     test.assert_eq(smb.rename(top, "media/a", "home/a").err().unwrap_or(""), "A server does not rename an item from one share to another."),
     test.assert_eq(store.renames(store.Remote(store.Smb(top)), "media/a", "media") && !store.renames(store.Remote(store.Smb(top)), "media", "home"), true),
   ]);

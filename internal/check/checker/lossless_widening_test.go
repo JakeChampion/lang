@@ -67,8 +67,8 @@ func TestLosslessWideningRejectsRepresentationChanges(t *testing.T) {
 		`function f(xs: i32[]): i64[][] { return [xs]; }`,
 		`function f(xs: (i32, i32)): (i64, i64) { return xs; }`,
 		`struct Box[T] { value: T } function f(x: Box[i32]): Box[i64] { return x; }`,
-		`function f(b: bool, a: i32[], c: i64[]): void { let x = if (b) { a } else { c }; }`,
-		`function f(b: bool, a: (i32, i32), c: (i64, i64)): void { let x = if (b) { a } else { c }; }`,
+		`function f(b: bool, a: i32[], c: i64[]): () { let x = if (b) { a } else { c }; }`,
+		`function f(b: bool, a: (i32, i32), c: (i64, i64)): () { let x = if (b) { a } else { c }; }`,
 	} {
 		if err := checkSource(t, source); err == nil {
 			t.Fatalf("accepted lossy or container conversion: %s", source)

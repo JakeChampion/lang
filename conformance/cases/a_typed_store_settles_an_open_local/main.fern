@@ -14,7 +14,7 @@ function take(o: Op[i64]): i64 {
   }
 }
 
-function main(): void {
+function main(): () {
   let x: i64 = 5000000000;
   let o = Op.Nil;
   o = Op.Has(x, 2);

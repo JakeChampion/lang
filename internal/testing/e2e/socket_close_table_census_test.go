@@ -74,7 +74,7 @@ func TestSocketCloseExitBeforeTableUseX86_64(t *testing.T) {
 	_, runner := x86_64Tooling(t)
 	dir := t.TempDir()
 	source := filepath.Join(dir, "late-close.fern")
-	program := `@noinline function stop(): void { exit(17); }
+	program := `@noinline function stop(): () { exit(17); }
 function main(): i32 {
   unsafe {
     let generation = __task_fd_gen(300);

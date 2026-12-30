@@ -27,7 +27,7 @@ pub function job_info_class(e: jni.Env): Result[JobInfoClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: JobInfoClass) release(e: jni.Env): void {
+pub function (c: JobInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -68,7 +68,7 @@ pub function job_info_builder_class(e: jni.Env): Result[JobInfo_BuilderClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: JobInfo_BuilderClass) release(e: jni.Env): void {
+pub function (c: JobInfo_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -151,7 +151,7 @@ pub function job_parameters_class(e: jni.Env): Result[JobParametersClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: JobParametersClass) release(e: jni.Env): void {
+pub function (c: JobParametersClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -195,12 +195,12 @@ pub function job_scheduler_class(e: jni.Env): Result[JobSchedulerClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: JobSchedulerClass) release(e: jni.Env): void {
+pub function (c: JobSchedulerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.app.job.JobScheduler.cancel(I)V
-pub function (c: JobSchedulerClass) cancel(e: jni.Env, self: JobScheduler, a0: i32): Result[void, jni.JavaError] {
+pub function (c: JobSchedulerClass) cancel(e: jni.Env, self: JobScheduler, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_cancel, args);
@@ -252,12 +252,12 @@ pub function job_service_class(e: jni.Env): Result[JobServiceClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: JobServiceClass) release(e: jni.Env): void {
+pub function (c: JobServiceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.app.job.JobService.jobFinished(Landroid/app/job/JobParameters;Z)V
-pub function (c: JobServiceClass) job_finished(e: jni.Env, self: JobService, a0: JobParameters, a1: bool): Result[void, jni.JavaError] {
+pub function (c: JobServiceClass) job_finished(e: jni.Env, self: JobService, a0: JobParameters, a1: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
@@ -296,7 +296,7 @@ pub function component_name_class(e: jni.Env): Result[ComponentNameClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ComponentNameClass) release(e: jni.Env): void {
+pub function (c: ComponentNameClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -342,7 +342,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -394,7 +394,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.job_info.release(e);
   c.job_info_builder.release(e);
   c.job_parameters.release(e);

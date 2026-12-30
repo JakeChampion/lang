@@ -8,7 +8,7 @@ import "std/audio/wire";
 import "aac_kernel_check" as ref;
 import "linear_audio_vectors";
 
-pub function run(vector: linear_audio_vectors.Vector): Result[void, string] {
+pub function run(vector: linear_audio_vectors.Vector): Result[(), string] {
   let input = ref.unpack(vector.encoded)?;
   let integers = ref.unpack(vector.integers)?;
   let floats = ref.unpack(vector.floats)?;

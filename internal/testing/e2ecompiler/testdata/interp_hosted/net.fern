@@ -27,7 +27,7 @@ function udp_count(r: Result[i32, net.NetError]): i32 {
   }
 }
 
-function udp_done(r: Result[void, net.NetError]): i32 {
+function udp_done(r: Result[(), net.NetError]): i32 {
   match (r) {
     Ok(_) => { return 0; },
     Err(e) => { return udp_errno(e); },

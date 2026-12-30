@@ -35,7 +35,7 @@ pub function channel(channels: i32, index: i32): Result[i32, pcm.AudioError] {
 
 // Validate the complete optional layout record and its declared channel count together.
 // fern-lint: allow cyclomatic-complexity
-function layout(input: [u8], channels: i32): Result[void, pcm.AudioError] {
+function layout(input: [u8], channels: i32): Result[(), pcm.AudioError] {
   if (input.len() == 24) {
     return Ok(());
   }

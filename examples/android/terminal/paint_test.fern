@@ -61,7 +61,7 @@ function frame_for(p: paint.Painter, rows: i32, cols: i32): draw.Frame {
   return f;
 }
 
-function saved(f: draw.Frame, name: string): void {
+function saved(f: draw.Frame, name: string): () {
   if let Some(dir) = env("TERMINAL_PAINT_PNG") {
     let _ = testkit.save_png(f, dir + "/" + name + ".png");
   }

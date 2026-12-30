@@ -14,7 +14,7 @@ import "std/android/launch";
 import "std/android/ui";
 import "std/android/ui/app";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -93,7 +93,7 @@ function system_fonts(ctx: usize): text.Fonts {
 
 // `under` gives the picture that an app draws under its screen: the
 // painter, and the drawer of the picture or None for no picture.
-function present(own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => void])): painter.Painter {
+function present(own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => ()])): painter.Painter {
   if (!painter.attached(p)) {
     return painter.present_cpu(p, window, nodes, background);
   }
@@ -106,7 +106,7 @@ function present(own p: painter.Painter, window: usize, nodes: scene.Node[], bac
 }
 
 // Shows the keyboard on `text`, for a field of one line or of more lines.
-function show_keyboard(ctx: usize, text: string, lines: bool): void {
+function show_keyboard(ctx: usize, text: string, lines: bool): () {
   if (lines) {
     keyboard.show(ctx, text, android.INPUT_LINES, android.ACTION_DONE);
   } else {
@@ -130,7 +130,7 @@ function pointers(ctx: usize, action: i32): ui.Pointer[] {
 }
 
 // The device of the activity of the context `ctx`.
-function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => void])): ui.Device {
+function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => ()])): ui.Device {
   return ui.Device {
     stays: (): bool => android.kept(ctx),
     size: (window: usize): (i32, i32) => {
@@ -141,16 +141,16 @@ function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Op
     dark: (): bool => android.night_mode(ctx),
     font_scale: (): f64 => android.font_scale(ctx),
     now: (): i64 => monotonic_ns(),
-    request_frame: (): void => android.request_frame(ctx),
-    finish: (): void => android.finish(ctx),
+    request_frame: (): () => android.request_frame(ctx),
+    finish: (): () => android.finish(ctx),
     attach: (p: painter.Painter, window: usize): painter.Painter => painter.attach(p, window),
     detach: (p: painter.Painter): painter.Painter => painter.detach(p),
     close: (p: painter.Painter): painter.Painter => painter.close(p),
     present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => present(p, window, nodes, background, under),
-    publish: (items: android.AccessItem[]): void => access.publish(ctx, items),
-    show_keyboard: (text: string, lines: bool): void => show_keyboard(ctx, text, lines),
-    set_keyboard: (text: string, caret: i32): void => keyboard.set_text_at(ctx, text, caret),
-    hide_keyboard: (): void => keyboard.hide(ctx),
+    publish: (items: android.AccessItem[]): () => access.publish(ctx, items),
+    show_keyboard: (text: string, lines: bool): () => show_keyboard(ctx, text, lines),
+    set_keyboard: (text: string, caret: i32): () => keyboard.set_text_at(ctx, text, caret),
+    hide_keyboard: (): () => keyboard.hide(ctx),
     state_file: (): string => android.data_dir(ctx) + "/state.kv",
     fallbacks: text.system_fallbacks(ctx, "sans-serif"),
     rtl: (): bool => android.rtl_layout(ctx),
@@ -166,12 +166,12 @@ function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Op
 // Runs the program `p` from the state `state` until Android destroys the
 // activity, and gives the last state.
 pub function run[S, M](ctx: usize, own state: S, p: ui.Program[S, M]): S {
-  return run_over(ctx, state, p, (own q: painter.Painter): (painter.Painter, Option[(gl.Canvas) => void]) => (q, None));
+  return run_over(ctx, state, p, (own q: painter.Painter): (painter.Painter, Option[(gl.Canvas) => ()]) => (q, None));
 }
 
 // As `run`, with the picture `under` below the screen on each frame that
 // the GPU draws.
-pub function run_over[S, M](ctx: usize, own state: S, p: ui.Program[S, M], under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => void])): S {
+pub function run_over[S, M](ctx: usize, own state: S, p: ui.Program[S, M], under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => ()])): S {
   let dev = device(ctx, under);
   let first: ui.Shell[S, M] = ui.shell(ui.restored(state, p, dev), system_fonts(ctx), dev);
   let last = android.run(ctx, first, (own s: ui.Shell[S, M], e: android.Event): ui.Shell[S, M] => ui.step(s, p, e), (s: ui.Shell[S, M]): i32 => ui.wait(s, p));

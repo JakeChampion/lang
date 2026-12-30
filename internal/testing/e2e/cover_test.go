@@ -203,7 +203,7 @@ func TestCoverReportRunsAtTheExitBuiltinArm64(t *testing.T) {
 // A local named exit is an ordinary callable, so the report runs once, when
 // main returns, and counts the lines after the call.
 const coverLocalExitSrc = `function main(): i32 {
-    let exit = (k: i32): void => { print("local"); };
+    let exit = (k: i32): () => { print("local"); };
     exit(3);
     print("after");
     return 0;

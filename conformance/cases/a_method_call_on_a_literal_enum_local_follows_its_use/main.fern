@@ -18,7 +18,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let o = Opt.Some(250);
   let x: u8 = o.or_else(1);
   print(id(x) + 10);

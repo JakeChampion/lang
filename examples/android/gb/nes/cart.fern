@@ -121,14 +121,14 @@ pub function block_bytes(h: Header): i32 {
 }
 
 // The display reads the line of a tile at `a`.
-pub function passed(g: block.Block, a: i32): void {
+pub function passed(g: block.Block, a: i32): () {
   if (family(g) == MMC) {
     mmc.passed(g, a);
   }
 }
 
 // The line A12 of the bus of the display rises.
-pub function rise(g: block.Block): void {
+pub function rise(g: block.Block): () {
   if (family(g) == MMC) {
     mmc.rise(g);
   }
@@ -136,14 +136,14 @@ pub function rise(g: block.Block): void {
 
 // The display starts the line `line`, from 0 to 240. `on` tells that it
 // reads the tiles.
-pub function line(g: block.Block, line: i32, on: bool): void {
+pub function line(g: block.Block, line: i32, on: bool): () {
   if (family(g) == MMC5) {
     mmc5.line(g, line, on);
   }
 }
 
 // The program wrote the first register of the display.
-pub function controlled(g: block.Block): void {
+pub function controlled(g: block.Block): () {
   if (family(g) == MMC5) {
     mmc5.controlled(g);
   }
@@ -156,12 +156,12 @@ pub function extended(g: block.Block, v: i32): i32 {
 }
 
 // One cycle of the processor passes on a chip that counts them.
-pub function count(g: block.Block): void {
+pub function count(g: block.Block): () {
   counters.count(g);
 }
 
 // A write of `v` to an address below 6000.
-function register_write(g: block.Block, a: i32, v: i32): void {
+function register_write(g: block.Block, a: i32, v: i32): () {
   let chip = block.get(g, state.MAPPER);
   if (chip == 5) {
     mmc5.write(g, a, v);
@@ -173,7 +173,7 @@ function register_write(g: block.Block, a: i32, v: i32): void {
 }
 
 // A write of `v` to an address below 8000.
-function low_write(g: block.Block, a: i32, v: i32): void {
+function low_write(g: block.Block, a: i32, v: i32): () {
   if (family(g) == PLAIN) {
     plain.low_write(g, a, v);
   }
@@ -186,7 +186,7 @@ function low_write(g: block.Block, a: i32, v: i32): void {
 }
 
 // A write of `v` to the address `a` from 4020.
-pub function write(g: block.Block, a: i32, v: i32): void {
+pub function write(g: block.Block, a: i32, v: i32): () {
   if (a < 0x8000) {
     low_write(g, a, v);
     return;
@@ -228,7 +228,7 @@ pub function read(g: block.Block, a: i32): i32 {
 
 // The banks at the start: the first of the program and of the tiles, and
 // the last of the program at C000. Some chips have others.
-function first_banks(g: block.Block): void {
+function first_banks(g: block.Block): () {
   banks.prg16(g, 0, 0);
   banks.prg16(g, 1, -1);
   banks.chr(g, 0, 0, 8);
@@ -267,7 +267,7 @@ function chr_memory(chip: i32): i32 {
 
 // The tiles of the cartridge are in its ROM after the program. A cartridge
 // with no ROM for them has memory.
-function tiles(g: block.Block, h: Header): void {
+function tiles(g: block.Block, h: Header): () {
   if (h.chr == 0) {
     block.set(g, state.CHR_AT, state.CHR_RAM);
     block.set(g, state.CHR_BYTES, chr_memory(h.chip));
@@ -279,7 +279,7 @@ function tiles(g: block.Block, h: Header): void {
 }
 
 // Puts the cartridge of the ROM `rom` with the header `h` in the machine.
-pub function insert(g: block.Block, h: Header, rom: [u8]): void {
+pub function insert(g: block.Block, h: Header, rom: [u8]): () {
   let from = first_byte(h);
   block.put(g, state.ROM, rom[from:from + h.prg]);
   block.put(g, state.ROM + prg_room(h), rom[from + h.prg:from + h.prg + h.chr]);

@@ -107,7 +107,7 @@ pub function keep(ctx: usize, p: Program): bool {
   return insert(e, tv, URI, values).is_some();
 }
 
-function watch_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Program): Result[void, jni.JavaError] {
+function watch_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Program): Result[(), jni.JavaError] {
   program_text(e, tv, values, p)?;
   put_number(e, tv, values, "type", p.kind as i64)?;
   put_number(e, tv, values, "watch_next_type", CONTINUE as i64)?;
@@ -117,7 +117,7 @@ function watch_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Pro
   return Ok(());
 }
 
-function program_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Program): Result[void, jni.JavaError] {
+function program_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Program): Result[(), jni.JavaError] {
   put_text(e, tv, values, "title", p.title)?;
   put_text(e, tv, values, "internal_provider_id", p.id)?;
   put_text(e, tv, values, "intent_uri", p.link)?;
@@ -142,7 +142,7 @@ pub function app_link(ctx: usize, key: string, value: string): string {
 }
 
 // Takes the program with the ID `id` away.
-pub function drop(ctx: usize, id: string): void {
+pub function drop(ctx: usize, id: string): () {
   if (android.sdk_version(ctx) < 26) {
     return;
   }
@@ -191,7 +191,7 @@ pub function add_channel(ctx: usize, name: string, link: string): i64 {
   return id;
 }
 
-function channel_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, name: string, link: string): Result[void, jni.JavaError] {
+function channel_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, name: string, link: string): Result[(), jni.JavaError] {
   put_text(e, tv, values, "type", "TYPE_PREVIEW")?;
   put_text(e, tv, values, "display_name", name)?;
   return put_text(e, tv, values, "app_link_intent_uri", link);
@@ -236,7 +236,7 @@ function add_program(e: jni.Env, tv: Tv, channel: i64, p: Program): bool {
   return insert(e, tv, PREVIEWS, values).is_some();
 }
 
-function preview_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, channel: i64, p: Program): Result[void, jni.JavaError] {
+function preview_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, channel: i64, p: Program): Result[(), jni.JavaError] {
   put_number(e, tv, values, "channel_id", channel)?;
   put_number(e, tv, values, "type", p.kind as i64)?;
   program_text(e, tv, values, p)?;
@@ -300,7 +300,7 @@ function open(ctx: usize, e: jni.Env, refs: i32): Option[Tv] {
   return Some(Tv { c: c, app: app, resolver: resolver });
 }
 
-function close(e: jni.Env, tv: Tv): void {
+function close(e: jni.Env, tv: Tv): () {
   tv.c.release(e);
   jni.pop_local_frame(e, 0 as usize);
 }
@@ -396,11 +396,11 @@ function watch_rows(e: jni.Env, tv: Tv, id: string): Option[i64[]] {
   return Some(rows);
 }
 
-function put_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, key: string, value: string): Result[void, jni.JavaError] {
+function put_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, key: string, value: string): Result[(), jni.JavaError] {
   return tv.c.content_values.put_string_string(e, values, key, value);
 }
 
-function put_number(e: jni.Env, tv: Tv, values: bindings.ContentValues, key: string, value: i64): Result[void, jni.JavaError] {
+function put_number(e: jni.Env, tv: Tv, values: bindings.ContentValues, key: string, value: i64): Result[(), jni.JavaError] {
   let boxed = tv.c.long.value_of(e, value)?;
   return tv.c.content_values.put_string_long(e, values, key, boxed);
 }

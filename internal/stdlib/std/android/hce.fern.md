@@ -131,7 +131,7 @@ function begin(e: jni.Env): bool {
   return true;
 }
 
-function end(e: jni.Env): void {
+function end(e: jni.Env): () {
   jni.pop_local_frame(e, 0 as usize);
 }
 
@@ -156,13 +156,13 @@ pub function command(e: jni.Env, service: usize, apdu: usize, thread_main: usize
 }
 
 // The onDeactivated of the service.
-pub function deactivated(e: jni.Env, reason: i32): void {
+pub function deactivated(e: jni.Env, reason: i32): () {
   let sent = android.tell(e, DEACTIVATED, reason as usize);
 }
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of HostApduService.
-pub function destroyed(e: jni.Env, service: usize): void {
+pub function destroyed(e: jni.Env, service: usize): () {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_CARD, false);
   let class = jni.find_class(e, "android/nfc/cardemulation/HostApduService");
@@ -179,7 +179,7 @@ pub function destroyed(e: jni.Env, service: usize): void {
 
 ```fern
 <<the loop>>=
-function sent(e: jni.Env, c: Card, response: [u8]): Result[void, jni.JavaError] {
+function sent(e: jni.Env, c: Card, response: [u8]): Result[(), jni.JavaError] {
   let class = bindings.host_apdu_service_class(e)?;
   defer class.release(e);
   let array = jni.new_byte_array(e, response.len());
@@ -208,7 +208,7 @@ pub function respond(ctx: usize, c: Card, response: [u8]): bool {
 
 // Deletes the reference of `c` with no response to its command. Do not use
 // `c` after this call.
-pub function release(ctx: usize, c: Card): void {
+pub function release(ctx: usize, c: Card): () {
   jni.delete_global_ref(android.env(ctx), c.held);
 }
 ```

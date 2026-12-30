@@ -83,7 +83,7 @@ function checksum(bytes: [u8]): u32 {
   return crc;
 }
 
-function prefix(bytes: [u8]): Result[void, pcm.AudioError] {
+function prefix(bytes: [u8]): Result[(), pcm.AudioError] {
   if (!wire.tag(bytes, 0, "OggS")) {
     return Err(pcm.Header);
   }
@@ -240,7 +240,7 @@ pub function (own d: Decoder) feed(input: [u8]): Result[(Decoder, i32, Option[Pa
   }
 }
 
-pub function (d: Decoder) finish(): Result[void, pcm.AudioError] {
+pub function (d: Decoder) finish(): Result[(), pcm.AudioError] {
   if (d.buffer.len() != 0 || d.streams.len() != 0) {
     return Err(pcm.Truncated);
   }

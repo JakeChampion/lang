@@ -157,14 +157,14 @@ function ended_note(cause: session.Cause): string {
 // address comes with the message `Folder`. `list` gives its files, `open`
 // a descriptor of the file with a number, and `drop` gives the right to
 // read the folder back.
-pub struct Folders { pick: () => bool, list: (string) => Option[folder.File[]], open: (string, string) => Option[i32], drop: (string) => void }
+pub struct Folders { pick: () => bool, list: (string) => Option[folder.File[]], open: (string, string) => Option[i32], drop: (string) => () }
 
 // A system with no picker of folders.
 pub function no_folders(): Folders {
-  return Folders { pick: (): bool => false, list: (address: string): Option[folder.File[]] => None, open: (address: string, id: string): Option[i32] => None, drop: (address: string): void => {} };
+  return Folders { pick: (): bool => false, list: (address: string): Option[folder.File[]] => None, open: (address: string, id: string): Option[i32] => None, drop: (address: string): () => {} };
 }
 
-pub struct System { fetch: fetch.Fetch, folders: Folders, pictures: pictures.System, ears: ears.System, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => bool, copy: (string) => bool, act: (actions.Action) => bool, events: (i64, i64) => agenda.Reply, browse: (string) => bool, share: (string) => bool, plan: (daily.Daily) => void, brief: (string) => void, keep: (string, string) => bool, hears: bool, listen: () => i32, deafen: () => bool, say: (string) => bool, hush: () => bool, working: (bool) => void }
+pub struct System { fetch: fetch.Fetch, folders: Folders, pictures: pictures.System, ears: ears.System, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => bool, copy: (string) => bool, act: (actions.Action) => bool, events: (i64, i64) => agenda.Reply, browse: (string) => bool, share: (string) => bool, plan: (daily.Daily) => (), brief: (string) => (), keep: (string, string) => bool, hears: bool, listen: () => i32, deafen: () => bool, say: (string) => bool, hush: () => bool, working: (bool) => () }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -178,7 +178,7 @@ pub const LISTEN_FAILED: i32 = 2;
 // functions of tools.fern, no spare work, no clipboard, no browser, no share, no
 // microphone and no voice.
 pub function system(f: fetch.Fetch): System {
-  return System { fetch: f, folders: no_folders(), pictures: pictures.system(f), ears: ears.system(f), model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): bool => false, browse: (link: string): bool => false, act: (a: actions.Action): bool => false, events: (from: i64, to: i64): agenda.Reply => agenda.Failed, share: (text: string): bool => false, plan: (d: daily.Daily): void => {}, brief: (text: string): void => {}, keep: (name: string, text: string): bool => false, copy: (text: string): bool => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): bool => false, say: (text: string): bool => false, hush: (): bool => false, working: (on: bool): void => {} };
+  return System { fetch: f, folders: no_folders(), pictures: pictures.system(f), ears: ears.system(f), model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): bool => false, browse: (link: string): bool => false, act: (a: actions.Action): bool => false, events: (from: i64, to: i64): agenda.Reply => agenda.Failed, share: (text: string): bool => false, plan: (d: daily.Daily): () => {}, brief: (text: string): () => {}, keep: (name: string, text: string): bool => false, copy: (text: string): bool => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): bool => false, say: (text: string): bool => false, hush: (): bool => false, working: (on: bool): () => {} };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call

@@ -99,7 +99,7 @@ function group_ok(c: i32): bool {
   return c == 100 || c == 105 || c == 117;
 }
 
-function bad_conv(c: i32): void {
+function bad_conv(c: i32): () {
   if (c >= 32 && c < 127) {
     gnu.error("invalid conversion specifier in suffix: " + byte_str(c));
     exit(1);
@@ -112,7 +112,7 @@ function bad_conv(c: i32): void {
   exit(1);
 }
 
-function bad_flags(flag: i32, conv: i32): void {
+function bad_flags(flag: i32, conv: i32): () {
   gnu.error("invalid flags in conversion specification: %" + byte_str(flag) + byte_str(conv));
   exit(1);
 }
@@ -665,7 +665,7 @@ function out_put(own st: St, lo: i32, hi: i32): St {
 }
 
 // The closed output keeps an unused writer in the closed writer's place.
-function close_state(own st: St): (Result[void, IoError], St) {
+function close_state(own st: St): (Result[(), IoError], St) {
   let closed = st.out.close();
   return (closed, St { ...st, out: io_buffered.buf_writer_new(stdout(), 0), open: false });
 }
@@ -692,7 +692,7 @@ function out_close(own st: St): St {
   return s;
 }
 
-function delete_all(st: St): void {
+function delete_all(st: St): () {
   if (st.s.keep) {
     return;
   }
@@ -724,23 +724,23 @@ function dump_rest(own st: St): St {
   }
 }
 
-function finish_state(own st: St): void {
+function finish_state(own st: St): () {
   gnu.finish(st.so);
 }
 
-function cleanup_exit(own st: St): void {
+function cleanup_exit(own st: St): () {
   let s = out_close(st);
   delete_all(s);
   gnu.finish(s.so);
   exit(1);
 }
 
-function fatal(own st: St, msg: string): void {
+function fatal(own st: St, msg: string): () {
   gnu.error(msg);
   cleanup_exit(st);
 }
 
-function fatal_dump(own st: St, msg: string): void {
+function fatal_dump(own st: St, msg: string): () {
   gnu.error(msg);
   cleanup_exit(dump_rest(st));
 }

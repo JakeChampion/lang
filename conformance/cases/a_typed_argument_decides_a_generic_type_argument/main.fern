@@ -2,7 +2,7 @@ function first[T](a: T, b: T): T {
   return a;
 }
 
-function main(): void {
+function main(): () {
   let a = 2000000000;
   let y: i32 = 1;
   print(first(y, a));

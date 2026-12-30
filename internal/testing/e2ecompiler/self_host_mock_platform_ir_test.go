@@ -5,7 +5,7 @@ import "testing"
 const mockPlatformIRPrelude = `struct MCall { name: string, args: string }
 struct MPlat { sink: Cell[string] }
 function mplat_new(): MPlat { return MPlat { sink: cell_new("") }; }
-function (m: MPlat) record(name: string, args: string): void {
+function (m: MPlat) record(name: string, args: string): () {
     m.sink.set(m.sink.get() + name + "\t" + args + "\n");
 }
 function (m: MPlat) calls(): MCall[] {
@@ -34,7 +34,7 @@ function (m: MPlat) calls(): MCall[] {
     return out;
 }
 function (m: MPlat) call_count(): i32 { return m.calls().len(); }
-function (m: MPlat) reset(): void { m.sink.set(""); }
+function (m: MPlat) reset(): () { m.sink.set(""); }
 function (m: MPlat) has_call(name: string): bool {
     let cs: MCall[] = m.calls();
     let i: i32 = 0;

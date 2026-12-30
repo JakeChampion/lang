@@ -18,7 +18,7 @@ function eqs[T: cmp.Eq](a: T, b: T): bool {
   return a == b;
 }
 
-function main(): void {
+function main(): () {
   let a = Box { v: 1 };
   let xs = Box { v: [1, 2] };
   let nested = Box { v: Box { v: "s" } };

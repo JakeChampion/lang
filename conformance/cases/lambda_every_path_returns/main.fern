@@ -29,7 +29,7 @@ function main(): i32 {
             n += 1;
         }
     }
-    let quiet = (x: i32): void => {
+    let quiet = (x: i32): () => {
         if (x > 0) {
             print("positive");
         }

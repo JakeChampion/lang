@@ -13,7 +13,7 @@ import (
 func nestedGenericSrc(depth int) string {
 	var b strings.Builder
 	b.WriteString("struct P[A, B] { a: A, b: B }\n")
-	b.WriteString("function main(): void {\n    let x0 = 7;\n")
+	b.WriteString("function main(): () {\n    let x0 = 7;\n")
 	for i := 1; i <= depth; i++ {
 		fmt.Fprintf(&b, "    let x%d = P { a: %d, b: x%d };\n", i, i, i-1)
 	}
@@ -33,7 +33,7 @@ func nestedNamedSrc(depth int) string {
 	for i := 1; i <= depth; i++ {
 		lit = fmt.Sprintf("S%d { a: %d, b: %s }", i, i, lit)
 	}
-	fmt.Fprintf(&b, "function main(): void {\n    let x = %s;\n    print(x%s.v);\n}\n", lit, strings.Repeat(".b", depth))
+	fmt.Fprintf(&b, "function main(): () {\n    let x = %s;\n    print(x%s.v);\n}\n", lit, strings.Repeat(".b", depth))
 	return b.String()
 }
 

@@ -30,7 +30,7 @@ function frame(): draw.Frame {
   }
 }
 
-function free_frame(own f: draw.Frame): void {
+function free_frame(own f: draw.Frame): () {
   unsafe {
     __free(f.bits, f.stride * f.height * 4);
   }
@@ -285,7 +285,7 @@ function new_log(): Log {
   return Log { voice: cell_new(false), urls: cell_new(none), calls: cell_new(none), files: cell_new(none), decoders: cell_new(["video/avc", "audio/mp4a-latm"]), sound: cell_new(true), gpu: cell_new(false), languages: cell_new(["en-US"]), pip: cell_new(false), access: cell_new(none_access()), progress: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), ids: cell_new(42i64), focus: cell_new(true), parent: cell_new(""), media: cell_new("") };
 }
 
-function note(c: Cell[string[]], s: string): void {
+function note(c: Cell[string[]], s: string): () {
   c.set(c.get().append(s));
 }
 
@@ -321,14 +321,14 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
   return control.Device {
     mono_ms: (): i64 => now,
     read: (path: string): string => file_of(log, path),
-    write: (path: string, text: string): void => note(log.files, path + "=" + text),
-    remove: (path: string): void => note(log.files, path + "="),
+    write: (path: string, text: string): () => note(log.files, path + "=" + text),
+    remove: (path: string): () => note(log.files, path + "="),
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
-    post: (g: draw.Frame): void => {},
-    finish: (): void => note(log.calls, "finish"),
-    keep_screen_on: (on: bool): void => {},
-    immersive: (on: bool): void => {},
+    post: (g: draw.Frame): () => {},
+    finish: (): () => note(log.calls, "finish"),
+    keep_screen_on: (on: bool): () => {},
+    immersive: (on: bool): () => {},
     has_voice: log.voice.get(),
     voice_result: (e: android.Event): Option[string] => {
       if let android.Posted(kind, _) = e {
@@ -339,10 +339,10 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
       return None;
     },
     voice_start: (): bool => true,
-    voice_cancel: (): void => note(log.calls, "voice cancel"),
-    show_field: (q: string): void => note(log.calls, "field show [" + q + "]"),
-    set_field: (q: string): void => note(log.calls, "field set [" + q + "]"),
-    hide_field: (): void => note(log.calls, "field hide"),
+    voice_cancel: (): () => note(log.calls, "voice cancel"),
+    show_field: (q: string): () => note(log.calls, "field show [" + q + "]"),
+    set_field: (q: string): () => note(log.calls, "field set [" + q + "]"),
+    hide_field: (): () => note(log.calls, "field hide"),
     fetch: (rs: plex.Request[]): worker.Worker[plex.Reply[]] => fetch(log, rs),
     fetch_images: (rs: plex.Request[]): worker.Worker[plex.Reply[]] => fetch(log, rs),
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => fake_image(w, h),
@@ -355,7 +355,7 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
       return true;
     },
     attach: (window: usize): bool => log.gpu.get(),
-    detach: (): void => note(log.calls, "detach"),
+    detach: (): () => note(log.calls, "detach"),
     present: (window: usize, nodes: scene.Node[], video: bool): bool => {
       if (!video) {
         note(log.calls, "present screen");
@@ -366,36 +366,36 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
       }
       return true;
     },
-    hide_video: (): void => note(log.calls, "hide"),
-    frame_rate: (window: usize, fps: f32): void => note(log.calls, "rate " + window.to_string() + " " + ((fps * 1000.0f32) as i32).to_string()),
+    hide_video: (): () => note(log.calls, "hide"),
+    frame_rate: (window: usize, fps: f32): () => note(log.calls, "rate " + window.to_string() + " " + ((fps * 1000.0f32) as i32).to_string()),
     select_text: (index: i32): bool => {
       note(log.calls, "text " + index.to_string());
       return true;
     },
     image_cues: (): ui.Picture[] => [ui.Picture { image: draw.Image { width: 2, height: 1, pixels: [255u8, 255u8, 255u8, 255u8, 0u8, 0u8, 0u8, 255u8] }, key: "", x: 0.25f32, y: 0.8f32, w: 0.5f32, h: 0.1f32 }],
     video_size: (): (i32, i32) => (1920, 1080),
-    pause_video: (): void => note(log.calls, "pause video"),
-    request_frame: (): void => note(log.calls, "frame"),
-    start: (): void => note(log.calls, "start"),
-    pause: (): void => note(log.calls, "pause"),
-    seek: (ms: i64): void => note(log.calls, "seek " + ms.to_string()),
+    pause_video: (): () => note(log.calls, "pause video"),
+    request_frame: (): () => note(log.calls, "frame"),
+    start: (): () => note(log.calls, "start"),
+    pause: (): () => note(log.calls, "pause"),
+    seek: (ms: i64): () => note(log.calls, "seek " + ms.to_string()),
     position: (): i64 => 120000i64,
     duration: (): i64 => 8880000i64,
-    stop: (): void => note(log.calls, "stop"),
+    stop: (): () => note(log.calls, "stop"),
     has_audio: (): bool => log.sound.get(),
     audio_tracks: (): i32[] => [1, 2],
     select_track: (i: i32): bool => {
       note(log.calls, "track " + i.to_string());
       return true;
     },
-    set_speed: (rate: i32): void => note(log.calls, "speed " + rate.to_string()),
-    pip: (on: bool): void => note(log.calls, "pip " + on.to_string()),
-    turn: (on: bool): void => note(log.calls, "turn " + on.to_string()),
+    set_speed: (rate: i32): () => note(log.calls, "speed " + rate.to_string()),
+    pip: (on: bool): () => note(log.calls, "pip " + on.to_string()),
+    turn: (on: bool): () => note(log.calls, "turn " + on.to_string()),
     in_pip: (): bool => log.pip.get(),
-    watch_next: (key: string, title: string, kind: i32, at: i64, length: i64, poster: string): void => note(log.calls, "watch next " + key + " " + title + " kind=" + kind.to_string() + " at=" + at.to_string() + " poster=" + poster),
-    watch_next_drop: (key: string): void => note(log.calls, "watch next drop " + key),
-    channel: (cards: control.Card[]): void => note(log.calls, "channel " + cards.map((c: control.Card): string => c.key + ":" + c.kind + ":" + c.title + ":" + c.poster).join(" ")),
-    access: (items: android.AccessItem[]): void => log.access.set(items),
+    watch_next: (key: string, title: string, kind: i32, at: i64, length: i64, poster: string): () => note(log.calls, "watch next " + key + " " + title + " kind=" + kind.to_string() + " at=" + at.to_string() + " poster=" + poster),
+    watch_next_drop: (key: string): () => note(log.calls, "watch next drop " + key),
+    channel: (cards: control.Card[]): () => note(log.calls, "channel " + cards.map((c: control.Card): string => c.key + ":" + c.kind + ":" + c.title + ":" + c.poster).join(" ")),
+    access: (items: android.AccessItem[]): () => log.access.set(items),
     download: (r: plex.Request, name: string, title: string): i64 => {
       note(log.calls, "download " + r.url + " " + name + " " + title);
       let id = log.ids.get();
@@ -403,30 +403,30 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
       return id;
     },
     download_progress: (id: i64): download.Progress => log.progress.get(),
-    download_remove: (id: i64): void => note(log.calls, "download remove " + id.to_string()),
+    download_remove: (id: i64): () => note(log.calls, "download remove " + id.to_string()),
     downloads_dir: "/sdcard/files",
     queue_next: (uri: string): bool => {
       note(log.calls, "next " + uri);
       return true;
     },
-    chain: (on: bool): void => note(log.calls, "chain " + on.to_string()),
-    swap: (): void => note(log.calls, "swap"),
+    chain: (on: bool): () => note(log.calls, "chain " + on.to_string()),
+    swap: (): () => note(log.calls, "swap"),
     from_next: (e: android.Event): bool => player.Player { obj: jni.Global { ref: 0 as usize }, listener: jni.Global { ref: 0 as usize }, slot: 1 }.sent(e),
-    brightness: (level: f32): void => note(log.calls, "light " + ((level * 1000.0f32) as i32).to_string()),
+    brightness: (level: f32): () => note(log.calls, "light " + ((level * 1000.0f32) as i32).to_string()),
     system_brightness: (): f32 => 0.5f32,
     volume: (): (i32, i32) => (7, 15),
-    set_volume: (level: i32): void => note(log.calls, "volume " + level.to_string()),
-    now_playing: (title: string, artist: string, album: string, length_ms: i64, playing: bool, at_ms: i64): void => note(log.calls, "media " + title + " by " + artist + " on " + album + " playing=" + playing.to_string()),
-    media_end: (): void => note(log.calls, "media end"),
+    set_volume: (level: i32): () => note(log.calls, "volume " + level.to_string()),
+    now_playing: (title: string, artist: string, album: string, length_ms: i64, playing: bool, at_ms: i64): () => note(log.calls, "media " + title + " by " + artist + " on " + album + " playing=" + playing.to_string()),
+    media_end: (): () => note(log.calls, "media end"),
     take_focus: (): bool => {
       note(log.calls, "focus");
       return log.focus.get();
     },
-    drop_focus: (): void => note(log.calls, "focus off"),
-    ask_notifications: (): void => note(log.calls, "ask notifications"),
+    drop_focus: (): () => note(log.calls, "focus off"),
+    ask_notifications: (): () => note(log.calls, "ask notifications"),
     random: (): i32 => 5,
     decoders: log.decoders.get(),
-    browse_connect: (svc: browse.Service): void => note(log.calls, "connect " + svc.held.ref.to_string()),
+    browse_connect: (svc: browse.Service): () => note(log.calls, "connect " + svc.held.ref.to_string()),
     browse_parent: (r: browse.Request): string => log.parent.get(),
     browse_answer: (r: browse.Request, items: browse.Item[]): bool => {
       note(log.calls, "answer " + r.held.ref.to_string() + " " + items.map((it: browse.Item): string => it.id + "/" + it.playable.to_string()).join(","));
@@ -498,7 +498,7 @@ function has_call(log: Log, part: string): bool {
   return false;
 }
 
-function save_png(f: draw.Frame, name: string): void {
+function save_png(f: draw.Frame, name: string): () {
   let Some(dir) = env("PLEX_CONTROL_PNG") else {
     return;
   };

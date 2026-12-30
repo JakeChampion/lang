@@ -1,202 +1,202 @@
 [
   {
     "name": "owned field filter in record update",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own s:S):own S{return S{...s,xs:filter(s.xs)};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own s:S):own S{return S{...s,xs:filter(s.xs)};}",
     "want": ""
   },
   {
     "name": "owned nested field filter in record update",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} function f(own o:O):own O{let s=o.s;return O{...o,s:S{...s,xs:filter(s.xs)}};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} function f(own o:O):own O{let s=o.s;return O{...o,s:S{...s,xs:filter(s.xs)}};}",
     "want": ""
   },
   {
     "name": "owned field filter before record update",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own s:S):own S{let xs=filter(s.xs);return S{...s,xs:xs};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own s:S):own S{let xs=filter(s.xs);return S{...s,xs:xs};}",
     "want": ""
   },
   {
     "name": "nested field filter borrowed owner refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S}function f(o:O):own O{let s=o.s;return O{...o,s:S{...s,xs:filter(s.xs)}};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S}function f(o:O):own O{let s=o.s;return O{...o,s:S{...s,xs:filter(s.xs)}};}",
     "want": "E050|E051"
   },
   {
     "name": "nested field filter other destination refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S,other:S}function f(own o:O):own O{let s=o.s;return O{...o,other:S{...s,xs:filter(s.xs)}};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S,other:S}function f(own o:O):own O{let s=o.s;return O{...o,other:S{...s,xs:filter(s.xs)}};}",
     "want": "E050|E051"
   },
   {
     "name": "nested field filter retained alias refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S,other:S}function f(own o:O):own O{let s=o.s;let saved=s;return O{...o,s:S{...s,xs:filter(s.xs)},other:saved};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S,other:S}function f(own o:O):own O{let s=o.s;let saved=s;return O{...o,s:S{...s,xs:filter(s.xs)},other:saved};}",
     "want": "E050|E051"
   },
   {
     "name": "nested field filter captured alias refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S,observe:()=>i32}function f(own o:O):own O{let s=o.s;let observe=():i32=>s.xs[0].fd;return O{...o,s:S{...s,xs:filter(s.xs)},observe:observe};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S,observe:()=>i32}function f(own o:O):own O{let s=o.s;let observe=():i32=>s.xs[0].fd;return O{...o,s:S{...s,xs:filter(s.xs)},observe:observe};}",
     "want": "E050|E051"
   },
   {
     "name": "nested field filter reassigned alias refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S}function f(own o:O,other:S):own O{let s=o.s;s=other;return O{...o,s:S{...s,xs:filter(s.xs)}};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S}function f(own o:O,other:S):own O{let s=o.s;s=other;return O{...o,s:S{...s,xs:filter(s.xs)}};}",
     "want": "E050|E051"
   },
   {
     "name": "nested field filter deferred owner refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S}function f(own o:O):own O{let s=o.s;defer o.s.xs[0].close();return O{...o,s:S{...s,xs:filter(s.xs)}};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S}function f(own o:O):own O{let s=o.s;defer o.s.xs[0].close();return O{...o,s:S{...s,xs:filter(s.xs)}};}",
     "want": "E050|E051"
   },
   {
     "name": "nested field filter repeated field refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S}function take(own xs:H[],n:i32):own H[]{return xs;} function f(own o:O):own O{let s=o.s;return O{...o,s:S{...s,xs:take(s.xs,s.xs.len())}};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S}function take(own xs:H[],n:i32):own H[]{return xs;} function f(own o:O):own O{let s=o.s;return O{...o,s:S{...s,xs:take(s.xs,s.xs.len())}};}",
     "want": "E050|E051"
   },
   {
     "name": "nested field transfer keeps a resource sibling",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:i32[],h:H}struct O{s:S} function grow(own xs:i32[]):own i32[]{return xs.append(1);}function f(own o:O):own O{let s=o.s;return O{...o,s:S{...s,xs:grow(s.xs)}};}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:i32[],h:H}struct O{s:S} function grow(own xs:i32[]):own i32[]{return xs.append(1);}function f(own o:O):own O{let s=o.s;return O{...o,s:S{...s,xs:grow(s.xs)}};}",
     "want": ""
   },
   {
     "name": "nested field transfer in variant",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let s=o.s;return Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let s=o.s;return Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});}",
     "want": ""
   },
   {
     "name": "tuple nested field transfer",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,i32){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},1);}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,i32){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},1);}",
     "want": ""
   },
   {
     "name": "tuple recursive nested field transfer",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(i32,(O,i32)){let s=o.s;return(1,(O{...o,s:S{...s,xs:keep(s.xs)}},2));}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(i32,(O,i32)){let s=o.s;return(1,(O{...o,s:S{...s,xs:keep(s.xs)}},2));}",
     "want": ""
   },
   {
     "name": "tuple nested field borrowed owner refused",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(o:O):own(O,i32){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},1);}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(o:O):own(O,i32){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},1);}",
     "want": "E050|E051"
   },
   {
     "name": "tuple nested field retained alias refused",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,S){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},s);}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,S){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},s);}",
     "want": "E050|E051"
   },
   {
     "name": "tuple nested field retained owner refused",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,O){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},o);}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,O){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},o);}",
     "want": "E050|E051"
   },
   {
     "name": "tuple nested field callback capture refused",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,()=>i32){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},()=>s.xs.len());}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,()=>i32){let s=o.s;return(O{...o,s:S{...s,xs:keep(s.xs)}},()=>s.xs.len());}",
     "want": "E050|E051"
   },
   {
     "name": "tuple nested field deferred owner refused",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,i32){let s=o.s;defer o.s.xs[0].close();return(O{...o,s:S{...s,xs:keep(s.xs)}},1);}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):own(O,i32){let s=o.s;defer o.s.xs[0].close();return(O{...o,s:S{...s,xs:keep(s.xs)}},1);}",
     "want": "E050|E051"
   },
   {
     "name": "tuple callback nested transfer remains refused",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):()=>own O{let s=o.s;return():own O=>O{...o,s:S{...s,xs:keep(s.xs)}};}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):()=>own O{let s=o.s;return():own O=>O{...o,s:S{...s,xs:keep(s.xs)}};}",
     "want": "E050|E051"
   },
   {
     "name": "repeatable callback nested field transfer refused",
-    "source": "struct H{fd:i32} function(own h:H)close():void{} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):()=>O{let s=o.s;return()=>O{...o,s:S{...s,xs:keep(s.xs)}};}",
+    "source": "struct H{fd:i32} function(own h:H)close():(){} struct S{xs:H[],n:i32} struct O{s:S} function keep(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} function f(own o:O):()=>O{let s=o.s;return()=>O{...o,s:S{...s,xs:keep(s.xs)}};}",
     "want": "E050|E051"
   },
   {
     "name": "nested field transfer in Some",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Option[O]{let s=o.s;return Some(O{...o,s:S{...s,xs:filter(s.xs)}});}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Option[O]{let s=o.s;return Some(O{...o,s:S{...s,xs:filter(s.xs)}});}",
     "want": ""
   },
   {
     "name": "nested field transfer in Ok",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Result[O,i32]{let s=o.s;return Ok(O{...o,s:S{...s,xs:filter(s.xs)}});}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Result[O,i32]{let s=o.s;return Ok(O{...o,s:S{...s,xs:filter(s.xs)}});}",
     "want": ""
   },
   {
     "name": "nested field transfer in nested variants",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Option[Wrapped]{let s=o.s;return Some(Wrap(O{...o,s:S{...s,xs:filter(s.xs)}}));}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Option[Wrapped]{let s=o.s;return Some(Wrap(O{...o,s:S{...s,xs:filter(s.xs)}}));}",
     "want": ""
   },
   {
     "name": "nested field transfer in qualified variant",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let s=o.s;return Wrapped.Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let s=o.s;return Wrapped.Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});}",
     "want": ""
   },
   {
     "name": "nested field transfer in variant tuple",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} enum Pack{Packed((O,i32))}function f(own o:O):own Pack{let s=o.s;return Packed((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} enum Pack{Packed((O,i32))}function f(own o:O):own Pack{let s=o.s;return Packed((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
     "want": ""
   },
   {
     "name": "variant nested field borrowed owner refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(o:O):own Wrapped{let s=o.s;return Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(o:O):own Wrapped{let s=o.s;return Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});}",
     "want": "E050|E051"
   },
   {
     "name": "variant nested field retained alias refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} enum Pair{Pairing(O,S)}function f(own o:O):own Pair{let s=o.s;return Pairing(O{...o,s:S{...s,xs:filter(s.xs)}},s);}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} enum Pair{Pairing(O,S)}function f(own o:O):own Pair{let s=o.s;return Pairing(O{...o,s:S{...s,xs:filter(s.xs)}},s);}",
     "want": "E050|E051"
   },
   {
     "name": "variant nested field duplicate owner refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} enum Pair{Pairing(O,O)}function f(own o:O):own Pair{let s=o.s;return Pairing(O{...o,s:S{...s,xs:filter(s.xs)}},o);}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} enum Pair{Pairing(O,O)}function f(own o:O):own Pair{let s=o.s;return Pairing(O{...o,s:S{...s,xs:filter(s.xs)}},o);}",
     "want": "E050|E051"
   },
   {
     "name": "variant nested field deferred owner refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function cleanup(own o:O):void{}function f(own o:O):own Wrapped{defer{cleanup(o);}let s=o.s;return Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function cleanup(own o:O):(){}function f(own o:O):own Wrapped{defer{cleanup(o);}let s=o.s;return Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});}",
     "want": "E050|E051"
   },
   {
     "name": "variant nested field repeatable capture refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let build=():own Wrapped=>{let s=o.s;return Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});};return build();}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let build=():own Wrapped=>{let s=o.s;return Wrap(O{...o,s:S{...s,xs:filter(s.xs)}});};return build();}",
     "want": "E050|E051"
   },
   {
     "name": "variant name shadowed by callback retains refusal",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap((O,i32))} function f(own o:O,Wrap:((O,i32))=>Wrapped):own Wrapped{let s=o.s;return Wrap((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap((O,i32))} function f(own o:O,Wrap:((O,i32))=>Wrapped):own Wrapped{let s=o.s;return Wrap((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
     "want": "E051"
   },
   {
     "name": "variant owner shadowed by receiver retains refusal",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap((O,i32))} struct Factory{held:Wrapped} function(factory:Factory)Wrap(p:(O,i32)):Wrapped{return factory.held;}function f(own o:O,Wrapped:Factory):own Wrapped{let s=o.s;return Wrapped.Wrap((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap((O,i32))} struct Factory{held:Wrapped} function(factory:Factory)Wrap(p:(O,i32)):Wrapped{return factory.held;}function f(own o:O,Wrapped:Factory):own Wrapped{let s=o.s;return Wrapped.Wrap((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
     "want": "E051"
   },
   {
     "name": "owned callback parameter nested variant transfer",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let build=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};return build(o);}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let build=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};return build(o);}",
     "want": ""
   },
   {
     "name": "owned callback parameter direct nested transfer",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own O{let build=(own held:O):own O=>{let s=held.s;return O{...held,s:S{...s,xs:filter(s.xs)}};};return build(o);}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own O{let build=(own held:O):own O=>{let s=held.s;return O{...held,s:S{...s,xs:filter(s.xs)}};};return build(o);}",
     "want": ""
   },
   {
     "name": "owned callback parameter tuple nested transfer",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own (O,i32){let build=(own held:O):own (O,i32)=>{let s=held.s;return (O{...held,s:S{...s,xs:filter(s.xs)}},1);};return build(o);}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own (O,i32){let build=(own held:O):own (O,i32)=>{let s=held.s;return (O{...held,s:S{...s,xs:filter(s.xs)}},1);};return build(o);}",
     "want": ""
   },
   {
     "name": "borrowed callback parameter nested variant refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let build=(held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};return build(o);}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own Wrapped{let build=(held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};return build(o);}",
     "want": "E050|E051"
   },
   {
     "name": "owned callback parameter retained alias refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} enum Pair{Pairing(O,S)}function f(own o:O):own Pair{let build=(own held:O):own Pair=>{let s=held.s;return Pairing(O{...held,s:S{...s,xs:filter(s.xs)}},s);};return build(o);}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} enum Pair{Pairing(O,S)}function f(own o:O):own Pair{let build=(own held:O):own Pair=>{let s=held.s;return Pairing(O{...held,s:S{...s,xs:filter(s.xs)}},s);};return build(o);}",
     "want": "E050|E051"
   },
   {
     "name": "owned callback parameter retains caller move refusal",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own (Wrapped,O){let build=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};let wrapped=build(o);return(wrapped,o);}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O):own (Wrapped,O){let build=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};let wrapped=build(o);return(wrapped,o);}",
     "want": "E050|E051"
   },
   {
     "name": "outer alias remains available after callback declaration",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O,own p:O):own(O,Wrapped){let build=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};let inner=o.s;return(O{...o,s:S{...inner,xs:filter(inner.xs)}},build(p));}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O,own p:O):own(O,Wrapped){let build=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};let inner=o.s;return(O{...o,s:S{...inner,xs:filter(inner.xs)}},build(p));}",
     "want": ""
   },
   {
@@ -206,37 +206,37 @@
   },
   {
     "name": "separate callback bindings keep their aliases",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O,own p:O):own(Wrapped,Wrapped){let a=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};let b=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};return(a(o),b(p));}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O,own p:O):own(Wrapped,Wrapped){let a=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};let b=(own held:O):own Wrapped=>{let s=held.s;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};return(a(o),b(p));}",
     "want": ""
   },
   {
     "name": "callback alias from another owner remains borrowed",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O,other:O):own Wrapped{let build=(own held:O,source:O):own Wrapped=>{let s=source.s;let n=held.s.n;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};return build(o,other);}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap(O)} function f(own o:O,other:O):own Wrapped{let build=(own held:O,source:O):own Wrapped=>{let s=source.s;let n=held.s.n;return Wrap(O{...held,s:S{...s,xs:filter(s.xs)}});};return build(o,other);}",
     "want": "E050|E051"
   },
   {
     "name": "alias record update moves a replaced field in an own argument",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function f(own s:S):own S{let t=s;return take(S{...t,xs:t.xs.append(1)});}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function f(own s:S):own S{let t=s;return take(S{...t,xs:t.xs.append(1)});}",
     "want": ""
   },
   {
     "name": "alias record update moves a replaced field in a bound own argument",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function f(own s:S):own S{let t=s;let u=take(S{...t,xs:t.xs.append(1)});return u;}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function f(own s:S):own S{let t=s;let u=take(S{...t,xs:t.xs.append(1)});return u;}",
     "want": ""
   },
   {
     "name": "alias record update stores a replaced field in an own argument",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function f(own s:S):own S{let t=s;let u=take(S{...t,xs:t.xs});return u;}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function f(own s:S):own S{let t=s;let u=take(S{...t,xs:t.xs});return u;}",
     "want": ""
   },
   {
     "name": "alias record update with a later read of the alias refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function f(own s:S):i32{let t=s;let u=take(S{...t,xs:t.xs.append(1)});return u.xs.len()+t.xs.len();}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function f(own s:S):i32{let t=s;let u=take(S{...t,xs:t.xs.append(1)});return u.xs.len()+t.xs.len();}",
     "want": "E050|E051"
   },
   {
     "name": "alias record update with a whole read in a field value refused",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function g(s:S):i32[]{return s.xs;} function f(own s:S):own S{let t=s;return take(S{...t,xs:g(t)});}",
+    "source": "struct H{fd:i32}function(own h:H)close():(){} struct S{xs:i32[],h:H} function take(own s:S):own S{return s;} function g(s:S):i32[]{return s.xs;} function f(own s:S):own S{let t=s;return take(S{...t,xs:g(t)});}",
     "want": "E050|E051"
   }
 ]

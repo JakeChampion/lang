@@ -28,7 +28,7 @@ function packet_equal(p: mp4.Packet, e: vectors.Packet): bool {
   return p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0;
 }
 
-function decode_track(input: [u8], track: mp4.Track, expected: vectors.Track, start: i32): Result[void, string] {
+function decode_track(input: [u8], track: mp4.Track, expected: vectors.Track, start: i32): Result[(), string] {
   let description = track.descriptions[0];
   let Ok(initial) = frame.create(description.format, frame.default_limits()) else {
     return Err("frame storage");
@@ -51,7 +51,7 @@ function decode_track(input: [u8], track: mp4.Track, expected: vectors.Track, st
   return Ok(());
 }
 
-function track_reference(input: [u8], track: mp4.Track, expected: vectors.Track): Result[void, string] {
+function track_reference(input: [u8], track: mp4.Track, expected: vectors.Track): Result[(), string] {
   if (track.descriptions.len() != 1 || track.packets.len() != expected.packets.len()) {
     return Err("entry counts");
   }
@@ -77,7 +77,7 @@ function track_reference(input: [u8], track: mp4.Track, expected: vectors.Track)
   return Ok(());
 }
 
-function reference(v: vectors.Vector): Result[void, string] {
+function reference(v: vectors.Vector): Result[(), string] {
   let Ok(input) = hex.decode(v.bytes) else {
     return Err("fixture hex");
   };

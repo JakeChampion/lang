@@ -7,13 +7,13 @@ import "./parser";
 import "./check";
 import "./compile";
 
-function report_diags(path: string, diags: diag.Diag[]): void {
+function report_diags(path: string, diags: diag.Diag[]): () {
   for d in diags {
     eprint(d.render(path));
   }
 }
 
-function report_problems(path: string, ps: check.Problem[]): void {
+function report_problems(path: string, ps: check.Problem[]): () {
   for p in ps {
     eprint(p.render(path));
   }

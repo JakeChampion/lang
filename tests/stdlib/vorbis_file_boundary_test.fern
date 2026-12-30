@@ -10,7 +10,7 @@ import "aac_kernel_check" as ref;
 import "vorbis_file_check";
 import "vorbis_file_smoke_vectors";
 
-function run(input: [u8], limits: vorbisfile.Limits): Result[void, pcm.AudioError] {
+function run(input: [u8], limits: vorbisfile.Limits): Result[(), pcm.AudioError] {
   let decoder = vorbisfile.decoder(limits)?;
   let at = 0;
   while (true) {

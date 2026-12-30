@@ -77,7 +77,7 @@ function valid_encoding(value: i32): bool {
   return value == PCM_I16 || value == PCM_F32;
 }
 
-function validate(config: Config, name: string, limits: Limits): Result[void, frame.VideoError] {
+function validate(config: Config, name: string, limits: Limits): Result[(), frame.VideoError] {
   if (config.pcm_encoding != 0 && !valid_encoding(config.pcm_encoding)) {
     return Err(frame.Unsupported);
   }
@@ -181,11 +181,11 @@ pub function fallback_to_software(failed: Selected, config: Config, infos: [capa
   return open_selected(config, candidates, policy.SoftwareOnly, limits);
 }
 
-pub function (decoder: Decoder) close(): Result[void, frame.VideoError] {
+pub function (decoder: Decoder) close(): Result[(), frame.VideoError] {
   return shared.close_handle(decoder.handle, decoder.scratch);
 }
 
-pub function (decoder: Decoder) flush(): Result[void, frame.VideoError] {
+pub function (decoder: Decoder) flush(): Result[(), frame.VideoError] {
   if (shared.c_flush(decoder.handle) != 0) {
     return Err(frame.Platform);
   }
@@ -196,7 +196,7 @@ pub function (decoder: Decoder) input(timeout_us: i64): Result[Option[shared.Inp
   return shared.input_handle(decoder.handle, decoder.scratch, decoder.limits.max_packet_bytes, timeout_us);
 }
 
-pub function (decoder: Decoder) submit(slot: shared.InputBuffer, bytes: [u8], time_us: i64, flags: u32): Result[void, frame.VideoError] {
+pub function (decoder: Decoder) submit(slot: shared.InputBuffer, bytes: [u8], time_us: i64, flags: u32): Result[(), frame.VideoError] {
   return shared.submit_handle(decoder.handle, decoder.limits.max_packet_bytes, slot, bytes, time_us, flags);
 }
 
@@ -259,7 +259,7 @@ pub function (decoder: Decoder) copy_output(buffer: shared.OutputBuffer, own byt
   return shared.copy_view(decoder.output_view(buffer)?, buffer, bytes);
 }
 
-pub function (decoder: Decoder) release(buffer: shared.OutputBuffer): Result[void, frame.VideoError] {
+pub function (decoder: Decoder) release(buffer: shared.OutputBuffer): Result[(), frame.VideoError] {
   if (buffer.index < 0) {
     return Err(frame.Header);
   }

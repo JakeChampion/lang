@@ -18,7 +18,7 @@ function encoded(value: string): string {
   return if (value == "") { "-" } else { hex.encode(value.bytes()) };
 }
 
-function emit(id: i32, source: string): void {
+function emit(id: i32, source: string): () {
   let p = wide.large_program(source);
   if (p.error != "") {
     print("wid " + id.to_string() + " error " + p.ops.len().to_string() + " " + encoded(p.error));

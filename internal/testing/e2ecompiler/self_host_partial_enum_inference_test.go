@@ -25,7 +25,7 @@ enum Wrapped[T] { Full(Box[T]), Empty }
 impl[T] Size for Wrapped[T] {
   function (self: Self) size(): i32 { match(self) { Full(b) => { return b.size(); }, Empty => { return 0; } } }
 }
-function exercise(i: i32): void {
+function exercise(i: i32): () {
   let b = Box { value: "payload" + i.to_string(), tag: "tag" + i.to_string() };
   let wrapped: Wrapped[string] = Full(b);
   let a: dyn Size = b; let c: dyn Size = wrapped;
@@ -52,10 +52,10 @@ function main(): i32 {
 enum Unused[T] { Value(T), Empty }
 function main(): i32 { let o = Ok(3); match(o) { Ok(v) => { assert(v == 3); }, Err(_) => { assert(false); } } return 0; }`},
 		{"inferred-lambda-result", `function main(): i32 { let f = () => { return Ok(3); }; match(f()) { Ok(v) => { assert(v == 3); }, Err(_) => { assert(false); } } return 0; }`},
-		{"inferred-lambda-result-join", `function exercise(flag: bool): void { let f = () => { if (flag) { return Ok(3); } return Err("failure"); }; match(f()) { Ok(v) => { assert(flag); assert(v == 3); }, Err(e) => { assert(!flag); assert(e == "failure"); } } } function main(): i32 { exercise(true); exercise(false); return 0; }`},
+		{"inferred-lambda-result-join", `function exercise(flag: bool): () { let f = () => { if (flag) { return Ok(3); } return Err("failure"); }; match(f()) { Ok(v) => { assert(flag); assert(v == 3); }, Err(e) => { assert(!flag); assert(e == "failure"); } } } function main(): i32 { exercise(true); exercise(false); return 0; }`},
 		{"escaping-owned-closure", `import "std/string";
 function invoke(f: () => i32): i32 { return f(); }
-function exercise(i: i32): void { let o = Err("payload" + i.to_string()); let copy = o; let f = (): i32 => { match(o) { Ok(_) => { return 0; }, Err(e) => { return e.len(); } } }; assert(invoke(f) == 8); match(copy) { Ok(_) => { assert(false); }, Err(e) => { assert(e == "payload" + i.to_string()); } } }
+function exercise(i: i32): () { let o = Err("payload" + i.to_string()); let copy = o; let f = (): i32 => { match(o) { Ok(_) => { return 0; }, Err(e) => { return e.len(); } } }; assert(invoke(f) == 8); match(copy) { Ok(_) => { assert(false); }, Err(e) => { assert(e == "payload" + i.to_string()); } } }
 function main(): i32 { for i in 0..8 { exercise(i); } return 0; }`},
 		{"user-closure-context", `enum Choice[T, E] { Pick(T), Reject(E) }
 function invoke(f: () => i64): i64 { return f(); }
@@ -78,7 +78,7 @@ function main(): i32 { assert(make() == 3i64); return 0; }`},
 function main(): i32 { match (make()) { Ok(v) => { assert(v == 3i64); }, Err(_) => { return 1; } } return 0; }`},
 		{"empty-array-result-join", `import "std/result";
 struct Status { failed: bool }
-function check(flag: bool): void {
+function check(flag: bool): () {
   let left = if (flag) { read_file_bytes("") } else { Ok([]) };
   let right = if (flag) { Ok([]) } else { read_file_bytes("") };
   let a = Status { failed: left.is_err() };
@@ -87,7 +87,7 @@ function check(flag: bool): void {
   assert(b.failed != flag);
 }
 function main(): i32 { check(true); check(false); return 0; }`},
-		{"literal-width-join", `function exercise(flag: bool): void { let o = if (flag) { Ok(1) } else { Ok(4294967297i64) }; match (o) { Ok(v) => { assert(v == if (flag) { 1i64 } else { 4294967297i64 }); }, Err(_) => { assert(false); } } }
+		{"literal-width-join", `function exercise(flag: bool): () { let o = if (flag) { Ok(1) } else { Ok(4294967297i64) }; match (o) { Ok(v) => { assert(v == if (flag) { 1i64 } else { 4294967297i64 }); }, Err(_) => { assert(false); } } }
 function main(): i32 { exercise(true); exercise(false); return 0; }`},
 		{"user-literal-context", `enum Choice[T, E] { Pick(T), Reject(E) }
 function make(): Choice[i64, string] { let o = Pick(-3); return o; }
@@ -102,18 +102,18 @@ function main(): i32 { match (make()) { Ok(v) => { assert(v == 4294967297i64); }
 function main(): i32 { match (make()) { Ok(_) => { return 1; }, Err(e) => { assert(e == "payload!"); } } return 0; }`},
 		{"shared-context", `import "std/string";
 function length(o: Result[i64, string]): i32 { match (o) { Ok(_) => { return 0; }, Err(e) => { return e.len(); } } }
-function exercise(i: i32): void { let o = Err("payload" + i.to_string()); let copy = o; assert(length(o) == 8); match (copy) { Ok(_) => { assert(false); }, Err(e) => { assert(e == "payload" + i.to_string()); } } }
+function exercise(i: i32): () { let o = Err("payload" + i.to_string()); let copy = o; assert(length(o) == 8); match (copy) { Ok(_) => { assert(false); }, Err(e) => { assert(e == "payload" + i.to_string()); } } }
 function main(): i32 { for i in 0..8 { exercise(i); } return 0; }`},
-		{"branch-join", `function exercise(flag: bool): void { let o = if (flag) { Ok(4294967297i64) } else { Err("payload" + "!") }; match (o) { Ok(v) => { assert(flag); assert(v == 4294967297i64); }, Err(e) => { assert(!flag); assert(e == "payload!"); } } }
+		{"branch-join", `function exercise(flag: bool): () { let o = if (flag) { Ok(4294967297i64) } else { Err("payload" + "!") }; match (o) { Ok(v) => { assert(flag); assert(v == 4294967297i64); }, Err(e) => { assert(!flag); assert(e == "payload!"); } } }
 function main(): i32 { exercise(true); exercise(false); return 0; }`},
 		{"owned-error", `import "std/string";
-function exercise(i: i32): void { let o = Err("payload" + i.to_string()); match (o) { Ok(_) => { assert(false); }, Err(e) => { assert(e == "payload" + i.to_string()); assert(e.len() > 7); } } }
+function exercise(i: i32): () { let o = Err("payload" + i.to_string()); match (o) { Ok(_) => { assert(false); }, Err(e) => { assert(e == "payload" + i.to_string()); assert(e.len() > 7); } } }
 function main(): i32 { for i in 0..8 { exercise(i); } return 0; }`},
 		{"user-enum", `enum Choice[T, E] { Pick(T), Reject(E) }
 function main(): i32 { let o = Pick(4294967297i64); match (o) { Pick(v) => { assert(v + 1i64 == 4294967298i64); }, Reject(_) => { return 1; } } return 0; }`},
 		{"user-owned", `import "std/string";
 enum Choice[T, E] { Pick(T), Reject(E) }
-function exercise(i: i32): void { let o = Choice.Reject("payload" + i.to_string()); let copy = o; match (o) { Pick(_) => { assert(false); }, Reject(e) => { assert(e.len() == 8); } } match (copy) { Pick(_) => { assert(false); }, Reject(e) => { assert(e == "payload" + i.to_string()); } } }
+function exercise(i: i32): () { let o = Choice.Reject("payload" + i.to_string()); let copy = o; match (o) { Pick(_) => { assert(false); }, Reject(e) => { assert(e.len() == 8); } } match (copy) { Pick(_) => { assert(false); }, Reject(e) => { assert(e == "payload" + i.to_string()); } } }
 function main(): i32 { for i in 0..8 { exercise(i); } return 0; }`},
 		{"user-two-instances", `enum Choice[T, E] { Pick(T), Reject(E) }
 function main(): i32 { let a = Pick(4294967297i64); let b = Pick(1.5 as f32); match (a) { Pick(v) => { assert(v == 4294967297i64); }, Reject(_) => { return 1; } } match (b) { Pick(v) => { assert(f32_bits(v) == 1069547520); }, Reject(_) => { return 2; } } return 0; }`},
@@ -123,7 +123,7 @@ function main(): i32 { match (make()) { Pick(v) => { assert(v == 4294967297i64);
 		{"user-shared-context", `import "std/string";
 enum Choice[T, E] { Pick(T), Reject(E) }
 function length(o: Choice[i64, string]): i32 { match (o) { Pick(_) => { return 0; }, Reject(e) => { return e.len(); } } }
-function exercise(i: i32): void { let o = Choice.Reject("payload" + i.to_string()); let copy = o; assert(length(o) == 8); match (copy) { Pick(_) => { assert(false); }, Reject(e) => { assert(e == "payload" + i.to_string()); } } }
+function exercise(i: i32): () { let o = Choice.Reject("payload" + i.to_string()); let copy = o; assert(length(o) == 8); match (copy) { Pick(_) => { assert(false); }, Reject(e) => { assert(e == "payload" + i.to_string()); } } }
 function main(): i32 { for i in 0..8 { exercise(i); } return 0; }`},
 		{"generic-join", `function first[T](a: T, b: T): T { return a; }
 function main(): i32 { let o = first(Ok(4294967297i64), Err("payload" + "!")); match (o) { Ok(v) => { assert(v == 4294967297i64); }, Err(_) => { return 1; } } return 0; }`},

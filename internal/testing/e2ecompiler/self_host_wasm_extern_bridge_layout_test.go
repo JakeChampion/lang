@@ -84,7 +84,7 @@ function main(): i32 { block(3); return 0; }`,
 		{
 			name: "void-export-shim",
 			src: `@export("local:test/handler@0.1.0", "handle")
-function on_request(x: i32): void { return; }`,
+function on_request(x: i32): () { return; }`,
 			want: []string{
 				"(drop (call $on_request (local.get 0)))",
 				`(export "local:test/handler@0.1.0#handle" (func $__xwrap_on_request))`,

@@ -12,7 +12,7 @@ import "std/log";
 
 struct App { ctx: usize, done: bool }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -63,7 +63,7 @@ function thread(ctx: usize): bool {
   return sent;
 }
 
-function reader(ctx: usize, a: nfc.Adapter): void {
+function reader(ctx: usize, a: nfc.Adapter): () {
   let on = nfc.enabled(ctx, a);
   let listens = nfc.listen(ctx, a, nfc.READ_ALL | nfc.NO_SOUND);
   log.warn("nfctest: enabled " + on.to_string() + " listen " + listens.to_string());

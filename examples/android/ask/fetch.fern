@@ -29,11 +29,11 @@ pub const FETCH_FAILED: i32 = 2;
 // Wi-Fi only when its last argument is true. It returns the number of the
 // download, or -1. `state` gives the state of a download and the bytes
 // that came. `remove` deletes a download and its file.
-pub struct Fetch { start: (string, string, bool) => i64, state: (i64) => (i32, i64), remove: (i64) => void }
+pub struct Fetch { start: (string, string, bool) => i64, state: (i64) => (i32, i64), remove: (i64) => () }
 
 // A page that cannot download.
 pub function no_fetch(): Fetch {
-  return Fetch { start: (address: string, name: string, wifi: bool): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): void => {} };
+  return Fetch { start: (address: string, name: string, wifi: bool): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): () => {} };
 }
 
 function megabytes(bytes: i64): string {
@@ -41,7 +41,7 @@ function megabytes(bytes: i64): string {
 }
 
 // Tells the system to delete the downloads `ids` and their files.
-pub function removed(f: Fetch, ids: i64[]): void {
+pub function removed(f: Fetch, ids: i64[]): () {
   let remove = f.remove;
   for id in ids {
     remove(id);
@@ -171,7 +171,7 @@ pub function keep_coming(file: string, c: Coming): bool {
   return write_file(file, lines.join("\n")).is_ok();
 }
 
-pub function forget_coming(file: string): void {
+pub function forget_coming(file: string): () {
   let _ = remove_file(file);
 }
 

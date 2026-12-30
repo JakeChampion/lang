@@ -2,7 +2,7 @@ function id[T](a: T): T {
   return a;
 }
 
-function main(): void {
+function main(): () {
   let x = 16777217.0;
   let y = x as i64;
   let z: f32 = x;

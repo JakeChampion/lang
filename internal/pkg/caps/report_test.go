@@ -57,7 +57,7 @@ function main(): i32 {
   util.read_it();
   return 0;
 }`,
-		"util.fern": `pub function read_it(): void {
+		"util.fern": `pub function read_it(): () {
   read_file("/etc/hostname");
 }`,
 	})

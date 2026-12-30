@@ -21,7 +21,7 @@ function sampling(components: [frame.Component]): order.Sampling[] {
   return result;
 }
 
-function plane_shape(plane: Plane, component: frame.Component, options: Options, plan: order.Plan): Result[void, WriteError] {
+function plane_shape(plane: Plane, component: frame.Component, options: Options, plan: order.Plan): Result[(), WriteError] {
   let width = (options.frame.width * component.horizontal + plan.max_horizontal - 1) / plan.max_horizontal;
   let height = (options.frame.height * component.vertical + plan.max_vertical - 1) / plan.max_vertical;
   if (plane.layout.width != width || plane.layout.height != height) {
@@ -69,7 +69,7 @@ function extent(component: frame.Component, plan: order.Plan, interleaved: bool)
   return blocks.BlockExtent { columns: plan.columns * (if (interleaved) { component.horizontal } else { 1 }), rows: plan.rows * (if (interleaved) { component.vertical } else { 1 }) };
 }
 
-function fold_result(result: Result[order.Fold[i32], order.FoldError[WriteError]]): Result[void, WriteError] {
+function fold_result(result: Result[order.Fold[i32], order.FoldError[WriteError]]): Result[(), WriteError] {
   return match (result) {
     Ok(_) => Ok(()), Err(order.Order(order.Cancelled)) => Err(WriteError.Cancelled),
     Err(order.Order(e)) => Err(WriteError.Order(e)), Err(order.Consumer(e)) => Err(e),
@@ -81,7 +81,7 @@ pub function encode(planes: [Plane], components: frame.Component[], tables: fram
   let plan = inspect(planes, components, options)?;
   let result = frame.encode_components_produced(
     planes, components, tables, options.frame, cancelled,
-    (source: [Plane], emit: ([i32]) => Result[void, entropy.EncodeError]): Result[void, WriteError] => {
+    (source: [Plane], emit: ([i32]) => Result[(), entropy.EncodeError]): Result[(), WriteError] => {
       let retained: Plane[] = [];
       for item in source {
         retained = retained.append(item);

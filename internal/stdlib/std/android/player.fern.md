@@ -268,12 +268,12 @@ function begin(e: jni.Env): bool {
   return true;
 }
 
-function end(e: jni.Env): void {
+function end(e: jni.Env): () {
   let _ = jni.pop_local_frame(e, 0 as usize);
 }
 
 // True when the call of a wrapper did not throw.
-function done(got: Result[void, jni.JavaError]): bool {
+function done(got: Result[(), jni.JavaError]): bool {
   return match (got) {
     Ok(_) => true,
     Err(_) => false,
@@ -466,7 +466,7 @@ function target_classes(e: jni.Env): Option[TargetClasses] {
   return Some(TargetClasses { textures: textures, surfaces: surfaces });
 }
 
-function (c: TargetClasses) release(e: jni.Env): void {
+function (c: TargetClasses) release(e: jni.Env): () {
   c.surfaces.release(e);
   c.textures.release(e);
 }
@@ -511,7 +511,7 @@ pub function target(ctx: usize, texture_id: i32): Option[Target] {
   return Some(Target { texture: saved_st, surface: saved_surface });
 }
 
-function release_target(e: jni.Env, c: TargetClasses, st: usize, surface: usize): void {
+function release_target(e: jni.Env, c: TargetClasses, st: usize, surface: usize): () {
   let _ = c.surfaces.release_(e, bindings.Surface { ref: surface });
   let _ = c.textures.release_(e, bindings.SurfaceTexture { ref: st });
 }
@@ -582,7 +582,7 @@ pub function next_frame(ctx: usize, t: Target): Option[TargetFrame] {
 }
 
 // Releases the Surface and the SurfaceTexture of `t`.
-pub function close_target(ctx: usize, t: Target): void {
+pub function close_target(ctx: usize, t: Target): () {
   let e = android.env(ctx);
   if (!begin(e)) {
     return;
@@ -597,7 +597,7 @@ pub function close_target(ctx: usize, t: Target): void {
 }
 
 // Takes the video off the window, so the app can lock it again.
-pub function hide(ctx: usize, p: Player): void {
+pub function hide(ctx: usize, p: Player): () {
   let e = android.env(ctx);
   if (!begin(e)) {
     return;
@@ -873,7 +873,7 @@ pub function video_size(ctx: usize, p: Player): (i32, i32) {
 
 // Stops the stream and takes the video off the window. The player keeps its
 // listeners, and `open` plays the next stream.
-pub function stop(ctx: usize, p: Player): void {
+pub function stop(ctx: usize, p: Player): () {
   let e = android.env(ctx);
   if (!begin(e)) {
     return;
@@ -921,7 +921,7 @@ pub function set_next(ctx: usize, p: Player, next: Option[Player]): bool {
 }
 
 // Stops the player and frees it and its listener.
-pub function close(ctx: usize, p: Player): void {
+pub function close(ctx: usize, p: Player): () {
   let e = android.env(ctx);
   if (!begin(e)) {
     return;
@@ -943,7 +943,7 @@ Each native method of the app's listener calls one of these with its `JNIEnv` an
 
 ```fern
 <<the listener>>=
-function post(e: jni.Env, mp: usize, c: Change): void {
+function post(e: jni.Env, mp: usize, c: Change): () {
   if (!begin(e)) {
     return;
   }
@@ -956,11 +956,11 @@ function post(e: jni.Env, mp: usize, c: Change): void {
   let sent = android.tell(e, kind, arg);
 }
 
-pub function prepared(e: jni.Env, listener: usize, mp: usize): void {
+pub function prepared(e: jni.Env, listener: usize, mp: usize): () {
   post(e, mp, Prepared);
 }
 
-pub function completed(e: jni.Env, listener: usize, mp: usize): void {
+pub function completed(e: jni.Env, listener: usize, mp: usize): () {
   post(e, mp, Completed);
 }
 
@@ -976,7 +976,7 @@ pub function info(e: jni.Env, listener: usize, mp: usize, what: i32, extra: i32)
   return 0u8;
 }
 
-pub function seeked(e: jni.Env, listener: usize, mp: usize): void {
+pub function seeked(e: jni.Env, listener: usize, mp: usize): () {
   post(e, mp, Seeked);
 }
 ```

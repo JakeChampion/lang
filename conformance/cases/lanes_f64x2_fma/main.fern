@@ -22,7 +22,7 @@ function lane_text(r: f64, a: f64, b: f64, c: f64): string {
   return bits(r) + " " + bits(a * b + c) + " " + tag;
 }
 
-function show(name: string, a: f64x2, b: f64x2, c: f64x2): void {
+function show(name: string, a: f64x2, b: f64x2, c: f64x2): () {
   let r = __f64x2_mul_add(a, b, c);
   let first = lane_text(__f64x2_lane(r, 0), __f64x2_lane(a, 0), __f64x2_lane(b, 0), __f64x2_lane(c, 0));
   let second = lane_text(__f64x2_lane(r, 1), __f64x2_lane(a, 1), __f64x2_lane(b, 1), __f64x2_lane(c, 1));
@@ -39,7 +39,7 @@ function same(v: f64x2, lo: f64, hi: f64): string {
 // Each sum is held in a register across the loop: in the first factor, in
 // the second factor, and in the addend. The scalar chains give the bits each
 // lane must have.
-function chains(x: f64x2): void {
+function chains(x: f64x2): () {
   let a = __f64x2_splat(1.0);
   let b = __f64x2_splat(1.0);
   let c = __f64x2_splat(1.0);
@@ -112,7 +112,7 @@ function draw(s: u64): Case {
   return Case { s: r3, x: x, y: y, z: z };
 }
 
-function random_cases(n: i32): void {
+function random_cases(n: i32): () {
   let s = 88172645463325252 as u64;
   let h = 1469598103934665603 as u64;
   let differ = 0;

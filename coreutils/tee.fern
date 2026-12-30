@@ -111,7 +111,7 @@ function put(c: Copy, chunk: u8[]): Copy {
   return s;
 }
 
-function close_files(own c: Copy): void {
+function close_files(own c: Copy): () {
   for o in c.outs {
     if (o.is_file) {
       o.w.close();

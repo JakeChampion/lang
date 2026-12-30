@@ -7,7 +7,7 @@ import (
 )
 
 const tcpSendBufProgram = `import "std/bench";
-function send_from(fd: Socket, b: usize, from: i32): void {
+function send_from(fd: Socket, b: usize, from: i32): () {
     let at: i32 = from;
     while (at < buf_len(b)) {
         let n: i32 = tcp_send_buf(fd, b, at);
@@ -15,7 +15,7 @@ function send_from(fd: Socket, b: usize, from: i32): void {
         at = at + n;
     }
 }
-function fill(b: usize): void {
+function fill(b: usize): () {
     for i in 0..8193 { buf_push_byte(b, i % 256); }
 }
 function main(): i32 {

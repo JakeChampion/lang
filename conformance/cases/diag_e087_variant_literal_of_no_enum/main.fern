@@ -2,6 +2,6 @@
 
 import "./shapes";
 
-function main(): void {
+function main(): () {
   let a = shapes.Zed.Nope { a: 1 };
 }

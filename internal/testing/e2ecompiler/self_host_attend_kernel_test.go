@@ -45,7 +45,7 @@ function floats(count: i32, seed: u32): f32[] {
   return out;
 }
 
-function show(tag: string, t: f32[]): void {
+function show(tag: string, t: f32[]): () {
   let out: string = tag + " " + t.len().to_string();
   for v in t {
     out = out + " " + hex(f32_bits(v), 8);
@@ -53,7 +53,7 @@ function show(tag: string, t: f32[]): void {
   print(out);
 }
 
-function lines(heads: i32, kv: i32, span: i32, count: i32, dim: i32): void {
+function lines(heads: i32, kv: i32, span: i32, count: i32, dim: i32): () {
   let tag: string = heads.to_string() + " " + kv.to_string() + " " + span.to_string() + " " + count.to_string() + " " + dim.to_string();
   let cache: f32[] = floats(kv * span * dim, (dim * 7 + span) as u32);
   show("dots " + tag, __attend_dots(floats(heads * dim, (dim * 11 + heads) as u32), cache, heads, span, count));

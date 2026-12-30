@@ -10,7 +10,7 @@ function (self: Box[Box[i32]]) deep(): i32 {
   return self.x.x + 2;
 }
 
-function main(): void {
+function main(): () {
   let b = Box[i32] { x: 41 };
   print(b.total());
   let s = Box { x: "s" };

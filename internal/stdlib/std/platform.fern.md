@@ -56,7 +56,7 @@ import "std/http/trace";
 ```fern
 <<3 pub trait Platform>>=
 pub trait Platform {
-  function (self: Self) log(msg: string): void;
+  function (self: Self) log(msg: string): ();
 
   function (self: Self) now(): time.Timestamp;
 
@@ -70,7 +70,7 @@ pub trait Platform {
 
   function (self: Self) next_i32(): i32;
 
-  function (self: Self) sleep(d: time.Duration): void;
+  function (self: Self) sleep(d: time.Duration): ();
 
   function (self: Self) http(req: fetch.Request): Result[HttpResponse, fetch.FetchError];
 
@@ -159,7 +159,7 @@ pub function passed(deadline: Option[time.Instant], now: time.Instant): bool {
 ```fern
 <<5 impl Platform for Host>>=
 impl Platform for Host {
-  function (self: Host) log(msg: string): void {
+  function (self: Host) log(msg: string): () {
     eprint(msg);
   }
 
@@ -187,7 +187,7 @@ impl Platform for Host {
     return random_i32();
   }
 
-  function (self: Host) sleep(d: time.Duration): void {
+  function (self: Host) sleep(d: time.Duration): () {
     let none: i32[] = [];
     let woke = async.wait_any(none, Some(clock.instant().add(d)));
   }

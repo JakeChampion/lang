@@ -1138,7 +1138,7 @@ function ssa_arg_loc(mask: string, p: i32): i32 {
   return p;
 }
 
-function ssa_lane_refuse(what: string): void {
+function ssa_lane_refuse(what: string): () {
   eprint("fern: error: " + what + ": a lane value crosses a call only as one of the first " + util.i32_to_string(ssa_nargs()) + " arguments of a direct call, or as its result");
   exit(3);
 }
@@ -1846,7 +1846,7 @@ function ssa_cold_clobbers(cold: i32[]): i32[] {
 
 // Stops the compile when the allocation of `f` fails the check of
 // ssaalloccheck.
-function ssa_check_allocation(f: ssa.SFunc, r: irtables.Lowered, picked: Allocated, carry: i32[], label_name: string, s: asmcore.EmitState): void {
+function ssa_check_allocation(f: ssa.SFunc, r: irtables.Lowered, picked: Allocated, carry: i32[], label_name: string, s: asmcore.EmitState): () {
   let rules = ssaalloccheck.Rules {
     nregs: ssa_nregs(), nsaved: ssa_nsaved(), nf: ssa_nfregs(), nfs: ssa_nfsaved(), abi_reg: -1,
     before_first: 0, before: ssa_word_masks(f, r),

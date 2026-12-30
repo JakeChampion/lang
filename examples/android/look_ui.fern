@@ -19,7 +19,7 @@ pub function theme(dark: bool): ui.Theme {
 // Words of round dots, `high` dp high, in the color of the role `role`.
 pub function dots[M](text: string, high: f64, role: i32): ui.El[M] {
   let wide = matrix.width(text, 100) as f64 / 100.0 * (high / (matrix.ROWS as f64));
-  let paint = (color: i32): ((draw.Frame, i32, i32, i32, i32) => void) => (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => { matrix.text(f, x, y, text, (h / matrix.ROWS).max(1), color); };
+  let paint = (color: i32): ((draw.Frame, i32, i32, i32, i32) => ()) => (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => { matrix.text(f, x, y, text, (h / matrix.ROWS).max(1), color); };
   return ui.tinted("dots:" + text + ":" + high.to_string(), role, paint).width(wide.ceil() + 1.0).height(high).described(text);
 }
 

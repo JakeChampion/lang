@@ -452,7 +452,7 @@ pub function (o: JsonObject) map_values(f: (JsonValue) => JsonValue): JsonObject
 
 ```fern
 <<8 pub function (o: JsonObject) for_each(f: (string, JsonValue)>>=
-pub function (o: JsonObject) for_each(f: (string, JsonValue) => void): void {
+pub function (o: JsonObject) for_each(f: (string, JsonValue) => ()): () {
   let i = 0;
   while (i < o.names.len()) {
     f(o.names[i], o.items[i]);
@@ -812,7 +812,7 @@ function __json_byte(s: string, i: i32): i32 {
   return s[i] as i32;
 }
 
-function __json_fail(at: Cell[i32], pos: i32): void {
+function __json_fail(at: Cell[i32], pos: i32): () {
   if (at.get() >= 0) {
     at.set(-1 - pos);
   }

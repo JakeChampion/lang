@@ -1,6 +1,6 @@
 // Writes a frame for the inlined call `call` and for each call around it, the
 // outermost first.
-function __fern_profile_inlined(base: usize, call: usize): void {
+function __fern_profile_inlined(base: usize, call: usize): () {
   let depth: usize = 0;
   let c: usize = call;
   while (c != 0) {

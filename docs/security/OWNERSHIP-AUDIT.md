@@ -325,7 +325,7 @@ A result has the loans of the parameters, so a cell from a call that borrows is 
 The case `own_cell_leaves_the_function_with_owned_content` runs the valid forms.
 The normative case for the forms that stay refused is `diag_e109`.
 
-A function can store a borrowed parameter in a cell that it got: `function store(c: Cell[Writer], w: Writer): void { c.set(w); }`.
+A function can store a borrowed parameter in a cell that it got: `function store(c: Cell[Writer], w: Writer): () { c.set(w); }`.
 The checker accepts that store, and the cell then borrows from the stored value ([#19923](https://github.com/JakeChampion/lang/issues/19923)).
 A `set` or `replace` gives the cell the loans of the stored value.
 An assignment gives its loans to a local in the same way.

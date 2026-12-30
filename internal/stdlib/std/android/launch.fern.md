@@ -47,7 +47,7 @@ import "std/jni";
 <<start>>=
 // Sets the callbacks of `activity` and starts the loop thread at
 // `thread_main`. Call it from ANativeActivity_onCreate.
-pub function start(activity: usize, thread_main: usize): void {
+pub function start(activity: usize, thread_main: usize): () {
   android.start(activity, thread_main);
 }
 ```
@@ -59,7 +59,7 @@ The system calls these methods on the UI thread.
 ```fern
 <<callbacks>>=
 @jni("dev.fern.android.Back implements android.window.OnBackInvokedCallback", "void onBackInvoked()")
-pub function back_invoked(env: jni.Env, thiz: usize): void {
+pub function back_invoked(env: jni.Env, thiz: usize): () {
   android.back_invoked(env, thiz);
 }
 
@@ -69,17 +69,17 @@ pub function insets_applied(env: jni.Env, thiz: usize, view: usize, insets: usiz
 }
 
 @jni("dev.fern.android.Memory implements android.content.ComponentCallbacks2", "void onTrimMemory(int)")
-pub function memory_trimmed(env: jni.Env, thiz: usize, level: i32): void {
+pub function memory_trimmed(env: jni.Env, thiz: usize, level: i32): () {
   android.memory_trimmed(env, level);
 }
 
 @jni("dev.fern.android.Memory", "void onLowMemory()")
-pub function memory_low(env: jni.Env, thiz: usize): void {
+pub function memory_low(env: jni.Env, thiz: usize): () {
   android.memory_low(env);
 }
 
 @jni("dev.fern.android.Memory", "void onConfigurationChanged(android.content.res.Configuration)")
-pub function application_configured(env: jni.Env, thiz: usize, config: usize): void {
+pub function application_configured(env: jni.Env, thiz: usize, config: usize): () {
   android.application_configured(env);
 }
 ```

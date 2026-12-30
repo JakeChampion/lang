@@ -293,12 +293,12 @@ func TestFeatureCensusMethodDeclarations(t *testing.T) {
 		nested  int
 		methods int
 	}{
-		{"nested visitor", "function outer(): void {\n  function visit(): void {}\n}\n", 1, 0},
-		{"impl method", "impl mem.Drop for Root {\n  @noinline\n  function (self: Self) drop(): void {}\n}\n", 0, 1},
-		{"nested in impl method", "impl T for S {\n  function (self: Self) run(): void {\n    function visit(): void {}\n  }\n}\n", 1, 1},
-		{"trait methods", "trait T {\n  function (self: Self) declared(): void;\n  function (self: Self) defaulted(): void {\n    function visit(): void {}\n  }\n}\n", 1, 2},
-		{"multiline impl", "impl T\nfor S\n{\n  function run(\n    self: Self\n  ): void {}\n}\nfunction outer(): void {\n  function visit(): void {}\n}\n", 1, 1},
-		{"literal braces", "impl T for S {\n  function (self: Self) run(): void {\n    print(\"} impl X {\");\n    function visit(): void {}\n  }\n}\n", 1, 1},
+		{"nested visitor", "function outer(): () {\n  function visit(): () {}\n}\n", 1, 0},
+		{"impl method", "impl mem.Drop for Root {\n  @noinline\n  function (self: Self) drop(): () {}\n}\n", 0, 1},
+		{"nested in impl method", "impl T for S {\n  function (self: Self) run(): () {\n    function visit(): () {}\n  }\n}\n", 1, 1},
+		{"trait methods", "trait T {\n  function (self: Self) declared(): ();\n  function (self: Self) defaulted(): () {\n    function visit(): () {}\n  }\n}\n", 1, 2},
+		{"multiline impl", "impl T\nfor S\n{\n  function run(\n    self: Self\n  ): () {}\n}\nfunction outer(): () {\n  function visit(): () {}\n}\n", 1, 1},
+		{"literal braces", "impl T for S {\n  function (self: Self) run(): () {\n    print(\"} impl X {\");\n    function visit(): () {}\n  }\n}\n", 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := strippedSource{name: "probe.fern", lines: strings.Split(stripFernLiterals(tc.source), "\n")}

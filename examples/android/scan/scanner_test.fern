@@ -210,7 +210,7 @@ function device(f: Fake): scanner.Device {
       return at;
     },
     allowed: (): bool => f.allowed.get(),
-    ask: (): void => { f.asks.set(f.asks.get() + 1); },
+    ask: (): () => { f.asks.set(f.asks.get() + 1); },
     open: (width: i32, height: i32): Option[scanner.Opened] => {
       f.opens.set(f.opens.get() + 1);
       f.sizes.set(f.sizes.get().append(width.to_string() + "x" + height.to_string()));
@@ -231,7 +231,7 @@ function device(f: Fake): scanner.Device {
       f.frames.set(rest);
       return Some(waiting[0]);
     },
-    close: (c: camera.Camera): void => { f.closes.set(f.closes.get() + 1); },
+    close: (c: camera.Camera): () => { f.closes.set(f.closes.get() + 1); },
     control: (c: camera.Camera, k: scanner.Control): bool => {
       f.controlled.set(f.controlled.get().append(control_name(k)));
       if let scanner.Point(x, y) = k {

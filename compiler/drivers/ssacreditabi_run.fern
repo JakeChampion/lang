@@ -12,7 +12,7 @@ import "../util";
 import "./ssacreditboxed" as boxed;
 import "../passing";
 
-function partial_sibling_controls(sub: ircore.Sub): void {
+function partial_sibling_controls(sub: ircore.Sub): () {
   partial_expect(sub, "partial_left", 1, false, "field differs from incoming", 198);
   let kept: semrecords.Record[] = [];
   let viewed: semrecords.Record[] = [];
@@ -47,7 +47,7 @@ function widened_records(sub: ircore.Sub): semrecords.Record[] {
   return wide;
 }
 
-function partial_metadata_controls(sub: ircore.Sub): void {
+function partial_metadata_controls(sub: ircore.Sub): () {
   let contracts: ssasem.Contract[] = [];
   for c in sub.physical_contracts {
     if (c.name == "partial_left") {
@@ -94,7 +94,7 @@ function partial_metadata_controls(sub: ircore.Sub): void {
   partial_expect(sub, "partial_left", 0, true, "proved guarded", 197);
 }
 
-function selected_schema_controls(sub: ircore.Sub): void {
+function selected_schema_controls(sub: ircore.Sub): () {
   selected_expect(sub, "extract_left", 2, false, "selected child type differs", 150);
   let kept: semrecords.Record[] = [];
   let viewed: semrecords.Record[] = [];
@@ -113,7 +113,7 @@ function selected_schema_controls(sub: ircore.Sub): void {
   selected_expect(ircore.Sub { ...sub, physical_records: semrecords.records_of(viewed) }, "extract_left", 0, false, "unsupported sibling effects", 153);
 }
 
-function selected_sibling_release_control(sub: ircore.Sub): void {
+function selected_sibling_release_control(sub: ircore.Sub): () {
   let extra: irtables.LowerResult[] = [];
   let releases = 0;
   for b in sub.extra {
@@ -141,7 +141,7 @@ function selected_sibling_release_control(sub: ircore.Sub): void {
   require(!refused.ok && refused.function_name == "__sem_drop_Parent" && refused.message == "child release mismatch", 148);
 }
 
-function selected_body_controls(sub: ircore.Sub): void {
+function selected_body_controls(sub: ircore.Sub): () {
   for mutation in 0..4 {
     let bodies: irtables.LowerResult[] = [];
     let hits = 0;
@@ -295,7 +295,7 @@ function origin_wrapper_contract(contracts: ssasem.Contract[], c: ssasem.Contrac
   return contracts;
 }
 
-function origin_schema_controls(sub: ircore.Sub): void {
+function origin_schema_controls(sub: ircore.Sub): () {
   for r in sub.physical_records.list {
     origin_caller_expect(ircore.Sub { ...sub, physical_finalizers: [ssasem.Finalizer { receiver: semrecords.name_of(r.ty), symbol: "checked_selected_drop", writes: true }] }, "select_parent", "unsupported origin caller types or finalizers");
   }
@@ -382,13 +382,13 @@ function origin_mutated_contracts(sub: ircore.Sub, mode: i32): ssasem.Contract[]
   return contracts;
 }
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
 }
 
-function expect(sub: ircore.Sub, ok: bool, reason: string, id: i32): void {
+function expect(sub: ircore.Sub, ok: bool, reason: string, id: i32): () {
   let p = abi.check(sub, "extract", "__sem_drop_Parent", "__sem_release_Parent");
   if (p.ok != ok || p.function_name != "extract" || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -400,13 +400,13 @@ function source(mode: i32): string {
   if (mode >= 6) {
     let finalizer = "";
     if (mode == 7 || mode == 9) {
-      finalizer = "trait Drop { function (self: Self) drop(): void; }\nimpl[T] Drop for Leaf[T] { function (self: Self) drop(): void {} }\n";
+      finalizer = "trait Drop { function (self: Self) drop(): (); }\nimpl[T] Drop for Leaf[T] { function (self: Self) drop(): () {} }\n";
     }
     if (mode == 9) {
-      finalizer = "trait Other { function (self: Self) drop(): void; }\nimpl[T] Other for Leaf[T] { function (self: Self) drop(): void {} }\n" + finalizer;
+      finalizer = "trait Other { function (self: Self) drop(): (); }\nimpl[T] Other for Leaf[T] { function (self: Self) drop(): () {} }\n" + finalizer;
     }
     if (mode == 8) {
-      finalizer = "function (self: Leaf[T]) drop(): void {}\n";
+      finalizer = "function (self: Leaf[T]) drop(): () {}\n";
     }
     return "struct Leaf[T] { n: T, a:T, b:T, c:T, d:T }\nstruct Parent { child: Leaf[i32] }\n" + finalizer
       + "@noinline\nfunction extract(own p: Parent): Leaf[i32] { return p.child; }\n"
@@ -427,7 +427,7 @@ function source(mode: i32): string {
     if (mode == 3) {
       name = "Parent";
     }
-    finalizer = "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for " + name + " { function (self: Self) drop(): void {} }\n";
+    finalizer = "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for " + name + " { function (self: Self) drop(): () {} }\n";
   }
   if (mode == 4) {
     leaf = "struct Leaf { n: string }\n";
@@ -443,7 +443,7 @@ function source(mode: i32): string {
     + "function main(): i32 { let l = " + value + "; let p = " + init + "; return " + result + "; }\n";
 }
 
-function target_checks(target: string): void {
+function target_checks(target: string): () {
   let reasons = ["", "", "user finalizer", "user finalizer", "child is not a flat", "exactly the result child", "", "user finalizer", "", "user finalizer"];
   for mode in 0..10 {
     let driven = semlower.driven(boxed.parsed(source(mode), ["extract"]), target);
@@ -493,7 +493,7 @@ function target_checks(target: string): void {
   }
 }
 
-function expect_replace(sub: ircore.Sub, ok: bool, reason: string, id: i32): void {
+function expect_replace(sub: ircore.Sub, ok: bool, reason: string, id: i32): () {
   let p = abi.check_replace(sub, "replace", "__sem_drop_Parent", "__sem_release_Parent");
   if (p.ok != ok || p.function_name != "replace" || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -514,7 +514,7 @@ function replacement_source(mode: i32): string {
     if (mode == 2) {
       name = "Leaf";
     }
-    finalizer = "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for " + name + " { function (self: Self) drop(): void {} }\n";
+    finalizer = "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for " + name + " { function (self: Self) drop(): () {} }\n";
   }
   if (mode == 3) {
     leaf = "struct Leaf { n: string }\n";
@@ -535,7 +535,7 @@ function replacement_source(mode: i32): string {
     + "function main(): i32 { let l: " + child_type + " = " + value + "; let p = " + init + "; return " + result + "; }\n";
 }
 
-function replacement_checks(target: string): void {
+function replacement_checks(target: string): () {
   let reasons = ["", "user finalizer", "user finalizer", "child is not a flat", "exactly the incoming child", ""];
   for mode in 0..6 {
     let sub = semlower.driven(boxed.parsed(replacement_source(mode), ["replace"]), target).sub;
@@ -585,7 +585,7 @@ function replacement_checks(target: string): void {
   }
 }
 
-function selected_expect(sub: ircore.Sub, name: string, field: i32, ok: bool, reason: string, id: i32): void {
+function selected_expect(sub: ircore.Sub, name: string, field: i32, ok: bool, reason: string, id: i32): () {
   let p = abi.check_selected(sub, name, "__sem_drop_Parent", "__sem_release_Parent", field);
   if (p.ok != ok || p.function_name != name || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -603,7 +603,7 @@ function selected_source(mode: i32): string {
     value = "Other { n: 8, a:8, b:8, c:8, d:8 }";
   }
   if (mode == 2) {
-    declarations += "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for Other { function (self: Self) drop(): void {} }\n";
+    declarations += "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for Other { function (self: Self) drop(): () {} }\n";
   }
   if (mode == 3) {
     declarations = "struct Other { n: string }\n";
@@ -616,7 +616,7 @@ function selected_source(mode: i32): string {
     + "function main(): i32 { let l = Leaf { n: 7, a:7, b:7, c:7, d:7 }; let p = Parent { left: l, marker: 9, right: " + value + " }; return extract_left(p).n; }\n";
 }
 
-function selected_checks(target: string): void {
+function selected_checks(target: string): () {
   for mode in 0..4 {
     let sub = semlower.driven(boxed.parsed(selected_source(mode), ["extract_left", "extract_right"]), target).sub;
     let left_reason = "";
@@ -670,7 +670,7 @@ function runtime_right(own p: RuntimeParent): RuntimeLeaf {
   return p.right;
 }
 
-function runtime_checks(): void {
+function runtime_checks(): () {
   let unique_left = runtime_left(runtime_parent(runtime_leaf(11), runtime_leaf(22)));
   require(unique_left.n == 11, 160);
   let unique_right = runtime_right(runtime_parent(runtime_leaf(33), runtime_leaf(44)));
@@ -690,7 +690,7 @@ function runtime_checks(): void {
   require(remaining.n == 77 && extracted.n == 77, 165);
 }
 
-function partial_expect(sub: ircore.Sub, name: string, field: i32, ok: bool, reason: string, id: i32): void {
+function partial_expect(sub: ircore.Sub, name: string, field: i32, ok: bool, reason: string, id: i32): () {
   let p = abi.check_partial(sub, name, "__sem_drop_Parent", "__sem_release_Parent", field);
   if (p.ok != ok || p.function_name != name || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -717,7 +717,7 @@ function partial_source(mode: i32): string {
     value = "Other { n: 8, a: 0, b: 0, c: 0, d: 0 }";
   }
   if (mode == 3) {
-    declarations += "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for Other { function (self: Self) drop(): void {} }\n";
+    declarations += "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for Other { function (self: Self) drop(): () {} }\n";
   }
   if (mode == 4) {
     declarations = "struct Other { n: string }\n";
@@ -728,7 +728,7 @@ function partial_source(mode: i32): string {
     if (mode == 6) {
       name = "Leaf";
     }
-    declarations = "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for " + name + " { function (self: Self) drop(): void {} }\n";
+    declarations = "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for " + name + " { function (self: Self) drop(): () {} }\n";
   }
   if (mode == 7) {
     marker = ", marker: i32";
@@ -778,7 +778,7 @@ function partial_read(sub: ircore.Sub, name: string, field: i32, mode: i32): irc
   return ircore.Sub { ...sub, bodies: bodies };
 }
 
-function partial_checks(target: string): void {
+function partial_checks(target: string): () {
   let reasons = ["", "", "", "sibling type or user finalizer", "sibling is not a flat", "nominal type or user finalizer", "nominal type or user finalizer", "exactly two child fields"];
   for mode in 0..8 {
     let sub = semlower.driven(boxed.parsed(partial_source(mode), ["partial_left", "partial_right"]), target).sub;
@@ -802,7 +802,7 @@ function partial_checks(target: string): void {
   }
 }
 
-function assertion_expect(sub: ircore.Sub, name: string, ok: bool, reason: string, id: i32): void {
+function assertion_expect(sub: ircore.Sub, name: string, ok: bool, reason: string, id: i32): () {
   let p = abi.check_assertion(sub, name);
   if (p.ok != ok || p.function_name != name || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -810,8 +810,8 @@ function assertion_expect(sub: ircore.Sub, name: string, ok: bool, reason: strin
   }
 }
 
-function assertion_checks(target: string): void {
-  let source = "@noinline\nfunction assertion(ok: bool, id: i32): void { if (!ok) { exit(id); } }\nfunction main(): i32 { assertion(true, 9); return 0; }\n";
+function assertion_checks(target: string): () {
+  let source = "@noinline\nfunction assertion(ok: bool, id: i32): () { if (!ok) { exit(id); } }\nfunction main(): i32 { assertion(true, 9); return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   assertion_expect(sub, "assertion", true, "proved scalar", 210);
   let contracts: ssasem.Contract[] = [];
@@ -864,8 +864,8 @@ function assertion_checks(target: string): void {
   assertion_expect(sub, "assertion", true, "proved scalar", 227);
 }
 
-function caller_controls(target: string): void {
-  let text = partial_source(0) + "\n@noinline\nfunction assertion(ok: bool, id: i32): void { if (!ok) { exit(id); } }\n";
+function caller_controls(target: string): () {
+  let text = partial_source(0) + "\n@noinline\nfunction assertion(ok: bool, id: i32): () { if (!ok) { exit(id); } }\n";
   let sub = semlower.driven(boxed.parsed(text, ["partial_left", "partial_right"]), target).sub;
   for field in [0, 1] {
     let name = "partial_left";
@@ -902,7 +902,7 @@ function caller_controls(target: string): void {
   }
 }
 
-function producer_expect(sub: ircore.Sub, name: string, words: i32, why: string, id: i32): void {
+function producer_expect(sub: ircore.Sub, name: string, words: i32, why: string, id: i32): () {
   let p = abi.check_producer(sub, name);
   if (p.proof.ok != words > 0 || p.words != words || p.proof.function_name != name || p.proof.message != (if (words > 0) { "proved initialized allocation origin" } else { why })) {
     print(p.proof.function_name + ": " + p.proof.message);
@@ -941,7 +941,7 @@ function producer_source(mode: i32): string {
   let finalizer = "";
   if (mode == 3 || mode == 4) {
     let subject = if (mode == 3) { "Parent" } else { "Leaf" };
-    finalizer = "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for " + subject + " { function (self: Self) drop(): void {} }\n";
+    finalizer = "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for " + subject + " { function (self: Self) drop(): () {} }\n";
   }
   return "import \"core/map\";\n" + leaf + "struct Parent { left: " + child + ", right: " + right + extra + " }\n" + finalizer
     + "@noinline\nfunction leaf(n: " + number + "): " + child + " { return Leaf { n: n }; }\n"
@@ -949,7 +949,7 @@ function producer_source(mode: i32): string {
     + "function main(): i32 { let ps: Map[i32, Parent] = Map { 0: parent(leaf(" + value + "), " + right_value + ") }; return ps.len() - 1; }\n";
 }
 
-function producer_checks(target: string): void {
+function producer_checks(target: string): () {
   let reasons = ["", "", "", "unsupported producer result or finalizer", "unsupported producer child or finalizer", "producer child is not flat", "unsupported producer layout or ABI arity"];
   let mode = 0;
   for why in reasons {
@@ -1010,7 +1010,7 @@ function producer_checks(target: string): void {
   }
 }
 
-function origin_caller_expect(sub: ircore.Sub, name: string, why: string): void {
+function origin_caller_expect(sub: ircore.Sub, name: string, why: string): () {
   let p = abi.check_origin_caller(sub, name);
   let ok = why == "";
   if (p.proof.ok != ok || p.words != (if (ok) { 2 } else { 0 }) || p.proof.function_name != name || p.proof.message != (if (ok) { "proved caller allocation origin" } else { why })) {
@@ -1019,7 +1019,7 @@ function origin_caller_expect(sub: ircore.Sub, name: string, why: string): void 
   }
 }
 
-function origin_caller_checks(target: string): void {
+function origin_caller_checks(target: string): () {
   for generic in [false, true] {
     let leaf = if (generic) { "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n" } else { "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\n" };
     let child = if (generic) { "Leaf[i32]" } else { "Leaf" };

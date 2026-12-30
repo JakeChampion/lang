@@ -32,7 +32,7 @@ payload type whether the constructor is bound to a local or matched directly.
   constructor name resolution and the checked metadata supplied to typed IR.
 - Unresolved arguments must not fabricate a concrete type or hide a conflict.
 - At typed lowering, a genuinely absent payload is an internal uninhabited
-  type, distinct from `void`, unknown diagnostics and template parameters.
+  type, distinct from `()`, unknown diagnostics and template parameters.
   It cannot be constructed as a value. Enum schemas retain impossible variants
   so their positions stay stable; only inhabited variants require runtime walks.
 - Completing a partial enum rebuilds its sole inhabited variant using

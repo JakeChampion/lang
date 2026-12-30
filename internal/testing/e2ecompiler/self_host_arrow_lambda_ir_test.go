@@ -13,9 +13,9 @@ var arrowLambdaIRCases = []struct {
 	{"capture-twice", `function main(): i32 { let n = 6; let f = (x: i32): i32 => x * n + n; return f(4); }`},
 	{"fn-form-regress", `function main(): i32 { let n = 10; let f = (x: i32): i32 => { return x + n; }; return f(5); }`},
 	{"own-first-param", `function main(): i32 { let f = (own a: string[]): string[] => a; let xs: string[] = f(["x", "y"]); return xs.len(); }`},
-	{"void-call-body", `function bump(c: Cell[i32], by: i32): void { c.set(c.get() + by); }
-function twice(c: Cell[i32]): void { return bump(c, 2); }
-function main(): i32 { let c: Cell[i32] = cell_new(1); let f = (n: i32): void => bump(c, n); f(4); twice(c); return c.get(); }`},
+	{"void-call-body", `function bump(c: Cell[i32], by: i32): () { c.set(c.get() + by); }
+function twice(c: Cell[i32]): () { return bump(c, 2); }
+function main(): i32 { let c: Cell[i32] = cell_new(1); let f = (n: i32): () => bump(c, n); f(4); twice(c); return c.get(); }`},
 }
 
 func TestSelfHostArrowLambdaIR(t *testing.T) {

@@ -7,7 +7,7 @@ import "std/string";
 // The call of the miss path of a small box.
 const MISS: string = "call .Lalloc_fast_miss";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("array-box machine controls failed: " + group);
     exit(180);
@@ -24,11 +24,11 @@ function fixture(code: string): string {
   return ".text\n__fern_arr_box:\n" + code + "\n";
 }
 
-function altered(body: string, from: string, to: string, expected: bool): void {
+function altered(body: string, from: string, to: string, expected: bool): () {
   require(machine.check(fixture(change(body, from, to))) == expected, from + " -> " + to);
 }
 
-function sizes(body: string): void {
+function sizes(body: string): () {
   let request = "leaq 24(,%rdi,8), %rdi";
   for to in ["leaq 16(,%rdi,8), %rdi", "leaq 32(,%rdi,8), %rdi", "leaq 24(,%rdi,4), %rdi", "leaq 24(,%rsi,8), %rdi", "leaq 24(%rdi,%rdi,8), %rdi", "movq $48, %rdi"] {
     altered(body, request, to, false);
@@ -42,7 +42,7 @@ function sizes(body: string): void {
   }
 }
 
-function pops(body: string): void {
+function pops(body: string): () {
   // The earlier size guard now leaves known flags.
   // This fixture gives the original missing-comparison control unknown flags.
   body = change(body, "cmpq $2048, %rdi", "testq %rsi, %rsi\ncmpq $2048, %rdi");
@@ -87,7 +87,7 @@ function pops(body: string): void {
   }
 }
 
-function memory(body: string): void {
+function memory(body: string): () {
   for from in ["movq %rdi, (%rax)", "movq $1, 8(%rax)", "movq %rdi, 16(%rax)"] {
     altered(body, from, "", false);
     altered(body, from, from + "\n" + from, false);
@@ -104,7 +104,7 @@ function memory(body: string): void {
   altered(body, "movq %rdi, 16(%rax)", "movq %rdi, 16(%rax)\nmovq %rdi, (%rsp)", false);
 }
 
-function calls_and_stack(body: string): void {
+function calls_and_stack(body: string): () {
   for to in ["", "call __fern_capw", "call .Lalloc_fast_miss.r", "call *.Lalloc_fast_miss", "call .Lalloc_fast_miss+1", MISS + "\n" + MISS] {
     altered(body, MISS, to, false);
   }
@@ -124,7 +124,7 @@ function calls_and_stack(body: string): void {
   altered(body, "ret", "ret $8", false);
 }
 
-function identities(body: string): void {
+function identities(body: string): () {
   let narrow = registers.registers(false, 32);
   let i = 0;
   for reg in registers.registers(false, 64) {
@@ -140,7 +140,7 @@ function identities(body: string): void {
   altered(body, "popq %rdi", "movq %rdi, %rcx\npopq %rdi", false);
 }
 
-function boundaries(body: string): void {
+function boundaries(body: string): () {
   altered(body, "ret", "jmp .Ldone\nunknown_instruction\n.Ldone:\nret", true);
   altered(body, "ret", ".Lagain:\njmp .Lagain", false);
   altered(body, "ret", "je .Ldone\n.Ldone:\nret", false);
@@ -159,7 +159,7 @@ function boundaries(body: string): void {
   require(old.error == "" && old.ops[0].kind == 0, "old decoder unchanged");
 }
 
-function size_guard(body: string): void {
+function size_guard(body: string): () {
   let comparison = "cmpq $268435455, %rdi";
   let transfer = "ja __fern_alloc_size_abort.c";
   altered(body, comparison, "cmpq $2, %rdi", true);
@@ -174,7 +174,7 @@ function size_guard(body: string): void {
   require(decoded.error == "" && decoded.ops[1].kind == 35 && decoded.ops[1].symbol == "__fern_alloc_size_abort.c", "size guard remains an external transfer");
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   let selected = text.array_box(output);
   require(selected.error == "" && selected.register_entry == -1, "actual selection");
   require(machine.check(output), "actual complete output");

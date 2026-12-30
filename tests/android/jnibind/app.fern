@@ -19,7 +19,7 @@ import "./bindings";
 
 struct App { done: bool }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -68,7 +68,7 @@ function check(e: jni.Env, act: bindings.Activity): Result[i32, jni.JavaError] {
 
 // Methods of an object with a string and a boolean result, and a
 // conversion to a parent class.
-function context_part(e: jni.Env, act: bindings.Activity): Result[void, jni.JavaError] {
+function context_part(e: jni.Env, act: bindings.Activity): Result[(), jni.JavaError] {
   let activities = bindings.activity_class(e)?;
   let contexts = bindings.context_class(e)?;
   let formats = bindings.date_format_class(e)?;
@@ -82,7 +82,7 @@ function context_part(e: jni.Env, act: bindings.Activity): Result[void, jni.Java
 
 // A constructor with a string, constants, a method that gives its own
 // object, and an object of one class as the argument of another.
-function intent_part(e: jni.Env, act: bindings.Activity): Result[void, jni.JavaError] {
+function intent_part(e: jni.Env, act: bindings.Activity): Result[(), jni.JavaError] {
   let intents = bindings.intent_class(e)?;
   let contexts = bindings.context_class(e)?;
   let managers = bindings.package_manager_class(e)?;
@@ -112,7 +112,7 @@ function intent_part(e: jni.Env, act: bindings.Activity): Result[void, jni.JavaE
 
 // Two string arguments, two int arguments, a void method and fields of
 // an object.
-function object_part(e: jni.Env): Result[void, jni.JavaError] {
+function object_part(e: jni.Env): Result[(), jni.JavaError] {
   let names = bindings.component_name_class(e)?;
   let points = bindings.point_class(e)?;
   let name = names.new(e, "dev.fern.a", "dev.fern.a.Main")?;
@@ -131,7 +131,7 @@ function object_part(e: jni.Env): Result[void, jni.JavaError] {
 
 // Static methods with a long, an int, a double and a float result, a
 // static field, and a constant.
-function static_part(e: jni.Env): Result[void, jni.JavaError] {
+function static_part(e: jni.Env): Result[(), jni.JavaError] {
   let clocks = bindings.system_clock_class(e)?;
   let integers = bindings.integer_class(e)?;
   let maths = bindings.math_class(e)?;
@@ -151,7 +151,7 @@ function static_part(e: jni.Env): Result[void, jni.JavaError] {
 // a lookup of a member that the device does not have. With a null
 // parent or an empty parent, Android gives the path of the child.
 // A nonempty parent prefixes that path.
-function marks_part(e: jni.Env): Result[void, jni.JavaError] {
+function marks_part(e: jni.Env): Result[(), jni.JavaError] {
   let files = bindings.file_class(e)?;
   let clocks = bindings.system_clock_class(e)?;
   let bare = files.new(e, None, "x")?;
@@ -172,7 +172,7 @@ function marks_part(e: jni.Env): Result[void, jni.JavaError] {
 }
 
 // An exception of the Java code is an error, and the next call works.
-function thrown_part(e: jni.Env): Result[void, jni.JavaError] {
+function thrown_part(e: jni.Env): Result[(), jni.JavaError] {
   let integers = bindings.integer_class(e)?;
   let thrown = match (integers.parse_int(e, "fern")) {
     Ok(n) => "no error",
@@ -217,7 +217,7 @@ function caused(e: jni.Env): string {
 }
 
 // Use the device provider, including its random IV and authentication check.
-function keystore_part(e: jni.Env): Result[void, jni.JavaError] {
+function keystore_part(e: jni.Env): Result[(), jni.JavaError] {
   let alias = "fern.jnibind.test";
   let data: u8[] = [0u8, 255u8, 37u8];
   keystore.ensure_key(e, alias)?;
@@ -255,7 +255,7 @@ function keystore_part(e: jni.Env): Result[void, jni.JavaError] {
 }
 
 // Make an attested signing key, check its chain to its own root, and verify a signature with the leaf key.
-function signing_part(e: jni.Env): Result[void, jni.JavaError] {
+function signing_part(e: jni.Env): Result[(), jni.JavaError] {
   let alias = "fern.jnibind.signing";
   let challenge: u8[] = [9u8, 8u8, 7u8, 6u8];
   keystore.delete_key(e, alias)?;

@@ -63,7 +63,7 @@ function bare_signal_attempt(tok: string): string {
   return slice_unchecked(tok, 1, tok.len()) + "";
 }
 
-function refuse_second_signal(given: string): void {
+function refuse_second_signal(given: string): () {
   gnu.die_usage(gnu.quote(given) + ": multiple signals specified", 1);
 }
 

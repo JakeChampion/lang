@@ -19,7 +19,7 @@ function is_failed(r: Result[guard.Built, guard.BuildError]): bool {
   return match (r) { Ok(_) => false, Err(_) => true };
 }
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
@@ -29,7 +29,7 @@ function must(j: Result[phi.Joined, guard.BuildError], id: i32): phi.Joined {
   return match (j) { Ok(value) => value, Err(error) => { print(error.message); exit(id); } };
 }
 
-function reject(j: Result[phi.Joined, guard.BuildError], why: string, id: i32): void {
+function reject(j: Result[phi.Joined, guard.BuildError], why: string, id: i32): () {
   match (j) {
     Ok(_) => {
       exit(id);
@@ -126,7 +126,7 @@ function both(a: guard.Arena, block: ssa.SBlock, edges: phi.Edge[], nvals: i32):
   }
 }
 
-function mapping_checks(): void {
+function mapping_checks(): () {
   let zero = guard.constant(guard.empty(), 0);
   let one = guard.constant(zero.arena, 1);
   let block = ssa.SBlock { id: 2, preds: [1], insts: [inst(2147483646, [17])], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 2147483646, targets: [] } };
@@ -150,7 +150,7 @@ function mapping_checks(): void {
   require(unreachable.bindings.len() == 0 && guard.is_constant(unreachable.arena, unreachable.path, 0), 74);
 }
 
-function unit_checks(): void {
+function unit_checks(): () {
   let zero = guard.constant(guard.empty(), 0);
   let one = guard.constant(zero.arena, 1);
   let u = built(guard.predicate(one.arena, 2147483647));
@@ -224,7 +224,7 @@ function unit_checks(): void {
   require(match (low) { Some(value) => value == -2147483648, None => false } && match (high) { Some(value) => value == 2147483647, None => false }, 38);
 }
 
-function actual_checks(target: string): void {
+function actual_checks(target: string): () {
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction replace(own p: Parent, child: Leaf): Parent { return Parent { ...p, left: child }; }\nfunction main(): i32 { return 0; }\n";
   let lowered = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let graphs: ssa.SFunc[] = [];

@@ -2,9 +2,9 @@
 // refused. A closure that calls the builtin is an ordinary function value.
 
 function main(): i32 {
-    let log: (string) => void = (msg: string): void => eprint(msg);
+    let log: (string) => () = (msg: string): () => eprint(msg);
     log("closure");
-    let f: (string) => void = eprint;
+    let f: (string) => () = eprint;
     f("direct");
     return 0;
 }

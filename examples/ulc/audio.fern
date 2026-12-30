@@ -164,7 +164,7 @@ pub function wav_buffer(rate: i32, channels: i32, bits: i32, count: i32): Result
 }
 
 // The caller owns samples.len() * 4 writable bytes at address.
-pub unsafe function store_float_samples(address: usize, samples: f64[]): Result[void, string] {
+pub unsafe function store_float_samples(address: usize, samples: f64[]): Result[(), string] {
   let index = 0;
   let infinity = __f64x2_splat(f64_from_bits(9218868437227405312i64));
   unsafe {

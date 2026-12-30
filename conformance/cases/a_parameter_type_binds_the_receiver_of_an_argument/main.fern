@@ -30,7 +30,7 @@ function ta(x: u8[]): i32 {
   return x.len();
 }
 
-function main(): void {
+function main(): () {
   print(t8(of2([200]).first()));
   print(ta(of2([]).all()));
   print(ta(id(of2([]).all())));

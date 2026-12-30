@@ -21,7 +21,7 @@ import "../lexer";
 import "../parser";
 import "../ast";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -36,7 +36,7 @@ function local_slots(a: ssaprepare.Allocation): i32 {
   return slots;
 }
 
-pub function consistent(row: ssaprepare.Emitted): void {
+pub function consistent(row: ssaprepare.Emitted): () {
   let a = row.allocation;
   let f = row.body.formed.f;
   require(a.alloc.reg_of.len() == f.nvals && a.imm.is_imm.len() == f.nvals, 110);
@@ -50,7 +50,7 @@ pub function consistent(row: ssaprepare.Emitted): void {
   sites.consistent(row);
 }
 
-function unfused(fusions: ssaprepare.Fusion[]): void {
+function unfused(fusions: ssaprepare.Fusion[]): () {
   for fu in fusions {
     if (fu.n == 0) {
       require(fu.tag == 0 && !fu.inverted && fu.a == 0 && fu.b == 0 && !fu.unique && !fu.aligned, 127);
@@ -83,7 +83,7 @@ function frame_matches(text: string, bytes: i32): bool {
   return text.contains("    subq $" + util.i32_to_string(bytes) + ", %rsp\n");
 }
 
-function spill_frame(out: ssaprepare.Output, arm: bool): void {
+function spill_frame(out: ssaprepare.Output, arm: bool): () {
   if (arm) {
     return;
   }
@@ -97,7 +97,7 @@ function spill_frame(out: ssaprepare.Output, arm: bool): void {
   }
 }
 
-function spills(g: ircore.Gated, arm: bool, params: i32): void {
+function spills(g: ircore.Gated, arm: bool, params: i32): () {
   let ops = [ir.op_load_local(0)];
   for i in 1..params {
     ops = ops.append(ir.op_load_local(i)).append(ir.op_bin("add", 32, false));
@@ -152,7 +152,7 @@ function uniqueness(g: ircore.Gated, arm: bool, fused: bool, inverted: bool, ali
   return out;
 }
 
-function selected_uniqueness(arm: bool): void {
+function selected_uniqueness(arm: bool): () {
   for parameter in ["i32[]", "string", "str", "(i32, string)", "Map[string, i32]"] {
     selected_parameter(arm, "", parameter);
   }
@@ -165,7 +165,7 @@ function selected_uniqueness(arm: bool): void {
   selected_parameter(arm, "struct Left { n: i32, text: string } struct Right { flag: bool } enum Choice { Left(Left), Right(Right) } ", "Choice");
 }
 
-function selected_parameter(arm: bool, prelude: string, parameter: string): void {
+function selected_parameter(arm: bool, prelude: string, parameter: string): () {
   let mod = parser.parse_module(lexer.tokenize(prelude + "function first(xs: " + parameter + "): i32 { return 0; } function main(): i32 { return 0; }"));
   let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
   if (prelude == "" && parameter == "i32[]") {
@@ -184,7 +184,7 @@ function selected_parameter(arm: bool, prelude: string, parameter: string): void
   }
 }
 
-function selected_dotted(g: ircore.Gated, arm: bool): void {
+function selected_dotted(g: ircore.Gated, arm: bool): () {
   let fd = ast.FuncDecl { ...g.im.funcs[0], receiver_type: "Token" };
   let renamed = ircore.Gated { ...g, im: ast.Module { ...g.im, funcs: g.im.funcs.with(0, fd) } };
   for aligned in [false, true] {
@@ -197,7 +197,7 @@ function selected_dotted(g: ircore.Gated, arm: bool): void {
   }
 }
 
-function selected_record(g: ircore.Gated, arm: bool, fused: bool, inverted: bool): void {
+function selected_record(g: ircore.Gated, arm: bool, fused: bool, inverted: bool): () {
   let body = uniqueness_body(g, fused, inverted, true);
   let off = emit(g, body, arm, false);
   let on = emit(g, body, arm, true);
@@ -211,7 +211,7 @@ function selected_record(g: ircore.Gated, arm: bool, fused: bool, inverted: bool
   alignmentproof.record_output(on);
 }
 
-function phi_join(g: ircore.Gated, arm: bool, inverted: bool): void {
+function phi_join(g: ircore.Gated, arm: bool, inverted: bool): () {
   let ops = [ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1)];
   if (inverted) {
     ops = ops.append(ir.op_bin("not", 32, false));
@@ -221,7 +221,7 @@ function phi_join(g: ircore.Gated, arm: bool, inverted: bool): void {
   phiproof.run(checked(g, r, arm));
 }
 
-function fusion(out: ssaprepare.Output, fused: bool, inverted: bool, aligned: bool): void {
+function fusion(out: ssaprepare.Output, fused: bool, inverted: bool, aligned: bool): () {
   let row = out.bodies[0];
   let count = 0;
   let bi = 0;
@@ -241,7 +241,7 @@ function fusion(out: ssaprepare.Output, fused: bool, inverted: bool, aligned: bo
   require(fused || out.text.contains(".Lssa_first_rcuniq"), 125);
 }
 
-function comparison(g: ircore.Gated, arm: bool, mode: i32): void {
+function comparison(g: ircore.Gated, arm: bool, mode: i32): () {
   let left = if (mode == 2) { ir.op_const_i32(13) } else { ir.op_load_local(0) };
   let right = if (mode == 1) { ir.op_const_i32(13) } else { ir.op_load_local(1) };
   let ops = [left, right, ir.op_bin("gt_s", 32, false)];
@@ -253,7 +253,7 @@ function comparison(g: ircore.Gated, arm: bool, mode: i32): void {
   compare_fusion(out.bodies[0], mode);
 }
 
-function compare_fusion(row: ssaprepare.Emitted, mode: i32): void {
+function compare_fusion(row: ssaprepare.Emitted, mode: i32): () {
   let count = 0;
   let bi = 0;
   for fu in row.allocation.fusions {
@@ -269,7 +269,7 @@ function compare_fusion(row: ssaprepare.Emitted, mode: i32): void {
   require(count == 1, 138);
 }
 
-function compare_operands(blk: ssa.SBlock, fu: ssaprepare.Fusion, mode: i32): void {
+function compare_operands(blk: ssa.SBlock, fu: ssaprepare.Fusion, mode: i32): () {
   require(!fu.unique && !fu.aligned && fu.inverted == (mode == 1) && fu.n == (if (mode == 1) { 2 } else { 1 }), 132);
   let cmp = blk.insts[blk.insts.len() - fu.n];
   require(cmp.kind_tag == ssa.BINARY && cmp.ir_kind == ir.K_GT_S, 133);
@@ -278,7 +278,7 @@ function compare_operands(blk: ssa.SBlock, fu: ssaprepare.Fusion, mode: i32): vo
   require(fu.a == cmp.args[first] && fu.b == cmp.args[1 - first], 135);
 }
 
-function unique_pressure(g: ircore.Gated, arm: bool): void {
+function unique_pressure(g: ircore.Gated, arm: bool): () {
   let ops: ir.Op[] = [];
   let i = 0;
   while (i < 25) {
@@ -295,7 +295,7 @@ function unique_pressure(g: ircore.Gated, arm: bool): void {
   inlineproof.run(row, false);
 }
 
-function rotated(g: ircore.Gated, arm: bool): void {
+function rotated(g: ircore.Gated, arm: bool): () {
   let ops = [
     ir.op_block(0), ir.op_loop(0), ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1), ir.op_bin("not", 32, false), ir.op_brif(1),
     ir.op_load_local(0), ir.op_const_i32(8), ir.op_bin("add", 32, false), ir.op_store_local(0), ir.op_br(0), ir.op_end(), ir.op_end(), ir.op_const_i32(9), ir.op_return(),
@@ -305,7 +305,7 @@ function rotated(g: ircore.Gated, arm: bool): void {
   inlineproof.run(out.bodies[0], false);
 }
 
-pub function run(g: ircore.Gated, arm: bool): void {
+pub function run(g: ircore.Gated, arm: bool): () {
   selected_uniqueness(arm);
   collectionproof.run(g, arm);
   phi_join(g, arm, false);

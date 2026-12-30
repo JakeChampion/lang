@@ -534,7 +534,7 @@ function newer(s: StatInfo, d: StatInfo): bool {
   return s.mtime_nsec > d.mtime_nsec;
 }
 
-function require_directory(what: string, dir: string): void {
+function require_directory(what: string, dir: string): () {
   let st = stat_info(dir);
   if (!st.ok) {
     gnu.error(what + " " + gnu.quotea(dir) + ": " + st.err);

@@ -11,7 +11,7 @@ import (
 )
 
 const simdByteStoreFunctions = `
-@noinline unsafe function packed[const MODE: i32](p: usize, a: f64x2, b: f64x2): void {
+@noinline unsafe function packed[const MODE: i32](p: usize, a: f64x2, b: f64x2): () {
  let a0=__f64x2_lane_bits(a,0) as i32; let a1=__f64x2_lane_bits(a,1) as i32;
  let b0=__f64x2_lane_bits(b,0) as i32; let b1=__f64x2_lane_bits(b,1) as i32;
  let x0=a0;let x1=if (MODE==0) { a1 } else { b0 };let x2=if (MODE==0) { b0 } else { a1 };let x3=b1;
@@ -21,13 +21,13 @@ const simdByteStoreFunctions = `
   __store_i32(p+8 as usize,x2>>16&255 | x3<<8);
  }
 }
-@noinline unsafe function packed8(p: usize, a: f64x2, b: f64x2): void {
+@noinline unsafe function packed8(p: usize, a: f64x2, b: f64x2): () {
  unsafe {
   __store_i32(p,(__f64x2_lane_bits(a,1)>>16u64) as i32);
   __store_i32(p+4 as usize,(__f64x2_lane_bits(b,0)>>8u64) as i32);
  }
 }
-@noinline unsafe function packed16(p: usize, a: f64x2, b: f64x2): void {
+@noinline unsafe function packed16(p: usize, a: f64x2, b: f64x2): () {
  unsafe {
   __store_i32(p,__f64x2_lane_bits(a,0) as i32);
   __store_i32(p+4 as usize,__f64x2_lane_bits(a,1) as i32);
@@ -35,7 +35,7 @@ const simdByteStoreFunctions = `
   __store_i32(p+12 as usize,__f64x2_lane_bits(b,1) as i32);
  }
 }
-@noinline unsafe function packed_high(p: usize, a: f64x2, b: f64x2): void {
+@noinline unsafe function packed_high(p: usize, a: f64x2, b: f64x2): () {
  unsafe {
   __store_u8(p,(__f64x2_lane_bits(a,0)>>56u64) as u8);
   __store_u8(p+1 as usize,(__f64x2_lane_bits(a,1)>>48u64) as u8);
@@ -43,16 +43,16 @@ const simdByteStoreFunctions = `
   __store_u8(p+3 as usize,(__f64x2_lane_bits(b,1)>>32u64) as u8);
  }
 }
-@noinline unsafe function packed_zero(p: usize, a: f64x2, b: f64x2): void {
+@noinline unsafe function packed_zero(p: usize, a: f64x2, b: f64x2): () {
  unsafe {
   __store_u8(p,__f64x2_lane_bits(a,0) as u8); __store_u8(p+1 as usize,0);
   __store_u8(p+2 as usize,(__f64x2_lane_bits(b,1)>>56u64) as u8); __store_u8(p+3 as usize,0);
  }
 }
-@noinline unsafe function gaps(p: usize, a: f64x2, b: f64x2): void {
+@noinline unsafe function gaps(p: usize, a: f64x2, b: f64x2): () {
  unsafe { __store_i32(p,__f64x2_lane_bits(a,0) as i32); __store_i32(p+5 as usize,__f64x2_lane_bits(b,0) as i32); }
 }
-@noinline unsafe function overlap(p: usize, a: f64x2, b: f64x2): void {
+@noinline unsafe function overlap(p: usize, a: f64x2, b: f64x2): () {
  unsafe { __store_i32(p,__f64x2_lane_bits(a,0) as i32); __store_i32(p+2 as usize,__f64x2_lane_bits(b,0) as i32); }
 }
 @noinline unsafe function read_fence(p: usize, a: f64x2, b: f64x2): i32 {
@@ -72,19 +72,19 @@ const simdByteStoreFunctions = `
   return old;
  }
 }
-@noinline unsafe function nonbyte(p: usize, a: f64x2, b: f64x2): void {
+@noinline unsafe function nonbyte(p: usize, a: f64x2, b: f64x2): () {
  unsafe {
   __store_i32(p,(__f64x2_lane_bits(a,0)>>7u64) as i32);
   __store_i32(p+4 as usize,(__f64x2_lane_bits(b,0)>>7u64) as i32);
  }
 }
-@noinline unsafe function partial_mask(p: usize, a: f64x2, b: f64x2): void {
+@noinline unsafe function partial_mask(p: usize, a: f64x2, b: f64x2): () {
  unsafe {
   __store_i32(p,(__f64x2_lane_bits(a,0)&2147483647u64) as i32);
   __store_i32(p+4 as usize,__f64x2_lane_bits(b,0) as i32);
  }
 }
-@noinline unsafe function three(p: usize, a: f64x2, b: f64x2, c: f64x2): void {
+@noinline unsafe function three(p: usize, a: f64x2, b: f64x2, c: f64x2): () {
  unsafe {
   __store_i32(p,__f64x2_lane_bits(a,0) as i32);
   __store_i32(p+4 as usize,__f64x2_lane_bits(b,0) as i32);
@@ -108,7 +108,7 @@ func simdByteStoreProgram() string {
 	src.WriteString(simdByteStoreFunctions)
 	// Distinct vector loads stay live beyond the packed stores. There are
 	// more than either native backend's available vector registers.
-	src.WriteString("@noinline unsafe function pressure(p: usize, input: usize): void { unsafe {\n")
+	src.WriteString("@noinline unsafe function pressure(p: usize, input: usize): () { unsafe {\n")
 	for i := 0; i < 32; i++ {
 		fmt.Fprintf(&src, "let v%d=__f64x2_load_ptr(input+%d as usize);\n", i, 16*i)
 	}

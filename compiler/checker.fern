@@ -1532,7 +1532,7 @@ pub function type_debug(t: typeinfo.Type): string {
       return "handle:" + typeinfo.handle_spelling(h);
     },
     typeinfo.TypeVoid(_) => {
-      return "void";
+      return "()";
     },
     typeinfo.TypeNever(_) => {
       return "never";
@@ -2596,7 +2596,7 @@ function memo_read(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type)
 
 // memo_keep puts an answer that memo_read did not have in the memo. A full
 // memo starts again with no answer, so the memo of a large module stays small.
-function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: bool, held: bool): void {
+function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: bool, held: bool): () {
   let size = s.unions.queries.size.get();
   let m = if (size > 0 && size < MEMO_LIMIT) { s.unions.queries.memo.get().unwrap_or(empty_query_memo()) } else { empty_query_memo() };
   if (memo_large(m, c)) {
@@ -4165,7 +4165,7 @@ function map_shape_msgs(s: Scope, mt: typeinfo.TypeMap): string[] {
     out = out.append(msg);
   }
   if (is_void(mt.value)) {
-    out = out.append("map value type void is not supported — a set of keys is std/pset's `PSet`");
+    out = out.append("map value type () is not supported — a set of keys is std/pset's `PSet`");
   }
   return out;
 }
@@ -11553,7 +11553,7 @@ function type_from_ref_names_part_2(r: typeref.TypeRef, tn: TypeNames, name: str
   if (typeinfo.lanes_width(name) > 0) {
     return typeinfo.lanes_named(name);
   }
-  if (name == "void") {
+  if (name == "()") {
     return typeinfo.t_void();
   }
   if (parser.is_const_arg(name)) {
@@ -12406,7 +12406,7 @@ pub function type_label(t: typeinfo.Type): string {
       return typeinfo.handle_spelling(h);
     },
     typeinfo.TypeVoid(_) => {
-      return "void";
+      return "()";
     },
     typeinfo.TypeNever(_) => {
       return "never";
@@ -12699,7 +12699,7 @@ function void_return_diag(r: ast.StmtReturn, cur: Scope): util.Diag[] {
   }
   let t = check_expr(r.value, cur);
   if (!is_void(t)) {
-    out = out.append(dg_at("E002", "return value: expected void, got " + type_label(t), r.line, r.col));
+    out = out.append(dg_at("E002", "return value: expected (), got " + type_label(t), r.line, r.col));
   }
   return out;
 }
@@ -18536,7 +18536,7 @@ function magnitude_is_zero(text: string, start: i32): bool {
 }
 
 function main_result_ty(ty: string): bool {
-  return ty == "void" || ty == "bool" || ty == "i16" || ty == "i32" || ty == "i64" || is_unsigned_int_ty(ty);
+  return ty == "()" || ty == "bool" || ty == "i16" || ty == "i32" || ty == "i64" || is_unsigned_int_ty(ty);
 }
 
 function is_unsigned_int_ty(ty: string): bool {
@@ -26627,7 +26627,7 @@ function value_diags(e: ast.Expr, s: Scope): util.Diag[] {
   if (!is_void(check_expr(e, s)) || parser.is_unit_expr(e)) {
     return [];
   }
-  return [dg_at("E072", "a void expression is not a value here; call it as a statement, and write `()` if you meant the unit value", expr_line(e), expr_col(e))];
+  return [dg_at("E072", "an expression of type () is not a value here; call it as a statement, and write `()` if you meant the unit value", expr_line(e), expr_col(e))];
 }
 
 // A nested tuple pattern destructures one element of the subject. The shape
@@ -27641,7 +27641,7 @@ function main_signature_diags(fd: ast.FuncDecl, out: util.Diag[]): util.Diag[] {
     out = out.append(dg_at("E084", "main takes no parameters; read the command line with args()", fd.line, fd.col));
   }
   if (fd.ret_type != "" && !main_result_ty(fd.ret_type)) {
-    out = out.append(dg_at("E084", "main returns an integer, a boolean or void, not " + fd.ret_type, fd.line, fd.col));
+    out = out.append(dg_at("E084", "main returns an integer, a bool or (), not " + fd.ret_type, fd.line, fd.col));
   }
   return out;
 }
@@ -27665,7 +27665,7 @@ function resource_diags(mod: ast.Module): util.Diag[] {
 }
 
 function missing_return_type(name: string, line: i32, col: i32): util.Diag {
-  return dg_at("E081", "missing return type on function \"" + name + "\"; declare it explicitly (use `: void` if it returns nothing)", line, col);
+  return dg_at("E081", "missing return type on function \"" + name + "\"; declare it explicitly (use `: ()` if it returns nothing)", line, col);
 }
 
 function return_type_diags(mod: ast.Module): util.Diag[] {
@@ -30043,7 +30043,7 @@ function ow_taker_key(name: string, ctx: OwnCtx): string {
   return "~" + name;
 }
 
-function ow_add_taker(ctx: OwnCtx, name: string, line: i32, col: i32): void {
+function ow_add_taker(ctx: OwnCtx, name: string, line: i32, col: i32): () {
   let lends = ctx.lends.get();
   if (!ow_pos_has(lends.takers, name, line, col)) {
     ctx.lends.set(OwnLends { ...lends, takers: lends.takers.append(MovedEntry { mname: name, mline: line, mcol: col }) });
@@ -30238,7 +30238,7 @@ function ow_taken_by_holder(takes: MovedEntry[], name: string, loans: OclCapture
 
 // take records each lender that the initializer of the local moves into it.
 // A consume in the initializer does not come after the local.
-function ow_take(name: string, init: ast.Expr, before: MovedEntry[], after: MovedEntry[], ctx: OwnCtx): void {
+function ow_take(name: string, init: ast.Expr, before: MovedEntry[], after: MovedEntry[], ctx: OwnCtx): () {
   let fresh: MovedEntry[] = [];
   for elem in after {
     if (ow_is_lent_key(elem.mname)) {
@@ -30263,7 +30263,7 @@ function ow_take(name: string, init: ast.Expr, before: MovedEntry[], after: Move
 // Each lender that value moves into the local name. An assignment records
 // these too. It does not record its consumes as an initializer does: its
 // target can keep a part of its old value.
-function ow_take_operands(name: string, value: ast.Expr, after: MovedEntry[], ctx: OwnCtx): void {
+function ow_take_operands(name: string, value: ast.Expr, after: MovedEntry[], ctx: OwnCtx): () {
   for id in ow_moved_operands(value, ctx, []) {
     if (ow_pos_has(after, id.name, id.line, id.col) || ow_pos_has(after, ow_taker_key(id.name, ctx), id.line, id.col)) {
       ow_add_taker(ctx, name, id.line, id.col);
@@ -30293,7 +30293,7 @@ function ow_retake(name: string, moved: MovedEntry[], ctx: OwnCtx): MovedEntry[]
 }
 
 // The consumes of the arguments of a call are in flight until the call starts.
-function ow_mark_in_flight(before: MovedEntry[], after: MovedEntry[], ctx: OwnCtx): void {
+function ow_mark_in_flight(before: MovedEntry[], after: MovedEntry[], ctx: OwnCtx): () {
   let lends = ctx.lends.get();
   let flight = lends.in_flight;
   let grew = false;
@@ -30315,7 +30315,7 @@ function ow_mark_in_flight(before: MovedEntry[], after: MovedEntry[], ctx: OwnCt
   }
 }
 
-function ow_end_in_flight(depth: i32, ctx: OwnCtx): void {
+function ow_end_in_flight(depth: i32, ctx: OwnCtx): () {
   let lends = ctx.lends.get();
   if (lends.in_flight.len() > depth) {
     ctx.lends.set(OwnLends { ...lends, in_flight: lends.in_flight.take(depth) });
@@ -30568,7 +30568,7 @@ function ow_is_owned(ctx: OwnCtx, name: string): bool {
 }
 
 function ow_ownable_type(type_name: string): bool {
-  let scalars: string[] = ["bool", "i32", "i64", "u8", "u16", "i16", "u32", "u64", "f64", "f32", "char", "usize", "void"];
+  let scalars: string[] = ["bool", "i32", "i64", "u8", "u16", "i16", "u32", "u64", "f64", "f32", "char", "usize", "()"];
   return !util.has_str(scalars, type_name);
 }
 
@@ -31756,7 +31756,7 @@ function lu_primitive_array_copy(ty: string): bool {
   while (leaf.ends_with("[]")) {
     leaf = slice_unchecked(leaf, 0, leaf.len() - 2).to_owned();
   }
-  return typeinfo.is_scalar_type_name(leaf) || leaf == "void";
+  return typeinfo.is_scalar_type_name(leaf) || leaf == "()";
 }
 
 function lu_occ_count(fx: LuFn, name: string): i32 {
@@ -34941,7 +34941,7 @@ function ow_slot_in(tn: string, dx: OwnDecls, slotted: util.NameIndex, open: str
   if (part.len() == 0 || part == "fn" || typeref.top_arrow_at(part) >= 0 || part.starts_with("dyn ")) {
     return true;
   }
-  if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "str" || part == "void" || typeinfo.lanes_width(part) > 0) {
+  if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "str" || part == "()" || typeinfo.lanes_width(part) > 0) {
     return false;
   }
   if (part.ends_with("[]")) {
@@ -40792,7 +40792,7 @@ function ow_stmts(stmts: ast.Stmt[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
 }
 
 // The payloads of a consumed scrutinee go to the names that its arms bind.
-function ow_take_payloads(tag: ast.Expr, binders: string[], moved: MovedEntry[], ctx: OwnCtx): void {
+function ow_take_payloads(tag: ast.Expr, binders: string[], moved: MovedEntry[], ctx: OwnCtx): () {
   let ast.ExprIdent(id) = tag else {
     return;
   };
@@ -41139,7 +41139,7 @@ function ow_scope_moves(after: MovedEntry[], before: MovedEntry[], names: string
 }
 
 // `before` is the moved set at the start of the arm.
-function ow_arm_finish_ctx(arm: OwnCtx, parent: OwnCtx, names: string[], before: MovedEntry[]): void {
+function ow_arm_finish_ctx(arm: OwnCtx, parent: OwnCtx, names: string[], before: MovedEntry[]): () {
   if (names.len() == 0) {
     return;
   }
@@ -41520,7 +41520,7 @@ function ow_type_namespaces(t: typeinfo.Type, s: Scope): string[] {
 }
 
 function ow_type_is_pointer_name(tn: string, ofuncs: OwnFuncs): bool {
-  if (tn.len() == 0 || tn == "void") {
+  if (tn.len() == 0 || tn == "()") {
     return false;
   }
   if (tn == "string" || tn == "str" || tn == "fn") {
@@ -41810,7 +41810,7 @@ function ow_value_parts(tn: string, dx: OwnDecls, proofs: OwnDataProofs): Option
   while (at < pending.len()) {
     let part = pending[at].trim();
     at += 1;
-    if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "void" || typeinfo.lanes_width(part) > 0 || met.has(part)) {
+    if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "()" || typeinfo.lanes_width(part) > 0 || met.has(part)) {
       continue;
     }
     let known = proofs.types.find(part);
@@ -41981,7 +41981,7 @@ function ow_no_handle_in(tn: string, dx: OwnDecls, free: string[], held: string[
   if (util.has_str(held, tn)) {
     return false;
   }
-  if (typeinfo.is_scalar_type_name(tn) || tn == "string" || tn == "str" || tn == "void" || typeinfo.lanes_width(tn) > 0 || util.has_str(free, tn)) {
+  if (typeinfo.is_scalar_type_name(tn) || tn == "string" || tn == "str" || tn == "()" || typeinfo.lanes_width(tn) > 0 || util.has_str(free, tn)) {
     return true;
   }
   let name = tn;
@@ -43168,7 +43168,7 @@ function ow_shared_parts(tn: string, dx: OwnDecls, impls: ast.ImplInfo[], open: 
   if (tn == "string" || tn == "str" || tn == "u8[]") {
     return ow_add_kind(acc, "bytes");
   }
-  if (typeinfo.is_scalar_type_name(tn) || tn == "void" || typeinfo.lanes_width(tn) > 0) {
+  if (typeinfo.is_scalar_type_name(tn) || tn == "()" || typeinfo.lanes_width(tn) > 0) {
     return acc;
   }
   let elem = ow_elem_type_name(tn);
@@ -45071,7 +45071,7 @@ function e064_unknown_bare(type_name: string, tn: TypeNames): bool {
   if (type_name.len() == 0) {
     return false;
   }
-  if (type_name == "void" || type_name == "Self") {
+  if (type_name == "()" || type_name == "Self") {
     return false;
   }
   if (type_name == "u8" || type_name == "usize" || type_name == "str" || type_name == "char") {
@@ -46997,7 +46997,7 @@ function e021_wrong_sig(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: ast.ImplIn
 function e021_sig_text(params: string[], ret: string): string {
   let r = ret;
   if (r.len() == 0) {
-    r = "void";
+    r = "()";
   }
   return "(" + comma_list(params) + ") => " + r;
 }
@@ -48829,7 +48829,7 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
     let dsc = fsc.for_diagnostics();
     let dbody = mod.funcs[i].body;
     let function_diags: util.Diag[] = [];
-    if (mod.funcs[i].ret_type == "void") {
+    if (mod.funcs[i].ret_type == "()") {
       function_diags = util.append_diags(function_diags, void_ret_diags(dbody, dsc, unions));
     } else if (mod.funcs[i].ret_type.len() > 0) {
       let rty = fsc.ret_type;

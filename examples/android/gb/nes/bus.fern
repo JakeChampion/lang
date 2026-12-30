@@ -8,7 +8,7 @@ import "./state";
 
 // The display is `dots` more dots behind the processor. It draws when it
 // is as far behind as it can be.
-function display_lags(g: block.Block, dots: i32): void {
+function display_lags(g: block.Block, dots: i32): () {
   let lag = block.get(g, state.LAG) + dots;
   block.set(g, state.LAG, lag);
   if (lag >= block.get(g, state.UNTIL)) {
@@ -33,7 +33,7 @@ function dots_now(g: block.Block): i32 {
 
 // One cycle of the processor passes. The processor looks for an interrupt
 // one dot after the access of the last cycle.
-pub function tick(g: block.Block): void {
+pub function tick(g: block.Block): () {
   display_lags(g, 1);
   let seen = 0;
   if (block.get(g, state.NMI) != 0) {
@@ -51,7 +51,7 @@ pub function tick(g: block.Block): void {
 }
 
 // The byte for the sound of the samples stops the processor for 4 cycles.
-function sample_fetched(g: block.Block): void {
+function sample_fetched(g: block.Block): () {
   let at = apu.wanted(g);
   if (at < 0) {
     return;
@@ -108,7 +108,7 @@ pub function read(g: block.Block, a: i32): i32 {
 
 // Copies the page `page` to the objects of the display. The processor
 // waits, and starts the copy on an even cycle.
-function copied(g: block.Block, page: i32): void {
+function copied(g: block.Block, page: i32): () {
   tick(g);
   if ((block.get(g, state.CYCLES) & 1) != 0) {
     tick(g);
@@ -120,7 +120,7 @@ function copied(g: block.Block, page: i32): void {
   }
 }
 
-function port_write(g: block.Block, a: i32, v: i32): void {
+function port_write(g: block.Block, a: i32, v: i32): () {
   if (a == 0x4014) {
     copied(g, v);
   } else if (a == 0x4016) {
@@ -136,7 +136,7 @@ function port_write(g: block.Block, a: i32, v: i32): void {
   }
 }
 
-pub function write(g: block.Block, a: i32, v: i32): void {
+pub function write(g: block.Block, a: i32, v: i32): () {
   tick(g);
   block.set(g, state.BUS, v);
   if (a < 0x2000) {

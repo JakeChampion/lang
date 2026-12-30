@@ -299,7 +299,7 @@ function export_type(w: WorldWired, tbody: i32[], decl: ExportDecl): (WorldWired
     w = next;
     f = wit_decode.WitFunc { ...f, result: val };
     lift = watbin.SyncLift { ...lift, heap_result: heap };
-  } else if (f.r_vals.len() > 0 || decl.result != "" && decl.result != "void") {
+  } else if (f.r_vals.len() > 0 || decl.result != "" && decl.result != "()") {
     return (refuse(w, "WIT and Fern declare different results"), lift);
   }
   let section = watbin.wsection(7, wit_decode.wit_encode_func([1], f));

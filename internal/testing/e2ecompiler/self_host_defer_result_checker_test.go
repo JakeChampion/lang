@@ -60,7 +60,7 @@ function main(): i32 { match (f(5)) { Ok(v) => { return v; }, Err(e) => { return
 function main(): i32 { match (f(6)) { Ok(v) => { return v; }, Err(e) => { return 0 - e; } } }`},
 		{"errdefer-option", `function f(x: i32): Option[i32] { errdefer print("E"); if (x < 0) { return None; } return Some(x + 2); }
 function main(): i32 { match (f(7)) { Some(v) => { return v; }, None => { return 0; } } }`},
-		{"void-defer", `function f(n: i32, c: Cell[i32]): void { defer c.set(c.get() + 10); if (n > 0) { c.set(c.get() + 1); return; } c.set(c.get() + 2); return; }
+		{"void-defer", `function f(n: i32, c: Cell[i32]): () { defer c.set(c.get() + 10); if (n > 0) { c.set(c.get() + 1); return; } c.set(c.get() + 2); return; }
 function main(): i32 { let c: Cell[i32] = cell_new(0); f(1, c); f(0, c); return c.get(); }`},
 		{"defer-and-errdefer-err-path", `function f(x: i32): Result[i32, i32] { defer print("D"); errdefer print("E"); if (x < 0) { return Err(4); } return Ok(x); }
 function main(): i32 { match (f(0 - 9)) { Ok(v) => { return v; }, Err(e) => { return e; } } }`},

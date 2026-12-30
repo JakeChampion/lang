@@ -93,7 +93,7 @@ function header(input: [u8], at: i64, info: config.Info): Result[ElementHeader, 
   return Ok(ElementHeader { at: at, frames: count, shift: shift, raw: (flags & 1u32) != 0u32 });
 }
 
-function check_input(input: [u8], info: config.Info, limits: pcm.Limits): Result[void, pcm.AudioError] {
+function check_input(input: [u8], info: config.Info, limits: pcm.Limits): Result[(), pcm.AudioError] {
   pcm.check_input(input, limits)?;
   if (info.max_frame_bytes > 0i64 && input.len() as i64 > info.max_frame_bytes) {
     return Err(pcm.Limit);
@@ -274,7 +274,7 @@ function ancillary(input: [u8], at: i64, tag: u32): Result[i64, pcm.AudioError] 
   return bits.skip(input, at, count as i64 * 8i64);
 }
 
-function ended(input: [u8], at: i64): Result[void, pcm.AudioError] {
+function ended(input: [u8], at: i64): Result[(), pcm.AudioError] {
   let padding = ((8i64 - at % 8i64) % 8i64) as i32;
   let (end, value) = bits.read(input, at, padding)?;
   if (value != 0u32 || end != input.len() as i64 * 8i64) {

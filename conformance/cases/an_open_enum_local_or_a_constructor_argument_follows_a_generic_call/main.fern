@@ -21,7 +21,7 @@ struct W[T] { e: Two[string, T] }
 
 struct R[T] { r: Result[i32, T] }
 
-function main(): void {
+function main(): () {
   let x: u8 = Opt.Some(250).or_else(1);
   print(x);
   let o = Opt.None;

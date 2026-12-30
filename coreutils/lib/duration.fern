@@ -56,7 +56,7 @@ pub function nanos_ceil(f: ld.Format, seconds: ld.LD): Option[i64] {
   return f.round_to_int(ns, ld.round_up()).as_i64();
 }
 
-pub function sleep_seconds(f: ld.Format, seconds: ld.LD): void {
+pub function sleep_seconds(f: ld.Format, seconds: ld.LD): () {
   match (nanos_ceil(f, seconds)) {
     Some(ns) => {
       if (ns > 0 as i64) {

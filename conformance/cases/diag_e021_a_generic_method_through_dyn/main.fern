@@ -17,7 +17,7 @@ impl Pick for A {
   }
 }
 
-function main(): void {
+function main(): () {
   let d: dyn Pick = A { n: 1 };
   print(d.name());
   print(d.pick("s"));

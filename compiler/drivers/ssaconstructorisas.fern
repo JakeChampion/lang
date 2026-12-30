@@ -10,7 +10,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("constructor instruction controls failed: " + group);
     exit(180);
@@ -37,7 +37,7 @@ function emit(): ssaprepare.Output {
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true);
 }
 
-function actual(): void {
+function actual(): () {
   let output = emit();
   let bound = binding.resolve(output, "parent");
   let body = text.native_body(output.text, "__fn_parent");
@@ -50,7 +50,7 @@ function actual(): void {
 
 // The first store is the tag of the shape in the header. Each next store is
 // a field.
-function actual_store(op: isa.Op, stores: i32): void {
+function actual_store(op: isa.Op, stores: i32): () {
   if (stores == 0) {
     require(op.width == 32 && op.base == 0 && op.index == -1 && op.offset == -4, "actual tag store");
   } else {
@@ -58,7 +58,7 @@ function actual_store(op: isa.Op, stores: i32): void {
   }
 }
 
-function actual_operations(p: isa.ArrayProgram, body: text.Body): void {
+function actual_operations(p: isa.ArrayProgram, body: text.Body): () {
   let calls = 0;
   let stores = 0;
   let shapes = 0;
@@ -85,7 +85,7 @@ function actual_operations(p: isa.ArrayProgram, body: text.Body): void {
   require(calls == 1 && stores == 3 && shapes == 1, "actual constructor syntax");
 }
 
-function stack_and_symbols(): void {
+function stack_and_symbols(): () {
   let i = 0;
   for reg in registers.registers(false, 64) {
     let shape = sample("leaq .arbitrary_symbol(%rip), " + reg);
@@ -97,22 +97,22 @@ function stack_and_symbols(): void {
   }
 }
 
-function move_operand(reg: string, suffix: string, width: i32, i: i32): void {
+function move_operand(reg: string, suffix: string, width: i32, i: i32): () {
   let moved = sample("mov" + suffix + " " + reg + ", " + reg);
   require(moved.kind == 2 && moved.width == width && moved.source == i && moved.destination == i, "move " + reg);
 }
 
-function load_operand(reg: string, suffix: string, width: i32, i: i32): void {
+function load_operand(reg: string, suffix: string, width: i32, i: i32): () {
   let load = sample("mov" + suffix + " 16(%rsp), " + reg);
   require(load.kind == 3 && load.width == width && load.base == 4 && load.offset == 16 && load.destination == i, "load " + reg);
 }
 
-function store_operand(reg: string, suffix: string, width: i32, i: i32): void {
+function store_operand(reg: string, suffix: string, width: i32, i: i32): () {
   let store = sample("mov" + suffix + " " + reg + ", -8(%rax)");
   require(store.kind == 4 && store.width == width && store.base == 0 && store.offset == -8 && store.source == i, "store " + reg);
 }
 
-function operands(): void {
+function operands(): () {
   stack_and_symbols();
   for width in [32, 64] {
     let regs = registers.registers(false, width);
@@ -135,7 +135,7 @@ function operands(): void {
   }
 }
 
-function unsupported(): void {
+function unsupported(): () {
   for line in ["call __fern_alloc", "call __fern_capw", "call __fern_large_push", "call __fern_rec_box.r", "call *__fern_rec_box", "call __fern_rec_box+1", "call __fern_rec_box, %rax", "call __fern_rec_box_0", "call __fern_rec_box_256", "call __fern_rec_box_02", "call __fern_rec_box_", "call __fern_rec_box_2x", "leaq .S0+8(%rip), %rax", "leaq .S0(%rip,%rcx), %rax", "leal .S0(%rip), %eax", "leaq .S0(%rip), %eax", "leaq 123(%rip), %rax", "leaq (%rip), %rax", "leaq .S0@GOTPCREL(%rip), %rax", "leaq .S0(%rip), %rax, %rcx", "unknown_instruction", "leave"] {
     require(sample(line).kind == 0, "unknown retained: " + line);
   }
@@ -147,7 +147,7 @@ function unsupported(): void {
   }
 }
 
-function boundaries(): void {
+function boundaries(): () {
   let cycle = isa.constructor_program(fixture(".Lagain:\njmp .Lagain"), "__fn_parent");
   require(cycle.error == "" && cycle.ops[4].kind == 17 && cycle.ops[4].target == 3, "cycles remain data");
   let forward = isa.constructor_program(fixture("jmp .Lend\n.Lend:"), "__fn_parent");
@@ -165,7 +165,7 @@ function boundaries(): void {
   require(crlf.error == "" && crlf.ops[3].kind == 2, "CRLF syntax");
 }
 
-pub function run(): void {
+pub function run(): () {
   actual();
   operands();
   unsupported();

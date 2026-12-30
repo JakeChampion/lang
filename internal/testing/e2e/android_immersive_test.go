@@ -8,10 +8,10 @@ func TestAndroidImmersiveRestoresBars(t *testing.T) {
 	src := androidSource(t)
 	// These entries call the same private function as the focus callback.
 	src += `
-pub function focus(activity: usize): void { apply_system_bars(activity); }
-pub function mode(ctx: usize, on: bool): void { immersive(ctx, on); }
+pub function focus(activity: usize): () { apply_system_bars(activity); }
+pub function mode(ctx: usize, on: bool): () { immersive(ctx, on); }
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize, read: i32, write: i32): void {
+pub function wire(ctx: usize, activity: usize, read: i32, write: i32): () {
   unsafe {
     Context.c_store_activity(ctx, activity);
     Context.c_store_ui_read(ctx, read);

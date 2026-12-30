@@ -557,7 +557,7 @@ pub enum Msg {
   MakeBackup,
   RestoreBackup(string),
   StopTask,
-  Finished(i64, string, Result[void, string]),
+  Finished(i64, string, Result[(), string]),
   Delete,
   DeleteOne(string),
   NewFolder,
@@ -3245,7 +3245,7 @@ function routed(own m: Model, msg: Msg): own Model {
   }
 }
 
-function moved(place: store.Place, from: string, items: smb.Entry[], to: string): Result[void, string] {
+function moved(place: store.Place, from: string, items: smb.Entry[], to: string): Result[(), string] {
   let taken = store.list(place, to)?.map((e: smb.Entry): string => e.name);
   for item in items {
     let name = store.free_name(taken, item.name);
@@ -3255,14 +3255,14 @@ function moved(place: store.Place, from: string, items: smb.Entry[], to: string)
   return Ok(());
 }
 
-function removed(place: store.Place, dir: string, items: smb.Entry[]): Result[void, string] {
+function removed(place: store.Place, dir: string, items: smb.Entry[]): Result[(), string] {
   for item in items {
     store.remove(place, store.join(dir, item.name), item.dir)?;
   }
   return Ok(());
 }
 
-function counted(done: Result[i32, string]): Result[void, string] {
+function counted(done: Result[i32, string]): Result[(), string] {
   let count = done?;
   return Ok(());
 }
@@ -3367,7 +3367,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return Finished(revision, "Extracted.", counted(unpack.extract(place, path, place, into, secret)));
       },
       KeepApp(app, to) => {
-        return AppSaved(kept_app(app, to).map((done: void): string => to));
+        return AppSaved(kept_app(app, to).map((done: ()): string => to));
       },
       Pack(revision, place, dir, items, to, secret) => {
         return Finished(revision, "The archive is in this folder.", counted(pack.pack(place, dir, items, to, secret)));
@@ -3434,7 +3434,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       ExtractOne(place, path, member, to, secret) => {
         let made = create_dir_all(store.parent(to));
-        return Received(-1, unpack.extract_one(place, path, member, to, secret).map((done: void): string => to));
+        return Received(-1, unpack.extract_one(place, path, member, to, secret).map((done: ()): string => to));
       },
       ReadBundle(place, path) => {
         return BundleRead(path, bundle.read(place, path, bundle.phone_abis()));
@@ -3697,7 +3697,7 @@ function file_glyph(name: string, role: i32): ui.El[Msg] {
 }
 
 function glyph(rows: string[], key: string, role: i32): ui.El[Msg] {
-  let paint = (color: i32): ((draw.Frame, i32, i32, i32, i32) => void) => (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+  let paint = (color: i32): ((draw.Frame, i32, i32, i32, i32) => ()) => (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let pitch = (w / 7).min(h / 6).max(2);
     let left = x + (w - pitch * 7) / 2 + pitch / 2;
     let top = y + (h - pitch * 6) / 2 + pitch / 2;
@@ -3978,7 +3978,7 @@ function tag_of(m: Model, name: string): i32 {
 function tag_dot(tag: i32, side: f64): ui.El[Msg] {
   let c = TAG_COLOURS[tag];
   let colour = draw.rgb(c.0, c.1, c.2);
-  return ui.canvas[Msg]("tag:" + tag.to_string() + ":" + (side as i32).to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => f.disc(x + w / 2, y + h / 2, (if (w < h) { w } else { h }) / 2, colour)).width(side).height(side);
+  return ui.canvas[Msg]("tag:" + tag.to_string() + ":" + (side as i32).to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.disc(x + w / 2, y + h / 2, (if (w < h) { w } else { h }) / 2, colour)).width(side).height(side);
 }
 
 // The row of the file screen that gives a tag to the file `name`.
@@ -4282,7 +4282,7 @@ function sum_rows(m: Model, name: string): ui.El[Msg][] {
 
 // The picture of a QR code, with a light border of 2 modules.
 function qr_picture(code: qr.Code, key: string): ui.El[Msg] {
-  let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+  let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let side = if (w < h) { w } else { h };
     let cell = side / (code.size + 4);
     f.fill(x, y, side, side, draw.rgb(255, 255, 255));
@@ -4413,7 +4413,7 @@ function map_rows(u: usage.Report): ui.El[Msg][] {
     return [];
   }
   let sizes = items.map((share: usage.Share): i64 => share.bytes);
-  let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+  let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     for tile in usage.tiles(sizes, x, y, w, h) {
       f.fill(tile.x, tile.y, tile.w, tile.h, draw.rgb(255, 255, 255));
       f.fill(tile.x + 1, tile.y + 1, tile.w - 2, tile.h - 2, map_colour(tile.at));
@@ -4423,7 +4423,7 @@ function map_rows(u: usage.Report): ui.El[Msg][] {
   for at in 0..items.len() {
     let share = items[at];
     let colour = map_colour(at);
-    let chip = ui.canvas[Msg]("chip:" + at.to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => f.fill(x, y, w, h, colour)).width(16.0).height(16.0);
+    let chip = ui.canvas[Msg]("chip:" + at.to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.fill(x, y, w, h, colour)).width(16.0).height(16.0);
     let part = if (u.bytes > 0i64) { (share.bytes * 100i64 / u.bytes) as i32 } else { 0 };
     let row = ui.row([chip, ui.text[Msg](share.kind).clamped(1).wide(), ui.text[Msg](store.size_text(share.bytes) + " · " + part.to_string() + "%").colored(ui.MUTED)]).aligned(ui.CENTER).spaced(8.0).wide();
     rows = rows.append(if (share.kind.ends_with("/")) { row.on_tap(MapInto(share.kind.take(share.kind.len() - 1))).described("Go to the folder " + share.kind) } else { row.described(share.kind + ", " + store.size_text(share.bytes)) });
@@ -4491,7 +4491,7 @@ function app_shown(m: Model): Option[apps.App] {
 
 // Copies the APK of `app` to the file `to`. An app with split APKs
 // becomes a bundle that Install takes.
-function kept_app(app: apps.App, to: string): Result[void, string] {
+function kept_app(app: apps.App, to: string): Result[(), string] {
   let made = create_dir_all(store.parent(to));
   if (app.splits.len() == 0) {
     let src = archive.file(store.Local, app.path);
@@ -4682,7 +4682,7 @@ function text_page(m: Model, name: string): ui.El[Msg] {
 // part at the size of the box. `key` names the image.
 function zoomable(m: Model, key: string, shown: draw.Image): ui.El[Msg] {
   let view = m.zoomed;
-  let drawn = if (view.zoom <= 1.0) { ui.picture[Msg](key, shown) } else { ui.canvas[Msg](key + ":" + zoom.key(view), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => f.image(x, y, w, h, zoom.part(shown, view, w, h))) };
+  let drawn = if (view.zoom <= 1.0) { ui.picture[Msg](key, shown) } else { ui.canvas[Msg](key + ":" + zoom.key(view), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.image(x, y, w, h, zoom.part(shown, view, w, h))) };
   return drawn.on_fingers("picture", (fingers: ui.Finger[]): Msg => Touch(fingers));
 }
 

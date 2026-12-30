@@ -12,7 +12,7 @@ function fst[T](a: T[], d: T): T {
   return a[0];
 }
 
-function main(): void {
+function main(): () {
   let o: Option[u8] = Some(250);
   print(un(o, 0) + 10);
   let a: u8[] = [250];

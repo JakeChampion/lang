@@ -26,20 +26,20 @@ function cg_scroll_event(source: usize, units: u32, wheels: u32, down: i32, acro
 function cg_key_event(source: usize, code: u16, down: u8): usize;
 
 @import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventSetFlags")
-function cg_set_flags(event: usize, flags: u64): void;
+function cg_set_flags(event: usize, flags: u64): ();
 
 @import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventKeyboardSetUnicodeString")
-function cg_set_text(event: usize, units: u64, text: usize): void;
+function cg_set_text(event: usize, units: u64, text: usize): ();
 
 // The result is the horizontal position: the first number of the point.
 @import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventGetLocation")
 function cg_location_x(event: usize): f64;
 
 @import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventPost")
-function cg_post(tap: u32, event: usize): void;
+function cg_post(tap: u32, event: usize): ();
 
 @import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFRelease")
-function cf_release(value: usize): void;
+function cf_release(value: usize): ();
 
 // The tap where the events of the keyboard and the mouse enter the system.
 const HID_TAP: u32 = 0u32;
@@ -69,14 +69,14 @@ pub function pointer_x(): f64 {
   return x;
 }
 
-function post(event: usize): void {
+function post(event: usize): () {
   if (event != 0 as usize) {
     cg_post(HID_TAP, event);
     cf_release(event);
   }
 }
 
-function pointer(format: frame.Format, down: i32, p: protocol.PointerInfo): void {
+function pointer(format: frame.Format, down: i32, p: protocol.PointerInfo): () {
   if (p.kind == protocol.POINTER_SCROLL) {
     post(cg_scroll_event(0 as usize, PIXELS, 2u32, p.dy, p.dx, 0));
     return;
@@ -85,7 +85,7 @@ function pointer(format: frame.Format, down: i32, p: protocol.PointerInfo): void
   post(cg_mouse_event(0 as usize, keys.pointer_type(p, down) as u32, keys.point(format, p.x, true), keys.point(format, p.y, false), button as u32));
 }
 
-function key(k: protocol.KeyInfo): void {
+function key(k: protocol.KeyInfo): () {
   let Some(code) = keys.key_code(k.usage) else {
     return;
   };
@@ -97,7 +97,7 @@ function key(k: protocol.KeyInfo): void {
 }
 
 // One key press and one key release that carry `count` code units at `at`.
-function type_units(at: usize, count: i32): void {
+function type_units(at: usize, count: i32): () {
   for down in [1u8, 0u8] {
     let event = cg_key_event(0 as usize, 0u16, down);
     if (event != 0 as usize) {
@@ -107,7 +107,7 @@ function type_units(at: usize, count: i32): void {
   }
 }
 
-function text(points: [u32]): void {
+function text(points: [u32]): () {
   let units = keys.utf16(points);
   if (units.len() == 0) {
     return;

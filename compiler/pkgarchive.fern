@@ -139,7 +139,7 @@ function escapes(name: string): bool {
   return name.len() == 0 || name[0] == b'/' || name == ".." || name.starts_with("../");
 }
 
-function made(r: Result[void, IoError], path: string): string {
+function made(r: Result[(), IoError], path: string): string {
   match (r) {
     Ok(_) => {
       return "";

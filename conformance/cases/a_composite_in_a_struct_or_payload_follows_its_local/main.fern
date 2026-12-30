@@ -2,7 +2,7 @@ struct P[T] {
   a: T,
 }
 
-function main(): void {
+function main(): () {
   let p = P { a: (2, 1) };
   let z: P[(u8, i32)] = p;
   print(z.a.0 + 254);

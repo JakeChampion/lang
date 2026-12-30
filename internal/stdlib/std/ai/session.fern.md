@@ -461,7 +461,7 @@ function with_start(dir: string, l: Loaded, own cache: Option[decoder.Cache], to
 // Writes the file of the directory `dir` when the request `request` asks
 // for it, the cache has all the tokens of that text, and the file does not
 // have them.
-function save_start(dir: string, l: Loaded, cache: Option[decoder.Cache], tokens: i32[], request: [u8]): void {
+function save_start(dir: string, l: Loaded, cache: Option[decoder.Cache], tokens: i32[], request: [u8]): () {
   let keep = if (request.len() <= HEAD) { 0 } else { number_at(request, 32) };
   if (keep <= 0) {
     return;
@@ -769,7 +769,7 @@ pub function prompt_in(request: [u8]): Option[string] {
 
 // Sends `text` as an answer: one token for each word, and then the end at
 // a stop token. It stops after a token that `emit` refuses.
-function said(text: string, before: i32, emit: (u8[]) => bool): void {
+function said(text: string, before: i32, emit: (u8[]) => bool): () {
   let words = text.split(" ");
   for i in 0..words.len() {
     let word = if (i == 0) { words[i] } else { " " + words[i] };

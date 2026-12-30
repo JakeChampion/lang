@@ -46,7 +46,7 @@ than a typed stack:
   block type 0 only; a value-producing `if` routes its result through a
   local, so a scope leaves the stack at the height it found it and a branch
   carries nothing.
-- **Every function has exactly one result**, `void` ones included.
+- **Every function has exactly one result**, `()` ones included.
 
 Every op that is an expression pushes exactly one slot — statement-position
 ops push a dummy the caller drops. The exceptions are the ops that consume a

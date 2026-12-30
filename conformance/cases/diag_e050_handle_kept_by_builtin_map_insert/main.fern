@@ -5,7 +5,7 @@
 // Natively, that write reached the next file that took the closed descriptor.
 import "core/map";
 
-function write_late(path: string, next: string): Result[void, IoError] {
+function write_late(path: string, next: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   let empty: Map[i32, Writer] = map_new(4);
   let m = empty.insert(1, w);

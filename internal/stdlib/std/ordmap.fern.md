@@ -735,7 +735,7 @@ function node_fold[K, V, A](n: Node[K, V], init: A, f: (A, K, V) => A): A {
   }
 }
 
-function node_for_each[K, V](n: Node[K, V], f: (K, V) => void): void {
+function node_for_each[K, V](n: Node[K, V], f: (K, V) => ()): () {
   match (n) {
     Leaf(pre, ws, ks, vs) => {
       let i = 0;
@@ -1209,7 +1209,7 @@ pub function (m: OrdMap[K, V]) fold[A](init: A, f: (A, K, V) => A): A {
   return node_fold(m.root, init, f);
 }
 
-pub function (m: OrdMap[K, V]) for_each(f: (K, V) => void): void {
+pub function (m: OrdMap[K, V]) for_each(f: (K, V) => ()): () {
   node_for_each(m.root, f);
 }
 

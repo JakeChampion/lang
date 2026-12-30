@@ -485,7 +485,7 @@ function node_fold[K, V, A](n: PMap[K, V], init: A, f: (A, K, V) => A): A {
   }
 }
 
-function node_for_each[K, V](n: PMap[K, V], f: (K, V) => void): void {
+function node_for_each[K, V](n: PMap[K, V], f: (K, V) => ()): () {
   match (n) {
     Empty => {
       return;
@@ -748,7 +748,7 @@ pub function (m: PMap[K, V]) fold[A](init: A, f: (A, K, V) => A): A {
   return node_fold(m, init, f);
 }
 
-pub function (m: PMap[K, V]) for_each(f: (K, V) => void): void {
+pub function (m: PMap[K, V]) for_each(f: (K, V) => ()): () {
   node_for_each(m, f);
 }
 

@@ -29,7 +29,7 @@ function numbers(n: i32): i32[] {
   for i in 0..n { xs = xs.with(i, i * i % 1009); }
   return xs;
 }
-function show(p: Part): void { print(p.name + " " + p.sums.len().to_string() + " " + p.sums[p.sums.len() - 1].to_string()); }
+function show(p: Part): () { print(p.name + " " + p.sums.len().to_string() + " " + p.sums[p.sums.len() - 1].to_string()); }
 `
 
 const concurrentPool = `import "std/worker";

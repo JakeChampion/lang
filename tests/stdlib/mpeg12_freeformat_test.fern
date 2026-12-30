@@ -216,7 +216,7 @@ function layer2_packet_retry(): test.TestOutcome {
   return test.pass();
 }
 
-function seek_layer2(encoded: string, reference: string, channels: i32): Result[void, string] {
+function seek_layer2(encoded: string, reference: string, channels: i32): Result[(), string] {
   let bytes = ref.unpack(encoded)?;
   let expected = ref.unpack(reference)?;
   let limits = pcm.default_limits();
@@ -224,7 +224,7 @@ function seek_layer2(encoded: string, reference: string, channels: i32): Result[
   return seek_layer2_ranges(tagged(bytes), expected, channels, limits);
 }
 
-function seek_layer2_ranges(input: [u8], expected: [u8], channels: i32, limits: pcm.Limits): Result[void, string] {
+function seek_layer2_ranges(input: [u8], expected: [u8], channels: i32, limits: pcm.Limits): Result[(), string] {
   let Ok(index) = mp2.seek_index(input, 1024, limits) else {
     return Err("Layer II index");
   };
@@ -247,7 +247,7 @@ function seek_layer2_ranges(input: [u8], expected: [u8], channels: i32, limits: 
   return seek_bounds(index, input, output, count, limits);
 }
 
-function seek_bounds(index: mp2.SeekIndex, input: [u8], own output: f32[], count: i32, limits: pcm.Limits): Result[void, string] {
+function seek_bounds(index: mp2.SeekIndex, input: [u8], own output: f32[], count: i32, limits: pcm.Limits): Result[(), string] {
   if let Err(pcm.Limit) = mp2.seek_index(input, 1, limits) {} else {
     return Err("index capacity");
   }
@@ -279,7 +279,7 @@ function valid_frame(frame: streaming.Frame, channels: i32, frames: i32): bool {
   return frame.channels == channels && frame.frames == frames && frame.samples[channels * frames] == -112.0f32;
 }
 
-function stream_case(encoded: string, reference: string, one: bool, channels: i32): Result[void, string] {
+function stream_case(encoded: string, reference: string, one: bool, channels: i32): Result[(), string] {
   let bytes = ref.unpack(encoded)?;
   let expected = ref.unpack(reference)?;
   let limits = pcm.default_limits();
@@ -299,7 +299,7 @@ function stream_case(encoded: string, reference: string, one: bool, channels: i3
   return stream_samples(second, file, expected, channels, frames);
 }
 
-function whole_file(file: [u8], expected: [u8], one: bool, limits: pcm.Limits): Result[void, string] {
+function whole_file(file: [u8], expected: [u8], one: bool, limits: pcm.Limits): Result[(), string] {
   let samples = if (one) {
     match (mp1.decode(file, limits)) { Ok(v) => v.samples, Err(e) => { return Err(e.message()); } }
   } else {
@@ -318,7 +318,7 @@ function tagged(bytes: [u8]): u8[] {
   return tags.concat(tags.concat(prefix, bytes), tags.concat(tags.ape(tags.pattern(8500), true), tags.id3v1()));
 }
 
-function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8], channels: i32, frames: i32): Result[void, string] {
+function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8], channels: i32, frames: i32): Result[(), string] {
   let calls = cell_new(0);
   let position = cell_new(0);
   let read = chunks.bytes_reader(bytes, position, calls, true);
@@ -341,7 +341,7 @@ function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8],
   return finished(input, read, calls, at == expected.len() / 4, position.get() == bytes.len());
 }
 
-function finished(own input: streaming.Input, read: (i32) => Result[u8[], IoError], calls: Cell[i32], pcm_complete: bool, bytes_complete: bool): Result[void, string] {
+function finished(own input: streaming.Input, read: (i32) => Result[u8[], IoError], calls: Cell[i32], pcm_complete: bool, bytes_complete: bool): Result[(), string] {
   if (!pcm_complete || !bytes_complete) {
     return Err("stream extent");
   }
@@ -372,7 +372,7 @@ function stream_references(): test.TestOutcome {
   return test.pass();
 }
 
-function rejected(bytes: u8[], window: source.Limits, count: i32): Result[void, source.ReadError] {
+function rejected(bytes: u8[], window: source.Limits, count: i32): Result[(), source.ReadError] {
   let input = streaming.layer2(pcm.default_limits(), window)?;
   let read = chunks.bytes_reader(bytes, cell_new(0), cell_new(0), true);
   let _ = input.next_with(read, spectral.zeros(count))?;
@@ -430,7 +430,7 @@ function embedded_tag(): test.TestOutcome {
   return test.assert_eq(last[0], 0.0f32);
 }
 
-function trailer_result(file: u8[], limit: i32): Result[void, source.ReadError] {
+function trailer_result(file: u8[], limit: i32): Result[(), source.ReadError] {
   let input = streaming.layer2(pcm.Limits { ...pcm.default_limits(), max_input_bytes: limit }, source.default_limits())?;
   let read = chunks.bytes_reader(file, cell_new(0), cell_new(0), true);
   let (after, _) = input.next_with(read, spectral.zeros(2304))?;

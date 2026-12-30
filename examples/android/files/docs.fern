@@ -301,7 +301,7 @@ pub function opened(e: jni.Env, provider: usize, id: usize, mode: usize): jni.Lo
 
 // Copies the file `path` of the server `server` to `copy`. With `new_ok`,
 // a file that the server does not have gives an empty copy.
-function fetched(link: store.Link, path: string, copy: string, new_ok: bool): Result[void, string] {
+function fetched(link: store.Link, path: string, copy: string, new_ok: bool): Result[(), string] {
   let step = store.Step { from: path, to: copy, size: 0i64, dir: false };
   let offset = 0i64;
   while (true) {
@@ -363,7 +363,7 @@ const UPLOAD_KEY: string = "upload";
 // The answer to onClose of the listener `listener`: the file goes to the
 // server, unless the other app closed it with an error. The thread of the
 // listener then stops.
-pub function closed(e: jni.Env, listener: usize, failure: usize): void {
+pub function closed(e: jni.Env, listener: usize, failure: usize): () {
   let key = jni.new_string(e, UPLOAD_KEY);
   let text = jni.call_object(e, listener, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", [key.ref]);
   if let Some(u) = upload_of(if (text.is_null()) { "" } else { jni.string_of(e, text.ref) }) {
@@ -380,7 +380,7 @@ pub function closed(e: jni.Env, listener: usize, failure: usize): void {
 }
 
 // Sends the copy of `u` to its server.
-function sent_to_server(e: jni.Env, u: Upload): Result[void, string] {
+function sent_to_server(e: jni.Env, u: Upload): Result[(), string] {
   let saved = vault.load(u.saved_dir, e);
   if (u.server < 0 || u.server >= saved.len()) {
     return Err("The server of the file is not saved.");
@@ -449,7 +449,7 @@ pub function create(e: jni.Env, provider: usize, parent: usize, kind: usize, nam
 }
 
 // The answer to deleteDocument.
-pub function delete(e: jni.Env, provider: usize, id: usize): void {
+pub function delete(e: jni.Env, provider: usize, id: usize): () {
   let Some((at, saved, path)) = located(e, provider, jni.string_of(e, id)) else {
     let none = missing(e, "No saved server has this document.");
     return;

@@ -52,7 +52,7 @@ func TestReceiverThatNestsATypeParameterSurvivesRecheck(t *testing.T) {
 		{"own type parameter beside a written argument", "let p: Pair[string, i32] = Pair { a: \"x\", b: 1 }; print(p.with_first(true).first());"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			prog, err := parser.Parse(pre + "function main(): () { " + tc.body + " }\n")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +83,7 @@ func TestLiteralReceiverOfANestedReceiverFollowsTheCallInRecheck(t *testing.T) {
 		{"tuple element receiver", "let t = (Pair { a: 7, b: 2 }, 1); let y: i64 = t.0.first(); print(y);"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			prog, err := parser.Parse(pre + "function main(): () { " + tc.body + " }\n")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -113,7 +113,7 @@ func TestTypedArgumentDecidesAnOpenLiteralReceiverInRecheck(t *testing.T) {
 		{"float receiver", "let fs = [2.5, 1.5]; let h: f32 = 0.5; print(fs.has(h)); print(fs[0] / 3.0);"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			prog, err := parser.Parse(pre + "function main(): () { " + tc.body + " }\n")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +142,7 @@ func TestCompositeStepPartFollowsTheUseInRecheck(t *testing.T) {
 		{"array literal", "let ys = [1].append(2); let z: u8 = ys[1]; print(ys.has(z));"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			prog, err := parser.Parse(pre + "function main(): () { " + tc.body + " }\n")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -171,7 +171,7 @@ func TestStructLiteralPartFollowsTheUseInRecheck(t *testing.T) {
 		{"append", "let xs = [Box { v: 1 }]; let ys = xs.append(Box { v: 2 }); print(bx(ys[1]));"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			prog, err := parser.Parse(pre + "function main(): () { " + tc.body + " }\n")
 			if err != nil {
 				t.Fatal(err)
 			}

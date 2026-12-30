@@ -104,23 +104,23 @@ function link(l: tag.Link): nfc.Link {
 // What the app asks of the phone. A phone with no NFC has no adapter, and
 // then the reader mode does not start.
 pub function device(ctx: usize, adapter: Option[nfc.Adapter]): tag.Device {
-  let release = (held: jni.Global): void => nfc.release(ctx, nfc.Tag { held: held });
+  let release = (held: jni.Global): () => nfc.release(ctx, nfc.Tag { held: held });
   let Some(a) = adapter else {
     return tag.Device {
       listen: (): bool => false,
-      stop: (): void => {},
+      stop: (): () => {},
       link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => None,
       wait: (l: tag.Link, ms: i32): bool => false,
       send: (l: tag.Link, bytes: u8[]): bool => false,
       write: (l: tag.Link, bytes: u8[]): bool => false,
       lock: (l: tag.Link): bool => false,
-      close: (l: tag.Link): void => {},
+      close: (l: tag.Link): () => {},
       release: release,
     };
   };
   return tag.Device {
     listen: (): bool => nfc.enabled(ctx, a) && nfc.listen(ctx, a, nfc.READ_ALL),
-    stop: (): void => nfc.stop(ctx, a),
+    stop: (): () => nfc.stop(ctx, a),
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => match (nfc.link(ctx, nfc.Tag { held: held }, tech(t))) {
       Some(l) => Some(link_of(l)),
       None => None,
@@ -129,7 +129,7 @@ pub function device(ctx: usize, adapter: Option[nfc.Adapter]): tag.Device {
     send: (l: tag.Link, bytes: u8[]): bool => nfc.transceive(ctx, a, link(l), bytes),
     write: (l: tag.Link, bytes: u8[]): bool => nfc.write(ctx, a, link(l), bytes),
     lock: (l: tag.Link): bool => nfc.lock(ctx, a, link(l)),
-    close: (l: tag.Link): void => nfc.close(ctx, a, link(l)),
+    close: (l: tag.Link): () => nfc.close(ctx, a, link(l)),
     release: release,
   };
 }

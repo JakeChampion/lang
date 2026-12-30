@@ -22,7 +22,7 @@ function name(path: string): string {
     Err(_) => { return "statfs failed"; }
   }
 }
-function exercise(): void {
+function exercise(): () {
   let saved: string = name(%[1]q);
   assert(saved == %[2]q);
   for i in 0..32 {

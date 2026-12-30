@@ -48,7 +48,7 @@ func TestSelfHostAtomicsEmit(t *testing.T) {
 // may move a plain access across an atomic one, or the receiver can read the
 // data before the sender wrote it.
 const atomicsOrderSrc = `@noinline
-function send(data: usize, flag: usize): void {
+function send(data: usize, flag: usize): () {
   unsafe {
     __store_i64(data, 42i64);
     __atomic_store_release(flag, 1i64);
@@ -226,7 +226,7 @@ func TestSelfHostSanitizeAcceptsMisalignedRawAccess(t *testing.T) {
 // write.
 const atomicsBootSrc = `import "./board";
 
-function show(): void {
+function show(): () {
   unsafe {
     let p = __alloc(16) as usize;
     __atomic_store_release(p, 5i64);

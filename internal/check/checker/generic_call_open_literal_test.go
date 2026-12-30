@@ -14,11 +14,11 @@ const openLiteralDecls = "enum Opt[T] { Some(T), None }\n" +
 	"struct V[T] { b: Box[T] }\n" +
 	"function idt[T](v: T): T { return v; }\n" +
 	"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
-	"function h[T](a: T, c: T): void {}\n" +
+	"function h[T](a: T, c: T): () {}\n" +
 	"function hr[T](a: T, c: T): T { return a; }\n" +
-	"function ho[T](a: Opt[T], c: T): void {}\n" +
-	"function g[T](b: Box[T]): void {}\n" +
-	"function gg[T](b: Box[T], c: T): void {}\n"
+	"function ho[T](a: Opt[T], c: T): () {}\n" +
+	"function g[T](b: Box[T]): () {}\n" +
+	"function gg[T](b: Box[T], c: T): () {}\n"
 
 // The integer literal 2 of each row is a part of a value whose type parameter
 // a float literal binds, so the literal is a float literal after the check.
@@ -52,7 +52,7 @@ func TestIntegerLiteralStaysOpenUntilTheTypeParameterHasItsType(t *testing.T) {
 		"float literal in the struct first": `gg(Box { v: 2.5 }, 2);`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			prog, err := parser.Parse(openLiteralDecls + "function main(): void { let c = true; " + body + " }\n")
+			prog, err := parser.Parse(openLiteralDecls + "function main(): () { let c = true; " + body + " }\n")
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
@@ -85,7 +85,7 @@ func TestIntegerLiteralOfAGenericArgumentStaysAnInteger(t *testing.T) {
 		"integer literal of the other": `let t = W { b: idt(Box { v: 2.5 }), c: 2 };`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			prog, err := parser.Parse(openLiteralDecls + "function main(): void { " + body + " }\n")
+			prog, err := parser.Parse(openLiteralDecls + "function main(): () { " + body + " }\n")
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
@@ -111,7 +111,7 @@ func TestGenericCallRefusesAValueThatIsNotAnOpenLiteral(t *testing.T) {
 		"bool in a call": {`let t = W { b: idt(Box { v: true }), c: 2.5 };`, `field "c": expected bool, got f64`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := checkSource(t, openLiteralDecls+"function main(): void { "+tc.body+" }\n")
+			err := checkSource(t, openLiteralDecls+"function main(): () { "+tc.body+" }\n")
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want %q, got %v", tc.want, err)
 			}

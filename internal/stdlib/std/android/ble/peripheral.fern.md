@@ -332,7 +332,7 @@ pub function decode(kind: i32, text: string): Option[Event] {
 }
 
 // Sends `ev` to the live loop. With no loop, the event is lost.
-function send(e: jni.Env, ev: Event): void {
+function send(e: jni.Env, ev: Event): () {
   let (kind, text) = encode(ev);
   let sent = android.tell_text(e, kind, text);
 }
@@ -456,7 +456,7 @@ function operation(ctx: usize, run: (jni.Env, bindings.Classes) => Result[bool, 
 
 // Stops the advertisement, closes the server and lets it go. Each central
 // loses its connection.
-pub function shut(ctx: usize, s: Server): void {
+pub function shut(ctx: usize, s: Server): () {
   stop_advertising(ctx, s);
   let closed = operation(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     c.bluetooth_gatt_server.close(e, gatt_of(s))?;
@@ -601,7 +601,7 @@ function advertised(e: jni.Env, c: bindings.Classes, s: Server, a: Advert): Resu
 
 // Stops the advertisement. It does nothing when the phone does not
 // advertise. The centrals keep their connections.
-pub function stop_advertising(ctx: usize, s: Server): void {
+pub function stop_advertising(ctx: usize, s: Server): () {
   let stopped = operation(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     let advertiser = c.bluetooth_adapter.get_bluetooth_le_advertiser(e, adapter_of(s))?;
     if (advertiser.is_null()) {
@@ -694,7 +694,7 @@ function notified(e: jni.Env, c: bindings.Classes, s: Server, r: Request, value:
 }
 
 // Ends the connection of the central `address`. A `Left` event follows.
-pub function disconnect(ctx: usize, s: Server, address: string): void {
+pub function disconnect(ctx: usize, s: Server, address: string): () {
   let done = operation(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     let device = c.bluetooth_adapter.get_remote_device(e, adapter_of(s), address)?;
     c.bluetooth_gatt_server.cancel_connection(e, gatt_of(s), device)?;
@@ -721,7 +721,7 @@ function names(e: jni.Env): Result[Names, jni.JavaError] {
   return Ok(Names { device: device, service: service, characteristic: characteristic, descriptor: descriptor, uuid: uuid });
 }
 
-function (n: Names) release(e: jni.Env): void {
+function (n: Names) release(e: jni.Env): () {
   n.uuid.release(e);
   n.descriptor.release(e);
   n.characteristic.release(e);
@@ -760,7 +760,7 @@ function bytes_from(e: jni.Env, array: usize): u8[] {
 // Runs `read` with the classes of a server callback in a frame of local
 // references, and sends the event that it gives to the loop. An error of
 // Java sends nothing.
-function report(e: jni.Env, read: (Names) => Result[Event, jni.JavaError]): void {
+function report(e: jni.Env, read: (Names) => Result[Event, jni.JavaError]): () {
   if (android.live_loop(e) == 0 as usize || !jni.push_local_frame(e, 32)) {
     return;
   }
@@ -778,7 +778,7 @@ function report(e: jni.Env, read: (Names) => Result[Event, jni.JavaError]): void
 const STATE_CONNECTED: i32 = 2;
 
 @jni("dev.fern.android.BleServer extends android.bluetooth.BluetoothGattServerCallback", "void onConnectionStateChange(android.bluetooth.BluetoothDevice, int, int)")
-pub function connection_changed(env: jni.Env, thiz: usize, device: usize, status: i32, state: i32): void {
+pub function connection_changed(env: jni.Env, thiz: usize, device: usize, status: i32, state: i32): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => {
     let address = address_of(env, n, device)?;
     if (state == STATE_CONNECTED) {
@@ -789,17 +789,17 @@ pub function connection_changed(env: jni.Env, thiz: usize, device: usize, status
 }
 
 @jni("dev.fern.android.BleServer", "void onServiceAdded(int, android.bluetooth.BluetoothGattService)")
-pub function service_added(env: jni.Env, thiz: usize, status: i32, service: usize): void {
+pub function service_added(env: jni.Env, thiz: usize, status: i32, service: usize): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => Ok(Added(n.uuid.to_string(env, n.service.get_uuid(env, bindings.BluetoothGattService { ref: service })?)?, status)));
 }
 
 @jni("dev.fern.android.BleServer", "void onCharacteristicReadRequest(android.bluetooth.BluetoothDevice, int, int, android.bluetooth.BluetoothGattCharacteristic)")
-pub function characteristic_read(env: jni.Env, thiz: usize, device: usize, id: i32, offset: i32, ch: usize): void {
+pub function characteristic_read(env: jni.Env, thiz: usize, device: usize, id: i32, offset: i32, ch: usize): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => Ok(ReadRequest(request(env, n, device, id, offset, bindings.BluetoothGattCharacteristic { ref: ch }, "")?)));
 }
 
 @jni("dev.fern.android.BleServer", "void onCharacteristicWriteRequest(android.bluetooth.BluetoothDevice, int, android.bluetooth.BluetoothGattCharacteristic, boolean, boolean, int, byte[])")
-pub function characteristic_write(env: jni.Env, thiz: usize, device: usize, id: i32, ch: usize, prepared: u8, respond: u8, offset: i32, value: usize): void {
+pub function characteristic_write(env: jni.Env, thiz: usize, device: usize, id: i32, ch: usize, prepared: u8, respond: u8, offset: i32, value: usize): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => {
     let r = request(env, n, device, id, offset, bindings.BluetoothGattCharacteristic { ref: ch }, "")?;
     return Ok(WriteRequest(r, bytes_from(env, value), respond != 0u8, prepared != 0u8));
@@ -807,12 +807,12 @@ pub function characteristic_write(env: jni.Env, thiz: usize, device: usize, id: 
 }
 
 @jni("dev.fern.android.BleServer", "void onDescriptorReadRequest(android.bluetooth.BluetoothDevice, int, int, android.bluetooth.BluetoothGattDescriptor)")
-pub function descriptor_read(env: jni.Env, thiz: usize, device: usize, id: i32, offset: i32, descriptor: usize): void {
+pub function descriptor_read(env: jni.Env, thiz: usize, device: usize, id: i32, offset: i32, descriptor: usize): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => Ok(ReadRequest(descriptor_request(env, n, device, id, offset, descriptor)?)));
 }
 
 @jni("dev.fern.android.BleServer", "void onDescriptorWriteRequest(android.bluetooth.BluetoothDevice, int, android.bluetooth.BluetoothGattDescriptor, boolean, boolean, int, byte[])")
-pub function descriptor_write(env: jni.Env, thiz: usize, device: usize, id: i32, descriptor: usize, prepared: u8, respond: u8, offset: i32, value: usize): void {
+pub function descriptor_write(env: jni.Env, thiz: usize, device: usize, id: i32, descriptor: usize, prepared: u8, respond: u8, offset: i32, value: usize): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => {
     let r = descriptor_request(env, n, device, id, offset, descriptor)?;
     return Ok(WriteRequest(r, bytes_from(env, value), respond != 0u8, prepared != 0u8));
@@ -820,27 +820,27 @@ pub function descriptor_write(env: jni.Env, thiz: usize, device: usize, id: i32,
 }
 
 @jni("dev.fern.android.BleServer", "void onExecuteWrite(android.bluetooth.BluetoothDevice, int, boolean)")
-pub function execute_write(env: jni.Env, thiz: usize, device: usize, id: i32, commit: u8): void {
+pub function execute_write(env: jni.Env, thiz: usize, device: usize, id: i32, commit: u8): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => Ok(Execute(address_of(env, n, device)?, id, commit != 0u8)));
 }
 
 @jni("dev.fern.android.BleServer", "void onNotificationSent(android.bluetooth.BluetoothDevice, int)")
-pub function notification_sent(env: jni.Env, thiz: usize, device: usize, status: i32): void {
+pub function notification_sent(env: jni.Env, thiz: usize, device: usize, status: i32): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => Ok(Sent(address_of(env, n, device)?, status)));
 }
 
 @jni("dev.fern.android.BleServer", "void onMtuChanged(android.bluetooth.BluetoothDevice, int)")
-pub function mtu_changed(env: jni.Env, thiz: usize, device: usize, mtu: i32): void {
+pub function mtu_changed(env: jni.Env, thiz: usize, device: usize, mtu: i32): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => Ok(Mtu(address_of(env, n, device)?, mtu)));
 }
 
 @jni("dev.fern.android.BleAdvert extends android.bluetooth.le.AdvertiseCallback", "void onStartSuccess(android.bluetooth.le.AdvertiseSettings)")
-pub function advertise_started(env: jni.Env, thiz: usize, settings: usize): void {
+pub function advertise_started(env: jni.Env, thiz: usize, settings: usize): () {
   send(env, Advertising);
 }
 
 @jni("dev.fern.android.BleAdvert", "void onStartFailure(int)")
-pub function advertise_failed(env: jni.Env, thiz: usize, code: i32): void {
+pub function advertise_failed(env: jni.Env, thiz: usize, code: i32): () {
   send(env, AdvertiseFailed(code));
 }
 ```

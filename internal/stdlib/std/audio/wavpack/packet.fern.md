@@ -38,7 +38,7 @@ pub function channels(value: block.Block): i32 {
   return if ((value.flags & 4u32) != 0u32) { 1 } else { 2 };
 }
 
-pub function validate_metadata(value: block.Block): Result[void, pcm.AudioError] {
+pub function validate_metadata(value: block.Block): Result[(), pcm.AudioError] {
   let seen = 0u64;
   for part in value.metadata {
     if (part.id == 0) {

@@ -12,7 +12,7 @@ function widened_by_a_later_binding(): i64 {
     return later;
 }
 
-function method_result_follows_the_receiver(): void {
+function method_result_follows_the_receiver(): () {
     let a = 0 - 2000000000;
     let d = a.abs() + a.abs();
     let m = a.max(3) - a;
@@ -20,14 +20,14 @@ function method_result_follows_the_receiver(): void {
     print(f"{d} {m} {later}");
 }
 
-function method_argument_keeps_its_own_width(): void {
+function method_argument_keeps_its_own_width(): () {
     let a = 3;
     let p = a.pow(30);
     let later: i64 = a;
     print(f"{p} {later}");
 }
 
-function default_when_no_use_asks(): void {
+function default_when_no_use_asks(): () {
     let a = 2000000000;
     let x = a + a;
     print(f"{x}");

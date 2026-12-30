@@ -15,7 +15,7 @@ function word(input: [u8], at: i32, width: i32): u64 {
   return value;
 }
 
-function encode(sample: u32, prefix: i32, budget: i32, index: i32, item: i32): void {
+function encode(sample: u32, prefix: i32, budget: i32, index: i32, item: i32): () {
   let field = match (f16_fields.field(f32_from_bits(sample as i32))) {
     Ok(value) => value,
     Err(error) => {

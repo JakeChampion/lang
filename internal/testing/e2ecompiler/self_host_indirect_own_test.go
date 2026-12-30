@@ -30,7 +30,7 @@ function probe(value: B, text: string): i32 {
 function main(): i32 { return 0; }`, nil},
 		{"borrowed_method_result", `struct B { text: string }
 struct Res { xs: i32[] }
-function (own r: Res) close(): void {}
+function (own r: Res) close(): () {}
 function (value: B) update(r: Res): Res { return r; }
 function sink(own r: Res): i32 { return r.xs[0]; }
 function probe(value: B, r: Res): i32 {

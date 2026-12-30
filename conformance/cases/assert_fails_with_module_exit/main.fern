@@ -2,11 +2,11 @@
 // own function named exit: the program stops with status 1, and the function
 // of the module does not run.
 
-function exit(code: i32): void {
+function exit(code: i32): () {
   print("module exit");
 }
 
-function check(n: i32): void {
+function check(n: i32): () {
   assert(n == 0, "n is not zero");
   print("after the assert");
 }

@@ -1,7 +1,7 @@
 import "std/json";
 @derive(json.Json)
 struct Box[T] { v: T }
-function main(): void {
+function main(): () {
   print(Box { v: [1, 2] }.to_json());
   print(Box { v: [[1], [2, 3]] }.to_json());
   let xs: i32[] = [4, 5];

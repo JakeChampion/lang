@@ -16,7 +16,7 @@ function third(): usize {
   return id([5, 3][1]);
 }
 
-function main(): void {
+function main(): () {
   let a: u8 = id([5, 250][1]);
   print(a);
   let b: u64 = id((4294967296, 3).0);

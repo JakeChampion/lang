@@ -1,0 +1,30 @@
+// The old spelling `void` still names the unit type `()`.
+import "std/option";
+
+struct Hook { run: (i32) => void, last: Option[void] }
+
+function note(n: i32): void {
+  print(n.to_string());
+}
+
+function done(ok: bool): Result[void, string] {
+  return if (ok) { Ok(()) } else { Err("no") };
+}
+
+function same(ok: bool): Result[(), string] {
+  return done(ok);
+}
+
+function main(): i32 {
+  let h = Hook { run: note, last: Some(()) };
+  let run = h.run;
+  run(7);
+  let twice = (n: i32): void => {
+    note(n * 2);
+  };
+  twice(4);
+  return match (same(h.last.is_some())) {
+    Ok(_) => 0,
+    Err(_) => 1,
+  };
+}

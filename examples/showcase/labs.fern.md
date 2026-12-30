@@ -129,7 +129,7 @@ function room(state: State, request: HttpRequest): Result[i32, http.HttpError] {
   return Ok(at);
 }
 
-function persist(state: State, at: i32, name: string, value: string): Result[void, http.HttpError] {
+function persist(state: State, at: i32, name: string, value: string): Result[(), http.HttpError] {
   if let Err(error) = store.save(state.directory, name, value) {
     let response = failure(error);
     let rooms = state.rooms.get();
@@ -230,8 +230,8 @@ pub function socket(state: State, application: string, req: HttpRequest): Result
   let credits = cell_new(32i64);
   let last = cell_new(clock.monotonic_nanos());
   let handlers = websocket.Handlers {
-    open: (connection: websocket.Conn): void => {},
-    message: (connection: websocket.Conn, message: websocket.Message): void => {
+    open: (connection: websocket.Conn): () => {},
+    message: (connection: websocket.Conn, message: websocket.Message): () => {
       let Text(text) = message else {
         connection.close(1003, "Send JSON commands.");
         return;
@@ -268,8 +268,8 @@ pub function socket(state: State, application: string, req: HttpRequest): Result
         connection.close(1013, "Command receiver is too slow.");
       }
     },
-    drain: (connection: websocket.Conn): void => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): void => state.connections.set(state.connections.get() - 1),
+    drain: (connection: websocket.Conn): () => {},
+    close: (connection: websocket.Conn, code: i32, reason: string): () => state.connections.set(state.connections.get() - 1),
   };
   state.connections.set(state.connections.get() + 1);
   let options = websocket.Options { ...websocket.options(), max_message: 65536, backpressure: 16777216, max_backpressure: 33554432 };

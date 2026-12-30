@@ -132,7 +132,7 @@ pub function drained(n: Node): Node {
   return Node { ...n, out: [], heard: [], logs: [] };
 }
 
-pub function close(own n: Node): void {
+pub function close(own n: Node): () {
   match (n.chan) {
     Some(c) => {
       secure.close(c);

@@ -451,7 +451,7 @@ function test_many_columns_stay_lazy(): test.TestOutcome {
 function test_syntax_literals(): test.TestOutcome {
   let empty: i32[] = [];
   let seen = cell_new(empty);
-  let err = regex.check_literals("(?x)(?<NAME>é)[-a-c]\\x41.\\p{Lu} # ignored", true, Some((cp: i32): void => { seen.set(seen.get().append(cp)); }));
+  let err = regex.check_literals("(?x)(?<NAME>é)[-a-c]\\x41.\\p{Lu} # ignored", true, Some((cp: i32): () => { seen.set(seen.get().append(cp)); }));
   if let Some(e) = err {
     return test.fail(e.report());
   }

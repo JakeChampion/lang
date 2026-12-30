@@ -122,7 +122,7 @@ function diff_option(m: gnu.OptMatch): string[] {
   };
 }
 
-function usage_error(msg: string): void {
+function usage_error(msg: string): () {
   gnu.error(msg);
   gnu.try_help_in("diffutils", EXIT_TROUBLE);
 }
@@ -241,7 +241,7 @@ enum LineOutput { SkipLines, PrintLines, WriteLines(Cell[gnu.Stdio]) }
 
 // GNU's line filter copies or skips up to n newlines. A line can span
 // multiple 64 KiB buffers, each of which is written before refilling.
-function take_lines(m: Merge, f: Lines, n: i64, output: LineOutput): void {
+function take_lines(m: Merge, f: Lines, n: i64, output: LineOutput): () {
   let left = n;
   while (left > 0) {
     let bytes = f.bytes.get();
@@ -278,7 +278,7 @@ function take_lines(m: Merge, f: Lines, n: i64, output: LineOutput): void {
   }
 }
 
-function flush_out(m: Merge): void {
+function flush_out(m: Merge): () {
   if (buf_len(m.out) == 0) {
     return;
   }
@@ -288,7 +288,7 @@ function flush_out(m: Merge): void {
   }
 }
 
-function remove_tmp(m: Merge): void {
+function remove_tmp(m: Merge): () {
   if (m.tmp.get().len() > 0) {
     match (remove_file(m.tmp.get())) {
       Ok(_) => {},
@@ -298,13 +298,13 @@ function remove_tmp(m: Merge): void {
   }
 }
 
-function cancel_child(pid: i32): void {
+function cancel_child(pid: i32): () {
   if (pid > 0) {
     let _ = signal.send(pid, signal.SIGPIPE);
   }
 }
 
-function die(m: Merge, msg: string): void {
+function die(m: Merge, msg: string): () {
   flush_out(m);
   let _ = m.merged.get().fflush();
   remove_tmp(m);
@@ -312,7 +312,7 @@ function die(m: Merge, msg: string): void {
 }
 
 // Stop the child and exit. The output file is closed or not in use.
-function quit(child: i32, msg: string): void {
+function quit(child: i32, msg: string): () {
   if (target_os() != "wasi") {
     cancel_child(child);
   }
@@ -362,7 +362,7 @@ function skip_white(m: Merge): i32 {
   return -1;
 }
 
-function flush_line(m: Merge): void {
+function flush_line(m: Merge): () {
   while (command_input(m)) {
     let bytes = m.input.get();
     let nl = __memchr_bytes(bytes, 10, m.at.get());
@@ -374,7 +374,7 @@ function flush_line(m: Merge): void {
   }
 }
 
-function give_help(m: Merge): void {
+function give_help(m: Merge): () {
   flush_out(m);
   let h = "ed:\tEdit then use both versions, each decorated with a header.\n";
   h += "eb:\tEdit then use both versions.\n";
@@ -466,7 +466,7 @@ function range_header(mark: string, name: string, line: i64, n: i64): string {
   return mark + " " + name + " " + line.to_string() + "," + (line + n - 1).to_string() + "\n";
 }
 
-function write_range(m: Merge, stream: Cell[gnu.Stdio], bytes: u8[], start: i32, end: i32): void {
+function write_range(m: Merge, stream: Cell[gnu.Stdio], bytes: u8[], start: i32, end: i32): () {
   let s = stream.get().fwrite_bytes_range(bytes, start, end);
   stream.set(s);
   if let Some(e) = s.err {
@@ -476,7 +476,7 @@ function write_range(m: Merge, stream: Cell[gnu.Stdio], bytes: u8[], start: i32,
 
 // The 'e' commands: the chosen lines go to a temporary file, the editor of
 // EDITOR changes it, and the file goes to the output.
-function edit_with_editor(m: Merge, c: Change, how: i32): void {
+function edit_with_editor(m: Merge, c: Change, how: i32): () {
   let (name, w) = temp_file(m);
   let stream = cell_new(gnu.stdio_for(w));
   if (how == 100 && c.llen > 0) {
@@ -577,7 +577,7 @@ function temp_file(m: Merge): (string, Writer) {
   return ("", stdout());
 }
 
-function run_editor(m: Merge, name: string): void {
+function run_editor(m: Merge, name: string): () {
   let editor = match (env("EDITOR")) {
     Some(e) => e,
     None => "ed",
@@ -590,7 +590,7 @@ function run_editor(m: Merge, name: string): void {
   }
 }
 
-function spawn_editor(m: Merge, editor: string, name: string): void {
+function spawn_editor(m: Merge, editor: string, name: string): () {
   let pid = proc_fork();
   if (pid == 0) {
     let rc = gnu.exec_command(editor, [editor, name], environ());
@@ -604,7 +604,7 @@ function spawn_editor(m: Merge, editor: string, name: string): void {
 
 // check_child_status: a program that the merge runs must exit with a status
 // of `max_ok` or less.
-function check_child(m: Merge, prog: string, st: i32, max_ok: i32): void {
+function check_child(m: Merge, prog: string, st: i32, max_ok: i32): () {
   let trouble = child_trouble(prog, st, max_ok);
   if (trouble.len() > 0) {
     die(m, trouble);
@@ -721,7 +721,7 @@ function command_num(s: u8[], at: i32, end: i32): (i64, i32) {
   return (v, i);
 }
 
-function bad_command(m: Merge, bytes: u8[], start: i32, end: i32): void {
+function bad_command(m: Merge, bytes: u8[], start: i32, end: i32): () {
   let text = unsafe { string_from_bytes_unchecked(bytes) };
   die(m, slice_unchecked(text, start, end).to_owned());
 }

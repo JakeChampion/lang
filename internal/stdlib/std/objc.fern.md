@@ -81,7 +81,7 @@ function c_get_protocol(name: usize): usize;
 function c_allocate_class(parent: usize, name: usize, extra: usize): usize;
 
 @import("/usr/lib/libobjc.A.dylib", "objc_registerClassPair")
-function c_register_class(cls: usize): void;
+function c_register_class(cls: usize): ();
 
 @import("/usr/lib/libobjc.A.dylib", "class_addMethod")
 function c_add_method(cls: usize, sel: usize, code: usize, types: usize): u8;
@@ -93,13 +93,13 @@ function c_add_protocol(cls: usize, protocol: usize): u8;
 function c_retain(obj: usize): usize;
 
 @import("/usr/lib/libobjc.A.dylib", "objc_release")
-function c_release(obj: usize): void;
+function c_release(obj: usize): ();
 
 @import("/usr/lib/libobjc.A.dylib", "objc_autoreleasePoolPush")
 function c_pool_push(): usize;
 
 @import("/usr/lib/libobjc.A.dylib", "objc_autoreleasePoolPop")
-function c_pool_pop(pool: usize): void;
+function c_pool_pop(pool: usize): ();
 ```
 
 ### `names`
@@ -117,7 +117,7 @@ function cstr(s: string): usize {
   }
 }
 
-function free_cstr(data: usize, s: string): void {
+function free_cstr(data: usize, s: string): () {
   unsafe {
     __free(data, s.len() + 1);
   }
@@ -188,7 +188,7 @@ pub function retain(obj: usize): usize {
 }
 
 // Removes one owner from `obj`.
-pub function release(obj: usize): void {
+pub function release(obj: usize): () {
   c_release(obj);
 }
 
@@ -198,7 +198,7 @@ pub function pool_push(): usize {
 }
 
 // Releases the objects of the pool `pool`.
-pub function pool_pop(pool: usize): void {
+pub function pool_pop(pool: usize): () {
   c_pool_pop(pool);
 }
 
@@ -293,7 +293,7 @@ pub function add_protocol(cls: usize, protocol: string): bool {
 }
 
 // Completes the class `cls`. A program can then make objects of it.
-pub function register(cls: usize): void {
+pub function register(cls: usize): () {
   c_register_class(cls);
 }
 ```
@@ -339,7 +339,7 @@ pub function block_context(at: usize): usize {
 }
 
 // Gives the memory of a block of `block` back.
-pub function free_block(at: usize): void {
+pub function free_block(at: usize): () {
   unsafe {
     __free(at, BLOCK_BYTES + DESCRIPTOR_BYTES);
   }

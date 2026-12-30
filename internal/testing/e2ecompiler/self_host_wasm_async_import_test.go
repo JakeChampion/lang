@@ -58,7 +58,7 @@ func TestSelfHostWasmAsyncImport(t *testing.T) {
 @import("test:dep/d", "big") async function big(): u64;
 @import("test:dep/e", "half") async function half(x: f64, k: f32): f64;
 @import("test:dep/e", "flag") async function flag(b: bool): bool;
-@import("test:dep/e", "note") async function note(n: u8): void;
+@import("test:dep/e", "note") async function note(n: u8): ();
 async function go(): i32 { return compute(39) + 2; }
 async function wide(): u64 { return big(); }
 async function halve(): f64 { let k: f32 = 0.5; return half(83.0, k); }

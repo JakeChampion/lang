@@ -117,7 +117,7 @@ pub function prefer_low_latency(infos: [CodecInfo]): CodecInfo[] {
   return first.concat(rest);
 }
 
-pub(package) function pop(env: jni.Env): void {
+pub(package) function pop(env: jni.Env): () {
   let _ = jni.pop_local_frame(env, 0 as usize);
 }
 
@@ -170,7 +170,7 @@ pub(package) function info_at(env: jni.Env, infos: jni.Object, i: i32): Result[b
   return Ok(bindings.MediaCodecInfo { ref: element(env, infos, i)?.ref });
 }
 
-pub(package) function set_positive(env: jni.Env, c: bindings.Classes, format: bindings.MediaFormat, key: string, value: i32): Result[void, frame.VideoError] {
+pub(package) function set_positive(env: jni.Env, c: bindings.Classes, format: bindings.MediaFormat, key: string, value: i32): Result[(), frame.VideoError] {
   if (value > 0) {
     platform(c.media_format.set_integer(env, format, key, value))?;
   }
@@ -220,7 +220,7 @@ function colors(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo
   return Ok(out);
 }
 
-pub(package) function push(env: jni.Env): Result[void, frame.VideoError] {
+pub(package) function push(env: jni.Env): Result[(), frame.VideoError] {
   if (!jni.push_local_frame(env, 64)) {
     return Err(frame.Platform);
   }

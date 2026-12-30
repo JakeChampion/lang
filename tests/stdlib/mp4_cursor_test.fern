@@ -20,7 +20,7 @@ function copy(samples: [f32]): f32[] {
   return output;
 }
 
-function prefix(actual: cursor.Audio, want: mp4.Decoded, position: i64): Result[void, string] {
+function prefix(actual: cursor.Audio, want: mp4.Decoded, position: i64): Result[(), string] {
   if (actual.position != position || actual.frames < 1 || actual.frames > 1024 || actual.info.sample_rate != want.sample_rate || actual.info.channels != want.channels || actual.info.frames != want.frames) {
     return Err("presentation event metadata");
   }
@@ -33,7 +33,7 @@ function prefix(actual: cursor.Audio, want: mp4.Decoded, position: i64): Result[
   return Ok(());
 }
 
-function unchanged(value: [f32], old: [f32], first: i32): Result[void, string] {
+function unchanged(value: [f32], old: [f32], first: i32): Result[(), string] {
   if (value.len() != old.len()) {
     return Err("output capacity changed");
   }
@@ -45,7 +45,7 @@ function unchanged(value: [f32], old: [f32], first: i32): Result[void, string] {
   return Ok(());
 }
 
-pub function read(index: mp4.Index, track: i32, input: memory.Source, want: mp4.Decoded, target: i64): Result[void, string] {
+pub function read(index: mp4.Index, track: i32, input: memory.Source, want: mp4.Decoded, target: i64): Result[(), string] {
   let state = match (cursor.create(index, track, file.default_limits())) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
   state = match (state.seek(target)) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
   let output: f32[] = [];
@@ -55,7 +55,7 @@ pub function read(index: mp4.Index, track: i32, input: memory.Source, want: mp4.
   return drain(state, input, want, output, target);
 }
 
-function drain(own state: cursor.Cursor, input: memory.Source, want: mp4.Decoded, own output: f32[], position: i64): Result[void, string] {
+function drain(own state: cursor.Cursor, input: memory.Source, want: mp4.Decoded, own output: f32[], position: i64): Result[(), string] {
   for step in 0..100000 {
     let before = input.counts();
     let old = copy(output);
@@ -96,7 +96,7 @@ function outcome(own event: cursor.BufferEvent, old: [f32], want: mp4.Decoded, p
   }
 }
 
-function finished(own state: cursor.Cursor, input: memory.Source, own output: f32[]): Result[void, string] {
+function finished(own state: cursor.Cursor, input: memory.Source, own output: f32[]): Result[(), string] {
   let before = input.counts();
   for i in 0..2 {
     let old = copy(output);

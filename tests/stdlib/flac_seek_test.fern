@@ -54,7 +54,7 @@ function seek_positions(positions: [i64], total: i64): i64[] {
   return probes;
 }
 
-function check_case(v: audio_vectors.Flac): Result[void, pcm.AudioError] {
+function check_case(v: audio_vectors.Flac): Result[(), pcm.AudioError] {
   let bytes = match (hex.decode(v.bytes)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
   let full = flac.decode(bytes, pcm.default_limits())?;
   let index = seek.inspect(bytes, seek.default_limits())?;

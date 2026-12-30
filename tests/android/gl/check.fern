@@ -5,19 +5,19 @@ import "std/android/draw";
 import "std/android/gl";
 
 @import("libGLESv2.so", "glViewport")
-function gl_viewport(x: i32, y: i32, width: i32, height: i32): void;
+function gl_viewport(x: i32, y: i32, width: i32, height: i32): ();
 
 @import("libGLESv2.so", "glUseProgram")
-function gl_use_program(program: i32): void;
+function gl_use_program(program: i32): ();
 
 @import("libGLESv2.so", "glDisable")
-function gl_disable(cap: i32): void;
+function gl_disable(cap: i32): ();
 
 @import("libGLESv2.so", "glActiveTexture")
-function gl_active_texture(unit: i32): void;
+function gl_active_texture(unit: i32): ();
 
 @import("libGLESv2.so", "glBlendFunc")
-function gl_blend_func(source: i32, dest: i32): void;
+function gl_blend_func(source: i32, dest: i32): ();
 
 // The two pixels differ by at most 2 in each channel.
 function near(a: i32, b: i32): bool {

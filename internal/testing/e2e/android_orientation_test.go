@@ -12,7 +12,7 @@ func TestAndroidOrientation(t *testing.T) {
 	src := androidSource(t)
 	src += `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): void {
+pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): () {
   unsafe {
     Context.c_store_activity(ctx, activity);
     Context.c_store_ui_read(ctx, read);
@@ -21,7 +21,7 @@ pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize):
     Context.c_store_sdk(ctx, 31);
   }
 }
-pub function turn(ctx: usize, which: i32): void {
+pub function turn(ctx: usize, which: i32): () {
   if (which == 0) {
     orientation(ctx, ORIENTATION_ANY);
   } else if (which == 1) {

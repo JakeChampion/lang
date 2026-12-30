@@ -53,7 +53,7 @@ function channels(g: state.Gba): mem.Gb {
 }
 
 // The machine makes `rate` frames of sound a second.
-pub function start(g: state.Gba, rate: i32): void {
+pub function start(g: state.Gba, rate: i32): () {
   let block = mem.block(0);
   apu.start(block, rate);
   unsafe {
@@ -61,12 +61,12 @@ pub function start(g: state.Gba, rate: i32): void {
   }
 }
 
-pub function release(g: state.Gba): void {
+pub function release(g: state.Gba): () {
   mem.release(channels(g));
 }
 
 // Puts the sample `v` at the end of the queue `f`. A full queue drops it.
-function push(g: state.Gba, f: i32, v: i32): void {
+function push(g: state.Gba, f: i32, v: i32): () {
   let w = words(f);
   let fill = state.get(g, w + FILL);
   if (fill < 32) {
@@ -77,7 +77,7 @@ function push(g: state.Gba, f: i32, v: i32): void {
 
 // The timer `n` passed its end `times` times: each queue of that timer
 // plays its next sample. A queue that is half empty asks for a copy.
-pub function timed(g: state.Gba, n: i32, times: i32): void {
+pub function timed(g: state.Gba, n: i32, times: i32): () {
   for f in 0..2 {
     let w = words(f);
     let fill = state.get(g, w + FILL);
@@ -131,7 +131,7 @@ function frame_level(g: state.Gba, side: i32, part: i32): i32 {
 // changes its level. The four channels run at a quarter of the clock.
 // When they make a frame of sound, the level of the queues goes in the
 // same place of the sound that waits.
-pub function tick(g: state.Gba, cycles: i32): void {
+pub function tick(g: state.Gba, cycles: i32): () {
   let block = channels(g);
   let rest = state.get(g, REST) + cycles;
   let left = level(g, 1);
@@ -170,7 +170,7 @@ pub function drain(g: state.Gba): i32[] {
 
 // A write of the byte `v` to the register of the sound at `a`, from 60
 // to A7.
-pub function write8(g: state.Gba, a: i32, v: i32): void {
+pub function write8(g: state.Gba, a: i32, v: i32): () {
   if (a >= 0xA0) {
     push(g, (a - 0xA0) / 4, v);
     return;
@@ -201,7 +201,7 @@ pub const STATE_BYTES: i32 = mem.ROM;
 // state of the four channels. The block of the machine has the words of
 // that state already, with the address of a block that is not there now:
 // `block` is the block of this machine.
-pub function resume(g: state.Gba, block: mem.Gb, bytes: [u8]): void {
+pub function resume(g: state.Gba, block: mem.Gb, bytes: [u8]): () {
   let rate = mem.get(block, apu.RATE);
   mem.put(block, 0, bytes);
   mem.set(block, apu.RATE, rate);

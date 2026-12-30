@@ -35,7 +35,7 @@ function powered(base: Affine, gamma: f64): f64 {
   return high + high * (gamma * (base.low / base.high));
 }
 
-function admit(data: tag_data.ParametricData): Result[void, EvalError] {
+function admit(data: tag_data.ParametricData): Result[(), EvalError] {
   let count = match (data.function_type) { 0 => 1, 1 => 3, 2 => 4, 3 => 5, 4 => 7, _ => { return Err(EvalError.Function); } };
   let values = data.coefficients;
   if (values.len() != count) {

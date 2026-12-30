@@ -5,10 +5,10 @@ import "std/bench";
 import "std/clock";
 
 @import("libmediandk.so", "mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "mock_output_format")
-function output_format(width: i32, height: i32, right: i32, bottom: i32): void;
+function output_format(width: i32, height: i32, right: i32, bottom: i32): ();
 
 @import("libmediandk.so", "mock_live")
 function live(): i32;
@@ -19,7 +19,7 @@ function matches(f: video.OutputFormat, profile: i32): bool {
   return f.width == width && f.height == height && f.crop_left == (if (profile == 0) { 2 } else { 0 }) && f.crop_top == 0 && f.crop_right == (if (profile == 0) { 13 } else { 7 }) && f.crop_bottom == height - 1 && f.color_standard == 1 && f.color_range == 0 && f.color_transfer == 0 && f.stride == width && f.slice_height == height && f.color_format == 0;
 }
 
-function measure(d: video.Decoder, profile: i32, rounds: i32): void {
+function measure(d: video.Decoder, profile: i32, rounds: i32): () {
   let mark = bench.alloc_count();
   let started = clock.monotonic_nanos();
   for _ in 0..rounds {

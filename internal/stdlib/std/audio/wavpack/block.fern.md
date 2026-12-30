@@ -18,7 +18,7 @@ pub struct Entry { id: i32, at: i32, size: i32 }
 
 pub struct Block { at: i32, end: i32, version: i32, index: i64, total: i64, frames: i32, flags: u32, crc: u32, metadata: Entry[] }
 
-function checksum(input: [u8], first: i32, stop: i32, entry: Entry): Result[void, pcm.AudioError] {
+function checksum(input: [u8], first: i32, stop: i32, entry: Entry): Result[(), pcm.AudioError] {
   if (entry.size != 2 && entry.size != 4 || (stop - first) % 2 != 0) {
     return Err(pcm.Header);
   }

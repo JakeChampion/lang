@@ -37,7 +37,7 @@ function int_of(e: jni.Env, object: usize, name: string): i32 {
   return out;
 }
 
-function closed(e: jni.Env, object: usize, name: string): void {
+function closed(e: jni.Env, object: usize, name: string): () {
   if (object == 0 as usize) {
     return;
   }

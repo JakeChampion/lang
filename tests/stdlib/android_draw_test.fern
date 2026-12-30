@@ -11,7 +11,7 @@ function frame(w: i32, h: i32): draw.Frame {
   }
 }
 
-function free_frame(own f: draw.Frame): void {
+function free_frame(own f: draw.Frame): () {
   unsafe {
     __free(f.bits, f.stride * f.height * 4);
   }
@@ -746,7 +746,7 @@ function ref_cover(d: f64, r: f64): i32 {
   return (c * 15.0) as i32;
 }
 
-function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i32): void {
+function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i32): () {
   if (r <= 0 || width <= 0 || (color >> 24 & 255) == 0) {
     return;
   }
@@ -783,7 +783,7 @@ function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i3
   }
 }
 
-function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: bool): void {
+function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: bool): () {
   let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
   let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
   let left = x0.clamp(0, f.width);
@@ -817,7 +817,7 @@ function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, c
   }
 }
 
-function ref_round_rect(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r0: i32, color: i32): void {
+function ref_round_rect(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r0: i32, color: i32): () {
   if ((color >> 24 & 255) == 0) {
     return;
   }
@@ -837,7 +837,7 @@ function ref_round_rect(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r0: i32, 
   ref_corner(f, x + w - r, y + h - r, x + w - r, y + h - r, r, color, false);
 }
 
-function ref_clip_corners(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, bg: i32): void {
+function ref_clip_corners(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, bg: i32): () {
   if ((bg >> 24 & 255) == 0) {
     return;
   }

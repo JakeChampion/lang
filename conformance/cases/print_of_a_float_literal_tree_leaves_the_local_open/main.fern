@@ -1,6 +1,6 @@
 struct Box[T] { v: T }
 
-function main(): void {
+function main(): () {
   let q = 0.1;
   print(q * 3.0);
   let r = 0.1;

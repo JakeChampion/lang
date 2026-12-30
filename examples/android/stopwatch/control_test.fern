@@ -25,7 +25,7 @@ function frame(): draw.Frame {
   }
 }
 
-function free_frame(own f: draw.Frame): void {
+function free_frame(own f: draw.Frame): () {
   unsafe {
     __free(f.bits, f.stride * f.height * 4);
   }
@@ -39,17 +39,17 @@ function fake(now: i64, f: draw.Frame): control.Device {
     wall_ms: (): i64 => EPOCH + now,
     utc_offset_ms: (unix_ms: i64): i32 => 0,
     read: (path: string): string => "",
-    write: (path: string, text: string): void => {},
+    write: (path: string, text: string): () => {},
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
-    post: (g: draw.Frame): void => {},
-    immersive: (on: bool): void => {},
-    keep_screen_on: (on: bool): void => {},
-    volume_stream: (stream: i32): void => {},
-    finish: (): void => {},
+    post: (g: draw.Frame): () => {},
+    immersive: (on: bool): () => {},
+    keep_screen_on: (on: bool): () => {},
+    volume_stream: (stream: i32): () => {},
+    finish: (): () => {},
     open_tone: (usage: i32): (usize, i32) => (0 as usize, 0),
-    play_tone: (ptr: usize, rate: i32): void => {},
-    close_tone: (ptr: usize): void => {},
+    play_tone: (ptr: usize, rate: i32): () => {},
+    close_tone: (ptr: usize): () => {},
     random: (): i32 => 0,
   };
 }
@@ -75,7 +75,7 @@ function centre(r: screen.Rect): (i32, i32) {
   return (r.x + r.w / 2, r.y + r.h / 2);
 }
 
-function save(f: draw.Frame, name: string): void {
+function save(f: draw.Frame, name: string): () {
   if let Some(dir) = env("STOPWATCH_CONTROL_PNG") {
     let saved = testkit.save_png(f, dir + "/" + name + ".png");
   }

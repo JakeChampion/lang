@@ -36,7 +36,7 @@ function last[T: Read](words: string[], zero: T): T {
   return found;
 }
 
-function main(): void {
+function main(): () {
   let owned = "ab" + "cd";
   let view: str = owned;
   print(match (owned.read_as[i32]()) { Some(n) => n.to_string(), None => "none" });

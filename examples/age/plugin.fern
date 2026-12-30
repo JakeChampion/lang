@@ -268,7 +268,7 @@ function temp_directory(): string {
 // The child side of a start: the pipes on fds 0 and 1, fd 2 on /dev/null
 // unless AGEDEBUG asks for it, and the temporary directory. An exec that
 // fails writes its errno to the status pipe.
-function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin: Pipe, status: Pipe, debug: bool): void {
+function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin: Pipe, status: Pipe, debug: bool): () {
   to_plugin.r.dup_onto(0);
   from_plugin.w.dup_onto(1);
   if (!debug) {
@@ -342,7 +342,7 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
 
 // age's clientConnection.Close: close the pipes, interrupt the plugin and
 // wait for it.
-pub function close(own c: Conn): void {
+pub function close(own c: Conn): () {
   c.w.close();
   source.close(c.src);
   signal.send(c.pid, SIGINT);

@@ -872,7 +872,7 @@ function handle(hits: i32, req: HttpRequest, plat: platform.Platform): (i32, Htt
     return (hits + 1, http.ok("hit " + (hits + 1).to_string()));
 }
 
-function shutdown(reason: string, hits: i32): void {
+function shutdown(reason: string, hits: i32): () {
     eprint("shutdown reason=" + reason + " hits=" + hits.to_string());
 }
 `

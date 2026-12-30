@@ -15,7 +15,7 @@ function grow(own xs: i32[]): i32[] {
   return xs;
 }
 
-function main(): void {
+function main(): () {
   print(scale([1, 2, 3], 2)[2]);
   print(grow([1, 2, 3])[5]);
 }

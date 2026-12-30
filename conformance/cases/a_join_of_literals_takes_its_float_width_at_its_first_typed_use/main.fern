@@ -1,6 +1,6 @@
 // A float part that a join makes from literals only stays an open float.
 // Its first typed use gives its width.
-function main(): void {
+function main(): () {
   let a = [(2, 1), (2.5, 2)];
   let b: (f32, i32)[] = a;
   print(b[0].0 + b[1].0);
