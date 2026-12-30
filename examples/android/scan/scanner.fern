@@ -56,10 +56,10 @@ pub enum Control {
 pub struct Device {
   now: () => i64,
   allowed: () => bool,
-  ask: () => void,
+  ask: () => (),
   open: (i32, i32) => Option[Opened],
   frame: (camera.Camera) => Option[camera.Frame],
-  close: (camera.Camera) => void,
+  close: (camera.Camera) => (),
   control: (camera.Camera, Control) => bool,
   copy: (string) => bool,
   browse: (string) => bool,

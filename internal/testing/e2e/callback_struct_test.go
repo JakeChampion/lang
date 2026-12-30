@@ -142,13 +142,13 @@ function ints(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, m: Mix, x:
 @callback("note")
 function note_entry(): usize;
 
-function note(p: Pack, out: usize): void {
+function note(p: Pack, out: usize): () {
   unsafe {
     __store_i64(out, p.a as i64 + p.b as i64);
   }
 }
 
-pub function fill(table: usize): void {
+pub function fill(table: usize): () {
   let entries = [scale_entry(), inset_entry(), mix_entry(), shift_entry(), turn_entry(), bump_entry(), floats_entry(), ints_entry(), note_entry()];
   unsafe {
     for i in 0..entries.len() {

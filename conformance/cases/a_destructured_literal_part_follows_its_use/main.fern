@@ -6,7 +6,7 @@ function pair[T, U](a: T, b: U): (T, U) {
   return (a, b);
 }
 
-function main(): void {
+function main(): () {
   let (a, b) = (250, 1);
   let x: u8 = a;
   print(x + 10);

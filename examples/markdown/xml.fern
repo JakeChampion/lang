@@ -30,7 +30,7 @@ function record(t: u8[], c: i32, s: string): u8[] {
 }
 
 // Writes `s` as XML text. U+FFFE and U+FFFF become U+FFFD.
-function escape(out: usize, s: [u8], table: u8[]): void {
+function escape(out: usize, s: [u8], table: u8[]): () {
   let i = 0;
   let from = 0;
   loop {
@@ -105,7 +105,7 @@ function step(out: usize, t: nodes.Tree, x: Walk, sourcepos: bool, table: u8[]):
 // As in cmark, the indent has at most 40 spaces.
 const SPACES: string = "                                        ";
 
-function spaces(out: usize, n: i32): void {
+function spaces(out: usize, n: i32): () {
   if (n > 40) {
     buf_push(out, SPACES);
   } else if (n > 0) {
@@ -161,7 +161,7 @@ function attributes(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): boo
 
 // Writes the attribute `name` with the info string or the title of `x`,
 // when it has one.
-function extra(out: usize, t: nodes.Tree, x: i32, name: string, table: u8[]): void {
+function extra(out: usize, t: nodes.Tree, x: i32, name: string, table: u8[]): () {
   if (t.has_extra(x)) {
     buf_push(out, name);
     escape(out, t.extra(x), table);
@@ -169,14 +169,14 @@ function extra(out: usize, t: nodes.Tree, x: i32, name: string, table: u8[]): vo
   }
 }
 
-function literal(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): void {
+function literal(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): () {
   buf_push(out, " xml:space=\"preserve\">");
   escape(out, t.lit(x), table);
   buf_push(out, "</");
   buf_push(out, NAMES[k]);
 }
 
-function list(out: usize, t: nodes.Tree, x: i32): void {
+function list(out: usize, t: nodes.Tree, x: i32): () {
   if (t.has(x, nodes.ORDERED)) {
     buf_push(out, " type=\"ordered\" start=\"" + t.value(x).to_string() + "\"");
     if (t.has(x, nodes.PAREN)) {

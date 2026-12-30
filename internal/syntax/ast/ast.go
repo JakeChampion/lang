@@ -365,7 +365,7 @@ func (n NumberType) String() string {
 	return fmt.Sprintf("u%d", n.NormalWidth())
 }
 func (BoolType) String() string   { return "bool" }
-func (VoidType) String() string   { return "void" }
+func (VoidType) String() string   { return "()" }
 func (NeverType) String() string  { return "never" }
 func (StringType) String() string { return "string" }
 func (StrType) String() string    { return "str" }
@@ -1521,7 +1521,7 @@ func (e *DowncastExpr) String() string {
 func (*BlockExpr) isExpr() {}
 
 func (e *BlockExpr) String() string {
-	tail := "void"
+	tail := "()"
 	if e.Tail != nil {
 		tail = fmt.Sprintf("%v", e.Tail)
 	}

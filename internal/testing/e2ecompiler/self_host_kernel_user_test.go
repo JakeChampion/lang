@@ -40,7 +40,7 @@ function reg(frame: usize, n: i32): i64 {
   return raw.load_u64(frame + (8 * n) as usize) as i64;
 }
 
-function set_reg(frame: usize, n: i32, v: i64): void {
+function set_reg(frame: usize, n: i32, v: i64): () {
   raw.store_u64(frame + (8 * n) as usize, v as u64);
 }
 
@@ -237,7 +237,7 @@ function reg(frame: usize, n: i32): i64 {
   return raw.load_u64(frame + (8 * n) as usize) as i64;
 }
 
-function set_reg(frame: usize, n: i32, v: i64): void {
+function set_reg(frame: usize, n: i32, v: i64): () {
   raw.store_u64(frame + (8 * n) as usize, v as u64);
 }
 

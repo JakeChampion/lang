@@ -10,8 +10,8 @@ pub function on_get_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hin
 }
 
 @jni("dev.fern.cartest.Browse", "void onLoadChildren(java.lang.String, android.service.media.MediaBrowserService$Result)")
-pub function on_load_children(env: jni.Env, thiz: usize, parent: usize, result: usize): void {
+pub function on_load_children(env: jni.Env, thiz: usize, parent: usize, result: usize): () {
   browse.children(env, thiz, parent, result);
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {}

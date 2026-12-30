@@ -20,7 +20,7 @@ function (xs: T[]) mapped[U](f: (T) => U): U[] {
   return out;
 }
 
-function main(): void {
+function main(): () {
   let xs = [250, 1];
   let y: u8 = 1;
   print(xs.has(y));

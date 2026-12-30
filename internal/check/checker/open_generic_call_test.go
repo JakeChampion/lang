@@ -113,7 +113,7 @@ func TestParameterTypeBindsTheReceiverOfAnArgument(t *testing.T) {
 		"let x: u8 = of2([]).first(); print(x);",
 		"let y: u8[] = of2([]).all(); print(y.len());",
 	} {
-		if err := checkSource(t, decls+"function main(): void { "+body+" }\n"); err != nil {
+		if err := checkSource(t, decls+"function main(): () { "+body+" }\n"); err != nil {
 			t.Errorf("%s: %v", body, err)
 		}
 	}
@@ -121,7 +121,7 @@ func TestParameterTypeBindsTheReceiverOfAnArgument(t *testing.T) {
 		{"print(id(of2([]).first()));", "could not infer type parameter T for of2"},
 		{"print(t8(of2([\"a\"]).first()));", "argument 1 to \"t8\": expected u8, got string"},
 	} {
-		err := checkSource(t, decls+"function main(): void { "+c.body+" }\n")
+		err := checkSource(t, decls+"function main(): () { "+c.body+" }\n")
 		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: want only %q, got: %v", c.body, c.want, err)
 		}
@@ -145,7 +145,7 @@ func TestParameterTypeBindsACallThatAValueBlockArgumentGives(t *testing.T) {
 		"print(take(match (c) { 0 => zero(), _ => match (c) { 1 => zero(), _ => [5] } }));",
 		"print(pick(match (c) { 0 => dflt(), _ => Some(2) }));",
 	} {
-		if err := checkSource(t, decls+"function main(): void { let c = 1; "+body+" }\n"); err != nil {
+		if err := checkSource(t, decls+"function main(): () { let c = 1; "+body+" }\n"); err != nil {
 			t.Errorf("%s: %v", body, err)
 		}
 	}
@@ -153,7 +153,7 @@ func TestParameterTypeBindsACallThatAValueBlockArgumentGives(t *testing.T) {
 		{"print(id(match (c) { 0 => zero(), _ => zero() }).len());", "could not infer type parameter T for zero"},
 		{"print(take(match (c) { 0 => zero(), _ => [\"a\"] }));", "match arms have incompatible types: i64[] vs string[]"},
 	} {
-		err := checkSource(t, decls+"function main(): void { let c = 1; "+c.body+" }\n")
+		err := checkSource(t, decls+"function main(): () { let c = 1; "+c.body+" }\n")
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: want %q, got: %v", c.body, c.want, err)
 		}
@@ -171,13 +171,13 @@ func TestOpenCallInAnArgumentBindsNothing(t *testing.T) {
 		"function wrap[T](t: Two[T]): Two[T] { return t; }\n" +
 		"function both[T](a: Two[T], b: Two[T]): T { return b.v[0]; }\n"
 	good := []struct{ name, body string }{
-		{"later argument", "function main(): void { let x: u8 = 3; let p = both(of2([]), of2([x])); let n: u8 = p; }"},
-		{"later argument through a call", "function main(): void { let p = both(wrap(of2([])), of2([1u8])); let n: u8 = p; }"},
-		{"later argument in a generic function", "function f[T](x: T): T { return both(of2([]), of2([x])); }\nfunction main(): void { let n: u8 = f(1u8); }"},
-		{"destination", "function main(): void { let n: u8 = get2(wrap(of2([]))); }"},
-		{"annotated use", "function main(): void { let b = get2(of2([])); let n: u8 = b; }"},
-		{"annotated use of two open arguments", "function main(): void { let d = both(of2([]), of2([])); let m: u8 = d; }"},
-		{"use in a generic function", "function f[T](x: T): void { let b = get2(of2([])); let n: u8 = b; }\nfunction main(): void { f(1); }"},
+		{"later argument", "function main(): () { let x: u8 = 3; let p = both(of2([]), of2([x])); let n: u8 = p; }"},
+		{"later argument through a call", "function main(): () { let p = both(wrap(of2([])), of2([1u8])); let n: u8 = p; }"},
+		{"later argument in a generic function", "function f[T](x: T): T { return both(of2([]), of2([x])); }\nfunction main(): () { let n: u8 = f(1u8); }"},
+		{"destination", "function main(): () { let n: u8 = get2(wrap(of2([]))); }"},
+		{"annotated use", "function main(): () { let b = get2(of2([])); let n: u8 = b; }"},
+		{"annotated use of two open arguments", "function main(): () { let d = both(of2([]), of2([])); let m: u8 = d; }"},
+		{"use in a generic function", "function f[T](x: T): () { let b = get2(of2([])); let n: u8 = b; }\nfunction main(): () { f(1); }"},
 	}
 	for _, c := range good {
 		if err := checkSource(t, decls+c.body+"\n"); err != nil {
@@ -185,8 +185,8 @@ func TestOpenCallInAnArgumentBindsNothing(t *testing.T) {
 		}
 	}
 	bad := []struct{ name, body, want string }{
-		{"operator use", "function main(): void { let b = get2(of2([])); print(b + 1); }", "6:41: could not infer type parameter T for of2"},
-		{"operator use through a call", "function main(): void { let b = get2(wrap(of2([]))); print(b + 1); }", "6:46: could not infer type parameter T for of2"},
+		{"operator use", "function main(): () { let b = get2(of2([])); print(b + 1); }", "6:39: could not infer type parameter T for of2"},
+		{"operator use through a call", "function main(): () { let b = get2(wrap(of2([]))); print(b + 1); }", "6:44: could not infer type parameter T for of2"},
 	}
 	for _, c := range bad {
 		err := checkSource(t, decls+c.body+"\n")
@@ -222,7 +222,7 @@ func TestFirstTypedUseSettlesANestedOpenCallLocal(t *testing.T) {
 		"let x: u8 = 3; let d = [get2(of2([])), x];",
 		"let x: u8 = 3; let d = [id(mk0()), x];",
 	} {
-		if err := checkSource(t, decls+"function main(): void { "+body+" }\n"); err != nil {
+		if err := checkSource(t, decls+"function main(): () { "+body+" }\n"); err != nil {
 			t.Errorf("%s: %v", body, err)
 		}
 	}
@@ -242,13 +242,13 @@ func TestOuterCallBindsAnOpenCallInItsArgument(t *testing.T) {
 		"struct Two[T] { v: T[] }\n" +
 		"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; }\n" +
 		"function get2[T](t: Two[T]): T { return t.v[0]; }\n"
-	const good = "function main(): void { let c: El[Msg] = El { kids: [], tap: Some(Msg.A) }; " +
+	const good = "function main(): () { let c: El[Msg] = El { kids: [], tap: Some(Msg.A) }; " +
 		"let card = row([c, column([text(\"a\").sized(15.0), text(\"b\")]).wide(), c]); }\n"
 	if err := checkSource(t, decls+good); err != nil {
 		t.Errorf("method chain in an argument: %v", err)
 	}
-	err := checkSource(t, decls+"function main(): void { print(get2(of2([])) + 1); }\n")
-	const want = "11:39: could not infer type parameter T for of2"
+	err := checkSource(t, decls+"function main(): () { print(get2(of2([])) + 1); }\n")
+	const want = "11:37: could not infer type parameter T for of2"
 	if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), want) {
 		t.Errorf("nested open call: want only %q, got: %v", want, err)
 	}
@@ -278,16 +278,16 @@ func TestOpenCallHeldInAnArgument(t *testing.T) {
 		"let x: u8 = 1; let o = id2(none(), [x]);",
 		"let x: Two[u8] = of2([]); let d = [id(of2([])), x];",
 	} {
-		if err := checkSource(t, decls+"function main(): void { "+body+" }\n"); err != nil {
+		if err := checkSource(t, decls+"function main(): () { "+body+" }\n"); err != nil {
 			t.Errorf("%s: %v", body, err)
 		}
 	}
 	for _, c := range []struct{ body, want string }{
-		{"let o = id(of2([]));", "8:39: could not infer type parameter T for of2"},
-		{"let o = id(of2([])); let n: u8 = o;", "8:39: could not infer type parameter T for of2"},
-		{"print(get2(id(of2([]))) + 1);", "8:42: could not infer type parameter T for of2"},
+		{"let o = id(of2([]));", "8:37: could not infer type parameter T for of2"},
+		{"let o = id(of2([])); let n: u8 = o;", "8:37: could not infer type parameter T for of2"},
+		{"print(get2(id(of2([]))) + 1);", "8:40: could not infer type parameter T for of2"},
 	} {
-		err := checkSource(t, decls+"function main(): void { "+c.body+" }\n")
+		err := checkSource(t, decls+"function main(): () { "+c.body+" }\n")
 		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: want only %q, got: %v", c.body, c.want, err)
 		}
@@ -310,7 +310,7 @@ func TestReadOfACallInAnArgumentTakesTheFloatOfTheDestination(t *testing.T) {
 		{"wrap(two(wrap(d).v, 2.5)).v", "expected f32, got f64"},
 		{"wrap(if (c) { wrap(d).v } else { 2.5 }).v", "expected f32, got f64"},
 	} {
-		err := checkSource(t, decls+"function main(): void { let c = true; let d: f64 = 0.5; let r: f32 = "+c.value+"; print(r); }\n")
+		err := checkSource(t, decls+"function main(): () { let c = true; let d: f64 = 0.5; let r: f32 = "+c.value+"; print(r); }\n")
 		if c.want == "" && err != nil {
 			t.Errorf("%s: %v", c.value, err)
 		}

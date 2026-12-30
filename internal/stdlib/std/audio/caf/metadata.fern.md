@@ -139,7 +139,7 @@ pub function presentation(value: Table, raw: i64, capacity: i64, last_padding: i
   return Ok((if (end < raw) { end } else { raw }) - value.priming);
 }
 
-pub function check(desc: Description, info: config.Info): Result[void, pcm.AudioError] {
+pub function check(desc: Description, info: config.Info): Result[(), pcm.AudioError] {
   if (desc.rate != info.format.sample_rate || desc.channels != info.format.channels || desc.depth != 0 && desc.depth != info.format.bits_per_sample || desc.frames != 0 && desc.frames != info.frame_length) {
     return Err(pcm.Header);
   }

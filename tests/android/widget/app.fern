@@ -5,10 +5,10 @@ import "std/android/widget";
 import "std/jni";
 
 @jni("dev.fern.widgettest.Row extends android.appwidget.AppWidgetProvider", "void onReceive(android.content.Context, android.content.Intent)")
-pub function on_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): void {
+pub function on_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
   if (widget.action(env, intent) == widget.UPDATE) {
     let shown = widget.show(env, context, "dev.fern.widgettest.Row", widget.Look { texts: [(0, "Ready")], actions: [(1, "dev.fern.widgettest.GO")], opens: [0], starts: [] });
   }
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {}

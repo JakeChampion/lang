@@ -341,10 +341,10 @@ pub struct El[M] {
   // A picture or a canvas: the key of its pixels.
   key: string,
   image: Option[draw.Image],
-  paint: Option[(draw.Frame, i32, i32, i32, i32) => void],
+  paint: Option[(draw.Frame, i32, i32, i32, i32) => ()],
   // A canvas of `tinted`: the paint for the color of the role `ink`.
-  tint: Option[(i32) => (draw.Frame, i32, i32, i32, i32) => void],
-  tint_rtl: Option[(i32) => (draw.Frame, i32, i32, i32, i32) => void],
+  tint: Option[(i32) => (draw.Frame, i32, i32, i32, i32) => ()],
+  tint_rtl: Option[(i32) => (draw.Frame, i32, i32, i32, i32) => ()],
   // A list of `count` rows of `row` dp, which `build` makes.
   count: i32,
   row: f64,
@@ -427,19 +427,19 @@ pub function picture[M](key: string, img: draw.Image): El[M] {
 
 // What `paint` draws in the box that it gets as x, y, width and height.
 // `key` names what it draws: a new key draws it again.
-pub function canvas[M](key: string, paint: (draw.Frame, i32, i32, i32, i32) => void): El[M] {
+pub function canvas[M](key: string, paint: (draw.Frame, i32, i32, i32, i32) => ()): El[M] {
   return El { ...element(CANVAS, []), key: key, paint: Some(paint) };
 }
 
 // What `paint` draws in the color of the role `color`: a canvas that follows
 // the theme. The canvas draws again when the color changes.
-pub function tinted[M](key: string, color: i32, paint: (i32) => (draw.Frame, i32, i32, i32, i32) => void): El[M] {
+pub function tinted[M](key: string, color: i32, paint: (i32) => (draw.Frame, i32, i32, i32, i32) => ()): El[M] {
   return El { ...element(CANVAS, []), key: key, ink: color, tint: Some(paint) };
 }
 
 // The canvas `e` with `paint` in place of its own in a layout that is right
 // to left, such as an arrow that points the other way.
-pub function (e: El[M]) mirrored(paint: (i32) => (draw.Frame, i32, i32, i32, i32) => void): El[M] {
+pub function (e: El[M]) mirrored(paint: (i32) => (draw.Frame, i32, i32, i32, i32) => ()): El[M] {
   return El { ...e, tint_rtl: Some(paint) };
 }
 
@@ -3084,16 +3084,16 @@ pub struct Device {
   dark: () => bool,
   font_scale: () => f64,
   now: () => i64,
-  request_frame: () => void,
-  finish: () => void,
+  request_frame: () => (),
+  finish: () => (),
   attach: (painter.Painter, usize) => painter.Painter,
   detach: (painter.Painter) => painter.Painter,
   close: (painter.Painter) => painter.Painter,
   present: (own painter.Painter, usize, scene.Node[], i32) => painter.Painter,
-  publish: (android.AccessItem[]) => void,
-  show_keyboard: (string, bool) => void,
-  set_keyboard: (string, i32) => void,
-  hide_keyboard: () => void,
+  publish: (android.AccessItem[]) => (),
+  show_keyboard: (string, bool) => (),
+  set_keyboard: (string, i32) => (),
+  hide_keyboard: () => (),
   state_file: () => string,
   fallbacks: (i32, i32) => fonts.Found[],
   rtl: () => bool,
@@ -3800,7 +3800,7 @@ pub function restored[S, M](own state: S, p: Program[S, M], dev: Device): own S 
 
 // Writes the store that `p` saves for `state` to the state file of `dev`,
 // when it differs from the file.
-function kept[S, M](state: S, p: Program[S, M], dev: Device): void {
+function kept[S, M](state: S, p: Program[S, M], dev: Device): () {
   let path = dev.state_file();
   if (path.len() == 0) {
     return;

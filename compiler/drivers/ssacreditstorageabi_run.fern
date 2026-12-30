@@ -12,7 +12,7 @@ import "../util";
 import "./ssacreditboxed" as boxed;
 import "../passing";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -23,7 +23,7 @@ function source(generic: bool, exiting: bool, boxed: bool): string {
   let child = if (generic) { "Leaf[i32]" } else { "Leaf" };
   let assertion = if (exiting) { "if (!ok) { exit(code); }" } else { "if (ok) { return; } return;" };
   return leaf + "struct Parent { left: " + child + ", right: " + child + " }\nstruct Other { first: " + child + ", second: " + child + " }\n"
-    + "@noinline\nfunction require(ok: bool, code: i32): void { " + assertion + " }\n"
+    + "@noinline\nfunction require(ok: bool, code: i32): () { " + assertion + " }\n"
     + "@noinline\nfunction parent(left: " + child + ", right: " + child + "): Parent { return Parent { left: left, right: right }; }\n"
     + "@noinline\nfunction replace(own p: Parent, child: " + child + "): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; }\n"
     + "@noinline\nfunction handoff(flag: bool, left: " + child + ", right: " + child + ", incoming: " + child + "): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
@@ -31,7 +31,7 @@ function source(generic: bool, exiting: bool, boxed: bool): string {
     + "function main(): i32 { let c: " + child + " = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return " + (if (boxed) { "boxed_result(p)" } else { "p.first.n - 7" }) + "; }\n";
 }
 
-function expect(p: helper.Proof, name: string, why: string): void {
+function expect(p: helper.Proof, name: string, why: string): () {
   let ok = why == "proved checked-capacity consumer invocation";
   if (p.ok != ok || p.function_name != name || p.message != why) {
     print(p.function_name + ": " + p.message + " expected " + name + ": " + why);
@@ -39,7 +39,7 @@ function expect(p: helper.Proof, name: string, why: string): void {
   }
 }
 
-function check(sub: ircore.Sub, name: string, why: string): void {
+function check(sub: ircore.Sub, name: string, why: string): () {
   expect(abi.check_storage(sub, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", ["require"]), name, why);
 }
 
@@ -53,7 +53,7 @@ function contracts_except(sub: ircore.Sub, name: string): ssasem.Contract[] {
   return rows;
 }
 
-function assertion_contracts(sub: ircore.Sub): void {
+function assertion_contracts(sub: ircore.Sub): () {
   let found = 0;
   for c in sub.physical_contracts {
     if (c.name == "require") {
@@ -73,7 +73,7 @@ function assertion_contracts(sub: ircore.Sub): void {
   require(found == 1, 92);
 }
 
-function body_controls(sub: ircore.Sub, name: string): void {
+function body_controls(sub: ircore.Sub, name: string): () {
   let found = 0;
   for b in util.append_all(sub.bodies, sub.extra) {
     if (b.name == name) {
@@ -97,7 +97,7 @@ function body_controls(sub: ircore.Sub, name: string): void {
   require(found == 1, 93);
 }
 
-function metadata_controls(sub: ircore.Sub): void {
+function metadata_controls(sub: ircore.Sub): () {
   for c in sub.physical_contracts {
     let rows = contracts_except(sub, c.name);
     if (c.name == "handoff") {
@@ -145,7 +145,7 @@ function changed(sub: ircore.Sub, rename: bool): ircore.Sub {
   return ircore.Sub { ...sub, bodies: rows, extra: [], physical_contracts: contracts };
 }
 
-function target_checks(target: string): void {
+function target_checks(target: string): () {
   for generic in [false, true] {
     let paired = semlower.driven(parser.parse_module(lexer.tokenize(source(generic, false, false))), target).sub;
     check(paired, "handoff", "origin callee proof refused: unsupported allocation producer effect");

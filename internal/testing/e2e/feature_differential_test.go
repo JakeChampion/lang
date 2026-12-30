@@ -604,7 +604,7 @@ function main(): i32 {
     return 0;
 }`},
 	{"cell_shared_mutation", `import "std/i32";
-function bump(c: Cell[i32]): void { c.set(c.get() + 1); }
+function bump(c: Cell[i32]): () { c.set(c.get() + 1); }
 function main(): i32 {
     let c: Cell[i32] = cell_new(10);
     bump(c); bump(c); bump(c);
@@ -630,7 +630,7 @@ function main(): i32 {
 }`},
 	{"array_build", `import "std/i32";
 function main(): i32 {
-    let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+    let out: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
         let i: i32 = 0;
         while (i < 4) { b.append(i * i); i = i + 1; }
     });
@@ -641,7 +641,7 @@ function main(): i32 {
 	{"map_build", `import "std/i32";
 import "core/map";
 function main(): i32 {
-    let m: Map[i32, i32] = Map.build((b: MapBuilder[i32, i32]): void => {
+    let m: Map[i32, i32] = Map.build((b: MapBuilder[i32, i32]): () => {
         let i: i32 = 0;
         while (i < 4) { b.insert(i, i * i); i = i + 1; }
     });

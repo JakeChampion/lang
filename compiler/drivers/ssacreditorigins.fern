@@ -9,13 +9,13 @@ import "./ssacredithelpertypes" as helper_types;
 import "./ssacredithelperorigins" as helper_origins;
 import "std/string";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
 }
 
-function validate(sub: ircore.Sub): void {
+function validate(sub: ircore.Sub): () {
   let origins = sub.physical_origins;
   require(origins.declarations.len() == sub.bodies.len() && origins.extra.len() == sub.extra.len(), 151);
   require(origins.producers.len() > 0, 152);
@@ -41,7 +41,7 @@ function selected(source: string, target: string): ircore.Sub {
   return sub;
 }
 
-function keys(target: string): void {
+function keys(target: string): () {
   let sub = selected("struct Marker { n: i32 } @noinline function read(m: Marker): i32 { return m.n; } @noinline function keyed(m: Map[(i32, i32), i32]): Map[(i32, i32), i32] { return m; } function main(): i32 { return read(Marker { n: 1 }); }", target);
   let origins = sub.physical_origins;
   require(origins.producers.len() == 2 && origins.producers[0].records.names.has("Marker"), 156);
@@ -65,7 +65,7 @@ function keys(target: string): void {
   require(key_count >= 2 && app_count > 0, 159);
 }
 
-function instances(target: string): void {
+function instances(target: string): () {
   let sub = selected("@noinline function identity[T](x: T): T { return x; } function main(): i32 { return identity(1) + (identity(2i64) as i32); }", target);
   require(sub.physical_origins.producers.len() == 1, 160);
   let found = 0;
@@ -78,8 +78,8 @@ function instances(target: string): void {
   require(found == 2, 162);
 }
 
-function methods(target: string): void {
-  let source = "struct Token { n: i32 } struct Other { n: i64 } trait Drop { function (self: Self) drop(): void; } impl Drop for Token { function (self: Self) drop(): void {} } impl Drop for Other { function (self: Self) drop(): void {} } function main(): i32 { let a = Token { n: 1 }; let b = Other { n: 2i64 }; return a.n + (b.n as i32); }";
+function methods(target: string): () {
+  let source = "struct Token { n: i32 } struct Other { n: i64 } trait Drop { function (self: Self) drop(): (); } impl Drop for Token { function (self: Self) drop(): () {} } impl Drop for Other { function (self: Self) drop(): () {} } function main(): i32 { let a = Token { n: 1 }; let b = Other { n: 2i64 }; return a.n + (b.n as i32); }";
   let sub = selected(source, target);
   require(sub.physical_origins.producers[0].finalizers.len() == 2, 163);
   let count = 0;
@@ -99,7 +99,7 @@ function methods(target: string): void {
   }
 }
 
-pub function run(): void {
+pub function run(): () {
   require(ircore.no_sub().physical_origins.producers.len() == 0, 167);
   for target in ["arm64-linux", "x86-64-linux", "wasm32-wasi"] {
     let empty = selected("", target);

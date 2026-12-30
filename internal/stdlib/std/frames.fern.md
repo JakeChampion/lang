@@ -115,7 +115,7 @@ function mask_of(index: usize): i64 {
 }
 
 @norc
-function set_bit(base: usize, index: usize): void {
+function set_bit(base: usize, index: usize): () {
   unsafe {
     let at = word_of(base, index);
     __store_i64(at, __load_i64(at) | mask_of(index));
@@ -123,7 +123,7 @@ function set_bit(base: usize, index: usize): void {
 }
 
 @norc
-function clear_bit(base: usize, index: usize): void {
+function clear_bit(base: usize, index: usize): () {
   unsafe {
     let at = word_of(base, index);
     __store_i64(at, __load_i64(at) & 0i64 - 1i64 - mask_of(index));
@@ -138,7 +138,7 @@ function in_use(base: usize, index: usize): bool {
 }
 
 @norc
-function add_free(base: usize, delta: i64): void {
+function add_free(base: usize, delta: i64): () {
   unsafe {
     __store_i64(base + WORD_BYTES, __load_i64(base + WORD_BYTES) + delta);
   }
@@ -202,7 +202,7 @@ pub function reserve(base: usize, start: usize, len: usize): usize {
 }
 
 @norc
-pub function free(base: usize, frame: usize): void {
+pub function free(base: usize, frame: usize): () {
   unsafe {
     let index = (frame - base) / FRAME_BYTES;
     clear_bit(base, index);
@@ -246,7 +246,7 @@ pub function alloc_run(base: usize, n: usize): usize {
 }
 
 @norc
-pub function free_run(base: usize, frame: usize, n: usize): void {
+pub function free_run(base: usize, frame: usize, n: usize): () {
   let k = ZERO;
   while (k < n) {
     free(base, frame + k * FRAME_BYTES);

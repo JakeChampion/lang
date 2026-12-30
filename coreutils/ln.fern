@@ -274,7 +274,7 @@ function replace_existing(cfg: Cfg, target: string, src: string, text: string, s
   return Replaced { ok: true, backup: backup, out: w };
 }
 
-function drop_temp(path: string): void {
+function drop_temp(path: string): () {
   match (remove_file(path)) {
     Ok(_) => {},
     Err(_) => {}
@@ -335,7 +335,7 @@ function do_link(cfg: Cfg, target: string, dest: string, o: io_buffered.BufWrite
   return LinkOut { status: 0, out: w };
 }
 
-function require_directory(dir: string, follow: bool): void {
+function require_directory(dir: string, follow: bool): () {
   let st = stat_info(dir, follow);
   if (!st.ok) {
     gnu.error("target " + gnu.quotea(dir) + ": " + st.err);
@@ -347,7 +347,7 @@ function require_directory(dir: string, follow: bool): void {
   }
 }
 
-function check_target_directory(dir: string): void {
+function check_target_directory(dir: string): () {
   let st = stat_info(dir, true);
   if (!st.ok) {
     gnu.error("failed to access " + gnu.quotea(dir) + ": " + st.err);

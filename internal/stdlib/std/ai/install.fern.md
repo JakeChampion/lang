@@ -278,7 +278,7 @@ function summed(r: Reader): Option[(i64, string)] {
 
 // Reads the file `f` in the directory `dir` and compares its size and
 // its sum.
-function agrees(dir: string, f: File): Result[void, Error] {
+function agrees(dir: string, f: File): Result[(), Error] {
   let Ok(r) = open_reader(path_of(dir, f.name)) else {
     return Err(NoFile(f.name));
   };
@@ -296,7 +296,7 @@ function agrees(dir: string, f: File): Result[void, Error] {
 // Reads each file of the manifest in the directory `dir` and compares
 // its size and its sum. When each file agrees, it writes their lines in
 // the record.
-pub function (m: Manifest) verify(dir: string): Result[void, Error] {
+pub function (m: Manifest) verify(dir: string): Result[(), Error] {
   for f in m.files {
     agrees(dir, f)?;
   }
@@ -341,7 +341,7 @@ pub function (m: Manifest) adopt(dir: string): bool {
 ```fern
 <<writes>>=
 // Removes the `.part` files that an earlier install left in `dir`.
-function (m: Manifest) clean(dir: string): void {
+function (m: Manifest) clean(dir: string): () {
   let _ = remove_file(part_of(dir, TAKEN));
   let _ = remove_file(part_of(dir, RECORD));
   for f in m.files {
@@ -349,7 +349,7 @@ function (m: Manifest) clean(dir: string): void {
   }
 }
 
-function (m: Manifest) ready(dir: string): Result[void, Error] {
+function (m: Manifest) ready(dir: string): Result[(), Error] {
   if (create_dir_all(dir).is_err()) {
     return Err(NoDirectory(dir));
   }
@@ -396,7 +396,7 @@ function drained(r: Reader, part: string, name: string): Result[(i64, string), E
 
 // Gives the file `part` the name of the file `f` in `dir`, and writes the
 // line of `f` in the record.
-function settled(dir: string, part: string, f: File): Result[void, Error] {
+function settled(dir: string, part: string, f: File): Result[(), Error] {
   if (rename(part, path_of(dir, f.name)).is_err()) {
     let _ = remove_file(part);
     return Err(CannotWrite(f.name));
@@ -413,7 +413,7 @@ function settled(dir: string, part: string, f: File): Result[void, Error] {
 ```fern
 <<installs>>=
 // The file `f` from the bytes of `r`, in the directory `dir`.
-function placed(dir: string, f: File, r: Reader): Result[void, Error] {
+function placed(dir: string, f: File, r: Reader): Result[(), Error] {
   let part = part_of(dir, f.name);
   let (size, sum) = match (drained(r, part, f.name)) {
     Ok(got) => got,
@@ -431,7 +431,7 @@ function placed(dir: string, f: File, r: Reader): Result[void, Error] {
 
 // Installs the file `name` of the manifest in the directory `dir` from
 // the bytes of `r`.
-pub function (m: Manifest) put(dir: string, name: string, r: Reader): Result[void, Error] {
+pub function (m: Manifest) put(dir: string, name: string, r: Reader): Result[(), Error] {
   let Some(f) = m.file(name) else {
     return Err(Unknown);
   };
@@ -441,7 +441,7 @@ pub function (m: Manifest) put(dir: string, name: string, r: Reader): Result[voi
 
 // Installs the file `name` of the manifest in the directory `dir` from
 // the bytes `bytes`.
-pub function (m: Manifest) put_bytes(dir: string, name: string, bytes: [u8]): Result[void, Error] {
+pub function (m: Manifest) put_bytes(dir: string, name: string, bytes: [u8]): Result[(), Error] {
   let Some(f) = m.file(name) else {
     return Err(Unknown);
   };
@@ -493,7 +493,7 @@ pub function (m: Manifest) take(dir: string, r: Reader): Result[string, Error] {
 // Installs each file of the manifest from the directory `from` in the
 // directory `to`, in the order of the manifest. It stops at the first
 // file that fails.
-pub function (m: Manifest) copy(from: string, to: string): Result[void, Error] {
+pub function (m: Manifest) copy(from: string, to: string): Result[(), Error] {
   m.ready(to)?;
   for f in m.files {
     let Ok(r) = open_reader(path_of(from, f.name)) else {
@@ -514,7 +514,7 @@ pub function (m: Manifest) copy(from: string, to: string): Result[void, Error] {
 // Removes the files of the manifest, their lines in the record and the
 // `.part` files from the directory `dir`. A file that is not there is not
 // an error.
-pub function (m: Manifest) remove(dir: string): Result[void, Error] {
+pub function (m: Manifest) remove(dir: string): Result[(), Error] {
   m.clean(dir);
   if (!record(dir, without(recorded(dir), m.files))) {
     return Err(CannotWrite(RECORD));

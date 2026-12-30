@@ -35,7 +35,7 @@ pub function build(bytes: i64, limits: file.Limits, seek: (i64) => Result[i64, I
   }
 }
 
-function stream(index: file.Index, src: io.Source, expected: [u8], vector: caf_check.Reference, target: i64): Result[void, string] {
+function stream(index: file.Index, src: io.Source, expected: [u8], vector: caf_check.Reference, target: i64): Result[(), string] {
   let cursor = match (file.cursor(index)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   cursor = match (cursor.seek(target)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let capacity = index.max_packet_frames() * vector.channels;
@@ -79,7 +79,7 @@ function stream(index: file.Index, src: io.Source, expected: [u8], vector: caf_c
   }
 }
 
-pub function run(encoded: u8[], expected: [u8], vector: caf_check.Reference): Result[void, string] {
+pub function run(encoded: u8[], expected: [u8], vector: caf_check.Reference): Result[(), string] {
   let src = io.mock(encoded);
   let index = index(src, file.default_limits())?;
   let info = index.information();

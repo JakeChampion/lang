@@ -14,7 +14,7 @@ import "./patch";
 // the engine is full. `rate` is the frames of a second of the stream.
 // `play` starts the stream or stops it. `renewed` opens a new stream when
 // the device of the old one went away, and tells that it did.
-pub struct Device { send: (i64) => bool, rate: () => f64, play: (bool) => void, renewed: () => bool }
+pub struct Device { send: (i64) => bool, rate: () => f64, play: (bool) => (), renewed: () => bool }
 
 // A finger on the keyboard: the note of its key, or -1 for no key, and how
 // loud it hit the key, from 0 to 1.
@@ -232,8 +232,8 @@ const EBONY: i32 = -14606047;
 const GAP: i32 = -9079435;
 
 // Draws the keys of `b` in a box. A key of `down` has the color `accent`.
-function paint_keys(b: keys.Board, down: i32[], accent: i32): (draw.Frame, i32, i32, i32, i32) => void {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+function paint_keys(b: keys.Board, down: i32[], accent: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     f.fill(x, y, w, h, GAP);
     for k in keys.keys(b) {
       let x0 = x + (k.x0 * (w as f64)).round() as i32;
@@ -267,8 +267,8 @@ function keyboard(m: Model, s: ui.Screen): ui.El[Msg] {
 }
 
 // Draws the lines of the filter pad, and a disc where the finger was.
-function paint_pad(point: Option[Point], accent: i32, line: i32): (draw.Frame, i32, i32, i32, i32) => void {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+function paint_pad(point: Option[Point], accent: i32, line: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     for k in 1..4 {
       f.fill(x + w * k / 4, y, 1, h, line);
       f.fill(x, y + h * k / 4, w, 1, line);

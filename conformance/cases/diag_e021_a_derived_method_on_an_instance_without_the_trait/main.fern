@@ -8,7 +8,7 @@ struct Box[T] {
   v: T,
 }
 
-function main(): void {
+function main(): () {
   let xs = Box { v: [1, 2] };
   print(xs.to_debug());
 }

@@ -31,10 +31,10 @@ function fields_new(): own Fields;
 @import("wasi:http/types@0.2.0", "[constructor]outgoing-response")
 function response_new(headers: own Fields): own OutgoingResponse;
 @import("wasi:http/types@0.2.0", "[static]response-outparam.set")
-function set_response(out: own ResponseOutparam, disc: i32, resp: own OutgoingResponse, a: i32, b: i64, c: i32, d: i32, e: i32, f: i32): void;
+function set_response(out: own ResponseOutparam, disc: i32, resp: own OutgoingResponse, a: i32, b: i64, c: i32, d: i32, e: i32, f: i32): ();
 
 @export("wasi:http/incoming-handler@0.2.0", "handle")
-function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): void {
+function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): () {
 	let headers: own Fields = fields_new();
 	let resp: own OutgoingResponse = response_new(headers);
 	set_response(response_out, 0, resp, 0, 0 as i64, 0, 0, 0, 0);

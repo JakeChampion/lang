@@ -1,5 +1,5 @@
 struct P[T] { x: T }
-function main(): void {
+function main(): () {
   let p = P { x: 5 };
   print(p.x);
   let r: P[i64] = p;

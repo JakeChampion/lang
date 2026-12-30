@@ -43,7 +43,7 @@ function values(count: i32): i32[] {
 function produced(input: [i32], components: [writer.ScanComponent], config: writer.ScanOptions, cancelled: () => bool): Result[u8[], writer.ProducerError[writer.EncodeError]] {
   return writer.encode_mcus_produced(
     input, components, tables(), config, cancelled,
-    (source: [i32], emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
+    (source: [i32], emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), writer.EncodeError] => {
       for i in 0..source.len() / 64 {
         emit(source[i * 64:i * 64 + 64])?;
       }
@@ -144,7 +144,7 @@ function counts_and_failures(): test.TestOutcome {
   for supplied in [0, 1, 2, 3, 4] {
     let result = writer.encode_mcus_produced(
       (), [component(1, 1), component(1, 1), component(1, 1)], tables(), options(1, 0, 8192), never,
-      (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+      (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
         for i in 0..supplied {
           let ignored = emit(input);
         }
@@ -159,7 +159,7 @@ function counts_and_failures(): test.TestOutcome {
     let bad = values(2);
     let result = writer.encode_mcus_produced(
       (), [component(1, 1)], tables(), options(1, 0, 8192), never,
-      (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+      (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
         let ignored = emit(bad[:size]);
         let ignored_again = emit(input);
         return Err("source");
@@ -172,7 +172,7 @@ function counts_and_failures(): test.TestOutcome {
   for limit in [0, 8192] {
     let result = writer.encode_mcus_produced(
       (), [component(1, 1)], tables(), options(1, 0, limit), never,
-      (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+      (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
         let ignored = emit(input);
         return Err("source");
       },
@@ -213,7 +213,7 @@ function lifetime(): test.TestOutcome {
   let input = values(1);
   let result = writer.encode_mcus_produced(
     (), [component(1, 1)], tables(), options(1, 0, 8192), never,
-    (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, ([i32]) => Result[void, writer.EncodeError]] => {
+    (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), ([i32]) => Result[(), writer.EncodeError]] => {
       let ignored = emit(input);
       return Err(emit);
     },
@@ -253,7 +253,7 @@ function ignored_cancel(): test.TestOutcome {
   let cancel = (): bool => stopped.get();
   let result = writer.encode_mcus_produced(
     (), [component(1, 1)], tables(), options(1, 0, 8192), cancel,
-    (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+    (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
       stopped.set(true);
       let ignored = emit(input);
       stopped.set(false);

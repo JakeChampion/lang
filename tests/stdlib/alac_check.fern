@@ -2,7 +2,7 @@ import "std/audio/alac";
 import "std/audio/pcm";
 import "aac_kernel_check" as ref;
 
-pub function run(configuration: [u8], packets: [u8], expected: [u8], rate: i32, channels: i32, depth: i32, frames: i32, reuse: bool): Result[void, string] {
+pub function run(configuration: [u8], packets: [u8], expected: [u8], rate: i32, channels: i32, depth: i32, frames: i32, reuse: bool): Result[(), string] {
   let decoder = match (alac.create(configuration, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("configuration: " + e.message()); } };
   let info = decoder.information();
   if (info.format.sample_rate != rate || info.format.channels != channels || info.format.bits_per_sample != depth) {

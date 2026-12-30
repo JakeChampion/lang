@@ -8,7 +8,7 @@ import (
 )
 
 func TestUnimportedQualifierIsOneUnknownType(t *testing.T) {
-	prog, _, err := modload.LoadSource(`function show(r: Result[i64, number_parse.ParseNumberError]): void {
+	prog, _, err := modload.LoadSource(`function show(r: Result[i64, number_parse.ParseNumberError]): () {
     match (r) { Ok(v) => { print(v.to_string()); }, Err(e) => { print(e.message()); } }
 }
 function main(): i32 {

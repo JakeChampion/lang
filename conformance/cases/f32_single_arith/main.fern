@@ -30,7 +30,7 @@ function edges(): f32[] {
 }
 
 // The four operations on each pair of the edge values.
-function pairs(xs: f32[]): void {
+function pairs(xs: f32[]): () {
   let h = -2128831035;
   for i in 0..xs.len() {
     for j in 0..xs.len() {
@@ -51,7 +51,7 @@ function dot(xs: f32[], ys: f32[]): f32 {
 }
 
 // The result of a chain becomes an f64, an array element and a condition.
-function uses(xs: f32[]): void {
+function uses(xs: f32[]): () {
   let third = xs[13];
   let tenth = xs[14];
   let p = third * tenth;
@@ -63,7 +63,7 @@ function uses(xs: f32[]): void {
 
 // An integer that became an f32, and a constant that an f32 does not hold
 // exactly, are operands.
-function scaled(xs: f32[]): void {
+function scaled(xs: f32[]): () {
   let h = -2128831035;
   for i in 0..xs.len() {
     let k = (i * 3 + 16777213) as f32;
@@ -83,7 +83,7 @@ function from(start: f32, xs: f32[], n: i32): f32 {
 
 // The four operations on pairs of random bits. The values go through a loop
 // variable, so each pair is in a chain.
-function random(n: i32): void {
+function random(n: i32): () {
   let h = -2128831035;
   let seed = 12345;
   let carry = 1.5f32;

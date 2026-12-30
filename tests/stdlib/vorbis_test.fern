@@ -7,7 +7,7 @@ import "std/test";
 import "aac_kernel_check" as ref;
 import "vorbis_vectors";
 
-function reference(v: vorbis_vectors.Vector): Result[void, string] {
+function reference(v: vorbis_vectors.Vector): Result[(), string] {
   let identification = ref.unpack(v.identification)?;
   let setup = ref.unpack(v.setup)?;
   let packets = ref.unpack(v.packets)?;

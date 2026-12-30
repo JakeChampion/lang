@@ -1,4 +1,4 @@
-function __fern_cov_entry_void(): void {
+function __fern_cov_entry_void(): () {
   __fern_cov_main();
   __fern_cov_report();
 }

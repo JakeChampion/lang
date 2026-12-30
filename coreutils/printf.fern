@@ -64,12 +64,12 @@ function diag_range(own p: Pf, prefix: string, s: string, lo: i32, hi: i32, suff
   return p;
 }
 
-function close_stdout(own p: Pf, code: i32): void {
+function close_stdout(own p: Pf, code: i32): () {
   gnu.close_stdout(p.o, p.werr);
   exit(code);
 }
 
-function fatal(own p: Pf, msg: string): void {
+function fatal(own p: Pf, msg: string): () {
   close_stdout(diag(p, msg), 1);
 }
 
@@ -879,7 +879,7 @@ function read_number(s: string, i: i32): (i64, i32) {
   return (v, j);
 }
 
-function bad_spec(own p: Pf, s: string, from: i32, to: i32): void {
+function bad_spec(own p: Pf, s: string, from: i32, to: i32): () {
   let stop = to + 1;
   if (stop > s.len()) {
     stop = s.len();

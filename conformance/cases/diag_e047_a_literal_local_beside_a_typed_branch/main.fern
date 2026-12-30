@@ -1,6 +1,6 @@
 // A literal local must fit the integer type that a typed branch beside it
 // gives, in a value `if` or `match`.
-function main(): void {
+function main(): () {
   let c = true;
   let x = 300;
   let y: u8 = 2;

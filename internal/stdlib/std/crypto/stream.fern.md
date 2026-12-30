@@ -162,7 +162,7 @@ pub function (own r: StreamReader) read_chunk(frame: [u8]): Result[(u8[], Stream
   return Ok((plain, StreamReader { state: State { ...s, counter: s.counter + 1u64, done: last } }));
 }
 
-pub function (own r: StreamReader) finish(): Result[void, StreamError] {
+pub function (own r: StreamReader) finish(): Result[(), StreamError] {
   if (!r.state.done) {
     return Err(Format);
   }

@@ -154,7 +154,7 @@ pub function plain(raw: Raw): Src {
 }
 
 // Closes the reader of the input.
-pub function close(own s: Src): void {
+pub function close(own s: Src): () {
   let raw = s.raw;
   match (raw.r) {
     Some(r) => {

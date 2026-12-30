@@ -37,7 +37,7 @@ pub function weakened(before: ssasem.Func, after: ssasem.Func): i32[] {
 // Writes `f` with a claim at each access whose result is in `claims`, or
 // nothing when there is no claim. `facts` has the lines of the facts that
 // `pass` takes from other functions.
-pub function dump(pass: string, f: ssasem.Func, claims: i32[], facts: string): void {
+pub function dump(pass: string, f: ssasem.Func, claims: i32[], facts: string): () {
   if (claims.len() > 0) {
     let claimed = __alloc_bool(f.values.len());
     for v in claims {

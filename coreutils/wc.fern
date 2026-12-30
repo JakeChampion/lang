@@ -323,7 +323,7 @@ function read_size(): i32 {
   return 65536;
 }
 
-function append_field(h: usize, start: i32, n: i64, width: i32): void {
+function append_field(h: usize, start: i32, n: i64, width: i32): () {
   if (buf_len(h) > start) {
     buf_push_byte(h, 32);
   }

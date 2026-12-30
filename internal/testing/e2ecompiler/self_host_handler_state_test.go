@@ -24,13 +24,13 @@ struct platform__Host { reactor: i32 }
 function serve__config(): serve__Config { return serve__Config { backlog: 128 }; }
 function serve____init_platform(): platform__Host { return platform__Host { reactor: 0 }; }
 function serve__supervise(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse): Result[i32, serve__ListenError] { return Ok(0); }
-function serve__supervise_shutdown(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse, shutdown: (string) => void): Result[i32, serve__ListenError] { return Ok(0); }
+function serve__supervise_shutdown(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse, shutdown: (string) => ()): Result[i32, serve__ListenError] { return Ok(0); }
 function serve__supervise_with[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse)): Result[i32, serve__ListenError] { return Ok(0); }
-function serve__supervise_with_shutdown[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse), shutdown: (string, S) => void): Result[i32, serve__ListenError] { return Ok(0); }
+function serve__supervise_with_shutdown[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse), shutdown: (string, S) => ()): Result[i32, serve__ListenError] { return Ok(0); }
 function serve__run(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse): Result[i32, serve__ListenError] { return Ok(0); }
-function serve__run_shutdown(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse, shutdown: (string) => void): Result[i32, serve__ListenError] { return Ok(0); }
+function serve__run_shutdown(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse, shutdown: (string) => ()): Result[i32, serve__ListenError] { return Ok(0); }
 function serve__run_with[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse)): Result[i32, serve__ListenError] { return Ok(0); }
-function serve__run_with_shutdown[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse), shutdown: (string, S) => void): Result[i32, serve__ListenError] { return Ok(0); }
+function serve__run_with_shutdown[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse), shutdown: (string, S) => ()): Result[i32, serve__ListenError] { return Ok(0); }
 function serve____port_from_env(name: string, def: i32): i32 { return def; }
 `
 	const response = `HttpResponse { status: 200, body: BodyText("ok"), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None }`
@@ -44,22 +44,22 @@ function serve____port_from_env(name: string, def: i32): i32 { return def; }
 	const initParam = "`init` takes 1 parameters; it takes none, or the platform alone"
 	cases := []struct{ name, src, message string }{
 		{"missing init", stateful, missingState},
-		{"void init", "function init(): void {}\n" + stateful, missingState},
+		{"void init", "function init(): () {}\n" + stateful, missingState},
 		{"unspecified init", "function init() {}\n" + stateful, missingState},
 		{"unused state", "function init(): i32 { return 7; }\n" + stateless, droppedState},
 		{"reversed declarations", stateless + "\nfunction init(): i32 { return 7; }", droppedState},
 		{"valid state", "function init(): i32 { return 7; }\n" + stateful, ""},
-		{"valid void init", "function init(): void {}\n" + stateless, ""},
+		{"valid void init", "function init(): () {}\n" + stateless, ""},
 		{"valid no init", stateless, ""},
 		{"explicit main owns unused state", "function init(): i32 { return 7; }\n" + stateless + "\nfunction main(): i32 { return init(); }", ""},
 		{"explicit main owns missing state", stateful + "\nfunction main(): i32 { return 0; }", ""},
 		{"no handle", "function init(): i32 { return 7; }", ""},
 		{"method is not init", "struct S { n: i32 }\nfunction (s: S) init(): i32 { return s.n; }\n" + stateful, missingState},
 		{"method is not handle", "struct S { n: i32 }\nfunction init(): i32 { return 7; }\nfunction (s: S) handle(): i32 { return s.n; }", ""},
-		{"shutdown without state", stateless + "\nfunction shutdown(reason: string): void { print(reason); }", ""},
-		{"shutdown with state", "function init(): i32 { return 7; }\n" + stateful + "\nfunction shutdown(reason: string, n: i32): void { print(reason); }", ""},
-		{"stateful shutdown without init", stateless + "\nfunction shutdown(reason: string, n: i32): void { print(reason); }", hookNeedsInit},
-		{"stateless shutdown drops the state", "function init(): i32 { return 7; }\n" + stateful + "\nfunction shutdown(reason: string): void { print(reason); }", hookDropsState},
+		{"shutdown without state", stateless + "\nfunction shutdown(reason: string): () { print(reason); }", ""},
+		{"shutdown with state", "function init(): i32 { return 7; }\n" + stateful + "\nfunction shutdown(reason: string, n: i32): () { print(reason); }", ""},
+		{"stateful shutdown without init", stateless + "\nfunction shutdown(reason: string, n: i32): () { print(reason); }", hookNeedsInit},
+		{"stateless shutdown drops the state", "function init(): i32 { return 7; }\n" + stateful + "\nfunction shutdown(reason: string): () { print(reason); }", hookDropsState},
 		{"init takes the platform", "function init(plat: platform__Host): i32 { return 7; }\n" + stateful, ""},
 		{"init answers the config", "function init(): serve__Config { return serve__config(); }\n" + stateless, ""},
 		{"init answers the config beside the state", "function init(plat: platform__Host): (serve__Config, i32) { return (serve__config(), 7); }\n" + stateful, ""},

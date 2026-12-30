@@ -15,12 +15,12 @@ import (
 // The drivers that load no modules call the builtins. A program of a user gets
 // E097 for them and calls std/filesystem.
 const (
-	renameFlagsRawCalls = `function rename_new(a: string, b: string): Result[void, IoError] { return rename_noreplace(a, b); }
-function exchange(a: string, b: string): Result[void, IoError] { return rename_exchange(a, b); }
+	renameFlagsRawCalls = `function rename_new(a: string, b: string): Result[(), IoError] { return rename_noreplace(a, b); }
+function exchange(a: string, b: string): Result[(), IoError] { return rename_exchange(a, b); }
 `
 	renameFlagsStdCalls = `import "std/filesystem";
-function rename_new(a: string, b: string): Result[void, IoError] { return filesystem.rename_new(a, b); }
-function exchange(a: string, b: string): Result[void, IoError] { return filesystem.exchange(a, b); }
+function rename_new(a: string, b: string): Result[(), IoError] { return filesystem.rename_new(a, b); }
+function exchange(a: string, b: string): Result[(), IoError] { return filesystem.exchange(a, b); }
 `
 )
 

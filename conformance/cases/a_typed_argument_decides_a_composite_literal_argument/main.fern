@@ -4,7 +4,7 @@ function pick[T](a: T, b: T): T {
   return b;
 }
 
-function main(): void {
+function main(): () {
   let t: (i64, u8) = (1, 2);
   let c = pick((3, 250), t);
   print(c.0 + 5000000000);

@@ -83,12 +83,12 @@ function prefix_counts(masks: i32[], reg: i32): i32[] {
   return row;
 }
 
-pub function validate(t: Table, nregs: i32, positions: i32): void {
+pub function validate(t: Table, nregs: i32, positions: i32): () {
   validate_rows(t.first, t.before, nregs, positions);
   validate_rows(t.clobber_first, t.clobbers, nregs, positions);
 }
 
-function validate_rows(first: i32, rows: i32[][], nregs: i32, positions: i32): void {
+function validate_rows(first: i32, rows: i32[][], nregs: i32, positions: i32): () {
   if (first < 0 || rows.len() > nregs || first > nregs - rows.len()) {
     eprint("SSA fixed-register table: range outside caller registers");
     exit(3);

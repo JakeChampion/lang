@@ -77,7 +77,7 @@ pub function new_session(fd: i32): i32 {
   return proc_new_session(fd);
 }
 
-function __pty_close(own p: Pty): void {
+function __pty_close(own p: Pty): () {
   let _ = p.r.close();
   let _ = p.w.close();
   let _ = p.slave.close();
@@ -156,7 +156,7 @@ function __pty_fork(slave: Reader, paths: string[], program: string, argv: strin
     __pty_child(slave, paths, argv, envp, dir, status.w);
   }
   let _ = status.w.close();
-  let started: Result[void, IoError] = if (pid < 0) { Err(Other("fork", program, -pid)) } else { process.await_start(pid, status.r, program) };
+  let started: Result[(), IoError] = if (pid < 0) { Err(Other("fork", program, -pid)) } else { process.await_start(pid, status.r, program) };
   let _ = status.r.close();
   started?;
   return Ok(pid);
@@ -176,7 +176,7 @@ function __pty_status_pipe(): Result[Pipe, IoError] {
 
 // The child: it takes the slave as its terminal, and runs the program. It
 // does not return.
-function __pty_child(slave: Reader, paths: string[], argv: string[], envp: string[], dir: string, status: Writer): void {
+function __pty_child(slave: Reader, paths: string[], argv: string[], envp: string[], dir: string, status: Writer): () {
   let _ = slave.dup_onto(0);
   let _ = slave.dup_onto(1);
   let _ = slave.dup_onto(2);
@@ -212,7 +212,7 @@ pub function read(c: Child, max: i32): u8[] {
 }
 
 // resize sets the window size of the terminal of `c`.
-pub function resize(c: Child, rows: i32, cols: i32): Result[void, IoError] {
+pub function resize(c: Child, rows: i32, cols: i32): Result[(), IoError] {
   return c.output.set_window_size(rows, cols);
 }
 
@@ -244,7 +244,7 @@ pub function finish(own c: Child): (i32, i32) {
 }
 
 // close closes the terminal of a child that `wait` gave the status of.
-pub function close(own c: Child): void {
+pub function close(own c: Child): () {
   let _ = c.input.close();
   let _ = c.output.close();
 }

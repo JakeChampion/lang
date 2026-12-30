@@ -80,7 +80,7 @@ function start(own state: TagInput, own buffer: source.Buffer, read: (i32) => Re
   return item(state, next);
 }
 
-function marker_fields(view: [u8], state: TagInput): Result[void, source.ReadError] {
+function marker_fields(view: [u8], state: TagInput): Result[(), source.ReadError] {
   let version = wire.le(view, 8, 4);
   if (version != 1000u64 && version != 2000u64) {
     return Err(error(pcm.Unsupported));
@@ -109,7 +109,7 @@ function header(own state: TagInput, own buffer: source.Buffer): Result[Progress
   return consume(TagInput { ...state, stage: Start, header: bytes }, buffer, 32);
 }
 
-function footer_header(view: [u8], header: [u8]): Result[void, source.ReadError] {
+function footer_header(view: [u8], header: [u8]): Result[(), source.ReadError] {
   for i in 0..32 {
     let expected = view[i] | (if (i == 23) { 32u8 } else { 0u8 });
     if (header[i] != expected) {

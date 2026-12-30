@@ -4,13 +4,13 @@ function (h: Handle) read(): i32 {
   return h.closed.get();
 }
 
-function (own h: Handle) close(): void {
+function (own h: Handle) close(): () {
   h.closed.set(1);
 }
 
 struct Pair { h: Handle, n: i32 }
 
-function (own p: Pair) close(): void {
+function (own p: Pair) close(): () {
   p.h.close();
 }
 

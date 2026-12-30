@@ -193,7 +193,7 @@ const bufPushBase64Probe = `function alphabet(shift: i32): u8[] {
     }
     return out;
 }
-function reference(b: usize, bs: u8[], lo: i32, hi: i32, t: u8[]): void {
+function reference(b: usize, bs: u8[], lo: i32, hi: i32, t: u8[]): () {
     let i: i32 = lo;
     if (i < 0) { i = 0; }
     let end: i32 = hi;
@@ -253,7 +253,7 @@ const bufPushBase32Probe = `function alphabet(shift: i32): u8[] {
     }
     return out;
 }
-function reference(b: usize, bs: u8[], lo: i32, hi: i32, t: u8[]): void {
+function reference(b: usize, bs: u8[], lo: i32, hi: i32, t: u8[]): () {
     let i: i32 = lo;
     if (i < 0) { i = 0; }
     let end: i32 = hi;

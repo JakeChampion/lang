@@ -49,7 +49,7 @@ struct Run {
   clock: gz.ListingTime,
 }
 
-function say(r: Run, text: string): void {
+function say(r: Run, text: string): () {
   if (r.o.verbosity > 0) {
     eprint(r.prog + ": " + text);
   }
@@ -181,7 +181,7 @@ function trailer(r: Run, name: Option[string], mtime: i64, dos: i64, c: Check, c
   return gz.gzip_trailer(crc, c.ulen);
 }
 
-function put(w: Writer, bytes: u8[], outf: string): Result[void, gz.Fail] {
+function put(w: Writer, bytes: u8[], outf: string): Result[(), gz.Fail] {
   match (w.write_bytes(bytes)) {
     Ok(_) => {
       return Ok(());
@@ -761,7 +761,7 @@ function listing_writer(): ListingOutput {
   return ListingOutput { h: buf_new(cap), cap: cap };
 }
 
-function write_listing(r: Run, bytes: u8[]): void {
+function write_listing(r: Run, bytes: u8[]): () {
   if let Some(w) = r.listing_out {
     if (w.cap == 0) {
       let _ = stdout().write_bytes(bytes);
@@ -1063,7 +1063,7 @@ function decode_convert(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
 
 // A test, with the listing of -l.
 function tested(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run, gz.Fail] {
-  let d = decoded(r0, f, h, src.path, (b: u8[]): Result[void, gz.Fail] => Ok(()))?;
+  let d = decoded(r0, f, h, src.path, (b: u8[]): Result[(), gz.Fail] => Ok(()))?;
   let r = list_members(r0, src, h, d, h.method);
   if (d.error.len() > 0) {
     return Ok(complain(r, "skipping: " + d.error));
@@ -1075,7 +1075,7 @@ function tested(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run,
 }
 
 // The decompression of the input, with the output to `out` as it decodes.
-function decoded(r: Run, own f: gz.Feed, h: gz.Header, path: string, out: (u8[]) => Result[void, gz.Fail]): Result[gz.Decoded, gz.Fail] {
+function decoded(r: Run, own f: gz.Feed, h: gz.Header, path: string, out: (u8[]) => Result[(), gz.Fail]): Result[gz.Decoded, gz.Fail] {
   if (h.method == 8) {
     return gz.inflate_stream(f, h, path, r.o, r.clock.now, r.o.list && r.o.verbosity > 0, out);
   }
@@ -1141,8 +1141,8 @@ function output(r0: Run, own input: Source): Result[Run, gz.Fail] {
 }
 
 // The output of a decompression to `w`.
-function sink(w: Writer, outf: string): (u8[]) => Result[void, gz.Fail] {
-  return (b: u8[]): Result[void, gz.Fail] => put(w, b, outf);
+function sink(w: Writer, outf: string): (u8[]) => Result[(), gz.Fail] {
+  return (b: u8[]): Result[(), gz.Fail] => put(w, b, outf);
 }
 
 // The rest of process() for a decompression. The output goes to the
@@ -1181,7 +1181,7 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
     Ok(d) => d.error.len() > 0,
     Err(_) => true,
   };
-  let synced: Result[void, IoError] = Ok(());
+  let synced: Result[(), IoError] = Ok(());
   if (!to_stdout) {
     if (!failed && r0.o.sync) {
       synced = w.fsync();
@@ -1266,7 +1266,7 @@ function finish(r0: Run, src: Source, h: gz.Header, outf: string): Result[Run, g
 
 // copymeta(): the mode, the owner and the times of a regular file `from`,
 // on `to`, as well as the system allows.
-function copymeta(from: string, to: string): void {
+function copymeta(from: string, to: string): () {
   let Ok(st) = stat(from) else {
     return;
   };

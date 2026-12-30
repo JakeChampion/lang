@@ -115,7 +115,7 @@ pub function open(s: mdns.Service, iface: i32): Result[Beacon, string] {
 
 // Tells the group about the service. The error is the reason of the system
 // or of the encoder.
-pub function (b: Beacon) announce(): Result[void, string] {
+pub function (b: Beacon) announce(): Result[(), string] {
   match (mdns.announce(b.sock, b.service, b.group)) {
     Ok(_) => {
       return Ok(());
@@ -133,7 +133,7 @@ pub function (b: Beacon) answer(): bool {
 }
 
 // Tells the group that the service stopped, and closes the socket.
-pub function close(own b: Beacon): void {
+pub function close(own b: Beacon): () {
   let told = mdns.withdraw(b.sock, b.service, b.group);
   let closed = net.close(b.sock);
 }

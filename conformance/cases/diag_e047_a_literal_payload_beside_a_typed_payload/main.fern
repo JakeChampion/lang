@@ -2,7 +2,7 @@
 // gives, in the branches of a value `if` or `match` and in an array literal.
 enum Pair[A, B] { Both(A, B), Neither }
 
-function main(): void {
+function main(): () {
   let n: u8 = 7;
   let r = if (n > 3) { Some(n) } else { Some(300) };
   let m = match (n) { 7 => Some(n), _ => Some(256) };

@@ -1,18 +1,18 @@
 import "std/i32";
 import "../ssadecrementcount" as count;
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     print("bounded decrement count control " + code.to_string() + " failed");
     exit(code);
   }
 }
 
-function flags(f: count.Flags, z: i32, s: i32, c: i32, o: i32, l: i32, code: i32): void {
+function flags(f: count.Flags, z: i32, s: i32, c: i32, o: i32, l: i32, code: i32): () {
   require(f.zero == z && f.negative == s && f.carry == c && f.overflow == o && f.signed_less == l, code);
 }
 
-function invalid(v: count.Value, code: i32): void {
+function invalid(v: count.Value, code: i32): () {
   require(!count.valid(v) && !count.is_original(v) && !count.is_decremented(v), code);
   require(!count.valid(count.decrement(v)), code);
   flags(count.test(v), -1, -1, -1, -1, -1, code);
@@ -20,7 +20,7 @@ function invalid(v: count.Value, code: i32): void {
   flags(count.decrement_flags(v), -1, -1, -1, -1, -1, code);
 }
 
-pub function run(): void {
+pub function run(): () {
   let kept = count.original(false);
   let shared = count.original(true);
   let decremented = count.decrement(shared);

@@ -50,7 +50,7 @@ function inside(px: f64, py: f64, ps: f64[]): bool {
 // Draws the lines through the points `grid`, which has the x and the y of
 // each one, with the width `width` and round ends. `filled` also draws the
 // space in the lines.
-function lines(f: draw.Frame, p: Place, grid: f64[], width: f64, filled: bool, color: i32): void {
+function lines(f: draw.Frame, p: Place, grid: f64[], width: f64, filled: bool, color: i32): () {
   let ps: f64[] = [];
   for k in 0..grid.len() {
     ps = ps.append((if (k % 2 == 0) { p.x } else { p.y }) + grid[k] * p.step);
@@ -100,7 +100,7 @@ function arc(cx: f64, cy: f64, r: f64, from: i32, to: i32): f64[] {
 }
 
 // A circle with the outer radius `r`.
-function ring(f: draw.Frame, p: Place, cx: f64, cy: f64, r: f64, color: i32): void {
+function ring(f: draw.Frame, p: Place, cx: f64, cy: f64, r: f64, color: i32): () {
   f.ring((p.x + cx * p.step).round() as i32, (p.y + cy * p.step).round() as i32, (r * p.step).round() as i32, (LINE * p.step).round().max(1.0) as i32, color);
 }
 
@@ -110,7 +110,7 @@ const ARROW: f64[] = [12.0, 3.0, 21.0, 12.0, 16.5, 12.0, 16.5, 20.0, 7.5, 20.0, 
 const LINE: f64 = 2.0;
 
 // The arrow of undo, or of redo when `mirror` is true.
-function turn(f: draw.Frame, p: Place, mirror: bool, color: i32): void {
+function turn(f: draw.Frame, p: Place, mirror: bool, color: i32): () {
   let side = (ps: f64[]): f64[] => {
     let out: f64[] = [];
     for k in 0..ps.len() {
@@ -123,7 +123,7 @@ function turn(f: draw.Frame, p: Place, mirror: bool, color: i32): void {
 }
 
 // Draws the icon `icon` in the middle of `r`.
-pub function paint(f: draw.Frame, r: look.Rect, icon: Icon, color: i32): void {
+pub function paint(f: draw.Frame, r: look.Rect, icon: Icon, color: i32): () {
   let p = place(r);
   match (icon) {
     Menu => {

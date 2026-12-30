@@ -17,7 +17,7 @@ import "std/rand";
 import "./tags";
 import "./wallet";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -30,12 +30,12 @@ pub function card_command(env: jni.Env, thiz: usize, apdu: usize, extras: usize)
 }
 
 @jni("dev.fern.nfc.Card", "void onDeactivated(int)")
-pub function card_deactivated(env: jni.Env, thiz: usize, reason: i32): void {
+pub function card_deactivated(env: jni.Env, thiz: usize, reason: i32): () {
   hce.deactivated(env, reason);
 }
 
 @jni("dev.fern.nfc.Card", "void onDestroy()")
-pub function card_destroyed(env: jni.Env, thiz: usize): void {
+pub function card_destroyed(env: jni.Env, thiz: usize): () {
   hce.destroyed(env, thiz);
 }
 
@@ -64,7 +64,7 @@ function kept_card(ctx: usize): (u8[], i32) {
   return (number, 0);
 }
 
-function keep_points(ctx: usize, points: i32): void {
+function keep_points(ctx: usize, points: i32): () {
   let path = card_file(ctx);
   let Ok(store) = kv.open(path) else {
     return;
@@ -95,7 +95,7 @@ function app_main(ctx: usize): usize {
   let adapter = nfc.open(ctx);
   let d = wallet.Device {
     respond: (to: hce.Card, bytes: u8[]): bool => hce.respond(ctx, to, bytes),
-    keep: (n: i32): void => keep_points(ctx, n),
+    keep: (n: i32): () => keep_points(ctx, n),
     tags: tags.device(ctx, adapter),
     random: (n: i32): u8[] => rand.bytes(n),
   };

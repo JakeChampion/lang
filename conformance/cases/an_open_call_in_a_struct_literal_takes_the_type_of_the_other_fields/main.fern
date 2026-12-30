@@ -25,7 +25,7 @@ function gg[T](b: Box[T], c: T): T {
   return c;
 }
 
-function typed_fields(): void {
+function typed_fields(): () {
   let x: f64 = 2.5;
   let t = W { b: Box { v: idt(3) }, c: x };
   print(t.b.v / 4.0);
@@ -37,7 +37,7 @@ function typed_fields(): void {
   print(u.b.v + u.c);
 }
 
-function tuples_and_arrays(): void {
+function tuples_and_arrays(): () {
   let t = (W { b: mk(3), c: idt(2.5) }, 1);
   print(t.0.b.v / 4.0);
   let u = (W { b: mk(3), c: 2.5 }, true);
@@ -48,7 +48,7 @@ function tuples_and_arrays(): void {
   print(n.0.0.b.v / 4.0);
 }
 
-function arguments(): void {
+function arguments(): () {
   print(gg(Box { v: idt(2) }, 2.5));
   let t = wc(W { b: mk(2), c: idt(2.5) });
   print(t);
@@ -56,7 +56,7 @@ function arguments(): void {
   print(u);
 }
 
-function destinations(): void {
+function destinations(): () {
   let x: f32 = wc(W { b: mk(2), c: 2.5 });
   print(x);
   let y: f64 = wc(W { b: mk(2), c: 2 });
@@ -71,7 +71,7 @@ function destinations(): void {
   print(q);
 }
 
-function main(): void {
+function main(): () {
   typed_fields();
   tuples_and_arrays();
   arguments();

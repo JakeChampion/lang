@@ -2,7 +2,7 @@ struct P[T] {
   a: T,
 }
 
-function main(): void {
+function main(): () {
   let n = 2;
   let t = (P { a: n }, 1);
   let y: u8 = n;

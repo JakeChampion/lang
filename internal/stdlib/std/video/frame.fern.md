@@ -65,7 +65,7 @@ pub function pixel_count(format: Format, limits: Limits): Result[i32, VideoError
   return Ok(count);
 }
 
-pub function check_packet(input: [u8], limits: Limits): Result[void, VideoError] {
+pub function check_packet(input: [u8], limits: Limits): Result[(), VideoError] {
   if (limits.max_pixels < 0 || limits.max_packet_bytes < 0 || input.len() > limits.max_packet_bytes) {
     return Err(Limit);
   }

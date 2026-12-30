@@ -3287,7 +3287,7 @@ function leaf_key(t: typeinfo.Type): string {
     return typeinfo.lanes_spelling(l.width, l.kind);
   }
   if (typeinfo.is_void(t)) {
-    return "void";
+    return "$unit";
   }
   if (is_view(t)) {
     return "str";

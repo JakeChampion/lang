@@ -35,7 +35,7 @@ function moved(code: i32, size: i32): i32 {
 
 // The copy `n` ended. A copy that repeats waits for its next time, with
 // its count and, if the register tells so, its first address again.
-function ended(g: state.Gba, n: i32, to: i32): void {
+function ended(g: state.Gba, n: i32, to: i32): () {
   let c = copies.control(g, n);
   let w = copies.words(n);
   if ((c & 0x4000) != 0) {

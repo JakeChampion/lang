@@ -2,7 +2,7 @@
 
 struct Handle { n: i32 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 function check_callback(own h: Handle): i32 {
   let read = (): i32 => 0;

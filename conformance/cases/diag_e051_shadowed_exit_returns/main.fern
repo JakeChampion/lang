@@ -8,7 +8,7 @@ function eat(own w: W): i32 {
 
 function main(): i32 {
   let w: W = W { d: [1], n: 1 };
-  let exit = (k: i32): void => {};
+  let exit = (k: i32): () => {};
   if (w.n > 5) {
     exit(eat(w));
   }

@@ -10,7 +10,7 @@ import "std/platform";
 import "std/http/websocket";
 import "core/int";
 
-function echo(c: websocket.Conn, m: websocket.Message): void {
+function echo(c: websocket.Conn, m: websocket.Message): () {
   match (m) {
     Text(s) => {
       let _ = c.send_text(s);

@@ -37,26 +37,26 @@ import "./shelf";
 pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
-  post: (draw.Frame) => void,
-  request_frame: () => void,
+  post: (draw.Frame) => (),
+  request_frame: () => (),
   given: () => Option[u8[]],
-  keep: (u8[]) => void,
-  browse: (string) => void,
-  access: (android.AccessItem[]) => void,
-  say: (string) => void,
-  voice_in: (string) => void,
-  hush: () => void,
-  show_keyboard: (string, i32, i32) => void,
-  hide_keyboard: () => void,
-  set_field: (string) => void,
+  keep: (u8[]) => (),
+  browse: (string) => (),
+  access: (android.AccessItem[]) => (),
+  say: (string) => (),
+  voice_in: (string) => (),
+  hush: () => (),
+  show_keyboard: (string, i32, i32) => (),
+  hide_keyboard: () => (),
+  set_field: (string) => (),
   // Puts a text on the clipboard.
-  copy: (string) => void,
+  copy: (string) => (),
   // The time of a clock that does not go back, in milliseconds.
   now: () => i64,
   night: () => bool,
   load: () => string,
-  save: (string) => void,
-  finish: () => void,
+  save: (string) => (),
+  finish: () => (),
   patience: i32,
 }
 
@@ -254,7 +254,7 @@ function (a: App) scale(): f64 {
 // Saves the size of the text, and the place, the bookmarks and the
 // highlights of the open document. The records of the other documents
 // stay.
-function kept(a: App): void {
+function kept(a: App): () {
   let Some(r) = a.reader else {
     return;
   };
@@ -778,7 +778,7 @@ function (a: App) marked(): bool {
 
 // Draws the ribbon of a bookmark above the column, with its right edge
 // at `right`. The lower end of the ribbon has a notch.
-function (a: App) ribbon(f: draw.Frame, right: i32): void {
+function (a: App) ribbon(f: draw.Frame, right: i32): () {
   let half = a.dp(5);
   let tall = a.dp(HEAD - 3);
   f.fill(right - 2 * half, a.top, 2 * half, tall, a.theme.ink);
@@ -827,7 +827,7 @@ function with_page(own a: App, f: draw.Frame): App {
 
 // Draws the paper of the bar with its top at `top`, and the line at its
 // edge.
-function (a: App) bar_ground(f: draw.Frame, top: i32): void {
+function (a: App) bar_ground(f: draw.Frame, top: i32): () {
   let size = a.dp(BAR);
   let line = a.dp(1).max(1);
   if (top == a.top) {
@@ -923,7 +923,7 @@ function (a: App) row(r: doc.Reading, k: i32, here: i32): (string, i32, bool) {
 // Draws the sign of the row `k` of the list, at the left edge `x` of a
 // row with its top at `top`. A bookmark has a bar of ink, and a
 // highlight has a block of the colour of the highlights.
-function (a: App) row_sign(f: draw.Frame, k: i32, x: i32, top: i32): void {
+function (a: App) row_sign(f: draw.Frame, k: i32, x: i32, top: i32): () {
   let y = top + a.dp(ENTRY) / 2 - a.dp(8);
   if (k < a.marks.len()) {
     f.fill(x, y, a.dp(4), a.dp(16), a.theme.ink);
@@ -1820,7 +1820,7 @@ function looked(own a: App): App {
 }
 
 // Stops the worker of the document of the app.
-pub function closed(own a: App): void {
+pub function closed(own a: App): () {
   let _ = shut(a);
 }
 

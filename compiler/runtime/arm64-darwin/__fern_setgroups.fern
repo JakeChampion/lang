@@ -1,4 +1,4 @@
-function __fern_setgroups(gids: i64[]): Result[void, IoError] {
+function __fern_setgroups(gids: i64[]): Result[(), IoError] {
   let n = gids.len();
   if (n == 0) {
     let rc0 = __syscall3(80, 0, 0, 0) as i32;

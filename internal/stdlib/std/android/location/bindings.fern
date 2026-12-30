@@ -34,7 +34,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -101,7 +101,7 @@ pub function location_manager_class(e: jni.Env): Result[LocationManagerClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocationManagerClass) release(e: jni.Env): void {
+pub function (c: LocationManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -118,7 +118,7 @@ pub function (c: LocationManagerClass) get_last_known_location(e: jni.Env, self:
 }
 
 // android.location.LocationManager.removeUpdates(Landroid/location/LocationListener;)V
-pub function (c: LocationManagerClass) remove_updates(e: jni.Env, self: LocationManager, a0: LocationListener): Result[void, jni.JavaError] {
+pub function (c: LocationManagerClass) remove_updates(e: jni.Env, self: LocationManager, a0: LocationListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_remove_updates, args);
@@ -128,7 +128,7 @@ pub function (c: LocationManagerClass) remove_updates(e: jni.Env, self: Location
 }
 
 // android.location.LocationManager.requestLocationUpdates(Ljava/lang/String;JFLandroid/location/LocationListener;Landroid/os/Looper;)V
-pub function (c: LocationManagerClass) request_location_updates(e: jni.Env, self: LocationManager, a0: string, a1: i64, a2: f32, a3: LocationListener, a4: jni.Object): Result[void, jni.JavaError] {
+pub function (c: LocationManagerClass) request_location_updates(e: jni.Env, self: LocationManager, a0: string, a1: i64, a2: f32, a3: LocationListener, a4: jni.Object): Result[(), jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(5);
@@ -169,7 +169,7 @@ pub function location_listener_class(e: jni.Env): Result[LocationListenerClass, 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocationListenerClass) release(e: jni.Env): void {
+pub function (c: LocationListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -214,7 +214,7 @@ pub function location_class(e: jni.Env): Result[LocationClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocationClass) release(e: jni.Env): void {
+pub function (c: LocationClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -310,7 +310,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -352,7 +352,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -402,7 +402,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.location_manager.release(e);
   c.location_listener.release(e);

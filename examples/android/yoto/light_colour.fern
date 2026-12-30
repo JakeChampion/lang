@@ -56,7 +56,7 @@ pub function swatch[M](c: Hsv): ui.El[M] {
 
 function gradient[M](name: string, part: f64, colour: (f64) => i32, slide: (f64) => M, density: f64): ui.El[M] {
   let key = name + ":" + (part * 10000.0).round().to_string() + ":" + colour(0.0).to_string() + ":" + colour(1.0).to_string();
-  let band = ui.canvas[M](key, (frame: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+  let band = ui.canvas[M](key, (frame: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let radius = (10.0 * density) as i32;
     let left = x + radius;
     let span = (w - 2 * radius).max(1);

@@ -30,8 +30,8 @@ func TestSelfHostScalarCellValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			direct := strings.ReplaceAll(tc.observe, "x", "c.get()")
 			source := strings.NewReplacer("TYPE", tc.typ, "FIRST", tc.first, "NEXT", tc.next, "OBSERVE", tc.observe, "DIRECT", direct, "OLD_WANT", tc.firstWant, "NEW_WANT", tc.nextWant).Replace(`
-function old_value(x: TYPE): void { assert((OBSERVE) == (OLD_WANT)); }
-function new_value(x: TYPE): void { assert((OBSERVE) == (NEW_WANT)); }
+function old_value(x: TYPE): () { assert((OBSERVE) == (OLD_WANT)); }
+function new_value(x: TYPE): () { assert((OBSERVE) == (NEW_WANT)); }
 function main(): i32 {
   let initial: TYPE = FIRST;
   let c: Cell[TYPE] = cell_new(initial);
@@ -40,7 +40,7 @@ function main(): i32 {
   assert((DIRECT) == (OLD_WANT));
   old_value(snapshot);
   old_value(alias.get());
-  let replace = (): void => { alias.set(NEXT); };
+  let replace = (): () => { alias.set(NEXT); };
   replace();
   assert((DIRECT) == (NEW_WANT));
   new_value(c.get());

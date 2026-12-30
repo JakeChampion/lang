@@ -83,7 +83,7 @@ func TestRoundtripUnary(t *testing.T) {
 }
 
 func TestRoundtripStrings(t *testing.T) {
-	roundTrip(t, `function f(): void {
+	roundTrip(t, `function f(): () {
 		let s: string = "hello, world";
 		print(s);
 	}`)
@@ -112,7 +112,7 @@ func TestRoundtripFunctionType(t *testing.T) {
 }
 
 func TestRoundtripStringEscapes(t *testing.T) {
-	roundTrip(t, `function f(): void {
+	roundTrip(t, `function f(): () {
 		print("tab:\tnewline:\nquote:\"backslash:\\");
 	}`)
 }

@@ -30,7 +30,7 @@ pub function make(bytes: i32, size: i32): Block {
 }
 
 // Gives the block back. The word `size` holds its size.
-pub function release(g: Block, size: i32): void {
+pub function release(g: Block, size: i32): () {
   unsafe {
     if (g.p != 0 as usize) {
       __free(g.p, get(g, size) + SPARE);
@@ -44,7 +44,7 @@ pub function get(g: Block, word: i32): i32 {
   }
 }
 
-pub function set(g: Block, word: i32, v: i32): void {
+pub function set(g: Block, word: i32, v: i32): () {
   unsafe {
     __store_i32(g.p + (word * 4) as usize, v);
   }
@@ -57,7 +57,7 @@ pub function byte(g: Block, at: i32): i32 {
   }
 }
 
-pub function set_byte(g: Block, at: i32, v: i32): void {
+pub function set_byte(g: Block, at: i32, v: i32): () {
   unsafe {
     __store_u8(g.p + at as usize, v & 255);
   }
@@ -70,7 +70,7 @@ pub function half(g: Block, at: i32): i32 {
   }
 }
 
-pub function set_half(g: Block, at: i32, v: i32): void {
+pub function set_half(g: Block, at: i32, v: i32): () {
   unsafe {
     __store_u8(g.p + at as usize, v & 255);
     __store_u8(g.p + (at + 1) as usize, v >> 8 & 255);
@@ -78,7 +78,7 @@ pub function set_half(g: Block, at: i32, v: i32): void {
 }
 
 // Copies `bytes` to the offset `at` of the block.
-pub function put(g: Block, at: i32, bytes: [u8]): void {
+pub function put(g: Block, at: i32, bytes: [u8]): () {
   unsafe {
     if (bytes.len() > 0) {
       __memcpy(g.p + at as usize, __bytes_data(bytes), bytes.len());
@@ -98,7 +98,7 @@ pub function take(g: Block, at: i32, n: i32): u8[] {
 }
 
 // Copies `n` bytes of the block from the offset `from` to the offset `to`.
-pub function copy(g: Block, to: i32, from: i32, n: i32): void {
+pub function copy(g: Block, to: i32, from: i32, n: i32): () {
   unsafe {
     __memcpy(g.p + to as usize, g.p + from as usize, n);
   }
@@ -109,7 +109,7 @@ pub const SOUND_FRAMES: i32 = 4096;
 
 // Puts one frame of sound after those that wait at the offset `at`. The
 // word `waiting` is their count. A full queue drops the frame.
-pub function hear(g: Block, at: i32, waiting: i32, left: i32, right: i32): void {
+pub function hear(g: Block, at: i32, waiting: i32, left: i32, right: i32): () {
   let n = get(g, waiting);
   if (n >= SOUND_FRAMES) {
     return;

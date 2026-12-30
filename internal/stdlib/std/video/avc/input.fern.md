@@ -202,7 +202,7 @@ function slice_fields(input: [u8], at: i64, context: avc.SliceSequence, pps: avc
   return Ok(Identity { parameter_id: pps.parameter_id, frame_num: number as i32, reference: (header & 96u8) != 0u8, idr: idr, idr_id: id as i32, order_type: context.order_type, order_a: a, order_b: b, slice_types: types });
 }
 
-function check_slice(first: u32, kind: u32, header: u8, context: avc.SliceSequence): Result[void, frame.VideoError] {
+function check_slice(first: u32, kind: u32, header: u8, context: avc.SliceSequence): Result[(), frame.VideoError] {
   let units = context.sequence.coded.width / 16 * (context.sequence.coded.height / 16);
   if (first >= units as u32) {
     return Err(frame.Header);
@@ -272,7 +272,7 @@ function nal_kind(input: [u8]): Result[i32, frame.VideoError] {
   return Ok(kind);
 }
 
-function delimiter(input: [u8], first: bool): Result[void, frame.VideoError] {
+function delimiter(input: [u8], first: bool): Result[(), frame.VideoError] {
   if (!first) {
     return Err(frame.Header);
   }
@@ -285,7 +285,7 @@ function delimiter(input: [u8], first: bool): Result[void, frame.VideoError] {
   return Ok(());
 }
 
-function filler(input: [u8], has_picture: bool): Result[void, frame.VideoError] {
+function filler(input: [u8], has_picture: bool): Result[(), frame.VideoError] {
   if (!has_picture) {
     return Err(frame.Header);
   }
@@ -347,7 +347,7 @@ function emit(own stream: Stream): Result[Step, frame.VideoError] {
   return Ok(Step { stream: Stream { ...stream, packet: [], packet_units: 0, last: None, packets: stream.packets + 1 }, event: PacketReady(packet) });
 }
 
-function check_marker(stream: Stream, input: [u8], kind: i32): Result[void, frame.VideoError] {
+function check_marker(stream: Stream, input: [u8], kind: i32): Result[(), frame.VideoError] {
   if ((kind == 10 || kind == 11) && (input.len() != 1 || stream.last.is_none())) {
     return Err(frame.Header);
   }

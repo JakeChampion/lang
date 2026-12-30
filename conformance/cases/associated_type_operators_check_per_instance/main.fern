@@ -20,7 +20,7 @@ function bump[T: Src](a: T): T::Item { return a.get() + 1; }
 function less[T: Src](a: T, b: T): bool { return a.get() < b.get(); }
 function neg[T: Src](a: T): T::Item { return -a.get(); }
 
-function main(): void {
+function main(): () {
     print(scale(Wide { n: 2 }).to_string());
     print(bump(Wide { n: 4294967295 }).to_string());
     print(bump(Byte { n: 255 }).to_string());

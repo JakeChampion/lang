@@ -2,7 +2,7 @@ import "../ssalargepushwidemachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("wide large-push machine controls failed: " + group);
     exit(180);
@@ -19,11 +19,11 @@ function change(s: string, from: string, to: string): string {
   return outer[0] + "__fern_large_push:\n" + parts.join(to) + "__fern_capw:\n" + next[1];
 }
 
-function mutation(s: string, from: string, to: string, expected: bool): void {
+function mutation(s: string, from: string, to: string, expected: bool): () {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 
-function arithmetic(s: string): void {
+function arithmetic(s: string): () {
   for line in ["bsrq %rdx, %rcx", "movl $0, %ecx", "movl $19, %ecx"] {
     mutation(s, "bsrq %rax, %rcx", line, false);
   }
@@ -45,7 +45,7 @@ function arithmetic(s: string): void {
   mutation(s, "movl $524288, %eax", "movl $524289, %eax", false);
 }
 
-function memory(s: string): void {
+function memory(s: string): () {
   let load = "movq (%rdx,%rax,8), %rcx";
   for line in ["movl (%rdx,%rax,8), %ecx", "movq 4(%rdx,%rax,8), %rcx", "movq (%rdx,%rax,4), %rcx", "movq (%rdx,%rsi,8), %rcx", "movq (%r8), %rcx", "movq (%rcx,%rax,8), %rcx", "movq 2147483647(%rdx,%rax,8), %rcx"] {
     mutation(s, load, line, false);
@@ -65,7 +65,7 @@ function memory(s: string): void {
   mutation(s, "leaq __fern_large_freelist(%rip), %rdx", "leaq __fern_small_freelist(%rip), %rdx", false);
 }
 
-function registers_and_return(s: string): void {
+function registers_and_return(s: string): () {
   let regs = registers.registers(false, 64);
   let words = registers.registers(false, 32);
   for i in 0..regs.len() {
@@ -86,7 +86,7 @@ function registers_and_return(s: string): void {
   mutation(s, load, "movl %ebx, %ecx\nmovq %rcx, %rbx\n" + load, false);
 }
 
-function flags_and_oversized(s: string): void {
+function flags_and_oversized(s: string): () {
   let cmp = "cmpq %rax, %rsi";
   mutation(s, cmp, "cmpl %eax, %esi", false);
   mutation(s, "movabs $17179869184, %rax", "movabs $17179869183, %rax", false);
@@ -109,7 +109,7 @@ function flags_and_oversized(s: string): void {
   mutation(s, "cmpq $524288, %rax", "cmpq $524288, %rax\nshlq $1, %rax\nshrq $1, %rax", false);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(machine.check(output), "actual complete output");
   require(!machine.check(change(output, "movq %rcx, (%r8)", "movq %rcx, (%r8)\n    cmpq %r8, %rcx\n    je .Lrawfree_double")), "branch outside the body");
   require(!machine.check(".text\n__fern_large_push:\nret\n"), "empty effects");

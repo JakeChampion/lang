@@ -12,7 +12,7 @@ followed by an optional trailing value expression:
 The statements run first, in a fresh child scope. The **trailing
 expression — written WITHOUT a `;`** — is the block's value. A block
 whose final element is a `;`-terminated statement has **no value** (its
-type is `void`).
+type is `()`).
 
 This is the Rust/Zig-style "everything is an expression" block, adapted
 to Fern's grammar. It enables multi-statement value-position branches:
@@ -107,7 +107,7 @@ Backend support:
   already do.
 
 - **Value-less blocks.** A block with no trailing expression (its last
-  element is a `;`-terminated statement) has type `void`. Using such a
+  element is a `;`-terminated statement) has type `()`. Using such a
   block where a value is required is a checker error (**E061**) — drop
   the trailing `;` to make the final expression the block's value.
 
@@ -171,7 +171,7 @@ produced only on the fall-through path.
 
 A **no-tail** block whose statements *always* exit early (every path
 `return`s / `break`s / `continue`s) never reaches a trailing value, so
-it is not `void` — it is **`never`** (`ast.NeverType`), the bottom
+it is not `()` — it is **`never`** (`ast.NeverType`), the bottom
 type, which is assignable to / unifies with any type:
 
 ```

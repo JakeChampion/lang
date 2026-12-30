@@ -38,7 +38,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -84,7 +84,7 @@ pub function (c: ContextClass) register_receiver(e: jni.Env, self: Context, a0: 
 }
 
 // android.content.Context.unregisterReceiver(Landroid/content/BroadcastReceiver;)V
-pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver): Result[void, jni.JavaError] {
+pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_unregister_receiver, args);
@@ -119,7 +119,7 @@ pub function broadcast_receiver_class(e: jni.Env): Result[BroadcastReceiverClass
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BroadcastReceiverClass) release(e: jni.Env): void {
+pub function (c: BroadcastReceiverClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -160,7 +160,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: jni.Env): void {
+pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -235,7 +235,7 @@ pub function intent_filter_class(e: jni.Env): Result[IntentFilterClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentFilterClass) release(e: jni.Env): void {
+pub function (c: IntentFilterClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -249,7 +249,7 @@ pub function (c: IntentFilterClass) new(e: jni.Env): Result[IntentFilter, jni.Ja
 }
 
 // android.content.IntentFilter.addAction(Ljava/lang/String;)V
-pub function (c: IntentFilterClass) add_action(e: jni.Env, self: IntentFilter, a0: string): Result[void, jni.JavaError] {
+pub function (c: IntentFilterClass) add_action(e: jni.Env, self: IntentFilter, a0: string): Result[(), jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -286,7 +286,7 @@ pub function looper_class(e: jni.Env): Result[LooperClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LooperClass) release(e: jni.Env): void {
+pub function (c: LooperClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -316,7 +316,7 @@ pub function parcelable_class(e: jni.Env): Result[ParcelableClass, jni.JavaError
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ParcelableClass) release(e: jni.Env): void {
+pub function (c: ParcelableClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -359,12 +359,12 @@ pub function wifi_p2p_manager_class(e: jni.Env): Result[WifiP2pManagerClass, jni
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pManagerClass) release(e: jni.Env): void {
+pub function (c: WifiP2pManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.net.wifi.p2p.WifiP2pManager.cancelConnect(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) cancel_connect(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) cancel_connect(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -375,7 +375,7 @@ pub function (c: WifiP2pManagerClass) cancel_connect(e: jni.Env, self: WifiP2pMa
 }
 
 // android.net.wifi.p2p.WifiP2pManager.connect(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pConfig;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) connect(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pConfig, a2: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) connect(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pConfig, a2: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -387,7 +387,7 @@ pub function (c: WifiP2pManagerClass) connect(e: jni.Env, self: WifiP2pManager, 
 }
 
 // android.net.wifi.p2p.WifiP2pManager.discoverPeers(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) discover_peers(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) discover_peers(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -410,7 +410,7 @@ pub function (c: WifiP2pManagerClass) initialize(e: jni.Env, self: WifiP2pManage
 }
 
 // android.net.wifi.p2p.WifiP2pManager.removeGroup(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) remove_group(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) remove_group(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -421,7 +421,7 @@ pub function (c: WifiP2pManagerClass) remove_group(e: jni.Env, self: WifiP2pMana
 }
 
 // android.net.wifi.p2p.WifiP2pManager.stopPeerDiscovery(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) stop_peer_discovery(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) stop_peer_discovery(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -457,7 +457,7 @@ pub function wifi_p2p_manager_channel_class(e: jni.Env): Result[WifiP2pManager_C
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pManager_ChannelClass) release(e: jni.Env): void {
+pub function (c: WifiP2pManager_ChannelClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -487,7 +487,7 @@ pub function wifi_p2p_manager_channel_listener_class(e: jni.Env): Result[WifiP2p
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pManager_ChannelListenerClass) release(e: jni.Env): void {
+pub function (c: WifiP2pManager_ChannelListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -517,7 +517,7 @@ pub function wifi_p2p_manager_action_listener_class(e: jni.Env): Result[WifiP2pM
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pManager_ActionListenerClass) release(e: jni.Env): void {
+pub function (c: WifiP2pManager_ActionListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -556,7 +556,7 @@ pub function wifi_p2p_config_class(e: jni.Env): Result[WifiP2pConfigClass, jni.J
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pConfigClass) release(e: jni.Env): void {
+pub function (c: WifiP2pConfigClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -578,7 +578,7 @@ pub function (c: WifiP2pConfigClass) device_address(e: jni.Env, self: WifiP2pCon
   return Ok(text);
 }
 
-pub function (c: WifiP2pConfigClass) set_device_address(e: jni.Env, self: WifiP2pConfig, value: string): Result[void, jni.JavaError] {
+pub function (c: WifiP2pConfigClass) set_device_address(e: jni.Env, self: WifiP2pConfig, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_device_address, text.ref);
@@ -618,7 +618,7 @@ pub function wifi_p2p_device_list_class(e: jni.Env): Result[WifiP2pDeviceListCla
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pDeviceListClass) release(e: jni.Env): void {
+pub function (c: WifiP2pDeviceListClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -668,7 +668,7 @@ pub function wifi_p2p_device_class(e: jni.Env): Result[WifiP2pDeviceClass, jni.J
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pDeviceClass) release(e: jni.Env): void {
+pub function (c: WifiP2pDeviceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -681,7 +681,7 @@ pub function (c: WifiP2pDeviceClass) device_address(e: jni.Env, self: WifiP2pDev
   return Ok(text);
 }
 
-pub function (c: WifiP2pDeviceClass) set_device_address(e: jni.Env, self: WifiP2pDevice, value: string): Result[void, jni.JavaError] {
+pub function (c: WifiP2pDeviceClass) set_device_address(e: jni.Env, self: WifiP2pDevice, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_device_address, text.ref);
@@ -697,7 +697,7 @@ pub function (c: WifiP2pDeviceClass) device_name(e: jni.Env, self: WifiP2pDevice
   return Ok(text);
 }
 
-pub function (c: WifiP2pDeviceClass) set_device_name(e: jni.Env, self: WifiP2pDevice, value: string): Result[void, jni.JavaError] {
+pub function (c: WifiP2pDeviceClass) set_device_name(e: jni.Env, self: WifiP2pDevice, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_device_name, text.ref);
@@ -711,7 +711,7 @@ pub function (c: WifiP2pDeviceClass) status(e: jni.Env, self: WifiP2pDevice): Re
   return Ok(got as i32);
 }
 
-pub function (c: WifiP2pDeviceClass) set_status(e: jni.Env, self: WifiP2pDevice, value: i32): Result[void, jni.JavaError] {
+pub function (c: WifiP2pDeviceClass) set_status(e: jni.Env, self: WifiP2pDevice, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_status, value as usize);
   return jni.check(e);
 }
@@ -753,7 +753,7 @@ pub function wifi_p2p_info_class(e: jni.Env): Result[WifiP2pInfoClass, jni.JavaE
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pInfoClass) release(e: jni.Env): void {
+pub function (c: WifiP2pInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -764,7 +764,7 @@ pub function (c: WifiP2pInfoClass) group_formed(e: jni.Env, self: WifiP2pInfo): 
   return Ok((got & 255 as usize) != 0 as usize);
 }
 
-pub function (c: WifiP2pInfoClass) set_group_formed(e: jni.Env, self: WifiP2pInfo, value: bool): Result[void, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) set_group_formed(e: jni.Env, self: WifiP2pInfo, value: bool): Result[(), jni.JavaError] {
   jni.write_field(e, 1, self.ref, c.id_group_formed, jni.jbool(value));
   return jni.check(e);
 }
@@ -776,7 +776,7 @@ pub function (c: WifiP2pInfoClass) group_owner_address(e: jni.Env, self: WifiP2p
   return Ok(InetAddress { ref: got });
 }
 
-pub function (c: WifiP2pInfoClass) set_group_owner_address(e: jni.Env, self: WifiP2pInfo, value: InetAddress): Result[void, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) set_group_owner_address(e: jni.Env, self: WifiP2pInfo, value: InetAddress): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_group_owner_address, value.ref);
   return jni.check(e);
 }
@@ -788,7 +788,7 @@ pub function (c: WifiP2pInfoClass) is_group_owner(e: jni.Env, self: WifiP2pInfo)
   return Ok((got & 255 as usize) != 0 as usize);
 }
 
-pub function (c: WifiP2pInfoClass) set_is_group_owner(e: jni.Env, self: WifiP2pInfo, value: bool): Result[void, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) set_is_group_owner(e: jni.Env, self: WifiP2pInfo, value: bool): Result[(), jni.JavaError] {
   jni.write_field(e, 1, self.ref, c.id_is_group_owner, jni.jbool(value));
   return jni.check(e);
 }
@@ -822,7 +822,7 @@ pub function inet_address_class(e: jni.Env): Result[InetAddressClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: InetAddressClass) release(e: jni.Env): void {
+pub function (c: InetAddressClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -866,7 +866,7 @@ pub function collection_class(e: jni.Env): Result[CollectionClass, jni.JavaError
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CollectionClass) release(e: jni.Env): void {
+pub function (c: CollectionClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -908,7 +908,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -950,7 +950,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1024,7 +1024,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.broadcast_receiver.release(e);
   c.intent.release(e);

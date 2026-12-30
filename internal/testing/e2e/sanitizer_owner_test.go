@@ -722,7 +722,7 @@ func TestWasmSanitizeReportsUninitializedRead(t *testing.T) {
 func TestWasmSanitizeReportsElementAfterFree(t *testing.T) {
 	const report = "fern-sanitizer: use-after-free (a released block was read)"
 	const releasedElementSrc = `@noinline
-function release(at: usize): void {
+function release(at: usize): () {
   unsafe {
     __fern_rc_dec(at);
   }

@@ -11,13 +11,13 @@ pub function process_command_apdu(env: jni.Env, thiz: usize, command: usize, ext
 }
 
 @jni("dev.fern.hcetest.Card", "void onDeactivated(int)")
-pub function on_deactivated(env: jni.Env, thiz: usize, reason: i32): void {
+pub function on_deactivated(env: jni.Env, thiz: usize, reason: i32): () {
   hce.deactivated(env, reason);
 }
 
 @jni("dev.fern.hcetest.Card", "void onDestroy()")
-pub function on_destroy(env: jni.Env, thiz: usize): void {
+pub function on_destroy(env: jni.Env, thiz: usize): () {
   hce.destroyed(env, thiz);
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {}

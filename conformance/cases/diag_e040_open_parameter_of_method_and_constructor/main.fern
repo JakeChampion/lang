@@ -19,7 +19,7 @@ function k2[T, U](x: T, o: Option[Result[T, U]]): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let b = B { v: 1 };
   let r = b.mk([]);
   print(b.ap(2));

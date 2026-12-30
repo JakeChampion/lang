@@ -10,11 +10,11 @@ function poly[T: ops.Mul + ops.Sub](x: T): T {
   return x.mul(x).sub(x);
 }
 
-function show4(tag: string, v: f32x4): void {
+function show4(tag: string, v: f32x4): () {
   print(tag + " " + (__f32x4_lane(v, 0) as f64).to_string() + " " + (__f32x4_lane(v, 1) as f64).to_string() + " " + (__f32x4_lane(v, 2) as f64).to_string() + " " + (__f32x4_lane(v, 3) as f64).to_string());
 }
 
-function show2(tag: string, v: f64x2): void {
+function show2(tag: string, v: f64x2): () {
   print(tag + " " + __f64x2_lane(v, 0).to_string() + " " + __f64x2_lane(v, 1).to_string());
 }
 

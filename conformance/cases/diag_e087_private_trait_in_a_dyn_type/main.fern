@@ -3,6 +3,6 @@
 
 import "./shapes";
 
-function f(x: dyn shapes.Quiet): void {}
+function f(x: dyn shapes.Quiet): () {}
 
-function main(): void {}
+function main(): () {}

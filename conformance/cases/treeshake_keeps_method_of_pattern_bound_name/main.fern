@@ -61,7 +61,7 @@ function after_tuple(pair: (Conn, i32)): i64 {
   return c.n;
 }
 
-function main(): void {
+function main(): () {
   let conn = Conn { n: 1i64 };
   print(after_let_else(Some(conn), 5).to_string());
   print(after_let_else(Some(conn), 200).to_string());

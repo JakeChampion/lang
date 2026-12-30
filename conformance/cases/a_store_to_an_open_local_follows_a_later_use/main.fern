@@ -20,7 +20,7 @@ function take(w: W[u8]): i32 {
   return count(w.o);
 }
 
-function main(): void {
+function main(): () {
   let a = Opt.None;
   a = Opt.Some(200);
   print(count(a));

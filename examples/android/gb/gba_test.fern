@@ -215,7 +215,7 @@ function test_system_calls(): test.TestOutcome {
 }
 
 // The three writes that start a command of a flash memory.
-function command(g: state.Gba, v: i32): void {
+function command(g: state.Gba, v: i32): () {
   bus.write8(g, 0x0E005555, 0xAA);
   bus.write8(g, 0x0E002AAA, 0x55);
   bus.write8(g, 0x0E005555, v);
@@ -244,7 +244,7 @@ function test_flash(): test.TestOutcome {
 
 // Sends the bits of `bits` to the small memory with the copy 3, as the
 // programs of the console do.
-function request(m: gba.Machine, bits: string): void {
+function request(m: gba.Machine, bits: string): () {
   let g = m.g;
   let text: [u8] = bits.as_bytes();
   for k in 0..text.len() {
@@ -303,7 +303,7 @@ function test_plain_memory(): test.TestOutcome {
 
 // One bit goes to the clock of the cartridge: the data line with the
 // clock line low, and then with the clock line high.
-function clock_bit(g: state.Gba, bit: i32): void {
+function clock_bit(g: state.Gba, bit: i32): () {
   bus.write16(g, 0x080000C4, 4 | bit << 1);
   bus.write16(g, 0x080000C4, 5 | bit << 1);
 }

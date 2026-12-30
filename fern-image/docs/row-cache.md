@@ -2,7 +2,7 @@
 
 `render_rows` delivers consecutive owned rows to a synchronous consumer callback.
 The first row index and positive row count must fit inside the graph output.
-The callback returns `Result[void, E]`, so callers retain their own error type.
+The callback returns `Result[(), E]`, so callers retain their own error type.
 
 `RowFailure` distinguishes a graph error from a consumer error.
 Either error stops execution and releases private cache state.

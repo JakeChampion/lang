@@ -55,7 +55,7 @@ function scale(n: i64): i64 {
 }
 
 @interrupt("SLOT")
-function on_irq(): void {
+function on_irq(): () {
   unsafe {
     __store_i64(4096 as usize, scale(__load_i64(4096 as usize)) + scale(5i64));
   }

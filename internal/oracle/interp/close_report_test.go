@@ -3,7 +3,7 @@ package interp
 import "testing"
 
 func TestCloseReportsBadFdOnTheSecondClose(t *testing.T) {
-	src := `function code_of(o: Result[void, IoError]): i32 {
+	src := `function code_of(o: Result[(), IoError]): i32 {
     match (o) {
         Err(e) => {
             match (e) {
@@ -31,7 +31,7 @@ function main(): i32 {
 
 func TestCloseFileTwiceReportsBadFd(t *testing.T) {
 	dir := t.TempDir()
-	src := `function code_of(o: Result[void, IoError]): i32 {
+	src := `function code_of(o: Result[(), IoError]): i32 {
     match (o) {
         Err(e) => {
             match (e) {

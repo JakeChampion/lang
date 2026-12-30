@@ -16,12 +16,12 @@ func TestSelfHostWasiHttpTargetLifecycleHooks(t *testing.T) {
 	const imports = "import \"std/http\";\nimport \"std/platform\";\n"
 	const handler = "function handle(req: HttpRequest, plat: platform.Platform): HttpResponse { return http.ok(\"ok\"); }\n"
 	for _, tc := range []struct{ name, decl, hook string }{
-		{"void init", "function init(): void { assert(false); }\n", "init"},
-		{"platform init", "function init(plat: platform.Platform): void { plat.log(\"starting\"); }\n", "init"},
-		{"shutdown", "function shutdown(reason: string): void { assert(false); }\n", "shutdown"},
-		{"hook after handler", handler + "function init(): void {}\n", "init"},
-		{"explicit main", "function init(): void {}\nfunction main(): i32 { init(); return 0; }\n", "init"},
-		{"source order", "function shutdown(reason: string): void {}\nfunction init(): void {}\n", "shutdown"},
+		{"void init", "function init(): () { assert(false); }\n", "init"},
+		{"platform init", "function init(plat: platform.Platform): () { plat.log(\"starting\"); }\n", "init"},
+		{"shutdown", "function shutdown(reason: string): () { assert(false); }\n", "shutdown"},
+		{"hook after handler", handler + "function init(): () {}\n", "init"},
+		{"explicit main", "function init(): () {}\nfunction main(): i32 { init(); return 0; }\n", "init"},
+		{"source order", "function shutdown(reason: string): () {}\nfunction init(): () {}\n", "shutdown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := imports + tc.decl
@@ -61,9 +61,9 @@ func TestSelfHostWasiHttpTargetLifecycleHooks(t *testing.T) {
 	}
 	t.Run("methods and imported helpers", func(t *testing.T) {
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "helper.fern"), []byte("pub function init(): void {}\npub function shutdown(): void {}\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "helper.fern"), []byte("pub function init(): () {}\npub function shutdown(): () {}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		compileWasiHttp(t, dir, imports+"import \"./helper\";\n"+handler+"struct Helper { n: i32 }\nfunction (h: Helper) init(): void {}\nfunction (h: Helper) shutdown(): void {}\n", "valid.wasm")
+		compileWasiHttp(t, dir, imports+"import \"./helper\";\n"+handler+"struct Helper { n: i32 }\nfunction (h: Helper) init(): () {}\nfunction (h: Helper) shutdown(): () {}\n", "valid.wasm")
 	})
 }

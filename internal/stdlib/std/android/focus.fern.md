@@ -182,7 +182,7 @@ pub function request(ctx: usize, f: Focus): bool {
 }
 
 // Gives the focus back.
-pub function release(ctx: usize, f: Focus): void {
+pub function release(ctx: usize, f: Focus): () {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 64)) {
     return;
@@ -196,7 +196,7 @@ pub function release(ctx: usize, f: Focus): void {
 }
 
 // Gives the focus back and frees the request. Call it before Destroy.
-pub function close(ctx: usize, f: Focus): void {
+pub function close(ctx: usize, f: Focus): () {
   release(ctx, f);
   let e = android.env(ctx);
   jni.delete_global_ref(e, f.listener);
@@ -207,7 +207,7 @@ pub function close(ctx: usize, f: Focus): void {
 // The onAudioFocusChange of the app's listener: `env`, `listener` and
 // `change` are its arguments. It runs on the UI thread, and sends the change
 // to the loop thread.
-pub function changed(e: jni.Env, listener: usize, change: i32): void {
+pub function changed(e: jni.Env, listener: usize, change: i32): () {
   let sent = android.tell(e, CHANGED, code_of(change));
 }
 ```

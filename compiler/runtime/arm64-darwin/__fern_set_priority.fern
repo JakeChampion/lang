@@ -1,4 +1,4 @@
-function __fern_set_priority(nice: i32): Result[void, IoError] {
+function __fern_set_priority(nice: i32): Result[(), IoError] {
   let rc = __syscall3(96, 0, 0, nice as i64) as i32;
   if (rc < 0) {
     return Err(__fern_io_error(-rc, ""));

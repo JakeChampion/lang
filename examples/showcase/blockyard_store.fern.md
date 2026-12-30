@@ -93,7 +93,7 @@ function text(path: string): Result[Option[string], string] {
   }
 }
 
-function sync_close(own writer: Writer, result: Result[void, IoError]): Result[void, string] {
+function sync_close(own writer: Writer, result: Result[(), IoError]): Result[(), string] {
   if let Err(error) = result {
     let closed = writer.close();
     return Err(error.message());
@@ -104,7 +104,7 @@ function sync_close(own writer: Writer, result: Result[void, IoError]): Result[v
   return closed.map_err((e: IoError): string => e.message());
 }
 
-function sync_directory(directory: string): Result[void, string] {
+function sync_directory(directory: string): Result[(), string] {
   let reader = open_reader(directory).map_err((e: IoError): string => e.message())?;
   let synced = reader.fsync();
   let closed = reader.close();
@@ -112,7 +112,7 @@ function sync_directory(directory: string): Result[void, string] {
   return closed.map_err((e: IoError): string => e.message());
 }
 
-function atomic(path: string, directory: string, value: string): Result[void, string] {
+function atomic(path: string, directory: string, value: string): Result[(), string] {
   let writer = open_writer(path + ".tmp").map_err((e: IoError): string => e.message())?;
   let written = writer.write(value);
   sync_close(writer, written)?;
@@ -120,7 +120,7 @@ function atomic(path: string, directory: string, value: string): Result[void, st
   return sync_directory(directory);
 }
 
-function trim_journal(path: string, length: i64): Result[void, string] {
+function trim_journal(path: string, length: i64): Result[(), string] {
   let writer = open_appender(path).map_err((e: IoError): string => e.message())?;
   let truncated = writer.truncate(length);
   return sync_close(writer, truncated);
@@ -214,7 +214,7 @@ Both possible crash orders recover the same confirmed blocks.
 
 ```fern
 <<Commit>>=
-pub function commit(store: Store, blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[void, string] {
+pub function commit(store: Store, blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[(), string] {
   if (store.directory == "" || changes.len() == 0) {
     return Ok(());
   }
@@ -233,7 +233,7 @@ pub function commit(store: Store, blocks: Map[i32, i32], changes: model.Change[]
   return Ok(());
 }
 
-pub function compact(store: Store, blocks: Map[i32, i32], revision: i64): Result[void, string] {
+pub function compact(store: Store, blocks: Map[i32, i32], revision: i64): Result[(), string] {
   if (store.directory == "") {
     return Ok(());
   }

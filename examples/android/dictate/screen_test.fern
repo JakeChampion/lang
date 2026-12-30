@@ -45,7 +45,7 @@ function test_fonts(): text.Fonts {
   return text.load(found, [500], (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
 }
 
-function paint(f: draw.Frame, m: board.Model, below: i32): void {
+function paint(f: draw.Frame, m: board.Model, below: i32): () {
   let kept = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), m, [], [], keys.no_popup(), below);
 }
 

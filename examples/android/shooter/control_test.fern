@@ -26,7 +26,7 @@ function frame(): draw.Frame {
   }
 }
 
-function free_frame(own f: draw.Frame): void {
+function free_frame(own f: draw.Frame): () {
   unsafe {
     __free(f.bits, f.stride * f.height * 4);
   }
@@ -50,7 +50,7 @@ function fake(f: draw.Frame, l: Log): control.Device {
       }
       return l.file.get();
     },
-    write: (path: string, text: string): void => {
+    write: (path: string, text: string): () => {
       if (path == "/data/settings") {
         l.prefs.set(text);
       } else {
@@ -59,13 +59,13 @@ function fake(f: draw.Frame, l: Log): control.Device {
     },
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
-    post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
-    immersive: (on: bool): void => {},
-    keep_screen_on: (on: bool): void => l.on.set(on),
-    finish: (): void => l.closed.set(true),
-    request_frame: (): void => l.asked.set(l.asked.get() + 1),
-    sound: (s: i32): void => l.sounds.set(l.sounds.get() + 1),
-    quiet: (): void => l.quiet.set(l.quiet.get() + 1),
+    post: (g: draw.Frame): () => l.posted.set(l.posted.get() + 1),
+    immersive: (on: bool): () => {},
+    keep_screen_on: (on: bool): () => l.on.set(on),
+    finish: (): () => l.closed.set(true),
+    request_frame: (): () => l.asked.set(l.asked.get() + 1),
+    sound: (s: i32): () => l.sounds.set(l.sounds.get() + 1),
+    quiet: (): () => l.quiet.set(l.quiet.get() + 1),
     random: (): i32 => 11,
   };
 }
@@ -99,7 +99,7 @@ function back(s: control.App): control.App {
   return at(at(s, android.Key(4, 0)), android.Key(4, 1));
 }
 
-function save(f: draw.Frame, name: string): void {
+function save(f: draw.Frame, name: string): () {
   if let Some(dir) = env("SHOOTER_CONTROL_PNG") {
     let saved = testkit.save_png(f, dir + "/" + name + ".png");
   }

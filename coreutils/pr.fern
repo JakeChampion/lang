@@ -206,7 +206,7 @@ function line_on(h: usize): Line {
   return Line { buf: h, pos: 0, pend: 0 };
 }
 
-function append_bytes(h: usize, bytes: u8[]): void {
+function append_bytes(h: usize, bytes: u8[]): () {
   buf_push_bytes_range(h, bytes, 0, bytes.len());
 }
 
@@ -227,7 +227,7 @@ function (l: Line) ws(n: i32, c: Cfg): Line {
   return Line { ...l, pos: l.pos + n };
 }
 
-function push_spaces(h: usize, n: i32): void {
+function push_spaces(h: usize, n: i32): () {
   let left = n;
   while (left > 0) {
     let k = left;
@@ -315,7 +315,7 @@ function src_closed(): Src {
   return Src { r: stdin(), name: "", is_stdin: false, open: false, buf: [], pos: 0, eof: true, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: 0 as i64, mnsec: 0 as i64 };
 }
 
-function src_release(own s: Src): void {
+function src_release(own s: Src): () {
   if (!s.is_stdin && s.open) {
     s.r.close();
   }
@@ -803,7 +803,7 @@ function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool)
   return l;
 }
 
-function row_into(out: usize, c: Cfg, texts: Text[], nums: i64[], numbered: bool): void {
+function row_into(out: usize, c: Cfg, texts: Text[], nums: i64[], numbered: bool): () {
   let l = line_on(out);
   if (c.num_prefix > 0 && nums.len() > 0) {
     l = l.to(c.offset, c);
@@ -961,12 +961,12 @@ function merge_eof_number(l: Line, c: Cfg, number: i64, count: i32): Line {
   return put_number(l, c, l.pos - c.offset, number, c.num_sep != 9 || count > 1);
 }
 
-function merge_row_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): void {
+function merge_row_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): () {
   merge_cells_into(out, c, rows, from, count, number, extra_number, number_tab);
   buf_push_byte(out, 10);
 }
 
-function merge_cells_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): void {
+function merge_cells_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): () {
   let l = line_on(out);
   if (c.num_prefix > 0 && count > 0) {
     l = l.to(c.offset, c);
@@ -1006,7 +1006,7 @@ function merge_body_into(out: usize, c: Cfg, rows: Text[], width: i32, row_width
   return count;
 }
 
-function page_head(out: usize, c: Cfg, page: u64, name: string, t: i64, nsec: i64): void {
+function page_head(out: usize, c: Cfg, page: u64, name: string, t: i64, nsec: i64): () {
   if (c.omit_header) {
     return;
   }
@@ -1019,7 +1019,7 @@ function page_head(out: usize, c: Cfg, page: u64, name: string, t: i64, nsec: i6
   buf_push(out, "\n\n\n");
 }
 
-function page_tail(out: usize, c: Cfg, lines: i32): void {
+function page_tail(out: usize, c: Cfg, lines: i32): () {
   if (c.omit_header) {
     return;
   }

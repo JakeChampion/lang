@@ -31,7 +31,7 @@ func TestDeferTryOpRefused(t *testing.T) {
 	defer out.set((x: i32) => g(x)?);
 	return 0;
 }`, "", false},
-		{"try_in_lambda_literal_in_defer_is_accepted", `function run(h: (i32) => Option[i32]): void { let r: Option[i32] = h(1); }
+		{"try_in_lambda_literal_in_defer_is_accepted", `function run(h: (i32) => Option[i32]): () { let r: Option[i32] = h(1); }
 function f(): i32 {
 	defer run((x: i32) => { let y: i32 = g(x)?; return Some(y + 1); });
 	return 0;

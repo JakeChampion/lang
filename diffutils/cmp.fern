@@ -53,7 +53,7 @@ function help_text(): string {
 
 struct Cfg { print_bytes: bool, verbose: bool, quiet: bool, null_output: bool, limit: u64, skip: u64[] }
 
-function usage_error(msg: string): void {
+function usage_error(msg: string): () {
   gnu.error(msg);
   gnu.try_help_in("diffutils", EXIT_TROUBLE);
 }
@@ -244,7 +244,7 @@ function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
 
 struct Input { name: string, r: Reader }
 
-function trouble(msg: string): void {
+function trouble(msg: string): () {
   gnu.error(msg);
   exit(EXIT_TROUBLE);
 }
@@ -351,7 +351,7 @@ function position(inp: Input, skip: u64, needed: bool): Option[i64] {
 }
 
 // A non-seekable input consumes its skip by reading.
-function skip_bytes(inp: Input, n: u64, block_size: i32): void {
+function skip_bytes(inp: Input, n: u64, block_size: i32): () {
   let left = n;
   while (left > 0u64) {
     let want = block_length(left, block_size);
@@ -457,7 +457,7 @@ function flush_line(run: Run): Run {
   return run;
 }
 
-function finish_output(run: Run): void {
+function finish_output(run: Run): () {
   let bytes = buf_take_bytes(run.out);
   buf_free(run.out);
   if (bytes.len() > 0) {
@@ -475,7 +475,7 @@ function finish_output(run: Run): void {
 
 // Write one three-column octal byte, followed by its visible form for -b.
 // The first visible byte of -lb has a four-column field.
-function push_byte_field(out: usize, c: u8, show: bool, pad: bool): void {
+function push_byte_field(out: usize, c: u8, show: bool, pad: bool): () {
   buf_push_byte(out, if (c >= 64u8) { 48 + (c >> 6u8) as i32 } else { 32 });
   buf_push_byte(out, if (c >= 8u8) { 48 + (c >> 3u8 & 7u8) as i32 } else { 32 });
   buf_push_byte(out, 48 + (c & 7u8) as i32);

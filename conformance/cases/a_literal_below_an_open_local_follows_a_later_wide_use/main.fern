@@ -8,7 +8,7 @@ function one[T](x: T, y: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let a = pick([Ok(4)], Err("x"));
   match (a) {
     Ok(v) => {

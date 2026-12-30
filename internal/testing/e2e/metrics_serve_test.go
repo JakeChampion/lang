@@ -37,7 +37,7 @@ function main(): i32 {
     },
     None => {}
   }
-  let cfg: serve.Config = serve.Config { ...serve.config(), workers: workers, metrics: metrics.registry().with_counter(hits), on_metrics_listen: Some((port: i32): void => { print(port.to_string()); }) };
+  let cfg: serve.Config = serve.Config { ...serve.config(), workers: workers, metrics: metrics.registry().with_counter(hits), on_metrics_listen: Some((port: i32): () => { print(port.to_string()); }) };
   return serve.exit_code(serve.supervise(0, cfg, (req: HttpRequest, plat: platform.Host): HttpResponse => {
     hits.inc();
     if (req.path == "/missing") {

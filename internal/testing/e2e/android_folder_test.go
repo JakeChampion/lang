@@ -13,7 +13,7 @@ import "std/i64";
 import "std/jni";
 function line(f: folder.File): string { return f.id + "|" + f.name + "|" + f.mime + "|" + f.size.to_string() + "|" + f.changed.to_string(); }
 pub function choose(ctx: usize): i32 { return if (folder.pick(ctx, 77)) { 1 } else { 0 }; }
-pub function result(e: usize, activity: usize, code: i32, data: usize): void { folder.picked(jni.Env { ptr: e }, activity, code, data); }
+pub function result(e: usize, activity: usize, code: i32, data: usize): () { folder.picked(jni.Env { ptr: e }, activity, code, data); }
 pub function chosen(kind: i32, arg: usize): i32 {
   return match (folder.event(android.Posted(kind, arg))) {
     Some(address) => if (address == "content://tree/notes") { 1 } else { 2 },
@@ -29,7 +29,7 @@ pub function same(ctx: usize): i32 {
   return if (all.map(line).join(",") == "7|a.txt|text/plain|12|1798794000000,9|plans/b.pdf|application/pdf|0|0") { 1 } else { 0 };
 }
 pub function open(ctx: usize): i32 { return folder.open(ctx, "content://tree/notes", "9").unwrap_or(-1); }
-pub function drop(ctx: usize): void { folder.drop(ctx, "content://tree/notes"); }
+pub function drop(ctx: usize): () { folder.drop(ctx, "content://tree/notes"); }
 `
 	const check = `
 #undef NDEBUG

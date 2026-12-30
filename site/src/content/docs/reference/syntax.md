@@ -16,7 +16,7 @@ Reserved across all syntactic positions:
 ```
 function let use as
 if else while for loop break continue return
-true false bool void string
+true false bool string
 i16 i32 i64 u8 u16 u32 u64 usize f32 f64
 struct enum type
 import pub const
@@ -53,7 +53,7 @@ identifiers everywhere else:
 | String | `"tab\there"` | `string` |
 | f-string | `f"{n} items"` | `string` |
 | Boolean | `true`, `false` | `bool` |
-| Unit | `()` | `void` |
+| Unit | `()` | `()` |
 
 An `_` between two digits separates them and is otherwise ignored, in every
 numeric form: `0xffff_0000`, `0b1010_0101u8`, `6.022_140e23`. An integer literal that does not fit its
@@ -251,7 +251,7 @@ function main(): i32 {
 }
 ```
 
-- **The return type is required** on every named function — `: void` when
+- **The return type is required** on every named function — `: ()` when
   it returns nothing. Leaving it off is a compile error, not a request to
   infer it. A lambda may omit its return type (see
   [closures](../language-features/#closures)).

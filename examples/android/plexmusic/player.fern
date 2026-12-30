@@ -38,25 +38,25 @@ pub struct Device {
   dir: string,
   spawn: (jukebox.Job) => own worker.Worker[jukebox.Msg],
   decode: (u8[], i32, i32) => Option[draw.Image],
-  keep_session: (string) => void,
-  keep_prefs: (string) => void,
-  keep_place: (string) => void,
-  write_text: (string, string) => void,
-  to_back: () => void,
-  show: (tune.Now) => void,
-  quit: (string) => void,
-  answer: (i32, jukebox.Shown[]) => void,
+  keep_session: (string) => (),
+  keep_prefs: (string) => (),
+  keep_place: (string) => (),
+  write_text: (string, string) => (),
+  to_back: () => (),
+  show: (tune.Now) => (),
+  quit: (string) => (),
+  answer: (i32, jukebox.Shown[]) => (),
   wake: () => tune.Awake,
-  sleep: (tune.Awake) => void,
+  sleep: (tune.Awake) => (),
   size: (string) => i64,
   part: (string, i64, i32) => u8[],
   read: (string) => u8[],
   open: (i32, i32) => tune.Sound,
   rerouted: (tune.Sound) => tune.Sound,
-  start: (tune.Sound) => void,
-  pause: (tune.Sound) => void,
-  flush: (tune.Sound) => void,
-  close: (tune.Sound) => void,
+  start: (tune.Sound) => (),
+  pause: (tune.Sound) => (),
+  flush: (tune.Sound) => (),
+  close: (tune.Sound) => (),
   write: (tune.Sound, [i32]) => i32,
   queued: (tune.Sound) => i32,
   recent: (tune.Sound, i32) => i32[],
@@ -146,7 +146,7 @@ const PIECE: i32 = 65536;
 // The reply to a request, whose body comes a piece at a time. `next`
 // gives None at the end of the body, and `close` ends the reply. A reply
 // that did not come has an `error`.
-pub struct Flow { status: i32, error: string, next: () => Result[Option[u8[]], string], close: () => void }
+pub struct Flow { status: i32, error: string, next: () => Result[Option[u8[]], string], close: () => () }
 
 // The most bytes of the files of the tracks that the phone keeps.
 const KEEP: i64 = 2147483648i64;
@@ -169,7 +169,7 @@ function wanted(dir: string, key: string): bool {
 // Removes the oldest files of the tracks until the directory has at most
 // KEEP bytes. The files of the tracks that the player waits for stay,
 // and those of the downloads.
-function trimmed(dir: string): void {
+function trimmed(dir: string): () {
   let names = read_dir(dir).unwrap_or([]);
   let keys = read_file(want_path(dir)).unwrap_or("").split(" ").concat(jukebox.pin_keys(read_file(pins_path(dir)).unwrap_or("")));
   let total = 0i64;
@@ -201,7 +201,7 @@ function trimmed(dir: string): void {
 
 // Gets the gains and the lyrics of the track `t`, and writes them beside
 // its file. A server that does not give them changes nothing.
-function informed(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.Client, b: plex.Base, t: music.Track): void {
+function informed(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.Client, b: plex.Base, t: music.Track): () {
   let reply = send(music.named(music.detail(c, b, t.key)), 20);
   if (!reply.ok()) {
     return;
@@ -567,7 +567,7 @@ function on_phone(dev: Device, t: music.Track, from: i64, to: i64): bool {
 // Tells the worker that the player reads the file of the track `t` from
 // the byte `focus`. The worker gets the bytes from there first when they
 // are far after those that the phone has.
-function aimed(dev: Device, t: music.Track, focus: i64): void {
+function aimed(dev: Device, t: music.Track, focus: i64): () {
   if (music.bytes(t) <= 0i64 || dev.size(whole_path(dev.dir, t)) > 0i64) {
     return;
   }

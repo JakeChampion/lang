@@ -174,7 +174,7 @@ function peer(initiator: bool): noise.Handshake {
   return h;
 }
 
-function main(): void {
+function main(): () {
   let a = peer(true);
   let b = peer(false);
   let Ok((m1, a1)) = a.write_message([]) else { eprint("m1"); exit(1); };
@@ -219,7 +219,7 @@ function main(): void {
 @import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGMainDisplayID")
 function main_display(): u32;
 
-function main(): void {
+function main(): () {
   print(main_display().to_string());
 }
 ```
@@ -233,7 +233,7 @@ the binds, and runs the program on the macOS lane.
 
 ```fern
 @import("/usr/lib/libSystem.B.dylib", "qsort")
-function c_qsort(base: usize, n: usize, size: usize, cmp: usize): void;
+function c_qsort(base: usize, n: usize, size: usize, cmp: usize): ();
 
 @callback("descending")
 function descending_entry(): usize;

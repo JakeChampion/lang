@@ -357,7 +357,7 @@ function directive_start(s: string): i32 {
   return 0;
 }
 
-function check_no_second_directive(s: string, from: i32): void {
+function check_no_second_directive(s: string, from: i32): () {
   let i = from;
   while (i < s.len()) {
     if (s[i] as i32 == 37) {

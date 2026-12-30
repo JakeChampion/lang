@@ -36,7 +36,7 @@ function hex64(v: u64): string {
   return out;
 }
 
-function show(r: i32, call: i32, b: [i64], at: i32, kept: i64): void {
+function show(r: i32, call: i32, b: [i64], at: i32, kept: i64): () {
   let out: string = r.to_string() + " " + call.to_string();
   let i: i32 = 0;
   while (i < 16 * r) {
@@ -46,7 +46,7 @@ function show(r: i32, call: i32, b: [i64], at: i32, kept: i64): void {
   print(out + " " + hex64(kept as u64));
 }
 
-function run(r: i32): void {
+function run(r: i32): () {
   let h: i32 = 16 * r;
   let x: u64 = r as u64;
   let b: i64[] = __alloc_i64(4 * h);

@@ -86,35 +86,35 @@ pub function load_usize(a: usize): usize {
 ```fern
 <<stores>>=
 @norc
-pub function store_u8(a: usize, v: u8): void {
+pub function store_u8(a: usize, v: u8): () {
   unsafe {
     __mem_store8(a, v as i32);
   }
 }
 
 @norc
-pub function store_u16(a: usize, v: u32): void {
+pub function store_u16(a: usize, v: u32): () {
   unsafe {
     __mem_store16(a, v as i32);
   }
 }
 
 @norc
-pub function store_u32(a: usize, v: u32): void {
+pub function store_u32(a: usize, v: u32): () {
   unsafe {
     __mem_store32(a, v as i32);
   }
 }
 
 @norc
-pub function store_u64(a: usize, v: u64): void {
+pub function store_u64(a: usize, v: u64): () {
   unsafe {
     __mem_store64(a, v as i64);
   }
 }
 
 @norc
-pub function store_usize(a: usize, v: usize): void {
+pub function store_usize(a: usize, v: usize): () {
   unsafe {
     __mem_store64(a, v as i64);
   }

@@ -201,7 +201,7 @@ function test_an_empty_value_round_trips(): test.TestOutcome {
   return test.fail("unreachable");
 }
 
-function __log_two(plat: platform.Platform): void {
+function __log_two(plat: platform.Platform): () {
   plat.log("first line\nsecond line\twith a tab\n");
   plat.log("");
 }

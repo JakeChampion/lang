@@ -189,13 +189,13 @@ func TestSelfHostKernelSchedulerOnQemu(t *testing.T) {
 // the timer and counts the tick, and leaves the IRQ region to core 0, whose
 // reactor reads it.
 var smpBoardSrc = strings.Replace(strings.Replace(processBoardSrc,
-	"pub function timer_start(): void {", "@norc\npub function timer_start(): void {", 1),
+	"pub function timer_start(): () {", "@norc\npub function timer_start(): () {", 1),
 	"      let word = __irq_pending() + (id / 32 * 4) as usize;\n      __mmio_store32(word, __mmio_load32(word) | (1 << (id % 32)));\n",
 	"      if ((__sysreg_read(\"mpidr_el1\") & 7i64) == 0i64) {\n        let word = __irq_pending() + (id / 32 * 4) as usize;\n        __mmio_store32(word, __mmio_load32(word) | (1 << (id % 32)));\n      }\n", 1) + `
 // Wakes the redistributor of core n, enables the timer line there at priority
 // 0x80, and opens the CPU interface of the core that calls it.
 @norc
-pub function gic_init_core(n: usize): void {
+pub function gic_init_core(n: usize): () {
   unsafe {
     let base = GICR + n * 0x20000;
     let waker = base + 0x14;
@@ -219,7 +219,7 @@ pub function gic_init_core(n: usize): void {
 // the other core.
 const smpMainSrc = processKernelSrc + `
 @secondary
-function second(mailbox: usize): void {
+function second(mailbox: usize): () {
   board.gic_init_core(1 as usize);
   board.timer_start();
   unsafe {

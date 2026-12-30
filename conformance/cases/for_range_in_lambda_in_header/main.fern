@@ -2,14 +2,14 @@
 // here in a match scrutinee and in an `if` condition.
 import "core/cmp";
 
-function run(f: (i32) => void): Result[i32, string] {
+function run(f: (i32) => ()): Result[i32, string] {
   f(4);
   return Ok(1);
 }
 
 function main(): i32 {
   let total = cell_new(0);
-  match (run((n: i32): void => {
+  match (run((n: i32): () => {
     for at in 0..n {
       total.set(total.get() + at);
     }
@@ -22,7 +22,7 @@ function main(): i32 {
     }
   }
   let seen = cell_new(0);
-  if (run((n: i32): void => {
+  if (run((n: i32): () => {
     for k in 1..=n {
       seen.set(seen.get() + k);
     }

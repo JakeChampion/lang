@@ -21,7 +21,7 @@ function rd(g: mem.Gb, a: i32): i32 {
   return bus.read(g, a & 0xFFFF);
 }
 
-function wr(g: mem.Gb, a: i32, v: i32): void {
+function wr(g: mem.Gb, a: i32, v: i32): () {
   bus.tick(g);
   bus.write(g, a & 0xFFFF, v & 255);
 }
@@ -59,7 +59,7 @@ function load(g: mem.Gb, code: i32): i32 {
   return mem.get(g, code);
 }
 
-function store(g: mem.Gb, code: i32, v: i32): void {
+function store(g: mem.Gb, code: i32, v: i32): () {
   if (code == 6) {
     wr(g, hl(g), v);
   } else {
@@ -75,7 +75,7 @@ function pair(g: mem.Gb, p: i32): i32 {
   return mem.get(g, p * 2) << 8 | mem.get(g, p * 2 + 1);
 }
 
-function set_pair(g: mem.Gb, p: i32, v: i32): void {
+function set_pair(g: mem.Gb, p: i32, v: i32): () {
   if (p == 3) {
     mem.set(g, mem.SP, v & 0xFFFF);
   } else {
@@ -95,11 +95,11 @@ function bit_of(on: bool, bit: i32): i32 {
   return 0;
 }
 
-function set_flags(g: mem.Gb, zero: bool, neg: bool, half: bool, carry: bool): void {
+function set_flags(g: mem.Gb, zero: bool, neg: bool, half: bool, carry: bool): () {
   mem.set(g, mem.F, bit_of(zero, ZERO) | bit_of(neg, NEG) | bit_of(half, HALF) | bit_of(carry, CARRY));
 }
 
-function push16(g: mem.Gb, v: i32): void {
+function push16(g: mem.Gb, v: i32): () {
   let sp = mem.get(g, mem.SP);
   wr(g, sp - 1, v >> 8);
   wr(g, sp - 2, v);
@@ -123,7 +123,7 @@ function cond(g: mem.Gb, cc: i32): bool {
 }
 
 // A plus `v` plus `carry`.
-function add(g: mem.Gb, v: i32, carry: i32): void {
+function add(g: mem.Gb, v: i32, carry: i32): () {
   let a = mem.get(g, mem.A);
   let sum = a + v + carry;
   set_flags(g, (sum & 255) == 0, false, (a & 15) + (v & 15) + carry > 15, sum > 255);
@@ -131,7 +131,7 @@ function add(g: mem.Gb, v: i32, carry: i32): void {
 }
 
 // A minus `v` minus `carry`. `keep` tells that A gets the result.
-function sub(g: mem.Gb, v: i32, carry: i32, keep: bool): void {
+function sub(g: mem.Gb, v: i32, carry: i32, keep: bool): () {
   let a = mem.get(g, mem.A);
   let diff = a - v - carry;
   set_flags(g, (diff & 255) == 0, true, (a & 15) < (v & 15) + carry, diff < 0);
@@ -141,7 +141,7 @@ function sub(g: mem.Gb, v: i32, carry: i32, keep: bool): void {
 }
 
 // The operation `y` of the arithmetic unit on A and `v`.
-function alu(g: mem.Gb, y: i32, v: i32): void {
+function alu(g: mem.Gb, y: i32, v: i32): () {
   let a = mem.get(g, mem.A);
   let carry = bit_of(flag(g, CARRY), 1);
   match (y) {
@@ -192,7 +192,7 @@ function rotated(y: i32, v: i32, carry: i32): i32 {
 
 // An instruction with the prefix CB: a rotation, or the test, the reset
 // or the set of one bit.
-function prefixed(g: mem.Gb): void {
+function prefixed(g: mem.Gb): () {
   let op = fetch(g);
   let y = op >> 3 & 7;
   let z = op & 7;
@@ -216,7 +216,7 @@ function prefixed(g: mem.Gb): void {
 }
 
 // A jump by the byte at PC when `taken`.
-function jr(g: mem.Gb, taken: bool): void {
+function jr(g: mem.Gb, taken: bool): () {
   let d = fetch_signed(g);
   if (taken) {
     bus.tick(g);
@@ -226,7 +226,7 @@ function jr(g: mem.Gb, taken: bool): void {
 
 // STOP changes the speed of the processor of the colour model when the
 // program asked for the change in the register 4D.
-function speed_changed(g: mem.Gb): void {
+function speed_changed(g: mem.Gb): () {
   if (mem.get(g, mem.COLOR) == 1 && (mem.io(g, 0x4D) & 1) != 0) {
     mem.set(g, mem.FAST, 1 - mem.get(g, mem.FAST));
     mem.set_io(g, 0x4D, 0);
@@ -235,7 +235,7 @@ function speed_changed(g: mem.Gb): void {
 }
 
 // The instructions with x 0 and z 0.
-function relative(g: mem.Gb, y: i32): void {
+function relative(g: mem.Gb, y: i32): () {
   if (y == 1) {
     let a = fetch16(g);
     let sp = mem.get(g, mem.SP);
@@ -253,7 +253,7 @@ function relative(g: mem.Gb, y: i32): void {
 }
 
 // HL plus the pair `v`.
-function add_hl(g: mem.Gb, v: i32): void {
+function add_hl(g: mem.Gb, v: i32): () {
   let sum = hl(g) + v;
   set_flags(g, flag(g, ZERO), false, (hl(g) & 0xFFF) + (v & 0xFFF) > 0xFFF, sum > 0xFFFF);
   set_pair(g, 2, sum & 0xFFFF);
@@ -262,7 +262,7 @@ function add_hl(g: mem.Gb, v: i32): void {
 
 // The loads between A and the byte at BC, at DE or at HL. HL counts up or
 // down after its two last forms.
-function indirect(g: mem.Gb, y: i32): void {
+function indirect(g: mem.Gb, y: i32): () {
   let p = y >> 1;
   let a = pair(g, if (p > 2) { 2 } else { p });
   if ((y & 1) == 0) {
@@ -278,7 +278,7 @@ function indirect(g: mem.Gb, y: i32): void {
 }
 
 // The register `y` counts by `by`: 1 or -1.
-function counted(g: mem.Gb, y: i32, by: i32): void {
+function counted(g: mem.Gb, y: i32, by: i32): () {
   let v = load(g, y);
   let r = v + by & 255;
   store(g, y, r);
@@ -287,7 +287,7 @@ function counted(g: mem.Gb, y: i32, by: i32): void {
 
 // A becomes a decimal number of two digits after an addition or a
 // subtraction of two such numbers.
-function daa(g: mem.Gb): void {
+function daa(g: mem.Gb): () {
   let a = mem.get(g, mem.A);
   let carry = flag(g, CARRY);
   if (flag(g, NEG)) {
@@ -311,7 +311,7 @@ function daa(g: mem.Gb): void {
 }
 
 // The instructions with x 0 and z 7, which work on A and on the flags.
-function accumulator(g: mem.Gb, y: i32): void {
+function accumulator(g: mem.Gb, y: i32): () {
   let a = mem.get(g, mem.A);
   if (y < 4) {
     let r = rotated(y, a, bit_of(flag(g, CARRY), 1));
@@ -328,7 +328,7 @@ function accumulator(g: mem.Gb, y: i32): void {
 }
 
 // The instructions with x 0.
-function block0(g: mem.Gb, y: i32, z: i32): void {
+function block0(g: mem.Gb, y: i32, z: i32): () {
   match (z) {
     0 => {
       relative(g, y);
@@ -371,19 +371,19 @@ function sp_plus(g: mem.Gb): i32 {
   return sp + d & 0xFFFF;
 }
 
-function ret(g: mem.Gb): void {
+function ret(g: mem.Gb): () {
   mem.set(g, mem.PC, pop16(g));
   bus.tick(g);
 }
 
-function call(g: mem.Gb, a: i32): void {
+function call(g: mem.Gb, a: i32): () {
   bus.tick(g);
   push16(g, mem.get(g, mem.PC));
   mem.set(g, mem.PC, a);
 }
 
 // The instructions with x 3 and z 0.
-function returns(g: mem.Gb, y: i32): void {
+function returns(g: mem.Gb, y: i32): () {
   if (y < 4) {
     bus.tick(g);
     if (cond(g, y)) {
@@ -404,7 +404,7 @@ function returns(g: mem.Gb, y: i32): void {
 }
 
 // The instructions with x 3 and z 1.
-function pops(g: mem.Gb, y: i32): void {
+function pops(g: mem.Gb, y: i32): () {
   let p = y >> 1;
   if ((y & 1) == 0) {
     let v = pop16(g);
@@ -428,7 +428,7 @@ function pops(g: mem.Gb, y: i32): void {
 }
 
 // The instructions with x 3 and z 2.
-function jumps(g: mem.Gb, y: i32): void {
+function jumps(g: mem.Gb, y: i32): () {
   if (y < 4) {
     let a = fetch16(g);
     if (cond(g, y)) {
@@ -448,7 +448,7 @@ function jumps(g: mem.Gb, y: i32): void {
 
 // The instructions with x 3 and z 3. The codes that are not instructions
 // do nothing.
-function controls(g: mem.Gb, y: i32): void {
+function controls(g: mem.Gb, y: i32): () {
   if (y == 0) {
     mem.set(g, mem.PC, fetch16(g));
     bus.tick(g);
@@ -463,7 +463,7 @@ function controls(g: mem.Gb, y: i32): void {
 }
 
 // The instructions with x 3 and z 5.
-function pushes(g: mem.Gb, y: i32): void {
+function pushes(g: mem.Gb, y: i32): () {
   let p = y >> 1;
   if ((y & 1) == 0) {
     bus.tick(g);
@@ -474,7 +474,7 @@ function pushes(g: mem.Gb, y: i32): void {
 }
 
 // The instructions with x 3.
-function block3(g: mem.Gb, y: i32, z: i32): void {
+function block3(g: mem.Gb, y: i32, z: i32): () {
   match (z) {
     0 => {
       returns(g, y);
@@ -513,7 +513,7 @@ function waiting(g: mem.Gb): i32 {
 
 // HALT stops the processor until an interrupt waits. When one waits now
 // and the processor takes none, it reads the next opcode twice.
-function halt(g: mem.Gb): void {
+function halt(g: mem.Gb): () {
   if (mem.get(g, mem.IME) == 0 && waiting(g) != 0) {
     mem.set(g, mem.HALT_BUG, 1);
   } else {
@@ -546,7 +546,7 @@ function interrupted(g: mem.Gb): bool {
   return true;
 }
 
-function execute(g: mem.Gb, op: i32): void {
+function execute(g: mem.Gb, op: i32): () {
   let y = op >> 3 & 7;
   let z = op & 7;
   match (op >> 6) {
@@ -571,7 +571,7 @@ function execute(g: mem.Gb, op: i32): void {
 
 // One step of the processor: an interrupt, one instruction, or 4 cycles
 // of a processor that stopped.
-pub function step(g: mem.Gb): void {
+pub function step(g: mem.Gb): () {
   if (interrupted(g)) {
     return;
   }

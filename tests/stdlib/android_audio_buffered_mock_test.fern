@@ -23,7 +23,7 @@ function closed(): i32;
 function buffer_size(): i32;
 
 @import("libaaudio.so", "mock_disconnect")
-function disconnect(): void;
+function disconnect(): ();
 
 @import("libaaudio.so", "mock_opened")
 function opened(): i32;

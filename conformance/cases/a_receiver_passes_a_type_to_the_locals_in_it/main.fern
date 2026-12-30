@@ -1,0 +1,32 @@
+import "std/option";
+
+function main(): i32 {
+  let k = 5;
+  let a = Some(k).unwrap_or(2i64);
+  print((a + 5000000000).to_string());
+  let m = 6;
+  let b = Some([m]).unwrap_or([2i64]);
+  print((b[0] + 5000000000).to_string());
+  let o = Some((7, true));
+  let c = o.unwrap_or((2i64, false));
+  print((c.0 + 5000000000).to_string());
+  let xs = Some([8]);
+  let d = xs.unwrap_or([2u8]);
+  print((d[0] + 247).to_string());
+  let h = 2.5;
+  let e = Some(h).unwrap_or(1.5f32);
+  print(e.to_string());
+  let n = 9;
+  let f: i64[] = Some([n]).unwrap_or([2]);
+  print((f[0] + 5000000000).to_string());
+  let p = 10;
+  let g: i64 = Some([p]).unwrap_or([2])[0];
+  print((g + 5000000000).to_string());
+  let q = 11;
+  print([q].len().to_string());
+  print(Some(q).is_some().to_string());
+  print([(q, 1)].len().to_string());
+  let r: i64 = q;
+  print((r + 5000000000).to_string());
+  return 0;
+}

@@ -26,7 +26,7 @@ import "std/result";
 import "./control";
 import "./sample";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -36,7 +36,7 @@ function app_main_entry(): usize;
 // The activity of the app. Android gives an intent to an activity that
 // runs with this call.
 @jni("dev.fern.read.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
   intents.arrived(env, thiz, intent);
 }
 
@@ -116,43 +116,43 @@ function given(ctx: usize): Option[u8[]] {
   return Some(bytes);
 }
 
-function kept(ctx: usize, bytes: u8[]): void {
+function kept(ctx: usize, bytes: u8[]): () {
   if let Err(_) = write_file_bytes(android.data_dir(ctx) + BOOK, bytes) {
     log.warn("read: the app cannot keep the book");
   }
 }
 
-function browse(ctx: usize, uri: string): void {
+function browse(ctx: usize, uri: string): () {
   if (!intents.browse(ctx, uri)) {
     log.warn("read: no app shows the link");
   }
 }
 
-function saved(ctx: usize, text: string): void {
+function saved(ctx: usize, text: string): () {
   if let Err(_) = write_file(android.data_dir(ctx) + PLACE, text) {
     log.warn("read: the app cannot save the place");
   }
 }
 
-function say(ctx: usize, mouth: Option[voice.Voice], words: string): void {
+function say(ctx: usize, mouth: Option[voice.Voice], words: string): () {
   if let Some(v) = mouth {
     voice.say(ctx, v, words);
   }
 }
 
-function voice_in(ctx: usize, mouth: Option[voice.Voice], language: string): void {
+function voice_in(ctx: usize, mouth: Option[voice.Voice], language: string): () {
   if let Some(v) = mouth {
     voice.set_language(ctx, v, language);
   }
 }
 
-function hush(ctx: usize, mouth: Option[voice.Voice]): void {
+function hush(ctx: usize, mouth: Option[voice.Voice]): () {
   if let Some(v) = mouth {
     voice.stop(ctx, v);
   }
 }
 
-function copied(ctx: usize, words: string): void {
+function copied(ctx: usize, words: string): () {
   if (!clipboard.set_text(ctx, "Fern Read", words)) {
     log.info("read: the clipboard did not take the text");
   }
@@ -162,24 +162,24 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
   return control.Device {
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
-    post: (f: draw.Frame): void => android.post(f),
-    request_frame: (): void => android.request_frame(ctx),
+    post: (f: draw.Frame): () => android.post(f),
+    request_frame: (): () => android.request_frame(ctx),
     given: (): Option[u8[]] => given(ctx),
-    keep: (bytes: u8[]): void => kept(ctx, bytes),
-    browse: (uri: string): void => browse(ctx, uri),
-    access: (items: android.AccessItem[]): void => access.publish(ctx, items),
-    say: (words: string): void => say(ctx, mouth, words),
-    voice_in: (language: string): void => voice_in(ctx, mouth, language),
-    hush: (): void => hush(ctx, mouth),
-    show_keyboard: (field: string, input: i32, action: i32): void => keyboard.show(ctx, field, input, action),
-    hide_keyboard: (): void => keyboard.hide(ctx),
-    set_field: (field: string): void => keyboard.set_text(ctx, field),
-    copy: (words: string): void => copied(ctx, words),
+    keep: (bytes: u8[]): () => kept(ctx, bytes),
+    browse: (uri: string): () => browse(ctx, uri),
+    access: (items: android.AccessItem[]): () => access.publish(ctx, items),
+    say: (words: string): () => say(ctx, mouth, words),
+    voice_in: (language: string): () => voice_in(ctx, mouth, language),
+    hush: (): () => hush(ctx, mouth),
+    show_keyboard: (field: string, input: i32, action: i32): () => keyboard.show(ctx, field, input, action),
+    hide_keyboard: (): () => keyboard.hide(ctx),
+    set_field: (field: string): () => keyboard.set_text(ctx, field),
+    copy: (words: string): () => copied(ctx, words),
     now: (): i64 => clock.monotonic_nanos() / 1000000i64,
     night: (): bool => android.night_mode(ctx),
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
-    save: (text: string): void => saved(ctx, text),
-    finish: (): void => android.finish(ctx),
+    save: (text: string): () => saved(ctx, text),
+    finish: (): () => android.finish(ctx),
     patience: PATIENCE,
   };
 }

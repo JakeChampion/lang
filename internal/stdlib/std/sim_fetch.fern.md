@@ -532,7 +532,7 @@ function __peer_at(n: Net, id: i32): i32 {
   return -1;
 }
 
-function __peer_set(n: Net, k: i32, p: Peer): void {
+function __peer_set(n: Net, k: i32, p: Peer): () {
   let peers = n.peers.get();
   let none: Peer[] = [];
   n.peers.set(none);

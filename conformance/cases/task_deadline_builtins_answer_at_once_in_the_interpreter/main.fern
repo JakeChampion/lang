@@ -16,7 +16,7 @@ function forever(): i32 {
   }
 }
 
-function report(name: string, entry: () => i32): void {
+function report(name: string, entry: () => i32): () {
   let t: async.Task[i32] = async.task_new(entry);
   match (async.task_start(t)) {
     Suspended(w) => {

@@ -174,7 +174,7 @@ function test_the_presets(): test.TestOutcome {
 }
 
 // The engine after the events of a stream of MIDI bytes.
-function after(o: offline.Offline, bytes: [u8]): void {
+function after(o: offline.Offline, bytes: [u8]): () {
   let (s, messages) = midi.stream().feed(bytes);
   for m in messages {
     let ok = o.send(patch.from_midi(m));

@@ -154,7 +154,7 @@ function kept(e: jni.Env, manager: usize, channel: usize, receiver: usize): Opti
   return Some(Manager { manager: m, channel: ch, receiver: r });
 }
 
-function release(e: jni.Env, p: Manager): void {
+function release(e: jni.Env, p: Manager): () {
   jni.delete_global_ref(e, p.receiver);
   jni.delete_global_ref(e, p.channel);
   jni.delete_global_ref(e, p.manager);
@@ -215,7 +215,7 @@ pub function discover(ctx: usize, p: Manager): bool {
   return c.discover_peers(e, manager_of(p), channel_of(p), no_listener()).is_ok();
 }
 
-function invite(e: jni.Env, p: Manager, address: string): Result[void, jni.JavaError] {
+function invite(e: jni.Env, p: Manager, address: string): Result[(), jni.JavaError] {
   let m = bindings.wifi_p2p_manager_class(e)?;
   defer m.release(e);
   let k = bindings.wifi_p2p_config_class(e)?;
@@ -238,7 +238,7 @@ pub function connect(ctx: usize, p: Manager, address: string): bool {
 
 // Leaves the group and stops looking for peers. Each step runs even
 // when the step before it fails.
-pub function leave(ctx: usize, p: Manager): void {
+pub function leave(ctx: usize, p: Manager): () {
   let e = android.env(ctx);
   let Ok(c) = bindings.wifi_p2p_manager_class(e) else {
     return;
@@ -250,7 +250,7 @@ pub function leave(ctx: usize, p: Manager): void {
 }
 
 // Leaves the group and unregisters the receiver. Call it before Destroy.
-pub function stop(ctx: usize, p: Manager): void {
+pub function stop(ctx: usize, p: Manager): () {
   leave(ctx, p);
   let e = android.env(ctx);
   defer release(e, p);
@@ -264,7 +264,7 @@ pub function stop(ctx: usize, p: Manager): void {
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are
 // its arguments. It sends the state, the peers or the group to the loop
 // thread.
-pub function received(e: jni.Env, receiver: usize, intent: usize): void {
+pub function received(e: jni.Env, receiver: usize, intent: usize): () {
   if (android.live_loop(e) == 0 as usize || intent == 0 as usize) {
     return;
   }
@@ -279,7 +279,7 @@ pub function received(e: jni.Env, receiver: usize, intent: usize): void {
   let sent = broadcast(e, c, bindings.Intent { ref: intent });
 }
 
-function broadcast(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Result[void, jni.JavaError] {
+function broadcast(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Result[(), jni.JavaError] {
   let action = c.intent.get_action(e, intent)?;
   if (action == ACTIONS[0]) {
     let sent = android.tell(e, STATE, enabled(e, c, intent)?);

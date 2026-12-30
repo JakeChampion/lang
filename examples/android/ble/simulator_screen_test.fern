@@ -102,7 +102,7 @@ function started(f: Fake): sim.Sim[App, Msg] {
   return sim.start(App { screen: simulator_screen.start(), backs: 0 }, program(f), test_fonts(), 1080, 2400, 2.75);
 }
 
-function saved(s: sim.Sim[App, Msg], name: string): void {
+function saved(s: sim.Sim[App, Msg], name: string): () {
   if let Some(out) = env("BLE_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");

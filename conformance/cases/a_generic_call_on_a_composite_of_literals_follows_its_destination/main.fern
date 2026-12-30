@@ -33,7 +33,7 @@ function or_value[T](o: Opt[T], d: T): T {
   return o.or_else(d);
 }
 
-function main(): void {
+function main(): () {
   let b = Box { v: 250 };
   let x: u8 = b.me().get();
   print(x);

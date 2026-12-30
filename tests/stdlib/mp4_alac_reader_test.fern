@@ -8,7 +8,7 @@ import "std/test";
 import "aac_kernel_check" as ref;
 import "mp4_alac_vectors";
 
-function packets(reader: Reader, bytes: [u8]): Result[void, string] {
+function packets(reader: Reader, bytes: [u8]): Result[(), string] {
   let limits = file.default_limits();
   let Ok(index) = file.inspect_alac(reader, limits) else {
     return Err("file index");
@@ -50,7 +50,7 @@ function packets(reader: Reader, bytes: [u8]): Result[void, string] {
   return Ok(());
 }
 
-function fixture(encoded: string, check: (Reader, [u8]) => Result[void, string]): Result[void, string] {
+function fixture(encoded: string, check: (Reader, [u8]) => Result[(), string]): Result[(), string] {
   let bytes = ref.unpack(encoded)?;
   let path = "fern-alac-" + hex.encode(rand.bytes(8));
   let Ok(writer) = open_exclusive(path) else {
@@ -78,7 +78,7 @@ function references(): test.TestOutcome {
   return test.pass();
 }
 
-function ranges(reader: Reader, expected: [u8], frames: i32, channels: i32): Result[void, string] {
+function ranges(reader: Reader, expected: [u8], frames: i32, channels: i32): Result[(), string] {
   let limits = file.default_limits();
   let Ok(index) = file.inspect_alac(reader, limits) else {
     return Err("file index");
@@ -112,7 +112,7 @@ function seeks(): test.TestOutcome {
     let Ok(expected) = ref.unpack(vector.pcm) else {
       return test.fail("PCM reference");
     };
-    if let Err(message) = fixture(vector.encoded, (reader: Reader, _: [u8]): Result[void, string] => ranges(reader, expected, vector.frames, vector.channels)) {
+    if let Err(message) = fixture(vector.encoded, (reader: Reader, _: [u8]): Result[(), string] => ranges(reader, expected, vector.frames, vector.channels)) {
       return test.fail(vector.name + ": " + message);
     }
   }
@@ -122,7 +122,7 @@ function seeks(): test.TestOutcome {
 // FFmpeg remuxed 8,241 stereo s16le frames at 44,100 Hz with ALAC and
 // +empty_moov+default_base_moof+frag_every_frame. Each packet has a
 // distinct constant in each channel. The last packet has only 49 frames.
-function fragmented_packets(reader: Reader, bytes: [u8]): Result[void, string] {
+function fragmented_packets(reader: Reader, bytes: [u8]): Result[(), string] {
   let limits = alac.default_limits();
   let Ok(track) = alac.decode(bytes, limits) else {
     return Err("fragmented track decode");

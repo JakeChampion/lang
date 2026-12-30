@@ -21,7 +21,7 @@ function program(out: Output): Model {
   return run((own m: Model): own Model => step(m, out), Model { n: 1, cover: (): i32 => 4 });
 }
 
-function main(): void {
+function main(): () {
   let m = program(Output { fd: 2, names: ["a"] });
   print(m.n + m.cover());
 }

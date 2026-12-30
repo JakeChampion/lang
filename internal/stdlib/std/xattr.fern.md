@@ -40,11 +40,11 @@ pub function get_bytes(path: string, name: string, follow: bool): Result[u8[], I
 ```fern
 <<write a value>>=
 // Creates the attribute, or replaces its value.
-pub function set(path: string, name: string, value: string, follow: bool): Result[void, IoError] {
+pub function set(path: string, name: string, value: string, follow: bool): Result[(), IoError] {
   return if (follow) { setxattr(path, name, value) } else { lsetxattr(path, name, value) };
 }
 
-pub function set_bytes(path: string, name: string, value: u8[], follow: bool): Result[void, IoError] {
+pub function set_bytes(path: string, name: string, value: u8[], follow: bool): Result[(), IoError] {
   return if (follow) { setxattr_bytes(path, name, value) } else { lsetxattr_bytes(path, name, value) };
 }
 ```

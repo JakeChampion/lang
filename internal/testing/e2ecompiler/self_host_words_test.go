@@ -78,7 +78,7 @@ function text_insns(text: string): i32 {
     }
     return n;
 }
-function report(records: i32, text: i32, code: i32, unknown: string[], code_diff: i32, data_diff: i32, eh_diff: i32): void {
+function report(records: i32, text: i32, code: i32, unknown: string[], code_diff: i32, data_diff: i32, eh_diff: i32): () {
     print("records " + util.i32_to_string(records));
     print("text " + util.i32_to_string(text));
     print("code " + util.i32_to_string(code));

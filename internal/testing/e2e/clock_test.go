@@ -25,7 +25,7 @@ function main(): i32 {
 `
 
 const clockSetSource = `import "std/clock";
-function report(r: Result[void, IoError]): void {
+function report(r: Result[(), IoError]): () {
     match (r) {
         Ok(_) => { print("ok"); },
         Err(e) => {

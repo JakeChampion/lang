@@ -45,7 +45,7 @@ function outer(n: i32): i32 {
 
 function count[T](xs: T[]): i32 { xs.len() }
 
-function hello(): void { print("hello") }
+function hello(): () { print("hello") }
 
 function main(): i32 {
   print(add(2, 3));

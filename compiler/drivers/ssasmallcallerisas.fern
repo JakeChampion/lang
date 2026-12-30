@@ -4,7 +4,7 @@ import "../ssaprepare";
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     eprint("small caller instruction controls failed: " + group);
     exit(180);
@@ -21,7 +21,7 @@ function sample(line: string): isa.Op {
   return p.ops[3];
 }
 
-function calls(): void {
+function calls(): () {
   for name in ["__fn_parent", "__fn_parent.r", "__fn___fern_box_dec.r", "__fn___fern_box_dec.u", ".Llocal", "arbitrary$callee"] {
     let op = sample("call " + name);
     require(op.kind == 25 && op.symbol == name, "direct symbol data");
@@ -32,7 +32,7 @@ function calls(): void {
   }
 }
 
-function memory(): void {
+function memory(): () {
   let i = 0;
   for reg in registers.registers(false, 64) {
     for name in ["cmpl", "cmpq", "subl", "subq"] {
@@ -45,12 +45,12 @@ function memory(): void {
   extremes();
 }
 
-function memory_op(op: isa.Op, name: string, i: i32): void {
+function memory_op(op: isa.Op, name: string, i: i32): () {
   require(op.kind == (if (name.starts_with("cmp")) { 39 } else { 40 }) && op.width == (if (name.ends_with("q")) { 64 } else { 32 }), "memory operation and width");
   require(op.base == i && op.offset == -8 && op.index == -1 && op.immediate == 1, "memory address and immediate");
 }
 
-function extremes(): void {
+function extremes(): () {
   let low = sample("cmpl $-2147483648, -2147483648(%rax)");
   let high = sample("subq $2147483647, 2147483647(%rbx,%rcx,8)");
   require(low.kind == 39 && low.immediate == -2147483647 - 1 && low.offset == -2147483647 - 1, "signed minima");
@@ -58,13 +58,13 @@ function extremes(): void {
   hexadecimal();
 }
 
-function hexadecimal(): void {
+function hexadecimal(): () {
   require(sample("cmpl $0x7fffffff, (%rax)").immediate == 2147483647, "hex bound");
   let floor = sample("cmpq $0x10000, %rax");
   require(floor.kind == 16 && floor.width == 64 && floor.source == 0 && floor.immediate == 65536, "actual pointer floor");
 }
 
-function refusals(): void {
+function refusals(): () {
   for line in ["cmpl $2147483648, (%rax)", "cmpl $-2147483649, (%rax)", "cmpl $0x80000000, (%rax)", "cmpl $1, 2147483648(%rax)", "cmpl $1, -2147483649(%rax)", "cmpl $1, (%eax)", "cmpl $1, (%rax,%rsp,8)", "cmpl $1, (%rax,%rcx,3)", "cmpw $1, (%rax)", "cmpb $1, (%rax)", "subl %ecx, (%rax)", "subl $1, (%rax), %ebx", "subl $1, global(%rip)", "subl $1, (%rax", "subl $1, (%rax))"] {
     require(sample(line).kind == 0, "unknown memory syntax " + line);
   }
@@ -78,7 +78,7 @@ function address_same(a: isa.Op, b: isa.Op): bool {
   return a.base == b.base && a.index == b.index && a.scale == b.scale && a.offset == b.offset;
 }
 
-function actual(output: ssaprepare.Output): void {
+function actual(output: ssaprepare.Output): () {
   let p = isa.caller_program(output.text, "__fn_caller");
   let body = text.native_body(output.text, "__fn_caller");
   let crlf = isa.caller_program(output.text.split("\n").join("\r\n"), "__fn_caller");
@@ -87,7 +87,7 @@ function actual(output: ssaprepare.Output): void {
   actual_ops(p, crlf, body.lines);
 }
 
-function actual_ops(p: isa.ArrayProgram, crlf: isa.ArrayProgram, lines: string[]): void {
+function actual_ops(p: isa.ArrayProgram, crlf: isa.ArrayProgram, lines: string[]): () {
   let calls = 0;
   let comparisons = 0;
   let i = 0;
@@ -106,11 +106,11 @@ function actual_ops(p: isa.ArrayProgram, crlf: isa.ArrayProgram, lines: string[]
   require(calls == 4 && comparisons == 4, "actual inline guard census");
 }
 
-function actual_compare(op: isa.Op): void {
+function actual_compare(op: isa.Op): () {
   require(op.width == 32 && op.base == 0 && op.offset == -8 && op.index == -1 && (op.immediate == 0 || op.immediate == 1), "actual RC comparisons");
 }
 
-function structure(): void {
+function structure(): () {
   require(isa.caller_program(fixture("jmp .Lmissing"), "__fn_caller").error != "", "missing branch");
   require(isa.caller_program(fixture(".Lloop:\njmp .Lloop"), "__fn_caller").error == "", "cycle remains data");
   require(isa.caller_program(fixture("call __fn_missing"), "__fn_caller").error == "", "unlinked call remains data");
@@ -119,7 +119,7 @@ function structure(): void {
   require(sample("unknown_instruction").kind == 0, "unknown retained");
 }
 
-pub function run(output: ssaprepare.Output): void {
+pub function run(output: ssaprepare.Output): () {
   calls();
   memory();
   refusals();

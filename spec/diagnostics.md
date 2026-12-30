@@ -93,7 +93,7 @@ language does not have. It is deleted.
 | `E009` | Operator requires integer-compatible operands | `err_operator_type` |
 | `E010` | Reserved built-in name | `diag_e010` |
 | `E011` | `break` or `continue` outside a loop | `diag_e011` |
-| `E012` | `return` without value in a non-void function | `diag_e012` |
+| `E012` | `return` without a value in a function that returns one | `diag_e012` |
 | `E013` | Variable already declared in this scope | `err_redeclare` |
 | `E014` | Variant not part of enum | `diag_e014` |
 | `E015` | Variant payload count mismatch | `diag_e015` |

@@ -2,7 +2,7 @@
 // use of a different type is an error.
 import "std/array";
 
-function main(): void {
+function main(): () {
   let a = [5, 3];
   let t: usize = a.sum();
   let u: u8 = a[0];

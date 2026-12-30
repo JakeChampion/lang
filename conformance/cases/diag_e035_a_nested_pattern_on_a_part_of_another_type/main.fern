@@ -15,7 +15,7 @@ enum E {
   W(P),
 }
 
-function main(): void {
+function main(): () {
   let e = E.V(1);
   match (e) {
     E.V(P { a }) => {

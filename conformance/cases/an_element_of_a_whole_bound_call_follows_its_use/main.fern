@@ -12,7 +12,7 @@ function t8(x: u8): u8 {
   return x;
 }
 
-function main(): void {
+function main(): () {
   print(t8(idv([250, 1])[0]));
   print(t8(idv((251, 300)).0));
   let y: u8 = idv([252, 1])[0];

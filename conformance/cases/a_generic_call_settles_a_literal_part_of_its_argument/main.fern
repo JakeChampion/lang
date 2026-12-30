@@ -12,7 +12,7 @@ function get[T](b: T[]): T {
   return b[0];
 }
 
-function main(): void {
+function main(): () {
   let y: u8 = first((250, 3));
   print(y + 5);
   let z = first((7, 3));

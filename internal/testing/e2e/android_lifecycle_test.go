@@ -22,9 +22,9 @@ import "std/jni";
 import "std/option";
 
 @import("libandroid.so", "probe_note")
-function c_note(kind: i32, arg: usize, name: usize): void;
+function c_note(kind: i32, arg: usize, name: usize): ();
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -33,7 +33,7 @@ function app_main_entry(): usize;
 
 struct App { ctx: usize }
 
-function note(ctx: usize, kind: i32, arg: usize): void {
+function note(ctx: usize, kind: i32, arg: usize): () {
   let name = jni.cstr(android.activity_name(ctx));
   unsafe {
     c_note(kind, arg, name);

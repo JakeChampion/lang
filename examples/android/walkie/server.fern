@@ -57,7 +57,7 @@ function now_ms(): i64 {
   return clock.monotonic_nanos() / 1000000i64;
 }
 
-function say(text: string): void {
+function say(text: string): () {
   eprint("walkie server: " + text + "\n");
 }
 
@@ -346,7 +346,7 @@ function flush_client(own c: Client): Client {
   return Client { ...c, out: [], closing: true };
 }
 
-function close_client(own c: Client): void {
+function close_client(own c: Client): () {
   let closed = net.close(c.sock);
 }
 
@@ -383,7 +383,7 @@ function watch_set(s: Server): i32[] {
   return set;
 }
 
-function run(own s0: Server): void {
+function run(own s0: Server): () {
   let s = s0;
   while (true) {
     let until = clock.instant().add(time.duration_millis(1000i64));

@@ -17,13 +17,13 @@ function context(): usize;
 function descriptors(): i32;
 
 @import("libaaudio.so", "av_audio_reset")
-function reset(): void;
+function reset(): ();
 
 @import("libaaudio.so", "av_audio_count")
 function count(what: i32): i32;
 
 @import("libaaudio.so", "av_audio_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 function open(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
   let src = match (source.open(env(), context(), "content://mock/native-aac", 2097152i64)) { Ok(value) => value, Err(_) => { return Err(91); } };

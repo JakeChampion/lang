@@ -522,7 +522,7 @@ pub function keygen_derand(d: [u8], z: [u8]): Result[KeyPair, MlKemError] {
 
 // The checks of FIPS 203 section 7.2 on an encapsulation key: its length and
 // its modulus.
-pub function check_encapsulation_key(ek: [u8]): Result[void, MlKemError] {
+pub function check_encapsulation_key(ek: [u8]): Result[(), MlKemError] {
   if (ek.len() != 1184) {
     return Err(EncapsulationKeyLength(ek.len()));
   }

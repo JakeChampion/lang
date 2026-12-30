@@ -30,8 +30,8 @@ func androidSource(t *testing.T) string {
 func TestAndroidVsyncIsNotLost(t *testing.T) {
 	src := androidSource(t) + `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function ask(ctx: usize): void { request_frame(ctx); }
-pub function vsync(ctx: usize, ns: i64): void { on_vsync(ns, ctx); }
+pub function ask(ctx: usize): () { request_frame(ctx); }
+pub function vsync(ctx: usize, ns: i64): () { on_vsync(ns, ctx); }
 pub function take(ctx: usize): i64 {
   match (frame_event(ctx)) {
     Some(Vsync(ns)) => {
@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
 func TestAndroidTouchPointers(t *testing.T) {
 	src := androidSource(t) + `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function hold(ctx: usize, event: usize): void { unsafe { Context.c_store_input(ctx, event); } }
+pub function hold(ctx: usize, event: usize): () { unsafe { Context.c_store_input(ctx, event); } }
 pub function pointer_count(ctx: usize): i32 { return touch_pointers(ctx).len(); }
 pub function pointer_id(ctx: usize, p: i32): i32 { return touch_pointers(ctx)[p].id; }
 pub function pointer_tool(ctx: usize, p: i32): i32 { return touch_pointers(ctx)[p].tool; }
@@ -278,13 +278,13 @@ static void *window(const char *path) {
 func TestAndroidUnbatchedTouch(t *testing.T) {
 	src := androidSource(t) + `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize, sdk: i32): void {
+pub function wire(ctx: usize, activity: usize, sdk: i32): () {
   unsafe {
     Context.c_store_activity(ctx, activity);
     Context.c_store_sdk(ctx, sdk);
   }
 }
-pub function at_once(ctx: usize, on: i32): void { touch_at_once(ctx, on != 0); }
+pub function at_once(ctx: usize, on: i32): () { touch_at_once(ctx, on != 0); }
 `
 	const check = windowJNI + `
 int main(int argc, char **argv) {
@@ -313,7 +313,7 @@ int main(int argc, char **argv) {
 // most refreshes in a second among the modes of the size in use.
 func TestAndroidFastDisplay(t *testing.T) {
 	src := androidSource(t) + `
-pub function fast(activity: usize): void { fast_display(activity); }
+pub function fast(activity: usize): () { fast_display(activity); }
 `
 	const check = windowJNI + `
 int main(int argc, char **argv) {
@@ -342,7 +342,7 @@ int main(int argc, char **argv) {
 func TestAndroidInputSources(t *testing.T) {
 	src := androidSource(t) + `
 @import("libandroid.so", "probe_event")
-function c_probe(kind: i32, a: i32, b: i32, c: i32): void;
+function c_probe(kind: i32, a: i32, b: i32, c: i32): ();
 
 function milli(values: f32[], at: i32): i32 {
   if (at >= values.len()) {
@@ -374,8 +374,8 @@ function seen(ctx: usize, n: i32, e: Event): i32 {
 }
 
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function joystick(ctx: usize, on: i32): void { joystick_events(ctx, on != 0); }
-pub function take_volume(ctx: usize, on: i32): void { volume_keys(ctx, on != 0); }
+pub function joystick(ctx: usize, on: i32): () { joystick_events(ctx, on != 0); }
+pub function take_volume(ctx: usize, on: i32): () { volume_keys(ctx, on != 0); }
 pub function pump(ctx: usize, queue: usize): i32 {
   let lp = Loop { ctx: ctx, looper: 0 as usize, queue: queue, done: false, alone: false };
   return input(lp, 0, (own n: i32, e: Event): i32 => seen(ctx, n, e));

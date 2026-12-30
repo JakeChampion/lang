@@ -22,7 +22,7 @@ function mixed[T, U](x: T, y: U, b: Box): i32 {
   return m.1.v + n.1;
 }
 
-function main(): void {
+function main(): () {
   print(pair_twice(7));
   print(pair_twice("a"));
   print(mixed(1, "b", Box { v: 3 }));

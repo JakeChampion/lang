@@ -20,7 +20,7 @@ function options(): Option[string][] {
   return [none()];
 }
 
-function main(): void {
+function main(): () {
   print(grid().len());
   print(grid()[0].len());
   print(cube()[1][0][1]);

@@ -126,7 +126,7 @@ function st_termyes(): i32 {
   return 3;
 }
 
-function entry_push(h: usize, text: u8[], item_lo: i32, item_hi: i32, star: bool, code: string, arg_lo: i32, arg_hi: i32, ls: bool): void {
+function entry_push(h: usize, text: u8[], item_lo: i32, item_hi: i32, star: bool, code: string, arg_lo: i32, arg_hi: i32, ls: bool): () {
   if (ls) {
     buf_push(h, "\x1b[");
     buf_push_bytes_range(h, text, arg_lo, arg_hi);
@@ -157,7 +157,7 @@ function entry_push(h: usize, text: u8[], item_lo: i32, item_hi: i32, star: bool
   buf_push_byte(h, 58);
 }
 
-function unknown_keyword(name: string, lineno: i32, text: u8[], lo: i32, hi: i32): void {
+function unknown_keyword(name: string, lineno: i32, text: u8[], lo: i32, hi: i32): () {
   let h = buf_new(0);
   buf_push(h, gnu.prog() + ": " + name + ":" + lineno.to_string() + ": unrecognized keyword ");
   buf_push_bytes_range(h, text, lo, hi);
@@ -272,7 +272,7 @@ function parse(text: u8[], name: string, term: string, colorterm: string, ls: bo
   return Parse { body: body, ok: ok };
 }
 
-function escape_push(h: usize, s: u8[], lo: i32, hi: i32): void {
+function escape_push(h: usize, s: u8[], lo: i32, hi: i32): () {
   let need = true;
   let i = lo;
   let run = lo;

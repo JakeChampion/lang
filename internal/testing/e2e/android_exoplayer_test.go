@@ -83,10 +83,10 @@ pub function act(ctx: usize, l: usize, h: usize, s: usize, slot: i32, what: i32)
 pub function on_message(e: usize, l: usize, m: usize): u8 {
   return exoplayer.handle(jni.Env { ptr: e }, l, m);
 }
-pub function on_events(e: usize, l: usize, x: usize, ev: usize): void {
+pub function on_events(e: usize, l: usize, x: usize, ev: usize): () {
   exoplayer.events(jni.Env { ptr: e }, l, x, ev);
 }
-pub function on_cues(e: usize, l: usize, g: usize): void {
+pub function on_cues(e: usize, l: usize, g: usize): () {
   exoplayer.cues(jni.Env { ptr: e }, l, g);
 }
 // The size, the red and the alpha of the first pixel, and the box of the

@@ -4,7 +4,7 @@ struct P[T] {
   x: T,
 }
 
-function main(): void {
+function main(): () {
   let n = 3;
   let p = if (n > 1) { 16777217 } else { 0.5 };
   let z: f32 = p;

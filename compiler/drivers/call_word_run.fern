@@ -23,7 +23,7 @@ function problems(ops: ir.Op[], n_locals: i32): string {
   return irverify.problem_str(ps[0]);
 }
 
-function lowered(name: string, ops: ir.Op[], n_locals: i32): void {
+function lowered(name: string, ops: ir.Op[], n_locals: i32): () {
   let r = ssabytes.lower_state_reads(irtables.LowerState { ...irtables.empty_state(name), ops: ops, n_locals: n_locals });
   print(name + ": " + render(r.ops));
   print(name + ": " + problems(r.ops, r.n_locals));

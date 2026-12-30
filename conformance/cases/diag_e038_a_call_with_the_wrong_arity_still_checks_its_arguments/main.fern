@@ -23,7 +23,7 @@ function idg[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let a = one(true, 2);
   let b = idg();
   let c: u8 = idg();

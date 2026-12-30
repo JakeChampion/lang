@@ -32,7 +32,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -86,7 +86,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -131,7 +131,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -175,7 +175,7 @@ pub function audio_manager_class(e: jni.Env): Result[AudioManagerClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AudioManagerClass) release(e: jni.Env): void {
+pub function (c: AudioManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -225,7 +225,7 @@ pub function audio_manager_on_audio_focus_change_listener_class(e: jni.Env): Res
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AudioManager_OnAudioFocusChangeListenerClass) release(e: jni.Env): void {
+pub function (c: AudioManager_OnAudioFocusChangeListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -255,7 +255,7 @@ pub function audio_focus_request_class(e: jni.Env): Result[AudioFocusRequestClas
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AudioFocusRequestClass) release(e: jni.Env): void {
+pub function (c: AudioFocusRequestClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -294,7 +294,7 @@ pub function audio_focus_request_builder_class(e: jni.Env): Result[AudioFocusReq
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AudioFocusRequest_BuilderClass) release(e: jni.Env): void {
+pub function (c: AudioFocusRequest_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -363,7 +363,7 @@ pub function audio_attributes_class(e: jni.Env): Result[AudioAttributesClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AudioAttributesClass) release(e: jni.Env): void {
+pub function (c: AudioAttributesClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -402,7 +402,7 @@ pub function audio_attributes_builder_class(e: jni.Env): Result[AudioAttributes_
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): void {
+pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -484,7 +484,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.class_loader.release(e);
   c.class.release(e);

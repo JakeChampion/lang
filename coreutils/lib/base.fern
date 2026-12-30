@@ -424,12 +424,12 @@ function is_space(b: i32): bool {
   return b == 32 || b >= 9 && b <= 13;
 }
 
-function bad_wrap(arg: string): void {
+function bad_wrap(arg: string): () {
   gnu.error("invalid wrap size: " + gnu.quote(arg));
   exit(1);
 }
 
-function fail(o: io_buffered.BufWriter, msg: string): void {
+function fail(o: io_buffered.BufWriter, msg: string): () {
   gnu.die(o, msg, 1);
 }
 
@@ -487,7 +487,7 @@ function open_input(has_file: bool, file: string): Reader {
 // group that crosses the end of a line goes out one character at a time.
 // The kernel for `bits`-bit characters: groups of 3 bytes to 4 characters for
 // base64, and of 5 bytes to 8 for base32.
-function push_groups(h: usize, bs: u8[], lo: i32, hi: i32, bits: i32, alphabet: u8[]): void {
+function push_groups(h: usize, bs: u8[], lo: i32, hi: i32, bits: i32, alphabet: u8[]): () {
   if (bits == 6) {
     buf_push_base64(h, bs, lo, hi, alphabet);
   } else {
@@ -542,7 +542,7 @@ function group_across(h: usize, bs: u8[], i: i32, group: i32, bits: i32, alphabe
   return col;
 }
 
-function encode(r: Reader, c: Codec, wrap: i64, own o: io_buffered.BufWriter): void {
+function encode(r: Reader, c: Codec, wrap: i64, own o: io_buffered.BufWriter): () {
   unsafe {
     let out = o;
     let cap = block_bytes();
@@ -787,7 +787,7 @@ function b64_rows(bs: u8[], from: i32, n: i32, pairs: usize, h: usize): i32 {
   }
 }
 
-function push_low_bytes(h: usize, word: u64, bits: i32): void {
+function push_low_bytes(h: usize, word: u64, bits: i32): () {
   let k = 0;
   while (k < bits) {
     buf_push_byte(h, (word >> k as u64 & 255 as u64) as i32);
@@ -795,7 +795,7 @@ function push_low_bytes(h: usize, word: u64, bits: i32): void {
   }
 }
 
-function decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter): void {
+function decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter): () {
   unsafe {
     let out = o;
     let cap = block_bytes();
@@ -921,7 +921,7 @@ function decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter)
   }
 }
 
-pub function run(c: Codec, decoding: bool, ignore: bool, wrap: i64, has_file: bool, file: string): void {
+pub function run(c: Codec, decoding: bool, ignore: bool, wrap: i64, has_file: bool, file: string): () {
   unsafe {
     let r = open_input(has_file, file);
     let o = gnu.out_new();
@@ -983,7 +983,7 @@ function rebase(digits: u8[], from: i32, to: i32): u8[] {
   return out;
 }
 
-function b58_encode(r: Reader, c: Codec, wrap: i64, own o: io_buffered.BufWriter): void {
+function b58_encode(r: Reader, c: Codec, wrap: i64, own o: io_buffered.BufWriter): () {
   unsafe {
     let data = read_all(r, o);
     let zeros = 0;
@@ -1033,7 +1033,7 @@ function wrapped(text: string, wrap: i64): string {
   return out;
 }
 
-function b58_decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter): void {
+function b58_decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter): () {
   unsafe {
     let text = read_all(r, o);
     let vals: u8[] = [];

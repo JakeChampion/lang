@@ -57,16 +57,16 @@ pub function groups(): i64[] {
 
 ```fern
 <<change the ids>>=
-pub function set_user(id: i64): Result[void, IoError] {
+pub function set_user(id: i64): Result[(), IoError] {
   return setuid(id);
 }
 
-pub function set_group(id: i64): Result[void, IoError] {
+pub function set_group(id: i64): Result[(), IoError] {
   return setgid(id);
 }
 
 // Replaces the supplementary groups with `ids`.
-pub function set_groups(ids: i64[]): Result[void, IoError] {
+pub function set_groups(ids: i64[]): Result[(), IoError] {
   return setgroups(ids);
 }
 ```

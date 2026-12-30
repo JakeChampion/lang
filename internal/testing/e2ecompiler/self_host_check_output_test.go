@@ -74,7 +74,7 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"int-literal-enum-local-joins-float-literal", body("  let a = Some(1);\n  let b = [a, Some(2.5)];\n"), "E034"},
 		{"int-literal-enum-local-joins-typed-float", body("  let y: f64 = 1.5;\n  let a = Some(1);\n  let b = [Some(y), a];\n  let c: Option[f64] = a;\n"), "E003"},
 		{"int-literal-struct-local-joins-float-literal", "struct Box[T] { v: T }\nfunction main(): i32 {\n  let a = Box { v: 1 };\n  let b = [a, Box { v: 2.5 }];\n  return 0;\n}\n", "E034"},
-		{"print-of-an-unbounded-type-parameter", "function show[T](v: T): void { print(v); }\nfunction main(): i32 {\n  show(1);\n  return 0;\n}\n", "E038"},
+		{"print-of-an-unbounded-type-parameter", "function show[T](v: T): () { print(v); }\nfunction main(): i32 {\n  show(1);\n  return 0;\n}\n", "E038"},
 		{"interpolated-unbounded-type-parameter", "function show[T](v: T): string { return f\"{v}\"; }\nfunction main(): i32 {\n  print(show(1));\n  return 0;\n}\n", "E038"},
 		{"bool-payload-beside-float-field", "struct Box[T] { v: T }\nstruct W[T] { b: Box[T], c: T }\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction wc[T](w: W[T]): T { return w.c; }\nfunction main(): i32 {\n  let t = W { b: idt(Box { v: true }), c: 2.5 };\n  return 0;\n}\n", "E043"},
 		{"number-of-an-open-call-field-at-a-bool", "struct Box[T] { v: T }\nstruct W[T] { b: Box[T], c: T }\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction wc[T](w: W[T]): T { return w.c; }\nfunction main(): i32 {\n  let x = wc(W { b: mk(2), c: 2.5 });\n  let g: bool = x;\n  return 0;\n}\n", "E003"},

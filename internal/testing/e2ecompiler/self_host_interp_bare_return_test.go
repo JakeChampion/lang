@@ -9,7 +9,7 @@ import (
 func TestSelfHostInterpBareReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `function f(x: i32): void {
+	prog := `function f(x: i32): () {
   if (x > 1) {
     print("big");
     return;

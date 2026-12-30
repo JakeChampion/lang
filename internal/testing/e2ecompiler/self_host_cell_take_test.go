@@ -24,7 +24,7 @@ const cellTakeProg = `import "core/mem";
 struct Note { n: i32 }
 
 impl mem.Drop for Note {
-  @noinline function (self: Self) drop(): void { print("drop " + self.n.to_string()); }
+  @noinline function (self: Self) drop(): () { print("drop " + self.n.to_string()); }
 }
 
 @noinline

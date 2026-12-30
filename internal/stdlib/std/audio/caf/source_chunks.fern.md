@@ -113,7 +113,7 @@ function next(own scan: Scanner, at: i64): Result[(Scanner, Event), source.ReadE
   return Ok((Scanner { ...scan, window: Some(window), phase: 1 }, Pending));
 }
 
-function file_header(header: [u8]): Result[void, source.ReadError] {
+function file_header(header: [u8]): Result[(), source.ReadError] {
   if (!wire.tag(header, 0, "caff")) {
     return Err(audio(pcm.Header));
   }

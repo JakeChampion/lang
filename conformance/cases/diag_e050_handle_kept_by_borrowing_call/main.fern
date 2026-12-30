@@ -10,7 +10,7 @@ function keep(w: Writer): Holder {
   return Holder { w: w };
 }
 
-function write_late(path: string): Result[void, IoError] {
+function write_late(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   let h = keep(w);
   w.close()?;

@@ -236,7 +236,7 @@ function __chacha_nonce(iv: [u8], seq: u64): u8[] {
   return out;
 }
 
-function __ready(p: record.Protection): Result[void, record.RecordError] {
+function __ready(p: record.Protection): Result[(), record.RecordError] {
   if (p.key.len() != p.suite.aead().key_len() || p.iv.len() != __iv_len(p.suite)) {
     return Err(record.BadKeys(p.key.len(), p.iv.len()));
   }

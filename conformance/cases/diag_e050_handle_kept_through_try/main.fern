@@ -5,7 +5,7 @@ function wrap(w: Writer): Result[Writer, IoError] {
   return Ok(w);
 }
 
-function keep(path: string): Result[void, IoError] {
+function keep(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   let a = wrap(w)?;
   w.close()?;

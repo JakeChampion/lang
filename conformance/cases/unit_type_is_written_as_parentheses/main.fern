@@ -1,4 +1,4 @@
-// `()` is the unit type, the same type as `void`.
+// `()` is the unit type, the same type as `()`.
 function done(ok: bool): Result[(), string] {
     if (ok) {
         return Ok(());
@@ -10,7 +10,7 @@ function nothing(): () {
     return;
 }
 
-function run(f: () => (), g: (i32) => void): void {
+function run(f: () => (), g: (i32) => ()): () {
     f();
     g(1);
 }
@@ -23,7 +23,7 @@ function main(): i32 {
             Err(e) => print(e),
         }
     }
-    let v: void = nothing();
+    let v: () = nothing();
     run(nothing, (n: i32): () => { print(n.to_string()); });
     return 0;
 }

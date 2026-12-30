@@ -13,12 +13,12 @@ import "./lexer";
 import "./util";
 import "./drivers/rundriver";
 
-function emit_signature(sh:lspassist.Signature):void {
+function emit_signature(sh:lspassist.Signature):() {
  let text=sh.label+"|"+util.i32_to_string(sh.active);
  for i in 0..sh.starts.len(){text=text+"|"+util.i32_to_string(sh.starts[i])+":"+util.i32_to_string(sh.ends[i]);}
  print(text);
 }
-function emit_parts(parts:lspquery.Parts):void {
+function emit_parts(parts:lspquery.Parts):() {
  let text="FOUND|"+parts.ret;
  for label in parts.params{text=text+"|"+label;}
  print(text);

@@ -91,7 +91,7 @@ function phone(dirs: page.Dirs, sys: page.System, memory: i64): sim.Sim[page.Pag
 }
 
 // Waits while the file `hold` has text, until the page asks for a stop.
-function wait_at(hold: string, out: worker.Outbox): void {
+function wait_at(hold: string, out: worker.Outbox): () {
   while (read_file_bytes(hold).unwrap_or([]).len() > 0 && !out.cancelled()) {
     clock.sleep_millis(1i64);
   }
@@ -291,7 +291,7 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
       let asked = write_file(shared + "/.asked", read_file(shared + "/.asked").unwrap_or("") + address + "\n");
       return 7i64;
     },
-    remove: (id: i64): void => {
+    remove: (id: i64): () => {
       for f in library.fixture().files {
         let gone = remove_file(shared + "/" + f.name);
       }
@@ -410,7 +410,7 @@ function test_the_model_of_an_earlier_build(): test.TestOutcome {
 
 // A directory with sparse files of the sizes of the model `m`, and with
 // the record of an install. The model does not load.
-function pretend(root: string, m: library.Model): void {
+function pretend(root: string, m: library.Model): () {
   let dir = library.home(root, m.name);
   let made = create_dir_all(dir);
   let lines: string[] = [];
@@ -484,7 +484,7 @@ function test_files(): test.TestOutcome {
         opened.set(opened.get() + id);
         return open_text(texts[id.parse[i32]().unwrap_or(1) - 1].2);
       },
-      drop: (address: string): void => dropped.set(dropped.get() + address),
+      drop: (address: string): () => dropped.set(dropped.get() + address),
     },
     run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)),
   };
@@ -1306,8 +1306,8 @@ function test_day(): test.TestOutcome {
   let sys = page.System {
     ...base,
     events: (from: i64, to: i64): agenda.Reply => agenda.Have([]),
-    plan: (d: daily.Daily): void => plans.set(plans.get() + d.on.to_string() + " " + daily.time_of(d) + ";"),
-    brief: (text: string): void => briefs.set(briefs.get() + "[" + text + "]"),
+    plan: (d: daily.Daily): () => plans.set(plans.get() + d.on.to_string() + " " + daily.time_of(d) + ";"),
+    brief: (text: string): () => briefs.set(briefs.get() + "[" + text + "]"),
     run: (u: tools.Use): own worker.Worker[tools.Outcome] => {
       given.set(u.name + " " + u.text);
       return base.run(u);
@@ -1555,7 +1555,7 @@ function test_a_selected_text(): test.TestOutcome {
 }
 
 // Saves the picture of the page in the directory ASK_UI_PNG.
-function save_page(s: sim.Sim[page.Page, page.Msg], name: string): void {
+function save_page(s: sim.Sim[page.Page, page.Msg], name: string): () {
   if let Some(dir) = env("ASK_UI_PNG") {
     let fr = sim.picture(s);
     let saved = testkit.save_png(fr, dir + "/" + name);
@@ -1653,7 +1653,7 @@ function stopped_notes(late: bool): string {
 // `sys` with a `working` that writes each call to `calls` as a digit: 1
 // for the start of the work and 2 for its end.
 function recorded(sys: page.System, calls: Cell[i32]): page.System {
-  return page.System { ...sys, working: (on: bool): void => calls.set(calls.get() * 10 + (if (on) { 1 } else { 2 })) };
+  return page.System { ...sys, working: (on: bool): () => calls.set(calls.get() * 10 + (if (on) { 1 } else { 2 })) };
 }
 
 // True when the digits of `calls` are pairs of a start and an end.
@@ -1884,7 +1884,7 @@ function test_speech_model(): test.TestOutcome {
       return 7i64;
     },
     state: (id: i64): (i32, i64) => (page.FETCH_DONE, 10i64),
-    remove: (id: i64): void => {},
+    remove: (id: i64): () => {},
   };
   let speech = sound(400, 0.0).concat(sound(2000, 9000.0));
   let at = cell_new(0);
@@ -1896,7 +1896,7 @@ function test_speech_model(): test.TestOutcome {
       at.set(from + 1600);
       return Some(if (from >= speech.len()) { sound(100, 0.0) } else { speech.slice(from, (from + 1600).min(speech.len())) });
     },
-    close: (): void => closes.set(closes.get() + 1),
+    close: (): () => closes.set(closes.get() + 1),
   };
   let files = install.Manifest { model: "tiny/speech", revision: "1", licence: "", files: [speech_file(engine.TOKENIZER, SPEECH_WORDS.bytes()), speech_file(engine.BLOCKS, tiny)] };
   let sys = page.System { ...page.system(f), ears: ears.System { fetch: f, files: files, mic: mic } };

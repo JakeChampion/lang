@@ -18,49 +18,49 @@ pub function on_create_engine(env: jni.Env, thiz: usize): usize {
 }
 
 @jni("dev.fern.papertest.Paper", "void onDestroy()")
-pub function on_service_destroy(env: jni.Env, thiz: usize): void {
+pub function on_service_destroy(env: jni.Env, thiz: usize): () {
   log.info("papertest: service destroyed");
   wallpaper.service_destroyed(env, thiz);
 }
 
 @jni("dev.fern.papertest.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine implements android.os.Handler$Callback", "void onCreate(android.view.SurfaceHolder)")
-pub function on_create(env: jni.Env, thiz: usize, holder: usize): void {
+pub function on_create(env: jni.Env, thiz: usize, holder: usize): () {
   wallpaper.created(env, thiz, holder);
   wallpaper.touchable(env, thiz, true);
 }
 
 @jni("dev.fern.papertest.Engine", "void onTouchEvent(android.view.MotionEvent)")
-pub function on_touch_event(env: jni.Env, thiz: usize, motion: usize): void {
+pub function on_touch_event(env: jni.Env, thiz: usize, motion: usize): () {
   wallpaper.touched(env, thiz, motion);
 }
 
 @jni("dev.fern.papertest.Engine", "void onSurfaceCreated(android.view.SurfaceHolder)")
-pub function on_surface_created(env: jni.Env, thiz: usize, holder: usize): void {
+pub function on_surface_created(env: jni.Env, thiz: usize, holder: usize): () {
   wallpaper.surface_created(env, thiz, holder);
 }
 
 @jni("dev.fern.papertest.Engine", "void onSurfaceChanged(android.view.SurfaceHolder, int, int, int)")
-pub function on_surface_changed(env: jni.Env, thiz: usize, holder: usize, format: i32, width: i32, height: i32): void {
+pub function on_surface_changed(env: jni.Env, thiz: usize, holder: usize, format: i32, width: i32, height: i32): () {
   wallpaper.surface_changed(env, thiz, holder, format, width, height);
 }
 
 @jni("dev.fern.papertest.Engine", "void onSurfaceDestroyed(android.view.SurfaceHolder)")
-pub function on_surface_destroyed(env: jni.Env, thiz: usize, holder: usize): void {
+pub function on_surface_destroyed(env: jni.Env, thiz: usize, holder: usize): () {
   wallpaper.surface_destroyed(env, thiz, holder);
 }
 
 @jni("dev.fern.papertest.Engine", "void onVisibilityChanged(boolean)")
-pub function on_visibility_changed(env: jni.Env, thiz: usize, visible: u8): void {
+pub function on_visibility_changed(env: jni.Env, thiz: usize, visible: u8): () {
   wallpaper.visibility(env, thiz, visible);
 }
 
 @jni("dev.fern.papertest.Engine", "void onOffsetsChanged(float, float, float, float, int, int)")
-pub function on_offsets_changed(env: jni.Env, thiz: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32): void {
+pub function on_offsets_changed(env: jni.Env, thiz: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32): () {
   wallpaper.offsets(env, thiz, wallpaper.Offsets { x: x, y: y, x_step: x_step, y_step: y_step, x_pixels: x_pixels, y_pixels: y_pixels });
 }
 
 @jni("dev.fern.papertest.Engine", "void onDestroy()")
-pub function on_engine_destroy(env: jni.Env, thiz: usize): void {
+pub function on_engine_destroy(env: jni.Env, thiz: usize): () {
   wallpaper.engine_destroyed(env, thiz);
 }
 
@@ -74,7 +74,7 @@ pub function on_message(env: jni.Env, thiz: usize, msg: usize): u8 {
   return wallpaper.message(env, thiz, msg);
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 

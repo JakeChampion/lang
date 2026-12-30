@@ -12,7 +12,7 @@ import "./engine";
 import "./patch";
 import "./synth";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -49,7 +49,7 @@ function opened(block: usize): audio.Driven {
 }
 
 // Starts the stream or stops it.
-function play(stream: audio.Driven, on: bool): void {
+function play(stream: audio.Driven, on: bool): () {
   if (on) {
     log.info("synth: play " + stream.start().to_string());
   } else {
@@ -98,7 +98,7 @@ function app_main(ctx: usize): usize {
   let d = synth.Device {
     send: (e: i64): bool => engine.send(block, e),
     rate: (): f64 => rate_of(stream.get()) as f64,
-    play: (on: bool): void => play(stream.get(), on),
+    play: (on: bool): () => play(stream.get(), on),
     renewed: (): bool => renewed(stream, gaps, sounding, block),
   };
   let last = app.run(ctx, synth.start(), synth.program(d));

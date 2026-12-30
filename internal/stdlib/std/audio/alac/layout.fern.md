@@ -55,7 +55,7 @@ pub function read(input: [u8], info: config.Info): Result[u32, pcm.AudioError] {
   return Ok(mask);
 }
 
-function check_storage(samples: [i32], format: pcm.Format, mask: u32, frames: i32): Result[void, pcm.AudioError] {
+function check_storage(samples: [i32], format: pcm.Format, mask: u32, frames: i32): Result[(), pcm.AudioError] {
   if (!pcm.valid(format) || frames < 0 || frames > samples.len() / format.channels) {
     return Err(pcm.Header);
   }

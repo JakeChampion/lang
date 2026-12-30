@@ -84,13 +84,13 @@ pub function wall_color(): i32 {
 }
 
 // A block of `side` pixels with its top left corner at (x, y).
-function block(f: draw.Frame, x: i32, y: i32, side: i32, color: i32): void {
+function block(f: draw.Frame, x: i32, y: i32, side: i32, color: i32): () {
   let gap = arcade.at_least(side / 12, 1);
   f.round_rect(x + gap, y + gap, side - 2 * gap, side - 2 * gap, (side - 2 * gap) / 5, color);
 }
 
 // The outline of a block.
-function shadow(f: draw.Frame, x: i32, y: i32, side: i32): void {
+function shadow(f: draw.Frame, x: i32, y: i32, side: i32): () {
   let t = arcade.at_least(side / 12, 1);
   block(f, x, y, side, look.outline());
   let gap = arcade.at_least(side / 12, 1) + t;
@@ -98,7 +98,7 @@ function shadow(f: draw.Frame, x: i32, y: i32, side: i32): void {
 }
 
 // The piece `p` with blocks of `side` pixels: its box starts at (x, y).
-function piece(f: draw.Frame, p: blocks.Piece, x: i32, y: i32, side: i32, color: i32): void {
+function piece(f: draw.Frame, p: blocks.Piece, x: i32, y: i32, side: i32, color: i32): () {
   let cells = blocks.blocks_of(p.kind, p.rot);
   for n in 0..cells.len() {
     let c = color;
@@ -109,7 +109,7 @@ function piece(f: draw.Frame, p: blocks.Piece, x: i32, y: i32, side: i32, color:
   }
 }
 
-function well(f: draw.Frame, l: Layout, g: blocks.Game): void {
+function well(f: draw.Frame, l: Layout, g: blocks.Game): () {
   let t = arcade.at_least(l.cell / 10, 1);
   let gw = l.cell * blocks.COLS;
   let gh = l.cell * blocks.rows_of(g);
@@ -145,7 +145,7 @@ function well(f: draw.Frame, l: Layout, g: blocks.Game): void {
 
 // The bar: the score, the next piece and the best score. The line below
 // it has the level and the count of the rows.
-function bar(f: draw.Frame, l: Layout, v: View): void {
+function bar(f: draw.Frame, l: Layout, v: View): () {
   let w = f.width;
   let h = f.height;
   let m = arcade.dp(w, h, 16);
@@ -174,7 +174,7 @@ pub const NAME: string = "BLOCKS";
 
 // Draws rows of a small well: each string is a row, and `#` is a block,
 // `*` a bomb and `o` a block of the piece that falls.
-function picture(f: draw.Frame, rows: [string], x: i32, y: i32, side: i32): void {
+function picture(f: draw.Frame, rows: [string], x: i32, y: i32, side: i32): () {
   for r in 0..rows.len() {
     let bytes = rows[r].as_bytes();
     for c in 0..bytes.len() {
@@ -190,7 +190,7 @@ function picture(f: draw.Frame, rows: [string], x: i32, y: i32, side: i32): void
 }
 
 // The title: the name, some blocks, and the table of scores.
-function title(f: draw.Frame, v: View): void {
+function title(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   let y = arcade.heading(f, v.top, NAME);
@@ -207,7 +207,7 @@ function title(f: draw.Frame, v: View): void {
 }
 
 // Draws the view `v` on the whole frame.
-pub function render(f: draw.Frame, v: View): void {
+pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
   if (v.page == arcade.TITLE) {
     title(f, v);
@@ -231,7 +231,7 @@ pub function render(f: draw.Frame, v: View): void {
 
 // The launcher icon on a square frame: blocks, a bomb and a piece that
 // falls on a black disc, with transparent corners.
-pub function icon(f: draw.Frame): void {
+pub function icon(f: draw.Frame): () {
   let n = f.width;
   f.store(0, 0, n, n, 0);
   f.disc(n / 2, n / 2, n / 2, look.bg());

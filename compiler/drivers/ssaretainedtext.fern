@@ -11,7 +11,7 @@ import "./ssaconstructormachines" as machines;
 import "./ssaallocatorisas" as allocators;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("retained final-text controls failed: " + group);
     exit(180);
@@ -33,13 +33,13 @@ function emit(): ssaprepare.Output {
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true);
 }
 
-function check(output: ssaprepare.Output, ok: bool, group: string): void {
+function check(output: ssaprepare.Output, ok: bool, group: string): () {
   let result = binding.resolve(output, "parent");
   require(result.error == "" == ok, group + ": " + result.error);
   require(if (ok) { result.rows.len() == 1 && result.lines.len() > 3 } else { result.rows.len() == 0 && result.lines.len() == 0 }, "result extent: " + group);
 }
 
-function boundaries(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
+function boundaries(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
   for from in [".cfi_startproc", ".cfi_endproc", "__fn_parent:", "__fn_parent.r:"] {
     check(ssaprepare.Output { ...output, text: change(output.text, from, "") }, false, "missing boundary: " + from);
   }
@@ -51,7 +51,7 @@ function boundaries(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
   check(ssaprepare.Output { ...output, bodies: [ssaprepare.Emitted { ...row, assembly: "" }] }, false, "missing capture");
 }
 
-function namespace(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
+function namespace(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
   for suffix in [".set alias, __fn_parent\n", "alias = __fn_parent\n", ".intel_syntax noprefix\n", ".include \"other.s\"\n", ".text\n__fn_parent:\nret\n", ".data\n__fn_parent: .quad 0\n", ".data\n.Lssa_parent_0: .quad 0\n", ".data\nunrelated: .quad 0\nunrelated: .quad 0\n"] {
     check(ssaprepare.Output { ...output, text: output.text + suffix }, false, "complete namespace: " + suffix);
   }
@@ -63,7 +63,7 @@ function namespace(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
   }
 }
 
-function correspondence(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
+function correspondence(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
   let from = "call " + asmcore.sized_rec_box(2);
   let to = "unknown_instruction";
   check(ssaprepare.Output { ...output, text: change(output.text, from, to) }, false, "changed final instructions");
@@ -77,7 +77,7 @@ function correspondence(output: ssaprepare.Output, row: ssaprepare.Emitted): voi
   require(selected.error == "" && selected.register_entry > 1, "both entries selected");
 }
 
-pub function run(): void {
+pub function run(): () {
   let output = emit();
   check(output, true, "actual constructor with static shape pool");
   constructors.run(output);

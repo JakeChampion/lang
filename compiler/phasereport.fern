@@ -55,7 +55,7 @@ pub function with_sources(c: Clock, srcs: string[]): Clock {
 
 // Prints the row of the last phase, the row of the whole compile, and the
 // rates of the whole compile.
-pub function finish(c: Clock, phase: string): void {
+pub function finish(c: Clock, phase: string): () {
   if (!c.on) {
     return;
   }

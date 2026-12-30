@@ -72,7 +72,7 @@ function same(a: [u8], b: [u8]): bool {
   return true;
 }
 
-function finish(own e: Ends, own listener: Socket): void {
+function finish(own e: Ends, own listener: Socket): () {
   e.client.close();
   e.host.close();
   let closed = net.close(listener);

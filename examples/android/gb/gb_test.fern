@@ -274,7 +274,7 @@ function coloured(): gb.Machine {
 
 // Writes the colours `colors` from the colour `first` of the palettes
 // behind the register at `a`.
-function palette(m: gb.Machine, a: i32, first: i32, colors: [i32]): void {
+function palette(m: gb.Machine, a: i32, first: i32, colors: [i32]): () {
   bus.write(m.g, a, 0x80 | first * 2);
   for c in colors {
     bus.write(m.g, a + 1, c);
@@ -415,7 +415,7 @@ function shade_at(m: gb.Machine, x: i32, y: i32): string {
 }
 
 // The tile `tile` gets the row `low` and `high` in each of its rows.
-function tile(m: gb.Machine, n: i32, low: i32, high: i32): void {
+function tile(m: gb.Machine, n: i32, low: i32, high: i32): () {
   for row in 0..8 {
     bus.write(m.g, 0x8000 + n * 16 + row * 2, low);
     bus.write(m.g, 0x8000 + n * 16 + row * 2 + 1, high);
@@ -449,7 +449,7 @@ function test_background(): test.TestOutcome {
 
 // Runs `m` until the display is `dots` cycles after the start of the
 // line `ly`, or a small time after that.
-function at_dot(m: gb.Machine, ly: i32, dots: i32): void {
+function at_dot(m: gb.Machine, ly: i32, dots: i32): () {
   for k in 0..40000 {
     if (bus.read(m.g, 0xFF44) == ly && mem.get(m.g, mem.DOT) >= dots) {
       return;

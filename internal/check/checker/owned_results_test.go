@@ -2,7 +2,7 @@ package checker
 
 import "testing"
 
-const ownedResultPrelude = `struct Box { values: u8[] } function (own box: Box) close(): void {}`
+const ownedResultPrelude = `struct Box { values: u8[] } function (own box: Box) close(): () {}`
 
 func TestCheckedOwnedResultRefusesStrengthening(t *testing.T) {
 	err := checkSource(t, ownedResultPrelude+`function pass(own x: Box): Box { return x; }

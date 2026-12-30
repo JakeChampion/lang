@@ -214,7 +214,7 @@ func TestBareVariantResolvesWithinTheReferringModule(t *testing.T) {
 func TestTwoStdlibModulesDoNotAmbiguateEachOther(t *testing.T) {
 	err, _ := checkFiles(t, map[string]string{
 		"main.fern": "import \"std/pmap\";\nimport \"std/pvec\";\n" +
-			"function main(): void { }\n",
+			"function main(): () { }\n",
 	}, "main.fern")
 	if err != nil {
 		t.Fatalf("std/pmap and std/pvec do not import each other, so neither "+

@@ -1237,7 +1237,7 @@ function take_heap(c: Cell[Heap]): Heap {
   return q;
 }
 
-function put_heap(c: Cell[Heap], h: string, generation: i64, date: i64): void {
+function put_heap(c: Cell[Heap], h: string, generation: i64, date: i64): () {
   c.set(heap_put(take_heap(c), h, generation, date));
 }
 
@@ -1247,7 +1247,7 @@ function get_heap(c: Cell[Heap]): string {
   return h;
 }
 
-function set_degree(t: Topo, h: string, d: i32): void {
+function set_degree(t: Topo, h: string, d: i32): () {
   let m = t.degree.get();
   t.degree.set(Map { });
   t.degree.set(m.insert(h, d));

@@ -56,7 +56,7 @@ function played(st: Stream): i64 {
 }
 
 // Starts or stops the count of the frames that the page plays.
-function turned(st: Stream, on: bool): void {
+function turned(st: Stream, on: bool): () {
   st.played.set(played(st));
   st.since.set(clock.monotonic_nanos());
   st.playing.set(on);
@@ -101,30 +101,30 @@ function device(): player.Device {
   let f = Files { paths: cell_new(no_paths), bytes: cell_new(no_bytes) };
   let st = Stream { rate: cell_new(44100), written: cell_new(0i64), played: cell_new(0i64), since: cell_new(0i64), playing: cell_new(false), heard: cell_new(no_samples) };
   return player.Device {
-    grant: (): void => {},
+    grant: (): () => {},
     roots: ["music"],
     names: (at: string): string[] => [],
     is_dir: (path: string): bool => false,
     demo: (): string[] => demo(f),
     now: (): i64 => clock.monotonic_nanos(),
     dirs: (at: string): string[] => [],
-    keep: (folder: string): void => {},
+    keep: (folder: string): () => {},
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => decoded(bytes),
-    save: (text: string): void => {},
-    keep_lists: (text: string): void => {},
-    keep_prefs: (text: string): void => {},
-    keep_place: (text: string): void => {},
+    save: (text: string): () => {},
+    keep_lists: (text: string): () => {},
+    keep_prefs: (text: string): () => {},
+    keep_place: (text: string): () => {},
     write_bytes: (path: string, bytes: u8[]): bool => false,
     ask_write: (path: string): bool => false,
-    to_back: (): void => {},
+    to_back: (): () => {},
     asked: (): tune.Msg[] => [],
     write_text: (path: string, text: string): bool => false,
     kept: (name: string): u8[] => [],
-    put: (name: string, bytes: u8[]): void => {},
-    show: (now: tune.Now): void => {},
-    quit: (title: string): void => {},
+    put: (name: string, bytes: u8[]): () => {},
+    show: (now: tune.Now): () => {},
+    quit: (title: string): () => {},
     wake: (): tune.Awake => tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: 1 as usize } },
-    sleep: (a: tune.Awake): void => {},
+    sleep: (a: tune.Awake): () => {},
     size: (path: string): i64 => file(f, path).len() as i64,
     part: (path: string, at: i64, n: i32): u8[] => library.parts_of(file(f, path))(at, n),
     read: (path: string): u8[] => file(f, path),
@@ -137,21 +137,21 @@ function device(): player.Device {
       return tune.Sound { ptr: 1 as usize, rate: rate, channels: channels, ring: 0 as usize };
     },
     rerouted: (s: tune.Sound): tune.Sound => s,
-    start: (s: tune.Sound): void => {
+    start: (s: tune.Sound): () => {
       turned(st, true);
       eprint("sound start");
     },
-    pause: (s: tune.Sound): void => {
+    pause: (s: tune.Sound): () => {
       turned(st, false);
       eprint("sound pause");
     },
-    flush: (s: tune.Sound): void => {
+    flush: (s: tune.Sound): () => {
       st.written.set(0i64);
       st.played.set(0i64);
       st.since.set(clock.monotonic_nanos());
       eprint("sound flush");
     },
-    close: (s: tune.Sound): void => {
+    close: (s: tune.Sound): () => {
       st.playing.set(false);
       eprint("sound close");
     },

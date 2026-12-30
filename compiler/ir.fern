@@ -5849,7 +5849,7 @@ pub function reduce_strength_ex(ops: Op[]): StrengthResult {
   return StrengthResult { ops: ops, changed: false };
 }
 
-function tv_dump(pass: string, before: Op[], after: Op[]): void {
+function tv_dump(pass: string, before: Op[], after: Op[]): () {
   match (util.debug_env("FERN_DEBUG_TV_DUMP", "FERN_TV_DUMP")) {
     Some(want) => {
       if (want == pass) {

@@ -16,22 +16,22 @@ func TestAndroidTile(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/tile";
 import "std/jni";
-pub function on_added(e: usize, service: usize): void {
+pub function on_added(e: usize, service: usize): () {
   tile.added(jni.Env { ptr: e }, service, 0 as usize);
 }
-pub function on_removed(e: usize, service: usize): void {
+pub function on_removed(e: usize, service: usize): () {
   tile.removed(jni.Env { ptr: e }, service, 0 as usize);
 }
-pub function on_listening(e: usize, service: usize): void {
+pub function on_listening(e: usize, service: usize): () {
   tile.listening(jni.Env { ptr: e }, service, 0 as usize);
 }
-pub function on_stopped(e: usize): void {
+pub function on_stopped(e: usize): () {
   tile.stopped(jni.Env { ptr: e });
 }
-pub function on_click(e: usize): void {
+pub function on_click(e: usize): () {
   tile.clicked(jni.Env { ptr: e });
 }
-pub function on_destroy(e: usize, service: usize): void {
+pub function on_destroy(e: usize, service: usize): () {
   tile.destroyed(jni.Env { ptr: e }, service);
 }
 pub function on_open(e: usize, service: usize): i32 {
@@ -45,7 +45,7 @@ pub function show_plain(ctx: usize, held: usize): i32 {
   let look = tile.Look { state: tile.toggled(tile.Active), label: "", subtitle: "" };
   return if (tile.show(ctx, tile.Tile { held: jni.Global { ref: held } }, look)) { 1 } else { 0 };
 }
-pub function drop(ctx: usize, held: usize): void {
+pub function drop(ctx: usize, held: usize): () {
   tile.release(ctx, tile.Tile { held: jni.Global { ref: held } });
 }
 `

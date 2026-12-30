@@ -3,7 +3,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     print("capacity instruction program controls failed");
     exit(167);
@@ -16,14 +16,14 @@ function sample(line: string): isa.Op {
   return p.ops[0];
 }
 
-function move_pair(width: i32, suffix: string, regs: string[], i: i32, j: i32): void {
+function move_pair(width: i32, suffix: string, regs: string[], i: i32, j: i32): () {
   let op = sample("mov" + suffix + " " + regs[i] + ", " + regs[j]);
   require(op.kind == 2 && op.width == width && op.source == i && op.destination == j);
   let imm = sample("mov" + suffix + " $-1, " + regs[i]);
   require(imm.kind == 5 && imm.width == width && imm.destination == i && imm.immediate == -1);
 }
 
-function arithmetic_pairs(width: i32, suffix: string, regs: string[], i: i32, j: i32): void {
+function arithmetic_pairs(width: i32, suffix: string, regs: string[], i: i32, j: i32): () {
   let kind = 9;
   for mnemonic in ["sub", "add", "and", "bsr"] {
     let a = sample(mnemonic + suffix + " " + regs[i] + ", " + regs[j]);
@@ -32,14 +32,14 @@ function arithmetic_pairs(width: i32, suffix: string, regs: string[], i: i32, j:
   }
 }
 
-function shifts(width: i32, suffix: string, reg: string, i: i32): void {
+function shifts(width: i32, suffix: string, reg: string, i: i32): () {
   for mnemonic in ["shl", "shr"] {
     let shift = sample(mnemonic + suffix + " %cl, " + reg);
     require(shift.kind == (if (mnemonic == "shl") { 13 } else { 14 }) && shift.width == width && shift.source == 1 && shift.destination == i);
   }
 }
 
-function unary_moves(width: i32, suffix: string, reg: string, i: i32): void {
+function unary_moves(width: i32, suffix: string, reg: string, i: i32): () {
   let neg = sample("neg" + suffix + " " + reg);
   require(neg.kind == 12 && neg.width == width && neg.source == i && neg.destination == i);
   shifts(width, suffix, reg, i);
@@ -51,7 +51,7 @@ function unary_moves(width: i32, suffix: string, reg: string, i: i32): void {
   }
 }
 
-function moves(): void {
+function moves(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
     let suffix = if (width == 32) { "l" } else { "q" };
@@ -64,7 +64,7 @@ function moves(): void {
   }
 }
 
-function memory(): void {
+function memory(): () {
   let load = sample("movq\t32(%rsp),\t%rax");
   require(load.kind == 3 && load.width == 64 && load.base == 4 && load.offset == 32 && load.destination == 0);
   let store = sample("movl %r14d, -24(%r15)");
@@ -72,7 +72,7 @@ function memory(): void {
   require(sample("movq (%rsp), %rax").offset == 0);
 }
 
-function indexed_address(): void {
+function indexed_address(): () {
   for scale in [1, 2, 4, 8] {
     let op = sample("leaq -1(%rax,%rdx," + scale.to_string() + "), %r15");
     require(op.kind == 15 && op.width == 64 && op.base == 0 && op.index == 2 && op.scale == scale && op.offset == -1 && op.destination == 15);
@@ -82,7 +82,7 @@ function indexed_address(): void {
   require(sample("leaq 8(%rsp), %rax").index == -1);
 }
 
-function immediates(): void {
+function immediates(): () {
   for n in [-2147483648, -1, 0, 1, 256, 65535, 65536, 2147483647] {
     for suffix in ["q", "l"] {
       let reg = if (suffix == "q") { "%rcx" } else { "%ecx" };
@@ -92,20 +92,20 @@ function immediates(): void {
   }
 }
 
-function immediate_pair(suffix: string, reg: string, w: i32, n: i32): void {
+function immediate_pair(suffix: string, reg: string, w: i32, n: i32): () {
   let cmp = sample("cmp" + suffix + " $" + n.to_string() + ", " + reg);
   require(cmp.kind == 16 && cmp.width == w && cmp.source == 1 && cmp.immediate == n);
   let sub = sample("sub" + suffix + " $" + n.to_string() + ", " + reg);
   require(sub.kind == 9 && sub.width == w && sub.source == -1 && sub.destination == 1 && sub.immediate == n);
 }
 
-function unsupported(): void {
+function unsupported(): () {
   for line in ["pushl %eax", "pushq $1", "popl %eax", "popq (%rsp)", "negq %eax", "bsrq %eax, %rcx", "bsrq (%rax), %rcx", "shlq %dl, %rax", "shlq $1, %rax", "shlq %rcx, %rax", "shlq %cl, %eax", "sarq %cl, %rax", "movl %rax, %ecx", "movq %eax, %rcx", "movq $2147483648, %rax", "movq $-2147483649, %rax", "movq $01, %rax", "movq $1junk, %rax", "cmpl $1, %rcx", "cmpq %rax, %rcx", "addq $1, (%rax)", "lock addq $1, %rax", "leal (%rax), %eax", "leaq -1(%rax,%rsp), %rax", "leaq (%rax,%rdx,3), %rax", "leaq (,%rax,8), %rax", "leaq (%eax,%rdx), %rax", "leaq (%rax,,8), %rax", "leaq ((%rax)), %rax", "leaq (%rax)), %rax", "leaq (%rax, %rdx, 4, 8), %rax", "movq 8(%rsp,%rcx,8), %rax", "movq %rax, 8(%rsp,%rcx,8)", "movq (%rsp), (%rax)", "movq (%rsp), %rax, %rcx", "movq -2147483649(%rsp), %rax", "leaq $1, %rax", "ret $8", "retq", "call __fern_capw", "unknown_instruction"] {
     require(sample(line).kind == 0);
   }
 }
 
-function branches(): void {
+function branches(): () {
   let prefix = ".text\n__fern_capw:\n";
   for condition in ["jmp", "je", "jz", "jne", "jnz", "js", "jns", "jb", "jc", "jnae", "jae", "jnb", "jnc", "jbe", "jna", "ja", "jnbe", "jl", "jnge", "jge", "jnl", "jg", "jnle", "jle", "jng", "jo", "jno"] {
     let p = isa.program(prefix + condition + " .Lreturn\n.Lreturn:\nret\n");
@@ -120,7 +120,7 @@ function branches(): void {
   require(isa.program(".set alias, __fern_capw\n" + prefix + "ret\n").error != "");
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   let body = text.dependency(output, "__fern_capw");
   let p = isa.program(output);
   require(p.error == "" && body.error == "" && p.ops.len() == body.lines.len());

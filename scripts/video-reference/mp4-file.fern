@@ -7,7 +7,7 @@ import "std/audio/file";
 import "std/audio/source";
 import "std/hex";
 
-function packet(reader: Reader, p: mp4.Packet, config: mp4.Description): Result[void, string] {
+function packet(reader: Reader, p: mp4.Packet, config: mp4.Description): Result[(), string] {
   let window = match (file.create(p.offset, p.bytes, source.Limits { chunk_size: 31, max_buffer_bytes: 1048576 })) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   while (!window.ready) {
     window = match (window.step(reader)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
@@ -17,7 +17,7 @@ function packet(reader: Reader, p: mp4.Packet, config: mp4.Description): Result[
   return Ok(());
 }
 
-function emit(reader: Reader): Result[void, string] {
+function emit(reader: Reader): Result[(), string] {
   let index = match (mp4file.inspect(reader, mp4file.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   for track in index.tracks {
     let config = track.descriptions[0];

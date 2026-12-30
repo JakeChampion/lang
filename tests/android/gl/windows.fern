@@ -25,7 +25,7 @@ function mock_contexts(): i32;
 function mock_swaps(surface: usize): i32;
 
 @import("libEGL.so", "mock_lose")
-function mock_lose(): void;
+function mock_lose(): ();
 
 @import("libGLESv2.so", "mock_textures")
 function mock_textures(): i32;

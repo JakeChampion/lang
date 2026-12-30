@@ -576,7 +576,7 @@ Go test. A weekly workflow (`litmus.yml`) runs `scripts/litmus --check`.
 core runs. It implies `@norc`, so core 0 stays the only core that touches a
 refcount. The rules:
 
-- E105 refuses an entry that does not take one `usize` and return `void`, a
+- E105 refuses an entry that does not take one `usize` and return `()`, a
   second entry, and an entry on a target that is not `arm64-kernel`.
 - `__secondary_entry()` gives the address of `__fern_secondary_start`. It also
   stores the `TTBR0_EL1` of core 0, so the second core uses the same
@@ -625,9 +625,9 @@ provider implements, in addition to the descriptor set.
 **The decision (#14251).** A board module marks its provider with
 `@provide("log")`, and the program names its board with an import, as a TamaGo
 program does. No flag and no package-config entry is necessary. `log` and `exit`
-take providers now. The `log` signature is `(data: usize, len: i32): void`, so the
+take providers now. The `log` signature is `(data: usize, len: i32): ()`, so the
 call changes no reference count and does not allocate. The `exit` signature is
-`(code: i32): void`, which is TamaGo's `Exit`. A kernel image calls it from
+`(code: i32): ()`, which is TamaGo's `Exit`. A kernel image calls it from
 `exit` and with the result of `main`, so a VM stops when the program ends. A
 `FERN_LEAKCHECK` build prints its census through the `log` provider first.
 

@@ -2,7 +2,7 @@
 // and the literals beside it join to i64.
 struct B[T] { v: T }
 
-function main(): void {
+function main(): () {
   let s = [B { v: 4000000000 }, B { v: 1 }];
   print(s[1].v);
   print(s[0].v);

@@ -14,7 +14,7 @@ import (
 // libc's qsort calls the Fern comparator through the address that the
 // @callback declaration returns.
 const qsortCallbackSrc = `@import("libc.so.6", "qsort")
-function c_qsort(base: usize, n: usize, size: usize, cmp: usize): void;
+function c_qsort(base: usize, n: usize, size: usize, cmp: usize): ();
 
 @callback("descending")
 function descending_entry(): usize;
@@ -214,7 +214,7 @@ function mix(x: f64, k: i32, y: f64): f64 {
 @callback("note")
 function note_entry(): usize;
 
-function note(n: i32): void {
+function note(n: i32): () {
   print("note " + n.to_string());
 }
 
@@ -300,7 +300,7 @@ func TestCallbackExecutable(t *testing.T) {
 // the stack, which the Apple ABI puts in one 8-byte word.
 const callbackDarwinMain = `
 @import("/usr/lib/libSystem.B.dylib", "qsort")
-function c_qsort(base: usize, n: usize, size: usize, cmp: usize): void;
+function c_qsort(base: usize, n: usize, size: usize, cmp: usize): ();
 
 @callback("descending")
 function descending_entry(): usize;

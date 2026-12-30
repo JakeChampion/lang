@@ -1,4 +1,4 @@
-function __fern_mknod(path: string, mode: i32, major: i32, minor: i32): Result[void, IoError] {
+function __fern_mknod(path: string, mode: i32, major: i32, minor: i32): Result[(), IoError] {
   if (__count_byte(path, 0) > 0) {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }

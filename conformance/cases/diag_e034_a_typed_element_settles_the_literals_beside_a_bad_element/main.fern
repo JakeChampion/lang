@@ -2,7 +2,7 @@
 // those literals could take the destination, a bad element has the only
 // diagnostic. Without a typed element, the destination settles the literals.
 // An integer literal local first in a float destination keeps the type i32.
-function f(x: i32, xs: i32[], s: string, y: i64): void {
+function f(x: i32, xs: i32[], s: string, y: i64): () {
   let a: f64[][] = [[5], xs, s];
   let b: f64[][] = [[5], xs];
   let c: f64[] = [5, s];

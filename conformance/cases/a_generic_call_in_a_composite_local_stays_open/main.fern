@@ -10,7 +10,7 @@ function apply[T](f: () => T): T {
   return f();
 }
 
-function main(): void {
+function main(): () {
   let a = (id(250), 1);
   let pa: (u8, i32) = a;
   print(pa.0 + 10);

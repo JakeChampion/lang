@@ -89,7 +89,7 @@ function manager(e: jni.Env, obj: bindings.Context): Result[bindings.Notificatio
   return Ok(bindings.NotificationManager { ref: service.ref });
 }
 
-function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Result[void, jni.JavaError] {
+function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Result[(), jni.JavaError] {
   let service = manager(e, obj)?;
   let c = bindings.notification_channel_class(e)?;
   defer c.release(e);
@@ -100,7 +100,7 @@ function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Re
   return m.create_notification_channel(e, service, made);
 }
 
-pub function channel(ctx: usize, c: Channel): void {
+pub function channel(ctx: usize, c: Channel): () {
   if (android.sdk_version(ctx) < 26) {
     return;
   }
@@ -132,7 +132,7 @@ pub function allowed(ctx: usize): bool {
 }
 
 // Requests permission from Android 13 onwards. The answer comes with the next Resume.
-pub function ask(ctx: usize): void {
+pub function ask(ctx: usize): () {
   if (!permission(ctx)) {
     android.request_permissions(ctx, [PERMISSION]);
   }
@@ -163,7 +163,7 @@ function open_intent(e: jni.Env, obj: bindings.Context, action: string): Result[
   return pending.get_activity(e, obj, 0, launch, 201326592);
 }
 
-function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder: bindings.Notification_Builder, n: Note): Result[void, jni.JavaError] {
+function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder: bindings.Notification_Builder, n: Note): Result[(), jni.JavaError] {
   let icon = if (n.icon != 0) { n.icon } else { INFO_ICON };
   c.set_small_icon(e, builder, icon)?;
   let title = jni.checked_string(e, n.title)?;
@@ -218,14 +218,14 @@ pub function post(ctx: usize, n: Note): bool {
   return publish(ctx, e, n).unwrap_or(false);
 }
 
-function remove(e: jni.Env, obj: bindings.Context, id: i32): Result[void, jni.JavaError] {
+function remove(e: jni.Env, obj: bindings.Context, id: i32): Result[(), jni.JavaError] {
   let service = manager(e, obj)?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
   return m.cancel(e, service, id);
 }
 
-pub function cancel(ctx: usize, id: i32): void {
+pub function cancel(ctx: usize, id: i32): () {
   let e = android.env(ctx);
   if (jni.push_local_frame(e, 48)) {
     defer jni.pop_local_frame(e, 0 as usize);

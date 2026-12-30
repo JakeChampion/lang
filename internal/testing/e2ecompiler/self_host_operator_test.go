@@ -44,7 +44,7 @@ function group_name(g: ast.OperatorGroup): string {
         ast.CheckedGroup => "checked",
     };
 }
-function row(spelling: string): void {
+function row(spelling: string): () {
     let op = ast.operator_of(spelling);
     let out = "[" + ast.binary_text(op) + "] " + group_name(ast.group_of(op));
     if (ast.gives_integer(op)) { out = out + " integer"; }

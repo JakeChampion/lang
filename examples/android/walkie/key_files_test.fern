@@ -31,7 +31,7 @@ function new_store(): Result[bool, string] {
   return Ok(false);
 }
 
-function mark(): Result[void, string] {
+function mark(): Result[(), string] {
   return Ok(());
 }
 
@@ -64,7 +64,7 @@ function main(): i32 {
   r2 = r2.it("no-backup identity also migrates", () => same(identity_store.load(keys, old, new_store, seal, open)));
   r2 = r2.it("failed migration preserves the old list", () => test.assert_true(key_files.load(keys, old, new_store, unavailable, open, mark).is_err()));
   r2 = r2.it("legacy list stays available for retry", () => test.assert_file_contents(old + "/peers", SEED));
-  r2 = r2.it("commit precedes migration marker", () => test.assert_true(key_files.load(keys, old, new_store, seal, open, (): Result[void, string] => Err("marker unavailable")).is_err()));
+  r2 = r2.it("commit precedes migration marker", () => test.assert_true(key_files.load(keys, old, new_store, seal, open, (): Result[(), string] => Err("marker unavailable")).is_err()));
   r2 = r2.it("retry opens committed peers", () => same_peer(key_files.load(keys, old, new_store, unavailable, open, mark)));
   r2 = r2.it("old identity removed", () => test.assert_file_not_exists(old + "/identity"));
   r2 = r2.it("old peers removed", () => test.assert_file_not_exists(old + "/peers"));

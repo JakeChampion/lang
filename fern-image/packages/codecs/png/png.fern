@@ -427,7 +427,7 @@ function palette_error(error: palette.PaletteError): DecoderError {
   return match (error) { palette.Cancelled => DecoderCancelled, _ => DecoderCodec(PngError.Scanline) };
 }
 
-function validate_indexed(filtered: [u8], prepared: Prepared, cancelled: () => bool): Result[void, DecoderError] {
+function validate_indexed(filtered: [u8], prepared: Prepared, cancelled: () => bool): Result[(), DecoderError] {
   if let Some(table) = prepared.scanline.palette {
     match (indexed_validation.chunk(indexed_validation.initial(), filtered, prepared.layout.width, prepared.scanline.stride, table, cancelled)) {
       Ok(_) => {},

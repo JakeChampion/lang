@@ -82,7 +82,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<27 function (e: Exporter) accept[D: async.Driver](drv: D): Exporter>>
 
-<<28 pub function (e: Exporter) close[D: async.Driver](drv: D): void>>
+<<28 pub function (e: Exporter) close[D: async.Driver](drv: D): ()>>
 
 <<29 function __without[T](xs: T[], at: i32): T[]>>
 
@@ -133,11 +133,11 @@ pub function (c: Counter) with_labels(labels: string): Counter {
   return Counter { name: c.name, help: c.help, labels: labels, value: cell_new(0 as i64) };
 }
 
-pub function (c: Counter) inc(): void {
+pub function (c: Counter) inc(): () {
   c.value.set(c.value.get() + 1 as i64);
 }
 
-pub function (c: Counter) add(n: i64): void {
+pub function (c: Counter) add(n: i64): () {
   c.value.set(c.value.get() + n);
 }
 
@@ -153,15 +153,15 @@ pub function (g: Gauge) with_labels(labels: string): Gauge {
   return Gauge { name: g.name, help: g.help, labels: labels, value: cell_new(0 as i64) };
 }
 
-pub function (g: Gauge) set(v: i64): void {
+pub function (g: Gauge) set(v: i64): () {
   g.value.set(v);
 }
 
-pub function (g: Gauge) inc(): void {
+pub function (g: Gauge) inc(): () {
   g.value.set(g.value.get() + 1 as i64);
 }
 
-pub function (g: Gauge) dec(): void {
+pub function (g: Gauge) dec(): () {
   g.value.set(g.value.get() - 1 as i64);
 }
 
@@ -187,7 +187,7 @@ pub function duration_buckets(): f64[] {
   return [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0];
 }
 
-pub function (h: Histogram) observe(x: f64): void {
+pub function (h: Histogram) observe(x: f64): () {
   let i = 0;
   while (i < h.bounds.len() && x > h.bounds[i]) {
     i += 1;
@@ -760,7 +760,7 @@ function (e: Exporter) accept[D: async.Driver](drv: D): Exporter {
 }
 
 // The caller copies an Exporter, so a socket closes through a borrow, once, when the Exporter lets it go.
-function __shut(sock: Socket): void {
+function __shut(sock: Socket): () {
   unsafe {
     __tcp_close_unchecked(sock);
   }
@@ -792,11 +792,11 @@ function __path_of(head: string): Option[string] {
 }
 ```
 
-### `28 pub function (e: Exporter) close[D: async.Driver](drv: D): void`
+### `28 pub function (e: Exporter) close[D: async.Driver](drv: D): ()`
 
 ```fern
-<<28 pub function (e: Exporter) close[D: async.Driver](drv: D): void>>=
-pub function (e: Exporter) close[D: async.Driver](drv: D): void {
+<<28 pub function (e: Exporter) close[D: async.Driver](drv: D): ()>>=
+pub function (e: Exporter) close[D: async.Driver](drv: D): () {
   let i = 0;
   while (i < e.scrapes.len()) {
     drv.unwatch(e.scrapes[i].fd);

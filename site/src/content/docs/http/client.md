@@ -91,7 +91,7 @@ the response arrives. The program then reads the body a piece at a time:
 ```fern
 import "std/fetch";
 
-function main(): void {
+function main(): () {
     match (fetch.open(fetch.get("https://example.com/big.iso"))) {
         Ok(reply) => {
             print("status " + reply.status.to_string());

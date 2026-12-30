@@ -54,7 +54,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<13 function __step(r: Result[handshake.ClientStep, handshake.HandshakeError]): Result[handshake.ClientStep, tl...>>
 
-<<14 function __trusted(s: Session, v: handshake.Verification, now: time.Timestamp): Result[void, tls.TlsError]>>
+<<14 function __trusted(s: Session, v: handshake.Verification, now: time.Timestamp): Result[(), tls.TlsError]>>
 
 <<15 pub struct Connection>>
 
@@ -70,9 +70,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<21 function __kernel_next(c: Connection, read: ktls.Read): Result[Kerneled, tls.TlsError]>>
 
-<<22 pub function (c: Connection) close(): Result[void, tls.TlsError]>>
+<<22 pub function (c: Connection) close(): Result[(), tls.TlsError]>>
 
-<<23 function __send_fd(sock: Socket, data: [u8]): Result[void, tls.TlsError]>>
+<<23 function __send_fd(sock: Socket, data: [u8]): Result[(), tls.TlsError]>>
 ```
 
 ### `module introduction`
@@ -575,11 +575,11 @@ function __signature(s: Session, c: handshake.Client, sg: handshake.Signing): Re
 }
 ```
 
-### `14 function __trusted(s: Session, v: handshake.Verification, now: time.Timestamp): Result[void, tls.TlsError]`
+### `14 function __trusted(s: Session, v: handshake.Verification, now: time.Timestamp): Result[(), tls.TlsError]`
 
 ```fern
-<<14 function __trusted(s: Session, v: handshake.Verification, now: time.Timestamp): Result[void, tls.TlsError]>>=
-function __trusted(s: Session, v: handshake.Verification, now: time.Timestamp): Result[void, tls.TlsError] {
+<<14 function __trusted(s: Session, v: handshake.Verification, now: time.Timestamp): Result[(), tls.TlsError]>>=
+function __trusted(s: Session, v: handshake.Verification, now: time.Timestamp): Result[(), tls.TlsError] {
   match (__leaf(s, v, now)) {
     Ok(leaf) => {
       let ok = verify.signed(leaf, v.scheme, v.signed, v.signature);
@@ -609,7 +609,7 @@ function __checks(p: ocsp.Policy): bool {
 }
 
 // The check of the stapled OCSP response that the policy of the session asks for.
-function __not_revoked(s: Session, v: handshake.Verification, leaf: x509.Certificate, now: time.Timestamp): Result[void, tls.TlsError] {
+function __not_revoked(s: Session, v: handshake.Verification, leaf: x509.Certificate, now: time.Timestamp): Result[(), tls.TlsError] {
   if (!s.verify || !__checks(s.revocation)) {
     return Ok(());
   }
@@ -975,7 +975,7 @@ function __exchange_fd(sock: Socket, s: Session, input: [u8]): Result[Step, tls.
   }
 }
 
-function __send_out(sock: Socket, s: Session, out: [u8]): Result[void, tls.TlsError] {
+function __send_out(sock: Socket, s: Session, out: [u8]): Result[(), tls.TlsError] {
   if (!s.offloaded()) {
     return __send_fd(sock, out);
   }
@@ -987,11 +987,11 @@ function __send_out(sock: Socket, s: Session, out: [u8]): Result[void, tls.TlsEr
 }
 ```
 
-### `22 pub function (c: Connection) close(): Result[void, tls.TlsError]`
+### `22 pub function (c: Connection) close(): Result[(), tls.TlsError]`
 
 ```fern
-<<22 pub function (c: Connection) close(): Result[void, tls.TlsError]>>=
-pub function (c: Connection) close(): Result[void, tls.TlsError] {
+<<22 pub function (c: Connection) close(): Result[(), tls.TlsError]>>=
+pub function (c: Connection) close(): Result[(), tls.TlsError] {
   if (!c.open.get()) {
     return Ok(());
   }
@@ -1009,7 +1009,7 @@ pub function (c: Connection) close(): Result[void, tls.TlsError] {
 // written. It sends close_notify, reads until the peer ends the stream or
 // `wait` is over, and then closes the socket. A socket that closes with
 // unread input resets the stream, and the peer can lose the last bytes.
-pub function (c: Connection) finish(wait: time.Duration): Result[void, tls.TlsError] {
+pub function (c: Connection) finish(wait: time.Duration): Result[(), tls.TlsError] {
   if (!c.open.get()) {
     return Ok(());
   }
@@ -1037,17 +1037,17 @@ function __shut(c: Connection): i32 {
   }
 }
 
-function __close_notify(c: Connection): Result[void, tls.TlsError] {
+function __close_notify(c: Connection): Result[(), tls.TlsError] {
   let step = c.session.close()?;
   return __send_out(c.sock, c.session, step.output);
 }
 ```
 
-### `23 function __send_fd(sock: Socket, data: [u8]): Result[void, tls.TlsError]`
+### `23 function __send_fd(sock: Socket, data: [u8]): Result[(), tls.TlsError]`
 
 ```fern
-<<23 function __send_fd(sock: Socket, data: [u8]): Result[void, tls.TlsError]>>=
-function __send_fd(sock: Socket, data: [u8]): Result[void, tls.TlsError] {
+<<23 function __send_fd(sock: Socket, data: [u8]): Result[(), tls.TlsError]>>=
+function __send_fd(sock: Socket, data: [u8]): Result[(), tls.TlsError] {
   let at = 0;
   while (at < data.len()) {
     let n = tcp_send_bytes(sock, __bytes_owned(data[at:data.len()]));

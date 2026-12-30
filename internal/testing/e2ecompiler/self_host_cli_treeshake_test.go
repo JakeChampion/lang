@@ -113,7 +113,7 @@ func TestSelfHostTreeshakeKeepsDropFinalizerX86_64(t *testing.T) {
 import "std/i32";
 struct W { n: i32 }
 impl mem.Drop for W {
-    function (self: Self) drop(): void { print("drop " + self.n.to_string()); }
+    function (self: Self) drop(): () { print("drop " + self.n.to_string()); }
 }
 function main(): i32 {
     let a: W = W { n: 7 };

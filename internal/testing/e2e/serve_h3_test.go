@@ -293,7 +293,7 @@ function main(): i32 {
   let Ok(sock) = net.udp_socket(any) else {
     return 2;
   };
-  let nb: Result[void, net.NetError] = net.set_nonblocking(sock, true);
+  let nb: Result[(), net.NetError] = net.set_nonblocking(sock, true);
   let Ok(upload) = argv[3].parse[i32]() else {
     return 2;
   };

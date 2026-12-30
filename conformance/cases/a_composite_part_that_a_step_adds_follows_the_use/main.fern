@@ -18,7 +18,7 @@ function (xs: T[]) first(): T {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let a = [Opt.Some(1)];
   let ay = a.append(Opt.Some(250));
   print(count(ay[1]) + count(a.first()));

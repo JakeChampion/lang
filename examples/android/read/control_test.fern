@@ -55,7 +55,7 @@ function book_fonts(ui: text.Fonts): page.Fonts {
   return out.named("serif", "Roboto");
 }
 
-function note(log: Cell[string[]], call: string): void {
+function note(log: Cell[string[]], call: string): () {
   log.set(log.get().append(call));
 }
 
@@ -117,24 +117,24 @@ function made_in(bytes: u8[], saved: string, night: bool, patience: i32): Run {
   let dev = control.Device {
     size: (ptr: usize): (i32, i32) => (window.get().w, window.get().h),
     lock: (ptr: usize): draw.Frame => f,
-    post: (g: draw.Frame): void => note(log, "post"),
-    request_frame: (): void => note(log, "frame"),
+    post: (g: draw.Frame): () => note(log, "post"),
+    request_frame: (): () => note(log, "frame"),
     given: (): Option[u8[]] => taken(sent),
-    keep: (bytes: u8[]): void => note(log, f"keep {bytes.len()}"),
-    browse: (uri: string): void => note(log, "browse " + uri),
-    access: (items: android.AccessItem[]): void => tree.set(items),
-    say: (words: string): void => note(log, "say " + words),
-    voice_in: (language: string): void => note(log, "voice in " + language),
-    hush: (): void => note(log, "hush"),
-    show_keyboard: (field: string, input: i32, action: i32): void => note(log, f"{if (input == android.INPUT_PASSWORD) { "secret " } else { "" }}keyboard{if (action == android.ACTION_SEARCH) { "" } else { f" {action}" }} {field}"),
-    hide_keyboard: (): void => note(log, "no keyboard"),
-    set_field: (field: string): void => note(log, "field " + field),
-    copy: (words: string): void => note(log, "copy " + words),
+    keep: (bytes: u8[]): () => note(log, f"keep {bytes.len()}"),
+    browse: (uri: string): () => note(log, "browse " + uri),
+    access: (items: android.AccessItem[]): () => tree.set(items),
+    say: (words: string): () => note(log, "say " + words),
+    voice_in: (language: string): () => note(log, "voice in " + language),
+    hush: (): () => note(log, "hush"),
+    show_keyboard: (field: string, input: i32, action: i32): () => note(log, f"{if (input == android.INPUT_PASSWORD) { "secret " } else { "" }}keyboard{if (action == android.ACTION_SEARCH) { "" } else { f" {action}" }} {field}"),
+    hide_keyboard: (): () => note(log, "no keyboard"),
+    set_field: (field: string): () => note(log, "field " + field),
+    copy: (words: string): () => note(log, "copy " + words),
     now: (): i64 => clock.get(),
     night: (): bool => dark.get(),
     load: (): string => kept.get(),
-    save: (s: string): void => kept.set(s),
-    finish: (): void => note(log, "finish"),
+    save: (s: string): () => kept.set(s),
+    finish: (): () => note(log, "finish"),
     patience: patience,
   };
   let ui = ui_fonts();

@@ -28,7 +28,7 @@ pub function notification_class(e: jni.Env): Result[NotificationClass, jni.JavaE
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NotificationClass) release(e: jni.Env): void {
+pub function (c: NotificationClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -80,7 +80,7 @@ pub function notification_builder_class(e: jni.Env): Result[Notification_Builder
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Notification_BuilderClass) release(e: jni.Env): void {
+pub function (c: Notification_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -241,7 +241,7 @@ pub function notification_big_text_style_class(e: jni.Env): Result[Notification_
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Notification_BigTextStyleClass) release(e: jni.Env): void {
+pub function (c: Notification_BigTextStyleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -290,7 +290,7 @@ pub function notification_style_class(e: jni.Env): Result[Notification_StyleClas
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Notification_StyleClass) release(e: jni.Env): void {
+pub function (c: Notification_StyleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -323,7 +323,7 @@ pub function notification_channel_class(e: jni.Env): Result[NotificationChannelC
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NotificationChannelClass) release(e: jni.Env): void {
+pub function (c: NotificationChannelClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -374,7 +374,7 @@ pub function notification_manager_class(e: jni.Env): Result[NotificationManagerC
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NotificationManagerClass) release(e: jni.Env): void {
+pub function (c: NotificationManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -396,7 +396,7 @@ pub function (c: NotificationManagerClass) are_notifications_enabled(e: jni.Env,
 }
 
 // android.app.NotificationManager.cancel(I)V
-pub function (c: NotificationManagerClass) cancel(e: jni.Env, self: NotificationManager, a0: i32): Result[void, jni.JavaError] {
+pub function (c: NotificationManagerClass) cancel(e: jni.Env, self: NotificationManager, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_cancel, args);
@@ -411,7 +411,7 @@ pub function (c: NotificationManagerClass) has_create_notification_channel(): bo
 }
 
 // android.app.NotificationManager.createNotificationChannel(Landroid/app/NotificationChannel;)V
-pub function (c: NotificationManagerClass) create_notification_channel(e: jni.Env, self: NotificationManager, a0: NotificationChannel): Result[void, jni.JavaError] {
+pub function (c: NotificationManagerClass) create_notification_channel(e: jni.Env, self: NotificationManager, a0: NotificationChannel): Result[(), jni.JavaError] {
   let Some(id) = c.id_create_notification_channel else {
     return Err(jni.absent("android.app.NotificationManager.createNotificationChannel"));
   };
@@ -424,7 +424,7 @@ pub function (c: NotificationManagerClass) create_notification_channel(e: jni.En
 }
 
 // android.app.NotificationManager.notify(ILandroid/app/Notification;)V
-pub function (c: NotificationManagerClass) notify(e: jni.Env, self: NotificationManager, a0: i32, a1: Notification): Result[void, jni.JavaError] {
+pub function (c: NotificationManagerClass) notify(e: jni.Env, self: NotificationManager, a0: i32, a1: Notification): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -463,7 +463,7 @@ pub function pending_intent_class(e: jni.Env): Result[PendingIntentClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PendingIntentClass) release(e: jni.Env): void {
+pub function (c: PendingIntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -513,7 +513,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -578,7 +578,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: jni.Env): void {
+pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -623,7 +623,7 @@ pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PackageManagerClass) release(e: jni.Env): void {
+pub function (c: PackageManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -681,7 +681,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.notification.release(e);
   c.notification_builder.release(e);
   c.notification_big_text_style.release(e);

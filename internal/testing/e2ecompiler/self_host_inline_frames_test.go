@@ -176,7 +176,7 @@ func TestSelfHostDWARFLinesOfRewrittenStatements(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "lines.fern")
 	prog := `@noinline function twice[T](x: T, f: (T) => T): T { return f(f(x)); }
-@noinline function note(n: i32): void { print("note"); }
+@noinline function note(n: i32): () { print("note"); }
 function main(): i32 {
   let k = args().len();
   let y = twice(k, (v: i32): i32 => v + k);

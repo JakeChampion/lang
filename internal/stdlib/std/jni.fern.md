@@ -239,7 +239,7 @@ function alloc_buffer(n: i32): usize {
 }
 
 // Frees a buffer from cstr, jvalues or jvalue_alloc.
-pub function free_buffer(buf: usize): void {
+pub function free_buffer(buf: usize): () {
   unsafe {
     let base: usize = buf - 8;
     __free(base, __load_i64(base) as i32);
@@ -351,7 +351,7 @@ function next_char(s: string, i: i32): (i32, i32) {
 
 // Writes UTF-16 unit `u` at index `n` of the buffer `units`, in native byte
 // order, which is little-endian on every Android ABI.
-function put_unit(units: usize, n: i32, u: i32): void {
+function put_unit(units: usize, n: i32, u: i32): () {
   unsafe {
     __store_u8(units + (2 * n) as usize, u & 255);
     __store_u8(units + (2 * n + 1) as usize, u >> 8 & 255);
@@ -576,25 +576,25 @@ pub function set_long_field(env: Env, obj: usize, field: FieldId, value: usize):
   return call3(env, 110, obj, field.id, value);
 }
 
-pub function set_float_field(env: Env, obj: usize, field: FieldId, value: f32): void {
+pub function set_float_field(env: Env, obj: usize, field: FieldId, value: f32): () {
   call_with_float(env, 111, obj, field.id, f32_bits(value) as i64);
 }
 
-pub function set_double_field(env: Env, obj: usize, field: FieldId, value: f64): void {
+pub function set_double_field(env: Env, obj: usize, field: FieldId, value: f64): () {
   call_with_float(env, 112, obj, field.id, f64_bits(value));
 }
 
-pub function set_static_float_field(env: Env, clazz: Class, field: StaticFieldId, value: f32): void {
+pub function set_static_float_field(env: Env, clazz: Class, field: StaticFieldId, value: f32): () {
   call_with_float(env, 161, clazz.ref, field.id, f32_bits(value) as i64);
 }
 
-pub function set_static_double_field(env: Env, clazz: Class, field: StaticFieldId, value: f64): void {
+pub function set_static_double_field(env: Env, clazz: Class, field: StaticFieldId, value: f64): () {
   call_with_float(env, 162, clazz.ref, field.id, f64_bits(value));
 }
 
 // Calls the table entry `index` with env, a0 and a1 in the first integer
 // registers and the float `bits` in the first vector register.
-function call_with_float(env: Env, index: i32, a0: usize, a1: usize, bits: i64): void {
+function call_with_float(env: Env, index: i32, a0: usize, a1: usize, bits: i64): () {
   unsafe {
     let ints: usize = __alloc(128);
     let floats: usize = __alloc(80);
@@ -673,7 +673,7 @@ pub function new_byte_array(env: Env, n: i32): Local {
 }
 
 // Puts the bytes `values` in `array` from the index `start`.
-pub function set_byte_array_region(env: Env, array: usize, start: i32, values: [u8]): void {
+pub function set_byte_array_region(env: Env, array: usize, start: i32, values: [u8]): () {
   unsafe {
     let buf: usize = alloc_buffer(values.len() + 4);
     for k in 0..values.len() {
@@ -718,7 +718,7 @@ pub function new_long_array(env: Env, n: i32): Local {
 }
 
 // Puts the longs `values` in `array` from the index `start`.
-pub function set_long_array_region(env: Env, array: usize, start: i32, values: [i64]): void {
+pub function set_long_array_region(env: Env, array: usize, start: i32, values: [i64]): () {
   unsafe {
     let buf: usize = alloc_buffer(8 * values.len() + 8);
     for k in 0..values.len() {
@@ -749,7 +749,7 @@ pub function float_array_region(env: Env, array: usize, start: i32, n: i32): f32
 }
 
 // Puts the ints `values` in `array` from the index `start`.
-pub function set_int_array_region(env: Env, array: usize, start: i32, values: [i32]): void {
+pub function set_int_array_region(env: Env, array: usize, start: i32, values: [i32]): () {
   unsafe {
     let buf: usize = alloc_buffer(4 * values.len() + 4);
     for k in 0..values.len() {
@@ -1042,7 +1042,7 @@ const GET_STATIC_FIELD: i32 = 145;
 
 // Gives an error when a Java exception is pending, and clears the
 // exception.
-pub function check(env: Env): Result[void, JavaError] {
+pub function check(env: Env): Result[(), JavaError] {
   let thrown = exception_occurred(env);
   if (thrown.is_null()) {
     return Ok(());
@@ -1155,7 +1155,7 @@ pub function absent(member: string): JavaError {
 // The error of a lookup in the class `class` that threw. Then the global
 // reference `class` is deleted, because the struct that would hold it does
 // not exist.
-pub function check_lookup(env: Env, class: GlobalClass): Result[void, JavaError] {
+pub function check_lookup(env: Env, class: GlobalClass): Result[(), JavaError] {
   let looked = check(env);
   if (looked.is_err()) {
     delete_global_class(env, class);
@@ -1184,11 +1184,11 @@ pub function read_static_field(env: Env, result: i32, clazz: Class, field: Stati
 }
 
 // Writes the field `field` of `obj`, which is not a float or a double.
-pub function write_field(env: Env, result: i32, obj: usize, field: FieldId, value: usize): void {
+pub function write_field(env: Env, result: i32, obj: usize, field: FieldId, value: usize): () {
   call3(env, SET_FIELD + result, obj, field.id, value);
 }
 
-pub function write_static_field(env: Env, result: i32, clazz: Class, field: StaticFieldId, value: usize): void {
+pub function write_static_field(env: Env, result: i32, clazz: Class, field: StaticFieldId, value: usize): () {
   call3(env, SET_STATIC_FIELD + result, clazz.ref, field.id, value);
 }
 

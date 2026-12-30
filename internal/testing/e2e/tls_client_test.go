@@ -190,7 +190,7 @@ function upload_file(): string {
   return path;
 }
 
-function show(label: string, r: Result[HttpResponse, fetch.FetchError]): void {
+function show(label: string, r: Result[HttpResponse, fetch.FetchError]): () {
   match (r) {
     Ok(resp) => {
       print(label + ": " + resp.status.to_string() + " " + unsafe { string_from_bytes_unchecked(resp.body_bytes()) });
@@ -202,7 +202,7 @@ function show(label: string, r: Result[HttpResponse, fetch.FetchError]): void {
 }
 
 // opened reads the body of a response a piece at a time.
-function opened(label: string, r: Result[fetch.Reply, fetch.FetchError]): void {
+function opened(label: string, r: Result[fetch.Reply, fetch.FetchError]): () {
   let Ok(reply) = r else {
     print(label + ": did not open");
     return;
@@ -227,7 +227,7 @@ function opened(label: string, r: Result[fetch.Reply, fetch.FetchError]): void {
 
 // counted reads the body of a response a piece at a time, and prints the
 // number of its bytes and of its pieces.
-function counted(label: string, r: Result[fetch.Reply, fetch.FetchError]): void {
+function counted(label: string, r: Result[fetch.Reply, fetch.FetchError]): () {
   let Ok(reply) = r else {
     print(label + ": did not open");
     return;
@@ -253,7 +253,7 @@ function counted(label: string, r: Result[fetch.Reply, fetch.FetchError]): void 
 }
 
 // left opens a response, reads one piece of its body, and closes it.
-function left(label: string, r: Result[fetch.Reply, fetch.FetchError]): void {
+function left(label: string, r: Result[fetch.Reply, fetch.FetchError]): () {
   let Ok(reply) = r else {
     print(label + ": did not open");
     return;

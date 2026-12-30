@@ -4,6 +4,8 @@ import (
 	"testing"
 )
 
+const fnNamePair = "function up(x: i32): i32 { return x + 1; } function down(x: i32): i32 { return x - 1; } "
+
 var iifeFnArmCases = []struct {
 	name string
 	src  string
@@ -86,6 +88,12 @@ var iifeFnArmCases = []struct {
 	{"arm-array-fnname-beside-call-result", "function dbl(x: i32): i32 { return x * 2i32; } function mk(): ((i32) => i32)[] { return [((z: i32) => (z + 7i32))]; } function run(xs: ((i32) => i32)[]): i32 { return xs[0i32](4i32); } function pick(c: bool): i32 { let xs: ((i32) => i32)[] = (if (c) { [dbl] } else { mk() }); return (xs[0i32](1i32) + run(xs)) & 63i32; } function main(): i32 { return pick(true) + pick(false) * 2i32; }", 48},
 	{"arm-array-fnnames-only", "function dbl(x: i32): i32 { return x * 2i32; } function inc(x: i32): i32 { return x + 1i32; } function run(xs: ((i32) => i32)[]): i32 { return xs[0i32](4i32); } function pick(c: bool): i32 { let xs: ((i32) => i32)[] = (if (c) { [dbl] } else { [inc] }); return (xs[0i32](1i32) + run(xs)) & 63i32; } function main(): i32 { return pick(true) + pick(false) * 10i32; }", 80},
 	{"arm-array-nocapture-lambda-beside-param", "function run(xs: ((i32) => i32)[]): i32 { return xs[0i32](4i32); } function pick(ys: ((i32) => i32)[], c: bool): i32 { let xs: ((i32) => i32)[] = (if (c) { [((x: i32) => (x + 1i32))] } else { ys }); return (xs[0i32](1i32) + run(xs)) & 63i32; } function main(): i32 { let zs: ((i32) => i32)[] = [((z: i32) => z)]; return pick(zs, true) + pick(zs, false) * 10i32; }", 57},
+
+	{"local-hides-fnname-arm", fnNamePair + "function main(): i32 { let c: bool = false; let a = if (c) { up } else { down }; let up = (x: i32): i32 => x * 10; let b = if (c) { down } else { up }; return a(1) + b(3); }", 30},
+	{"param-hides-fnname-arm", fnNamePair + "function pick(up: (i32) => i32, c: bool): i32 { let a = if (c) { up } else { down }; let b = if (c) { down } else { up }; return a(7) + b(7); } function main(): i32 { return pick((x: i32): i32 => x * 5, true); }", 41},
+	{"block-local-hides-fnname-arm-only-there", fnNamePair + "function main(): i32 { let c: bool = true; let a = if (c) { let up = (x: i32): i32 => x * 9; up } else { down }; let b = if (c) { up } else { down }; return a(4) + b(4); }", 41},
+	{"closure-local-hides-fnname-arm-only-there", fnNamePair + "function main(): i32 { let c: bool = true; let a = if (c) { up } else { down }; let f = (k: i32): i32 => { let down = (x: i32): i32 => x * 7 + k; let p = if (c) { down } else { up }; let q = if (c) { up } else { down }; return p(2) + q(2); }; let b = if (c) { down } else { up }; return a(1) + f(3) + b(1); }", 22},
+	{"receiver-hides-fnname", fnNamePair + "struct N { v: i32 } function (up: N) go(c: bool): i32 { let a = if (c) { down } else { (x: i32): i32 => x + up.v }; let b = if (c) { (x: i32): i32 => x * up.v } else { down }; return a(5) + b(5); } function main(): i32 { return N { v: 3 }.go(true); }", 19},
 }
 
 func TestSelfHostIIFEFnArmIRX86_64(t *testing.T) {

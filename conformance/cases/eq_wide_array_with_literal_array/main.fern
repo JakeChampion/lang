@@ -6,7 +6,7 @@ function keys(): i64[][] {
   return [[1577287697, 1225892902], [7]];
 }
 
-function main(): void {
+function main(): () {
   let k = keys();
   print(k[0] == [1577287697, 1225892902]);
   print(k[1] != [7]);

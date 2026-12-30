@@ -101,7 +101,7 @@ function own_payload(own k: Kind, part: string): Kind {
 }
 
 function fresh(t: Text): Text { return Text { ...t, ends: t.ends }; }
-function own_main(): void {
+function own_main(): () {
   let base = Text { text: long(), ends: [40] };
   print(own_step(fresh(base), "ab").text + " " + own_step(fresh(base), "").text + " " + base.text);
   print(own_joined(fresh(base), "ef").text + " " + own_joined(fresh(base), "g").text + " " + base.text);

@@ -3516,49 +3516,150 @@ function seen_image(all: Images, d: read.Document, number: i32, dict: pdf.Object
   return (found.samples, found.cost, false);
 }
 
-// `sums` plus the row of `plane` that starts at the byte `row`. The row
-// has `w` samples of `n` bytes, and each `kx` samples add to one sum for
-// each of the `n` bytes.
-function row_summed(own sums: i32[], plane: [u8], row: i32, n: i32, w: i32, kx: i32): i32[] {
-  let full = n * (w / kx);
-  for step in 0..kx {
-    let from = row + n * step;
-    for k in 0..n {
-      let i = k;
-      let at = from + k;
-      while (i < full) {
-        sums = sums.with(i, sums[i] + plane[at] as i32);
-        i += n;
-        at += n * kx;
-      }
+// `sums` with the sums of the columns of `rows` rows of `plane`. A row has
+// `count` bytes, and the first row starts at the byte `row`. `sums` gets a
+// sum of 16 bits for each column, with the low byte of the sum first.
+function columns_summed(own sums: u8[], plane: [u8], row: i32, count: i32, rows: i32): u8[] {
+  for i in 0..count / 16 {
+    let low = __u16x8_splat(0);
+    let high = __u16x8_splat(0);
+    for j in 0..rows {
+      let v = __u8x16_load_view(plane, row + j * count + 16 * i);
+      low += __u8x16_widen_lo(v);
+      high += __u8x16_widen_hi(v);
     }
+    sums = __u16x8_with(__u16x8_with(sums, 32 * i, low), 32 * i + 16, high);
   }
-  for i in n * w / kx * kx..n * w {
-    let to = full + i % n;
-    sums = sums.with(to, sums[to] + plane[row + i] as i32);
+  for i in count / 16 * 16..count {
+    let sum = 0;
+    for j in 0..rows {
+      sum += plane[row + j * count + i] as i32;
+    }
+    sums = sums.with(2 * i, (sum % 256) as u8).with(2 * i + 1, (sum / 256) as u8);
   }
   return sums;
 }
 
+// The sum of 16 bits at the place `i` of `sums`.
+@inline
+function sum_at(sums: [u8], i: i32): i32 {
+  return sums[2 * i] as i32 + sums[2 * i + 1] as i32 * 256;
+}
+
+// The count of the bits of a shift that divides by `count`, or -1 when
+// `count` is not a power of two.
+function shift_of(count: i32): i32 {
+  let bits = 0;
+  while (count > 1 && count % 2 == 0) {
+    count /= 2;
+    bits += 1;
+  }
+  return if (count == 1) { bits } else { -1 };
+}
+
+// The mean of `count` bytes with the sum `sum`, to the nearest number.
+// `shift` is as `shift_of` gives it for `count`.
+@inline
+function mean_of(sum: i32, count: i32, shift: i32): u8 {
+  let rounded = sum + count / 2;
+  return (if (shift >= 0) { rounded >> shift } else { rounded / count }) as u8;
+}
+
+// `out` with the means of the blocks from `first` to before `end` of one
+// row, from the byte `to`. `sums` has the sums of `rows` rows of samples
+// of `n` bytes. A block has `cols` samples, and the first sample of the
+// block `x` is the sample `x * kx`.
+function block_means(own out: u8[], to: i32, sums: [u8], n: i32, kx: i32, cols: i32, rows: i32, first: i32, end: i32): u8[] {
+  let (count, shift) = (rows * cols, shift_of(rows * cols));
+  for x in first..end {
+    for k in 0..n {
+      let sum = 0;
+      for step in 0..cols {
+        sum += sum_at(sums, n * (x * kx + step) + k);
+      }
+      out = out.with(to + n * x + k, mean_of(sum, count, shift));
+    }
+  }
+  return out;
+}
+
+// `sums` with the sum of each two sums of its first `count` sums, at the
+// place of the first of the two. `count` is a multiple of 16, and each new
+// sum has 16 bits at most.
+function pairs_summed(own sums: u8[], count: i32): u8[] {
+  let low = __u32x4_splat(65535u32);
+  for i in 0..count / 16 {
+    let a = __u32x4_load_view(sums, 32 * i);
+    let b = __u32x4_load_view(sums, 32 * i + 16);
+    let front = __u32x4_and(a, low) + __u32x4_shr(a, 16);
+    let back = __u32x4_and(b, low) + __u32x4_shr(b, 16);
+    sums = __u16x8_with(sums, 16 * i, __u32x4_narrow(front, back));
+  }
+  return sums;
+}
+
+// `out` with the means of the first `count` sums of `sums`, from the byte
+// `to`. A mean is a sum plus `half`, shifted right by `shift` bits.
+// `count` is a multiple of 16.
+function means_stored(own out: u8[], to: i32, sums: [u8], count: i32, half: i32, shift: i32): u8[] {
+  let add = __u16x8_splat(half as u16);
+  for i in 0..count / 16 {
+    let a = __u16x8_shr(__u16x8_load_view(sums, 32 * i) + add, shift);
+    let b = __u16x8_shr(__u16x8_load_view(sums, 32 * i + 16) + add, shift);
+    out = __u8x16_with(out, to + 16 * i, __u16x8_narrow(a, b));
+  }
+  return out;
+}
+
+// The count of the first samples of a row whose means `wide_means` can
+// make. `w` is the count of the samples of one byte of the row, and a
+// block has `kx` samples of `rows` rows. The sum of a block must have 16
+// bits at most, and its count of samples must be a power of two.
+function wide_samples(n: i32, w: i32, kx: i32, rows: i32): i32 {
+  if (n != 1 || kx < 2 || rows * kx > 256 || shift_of(kx) < 0 || shift_of(rows) < 0) {
+    return 0;
+  }
+  return w / (16 * kx) * 16 * kx;
+}
+
+// `out` with the means of the blocks of the first `count` sums of `sums`,
+// from the byte `to`, and `sums` with other numbers at those sums. `count`
+// is as `wide_samples` gives it.
+function wide_means(own out: u8[], to: i32, own sums: u8[], count: i32, kx: i32, rows: i32): (u8[], u8[]) {
+  let left = count;
+  while (left > count / kx) {
+    sums = pairs_summed(sums, left);
+    left /= 2;
+  }
+  return (means_stored(out, to, sums, left, rows * kx / 2, shift_of(rows * kx)), sums);
+}
+
+// `out` with one row of means from the byte `to`. `sums` has the sums of
+// `rows` rows of `w` samples of `n` bytes, and each `kx` samples make one
+// mean for each of the `n` bytes. The last block can have fewer samples.
+// The result has `sums` too, with other numbers.
+function row_means(own out: u8[], to: i32, own sums: u8[], n: i32, w: i32, kx: i32, rows: i32): (u8[], u8[]) {
+  let (full, wide) = (w / kx, wide_samples(n, w, kx, rows));
+  out = block_means(out, to, sums, n, kx, kx, rows, wide / kx, full);
+  if (w % kx != 0) {
+    out = block_means(out, to, sums, n, kx, w % kx, rows, full, full + 1);
+  }
+  return if (wide == 0) { (out, sums) } else { wide_means(out, to, sums, wide, kx, rows) };
+}
+
 // The plane `plane` of `w` by `h` samples of `n` bytes, with one sample
 // for each block of `kx` columns and `ky` rows: the mean of the block.
+// `ky` is 64 at most, so the sum of a column of a block has 16 bits.
 function reduced_plane(plane: [u8], n: i32, w: i32, h: i32, kx: i32, ky: i32): u8[] {
   let (width, height) = ((w + kx - 1) / kx, (h + ky - 1) / ky);
   let out = __alloc_u8(n * width * height);
+  let sums = __alloc_u8(2 * n * w);
   for y in 0..height {
     let rows = ky.min(h - y * ky);
-    let sums = __alloc_i32(n * width);
-    for j in 0..rows {
-      sums = row_summed(sums, plane, n * (y * ky + j) * w, n, w, kx);
-    }
-    let (count, to) = (rows * kx, n * y * width);
-    for i in 0..n * (w / kx) {
-      out = out.with(to + i, ((sums[i] + count / 2) / count) as u8);
-    }
-    let last = rows * (w % kx);
-    for i in n * (w / kx)..n * width {
-      out = out.with(to + i, ((sums[i] + last / 2) / last) as u8);
-    }
+    sums = columns_summed(sums, plane, n * y * ky * w, n * w, rows);
+    let (next, used) = row_means(out, n * y * width, sums, n, w, kx, rows);
+    out = next;
+    sums = used;
   }
   return out;
 }

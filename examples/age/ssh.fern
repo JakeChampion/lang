@@ -272,7 +272,7 @@ function parse_dss(w: Wire): Result[Public, string] {
   return Ok(OtherPublic("ssh-dss"));
 }
 
-function dss_checks(f: u8[][]): Result[void, string] {
+function dss_checks(f: u8[][]): Result[(), string] {
   let p = f[0];
   let g = f[2];
   let y = f[3];
@@ -478,7 +478,7 @@ function cert_body(w: Wire, algo: string): Result[u8[], string] {
 
 // ssh's parseTuples: names in lexical order, each with a value that is
 // empty or holds one string.
-function tuples(b: [u8]): Result[void, string] {
+function tuples(b: [u8]): Result[(), string] {
   let w = wire_of(b);
   let last: Option[u8[]] = None;
   while (w.at < w.b.len()) {
@@ -563,7 +563,7 @@ function key_body(w: Wire, algo: string): Result[u8[], string] {
 
 // ssh.ParsePublicKey with no key object: the checks of each key type, and
 // no bytes after the key.
-function validate_public(b: [u8]): Result[void, string] {
+function validate_public(b: [u8]): Result[(), string] {
   let Some((w, kind)) = read_string(wire_of(b)) else {
     return Err("ssh: short read");
   };
@@ -1612,7 +1612,7 @@ function int_bytes(v: i64): u8[] {
 
 // The secret values of an RSA key file become secret before the
 // construction of the key, which is constant-time.
-function mark_rsa(secrets: [u8[]]): void {
+function mark_rsa(secrets: [u8[]]): () {
   for s in secrets {
     __ct_secret(s);
   }

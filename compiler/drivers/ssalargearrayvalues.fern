@@ -1,6 +1,6 @@
 import "../ssalargearrayvalue" as value;
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("large-array capacity controls failed: " + group);
     exit(180);
@@ -11,7 +11,7 @@ function same(a: value.Value, b: value.Value): bool {
   return a.factor == b.factor && a.offset == b.offset;
 }
 
-function invalid(): void {
+function invalid(): () {
   let r = value.Interval { low: 65533 as i64, high: 4294967295 as i64 };
   let bad: value.Value[] = [value.Value { factor: 1, offset: 0 as i64, residue: -1 }, value.unknown(), value.Value { factor: 2, offset: 0 as i64, residue: 0 }, value.Value { factor: 2147483647, offset: 0 as i64, residue: 0 }, value.Value { factor: 0, offset: -(9223372036854775807 as i64), residue: 0 }, value.Value { factor: 0, offset: 9223372036854775807 as i64, residue: 0 }, value.Value { factor: 1, offset: -(65534 as i64), residue: 0 }, value.Value { factor: 8, offset: 25 as i64, residue: 0 }];
   for v in bad {
@@ -25,7 +25,7 @@ function invalid(): void {
   }
 }
 
-function bounds(): void {
+function bounds(): () {
   let bad: value.Interval[] = [value.Interval { low: 65532 as i64, high: 65533 as i64 }, value.Interval { low: 65534 as i64, high: 65533 as i64 }, value.Interval { low: 65533 as i64, high: 4294967296 as i64 }, value.Interval { low: -(9223372036854775807 as i64), high: 9223372036854775807 as i64 }];
   for r in bad {
     require(!value.valid_interval(r) && !value.valid(r, value.capacity(r)) && value.expected_class(r) == -1, "invalid interval");
@@ -42,7 +42,7 @@ function bounds(): void {
   require(value.expected_class(r) == -1, "mixed recycling classes");
 }
 
-function halves(): void {
+function halves(): () {
   let r = value.Interval { low: 4294967293 as i64, high: 4294967295 as i64 };
   let n = value.add(r, value.capacity(r), 3 as i64);
   let bytes = value.times_eight(r, n);
@@ -57,7 +57,7 @@ function halves(): void {
   require(!value.valid(r, value.join32(r, value.number(r, 0 as i64), value.capacity(r))), "affine high half refuses");
 }
 
-function predicates(): void {
+function predicates(): () {
   let r = value.Interval { low: 65533 as i64, high: 65534 as i64 };
   let n = value.capacity(r);
   let c = value.compare(r, n, r.high);
@@ -67,7 +67,7 @@ function predicates(): void {
   constant_predicates(r, n);
 }
 
-function constant_predicates(r: value.Interval, n: value.Value): void {
+function constant_predicates(r: value.Interval, n: value.Value): () {
   let c = value.compare(r, n, r.low - 1 as i64);
   require(c.less == 0 && c.equal == 0 && c.less_equal == 0, "lower exterior");
   c = value.compare(r, n, r.high + 1 as i64);
@@ -92,7 +92,7 @@ function scalar_class(bytes: i64): i32 {
   return octave * 4 + count as i32 - 4;
 }
 
-function scalar_halves(r: value.Interval, v: value.Value, c: i64): void {
+function scalar_halves(r: value.Interval, v: value.Value, c: i64): () {
   let exact = v.factor as i64 * c + v.offset;
   let low = value.low32(r, v);
   let high = value.high32(r, v);
@@ -102,7 +102,7 @@ function scalar_halves(r: value.Interval, v: value.Value, c: i64): void {
   require(same(value.join32(r, low, high), v), "whole interval reconstruction");
 }
 
-function row(r: value.Interval): void {
+function row(r: value.Interval): () {
   require(value.valid_interval(r), "valid generated interval");
   let n = value.add(r, value.capacity(r), 3 as i64);
   let bytes = value.times_eight(r, n);
@@ -117,7 +117,7 @@ function row(r: value.Interval): void {
   require(order.less_equal == (if (expected == -2) { 0 } else { 1 }), "oversized predicate");
 }
 
-function wrap_boundaries(): void {
+function wrap_boundaries(): () {
   let k = 1 as i64;
   while (k <= 8 as i64) {
     let cut = k * (536870912 as i64) - 3 as i64;
@@ -135,7 +135,7 @@ function wrap_boundaries(): void {
   require(!value.valid(crossing, value.low32(crossing, n)) && !value.valid(crossing, value.high32(crossing, n)), "word-count wrap refuses");
 }
 
-pub function audit(limit: i32): void {
+pub function audit(limit: i32): () {
   let rows = value.intervals();
   require(limit >= 1 && limit <= rows.len(), "audit bound");
   let next = 65533 as i64;
@@ -151,7 +151,7 @@ pub function audit(limit: i32): void {
   require(next == 4294967296 as i64, "full unsigned capacity coverage");
 }
 
-pub function run(): void {
+pub function run(): () {
   invalid();
   bounds();
   halves();

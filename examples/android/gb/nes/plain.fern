@@ -54,11 +54,11 @@ function row(g: block.Block): Option[Plain] {
 }
 
 // The names are in one of the two tables.
-function one_table(g: block.Block, high: bool): void {
+function one_table(g: block.Block, high: bool): () {
   banks.names(g, if (high) { banks.HIGH } else { banks.LOW });
 }
 
-function chosen(g: block.Block, p: Plain, v: i32): void {
+function chosen(g: block.Block, p: Plain, v: i32): () {
   let bank = v >> p.prg_shift & p.prg_mask;
   if (p.way == WHOLE) {
     banks.prg32(g, bank);
@@ -74,7 +74,7 @@ function chosen(g: block.Block, p: Plain, v: i32): void {
 }
 
 // The bits that the table does not have.
-function more(g: block.Block, a: i32, v: i32): void {
+function more(g: block.Block, a: i32, v: i32): () {
   let variant = block.get(g, state.VARIANT);
   match (block.get(g, state.MAPPER)) {
     13 => {
@@ -108,7 +108,7 @@ function low(chip: i32): bool {
 }
 
 // A write of `v` to the address `a` from 8000.
-pub function write(g: block.Block, a: i32, v: i32): void {
+pub function write(g: block.Block, a: i32, v: i32): () {
   let chip = block.get(g, state.MAPPER);
   if (low(chip)) {
     return;
@@ -127,7 +127,7 @@ pub function write(g: block.Block, a: i32, v: i32): void {
 
 // The chip 34 with tiles in a ROM has three registers at the end of the
 // memory of the cartridge.
-function nina(g: block.Block, a: i32, v: i32): void {
+function nina(g: block.Block, a: i32, v: i32): () {
   if (a == 0x7FFD) {
     banks.prg32(g, v & 1);
   } else if (a > 0x7FFD) {
@@ -136,7 +136,7 @@ function nina(g: block.Block, a: i32, v: i32): void {
 }
 
 // A write of `v` to the address `a` below 8000.
-pub function low_write(g: block.Block, a: i32, v: i32): void {
+pub function low_write(g: block.Block, a: i32, v: i32): () {
   let chip = block.get(g, state.MAPPER);
   if (chip == 34) {
     nina(g, a, v);
@@ -157,7 +157,7 @@ pub function low_write(g: block.Block, a: i32, v: i32): void {
 }
 
 // The banks at the start.
-pub function start(g: block.Block): void {
+pub function start(g: block.Block): () {
   if (block.get(g, state.MAPPER) == 97) {
     banks.prg16(g, 0, -1);
   }
@@ -171,7 +171,7 @@ pub function start(g: block.Block): void {
 }
 
 // The chip 28 of a cartridge with many games.
-function many(g: block.Block): void {
+function many(g: block.Block): () {
   let mode = banks.chip(g, 2);
   let ways = [banks.LOW, banks.HIGH, banks.COLUMNS, banks.ROWS];
   banks.names(g, ways[mode & 3]);
@@ -190,7 +190,7 @@ function many(g: block.Block): void {
   banks.prg16(g, 1, if (kind == 2) { bank } else { outer | 1 });
 }
 
-pub function many_write(g: block.Block, a: i32, v: i32): void {
+pub function many_write(g: block.Block, a: i32, v: i32): () {
   if (a < 0x6000) {
     banks.set_chip(g, banks.SELECT, v >> 6 & 2 | v & 1);
     return;
@@ -204,7 +204,7 @@ pub function many_write(g: block.Block, a: i32, v: i32): void {
 }
 
 // The banks of the chip 28 at the start: the last bank of the last game.
-pub function many_start(g: block.Block): void {
+pub function many_start(g: block.Block): () {
   banks.set_chip(g, 3, 0x3F);
   many(g);
 }

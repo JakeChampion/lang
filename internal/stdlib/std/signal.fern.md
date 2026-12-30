@@ -86,7 +86,7 @@ pub function raise(sig: i32): i32 {
 }
 
 // Sends `sig` to the process `pid`.
-pub function send(pid: i32, sig: i32): Result[void, IoError] {
+pub function send(pid: i32, sig: i32): Result[(), IoError] {
   return signal_send(pid, sig);
 }
 

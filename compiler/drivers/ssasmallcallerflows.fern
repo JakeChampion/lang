@@ -13,7 +13,7 @@ import "./ssasmallcallermachines" as machines;
 import "../util";
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("small caller flow controls failed: " + group);
     exit(180);
@@ -37,7 +37,7 @@ function replaced(output: ssaprepare.Output, f: ssa.SFunc): ssaprepare.Output {
   return ssaprepare.Output { ...output, bodies: rows };
 }
 
-function checked(output: ssaprepare.Output, f: ssa.SFunc, expected: bool, group: string): void {
+function checked(output: ssaprepare.Output, f: ssa.SFunc, expected: bool, group: string): () {
   require(flow.derive(replaced(output, f), "caller", "parent").error == "" == expected, group);
 }
 
@@ -61,7 +61,7 @@ function position(ops: ssa.SInst[], kind: i32, name: string, occurrence: i32): i
   return -1;
 }
 
-function mutations(output: ssaprepare.Output, f: ssa.SFunc): void {
+function mutations(output: ssaprepare.Output, f: ssa.SFunc): () {
   let ops = f.blocks[0].insts;
   let call = position(ops, 11, "parent", 0);
   let release = position(ops, 11, "__fern_rc_dec", 0);
@@ -81,7 +81,7 @@ function mutations(output: ssaprepare.Output, f: ssa.SFunc): void {
   checked(output, with_ops(f, reordered), false, "load after release");
 }
 
-function aliases(output: ssaprepare.Output, f: ssa.SFunc): void {
+function aliases(output: ssaprepare.Output, f: ssa.SFunc): () {
   let original = f.blocks[0].insts;
   let call = position(original, 11, "parent", 0);
   let root = original[call].result;
@@ -102,7 +102,7 @@ function aliases(output: ssaprepare.Output, f: ssa.SFunc): void {
   checked(output, with_ops(copied, ops.with(second, ssa.SInst { ...ops[second], args: [root] })), false, "copy cannot create credit");
 }
 
-function sparse(output: ssaprepare.Output, f: ssa.SFunc): void {
+function sparse(output: ssaprepare.Output, f: ssa.SFunc): () {
   let ids: i32[] = [];
   let replacements: i32[] = [];
   for op in f.blocks[0].insts {
@@ -123,7 +123,7 @@ function sparse(output: ssaprepare.Output, f: ssa.SFunc): void {
   checked(output, ssa.SFunc { ...f, nvals: 2147483647, blocks: [ssa.SBlock { ...b, insts: ops, term: term }] }, true, "bounded sparse identities");
 }
 
-function graph_controls(output: ssaprepare.Output, f: ssa.SFunc): void {
+function graph_controls(output: ssaprepare.Output, f: ssa.SFunc): () {
   let b = f.blocks[0];
   checked(output, ssa.SFunc { ...f, blocks: [] }, false, "missing graph");
   checked(output, ssa.SFunc { ...f, blocks: [b, b] }, false, "extra block");
@@ -136,7 +136,7 @@ function graph_controls(output: ssaprepare.Output, f: ssa.SFunc): void {
   checked(output, ssa.SFunc { ...f, blocks: [ssa.SBlock { ...b, term: ssa.STerm { ...b.term, value: b.insts[call].result } }] }, false, "reference return");
 }
 
-function relations(output: ssaprepare.Output, f: ssa.SFunc, single: bool): void {
+function relations(output: ssaprepare.Output, f: ssa.SFunc, single: bool): () {
   let ops = f.blocks[0].insts;
   let release = position(ops, 11, "__fern_rc_dec", 0);
   let second = position(ops, 11, "parent", 1);
@@ -155,7 +155,7 @@ function relations(output: ssaprepare.Output, f: ssa.SFunc, single: bool): void 
   }
 }
 
-function modes(output: ssaprepare.Output): void {
+function modes(output: ssaprepare.Output): () {
   let row = retained.resolve(output, "caller").rows[0];
   let contexts = [ssaprepare.Context { ...row.context, sanitize: true }, ssaprepare.Context { ...row.context, leak_check: true }, ssaprepare.Context { ...row.context, rc_free_debug: true }, ssaprepare.Context { ...row.context, architecture: "arm64" }, ssaprepare.Context { ...row.context, records: true }];
   for context in contexts {
@@ -167,7 +167,7 @@ function modes(output: ssaprepare.Output): void {
   }
 }
 
-function correspondence(output: ssaprepare.Output): void {
+function correspondence(output: ssaprepare.Output): () {
   let bound = retained.resolve(output, "caller");
   let row = bound.rows[0];
   let assembly = row.assembly.split("ret\n").join("unknown_instruction\nret\n");
@@ -184,7 +184,7 @@ function correspondence(output: ssaprepare.Output): void {
   require(flow.derive(output, "caller", "missing").error != "", "missing constructor");
 }
 
-pub function run(): void {
+pub function run(): () {
   for single in [true, false] {
     let output = emit(single);
     instructions.run(output);

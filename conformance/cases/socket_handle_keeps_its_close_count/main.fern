@@ -60,7 +60,7 @@ function via(d: dyn Dialer, port: i32): Socket {
   return d.dial(port);
 }
 
-function ok(label: string, sent: i32): void {
+function ok(label: string, sent: i32): () {
   print(label + " " + sent.to_string());
 }
 

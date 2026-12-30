@@ -13,11 +13,11 @@ func TestSelfHostDeclarationParse(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	cases := []struct{ name, spelling, tag, params, result string }{
 		{"grouped", "(((i64, f32) => u64))", "fn", "i64,f32", "u64"},
-		{"generic and dyn", "((Map[string, i64], dyn Shape, i32) => void)", "fn", "Map[string, i64],dyn Shape,i32", "void"},
+		{"generic and dyn", "((Map[string, i64], dyn Shape, i32) => ())", "fn", "Map[string, i64],dyn Shape,i32", "()"},
 		{"array", "((((str) => i64)))[]", "fn[]", "str", "i64"},
 		{"callable parameter", "(((i64) => i64) => i64)", "fn", "(i64) => i64", "i64"},
 		{"callable result", "(i32) => (i64) => string", "fn", "i32", "(i64) => string"},
-		{"zero", "(() => void)", "fn", "", "void"},
+		{"zero", "(() => ())", "fn", "", "()"},
 	}
 	var src strings.Builder
 	src.WriteString("import \"./lexer\"; import \"./parser\"; import \"./ast\";\nfunction main(): i32 {\n")

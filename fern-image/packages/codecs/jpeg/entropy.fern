@@ -193,7 +193,7 @@ function decode_block(input: [u8], cursor: Cell[BitCursor], part: ScanPart, prev
   return Ok(Decoded { values: values, dc: dc });
 }
 
-function align(cursor: Cell[BitCursor]): Result[void, EntropyError] {
+function align(cursor: Cell[BitCursor]): Result[(), EntropyError] {
   let c = cursor.get();
   let mask = (1 << c.remaining) - 1;
   if ((c.byte & mask) != mask) {
@@ -236,7 +236,7 @@ function scan_header(input: [u8], limits: BlockLimits, cancelled: () => bool): R
   return match (header.parse(input, limits.headers, cancelled)) { Ok(h) => Ok(h), Err(header.Cancelled) => Err(EntropyCancelled), Err(e) => Err(EntropyHeader(e)) };
 }
 
-function finish(input: [u8], cursor: Cell[BitCursor], cancelled: () => bool): Result[void, EntropyError] {
+function finish(input: [u8], cursor: Cell[BitCursor], cancelled: () => bool): Result[(), EntropyError] {
   align(cursor)?;
   let code = marker(input, cursor, cancelled)?;
   if (code >= 208 && code <= 215) {

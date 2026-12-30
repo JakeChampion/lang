@@ -68,14 +68,14 @@ func TestPrintOfAFloatLiteralTreeLeavesTheLocalOpen(t *testing.T) {
 	for _, test := range []struct {
 		name, src, codes string
 	}{
-		{"product", "function main(): void { let q = 2.5; print(q * 2.0); let t: f32 = q; }\n", ""},
-		{"negation", "function main(): void { let q = 2.5; print(-q); let t: f32 = q; }\n", ""},
-		{"integer literal", "function main(): void { let q = 2.5; print(q + 1); let t: f32 = q; }\n", ""},
-		{"two locals", "function main(): void { let q = 2.5; let r = 1.5; print(q * r); let t: f32 = q; let u: f32 = r; }\n", ""},
-		{"method receiver", "function main(): void { let q = 2.5; let s = (q * 2.0).to_string(); let t: f32 = q; }\n", ""},
-		{"field", "struct Box[T] { v: T }\nfunction main(): void { let s = Box { v: 2.5 }; print(s.v * 2.0); let t: Box[f32] = s; }\n", ""},
-		{"integer local", "function main(): void { let n = 5; print(n + 1); let t: i64 = n; }\n", ""},
-		{"typed place settles it", "function main(): void { let q = 2.5; let p: f64 = q * 2.0; let t: f32 = q; }\n", "E003"},
+		{"product", "function main(): () { let q = 2.5; print(q * 2.0); let t: f32 = q; }\n", ""},
+		{"negation", "function main(): () { let q = 2.5; print(-q); let t: f32 = q; }\n", ""},
+		{"integer literal", "function main(): () { let q = 2.5; print(q + 1); let t: f32 = q; }\n", ""},
+		{"two locals", "function main(): () { let q = 2.5; let r = 1.5; print(q * r); let t: f32 = q; let u: f32 = r; }\n", ""},
+		{"method receiver", "function main(): () { let q = 2.5; let s = (q * 2.0).to_string(); let t: f32 = q; }\n", ""},
+		{"field", "struct Box[T] { v: T }\nfunction main(): () { let s = Box { v: 2.5 }; print(s.v * 2.0); let t: Box[f32] = s; }\n", ""},
+		{"integer local", "function main(): () { let n = 5; print(n + 1); let t: i64 = n; }\n", ""},
+		{"typed place settles it", "function main(): () { let q = 2.5; let p: f64 = q * 2.0; let t: f32 = q; }\n", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, test.src)
@@ -103,7 +103,7 @@ func TestGenericCallFollowsALiteralArgument(t *testing.T) {
 		{"result local links the literals", "let a = 5; let b = 6; let r = g(a, b); let c: i64 = a; let d: u8 = b;", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, g+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, g+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -128,7 +128,7 @@ func TestTypedArgumentDecidesAGenericTypeArgument(t *testing.T) {
 		{"float literal beside a typed float", "let x: f32 = 1.5; let r: f32 = g(2.5, x);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, g+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, g+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -150,7 +150,7 @@ func TestIntegerLiteralAssignedToAnOpenFloatLocal(t *testing.T) {
 		{"typed integer", "let n: i32 = 2; let x = 1.5; x = n; print(x);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -185,7 +185,7 @@ func TestIntegerLiteralStoredToAFloatLiteralLocal(t *testing.T) {
 		{"float call to an integer local", "let x = [1]; x = idt([1.5]);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkTwice(t, idt+"function main(): void { "+test.body+" }\n")
+			err := checkTwice(t, idt+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -208,7 +208,7 @@ func TestUnusedFloatPartOfAnIntegerLiteralCall(t *testing.T) {
 		{"match", "let x = match (true) { true => idt([2]), _ => [2.5] };"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkTwice(t, decls+"function main(): void { "+test.body+" }\n")
+			err := checkTwice(t, decls+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != "" {
 				t.Fatalf("want no codes, got %q: %v", got, err)
 			}
@@ -226,7 +226,7 @@ func TestLiteralPatternOnAnOpenFloatLocal(t *testing.T) {
 		{"string pattern", "let x = 0.1; let n = match (x) { \"a\" => 1, _ => 3 };", "E035"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -251,7 +251,7 @@ func TestCompositePartFollowsTheLiteralLocalItReads(t *testing.T) {
 		{"local follows the composite", "let x = 0.1; let v = Some(x); let z: Option[f32] = v; let y: f32 = x;", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -276,7 +276,7 @@ func TestNestedPartFollowsTheCompositeItReads(t *testing.T) {
 		{"nested branch follows the local", "let x = 0.1; let p = (x, 2); let t = if (true) { (p, 1) } else { ((0.2, 3), 4) }; let y: f32 = x; let z: ((f32, i32), i32) = t;", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -296,7 +296,7 @@ func TestOpenFloatLiteralArgumentLeadsAGenericTypeArgument(t *testing.T) {
 		{"no later use", "let q = 2.5; let p = 1.5; print(g(q, p)); let r: f64 = q;", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, g+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, g+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -320,7 +320,7 @@ func TestGenericCallFollowsItsCompositeArgument(t *testing.T) {
 		{"element of an array local at a wider place", "let x = 0.1; let p = (x, 2); let t = [p]; let u = t[0]; let y: f32 = x; let z: (f64, i32) = u;", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -347,7 +347,7 @@ func TestArrayStepFollowsItsLiteralLocal(t *testing.T) {
 		{"typed destination of an append on a tuple part", "let n = 1; let t = ([n], 1); let b: u8[] = t.0.append(2); let c: i64 = n; print(b[1]);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -366,7 +366,7 @@ func TestCastFollowsItsFloatLiteralLocal(t *testing.T) {
 		{"fixed local stays", "let x = 1.5; let a = [x]; let z: f32 = x; let y = x as i32; let v: f64[] = a;", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -385,7 +385,7 @@ func TestStructUpdateFollowsItsBase(t *testing.T) {
 		{"typed base stays", "let v: f64 = 0.5; let p = P { a: v }; let q = P { ...p, a: 0.2 }; let z: P[f32] = q;", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -406,7 +406,7 @@ func TestNestedStructLiteralFollowsItsLocal(t *testing.T) {
 		{"nested literal in a tuple out of range", "let n = 300; let t = (Q { p: P { a: n } }, 1); let z: (Q[u8], i32) = t;", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -427,7 +427,7 @@ func TestStructPayloadFollowsItsEnumLocal(t *testing.T) {
 		{"float payload at a wider place", "let x = 0.1; let o = Some(P { a: x }); let y: f32 = x; let z: Option[P[f64]] = o;", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -450,7 +450,7 @@ func TestCompositePayloadBindingFollowsItsEnumLocal(t *testing.T) {
 		{"binding out of range", "let o = Some((300, 1)); match (o) { Some(p) => { let w: (u8, i32) = p; }, None => {} }", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -472,7 +472,7 @@ func TestCompositeInStructOrPayloadFollowsItsLocal(t *testing.T) {
 		{"nested constructor out of range", "let o = Some(Some(P { a: 300 })); let z: Option[Option[P[u8]]] = o;", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -495,7 +495,7 @@ func TestCompositeFieldSettlesItsStructLocal(t *testing.T) {
 		{"field out of range", "let p = P { a: (300, 1) }; let z: (u8, i32) = p.a;", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -515,7 +515,7 @@ func TestTuplePayloadPatternFollowsItsEnumLocal(t *testing.T) {
 		{"pattern out of range", "let o = Some((300, 1)); match (o) { Some((x, y)) => { let z: u8 = x; }, None => {} }", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -532,7 +532,7 @@ func TestValueBranchOfATupleLocalFollowsIt(t *testing.T) {
 		{"branch settles the local", "let t = (2, 1); let w = if (true) { t } else { (0, 0) }; let z: (u8, i32) = w; let k: (i64, i32) = t;", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -552,7 +552,7 @@ func TestRangeIndexFollowsItsOpenBound(t *testing.T) {
 		{"typed bound", "let n: i64 = 3; for i in 0..n { let z: u8 = i; }", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -574,7 +574,7 @@ func TestComparisonLinksItsOpenOperands(t *testing.T) {
 		{"linked literal out of range", "let x = 300; let i = 0; let b = i == x; let z: u8 = i; print(b);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -619,7 +619,7 @@ func TestLambdaFollowsItsLiteralLocal(t *testing.T) {
 		{"lambda argument beside a local out of range", pick, "let n = 1; let m = 300; let y: u8 = pick(n, () => m); print(y);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, test.pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -639,7 +639,7 @@ func TestLambdaMixesATypedAndALiteralReturn(t *testing.T) {
 		{"literal beside a literal local", "let n = 1; let f = () => { if (n > 0) { return n; } return 300; }; let y: u8 = f(); print(y);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -657,7 +657,7 @@ func TestLambdaLiteralResultSettles(t *testing.T) {
 		{"i32 result widens", "let h = () => 7; let y: i64 = h(); let z = h() + 1; print(y + z);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -678,7 +678,7 @@ func TestLambdaCompositeResultSettles(t *testing.T) {
 		{"wide literal part", "let f = () => (5000000000, 1); let t: (i64, i32) = f(); print(t.0);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -724,7 +724,7 @@ func TestGenericCallFollowsAPartOfALiteralLocal(t *testing.T) {
 		{"untyped literal struct part", wrap, "let c = wrap(Box { v: 2 }); let d: Box[i64] = c; print(d.v);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, test.pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -755,7 +755,7 @@ func TestGenericCallTakesAWholeCompositeLiteral(t *testing.T) {
 		{"two typed places", id, "let c = id((2, 3)); let d: (i64, u8) = c; let e: (i32, u8) = c; print(d.0);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, test.pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -784,7 +784,7 @@ func TestTypedArgumentDecidesACompositeLiteral(t *testing.T) {
 		{"written type arguments at a local", "let b: Box[i64] = Box[i32] { v: 2 }; print(b.v);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pick+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pick+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -810,7 +810,7 @@ func TestLambdaResultFollowsAGenericCall(t *testing.T) {
 		{"outer local beside a typed argument out of range", "let x: u8 = 1; let m = 300; let y = pick(x, () => m); print(y);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -840,7 +840,7 @@ func TestLambdaLiteralResultFollowsTheCall(t *testing.T) {
 		{"lambda value that no call takes", "let f = () => 3; let y: u8 = f(); print(y);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -865,7 +865,7 @@ func TestLambdaLiteralResultFollowsANestedCall(t *testing.T) {
 		{"function-typed parameter out of range", "print(run(() => id(300)));", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -893,7 +893,7 @@ func TestValueBranchOfLiteralsFollowsAGenericCall(t *testing.T) {
 		{"lambda result out of range", "let y: u8 = apply(() => if (c) { 3 } else { 300 }); print(y);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { let c = true; "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { let c = true; "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -918,7 +918,7 @@ func TestLambdaLiteralResultFollowsACompositeResult(t *testing.T) {
 		{"function result settles", "let h = wrap(() => 300); let y: u8 = h(); print(y);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -927,7 +927,7 @@ func TestLambdaLiteralResultFollowsACompositeResult(t *testing.T) {
 }
 
 func TestGenericCallInAPartFollowsTheDestination(t *testing.T) {
-	const pre = "struct Box[T] { v: T }\nenum Opt[T] { Has(T), Nope }\nfunction id[T](x: T): T { return x; }\nfunction apply[T](f: () => T): T { return f(); }\nfunction take(o: Option[u8]): void { if let Some(v) = o { print(v); } }\n"
+	const pre = "struct Box[T] { v: T }\nenum Opt[T] { Has(T), Nope }\nfunction id[T](x: T): T { return x; }\nfunction apply[T](f: () => T): T { return f(); }\nfunction take(o: Option[u8]): () { if let Some(v) = o { print(v); } }\n"
 	for _, test := range []struct {
 		name, body, codes string
 	}{
@@ -945,7 +945,7 @@ func TestGenericCallInAPartFollowsTheDestination(t *testing.T) {
 		{"payload at an argument out of range", "take(Some(id(300)));", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -967,7 +967,7 @@ func TestTypedCompositeArgumentDecidesBesideALiteral(t *testing.T) {
 		{"literal out of range in an array call", "let a: u8[] = [250]; print(fst(a, 300));", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -992,7 +992,7 @@ func TestGenericCallInACompositeLocalStaysOpen(t *testing.T) {
 		{"option out of range", "let b = Some(id(300)); let p: Option[u8] = b; print(1);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1014,7 +1014,7 @@ func TestLambdaFloatCallResultFollowsTheCall(t *testing.T) {
 		{"integer place", "let y: u8 = apply(() => id(2.5)); print(y);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1039,7 +1039,7 @@ func TestCallArgumentOfACompositeCallFollowsTheLocal(t *testing.T) {
 		{"float into an integer place", "let v = mk(-id(2.5)); let w: Box[u8] = v; print(w.v);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1068,7 +1068,7 @@ func TestDestructuredLiteralPartFollowsItsUse(t *testing.T) {
 		{"part kept at its first width", "let (a, b) = (250, 1); let z: u16 = a; let x: u8 = a; print(x);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1093,7 +1093,7 @@ func TestStructDestructuredLiteralFieldFollowsItsUse(t *testing.T) {
 		{"tuple field", "let Box { v } = Box { v: (250, 1) }; let (a, b) = v; let x: u8 = a; print(x + 10); print(b);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1118,7 +1118,7 @@ func TestTuplePatternOnALiteralScrutineeFollowsItsUse(t *testing.T) {
 		{"two arms", "match (250, 1) { (1, b) => { print(b); }, (a, b) => { let x: u8 = a; print(x + 10); } }", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1141,7 +1141,7 @@ func TestForLoopVariableOverLiteralsFollowsItsUse(t *testing.T) {
 		{"append on a struct field follows its result", "let p = P { a: [2] }; let b = p.a.append(3); let z: u8[] = b; print(z[1]);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "struct P[T] { a: T }\nfunction main(): void { "+test.body+" }\n")
+			err := checkSource(t, "struct P[T] { a: T }\nfunction main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1174,7 +1174,7 @@ func TestMethodCallOnALiteralStructLocalFollowsItsUse(t *testing.T) {
 		{"literal receiver out of range", "let x: u8 = Box { v: 300 }.get(); print(x);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1198,7 +1198,7 @@ func TestMethodCallOnALiteralEnumLocalFollowsItsUse(t *testing.T) {
 		{"receiver argument that is not a type parameter", "let o: Opt[Opt[i32]] = Opt.Some(Opt.Some(5)); let x: i32 = o.flat().or_else(1); print(x);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1235,7 +1235,7 @@ func TestMethodCallOnACompositeLiteralReceiverFollowsItsUse(t *testing.T) {
 		{"element receiver", "let bs = [Box { v: 250 }, Box { v: 1 }]; let x: u8 = bs[0].get(); print(x);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1259,7 +1259,7 @@ func TestMatchOnAPartOfALiteralLocalFollowsItsUse(t *testing.T) {
 		{"match value on a tuple part out of range", "let t = (Opt.Some(300), 1); let x: u8 = match (t.0) { Opt.Some(v) => v, Opt.None => 0 }; print(x);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1270,7 +1270,7 @@ func TestMatchOnAPartOfALiteralLocalFollowsItsUse(t *testing.T) {
 // An integer local at a float place outside a branch stays an integer, so
 // the place gives E003 or E038. A value branch reads it as a float (#20061).
 func TestIntegerLocalAtAFloatPlaceStaysAnInteger(t *testing.T) {
-	const pre = "function idt[T](t: T): T { return t; }\nfunction take(o: Option[f64]): void { }\n"
+	const pre = "function idt[T](t: T): T { return t; }\nfunction take(o: Option[f64]): () { }\n"
 	for _, test := range []struct {
 		name, body, codes string
 	}{
@@ -1300,7 +1300,7 @@ func TestIntegerLocalAtAFloatPlaceStaysAnInteger(t *testing.T) {
 		{"payload array element beside a float", "let z = 2; let a: Option[f64][] = [Some(z), Some(0.5)];", "E034"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkTwice(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkTwice(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1319,7 +1319,7 @@ func TestIntegerLiteralPayloadTakesAFloatEnumArray(t *testing.T) {
 		{"too wide for its integer type", "let a: Option[u8][] = [Some(300)];", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			err := checkSource(t, "function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -1342,7 +1342,7 @@ func TestPartlyTypedArgumentBesideAnArrayOfLiterals(t *testing.T) {
 		{"variant before, typed clash", "let a = rev(Ok(1 as u8), [Ok(2 as u16)]); print(1);", "E038"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}

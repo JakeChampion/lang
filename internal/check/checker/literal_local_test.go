@@ -235,7 +235,7 @@ func TestBadElementAfterASettledLiteralHasTheOnlyDiagnostic(t *testing.T) {
 		"let a: f64[] = [5, x, s];",
 		"let a: u8[] = [5, x, s];",
 	} {
-		err := checkSource(t, "function f(x: i32, s: string): void { "+body+" }\nfunction main(): i32 { return 0; }\n")
+		err := checkSource(t, "function f(x: i32, s: string): () { "+body+" }\nfunction main(): i32 { return 0; }\n")
 		if err == nil || !strings.Contains(err.Error(), "array element: expected i32, got string") || strings.Contains(err.Error(), `variable "a"`) {
 			t.Errorf("%s: want only the E034 of the element, got: %v", body, err)
 		}
@@ -269,7 +269,7 @@ func TestArrayDestinationWithABadElement(t *testing.T) {
 		{"let h = 1; let a: f64[] = [x, h];", []string{`variable "a": expected f64[], got i32[]`}, []string{"array element"}},
 	}
 	for _, c := range cases {
-		err := checkSource(t, "function f(x: i32, xs: i32[], s: string): void { "+c.body+" }\nfunction main(): i32 { return 0; }\n")
+		err := checkSource(t, "function f(x: i32, xs: i32[], s: string): () { "+c.body+" }\nfunction main(): i32 { return 0; }\n")
 		if err == nil {
 			t.Errorf("%s: accepted", c.body)
 			continue

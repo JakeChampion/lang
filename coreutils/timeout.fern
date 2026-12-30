@@ -108,7 +108,7 @@ function fork_timer(f: ld.Format, seconds: ld.LD, fwd: i32[]): i32 {
   return 0;
 }
 
-function cancel_timer(pid: i32): void {
+function cancel_timer(pid: i32): () {
   match (signal.send(pid, 9)) {
     Ok(_) => {},
     Err(_) => {}
@@ -172,7 +172,7 @@ function wait_status(r: i64): i32 {
   return (r & 65535) as i32;
 }
 
-function deliver(sig: i32, cmd: string, cpid: i32, foreground: bool, verbose: bool): void {
+function deliver(sig: i32, cmd: string, cpid: i32, foreground: bool, verbose: bool): () {
   if (verbose) {
     let shown = signals.name(sig);
     if (sig == 0 || shown == "") {
@@ -195,14 +195,14 @@ function deliver(sig: i32, cmd: string, cpid: i32, foreground: bool, verbose: bo
   }
 }
 
-function send(pid: i32, sig: i32): void {
+function send(pid: i32, sig: i32): () {
   match (signal.send(pid, sig)) {
     Ok(_) => {},
     Err(_) => {}
   }
 }
 
-function run_child(cmd: string, argv: string[]): void {
+function run_child(cmd: string, argv: string[]): () {
   let en = gnu.exec_command(cmd, argv, environ());
   gnu.error("failed to run command " + diagnostic.quote(cmd) + ": " + errno.text(en));
   if (en == 2) {

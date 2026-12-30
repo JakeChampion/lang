@@ -5,7 +5,7 @@ import "../ssalargearraymachine" as large;
 import "../ssadecrementtext" as text;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("array release composition controls failed: " + group);
     exit(180);
@@ -26,7 +26,7 @@ function array_change(s: string, from: string, to: string): string {
   return outer[0] + "__fn___fern_arr_dec:\n" + change(body[0], from, to) + "__fn___fern_str_free:\n" + body[1];
 }
 
-function paths(s: string): void {
+function paths(s: string): () {
   for from in ["jb .Larrdec_ret", "subl $1, %ecx", "incl __fern_rc_underflow(%rip)"] {
     let broken = array_change(s, from, "");
     require(small.check(broken) && large.check(broken), "count-one remains valid: " + from);
@@ -41,7 +41,7 @@ function paths(s: string): void {
   require(release.check(array_change(s, "jb .Larrdec_ret", "jnae .Larrdec_ret")), "equivalent low-pointer branch");
 }
 
-function dependencies(s: string): void {
+function dependencies(s: string): () {
   for name in ["__fern_heap_base", "__fern_heap_end", "__fern_freelist", "__fern_large_freelist", "__fern_rc_underflow"] {
     require(!release.check(change(s, name + ":", "missing_" + name + ":")), "required declaration: " + name);
   }
@@ -54,7 +54,7 @@ function dependencies(s: string): void {
   require(!release.check(".set alias, __fn___fern_arr_dec\n" + s), "closed namespace");
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(release.check(output), "actual complete output");
   require(!release.check(""), "empty output");
   let minimal = ".text\n__fn___fern_arr_dec:\nmovq 8(%rsp), %rax\n__fn___fern_arr_dec.r:\n__fn___fern_arr_dec.u:\nret\n";

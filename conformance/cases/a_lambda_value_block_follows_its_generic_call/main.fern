@@ -6,7 +6,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let c = true;
   let a: u8 = apply(() => if (c) { id(250) } else { 1 });
   print(a + 10);

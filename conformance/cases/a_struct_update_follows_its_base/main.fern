@@ -3,7 +3,7 @@ struct P[T] {
   b: T,
 }
 
-function main(): void {
+function main(): () {
   let n = 2;
   let p = P { a: n, b: 4 };
   let q = P { ...p, a: 3 };

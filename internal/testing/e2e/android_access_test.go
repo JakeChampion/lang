@@ -17,10 +17,10 @@ pub function access_ctx(activity: usize): usize { return new_context(activity); 
 pub function message_fd(ctx: usize): i32 { unsafe { return Context.c_load_message_read(ctx); } }
 pub function reply_fd(ctx: usize): i32 { unsafe { return Context.c_load_reply_write(ctx); } }
 pub function ui_fd(ctx: usize): i32 { unsafe { return Context.c_load_ui_read(ctx); } }
-pub function publish(ctx: usize): void {
+pub function publish(ctx: usize): () {
   publish_tree(ctx, [AccessItem { id: 0, x: 0, y: 0, w: 100, h: 50, text: "Clock", actions: 0 }, AccessItem { id: 1, x: 0, y: 100, w: 200, h: 80, text: "Maps", actions: ACCESS_CLICK }]);
 }
-pub function hover_at(ctx: usize, x: i32, y: i32): void { hover(ctx, 9, x, y); }
+pub function hover_at(ctx: usize, x: i32, y: i32): () { hover(ctx, 9, x, y); }
 pub function pump(ctx: usize): i32 { unsafe { return on_ui_request(Context.c_load_ui_read(ctx), 1, ctx); } }
 pub function provider(env: usize, thiz: usize): usize { return access_provider(jni.Env { ptr: env }, thiz); }
 pub function node(env: usize, thiz: usize, id: i32): usize { return access_node(jni.Env { ptr: env }, thiz, id); }
@@ -275,7 +275,7 @@ const KEYS: string = "dev.fern.imetest.Keys";
 pub function make(e: usize, service: usize): usize {
   return ime.input_view(jni.Env { ptr: e }, service, "dev.fern.imetest.Board", 240, 0 as usize);
 }
-pub function on_destroy(e: usize, service: usize): void {
+pub function on_destroy(e: usize, service: usize): () {
   ime.destroyed(jni.Env { ptr: e }, service);
 }
 pub function on_message(e: usize, service: usize, msg: usize): i32 {

@@ -9,7 +9,7 @@ struct Two[T] {
   b: T,
 }
 
-function main(): void {
+function main(): () {
   let k = 3;
   let n: u64 = [9, k][1];
   print(n + k * 3000000000);

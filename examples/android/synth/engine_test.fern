@@ -68,11 +68,11 @@ function loaded(p: patch.Patch): offline.Offline {
   return o;
 }
 
-function note_on(o: offline.Offline, note: i32): void {
+function note_on(o: offline.Offline, note: i32): () {
   let ok = o.send([engine.note_on_event(note, 1.0f32)]);
 }
 
-function note_off(o: offline.Offline, note: i32): void {
+function note_off(o: offline.Offline, note: i32): () {
   let ok = o.send([engine.note_off_event(note)]);
 }
 

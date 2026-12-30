@@ -7,7 +7,7 @@ import "../ssacredittext" as retained;
 import "../ssaprepare";
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("allocation chain controls failed: " + group);
     exit(180);
@@ -19,13 +19,13 @@ function change(s: string, from: string, to: string): string {
   return s.split(from).join(to);
 }
 
-function dependency(output: ssaprepare.Output, from: string, to: string): void {
+function dependency(output: ssaprepare.Output, from: string, to: string): () {
   let changed = ssaprepare.Output { ...output, text: change(output.text, from, to) };
   require(box.check(changed.text) && constructor.check(changed, "parent"), "conditional callers still pass " + from);
   require(!chain.allocator(changed.text) && !chain.array_box(changed.text) && !chain.record(changed, "parent"), "composed dependency refuses " + from);
 }
 
-function allocator_paths(output: ssaprepare.Output): void {
+function allocator_paths(output: ssaprepare.Output): () {
   dependency(output, "__fern_alloc:", "__absent_alloc:");
   dependency(output, "popq (%rdi)\n    movq $0, (%rax)\n    ret", "popq (%rax)\n    movq $0, (%rax)\n    ret");
   dependency(output, "ja .Lalloc_oom\n    movq %rdi, __fern_heap_ptr(%rip)", "ja .Lalloc_oom\n    movq %rax, __fern_heap_ptr(%rip)");
@@ -57,7 +57,7 @@ function coherent(output: ssaprepare.Output, from: string, to: string): ssaprepa
   return ssaprepare.Output { text: change(output.text, row.assembly, assembly), bodies: [ssaprepare.Emitted { ...row, assembly: assembly }] };
 }
 
-function frames(output: ssaprepare.Output): void {
+function frames(output: ssaprepare.Output): () {
   for amount in ["8", "16"] {
     let changed = coherent(output, box_call(output), "subq $" + amount + ", %rsp\n" + box_call(output) + "\naddq $" + amount + ", %rsp");
     require(chain.record(changed, "parent"), "derived alternate frame " + amount);
@@ -94,7 +94,7 @@ function field_store(text: string, at: string): string {
   return "";
 }
 
-function caller_dependencies(output: ssaprepare.Output): void {
+function caller_dependencies(output: ssaprepare.Output): () {
   let bad_box = change(output.text, "leaq 24(,%rdi,8), %rdi", "leaq 16(,%rdi,8), %rdi");
   require(chain.allocator(bad_box) && !chain.array_box(bad_box), "allocator cannot certify helper request");
   require(!chain.record(ssaprepare.Output { ...output, text: bad_box }, "parent"), "constructor binds helper");
@@ -106,7 +106,7 @@ function caller_dependencies(output: ssaprepare.Output): void {
   require(!chain.allocator(output.text + "\n.text\n__fern_alloc:\nret\n"), "unique dependency namespace");
 }
 
-pub function run(output: ssaprepare.Output): void {
+pub function run(output: ssaprepare.Output): () {
   require(chain.allocator(output.text) && chain.array_box(output.text) && chain.record(output, "parent"), "actual complete output");
   allocator_paths(output);
   frames(output);

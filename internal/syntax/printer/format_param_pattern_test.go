@@ -52,7 +52,7 @@ func TestFormatDestructuringParamRoundTrips(t *testing.T) {
 			if !strings.Contains(got, tc.want) {
 				t.Errorf("got:\n%s\nwant it to contain %q", got, tc.want)
 			}
-			for _, bad := range []string{"__ptuple_", ": void"} {
+			for _, bad := range []string{"__ptuple_", ": ()"} {
 				if strings.Contains(got, bad) {
 					t.Errorf("got:\n%s\nwant it NOT to contain %q", got, bad)
 				}

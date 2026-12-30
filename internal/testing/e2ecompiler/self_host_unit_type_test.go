@@ -7,12 +7,12 @@ import (
 	"testing"
 )
 
-const unitRuntimeProgram = `function sink(u: void): i32 { return 7; }
-function fallible(): Result[void, i32] { return Ok(()); }
+const unitRuntimeProgram = `function sink(u: ()): i32 { return 7; }
+function fallible(): Result[(), i32] { return Ok(()); }
 function main(): i32 {
-    let u: void = ();
+    let u: () = ();
     let v = ();
-    let t: (void, i32) = ((), 5);
+    let t: ((), i32) = ((), 5);
     let n: i32 = 0;
     match (fallible()) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 10; } }
     return n + sink(u) + sink(v) + sink(t.0) + t.1;

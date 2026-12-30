@@ -142,7 +142,7 @@ function safe_path(name: string): string {
 }
 
 // Makes the folder `dir` of the phone and each folder above it.
-function ensure(dir: string): Result[void, string] {
+function ensure(dir: string): Result[(), string] {
   if (store.list(store.Local, dir).is_ok()) {
     return Ok(());
   }

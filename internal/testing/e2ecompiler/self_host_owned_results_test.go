@@ -15,7 +15,7 @@ func checkedOwnedResultCases(t *testing.T, bin string, runner []string, dir stri
 	t.Helper()
 	const prefix = `struct Box { values: u8[] }
 function take(own box: Box): Box { return box; }
-function (own box: Box) close(): void {}
+function (own box: Box) close(): () {}
 `
 	for _, tc := range []struct{ name, body, code string }{
 		{"owned enum state", `enum State { Plain, Secured(Box), Awaiting(Option[Box]) } function awaiting(own state: State): own State { match (state) { Secured(box) => { return Awaiting(Some(box)); }, _ => { return Awaiting(None); } } return Awaiting(None); }`, ""},
@@ -25,26 +25,26 @@ function (own box: Box) close(): void {}
 		{"borrowed match alias", `enum State { Plain, Secured(Box) } function unwrap(state: State): own Box { match (state) { Secured(box) => { let local = box; return local; }, _ => { return Box { values: [] }; } } return Box { values: [] }; }`, "E051"},
 		{"borrowed nested match", `enum State { Plain, Secured(Box) } function unwrap(state: Option[State]): own Box { match (state) { Some(s) => { match (s) { Secured(box) => { return box; }, _ => {} } }, _ => {} } return Box { values: [] }; }`, "E051"},
 		{"borrowed match shadow", `enum State { Plain, Secured(Box) } function unwrap(state: State, own box: Box): own Box { match (state) { Secured(box) => { return box; }, _ => { return box; } } return box; }`, "E051"},
-		{"borrowed match capture", `enum State { Plain, Secured(Box) } function outer(state: State): void { let get = (): own Box => { match (state) { Secured(box) => { return box; }, _ => { return Box { values: [] }; } } return Box { values: [] }; }; }`, "E051"},
+		{"borrowed match capture", `enum State { Plain, Secured(Box) } function outer(state: State): () { let get = (): own Box => { match (state) { Secured(box) => { return box; }, _ => { return Box { values: [] }; } } return Box { values: [] }; }; }`, "E051"},
 		{"fresh scalar field", `function fresh(x: Box): own Box { return Box { values: [x.values.len() as u8] }; }`, ""},
-		{"checked value copy", `@value struct Key { bytes: u8[] } function (own k: Key) erase(): void {} function copy(k: Key): own Key { return k; }`, ""},
+		{"checked value copy", `@value struct Key { bytes: u8[] } function (own k: Key) erase(): () {} function copy(k: Key): own Key { return k; }`, ""},
 		{"method result", `function (x: Box) fresh(): own Box { return Box { values: [] }; } function pass(x: Box): own Box { return x.fresh(); }`, ""},
-		{"call copy direct array", `function loan(x: i32[]): i32[] { return x; } function consume(own x: i32[]): void {} function run(x: i32[]): void { consume(loan(x)); print(x.len()); }`, ""},
-		{"call copy local array", `function loan(x: i32[]): i32[] { return x; } function consume(own x: i32[]): void {} function run(x: i32[]): void { let y = loan(x); consume(y); print(x.len()); }`, ""},
-		{"call copy callback result", `function run(x: i32[], f: (i32[]) => i32[]): void { consume(f(x)); print(x.len()); } function consume(own x: i32[]): void {}`, ""},
-		{"call copy nested data", `struct Data { bytes: u8[] } function loan(x: Data): Data { return x; } function consume(own x: Data): void {} function run(x: Data): void { let y = loan(x); consume(y); print(x.bytes.len()); }`, ""},
-		{"call copy checked value", `@value struct Key { bytes: u8[] } function (own x: Key) close(): void {} function loan(x: Key): Key { return x; } function consume(own x: Key): void {} function run(x: Key): void { consume(loan(x)); print(x.bytes.len()); }`, ""},
-		{"call copy resource", `struct H { fd: i32 } function (own h: H) close(): void {} function loan(x: H): H { return x; } function consume(own x: H): void {} function run(x: H): void { consume(loan(x)); }`, "E051"},
-		{"call copy resource array", `struct H { fd: i32 } function (own h: H) close(): void {} function loan(x: H[]): H[] { return x; } function consume(own x: H[]): void {} function run(x: H[]): void { let y = loan(x); consume(y); }`, "E051"},
-		{"call copy cell", `function loan(x: Cell[i32]): Cell[i32] { return x; } function consume(own x: Cell[i32]): void {} function run(x: Cell[i32]): void { consume(loan(x)); }`, ""},
-		{"call copy callback", `function loan(x: () => i32): () => i32 { return x; } function consume(own x: () => i32): void {} function run(x: () => i32): void { consume(loan(x)); }`, "E051"},
-		{"call copy unconstrained generic", `function loan[T](x: T): T { return x; } function consume[T](own x: T): void {} function run[T](x: T): void { consume(loan(x)); }`, "E051"},
-		{"resource counterpart e051-result-is-the-borrowed-parameter", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"call copy direct array", `function loan(x: i32[]): i32[] { return x; } function consume(own x: i32[]): () {} function run(x: i32[]): () { consume(loan(x)); print(x.len()); }`, ""},
+		{"call copy local array", `function loan(x: i32[]): i32[] { return x; } function consume(own x: i32[]): () {} function run(x: i32[]): () { let y = loan(x); consume(y); print(x.len()); }`, ""},
+		{"call copy callback result", `function run(x: i32[], f: (i32[]) => i32[]): () { consume(f(x)); print(x.len()); } function consume(own x: i32[]): () {}`, ""},
+		{"call copy nested data", `struct Data { bytes: u8[] } function loan(x: Data): Data { return x; } function consume(own x: Data): () {} function run(x: Data): () { let y = loan(x); consume(y); print(x.bytes.len()); }`, ""},
+		{"call copy checked value", `@value struct Key { bytes: u8[] } function (own x: Key) close(): () {} function loan(x: Key): Key { return x; } function consume(own x: Key): () {} function run(x: Key): () { consume(loan(x)); print(x.bytes.len()); }`, ""},
+		{"call copy resource", `struct H { fd: i32 } function (own h: H) close(): () {} function loan(x: H): H { return x; } function consume(own x: H): () {} function run(x: H): () { consume(loan(x)); }`, "E051"},
+		{"call copy resource array", `struct H { fd: i32 } function (own h: H) close(): () {} function loan(x: H[]): H[] { return x; } function consume(own x: H[]): () {} function run(x: H[]): () { let y = loan(x); consume(y); }`, "E051"},
+		{"call copy cell", `function loan(x: Cell[i32]): Cell[i32] { return x; } function consume(own x: Cell[i32]): () {} function run(x: Cell[i32]): () { consume(loan(x)); }`, ""},
+		{"call copy callback", `function loan(x: () => i32): () => i32 { return x; } function consume(own x: () => i32): () {} function run(x: () => i32): () { consume(loan(x)); }`, "E051"},
+		{"call copy unconstrained generic", `function loan[T](x: T): T { return x; } function consume[T](own x: T): () {} function run[T](x: T): () { consume(loan(x)); }`, "E051"},
+		{"resource counterpart e051-result-is-the-borrowed-parameter", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function passthru(xs: H[]): H[] { return xs; }
 function borrowed_source(source: H[]): i32 { return keep(passthru(source)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-a-local", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-a-local", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function hop(xs: H[]): H[] {
     let y: H[] = xs;
@@ -52,26 +52,26 @@ function hop(xs: H[]): H[] {
 }
 function borrowed_source(source: H[]): i32 { return keep(hop(source)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-a-chain", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-a-chain", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function passthru(xs: H[]): H[] { return xs; }
 function relay(ys: H[]): H[] { return passthru(ys); }
 function borrowed_source(source: H[]): i32 { return keep(relay(source)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-a-generic-callback", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-a-generic-callback", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function fold[A](xs: H[], acc: A, f: (H[], A) => A): A { return f(xs, acc); }
 function pick(xs: H[], acc: H[]): H[] { return xs; }
 function collect(xs: H[]): H[] { let none: H[] = []; return fold(xs, none, pick); }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(collect(xs)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-a-function-parameter", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-a-function-parameter", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function via(xs: H[], f: (H[]) => H[]): H[] { return f(xs); }
 function same(xs: H[]): H[] { return xs; }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(via(xs, same)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-a-closure-local", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-a-closure-local", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function via(xs: H[]): H[] {
     let f: (H[]) => H[] = (a: H[]): H[] => a;
@@ -79,7 +79,7 @@ function via(xs: H[]): H[] {
 }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(via(xs)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-a-bounded-generic", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-a-bounded-generic", `struct H { fd: i32 } function (own h: H) close(): () {}
 trait Named {
   function (self: Self) name(): string;
 }
@@ -92,18 +92,18 @@ function first[T: Named](t: T, xs: H[]): H[] { return xs; }
 function relay(xs: H[]): H[] { return first(N { s: "a" }, xs); }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(relay(xs)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-a-value-if", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-a-value-if", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function pick(c: bool, xs: H[], ys: H[]): H[] { return if (c) { xs } else { ys }; }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; let ys: H[] = []; return keep(pick(true, xs, ys)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-an-else-if-arm", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-an-else-if-arm", `struct H { fd: i32 } function (own h: H) close(): () {}
 function mk(): H[] { return [H { fd: 2 }]; }
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function pick(a: i32, xs: H[]): H[] { return if (a == 1) { mk() } else if (a == 2) { xs } else { mk() }; }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(pick(1, xs)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-a-value-if-local", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-a-value-if-local", `struct H { fd: i32 } function (own h: H) close(): () {}
 function mk(): H[] { return [H { fd: 2 }]; }
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function pick(c: bool, xs: H[]): H[] {
@@ -112,24 +112,24 @@ function pick(c: bool, xs: H[]): H[] {
 }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(pick(true, xs)); }
 `, "E051"},
-		{"resource counterpart e051-result-borrowed-through-a-value-match", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-result-borrowed-through-a-value-match", `struct H { fd: i32 } function (own h: H) close(): () {}
 enum E { A, B }
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function pick(e: E, xs: H[], ys: H[]): H[] { return match (e) { E.A => xs, E.B => ys }; }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; let ys: H[] = []; return keep(pick(E.A, xs, ys)); }
 `, "E051"},
-		{"resource counterpart e051-generic-returning-its-type-parameter-is-not-fresh", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-generic-returning-its-type-parameter-is-not-fresh", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys.len(); }
 function mk(): H[] { return [H { fd: 1 }]; }
 function call[T](f: () => T): T { return f(); }
 function borrowed_source(source: H[]): i32 { let factory = (): H[] => source; return keep(call(factory)); }
 `, "E051"},
-		{"resource counterpart e051-written-iife-retains-borrowed-array", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-written-iife-retains-borrowed-array", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function id(xs: H[]): H[] { return ((): H[] => xs)(); }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(id(xs)); }
 `, "E051"},
-		{"resource counterpart e051-an-element-that-is-a-pointer-still-borrows", `struct H { fd: i32 } function (own h: H) close(): void {}
+		{"resource counterpart e051-an-element-that-is-a-pointer-still-borrows", `struct H { fd: i32 } function (own h: H) close(): () {}
 function keep(own ys: H[]): i32 { return ys.len(); }
 function firsts(xs: H[]): H[] {
     let out: H[] = [];
@@ -139,37 +139,37 @@ function firsts(xs: H[]): H[] {
 function borrowed_source(source: H[]): i32 { return keep(firsts(source)); }
 `, "E051"},
 
-		{"generic data copy", `struct Data[T] { value: T } function loan[T](x: Data[T]): Data[T] { return x; } function consume(own x: Data[i32]): void {} function run(x: Data[i32]): void { let y = loan(x); consume(y); print(x.value); }`, ""},
+		{"generic data copy", `struct Data[T] { value: T } function loan[T](x: Data[T]): Data[T] { return x; } function consume(own x: Data[i32]): () {} function run(x: Data[i32]): () { let y = loan(x); consume(y); print(x.value); }`, ""},
 		{"data field copy", `struct Wv { v: i32[] } function inner(w: Wv): i32[] { return w.v; } function consume(own xs: i32[]): i32 { return xs.len(); } function f(w: Wv): i32 { return consume(inner(w)); }`, ""},
-		{"data function strengthening", `function loan(x: i32[]): i32[] { return x; } function run(): void { let f: (i32[]) => own i32[] = loan; }`, "E003"},
-		{"reused generic cell", `struct Data[T] { value: T } struct Mixed { first: Data[i32], second: Data[Cell[i32]] } function loan(x: Mixed): Mixed { return x; } function consume(own x: Mixed): void {} function run(x: Mixed): void { consume(loan(x)); }`, ""},
-		{"shadowed data name", `struct Data { bytes: u8[] } function loan[Data](x: Data): Data { return x; } function consume[Data](own x: Data): void {} function run[Data](x: Data): void { consume(loan(x)); }`, "E051"},
-		{"copy cache concrete first", `struct Data { bytes: u8[] } struct Wrap[T] { value: T } function loan_concrete(x: Wrap[Data]): Wrap[Data] { return x; } function consume_concrete(own x: Wrap[Data]): void {} function concrete(x: Wrap[Data]): void { consume_concrete(loan_concrete(x)); } function loan_generic[Data](x: Wrap[Data]): Wrap[Data] { return x; } function consume_generic[Data](own x: Wrap[Data]): void {} function generic[Data](x: Wrap[Data]): void { consume_generic(loan_generic(x)); } `, "E051"},
-		{"copy cache generic first", `struct Data { bytes: u8[] } struct Wrap[T] { value: T } function loan_generic[Data](x: Wrap[Data]): Wrap[Data] { return x; } function consume_generic[Data](own x: Wrap[Data]): void {} function generic[Data](x: Wrap[Data]): void { consume_generic(loan_generic(x)); } function loan_concrete(x: Wrap[Data]): Wrap[Data] { return x; } function consume_concrete(own x: Wrap[Data]): void {} function concrete(x: Wrap[Data]): void { consume_concrete(loan_concrete(x)); } `, "E051"},
+		{"data function strengthening", `function loan(x: i32[]): i32[] { return x; } function run(): () { let f: (i32[]) => own i32[] = loan; }`, "E003"},
+		{"reused generic cell", `struct Data[T] { value: T } struct Mixed { first: Data[i32], second: Data[Cell[i32]] } function loan(x: Mixed): Mixed { return x; } function consume(own x: Mixed): () {} function run(x: Mixed): () { consume(loan(x)); }`, ""},
+		{"shadowed data name", `struct Data { bytes: u8[] } function loan[Data](x: Data): Data { return x; } function consume[Data](own x: Data): () {} function run[Data](x: Data): () { consume(loan(x)); }`, "E051"},
+		{"copy cache concrete first", `struct Data { bytes: u8[] } struct Wrap[T] { value: T } function loan_concrete(x: Wrap[Data]): Wrap[Data] { return x; } function consume_concrete(own x: Wrap[Data]): () {} function concrete(x: Wrap[Data]): () { consume_concrete(loan_concrete(x)); } function loan_generic[Data](x: Wrap[Data]): Wrap[Data] { return x; } function consume_generic[Data](own x: Wrap[Data]): () {} function generic[Data](x: Wrap[Data]): () { consume_generic(loan_generic(x)); } `, "E051"},
+		{"copy cache generic first", `struct Data { bytes: u8[] } struct Wrap[T] { value: T } function loan_generic[Data](x: Wrap[Data]): Wrap[Data] { return x; } function consume_generic[Data](own x: Wrap[Data]): () {} function generic[Data](x: Wrap[Data]): () { consume_generic(loan_generic(x)); } function loan_concrete(x: Wrap[Data]): Wrap[Data] { return x; } function consume_concrete(own x: Wrap[Data]): () {} function concrete(x: Wrap[Data]): () { consume_concrete(loan_concrete(x)); } `, "E051"},
 		{"conditional result", `function pass[T](own x: T, b: bool): own T { return if (b) { x } else { x }; }`, ""},
 		{"match result", `function pass[T](own x: T, b: bool): own T { return match (b) { true => x, false => x }; }`, ""},
-		{"local function capture", `function run(own x: Box): void { function f(): own Box { return x; } }`, "E051"},
+		{"local function capture", `function run(own x: Box): () { function f(): own Box { return x; } }`, "E051"},
 		{"borrowed conditional", `function pass(x: Box, b: bool): own Box { return if (b) { x } else { Box { values: [] } }; }`, "E051"},
 		{"bound factory", `trait Factory { function make(): own Self; } impl Factory for Box { function make(): own Self { return Box { values: [] }; } } function make[T: Factory](): own T { return T.make(); }`, ""},
 		{"trait promise", `trait Factory { function make(): own Self; } impl Factory for Box { function make(): Self { return Box { values: [] }; } }`, "E021"},
 		{"copied array element", `struct Data { bytes: u8[] } function wrap(data: Data): own Data[] { return [data]; }`, ""},
 		{"copied tuple field", `struct Data { bytes: u8[] } function wrap(data: Data): own (Data, i32) { return (data, 1); }`, ""},
 		{"copied record field", `struct Data { bytes: u8[] } struct Outer { data: Data } function wrap(data: Data): own Outer { return Outer { data: data }; }`, ""},
-		{"copied captured element", `struct Data { bytes: u8[] } function wrap(data: Data): void { let f = (): own Data[] => [data]; }`, ""},
+		{"copied captured element", `struct Data { bytes: u8[] } function wrap(data: Data): () { let f = (): own Data[] => [data]; }`, ""},
 		{"fresh local", `function make(): own Box { let box = Box { values: [] }; return box; }`, ""},
-		{"fresh lambda local", `function run(): void { let f = (): own Box => { let box = Box { values: [] }; return box; }; }`, ""},
+		{"fresh lambda local", `function run(): () { let f = (): own Box => { let box = Box { values: [] }; return box; }; }`, ""},
 		{"owned field", `struct Outer { box: Box } function get(own outer: Outer): own Box { return outer.box; }`, ""},
 		{"borrowed local alias", `function bad(box: Box): own Box { let local = box; return local; }`, "E051"},
 		{"captured local", `function make(): own Box { let box = Box { values: [] }; let f = (): Box => box; let g = f; return box; }`, "E051"},
-		{"deferred field", `struct Outer { box: Box } function (own o: Outer) close(): void { o.box.close(); } function get(own o: Outer): own Box { defer o.close(); return o.box; }`, "E051"},
+		{"deferred field", `struct Outer { box: Box } function (own o: Outer) close(): () { o.box.close(); } function get(own o: Outer): own Box { defer o.close(); return o.box; }`, "E051"},
 		{"deferred sibling", `struct Pair { first: Box, second: Box } function get(own p: Pair): own Box { defer p.first.close(); return p.second; }`, ""},
 		{"deferred local root", `function get(): own Box { let b = Box { values: [] }; defer b.close(); return b; }`, "E051"},
-		{"deferred local field", `struct Outer { box: Box } function (own o: Outer) close(): void { o.box.close(); } function get(): own Box { let o = Outer { box: Box { values: [] } }; defer o.close(); return o.box; }`, "E051"},
+		{"deferred local field", `struct Outer { box: Box } function (own o: Outer) close(): () { o.box.close(); } function get(): own Box { let o = Outer { box: Box { values: [] } }; defer o.close(); return o.box; }`, "E051"},
 		{"generic input", `function pass[T](own x: T): own T { return x; }`, ""},
 		{"callback result", `function pass[T](own x: T, f: (own T) => own T): own T { return f(x); }`, ""},
-		{"lambda result", `function run(): void { let f: (own Box) => own Box = (own x: Box): own Box => x; }`, ""},
-		{"weaken result", `function pass(own x: Box): own Box { return x; } function run(): void { let f: (own Box) => Box = pass; }`, ""},
-		{"nested aggregate capture", `function run(x: Box): void { let f = (): own Box[] => { let xs = [x]; return xs; }; }`, "E051"},
+		{"lambda result", `function run(): () { let f: (own Box) => own Box = (own x: Box): own Box => x; }`, ""},
+		{"weaken result", `function pass(own x: Box): own Box { return x; } function run(): () { let f: (own Box) => Box = pass; }`, ""},
+		{"nested aggregate capture", `function run(x: Box): () { let f = (): own Box[] => { let xs = [x]; return xs; }; }`, "E051"},
 		{"copied f64 lanes", `function copy(x: f64x2): own f64x2 { return x; }`, ""},
 		{"copied f32 lanes", `function copy(x: f32x4): own f32x4 { return x; }`, ""},
 		{"copied map root", `function copy(m: Map[string, bool]): own Map[string, bool] { return m; }`, ""},
@@ -185,9 +185,9 @@ function borrowed_source(source: H[]): i32 { return keep(firsts(source)); }
 		{"aggregate local loan", `function pass(x: Box): own Box[] { let xs = [x]; return xs; }`, "E051"},
 		{"aggregate helper loan", `function wrap(x: Box): Box[] { return [x]; } function pass(x: Box): own Box[] { return wrap(x); }`, "E051"},
 		{"borrowed input", `function pass[T](x: T): own T { return x; }`, "E051"},
-		{"borrowed lambda input", `function run(): void { let f = (x: Box): own Box => x; }`, "E051"},
-		{"borrowed capture", `function run(x: Box): void { let f = (): own Box => x; }`, "E051"},
-		{"owned capture", `function run(own x: Box): void { let f = (): own Box => x; }`, "E051"},
+		{"borrowed lambda input", `function run(): () { let f = (x: Box): own Box => x; }`, "E051"},
+		{"borrowed capture", `function run(x: Box): () { let f = (): own Box => x; }`, "E051"},
+		{"owned capture", `function run(own x: Box): () { let f = (): own Box => x; }`, "E051"},
 		{"value cell scalar argument", `function take_cell(own c: Cell[i32]): i32 { return c.get(); } function f(): i32 { return take_cell(cell_new(7)); }`, ""},
 		{"value cell scalar result", `function f(): own Cell[i32] { return cell_new(7); }`, ""},
 		{"value cell array payload", `function f(xs: i32[]): own Cell[i32[]] { return cell_new(xs); }`, ""},
@@ -198,12 +198,12 @@ function borrowed_source(source: H[]): i32 { return keep(firsts(source)); }
 		{"value cell callback payload", `function f(x: () => i32): own Cell[() => i32] { return cell_new(x); }`, "E057"},
 		{"value cell local shadow", `function take_cell(own c: Cell[i32]): i32 { return c.get(); } function f(borrowed: Cell[i32]): i32 { let cell_new = (n: i32): Cell[i32] => borrowed; return take_cell(cell_new(7)); }`, "E051"},
 		{"value cell parameter shadow", `function take_cell(own c: Cell[i32]): i32 { return c.get(); } function f(cell_new: (i32) => Cell[i32]): i32 { return take_cell(cell_new(7)); }`, "E051"},
-		{"own cell owned set", `function eat(own c: Cell[Box]): void {} function f(own s: Cell[Box], own b: Box): void { s.set(b); eat(s); }`, ""},
+		{"own cell owned set", `function eat(own c: Cell[Box]): () {} function f(own s: Cell[Box], own b: Box): () { s.set(b); eat(s); }`, ""},
 		{"own cell borrowed snapshot", `function f(own s: Cell[Box], b: Box): i32 { s.set(b); return s.get().values.len() as i32; }`, ""},
-		{"own cell borrowed set", `function eat(own c: Cell[Box]): void {} function f(own s: Cell[Box], b: Box): void { s.set(b); eat(s); }`, "E051"},
-		{"own cell borrowed set in a branch", `function eat(own c: Cell[Box]): void {} function f(own s: Cell[Box], b: Box): void { if (b.values.len() > 0) { s.set(b); } eat(s); }`, "E051"},
+		{"own cell borrowed set", `function eat(own c: Cell[Box]): () {} function f(own s: Cell[Box], b: Box): () { s.set(b); eat(s); }`, "E051"},
+		{"own cell borrowed set in a branch", `function eat(own c: Cell[Box]): () {} function f(own s: Cell[Box], b: Box): () { if (b.values.len() > 0) { s.set(b); } eat(s); }`, "E051"},
 		{"own cell borrowed set own result", `function f(own s: Cell[Box], b: Box): own Cell[Box] { s.set(b); return s; }`, "E051"},
-		{"strengthen callback", `function pass(own x: Box): Box { return x; } function run(): void { let f: (own Box) => own Box = pass; }`, "E003"},
+		{"strengthen callback", `function pass(own x: Box): Box { return x; } function run(): () { let f: (own Box) => own Box = pass; }`, "E003"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source := prefix + tc.body + ` function main(): i32 { return 0; }`

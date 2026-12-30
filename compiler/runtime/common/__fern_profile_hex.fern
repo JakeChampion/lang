@@ -1,4 +1,4 @@
-function __fern_profile_hex(buf: usize, pc: usize): void {
+function __fern_profile_hex(buf: usize, pc: usize): () {
   __fern_profile_hex_buf(buf, pc);
   __fern_profile_write(buf, 18);
 }

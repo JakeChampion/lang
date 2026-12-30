@@ -6,7 +6,7 @@ pub enum IntegerError { Distribution, Value, Input(bits.BitError) }
 
 pub struct Distribution { width: i32, offset: u32 }
 
-function admit(distributions: [Distribution]): Result[void, IntegerError] {
+function admit(distributions: [Distribution]): Result[(), IntegerError] {
   if (distributions.len() != 4) {
     return Err(IntegerError.Distribution);
   }

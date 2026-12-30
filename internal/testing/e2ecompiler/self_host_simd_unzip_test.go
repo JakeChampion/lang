@@ -30,13 +30,13 @@ func unzipExpression(a, b string, mode int) string {
 func unzipSource() string {
 	var s strings.Builder
 	for mode := range unzipLanes {
-		fmt.Fprintf(&s, "@noinline function unzip%d(p: usize, out: usize): void { unsafe { let a=__f32x4_load_ptr(p); let b=__f32x4_load_ptr(p+16 as usize); __f32x4_store(out,%s); } }\n", mode, unzipExpression("a", "b", mode))
+		fmt.Fprintf(&s, "@noinline function unzip%d(p: usize, out: usize): () { unsafe { let a=__f32x4_load_ptr(p); let b=__f32x4_load_ptr(p+16 as usize); __f32x4_store(out,%s); } }\n", mode, unzipExpression("a", "b", mode))
 	}
-	s.WriteString("function invoke(mode: i32,p: usize,out: usize): void {\n")
+	s.WriteString("function invoke(mode: i32,p: usize,out: usize): () {\n")
 	for mode := range unzipLanes {
 		fmt.Fprintf(&s, "if (mode==%d) {unzip%d(p,out);return;}\n", mode, mode)
 	}
-	s.WriteString("}\n@noinline function pressure(p: usize,out: usize): void { unsafe {\n")
+	s.WriteString("}\n@noinline function pressure(p: usize,out: usize): () { unsafe {\n")
 	for i := 0; i < 32; i++ {
 		fmt.Fprintf(&s, "let v%d=__f32x4_load_ptr(p+%d as usize);\n", i, i*16)
 	}

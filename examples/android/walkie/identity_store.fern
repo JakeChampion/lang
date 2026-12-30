@@ -40,7 +40,7 @@ function legacy(keys: string, old: string): Result[u8[], string] {
   return Ok(rand.bytes(32));
 }
 
-pub function sync_dir(dir: string): Result[void, string] {
+pub function sync_dir(dir: string): Result[(), string] {
   let reader = open_reader(dir).map_err((e: IoError): string => e.message())?;
   let synced = reader.fsync();
   let closed = reader.close();
@@ -48,7 +48,7 @@ pub function sync_dir(dir: string): Result[void, string] {
   return closed.map_err((e: IoError): string => e.message());
 }
 
-pub function commit(path: string, bytes: [u8]): Result[void, string] {
+pub function commit(path: string, bytes: [u8]): Result[(), string] {
   let temp = path + ".next";
   let writer = open_writer(temp).map_err((e: IoError): string => e.message())?;
   if let Err(e) = writer.write_bytes(bytes) {
@@ -62,7 +62,7 @@ pub function commit(path: string, bytes: [u8]): Result[void, string] {
   return rename(temp, path).map_err((e: IoError): string => e.message());
 }
 
-pub function remove_plain(dir: string, name: string): Result[void, string] {
+pub function remove_plain(dir: string, name: string): Result[(), string] {
   return match (remove_file(dir + "/" + name)) {
     Ok(_) => sync_dir(dir),
     Err(NotFound(_)) => Ok(()),

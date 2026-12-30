@@ -83,7 +83,7 @@ function main(): i32 {
 }`, "", 7, true},
 	{"defer-reads-binding-after-try",
 		`function get(ok: bool): Option[i32] { if (ok) { return Some(1); } return None; }
-function show(n: i32): void { if (n == 1) { print("deferred"); } }
+function show(n: i32): () { if (n == 1) { print("deferred"); } }
 function f(ok: bool): Option[i32] {
     let x: i32 = get(ok)?;
     defer show(x);
@@ -96,7 +96,7 @@ function main(): i32 {
 }`, "deferred\nsome\nnone\n", 0, false},
 	{"unannotated-resources-after-try",
 		`struct Rd { name: string }
-function (r: Rd) shut(): void { print("close " + r.name); }
+function (r: Rd) shut(): () { print("close " + r.name); }
 function open_rd(p: string): Option[Rd] { if (p == "") { return None; } return Some(Rd { name: p }); }
 function both(p: string, q: string): Option[i32] {
     let r = open_rd(p)?;
@@ -114,7 +114,7 @@ function main(): i32 {
 }`, "body\nclose b\nclose a\nsome\nclose a\nnone\nnone\n", 0, false},
 	{"return-before-deferred-binding",
 		`struct Rd { name: string }
-function (r: Rd) shut(): void { print("close " + r.name); }
+function (r: Rd) shut(): () { print("close " + r.name); }
 function opened(p: string): Result[Rd, string] { if (p == "") { return Err("none"); } return Ok(Rd { name: p }); }
 function g(p: string): Result[i32, string] {
     if (p == "early") { return Err("early"); }

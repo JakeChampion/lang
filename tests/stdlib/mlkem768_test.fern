@@ -76,7 +76,7 @@ function refusal_of_encaps(r: Result[mlkem768.Encapsulation, mlkem768.MlKemError
   return "";
 }
 
-function refusal_of_check(r: Result[void, mlkem768.MlKemError]): string {
+function refusal_of_check(r: Result[(), mlkem768.MlKemError]): string {
   return match (r) {
     Ok(_) => "accepted",
     Err(e) => e.message(),

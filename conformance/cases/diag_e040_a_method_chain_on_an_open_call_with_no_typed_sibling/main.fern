@@ -13,7 +13,7 @@ function (e: El[M]) wide(): El[M] {
   return e;
 }
 
-function main(): void {
+function main(): () {
   let alone = text("a").wide();
   let both = [text("b").wide(), text("c").wide()];
   let named = text("d").wide();

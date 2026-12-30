@@ -33,7 +33,7 @@ function started(): sim.Sim[counter.Model, counter.Msg] {
   return sim.start(counter.Model { count: 0 }, counter.program(), test_fonts(), 1080, 2400, 2.75);
 }
 
-function saved(s: sim.Sim[counter.Model, counter.Msg], name: string): void {
+function saved(s: sim.Sim[counter.Model, counter.Msg], name: string): () {
   if let Some(out) = env("COUNTER_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");

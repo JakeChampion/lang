@@ -5,7 +5,7 @@ import "std/jni";
 import "std/video/frame";
 
 @import("libmediandk.so", "audio_mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "audio_mock_live")
 function live(): i32;
@@ -23,7 +23,7 @@ function requested_encoding(): i32;
 function env(): jni.Env;
 
 @import("libmediandk.so", "mock_jni_mode")
-function jni_mode(value: i32): void;
+function jni_mode(value: i32): ();
 
 @import("libmediandk.so", "mock_jni_frames")
 function jni_frames(): i32;

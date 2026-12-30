@@ -141,7 +141,7 @@ pub function get(g: Gba, word: i32): i32 {
   }
 }
 
-pub function set(g: Gba, word: i32, v: i32): void {
+pub function set(g: Gba, word: i32, v: i32): () {
   unsafe {
     __store_i32(g.p + (word * 4) as usize, v);
   }
@@ -154,7 +154,7 @@ pub function byte(g: Gba, at: i32): i32 {
   }
 }
 
-pub function set_byte(g: Gba, at: i32, v: i32): void {
+pub function set_byte(g: Gba, at: i32, v: i32): () {
   unsafe {
     __store_u8(g.p + at as usize, v & 255);
   }
@@ -168,7 +168,7 @@ pub function half(g: Gba, at: i32): i32 {
   }
 }
 
-pub function set_half(g: Gba, at: i32, v: i32): void {
+pub function set_half(g: Gba, at: i32, v: i32): () {
   unsafe {
     __store_u8(g.p + at as usize, v & 255);
     __store_u8(g.p + (at + 1) as usize, v >> 8 & 255);
@@ -182,7 +182,7 @@ pub function word(g: Gba, at: i32): i32 {
   }
 }
 
-pub function set_word(g: Gba, at: i32, v: i32): void {
+pub function set_word(g: Gba, at: i32, v: i32): () {
   unsafe {
     __store_i32(g.p + at as usize, v);
   }
@@ -193,12 +193,12 @@ pub function io(g: Gba, at: i32): i32 {
   return half(g, IO + at);
 }
 
-pub function set_io(g: Gba, at: i32, v: i32): void {
+pub function set_io(g: Gba, at: i32, v: i32): () {
   set_half(g, IO + at, v);
 }
 
 // Asks for the interrupts of the bits `bits` of IF.
-pub function interrupt(g: Gba, bits: i32): void {
+pub function interrupt(g: Gba, bits: i32): () {
   set_io(g, 0x202, io(g, 0x202) | bits);
 }
 
@@ -222,7 +222,7 @@ pub function block(rom_bytes: i32): Gba {
   }
 }
 
-pub function release(g: Gba): void {
+pub function release(g: Gba): () {
   unsafe {
     if (g.p != 0 as usize) {
       __free(g.p, ROM + get(g, ROM_BYTES) + 8);
@@ -231,7 +231,7 @@ pub function release(g: Gba): void {
 }
 
 // Copies `bytes` to the offset `at` of the block.
-pub function put(g: Gba, at: i32, bytes: [u8]): void {
+pub function put(g: Gba, at: i32, bytes: [u8]): () {
   unsafe {
     if (bytes.len() > 0) {
       __memcpy(g.p + at as usize, __bytes_data(bytes), bytes.len());

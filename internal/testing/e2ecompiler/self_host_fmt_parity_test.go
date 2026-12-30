@@ -57,7 +57,7 @@ pub function count(base: usize): usize {
 }
 
 @provide("log")
-function log(p: usize, n: i32): void {}
+function log(p: usize, n: i32): () {}
 
 pub function (p: Pool) count(): usize {
   return count(p.base);
@@ -386,7 +386,7 @@ function f(a: bool, b: bool, o: Option[i32]): i32 {
   return n;
 }
 
-function g(): void {
+function g(): () {
   // Nothing yet.
 }
 `},
@@ -397,12 +397,12 @@ function apply(f: (i32) => i32, v: i32): i32 {
 }
 
 function main(): i32 {
-  let g = (): void => {
+  let g = (): () => {
     // Two statements.
     print("x");
     print("y");
   };
-  let h = (): void => {
+  let h = (): () => {
     // One statement.
     print("x");
   };
@@ -410,13 +410,13 @@ function main(): i32 {
     // A return.
     return x + 1;
   };
-  let t = (): void => {
+  let t = (): () => {
     print("x");  // Trailing.
   };
-  let e = (): void => {
+  let e = (): () => {
     // Only a comment.
   };
-  let o = (): void => {  // On the brace.
+  let o = (): () => {  // On the brace.
     print("o");
   };
   let a = apply((x: i32): i32 => {
@@ -550,7 +550,7 @@ function main(): i32 {
 `},
 	{"nested-valueless-match-lambda", `function main(): i32 {
   let count = cell_new(0);
-  let visit = (n: i32): void => {
+  let visit = (n: i32): () => {
     match (n) {
       0 => { match (n) { 0 => { count.set(1); }, _ => { count.set(2); } } },
       _ => { count.set(3); }
@@ -607,7 +607,7 @@ function main(): i32 { return returns(Opt.Has(1)) + exits(Opt.Has(2)) + branch(t
 function main(): i32 { return block(false); }
 `},
 	{"value-tail-after-module-exit", `enum Opt { Has(i32), Nil }
-function exit(c: i32): void {}
+function exit(c: i32): () {}
 function block(c: bool): i32 {
   let w: i32 = { eprint("b"); exit(4); 7 };
   return w;
@@ -735,7 +735,7 @@ return self.n;
 }
 }
 `},
-	{"assert-statements", `function check(x: i32, message: string): void {
+	{"assert-statements", `function check(x: i32, message: string): () {
   assert(x > 0);
   assert(!(x > 10), "x is " + x.to_string());
   assert(x != 7, message);
@@ -743,7 +743,7 @@ return self.n;
   if (!(x > 0)) { eprint("assertion failed"); exit(1); }
 }
 `},
-	{"assert-comments", `function check(x: i32): void {
+	{"assert-comments", `function check(x: i32): () {
   // Keep the contract.
   assert(
     x > 0,
@@ -752,9 +752,9 @@ return self.n;
   assert(x < 10);
 }
 `},
-	{"assert-nested", `function check(x: i32): void {
+	{"assert-nested", `function check(x: i32): () {
   defer assert(x > 0);
-  let f: (i32) => void = (n: i32): void => { assert(n > 0); };
+  let f: (i32) => () = (n: i32): () => { assert(n > 0); };
   f(x);
 }
 `},
@@ -1318,7 +1318,7 @@ pub function widen(s: string, i: i32): i32 {
   return s[i] as i32;
 }
 
-pub function early(a: i32): void {
+pub function early(a: i32): () {
   if (a > 0) {
     return;
   }
@@ -1341,7 +1341,7 @@ return t.len() + u.len();
 pub function sort_by[T](arr: T[], cmp: (T, T) => i32): T[] {
 return arr;
 }
-pub function each[T, U](xs: T[], f: (T) => U[], p: (T) => bool, mk: () => Rec, sink: (T) => void): i32 {
+pub function each[T, U](xs: T[], f: (T) => U[], p: (T) => bool, mk: () => Rec, sink: (T) => ()): i32 {
 return xs.len();
 }
 function main(): i32 {
@@ -2322,15 +2322,15 @@ let r = fnt(1)(2);
 return tup().1 + grp() + fnp(1)(2) + fnb(1)(2) + r.0 + r.1;
 }
 `},
-	{"unit-value-and-type", `function sink(u: void): i32 { return 0; }
-function fallible(): Result[void, i32] { return Ok(()); }
+	{"unit-value-and-type", `function sink(u: ()): i32 { return 0; }
+function fallible(): Result[(), i32] { return Ok(()); }
 function thunk(): () => i32 { return (): i32 => { return 1; }; }
 function main(): i32 {
-let u: void = ();
+let u: () = ();
 let v = ();
-let r: Result[void, i32] = fallible();
-let o: Option[void] = None;
-let t: (void, i32) = ((), 1);
+let r: Result[(), i32] = fallible();
+let o: Option[()] = None;
+let t: ((), i32) = ((), 1);
 return sink(u) + sink(v) + sink(t.0) + thunk()() + t.1;
 }
 `},
@@ -2617,7 +2617,7 @@ function main(): i32 {
 	{"build-calls", `import "core/map";
 
 function main(): i32 {
-  let xs: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+  let xs: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
     b.append(7);
     // The second element.
     b.append(8);
@@ -2625,8 +2625,8 @@ function main(): i32 {
     for i in 0..2 { b.append(i); }
     match (1) { 1 => { b.append(1); }, _ => {} }
   });
-  let m: Map[string, i32] = Map.build((b: MapBuilder[string, i32]): void => { b.insert("a", 1); });
-  if (Array.build((b: ArrayBuilder[i32]): void => { b.append(1); }).len() > 1) { return 1; }
+  let m: Map[string, i32] = Map.build((b: MapBuilder[string, i32]): () => { b.insert("a", 1); });
+  if (Array.build((b: ArrayBuilder[i32]): () => { b.append(1); }).len() > 1) { return 1; }
   return xs[0] + m.len();
 }
 `},

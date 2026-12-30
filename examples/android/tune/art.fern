@@ -11,7 +11,7 @@ import "../matrix";
 // The picture `img` in the disc of radius r around cx and cy, on the color
 // `bg` around it. With no picture, the disc is `tile` with the letter of
 // `name` in dots.
-function round_picture(f: draw.Frame, cx: i32, cy: i32, r: i32, img: Option[draw.Image], name: string, tile: i32, ink: i32, bg: i32): void {
+function round_picture(f: draw.Frame, cx: i32, cy: i32, r: i32, img: Option[draw.Image], name: string, tile: i32, ink: i32, bg: i32): () {
   if let Some(pic) = img {
     let (sw, sh) = draw.cover_size(pic.width, pic.height, 2 * r, 2 * r);
     f.image(cx - r, cy - r, 2 * r, 2 * r, pic.scaled(sw, sh));
@@ -26,8 +26,8 @@ function round_picture(f: draw.Frame, cx: i32, cy: i32, r: i32, img: Option[draw
 
 // The cover of an album in a round box on `bg`, as the bar of the track
 // that plays shows it.
-pub function round_cover(img: Option[draw.Image], name: string, tile: i32, ink: i32, bg: i32): (draw.Frame, i32, i32, i32, i32) => void {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+pub function round_cover(img: Option[draw.Image], name: string, tile: i32, ink: i32, bg: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let r = w.min(h) / 2;
     f.disc(x + w / 2, y + h / 2, r, bg);
     round_picture(f, x + w / 2, y + h / 2, r, img, name, tile, ink, bg);
@@ -36,8 +36,8 @@ pub function round_cover(img: Option[draw.Image], name: string, tile: i32, ink: 
 
 // The cover of an album with no picture: a tile with rounded corners and
 // the first letter of the name in dots.
-pub function tile(name: string, color: i32, ink: i32): (draw.Frame, i32, i32, i32, i32) => void {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+pub function tile(name: string, color: i32, ink: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let s = w.min(h);
     let l = x + (w - s) / 2;
     let t = y + (h - s) / 2;
@@ -50,8 +50,8 @@ pub function tile(name: string, color: i32, ink: i32): (draw.Frame, i32, i32, i3
 
 // A record: a dark disc with grooves, the cover of the album as its label,
 // and the hole in the middle.
-pub function record(img: Option[draw.Image], disc: i32, groove: i32, label: i32, hole: i32): (draw.Frame, i32, i32, i32, i32) => void {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+pub function record(img: Option[draw.Image], disc: i32, groove: i32, label: i32, hole: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let r = w.min(h) / 2;
     let cx = x + w / 2;
     let cy = y + h / 2;

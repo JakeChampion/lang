@@ -344,7 +344,7 @@ function main(): i32 {
   let Ok(sock) = net.udp_socket(any) else {
     return 2;
   };
-  let nb: Result[void, net.NetError] = net.set_nonblocking(sock, true);
+  let nb: Result[(), net.NetError] = net.set_nonblocking(sock, true);
   let k: Cli = Cli { c: h3q.client(q, h3.config()), sock: sock, peer: peer, buf: __alloc_u8(65536) };
   let started: time.Instant = now();
   while (!k.c.ready() && clock.elapsed(started).cmp(time.duration_seconds(30)) < 0) {
@@ -477,7 +477,7 @@ function main(): i32 {
   let Ok(sock) = net.udp_socket(any) else {
     return 2;
   };
-  let nb: Result[void, net.NetError] = net.set_nonblocking(sock, true);
+  let nb: Result[(), net.NetError] = net.set_nonblocking(sock, true);
   let warm: i32 = ` + strconv.Itoa(serveAllocsWarm) + `;
   let k: Cli = Cli { c: h3q.client(q, h3.config()), sock: sock, peer: peer, buf: __alloc_u8(65536) };
   let started: time.Instant = now();
@@ -682,7 +682,7 @@ function main(): i32 {
   let Ok(sock) = net.udp_socket(any) else {
     return 2;
   };
-  let nb: Result[void, net.NetError] = net.set_nonblocking(sock, true);
+  let nb: Result[(), net.NetError] = net.set_nonblocking(sock, true);
   let Ok(marks) = net.set_recv_tos(sock, true) else {
     return 3;
   };

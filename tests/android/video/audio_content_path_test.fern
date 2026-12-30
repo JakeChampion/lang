@@ -17,31 +17,31 @@ function env(): jni.Env;
 function context(): usize;
 
 @import("libandroid.so", "mock_source_asset")
-function seed(bytes: usize, count: i32, offset: i64): void;
+function seed(bytes: usize, count: i32, offset: i64): ();
 
 @import("libandroid.so", "mock_source_asset_close")
-function close_seed(): void;
+function close_seed(): ();
 
 @import("libandroid.so", "mock_source_position")
 function position(fd: i32): i32;
 
 @import("libandroid.so", "mock_source_mode")
-function source_mode(value: i32): void;
+function source_mode(value: i32): ();
 
 @import("libandroid.so", "mock_source_descriptors")
 function descriptors(): i32;
 
 @import("libandroid.so", "mock_source_truncate")
-function truncate(fd: i32, length: i64): void;
+function truncate(fd: i32, length: i64): ();
 
 @import("libaaudio.so", "av_audio_reset")
-function reset(): void;
+function reset(): ();
 
 @import("libaaudio.so", "av_audio_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libaaudio.so", "av_audio_base")
-function base(value: i32): void;
+function base(value: i32): ();
 
 @import("libaaudio.so", "av_audio_count")
 function count(what: i32): i32;

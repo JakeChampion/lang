@@ -1,7 +1,7 @@
 struct P[T] { a: T }
 struct R[T] { a: T, b: T }
 
-function main(): void {
+function main(): () {
   let n = 5;
   let p = P { a: n };
   print(p.a);

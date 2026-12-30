@@ -4,7 +4,7 @@ function idt[T](t: T): T {
   return t;
 }
 
-function take(o: Option[f64]): void {}
+function take(o: Option[f64]): () {}
 
 function main(): i32 {
   let z = 2;

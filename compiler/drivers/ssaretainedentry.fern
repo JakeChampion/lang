@@ -12,24 +12,24 @@ import "../ssacreditbound" as bound;
 import "../util";
 import "./ssaretainedrelease" as release;
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
 }
 
-pub function consistent(row: ssaprepare.Emitted): void {
+pub function consistent(row: ssaprepare.Emitted): () {
   let c = row.context;
   let expected = ircore.release_entry(row.body.lowered, c.architecture, c.rc_free_debug, c.reg_entries);
   require(expected.counted == row.release_entry.counted && expected.unique_drop == row.release_entry.unique_drop, 71);
 }
 
-function stale(row: ssaprepare.Emitted): void {
+function stale(row: ssaprepare.Emitted): () {
   let result = bound.resolve([row], row.label_name, row.context.architecture);
   require(result.rows.len() == 0 && result.error == "mismatched native release entry selection", 80);
 }
 
-function bindings(row: ssaprepare.Emitted): void {
+function bindings(row: ssaprepare.Emitted): () {
   let entry = row.release_entry;
   stale(ssaprepare.Emitted { ...row, release_entry: ssaprepare.ReleaseEntry { ...entry, counted: !entry.counted } });
   stale(ssaprepare.Emitted { ...row, release_entry: ssaprepare.ReleaseEntry { ...entry, unique_drop: entry.unique_drop + "_wrong" } });
@@ -41,7 +41,7 @@ function bindings(row: ssaprepare.Emitted): void {
   }
 }
 
-function contexts(row: ssaprepare.Emitted): void {
+function contexts(row: ssaprepare.Emitted): () {
   let c = row.context;
   stale(ssaprepare.Emitted { ...row, context: ssaprepare.Context { ...c, rc_free_debug: !c.rc_free_debug } });
   if (row.release_entry.unique_drop != "") {
@@ -50,12 +50,12 @@ function contexts(row: ssaprepare.Emitted): void {
   }
 }
 
-function select(r: irtables.Lowered, arch: string, debug: bool, names: string[], counted: bool, drop: string): void {
+function select(r: irtables.Lowered, arch: string, debug: bool, names: string[], counted: bool, drop: string): () {
   let p = ircore.release_entry(r, arch, debug, irtables.sig_reg_of(names));
   require(p.counted == counted && p.unique_drop == drop, 72);
 }
 
-function selectors(r: irtables.Lowered): void {
+function selectors(r: irtables.Lowered): () {
   let drop = ircore.nominal_release_drop(r);
   require(drop != "", 73);
   select(r, "arm64", false, [drop], true, "");
@@ -84,7 +84,7 @@ function emit(g: ircore.Gated, arm: bool, debug: bool, retain: bool): ssaprepare
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, retain);
 }
 
-pub function run(): void {
+pub function run(): () {
   let src = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 } struct Parent { left: Leaf, right: Leaf } @noinline function sum(p: Parent): i32 { return p.left.n + p.right.n; } @noinline function consume(own p: Parent): i32 { let read: (Parent) => i32 = sum; return read(p); } function main(): i32 { let l = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = Parent { left:l,right:l }; return consume(p) - 14; }";
   let mod = parser.parse_module(lexer.tokenize(src));
   require(!asmcore.refuse_parse_errors([mod]), 74);

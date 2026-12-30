@@ -7,7 +7,7 @@ import "testing"
 // each backend selects it.
 const byteShuffleStoreProgram = `
 @noinline
-unsafe function narrow(destination: usize, words: f32x4): void {
+unsafe function narrow(destination: usize, words: f32x4): () {
   unsafe {
     let a = __f32x4_lane_bits(words, 0) as i32;
     let b = __f32x4_lane_bits(words, 1) as i32;

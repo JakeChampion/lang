@@ -379,7 +379,7 @@ var equivalents = map[string]string{"timer_fd": "wasm_timer_pollable", "wasm_tim
 // @provide, and the signature of its provider. A `log` provider is a byte sink
 // that does not allocate. An `exit` provider ends the run of a target whose
 // entry is not a process.
-var providerSignatures = map[string]string{"log": "(data: usize, len: i32): void", "exit": "(code: i32): void"}
+var providerSignatures = map[string]string{"log": "(data: usize, len: i32): ()", "exit": "(code: i32): ()"}
 
 // providerParams reports whether params are the parameters of a provider of
 // capability.
@@ -458,11 +458,11 @@ func providerProblem(fn *ast.FuncDecl) string {
 	if !ok {
 		return fmt.Sprintf("`@provide(%q)`: no capability `%s` takes a provider; a provider can implement `log` or `exit`", fn.Provides, fn.Provides)
 	}
-	ret := "void"
+	ret := "()"
 	if fn.ReturnType != nil {
 		ret = fn.ReturnType.String()
 	}
-	if fn.Receiver == nil && len(fn.TypeParams) == 0 && ret == "void" && providerParams(fn.Provides, fn.Params) {
+	if fn.Receiver == nil && len(fn.TypeParams) == 0 && ret == "()" && providerParams(fn.Provides, fn.Params) {
 		return ""
 	}
 	return fmt.Sprintf("the `%s` provider %q must be a function with the signature %s", fn.Provides, fn.Name, sig)

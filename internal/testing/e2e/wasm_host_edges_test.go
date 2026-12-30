@@ -31,7 +31,7 @@ func TestWASMExitCodeCollapsesToOne(t *testing.T) {
 func TestWASMNoPreopenIsNotFound(t *testing.T) {
 	src := `import "std/filesystem";
 import "std/filetime";
-function say(op: string, e: IoError): void {
+function say(op: string, e: IoError): () {
     match (e) {
         NotFound(_) => { print(op + " NotFound"); },
         _ => { print(op + " other"); }

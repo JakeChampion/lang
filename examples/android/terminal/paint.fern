@@ -76,7 +76,7 @@ function (own p: Painter) glyph(f: draw.Frame, g: grid.Grid, w0: i32, style: i32
 }
 
 // Fills each run of `runs`: `h` rows from the row `top`.
-function (p: Painter) runs(f: draw.Frame, runs: [i32], x0: i32, top: i32, h: i32): void {
+function (p: Painter) runs(f: draw.Frame, runs: [i32], x0: i32, top: i32, h: i32): () {
   for i in 0..runs.len() / 3 {
     f.fill(x0 + runs[i * 3] * p.m.cw, top, runs[i * 3 + 1] * p.m.cw, h, pixel(runs[i * 3 + 2]));
   }

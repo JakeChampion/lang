@@ -90,7 +90,7 @@ pub function open(fd: i32, offset: i64, length: i64, maximum: i32): Result[Extra
   return Ok(Extractor { handle: handle, tracks: count as i32, max_packet_bytes: maximum });
 }
 
-pub function (extractor: Extractor) close(): Result[void, frame.VideoError] {
+pub function (extractor: Extractor) close(): Result[(), frame.VideoError] {
   if (c_delete(extractor.handle) != 0) {
     return Err(frame.Platform);
   }
@@ -108,7 +108,7 @@ pub function (extractor: Extractor) track_format(track: i32): Result[video.Codec
   return Ok(video.CodecFormat { handle: format });
 }
 
-pub function (extractor: Extractor) select_track(track: i32): Result[void, frame.VideoError] {
+pub function (extractor: Extractor) select_track(track: i32): Result[(), frame.VideoError] {
   if (track < 0 || track >= extractor.tracks) {
     return Err(frame.Header);
   }
@@ -160,7 +160,7 @@ pub function (extractor: Extractor) advance(): bool {
   return c_advance(extractor.handle) != 0u8;
 }
 
-pub function (extractor: Extractor) seek(presentation_time_us: i64, mode: Seek): Result[void, frame.VideoError] {
+pub function (extractor: Extractor) seek(presentation_time_us: i64, mode: Seek): Result[(), frame.VideoError] {
   if (presentation_time_us < 0i64) {
     return Err(frame.Header);
   }

@@ -1,7 +1,7 @@
 [
   {
     "name": "contradictory result",
-    "source": "function id[T](x: T): T { return x; } function run(): void { let f: (i32) => string = id; }",
+    "source": "function id[T](x: T): T { return x; } function run(): () { let f: (i32) => string = id; }",
     "want": "E003"
   },
   {
@@ -16,7 +16,7 @@
   },
   {
     "name": "repeated parameter conflict",
-    "source": "function first[T](x: T, y: T): T { return x; } function run(): void { let f: (i32, string) => i32 = first; }",
+    "source": "function first[T](x: T, y: T): T { return x; } function run(): () { let f: (i32, string) => i32 = first; }",
     "want": "E003"
   },
   {
@@ -26,12 +26,12 @@
   },
   {
     "name": "nested array result conflict",
-    "source": "function id[T](x: T): T { return x; } function run(): void { let f: (i32[]) => string[] = id; }",
+    "source": "function id[T](x: T): T { return x; } function run(): () { let f: (i32[]) => string[] = id; }",
     "want": "E003"
   },
   {
     "name": "nested tuple result conflict",
-    "source": "function id[T](x: T): T { return x; } function run(): void { let f: ((i32, bool)) => (string, bool) = id; }",
+    "source": "function id[T](x: T): T { return x; } function run(): () { let f: ((i32, bool)) => (string, bool) = id; }",
     "want": "E003"
   },
   {
@@ -46,12 +46,12 @@
   },
   {
     "name": "arity has only inference diagnostic",
-    "source": "function id[T](x: T): T { return x; } function run(): void { let f: (i32, i32) => i32 = id; }",
+    "source": "function id[T](x: T): T { return x; } function run(): () { let f: (i32, i32) => i32 = id; }",
     "want": "E040"
   },
   {
     "name": "phantom has only inference diagnostic",
-    "source": "function phantom[T, U](x: T): T { return x; } function run(): void { let f: (i32) => i32 = phantom; }",
+    "source": "function phantom[T, U](x: T): T { return x; } function run(): () { let f: (i32) => i32 = phantom; }",
     "want": "E040"
   },
   {
@@ -61,12 +61,12 @@
   },
   {
     "name": "owned parameter cannot become borrowed",
-    "source": "function count[T](own xs: T[]): i32 { return xs.len(); } function run(): void { let f: (i32[]) => i32 = count; }",
+    "source": "function count[T](own xs: T[]): i32 { return xs.len(); } function run(): () { let f: (i32[]) => i32 = count; }",
     "want": "E003"
   },
   {
     "name": "assignment destination",
-    "source": "function id[T](x: T): T { return x; } function run(f: (i32) => string): void { f = id; }",
+    "source": "function id[T](x: T): T { return x; } function run(f: (i32) => string): () { f = id; }",
     "want": "E003"
   },
   {
@@ -76,17 +76,17 @@
   },
   {
     "name": "callback argument destination",
-    "source": "function id[T](x: T): T { return x; } function take(f: (i32) => string): void {} function run(): void { take(id); }",
+    "source": "function id[T](x: T): T { return x; } function take(f: (i32) => string): () {} function run(): () { take(id); }",
     "want": "E038"
   },
   {
     "name": "struct field destination",
-    "source": "function id[T](x: T): T { return x; } struct W { f: (i32) => string } function run(): void { let w = W { f: id }; }",
+    "source": "function id[T](x: T): T { return x; } struct W { f: (i32) => string } function run(): () { let w = W { f: id }; }",
     "want": "E043"
   },
   {
     "name": "array element destination",
-    "source": "function id[T](x: T): T { return x; } function run(): void { let fs: ((i32) => string)[] = [id]; }",
+    "source": "function id[T](x: T): T { return x; } function run(): () { let fs: ((i32) => string)[] = [id]; }",
     "want": "E003"
   }
 ]

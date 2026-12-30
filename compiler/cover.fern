@@ -10,7 +10,7 @@ struct Ctx { files: string[], entry: string, exits: checker.ExitCalls }
 
 pub function instrument(m: ast.Module, files: string[], entry: string): ast.Module {
   let ret = main_ret(m);
-  let wrap = ret == "i32" || ret == "" || ret == "void";
+  let wrap = ret == "i32" || ret == "" || ret == "()";
   let marked: ast.FuncDecl[] = [];
   for f in m.funcs {
     let body = cover_stmts(f.body, Ctx { files: files, entry: entry, exits: checker.builtin_exit_calls(m, f) }, true);
@@ -346,7 +346,7 @@ function helper_module(keys: string[], ret: string): ast.Module {
   let roots = "__fern_cov_hit __fern_cov_report";
   if (ret == "i32") {
     roots += " __fern_cov_entry_i32";
-  } else if (ret == "" || ret == "void") {
+  } else if (ret == "" || ret == "()") {
     roots += " __fern_cov_entry_void";
   }
   let names: string[] = [];

@@ -19,6 +19,6 @@ impl Show for P {
   }
 }
 
-function main(): void {
+function main(): () {
   print(P { x: 1 }.show());
 }

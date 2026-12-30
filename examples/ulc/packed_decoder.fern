@@ -43,13 +43,13 @@ function get(address: usize, index: i32): f64 {
 }
 
 @inline
-function put(address: usize, index: i32, value: f64): void {
+function put(address: usize, index: i32, value: f64): () {
   unsafe {
     __store_i32(address + (4 * index) as usize, f32_bits(value as f32));
   }
 }
 
-function reverse_copy(destination: usize, source: usize, count: i32): void {
+function reverse_copy(destination: usize, source: usize, count: i32): () {
   unsafe {
     let i = 0;
     while (i + 4 <= count) {
@@ -64,7 +64,7 @@ function reverse_copy(destination: usize, source: usize, count: i32): void {
   }
 }
 
-function move_right(destination: usize, source: usize, count: i32): void {
+function move_right(destination: usize, source: usize, count: i32): () {
   unsafe {
     let i = count;
     while (i >= 4) {
@@ -78,7 +78,7 @@ function move_right(destination: usize, source: usize, count: i32): void {
   }
 }
 
-function inverse(lap: usize, temp: usize, out: usize, overlap: i32, p: packed_transform.Plan): void {
+function inverse(lap: usize, temp: usize, out: usize, overlap: i32, p: packed_transform.Plan): () {
   let n = p.shape.n;
   let half = n / 2;
   let flat = (n - overlap) / 2;
@@ -212,7 +212,7 @@ pub function decode_block(own state: Decoder, data: u8[], offset: i32): Result[B
 }
 
 // The destination has samples.len() writable bytes. The input contains scaled planar floats.
-pub unsafe function store_float_samples(destination: usize, samples: u8[], channels: i32): Result[void, string] {
+pub unsafe function store_float_samples(destination: usize, samples: u8[], channels: i32): Result[(), string] {
   if (channels < 1 || channels > 255 || samples.len() % (4 * channels) != 0) {
     return Err("invalid packed sample dimensions");
   }
@@ -319,7 +319,7 @@ unsafe function store_pcm_group[const CONFIG: i32](destination: usize, first_add
 }
 
 @inline
-unsafe function store_narrow4[const CONFIG: i32](destination: usize, words: f32x4): void {
+unsafe function store_narrow4[const CONFIG: i32](destination: usize, words: f32x4): () {
   unsafe {
     let a = __f32x4_lane_bits(words, 0) as i32;
     let b = __f32x4_lane_bits(words, 1) as i32;
@@ -334,7 +334,7 @@ unsafe function store_narrow4[const CONFIG: i32](destination: usize, words: f32x
   }
 }
 
-unsafe function store_pcm_narrow[const CONFIG: i32](destination: usize, samples: u8[]): Result[void, string] {
+unsafe function store_pcm_narrow[const CONFIG: i32](destination: usize, samples: u8[]): Result[(), string] {
   let stereo = (CONFIG & 1) != 0;
   let bits = CONFIG & ~1;
   let scale = 1 << bits - 1;
@@ -386,7 +386,7 @@ unsafe function store_pcm_narrow[const CONFIG: i32](destination: usize, samples:
 }
 
 // Four PCM24 samples share three stores. Reconstruction retains double precision.
-unsafe function store_pcm24_tiled[const CONFIG: i32](destination: usize, samples: u8[]): Result[void, string] {
+unsafe function store_pcm24_tiled[const CONFIG: i32](destination: usize, samples: u8[]): Result[(), string] {
   let stereo = (CONFIG & 1) != 0;
   let multiplier = __f64x2_splat(INVERSE_SCALE * 8388608.0);
   let lower = __f64x2_splat(-8388608.0);
@@ -430,7 +430,7 @@ unsafe function store_pcm24_tiled[const CONFIG: i32](destination: usize, samples
   return Ok(());
 }
 
-unsafe function store_pcm[const CONFIG: i32](destination: usize, samples: u8[]): Result[void, string] {
+unsafe function store_pcm[const CONFIG: i32](destination: usize, samples: u8[]): Result[(), string] {
   let stereo = (CONFIG & 1) != 0;
   let bits = CONFIG & ~1;
   if (bits <= 16 && samples.len() % (if (stereo) { 32 } else { 16 }) == 0) {

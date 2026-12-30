@@ -179,7 +179,7 @@ pub function command(ctx: usize, r: Option[ble.Radio], links: Cell[ble.Link[]], 
 }
 
 // Closes each link, and lets the radio go.
-pub function shut(ctx: usize, r: Option[ble.Radio], links: Cell[ble.Link[]]): void {
+pub function shut(ctx: usize, r: Option[ble.Radio], links: Cell[ble.Link[]]): () {
   for l in links.get() {
     ble.close(ctx, l);
   }

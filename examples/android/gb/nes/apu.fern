@@ -98,7 +98,7 @@ function get(g: block.Block, word: i32): i32 {
   return block.get(g, word);
 }
 
-function set(g: block.Block, word: i32, v: i32): void {
+function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
@@ -132,7 +132,7 @@ function swept(g: block.Block, n: i32): i32 {
 }
 
 // The square wave `n` goes on by `cycles`.
-function square(g: block.Block, n: i32, cycles: i32): void {
+function square(g: block.Block, n: i32, cycles: i32): () {
   let w = channel(n);
   let period = (get(g, w + PERIOD) + 1) * 2;
   let loud = if (period < 18 || swept(g, n) > 0x7FF) { 0 } else { volume(g, w) };
@@ -159,7 +159,7 @@ function triangle_level(pos: i32): i32 {
 
 // The triangle goes on by `cycles`. It stops at its level, so it makes no
 // step in the sound. A period too short to hear holds it also.
-function triangle(g: block.Block, cycles: i32): void {
+function triangle(g: block.Block, cycles: i32): () {
   let pos = get(g, TRIANGLE + POS);
   let period = get(g, TRIANGLE + PERIOD) + 1;
   if (get(g, TRIANGLE + LENGTH) == 0 || get(g, TRIANGLE + FADE) == 0 || period < 3) {
@@ -181,7 +181,7 @@ function triangle(g: block.Block, cycles: i32): void {
 }
 
 // The noise goes on by `cycles`.
-function noise(g: block.Block, cycles: i32): void {
+function noise(g: block.Block, cycles: i32): () {
   let r = get(g, NOISE + 2);
   let period = if (slow(g)) { SLOW_NOISES[r & 15] } else { NOISES[r & 15] };
   let tap = if ((r & 0x80) != 0) { 6 } else { 1 };
@@ -202,7 +202,7 @@ function noise(g: block.Block, cycles: i32): void {
 }
 
 // One bit of a sample moves the level up or down.
-function sample_bit(g: block.Block): void {
+function sample_bit(g: block.Block): () {
   if (get(g, QUIET) == 0) {
     let to = get(g, LEVEL) + (if ((get(g, BITS) & 1) != 0) { 2 } else { -2 });
     if (to >= 0 && to <= 127) {
@@ -223,7 +223,7 @@ function sample_bit(g: block.Block): void {
 }
 
 // The samples go on by `cycles`.
-function samples(g: block.Block, cycles: i32): void {
+function samples(g: block.Block, cycles: i32): () {
   let r = get(g, SAMPLES) & 15;
   let period = if (slow(g)) { SLOW_RATES[r] } else { RATES[r] };
   let t = get(g, SAMPLES + TIMER);
@@ -244,13 +244,13 @@ pub function wanted(g: block.Block): i32 {
   return if (get(g, HELD) < 0 && get(g, LEFT) > 0) { get(g, NEXT) } else { -1 };
 }
 
-function sample_started(g: block.Block): void {
+function sample_started(g: block.Block): () {
   set(g, NEXT, 0xC000 | get(g, SAMPLES + 14) << 6);
   set(g, LEFT, get(g, SAMPLES + 15) << 4 | 1);
 }
 
 // Gives the samples the byte `v` that they asked for.
-pub function give(g: block.Block, v: i32): void {
+pub function give(g: block.Block, v: i32): () {
   set(g, HELD, v);
   set(g, NEXT, get(g, NEXT) + 1 & 0x7FFF | 0x8000);
   let left = get(g, LEFT) - 1;
@@ -266,7 +266,7 @@ pub function give(g: block.Block, v: i32): void {
 }
 
 // A step of the fade of the channel at `w`.
-function faded(g: block.Block, w: i32): void {
+function faded(g: block.Block, w: i32): () {
   let r = get(g, w);
   if (get(g, w + START) != 0) {
     set(g, w + START, 0);
@@ -289,7 +289,7 @@ function faded(g: block.Block, w: i32): void {
 }
 
 // A step of the fades, and of the short length of the triangle.
-function quarter(g: block.Block): void {
+function quarter(g: block.Block): () {
   faded(g, channel(0));
   faded(g, channel(1));
   faded(g, NOISE);
@@ -305,7 +305,7 @@ function quarter(g: block.Block): void {
 }
 
 // A step of the sweep of the square wave `n`.
-function sweep(g: block.Block, n: i32): void {
+function sweep(g: block.Block, n: i32): () {
   let w = channel(n);
   let r = get(g, w + 1);
   let t = get(g, w + SWEEP_TIMER);
@@ -322,7 +322,7 @@ function sweep(g: block.Block, n: i32): void {
 }
 
 // A step of the lengths and of the sweeps.
-function lengths(g: block.Block): void {
+function lengths(g: block.Block): () {
   for n in 0..4 {
     let w = channel(n);
     let holds = if (n == 2) { 0x80 } else { 0x20 };
@@ -367,14 +367,14 @@ function next_step(g: block.Block, at: i32): i32 {
 }
 
 // The sequencer asks for its interrupt around the end of four steps.
-function sequencer_irq(g: block.Block): void {
+function sequencer_irq(g: block.Block): () {
   if ((get(g, MODE) & 0xC0) == 0) {
     set(g, state.IRQ, get(g, state.IRQ) | state.FRAME_IRQ);
   }
 }
 
 // The work of the sequencer at its time `at`.
-function sequenced(g: block.Block, at: i32): void {
+function sequenced(g: block.Block, at: i32): () {
   let last = step_time(g, if (long(g)) { 4 } else { 3 });
   if (at == 0 && long(g) || at == step_time(g, 1) || at == last) {
     quarter(g);
@@ -408,7 +408,7 @@ function mix(g: block.Block): i32 {
 
 // One frame of sound: the mean of the time after the last one, less its
 // constant part.
-function sampled(g: block.Block): void {
+function sampled(g: block.Block): () {
   let level = mix(g);
   let out = level - get(g, CAP);
   set(g, CAP, level - out * 255 / 256);
@@ -434,7 +434,7 @@ function to_change(g: block.Block): i32 {
 }
 
 // The sound goes on by `cycles`, with no change on the way.
-function advance(g: block.Block, cycles: i32): void {
+function advance(g: block.Block, cycles: i32): () {
   for n in 0..PULSES {
     square(g, n, cycles);
   }
@@ -457,7 +457,7 @@ function advance(g: block.Block, cycles: i32): void {
 }
 
 // The sound does the cycles that it is behind.
-function sync(g: block.Block): void {
+function sync(g: block.Block): () {
   let n = get(g, LAG);
   while (n > 0) {
     let part = to_change(g);
@@ -470,7 +470,7 @@ function sync(g: block.Block): void {
 }
 
 // One cycle of the processor passes.
-pub function tick(g: block.Block): void {
+pub function tick(g: block.Block): () {
   let lag = get(g, LAG) + 1;
   set(g, LAG, lag);
   if (lag >= get(g, UNTIL)) {
@@ -497,7 +497,7 @@ pub function status(g: block.Block): i32 {
 }
 
 // A write of the channels that can sound.
-function enable(g: block.Block, v: i32): void {
+function enable(g: block.Block, v: i32): () {
   set(g, ENABLED, v);
   for n in 0..4 {
     if ((v >> n & 1) == 0) {
@@ -513,7 +513,7 @@ function enable(g: block.Block, v: i32): void {
 }
 
 // A write to the sequencer: it starts again 3 or 4 cycles later.
-function sequence(g: block.Block, v: i32): void {
+function sequence(g: block.Block, v: i32): () {
   set(g, MODE, v);
   set(g, STEP, if ((get(g, state.CYCLES) & 1) != 0) { -3 } else { -4 });
   if ((v & 0x40) != 0) {
@@ -522,7 +522,7 @@ function sequence(g: block.Block, v: i32): void {
 }
 
 // A write of `v` to the register `r` of the samples.
-function sample_write(g: block.Block, r: i32, v: i32): void {
+function sample_write(g: block.Block, r: i32, v: i32): () {
   match (r) {
     0 => {
       set(g, SAMPLES, v);
@@ -543,7 +543,7 @@ function sample_write(g: block.Block, r: i32, v: i32): void {
 }
 
 // A write of `v` to the register `r` of the channel `n` from 0 to 3.
-function channel_write(g: block.Block, n: i32, r: i32, v: i32): void {
+function channel_write(g: block.Block, n: i32, r: i32, v: i32): () {
   let w = channel(n);
   set(g, w + r, v);
   if (r == 1) {
@@ -572,7 +572,7 @@ function length_next(g: block.Block): bool {
 // A write of `v` to the register `r` of the channels. A step of the
 // lengths at the same time comes first, and then a write does not change
 // a length that is not 0.
-function timed_write(g: block.Block, r: i32, v: i32): void {
+function timed_write(g: block.Block, r: i32, v: i32): () {
   let length = channel(r >> 2) + LENGTH;
   let kept = get(g, length);
   let next = length_next(g);
@@ -588,7 +588,7 @@ function timed_write(g: block.Block, r: i32, v: i32): void {
 }
 
 // A write of `v` to the register 4000 + `r`.
-pub function write(g: block.Block, r: i32, v: i32): void {
+pub function write(g: block.Block, r: i32, v: i32): () {
   sync(g);
   if (r < 0x10) {
     timed_write(g, r, v);
@@ -603,7 +603,7 @@ pub function write(g: block.Block, r: i32, v: i32): void {
 }
 
 // The machine makes `rate` frames of sound a second.
-pub function start(g: block.Block, rate: i32): void {
+pub function start(g: block.Block, rate: i32): () {
   set(g, RATE, rate);
   set(g, STEP, 4);
   set(g, NOISE + POS, 1);

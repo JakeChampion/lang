@@ -235,7 +235,7 @@ pub function (own d: Reading) settled(ms: i32): Reading {
 }
 
 // Stops the worker of the document.
-pub function (own d: Reading) closed(): void {
+pub function (own d: Reading) closed(): () {
   match (d) {
     Epub(_) => {},
     Pdf(r) => {
@@ -500,7 +500,7 @@ function (d: Reading) said(m: Room, k: i32): Rect[] {
 // colour `ink` below them.
 pub struct Tints { lights: book.Range[], light: i32, noted: book.Range[], ink: i32, picked: Option[book.Range], pick: i32 }
 
-function filled(f: draw.Frame, rects: Rect[], x: i32, y: i32, color: i32): void {
+function filled(f: draw.Frame, rects: Rect[], x: i32, y: i32, color: i32): () {
   for q in rects {
     f.fill(x + q.x, y + q.y, q.width, q.height, color);
   }
@@ -509,7 +509,7 @@ function filled(f: draw.Frame, rects: Rect[], x: i32, y: i32, color: i32): void 
 // Draws the colour of the highlights of `tints` on the open page, and
 // the lines of the highlights with a note. (x, y) is the top left
 // corner of the column.
-function (d: Reading) lit(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tints): void {
+function (d: Reading) lit(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tints): () {
   for g in tints.lights {
     filled(f, d.rects(m, g), x, y, tints.light);
   }
@@ -522,7 +522,7 @@ function (d: Reading) lit(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tints):
 }
 
 // Draws the colour of the selection of `tints` on the open page.
-function (d: Reading) picked(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tints): void {
+function (d: Reading) picked(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tints): () {
   if let Some(g) = tints.picked {
     filled(f, d.rects(m, g), x, y, tints.pick);
   }

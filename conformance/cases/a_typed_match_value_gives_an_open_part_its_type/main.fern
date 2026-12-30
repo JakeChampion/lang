@@ -8,7 +8,7 @@ function takes(s: string): string {
   return s;
 }
 
-function main(): void {
+function main(): () {
   let o = Two.Has(None, 2);
   let s: string = match (o) { Two.Has(Some(x), _) => x, _ => "d" };
   print(s);

@@ -68,7 +68,7 @@ function check_index(index: mp4.Index, number: i32, limits: file.Limits): Result
   return Ok(track);
 }
 
-function check_range(row: tables.Packet, bytes: i64, descriptions: i32): Result[void, source.ReadError] {
+function check_range(row: tables.Packet, bytes: i64, descriptions: i32): Result[(), source.ReadError] {
   if (row.offset < 0i64 || row.bytes < 1 || row.offset > bytes || row.bytes as i64 > bytes - row.offset) {
     return Err(error(pcm.Header));
   }
@@ -78,7 +78,7 @@ function check_range(row: tables.Packet, bytes: i64, descriptions: i32): Result[
   return Ok(());
 }
 
-function check_packets(track: mp4.Track, bytes: i64, rate: i32, frame: i32, limits: file.Limits): Result[void, source.ReadError] {
+function check_packets(track: mp4.Track, bytes: i64, rate: i32, frame: i32, limits: file.Limits): Result[(), source.ReadError] {
   for i in 0..track.packets.len() {
     let row = track.packets[i];
     check_range(row, bytes, track.configurations.len())?;
@@ -100,7 +100,7 @@ function check_packets(track: mp4.Track, bytes: i64, rate: i32, frame: i32, limi
   return Ok(());
 }
 
-function check_clocks(movie: time.Clock, track: time.Clock): Result[void, source.ReadError] {
+function check_clocks(movie: time.Clock, track: time.Clock): Result[(), source.ReadError] {
   if (movie.scale == 0u32 || track.scale == 0u32) {
     return Err(error(pcm.Header));
   }

@@ -27,7 +27,7 @@ function tail(own cursor: file.Cursor, reader: Reader, ref: pcm.Block, position:
   }
 }
 
-function decode(reader: Reader, ref: pcm.Block): Result[void, string] {
+function decode(reader: Reader, ref: pcm.Block): Result[(), string] {
   let _ = match (reader.seek(17i64, 0)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let index = match (file.inspect(reader, file.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let frames = index.frames;
@@ -40,7 +40,7 @@ function decode(reader: Reader, ref: pcm.Block): Result[void, string] {
   return Ok(());
 }
 
-function read_file(path: string, ref: pcm.Block): Result[void, string] {
+function read_file(path: string, ref: pcm.Block): Result[(), string] {
   let reader = match (open_reader(path)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = decode(reader, ref);
   let closed = reader.close();

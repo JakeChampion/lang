@@ -63,7 +63,7 @@ pub function (e: HostEnd) over(): bool {
   return e.peer.ended() || e.host.closed && e.peer.waiting() == 0;
 }
 
-pub function (own e: HostEnd) close(): void {
+pub function (own e: HostEnd) close(): () {
   e.peer.close();
 }
 
@@ -119,6 +119,6 @@ pub function (own e: ClientEnd) stop(): ClientEnd {
   return ClientEnd { peer: e.peer.stop(), viewer: v, hello_sent: hello_sent };
 }
 
-pub function (own e: ClientEnd) close(): void {
+pub function (own e: ClientEnd) close(): () {
   e.peer.close();
 }

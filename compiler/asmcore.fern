@@ -1300,7 +1300,7 @@ pub function (s: EmitState) take_text(): string {
   return text;
 }
 
-pub function (s: EmitState) release(): void {
+pub function (s: EmitState) release(): () {
   buf_free(s.out);
 }
 
@@ -1789,7 +1789,7 @@ pub function oflag(t: string, name: string): string {
   return "";
 }
 
-function unknown_rt_key(t: string): void {
+function unknown_rt_key(t: string): () {
   eprint("fern: error: internal: a runtime body is built for \"" + t + "\", which is not a runtime key (x86-64-linux, arm64-linux, arm64-darwin)");
   exit(3);
 }
@@ -6013,7 +6013,7 @@ pub function shape_tag(s: EmitState, name: string): i64 {
 // A runtime routine and a free program function with one name would be two
 // definitions of one symbol. The build stops and names the function. A method
 // of that name has its own symbol.
-pub function refuse_runtime_name(s: EmitState, fns: ast.FuncDecl[]): void {
+pub function refuse_runtime_name(s: EmitState, fns: ast.FuncDecl[]): () {
   for f in fns {
     if (!s.has_named(f.name) && top_level_fn(f.name, s) >= 0) {
       eprint("fern: the program defines function \"" + f.name + "\", which is the name of a runtime routine; rename it");

@@ -35,7 +35,7 @@ function h[T](a: T, o: Option[T], c: T): T {
   return a;
 }
 
-function main(): void {
+function main(): () {
   let wide: i64 = 5;
   print(ap(1, (x: string) => x));
   print(g(1, ("a", 3)));

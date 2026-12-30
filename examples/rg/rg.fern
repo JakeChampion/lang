@@ -200,7 +200,7 @@ function resolve_host(o: flags.Options): string {
 }
 
 // The logs of the matcher of PCRE2: the pattern that it compiles.
-function pcre_logs(ctx: Ctx, o: flags.Options): void {
+function pcre_logs(ctx: Ctx, o: flags.Options): () {
   logs.trace(o.log, "grep_pcre2::matcher", logs.source("grep-pcre2-0.1.7", "matcher.rs"), 70, "final regex: " + logs.quoted(ctx.pcre_pattern));
   decompress_log(o);
 }
@@ -208,7 +208,7 @@ function pcre_logs(ctx: Ctx, o: flags.Options): void {
 // The logs of the search of a file, before it: the binary detection, a
 // program of -z that could not start, and how the searcher of ripgrep reads
 // the file.
-function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: bool, hay: Haystack, decoded: bool): void {
+function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: bool, hay: Haystack, decoded: bool): () {
   let level = ctx.p.log;
   if (level < logs.TRACE) {
     spawn_log(level, hay);
@@ -251,7 +251,7 @@ function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: bool, 
   }
 }
 
-function spawn_log(level: i32, hay: Haystack): void {
+function spawn_log(level: i32, hay: Haystack): () {
   if (hay.log != "") {
     logs.debug(level, "grep_cli::decompress", logs.source("grep-cli-0.1.10", "decompress.rs"), 234, hay.log);
   }
@@ -259,7 +259,7 @@ function spawn_log(level: i32, hay: Haystack): void {
 
 // The log of a binary file that the search stopped at, from the printer
 // of the mode.
-function binary_log(ctx: Ctx, name: string, at: i32): void {
+function binary_log(ctx: Ctx, name: string, at: i32): () {
   let p = ctx.p;
   let (module, file, line) = if (p.json) { ("grep_printer::json", "json.rs", 765) } else if (p.mode == flags.Lines && !p.quiet) { ("grep_printer::standard", "standard.rs", 892) } else { ("grep_printer::summary", "summary.rs", 698) };
   logs.debug(p.log, module, logs.source("grep-printer-0.2.1", file), line, f"ignoring {name}: found binary data at offset {at}");
@@ -415,7 +415,7 @@ function source(ctx: Ctx, it: walk.Item, cap: i32, buffered: bool, read_ends: i3
 
 // Write the completed blocks. A failed buffered write retains its bytes,
 // while a failed direct write discards the current file's remainder.
-function flush_blocks(h: usize, output: usize, blocks: search.Block[]): Result[void, IoError] {
+function flush_blocks(h: usize, output: usize, blocks: search.Block[]): Result[(), IoError] {
   if (blocks.len() == 0) {
     return Ok(());
   }
@@ -454,7 +454,7 @@ function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usiz
       r = note(ctx, r, e, true);
     }
     let size = buf_len(h);
-    let wrote: Result[void, IoError] = Ok(());
+    let wrote: Result[(), IoError] = Ok(());
     if let Some(plan) = block {
       if (size >= search.BLOCK_CAPACITY) {
         let last = plan.get().end;
@@ -780,7 +780,7 @@ function noted(ctx: Ctx, r: Part, it: walk.Item): Part {
   return note(ctx, r, it.message, it.error);
 }
 
-function report_error(text: string): void {
+function report_error(text: string): () {
   eprint("rg: " + encoding.lossy_utf8(text));
 }
 
@@ -922,7 +922,7 @@ function search_parallel(ctx: Ctx, w: walk.Walk, found: walk.Found, threads: i32
 
 // Rust stdout is line buffered below both the serial and worker printers. Its
 // trailing partial line survives between files, even when a flush fails.
-function stdout_chunk(h: usize, text: string): Result[void, IoError] {
+function stdout_chunk(h: usize, text: string): Result[(), IoError] {
   let at = text.last_index_of("\n").unwrap_or(-1) + 1;
   if (buf_len(h) > 0 && (at > 0 || buf_len(h) + text.len() > 1024)) {
     let prior = buf_take_bytes(h);
@@ -973,7 +973,7 @@ function merge(ctx: Ctx, r0: Part, part: Part, h: usize): Part {
   };
 }
 
-function print_raw(text: string): void {
+function print_raw(text: string): () {
   let _ = stdout().write(text);
 }
 
@@ -1057,7 +1057,7 @@ function config(o: flags.Options): Result[ignore.Config, string] {
   });
 }
 
-function log_ignore_globs(level: i32, matcher: ignore.Matcher): void {
+function log_ignore_globs(level: i32, matcher: ignore.Matcher): () {
   if (level >= logs.DEBUG) {
     for (line, message) in matcher.glob_logs() {
       logs.debug(level, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
@@ -1090,7 +1090,7 @@ function with_files(ctx: Ctx, o: flags.Options, cfg: ignore.Config): ignore.Conf
   return c;
 }
 
-function note_now(ctx: Ctx, text: string): void {
+function note_now(ctx: Ctx, text: string): () {
   if (ctx.messages && ctx.ignore_messages) {
     report_error(text);
   }
@@ -1204,7 +1204,7 @@ function path_order(a: string, b: string): i32 {
 
 // Write one part of a file listing. The block writer keeps an exact fit
 // until the next write. The line writer also releases completed lines.
-function list_chunk(h: usize, text: string, cap: i32, line: bool): Result[void, IoError] {
+function list_chunk(h: usize, text: string, cap: i32, line: bool): Result[(), IoError] {
   if (buf_len(h) + text.len() > cap && buf_len(h) > 0) {
     stdout().write_bytes(buf_take_bytes(h))?;
   }
@@ -1332,7 +1332,7 @@ function mode_name(o: flags.Options): string {
 }
 
 // Report the hyperlink settings before compiling file types and globs.
-function hyperlink_logs(o: flags.Options): void {
+function hyperlink_logs(o: flags.Options): () {
   if (o.log == 0) {
     return;
   }
@@ -1353,7 +1353,7 @@ function hyperlink_logs(o: flags.Options): void {
 // and the port writes no line for them.
 // Each branch is one form of the final regex or of the literals.
 // fern-lint: allow cyclomatic-complexity
-function regex_logs(o: flags.Options): void {
+function regex_logs(o: flags.Options): () {
   if (o.log == 0 || o.case != 0 || o.patterns.len() == 0) {
     return;
   }
@@ -1593,7 +1593,7 @@ function hir_literal(p: string): string {
 
 // The log of the glob set of the extensions of compressed files, which
 // ripgrep builds for each search.
-function decompress_log(o: flags.Options): void {
+function decompress_log(o: flags.Options): () {
   logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, "built glob set; 0 literals, 0 basenames, 12 extensions, 0 prefixes, 0 suffixes, 0 required extensions, 0 regexes");
 }
 
@@ -1719,7 +1719,7 @@ function run(options: flags.Options, t0: i64): i32 {
 }
 
 // The last message of --json, or the lines of --stats.
-function print_totals(ctx: Ctx, o: flags.Options, t: Totals, total: i64): void {
+function print_totals(ctx: Ctx, o: flags.Options, t: Totals, total: i64): () {
   if (ctx.p.json && o.mode == flags.Lines) {
     print_raw(jsonl.summary(if (ctx.quiet) { t.all } else { t.json }, t.nanos, total));
   } else if (o.has(flags.STATS)) {

@@ -131,7 +131,7 @@ func fernTypeSpelling(t *testing.T, ty ast.Type) string {
 	case ast.BoolType:
 		return "bool"
 	case ast.VoidType:
-		return "void"
+		return "()"
 	case ast.FloatType:
 		if v.Width == 32 {
 			return "f32"

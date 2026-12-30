@@ -1,3 +1,3 @@
-function __fern_profile_write(p: usize, n: usize): void {
+function __fern_profile_write(p: usize, n: usize): () {
   __fern_profile_write_fd(2, p, n);
 }

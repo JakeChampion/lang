@@ -26,7 +26,7 @@ pub function save(dir: string, data: string): bool {
   return kv.empty(dir + "/yoto-library-index").set("cards", data).save().is_ok();
 }
 
-pub function clear(dir: string): void {
+pub function clear(dir: string): () {
   if (dir.len() > 0) {
     let removed = remove_file(dir + "/yoto-library-index");
   }

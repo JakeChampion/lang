@@ -70,7 +70,7 @@ function main(): i32 {
 		},
 		{
 			name: "cells",
-			src: `function bump(c: Cell[i32]): void {
+			src: `function bump(c: Cell[i32]): () {
     c.set(c.get() + 2);
 }
 

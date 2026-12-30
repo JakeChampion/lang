@@ -39,12 +39,12 @@ pub function key_store_class(e: jni.Env): Result[KeyStoreClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: KeyStoreClass) release(e: jni.Env): void {
+pub function (c: KeyStoreClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // java.security.KeyStore.deleteEntry(Ljava/lang/String;)V
-pub function (c: KeyStoreClass) delete_entry(e: jni.Env, self: KeyStore, a0: string): Result[void, jni.JavaError] {
+pub function (c: KeyStoreClass) delete_entry(e: jni.Env, self: KeyStore, a0: string): Result[(), jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -93,7 +93,7 @@ pub function (c: KeyStoreClass) get_key(e: jni.Env, self: KeyStore, a0: string, 
 }
 
 // java.security.KeyStore.load(Ljava/security/KeyStore$LoadStoreParameter;)V
-pub function (c: KeyStoreClass) load(e: jni.Env, self: KeyStore, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: KeyStoreClass) load(e: jni.Env, self: KeyStore, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_load, args);
@@ -135,7 +135,7 @@ pub function key_generator_class(e: jni.Env): Result[KeyGeneratorClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: KeyGeneratorClass) release(e: jni.Env): void {
+pub function (c: KeyGeneratorClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -164,7 +164,7 @@ pub function (c: KeyGeneratorClass) get_instance(e: jni.Env, a0: string, a1: str
 }
 
 // javax.crypto.KeyGenerator.init(Ljava/security/spec/AlgorithmParameterSpec;)V
-pub function (c: KeyGeneratorClass) init(e: jni.Env, self: KeyGenerator, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: KeyGeneratorClass) init(e: jni.Env, self: KeyGenerator, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_init, args);
@@ -206,7 +206,7 @@ pub function key_pair_generator_class(e: jni.Env): Result[KeyPairGeneratorClass,
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: KeyPairGeneratorClass) release(e: jni.Env): void {
+pub function (c: KeyPairGeneratorClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -235,7 +235,7 @@ pub function (c: KeyPairGeneratorClass) get_instance(e: jni.Env, a0: string, a1:
 }
 
 // java.security.KeyPairGenerator.initialize(Ljava/security/spec/AlgorithmParameterSpec;)V
-pub function (c: KeyPairGeneratorClass) initialize(e: jni.Env, self: KeyPairGenerator, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: KeyPairGeneratorClass) initialize(e: jni.Env, self: KeyPairGenerator, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_initialize, args);
@@ -288,7 +288,7 @@ pub function key_gen_parameter_spec_builder_class(e: jni.Env): Result[KeyGenPara
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: KeyGenParameterSpec_BuilderClass) release(e: jni.Env): void {
+pub function (c: KeyGenParameterSpec_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -457,7 +457,7 @@ pub function cipher_class(e: jni.Env): Result[CipherClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CipherClass) release(e: jni.Env): void {
+pub function (c: CipherClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -493,7 +493,7 @@ pub function (c: CipherClass) get_instance(e: jni.Env, a0: string): Result[Ciphe
 }
 
 // javax.crypto.Cipher.init(ILjava/security/Key;)V
-pub function (c: CipherClass) init_int_key(e: jni.Env, self: Cipher, a0: i32, a1: jni.Object): Result[void, jni.JavaError] {
+pub function (c: CipherClass) init_int_key(e: jni.Env, self: Cipher, a0: i32, a1: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -504,7 +504,7 @@ pub function (c: CipherClass) init_int_key(e: jni.Env, self: Cipher, a0: i32, a1
 }
 
 // javax.crypto.Cipher.init(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V
-pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: jni.Env, self: Cipher, a0: i32, a1: jni.Object, a2: jni.Object): Result[void, jni.JavaError] {
+pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: jni.Env, self: Cipher, a0: i32, a1: jni.Object, a2: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -516,7 +516,7 @@ pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: jni.Env, 
 }
 
 // javax.crypto.Cipher.updateAAD([B)V
-pub function (c: CipherClass) update_aad(e: jni.Env, self: Cipher, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: CipherClass) update_aad(e: jni.Env, self: Cipher, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_update_aad, args);
@@ -560,7 +560,7 @@ pub function signature_class(e: jni.Env): Result[SignatureClass, jni.JavaError] 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: SignatureClass) release(e: jni.Env): void {
+pub function (c: SignatureClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -577,7 +577,7 @@ pub function (c: SignatureClass) get_instance(e: jni.Env, a0: string): Result[Si
 }
 
 // java.security.Signature.initSign(Ljava/security/PrivateKey;)V
-pub function (c: SignatureClass) init_sign(e: jni.Env, self: Signature, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: SignatureClass) init_sign(e: jni.Env, self: Signature, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_init_sign, args);
@@ -596,7 +596,7 @@ pub function (c: SignatureClass) sign(e: jni.Env, self: Signature): Result[jni.O
 }
 
 // java.security.Signature.update([B)V
-pub function (c: SignatureClass) update(e: jni.Env, self: Signature, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: SignatureClass) update(e: jni.Env, self: Signature, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_update, args);
@@ -634,7 +634,7 @@ pub function certificate_class(e: jni.Env): Result[CertificateClass, jni.JavaErr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CertificateClass) release(e: jni.Env): void {
+pub function (c: CertificateClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -676,7 +676,7 @@ pub function gcmparameter_spec_class(e: jni.Env): Result[GCMParameterSpecClass, 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: GCMParameterSpecClass) release(e: jni.Env): void {
+pub function (c: GCMParameterSpecClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -720,12 +720,12 @@ pub function arrays_class(e: jni.Env): Result[ArraysClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ArraysClass) release(e: jni.Env): void {
+pub function (c: ArraysClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // java.util.Arrays.fill([BB)V
-pub function (c: ArraysClass) fill(e: jni.Env, a0: jni.Object, a1: i32): Result[void, jni.JavaError] {
+pub function (c: ArraysClass) fill(e: jni.Env, a0: jni.Object, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -775,7 +775,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.key_store.release(e);
   c.key_generator.release(e);
   c.key_pair_generator.release(e);

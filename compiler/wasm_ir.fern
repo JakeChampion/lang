@@ -13905,7 +13905,7 @@ pub function returns_value(ret_type: string): bool {
   if (ret_type.len() == 0) {
     return false;
   }
-  if (ret_type == "void") {
+  if (ret_type == "()") {
     return false;
   }
   return true;

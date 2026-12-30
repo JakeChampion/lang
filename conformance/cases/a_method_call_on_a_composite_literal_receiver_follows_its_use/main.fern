@@ -18,7 +18,7 @@ function (self: Box[T]) get(): T {
   return self.v;
 }
 
-function main(): void {
+function main(): () {
   let w = W { b: Box { v: 250 } };
   let x: u8 = w.b.get();
   print(x + 10);

@@ -6,7 +6,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let a: f32 = apply(() => id(0.1));
   let b: f32 = 0.1;
   print(a == b);
