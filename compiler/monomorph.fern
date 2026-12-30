@@ -1755,13 +1755,7 @@ function associated_receiver_vars(fd: ast.FuncDecl): string[] {
   if fd.receiver_name.len() > 0 || fd.type_params.len() == 0 {
     return [];
   }
-  let recv = struct_receiver_typevars(fd.receiver_type);
-  for tp in fd.type_params {
-    if !util.has_str(recv, tp) {
-      return recv;
-    }
-  }
-  return [];
+  return struct_receiver_typevars(fd.receiver_type);
 }
 
 function associated_template(fd: ast.FuncDecl, recv: string[]): ast.FuncDecl {

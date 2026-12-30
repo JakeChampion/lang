@@ -20862,8 +20862,11 @@ function tp_receiver(recv: typeinfo.Type, s: Scope): string {
 
 function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
   let base = assoc_namespace(tyname);
+  let structural = monofns.is_structural(tyname);
   for imp in s.impls.list {
-    if assoc_namespace(imp.impl_type) == base && util.has_str(imp.method_names, field) {
+    // The functions of a generic named type match by the entry of its bare name.
+    let at = if structural { assoc_namespace(imp.impl_type) } else { receiver_namespace(imp.impl_type) };
+    if at == base && util.has_str(imp.method_names, field) {
       if let None = s.lookup_method(field, method_namespace(tyname)) {
         let spelling = imp.trait_ref;
         if spelling.len() == 0 {
@@ -20880,7 +20883,7 @@ function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
           }
           return h;
         }
-        let (is_const, ret_own) = match s.lookup_assoc_sig(base, field) {
+        let (is_const, ret_own) = match s.lookup_assoc_sig(tyname, field) {
           Some(sig) => (sig.is_const, sig.ret_own),
           None => (false, false),
         };
@@ -20896,7 +20899,7 @@ function assoc_func_impls(impls: ast.ImplInfo[], funcs: ast.FuncDecl[]): ast.Imp
   for fd in funcs {
     if fd.receiver_name.len() == 0 && fd.receiver_type.len() > 0 {
       let noargs: string[] = [];
-      out = out.append(ast.ImplInfo { trait_name: "", impl_type: fd.receiver_type, type_params: noargs, all_type_params: noargs, bounds: noargs, method_names: [fd.name], trait_spelling: "", trait_ref: "", assoc_names: noargs, assoc_values: noargs, trait_module: "", module: "", line: fd.line, col: fd.col, trait_line: fd.line, trait_col: fd.col });
+      out = out.append(ast.ImplInfo { trait_name: "", impl_type: if monofns.is_structural(fd.receiver_type) { fd.receiver_type } else { util.base_type_name(fd.receiver_type) }, type_params: noargs, all_type_params: noargs, bounds: noargs, method_names: [fd.name], trait_spelling: "", trait_ref: "", assoc_names: noargs, assoc_values: noargs, trait_module: "", module: "", line: fd.line, col: fd.col, trait_line: fd.line, trait_col: fd.col });
     }
   }
   return out;
