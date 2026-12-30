@@ -301,6 +301,7 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		{`clone_file("a", "b")`, `filesystem.clone("a", "b")`},
 		{`truncate("p", 0)`, `filesystem.resize("p", 0)`},
 		{`write_file_exec("p", "t")`, `filesystem.write_program("p", "t")`},
+		{`open_dir("d")`, `filesystem.directory("d")`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {
@@ -328,6 +329,7 @@ func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 		{`set_priority(5)`, `process.set_niceness(5)`},
 		{`rlimit_nofile()`, `process.max_open_files()`},
 		{`disable_core_dumps()`, `process.disable_dumps()`},
+		{`reader_from_fd(3)`, `process.reader_on(3)`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {

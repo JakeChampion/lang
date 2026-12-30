@@ -1,5 +1,6 @@
 import "std/array";
 import "std/filemode";
+import "std/filesystem";
 import "./lib/filetype";
 import "./lib/gnu";
 import "./lib/owner";
@@ -448,7 +449,7 @@ function ent_open(e: Ent, via_link: boolean): Result[Dir, IoError] {
     },
     None => {}
   }
-  return open_dir(e.path);
+  return filesystem.directory(e.path);
 }
 
 struct Seen { ok: boolean, uid: i64, gid: i64, is_dir: boolean, is_link: boolean }

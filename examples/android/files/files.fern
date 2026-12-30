@@ -10,6 +10,7 @@ import "std/android/ui";
 import "std/array";
 import "std/hex";
 import "std/number_parse";
+import "std/process";
 import "std/rand";
 import "std/string";
 import "std/utf8";
@@ -2233,7 +2234,7 @@ const UNREADABLE: string = "The app cannot read the file that the other app gave
 // Writes the file of the descriptor `fd` to the new file `to` of the
 // phone, and closes the descriptor.
 function copied_in(fd: i32, to: string): Result[string, string] {
-  let Ok(r) = reader_from_fd(fd) else {
+  let Ok(r) = process.reader_on(fd) else {
     return Err(UNREADABLE);
   };
   defer r.close();
@@ -3072,7 +3073,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     Received(fd, result) => {
       // A worker in a process of its own has its own copy of the descriptor.
       if (worker.parallel()) {
-        if let Ok(mine) = reader_from_fd(fd) {
+        if let Ok(mine) = process.reader_on(fd) {
           let closed = mine.close();
         }
       }

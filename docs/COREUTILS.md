@@ -4405,7 +4405,7 @@ still declared, since their getopt behaviour is observable either way.
 ## Open gaps
 
 **`ls -R` is the one directory walk bounded by PATH_MAX, as GNU's is.** The
-directory handle #9074 asked for exists (`open_dir` and `Dir`, #12024): a
+directory handle #9074 asked for exists (`filesystem.directory` and `Dir`, #12024): a
 directory held open whose methods list, stat, open, chmod, chown and remove
 entries by name, the openat / fstatat / unlinkat family GNU's fts runs on.
 `du`, `rm`, `chmod -R`, `chown -R` and `chgrp -R` walk through it. None of them

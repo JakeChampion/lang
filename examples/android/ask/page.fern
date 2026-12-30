@@ -12,6 +12,7 @@ import "std/android/draw";
 import "std/android/ui";
 import "std/clock";
 import "std/number_parse";
+import "std/process";
 import "std/tz";
 import "std/worker";
 import "./markdown";
@@ -2225,7 +2226,7 @@ function take_given(own p: Page): Page {
   let job = worker.spawn((): string => library.taken(fd, to));
   // The worker process has its own copy of the descriptor.
   if (worker.parallel()) {
-    if let Ok(mine) = reader_from_fd(fd) {
+    if let Ok(mine) = process.reader_on(fd) {
       let closed = mine.close();
     }
   }

@@ -5060,7 +5060,7 @@ function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[])
     return mounts_result_value(heap, filesystem.mounted());
   }
   if (name == "open_dir") {
-    return dir_result_value(open_dir(path));
+    return dir_result_value(filesystem.directory(path));
   }
   return v_err("undefined function: " + name);
 }

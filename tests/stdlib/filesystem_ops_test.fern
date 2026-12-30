@@ -1,4 +1,5 @@
 import "core/cmp";
+import "std/filesystem";
 import "std/test";
 import "std/io";
 
@@ -104,7 +105,7 @@ function test_temp_file_in_a_directory(): test.TestOutcome {
   let Ok(root) = temp_dir("fs-in") else {
     return test.fail("temp_dir returned Err");
   };
-  let Ok(dir) = open_dir(root) else {
+  let Ok(dir) = filesystem.directory(root) else {
     return test.fail("open_dir returned Err");
   };
   let done = temp_file_in_steps(dir);

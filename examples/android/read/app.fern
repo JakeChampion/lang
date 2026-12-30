@@ -18,6 +18,7 @@ import "std/io";
 import "std/jni";
 import "std/log";
 import "std/option";
+import "std/process";
 import "std/result";
 import "./control";
 import "./sample";
@@ -86,7 +87,7 @@ function book_fonts(ctx: usize): page.Fonts {
 // file that the app cannot read or that is too large. The function
 // closes the descriptor.
 function bytes_of(fd: i32): u8[] {
-  let Ok(r) = reader_from_fd(fd) else {
+  let Ok(r) = process.reader_on(fd) else {
     return [];
   };
   let bytes = io.read_up_to(r, MOST).unwrap_or([]);

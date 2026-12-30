@@ -98,7 +98,7 @@ HANDLES    return 0;
 `
 	handleChecks := ""
 	if handles {
-		handleChecks = `    match (open_dir("d")) {
+		handleChecks = `    match (filesystem.directory("d")) {
         Err(_) => { return 10; },
         Ok(d) => {
             for round in 0..2 {

@@ -1,4 +1,5 @@
 import "./lib/canon";
+import "std/filesystem";
 import "std/string";
 import "std/u64";
 import "std/i64";
@@ -332,7 +333,7 @@ function open_child(stack: Frame[], sp: i32, path: string, name: string, via_lin
       None => {}
     }
   }
-  return open_dir(path);
+  return filesystem.directory(path);
 }
 
 function lstat_child(top: Frame, path: string, name: string): Result[FileStat, IoError] {

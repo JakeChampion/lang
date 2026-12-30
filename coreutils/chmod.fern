@@ -1,6 +1,7 @@
 import "std/array";
 import "std/errno";
 import "std/filemode";
+import "std/filesystem";
 import "./lib/gnu";
 import "./lib/filetype";
 import "./lib/fts";
@@ -359,7 +360,7 @@ function ent_open(e: Ent, via_link: boolean): Result[Dir, IoError] {
     },
     None => {}
   }
-  return open_dir(e.path);
+  return filesystem.directory(e.path);
 }
 
 function process(st0: St, s: Settings, t: Target, ent: Ent, top: boolean): St {

@@ -1,5 +1,6 @@
 import "std/errno";
 import "std/filemode";
+import "std/filesystem";
 import "std/terminal";
 import "./lib/filetype";
 import "./lib/fts";
@@ -230,7 +231,7 @@ function ent_open(e: Ent): Result[Dir, IoError] {
       return d.open_dir(e.name);
     },
     None => {
-      return open_dir(e.path);
+      return filesystem.directory(e.path);
     }
   }
 }

@@ -14,6 +14,7 @@ import "std/clock";
 import "std/io";
 import "std/jni";
 import "std/log";
+import "std/process";
 import "std/result";
 import "../document";
 import "./control";
@@ -190,7 +191,7 @@ const STREAM: string = "android.intent.extra.STREAM";
 // The bytes of the file of the descriptor `fd`, or no byte for a file that
 // the app cannot read or that is too large. It closes the descriptor.
 function bytes_of(fd: i32): u8[] {
-  let Ok(r) = reader_from_fd(fd) else {
+  let Ok(r) = process.reader_on(fd) else {
     return [];
   };
   let bytes = io.read_up_to(r, MOST_BYTES + 1).unwrap_or([]);

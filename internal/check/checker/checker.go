@@ -10450,6 +10450,8 @@ var StdlibOnlyBuiltins = map[string]string{
 	"config_get":         "platform.host().config from \"std/platform\"",
 	"tcp_ktls":           "ktls.install from \"std/tls/ktls\"",
 	"map_file_unchecked": "filesystem.map_unchecked from \"std/filesystem\"",
+	"open_dir":           "filesystem.directory from \"std/filesystem\"",
+	"reader_from_fd":     "process.reader_on from \"std/process\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

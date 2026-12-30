@@ -4601,7 +4601,7 @@ function open_exec_dir(p: Prog, r: Run, e: Ent, d: string): Result[void, IoError
       }
     }
   }
-  let got = open_dir(d);
+  let got = filesystem.directory(d);
   match (got) {
     Ok(h2) => {
       h2.close();
@@ -4908,7 +4908,7 @@ function open_entry(r: Run, dir: Ent): Result[Dir, IoError] {
       }
     }
   }
-  return open_dir(dir.path);
+  return filesystem.directory(dir.path);
 }
 
 // The entries of an open directory. Names that are not UTF-8 come from the
