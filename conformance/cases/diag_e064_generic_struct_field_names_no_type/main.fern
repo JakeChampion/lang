@@ -1,0 +1,5 @@
+struct P[U] { a: T }
+
+function main(): i32 {
+  return 0;
+}

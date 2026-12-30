@@ -1,0 +1,5 @@
+struct P { next: Option[Self], n: i32 }
+
+function main(): i32 {
+  return 0;
+}

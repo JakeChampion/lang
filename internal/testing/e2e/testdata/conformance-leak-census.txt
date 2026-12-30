@@ -385,6 +385,7 @@ an_if_let_value_joins_the_values_of_its_branches 0
 an_if_let_value_lowers_as_a_match_value 0
 an_iife_returns_a_lambda_that_reads_its_wide_local   0
 an_impl_for_one_instance_of_a_generic_struct         0
+an_impl_of_a_generic_type_calls_its_type_parameter   0
 an_impl_pattern_covers_the_instances_it_binds        0
 an_import_named_like_a_scalar_type                   0
 an_imported_module_does_not_see_the_programs_variants 0
@@ -1725,6 +1726,7 @@ secret_record_keeps_a_shared_enum                    0
 secret_record_keeps_a_shared_nested_record           0
 secret_value_record                                  0
 self_move_of_an_owned_handle                         0
+self_names_a_constant_in_an_impl_of_a_generic_type   0
 semver_uuid_errors                                   0
 send_copy_deep                                       0
 sentinel_roundtrip                                   0

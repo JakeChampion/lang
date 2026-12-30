@@ -1,0 +1,47 @@
+trait Sized {
+  const N: i32;
+  function unit(): i32;
+  function make(): Self;
+  function (self: Self) size(): i32;
+}
+
+struct One { v: i32 }
+
+impl Sized for One {
+  const N: i32 = 3;
+  function unit(): i32 {
+    return 1;
+  }
+  function make(): Self {
+    return One { v: Self.N };
+  }
+  function (self: Self) size(): i32 {
+    return self.v;
+  }
+}
+
+struct Pair[T] { a: T, b: T }
+
+impl[T: Sized] Sized for Pair[T] {
+  const N: i32 = T.N + T.N;
+  function unit(): i32 {
+    return T.unit() + 1;
+  }
+  function make(): Self {
+    return Pair { a: T.make(), b: T.make() };
+  }
+  function (self: Self) size(): i32 {
+    let again = Self.make();
+    return Self.N * 100 + Self.unit() * 10 + self.a.size() + again.b.size();
+  }
+}
+
+function main(): i32 {
+  let flat = Pair { a: One { v: 2 }, b: One { v: 5 } };
+  print(flat.size().to_string());
+  let deep = Pair { a: flat, b: flat };
+  print(deep.size().to_string());
+  let made: Pair[Pair[One]] = Pair.make();
+  print(made.size().to_string());
+  return 0;
+}
