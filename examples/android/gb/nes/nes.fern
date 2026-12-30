@@ -4,6 +4,7 @@ import "../block";
 import "./apu";
 import "./cart";
 import "./cpu";
+import "./extra";
 import "./ppu";
 import "./state";
 
@@ -135,6 +136,7 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   let rate = block.get(m.g, apu.RATE);
   block.put(m.g, 0, bytes);
   block.set(m.g, apu.RATE, rate);
+  extra.start(m.g);
   block.set(m.g, state.RAM_DIRTY, 1);
   return true;
 }

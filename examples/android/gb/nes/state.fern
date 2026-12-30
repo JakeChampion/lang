@@ -173,10 +173,14 @@ pub const OAM: i32 = 0x0800;
 
 pub const PALETTE: i32 = 0x0900;
 
-// The row of the objects and the row of the background of a line.
+// The row of the objects and the row of the background of a line. The row
+// of the background has 33 tiles.
 pub const FRONT_ROW: i32 = 0x0A00;
 
 pub const BACK_ROW: i32 = 0x0B00;
+
+// The words of the sound of a chip of the cartridge. extra.fern names them.
+pub const EXTRA: i32 = 0x0D00;
 
 pub const RAM: i32 = 0x1000;
 

@@ -621,7 +621,7 @@ pub function cart_write(g: block.Block, a: i32, v: i32): () {
 // The machine makes `rate` frames of sound a second.
 pub function start(g: block.Block, rate: i32): () {
   set(g, RATE, rate);
-  extra.start(g, get(g, state.MAPPER));
+  extra.start(g);
   set(g, STEP, 4);
   set(g, NOISE + POS, 1);
   set(g, TRIANGLE + POS, 15);
