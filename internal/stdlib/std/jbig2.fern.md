@@ -15,6 +15,10 @@ With typical prediction, one bit before each row tells if the row is a copy of t
 
 A scan of text has the same shapes many times. A symbol dictionary holds each shape one time as a small bitmap. A text region gives the number of a symbol and its place for each letter of the page.
 
+Two letters of a scan are almost the same shape. A refinement makes a bitmap from a bitmap that the decoder has, with one bit for each pixel. The context of the bit also has the pixels of the old bitmap near the pixel.
+
+A symbol dictionary can make a symbol from other symbols with a refinement. A text region can change a symbol for one letter, and a refinement region changes the pixels of the page.
+
 ## Contracts
 
 `decode` gives the first page of the data as a `Bitmap`. `data` is the segments of the page, and `globals` is the segments that some pages share, or no bytes. A PDF file gives them as the stream of the image and as the stream of `JBIG2Globals`. `data` can also be a JBIG2 file with its file header, in the sequential organization or in the random-access organization.
@@ -23,7 +27,9 @@ A row of a `Bitmap` has `stride` bytes, and the first pixel of a row is the high
 
 `max_pixels` is the limit of the caller for data from a stranger. The page has that many pixels at most. More pixels give `TooLarge`.
 
-The segments of a page have a budget of work: four times `max_pixels`. A pixel of a region is one unit of work, because the regions of a page can cover each other. A pixel of a symbol is one unit, and each symbol of a dictionary and of a text region is 64 units more. More work gives `TooLarge`.
+The segments of a page have a budget of work: four times `max_pixels`. A pixel of a region is one unit of work, because the regions of a page can cover each other. A pixel of a refinement region is two units. More work gives `TooLarge`.
+
+A pixel of a symbol is one unit, and each symbol of a dictionary and of a text region is 64 units more. A copy of a symbol is the same work as the symbol.
 
 `decode_with_work` also gives the work of the decoder in those units, for a caller that has a budget of its own. An error gives the whole budget, because the decoder does not keep the work of a segment that it stops in.
 
@@ -33,9 +39,12 @@ The module reads these segments in this version:
 - the immediate generic regions
 - the symbol dictionaries
 - the immediate text regions
+- the immediate refinement regions
 - the end of a stripe, the end of the page and the end of the file
 
-It ignores the profiles and the extensions. A pattern dictionary, a halftone region, a refinement region, an intermediate region and a table of codes give `Unsupported`. So does a generic region with the extended template. So do a symbol dictionary and a text region with the Huffman code or with refinement. So does a symbol dictionary that keeps the contexts of a different dictionary.
+It ignores the profiles and the extensions. A pattern dictionary, a halftone region, an intermediate region and a table of codes give `Unsupported`. So does a generic region with the extended template. So do a symbol dictionary and a text region with the Huffman code. So does a symbol dictionary that keeps the contexts of a different dictionary. So does a refinement region that refers to a different region.
+
+The reference of a refinement region is the pixels of the page at the place of the region.
 
 A segment refers to a dictionary by its number. The first dictionary with a number is the dictionary of that number. A text region uses no symbols for a number that is not the number of a dictionary.
 
@@ -43,7 +52,7 @@ A page with an unknown height gets its height from the ends of its stripes and f
 
 Data that ends in a segment gives `Truncated`. A segment header that is not valid, a segment of an unknown type, and a region before the page information give `BadSegment`. MMR data that is not valid gives `BadData`. Data with no page information gives `NoPage`.
 
-Each sequence of bytes gives some pixels in the arithmetic code, so the pixels of a generic region have no error. The numbers of a symbol dictionary and of a text region can be not valid: a size that is negative, more symbols than the count of the header, or the number of a symbol that the region does not have. They give `BadData`.
+Each sequence of bytes gives some pixels in the arithmetic code, so the pixels of a generic region have no error. The numbers of a symbol dictionary and of a text region can be not valid, and they give `BadData`. Examples are a size that is negative and more symbols than the count of the header. Other examples are the number of a symbol that the region does not have, and a symbol of no instances.
 
 ## Executable example
 
@@ -83,6 +92,8 @@ import "std/i32";
 <<the integers>>
 
 <<the generic region>>
+
+<<the refinement>>
 
 <<the segments>>
 
@@ -651,6 +662,146 @@ function generic_rows(data: [u8], own s: Coder, g: Generic): (u8[], Coder) {
 }
 ```
 
+### `the refinement`
+
+A refinement region makes a bitmap from a bitmap that the decoder has: the reference. The context of a pixel has pixels of the region before it, and pixels of the reference around its place. A text region and a symbol dictionary use this code to make a symbol from a symbol that is almost the same. A refinement region segment changes pixels of the page.
+
+With the typical prediction, a bit before each row tells that the row is typical. The nine pixels of the reference around a pixel can be the same. A pixel of a typical row then has their value, and the code has no bit for it.
+
+```fern
+<<the refinement>>=
+// A refinement region. `typical` turns on the typical prediction. `at`
+// has the column and the row of the two adaptive pixels of the
+// template 0: the first is in the region, and the second is in the
+// reference. The pixel of the column `x` and the row `y` is on the
+// pixel `x - dx`, `y - dy` of the reference. The contexts are at `cx`.
+struct Refine { width: i32, height: i32, template: i32, typical: boolean, at: i32[], dx: i64, dy: i64, cx: i32 }
+
+// The count of the contexts of a refinement region.
+const REFINE_CX: i32 = 8192;
+
+// For each template, the context of the bit that tells that a row is
+// typical: only the pixel of the reference at the place of the pixel
+// is 1.
+const REFINE_SAME: i32[] = [0x10, 0x08];
+
+// The usual places of the two adaptive pixels.
+const REFINE_USUAL: i32[] = [-1, -1, -1, -1];
+
+// The column and the row of the two adaptive pixels of a refinement
+// with the template `template`, from the signed bytes at `at`. The
+// template 1 has no such bytes. The first pixel is in the region. A
+// row below the pixel, and a place at the pixel or to its right in its
+// row, are thus not valid for it.
+function refine_places(b: [u8], at: i32, template: i32): Result[i32[], DecodeError] {
+  if (template != 0) {
+    return Ok(REFINE_USUAL);
+  }
+  let out: i32[] = [];
+  for k in 0..4 {
+    out = out.append((b[at + k] as i32 ^ 128) - 128);
+  }
+  if (out[1] > 0 || out[1] == 0 && out[0] >= 0) {
+    return Err(BadSegment);
+  }
+  return Ok(out);
+}
+
+// The adaptive pixels of `g` are in their usual places.
+function refine_is_usual(g: Refine): boolean {
+  for k in 0..4 {
+    if (g.at[k] != REFINE_USUAL[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The pixel of the column `x` and the row `y` of the rectangle `shape`
+// of `rows`. A pixel that is not in the rectangle is 0.
+function shape_pixel(rows: [u8], shape: Shape, x: i64, y: i64): i32 {
+  if (x < 0i64 || x >= shape.width as i64 || y < 0i64 || y >= shape.height as i64) {
+    return 0;
+  }
+  let column = x as i32;
+  return rows[shape.at + y as i32 * ((shape.width + 7) / 8) + (column >> 3)] as i32 >> 7 - (column & 7) & 1;
+}
+
+// `old` has three pixels of each of three rows of the reference: the
+// row below a pixel in the bits 0 to 2, its row in the bits 3 to 5,
+// and the row above in the bits 6 to 8. The low bit of a group is the
+// pixel one column to the right of the pixel. The result is `old`
+// after a move of one column to the right: the pixels of the column
+// `x` are the low bits. `y` is the row of the middle group.
+function refine_slid(old: i32, rows: [u8], shape: Shape, x: i64, y: i64): i32 {
+  return old << 1 & 0x1b6 | shape_pixel(rows, shape, x, y - 1i64) << 6 | shape_pixel(rows, shape, x, y) << 3 | shape_pixel(rows, shape, x, y + 1i64);
+}
+
+// The context of a pixel. `old` has the pixels of the reference.
+// `near` has three pixels of the row above in the region in the bits 0
+// to 2, with the same order, and the pixel to the left in the bit 3.
+// `first` and `second` are the two adaptive pixels.
+function refine_context(template: i32, old: i32, near: i32, first: i32, second: i32): i32 {
+  if (template == 0) {
+    return old & 0xff | second << 8 | (near & 3) << 9 | (near & 8) << 8 | first << 12;
+  }
+  return old & 3 | (old >> 3 & 7) << 2 | (old >> 7 & 1) << 5 | (near & 15) << 6;
+}
+
+// The two adaptive pixels of the pixel of the column `x` and the row
+// `y`, from their places.
+function refine_moved(bits: [u8], rows: [u8], shape: Shape, g: Refine, x: i32, y: i32): (i32, i32) {
+  let first = pixel(bits, (g.width + 7) / 8, g.width, x + g.at[0], y + g.at[1]);
+  return (first, shape_pixel(rows, shape, x as i64 - g.dx + g.at[2] as i64, y as i64 - g.dy + g.at[3] as i64));
+}
+
+// `bits` with the row `y` of the region `g`, and the decoder after the
+// row. `rows` has the reference at `shape`. `typical` tells that the
+// row is typical, and `usual` tells that the adaptive pixels are in
+// their usual places.
+function refined_row(data: [u8], own s: Coder, own bits: u8[], rows: [u8], shape: Shape, g: Refine, y: i32, typical: boolean, usual: boolean): (u8[], Coder) {
+  let stride = (g.width + 7) / 8;
+  let ry = y as i64 - g.dy;
+  let old = refine_slid(refine_slid(0, rows, shape, -1i64 - g.dx, ry), rows, shape, -g.dx, ry);
+  let up = pixel(bits, stride, g.width, 0, y - 1);
+  let left = 0;
+  for x in 0..g.width {
+    old = refine_slid(old, rows, shape, x as i64 + 1i64 - g.dx, ry);
+    up = (up << 1 | pixel(bits, stride, g.width, x + 1, y - 1)) & 7;
+    let d = old >> 4 & 1;
+    if (!typical || old != 0 && old != 0x1ff) {
+      let (first, second) = if (usual) { (up >> 2, old >> 8) } else { refine_moved(bits, rows, shape, g, x, y) };
+      s = s.next(data, g.cx + refine_context(g.template, old, up | left << 3, first, second));
+      d = s.bit;
+    }
+    left = d;
+    if (d != 0) {
+      let i = y * stride + (x >> 3);
+      bits = bits.with(i, bits[i] | (0x80 >> (x & 7)) as u8);
+    }
+  }
+  return (bits, s);
+}
+
+// The rows of the region `g`, and the decoder after them. `rows` has
+// the reference at `shape`.
+function refined_rows(data: [u8], own s: Coder, rows: [u8], shape: Shape, g: Refine): (u8[], Coder) {
+  let bits = __alloc_u8((g.width + 7) / 8 * g.height);
+  let usual = refine_is_usual(g);
+  let same = 0;
+  for y in 0..g.height {
+    if (g.typical) {
+      s = s.next(data, g.cx + REFINE_SAME[g.template]);
+      same ^= s.bit;
+    }
+    let (more, after) = refined_row(data, s, bits, rows, shape, g, y, same != 0, usual);
+    bits = more;
+    s = after;
+  }
+  return (bits, s);
+}
+```
+
 ### `the segments`
 
 ```fern
@@ -659,16 +810,16 @@ function u32_at(b: [u8], at: i32): i64 {
   return b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64;
 }
 
-struct Kinds { symbols: i32, text: i32, text_lossless: i32, generic: i32, generic_lossless: i32, page: i32, end_of_page: i32, end_of_stripe: i32, end_of_file: i32, profiles: i32, extension: i32 }
+struct Kinds { symbols: i32, text: i32, text_lossless: i32, generic: i32, generic_lossless: i32, refinement: i32, refinement_lossless: i32, page: i32, end_of_page: i32, end_of_stripe: i32, end_of_file: i32, profiles: i32, extension: i32 }
 
 // The type of each segment that the module reads or ignores.
-const KINDS: Kinds = Kinds { symbols: 0, text: 6, text_lossless: 7, generic: 38, generic_lossless: 39, page: 48, end_of_page: 49, end_of_stripe: 50, end_of_file: 51, profiles: 52, extension: 62 };
+const KINDS: Kinds = Kinds { symbols: 0, text: 6, text_lossless: 7, generic: 38, generic_lossless: 39, refinement: 42, refinement_lossless: 43, page: 48, end_of_page: 49, end_of_stripe: 50, end_of_file: 51, profiles: 52, extension: 62 };
 
 // The types of the segments that the module does not read: the
 // intermediate text region, the pattern dictionary, the halftone
-// regions, the intermediate generic region, the refinement regions and
-// the table of codes.
-const NOT_READ: i32[] = [4, 16, 20, 22, 23, 36, 40, 42, 43, 53];
+// regions, the intermediate generic region, the intermediate
+// refinement region and the table of codes.
+const NOT_READ: i32[] = [4, 16, 20, 22, 23, 36, 40, 53];
 
 // A segment: its number, its type, the numbers of the segments that it
 // refers to, its page, and the offset and the length of its data. A
@@ -842,6 +993,8 @@ A symbol dictionary holds small bitmaps: usually one for each shape of a letter 
 
 A dictionary can refer to other dictionaries. After the new symbols, runs of numbers tell which of all those symbols the dictionary exports.
 
+A dictionary with refinement makes each new symbol from the symbols before it: the symbols of the dictionaries that it refers to, and its new symbols so far. A new symbol is a refinement of one symbol, or it is a small text region of some symbols.
+
 ```fern
 <<the symbols>>=
 // The symbols of a dictionary: the width, the height and the offset of
@@ -863,66 +1016,74 @@ function (own g: Symbols) with_symbol(width: i32, height: i32, rows: [u8]): Symb
   return Symbols { width: widths.append(width), height: heights.append(height), at: at.append(start), bits: bits.concat(rows) };
 }
 
-// The count of the symbols of the dictionaries `all`.
-function count_of(all: [Symbols]): i64 {
-  let n = 0i64;
-  for k in 0..all.len() {
-    n += all[k].width.len() as i64;
+// `g` with the symbols of `more` after its symbols.
+function (own g: Symbols) with_all(more: Symbols): Symbols {
+  let Symbols { width, height, at, bits } = g;
+  let start = bits.len();
+  for k in 0..more.at.len() {
+    at = at.append(start + more.at[k]);
   }
-  return n;
+  return Symbols { width: width.concat(more.width), height: height.concat(more.height), at: at, bits: bits.concat(more.bits) };
 }
 
-// The index of the dictionary of `all` that has the symbol `id`, and
-// the index of the symbol in that dictionary. The numbers of the
-// symbols of a dictionary follow the numbers of the dictionary before
-// it. The first index is -1 when no dictionary has the symbol.
-function found(all: [Symbols], id: i64): (i32, i32) {
-  let rest = id;
-  for k in 0..all.len() {
-    let count = all[k].width.len() as i64;
-    if (rest < count) {
-      return (k, rest as i32);
-    }
-    rest -= count;
-  }
-  return (-1, 0);
+// The rectangle of the symbol `k` in the rows of `g`.
+function (g: Symbols) shape(k: i32): Shape {
+  return Shape { at: g.at[k], width: g.width[k], height: g.height[k] };
 }
 
-struct SymbolContexts { height: i32, width: i32, run: i32, count: i32 }
+// The work of a copy of the symbols `g`.
+function (g: Symbols) work(): i64 {
+  return 64i64 * (g.at.len() as i64) + 8i64 * (g.bits.len() as i64);
+}
+
+struct SymbolContexts { height: i32, width: i32, run: i32, instances: i32, text: i32 }
 
 // The offsets of the contexts of a symbol dictionary after the
 // contexts of the pixels: the contexts of a difference of height, of a
-// difference of width, and of a run of the exports. `count` is the
-// count of all the contexts.
-const SYMBOL_CX: SymbolContexts = SymbolContexts { height: 65536, width: 66048, run: 66560, count: 67072 };
+// difference of width, of a run of the exports, and of the count of
+// the instances of a symbol. A dictionary with refinement has the
+// contexts of a text region at `text`. A dictionary with no refinement
+// has no contexts from `instances`.
+const SYMBOL_CX: SymbolContexts = SymbolContexts { height: 65536, width: 66048, run: 66560, instances: 67072, text: 67584 };
 
 // The header of a symbol dictionary. `template` and `at` are for the
-// pixels of its symbols. `exported` and `fresh` are the count of the
-// symbols that it exports and the count of its new symbols. The code
-// starts at `from`.
-struct SymbolHead { template: i32, at: i32[], exported: i64, fresh: i64, from: i32 }
+// pixels of its symbols. `refined` tells that the dictionary makes
+// each symbol from other symbols, and `change` and `places` are the
+// template and the adaptive pixels of its refinements. `inputs` is the
+// count of the symbols of the dictionaries that it refers to.
+// `exported` and `fresh` are the count of the symbols that it exports
+// and the count of its new symbols. The number of a symbol has
+// `length` bits. The code starts at `from`.
+struct SymbolHead { template: i32, at: i32[], refined: boolean, change: i32, places: i32[], inputs: i64, exported: i64, fresh: i64, length: i32, from: i32 }
 
-// The header of the symbol dictionary `s`. The module does not read
-// three kinds of dictionary: one with the Huffman code, one with
-// refinement, and one that starts with the contexts of a different
-// dictionary.
-function symbol_head(b: [u8], s: Segment): Result[SymbolHead, DecodeError] {
+// The header of the symbol dictionary `s`, which refers to
+// dictionaries with `inputs` symbols. The module does not read two
+// kinds of dictionary: one with the Huffman code, and one that starts
+// with the contexts of a different dictionary.
+function symbol_head(b: [u8], s: Segment, inputs: i64): Result[SymbolHead, DecodeError] {
   if (s.length < 2) {
     return Err(BadSegment);
   }
   let flags = b[s.at] as i32 << 8 | b[s.at + 1] as i32;
-  if ((flags & 0x0103) != 0) {
+  if ((flags & 0x0101) != 0) {
     return Err(Unsupported);
   }
   let template = flags >> 10 & 3;
-  let from = s.at + 2 + 2 * AT_COUNT[template];
+  let refined = (flags & 2) != 0;
+  let change = if (refined) { flags >> 12 & 1 } else { 1 };
+  let places = s.at + 2 + 2 * AT_COUNT[template];
+  let from = places + 4 * (1 - change);
   if (from + 8 > s.at + s.length) {
     return Err(BadSegment);
   }
-  return Ok(SymbolHead { template: template, at: adaptive(b, s.at + 2, template)?, exported: u32_at(b, from), fresh: u32_at(b, from + 4), from: from + 8 });
+  let fresh = u32_at(b, from + 4);
+  if (refined && inputs + fresh > 0x3fffffffi64) {
+    return Err(TooLarge);
+  }
+  return Ok(SymbolHead { template: template, at: adaptive(b, s.at + 2, template)?, refined: refined, change: change, places: refine_places(b, places, change)?, inputs: inputs, exported: u32_at(b, from), fresh: fresh, length: id_length(inputs + fresh), from: from + 8 });
 }
 
-// The decoder, the new symbols so far and the work so far.
+// The decoder, the symbols so far and the work so far.
 struct Making { s: Coder, out: Symbols, used: i64 }
 
 // The rows of a symbol of `width` by `height` pixels, and the decoder
@@ -934,40 +1095,101 @@ function symbol_rows(b: [u8], own s: Coder, head: SymbolHead, width: i32, height
   return generic_rows(b, s, Generic { width: width, height: height, template: head.template, typical: false, at: head.at });
 }
 
+// `m` with a symbol of `width` by `height` pixels that is a refinement
+// of one symbol. The code has the number of that symbol, and the place
+// of the new symbol on it.
+function with_refined(b: [u8], own m: Making, head: SymbolHead, width: i32, height: i32): Result[Making, DecodeError] {
+  let Making { s, out, used } = m;
+  let base = SYMBOL_CX.text;
+  let (c1, id) = identifier(b, s, base + TEXT_CX.id, head.length);
+  let (c2, x) = integer(b, c1, base + TEXT_CX.dx);
+  let (c3, y) = integer(b, c2, base + TEXT_CX.dy);
+  let Some(dx) = x else {
+    return Err(BadData);
+  };
+  let Some(dy) = y else {
+    return Err(BadData);
+  };
+  if (id >= out.at.len() as i64) {
+    return Err(BadData);
+  }
+  let g = Refine { width: width, height: height, template: head.change, typical: false, at: head.places, dx: dx, dy: dy, cx: base + TEXT_CX.pixels };
+  let (rows, c4) = refined_rows(b, c3, out.bits, out.shape(id as i32), g);
+  return Ok(Making { s: c4, out: out.with_symbol(width, height, rows), used: used });
+}
+
+// `m` with a symbol of `width` by `height` pixels that is a text
+// region of `count` instances of the symbols so far.
+function with_joined(b: [u8], own m: Making, head: SymbolHead, width: i32, height: i32, count: i64, limit: i64): Result[Making, DecodeError] {
+  let Making { s, out, used } = m;
+  let t = Text { width: width, height: height, strips: 1, corner: 1, transposed: false, op: OP_OR, fill: 0, offset: 0i64, count: count, length: head.length, from: 0, refined: true, change: head.change, places: head.places, cx: SYMBOL_CX.text, ids: SYMBOL_CX.text + TEXT_CX.id };
+  let (rows, after, work) = text_strips(b, s, t, out, used, limit)?;
+  return Ok(Making { s: after, out: out.with_symbol(width, height, rows), used: work });
+}
+
+// `m` with a symbol of a dictionary with refinement. The count of the
+// instances of the symbol is first in the code. One instance is a
+// refinement of a symbol, and more instances are a text region.
+function with_made(b: [u8], own m: Making, head: SymbolHead, width: i32, height: i32, limit: i64): Result[Making, DecodeError] {
+  let Making { s, out, used } = m;
+  let (after, n) = integer(b, s, SYMBOL_CX.instances);
+  let Some(count) = n else {
+    return Err(BadData);
+  };
+  if (count < 1i64) {
+    return Err(BadData);
+  }
+  let next = Making { s: after, out: out, used: used };
+  if (count == 1i64) {
+    return with_refined(b, next, head, width, height);
+  }
+  return with_joined(b, next, head, width, height, count, limit);
+}
+
+// `m` with one more symbol of `width` by `height` pixels.
+function with_new(b: [u8], own m: Making, head: SymbolHead, width: i32, height: i32, limit: i64): Result[Making, DecodeError] {
+  if (head.refined) {
+    return with_made(b, m, head, width, height, limit);
+  }
+  let Making { s, out, used } = m;
+  let (rows, next) = symbol_rows(b, s, head, width, height);
+  return Ok(Making { s: next, out: out.with_symbol(width, height, rows), used: used });
+}
+
 // `m` after the symbols of the height `height`. The value "out of
 // band" ends them.
 function class_symbols(b: [u8], own m: Making, head: SymbolHead, height: i32, limit: i64): Result[Making, DecodeError] {
-  let Making { s, out, used } = m;
   let width = 0i64;
   let more = true;
   while (more) {
+    let Making { s, out, used } = m;
     let (after, delta) = integer(b, s, SYMBOL_CX.width);
-    s = after;
     match (delta) {
       Some(d) => {
         width += d;
-        if (width < 0i64 || width > 0x7fffffffi64 || out.width.len() as i64 >= head.fresh) {
+        if (width < 0i64 || width > 0x7fffffffi64 || out.at.len() as i64 >= head.inputs + head.fresh) {
           return Err(BadData);
         }
-        used = spent(used, symbol_work(width as i32, height), limit)?;
-        let (rows, next) = symbol_rows(b, s, head, width as i32, height);
-        s = next;
-        out = out.with_symbol(width as i32, height, rows);
+        let work = spent(used, symbol_work(width as i32, height), limit)?;
+        m = with_new(b, Making { s: after, out: out, used: work }, head, width as i32, height, limit)?;
       },
       None => {
         more = false;
+        m = Making { s: after, out: out, used: used };
       }
     }
   }
-  return Ok(Making { s: s, out: out, used: used });
+  return Ok(m);
 }
 
-// The new symbols of the dictionary `s`, the decoder after them, and
-// the work after them.
-function new_symbols(b: [u8], s: Segment, head: SymbolHead, used: i64, limit: i64): Result[Making, DecodeError] {
-  let m = Making { s: coder(b, head.from, s.at + s.length, SYMBOL_CX.count), out: no_symbols(), used: used };
+// The symbols `inputs` and then the new symbols of the dictionary `s`,
+// the decoder after them, and the work after them.
+function new_symbols(b: [u8], s: Segment, head: SymbolHead, inputs: Symbols, used: i64, limit: i64): Result[Making, DecodeError] {
+  let count = if (head.refined) { SYMBOL_CX.text + TEXT_CX.id + (1 << head.length) } else { SYMBOL_CX.instances };
+  let start = spent(used, inputs.work() + (count - SYMBOL_CX.instances) as i64, limit)?;
+  let m = Making { s: coder(b, head.from, s.at + s.length, count), out: no_symbols().with_all(inputs), used: start };
   let height = 0i64;
-  while (m.out.width.len() as i64 < head.fresh) {
+  while (m.out.at.len() as i64 < head.inputs + head.fresh) {
     let Making { s: c, out, used: before } = m;
     let (after, delta) = integer(b, c, SYMBOL_CX.height);
     let Some(d) = delta else {
@@ -985,16 +1207,14 @@ function new_symbols(b: [u8], s: Segment, head: SymbolHead, used: i64, limit: i6
 
 // `m` with a copy of each symbol of `all` from the number `from` up to
 // the number `to`.
-function with_copies(own m: Making, all: [Symbols], from: i64, to: i64, limit: i64): Result[Making, DecodeError] {
+function with_copies(own m: Making, all: Symbols, from: i64, to: i64, limit: i64): Result[Making, DecodeError] {
   let Making { s, out, used } = m;
   let id = from;
   while (id < to) {
-    let (d, k) = found(all, id);
-    let width = all[d].width[k];
-    let height = all[d].height[k];
-    used = spent(used, symbol_work(width, height) + all.len() as i64, limit)?;
-    let at = all[d].at[k];
-    out = out.with_symbol(width, height, all[d].bits[at:at + (width + 7) / 8 * height]);
+    let k = id as i32;
+    used = spent(used, symbol_work(all.width[k], all.height[k]), limit)?;
+    let at = all.at[k];
+    out = out.with_symbol(all.width[k], all.height[k], all.bits[at:at + (all.width[k] + 7) / 8 * all.height[k]]);
     id += 1i64;
   }
   return Ok(Making { s: s, out: out, used: used });
@@ -1005,8 +1225,8 @@ function with_copies(own m: Making, all: [Symbols], from: i64, to: i64, limit: i
 // to, and then its new symbols. Runs of symbols alternate: the
 // dictionary does not export the symbols of the first run, and it
 // exports the symbols of the second run.
-function exported(b: [u8], own s: Coder, all: [Symbols], head: SymbolHead, used: i64, limit: i64): Result[(Symbols, i64), DecodeError] {
-  let total = count_of(all);
+function exported(b: [u8], own s: Coder, all: Symbols, head: SymbolHead, used: i64, limit: i64): Result[(Symbols, i64), DecodeError] {
+  let total = all.at.len() as i64;
   let m = Making { s: s, out: no_symbols(), used: used };
   let index = 0i64;
   let keep = false;
@@ -1025,7 +1245,7 @@ function exported(b: [u8], own s: Coder, all: [Symbols], head: SymbolHead, used:
     keep = !keep;
   }
   let Making { out: symbols, used: work, .. } = m;
-  if (symbols.width.len() as i64 > head.exported) {
+  if (symbols.at.len() as i64 > head.exported) {
     return Err(BadData);
   }
   return Ok((symbols, work));
@@ -1036,15 +1256,21 @@ function exported(b: [u8], own s: Coder, all: [Symbols], head: SymbolHead, used:
 
 A text region puts symbols on a rectangle. The symbols come in strips: rows of the region, or columns for a transposed region. Each symbol gives its place along the strip as a difference from the symbol before it. The size of that symbol moves the place also. The number of a symbol counts through the symbols of each dictionary that the segment refers to.
 
+In a region with refinement, an instance can paint a refinement of its symbol. The code then has the change of the size of the symbol and the move of its place, and then the pixels.
+
 ```fern
 <<the text region>>=
-struct TextContexts { strip: i32, first: i32, next: i32, row: i32, id: i32 }
+struct TextContexts { strip: i32, first: i32, next: i32, row: i32, refined: i32, dw: i32, dh: i32, dx: i32, dy: i32, pixels: i32, id: i32 }
 
 // The offsets of the contexts of a text region. The first three are
 // for the place of a strip, of its first symbol and of each other
-// symbol. The last two are for the row in a strip and for the number
-// of a symbol.
-const TEXT_CX: TextContexts = TextContexts { strip: 0, first: 512, next: 1024, row: 1536, id: 2048 };
+// symbol. `row` is for the row in a strip. `refined` is for the number
+// that tells that an instance refines its symbol. The next four are
+// for the change of the size of that symbol and for the move of its
+// place. `pixels` is for the pixels of a refinement, and `id` is for
+// the number of a symbol. A region with no refinement has the contexts
+// of the number of a symbol at `refined`.
+const TEXT_CX: TextContexts = TextContexts { strip: 0, first: 512, next: 1024, row: 1536, refined: 2048, dw: 2560, dh: 3072, dx: 3584, dy: 4096, pixels: 4608, id: 12800 };
 
 // A text region. `strips` is the count of the rows of a strip, and
 // `corner` is the corner of a symbol that its place gives. `op` paints
@@ -1052,7 +1278,12 @@ const TEXT_CX: TextContexts = TextContexts { strip: 0, first: 512, next: 1024, r
 // difference between two symbols gets `offset`. `count` is the count
 // of the symbols, and the number of a symbol has `length` bits. The
 // code starts at `from`.
-struct Text { width: i32, height: i32, strips: i32, corner: i32, transposed: boolean, op: i32, fill: i32, offset: i64, count: i64, length: i32, from: i32 }
+//
+// `refined` tells that an instance can refine its symbol, and `change`
+// and `places` are the template and the adaptive pixels of such a
+// refinement. The contexts are at `cx`, and the contexts of the number
+// of a symbol are at `ids`.
+struct Text { width: i32, height: i32, strips: i32, corner: i32, transposed: boolean, op: i32, fill: i32, offset: i64, count: i64, length: i32, from: i32, refined: boolean, change: i32, places: i32[], cx: i32, ids: i32 }
 
 // The count of the bits of the number of a symbol, for `count` symbols.
 function id_length(count: i64): i32 {
@@ -1067,20 +1298,26 @@ function id_length(count: i64): i32 {
 
 // The header of the text region `s` at the place `p`, for `symbols`
 // symbols. The module does not read a text region with the Huffman
-// code or with refinement.
+// code.
 function text_head(b: [u8], s: Segment, p: Place, symbols: i64): Result[Text, DecodeError] {
   if (s.length < 23) {
     return Err(BadSegment);
   }
   let flags = b[s.at + 17] as i32 << 8 | b[s.at + 18] as i32;
-  if ((flags & 3) != 0) {
+  if ((flags & 1) != 0) {
     return Err(Unsupported);
   }
   if (symbols > 0x3fffffffi64) {
     return Err(TooLarge);
   }
+  let refined = (flags & 2) != 0;
+  let change = if (refined) { flags >> 15 } else { 1 };
+  let count = s.at + 19 + 4 * (1 - change);
+  if (count + 4 > s.at + s.length) {
+    return Err(BadSegment);
+  }
   let offset = ((flags >> 10 & 31 ^ 16) - 16) as i64;
-  return Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: flags >> 7 & 3, fill: flags >> 9 & 1, offset: offset, count: u32_at(b, s.at + 19), length: id_length(symbols), from: s.at + 23 });
+  return Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: flags >> 7 & 3, fill: flags >> 9 & 1, offset: offset, count: u32_at(b, count), length: id_length(symbols), from: count + 4, refined: refined, change: change, places: refine_places(b, s.at + 19, change)?, cx: 0, ids: if (refined) { TEXT_CX.id } else { TEXT_CX.refined } });
 }
 
 // The decoder, the rows of the region and the work so far. `placed`
@@ -1111,36 +1348,126 @@ function corner_of(t: Text, width: i32, height: i32, along: i64, across: i64): (
   return (left, if ((t.corner & 1) == 0) { y - height as i64 + 1i64 } else { y });
 }
 
+// The column and the row of a symbol of `width` by `height` pixels at
+// the place `cur` along the strip and `across` it, and the place after
+// the symbol.
+function place_of(t: Text, width: i32, height: i32, cur: i64, across: i64): (i64, i64, i64) {
+  let extent = (if (t.transposed) { height } else { width }) as i64 - 1i64;
+  let (x, y) = corner_of(t, width, height, if (from_far_side(t)) { cur + extent } else { cur }, across);
+  return (x, y, cur + extent);
+}
+
+// How an instance refines its symbol: the difference of the width and
+// of the height, and the move of the place.
+struct Change { dw: i64, dh: i64, dx: i64, dy: i64 }
+
+// The change of the four numbers. The value "out of band" is not valid
+// for them.
+function change_from(dw: Option[i64], dh: Option[i64], dx: Option[i64], dy: Option[i64]): Result[Change, DecodeError] {
+  let Some(w) = dw else {
+    return Err(BadData);
+  };
+  let Some(h) = dh else {
+    return Err(BadData);
+  };
+  let Some(x) = dx else {
+    return Err(BadData);
+  };
+  let Some(y) = dy else {
+    return Err(BadData);
+  };
+  return Ok(Change { dw: w, dh: h, dx: x, dy: y });
+}
+
+// `s` after the numbers that tell how an instance refines its symbol,
+// and the change. `None` is an instance that paints its symbol as it
+// is.
+function change_of(b: [u8], own s: Coder, t: Text): Result[(Coder, Option[Change]), DecodeError] {
+  if (!t.refined) {
+    return Ok((s, None));
+  }
+  let (c0, v) = integer(b, s, t.cx + TEXT_CX.refined);
+  let Some(flag) = v else {
+    return Err(BadData);
+  };
+  if (flag == 0i64) {
+    return Ok((c0, None));
+  }
+  let (c1, dw) = integer(b, c0, t.cx + TEXT_CX.dw);
+  let (c2, dh) = integer(b, c1, t.cx + TEXT_CX.dh);
+  let (c3, dx) = integer(b, c2, t.cx + TEXT_CX.dx);
+  let (c4, dy) = integer(b, c3, t.cx + TEXT_CX.dy);
+  return Ok((c4, Some(change_from(dw, dh, dx, dy)?)));
+}
+
+// The refinement that makes the symbol of an instance from the symbol
+// `k` of `all`, with the change `g`. The reference moves by half of
+// each difference of the size, and by the move of `g`.
+function refine_of(t: Text, all: Symbols, k: i32, g: Change): Result[Refine, DecodeError] {
+  let width = all.width[k] as i64 + g.dw;
+  let height = all.height[k] as i64 + g.dh;
+  if (width < 0i64 || width > 0x7fffffffi64 || height < 0i64 || height > 0x7fffffffi64) {
+    return Err(BadData);
+  }
+  return Ok(Refine { width: width as i32, height: height as i32, template: t.change, typical: false, at: t.places, dx: (g.dw >> 1) + g.dx, dy: (g.dh >> 1) + g.dy, cx: t.cx + TEXT_CX.pixels });
+}
+
+// `w` with the symbol `k` of `all` after the refinement of the change
+// `g`, at the place `cur` along the strip and `across` it, and the
+// place after the symbol.
+function with_changed(b: [u8], own w: Writing, t: Text, all: Symbols, k: i32, g: Change, cur: i64, across: i64, limit: i64): Result[(Writing, i64), DecodeError] {
+  let Writing { s, bits, used, placed, top, first } = w;
+  let r = refine_of(t, all, k, g)?;
+  let work = spent(used, symbol_work(r.width, r.height), limit)?;
+  let (rows, after) = refined_rows(b, s, all.bits, all.shape(k), r);
+  let (x, y, end) = place_of(t, r.width, r.height, cur, across);
+  let out = drawn(bits, t.width, t.height, rows, Shape { at: 0, width: r.width, height: r.height }, x, y, t.op);
+  return Ok((Writing { s: after, bits: out, used: work, placed: placed + 1i64, top: top, first: first }, end));
+}
+
+// `w` with the symbol `k` of `all` at the place `cur` along the strip
+// and `across` it, and the place after the symbol.
+function with_plain(own w: Writing, t: Text, all: Symbols, k: i32, cur: i64, across: i64, limit: i64): Result[(Writing, i64), DecodeError] {
+  let Writing { s, bits, used, placed, top, first } = w;
+  let work = spent(used, symbol_work(all.width[k], all.height[k]), limit)?;
+  let (x, y, end) = place_of(t, all.width[k], all.height[k], cur, across);
+  let out = drawn(bits, t.width, t.height, all.bits, all.shape(k), x, y, t.op);
+  return Ok((Writing { s: s, bits: out, used: work, placed: placed + 1i64, top: top, first: first }, end));
+}
+
 // `w` with one symbol at the place `cur` along the strip, and the place
 // after the symbol.
-function with_instance(b: [u8], own w: Writing, t: Text, all: [Symbols], cur: i64, limit: i64): Result[(Writing, i64), DecodeError] {
-  let (w1, v) = if (t.strips > 1) { w.read(b, TEXT_CX.row) } else { (w, Some(0i64)) };
+function with_instance(b: [u8], own w: Writing, t: Text, all: Symbols, cur: i64, limit: i64): Result[(Writing, i64), DecodeError] {
+  let (w1, v) = if (t.strips > 1) { w.read(b, t.cx + TEXT_CX.row) } else { (w, Some(0i64)) };
   let Some(row) = v else {
     return Err(BadData);
   };
   let Writing { s, bits, used, placed, top, first } = w1;
-  let (after, id) = identifier(b, s, TEXT_CX.id, t.length);
-  let (d, k) = found(all, id);
-  if (d < 0) {
+  let (c1, id) = identifier(b, s, t.ids, t.length);
+  if (id >= all.at.len() as i64) {
     return Err(BadData);
   }
-  let width = all[d].width[k];
-  let height = all[d].height[k];
-  let extent = (if (t.transposed) { height } else { width }) as i64 - 1i64;
-  let (x, y) = corner_of(t, width, height, if (from_far_side(t)) { cur + extent } else { cur }, top + row);
-  let work = spent(used, symbol_work(width, height) + all.len() as i64, limit)?;
-  let out = drawn(bits, t.width, t.height, all[d].bits, Shape { at: all[d].at[k], width: width, height: height }, x, y, t.op);
-  return Ok((Writing { s: after, bits: out, used: work, placed: placed + 1i64, top: top, first: first }, cur + extent));
+  let (c2, how) = change_of(b, c1, t)?;
+  let next = Writing { s: c2, bits: bits, used: used, placed: placed, top: top, first: first };
+  match (how) {
+    Some(g) => {
+      return with_changed(b, next, t, all, id as i32, g, cur, top + row, limit);
+    },
+    None => {
+      return with_plain(next, t, all, id as i32, cur, top + row, limit);
+    }
+  }
 }
 
 // `w` after one strip. The value "out of band" ends the symbols of a
-// strip, and so does the last symbol of the region.
-function with_strip(b: [u8], own w: Writing, t: Text, all: [Symbols], limit: i64): Result[Writing, DecodeError] {
-  let (w1, dt) = w.read(b, TEXT_CX.strip);
+// strip. The code has a number after the last symbol of the region
+// also.
+function with_strip(b: [u8], own w: Writing, t: Text, all: Symbols, limit: i64): Result[Writing, DecodeError] {
+  let (w1, dt) = w.read(b, t.cx + TEXT_CX.strip);
   let Some(down) = dt else {
     return Err(BadData);
   };
-  let (w2, df) = w1.read(b, TEXT_CX.first);
+  let (w2, df) = w1.read(b, t.cx + TEXT_CX.first);
   let Some(along) = df else {
     return Err(BadData);
   };
@@ -1150,25 +1477,18 @@ function with_strip(b: [u8], own w: Writing, t: Text, all: [Symbols], limit: i64
   let more = true;
   while (more) {
     let (next, end) = with_instance(b, now, t, all, cur, limit)?;
-    more = next.placed < t.count;
-    let (after, gap) = if (more) { next.read(b, TEXT_CX.next) } else { (next, None) };
+    let (after, gap) = next.read(b, t.cx + TEXT_CX.next);
     now = after;
-    match (gap) {
-      Some(g) => {
-        cur = end + g + t.offset;
-      },
-      None => {
-        more = false;
-      }
-    }
+    more = gap.is_some() && now.placed < t.count;
+    cur = end + gap.unwrap_or(0i64) + t.offset;
   }
   return Ok(now);
 }
 
-// The rows of the text region `s`, and the work after them.
-function text_rows(b: [u8], s: Segment, t: Text, all: [Symbols], used: i64, limit: i64): Result[(u8[], i64), DecodeError] {
-  let c = coder(b, t.from, s.at + s.length, TEXT_CX.id + (1 << t.length));
-  let (first, v) = integer(b, c, TEXT_CX.strip);
+// The rows of the text region `t` from the code of the decoder `c`,
+// the decoder after them, and the work after them.
+function text_strips(b: [u8], own c: Coder, t: Text, all: Symbols, used: i64, limit: i64): Result[(u8[], Coder, i64), DecodeError] {
+  let (first, v) = integer(b, c, t.cx + TEXT_CX.strip);
   let Some(start) = v else {
     return Err(BadData);
   };
@@ -1177,8 +1497,8 @@ function text_rows(b: [u8], s: Segment, t: Text, all: [Symbols], used: i64, limi
   while (w.placed < t.count) {
     w = with_strip(b, w, t, all, limit)?;
   }
-  let Writing { bits, used: work, .. } = w;
-  return Ok((bits, work));
+  let Writing { s, bits, used: work, .. } = w;
+  return Ok((bits, s, work));
 }
 ```
 
@@ -1335,30 +1655,49 @@ function with_generic(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
   return painted(Reading { ...r, used: used }, bits, p, most);
 }
 
-// The symbols of each dictionary of `all` that a segment refers to, in
-// the order of `numbers`, and the work after the search. The first
-// dictionary with a number is the dictionary of that number.
-function referred(all: [Dictionary], numbers: [i64], used: i64, limit: i64): Result[(Symbols[], i64), DecodeError] {
-  let work = spent(used, symbol_work(0, 0) + all.len() as i64 * (numbers.len() as i64), limit)?;
-  let out: Symbols[] = [];
+// The places in `all` of the dictionaries that a segment refers to, in
+// the order of `numbers`. The first dictionary with a number is the
+// dictionary of that number.
+function referred_at(all: [Dictionary], numbers: [i64]): i32[] {
+  let out: i32[] = [];
   for n in numbers {
     for k in 0..all.len() {
       if (all[k].number == n) {
-        out = out.append(all[k].symbols);
+        out = out.append(k);
         break;
       }
     }
+  }
+  return out;
+}
+
+// The symbols of each dictionary of `all` that a segment refers to, and
+// the work after the search. One dictionary gives its symbols with no
+// copy.
+function referred(all: [Dictionary], numbers: [i64], used: i64, limit: i64): Result[(Symbols, i64), DecodeError] {
+  let work = spent(used, symbol_work(0, 0) + all.len() as i64 * (numbers.len() as i64), limit)?;
+  let places = referred_at(all, numbers);
+  if (places.len() == 1) {
+    return Ok((all[places[0]].symbols, work));
+  }
+  let out = no_symbols();
+  for k in places {
+    work = spent(work, all[k].symbols.work(), limit)?;
+    if (out.bits.len() as i64 + all[k].symbols.bits.len() as i64 > 0x3fffffffi64) {
+      return Err(TooLarge);
+    }
+    out = out.with_all(all[k].symbols);
   }
   return Ok((out, work));
 }
 
 // `r` with the symbol dictionary `s`.
 function with_symbols(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
-  let head = symbol_head(b, s)?;
   let limit = budget(most);
   let (inputs, looked) = referred(r.dictionaries, s.refers, r.used, limit)?;
-  let Making { s: c, out: fresh, used } = new_symbols(b, s, head, looked, limit)?;
-  let (symbols, work) = exported(b, c, inputs.append(fresh), head, used, limit)?;
+  let head = symbol_head(b, s, inputs.at.len() as i64)?;
+  let Making { s: c, out: all, used } = new_symbols(b, s, head, inputs, looked, limit)?;
+  let (symbols, work) = exported(b, c, all, head, used, limit)?;
   let Reading { page, seen, grows, fill, done, dictionaries, .. } = r;
   let more = dictionaries.append(Dictionary { number: s.number, symbols: symbols });
   return Ok(Reading { page: page, seen: seen, grows: grows, fill: fill, done: done, used: work, dictionaries: more });
@@ -1372,10 +1711,37 @@ function with_text(own r: Reading, b: [u8], s: Segment, most: i64): Result[Readi
   let p = place_at(b, s, most)?;
   let limit = budget(most);
   let (all, looked) = referred(r.dictionaries, s.refers, r.used, limit)?;
-  let t = text_head(b, s, p, count_of(all))?;
+  let t = text_head(b, s, p, all.at.len() as i64)?;
   let work = spent(looked, p.width as i64 * (p.height as i64) + (1i64 << t.length), limit)?;
-  let (rows, used) = text_rows(b, s, t, all, work, limit)?;
+  let (rows, _, used) = text_strips(b, coder(b, t.from, s.at + s.length, t.ids + (1 << t.length)), t, all, work, limit)?;
   return painted(Reading { ...r, used: used }, rows, p, most);
+}
+
+// `r` with the refinement region `s`. The reference is the pixels of
+// the page at the place of the region. The module does not read a
+// refinement region that refers to a different region.
+function with_refinement(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
+  if (!r.seen) {
+    return Err(BadSegment);
+  }
+  if (s.refers.len() > 0) {
+    return Err(Unsupported);
+  }
+  let p = place_at(b, s, most)?;
+  let template = b[s.at + 17] as i32 & 1;
+  let from = s.at + 22 - 4 * template;
+  if (from > s.at + s.length) {
+    return Err(BadSegment);
+  }
+  if (p.width == 0 || p.height == 0) {
+    return Ok(r);
+  }
+  let used = spent(r.used, 2i64 * (p.width as i64) * (p.height as i64), budget(most))?;
+  let g = Refine { width: p.width, height: p.height, template: template, typical: (b[s.at + 17] as i32 & 2) != 0, at: refine_places(b, s.at + 18, template)?, dx: 0i64, dy: 0i64, cx: 0 };
+  let tall = grown(Reading { ...r, used: used }, p.y + p.height as i64, most)?;
+  let under = drawn(__alloc_u8((p.width + 7) / 8 * p.height), p.width, p.height, tall.page.bits, Shape { at: 0, width: tall.page.width, height: tall.page.height }, -p.x, -p.y, OP_OR);
+  let (bits, _) = refined_rows(b, coder(b, from, s.at + s.length, REFINE_CX), under, Shape { at: 0, width: p.width, height: p.height }, g);
+  return painted(tall, bits, p, most);
 }
 
 // `r` after the end of a stripe: the 4 bytes of the segment are the
@@ -1404,10 +1770,14 @@ function with_segment(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
   return with_other(r, b, s, most);
 }
 
-// `r` after a segment that is not a page, a region or a dictionary.
+// `r` after a segment that is not a page, a generic region, a text
+// region or a dictionary.
 function with_other(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
   if (s.kind == KINDS.end_of_stripe) {
     return with_stripe(r, b, s, most);
+  }
+  if (s.kind == KINDS.refinement || s.kind == KINDS.refinement_lossless) {
+    return with_refinement(r, b, s, most);
   }
   if (s.kind == KINDS.end_of_page || s.kind == KINDS.end_of_file) {
     return Ok(Reading { ...r, done: r.seen });

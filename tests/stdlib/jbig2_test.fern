@@ -97,10 +97,11 @@ function test_errors(): test.TestOutcome {
     page(patched(data, 30, empty(6u8)), [], LIMIT),
     page(patched(data, 30, empty(16u8)), [], LIMIT),
     page(patched(data, 30, empty(22u8)), [], LIMIT),
-    page(patched(data, 30, empty(42u8)), [], LIMIT),
+    page(patched(data, 30, empty(40u8)), [], LIMIT),
     page(patched(data, 30, empty(53u8)), [], LIMIT),
     page(patched(data, 30, empty(1u8)), [], LIMIT),
     page(patched(data, 30, empty(38u8)), [], LIMIT),
+    page(patched(data, 30, empty(42u8)), [], LIMIT),
     page(data.with(58, 16u8), [], LIMIT),
     // An adaptive pixel in the row below the pixel, and one at the pixel.
     page(data.with(60, 1u8), [], LIMIT),
@@ -131,6 +132,7 @@ function test_errors(): test.TestOutcome {
     "jbig2: the module does not read a segment of this type",
     "jbig2: the module does not read a segment of this type",
     "jbig2: the module does not read a segment of this type",
+    "jbig2: a segment is not valid",
     "jbig2: a segment is not valid",
     "jbig2: a segment is not valid",
     "jbig2: the module does not read a segment of this type",
@@ -176,12 +178,14 @@ function test_symbol_errors(): test.TestOutcome {
   let got = [
     page(data, [], 2816i64),
     page(data, [], 2815i64),
-    // The Huffman code, refinement, and contexts that a different
-    // dictionary made.
+    // The Huffman code, and contexts that a different dictionary made.
     page(data.with(42, 1u8), [], LIMIT),
-    page(data.with(42, 2u8), [], LIMIT),
     page(data.with(41, 1u8), [], LIMIT),
     page(data.with(t + 18, data[t + 18] | 1u8), [], LIMIT),
+    // The flag of refinement moves the counts by the four bytes of the
+    // adaptive pixels. The dictionary then has 4294901760 new symbols,
+    // and the adaptive pixels of the text region are not valid.
+    page(data.with(42, 2u8), [], LIMIT),
     page(data.with(t + 18, data[t + 18] | 2u8), [], LIMIT),
     // A dictionary of 4294967295 new symbols, of 4 and of 6. The data
     // has 5.
@@ -214,8 +218,8 @@ function test_symbol_errors(): test.TestOutcome {
     "jbig2: the module does not read a segment of this type",
     "jbig2: the module does not read a segment of this type",
     "jbig2: the module does not read a segment of this type",
-    "jbig2: the module does not read a segment of this type",
-    "jbig2: the module does not read a segment of this type",
+    "jbig2: the image is larger than the limit",
+    "jbig2: a segment is not valid",
     "jbig2: the data of a segment is not valid",
     "jbig2: the data of a segment is not valid",
     "jbig2: the data of a segment is not valid",
@@ -235,12 +239,70 @@ function test_symbol_errors(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), want.join(" | "));
 }
 
+// The data of the case "a refinement region with the template 0" has a
+// page information segment of 30 bytes, a generic region and a
+// refinement region. The header of the refinement region starts at the
+// byte `r` and is 11 bytes. Its byte 5 has the count of the segments
+// that it refers to. The flags of the region are at the byte 28 from
+// `r`, and the places of the two adaptive pixels are from the byte 29.
+//
+// The data of the case "a text region with refinement and the template
+// 0" has a dictionary and a text region. The data of the region starts
+// at the byte `t`, and the places of its adaptive pixels are from the
+// byte 19 of the data.
+//
+// The data of the case "a dictionary with refinement and the template
+// 0" has a dictionary and then a dictionary with refinement, whose
+// data starts at the byte `m`. The places of the adaptive pixels of
+// its refinements are from the byte 10 of the data.
+function test_refinement_errors(): test.TestOutcome {
+  let data = vector("a refinement region with the template 0");
+  let r = 41 + data_length(data, 30, 0);
+  let region = data[r:data.len() - 11];
+  let text = vector("a text region with refinement and the template 0");
+  let t = 41 + data_length(text, 30, 0) + 12;
+  let made = vector("a dictionary with refinement and the template 0");
+  let m = 41 + data_length(made, 30, 0) + 12;
+  let got = [
+    // The first adaptive pixel in the row below the pixel, and at the
+    // pixel. The second adaptive pixel is in the reference, so each
+    // place is valid for it.
+    page(data.with(r + 30, 1u8), [], LIMIT),
+    page(data.with(r + 29, 0u8).with(r + 30, 0u8), [], LIMIT),
+    if (page(data.with(r + 31, 0u8).with(r + 32, 1u8), [], LIMIT) == page(data, [], LIMIT)) { "the page" } else { "a different page" },
+    page(text.with(t + 20, 1u8), [], LIMIT),
+    page(made.with(m + 11, 1u8), [], LIMIT),
+    // A refinement region that refers to the generic region, one before
+    // the page, and one with no code.
+    page(patched(data, r + 5, [0x20u8, 1u8]).concat(data[r + 6:data.len()]), [], LIMIT),
+    page(data[r:data.len()], [], LIMIT),
+    page(patched(data, r + 33, []), [], LIMIT),
+    // The refinement region one time and two times, with a limit of the
+    // pixels of the page.
+    if (page(data, [], 5760i64) == page(data, [], LIMIT)) { "the page" } else { "a different page" },
+    page(patched(data, r, repeated(region, 2)), [], 5760i64),
+  ];
+  let want = [
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
+    "a different page",
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: a segment is not valid",
+    "jbig2: the data ends early",
+    "the page",
+    "jbig2: the image is larger than the limit",
+  ];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
 // Each cut of the data gives an error or a page. The data of the first
 // case has no page before the whole page information segment, and it
 // gives a page after it.
 function test_cut(): test.TestOutcome {
   let counts: string[] = [];
-  for name in ["the template 0", "stripes of a page with an unknown height", "a file in the random-access organization", "an MMR region with an unknown length", "a text region", "a dictionary that exports symbols of a different dictionary"] {
+  for name in ["the template 0", "stripes of a page with an unknown height", "a file in the random-access organization", "an MMR region with an unknown length", "a refinement region with the template 0 and typical prediction", "a dictionary with refinement and the template 0", "a text region", "a dictionary that exports symbols of a different dictionary"] {
     let data = vector(name);
     let pages = 0;
     for n in 0..data.len() {
@@ -250,7 +312,7 @@ function test_cut(): test.TestOutcome {
     }
     counts = counts.append(pages.to_string());
   }
-  return test.assert_eq(counts.join(" "), "2 5 0 2 3 4");
+  return test.assert_eq(counts.join(" "), "2 5 0 2 3 4 3 4");
 }
 
 function main(): i32 {
@@ -259,6 +321,7 @@ function main(): i32 {
   r = r.it("shared segments", test_globals);
   r = r.it("errors", test_errors);
   r = r.it("errors of symbols and of text", test_symbol_errors);
+  r = r.it("errors of refinement", test_refinement_errors);
   r = r.it("each cut of the data", test_cut);
   return r.finish();
 }

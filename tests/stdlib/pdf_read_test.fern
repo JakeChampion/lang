@@ -1479,7 +1479,7 @@ function test_jbig2(): Result[test.TestOutcome, test.TestOutcome] {
     test.assert_eq(page_sum(photo, 5), "pdf: JBIG2Decode: the shared segments have the filter DCTDecode at byte " + unknown_offset(photo).to_string()),
     // The data with an error costs four times the 2816 pixels of the
     // image. The bytes of the object and of the stream cost 231.
-    test.assert_eq(stream_cost(whole, 5).to_string() + " " + stream_cost(alone, 5).to_string(), "7416 11495"),
+    test.assert_eq(stream_cost(whole, 5).to_string() + " " + stream_cost(alone, 5).to_string(), "7393 11495"),
   ]));
 }
 

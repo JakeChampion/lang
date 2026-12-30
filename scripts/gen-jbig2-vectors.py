@@ -19,7 +19,13 @@ gives for the image must be the pixels of the page. A case with a file
 header has no such check, because a PDF file holds the segments only.
 PDFium does not read an MMR region with an unknown length, and it reads
 one page only, so those two cases have no such check. PDFium gives no
-number to a symbol of no width, so that case has no such check.
+number to a symbol of no width, so that case has no such check. For a
+refinement region, PDFium takes the whole page as the reference, so the
+case with a region of a part of the page has no such check.
+
+A case of data that is not valid has the error of the module, and no
+page. The encoder makes such data from a list of symbols that is longer
+than the list of the dictionary.
 """
 import base64
 import io
@@ -165,6 +171,46 @@ def generic(enc, cx, rows, template, at=None, typical=False):
             enc.encode(cx[context], row[x])
 
 
+SAME = {0: 0x10, 1: 0x08}
+USUAL = [(-1, -1), (-1, -1)]
+
+
+def refine(enc, cx, rows, ref, dx, dy, template, at=None, typical=False):
+    """Encode `rows` as a refinement of the bitmap `ref`. The pixel
+    (x, y) of `rows` is on the pixel (x - dx, y - dy) of `ref`."""
+    at = at or USUAL
+    width = len(rows[0]) if rows else 0
+
+    def cur(x, y):
+        return rows[y][x] if 0 <= y < len(rows) and 0 <= x < width else 0
+
+    def old(x, y):
+        return ref[y][x] if 0 <= y < len(ref) and 0 <= x < len(ref[0]) else 0
+
+    def uniform(x, y):
+        block = {old(x - dx + i, y - dy + j) for j in (-1, 0, 1) for i in (-1, 0, 1)}
+        return block.pop() if len(block) == 1 else None
+
+    ltp = 0
+    for y, row in enumerate(rows):
+        if typical:
+            same = 1 if all(uniform(x, y) in (None, row[x]) for x in range(width)) else 0
+            enc.encode(cx[SAME[template]], same ^ ltp)
+            ltp = same
+        for x in range(width):
+            if ltp and uniform(x, y) is not None:
+                continue
+            rx, ry = x - dx, y - dy
+            if template == 0:
+                around = [old(rx + 1, ry + 1), old(rx, ry + 1), old(rx - 1, ry + 1), old(rx + 1, ry), old(rx, ry), old(rx - 1, ry),
+                          old(rx + 1, ry - 1), old(rx, ry - 1), old(rx + at[1][0], ry + at[1][1]),
+                          cur(x + 1, y - 1), cur(x, y - 1), cur(x - 1, y), cur(x + at[0][0], y + at[0][1])]
+            else:
+                around = [old(rx + 1, ry + 1), old(rx, ry + 1), old(rx + 1, ry), old(rx, ry), old(rx - 1, ry), old(rx, ry - 1),
+                          cur(x + 1, y - 1), cur(x, y - 1), cur(x - 1, y - 1), cur(x - 1, y)]
+            enc.encode(cx[sum(v << k for k, v in enumerate(around))], row[x])
+
+
 def segment(number, kind, page, data, refers=(), length=None):
     assert len(refers) <= 4 and number < 256
     head = struct.pack('>IB', number, kind) + bytes([len(refers) << 5]) + bytes(refers) + bytes([page])
@@ -185,6 +231,16 @@ def generic_segment(number, page, rows, template=0, at=None, typical=False, x=0,
     generic(enc, contexts(1 << 16), rows, template, at, typical)
     flags = template << 1 | (8 if typical else 0)
     ats = b''.join(struct.pack('bb', dx, dy) for dx, dy in at)
+    return segment(number, kind, page, region(len(rows[0]), len(rows), x, y, op) + bytes([flags]) + ats + enc.flush())
+
+
+def refinement_segment(number, page, rows, ref, template=0, at=None, typical=False, x=0, y=0, op=4, kind=42):
+    """A refinement region segment that changes the pixels `ref` of its
+    place on the page to `rows`."""
+    enc = Encoder()
+    refine(enc, contexts(1 << 13), rows, ref, 0, 0, template, at, typical)
+    ats = b''.join(struct.pack('bb', dx, dy) for dx, dy in at or USUAL) if template == 0 else b''
+    flags = template | (2 if typical else 0)
     return segment(number, kind, page, region(len(rows[0]), len(rows), x, y, op) + bytes([flags]) + ats + enc.flush())
 
 
@@ -262,47 +318,131 @@ def symbol_dictionary(number, symbols, template=0, exported=None, at=None, refer
     return segment(number, 0, 0, head + enc.flush(), refers=refers)
 
 
-def text_segment(number, page, width, height, instances, symbols, refers, strips=1, corner=1, transposed=False, op=0,
-                 fill=0, offset=0, start=0, x=0, y=0, region_op=0, kind=6):
-    """A text region segment. An instance is (s, t, id): `t` is the
-    coordinate across the strips, and `s` is the coordinate along the
-    strip. The instances are in the order of their strips. The first
-    strip is at -`start` strips."""
-    enc = Encoder()
-    strip, first, next_s, row = contexts(512), contexts(512), contexts(512), contexts(512)
-    length = id_length(len(symbols))
-    ids = contexts(1 << length)
-    integer(enc, strip, start)
+class TextContexts:
+    """The contexts of a text region for `count` symbols."""
+
+    def __init__(self, count):
+        self.strip, self.first, self.next, self.row = (contexts(512) for _ in range(4))
+        self.refined, self.dw, self.dh, self.dx, self.dy = (contexts(512) for _ in range(5))
+        self.length = id_length(count)
+        self.ids = contexts(1 << self.length)
+        self.pixels = contexts(1 << 13)
+
+
+def text_code(enc, cx, instances, symbols, strips=1, transposed=False, offset=0, start=0, refinement=None):
+    """Encode the instances of a text region. An instance is (s, t, id):
+    `t` is the coordinate across the strips, and `s` is the coordinate
+    along the strip. The instances are in the order of their strips.
+    The first strip is at -`start` strips.
+
+    `refinement` is (template, at) for a region with refinement. An
+    instance of such a region can be (s, t, id, bitmap, dx, dy): it
+    paints `bitmap`, which is the symbol after a refinement, and the
+    place of the symbol moves by `dx` and `dy`."""
+    integer(enc, cx.strip, start)
     strip_t, first_s = -start * strips, 0
     k = 0
     while k < len(instances):
         t = instances[k][1] // strips * strips
-        integer(enc, strip, (t - strip_t) // strips)
+        integer(enc, cx.strip, (t - strip_t) // strips)
         strip_t = t
         cur_s = None
         while k < len(instances) and instances[k][1] // strips * strips == t:
-            s, ti, sym = instances[k]
+            s, ti, sym = instances[k][:3]
             if cur_s is None:
-                integer(enc, first, s - first_s)
+                integer(enc, cx.first, s - first_s)
                 first_s = s
             else:
-                integer(enc, next_s, s - cur_s - offset)
+                integer(enc, cx.next, s - cur_s - offset)
             if strips > 1:
-                integer(enc, row, ti - t)
-            identifier(enc, ids, sym, length)
-            cur_s = s + (len(symbols[sym]) if transposed else len(symbols[sym][0])) - 1
+                integer(enc, cx.row, ti - t)
+            identifier(enc, cx.ids, sym, cx.length)
+            bitmap = symbols[sym]
+            if refinement is not None:
+                integer(enc, cx.refined, 1 if len(instances[k]) > 3 else 0)
+            if len(instances[k]) > 3:
+                bitmap, dx, dy = instances[k][3:]
+                dw = len(bitmap[0]) - len(symbols[sym][0])
+                dh = len(bitmap) - len(symbols[sym])
+                for group, value in ((cx.dw, dw), (cx.dh, dh), (cx.dx, dx), (cx.dy, dy)):
+                    integer(enc, group, value)
+                refine(enc, cx.pixels, bitmap, symbols[sym], dw // 2 + dx, dh // 2 + dy, refinement[0], refinement[1])
+            cur_s = s + (len(bitmap) if transposed else len(bitmap[0])) - 1
             k += 1
-        integer(enc, next_s, None)
+        integer(enc, cx.next, None)
+
+
+def text_segment(number, page, width, height, instances, symbols, refers, strips=1, corner=1, transposed=False, op=0,
+                 fill=0, offset=0, start=0, x=0, y=0, region_op=0, kind=6, refinement=None):
+    """A text region segment with the instances of `text_code`."""
+    enc = Encoder()
+    text_code(enc, TextContexts(len(symbols)), instances, symbols, strips, transposed, offset, start, refinement)
     flags = {1: 0, 2: 1, 4: 2, 8: 3}[strips] << 2 | corner << 4 | (64 if transposed else 0) | op << 7 | fill << 9 | (offset & 31) << 10
-    head = region(width, height, x, y, region_op) + struct.pack('>HI', flags, len(instances))
+    ats = b''
+    if refinement is not None:
+        flags |= 2 | refinement[0] << 15
+        if refinement[0] == 0:
+            ats = b''.join(struct.pack('bb', dx, dy) for dx, dy in refinement[1] or USUAL)
+    head = region(width, height, x, y, region_op) + struct.pack('>H', flags) + ats + struct.pack('>I', len(instances))
     return segment(number, kind, page, head + enc.flush(), refers=refers)
+
+
+def refined_dictionary(number, inputs, made, refers, template=0, at=None, exported=None):
+    """A symbol dictionary segment that makes each new symbol from the
+    symbols before it. `inputs` has the bitmaps of the dictionaries
+    that the segment refers to. An entry of `made` is (id, dx, dy,
+    bitmap) for a refinement of one symbol, or (instances, bitmap) for
+    the instances of `text_code` on a region of the size of `bitmap`.
+    The entries are in the order of the heights of their bitmaps."""
+    enc = Encoder()
+    heights, widths, runs, counts = (contexts(512) for _ in range(4))
+    cx = TextContexts(len(inputs) + len(made))
+    symbols = list(inputs)
+    height = 0
+    k = 0
+    while k < len(made):
+        h = len(made[k][-1])
+        integer(enc, heights, h - height)
+        height = h
+        width = 0
+        while k < len(made) and len(made[k][-1]) == h:
+            bitmap = made[k][-1]
+            integer(enc, widths, len(bitmap[0]) - width)
+            width = len(bitmap[0])
+            if len(made[k]) == 4:
+                sym, dx, dy = made[k][:3]
+                integer(enc, counts, 1)
+                identifier(enc, cx.ids, sym, cx.length)
+                integer(enc, cx.dx, dx)
+                integer(enc, cx.dy, dy)
+                refine(enc, cx.pixels, bitmap, symbols[sym], dx, dy, template, at)
+            else:
+                integer(enc, counts, len(made[k][0]))
+                text_code(enc, cx, made[k][0], symbols, refinement=(template, at))
+            symbols.append(bitmap)
+            k += 1
+        integer(enc, widths, None)
+    flags = exported if exported is not None else [0] * len(inputs) + [1] * len(made)
+    run, current = 0, 0
+    for f in flags:
+        if f != current:
+            integer(enc, runs, run)
+            run, current = 0, f
+        run += 1
+    integer(enc, runs, run)
+    head = struct.pack('>H', 2 | template << 12) + b''.join(struct.pack('bb', dx, dy) for dx, dy in NOMINAL[0])
+    if template == 0:
+        head += b''.join(struct.pack('bb', dx, dy) for dx, dy in at or USUAL)
+    head += struct.pack('>II', sum(flags), len(made))
+    return segment(number, 0, 0, head + enc.flush(), refers=refers)
 
 
 def text_rows(width, height, instances, symbols, corner=1, transposed=False, op=0, fill=0):
     """The pixels of a text region."""
     rows = [[fill] * width for _ in range(height)]
-    for s, t, sym in instances:
-        bitmap = symbols[sym]
+    for instance in instances:
+        s, t, sym = instance[:3]
+        bitmap = instance[3] if len(instance) > 3 else symbols[sym]
         w, h = len(bitmap[0]), len(bitmap)
         if transposed:
             x, y = (t if corner in (0, 1) else t - w + 1), s
@@ -502,7 +642,7 @@ def cases():
     add('a file in the random-access organization', name + b'\0\0\0\0\1' + heads + b''.join(d for _, _, d in parts), rows, False)
     second = segment(5, 48, 2, page_info(8, 8)) + generic_segment(6, 2, noise(8, 8, 3)) + segment(7, 49, 2, b'')
     add('two pages', whole(rows, generic_segment(1, 1, rows)) + second, rows, False)
-    return out + text_cases()
+    return out + text_cases() + refined_cases()
 
 
 def text_cases():
@@ -580,6 +720,133 @@ def text_cases():
     return out
 
 
+def changed(bitmap, seed, dw=0, dh=0):
+    """`bitmap` with some pixels flipped, `dw` more columns and `dh`
+    more rows. The pixels move by half of each difference."""
+    r = random.Random(seed)
+    out = []
+    for y in range(len(bitmap) + dh):
+        row = []
+        for x in range(len(bitmap[0]) + dw):
+            rx, ry = x - dw // 2, y - dh // 2
+            v = bitmap[ry][rx] if 0 <= ry < len(bitmap) and 0 <= rx < len(bitmap[0]) else 0
+            row.append(v ^ (1 if r.random() < 0.12 else 0))
+        out.append(row)
+    return out
+
+
+def refined_cases():
+    out = []
+
+    def add(name, data, rows, checked=True):
+        if checked:
+            try:
+                got = pdfium_rows(data, len(rows[0]), len(rows))
+            except Exception as e:
+                raise SystemExit('%s: PDFium gives no image: %s' % (name, e))
+            assert got == rows, name
+        out.append((name, data, rows))
+
+    base = text(96, 60, 3)
+    target = changed(base, 11)
+    for y in (20, 21, 22, 40):
+        target[y] = base[y][:]
+    xor = [[a ^ b for a, b in zip(u, v)] for u, v in zip(base, target)]
+    under = generic_segment(1, 1, base)
+    for template in (0, 1):
+        for typical in (False, True):
+            name = 'a refinement region with the template %d' % template + (' and typical prediction' if typical else '')
+            add(name, whole(base, under + refinement_segment(2, 1, target, base, template, typical=typical), 0x40), target)
+    places = [(-3, -1), (2, 1)]
+    add('a refinement region with adaptive pixels in other places', whole(base, under + refinement_segment(2, 1, target, base, at=places, typical=True), 0x40), target)
+    add('a refinement region of the lossless type', whole(base, under + refinement_segment(2, 1, target, base, kind=43), 0x40), target)
+    add('a refinement region with the operator XOR', whole(base, under + refinement_segment(2, 1, target, base, op=2), 0x40), xor)
+    # PDFium takes the whole page as the reference, at the place of the
+    # region. Only a region of the whole page gives the same pixels.
+    part = [row[9:41] for row in base[14:34]]
+    patch = changed(part, 12)
+    page = painted([row[:] for row in base], patch, 9, 14, 4)
+    add('a refinement region of a part of the page', whole(base, under + refinement_segment(2, 1, patch, part, 1, typical=True, x=9, y=14), 0x40), page, False)
+
+    width, height = 64, 44
+    blank = [[0] * width for _ in range(height)]
+    symbols = glyphs([(5, 7), (6, 7), (4, 9), (8, 9), (3, 5)], 4)
+    dictionary = symbol_dictionary(1, symbols)
+    sizes = ((0, 0), (1, 0), (-1, 2), (2, -1), (-3, -2), (3, 3))
+    moves = ((0, 0), (1, 0), (0, -1), (-1, 1))
+
+    def refined(instances, along=lambda bitmap: len(bitmap[0])):
+        """Each second instance with a refinement of its symbol. The
+        instances after it in its line move with its new size."""
+        made = []
+        shift, line = 0, None
+        for k, (s, t, sym) in enumerate(instances):
+            if t // 8 != line:
+                shift, line = 0, t // 8
+            if k % 2 == 0:
+                bitmap = changed(symbols[sym], 30 + k, *sizes[k // 2 % len(sizes)])
+                made.append((s + shift, t, sym, bitmap) + moves[k // 2 % len(moves)])
+                shift += along(bitmap) - along(symbols[sym])
+            else:
+                made.append((s + shift, t, sym))
+        return made
+
+    words = refined(lines_of(symbols, (2, 14, 27), 5, 4, drift=1))
+    rows = text_rows(width, height, words, symbols)
+    for template, at in ((0, None), (1, None), (0, [(-2, -1), (1, 1)])):
+        name = 'a text region with refinement and the template %d' % template + (' and adaptive pixels in other places' if at else '')
+        add(name, whole(blank, dictionary + text_segment(2, 1, width, height, words, symbols, (1,), refinement=(template, at))), rows)
+    plain = lines_of(symbols, (2, 14, 27), 5, 4)
+    add('a text region with refinement that refines no instance',
+        whole(blank, dictionary + text_segment(2, 1, width, height, plain, symbols, (1,), refinement=(0, None))), text_rows(width, height, plain, symbols))
+    tall = refined(lines_of(symbols, (12, 26, 40), 3, 2, lambda bitmap: len(bitmap)), lambda bitmap: len(bitmap))
+    rows = text_rows(width, height, tall, symbols, 2, True)
+    add('a transposed text region with refinement and the corner at the bottom right',
+        whole(blank, dictionary + text_segment(2, 1, width, height, tall, symbols, (1,), corner=2, transposed=True, refinement=(1, None))), rows)
+    loose = sorted(refined(lines_of(symbols, (0, 16, 32), 4, 4, drift=4)), key=lambda i: i[1] // 4)
+    rows = text_rows(width, height, loose, symbols)
+    add('a text region with refinement and strips of 4 rows',
+        whole(blank, dictionary + text_segment(2, 1, width, height, loose, symbols, (1,), strips=4, refinement=(0, None))), rows)
+
+    for template, at in ((0, None), (1, None), (0, [(-2, -1), (1, 1)])):
+        made = []
+        both = list(symbols)
+
+        def make(entry):
+            made.append(entry)
+            both.append(entry[-1])
+
+        make((4, 0, 0, changed(symbols[4], 50)))
+        make((0, 0, 0, changed(symbols[0], 51)))
+        make((1, 1, -1, changed(symbols[1], 52, 2, 0)))
+        make((6, 0, 1, changed(both[6], 53, -1, 0)))
+        pair = [(0, 0, 2), (5, 1, 7, changed(both[7], 54, 0, 1), 0, 0), (12, 0, 0)]
+        make((pair, text_rows(18, 9, pair, both)))
+        triple = [(1, 0, 5), (2, 3, 4), (9, 2, 9, changed(both[9], 55, -2, -1), 1, 0)]
+        make((triple, text_rows(24, 10, triple, both)))
+        make((9, -2, 0, changed(both[9], 56, 3, 1)))
+        kept = [0, 1, 0, 0, 1] + [1] * len(made)
+        subset = [bitmap for bitmap, keep in zip(both, kept) if keep]
+        placed = [(2, 2, 2), (10, 3, 3), (20, 2, 4), (30, 2, 5), (2, 14, 6), (22, 15, 7), (2, 28, 8), (40, 30, 0), (48, 29, 1)]
+        body = dictionary + refined_dictionary(2, symbols, made, (1,), template, at, kept)
+        name = 'a dictionary with refinement and the template %d' % template + (' and adaptive pixels in other places' if at else '')
+        add(name, whole(blank, body + text_segment(3, 1, width, height, placed, subset, (2,))), text_rows(width, height, placed, subset))
+
+    # The encoder has seven symbols, and the dictionary has five. The
+    # number of a symbol has three bits for each count.
+    more = symbols + symbols[:2]
+    bad = 'jbig2: the data of a segment is not valid'
+    out.append(('a text region with refinement and the number of a symbol that it does not have',
+                whole(blank, dictionary + text_segment(2, 1, width, height, [(2, 2, 1), (12, 2, 6)], more, (1,), refinement=(0, None))), bad))
+    one = refined_dictionary(2, more, [(6, 0, 0, changed(symbols[0], 60))], (1,))
+    out.append(('a dictionary with refinement and the number of a symbol that it does not have',
+                whole(blank, dictionary + one + text_segment(3, 1, width, height, [(2, 2, 0)], more[:1], (2,))), bad))
+    none = refined_dictionary(2, symbols, [([], changed(symbols[0], 61))], (1,))
+    out.append(('a dictionary with refinement and a symbol of no instances',
+                whole(blank, dictionary + none + text_segment(3, 1, width, height, [(2, 2, 0)], symbols[:1], (2,))), bad))
+    return out
+
+
 def packed(rows):
     out = bytearray()
     for row in rows:
@@ -594,14 +861,14 @@ def packed(rows):
 def main():
     lines = ['// Generated by scripts/gen-jbig2-vectors.py -- do not edit by hand.',
              '// JBIG2 data for the tests of std/jbig2, in base64. `want` has the size',
-             '// of the page and the CRC-32 of its rows.',
+             '// of the page and the CRC-32 of its rows, or the error of the module.',
              '',
              'pub struct Case { name: string, data: string, want: string }',
              '',
              'pub function cases(): Case[] {',
              '  return [']
     for name, data, rows in cases():
-        want = '%dx%d %d' % (len(rows[0]), len(rows), zlib.crc32(packed(rows)))
+        want = rows if isinstance(rows, str) else '%dx%d %d' % (len(rows[0]), len(rows), zlib.crc32(packed(rows)))
         lines.append('    Case { name: "%s", data: "%s", want: "%s" },' % (name, base64.b64encode(data).decode(), want))
     lines += ['  ];', '}', '']
     with open(OUT, 'w') as f:

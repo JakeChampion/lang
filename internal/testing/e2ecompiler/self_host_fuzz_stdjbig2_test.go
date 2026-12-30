@@ -20,7 +20,9 @@ import (
 // bytes of the shared segments, which come before the segments of the page.
 
 // jbig2Vector is one case of tests/stdlib/jbig2_vectors.fern: the data, and
-// the width, the height and the CRC-32 of the rows of its page.
+// the summary of the driver for it. A case with a page has the width, the
+// height and the CRC-32 of the rows of the page. A case of data that is not
+// valid has the error.
 type jbig2Vector struct {
 	data []byte
 	want string
@@ -33,12 +35,17 @@ func jbig2Vectors(tb testing.TB) []jbig2Vector {
 		tb.Fatal(err)
 	}
 	var out []jbig2Vector
-	for _, m := range regexp.MustCompile(`data: "([A-Za-z0-9+/=]+)", want: "(\d+)x(\d+) (\d+)"`).FindAllSubmatch(src, -1) {
+	page := regexp.MustCompile(`^(\d+)x(\d+) (\d+)$`)
+	for _, m := range regexp.MustCompile(`data: "([A-Za-z0-9+/=]+)", want: "([^"]+)"`).FindAllSubmatch(src, -1) {
 		data, err := base64.StdEncoding.DecodeString(string(m[1]))
 		if err != nil {
 			tb.Fatal(err)
 		}
-		out = append(out, jbig2Vector{data: data, want: fmt.Sprintf("%s %s crc %s", m[2], m[3], m[4])})
+		want := "refused " + string(m[2])
+		if size := page.FindSubmatch(m[2]); size != nil {
+			want = fmt.Sprintf("ok %s %s crc %s", size[1], size[2], size[3])
+		}
+		out = append(out, jbig2Vector{data: data, want: want})
 	}
 	if len(out) == 0 {
 		tb.Fatal("jbig2_vectors.fern has no cases")
@@ -122,7 +129,7 @@ func FuzzSelfHostStdJBIG2(f *testing.F) {
 
 // TestSelfHostStdJBIG2Seeds runs each seed in a plain test run. A seed must
 // give a summary with exit 0, and each case of the vectors must give its
-// page.
+// page or its error.
 func TestSelfHostStdJBIG2Seeds(t *testing.T) {
 	bin := fuzzStdParse(t)
 	for i, in := range jbig2Seeds(t) {
@@ -136,9 +143,11 @@ func TestSelfHostStdJBIG2Seeds(t *testing.T) {
 	}
 	for i, v := range jbig2Vectors(t) {
 		got := runStdReader(t, bin, "jbig2", jbig2Input(nil, v.data))
-		fields := strings.Fields(got)
-		if len(fields) != 7 || fields[2]+" "+fields[3]+" crc "+fields[6] != v.want {
-			t.Errorf("case %d: the summary is %q, want the page %q", i, got, v.want)
+		if fields := strings.Fields(got); len(fields) == 7 && fields[1] == "ok" {
+			got = "jbig2 ok " + fields[2] + " " + fields[3] + " crc " + fields[6]
+		}
+		if got != "jbig2 "+v.want {
+			t.Errorf("case %d: the summary is %q, want %q", i, got, v.want)
 		}
 	}
 }
