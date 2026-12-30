@@ -4,6 +4,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./astbuild";
 import "./assocproj";
 import "./typevars";
 import "./variantfields";
@@ -1215,7 +1216,7 @@ function add_variant_decl(acc: ast.StructDecl[], name: string, arity: i32, enum_
   }
   let fields: ast.StructFieldDecl[] = [];
   for f in 0..arity {
-    fields = fields.append(parser.bare_field(parser.variant_payload_name(f), ""));
+    fields = fields.append(astbuild.bare_field(astbuild.variant_payload_name(f), ""));
   }
   return acc.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: enum_name, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
 }
@@ -1251,7 +1252,7 @@ function v_variant_in(heap: interpheap.Heap, owner: string, name: string, args: 
 function v_variant_keyed(owner: string, name: string, args: Value[], key: i64): Value {
   let vnames: string[] = [];
   for vi in 0..args.len() {
-    vnames = vnames.append(parser.variant_payload_name(vi));
+    vnames = vnames.append(astbuild.variant_payload_name(vi));
   }
   return VStruct(VStruct { type_name: name, field_names: vnames, field_values: args, owner: owner, targs: [], key: key });
 }
@@ -12711,7 +12712,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
           VStruct(vs) => {
             if (vs.type_name == pv.type_name || vs.type_name == typeref.derive_simple_name(pv.type_name)) {
               matched = true;
-              let is_payload = vs.field_names.len() > 0 && vs.field_names[0] == parser.VARIANT_PAYLOAD_PREFIX;
+              let is_payload = vs.field_names.len() > 0 && vs.field_names[0] == astbuild.VARIANT_PAYLOAD_PREFIX;
               if (pv.at_binding.len() > 0) {
                 bind_names = bind_names.append(pv.at_binding);
                 bind_values = bind_values.append(sv);

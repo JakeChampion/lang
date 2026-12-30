@@ -4903,7 +4903,7 @@ function variant_payload_type_at(s: Scope, type_name: string, idx: i32): typeinf
 }
 
 function payload_slot_type(ss: StructSig, idx: i32): typeinfo.Type {
-  let want = parser.variant_payload_name(idx);
+  let want = astbuild.variant_payload_name(idx);
   for i in 0..ss.field_names.len() {
     if (ss.field_names[i] == want) {
       return ss.field_types[i];
@@ -4970,7 +4970,7 @@ function generic_variant_payload_type(s: Scope, name: string, whole: typeinfo.Ty
   if (us.type_params.len() == 0 || us.type_params.len() != args.len()) {
     return t_unknown("not a generic enum instance");
   }
-  let want = parser.variant_payload_name(index);
+  let want = astbuild.variant_payload_name(index);
   let Some(ss) = s.lookup_owned_struct(variant_pattern_name(name), u.name) else {
     return t_unknown("no payload " + want);
   };
@@ -6152,7 +6152,7 @@ function payload_spelling(s: Scope, us: UnionSig, vname: string, k: i32): string
   let Some(ss) = s.lookup_owned_struct(variant_pattern_name(vname), us.name) else {
     return "";
   };
-  let want = parser.variant_payload_name(k);
+  let want = astbuild.variant_payload_name(k);
   let fi = util.index_of_str(ss.field_names, want);
   if (fi < 0 || fi >= ss.field_type_names.len()) {
     return "";
@@ -17908,12 +17908,12 @@ function variant_payload_count(name: string, structs: StructTable): i32 {
   let Some(sd) = find_variant_sig(structs, name) else {
     return -1;
   };
-  if (!util.has_str(sd.field_names, parser.VARIANT_PAYLOAD_PREFIX)) {
+  if (!util.has_str(sd.field_names, astbuild.VARIANT_PAYLOAD_PREFIX)) {
     return -1;
   }
   let c = 0;
   for field_name in sd.field_names {
-    if (field_name.starts_with(parser.VARIANT_PAYLOAD_PREFIX)) {
+    if (field_name.starts_with(astbuild.VARIANT_PAYLOAD_PREFIX)) {
       c += 1;
     }
   }
@@ -18041,7 +18041,7 @@ function struct_pattern_covers_diags(name: string, fields: string[], rest: bool,
 }
 
 function payload_slot_type_name(ss: StructSig, idx: i32): string {
-  let want = parser.variant_payload_name(idx);
+  let want = astbuild.variant_payload_name(idx);
   for i in 0..ss.field_names.len() {
     if (ss.field_names[i] == want && i < ss.field_type_names.len()) {
       return util.base_type_name(ss.field_type_names[i]);
@@ -61475,7 +61475,7 @@ function lit_enum_variants(s: Scope, owner: string): (string[], i32[]) {
     let n = 0;
     if let Some(sig) = variant_shape_sig(s, vn, owner) {
       for f in sig.field_names {
-        if (!f.starts_with(parser.VARIANT_PAYLOAD_PREFIX)) {
+        if (!f.starts_with(astbuild.VARIANT_PAYLOAD_PREFIX)) {
           return (none, no_counts);
         }
       }
