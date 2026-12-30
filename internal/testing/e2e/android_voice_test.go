@@ -6,7 +6,8 @@ import "testing"
 // loop thread and one of the main thread. The loop thread makes the listener
 // and the Handler, cuts a text in pieces, and sends each command as a
 // Message. Only the main thread calls the TextToSpeech, in the native
-// handleMessage of the listener. The listeners send their events to the live
+// handleMessage of the listener. A language that the engine does not have
+// gives the engine the language of the device. The listeners send their events to the live
 // loop, and event decodes them.
 func TestAndroidVoice(t *testing.T) {
 	const src = `import "std/android";
@@ -38,6 +39,8 @@ pub function act(ctx: usize, l: usize, h: usize, op: i32): i32 {
   }
   if (op == 2) { return flag(voice.say(ctx, v, "   ")); }
   if (op == 3) { return flag(voice.stop(ctx, v)); }
+  if (op == 5) { return flag(voice.set_language(ctx, v, "fr-CA")); }
+  if (op == 6) { return flag(voice.set_language(ctx, v, "")); }
   voice.close(ctx, v);
   return 1;
 }
@@ -66,10 +69,10 @@ pub function decode(kind: i32, arg: usize): i32 {
 #include <string.h>
 #include <unistd.h>
 
-enum { ACTIVITY = 100, LOADER, LISTENER_CLASS, LISTENER, END_CLASS, END, LOOPER, HANDLER, TTS, EXCEPTION, MSG = 1000, CLASS = 2000, STRING = 3000 };
+enum { ACTIVITY = 100, LOADER, LISTENER_CLASS, LISTENER, END_CLASS, END, LOOPER, HANDLER, TTS, EXCEPTION, OWN_LOCALE, ASKED_LOCALE, MSG = 1000, CLASS = 2000, STRING = 3000 };
 static uintptr_t loop_env, main_env;
 static int frames, globals, pending, nnames, nclasses, nstrings, queued, head;
-static int live, speak_result;
+static int live, speak_result, language_result;
 static const char *throw_on = "";
 static uintptr_t held;
 static char log_[8192], names[128][64], classes[32][64], strings[256][3100], lock_[64];
@@ -134,6 +137,14 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
 }
 static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
   if (is(id, "getMainLooper")) { require(thread_of(e) == 'L', "the loop thread makes the Handler"); return LOOPER; }
+  if (is(id, "getDefault")) { require(thread_of(e) == 'M', "the main thread reads the language of the device"); return OWN_LOCALE; }
+  if (is(id, "forLanguageTag")) {
+    char line[64];
+    require(thread_of(e) == 'M' && str(args[0]), "the main thread makes the Locale of a tag");
+    snprintf(line, sizeof line, "tag(%.40s)", str(args[0]));
+    note(e, line);
+    return ASKED_LOCALE;
+  }
   require(is(id, "getProperty"), names[id - 1]);
   if (!live) return 0;
   char number[32];
@@ -167,6 +178,11 @@ static int32_t icall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *a
   require(thread_of(e) == 'M' && obj == TTS, "only the main thread calls the TextToSpeech");
   if (is(id, "setOnUtteranceProgressListener")) { require(args[0] == END, "the listener of the end of a text"); note(e, "listen"); return 0; }
   if (is(id, "stop")) { note(e, "stop"); return 0; }
+  if (is(id, "setLanguage")) {
+    require(args[0] == OWN_LOCALE || args[0] == ASKED_LOCALE, "a Locale of the module");
+    note(e, args[0] == OWN_LOCALE ? "language(own)" : "language(asked)");
+    return args[0] == OWN_LOCALE ? 0 : language_result;
+  }
   require(is(id, "speak") && str(args[0]) && args[2] == 0 && str(args[3]), names[id - 1]);
   char line[200];
   snprintf(line, sizeof line, "speak(%.40s,%d,%s)", str(args[0]), (int)(int32_t)args[1], str(args[3]));
@@ -313,6 +329,24 @@ int main(int argc, char **argv) {
   require(act(c, LISTENER, HANDLER, 3) == 1 && has("L:send 3;") && !has("M:"), "stop sends its command");
   drain();
   require(has("M:stop;"), "the main thread stops the TextToSpeech");
+
+  log_[0] = 0;
+  require(act(c, LISTENER, HANDLER, 5) == 1 && frames == 0 && has("L:send 5;") && !has("M:"), "set_language sends its command");
+  require(!strcmp(str(messages[queued - 1].obj), "fr-CA"), "the command has the tag");
+  drain();
+  require(has("M:tag(fr-CA);M:language(asked);") && !has("language(own)"), "the engine gets the language of the tag");
+
+  log_[0] = 0;
+  language_result = -2;
+  require(act(c, LISTENER, HANDLER, 5) == 1, "a language that the engine does not have still goes");
+  drain();
+  require(has("M:tag(fr-CA);M:language(asked);M:language(own);"), "an engine with no such language gets the language of the device");
+  language_result = 0;
+
+  log_[0] = 0;
+  require(act(c, LISTENER, HANDLER, 6) == 1 && frames == 0 && messages[queued - 1].what == 5 && messages[queued - 1].obj == 0, "the empty tag sends no string");
+  drain();
+  require(has("M:language(own);") && !has("tag(") && !has("language(asked)"), "the empty tag is the language of the device");
 
   throw_on = "speak(Hello there.,0,end)";
   require(act(c, LISTENER, HANDLER, 0) == 1, "a say that fails on the main thread still goes");
