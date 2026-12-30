@@ -1,3 +1,4 @@
+import "std/poll";
 import "std/process";
 import "std/i32";
 import "std/i64";
@@ -62,8 +63,7 @@ function main(): i32 {
       Err(e) => { print("clock_set: " + kind(e)); }
     }
     print(f"isatty(0): {terminal.is_terminal(0)}");
-    print(f"poll none: {poll([], 0)}");
-    print(f"wasm: {wasm_timer_pollable(5i64)} {wasm_block(3)} {wasm_poll([1])} {wasm_pollable_drop(3)}");
+    print(f"poll none: {poll.wait([], 0)}");
     let m: i64 = __heap_mark();
     __heap_release_to(m);
     print(f"heap mark: {m}");

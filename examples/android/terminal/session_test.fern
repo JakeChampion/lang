@@ -1,5 +1,6 @@
 // Checks a session on the host: a program of the host runs on a
 // pseudo-terminal, and the tests read the screen of the terminal.
+import "std/poll";
 import "std/clock";
 import "std/option";
 import "std/string";
@@ -19,7 +20,7 @@ function shell(script: string): Result[session.Session, IoError] {
 // Reads the output to its end. A program that writes nothing for 20
 // seconds ends the read.
 function drained(own s: session.Session): session.Session {
-  while (!s.ended && poll([s.fd()], WAIT_MS) == 0) {
+  while (!s.ended && poll.wait([s.fd()], WAIT_MS) == 0) {
     s = s.read(65536);
   }
   return s;
@@ -37,7 +38,7 @@ function has_row(s: session.Session, text: string): bool {
 
 // Reads until a row of the screen is `text`, or to the end of the output.
 function until_row(own s: session.Session, text: string): session.Session {
-  while (!s.ended && !has_row(s, text) && poll([s.fd()], WAIT_MS) == 0) {
+  while (!s.ended && !has_row(s, text) && poll.wait([s.fd()], WAIT_MS) == 0) {
     s = s.read(65536);
   }
   return s;
@@ -84,7 +85,7 @@ function test_the_keys_reach_the_program(): test.TestOutcome {
   let sent = s.write(keys).is_ok();
   s = until_row(s, "hi");
   // The second line is the line that `cat` wrote.
-  while (!s.ended && s.term.screen.row_text(1) != "hi" && poll([s.fd()], WAIT_MS) == 0) {
+  while (!s.ended && s.term.screen.row_text(1) != "hi" && poll.wait([s.fd()], WAIT_MS) == 0) {
     s = s.read(65536);
   }
   let rows = rows_of(s);

@@ -42,11 +42,12 @@ function main(): i32 {
 const callSchedulerProgram = `import "std/time";
 import "std/async";
 import "std/i32";
+import "std/poll";
 
 // leaf parks once per call; mid calls it twice; top holds a string across
 // both, and takes a second argument so it runs as a call of two parts.
 function leaf(n: i32): i32 {
-  let set: i32[] = [timer_fd(1), 1];
+  let set: i32[] = [poll.timer(1).token, 1];
   let r: i32 = 0 - 1;
   match (async.wait_any(set, None)) {
     Woke(i) => { r = i; },

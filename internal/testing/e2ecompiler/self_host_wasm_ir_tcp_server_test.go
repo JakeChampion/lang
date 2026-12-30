@@ -115,21 +115,22 @@ func TestSelfHostWasmIRTcpServer(t *testing.T) {
 		}
 	})
 
-	t.Run("pollable_feeds_wasm_poll", func(t *testing.T) {
-		src := `function main(): i32 {
+	t.Run("pollable_feeds_poll", func(t *testing.T) {
+		src := `import "std/poll";
+function main(): i32 {
     let l: Socket = tcp_listen(0);
     if (l.fd < 0) { write("listen-failed\n"); return 1; }
     write("listening "); print_int(tcp_local_port(l)); write("\n");
     let c: Socket = tcp_accept(l);
     if (c.fd < 0) { write("accept-failed\n"); return 1; }
-    let p: i32 = tcp_pollable(c.fd);
-    let ps: i32[] = [p];
-    let i: i32 = wasm_poll(ps);
+    let p = poll.socket(c.fd);
+    let ps: i32[] = [p.token];
+    let i: i32 = poll.wait(ps, -1);
     write("polled="); print_int(i);
     let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
     let n: i32 = tcp_recv_into(c, buf);
     write(" recv="); if (n == 4) { write(unsafe { string_from_bytes_unchecked(buf) }); } write("\n");
-    wasm_pollable_drop(p);
+    p.close();
     tcp_close(c);
     tcp_close(l);
     return 0;

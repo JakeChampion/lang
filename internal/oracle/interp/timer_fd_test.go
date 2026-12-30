@@ -9,10 +9,11 @@ func TestTimerFdBecomesReady(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("timerfd is Linux's; elsewhere timer_fd answers -1")
 	}
-	src := `function main(): i32 {
-    let t: i32 = timer_fd(5);
+	src := `import "std/poll";
+function main(): i32 {
+    let t: i32 = poll.timer(5).token;
     if (t < 0) { return 1; }
-    if (poll([t], 2000) != 0) { return 2; }
+    if (poll.wait([t], 2000) != 0) { return 2; }
     let first: i32 = 0;
     let second: i32 = 0;
     unsafe {

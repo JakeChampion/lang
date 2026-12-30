@@ -3,9 +3,10 @@ package e2e
 import "testing"
 
 func TestWasmReactorTimerBlock(t *testing.T) {
-	src := `function main(): i32 {
-    let p: i32 = wasm_timer_pollable(1000000);
-    let r: i32 = wasm_block(p);
+	src := `import "std/poll";
+function main(): i32 {
+    let p = poll.timer(1);
+    let r: i32 = poll.wait([p.token], -1);
     if (r != 0) { return 1; }
     return 42;
 }`
@@ -15,9 +16,10 @@ func TestWasmReactorTimerBlock(t *testing.T) {
 }
 
 func TestWasmReactorTimerWithStdout(t *testing.T) {
-	src := `function main(): i32 {
-    let p: i32 = wasm_timer_pollable(1000000);
-    wasm_block(p);
+	src := `import "std/poll";
+function main(): i32 {
+    let p = poll.timer(1);
+    poll.wait([p.token], -1);
     print("tick\n");
     return 0;
 }`
@@ -27,31 +29,34 @@ func TestWasmReactorTimerWithStdout(t *testing.T) {
 }
 
 func TestWasmReactorPollFirstReady(t *testing.T) {
-	idx1 := `function main(): i32 {
-    let a: i32 = wasm_timer_pollable(200000000);
-    let b: i32 = wasm_timer_pollable(10000000);
-    let ps: i32[] = [a, b];
-    return wasm_poll(ps);
+	idx1 := `import "std/poll";
+function main(): i32 {
+    let a = poll.timer(200);
+    let b = poll.timer(10);
+    let ps: i32[] = [a.token, b.token];
+    return poll.wait(ps, -1);
 }`
 	if got := runWasmResult(t, idx1); got != 1 {
-		t.Errorf("wasm_poll first-ready (short at idx 1): got %d, want 1", got)
+		t.Errorf("poll.wait first-ready (short at idx 1): got %d, want 1", got)
 	}
-	idx0 := `function main(): i32 {
-    let a: i32 = wasm_timer_pollable(10000000);
-    let b: i32 = wasm_timer_pollable(200000000);
-    let ps: i32[] = [a, b];
-    return wasm_poll(ps);
+	idx0 := `import "std/poll";
+function main(): i32 {
+    let a = poll.timer(10);
+    let b = poll.timer(200);
+    let ps: i32[] = [a.token, b.token];
+    return poll.wait(ps, -1);
 }`
 	if got := runWasmResult(t, idx0); got != 0 {
-		t.Errorf("wasm_poll first-ready (short at idx 0): got %d, want 0", got)
+		t.Errorf("poll.wait first-ready (short at idx 0): got %d, want 0", got)
 	}
 }
 
 func TestWasmReactorTimerBlockDrop(t *testing.T) {
-	src := `function main(): i32 {
-    let p: i32 = wasm_timer_pollable(1000000);
-    wasm_block(p);
-    wasm_pollable_drop(p);
+	src := `import "std/poll";
+function main(): i32 {
+    let p = poll.timer(1);
+    poll.wait([p.token], -1);
+    p.close();
     return 42;
 }`
 	if got := runWasmResult(t, src); got != 42 {

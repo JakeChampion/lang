@@ -386,7 +386,9 @@ builtins (`getxattr`, `setxattr` and their forms), the file system builtins
 `create_link`, `create_symlink`, `read_link`, `read_link_bytes`, `clone_file`,
 `truncate`, `write_file_exec`, `map_file_unchecked`, `open_dir`), the file times builtin
 (`set_file_times`), the configuration builtin (`config_get`), the kernel TLS
-builtin (`tcp_ktls`), and the process builtins (`process_alive`,
+builtin (`tcp_ktls`), the builtins that wait for a source (`poll`, `timer_fd`,
+`tcp_pollable`, `wasm_poll`, `wasm_block`, `wasm_timer_pollable`,
+`wasm_pollable_drop`), and the process builtins (`process_alive`,
 `set_process_group`, `priority`, `set_priority`, `rlimit_nofile`,
 `disable_core_dumps`, `reader_from_fd`, `set_args`). A program that calls one gets E097, which names the stdlib function to call. #14400 moves the other
 effectful builtins behind modules the same way. Then `import` is the only way to reach the host.

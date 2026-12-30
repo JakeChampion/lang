@@ -27,9 +27,10 @@ func TestPollBuiltin(t *testing.T) {
 	}{
 		{
 			name: "single_ready",
-			src: fmt.Sprintf(`function main(): i32 {
+			src: fmt.Sprintf(`import "std/poll";
+function main(): i32 {
     match (open_reader("%s")) {
-        Ok(r) => { let fds: i32[] = [r.fd]; return poll(fds, 0); },
+        Ok(r) => { let fds: i32[] = [r.fd]; return poll.wait(fds, 0); },
         Err(e) => { return 99; }
     }
 }`, fileA),
@@ -37,11 +38,12 @@ func TestPollBuiltin(t *testing.T) {
 		},
 		{
 			name: "two_ready_first_wins",
-			src: fmt.Sprintf(`function main(): i32 {
+			src: fmt.Sprintf(`import "std/poll";
+function main(): i32 {
     match (open_reader("%s")) {
         Ok(ra) => {
             match (open_reader("%s")) {
-                Ok(rb) => { let fds: i32[] = [ra.fd, rb.fd]; return poll(fds, 0); },
+                Ok(rb) => { let fds: i32[] = [ra.fd, rb.fd]; return poll.wait(fds, 0); },
                 Err(e) => { return 98; }
             }
         },
@@ -52,9 +54,10 @@ func TestPollBuiltin(t *testing.T) {
 		},
 		{
 			name: "empty_set",
-			src: `function main(): i32 {
+			src: `import "std/poll";
+function main(): i32 {
     let fds: i32[] = [];
-    return poll(fds, 0);
+    return poll.wait(fds, 0);
 }`,
 			want: 255,
 		},
@@ -98,7 +101,7 @@ func TestPollHangupIsReady(t *testing.T) {
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "hangup.fern")
-	prog := "function main(): i32 {\n  let fds: i32[] = [3];\n  return poll(fds, 5000);\n}\n"
+	prog := "import \"std/poll\";\nfunction main(): i32 {\n  let fds: i32[] = [3];\n  return poll.wait(fds, 5000);\n}\n"
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 		t.Fatalf("write src: %v", err)
 	}
@@ -137,10 +140,11 @@ func TestPollUnwatchableFdIsReady(t *testing.T) {
 	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	closed := "function main(): i32 {\n  let fds: i32[] = [1000];\n  return poll(fds, 5000);\n}\n"
-	regular := fmt.Sprintf(`function main(): i32 {
+	closed := "import \"std/poll\";\nfunction main(): i32 {\n  let fds: i32[] = [1000];\n  return poll.wait(fds, 5000);\n}\n"
+	regular := fmt.Sprintf(`import "std/poll";
+function main(): i32 {
     match (open_reader("%s")) {
-        Ok(r) => { let fds: i32[] = [-1, r.fd]; return poll(fds, 5000); },
+        Ok(r) => { let fds: i32[] = [-1, r.fd]; return poll.wait(fds, 5000); },
         Err(e) => { return 99; }
     }
 }`, file)

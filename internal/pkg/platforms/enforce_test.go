@@ -260,7 +260,6 @@ func TestEnforceWasmInexpressibleBuiltins(t *testing.T) {
 		capability string
 		src        string
 	}{
-		{"timer_fd", "pollfd", `function main(): i32 { return timer_fd(50); }`},
 		{"write_file_exec", "fsmode", `import "std/filesystem";
 function main(): i32 {
     let r = filesystem.write_program("/tmp/x", "#!/bin/sh\n");
@@ -449,7 +448,7 @@ function main(): i32 { return (clock.unix_millis() as i32); }`,
 		"args":   `function main(): i32 { let a: string[] = args(); return 0; }`,
 		"random": "import \"std/rand\";\nfunction main(): i32 { return rand.next_i32(); }",
 		"fs":     `function main(): i32 { let r = read_file("/etc/x"); return 0; }`,
-		"poll":   `function main(): i32 { let none: i32[] = []; return poll(none, 10); }`,
+		"poll":   "import \"std/poll\";\nfunction main(): i32 { return poll.wait([], 10); }",
 	}
 	for name, src := range srcs {
 		t.Run(name, func(t *testing.T) {
@@ -520,24 +519,6 @@ func TestRawMemoryFloorNativeOnly(t *testing.T) {
 	want := "arm64-android arm64-darwin arm64-linux x86-64-android x86-64-linux"
 	if got := strings.Join(platforms.TargetsProviding("rawmem"), " "); got != want {
 		t.Errorf("rawmem providers = %s, want %s", got, want)
-	}
-}
-
-func TestViolationNamesTheEquivalent(t *testing.T) {
-	for target, want := range map[string]bool{"wasm32-wasi": true, "wasm32-wasi-http": true, "arm64-freestanding": false} {
-		msg := platforms.Violation{Builtin: "timer_fd", Capability: "pollfd", Target: target}.Message("")
-		if got := strings.Contains(msg, "use `wasm_timer_pollable`, which this target provides"); got != want {
-			t.Errorf("%s: names the equivalent = %v, want %v: %s", target, got, want, msg)
-		}
-	}
-}
-
-func TestViolationNamesTheNativeEquivalent(t *testing.T) {
-	for target, want := range map[string]bool{"x86-64-linux": true, "arm64-darwin": true, "arm64-freestanding": false} {
-		msg := platforms.Violation{Builtin: "wasm_timer_pollable", Capability: "pollable", Target: target}.Message("")
-		if got := strings.Contains(msg, "use `timer_fd`, which this target provides"); got != want {
-			t.Errorf("%s: names the equivalent = %v, want %v: %s", target, got, want, msg)
-		}
 	}
 }
 

@@ -412,3 +412,31 @@ func TestConfigKtlsAndMapBuiltinsAreStdlibOnly(t *testing.T) {
 		t.Fatalf("want E095 with no unsafe block, got %v", err)
 	}
 }
+
+// A program waits for a source through std/poll.
+func TestPollBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, wrapper string }{
+		{`poll([0], 0)`, `poll.wait([0], 0)`},
+		{`wasm_poll([3])`, `poll.wait([3], -1)`},
+		{`wasm_block(3)`, `poll.wait([3], -1)`},
+		{`timer_fd(5)`, `poll.timer(5)`},
+		{`wasm_timer_pollable(5i64)`, `poll.timer(5)`},
+		{`tcp_pollable(3)`, `poll.socket(3)`},
+		{`wasm_pollable_drop(3)`, `poll.timer(5).close()`},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/poll\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

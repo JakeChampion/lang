@@ -15235,6 +15235,27 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "set_args") {
     return "process.set_arguments from \"std/process\"";
   }
+  if (name == "poll") {
+    return "poll.wait from \"std/poll\"";
+  }
+  if (name == "wasm_poll") {
+    return "poll.wait from \"std/poll\"";
+  }
+  if (name == "wasm_block") {
+    return "poll.wait from \"std/poll\"";
+  }
+  if (name == "timer_fd") {
+    return "poll.timer from \"std/poll\"";
+  }
+  if (name == "wasm_timer_pollable") {
+    return "poll.timer from \"std/poll\"";
+  }
+  if (name == "tcp_pollable") {
+    return "poll.socket from \"std/poll\"";
+  }
+  if (name == "wasm_pollable_drop") {
+    return "the close method of poll.Source from \"std/poll\"";
+  }
   return "";
 }
 

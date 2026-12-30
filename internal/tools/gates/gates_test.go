@@ -82,7 +82,7 @@ function main(): i32 { return 0; }
 
 // An ill-typed program gets its target findings too, as from the self-host.
 func TestCheckReportsTargetFindingsOfAnIllTypedProgram(t *testing.T) {
-	prog, _, err := modload.LoadSource("function main(): i32 {\n  let x: i32 = \"no\";\n  return timer_fd(10);\n}\n")
+	prog, _, err := modload.LoadSource("function main(): i32 {\n  let x: i32 = \"no\";\n  return subprocess(\"/bin/true\", [], \"\").exit_code;\n}\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestCheckReportsTargetFindingsOfAnIllTypedProgram(t *testing.T) {
 			got = append(got, fmt.Sprintf("%d:%d %s", p.Line, p.Col, cd.Code()))
 		}
 	}
-	if want := "2:3 E003,3:18 E066"; strings.Join(got, ",") != want {
+	if want := "2:3 E003,3:20 E066"; strings.Join(got, ",") != want {
 		t.Fatalf("got %v, want %s: %v", got, want, err)
 	}
 }
