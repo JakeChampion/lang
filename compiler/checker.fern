@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./builtinenums";
 import "./typeargs";
 import "./dyntraits";
 import "./assocproj";
@@ -27051,7 +27052,7 @@ function unit_variant(mod: ast.Module, owner: string, name: string): bool {
   if (name == "None" && (owner.len() == 0 || owner == "Option")) {
     return true;
   }
-  return declares_unit_variant(mod.structs, owner, name) || parser.builtin_enum_of(name).len() > 0 && declares_unit_variant(parser.inject_builtin_enums([]), owner, name);
+  return declares_unit_variant(mod.structs, owner, name) || parser.builtin_enum_of(name).len() > 0 && declares_unit_variant(builtinenums.inject_builtin_enums([]), owner, name);
 }
 
 function declares_unit_variant(structs: ast.StructDecl[], owner: string, name: string): bool {
@@ -48808,7 +48809,7 @@ function in_focus(focus: util.NameIndex, fd: ast.FuncDecl): bool {
 
 function prepared_module(filled: ast.Module): ast.Module {
   let revalued = pretype_module(settle_literal_locals(filled));
-  return ast.Module { ...revalued, structs: parser.inject_builtin_enums(revalued.structs) };
+  return ast.Module { ...revalued, structs: builtinenums.inject_builtin_enums(revalued.structs) };
 }
 
 // `unread` marks the functions of `mod` whose body the caller removed.
@@ -49175,7 +49176,7 @@ function module_env(mod: ast.Module): ModuleEnv {
 
 function module_env_with_file(mod: ast.Module, entry_file: string): ModuleEnv {
   let rnames = resource_names(mod);
-  let structs = collect_struct_sigs(parser.inject_builtin_enums(mod.structs), declared_union_names(mod), rnames);
+  let structs = collect_struct_sigs(builtinenums.inject_builtin_enums(mod.structs), declared_union_names(mod), rnames);
   let unions = collect_union_sigs(mod);
   for ed in mod.enums {
     unions = unions.append(enum_union_sig(ed));
@@ -52616,7 +52617,7 @@ function colliding_variant_names(mod: ast.Module): string[] {
       full = full.append(vn);
     }
   }
-  for sd in parser.inject_builtin_enums([]) {
+  for sd in builtinenums.inject_builtin_enums([]) {
     if (sd.enum_owner.len() > 0) {
       full = full.append(sd.name);
     }
@@ -52694,7 +52695,7 @@ function enum_members(s: Scope, name: string, variant: string): string[] {
   if (variant_bare_name(variant).len() == variant.len()) {
     return out;
   }
-  for sd in parser.inject_builtin_enums([]) {
+  for sd in builtinenums.inject_builtin_enums([]) {
     if (sd.enum_owner == name) {
       out = out.append(sd.name);
     }

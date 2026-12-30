@@ -1,6 +1,7 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./builtinenums";
 import "./astbuild";
 import "./typeref";
 import "./astwalk";
@@ -5386,7 +5387,7 @@ function callgate_known_names(mod: ast.Module): string[] {
   out = out.append("None");
   out = out.append("Ok");
   out = out.append("Err");
-  let sd = parser.inject_builtin_enums(mod.structs);
+  let sd = builtinenums.inject_builtin_enums(mod.structs);
   for si in 0..sd.len() {
     out = out.append(sd[si].name);
   }
