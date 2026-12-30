@@ -4,6 +4,7 @@
 import "std/base64";
 import "std/hex";
 import "std/i32";
+import "std/icc";
 import "std/jpeg";
 import "std/option";
 import "std/pdf/read";
@@ -11,6 +12,7 @@ import "std/pdf/render";
 import "std/result";
 import "std/string";
 import "std/test";
+import "./icc_vectors";
 import "./image_vectors";
 import "./jpeg_ink_vectors";
 import "./pdf_render_image_vectors";
@@ -694,6 +696,94 @@ function test_jbig2(): test.TestOutcome {
   ]);
 }
 
+// The bytes of the profile `name` of the vectors of std/icc.
+function profile_named(name: string): u8[] {
+  for c in icc_vectors.cases() {
+    if (c.name == name) {
+      return base64.decode(c.profile).unwrap_or([]);
+    }
+  }
+  return [];
+}
+
+// The object of a stream with the profile `name`, for a space with `n`
+// numbers.
+function profile_stream(name: string, n: i32): string {
+  let digits = hex.encode(profile_named(name));
+  return "<< /N " + n.to_string() + " /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream";
+}
+
+// The levels that std/icc gives for each colour of `levels` in the
+// profile `name`. A colour has one byte for each channel.
+function in_profile(name: string, levels: [u8]): u8[] {
+  let Ok(p) = icc.parse(profile_named(name)) else {
+    return [];
+  };
+  let out: u8[] = [];
+  for i in 0..levels.len() / p.channels {
+    let n: f64[] = [];
+    for k in 0..p.channels {
+      n = n.append(levels[p.channels * i + k] as f64 / 255.0);
+    }
+    let (r, g, b) = p.srgb(n);
+    out = out.append(r as u8).append(g as u8).append(b as u8);
+  }
+  return out;
+}
+
+// The levels that the table of the profile `name` gives for the colours
+// of `levels`.
+function in_table(name: string, levels: [u8]): u8[] {
+  let Ok(p) = icc.parse(profile_named(name)) else {
+    return [];
+  };
+  return p.table().rgb(levels, levels.len() / p.channels);
+}
+
+// The levels `levels` as the text of pixels, three levels for each.
+function listed(levels: [u8]): string {
+  let out: string[] = [];
+  for i in 0..levels.len() / 3 {
+    out = out.append(f"{levels[3 * i]} {levels[3 * i + 1]} {levels[3 * i + 2]}");
+  }
+  return out.join(", ");
+}
+
+// An image in a calibrated space, or in the space of an ICC profile, has
+// the sRGB colour of each sample. The object 6 is the profile.
+function test_profiles(): test.TestOutcome {
+  let p3 = "the P3 primaries";
+  let space = " /ColorSpace [/ICCBased 6 0 R]";
+  let size = "/Width 2 /Height 1 /BitsPerComponent ";
+  let want = listed(in_profile(p3, [0xcc, 0x66, 0x33, 0x33, 0x66, 0xcc]));
+  let both = [1, 4, 6, 4];
+  let shown = (keys: string, digits: string, profile: string, n: i32) => pixels(WHOLE, [image(keys, digits), profile_stream(profile, n)], both);
+  let cal = "/WhitePoint [0.9505 1 1.089]";
+  let Ok(colour) = jpeg.decode_pixels(image_vectors.jpeg_base444(), 256i64) else {
+    return test.fail("the colour file");
+  };
+  return all_of([
+    test.assert_eq(want, "219 94 31, 27 104 211"),
+    test.assert_eq(shown(size + "8" + space, "CC6633 3366CC", p3, 3), want),
+    test.assert_eq(shown(size + "8 /Decode [1 0 1 0 1 0]" + space, "3399CC CC9933", p3, 3), want),
+    // A sample of 4 bits has the same numbers, and a sample of 16 bits
+    // gives its high byte.
+    test.assert_eq(shown(size + "4" + space, "C6336C", p3, 3), want),
+    test.assert_eq(shown(size + "16" + space, "CC0066003300 330066FFCCFF", p3, 3), want),
+    test.assert_eq(shown(size + "8 /ColorSpace [/Indexed [/ICCBased 6 0 R] 1 <CC6633 3366CC>]", "00 01", p3, 3), want),
+    // A profile with the colours of sRGB does not change a sample.
+    test.assert_eq(shown(size + "8" + space, "CC6633 3366CC", "the sRGB primaries and curve", 3), "204 102 51, 51 102 204"),
+    test.assert_eq(shown(size + "8" + space, "40 C0", "a gray profile with a gamma", 1), listed(in_profile("a gray profile with a gamma", [0x40, 0xc0]))),
+    test.assert_eq(shown(size + "2 /Decode [1 0]" + space, "60", "a gray profile with a gamma", 1), listed(in_profile("a gray profile with a gamma", [0xaa, 0x55]))),
+    // Calibrated spaces: linear light with the primaries of sRGB, and a
+    // gray with a gamma of 3.
+    test.assert_eq(shown(size + "8 /ColorSpace [/CalRGB << " + cal + " /Matrix [0.4124 0.2126 0.0193 0.3576 0.7152 0.1192 0.1805 0.0722 0.9505] >>]", "808080 FF0000", p3, 3), "188 188 188, 255 0 0"),
+    test.assert_eq(shown(size + "8 /ColorSpace [/CalGray << " + cal + " /Gamma 3 >>]", "80 FF", p3, 3), "100 100 100, 255 255 255"),
+    // The levels of a JPEG file are colours of the profile.
+    test.assert_eq(jpeg_drawn(image_vectors.jpeg_base444(), "[/ICCBased 6 0 R]", [profile_stream(p3, 3)], in_table(p3, colour.bytes), 3), ""),
+  ]);
+}
+
 // The object of an image with the keys `keys`, whose bytes are the JPEG
 // file `file`.
 function jpeg_image(keys: string, file: [u8]): string {
@@ -976,6 +1066,7 @@ function main(): i32 {
   r = r.it("the budget of an image", test_budget);
   r = r.it("an image in a space with inks", test_inks);
   r = r.it("an image in a Lab space", test_lab);
+  r = r.it("an image in a space with a profile", test_profiles);
   r = r.it("images that the module does not read", test_not_read);
   r = r.it("an image with JBIG2 data", test_jbig2);
   r = r.it("a JPEG file in each colour space", test_jpeg_spaces);
