@@ -257,6 +257,42 @@ function test_identity(): test.TestOutcome {
   return test.assert_eq(got.join("| "), "800 0| true true false false| 2:3:65:500 2:4:65533:600 2:5:f105:800 2:11:65533:250 2:13:65533:800 1:7:65533:800 | true 2:65:65533:1000 ");
 }
 
+// The metrics for vertical text of each code of `codes` in `f`, in units
+// of 1/1000 of the font size: the move, and the place of the origin.
+function talls(f: font.Font, codes: [i32]): string {
+  let out: string[] = [];
+  for code in codes {
+    let v = f.tall(code as i64);
+    out = out.append([v.fall, v.x, v.y].map((n: f64): string => ((n * 1000.0).round() as i32).to_string()).join(","));
+  }
+  return out.join(" ");
+}
+
+// The vertical font with the keys `keys` in the font below it.
+function upright(encoding: string, keys: string): font.Font {
+  let dict = "<< /Type /Font /Subtype /Type0 /Encoding /" + encoding + " /DescendantFonts [4 0 R] >>";
+  let (f, _) = font_in(file_of(dict, "4 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /DW 600 /W [3 [500]] " + keys + " >>\nendobj\n"), 10000i64);
+  return f;
+}
+
+// `W2` has the metrics of an identifier for vertical text: an array with
+// three numbers for each identifier, or a last identifier and three
+// numbers. Each other glyph has the numbers of `DW2`, and its origin is
+// at the middle of its width. A font with no `DW2` array has 880 and
+// -1000. A font whose codes are not identifiers does not use `W2`.
+function test_vertical(): test.TestOutcome {
+  let w2 = "/W2 [10 12 -700 250 800 3 [-900 300 850 -400 100 700 5]]";
+  let got = [
+    talls(upright("Identity-V", ""), [3, 4]),
+    talls(upright("Identity-V", "/DW2 [820 -950]"), [3, 4]),
+    talls(upright("Identity-V", "/DW2 [820 -950] " + w2), [2, 3, 4, 5, 9, 10, 12, 13]),
+    talls(upright("Identity-V", "/DW2 [820] /W2 [3 5 -700]"), [3]),
+    talls(upright("UniJIS-UCS2-V", w2), [3, 10]),
+    upright("Identity-H", w2).talls.len().to_string(),
+  ];
+  return test.assert_eq(got.join(" | "), "-1000,250,880 -1000,300,880 | -950,250,820 -950,300,820 | -950,300,820 -900,300,850 -400,100,700 -950,300,820 -950,300,820 -700,250,800 -700,250,800 -950,300,820 | -1000,250,880 | -1000,300,880 -1000,300,880 | 0");
+}
+
 // A font whose encoding is a UTF-16 character map has codes that are
 // code units, and two surrogates are one code.
 function test_utf16(): test.TestOutcome {
@@ -325,6 +361,7 @@ function main(): i32 {
   r = r.it("the character map of a simple font", test_simple_map);
   r = r.it("the codes of MacRomanEncoding", test_mac_code);
   r = r.it("a composite font of character identifiers", test_identity);
+  r = r.it("the metrics of a vertical font", test_vertical);
   r = r.it("a composite font of UTF-16 code units", test_utf16);
   r = r.it("the lengths of the codes of a character map", test_code_lengths);
   r = r.it("the budget of a read", test_budget);
