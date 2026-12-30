@@ -7,6 +7,7 @@ This app makes the screen of a phone darker than its lowest brightness. It can a
 - A switch turns the darker screen on or off. The slider goes from 0% to 90%.
 - A colour goes over the screen: amber, candle, red, green or blue, with its own strength.
 - A Quick Settings tile turns the darker screen on or off from any app.
+- The shortcut button of Android, for the service of the app, turns the darker screen on or off also.
 - A notification shows the setting. It has the buttons Darker, Lighter and Turn off. It can be quiet or hidden, and it can have no buttons.
 - The schedule turns the darker screen on and off at two times of the day.
 - "Start at boot" keeps the darker screen on after the phone restarts.
@@ -24,6 +25,7 @@ Android 13 and later block this service for an app that came from a file. To all
 
 ## Limits
 
+- The shortcut button of Android turns the whole service off and on. While the service is off, the tile, the notification and the schedule do not work. When the darker screen is off and the service is on, the first tap on the button shows no change.
 - A screenshot has the darker colours in it.
 - The schedule looks at the clock each 30 seconds. While the phone sleeps it does not look, and it looks again within 30 seconds after the phone wakes.
 
