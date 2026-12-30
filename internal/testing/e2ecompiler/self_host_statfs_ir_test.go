@@ -364,7 +364,7 @@ func statfsBufSize(t *testing.T) int {
 	t.Helper()
 	body := fernFunctionBody(t, "statfs_bufsize_n")
 	_, linuxArm := splitDarwinFork(body)
-	m := regexp.MustCompile(`\n  (\d+)\n`).FindStringSubmatch(linuxArm)
+	m := regexp.MustCompile(`(?m)^  (\d+)$`).FindStringSubmatch(linuxArm)
 	if m == nil {
 		t.Fatalf("statfs_bufsize_n has no Linux fallthrough:\n%s", body)
 	}
