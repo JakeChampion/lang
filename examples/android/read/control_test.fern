@@ -126,7 +126,7 @@ function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run
     say: (words: string): void => note(log, "say " + words),
     voice_in: (language: string): void => note(log, "voice in " + language),
     hush: (): void => note(log, "hush"),
-    show_keyboard: (field: string, action: i32): void => note(log, f"keyboard{if (action == android.ACTION_SEARCH) { "" } else { f" {action}" }} {field}"),
+    show_keyboard: (field: string, input: i32, action: i32): void => note(log, f"{if (input == android.INPUT_PASSWORD) { "secret " } else { "" }}keyboard{if (action == android.ACTION_SEARCH) { "" } else { f" {action}" }} {field}"),
     hide_keyboard: (): void => note(log, "no keyboard"),
     set_field: (field: string): void => note(log, "field " + field),
     copy: (words: string): void => note(log, "copy " + words),
@@ -751,6 +751,46 @@ function test_voice_language(): test.TestOutcome {
     test.assert_eq(english, "voice in en"),
     test.assert_eq(tongues(r), "voice in en|voice in "),
     test.assert_eq(said(r), "The site and nothing"),
+  ]);
+}
+
+// An encrypted PDF file shows a field for its password, with the
+// keyboard of the system for a password. The field shows a dot for
+// each character, and an accessibility service gets only the count of
+// the characters. A password that does not open the file keeps the
+// field. The back key closes the field, and a touch of the page shows
+// it again. The password of the file opens it. The app keeps an
+// encrypted file that a different app sent before it has the password.
+function test_password(): test.TestOutcome {
+  let ink = paint.day().ink;
+  let r = shown(sample.book(), "");
+  r.sent.set(fixture.locked());
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  let asked = f"{read(r)} / {count(r.log, "secret keyboard 6 ")} {count(r.log, f"keep {fixture.locked().len()}")} {where(r.app)}";
+  let none = colored(r, ink, 0, 112);
+  r = on(on(r, android.Text("User")), android.Vsync(0i64));
+  let typed = read(r);
+  let four = colored(r, ink, 0, 112) - none;
+  r = on(on(r, android.Text("UserUser")), android.Vsync(0i64));
+  let eight = colored(r, ink, 0, 112) - none;
+  r = on(on(r, android.Text("User")), android.Vsync(0i64));
+  r = on(on(r, android.TextAction(android.ACTION_DONE)), android.Vsync(0i64));
+  let wrong = f"{read(r)} / {count(r.log, "secret keyboard 6 ")}";
+  r = on(key(r, 4), android.Vsync(0i64));
+  let closed = f"{read(r)} / {count(r.log, "no keyboard")}";
+  r = touched(r, 360, 600);
+  let again = f"{read(r)} / {count(r.log, "secret keyboard 6 ")}";
+  r = on(on(r, android.Text("user")), android.Vsync(0i64));
+  r = touched(r, 664, 50);
+  return done(r, [
+    test.assert_eq(asked, "Password: 0 characters*|Open the file*|This file needs a password.| / 1 1 "),
+    test.assert_eq(typed, "Password: 4 characters*|Open the file*|This file needs a password.|"),
+    test.assert_eq(f"{four > 40} {eight * 2 > four * 3}", "true true"),
+    test.assert_eq(wrong, "Password: 0 characters*|Open the file*|That password does not open the file.| / 2"),
+    test.assert_eq(closed, "That password does not open the file.| / 2"),
+    test.assert_eq(again, "Password: 0 characters*|Open the file*|That password does not open the file.| / 3"),
+    test.assert_eq(f"{read(r)} / {where(r.app)}", "The page text|Page before*|A secret title, page 1 of 1*|Next page*| / 0:0/1"),
+    test.assert_eq(count(r.log, f"keep {fixture.locked().len()}"), 1),
   ]);
 }
 
@@ -1540,6 +1580,7 @@ function main(): i32 {
   r = r.it("a voice reads the book", test_aloud);
   r = r.it("the end of the book and a new book", test_aloud_ends);
   r = r.it("the language of the voice", test_voice_language);
+  r = r.it("the password of a PDF file", test_password);
   r = r.it("the first page of a PDF file", test_pdf);
   r = r.it("the turns of the pages of a PDF file", test_pdf_turns);
   r = r.it("the links of a page of a PDF file", test_pdf_links);

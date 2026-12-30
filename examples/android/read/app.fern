@@ -170,7 +170,7 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     say: (words: string): void => say(ctx, mouth, words),
     voice_in: (language: string): void => voice_in(ctx, mouth, language),
     hush: (): void => hush(ctx, mouth),
-    show_keyboard: (field: string, action: i32): void => keyboard.show(ctx, field, android.INPUT_TEXT, action),
+    show_keyboard: (field: string, input: i32, action: i32): void => keyboard.show(ctx, field, input, action),
     hide_keyboard: (): void => keyboard.hide(ctx),
     set_field: (field: string): void => keyboard.set_text(ctx, field),
     copy: (words: string): void => copied(ctx, words),

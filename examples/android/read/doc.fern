@@ -69,15 +69,27 @@ function spares_of(fonts: page.Fonts): pdfbook.Spare[] {
   return out;
 }
 
+// Why the app does not open a file. `Locked` tells that the file is an
+// encrypted PDF file, and that the password does not open it.
+pub enum Refused {
+  Locked,
+  Broken(string),
+}
+
 // The document of the bytes of a file, at its first page. `fonts` has
 // the fonts for the text of a book. A PDF file uses them for the text of
 // a font with no font program. A worker makes the picture of a page of
 // a PDF file, and the document waits `wait` milliseconds for it.
-pub function open(bytes: u8[], fonts: page.Fonts, m: Room, wait: i32): Result[Reading, string] {
+// `password` is the password of an encrypted PDF file.
+pub function open(bytes: u8[], fonts: page.Fonts, m: Room, wait: i32, password: string): Result[Reading, Refused] {
   if (is_pdf(bytes)) {
-    return Ok(Pdf(pdfbook.open(bytes, spares_of(fonts), m.pixels(), wait)?));
+    return match (pdfbook.open_with(bytes, spares_of(fonts), m.pixels(), wait, password)) {
+      Ok(r) => Ok(Pdf(r)),
+      Err(pdfbook.Locked) => Err(Locked),
+      Err(pdfbook.Broken(why)) => Err(Broken(why)),
+    };
   }
-  return Ok(Epub(book.open(bytes, fonts, m.view())?));
+  return Ok(Epub(book.open(bytes, fonts, m.view()).map_err((why: string): Refused => Broken(why))?));
 }
 
 pub function (d: Reading) title(): string {

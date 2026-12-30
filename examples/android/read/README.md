@@ -148,6 +148,12 @@ the page in the file.
   moves a page that is wider than the column in each direction. Such a
   page turns with a touch of its sides and with the keys.
 - The app saves the page and the size, as it does for a book.
+
+An encrypted file that does not open with the empty password shows a
+field for its password. `Open` and the action key of the keyboard open
+the file. The field shows a dot for each character. The back key closes
+the field, and a touch of the page shows it again. The app does not save
+the password, so it asks again at its next start.
 - A touch of a link goes to its page, and the back key comes back. A
   browser shows a link to a web page.
 
@@ -224,7 +230,8 @@ The painter keeps the bitmap of each glyph that it drew, for each quarter
 of a pixel of the pen. It keeps also each picture at the size of the
 page. One painter is for one document at one size.
 
-`pdfbook.open` gives a `Reading` at the first page of a PDF file. The
+`pdfbook.open` gives a `Reading` at the first page of a PDF file, and
+`pdfbook.open_with` takes the password of an encrypted file. The
 reader has a service of `std/worker`. The worker holds the file, and the
 fonts that `std/pdf/render` and `std/pdf/text` read for the pages before.
 For each page, the reader sends the page and the size of the column. The
@@ -301,6 +308,6 @@ documentation of `std/epub/page` has the time of each step.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.
 - For a PDF file: the text of a composite font that the file does not
-  hold, and a password.
+  hold.
   The parts of PDF that `std/pdf/render` does not draw are in its
   documentation.

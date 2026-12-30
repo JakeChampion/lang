@@ -605,10 +605,26 @@ pub function (own r: Reading) at(k: i32): Reading {
 // the time in milliseconds that the reader waits for the picture of a
 // new page, and a time below 0 has no limit.
 pub function open(bytes: u8[], spares: Spare[], room: Room, wait: i32): Result[Reading, string] {
+  return open_with(bytes, spares, room, wait, "").map_err((r: Refused): string => match (r) {
+    Locked => "the file needs a password",
+    Broken(why) => why,
+  });
+}
+
+// Why the reader does not open a file. `Locked` tells that the file is
+// encrypted and that the password does not open it.
+pub enum Refused {
+  Locked,
+  Broken(string),
+}
+
+// The reader of `open` for an encrypted file. `password` is the user
+// password or the owner password of the file.
+pub function open_with(bytes: u8[], spares: Spare[], room: Room, wait: i32, password: string): Result[Reading, Refused] {
   let id = "pdf " + bytes.len().to_string() + " " + crc32.of(bytes).to_string();
-  let file = read.open(bytes).map_err((e: read.ReadError): string => if (e.password) { "the file needs a password" } else { e.message() })?;
+  let file = read.open_with(bytes, read.Options { ...read.options(), password: password }).map_err((e: read.ReadError): Refused => if (e.password) { Locked } else { Broken(e.message()) })?;
   if (file.page_count() == 0) {
-    return Err("the file has no page");
+    return Err(Broken("the file has no page"));
   }
   let title = file.info().title;
   let language = file.language();

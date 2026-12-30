@@ -459,6 +459,26 @@ function test_search_gone(): Result[test.TestOutcome, string] {
   ]));
 }
 
+// What `open_with` gives for the encrypted file and a password: the
+// text of the page, or why the file does not open.
+function unlocked(password: string): string {
+  return match (pdfbook.open_with(fixture.locked(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1, password)) {
+    Ok(r) => "text " + r.text,
+    Err(pdfbook.Locked) => "locked",
+    Err(pdfbook.Broken(why)) => why,
+  };
+}
+
+// An encrypted file opens with its user password and with its owner
+// password. With no password and with a wrong password it is locked.
+function test_password(): test.TestOutcome {
+  let plain = pdfbook.open(fixture.locked(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why);
+  return all_of([
+    test.assert_eq([unlocked(""), unlocked("User"), unlocked("user"), unlocked("owner")].join("|"), "locked|locked|text The page text|text The page text"),
+    test.assert_eq(plain, "the file needs a password"),
+  ]);
+}
+
 function test_refusals(): test.TestOutcome {
   let room = pdfbook.Room { width: W, height: H, zoom: 100 };
   let none = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n";
@@ -486,6 +506,7 @@ function main(): i32 {
   r = r.it("the places of a query", () => settled(test_search_places()));
   r = r.it("a search whose worker ended", () => settled(test_search_gone()));
   r = r.it("files that the reader refuses", test_refusals);
+  r = r.it("a file with a password", test_password);
   r = r.it("the fonts of the reader for a file with no font program", () => settled(test_spares()));
   return r.finish();
 }

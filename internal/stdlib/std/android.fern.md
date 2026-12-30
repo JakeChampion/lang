@@ -3186,6 +3186,10 @@ pub const INPUT_LINES: i32 = 131073;
 // suggestions, such as a host name.
 pub const INPUT_PLAIN: i32 = 524289;
 
+// InputType.TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_PASSWORD: a password.
+// The keyboard gives no suggestions, and it does not learn the text.
+pub const INPUT_PASSWORD: i32 = 129;
+
 // EditorInfo.IME_ACTION_GO: the action key goes to the result.
 pub const ACTION_GO: i32 = 2;
 

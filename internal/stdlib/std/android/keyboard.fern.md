@@ -38,7 +38,7 @@ import "std/jni";
 
 ### `field`
 
-The input type and the action code are the values of `InputType` and `EditorInfo`, such as `android.INPUT_TEXT` and `android.ACTION_GO`. With `android.INPUT_LINES` the field holds more than one line, and the enter key of the keyboard starts a new line.
+The input type and the action code are the values of `InputType` and `EditorInfo`, such as `android.INPUT_TEXT` and `android.ACTION_GO`. With `android.INPUT_LINES` the field holds more than one line, and the enter key of the keyboard starts a new line. With `android.INPUT_PASSWORD` the keyboard gives no suggestions, and it does not learn the text.
 
 The field counts its cursor in UTF-16 code units. `set_text_at` takes a count of characters and gives the field the count of code units.
 

@@ -20,17 +20,20 @@ import "./shelf";
 // window. `given` gives the bytes of a book that a different app sent,
 // one time for each book. `keep` gets the bytes of such a book that the
 // app opened. `browse` shows a link in a different app. `access` gives
-// the items of the screen to an accessibility service. `say` reads a text
-// aloud, and `hush` stops the voice. `voice_in` gives the voice the
-// language of a BCP 47 tag, and "" is the language of the device. `show_keyboard` shows the keyboard
-// of the system for a field with the text that it gets, and with the
-// action key of the number that it gets. `hide_keyboard` hides that
-// keyboard. `set_field` gives that field a
-// new text. `night` tells
-// that the system uses the dark theme. `load` gives the text that `save`
-// got last, or "". `patience` is the time in milliseconds that the app
-// waits for the picture of a page of a PDF file. After that time the app
-// shows the page with no picture. A time below 0 has no limit.
+// the items of the screen to an accessibility service.
+//
+// `say` reads a text aloud, and `hush` stops the voice. `voice_in` gives
+// the voice the language of a BCP 47 tag, and "" is the language of the
+// device. `show_keyboard` shows the keyboard of the system for a field
+// with the text that it gets. The numbers that it gets are the input
+// type of the field and the action key. `hide_keyboard` hides that
+// keyboard, and `set_field` gives that field a new text.
+//
+// `night` tells that the system uses the dark theme. `load` gives the
+// text that `save` got last, or "". `patience` is the time in
+// milliseconds that the app waits for the picture of a page of a PDF
+// file. After that time the app shows the page with no picture. A time
+// below 0 has no limit.
 pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
@@ -43,7 +46,7 @@ pub struct Device {
   say: (string) => void,
   voice_in: (string) => void,
   hush: () => void,
-  show_keyboard: (string, i32) => void,
+  show_keyboard: (string, i32, i32) => void,
   hide_keyboard: () => void,
   set_field: (string) => void,
   // Puts a text on the clipboard.
@@ -119,7 +122,8 @@ struct Finger { down: boolean, x: f32, y: f32, top: i32, corner: (i32, i32), mov
 
 // The parts of the screen that show above the page. `Find` is the bar
 // of a search, and `Select` is the bar of a selection of text. `Note`
-// is the bar with the field of the note of a highlight.
+// is the bar with the field of the note of a highlight. `Password` is
+// the bar with the field of the password of an encrypted PDF file.
 @derive(cmp.Eq)
 pub enum Layer {
   Page,
@@ -127,6 +131,7 @@ pub enum Layer {
   Find,
   Select,
   Note,
+  Password,
   Contents,
 }
 
@@ -179,8 +184,10 @@ pub struct App {
   empty: i32,
   // Why the app shows no book, or "".
   problem: string,
+  // The bytes of a PDF file that the app can open only with a password.
+  locked: Option[u8[]],
   layer: Layer,
-  // The text of the field of the search or of a note.
+  // The text of the field of the search, of a note or of a password.
   query: string,
   // The first row of pixels of the table of contents that shows.
   scroll: i32,
@@ -225,6 +232,7 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     waits: false,
     empty: 0,
     problem: "",
+    locked: None,
     layer: Page,
     query: "",
     scroll: 0,
@@ -309,12 +317,49 @@ function shut(own a: App): App {
   return rest;
 }
 
+// The app with the field for the password of the file of `locked`, and
+// with the keyboard of the system.
+function prompted(own a: App): App {
+  a.dev.show_keyboard("", android.INPUT_PASSWORD, android.ACTION_DONE);
+  return ask(App { ...a, layer: Password, query: "" });
+}
+
+// The app with no field for a password. The file stays, and a touch of
+// the page shows the field again.
+function unprompted(own a: App): App {
+  a.dev.hide_keyboard();
+  return ask(App { ...a, layer: Page, query: "" });
+}
+
+// The app with no document, for the encrypted file of `bytes` that the
+// password `tried` did not open. The app asks for a password.
+function locked_out(own a: App, bytes: u8[], tried: string): App {
+  let problem = if (tried == "") { "This file needs a password." } else { "That password does not open the file." };
+  return prompted(App { ...a, reader: None, trail: [], marks: [], lights: [], picked: None, problem: problem, locked: Some(bytes) });
+}
+
 // The app with the book of `bytes` at its saved place, or with the
 // problem of bytes that are not a book.
 function opened(own a: App, m: doc.Room, bytes: u8[]): App {
+  return opened_with(a, m, bytes, "");
+}
+
+// The app of `opened` for a file that `password` opens. The app keeps
+// an encrypted file that a different app sent, and it asks for the
+// password again at its next start.
+function opened_with(own a: App, m: doc.Room, bytes: u8[], password: string): App {
   let sent = a.sent;
   a = shut(silent(App { ...a, waiting: None, sent: false }));
-  match (doc.open(bytes, a.fonts, m, a.dev.patience)) {
+  match (doc.open(bytes, a.fonts, m, a.dev.patience, password)) {
+    Err(doc.Locked) => {
+      if (sent) {
+        a.dev.keep(bytes);
+      }
+      return locked_out(a, bytes, password);
+    },
+    Err(doc.Broken(why)) => {
+      return App { ...a, reader: None, trail: [], marks: [], lights: [], picked: None, problem: "The app cannot open this book: " + why + ".", locked: None, layer: Page };
+    },
     Ok(r) => {
       if (sent) {
         a.dev.keep(bytes);
@@ -324,12 +369,21 @@ function opened(own a: App, m: doc.Room, bytes: u8[]): App {
       let marks = record.map((v: shelf.Volume): shelf.Bookmark[] => v.marks).unwrap_or([]);
       let lights = record.map((v: shelf.Volume): shelf.Light[] => v.lights).unwrap_or([]);
       let placed = if let Some(v) = record { r.at_mark(v.place) } else { r };
-      return App { ...a, reader: Some(placed), trail: [], shelf: saved, marks: marks, lights: lights, picked: None, problem: "", layer: Page, query: "", scroll: 0 };
-    },
-    Err(why) => {
-      return App { ...a, reader: None, trail: [], marks: [], lights: [], picked: None, problem: "The app cannot open this book: " + why + ".", layer: Page };
+      return App { ...a, reader: Some(placed), trail: [], shelf: saved, marks: marks, lights: lights, picked: None, problem: "", locked: None, layer: Page, query: "", scroll: 0 };
     }
   }
+}
+
+// The app with the file of `locked` open with the password of the
+// field. A password that does not open the file keeps the field.
+function unlocked(own a: App): App {
+  let Some(bytes) = a.locked else {
+    return unprompted(a);
+  };
+  let m = a.room();
+  let password = a.query;
+  a.dev.hide_keyboard();
+  return ask(opened_with(App { ...a, query: "" }, m, bytes, password));
 }
 
 // What the voice tells the app: the device has a voice, the voice read
@@ -578,12 +632,23 @@ function (a: App) note_buttons(w: i32): Button[] {
   return with_button([], w - a.right, ITEM_NOTE_DONE, "Done", a.dp(BAR));
 }
 
+// The button of the bar of a password: it opens the file.
+function (a: App) password_buttons(w: i32): Button[] {
+  return with_button([], w - a.right, ITEM_PASSWORD_DONE, "Open", a.dp(BAR));
+}
+
+// True while the bar has a field that takes the keys of a keyboard.
+function (a: App) types(): boolean {
+  return a.layer == Find || a.layer == Note || a.layer == Password;
+}
+
 // The buttons of the bar that shows.
 function (a: App) bar(w: i32): Button[] {
   return match (a.layer) {
     Find => a.find_buttons(w),
     Select => a.pick_buttons(w),
     Note => a.note_buttons(w),
+    Password => a.password_buttons(w),
     Page => a.buttons(w),
     Bar => a.buttons(w),
     Contents => a.buttons(w),
@@ -619,8 +684,12 @@ function (a: App) on_bar(y: i32): boolean {
   return if (top == a.top) { y < top + a.dp(BAR) } else { y >= top };
 }
 
-// The text of the field of the bar, or what the field is for.
+// The text of the field of the bar, or what the field is for. The
+// field of a password shows a dot for each character.
 function (a: App) field(): string {
+  if (a.layer == Password) {
+    return if (a.query == "") { "Password" } else { "•".repeat(a.query.chars().len()) };
+  }
   if (a.query != "") {
     return a.query;
   }
@@ -781,7 +850,7 @@ function with_bar(own a: App, f: draw.Frame): App {
   }
   let from = a.left + a.dp(SIDE);
   let room = buttons[buttons.len() - 1].x - from - a.dp(8);
-  if (a.layer == Find || a.layer == Note) {
+  if (a.types()) {
     let color = if (a.query == "") { a.quiet() } else { ink };
     let field = a.field();
     return a.written(f, field, 400, 17, from, base, room, color);
@@ -906,6 +975,7 @@ pub function picture(own a: App, f: draw.Frame): App {
       with_page(a, f)
     } else { with_bar(with_page(a, f), f) },
     Note => with_bar(with_page(a, f), f),
+    Password => with_bar(with_page(a, f), f),
     Page => with_page(a, f),
   };
 }
@@ -954,6 +1024,10 @@ const ITEM_NOTE: i32 = 19;
 const ITEM_NOTE_TEXT: i32 = 20;
 
 const ITEM_NOTE_DONE: i32 = 21;
+
+const ITEM_PASSWORD_TEXT: i32 = 22;
+
+const ITEM_PASSWORD_DONE: i32 = 23;
 
 const ITEM_TEXT: i32 = 100;
 
@@ -1009,7 +1083,7 @@ function (a: App) foot_items(): android.AccessItem[] {
 
 // What an accessibility service reads for the button `id` of a bar.
 function (a: App) label_of(id: i32): string {
-  let labels = [(ITEM_CONTENTS, "Contents"), (ITEM_LARGER, "Larger text"), (ITEM_SMALLER, "Smaller text"), (ITEM_FIND, "Find"), (ITEM_FIND_DONE, "Close the search"), (ITEM_COPY, "Copy the selection"), (ITEM_PICK_DONE, "Close the selection"), (ITEM_NOTE, "Write a note"), (ITEM_NOTE_DONE, "Close the note"), (ITEM_FIND_NEXT, "Next page with the text"), (ITEM_FIND_BEFORE, "Page before with the text")];
+  let labels = [(ITEM_CONTENTS, "Contents"), (ITEM_LARGER, "Larger text"), (ITEM_SMALLER, "Smaller text"), (ITEM_FIND, "Find"), (ITEM_FIND_DONE, "Close the search"), (ITEM_COPY, "Copy the selection"), (ITEM_PICK_DONE, "Close the selection"), (ITEM_NOTE, "Write a note"), (ITEM_NOTE_DONE, "Close the note"), (ITEM_PASSWORD_DONE, "Open the file"), (ITEM_FIND_NEXT, "Next page with the text"), (ITEM_FIND_BEFORE, "Page before with the text")];
   for l in labels {
     if (l.0 == id) {
       return l.1;
@@ -1031,6 +1105,9 @@ function (a: App) field_items(x: i32, top: i32, width: i32): android.AccessItem[
   }
   if (a.layer == Note) {
     return [item(ITEM_NOTE_TEXT, x, top, width, size, "Note: " + a.query, android.ACCESS_CLICK)];
+  }
+  if (a.layer == Password) {
+    return [item(ITEM_PASSWORD_TEXT, x, top, width, size, f"Password: {a.query.chars().len()} characters", android.ACCESS_CLICK)];
   }
   if (a.layer != Select) {
     return [];
@@ -1104,6 +1181,7 @@ function (a: App) items(): android.AccessItem[] {
     Find => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Select => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Note => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
+    Password => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Page => a.text_items().concat(a.foot_items()),
   };
 }
@@ -1123,11 +1201,25 @@ function drawn(own a: App): App {
   return a;
 }
 
+// The item of the field of the bar that shows, or 0 for a bar with no
+// field.
+function (a: App) field_id(): i32 {
+  return match (a.layer) {
+    Find => ITEM_FIND_TEXT,
+    Note => ITEM_NOTE_TEXT,
+    Password => ITEM_PASSWORD_TEXT,
+    Page => 0,
+    Bar => 0,
+    Select => 0,
+    Contents => 0,
+  };
+}
+
 // A touch of the bar at `x`: the button there does its work. A touch of
-// the field of a search or of a note shows the keyboard.
+// the field of the bar shows the keyboard.
 function bar_tap(own a: App, x: i32): App {
   let (w, _) = a.dev.size(a.window);
-  let id = if (a.layer == Find) { ITEM_FIND_TEXT } else if (a.layer == Note) { ITEM_NOTE_TEXT } else { 0 };
+  let id = a.field_id();
   let found = false;
   for b in a.bar(w) {
     if (!found && x >= b.x) {
@@ -1188,8 +1280,12 @@ function returned(own a: App): App {
 // A touch of the page at (x, y). A link opens its target. The side of
 // the next page turns to it, the other side turns to the page before,
 // and the middle shows the bar. While a search shows, the middle hides
-// the keyboard.
+// the keyboard. With a file that needs a password and no field for it,
+// a touch shows the field.
 function page_tap(own a: App, x: i32, y: i32): App {
+  if (a.locked.is_some()) {
+    return prompted(a);
+  }
   let href = a.link_under(x, y);
   if (href != "") {
     return linked(a, href);
@@ -1281,7 +1377,7 @@ function find_pressed(own a: App, id: i32): App {
     if (a.reader.is_none()) {
       return a;
     }
-    a.dev.show_keyboard(a.query, android.ACTION_SEARCH);
+    a.dev.show_keyboard(a.query, android.INPUT_TEXT, android.ACTION_SEARCH);
     return ask(App { ...a, layer: Find });
   }
   if (id == ITEM_FIND_NEXT || id == ITEM_FIND_BEFORE) {
@@ -1323,7 +1419,7 @@ function noting(own a: App, g: book.Range): App {
   let Some(l) = a.light() else {
     return unpicked(a);
   };
-  a.dev.show_keyboard(l.note, android.ACTION_DONE);
+  a.dev.show_keyboard(l.note, android.INPUT_TEXT, android.ACTION_DONE);
   return ask(App { ...a, layer: Note, picked: Some(l.range), query: l.note });
 }
 
@@ -1354,14 +1450,27 @@ function pick_pressed(own a: App, id: i32): App {
 // in the saved text, and the field shows the keyboard again.
 function note_pressed(own a: App, id: i32): App {
   if (id == ITEM_NOTE_TEXT) {
-    a.dev.show_keyboard(a.query, android.ACTION_DONE);
+    a.dev.show_keyboard(a.query, android.INPUT_TEXT, android.ACTION_DONE);
     return a;
   }
   return if (id == ITEM_NOTE_DONE) { unpicked(a) } else { a };
 }
 
+// A press of the item `id` of the bar of a password. `Open` opens the
+// file with the password, and the field shows the keyboard again.
+function password_pressed(own a: App, id: i32): App {
+  if (id == ITEM_PASSWORD_TEXT) {
+    a.dev.show_keyboard(a.query, android.INPUT_PASSWORD, android.ACTION_DONE);
+    return a;
+  }
+  return if (id == ITEM_PASSWORD_DONE) { unlocked(a) } else { a };
+}
+
 // A press of the button `id` of a bar.
 function pressed(own a: App, id: i32): App {
+  if (a.layer == Password) {
+    return password_pressed(a, id);
+  }
   if (a.layer == Select) {
     return pick_pressed(a, id);
   }
@@ -1378,11 +1487,14 @@ function pressed(own a: App, id: i32): App {
 }
 
 // A click of an accessibility service on the line below the page. It
-// closes a search, a selection or a note. If not, it shows or hides the
-// bar.
+// closes a search, a selection, a note or the field of a password. If
+// not, it shows or hides the bar.
 function place_pressed(own a: App): App {
   if (a.layer == Find) {
     return unsought(a);
+  }
+  if (a.layer == Password) {
+    return unprompted(a);
   }
   if (a.layer == Select || a.layer == Note) {
     return unpicked(a);
@@ -1406,20 +1518,16 @@ function accessed(own a: App, id: i32): App {
 
 // A finger that went up at (x, y) and did not move.
 function tapped(own a: App, x: i32, y: i32): App {
+  if (a.layer != Contents && a.layer != Page && a.on_bar(y)) {
+    return bar_tap(a, x);
+  }
   return match (a.layer) {
     Contents => contents_tap(a, x, y),
-    Bar => if (a.on_bar(y)) {
-      bar_tap(a, x)
-    } else { ask(App { ...a, layer: Page }) },
-    Find => if (a.on_bar(y)) {
-      bar_tap(a, x)
-    } else { page_tap(a, x, y) },
-    Select => if (a.on_bar(y)) {
-      bar_tap(a, x)
-    } else { unpicked(a) },
-    Note => if (a.on_bar(y)) {
-      bar_tap(a, x)
-    } else { unpicked(a) },
+    Bar => ask(App { ...a, layer: Page }),
+    Find => page_tap(a, x, y),
+    Select => unpicked(a),
+    Note => unpicked(a),
+    Password => a,
     Page => page_tap(a, x, y),
   };
 }
@@ -1582,6 +1690,9 @@ function back(own a: App): App {
   if (a.layer == Find) {
     return unsought(a);
   }
+  if (a.layer == Password) {
+    return unprompted(a);
+  }
   if (a.layer == Select || a.layer == Note) {
     return unpicked(a);
   }
@@ -1602,13 +1713,16 @@ function keyed(own a: App, q: string): App {
   return ask(App { ...a, query: q });
 }
 
-// The action of the field of the bar: a search starts, or a note goes
-// in the saved text.
+// The action of the field of the bar: a search starts, a note goes in
+// the saved text, or a password opens its file.
 function entered_field(own a: App): App {
+  if (a.layer == Password) {
+    return unlocked(a);
+  }
   return if (a.layer == Note) { unpicked(a) } else { sought(a, 0) };
 }
 
-// A key that goes down while the field of a search or of a note shows.
+// A key that goes down while the field of the bar shows.
 // The Enter key does the action of the field, and the delete key
 // removes the last character of the field.
 function find_key(own a: App, code: i32): App {
@@ -1623,9 +1737,9 @@ function find_key(own a: App, code: i32): App {
 }
 
 // A key of a keyboard and a volume key turn the page. While the field
-// of a search or of a note shows, the keys are for the field.
+// of the bar shows, the keys are for the field.
 function key_down(own a: App, code: i32): App {
-  if (a.layer == Find || a.layer == Note) {
+  if (a.types()) {
     return find_key(a, code);
   }
   let turn = a.turn_of(code);
@@ -1705,11 +1819,11 @@ pub function closed(own a: App): void {
   let _ = shut(a);
 }
 
-// An event of a keyboard for the field of a search or of a note. The
+// An event of a keyboard for the field of the bar. The
 // action key of the keyboard of the system does the action of the
 // field. A key of a hardware keyboard types its character.
 function text_step(own a: App, e: android.Event): App {
-  if (a.layer != Find && a.layer != Note) {
+  if (!a.types()) {
     return a;
   }
   match (e) {
