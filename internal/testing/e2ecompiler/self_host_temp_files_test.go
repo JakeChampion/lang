@@ -86,11 +86,12 @@ function main(): i32 {
 
 // The program keeps a file open and asks a child shell to list its own
 // descriptors. The file must not be among them.
-const cloexecSrc = `function main(): i32 {
+const cloexecSrc = `import "std/process";
+function main(): i32 {
   let path: string = args()[1];
   match (open_reader(path)) {
     Ok(r) => {
-      let child: ProcessResult = subprocess("/bin/sh", ["-c", "ls -l /proc/self/fd"], "");
+      let child: ProcessResult = process.run_text("/bin/sh", ["-c", "ls -l /proc/self/fd"], "");
       print(child.stdout);
       print("child exit " + child.exit_code.to_string());
       match (r.close()) { Ok(_) => { }, Err(_) => { } }

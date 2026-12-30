@@ -10472,6 +10472,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"reactor_new":          "reactor.open from \"std/reactor\"",
 	"reactor_ctl":          "the methods of reactor.Reactor from \"std/reactor\"",
 	"reactor_wait":         "the wait method of reactor.Reactor from \"std/reactor\"",
+	"subprocess":           "process.run_text from \"std/process\"",
 	"pipe":                 "process.new_pipe from \"std/process\"",
 	"proc_fork":            "process.fork from \"std/process\"",
 	"proc_exec":            "process.exec from \"std/process\"",
