@@ -293,3 +293,29 @@ func TestOpenCallHeldInAnArgument(t *testing.T) {
 		}
 	}
 }
+
+// A read of a generic call in an argument, or in an arm of an argument, takes
+// the type of the destination. A value that has a type keeps it.
+func TestReadOfACallInAnArgumentTakesTheFloatOfTheDestination(t *testing.T) {
+	const decls = "struct Box[T] { v: T }\n" +
+		"function wrap[T](x: T): Box[T] { return Box { v: x }; }\n" +
+		"function id[T](x: T): T { return x; }\n" +
+		"function two[T](x: T, y: T): T { return x; }\n"
+	for _, c := range []struct{ value, want string }{
+		{"wrap(id(wrap(8.5).v)).v", ""},
+		{"wrap(two(wrap(8.5).v, 2.5)).v", ""},
+		{"wrap(match (c) { true => wrap(10.5).v, _ => 2.5 }).v", ""},
+		{"wrap(if (c) { 2.5 } else { wrap(10.5).v }).v", ""},
+		{"wrap(id(wrap(d).v)).v", "expected f32, got f64"},
+		{"wrap(two(wrap(d).v, 2.5)).v", "expected f32, got f64"},
+		{"wrap(if (c) { wrap(d).v } else { 2.5 }).v", "expected f32, got f64"},
+	} {
+		err := checkSource(t, decls+"function main(): void { let c = true; let d: f64 = 0.5; let r: f32 = "+c.value+"; print(r); }\n")
+		if c.want == "" && err != nil {
+			t.Errorf("%s: %v", c.value, err)
+		}
+		if c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: want %q, got: %v", c.value, c.want, err)
+		}
+	}
+}

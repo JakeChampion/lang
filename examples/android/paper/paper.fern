@@ -223,6 +223,8 @@ pub struct Block { key: string, until: i64 }
 // packages whose notifications pass the filter; `allowed_set` is false
 // until the user or Paper first sets them. `system_wallpaper` shows the
 // wallpaper of the system behind the home screen, not the picture of Paper.
+// `weather` and `music_button` show those parts of the home screen. `rotate`
+// lets the screen turn with the phone.
 pub struct Settings {
   favourites: string[],
   hidden: string[],
@@ -238,10 +240,13 @@ pub struct Settings {
   allowed_set: boolean,
   asked_location: boolean,
   system_wallpaper: boolean,
+  weather: boolean,
+  music_button: boolean,
+  rotate: boolean,
 }
 
 pub function defaults(): Settings {
-  return Settings { favourites: [], hidden: [], mindful: [], names: [], blocks: [], music: "com.spotify.music", units: "", auto_open: true, search_hidden: true, filter_on: false, allowed: [], allowed_set: false, asked_location: false, system_wallpaper: false };
+  return Settings { favourites: [], hidden: [], mindful: [], names: [], blocks: [], music: "com.spotify.music", units: "", auto_open: true, search_hidden: true, filter_on: false, allowed: [], allowed_set: false, asked_location: false, system_wallpaper: false, weather: true, music_button: true, rotate: false };
 }
 
 pub function name_of(s: Settings, key: string): string {
@@ -348,6 +353,9 @@ pub function format_settings(s: Settings): string {
   out += "allowset\t" + bit(s.allowed_set) + "\n";
   out += "asked\t" + bit(s.asked_location) + "\n";
   out += "system_wallpaper\t" + bit(s.system_wallpaper) + "\n";
+  out += "weather\t" + bit(s.weather) + "\n";
+  out += "music_button\t" + bit(s.music_button) + "\n";
+  out += "rotate\t" + bit(s.rotate) + "\n";
   return out;
 }
 
@@ -388,6 +396,12 @@ pub function parse_settings(text: string): Settings {
       s = Settings { ...s, asked_location: v == "1" };
     } else if (k == "system_wallpaper") {
       s = Settings { ...s, system_wallpaper: v == "1" };
+    } else if (k == "weather") {
+      s = Settings { ...s, weather: v == "1" };
+    } else if (k == "music_button") {
+      s = Settings { ...s, music_button: v == "1" };
+    } else if (k == "rotate") {
+      s = Settings { ...s, rotate: v == "1" };
     }
   }
   return s;

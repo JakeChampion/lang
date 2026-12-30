@@ -163,7 +163,7 @@ language does not have. It is deleted.
 | `E083` | a `for` subject is not iterable | `diag_e083` |
 | `E084` | `main` takes a parameter or returns a type that cannot be an exit status | `diag_e084` |
 | `E085` | a lane value is held inside another value | `diag_e085` |
-| `E086` | an import does not resolve to a module | `diag_e086` |
+| `E086` | an import does not give a module to its name | `diag_e086` |
 | `E087` | a module-qualified name the importing module cannot use | `diag_e087` |
 | `E088` | a `fern.toml` the loader refuses | — |
 | `E089` | a const argument is not an integer literal or a const parameter | `diag_e089` |

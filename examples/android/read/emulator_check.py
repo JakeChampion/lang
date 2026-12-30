@@ -22,7 +22,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, count, crashes, fail, finish, lines, logcat, screen, wait_for, wait_for_touch, wait_more  # noqa: E402
+from emulator import adb, count, crashes, fail, finish, lines, logcat, read_until, screen, wait_for, wait_for_touch, wait_more  # noqa: E402
 
 PACKAGE = "dev.fern.read"
 ACTIVITY = PACKAGE + "/" + PACKAGE + ".Main"
@@ -127,7 +127,7 @@ def main(apk, out):
         fail("the app did not show the first page of its book")
     if not wait_for(r"read: text at 100 percent", timeout=10):
         fail("the app did not start with the text at 100 percent")
-    width, height, part, text = frame(out, "start")
+    width, height, part, text = read_until(lambda: frame(out, "start"), lambda got: got[2] >= 0.5 and got[3] > 0)
     if part < 0.5:
         fail(f"the paper covers {part:.3f} of the screen, want 0.5 or more")
     if text == 0:

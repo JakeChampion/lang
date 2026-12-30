@@ -16,7 +16,7 @@ The rasterizer adds the signed area that each line of the outline covers to the 
 
 A font with color bitmaps and no outlines gives an empty bitmap from `render`. `parse_index` takes one font of a collection file, `.ttc`, by its index.
 
-`parse_program` accepts a font that a document holds for its own text, such as the `FontFile2` stream of a PDF file. Such a font can have no Unicode character map, and no `cmap` table. `glyph` then gives 0 for each code point. `glyph_in` gives the glyph of a code in the map of a platform and an encoding, for the formats 0, 4 and 6. `has_map` tells if the font has that map.
+`parse_program` accepts a font that a document holds for its own text, such as the `FontFile2` stream of a PDF file. Such a font can have no Unicode character map, and no `cmap` table. `glyph` then gives 0 for each code point. `glyph_in` gives the glyph of a code in the map of a platform and an encoding, for the formats 0, 4 and 6. `has_map` tells if the font has that map. `glyph_names` gives the name of each glyph from the `post` table of the font.
 
 `parse_cff` accepts the data of a `CFF ` table with no other table, such as the `FontFile3` stream of a PDF file. Such a font has no advances and no character map: `advance` gives 0, and `glyph` gives 0. Its font matrix gives the units of an em. `cff_charset` gives the string identifier of the name of each glyph, and `cff_string` gives the string of an identifier. For a CID-keyed font, `cff_is_cid` is true, and `cff_charset` gives the character identifier of each glyph.
 
@@ -164,6 +164,9 @@ pub struct Font {
   avar: i32,
   gvar: i32,
   hvar: i32,
+  // The offsets of the start and of the end of the `post` table, or -1.
+  post: i32,
+  post_end: i32,
   coords: f64[],
   cff: Cff,
   // The class of each glyph from `with_glyph_classes`, or empty.
@@ -309,7 +312,7 @@ function parsed(data: u8[], index: i32, program: boolean): Option[Font] {
     return None;
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
-  return Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
+  return Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
 }
 
 // The offset of the table directory of the font `index` of a collection,
@@ -437,6 +440,87 @@ function mapped_glyph(b: u8[], at: i32, code: i32): i32 {
     return if (k >= 0 && k < u16_at(b, at + 8)) { u16_at(b, at + 10 + 2 * k) } else { 0 };
   }
   return 0;
+}
+
+// The names of the glyphs of the standard Macintosh order, which the
+// `post` table uses.
+const MAC_GLYPHS: string[] = [".notdef", ".null", "nonmarkingreturn", "space", "exclam", "quotedbl", "numbersign", "dollar", "percent", "ampersand", "quotesingle", "parenleft", "parenright", "asterisk", "plus", "comma", "hyphen", "period", "slash", "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "colon", "semicolon", "less", "equal", "greater", "question", "at", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "bracketleft", "backslash", "bracketright", "asciicircum", "underscore", "grave", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "braceleft", "bar", "braceright", "asciitilde", "Adieresis", "Aring", "Ccedilla", "Eacute", "Ntilde", "Odieresis", "Udieresis", "aacute", "agrave", "acircumflex", "adieresis", "atilde", "aring", "ccedilla", "eacute", "egrave", "ecircumflex", "edieresis", "iacute", "igrave", "icircumflex", "idieresis", "ntilde", "oacute", "ograve", "ocircumflex", "odieresis", "otilde", "uacute", "ugrave", "ucircumflex", "udieresis", "dagger", "degree", "cent", "sterling", "section", "bullet", "paragraph", "germandbls", "registered", "copyright", "trademark", "acute", "dieresis", "notequal", "AE", "Oslash", "infinity", "plusminus", "lessequal", "greaterequal", "yen", "mu", "partialdiff", "summation", "product", "pi", "integral", "ordfeminine", "ordmasculine", "Omega", "ae", "oslash", "questiondown", "exclamdown", "logicalnot", "radical", "florin", "approxequal", "Delta", "guillemotleft", "guillemotright", "ellipsis", "nonbreakingspace", "Agrave", "Atilde", "Otilde", "OE", "oe", "endash", "emdash", "quotedblleft", "quotedblright", "quoteleft", "quoteright", "divide", "lozenge", "ydieresis", "Ydieresis", "fraction", "currency", "guilsinglleft", "guilsinglright", "fi", "fl", "daggerdbl", "periodcentered", "quotesinglbase", "quotedblbase", "perthousand", "Acircumflex", "Ecircumflex", "Aacute", "Edieresis", "Egrave", "Iacute", "Icircumflex", "Idieresis", "Igrave", "Oacute", "Ocircumflex", "apple", "Ograve", "Uacute", "Ucircumflex", "Ugrave", "dotlessi", "circumflex", "tilde", "macron", "breve", "dotaccent", "ring", "cedilla", "hungarumlaut", "ogonek", "caron", "Lslash", "lslash", "Scaron", "scaron", "Zcaron", "zcaron", "brokenbar", "Eth", "eth", "Yacute", "yacute", "Thorn", "thorn", "minus", "multiply", "onesuperior", "twosuperior", "threesuperior", "onehalf", "onequarter", "threequarters", "franc", "Gbreve", "gbreve", "Idotaccent", "Scedilla", "scedilla", "Cacute", "cacute", "Ccaron", "ccaron", "dcroat"];
+
+// The versions 1, 2 and 2.5 of the `post` table.
+const POST_1: i32 = 0x10000;
+
+const POST_2: i32 = 0x20000;
+
+const POST_2_5: i32 = 0x25000;
+
+// The strings of a `post` table of version 2, from `at` to `end`. Each
+// string has its length in its first byte.
+function post_strings(b: u8[], at: i32, end: i32): string[] {
+  let out: string[] = [];
+  let p = at;
+  while (p < end && p + 1 + b[p] as i32 <= end) {
+    let n = b[p] as i32;
+    out = out.append(utf8.from_bytes_lossy(b[p + 1:p + 1 + n]));
+    p += 1 + n;
+  }
+  return out;
+}
+
+// The place of the name of the glyph `g` for a `post` table at `post` of
+// the version `version`. A place below 258 is in the standard order, and
+// each other place is a string of the table.
+function post_place(b: [u8], post: i32, version: i32, g: i32): i32 {
+  if (version == POST_2) {
+    return u16_at(b, post + 34 + 2 * g);
+  }
+  if (version == POST_2_5) {
+    let d = u8_at(b, post + 34 + g);
+    return g + (if (d >= 128) { d - 256 } else { d });
+  }
+  return g;
+}
+
+function post_name(strings: [string], place: i32): string {
+  if (place >= 0 && place < MAC_GLYPHS.len()) {
+    return MAC_GLYPHS[place];
+  }
+  let k = place - MAC_GLYPHS.len();
+  return if (k >= 0 && k < strings.len()) { strings[k] } else { "" };
+}
+
+// The count of the glyphs with a name in a `post` table of the version
+// `version` that has `room` bytes after its first 34 bytes. A table of
+// version 2 or 2.5 has that count at `at`, and it has a name only for
+// the glyphs whose places are in its bytes.
+function post_count(b: [u8], at: i32, version: i32, room: i32): i32 {
+  if (version == POST_2) {
+    return u16_at(b, at).min(room / 2);
+  }
+  if (version == POST_2_5) {
+    return u16_at(b, at).min(room);
+  }
+  return if (version == POST_1) { MAC_GLYPHS.len() } else { 0 };
+}
+
+// The name of each glyph of the font in its `post` table, or "" for a
+// glyph with no name there. The array is empty for a font with no `post`
+// table, and for a table with no names. It reads the versions 1, 2 and
+// 2.5 of the table. The simple font of a PDF file can name the glyph of
+// a code.
+pub function (f: Font) glyph_names(): string[] {
+  let b = f.data;
+  let end = f.post_end.min(b.len());
+  if (f.post < 0 || f.post + 34 > end) {
+    return [];
+  }
+  let version = u32_at(b, f.post);
+  let count = post_count(b, f.post + 32, version, end - f.post - 34);
+  let strings = if (version == POST_2) { post_strings(b, f.post + 34 + 2 * count, end) } else { [] };
+  let out: string[] = [];
+  for g in 0..count.min(f.glyphs) {
+    out = out.append(post_name(strings, post_place(b, f.post, version, g)));
+  }
+  return out;
 }
 
 // The most code points in the table of `with_character_table`: those of the
@@ -5454,7 +5538,7 @@ pub function parse_cff(data: u8[]): Option[Font] {
   if (glyphs <= 0 || cff.charstrings < 0) {
     return None;
   }
-  return Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
+  return Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
 }
 
 // Whether the font has a CID-keyed CFF table.
