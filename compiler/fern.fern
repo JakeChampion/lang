@@ -4462,7 +4462,8 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
   let files: string[] = [];
   let mod_dirs: string[] = [];
   let loaded_ids: string[] = [];
-  let idents: Map[string, string] = map_new(64);
+  let keys = util.name_index([]);
+  let idents: string[] = [];
   let j = 0;
   while (j < q.paths.len()) {
     let ipath = q.paths[j];
@@ -4477,13 +4478,14 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
     }
     let mpath = util.resolve_path(ipath, from_dir, root);
     let key = modloader.import_key(modloader.no_overlay(), ipath, from, root + "/");
-    if (!idents.contains(key)) {
+    if (!keys.has(key)) {
       let rm = read_bundle_module(s, mpath, from, ipath);
       if (!rm.ok) {
         return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("E086", unloaded_error(rm, ipath), at_line, at_col)] };
       }
       let ident = modloader.resolved_ident(rm);
-      idents = idents.insert(key, ident);
+      keys = keys.added(key);
+      idents = idents.append(ident);
       if (util.has_str(loaded_ids, ident)) {
         continue;
       }
@@ -4528,9 +4530,9 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
   if (q.unrooted.len() > 0) {
     return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("", "fern: import \"" + q.unrooted + "\" needs the stdlib root: pass its directory after the entry file", 0, 0)] };
   }
-  let entry_r = modloader.stamp_imports(modloader.no_overlay(), entry_mod, dir_slash, root + "/", idents);
+  let entry_r = modloader.stamp_imports(modloader.no_overlay(), entry_mod, dir_slash, root + "/", keys, idents);
   for i in 0..loaded.len() {
-    loaded = loaded.with(i, flatten.LoadedModule { ...loaded[i], mod: modloader.stamp_imports(modloader.no_overlay(), loaded[i].mod, mod_dirs[i], root + "/", idents) });
+    loaded = loaded.with(i, flatten.LoadedModule { ...loaded[i], mod: modloader.stamp_imports(modloader.no_overlay(), loaded[i].mod, mod_dirs[i], root + "/", keys, idents) });
   }
   let clashes: util.Diag[] = [];
   for m in [entry_r].concat(flatten.modules(loaded)) {

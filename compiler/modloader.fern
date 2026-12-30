@@ -600,12 +600,17 @@ pub function resolved_ident(r: Resolved): string {
   return flatten.module_ident(util.clean_path(r.shown));
 }
 
-// `mod` with the ident of its module in each import. `idents` maps an
-// `import_key` to that ident.
-pub function stamp_imports(ov: Overlay, mod: parser.Module, dir: string, root: string, idents: Map[string, string]): parser.Module {
+// `mod` with the ident of its module in each import. The import with
+// the key `keys.names[k]` has the ident `idents[k]`.
+pub function stamp_imports(ov: Overlay, mod: parser.Module, dir: string, root: string, keys: util.NameIndex, idents: string[]): parser.Module {
   let out: parser.Import[] = [];
   for imp in mod.imports {
-    out = out.append(parser.Import { ...imp, resolved: idents.get_or(import_key(ov, imp.path, dir, root), "") });
+    let k = keys.find(import_key(ov, imp.path, dir, root));
+    let r = "";
+    if (k >= 0) {
+      r = idents[k];
+    }
+    out = out.append(parser.Import { ...imp, resolved: r });
   }
   return parser.Module { ...mod, imports: out };
 }
@@ -704,7 +709,8 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: parser.Module, r
   let mod_dirs: string[] = [];
   let files: string[] = [];
   let missing: string[] = [];
-  let idents: Map[string, string] = map_new(64);
+  let keys = util.name_index([]);
+  let idents: string[] = [];
   let queue = graph_queue_module(GraphQueue { imports: [], dirs: [], display_queued: false }, entry, edir);
   let qi = 0;
   while (qi < queue.imports.len()) {
@@ -713,13 +719,14 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: parser.Module, r
     let dir = queue.dirs[qi];
     qi += 1;
     let key = import_key(ov, path, dir, sroot);
-    if (idents.contains(key)) {
+    if (keys.has(key)) {
       continue;
     }
+    keys = keys.added(key);
     let base = import_base(path, dir, sroot);
     let r = resolve_module(ov, base, path);
     if (!r.ok) {
-      idents = idents.insert(key, "");
+      idents = idents.append("");
       let line = missing_line(ov, imp, base, r, entry_path, files);
       if (line.len() > 0) {
         missing = missing.append(line);
@@ -727,7 +734,7 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: parser.Module, r
       continue;
     }
     let ident = resolved_ident(r);
-    idents = idents.insert(key, ident);
+    idents = idents.append(ident);
     if (util.has_str(loaded_ids, ident)) {
       continue;
     }
@@ -748,9 +755,9 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: parser.Module, r
   }
   let stamped: flatten.LoadedModule[] = [];
   for i in 0..loaded.len() {
-    stamped = stamped.append(flatten.LoadedModule { ...loaded[i], mod: stamp_imports(ov, loaded[i].mod, mod_dirs[i], sroot, idents) });
+    stamped = stamped.append(flatten.LoadedModule { ...loaded[i], mod: stamp_imports(ov, loaded[i].mod, mod_dirs[i], sroot, keys, idents) });
   }
-  let stamped_entry = stamp_imports(ov, entry, edir, sroot, idents);
+  let stamped_entry = stamp_imports(ov, entry, edir, sroot, keys, idents);
   if let Some((imp, msg)) = import_name_clash(stamped_entry) {
     missing = missing.append(util.pos_str(entry_path, files, imp.line, imp.col) + ": error[E086]: " + msg);
   }
