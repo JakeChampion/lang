@@ -3799,7 +3799,7 @@ function zero_error(ins: ssa.SInst, result: typeinfo.Type): string {
   if ins.args.len() != 0 {
     return "zero arity";
   }
-  if !semtypes.concrete(result, false) {
+  if !semtypes.concrete(result, true) {
     return "zero type";
   }
   return "";

@@ -2921,6 +2921,9 @@ function value_arm_body(body: ast.Stmt[], val: string): ast.Stmt[] {
 
 // The type of a number that no context gives a type.
 pub function number_type_name(n: ast.ExprNumber): string {
+  if ast.is_unit_literal(n) {
+    return "()";
+  }
   if n.suffix.len() > 0 {
     return n.suffix;
   }
@@ -10545,6 +10548,17 @@ function generic_recv_ret_of(funcs: ast.FuncDecl[], tyname: string, method: stri
   return "";
 }
 
+// `P[A, B]` for the name of a clone of the generic struct sd, or "" when the
+// name does not hold its type arguments.
+pub function clone_spelling(tyname: string, sd: ast.StructDecl, funcs: MFns): string {
+  let key = slice_unchecked(tyname, sd.name.len() + 2, tyname.len()).to_owned();
+  let args = instkey.split_key(key, sd.type_params.len(), funcs.structs, funcs.enums);
+  if args.len() != sd.type_params.len() {
+    return "";
+  }
+  return sd.name + "[" + args.join(", ") + "]";
+}
+
 function clone_recv_ret_of(funcs: MFns, tyname: string, method: string): string {
   let generic: ast.StructDecl[] = [];
   for sd in funcs.structs {
@@ -10554,19 +10568,11 @@ function clone_recv_ret_of(funcs: MFns, tyname: string, method: string): string 
   }
   for sd in generic {
     if is_clone_of(tyname, sd.name) {
-      let key = slice_unchecked(tyname, sd.name.len() + 2, tyname.len()).to_owned();
-      let args = instkey.split_key(key, sd.type_params.len(), funcs.structs, funcs.enums);
-      if args.len() != sd.type_params.len() {
+      let spelled = clone_spelling(tyname, sd, funcs);
+      if spelled.len() == 0 {
         return "";
       }
-      let spelled = sd.name + "[";
-      for k in 0..args.len() {
-        if k > 0 {
-          spelled += ", ";
-        }
-        spelled += args[k];
-      }
-      let ret = generic_recv_ret_of(funcs.decls, spelled + "]", method);
+      let ret = generic_recv_ret_of(funcs.decls, spelled, method);
       if ret.len() == 0 {
         return "";
       }
