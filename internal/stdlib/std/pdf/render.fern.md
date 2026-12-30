@@ -117,7 +117,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - A JPEG file with four components has the four numbers of a CMYK colour. Adobe software writes a level of 255 for no ink, and the `Decode` array of such an image is `[1 0 1 0 1 0 1 0]`.
 - A JPEG file with three components gives its reds to a space with one number. A file with one component gives its level to each of the three numbers of a space. A file with a different count of components than the numbers of the space paints nothing.
 - A pixel has the sample at its middle. When the unit square has two or more samples for each pixel across, each sample is first the mean of a block of samples. The count of the samples in a block is a power of two, and the same applies down. When the square then still has more samples than pixels, a pixel has the mean of the samples at four places in it. A sample with more alpha has more of each mean.
-- The module does not read the `Interpolate` entry: an image with fewer samples than pixels has the nearest sample.
+- An image with `Interpolate` and with fewer samples than pixels, across or down, has a colour between its samples. The colour of a pixel is between the four samples about its middle, and the middle of a sample has the colour of the sample. The alpha of a stencil and of a mask is between the samples too. An image with no such entry has the nearest sample, and so has an image with a sample or more for each pixel.
 - An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with the filter `JPXDecode`. A JPEG file with damage also paints nothing.
 - Data that stops before the end of an image has samples of 0 after its end.
 - An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. A JPEG image uses the budget for the samples of its file, and its keys can give a different size. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
@@ -2788,6 +2788,10 @@ The module keeps the samples of the images that it read in `Known`, with the obj
 
 The content paints an image in the unit square of the user space. The first row of the samples is at the top of the square. For each pixel of the square, the module finds the sample at the middle of the pixel. When the image has many more samples than the square has pixels, the module first makes a smaller image: each sample of the smaller image is the mean of a block of samples. It then takes the mean of four places in each pixel when the smaller image still has more samples than pixels.
 
+An image with `Interpolate` that has fewer samples than pixels has a colour between the four samples about the middle of each pixel.
+
+An image that the matrix does not turn has a faster paint for a row of pixels. The module first finds the colours of the row. It then writes 16 pixels in one step when these pixels have all their coverage. This paint is for an image with no alpha and a paint with no alpha, when the clip has each pixel of the picture.
+
 ```fern
 <<images>>=
 // The most samples of an image that the module reads.
@@ -2797,17 +2801,18 @@ const SAMPLES: i64 = 67108864i64;
 // `parts` bytes for each sample: one gray level, or a red, a green and a
 // blue. A stencil has 0 parts, and it paints the colour of the fill.
 // `alpha` has one byte for each sample, and it is empty when each sample
-// is opaque.
-struct Samples { width: i32, height: i32, parts: i32, data: u8[], alpha: u8[] }
+// is opaque. `smooth` is true for an image with `Interpolate`.
+struct Samples { width: i32, height: i32, parts: i32, data: u8[], alpha: u8[], smooth: bool }
 
 @inline
 function no_samples(): Samples {
-  return Samples { width: 0, height: 0, parts: 0, data: [], alpha: [] };
+  return Samples { width: 0, height: 0, parts: 0, data: [], alpha: [], smooth: false };
 }
 
 // What the dictionary of an image gives. `parts` is the count of the
 // numbers of a sample, and `key` has the ranges of a colour key mask.
-struct Header { width: i32, height: i32, bits: i32, stencil: bool, space: Space, parts: i32, decode: f64[], key: f64[] }
+// `smooth` is the `Interpolate` entry.
+struct Header { width: i32, height: i32, bits: i32, stencil: bool, space: Space, parts: i32, decode: f64[], key: f64[], smooth: bool }
 
 // The count of the numbers of a colour in the space `s`, or 0.
 function parts_of(s: Space): i32 {
@@ -2850,6 +2855,7 @@ function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Hea
   let (key, sixth) = numbers_of(d, read.get(dict, "Mask"));
   let stencil = is_true(mask);
   let (space, seventh) = if (stencil) { (plain(GRAY), 0i64) } else { image_space(d, read.get(dict, "ColorSpace"), spaces) };
+  let (smooth, eighth) = d.get_with_cost(dict, "Interpolate");
   let h = Header {
     width: read.int_of(width, 0),
     height: read.int_of(height, 0),
@@ -2859,8 +2865,9 @@ function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Hea
     parts: parts_of(space),
     decode: decode,
     key: key,
+    smooth: is_true(smooth),
   };
-  return (h, first + second + third + fourth + fifth + sixth + seventh);
+  return (h, first + second + third + fourth + fifth + sixth + seventh + eighth);
 }
 
 // The count of the bytes of a row of the image `h`.
@@ -3253,9 +3260,9 @@ function jpeg_of(h: Header, b: [u8]): Samples {
 function coloured(h: Header, b: u8[]): Samples {
   let alpha = key_alpha(h, b);
   if (h.space.kind == GRAY) {
-    return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha };
+    return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha, smooth: h.smooth };
   }
-  return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha };
+  return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha, smooth: h.smooth };
 }
 
 // The samples of the data `data` of an image with the header `h`. Data
@@ -3270,7 +3277,7 @@ function samples_of(h: Header, data: read.Data): Samples {
   let need = (h.stride() * (h.height as i64)) as i32;
   let b = if (data.bytes.len() < need) { data.bytes.concat(__alloc_u8(need - data.bytes.len())) } else { data.bytes };
   if (h.stencil) {
-    return Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b) };
+    return Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b), smooth: h.smooth };
   }
   return coloured(h, b);
 }
@@ -3375,6 +3382,7 @@ function (s: Samples) with_mask(m: Samples): Samples {
     parts: s.parts,
     data: resized(s.data, s.parts, s.width, s.height, width, height),
     alpha: resized(alpha_of(m), 1, m.width, m.height, width, height),
+    smooth: s.smooth,
   };
 }
 
@@ -3705,10 +3713,10 @@ function reduced_colors(s: Samples, kx: i32, ky: i32): u8[] {
 function (s: Samples) reduced(kx: i32, ky: i32): Samples {
   let (width, height) = ((s.width + kx - 1) / kx, (s.height + ky - 1) / ky);
   if (s.alpha.len() == 0) {
-    return Samples { width: width, height: height, parts: s.parts, data: reduced_plane(s.data, s.parts, s.width, s.height, kx, ky), alpha: [] };
+    return Samples { width: width, height: height, parts: s.parts, data: reduced_plane(s.data, s.parts, s.width, s.height, kx, ky), alpha: [], smooth: s.smooth };
   }
   let alpha = reduced_plane(s.alpha, 1, s.width, s.height, kx, ky);
-  return Samples { width: width, height: height, parts: s.parts, data: if (s.parts == 0) { s.data } else { reduced_colors(s, kx, ky) }, alpha: alpha };
+  return Samples { width: width, height: height, parts: s.parts, data: if (s.parts == 0) { s.data } else { reduced_colors(s, kx, ky) }, alpha: alpha, smooth: s.smooth };
 }
 
 // The count of the samples of one block: the largest power of two that
@@ -3745,8 +3753,29 @@ function column_at(u: f64, count: i32): i32 {
 // How the module finds the sample of a pixel. `to` moves a point of the
 // picture to a column and a row of `s`. `flat` is the colour of a
 // stencil. `taps` is 1 for the sample at the middle of a pixel, and 2 for
-// the mean of four places in the pixel.
+// the mean of four places in the pixel. It is 4 for a colour between the
+// four samples about the middle of the pixel.
 struct Lookup { s: Samples, to: vector.Matrix, flat: Color, taps: i32 }
+
+// The two samples about the place `u` of `count` samples, and the part of
+// the second of them from 0 to 256. The middle of the sample `i` is at
+// `i` + 0.5. A place that is not between two middles has the nearest
+// sample two times.
+@inline
+function near(u: f64, count: i32): (i32, i32, i32) {
+  let t = if (u > 0.0) { u.min(count as f64) - 0.5 } else { 0.0 - 0.5 };
+  let low = t.floor();
+  let first = low as i32;
+  return (first.max(0), (first + 1).min(count - 1), ((t - low) * 256.0) as i32);
+}
+
+// The level between four levels. `a` and `b` are in one row, and `c` and
+// `d` are below them. `wx` is the part of `b` and of `d` from 0 to 256,
+// and `wy` is the part of `c` and of `d`.
+@inline
+function level_between(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): i32 {
+  return (a * (256 - wx) + b * wx) * (256 - wy) + (c * (256 - wx) + d * wx) * wy + 32768 >> 16;
+}
 
 // The number of the sample of the image of `l` at the point (px, py) of
 // the picture.
@@ -3811,8 +3840,58 @@ function (l: Lookup) mean(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
   return (Color { r: red, g: green, b: blue, none: false }, 255);
 }
 
+// The colour between the samples `a`, `b`, `c` and `d` of the image of
+// `l`, which has no alpha. `wx` and `wy` are as in `level_between`.
+@inline
+function (l: Lookup) blend(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): Color {
+  let (p, q, r, s) = (l.color(a), l.color(b), l.color(c), l.color(d));
+  return Color { r: level_between(p.r, q.r, r.r, s.r, wx, wy), g: level_between(p.g, q.g, r.g, s.g, wx, wy), b: level_between(p.b, q.b, r.b, s.b, wx, wy), none: false };
+}
+
+// The mean of the levels `a`, `b`, `c` and `d`, where each level has a
+// part. `all` is the sum of the parts, and it is not 0.
+@inline
+function parted(a: i32, b: i32, c: i32, d: i32, parts: [i32], all: i32): i32 {
+  let sum = a as i64 * (parts[0] as i64) + b as i64 * (parts[1] as i64) + c as i64 * (parts[2] as i64) + d as i64 * (parts[3] as i64);
+  return ((sum + (all / 2) as i64) / (all as i64)) as i32;
+}
+
+// `blend` for an image with an alpha, and the alpha between the samples.
+// A sample with more alpha has more of the colour.
+function (l: Lookup) blend_alpha(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): (Color, i32) {
+  let parts = [(256 - wx) * (256 - wy) * l.alpha(a), wx * (256 - wy) * l.alpha(b), (256 - wx) * wy * l.alpha(c), wx * wy * l.alpha(d)];
+  let all = parts[0] + parts[1] + parts[2] + parts[3];
+  if (all == 0) {
+    return (black(), 0);
+  }
+  let (p, q, r, s) = (l.color(a), l.color(b), l.color(c), l.color(d));
+  return (Color { r: parted(p.r, q.r, r.r, s.r, parts, all), g: parted(p.g, q.g, r.g, s.g, parts, all), b: parted(p.b, q.b, r.b, s.b, parts, all), none: false }, all + 32768 >> 16);
+}
+
+// The colour and the alpha between the samples `a`, `b`, `c` and `d` of
+// the image of `l`.
+@inline
+function (l: Lookup) four(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): (Color, i32) {
+  if (l.s.alpha.len() == 0) {
+    return (l.blend(a, b, c, d, wx, wy), 255);
+  }
+  return l.blend_alpha(a, b, c, d, wx, wy);
+}
+
+// The colour and the alpha between the samples about the point (px, py)
+// of the picture.
+function (l: Lookup) about(px: f64, py: f64): (Color, i32) {
+  let (left, right, wx) = near(l.to.a * px + l.to.c * py + l.to.e, l.s.width);
+  let (above, below, wy) = near(l.to.b * px + l.to.d * py + l.to.f, l.s.height);
+  let w = l.s.width;
+  return l.four(above * w + left, above * w + right, below * w + left, below * w + right, wx, wy);
+}
+
 // The colour and the alpha of the image of `l` at the pixel (x, y).
 function (l: Lookup) pixel(x: i32, y: i32): (Color, i32) {
+  if (l.taps == 4) {
+    return l.about(x as f64 + 0.5, y as f64 + 0.5);
+  }
   if (l.taps == 1) {
     let i = l.at(x as f64 + 0.5, y as f64 + 0.5);
     return (l.color(i), l.alpha(i));
@@ -3848,36 +3927,253 @@ function pictured(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, 
   return out;
 }
 
+// `columns_of` for a colour between samples: the two columns about the
+// middle of each column of pixels, and the part of the second of them.
+function columns_about(l: Lookup, m: vector.Mask): (i32[], i32[]) {
+  let (out, parts) = (__alloc_i32(2 * m.width), __alloc_i32(m.width));
+  for col in 0..m.width {
+    let (left, right, wx) = near(l.to.a * ((m.left + col) as f64 + 0.5) + l.to.e, l.s.width);
+    out = out.with(2 * col, left).with(2 * col + 1, right);
+    parts = parts.with(col, wx);
+  }
+  return (out, parts);
+}
+
 // The columns of the image of `l` for the columns of the mask `m`: two
 // for each column of pixels, at 1/4 and at 3/4 of the pixel. An image
 // with one place for each pixel has the column at the middle two times.
-function columns_of(l: Lookup, m: vector.Mask): i32[] {
+// The second result is empty when `l` has no colour between samples.
+function columns_of(l: Lookup, m: vector.Mask): (i32[], i32[]) {
+  if (l.taps == 4) {
+    return columns_about(l, m);
+  }
   let out = __alloc_i32(2 * m.width);
   let half = if (l.taps == 1) { 0.0 } else { 0.25 };
   for col in 0..m.width {
     let middle = (m.left + col) as f64 + 0.5;
     out = out.with(2 * col, column_at(l.to.a * (middle - half) + l.to.e, l.s.width)).with(2 * col + 1, column_at(l.to.a * (middle + half) + l.to.e, l.s.width));
   }
+  return (out, []);
+}
+
+// The rows of the samples for one row of pixels of `pictured_upright`:
+// the first sample of the row at 1/4 of the pixel, and of the row at 3/4.
+// `columns` and `parts` are as `columns_of` gives them. For a colour
+// between samples, the rows are the two about the middle of the pixel,
+// and `part` is the part of the second of them.
+struct Rows { columns: i32[], parts: i32[], above: i32, below: i32, part: i32 }
+
+// The first sample of each of the two rows of the image of `l` for a row
+// of pixels with its middle at `middle`, and the `part` of `Rows`.
+function (l: Lookup) rows_at(middle: f64): (i32, i32, i32) {
+  if (l.taps == 4) {
+    let (above, below, wy) = near(l.to.d * middle + l.to.f, l.s.height);
+    return (above * l.s.width, below * l.s.width, wy);
+  }
+  let half = if (l.taps == 1) { 0.0 } else { 0.25 };
+  return (column_at(l.to.d * (middle - half) + l.to.f, l.s.height) * l.s.width, column_at(l.to.d * (middle + half) + l.to.f, l.s.height) * l.s.width, 0);
+}
+
+// The colour and the alpha of the image of `l` at the column `col` of a
+// row of pixels.
+@inline
+function (l: Lookup) sample(at: Rows, col: i32): (Color, i32) {
+  let (left, right) = (at.columns[2 * col], at.columns[2 * col + 1]);
+  if (l.taps == 1) {
+    return (l.color(at.above + left), l.alpha(at.above + left));
+  }
+  if (l.taps == 4) {
+    return l.four(at.above + left, at.above + right, at.below + left, at.below + right, at.parts[col], at.part);
+  }
+  return l.mean(at.above + left, at.above + right, at.below + left, at.below + right);
+}
+
+// A row of a gray image as the pixels of a row see it: for each of the
+// pixels, 256 times the level between its two columns, as two bytes with
+// the low byte first. `row` is the first sample of the row of the image,
+// or -1 for no row. `wide` has room for 8 pixels more.
+struct Wide { row: i32, wide: u8[] }
+
+// `w` for the row of the image with the first sample `row`. `data` has
+// the samples of a gray image, and the row has `width` pixels.
+function widened(own w: Wide, data: [u8], at: Rows, row: i32, width: i32): Wide {
+  if (w.row == row) {
+    return w;
+  }
+  let Wide { row: _, wide } = w;
+  for col in 0..width {
+    let wx = at.parts[col];
+    let v = data[row + at.columns[2 * col]] as i32 * (256 - wx) + data[row + at.columns[2 * col + 1]] as i32 * wx;
+    wide = wide.with(2 * col, (v & 255) as u8).with(2 * col + 1, (v >> 8) as u8);
+  }
+  return Wide { row: row, wide: wide };
+}
+
+// `levels` with the level between the rows `above` and `below` for each
+// of `width` pixels. `part` is the part of `below` from 0 to 256. Each
+// level is the number that `level_between` gives. A step is 8 pixels, and
+// `levels` has room for 16 bytes more than the pixels.
+function gray_between(own levels: u8[], above: [u8], below: [u8], part: i32, width: i32): u8[] {
+  let up = __u32x4_splat((256 - part) as u32);
+  let down = __u32x4_splat(part as u32);
+  let half = __u32x4_splat(32768u32);
+  for step in 0..(width + 7) / 8 {
+    let a = __u16x8_load_view(above, 16 * step);
+    let b = __u16x8_load_view(below, 16 * step);
+    let low = __u32x4_shr(__u16x8_widen_lo(a) * up + __u16x8_widen_lo(b) * down + half, 16);
+    let high = __u32x4_shr(__u16x8_widen_hi(a) * up + __u16x8_widen_hi(b) * down + half, 16);
+    let v = __u32x4_narrow(low, high);
+    levels = __u8x16_with(levels, 8 * step, __u16x8_narrow(v, v));
+  }
+  return levels;
+}
+
+// The arrays that `plain_row` uses again for each row. `levels` has room
+// for the bytes of colour of a row and 16 bytes more. `first` and
+// `second` are for a gray image with a colour between samples.
+struct Spare { levels: u8[], first: Wide, second: Wide }
+
+// `s` with the levels of a row of `width` pixels of a gray image with a
+// colour between samples. `data` has the samples. The row of the image
+// that was below is frequently the row above for the next row of pixels,
+// and `s` then keeps its numbers.
+function spare_between(own s: Spare, data: [u8], at: Rows, width: i32): Spare {
+  let Spare { levels, first, second } = s;
+  let turned = second.row == at.above;
+  let (one, two) = if (turned) { (second, first) } else { (first, second) };
+  let above = widened(one, data, at, at.above, width);
+  let below = widened(two, data, at, at.below, width);
+  let next = gray_between(levels, above.wide, below.wide, at.part, width);
+  return Spare { levels: next, first: above, second: below };
+}
+
+// `levels` with the gray level of each of the `width` pixels of a row.
+// `data` has the samples of a gray image, and `taps` is as in `Lookup`.
+function gray_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32): u8[] {
+  if (taps == 1) {
+    for col in 0..width {
+      levels = levels.with(col, data[at.above + at.columns[2 * col]]);
+    }
+    return levels;
+  }
+  for col in 0..width {
+    let (left, right) = (at.columns[2 * col], at.columns[2 * col + 1]);
+    let sum = data[at.above + left] as i32 + data[at.above + right] as i32 + data[at.below + left] as i32 + data[at.below + right] as i32;
+    levels = levels.with(col, ((sum + 2) / 4) as u8);
+  }
+  return levels;
+}
+
+// `levels` with the bytes of colour of each of the `width` pixels of a
+// row of the image of `l`, which has no alpha: one byte for a pixel of a
+// gray image, and three bytes for a pixel of an other image.
+function row_levels(own levels: u8[], l: Lookup, at: Rows, width: i32): u8[] {
+  if (l.s.parts == 1) {
+    return gray_row(levels, l.s.data, at, width, l.taps);
+  }
+  for col in 0..width {
+    let (c, _) = l.sample(at, col);
+    levels = levels.with(3 * col, c.r as u8).with(3 * col + 1, c.g as u8).with(3 * col + 2, c.b as u8);
+  }
+  return levels;
+}
+
+// `s` with the bytes of colour of a row of `width` pixels in its
+// `levels`, as `row_levels` gives them.
+function spare_row(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
+  if (l.s.parts == 1 && l.taps == 4) {
+    return spare_between(s, l.s.data, at, width);
+  }
+  let Spare { levels, first, second } = s;
+  let next = row_levels(levels, l, at, width);
+  return Spare { levels: next, first: first, second: second };
+}
+
+// `out` with 16 pixels from the byte `to`. Each pixel has all its paint,
+// and its colour is the `parts` bytes of `levels` from the byte `from`
+// and after: 1 byte for a gray pixel, or 3 bytes.
+function levels_stored(own out: u8[], to: i32, levels: [u8], from: i32, parts: i32): u8[] {
+  let full = __u8x16_of(0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8);
+  let gray = __u8x16_of(0u8, 0u8, 0u8, 128u8, 1u8, 1u8, 1u8, 128u8, 2u8, 2u8, 2u8, 128u8, 3u8, 3u8, 3u8, 128u8);
+  let colours = __u8x16_of(0u8, 1u8, 2u8, 128u8, 3u8, 4u8, 5u8, 128u8, 6u8, 7u8, 8u8, 128u8, 9u8, 10u8, 11u8, 128u8);
+  for q in 0..4 {
+    let v = __u8x16_load_view(levels, from + 4 * parts * q);
+    out = __u8x16_with(out, to + 16 * q, __u8x16_or(__u8x16_swizzle(v, if (parts == 1) { gray } else { colours }), full));
+  }
   return out;
+}
+
+// True when the 16 pixels from the index `i` of the coverage `cov` have
+// all their coverage.
+@inline
+function sixteen_full(cov: [u8], i: i32): bool {
+  return __u8x16_bitmask(__u8x16_eq(__u8x16_load_view(cov, i), __u8x16_splat(255u8))) == 65535;
+}
+
+// How `pictured_upright` paints: the picture has `w` pixels in a row, and
+// `alpha` is the alpha of the paint. `plain` tells that a pixel with all
+// its coverage gets the colour of the image with no blend.
+struct Sheet { w: i32, clip: Clip, alpha: i32, plain: bool }
+
+// `out` with the image of `l` in the pixels of the row `row` of the mask
+// `m`, from the column `col` to before the column `end`.
+function pictured_few(own out: u8[], k: Sheet, m: vector.Mask, l: Lookup, at: Rows, row: i32, col: i32, end: i32): u8[] {
+  let y = m.top + row;
+  for x in col..end {
+    let cover = m.coverage[row * m.width + x] as i32;
+    if (cover != 0) {
+      let (c, a) = l.sample(at, x);
+      out = sampled(out, k.w, m.left + x, y, c, a, cover, k.clip, k.alpha);
+    }
+  }
+  return out;
+}
+
+// `out` with the image of `l` in the pixels of the row `row` of the mask
+// `m`, for a plain paint. A step is 16 pixels, and 16 pixels with all
+// their coverage are 4 writes. The result has `spare` too.
+function plain_row(own out: u8[], own spare: Spare, k: Sheet, m: vector.Mask, l: Lookup, at: Rows, row: i32): (u8[], Spare) {
+  let Spare { levels, first: one, second: two } = spare_row(spare, l, at, m.width);
+  let first = 4 * ((m.top + row) * k.w + m.left);
+  let parts = if (l.s.parts == 1) { 1 } else { 3 };
+  for step in 0..(m.width + 15) / 16 {
+    let col = 16 * step;
+    if (col + 16 <= m.width && sixteen_full(m.coverage, row * m.width + col)) {
+      out = levels_stored(out, first + 4 * col, levels, parts * col, parts);
+    } else {
+      out = pictured_few(out, k, m, l, at, row, col, (col + 16).min(m.width));
+    }
+  }
+  return (out, Spare { levels: levels, first: one, second: two });
+}
+
+// The arrays for the rows of a plain paint of the image of `l` in the
+// mask `m`.
+function spare_of(l: Lookup, m: vector.Mask): Spare {
+  let wide = if (l.taps == 4 && l.s.parts == 1) { 2 * m.width + 16 } else { 0 };
+  return Spare { levels: __alloc_u8(3 * m.width + 16), first: Wide { row: -1, wide: __alloc_u8(wide) }, second: Wide { row: -1, wide: __alloc_u8(wide) } };
+}
+
+// A `Spare` with no array, for a paint that is not plain.
+function no_spare(): Spare {
+  return Spare { levels: [], first: Wide { row: -1, wide: [] }, second: Wide { row: -1, wide: [] } };
 }
 
 // `pictured` for an image that the matrix does not turn: each row of
 // pixels has two rows of samples, and each column has two columns.
 function pictured_upright(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
-  let columns = columns_of(l, m);
-  let half = if (l.taps == 1) { 0.0 } else { 0.25 };
+  let (columns, parts) = columns_of(l, m);
+  let k = Sheet { w: w, clip: clip, alpha: alpha, plain: l.s.alpha.len() == 0 && alpha == 255 && clip.all };
+  let spare = if (k.plain) { spare_of(l, m) } else { no_spare() };
   for row in 0..m.height {
-    let y = m.top + row;
-    let middle = y as f64 + 0.5;
-    let above = column_at(l.to.d * (middle - half) + l.to.f, l.s.height) * l.s.width;
-    let below = column_at(l.to.d * (middle + half) + l.to.f, l.s.height) * l.s.width;
-    for col in 0..m.width {
-      let cover = m.coverage[row * m.width + col] as i32;
-      if (cover != 0) {
-        let (left, right) = (columns[2 * col], columns[2 * col + 1]);
-        let (c, a) = if (l.taps == 1) { (l.color(above + left), l.alpha(above + left)) } else { l.mean(above + left, above + right, below + left, below + right) };
-        out = sampled(out, w, m.left + col, y, c, a, cover, clip, alpha);
-      }
+    let (above, below, part) = l.rows_at((m.top + row) as f64 + 0.5);
+    let at = Rows { columns: columns, parts: parts, above: above, below: below, part: part };
+    if (k.plain) {
+      let (next, used) = plain_row(out, spare, k, m, l, at, row);
+      out = next;
+      spare = used;
+    } else {
+      out = pictured_few(out, k, m, l, at, row, 0, m.width);
     }
   }
   return out;
@@ -3898,8 +4194,9 @@ function (own r: Run) imaged(own s: Samples): Run {
   let (sw, sh) = (small.width as f64, small.height as f64);
   let to = vector.Matrix { a: sw * back.a, b: 0.0 - sh * back.b, c: sw * back.c, d: 0.0 - sh * back.d, e: sw * back.e, f: sh * (1.0 - back.f) };
   let fine = across * sw > width as f64 || down * sh > height as f64;
+  let taps = if (fine) { 2 } else if (small.smooth && (across < 1.0 || down < 1.0)) { 4 } else { 1 };
   let m = vector.fill(vector.path().rect(0.0, 0.0, 1.0, 1.0).transformed(r.g.matrix), vector.NonZero, region_of(r.g.clip, r.w, r.h));
-  let l = Lookup { s: small, to: to, flat: r.g.fill, taps: if (fine) { 2 } else { 1 } };
+  let l = Lookup { s: small, to: to, flat: r.g.fill, taps: taps };
   let cost = cost_of(m) * PICTURE;
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let next = if (to.b == 0.0 && to.c == 0.0) { pictured_upright(out, w, m, g.clip, l, g.fill_alpha) } else { pictured(out, w, m, g.clip, l, g.fill_alpha) };

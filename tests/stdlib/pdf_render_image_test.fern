@@ -327,6 +327,196 @@ function test_blocks(): test.TestOutcome {
   ]);
 }
 
+// The sample of a pattern image for the place `at` of a pixel, where the
+// image has `step` samples for each pixel and `count` samples in all.
+function place(step: f64, at: f64, count: i32): i32 {
+  return ((step * at) as i32).min(count - 1);
+}
+
+// The level of the byte `part` of the pixel (x, y) of a picture of
+// `across` by `down` pixels. The picture is a pattern image of `width` by
+// `height` samples, with no more than two samples for a pixel. An image
+// with more samples than pixels gives a pixel the mean of four places.
+function shown(width: i32, height: i32, across: i32, down: i32, x: i32, y: i32, part: i32): i32 {
+  let (sx, sy) = (width as f64 / (across as f64), height as f64 / (down as f64));
+  let half = if (width > across || height > down) { 0.25 } else { 0.0 };
+  let (left, right) = (place(sx, x as f64 + 0.5 - half, width), place(sx, x as f64 + 0.5 + half, width));
+  let (above, below) = (place(sy, y as f64 + 0.5 - half, height), place(sy, y as f64 + 0.5 + half, height));
+  return (level(left, above, part) + level(right, above, part) + level(left, below, part) + level(right, below, part) + 2) / 4;
+}
+
+// The count of the bytes of colour that are not the colour of a pattern
+// image of `width` by `height` samples of `parts` bytes. The picture `p`
+// has the image in the columns from `first` to before `end`, and it is
+// white in each other column.
+function amiss(p: render.Picture, width: i32, height: i32, parts: i32, first: i32, end: i32): i32 {
+  let bad = 0;
+  for y in 0..p.height {
+    for x in 0..p.width {
+      for c in 0..3 {
+        let inside = x >= first && x < end;
+        let want = if (inside) { shown(width, height, p.width, p.height, x, y, if (parts == 1) { 0 } else { c }) } else { 255 };
+        if (p.rgba[4 * (y * p.width + x) + c] as i32 != want) {
+          bad += 1;
+        }
+      }
+    }
+  }
+  return bad;
+}
+
+// `amiss` for a pattern image as the whole page of `across` by `down`
+// pixels.
+function whole_amiss(width: i32, height: i32, parts: i32, across: i32, down: i32): i32 {
+  let Some(p) = shrunk_page(across, down, [pattern(width, height, parts, "")]) else {
+    return -1;
+  };
+  return amiss(p, width, height, parts, 0, across);
+}
+
+// The gray levels of the pixels `columns` of the first row of a page of
+// 60 by 2 pixels with the content `content` and a gray image of one level.
+function row_of(content: string, columns: [i32]): string {
+  let even = image("/Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray", "40 40 40 40");
+  let Some(p) = drawn(file_of("/MediaBox [0 0 60 2]", IM1 + " /ExtGState << /G1 << /ca 0.5 >> >>", content, [even]), read.LIMIT) else {
+    return "no picture";
+  };
+  let out: string[] = [];
+  for x in columns {
+    out = out.append(p.rgba[4 * x].to_string());
+  }
+  return out.join(" ");
+}
+
+// An image with no alpha paints 16 pixels of a row in one step when the
+// pixels have all their coverage. Each pixel has the colour that the
+// paint of one pixel gives.
+function test_rows(): test.TestOutcome {
+  let clipped = "q 8 0 24 2 re W n 40 0 0 2 0 0 cm /Im1 Do Q";
+  let Some(p) = drawn(file_of("/MediaBox [0 0 40 2]", IM1, clipped, [pattern(60, 3, 3, "")]), read.LIMIT) else {
+    return test.fail("no picture");
+  };
+  return all_of([
+    // A sample is many pixels.
+    test.assert_eq(whole_amiss(4, 1, 1, 40, 2), 0),
+    test.assert_eq(whole_amiss(7, 2, 3, 37, 3), 0),
+    // A pixel is one sample: one step of 16 pixels, and a row of 15.
+    test.assert_eq(whole_amiss(16, 2, 1, 16, 2), 0),
+    test.assert_eq(whole_amiss(15, 2, 3, 15, 2), 0),
+    // A pixel is the mean of four places.
+    test.assert_eq(whole_amiss(60, 3, 1, 40, 2), 0),
+    test.assert_eq(whole_amiss(60, 3, 3, 40, 2), 0),
+    test.assert_eq(whole_amiss(33, 2, 3, 17, 2), 0),
+    // A clip: the image is only in the columns of the clip.
+    test.assert_eq(amiss(p, 60, 3, 3, 8, 32), 0),
+    // The image starts at the middle of pixel 4 and ends before pixel 55.
+    test.assert_eq(row_of("q 50.5 0 0 2 4.5 0 cm /Im1 Do Q", [3, 4, 5, 19, 20, 35, 36, 51, 52, 54, 55]), "255 159 64 64 64 64 64 64 64 64 255"),
+    // A clip of two rectangles: the pixels between them stay white.
+    test.assert_eq(row_of("q 0 0 8 2 re 40 0 20 2 re W n 60 0 0 2 0 0 cm /Im1 Do Q", [0, 7, 8, 20, 39, 40, 59]), "64 64 255 255 255 64 64"),
+    // A paint with an alpha has a blend in each pixel.
+    test.assert_eq(row_of("q /G1 gs 50 0 0 2 5 0 cm /Im1 Do Q", [4, 5, 20, 21, 54, 55]), "255 159 159 159 159 255"),
+  ]);
+}
+
+// The level between the levels of the byte `part` of four samples of a
+// pattern image of `width` by `height` samples. The samples are the two
+// columns and the two rows about the place (u, v).
+function among(width: i32, height: i32, u: f64, v: f64, part: i32): i32 {
+  let (s, t) = (u.min(width as f64).max(0.5) - 0.5, v.min(height as f64).max(0.5) - 0.5);
+  let (left, above) = (s.floor() as i32, t.floor() as i32);
+  let (right, below) = ((left + 1).min(width - 1), (above + 1).min(height - 1));
+  let (fx, fy) = (s - s.floor(), t - t.floor());
+  let first = level(left, above, part) as f64 * (1.0 - fx) + level(right, above, part) as f64 * fx;
+  let second = level(left, below, part) as f64 * (1.0 - fx) + level(right, below, part) as f64 * fx;
+  return (first * (1.0 - fy) + second * fy + 0.5) as i32;
+}
+
+// The count of the bytes of colour of the picture `p` that are more than
+// 1 from the level between the samples of a pattern image. The image has
+// `width` by `height` samples of `parts` bytes, and it is the whole page.
+function rough(p: render.Picture, width: i32, height: i32, parts: i32): i32 {
+  let bad = 0;
+  for y in 0..p.height {
+    for x in 0..p.width {
+      for c in 0..3 {
+        let u = width as f64 / (p.width as f64) * (x as f64 + 0.5);
+        let v = height as f64 / (p.height as f64) * (y as f64 + 0.5);
+        let want = among(width, height, u, v, if (parts == 1) { 0 } else { c });
+        if ((p.rgba[4 * (y * p.width + x) + c] as i32 - want).abs() > 1) {
+          bad += 1;
+        }
+      }
+    }
+  }
+  return bad;
+}
+
+// `rough` for a pattern image with `Interpolate` as the whole page of
+// `across` by `down` pixels.
+function whole_rough(width: i32, height: i32, parts: i32, across: i32, down: i32): i32 {
+  let Some(p) = shrunk_page(across, down, [pattern(width, height, parts, "/Interpolate true")]) else {
+    return -1;
+  };
+  return rough(p, width, height, parts);
+}
+
+// The red, the green and the blue of the pixels `places` of a page of 10
+// by 10 units, as `pixels` gives them.
+function ten(content: string, extra: string[], places: [i32]): string {
+  let Some(p) = drawn(file_of("/MediaBox [0 0 10 10]", IM1, content, extra), read.LIMIT) else {
+    return "no picture";
+  };
+  let out: string[] = [];
+  for k in 0..places.len() / 2 {
+    let at = 4 * (places[2 * k + 1] * p.width + places[2 * k]);
+    out = out.append(p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string());
+  }
+  return out.join(", ");
+}
+
+// An image with `Interpolate` and with fewer samples than pixels has a
+// colour between its samples. The middle of a sample has the colour of
+// the sample.
+function test_between(): test.TestOutcome {
+  let whole = "q 10 0 0 10 0 0 cm /Im1 Do Q";
+  let gray = "/BitsPerComponent 8 /ColorSpace /DeviceGray /Interpolate true";
+  let across = image("/Width 2 /Height 1 " + gray, "00 FF");
+  let down = image("/Width 1 /Height 2 " + gray, "00 FF");
+  let nearest = image("/Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00 FF");
+  let colours = image("/Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Interpolate true", "FF0000 0000FF");
+  let stencil = image("/Width 2 /Height 1 /ImageMask true /Interpolate true", "80");
+  let soft = image("/Width 2 /Height 1 /SMask 6 0 R " + gray, "00 00");
+  let mask = image("/Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00 FF");
+  let even = image("/Width 4 /Height 4 " + gray, "00 FF 00 FF".repeat(4));
+  let row = [0, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 9, 0];
+  let column = [0, 0, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 9];
+  let steps = "0 0 0, 0 0 0, 51 51 51, 102 102 102, 152 152 152, 203 203 203, 255 255 255, 255 255 255";
+  let fades = "255 255 255, 255 255 255, 204 204 204, 153 153 153, 103 103 103, 52 52 52, 0 0 0, 0 0 0";
+  return all_of([
+    // The middles of the two samples are at 2.5 and at 7.5 of 10 pixels.
+    test.assert_eq(ten(whole, [across], row), steps),
+    test.assert_eq(ten(whole, [down], column), steps),
+    test.assert_eq(ten(whole, [nearest], [4, 0, 5, 0]), "0 0 0, 255 255 255"),
+    test.assert_eq(ten(whole, [colours], row), "255 0 0, 255 0 0, 204 0 51, 153 0 102, 103 0 152, 52 0 203, 0 0 255, 0 0 255"),
+    // A quarter of a turn: the first sample is at the bottom of the page.
+    test.assert_eq(ten("q 0 10 -10 0 10 0 cm /Im1 Do Q", [across], [0, 9, 0, 7, 0, 6, 0, 5, 0, 4, 0, 3, 0, 2, 0, 0]), steps),
+    // The alpha of a stencil and of a mask is between the samples too.
+    test.assert_eq(ten(whole, [stencil], row), fades),
+    test.assert_eq(ten(whole, [soft, mask], row), fades),
+    test.assert_eq(ten("q 10 0 0 10 0 0 cm BI /W 2 /H 1 /BPC 8 /CS /G /I true /F /AHx ID 00 FF> EI Q", [], row), steps),
+    // An image with one sample for each pixel has the nearest sample,
+    // also when the samples are not at the middles of the pixels.
+    test.assert_eq(ten("q 4 0 0 4 2.3 3 cm /Im1 Do Q", [even], [3, 4, 4, 4, 5, 4]), "255 255 255, 0 0 0, 255 255 255"),
+    // Rows of 16 pixels and more, with one byte and with three bytes.
+    test.assert_eq(whole_rough(5, 3, 1, 40, 7), 0),
+    test.assert_eq(whole_rough(5, 3, 3, 37, 7), 0),
+    test.assert_eq(whole_rough(16, 1, 1, 40, 1), 0),
+    // An image with a pixel for each sample, and one with more samples.
+    test.assert_eq(whole_rough(16, 2, 3, 16, 2), 0),
+    test.assert_eq(number_of(40, 12, [pattern(163, 47, 1, "/Interpolate true")]), 824014137i64),
+  ]);
+}
+
 // The content `content`, then a fill of the page. The result is true when
 // the budget `limit` permits the fill.
 function reaches(content: string, extra: string[], limit: i32): bool {
@@ -775,6 +965,8 @@ function main(): i32 {
   r = r.it("a CMYK image", test_cmyk);
   r = r.it("an image with more samples than pixels", test_smaller);
   r = r.it("the blocks of an image with many samples", test_blocks);
+  r = r.it("an opaque image in rows of 16 pixels", test_rows);
+  r = r.it("an image with Interpolate", test_between);
   r = r.it("the budget of an image", test_budget);
   r = r.it("an image in a space with inks", test_inks);
   r = r.it("an image in a Lab space", test_lab);
