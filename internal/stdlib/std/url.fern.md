@@ -742,16 +742,7 @@ function __query_pair(m: Map[string, string[]], s: string, start: i32, end: i32)
   } else {
     key = form_decode(slice_unchecked(s, start, end));
   }
-  match (m.get(key)) {
-    Some(existing) => {
-      m = m.insert(key, existing.append(val));
-    },
-    None => {
-      let arr: string[] = [val];
-      m = m.insert(key, arr);
-    }
-  }
-  return m;
+  return m.update(key, [], (vals: string[]): string[] => vals.append(val));
 }
 
 function __query_eq_pos(s: string, start: i32, end: i32): i32 {
