@@ -1519,6 +1519,10 @@ var joiningNames = []string{"U", "C", "D", "R", "L", "T"}
 // 0, the width of each code point that bididata.txt does not name.
 var widthNames = []string{"N", "A", "H", "W", "F", "Na"}
 
+// The Vertical_Orientation values in the order of std/unicode's constants. R
+// is 0, the value of each code point that bididata.txt does not name.
+var turnNames = []string{"R", "U", "Tu", "Tr"}
+
 type bidiRun struct {
 	lo, hi rune
 	class  int
@@ -1530,7 +1534,7 @@ type bidiBracket struct {
 	kind     int
 }
 
-func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]rune, joins, widths []bidiRun, version string) {
+func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]rune, joins, widths, turns []bidiRun, version string) {
 	index := map[string]int{}
 	for i, name := range bidiNames {
 		index[name] = i
@@ -1542,6 +1546,10 @@ func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]ru
 	widthIndex := map[string]int{}
 	for i, name := range widthNames {
 		widthIndex[name] = i
+	}
+	turnIndex := map[string]int{}
+	for i, name := range turnNames {
+		turnIndex[name] = i
 	}
 	for _, line := range strings.Split(bidiData, "\n") {
 		if line == "" {
@@ -1581,6 +1589,12 @@ func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]ru
 				panic("unicodegen: bad East_Asian_Width: " + line)
 			}
 			widths = append(widths, bidiRun{lo: rune(mustHex(f[1])), hi: rune(mustHex(f[2])), class: kind})
+		case f[0] == "V" && len(f) == 4:
+			kind, ok := turnIndex[f[3]]
+			if !ok || kind == 0 {
+				panic("unicodegen: bad Vertical_Orientation: " + line)
+			}
+			turns = append(turns, bidiRun{lo: rune(mustHex(f[1])), hi: rune(mustHex(f[2])), class: kind})
 		default:
 			panic("unicodegen: unknown bididata record: " + line)
 		}
@@ -1590,7 +1604,8 @@ func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]ru
 	sort.Slice(mirrors, func(i, j int) bool { return mirrors[i][0] < mirrors[j][0] })
 	sort.Slice(joins, func(i, j int) bool { return joins[i].lo < joins[j].lo })
 	sort.Slice(widths, func(i, j int) bool { return widths[i].lo < widths[j].lo })
-	return classes, brackets, mirrors, joins, widths, version
+	sort.Slice(turns, func(i, j int) bool { return turns[i].lo < turns[j].lo })
+	return classes, brackets, mirrors, joins, widths, turns, version
 }
 
 // encodeRuns gives the table of ranges `runs`: the first and the last code
@@ -1828,7 +1843,7 @@ func generate() (string, genStats) {
 	verifyWB(wbTable, wbs)
 	stats.tableBytes += len(wbTable)
 
-	bidiClasses, bidiBrackets, bidiMirrors, joins, widths, bidiVersion := parseBidiData()
+	bidiClasses, bidiBrackets, bidiMirrors, joins, widths, turns, bidiVersion := parseBidiData()
 	bidiClassT, bidiBracketT, bidiMirrorT := encodeBidi(bidiClasses, bidiBrackets, bidiMirrors)
 	verifyBidi(bidiClassT, bidiBracketT, bidiMirrorT, bidiClasses, bidiBrackets, bidiMirrors)
 	joinClass := map[rune]int{}
@@ -1839,11 +1854,13 @@ func generate() (string, genStats) {
 	}
 	widthT := encodeRuns(widths)
 	verifyRuns(widthT, widths, widthNames, "East_Asian_Width")
+	turnT := encodeRuns(turns)
+	verifyRuns(turnT, turns, turnNames, "Vertical_Orientation")
 	scripts := scriptRuns()
 	scriptNames, scriptIndex := scriptCodes()
 	scriptT := encodeRuns(scripts)
 	verifyRuns(scriptT, scripts, scriptNames, "Script")
-	stats.tableBytes += len(bidiClassT) + len(bidiBracketT) + len(bidiMirrorT) + len(widthT) + len(scriptT)
+	stats.tableBytes += len(bidiClassT) + len(bidiBracketT) + len(bidiMirrorT) + len(widthT) + len(turnT) + len(scriptT)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, `// This module converts Unicode case and classifies characters.
@@ -1887,6 +1904,7 @@ import "std/utf8" as utf8;
 	stats.tableBytes += emitIndexed(&b, "_bidi_mirror_table", "_bidi_mirror_index", bidiMirrorT, 2*fieldChars, 0)
 	stats.tableBytes += emitStaged(&b, "_joining", stageTable("joining", false, func(r rune) int { return joinClass[r] }))
 	stats.tableBytes += emitIndexed(&b, "_width_ranges", "_width_index", widthT, 3*fieldChars, 1)
+	stats.tableBytes += emitIndexed(&b, "_turn_ranges", "_turn_index", turnT, 3*fieldChars, 1)
 	stats.tableBytes += emitIndexed(&b, "_script_ranges", "_script_index", scriptT, 3*fieldChars, 1)
 	emitTable(&b, "_script_code_table", strings.Join(scriptNames, ""))
 	fmt.Fprintf(&b, "// The number of Latin in _script_code_table.\nconst _SCRIPT_LATIN: i32 = %d;\n\n", scriptIndex["Latin"])
@@ -2807,6 +2825,29 @@ pub function east_asian_width(c: char): i32 {
     let t = _width_ranges();
     let at = _range_of(t, _width_index(), c as i32);
     if at < 0 { return EA_NEUTRAL; }
+    return _fld(t, at + 8);
+}
+
+// The values of Vertical_Orientation (UAX #50). In a vertical line, a
+// character turns by 90 degrees clockwise with VO_ROTATED, and it stays
+// upright with VO_UPRIGHT. With the other two, it takes the vertical form of
+// the font. When the font has none, it stays upright with
+// VO_FORM_OR_UPRIGHT, and it turns with VO_FORM_OR_ROTATED.
+pub const VO_ROTATED: i32 = 0;
+
+pub const VO_UPRIGHT: i32 = 1;
+
+pub const VO_FORM_OR_UPRIGHT: i32 = 2;
+
+pub const VO_FORM_OR_ROTATED: i32 = 3;
+
+// The Vertical_Orientation of c: one of the VO_ constants.
+pub function vertical_orientation(c: char): i32 {
+    let t = _turn_ranges();
+    let at = _range_of(t, _turn_index(), c as i32);
+    if (at < 0) {
+        return VO_ROTATED;
+    }
     return _fld(t, at + 8);
 }
 

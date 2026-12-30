@@ -123,6 +123,7 @@ A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.line
 `linebreak.breaks(text)` gives the byte offset of each break, and it tells which breaks are mandatory.
 `std/linebreak/table` has the tables, which `scripts/gen-linebreak-table.py` makes from the rules and the Unicode Character Database.
 
+`shape.vertical_shaper(font, script)` gives the glyphs of a vertical line, for Japanese, Chinese and Korean text.
 `std/typeset` sets the text of a paragraph in lines: it joins `std/shape`, `std/linebreak`, `std/hyphen` and `std/paragraph`.
 `typeset.prepare(text, faces, options)` shapes a text that has parts in different faces, and `lines(widths)` of its result gives the lines for each width.
 `typeset.prepare_with` does the same with a store of words, `typeset.words()`, so that a long document shapes each different word one time.
