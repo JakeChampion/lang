@@ -15,9 +15,40 @@ pub struct Reached { funcs: ssasem.Func[], live: bool[], rewritten: bool[], ok: 
 pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocked: bool[], roots: bool[]): Reached {
   let ix = util.name_index(names);
   let u = universe(funcs, usable);
-  let op = opaque_types(funcs, ix, usable, roots, u);
-  let ctx = Ctx { funcs: funcs, ix: ix, usable: usable, u: u, callers: callers_of(funcs, ix, usable), freaders: readers_of(funcs, usable, u), vtesters: testers_of(funcs, usable, u), keys: keys_of(funcs, ix, usable, u), records: records_of(funcs, usable, u), users: users_of(funcs, usable), names: names_of(funcs, ix, usable), counters: counters_of(funcs, usable, u) };
-  let w = start(ctx, roots, op, zeroed(funcs, usable));
+  let op = util.name_index([]);
+  let zeros: typeinfo.Type[] = [];
+  let callers = util.empty_i32_lists(funcs.len());
+  let freaders = util.empty_i32_lists(u.field_owner.len());
+  let vtesters = util.empty_i32_lists(u.variant_owner.len());
+  let counters = util.empty_i32_lists(u.recs.len());
+  let keys: i32[][] = [];
+  let records: i32[][] = [];
+  let users: Users[] = [];
+  let called: Names[] = [];
+  // All the tables read one function before the next, while its instructions
+  // are in the cache.
+  for i in 0..funcs.len() {
+    let f = funcs[i];
+    if !usable[i] {
+      keys = keys.append([]);
+      records = records.append([]);
+      users = users.append(no_users());
+      called = called.append(no_function_names());
+      continue;
+    }
+    op = opaque_types(f, ix, usable, roots[i], u, op);
+    zeros = zeroed(f, zeros);
+    callers = callers_in(f, i, ix, callers);
+    freaders = readers_in(f, i, u, freaders);
+    vtesters = testers_in(f, i, u, vtesters);
+    counters = counters_in(f, i, u, counters);
+    keys = keys.append(keys_of(f, ix, usable, u));
+    records = records.append(records_of(f, u));
+    users = users.append(readers(f.graph));
+    called = called.append(function_names(f, ix));
+  }
+  let ctx = Ctx { funcs: funcs, ix: ix, usable: usable, u: u, callers: callers, freaders: freaders, vtesters: vtesters, keys: keys, records: records, users: users, names: called, counters: counters };
+  let w = start(ctx, roots, op, zeros);
   let walks: Walk[] = [];
   while walks.len() < funcs.len() {
     walks = walks.append(no_walk());
@@ -172,23 +203,17 @@ function with_enum(own u: Universe, e: semrecords.Enum): Universe {
   u
 }
 
-function opaque_types(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], roots: bool[], u: Universe): util.NameIndex {
-  let op = util.name_index([]);
-  for i in 0..funcs.len() {
-    if usable[i] {
-      let f = funcs[i];
-      for b in f.graph.blocks {
-        for ins in b.insts {
-          if ins.result >= 0 && ins.result < f.values.len() && arrives(ins, f.values[ins.result], ix, usable, u) {
-            op = opaque_add(f.values[ins.result], op, u);
-          }
-        }
+function opaque_types(f: ssasem.Func, ix: util.NameIndex, usable: bool[], root: bool, u: Universe, own op: util.NameIndex): util.NameIndex {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.result >= 0 && ins.result < f.values.len() && arrives(ins, f.values[ins.result], ix, usable, u) {
+        op = opaque_add(f.values[ins.result], op, u);
       }
-      if roots[i] {
-        for t in f.params {
-          op = opaque_add(t, op, u);
-        }
-      }
+    }
+  }
+  if root {
+    for t in f.params {
+      op = opaque_add(t, op, u);
     }
   }
   op
@@ -199,7 +224,7 @@ function arrives(ins: ssa.SInst, result: typeinfo.Type, ix: util.NameIndex, usab
   if k == ssa.CallSem || k == ssa.ClosureNewSem || k == ssa.FuncaddrIns {
     return call_arrives(ins, ix, usable);
   }
-  if is_option_enum(result, u) && !moves_option(k) {
+  if !moves_option(k) && is_option_enum(result, u) {
     return true;
   }
   if ssa.is_semantic(k) {
@@ -320,17 +345,11 @@ function held_types(u: Universe, key: string): typeinfo.Type[] {
   out
 }
 
-function zeroed(funcs: ssasem.Func[], usable: bool[]): typeinfo.Type[] {
-  let out: typeinfo.Type[] = [];
-  for i in 0..funcs.len() {
-    if usable[i] {
-      let f = funcs[i];
-      for b in f.graph.blocks {
-        for ins in b.insts {
-          if ins.kind_tag == ssa.ZeroSem && ins.result >= 0 && ins.result < f.values.len() {
-            out = out.append(f.values[ins.result]);
-          }
-        }
+function zeroed(f: ssasem.Func, own out: typeinfo.Type[]): typeinfo.Type[] {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.ZeroSem && ins.result >= 0 && ins.result < f.values.len() {
+        out = out.append(f.values[ins.result]);
       }
     }
   }
@@ -352,18 +371,13 @@ function with_site(sites: i32[], i: i32, pos: i32): i32[] {
   sites.append(i).append(pos)
 }
 
-function callers_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[]): i32[][] {
-  let out = util.empty_i32_lists(funcs.len());
-  for i in 0..funcs.len() {
-    if usable[i] {
-      for pos in 0..funcs[i].graph.blocks.len() {
-        for ins in funcs[i].graph.blocks[pos].insts {
-          if ins.kind_tag == ssa.CallSem {
-            let g = ix.find(ins.str);
-            if g >= 0 {
-              out = noted(out, g, i, pos);
-            }
-          }
+function callers_in(f: ssasem.Func, i: i32, ix: util.NameIndex, own out: i32[][]): i32[][] {
+  for pos in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[pos].insts {
+      if ins.kind_tag == ssa.CallSem {
+        let g = ix.find(ins.str);
+        if g >= 0 {
+          out = noted(out, g, i, pos);
         }
       }
     }
@@ -371,19 +385,13 @@ function callers_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[]): i
   out
 }
 
-function readers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] {
-  let out = util.empty_i32_lists(u.field_owner.len());
-  for i in 0..funcs.len() {
-    if usable[i] {
-      let f = funcs[i];
-      for pos in 0..f.graph.blocks.len() {
-        for ins in f.graph.blocks[pos].insts {
-          if ins.kind_tag == ssa.RecordGetSem && ins.args.len() == 1 {
-            let k = u.fields.find(field_key(f.values[ins.args[0]], ins.imm));
-            if k >= 0 {
-              out = noted(out, k, i, pos);
-            }
-          }
+function readers_in(f: ssasem.Func, i: i32, u: Universe, own out: i32[][]): i32[][] {
+  for pos in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[pos].insts {
+      if ins.kind_tag == ssa.RecordGetSem && ins.args.len() == 1 {
+        let k = u.fields.find(field_key(f.values[ins.args[0]], ins.imm));
+        if k >= 0 {
+          out = noted(out, k, i, pos);
         }
       }
     }
@@ -391,19 +399,13 @@ function readers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] 
   out
 }
 
-function testers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] {
-  let out = util.empty_i32_lists(u.variant_owner.len());
-  for i in 0..funcs.len() {
-    if usable[i] {
-      let f = funcs[i];
-      for pos in 0..f.graph.blocks.len() {
-        for ins in f.graph.blocks[pos].insts {
-          if ins.kind_tag == ssa.VariantIsSem && ins.args.len() == 1 {
-            let v = u.variants.find(variant_key(f.values[ins.args[0]], ins.str));
-            if v >= 0 {
-              out = noted(out, v, i, pos);
-            }
-          }
+function testers_in(f: ssasem.Func, i: i32, u: Universe, own out: i32[][]): i32[][] {
+  for pos in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[pos].insts {
+      if ins.kind_tag == ssa.VariantIsSem && ins.args.len() == 1 {
+        let v = u.variants.find(variant_key(f.values[ins.args[0]], ins.str));
+        if v >= 0 {
+          out = noted(out, v, i, pos);
         }
       }
     }
@@ -411,19 +413,13 @@ function testers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] 
   out
 }
 
-function counters_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] {
-  let out = util.empty_i32_lists(u.recs.len());
-  for i in 0..funcs.len() {
-    if usable[i] {
-      let f = funcs[i];
-      for pos in 0..f.graph.blocks.len() {
-        for ins in f.graph.blocks[pos].insts {
-          if ins.kind_tag == ssa.LengthSem {
-            let r = element_record(u, f.values[ins.args[0]]);
-            if r >= 0 {
-              out = noted(out, r, i, pos);
-            }
-          }
+function counters_in(f: ssasem.Func, i: i32, u: Universe, own out: i32[][]): i32[][] {
+  for pos in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[pos].insts {
+      if ins.kind_tag == ssa.LengthSem {
+        let r = element_record(u, f.values[ins.args[0]]);
+        if r >= 0 {
+          out = noted(out, r, i, pos);
         }
       }
     }
@@ -447,24 +443,16 @@ function element_record(u: Universe, t: typeinfo.Type): i32 {
   -1
 }
 
-function keys_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], u: Universe): i32[][] {
-  let out: i32[][] = [];
-  for i in 0..funcs.len() {
-    let f = funcs[i];
-    let keys: i32[] = [];
-    if usable[i] {
-      keys = util.minus_ones(f.graph.nvals);
-      for b in f.graph.blocks {
-        for ins in b.insts {
-          if ins.result >= 0 && ins.result < keys.len() {
-            keys = keys.with(ins.result, key_of(ix, usable, u, f, ins));
-          }
-        }
+function keys_of(f: ssasem.Func, ix: util.NameIndex, usable: bool[], u: Universe): i32[] {
+  let keys = util.minus_ones(f.graph.nvals);
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.result >= 0 && ins.result < keys.len() {
+        keys = keys.with(ins.result, key_of(ix, usable, u, f, ins));
       }
     }
-    out = out.append(keys);
   }
-  out
+  keys
 }
 
 // The record type of each argument of a call, or -1.
@@ -475,16 +463,8 @@ function keys_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], u: Un
 // block id.
 struct Users { by_value: util.Groups, order: i32[], rank: i32[], at: i32[] }
 
-function users_of(funcs: ssasem.Func[], usable: bool[]): Users[] {
-  let out: Users[] = [];
-  for i in 0..funcs.len() {
-    let u = Users { by_value: util.Groups { first: [], items: [] }, order: [], rank: [], at: [] };
-    if usable[i] {
-      u = readers(funcs[i].graph);
-    }
-    out = out.append(u);
-  }
-  out
+function no_users(): Users {
+  Users { by_value: util.Groups { first: [], items: [] }, order: [], rank: [], at: [] }
 }
 
 function readers(g: ssa.SFunc): Users {
@@ -525,26 +505,18 @@ function readers(g: ssa.SFunc): Users {
   Users { by_value: util.grouped(vs, bs, g.nvals), order: order, rank: rank, at: at }
 }
 
-function records_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] {
-  let out: i32[][] = [];
-  for i in 0..funcs.len() {
-    let f = funcs[i];
-    let records: i32[] = [];
-    if usable[i] {
-      records = util.minus_ones(f.graph.nvals);
-      for b in f.graph.blocks {
-        for ins in b.insts {
-          if ins.kind_tag == ssa.CallSem {
-            for a in ins.args {
-              records = records.with(a, own_record(u, f.values[a]));
-            }
-          }
+function records_of(f: ssasem.Func, u: Universe): i32[] {
+  let records = util.minus_ones(f.graph.nvals);
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.CallSem {
+        for a in ins.args {
+          records = records.with(a, own_record(u, f.values[a]));
         }
       }
     }
-    out = out.append(records);
   }
-  out
+  records
 }
 
 // The functions that each instruction names, by its result value: the
@@ -552,16 +524,8 @@ function records_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] 
 // map key types of the function.
 struct Names { first: i32[], count: i32[], targets: i32[], map_fns: i32[] }
 
-function names_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[]): Names[] {
-  let out: Names[] = [];
-  for i in 0..funcs.len() {
-    let nm = Names { first: [], count: [], targets: [], map_fns: [] };
-    if usable[i] {
-      nm = function_names(funcs[i], ix);
-    }
-    out = out.append(nm);
-  }
-  out
+function no_function_names(): Names {
+  Names { first: [], count: [], targets: [], map_fns: [] }
 }
 
 function function_names(f: ssasem.Func, ix: util.NameIndex): Names {
