@@ -1,4 +1,5 @@
 import "../ssalargepushwideisa" as wide;
+import "./ssalargepushwidecodes" as codes;
 import "std/io";
 import "std/hex";
 import "std/utf8";
@@ -27,7 +28,7 @@ function emit(id: i32, source: string): () {
     for at in 0..p.ops.len() {
       let item = p.ops[at];
       let op = item.instruction;
-      print("op " + id.to_string() + " " + at.to_string() + " " + op.kind.to_string() + " " + op.width.to_string() + " " + op.source.to_string() + " " + op.destination.to_string() + " " + op.base.to_string() + " " + op.index.to_string() + " " + op.scale.to_string() + " " + op.offset.to_string() + " " + op.immediate.to_string() + " " + item.immediate.to_string() + " " + encoded(op.condition) + " " + op.target.to_string() + " " + encoded(op.symbol));
+      print("op " + id.to_string() + " " + at.to_string() + " " + codes.reference_code(op.kind).to_string() + " " + op.width.to_string() + " " + op.source.to_string() + " " + op.destination.to_string() + " " + op.base.to_string() + " " + op.index.to_string() + " " + op.scale.to_string() + " " + op.offset.to_string() + " " + op.immediate.to_string() + " " + item.immediate.to_string() + " " + encoded(op.condition) + " " + op.target.to_string() + " " + encoded(op.symbol));
     }
   }
   print("end " + id.to_string());

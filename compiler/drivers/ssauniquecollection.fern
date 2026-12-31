@@ -8,7 +8,9 @@ import "../semlower";
 import "../ssa";
 import "../ssaprepare";
 import "../ssauniqueunit" as unit;
+import "../platforms";
 import "std/string";
+import "std/option";
 
 function require(ok: bool): () {
   if !ok {
@@ -16,7 +18,7 @@ function require(ok: bool): () {
   }
 }
 
-function check(text: string, arch: string, fs: ssa.SFunc[], expected: bool): () {
+function check(text: string, arch: platforms.Isa, fs: ssa.SFunc[], expected: bool): () {
   let proof = unit.check_collection(text, arch, fs);
   require(proof.ok == expected && (proof.ok || proof.message != ""));
 }
@@ -24,9 +26,9 @@ function check(text: string, arch: string, fs: ssa.SFunc[], expected: bool): () 
 function emit(g: ircore.Gated, arm: bool): ssaprepare.Output {
   let ops = [ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1)];
   let first = irtables.LowerResult { ...g.cache[0], n_params: 1, n_locals: 1, ops: ops.append(ir.op_return()) };
-  let second = irtables.LowerResult { ...g.cache[1], n_params: 1, n_locals: 2, ops: ops.append(ir.op_bin("not", 32, false)).append(ir.op_if(0)).append(ir.op_const_i32(7)).append(ir.op_store_local(1)).append(ir.op_else()).append(ir.op_const_i32(9)).append(ir.op_store_local(1)).append(ir.op_end()).append(ir.op_load_local(1)).append(ir.op_return()) };
+  let second = irtables.LowerResult { ...g.cache[1], n_params: 1, n_locals: 2, ops: ops.append(ir.op_bin(ir.NotKind, 32, false)).append(ir.op_if(0)).append(ir.op_const_i32(7)).append(ir.op_store_local(1)).append(ir.op_else()).append(ir.op_const_i32(9)).append(ir.op_store_local(1)).append(ir.op_end()).append(ir.op_load_local(1)).append(ir.op_return()) };
   let cache = g.cache.with(0, first).with(1, second);
-  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
+  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 2, cache, g.physical, semlower.runtime_module_lowering, sw, true);
   }

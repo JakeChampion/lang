@@ -110,17 +110,17 @@ function strided_result(v: string): bool {
 }
 
 function transfer(ins: ssa.SInst, values: Layout[], params: Layout[], returns: Layout[], index: util.NameIndex, trusted: util.NameIndex): Layout {
-  if ins.kind_tag == ssasem.param() {
+  if ins.kind_tag == ssa.ParamIns {
     return params[ins.imm];
   }
-  if (ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI) && ins.args.len() > 0 {
+  if (ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.PhiIns) && ins.args.len() > 0 {
     let result = Unseen;
     for a in ins.args {
       result = meet(result, values[a]);
     }
     return result;
   }
-  if ins.kind_tag == ssasem.call() {
+  if ins.kind_tag == ssa.CallSem {
     return called_layout(ins, values, returns, index, trusted);
   }
   Unknown
@@ -198,7 +198,7 @@ function step(f: ssasem.Func, i: i32, usable: bool[], index: util.NameIndex, tru
           changed = true;
         }
       }
-      if ins.kind_tag == ssasem.call() {
+      if ins.kind_tag == ssa.CallSem {
         let fed = feed_call(ins, values, usable, index, facts);
         facts = fed.facts;
         changed = changed || fed.changed;

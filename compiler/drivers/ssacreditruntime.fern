@@ -14,6 +14,7 @@ import "../util";
 import "../lexer";
 import "../parser";
 import "./ssacreditboxed" as boxed;
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -60,9 +61,8 @@ function parity_bodies(direct: irtables.Lowered[], selected: physicalbody.Lowere
 
 function graphs(selected: physicalbody.Lowered): ssa.SFunc[] {
   let out: ssa.SFunc[] = [];
-  let kt = ssa_lift.kind_table();
   for b in selected.bodies {
-    let lifted = match ssa_lift.lift_from_ir_prod(kt, b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(119); } };
+    let lifted = match ssa_lift.lift_from_ir_prod(b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(119); } };
     out = out.append(lifted.func);
   }
   out
@@ -94,10 +94,10 @@ function wrapper(src: string, exiting: bool, state: asmcore.EmitState): () {
 }
 
 pub function run(src: string, exiting: bool): () {
-  let application = semlower.driven(parser.parse_module(lexer.tokenize("")), "x86-64-linux");
+  let application = semlower.driven(parser.parse_module(lexer.tokenize("")), platforms.X86LinuxTarget);
   let state = asmcore.EmitState { ...asmcore.new_state(), rt_lower: application.sub.rt_lower };
   wrapper(src, exiting, state);
-  let raw = printer.print_module(rtmodule.load("x86-64-linux", "__fern_str_cmp"));
+  let raw = printer.print_module(rtmodule.load(platforms.X86LinuxTarget, "__fern_str_cmp"));
   let selected = state.rt_lower(parser.parse_module(lexer.tokenize(raw)));
   parity(raw, selected);
   require(selected.declarations.len() == 1 && selected.declarations[0] == "__fern_str_cmp", 126);

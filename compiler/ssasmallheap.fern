@@ -7,7 +7,9 @@ pub struct Block { address: i64, header: i64, rc: i32, generation: i32, live: bo
 
 pub struct Heap { base: i64, cursor: i64, end: i64, head: i64, blocks: Block[] }
 
-pub struct Action { kind: i32, address: i64, generation: i32 }
+pub enum HeapAction { TakeBlock, GiveBlock }
+
+pub struct Action { kind: HeapAction, address: i64, generation: i32 }
 
 struct Next { heap: Heap, ok: bool }
 
@@ -33,7 +35,7 @@ pub function construct(capacity: i32, h: Heap): Transition {
     }
     generation = h.blocks[i].generation + 1;
   }
-  let n = step(capacity, h, Action { kind: 0, address: address, generation: generation });
+  let n = step(capacity, h, Action { kind: TakeBlock, address: address, generation: generation });
   Transition { heap: n.heap, address: address, generation: generation, ok: n.ok && valid(capacity, n.heap) }
 }
 
@@ -41,7 +43,7 @@ pub function consume(capacity: i32, h: Heap, address: i64, generation: i32): Tra
   if !valid(capacity, h) {
     return Transition { heap: h, address: address, generation: generation, ok: false };
   }
-  let n = step(capacity, h, Action { kind: 1, address: address, generation: generation });
+  let n = step(capacity, h, Action { kind: GiveBlock, address: address, generation: generation });
   Transition { heap: n.heap, address: address, generation: generation, ok: n.ok && valid(capacity, n.heap) }
 }
 
@@ -162,13 +164,10 @@ function push(h: Heap, a: Action): Next {
 }
 
 function step(capacity: i32, h: Heap, a: Action): Next {
-  if a.kind == 0 {
-    return if h.head == 0 { bump(capacity, h, a) } else { pop(capacity, h, a) };
+  match a.kind {
+    TakeBlock => if h.head == 0 { bump(capacity, h, a) } else { pop(capacity, h, a) },
+    GiveBlock => push(h, a),
   }
-  if a.kind == 1 {
-    return push(h, a);
-  }
-  Next { heap: h, ok: false }
 }
 
 pub function trace(capacity: i32, initial: Heap, actions: Action[]): bool {

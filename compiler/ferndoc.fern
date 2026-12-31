@@ -1,6 +1,7 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./typeref";
 import "./util";
 import "./docsummary";
 import "std/string";
@@ -257,11 +258,8 @@ function param_type_str(p: ast.ParamDecl): string {
   if p.type_name != "fn" {
     return type_str(p.type_name);
   }
-  let out = "(" + p.fn_param_types.join(", ");
-  if p.fn_ret.len() == 0 {
-    return out + ") => ()";
-  }
-  out + ") => " + p.fn_ret
+  let ret = typeref.sig_ret(p.sig);
+  "(" + typeref.sig_params(p.sig).join(", ") + ") => " + (if ret.len() == 0 { "()" } else { ret })
 }
 
 function join_plus(names: string[]): string {

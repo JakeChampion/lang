@@ -227,7 +227,7 @@ func TestSelfHostWitClassify(t *testing.T) {
 }
 
 const witClassifySelfTestMain = `
-function wit_ck(tb: i32[], iface: string, fn: string, want: i32, id: i32): i32 {
+function wit_ck(tb: i32[], iface: string, fn: string, want: ImportKind, id: i32): i32 {
     if (wit_classify(tb, iface, fn) != want) { return id; }
     return 0;
 }
@@ -235,14 +235,14 @@ function main(): i32 {
     let tb: i32[] = FERN_BIN();
     tb = wit_section_body(tb, 7);
     let r: i32 = 0;
-    r = wit_ck(tb, "wasi:cli/stdout@0.2.0", "get-stdout", 0, 1); if (r != 0) { return r; }
-    r = wit_ck(tb, "wasi:io/streams@0.2.0", "[method]output-stream.blocking-write-and-flush", 1, 2); if (r != 0) { return r; }
-    r = wit_ck(tb, "wasi:io/streams@0.2.0", "[method]input-stream.blocking-read", 2, 3); if (r != 0) { return r; }
-    r = wit_ck(tb, "wasi:filesystem/preopens@0.2.0", "get-directories", 2, 4); if (r != 0) { return r; }
-    r = wit_ck(tb, "wasi:filesystem/types@0.2.0", "[method]descriptor.open-at", 1, 5); if (r != 0) { return r; }
-    r = wit_ck(tb, "wasi:filesystem/types@0.2.0", "[method]descriptor.read-via-stream", 1, 6); if (r != 0) { return r; }
-    r = wit_ck(tb, "wasi:io/poll@0.2.0", "[method]pollable.block", 0, 7); if (r != 0) { return r; }
-    r = wit_ck(tb, "wasi:sockets/tcp@0.2.0", "[method]tcp-socket.accept", 1, 8); if (r != 0) { return r; }
+    r = wit_ck(tb, "wasi:cli/stdout@0.2.0", "get-stdout", DirectImport, 1); if (r != 0) { return r; }
+    r = wit_ck(tb, "wasi:io/streams@0.2.0", "[method]output-stream.blocking-write-and-flush", MemoryImport, 2); if (r != 0) { return r; }
+    r = wit_ck(tb, "wasi:io/streams@0.2.0", "[method]input-stream.blocking-read", ReallocImport, 3); if (r != 0) { return r; }
+    r = wit_ck(tb, "wasi:filesystem/preopens@0.2.0", "get-directories", ReallocImport, 4); if (r != 0) { return r; }
+    r = wit_ck(tb, "wasi:filesystem/types@0.2.0", "[method]descriptor.open-at", MemoryImport, 5); if (r != 0) { return r; }
+    r = wit_ck(tb, "wasi:filesystem/types@0.2.0", "[method]descriptor.read-via-stream", MemoryImport, 6); if (r != 0) { return r; }
+    r = wit_ck(tb, "wasi:io/poll@0.2.0", "[method]pollable.block", DirectImport, 7); if (r != 0) { return r; }
+    r = wit_ck(tb, "wasi:sockets/tcp@0.2.0", "[method]tcp-socket.accept", MemoryImport, 8); if (r != 0) { return r; }
     if let Some(_) = wit_iface_instance_offset(tb, "missing") { return 9; }
     // A primitive value import has no type-table slot.
     let value_world: i32[] = [1, 65, 1, 1, 65, 1, 3, 0, 1, 120, 2, 127];

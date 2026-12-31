@@ -1,5 +1,6 @@
 import "../ssauniqueunit" as unit;
 import "../ssaprepare";
+import "../platforms";
 import "std/string";
 
 function check(text: string, row: ssaprepare.Emitted, expected: bool): () {
@@ -26,7 +27,7 @@ pub function run(out: ssaprepare.Output, aligned: bool): () {
   check(out.text + row.assembly, row, false);
   check(out.text + ".Lunreachable:\ncall opaque\n", row, false);
   check(out.text + ".section .data\n.byte 0\n", row, false);
-  check(out.text + ".Lfern_relanchor:\n", row, row.context.architecture == "x86-64");
+  check(out.text + ".Lfern_relanchor:\n", row, row.context.architecture == platforms.X86Isa);
   check(out.text + ".Lssa_" + row.body.formed.f.name + "_" + row.body.formed.f.entry.to_string() + ":\n", row, false);
   let parts = out.text.split("    ret\n");
   if parts.len() < 2 {
@@ -34,7 +35,7 @@ pub function run(out: ssaprepare.Output, aligned: bool): () {
   }
   let changed = parts[0];
   for i in 1..parts.len() {
-    changed = changed + "    " + (if row.context.architecture == "arm64" { "mov x0, #0" } else { "movq $0, %rax" }) + "\n    ret\n" + parts[i];
+    changed = changed + "    " + (if row.context.architecture == platforms.Arm64Isa { "mov x0, #0" } else { "movq $0, %rax" }) + "\n    ret\n" + parts[i];
   }
   check(changed, row, false);
 }

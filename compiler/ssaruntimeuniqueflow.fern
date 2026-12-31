@@ -1,97 +1,116 @@
 import "./util";
+import "core/cmp";
 import "std/string";
 
-pub struct Op { kind: i32, target: i32 }
-
-pub struct Decoded { kind: i32, target: string }
-
-function instructions(arm: bool): string[] {
-  if arm {
-    return ["ldr x2, [sp]", "mov x0, #0", "mov x0, #1", "and x2, x2, #0xfffffffffffffffd", "ldur w3, [x2, #-8]", "mov x9, #0x10000", "", "cmp x2, x9", "", "cmp w3, #1", "ret"];
-  }
-  ["movq 8(%rsp), %rcx", "movq $0, %rax", "movq $1, %rax", "andq $-3, %rcx", "movl -8(%rcx), %edx", "", "testb $1, %cl", "cmpq $0x10000, %rcx", "testl %edx, %edx", "cmpl $1, %edx", "ret"]
+// One step of the runtime uniqueness routine.
+@derive(cmp.Eq)
+pub enum RoutineStep {
+  UnreadRoutine,
+  LoadPointer,
+  ResultZero,
+  ResultOne,
+  // Clears the view bit of the pointer.
+  ClearTag,
+  LoadCount,
+  LoadFloor,
+  TestTag,
+  CompareFloor,
+  TestSign,
+  CompareOne,
+  RoutineReturn,
+  RoutineLabel,
+  // These branches read the flags.
+  FlagTagged,
+  FlagLow,
+  FlagNegative,
+  FlagShared,
+  FlagUntagged,
+  FlagUnique,
+  // These branches read a bit of a register.
+  BitTagged,
+  BitNegative,
+  BitUntagged,
+  RoutineJump,
 }
 
-function branches(arm: bool): string[] {
+// What the last instruction to write the flags tested.
+@derive(cmp.Eq)
+enum Tested { NothingTested, TagTested, FloorTested, SignTested, OneTested }
+
+pub struct Op { kind: RoutineStep, target: i32 }
+
+pub struct Decoded { kind: RoutineStep, target: string }
+
+function instructions(arm: bool): (string, RoutineStep)[] {
   if arm {
-    return ["", "blo ", "", "bne ", "tbnz x2, #0, ", "tbnz w3, #31, ", "b ", "", "beq ", "tbz x2, #0, "];
+    return [("ldr x2, [sp]", LoadPointer), ("mov x0, #0", ResultZero), ("mov x0, #1", ResultOne), ("and x2, x2, #0xfffffffffffffffd", ClearTag), ("ldur w3, [x2, #-8]", LoadCount), ("mov x9, #0x10000", LoadFloor), ("cmp x2, x9", CompareFloor), ("cmp w3, #1", CompareOne), ("ret", RoutineReturn)];
   }
-  ["jnz ", "jb ", "js ", "jne ", "", "", "jmp ", "jz ", "je ", ""]
+  [("movq 8(%rsp), %rcx", LoadPointer), ("movq $0, %rax", ResultZero), ("movq $1, %rax", ResultOne), ("andq $-3, %rcx", ClearTag), ("movl -8(%rcx), %edx", LoadCount), ("testb $1, %cl", TestTag), ("cmpq $0x10000, %rcx", CompareFloor), ("testl %edx, %edx", TestSign), ("cmpl $1, %edx", CompareOne), ("ret", RoutineReturn)]
+}
+
+function branches(arm: bool): (string, RoutineStep)[] {
+  if arm {
+    return [("blo ", FlagLow), ("bne ", FlagShared), ("tbnz x2, #0, ", BitTagged), ("tbnz w3, #31, ", BitNegative), ("b ", RoutineJump), ("beq ", FlagUnique), ("tbz x2, #0, ", BitUntagged)];
+  }
+  [("jnz ", FlagTagged), ("jb ", FlagLow), ("js ", FlagNegative), ("jne ", FlagShared), ("jmp ", RoutineJump), ("jz ", FlagUntagged), ("je ", FlagUnique)]
 }
 
 pub function decode(line: string, arm: bool): Decoded {
-  let i = 1;
-  for instruction in instructions(arm) {
-    if instruction != "" && instruction == line {
-      return Decoded { kind: i, target: "" };
+  for (instruction, kind) in instructions(arm) {
+    if instruction == line {
+      return Decoded { kind: kind, target: "" };
     }
-    i += 1;
   }
-  i = 20;
-  for prefix in branches(arm) {
-    if prefix != "" && line.starts_with(prefix) {
-      return Decoded { kind: i, target: slice_unchecked(line, prefix.len(), line.len()).to_owned() };
+  for (prefix, kind) in branches(arm) {
+    if line.starts_with(prefix) {
+      return Decoded { kind: kind, target: slice_unchecked(line, prefix.len(), line.len()).to_owned() };
     }
-    i += 1;
   }
-  Decoded { kind: 0, target: "" }
+  Decoded { kind: UnreadRoutine, target: "" }
 }
 
-struct State { pointer: i32, result: i32, count: bool, floor: bool, flags: i32, ok: bool }
-
-function step(s: State, kind: i32, tagged: bool, low: bool, arm: bool): State {
-  if kind == 1 {
-    return State { ...s, pointer: 1 };
+pub function is_branch(kind: RoutineStep): bool {
+  if let FlagTagged | FlagLow | FlagNegative | FlagShared | FlagUntagged | FlagUnique | BitTagged | BitNegative | BitUntagged | RoutineJump = kind {
+    return true;
   }
-  if kind == 2 || kind == 3 {
-    return State { ...s, result: kind - 2 };
-  }
-  if kind == 4 {
-    return State { ...s, pointer: 2, flags: if arm { s.flags } else { 0 }, ok: s.pointer > 0 };
-  }
-  if kind == 5 {
-    return State { ...s, count: true, ok: s.pointer == 2 && !tagged && !low };
-  }
-  flags(s, kind, arm)
+  false
 }
 
-function flags(s: State, kind: i32, arm: bool): State {
-  if kind == 6 {
-    return State { ...s, floor: true };
+struct State { pointer: i32, result: i32, count: bool, floor: bool, flags: Tested, ok: bool }
+
+function step(s: State, kind: RoutineStep, tagged: bool, low: bool, arm: bool): State {
+  match kind {
+    LoadPointer => State { ...s, pointer: 1 },
+    ResultZero => State { ...s, result: 0 },
+    ResultOne => State { ...s, result: 1 },
+    ClearTag => State { ...s, pointer: 2, flags: if arm { s.flags } else { NothingTested }, ok: s.pointer > 0 },
+    LoadCount => State { ...s, count: true, ok: s.pointer == 2 && !tagged && !low },
+    LoadFloor => State { ...s, floor: true },
+    TestTag => State { ...s, flags: TagTested, ok: s.pointer > 0 },
+    CompareFloor => State { ...s, flags: FloorTested, ok: s.pointer > 0 && (!arm || s.floor) },
+    TestSign => State { ...s, flags: SignTested, ok: s.count },
+    CompareOne => State { ...s, flags: OneTested, ok: s.count },
+    RoutineLabel => State { ...s, ok: true },
+    UnreadRoutine | RoutineReturn | FlagTagged | FlagLow | FlagNegative | FlagShared | FlagUntagged | FlagUnique | BitTagged | BitNegative | BitUntagged | RoutineJump => State { ...s, ok: false },
   }
-  if kind == 7 || kind == 8 {
-    return State { ...s, flags: kind - 6, ok: s.pointer > 0 && (kind != 8 || !arm || s.floor) };
-  }
-  if kind == 9 || kind == 10 {
-    return State { ...s, flags: kind - 6, ok: s.count };
-  }
-  State { ...s, ok: kind == 30 }
 }
 
-function branch(s: State, kind: i32, tagged: bool, low: bool, rc: i32): i32 {
-  let expected = branch_flags(kind);
-  if expected > 0 && s.flags != expected {
-    return -1;
-  }
-  if (kind == 24 || kind == 29) && s.pointer < 1 {
-    return -1;
-  }
-  if kind == 25 && !s.count {
-    return -1;
-  }
-  let outcomes = [tagged, low, rc < 0, rc != 1, tagged, rc < 0, true, !tagged, rc == 1, !tagged];
-  let take = outcomes[kind - 20];
-  if take { 1 } else { 0 }
-}
-
-function branch_flags(kind: i32): i32 {
-  if kind == 27 {
-    return 1;
-  }
-  if kind == 28 {
-    return 4;
-  }
-  if kind < 24 { kind - 19 } else { 0 }
+// None when the state does not hold the fact that the branch reads.
+function branch(s: State, kind: RoutineStep, tagged: bool, low: bool, rc: i32): Option[bool] {
+  let (known, taken) = match kind {
+    FlagTagged => (s.flags == TagTested, tagged),
+    FlagLow => (s.flags == FloorTested, low),
+    FlagNegative => (s.flags == SignTested, rc < 0),
+    FlagShared => (s.flags == OneTested, rc != 1),
+    FlagUntagged => (s.flags == TagTested, !tagged),
+    FlagUnique => (s.flags == OneTested, rc == 1),
+    BitTagged => (s.pointer > 0, tagged),
+    BitNegative => (s.count, rc < 0),
+    BitUntagged => (s.pointer > 0, !tagged),
+    RoutineJump => (true, true),
+    UnreadRoutine | LoadPointer | ResultZero | ResultOne | ClearTag | LoadCount | LoadFloor | TestTag | CompareFloor | TestSign | CompareOne | RoutineReturn | RoutineLabel => (false, true),
+  };
+  if known { Some(taken) } else { None }
 }
 
 function result(s: State, tagged: bool, low: bool, rc: i32): bool {
@@ -108,7 +127,7 @@ function path_marks(size: i32): bool[] {
 }
 
 pub function path(ops: Op[], tagged: bool, low: bool, rc: i32, arm: bool): bool {
-  let s = State { pointer: 0, result: -1, count: false, floor: false, flags: 0, ok: true };
+  let s = State { pointer: 0, result: -1, count: false, floor: false, flags: NothingTested, ok: true };
   let pc = 0;
   let seen = path_marks(ops.len());
   while pc >= 0 && pc < ops.len() {
@@ -117,15 +136,14 @@ pub function path(ops: Op[], tagged: bool, low: bool, rc: i32, arm: bool): bool 
     }
     seen = seen.with(pc, true);
     let op = ops[pc];
-    if op.kind == 11 {
+    if op.kind == RoutineReturn {
       return result(s, tagged, low, rc);
     }
-    if op.kind >= 20 && op.kind < 30 {
-      let next = branch(s, op.kind, tagged, low, rc);
-      if next < 0 {
+    if is_branch(op.kind) {
+      let Some(taken) = branch(s, op.kind, tagged, low, rc) else {
         return false;
-      }
-      pc = if next == 1 { op.target } else { pc + 1 };
+      };
+      pc = if taken { op.target } else { pc + 1 };
     } else {
       s = step(s, op.kind, tagged, low, arm);
       if !s.ok {

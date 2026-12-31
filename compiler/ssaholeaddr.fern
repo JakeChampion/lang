@@ -35,12 +35,12 @@ function find_loop(f: ssa.SFunc): Loop {
   let at = ssa.block_positions(f);
   for head in 0..f.blocks.len() {
     let b = f.blocks[head];
-    if b.insts.len() >= 2 && b.insts[1].kind_tag == ssa.PHI && distinct(b.preds) {
+    if b.insts.len() >= 2 && b.insts[1].kind_tag == ssa.PhiIns && distinct(b.preds) {
       if defs.len() == 0 {
         defs = ssa.inst_defs(f);
       }
       for ins in b.insts {
-        if ins.kind_tag == ssa.PHI && all_consts(defs, ins.args) {
+        if ins.kind_tag == ssa.PhiIns && all_consts(defs, ins.args) {
           let site = index_loop(f, at, defs, head, ins.result);
           if site.head >= 0 {
             return site;
@@ -65,7 +65,7 @@ function distinct(xs: i32[]): bool {
 
 function all_consts(defs: ssa.SInst[], args: i32[]): bool {
   for a in args {
-    if defs[a].kind_tag != ssa.CONST_INT {
+    if defs[a].kind_tag != ssa.ConstIntIns {
       return false;
     }
   }
@@ -115,7 +115,7 @@ function with_test(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], site: Loop, bi: i
 
 // Whether ins compares the index i with a constant and b branches on it.
 function index_test(defs: ssa.SInst[], b: ssa.SBlock, ins: ssa.SInst, i: i32): bool {
-  if ins.kind_tag != ssa.BINARY || ins.ir_kind != ir.K_EQ || ins.args[0] != i || defs[ins.args[1]].kind_tag != ssa.CONST_INT {
+  if ins.kind_tag != ssa.BinaryIns || ins.ir_kind != ir.EqKind || ins.args[0] != i || defs[ins.args[1]].kind_tag != ssa.ConstIntIns {
     return false;
   }
   b.term.kind_tag == ssa.BrIfTerm && b.term.cond == ins.result && b.term.t != b.term.f
@@ -141,7 +141,7 @@ function fill_arms(f: ssa.SFunc, at: i32[], from: i32, t: i32, e: i32): bool {
 }
 
 function fill_join(f: ssa.SFunc, j: i32): bool {
-  j >= 0 && f.blocks[j].preds.len() == 2 && (f.blocks[j].insts.len() == 0 || f.blocks[j].insts[0].kind_tag != ssa.PHI)
+  j >= 0 && f.blocks[j].preds.len() == 2 && (f.blocks[j].insts.len() == 0 || f.blocks[j].insts[0].kind_tag != ssa.PhiIns)
 }
 
 function fill_arm(b: ssa.SBlock, from: i32): bool {
@@ -149,7 +149,7 @@ function fill_arm(b: ssa.SBlock, from: i32): bool {
     return false;
   }
   let st = b.insts[0];
-  st.kind_tag == ssa.ST_AT && st.args.len() == 2 && st.str == "" && st.args[0] != st.args[1]
+  st.kind_tag == ssa.StAtIns && st.args.len() == 2 && st.str == "" && st.args[0] != st.args[1]
 }
 
 // Whether the box of the loop is a phi of the head block with each use a
@@ -157,7 +157,7 @@ function fill_arm(b: ssa.SBlock, from: i32): bool {
 // box or a constant index.
 function box_phi(f: ssa.SFunc, defs: ssa.SInst[], head: i32, site: Loop): bool {
   let phi = defs[site.h];
-  if phi.kind_tag != ssa.PHI || util.index_of_i32(results(f.blocks[head]), site.h) < 0 || phi.args.len() != defs[site.i].args.len() {
+  if phi.kind_tag != ssa.PhiIns || util.index_of_i32(results(f.blocks[head]), site.h) < 0 || phi.args.len() != defs[site.i].args.len() {
     return false;
   }
   let fills = 0;
@@ -182,7 +182,7 @@ function box_use(defs: ssa.SInst[], ins: ssa.SInst, h: i32): i32 {
   if ins.result == h || util.index_of_i32(ins.args, h) < 0 || null_test(defs, ins, h) {
     return 0;
   }
-  if ins.kind_tag == ssa.ST_AT && ins.args[0] == h && ins.args[1] != h {
+  if ins.kind_tag == ssa.StAtIns && ins.args[0] == h && ins.args[1] != h {
     return 1;
   }
   -1
@@ -197,11 +197,11 @@ function results(b: ssa.SBlock): i32[] {
 }
 
 function null_test(defs: ssa.SInst[], ins: ssa.SInst, h: i32): bool {
-  if ins.kind_tag != ssa.BINARY || ins.ir_kind != ir.K_EQ && ins.ir_kind != ir.K_NE || ins.args.len() != 2 || ins.args[0] != h {
+  if ins.kind_tag != ssa.BinaryIns || ins.ir_kind != ir.EqKind && ins.ir_kind != ir.NeKind || ins.args.len() != 2 || ins.args[0] != h {
     return false;
   }
   let z = defs[ins.args[1]];
-  z.kind_tag == ssa.CONST_INT && z.imm == 0
+  z.kind_tag == ssa.ConstIntIns && z.imm == 0
 }
 
 // The function with the address phi. Each edge into the head block computes
@@ -263,7 +263,7 @@ function filled(f: ssa.SFunc, at: i32[], b: ssa.SBlock, addr: i32): ssa.SBlock {
 // value that with_edge adds to the predecessor.
 function edge_address(defs: ssa.SInst[], site: Loop, addr: i32, s: i32): i32 {
   let box = defs[site.h].args[s];
-  if defs[box].kind_tag == ssa.CONST_INT && defs[box].imm == 0 {
+  if defs[box].kind_tag == ssa.ConstIntIns && defs[box].imm == 0 {
     return box;
   }
   addr + 2 + 2 * s
@@ -274,7 +274,7 @@ function with_phi(b: ssa.SBlock, defs: ssa.SInst[], site: Loop, addr: i32): ssa.
   for s in 0..b.preds.len() {
     args = args.append(edge_address(defs, site, addr, s));
   }
-  let insts: ssa.SInst[] = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: addr, args: args, imm: 0, str: "", counted: false }];
+  let insts: ssa.SInst[] = [ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: addr, args: args, imm: 0, str: "", counted: false }];
   for ins in b.insts {
     insts = insts.append(ins);
   }
@@ -293,7 +293,7 @@ function with_edge(b: ssa.SBlock, defs: ssa.SInst[], head: ssa.SBlock, site: Loo
     offset = site.when_eq;
   }
   let at = addr + 1 + 2 * s;
-  let insts = b.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: at, args: [], imm: offset, str: "", counted: false });
-  insts = insts.append(ssa.binary_inst(at + 1, [defs[site.h].args[s], at], 64, ir.K_ADD));
+  let insts = b.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: at, args: [], imm: offset, str: "", counted: false });
+  insts = insts.append(ssa.binary_inst(at + 1, [defs[site.h].args[s], at], 64, ir.AddKind));
   ssa.SBlock { ...b, insts: insts }
 }

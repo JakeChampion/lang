@@ -242,9 +242,9 @@ function main(): i32 {
     if (arm64_rel_fits(0 - 1, 19)) { return 15; }
 
     // The kind -> width mapping the patch sites use.
-    if (arm64_branch_field_bits(0) != 26) { return 16; }
-    if (arm64_branch_field_bits(1) != 19) { return 17; }
-    if (arm64_branch_field_bits(2) != 14) { return 18; }
+    if (arm64_branch_field_bits(JumpBranch) != 26) { return 16; }
+    if (arm64_branch_field_bits(CompareBranch) != 19) { return 17; }
+    if (arm64_branch_field_bits(TestBitBranch) != 14) { return 18; }
 
     // ---- integration, BACKWARD (displacement known at once) ----
     // Place the label, put 8200 instructions between it and the tbz, and the

@@ -196,22 +196,22 @@ function opaque_types(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], 
 
 function arrives(ins: ssa.SInst, result: typeinfo.Type, ix: util.NameIndex, usable: bool[], u: Universe): bool {
   let k = ins.kind_tag;
-  if k == ssasem.call() || k == ssasem.closure_new() || k == ssa.FUNCADDR {
+  if k == ssa.CallSem || k == ssa.ClosureNewSem || k == ssa.FuncaddrIns {
     return call_arrives(ins, ix, usable);
   }
   if is_option_enum(result, u) && !moves_option(k) {
     return true;
   }
-  if k < 0 {
+  if ssa.is_semantic(k) {
     return semantic_arrives(k, result, u);
   }
-  !(k >= ssa.CONST_INT && k <= ssa.UNARY || k == ssa.LINE || k == ssa.SELECT)
+  !(ssa.is_plain(k) || k == ssa.LineIns || k == ssa.SelectIns)
 }
 
 // An Option or a Result that a built-in makes, such as the Some of a map
 // lookup, has no variant_new.
-function moves_option(k: i32): bool {
-  k == ssasem.variant_new() || k == ssasem.call_value() || k == ssasem.record_get() || k == ssasem.tuple_get() || k == ssasem.array_get() || k == ssasem.variant_get() || k == ssasem.cell_get() || k == ssa.PARAM || k == ssa.COPY || k == ssa.PHI || k == ssa.SELECT
+function moves_option(k: ssa.InstKind): bool {
+  k == ssa.VariantNewSem || k == ssa.CallValueSem || k == ssa.RecordGetSem || k == ssa.TupleGetSem || k == ssa.ArrayGetSem || k == ssa.VariantGetSem || k == ssa.CellGetSem || k == ssa.ParamIns || k == ssa.CopyIns || k == ssa.PhiIns || k == ssa.SelectIns
 }
 
 function call_arrives(ins: ssa.SInst, ix: util.NameIndex, usable: bool[]): bool {
@@ -222,14 +222,14 @@ function call_arrives(ins: ssa.SInst, ix: util.NameIndex, usable: bool[]): bool 
   g < 0 || !usable[g]
 }
 
-function semantic_arrives(k: i32, result: typeinfo.Type, u: Universe): bool {
-  if k == ssasem.zero() {
+function semantic_arrives(k: ssa.InstKind, result: typeinfo.Type, u: Universe): bool {
+  if k == ssa.ZeroSem {
     return !typeinfo.has_fields(result) && !is_variant_enum(result, u);
   }
   // A cast to an enum takes the index of a variant from a word, so it can
   // give each variant. A retag gives a value of a type that holds str parts,
   // and the variants in it were made as parts of the type that holds strings.
-  k == ssasem.dyn_as() || k == ssasem.str_as() || k == ssasem.variant_up() && !is_member_enum(result, u) || k == ssasem.cast() && (is_variant_enum(result, u) || is_member_enum(result, u))
+  k == ssa.DynAsSem || k == ssa.StrAsSem || k == ssa.VariantUpSem && !is_member_enum(result, u) || k == ssa.CastSem && (is_variant_enum(result, u) || is_member_enum(result, u))
 }
 
 function is_option_enum(t: typeinfo.Type, u: Universe): bool {
@@ -327,7 +327,7 @@ function zeroed(funcs: ssasem.Func[], usable: bool[]): typeinfo.Type[] {
       let f = funcs[i];
       for b in f.graph.blocks {
         for ins in b.insts {
-          if ins.kind_tag == ssasem.zero() && ins.result >= 0 && ins.result < f.values.len() {
+          if ins.kind_tag == ssa.ZeroSem && ins.result >= 0 && ins.result < f.values.len() {
             out = out.append(f.values[ins.result]);
           }
         }
@@ -358,7 +358,7 @@ function callers_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[]): i
     if usable[i] {
       for pos in 0..funcs[i].graph.blocks.len() {
         for ins in funcs[i].graph.blocks[pos].insts {
-          if ins.kind_tag == ssasem.call() {
+          if ins.kind_tag == ssa.CallSem {
             let g = ix.find(ins.str);
             if g >= 0 {
               out = noted(out, g, i, pos);
@@ -378,7 +378,7 @@ function readers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] 
       let f = funcs[i];
       for pos in 0..f.graph.blocks.len() {
         for ins in f.graph.blocks[pos].insts {
-          if ins.kind_tag == ssasem.record_get() && ins.args.len() == 1 {
+          if ins.kind_tag == ssa.RecordGetSem && ins.args.len() == 1 {
             let k = u.fields.find(field_key(f.values[ins.args[0]], ins.imm));
             if k >= 0 {
               out = noted(out, k, i, pos);
@@ -398,7 +398,7 @@ function testers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] 
       let f = funcs[i];
       for pos in 0..f.graph.blocks.len() {
         for ins in f.graph.blocks[pos].insts {
-          if ins.kind_tag == ssasem.variant_is() && ins.args.len() == 1 {
+          if ins.kind_tag == ssa.VariantIsSem && ins.args.len() == 1 {
             let v = u.variants.find(variant_key(f.values[ins.args[0]], ins.str));
             if v >= 0 {
               out = noted(out, v, i, pos);
@@ -418,7 +418,7 @@ function counters_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][]
       let f = funcs[i];
       for pos in 0..f.graph.blocks.len() {
         for ins in f.graph.blocks[pos].insts {
-          if ins.kind_tag == ssasem.length() {
+          if ins.kind_tag == ssa.LengthSem {
             let r = element_record(u, f.values[ins.args[0]]);
             if r >= 0 {
               out = noted(out, r, i, pos);
@@ -503,7 +503,7 @@ function readers(g: ssa.SFunc): Users {
     let b = g.blocks[pos];
     for ins in b.insts {
       for v in ins.args {
-        if v >= 0 && v < g.nvals && last[v] != pos && (home[v] != pos || ins.kind_tag == ssa.PHI) {
+        if v >= 0 && v < g.nvals && last[v] != pos && (home[v] != pos || ins.kind_tag == ssa.PhiIns) {
           last = last.with(v, pos);
           vs = vs.append(v);
           bs = bs.append(pos);
@@ -534,7 +534,7 @@ function records_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] 
       records = util.minus_ones(f.graph.nvals);
       for b in f.graph.blocks {
         for ins in b.insts {
-          if ins.kind_tag == ssasem.call() {
+          if ins.kind_tag == ssa.CallSem {
             for a in ins.args {
               records = records.with(a, own_record(u, f.values[a]));
             }
@@ -608,7 +608,7 @@ function with_target(own targets: i32[], ix: util.NameIndex, name: string): i32[
 // For a call, the function that it can enter, or -1 when its value is unknown.
 function key_of(ix: util.NameIndex, usable: bool[], u: Universe, f: ssasem.Func, ins: ssa.SInst): i32 {
   let k = ins.kind_tag;
-  if k == ssasem.call() {
+  if k == ssa.CallSem {
     if ssasem.is_dyn_call(ins.str) || ins.imm != 0 {
       return -1;
     }
@@ -618,22 +618,22 @@ function key_of(ix: util.NameIndex, usable: bool[], u: Universe, f: ssasem.Func,
     }
     return g;
   }
-  if k == ssasem.record_get() {
+  if k == ssa.RecordGetSem {
     return u.fields.find(field_key(f.values[ins.args[0]], ins.imm));
   }
-  if k == ssasem.variant_is() {
+  if k == ssa.VariantIsSem {
     return u.variants.find(variant_key(f.values[ins.args[0]], ins.str));
   }
-  if k == ssasem.variant_new() || k == ssasem.variant_up() {
+  if k == ssa.VariantNewSem || k == ssa.VariantUpSem {
     return u.variants.find(variant_key(f.values[ins.result], ins.str));
   }
-  if k == ssasem.record_new() {
+  if k == ssa.RecordNewSem {
     return u.rec_ix.find(ssasem.type_key(f.values[ins.result]));
   }
-  if k == ssasem.length() {
+  if k == ssa.LengthSem {
     return element_record(u, f.values[ins.args[0]]);
   }
-  if k == ssasem.closure_new() {
+  if k == ssa.ClosureNewSem {
     let at = f.calls.find(ins.str);
     if at >= 0 && f.calls.list[at].params.len() > 0 {
       return u.rec_ix.find(ssasem.type_key(f.calls.list[at].params[0]));
@@ -930,7 +930,7 @@ function walked_block(ctx: Ctx, w: World, f: ssasem.Func, at: i32[], wk: Walk, p
   for n in from..b.insts.len() {
     let ins = b.insts[n];
     wk = valued(ctx, w, f, wk, pos, ins);
-    if ins.kind_tag == ssasem.call() {
+    if ins.kind_tag == ssa.CallSem {
       let (next, off) = call_cut(w, wk, pos, ins);
       wk = next;
       if off >= 0 {
@@ -1012,7 +1012,7 @@ function entered(g: ssa.SFunc, at: i32[], wk: Walk, from: i32, to: i32): Walk {
 }
 
 function eval(ctx: Ctx, w: World, f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.SInst): i64 {
-  if ins.kind_tag < 0 {
+  if ssa.is_semantic(ins.kind_tag) {
     return semantic_value(ctx, w, wk, ins);
   }
   scalar_value(f, wk, pos, ins)
@@ -1020,22 +1020,22 @@ function eval(ctx: Ctx, w: World, f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.S
 
 function scalar_value(f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.SInst): i64 {
   let k = ins.kind_tag;
-  if k == ssa.CONST_INT || k == ssa.CONST_BOOL {
+  if k == ssa.ConstIntIns || k == ssa.ConstBoolIns {
     return konst(ins.imm);
   }
-  if k == ssa.COPY {
+  if k == ssa.CopyIns {
     return wk.vals[ins.args[0]];
   }
-  if k == ssa.PHI {
+  if k == ssa.PhiIns {
     return phi_value(wk, pos, ins);
   }
-  if k == ssa.SELECT {
+  if k == ssa.SelectIns {
     return select_value(wk, ins);
   }
-  if k == ssa.BINARY {
+  if k == ssa.BinaryIns {
     return binary(f, wk, ins);
   }
-  if k == ssa.UNARY {
+  if k == ssa.UnaryIns {
     return unary(f, wk, ins);
   }
   any()
@@ -1084,21 +1084,21 @@ function select_value(wk: Walk, ins: ssa.SInst): i64 {
 
 function semantic_value(ctx: Ctx, w: World, wk: Walk, ins: ssa.SInst): i64 {
   let k = ins.kind_tag;
-  if k == ssasem.record_get() {
+  if k == ssa.RecordGetSem {
     let fk = wk.keys[ins.result];
     if fk < 0 {
       return any();
     }
     return w.fields[fk];
   }
-  if k == ssasem.variant_is() {
+  if k == ssa.VariantIsSem {
     let vk = wk.keys[ins.result];
     return if vk < 0 { any() } else { test_value(w, vk, ctx.u.variant_first[vk]) };
   }
-  if k == ssasem.call() {
+  if k == ssa.CallSem {
     return call_value(wk, w, ins);
   }
-  if k == ssasem.length() {
+  if k == ssa.LengthSem {
     let r = wk.keys[ins.result];
     if r >= 0 && !w.inhabited[r] {
       return konst(0);
@@ -1286,16 +1286,16 @@ function absorb_inst(ctx: Ctx, w: World, i: i32, wk: Walk, pos: i32, ins: ssa.SI
       w = reached(w, nm.targets[at + k]);
     }
   }
-  if ins.kind_tag == ssasem.record_get() {
+  if ins.kind_tag == ssa.RecordGetSem {
     return read_field(w, i, wk, pos, ins);
   }
-  if ins.kind_tag == ssasem.record_new() {
+  if ins.kind_tag == ssa.RecordNewSem {
     return built_record(ctx, w, wk.keys[ins.result], wk, ins.args, 0);
   }
-  if ins.kind_tag == ssasem.closure_new() {
+  if ins.kind_tag == ssa.ClosureNewSem {
     return built_record(ctx, w, wk.keys[ins.result], wk, ins.args, 1);
   }
-  if ins.kind_tag == ssasem.variant_new() || ins.kind_tag == ssasem.variant_up() {
+  if ins.kind_tag == ssa.VariantNewSem || ins.kind_tag == ssa.VariantUpSem {
     let vk = wk.keys[ins.result];
     if vk >= 0 && !w.built[vk] {
       return built_variant(ctx, w, vk);
