@@ -256,6 +256,14 @@ function join_payload_types(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
       }
     }
   }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      if aa.view == ba.view && !empty_array_element(aa.elem) && !empty_array_element(ba.elem) {
+        let elem = join_payload_types(aa.elem, ba.elem);
+        return if is_unknown(elem) { elem } else { typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: elem }) };
+      }
+    }
+  }
   return join_result_types(a, b);
 }
 
@@ -8105,10 +8113,10 @@ function bind_whole_arg(r: typeref.TypeRef, at: typeinfo.Type, tier: i32, tparam
     if k >= w.names.len() {
       tiers = tiers.append(tier);
     } else if w.tiers[k] > tier {
-      let (filled, fits) = fill_open_enum(ts[k], w.types[k]);
+      let filled = join_payload_types(ts[k], w.types[k]);
       if !is_type_variable(ts[k]) && literal_takes(w.types[k], ts[k]) {
         tiers = tiers.with(k, tier);
-      } else if !is_type_variable(ts[k]) && holds_unbound_argument(ts[k]) && fits && literal_takes(w.types[k], filled) {
+      } else if !is_type_variable(ts[k]) && !is_unknown(filled) && typeinfo.spelling(filled) != typeinfo.spelling(ts[k]) && literal_takes(w.types[k], filled) {
         // The literal gives each part that the typed argument leaves open.
         ts = ts.with(k, filled);
         tiers = tiers.with(k, tier);
@@ -12215,6 +12223,11 @@ function gc_bind_param(r: typeref.TypeRef, at: typeinfo.Type, tparams: string[],
         if !is_unknown(joined) {
           ts = ts.with(index, joined);
         }
+      }
+    } else if (typeinfo.is_tuple(at) || typeinfo.is_array(at)) && (holds_joinable_part(ts[index]) || holds_joinable_part(at)) {
+      let joined = join_payload_types(ts[index], at);
+      if !is_unknown(joined) {
+        ts = ts.with(index, joined);
       }
     }
   }
@@ -25263,7 +25276,7 @@ function mentions_foreign_type_variable(t: typeinfo.Type, s: Scope): bool {
 // arguments of c do. A receiver with no type of its own has the method of the
 // struct that `dest` is. A struct literal in receiver position must have the
 // receiver type that its method declares.
-function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+pub function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   let none = t_unknown("no destination");
   if let ast.ExprStructLit(sl) = mfa.obj {
     let Some(lsig) = s.scoped_method(mfa.field, sl.type_name) else {
@@ -25285,6 +25298,9 @@ function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: type
     owner = found.name;
   } else {
     owner = open_call_nominal(mfa.obj, s);
+    if owner.len() == 0 && constructs_variant(mfa.obj, s) {
+      owner = typeinfo.union_name(receiver);
+    }
     if owner.len() == 0 {
       if let typeinfo.TypeStruct(wanted) = dest {
         owner = wanted.name;
@@ -25303,7 +25319,10 @@ function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: type
   if names.len() == vars.len() && closed_bindings(names, types, s).len() == vars.len() {
     return type_from_ref_subst(rref, names, types, s.type_names());
   }
-  let (arg_names, arg_types) = receiver_vars_from_args(c, msig, vars, s);
+  let none_bound: string[] = [];
+  let no_types: typeinfo.Type[] = [];
+  let (own_names, own_types) = if typeinfo.union_name(receiver).len() > 0 { gc_bind_param(rref, receiver, vars, s.type_names(), none_bound, no_types) } else { (none_bound, no_types) };
+  let (arg_names, arg_types) = receiver_vars_from_args(c, msig, vars, own_names, own_types, s);
   if arg_names.len() == vars.len() {
     return type_from_ref_subst(rref, arg_names, arg_types, s.type_names());
   }
@@ -25314,10 +25333,8 @@ function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: type
 }
 
 // The types that the arguments of the method call c give to the type
-// variables vars of the receiver of msig.
-function receiver_vars_from_args(c: ast.ExprCall, msig: MethodSig, vars: string[], s: Scope): (string[], typeinfo.Type[]) {
-  let names: string[] = [];
-  let types: typeinfo.Type[] = [];
+// variables vars of the receiver of msig, after the bindings names and types.
+function receiver_vars_from_args(c: ast.ExprCall, msig: MethodSig, vars: string[], names: string[], types: typeinfo.Type[], s: Scope): (string[], typeinfo.Type[]) {
   if c.args.len() != msig.param_type_names.len() {
     return (names, types);
   }
@@ -25326,7 +25343,7 @@ function receiver_vars_from_args(c: ast.ExprCall, msig: MethodSig, vars: string[
     if !type_ref_names_any(pref, vars) {
       continue;
     }
-    let actual = settled_literal(check_expr(c.args[k], s));
+    let actual = settled_literal_parts(check_expr(c.args[k], s));
     if is_unknown(actual) || type_contains_unknown(actual) {
       continue;
     }
@@ -51371,6 +51388,10 @@ function any_generic_call_value(es: ast.Expr[], s: Scope): bool {
 }
 
 // variant_ctor_call is true when c makes a value of a variant.
+pub function constructs_variant(e: ast.Expr, s: Scope): bool {
+  return if let ast.ExprCall(c) = e { variant_ctor_call(c, s) } else { false };
+}
+
 function variant_ctor_call(c: ast.ExprCall, s: Scope): bool {
   if let ast.ExprIdent(id) = c.callee {
     return !ctor_name_taken(c, s) && (id.name == "Some" || id.name == "Ok" || id.name == "Err" || scope_variant_owner(id.name, s).len() > 0);
@@ -54553,7 +54574,7 @@ function open_chain_type(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope): (t
   };
   let vars = ref_type_vars(typeref.parse_type_ref(msig.receiver_type), typeref.type_str_vars(msig.receiver_type, []), s, []);
   let ret = typeref.parse_type_ref(msig.ret_type_name);
-  if vars.len() == 0 || receiver_vars_from_args(c, msig, vars, s).0.len() > 0 {
+  if vars.len() == 0 || receiver_vars_from_args(c, msig, vars, [], [], s).0.len() > 0 {
     return (none, false);
   }
   let open: typeinfo.Type[] = [];
@@ -55130,6 +55151,56 @@ function ctor_literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.T
   return typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: args });
 }
 
+// holes_fit is true when the marked type a and the type b have one shape
+// outside their holes.
+function holes_fit(a: typeinfo.Type, b: typeinfo.Type): bool {
+  if lit_id(a) >= 0 {
+    return is_integer(b) || is_float(b) || undecided_part(b);
+  }
+  if undecided_part(a) || undecided_part(b) {
+    return true;
+  }
+  if let typeinfo.TypeTuple(ta) = a {
+    let typeinfo.TypeTuple(tb) = b else {
+      return false;
+    };
+    return holes_fit_all(ta.elements, tb.elements);
+  }
+  if let typeinfo.TypeArray(aa) = a {
+    let typeinfo.TypeArray(ab) = b else {
+      return false;
+    };
+    return holes_fit(aa.elem, ab.elem);
+  }
+  if same_nominal(a, b) {
+    return bare_type(a) || bare_type(b) || holes_fit_all(nominal_args(a), nominal_args(b));
+  }
+  return typeinfo.spelling(a) == typeinfo.spelling(b);
+}
+
+function holes_fit_all(a: typeinfo.Type[], b: typeinfo.Type[]): bool {
+  if a.len() != b.len() {
+    return false;
+  }
+  for i in 0..a.len() {
+    if !holes_fit(a[i], b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// holds_joinable_part is true when a part of t is open: an enum with an open
+// argument, or the element of a literal `[]`.
+function holds_joinable_part(t: typeinfo.Type): bool {
+  return bare_type(t) || is_unknown(t) && lit_id(t) < 0 || typeinfo.any_child(t, holds_joinable_part);
+}
+
+// bare_type is true for the type of a variant such as `None` alone.
+function bare_type(t: typeinfo.Type): bool {
+  return if let typeinfo.TypeUnion(u) = t { bare_union(u) } else { false };
+}
+
 // joined_holes is the holes of two values of a join: a part is a hole only
 // when it is a hole in both.
 function joined_holes(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
@@ -55141,6 +55212,10 @@ function joined_holes(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   }
   if let typeinfo.TypeUnion(ua) = a {
     if let typeinfo.TypeUnion(ub) = b {
+      // `None` alone has the type of its enum with no arguments.
+      if ua.name == ub.name && ua.args.len() == 0 {
+        return b;
+      }
       if ua.name == ub.name && ua.args.len() == ub.args.len() {
         let args: typeinfo.Type[] = [];
         for i in 0..ua.args.len() {
@@ -55778,6 +55853,7 @@ function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st:
       out = next;
       if found {
         out = lit_type_link(whole, at, out);
+        whole = joined_holes(whole, at);
       } else {
         whole = at;
         found = true;
@@ -55790,6 +55866,7 @@ function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st:
       out = next;
       if found {
         out = lit_type_link(whole, at, out);
+        whole = joined_holes(whole, at);
       } else {
         whole = at;
         found = true;
@@ -55952,7 +56029,8 @@ function lit_whole_part(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typei
 // lit_call_whole gives the marked type of the composite literals that bind
 // the result type parameter of c as a whole, such as `id((2, 3))`, or as
 // the elements of an array, such as `first([(2, 3)])`. A variant argument
-// that holds no number literal, such as `Err("x")`, gives its known parts.
+// or a tuple that holds no number literal, such as `Err("x")`, gives its known
+// parts.
 function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let none = t_unknown("not a whole literal call");
   let tp = sig.ret_type_name;
@@ -55970,7 +56048,7 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
           continue;
         }
         let pt = check_expr(c.args[p], s);
-        if !elements && lit_ctor_literal(c.args[p], s) && !holds_poly_literal(pt) {
+        if !elements && (lit_ctor_literal(c.args[p], s) || literal_only(c.args[p])) && !holds_poly_literal(pt) {
           plain = plain.append(pt);
           continue;
         }
@@ -55982,6 +56060,7 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
       out = next;
       if found {
         out = lit_type_link(whole, at, out);
+        whole = joined_holes(whole, at);
       } else {
         whole = at;
         found = true;
@@ -55994,6 +56073,7 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
       out = next;
       if found {
         out = lit_type_link(whole, at, out);
+        whole = joined_holes(whole, at);
       } else {
         whole = at;
         found = true;
@@ -56004,6 +56084,9 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
     return (none, st, false);
   }
   for pt in plain {
+    if !holes_fit(whole, pt) {
+      return (none, st, false);
+    }
     whole = joined_holes(whole, pt);
   }
   return (whole, out, true);

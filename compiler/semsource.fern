@@ -3263,6 +3263,12 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
     }
   } else if checker.is_array_step(c) && !semtypes.concrete(checked(fa.obj, s), false) {
     want = expected;
+  } else if checker.constructs_variant(fa.obj, s.scope) {
+    // A constructor takes the type of an open payload from the call.
+    let given = settled_in(checker.receiver_dest(c, fa, checker.expr_type(fa.obj, s.scope), expected, s.scope), s);
+    if semtypes.concrete(given, false) {
+      want = given;
+    }
   }
   let produced = expr(fa.obj, s, want);
   s = produced.s;

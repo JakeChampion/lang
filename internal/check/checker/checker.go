@@ -8683,8 +8683,8 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 			if _, ok := existing.(ast.FloatType); ok && isPolymorphicNumeric(actual) {
 				return true
 			}
-			// Literal parts join with the parts that the other arguments bound.
-			if holdsPolymorphicNumeric(existing) || holdsPolymorphicNumeric(actual) {
+			// Literal and open parts join with the parts that the other arguments bound.
+			if holdsPolymorphicNumeric(existing) || holdsPolymorphicNumeric(actual) || c.joinsAtOpenPart(existing) || c.joinsAtOpenPart(actual) {
 				if j := unifyIfArms(existing, actual); j != nil && (ast.Equal(j, existing) || !c.seededParams[p.Name]) {
 					sub[p.Name] = j
 					return true
@@ -16144,7 +16144,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		for i := range n.Args {
 			if i < len(ft.Params) {
 				hp := c.argHint(ft.Params[i], genericFn, sub)
-				if !containsParamType(hp) && !holdsUnboundEnumArg(hp) {
+				if !containsParamType(hp) && !c.holdsOpenEnum(hp) {
 					c.setElemHintFor(n.Args[i], hp)
 				} else {
 					c.elemHint = nil
@@ -16179,7 +16179,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.expectedType = pt
 					} else if _, isArray := pt.(ast.ArrayType); isArray {
 						// An array argument gives the parts that an earlier argument leaves open.
-						if (litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s)) && !holdsUnboundEnumArg(pt) {
+						if (litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s)) && !c.holdsOpenEnum(pt) {
 							c.expectedType = pt
 						}
 						// A typed parameter settles the open locals in the array
@@ -18312,6 +18312,13 @@ func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.T
 
 func (c *checker) holdsOpenPart(t ast.Type) bool {
 	return c.holdsOpenEnum(t) || holdsOpenArrayPart(t)
+}
+
+// joinsAtOpenPart reports whether t takes a part from the type of another
+// argument. A struct of an open call takes its type arguments from its use.
+func (c *checker) joinsAtOpenPart(t ast.Type) bool {
+	_, isStruct := t.(ast.StructType)
+	return !isStruct && c.holdsOpenPart(t)
 }
 
 func openEnumArg(t ast.Type) bool {
