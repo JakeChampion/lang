@@ -230,6 +230,11 @@ function rows_planned(mod: ast.Module, built: semsource.Built, lend: bool): Plan
     }
     bases = plans;
     planned_for = lenders;
+    let still = without_refused(open, bases);
+    if still != open {
+      open = still;
+      continue;
+    }
     let fresh = ssaunits.fresh_rows(keys, funcs, plans, loans);
     for k in 0..funcs.len() {
       plans = plans.with(k, ssaunits.with_fresh(plans[k], funcs[k], fresh, loans));
@@ -245,22 +250,27 @@ function rows_planned(mod: ast.Module, built: semsource.Built, lend: bool): Plan
         held = true;
       }
     }
-    let refused = false;
-    for k in 0..plans.len() {
-      if !plans[k].ok && plans[k].why == ssaunits.lent_refusal() {
-        open = open.with(k, false);
-        refused = true;
-      }
-    }
-    if !refused {
+    still = without_refused(open, plans);
+    if still == open {
       if held {
         grows = ssaunits.grow_table(parts, funcs, plans);
       }
       out = Planned { r: Rows { ...r, grows: grows, writes: writes, fresh: fresh, loans: loans, lenders: lenders, pure: pure_rows(keys, funcs), susp: suspend.classify(keys, funcs), plans: plans }, views: views };
       settled = true;
     }
+    open = still;
   }
   out
+}
+
+// `open` without each lender whose plan holds a unit in its result.
+function without_refused(open: bool[], plans: ssaunits.Plan[]): bool[] {
+  for k in 0..plans.len() {
+    if !plans[k].ok && plans[k].why == ssaunits.lent_refusal() {
+      open = open.with(k, false);
+    }
+  }
+  open
 }
 
 function lent_names(lenders: ssasem.Lenders): string[] {
