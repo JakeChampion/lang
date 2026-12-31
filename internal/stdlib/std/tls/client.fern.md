@@ -491,7 +491,7 @@ function __ticket_seconds(lifetime: i64): i64 {
 }
 
 function __max_early(t: message.NewSessionTicket): u32 {
-  match message.find(t.extensions, message.EXT_EARLY_DATA) {
+  match message.find(t.extensions, message.ExtEarlyData) {
     Some(d) => {
       return message.early_data_max(d).unwrap_or(0 as u32);
     },

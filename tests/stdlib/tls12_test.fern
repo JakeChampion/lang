@@ -213,7 +213,7 @@ function test_downgraded(): test.TestOutcome {
 function test_key_exchange(): test.TestOutcome {
   // curve_type 3, x25519, a 32-byte point, rsa_pss_rsae_sha256 and a 3-byte signature.
   let body = bytes("03001d20").concat(filled(32, 9)).concat(bytes("08040003aabbcc"));
-  match tls12.key_exchange(tls12.handshake_message(12, body)) {
+  match tls12.key_exchange(tls12.handshake_message(message.KindServerKeyExchange, body)) {
     Ok(kx) => {
       if kx.group != 0x001d || kx.scheme != sigscheme.RsaPssSha256 || hex.encode(kx.public) != hex.encode(filled(32, 9)) {
         return test.fail("group, scheme or point");
@@ -227,14 +227,14 @@ function test_key_exchange(): test.TestOutcome {
     }
   }
   let short = bytes("03001d20").concat(filled(32, 9)).concat(bytes("08040004aabbcc"));
-  if let Ok(_) = tls12.key_exchange(tls12.handshake_message(12, short)) {
+  if let Ok(_) = tls12.key_exchange(tls12.handshake_message(message.KindServerKeyExchange, short)) {
     return test.fail("took a signature shorter than its length");
   }
   test.pass()
 }
 
 function test_certificate_chain(): test.TestOutcome {
-  match tls12.certificate_chain(tls12.handshake_message(11, bytes("00000a000002aabb000002ccdd"))) {
+  match tls12.certificate_chain(tls12.handshake_message(message.KindCertificate, bytes("00000a000002aabb000002ccdd"))) {
     Ok(chain) => {
       if chain.len() != 2 || hex.encode(chain[1]) != "ccdd" {
         return test.fail("chain");
@@ -244,7 +244,7 @@ function test_certificate_chain(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  if let Ok(_) = tls12.certificate_chain(tls12.handshake_message(11, bytes("000000"))) {
+  if let Ok(_) = tls12.certificate_chain(tls12.handshake_message(message.KindCertificate, bytes("000000"))) {
     return test.fail("took an empty certificate_list");
   }
   test.pass()
@@ -270,7 +270,7 @@ function test_client_certificate_messages(): test.TestOutcome {
 }
 
 function test_request_schemes(): test.TestOutcome {
-  match tls12.request_schemes(tls12.handshake_message(13, bytes("024001" + "0004" + "04030804" + "0000"))) {
+  match tls12.request_schemes(tls12.handshake_message(message.KindCertificateRequest, bytes("024001" + "0004" + "04030804" + "0000"))) {
     Ok(schemes) => {
       if schemes.len() != 2 || schemes[0] != sigscheme.EcdsaSha256 || schemes[1] != sigscheme.RsaPssSha256 {
         return test.fail("schemes");
@@ -280,13 +280,13 @@ function test_request_schemes(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  if let Ok(_) = tls12.request_schemes(tls12.handshake_message(13, bytes("0140" + "0003" + "040308" + "0000"))) {
+  if let Ok(_) = tls12.request_schemes(tls12.handshake_message(message.KindCertificateRequest, bytes("0140" + "0003" + "040308" + "0000"))) {
     return test.fail("took an odd supported_signature_algorithms");
   }
-  if let Ok(_) = tls12.request_schemes(tls12.handshake_message(13, bytes("0140" + "0002" + "0403" + "0004"))) {
+  if let Ok(_) = tls12.request_schemes(tls12.handshake_message(message.KindCertificateRequest, bytes("0140" + "0002" + "0403" + "0004"))) {
     return test.fail("took short certificate_authorities");
   }
-  if let Ok(_) = tls12.request_schemes(tls12.handshake_message(13, bytes("00" + "0002" + "0403" + "0000"))) {
+  if let Ok(_) = tls12.request_schemes(tls12.handshake_message(message.KindCertificateRequest, bytes("00" + "0002" + "0403" + "0000"))) {
     return test.fail("took no certificate_types");
   }
   test.pass()
@@ -345,7 +345,7 @@ function test_suite_signatures(): test.TestOutcome {
 }
 
 function test_server_hello12(): test.TestOutcome {
-  let ems = [message.Extension { kind: 23, data: [] }];
+  let ems = [message.Extension { kind: message.ExtExtendedMasterSecret, data: [] }];
   if alert_after(started(true).client, server_hello(server_random(), 0xc02f, ems)) != None {
     return test.fail("a TLS 1.2 ServerHello");
   }
@@ -361,7 +361,7 @@ function test_server_hello12(): test.TestOutcome {
   if alert_after(started(true).client, server_hello(server_random(), 0x009c, ems)) != Some(alert.IllegalParameter) {
     return test.fail("a suite the client did not offer");
   }
-  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [message.Extension { kind: 35, data: [] }])) != Some(alert.UnsupportedExtension) {
+  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [message.Extension { kind: message.ExtUnlisted(35), data: [] }])) != Some(alert.UnsupportedExtension) {
     return test.fail("an extension the client did not offer");
   }
   test.assert_eq(alert_after(started(false).client, server_hello(server_random(), 0xc02f, ems)).unwrap_or(alert.CloseNotify).code(), 70)
@@ -387,18 +387,18 @@ function handshake_record(m: u8[]): u8[] {
 
 // RFC 6066 section 8: a CertificateStatus follows the Certificate when the ServerHello announces it.
 function test_certificate_status(): test.TestOutcome {
-  let ems = message.Extension { kind: 23, data: [] };
-  let status = message.Extension { kind: message.EXT_STATUS_REQUEST, data: [] };
+  let ems = message.Extension { kind: message.ExtExtendedMasterSecret, data: [] };
+  let status = message.Extension { kind: message.ExtStatusRequest, data: [] };
   if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [ems, status])) != Some(alert.UnsupportedExtension) {
     return test.fail("a status_request that the client did not offer");
   }
-  let flight = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, message.certificate_status(bytes("3003")))));
+  let flight = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.KindCertificateStatus, message.certificate_status(bytes("3003")))));
   match asking().read(flight) {
     Ok(step) => {
       if hex.encode(step.client.stapled) != "3003" {
         return test.fail("stapled " + hex.encode(step.client.stapled));
       }
-      let again = handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, message.certificate_status(bytes("3003"))));
+      let again = handshake_record(tls12.handshake_message(message.KindCertificateStatus, message.certificate_status(bytes("3003"))));
       if alert_after(step.client, again) != Some(alert.UnexpectedMessage) {
         return test.fail("a second CertificateStatus");
       }
@@ -407,11 +407,11 @@ function test_certificate_status(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  let unannounced = server_hello(server_random(), 0xc02f, [ems]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, message.certificate_status(bytes("3003")))));
+  let unannounced = server_hello(server_random(), 0xc02f, [ems]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.KindCertificateStatus, message.certificate_status(bytes("3003")))));
   if alert_after(asking(), unannounced) != Some(alert.UnexpectedMessage) {
     return test.fail("a CertificateStatus that the ServerHello did not announce");
   }
-  let empty = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, bytes("01000000"))));
+  let empty = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.KindCertificateStatus, bytes("01000000"))));
   test.assert_eq(alert_after(asking(), empty).unwrap_or(alert.CloseNotify).code(), 50)
 }
 

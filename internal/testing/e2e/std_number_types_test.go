@@ -27,6 +27,7 @@ func TestStdWrongNumberIsRefused(t *testing.T) {
 		{"a frame type as a QUIC error", "quic/frames", "function f(): frames.CloseCode { return frames.TransportClose(frames.CRYPTO); }", "variant TransportClose payload 0 type i64, expected frames.TransportError"},
 		{"a DNS class as a record type", "dns", "function f(): dns.Message { return dns.query(1, \"example.org\", dns.CLASS_IN); }", "expected dns.RecordType, got i32"},
 		{"a cipher suite as a signature scheme", "tls/message", "function f(h: message.ServerHello): message.Extension { return message.ext_signature_algorithms([h.cipher_suite]); }", "sigscheme.SignatureScheme"},
+		{"a handshake message as an extension", "tls/message", "function f(m: message.ClientHello): Option[u8[]] { return message.find(m.extensions, message.KindFinished); }", "expected message.ExtensionKind, got message.HandshakeKind"},
 		{"a ticket as a number", "worker", "function f(own p: worker.Pool): i32 {\n  let (rest, ticket, _) = worker.wait_pool(p);\n  worker.close(rest);\n  let n: i32 = ticket;\n  return n;\n}", "expected i32, got worker.Ticket"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")
