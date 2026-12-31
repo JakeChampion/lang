@@ -92,9 +92,9 @@ function (p: Painter) color(c: css.Color): i32 {
 }
 
 // The style of the run `run` of the flow `f`, or of the block `block` for
-// the marker of a list item. -1 is no style.
+// the marker of a list item, or of a ruby. -1 is no style.
 function style_of(f: flow.Flow, run: i32, block: i32): i32 {
-  let k = if run >= 0 && run < f.runs.len() { f.runs[run].style } else { f.blocks[block].style };
+  let k = if run < -1 { f.rubies[-2 - run].style } else if run >= 0 && run < f.runs.len() { f.runs[run].style } else { f.blocks[block].style };
   return if k >= 0 && k < f.styles.len() { k } else { -1 };
 }
 
@@ -144,16 +144,36 @@ function (own p: Painter) picture(fr: draw.Frame, c: book.Chapter, k: i32, x: i3
   return Painter { ...p, pictures: p.pictures.insert(key, img), held: p.held + size };
 }
 
+// `bm` after a turn by 90 degrees clockwise about its pen.
+function turned(bm: truetype.Bitmap): truetype.Bitmap {
+  let out = __alloc_u8(bm.width * bm.height);
+  for y in 0..bm.width {
+    for x in 0..bm.height {
+      out = out.with(y * bm.height + x, bm.coverage[(bm.height - 1 - x) * bm.width + y]);
+    }
+  }
+  return truetype.Bitmap { width: bm.height, height: bm.width, left: -bm.top - bm.height, top: bm.left, coverage: out };
+}
+
 // The bitmap of the glyph `g` of the face `face` of `c`. Its pen is
-// `sub` quarters of a pixel to the right of a pixel edge.
-function (own p: Painter) bitmap(c: book.Chapter, face: i32, g: i32, sub: i32): (Painter, truetype.Bitmap) {
-  let key = face as i64 << 32 | g as i64 << 2 | sub as i64;
+// `sub` quarters of a pixel after a pixel edge: to the right of it, or
+// below it for a glyph on its side.
+function (own p: Painter) bitmap(c: book.Chapter, face: i32, g: i32, side: bool, sub: i32): (Painter, truetype.Bitmap) {
+  let key = face as i64 << 33 | g as i64 << 3 | (if side { 4 } else { 0 }) | sub as i64;
   if let Some(bm) = p.glyphs.get(key) {
     return (p, bm);
   }
   let f = c.shaped.faces[face];
-  let bm = f.shaper.font.render(g, p.pixels(f.size), sub as f64 / 4.0);
+  let flat = f.shaper.font.render(g, p.pixels(f.size), sub as f64 / 4.0);
+  let bm = if side { turned(flat) } else { flat };
   return (Painter { ...p, glyphs: p.glyphs.insert(key, bm) }, bm);
+}
+
+// The rectangle `b` of the lines of `c` in pixels from the top left corner
+// of the column: the left edge, the top, the width and the height.
+function (p: Painter) placed(c: book.Chapter, b: page.Box): (f64, f64, f64, f64) {
+  let at = c.shaped.on_page(b);
+  return (p.pixels(at.x), p.pixels(at.y), p.pixels(at.width), p.pixels(at.height));
 }
 
 // Draws the glyphs and the pictures of the row `row` of `c`. (x0, y0) is
@@ -163,24 +183,50 @@ function (own p: Painter) ink(fr: draw.Frame, c: book.Chapter, row: i32, block: 
   let ink = c.shaped.ink(c.pages, row);
   for j in 0..ink.glyphs.len() {
     let g = ink.glyphs[j];
-    let x = x0 as f64 + p.pixels(ink.xs[j]);
-    let y = rounded(y0 as f64 + p.pixels(ink.ys[j]));
+    let (dx, dy, _, _) = p.placed(c, page.Box { x: ink.xs[j], y: ink.ys[j], width: 0, height: 0 });
+    let (x, y) = (x0 as f64 + dx, y0 as f64 + dy);
     let face = ink.faces[j];
     if g < 0 {
       let k = -1 - g;
       if k < c.shaped.widths.len() {
-        let h = rounded(p.pixels(c.shaped.heights[k]));
-        let w = rounded(p.pixels(c.shaped.widths[k]));
-        p = p.picture(fr, c, k, rounded(x), y - h, w, h);
+        // The place of a picture is its lower left corner in the line.
+        let (_, _, w, h) = p.placed(c, page.Box { x: 0, y: 0, width: c.shaped.widths[k], height: c.shaped.heights[k] });
+        let top = if f.vertical { rounded(y) } else { rounded(y) - rounded(h) };
+        p = p.picture(fr, c, k, rounded(x), top, rounded(w), rounded(h));
       }
     } else if face >= 0 && face < c.shaped.faces.len() {
-      let quarters = (x * 4.0).floor() as i32;
-      let (next, bm) = p.bitmap(c, face, g, quarters & 3);
+      let side = ink.sides[j];
+      let quarters = ((if side { y } else { x }) * 4.0).floor() as i32;
+      let (next, bm) = p.bitmap(c, face, g, side, quarters & 3);
       p = next;
-      fr.mask((quarters >> 2) + bm.left, y + bm.top, bm.width, bm.height, bm.coverage, p.color_of(f, style_of(f, ink.runs[j], block)));
+      let left = if side { rounded(x) } else { quarters >> 2 };
+      let top = if side { quarters >> 2 } else { rounded(y) };
+      fr.mask(left + bm.left, top + bm.top, bm.width, bm.height, bm.coverage, p.color_of(f, style_of(f, ink.runs[j], block)));
     }
   }
   return p;
+}
+
+// Draws the lines at the right of the text of the row `row` of `c`, which
+// is vertical, and through that text. The center of the row is at the
+// column `center` of the frame.
+function (p: Painter) bars(fr: draw.Frame, c: book.Chapter, row: i32, center: i32, y0: i32): () {
+  let f = c.shaped.source;
+  for s in c.shaped.spans(c.pages, row) {
+    let k = style_of(f, s.run, 0);
+    if k >= 0 && (f.styles[k].underline || f.styles[k].strike) {
+      let size = p.pixels(c.shaped.sizes[k]);
+      let thick = rounded(size / 14.0).max(1);
+      let y = rounded(y0 as f64 + p.pixels(s.from));
+      let h = rounded(y0 as f64 + p.pixels(s.to)) - y;
+      if f.styles[k].underline {
+        fr.fill(center + rounded(size * 0.55), y, thick, h, p.color(f.styles[k].color));
+      }
+      if f.styles[k].strike {
+        fr.fill(center - thick / 2, y, thick, h, p.color(f.styles[k].color));
+      }
+    }
+  }
 }
 
 // Draws the lines below and through the text of the row `row` of `c`,
@@ -212,18 +258,24 @@ function (own p: Painter) row(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32
     return p;
   }
   let b = f.blocks[r.block];
-  let x = rounded(x0 as f64 + p.pixels(r.x));
-  let y = rounded(y0 as f64 + p.pixels(r.y));
-  let w = rounded(p.pixels(r.width));
-  let h = rounded(p.pixels(r.height));
+  let (dx, dy, dw, dh) = p.placed(c, page.Box { x: r.x, y: r.y, width: r.width, height: r.height });
+  let x = rounded(x0 as f64 + dx);
+  let y = rounded(y0 as f64 + dy);
+  let w = rounded(dw);
+  let h = rounded(dh);
   return match b.kind {
     flow.Picture => p.picture(fr, c, b.picture, x, y, w, h),
     flow.Rule => {
-      fr.fill(x, y, w, rounded(p.scale).max(1), p.theme.ink);
+      let thick = rounded(p.scale).max(1);
+      fr.fill(if f.vertical { x - thick } else { x }, y, w.max(thick), h.max(thick), p.theme.ink);
       p
     },
     flow.Text => {
-      p.lines(fr, c, row, x0, rounded(y0 as f64 + p.pixels(r.y + r.base)));
+      if f.vertical {
+        p.bars(fr, c, row, rounded(x0 as f64 + p.pixels(c.shaped.height - r.y - r.base)), y0);
+      } else {
+        p.lines(fr, c, row, x0, rounded(y0 as f64 + p.pixels(r.y + r.base)));
+      }
       p.ink(fr, c, row, r.block, x0, y0)
     },
   };

@@ -20,6 +20,7 @@
 a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
+a_block_gives_the_result_of_a_generic_call_of_literals 0
 a_block_reads_a_part_of_a_composite_literal 0
 a_block_that_holds_only_a_value_is_that_value 0
 a_block_value_reads_the_names_of_its_branch 0

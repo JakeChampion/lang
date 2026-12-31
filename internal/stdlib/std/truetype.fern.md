@@ -153,6 +153,9 @@ pub struct Font {
   ascender: i32,
   descender: i32,
   line_gap: i32,
+  // The top of the em box of an ideograph above the baseline. The box is
+  // one em high.
+  em_top: i32,
   pairs: i32[],
   kern: i32[],
   gsub: i32,
@@ -322,7 +325,15 @@ function parsed(data: u8[], index: i32, program: bool): Option[Font] {
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
   let (vmtx, vmetrics) = vertical_metrics(b, base);
-  return Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), vmtx: vmtx, vmetrics: vmetrics, vorg: table(b, base, "VORG"), vvar: table(b, base, "VVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
+  return Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), em_top: em_top(b, table(b, base, "OS/2"), hhea, upem), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), vmtx: vmtx, vmetrics: vmetrics, vorg: table(b, base, "VORG"), vvar: table(b, base, "VVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
+}
+
+// The top of the em box from the table `OS/2` at `os2`, or from the
+// table `hhea` for a font with no such table or with no heights in it.
+function em_top(b: [u8], os2: i32, hhea: i32, upem: i32): i32 {
+  let at = if os2 >= 0 && i16_at(b, os2 + 68) > i16_at(b, os2 + 70) { os2 + 68 } else { hhea + 4 };
+  let (up, down) = (i16_at(b, at), i16_at(b, at + 2));
+  return if up > down { (up as i64 * (upem as i64) / ((up - down) as i64)) as i32 } else { up };
 }
 
 // The offset of the `vmtx` table of the font at `base`, and the count of
@@ -5680,7 +5691,7 @@ pub function parse_cff(data: u8[]): Option[Font] {
   if glyphs <= 0 || cff.charstrings < 0 {
     return None;
   }
-  return Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
+  return Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
 }
 
 // Whether the font has a CID-keyed CFF table.
