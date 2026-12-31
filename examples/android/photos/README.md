@@ -21,6 +21,8 @@ permission, so they stay on the phone.
 - Edit turns a photo, cuts it with a frame, and changes its light, its
   contrast and its colour. Save puts a copy in `Pictures/Fern Photos`, and
   the photo stays as it is.
+- The Map tab shows where the photos are from. A list below the map has the
+  cities of the part that shows, with the photos of each one.
 - The Search tab finds photos by words, such as "a red house".
 - From Android 14, the person can give the app only some photos. The app
   then says so and shows a button that changes them.
@@ -76,6 +78,30 @@ changed. A video gets a row from the small picture that Android keeps.
 A search always gives the 60 best photos, also when no photo shows what the
 words say.
 
+## Map
+
+A JPEG photo of a phone can have its place in its EXIF data (`std/exif`).
+Android gives that place to an app only with the permission
+`ACCESS_MEDIA_LOCATION`, and the Map tab asks for it. The places stay on the
+phone.
+
+A worker reads the first 64 KB of 400 files at a time. It keeps the place of
+each photo in a file (`rows.fern`), so the next start reads only new photos.
+Then it puts each photo in the group of its nearest city. A photo with more
+than 1.5 degrees to each city is in the group "Far from a city".
+
+The app does not read the place of a HEIC, WebP, PNG or JPEG XL photo, nor
+of a video.
+
+The app has the map in it, because it has no internet permission. The file
+`assets/world.bin` has 244 KB: the land, the lakes, the borders and 7,342
+cities of [Natural Earth](https://www.naturalearthdata.com), which is in the
+public domain. `scripts/gen-photos-world.py` writes the file.
+
+A worker draws the part that shows, with `std/vector`. The map has the
+Mercator projection, and two fingers make it up to 60 times larger. At that
+size, the coasts have straight parts, and the map has no roads.
+
 ## Edits
 
 An edit is seven numbers and a count of turns, so a change of the mind loses
@@ -110,6 +136,12 @@ builds only the rows that show.
 - `picture.fern` decodes a file, with its top up.
 - `search.fern` has the files of the model, the rows, and the work of the
   search.
+- `rows.fern` keeps a short row of bytes for each photo, for the search and
+  for the map.
+- `places.fern` has the place of each photo, the groups, and the work of the
+  map.
+- `world.fern` reads the file of the map, draws a part of it, and finds the
+  nearest city.
 - `store.fern` keeps the small pictures as files.
 - `edit.fern` has the edit, its pixels, and the frame of the cut.
 - `../zoom.fern` has the view that two fingers change. The Files app uses it

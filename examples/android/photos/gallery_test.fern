@@ -34,8 +34,10 @@ import "./edit";
 import "./gallery";
 import "./icon";
 import "./picture";
+import "./places";
 import "./search";
 import "./store";
+import "./world";
 
 // 2026-12-31 as a day number, and its first millisecond.
 const TODAY: i32 = 20818;
@@ -83,7 +85,7 @@ function jpeg_of(img: draw.Image): u8[] {
 
 // The phone of the tests: its photos, its access, the number of its last
 // change, and what the program asked for.
-struct Phone { dir: string, items: Cell[photos.Item[]], access: Cell[photos.Access], changed: Cell[i64], given: Cell[i32], calls: Cell[string[]], file: Cell[u8[]] }
+struct Phone { dir: string, items: Cell[photos.Item[]], access: Cell[photos.Access], changed: Cell[i64], given: Cell[i32], calls: Cell[string[]], file: Cell[u8[]], places: Cell[bool] }
 
 function item(id: i64, path: string, mime: string, taken: i64, video: bool): photos.Item {
   photos.Item { id: id, kind: if video { photos.Video } else { photos.Photo }, path: path, mime: mime, taken: taken, width: 320, height: 240, size: 2400000i64, length: if video { 75000i64 } else { 0i64 } }
@@ -109,12 +111,19 @@ function phone(): Phone {
   out = out.append(item(50i64, shot, "image/png", start - DAY_MS + 30000000i64, false));
   out = out.append(item(51i64, dir + "/VID_1.mp4", "video/mp4", start + 39000000i64, true));
   out = out.append(item(52i64, dir + "/other/a.heic", "image/heic", start - DAY_MS + 20000000i64, false));
-  Phone { dir: dir, items: cell_new(out), access: cell_new(photos.All), changed: cell_new(1i64), given: cell_new(0), calls: cell_new([]), file: cell_new([]) }
+  Phone { dir: dir, items: cell_new(out), access: cell_new(photos.All), changed: cell_new(1i64), given: cell_new(0), calls: cell_new([]), file: cell_new([]), places: cell_new(false) }
 }
 
 function called(p: Phone, what: string, items: photos.Item[]): bool {
   p.calls.set(p.calls.get().append(what + " " + items.map((i: photos.Item): string => i.id.to_string()).join(",")));
   true
+}
+
+function world_file(): u8[] {
+  if let Ok(data) = filesystem.read_bytes("examples/android/photos/assets/world.bin") {
+    return data;
+  }
+  filesystem.read_bytes("assets/world.bin").unwrap_or([])
 }
 
 function device(p: Phone): gallery.Device {
@@ -153,6 +162,9 @@ function device(p: Phone): gallery.Device {
     browse: (address: string): bool => called(p, "browse " + address, []),
     pick: (): bool => called(p, "pick", []),
     open_file: (path: string): Option[i32] => filesystem.reader(path).ok().map((r: Reader): i32 => r.fd),
+    world: (): u8[] => world_file(),
+    places: (): bool => p.places.get(),
+    ask_places: () => { let ok = called(p, "ask places", []); },
     cache: p.dir + "/small",
     today: (): i32 => TODAY,
     zone: tz.utc_zone(),
@@ -189,7 +201,7 @@ function settled(own s: sim.Sim[gallery.Model, gallery.Msg]): sim.Sim[gallery.Mo
 }
 
 function started(p: Phone): sim.Sim[gallery.Model, gallery.Msg] {
-  settled(sim.start(gallery.start(tiny(p)), gallery.program(device(p)), test_fonts(), 1080, 2400, 2.75))
+  settled(sim.start(gallery.start(tiny(p), p.dir + "/places"), gallery.program(device(p)), test_fonts(), 1080, 2400, 2.75))
 }
 
 function saved(s: sim.Sim[gallery.Model, gallery.Msg], name: string): () {
@@ -581,7 +593,7 @@ function test_search_again(): test.TestOutcome {
   let same = files();
   p.items.set(p.items.get().map((i: photos.Item): photos.Item => if i.id == 100i64 { photos.Item { ...i, size: i.size + 1i64 } } else { i }));
   let changed = started(p);
-  test.assert_eq(f"{first} {shown} {same} {files()} {changed.shell.app.search.rows.sizes.len()}", "1 15 1 2 16")
+  test.assert_eq(f"{first} {shown} {same} {files()} {changed.shell.app.search.rows.len()}", "1 15 1 2 16")
 }
 
 // The decoders of the library read nothing of the file, and Android gives
@@ -591,13 +603,13 @@ function test_search_of_a_bad_photo(): test.TestOutcome {
   let bad = p.items.get()[0].path;
   let wrote = write_file_bytes(bad, [1u8, 2u8]);
   let none = gallery.Device { ...device(p), small: (_: photos.Item, _: i32): Option[draw.Image] => None };
-  let s = settled(sim.start(gallery.start(tiny(p)), gallery.program(none), test_fonts(), 1080, 2400, 2.75));
+  let s = settled(sim.start(gallery.start(tiny(p), p.dir + "/places"), gallery.program(none), test_fonts(), 1080, 2400, 2.75));
   for name in ["model.safetensors", "tokenizer.json"] {
     s = settled(sim.send(s, gallery.Chosen(tiny_dir() + "/" + name)));
   }
   s = settled(sim.type_in(sim.tap(settled(s), "Search"), "words", "a dog"));
   let m = s.shell.app;
-  test.assert_eq(f"{m.search.at} {m.shown.len()} {m.search.rows.sizes.len()} {sim.shows(s, "The best photo is first.")}", "15 12 15 true")
+  test.assert_eq(f"{m.search.at} {m.shown.len()} {m.search.rows.len()} {sim.shows(s, "The best photo is first.")}", "15 12 15 true")
 }
 
 function test_tinyclip(): test.TestOutcome {
@@ -621,6 +633,145 @@ function test_jpeg_xl(): test.TestOutcome {
 
 // With PHOTOS_ICON set to a path, the test writes the icon there as a PNG
 // file: icon.png is that file.
+function near(w: world.World, latitude: f64, longitude: f64): string {
+  world.nearest(w, latitude, longitude).map((c: i32): string => w.cities[c].name + ", " + w.lands[w.cities[c].land]).unwrap_or("none")
+}
+
+// The last place is east of the line where the day changes, and its city is
+// west of it.
+function test_nearest(): test.TestOutcome {
+  let w = world.read(world_file());
+  let got = [near(w, 48.85, 2.29), near(w, -33.86, 151.21), near(w, 0.0, -140.0), near(w, -16.5, -179.9)];
+  test.assert_eq(got.join("|"), "Paris, France|Sydney, Australia|none|Labasa, Fiji")
+}
+
+// The colours of three places on a map of the world: the middle of the
+// Atlantic, the middle of France, and the middle of the Caspian Sea.
+function test_world(): test.TestOutcome {
+  let w = world.read(world_file());
+  let look = world.Look { sea: draw.rgb(1, 2, 3), land: draw.rgb(4, 5, 6), border: draw.rgb(7, 8, 9) };
+  let img = world.drawn(w, world.Region { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, 800, look);
+  let at = ([(30.0, -40.0), (47.0, 2.5), (42.0, 50.5)] as (f64, f64)[]).map((p: (f64, f64)): string => {
+    let (x, y) = world.projected(p.0, p.1);
+    (img.pixel((x * 800.0) as i32, (y * 800.0) as i32) & 255).to_string()
+  });
+  let borders = 0;
+  for i in 0..800 * 800 {
+    if img.pixels[4 * i] == 7u8 {
+      borders += 1;
+    }
+  }
+  test.assert_eq(f"{img.width}x{img.height} {at.join(",")} {borders > 500}", "800x800 1,4,1 true")
+}
+
+// The last bytes of a number in EXIF data, the highest first.
+function bytes_of(n: i32, count: i32): u8[] {
+  let out: u8[] = [];
+  for k in 0..count {
+    out = out.append((n >> 8 * (count - 1 - k) & 255) as u8);
+  }
+  out
+}
+
+function exif_entry(tag: i32, kind: i32, count: i32, value: u8[]): u8[] {
+  bytes_of(tag, 2).concat(bytes_of(kind, 2)).concat(bytes_of(count, 4)).concat(value)
+}
+
+// An angle in degrees, minutes and seconds.
+function angle(degrees: f64): u8[] {
+  let parts = (degrees.abs() * 360000.0).round() as i32;
+  [parts / 360000, 1, parts / 6000 % 60, 1, parts % 6000, 100].flat_map((n: i32): u8[] => bytes_of(n, 4))
+}
+
+// `file` with an EXIF part that gives a place.
+function with_place(file: u8[], latitude: f64, longitude: f64): u8[] {
+  let north = if latitude < 0.0 { 83u8 } else { 78u8 };
+  let east = if longitude < 0.0 { 87u8 } else { 69u8 };
+  let first = bytes_of(1, 2).concat(exif_entry(0x8825, 4, 1, bytes_of(26, 4))).concat(bytes_of(0, 4));
+  let places = bytes_of(4, 2).concat(exif_entry(1, 2, 2, [north, 0u8, 0u8, 0u8])).concat(exif_entry(2, 5, 3, bytes_of(80, 4))).concat(exif_entry(3, 2, 2, [east, 0u8, 0u8, 0u8])).concat(exif_entry(4, 5, 3, bytes_of(104, 4))).concat(bytes_of(0, 4));
+  let data = "Exif".bytes().concat([0u8, 0u8, 77u8, 77u8, 0u8, 42u8, 0u8, 0u8, 0u8, 8u8]).concat(first).concat(places).concat(angle(latitude)).concat(angle(longitude));
+  file.take(2).concat([255u8, 225u8]).concat(bytes_of(data.len() + 2, 2)).concat(data).concat(file.drop(2))
+}
+
+// A phone with four photos in Paris, two in Sydney and one on the Pacific.
+function abroad(): Phone {
+  let p = phone();
+  let there: (f64, f64)[] = [(48.858, 2.294), (48.861, 2.336), (48.853, 2.349), (48.887, 2.343), (-33.857, 151.215), (-33.852, 151.211), (0.5, -140.25)];
+  for k in 0..there.len() {
+    let path = p.items.get()[k + 3].path;
+    let saved = write_file_bytes(path, with_place(filesystem.read_bytes(path).unwrap_or([]), there[k].0, there[k].1));
+  }
+  p
+}
+
+function groups_of(s: sim.Sim[gallery.Model, gallery.Msg]): string {
+  s.shell.app.map.shown().map((g: places.Group): string => f"{g.name} {g.ids.len()}").join("|")
+}
+
+// The numbers of the photos that the page shows.
+function shelf_ids(m: gallery.Model): string {
+  m.shown.map((i: i32): string => m.items[i].id.to_string()).join(",")
+}
+
+function test_map(): test.TestOutcome {
+  let p = abroad();
+  let s = settled(sim.tap(started(p), "Map"));
+  let asked = sim.shows(s, "Allow places");
+  s = settled(sim.tap(s, "Allow places"));
+  let calls = p.calls.get().contains("ask places ");
+  p.places.set(true);
+  s = resumed(s);
+  saved(s, "map");
+  let groups = groups_of(s);
+  let shows = sim.shows(s, "France, 4 photos") && sim.shows(s, "Australia, 2 photos") && sim.shows(s, "1 photo");
+  s = settled(sim.tap(s, "Paris, 4 photos"));
+  saved(s, "place");
+  let ids = shelf_ids(s.shell.app);
+  s = settled(sim.back(s));
+  test.assert_eq(f"{asked} {calls} {groups} {shows} {ids} {groups_of(s) == groups}", "true true Paris 4|Sydney 2|Far from a city 1 true 97,96,95,94 true")
+}
+
+// Two fingers on Europe leave only Paris on the map, and then a picture with
+// more detail comes.
+function test_map_zoom(): test.TestOutcome {
+  let p = abroad();
+  p.places.set(true);
+  let s = settled(sim.tap(started(p), "Map"));
+  let r = s.shell.app.map.region();
+  let Some((cx, cy)) = sim.place_of(s, "The map of the photos", 0) else {
+    return test.fail("no map");
+  };
+  let g = s.shell.app.map.groups[0];
+  let box = s.shell.app.map.box;
+  let x = cx + ((g.x - r.x) / r.w * (box.width as f64)) as i32 - box.width / 2;
+  let y = cy + ((g.y - r.y) / r.h * (box.height as f64)) as i32 - box.height / 2;
+  s = sim.finger_down(sim.finger_down(s, 0, x - 20, y), 1, x + 20, y);
+  for k in 1..11 {
+    s = sim.finger_to(sim.finger_to(s, 0, x - 20 - 30 * k, y), 1, x + 20 + 30 * k, y);
+  }
+  let moving = s.shell.app.map.near.is_none();
+  s = settled(sim.finger_up(sim.finger_up(s, 1), 0));
+  saved(s, "map-near");
+  let map = s.shell.app.map;
+  let near = map.near.map((d: places.Drawn): bool => d.region.w < 0.2 && d.region.holds(map.region())).unwrap_or(false);
+  test.assert_eq(f"{groups_of(s)} {map.view.zoom > 10.0} {moving} {near}", "Paris 4 true true true")
+}
+
+// The files of the photos are gone at the next start, so the places come
+// from the files of the app.
+function test_map_again(): test.TestOutcome {
+  let p = abroad();
+  p.places.set(true);
+  let first = groups_of(settled(sim.tap(started(p), "Map")));
+  for i in p.items.get() {
+    if !i.is_video() {
+      let gone = filesystem.remove(i.path);
+    }
+  }
+  let next = groups_of(settled(sim.tap(started(p), "Map")));
+  test.assert_eq(f"{first == next} {next}", "true Paris 4|Sydney 2|Far from a city 1")
+}
+
 function test_icon(): test.TestOutcome {
   let f = draw.offscreen(192, 192);
   defer draw.release(f);
@@ -663,6 +814,11 @@ function main(): i32 {
   r = r.it("the next start has the rows of the search", test_search_again);
   r = r.it("a photo that no decoder reads is in no result", test_search_of_a_bad_photo);
   r = r.it("the search has the numbers of the model", test_tinyclip);
+  r = r.it("the nearest city of a place", test_nearest);
+  r = r.it("the map has the land, the sea and the borders", test_world);
+  r = r.it("the map groups the photos of each city", test_map);
+  r = r.it("two fingers make the map larger", test_map_zoom);
+  r = r.it("the next start has the places", test_map_again);
   r = r.it("icon.png is the icon of icon.fern", test_icon);
   r.finish()
 }

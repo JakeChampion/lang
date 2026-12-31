@@ -102,6 +102,9 @@ function device(ctx: usize, reading: Cell[Option[photos.Reader]]): gallery.Devic
       folder.drop(ctx, address);
       file
     },
+    world: (): u8[] => android.asset(ctx, "world.bin").unwrap_or([]),
+    places: (): bool => photos.places(ctx),
+    ask_places: () => { photos.ask_places(ctx); },
     cache: android.cache_dir(ctx) + "/small",
     today: (): i32 => days.day_of(clock.unix_millis(), zone),
     zone: zone,
@@ -115,7 +118,7 @@ function app_main(ctx: usize): usize {
     closed(ctx, reading);
     m
   });
-  let last = app.run(ctx, gallery.start(search.tinyclip(android.no_backup_dir(ctx) + "/search")), p);
+  let last = app.run(ctx, gallery.start(search.tinyclip(android.no_backup_dir(ctx) + "/search"), android.no_backup_dir(ctx) + "/places"), p);
   log.info("photos: closed with " + last.items.len().to_string() + " items");
   0 as usize
 }

@@ -14,4 +14,5 @@ icon = "icon.png"
 min_sdk = 30
 # Android 12 and earlier use READ_EXTERNAL_STORAGE. The third permission is
 # for a person who gives the app only some photos, on Android 14 and later.
-permissions = ["READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED", "READ_EXTERNAL_STORAGE"]
+permissions = ["READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED", "READ_EXTERNAL_STORAGE", "ACCESS_MEDIA_LOCATION"]
+assets = ["assets/world.bin"]

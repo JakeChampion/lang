@@ -1,0 +1,189 @@
+// The map of the world: the land, the lakes, the borders and the cities of
+// assets/world.bin, which scripts/gen-photos-world.py writes from the data
+// of Natural Earth. The map has the Mercator projection. The whole world is
+// a square from (0, 0) in the north-west to (1, 1).
+import "std/android/draw";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/raster";
+import "std/utf8";
+import "std/vector";
+
+// `points` has the x and the y of each point, in turn.
+pub struct Line { points: f64[], left: f64, top: f64, right: f64, bottom: f64 }
+
+// `rank` is from 0 to 14, for the number of the people.
+pub struct City { name: string, land: i32, latitude: f64, longitude: f64, x: f64, y: f64, rank: i32 }
+
+// The largest city is the first one.
+pub struct World { land: Line[], lakes: Line[], borders: Line[], lands: string[], cities: City[] }
+
+// A part of the map.
+pub struct Region { x: f64, y: f64, w: f64, h: f64 }
+
+pub function (r: Region) has(x: f64, y: f64): bool {
+  x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+// True when all of `s` is in `r`.
+pub function (r: Region) holds(s: Region): bool {
+  let edge = 0.000001;
+  s.x >= r.x - edge && s.y >= r.y - edge && s.x + s.w <= r.x + r.w + edge && s.y + s.h <= r.y + r.h + edge
+}
+
+const PI: f64 = 3.141592653589793;
+
+// The place on the map of a latitude and a longitude in degrees.
+pub function projected(latitude: f64, longitude: f64): (f64, f64) {
+  let angle = latitude.max(-85.0).min(85.0) * PI / 180.0;
+  ((longitude + 180.0) / 360.0, 0.5 - (PI / 4.0 + angle / 2.0).tan().log() / (2.0 * PI))
+}
+
+struct Source { data: u8[], at: Cell[i32] }
+
+function (s: Source) number(): i32 {
+  let n = 0;
+  let shift = 0;
+  loop {
+    let b = s.data[s.at.get()] as i32;
+    s.at.set(s.at.get() + 1);
+    n |= (b & 127) << shift;
+    shift += 7;
+    if b < 128 {
+      return n;
+    }
+  }
+}
+
+function (s: Source) signed(): i32 {
+  let n = s.number();
+  if n % 2 == 0 { n / 2 } else { -(n / 2) - 1 }
+}
+
+function (s: Source) text(): string {
+  let n = s.number();
+  let from = s.at.get();
+  s.at.set(from + n);
+  utf8.from_bytes_lossy(s.data[from:from + n])
+}
+
+function (s: Source) line(): Line {
+  let points: f64[] = [];
+  let (east, north) = (0, 0);
+  let line = Line { points: [], left: 1.0, top: 1.0, right: 0.0, bottom: 0.0 };
+  for _ in 0..s.number() {
+    east += s.signed();
+    north += s.signed();
+    let (x, y) = projected(north as f64 / 100.0, east as f64 / 100.0);
+    points = points.append(x).append(y);
+    line = Line { ...line, left: line.left.min(x), top: line.top.min(y), right: line.right.max(x), bottom: line.bottom.max(y) };
+  }
+  Line { ...line, points: points }
+}
+
+function (s: Source) lines(): Line[] {
+  let out: Line[] = [];
+  for _ in 0..s.number() {
+    out = out.append(s.line());
+  }
+  out
+}
+
+function (s: Source) city(): City {
+  let longitude = s.signed() as f64 / 100.0;
+  let latitude = s.signed() as f64 / 100.0;
+  let rank = s.number();
+  let land = s.number();
+  let (x, y) = projected(latitude, longitude);
+  City { name: s.text(), land: land, latitude: latitude, longitude: longitude, x: x, y: y, rank: rank }
+}
+
+// The world of the file `data`.
+pub function read(data: u8[]): World {
+  let s = Source { data: data, at: cell_new(4) };
+  let land = s.lines();
+  let lakes = s.lines();
+  let borders = s.lines();
+  let lands: string[] = [];
+  for _ in 0..s.number() {
+    lands = lands.append(s.text());
+  }
+  let cities: City[] = [];
+  for _ in 0..s.number() {
+    cities = cities.append(s.city());
+  }
+  World { land: land, lakes: lakes, borders: borders, lands: lands, cities: cities }
+}
+
+// The most degrees of latitude between a photo and its city.
+const FAR: f64 = 1.5;
+
+// The index of the city nearest to a place, when one is near.
+pub function nearest(w: World, latitude: f64, longitude: f64): Option[i32] {
+  let narrow = (latitude * PI / 180.0).cos();
+  let least = FAR * FAR;
+  let best = -1;
+  for k in 0..w.cities.len() {
+    let c = w.cities[k];
+    let north = c.latitude - latitude;
+    let across = (c.longitude - longitude).abs();
+    let east = across.min(360.0 - across) * narrow;
+    let far = north * north + east * east;
+    if far < least {
+      least = far;
+      best = k;
+    }
+  }
+  if best < 0 { None } else { Some(best) }
+}
+
+// The colours of a map, as pixels of std/android/draw.
+pub struct Look { sea: i32, land: i32, border: i32 }
+
+function color(pixel: i32): raster.Color {
+  raster.Color { r: pixel & 255, g: pixel >> 8 & 255, b: pixel >> 16 & 255, none: false }
+}
+
+// The lines that show in `r`, for a map of `scale` pixels for each unit. An
+// outline that is smaller than one pixel does not show.
+function path_of(lines: Line[], r: Region, scale: f64, closed: bool): vector.Path {
+  let p = vector.path();
+  for l in lines {
+    let out = l.right < r.x || l.left > r.x + r.w || l.bottom < r.y || l.top > r.y + r.h;
+    let small = closed && (l.right - l.left).max(l.bottom - l.top) * scale < 1.0;
+    if out || small {
+      continue;
+    }
+    for k in 0..l.points.len() / 2 {
+      let x = (l.points[2 * k] - r.x) * scale;
+      let y = (l.points[2 * k + 1] - r.y) * scale;
+      p = if k == 0 { p.move_to(x, y) } else { p.line_to(x, y) };
+    }
+    if closed {
+      p = p.close();
+    }
+  }
+  p
+}
+
+// The part `r` of the map as an image of `width` pixels.
+pub function drawn(w: World, r: Region, width: i32, look: Look): draw.Image {
+  let scale = width as f64 / r.w;
+  let height = ((r.h * scale).round() as i32).max(1);
+  let all = vector.Region { left: 0, top: 0, width: width, height: height };
+  let sea = color(look.sea);
+  let px = __alloc_u8(width * height * 4);
+  for i in 0..width * height {
+    px = px.with(4 * i, sea.r as u8).with(4 * i + 1, sea.g as u8).with(4 * i + 2, sea.b as u8).with(4 * i + 3, 255u8);
+  }
+  let land = vector.fill(path_of(w.land, r, scale, true), vector.EvenOdd, all);
+  px = raster.painted(px, width, land, raster.no_clip(), color(look.land), 255);
+  let lakes = vector.fill(path_of(w.lakes, r, scale, true), vector.EvenOdd, all);
+  px = raster.painted(px, width, lakes, raster.no_clip(), sea, 255);
+  let pen = vector.Pen { ...vector.pen(1.5), join: vector.Bevel };
+  let borders = vector.stroke(path_of(w.borders, r, scale, false), pen, vector.identity(), all);
+  px = raster.painted(px, width, borders, raster.no_clip(), color(look.border), 255);
+  draw.Image { width: width, height: height, pixels: px }
+}

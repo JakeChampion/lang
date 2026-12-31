@@ -11,7 +11,6 @@ import "std/array";
 import "std/clock";
 import "std/crypto";
 import "std/f64";
-import "std/filesystem";
 import "std/hex";
 import "std/i32";
 import "std/i64";
@@ -19,6 +18,7 @@ import "std/option";
 import "std/process";
 import "std/result";
 import "std/string";
+import "./rows";
 
 // The model in the directory `dir`. The person gives `files` but not the
 // configuration, which is `config`. `width` is the number of values in a row.
@@ -54,66 +54,15 @@ pub function (k: Kit) address(f: install.File): string {
 
 // --- the rows
 
-// The rows of the photos. `at` has the place of each photo. The values are
-// signed bytes, and only the direction of a row has a meaning. A row of
-// zeros is for a photo that no decoder reads.
-pub struct Rows { width: i32, at: Map[i64, i32], sizes: i64[], times: i64[], values: u8[] }
-
-pub function no_rows(width: i32): Rows {
-  Rows { width: width, at: Map { }, sizes: [], times: [], values: [] }
-}
-
-// The place of the row of `i`. A photo that changed has none.
-function place(r: Rows, i: photos.Item): Option[i32] {
-  let k = r.at.get(i.id)?;
-  if r.sizes[k] == i.size && r.times[k] == i.taken { Some(k) } else { None }
-}
-
-// The bytes of a record before its values: the number, the size and the
-// date of the photo.
-const HEAD: i32 = 24;
-
-function number(at: i32, data: [u8]): i64 {
-  let n = 0i64;
-  for k in 0..8 {
-    n |= data[at + k] as i64 << 8 * k;
-  }
-  n
-}
-
-function with_number(own out: u8[], n: i64): u8[] {
-  for k in 0..8 {
-    out = out.append((n >> 8 * k & 255i64) as u8);
-  }
-  out
-}
-
-// `r` with the records `data`.
-pub function added(r: Rows, data: [u8]): Rows {
-  let size = HEAD + r.width;
-  let at = r.at;
-  let sizes = r.sizes;
-  let times = r.times;
-  let values = r.values;
-  for k in 0..data.len() / size {
-    let from = k * size;
-    at = at.insert(number(from, data), sizes.len());
-    sizes = sizes.append(number(from + 8, data));
-    times = times.append(number(from + 16, data));
-    for b in from + HEAD..from + size {
-      values = values.append(data[b]);
-    }
-  }
-  Rows { ...r, at: at, sizes: sizes, times: times, values: values }
-}
-
-// The record of `i` with the row `row`, or with zeros for an empty row.
-function record(i: photos.Item, row: [f32], width: i32): u8[] {
-  let out = with_number(with_number(with_number([], i.id), i.size), i.taken);
+// The row `row` as signed bytes, or `width` zeros for an empty row. Only the
+// direction of a row has a meaning. Zeros are for a photo that no decoder
+// reads.
+function packed(row: [f32], width: i32): u8[] {
   let most = 0.0;
   for v in row {
     most = most.max((v as f64).abs());
   }
+  let out: u8[] = [];
   for k in 0..width {
     let v = if most > 0.0 { (row[k] as f64 / most * 127.0).round() as i32 } else { 0 };
     out = out.append((v & 255) as u8);
@@ -127,7 +76,7 @@ function signed(b: u8): i32 {
 
 // The cosine of the angle between the row at the place `k` and `words`, a
 // row of the length 1. A row of zeros gives None.
-function score(r: Rows, k: i32, words: [f32]): Option[f64] {
+function score(r: rows.Rows, k: i32, words: [f32]): Option[f64] {
   let sum = 0.0f32;
   let length = 0;
   for c in 0..r.width {
@@ -142,10 +91,10 @@ function score(r: Rows, k: i32, words: [f32]): Option[f64] {
 const BEST: i32 = 60;
 
 // The photos of `items` that agree best with the row `words`, the best first.
-pub function best(r: Rows, items: photos.Item[], words: [f32]): i64[] {
+pub function best(r: rows.Rows, items: photos.Item[], words: [f32]): i64[] {
   let scored: (f64, i64)[] = [];
   for i in items {
-    if let Some(k) = place(r, i) {
+    if let Some(k) = r.place(i) {
       if let Some(s) = score(r, k, words) {
         scored = scored.append((s, i.id));
       }
@@ -155,43 +104,9 @@ pub function best(r: Rows, items: photos.Item[], words: [f32]): i64[] {
   sorted.take(BEST).map((s: (f64, i64)): i64 => s.1)
 }
 
-// --- the files of the rows
-
-// The most files of rows. More of them become one file at the next start.
-const MOST_FILES: i32 = 16;
-
-function rows_dir(k: Kit): string {
+// The directory of the rows.
+pub function (k: Kit) rows(): string {
   k.dir + "/rows"
-}
-
-// Writes `data` under a different name first, so a stop of the app leaves
-// no part of a file.
-function written(k: Kit, name: string, data: u8[]): bool {
-  let path = rows_dir(k) + "/" + name;
-  let made = filesystem.make_directories(rows_dir(k));
-  write_file_bytes(path + ".part", data).is_ok() && filesystem.replace(path + ".part", path).is_ok()
-}
-
-const ALL: string = "all.rows";
-
-// The records of all the files.
-pub function kept(k: Kit): u8[] {
-  let names = filesystem.entries(rows_dir(k)).unwrap_or([]).filter((n: string): bool => n.ends_with(".rows"));
-  let out: u8[] = [];
-  for name in names {
-    let data = filesystem.read_bytes(rows_dir(k) + "/" + name).unwrap_or([]);
-    if data.len() % (HEAD + k.width) == 0 {
-      out = out.concat(data);
-    }
-  }
-  if names.len() > MOST_FILES && written(k, ALL, out) {
-    for name in names {
-      if name != ALL {
-        let gone = filesystem.remove(rows_dir(k) + "/" + name);
-      }
-    }
-  }
-  out
 }
 
 // --- the workers
@@ -230,7 +145,7 @@ pub function indexed(k: Kit, batch: Batch, small: (photos.Item) => Option[draw.I
     let i = batch.items[n];
     match batch.images[n].or_else((): Option[draw.Image] => small(i)) {
       Some(img) => {
-        out = out.concat(record(i, row_of(f, img), k.width));
+        out = out.concat(rows.record(i, packed(row_of(f, img), k.width)));
       },
       None => {
         hard = hard.append(i.id);
@@ -238,7 +153,7 @@ pub function indexed(k: Kit, batch: Batch, small: (photos.Item) => Option[draw.I
     }
   }
   if out.len() > 0 {
-    let ok = written(k, clock.unix_millis().to_string() + ".rows", out);
+    let ok = rows.write(k.rows(), clock.unix_millis().to_string(), out);
   }
   Ok((out, hard))
 }
@@ -251,9 +166,9 @@ function opened(k: Kit): Result[files.Finder, string] {
 }
 
 // The photos of `items` that agree best with `text`.
-pub function sought(k: Kit, rows: Rows, items: photos.Item[], text: string): Result[i64[], string] {
+pub function sought(k: Kit, all: rows.Rows, items: photos.Item[], text: string): Result[i64[], string] {
   match opened(k)?.text("a photo of " + text) {
-    Ok(words) => Ok(best(rows, items, words)),
+    Ok(words) => Ok(best(all, items, words)),
     Err(e) => Err(e.message()),
   }
 }
@@ -286,7 +201,7 @@ pub struct State {
   kit: Kit,
   loaded: bool,
   missing: install.File[],
-  rows: Rows,
+  rows: rows.Rows,
   at: i32,
   awake: bool,
   busy: bool,
@@ -310,7 +225,7 @@ pub enum Msg {
 }
 
 pub function start(k: Kit): State {
-  State { kit: k, loaded: false, missing: [], rows: no_rows(k.width), at: 0, awake: true, busy: false, batch: None, text: "", seeking: false, found: [], copying: false, note: "", queued: [Load], jobs: [] }
+  State { kit: k, loaded: false, missing: [], rows: rows.none(k.width), at: 0, awake: true, busy: false, batch: None, text: "", seeking: false, found: [], copying: false, note: "", queued: [Load], jobs: [] }
 }
 
 pub function (s: State) ready(): bool {
@@ -345,8 +260,8 @@ function answered(s: State, text: string, got: Result[i64[], string]): State {
 
 pub function acted(s: State, msg: Msg): State {
   match msg {
-    Loaded(missing, records) => State { ...s, loaded: true, missing: missing, rows: added(no_rows(s.kit.width), records) },
-    Indexed(Ok((records, hard))) => State { ...s, busy: false, rows: added(s.rows, records), at: if hard.len() > 0 { 0 } else { s.at } },
+    Loaded(missing, records) => State { ...s, loaded: true, missing: missing, rows: rows.none(s.kit.width).added(records) },
+    Indexed(Ok((records, hard))) => State { ...s, busy: false, rows: s.rows.added(records), at: if hard.len() > 0 { 0 } else { s.at } },
     // A model that does not open makes no more rows until the next start.
     Indexed(Err(why)) => State { ...s, note: why },
     Edited(text) => seeking(State { ...s, text: text }),
@@ -364,14 +279,7 @@ pub function next(s: State, items: photos.Item[]): State {
   if !s.awake || s.busy || !s.ready() || s.batch.is_some() || s.at >= items.len() {
     return s;
   }
-  let need: photos.Item[] = [];
-  let at = s.at;
-  while at < items.len() && need.len() < BATCH {
-    if place(s.rows, items[at]).is_none() {
-      need = need.append(items[at]);
-    }
-    at += 1;
-  }
+  let (need, at) = s.rows.missing(items, s.at, BATCH);
   State { ...s, at: at, batch: if need.len() == 0 { None } else { Some(Batch { items: need, images: [] }) } }
 }
 

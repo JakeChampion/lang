@@ -1,0 +1,120 @@
+// A short row of bytes for each photo, in memory and in files. The search
+// keeps the row of its model here, and the map keeps the place of the photo.
+import "core/map";
+import "std/android/photos";
+import "std/array";
+import "std/filesystem";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/string";
+
+// `at` has the place of the row of each photo, and `values` has `width`
+// bytes for each row. `sizes` and `times` tell which file the row is from.
+pub struct Rows { width: i32, at: Map[i64, i32], sizes: i64[], times: i64[], values: u8[] }
+
+pub function none(width: i32): Rows {
+  Rows { width: width, at: Map { }, sizes: [], times: [], values: [] }
+}
+
+pub function (r: Rows) len(): i32 {
+  r.sizes.len()
+}
+
+// The place of the row of `i`. A photo that changed has none.
+pub function (r: Rows) place(i: photos.Item): Option[i32] {
+  let k = r.at.get(i.id)?;
+  if r.sizes[k] == i.size && r.times[k] == i.taken { Some(k) } else { None }
+}
+
+// The next photos of `items` with no row, `most` at most, and the index
+// after the last photo that the function looked at. It starts at `from`.
+pub function (r: Rows) missing(items: photos.Item[], from: i32, most: i32): (photos.Item[], i32) {
+  let out: photos.Item[] = [];
+  let at = from;
+  while at < items.len() && out.len() < most {
+    if r.place(items[at]).is_none() {
+      out = out.append(items[at]);
+    }
+    at += 1;
+  }
+  (out, at)
+}
+
+// The bytes of a record before its values: the number, the size and the
+// date of the photo.
+const HEAD: i32 = 24;
+
+function number(at: i32, data: [u8]): i64 {
+  let n = 0i64;
+  for k in 0..8 {
+    n |= data[at + k] as i64 << 8 * k;
+  }
+  n
+}
+
+function with_number(own out: u8[], n: i64): u8[] {
+  for k in 0..8 {
+    out = out.append((n >> 8 * k & 255i64) as u8);
+  }
+  out
+}
+
+// The record of `i` with the row `values`.
+pub function record(i: photos.Item, values: u8[]): u8[] {
+  with_number(with_number(with_number([], i.id), i.size), i.taken).concat(values)
+}
+
+// `r` with the records `data`.
+pub function (r: Rows) added(data: [u8]): Rows {
+  let size = HEAD + r.width;
+  let at = r.at;
+  let sizes = r.sizes;
+  let times = r.times;
+  let values = r.values;
+  for k in 0..data.len() / size {
+    let from = k * size;
+    at = at.insert(number(from, data), sizes.len());
+    sizes = sizes.append(number(from + 8, data));
+    times = times.append(number(from + 16, data));
+    for b in from + HEAD..from + size {
+      values = values.append(data[b]);
+    }
+  }
+  Rows { ...r, at: at, sizes: sizes, times: times, values: values }
+}
+
+// The most files of records. More of them become one file at the next start.
+const MOST_FILES: i32 = 16;
+
+const ALL: string = "all";
+
+const END: string = ".rows";
+
+// Writes records to a new file of `dir`. It has a different name first, so
+// a stop of the app leaves no part of a file.
+pub function write(dir: string, name: string, data: u8[]): bool {
+  let path = dir + "/" + name + END;
+  let made = filesystem.make_directories(dir);
+  write_file_bytes(path + ".part", data).is_ok() && filesystem.replace(path + ".part", path).is_ok()
+}
+
+// The records of all the files of `dir`, for rows of `width` bytes.
+pub function read(dir: string, width: i32): u8[] {
+  let names = filesystem.entries(dir).unwrap_or([]).filter((n: string): bool => n.ends_with(END));
+  let out: u8[] = [];
+  for name in names {
+    let data = filesystem.read_bytes(dir + "/" + name).unwrap_or([]);
+    if data.len() % (HEAD + width) == 0 {
+      out = out.concat(data);
+    }
+  }
+  if names.len() > MOST_FILES && write(dir, ALL, out) {
+    for name in names {
+      if name != ALL + END {
+        let gone = filesystem.remove(dir + "/" + name);
+      }
+    }
+  }
+  out
+}
