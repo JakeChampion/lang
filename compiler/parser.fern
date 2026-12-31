@@ -6671,12 +6671,6 @@ pub function parse_program(toks: lexer.Token[]): ast.Stmt[] {
   out
 }
 
-function ret_spelling_is_array(name: string): bool {
-  typeref.type_ends_arr(name) || typeref.spelling_is_view(name)
-}
-
-// The result type of a function type as written, or "" for a spelling that
-// names no type.
 // Whether the token n after p is the arrow of a function type. No type starts
 // with "{", so in `(): (i32) => () => {` the last arrow is of the lambda.
 function type_arrow_at(p: Par, n: i32): bool {
@@ -8476,14 +8470,6 @@ function past_type_decl(p: Par): Par {
   q
 }
 
-function type_ref_arg_spellings(r: typeref.TypeRef): string[] {
-  let out: string[] = [];
-  for a in r.args {
-    out = out.append(me_ref_spelling(a));
-  }
-  out
-}
-
 function parse_enum_decl(p: Par): (string, ast.StructDecl[], string[], string[], i32[], Par) {
   p = p.advance();
   let out: ast.StructDecl[] = [];
@@ -8927,44 +8913,6 @@ function dl_itoa(n: i32): string {
 // The three send builtins take one argument and type it from the site.
 pub function is_send_builtin(name: string): bool {
   name == "__send_copy" || name == "__send_adopt" || name == "__send_root" || name == "__send_release"
-}
-
-pub const LAMBDA_PREFIX: string = "__lam_";
-
-const IIFE_MARK: string = "$iife";
-
-const MKCLO_PREFIX: string = "__mkclo$";
-
-pub function lambda_name(index: i32): string {
-  LAMBDA_PREFIX + util.i32_to_string(index)
-}
-
-pub function is_lambda_name(name: string): bool {
-  name.len() > LAMBDA_PREFIX.len() && name.starts_with(LAMBDA_PREFIX)
-}
-
-pub function iife_name(owner: string, index: i32): string {
-  owner + IIFE_MARK + util.i32_to_string(index)
-}
-
-pub function is_iife_name(name: string): bool {
-  util.contains(name, IIFE_MARK)
-}
-
-// The callee of the marker call that makes a closure of the function `target`.
-pub function mkclo_name(target: string): string {
-  MKCLO_PREFIX + target
-}
-
-pub function is_mkclo_name(name: string): bool {
-  name.len() > MKCLO_PREFIX.len() && name.starts_with(MKCLO_PREFIX)
-}
-
-pub function mkclo_body(name: string): string {
-  if !is_mkclo_name(name) {
-    return "";
-  }
-  slice_unchecked(name, MKCLO_PREFIX.len(), name.len()).to_owned()
 }
 
 pub function is_written_lambda_origin(origin: ast.LambdaOrigin): bool {

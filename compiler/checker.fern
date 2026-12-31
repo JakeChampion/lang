@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./closurenames";
 import "./typeinfer";
 import "./monofns";
 import "./typesubst";
@@ -6879,7 +6880,7 @@ function undeclared_call_type(name: string, s: Scope): typeinfo.Type {
   if let typeinfo.TypeFunc(bf) = builtin_sig(name) {
     return bf.ret_type;
   }
-  let body = parser.mkclo_body(name);
+  let body = closurenames.mkclo_body(name);
   let at: i32 = -1;
   if body.len() > 0 {
     at = s.sig_at(body);
