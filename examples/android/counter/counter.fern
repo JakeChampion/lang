@@ -10,9 +10,9 @@ pub enum Msg { Add, Reset }
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   ui.column(
     [
-      ui.text("You pressed the button").colored(ui.MUTED),
+      ui.text("You pressed the button").colored(ui.Muted),
       ui.text(m.count.to_string()).sized(96.0).weighted(700),
-      ui.text(times(m.count)).colored(ui.MUTED),
+      ui.text(times(m.count)).colored(ui.Muted),
       ui.row([ui.outlined_button("Reset", Reset), ui.button("Add one", Add)]).spaced(12.0),
     ],
   ).spaced(16.0).centered()

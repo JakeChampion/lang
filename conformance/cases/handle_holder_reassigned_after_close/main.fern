@@ -62,7 +62,7 @@ function report(label: string, r: Result[i32, IoError]): () {
 }
 
 function main(): i32 {
-  match (temp_dir("fern-holder-reassigned")) {
+  match (filesystem.make_temporary_directory("fern-holder-reassigned")) {
     Err(_) => {
       print("temp_dir failed");
       return 1;

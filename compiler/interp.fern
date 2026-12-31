@@ -5,6 +5,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./typeinfer";
 import "./builtinenums";
 import "./astbuild";
 import "./assocproj";
@@ -24,6 +25,7 @@ import "./platforms";
 import "./typeinfo";
 import "./interpheap";
 import "./interpslots";
+import "./monofns";
 import "core/map";
 import "std/utf8";
 import "std/f64";
@@ -268,7 +270,7 @@ function box_i64(n: i64): Value {
 
 function zero_value_of(heap: interpheap.Heap, type_name: string): Value {
   if typeref.spelling_is_view(type_name) {
-    return v_view_of(heap, [], parser.array_method_element(type_name));
+    return v_view_of(heap, [], typeinfer.array_method_element(type_name));
   }
   if type_name.ends_with("[]") {
     return v_arr_of(heap, [], slice_unchecked(type_name, 0, type_name.len() - 2).to_owned());
@@ -4587,7 +4589,7 @@ function call_host_fs_paths(name: string, from: string, to: string): Value {
     "create_link" => void_result_value(filesystem.hard_link(from, to)),
     "clone_file" => void_result_value(filesystem.clone(from, to)),
     "create_symlink" => void_result_value(filesystem.symlink(from, to)),
-    _ => void_result_value(rename(from, to)),
+    _ => void_result_value(filesystem.replace(from, to)),
   }
 }
 
@@ -4621,9 +4623,9 @@ function call_host_fs_read(heap: interpheap.Heap, name: string, path: string): V
     "read_link" => string_result_value(filesystem.link_target(path)),
     "map_file_unchecked" => unchecked_result_value(read_file_bytes(path)),
     "read_link_bytes" => bytes_result_value(heap, filesystem.link_target_bytes(path)),
-    "temp_dir" => string_result_value(temp_dir(path)),
+    "temp_dir" => string_result_value(filesystem.make_temporary_directory(path)),
     "stat" => stat_result_value(stat(path)),
-    "lstat" => stat_result_value(lstat(path)),
+    "lstat" => stat_result_value(filesystem.link_metadata(path)),
     _ => call_host_fs_list(heap, name, path),
   }
 }
@@ -8475,16 +8477,40 @@ function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Fu
 }
 
 function assoc_index(funcs: Funcs, type_name: string, name: string): i32 {
+  let structural = monofns.is_structural(type_name);
   let base = checker.receiver_namespace(util.base_type_name(type_name));
   let at = funcs.first_named(name);
   while at >= 0 {
     let fd = funcs.decls[at];
-    if fd.name == name && fd.receiver_name.len() == 0 && checker.receiver_namespace(util.base_type_name(fd.receiver_type)) == base {
-      return at;
+    if fd.name == name && fd.receiver_name.len() == 0 && monofns.is_structural(fd.receiver_type) == structural {
+      if structural {
+        if impl_pattern_covers(funcs, fd, type_name) {
+          return at;
+        }
+      } else if checker.receiver_namespace(util.base_type_name(fd.receiver_type)) == base {
+        return at;
+      }
     }
     at = funcs.after_named(name, at);
   }
   -1
+}
+
+// impl_pattern_covers is true when the impl of fd is for the array, view or
+// tuple type type_name.
+function impl_pattern_covers(funcs: Funcs, fd: ast.FuncDecl, type_name: string): bool {
+  let pattern = funcs.types.ref_of(fd.receiver_type);
+  let actual = funcs.types.ref_of(type_name);
+  let vars: string[] = [];
+  let args: string[] = [];
+  for tp in fd.type_params {
+    let arg = tyarg_match_refs(pattern, tp, actual);
+    if arg.len() > 0 {
+      vars = vars.append(tp);
+      args = args.append(arg);
+    }
+  }
+  typeref.render_type_ref(typeref.parse_type_ref(typeref.subst_ty(fd.receiver_type, vars, args))) == typeref.render_type_ref(actual)
 }
 
 function applied_type_in(t: string, base: string, types: TypeTable): string {
@@ -8549,10 +8575,21 @@ function call_assoc_at(heap: interpheap.Heap, ai: i32, type_name: string, name: 
     if tps.len() == 0 {
       tps = decl_type_params(type_decls, owners, util.base_type_name(type_name));
     }
-    let t = 0;
-    while t < tps.len() && t < targs.len() {
-      env = env.bind_type(tps[t], v_type(targs[t]));
-      t += 1;
+    if !typeref.plain_type_spelling(fd.receiver_type) {
+      let pattern = funcs.types.ref_of(fd.receiver_type);
+      let actual = funcs.types.ref_of(type_name);
+      for tp in tps {
+        let arg = tyarg_match_refs(pattern, tp, actual);
+        if arg.len() > 0 {
+          env = env.bind_type(tp, v_type(arg));
+        }
+      }
+    } else {
+      let t = 0;
+      while t < tps.len() && t < targs.len() {
+        env = env.bind_type(tps[t], v_type(targs[t]));
+        t += 1;
+      }
     }
   }
   env = env.bind_params(ai, unsafe { share_unchecked(args) }, v_absent(), false);

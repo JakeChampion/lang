@@ -217,11 +217,13 @@ function main(): i32 {
 
 func TestUnknownTypeHintOnlyFiresForUnknownNames(t *testing.T) {
 	for name, want := range map[string]string{
-		"int":    "did you mean `i32`?",
-		"long":   "did you mean `i32`?",
-		"uint":   "did you mean `u32`?",
-		"double": "did you mean `f64`?",
-		"String": "did you mean `string`?",
+		"int":     "did you mean `i32`?",
+		"long":    "did you mean `i32`?",
+		"uint":    "did you mean `u32`?",
+		"double":  "did you mean `f64`?",
+		"String":  "did you mean `string`?",
+		"boolean": "did you mean `bool`?",
+		"void":    "did you mean `()`?",
 	} {
 		err := checkSource(t, "function f(x: "+name+"): i32 { return 0; }\nfunction main(): i32 { return 0; }")
 		if err == nil {

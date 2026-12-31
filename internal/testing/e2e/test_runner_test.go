@@ -393,11 +393,12 @@ func TestRunnerDeferCleanupRunsAtFinish(t *testing.T) {
 	bin := buildLangBinForInterp(t)
 	cmd := exec.Command(bin, "-interp", "-")
 	cmd.Stdin = strings.NewReader(`
+import "std/filesystem";
 import "std/test";
 
 function main(): i32 {
     let r: test.TestRunner = test.new("cleanup");
-    match (temp_dir("fern-cleanup-probe")) {
+    match (filesystem.make_temporary_directory("fern-cleanup-probe")) {
         Ok(dir) => {
             print("# tempdir: " + dir);
             r = r.defer_cleanup(dir);

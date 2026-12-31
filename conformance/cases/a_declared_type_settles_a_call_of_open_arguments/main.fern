@@ -1,0 +1,27 @@
+// An argument that leaves a part of the type open takes it from the declared
+// type of the local, or from another argument in any order.
+import "std/option";
+
+function two[T](x: T, y: T): T {
+  y
+}
+
+function main(): i32 {
+  let a: Option[i32][] = two([None], [None]);
+  print(a[0].unwrap_or(1));
+  let b: (Option[string], i32) = two((None, 1), (None, 2));
+  print(b.0.unwrap_or("two"));
+  let c: Option[Option[i64]] = two(None, Some(None));
+  print(c.unwrap_or(Some(4)).unwrap_or(3));
+  let d: Result[i32, string][] = two([Ok(3)], [Ok(4)]);
+  print(match d[0] { Ok(v) => v, Err(_) => 0 });
+  let e: Option[i32][] = two(two([None], []), [None, None]);
+  print(e.len());
+  let f = two(two([None], [Some(5 as i64)]), [None]);
+  print(f.len());
+  print(two(two((None, 1), (Some("a"), 2)), (None, 3)).0.unwrap_or("b"));
+  let g: Option[i32][] = Some(two([None], [None])).unwrap_or([]);
+  print(g.len());
+  print(two([None], [Some(6)])[0].unwrap_or(7));
+  0
+}

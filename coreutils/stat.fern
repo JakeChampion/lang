@@ -1072,7 +1072,7 @@ function stat_of(name: string, deref: bool): Result[FileStat, IoError] {
   if deref {
     return stat(name);
   }
-  lstat(name)
+  filesystem.link_metadata(name)
 }
 
 function is_symlink(st: FileStat): bool {

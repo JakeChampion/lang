@@ -179,7 +179,7 @@ function check_filesystem_lengths(name: string): bool {
 }
 
 function check_filesystem(name: string): bool {
-  match lstat(name) {
+  match filesystem.link_metadata(name) {
     Ok(_) => {
       return true;
     },

@@ -2827,8 +2827,18 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				continue
 			}
 			if !ok {
+				other, declared := "__assoc_", "a method"
+				if m.Assoc {
+					other, declared = "__method_", "an associated function"
+				}
 				if m.Const {
 					c.errfCode(impl.P, "E021", "%s does not implement %s: missing associated constant %q", demangle(typeName), demangle(impl.Trait), m.Name)
+				} else if _, swapped := c.info.FuncSigs[other+typeName+"_"+m.Name]; swapped && slices.Contains(impl.MethodNames, m.Name) {
+					written := "an associated function"
+					if m.Assoc {
+						written = "a method"
+					}
+					c.errfCode(impl.P, "E021", "%s.%s is %s, but trait %s declares %q as %s", demangle(typeName), m.Name, written, demangle(impl.Trait), m.Name, declared)
 				} else {
 					c.errfCode(impl.P, "E021", "%s does not implement %s: missing method %q", demangle(typeName), demangle(impl.Trait), m.Name)
 				}
@@ -7178,6 +7188,12 @@ func (c *checker) holdsUnknownType(t ast.Type) bool {
 	return slices.ContainsFunc(typeChildren(t), c.holdsUnknownType)
 }
 
+// missesReturn reports whether a body that must give a result can end without
+// one. A result with an unknown type has its E064 only.
+func (c *checker) missesReturn(result ast.Type, body *ast.Block) bool {
+	return body != nil && !isVoidReturn(result) && !c.holdsUnknownType(result) && !c.funcBodyExits(body)
+}
+
 // fillUnknownParts is t with each unknown part replaced by the part of
 // other at its place.
 func (c *checker) fillUnknownParts(t, other ast.Type) ast.Type {
@@ -7240,6 +7256,10 @@ func (c *checker) unknownTypeHint(name string) string {
 		return " (did you mean `f64`?)"
 	case "String":
 		return " (did you mean `string`?)"
+	case "boolean":
+		return " (did you mean `bool`?)"
+	case "void":
+		return " (did you mean `()`?)"
 	case "Self":
 		return " (`Self` names a type only in a trait or an impl)"
 	}
@@ -8686,8 +8706,8 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 			if _, ok := existing.(ast.FloatType); ok && isPolymorphicNumeric(actual) {
 				return true
 			}
-			// Literal parts join with the parts that the other arguments bound.
-			if holdsPolymorphicNumeric(existing) || holdsPolymorphicNumeric(actual) {
+			// Literal and open parts join with the parts that the other arguments bound.
+			if holdsPolymorphicNumeric(existing) || holdsPolymorphicNumeric(actual) || c.joinsAtOpenPart(existing) || c.joinsAtOpenPart(actual) {
 				if j := unifyIfArms(existing, actual); j != nil && (ast.Equal(j, existing) || !c.seededParams[p.Name]) {
 					sub[p.Name] = j
 					return true
@@ -9153,6 +9173,11 @@ func (c *checker) valueTakesBoundType(e ast.Expr, want ast.Type, got *ast.Type, 
 }
 
 func (c *checker) argOK(arg *ast.Expr, want, got ast.Type, own bool) bool {
+	if ft, ok := want.(ast.FloatType); ok && ft.Polymorphic && isInteger(got) && isPolymorphicNumeric(got) {
+		// An integer literal is a float beside a float literal.
+		c.promoteIntLiterals(*arg, want)
+		return true
+	}
 	c.settleNumeric(*arg, want)
 	got = c.postSettleType(*arg, got)
 	if !c.argAssignable(want, got, own) {
@@ -10587,6 +10612,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"set_priority":         "process.set_niceness from \"std/process\"",
 	"rename_noreplace":     "filesystem.rename_new from \"std/filesystem\"",
 	"rename_exchange":      "filesystem.exchange from \"std/filesystem\"",
+	"lstat":                "filesystem.link_metadata from \"std/filesystem\"",
+	"rename":               "filesystem.replace from \"std/filesystem\"",
+	"temp_dir":             "filesystem.make_temporary_directory from \"std/filesystem\"",
 	"create_dir":           "filesystem.make_directory from \"std/filesystem\"",
 	"create_dir_all":       "filesystem.make_directories from \"std/filesystem\"",
 	"remove_dir":           "filesystem.remove_directory from \"std/filesystem\"",
@@ -10784,7 +10812,7 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	if infer {
 		c.inferReturnType(fn, rets)
 	}
-	if fn.Body != nil && !isVoidReturn(fn.ReturnType) && !c.funcBodyExits(fn.Body) {
+	if c.missesReturn(fn.ReturnType, fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
 }
@@ -11792,6 +11820,9 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		c.keepLitFuncValue(n.Init)
 		c.markLetJoins(n.Init)
+		if n.WasAnnotated {
+			c.markReadCallArgs(n.Init)
+		}
 		reported := len(c.errors)
 		got := c.checkExpr(n.Init, s)
 		if !n.WasAnnotated && len(c.errors) > reported {
@@ -13004,7 +13035,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 }
 
 func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
-	if widened := c.widenGenericValue(tag, tagT); widened != nil {
+	if widened := c.widenGenericBinding(tag, tagT); widened != nil {
 		tagT = widened
 	}
 	if widened := c.widenCompositeByLiterals(tagT, tag); widened != nil {
@@ -13014,7 +13045,8 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 	return tagT
 }
 
-// widenGenericBinding is widenGenericValue for the value that a let binds.
+// widenGenericBinding is widenGenericValue for the value that a let binds or
+// that a match takes apart.
 // It also widens the wide literal parts of a composite type argument, such
 // as T in `first([(5000000000, 6)])`. No use of the value is checked yet.
 func (c *checker) widenGenericBinding(e ast.Expr, t ast.Type) ast.Type {
@@ -14378,6 +14410,16 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 			return nil, false
 		}
 		return ast.StructType{Name: st.Name, Args: append(st.Args, arg)}, true
+	case *ast.ArrayLit:
+		// `[T]` is the type of a view of T.
+		if len(x.Elems) != 1 || x.Const {
+			return nil, false
+		}
+		elem, ok := c.indexAsType(x.Elems[0], params, s)
+		if !ok {
+			return nil, false
+		}
+		return ast.SliceType{Elem: elem}, true
 	case *ast.TupleLit:
 		elems := make([]ast.Type, len(x.Elems))
 		for i, el := range x.Elems {
@@ -14657,7 +14699,7 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	}()
 
 	c.checkBlock(fn.Body, root)
-	if fn.Body != nil && !isVoidReturn(fn.ReturnType) && !c.funcBodyExits(fn.Body) {
+	if c.missesReturn(fn.ReturnType, fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
 
@@ -15042,7 +15084,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return sig
 		}
-		if cd, ok := c.consts[n.Name]; ok && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
+		if cd, ok := c.consts[n.Name]; ok && bindable && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
 			return c.constType(cd)
 		}
 		if n.EnumName == "" && n.VariantModule != "" {
@@ -15299,6 +15341,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// A typed destination settles the literals, and the typed values widen to it.
 		if c.joinExpects(elemExpected) {
 			elemT = destElemType(elemT, elemExpected, n.Elems)
+		}
+		if w := c.wideBesideLitLocal(elemT, n.Elems); w != nil {
+			elemT = w
 		}
 		n.ElemType = elemT
 		for _, el := range n.Elems {
@@ -15917,6 +15962,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							tt = w
 						}
 					}
+					if w := c.wideBesideLitLocal(tt, valueExprs([]ast.Expr{fa.Target})); w != nil {
+						c.settleNumeric(fa.Target, w)
+						tt = w
+					}
 					step := litArrayStepArg(n, fa) >= 0
 					n.Method = &ast.MethodCallSite{
 						Field:      fa.Field,
@@ -16163,7 +16212,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		for i := range n.Args {
 			if i < len(ft.Params) {
 				hp := c.argHint(ft.Params[i], genericFn, sub)
-				if !containsParamType(hp) && !holdsUnboundEnumArg(hp) {
+				if !containsParamType(hp) && !c.holdsOpenEnum(hp) {
 					c.setElemHintFor(n.Args[i], hp)
 				} else {
 					c.elemHint = nil
@@ -16198,7 +16247,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.expectedType = pt
 					} else if _, isArray := pt.(ast.ArrayType); isArray {
 						// An array argument gives the parts that an earlier argument leaves open.
-						if (litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s)) && !holdsUnboundEnumArg(pt) {
+						if (litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s)) && !c.holdsOpenEnum(pt) {
 							c.expectedType = pt
 						}
 						// A typed parameter settles the open locals in the array
@@ -16412,6 +16461,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 			}
+			c.widenBesideLitLocals(n, genericFn, sub)
 			for i := range n.Args {
 				if i < len(ft.Params) && containsParamType(ft.Params[i]) && !(recvIsArg0 && i == 0) {
 					if want := substituteType(ft.Params[i], sub); !containsParamType(want) {
@@ -17170,7 +17220,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			n.ReturnType = synth.ReturnType
 		}
-		if n.Body != nil && !isVoidReturn(n.ReturnType) && !c.funcBodyExits(n.Body) {
+		if c.missesReturn(n.ReturnType, n.Body) {
 			c.errfCode(n.P, "E052", "missing return: this lambda has return type %s but can fall off the end without returning a value", n.ReturnType.String())
 		}
 		c.current = prev
@@ -18331,6 +18381,13 @@ func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.T
 
 func (c *checker) holdsOpenPart(t ast.Type) bool {
 	return c.holdsOpenEnum(t) || holdsOpenArrayPart(t)
+}
+
+// joinsAtOpenPart reports whether t takes a part from the type of another
+// argument. A struct of an open call takes its type arguments from its use.
+func (c *checker) joinsAtOpenPart(t ast.Type) bool {
+	_, isStruct := t.(ast.StructType)
+	return !isStruct && c.holdsOpenPart(t)
 }
 
 func openEnumArg(t ast.Type) bool {
@@ -19541,7 +19598,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			return t
 		}
 	case *ast.Index:
-		if t := c.settledReads[x]; t != nil {
+		if t := c.settledReads[x]; t != nil && readTakes(prior, t) {
 			return t
 		}
 		if t := c.litPlaceType(x, prior); t != nil {
@@ -19553,7 +19610,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			}
 		}
 	case *ast.FieldAccess:
-		if t := c.settledReads[x]; t != nil {
+		if t := c.settledReads[x]; t != nil && readTakes(prior, t) {
 			return t
 		}
 		if ll := c.litFields[x]; ll != nil && ll.fixed {
@@ -19989,7 +20046,7 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call, wideParts bool) ast
 		if !holdsPolymorphicNumeric(call.TypeArgs[i]) {
 			continue
 		}
-		if w := c.widenBareGenericArgs(call, fn, tp); w != nil {
+		if w := c.widenBareGenericArgs(call, fn, tp, wideParts); w != nil {
 			call.TypeArgs[i] = w
 			changed = true
 			continue
@@ -20085,14 +20142,18 @@ func (c *checker) widenCompositeTypeArg(call *ast.Call, fn *ast.FuncDecl, tp str
 // call, such as `twice(4294967296)` in `twice(twice(4294967296))`. The widened
 // type is the type argument, and the open literals of the other bare tp
 // arguments settle to it. It is nil when no bare tp argument widens.
-func (c *checker) widenBareGenericArgs(call *ast.Call, fn *ast.FuncDecl, tp string) ast.Type {
+func (c *checker) widenBareGenericArgs(call *ast.Call, fn *ast.FuncDecl, tp string, wideParts bool) ast.Type {
+	widen := c.widenGenericValue
+	if wideParts {
+		widen = c.widenGenericBinding
+	}
 	var widened ast.Type
 	for j, p := range fn.Params {
 		if j >= len(call.Args) {
 			break
 		}
 		if pt, bare := p.Type.(ast.ParamType); bare && pt.Name == tp {
-			if w := c.widenGenericValue(call.Args[j], nil); w != nil && widened == nil {
+			if w := widen(call.Args[j], nil); w != nil && widened == nil {
 				widened = w
 			}
 		}

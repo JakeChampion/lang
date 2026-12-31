@@ -3209,10 +3209,10 @@ pub function type_key(t: typeinfo.Type): string {
     return "$arr$" + type_key(a.elem);
   }
   if let typeinfo.TypeTuple(tup) = t {
-    return key_args("$tup", tup.elements);
+    return counted_key("$tup", "", tup.elements);
   }
   if let typeinfo.TypeFunc(fn) = t {
-    return key_args("$fn" + ownership_key(fn), fn.param_types.append(fn.ret_type));
+    return counted_key("$fn", ownership_key(fn), fn.param_types.append(fn.ret_type));
   }
   if let typeinfo.TypeMap(m) = t {
     return key_args("$map", [m.key, m.value]);
@@ -3264,6 +3264,12 @@ function trait_set_key(traits: string): string {
     }
   }
   out
+}
+
+// counted_key is key_args for a head that takes any count of parts. The count
+// shows where the parts end, so `((A, B), C, D)` and `((A, B, C), D)` differ.
+function counted_key(head: string, marks: string, parts: typeinfo.Type[]): string {
+  key_args(head + parts.len().to_string() + marks, parts)
 }
 
 function key_args(name: string, args: typeinfo.Type[]): string {

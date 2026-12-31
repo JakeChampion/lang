@@ -3,6 +3,7 @@ import "./ast";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./typeinfer";
 import "./dyntraits";
 import "./typeref";
 import "./astbuild";
@@ -1242,8 +1243,15 @@ function env_slot_of(c: ast.ExprCall): i32 {
   0
 }
 
-function index(ix: ast.ExprIndex, s: State): Value {
-  let container = expr(ix.array, s, typeinfo.unchecked());
+function index(ix: ast.ExprIndex, s: State, expected: typeinfo.Type): Value {
+  let want = typeinfo.unchecked();
+  if let ast.ExprArray(_) = ix.array {
+    // An open element, such as the one of `[[]][0]`, has the type of the read.
+    if semtypes.concrete(expected, false) && !semtypes.concrete(checked(ix.array, s), false) {
+      want = typeinfo.TypeArray(typeinfo.TypeArray { elem: expected, view: false });
+    }
+  }
+  let container = expr(ix.array, s, want);
   if container.s.ok && typeinfo.is_env(container.s.values[container.id]) {
     return environment_read(ix, container.id, container.s);
   }
@@ -1429,6 +1437,23 @@ function slice_expr(e: ast.Expr, sl: ast.ExprSlice, s: State): Value {
   define(open(s, join, [from_some, sink]), 8, [some.id, none.id], 0, "", whole)
 }
 
+// open_tuple_type is the type of a tuple literal that has an open part, such
+// as `([], 1)`, when the field fa of it has the type expected.
+function open_tuple_type(fa: ast.ExprFieldAccess, s: State, expected: typeinfo.Type): typeinfo.Type {
+  let ast.ExprTuple(t) = fa.obj else {
+    return typeinfo.unchecked();
+  };
+  if !semtypes.concrete(expected, false) || semtypes.concrete(checked(fa.obj, s), false) {
+    return typeinfo.unchecked();
+  }
+  let at = util.lit_to_i32(fa.field);
+  let types: typeinfo.Type[] = [];
+  for k in 0..t.elements.len() {
+    types = types.append(if k == at { expected } else { checked(t.elements[k], s) });
+  }
+  typeinfo.TypeTuple(typeinfo.TypeTuple { elements: types })
+}
+
 function field(e: ast.Expr, fa: ast.ExprFieldAccess, s: State, expected: typeinfo.Type): Value {
   let head = type_head(fa.obj, s);
   if head.len() > 0 {
@@ -1437,7 +1462,7 @@ function field(e: ast.Expr, fa: ast.ExprFieldAccess, s: State, expected: typeinf
   if !util.is_all_digits(fa.field) {
     return record_field(fa, s);
   }
-  let container = expr(fa.obj, s, typeinfo.unchecked());
+  let container = expr(fa.obj, s, open_tuple_type(fa, s, expected));
   s = container.s;
   if !s.ok {
     return container;
@@ -2926,7 +2951,7 @@ function builtin_concat(c: ast.ExprCall, s: State): Value {
 }
 
 function join_kernel(name: string, c: ast.ExprCall, s: State): bool {
-  if c.args.len() != 2 || name != parser.concrete_array_method_name("string[]", "join") || !is_string_array(checked(c.args[0], s)) {
+  if c.args.len() != 2 || name != typeinfer.concrete_array_method_name("string[]", "join") || !is_string_array(checked(c.args[0], s)) {
     return false;
   }
   match s.scope.lookup_sig(name) { Some(sig) => sig.module == util.mangle_prefix("array"), None => false }
@@ -3115,7 +3140,7 @@ function array_method_prefix(t: typeinfo.Type): string {
 // array_method_contract finds the contract of an array or a slice method:
 // the instance for the element type first, then the generic fold.
 function array_method_contract(receiver: typeinfo.Type, field: string, contracts: ssasem.Contracts): i32 {
-  let at = ssasem.find_contract(contracts, parser.concrete_array_method_name(typeinfo.spelling(receiver), field));
+  let at = ssasem.find_contract(contracts, typeinfer.concrete_array_method_name(typeinfo.spelling(receiver), field));
   if at < 0 {
     at = ssasem.find_contract(contracts, array_method_prefix(receiver) + field);
   }
@@ -3263,6 +3288,12 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
     }
   } else if checker.is_array_step(c) && !semtypes.concrete(checked(fa.obj, s), false) {
     want = expected;
+  } else if checker.constructs_variant(fa.obj, s.scope) {
+    // A constructor takes the type of an open payload from the call.
+    let given = settled_in(checker.receiver_dest(c, fa, checker.expr_type(fa.obj, s.scope), expected, s.scope), s);
+    if semtypes.concrete(given, false) {
+      want = given;
+    }
   }
   let produced = expr(fa.obj, s, want);
   s = produced.s;
@@ -4744,7 +4775,7 @@ function produce(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
       return tuple(e, t, s, expected);
     },
     ast.ExprIndex(ix) => {
-      return index(ix, s);
+      return index(ix, s, expected);
     },
     ast.ExprSlice(sl) => {
       return slice_expr(e, sl, s);
@@ -4980,7 +5011,7 @@ function defining_kind(s: State, id: i32): i32 {
 }
 
 function value_local_placeholder(v: ast.StmtVar): bool {
-  if !parser.is_value_local_name(lexical.source_name(v.name)) {
+  if !typeinfer.is_value_local_name(lexical.source_name(v.name)) {
     return false;
   }
   if let ast.ExprNumber(n) = v.init {
@@ -11566,7 +11597,7 @@ function outside_uncalled(p: Produced, name: string, i: i32, mod: ast.Module, la
   if p.template || p.bodyless || !p.ok || late.has(name) {
     return false;
   }
-  if parser.is_smm_name(name) {
+  if typeinfer.is_smm_name(name) {
     return true;
   }
   if i >= mod.funcs.len() {

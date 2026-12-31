@@ -89,8 +89,8 @@ pub function stage_text(s: simulator.Stage): string {
 
 function switch_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
   let on = m.sim.running();
-  let head: ui.El[M] = ui.row([ui.text("Heart rate sensor").weighted(500).wide(), ui.toggle(on, "Heart rate sensor", wrap(Switch(!on)))]).spaced(12.0).aligned(ui.CENTER).wide();
-  ui.card([head, ui.text(stage_text(m.sim.stage)).colored(ui.MUTED).wrapped()]).spaced(12.0).wide()
+  let head: ui.El[M] = ui.row([ui.text("Heart rate sensor").weighted(500).wide(), ui.toggle(on, "Heart rate sensor", wrap(Switch(!on)))]).spaced(12.0).aligned(ui.Center).wide();
+  ui.card([head, ui.text(stage_text(m.sim.stage)).colored(ui.Muted).wrapped()]).spaced(12.0).wide()
 }
 
 // A button of a dial: its label, what a screen reader says, and its
@@ -99,7 +99,7 @@ struct Step[M] { label: string, say: string, m: M }
 
 // A card with a value and a button for each step.
 function dial[M](name: string, value: string, unit: string, steps: Step[M][]): ui.El[M] {
-  let figure: ui.El[M] = ui.row([ui.text(value).sized(30.0).weighted(500), ui.text(unit).colored(ui.MUTED)]).spaced(4.0).aligned(ui.END).described(name + " " + value + " " + unit);
+  let figure: ui.El[M] = ui.row([ui.text(value).sized(30.0).weighted(500), ui.text(unit).colored(ui.Muted)]).spaced(4.0).aligned(ui.End).described(name + " " + value + " " + unit);
   let buttons: ui.El[M][] = [];
   for step in steps {
     buttons = buttons.append(ui.outlined_button(step.label, step.m).described(step.say));
@@ -143,12 +143,12 @@ pub function wants_text(c: simulator.Central): string {
 function centrals_card[M](m: Model): ui.El[M] {
   let rows: ui.El[M][] = [ui.text("Connections").weighted(500)];
   if m.sim.centrals.len() == 0 {
-    rows = rows.append(ui.text("No device has a connection to this phone.").colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text("No device has a connection to this phone.").colored(ui.Muted).wrapped());
   }
   for c in m.sim.centrals {
-    rows = rows.append(ui.column([ui.text(c.address), ui.text(wants_text(c)).sized(13.0).colored(ui.MUTED).wrapped()]).spaced(2.0).wide());
+    rows = rows.append(ui.column([ui.text(c.address), ui.text(wants_text(c)).sized(13.0).colored(ui.Muted).wrapped()]).spaced(2.0).wide());
   }
-  rows = rows.append(ui.text("Measurements sent: " + m.sim.sent.to_string()).sized(13.0).colored(ui.MUTED));
+  rows = rows.append(ui.text("Measurements sent: " + m.sim.sent.to_string()).sized(13.0).colored(ui.Muted));
   ui.card(rows).spaced(12.0).wide()
 }
 

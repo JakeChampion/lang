@@ -317,6 +317,30 @@ func (c *checker) markLetJoins(e ast.Expr) {
 	}
 }
 
+// markReadCallArgs is markLetJoins for the arguments of the call that a read
+// such as `two(t, [5000000000])[0]` takes a part of. The type of the let gives
+// the call its type arguments.
+func (c *checker) markReadCallArgs(e ast.Expr) {
+	read := false
+	for {
+		switch x := e.(type) {
+		case *ast.Index:
+			e, read = x.Array, true
+			continue
+		case *ast.FieldAccess:
+			e, read = x.Target, true
+			continue
+		case *ast.Call:
+			if read && !litArrayRooted(x) {
+				for _, a := range x.Args {
+					c.markLetJoins(a)
+				}
+			}
+		}
+		return
+	}
+}
+
 // settledLiteralParts is t with each untyped literal part at its default type.
 func settledLiteralParts(t ast.Type) ast.Type {
 	switch x := t.(type) {

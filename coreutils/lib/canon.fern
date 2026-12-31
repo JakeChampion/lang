@@ -357,7 +357,7 @@ pub function walked_cwd(): Result[string, CwdError] {
     let matched = false;
     let i = 0;
     while i < entries.len() {
-      match lstat(prefix + "/" + entries[i]) {
+      match filesystem.link_metadata(prefix + "/" + entries[i]) {
         Ok(st) => {
           if st.ino == here.ino && st.dev == here.dev {
             found = entries[i];

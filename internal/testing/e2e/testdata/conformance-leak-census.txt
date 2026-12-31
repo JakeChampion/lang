@@ -36,6 +36,7 @@ a_branch_that_returns_gives_its_if_expression_no_type 0
 a_branch_value_is_read_in_the_scope_of_its_branch 0
 a_builtin_method_does_not_see_the_programs_variants  0
 a_call_argument_of_a_composite_call_follows_the_local 0
+a_call_joins_the_open_parts_of_its_arguments        0
 a_call_of_a_closure_with_an_owned_result_binds_a_type_parameter 0
 a_call_of_a_local_picks_the_instance_of_a_generic_function 0
 a_call_passes_the_type_of_an_argument_to_its_literals 0
@@ -88,10 +89,12 @@ a_local_function_value_hides_a_function_of_the_entry_module 0
 a_local_function_value_hides_a_generic_function_of_its_name 0
 a_local_callee_keeps_its_integer_arguments           0
 a_map_literal_in_a_receiver_or_an_argument_takes_the_type 0
+a_match_joins_the_branches_of_literals_that_it_reads 0
 a_match_on_a_branch_of_literals_joins_the_branches 0
 a_match_reads_the_generic_enum_that_a_function_value_returns 0
 a_method_call_keeps_the_type_arguments_that_it_settles 0
 a_method_on_an_element_of_literals_takes_the_argument_type 0
+a_method_takes_the_joined_type_of_a_composite_variant 0
 a_nested_read_or_branch_passes_its_type_to_its_literals 0
 a_raw_copy_writes_through_a_byte_view                0
 a_nested_pattern_gives_a_value_that_is_no_number 0
@@ -107,6 +110,8 @@ a_struct_literal_joins_integer_and_float_fields 0
 a_struct_literal_takes_the_type_of_a_value_block 0
 a_typed_field_settles_an_integer_literal_local 0
 a_composite_literal_read_settles_an_integer_literal_local 0
+a_declared_type_reaches_a_part_of_a_call_result     0
+a_declared_type_settles_a_call_of_open_arguments    0
 a_struct_literal_with_a_function_field_builds_its_instance 0
 a_literal_below_an_open_local_follows_a_later_wide_use 0
 a_literal_beside_an_open_call_binds_its_type_parameter 0
@@ -147,6 +152,7 @@ a_generic_call_takes_a_whole_composite_literal       0
 a_generic_call_takes_i64_for_a_wide_literal_argument 0
 a_generic_call_takes_its_type_arguments_from_its_first_use 0
 a_generic_call_with_a_concrete_result_takes_its_declared_type 0
+a_generic_call_with_two_type_parameters_takes_the_type 0
 a_generic_enum_kept_generic_recurses_through_its_own_method 0
 a_generic_enum_payload_keeps_template_closures       0
 a_generic_implementation_of_a_generic_trait_is_a_dyn_value 0
@@ -351,10 +357,13 @@ a_variant_pattern_names_the_scrutinees_enum          0
 a_variant_with_a_tuple_payload_of_an_enum            0
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
 a_view_survives_a_park_when_the_task_frame_moves     4
+a_wide_call_does_not_share_the_narrow_instance      0
+a_view_type_is_an_explicit_type_argument_of_a_call 0
 a_wide_literal_beside_a_float_literal_part_keeps_i64 0
 a_wide_literal_branch_takes_a_float_place            0
 a_wide_literal_in_a_join_of_literals_only_keeps_its_type 0
 a_wide_literal_tree_takes_the_type_of_its_destination 0
+a_wide_use_widens_a_call_of_a_none_element          0
 a_written_tuple_type_argument_names_a_type_parameter 0
 a_written_type_argument_makes_an_instance_for_a_type_parameter_only_the_body_names 0
 a_written_type_argument_settles_a_number_literal_field 0
@@ -390,6 +399,7 @@ an_array_or_a_recursive_enum_of_strings_lends_to_str_parts 0
 an_array_step_follows_its_literal_local              0
 an_assignment_settles_an_open_call_local 0
 an_assignment_takes_the_declared_type_of_the_local   0
+an_associated_function_of_an_impl_for_a_nested_pattern 0
 an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0
 an_earlier_nested_argument_settles_a_returned_type_parameter 0
@@ -431,6 +441,8 @@ an_integer_literal_stored_to_a_float_literal_local_is_a_float 0
 an_integer_literal_takes_a_float_literal_local       0
 an_integer_part_reads_as_a_float_in_a_float_branch 0
 an_io_error_pattern_beside_std_net                   0
+an_open_composite_local_joins_a_wide_literal        0
+an_open_composite_local_takes_the_type_of_the_other_operand 0
 an_open_literal_in_a_branch_value_takes_the_type_of_the_other_branch 0
 an_open_variant_local_settles_the_literal_variants_beside_it 0
 an_option_of_a_view_of_a_loop_body_local_outlives_the_loop 0
@@ -2010,7 +2022,6 @@ view_of_branch_value                                 0
 view_param_returned_after_loop                       0
 view_taken_from_a_reused_box                         0
 views_in_aggregates_stay_local                       0
-void_names_the_unit_type                             0
 void_value_arm_falls_through                         0
 void_value_if_statement                              0
 wasi_http_error_code_names                           0
@@ -2035,11 +2046,15 @@ zero_width_slice                                     0
 a_nested_call_result_is_an_owned_argument            0
 a_long_chain_of_method_calls_checks_fast             0
 a_match_on_a_struct_literal_keeps_its_literals_open 0
+a_method_reads_a_number_of_a_variant_through_a_generic_call 0
 a_nested_struct_pattern_keeps_its_literals_open     0
 a_read_of_a_call_of_composite_literals_widens       0
+a_read_of_a_literal_gives_its_part_the_declared_type 0
 a_stored_match_value_widens_with_a_wide_literal     0
 a_tuple_match_value_widens_as_an_operand            0
 a_unit_result_before_a_lambda_body                   0
 a_step_on_an_open_array_takes_the_declared_type      0
 a_wide_literal_argument_widens_a_literal_payload 0
 a_wide_literal_beside_a_literal_local_in_a_call_in_place 0
+a_wide_literal_in_a_composite_widens_the_other_arguments 0
+two_instances_of_a_generic_function_have_two_names  0
