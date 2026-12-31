@@ -11,7 +11,7 @@ function test_u32_byte_orders(): test.TestOutcome {
     return test.fail("read_u32_le refused four bytes");
   };
   let order = be[0] == 1 as u8 && be[3] == 4 as u8 && le[0] == 4 as u8 && le[3] == 1 as u8;
-  return test.assert_eq(order && a == 0x01020304 as u32 && b == a, true);
+  test.assert_eq(order && a == 0x01020304 as u32 && b == a, true)
 }
 
 function test_u64_byte_orders(): test.TestOutcome {
@@ -24,7 +24,7 @@ function test_u64_byte_orders(): test.TestOutcome {
   let Ok(b) = binary.read_u64_le(le, 0) else {
     return test.fail("read_u64_le refused eight bytes");
   };
-  return test.assert_eq(be[0] == 1 as u8 && le[0] == 8 as u8 && le[7] == 1 as u8 && a == v && b == v, true);
+  test.assert_eq(be[0] == 1 as u8 && le[0] == 8 as u8 && le[7] == 1 as u8 && a == v && b == v, true)
 }
 
 function test_le_reads_stay_in_bounds(): test.TestOutcome {
@@ -34,7 +34,7 @@ function test_le_reads_stay_in_bounds(): test.TestOutcome {
   };
   let refused = binary.read_u32_le(b, 5).is_err() && binary.read_u32_le(b, -1).is_err()
     && binary.read_u64_le(b, 1).is_err() && binary.read_u64_le([], 0).is_err();
-  return test.assert_eq(second == 2 as u32 && refused, true);
+  test.assert_eq(second == 2 as u32 && refused, true)
 }
 
 function test_u16_byte_orders(): test.TestOutcome {
@@ -48,7 +48,7 @@ function test_u16_byte_orders(): test.TestOutcome {
   };
   let high = binary.append_u16_be([], 0xFFFE as u16);
   let order = be[0] == 1 as u8 && be[1] == 2 as u8 && le[0] == 2 as u8 && le[1] == 1 as u8 && high[0] == 255 as u8;
-  return test.assert_eq(order && a == 0x0102 as u16 && b == a, true);
+  test.assert_eq(order && a == 0x0102 as u16 && b == a, true)
 }
 
 function test_u16_reads_stay_in_bounds(): test.TestOutcome {
@@ -58,7 +58,7 @@ function test_u16_reads_stay_in_bounds(): test.TestOutcome {
   };
   let refused = binary.read_u16_be(b, 3).is_err() && binary.read_u16_be(b, -1).is_err()
     && binary.read_u16_le(b, 3).is_err() && binary.read_u16_le([], 0).is_err();
-  return test.assert_eq(second == 2 as u16 && refused, true);
+  test.assert_eq(second == 2 as u16 && refused, true)
 }
 
 function main(): i32 {
@@ -68,5 +68,5 @@ function main(): i32 {
   r = r.it("little-endian reads stay inside the bytes", test_le_reads_stay_in_bounds);
   r = r.it("u16 fields round-trip in both byte orders", test_u16_byte_orders);
   r = r.it("u16 reads stay inside the bytes", test_u16_reads_stay_in_bounds);
-  return r.finish();
+  r.finish()
 }

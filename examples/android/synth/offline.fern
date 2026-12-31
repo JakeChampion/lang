@@ -34,11 +34,11 @@ pub function (o: Offline) send(events: [i64]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function (o: Offline) load(p: patch.Patch): bool {
-  return o.send(patch.events(p, o.rate));
+  o.send(patch.events(p, o.rate))
 }
 
 // The next `frames` frames, with calls of `call` frames to the engine, from
@@ -57,16 +57,16 @@ pub function (o: Offline) play_by(frames: i32, call: i32): f32[] {
     }
     done += n;
   }
-  return out;
+  out
 }
 
 pub function (o: Offline) play(frames: i32): f32[] {
-  return o.play_by(frames, CALL);
+  o.play_by(frames, CALL)
 }
 
 // The frames of a number of seconds.
 pub function (o: Offline) frames(seconds: f64): i32 {
-  return (seconds * o.rate) as i32;
+  (seconds * o.rate) as i32
 }
 
 // The samples as integers of 16 bits.
@@ -77,11 +77,11 @@ pub function quantized(samples: [f32]): i32[] {
     let top = if scaled > 32767.0 { 32767.0 } else { scaled };
     out = out.append((if top < -32768.0 { -32768.0 } else { top }).round() as i32);
   }
-  return out;
+  out
 }
 
 // A WAV file of one channel with samples of 16 bits.
 pub function wav_file(samples: [f32], rate: f64): Result[u8[], pcm.AudioError] {
   let format = pcm.Format { sample_rate: rate as i32, channels: 1, bits_per_sample: 16 };
-  return wav.encode(quantized(samples), format, pcm.Limits { max_input_bytes: 2147483647, max_samples: 2147483647 });
+  wav.encode(quantized(samples), format, pcm.Limits { max_input_bytes: 2147483647, max_samples: 2147483647 })
 }

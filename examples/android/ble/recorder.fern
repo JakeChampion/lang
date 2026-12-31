@@ -67,11 +67,11 @@ pub const WHEEL_MAX: i32 = 3000;
 // The recorder with a wheel of `mm` millimetres. A size outside the limits
 // becomes the nearest limit. The distance of the session stays.
 pub function with_wheel_size(r: Recorder, mm: i32): Recorder {
-  return Recorder { ...r, config: Config { ...r.config, wheel_mm: mm.max(WHEEL_MIN).min(WHEEL_MAX) } };
+  Recorder { ...r, config: Config { ...r.config, wheel_mm: mm.max(WHEEL_MIN).min(WHEEL_MAX) } }
 }
 
 pub function new(config: Config, start: i64, now: i64): Recorder {
-  return Recorder {
+  Recorder {
     config: config,
     log: session.new(start),
     origin: now,
@@ -90,14 +90,14 @@ pub function new(config: Config, start: i64, now: i64): Recorder {
     cycled: false,
     ran: false,
     faults: 0,
-  };
+  }
 }
 
 // The recorder at the start of a new session. It keeps the values and the
 // counts of the sensors, and it has no row, no distance and no fault.
 // `start` and `now` are those of `new`.
 pub function restart(own r: Recorder, start: i64, now: i64): Recorder {
-  return Recorder { ...r, log: session.new(start), origin: now, distance_mm: 0, cycled: false, ran: false, faults: 0 };
+  Recorder { ...r, log: session.new(start), origin: now, distance_mm: 0, cycled: false, ran: false, faults: 0 }
 }
 
 // The value at the time `at`, or None when it is too old for a row. A value
@@ -108,11 +108,11 @@ function live(v: Option[Timed], at: i64, stale_ms: i64): Option[i32] {
       return Some(t.value);
     }
   }
-  return None;
+  None
 }
 
 function limited(v: i32, max: i32): i32 {
-  return v.clamp(0, max);
+  v.clamp(0, max)
 }
 
 // The row of the time `at` on the clock of the recorder.
@@ -122,29 +122,29 @@ function row(r: Recorder, at: i64): session.Sample {
   if r.moved {
     distance = Some((r.distance_mm / 10).min(0xfffffffe) as u32);
   }
-  return session.Sample {
+  session.Sample {
     time: at - r.origin,
     heart_rate: live(r.heart_rate, at, stale).map((v: i32) => limited(v, 254) as u8),
     cadence: live(r.cadence, at, stale).map((v: i32) => limited(v, 254) as u8),
     speed: live(r.speed, at, stale).map((v: i32) => limited(v, 65534) as u16),
     distance: distance,
     temperature: live(r.temperature, at, r.config.slow_ms).map((v: i32) => v as i16),
-  };
+  }
 }
 
 // The values that the screen shows at the time `now`.
 pub function (r: Recorder) latest(now: i64): session.Sample {
-  return row(r, now);
+  row(r, now)
 }
 
 // The time of the next row.
 pub function (r: Recorder) deadline(): i64 {
-  return r.origin + r.log.len() as i64 * r.config.row_ms;
+  r.origin + r.log.len() as i64 * r.config.row_ms
 }
 
 // A sensor value that came at `got` is a value of the row of the time `at`.
 function fresh(r: Recorder, got: i64, at: i64): bool {
-  return got > 0 && got <= at && at - got <= r.config.stale_ms;
+  got > 0 && got <= at && at - got <= r.config.stale_ms
 }
 
 // The recorder with a row for each period that ended at the time `now`.
@@ -159,7 +159,7 @@ pub function tick(own r: Recorder, now: i64): Recorder {
     ran = ran || fresh(r, r.run_at, at);
     at += r.config.row_ms;
   }
-  return Recorder { ...r, log: log, cycled: cycled, ran: ran };
+  Recorder { ...r, log: log, cycled: cycled, ran: ran }
 }
 
 // The value of a count that did not change. A sensor that sees no new
@@ -171,13 +171,13 @@ function stopped(v: Option[Timed], now: i64, stale_ms: i64): Option[Timed] {
       return Some(Timed { value: 0, at: now });
     }
   }
-  return v;
+  v
 }
 
 // True when the count that came at `before` and the count at `now` give a
 // speed: the event time of a sensor wraps after EVENT_TIME_PERIOD_MS.
 function follows(before: i64, now: i64): bool {
-  return now - before < profile.EVENT_TIME_PERIOD_MS as i64;
+  now - before < profile.EVENT_TIME_PERIOD_MS as i64
 }
 
 function with_wheel(own r: Recorder, now: i64, w: profile.Wheel): Recorder {
@@ -193,7 +193,7 @@ function with_wheel(own r: Recorder, now: i64, w: profile.Wheel): Recorder {
       }
     }
   }
-  return Recorder { ...r, speed: speed, distance_mm: distance_mm, moved: true, wheel: Some(w), wheel_at: now };
+  Recorder { ...r, speed: speed, distance_mm: distance_mm, moved: true, wheel: Some(w), wheel_at: now }
 }
 
 function with_crank(own r: Recorder, now: i64, c: profile.Crank): Recorder {
@@ -207,7 +207,7 @@ function with_crank(own r: Recorder, now: i64, c: profile.Crank): Recorder {
       }
     }
   }
-  return Recorder { ...r, cadence: cadence, crank: Some(c), crank_at: now };
+  Recorder { ...r, cadence: cadence, crank: Some(c), crank_at: now }
 }
 
 function with_csc(own r: Recorder, now: i64, m: profile.Csc): Recorder {
@@ -217,7 +217,7 @@ function with_csc(own r: Recorder, now: i64, m: profile.Csc): Recorder {
   if let Some(c) = m.crank {
     r = with_crank(r, now, c);
   }
-  return r;
+  r
 }
 
 // A running sensor gives its speed. Some sensors also give a total
@@ -234,7 +234,7 @@ function with_rsc(own r: Recorder, now: i64, m: profile.Rsc): Recorder {
   } else if r.run_at > 0 && now - r.run_at <= r.config.stale_ms {
     distance_mm += speed as i64 * (now - r.run_at) / 1000;
   }
-  return Recorder {
+  Recorder {
     ...r,
     speed: Some(Timed { value: speed, at: now }),
     cadence: Some(Timed { value: m.cadence, at: now }),
@@ -242,11 +242,11 @@ function with_rsc(own r: Recorder, now: i64, m: profile.Rsc): Recorder {
     moved: true,
     run: m.distance,
     run_at: now,
-  };
+  }
 }
 
 function fault(own r: Recorder): Recorder {
-  return Recorder { ...r, faults: r.faults + 1 };
+  Recorder { ...r, faults: r.faults + 1 }
 }
 
 // The recorder with the new value `bytes` of the characteristic `id`, which
@@ -277,5 +277,5 @@ pub function value(own r: Recorder, now: i64, id: uuid.Uuid, bytes: [u8]): Recor
     }
     return fault(r);
   }
-  return r;
+  r
 }

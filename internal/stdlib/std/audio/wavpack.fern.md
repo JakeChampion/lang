@@ -57,7 +57,7 @@ pub struct Decoded { info: Info, samples: i32[] }
 pub struct FloatDecoded { info: Info, samples: f32[] }
 
 pub function default_limits(): Limits {
-  return Limits { audio: pcm.default_limits(), max_blocks: 65536, max_metadata: 4096 };
+  Limits { audio: pcm.default_limits(), max_blocks: 65536, max_metadata: 4096 }
 }
 
 function close_group(groups: Group[], first: i32, blocks: i32, frame: i64, frames: i32, channels: i32, expected: i32, limits: Limits): Result[Group[], pcm.AudioError] {
@@ -65,7 +65,7 @@ function close_group(groups: Group[], first: i32, blocks: i32, frame: i64, frame
     return Err(pcm.Header);
   }
   let _ = pcm.sample_count(frames, channels, limits.audio)?;
-  return Ok(groups.append(Group { first: first, count: blocks - first, frame: frame, frames: frames }));
+  Ok(groups.append(Group { first: first, count: blocks - first, frame: frame, frames: frames }))
 }
 
 function compatible(input: [u8], value: block.Block, first: pcm.Format, floating: bool, norm: i32): Result[(), pcm.AudioError] {
@@ -77,7 +77,7 @@ function compatible(input: [u8], value: block.Block, first: pcm.Format, floating
   if format.bits_per_sample != first.bits_per_sample || (value.flags & 128u32) != 0u32 != floating || config.norm(input, value)? != norm {
     return Err(pcm.Unsupported);
   }
-  return packet.validate_metadata(value);
+  packet.validate_metadata(value)
 }
 
 function merge_total(previous: i64, current: i64): Result[i64, pcm.AudioError] {
@@ -87,7 +87,7 @@ function merge_total(previous: i64, current: i64): Result[i64, pcm.AudioError] {
   if previous >= 0i64 && previous != current {
     return Err(pcm.Header);
   }
-  return Ok(current);
+  Ok(current)
 }
 
 function finish_group(own state: Scan, limits: Limits): Result[Scan, pcm.AudioError] {
@@ -96,7 +96,7 @@ function finish_group(own state: Scan, limits: Limits): Result[Scan, pcm.AudioEr
     channels = if state.layout.declared { state.layout.channels } else { state.group_channels };
   }
   let groups = close_group(state.groups, state.group_first, state.blocks.len(), state.frame, state.group_frames, state.group_channels, channels, limits)?;
-  return Ok(Scan { ...state, groups: groups, channels: channels, frame: state.frame + state.group_frames as i64, group_first: -1 });
+  Ok(Scan { ...state, groups: groups, channels: channels, frame: state.frame + state.group_frames as i64, group_first: -1 })
 }
 
 function push_audio(own state: Scan, value: block.Block, limits: Limits): Result[Scan, pcm.AudioError] {
@@ -119,7 +119,7 @@ function push_audio(own state: Scan, value: block.Block, limits: Limits): Result
   if final {
     return finish_group(state, limits);
   }
-  return Ok(state);
+  Ok(state)
 }
 
 function push_block(input: [u8], own state: Scan, value: block.Block, format: pcm.Format, floating: bool, norm: i32, limits: Limits): Result[Scan, pcm.AudioError] {
@@ -133,7 +133,7 @@ function push_block(input: [u8], own state: Scan, value: block.Block, format: pc
   if state.group_first >= 0 {
     return Err(pcm.Header);
   }
-  return Ok(Scan { ...state, blocks: state.blocks.append(value) });
+  Ok(Scan { ...state, blocks: state.blocks.append(value) })
 }
 
 function speaker_mask(layout: config.Layout, channels: i32): u32 {
@@ -143,7 +143,7 @@ function speaker_mask(layout: config.Layout, channels: i32): u32 {
   if channels == 1 {
     return 4u32;
   }
-  return if channels == 2 { 3u32 } else { 0u32 };
+  if channels == 2 { 3u32 } else { 0u32 }
 }
 
 function finish_scan(state: Scan, input_bytes: i32, format: pcm.Format, floating: bool, norm: i32, limits: Limits): Result[Index, pcm.AudioError] {
@@ -158,7 +158,7 @@ function finish_scan(state: Scan, input_bytes: i32, format: pcm.Format, floating
     return Err(pcm.Unsupported);
   }
   let info = Info { format: pcm.Format { ...format, channels: channels }, floating: floating, norm_exp: norm, channel_mask: speaker_mask(state.layout, channels), channel_identities: state.layout.identities, total_frames: state.frame };
-  return Ok(Index { info: info, blocks: state.blocks, groups: state.groups, input_bytes: input_bytes, limits: limits });
+  Ok(Index { info: info, blocks: state.blocks, groups: state.groups, input_bytes: input_bytes, limits: limits })
 }
 
 function check_limits(input: [u8], limits: Limits): Result[(), pcm.AudioError] {
@@ -166,12 +166,12 @@ function check_limits(input: [u8], limits: Limits): Result[(), pcm.AudioError] {
   if limits.max_blocks < 1 || limits.max_metadata < 0 {
     return Err(pcm.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 function read_format(input: [u8], first: block.Block): Result[(pcm.Format, i32), pcm.AudioError] {
   let format = config.format(first, config.rate(input, first, 0)?)?;
-  return Ok((format, config.norm(input, first)?));
+  Ok((format, config.norm(input, first)?))
 }
 
 function indexed_block(input: [u8], at: i32, first: block.Block, end: i32, limits: Limits): Result[block.Block, pcm.AudioError] {
@@ -179,7 +179,7 @@ function indexed_block(input: [u8], at: i32, first: block.Block, end: i32, limit
   if value.end > end {
     return Err(pcm.Truncated);
   }
-  return Ok(value);
+  Ok(value)
 }
 
 function audio_header(input: [u8], end: i32, limits: Limits): Result[block.Block, pcm.AudioError] {
@@ -199,7 +199,7 @@ function audio_header(input: [u8], end: i32, limits: Limits): Result[block.Block
     at = value.end;
     count += 1;
   }
-  return Err(pcm.Truncated);
+  Err(pcm.Truncated)
 }
 
 pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError] {
@@ -219,22 +219,22 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
     at = value.end;
     state = push_block(input, state, value, format, floating, norm, limits)?;
   }
-  return finish_scan(state, input.len(), format, floating, norm, limits);
+  finish_scan(state, input.len(), format, floating, norm, limits)
 }
 
 pub function (value: Index) information(): Info {
-  return value.info;
+  value.info
 }
 
 pub function (value: Index) group_count(): i32 {
-  return value.groups.len();
+  value.groups.len()
 }
 
 function group_layout(previous: Option[Info]): config.Layout {
-  return match previous {
+  match previous {
     Some(info) => config.Layout { channels: info.format.channels, mask: info.channel_mask, identities: info.channel_identities, declared: true },
     None => config.Layout { channels: 0, mask: 0u32, identities: [], declared: false },
-  };
+  }
 }
 
 pub function group_builder(previous: Option[Info], position: i64, limits: Limits): Result[GroupBuilder, pcm.AudioError] {
@@ -254,7 +254,7 @@ pub function group_builder(previous: Option[Info], position: i64, limits: Limits
     total = info.total_frames;
   }
   let state = Scan { layout: layout, blocks: [], groups: [], group_first: -1, group_frames: 0, group_channels: 0, channels: layout.channels, frame: position, declared_total: total };
-  return Ok(GroupBuilder { state: state, profile: previous, limits: limits });
+  Ok(GroupBuilder { state: state, profile: previous, limits: limits })
 }
 
 function group_profile(input: [u8], value: block.Block, previous: Option[Info]): Result[Option[Info], pcm.AudioError] {
@@ -265,13 +265,13 @@ function group_profile(input: [u8], value: block.Block, previous: Option[Info]):
     return Ok(None);
   }
   let (format, norm) = read_format(input, value)?;
-  return Ok(Some(Info { format: format, floating: (value.flags & 128u32) != 0u32, norm_exp: norm, channel_mask: 0u32, channel_identities: [], total_frames: value.total }));
+  Ok(Some(Info { format: format, floating: (value.flags & 128u32) != 0u32, norm_exp: norm, channel_mask: 0u32, channel_identities: [], total_frames: value.total }))
 }
 
 function untyped_metadata(input: [u8], own state: Scan, value: block.Block): Result[Scan, pcm.AudioError] {
   packet.validate_metadata(value)?;
   let layout = config.layout(input, value, state.layout)?;
-  return Ok(Scan { ...state, layout: layout, blocks: state.blocks.append(value) });
+  Ok(Scan { ...state, layout: layout, blocks: state.blocks.append(value) })
 }
 
 function make_group_index(own state: Scan, profile: Info, bytes: i32, limits: Limits): Result[GroupIndex, pcm.AudioError] {
@@ -282,7 +282,7 @@ function make_group_index(own state: Scan, profile: Info, bytes: i32, limits: Li
     return Err(pcm.Header);
   }
   let info = Info { ...profile, format: pcm.Format { ...profile.format, channels: state.channels }, total_frames: state.declared_total, channel_mask: speaker_mask(state.layout, state.channels), channel_identities: state.layout.identities };
-  return Ok(GroupIndex { index: Index { info: info, blocks: state.blocks, groups: state.groups, input_bytes: bytes, limits: limits } });
+  Ok(GroupIndex { index: Index { info: info, blocks: state.blocks, groups: state.groups, input_bytes: bytes, limits: limits } })
 }
 
 function check_group_block(input: [u8], state: Scan, value: block.Block, limits: Limits): Result[(), pcm.AudioError] {
@@ -294,7 +294,7 @@ function check_group_block(input: [u8], state: Scan, value: block.Block, limits:
   if value.at != at || value.end > input.len() {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (own builder: GroupBuilder) push(input: [u8], value: block.Block): Result[GroupEvent, pcm.AudioError] {
@@ -320,33 +320,33 @@ pub function (own builder: GroupBuilder) discard_metadata(): Result[GroupBuilder
   if builder.state.group_first >= 0 || builder.state.groups.len() != 0 {
     return Err(pcm.Header);
   }
-  return Ok(GroupBuilder { ...builder, state: Scan { ...builder.state, blocks: [] } });
+  Ok(GroupBuilder { ...builder, state: Scan { ...builder.state, blocks: [] } })
 }
 
 pub function (value: GroupIndex) information(): Info {
-  return value.index.info;
+  value.index.info
 }
 
 pub function (value: GroupIndex) encoded_bytes(): i32 {
-  return value.index.input_bytes;
+  value.index.input_bytes
 }
 
 pub function (value: GroupIndex) frames(): i32 {
-  return value.index.groups[0].frames;
+  value.index.groups[0].frames
 }
 
 pub function (value: GroupIndex) decode_into(input: [u8], own scratch: i32[], own output: i32[]): Result[(i32[], Frame), pcm.AudioError] {
   let group = value.index.groups[0];
   let (reused, samples) = decode_group(input, value.index, group, 0, 0, scratch, output)?;
-  return Ok((reused, Frame { info: value.index.info, first_frame: group.frame, frames: group.frames, samples: samples }));
+  Ok((reused, Frame { info: value.index.info, first_frame: group.frame, frames: group.frames, samples: samples }))
 }
 
 pub function reader(index: Index): FileReader {
-  return FileReader { index: index, group: 0, skip: 0, scratch: [] };
+  FileReader { index: index, group: 0, skip: 0, scratch: [] }
 }
 
 pub function (value: FileReader) information(): Info {
-  return value.index.info;
+  value.index.info
 }
 
 pub function (own value: FileReader) seek(frame: i64): Result[FileReader, pcm.AudioError] {
@@ -368,11 +368,11 @@ pub function (own value: FileReader) seek(frame: i64): Result[FileReader, pcm.Au
     }
   }
   let group = value.index.groups[low];
-  return Ok(FileReader { ...value, group: low, skip: (frame - group.frame) as i32 });
+  Ok(FileReader { ...value, group: low, skip: (frame - group.frame) as i32 })
 }
 
 function stored_padding(value: block.Block): i32 {
-  return if (value.flags & 128u32) != 0u32 { 0 } else { (value.flags >> 13u32 & 31u32) as i32 };
+  if (value.flags & 128u32) != 0u32 { 0 } else { (value.flags >> 13u32 & 31u32) as i32 }
 }
 
 function copy_packet(own output: i32[], scratch: [i32], value: block.Block, channels: i32, to: i32, channel: i32, skip: i32): i32[] {
@@ -383,7 +383,7 @@ function copy_packet(own output: i32[], scratch: [i32], value: block.Block, chan
       output = output.with(to + (frame - skip) * channels + channel + c, scratch[frame * width + c] >> padding);
     }
   }
-  return output;
+  output
 }
 
 function remove_padding(own output: i32[], count: i32, padding: i32): i32[] {
@@ -392,7 +392,7 @@ function remove_padding(own output: i32[], count: i32, padding: i32): i32[] {
       output = output.with(i, output[i] >> padding);
     }
   }
-  return output;
+  output
 }
 
 // The group overwrites its entire range. Preserve only preceding groups.
@@ -401,11 +401,11 @@ function grow_group(previous: [i32], to: i32, count: i32): i32[] {
   for i in 0..to.min(previous.len()) {
     output = output.with(i, previous[i]);
   }
-  return output;
+  output
 }
 
 function single_output(group: Group, skip: i32, to: i32): bool {
-  return group.count == 1 && skip == 0 && to == 0;
+  group.count == 1 && skip == 0 && to == 0
 }
 
 function decode_group(input: [u8], index: Index, group: Group, skip: i32, to: i32, own scratch: i32[], own output: i32[]): Result[(i32[], i32[]), pcm.AudioError] {
@@ -433,7 +433,7 @@ function decode_group(input: [u8], index: Index, group: Group, skip: i32, to: i3
     output = copy_packet(output, scratch, value, channels, to, channel, skip);
     channel += packet.channels(value);
   }
-  return Ok((scratch, output));
+  Ok((scratch, output))
 }
 
 // Hold the immutable encoded source so cached PCM always belongs to this index.
@@ -441,22 +441,22 @@ pub opaque struct SampleReader { input: u8[], cursor: FileReader, cached_group: 
 
 pub function sample_reader(own input: u8[], limits: Limits): Result[SampleReader, pcm.AudioError] {
   let index = inspect(input, limits)?;
-  return Ok(SampleReader { input: input, cursor: reader(index), cached_group: -1, pcm: [] });
+  Ok(SampleReader { input: input, cursor: reader(index), cached_group: -1, pcm: [] })
 }
 
 pub function (value: SampleReader) information(): Info {
-  return value.cursor.information();
+  value.cursor.information()
 }
 
 pub function (value: SampleReader) position(): i64 {
   let at = value.cursor.group;
   let index = value.cursor.index;
-  return if at == index.groups.len() { index.info.total_frames } else { index.groups[at].frame + value.cursor.skip as i64 };
+  if at == index.groups.len() { index.info.total_frames } else { index.groups[at].frame + value.cursor.skip as i64 }
 }
 
 pub function (own value: SampleReader) seek(frame: i64): Result[SampleReader, pcm.AudioError] {
   let cursor = value.cursor.seek(frame)?;
-  return Ok(SampleReader { ...value, cursor: cursor });
+  Ok(SampleReader { ...value, cursor: cursor })
 }
 
 function read_group_part(own state: SampleReader, group: Group, take: i32, written: i32, own output: i32[]): Result[(SampleReader, i32[]), pcm.AudioError] {
@@ -480,7 +480,7 @@ function read_group_part(own state: SampleReader, group: Group, take: i32, writt
   }
   let done = skip + take == group.frames;
   let next = FileReader { index: index, group: if done { at + 1 } else { at }, skip: if done { 0 } else { skip + take }, scratch: scratch };
-  return Ok((SampleReader { input: input, cursor: next, cached_group: cached_group, pcm: cached }, output));
+  Ok((SampleReader { input: input, cursor: next, cached_group: cached_group, pcm: cached }, output))
 }
 
 pub function (own state: SampleReader) read_into(frames: i32, own output: i32[]): Result[(SampleReader, Frame), pcm.AudioError] {
@@ -503,7 +503,7 @@ pub function (own state: SampleReader) read_into(frames: i32, own output: i32[])
     output = buffer;
     written += take;
   }
-  return Ok((state, Frame { info: info, first_frame: first, frames: count, samples: output }));
+  Ok((state, Frame { info: info, first_frame: first, frames: count, samples: output }))
 }
 
 pub function (own value: FileReader) read(input: [u8], own output: i32[]): Result[(FileReader, Frame), pcm.AudioError] {
@@ -516,7 +516,7 @@ pub function (own value: FileReader) read(input: [u8], own output: i32[]): Resul
   }
   let group = index.groups[at];
   let (reused, samples) = decode_group(input, index, group, skip, 0, scratch, output)?;
-  return Ok((FileReader { index: index, group: at + 1, skip: 0, scratch: reused }, Frame { info: index.info, first_frame: group.frame + skip as i64, frames: group.frames - skip, samples: samples }));
+  Ok((FileReader { index: index, group: at + 1, skip: 0, scratch: reused }, Frame { info: index.info, first_frame: group.frame + skip as i64, frames: group.frames - skip, samples: samples }))
 }
 
 function decode_all(input: [u8], index: Index): Result[Decoded, pcm.AudioError] {
@@ -531,7 +531,7 @@ function decode_all(input: [u8], index: Index): Result[Decoded, pcm.AudioError] 
     scratch = reused;
     output = samples;
   }
-  return Ok(Decoded { info: index.info, samples: output });
+  Ok(Decoded { info: index.info, samples: output })
 }
 
 pub function decode(input: [u8], limits: Limits): Result[Decoded, pcm.AudioError] {
@@ -539,11 +539,11 @@ pub function decode(input: [u8], limits: Limits): Result[Decoded, pcm.AudioError
   if index.info.floating {
     return Err(pcm.Unsupported);
   }
-  return decode_all(input, index);
+  decode_all(input, index)
 }
 
 pub function decode_bits(input: [u8], limits: Limits): Result[Decoded, pcm.AudioError] {
-  return decode_all(input, inspect(input, limits)?);
+  decode_all(input, inspect(input, limits)?)
 }
 
 pub function decode_float(input: [u8], limits: Limits): Result[FloatDecoded, pcm.AudioError] {
@@ -556,6 +556,6 @@ pub function decode_float(input: [u8], limits: Limits): Result[FloatDecoded, pcm
   for value in decoded.samples {
     samples = samples.append(f32_from_bits(value));
   }
-  return Ok(FloatDecoded { info: decoded.info, samples: samples });
+  Ok(FloatDecoded { info: decoded.info, samples: samples })
 }
 ```

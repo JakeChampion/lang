@@ -49,5 +49,5 @@ function __fern_read_dir_all(path: string): Result[string[], IoError] {
   if bad < 0 {
     return Err(__fern_io_error(-bad, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(names);
+  Ok(names)
 }

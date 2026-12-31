@@ -7,11 +7,11 @@ function copied(bytes: [u8], first: i32, count: i32): u8[] {
   for i in first..first + count {
     result = result.append(bytes[i]);
   }
-  return result;
+  result
 }
 
 function source(bytes: u8[], position: Cell[i32], calls: Cell[i32], partial: bool): (i32) => Result[u8[], IoError] {
-  return (requested: i32): Result[u8[], IoError] => {
+  (requested: i32): Result[u8[], IoError] => {
     let sizes = [1, 3, 27, 255, 4096];
     let count = if partial && requested > sizes[calls.get() % sizes.len()] { sizes[calls.get() % sizes.len()] } else { requested };
     let remaining = bytes.len() - position.get();
@@ -19,12 +19,12 @@ function source(bytes: u8[], position: Cell[i32], calls: Cell[i32], partial: boo
     let result = copied(bytes, position.get(), count);
     position.set(position.get() + count);
     calls.set(calls.get() + 1);
-    return Ok(result);
-  };
+    Ok(result)
+  }
 }
 
 function no_more_reads(_: i32): Result[u8[], IoError] {
-  return Err(IoError.Interrupted);
+  Err(IoError.Interrupted)
 }
 
 function completed(own state: input.Input): Result[(), string] {
@@ -35,7 +35,7 @@ function completed(own state: input.Input): Result[(), string] {
       return Ok(());
     }
   }
-  return Err("completed input read again");
+  Err("completed input read again")
 }
 
 function checked_step(own state: input.Input, read: (i32) => Result[u8[], IoError], calls: Cell[i32]): Result[(input.Input, input.ReadEvent), string] {
@@ -48,7 +48,7 @@ function checked_step(own state: input.Input, read: (i32) => Result[u8[], IoErro
   if next.chunk.len() > next.chunk_size || next.position > next.chunk.len() {
     return Err("bounded input buffer");
   }
-  return Ok((next, event));
+  Ok((next, event))
 }
 
 pub function progress_event(own event: input.ReadEvent, ref: opus_file_check.Reference, progress: opus_file_check.Progress): Result[(opus_file_check.Progress, bool), string] {
@@ -66,7 +66,7 @@ pub function progress_event(own event: input.ReadEvent, ref: opus_file_check.Ref
 }
 
 function complete_progress(ref: opus_file_check.Reference, progress: opus_file_check.Progress, position: i32): bool {
-  return progress.link == ref.links.len() && progress.stage == 0 && position == ref.bytes.len();
+  progress.link == ref.links.len() && progress.stage == 0 && position == ref.bytes.len()
 }
 
 pub function run(ref: opus_file_check.Reference, chunk_size: i32, partial: bool): Result[(), string] {
@@ -92,7 +92,7 @@ pub function run(ref: opus_file_check.Reference, chunk_size: i32, partial: bool)
   if !complete_progress(ref, progress, position.get()) {
     return Err("complete PCM, metadata, or input count");
   }
-  return completed(state);
+  completed(state)
 }
 
 pub function run_next(ref: opus_file_check.Reference): Result[(), string] {
@@ -112,5 +112,5 @@ pub function run_next(ref: opus_file_check.Reference): Result[(), string] {
   if progress.link != ref.links.len() {
     return Err("complete output from next");
   }
-  return completed(state);
+  completed(state)
 }

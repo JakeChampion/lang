@@ -5,71 +5,71 @@ import "std/i64";
 import "std/clock";
 
 function header_len(): i32 {
-  return 16;
+  16
 }
 
 function max_payload(): i32 {
-  return 240;
+  240
 }
 
 function max_packet(): i32 {
-  return 256;
+  256
 }
 
 function magic0(): i32 {
-  return 254;
+  254
 }
 
 function magic1(): i32 {
-  return 82;
+  82
 }
 
 function version(): i32 {
-  return 1;
+  1
 }
 
 function msg_echo(): i32 {
-  return 1;
+  1
 }
 
 function msg_sum(): i32 {
-  return 2;
+  2
 }
 
 function msg_reverse(): i32 {
-  return 3;
+  3
 }
 
 function msg_upper(): i32 {
-  return 4;
+  4
 }
 
 function st_ok(): i32 {
-  return 0;
+  0
 }
 
 function st_bad_magic(): i32 {
-  return 1;
+  1
 }
 
 function st_bad_version(): i32 {
-  return 2;
+  2
 }
 
 function st_bad_type(): i32 {
-  return 3;
+  3
 }
 
 function st_oversize(): i32 {
-  return 4;
+  4
 }
 
 function st_truncated(): i32 {
-  return 5;
+  5
 }
 
 function st_bad_checksum(): i32 {
-  return 6;
+  6
 }
 
 function checksum(bytes: u8[], from: i32, n: i32): i32 {
@@ -79,7 +79,7 @@ function checksum(bytes: u8[], from: i32, n: i32): i32 {
     a = (a + bytes[from + i] as i32) % 255;
     b = (b + a) % 255;
   }
-  return b * 256 + a;
+  b * 256 + a
 }
 
 struct Request {
@@ -91,18 +91,18 @@ struct Request {
 }
 
 function read_u16(bytes: u8[], at: i32): i32 {
-  return bytes[at] as i32 + bytes[at + 1] as i32 * 256;
+  bytes[at] as i32 + bytes[at + 1] as i32 * 256
 }
 
 function read_u32(bytes: u8[], at: i32): i64 {
-  return bytes[at] as i64
+  bytes[at] as i64
     + bytes[at + 1] as i64 * 256i64
     + bytes[at + 2] as i64 * 65536i64
-    + bytes[at + 3] as i64 * 16777216i64;
+    + bytes[at + 3] as i64 * 16777216i64
 }
 
 function known_type(t: i32): bool {
-  return t == msg_echo() || t == msg_sum() || t == msg_reverse() || t == msg_upper();
+  t == msg_echo() || t == msg_sum() || t == msg_reverse() || t == msg_upper()
 }
 
 function parse(wire: u8[], wire_len: i32): Request {
@@ -130,7 +130,7 @@ function parse(wire: u8[], wire_len: i32): Request {
   if !known_type(t) {
     return Request { status: st_bad_type(), msg_type: t, req_id: id, at: 0, len: 0 };
   }
-  return Request { status: st_ok(), msg_type: t, req_id: id, at: header_len(), len: plen };
+  Request { status: st_ok(), msg_type: t, req_id: id, at: header_len(), len: plen }
 }
 
 function transform(wire: u8[], req: Request): u8[] {
@@ -164,7 +164,7 @@ function transform(wire: u8[], req: Request): u8[] {
   for b in 0..8 {
     out = out.append((total / pow256(b) % 256i64) as u8);
   }
-  return out;
+  out
 }
 
 function pow256(k: i32): i64 {
@@ -172,7 +172,7 @@ function pow256(k: i32): i64 {
   for _ in 0..k {
     p *= 256i64;
   }
-  return p;
+  p
 }
 
 function encode(req: Request, body: u8[]): u8[] {
@@ -197,22 +197,22 @@ function encode(req: Request, body: u8[]): u8[] {
   for i in 0..plen {
     out = out.append(body[i]);
   }
-  return out;
+  out
 }
 
 function gen_payload_len(n: i64): i32 {
-  return (n * 37i64 % 241i64) as i32;
+  (n * 37i64 % 241i64) as i32
 }
 
 function gen_byte(n: i64, j: i32): u8 {
-  return (((n + j as i64) % 251i64) as i32) as u8;
+  (((n + j as i64) % 251i64) as i32) as u8
 }
 
 function corruption(n: i64): i32 {
   if n % 17i64 != 0i64 {
     return -1;
   }
-  return (n / 17i64 % 6i64) as i32;
+  (n / 17i64 % 6i64) as i32
 }
 
 function build_request(own wire: u8[], n: i64): u8[] {
@@ -258,7 +258,7 @@ function build_request(own wire: u8[], n: i64): u8[] {
   wire = wire.with(12, (ck % 256) as u8);
   wire = wire.with(13, (ck / 256) as u8);
   wire = wire.with(14, 0 as u8);
-  return wire.with(15, 0 as u8);
+  wire.with(15, 0 as u8)
 }
 
 function wire_len_for(n: i64): i32 {
@@ -266,7 +266,7 @@ function wire_len_for(n: i64): i32 {
   if corruption(n) == 4 {
     return header_len() + plen - 1;
   }
-  return header_len() + plen;
+  header_len() + plen
 }
 
 function mix(d: i64, b: i32): i64 {
@@ -276,7 +276,7 @@ function mix(d: i64, b: i32): i64 {
   if x < 0i64 {
     x = -x;
   }
-  return x % 1000000007i64;
+  x % 1000000007i64
 }
 
 struct Counts {
@@ -310,7 +310,7 @@ function tally(c: Counts, status: i32): Counts {
   if status == st_truncated() {
     return Counts { ...c, truncated: c.truncated + 1i64 };
   }
-  return Counts { ...c, bad_checksum: c.bad_checksum + 1i64 };
+  Counts { ...c, bad_checksum: c.bad_checksum + 1i64 }
 }
 
 function serve(wire: u8[], n: i64, c: Counts): Counts {
@@ -326,15 +326,15 @@ function serve(wire: u8[], n: i64, c: Counts): Counts {
   }
   let moved = body.len() as i64 + resp.len() as i64;
   let out = tally(c, req.status);
-  return Counts { ...out, digest: d, copied: out.copied + moved };
+  Counts { ...out, digest: d, copied: out.copied + moved }
 }
 
 function zero_counts(): Counts {
-  return Counts {
+  Counts {
     ok: 0i64, bad_magic: 0i64, bad_version: 0i64, bad_type: 0i64,
     oversize: 0i64, truncated: 0i64, bad_checksum: 0i64,
     digest: 1469598103934665603i64, copied: 0i64,
-  };
+  }
 }
 
 function zeros_u8(n: i32): u8[] {
@@ -342,7 +342,7 @@ function zeros_u8(n: i32): u8[] {
   for i in 0..n {
     xs = xs.with(i, 0 as u8);
   }
-  return xs;
+  xs
 }
 
 function main(): i32 {
@@ -393,5 +393,5 @@ function main(): i32 {
     + f",\"requests_per_sec\":{requests * 1000000000i64 / elapsed_ns},\"round_p50_ns\":{rep.p50_ns()}"
     + f",\"round_p95_ns\":{rep.p95_ns()},\"round_p99_ns\":{rep.p99_ns()}"
     + f",\"round_p999_ns\":{rep.p999_ns()},\"round_max_ns\":{rep.max_ns()}}}");
-  return 0;
+  0
 }

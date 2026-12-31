@@ -101,11 +101,11 @@ pub(package) function __map_pow2_ceil(n: i32): i32 {
     }
     p = p << 1;
   }
-  return p;
+  p
 }
 
 pub(package) function __map_hdr_bytes(keyKind: i32): i32 {
-  return 32;
+  32
 }
 
 // The number of empty slots that an insert can take before a rehash. A
@@ -136,27 +136,27 @@ function __map_hdr(buf: usize): i32 {
 }
 
 function __map_buf_bytes(cap: i32, hdr: i32): i32 {
-  return hdr + cap * (4 + 2 * __ptr_width()) + cap + 8;
+  hdr + cap * (4 + 2 * __ptr_width()) + cap + 8
 }
 
 function __map_ctrl_base(buf: usize, cap: i32): usize {
-  return buf + __map_hdr(buf) as usize + (cap * (4 + 2 * __ptr_width())) as usize;
+  buf + __map_hdr(buf) as usize + (cap * (4 + 2 * __ptr_width())) as usize
 }
 
 function __map_h2(h: i32): i32 {
-  return (h as u32 >> 25 as u32) as i32;
+  (h as u32 >> 25 as u32) as i32
 }
 
 function __map_swar_lo(): u64 {
-  return 72340172838076673 as u64;
+  72340172838076673 as u64
 }
 
 function __map_swar_hi(): u64 {
-  return 9259542123273814144 as u64;
+  9259542123273814144 as u64
 }
 
 function __map_swar_all(): u64 {
-  return 18446744073709551615 as u64;
+  18446744073709551615 as u64
 }
 
 function __map_ctrl_set(ctrlBase: usize, cap: i32, i: i32, v: i32): () {
@@ -186,7 +186,7 @@ function __map_wang_mix(k: i32): i32 {
   h ^= (h as u32 >> 4 as u32) as i32;
   h *= 668265261;
   h ^= (h as u32 >> 15 as u32) as i32;
-  return h;
+  h
 }
 
 // Each 4-byte word goes into a 64-bit product, and the high half of the
@@ -234,7 +234,7 @@ function __map_str_hash(s: string, seed: i32): i32 {
     h = (h ^ w as u64) * k;
     h ^= h >> 32 as u64;
   }
-  return (h as u32) as i32;
+  (h as u32) as i32
 }
 ```
 
@@ -243,7 +243,7 @@ function __map_str_hash(s: string, seed: i32): i32 {
 ```fern
 <<4 pub(package) function __map_hash(k: i32, keyKind: i32): i32>>=
 pub(package) function __map_hash(k: i32, keyKind: i32): i32 {
-  return __map_wang_mix(k);
+  __map_wang_mix(k)
 }
 
 pub(package) function map_new_impl(cap_hint: i32, keyTag: i32, valKind: i32): usize {
@@ -404,15 +404,15 @@ pub(package) function __map_len_impl(m: usize): i32 {
 ```fern
 <<7 function __map_hash_scalar(k: usize): i32>>=
 function __map_hash_scalar(k: usize): i32 {
-  return __map_wang_mix(k as i32);
+  __map_wang_mix(k as i32)
 }
 
 function __map_eq_scalar(a: usize, b: usize): bool {
-  return a == b;
+  a == b
 }
 
 function __map_hash_wide(k: usize): i32 {
-  return cmp.__hash_mix_i64(__map_cell_load(k));
+  cmp.__hash_mix_i64(__map_cell_load(k))
 }
 
 function __map_eq_wide(a: usize, b: usize): bool {
@@ -439,7 +439,7 @@ function __map_bucket_hash(k: usize, hash_fn: (usize) => i32, seed: i32): i32 {
       return __map_str_hash(k as string, seed);
     }
   }
-  return hash_fn(k);
+  hash_fn(k)
 }
 ```
 
@@ -461,7 +461,7 @@ pub(package) function __map_lookup(m: usize, k: usize): i32 {
 }
 
 pub(package) function __map_has_impl(m: usize, k: usize): bool {
-  return __map_lookup(m, k) != -1;
+  __map_lookup(m, k) != -1
 }
 ```
 
@@ -641,7 +641,7 @@ pub(package) function __map_lookup_val(m: usize, k: usize): usize {
   if idx == -1 {
     return 0;
   }
-  return __map_val_at(m, idx);
+  __map_val_at(m, idx)
 }
 
 pub(package) function __map_grow(m: usize): usize {
@@ -1302,7 +1302,7 @@ function __map_lookup_keyed(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: 
 ```fern
 <<16 pub(package) function __map_has_keyed_impl(m: usize, k: usize, hash_fn: (usize)>>=
 pub(package) function __map_has_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): bool {
-  return __map_lookup_keyed(m, k, hash_fn, eq_fn) != -1;
+  __map_lookup_keyed(m, k, hash_fn, eq_fn) != -1
 }
 
 pub(package) function __map_get_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): Option[usize] {
@@ -1353,7 +1353,7 @@ pub(package) function __map_lookup_val_keyed(m: usize, k: usize, hash_fn: (usize
   if idx == -1 {
     return 0;
   }
-  return __map_val_at(m, idx);
+  __map_val_at(m, idx)
 }
 ```
 
@@ -1421,7 +1421,7 @@ function __map_grow_keyed(m: usize, hash_fn: (usize) => i32): usize {
 pub(package) function __map_set_keyed_impl(m: usize, k: usize, v: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): usize {
   m = __map_cow_inplace(m);
   __map_put_keyed(m, k, v, hash_fn, eq_fn);
-  return m;
+  m
 }
 
 pub(package) function __map_put_keyed(m: usize, k: usize, v: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): usize {
@@ -1606,7 +1606,7 @@ pub function (m: Map[K, V]) entries(): (K, V)[] {
   for (k, v) in m {
     out = out.append((k, v));
   }
-  return out;
+  out
 }
 
 pub function (m: Map[K, V]) merge(other: Map[K, V]): Map[K, V] {
@@ -1614,7 +1614,7 @@ pub function (m: Map[K, V]) merge(other: Map[K, V]): Map[K, V] {
   for (k, v) in other {
     out = out.insert(k, v);
   }
-  return out;
+  out
 }
 
 pub function from[K, V](pairs: (K, V)[]): Map[K, V] {
@@ -1622,7 +1622,7 @@ pub function from[K, V](pairs: (K, V)[]): Map[K, V] {
   for p in pairs {
     m = m.insert(p.0, p.1);
   }
-  return m;
+  m
 }
 
 pub function (m: Map[K, V]) get_or_insert(k: K, fallback: V): (Map[K, V], V) {
@@ -1640,11 +1640,11 @@ pub function (m: Map[K, V]) get_or_insert(k: K, fallback: V): (Map[K, V], V) {
 pub function (m: Map[K, V]) update(k: K, init: V, fn: (V) => V): Map[K, V] {
   let cur = m.get_or(k, init);
   let held = m.insert(k, init);
-  return held.insert(k, fn(cur));
+  held.insert(k, fn(cur))
 }
 
 pub function (m: Map[K, V]) is_empty(): bool {
-  return m.len() == 0;
+  m.len() == 0
 }
 
 pub function (m: Map[K, V]) fold[A](init: A, f: (A, K, V) => A): A {
@@ -1652,7 +1652,7 @@ pub function (m: Map[K, V]) fold[A](init: A, f: (A, K, V) => A): A {
   for (k, v) in m {
     acc = f(acc, k, v);
   }
-  return acc;
+  acc
 }
 
 pub function (m: Map[K, V]) for_each(f: (K, V) => ()): () {
@@ -1666,7 +1666,7 @@ pub function (m: Map[K, V]) map_values[W](f: (V) => W): Map[K, W] {
   for (k, v) in m {
     out = out.insert(k, f(v));
   }
-  return out;
+  out
 }
 
 pub function (m: Map[K, V]) filter(pred: (K, V) => bool): Map[K, V] {
@@ -1676,7 +1676,7 @@ pub function (m: Map[K, V]) filter(pred: (K, V) => bool): Map[K, V] {
       out = out.insert(k, v);
     }
   }
-  return out;
+  out
 }
 
 pub function (m: Map[K, V: cmp.Eq]) contains_value(target: V): bool {
@@ -1685,11 +1685,11 @@ pub function (m: Map[K, V: cmp.Eq]) contains_value(target: V): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The pin reserves Map.iter, so its source provider has a different name.
 pub function (m: Map[K, V]) __iterator(): iter.ArrayIter[(K, V)] {
-  return iter.of(m.entries());
+  iter.of(m.entries())
 }
 ```

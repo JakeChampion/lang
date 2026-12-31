@@ -12,7 +12,7 @@ function bytes(data: string): u8[] {
   if let Ok(b) = base64.decode(data) {
     return b;
   }
-  return [];
+  []
 }
 
 // The rows of the picture `p`.
@@ -20,13 +20,13 @@ function rows_of(p: fax_vectors.Picture): u8[] {
   if let Ok(b) = deflate.zlib_decode(bytes(p.want), 16777216) {
     return b;
   }
-  return [];
+  []
 }
 
 // What a decode gave: the count of its rows, and its error.
 function summary(d: fax.Decoded): string {
   let error = if let Some(e) = d.error { e.message() } else { "no error" };
-  return d.rows.to_string() + " rows, " + error;
+  d.rows.to_string() + " rows, " + error
 }
 
 // The first difference between the decode `d` and the `rows` rows `want`
@@ -44,11 +44,11 @@ function difference(d: fax.Decoded, want: [u8], columns: i32, rows: i32): string
       return "row " + (i / width).to_string() + " is different at the byte " + (i % width).to_string();
     }
   }
-  return "";
+  ""
 }
 
 function options_of(c: fax_vectors.Case, p: fax_vectors.Picture, rows: i32): fax.Options {
-  return fax.Options { ...fax.options(c.scheme, p.columns), rows: rows, aligned: c.aligned };
+  fax.Options { ...fax.options(c.scheme, p.columns), rows: rows, aligned: c.aligned }
 }
 
 // Each picture in each form, with the count of the rows and with no count.
@@ -65,7 +65,7 @@ function test_vectors(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A decode stops after the count of the rows of its options.
@@ -80,7 +80,7 @@ function test_some_rows(): test.TestOutcome {
       return test.fail(p.name + " " + c.form + ": " + wrong);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // `data` with the bytes `more` after it.
@@ -88,7 +88,7 @@ function with_bytes(own data: u8[], more: [u8]): u8[] {
   for b in more {
     data = data.append(b);
   }
-  return data;
+  data
 }
 
 // A decode with no count of rows stops at the codes that end the data.
@@ -117,7 +117,7 @@ function test_end_codes(): test.TestOutcome {
       return test.fail(p.name + " " + c.form + ": " + wrong);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A black pixel is a 1 bit with `black_one`: each bit is the other bit.
@@ -135,14 +135,14 @@ function test_black_one(): test.TestOutcome {
       return test.fail(p.name + " " + c.form + ": " + wrong);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The decode of `data` as text: the rows in hexadecimal digits, and the
 // error.
 function shown(data: [u8], o: fax.Options): string {
   let d = fax.decode(data, o);
-  return hex.encode(d.out) + " " + summary(d);
+  hex.encode(d.out) + " " + summary(d)
 }
 
 // Rows that the test writes bit by bit.
@@ -199,7 +199,7 @@ function test_by_hand(): test.TestOutcome {
     "ffff 1 rows, no error",
     "ff 1 rows, no error",
   ];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // Data that a correct encoder does not write: the rows before the error,
@@ -252,7 +252,7 @@ function test_errors(): test.TestOutcome {
     " 0 rows, the row or the data are too large",
     " 0 rows, the row or the data are too large",
   ];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // Output above the limit of the caller.
@@ -273,7 +273,7 @@ function test_limit(): test.TestOutcome {
     "0 rows, the output is larger than the limit",
     "0 rows, the output is larger than the limit",
   ];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // Some parts of the data of each case, and data with a changed bit: a
@@ -300,7 +300,7 @@ function test_damaged(): test.TestOutcome {
       at += step;
     }
   }
-  return test.assert_gt(decodes, 600);
+  test.assert_gt(decodes, 600)
 }
 
 // The first difference between the bytes `got` and `want`, or the empty
@@ -314,7 +314,7 @@ function unequal(got: [u8], want: [u8]): string {
       return "the byte " + i.to_string() + " is " + got[i].to_string() + ", not " + want[i].to_string();
     }
   }
-  return "";
+  ""
 }
 
 // The encoder gives the bytes that libtiff writes for each picture in the
@@ -336,7 +336,7 @@ function test_encode(): test.TestOutcome {
     }
     done += 1;
   }
-  return test.assert_eq(done, pictures.len());
+  test.assert_eq(done, pictures.len())
 }
 
 // The 24 bits of `data` from the bit `pos`.
@@ -345,7 +345,7 @@ function bits_24(data: [u8], pos: i32): i32 {
   for at in pos..pos + 24 {
     out = out << 1 | data[at >> 3] as i32 >> 7 - (at & 7) & 1;
   }
-  return out;
+  out
 }
 
 // `Decoded.end` is the bit after the codes of the last row. In the data
@@ -367,7 +367,7 @@ function test_end(): test.TestOutcome {
     bits_24(data, d.end).to_string(),
     ((data.len() * 8 - d.end) / 8).to_string(),
   ];
-  return test.assert_eq(got.join(" "), "16 3 3 0 3 4097 3");
+  test.assert_eq(got.join(" "), "16 3 3 0 3 4097 3")
 }
 
 // The encoder does not read the bits after the last pixel of a row. A
@@ -382,7 +382,7 @@ function test_encode_pad(): test.TestOutcome {
     return test.fail("the encoder gave an error");
   };
   let d = fax.decode(data, fax.options(fax.TwoD, 10));
-  return test.assert_eq(unequal(data, same) + "|" + unequal(d.out, clean) + "|" + summary(d), "||3 rows, no error");
+  test.assert_eq(unequal(data, same) + "|" + unequal(d.out, clean) + "|" + summary(d), "||3 rows, no error")
 }
 
 // Rows that the encoder does not take, and no rows.
@@ -402,7 +402,7 @@ function test_encode_sizes(): test.TestOutcome {
   ];
   let size = "the row or the data are too large";
   let want = ["001001", "80080080", size, size, size, size];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // The data of the encoder for `rows` in hexadecimal digits, or its error.
@@ -431,5 +431,5 @@ function main(): i32 {
   r = r.it("the encoder gives the bytes of libtiff", test_encode);
   r = r.it("the encoder and the bits after a row", test_encode_pad);
   r = r.it("the encoder and sizes", test_encode_sizes);
-  return r.finish();
+  r.finish()
 }

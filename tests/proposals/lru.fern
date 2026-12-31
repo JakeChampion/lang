@@ -44,7 +44,7 @@ function str_gt(a: string, b: string): bool {
     }
     i += 1;
   }
-  return a.len() > b.len();
+  a.len() > b.len()
 }
 
 struct Entry { key: string, val: i32 }
@@ -52,7 +52,7 @@ struct Entry { key: string, val: i32 }
 struct Cache { entries: Entry[], cap: i32, hits: i32, misses: i32 }
 
 function cache_new(cap: i32): Cache {
-  return Cache { entries: [], cap: cap, hits: 0, misses: 0 };
+  Cache { entries: [], cap: cap, hits: 0, misses: 0 }
 }
 
 function index_of_key(c: Cache, k: string): i32 {
@@ -63,7 +63,7 @@ function index_of_key(c: Cache, k: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function promote(es: Entry[], at: i32): Entry[] {
@@ -75,7 +75,7 @@ function promote(es: Entry[], at: i32): Entry[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function get(c: Cache, k: string): (Cache, Option[i32]) {
@@ -87,10 +87,10 @@ function get(c: Cache, k: string): (Cache, Option[i32]) {
     }, None);
   }
   let v = c.entries[at].val;
-  return (Cache {
+  (Cache {
     entries: promote(c.entries, at), cap: c.cap,
     hits: c.hits + 1, misses: c.misses,
-  }, Some(v));
+  }, Some(v))
 }
 
 function put(c: Cache, k: string, v: i32): Cache {
@@ -122,11 +122,11 @@ function put(c: Cache, k: string, v: i32): Cache {
     next = next.append(kept[m]);
     m += 1;
   }
-  return Cache { entries: next, cap: c.cap, hits: c.hits, misses: c.misses };
+  Cache { entries: next, cap: c.cap, hits: c.hits, misses: c.misses }
 }
 
 function contains(c: Cache, k: string): bool {
-  return index_of_key(c, k) >= 0;
+  index_of_key(c, k) >= 0
 }
 
 function order(c: Cache): string {
@@ -139,7 +139,7 @@ function order(c: Cache): string {
     out = out + c.entries[i].key + "=" + c.entries[i].val.to_string();
     i += 1;
   }
-  return out;
+  out
 }
 
 function hit_rate_milli(c: Cache): i32 {
@@ -147,7 +147,7 @@ function hit_rate_milli(c: Cache): i32 {
   if total == 0 {
     return 0;
   }
-  return c.hits * 1000 / total;
+  c.hits * 1000 / total
 }
 
 struct Model {
@@ -161,7 +161,7 @@ struct Model {
 }
 
 function model_new(cap: i32): Model {
-  return Model { keys: [], vals: [], used: [], cap: cap, clock: 0, hits: 0, misses: 0 };
+  Model { keys: [], vals: [], used: [], cap: cap, clock: 0, hits: 0, misses: 0 }
 }
 
 function model_find(m: Model, k: string): i32 {
@@ -172,7 +172,7 @@ function model_find(m: Model, k: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function model_get(m: Model, k: string): (Model, Option[i32]) {
@@ -183,10 +183,10 @@ function model_get(m: Model, k: string): (Model, Option[i32]) {
       clock: m.clock, hits: m.hits, misses: m.misses + 1,
     }, None);
   }
-  return (Model {
+  (Model {
     keys: m.keys, vals: m.vals, used: m.used.with(at, m.clock + 1),
     cap: m.cap, clock: m.clock + 1, hits: m.hits + 1, misses: m.misses,
-  }, Some(m.vals[at]));
+  }, Some(m.vals[at]))
 }
 
 function model_put(m: Model, k: string, v: i32): Model {
@@ -228,10 +228,10 @@ function model_put(m: Model, k: string, v: i32): Model {
     vals = nv;
     used = nu;
   }
-  return Model {
+  Model {
     keys: keys.append(k), vals: vals.append(v), used: used.append(m.clock + 1),
     cap: m.cap, clock: m.clock + 1, hits: m.hits, misses: m.misses,
-  };
+  }
 }
 
 function model_keys_sorted(m: Model): string {
@@ -265,7 +265,7 @@ function model_keys_sorted(m: Model): string {
     out += ks[k];
     k += 1;
   }
-  return out;
+  out
 }
 
 function cache_keys_sorted(c: Cache): string {
@@ -278,7 +278,7 @@ function cache_keys_sorted(c: Cache): string {
     };
     i += 1;
   }
-  return model_keys_sorted(m);
+  model_keys_sorted(m)
 }
 
 function test_a_read_promotes(): test.TestOutcome {
@@ -308,7 +308,7 @@ function test_a_read_promotes(): test.TestOutcome {
   if order(c) != "d=4,a=1,c=3" {
     return test.fail("recency order is \"" + order(c) + "\", want \"d=4,a=1,c=3\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_matches_the_timestamp_model(): test.TestOutcome {
@@ -358,7 +358,7 @@ function test_matches_the_timestamp_model(): test.TestOutcome {
     }
     ci += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_counters_account_for_every_read(): test.TestOutcome {
@@ -390,7 +390,7 @@ function test_counters_account_for_every_read(): test.TestOutcome {
   if hit_rate_milli(cache_new(4)) != 0 {
     return test.fail("an unread cache reported a non-zero hit rate");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_put_of_an_existing_key_updates_and_promotes(): test.TestOutcome {
@@ -423,7 +423,7 @@ function test_put_of_an_existing_key_updates_and_promotes(): test.TestOutcome {
   if c2.hits != 1 {
     return test.fail("the read did not count as a hit");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_capacity_edges(): test.TestOutcome {
@@ -453,7 +453,7 @@ function test_capacity_edges(): test.TestOutcome {
   if neg.entries.len() != 0 {
     return test.fail("negative cap stored entries");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_same_sequence_gives_the_same_state(): test.TestOutcome {
@@ -479,7 +479,7 @@ function test_the_same_sequence_gives_the_same_state(): test.TestOutcome {
   if a.hits != b.hits || a.misses != b.misses {
     return test.fail("counters diverged");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -512,5 +512,5 @@ function main(): i32 {
   r = r.it("put of an existing key updates and promotes", test_put_of_an_existing_key_updates_and_promotes);
   r = r.it("capacity edges", test_capacity_edges);
   r = r.it("the same sequence gives the same state", test_the_same_sequence_gives_the_same_state);
-  return r.finish();
+  r.finish()
 }

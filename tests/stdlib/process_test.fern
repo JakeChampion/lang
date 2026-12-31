@@ -4,17 +4,17 @@ import "std/process";
 import "std/string";
 
 function text(b: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 // The output, the error and the status of a run, or the error of a start.
 function ran(program: string, args: string[], input: string): string {
-  return match process.run(program, args, input) {
+  match process.run(program, args, input) {
     Ok(out) => text(out.stdout) + "|" + text(out.stderr) + "|" + out.status.to_string(),
     Err(NotFound(_)) => "not found",
     Err(PermissionDenied(_)) => "denied",
     Err(_) => "other",
-  };
+  }
 }
 
 function test_output_and_status(): test.TestOutcome {
@@ -24,7 +24,7 @@ function test_output_and_status(): test.TestOutcome {
     ran("sh", ["-c", "cat"], ""),
     ran("no-such-program-of-the-test", [], ""),
   ];
-  return test.assert_eq_array(got, ["out|err|3", "||137", "||0", "not found"]);
+  test.assert_eq_array(got, ["out|err|3", "||137", "||0", "not found"])
 }
 
 // The child reads the file on its standard input, and the parent reads a
@@ -41,14 +41,14 @@ function test_input_and_large_output(): test.TestOutcome {
     Err(_) => "error",
   };
   let _ = remove_dir_all(dir);
-  return test.assert_eq_array([small, big], ["one\ntwo\nend\n||0", "208890 228890"]);
+  test.assert_eq_array([small, big], ["one\ntwo\nend\n||0", "208890 228890"])
 }
 
 // The argument 0 of the child is the program as the caller names it, as
 // `sh -c` shows in $0, and the child has the environment of the caller.
 function test_argument_zero_and_environment(): test.TestOutcome {
   let path = env("PATH").unwrap_or("");
-  return test.assert_eq_array([ran("sh", ["-c", "printf %s \"$0\""], ""), ran("sh", ["-c", "printf %s \"$PATH\""], "")], ["sh||0", path + "||0"]);
+  test.assert_eq_array([ran("sh", ["-c", "printf %s \"$0\""], ""), ran("sh", ["-c", "printf %s \"$PATH\""], "")], ["sh||0", path + "||0"])
 }
 
 function test_terminating_signal(): test.TestOutcome {
@@ -58,7 +58,7 @@ function test_terminating_signal(): test.TestOutcome {
   let Ok((killed, signal)) = process.run_with_signal("/bin/sh", ["-c", "kill -9 $$"], "") else {
     return test.fail("signal exit");
   };
-  return test.assert_eq_array([exited.status, normal, killed.status, signal], [137, 0, 137, 9]);
+  test.assert_eq_array([exited.status, normal, killed.status, signal], [137, 0, 137, 9])
 }
 
 function test_reader_lifetime(): test.TestOutcome {
@@ -81,7 +81,7 @@ function test_reader_lifetime(): test.TestOutcome {
     return test.fail("last probe");
   };
   defer next.close();
-  return test.assert_eq_array([out.status, next.fd], [0, available]);
+  test.assert_eq_array([out.status, next.fd], [0, available])
 }
 
 // The bytes that a child writes, up to `n` of them or the end of its pipe.
@@ -96,7 +96,7 @@ function read_reply(c: process.Child, n: i32): string {
     }
     got = got.concat(chunk);
   }
-  return text(got);
+  text(got)
 }
 
 // The parent reads the answer to each line before it writes the next, and
@@ -110,7 +110,7 @@ function test_spawn_exchange(): test.TestOutcome {
   let _ = c.stdin.write("two\n");
   let second = read_reply(c, 8);
   let (status, signal) = process.finish(c);
-  return test.assert_eq_array([first, second, status.to_string(), signal.to_string()], ["got one\n", "got two\n", "4", "0"]);
+  test.assert_eq_array([first, second, status.to_string(), signal.to_string()], ["got one\n", "got two\n", "4", "0"])
 }
 
 // A program that does not start is an error, and leaves no descriptor open.
@@ -135,7 +135,7 @@ function test_spawn_errors_and_descriptors(): test.TestOutcome {
     return test.fail("last probe");
   };
   defer next.close();
-  return test.assert_eq_array([missing, echoed, status.to_string(), next.fd.to_string()], ["not found", "x", "0", available.to_string()]);
+  test.assert_eq_array([missing, echoed, status.to_string(), next.fd.to_string()], ["not found", "x", "0", available.to_string()])
 }
 
 // A child that a cell holds stays open across the calls that share the
@@ -158,7 +158,7 @@ function test_spawn_in_cell(): test.TestOutcome {
     let (status, _) = process.finish(last);
     statuses = statuses.append(status.to_string());
   }
-  return test.assert_eq_array(replies.concat(statuses), ["a", "b", "0"]);
+  test.assert_eq_array(replies.concat(statuses), ["a", "b", "0"])
 }
 
 // A pipe can take a standard descriptor that the caller closed. The child
@@ -171,7 +171,7 @@ function test_spawn_after_closed_stdin(): test.TestOutcome {
   let _ = c.stdin.write("kept");
   let echoed = read_reply(c, 4);
   let (status, _) = process.finish(c);
-  return test.assert_eq_array([echoed, status.to_string()], ["kept", "0"]);
+  test.assert_eq_array([echoed, status.to_string()], ["kept", "0"])
 }
 
 // A read that gets fewer bytes than it asks for gives those bytes alone. The
@@ -199,7 +199,7 @@ function test_short_read(): test.TestOutcome {
   }
   let _ = q.r.close();
   let _ = q.w.close();
-  return test.assert_eq(wrong, "");
+  test.assert_eq(wrong, "")
 }
 
 function main(): i32 {
@@ -214,5 +214,5 @@ function main(): i32 {
   r = r.it("spawn in a cell", test_spawn_in_cell);
   r = r.it("spawn after the standard input closes", test_spawn_after_closed_stdin);
   r = r.it("a short read gives its bytes", test_short_read);
-  return r.finish();
+  r.finish()
 }

@@ -100,18 +100,18 @@ pub struct ETag { weak: bool, opaque: string }
 ```fern
 <<4 pub function strong(opaque: string): ETag>>=
 pub function strong(opaque: string): ETag {
-  return ETag { weak: false, opaque: opaque };
+  ETag { weak: false, opaque: opaque }
 }
 
 pub function weak(opaque: string): ETag {
-  return ETag { weak: true, opaque: opaque };
+  ETag { weak: true, opaque: opaque }
 }
 
 pub function (e: ETag) to_string(): string {
   if e.weak {
     return "W/\"" + e.opaque + "\"";
   }
-  return "\"" + e.opaque + "\"";
+  "\"" + e.opaque + "\""
 }
 
 impl cmp.Display for ETag {}
@@ -140,7 +140,7 @@ function __parse_etag(s: string): Option[ETag] {
   if !__etagc_only(opaque) {
     return None;
   }
-  return Some(ETag { weak: is_weak, opaque: opaque });
+  Some(ETag { weak: is_weak, opaque: opaque })
 }
 ```
 
@@ -157,7 +157,7 @@ function __etagc_only(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 
@@ -166,11 +166,11 @@ function __etagc_only(s: string): bool {
 ```fern
 <<6 pub function (a: ETag) strong_eq(b: ETag): bool>>=
 pub function (a: ETag) strong_eq(b: ETag): bool {
-  return !a.weak && !b.weak && a.opaque == b.opaque;
+  !a.weak && !b.weak && a.opaque == b.opaque
 }
 
 pub function (a: ETag) weak_eq(b: ETag): bool {
-  return a.opaque == b.opaque;
+  a.opaque == b.opaque
 }
 ```
 
@@ -186,7 +186,7 @@ pub struct Validators { etag: Option[ETag], last_modified: Option[time.Timestamp
 ```fern
 <<8 pub function validators(): Validators>>=
 pub function validators(): Validators {
-  return Validators { etag: None, last_modified: None };
+  Validators { etag: None, last_modified: None }
 }
 ```
 
@@ -221,14 +221,14 @@ pub function evaluate(req: HttpRequest, v: Validators, now: time.Timestamp): Pre
   if __safe(req.method) && __modified_by(req.headers, v, now) {
     return NotModified;
   }
-  return Proceed;
+  Proceed
 }
 
 pub function evaluate_absent(req: HttpRequest): Precondition {
   if req.headers.has("if-match") {
     return PreconditionFailed;
   }
-  return Proceed;
+  Proceed
 }
 ```
 
@@ -237,7 +237,7 @@ pub function evaluate_absent(req: HttpRequest): Precondition {
 ```fern
 <<11 function __safe(method: string): bool>>=
 function __safe(method: string): bool {
-  return method == "GET" || method == "HEAD";
+  method == "GET" || method == "HEAD"
 }
 
 function __matches_strong(members: string[], v: Validators): bool {
@@ -246,7 +246,7 @@ function __matches_strong(members: string[], v: Validators): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __matches_weak(members: string[], v: Validators): bool {
@@ -255,7 +255,7 @@ function __matches_weak(members: string[], v: Validators): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __tag_matches(member: string, v: Validators, strong_cmp: bool): bool {
@@ -320,7 +320,7 @@ function __field_date(h: HeaderMap, name: string, now: time.Timestamp): Option[t
   if values.len() != 1 {
     return None;
   }
-  return time.http_date_parse_at(values[0].trim(), now).ok();
+  time.http_date_parse_at(values[0].trim(), now).ok()
 }
 ```
 
@@ -393,7 +393,7 @@ pub function (r: HttpResponse) with_validators(v: Validators, now: time.Timestam
     },
     None => {}
   }
-  return out;
+  out
 }
 
 pub function not_modified(resp: HttpResponse): HttpResponse {
@@ -404,7 +404,7 @@ pub function not_modified(resp: HttpResponse): HttpResponse {
   if !resp.headers.has("etag") {
     out = __carry(out, resp, "Last-Modified");
   }
-  return out;
+  out
 }
 ```
 
@@ -417,7 +417,7 @@ function __carry(out: HttpResponse, from: HttpResponse, name: string): HttpRespo
   for v in from.headers.get_all(name) {
     r = r.with_appended_header(name, v);
   }
-  return r;
+  r
 }
 ```
 
@@ -426,7 +426,7 @@ function __carry(out: HttpResponse, from: HttpResponse, name: string): HttpRespo
 ```fern
 <<14 pub function precondition_failed(): HttpResponse>>=
 pub function precondition_failed(): HttpResponse {
-  return HttpResponse { status: 412, body: BodyText(""), headers: headers.new(), trailers: headers.new(), background: None };
+  HttpResponse { status: 412, body: BodyText(""), headers: headers.new(), trailers: headers.new(), background: None }
 }
 ```
 
@@ -465,7 +465,7 @@ pub struct CacheControl {
 <<16 pub function cache_control(): CacheControl>>=
 pub function cache_control(): CacheControl {
   let none: string[] = [];
-  return CacheControl {
+  CacheControl {
     max_age: None,
     s_maxage: None,
     max_stale: None,
@@ -484,7 +484,7 @@ pub function cache_control(): CacheControl {
     must_understand: false,
     immutable: false,
     only_if_cached: false,
-  };
+  }
 }
 
 pub function (c: CacheControl) to_string(): string {
@@ -505,7 +505,7 @@ pub function (c: CacheControl) to_string(): string {
   out = __delta(out, "min-fresh", c.min_fresh);
   out = __delta(out, "stale-while-revalidate", c.stale_while_revalidate);
   out = __delta(out, "stale-if-error", c.stale_if_error);
-  return __join(out);
+  __join(out)
 }
 
 impl cmp.Display for CacheControl {}
@@ -519,7 +519,7 @@ function __flag(out: string[], name: string, on: bool): string[] {
   if on {
     return out.append(name);
   }
-  return out;
+  out
 }
 
 function __qualified(out: string[], name: string, on: bool, fields: string[]): string[] {
@@ -529,7 +529,7 @@ function __qualified(out: string[], name: string, on: bool, fields: string[]): s
   if fields.len() == 0 {
     return out.append(name);
   }
-  return out.append(name + "=\"" + __join(fields) + "\"");
+  out.append(name + "=\"" + __join(fields) + "\"")
 }
 
 function __delta(out: string[], name: string, n: Option[time.Duration]): string[] {
@@ -565,7 +565,7 @@ function __join(parts: string[]): string {
     }
     out += p;
   }
-  return out;
+  out
 }
 ```
 
@@ -586,7 +586,7 @@ pub function parse_cache_control(h: HeaderMap): CacheControl {
     }
     c = __directive(c, name, value, has_value);
   }
-  return c;
+  c
 }
 ```
 
@@ -601,11 +601,11 @@ function __directive(c: CacheControl, name: string, value: string, has_value: bo
   if name == "no-cache" || name == "private" {
     return __qualified_directive(c, name, value, has_value);
   }
-  return __flag_directive(__flag_directive_more(c, name), name);
+  __flag_directive(__flag_directive_more(c, name), name)
 }
 
 function __is_delta_name(name: string): bool {
-  return name == "max-age" || name == "s-maxage" || name == "max-stale" || name == "min-fresh" || name == "stale-while-revalidate" || name == "stale-if-error";
+  name == "max-age" || name == "s-maxage" || name == "max-stale" || name == "min-fresh" || name == "stale-while-revalidate" || name == "stale-if-error"
 }
 
 function __delta_directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl {
@@ -628,7 +628,7 @@ function __delta_directive(c: CacheControl, name: string, value: string, has_val
   if name == "max-stale" && __is_none(c.max_stale) {
     return CacheControl { ...c, max_stale: n };
   }
-  return __delta_directive_more(c, name, n);
+  __delta_directive_more(c, name, n)
 }
 
 function __delta_directive_more(c: CacheControl, name: string, n: Option[time.Duration]): CacheControl {
@@ -641,7 +641,7 @@ function __delta_directive_more(c: CacheControl, name: string, n: Option[time.Du
   if name == "stale-if-error" && __is_none(c.stale_if_error) {
     return CacheControl { ...c, stale_if_error: n };
   }
-  return c;
+  c
 }
 
 function __is_none(n: Option[time.Duration]): bool {
@@ -674,7 +674,7 @@ function __delta_seconds(s: string): Option[i64] {
   if n > DELTA_MAX.sec {
     return Some(DELTA_MAX.sec);
   }
-  return Some(n);
+  Some(n)
 }
 
 function __qualified_directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl {
@@ -688,7 +688,7 @@ function __qualified_directive(c: CacheControl, name: string, value: string, has
   if name == "private" && !c.private {
     return CacheControl { ...c, private: true, private_fields: fields };
   }
-  return c;
+  c
 }
 
 function __flag_directive(c: CacheControl, name: string): CacheControl {
@@ -704,7 +704,7 @@ function __flag_directive(c: CacheControl, name: string): CacheControl {
   if name == "proxy-revalidate" {
     return CacheControl { ...c, proxy_revalidate: true };
   }
-  return c;
+  c
 }
 
 function __flag_directive_more(c: CacheControl, name: string): CacheControl {
@@ -720,7 +720,7 @@ function __flag_directive_more(c: CacheControl, name: string): CacheControl {
   if name == "only-if-cached" {
     return CacheControl { ...c, only_if_cached: true };
   }
-  return c;
+  c
 }
 ```
 
@@ -733,7 +733,7 @@ pub function (r: HttpResponse) with_cache_control(c: CacheControl): HttpResponse
   if v.len() == 0 {
     return r;
   }
-  return r.with_header("Cache-Control", v);
+  r.with_header("Cache-Control", v)
 }
 
 pub function (r: HttpResponse) with_vary(field: string): HttpResponse {
@@ -746,6 +746,6 @@ pub function (r: HttpResponse) with_vary(field: string): HttpResponse {
       return r;
     }
   }
-  return r.with_header("Vary", __join(present.append(field)));
+  r.with_header("Vary", __join(present.append(field)))
 }
 ```

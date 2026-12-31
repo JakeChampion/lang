@@ -19,7 +19,7 @@ function image(w: i32, h: i32, bpp: i32): u8[] {
       }
     }
   }
-  return px;
+  px
 }
 
 function encoded(w: i32, h: i32, bpp: i32): u8[] {
@@ -33,12 +33,12 @@ function encoded(w: i32, h: i32, bpp: i32): u8[] {
     let ok = write_file_bytes(dir + "/" + w.to_string() + "x" + h.to_string() + "x" + bpp.to_string() + ".jxl", file);
     let raw = write_file_bytes(dir + "/" + w.to_string() + "x" + h.to_string() + "x" + bpp.to_string() + ".raw", px);
   }
-  return file;
+  file
 }
 
 // The length and the CRC-32 of the file.
 function summary(file: u8[]): string {
-  return file.len().to_string() + " " + crc32.new().update(file).finish().to_string();
+  file.len().to_string() + " " + crc32.new().update(file).finish().to_string()
 }
 
 // libjxl 0.13.0 decodes each of these files to its pixels exactly. The test
@@ -47,7 +47,7 @@ function summary(file: u8[]): string {
 // RGBA.
 function test_files(): test.TestOutcome {
   let got = [summary(encoded(40, 30, 3)), summary(encoded(23, 17, 4)), summary(encoded(2100, 3, 4))];
-  return test.assert_eq(got.join(" | "), "1363 3262887182 | 538 2080594203 | 6876 3595370061");
+  test.assert_eq(got.join(" | "), "1363 3262887182 | 538 2080594203 | 6876 3595370061")
 }
 
 // A solid image is one value for each channel and copies of distance 1,
@@ -62,7 +62,7 @@ function test_runs(): test.TestOutcome {
     let ok = write_file_bytes(dir + "/300x200x4.jxl", file);
     let raw = write_file_bytes(dir + "/300x200x4.raw", px);
   }
-  return test.assert_eq(summary(file), "94 3118128054");
+  test.assert_eq(summary(file), "94 3118128054")
 }
 
 // The signature, then a size header that is not small, with the height and
@@ -70,19 +70,19 @@ function test_runs(): test.TestOutcome {
 function test_headers(): test.TestOutcome {
   let f = encoded(300, 2, 3);
   let height = (f[2] as i32 >> 3 | f[3] as i32 << 5) & 511;
-  return test.assert_eq(f[0].to_string() + " " + f[1].to_string() + " " + (f[2] as i32 & 1).to_string() + " " + height.to_string(), "255 10 0 1");
+  test.assert_eq(f[0].to_string() + " " + f[1].to_string() + " " + (f[2] as i32 & 1).to_string() + " " + height.to_string(), "255 10 0 1")
 }
 
 function message(w: i32, h: i32, px: u8[]): string {
-  return match jxl.encode_rgb8(w, h, px) {
+  match jxl.encode_rgb8(w, h, px) {
     Ok(_) => "ok",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_errors(): test.TestOutcome {
   let got = [message(0, 1, []), message(2, 1, [1u8, 2u8, 3u8])];
-  return test.assert_eq(got.join(" | "), "jxl: the width and the height must be from 1 to 1073741824 | jxl: the length of the pixels does not agree with the dimensions");
+  test.assert_eq(got.join(" | "), "jxl: the width and the height must be from 1 to 1073741824 | jxl: the length of the pixels does not agree with the dimensions")
 }
 
 function main(): i32 {
@@ -91,5 +91,5 @@ function main(): i32 {
   r = r.it("runs", test_runs);
   r = r.it("headers", test_headers);
   r = r.it("errors", test_errors);
-  return r.finish();
+  r.finish()
 }

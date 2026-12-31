@@ -129,12 +129,12 @@ pub const NOTE_COMPLETE: string = "The answer is complete.";
 
 // The line of the page after an answer that ended at `cause`.
 function ended_note(cause: session.Cause): string {
-  return match cause {
+  match cause {
     session.Stopped(generate.StopToken(_)) => NOTE_COMPLETE,
     session.Stopped(generate.TokenLimit) => "The answer has the largest length. Ask the model to continue.",
     session.Stopped(generate.ContextFull) => "The conversation is too long for the model. Start a new conversation.",
     session.Cancelled => NOTE_CANCELLED,
-  };
+  }
 }
 
 // What the page takes from the system: its downloads, `pictures`, which
@@ -161,7 +161,7 @@ pub struct Folders { pick: () => bool, list: (string) => Option[folder.File[]], 
 
 // A system with no picker of folders.
 pub function no_folders(): Folders {
-  return Folders { pick: (): bool => false, list: (address: string): Option[folder.File[]] => None, open: (address: string, id: string): Option[i32] => None, drop: (address: string): () => {} };
+  Folders { pick: (): bool => false, list: (address: string): Option[folder.File[]] => None, open: (address: string, id: string): Option[i32] => None, drop: (address: string): () => {} }
 }
 
 pub struct System { fetch: fetch.Fetch, folders: Folders, pictures: pictures.System, ears: ears.System, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => bool, copy: (string) => bool, act: (actions.Action) => bool, events: (i64, i64) => agenda.Reply, browse: (string) => bool, share: (string) => bool, plan: (daily.Daily) => (), brief: (string) => (), keep: (string, string) => bool, hears: bool, listen: () => i32, deafen: () => bool, say: (string) => bool, hush: () => bool, working: (bool) => () }
@@ -178,7 +178,7 @@ pub const LISTEN_FAILED: i32 = 2;
 // functions of tools.fern, no spare work, no clipboard, no browser, no share, no
 // microphone and no voice.
 pub function system(f: fetch.Fetch): System {
-  return System { fetch: f, folders: no_folders(), pictures: pictures.system(f), ears: ears.system(f), model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): bool => false, browse: (link: string): bool => false, act: (a: actions.Action): bool => false, events: (from: i64, to: i64): agenda.Reply => agenda.Failed, share: (text: string): bool => false, plan: (d: daily.Daily): () => {}, brief: (text: string): () => {}, keep: (name: string, text: string): bool => false, copy: (text: string): bool => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): bool => false, say: (text: string): bool => false, hush: (): bool => false, working: (on: bool): () => {} };
+  System { fetch: f, folders: no_folders(), pictures: pictures.system(f), ears: ears.system(f), model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): bool => false, browse: (link: string): bool => false, act: (a: actions.Action): bool => false, events: (from: i64, to: i64): agenda.Reply => agenda.Failed, share: (text: string): bool => false, plan: (d: daily.Daily): () => {}, brief: (text: string): () => {}, keep: (name: string, text: string): bool => false, copy: (text: string): bool => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): bool => false, say: (text: string): bool => false, hush: (): bool => false, working: (on: bool): () => {} }
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -499,19 +499,19 @@ pub const READ_LABEL: string = "Read aloud";
 pub const READ_STOP_LABEL: string = "Stop reading";
 
 pub function start(dirs: Dirs): Page {
-  return start_with(dirs, library.memory_of(read_file("/proc/meminfo").unwrap_or("")));
+  start_with(dirs, library.memory_of(read_file("/proc/meminfo").unwrap_or("")))
 }
 
 // The directory with the texts of the files of the person.
 function shelf(dirs: Dirs): string {
-  return if dirs.talks == "" { "" } else { dirs.talks + "/files" };
+  if dirs.talks == "" { "" } else { dirs.talks + "/files" }
 }
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
   let came = fetch.coming(library.coming_path(dirs.model));
   let index = archive.kept(shelf(dirs));
-  return Page { memory: memory, choice: "", loaded: "", have: [], settled: false, dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, day: DAY_NONE, replan: false, index: index, filing: if index.address == "" { FILES_NONE } else { FILES_LOOK }, left: "", todo: [], scanning: None, reader: None, looked: 0i64, files_note: "", look: pictures.start(if dirs.model == "" { "" } else { dirs.model + "-pictures" }, dirs.shared, memory), forms: markdown.forms(), look_forms: markdown.forms(), ears: ears.start(if dirs.model == "" { "" } else { dirs.model + "-speech" }, dirs.shared) };
+  Page { memory: memory, choice: "", loaded: "", have: [], settled: false, dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, day: DAY_NONE, replan: false, index: index, filing: if index.address == "" { FILES_NONE } else { FILES_LOOK }, left: "", todo: [], scanning: None, reader: None, looked: 0i64, files_note: "", look: pictures.start(if dirs.model == "" { "" } else { dirs.model + "-pictures" }, dirs.shared, memory), forms: markdown.forms(), look_forms: markdown.forms(), ears: ears.start(if dirs.model == "" { "" } else { dirs.model + "-speech" }, dirs.shared) }
 }
 
 // The model that the page downloads: the choice of the person, or the
@@ -522,19 +522,19 @@ pub function chosen(p: Page): library.Model {
       return m;
     }
   }
-  return if p.memory >= library.ROOMY { library.large() } else { library.small() };
+  if p.memory >= library.ROOMY { library.large() } else { library.small() }
 }
 
 // How the model in `dir` reads a conversation. The test checkpoint has a
 // small context and random weights, so it gets no system message and no
 // functions.
 function form_in(dir: string, who: tools.Person): talk.Form {
-  return talk.form(library.model_in(dir).files.model != library.fixture().model, tools.context_now(who), clock.unix_nanos()).remembering(tools.memory_of(who));
+  talk.form(library.model_in(dir).files.model != library.fixture().model, tools.context_now(who), clock.unix_nanos()).remembering(tools.memory_of(who))
 }
 
 // The directory of the model that the page loads or has.
 function home(p: Page): string {
-  return library.home(p.dirs.model, p.loaded);
+  library.home(p.dirs.model, p.loaded)
 }
 
 // The figures of the answer: the time to the first token, and the tokens
@@ -551,35 +551,35 @@ function figures_of(p: Page): string {
   if p.tokens < 2 || p.last <= p.first {
     return line;
   }
-  return line + ", " + helper.speed(p.tokens - 1, p.last - p.first - p.idle);
+  line + ", " + helper.speed(p.tokens - 1, p.last - p.first - p.idle)
 }
 
 // The tokens of the context of the model after its last answer.
 function used_of(m: Option[session.Session]): i32 {
-  return match m {
+  match m {
     Some(s) => s.tokens(),
     None => 0,
-  };
+  }
 }
 
 // The end of a line of figures: the most resident memory of the worker,
 // when the system tells it, and the name of the model.
 function worker_of(p: Page): string {
-  return helper.peak(p.model) + ", " + p.loaded;
+  helper.peak(p.model) + ", " + p.loaded
 }
 
 // True while the model writes or waits for a search.
 function answers(p: Page): bool {
-  return p.phase == WRITING || p.phase == SEARCHING || p.phase == SUMMARIZING || p.phase == NOTING;
+  p.phase == WRITING || p.phase == SEARCHING || p.phase == SUMMARIZING || p.phase == NOTING
 }
 
 function at_work(p: Page): bool {
-  return p.phase == COPYING || p.phase == LOADING || answers(p);
+  p.phase == COPYING || p.phase == LOADING || answers(p)
 }
 
 // The shorter of two times to a next step. -1 is no next step.
 function sooner(a: i32, b: i32): i32 {
-  return if a < 0 { b } else if b < 0 { a } else { a.min(b) };
+  if a < 0 { b } else if b < 0 { a } else { a.min(b) }
 }
 
 function wait_ms(p: Page): i32 {
@@ -590,7 +590,7 @@ function wait_ms(p: Page): i32 {
   if p.fetching.len() > 0 || p.day != DAY_NONE {
     return sooner(look, FETCH_MS);
   }
-  return look;
+  look
 }
 
 // The build of the app, on the page so that a picture of the page tells
@@ -612,7 +612,7 @@ function action(p: Page): ui.El[Msg] {
   if p.phase == STOPPED {
     return ui.button("Load", Look);
   }
-  return ui.button("Ask", Ask);
+  ui.button("Ask", Ask)
 }
 
 pub const HANDS_LABEL: string = "Voice chat";
@@ -634,7 +634,7 @@ function entry(p: Page): ui.El[Msg][] {
   if p.hears {
     row = row.append(ui.text_button(if p.ear == EAR_QUIET { SPEAK_LABEL } else { HEAR_STOP_LABEL }, Listen));
   }
-  return row.append(action(p));
+  row.append(action(p))
 }
 
 // One line of an answer. A line with one form is one text. A line with
@@ -656,13 +656,13 @@ function line_el(line: markdown.Span[], size: f64, weight: i32): ui.El[Msg] {
       }
     }
   }
-  return ui.row(words).wrapped();
+  ui.row(words).wrapped()
 }
 
 // True for an address that the page gives to a browser. The model writes
 // the address, so the page opens only an address of the web.
 pub function web_link(address: string): bool {
-  return address.starts_with("https://") || address.starts_with("http://");
+  address.starts_with("https://") || address.starts_with("http://")
 }
 
 // The element `word` of a word of `span`: in italics, and with a tap that
@@ -672,7 +672,7 @@ function word_el(span: markdown.Span, word: ui.El[Msg]): ui.El[Msg] {
   if web_link(span.link) {
     return out.on_tap(Browse(span.link));
   }
-  return out;
+  out
 }
 
 // The element of one block of an answer.
@@ -683,7 +683,7 @@ function column_dp(rows: markdown.Span[][][], column: i32): f64 {
   for row in rows {
     longest = longest.max(markdown.text_of(row[column]).len());
   }
-  return (longest as f64 * 8.0 + 20.0).max(56.0).min(200.0);
+  (longest as f64 * 8.0 + 20.0).max(56.0).min(200.0)
 }
 
 // A table as a grid. The list `name` scrolls across when the grid is
@@ -702,7 +702,7 @@ function table_el(head: markdown.Span[][], rows: markdown.Span[][][], name: stri
       lines = lines.append(ui.divider());
     }
   }
-  return ui.row([ui.column(lines).border(ui.OUTLINE, 1.0)]).scroll(name);
+  ui.row([ui.column(lines).border(ui.OUTLINE, 1.0)]).scroll(name)
 }
 
 // The label of a block of code with no language.
@@ -744,7 +744,7 @@ const TEXT_SP: f64 = 16.0;
 // The question `text`, at the end side of the page.
 function question_el(text: string): ui.El[Msg] {
   let bubble: ui.El[Msg] = ui.column([ui.text(text).sized(TEXT_SP).clamped(8)]).padding_xy(16.0, 10.0).background(ui.TRACK).rounded(20.0);
-  return ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.END).grow(1.0)]);
+  ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.END).grow(1.0)])
 }
 
 // The answer `text` of the turn `turn`, with the forms of its Markdown.
@@ -754,7 +754,7 @@ function answer_el(forms: markdown.Forms, text: string, turn: i32): ui.El[Msg] {
   for i in 0..blocks.len() {
     out = out.append(block_el(blocks[i], "block " + turn.to_string() + " " + i.to_string()));
   }
-  return ui.column(out).spaced(10.0).aligned(ui.STRETCH);
+  ui.column(out).spaced(10.0).aligned(ui.STRETCH)
 }
 
 // The elements of the turn that the model answers now, or answered last.
@@ -763,7 +763,7 @@ pub const THOUGHTS_SHOW: string = "Show the thoughts";
 pub const THOUGHTS_HIDE: string = "Hide the thoughts";
 
 function thought_el(text: string): ui.El[Msg] {
-  return ui.text(text).sized(14.0).colored(ui.MUTED).wrapped();
+  ui.text(text).sized(14.0).colored(ui.MUTED).wrapped()
 }
 
 // The line that shows and hides the thoughts `thought` of the turn
@@ -775,7 +775,7 @@ function folded(p: Page, index: i32, thought: string): ui.El[Msg][] {
   }
   let open = p.unfolded == index;
   let line: ui.El[Msg] = ui.row([ui.text(if open { THOUGHTS_HIDE } else { THOUGHTS_SHOW }).sized(12.0).colored(ui.PRIMARY)]).aligned(ui.CENTER).height(32.0).on_tap(Thoughts(index));
-  return if open { [line, thought_el(thought)] } else { [line] };
+  if open { [line, thought_el(thought)] } else { [line] }
 }
 
 pub const SOURCES_LABEL: string = "Sources";
@@ -794,7 +794,7 @@ function sources_el(sources: tools.Source[]): ui.El[Msg][] {
     let s = sources[i];
     rows = rows.append(ui.row([ui.text((i + 1).to_string() + ". " + s.title).sized(13.0).colored(ui.PRIMARY).clamped(1)]).aligned(ui.CENTER).height(40.0).on_tap(Browse(s.link)));
   }
-  return [ui.column(rows).aligned(ui.STRETCH)];
+  [ui.column(rows).aligned(ui.STRETCH)]
 }
 
 pub const COPY_LABEL: string = "Copy";
@@ -815,7 +815,7 @@ function file_el(attached: string): ui.El[Msg][] {
   if name == PICKED {
     return [ui.text(talk.text_of(attached)).sized(12.0).colored(ui.MUTED).wrapped().clamped(3)];
   }
-  return [ui.row([ui.space(), ui.text(FILE_LABEL + name).sized(12.0).colored(ui.MUTED).clamped(1)])];
+  [ui.row([ui.space(), ui.text(FILE_LABEL + name).sized(12.0).colored(ui.MUTED).clamped(1)])]
 }
 
 // The name of a text that a person selected in a different app.
@@ -836,13 +836,13 @@ function picked_el(text: string): ui.El[Msg] {
   for (label, question) in QUICKS {
     buttons = buttons.append(ui.text_button(label, Quick(question)));
   }
-  return ui.column(
+  ui.column(
     [
       ui.row([ui.text(PICKED).sized(12.0).colored(ui.MUTED).clamped(1).wide(), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
       ui.text(text).wrapped().clamped(6),
       ui.row(buttons).spaced(4.0),
     ],
-  ).spaced(4.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0);
+  ).spaced(4.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0)
 }
 
 pub const UNDO_LABEL: string = "Undo";
@@ -854,7 +854,7 @@ function did_el(did: Did, index: i32): ui.El[Msg] {
   if did.change.is_none() {
     return line;
   }
-  return ui.row([line.grow(1.0), ui.text_button(UNDO_LABEL, Undo(index))]).spaced(8.0).aligned(ui.CENTER);
+  ui.row([line.grow(1.0), ui.text_button(UNDO_LABEL, Undo(index))]).spaced(8.0).aligned(ui.CENTER)
 }
 
 function current(p: Page): ui.El[Msg][] {
@@ -884,7 +884,7 @@ function current(p: Page): ui.El[Msg][] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The start of the button that asks the last question again, with the
@@ -901,7 +901,7 @@ pub const EXAMPLES: string[] = ["What is the weather in Lisbon today?", "What is
 // The answer on the page as a text: the next questions of one moment are
 // not for a different one.
 function moment(p: Page): string {
-  return p.talk.to_string() + "/" + p.past.len().to_string() + "/" + p.answer.len().to_string();
+  p.talk.to_string() + "/" + p.past.len().to_string() + "/" + p.answer.len().to_string()
 }
 
 // The button that reads the answer `i` aloud, when the system has a
@@ -911,7 +911,7 @@ function read_el(p: Page, i: i32): ui.El[Msg][] {
     return [];
   }
   let reads = p.reading == i && (p.voice == VOICE_START || p.voice == VOICE_SPEAKING);
-  return [ui.row([ui.text_button(if reads { READ_STOP_LABEL } else { READ_LABEL }, Read(i))])];
+  [ui.row([ui.text_button(if reads { READ_STOP_LABEL } else { READ_LABEL }, Read(i))])]
 }
 
 pub const USUAL: string = "No assistant";
@@ -921,15 +921,15 @@ pub const WITH_ASSISTANT: string = "Assistant: ";
 pub const NO_NAME: string = "Assistant with no name";
 
 function name_of(a: assistants.Assistant): string {
-  return if a.name.trim() == "" { NO_NAME } else { a.name.trim().to_owned() };
+  if a.name.trim() == "" { NO_NAME } else { a.name.trim().to_owned() }
 }
 
 // The name of the assistant `id`, or "" when the person has none.
 function assistant_name(p: Page, id: string): string {
-  return match assistants.find(p.who.assistants, id) {
+  match assistants.find(p.who.assistants, id) {
     Some(a) => name_of(a),
     None => "",
-  };
+  }
 }
 
 // The assistants for a new conversation. A tap on one selects it.
@@ -941,11 +941,11 @@ function assistant_rows(p: Page): ui.El[Msg][] {
   for a in p.who.assistants {
     names = names.append(assistant_row(name_of(a), a.id, p.assistant == a.id));
   }
-  return [ui.column(names).aligned(ui.STRETCH)];
+  [ui.column(names).aligned(ui.STRETCH)]
 }
 
 function assistant_row(name: string, id: string, on: bool): ui.El[Msg] {
-  return ui.row([ui.text(name + (if on { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if on { 700 } else { 400 }).clamped(1).grow(1.0)]).aligned(ui.CENTER).height(48.0).on_tap(Choose(id));
+  ui.row([ui.text(name + (if on { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if on { 700 } else { 400 }).clamped(1).grow(1.0)]).aligned(ui.CENTER).height(48.0).on_tap(Choose(id))
 }
 
 // What the page shows before the first question of a conversation. A
@@ -961,7 +961,7 @@ function opening(p: Page): ui.El[Msg][] {
       said = said.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.CENTER).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0).on_tap(Try(q)));
     }
   }
-  return said;
+  said
 }
 
 pub const CHOSEN: string = " (selected)";
@@ -976,7 +976,7 @@ function choices(p: Page): ui.El[Msg][] {
     let name: ui.El[Msg] = ui.text(m.name + (if on { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if on { 700 } else { 400 });
     rows = rows.append(ui.column([name, ui.text(m.about).sized(12.0).colored(ui.MUTED).wrapped()]).spaced(2.0).aligned(ui.STRETCH).on_tap(Pick(m.name)));
   }
-  return rows;
+  rows
 }
 
 // The button that opens the screen for pictures.
@@ -1008,7 +1008,7 @@ function talk(p: Page): ui.El[Msg][] {
   if p.figures != "" {
     said = said.append(ui.text(p.figures).sized(11.0).colored(ui.MUTED).wrapped());
   }
-  return said;
+  said
 }
 
 pub const FAST_OFF: string = "The model thinks before each answer. Tap for fast answers.";
@@ -1076,7 +1076,7 @@ function model_el(p: Page, m: library.Model): ui.El[Msg] {
   } else if m.name == p.coming && p.fetching.len() > 0 {
     acts = [ui.outlined_button(fetch.STOP_LABEL, Halt)];
   }
-  return card(m.name, state, m.about, acts);
+  card(m.name, state, m.about, acts)
 }
 
 // A model of the settings: its name, its state, a line about it, and its
@@ -1089,7 +1089,7 @@ function card(name: string, state: string, about: string, acts: ui.El[Msg][]): u
   if acts.len() > 0 {
     rows = rows.append(ui.row(acts).spaced(8.0).aligned(ui.CENTER));
   }
-  return ui.column(rows).spaced(8.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0);
+  ui.column(rows).spaced(8.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0)
 }
 
 // The model for pictures `v` with its state and its buttons.
@@ -1109,7 +1109,7 @@ function viewer_el(p: Page, v: viewers.Viewer): ui.El[Msg] {
   }
   let about = if at.name == v.name && at.note != "" { at.note } else { v.about };
   let acts: ui.El[Msg][] = if at.phase == parcel.IDLE { [ui.outlined_button(GET_LABEL + v.name, say(pictures.Download(v.name, true))), ui.text_button(ANY_LABEL, say(pictures.Download(v.name, false)))] } else { [] };
-  return card(v.name, "", about, acts);
+  card(v.name, "", about, acts)
 }
 
 // The speech model with its state and its buttons.
@@ -1125,7 +1125,7 @@ function speech_el(p: Page): ui.El[Msg] {
     return card(ears.MODEL, ON_PHONE, ears.ABOUT, [ui.text_button(if p.dropping == ears.MODEL { DROP_SURE } else { DROP_LABEL + ears.MODEL }, Drop(ears.MODEL))]);
   }
   let about = if at.note == "" { ears.ABOUT } else { at.note };
-  return card(ears.MODEL, "", about, [ui.outlined_button(GET_LABEL + ears.MODEL, Speech(ears.Download(true))), ui.text_button(ANY_LABEL, Speech(ears.Download(false)))]);
+  card(ears.MODEL, "", about, [ui.outlined_button(GET_LABEL + ears.MODEL, Speech(ears.Download(true))), ui.text_button(ANY_LABEL, Speech(ears.Download(false)))])
 }
 
 pub const AUTOMATIC_ON: string = "Automatic: the smallest model answers a short question. The strongest model answers a question of two sentences or more, or of 15 words or more. The first question of a conversation selects the model.";
@@ -1157,7 +1157,7 @@ function model_rows(p: Page): ui.El[Msg][] {
       rows = rows.append(viewer_el(p, v));
     }
   }
-  return rows.append(speech_el(p));
+  rows.append(speech_el(p))
 }
 
 pub const KEPT: string = "The app keeps your conversations, your name, your instructions and the facts in its private directory. It keeps nothing on a server.";
@@ -1186,7 +1186,7 @@ function memory_rows(p: Page): ui.El[Msg][] {
     let fact: ui.El[Msg] = ui.text(p.who.facts[i]).sized(TEXT_SP).wrapped().grow(1.0);
     rows = rows.append(ui.row([fact, ui.text_button(DELETE_LABEL, Unlearn(i))]).spaced(8.0).aligned(ui.CENTER));
   }
-  return rows.append(ui.text_button(if p.who.memory { MEMORY_STOP } else { MEMORY_START }, Remembering));
+  rows.append(ui.text_button(if p.who.memory { MEMORY_STOP } else { MEMORY_START }, Remembering))
 }
 
 pub const SUGGEST_ON: string = "After an answer, the model writes two questions that you can ask next.";
@@ -1209,11 +1209,11 @@ pub const COACHED_LABEL: string = "Done";
 
 // The line of the settings for the thoughts of an assistant.
 pub function thoughts_line(t: assistants.Thoughts): string {
-  return match t {
+  match t {
     assistants.AsSet => "Thoughts: as you set them on the page",
     assistants.On => "Thoughts: before each answer",
     assistants.Off => "Thoughts: none, for fast answers",
-  };
+  }
 }
 
 // The assistants of the settings. The one that the person changes shows
@@ -1232,16 +1232,16 @@ function assistants_rows(p: Page): ui.El[Msg][] {
       rows = rows.append(ui.row([ui.text(name_of(a)).sized(TEXT_SP).clamped(1).grow(1.0), ui.text_button(COACH_LABEL, Coach(a.id))]).spaced(8.0).aligned(ui.CENTER).height(48.0));
     }
   }
-  return rows.append(ui.text_button(HIRE_LABEL, Hire));
+  rows.append(ui.text_button(HIRE_LABEL, Hire))
 }
 
 // The rows of the settings for the next questions.
 function suggest_rows(p: Page): ui.El[Msg][] {
-  return [
+  [
     ui.text("Next questions").sized(16.0).weighted(700),
     ui.text(if p.who.suggests { SUGGEST_ON } else { SUGGEST_OFF }).sized(12.0).colored(ui.MUTED).wrapped(),
     ui.text_button(if p.who.suggests { SUGGEST_STOP } else { SUGGEST_START }, Suggesting),
-  ];
+  ]
 }
 
 pub const DAILY_ABOUT: string = "At this time each day, the model writes a short summary and shows it in a notification. The app gets the weather and the news from the network, and the work uses the battery for some minutes. Android can start it later than this time.";
@@ -1274,7 +1274,7 @@ function files_line(p: Page): string {
   }
   let good = p.index.items.count_where((item: archive.Item): bool => item.words > 0);
   let bad = p.index.items.len() - good;
-  return "The model can search " + counted(good, "file") + "." + (if bad == 0 { "" } else { " The app has no text of " + counted(bad, "file") + "." });
+  "The model can search " + counted(good, "file") + "." + (if bad == 0 { "" } else { " The app has no text of " + counted(bad, "file") + "." })
 }
 
 // The rows of the settings for the files of the person.
@@ -1293,14 +1293,14 @@ function files_rows(p: Page): ui.El[Msg][] {
   if p.files_note != "" {
     rows = rows.append(ui.text(p.files_note).sized(12.0).wrapped());
   }
-  return rows.append(ui.text_button(FILES_CHOOSE, PickFolder));
+  rows.append(ui.text_button(FILES_CHOOSE, PickFolder))
 }
 
 // The page with no folder. The app deletes the texts of its files.
 function left(own p: Page): Page {
   let gone = archive.forget(shelf(p.dirs));
   let old = p.index.address;
-  return Page { ...p, index: archive.Index { address: "", items: [] }, left: old, todo: [], scanning: None, filing: FILES_NONE, files_note: "" };
+  Page { ...p, index: archive.Index { address: "", items: [] }, left: old, todo: [], scanning: None, filing: FILES_NONE, files_note: "" }
 }
 
 // The rows of the settings for the summary of the day.
@@ -1317,13 +1317,13 @@ function daily_rows(p: Page): ui.El[Msg][] {
       ui.field("town", d.city, "Your city, for the weather").on_edit((text: string): Msg => Town(text)),
     ]);
   }
-  return rows.append(ui.text_button(if d.on { DAILY_STOP } else { DAILY_START }, Daily));
+  rows.append(ui.text_button(if d.on { DAILY_STOP } else { DAILY_START }, Daily))
 }
 
 // The page with the summary of the day `d`.
 function timed(own p: Page, d: daily.Daily, replan: bool): Page {
   let who = tools.Person { ...p.who, daily: d };
-  return Page { ...introduced(p, who), replan: replan };
+  Page { ...introduced(p, who), replan: replan }
 }
 
 // The page of the settings: the name and the instructions of the person,
@@ -1344,7 +1344,7 @@ function settings_view(p: Page): ui.El[Msg] {
     ui.text(BUILD).sized(10.0).colored(ui.MUTED),
   ];
   let all = model_rows(p).concat(rows).concat(assistants_rows(p)).concat(memory_rows(p)).concat(suggest_rows(p)).concat(files_rows(p)).concat(daily_rows(p)).concat(last);
-  return ui.column([head, ui.column(all).spaced(12.0).aligned(ui.STRETCH).scroll("settings").tall()]).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
+  ui.column([head, ui.column(all).spaced(12.0).aligned(ui.STRETCH).scroll("settings").tall()]).spaced(8.0).padding(16.0).aligned(ui.STRETCH)
 }
 
 pub const COPY_ABOUT: string = "A copy is one file with your conversations, the facts and these settings. It has no model. Each app that gets the file can read it. To restore a copy, open the file with this app.";
@@ -1356,12 +1356,12 @@ pub const ADD_LABEL: string = "Add";
 pub const NOT_NOW_LABEL: string = "Cancel";
 
 function counted(n: i32, name: string): string {
-  return n.to_string() + " " + name + (if n == 1 { "" } else { "s" });
+  n.to_string() + " " + name + (if n == 1 { "" } else { "s" })
 }
 
 // What the copy `c` adds to the app.
 pub function adds(dir: string, c: store.Copy): string {
-  return "The copy has " + counted(c.talks.len(), "conversation") + " and " + counted(c.who.facts.len(), "fact") + ". New conversations: " + store.new_talks(dir, c).len().to_string() + ". Add the copy to this app?";
+  "The copy has " + counted(c.talks.len(), "conversation") + " and " + counted(c.who.facts.len(), "fact") + ". New conversations: " + store.new_talks(dir, c).len().to_string() + ". Add the copy to this app?"
 }
 
 // The question about a copy that waits.
@@ -1369,7 +1369,7 @@ function incoming_el(p: Page): ui.El[Msg][] {
   let Some(c) = p.incoming else {
     return [];
   };
-  return [ui.column([ui.text(adds(p.dirs.talks, c)).sized(TEXT_SP).wrapped(), ui.row([ui.text_button(ADD_LABEL, AddCopy), ui.text_button(NOT_NOW_LABEL, DropCopy)]).spaced(8.0)]).spaced(8.0).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0)];
+  [ui.column([ui.text(adds(p.dirs.talks, c)).sized(TEXT_SP).wrapped(), ui.row([ui.text_button(ADD_LABEL, AddCopy), ui.text_button(NOT_NOW_LABEL, DropCopy)]).spaced(8.0)]).spaced(8.0).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0)]
 }
 
 pub const FIND_HINT: string = "Search the conversations";
@@ -1410,7 +1410,7 @@ function talk_rows(p: Page, item: store.Summary): ui.El[Msg][] {
   if p.renaming {
     return rows.append(ui.row([ui.field("title", p.title, TITLE_HINT).on_edit((text: string): Msg => Title(text)).on_submit(Retitle).grow(1.0), ui.text_button(SAVE_LABEL, Retitle)]).spaced(8.0).aligned(ui.CENTER));
   }
-  return rows.append(ui.row([ui.text_button(if item.pinned { UNPIN_LABEL } else { PIN_LABEL }, Pin(item.id)), ui.text_button(RENAME_LABEL, Rename(item.id)), ui.text_button(SHARE_LABEL, Export(item.id)), ui.text_button(DELETE_LABEL, Delete(item.id))]).spaced(4.0));
+  rows.append(ui.row([ui.text_button(if item.pinned { UNPIN_LABEL } else { PIN_LABEL }, Pin(item.id)), ui.text_button(RENAME_LABEL, Rename(item.id)), ui.text_button(SHARE_LABEL, Export(item.id)), ui.text_button(DELETE_LABEL, Delete(item.id))]).spaced(4.0))
 }
 
 function list_view(p: Page): ui.El[Msg] {
@@ -1421,19 +1421,19 @@ function list_view(p: Page): ui.El[Msg] {
   for item in p.list {
     rows = rows.concat(talk_rows(p, item));
   }
-  return ui.column(
+  ui.column(
     [
       ui.row([ui.text("Conversations").sized(20.0).weighted(700), ui.space(), ui.text_button(SETTINGS_LABEL, Settings), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
       ui.field("find", p.find, FIND_HINT).on_edit((text: string): Msg => Find(text)),
       ui.column(rows).aligned(ui.STRETCH).scroll("talks").tall(),
     ],
-  ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
+  ).spaced(8.0).padding(16.0).aligned(ui.STRETCH)
 }
 
 // The start of the line of the page in the conversation of an assistant.
 function helped(p: Page): string {
   let name = if p.prompt == "" && p.past.len() == 0 { "" } else { assistant_name(p, p.assistant) };
-  return if name == "" { "" } else { WITH_ASSISTANT + name + ". " };
+  if name == "" { "" } else { WITH_ASSISTANT + name + ". " }
 }
 
 // The page with the assistant `id` for its conversation, or none for "".
@@ -1453,7 +1453,7 @@ function seated(own p: Page, id: string): Page {
   if p.hands {
     return Page { ...p, assistant: id, ruled: ruled, usual: usual, was_fast: fast };
   }
-  return Page { ...p, assistant: id, ruled: ruled, usual: usual, fast: fast, form: p.form.thinking(!fast) };
+  Page { ...p, assistant: id, ruled: ruled, usual: usual, fast: fast, form: p.form.thinking(!fast) }
 }
 
 pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
@@ -1489,7 +1489,7 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
     below = below.append(ui.text_button(HANDS_LABEL, Hands));
   }
   rows = rows.append(ui.row(below).spaced(8.0).aligned(ui.CENTER));
-  return ui.column(rows).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
+  ui.column(rows).spaced(8.0).padding(16.0).aligned(ui.STRETCH)
 }
 
 // The page after the screen for pictures closes.
@@ -1498,7 +1498,7 @@ function in_front(own p: Page): Page {
     return p;
   }
   let look = pictures.update(p.look, pictures.Close);
-  return Page { ...p, look: look };
+  Page { ...p, look: look }
 }
 
 // The page with no conversation, in front of the screen for pictures. An
@@ -1508,7 +1508,7 @@ function cleared(own p: Page): Page {
     return p;
   }
   let at = seated(in_front(p), "");
-  return Page { ...at, past: [], settled: false, skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" };
+  Page { ...at, past: [], settled: false, skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" }
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -1517,7 +1517,7 @@ function turns(p: Page): talk.Turn[] {
   if p.prompt == "" {
     return p.past;
   }
-  return p.past.append(talk.Turn { question: p.prompt, answer: p.answer, thought: p.thought, sources: p.sources, attached: p.attached });
+  p.past.append(talk.Turn { question: p.prompt, answer: p.answer, thought: p.thought, sources: p.sources, attached: p.attached })
 }
 
 // The page with its last question back in the field, and no last turn.
@@ -1526,7 +1526,7 @@ function edited(own p: Page): Page {
   if answers(p) || p.prompt == "" {
     return p;
   }
-  return Page { ...p, draft: p.prompt, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
+  Page { ...p, draft: p.prompt, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" }
 }
 
 // The page with the conversation `id` open. While the model answers, the
@@ -1548,7 +1548,7 @@ function opened(own p: Page, id: i32): Page {
     None => ("", ""),
   };
   let at = seated(p, k.assistant);
-  return Page { ...at, paper: paper, whole: whole, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
+  Page { ...at, paper: paper, whole: whole, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" }
 }
 
 // The page after it deletes the conversation `id`. The open conversation
@@ -1562,13 +1562,13 @@ function deleted(own p: Page, id: i32): Page {
   if id != p.talk {
     return Page { ...p, list: list };
   }
-  return Page { ...cleared(p), listing: true, list: list };
+  Page { ...cleared(p), listing: true, list: list }
 }
 
 // The page after the person told the app `who`. The file keeps it.
 function introduced(own p: Page, who: tools.Person): Page {
   let kept = store.keep_person(p.dirs.talks, who);
-  return Page { ...p, who: who, sure: false };
+  Page { ...p, who: who, sure: false }
 }
 
 // The page after the person took the copy that waits.
@@ -1577,7 +1577,7 @@ function added(own p: Page): Page {
     return p;
   };
   let done = store.add_copy(p.dirs.talks, copy);
-  return Page { ...p, incoming: None, who: store.person(p.dirs.talks), note: if done { NOTE_ADDED } else { NOTE_NOT_ADDED } };
+  Page { ...p, incoming: None, who: store.person(p.dirs.talks), note: if done { NOTE_ADDED } else { NOTE_NOT_ADDED } }
 }
 
 // The first tap of the delete button asks for a second tap. The second
@@ -1591,7 +1591,7 @@ function forgotten(own p: Page): Page {
   let planned = p.who.daily.on;
   // The file of an earlier version of the app has the name of the person.
   library.forget_starts(p.dirs.model);
-  return Page { ...left(cleared(p)), left: folder, setting: true, who: tools.nobody(), list: [], sure: false, replan: planned };
+  Page { ...left(cleared(p)), left: folder, setting: true, who: tools.nobody(), list: [], sure: false, replan: planned }
 }
 
 pub const SUMMARY: string = "Give a summary of this page: ";
@@ -1608,7 +1608,7 @@ function shared(own p: Page, text: string): Page {
   if link && !given.contains(" ") && !given.contains("\n") {
     return Page { ...cleared(p), setting: false, draft: SUMMARY + given, eager: true };
   }
-  return Page { ...cleared(p), setting: false, draft: given };
+  Page { ...cleared(p), setting: false, draft: given }
 }
 
 // The page after the person selected `text` in a different app. A new
@@ -1618,7 +1618,7 @@ function picked(own p: Page, text: string): Page {
   if given == "" || answers(p) {
     return p;
   }
-  return Page { ...cleared(p), setting: false, file: PICKED, held: given, draft: "", eager: false };
+  Page { ...cleared(p), setting: false, file: PICKED, held: given, draft: "", eager: false }
 }
 
 pub const FILE_SUMMARY: string = "Give a summary of this file.";
@@ -1635,7 +1635,7 @@ function filed(own p: Page, name: string, text: string): Page {
     return p;
   }
   let shown = if name.trim() == "" { "shared file" } else { name.replace("\n", " ").trim().to_owned() };
-  return Page { ...cleared(p), setting: false, file: shown, held: text, draft: FILE_SUMMARY, eager: true };
+  Page { ...cleared(p), setting: false, file: shown, held: text, draft: FILE_SUMMARY, eager: true }
 }
 
 // The parts of the file `paper` with the text `whole` that the model
@@ -1667,7 +1667,7 @@ function leaves(reads: [talk.Turn], paper: string, whole: string, question: stri
     return "";
   }
   let which = passages.told(picked, parts.len());
-  return talk.filed(if which == "" { paper } else { paper + ", " + which }, passages.joined(parts, picked));
+  talk.filed(if which == "" { paper } else { paper + ", " + which }, passages.joined(parts, picked))
 }
 
 // Keeps the conversation of the page in its file.
@@ -1676,19 +1676,19 @@ function kept(own p: Page): Page {
   if p.whole != "" {
     let done = store.keep_paper(p.dirs.talks, id, store.Paper { name: p.paper, text: p.whole });
   }
-  return Page { ...p, talk: if id > 0 { id } else { p.talk } };
+  Page { ...p, talk: if id > 0 { id } else { p.talk } }
 }
 
 // The earlier turns that the model reads before a question.
 function read_turns(p: Page): talk.Turn[] {
-  return p.past.slice(p.skip.min(p.past.len()), p.past.len());
+  p.past.slice(p.skip.min(p.past.len()), p.past.len())
 }
 
 // The turns that the model reads again for the next question: the
 // earlier turns, and the turn on the page.
 function next_turns(p: Page): talk.Turn[] {
   let all = turns(p);
-  return all.slice(p.skip.min(all.len()), all.len());
+  all.slice(p.skip.min(all.len()), all.len())
 }
 
 // True when the conversation has more tokens than the model reads again.
@@ -1699,7 +1699,7 @@ function crowded(p: Page): bool {
     return false;
   }
   let size = if p.used > 0 { p.used } else { talk.estimate(reads, p.summary) };
-  return size > talk.BUDGET;
+  size > talk.BUDGET
 }
 
 // Asks the model for a summary of the older turns. The page asks the
@@ -1712,7 +1712,7 @@ function summarize(own p: Page): Page {
     Some(s) => Some(s.ask(prompt, talk.SUMMARY_LIMIT, o)),
     None => None,
   };
-  return Page { ...p, model: model, asks: p.asks + 1, phase: SUMMARIZING, note: NOTE_SUMMARIZING, gist: "", primed: "", since: clock.monotonic_nanos() };
+  Page { ...p, model: model, asks: p.asks + 1, phase: SUMMARIZING, note: NOTE_SUMMARIZING, gist: "", primed: "", since: clock.monotonic_nanos() }
 }
 
 // The page after the model wrote the summary `raw`. The model does not
@@ -1721,7 +1721,7 @@ function summarize(own p: Page): Page {
 function summarized(own p: Page, raw: string): Page {
   let text = chat.spoken(raw).trim().to_owned();
   let skip = p.skip + talk.older(next_turns(p));
-  return Page { ...p, phase: READY, note: NOTE_READY, skip: skip, summary: if text == "" { p.summary } else { text }, gist: "", used: 0, want: ASK };
+  Page { ...p, phase: READY, note: NOTE_READY, skip: skip, summary: if text == "" { p.summary } else { text }, gist: "", used: 0, want: ASK }
 }
 
 // The sections of the file of the conversation, when the file has more
@@ -1731,7 +1731,7 @@ function sections_of(p: Page): string[] {
   if passages.count(whole) <= websearch.PAGE_WORDS {
     return [];
   }
-  return passages.sections(passages.split(whole), websearch.PAGE_WORDS);
+  passages.sections(passages.split(whole), websearch.PAGE_WORDS)
 }
 
 // True when the question of the draft is about the whole of a long file,
@@ -1745,7 +1745,7 @@ function notes_wanted(p: Page): bool {
       return false;
     }
   }
-  return sections_of(p).len() > 0;
+  sections_of(p).len() > 0
 }
 
 // Asks the model for notes about the next section of the file.
@@ -1758,7 +1758,7 @@ function note_next(own p: Page): Page {
     None => None,
   };
   let note = NOTE_NOTING + (at + 1).to_string() + " of " + some.len().to_string() + ".";
-  return Page { ...p, model: model, asks: p.asks + 1, phase: NOTING, note: note, primed: "", gist: "", since: clock.monotonic_nanos() };
+  Page { ...p, model: model, asks: p.asks + 1, phase: NOTING, note: note, primed: "", gist: "", since: clock.monotonic_nanos() }
 }
 
 // The page after the model wrote the notes `raw` about a section. After
@@ -1771,7 +1771,7 @@ function noted(own p: Page, raw: string): Page {
     return note_next(Page { ...p, notes: notes });
   }
   let name = if p.held == "" { p.paper } else { p.file };
-  return Page { ...p, phase: READY, note: NOTE_READY, gist: "", notes: [], digest: talk.noted(name, notes, all.len()), want: ASK };
+  Page { ...p, phase: READY, note: NOTE_READY, gist: "", notes: [], digest: talk.noted(name, notes, all.len()), want: ASK }
 }
 
 // The page that asks `effects` for `want`, when the page can do it.
@@ -1779,13 +1779,13 @@ function asking(can: bool, own p: Page, want: i32): Page {
   if !can {
     return p;
   }
-  return Page { ...p, want: want };
+  Page { ...p, want: want }
 }
 
 // The page with the list of the conversations that its search finds.
 function relisted(own p: Page): Page {
   let list = store.find(p.dirs.talks, p.find);
-  return Page { ...p, list: list };
+  Page { ...p, list: list }
 }
 
 function pinned_in(list: store.Summary[], id: i32): bool {
@@ -1794,7 +1794,7 @@ function pinned_in(list: store.Summary[], id: i32): bool {
       return item.pinned;
     }
   }
-  return false;
+  false
 }
 
 function title_in(list: store.Summary[], id: i32): string {
@@ -1803,7 +1803,7 @@ function title_in(list: store.Summary[], id: i32): string {
       return item.title;
     }
   }
-  return "";
+  ""
 }
 
 // The page after a message of the list of the conversations.
@@ -1865,7 +1865,7 @@ function taken_back(own p: Page, index: i32): Page {
   };
   let sought = p.sought.with(index, Did { line: did.line + UNDONE, change: None });
   let who = tools.undone(p.who, c);
-  return introduced(Page { ...p, sought: sought }, who);
+  introduced(Page { ...p, sought: sought }, who)
 }
 
 // The page after `change` changes the assistant of the settings.
@@ -1874,7 +1874,7 @@ function coached(own p: Page, change: (assistants.Assistant) => assistants.Assis
     return p;
   };
   let who = tools.Person { ...p.who, assistants: assistants.put(p.who.assistants, change(a)) };
-  return introduced(p, who);
+  introduced(p, who)
 }
 
 // The page after a message of the page of the settings.
@@ -2020,7 +2020,7 @@ function on_model(own p: Page, msg: Msg): own Page {
     let quiet = if p.hands { hands_off(p, "") } else { p };
     return asking(writes, Page { ...quiet, ear: if speak { ear } else { quiet.ear }, door: if speak { DOOR_SPEAK } else { DOOR_WRITE } }, CANCEL);
   }
-  return on_models(p, msg);
+  on_models(p, msg)
 }
 
 // The page with the model `name` in use, when the phone has it.
@@ -2028,7 +2028,7 @@ function used(own p: Page, name: string): Page {
   if answers(p) || name == p.loaded || !p.have.contains(name) || !library.select(p.dirs.model, name) {
     return p;
   }
-  return Page { ...without_model(p, NO_MODEL, NOTE_LOADING), loaded: "", dropping: "", want: LOOK };
+  Page { ...without_model(p, NO_MODEL, NOTE_LOADING), loaded: "", dropping: "", want: LOOK }
 }
 
 // The name of the model for the question of the draft. Only the first
@@ -2038,7 +2038,7 @@ function fitting(p: Page): string {
   if !p.who.automatic || p.settled || p.hands || p.day != DAY_NONE || p.have.len() < 2 || turns(p).len() > 0 {
     return p.loaded;
   }
-  return library.fitting(p.have, p.draft);
+  library.fitting(p.have, p.draft)
 }
 
 // The page after a message about the models of the phone.
@@ -2106,13 +2106,13 @@ function dropped(own p: Page, name: string): Page {
   if have.len() > 0 {
     return Page { ...at, have: have, note: NOTE_LOADING, want: LOOK };
   }
-  return Page { ...at, have: have, setting: false, listing: false };
+  Page { ...at, have: have, setting: false, listing: false }
 }
 
 // The answer of the turn `index`, or "".
 function answer_at(p: Page, index: i32): string {
   let all = turns(p);
-  return if index >= 0 && index < all.len() { all[index].answer } else { "" };
+  if index >= 0 && index < all.len() { all[index].answer } else { "" }
 }
 
 // The page after a message of the buttons of an answer.
@@ -2147,12 +2147,12 @@ function with_words(said: string, words: string): string {
   if said.trim() == "" {
     return words;
   }
-  return if words == "" { said } else { said.trim_end() + " " + words };
+  if words == "" { said } else { said.trim_end() + " " + words }
 }
 
 // The voice after a change that makes its text old: it stops.
 function hushed(voice: i32): i32 {
-  return if voice == VOICE_START || voice == VOICE_SPEAKING { VOICE_STOP } else { voice };
+  if voice == VOICE_START || voice == VOICE_SPEAKING { VOICE_STOP } else { voice }
 }
 
 // The page after a message about the voice.
@@ -2192,7 +2192,7 @@ function speaker(own p: Page, sys: System): Page {
     let say = sys.say;
     return Page { ...p, voice: if say(text) { VOICE_SPEAKING } else { VOICE_QUIET } };
   }
-  return p;
+  p
 }
 
 pub const NOTE_HANDS: string = "Say a question. Say \"stop\" to end.";
@@ -2215,19 +2215,19 @@ function hands_on(own p: Page): Page {
     return p;
   }
   let fast = p.fast;
-  return Page { ...p, hands: true, was_fast: fast, fast: true, form: p.form.thinking(false), told: TOLD_ALL, saying: "", silent: 0, said: "", draft: "", voice: hushed(p.voice), note: NOTE_HANDS };
+  Page { ...p, hands: true, was_fast: fast, fast: true, form: p.form.thinking(false), told: TOLD_ALL, saying: "", silent: 0, said: "", draft: "", voice: hushed(p.voice), note: NOTE_HANDS }
 }
 
 // Ends the conversation by voice, with the line `note`.
 function hands_off(own p: Page, note: string): Page {
   let ear = if p.ear == EAR_LISTENING { EAR_STOP } else if p.ear == EAR_START { EAR_QUIET } else { p.ear };
   let fast = p.was_fast;
-  return Page { ...p, hands: false, fast: fast, form: p.form.thinking(!fast), ear: ear, voice: hushed(p.voice), saying: "", note: note };
+  Page { ...p, hands: false, fast: fast, form: p.form.thinking(!fast), ear: ear, voice: hushed(p.voice), saying: "", note: note }
 }
 
 // True while the voice says a part of an answer.
 function speaks(p: Page): bool {
-  return p.voice == VOICE_START || p.voice == VOICE_SPEAKING;
+  p.voice == VOICE_START || p.voice == VOICE_SPEAKING
 }
 
 // The page after the recognizer heard something in a conversation by
@@ -2297,7 +2297,7 @@ function talker(own p: Page, sys: System): Page {
     let saying = if p.voice == VOICE_QUIET { "" } else { p.saying };
     return Page { ...p, ear: EAR_START, saying: saying };
   }
-  return p;
+  p
 }
 
 // The page after the words of the recognizer, while it listens.
@@ -2409,7 +2409,7 @@ pub function update(own p: Page, msg: Msg): own Page {
 }
 
 function failed(own p: Page, why: string): Page {
-  return Page { ...p, phase: READY, note: why, figures: figures_of(p) };
+  Page { ...p, phase: READY, note: why, figures: figures_of(p) }
 }
 
 // The page with no worker of the model, and the line `note`.
@@ -2417,25 +2417,25 @@ function without_model(own p: Page, phase: i32, note: string): Page {
   if let Some(m) = p.model {
     let _ = m.stop();
   }
-  return Page { ...p, model: None, phase: phase, note: note, hint_due: false, hinting: false, hushing: false, hints: "", priming: false, primed: "", halted: false };
+  Page { ...p, model: None, phase: phase, note: note, hint_due: false, hinting: false, hushing: false, hints: "", priming: false, primed: "", halted: false }
 }
 
 // True when the page has no model and loads none, so that its first line
 // tells about a download or a copy.
 function idle(p: Page): bool {
-  return p.phase == NO_MODEL || p.phase == DOWNLOADING || p.phase == COPYING;
+  p.phase == NO_MODEL || p.phase == DOWNLOADING || p.phase == COPYING
 }
 
 // The page with the line `line` about a download or a copy. A page with no
 // model goes to `phase`.
 function reported(own p: Page, phase: i32, line: string): Page {
-  return if idle(p) { Page { ...p, phase: phase, note: line } } else { Page { ...p, progress: line } };
+  if idle(p) { Page { ...p, phase: phase, note: line } } else { Page { ...p, progress: line } }
 }
 
 // `reported` for the end of a download or of a copy.
 function concluded(own p: Page, line: string): Page {
   let at = reported(p, NO_MODEL, line);
-  return if at.phase == READY { Page { ...at, note: line } } else { at };
+  if at.phase == READY { Page { ...at, note: line } } else { at }
 }
 
 // Starts a worker that copies the file that another app gave.
@@ -2449,7 +2449,7 @@ function take_given(own p: Page): Page {
       let closed = mine.close();
     }
   }
-  return Page { ...reported(p, COPYING, NOTE_COPYING), given: -1, setup: Some(job) };
+  Page { ...reported(p, COPYING, NOTE_COPYING), given: -1, setup: Some(job) }
 }
 
 // A worker for the files of the model. The model of the private directory
@@ -2472,7 +2472,7 @@ function find(own p: Page, sys: System): Page {
   if root == "" || !library.offers(from) {
     return Page { ...p, phase: NO_MODEL, note: if p.note == NOTE_COPYING || p.note == NOTE_LOADING { NOTE_NO_MODEL } else { p.note } };
   }
-  return Page { ...p, phase: COPYING, note: NOTE_COPYING, setup: Some(worker.spawn((): string => library.copied(from, root))) };
+  Page { ...p, phase: COPYING, note: NOTE_COPYING, setup: Some(worker.spawn((): string => library.copied(from, root))) }
 }
 
 // Looks for the model, when no worker has it. A file from another app goes
@@ -2487,14 +2487,14 @@ function look(own p: Page, sys: System): Page {
   if p.model.is_some() {
     return p;
   }
-  return find(p, sys);
+  find(p, sys)
 }
 
 function asked(own m: Option[session.Session], f: talk.Form, prompt: string, o: sample.Options): Option[session.Session] {
-  return match m {
+  match m {
     Some(s) => Some(s.ask_and_keep(prompt, LIMIT, o, fixed_part(f, prompt))),
     None => None,
-  };
+  }
 }
 
 // The part of a file of the folder of the person that fits `question`, as
@@ -2512,7 +2512,7 @@ function leaf(p: Page, reads: [talk.Turn], question: string): string {
       return "";
     }
   }
-  return talk.filed(name, text);
+  talk.filed(name, text)
 }
 
 // Asks the question of the draft. The model reads the recent turns of the
@@ -2570,7 +2570,7 @@ function ask(own p: Page): Page {
     let u = tools.Use { name: tools.READ, text: link, about: at.prompt };
     return Page { ...at, phase: SEARCHING, note: NOTE_READING, sought: [Did { line: tools.label(u), change: None }], using: u, paused: clock.monotonic_nanos() };
   }
-  return sent(at);
+  sent(at)
 }
 
 // Gives the question of the page to the model, with the text that the
@@ -2579,7 +2579,7 @@ function sent(own p: Page): Page {
   let none: chat.Message[] = [];
   let prompt = talk.prompt(p.form, read_turns(p), talk.heard(p.prompt, p.attached), none);
   let o = p.form.options(p.asks, 0);
-  return Page { ...p, model: asked(p.model, p.form, prompt, o), asks: p.asks + 1, phase: WRITING, note: NOTE_WRITING };
+  Page { ...p, model: asked(p.model, p.form, prompt, o), asks: p.asks + 1, phase: WRITING, note: NOTE_WRITING }
 }
 
 // The page after the app read the page of the link in the question: the
@@ -2587,12 +2587,12 @@ function sent(own p: Page): Page {
 function attached(own p: Page, result: tools.Outcome): Page {
   let now = clock.monotonic_nanos();
   let idle = p.idle + now - p.paused;
-  return sent(Page { ...p, attached: result.text, sources: result.sources, idle: idle, paused: 0i64 });
+  sent(Page { ...p, attached: result.text, sources: result.sources, idle: idle, paused: 0i64 })
 }
 
 // The number of the functions that the model used for the question.
 function uses(p: Page): i32 {
-  return p.steps.len() / 2;
+  p.steps.len() / 2
 }
 
 // Stops the answer. A search that runs ends later, and the page does not
@@ -2601,7 +2601,7 @@ function cancel(own p: Page): Page {
   if p.phase == SEARCHING {
     return Page { ...p, phase: READY, note: NOTE_CANCELLED, mine: false, figures: figures_of(p) + worker_of(p) };
   }
-  return Page { ...p, model: helper.cancelled(p.model), halted: true };
+  Page { ...p, model: helper.cancelled(p.model), halted: true }
 }
 
 // Gives the files of the model of the page to the system for a download
@@ -2628,7 +2628,7 @@ function halted(own p: Page, f: fetch.Fetch): Page {
   }
   fetch.removed(f, p.fetching);
   fetch.forget_coming(library.coming_path(p.dirs.model));
-  return concluded(Page { ...p, coming: "", fetching: [] }, fetch.NOTE_STOPPED);
+  concluded(Page { ...p, coming: "", fetching: [] }, fetch.NOTE_STOPPED)
 }
 
 // The bytes of the download of the model `name`.
@@ -2638,7 +2638,7 @@ function size_of(name: string): i64 {
       return fetch.size_of(m.files);
     }
   }
-  return 0i64;
+  0i64
 }
 
 // Looks at the downloads. When each one ended, a worker copies the files
@@ -2668,7 +2668,7 @@ function take_fetch(own p: Page, sys: System): Page {
 // be different from those of the last question.
 function next_form(p: Page, sys: System): talk.Form {
   let form = sys.form;
-  return form(home(p), tools.guided(p.who, p.assistant)).thinking(!p.fast).with_files(archive.words(p.index) > 0).with_summary(p.summary);
+  form(home(p), tools.guided(p.who, p.assistant)).thinking(!p.fast).with_files(archive.words(p.index) > 0).with_summary(p.summary)
 }
 
 // Does what `update` asked for.
@@ -2704,7 +2704,7 @@ function wanted(own p: Page, sys: System): Page {
   if want == CANCEL && answers(at) {
     return cancel(at);
   }
-  return given(at, sys);
+  given(at, sys)
 }
 
 // Gives the link of the page to the browser, its text for a different
@@ -2727,7 +2727,7 @@ function given(own p: Page, sys: System): Page {
     return Page { ...p, clip: "", note: if done { NOTE_COPIED } else { NOTE_NOT_COPIED } };
   }
   let heard = microphone(p, sys);
-  return if heard.hands { talker(heard, sys) } else { speaker(heard, sys) };
+  if heard.hands { talker(heard, sys) } else { speaker(heard, sys) }
 }
 
 // Starts or stops the microphone.
@@ -2760,7 +2760,7 @@ function microphone(own p: Page, sys: System): Page {
     // The words that the system heard come as `Heard`, or `Deaf` comes.
     return Page { ...p, ear: if deafen() { EAR_LISTENING } else { EAR_QUIET } };
   }
-  return p;
+  p
 }
 
 // Opens the new conversation that a shortcut asked for, after the answer of
@@ -2776,7 +2776,7 @@ function entered(own p: Page, sys: System): Page {
   if !speak {
     return speaker(microphone(Page { ...at, typing: at.typing + 1, ear: if at.ear == EAR_LISTENING { EAR_STOP } else { at.ear } }, sys), sys);
   }
-  return speaker(microphone(Page { ...at, ear: if at.ear == EAR_QUIET { EAR_START } else { at.ear } }, sys), sys);
+  speaker(microphone(Page { ...at, ear: if at.ear == EAR_QUIET { EAR_START } else { at.ear } }, sys), sys)
 }
 
 // Takes the result of the copy when its worker ends.
@@ -2802,7 +2802,7 @@ function take_setup(own p: Page, sys: System): Page {
   if idle(next) {
     return look(Page { ...next, phase: NO_MODEL }, sys);
   }
-  return concluded(next, name + CAME);
+  concluded(next, name + CAME)
 }
 
 // The page after a failure of the model with the message `why`. When the
@@ -2826,7 +2826,7 @@ function not_answered(own p: Page, why: string): (Page, bool) {
     let form = step_form(p);
     return (Page { ...p, skip: skip, raw: "", model: asked(p.model, p.form, talk.prompt(form, fewer, talk.heard(p.prompt, p.attached), p.steps), form.options(p.asks, p.steps.len())), asks: p.asks + 1, since: clock.monotonic_nanos() }, true);
   }
-  return (failed(p, why), false);
+  (failed(p, why), false)
 }
 
 // The page after the model read `done` of the `count` new tokens of its
@@ -2836,13 +2836,13 @@ function reading(own p: Page, done: i32, count: i32): Page {
     return p;
   }
   let reads = if p.tokens == 0 { count } else { p.reads };
-  return Page { ...p, reads: reads, note: NOTE_READS + (done * 100 / count).to_string() + "%." };
+  Page { ...p, reads: reads, note: NOTE_READS + (done * 100 / count).to_string() + "%." }
 }
 
 // The form of the text that the model writes now: that of the question, or
 // that after the result of a function.
 function step_form(p: Page): talk.Form {
-  return if p.steps.len() == 0 { p.form } else { p.form.after(p.using.name) };
+  if p.steps.len() == 0 { p.form } else { p.form.after(p.using.name) }
 }
 
 // The page after one more token with the text `text`.
@@ -2854,7 +2854,7 @@ function written(own p: Page, text: string): Page {
   let (thought, answer) = talk.shown(step_form(p), raw);
   let note = if step_form(p).thinks && answer == "" { NOTE_THINKING } else { NOTE_WRITING };
   let spoke = if p.spoke == 0i64 && answer != "" { now } else { p.spoke };
-  return Page { ...p, raw: raw, thought: thought, answer: answer, note: note, tokens: p.tokens + 1, first: first, last: now, idle: idle, paused: 0i64, spoke: spoke };
+  Page { ...p, raw: raw, thought: thought, answer: answer, note: note, tokens: p.tokens + 1, first: first, last: now, idle: idle, paused: 0i64, spoke: spoke }
 }
 
 // What follows the text of the model that ended with the cause `cause`. A
@@ -2924,14 +2924,14 @@ function hinted(own p: Page, sys: System): Page {
     Some(s) => Some(s.ask(prompt, talk.NEXT_LIMIT, o)),
     None => None,
   };
-  return Page { ...p, model: model, asks: p.asks + 1, hint_due: false, hinting: true, hushing: false, hint_for: at, hints: "" };
+  Page { ...p, model: model, asks: p.asks + 1, hint_due: false, hinting: true, hushing: false, hint_for: at, hints: "" }
 }
 
 // The bytes of `text`, the start of a prompt, that each prompt has. The
 // worker writes them to a file.
 function fixed_part(f: talk.Form, text: string): i32 {
   let fixed = talk.fixed(f);
-  return if text.starts_with(fixed) { fixed.len() } else { 0 };
+  if text.starts_with(fixed) { fixed.len() } else { 0 }
 }
 
 // Gives the model the start of the next prompt while the page has no
@@ -2959,7 +2959,7 @@ function primed(own p: Page, sys: System): Page {
     Some(s) => Some(s.read(text, LIMIT, fixed_part(at.form, text))),
     None => None,
   };
-  return Page { ...p, model: model, priming: true, primed: text, hushing: false, reads: 0, reads_since: clock.monotonic_nanos() };
+  Page { ...p, model: model, priming: true, primed: text, hushing: false, reads: 0, reads_since: clock.monotonic_nanos() }
 }
 
 // The page after the event `e` of the model while it reads the start of
@@ -3017,11 +3017,11 @@ function hint_heard(own p: Page, e: session.Event): (Page, bool) {
 // text, or fail, before it reads the stop. That end is also a stop, so the
 // page does not ask for the next part of the work.
 function after_stop(e: session.Event): session.Event {
-  return match e {
+  match e {
     session.Ended(_, rest) => session.Ended(session.Cancelled, rest),
     session.Failed(_) => session.Ended(session.Cancelled, ""),
     _ => e,
-  };
+  }
 }
 
 // The page after the event `e` of the model.
@@ -3038,7 +3038,7 @@ function heard(own p: Page, e: session.Event): (Page, bool) {
       return told_by(Page { ...p, halted: false }, last);
     }
   }
-  return told_by(p, e);
+  told_by(p, e)
 }
 
 // `heard` for an event that is not about the next questions.
@@ -3094,7 +3094,7 @@ function take_events(own p: Page): Page {
     p = next;
     more = again;
   }
-  return p;
+  p
 }
 
 // The page that asks the model again, with the results `result` of its
@@ -3109,7 +3109,7 @@ function resumed(own p: Page, result: tools.Outcome): Page {
   }
   let reads = read_turns(p);
   let form = p.form.after(p.using.name);
-  return Page { ...p, sources: sources, steps: steps, raw: "", thought: "", model: asked(p.model, p.form, talk.prompt(form, reads, talk.heard(p.prompt, p.attached), steps), form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if form.thinks { NOTE_THINKING } else { NOTE_WRITING } };
+  Page { ...p, sources: sources, steps: steps, raw: "", thought: "", model: asked(p.model, p.form, talk.prompt(form, reads, talk.heard(p.prompt, p.attached), steps), form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if form.thinks { NOTE_THINKING } else { NOTE_WRITING } }
 }
 
 // Takes the results of a search when its worker ends, and asks the model
@@ -3144,7 +3144,7 @@ function take_search(own p: Page, sys: System): Page {
     let u = if at.using.name == daily.READ { tools.Use { ...at.using, text: at.using.text + "\n" + agenda.of_today(sys.events) } } else { at.using };
     return Page { ...at, search: Some(sys.run(u)), mine: true };
   }
-  return at;
+  at
 }
 
 // The page after a look at the folder of the person.
@@ -3155,7 +3155,7 @@ function looked(own p: Page, sys: System): Page {
     return Page { ...p, filing: FILES_NONE, looked: now, files_note: NO_FOLDER };
   };
   let (index, todo) = archive.compared(shelf(p.dirs), p.index, archive.wanted(all));
-  return Page { ...p, filing: FILES_NONE, looked: now, index: index, todo: todo, files_note: "" };
+  Page { ...p, filing: FILES_NONE, looked: now, index: index, todo: todo, files_note: "" }
 }
 
 // Starts a worker that reads the first file of `todo`.
@@ -3175,7 +3175,7 @@ function read_next(own p: Page, sys: System): Page {
       let closed = mine.close();
     }
   }
-  return Page { ...p, todo: rest, scanning: Some(f), reader: Some(job) };
+  Page { ...p, todo: rest, scanning: Some(f), reader: Some(job) }
 }
 
 // Does the next step for the files of the person. A worker reads one file
@@ -3207,7 +3207,7 @@ function files_step(own p: Page, sys: System): Page {
     return looked(at, sys);
   }
   let next = Page { ...at, filing: FILES_NONE };
-  return if next.todo.len() > 0 { read_next(next, sys) } else { next };
+  if next.todo.len() > 0 { read_next(next, sys) } else { next }
 }
 
 // Does the next step of the summary of the day. It starts a conversation
@@ -3232,7 +3232,7 @@ function day_step(own p: Page, sys: System): Page {
   if p.draft != "" || p.file != "" || p.hands || p.eager || p.ear != EAR_QUIET {
     return p;
   }
-  return Page { ...cleared(p), draft: daily.QUESTION, day: DAY_RUNS, want: ASK };
+  Page { ...cleared(p), draft: daily.QUESTION, day: DAY_RUNS, want: ASK }
 }
 
 pub const NOTE_WRITES: string = "The speech model writes your words.";
@@ -3244,12 +3244,12 @@ function heard_by(own p: Page, sys: System): Page {
   let writes = after.ending && p.note == NOTE_LISTENING;
   let note = if writes { NOTE_WRITES } else { p.note };
   let at = Page { ...p, ears: after, note: note };
-  return match said {
+  match said {
     Some(ears.Hearing(words)) => on_speech(at, Hearing(words)),
     Some(ears.Heard(words)) => on_speech(at, Heard(words)),
     Some(ears.Deaf) => on_speech(at, Deaf),
     None => at,
-  };
+  }
 }
 
 // Does the work of the page on the workers and on the downloads of `sys`.
@@ -3261,13 +3261,13 @@ pub function effects(own p: Page, sys: System): own Page {
   let look = pictures.effects(p.look, sys.pictures);
   p = Page { ...p, look: look };
   p = heard_by(p, sys);
-  return informed(files_step(day_step(primed(hinted(entered(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys), sys), sys), sys), sys);
+  informed(files_step(day_step(primed(hinted(entered(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys), sys), sys), sys), sys)
 }
 
 // True while the model is at work for an answer, or starts that work at
 // the next step.
 function at_answer(p: Page): bool {
-  return answers(p) || p.phase == READY && (p.want == ASK || p.eager) || pictures.at_answer(p.look);
+  answers(p) || p.phase == READY && (p.want == ASK || p.eager) || pictures.at_answer(p.look)
 }
 
 // Tells the system when the work for an answer starts and when it ends.
@@ -3277,14 +3277,14 @@ function informed(own p: Page, sys: System): Page {
     return p;
   }
   sys.working(now);
-  return Page { ...p, working: now };
+  Page { ...p, working: now }
 }
 
 // Ends the workers when the app closes.
 pub function closed(own p: Page, sys: System): own Page {
   let look = pictures.closed(p.look);
   let after = ears.closed(p.ears, sys.ears);
-  return without_model(Page { ...p, look: look, ears: after }, STOPPED, NOTE_GONE);
+  without_model(Page { ...p, look: look, ears: after }, STOPPED, NOTE_GONE)
 }
 
 // The back key hides the screen for pictures, the settings, or the list of
@@ -3293,27 +3293,27 @@ function back(p: Page): Option[Msg] {
   if p.look.open {
     return Some(Picture(pictures.Close));
   }
-  return if p.listing || p.setting { Some(Close) } else { None };
+  if p.listing || p.setting { Some(Close) } else { None }
 }
 
 // What the system keeps when it stops the process: the number of the open
 // conversation, and the draft.
 function save(p: Page, k: kv.Store): kv.Store {
-  return k.set("talk", p.talk.to_string()).set("draft", p.draft);
+  k.set("talk", p.talk.to_string()).set("draft", p.draft)
 }
 
 function restore(own p: Page, k: kv.Store): own Page {
   let draft = k.get("draft").unwrap_or("");
   let id = k.get("talk").unwrap_or("0").parse[i32]().unwrap_or(0);
-  return Page { ...opened(p, id), draft: draft };
+  Page { ...opened(p, id), draft: draft }
 }
 
 // The colors of the page for the light system, or for the dark system.
 // They come from the green of a fern.
 pub function theme(dark: bool): ui.Theme {
-  return ui.seeded(draw.rgb(46, 125, 50), dark);
+  ui.seeded(draw.rgb(46, 125, 50), dark)
 }
 
 pub function program(sys: System): ui.Program[Page, Msg] {
-  return ui.program(view, update).with_effects((own p: Page): own Page => effects(p, sys)).with_close((own p: Page): own Page => closed(p, sys)).with_tick(wait_ms, Tick).with_back(back).with_state(save, restore).with_theme(theme);
+  ui.program(view, update).with_effects((own p: Page): own Page => effects(p, sys)).with_close((own p: Page): own Page => closed(p, sys)).with_tick(wait_ms, Tick).with_back(back).with_state(save, restore).with_theme(theme)
 }

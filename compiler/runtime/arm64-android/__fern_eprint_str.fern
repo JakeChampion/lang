@@ -9,5 +9,5 @@ function __fern_eprint_str(s: string): i32 {
   __raw_store_ptr(iov, 3, 1 as usize);
   let rc = __syscall3(66, 2, iov as i64, 2) as i32;
   __fern_logcat(5, __raw_data(s), s.len());
-  return rc;
+  rc
 }

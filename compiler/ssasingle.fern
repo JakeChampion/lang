@@ -108,7 +108,7 @@ pub function singles(f: ssa.SFunc): ssa.SFunc {
     next = loc.next;
     blocks = blocks.append(ssa.SBlock { ...blk, insts: insts, term: terms[bi] });
   }
-  return ssa.prune_dead(ssa.SFunc { ...f, blocks: blocks, nvals: next });
+  ssa.prune_dead(ssa.SFunc { ...f, blocks: blocks, nvals: next })
 }
 
 // The instructions of the block `blk` after its phis `phis`.
@@ -129,7 +129,7 @@ function placed(blk: ssa.SBlock, phis: ssa.SInst[], defs: ssa.SInst[], plan: Pla
       params = [];
     }
   }
-  return after_params(loc, params, plan);
+  after_params(loc, params, plan)
 }
 
 function after_params(loc: Local, params: ssa.SInst[], plan: Plan): Local {
@@ -137,7 +137,7 @@ function after_params(loc: Local, params: ssa.SInst[], plan: Plan): Local {
   for p in params {
     insts = with_copies(insts, p, plan);
   }
-  return Local { ...loc, insts: insts };
+  Local { ...loc, insts: insts }
 }
 
 // The value that the readers of `v` read: `same` holds, plus 1, the value
@@ -146,14 +146,14 @@ function root(same: i32[], v: i32): i32 {
   while in_range(v, same.len()) && same[v] > 0 {
     v = same[v] - 1;
   }
-  return v;
+  v
 }
 
 function roots(same: i32[], args: i32[]): i32[] {
   for k in 0..args.len() {
     args = args.with(k, root(same, args[k]));
   }
-  return args;
+  args
 }
 
 // An f32_round of an f32 value gives that value, so each of its readers reads
@@ -183,7 +183,7 @@ function without_rounds(f: ssa.SFunc, exact: bool[]): ssa.SFunc {
     let t = blk.term;
     blocks = blocks.append(ssa.SBlock { ...blk, insts: insts, term: ssa.STerm { ...t, cond: root(same, t.cond), value: root(same, t.value) } });
   }
-  return ssa.SFunc { ...f, blocks: blocks };
+  ssa.SFunc { ...f, blocks: blocks }
 }
 
 function has_f32_values(f: ssa.SFunc): bool {
@@ -194,7 +194,7 @@ function has_f32_values(f: ssa.SFunc): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // An add, sub, mul, div or square root: with f32 operands, the f32 operation
@@ -203,7 +203,7 @@ function rounds_once(a: ssa.SInst): bool {
   if a.kind_tag == ssa.BINARY {
     return ssa.float_arith(a.ir_kind) && a.args.len() == 2;
   }
-  return a.kind_tag == ssa.UNARY && a.ir_kind == ir.K_FSQRT && a.args.len() == 1;
+  a.kind_tag == ssa.UNARY && a.ir_kind == ir.K_FSQRT && a.args.len() == 1
 }
 
 function all_exact(exact: bool[], args: i32[]): bool {
@@ -212,7 +212,7 @@ function all_exact(exact: bool[], args: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function all_in_range(args: i32[], n: i32): bool {
@@ -221,14 +221,14 @@ function all_in_range(args: i32[], n: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function with_each(set: bool[], args: i32[]): bool[] {
   for a in args {
     set = set.with(a, true);
   }
-  return set;
+  set
 }
 
 // The decisions of the pass while it makes them.
@@ -241,7 +241,7 @@ function has_fresh_param(defs: ssa.SInst[], single: bool[], args: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // A register holds one of `args` as an f32: a value that is not a parameter
@@ -252,7 +252,7 @@ function has_held(defs: ssa.SInst[], args: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The single copy of a parameter is a conversion at the start of the
@@ -260,7 +260,7 @@ function has_held(defs: ssa.SInst[], args: i32[]): bool {
 // operands is in a register as an f32. An operation in a loop is single also:
 // the loop then has no conversion.
 function pays(defs: ssa.SInst[], single: bool[], args: i32[], hot: bool): bool {
-  return hot || !has_fresh_param(defs, single, args) || has_held(defs, args);
+  hot || !has_fresh_param(defs, single, args) || has_held(defs, args)
 }
 
 function plan_compare(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[]): Draft {
@@ -271,7 +271,7 @@ function plan_compare(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[]
   if !pays(defs, d.single, ins.args, false) {
     return d;
   }
-  return Draft { ...d, compare: d.compare.with(r, true), single: with_each(d.single, ins.args), changed: true };
+  Draft { ...d, compare: d.compare.with(r, true), single: with_each(d.single, ins.args), changed: true }
 }
 
 // A round or the bits of an operation that rounds once: the operation is
@@ -290,14 +290,14 @@ function plan_round(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[], 
   if ins.ir_kind == ir.K_F32_ROUND {
     return Draft { ...d, fused_round: d.fused_round.with(r, true), fused_arith: d.fused_arith.with(x, true), single: single.with(r, true), changed: true };
   }
-  return Draft { ...d, direct: d.direct.with(x, true), single: single.with(x, true), changed: true };
+  Draft { ...d, direct: d.direct.with(x, true), single: single.with(x, true), changed: true }
 }
 
 function plan_fma(d: Draft, ins: ssa.SInst): Draft {
   if ins.kind_tag != ssa.TERNARY || ins.ir_kind != ir.K_FFMA32 || ins.args.len() != 3 || d.single[ins.result] || !all_in_range(ins.args, d.single.len()) {
     return d;
   }
-  return Draft { ...d, single: with_each(d.single.with(ins.result, true), ins.args), changed: true };
+  Draft { ...d, single: with_each(d.single.with(ins.result, true), ins.args), changed: true }
 }
 
 function plan_inst(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[], uses: i32[], hot: bool): Draft {
@@ -313,7 +313,7 @@ function plan_inst(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[], u
   if ins.ir_kind == ir.K_F32_BITS && exact[x] && !d.single[x] {
     d = Draft { ...d, single: d.single.with(x, true), changed: true };
   }
-  return plan_round(d, ins, defs, exact, uses, hot);
+  plan_round(d, ins, defs, exact, uses, hot)
 }
 
 // An instruction that passes single values on is single: one widen after it
@@ -330,7 +330,7 @@ function plan_passed(d: Draft, ins: ssa.SInst, exact: bool[]): Draft {
   if d.single[ins.result] && !all_single(d.single, from) {
     d = Draft { ...d, single: with_each(d.single, from), changed: true };
   }
-  return d;
+  d
 }
 
 function plan_of(f: ssa.SFunc, defs: ssa.SInst[]): Plan {
@@ -347,7 +347,7 @@ function plan_of(f: ssa.SFunc, defs: ssa.SInst[]): Plan {
       }
     }
   }
-  return Plan { exact: exact, fused_round: d.fused_round, fused_arith: d.fused_arith, direct: d.direct, compare: d.compare, single: d.single, narrow: __alloc_i32(f.nvals), wide: __alloc_i32(f.nvals) };
+  Plan { exact: exact, fused_round: d.fused_round, fused_arith: d.fused_arith, direct: d.direct, compare: d.compare, single: d.single, narrow: __alloc_i32(f.nvals), wide: __alloc_i32(f.nvals) }
 }
 
 function all_single(single: bool[], args: i32[]): bool {
@@ -356,11 +356,11 @@ function all_single(single: bool[], args: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function in_range(v: i32, n: i32): bool {
-  return v >= 0 && v < n;
+  v >= 0 && v < n
 }
 
 // The float inputs of an instruction that gives one of them, with another
@@ -375,7 +375,7 @@ function passed(ins: ssa.SInst): i32[] {
   if ins.kind_tag == ssa.UNARY && ins.args.len() == 1 && (ins.ir_kind == ir.K_FNEG || ins.ir_kind == ir.K_FABS) {
     return ins.args;
   }
-  return [];
+  []
 }
 
 // Such an instruction gives an f32 value when each of its inputs is one.
@@ -401,7 +401,7 @@ function exact_values(f: ssa.SFunc): bool[] {
       }
     }
   }
-  return exact;
+  exact
 }
 
 function gives_f32(ins: ssa.SInst): bool {
@@ -411,11 +411,11 @@ function gives_f32(ins: ssa.SInst): bool {
   if ins.kind_tag == ssa.UNARY {
     return ins.ir_kind == ir.K_F32_ROUND || ins.ir_kind == ir.K_F32_FROM_BITS || ins.ir_kind == ir.K_INT_TO_F32 && ssa.op_width(ins) != 0;
   }
-  return exact_const(ins) || ins.kind_tag == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32;
+  exact_const(ins) || ins.kind_tag == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32
 }
 
 function f32_param(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.PARAM && ins.str == ssa.f32_param_mark();
+  ins.kind_tag == ssa.PARAM && ins.str == ssa.f32_param_mark()
 }
 
 // A constant that an f32 holds with no change.
@@ -424,21 +424,21 @@ function exact_const(ins: ssa.SInst): bool {
     return false;
   }
   let d = f64_from_bits(util.lit_to_i64(ins.str));
-  return (d as f32) as f64 == d;
+  (d as f32) as f64 == d
 }
 
 // The value `v` itself is in a register as an f32.
 function holds_single(plan: Plan, v: i32): bool {
-  return in_range(v, plan.single.len()) && plan.single[v] && plan.narrow[v] == 0;
+  in_range(v, plan.single.len()) && plan.single[v] && plan.narrow[v] == 0
 }
 
 // The single form of the single value `v`.
 function single_of(plan: Plan, v: i32): i32 {
-  return if plan.narrow[v] > 0 { plan.narrow[v] } else { v };
+  if plan.narrow[v] > 0 { plan.narrow[v] } else { v }
 }
 
 function unary(kind: i32, result: i32, arg: i32): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: kind, kind_tag: ssa.UNARY, result: result, args: [arg], imm: 0, str: ir.kind_name(kind), counted: false };
+  ssa.SInst { op: ast.NoOp, ir_kind: kind, kind_tag: ssa.UNARY, result: result, args: [arg], imm: 0, str: ir.kind_name(kind), counted: false }
 }
 
 function end_widen(ends: Ends, block: i32, value: i32): (i32, Ends) {
@@ -447,7 +447,7 @@ function end_widen(ends: Ends, block: i32, value: i32): (i32, Ends) {
       return (e.id, ends);
     }
   }
-  return (ends.next, Ends { list: ends.list.append(EndWiden { block: block, value: value, id: ends.next }), next: ends.next + 1 });
+  (ends.next, Ends { list: ends.list.append(EndWiden { block: block, value: value, id: ends.next }), next: ends.next + 1 })
 }
 
 // The f64 of the single value `value` for a read at the end of block `block`.
@@ -455,7 +455,7 @@ function wide_at_end(plan: Plan, ends: Ends, block: i32, value: i32): (i32, Ends
   if plan.wide[value] > 0 {
     return (plan.wide[value], ends);
   }
-  return end_widen(ends, block, value);
+  end_widen(ends, block, value)
 }
 
 // A single phi reads the single form of each input. Each other phi reads an
@@ -473,7 +473,7 @@ function phi_of(ins: ssa.SInst, blk: ssa.SBlock, at: i32[], plan: Plan, ends: En
       args = args.with(k, id);
     }
   }
-  return (ssa.SInst { ...ins, args: args }, ends);
+  (ssa.SInst { ...ins, args: args }, ends)
 }
 
 // The single kind of an operation that rounds once, of a negate and of an
@@ -485,7 +485,7 @@ function single_kind(kind: i32): i32 {
   if kind == ir.K_FSQRT {
     return ir.K_FS_SQRT;
   }
-  return if kind == ir.K_FNEG { ir.K_FS_NEG } else { ir.K_FS_ABS };
+  if kind == ir.K_FNEG { ir.K_FS_NEG } else { ir.K_FS_ABS }
 }
 
 // The instruction with another kind. The name of a unary or ternary
@@ -498,7 +498,7 @@ function retag(ins: ssa.SInst, kind: i32): ssa.SInst {
   if ssa.op_width(ins) != 0 {
     name = name + ":" + util.i32_to_string(ssa.op_width(ins));
   }
-  return ssa.SInst { ...ins, ir_kind: kind, str: name };
+  ssa.SInst { ...ins, ir_kind: kind, str: name }
 }
 
 function form_of(ins: ssa.SInst, defs: ssa.SInst[], plan: Plan): Form {
@@ -550,12 +550,12 @@ function form_of(ins: ssa.SInst, defs: ssa.SInst[], plan: Plan): Form {
   if ins.ir_kind == ir.K_FNEG || ins.ir_kind == ir.K_FABS {
     return Form { ...keep, inst: retag(ins, single_kind(ins.ir_kind)), single: true };
   }
-  return keep;
+  keep
 }
 
 // Whether the form reads its operand `k` as an f32.
 function reads_single(form: Form, k: i32): bool {
-  return form.single && k >= form.first;
+  form.single && k >= form.first
 }
 
 function place(loc: Local, ins: ssa.SInst, defs: ssa.SInst[], plan: Plan): Local {
@@ -576,7 +576,7 @@ function place(loc: Local, ins: ssa.SInst, defs: ssa.SInst[], plan: Plan): Local
       args = args.with(k, id);
     }
   }
-  return Local { ...loc, insts: with_copies(loc.insts.append(ssa.SInst { ...form.inst, args: args }), ins, plan) };
+  Local { ...loc, insts: with_copies(loc.insts.append(ssa.SInst { ...form.inst, args: args }), ins, plan) }
 }
 
 // The single copy and the f64 copy that follow the definition `ins`.
@@ -595,7 +595,7 @@ function with_copies(insts: ssa.SInst[], ins: ssa.SInst, plan: Plan): ssa.SInst[
   if plan.wide[r] > 0 {
     insts = insts.append(unary(ir.K_FS_WIDEN, plan.wide[r], r));
   }
-  return insts;
+  insts
 }
 
 // The f64 of the single value `v`, for an instruction of this block that
@@ -607,7 +607,7 @@ function widened(loc: Local, v: i32): (i32, Local) {
     }
   }
   let id = loc.next;
-  return (id, Local { ...loc, values: loc.values.append(v), ids: loc.ids.append(id), insts: loc.insts.append(unary(ir.K_FS_WIDEN, id, v)), next: id + 1 });
+  (id, Local { ...loc, values: loc.values.append(v), ids: loc.ids.append(id), insts: loc.insts.append(unary(ir.K_FS_WIDEN, id, v)), next: id + 1 })
 }
 
 // The block of the definition of each value, as a position.
@@ -620,7 +620,7 @@ function def_blocks(f: ssa.SFunc): i32[] {
       }
     }
   }
-  return home;
+  home
 }
 
 // For each block, the single values that it reads as f64. A phi reads at the
@@ -658,7 +658,7 @@ function wide_reads(f: ssa.SFunc, defs: ssa.SInst[], plan: Plan, at: i32[]): i32
       }
     }
   }
-  return reads;
+  reads
 }
 
 // The f64 copy of a single value follows its definition in two cases. In the
@@ -698,5 +698,5 @@ function wide_copies(f: ssa.SFunc, defs: ssa.SInst[], plan: Plan, at: i32[], fir
   for k in 0..copied.len() {
     wide = wide.with(copied[k], first + k);
   }
-  return (wide, first + copied.len());
+  (wide, first + copied.len())
 }

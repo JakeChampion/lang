@@ -32,7 +32,7 @@ pub struct Reply { status: i32, body: u8[], error: string }
 pub struct Client { id: string, device: string, token: string }
 
 pub function (c: Client) with_token(token: string): Client {
-  return Client { ...c, token: token };
+  Client { ...c, token: token }
 }
 
 // The headers that each request carries.
@@ -49,28 +49,28 @@ pub function headers(c: Client): (string, string)[] {
   if c.token.len() > 0 {
     out = out.append(("X-Plex-Token", c.token));
   }
-  return out;
+  out
 }
 
 pub function get(c: Client, u: string): Request {
-  return Request { method: "GET", url: u, headers: headers(c), body: "" };
+  Request { method: "GET", url: u, headers: headers(c), body: "" }
 }
 
 pub function put(c: Client, u: string): Request {
-  return Request { method: "PUT", url: u, headers: headers(c), body: "" };
+  Request { method: "PUT", url: u, headers: headers(c), body: "" }
 }
 
 pub function post(c: Client, u: string): Request {
-  return Request { method: "POST", url: u, headers: headers(c), body: "" };
+  Request { method: "POST", url: u, headers: headers(c), body: "" }
 }
 
 pub function (r: Reply) ok(): bool {
-  return r.status >= 200 && r.status < 300;
+  r.status >= 200 && r.status < 300
 }
 
 // The reply as text, for a JSON body.
 pub function (r: Reply) text(): string {
-  return utf8.from_bytes_lossy(r.body);
+  utf8.from_bytes_lossy(r.body)
 }
 
 // What went wrong with a reply that is not ok, for the screen.
@@ -84,7 +84,7 @@ pub function (r: Reply) problem(): string {
   if r.status == 401 {
     return "not signed in (401)";
   }
-  return "HTTP " + r.status.to_string();
+  "HTTP " + r.status.to_string()
 }
 
 // --- JSON fields
@@ -102,7 +102,7 @@ function text_at(d: json.Document, n: i32): string {
     }
     return "false";
   }
-  return "";
+  ""
 }
 
 // The text of field `key` of object `n`, or "".
@@ -110,7 +110,7 @@ pub function str(d: json.Document, n: i32, key: string): string {
   if let Some(v) = d.get(n, key) {
     return text_at(d, v);
   }
-  return "";
+  ""
 }
 
 // The integer of field `key` of object `n`, or 0. A string of digits counts.
@@ -124,7 +124,7 @@ pub function int(d: json.Document, n: i32, key: string): i64 {
     }
     return digits(text_at(d, v));
   }
-  return 0i64;
+  0i64
 }
 
 function digits(s: string): i64 {
@@ -140,7 +140,7 @@ function digits(s: string): i64 {
     v = v * 10i64 + (c - 48u8) as i64;
     any = true;
   }
-  return v;
+  v
 }
 
 pub function flag(d: json.Document, n: i32, key: string): bool {
@@ -151,7 +151,7 @@ pub function flag(d: json.Document, n: i32, key: string): bool {
     let t = text_at(d, v);
     return t == "1" || t == "true";
   }
-  return false;
+  false
 }
 
 // The elements of the array field `key` of object `n`.
@@ -160,7 +160,7 @@ pub function elements(d: json.Document, n: i32, key: string): i32[] {
   let Some(a) = d.get(n, key) else {
     return out;
   };
-  return items_of(d, a);
+  items_of(d, a)
 }
 
 pub function items_of(d: json.Document, a: i32): i32[] {
@@ -176,7 +176,7 @@ pub function items_of(d: json.Document, a: i32): i32[] {
     out = out.append(c);
     child = d.next(a, c);
   }
-  return out;
+  out
 }
 
 // The MediaContainer of a reply of a server, or the root when it has none.
@@ -184,7 +184,7 @@ pub function container(d: json.Document): i32 {
   if let Some(m) = d.get(d.root(), "MediaContainer") {
     return m;
   }
-  return d.root();
+  d.root()
 }
 
 // --- plex.tv: the sign-in with a PIN
@@ -194,11 +194,11 @@ pub function container(d: json.Document): i32 {
 pub struct Pin { id: i64, code: string, token: string }
 
 pub function pin_request(c: Client): Request {
-  return post(c, PLEX_TV + "/api/v2/pins?strong=false");
+  post(c, PLEX_TV + "/api/v2/pins?strong=false")
 }
 
 pub function pin_check(c: Client, id: i64): Request {
-  return get(c, PLEX_TV + "/api/v2/pins/" + id.to_string());
+  get(c, PLEX_TV + "/api/v2/pins/" + id.to_string())
 }
 
 pub function parse_pin(body: string): Option[Pin] {
@@ -210,7 +210,7 @@ pub function parse_pin(body: string): Option[Pin] {
   if id == 0i64 {
     return None;
   }
-  return Some(Pin { id: id, code: str(d, r, "code"), token: str(d, r, "authToken") });
+  Some(Pin { id: id, code: str(d, r, "code"), token: str(d, r, "authToken") })
 }
 
 // The account at plex.tv. `language` is the default language of its sound,
@@ -218,14 +218,14 @@ pub function parse_pin(body: string): Option[Pin] {
 pub struct Account { name: string, email: string, language: string, subtitles: i32 }
 
 pub function user_request(c: Client): Request {
-  return get(c, PLEX_TV + "/api/v2/user");
+  get(c, PLEX_TV + "/api/v2/user")
 }
 
 // A user of the Plex Home of the account. A protected user has a PIN.
 pub struct HomeUser { uuid: string, title: string, protected: bool, admin: bool }
 
 pub function home_users(c: Client): Request {
-  return get(c, CLIENTS + "/api/v2/home/users");
+  get(c, CLIENTS + "/api/v2/home/users")
 }
 
 pub function parse_home_users(body: string): HomeUser[] {
@@ -239,7 +239,7 @@ pub function parse_home_users(body: string): HomeUser[] {
       out = out.append(HomeUser { uuid: uuid, title: str(d, n, "title"), protected: flag(d, n, "protected"), admin: flag(d, n, "admin") });
     }
   }
-  return out;
+  out
 }
 
 // Switches the account to Home user `uuid`, with `pin` when the user has
@@ -249,7 +249,7 @@ pub function switch_user(c: Client, uuid: string, pin: string): Request {
   if pin.len() > 0 {
     u = u + "?" + url.query_encode([("pin", pin)]);
   }
-  return post(c, u);
+  post(c, u)
 }
 
 // The token in the reply of a switch, or "".
@@ -257,7 +257,7 @@ pub function parse_switch(body: string): string {
   let Ok(d) = json.parse_document(body) else {
     return "";
   };
-  return str(d, d.root(), "authToken");
+  str(d, d.root(), "authToken")
 }
 
 pub function parse_account(body: string): Account {
@@ -284,7 +284,7 @@ pub function parse_account(body: string): Account {
       }
     }
   }
-  return Account { name: name, email: str(d, r, "email"), language: language, subtitles: subtitles };
+  Account { name: name, email: str(d, r, "email"), language: language, subtitles: subtitles }
 }
 
 // --- plex.tv: the servers of the account
@@ -296,7 +296,7 @@ pub struct Connection { uri: string, local: bool, relay: bool, address: string, 
 pub struct Server { name: string, id: string, token: string, owned: bool, connections: Connection[] }
 
 pub function resources_request(c: Client): Request {
-  return get(c, CLIENTS + "/api/v2/resources?includeHttps=1&includeRelay=1");
+  get(c, CLIENTS + "/api/v2/resources?includeHttps=1&includeRelay=1")
 }
 
 pub function parse_servers(body: string): Server[] {
@@ -309,7 +309,7 @@ pub function parse_servers(body: string): Server[] {
       out = out.append(server_of(d, n));
     }
   }
-  return out;
+  out
 }
 
 function server_of(d: json.Document, n: i32): Server {
@@ -320,7 +320,7 @@ function server_of(d: json.Document, n: i32): Server {
       conns = conns.append(Connection { uri: uri, local: flag(d, c, "local"), relay: flag(d, c, "relay"), address: str(d, c, "address"), port: int(d, c, "port") as i32, protocol: str(d, c, "protocol"), ipv6: flag(d, c, "IPv6") });
     }
   }
-  return Server { name: str(d, n, "name"), id: str(d, n, "clientIdentifier"), token: str(d, n, "accessToken"), owned: flag(d, n, "owned"), connections: conns };
+  Server { name: str(d, n, "name"), id: str(d, n, "clientIdentifier"), token: str(d, n, "accessToken"), owned: flag(d, n, "owned"), connections: conns }
 }
 
 // The addresses of a server in the order to try them: local, then the
@@ -360,7 +360,7 @@ pub function connection_order(s: Server): string[] {
       out = add_new(out, c.uri);
     }
   }
-  return out;
+  out
 }
 
 function add_new(own out: string[], uri: string): string[] {
@@ -372,7 +372,7 @@ function add_new(own out: string[], uri: string): string[] {
       return out;
     }
   }
-  return out.append(uri);
+  out.append(uri)
 }
 
 // The plain HTTP address of a local HTTPS connection on a private network,
@@ -388,7 +388,7 @@ pub function http_fallback(c: Connection): string {
   if host.contains(":") && !host.starts_with("[") {
     host = "[" + host + "]";
   }
-  return "http://" + host + ":" + c.port.to_string();
+  "http://" + host + ":" + c.port.to_string()
 }
 
 // The four numbers of an IPv4 address, or None.
@@ -409,14 +409,14 @@ function ipv4_parts(host: string): Option[i32[]] {
     }
     out = out.append(digits(p) as i32);
   }
-  return Some(out);
+  Some(out)
 }
 
 function ip_literal(host: string): bool {
   if let Some(_) = ipv4_parts(host) {
     return true;
   }
-  return host.contains(":");
+  host.contains(":")
 }
 
 // Whether `host` is on a private network: an IPv4 address of 10/8,
@@ -438,19 +438,19 @@ pub function private_host(host: string): bool {
   if h == "localhost" || h.len() > 0 && !h.contains(".") {
     return true;
   }
-  return h.ends_with(".local") || h.ends_with(".lan") || h.ends_with(".home.arpa") || h.ends_with(".internal") || h.ends_with(".ts.net");
+  h.ends_with(".local") || h.ends_with(".lan") || h.ends_with(".home.arpa") || h.ends_with(".internal") || h.ends_with(".ts.net")
 }
 
 // A server that the user typed, with a token of their own.
 pub function manual_server(uri: string, token: string): Server {
-  return Server { name: uri, id: "", token: token, owned: true, connections: [Connection { uri: trim_slash(uri), local: true, relay: false, address: "", port: 0, protocol: "", ipv6: false }] };
+  Server { name: uri, id: "", token: token, owned: true, connections: [Connection { uri: trim_slash(uri), local: true, relay: false, address: "", port: 0, protocol: "", ipv6: false }] }
 }
 
 function trim_slash(s: string): string {
   if s.ends_with("/") {
     return s.split_at(s.len() - 1).0;
   }
-  return s;
+  s
 }
 
 // --- a server
@@ -459,11 +459,11 @@ function trim_slash(s: string): string {
 pub struct Base { uri: string, token: string }
 
 pub function identity(c: Client, b: Base): Request {
-  return get(c.with_token(b.token), b.uri + "/identity");
+  get(c.with_token(b.token), b.uri + "/identity")
 }
 
 pub function sections(c: Client, b: Base): Request {
-  return get(c.with_token(b.token), b.uri + "/library/sections");
+  get(c.with_token(b.token), b.uri + "/library/sections")
 }
 
 // An order of a library: the word on its chip and the `sort` value of the
@@ -471,21 +471,21 @@ pub function sections(c: Client, b: Base): Request {
 pub struct Sort { name: string, param: string }
 
 pub function sorts(): Sort[] {
-  return [Sort { name: "TITLE", param: "titleSort" }, Sort { name: "YEAR", param: "year:desc" }, Sort { name: "ADDED", param: "addedAt:desc" }, Sort { name: "RATING", param: "rating:desc" }];
+  [Sort { name: "TITLE", param: "titleSort" }, Sort { name: "YEAR", param: "year:desc" }, Sort { name: "ADDED", param: "addedAt:desc" }, Sort { name: "RATING", param: "rating:desc" }]
 }
 
 // The `size` items of library `key` from `start`, in `sort` order, and only
 // those not watched when `unwatched` is true.
 pub function section_items(c: Client, b: Base, key: string, start: i32, size: i32, sort: string, unwatched: bool): Request {
   let q = url.query_encode(unwatched_filter([("X-Plex-Container-Start", start.to_string()), ("X-Plex-Container-Size", size.to_string()), ("sort", sort), ("includeGuids", "0")], unwatched));
-  return get(c.with_token(b.token), b.uri + "/library/sections/" + key + "/all?" + q);
+  get(c.with_token(b.token), b.uri + "/library/sections/" + key + "/all?" + q)
 }
 
 function unwatched_filter(own q: (string, string)[], unwatched: bool): (string, string)[] {
   if unwatched {
     return q.append(("unwatched", "1"));
   }
-  return q;
+  q
 }
 
 // The first letters of the titles of library `key`, in the order of the
@@ -496,7 +496,7 @@ pub function first_letters(c: Client, b: Base, key: string, unwatched: bool): Re
   if q.len() > 0 {
     path = path + "?" + q;
   }
-  return get(c.with_token(b.token), path);
+  get(c.with_token(b.token), path)
 }
 
 // A first letter of the titles of a library, such as "A" or "#", and the
@@ -518,7 +518,7 @@ pub function parse_letters(body: string): Letter[] {
       out = out.append(Letter { key: key, size: size });
     }
   }
-  return out;
+  out
 }
 
 // The index in the title sort of the first item of letter `i`.
@@ -527,24 +527,24 @@ pub function letter_offset(letters: Letter[], i: i32): i32 {
   for k in 0..i.min(letters.len()) {
     at += letters[k].size;
   }
-  return at;
+  at
 }
 
 pub function hubs(c: Client, b: Base): Request {
-  return get(c.with_token(b.token), b.uri + "/hubs?count=15");
+  get(c.with_token(b.token), b.uri + "/hubs?count=15")
 }
 
 pub function metadata(c: Client, b: Base, key: string): Request {
-  return get(c.with_token(b.token), b.uri + "/library/metadata/" + key + "?includeMarkers=1");
+  get(c.with_token(b.token), b.uri + "/library/metadata/" + key + "?includeMarkers=1")
 }
 
 pub function children(c: Client, b: Base, key: string): Request {
-  return get(c.with_token(b.token), b.uri + "/library/metadata/" + key + "/children");
+  get(c.with_token(b.token), b.uri + "/library/metadata/" + key + "/children")
 }
 
 pub function search(c: Client, b: Base, query: string): Request {
   let q = url.query_encode([("query", query), ("limit", "20"), ("includeCollections", "0")]);
-  return get(c.with_token(b.token), b.uri + "/hubs/search?" + q);
+  get(c.with_token(b.token), b.uri + "/hubs/search?" + q)
 }
 
 // Marks an item watched, or unwatched.
@@ -554,7 +554,7 @@ pub function scrobble(c: Client, b: Base, key: string, watched: bool): Request {
     verb = "/:/scrobble?";
   }
   let q = url.query_encode([("identifier", "com.plexapp.plugins.library"), ("key", key)]);
-  return get(c.with_token(b.token), b.uri + verb + q);
+  get(c.with_token(b.token), b.uri + verb + q)
 }
 
 // Reports the state of playback: "playing", "paused" or "stopped", at
@@ -564,12 +564,12 @@ pub function scrobble(c: Client, b: Base, key: string, watched: bool): Request {
 pub function timeline(c: Client, b: Base, key: string, state: string, time_ms: i64, duration_ms: i64, session: string): Request {
   let q = url.query_encode([("ratingKey", key), ("key", "/library/metadata/" + key), ("state", state), ("time", time_ms.to_string()), ("duration", duration_ms.to_string()), ("hasMDE", "1")]);
   let r = get(c.with_token(b.token), b.uri + "/:/timeline?" + q);
-  return Request { ...r, headers: r.headers.append(("X-Plex-Session-Identifier", session)) };
+  Request { ...r, headers: r.headers.append(("X-Plex-Session-Identifier", session)) }
 }
 
 // Keeps the transcode `session` alive while the player is paused.
 pub function ping_transcode(c: Client, b: Base, session: string): Request {
-  return get(c.with_token(b.token), b.uri + "/video/:/transcode/universal/ping?" + url.query_encode([("session", session)]));
+  get(c.with_token(b.token), b.uri + "/video/:/transcode/universal/ping?" + url.query_encode([("session", session)]))
 }
 
 // The address of image `path` of the server, scaled to w by h. A path of
@@ -577,7 +577,7 @@ pub function ping_transcode(c: Client, b: Base, session: string): Request {
 // as well.
 pub function image_url(b: Base, path: string, w: i32, h: i32): string {
   let q = url.query_encode([("width", w.to_string()), ("height", h.to_string()), ("minSize", "1"), ("upscale", "0"), ("url", path), ("X-Plex-Token", b.token)]);
-  return b.uri + "/photo/:/transcode?" + q;
+  b.uri + "/photo/:/transcode?" + q
 }
 
 // --- records of a server
@@ -595,7 +595,7 @@ pub function parse_sections(body: string): Section[] {
       out = out.append(Section { key: str(d, n, "key"), kind: kind, title: str(d, n, "title") });
     }
   }
-  return out;
+  out
 }
 
 // The file of a version of an item. `key` is its address on the server.
@@ -655,11 +655,11 @@ pub function marked(it: Item, seen: bool): Item {
   if seen {
     return Item { ...it, views: 1, offset_ms: 0i64, viewed_leaves: it.leaves };
   }
-  return Item { ...it, views: 0, viewed_leaves: 0 };
+  Item { ...it, views: 0, viewed_leaves: 0 }
 }
 
 pub function no_item(): Item {
-  return Item { key: "", kind: "", title: "", parent: "", grandparent: "", grandparent_key: "", year: 0, index: 0, parent_index: 0, summary: "", thumb: "", art: "", parent_thumb: "", grandparent_thumb: "", duration_ms: 0i64, offset_ms: 0i64, views: 0, leaves: 0, viewed_leaves: 0, children: 0, rating: "", content_rating: "", studio: "", genres: [], media: [], markers: [] };
+  Item { key: "", kind: "", title: "", parent: "", grandparent: "", grandparent_key: "", year: 0, index: 0, parent_index: 0, summary: "", thumb: "", art: "", parent_thumb: "", grandparent_thumb: "", duration_ms: 0i64, offset_ms: 0i64, views: 0, leaves: 0, viewed_leaves: 0, children: 0, rating: "", content_rating: "", studio: "", genres: [], media: [], markers: [] }
 }
 
 function tags(d: json.Document, n: i32, key: string): string[] {
@@ -670,7 +670,7 @@ function tags(d: json.Document, n: i32, key: string): string[] {
       out = out.append(s);
     }
   }
-  return out;
+  out
 }
 
 function media_of(d: json.Document, n: i32): Media[] {
@@ -683,7 +683,7 @@ function media_of(d: json.Document, n: i32): Media[] {
     let (hdr, rate) = picture_of(d, m);
     out = out.append(Media { container: str(d, m, "container"), video: str(d, m, "videoCodec"), audio: str(d, m, "audioCodec"), resolution: str(d, m, "videoResolution"), bitrate: int(d, m, "bitrate") as i32, width: int(d, m, "width") as i32, height: int(d, m, "height") as i32, hdr: hdr, frame_rate: rate, parts: parts });
   }
-  return out;
+  out
 }
 
 // Whether the video stream of the first part of the version at `m` is in
@@ -706,7 +706,7 @@ function picture_of(d: json.Document, m: i32): (bool, f32) {
     }
     return (false, 0.0f32);
   }
-  return (false, 0.0f32);
+  (false, 0.0f32)
 }
 
 function rating_of(d: json.Document, n: i32): string {
@@ -714,11 +714,11 @@ function rating_of(d: json.Document, n: i32): string {
   if r.len() == 0 {
     r = str(d, n, "rating");
   }
-  return r;
+  r
 }
 
 pub function item_of(d: json.Document, n: i32): Item {
-  return Item {
+  Item {
     key: str(d, n, "ratingKey"),
     kind: str(d, n, "type"),
     title: str(d, n, "title"),
@@ -745,7 +745,7 @@ pub function item_of(d: json.Document, n: i32): Item {
     genres: tags(d, n, "Genre"),
     media: media_of(d, n),
     markers: markers_of(d, n),
-  };
+  }
 }
 
 function markers_of(d: json.Document, n: i32): Marker[] {
@@ -756,7 +756,7 @@ function markers_of(d: json.Document, n: i32): Marker[] {
       out = out.append(Marker { kind: kind, start_ms: int(d, m, "startTimeOffset"), end_ms: int(d, m, "endTimeOffset") });
     }
   }
-  return out;
+  out
 }
 
 // The marker that `ms` is in, or None.
@@ -766,7 +766,7 @@ pub function marker_at(it: Item, ms: i64): Option[Marker] {
       return Some(m);
     }
   }
-  return None;
+  None
 }
 
 // A page of a library: the items, and the count of all its items.
@@ -786,7 +786,7 @@ pub function parse_items(body: string): Page {
   if total == 0 {
     total = int(d, m, "size") as i32;
   }
-  return Page { items: items, total: total };
+  Page { items: items, total: total }
 }
 
 // The first item of a reply, as /library/metadata/KEY gives it.
@@ -795,7 +795,7 @@ pub function parse_item(body: string): Option[Item] {
   if page.items.len() == 0 {
     return None;
   }
-  return Some(page.items[0]);
+  Some(page.items[0])
 }
 
 // A row of the home screen or of a search.
@@ -818,13 +818,13 @@ pub function parse_hubs(body: string): Hub[] {
       out = out.append(Hub { title: str(d, h, "title"), ident: str(d, h, "hubIdentifier"), items: items });
     }
   }
-  return out;
+  out
 }
 
 // --- what the screens show of an item
 
 pub function playable_kind(kind: string): bool {
-  return kind == "movie" || kind == "episode" || kind == "track" || kind == "clip";
+  kind == "movie" || kind == "episode" || kind == "track" || kind == "clip"
 }
 
 // The image of the item for a card: an episode shows its show, a track its
@@ -839,7 +839,7 @@ pub function poster(it: Item): string {
   if it.thumb.len() > 0 {
     return it.thumb;
   }
-  return it.parent_thumb;
+  it.parent_thumb
 }
 
 // The name of the item on a card.
@@ -847,7 +847,7 @@ pub function card_title(it: Item): string {
   if it.kind == "episode" && it.grandparent.len() > 0 {
     return it.grandparent;
   }
-  return it.title;
+  it.title
 }
 
 // The second line of a card: "S1 E3", a year, or the artist of an album.
@@ -867,7 +867,7 @@ pub function card_subtitle(it: Item): string {
   if it.year > 0 {
     return it.year.to_string();
   }
-  return "";
+  ""
 }
 
 // A card of the downloads and the downloaded items that it holds: a show
@@ -894,7 +894,7 @@ pub function shelves(items: Item[]): Shelf[] {
       out = out.with(at, Shelf { ...out[at], items: in_order(out[at].items.append(it)) });
     }
   }
-  return out;
+  out
 }
 
 function shelf_card(it: Item): Item {
@@ -908,13 +908,13 @@ function shelf_card(it: Item): Item {
   if it.kind == "track" && it.parent.len() > 0 {
     return Item { ...no_item(), key: "saved-album:" + it.grandparent + "/" + it.parent, kind: "album", title: it.parent, parent: it.grandparent, thumb: it.parent_thumb };
   }
-  return it;
+  it
 }
 
 // True for the key of a card that only the app knows, which the server
 // has no metadata for.
 pub function app_key(key: string): bool {
-  return key.starts_with("saved-");
+  key.starts_with("saved-")
 }
 
 // The items by season, then by episode or track.
@@ -929,7 +929,7 @@ function in_order(items: Item[]): Item[] {
     }
     out = out.take(at).append(it).concat(out.drop(at));
   }
-  return out;
+  out
 }
 
 // The full name of the item, for a download: "Show · S1 E3 · Title" for an
@@ -938,7 +938,7 @@ pub function full_title(it: Item): string {
   if it.kind == "episode" && it.grandparent.len() > 0 {
     return it.grandparent + " · " + episode_line(it);
   }
-  return it.title;
+  it.title
 }
 
 // The line under the name of an item in a list: the code and the title of
@@ -947,18 +947,18 @@ pub function episode_line(it: Item): string {
   if it.kind == "episode" {
     return episode_code(it) + " · " + it.title;
   }
-  return card_subtitle(it);
+  card_subtitle(it)
 }
 
 pub function episode_code(it: Item): string {
-  return "S" + it.parent_index.to_string() + " E" + it.index.to_string();
+  "S" + it.parent_index.to_string() + " E" + it.index.to_string()
 }
 
 pub function watched(it: Item): bool {
   if it.leaves > 0 {
     return it.viewed_leaves >= it.leaves;
   }
-  return it.views > 0 && it.offset_ms == 0i64;
+  it.views > 0 && it.offset_ms == 0i64
 }
 
 // The part of the item that the user has seen, from 0 to 1000, for the bar
@@ -971,7 +971,7 @@ pub function progress(it: Item): i32 {
   if p > 1000i64 {
     return 1000;
   }
-  return p as i32;
+  p as i32
 }
 
 // A duration as "1h 52m", or "48m".
@@ -985,14 +985,14 @@ pub function duration_text(ms: i64): string {
     }
     return h.to_string() + "h " + m.to_string() + "m";
   }
-  return minutes.to_string() + "m";
+  minutes.to_string() + "m"
 }
 
 function two(n: i64): string {
   if n < 10i64 {
     return "0" + n.to_string();
   }
-  return n.to_string();
+  n.to_string()
 }
 
 // A position as "1:02:03", or "2:03" under an hour.
@@ -1007,7 +1007,7 @@ pub function clock_text(ms: i64): string {
   if h > 0i64 {
     return h.to_string() + ":" + two(m) + ":" + two(s);
   }
-  return m.to_string() + ":" + two(s);
+  m.to_string() + ":" + two(s)
 }
 
 // The facts on the detail screen, as one line: "2010 · 2h 28m · PG-13 · 8.7".
@@ -1030,7 +1030,7 @@ pub function facts(it: Item): string {
   if it.media.len() > 0 && it.media[0].resolution.len() > 0 {
     parts = parts.append(resolution_badge(it.media[0].resolution));
   }
-  return parts.join(" · ");
+  parts.join(" · ")
 }
 
 pub function resolution_badge(r: string): string {
@@ -1043,7 +1043,7 @@ pub function resolution_badge(r: string): string {
   if r.len() > 0 && r[0] >= 48u8 && r[0] <= 57u8 {
     return r + "p";
   }
-  return r.to_ascii_upper();
+  r.to_ascii_upper()
 }
 
 // --- playback
@@ -1054,7 +1054,7 @@ pub function resolution_badge(r: string): string {
 pub struct Quality { name: string, kbps: i32, resolution: string, video_quality: i32 }
 
 pub function qualities(): Quality[] {
-  return [
+  [
     Quality { name: "Original", kbps: 0, resolution: "", video_quality: 100 },
     Quality { name: "1080p 20 Mbps", kbps: 20000, resolution: "1920x1080", video_quality: 100 },
     Quality { name: "1080p 8 Mbps", kbps: 8000, resolution: "1920x1080", video_quality: 60 },
@@ -1062,18 +1062,18 @@ pub function qualities(): Quality[] {
     Quality { name: "480p 1.5 Mbps", kbps: 1500, resolution: "720x480", video_quality: 60 },
     Quality { name: "240p 320 kbps", kbps: 320, resolution: "420x240", video_quality: 30 },
     Quality { name: "Auto", kbps: 0, resolution: "", video_quality: 100 },
-  ];
+  ]
 }
 
 // The index of Auto in `qualities()`. Auto starts at Original, and the app
 // takes a lower quality when the stream stalls. No stream uses Auto itself.
 pub function auto_quality(): i32 {
-  return qualities().len() - 1;
+  qualities().len() - 1
 }
 
 // The containers that ExoPlayer reads.
 function direct_container(c: string): bool {
-  return c == "mp4" || c == "m4v" || c == "mov" || c == "mkv" || c == "webm" || c == "mpegts" || c == "ts" || c == "mp3" || c == "m4a" || c == "aac" || c == "flac" || c == "ogg" || c == "opus" || c == "wav";
+  c == "mp4" || c == "m4v" || c == "mov" || c == "mkv" || c == "webm" || c == "mpegts" || c == "ts" || c == "mp3" || c == "m4a" || c == "aac" || c == "flac" || c == "ogg" || c == "opus" || c == "wav"
 }
 
 // The MIME type of the Android decoders of the Plex codec `codec`, or "".
@@ -1103,13 +1103,13 @@ pub function codec_mime(codec: string): string {
       return row.1;
     }
   }
-  return "";
+  ""
 }
 
 // The decoders that the compatibility definition of Android requires on
 // each device. The app uses them when it cannot read the list of the device.
 pub function baseline_decoders(): string[] {
-  return ["video/avc", "video/hevc", "video/x-vnd.on2.vp8", "video/x-vnd.on2.vp9", "audio/mp4a-latm", "audio/mpeg", "audio/opus", "audio/vorbis", "audio/flac", "audio/raw"];
+  ["video/avc", "video/hevc", "video/x-vnd.on2.vp8", "video/x-vnd.on2.vp9", "audio/mp4a-latm", "audio/mpeg", "audio/opus", "audio/vorbis", "audio/flac", "audio/raw"]
 }
 
 // Whether a decoder of `decoders` takes `codec`. No codec needs no decoder.
@@ -1121,13 +1121,13 @@ function decodes(decoders: string[], codec: string): bool {
   if known.len() == 0 {
     known = baseline_decoders();
   }
-  return known.contains(codec_mime(codec));
+  known.contains(codec_mime(codec))
 }
 
 // Whether the phone, with the decoder types `decoders`, can play the first
 // version of the item as it is.
 pub function direct_playable(it: Item, decoders: string[]): bool {
-  return direct_with(it, decoders, no_choice());
+  direct_with(it, decoders, no_choice())
 }
 
 // As direct_playable, with the sound of `choice`. The app draws the video
@@ -1138,13 +1138,13 @@ pub function direct_with(it: Item, decoders: string[], choice: Choice): bool {
     return false;
   }
   let m = it.media[0];
-  return !m.hdr && direct_container(m.container) && decodes(decoders, m.video) && decodes(decoders, audio_codec(it, choice));
+  !m.hdr && direct_container(m.container) && decodes(decoders, m.video) && decodes(decoders, audio_codec(it, choice))
 }
 
 // The request that downloads the file of the first version of the item as
 // it is. The item must have a part.
 pub function download_request(c: Client, b: Base, it: Item): Request {
-  return get(c.with_token(b.token), b.uri + it.media[0].parts[0].key + "?download=1");
+  get(c.with_token(b.token), b.uri + it.media[0].parts[0].key + "?download=1")
 }
 
 // The name of the file of a download of the item: its key and the
@@ -1156,7 +1156,7 @@ pub function download_name(it: Item, transcoded: bool): string {
   } else if it.media.len() > 0 && it.media[0].container.len() > 0 {
     ext = it.media[0].container;
   }
-  return it.key + "." + ext;
+  it.key + "." + ext
 }
 
 // True when the download `name` of `it` is a transcode. A transcode made
@@ -1166,7 +1166,7 @@ pub function transcoded_file(it: Item, name: string): bool {
   if name.ends_with(".transcode.mkv") {
     return true;
   }
-  return name.ends_with(".mkv") && (it.media.len() == 0 || it.media[0].container != "mkv");
+  name.ends_with(".mkv") && (it.media.len() == 0 || it.media[0].container != "mkv")
 }
 
 // The item as its downloaded file holds it. A transcode holds one sound
@@ -1193,13 +1193,13 @@ pub function file_item(it: Item, transcoded: bool): Item {
     }
   }
   let part = Part { ...it.media[0].parts[0], tracks: kept };
-  return Item { ...it, media: [Media { ...it.media[0], parts: [part] }] };
+  Item { ...it, media: [Media { ...it.media[0], parts: [part] }] }
 }
 
 // The address of the file of the item, which the player reads as it is.
 // `session` joins the stream to the reports of the timeline.
 pub function direct_url(b: Base, it: Item, session: string): string {
-  return b.uri + it.media[0].parts[0].key + "?" + url.query_encode([("X-Plex-Session-Identifier", session), ("X-Plex-Token", b.token)]);
+  b.uri + it.media[0].parts[0].key + "?" + url.query_encode([("X-Plex-Session-Identifier", session), ("X-Plex-Token", b.token)])
 }
 
 // What the client asks the transcoder to make: H.264 video and AAC sound,
@@ -1219,7 +1219,7 @@ pub function profile_extra(q: Quality, protocol: string, decoders: string[]): st
   let container = if protocol == "hls" { "mpegts" } else { "mkv" };
   let sounds = ["aac", "ac3", "eac3"].filter((c: string): bool => c == "aac" || decodes(decoders, c));
   parts = parts.append("add-transcode-target(type=videoProfile&context=streaming&protocol=" + protocol + "&container=" + container + "&videoCodec=h264&audioCodec=" + sounds.join(",") + ")");
-  return parts.join("+");
+  parts.join("+")
 }
 
 // The address of an HLS stream that the server makes from the whole item at
@@ -1228,13 +1228,13 @@ pub function profile_extra(q: Quality, protocol: string, decoders: string[]): st
 // open with no data. `session` names the transcode. The client is Generic,
 // the one platform that the transcoder takes with no targets of its own.
 pub function hls_url(c: Client, b: Base, it: Item, q: Quality, session: string, decoders: string[], choice: Choice): string {
-  return transcode_url(c, b, it, q, session, decoders, choice, "hls");
+  transcode_url(c, b, it, q, session, decoders, choice, "hls")
 }
 
 // The request of one Matroska file that the server makes from the whole
 // item, for a download. The download manager of Android cannot save HLS.
 pub function download_transcode_request(c: Client, b: Base, it: Item, q: Quality, session: string, decoders: string[], choice: Choice): Request {
-  return get(c.with_token(b.token), transcode_url(c, b, it, transcode_quality(it, q, decoders), session, decoders, choice, "http"));
+  get(c.with_token(b.token), transcode_url(c, b, it, transcode_quality(it, q, decoders), session, decoders, choice, "http"))
 }
 
 // The address of a transcode of the whole item with `protocol`: "hls" for
@@ -1287,11 +1287,11 @@ function transcode_url(c: Client, b: Base, it: Item, q: Quality, session: string
     return b.uri + "/video/:/transcode/universal/start?" + url.query_encode(pairs);
   }
   pairs = pairs.append(("fastSeek", "1")).append(("X-Plex-Incomplete-Segments", "1"));
-  return b.uri + "/video/:/transcode/universal/start.m3u8?" + url.query_encode(pairs);
+  b.uri + "/video/:/transcode/universal/start.m3u8?" + url.query_encode(pairs)
 }
 
 pub function stop_transcode(c: Client, b: Base, session: string): Request {
-  return get(c.with_token(b.token), b.uri + "/video/:/transcode/universal/stop?" + url.query_encode([("session", session)]));
+  get(c.with_token(b.token), b.uri + "/video/:/transcode/universal/stop?" + url.query_encode([("session", session)]))
 }
 
 // The address that the player opens for the item, whether it is a
@@ -1308,13 +1308,13 @@ pub function stream_for(c: Client, b: Base, it: Item, q: Quality, offset_ms: i64
   if q.kbps == 0 && shown && direct_with(it, decoders, choice) {
     return Stream { url: direct_url(b, it, session), transcode: false, offset_ms: offset_ms };
   }
-  return transcode_for(c, b, it, q, offset_ms, session, decoders, choice);
+  transcode_for(c, b, it, q, offset_ms, session, decoders, choice)
 }
 
 // A transcode of the item at quality `q`. At Original quality the server
 // copies H.264 video that the phone decodes, and converts the rest.
 pub function transcode_for(c: Client, b: Base, it: Item, q: Quality, offset_ms: i64, session: string, decoders: string[], choice: Choice): Stream {
-  return Stream { url: hls_url(c, b, it, transcode_quality(it, q, decoders), session, decoders, choice), transcode: true, offset_ms: offset_ms };
+  Stream { url: hls_url(c, b, it, transcode_quality(it, q, decoders), session, decoders, choice), transcode: true, offset_ms: offset_ms }
 }
 
 // The quality of a transcode at `q`. A transcode at Original or Auto
@@ -1323,7 +1323,7 @@ function transcode_quality(it: Item, q: Quality, decoders: string[]): Quality {
   if q.kbps == 0 && !(it.media.len() > 0 && it.media[0].video == "h264" && decodes(decoders, "h264")) {
     return qualities()[2];
   }
-  return q;
+  q
 }
 
 // The sound and subtitle tracks of the part at `n`.
@@ -1339,24 +1339,24 @@ function tracks_of(d: json.Document, n: i32): Track[] {
       out = out.append(Track { id: int(d, t, "id").to_string(), kind: kind, title: title, language: str(d, t, "languageCode"), codec: str(d, t, "codec"), selected: flag(d, t, "selected"), external: str(d, t, "key").len() > 0, key: str(d, t, "key"), forced: flag(d, t, "forced") });
     }
   }
-  return out;
+  out
 }
 
 function tracks_of_kind(it: Item, kind: i32): Track[] {
   if it.media.len() == 0 || it.media[0].parts.len() == 0 {
     return [];
   }
-  return it.media[0].parts[0].tracks.filter((t: Track): bool => t.kind == kind);
+  it.media[0].parts[0].tracks.filter((t: Track): bool => t.kind == kind)
 }
 
 // The sound tracks of the first version of an item, in the order of the
 // file.
 pub function audio_tracks(it: Item): Track[] {
-  return tracks_of_kind(it, 2);
+  tracks_of_kind(it, 2)
 }
 
 pub function subtitle_tracks(it: Item): Track[] {
-  return tracks_of_kind(it, 3);
+  tracks_of_kind(it, 3)
 }
 
 // The id of the track of `ts` that the server remembers, or "".
@@ -1366,7 +1366,7 @@ pub function selected_id(ts: Track[]): string {
       return t.id;
     }
   }
-  return "";
+  ""
 }
 
 // The sound and the subtitles that the user chose: track ids, "" for the
@@ -1374,12 +1374,12 @@ pub function selected_id(ts: Track[]): string {
 pub struct Choice { audio: string, subtitle: string }
 
 pub function no_choice(): Choice {
-  return Choice { audio: "", subtitle: "" };
+  Choice { audio: "", subtitle: "" }
 }
 
 // The choice that the server remembers for an item.
 pub function remembered(it: Item): Choice {
-  return Choice { audio: selected_id(audio_tracks(it)), subtitle: selected_id(subtitle_tracks(it)) };
+  Choice { audio: selected_id(audio_tracks(it)), subtitle: selected_id(subtitle_tracks(it)) }
 }
 
 // A language that the settings offer: its two-letter code, the codes that
@@ -1387,7 +1387,7 @@ pub function remembered(it: Item): Choice {
 pub struct Language { code: string, codes: string[], name: string }
 
 pub function languages(): Language[] {
-  return [
+  [
     Language { code: "en", codes: ["eng"], name: "English" },
     Language { code: "fr", codes: ["fra", "fre"], name: "Français" },
     Language { code: "de", codes: ["deu", "ger"], name: "Deutsch" },
@@ -1404,7 +1404,7 @@ pub function languages(): Language[] {
     Language { code: "ja", codes: ["jpn"], name: "日本語" },
     Language { code: "ko", codes: ["kor"], name: "한국어" },
     Language { code: "zh", codes: ["zho", "chi"], name: "中文" },
-  ];
+  ]
 }
 
 // The two-letter code of a language code such as "en-GB" or "eng", or ""
@@ -1416,7 +1416,7 @@ pub function language_code(code: string): string {
       return l.code;
     }
   }
-  return "";
+  ""
 }
 
 // The name of the language with the two-letter code `code`, or "".
@@ -1426,11 +1426,11 @@ pub function language_name(code: string): string {
       return l.name;
     }
   }
-  return "";
+  ""
 }
 
 pub function speaks(t: Track, code: string): bool {
-  return code.len() > 0 && language_code(t.language) == code;
+  code.len() > 0 && language_code(t.language) == code
 }
 
 // The modes of the subtitles: none, only while the sound is in another
@@ -1480,7 +1480,7 @@ pub function preferred(it: Item, lang: string, subs: i32): Choice {
   } else if forced.len() > 0 {
     sub = forced[0].id;
   }
-  return Choice { audio: audio, subtitle: sub };
+  Choice { audio: audio, subtitle: sub }
 }
 
 // Makes the server remember a choice for each part of the item. A
@@ -1495,7 +1495,7 @@ pub function select_tracks(c: Client, b: Base, part_id: string, choice: Choice):
     sub = "0";
   }
   pairs = pairs.append(("subtitleStreamID", sub)).append(("allParts", "1"));
-  return put(c.with_token(b.token), b.uri + "/library/parts/" + part_id + "?" + url.query_encode(pairs));
+  put(c.with_token(b.token), b.uri + "/library/parts/" + part_id + "?" + url.query_encode(pairs))
 }
 
 // The codec of the sound that plays with `choice`.
@@ -1508,7 +1508,7 @@ function audio_codec(it: Item, choice: Choice): string {
   if it.media.len() == 0 {
     return "";
   }
-  return it.media[0].audio;
+  it.media[0].audio
 }
 
 // The address `u` with no X-Plex-Token in its query.
@@ -1523,14 +1523,14 @@ function without_token(u: string): string {
       kept = kept.append(pair);
     }
   }
-  return parts[0] + "?" + kept.join("&");
+  parts[0] + "?" + kept.join("&")
 }
 
 // The name of the file that keeps the image at `u` on the phone. It comes
 // from the address with no token, so a new token keeps the files.
 pub function cache_name(u: string): string {
   let plain = without_token(u);
-  return (plain.hash_fnv32() as i64).to_string() + "-" + plain.len().to_string() + ".img";
+  (plain.hash_fnv32() as i64).to_string() + "-" + plain.len().to_string() + ".img"
 }
 
 // The preview thumbnails of the part `id`, a BIF file.
@@ -1545,18 +1545,18 @@ pub function text_subtitle(it: Item, choice: Choice): Option[Track] {
       return Some(t);
     }
   }
-  return None;
+  None
 }
 
 // True for the codec of a subtitle that the app draws itself.
 function text_codec(codec: string): bool {
-  return ["srt", "subrip", "vtt", "webvtt", "ass", "ssa"].contains(codec);
+  ["srt", "subrip", "vtt", "webvtt", "ass", "ssa"].contains(codec)
 }
 
 // True for the codec of a subtitle of images that the player decodes from
 // the file.
 function image_codec(codec: string): bool {
-  return ["pgs", "hdmv_pgs_subtitle", "vobsub", "dvd_subtitle", "dvb_subtitle"].contains(codec);
+  ["pgs", "hdmv_pgs_subtitle", "vobsub", "dvd_subtitle", "dvb_subtitle"].contains(codec)
 }
 
 // The place of the chosen subtitle among the subtitle tracks inside the
@@ -1571,14 +1571,14 @@ pub function image_subtitle_index(it: Item, choice: Choice): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The text of a subtitle track. The server gives a track inside the file
 // at the address that a file beside the video has.
 pub function subtitle_request(c: Client, b: Base, t: Track): Request {
   let at = if t.key.len() > 0 { t.key } else { "/library/streams/" + t.id };
-  return get(c.with_token(b.token), b.uri + at);
+  get(c.with_token(b.token), b.uri + at)
 }
 
 // A line of subtitles: its text from `start_ms` until `end_ms`.
@@ -1627,7 +1627,7 @@ pub function parse_cues(text: string): Cue[] {
       i += 1;
     }
   }
-  return out;
+  out
 }
 
 // The cue of the fields of a Dialogue line of ASS or SSA, in the order of
@@ -1650,7 +1650,7 @@ function dialogue_cue(fields: string, format: string[]): Option[Cue] {
   if start < 0i64 || end <= start {
     return None;
   }
-  return Some(Cue { start_ms: start, end_ms: end, text: words.trim() });
+  Some(Cue { start_ms: start, end_ms: end, text: words.trim() })
 }
 
 // The time of "hh:mm:ss,mmm" or "mm:ss.mmm" in milliseconds, or -1.
@@ -1676,7 +1676,7 @@ function cue_time(t: string): i64 {
       ms *= 10i64;
     }
   }
-  return (total * 60i64 + digits(secs)) * 1000i64 + ms;
+  (total * 60i64 + digits(secs)) * 1000i64 + ms
 }
 
 // The text with the tags of HTML, such as <i>, and of SSA, such as {\an8},
@@ -1701,7 +1701,7 @@ function untagged(s: string): string {
     }
     out = out.append(c);
   }
-  return utf8.from_bytes_lossy(out);
+  utf8.from_bytes_lossy(out)
 }
 
 // The words of the cue that shows at `ms`, or "".
@@ -1711,11 +1711,11 @@ pub function cue_at(cues: Cue[], ms: i64): string {
       return c.text;
     }
   }
-  return "";
+  ""
 }
 
 pub function bif_request(c: Client, b: Base, id: string): Request {
-  return get(c.with_token(b.token), b.uri + "/library/parts/" + id + "/indexes/sd");
+  get(c.with_token(b.token), b.uri + "/library/parts/" + id + "/indexes/sd")
 }
 
 // The part of the first version of an item that has preview thumbnails,
@@ -1724,7 +1724,7 @@ pub function thumbnail_part(it: Item): Option[Part] {
   if it.media.len() == 0 || it.media[0].parts.len() == 0 || it.media[0].parts[0].indexes != "sd" {
     return None;
   }
-  return Some(it.media[0].parts[0]);
+  Some(it.media[0].parts[0])
 }
 
 // The preview thumbnails of a BIF file: the time of each frame in
@@ -1732,7 +1732,7 @@ pub function thumbnail_part(it: Item): Option[Part] {
 pub struct Bif { times_ms: i64[], starts: i32[], ends: i32[], data: u8[] }
 
 function u32_le(b: u8[], at: i32): i64 {
-  return b[at] as i64 | b[at + 1] as i64 << 8i64 | b[at + 2] as i64 << 16i64 | b[at + 3] as i64 << 24i64;
+  b[at] as i64 | b[at + 1] as i64 << 8i64 | b[at + 2] as i64 << 16i64 | b[at + 3] as i64 << 24i64
 }
 
 const BIF_MAGIC: u8[] = [137u8, 66u8, 73u8, 70u8, 13u8, 10u8, 26u8, 10u8];
@@ -1773,7 +1773,7 @@ pub function parse_bif(b: u8[]): Option[Bif] {
     starts = starts.append(start as i32);
     ends = ends.append(end as i32);
   }
-  return Some(Bif { times_ms: times, starts: starts, ends: ends, data: b });
+  Some(Bif { times_ms: times, starts: starts, ends: ends, data: b })
 }
 
 // The frame for `ms`: the last one at or before it, or -1 when there is
@@ -1791,7 +1791,7 @@ pub function bif_frame(f: Bif, ms: i64): i32 {
       hi = mid - 1;
     }
   }
-  return found;
+  found
 }
 
 // The JPEG bytes of frame `i`.
@@ -1800,7 +1800,7 @@ pub function bif_jpeg(f: Bif, i: i32): u8[] {
   for k in f.starts[i]..f.ends[i] {
     out = out.append(f.data[k]);
   }
-  return out;
+  out
 }
 
 // The next episode after `key` in `episodes`, or None at the end.
@@ -1815,5 +1815,5 @@ pub function next_episode(episodes: Item[], key: string): Option[Item] {
     }
     i += 1;
   }
-  return None;
+  None
 }

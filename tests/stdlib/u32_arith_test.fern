@@ -2,52 +2,52 @@ import "std/test";
 import "std/u32";
 
 function rotr(x: u32, n: u32): u32 {
-  return x >> n | x << 32 - n;
+  x >> n | x << 32 - n
 }
 
 function rotl(x: u32, n: u32): u32 {
-  return x << n | x >> 32 - n;
+  x << n | x >> 32 - n
 }
 
 function test_wrap_add(): test.TestOutcome {
-  return test.assert_eq((0xFFFFFFFF as u32 + 2 as u32).to_string(), "1");
+  test.assert_eq((0xFFFFFFFF as u32 + 2 as u32).to_string(), "1")
 }
 
 function test_wrap_add_two_high(): test.TestOutcome {
-  return test.assert_eq((0x80000000 as u32 + 0x80000000 as u32).to_string(), "0");
+  test.assert_eq((0x80000000 as u32 + 0x80000000 as u32).to_string(), "0")
 }
 
 function test_wrap_sub(): test.TestOutcome {
-  return test.assert_eq((0 as u32 - 1 as u32).to_string(), "4294967295");
+  test.assert_eq((0 as u32 - 1 as u32).to_string(), "4294967295")
 }
 
 function test_wrap_mul(): test.TestOutcome {
-  return test.assert_eq((0x10000 as u32 * (0x10000 as u32)).to_string(), "0");
+  test.assert_eq((0x10000 as u32 * (0x10000 as u32)).to_string(), "0")
 }
 
 function test_shl_overflow_mask(): test.TestOutcome {
-  return test.assert_eq((0x12345678 as u32 << 24 as u32).to_string(), "2013265920");
+  test.assert_eq((0x12345678 as u32 << 24 as u32).to_string(), "2013265920")
 }
 
 function test_shl_to_bit31(): test.TestOutcome {
-  return test.assert_eq((1 as u32 << 31 as u32).to_string(), "2147483648");
+  test.assert_eq((1 as u32 << 31 as u32).to_string(), "2147483648")
 }
 
 function test_logical_shr(): test.TestOutcome {
-  return test.assert_eq((0x80000000 as u32 >> 4 as u32).to_string(), "134217728");
+  test.assert_eq((0x80000000 as u32 >> 4 as u32).to_string(), "134217728")
 }
 
 function test_rotr(): test.TestOutcome {
-  return test.assert_eq(rotr(0x12345678 as u32, 8 as u32).to_string(), "2014458966");
+  test.assert_eq(rotr(0x12345678 as u32, 8 as u32).to_string(), "2014458966")
 }
 
 function test_rotl(): test.TestOutcome {
-  return test.assert_eq(rotl(0x12345678 as u32, 8 as u32).to_string(), "878082066");
+  test.assert_eq(rotl(0x12345678 as u32, 8 as u32).to_string(), "878082066")
 }
 
 function test_rotr_roundtrip(): test.TestOutcome {
   let x = 0xDEADBEEF as u32;
-  return test.assert_eq(rotl(rotr(x, 13 as u32), 13 as u32).to_string(), (0xDEADBEEF as u32).to_string());
+  test.assert_eq(rotl(rotr(x, 13 as u32), 13 as u32).to_string(), (0xDEADBEEF as u32).to_string())
 }
 
 function main(): i32 {
@@ -62,5 +62,5 @@ function main(): i32 {
   r = r.it("rotr", test_rotr);
   r = r.it("rotl", test_rotl);
   r = r.it("rotr roundtrip", test_rotr_roundtrip);
-  return r.finish();
+  r.finish()
 }

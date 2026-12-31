@@ -21,7 +21,7 @@ pub struct Layout { x0: i32, y0: i32, cell: i32, bar_y: i32, bar_h: i32, info_y:
 // The height for the well on a window of `w` by `h`: below the bar and
 // the line with the level.
 function room(w: i32, h: i32, top: i32): i32 {
-  return h - arcade.at_least(top, arcade.dp(w, h, 12)) - arcade.dp(w, h, 50) - arcade.dp(w, h, 34) - arcade.dp(w, h, 10);
+  h - arcade.at_least(top, arcade.dp(w, h, 12)) - arcade.dp(w, h, 50) - arcade.dp(w, h, 34) - arcade.dp(w, h, 10)
 }
 
 // The least and the most rows of a well.
@@ -40,7 +40,7 @@ pub function rows_for(w: i32, h: i32, top: i32): i32 {
   if rows > MAX_ROWS {
     return MAX_ROWS;
   }
-  return rows;
+  rows
 }
 
 // The layout of a window of `w` by `h` for a well of `rows` rows: the
@@ -57,30 +57,30 @@ pub function layout(w: i32, h: i32, top: i32, rows: i32): Layout {
   }
   cell = arcade.at_least(cell, 2);
   let y0 = bar_y + bar_h + info_h + arcade.at_least((high - cell * rows) / 2, 0);
-  return Layout { x0: (w - cell * blocks.COLS) / 2, y0: y0, cell: cell, bar_y: bar_y, bar_h: bar_h, info_y: y0 - info_h };
+  Layout { x0: (w - cell * blocks.COLS) / 2, y0: y0, cell: cell, bar_y: bar_y, bar_h: bar_h, info_y: y0 - info_h }
 }
 
 // The middle of the cell at column `x` of row `y` on the window.
 pub function cell_point(l: Layout, x: i32, y: i32): (i32, i32) {
-  return (l.x0 + x * l.cell + l.cell / 2, l.y0 + y * l.cell + l.cell / 2);
+  (l.x0 + x * l.cell + l.cell / 2, l.y0 + y * l.cell + l.cell / 2)
 }
 
 function grey(v: i32): i32 {
-  return draw.rgb(v, v, v);
+  draw.rgb(v, v, v)
 }
 
 // The colour of the dot of an empty cell, of a block at rest, and of the
 // wall of the well.
 pub function dot_color(): i32 {
-  return grey(44);
+  grey(44)
 }
 
 pub function rest_color(): i32 {
-  return grey(165);
+  grey(165)
 }
 
 pub function wall_color(): i32 {
-  return grey(110);
+  grey(110)
 }
 
 // A block of `side` pixels with its top left corner at (x, y).
@@ -145,7 +145,7 @@ function well(f: draw.Frame, l: Layout, g: blocks.Game): () {
 
 // True when the games `a` and `b` have the same picture.
 pub function same(a: blocks.Game, b: blocks.Game): bool {
-  return a.well == b.well && a.piece == b.piece && a.next == b.next && a.score == b.score && a.lines == b.lines && a.state == b.state;
+  a.well == b.well && a.piece == b.piece && a.next == b.next && a.score == b.score && a.lines == b.lines && a.state == b.state
 }
 
 // The bar: the score, the next piece and the best score. The line below

@@ -4,35 +4,35 @@ import "std/io_buffered";
 import "./lib/gnu";
 
 function opt_only1(): i32 {
-  return 1;
+  1
 }
 
 function opt_only2(): i32 {
-  return 2;
+  2
 }
 
 function opt_both(): i32 {
-  return 3;
+  3
 }
 
 function opt_check(): i32 {
-  return 4;
+  4
 }
 
 function opt_nocheck(): i32 {
-  return 5;
+  5
 }
 
 function opt_delim(): i32 {
-  return 6;
+  6
 }
 
 function opt_total(): i32 {
-  return 7;
+  7
 }
 
 function opt_zero(): i32 {
-  return 8;
+  8
 }
 
 function help_text(): string {
@@ -58,19 +58,19 @@ function help_text(): string {
   out += "  -z, --zero-terminated   line delimiter is NUL, not newline\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function order_default(): i32 {
-  return 0;
+  0
 }
 
 function order_enabled(): i32 {
-  return 1;
+  1
 }
 
 function order_disabled(): i32 {
-  return 2;
+  2
 }
 
 function cmp_lines(a: u8[], alo: i32, ahi: i32, b: u8[], blo: i32, bhi: i32): i32 {
@@ -94,27 +94,27 @@ function cmp_lines(a: u8[], alo: i32, ahi: i32, b: u8[], blo: i32, bhi: i32): i3
   if la < lb {
     return -1;
   }
-  return 0;
+  0
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function write_block(): i32 {
-  return 65536;
+  65536
 }
 
 function status_line(): i32 {
-  return 0;
+  0
 }
 
 function status_eof(): i32 {
-  return 1;
+  1
 }
 
 function status_error(): i32 {
-  return 2;
+  2
 }
 
 // The caller already searched the suffix of the initial chunk.
@@ -237,7 +237,7 @@ pub function main(): i32 {
     gnu.error("extra operand " + gnu.quote(operands[2]));
     gnu.try_help(1);
   }
-  return merge(operands[0], operands[1], cfg);
+  merge(operands[0], operands[1], cfg)
 }
 
 function open_input(name: string): Reader {
@@ -496,14 +496,14 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
     out = gnu.check(out.flush());
   }
   gnu.close_stdout(out, false);
-  return 0;
+  0
 }
 
 function should_check(cfg: Cfg, seen_unpairable: bool, issued: bool): bool {
   if cfg.check == order_disabled() || issued {
     return false;
   }
-  return cfg.check == order_enabled() || seen_unpairable;
+  cfg.check == order_enabled() || seen_unpairable
 }
 
 function disorder(o: io_buffered.BufWriter, cfg: Cfg, which: i32): io_buffered.BufWriter {
@@ -511,5 +511,5 @@ function disorder(o: io_buffered.BufWriter, cfg: Cfg, which: i32): io_buffered.B
   if cfg.check == order_enabled() {
     gnu.die(o, msg, 1);
   }
-  return gnu.error_out(o, msg);
+  gnu.error_out(o, msg)
 }

@@ -4,7 +4,7 @@ import "std/hex";
 import "core/cmp";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function word(input: [u8], at: i32, width: i32): u64 {
@@ -12,7 +12,7 @@ function word(input: [u8], at: i32, width: i32): u64 {
   for i in 0..width {
     value |= input[at + i] as u64 << (i * 8) as u64;
   }
-  return value;
+  value
 }
 
 function encode(sample: u32, prefix: i32, budget: i32, index: i32, item: i32): () {
@@ -67,7 +67,7 @@ function inspect(path: string, index: i32): i32 {
     let at = 12 + queries * 16 + i * 12;
     encode(word(packet, at, 4) as u32, word(packet, at + 4, 4) as i32, word(packet, at + 8, 4) as i32, index, i);
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -81,5 +81,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

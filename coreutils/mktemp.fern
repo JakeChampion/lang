@@ -6,27 +6,27 @@ import "./lib/gnu";
 import "std/rand";
 
 function opt_directory(): i32 {
-  return 1;
+  1
 }
 
 function opt_dry_run(): i32 {
-  return 2;
+  2
 }
 
 function opt_quiet(): i32 {
-  return 3;
+  3
 }
 
 function opt_suffix(): i32 {
-  return 4;
+  4
 }
 
 function opt_tmpdir(): i32 {
-  return 5;
+  5
 }
 
 function opt_single(): i32 {
-  return 6;
+  6
 }
 
 function declare_options(): gnu.Opt[] {
@@ -38,7 +38,7 @@ function declare_options(): gnu.Opt[] {
   opts = opts.append(gnu.valued_optional_long("p", "tmpdir", opt_tmpdir()));
   opts = opts.append(gnu.flag("t", "", opt_single()));
   opts = opts.append(gnu.flag("V", "", gnu.version_id()));
-  return opts;
+  opts
 }
 
 function help_text(): string {
@@ -66,13 +66,13 @@ function help_text(): string {
   out += "                        /tmp [deprecated]\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 struct Settings { make_dir: bool, dry_run: bool, quiet: bool, suffix: string, suffix_set: bool, tmpdir: string, use_tmpdir: bool, single: bool }
 
 function settings_new(): Settings {
-  return Settings { make_dir: false, dry_run: false, quiet: false, suffix: "", suffix_set: false, tmpdir: "", use_tmpdir: false, single: false };
+  Settings { make_dir: false, dry_run: false, quiet: false, suffix: "", suffix_set: false, tmpdir: "", use_tmpdir: false, single: false }
 }
 
 function scan(argv: string[]): (Settings, string[]) {
@@ -106,19 +106,19 @@ function scan(argv: string[]): (Settings, string[]) {
       }
     }
   }
-  return (s, g.operands());
+  (s, g.operands())
 }
 
 function slash(): i32 {
-  return 47;
+  47
 }
 
 function upper_x(): i32 {
-  return 88;
+  88
 }
 
 function has_slash(s: string): bool {
-  return __memchr(s, slash(), 0) >= 0;
+  __memchr(s, slash(), 0) >= 0
 }
 
 function suffix_start(s: string): i32 {
@@ -129,7 +129,7 @@ function suffix_start(s: string): i32 {
     }
     i -= 1;
   }
-  return s.len();
+  s.len()
 }
 
 function x_run(s: string, end: i32): i32 {
@@ -137,7 +137,7 @@ function x_run(s: string, end: i32): i32 {
   while n < end && s[end - n - 1] as i32 == upper_x() {
     n += 1;
   }
-  return n;
+  n
 }
 
 function join(dir: string, name: string): string {
@@ -148,7 +148,7 @@ function join(dir: string, name: string): string {
   if end == 0 {
     return dir + name;
   }
-  return slice_unchecked(dir, 0, end) + "/" + name;
+  slice_unchecked(dir, 0, end) + "/" + name
 }
 
 function env_dir(name: string): string {
@@ -158,11 +158,11 @@ function env_dir(name: string): string {
     },
     None => {}
   }
-  return "";
+  ""
 }
 
 function alphabet(): string {
-  return "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 }
 
 function random_run(n: i32): string {
@@ -181,18 +181,18 @@ function random_run(n: i32): string {
       i += 1;
     }
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function attempt_limit(): i32 {
   if target_os() == "darwin" {
     return 308915776;
   }
-  return 238328;
+  238328
 }
 
 function dir_mode(): i32 {
-  return 7 * 64;
+  7 * 64
 }
 
 struct Attempt { name: string, ok: bool, text: string }
@@ -261,7 +261,7 @@ function make(s: Settings, head: string, run: i32, tail: string): Attempt {
     }
     last = r.0;
   }
-  return last;
+  last
 }
 
 function undo(s: Settings, name: string): () {
@@ -309,7 +309,7 @@ function split_template(s: Settings, template: string): (string, string, i32) {
     gnu.error("too few X's in template " + gnu.quote(named));
     exit(1);
   }
-  return (tmpl, suffix, run);
+  (tmpl, suffix, run)
 }
 
 function directory(s: Settings, tmpl: string): string {
@@ -341,7 +341,7 @@ function directory(s: Settings, tmpl: string): string {
   if s.tmpdir.len() > 0 {
     dir = s.tmpdir;
   }
-  return join(dir, tmpl);
+  join(dir, tmpl)
 }
 
 function plan(s: Settings, template: string): Plan {
@@ -351,7 +351,7 @@ function plan(s: Settings, template: string): Plan {
   let run = parts.2;
   let path = directory(s, tmpl);
   let start = path.len() - suffix.len() - run;
-  return Plan { head: slice_unchecked(path, 0, start) + "", run: run, tail: slice_unchecked(path, start + run, path.len()) + "", path: path };
+  Plan { head: slice_unchecked(path, 0, start) + "", run: run, tail: slice_unchecked(path, start + run, path.len()) + "", path: path }
 }
 
 function emit(s: Settings, name: string): i32 {
@@ -375,7 +375,7 @@ function emit(s: Settings, name: string): i32 {
   if !s.quiet || s.dry_run {
     gnu.error("write error: " + text);
   }
-  return 1;
+  1
 }
 
 pub function main(): i32 {
@@ -403,5 +403,5 @@ pub function main(): i32 {
     }
     return 1;
   }
-  return emit(s, made.name);
+  emit(s, made.name)
 }

@@ -29,7 +29,7 @@ pub function encoder(): Option[opus.Encoder] {
   let Ok(ready) = e.with_loss(LOSS) else {
     return None;
   };
-  return Some(ready);
+  Some(ready)
 }
 
 // It is None only when std/opus refuses the rate or the channel count.
@@ -37,7 +37,7 @@ pub function decoder(): Option[opus.Decoder] {
   let Ok(d) = opus.decoder(RATE, 1) else {
     return None;
   };
-  return Some(d);
+  Some(d)
 }
 
 // The Opus packet of one frame of `FRAME` samples in the 16-bit range.
@@ -55,7 +55,7 @@ pub function encode(own e: Option[opus.Encoder], samples: [i32]): (Option[opus.E
     return (encoder(), []);
   };
   let opus.Encoded { encoder: next, packet: p } = coded;
-  return (Some(next), p);
+  (Some(next), p)
 }
 
 function to_samples(pcm: [f32]): i32[] {
@@ -69,7 +69,7 @@ function to_samples(pcm: [f32]): i32[] {
     }
     out = out.append(v as i32);
   }
-  return out;
+  out
 }
 
 // True when `data` is an Opus packet of 20 ms.
@@ -77,14 +77,14 @@ function is_frame(data: [u8]): bool {
   let Ok(n) = packet.sample_count(data, RATE) else {
     return false;
   };
-  return n == FRAME;
+  n == FRAME
 }
 
 function played(own d: opus.Decoder, r: Result[f32[], pcm.AudioError]): (opus.Decoder, i32[]) {
   let Ok(pcm) = r else {
     return (d.reset(), []);
   };
-  return (d, to_samples(pcm));
+  (d, to_samples(pcm))
 }
 
 // The samples of one packet. A packet that is not a frame of this codec
@@ -94,19 +94,19 @@ pub function decode(own d: opus.Decoder, data: [u8]): (opus.Decoder, i32[]) {
     return (d, []);
   }
   let (next, r) = d.decode(data);
-  return played(next, r);
+  played(next, r)
 }
 
 // The samples of the lost frame before the packet `data`: the copy in that
 // packet, or the concealment of the decoder when the packet has no copy.
 function recover(own d: opus.Decoder, data: [u8]): (opus.Decoder, i32[]) {
   let (next, r) = d.decode_fec(data, FRAME);
-  return played(next, r);
+  played(next, r)
 }
 
 function conceal(own d: opus.Decoder): (opus.Decoder, i32[]) {
   let (next, r) = d.decode_lost(FRAME);
-  return played(next, r);
+  played(next, r)
 }
 
 // The most lost frames in a row that the receiver replaces, 100 ms. After a
@@ -118,7 +118,7 @@ pub const MAX_CONCEAL: i64 = 5i64;
 pub struct Receiver { dec: Option[opus.Decoder], last: i64 }
 
 pub function receiver(): Receiver {
-  return Receiver { dec: decoder(), last: -1i64 };
+  Receiver { dec: decoder(), last: -1i64 }
 }
 
 // The frames to play for packet `data` with sequence number `seq`: each lost
@@ -148,5 +148,5 @@ pub function receive(own r: Receiver, seq: i64, data: [u8]): (Receiver, i32[][])
   if y.len() > 0 {
     out = out.append(y);
   }
-  return (Receiver { dec: Some(d2), last: seq }, out);
+  (Receiver { dec: Some(d2), last: seq }, out)
 }

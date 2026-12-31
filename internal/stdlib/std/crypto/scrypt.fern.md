@@ -82,7 +82,7 @@ impl error.Error for ScryptError {}
 impl cmp.Display for ScryptError {}
 
 pub function (e: ScryptError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function (e: ScryptError) message(): string {
@@ -126,7 +126,7 @@ const ORDER: i32[] = [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11];
 
 // The little-endian word at bytes[at:at + 4].
 function __get_le32(bytes: [u8], at: i32): u64 {
-  return bytes[at] as u64 | bytes[at + 1] as u64 << 8 | bytes[at + 2] as u64 << 16 | bytes[at + 3] as u64 << 24;
+  bytes[at] as u64 | bytes[at + 1] as u64 << 8 | bytes[at + 2] as u64 << 16 | bytes[at + 3] as u64 << 24
 }
 
 function __put_le32(own d: u8[], at: i32, v: u64): u8[] {
@@ -135,7 +135,7 @@ function __put_le32(own d: u8[], at: i32, v: u64): u8[] {
     d = d.with(at + i, (v >> (8 * i) as u64 & 255u64) as u8);
     i += 1;
   }
-  return d;
+  d
 }
 
 // Reads the 64-byte block at bytes[at:] into the 8 slots at b[to:].
@@ -147,7 +147,7 @@ function __get_block(own b: i64[], to: i32, bytes: [u8], at: i32): i64[] {
     b = b.with(to + k, (lo | hi << 32) as i64);
     k += 1;
   }
-  return b;
+  b
 }
 
 // Writes the 8 slots at b[from:] to the 64-byte block at bytes[at:].
@@ -159,7 +159,7 @@ function __put_block(own bytes: u8[], at: i32, b: [i64], from: i32): u8[] {
     bytes = __put_le32(bytes, at + 4 * ORDER[2 * k + 1], v >> 32);
     k += 1;
   }
-  return bytes;
+  bytes
 }
 ```
 
@@ -176,7 +176,7 @@ function __index(b: [i64], at: i32, h: i32, n: i32, own seen: u8[]): (i32, u8[])
   let j = b[at + h - 8] as i32 & n - 1;
   seen = seen.with(0, (j & 255) as u8).with(1, (j >> 8 & 255) as u8).with(2, (j >> 16 & 255) as u8).with(3, (j >> 24 & 255) as u8);
   __ct_public(seen);
-  return (seen[0] as i32 | seen[1] as i32 << 8 | seen[2] as i32 << 16 | seen[3] as i32 << 24, seen);
+  (seen[0] as i32 | seen[1] as i32 << 8 | seen[2] as i32 << 16 | seen[3] as i32 << 24, seen)
 }
 
 // scryptROMix. b holds n + 3 blocks of h = 16r slots: V, then X, Y and a
@@ -201,7 +201,7 @@ function __ro_mix(own b: i64[], r: i32, n: i32): i64[] {
     seen = s2;
     i += 2;
   }
-  return b;
+  b
 }
 ```
 
@@ -224,12 +224,12 @@ function __refusal(n: i32, r: i32, p: i32): Option[ScryptError] {
   if p as i64 > (crypto.MAX_OUTPUT_BYTES as i64 - 4i64) / block_bytes || n as i64 + 3i64 > crypto.MAX_OUTPUT_BYTES as i64 / block_bytes {
     return Some(Memory);
   }
-  return None;
+  None
 }
 
 // scrypt (RFC 7914) with a 32 MiB working memory limit.
 pub function key(password: [u8], salt: [u8], n: i32, r: i32, p: i32, key_len: i32): Result[u8[], ScryptError] {
-  return key_with_memory_limit(password, salt, n, r, p, key_len, 33554432i64);
+  key_with_memory_limit(password, salt, n, r, p, key_len, 33554432i64)
 }
 
 // Check the peak variable-sized buffers before the first allocation.
@@ -274,6 +274,6 @@ pub function key_with_memory_limit(password: [u8], salt: [u8], n: i32, r: i32, p
   let Ok(key_bytes) = out else {
     return Err(KeyLength(key_len));
   };
-  return Ok(key_bytes);
+  Ok(key_bytes)
 }
 ```

@@ -9,11 +9,11 @@ import "./talk";
 import "./tools";
 
 function dir(name: string): string {
-  return filesystem.make_temporary_directory("ask-store").unwrap_or("/tmp") + "/" + name;
+  filesystem.make_temporary_directory("ask-store").unwrap_or("/tmp") + "/" + name
 }
 
 function turn(q: string, a: string): talk.Turn {
-  return talk.turn(q, a);
+  talk.turn(q, a)
 }
 
 function shown(list: store.Summary[]): string {
@@ -21,7 +21,7 @@ function shown(list: store.Summary[]): string {
   for s in list {
     out = out.append(s.id.to_string() + ":" + s.title);
   }
-  return out.join(" | ");
+  out.join(" | ")
 }
 
 // A save gives the next number, and the list has the most recent change
@@ -36,7 +36,7 @@ function test_save_and_list(): test.TestOutcome {
   let moved = shown(store.list(d));
   let got = [none, a.to_string(), b.to_string(), two, again.to_string(), moved, read_dir(d).unwrap_or([]).len().to_string()];
   let gone = remove_dir_all(d);
-  return test.assert_eq(got.join("\n"), "\n1\n2\n2:Second \"question\" | 1:What is a fern?\n3\n3:What is a fern? | 2:Second \"question\"\n2");
+  test.assert_eq(got.join("\n"), "\n1\n2\n2:Second \"question\" | 1:What is a fern?\n3\n3:What is a fern? | 2:Second \"question\"\n2")
 }
 
 function test_load_and_delete(): test.TestOutcome {
@@ -48,7 +48,7 @@ function test_load_and_delete(): test.TestOutcome {
   let deleted = store.delete(d, id);
   let got = [same.to_string(), deleted.to_string(), store.load(d, id).is_none().to_string(), shown(store.list(d)), store.delete(d, id).to_string()];
   let gone = remove_dir_all(d);
-  return test.assert_eq(got.join(" "), "true true true  false");
+  test.assert_eq(got.join(" "), "true true true  false")
 }
 
 // A file that is not a conversation is not in the list, and no directory
@@ -61,17 +61,17 @@ function test_bad_files(): test.TestOutcome {
   let empty = write_file(d + "/9.json", "{\"turns\": []}");
   let got = [shown(store.list(d)), store.load(d, 7).is_none().to_string(), store.save("", 0, [turn("a", "b")], "").to_string(), store.save(d, 0, [], "").to_string(), store.save(d, 0, [turn("Next", "")], "").to_string()];
   let gone = remove_dir_all(d);
-  return test.assert_eq(got.join(" "), "1:Good true 0 0 10");
+  test.assert_eq(got.join(" "), "1:Good true 0 0 10")
 }
 
 function test_titles(): test.TestOutcome {
   let long = "Tell me everything that you know about the ferns of New Zealand, please";
   let got = [store.title_of("  Short question?  "), store.title_of("First line\nsecond line"), store.title_of(long), store.title_of("Averyveryverylongwordwithnospacesatallthatgoesonandonandonandon")];
-  return test.assert_eq(got.join(" | "), "Short question? | First line | Tell me everything that you know about the… | Averyveryverylongwordwithnospacesatallthatgoeson…");
+  test.assert_eq(got.join(" | "), "Short question? | First line | Tell me everything that you know about the… | Averyveryverylongwordwithnospacesatallthatgoeson…")
 }
 
 function helper(): assistants.Assistant {
-  return assistants.Assistant { id: "7", name: "Gardener \"G\"", notes: "Tell about\nplants.", thoughts: assistants.Off };
+  assistants.Assistant { id: "7", name: "Gardener \"G\"", notes: "Tell about\nplants.", thoughts: assistants.Off }
 }
 
 // The assistants of `who` as one text.
@@ -80,7 +80,7 @@ function helpers(who: tools.Person): string {
   for a in who.assistants {
     out = out.append([a.id, a.name, a.notes, assistants.thoughts_text(a.thoughts)].join("/"));
   }
-  return out.join(";");
+  out.join(";")
 }
 
 // The file of the person has the assistants. The file of an earlier build
@@ -102,7 +102,7 @@ function test_assistants(): test.TestOutcome {
   let kept = store.list(d)[0].assistant;
   let next = store.save(d, id, [turn("One", "Two")], "");
   let got = [assistants.are_new(first.assistants).to_string(), told, guided.join("/"), empty, early.to_string(), set.to_string(), kept, store.list(d)[0].assistant];
-  return test.assert_eq(got.join("|"), "true|7/Gardener \"G\"/Tell about\nplants./off|Tell about\nplants./Usual.|0|true|true|7|");
+  test.assert_eq(got.join("|"), "true|7/Gardener \"G\"/Tell about\nplants./off|Tell about\nplants./Usual.|0|true|true|7|")
 }
 
 function test_person(): test.TestOutcome {
@@ -116,7 +116,7 @@ function test_person(): test.TestOutcome {
   let early = store.person(d);
   let spoiled = write_file(d + "/person.json", "[1]");
   let got = [none.name + none.notes + none.facts.len().to_string() + none.memory.to_string(), who.facts.join(";") + who.memory.to_string() + who.suggests.to_string(), early.name + early.facts.len().to_string() + early.memory.to_string() + early.suggests.to_string(), kept.to_string(), who.name, who.notes, shown(store.list(d)), store.person(d).name, store.delete_all(d).to_string(), shown(store.list(d)), stat(d).is_err().to_string(), store.delete_all(d).to_string(), store.delete_all("").to_string(), store.keep_person("", who).to_string()];
-  return test.assert_eq(got.join("|"), "0true|Has a dog;Lives in \"Leeds\"falsefalse|Bo0truetrue|true|Ada \"L\"|Be brief.\nUse metres.|1:One||true||true|true|false|false");
+  test.assert_eq(got.join("|"), "0true|Has a dog;Lives in \"Leeds\"falsefalse|Bo0truetrue|true|Ada \"L\"|Be brief.\nUse metres.|1:One||true||true|true|false|false")
 }
 
 // A title and a pin stay in the file, and a save keeps them. The pinned
@@ -133,7 +133,7 @@ function test_title_and_pin(): test.TestOutcome {
   let bare = store.retitle(d, moved, "") && store.pin(d, moved, false);
   let got = [named.to_string(), pinned.to_string(), first, shown(after), after[0].pinned.to_string() + after[1].pinned.to_string(), bare.to_string(), shown(store.list(d)), store.retitle(d, 99, "x").to_string(), store.pin(d, 99, true).to_string(), store.retitle(d, b, "x".repeat(200)).to_string(), store.list(d)[1].title.len().to_string()];
   let want = ["true", "true", a.to_string() + ":My plants | " + b.to_string() + ":Second question", moved.to_string() + ":My plants | " + b.to_string() + ":Second question", "truefalse", "true", moved.to_string() + ":First question | " + b.to_string() + ":Second question", "false", "false", "true", "80"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // A search finds a word of a title, of a question or of an answer, in
@@ -146,7 +146,7 @@ function test_find(): test.TestOutcome {
   let got = [shown(store.find(d, "fronds")), shown(store.find(d, "SPORES  plant")), shown(store.find(d, "trees")), shown(store.find(d, "what")), shown(store.find(d, "oak fern")), shown(store.find(d, "  "))];
   let fern = a.to_string() + ":What is a fern?";
   let oak = b.to_string() + ":Trees";
-  return test.assert_eq(got.join("\n"), [fern, fern, oak, oak + " | " + fern, "", oak + " | " + fern].join("\n"));
+  test.assert_eq(got.join("\n"), [fern, fern, oak, oak + " | " + fern, "", oak + " | " + fern].join("\n"))
 }
 
 // The shared text has each question and each answer with its sources,
@@ -156,14 +156,14 @@ function test_markdown(): test.TestOutcome {
   let with_source = talk.Turn { ...turn("What is a fern?", "A plant."), thought: "A secret thought.", sources: [tools.Source { title: "Ferns", link: "https://f.example" }] };
   let a = store.save(d, 0, [with_source, turn("And an oak?", "A tree.\n")], "");
   let got = store.markdown(d, a) + "|" + store.markdown(d, 99);
-  return test.assert_eq(got, "# What is a fern?\n\n**Question:** What is a fern?\n\nA plant.\n\nSources:\n- [Ferns](https://f.example)\n\n**Question:** And an oak?\n\nA tree.\n|");
+  test.assert_eq(got, "# What is a fern?\n\n**Question:** What is a fern?\n\nA plant.\n\nSources:\n- [Ferns](https://f.example)\n\n**Question:** And an oak?\n\nA tree.\n|")
 }
 
 function told(p: Option[store.Paper]): string {
-  return match p {
+  match p {
     Some(f) => f.name + "=" + f.text,
     None => "none",
-  };
+  }
 }
 
 // The file that a conversation is about stays with the conversation when
@@ -181,7 +181,7 @@ function test_paper(): test.TestOutcome {
   let gone = store.delete(d, c);
   let got = [none, kept.to_string(), again.to_string(), store.keep_paper(d, 0, store.Paper { name: "x", text: "y" }).to_string(), moved.join(" / "), told(store.paper(d, c))];
   let want = ["none", "true", "true", "false", "none / none / manual .txt=Line one\nLine two / 3:Give a summary. | 2:Other", "none"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // All of `d` as text: the list, each conversation as Markdown with its
@@ -192,14 +192,14 @@ function all_of(d: string): string {
     out = out.append(s.title + s.pinned.to_string() + store.markdown(d, s.id) + told(store.paper(d, s.id)));
   }
   let who = store.person(d);
-  return out.concat([who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.suggests.to_string()]).join("\n");
+  out.concat([who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.suggests.to_string()]).join("\n")
 }
 
 function why(text: string): string {
-  return match store.copy_of(text) {
+  match store.copy_of(text) {
     Ok(_) => "a copy",
     Err(why) => why,
-  };
+  }
 }
 
 // A copy of one directory gives the same conversations, facts and
@@ -231,7 +231,7 @@ function test_copy(): test.TestOutcome {
     words = words.append(g.to_string());
   }
   words = words.concat([left.to_string(), shown(store.list(other)), who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.assistants.len().to_string(), helpers(store.person(to)), store.list(to).any((t: store.Summary): bool => t.assistant == "7").to_string()]);
-  return test.assert_eq(words.join("|"), "false|true|true|true|true|true|false|0|2:Plants | 3:Give a summary. | 1:Mine|Ada|Use metres.|has a dog;Lives in Leeds|true|4|7/Gardener \"G\"/Tell about\nplants./off|true");
+  test.assert_eq(words.join("|"), "false|true|true|true|true|true|false|0|2:Plants | 3:Give a summary. | 1:Mine|Ada|Use metres.|has a dog;Lives in Leeds|true|4|7/Gardener \"G\"/Tell about\nplants./off|true")
 }
 
 // A copy with a later version, a damaged copy, and a different file give
@@ -242,7 +242,7 @@ function test_bad_copies(): test.TestOutcome {
   let good = store.copy(d);
   let got = [why(good), why(good.replace("\"version\":1", "\"version\":2")), why(good.take(good.len() - 5)), why(good.replace("\"turns\"", "\"turn\"")), why(good.replace("\"person\"", "\"persons\"")), why(good.replace(store.COPY_NAME, "other")), why("{}"), why("[]"), why("")];
   let bad = store.NOT_COPY;
-  return test.assert_eq(got.join("\n"), ["a copy", store.LATER_COPY, bad, bad, bad, bad, bad, bad, bad].join("\n"));
+  test.assert_eq(got.join("\n"), ["a copy", store.LATER_COPY, bad, bad, bad, bad, bad, bad, bad].join("\n"))
 }
 
 function main(): i32 {
@@ -259,5 +259,5 @@ function main(): i32 {
   r = r.it("the assistants, and the assistant of a conversation", test_assistants);
   r = r.it("a copy gives all to a second install", test_copy);
   r = r.it("a later copy and a damaged copy change nothing", test_bad_copies);
-  return r.finish();
+  r.finish()
 }

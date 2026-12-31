@@ -119,7 +119,7 @@ pub function context(n: i32, constructed: bool): i32 {
   if n >= 31 {
     return base | 0x1f | n << 8;
   }
-  return base | n;
+  base | n
 }
 ```
 
@@ -141,7 +141,7 @@ pub enum DerError {
 ```fern
 <<6 pub function (e: DerError) to_string(): string>>=
 pub function (e: DerError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -200,7 +200,7 @@ function __length(b: [u8], at: i32): Result[Length, DerError] {
   if first < 0x80 {
     return Ok(Length { len: first, from: at + 1 });
   }
-  return __long_length(b, at + 1, first & 0x7f);
+  __long_length(b, at + 1, first & 0x7f)
 }
 
 function __long_length(b: [u8], at: i32, n: i32): Result[Length, DerError] {
@@ -222,7 +222,7 @@ function __long_length(b: [u8], at: i32, n: i32): Result[Length, DerError] {
   if len < 0x80 {
     return Err(BadLength);
   }
-  return Ok(Length { len: len, from: at + n });
+  Ok(Length { len: len, from: at + n })
 }
 ```
 
@@ -245,7 +245,7 @@ pub function read(b: [u8], at: i32): Result[Element, DerError] {
   if l.len > b.len() - l.from {
     return Err(Truncated);
   }
-  return Ok(Element { tag: tag, start: at, from: l.from, to: l.from + l.len, next: l.from + l.len });
+  Ok(Element { tag: tag, start: at, from: l.from, to: l.from + l.len, next: l.from + l.len })
 }
 
 // A high tag number has at most three octets, no leading zero octet, and a value of 31 or more.
@@ -267,7 +267,7 @@ function __high_tag(b: [u8], at: i32): Result[Length, DerError] {
   if n < 31 {
     return Err(HighTag);
   }
-  return Ok(Length { len: n, from: i });
+  Ok(Length { len: n, from: i })
 }
 
 pub function expect(b: [u8], at: i32, tag: i32): Result[Element, DerError] {
@@ -275,7 +275,7 @@ pub function expect(b: [u8], at: i32, tag: i32): Result[Element, DerError] {
   if e.tag != tag {
     return Err(UnexpectedTag(tag, e.tag));
   }
-  return Ok(e);
+  Ok(e)
 }
 
 pub function only(b: [u8], tag: i32): Result[Element, DerError] {
@@ -283,7 +283,7 @@ pub function only(b: [u8], tag: i32): Result[Element, DerError] {
   if e.next != b.len() {
     return Err(BadValue("trailing bytes"));
   }
-  return Ok(e);
+  Ok(e)
 }
 
 pub function children(b: [u8], e: Element): Result[Element[], DerError] {
@@ -295,7 +295,7 @@ pub function children(b: [u8], e: Element): Result[Element[], DerError] {
     out = out.append(c);
     at = c.next;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function bytes(b: [u8], e: Element): u8[] {
@@ -305,11 +305,11 @@ pub function bytes(b: [u8], e: Element): u8[] {
     out = out.with(i - e.from, b[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function whole(b: [u8], e: Element): u8[] {
-  return bytes(b, Element { ...e, from: e.start });
+  bytes(b, Element { ...e, from: e.start })
 }
 
 pub function unsigned(b: [u8], e: Element): Result[u8[], DerError] {
@@ -326,7 +326,7 @@ pub function unsigned(b: [u8], e: Element): Result[u8[], DerError] {
   if n > 1 && b[e.from] == 0 {
     return Ok(bytes(b, Element { ...e, from: e.from + 1 }));
   }
-  return Ok(bytes(b, e));
+  Ok(bytes(b, e))
 }
 
 pub function small(b: [u8], e: Element): Result[i32, DerError] {
@@ -340,14 +340,14 @@ pub function small(b: [u8], e: Element): Result[i32, DerError] {
     out = out << 8 | v[i] as i32;
     i += 1;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function enumerated(b: [u8], e: Element): Result[i32, DerError] {
   if e.tag != ENUMERATED {
     return Err(UnexpectedTag(ENUMERATED, e.tag));
   }
-  return small(b, Element { ...e, tag: INTEGER });
+  small(b, Element { ...e, tag: INTEGER })
 }
 
 pub function boolean_value(b: [u8], e: Element): Result[bool, DerError] {
@@ -357,7 +357,7 @@ pub function boolean_value(b: [u8], e: Element): Result[bool, DerError] {
   if e.to - e.from != 1 || b[e.from] != 0 && b[e.from] != 0xff {
     return Err(BadValue("boolean"));
   }
-  return Ok(b[e.from] == 0xff);
+  Ok(b[e.from] == 0xff)
 }
 
 pub function oid(b: [u8], e: Element): Result[string, DerError] {
@@ -386,7 +386,7 @@ pub function oid(b: [u8], e: Element): Result[string, DerError] {
     }
     i += 1;
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -401,7 +401,7 @@ function __arc(out: string, arc: i64): string {
   if arc < 80 {
     return (arc / 40).to_string() + "." + (arc % 40).to_string();
   }
-  return "2." + (arc - 80).to_string();
+  "2." + (arc - 80).to_string()
 }
 ```
 
@@ -431,7 +431,7 @@ pub function bit_string(b: [u8], e: Element): Result[BitString, DerError] {
   if n > 0 && (b[e.to - 1] as i32 & (1 << unused) - 1) != 0 {
     return Err(BadValue("bit string"));
   }
-  return Ok(BitString { unused: unused, bytes: bytes(b, Element { ...e, from: e.from + 1 }) });
+  Ok(BitString { unused: unused, bytes: bytes(b, Element { ...e, from: e.from + 1 }) })
 }
 
 pub function time(b: [u8], e: Element): Result[i64, DerError] {
@@ -454,7 +454,7 @@ pub function time(b: [u8], e: Element): Result[i64, DerError] {
   if b[e.to - 1] != 0x5a {
     return Err(BadValue("time"));
   }
-  return __seconds(year, b, at);
+  __seconds(year, b, at)
 }
 ```
 
@@ -473,7 +473,7 @@ function __digits(b: [u8], at: i32, n: i32): Result[i32, DerError] {
     v = v * 10 + d;
     i += 1;
   }
-  return Ok(v);
+  Ok(v)
 }
 
 function __seconds(year: i32, b: [u8], at: i32): Result[i64, DerError] {
@@ -486,18 +486,18 @@ function __seconds(year: i32, b: [u8], at: i32): Result[i64, DerError] {
   if !__in_range(year, f[0], f[1], f[2], f[3], f[4]) {
     return Err(BadValue("time"));
   }
-  return Ok(((__days(year, f[0], f[1]) * 24 + f[2] as i64) * 60 + f[3] as i64) * 60 + f[4] as i64);
+  Ok(((__days(year, f[0], f[1]) * 24 + f[2] as i64) * 60 + f[3] as i64) * 60 + f[4] as i64)
 }
 
 function __in_range(year: i32, month: i32, day: i32, hour: i32, minute: i32, second: i32): bool {
   if month < 1 || month > 12 || day < 1 {
     return false;
   }
-  return day <= __month_days(year, month) && hour <= 23 && minute <= 59 && second <= 59;
+  day <= __month_days(year, month) && hour <= 23 && minute <= 59 && second <= 59
 }
 
 function __leap(y: i32): bool {
-  return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+  y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
 }
 
 function __month_days(y: i32, m: i32): i32 {
@@ -505,7 +505,7 @@ function __month_days(y: i32, m: i32): i32 {
     return 29;
   }
   let days: i32[] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  return days[m - 1];
+  days[m - 1]
 }
 
 function __days(y: i32, m: i32, d: i32): i64 {
@@ -518,7 +518,7 @@ function __days(y: i32, m: i32, d: i32): i64 {
   let mp: i64 = (m as i64 + 9) % 12;
   let doy = (153 * mp + 2) / 5 + d as i64 - 1;
   let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + doe - 719468;
+  era * 146097 + doe - 719468
 }
 ```
 
@@ -558,7 +558,7 @@ function __ascii(raw: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __bmp(b: [u8], e: Element): Result[string, DerError] {
@@ -587,6 +587,6 @@ function __utf8(own out: u8[], c: i32): u8[] {
   if c < 0x800 {
     return out.append((0xc0 | c >> 6) as u8).append((0x80 | c & 0x3f) as u8);
   }
-  return out.append((0xe0 | c >> 12) as u8).append((0x80 | c >> 6 & 0x3f) as u8).append((0x80 | c & 0x3f) as u8);
+  out.append((0xe0 | c >> 12) as u8).append((0x80 | c >> 6 & 0x3f) as u8).append((0x80 | c & 0x3f) as u8)
 }
 ```

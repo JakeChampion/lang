@@ -45,7 +45,7 @@ function line_counter_seen(g: block.Block): () {
 // The register from 0 to 3 of the address `a` on a chip whose low lines
 // go to the lines `low` and `high` of the bus.
 function lines_of(a: i32, low: i32, high: i32): i32 {
-  return (if (a & low) != 0 { 1 } else { 0 }) | (if (a & high) != 0 { 2 } else { 0 });
+  (if (a & low) != 0 { 1 } else { 0 }) | (if (a & high) != 0 { 2 } else { 0 })
 }
 
 // The register of the chips 21, 22, 23 and 25 at the address `a`. Each has
@@ -58,7 +58,7 @@ function two_register(g: block.Block, a: i32): i32 {
   if kind == 22 {
     return lines_of(a, 2, 1);
   }
-  return if kind == 23 { lines_of(a, 0x05, 0x0A) } else { lines_of(a, 0x0A, 0x05) };
+  if kind == 23 { lines_of(a, 0x05, 0x0A) } else { lines_of(a, 0x0A, 0x05) }
 }
 
 function two_programs(g: block.Block): () {
@@ -312,7 +312,7 @@ pub function namco_read(g: block.Block, a: i32): i32 {
     namco_next(g, at);
     return block.byte(g, state.CHIP_RAM + (at & 0x7F));
   }
-  return if a < 0x5800 { banks.chip(g, banks.COUNT) & 255 } else { banks.chip(g, banks.COUNT) >> 8 | banks.chip(g, banks.MODE) << 7 };
+  if a < 0x5800 { banks.chip(g, banks.COUNT) & 255 } else { banks.chip(g, banks.COUNT) >> 8 | banks.chip(g, banks.MODE) << 7 }
 }
 
 function namco_count(g: block.Block): () {
@@ -369,5 +369,5 @@ pub function write(g: block.Block, a: i32, v: i32): () {
 // The chip counts the cycles of the processor.
 pub function counts(g: block.Block): bool {
   let chip = block.get(g, state.MAPPER);
-  return chip != 22 && chip != 75;
+  chip != 22 && chip != 75
 }

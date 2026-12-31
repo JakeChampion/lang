@@ -93,14 +93,14 @@ pub struct Curve { g: f64, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, sampl
 
 // The curve that is a power function with the exponent `g`.
 pub function gamma(g: f64): Curve {
-  return Curve { g: g, a: 1.0, b: 0.0, c: 0.0, d: 0.0, e: 0.0, f: 0.0, samples: [] };
+  Curve { g: g, a: 1.0, b: 0.0, c: 0.0, d: 0.0, e: 0.0, f: 0.0, samples: [] }
 }
 
 // The number `x`, or the nearest number from 0 to 1. The result is 0
 // for a value that is not a number.
 @inline
 function held(x: f64): f64 {
-  return if x > 0.0 { x.min(1.0) } else { 0.0 };
+  if x > 0.0 { x.min(1.0) } else { 0.0 }
 }
 
 // The linear light for the level `x`.
@@ -117,7 +117,7 @@ pub function (k: Curve) at(x: f64): f64 {
     return held(k.c * v + k.f);
   }
   let base = k.a * v + k.b;
-  return held((if base > 0.0 { base.pow(k.g) } else { 0.0 }) + k.e);
+  held((if base > 0.0 { base.pow(k.g) } else { 0.0 }) + k.e)
 }
 ```
 
@@ -165,7 +165,7 @@ pub function light_of(white: [f64]): f64[] {
     }
     out = out.append(sum);
   }
-  return out;
+  out
 }
 
 // The matrix `a` times the matrix `b`. Each is in rows.
@@ -175,7 +175,7 @@ function product(a: [f64], b: [f64]): f64[] {
     let (i, j) = (at / 3, at % 3);
     out = out.append(a[3 * i] * b[j] + a[3 * i + 1] * b[3 + j] + a[3 * i + 2] * b[6 + j]);
   }
-  return out;
+  out
 }
 ```
 
@@ -203,7 +203,7 @@ pub function (e: IccError) message(): string {
 }
 
 pub function (e: IccError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for IccError {}
@@ -240,7 +240,7 @@ pub function calibrated(white: [f64], gammas: [f64], matrix: [f64]): Option[Prof
   for at in 0..9 {
     rows = rows.append(matrix[3 * (at % 3) + at / 3]);
   }
-  return Some(Profile { channels: 3, curves: [gamma(gammas[0]), gamma(gammas[1]), gamma(gammas[2])], light: product(to_light, rows) });
+  Some(Profile { channels: 3, curves: [gamma(gammas[0]), gamma(gammas[1]), gamma(gammas[2])], light: product(to_light, rows) })
 }
 ```
 
@@ -254,14 +254,14 @@ A profile has a header of 128 bytes, a count of tags, and a table with 12 bytes 
 // has them.
 @inline
 function u32_at(data: [u8], at: i32): i64 {
-  return data[at] as i64 << 24 | data[at + 1] as i64 << 16 | data[at + 2] as i64 << 8 | data[at + 3] as i64;
+  data[at] as i64 << 24 | data[at + 1] as i64 << 16 | data[at + 2] as i64 << 8 | data[at + 3] as i64
 }
 
 // The number with a sign and 16 bits of fraction at `at`.
 @inline
 function fraction_at(data: [u8], at: i32): f64 {
   let v = u32_at(data, at);
-  return (if v >= 0x80000000i64 { v - 0x100000000i64 } else { v }) as f64 / 65536.0;
+  (if v >= 0x80000000i64 { v - 0x100000000i64 } else { v }) as f64 / 65536.0
 }
 
 // The signature `ACSP` of a profile, and the signatures of the colour
@@ -298,7 +298,7 @@ function tag_count(data: [u8]): Result[i32, IccError] {
   if 132i64 + 12i64 * count > data.len() as i64 {
     return Err(Truncated);
   }
-  return Ok(count as i32);
+  Ok(count as i32)
 }
 
 // The tag with the signature `sig` among the `count` tags of `data`.
@@ -314,7 +314,7 @@ function tag_of(data: [u8], count: i32, sig: i64): Result[Tag, IccError] {
     }
     return Ok(Tag { at: at as i32, size: size as i32 });
   }
-  return Ok(Tag { at: -1, size: 0 });
+  Ok(Tag { at: -1, size: 0 })
 }
 
 // Whether the profile has a table from the device to the connection
@@ -326,7 +326,7 @@ function has_table(data: [u8], count: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The parametric curve of the type `kind` with the numbers at `at`.
@@ -350,7 +350,7 @@ function parametric(data: [u8], at: i32, size: i32, kind: i32): Result[Curve, Ic
     return Ok(Curve { g: p[0], a: p[1], b: p[2], c: 0.0, d: -p[2] / p[1], e: below, f: below, samples: [] });
   }
   let (e, f) = if kind == 4 { (p[5], p[6]) } else { (0.0, 0.0) };
-  return Ok(Curve { g: p[0], a: p[1], b: p[2], c: p[3], d: p[4], e: e, f: f, samples: [] });
+  Ok(Curve { g: p[0], a: p[1], b: p[2], c: p[3], d: p[4], e: e, f: f, samples: [] })
 }
 
 // The curve of the tag `sig`.
@@ -381,7 +381,7 @@ function curve_of(data: [u8], count: i32, sig: i64): Result[Curve, IccError] {
     let at = t.at + 12 + 2 * k;
     samples = samples.append((data[at] as i32 << 8 | data[at + 1] as i32) as f64 / 65535.0);
   }
-  return Ok(Curve { ...gamma(1.0), samples: samples });
+  Ok(Curve { ...gamma(1.0), samples: samples })
 }
 
 // The count of the channels of the profile `data` from its header: 1, 3
@@ -397,7 +397,7 @@ pub function channels_of(data: [u8]): i32 {
   if space == RGB {
     return 3;
   }
-  return if space == CMYK { 4 } else { 0 };
+  if space == CMYK { 4 } else { 0 }
 }
 
 // The matrix in rows whose columns are the three colorants of `data`.
@@ -412,7 +412,7 @@ function colorants(data: [u8], count: i32): Result[f64[], IccError] {
       out = out.with(3 * row + k, fraction_at(data, t.at + 8 + 4 * row));
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The profile that the bytes `data` are.
@@ -435,7 +435,7 @@ pub function parse(data: [u8]): Result[Profile, IccError] {
   for k in 0..3 {
     curves = curves.append(curve_of(data, count, CURVES[k])?);
   }
-  return Ok(Profile { channels: 3, curves: curves, light: product(light_of(D50), colorants(data, count)?) });
+  Ok(Profile { channels: 3, curves: curves, light: product(light_of(D50), colorants(data, count)?) })
 }
 ```
 
@@ -451,13 +451,13 @@ pub function encoded(x: f64): i32 {
   if x >= 1.0 {
     return 255;
   }
-  return ((1.055 * x.pow(1.0 / 2.4) - 0.055) * 255.0 + 0.5) as i32;
+  ((1.055 * x.pow(1.0 / 2.4) - 0.055) * 255.0 + 0.5) as i32
 }
 
 // The number `k` of `n`, or 0.
 @inline
 function part(n: [f64], k: i32): f64 {
-  return if k < n.len() { n[k] } else { 0.0 };
+  if k < n.len() { n[k] } else { 0.0 }
 }
 
 // The linear light of the red, the green and the blue of sRGB for the
@@ -470,14 +470,14 @@ pub function (p: Profile) linear(n: [f64]): (f64, f64, f64) {
   let b = p.curves[1].at(part(n, 1));
   let c = p.curves[2].at(part(n, 2));
   let t = p.light;
-  return (t[0] * a + t[1] * b + t[2] * c, t[3] * a + t[4] * b + t[5] * c, t[6] * a + t[7] * b + t[8] * c);
+  (t[0] * a + t[1] * b + t[2] * c, t[3] * a + t[4] * b + t[5] * c, t[6] * a + t[7] * b + t[8] * c)
 }
 
 // The sRGB levels of the red, the green and the blue for the numbers `n`
 // of a colour.
 pub function (p: Profile) srgb(n: [f64]): (i32, i32, i32) {
   let (r, g, b) = p.linear(n);
-  return (encoded(r), encoded(g), encoded(b));
+  (encoded(r), encoded(g), encoded(b))
 }
 
 // Whether the colours of `p` are the colours of sRGB within about 1
@@ -499,7 +499,7 @@ pub function (p: Profile) is_srgb(): bool {
       }
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -536,7 +536,7 @@ function levels_of(): u8[] {
   for s in from..STEPS + 1 {
     levels = levels.with(s, 255u8);
   }
-  return levels;
+  levels
 }
 
 // A profile in a form for bytes. `linear` has the light of each of the
@@ -559,7 +559,7 @@ pub function (p: Profile) table(): Table {
       linear = linear.append(p.curves[k].at(v as f64 / 255.0) * (STEPS as f64));
     }
   }
-  return Table { channels: 3, linear: linear, light: p.light, levels: levels_of(), gray: [] };
+  Table { channels: 3, linear: linear, light: p.light, levels: levels_of(), gray: [] }
 }
 
 // The step of the light `x`, which is a count of steps.
@@ -568,7 +568,7 @@ function step_of(x: f64): i32 {
   if !(x > 0.0) {
     return 0;
   }
-  return if x >= 16384.0 { STEPS } else { (x + 0.5) as i32 };
+  if x >= 16384.0 { STEPS } else { (x + 0.5) as i32 }
 }
 
 // The red, the green and the blue of sRGB for each of the `count`
@@ -591,6 +591,6 @@ pub function (t: Table) rgb(src: [u8], count: i32): u8[] {
     out = out.with(3 * i + 1, levels[step_of(m[3] * a + m[4] * b + m[5] * c)]);
     out = out.with(3 * i + 2, levels[step_of(m[6] * a + m[7] * b + m[8] * c)]);
   }
-  return out;
+  out
 }
 ```

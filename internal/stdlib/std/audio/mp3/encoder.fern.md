@@ -66,7 +66,7 @@ struct Transform { analysis: f32[], matrix: f32[], mdct: f32[], cs: f32[], ca: f
 pub opaque struct Encoder { sample_rate: i32, channels: i32, lsf: bool, bitrate_index: i32, rate_index: i32, transform: Transform, history: f32[], offset: i32, previous: f32[], pending: f32[], remainder: i32, consumed: i64, coded: i64, audio_bytes: i64, crc: i32, heads: u8[][], slots: i32[], main: u8[] }
 
 pub function default_options(): Options {
-  return Options { bitrate: 128 };
+  Options { bitrate: 128 }
 }
 
 function bitrate_index(table: [i32], bitrate: i32): i32 {
@@ -75,29 +75,29 @@ function bitrate_index(table: [i32], bitrate: i32): i32 {
       return i;
     }
   }
-  return 0;
+  0
 }
 
 function kbps(lsf: bool, index: i32): i32 {
-  return if lsf { LSF_BITRATES[index] } else { BITRATES[index] };
+  if lsf { LSF_BITRATES[index] } else { BITRATES[index] }
 }
 
 // The bytes of a frame are `unit * kbps / sample_rate`, plus the padding byte.
 function unit(lsf: bool): i32 {
-  return if lsf { 72000 } else { 144000 };
+  if lsf { 72000 } else { 144000 }
 }
 
 function side_size(lsf: bool, channels: i32): i32 {
-  return if lsf { if channels == 1 { 9 } else { 17 } } else { if channels == 1 { 17 } else { 32 } };
+  if lsf { if channels == 1 { 9 } else { 17 } } else { if channels == 1 { 17 } else { 32 } }
 }
 
 // The first two header bytes: the sync word, the version, Layer III and no CRC.
 function sync(sample_rate: i32): i32 {
-  return if sample_rate >= 32000 { 65531 } else if sample_rate >= 16000 { 65523 } else { 65507 };
+  if sample_rate >= 32000 { 65531 } else if sample_rate >= 16000 { 65523 } else { 65507 }
 }
 
 function frame_samples(e: Encoder): i32 {
-  return if e.lsf { 576 } else { 1152 };
+  if e.lsf { 576 } else { 1152 }
 }
 
 function f32_zeros(n: i32): f32[] {
@@ -105,7 +105,7 @@ function f32_zeros(n: i32): f32[] {
   for _ in 0..n {
     output = output.append(0.0f32);
   }
-  return output;
+  output
 }
 
 function transform(sample_rate: i32): Transform {
@@ -139,7 +139,7 @@ function transform(sample_rate: i32): Transform {
   for i in 0..22 {
     bounds = bounds.append(bounds[i] + tables.G_SCF_LONG[row * 23 + i]);
   }
-  return Transform { analysis: analysis, matrix: matrix, mdct: mdct, cs: cs, ca: ca, codes: codes.codes(), bounds: bounds };
+  Transform { analysis: analysis, matrix: matrix, mdct: mdct, cs: cs, ca: ca, codes: codes.codes(), bounds: bounds }
 }
 
 pub function encoder(sample_rate: i32, channels: i32, options: Options): Result[Encoder, pcm.AudioError] {
@@ -152,7 +152,7 @@ pub function encoder(sample_rate: i32, channels: i32, options: Options): Result[
   if rate_index == 3 {
     return Err(pcm.Unsupported);
   }
-  return Ok(Encoder { sample_rate: sample_rate, channels: channels, lsf: lsf, bitrate_index: index, rate_index: rate_index, transform: transform(sample_rate), history: f32_zeros(512 * channels), offset: 0, previous: f32_zeros(576 * channels), pending: [], remainder: 0, consumed: 0i64, coded: 0i64, audio_bytes: 0i64, crc: 0, heads: [], slots: [], main: [] });
+  Ok(Encoder { sample_rate: sample_rate, channels: channels, lsf: lsf, bitrate_index: index, rate_index: rate_index, transform: transform(sample_rate), history: f32_zeros(512 * channels), offset: 0, previous: f32_zeros(576 * channels), pending: [], remainder: 0, consumed: 0i64, coded: 0i64, audio_bytes: 0i64, crc: 0, heads: [], slots: [], main: [] })
 }
 
 // Window the ring of one channel, and fold the 64 sums into the 32 inputs of the cosine matrix.
@@ -172,7 +172,7 @@ function fold(t: Transform, history: [f32], base: i32, at: i32, own y: f32[], ow
   for m in 17..32 {
     folded = folded.with(m, y[16 + m] - y[80 - m]);
   }
-  return (y, folded);
+  (y, folded)
 }
 
 // The 18 subband samples of each of the 32 subbands for one granule, in subband order.
@@ -203,7 +203,7 @@ function analyse(t: Transform, own history: f32[], offset: i32, input: [f32], st
       output = output.with(band * 18 + slot, sum);
     }
   }
-  return (history, output);
+  (history, output)
 }
 
 // The long-block MDCT of the previous and the current subband samples, then the alias butterflies.
@@ -227,7 +227,7 @@ function spectrum(t: Transform, previous: [f32], base: i32, current: [f32]): f32
       xr = xr.with(18 * band + i, b * t.cs[i] - a * t.ca[i]);
     }
   }
-  return xr;
+  xr
 }
 
 struct Granule { gain: i32, plan: codes.Plan, ix: i32[], negative: bool[] }
@@ -244,7 +244,7 @@ function quantize(magnitude: [f32], gain: i32, own ix: i32[]): (i32[], bool) {
       ix = ix.with(i, q as i32);
     }
   }
-  return (ix, fits);
+  (ix, fits)
 }
 
 // Binary search for the smallest global gain whose code fits `budget` bits.
@@ -269,7 +269,7 @@ function granule(t: Transform, xr: [f32], budget: i32): Granule {
     }
   }
   let (result, _) = quantize(magnitude, low, ix);
-  return Granule { gain: low, plan: codes.plan(t.codes, result, t.bounds), ix: result, negative: negative };
+  Granule { gain: low, plan: codes.plan(t.codes, result, t.bounds), ix: result, negative: negative }
 }
 
 // A scalefac_compress of zero codes no scalefactor bits. MPEG-2 has no preflag bit.
@@ -277,11 +277,11 @@ function side(own b: codes.Bits, g: Granule, lsf: bool): codes.Bits {
   let p = g.plan;
   b = b.put(p.bits, 12).put(p.big, 9).put(g.gain, 8).put(0, if lsf { 9 } else { 4 }).put(0, 1);
   b = b.put(p.table0, 5).put(p.table1, 5).put(p.table2, 5).put(p.region0, 4).put(p.region1, 3);
-  return b.put(0, if lsf { 0 } else { 1 }).put(0, 1).put(p.count1_table, 1);
+  b.put(0, if lsf { 0 } else { 1 }).put(0, 1).put(p.count1_table, 1)
 }
 
 function cap(budget: i32): i32 {
-  return if budget > 4095 { 4095 } else { budget };
+  if budget > 4095 { 4095 } else { budget }
 }
 
 function energy(xr: [f32]): f64 {
@@ -289,7 +289,7 @@ function energy(xr: [f32]): f64 {
   for v in xr {
     sum += v as f64 * (v as f64);
   }
-  return sum;
+  sum
 }
 
 // Mid-side coding gains when the product of the mid and side energies is less than that of left and right.
@@ -311,7 +311,7 @@ function use_midside(spectra: [f32[]]): bool {
       s += (a - b) * (a - b);
     }
   }
-  return m * s / 4.0 < 0.5 * l * r;
+  m * s / 4.0 < 0.5 * l * r
 }
 
 // M = (L + R) / sqrt(2) and S = (L - R) / sqrt(2). The decoder takes the factor from the global gain.
@@ -328,7 +328,7 @@ function to_midside(spectra: [f32[]]): f32[][] {
     }
     output = output.append(mid).append(side);
   }
-  return output;
+  output
 }
 
 // Code the PCM frames of one MPEG frame that start at frame `start` of `input`. `emit` writes the frame.
@@ -411,7 +411,7 @@ function frame(own e: Encoder, input: [f32], start: i32): Encoder {
   for i in 0..(m.pos + 7) / 8 {
     main = main.append(m.data[i]);
   }
-  return Encoder { ...e, history: history, offset: offset, previous: previous, remainder: remainder, coded: e.coded + frame_samples(e) as i64, heads: e.heads.append(b.data), slots: e.slots.append(slot), main: main };
+  Encoder { ...e, history: history, offset: offset, previous: previous, remainder: remainder, coded: e.coded + frame_samples(e) as i64, heads: e.heads.append(b.data), slots: e.slots.append(slot), main: main }
 }
 
 // Write each coded frame whose main data bytes are full. `flush` fills the bytes of the other frames with zeros and writes them.
@@ -450,7 +450,7 @@ function emit(own e: Encoder, own output: u8[], limits: pcm.Limits, flush: bool)
     heads = heads.append(e.heads[i]);
     slots = slots.append(e.slots[i]);
   }
-  return Ok((Encoder { ...e, heads: heads, slots: slots, main: main, crc: crc, audio_bytes: audio_bytes }, output));
+  Ok((Encoder { ...e, heads: heads, slots: slots, main: main, crc: crc, audio_bytes: audio_bytes }, output))
 }
 
 function valid(samples: [f32], channels: i32): bool {
@@ -462,7 +462,7 @@ function valid(samples: [f32], channels: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Append each complete frame of `samples` to `output`.
@@ -487,7 +487,7 @@ pub function (own e: Encoder) push(samples: [f32], own output: u8[], limits: pcm
   for i in at..pending.len() {
     rest = rest.append(pending[i]);
   }
-  return Ok((Encoder { ...e, pending: rest, consumed: e.consumed + (samples.len() / e.channels) as i64 }, output));
+  Ok((Encoder { ...e, pending: rest, consumed: e.consumed + (samples.len() / e.channels) as i64 }, output))
 }
 
 // Code the remaining PCM, then silence until the decoder has output each input sample. Then write each coded frame.
@@ -505,7 +505,7 @@ pub function (own e: Encoder) finish(own output: u8[], limits: pcm.Limits): Resu
     output = out;
     at += span;
   }
-  return emit(Encoder { ...e, pending: [] }, output, limits, true);
+  emit(Encoder { ...e, pending: [] }, output, limits, true)
 }
 
 // CRC-16/ARC, the checksum of the LAME tag and of the audio frames that it describes.
@@ -516,14 +516,14 @@ function crc16(bytes: [u8], own crc: i32): i32 {
       crc = if (crc & 1) == 1 { crc >> 1 ^ 40961 } else { crc >> 1 };
     }
   }
-  return crc;
+  crc
 }
 
 function put_be(own data: u8[], at: i32, value: i64, count: i32): u8[] {
   for i in 0..count {
     data = data.with(at + i, (value >> (8 * (count - 1 - i)) as i64 & 255i64) as u8);
   }
-  return data;
+  data
 }
 
 // The Info frame of a finished stream. It goes before the first audio frame.
@@ -573,7 +573,7 @@ pub function (e: Encoder) tag(): Result[u8[], pcm.AudioError] {
   data = put_be(data, lame + 32, e.crc as i64, 2);
   let check = crc16(data[:lame + 34], 0);
   data = put_be(data, lame + 34, check as i64, 2);
-  return Ok(data);
+  Ok(data)
 }
 
 pub function encode(samples: [f32], sample_rate: i32, channels: i32, options: Options, limits: pcm.Limits): Result[u8[], pcm.AudioError] {
@@ -587,6 +587,6 @@ pub function encode(samples: [f32], sample_rate: i32, channels: i32, options: Op
   for byte in frames {
     stream = stream.append(byte);
   }
-  return Ok(stream);
+  Ok(stream)
 }
 ```

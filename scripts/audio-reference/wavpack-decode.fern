@@ -40,5 +40,5 @@ function main(): i32 {
   print("channels=" + info.format.channels.to_string());
   print("rate=" + info.format.sample_rate.to_string());
   print("frames=" + info.total_frames.to_string());
-  return 0;
+  0
 }

@@ -12,11 +12,11 @@ import "core/map";
 struct Recent { hits: Map[string, i32], order: string[] }
 
 function bound(): i32 {
-  return 256;
+  256
 }
 
 function evict_oldest(r: Recent): Recent {
-  return Recent { hits: r.hits.remove(r.order[0]), order: array.drop(r.order, 1) };
+  Recent { hits: r.hits.remove(r.order[0]), order: array.drop(r.order, 1) }
 }
 
 function handle(r: Recent, req: HttpRequest, plat: platform.Platform): (Recent, HttpResponse) {
@@ -38,10 +38,10 @@ function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return p.parse_radix[i32](10).unwrap_or(8080);
+  p.parse_radix[i32](10).unwrap_or(8080)
 }
 
 function main(): i32 {
   let opts = serve.Config { ...serve.config(), max_connections: 16384, max_connections_per_ip: 0 };
-  return serve.exit_code(serve.run_with(port(), opts, Recent { hits: map_new(512), order: [] }, handle));
+  serve.exit_code(serve.run_with(port(), opts, Recent { hits: map_new(512), order: [] }, handle))
 }

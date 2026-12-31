@@ -36,5 +36,5 @@ function __fern_profile_macho_image_size(im: usize): usize {
     at = at + len;
     i = i + 1;
   }
-  return extent - base;
+  extent - base
 }

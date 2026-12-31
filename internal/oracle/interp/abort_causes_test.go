@@ -12,7 +12,7 @@ func TestAbortCausesMatchTheCompiler(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, cause := range []string{CauseArrOOB, CauseStrOOB, CauseSliceRange, CauseAllocSize, CauseRecursion} {
-		if !strings.Contains(string(src), "return \""+cause+"\";") {
+		if !strings.Contains(string(src), "  \""+cause+"\"\n}") {
 			t.Errorf("compiler/aborts.fern has no cause line %q", cause)
 		}
 	}

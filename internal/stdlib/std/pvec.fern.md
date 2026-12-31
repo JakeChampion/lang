@@ -86,7 +86,7 @@ pub struct PVec[T] { len: i32, shift: i32, root: VNode[T], tail: T[] }
 pub function new[T](): PVec[T] {
   let e: VNode[T] = Empty;
   let t: T[] = [];
-  return PVec { len: 0, shift: 0, root: e, tail: t };
+  PVec { len: 0, shift: 0, root: e, tail: t }
 }
 
 pub function from_array[T](xs: T[]): PVec[T] {
@@ -96,7 +96,7 @@ pub function from_array[T](xs: T[]): PVec[T] {
     v = v.append(xs[i]);
     i += 1;
   }
-  return v;
+  v
 }
 ```
 
@@ -108,7 +108,7 @@ function __pv_tail_off(len: i32): i32 {
   if len < 32 {
     return 0;
   }
-  return len - 1 >> 5 << 5;
+  len - 1 >> 5 << 5
 }
 
 function __pv_path[T](shift: i32, leaf: VNode[T]): VNode[T] {
@@ -116,7 +116,7 @@ function __pv_path[T](shift: i32, leaf: VNode[T]): VNode[T] {
     return leaf;
   }
   let inner = __pv_path(shift - 5, leaf);
-  return Branch([inner]);
+  Branch([inner])
 }
 
 function __pv_push_tail[T](node: VNode[T], shift: i32, len: i32, leaf: VNode[T]): VNode[T] {
@@ -165,7 +165,7 @@ function __pv_leaf_for[T](root: VNode[T], shift: i32, i: i32): T[] {
     }
   }
   let none: T[] = [];
-  return none;
+  none
 }
 
 function __pv_with_in[T](node: VNode[T], shift: i32, i: i32, x: T): VNode[T] {
@@ -232,7 +232,7 @@ function __pv_drop_last[T](xs: VNode[T][]): VNode[T][] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -306,7 +306,7 @@ function __pv_valid_branch[T](kids: VNode[T][], shift: i32, count: i32): bool {
     left -= take;
     i += 1;
   }
-  return left == 0;
+  left == 0
 }
 
 function __pv_valid[T](node: VNode[T], shift: i32, count: i32): bool {
@@ -329,11 +329,11 @@ function __pv_valid[T](node: VNode[T], shift: i32, count: i32): bool {
 ```fern
 <<7 pub function (v: PVec[T]) len(): i32>>=
 pub function (v: PVec[T]) len(): i32 {
-  return v.len;
+  v.len
 }
 
 pub function (v: PVec[T]) is_empty(): bool {
-  return v.len == 0;
+  v.len == 0
 }
 
 pub function (v: PVec[T]) get(i: i32): Option[T] {
@@ -344,7 +344,7 @@ pub function (v: PVec[T]) get(i: i32): Option[T] {
     return Some(v.tail[i - __pv_tail_off(v.len)]);
   }
   let leaf = __pv_leaf_for(v.root, v.shift, i);
-  return Some(leaf[i & 31]);
+  Some(leaf[i & 31])
 }
 
 pub function (v: PVec[T]) get_or(i: i32, fallback: T): T {
@@ -355,18 +355,18 @@ pub function (v: PVec[T]) get_or(i: i32, fallback: T): T {
     return v.tail[i - __pv_tail_off(v.len)];
   }
   let leaf = __pv_leaf_for(v.root, v.shift, i);
-  return leaf[i & 31];
+  leaf[i & 31]
 }
 
 pub function (v: PVec[T]) first(): Option[T] {
-  return v.get(0);
+  v.get(0)
 }
 
 pub function (v: PVec[T]) last(): Option[T] {
   if v.len == 0 {
     return None;
   }
-  return Some(v.tail[v.tail.len() - 1]);
+  Some(v.tail[v.tail.len() - 1])
 }
 
 pub function (v: PVec[T]) append(x: T): PVec[T] {
@@ -410,7 +410,7 @@ pub function (v: PVec[T]) with(i: i32, x: T): PVec[T] {
   let root = v.root;
   v = PVec { ...v, root: e };
   root = __pv_with_in(root, v.shift, i, x);
-  return PVec { ...v, root: root };
+  PVec { ...v, root: root }
 }
 ```
 
@@ -491,7 +491,7 @@ function __pv_without_last[T](v: PVec[T]): PVec[T] {
 ```fern
 <<11 pub function (v: PVec[T]) iter(): iter.ArrayIter[T]>>=
 pub function (v: PVec[T]) iter(): iter.ArrayIter[T] {
-  return iter.of(v.to_array());
+  iter.of(v.to_array())
 }
 
 pub function (v: PVec[T]) to_array(): T[] {
@@ -523,7 +523,7 @@ pub function (v: PVec[T]) to_array(): T[] {
     acc = acc.append(v.tail[i]);
     i += 1;
   }
-  return acc;
+  acc
 }
 
 pub function (v: PVec[T]) fold[A](init: A, f: (A, T) => A): A {
@@ -533,7 +533,7 @@ pub function (v: PVec[T]) fold[A](init: A, f: (A, T) => A): A {
     a = f(a, v.tail[i]);
     i += 1;
   }
-  return a;
+  a
 }
 
 pub function (v: PVec[T]) for_each(f: (T) => ()): () {
@@ -553,7 +553,7 @@ pub function (v: PVec[T]) map[U](f: (T) => U): PVec[U] {
     out = out.append(f(xs[i]));
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (v: PVec[T]) filter(pred: (T) => bool): PVec[T] {
@@ -566,7 +566,7 @@ pub function (v: PVec[T]) filter(pred: (T) => bool): PVec[T] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (v: PVec[T]) concat(other: PVec[T]): PVec[T] {
@@ -577,7 +577,7 @@ pub function (v: PVec[T]) concat(other: PVec[T]): PVec[T] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (v: PVec[T]) slice(lo: i32, hi: i32): PVec[T] {
@@ -594,7 +594,7 @@ pub function (v: PVec[T]) slice(lo: i32, hi: i32): PVec[T] {
     out = out.append(v.get_or(i, v.tail[0]));
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -629,12 +629,12 @@ pub function (v: PVec[T]) is_valid(): bool {
   if v.len > 0 && v.tail.len() == 0 {
     return false;
   }
-  return __pv_valid_root(v.root, v.shift, off);
+  __pv_valid_root(v.root, v.shift, off)
 }
 
 impl[T: cmp.Eq] cmp.Eq for PVec[T] {
   function (self: PVec[T]) eq(other: PVec[T]): bool {
-    return self.len == other.len && self.to_array() == other.to_array();
+    self.len == other.len && self.to_array() == other.to_array()
   }
 }
 
@@ -651,13 +651,13 @@ impl[T: cmp.Ord] cmp.Ord for PVec[T] {
       }
       i += 1;
     }
-    return xs.len().cmp(ys.len());
+    xs.len().cmp(ys.len())
   }
 }
 
 impl[T: cmp.Hash] cmp.Hash for PVec[T] {
   function (self: PVec[T]) hash(): i32 {
-    return self.fold(17, (h: i32, x: T) => h * 31 + x.hash());
+    self.fold(17, (h: i32, x: T) => h * 31 + x.hash())
   }
 }
 
@@ -673,7 +673,7 @@ impl[T: cmp.Display] cmp.Display for PVec[T] {
       out += xs[i].to_string();
       i += 1;
     }
-    return out + "]";
+    out + "]"
   }
 }
 ```

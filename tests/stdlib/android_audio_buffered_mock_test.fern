@@ -34,17 +34,17 @@ function pulled(n: i32): string {
   for i in 0..n {
     out = out.append(sample(i).to_string());
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // The calls of the callback and the largest frames of one call.
 function calls(m: audio.Buffered): string {
   let c = m.callbacks();
-  return c.calls.to_string() + " " + c.largest_frames.to_string();
+  c.calls.to_string() + " " + c.largest_frames.to_string()
 }
 
 function joined(xs: i32[]): string {
-  return xs.map((x: i32): string => x.to_string()).join(",");
+  xs.map((x: i32): string => x.to_string()).join(",")
 }
 
 function counted(n: i32, first: i32): i32[] {
@@ -52,7 +52,7 @@ function counted(n: i32, first: i32): i32[] {
   for i in 0..n {
     out = out.append(first + i);
   }
-  return out;
+  out
 }
 
 function compare_floats(m: audio.Buffered, values: [f32]): bool {
@@ -70,7 +70,7 @@ function compare_floats(m: audio.Buffered, values: [f32]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function floats(): i32 {
@@ -166,7 +166,7 @@ function floats(): i32 {
     return 36;
   }
   m.close();
-  return 0;
+  0
 }
 
 // The device goes away: the new stream plays what the ring holds.
@@ -202,7 +202,7 @@ function reopened(): i32 {
   if none.disconnected() || none.reopen().ptr != 0 as usize || opened() != before + 1 {
     return 57;
   }
-  return 0;
+  0
 }
 
 pub function main(): i32 {
@@ -296,5 +296,5 @@ pub function main(): i32 {
   if again != 0 {
     return again;
   }
-  return floats();
+  floats()
 }

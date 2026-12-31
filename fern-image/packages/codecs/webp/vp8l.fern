@@ -7,9 +7,9 @@ import "core/cmp";
 pub enum DecodeError { Header, Truncated, Unsupported, InvalidCode, Trailing, Limit, Cancelled }
 
 function field(input: [u8], at: i64, width: i32): Result[bits.Read, DecodeError] {
-  return match bits.read(input, at, width, input.len() as i64 * 8i64) {
+  match bits.read(input, at, width, input.len() as i64 * 8i64) {
     Ok(r) => Ok(r), Err(_) => Err(Truncated),
-  };
+  }
 }
 
 // A canonical prefix code. `counts[n]` codes have length n, and `symbols`
@@ -21,7 +21,7 @@ function bit(input: [u8], at: i64): Result[i32, DecodeError] {
   if at >= input.len() as i64 * 8i64 {
     return Err(Truncated);
   }
-  return Ok(input[(at / 8i64) as i32] as i32 >> (at % 8i64) as i32 & 1);
+  Ok(input[(at / 8i64) as i32] as i32 >> (at % 8i64) as i32 & 1)
 }
 
 // Reject a code that is empty, over-subscribed or incomplete, as libwebp does.
@@ -65,7 +65,7 @@ function build(lengths: i32[], end: i32): Result[Code, DecodeError] {
   if open != 0 {
     return Err(InvalidCode);
   }
-  return Ok(Code { counts: counts, symbols: symbols });
+  Ok(Code { counts: counts, symbols: symbols })
 }
 
 function read(input: [u8], c: Code, at: i64): Result[(i32, i64), DecodeError] {
@@ -107,7 +107,7 @@ function read(input: [u8], c: Code, at: i64): Result[(i32, i64), DecodeError] {
     first = first + count << 1;
     code = code << 1;
   }
-  return Err(InvalidCode);
+  Err(InvalidCode)
 }
 
 function simple_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), DecodeError] {
@@ -132,7 +132,7 @@ function simple_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), D
     return Err(InvalidCode);
   }
   let symbols = if second >= alphabet || second == first { [first] } else if first < second { [first, second] } else { [second, first] };
-  return Ok((Code { counts: [], symbols: symbols }, next));
+  Ok((Code { counts: [], symbols: symbols }, next))
 }
 
 function normal_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), DecodeError] {
@@ -191,7 +191,7 @@ function normal_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), D
       symbol += repeat;
     }
   }
-  return Ok((build(lengths, end)?, next));
+  Ok((build(lengths, end)?, next))
 }
 
 function code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), DecodeError] {
@@ -199,7 +199,7 @@ function code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), DecodeEr
   if simple.value == 1u64 {
     return simple_code(input, simple.next, alphabet);
   }
-  return normal_code(input, simple.next, alphabet);
+  normal_code(input, simple.next, alphabet)
 }
 
 struct Group { green: Code, red: Code, blue: Code, alpha: Code }
@@ -214,7 +214,7 @@ function group(input: [u8], next: i64, flags_width: i32): Result[(Group, i64), D
   let (blue, b) = code(input, r, 256)?;
   let (alpha, a) = code(input, b, 256)?;
   let (_, start) = code(input, a, 40)?;
-  return Ok((Group { green: green, red: red, blue: blue, alpha: alpha }, start));
+  Ok((Group { green: green, red: red, blue: blue, alpha: alpha }, start))
 }
 
 // A green symbol of 256 or more starts an LZ77 copy, which is not supported.
@@ -226,11 +226,11 @@ function literal(input: [u8], codes: Group, at: i64): Result[(pixels.Pixel, i64)
   let (r, after_r) = read(input, codes.red, after_g)?;
   let (b, after_b) = read(input, codes.blue, after_r)?;
   let (a, next) = read(input, codes.alpha, after_b)?;
-  return Ok((pixels.Pixel { r: r as u8, g: g as u8, b: b as u8, a: a as u8 }, next));
+  Ok((pixels.Pixel { r: r as u8, g: g as u8, b: b as u8, a: a as u8 }, next))
 }
 
 function add_channel(a: u8, b: u8): u8 {
-  return (a as i32 + b as i32 & 255) as u8;
+  (a as i32 + b as i32 & 255) as u8
 }
 
 function read_palette(input: [u8], next: i64, restore_green: bool): Result[(pixels.Pixel[], i64), DecodeError] {
@@ -250,14 +250,14 @@ function read_palette(input: [u8], next: i64, restore_green: bool): Result[(pixe
     let entry = if restore_green { pixels.Pixel { ...color, r: add_channel(color.r, color.g), b: add_channel(color.b, color.g) } } else { color };
     entries = entries.append(entry);
   }
-  return Ok((entries, at));
+  Ok((entries, at))
 }
 
 function copy_first_row(own data: u8[], row: i32, stride: i32): u8[] {
   for i in 0..stride {
     data = data.with(row + i, data[i]);
   }
-  return data;
+  data
 }
 
 pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => bool): Result[pixels.Image, DecodeError] {
@@ -379,5 +379,5 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
   if (at + 7i64) / 8i64 < input.len() as i64 {
     return Err(Trailing);
   }
-  return Ok(pixels.Image { layout: layout, data: data });
+  Ok(pixels.Image { layout: layout, data: data })
 }

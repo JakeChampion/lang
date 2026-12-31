@@ -14,5 +14,5 @@ function __fern_fd_flags(fd: i32): Result[i64, IoError] {
   if (r & 1024) != 0 {
     bits = bits | 4;
   }
-  return Ok(bits as i64);
+  Ok(bits as i64)
 }

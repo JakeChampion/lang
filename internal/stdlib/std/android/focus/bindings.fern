@@ -5,15 +5,15 @@ import "std/jni";
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -28,7 +28,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_system_service: id_get_system_service });
+  Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_system_service: id_get_system_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -42,7 +42,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClassLoader { ref: got });
+  Ok(ClassLoader { ref: got })
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -54,22 +54,22 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
 pub function (x: ClassLoader) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -82,7 +82,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
   let class = held.borrow();
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassLoaderClass { class: held, id_load_class: id_load_class });
+  Ok(ClassLoaderClass { class: held, id_load_class: id_load_class })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -99,22 +99,22 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Class { ref: got });
+  Ok(Class { ref: got })
 }
 
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
 pub function (x: Class) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Class) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -127,7 +127,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = held.borrow();
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassClass { class: held, id_new_instance: id_new_instance });
+  Ok(ClassClass { class: held, id_new_instance: id_new_instance })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -141,22 +141,22 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.media.AudioManager.
 pub struct AudioManager { ref: usize }
 
 pub function (x: AudioManager) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AudioManager) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AudioManager) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.AudioManager and the IDs of its members.
@@ -171,7 +171,7 @@ pub function audio_manager_class(e: jni.Env): Result[AudioManagerClass, jni.Java
   jni.check_lookup(e, held)?;
   let id_request_audio_focus = jni.get_method_id(e, class, "requestAudioFocus", "(Landroid/media/AudioFocusRequest;)I");
   jni.check_lookup(e, held)?;
-  return Ok(AudioManagerClass { class: held, id_abandon_audio_focus_request: id_abandon_audio_focus_request, id_request_audio_focus: id_request_audio_focus });
+  Ok(AudioManagerClass { class: held, id_abandon_audio_focus_request: id_abandon_audio_focus_request, id_request_audio_focus: id_request_audio_focus })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -186,7 +186,7 @@ pub function (c: AudioManagerClass) abandon_audio_focus_request(e: jni.Env, self
   let got = jni.invoke(e, 5, self.ref, c.id_abandon_audio_focus_request, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.media.AudioManager.requestAudioFocus(Landroid/media/AudioFocusRequest;)I
@@ -196,22 +196,22 @@ pub function (c: AudioManagerClass) request_audio_focus(e: jni.Env, self: AudioM
   let got = jni.invoke(e, 5, self.ref, c.id_request_audio_focus, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // A android.media.AudioManager.OnAudioFocusChangeListener.
 pub struct AudioManager_OnAudioFocusChangeListener { ref: usize }
 
 pub function (x: AudioManager_OnAudioFocusChangeListener) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AudioManager_OnAudioFocusChangeListener) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AudioManager_OnAudioFocusChangeListener) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.AudioManager.OnAudioFocusChangeListener and the IDs of its members.
@@ -221,7 +221,7 @@ pub struct AudioManager_OnAudioFocusChangeListenerClass { class: jni.GlobalClass
 // fern-lint: allow cyclomatic-complexity
 pub function audio_manager_on_audio_focus_change_listener_class(e: jni.Env): Result[AudioManager_OnAudioFocusChangeListenerClass, jni.JavaError] {
   let held = jni.global_class(e, "android/media/AudioManager$OnAudioFocusChangeListener")?;
-  return Ok(AudioManager_OnAudioFocusChangeListenerClass { class: held });
+  Ok(AudioManager_OnAudioFocusChangeListenerClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -233,15 +233,15 @@ pub function (c: AudioManager_OnAudioFocusChangeListenerClass) release(e: jni.En
 pub struct AudioFocusRequest { ref: usize }
 
 pub function (x: AudioFocusRequest) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AudioFocusRequest) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AudioFocusRequest) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.AudioFocusRequest and the IDs of its members.
@@ -251,7 +251,7 @@ pub struct AudioFocusRequestClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function audio_focus_request_class(e: jni.Env): Result[AudioFocusRequestClass, jni.JavaError] {
   let held = jni.global_class(e, "android/media/AudioFocusRequest")?;
-  return Ok(AudioFocusRequestClass { class: held });
+  Ok(AudioFocusRequestClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -263,15 +263,15 @@ pub function (c: AudioFocusRequestClass) release(e: jni.Env): () {
 pub struct AudioFocusRequest_Builder { ref: usize }
 
 pub function (x: AudioFocusRequest_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AudioFocusRequest_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AudioFocusRequest_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.AudioFocusRequest.Builder and the IDs of its members.
@@ -290,7 +290,7 @@ pub function audio_focus_request_builder_class(e: jni.Env): Result[AudioFocusReq
   jni.check_lookup(e, held)?;
   let id_set_on_audio_focus_change_listener = jni.get_method_id(e, class, "setOnAudioFocusChangeListener", "(Landroid/media/AudioManager$OnAudioFocusChangeListener;)Landroid/media/AudioFocusRequest$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(AudioFocusRequest_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_audio_attributes: id_set_audio_attributes, id_set_on_audio_focus_change_listener: id_set_on_audio_focus_change_listener });
+  Ok(AudioFocusRequest_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_audio_attributes: id_set_audio_attributes, id_set_on_audio_focus_change_listener: id_set_on_audio_focus_change_listener })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -305,7 +305,7 @@ pub function (c: AudioFocusRequest_BuilderClass) new(e: jni.Env, a0: i32): Resul
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioFocusRequest_Builder { ref: got });
+  Ok(AudioFocusRequest_Builder { ref: got })
 }
 
 // android.media.AudioFocusRequest.Builder.build()Landroid/media/AudioFocusRequest;
@@ -314,7 +314,7 @@ pub function (c: AudioFocusRequest_BuilderClass) build(e: jni.Env, self: AudioFo
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioFocusRequest { ref: got });
+  Ok(AudioFocusRequest { ref: got })
 }
 
 // android.media.AudioFocusRequest.Builder.setAudioAttributes(Landroid/media/AudioAttributes;)Landroid/media/AudioFocusRequest$Builder;
@@ -324,7 +324,7 @@ pub function (c: AudioFocusRequest_BuilderClass) set_audio_attributes(e: jni.Env
   let got = jni.invoke(e, 0, self.ref, c.id_set_audio_attributes, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioFocusRequest_Builder { ref: got });
+  Ok(AudioFocusRequest_Builder { ref: got })
 }
 
 // android.media.AudioFocusRequest.Builder.setOnAudioFocusChangeListener(Landroid/media/AudioManager$OnAudioFocusChangeListener;)Landroid/media/AudioFocusRequest$Builder;
@@ -334,22 +334,22 @@ pub function (c: AudioFocusRequest_BuilderClass) set_on_audio_focus_change_liste
   let got = jni.invoke(e, 0, self.ref, c.id_set_on_audio_focus_change_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioFocusRequest_Builder { ref: got });
+  Ok(AudioFocusRequest_Builder { ref: got })
 }
 
 // A android.media.AudioAttributes.
 pub struct AudioAttributes { ref: usize }
 
 pub function (x: AudioAttributes) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AudioAttributes) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AudioAttributes) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.AudioAttributes and the IDs of its members.
@@ -359,7 +359,7 @@ pub struct AudioAttributesClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function audio_attributes_class(e: jni.Env): Result[AudioAttributesClass, jni.JavaError] {
   let held = jni.global_class(e, "android/media/AudioAttributes")?;
-  return Ok(AudioAttributesClass { class: held });
+  Ok(AudioAttributesClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -371,15 +371,15 @@ pub function (c: AudioAttributesClass) release(e: jni.Env): () {
 pub struct AudioAttributes_Builder { ref: usize }
 
 pub function (x: AudioAttributes_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AudioAttributes_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AudioAttributes_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.AudioAttributes.Builder and the IDs of its members.
@@ -398,7 +398,7 @@ pub function audio_attributes_builder_class(e: jni.Env): Result[AudioAttributes_
   jni.check_lookup(e, held)?;
   let id_set_usage = jni.get_method_id(e, class, "setUsage", "(I)Landroid/media/AudioAttributes$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(AudioAttributes_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_content_type: id_set_content_type, id_set_usage: id_set_usage });
+  Ok(AudioAttributes_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_content_type: id_set_content_type, id_set_usage: id_set_usage })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -412,7 +412,7 @@ pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttr
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioAttributes_Builder { ref: got });
+  Ok(AudioAttributes_Builder { ref: got })
 }
 
 // android.media.AudioAttributes.Builder.build()Landroid/media/AudioAttributes;
@@ -421,7 +421,7 @@ pub function (c: AudioAttributes_BuilderClass) build(e: jni.Env, self: AudioAttr
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioAttributes { ref: got });
+  Ok(AudioAttributes { ref: got })
 }
 
 // android.media.AudioAttributes.Builder.setContentType(I)Landroid/media/AudioAttributes$Builder;
@@ -431,7 +431,7 @@ pub function (c: AudioAttributes_BuilderClass) set_content_type(e: jni.Env, self
   let got = jni.invoke(e, 0, self.ref, c.id_set_content_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioAttributes_Builder { ref: got });
+  Ok(AudioAttributes_Builder { ref: got })
 }
 
 // android.media.AudioAttributes.Builder.setUsage(I)Landroid/media/AudioAttributes$Builder;
@@ -441,7 +441,7 @@ pub function (c: AudioAttributes_BuilderClass) set_usage(e: jni.Env, self: Audio
   let got = jni.invoke(e, 0, self.ref, c.id_set_usage, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioAttributes_Builder { ref: got });
+  Ok(AudioAttributes_Builder { ref: got })
 }
 
 // The struct of IDs of each class of this module.
@@ -454,7 +454,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -480,7 +480,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let audio_attributes = deleted_on_error(e, audio_attributes_class(e), made)?;
   made = made.append(audio_attributes.class);
   let audio_attributes_builder = deleted_on_error(e, audio_attributes_builder_class(e), made)?;
-  return Ok(Classes { context: context, class_loader: class_loader, class: class, audio_manager: audio_manager, audio_manager_on_audio_focus_change_listener: audio_manager_on_audio_focus_change_listener, audio_focus_request: audio_focus_request, audio_focus_request_builder: audio_focus_request_builder, audio_attributes: audio_attributes, audio_attributes_builder: audio_attributes_builder });
+  Ok(Classes { context: context, class_loader: class_loader, class: class, audio_manager: audio_manager, audio_manager_on_audio_focus_change_listener: audio_manager_on_audio_focus_change_listener, audio_focus_request: audio_focus_request, audio_focus_request_builder: audio_focus_request_builder, audio_attributes: audio_attributes, audio_attributes_builder: audio_attributes_builder })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

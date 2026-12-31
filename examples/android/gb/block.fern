@@ -130,10 +130,10 @@ pub function drain(g: Block, at: i32, waiting: i32): i32[] {
     }
   }
   set(g, waiting, 0);
-  return out;
+  out
 }
 
 // The word `k` of the bytes `bytes` of a state.
 pub function word_of(bytes: [u8], k: i32): i32 {
-  return bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24;
+  bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24
 }

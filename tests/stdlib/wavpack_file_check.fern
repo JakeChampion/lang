@@ -8,19 +8,19 @@ import "wavpack_input_check";
 import "aac_kernel_check" as ref;
 
 pub function seeker(position: Cell[i32], calls: Cell[i32], bytes: i32): (i64) => Result[i64, IoError] {
-  return (offset: i64): Result[i64, IoError] => {
+  (offset: i64): Result[i64, IoError] => {
     calls.set(calls.get() + 1);
     if offset < 0i64 || offset > bytes as i64 {
       return Err(IoError.Interrupted);
     }
     position.set(offset as i32);
-    return Ok(offset);
-  };
+    Ok(offset)
+  }
 }
 
 pub function limits(): file.Limits {
   let value = file.default_limits();
-  return file.Limits { ...value, input: value.input, max_entries: 1024 };
+  file.Limits { ...value, input: value.input, max_entries: 1024 }
 }
 
 pub function inspect(bytes: u8[], configured: file.Limits): Result[file.Index, string] {
@@ -123,10 +123,10 @@ pub function run(vector: wavpack_check.Vector, positions: i64[]): Result[(), str
   if let Ok(_) = file.reader(index).seek(vector.frames as i64 + 1i64) {
     return Err("seek past EOF");
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function reference(vector: wavpack_check.Vector): test.TestOutcome {
   let positions = [0i64, (vector.frames / 2) as i64, vector.frames as i64 - 1i64, vector.frames as i64];
-  return match run(vector, positions) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
+  match run(vector, positions) { Ok(_) => test.pass(), Err(message) => test.fail(message) }
 }

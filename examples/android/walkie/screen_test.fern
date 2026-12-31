@@ -2,11 +2,11 @@ import "std/test";
 import "./screen";
 
 function overlap(a: screen.Rect, b: screen.Rect): bool {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
 function inside(r: screen.Rect, w: i32, h: i32): bool {
-  return r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h && r.w > 0 && r.h > 0;
+  r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h && r.w > 0 && r.h > 0
 }
 
 // On a phone screen and on a small one, the buttons fit and do not overlap.
@@ -24,7 +24,7 @@ function test_buttons_fit_and_do_not_overlap(): test.TestOutcome {
       return test.fail("buttons overlap at " + w.to_string() + "x" + h.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The rows of the peer list fit, do not overlap each other, and stay above
@@ -44,7 +44,7 @@ function test_peer_rows_fit_above_the_talk_button(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The keys of the keypad fit, do not overlap, leave the room buttons free,
@@ -64,7 +64,7 @@ function keys_fit(w: i32, h: i32): string {
       return "the middle of key " + k.to_string() + " is not that key";
     }
   }
-  return "";
+  ""
 }
 
 // The room buttons sit below the talk button, and the keypad fits.
@@ -83,7 +83,7 @@ function test_room_buttons_and_keypad_fit(): test.TestOutcome {
       return test.fail(keys + " at " + w.to_string() + "x" + h.to_string());
     }
   }
-  return test.assert_eq(screen.key_at(1080, 2400, 1.0f32, 1.0f32).to_string(), "-1");
+  test.assert_eq(screen.key_at(1080, 2400, 1.0f32, 1.0f32).to_string(), "-1")
 }
 
 // The keys type the letters of a code, up to its length, and DEL takes one off.
@@ -95,7 +95,7 @@ function test_keypad_types_a_code(): test.TestOutcome {
   let full = code;
   code = screen.typed(screen.typed(code, screen.DELETE_KEY), 8);
   let empty = screen.typed("", screen.DELETE_KEY);
-  return test.assert_eq(full + " " + code + " [" + empty + "] " + screen.key_label(screen.DELETE_KEY), "A9BCDEFG A9BCDEFJ [] DEL");
+  test.assert_eq(full + " " + code + " [" + empty + "] " + screen.key_label(screen.DELETE_KEY), "A9BCDEFG A9BCDEFJ [] DEL")
 }
 
 // A touch counts on the round talk button, and not in the corners of its
@@ -105,13 +105,13 @@ function test_talk_button_is_round(): test.TestOutcome {
   let mid_x = (r.x + r.w / 2) as f32;
   let mid_y = (r.y + r.h / 2) as f32;
   let s = screen.in_circle(r, mid_x, mid_y).to_string() + " " + screen.in_circle(r, (r.x + 2) as f32, (r.y + 2) as f32).to_string() + " " + (r.w == r.h).to_string();
-  return test.assert_eq(s, "true false true");
+  test.assert_eq(s, "true false true")
 }
 
 function test_contains_is_half_open(): test.TestOutcome {
   let r = screen.Rect { x: 10, y: 20, w: 5, h: 5 };
   let s = screen.contains(r, 10.0f32, 20.0f32).to_string() + " " + screen.contains(r, 15.0f32, 22.0f32).to_string() + " " + screen.contains(r, 14.5f32, 24.9f32).to_string();
-  return test.assert_eq(s, "true false true");
+  test.assert_eq(s, "true false true")
 }
 
 // At the scale, LINE_CHARS characters of 15 pixels fit in 90% of the width.
@@ -122,7 +122,7 @@ function test_text_scale(): test.TestOutcome {
     let n = screen.line_chars(w, 15, sc);
     s = s + sc.to_string() + ":" + n.to_string() + ":" + (n * 15 * sc <= w * 9 / 10).to_string() + " ";
   }
-  return test.assert_eq(s, "2:26:true 3:21:true 4:21:true 1:12:true ");
+  test.assert_eq(s, "2:26:true 3:21:true 4:21:true 1:12:true ")
 }
 
 function joined(lines: string[]): string {
@@ -130,7 +130,7 @@ function joined(lines: string[]): string {
   for l in lines {
     s = s + "[" + l + "]";
   }
-  return s;
+  s
 }
 
 // Lines break at spaces, and a word longer than a line is cut.
@@ -138,7 +138,7 @@ function test_wrap(): test.TestOutcome {
   let a = joined(screen.wrap("looking for a phone on this Wi-Fi", 20));
   let b = joined(screen.wrap("abcdefghijkl xy", 5));
   let c = joined(screen.wrap("", 5));
-  return test.assert_eq(a + " " + b + " " + c, "[looking for a phone][on this Wi-Fi] [abcde][fghij][kl xy] ");
+  test.assert_eq(a + " " + b + " " + c, "[looking for a phone][on this Wi-Fi] [abcde][fghij][kl xy] ")
 }
 
 // The settings button sits above the status and the peer list, and the
@@ -168,7 +168,7 @@ function test_settings_fit(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(screen.mode_at(1080, 2400, 5.0f32, 5.0f32), -1);
+  test.assert_eq(screen.mode_at(1080, 2400, 5.0f32, 5.0f32), -1)
 }
 
 // The field, the keys of the server and the card of the server fit, and a
@@ -199,7 +199,7 @@ function test_host_keyboard_fits(): test.TestOutcome {
   }
   let typed: string = screen.host_typed(screen.host_typed(screen.host_typed("", 0), 36), 27);
   let line: string = typed + " " + screen.host_typed(typed, screen.HOST_DELETE_KEY) + " [" + screen.host_typed(typed, screen.CLEAR_KEY) + "] " + screen.host_key_label(screen.CLEAR_KEY);
-  return test.assert_eq(line, "a.1 a. [] CLR");
+  test.assert_eq(line, "a.1 a. [] CLR")
 }
 
 // The key codes of the phone keyboard give the keys of the host keyboard.
@@ -209,7 +209,7 @@ function test_host_key_of_code(): test.TestOutcome {
   for code in [46, 43, 56, 11, 69, 54, 67, 62] {
     typed = screen.host_typed(typed, screen.host_key_of_code(code));
   }
-  return test.assert_eq(typed + " " + screen.host_key_of_code(29).to_string() + " " + screen.host_key_of_code(62).to_string(), "ro.4- 0 -1");
+  test.assert_eq(typed + " " + screen.host_key_of_code(29).to_string() + " " + screen.host_key_of_code(62).to_string(), "ro.4- 0 -1")
 }
 
 function test_host_text(): test.TestOutcome {
@@ -217,7 +217,7 @@ function test_host_text(): test.TestOutcome {
   for i in 0..300 {
     long += "a";
   }
-  return test.assert_eq(screen.host_text("Room 4.Example-é_net") + " " + screen.host_text(long).len().to_string(), "room4.example-net " + screen.HOST_MAX.to_string());
+  test.assert_eq(screen.host_text("Room 4.Example-é_net") + " " + screen.host_text(long).len().to_string(), "room4.example-net " + screen.HOST_MAX.to_string())
 }
 
 function test_peer_pages(): test.TestOutcome {
@@ -240,7 +240,7 @@ function test_peer_pages(): test.TestOutcome {
       return test.fail("unreachable peer");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -258,5 +258,5 @@ function main(): i32 {
   r = r.it("the keyboard of the server fits", test_host_keyboard_fits);
   r = r.it("phone key codes give host keys", test_host_key_of_code);
   r = r.it("the text of the phone keyboard gives a host name", test_host_text);
-  return r.finish();
+  r.finish()
 }

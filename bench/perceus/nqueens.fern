@@ -10,7 +10,7 @@ pub enum Solutions {
 }
 
 pub function safe(queen: i32, diagonal: i32, xs: Positions): bool {
-  return match xs { NoPositions => true, Position(q, qs) => queen != q && queen != q + diagonal && queen != q - diagonal && safe(queen, diagonal + 1, qs) };
+  match xs { NoPositions => true, Position(q, qs) => queen != q && queen != q + diagonal && queen != q - diagonal && safe(queen, diagonal + 1, qs) }
 }
 
 function append_safe(queen: i32, xs: Positions, xss: Solutions): Solutions {
@@ -20,18 +20,18 @@ function append_safe(queen: i32, xs: Positions, xss: Solutions): Solutions {
   if safe(queen, 1, xs) {
     return append_safe(queen - 1, xs, Solution(Position(queen, xs), xss));
   }
-  return append_safe(queen - 1, xs, xss);
+  append_safe(queen - 1, xs, xss)
 }
 
 function extend(queen: i32, acc: Solutions, xss: Solutions): Solutions {
-  return match xss { NoSolutions => acc, Solution(xs, rest) => extend(queen, append_safe(queen, xs, acc), rest) };
+  match xss { NoSolutions => acc, Solution(xs, rest) => extend(queen, append_safe(queen, xs, acc), rest) }
 }
 
 pub function find_solutions(n: i32, queen: i32): Solutions {
   if queen == 0 {
     return Solution(NoPositions, NoSolutions);
   }
-  return extend(n, NoSolutions, find_solutions(n, queen - 1));
+  extend(n, NoSolutions, find_solutions(n, queen - 1))
 }
 
 pub function length(xs: Solutions): i32 {
@@ -50,5 +50,5 @@ pub function length(xs: Solutions): i32 {
 }
 
 pub function queens(n: i32): i32 {
-  return length(find_solutions(n, n));
+  length(find_solutions(n, n))
 }

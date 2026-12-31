@@ -6,15 +6,15 @@ import "std/option";
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -29,7 +29,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_external_files_dir: id_get_external_files_dir, id_get_system_service: id_get_system_service });
+  Ok(ContextClass { class: held, id_get_external_files_dir: id_get_external_files_dir, id_get_system_service: id_get_system_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -49,7 +49,7 @@ pub function (c: ContextClass) get_external_files_dir(e: jni.Env, self: Context,
   let got = jni.invoke(e, 0, self.ref, c.id_get_external_files_dir, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(File { ref: got });
+  Ok(File { ref: got })
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -61,22 +61,22 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.app.DownloadManager.
 pub struct DownloadManager { ref: usize }
 
 pub function (x: DownloadManager) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: DownloadManager) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: DownloadManager) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.DownloadManager and the IDs of its members.
@@ -93,7 +93,7 @@ pub function download_manager_class(e: jni.Env): Result[DownloadManagerClass, jn
   jni.check_lookup(e, held)?;
   let id_remove = jni.get_method_id(e, class, "remove", "([J)I");
   jni.check_lookup(e, held)?;
-  return Ok(DownloadManagerClass { class: held, id_enqueue: id_enqueue, id_query: id_query, id_remove: id_remove });
+  Ok(DownloadManagerClass { class: held, id_enqueue: id_enqueue, id_query: id_query, id_remove: id_remove })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -108,7 +108,7 @@ pub function (c: DownloadManagerClass) enqueue(e: jni.Env, self: DownloadManager
   let got = jni.invoke(e, 6, self.ref, c.id_enqueue, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 // android.app.DownloadManager.query(Landroid/app/DownloadManager$Query;)Landroid/database/Cursor;
@@ -118,7 +118,7 @@ pub function (c: DownloadManagerClass) query(e: jni.Env, self: DownloadManager, 
   let got = jni.invoke(e, 0, self.ref, c.id_query, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Cursor { ref: got });
+  Ok(Cursor { ref: got })
 }
 
 // android.app.DownloadManager.remove([J)I
@@ -128,22 +128,22 @@ pub function (c: DownloadManagerClass) remove(e: jni.Env, self: DownloadManager,
   let got = jni.invoke(e, 5, self.ref, c.id_remove, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // A android.app.DownloadManager.Request.
 pub struct DownloadManager_Request { ref: usize }
 
 pub function (x: DownloadManager_Request) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: DownloadManager_Request) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: DownloadManager_Request) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.DownloadManager.Request and the IDs of its members.
@@ -166,7 +166,7 @@ pub function download_manager_request_class(e: jni.Env): Result[DownloadManager_
   jni.check_lookup(e, held)?;
   let id_set_title = jni.get_method_id(e, class, "setTitle", "(Ljava/lang/CharSequence;)Landroid/app/DownloadManager$Request;");
   jni.check_lookup(e, held)?;
-  return Ok(DownloadManager_RequestClass { class: held, id_new: id_new, id_add_request_header: id_add_request_header, id_set_allowed_network_types: id_set_allowed_network_types, id_set_destination_in_external_files_dir: id_set_destination_in_external_files_dir, id_set_notification_visibility: id_set_notification_visibility, id_set_title: id_set_title });
+  Ok(DownloadManager_RequestClass { class: held, id_new: id_new, id_add_request_header: id_add_request_header, id_set_allowed_network_types: id_set_allowed_network_types, id_set_destination_in_external_files_dir: id_set_destination_in_external_files_dir, id_set_notification_visibility: id_set_notification_visibility, id_set_title: id_set_title })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -181,7 +181,7 @@ pub function (c: DownloadManager_RequestClass) new(e: jni.Env, a0: Uri): Result[
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(DownloadManager_Request { ref: got });
+  Ok(DownloadManager_Request { ref: got })
 }
 
 // android.app.DownloadManager.Request.addRequestHeader(Ljava/lang/String;Ljava/lang/String;)Landroid/app/DownloadManager$Request;
@@ -196,7 +196,7 @@ pub function (c: DownloadManager_RequestClass) add_request_header(e: jni.Env, se
   let got = jni.invoke(e, 0, self.ref, c.id_add_request_header, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(DownloadManager_Request { ref: got });
+  Ok(DownloadManager_Request { ref: got })
 }
 
 // android.app.DownloadManager.Request.setAllowedNetworkTypes(I)Landroid/app/DownloadManager$Request;
@@ -206,7 +206,7 @@ pub function (c: DownloadManager_RequestClass) set_allowed_network_types(e: jni.
   let got = jni.invoke(e, 0, self.ref, c.id_set_allowed_network_types, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(DownloadManager_Request { ref: got });
+  Ok(DownloadManager_Request { ref: got })
 }
 
 // android.app.DownloadManager.Request.setDestinationInExternalFilesDir(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Landroid/app/DownloadManager$Request;
@@ -225,7 +225,7 @@ pub function (c: DownloadManager_RequestClass) set_destination_in_external_files
   let got = jni.invoke(e, 0, self.ref, c.id_set_destination_in_external_files_dir, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(DownloadManager_Request { ref: got });
+  Ok(DownloadManager_Request { ref: got })
 }
 
 // android.app.DownloadManager.Request.setNotificationVisibility(I)Landroid/app/DownloadManager$Request;
@@ -235,7 +235,7 @@ pub function (c: DownloadManager_RequestClass) set_notification_visibility(e: jn
   let got = jni.invoke(e, 0, self.ref, c.id_set_notification_visibility, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(DownloadManager_Request { ref: got });
+  Ok(DownloadManager_Request { ref: got })
 }
 
 // android.app.DownloadManager.Request.setTitle(Ljava/lang/CharSequence;)Landroid/app/DownloadManager$Request;
@@ -245,22 +245,22 @@ pub function (c: DownloadManager_RequestClass) set_title(e: jni.Env, self: Downl
   let got = jni.invoke(e, 0, self.ref, c.id_set_title, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(DownloadManager_Request { ref: got });
+  Ok(DownloadManager_Request { ref: got })
 }
 
 // A android.app.DownloadManager.Query.
 pub struct DownloadManager_Query { ref: usize }
 
 pub function (x: DownloadManager_Query) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: DownloadManager_Query) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: DownloadManager_Query) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.DownloadManager.Query and the IDs of its members.
@@ -275,7 +275,7 @@ pub function download_manager_query_class(e: jni.Env): Result[DownloadManager_Qu
   jni.check_lookup(e, held)?;
   let id_set_filter_by_id = jni.get_method_id(e, class, "setFilterById", "([J)Landroid/app/DownloadManager$Query;");
   jni.check_lookup(e, held)?;
-  return Ok(DownloadManager_QueryClass { class: held, id_new: id_new, id_set_filter_by_id: id_set_filter_by_id });
+  Ok(DownloadManager_QueryClass { class: held, id_new: id_new, id_set_filter_by_id: id_set_filter_by_id })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -289,7 +289,7 @@ pub function (c: DownloadManager_QueryClass) new(e: jni.Env): Result[DownloadMan
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(DownloadManager_Query { ref: got });
+  Ok(DownloadManager_Query { ref: got })
 }
 
 // android.app.DownloadManager.Query.setFilterById([J)Landroid/app/DownloadManager$Query;
@@ -299,22 +299,22 @@ pub function (c: DownloadManager_QueryClass) set_filter_by_id(e: jni.Env, self: 
   let got = jni.invoke(e, 0, self.ref, c.id_set_filter_by_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(DownloadManager_Query { ref: got });
+  Ok(DownloadManager_Query { ref: got })
 }
 
 // A android.database.Cursor.
 pub struct Cursor { ref: usize }
 
 pub function (x: Cursor) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Cursor) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Cursor) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.database.Cursor and the IDs of its members.
@@ -335,7 +335,7 @@ pub function cursor_class(e: jni.Env): Result[CursorClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_move_to_first = jni.get_method_id(e, class, "moveToFirst", "()Z");
   jni.check_lookup(e, held)?;
-  return Ok(CursorClass { class: held, id_close: id_close, id_get_column_index: id_get_column_index, id_get_int: id_get_int, id_get_long: id_get_long, id_move_to_first: id_move_to_first });
+  Ok(CursorClass { class: held, id_close: id_close, id_get_column_index: id_get_column_index, id_get_int: id_get_int, id_get_long: id_get_long, id_move_to_first: id_move_to_first })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -349,7 +349,7 @@ pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[(), jni.Ja
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.database.Cursor.getColumnIndex(Ljava/lang/String;)I
@@ -361,7 +361,7 @@ pub function (c: CursorClass) get_column_index(e: jni.Env, self: Cursor, a0: str
   let got = jni.invoke(e, 5, self.ref, c.id_get_column_index, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.database.Cursor.getInt(I)I
@@ -371,7 +371,7 @@ pub function (c: CursorClass) get_int(e: jni.Env, self: Cursor, a0: i32): Result
   let got = jni.invoke(e, 5, self.ref, c.id_get_int, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.database.Cursor.getLong(I)J
@@ -381,7 +381,7 @@ pub function (c: CursorClass) get_long(e: jni.Env, self: Cursor, a0: i32): Resul
   let got = jni.invoke(e, 6, self.ref, c.id_get_long, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 // android.database.Cursor.moveToFirst()Z
@@ -390,22 +390,22 @@ pub function (c: CursorClass) move_to_first(e: jni.Env, self: Cursor): Result[bo
   let got = jni.invoke(e, 1, self.ref, c.id_move_to_first, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A android.net.Uri.
 pub struct Uri { ref: usize }
 
 pub function (x: Uri) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Uri) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Uri) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.net.Uri and the IDs of its members.
@@ -418,7 +418,7 @@ pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
   let class = held.borrow();
   let id_parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   jni.check_lookup(e, held)?;
-  return Ok(UriClass { class: held, id_parse: id_parse });
+  Ok(UriClass { class: held, id_parse: id_parse })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -435,22 +435,22 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Uri { ref: got });
+  Ok(Uri { ref: got })
 }
 
 // A java.io.File.
 pub struct File { ref: usize }
 
 pub function (x: File) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: File) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: File) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.io.File and the IDs of its members.
@@ -463,7 +463,7 @@ pub function file_class(e: jni.Env): Result[FileClass, jni.JavaError] {
   let class = held.borrow();
   let id_get_absolute_path = jni.get_method_id(e, class, "getAbsolutePath", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
-  return Ok(FileClass { class: held, id_get_absolute_path: id_get_absolute_path });
+  Ok(FileClass { class: held, id_get_absolute_path: id_get_absolute_path })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -479,7 +479,7 @@ pub function (c: FileClass) get_absolute_path(e: jni.Env, self: File): Result[st
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // The struct of IDs of each class of this module.
@@ -492,7 +492,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -514,7 +514,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let uri = deleted_on_error(e, uri_class(e), made)?;
   made = made.append(uri.class);
   let file = deleted_on_error(e, file_class(e), made)?;
-  return Ok(Classes { context: context, download_manager: download_manager, download_manager_request: download_manager_request, download_manager_query: download_manager_query, cursor: cursor, uri: uri, file: file });
+  Ok(Classes { context: context, download_manager: download_manager, download_manager_request: download_manager_request, download_manager_query: download_manager_query, cursor: cursor, uri: uri, file: file })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

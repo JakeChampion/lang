@@ -5,12 +5,12 @@ import "../packages/codecs/icc/envelope";
 import "../packages/codecs/icc/tag_data";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function signed(input: [u8], at: i32): i32 {
   let value = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
-  return (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32;
+  (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32
 }
 
 function read_curve(input: [u8], at: i32): Result[(tag_data.CurveData, i32), i32] {
@@ -33,7 +33,7 @@ function read_curve(input: [u8], at: i32): Result[(tag_data.CurveData, i32), i32
   }
   at += count * 4;
   let value = match kind { 0 => tag_data.Identity, 1 => tag_data.Gamma(parameter), 2 => tag_data.Samples(values), _ => tag_data.Parametric(tag_data.ParametricData { function_type: parameter, coefficients: values }) };
-  return Ok((value, at));
+  Ok((value, at))
 }
 
 function explicit(input: [u8], count: i32, base: matrix_model.ForwardData): Result[matrix_model.ForwardData, i32] {
@@ -51,7 +51,7 @@ function explicit(input: [u8], count: i32, base: matrix_model.ForwardData): Resu
   if end != input.len() {
     return Err(4);
   }
-  return Ok(matrix_model.ForwardData { ...base, matrix: matrix, red: red, green: green, blue: blue });
+  Ok(matrix_model.ForwardData { ...base, matrix: matrix, red: red, green: green, blue: blue })
 }
 
 function model(input: [u8], profile: i32, count: i32): Result[matrix_model.ForwardData, i32] {
@@ -67,7 +67,7 @@ function model(input: [u8], profile: i32, count: i32): Result[matrix_model.Forwa
     }
     return Ok(data);
   }
-  return explicit(input, count, data);
+  explicit(input, count, data)
 }
 
 function emit(path: string): i32 {
@@ -90,7 +90,7 @@ function emit(path: string): i32 {
   let polls = cell_new(0);
   let result = srgb_transform.transform(matrix_model.ForwardData { ...data, requested_intent: requested }, srgb_transform.DeviceRgb8 { r: input[24], g: input[25], b: input[26] }, matrix_trc_eval.EvalLimits { max_samples: maximum }, (): bool => {
     polls.set(polls.get() + 1);
-    return stop != 0 && polls.get() == stop;
+    stop != 0 && polls.get() == stop
   });
   match result {
     Ok(v) => {
@@ -100,7 +100,7 @@ function emit(path: string): i32 {
       print(f"transform {path} error {error.to_debug()} {polls.get()}");
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -114,5 +114,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

@@ -61,21 +61,21 @@ import "core/int";
 ```fern
 <<2 pub function from_bytes(bs: u8[]): ByteStream>>=
 pub function from_bytes(bs: u8[]): ByteStream {
-  return ByteStream { data: bs, pos: 0, source: None };
+  ByteStream { data: bs, pos: 0, source: None }
 }
 
 pub function from_string(s: string): ByteStream {
-  return ByteStream { data: s.bytes(), pos: 0, source: None };
+  ByteStream { data: s.bytes(), pos: 0, source: None }
 }
 
 pub function empty(): ByteStream {
   let empty: u8[] = [];
-  return ByteStream { data: empty, pos: 0, source: None };
+  ByteStream { data: empty, pos: 0, source: None }
 }
 
 pub function from_source(src: BodySource): ByteStream {
   let empty: u8[] = [];
-  return ByteStream { data: empty, pos: 0, source: Some(src) };
+  ByteStream { data: empty, pos: 0, source: Some(src) }
 }
 
 pub function (s: ByteStream) fault(): Option[StreamFault] {
@@ -113,7 +113,7 @@ function __fill(s: ByteStream): ByteStream {
       }
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -122,7 +122,7 @@ function __fill(s: ByteStream): ByteStream {
 ```fern
 <<4 pub function (s: ByteStream) len(): i32>>=
 pub function (s: ByteStream) len(): i32 {
-  return s.data.len();
+  s.data.len()
 }
 
 pub function (s: ByteStream) remaining(): i32 {
@@ -130,11 +130,11 @@ pub function (s: ByteStream) remaining(): i32 {
   if s.pos >= total {
     return 0;
   }
-  return total - s.pos;
+  total - s.pos
 }
 
 pub function (s: ByteStream) is_empty(): bool {
-  return s.pos >= s.data.len();
+  s.pos >= s.data.len()
 }
 
 pub function (s: ByteStream) read_all(): (u8[], ByteStream) {
@@ -152,12 +152,12 @@ pub function (s: ByteStream) read_all(): (u8[], ByteStream) {
     }
     cur = __fill(ByteStream { ...cur, pos: cur.data.len() });
   }
-  return (out, cur);
+  (out, cur)
 }
 
 pub function (s: ByteStream) read_all_string(): (Result[string, utf8.Utf8Error], ByteStream) {
   let (bytes, s2) = s.read_all();
-  return (utf8.from_bytes(bytes), s2);
+  (utf8.from_bytes(bytes), s2)
 }
 
 pub function (s: ByteStream) read_byte(): (Option[u8], ByteStream) {
@@ -166,7 +166,7 @@ pub function (s: ByteStream) read_byte(): (Option[u8], ByteStream) {
     return (None, cur);
   }
   let b = cur.data[cur.pos];
-  return (Some(b), ByteStream { ...cur, pos: cur.pos + 1 });
+  (Some(b), ByteStream { ...cur, pos: cur.pos + 1 })
 }
 
 pub function (s: ByteStream) read_n(n: i32): (u8[], ByteStream) {
@@ -190,7 +190,7 @@ pub function (s: ByteStream) read_n(n: i32): (u8[], ByteStream) {
       cur = __fill(cur);
     }
   }
-  return (out, cur);
+  (out, cur)
 }
 
 pub function (s: ByteStream) read_some(): (u8[], ByteStream) {
@@ -201,7 +201,7 @@ pub function (s: ByteStream) read_some(): (u8[], ByteStream) {
     out = out.append(cur.data[pos]);
     pos += 1;
   }
-  return (out, ByteStream { ...cur, pos: pos });
+  (out, ByteStream { ...cur, pos: pos })
 }
 
 pub function (s: ByteStream) read_line(): (Result[Option[string], utf8.Utf8Error], ByteStream) {
@@ -229,7 +229,7 @@ pub function (s: ByteStream) read_line(): (Result[Option[string], utf8.Utf8Error
 
 function __line_text(line: u8[]): Result[Option[string], utf8.Utf8Error] {
   let text = utf8.from_bytes(__without_cr(line))?;
-  return Ok(Some(text));
+  Ok(Some(text))
 }
 ```
 
@@ -248,6 +248,6 @@ function __without_cr(line: u8[]): u8[] {
     stripped = stripped.append(line[i]);
     i += 1;
   }
-  return stripped;
+  stripped
 }
 ```

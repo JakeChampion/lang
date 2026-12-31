@@ -31,7 +31,7 @@ function main(): i32 {
     let Ok(pattern) = regex.compile("^b") else { return 1; };
     print(pattern.is_match(words[1]).to_string());          // true
     print(it.sum(it.of([1, 2, 3])).to_string());            // 6
-    return 0;
+    0
 }
 ```
 

@@ -29,14 +29,14 @@ function symbol(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function directive(s: string, arm: bool): bool {
   if s == ".cfi_startproc" || s == ".cfi_endproc" {
     return true;
   }
-  return arm && util.has_str([".cfi_def_cfa_offset 16", ".cfi_offset x29, -16", ".cfi_offset x30, -8", ".cfi_def_cfa_register x29", ".cfi_remember_state", ".cfi_def_cfa sp, 0", ".cfi_restore_state", ".ltorg"], s);
+  arm && util.has_str([".cfi_def_cfa_offset 16", ".cfi_offset x29, -16", ".cfi_offset x30, -8", ".cfi_def_cfa_register x29", ".cfi_remember_state", ".cfi_def_cfa sp, 0", ".cfi_restore_state", ".ltorg"], s)
 }
 
 function program(input: string[], name: string, arm: bool): Program {
@@ -79,7 +79,7 @@ function program(input: string[], name: string, arm: bool): Program {
   }
   let resolved = destinations(ops, labels);
   let ordered = closure < 0 || closure > entry && closure <= reg;
-  return Program { lines: lines, labels: labels, ops: ops, targets: resolved.targets, entry: entry, register_entry: reg, ok: ok && resolved.ok && entry == 0 && reg > 0 && ordered };
+  Program { lines: lines, labels: labels, ops: ops, targets: resolved.targets, entry: entry, register_entry: reg, ok: ok && resolved.ok && entry == 0 && reg > 0 && ordered }
 }
 
 function destinations(ops: isa.Op[], labels: string[]): Destinations {
@@ -96,7 +96,7 @@ function destinations(ops: isa.Op[], labels: string[]): Destinations {
     }
     targets = targets.append(dest);
   }
-  return Destinations { targets: targets, ok: ok };
+  Destinations { targets: targets, ok: ok }
 }
 
 function instruction(line: string, arm: bool): bool {
@@ -106,7 +106,7 @@ function instruction(line: string, arm: bool): bool {
   if arm {
     return util.has_str(["ldr x0, [sp, #0]", "stp x29, x30, [sp, #-16]!", "mov x29, sp", "mov sp, x29", "ldp x29, x30, [sp], #16", "cmp x0, #0", "cset x0, eq", "mov x0, #7", "mov x0, #9"], line);
   }
-  return util.has_str(["movq 8(%rsp), %rax", "testq %rax, %rax", "setz %al", "movzbq %al, %rax", "movl $7, %eax", "movl $9, %eax"], line);
+  util.has_str(["movq 8(%rsp), %rax", "testq %rax, %rax", "setz %al", "movzbq %al, %rax", "movl $7, %eax", "movl $9, %eax"], line)
 }
 
 function immediate(s: flow.State, line: string, arm: bool): flow.State {
@@ -115,12 +115,12 @@ function immediate(s: flow.State, line: string, arm: bool): flow.State {
       return flow.State { ...s, regs: s.regs.with(0, if n == 7 { 6 } else { 7 }) };
     }
   }
-  return flow.State { ...s, ok: false };
+  flow.State { ...s, ok: false }
 }
 
 function set_equal(s: flow.State, arm: bool): flow.State {
   let v = s.regs[0];
-  return flow.State { ...s, ok: s.zero >= 0 && (arm || v == 3 || v == 4), regs: s.regs.with(0, if s.zero == 1 { 4 } else { 3 }) };
+  flow.State { ...s, ok: s.zero >= 0 && (arm || v == 3 || v == 4), regs: s.regs.with(0, if s.zero == 1 { 4 } else { 3 }) }
 }
 
 function boolean_op(s: flow.State, line: string, arm: bool): flow.State {
@@ -134,7 +134,7 @@ function boolean_op(s: flow.State, line: string, arm: bool): flow.State {
   if !arm && line == "movzbq %al, %rax" {
     return flow.State { ...s, ok: s.regs[0] == 3 || s.regs[0] == 4 };
   }
-  return immediate(s, line, arm);
+  immediate(s, line, arm)
 }
 
 function frame_step(line: string, frame: i32): i32 {
@@ -150,16 +150,16 @@ function frame_step(line: string, frame: i32): i32 {
   if line == "ldp x29, x30, [sp], #16" && frame == 3 {
     return 0;
   }
-  return -1;
+  -1
 }
 
 function parameter_load(p: Program, pc: i32, b: flow.Boundary, s: flow.State, register_entry: bool, frame: i32): bool {
-  return pc < p.register_entry && p.lines[pc] == (if b.arm { "ldr x0, [sp, #0]" } else { "movq 8(%rsp), %rax" }) && !register_entry && s.regs[0] == 0 && frame == 0;
+  pc < p.register_entry && p.lines[pc] == (if b.arm { "ldr x0, [sp, #0]" } else { "movq 8(%rsp), %rax" }) && !register_entry && s.regs[0] == 0 && frame == 0
 }
 
 function result(s: flow.State, c: flow.Case, m: semantics.Meaning, frame: i32): bool {
   let unique = !c.tagged && !c.low && c.one;
-  return frame == 0 && s.ok && s.regs[0] == (if unique { m.yes } else { m.no });
+  frame == 0 && s.ok && s.regs[0] == (if unique { m.yes } else { m.no })
 }
 
 function branch_pc(p: Program, pc: i32, s: flow.State, b: flow.Boundary, c: flow.Case): i32 {
@@ -168,14 +168,14 @@ function branch_pc(p: Program, pc: i32, s: flow.State, b: flow.Boundary, c: flow
   if dest < p.register_entry || take < 0 {
     return -1;
   }
-  return if take == 1 { dest } else { pc + 1 };
+  if take == 1 { dest } else { pc + 1 }
 }
 
 function step(s: flow.State, op: isa.Op, line: string, b: flow.Boundary, c: flow.Case): flow.State {
   if isa.frame_slot(op.a, b.arm) || isa.frame_slot(op.b, b.arm) {
     return flow.State { ...s, ok: false };
   }
-  return if op.kind == 0 { boolean_op(s, line, b.arm) } else { flow.step(s, op, b, c) };
+  if op.kind == 0 { boolean_op(s, line, b.arm) } else { flow.step(s, op, b, c) }
 }
 
 function path(p: Program, b: flow.Boundary, c: flow.Case, m: semantics.Meaning, register_entry: bool): bool {
@@ -218,7 +218,7 @@ function path(p: Program, b: flow.Boundary, c: flow.Case, m: semantics.Meaning, 
       }
     }
   }
-  return false;
+  false
 }
 
 function cases(p: Program, b: flow.Boundary, m: semantics.Meaning, views: bool): bool {
@@ -237,11 +237,11 @@ function cases(p: Program, b: flow.Boundary, m: semantics.Meaning, views: bool):
       }
     }
   }
-  return ok;
+  ok
 }
 
 pub function check_lines(lines: string[], architecture: string, f: ssa.SFunc): helper.Proof {
-  return check(lines, architecture, f, true);
+  check(lines, architecture, f, true)
 }
 
 function check(lines: string[], architecture: string, f: ssa.SFunc, views: bool): helper.Proof {
@@ -253,11 +253,11 @@ function check(lines: string[], architecture: string, f: ssa.SFunc, views: bool)
   if ok {
     ok = cases(p, b, m, views);
   }
-  return helper.Proof { ok: ok, function_name: f.name, message: if ok { "" } else { "unproved uniqueness caller body" } };
+  helper.Proof { ok: ok, function_name: f.name, message: if ok { "" } else { "unproved uniqueness caller body" } }
 }
 
 pub function check_body(text: string, architecture: string, f: ssa.SFunc): helper.Proof {
-  return check_lines(text.split("\n"), architecture, f);
+  check_lines(text.split("\n"), architecture, f)
 }
 
 function parameter(t: typeinfo.Type): bool {
@@ -279,7 +279,7 @@ function parameter(t: typeinfo.Type): bool {
   if let typeinfo.TypeMap(_) = t {
     return true;
   }
-  return false;
+  false
 }
 
 function record_fields(fields: semrecords.Field[]): bool {
@@ -290,7 +290,7 @@ function record_fields(fields: semrecords.Field[]): bool {
     }
     labels = labels.append(field.name);
   }
-  return names.index(labels).duplicate < 0;
+  names.index(labels).duplicate < 0
 }
 
 function record_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): bool {
@@ -308,7 +308,7 @@ function record_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): bool {
     }
     return count == 1 && valid;
   }
-  return false;
+  false
 }
 
 function same_fields(a: semrecords.Field[], b: semrecords.Field[]): bool {
@@ -322,7 +322,7 @@ function same_fields(a: semrecords.Field[], b: semrecords.Field[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function member_parameter(row: ssaprepare.Emitted, v: semrecords.Variant): bool {
@@ -335,7 +335,7 @@ function member_parameter(row: ssaprepare.Emitted, v: semrecords.Variant): bool 
       return same_fields(record.fields, v.fields);
     }
   }
-  return false;
+  false
 }
 
 function enum_schema(row: ssaprepare.Emitted, e: semrecords.Enum): bool {
@@ -352,7 +352,7 @@ function enum_schema(row: ssaprepare.Emitted, e: semrecords.Enum): bool {
     }
     labels = labels.append(v.name);
   }
-  return names.index(labels).duplicate < 0;
+  names.index(labels).duplicate < 0
 }
 
 function union_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): bool {
@@ -370,7 +370,7 @@ function union_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): bool {
     }
     return count == 1 && valid;
   }
-  return false;
+  false
 }
 
 function signature(row: ssaprepare.Emitted, c: ssasem.Contract): bool {
@@ -383,7 +383,7 @@ function signature(row: ssaprepare.Emitted, c: ssasem.Contract): bool {
   if let typeinfo.TypeI32(i) = c.result {
     return i.width == 32 && !i.unsigned && !i.is_char && !i.polymorphic;
   }
-  return false;
+  false
 }
 
 pub function check_selected(rows: ssaprepare.Emitted[], name: string, architecture: string): helper.Proof {
@@ -391,7 +391,7 @@ pub function check_selected(rows: ssaprepare.Emitted[], name: string, architectu
   if binding.error != "" {
     return helper.Proof { ok: false, function_name: name, message: binding.error };
   }
-  return selected_lines(binding.rows[0].assembly.split("\n"), binding.rows[0], architecture);
+  selected_lines(binding.rows[0].assembly.split("\n"), binding.rows[0], architecture)
 }
 
 pub function check_selected_lines(lines: string[], rows: ssaprepare.Emitted[], name: string, architecture: string): helper.Proof {
@@ -399,7 +399,7 @@ pub function check_selected_lines(lines: string[], rows: ssaprepare.Emitted[], n
   if binding.error != "" {
     return helper.Proof { ok: false, function_name: name, message: binding.error };
   }
-  return selected_lines(lines, binding.rows[0], architecture);
+  selected_lines(lines, binding.rows[0], architecture)
 }
 
 function selected_lines(lines: string[], row: ssaprepare.Emitted, architecture: string): helper.Proof {
@@ -407,5 +407,5 @@ function selected_lines(lines: string[], row: ssaprepare.Emitted, architecture: 
   if contracts.len() != 1 || !signature(row, contracts[0]) {
     return helper.Proof { ok: false, function_name: row.label_name, message: "unsupported selected uniqueness signature" };
   }
-  return check(lines, architecture, row.body.formed.f, false);
+  check(lines, architecture, row.body.formed.f, false)
 }

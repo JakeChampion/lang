@@ -4,31 +4,31 @@ import "std/codec";
 import "std/string";
 
 function text(b: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function test_encode(): test.TestOutcome {
-  return test.assert_eq(hex.encode("ABC".bytes()), "414243");
+  test.assert_eq(hex.encode("ABC".bytes()), "414243")
 }
 
 function test_encode_empty(): test.TestOutcome {
-  return test.assert_eq(hex.encode("".bytes()), "");
+  test.assert_eq(hex.encode("".bytes()), "")
 }
 
 function test_decode(): test.TestOutcome {
-  return test.assert_eq(text(__codec_bytes(hex.decode("414243"))), "ABC");
+  test.assert_eq(text(__codec_bytes(hex.decode("414243"))), "ABC")
 }
 
 function test_decode_empty(): test.TestOutcome {
-  return test.assert_eq(text(__codec_bytes(hex.decode(""))), "");
+  test.assert_eq(text(__codec_bytes(hex.decode(""))), "")
 }
 
 function test_decode_uppercase(): test.TestOutcome {
-  return test.assert_eq(text(__codec_bytes(hex.decode("4A"))), "J");
+  test.assert_eq(text(__codec_bytes(hex.decode("4A"))), "J")
 }
 
 function test_decode_lowercase(): test.TestOutcome {
-  return test.assert_eq(text(__codec_bytes(hex.decode("4a"))), "J");
+  test.assert_eq(text(__codec_bytes(hex.decode("4a"))), "J")
 }
 
 function test_decode_rejects_nonhex(): test.TestOutcome {
@@ -54,7 +54,7 @@ function test_decode_rejects_odd_tail(): test.TestOutcome {
 }
 
 function test_roundtrip(): test.TestOutcome {
-  return test.assert_eq(text(__codec_bytes(hex.decode(hex.encode("Hello, Fern!".bytes())))), "Hello, Fern!");
+  test.assert_eq(text(__codec_bytes(hex.decode(hex.encode("Hello, Fern!".bytes())))), "Hello, Fern!")
 }
 
 // The digits of `bs`, one byte at a time.
@@ -68,7 +68,7 @@ function scalar_hex(bs: [u8], upper: bool): string {
     out = out.append(digits[bs[k] as i32 >> 4]);
     out = out.append(digits[bs[k] as i32 & 15]);
   }
-  return text(out);
+  text(out)
 }
 
 // The encoder reads 16 bytes in one step. Each length from 0 to 70 has each
@@ -94,7 +94,7 @@ function test_encode_each_length(): test.TestOutcome {
   if hex.encode(all) != scalar_hex(all, false) || hex.encode_upper(all) != scalar_hex(all, true) {
     bad = bad.append("each byte value");
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // The decoder reads 32 digits in one step. Each length from 0 to 140 has
@@ -143,11 +143,11 @@ function test_decode_each_length(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 function test_encode_lowercase_digits(): test.TestOutcome {
-  return test.assert_eq(hex.encode(__codec_bytes(hex.decode("ff"))), "ff");
+  test.assert_eq(hex.encode(__codec_bytes(hex.decode("ff"))), "ff")
 }
 
 function test_decode_checked_valid(): test.TestOutcome {
@@ -173,7 +173,7 @@ function hex_is_err(s: string): bool {
 }
 
 function test_decode_checked_rejects(): test.TestOutcome {
-  return test.assert_true(hex_is_err("414") && hex_is_err("zz") && hex_is_err("48656c6c6fzz"));
+  test.assert_true(hex_is_err("414") && hex_is_err("zz") && hex_is_err("48656c6c6fzz"))
 }
 
 function test_encode_upper(): test.TestOutcome {
@@ -183,7 +183,7 @@ function test_encode_upper(): test.TestOutcome {
   if hex.encode_upper("".bytes()) != "" {
     return test.fail("empty");
   }
-  return test.assert_eq(text(__codec_bytes(hex.decode(hex.encode_upper("Hello".bytes())))), "Hello");
+  test.assert_eq(text(__codec_bytes(hex.decode(hex.encode_upper("Hello".bytes())))), "Hello")
 }
 
 function main(): i32 {
@@ -203,7 +203,7 @@ function main(): i32 {
   r = r.it("encode_upper", test_encode_upper);
   r = r.it("encode each length", test_encode_each_length);
   r = r.it("decode each length", test_decode_each_length);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

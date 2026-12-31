@@ -9,59 +9,59 @@ import "./lib/utmp";
 import "std/clock";
 
 function opt_all(): i32 {
-  return 1;
+  1
 }
 
 function opt_boot(): i32 {
-  return 2;
+  2
 }
 
 function opt_count(): i32 {
-  return 3;
+  3
 }
 
 function opt_dead(): i32 {
-  return 4;
+  4
 }
 
 function opt_heading(): i32 {
-  return 5;
+  5
 }
 
 function opt_login(): i32 {
-  return 6;
+  6
 }
 
 function opt_lookup(): i32 {
-  return 7;
+  7
 }
 
 function opt_mesg(): i32 {
-  return 8;
+  8
 }
 
 function opt_mine(): i32 {
-  return 9;
+  9
 }
 
 function opt_process(): i32 {
-  return 10;
+  10
 }
 
 function opt_runlevel(): i32 {
-  return 11;
+  11
 }
 
 function opt_short(): i32 {
-  return 12;
+  12
 }
 
 function opt_time(): i32 {
-  return 13;
+  13
 }
 
 function opt_users(): i32 {
-  return 14;
+  14
 }
 
 function help_text(): string {
@@ -90,13 +90,13 @@ function help_text(): string {
   out += "\n";
   out = out + "If FILE is not specified, use " + utmp.default_path() + ".  /var/log/wtmp as FILE is common.\n";
   out += "If ARG1 ARG2 given, -m presumed: 'am i' or 'mom likes' are usual.\n";
-  return out;
+  out
 }
 
 struct Mode { users: bool, boot: bool, dead: bool, login: bool, init: bool, runlevel: bool, clock: bool, idle: bool, exit_col: bool, mesg: bool, heading: bool, short_output: bool, count: bool, mine: bool, lookup: bool, times: login_time.Format }
 
 function mode_new(): Mode {
-  return Mode { users: false, boot: false, dead: false, login: false, init: false, runlevel: false, clock: false, idle: false, exit_col: false, mesg: false, heading: false, short_output: false, count: false, mine: false, lookup: false, times: login_time.Format { iso: false } };
+  Mode { users: false, boot: false, dead: false, login: false, init: false, runlevel: false, clock: false, idle: false, exit_col: false, mesg: false, heading: false, short_output: false, count: false, mine: false, lookup: false, times: login_time.Format { iso: false } }
 }
 
 function parse_mode(argv: string[]): (Mode, string[]) {
@@ -134,7 +134,7 @@ function parse_mode(argv: string[]): (Mode, string[]) {
   if !m.users && !m.boot && !m.dead && !m.login && !m.init && !m.runlevel && !m.clock {
     m = Mode { ...m, users: true, short_output: true };
   }
-  return (m, g.operands());
+  (m, g.operands())
 }
 
 function apply(m: Mode, id: i32): Mode {
@@ -180,7 +180,7 @@ function apply(m: Mode, id: i32): Mode {
   if id == opt_users() {
     return Mode { ...m, users: true, idle: true };
   }
-  return m;
+  m
 }
 
 function pad_right(s: string, w: i32): string {
@@ -190,7 +190,7 @@ function pad_right(s: string, w: i32): string {
     out += " ";
     n += 1;
   }
-  return out;
+  out
 }
 
 function pad_left(s: string, w: i32): string {
@@ -200,7 +200,7 @@ function pad_left(s: string, w: i32): string {
     out += " ";
     n += 1;
   }
-  return out + s;
+  out + s
 }
 
 function trim_right(s: string): string {
@@ -211,11 +211,11 @@ function trim_right(s: string): string {
   if n == s.len() {
     return s;
   }
-  return slice_unchecked(s, 0, n) + "";
+  slice_unchecked(s, 0, n) + ""
 }
 
 function long_row(m: Mode): bool {
-  return m.exit_col || !m.short_output;
+  m.exit_col || !m.short_output
 }
 
 function row(m: Mode, user: string, state: string, line: string, at: string, idle: string, pid: string, comment: string, exit_text: string): string {
@@ -236,18 +236,18 @@ function row(m: Mode, user: string, state: string, line: string, at: string, idl
   if m.exit_col {
     out = out + " " + exit_text;
   }
-  return trim_right(out) + "\n";
+  trim_right(out) + "\n"
 }
 
 function heading(m: Mode): string {
-  return row(m, "NAME", " ", "LINE", "TIME", "IDLE", "PID", "COMMENT", "EXIT");
+  row(m, "NAME", " ", "LINE", "TIME", "IDLE", "PID", "COMMENT", "EXIT")
 }
 
 function two(v: i32): string {
   if v < 10 {
     return "0" + v.to_string();
   }
-  return v.to_string();
+  v.to_string()
 }
 
 function idle_string(now: i64, at: i64, boottime: i64): string {
@@ -263,7 +263,7 @@ function idle_string(now: i64, at: i64, boottime: i64): string {
     let mins = (secs % (3600 as i64) / (60 as i64)) as i32;
     return two(hours) + ":" + two(mins);
   }
-  return " old ";
+  " old "
 }
 
 struct Ctx { m: Mode, z: tz.Zone, now: i64, boot: i64 }
@@ -283,11 +283,11 @@ function print_user(c: Ctx, e: utmp.Entry): string {
   if e.host.len() > 0 {
     comment = "(" + resolv.login_host(e.host, c.m.lookup) + ")";
   }
-  return row(c.m, e.user, state, e.line, c.m.times.stamp(c.z, e.sec), idle_string(c.now, last, c.boot), e.pid.to_string(), comment, "");
+  row(c.m, e.user, state, e.line, c.m.times.stamp(c.z, e.sec), idle_string(c.now, last, c.boot), e.pid.to_string(), comment, "")
 }
 
 function print_boottime(c: Ctx, e: utmp.Entry): string {
-  return row(c.m, "", " ", "system boot", c.m.times.stamp(c.z, e.sec), "", "", "", "");
+  row(c.m, "", " ", "system boot", c.m.times.stamp(c.z, e.sec), "", "", "", "")
 }
 
 function print_runlevel(c: Ctx, e: utmp.Entry): string {
@@ -302,7 +302,7 @@ function print_runlevel(c: Ctx, e: utmp.Entry): string {
       comment = "last=" + char_text(last);
     }
   }
-  return row(c.m, "", " ", line, c.m.times.stamp(c.z, e.sec), "", "", comment, "");
+  row(c.m, "", " ", line, c.m.times.stamp(c.z, e.sec), "", "", comment, "")
 }
 
 function char_text(b: i32): string {
@@ -311,24 +311,24 @@ function char_text(b: i32): string {
   }
   let bs: u8[] = [];
   bs = bs.append(b as u8);
-  return unsafe { string_from_bytes_unchecked(bs) };
+  unsafe { string_from_bytes_unchecked(bs) }
 }
 
 function print_login(c: Ctx, e: utmp.Entry): string {
-  return row(c.m, "LOGIN", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "");
+  row(c.m, "LOGIN", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "")
 }
 
 function print_dead(c: Ctx, e: utmp.Entry): string {
   let exit_text = "term=" + e.term.to_string() + " exit=" + e.exit.to_string();
-  return row(c.m, "", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, exit_text);
+  row(c.m, "", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, exit_text)
 }
 
 function print_init(c: Ctx, e: utmp.Entry): string {
-  return row(c.m, "", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "");
+  row(c.m, "", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "")
 }
 
 function print_clockchange(c: Ctx, e: utmp.Entry): string {
-  return row(c.m, "", " ", "clock change", c.m.times.stamp(c.z, e.sec), "", "", "", "");
+  row(c.m, "", " ", "clock change", c.m.times.stamp(c.z, e.sec), "", "", "", "")
 }
 
 function print_entry(c: Ctx, e: utmp.Entry): string {
@@ -353,7 +353,7 @@ function print_entry(c: Ctx, e: utmp.Entry): string {
   if c.m.clock && e.kind == utmp.new_time() {
     return print_clockchange(c, e);
   }
-  return "";
+  ""
 }
 
 function count_output(path: string): string {
@@ -367,7 +367,7 @@ function count_output(path: string): string {
     line += entries[i].name();
     i += 1;
   }
-  return line + "\n# users=" + entries.len().to_string() + "\n";
+  line + "\n# users=" + entries.len().to_string() + "\n"
 }
 
 function scan(options: Mode, path: string): string {
@@ -399,7 +399,7 @@ function scan(options: Mode, path: string): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function main(): i32 {
@@ -423,5 +423,5 @@ pub function main(): i32 {
   }
   let o = gnu.put(gnu.out_new(), out);
   gnu.finish(o);
-  return 0;
+  0
 }

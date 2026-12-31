@@ -28,5 +28,5 @@ function __fern_i32_to_string(n: i32): string {
     v = v / (10 as u32);
     i = i - 1;
   }
-  return __raw_string(p, total);
+  __raw_string(p, total)
 }

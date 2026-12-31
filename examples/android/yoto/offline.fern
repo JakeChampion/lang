@@ -47,7 +47,7 @@ const BATCH: i32 = 4;
 const REMOVE_BATCH: i32 = 8;
 
 pub function empty(catalog: Catalog): State {
-  return State { catalog: catalog, queue: [], held: [], fetching: None, installing: None, revision: 0i64, checked: 0, failed: 0, paused: false, note: catalog.note, action: None };
+  State { catalog: catalog, queue: [], held: [], fetching: None, installing: None, revision: 0i64, checked: 0, failed: 0, paused: false, note: catalog.note, action: None }
 }
 
 function safe_name(name: string): bool {
@@ -59,7 +59,7 @@ function safe_name(name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function decode_track(value: json.JsonValue): Option[Track] {
@@ -68,7 +68,7 @@ function decode_track(value: json.JsonValue): Option[Track] {
   if id < 0i64 || !safe_name(name) {
     return None;
   }
-  return Some(Track { id: id, name: name, title: json.get[string](value, "title").unwrap_or("Track"), chapter: json.get[string](value, "chapter").unwrap_or(""), key: json.get[string](value, "key").unwrap_or(""), art: json.get[string](value, "art").unwrap_or("") });
+  Some(Track { id: id, name: name, title: json.get[string](value, "title").unwrap_or("Track"), chapter: json.get[string](value, "chapter").unwrap_or(""), key: json.get[string](value, "key").unwrap_or(""), art: json.get[string](value, "art").unwrap_or("") })
 }
 
 function decode_entry(value: json.JsonValue): Option[Entry] {
@@ -83,23 +83,23 @@ function decode_entry(value: json.JsonValue): Option[Entry] {
   if id.len() == 0 || tracks.len() == 0 {
     return None;
   }
-  return Some(Entry { id: id, title: json.get[string](value, "title").unwrap_or("Untitled card"), creator: json.get[string](value, "creator").unwrap_or(""), tracks: tracks, ready: json.get[bool](value, "ready").unwrap_or(false), failed_at: json.get[i32](value, "failed").unwrap_or(-1), resume_from: json.get[i32](value, "resumeFrom").unwrap_or(-1), card: api.restore_card(json.get[json.JsonValue](value, "card").unwrap_or(json.JNull)) });
+  Some(Entry { id: id, title: json.get[string](value, "title").unwrap_or("Untitled card"), creator: json.get[string](value, "creator").unwrap_or(""), tracks: tracks, ready: json.get[bool](value, "ready").unwrap_or(false), failed_at: json.get[i32](value, "failed").unwrap_or(-1), resume_from: json.get[i32](value, "resumeFrom").unwrap_or(-1), card: api.restore_card(json.get[json.JsonValue](value, "card").unwrap_or(json.JNull)) })
 }
 
 function encode_track(track: Track): json.JsonValue {
-  return json.JObject(json.from([
+  json.JObject(json.from([
     ("download", json.JNumber(track.id.to_string())), ("name", json.JString(track.name)),
     ("title", json.JString(track.title)), ("chapter", json.JString(track.chapter)), ("key", json.JString(track.key)),
     ("art", json.JString(track.art)),
-  ]));
+  ]))
 }
 
 function encode_entry(entry: Entry): json.JsonValue {
-  return json.JObject(json.from([
+  json.JObject(json.from([
     ("id", json.JString(entry.id)), ("title", json.JString(entry.title)), ("creator", json.JString(entry.creator)),
     ("tracks", json.JArray(entry.tracks.map(encode_track))), ("ready", json.JBool(entry.ready)),
     ("failed", json.JNumber(entry.failed_at.to_string())), ("resumeFrom", json.JNumber(entry.resume_from.to_string())), ("card", entry.card.map(api.cached_card).unwrap_or(json.JNull)),
-  ]));
+  ]))
 }
 
 pub function load(store_dir: string, media_dir: string): Catalog {
@@ -132,7 +132,7 @@ pub function load(store_dir: string, media_dir: string): Catalog {
       }
     }
   }
-  return Catalog { ...blank, entries: entries, cleanup: cleanup };
+  Catalog { ...blank, entries: entries, cleanup: cleanup }
 }
 
 pub function save(dir: string, entries: Entry[], cleanup: i64[]): bool {
@@ -141,7 +141,7 @@ pub function save(dir: string, entries: Entry[], cleanup: i64[]): bool {
   }
   let data = json.encode(json.JArray(entries.map(encode_entry)));
   let pending = json.encode(json.JArray(cleanup.map((id: i64): json.JsonValue => json.JNumber(id.to_string()))));
-  return kv.empty(dir + "/yoto-downloads").set("titles", data).set("cleanup", pending).save().is_ok();
+  kv.empty(dir + "/yoto-downloads").set("titles", data).set("cleanup", pending).save().is_ok()
 }
 
 pub function card(entry: Entry): api.Card {
@@ -151,19 +151,19 @@ pub function card(entry: Entry): api.Card {
   let tracks = entry.tracks.map((t: Track): api.Track => api.Track {
     title: t.title, chapter: "", chapter_key: t.chapter, track_key: t.key, search: t.title.to_lower(), art: t.art, chapter_art: "", seconds: 0i64,
   });
-  return api.Card {
+  api.Card {
     id: entry.id, title: entry.title, creator: entry.creator, cover: "", thumb: "", preview: "", kind: api.Standard, myo: false, club: false, sleep_sounds: false,
     last_played: 0i64, seconds: 0i64, bytes: 0i64, sort_title: entry.title.to_lower(), search: (entry.title + " " + entry.creator).to_lower(),
     tracks: tracks, indexed: true,
-  };
+  }
 }
 
 pub function saved_cards(s: State): api.Card[] {
-  return s.catalog.entries.filter((entry: Entry): bool => entry.ready).map(card);
+  s.catalog.entries.filter((entry: Entry): bool => entry.ready).map(card)
 }
 
 pub function picture(dir: string, address: string, online: bool): u8[] {
-  return picture_until(dir, address, online, -1);
+  picture_until(dir, address, online, -1)
 }
 
 pub function picture_until(dir: string, address: string, online: bool, cancel: i32): u8[] {
@@ -187,7 +187,7 @@ pub function picture_until(dir: string, address: string, online: bool, cancel: i
       let moved = filesystem.replace(temp, path);
     }
   }
-  return data;
+  data
 }
 
 pub function saved(s: State, id: string): Option[Entry] {
@@ -196,7 +196,7 @@ pub function saved(s: State, id: string): Option[Entry] {
       return Some(entry);
     }
   }
-  return None;
+  None
 }
 
 function active(s: State): Option[Entry] {
@@ -205,11 +205,11 @@ function active(s: State): Option[Entry] {
       return Some(entry);
     }
   }
-  return None;
+  None
 }
 
 pub function busy(s: State): bool {
-  return s.fetching.is_some() || s.installing.is_some() || s.queue.len() > 0 || active(s).is_some();
+  s.fetching.is_some() || s.installing.is_some() || s.queue.len() > 0 || active(s).is_some()
 }
 
 pub function contains(s: State, id: string): bool {
@@ -226,7 +226,7 @@ pub function contains(s: State, id: string): bool {
       return true;
     }
   }
-  return s.queue.any((card: api.Card): bool => card.id == id) || s.held.any((card: api.Card): bool => card.id == id);
+  s.queue.any((card: api.Card): bool => card.id == id) || s.held.any((card: api.Card): bool => card.id == id)
 }
 
 pub function enqueue(s: State, cards: api.Card[]): State {
@@ -239,7 +239,7 @@ pub function enqueue(s: State, cards: api.Card[]): State {
       next = State { ...next, queue: next.queue.append(card) };
     }
   }
-  return next;
+  next
 }
 
 pub function retry(s: State, id: string): State {
@@ -253,7 +253,7 @@ pub function retry(s: State, id: string): State {
       return State { ...s, queue: s.queue.append(card(failed)), note: "", paused: false };
     }
   }
-  return s;
+  s
 }
 
 pub function current(s: State): Option[api.Card] {
@@ -263,7 +263,7 @@ pub function current(s: State): Option[api.Card] {
   if let Some(setup) = s.installing {
     return Some(card(setup.entry));
   }
-  return active(s).map(card);
+  active(s).map(card)
 }
 
 pub function label(s: State, id: string): string {
@@ -281,7 +281,7 @@ pub function label(s: State, id: string): string {
   if current(s).map((item: api.Card): bool => item.id == id).unwrap_or(false) {
     return "Downloading";
   }
-  return if s.queue.any((item: api.Card): bool => item.id == id) { "Queued" } else { "" };
+  if s.queue.any((item: api.Card): bool => item.id == id) { "Queued" } else { "" }
 }
 
 pub function hold(s: State, id: string): State {
@@ -297,7 +297,7 @@ pub function hold(s: State, id: string): State {
       return State { ...stopped, held: stopped.held.append(item), checked: 0 };
     }
   }
-  return s;
+  s
 }
 
 pub function restore_held(s: State, cards: api.Card[]): State {
@@ -307,14 +307,14 @@ pub function restore_held(s: State, cards: api.Card[]): State {
       next = State { ...next, action: Some(HoldActive(entry.id)) };
     }
   }
-  return next;
+  next
 }
 
 pub function repair(s: State, items: (string, i32)[]): State {
   if items.len() == 0 {
     return s;
   }
-  return State { ...s, action: Some(Repair(items)) };
+  State { ...s, action: Some(Repair(items)) }
 }
 
 pub function resume_card(s: State, id: string): State {
@@ -325,14 +325,14 @@ pub function resume_card(s: State, id: string): State {
     }
     return enqueue(ready, [item]);
   }
-  return s;
+  s
 }
 
 pub function move_first(s: State, id: string): State {
   if let Some(item) = s.queue.find((item: api.Card): bool => item.id == id) {
     return State { ...s, queue: [item].concat(s.queue.filter((item: api.Card): bool => item.id != id)) };
   }
-  return s;
+  s
 }
 
 pub function pending(s: State): api.Card[] {
@@ -342,7 +342,7 @@ pub function pending(s: State): api.Card[] {
   if let Some(setup) = s.installing {
     return [card(setup.entry)].concat(s.queue);
   }
-  return s.queue;
+  s.queue
 }
 
 pub function restore_pending(s: State, pending: api.Card[]): State {
@@ -356,11 +356,11 @@ pub function restore_pending(s: State, pending: api.Card[]): State {
       next = enqueue(next, [card]);
     }
   }
-  return next;
+  next
 }
 
 pub function has_failed(s: State): bool {
-  return s.catalog.entries.any((item: Entry): bool => item.failed_at >= 0 && !s.held.any((held: api.Card): bool => held.id == item.id));
+  s.catalog.entries.any((item: Entry): bool => item.failed_at >= 0 && !s.held.any((held: api.Card): bool => held.id == item.id))
 }
 
 pub function retry_on_wifi(s: State): State {
@@ -370,18 +370,18 @@ pub function retry_on_wifi(s: State): State {
       next = retry(next, entry.id);
     }
   }
-  return next;
+  next
 }
 
 pub function next(s: State): Option[api.Card] {
   if !s.paused && s.catalog.cleanup.len() == 0 && s.queue.len() > 0 && s.fetching.is_none() && s.installing.is_none() && active(s).is_none() {
     return Some(s.queue[0]);
   }
-  return None;
+  None
 }
 
 pub function fetching(s: State, card: api.Card): State {
-  return State { ...s, queue: s.queue.drop(1), fetching: Some(card), revision: s.revision + 1i64 };
+  State { ...s, queue: s.queue.drop(1), fetching: Some(card), revision: s.revision + 1i64 }
 }
 
 pub function received(s: State, revision: i64, result: Result[api.DownloadPlan, api.Failure]): State {
@@ -422,19 +422,19 @@ pub function check(s: State): State {
   if s.action.is_none() && work_interval(s) >= 0 {
     return State { ...s, action: Some(Check) };
   }
-  return s;
+  s
 }
 
 pub function clear(s: State): State {
-  return State { ...s, queue: [], held: [], fetching: None, installing: None, paused: false, revision: s.revision + 1i64, action: Some(Clear) };
+  State { ...s, queue: [], held: [], fetching: None, installing: None, paused: false, revision: s.revision + 1i64, action: Some(Clear) }
 }
 
 pub function cancel(s: State): State {
-  return State { ...s, queue: [], held: [], fetching: None, installing: None, paused: false, revision: s.revision + 1i64, action: Some(Cancel) };
+  State { ...s, queue: [], held: [], fetching: None, installing: None, paused: false, revision: s.revision + 1i64, action: Some(Cancel) }
 }
 
 pub function resume(s: State): State {
-  return State { ...s, paused: false, note: "" };
+  State { ...s, paused: false, note: "" }
 }
 
 pub function work_interval(s: State): i32 {
@@ -444,24 +444,24 @@ pub function work_interval(s: State): i32 {
   if active(s).is_some() {
     return 750;
   }
-  return -1;
+  -1
 }
 
 pub function remove(s: State, id: string): State {
   let fetching = s.fetching.map((card: api.Card): bool => card.id == id).unwrap_or(false);
   let installing = s.installing.map((item: Install): bool => item.plan.id == id).unwrap_or(false);
-  return State {
+  State {
     ...s, action: Some(Remove(id)), queue: s.queue.filter((card: api.Card): bool => card.id != id), held: s.held.filter((card: api.Card): bool => card.id != id),
     fetching: if fetching { None } else { s.fetching }, revision: if fetching { s.revision + 1i64 } else { s.revision },
     installing: if installing { None } else { s.installing },
-  };
+  }
 }
 
 function with_catalog(s: State, entries: Entry[], cleanup: i64[], output: Output): Result[State, string] {
   if !output.save(entries, cleanup) {
     return Err("Could not save the download list.");
   }
-  return Ok(State { ...s, catalog: Catalog { ...s.catalog, entries: entries, cleanup: cleanup } });
+  Ok(State { ...s, catalog: Catalog { ...s.catalog, entries: entries, cleanup: cleanup } })
 }
 
 pub function enrich(s: State, cards: api.Card[], output: Output): State {
@@ -482,7 +482,7 @@ pub function enrich(s: State, cards: api.Card[], output: Output): State {
   if changed {
     return with_catalog(s, entries, s.catalog.cleanup, output).unwrap_or(s);
   }
-  return s;
+  s
 }
 
 function replace_track(s: State, setup: Install, output: Output): State {
@@ -615,7 +615,7 @@ function repair_ready(s: State, items: (string, i32)[], output: Output): State {
   for id in repair_ids {
     next = retry(next, id);
   }
-  return next;
+  next
 }
 
 function checked(s: State, output: Output): State {
@@ -701,7 +701,7 @@ pub function message(s: State): string {
   if s.failed > 1 {
     return s.failed.to_string() + " downloads failed. " + s.note;
   }
-  return s.note;
+  s.note
 }
 
 pub function playlist(s: State, entry: Entry, from: i32): api.Stream[] {
@@ -712,5 +712,5 @@ pub function playlist(s: State, entry: Entry, from: i32): api.Stream[] {
   for track in entry.tracks.drop(from) {
     tracks = tracks.append(api.Stream { title: track.title, url: "file://" + s.catalog.dir + "/" + track.name, chapter: track.chapter, key: track.key, art: track.art });
   }
-  return tracks;
+  tracks
 }

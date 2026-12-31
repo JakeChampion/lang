@@ -12,7 +12,7 @@ import "std/audio/pcm";
 import "std/u32";
 
 function valid_span(input: [u8], at: i64, end: i64): bool {
-  return at >= 0i64 && end >= at && end <= input.len() as i64 * 8i64;
+  at >= 0i64 && end >= at && end <= input.len() as i64 * 8i64
 }
 
 pub function read(input: [u8], at: i64, end: i64, count: i32): Result[(i64, u32), pcm.AudioError] {
@@ -29,7 +29,7 @@ pub function read(input: [u8], at: i64, end: i64, count: i32): Result[(i64, u32)
     value |= input[(at / 8i64) as i32 + i] as u64 << (i * 8) as u64;
   }
   let mask = if count == 32 { 4294967295u64 } else { (1u64 << count as u64) - 1u64 };
-  return Ok((at + count as i64, (value >> shift as u64 & mask) as u32));
+  Ok((at + count as i64, (value >> shift as u64 & mask) as u32))
 }
 
 function unary_width(at: i64, end: i64, remaining: i64): i32 {
@@ -40,7 +40,7 @@ function unary_width(at: i64, end: i64, remaining: i64): i32 {
   if width > remaining {
     width = remaining;
   }
-  return width as i32;
+  width as i32
 }
 
 pub function unary(input: [u8], at: i64, end: i64, limit: i32): Result[(i64, u32), pcm.AudioError] {
@@ -61,7 +61,7 @@ pub function unary(input: [u8], at: i64, end: i64, limit: i32): Result[(i64, u32
     at = next;
     count += width as u32;
   }
-  return Err(pcm.Header);
+  Err(pcm.Header)
 }
 
 pub function exponential(input: [u8], at: i64, end: i64): Result[(i64, u32), pcm.AudioError] {
@@ -70,7 +70,7 @@ pub function exponential(input: [u8], at: i64, end: i64): Result[(i64, u32), pcm
     return Ok((next, prefix));
   }
   let (stop, value) = read(input, next, end, prefix as i32 - 1)?;
-  return Ok((stop, value | 1u32 << prefix - 1u32));
+  Ok((stop, value | 1u32 << prefix - 1u32))
 }
 
 pub function code(input: [u8], at: i64, end: i64, maximum: u32): Result[(i64, u32), pcm.AudioError] {
@@ -84,6 +84,6 @@ pub function code(input: [u8], at: i64, end: i64, maximum: u32): Result[(i64, u3
     return Ok((next, short));
   }
   let (stop, bit) = read(input, next, end, 1)?;
-  return Ok((stop, (short << 1u32) - extras + bit));
+  Ok((stop, (short << 1u32) - extras + bit))
 }
 ```

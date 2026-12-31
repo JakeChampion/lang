@@ -21,39 +21,39 @@ pub const BOLD: i32 = 1;
 // The weights of the fonts that the controls use, in the order of the
 // faces.
 pub function weights(): i32[] {
-  return [400, 600];
+  [400, 600]
 }
 
 pub function surface(): i32 {
-  return draw.rgba(12, 16, 20, 240);
+  draw.rgba(12, 16, 20, 240)
 }
 
 pub function border(): i32 {
-  return draw.rgba(255, 255, 255, 36);
+  draw.rgba(255, 255, 255, 36)
 }
 
 pub function ink(): i32 {
-  return draw.rgb(230, 237, 242);
+  draw.rgb(230, 237, 242)
 }
 
 pub function muted(): i32 {
-  return draw.rgb(154, 167, 176);
+  draw.rgb(154, 167, 176)
 }
 
 pub function accent(): i32 {
-  return draw.rgb(74, 217, 255);
+  draw.rgb(74, 217, 255)
 }
 
 pub function row(): i32 {
-  return draw.rgba(255, 255, 255, 8);
+  draw.rgba(255, 255, 255, 8)
 }
 
 pub function row_pressed(): i32 {
-  return draw.rgba(255, 255, 255, 28);
+  draw.rgba(255, 255, 255, 28)
 }
 
 pub function row_on(): i32 {
-  return draw.rgba(74, 217, 255, 36);
+  draw.rgba(74, 217, 255, 36)
 }
 
 pub const TITLE: string = "Controls";
@@ -144,11 +144,11 @@ pub function is_toggle(a: fluid.Action): bool {
 }
 
 pub function (mt: Metrics) dp(n: f64): i32 {
-  return (n * mt.scale).round() as i32;
+  (n * mt.scale).round() as i32
 }
 
 pub function (mt: Metrics) sp(n: f64): i32 {
-  return (n * mt.font).round() as i32;
+  (n * mt.font).round() as i32
 }
 
 // The sizes of the parts of a row, in pixels.
@@ -157,17 +157,17 @@ struct RowSizes { pad_x: i32, pad_y: i32, name_px: i32, desc_px: i32, gap: i32, 
 function row_sizes(mt: Metrics, list_w: i32): RowSizes {
   let pad_x = mt.dp(12.0);
   let state_w = mt.dp(44.0);
-  return RowSizes { pad_x: pad_x, pad_y: mt.dp(10.0), name_px: mt.sp(15.0), desc_px: mt.sp(13.0), gap: mt.dp(2.0), state_w: state_w, text_w: list_w - 2 * pad_x - state_w - mt.dp(8.0) };
+  RowSizes { pad_x: pad_x, pad_y: mt.dp(10.0), name_px: mt.sp(15.0), desc_px: mt.sp(13.0), gap: mt.dp(2.0), state_w: state_w, text_w: list_w - 2 * pad_x - state_w - mt.dp(8.0) }
 }
 
 function row_height(fs: text.Fonts, mt: Metrics, s: RowSizes, a: fluid.Action): i32 {
   let lines = text.wrap(fs, REGULAR, s.desc_px, describe(a), s.text_w).len();
   let h = 2 * s.pad_y + text.line(fs, BOLD, s.name_px) + s.gap + lines * text.line(fs, REGULAR, s.desc_px);
-  return h.max(mt.dp(52.0));
+  h.max(mt.dp(52.0))
 }
 
 function intro_px(mt: Metrics): i32 {
-  return mt.sp(15.0);
+  mt.sp(15.0)
 }
 
 // The details at the end of the list: their title, and at most DETAILS
@@ -180,12 +180,12 @@ const DETAIL_LINES: i32 = 8;
 pub const DETAILS_TITLE: string = "Details";
 
 function detail_px(mt: Metrics): i32 {
-  return mt.sp(12.0);
+  mt.sp(12.0)
 }
 
 // The height of the details, below the last row.
 function details_height(fs: text.Fonts, mt: Metrics): i32 {
-  return mt.dp(16.0) + text.line(fs, BOLD, intro_px(mt)) + mt.dp(4.0) + DETAIL_LINES * text.line(fs, REGULAR, detail_px(mt));
+  mt.dp(16.0) + text.line(fs, BOLD, intro_px(mt)) + mt.dp(4.0) + DETAIL_LINES * text.line(fs, REGULAR, detail_px(mt))
 }
 
 // The place of each control on the window of `mt`.
@@ -213,7 +213,7 @@ pub function layout(fs: text.Fonts, mt: Metrics): fluid.Layout {
   let list_h = content.min(room - above - pad).max(0);
   let panel_h = above + list_h + pad;
   let panel = fluid.Rect { x: (mt.width - panel_w) / 2, y: mt.top + edge + (room - panel_h) / 2, w: panel_w, h: panel_h };
-  return fluid.Layout {
+  fluid.Layout {
     width: mt.width,
     height: mt.height,
     button: fluid.Rect { x: mt.width - edge - button, y: top, w: button, h: button },
@@ -224,14 +224,14 @@ pub function layout(fs: text.Fonts, mt: Metrics): fluid.Layout {
     rows: rows,
     content: content,
     slop: mt.dp(8.0),
-  };
+  }
 }
 
 // A frame of w by h with each pixel transparent.
 pub function clear_frame(w: i32, h: i32): draw.Frame {
   let f = draw.offscreen(w, h);
   f.store(0, 0, w, h, 0);
-  return f;
+  f
 }
 
 // A line of round dots from x0 and y0 to x1 and y1, `r` pixels thick.
@@ -253,7 +253,7 @@ function box_cover(x: i32, y: i32, w: f64, h: f64, r: f64): f64 {
   }
   let ox = qx.max(0.0);
   let oy = qy.max(0.0);
-  return (0.5 - ((ox * ox + oy * oy).sqrt() - r)).clamp01();
+  (0.5 - ((ox * ox + oy * oy).sqrt() - r)).clamp01()
 }
 
 // One channel of the premultiplied pixel of `fill` on the part `inner` of
@@ -267,7 +267,7 @@ function channel(fill: i32, edge: i32, shift: i32, inner: f64, ring: f64): i32 {
     fv = (fill >> shift & 255) as f64;
     ev = (edge >> shift & 255) as f64;
   }
-  return ((fv * fa * inner + ev * ea * ring).round() as i32).min(255) << shift;
+  ((fv * fa * inner + ev * ea * ring).round() as i32).min(255) << shift
 }
 
 // A box with round corners of radius r at x and y, in `fill`, with an edge
@@ -308,7 +308,7 @@ pub function button_frame(mt: Metrics, pressed: bool): draw.Frame {
   stroke(f, o + 10.0 * u, o + 16.0 * u, o + 20.0 * u, o + 16.0 * u, r, ink());
   f.disc((o + 16.0 * u).round() as i32, (o + 8.0 * u).round() as i32, (2.4 * u).round() as i32, ink());
   f.disc((o + 8.0 * u).round() as i32, (o + 16.0 * u).round() as i32, (2.4 * u).round() as i32, ink());
-  return f;
+  f
 }
 
 // The picture of the dialog with no rows: its box, its title, the frame rate
@@ -329,7 +329,7 @@ pub function panel_frame(fs: text.Fonts, mt: Metrics, l: fluid.Layout, speed: st
   let r = (mt.scale.round() as i32).max(1);
   stroke(f, cx - arm, cy - arm, cx + arm, cy + arm, r, muted());
   stroke(f, cx + arm, cy - arm, cx - arm, cy + arm, r, muted());
-  return f;
+  f
 }
 
 // The picture of what scrolls in the dialog: the first lines and each row.
@@ -399,7 +399,7 @@ pub function list_frame(fs: text.Fonts, mt: Metrics, l: fluid.Layout, m: fluid.M
       }
     }
   }
-  return f;
+  f
 }
 
 // The picture of the exit button of kid mode: a ring, a dot in its middle,
@@ -436,7 +436,7 @@ pub function exit_frame(mt: Metrics, part: f64): draw.Frame {
       }
     }
   }
-  return f;
+  f
 }
 
 // The picture of a note: `note` in a box, as wide as the text needs.
@@ -461,7 +461,7 @@ pub function note_frame(fs: text.Fonts, mt: Metrics, note: string): draw.Frame {
     cache = text.text(cache, f, fs, REGULAR, px, 0, (w - text.width(fs, REGULAR, px, line)) / 2, y, line, muted());
     y += line_h;
   }
-  return f;
+  f
 }
 
 // The id of the item of the fluid in the tree of the accessibility service,
@@ -516,5 +516,5 @@ pub function items(m: fluid.Model, now_ms: i64): android.AccessItem[] {
       out = out.append(android.AccessItem { id: ITEM_ROW + i, x: l.list.x, y: top, w: r.w, h: bottom - top, text: say, actions: android.ACCESS_CLICK });
     }
   }
-  return out;
+  out
 }

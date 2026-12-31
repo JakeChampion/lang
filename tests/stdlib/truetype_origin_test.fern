@@ -10,7 +10,7 @@ function font_of(data: string): Option[truetype.Font] {
   if let Ok(b) = base64.decode(data) {
     return truetype.parse(b);
   }
-  return None;
+  None
 }
 
 function numbers(ns: [i32]): string {
@@ -18,7 +18,7 @@ function numbers(ns: [i32]): string {
   for n in ns {
     out += n.to_string() + " ";
   }
-  return out;
+  out
 }
 
 // The box of the path of glyph `g`, and its extents.
@@ -30,7 +30,7 @@ function measured(f: truetype.Font, g: i32): string {
   if let Some(e) = f.extents(g) {
     return out + numbers([e.x_bearing, e.y_bearing, e.width, e.height]);
   }
-  return out + "no extents";
+  out + "no extents"
 }
 
 // The cases of the font `name`, each against the box and the extents
@@ -51,15 +51,15 @@ function check(name: string, data: string): test.TestOutcome {
       count += 1;
     }
   }
-  return test.assert_eq(count > 0, true);
+  test.assert_eq(count > 0, true)
 }
 
 function test_moved(): test.TestOutcome {
-  return check("moved", truetype_origin_vectors.moved());
+  check("moved", truetype_origin_vectors.moved())
 }
 
 function test_varied(): test.TestOutcome {
-  return check("varied", truetype_origin_vectors.varied());
+  check("varied", truetype_origin_vectors.varied())
 }
 
 // The bitmap of a glyph has the same origin as its path. The glyph "A"
@@ -74,7 +74,7 @@ function test_bitmap(): test.TestOutcome {
     return test.fail("the bitmap is too small");
   }
   let row = 5 * b.width;
-  return test.assert_eq(numbers([b.left, b.coverage[row] as i32, b.coverage[row + 9] as i32, b.coverage[row + 10] as i32]), "0 255 255 0 ");
+  test.assert_eq(numbers([b.left, b.coverage[row] as i32, b.coverage[row + 9] as i32, b.coverage[row + 10] as i32]), "0 255 255 0 ")
 }
 
 function main(): i32 {
@@ -82,5 +82,5 @@ function main(): i32 {
   r = r.it("a font with one design", test_moved);
   r = r.it("a variable font", test_varied);
   r = r.it("the bitmap of a glyph", test_bitmap);
-  return r.finish();
+  r.finish()
 }

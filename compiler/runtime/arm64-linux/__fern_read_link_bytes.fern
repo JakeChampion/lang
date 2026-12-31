@@ -25,5 +25,5 @@ function __fern_read_link_bytes(path: string): Result[i32[], IoError] {
   __store_i64(out, n as i64);
   __memcpy(out + 8, buf, n);
   let buf_own = __raw_string(buf, 4096);
-  return Ok(__raw_array(out));
+  Ok(__raw_array(out))
 }

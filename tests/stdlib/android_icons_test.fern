@@ -23,15 +23,15 @@ function drawn(paint: (draw.Frame, i32, i32, i32, i32) => ()): (i32, i32) {
     }
   }
   draw.release(f);
-  return (ink, edge);
+  (ink, edge)
 }
 
 function black(): i32 {
-  return draw.rgb(0, 0, 0);
+  draw.rgb(0, 0, 0)
 }
 
 function white(): i32 {
-  return draw.rgb(255, 255, 255);
+  draw.rgb(255, 255, 255)
 }
 
 // Each icon draws in the middle of its box, and leaves its border free.
@@ -44,7 +44,7 @@ function test_each_icon_draws_in_its_box(): test.TestOutcome {
       return test.fail("icon " + i.to_string() + " has " + ink.to_string() + " pixels, " + edge.to_string() + " of them in its border");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The variants of an icon differ: an edge of a heart has fewer pixels than
@@ -57,7 +57,7 @@ function test_variants_differ(): test.TestOutcome {
   let (one, _) = drawn(icons.repeat(c, true));
   let (back, _) = drawn(icons.chevron(c, true));
   let (down, _) = drawn(icons.chevron(c, false));
-  return test.assert_eq([edge < filled, one > circle, back > 0 && down > 0].map((b: bool): string => b.to_string()).join(" "), "true true true");
+  test.assert_eq([edge < filled, one > circle, back > 0 && down > 0].map((b: bool): string => b.to_string()).join(" "), "true true true")
 }
 
 // The mean column of the pixels of `paint` that are not white, in tenths
@@ -78,7 +78,7 @@ function middle_column(paint: (draw.Frame, i32, i32, i32, i32) => ()): i32 {
     }
   }
   draw.release(f);
-  return sum / n.max(1);
+  sum / n.max(1)
 }
 
 // `forward` is `back` turned to the right: the two have the same ink, and
@@ -88,7 +88,7 @@ function test_forward_mirrors_back(): test.TestOutcome {
   let (b, _) = drawn(icons.back(c));
   let (f, edge) = drawn(icons.forward(c));
   let same = (b - f).abs() * 20 <= b;
-  return test.assert_eq([same, edge == 0, middle_column(icons.back(c)) < 235, middle_column(icons.forward(c)) > 235].map((x: bool): string => x.to_string()).join(" "), "true true true true");
+  test.assert_eq([same, edge == 0, middle_column(icons.back(c)) < 235, middle_column(icons.forward(c)) > 235].map((x: bool): string => x.to_string()).join(" "), "true true true true")
 }
 
 function main(): i32 {
@@ -96,5 +96,5 @@ function main(): i32 {
   r = r.it("each icon draws in the middle of its box", test_each_icon_draws_in_its_box);
   r = r.it("the variants of an icon differ", test_variants_differ);
   r = r.it("forward is the mirror of back", test_forward_mirrors_back);
-  return r.finish();
+  r.finish()
 }

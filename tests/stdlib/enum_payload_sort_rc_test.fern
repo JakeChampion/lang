@@ -8,11 +8,11 @@ function make_names(k: i32): Result[string[], i32] {
     a = a.append("item_" + (k - i).to_string());
     i += 1;
   }
-  return Ok(a);
+  Ok(a)
 }
 
 function by_bytes(a: string, b: string): i32 {
-  return a.cmp(b);
+  a.cmp(b)
 }
 
 function ascending(xs: string[]): bool {
@@ -23,7 +23,7 @@ function ascending(xs: string[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function test_match_payload_sort(): test.TestOutcome {
@@ -55,7 +55,7 @@ function test_match_payload_sort(): test.TestOutcome {
     }
     rounds += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_payload_sort(): test.TestOutcome {
@@ -78,12 +78,12 @@ function test_empty_payload_sort(): test.TestOutcome {
     }
     rounds += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let r = test.new("enum payload sort RC (#5311)");
   r = r.it("match-extracted array into consuming sort", test_match_payload_sort);
   r = r.it("empty extracted array into consuming sort", test_empty_payload_sort);
-  return r.finish();
+  r.finish()
 }

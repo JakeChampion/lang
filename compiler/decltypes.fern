@@ -6,7 +6,7 @@ import "./util";
 import "std/string";
 
 pub function capture_spelling(t: typeinfo.Type): string {
-  return typeinfo.spelling(retained_type(t));
+  typeinfo.spelling(retained_type(t))
 }
 
 function retained_types(ts: typeinfo.Type[]): typeinfo.Type[] {
@@ -14,7 +14,7 @@ function retained_types(ts: typeinfo.Type[]): typeinfo.Type[] {
   for t in ts {
     out = out.append(retained_type(t));
   }
-  return out;
+  out
 }
 
 function retained_type(t: typeinfo.Type): typeinfo.Type {
@@ -52,14 +52,14 @@ function retained_type(t: typeinfo.Type): typeinfo.Type {
 }
 
 function declined(name: string): ast.ParamDecl {
-  return ast.ParamDecl { recv: false, name: name, type_name: "", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
+  ast.ParamDecl { recv: false, name: name, type_name: "", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }
 }
 
 pub function param_from_type(name: string, t: typeinfo.Type): ast.ParamDecl {
   if let typeinfo.TypeFunc(f) = t {
     return fn_param_from_type(name, t);
   }
-  return ast.ParamDecl { ...declined(name), type_name: typeref.erase_view_spelling(capture_spelling(t)) };
+  ast.ParamDecl { ...declined(name), type_name: typeref.erase_view_spelling(capture_spelling(t)) }
 }
 
 pub function fn_param_decl(name: string, tys: string[], ret: string): ast.ParamDecl {
@@ -71,7 +71,7 @@ pub function fn_param_decl(name: string, tys: string[], ret: string): ast.ParamD
       return declined(name);
     }
   }
-  return ast.ParamDecl { recv: false, name: name, type_name: "fn", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: ret, fn_param_types: tys, line: 0, col: 0 };
+  ast.ParamDecl { recv: false, name: name, type_name: "fn", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: ret, fn_param_types: tys, line: 0, col: 0 }
 }
 
 pub function fn_param_from_spelling(name: string, sp: string): ast.ParamDecl {
@@ -86,7 +86,7 @@ pub function fn_param_from_spelling(name: string, sp: string): ast.ParamDecl {
     params = params.append(typeref.render_type_ref(f.args[i]));
     i += 1;
   }
-  return fn_param_decl(name, params, typeref.render_type_ref(typeref.ref_fn_result(r)));
+  fn_param_decl(name, params, typeref.render_type_ref(typeref.ref_fn_result(r)))
 }
 
 pub function fn_param_from_type(name: string, t: typeinfo.Type): ast.ParamDecl {
@@ -108,14 +108,14 @@ pub function fn_param_from_type(name: string, t: typeinfo.Type): ast.ParamDecl {
     }
     return fn_param_decl(name, params, result);
   }
-  return declined(name);
+  declined(name)
 }
 
 pub function fn_param_from_var(v: ast.StmtVar): ast.ParamDecl {
   if v.type_name == "fn" && v.fn_ret.len() > 0 {
     return fn_param_from_spelling(v.name, "(" + v.fn_param_types.join(",") + ") => " + v.fn_ret);
   }
-  return fn_param_from_spelling(v.name, v.type_name);
+  fn_param_from_spelling(v.name, v.type_name)
 }
 
 pub function follow_reexports(mangled: string, keys: string[], targets: string[]): string {
@@ -136,10 +136,10 @@ pub function follow_reexports(mangled: string, keys: string[], targets: string[]
       return cur;
     }
   }
-  return cur;
+  cur
 }
 
 pub function canonical_imported_trait(prefix: string, name: string, keys: string[], targets: string[]): string {
   let origin = follow_reexports(util.mangled(prefix, name), keys, targets);
-  return slice_unchecked(origin, 0, origin.len() - name.len() - 2) + "." + name;
+  slice_unchecked(origin, 0, origin.len() - name.len() - 2) + "." + name
 }

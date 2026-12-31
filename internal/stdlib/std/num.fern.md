@@ -55,18 +55,18 @@ pub function (n: u64) is_palindrome(): bool {
     trailing = trailing * 10u64 + leading % 10u64;
     leading /= 10u64;
   }
-  return leading == trailing || leading == trailing / 10u64;
+  leading == trailing || leading == trailing / 10u64
 }
 
 pub function (n: i32) is_palindrome(): bool {
-  return n >= 0 && (n as u64).is_palindrome();
+  n >= 0 && (n as u64).is_palindrome()
 }
 
 pub function (n: u32) is_palindrome(): bool {
-  return (n as u64).is_palindrome();
+  (n as u64).is_palindrome()
 }
 
 pub function (n: i64) is_palindrome(): bool {
-  return n >= 0 && (n as u64).is_palindrome();
+  n >= 0 && (n as u64).is_palindrome()
 }
 ```

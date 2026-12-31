@@ -38,5 +38,5 @@ function main(): i32 {
       return 7;
     }
   }
-  return 5;
+  5
 }

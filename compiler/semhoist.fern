@@ -23,7 +23,7 @@ pub function hoist(f: ssasem.Func): Hoisted {
   if moved == 0 {
     return Hoisted { f: f, moved: 0 };
   }
-  return Hoisted { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, moved: moved };
+  Hoisted { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, moved: moved }
 }
 
 // `left` counts, for each value, the reads of the block at p or after it. It
@@ -53,7 +53,7 @@ function hoist_block(insts: ssa.SInst[], f: ssasem.Func, own left: i32[]): (ssa.
       p += 1;
     }
   }
-  return (insts, moved, left);
+  (insts, moved, left)
 }
 
 // `left` with `by` more reads of the value that `ins` reads a part of.
@@ -62,7 +62,7 @@ function counted_read(own left: i32[], ins: ssa.SInst, by: i32): i32[] {
   if (k == ssasem.array_get() || k == ssasem.length() || k == ssasem.record_get()) && ins.args[0] >= 0 {
     return left.with(ins.args[0], left[ins.args[0]] + by);
   }
-  return left;
+  left
 }
 
 // The values that `ins` can consume: the receiver of a write, or each
@@ -74,7 +74,7 @@ function consumed(ins: ssa.SInst): i32[] {
   if ins.kind_tag == ssasem.call() {
     return ins.args;
   }
-  return [];
+  []
 }
 
 function first_read(insts: ssa.SInst[], p: i32, v: i32, f: ssasem.Func): i32[] {
@@ -86,7 +86,7 @@ function first_read(insts: ssa.SInst[], p: i32, v: i32, f: ssasem.Func): i32[] {
     }
     q += 1;
   }
-  return [];
+  []
 }
 
 // Above a call, only a field read with no count moves. A call can have
@@ -101,12 +101,12 @@ function reads(ins: ssa.SInst, v: i32, call: bool, f: ssasem.Func): bool {
   if call {
     return k == ssasem.record_get() && !ssasem.counted(f, f.values[ins.result]);
   }
-  return k == ssasem.array_get() || k == ssasem.length();
+  k == ssasem.array_get() || k == ssasem.length()
 }
 
 function passable(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
-  return ssasem.reorderable(ins) || k == ssasem.array_get() || k == ssasem.with() || k == ssasem.append();
+  ssasem.reorderable(ins) || k == ssasem.array_get() || k == ssasem.with() || k == ssasem.append()
 }
 
 function feeders(insts: ssa.SInst[], p: i32, q: i32): i32[] {
@@ -134,7 +134,7 @@ function feeders(insts: ssa.SInst[], p: i32, q: i32): i32[] {
       out = out.append(i);
     }
   }
-  return out;
+  out
 }
 
 function defined_at(insts: ssa.SInst[], p: i32, before: i32, v: i32): Option[i32] {
@@ -143,7 +143,7 @@ function defined_at(insts: ssa.SInst[], p: i32, before: i32, v: i32): Option[i32
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function move_before(insts: ssa.SInst[], p: i32, lifted: i32[]): ssa.SInst[] {
@@ -159,7 +159,7 @@ function move_before(insts: ssa.SInst[], p: i32, lifted: i32[]): ssa.SInst[] {
       out = out.append(insts[i]);
     }
   }
-  return out;
+  out
 }
 
 // One use of a value. `at` is the place of the instruction in its block. The
@@ -204,11 +204,11 @@ pub function forward(f: ssasem.Func): Hoisted {
   if moved == 0 {
     return Hoisted { f: f, moved: 0 };
   }
-  return Hoisted { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, moved: moved };
+  Hoisted { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, moved: moved }
 }
 
 function element_write(f: ssasem.Func, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.result >= 0 && ins.args[0] >= 0 && typeinfo.is_array(f.values[ins.args[0]]);
+  ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.result >= 0 && ins.args[0] >= 0 && typeinfo.is_array(f.values[ins.args[0]])
 }
 
 function writers(f: ssasem.Func): i32[] {
@@ -220,7 +220,7 @@ function writers(f: ssasem.Func): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // A read of an element, a test of an index, or a read of the length.
@@ -228,7 +228,7 @@ function array_read(ins: ssa.SInst): bool {
   if ins.result < 0 || ins.args.len() == 0 || ins.args[0] < 0 {
     return false;
   }
-  return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 || ins.kind_tag == ssasem.length() && ins.args.len() == 1;
+  ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 || ins.kind_tag == ssasem.length() && ins.args.len() == 1
 }
 
 function read_after_write(g: ssa.SFunc, writer: i32[]): bool {
@@ -239,7 +239,7 @@ function read_after_write(g: ssa.SFunc, writer: i32[]): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // The uses of each value that a write takes or gives.
@@ -264,7 +264,7 @@ function chain_uses(g: ssa.SFunc, writer: i32[], pos: i32[]): Use[] {
       out = out.append(Use { value: v, block: bi, at: b.insts.len(), slot: 0, kind: ssasem.term_use() });
     }
   }
-  return out;
+  out
 }
 
 function inst_uses(own out: Use[], b: ssa.SBlock, bi: i32, k: i32, wanted: bool[], pos: i32[]): Use[] {
@@ -279,7 +279,7 @@ function inst_uses(own out: Use[], b: ssa.SBlock, bi: i32, k: i32, wanted: bool[
       }
     }
   }
-  return out;
+  out
 }
 
 // For the result of each read, the value that it reads in place of its array,
@@ -304,7 +304,7 @@ function targets(c: Chains): i32[] {
       }
     }
   }
-  return to;
+  to
 }
 
 function unread(c: Chains, own to: i32[], root: i32): i32[] {
@@ -313,7 +313,7 @@ function unread(c: Chains, own to: i32[], root: i32): i32[] {
       to = to.with(v, -1);
     }
   }
-  return to;
+  to
 }
 
 // True when the place (`bi`, `k`) is after the definition of `v` on each path.
@@ -322,7 +322,7 @@ function after_def(c: Chains, v: i32, bi: i32, k: i32): bool {
   if at < 0 {
     return false;
   }
-  return if at == bi { c.sites.at[v] < k } else { ssadeps.dom_holds(c.dom, bi, at) };
+  if at == bi { c.sites.at[v] < k } else { ssadeps.dom_holds(c.dom, bi, at) }
 }
 
 // The newest result of a write that the read `ins` at (`bi`, `k`) can read,
@@ -344,16 +344,16 @@ function newest(c: Chains, ins: ssa.SInst, bi: i32, k: i32): i32 {
       return -1;
     }
   }
-  return cur;
+  cur
 }
 
 function reads_array(u: Use): bool {
-  return u.slot == 0 && (u.kind == ssasem.array_get() || u.kind == ssasem.length());
+  u.slot == 0 && (u.kind == ssasem.array_get() || u.kind == ssasem.length())
 }
 
 // True when the use `u` comes after the place (`bi`, `k`) on each path.
 function follows(c: Chains, u: Use, bi: i32, k: i32): bool {
-  return if u.block == bi { u.at > k } else { ssadeps.dom_holds(c.dom, u.block, bi) };
+  if u.block == bi { u.at > k } else { ssadeps.dom_holds(c.dom, u.block, bi) }
 }
 
 // The base of an i32 index and the constant that the index adds to it. The
@@ -376,15 +376,15 @@ function offset_of(c: Chains, v: i32): Option[(i32, i32)] {
   if ins.op == ast.AddOp && small_constant(a) {
     return Some((ins.args[1], a.imm));
   }
-  return Some((v, 0));
+  Some((v, 0))
 }
 
 function sum(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.op == ast.AddOp || ins.op == ast.SubOp);
+  ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.op == ast.AddOp || ins.op == ast.SubOp)
 }
 
 function small_constant(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CONST_INT && ins.str == "" && ins.imm > -(1 << 20) && ins.imm < 1 << 20;
+  ins.kind_tag == ssa.CONST_INT && ins.str == "" && ins.imm > -(1 << 20) && ins.imm < 1 << 20
 }
 
 // True when the write and the read have no element in common. A test of an
@@ -399,7 +399,7 @@ function apart(c: Chains, write: ssa.SInst, read: ssa.SInst): bool {
   let Some((rb, rc)) = offset_of(c, read.args[1]) else {
     return false;
   };
-  return wb == rb && (rc - wc >= ssasem.span_of(c.values, write) || wc - rc >= ssasem.span_of(c.values, read));
+  wb == rb && (rc - wc >= ssasem.span_of(c.values, write) || wc - rc >= ssasem.span_of(c.values, read))
 }
 
 // The blocks that control can enter after the block `from`, on paths that
@@ -418,7 +418,7 @@ function entered_after(g: ssa.SFunc, pos: i32[], from: i32, stop: i32): bool[] {
       }
     }
   }
-  return seen;
+  seen
 }
 
 // True when no instruction reads `root` after the write that takes it,
@@ -432,7 +432,7 @@ function dead_after_write(c: Chains, root: i32, to: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function forwarded(c: Chains, u: Use, to: i32[]): bool {
@@ -440,5 +440,5 @@ function forwarded(c: Chains, u: Use, to: i32[]): bool {
     return false;
   }
   let r = c.g.blocks[u.block].insts[u.at].result;
-  return r >= 0 && to[r] >= 0;
+  r >= 0 && to[r] >= 0
 }

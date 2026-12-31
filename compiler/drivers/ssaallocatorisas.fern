@@ -21,13 +21,13 @@ function require(ok: bool, group: string): () {
 }
 
 function fixture(code: string): string {
-  return ".text\n__fern_alloc:\n" + code + "\nret\n";
+  ".text\n__fern_alloc:\n" + code + "\nret\n"
 }
 
 function sample(code: string): isa.Op {
   let p = isa.allocator_program(fixture(code));
   require(p.error == "" && p.ops.len() == 2 && p.ops[1].kind == 18, "sample: " + code);
-  return p.ops[0];
+  p.ops[0]
 }
 
 function actual(): () {
@@ -95,7 +95,7 @@ function actual_special(op: isa.Op, line: string): i32 {
     require(op.kind == 0, "syscall remains unproved");
     return 1;
   }
-  return 0;
+  0
 }
 
 function stack_base(reg: string, i: i32, displacement: string): () {

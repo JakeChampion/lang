@@ -8,11 +8,11 @@ import "./screen";
 import "./ui";
 
 function ip(a: u8, b: u8, c: u8, d: u8): Option[net.IpAddr] {
-  return Some(net.V4([a, b, c, d]));
+  Some(net.V4([a, b, c, d]))
 }
 
 function group(formed: bool, owner: bool, address: string): p2p.Group {
-  return p2p.Group { formed: formed, owner: owner, owner_address: address };
+  p2p.Group { formed: formed, owner: owner, owner_address: address }
 }
 
 function peers(count: i32): p2p.Peer[] {
@@ -20,7 +20,7 @@ function peers(count: i32): p2p.Peer[] {
   for k in 0..count {
     out = out.append(p2p.Peer { name: "phone " + k.to_string(), address: "02:00:00:00:00:0" + k.to_string(), status: 3 });
   }
-  return out;
+  out
 }
 
 function names(list: p2p.Peer[]): string {
@@ -28,7 +28,7 @@ function names(list: p2p.Peer[]): string {
   for p in list {
     out = out.append(p.name);
   }
-  return out.join(", ");
+  out.join(", ")
 }
 
 function bools(list: bool[]): string {
@@ -36,7 +36,7 @@ function bools(list: bool[]): string {
   for b in list {
     out = out.append(b.to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function ints(list: i32[]): string {
@@ -44,14 +44,14 @@ function ints(list: i32[]): string {
   for k in list {
     out = out.append(k.to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function addr(a: Option[net.IpAddr]): string {
   let Some(x) = a else {
     return "none";
   };
-  return net.socket_addr(x, 1).to_string();
+  net.socket_addr(x, 1).to_string()
 }
 
 function change_name(c: direct.Change): string {
@@ -78,7 +78,7 @@ function test_a_new_group_gives_the_role(): test.TestOutcome {
   let client = direct.change(lan.ROLE_ANY, None, false, group(true, false, "192.168.49.1"));
   let lead = lan.ROLE_LEAD.to_string();
   let follow = lan.ROLE_FOLLOW.to_string();
-  return test.assert_eq(change_name(owner) + " | " + change_name(client), "joined " + lead + " 192.168.49.1:1 192.168.49.255:1 | joined " + follow + " 192.168.49.1:1 192.168.49.255:1");
+  test.assert_eq(change_name(owner) + " | " + change_name(client), "joined " + lead + " 192.168.49.1:1 192.168.49.255:1 | joined " + follow + " 192.168.49.1:1 192.168.49.255:1")
 }
 
 // The same group again changes nothing, except that an owner with no
@@ -90,7 +90,7 @@ function test_the_same_group_keeps_the_state(): test.TestOutcome {
     change_name(direct.change(lan.ROLE_LEAD, at, false, group(true, true, "192.168.49.1"))),
     change_name(direct.change(lan.ROLE_FOLLOW, at, false, group(true, false, "192.168.49.1"))),
   ];
-  return test.assert_eq(got.join(", "), "same, relisten, same");
+  test.assert_eq(got.join(", "), "same, relisten, same")
 }
 
 // A group with another owner, or a new role in the same group, closes the
@@ -102,7 +102,7 @@ function test_a_new_owner_or_role_joins_again(): test.TestOutcome {
   let lost = direct.change(lan.ROLE_FOLLOW, at, false, group(true, false, ""));
   let follow = lan.ROLE_FOLLOW.to_string();
   let lead = lan.ROLE_LEAD.to_string();
-  return test.assert_eq(change_name(moved) + " | " + change_name(swapped) + " | " + change_name(lost), "joined " + follow + " 192.168.50.7:1 192.168.50.255:1 | joined " + lead + " 192.168.49.1:1 192.168.49.255:1 | joined " + follow + " none none");
+  test.assert_eq(change_name(moved) + " | " + change_name(swapped) + " | " + change_name(lost), "joined " + follow + " 192.168.50.7:1 192.168.50.255:1 | joined " + lead + " 192.168.49.1:1 192.168.49.255:1 | joined " + follow + " none none")
 }
 
 // A group that is not formed closes the state, also while the phones talk
@@ -117,20 +117,20 @@ function test_ungroup_while_talking(): test.TestOutcome {
     direct.has_group(lan.ROLE_LEAD, false, false),
     direct.has_group(lan.ROLE_ANY, false, false),
   ];
-  return test.assert_eq(left + " " + bools(got), "left true true true true false");
+  test.assert_eq(left + " " + bools(got), "left true true true true false")
 }
 
 function test_same_owner(): test.TestOutcome {
   let a = ip(192u8, 168u8, 49u8, 1u8);
   let b = ip(192u8, 168u8, 49u8, 2u8);
   let got: bool[] = [direct.same_owner(None, None), direct.same_owner(a, a), direct.same_owner(a, b), direct.same_owner(None, a), direct.same_owner(a, None)];
-  return test.assert_eq(bools(got), "true true false false false");
+  test.assert_eq(bools(got), "true true false false false")
 }
 
 // Only an IPv4 owner has a subnet broadcast address.
 function test_subnet_broadcast(): test.TestOutcome {
   let got: string[] = [addr(direct.subnet_broadcast("192.168.49.1")), addr(direct.subnet_broadcast("10.0.0.200")), addr(direct.subnet_broadcast("fe80::1")), addr(direct.subnet_broadcast("")), addr(direct.subnet_broadcast("192.168.49"))];
-  return test.assert_eq(got.join(", "), "192.168.49.255:1, 10.0.0.255:1, none, none, none");
+  test.assert_eq(got.join(", "), "192.168.49.255:1, 10.0.0.255:1, none, none, none")
 }
 
 // The app takes peers and groups unless Wi-Fi Direct is off, and asks for
@@ -144,7 +144,7 @@ function test_the_search_state(): test.TestOutcome {
     retries = retries.append(direct.retries(d));
   }
   let after: bool[] = [direct.retries(direct.discovery(true)), direct.retries(direct.discovery(false))];
-  return test.assert_eq(bools(enabled) + " | " + bools(retries) + " | " + bools(after), "true false true true true | false false false false true | false true");
+  test.assert_eq(bools(enabled) + " | " + bools(retries) + " | " + bools(after), "true false true true true | false false false false true | false true")
 }
 
 // The pages of an empty list, a list that fits on one page, a list of
@@ -166,19 +166,19 @@ function test_peer_pages(): test.TestOutcome {
     }
     got = got.append(count.to_string() + " " + direct.paged(count).to_string() + " " + pages.join(" "));
   }
-  return test.assert_eq(got.join(" | "), "0 false [] | 3 false [phone 0, phone 1, phone 2] | 4 true [phone 0, phone 1] [phone 2, phone 3] | 6 true [phone 0, phone 1] [phone 2, phone 3] [phone 4, phone 5] | 7 true [phone 0, phone 1] [phone 2, phone 3] [phone 4, phone 5] [phone 6]");
+  test.assert_eq(got.join(" | "), "0 false [] | 3 false [phone 0, phone 1, phone 2] | 4 true [phone 0, phone 1] [phone 2, phone 3] | 6 true [phone 0, phone 1] [phone 2, phone 3] [phone 4, phone 5] | 7 true [phone 0, phone 1] [phone 2, phone 3] [phone 4, phone 5] [phone 6]")
 }
 
 // A new list keeps the page that shows, unless the list fits on one page
 // or ends before the page starts.
 function test_a_new_list_keeps_the_page(): test.TestOutcome {
   let got: i32[] = [direct.kept_start(0, 0), direct.kept_start(2, 0), direct.kept_start(2, screen.PEER_ROWS), direct.kept_start(2, 5), direct.kept_start(4, 5), direct.kept_start(4, 4), direct.kept_start(6, 5)];
-  return test.assert_eq(ints(got), "0 0 0 2 4 0 0");
+  test.assert_eq(ints(got), "0 0 0 2 4 0 0")
 }
 
 // A page past the end of the list is empty.
 function test_a_page_past_the_end(): test.TestOutcome {
-  return test.assert_eq("[" + names(direct.page(peers(2), 4)) + "] [" + names(direct.page([], 0)) + "]", "[] []");
+  test.assert_eq("[" + names(direct.page(peers(2), 4)) + "] [" + names(direct.page([], 0)) + "]", "[] []")
 }
 
 // An invitation goes only to a peer that is still in the list.
@@ -192,7 +192,7 @@ function test_an_invitation_to_a_peer_that_vanished(): test.TestOutcome {
     });
   }
   let empty = direct.invitee([], 0).is_none();
-  return test.assert_eq(got.join(", ") + " " + empty.to_string(), "none, 02:00:00:00:00:00, 02:00:00:00:00:01, none true");
+  test.assert_eq(got.join(", ") + " " + empty.to_string(), "none, 02:00:00:00:00:00, 02:00:00:00:00:01, none true")
 }
 
 // Only status 1 of WifiP2pDevice is a pending invitation.
@@ -201,7 +201,7 @@ function test_the_invite_status(): test.TestOutcome {
   for status in [0, 1, 2, 3, 4] {
     got = got.append(direct.invited(p2p.Peer { name: "a", address: "b", status: status }));
   }
-  return test.assert_eq(bools(got), "false true false false false");
+  test.assert_eq(bools(got), "false true false false false")
 }
 
 function main(): i32 {
@@ -218,5 +218,5 @@ function main(): i32 {
   r = r.it("a page past the end is empty", test_a_page_past_the_end);
   r = r.it("an invitation to a peer that vanished", test_an_invitation_to_a_peer_that_vanished);
   r = r.it("the invite status", test_the_invite_status);
-  return r.finish();
+  r.finish()
 }

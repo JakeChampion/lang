@@ -26,21 +26,21 @@ pub function place_bits(hop: i32, index: i32): i32 {
   if index < 0 || index >= INDEX_LIMIT || hop < 0 || hop >= HOP_LIMIT {
     return 0;
   }
-  return (hop << INDEX_BITS | index) + 1 << PLACE_SHIFT;
+  (hop << INDEX_BITS | index) + 1 << PLACE_SHIFT
 }
 
 pub function has_place(slot: i32): bool {
-  return slot >> PLACE_SHIFT != 0;
+  slot >> PLACE_SHIFT != 0
 }
 
 pub function hop_of(slot: i32): i32 {
-  return (slot >> PLACE_SHIFT) - 1 >> INDEX_BITS;
+  (slot >> PLACE_SHIFT) - 1 >> INDEX_BITS
 }
 
 // The index in a scope. In the first scope of a call it counts from the first
 // parameter.
 pub function index_of(slot: i32): i32 {
-  return (slot >> PLACE_SHIFT) - 1 & INDEX_LIMIT - 1;
+  (slot >> PLACE_SHIFT) - 1 & INDEX_LIMIT - 1
 }
 
 // A scope of the interpreter. `at[i]` is the index of `names[i]`, or -1 when
@@ -50,24 +50,24 @@ struct Frame { names: string[], at: i32[], count: i32, exact: bool }
 struct Sim { frames: Frame[], moves: interpheap.MoveKeys, flags: i32 }
 
 function open_frame(): Frame {
-  return Frame { names: [], at: [], count: 0, exact: true };
+  Frame { names: [], at: [], count: 0, exact: true }
 }
 
 function push(s: Sim): Sim {
-  return Sim { ...s, frames: s.frames.append(open_frame()) };
+  Sim { ...s, frames: s.frames.append(open_frame()) }
 }
 
 function push_if(s: Sim, scoped: bool): Sim {
   if !scoped {
     return s;
   }
-  return push(s);
+  push(s)
 }
 
 // The frames of `outer` again. A block that ends drops the scopes that it
 // opened and the names that it bound.
 function leave(outer: Sim): Sim {
-  return outer;
+  outer
 }
 
 function bind(s: Sim, name: string): Sim {
@@ -75,17 +75,17 @@ function bind(s: Sim, name: string): Sim {
   let f = s.frames[top];
   let at = if f.exact { f.count } else { -1 };
   let next = Frame { names: f.names.append(name), at: f.at.append(at), count: f.count + 1, exact: f.exact };
-  return Sim { ...s, frames: s.frames.with(top, next) };
+  Sim { ...s, frames: s.frames.with(top, next) }
 }
 
 // The scope of the read gets slots that this pass cannot count.
 function inexact(s: Sim): Sim {
   let top = s.frames.len() - 1;
-  return Sim { ...s, frames: s.frames.with(top, Frame { ...s.frames[top], exact: false }) };
+  Sim { ...s, frames: s.frames.with(top, Frame { ...s.frames[top], exact: false }) }
 }
 
 function bind_unknown(s: Sim, name: string): Sim {
-  return bind(inexact(s), name);
+  bind(inexact(s), name)
 }
 
 // The bits of the place of `name`, or 0.
@@ -103,7 +103,7 @@ function place(s: Sim, name: string): i32 {
     }
     d -= 1;
   }
-  return 0;
+  0
 }
 
 // The block opens a scope when one of its statements binds a name.
@@ -113,15 +113,15 @@ pub function body_binds(body: ast.Stmt[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function stmt_binds(st: ast.Stmt): bool {
-  return match st { ast.StmtVar(_) => true, ast.StmtDefer(d) => stmt_binds(d.action), _ => false };
+  match st { ast.StmtVar(_) => true, ast.StmtDefer(d) => stmt_binds(d.action), _ => false }
 }
 
 pub function is_value_block_lambda(lm: ast.ExprLambda): bool {
-  return lm.params.len() == 0 && ast.is_value_block_origin(lm.origin);
+  lm.params.len() == 0 && ast.is_value_block_origin(lm.origin)
 }
 
 // The names of a destructuring pattern, in the order in which the interpreter
@@ -144,16 +144,16 @@ function bind_destr(s: Sim, d: ast.Destr): Sim {
   for b in binds {
     out = if b.nested.len() > 0 { bind_destr(out, b.nested[0]) } else { bind(out, b.name) };
   }
-  return out;
+  out
 }
 
 function expr(e: ast.Expr, s: Sim): (ast.Expr, Sim) {
   let (out, tail, handled) = astwalk.map_expr_where(e, s, stmt_at, expr_at, astwalk.descend_all);
-  return (out, tail);
+  (out, tail)
 }
 
 function block(stmts: ast.Stmt[], s: Sim): (ast.Stmt[], Sim) {
-  return astwalk.map_stmts_where(stmts, s, stmt_at, expr_at, astwalk.descend_all);
+  astwalk.map_stmts_where(stmts, s, stmt_at, expr_at, astwalk.descend_all)
 }
 
 // A value block gives the value of its last statement. An `if` there runs
@@ -170,7 +170,7 @@ function value_block(stmts: ast.Stmt[], s: Sim): ast.Stmt[] {
     out = out.append(st);
     cur = tail;
   }
-  return out.append(value_terminal(stmts[end], cur));
+  out.append(value_terminal(stmts[end], cur))
 }
 
 function value_terminal(st: ast.Stmt, s: Sim): ast.Stmt {
@@ -182,7 +182,7 @@ function value_terminal(st: ast.Stmt, s: Sim): ast.Stmt {
     return match_at(m, s, true);
   }
   let (out, tail, handled) = astwalk.map_stmt_where(st, s, stmt_at, expr_at, astwalk.descend_all);
-  return out;
+  out
 }
 
 // The names that an arm binds when its pattern matches a variant, in the
@@ -213,7 +213,7 @@ function variant_binders(pv: ast.PatVariant): string[] {
   for extra in pv.extra_bindings {
     out = append_named(out, extra);
   }
-  return out;
+  out
 }
 
 // A payload that the pattern names `_` gets no slot.
@@ -221,7 +221,7 @@ function append_named(own names: string[], name: string): string[] {
   if name.len() == 0 || name == "_" {
     return names;
   }
-  return names.append(name);
+  names.append(name)
 }
 
 function match_at(m: ast.StmtMatch, s: Sim, value_form: bool): ast.Stmt {
@@ -253,7 +253,7 @@ function match_at(m: ast.StmtMatch, s: Sim, value_form: bool): ast.Stmt {
     }
     arms = arms.append(ast.MatchArm { ...arm, guard: guard, body: body });
   }
-  return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scrutinee, arms: arms });
+  ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scrutinee, arms: arms })
 }
 
 function var_at(v: ast.StmtVar, s: Sim): (ast.Stmt, Sim) {
@@ -272,7 +272,7 @@ function var_at(v: ast.StmtVar, s: Sim): (ast.Stmt, Sim) {
 
 function scoped_block(stmts: ast.Stmt[], s: Sim): ast.Stmt[] {
   let (out, tail) = block(stmts, push_if(s, body_binds(stmts)));
-  return out;
+  out
 }
 
 function for_at(f: ast.StmtFor, s: Sim): (ast.Stmt, Sim) {
@@ -280,7 +280,7 @@ function for_at(f: ast.StmtFor, s: Sim): (ast.Stmt, Sim) {
   let inner = push(cs);
   inner = if f.destr.binds.len() > 0 { bind_destr(inner, f.destr) } else { bind(inner, f.var_name) };
   let (body, tail) = block(f.body, inner);
-  return (ast.StmtFor(ast.StmtFor { ...f, iter: iter, body: body }), leave(cs));
+  (ast.StmtFor(ast.StmtFor { ...f, iter: iter, body: body }), leave(cs))
 }
 
 function stmt_at(st: ast.Stmt, s: Sim): (ast.Stmt, Sim, bool) {
@@ -303,7 +303,7 @@ function stmt_at(st: ast.Stmt, s: Sim): (ast.Stmt, Sim, bool) {
   if let ast.StmtMatch(m) = st {
     return (match_at(m, s, false), leave(s), true);
   }
-  return (st, s, false);
+  (st, s, false)
 }
 
 // A closure runs in a scope of its own. That scope holds the captured names,
@@ -318,7 +318,7 @@ function closure_at(lm: ast.ExprLambda, s: Sim): ast.ExprLambda {
     inner = inexact(inner);
   }
   let (body, tail) = block(lm.body, inner);
-  return ast.ExprLambda { ...lm, body: body };
+  ast.ExprLambda { ...lm, body: body }
 }
 
 function ident_at(i: ast.ExprIdent, s: Sim): ast.ExprIdent {
@@ -326,7 +326,7 @@ function ident_at(i: ast.ExprIdent, s: Sim): ast.ExprIdent {
   if s.moves.at.len() > 0 && s.moves.has(i.line, i.col) {
     slot |= LAST;
   }
-  return ast.ExprIdent { ...i, slot: slot };
+  ast.ExprIdent { ...i, slot: slot }
 }
 
 function expr_at(e: ast.Expr, s: Sim): (ast.Expr, Sim, bool) {
@@ -347,7 +347,7 @@ function expr_at(e: ast.Expr, s: Sim): (ast.Expr, Sim, bool) {
       }
     }
   }
-  return (e, s, false);
+  (e, s, false)
 }
 
 // The body of a function with a slot in each identifier. `params` has the
@@ -359,5 +359,5 @@ pub function resolve(params: string[], body: ast.Stmt[], moves: interpheap.MoveK
     s = bind(s, name);
   }
   let (out, tail) = block(body, s);
-  return out;
+  out
 }

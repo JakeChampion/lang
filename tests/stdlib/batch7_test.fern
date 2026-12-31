@@ -1,27 +1,27 @@
 import "std/test";
 
 function test_i64_lt(): test.TestOutcome {
-  return test.assert_lt(5000000000 as i64, 9000000000 as i64);
+  test.assert_lt(5000000000 as i64, 9000000000 as i64)
 }
 
 function test_i64_le(): test.TestOutcome {
-  return test.assert_le(5000000000 as i64, 5000000000 as i64);
+  test.assert_le(5000000000 as i64, 5000000000 as i64)
 }
 
 function test_i64_gt(): test.TestOutcome {
-  return test.assert_gt(9000000000 as i64, 5000000000 as i64);
+  test.assert_gt(9000000000 as i64, 5000000000 as i64)
 }
 
 function test_i64_ge(): test.TestOutcome {
-  return test.assert_ge(5000000000 as i64, 5000000000 as i64);
+  test.assert_ge(5000000000 as i64, 5000000000 as i64)
 }
 
 function test_u32_lt(): test.TestOutcome {
-  return test.assert_lt(1u32, 4294967295u32);
+  test.assert_lt(1u32, 4294967295u32)
 }
 
 function test_u64_gt(): test.TestOutcome {
-  return test.assert_gt(18446744073709551615u64, 0u64);
+  test.assert_gt(18446744073709551615u64, 0u64)
 }
 
 function test_i64_lt_failure_message(): test.TestOutcome {
@@ -36,20 +36,20 @@ function test_i64_lt_failure_message(): test.TestOutcome {
       return test.fail("expected lt_i64(10, 5) to fail");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_f64_bits_round_trip(): test.TestOutcome {
   let x: f64 = 1.0;
   let bits = f64_bits(x);
-  return test.assert_eq(bits, 4607182418800017408 as i64);
+  test.assert_eq(bits, 4607182418800017408 as i64)
 }
 
 function test_f64_from_bits_round_trips(): test.TestOutcome {
   let x: f64 = 3.14;
   let bits = f64_bits(x);
   let back = f64_from_bits(bits);
-  return test.assert_eq_f64_exact(back, x);
+  test.assert_eq_f64_exact(back, x)
 }
 
 function test_stat_workflow(r: test.TestRunner): test.TestRunner {
@@ -73,7 +73,7 @@ function test_stat_workflow(r: test.TestRunner): test.TestRunner {
   rr = rr.it("is_dir true on dir", () => test.assert_is_dir(dir));
   rr = rr.it("is_file false on dir", () => match_invert_to_pass(test.assert_is_file(dir)));
 
-  return rr;
+  rr
 }
 
 function match_invert_to_pass(result: test.TestOutcome): test.TestOutcome {
@@ -85,33 +85,33 @@ function match_invert_to_pass(result: test.TestOutcome): test.TestOutcome {
       return test.fail("expected the assertion to fail");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_json_simple_equal(): test.TestOutcome {
-  return test.assert_json_eq("{\"a\":1}", "{\"a\":1}");
+  test.assert_json_eq("{\"a\":1}", "{\"a\":1}")
 }
 
 function test_json_key_order_independent(): test.TestOutcome {
-  return test.assert_json_eq(
+  test.assert_json_eq(
     "{\"a\":1,\"b\":2,\"c\":3}",
     "{\"c\":3,\"a\":1,\"b\":2}",
-  );
+  )
 }
 
 function test_json_nested_arrays(): test.TestOutcome {
-  return test.assert_json_eq(
+  test.assert_json_eq(
     "{\"items\":[1,2,{\"x\":\"y\"}]}",
     "{\"items\":[1,2,{\"x\":\"y\"}]}",
-  );
+  )
 }
 
 function test_json_differing_values_fails(): test.TestOutcome {
-  return match_invert_to_pass(test.assert_json_eq("[1,2,3]", "[1,2,4]"));
+  match_invert_to_pass(test.assert_json_eq("[1,2,3]", "[1,2,4]"))
 }
 
 function test_json_invalid_actual_fails(): test.TestOutcome {
-  return match_invert_to_pass(test.assert_json_eq("{not json", "{}"));
+  match_invert_to_pass(test.assert_json_eq("{not json", "{}"))
 }
 
 function main(): i32 {
@@ -136,5 +136,5 @@ function main(): i32 {
   r = r.it("json differing values fails", test_json_differing_values_fails);
   r = r.it("json invalid actual fails", test_json_invalid_actual_fails);
 
-  return r.finish();
+  r.finish()
 }

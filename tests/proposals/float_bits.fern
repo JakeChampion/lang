@@ -8,56 +8,56 @@ import "std/string";
 struct Fields { sign: i32, exp: i32, mantissa: u64 }
 
 function BIAS(): i32 {
-  return 1023;
+  1023
 }
 
 function MANT_BITS(): i32 {
-  return 52;
+  52
 }
 
 function MANT_MASK(): u64 {
-  return 4503599627370495;
+  4503599627370495
 }
 
 function EXP_MASK(): u64 {
-  return 2047;
+  2047
 }
 
 function IMPLICIT(): u64 {
-  return 4503599627370496;
+  4503599627370496
 }
 
 function decode(x: f64): Fields {
   let b = f64_bits(x) as u64;
-  return Fields {
+  Fields {
     sign: (b >> 63 & 1) as i32,
     exp: (b >> 52 & EXP_MASK()) as i32,
     mantissa: b & MANT_MASK(),
-  };
+  }
 }
 
 function encode(f: Fields): u64 {
-  return f.sign as u64 << 63 | f.exp as u64 << 52 | f.mantissa;
+  f.sign as u64 << 63 | f.exp as u64 << 52 | f.mantissa
 }
 
 function CLASS_ZERO(): i32 {
-  return 0;
+  0
 }
 
 function CLASS_SUBNORMAL(): i32 {
-  return 1;
+  1
 }
 
 function CLASS_NORMAL(): i32 {
-  return 2;
+  2
 }
 
 function CLASS_INFINITE(): i32 {
-  return 3;
+  3
 }
 
 function CLASS_NAN(): i32 {
-  return 4;
+  4
 }
 
 function classify(f: Fields): i32 {
@@ -73,7 +73,7 @@ function classify(f: Fields): i32 {
     }
     return CLASS_NAN();
   }
-  return CLASS_NORMAL();
+  CLASS_NORMAL()
 }
 
 function class_name(c: i32): string {
@@ -89,25 +89,25 @@ function class_name(c: i32): string {
   if c == CLASS_INFINITE() {
     return "infinite";
   }
-  return "nan";
+  "nan"
 }
 
 function significand(f: Fields): u64 {
   if f.exp == 0 {
     return f.mantissa;
   }
-  return f.mantissa | IMPLICIT();
+  f.mantissa | IMPLICIT()
 }
 
 function unbiased_exp(f: Fields): i32 {
   if f.exp == 0 {
     return 1 - BIAS();
   }
-  return f.exp - BIAS();
+  f.exp - BIAS()
 }
 
 function corpus(): f64[] {
-  return [
+  [
     0.0,
     -0.0,
     1.0, 0.0 - 1.0, 2.0, 0.5, 0.0 - 0.5,
@@ -122,16 +122,16 @@ function corpus(): f64[] {
     f64_from_bits(-4503599627370496),
     f64_from_bits(9221120237041090560),
     f64_from_bits(9218868437227405313),
-  ];
+  ]
 }
 
 function names(): string[] {
-  return [
+  [
     "0.0", "-0.0", "1.0", "-1.0", "2.0", "0.5", "-0.5",
     "3.0", "10.0", "0.1", "1e100", "1e-100", "pi",
     "min subnormal", "max subnormal", "min normal", "max finite",
     "-0.0 by bits", "+Inf", "-Inf", "quiet NaN", "signalling NaN",
-  ];
+  ]
 }
 
 function describe(x: f64): string {
@@ -145,7 +145,7 @@ function describe(x: f64): string {
     s = s + " = " + significand(f).to_string() + " x 2^"
       + (unbiased_exp(f) - MANT_BITS()).to_string();
   }
-  return s;
+  s
 }
 
 function pow2(e: i32): f64 {
@@ -159,7 +159,7 @@ function pow2(e: i32): f64 {
   for i in 0..0 - e {
     v *= 0.5;
   }
-  return v;
+  v
 }
 
 function test_the_fields_rebuild_the_original_bits(): test.TestOutcome {
@@ -174,7 +174,7 @@ function test_the_fields_rebuild_the_original_bits(): test.TestOutcome {
         + want.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_single_bit_position_round_trips(): test.TestOutcome {
@@ -188,7 +188,7 @@ function test_every_single_bit_position_round_trips(): test.TestOutcome {
         + (bits as u64).to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_fields_reproduce_the_value(): test.TestOutcome {
@@ -209,7 +209,7 @@ function test_the_fields_reproduce_the_value(): test.TestOutcome {
         + " reconstructs as " + v.to_string() + ", not " + xs[i].to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_classifier_agrees_with_the_stdlib(): test.TestOutcome {
@@ -233,7 +233,7 @@ function test_the_classifier_agrees_with_the_stdlib(): test.TestOutcome {
         + ", std/f64 says is_finite=" + x.is_finite().to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_sign_bit_survives_where_comparison_cannot(): test.TestOutcome {
@@ -268,7 +268,7 @@ function test_the_sign_bit_survives_where_comparison_cannot(): test.TestOutcome 
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_subnormal_boundary_is_continuous(): test.TestOutcome {
@@ -294,7 +294,7 @@ function test_the_subnormal_boundary_is_continuous(): test.TestOutcome {
   if !(maxsub < minnorm) {
     return test.fail("the largest subnormal is not below the smallest normal");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_powers_of_two_walk_the_exponent(): test.TestOutcome {
@@ -314,7 +314,7 @@ function test_powers_of_two_walk_the_exponent(): test.TestOutcome {
     }
     x *= 2.0;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_nan_payloads_are_distinguishable(): test.TestOutcome {
@@ -335,7 +335,7 @@ function test_nan_payloads_are_distinguishable(): test.TestOutcome {
     return test.fail("NaN compares equal to itself; this test is no longer"
       + " about what it says it is");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -355,5 +355,5 @@ function main(): i32 {
   t = t.it("the subnormal boundary is continuous", test_the_subnormal_boundary_is_continuous);
   t = t.it("powers of two walk the exponent", test_powers_of_two_walk_the_exponent);
   t = t.it("nan payloads are distinguishable", test_nan_payloads_are_distinguishable);
-  return t.finish();
+  t.finish()
 }

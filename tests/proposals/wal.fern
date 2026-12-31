@@ -5,7 +5,7 @@ import "std/i64";
 import "std/string";
 
 function HEADER(): i32 {
-  return 6;
+  6
 }
 
 function crc_of(payload: u8[]): i32 {
@@ -13,11 +13,11 @@ function crc_of(payload: u8[]): i32 {
   for i in 0..payload.len() {
     h = (h * 131 + payload[i] as i64) % 2147483647;
   }
-  return h as i32;
+  h as i32
 }
 
 function put_u16(out: u8[], v: i32): u8[] {
-  return out.append((v % 256) as u8).append((v / 256 % 256) as u8);
+  out.append((v % 256) as u8).append((v / 256 % 256) as u8)
 }
 
 function put_u32(out: u8[], v: i32): u8[] {
@@ -27,11 +27,11 @@ function put_u32(out: u8[], v: i32): u8[] {
     o = o.append((x % 256) as u8);
     x /= 256;
   }
-  return o;
+  o
 }
 
 function get_u16(bs: u8[], at: i32): i32 {
-  return bs[at] as i32 + bs[at + 1] as i32 * 256;
+  bs[at] as i32 + bs[at + 1] as i32 * 256
 }
 
 function get_u32(bs: u8[], at: i32): i32 {
@@ -41,7 +41,7 @@ function get_u32(bs: u8[], at: i32): i32 {
     v = v + bs[at + i] as i32 * mul;
     mul *= 256;
   }
-  return v;
+  v
 }
 
 function frame(payload: u8[]): u8[] {
@@ -51,7 +51,7 @@ function frame(payload: u8[]): u8[] {
   for i in 0..payload.len() {
     out = out.append(payload[i]);
   }
-  return out;
+  out
 }
 
 function append_record(log: u8[], payload: u8[]): u8[] {
@@ -60,7 +60,7 @@ function append_record(log: u8[], payload: u8[]): u8[] {
   for i in 0..f.len() {
     out = out.append(f[i]);
   }
-  return out;
+  out
 }
 
 struct Replay { records: u8[][], torn: bool, consumed: i32 }
@@ -85,7 +85,7 @@ function replay(log: u8[]): Replay {
     recs = recs.append(payload);
     pos = pos + HEADER() + len;
   }
-  return Replay { records: recs, torn: pos != n, consumed: pos };
+  Replay { records: recs, torn: pos != n, consumed: pos }
 }
 
 function bytes_of(s: string): u8[] {
@@ -93,7 +93,7 @@ function bytes_of(s: string): u8[] {
   for i in 0..s.len() {
     out = out.append(s[i]);
   }
-  return out;
+  out
 }
 
 function bytes_eq(a: u8[], b: u8[]): bool {
@@ -105,7 +105,7 @@ function bytes_eq(a: u8[], b: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function take_bytes(bs: u8[], k: i32): u8[] {
@@ -113,11 +113,11 @@ function take_bytes(bs: u8[], k: i32): u8[] {
   for i in 0..k {
     out = out.append(bs[i]);
   }
-  return out;
+  out
 }
 
 function corpus(): u8[][] {
-  return [
+  [
     bytes_of("first"),
     [],
     [0 as u8],
@@ -126,7 +126,7 @@ function corpus(): u8[][] {
     bytes_of("a longer record with spaces and punctuation!"),
     [0 as u8, 1 as u8, 2 as u8, 253 as u8, 254 as u8, 255 as u8],
     bytes_of("last"),
-  ];
+  ]
 }
 
 function build_log(recs: u8[][]): u8[] {
@@ -134,7 +134,7 @@ function build_log(recs: u8[][]): u8[] {
   for i in 0..recs.len() {
     log = append_record(log, recs[i]);
   }
-  return log;
+  log
 }
 
 function whole_records_within(recs: u8[][], k: i32): i32 {
@@ -148,7 +148,7 @@ function whole_records_within(recs: u8[][], k: i32): i32 {
     pos = end;
     n += 1;
   }
-  return n;
+  n
 }
 
 function test_every_truncation_yields_a_valid_prefix(): test.TestOutcome {
@@ -176,7 +176,7 @@ function test_every_truncation_yields_a_valid_prefix(): test.TestOutcome {
         + " of " + k.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_whole_log_replays_exactly(): test.TestOutcome {
@@ -198,7 +198,7 @@ function test_a_whole_log_replays_exactly(): test.TestOutcome {
         + recs[i].len().to_string() + ")");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_corruption_never_invents_a_record(): test.TestOutcome {
@@ -215,7 +215,7 @@ function test_corruption_never_invents_a_record(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_corrupt_payload_stops_the_replay(): test.TestOutcome {
@@ -235,7 +235,7 @@ function test_a_corrupt_payload_stops_the_replay(): test.TestOutcome {
     return test.fail("the corruption changed the log's length, so this"
       + " test is not about the checksum");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_empty_log_is_not_torn(): test.TestOutcome {
@@ -249,7 +249,7 @@ function test_an_empty_log_is_not_torn(): test.TestOutcome {
     return test.fail("a zero-length record did not replay as one empty"
       + " record");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_replay_after_k_appends_gives_the_first_k(): test.TestOutcome {
@@ -273,7 +273,7 @@ function test_replay_after_k_appends_gives_the_first_k(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_framing_is_binary_safe(): test.TestOutcome {
@@ -294,7 +294,7 @@ function test_the_framing_is_binary_safe(): test.TestOutcome {
         + " did not survive the round trip");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
@@ -406,5 +406,5 @@ function main(): i32 {
   t = t.it("replay after k appends gives the first k", test_replay_after_k_appends_gives_the_first_k);
   t = t.it("the framing is binary safe", test_the_framing_is_binary_safe);
   t = t.it("a real file survives a real truncation", test_a_real_file_survives_a_real_truncation);
-  return t.finish();
+  t.finish()
 }

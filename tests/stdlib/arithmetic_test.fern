@@ -1,23 +1,23 @@
 import "std/test";
 
 function test_addition(): test.TestOutcome {
-  return test.assert_eq(2 + 2, 4);
+  test.assert_eq(2 + 2, 4)
 }
 
 function test_subtraction(): test.TestOutcome {
-  return test.assert_eq(10 - 7, 3);
+  test.assert_eq(10 - 7, 3)
 }
 
 function test_multiplication(): test.TestOutcome {
-  return test.assert_eq(6 * 7, 42);
+  test.assert_eq(6 * 7, 42)
 }
 
 function test_integer_division(): test.TestOutcome {
-  return test.assert_eq(20 / 6, 3);
+  test.assert_eq(20 / 6, 3)
 }
 
 function test_modulo(): test.TestOutcome {
-  return test.assert_eq(17 % 5, 2);
+  test.assert_eq(17 % 5, 2)
 }
 
 function test_modulo_table(): test.TestOutcome {
@@ -31,23 +31,23 @@ function test_modulo_table(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lt(): test.TestOutcome {
-  return test.assert_lt(3, 7);
+  test.assert_lt(3, 7)
 }
 
 function test_le(): test.TestOutcome {
-  return test.assert_le(7, 7);
+  test.assert_le(7, 7)
 }
 
 function test_gt(): test.TestOutcome {
-  return test.assert_gt(9, 1);
+  test.assert_gt(9, 1)
 }
 
 function test_ge(): test.TestOutcome {
-  return test.assert_ge(9, 9);
+  test.assert_ge(9, 9)
 }
 
 function main(): i32 {
@@ -62,5 +62,5 @@ function main(): i32 {
   r = r.it("less or equal", test_le);
   r = r.it("greater than", test_gt);
   r = r.it("greater or equal", test_ge);
-  return r.finish();
+  r.finish()
 }

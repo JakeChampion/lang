@@ -23,7 +23,7 @@ pub function ends(): string[] {
   for k in 0..slots.COUNT {
     out = out.append(slots.state_end(k)).append(slots.picture_end(k));
   }
-  return out;
+  out
 }
 
 // The archive with the files of the games `names`. `read` gives the bytes of
@@ -38,17 +38,17 @@ pub function made(names: [string], read: (string) => u8[]): u8[] {
       }
     }
   }
-  return zip.write(files).unwrap_or([]);
+  zip.write(files).unwrap_or([])
 }
 
 pub function is_backup(bytes: [u8]): bool {
   if !archive.is_archive(bytes) {
     return false;
   }
-  return match zip.parse(bytes) {
+  match zip.parse(bytes) {
     Ok(a) => a.find(MARK).is_some(),
     Err(_) => false,
-  };
+  }
 }
 
 // The name is one that the app gives a file of a game: capital letters, digits
@@ -60,7 +60,7 @@ function known(name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function plain(name: string): bool {
@@ -69,7 +69,7 @@ function plain(name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The files of the archive `bytes`, or no file when it is damaged.
@@ -89,5 +89,5 @@ pub function files(bytes: [u8]): zip.File[] {
       out = out.append(zip.File { name: e.name, data: data });
     }
   }
-  return out;
+  out
 }

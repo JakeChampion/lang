@@ -16,5 +16,5 @@ function __fern_bytes_append_back(own a: i32[], dist: i32, n: i32): i32[] {
       return a;
     }
   }
-  return __fern_bytes_append_back_slow(a, dist, n);
+  __fern_bytes_append_back_slow(a, dist, n)
 }

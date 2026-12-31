@@ -59,7 +59,7 @@ pub struct Pattern { re: bre.Bre, fixed: string, is_fixed: bool, icase: bool }
 pub struct Grep { authors: Pattern[], committers: Pattern[], body: Pattern[], all_match: bool, invert: bool, mailmap: mailmap.Mailmap }
 
 pub function no_grep(): Grep {
-  return Grep { authors: [], committers: [], body: [], all_match: false, invert: false, mailmap: mailmap.empty() };
+  Grep { authors: [], committers: [], body: [], all_match: false, invert: false, mailmap: mailmap.empty() }
 }
 
 // The sorts of the topological order: the order of the graph, the
@@ -81,18 +81,18 @@ pub const BY_AUTHOR: i32 = 2;
 pub struct Opts { line: bool, line_renames: linelog.Renames, reflog_walk: bool, max_age: i64, min_age: i64, first_parent: bool, topo: bool, order: i32, items: string[], bloom: i64[][], rewrite: bool, min_parents: i32, max_parents: i32, grep: Grep, full_history: bool, simplify_merges: bool, left_only: bool, right_only: bool, cherry_pick: bool, cherry_mark: bool, ancestry: bool, ancestry_of: string[], boundary: bool, by_decoration: bool, decorated: Map[string, bool] }
 
 pub function options(): Opts {
-  return Opts { line: false, line_renames: linelog.Renames { on: false, find: treediff.detect_default() }, reflog_walk: false, max_age: -1, min_age: -1, first_parent: false, topo: false, order: BY_GRAPH, items: [], bloom: [], rewrite: false, min_parents: 0, max_parents: -1, grep: no_grep(), full_history: false, simplify_merges: false, left_only: false, right_only: false, cherry_pick: false, cherry_mark: false, ancestry: false, ancestry_of: [], boundary: false, by_decoration: false, decorated: Map { } };
+  Opts { line: false, line_renames: linelog.Renames { on: false, find: treediff.detect_default() }, reflog_walk: false, max_age: -1, min_age: -1, first_parent: false, topo: false, order: BY_GRAPH, items: [], bloom: [], rewrite: false, min_parents: 0, max_parents: -1, grep: no_grep(), full_history: false, simplify_merges: false, left_only: false, right_only: false, cherry_pick: false, cherry_mark: false, ancestry: false, ancestry_of: [], boundary: false, by_decoration: false, decorated: Map { } }
 }
 
 // True when the walk drops the commits that change nothing it looks at:
 // `prune` of git.
 function prunes(o: Opts): bool {
-  return o.items.len() > 0 || o.by_decoration;
+  o.items.len() > 0 || o.by_decoration
 }
 
 // True when the walk must find each commit before it shows one.
 pub function must_limit(o: Opts): bool {
-  return o.left_only || o.right_only || o.cherry_pick || o.cherry_mark || o.ancestry || o.by_decoration || o.simplify_merges || o.line && o.rewrite;
+  o.left_only || o.right_only || o.cherry_pick || o.cherry_mark || o.ancestry || o.by_decoration || o.simplify_merges || o.line && o.rewrite
 }
 
 // A commit of the list, with its committer date.
@@ -109,20 +109,20 @@ struct Item { hash: string, time: i64 }
 pub struct Walk { patch_opts: patch.Opts, g: walk.Graph, flags: Map[string, i32], parents: Map[string, string[]], list: Item[], head: i32, pending: string[], names: string[], opts: Opts, limited: bool, failed: string, topo: Topo[], treesame: Map[string, bool[]], lines: Map[string, linelog.Entry[]] }
 
 pub function walk_of(g: walk.Graph, o: Opts): Walk {
-  return Walk { patch_opts: patch.defaults(), g: g, flags: Map { }, parents: Map { }, list: [], head: 0, pending: [], names: [], opts: o, limited: false, failed: "", topo: [], treesame: Map { }, lines: Map { } };
+  Walk { patch_opts: patch.defaults(), g: g, flags: Map { }, parents: Map { }, list: [], head: 0, pending: [], names: [], opts: o, limited: false, failed: "", topo: [], treesame: Map { }, lines: Map { } }
 }
 
 pub function flag(w: Walk, h: string): i32 {
-  return w.flags.get_or(h, 0);
+  w.flags.get_or(h, 0)
 }
 
 function set(w: Walk, h: string, f: i32): Walk {
-  return Walk { ...w, flags: w.flags.insert(h, flag(w, h) | f) };
+  Walk { ...w, flags: w.flags.insert(h, flag(w, h) | f) }
 }
 
 function node(w: Walk, h: string): (Walk, walk.Node) {
   let (g, n) = walk.node(w.g, h);
-  return (Walk { ...w, g: g }, n);
+  (Walk { ...w, g: g }, n)
 }
 
 // The parents of `h` after the simplification.
@@ -131,11 +131,11 @@ pub function parents(w: Walk, h: string): (Walk, string[]) {
     return (w, ps);
   }
   let (now, n) = node(w, h);
-  return (now, n.parents);
+  (now, n.parents)
 }
 
 function relevant(w: Walk, h: string): bool {
-  return (flag(w, h) & (UNINTERESTING | BOTTOM)) != UNINTERESTING;
+  (flag(w, h) & (UNINTERESTING | BOTTOM)) != UNINTERESTING
 }
 
 // The list from `head` on, with `c` after each commit of its date or later.
@@ -153,7 +153,7 @@ function by_date(list: Item[], head: i32, c: Item): Item[] {
   if lo == list.len() {
     return array.slice(list, head, lo).append(c);
   }
-  return array.slice(list, head, lo).append(c).concat(array.slice(list, lo, list.len()));
+  array.slice(list, head, lo).append(c).concat(array.slice(list, lo, list.len()))
 }
 
 function insert(w: Walk, h: string): Walk {
@@ -165,24 +165,24 @@ function insert(w: Walk, h: string): Walk {
   if now.head < now.list.len() / 2 && (now.list.len() == now.head || now.list[now.list.len() - 1].time >= c.time) {
     return Walk { ...now, list: now.list.append(c) };
   }
-  return Walk { ...now, list: by_date(now.list, now.head, c), head: 0 };
+  Walk { ...now, list: by_date(now.list, now.head, c), head: 0 }
 }
 
 // The first commit of the list, and the walk without it.
 function popped(w: Walk): (Walk, Item) {
-  return (Walk { ...w, head: w.head + 1 }, w.list[w.head]);
+  (Walk { ...w, head: w.head + 1 }, w.list[w.head])
 }
 
 // Adds a commit that the command line names, with `flags`: UNINTERESTING
 // and BOTTOM for an excluded commit.
 pub function add(w: Walk, h: string, flags: i32): Walk {
-  return add_named(w, h, flags, "");
+  add_named(w, h, flags, "")
 }
 
 // Adds the commit `h` with the name `name` of the command line.
 pub function add_named(w_in: Walk, h: string, flags: i32, name: string): Walk {
   let (w, _) = node(w_in, h);
-  return Walk { ...set(w, h, flags), pending: w.pending.append(h), names: w.names.append(name) };
+  Walk { ...set(w, h, flags), pending: w.pending.append(h), names: w.names.append(name) }
 }
 
 // Each ancestor of `h` that the walk has read is UNINTERESTING.
@@ -202,7 +202,7 @@ function mark_parents_uninteresting(w_in: Walk, h: string): Walk {
       }
     }
   }
-  return w;
+  w
 }
 
 // Puts the parents of `c` on the list: `process_parents` of git. A commit
@@ -252,13 +252,13 @@ function process_parents(w_in: Walk, c: string): Walk {
       break;
     }
   }
-  return w;
+  w
 }
 
 // True if the trees of `a` and `b` differ in the pathspec.
 function differ(w: Walk, a: string, b: string): (Walk, bool) {
   let (s, d) = treediff.differ(w.g.store, a, b, w.opts.items);
-  return (Walk { ...w, g: walk.Graph { ...w.g, store: s } }, d);
+  (Walk { ...w, g: walk.Graph { ...w.g, store: s } }, d)
 }
 
 // True if the commit `c` differs from its parent `nth` in the pathspec:
@@ -277,7 +277,7 @@ function compare(w: Walk, c: string, n: walk.Node, pn: walk.Node, nth: i32): (Wa
   if nth == 0 && w.opts.bloom.len() > 0 && n.pos >= 0 && pn.ok && commitgraph.maybe_changed(w.g.cg, n.pos, w.opts.bloom) == 0 {
     return (w, false);
   }
-  return differ(w, pn.tree, n.tree);
+  differ(w, pn.tree, n.tree)
 }
 
 // Marks `c` TREESAME when its tree is the tree of a parent in the
@@ -338,7 +338,7 @@ function simplify(w_in: Walk, c: string): Walk {
   if if relevant_parents > 0 { !relevant_change } else { !irrelevant_change } {
     w = set(w, c, TREESAME);
   }
-  return w;
+  w
 }
 
 // ---- grep ----
@@ -366,11 +366,11 @@ function pattern_matches(p: Pattern, line: u8[], from: i32, to: i32): bool {
     }
     return false;
   }
-  return p.re.search_range_bytes(line, from, to);
+  p.re.search_range_bytes(line, from, to)
 }
 
 function lower(b: u8): u8 {
-  return if b >= b'A' && b <= b'Z' { b + 32 } else { b };
+  if b >= b'A' && b <= b'Z' { b + 32 } else { b }
 }
 
 // The text `NAME <EMAIL>` of a header line from `from` to `stop`, with the
@@ -386,7 +386,7 @@ function person_text(g: Grep, body: u8[], from: i32, stop: i32): (u8[], i32, i32
   }
   let (name, email) = mailmap.map_user(g.mailmap, p.name, p.email);
   let out = (name + " <" + email + ">").bytes();
-  return (out, 0, out.len());
+  (out, 0, out.len())
 }
 
 // True if the commit with the content `body` matches the patterns of
@@ -454,7 +454,7 @@ function commit_match(g: Grep, body: u8[]): bool {
   if g.invert {
     return !any;
   }
-  return if g.all_match { all } else { any };
+  if g.all_match { all } else { any }
 }
 
 // ---- The choice of each commit ----
@@ -464,7 +464,7 @@ pub function interesting(w: Walk, c: string): (Walk, bool) {
   if w.opts.boundary && (flag(w, c) & CHILD_SHOWN) != 0 {
     return (w, true);
   }
-  return wanted(w, c);
+  wanted(w, c)
 }
 
 // True if a walk of `--walk-reflogs` shows the commit `c`: the commit
@@ -476,12 +476,12 @@ pub function reflog_wanted(w_in: Walk, c: string): (Walk, bool) {
     return (w1, false);
   }
   let w = simplify(w1, c);
-  return wanted(w, c);
+  wanted(w, c)
 }
 
 // The walk with the flags `f` of the commit `h` set.
 pub function with_flag(w: Walk, h: string, f: i32): Walk {
-  return set(w, h, f);
+  set(w, h, f)
 }
 
 // True if the walk shows `c`: `get_commit_action` of git.
@@ -521,7 +521,7 @@ function wanted(w_in: Walk, c: string): (Walk, bool) {
     }
     return (w, count >= 2);
   }
-  return (w, true);
+  (w, true)
 }
 
 // The parent of the list `ps` to follow through a TREESAME commit, or "".
@@ -541,7 +541,7 @@ function one_relevant_parent(w: Walk, ps: string[]): string {
       found = p;
     }
   }
-  return found;
+  found
 }
 
 // The parents of the shown commit `c` with each TREESAME commit passed:
@@ -581,7 +581,7 @@ function rewrite(w_in: Walk, c: string): Walk {
       kept = kept.append(p);
     }
   }
-  return Walk { ...w, parents: w.parents.insert(c, kept) };
+  Walk { ...w, parents: w.parents.insert(c, kept) }
 }
 
 // ---- The walk ----
@@ -598,7 +598,7 @@ function still_interesting(w: Walk, date: i64, slop: i32): i32 {
       return SLOP;
     }
   }
-  return slop - 1;
+  slop - 1
 }
 
 // Finds each commit of a limited walk: `limit_list` of git.
@@ -655,7 +655,7 @@ function limit_list(w_in: Walk): Walk {
       }
     }
   }
-  return w;
+  w
 }
 
 // The patch id of the commit `c` against its first parent, or "" for a
@@ -674,7 +674,7 @@ function patch_id(w_in: Walk, c: string): (Walk, string) {
   }
   let (s1, changes) = treediff.changes(w.g.store, base, n.tree, w.opts.items);
   let (s2, text) = patch.patch_id_text(s1, changes, w.patch_opts);
-  return (Walk { ...w, g: walk.Graph { ...w.g, store: s2 } }, objects.hash_of(w.g.store.width, "blob", text));
+  (Walk { ...w, g: walk.Graph { ...w.g, store: s2 } }, objects.hash_of(w.g.store.width, "blob", text))
 }
 
 // Marks the commits of each side of `A...B` whose patch is on the other
@@ -723,7 +723,7 @@ function cherry_pick_list(w_in: Walk): Walk {
       }
     }
   }
-  return w;
+  w
 }
 
 // Keeps the commits of the list that are on a path of the history through
@@ -781,7 +781,7 @@ function limit_to_ancestry(w_in: Walk): Walk {
       w = set(w, c.hash, UNINTERESTING);
     }
   }
-  return w;
+  w
 }
 
 // A commit of the queue of the topological sort, with its date and the
@@ -802,7 +802,7 @@ function queue_put(q: Queued[], c: Queued, by_time: bool): Queued[] {
       hi = mid;
     }
   }
-  return array.slice(q, 0, lo).append(c).concat(array.slice(q, lo, q.len()));
+  array.slice(q, 0, lo).append(c).concat(array.slice(q, lo, q.len()))
 }
 
 // The time that the topological sort compares: the committer date, or the
@@ -814,10 +814,10 @@ function sort_time(w: Walk, h: string): (Walk, i64) {
   }
   let got = store.read(w.g.store, h);
   let now = Walk { ...w, g: walk.Graph { ...w.g, store: got.store } };
-  return match got.object {
+  match got.object {
     Ok(o) => (now, log.commit_of(h, o.body).author.time),
     Err(_) => (now, 0),
-  };
+  }
 }
 
 // The commits `hashes` in a topological order: `sort_in_topological_order`
@@ -831,7 +831,7 @@ pub function sorted_topo(w_in: Walk, hashes: string[]): (Walk, string[]) {
     items = items.append(Item { hash: h, time: n.time });
   }
   let sorted = topo_sort(Walk { ...w, list: items, head: 0 });
-  return (Walk { ...sorted, list: w.list, head: w.head }, sorted.list.map((c: Item): string => c.hash));
+  (Walk { ...sorted, list: w.list, head: w.head }, sorted.list.map((c: Item): string => c.hash))
 }
 
 // The list in a topological order: each commit before its parents, as
@@ -889,7 +889,7 @@ function topo_sort(w_in: Walk): Walk {
     w = w5;
     out = out.append(Item { hash: c.hash, time: n.time });
   }
-  return Walk { ...w, list: out, head: 0 };
+  Walk { ...w, list: out, head: 0 }
 }
 
 // The walk ready for its first commit: the commits of the command line in
@@ -937,7 +937,7 @@ pub function prepare(w_in: Walk): Walk {
       w = simplify_merges(w);
     }
   }
-  return w;
+  w
 }
 
 // The next commit that the walk shows, or "": `get_revision_1` of git.
@@ -986,19 +986,19 @@ pub function next(w_in: Walk): (Walk, string) {
       return (set(w, c.hash, SHOWN), c.hash);
     }
   }
-  return (w, "");
+  (w, "")
 }
 
 // ---- The ranges of `-L` (line-log.c of git) ----
 
 // The ranges of `-L` of the first commit of the walk.
 pub function with_lines(w: Walk, c: string, entries: linelog.Entry[]): Walk {
-  return Walk { ...w, lines: w.lines.insert(c, entries) };
+  Walk { ...w, lines: w.lines.insert(c, entries) }
 }
 
 // The ranges of `-L` of `c`, with the changes of `c` that touch them.
 pub function lines_of(w: Walk, c: string): linelog.Entry[] {
-  return w.lines.get_or(c, []);
+  w.lines.get_or(c, [])
 }
 
 // Adds the ranges `range` to the ranges of `c` (`add_line_range`).
@@ -1006,7 +1006,7 @@ function add_lines(w: Walk, c: string, range: linelog.Entry[]): Walk {
   if let Some(old) = w.lines.get(c) {
     return Walk { ...w, lines: w.lines.insert(c, linelog.merge(old, range)) };
   }
-  return Walk { ...w, lines: w.lines.insert(c, range) };
+  Walk { ...w, lines: w.lines.insert(c, range) }
 }
 
 // The tree of the commit `c`, or "" for none.
@@ -1015,7 +1015,7 @@ function tree_of(w: Walk, c: string): (Walk, string) {
     return (w, "");
   }
   let (w1, n) = node(w, c);
-  return (w1, n.tree);
+  (w1, n.tree)
 }
 
 // Takes the ranges of `-L` across the commit `c` to its parents, and
@@ -1061,7 +1061,7 @@ function line_step(w_in: Walk, c: string): (Walk, bool) {
   for i in 0..count {
     w = add_lines(w, ps[i], found[i]);
   }
-  return (Walk { ...w, lines: w.lines.remove(c) }, true);
+  (Walk { ...w, lines: w.lines.remove(c) }, true)
 }
 
 // The parent to show for the parent `p` of a commit of a walk of `-L`
@@ -1110,7 +1110,7 @@ function line_filter(w_in: Walk): Walk {
     }
     w = Walk { ...w, parents: w.parents.insert(c.hash, out) };
   }
-  return Walk { ...w, list: kept, head: 0 };
+  Walk { ...w, list: kept, head: 0 }
 }
 
 // ---- The topological walk with generation numbers (revision.c) ----
@@ -1127,7 +1127,7 @@ const STACK: i32 = 2;
 struct Heap { kind: i32, hashes: string[], gens: i64[], dates: i64[], ctrs: i32[], ctr: i32 }
 
 function heap_new(kind: i32): Heap {
-  return Heap { kind: kind, hashes: [], gens: [], dates: [], ctrs: [], ctr: 0 };
+  Heap { kind: kind, hashes: [], gens: [], dates: [], ctrs: [], ctr: 0 }
 }
 
 // True when the entry `i` comes out before the entry `j`.
@@ -1138,7 +1138,7 @@ function before(q: Heap, i: i32, j: i32): bool {
   if q.dates[i] != q.dates[j] {
     return q.dates[i] > q.dates[j];
   }
-  return q.ctrs[i] < q.ctrs[j];
+  q.ctrs[i] < q.ctrs[j]
 }
 
 function swap(own q: Heap, i: i32, j: i32): Heap {
@@ -1147,7 +1147,7 @@ function swap(own q: Heap, i: i32, j: i32): Heap {
   let d = q.dates[i];
   let c = q.ctrs[i];
   q = Heap { ...q, hashes: q.hashes.with(i, q.hashes[j]), gens: q.gens.with(i, q.gens[j]), dates: q.dates.with(i, q.dates[j]), ctrs: q.ctrs.with(i, q.ctrs[j]) };
-  return Heap { ...q, hashes: q.hashes.with(j, h), gens: q.gens.with(j, g), dates: q.dates.with(j, d), ctrs: q.ctrs.with(j, c) };
+  Heap { ...q, hashes: q.hashes.with(j, h), gens: q.gens.with(j, g), dates: q.dates.with(j, d), ctrs: q.ctrs.with(j, c) }
 }
 
 function heap_put(own q: Heap, h: string, generation: i64, date: i64): Heap {
@@ -1164,7 +1164,7 @@ function heap_put(own q: Heap, h: string, generation: i64, date: i64): Heap {
     q = swap(q, i, parent);
     i = parent;
   }
-  return q;
+  q
 }
 
 // The first commit of the queue, or "".
@@ -1172,12 +1172,12 @@ function heap_peek(q: Heap): string {
   if q.hashes.len() == 0 {
     return "";
   }
-  return if q.kind == STACK { q.hashes[q.hashes.len() - 1] } else { q.hashes[0] };
+  if q.kind == STACK { q.hashes[q.hashes.len() - 1] } else { q.hashes[0] }
 }
 
 function heap_drop_last(own q: Heap): Heap {
   let n = q.hashes.len() - 1;
-  return Heap { ...q, hashes: q.hashes.truncate(n), gens: q.gens.truncate(n), dates: q.dates.truncate(n), ctrs: q.ctrs.truncate(n) };
+  Heap { ...q, hashes: q.hashes.truncate(n), gens: q.gens.truncate(n), dates: q.dates.truncate(n), ctrs: q.ctrs.truncate(n) }
 }
 
 function heap_get(own q: Heap): (Heap, string) {
@@ -1208,7 +1208,7 @@ function heap_get(own q: Heap): (Heap, string) {
     q = swap(q, i, best);
     i = best;
   }
-  return (q, h);
+  (q, h)
 }
 
 // The state of the walk: the queues of the exploration, of the counts of
@@ -1223,18 +1223,18 @@ const TOPO_EXPLORED: i32 = 1;
 const TOPO_INDEGREE: i32 = 2;
 
 function topo_of(w: Walk): Topo {
-  return w.topo[0];
+  w.topo[0]
 }
 
 function with_topo(w: Walk, t: Topo): Walk {
-  return Walk { ...w, topo: [t] };
+  Walk { ...w, topo: [t] }
 }
 
 // The queue of the cell `c`, which the cell gives away until `c.set`.
 function take_heap(c: Cell[Heap]): Heap {
   let q = c.get();
   c.set(heap_new(q.kind));
-  return q;
+  q
 }
 
 function put_heap(c: Cell[Heap], h: string, generation: i64, date: i64): () {
@@ -1244,7 +1244,7 @@ function put_heap(c: Cell[Heap], h: string, generation: i64, date: i64): () {
 function get_heap(c: Cell[Heap]): string {
   let (q, h) = heap_get(take_heap(c));
   c.set(q);
-  return h;
+  h
 }
 
 function set_degree(t: Topo, h: string, d: i32): () {
@@ -1262,7 +1262,7 @@ function mark_new(c: Cell[Map[string, bool]], h: string): bool {
   }
   c.set(Map { });
   c.set(m.insert(h, true));
-  return true;
+  true
 }
 
 function put_queue(w_in: Walk, which: i32, h: string): Walk {
@@ -1277,7 +1277,7 @@ function put_queue(w_in: Walk, which: i32, h: string): Walk {
   if mark_new(t.counted, h) {
     put_heap(t.indegree, h, n.generation, n.time);
   }
-  return w;
+  w
 }
 
 // One step of the exploration: `explore_walk_step`.
@@ -1304,7 +1304,7 @@ function explore_step(w_in: Walk): Walk {
   for p in ps {
     w = put_queue(w, TOPO_EXPLORED, p);
   }
-  return w;
+  w
 }
 
 function explore_to_depth(w_in: Walk, cutoff: i64): Walk {
@@ -1352,7 +1352,7 @@ function indegree_step(w_in: Walk): Walk {
       return w;
     }
   }
-  return w;
+  w
 }
 
 function indegrees_to_depth(w_in: Walk, cutoff: i64): Walk {
@@ -1375,7 +1375,7 @@ function indegrees_to_depth(w_in: Walk, cutoff: i64): Walk {
 function put_out(w_in: Walk, h: string): Walk {
   let (w, date) = sort_time(w_in, h);
   put_heap(topo_of(w).out, h, 0, date);
-  return w;
+  w
 }
 
 // The walk ready for its first commit, with the commits of the command
@@ -1410,7 +1410,7 @@ function init_topo(w_in: Walk): Walk {
     let out = take_heap(cell);
     cell.set(Heap { ...out, hashes: out.hashes.reverse(), gens: out.gens.reverse(), dates: out.dates.reverse(), ctrs: out.ctrs.reverse() });
   }
-  return w;
+  w
 }
 
 // The next commit of the topological walk, or "": `next_topo_commit`.
@@ -1421,7 +1421,7 @@ function next_topo(w: Walk): (Walk, string) {
     return (Walk { ...w, topo: [] }, "");
   }
   set_degree(t, h, 0);
-  return (w, h);
+  (w, h)
 }
 
 // Puts each parent of the shown commit `c` in the output when `c` was its
@@ -1454,13 +1454,13 @@ function expand_topo(w_in: Walk, c: string): Walk {
       return w;
     }
   }
-  return w;
+  w
 }
 
 // ---- The simplification of merges (simplify_merges of revision.c) ----
 
 function unset(w: Walk, h: string, f: i32): Walk {
-  return Walk { ...w, flags: w.flags.insert(h, flag(w, h) & ~f) };
+  Walk { ...w, flags: w.flags.insert(h, flag(w, h) & ~f) }
 }
 
 // The TREESAME flag of the merge `c` from its parents and the array of
@@ -1488,7 +1488,7 @@ function update_treesame(w_in: Walk, c: string): Walk {
   if if relevant_parents > 0 { relevant_change } else { irrelevant_change } {
     return unset(w, c, TREESAME);
   }
-  return set(w, c, TREESAME);
+  set(w, c, TREESAME)
 }
 
 // The parents of `c` without the parent `nth`, with its entry of the
@@ -1520,7 +1520,7 @@ function drop_parent(w_in: Walk, c: string, nth: i32): Walk {
     w = Walk { ...w, treesame: w.treesame.remove(c) };
     return if left[0] { set(w, c, TREESAME) } else { unset(w, c, TREESAME) };
   }
-  return Walk { ...w, treesame: w.treesame.insert(c, left) };
+  Walk { ...w, treesame: w.treesame.insert(c, left) }
 }
 
 // What each commit simplifies to, as `simplify_one` finds it.
@@ -1654,7 +1654,7 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
   if cnt == 0 || (flag(w, c) & (UNINTERESTING | TREESAME)) != TREESAME || one.len() == 0 {
     return (w, Simplified { to: st.to.insert(c, c) }, todo);
   }
-  return (w, Simplified { to: st.to.insert(c, st.to.get_or(one, one)) }, todo);
+  (w, Simplified { to: st.to.insert(c, st.to.get_or(one, one)) }, todo)
 }
 
 // The list without the commits that simplify to another commit, and with
@@ -1679,5 +1679,5 @@ function simplify_merges(w_in: Walk): Walk {
       out = out.append(c);
     }
   }
-  return Walk { ...w, list: out, head: 0 };
+  Walk { ...w, list: out, head: 0 }
 }

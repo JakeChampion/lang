@@ -29,7 +29,7 @@ pub enum Algo { Sha1, Sha256 }
 
 // The number of 32-bit words in a digest.
 pub function (a: Algo) words(): i32 {
-  return match a { Sha1 => 5, Sha256 => 8 };
+  match a { Sha1 => 5, Sha256 => 8 }
 }
 
 // A desired hash. A bit of the hash must equal its bit in `data` where its
@@ -39,14 +39,14 @@ pub struct Spec { data: u32[], mask: u32[] }
 pub enum SpecError { TooLong, InvalidCharacter(string) }
 
 pub function (e: SpecError) message(): string {
-  return match e {
+  match e {
     TooLong => "hash spec can't be longer than an actual hash",
     InvalidCharacter(c) => "hash spec contains invalid character '" + c + "' (only hex characters and underscores are allowed)",
-  };
+  }
 }
 
 function is_continuation(b: u8): bool {
-  return (b & 0xc0 as u8) == 0x80 as u8;
+  (b & 0xc0 as u8) == 0x80 as u8
 }
 
 function char_count(s: string): i32 {
@@ -56,7 +56,7 @@ function char_count(s: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function hex_value(b: u8): i32 {
@@ -69,7 +69,7 @@ function hex_value(b: u8): i32 {
   if b >= b'A' && b <= b'F' {
     return (b - b'A') as i32 + 10;
   }
-  return -1;
+  -1
 }
 
 // parse_spec reads hex digits and `_` placeholders. A `_`, and every
@@ -102,15 +102,15 @@ pub function parse_spec(algo: Algo, s: string): Result[Spec, SpecError] {
     }
     i += 1;
   }
-  return Ok(Spec { data: data, mask: mask });
+  Ok(Spec { data: data, mask: mask })
 }
 
 // default_spec is the spec `0000000`.
 pub function default_spec(algo: Algo): Spec {
-  return match parse_spec(algo, "0000000") {
+  match parse_spec(algo, "0000000") {
     Ok(spec) => spec,
     Err(_) => Spec { data: [], mask: [] },
-  };
+  }
 }
 
 pub function (spec: Spec) matches(hash: u32[]): bool {
@@ -119,12 +119,12 @@ pub function (spec: Spec) matches(hash: u32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A git SHA-256 repository has a 64-digit tree hash on the first line.
 pub function looks_like_sha256(commit: string): bool {
-  return match commit.index_of("\n") { Some(i) => i == 5 + 64, None => false };
+  match commit.index_of("\n") { Some(i) => i == 5 + 64, None => false }
 }
 
 function at(s: string, i: i32, needle: string): bool {
@@ -136,11 +136,11 @@ function at(s: string, i: i32, needle: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function is_blank(b: u8): bool {
-  return b == b' ' || b == b'\t';
+  b == b' ' || b == b'\t'
 }
 
 // padding_insertion_point gives the byte offset for the padding. A signed
@@ -152,7 +152,7 @@ pub function padding_insertion_point(commit: string): i32 {
   while end > 0 && (is_blank(commit[end - 1]) || commit[end - 1] == b'\n') {
     end -= 1;
   }
-  return end;
+  end
 }
 
 // signature_end gives the offset of the newline that ends a `gpgsig` header
@@ -170,11 +170,11 @@ function signature_end(commit: string): i32 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 function header(length: i32): string {
-  return "commit " + f"{length}" + "\x00";
+  "commit " + f"{length}" + "\x00"
 }
 
 // static_padding_length gives the smallest count of spaces that puts the
@@ -188,11 +188,11 @@ pub function static_padding_length(before: i32, without_static: i32): i32 {
   if guess > 0 && alignment(before, without_static, guess - 1) == 0 {
     return guess - 1;
   }
-  return guess + 63;
+  guess + 63
 }
 
 function alignment(before: i32, without_static: i32, padding: i32): i32 {
-  return (header(without_static + padding).len() + before + padding) % 64;
+  (header(without_static + padding).len() + before + padding) % 64
 }
 
 // A commit with tabs in its dynamic padding.
@@ -212,7 +212,7 @@ function layout(src: string, at: i32, resume: i32, lead: string, trail: string):
   let spaces = static_padding_length(before, without_static);
   let commit = slice_unchecked(src, 0, at) + lead + " ".repeat(spaces) + "\t".repeat(DYNAMIC_PADDING) + trail
     + slice_unchecked(src, resume, src.len());
-  return Processed { commit: commit, padding_at: before + spaces, header_len: header(commit.len()).len() };
+  Processed { commit: commit, padding_at: before + spaces, header_len: header(commit.len()).len() }
 }
 
 // process puts the padding at the end of the message, or at the end of the
@@ -223,7 +223,7 @@ pub function process(original: string): Processed {
   while at_point + old_padding < original.len() && is_blank(original[at_point + old_padding]) {
     old_padding += 1;
   }
-  return layout(original, at_point, at_point + old_padding, "", "");
+  layout(original, at_point, at_point + old_padding, "", "")
 }
 
 // The header line that `process_header` adds. Git keeps a header that it
@@ -240,7 +240,7 @@ pub function process_header(original: string): Processed {
   }
   let commit = without_nonce(original);
   let end = match commit.index_of("\n\n") { Some(i) => i + 1, None => commit.len() };
-  return layout(commit, end, end, NONCE_HEADER, "\n");
+  layout(commit, end, end, NONCE_HEADER, "\n")
 }
 
 // without_nonce removes the first `nonce` header line before the message.
@@ -258,21 +258,21 @@ function without_nonce(commit: string): string {
     }
     i = j + 1;
   }
-  return commit;
+  commit
 }
 
 // padding_byte gives the index in the dynamic padding of a specifier bit.
 // Each specifier byte, in little-endian order, fills 8 padding bytes, and its
 // high bit comes first.
 function padding_byte(bit: i32): i32 {
-  return bit / 8 * 8 + 7 - bit % 8;
+  bit / 8 * 8 + 7 - bit % 8
 }
 
 function padding_char(spec: i64, bit: i32): u8 {
   if (spec >> bit as i64 & 1) == 1 {
     return b'\t';
   }
-  return b' ';
+  b' '
 }
 
 // padding gives the 48 bytes of dynamic padding for a specifier.
@@ -281,13 +281,13 @@ pub function padding(spec: i64): string {
   for i in 0..DYNAMIC_PADDING {
     out += if padding_char(spec, padding_byte(i)) == b'\t' { "\t" } else { " " };
   }
-  return out;
+  out
 }
 
 // with_padding gives the commit object for a specifier.
 pub function (p: Processed) with_padding(spec: i64): string {
   let end = p.padding_at + DYNAMIC_PADDING;
-  return slice_unchecked(p.commit, 0, p.padding_at) + padding(spec) + slice_unchecked(p.commit, end, p.commit.len());
+  slice_unchecked(p.commit, 0, p.padding_at) + padding(spec) + slice_unchecked(p.commit, end, p.commit.len())
 }
 
 // The input of one search: the static blocks, the dynamic blocks with tabs
@@ -314,7 +314,7 @@ pub function job(algo: Algo, p: Processed, spec: Spec): Job {
   for k in 0..8 {
     dynamic = dynamic.append((bits >> (56 - 8 * k) as u64 & 0xff as u64) as u8);
   }
-  return Job { algo: algo, prefix: prefix, dynamic: dynamic, spec: spec };
+  Job { algo: algo, prefix: prefix, dynamic: dynamic, spec: spec }
 }
 
 // scatter writes the padding of `spec` at byte `at` of `blocks`.
@@ -322,7 +322,7 @@ function scatter(blocks: u8[], at: i32, spec: i64): u8[] {
   for bit in 0..DYNAMIC_PADDING {
     blocks = blocks.with(at + padding_byte(bit), padding_char(spec, bit));
   }
-  return blocks;
+  blocks
 }
 
 // advance_lanes changes the padding of each lane of a group from `from + k`
@@ -341,7 +341,7 @@ function advance_lanes(group: u8[], from: i64, to: i64): u8[] {
     changed >>= 1;
     bit += 1;
   }
-  return group;
+  group
 }
 
 // lanes gives eight copies of each dynamic block, in the group layout of
@@ -355,7 +355,7 @@ function lanes(dynamic: u8[]): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function lane_matches(h: crypto.Sha1x8, k: i32, spec: Spec): bool {
@@ -364,16 +364,16 @@ function lane_matches(h: crypto.Sha1x8, k: i32, spec: Spec): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // search_range tries the specifiers from `start` for `count` attempts, and
 // gives the first that matches.
 pub function search_range(j: Job, start: i64, count: i64): Option[i64] {
-  return match j.algo {
+  match j.algo {
     Sha1 => search_sha1(j, start, start + count),
     Sha256 => search_sha256(j, start, start + count),
-  };
+  }
 }
 
 // search_sha1 tries eight specifiers at a time: lane k of a step tries
@@ -399,7 +399,7 @@ function search_sha1(j: Job, start: i64, end: i64): Option[i64] {
     group = advance_lanes(group, s, s + 8);
     s += 8;
   }
-  return None;
+  None
 }
 
 function lane_matches_sha256(h: crypto.Sha256x8, k: i32, spec: Spec): bool {
@@ -408,7 +408,7 @@ function lane_matches_sha256(h: crypto.Sha256x8, k: i32, spec: Spec): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // search_sha256 tries eight specifiers at a time, as search_sha1 does.
@@ -432,7 +432,7 @@ function search_sha256(j: Job, start: i64, end: i64): Option[i64] {
     group = advance_lanes(group, s, s + 8);
     s += 8;
   }
-  return None;
+  None
 }
 
 // The search space of a commit: every 48-bit specifier.
@@ -452,7 +452,7 @@ pub function search(j: Job, start: i64, count: i64, workers: i32, chunk: i64): O
     }
     base += chunk * (workers as i64);
   }
-  return None;
+  None
 }
 
 // round spawns its own worker, then the rest of the round, then joins.
@@ -469,7 +469,7 @@ function round(j: Job, from: i64, end: i64, chunk: i64, left: i32): Option[i64] 
   if let Some(_) = mine {
     return mine;
   }
-  return rest;
+  rest
 }
 
 // object_hash gives the digest words of a git commit object.
@@ -484,10 +484,10 @@ pub function object_hash(algo: Algo, commit: string): u32[] {
     }
     out = out.append(v);
   }
-  return out;
+  out
 }
 
 pub function object_hex(algo: Algo, commit: string): string {
   let data = (header(commit.len()) + commit).as_bytes();
-  return match algo { Sha1 => hex.encode(crypto.sha1(data)), Sha256 => hex.encode(crypto.sha256(data)) };
+  match algo { Sha1 => hex.encode(crypto.sha1(data)), Sha256 => hex.encode(crypto.sha256(data)) }
 }

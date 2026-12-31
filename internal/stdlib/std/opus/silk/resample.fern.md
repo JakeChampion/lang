@@ -71,7 +71,7 @@ function output_index(rate: i32): i32 {
   if rate == 48 {
     return 4;
   }
-  return -1;
+  -1
 }
 
 function down_configuration(input_rate: i32, output_rate: i32): (i32, i32, i32[]) {
@@ -84,7 +84,7 @@ function down_configuration(input_rate: i32, output_rate: i32): (i32, i32, i32[]
   if output_rate == 12 {
     return (18, 3, DOWN34);
   }
-  return (24, 1, DOWN12);
+  (24, 1, DOWN12)
 }
 
 pub function resampler(input_rate: i32, output_rate: i32): Result[State, pcm.AudioError] {
@@ -115,12 +115,12 @@ pub function resampler(input_rate: i32, output_rate: i32): Result[State, pcm.Aud
   while math.smulww(ratio, output_rate) < input_rate << up_factor {
     ratio += 1;
   }
-  return Ok(State {
+  Ok(State {
     input_rate: input_rate, output_rate: output_rate, method: method,
     ratio_q16: ratio, delay: DELAYS[input_index * 5 + out_index], order: order,
     fractions: fractions, coefficients: coefficients, iir: pcm.zeros(6), fir: pcm.zeros(24),
     hq_history: pcm.zeros(8), delay_buffer: pcm.zeros(48), up_buffer: pcm.zeros(328), down_buffer: pcm.zeros(184),
-  });
+  })
 }
 
 // The resampler of the encoder, from 48 kHz to the internal rate.
@@ -129,12 +129,12 @@ pub function input_resampler(output_rate: i32): Result[State, pcm.AudioError] {
     return Err(pcm.Header);
   }
   let (order, fractions, coefficients) = down_configuration(48, output_rate);
-  return Ok(State {
+  Ok(State {
     input_rate: 48, output_rate: output_rate, method: 3, ratio_q16: (48 << 16) / output_rate,
     delay: if output_rate == 8 { 18 } else if output_rate == 12 { 10 } else { 12 }, order: order,
     fractions: fractions, coefficients: coefficients, iir: pcm.zeros(6), fir: pcm.zeros(36),
     hq_history: pcm.zeros(8), delay_buffer: pcm.zeros(48), up_buffer: pcm.zeros(328), down_buffer: pcm.zeros(516),
-  });
+  })
 }
 
 function allpass(input: i32, state: i32, coefficient: i32, high: bool): (i32, i32) {
@@ -143,7 +143,7 @@ function allpass(input: i32, state: i32, coefficient: i32, high: bool): (i32, i3
   if high {
     delta += difference;
   }
-  return (input + delta, state + delta);
+  (input + delta, state + delta)
 }
 
 function up2(own state: i32[], own output: i32[], at: i32, input: [i32]): (i32[], i32[]) {
@@ -170,7 +170,7 @@ function up2(own state: i32[], own output: i32[], at: i32, input: [i32]): (i32[]
     s5 = f;
     output = output.with(at + 2 * i + 1, math.sat16(math.rshift_round32(w, 10)));
   }
-  return (state.with(0, s0).with(1, s1).with(2, s2).with(3, s3).with(4, s4).with(5, s5), output);
+  (state.with(0, s0).with(1, s1).with(2, s2).with(3, s3).with(4, s4).with(5, s5), output)
 }
 
 function interpolate_up(own output: i32[], own at: i32, buffer: [i32], count: i32, ratio: i32): (i32[], i32) {
@@ -189,7 +189,7 @@ function interpolate_up(own output: i32[], own at: i32, buffer: [i32], count: i3
     at += 1;
     index += ratio;
   }
-  return (output, at);
+  (output, at)
 }
 
 function iir_fir(own previous: State, input: [i32], own output: i32[], own at: i32): (State, i32[]) {
@@ -219,7 +219,7 @@ function iir_fir(own previous: State, input: [i32], own output: i32[], own at: i
   for i in 0..8 {
     history = history.with(i, buffer[i]);
   }
-  return (State { ...previous, iir: iir, up_buffer: buffer, hq_history: history }, output);
+  (State { ...previous, iir: iir, up_buffer: buffer, hq_history: history }, output)
 }
 
 function ar2(own state: i32[], own buffer: i32[], at: i32, input: [i32], coefficients: [i32]): (i32[], i32[]) {
@@ -231,7 +231,7 @@ function ar2(own state: i32[], own buffer: i32[], at: i32, input: [i32], coeffic
     s0 = math.smlawb(s1, value << 2, coefficients[0]);
     s1 = math.smulwb(value << 2, coefficients[1]);
   }
-  return (state.with(0, s0).with(1, s1), buffer);
+  (state.with(0, s0).with(1, s1), buffer)
 }
 
 function down_sample(buffer: [i32], coefficients: [i32], index: i32, order: i32, fractions: i32): i32 {
@@ -250,7 +250,7 @@ function down_sample(buffer: [i32], coefficients: [i32], index: i32, order: i32,
       value = math.smlawb(value, buffer[base + tap] + buffer[base + order - 1 - tap], coefficients[2 + tap]);
     }
   }
-  return math.sat16(math.rshift_round32(value, 6));
+  math.sat16(math.rshift_round32(value, 6))
 }
 
 function down_fir(own previous: State, input: [i32], own output: i32[], own at: i32): (State, i32[]) {
@@ -284,7 +284,7 @@ function down_fir(own previous: State, input: [i32], own output: i32[], own at: 
   for i in 0..order {
     history = history.with(i, buffer[i]);
   }
-  return (State { ...previous, iir: iir, down_buffer: buffer, fir: history }, output);
+  (State { ...previous, iir: iir, down_buffer: buffer, fir: history }, output)
 }
 
 function run(own previous: State, input: [i32], own output: i32[], at: i32): (State, i32[]) {
@@ -302,14 +302,14 @@ function run(own previous: State, input: [i32], own output: i32[], at: i32): (St
   for i in 0..input.len() {
     output = output.with(at + i, input[i]);
   }
-  return (previous, output);
+  (previous, output)
 }
 
 function valid_storage(previous: State): bool {
   let order = if previous.input_rate == 48 { 36 } else { 24 };
   let batch = if previous.input_rate == 48 { 480 } else { 160 };
-  return previous.iir.len() == 6 && previous.fir.len() == order && previous.hq_history.len() == 8
-    && previous.delay_buffer.len() == 48 && previous.up_buffer.len() == 328 && previous.down_buffer.len() == batch + order;
+  previous.iir.len() == 6 && previous.fir.len() == order && previous.hq_history.len() == 8
+    && previous.delay_buffer.len() == 48 && previous.up_buffer.len() == 328 && previous.down_buffer.len() == batch + order
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -327,7 +327,7 @@ function valid_configuration(previous: State): bool {
     return false;
   }
   let up = if expected_method == 2 { 1 } else { 0 };
-  return previous.ratio_q16 == ((input << 16 + up) + output - 1) / output;
+  previous.ratio_q16 == ((input << 16 + up) + output - 1) / output
 }
 
 function valid_filter(previous: State): bool {
@@ -338,7 +338,7 @@ function valid_filter(previous: State): bool {
     return true;
   }
   let (order, fractions, coefficients) = down_configuration(previous.input_rate, previous.output_rate);
-  return previous.order == order && previous.fractions == fractions && previous.coefficients.len() == coefficients.len();
+  previous.order == order && previous.fractions == fractions && previous.coefficients.len() == coefficients.len()
 }
 
 function valid_input(input: [i32]): bool {
@@ -347,11 +347,11 @@ function valid_input(input: [i32]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function valid_state(previous: State): bool {
-  return valid_configuration(previous) && valid_storage(previous) && valid_filter(previous);
+  valid_configuration(previous) && valid_storage(previous) && valid_filter(previous)
 }
 
 pub function process_into(own previous: State, input: [i32], own output: i32[]): Result[(State, i32[]), pcm.AudioError] {
@@ -385,6 +385,6 @@ pub function process_into(own previous: State, input: [i32], own output: i32[]):
   for i in 0..delay_length {
     delay = delay.with(i, input[input.len() - delay_length + i]);
   }
-  return Ok((State { ...b, delay_buffer: delay }, result));
+  Ok((State { ...b, delay_buffer: delay }, result))
 }
 ```

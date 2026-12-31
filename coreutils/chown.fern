@@ -6,91 +6,91 @@ import "./lib/gnu";
 import "./lib/owner";
 
 function opt_changes(): i32 {
-  return 1;
+  1
 }
 
 function opt_silent(): i32 {
-  return 2;
+  2
 }
 
 function opt_verbose(): i32 {
-  return 3;
+  3
 }
 
 function opt_dereference(): i32 {
-  return 4;
+  4
 }
 
 function opt_no_dereference(): i32 {
-  return 5;
+  5
 }
 
 function opt_from(): i32 {
-  return 6;
+  6
 }
 
 function opt_no_preserve_root(): i32 {
-  return 7;
+  7
 }
 
 function opt_preserve_root(): i32 {
-  return 8;
+  8
 }
 
 function opt_reference(): i32 {
-  return 9;
+  9
 }
 
 function opt_recursive(): i32 {
-  return 10;
+  10
 }
 
 function opt_trav_h(): i32 {
-  return 11;
+  11
 }
 
 function opt_trav_l(): i32 {
-  return 12;
+  12
 }
 
 function opt_trav_p(): i32 {
-  return 13;
+  13
 }
 
 function v_quiet(): i32 {
-  return 0;
+  0
 }
 
 function v_changes(): i32 {
-  return 1;
+  1
 }
 
 function v_all(): i32 {
-  return 2;
+  2
 }
 
 function trav_p(): i32 {
-  return 0;
+  0
 }
 
 function trav_h(): i32 {
-  return 1;
+  1
 }
 
 function trav_l(): i32 {
-  return 2;
+  2
 }
 
 function deref_default(): i32 {
-  return 0;
+  0
 }
 
 function deref_yes(): i32 {
-  return 1;
+  1
 }
 
 function deref_no(): i32 {
-  return 2;
+  2
 }
 
 pub struct Settings { verbosity: i32, quiet: bool, recursive: bool, preserve_root: bool, deref: i32, traverse: i32, chgrp_mode: bool }
@@ -137,7 +137,7 @@ function help_text(): string {
   out += "Owner is unchanged if missing.  Group is unchanged if missing, but changed\n";
   out += "to login group if implied by a ':' following a symbolic OWNER.\n";
   out += "OWNER and GROUP may be numeric as well as symbolic.\n";
-  return out;
+  out
 }
 
 pub function option_table(chgrp_mode: bool): gnu.Opt[] {
@@ -156,7 +156,7 @@ pub function option_table(chgrp_mode: bool): gnu.Opt[] {
   opts = opts.append(gnu.flag("H", "", opt_trav_h()));
   opts = opts.append(gnu.flag("L", "", opt_trav_l()));
   opts = opts.append(gnu.flag("P", "", opt_trav_p()));
-  return opts;
+  opts
 }
 
 pub struct Parsed { s: Settings, from: string, has_from: bool, reference: string, has_reference: bool, files: string[] }
@@ -173,7 +173,7 @@ function table_with_reference(chgrp_mode: bool): gnu.Opt[] {
     }
     i += 1;
   }
-  return opts;
+  opts
 }
 
 pub function parse(argv: string[], chgrp_mode: bool, name: string): Parsed {
@@ -223,7 +223,7 @@ pub function parse(argv: string[], chgrp_mode: bool, name: string): Parsed {
       }
     }
   }
-  return Parsed { s: s, from: from, has_from: has_from, reference: reference, has_reference: has_reference, files: g.operands() };
+  Parsed { s: s, from: from, has_from: has_from, reference: reference, has_reference: has_reference, files: g.operands() }
 }
 
 function fts_trim(p: string): string {
@@ -233,32 +233,32 @@ function fts_trim(p: string): string {
       n -= 1;
     }
   }
-  return slice_unchecked(p, 0, n) + "";
+  slice_unchecked(p, 0, n) + ""
 }
 
 function child_path(dir: string, name: string): string {
   if dir.len() > 0 && dir[dir.len() - 1] as i32 == 47 {
     return dir + name;
   }
-  return dir + "/" + name;
+  dir + "/" + name
 }
 
 function fail_quiet(st: St, s: Settings, msg: string): St {
   if s.quiet {
     return St { ...st, status: 1 };
   }
-  return St { out: st.out.report(msg), status: 1 };
+  St { out: st.out.report(msg), status: 1 }
 }
 
 function fail_loud(st: St, msg: string): St {
-  return St { out: st.out.report(msg), status: 1 };
+  St { out: st.out.report(msg), status: 1 }
 }
 
 function say(st: St, s: Settings, line: string): St {
   if s.verbosity != v_all() {
     return st;
   }
-  return St { ...st, out: st.out.fwrite(line) };
+  St { ...st, out: st.out.fwrite(line) }
 }
 
 function is_root_dir(info: FileStat): bool {
@@ -278,7 +278,7 @@ function refuse_root(st0: St, path: string): St {
     same = " (same as '/')";
   }
   let st = fail_loud(st0, "it is dangerous to operate recursively on " + gnu.quotea(path) + same);
-  return fail_loud(st, "use --no-preserve-root to override this failsafe");
+  fail_loud(st, "use --no-preserve-root to override this failsafe")
 }
 
 function follows(s: Settings): bool {
@@ -291,7 +291,7 @@ function follows(s: Settings): bool {
   if s.recursive && s.traverse == trav_p() {
     return false;
   }
-  return true;
+  true
 }
 
 function descends_links(s: Settings, top: bool): bool {
@@ -301,7 +301,7 @@ function descends_links(s: Settings, top: bool): bool {
   if s.traverse == trav_l() {
     return true;
   }
-  return s.traverse == trav_h() && top;
+  s.traverse == trav_h() && top
 }
 
 function describe(t: Target, s: Settings, path: string, old_uid: i64, old_gid: i64, known: bool, changed: bool, failed: bool): string {
@@ -331,7 +331,7 @@ function describe(t: Target, s: Settings, path: string, old_uid: i64, old_gid: i
   if to.len() == 0 {
     return noun + gnu.quotea(path) + " retained\n";
   }
-  return noun + gnu.quotea(path) + " retained as " + from + "\n";
+  noun + gnu.quotea(path) + " retained as " + from + "\n"
 }
 
 function from_matches(t: Target, uid: i64, gid: i64): bool {
@@ -344,7 +344,7 @@ function from_matches(t: Target, uid: i64, gid: i64): bool {
   if t.from.gid >= 0 as i64 && t.from.gid != gid {
     return false;
   }
-  return true;
+  true
 }
 
 function change_one(st0: St, s: Settings, t: Target, ent: Ent, uid: i64, gid: i64): St {
@@ -378,7 +378,7 @@ function change_failed(st: St, s: Settings, t: Target, path: string, uid: i64, g
     noun = "changing group of ";
   }
   let failed = fail_quiet(st, s, noun + gnu.quotea(path) + ": " + gnu.io_error_text(e));
-  return say(failed, s, describe(t, s, path, uid, gid, true, false, true));
+  say(failed, s, describe(t, s, path, uid, gid, true, false, true))
 }
 
 function change_quiet(st: St, s: Settings, t: Target, ent: Ent): St {
@@ -398,13 +398,13 @@ function change_quiet(st: St, s: Settings, t: Target, ent: Ent): St {
 
 function unreachable(st0: St, s: Settings, t: Target, path: string, msg: string): St {
   let st = fail_quiet(st0, s, msg);
-  return say(st, s, describe(t, s, path, 0 as i64, 0 as i64, false, false, true));
+  say(st, s, describe(t, s, path, 0 as i64, 0 as i64, false, false, true))
 }
 
 struct Ent { path: string, dir: Option[Dir], name: string }
 
 function operand(path: string): Ent {
-  return Ent { path: path, dir: None, name: path };
+  Ent { path: path, dir: None, name: path }
 }
 
 function ent_lstat(e: Ent): Result[FileStat, IoError] {
@@ -449,7 +449,7 @@ function ent_open(e: Ent, via_link: bool): Result[Dir, IoError] {
     },
     None => {}
   }
-  return filesystem.directory(e.path);
+  filesystem.directory(e.path)
 }
 
 struct Seen { ok: bool, uid: i64, gid: i64, is_dir: bool, is_link: bool }
@@ -521,7 +521,7 @@ function process(st0: St, s: Settings, t: Target, ent: Ent, top: bool): St {
       }
     }
   }
-  return change_one(st, s, t, ent, seen.uid, seen.gid);
+  change_one(st, s, t, ent, seen.uid, seen.gid)
 }
 
 function is_root(path: string): bool {
@@ -613,9 +613,9 @@ pub function run(argv: string[], chgrp_mode: bool, name: string): i32 {
     i += 1;
   }
   st.out.close_stdout();
-  return st.status;
+  st.status
 }
 
 pub function main(): i32 {
-  return run(args(), false, "chown");
+  run(args(), false, "chown")
 }

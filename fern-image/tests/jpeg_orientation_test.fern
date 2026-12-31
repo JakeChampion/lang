@@ -4,11 +4,11 @@ import "../packages/pixels/pixels";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function directions(): exif.Orientation[] {
-  return [exif.TopLeft, exif.TopRight, exif.BottomRight, exif.BottomLeft, exif.LeftTop, exif.RightTop, exif.RightBottom, exif.LeftBottom];
+  [exif.TopLeft, exif.TopRight, exif.BottomRight, exif.BottomLeft, exif.LeftTop, exif.RightTop, exif.RightBottom, exif.LeftBottom]
 }
 
 function image(width: i32, height: i32, padding: i32, format: pixels.Format): pixels.Image {
@@ -25,7 +25,7 @@ function image(width: i32, height: i32, padding: i32, format: pixels.Format): pi
       }
     }
   }
-  return pixels.Image { layout: layout, data: bytes };
+  pixels.Image { layout: layout, data: bytes }
 }
 
 function mappings(): test.TestOutcome {
@@ -50,7 +50,7 @@ function mappings(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function shapes(): test.TestOutcome {
@@ -82,7 +82,7 @@ function shapes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid(): test.TestOutcome {
@@ -90,7 +90,7 @@ function invalid(): test.TestOutcome {
   let polls = cell_new(0);
   let cancel = (): bool => {
     polls.set(polls.get() + 1);
-    return true;
+    true
   };
   let malformed = [
     pixels.Image { layout: pixels.Layout { width: 0, height: 2, stride: 17, format: pixels.RGBA8, bytes: 34 }, data: source.data },
@@ -131,7 +131,7 @@ function invalid(): test.TestOutcome {
   let Ok(plan) = orientation.inspect(source, exif.RightTop, limits) else {
     return test.fail("exact plan");
   };
-  return test.assert_true(plan.input_bytes == 34 && plan.output_bytes == 24 && plan.planned_bytes == 58 && plan.layout.width == 2 && plan.layout.height == 3);
+  test.assert_true(plan.input_bytes == 34 && plan.output_bytes == 24 && plan.planned_bytes == 58 && plan.layout.width == 2 && plan.layout.height == 3)
 }
 
 function cancellation(): test.TestOutcome {
@@ -140,7 +140,7 @@ function cancellation(): test.TestOutcome {
     let count = cell_new(0);
     match orientation.apply(source, value, orientation.default_limits(), (): bool => {
       count.set(count.get() + 1);
-      return false;
+      false
     }) {
       Err(_) => {
         return test.fail("count cancellation points");
@@ -155,7 +155,7 @@ function cancellation(): test.TestOutcome {
       let current = cell_new(0);
       match orientation.apply(source, value, orientation.default_limits(), (): bool => {
         current.set(current.get() + 1);
-        return current.get() == stop;
+        current.get() == stop
       }) {
         Err(orientation.Cancelled) => {},
         _ => {
@@ -167,7 +167,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership(): test.TestOutcome {
@@ -178,7 +178,7 @@ function ownership(): test.TestOutcome {
     polls.set(polls.get() + 1);
     let current = source.get();
     source.set(pixels.Image { layout: current.layout, data: current.data.with(12, 255) });
-    return false;
+    false
   }) { Ok(v) => v, Err(_) => { return test.fail("alias callback"); } };
   if output.data[0] != saved.data[12] || source.get().data[12] != 255 || saved.data[12] == 255 {
     return test.fail("borrowed source isolation");
@@ -191,7 +191,7 @@ function ownership(): test.TestOutcome {
   let Ok(fresh) = orientation.apply(saved, exif.RightTop, orientation.default_limits(), never) else {
     return test.fail("fresh operation");
   };
-  return test.assert_true(fresh.data[0] == retained.data[0] && polls.get() == 6);
+  test.assert_true(fresh.data[0] == retained.data[0] && polls.get() == 6)
 }
 
 function main(): i32 {
@@ -201,5 +201,5 @@ function main(): i32 {
   runner = runner.it("public layout and exact admission", invalid);
   runner = runner.it("every cooperative cancellation poll", cancellation);
   runner = runner.it("input callback and output ownership", ownership);
-  return runner.finish();
+  runner.finish()
 }

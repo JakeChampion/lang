@@ -81,15 +81,15 @@ pub struct Options { min_size: i32, codings: string[] }
 ```fern
 <<4 pub function options(): Options>>=
 pub function options(): Options {
-  return Options { min_size: 1024, codings: ["br", "zstd", "gzip"] };
+  Options { min_size: 1024, codings: ["br", "zstd", "gzip"] }
 }
 
 pub function compressed(req: HttpRequest, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
-  return Ok(response(req, http.respond(next(req)), options()));
+  Ok(response(req, http.respond(next(req)), options()))
 }
 
 pub function compressed_with(req: HttpRequest, o: Options, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
-  return Ok(response(req, http.respond(next(req)), o));
+  Ok(response(req, http.respond(next(req)), o))
 }
 
 pub function response(req: HttpRequest, resp: HttpResponse, o: Options): HttpResponse {
@@ -117,7 +117,7 @@ pub function encode(coding: string, body: u8[]): Option[u8[]] {
   if coding == "zstd" {
     return Some(zstd.compress(body));
   }
-  return None;
+  None
 }
 ```
 
@@ -132,7 +132,7 @@ function __written(codings: string[]): string[] {
       out = out.append(c);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -151,7 +151,7 @@ pub function compressible(content_type: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 ```
 
@@ -163,7 +163,7 @@ function __media_type(content_type: string): string {
   if let Some(semi) = content_type.index_of(";") {
     return content_type.slice_snap(0, semi).trim().to_lower();
   }
-  return content_type.trim().to_lower();
+  content_type.trim().to_lower()
 }
 
 function __eligible(resp: HttpResponse, o: Options): bool {

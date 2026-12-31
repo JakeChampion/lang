@@ -6,13 +6,13 @@ import "./transform";
 const PATTERNS: i32[] = [0x0, 0x8, 0x19, 0x91, 0x12a, 0x1a2, 0x2a1, 0xa21, 0x123b, 0x12b3, 0x13b2, 0x1b32, 0x23b1, 0x2b31, 0x3b21, 0xb321];
 
 pub function pattern(control: i32): i32 {
-  return PATTERNS[control >> 4];
+  PATTERNS[control >> 4]
 }
 
 pub struct Detector { hp: f64, bp: f64, mask: f64, segments: f64[], control: i32 }
 
 pub function detector(): Detector {
-  return Detector { hp: 0.0, bp: 0.0, mask: 0.0, segments: transform.zeros(8), control: 0x10 };
+  Detector { hp: 0.0, bp: 0.0, mask: 0.0, segments: transform.zeros(8), control: 0x10 }
 }
 
 pub function detect(own state: Detector, old: [f64], next: [f64], n: i32, channels: i32, rate: i32): Detector {
@@ -137,5 +137,5 @@ pub function detect(own state: Detector, old: [f64], next: [f64], n: i32, channe
       control += 8;
     }
   }
-  return Detector { hp: hp, bp: bp, mask: mask, segments: sums.drop(8), control: control };
+  Detector { hp: hp, bp: bp, mask: mask, segments: sums.drop(8), control: control }
 }

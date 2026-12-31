@@ -16,7 +16,7 @@ function references(): test.TestOutcome {
       return test.fail(v.name + ": " + message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function tagged_case(index: i32): Result[(), string] {
@@ -35,7 +35,7 @@ function tagged_case(index: i32): Result[(), string] {
     let tagged = mp3_input_data.concat(mp3_input_data.concat(mp3_input_data.concat(prefix, bytes), ape), mp3_input_data.id3v1());
     mp3_file_check.run(tagged, ref)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 function tags(): test.TestOutcome {
@@ -44,7 +44,7 @@ function tags(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bad_input(): test.TestOutcome {
@@ -69,7 +69,7 @@ function bad_input(): test.TestOutcome {
   if let Err(source.ReadAudio(pcm.Limit)) = file.inspect_with(io.seek_source(tagged_source), io.read_source(tagged_source), tagged.len() as i64, small) {} else {
     return test.fail("trailer budget before payload read");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -77,5 +77,5 @@ function main(): i32 {
   runner = runner.it("reference tracks with cooperative indexing and exact repeated seeks", references);
   runner = runner.it("bounded tags and APE payloads that start with complete MP3 frames", tags);
   runner = runner.it("frame checksums and index and metadata budgets", bad_input);
-  return runner.finish();
+  runner.finish()
 }

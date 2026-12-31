@@ -3,7 +3,7 @@ import "std/json" as json;
 import "std/i64";
 
 function doc(): string {
-  return "{\"name\":\"fern\",\"age\":3,\"active\":true,\"tags\":[\"a\",\"b\"],\"meta\":null}";
+  "{\"name\":\"fern\",\"age\":3,\"active\":true,\"tags\":[\"a\",\"b\"],\"meta\":null}"
 }
 
 function test_get_raw_value(): test.TestOutcome {
@@ -216,7 +216,7 @@ function test_encode_scalars(): test.TestOutcome {
       return test.fail("parse 42 failed");
     }
   }
-  return test.assert_true(ok);
+  test.assert_true(ok)
 }
 
 function test_encode_string_escape(): test.TestOutcome {
@@ -264,7 +264,7 @@ function test_parse_string_decode_paths(): test.TestOutcome {
     return test.fail("lone surrogate decode: " + lone);
   }
   let long_in = "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"";
-  return test.assert_eq(__reencode(long_in), long_in);
+  test.assert_eq(__reencode(long_in), long_in)
 }
 
 function test_encode_nested_round_trip(): test.TestOutcome {
@@ -351,7 +351,7 @@ function nest(n: i32): string {
     out += "]";
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_depth_ok(): test.TestOutcome {
@@ -497,7 +497,7 @@ function test_i64_bounds(): test.TestOutcome {
   if got != want {
     return test.assert_eq(got, want);
   }
-  return test.assert_eq(dec, "0 0 -42 9223372036854775807 -9223372036854775808 <err> <err> <err> ");
+  test.assert_eq(dec, "0 0 -42 9223372036854775807 -9223372036854775808 <err> <err> <err> ")
 }
 
 function test_pretty_scalars_and_empties(): test.TestOutcome {
@@ -517,7 +517,7 @@ function test_pretty_scalars_and_empties(): test.TestOutcome {
   if json.encode_pretty(JArray(empty), 2) != "[]" {
     return test.fail("empty array");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_pretty_structure(): test.TestOutcome {
@@ -561,24 +561,24 @@ function test_pretty_roundtrip(): test.TestOutcome {
 }
 
 function test_escape_named(): test.TestOutcome {
-  return test.assert_eq(json.escape("a\"b\\c\nd\re\tf"), "a\\\"b\\\\c\\nd\\re\\tf");
+  test.assert_eq(json.escape("a\"b\\c\nd\re\tf"), "a\\\"b\\\\c\\nd\\re\\tf")
 }
 
 function test_escape_control_bytes(): test.TestOutcome {
   let s = unsafe { string_from_bytes_unchecked([1 as u8, 31 as u8]) };
-  return test.assert_eq(json.escape(s), "\\u0001\\u001f");
+  test.assert_eq(json.escape(s), "\\u0001\\u001f")
 }
 
 function test_escape_passthrough(): test.TestOutcome {
   if json.escape("") != "" {
     return test.fail("empty string should escape to empty");
   }
-  return test.assert_eq(json.escape("héllo wörld"), "héllo wörld");
+  test.assert_eq(json.escape("héllo wörld"), "héllo wörld")
 }
 
 function test_escape_matches_encoder(): test.TestOutcome {
   let raw = "x\x02\"y\\z\n";
-  return test.assert_eq("\"" + json.escape(raw) + "\"", json.encode(JString(raw)));
+  test.assert_eq("\"" + json.escape(raw) + "\"", json.encode(JString(raw)))
 }
 
 function main(): i32 {
@@ -616,5 +616,5 @@ function main(): i32 {
   r = r.it("pretty scalars/empties", test_pretty_scalars_and_empties);
   r = r.it("pretty structure", test_pretty_structure);
   r = r.it("pretty roundtrip", test_pretty_roundtrip);
-  return r.finish();
+  r.finish()
 }

@@ -11,22 +11,22 @@ import "std/test";
 function model(): install.Manifest {
   let words = install.File { name: "tokenizer.json", size: 3, sha256: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
   let weights = install.File { name: "model.safetensors", size: 3, sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" };
-  return install.Manifest { model: "test", revision: "1", licence: "MIT", files: [words, weights] };
+  install.Manifest { model: "test", revision: "1", licence: "MIT", files: [words, weights] }
 }
 
 function temp(name: string): string {
-  return filesystem.make_temporary_directory("ai-install-" + name).unwrap_or("");
+  filesystem.make_temporary_directory("ai-install-" + name).unwrap_or("")
 }
 
 function outcome(r: Result[(), install.Error]): string {
-  return match r {
+  match r {
     Ok(_) => "installed",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function there(path: string): string {
-  return stat(path).is_ok().to_string();
+  stat(path).is_ok().to_string()
 }
 
 // A source directory with the two good files.
@@ -34,7 +34,7 @@ function source(name: string): string {
   let from = temp(name);
   let _ = write_file(from + "/tokenizer.json", "PQR");
   let _ = write_file(from + "/model.safetensors", "abc");
-  return from;
+  from
 }
 
 // A copy needs each file, and a file with a wrong sum does not stay.
@@ -50,7 +50,7 @@ function test_copy(): test.TestOutcome {
   let absent = m.missing(temp("nothing")).len().to_string() + " " + m.missing(to).map((f: install.File): string => f.name).join(",");
   let _ = write_file(from + "/model.safetensors", "abc");
   let done = outcome(m.copy(from, to)) + " " + m.installed(to).to_string() + " " + outcome(m.verify(to)) + " " + m.missing(to).len().to_string();
-  return test.assert_eq([none, wrong, half, absent, done].join("|"), "install: there is no file tokenizer.json|install: model.safetensors is not the file of the model|false true false false|2 model.safetensors|installed true installed 0");
+  test.assert_eq([none, wrong, half, absent, done].join("|"), "install: there is no file tokenizer.json|install: model.safetensors is not the file of the model|false true false false|2 model.safetensors|installed true installed 0")
 }
 
 // A file that is cut short, or too long, is not the file of the model.
@@ -62,7 +62,7 @@ function test_short_file(): test.TestOutcome {
   let short = outcome(m.copy(from, to));
   let _ = write_file(from + "/model.safetensors", "abcd");
   let long = outcome(m.copy(from, to));
-  return test.assert_eq(short + "|" + long + "|" + there(to + "/model.safetensors") + " " + there(to + "/model.safetensors.part"), "install: model.safetensors is not the file of the model|install: model.safetensors is not the file of the model|false false");
+  test.assert_eq(short + "|" + long + "|" + there(to + "/model.safetensors") + " " + there(to + "/model.safetensors.part"), "install: model.safetensors is not the file of the model|install: model.safetensors is not the file of the model|false false")
 }
 
 // `installed` reads the sizes. `verify` reads the bytes.
@@ -77,7 +77,7 @@ function test_checks(): test.TestOutcome {
   let _ = remove_file(to + "/tokenizer.json");
   let gone = m.installed(to).to_string() + " " + outcome(m.verify(to));
   let got = [first, same_size, cut, gone, m.installed("").to_string()];
-  return test.assert_eq(got.join("|"), "installed|true install: model.safetensors is not the file of the model|false install: model.safetensors is not the file of the model|false install: there is no file tokenizer.json|false");
+  test.assert_eq(got.join("|"), "installed|true install: model.safetensors is not the file of the model|false install: model.safetensors is not the file of the model|false install: there is no file tokenizer.json|false")
 }
 
 // An install removes the `.part` files of an earlier install, and an
@@ -92,7 +92,7 @@ function test_part_files_and_second_install(): test.TestOutcome {
   let first = outcome(m.copy(from, to));
   let parts = there(to + "/model.safetensors.part") + " " + there(to + "/tokenizer.json.part") + " " + there(to + "/import.part");
   let second = outcome(m.copy(from, to)) + " " + outcome(m.verify(to));
-  return test.assert_eq([first, parts, second].join("|"), "installed|false false false|installed installed");
+  test.assert_eq([first, parts, second].join("|"), "installed|false false false|installed installed")
 }
 
 // A directory at the name of the `.part` file makes the write fail. The
@@ -105,7 +105,7 @@ function test_failed_write(): test.TestOutcome {
   let _ = filesystem.make_directories(to + "/model.safetensors.part/in");
   let blocked = outcome(m.copy(from, to));
   let kept = m.installed(to).to_string() + " " + outcome(m.verify(to));
-  return test.assert_eq([first, blocked, kept].join("|"), "installed|install: model.safetensors cannot be written|true installed");
+  test.assert_eq([first, blocked, kept].join("|"), "installed|install: model.safetensors cannot be written|true installed")
 }
 
 function put(m: install.Manifest, to: string, name: string, from: string): string {
@@ -114,7 +114,7 @@ function put(m: install.Manifest, to: string, name: string, from: string): strin
   };
   let out = outcome(m.put(to, name, r));
   let _ = r.close();
-  return out;
+  out
 }
 
 function taken(m: install.Manifest, to: string, from: string): string {
@@ -126,7 +126,7 @@ function taken(m: install.Manifest, to: string, from: string): string {
     Err(e) => e.message(),
   };
   let _ = r.close();
-  return out;
+  out
 }
 
 // One named file from a reader, and from bytes.
@@ -141,7 +141,7 @@ function test_put(): test.TestOutcome {
   let short = outcome(m.put_bytes(to, "model.safetensors", "ab".as_bytes()));
   let weights = outcome(m.put_bytes(to, "model.safetensors", "abc".as_bytes())) + " " + m.installed(to).to_string() + " " + outcome(m.verify(to));
   let got = [wrong, other, words, bad, short, weights];
-  return test.assert_eq(got.join("|"), "install: tokenizer.json is not the file of the model|install: the bytes are no file of the model|installed false|install: model.safetensors is not the file of the model|install: model.safetensors is not the file of the model|installed true installed");
+  test.assert_eq(got.join("|"), "install: tokenizer.json is not the file of the model|install: the bytes are no file of the model|installed false|install: model.safetensors is not the file of the model|install: model.safetensors is not the file of the model|installed true installed")
 }
 
 // Bytes with no name are kept under the name of the file with their sum.
@@ -153,7 +153,7 @@ function test_take(): test.TestOutcome {
   let other = taken(m, to, from + "/other") + " " + there(to + "/import.part");
   let first = taken(m, to, from + "/model.safetensors") + " " + m.installed(to).to_string();
   let second = taken(m, to, from + "/tokenizer.json") + " " + m.installed(to).to_string();
-  return test.assert_eq([other, first, second].join("|"), "install: the bytes are no file of the model false|model.safetensors false|tokenizer.json true");
+  test.assert_eq([other, first, second].join("|"), "install: the bytes are no file of the model false|model.safetensors false|tokenizer.json true")
 }
 
 // `remove` takes the files and the `.part` files, and it is not an error
@@ -167,7 +167,7 @@ function test_remove(): test.TestOutcome {
   let record = there(to + "/installed.sha256");
   let gone = outcome(m.remove(to)) + " " + m.installed(to).to_string() + " " + there(to + "/model.safetensors") + " " + there(to + "/tokenizer.json") + " " + there(to + "/import.part") + " " + there(to + "/notes.txt") + " " + there(to + "/installed.sha256");
   let again = outcome(m.remove(to));
-  return test.assert_eq([first, record, gone, again].join("|"), "installed|true|installed false false false false true false|installed");
+  test.assert_eq([first, record, gone, again].join("|"), "installed|true|installed false false false false true false|installed")
 }
 
 // The model of `model` at a later revision: the weights are "abd", with
@@ -175,11 +175,11 @@ function test_remove(): test.TestOutcome {
 function later(): install.Manifest {
   let words = install.File { name: "tokenizer.json", size: 3, sha256: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
   let weights = install.File { name: "model.safetensors", size: 3, sha256: hex.encode(crypto.sha256("abd".as_bytes())) };
-  return install.Manifest { model: "test", revision: "2", licence: "MIT", files: [words, weights] };
+  install.Manifest { model: "test", revision: "2", licence: "MIT", files: [words, weights] }
 }
 
 function names(files: install.File[]): string {
-  return files.map((f: install.File): string => f.name).join(",");
+  files.map((f: install.File): string => f.name).join(",")
 }
 
 // A file of a different revision with the same size is not installed.
@@ -191,7 +191,7 @@ function test_revision(): test.TestOutcome {
   let stale = new.installed(to).to_string() + " " + names(new.missing(to));
   let put = outcome(new.put_bytes(to, "model.safetensors", "abd".as_bytes()));
   let fresh = new.installed(to).to_string() + " " + old.installed(to).to_string() + " " + names(old.missing(to)) + " " + outcome(new.verify(to));
-  return test.assert_eq([first, stale, put, fresh].join("|"), "installed true|false model.safetensors|installed|true false model.safetensors installed");
+  test.assert_eq([first, stale, put, fresh].join("|"), "installed true|false model.safetensors|installed|true false model.safetensors installed")
 }
 
 // Files with no record are not installed. `adopt` reads them one time: it
@@ -209,7 +209,7 @@ function test_adopt(): test.TestOutcome {
   let _ = remove_file(half + "/tokenizer.json");
   let some = m.adopt(half).to_string() + " " + names(m.missing(half));
   let none = m.adopt(temp("adopt-none") + "/absent").to_string() + " " + m.adopt("").to_string();
-  return test.assert_eq([before, adopted, again, wrong, some, none].join("|"), "false tokenizer.json,model.safetensors false|true true true|true installed|false model.safetensors false true|false tokenizer.json|false false");
+  test.assert_eq([before, adopted, again, wrong, some, none].join("|"), "false tokenizer.json,model.safetensors false|true true true|true installed|false model.safetensors false true|false tokenizer.json|false false")
 }
 
 // `verify` writes the record of files that agree, and of no other.
@@ -221,7 +221,7 @@ function test_verify_records(): test.TestOutcome {
   let bad = source("verify-bad");
   let _ = write_file(bad + "/model.safetensors", "abd");
   let wrong = outcome(m.verify(bad)) + " " + m.installed(bad).to_string() + " " + there(bad + "/installed.sha256");
-  return test.assert_eq([before, good, wrong].join("|"), "false|installed true|install: model.safetensors is not the file of the model false false");
+  test.assert_eq([before, good, wrong].join("|"), "false|installed true|install: model.safetensors is not the file of the model false false")
 }
 
 // A file of more than two parts of 1 MiB, from a reader and from bytes.
@@ -241,7 +241,7 @@ function test_many_parts(): test.TestOutcome {
   let put = outcome(m.put_bytes(to, "big.bin", bytes)) + " " + outcome(m.verify(to));
   let _ = m.remove(to);
   let took = taken(m, to, from + "/big.bin") + " " + m.installed(to).to_string();
-  return test.assert_eq([copied, put, took].join("|"), "installed installed|installed installed|big.bin true");
+  test.assert_eq([copied, put, took].join("|"), "installed installed|installed installed|big.bin true")
 }
 
 function main(): i32 {
@@ -258,5 +258,5 @@ function main(): i32 {
   r = r.it("files with no record", test_adopt);
   r = r.it("verify writes the record", test_verify_records);
   r = r.it("a file of more than two parts", test_many_parts);
-  return r.finish();
+  r.finish()
 }

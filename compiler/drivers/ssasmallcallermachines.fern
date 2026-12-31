@@ -13,14 +13,14 @@ function require(ok: bool, group: string): () {
 }
 
 function initial(): heap.Heap {
-  return heap.Heap { base: 1048576, cursor: 1048576, end: 17180917760 as i64, head: 0, blocks: [] };
+  heap.Heap { base: 1048576, cursor: 1048576, end: 17180917760 as i64, head: 0, blocks: [] }
 }
 
 function changed(output: ssaprepare.Output, old: string, replacement: string): ssaprepare.Output {
   let row = retained.resolve(output, "caller").rows[0];
   let assembly = row.assembly.split(old).join(replacement);
   require(assembly != row.assembly, "mutation present");
-  return assembled(output, assembly);
+  assembled(output, assembly)
 }
 
 function assembled(output: ssaprepare.Output, assembly: string): ssaprepare.Output {
@@ -29,7 +29,7 @@ function assembled(output: ssaprepare.Output, assembly: string): ssaprepare.Outp
   for r in output.bodies {
     rows = rows.append(if r.label_name == "caller" { ssaprepare.Emitted { ...r, assembly: assembly } } else { r });
   }
-  return ssaprepare.Output { text: output.text.split(row.assembly).join(assembly), bodies: rows };
+  ssaprepare.Output { text: output.text.split(row.assembly).join(assembly), bodies: rows }
 }
 
 function first(text: string, old: string, replacement: string): string {
@@ -39,7 +39,7 @@ function first(text: string, old: string, replacement: string): string {
   for i in 2..parts.len() {
     result = result + old + parts[i];
   }
-  return result;
+  result
 }
 
 function heaps(output: ssaprepare.Output, capacity: i32): () {

@@ -14,13 +14,13 @@ function font_of(data: string): Option[truetype.Font] {
   if let Ok(b) = base64.decode(data) {
     return truetype.parse(b);
   }
-  return None;
+  None
 }
 
 // The glyph of the letter `c` at 100 pixels to the em: a pixel for each 10
 // font units. The text is green, 0xFF00FF00.
 function drawn(f: truetype.Font, c: string): truetype.ColorBitmap {
-  return f.render_color(f.glyph(c[0] as i32), 100.0, 0.0, -16711936);
+  f.render_color(f.glyph(c[0] as i32), 100.0, 0.0, -16711936)
 }
 
 // The color of `bm` at the point (x, y) in font units, as "r,g,b,a".
@@ -31,7 +31,7 @@ function at(bm: truetype.ColorBitmap, x: i32, y: i32): string {
     return "outside";
   }
   let k = 4 * (row * bm.width + col);
-  return bm.rgba[k].to_string() + "," + bm.rgba[k + 1].to_string() + "," + bm.rgba[k + 2].to_string() + "," + bm.rgba[k + 3].to_string();
+  bm.rgba[k].to_string() + "," + bm.rgba[k + 1].to_string() + "," + bm.rgba[k + 2].to_string() + "," + bm.rgba[k + 3].to_string()
 }
 
 // Whether the colors "r,g,b,a" of `got` are each within 3 of `want`.
@@ -47,7 +47,7 @@ function near(got: string, want: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The points of the cases that do not have their colors, each with what
@@ -60,14 +60,14 @@ function wrong(f: truetype.Font, cases: (string, i32, i32, string)[]): string {
       out = out + c + " at " + x.to_string() + "," + y.to_string() + ": " + got + ", want " + want + "\n";
     }
   }
-  return out;
+  out
 }
 
 function test_version_0_layers(): test.TestOutcome {
   let Some(f) = font_of(color_vectors.v0()) else {
     return test.fail("the font did not parse");
   };
-  return test.assert_eq(wrong(f, [("A", 750, 500, "255,0,0,255"), ("A", 250, 500, "0,0,255,255")]), "");
+  test.assert_eq(wrong(f, [("A", 750, 500, "255,0,0,255"), ("A", 250, 500, "0,0,255,255")]), "")
 }
 
 function test_solid_layers_and_gradients(): test.TestOutcome {
@@ -91,7 +91,7 @@ function test_solid_layers_and_gradients(): test.TestOutcome {
     ("R", 955, 500, "23,0,232,255"),
     ("S", 955, 500, "232,0,23,255"),
   ];
-  return test.assert_eq(wrong(f, cases), "");
+  test.assert_eq(wrong(f, cases), "")
 }
 
 // Each transform moves "half" into the box that fontTools gives, and
@@ -110,7 +110,7 @@ function test_transforms(): test.TestOutcome {
   for (c, x, y) in outside {
     out = out + wrong(f, [(c, x, y, "0,0,0,0")]);
   }
-  return test.assert_eq(out, "");
+  test.assert_eq(out, "")
 }
 
 // The composite modes, a paint of another color glyph, and the color of
@@ -129,7 +129,7 @@ function test_composites(): test.TestOutcome {
     ("Q", 250, 500, "0,0,0,0"),
     ("Q", 750, 500, "0,0,255,255"),
   ];
-  return test.assert_eq(wrong(f, cases), "");
+  test.assert_eq(wrong(f, cases), "")
 }
 
 // The face of U+1F600 is yellow in its middle, and its eyes and mouth are
@@ -149,7 +149,7 @@ function test_noto_emoji(): test.TestOutcome {
   for i in 0..bm.width * bm.height {
     dark += if bm.rgba[4 * i + 3] as i32 == 255 && bm.rgba[4 * i] as i32 < 100 { 1 } else { 0 };
   }
-  return test.assert_eq(face.to_string() + " " + (dark > 50).to_string(), "true true");
+  test.assert_eq(face.to_string() + " " + (dark > 50).to_string(), "true true")
 }
 
 function test_a_glyph_with_no_colors(): test.TestOutcome {
@@ -157,7 +157,7 @@ function test_a_glyph_with_no_colors(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let bm = f.render_color(1, 100.0, 0.0, 0);
-  return test.assert_eq(f.has_colors(1).to_string() + " " + f.has_colors(f.glyph(66)).to_string() + " " + bm.width.to_string(), "false true 0");
+  test.assert_eq(f.has_colors(1).to_string() + " " + f.has_colors(f.glyph(66)).to_string() + " " + bm.width.to_string(), "false true 0")
 }
 
 // Each start of the bytes of a font parses, or gives None, and each color
@@ -178,7 +178,7 @@ function test_a_cut_font_does_not_crash(): test.TestOutcome {
       n += 211;
     }
   }
-  return test.assert_eq(drawn_glyphs > 0, true);
+  test.assert_eq(drawn_glyphs > 0, true)
 }
 
 function main(): i32 {
@@ -190,5 +190,5 @@ function main(): i32 {
   r = r.it("an emoji of Noto Color Emoji", test_noto_emoji);
   r = r.it("a glyph with no colors", test_a_glyph_with_no_colors);
   r = r.it("a cut font does not crash", test_a_cut_font_does_not_crash);
-  return r.finish();
+  r.finish()
 }

@@ -35,7 +35,7 @@ pub function parse(address: string, port: string, secret: string): Result[Settin
   if bytes.len() != session.KEY_LEN && secret != "" {
     return Err("the pairing secret is not valid");
   }
-  return Ok(Settings { address: ip, port: number, secret: bytes, host_key: [] });
+  Ok(Settings { address: ip, port: number, secret: bytes, host_key: [] })
 }
 
 // The settings from the text of an invite that a host shows.
@@ -46,7 +46,7 @@ pub function from_invite(text: string): Result[Settings, string] {
   let Ok(ip) = net.ip_parse(v.address) else {
     return Err("the address of the host is not valid");
   };
-  return Ok(Settings { address: ip, port: v.port, secret: v.secret, host_key: v.key });
+  Ok(Settings { address: ip, port: v.port, secret: v.secret, host_key: v.key })
 }
 
 // True when a host with the public key `key` is the host of the settings.
@@ -62,7 +62,7 @@ pub function (s: Settings) expects(key: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // How the client connects to the host.
@@ -77,17 +77,17 @@ pub enum Plan {
 // or None. A host that does not keep the key of the client refuses it, so
 // the client pairs again when it has a secret.
 pub function (s: Settings) retry(p: Plan): Option[Plan] {
-  return match p {
+  match p {
     Known(_) => if s.secret.len() > 0 { Some(Pair) } else { None },
     Pair => None,
-  };
+  }
 }
 
 function opening(id: session.Identity, s: Settings, p: Plan): Result[session.Opening, string] {
-  return match p {
+  match p {
     Pair => session.client_pair(id, s.secret).map_err((e: session.SessionError): string => "the pairing secret is not valid"),
     Known(host) => session.client_known(id, host).map_err((e: session.SessionError): string => "the kept key of the host is not valid"),
-  };
+  }
 }
 
 // Starts a session with the host. `key` is the private key of this client.
@@ -103,5 +103,5 @@ pub function connect(s: Settings, key: [u8], p: Plan): Result[endpoint.ClientEnd
   let Some(l) = link.dial(s.address, s.port) else {
     return Err("no connection to the host");
   };
-  return Ok(endpoint.client_end(peer.client(l, kind, o)));
+  Ok(endpoint.client_end(peer.client(l, kind, o)))
 }

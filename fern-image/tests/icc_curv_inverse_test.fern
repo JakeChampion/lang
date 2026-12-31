@@ -5,19 +5,19 @@ import "std/test";
 import "std/f64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function eval(curve: tag_data.CurveData, input: f64): Result[f64, curv_inverse.InvertError] {
-  return curv_inverse.invert(curve, input, curv_eval.default_limits(), never);
+  curv_inverse.invert(curve, input, curv_eval.default_limits(), never)
 }
 
 function close(result: Result[f64, curv_inverse.InvertError], expected: f64): bool {
-  return match result { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
+  match result { Ok(value) => (value - expected).abs() <= 1e-12, _ => false }
 }
 
 function exact(result: Result[f64, curv_inverse.InvertError], expected: f64): bool {
-  return match result { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
+  match result { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false }
 }
 
 function identities(): test.TestOutcome {
@@ -28,7 +28,7 @@ function identities(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function gammas(): test.TestOutcome {
@@ -39,7 +39,7 @@ function gammas(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(close(eval(tag_data.Gamma(512), 0.25), 0.5) && close(eval(tag_data.Gamma(128), 0.5), 0.25) && close(eval(tag_data.Gamma(64), 0.5), 0.0625));
+  test.assert_true(close(eval(tag_data.Gamma(512), 0.25), 0.5) && close(eval(tag_data.Gamma(128), 0.5), 0.25) && close(eval(tag_data.Gamma(64), 0.5), 0.0625))
 }
 
 function sampled(): test.TestOutcome {
@@ -54,7 +54,7 @@ function sampled(): test.TestOutcome {
       return test.fail("exact sampled dyadic inverses in both directions");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function flats_and_range(): test.TestOutcome {
@@ -72,7 +72,7 @@ function flats_and_range(): test.TestOutcome {
       return test.fail("flat intervals and nearest range endpoints");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function admission(): test.TestOutcome {
@@ -87,7 +87,7 @@ function admission(): test.TestOutcome {
     let polls = cell_new(0);
     let result = curv_inverse.invert(curve, 0.5, curv_eval.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     if polls.get() != 0 || match result { Err(actual) => actual != error, _ => true } {
       return test.fail("cheap admission before callbacks");
@@ -115,14 +115,14 @@ function admission(): test.TestOutcome {
       let polls = cell_new(0);
       let result = curv_inverse.invert(curve, 0.5, curv_eval.EvalLimits { max_samples: maximum }, (): bool => {
         polls.set(polls.get() + 1);
-        return false;
+        false
       });
       if polls.get() != 0 || match result { Err(curv_inverse.InvertError.Limit) => false, _ => true } {
         return test.fail("caller sample limit before callbacks");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -135,14 +135,14 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let result = curv_inverse.invert(curve, 0.5, curv_eval.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       });
       if polls.get() != stop || match result { Err(curv_inverse.InvertError.Cancelled) => false, _ => true } {
         return test.fail("every inverse cancellation poll");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 @noinline
@@ -156,7 +156,7 @@ function ordinary(values: [i32], input: f64): f64 {
     return 1.0;
   }
   let fraction = (target - values[index] as f64) / ((values[index + 1] - values[index]) as f64);
-  return (index as f64 + fraction) / ((values.len() - 1) as f64);
+  (index as f64 + fraction) / ((values.len() - 1) as f64)
 }
 
 function phase(): test.TestOutcome {
@@ -169,7 +169,7 @@ function phase(): test.TestOutcome {
     return test.fail("compensated comparison and general identity segment");
   }
   let above = f64_from_bits(0x3fd5555555555556);
-  return test.assert_true(match eval(tag_data.Samples(values), above) { Ok(out) => out >= 2.0 / 3.0 && out < 0.67, _ => false });
+  test.assert_true(match eval(tag_data.Samples(values), above) { Ok(out) => out >= 2.0 / 3.0 && out < 0.67, _ => false })
 }
 
 function ownership_and_limits(): test.TestOutcome {
@@ -177,7 +177,7 @@ function ownership_and_limits(): test.TestOutcome {
   let shared = cell_new(values);
   let result = curv_inverse.invert(tag_data.Samples(values), 0.5, curv_eval.default_limits(), (): bool => {
     shared.set(shared.get().with(1, 0));
-    return false;
+    false
   });
   if !exact(result, 0.5) || values[1] != 21845 || shared.get()[1] != 0 || !close(eval(tag_data.Samples(shared.get()), 0.5), 7.0 / 12.0) {
     return test.fail("borrowed sample COW and fresh calls");
@@ -193,9 +193,9 @@ function ownership_and_limits(): test.TestOutcome {
   let polls = cell_new(0);
   let rejected = curv_inverse.invert(tag_data.Samples(large.append(65535)), 0.5, limits, (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   });
-  return test.assert_true(polls.get() == 0 && match rejected { Err(curv_inverse.InvertError.Limit) => true, _ => false });
+  test.assert_true(polls.get() == 0 && match rejected { Err(curv_inverse.InvertError.Limit) => true, _ => false })
 }
 
 pub function main(): i32 {
@@ -208,5 +208,5 @@ pub function main(): i32 {
   runner = runner.it("ICC inverse curve cooperative cancellation", cancellation);
   runner = runner.it("ICC inverse curve phase control", phase);
   runner = runner.it("ICC inverse curve COW and sample limits", ownership_and_limits);
-  return runner.finish();
+  runner.finish()
 }

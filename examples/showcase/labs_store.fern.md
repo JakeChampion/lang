@@ -50,7 +50,7 @@ pub function load(directory: string, name: string): Result[Option[string], strin
   if fields.len() != 2 || fields[0] != hex.encode(crypto.sha256_new().update(fields[1].as_bytes()).finish()) {
     return Err("Saved project checksum does not match.");
   }
-  return Ok(Some(fields[1]));
+  Ok(Some(fields[1]))
 }
 
 pub function save(directory: string, name: string, payload: string): Result[(), string] {
@@ -78,6 +78,6 @@ pub function save(directory: string, name: string, payload: string): Result[(), 
   let directory_synced = reader.fsync();
   let directory_closed = reader.close();
   directory_synced.map_err((e: IoError): string => e.message())?;
-  return directory_closed.map_err((e: IoError): string => e.message());
+  directory_closed.map_err((e: IoError): string => e.message())
 }
 ```

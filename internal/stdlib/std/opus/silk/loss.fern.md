@@ -43,23 +43,23 @@ pub struct State {
 }
 
 pub function state(): State {
-  return State {
+  State {
     rate: 0, pitch_q8: 0, ltp: pcm.zeros(5), lpc: pcm.zeros(16), seed: 0,
     random_scale: 0, last_lost: false, concealed_energy: 0, concealed_shift: 0,
     previous_scale: 0, gain0: 65536, gain1: 65536, subframes: 2, length: 20,
     count: 0, first: true, excitation: pcm.zeros(320), noise: noise.state(),
-  };
+  }
 }
 
 pub function reset_prediction(own previous: State): State {
-  return State { ...previous, first: true };
+  State { ...previous, first: true }
 }
 
 function prepare(own previous: State, rate: i32, frames: i32): State {
   if previous.rate == rate {
     return previous;
   }
-  return State { ...previous, rate: rate, pitch_q8: frames << 7, gain0: 65536, gain1: 65536, subframes: 2, length: 20 };
+  State { ...previous, rate: rate, pitch_q8: frames << 7, gain0: 65536, gain1: 65536, subframes: 2, length: 20 }
 }
 
 pub function recovery(control: entropy.Control, losses: i32): entropy.Control {
@@ -72,7 +72,7 @@ pub function recovery(control: entropy.Control, losses: i32): entropy.Control {
   if first.len() > 0 {
     first = math.expand_lpc16(first, 63570);
   }
-  return entropy.Control { ...control, lpc: lpc, first_lpc: first };
+  entropy.Control { ...control, lpc: lpc, first_lpc: first }
 }
 
 function limit_ltp(own coefficients: i32[], gain: i32): i32[] {
@@ -87,7 +87,7 @@ function limit_ltp(own coefficients: i32[], gain: i32): i32[] {
       coefficients = coefficients.with(i, math.s16(coefficients[i] * scale >> 14));
     }
   }
-  return coefficients;
+  coefficients
 }
 
 function update_pitch(own previous: State, control: entropy.Control, rate: i32, duration: i32): State {
@@ -117,7 +117,7 @@ function update_pitch(own previous: State, control: entropy.Control, rate: i32, 
   }
   ltp = ltp.with(2, math.s16(gain));
   ltp = limit_ltp(ltp, gain);
-  return State { ...previous, ltp: ltp, pitch_q8: pitch };
+  State { ...previous, ltp: ltp, pitch_q8: pitch }
 }
 
 function update(own previous: State, control: entropy.Control, rate: i32, duration: i32): State {
@@ -132,11 +132,11 @@ function update(own previous: State, control: entropy.Control, rate: i32, durati
   for i in 0..rate * duration {
     excitation = excitation.with(i, control.excitation[i] << 6);
   }
-  return State {
+  State {
     ...previous, lpc: lpc, excitation: excitation,
     previous_scale: if control.signal == 3 { control.ltp_scale } else { 0 },
     gain0: control.gains[count - 2], gain1: control.gains[count - 1], subframes: count, length: rate * 5,
-  };
+  }
 }
 
 function glue(own previous: State, own output: i32[], frames: i32): (State, i32[]) {
@@ -170,7 +170,7 @@ function glue(own previous: State, own output: i32[], frames: i32): (State, i32[
       }
     }
   }
-  return (State { ...previous, concealed_energy: concealed, last_lost: false }, output);
+  (State { ...previous, concealed_energy: concealed, last_lost: false }, output)
 }
 
 pub function received(own previous: State, own synthesis: core.State, control: entropy.Control, rate: i32, duration: i32): (State, core.State, i32[]) {
@@ -180,7 +180,7 @@ pub function received(own previous: State, own synthesis: core.State, control: e
   previous = State { ...previous, count: 0, noise: noise_state, first: false };
   let samples = synthesis.output;
   let (next, output) = glue(previous, samples, rate * duration);
-  return (next, core.State { ...synthesis, output: output }, output);
+  (next, core.State { ...synthesis, output: output }, output)
 }
 
 function energy(excitation: [i32], gain0: i32, gain1: i32, length: i32, count: i32): (i32, i32, i32, i32) {
@@ -194,7 +194,7 @@ function energy(excitation: [i32], gain0: i32, gain1: i32, length: i32, count: i
   }
   let (a, a_shift) = math.sum_squares(scaled[0:length]);
   let (b, b_shift) = math.sum_squares(scaled[length:length * 2]);
-  return (a, a_shift, b, b_shift);
+  (a, a_shift, b, b_shift)
 }
 
 function random_gains(previous: State, coefficients: [i32], voiced: bool, order: i32): (i32, i32, i32) {
@@ -217,7 +217,7 @@ function random_gains(previous: State, coefficients: [i32], voiced: bool, order:
       random = math.smulwb(downscale, random) >> 14;
     }
   }
-  return (harmonic, random, scale);
+  (harmonic, random, scale)
 }
 
 function whiten(own pitch: i32[], own whitened: i32[], history: [i32], coefficients: [i32], lag: i32, memory: i32, gain: i32): (i32[], i32[]) {
@@ -231,7 +231,7 @@ function whiten(own pitch: i32[], own whitened: i32[], history: [i32], coefficie
   for i in start + order..memory {
     pitch = pitch.with(i, math.smulwb(inverse, whitened[i]));
   }
-  return (pitch, whitened);
+  (pitch, whitened)
 }
 
 function long_term(own previous: State, own pitch: i32[], source: [i32], length: i32, count: i32, harmonic: i32, random: i32, own scale: i32): (State, i32[], i32) {
@@ -262,7 +262,7 @@ function long_term(own previous: State, own pitch: i32[], source: [i32], length:
     }
     lag = math.rshift_round32(pitch_q8, 8);
   }
-  return (State { ...previous, pitch_q8: pitch_q8, ltp: ltp, seed: seed, random_scale: scale }, pitch, lag);
+  (State { ...previous, pitch_q8: pitch_q8, ltp: ltp, seed: seed, random_scale: scale }, pitch, lag)
 }
 
 function short_term(own synthesis: core.State, own pitch: i32[], coefficients: [i32], frames: i32, memory: i32, gain: i32): (core.State, i32[]) {
@@ -286,7 +286,7 @@ function short_term(own synthesis: core.State, own pitch: i32[], coefficients: [
   }
   let history = synthesis.history;
   history = core.retain(history, output, frames, memory);
-  return (core.State { ...synthesis, lpc: lpc, history: history, output: output, pitch_q15: pitch }, output);
+  (core.State { ...synthesis, lpc: lpc, history: history, output: output, pitch_q15: pitch }, output)
 }
 
 pub function conceal(own previous: State, own synthesis: core.State, voiced: bool, rate: i32, duration: i32): Result[(State, core.State, i32[], i32), pcm.AudioError] {
@@ -331,6 +331,6 @@ pub function conceal(own previous: State, own synthesis: core.State, voiced: boo
   let (next_noise, noisy) = noise.add(noise_state, samples, rate, frames, next.random_scale, next.gain1)?;
   next = State { ...next, noise: next_noise, count: next.count + 1 };
   let (state, output) = glue(next, noisy, frames);
-  return Ok((state, core.State { ...next_synthesis, rate: rate, output: output }, output, final_lag));
+  Ok((state, core.State { ...next_synthesis, rate: rate, output: output }, output, final_lag))
 }
 ```

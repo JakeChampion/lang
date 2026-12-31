@@ -15,5 +15,5 @@ function __fern_tcp_accept_with(fd: i32, nonblocking: bool): i32 {
     __syscall3(6, s as i64, 0, 0);
     return rc;
   }
-  return s;
+  s
 }

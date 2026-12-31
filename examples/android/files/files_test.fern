@@ -42,7 +42,7 @@ function test_fonts(): text.Fonts {
   }
   let weights = [400, 500, 700];
   let found = weights.map((weight: i32): Option[fonts.Found] => fonts.find_in(dir, "Roboto", weight));
-  return text.load(found, weights, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  text.load(found, weights, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 // Saves a picture of the screen when FERN_FILES_PNG names a directory.
@@ -59,19 +59,19 @@ function fixture(): string {
   let dir = filesystem.make_temporary_directory("fern-files").unwrap_or("");
   let made = filesystem.make_directories(dir + "/Download/old").is_ok() && filesystem.make_directories(dir + "/Music").is_ok();
   let wrote = write_file(dir + "/notes.txt", "Buy milk.\nCall the plumber.\n").is_ok() && write_file_bytes(dir + "/photo.jpg", [1u8, 2u8, 3u8, 4u8]).is_ok() && write_file(dir + "/.secret", "x").is_ok();
-  return dir;
+  dir
 }
 
 // The smb.Server of a saved server, or an empty one for each other kind.
 function smb_of(s: files.Saved): smb.Server {
-  return match s.link {
+  match s.link {
     store.Smb(x) => x,
     _ => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
-  };
+  }
 }
 
 function nas(): files.Saved {
-  return files.Saved { name: "Films", link: store.Smb(smb.Server { host: "192.168.1.20", port: 445, share: "media", user: "jo", password: "pw", domain: "" }) };
+  files.Saved { name: "Films", link: store.Smb(smb.Server { host: "192.168.1.20", port: 445, share: "media", user: "jo", password: "pw", domain: "" }) }
 }
 
 // The decoder of the tests: bytes that start with 1 are a red tile.
@@ -86,7 +86,7 @@ function tile(bytes: u8[]): Option[draw.Image] {
   for i in 0..8 {
     pixels = pixels.concat([215u8, 25u8, 33u8, 255u8]);
   }
-  return Some(draw.Image { width: 4, height: 2, pixels: pixels });
+  Some(draw.Image { width: 4, height: 2, pixels: pixels })
 }
 
 // The PDF renderer of the tests: a file that starts with %PDF has 3
@@ -105,7 +105,7 @@ function leaf_of(path: string, at: i32, wide: i32, password: string): files.Pape
   while pixels.len() < 24 {
     pixels = pixels.append(255u8);
   }
-  return files.Sheet(files.Leaf { image: draw.Image { width: 2, height: 3, pixels: pixels }, pages: 3 });
+  files.Sheet(files.Leaf { image: draw.Image { width: 2, height: 3, pixels: pixels }, pages: 3 })
 }
 
 // The video player of the tests: each video is 60 s long, and a file
@@ -119,7 +119,7 @@ function apps_of(dir: string): apps.App[] {
     apps.App { package: "dev.fern.notes", label: "notes", version: "1.0", path: dir + "/.apps/notes/base.apk", splits: [dir + "/.apps/notes/split_config.en.apk"], system: false, size: 2048i64 },
     apps.App { package: "dev.fern.fixed", label: "Clock", version: "", path: dir + "/.apps/clock/base.apk", splits: [], system: true, size: 1i64 },
   ];
-  return all.filter((a: apps.App): bool => stat(a.path).is_ok());
+  all.filter((a: apps.App): bool => stat(a.path).is_ok())
 }
 
 function film_of(dir: string, playing: Cell[bool], at: Cell[i64], command: i32, uri: string, ms: i64): files.Film {
@@ -139,7 +139,7 @@ function film_of(dir: string, playing: Cell[bool], at: Cell[i64], command: i32, 
   if command == files.FILM_SEEK {
     at.set(ms);
   }
-  return files.Film { ok: true, at: at.get(), long: 60000i64, playing: playing.get() };
+  files.Film { ok: true, at: at.get(), long: 60000i64, playing: playing.get() }
 }
 
 function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, files.Msg] {
@@ -168,7 +168,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     backup: (p: files.Prefs, servers: files.Saved[], password: string, path: string): bool => backup.write(p, servers, password, [7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8], path),
     restore: (path: string, password: string): Result[(files.Prefs, files.Saved[]), string] => backup.read(path, password),
   };
-  return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
+  sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true)
 }
 
 // Does the jobs of the last action and draws their result.
@@ -177,11 +177,11 @@ function done(own s: sim.Sim[files.Model, files.Msg]): sim.Sim[files.Model, file
   for i in 0..4 {
     next = sim.jobs_done(next);
   }
-  return sim.settle(next);
+  sim.settle(next)
 }
 
 function names(s: sim.Sim[files.Model, files.Msg]): string {
-  return files.shown(s.shell.app).map((e: smb.Entry): string => e.name).join(",");
+  files.shown(s.shell.app).map((e: smb.Entry): string => e.name).join(",")
 }
 
 function test_browse(): test.TestOutcome {
@@ -217,7 +217,7 @@ function test_browse(): test.TestOutcome {
   s = sim.back(s);
   let home = sim.shows(s, "Add a server");
   let removed = remove_dir_all(dir);
-  return test.assert_eq(home && !sim.finished(s), true);
+  test.assert_eq(home && !sim.finished(s), true)
 }
 
 function test_copy_and_move(): test.TestOutcome {
@@ -250,7 +250,7 @@ function test_copy_and_move(): test.TestOutcome {
   s = done(sim.tap(s, "Paste here"));
   let moved = names(s) == "old,notes.txt" && stat(dir + "/Music/notes.txt").is_err() && stat(dir + "/Download/notes.txt").is_ok();
   let removed = remove_dir_all(dir);
-  return test.assert_eq(moved, true);
+  test.assert_eq(moved, true)
 }
 
 function test_folder_rename_delete(): test.TestOutcome {
@@ -294,7 +294,7 @@ function test_folder_rename_delete(): test.TestOutcome {
   s = done(sim.tap(s, "Confirm delete"));
   let folder_gone = stat(dir + "/Download").is_err() && names(s) == "Music,Trips,photo.jpg";
   let removed = remove_dir_all(dir);
-  return test.assert_eq(gone && folder_gone, true);
+  test.assert_eq(gone && folder_gone, true)
 }
 
 // A tap on `label`, after the form scrolls down to it when it is below the
@@ -308,11 +308,11 @@ function far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim[fil
     }
     next = sim.settle(sim.drag(next, 360, 1200, 360, 400, 800i64));
   }
-  return next;
+  next
 }
 
 function tap_far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim[files.Model, files.Msg] {
-  return sim.tap(far(s, label), label);
+  sim.tap(far(s, label), label)
 }
 
 function test_proof_of_a_copy(): test.TestOutcome {
@@ -341,7 +341,7 @@ function test_proof_of_a_copy(): test.TestOutcome {
   let same = files.same_sums(store.Local, store.Local, step);
   let wrote = write_file(dir + "/Music/notes.txt", "Buy milk.\nCall the plumbers\n").is_ok();
   let other = files.same_sums(store.Local, store.Local, step);
-  return all_of([test.assert_eq(same.unwrap_or(false), true), test.assert_eq(wrote, true), test.assert_eq(other.unwrap_or(true), false)]);
+  all_of([test.assert_eq(same.unwrap_or(false), true), test.assert_eq(wrote, true), test.assert_eq(other.unwrap_or(true), false)])
 }
 
 function test_servers(): test.TestOutcome {
@@ -404,7 +404,7 @@ function test_servers(): test.TestOutcome {
   preview(t, "09-lost");
   let told = t.shell.app.fault.len() > 0 && !t.shell.app.loading;
   let removed = remove_dir_all(dir);
-  return test.assert_eq(none && told, true);
+  test.assert_eq(none && told, true)
 }
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -413,16 +413,16 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The name, the address, the user and the password of a saved WebDAV
 // server, or "smb".
 function dav_text(saved: files.Saved): string {
-  return match saved.link {
+  match saved.link {
     store.Dav(x) => saved.name + "|" + x.url + "|" + x.user + "|" + x.password,
     _ => "other",
-  };
+  }
 }
 
 // A WebDAV server needs an address with http:// or https://, and gets the
@@ -447,12 +447,12 @@ function test_dav_server(): test.TestOutcome {
   let shown = if saved.len() == 1 { dav_text(saved[0]) } else { "none" };
   let listed = sim.shows(s, "https://nas.local:5006/home/");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(shown, "home on nas.local|https://nas.local:5006/home/|jo|secret"),
     test.assert_eq(listed, true),
     test.assert_eq(files.dav_name("http://10.0.2.2:44480/files"), "files on 10.0.2.2"),
     test.assert_eq(files.dav_name("https://cloud.example"), "cloud.example"),
-  ]);
+  ])
 }
 
 // A WebDAV server with a certificate that the phone does not trust shows
@@ -477,22 +477,22 @@ function test_trust_certificate(): test.TestOutcome {
     _ => "none",
   };
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(shown, true),
     test.assert_eq(pin + " " + place_pin, "0aff10 0aff10"),
     test.assert_eq(s.shell.app.untrusted, ""),
     test.assert_eq(dav.shown_fingerprint("ab01"), "AB:01"),
-  ]);
+  ])
 }
 
 // The address, the folder, the user and the pin of a saved SSH or FTP
 // server.
 function host_text(saved: files.Saved): string {
-  return match saved.link {
+  match saved.link {
     store.Sftp(x) => saved.name + "|sftp|" + x.host + "|" + x.port.to_string() + "|" + x.root + "|" + x.user + "|" + x.password + "|" + x.pin,
     store.Ftp(x) => saved.name + "|ftp|" + x.host + "|" + x.port.to_string() + "|" + x.root + "|" + x.user + "|" + x.password,
     _ => "other",
-  };
+  }
 }
 
 // An SSH server needs an address and a user. An address can have a port,
@@ -526,12 +526,12 @@ function test_s3_server(): test.TestOutcome {
   };
   let listed = sim.shows(s, "holiday-films") && sim.shows(s, "s3://holiday-films") && read_file(dir + "/.saved").unwrap_or("") == "1";
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(no_scheme, "Give the address of the service, with https://."),
     test.assert_eq(no_key, "Give the bucket, the access key and the secret."),
     test.assert_eq(saved, "holiday-films|https://s3.eu-west-1.amazonaws.com|eu-west-1|holiday-films|AKIAEXAMPLE|sec/ret+1"),
     test.assert_eq(listed, true),
-  ]);
+  ])
 }
 
 // The form of an NFS server takes an address, the folder that the server
@@ -560,11 +560,11 @@ function test_nfs_server(): test.TestOutcome {
   };
   let listed = sim.shows(s, "nfs://nas.local/volume1/files");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(no_export, "Give the address and the folder that the server exports."),
     test.assert_eq(kept, "nas.local 111 /volume1/files 1026 1026 files on nas.local"),
     test.assert_eq(listed, true),
-  ]);
+  ])
 }
 
 function test_sftp_and_ftp_servers(): test.TestOutcome {
@@ -616,7 +616,7 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
     form = sim.settle(sim.drag(form, 360, 1200, 360, 400, 800i64));
   }
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(no_user, "Give the address and the user."),
     test.assert_eq(secure, "films on nas.local|sftp|nas.local|2222|/srv/films/|jo|secret|"),
     test.assert_eq(listed, true),
@@ -624,7 +624,7 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
     test.assert_eq(no_address, "Give the address."),
     test.assert_eq(plain, "ftp.example|ftp|ftp.example|21|||"),
     test.assert_eq([encrypted, off, warned].map((b: bool): string => b.to_string()).join(" "), "true true true"),
-  ]);
+  ])
 }
 
 // An SSH server with a key that the app does not know shows the
@@ -650,12 +650,12 @@ function test_trust_key(): test.TestOutcome {
     _ => "other",
   };
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(shown, true),
     test.assert_eq(pin + " " + place_pin, "home on nas|sftp|127.0.0.1|1||jo|pw|0aff10 0aff10"),
     test.assert_eq(s.shell.app.untrusted, ""),
     test.assert_eq(moved, "127.0.0.2|"),
-  ]);
+  ])
 }
 
 // A rename of more than one item takes a pattern. The card shows the new
@@ -680,11 +680,11 @@ function test_rename_many(): test.TestOutcome {
   let names = read_dir(dir + "/Music").unwrap_or([]);
   let kept = ["1 - a song.mp3", "2 - b song.mp3", "3 - cover.JPG", "Track 2.mp3"].all((name: string): bool => names.contains(name)) && names.len() == 4;
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote && !one && first && example, true),
     test.assert_eq(in_use, "The name Track 2.mp3 is in use already."),
     test.assert_eq(kept && !s.shell.app.selecting, true),
-  ]);
+  ])
 }
 
 // The page of what a folder holds: the room of each kind of file, the
@@ -695,7 +695,7 @@ function test_old_files(): test.TestOutcome {
   let entry = (name: string, size: i64, age: i64): smb.Entry => smb.Entry { name: name, dir: false, size: size, modified: now - age };
   let files = [entry("new.bin", 900i64, 86400i64), entry("old small.bin", 10i64, usage.YEAR + 5i64), entry("old large.bin", 700i64, usage.YEAR * 2i64), smb.Entry { name: "no time.bin", dir: false, size: 5000i64, modified: 0i64 }];
   let found = usage.old(files, now, 12).map((f: smb.Entry): string => f.name).join(",");
-  return all_of([test.assert_eq(found, "old large.bin,old small.bin"), test.assert_eq(usage.old(files, now, 1).len(), 1)]);
+  all_of([test.assert_eq(found, "old large.bin,old small.bin"), test.assert_eq(usage.old(files, now, 1).len(), 1)])
 }
 
 function test_search_inside_files(): test.TestOutcome {
@@ -708,7 +708,7 @@ function test_search_inside_files(): test.TestOutcome {
   let told = sim.shows(s, "1 file holds \"plumber\".");
   let text = seek.is_text([65u8, 66u8]) && !seek.is_text([65u8, 0u8]) && !seek.is_text([]);
   let removed = remove_dir_all(dir);
-  return all_of([test.assert_eq(wrote, true), test.assert_eq(found, "deep/list.txt"), test.assert_eq(told, true), test.assert_eq(text, true)]);
+  all_of([test.assert_eq(wrote, true), test.assert_eq(found, "deep/list.txt"), test.assert_eq(told, true), test.assert_eq(text, true)])
 }
 
 function test_backup(): test.TestOutcome {
@@ -733,7 +733,7 @@ function test_backup(): test.TestOutcome {
   let app = fresh.shell.app;
   let back = app.proof.to_string() + " " + app.servers.map((x: files.Saved): string => x.name).join(",") + " " + app.note;
   let removed = remove_dir_all(dir);
-  return all_of([test.assert_eq(refused, true), test.assert_eq(sealed, true), test.assert_eq(wrong, backup.WRONG), test.assert_eq(other, backup.NOT_ONE), test.assert_eq(back, "true Films The settings of the backup are in the app.")]);
+  all_of([test.assert_eq(refused, true), test.assert_eq(sealed, true), test.assert_eq(wrong, backup.WRONG), test.assert_eq(other, backup.NOT_ONE), test.assert_eq(back, "true Films The settings of the backup are in the app.")])
 }
 
 function test_usage(): test.TestOutcome {
@@ -765,7 +765,7 @@ function test_usage(): test.TestOutcome {
   s = done(sim.tap(s, "Go to deep/same size.bin"));
   let went = s.shell.app.path;
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote, true),
     test.assert_eq(shares, "Video 6000 2, Other 3000 1, Music 5 1, Documents 0 1"),
     test.assert_eq(twins, "deep/film copy.mkv = film.mkv"),
@@ -773,7 +773,7 @@ function test_usage(): test.TestOutcome {
     test.assert_eq(asked, true),
     test.assert_eq(after.files.to_string() + " " + after.twins.len().to_string() + " " + gone.to_string() + " " + none.to_string(), "4 0 true true"),
     test.assert_eq(went, dir + "/Stuff/deep"),
-  ]);
+  ])
 }
 
 // The PDF page shows one page of the file, and its buttons go to the
@@ -829,14 +829,14 @@ function test_pdf(): test.TestOutcome {
   s = done(sim.send(s, files.ClosePage));
   let forgot = s.shell.app.secret.len() == 0;
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq([locked, asked, wrong, opened, turned, forgot].map((b: bool): string => b.to_string()).join(" "), "true true true true true true"),
     test.assert_eq(wrote && first, true),
     test.assert_eq(last, true),
     test.assert_eq(back && closed, true),
     test.assert_eq([swiped, large, jumped, stayed].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
     test.assert_eq(fault, "The app cannot read this PDF file."),
-  ]);
+  ])
 }
 
 // The Video page plays a film in the app: the player starts when it is
@@ -870,7 +870,7 @@ function test_video(): test.TestOutcome {
   s = done(sim.send(s, files.FilmFailed(1, -1004)));
   let told = s.shell.app.fault;
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote && opening, true),
     test.assert_eq(plays, true),
     test.assert_eq(moved && slid, true),
@@ -880,7 +880,7 @@ function test_video(): test.TestOutcome {
     test.assert_eq(told, "Android cannot play this file (error 1, -1004)."),
     test.assert_eq(files.film_fault(1, -1010), "This phone cannot decode this file. Use Open with for a different player."),
     test.assert_eq([0i64, 59999i64, 600000i64, 3723000i64].map((ms: i64): string => files.clock_text(ms)).join(" "), "0:00 0:59 10:00 1:02:03"),
-  ]);
+  ])
 }
 
 // A video with a subtitle file of its name shows the words of each
@@ -913,7 +913,7 @@ function test_subtitles(): test.TestOutcome {
   s = done(sim.send(s, files.FilmFrame(polled3 + 1000000i64)));
   let gone = s.shell.app.film_cue.len() == 0 && !sim.says(s, "Subtitle: Hello there.");
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, none, read, shown, still, off, on, gone].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true");
+  test.assert_eq([wrote, none, read, shown, still, off, on, gone].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true")
 }
 
 // The form of an SSH server makes a key, shows its public line, gives
@@ -941,10 +941,10 @@ function test_edit_text(): test.TestOutcome {
   s = done(sim.tap(s, "Preview as text"));
   let binary = !sim.shows(s, "Edit");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq([kept, saved, binary].map((b: bool): string => b.to_string()).join(" "), "true true true"),
     test.assert_eq(now + " | " + said, "Buy tea.\nCall Sam.\n | Saved."),
-  ]);
+  ])
 }
 
 // The home page finds a file by a part of its name in the index, in each
@@ -978,11 +978,11 @@ function test_text_views(): test.TestOutcome {
   s = done(sim.tap(s, "Save"));
   let saved = read_file(dir + "/read.md").unwrap_or("").ends_with("- Passports\n");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote && bytes, true),
     test.assert_eq(document && plain, true),
     test.assert_eq(counted && replaced && saved, true),
-  ]);
+  ])
 }
 
 // A copied folder compares with the folder that shows: the files that
@@ -1007,11 +1007,11 @@ function test_compare(): test.TestOutcome {
   s = done(sim.back(s));
   let back = names(s) == "live,a.mp3,gone.mp3";
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote && file_only, true),
     test.assert_eq(found, "live/b.mp3 | new.mp3 | gone.mp3 | 1"),
     test.assert_eq(shown && back, true),
-  ]);
+  ])
 }
 
 // The simulator after each job of a copy ended.
@@ -1020,7 +1020,7 @@ function copied(own s: sim.Sim[files.Model, files.Msg]): sim.Sim[files.Model, fi
   for i in 0..6 {
     next = done(next);
   }
-  return next;
+  next
 }
 
 // A copied folder stays in step with a folder. The home page keeps the
@@ -1062,13 +1062,13 @@ function test_sync(): test.TestOutcome {
   t = done(sim.tap(t, "Confirm removal: Music and Backup"));
   let dropped = !sim.says(t, "IN STEP") && stat(dir + "/Backup/late.mp3").is_ok();
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote && first, true),
     test.assert_eq(changed && listed && again && nothing, true),
     test.assert_eq(both && came, true),
     test.assert_eq(kept.contains("sync.left") && more && started && dropped, true),
     test.assert_eq(hour, true),
-  ]);
+  ])
 }
 
 // The text that the address `url` gives, or the fault. The server of a
@@ -1076,10 +1076,10 @@ function test_sync(): test.TestOutcome {
 // The status of a PUT request that sends `text` as the bytes of a file
 // from the byte `at`.
 function sent(url: string, at: i64, text: string): string {
-  return match fetch.send(fetch.request("PUT", url).with_header("X-At", at.to_string()).with_text(text)) {
+  match fetch.send(fetch.request("PUT", url).with_header("X-At", at.to_string()).with_text(text)) {
     Ok(reply) => reply.status.to_string(),
     Err(e) => e.message(),
-  };
+  }
 }
 
 function fetched(url: string): string {
@@ -1095,7 +1095,7 @@ function fetched(url: string): string {
       }
     }
   }
-  return "no answer: " + last;
+  "no answer: " + last
 }
 
 // Link serves a file to the network of the phone, and shows its address
@@ -1118,12 +1118,12 @@ function test_link(): test.TestOutcome {
   s = done(sim.tap(s, "Stop the link"));
   let stopped = s.shell.app.link.len() == 0 && !sim.says(s, "QR code of the address") && fetch.send(fetch.get(link)).is_err();
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(shown, true),
     test.assert_eq(got, "200 Buy milk.\nCall the plumber.\n"),
     test.assert_eq(other, "404 no such file"),
     test.assert_eq(stopped, true),
-  ]);
+  ])
 }
 
 // A download from an address goes to the Downloads folder in the steps
@@ -1153,13 +1153,13 @@ function test_download(): test.TestOutcome {
   stream.stop(port, "token");
   let ended = server.join();
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote && up, true),
     test.assert_eq(refused, "Give an address that starts with http:// or https://."),
     test.assert_eq(first && second, true),
     test.assert_eq(absent, "The address has no such file."),
     test.assert_eq(ended, ""),
-  ]);
+  ])
 }
 
 // Serve shows a folder of the phone to a browser of the network: a page
@@ -1200,7 +1200,7 @@ function test_serve_folder(): test.TestOutcome {
   let stopped = s.shell.app.link.len() == 0 && fetch.send(fetch.get(takes)).is_err();
   let arrived = read_file(dir + "/Music/new file.txt").unwrap_or("") + "|" + read_file(dir + "/notes.txt").unwrap_or("").take(9);
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote && listed && shown, true),
     test.assert_eq(below.contains("<a href=\"a%20song%20%26%20more.mp3\">a song &amp; more.mp3</a>") && below.contains("href=\"../\""), true),
     test.assert_eq(file, "200 tune"),
@@ -1210,7 +1210,7 @@ function test_serve_folder(): test.TestOutcome {
     test.assert_eq(pieces, "201 201 409"),
     test.assert_eq(kept, "409 400 404"),
     test.assert_eq(arrived, "first, second|Buy milk."),
-  ]);
+  ])
 }
 
 // Makes the archive `to` of `dir` from the files of `parts`: each has a
@@ -1226,7 +1226,7 @@ function packed_as(dir: string, to: string, parts: (string, u8[])[]): bool {
     }
   }
   let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: read_dir(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
-  return pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok() && remove_dir_all(top).is_ok();
+  pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok() && remove_dir_all(top).is_ok()
 }
 
 // A Word file and a book show as a document. A book has a part for each
@@ -1252,12 +1252,12 @@ function test_read_documents(): test.TestOutcome {
   s = done(sim.tap(s, "Read the document"));
   let bad = s.shell.app.fault;
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(made, true),
     test.assert_eq(letter, true),
     test.assert_eq(first && second, true),
     test.assert_eq(bad.len() > 0, true),
-  ]);
+  ])
 }
 
 // A comic shows a page at a time, in the order of the numbers of its
@@ -1284,7 +1284,7 @@ function test_read_comic(): test.TestOutcome {
   s = done(sim.tap(s, "View picture"));
   let plain = !sim.shows(s, "Page 1 of 3") && sim.says(s, "Picture photo.jpg");
   let removed = remove_dir_all(dir);
-  return all_of([test.assert_eq(made, true), test.assert_eq(first, true), test.assert_eq(last, true), test.assert_eq(middle && plain, true)]);
+  all_of([test.assert_eq(made, true), test.assert_eq(first, true), test.assert_eq(last, true), test.assert_eq(middle && plain, true)])
 }
 
 // The page of what a folder holds has a map: a box for each folder and
@@ -1308,14 +1308,14 @@ function test_map(): test.TestOutcome {
   }
   let cut = files.mapped(many);
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote, true),
     test.assert_eq(tops, "deep/ 4000 2, top.bin 2000 1, none.bin 0 1"),
     test.assert_eq(shown, true),
     test.assert_eq(went, dir + "/Stuff/deep"),
     test.assert_eq(below, "er/, b.bin"),
     test.assert_eq(cut.len().to_string() + " " + cut[8].kind + " " + cut[8].bytes.to_string() + " " + files.mapped(many.take(9)).len().to_string(), "9 4 others 42 9"),
-  ]);
+  ])
 }
 
 // The picture page turns and mirrors a picture, and writes the result as
@@ -1353,13 +1353,13 @@ function test_change_picture(): test.TestOutcome {
   };
   let kept = read_file_bytes(dir + "/pic.png").unwrap_or([]) == first;
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote && plain && discarded, true),
     test.assert_eq(turned, true),
     test.assert_eq(fits, true),
     test.assert_eq(note, "The changed picture is pic edited (2).png."),
     test.assert_eq(same && kept, true),
-  ]);
+  ])
 }
 
 // A file gets a tag on its screen. The list shows the tag, the home
@@ -1386,13 +1386,13 @@ function test_tags(): test.TestOutcome {
   let again = done(sim.tap(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "notes.txt"), "Remove the tag Red"));
   let left = again.shell.app.tags.map((t: files.Mark): string => store.base(t.path)).join(" ");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(none && tagged, true),
     test.assert_eq(kept, "Red:/Music/song.mp3 Red:/notes.txt"),
     test.assert_eq(listed, true),
     test.assert_eq(went, dir + "/Music"),
     test.assert_eq(left, "song.mp3"),
-  ]);
+  ])
 }
 
 // The app with a password shows only the lock screen at its start. The
@@ -1430,14 +1430,14 @@ function test_app_lock(): test.TestOutcome {
   let third = sim.send(simulator(dir, []), files.GoHome);
   let free = again.shell.app.lock.len() == 0 && !third.shell.app.locked && sim.says(third, "Phone storage");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(short, "Give a password of 4 characters or more."),
     test.assert_eq(set, true),
     test.assert_eq(hidden && stays, true),
     test.assert_eq(wrong && opened, true),
     test.assert_eq(locked.to_string() + asked.to_string() + free.to_string(), "truetruetrue"),
     test.assert_eq(away.to_string() + short_away.to_string() + left.to_string().len().to_string(), "truetrue13"),
-  ]);
+  ])
 }
 
 // The screen of an APK tells which certificate signed the file, and
@@ -1453,7 +1453,7 @@ function test_apk_signer_note(): test.TestOutcome {
     let text = files.signer_text(s.shell.app.apk.unwrap_or(apkinfo.Info { package: "", version: "", code: 0i64, min_sdk: 0, target_sdk: 0, permissions: [], signer: "" }), s.shell.app.have);
     // The simulator tells the first line of a text that takes two lines.
     let shown = sim.spoken(s).any((line: string): bool => line.len() > 20 && text.starts_with(line));
-    return text + (if shown { " (shown)" } else { "" });
+    text + (if shown { " (shown)" } else { "" })
   };
   let plain = look("plain.apk");
   let new_app = look("signed.apk");
@@ -1465,20 +1465,20 @@ function test_apk_signer_note(): test.TestOutcome {
   let other = look("signed.apk");
   let removed = remove_dir_all(dir);
   let short = "SHA-256 " + sum.take(16) + "…";
-  return all_of([
+  all_of([
     test.assert_eq(wrote && made && has && same_key && other_key, true),
     test.assert_eq(plain, "The file has no signature of scheme v2 or v3 (shown)"),
     test.assert_eq(new_app, "Signed with the certificate " + short + " (shown)"),
     test.assert_eq(unknown, "Signed with the certificate " + short + " (shown)"),
     test.assert_eq(same, "Signed with the certificate of the app on the phone (shown)"),
     test.assert_eq(other, "Signed with a different certificate than the app on the phone (" + short + "). Android does not install it as an update. (shown)"),
-  ]);
+  ])
 }
 
 // The items of the folder `dir` that `paths` names and that are there, then
 // what the app told the person.
 function held(s: sim.Sim[files.Model, files.Msg], dir: string, paths: string[]): string {
-  return paths.filter((p: string): bool => stat(dir + p).is_ok()).join(",") + "|" + s.shell.app.note;
+  paths.filter((p: string): bool => stat(dir + p).is_ok()).join(",") + "|" + s.shell.app.note
 }
 
 // Items go to the vault with a password, and leave their folder. A
@@ -1516,7 +1516,7 @@ function test_vault(): test.TestOutcome {
   let out = read_file(dir + "/Download/Music/Music/song.mp3").unwrap_or("") + "|" + read_file(dir + "/Download/Music/notes.txt").unwrap_or("").take(9) + "|" + stat(dir + "/.FernVault/Music.zip").is_err().to_string();
   let note = again.shell.app.note;
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote, true),
     test.assert_eq(empty, true),
     test.assert_eq(differ, "The two passwords are not the same."),
@@ -1528,7 +1528,7 @@ function test_vault(): test.TestOutcome {
     test.assert_eq(asks, "true /.FernVault/Music.zip|The archive needs a password."),
     test.assert_eq(out, "tune|Buy milk.|true"),
     test.assert_eq(note, "The items are in Downloads, in the folder Music."),
-  ]);
+  ])
 }
 
 // The storage lists a folder in an order of its own. The selection has the
@@ -1539,10 +1539,10 @@ function test_selection_order(): test.TestOutcome {
   let m = files.Model { ...s.shell.app, picked: ["photo.jpg", "notes.txt", "Music"] };
   let picked = (entries: smb.Entry[]): string => files.picked_entries(files.Model { ...m, entries: entries }).map((e: smb.Entry): string => e.name).join(",");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(picked(m.entries), "Music,notes.txt,photo.jpg"),
     test.assert_eq(picked(m.entries.reverse()), "Music,notes.txt,photo.jpg"),
-  ]);
+  ])
 }
 
 // A shortcut of the launcher starts the app at a folder, at the search
@@ -1560,13 +1560,13 @@ function test_shortcuts(): test.TestOutcome {
   s = sim.send(s, files.Shortcut("dev.fern.files.VAULT"));
   let vault = s.shell.app.note.starts_with("The vault is empty.");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(downloads, dir + "/Download old"),
     test.assert_eq(search, true),
     test.assert_eq(trash + " " + same, "Trash Trash"),
     test.assert_eq(vault, true),
     test.assert_eq(files.SHORTCUTS.len() <= 4, true),
-  ]);
+  ])
 }
 
 function test_search_the_phone(): test.TestOutcome {
@@ -1591,14 +1591,14 @@ function test_search_the_phone(): test.TestOutcome {
   let closed = sim.shows(s, "Phone storage") && s.shell.app.everywhere.len() == 0;
   let fresh = s.shell.app.hits.map((e: smb.Entry): string => e.name.drop(dir.len()) + (if e.dir { "/" } else { "" })).join(",");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(built, true),
     test.assert_eq(hits, "/notes.txt,/Music/Notes of jazz.txt"),
     test.assert_eq(none, true),
     test.assert_eq(went, "/Music true"),
     test.assert_eq(fresh, ""),
     test.assert_eq(open.to_string() + " " + closed.to_string(), "true true"),
-  ]);
+  ])
 }
 
 // The picture page goes to the next picture of the folder with a button
@@ -1627,7 +1627,7 @@ function test_picture_gestures(): test.TestOutcome {
   s = done(sim.finger_up(sim.finger_to(sim.finger_to(sim.finger_down(s, 1, x + 200, y), 1, x, y), 1, x - 200, y), 1));
   let stayed = sim.says(s, "Picture photo.jpg") && s.shell.app.zoomed.x > 0.5;
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, middle, last, back, large, stayed].map((b: bool): string => b.to_string()).join(" "), "true true true true true true");
+  test.assert_eq([wrote, middle, last, back, large, stayed].map((b: bool): string => b.to_string()).join(" "), "true true true true true true")
 }
 
 // A tap on the video hides the controls and gives the video the screen,
@@ -1667,11 +1667,11 @@ function test_video_screen_and_place(): test.TestOutcome {
   let ended = !s.shell.app.film_bare && s.shell.app.films.len() == 1;
   let log = read_file(dir + "/.film").unwrap_or("");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq([wrote, steps, bare, framed, still, hid].map((b: bool): string => b.to_string()).join(" "), "true true true true true true"),
     test.assert_eq([kept, saved, resumed, next, ended].map((b: bool): string => b.to_string()).join(" "), "true true true true true"),
     test.assert_eq(log, "1 2 4 7 8 6 6 7 8 5 1 2 4 1 2 4 8 "),
-  ]);
+  ])
 }
 
 function test_ssh_key(): test.TestOutcome {
@@ -1697,10 +1697,10 @@ function test_ssh_key(): test.TestOutcome {
     _ => false,
   };
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq([none, made, shared, kept].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
     test.assert_eq(line.len() > 0, true),
-  ]);
+  ])
 }
 
 function test_picture_and_select_all(): test.TestOutcome {
@@ -1724,7 +1724,7 @@ function test_picture_and_select_all(): test.TestOutcome {
   s = sim.tap(s, "All");
   let all = sim.shows(s, "5 selected");
   let removed = remove_dir_all(dir);
-  return test.assert_eq(all && wrote, true);
+  test.assert_eq(all && wrote, true)
 }
 
 // The platform of the tests opens each file but a .jpg file.
@@ -1739,7 +1739,7 @@ function test_open(): test.TestOutcome {
   s = sim.tap(s, "Open");
   let told = sim.shows(s, "No app on this phone opens this file.");
   let removed = remove_dir_all(dir);
-  return test.assert_eq(opened.to_string() + " " + told.to_string(), "true true");
+  test.assert_eq(opened.to_string() + " " + told.to_string(), "true true")
 }
 
 function test_install(): test.TestOutcome {
@@ -1766,7 +1766,7 @@ function test_install(): test.TestOutcome {
   s = sim.tap(s, "Install");
   let told = sim.shows(s, "Android did not start the installer.");
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, installed, chosen, unread, told].map((b: bool): string => b.to_string()).join(" "), "true true true true true");
+  test.assert_eq([wrote, installed, chosen, unread, told].map((b: bool): string => b.to_string()).join(" "), "true true true true true")
 }
 
 function test_installed_version(): test.TestOutcome {
@@ -1786,7 +1786,7 @@ function test_installed_version(): test.TestOutcome {
   s = sim.settle(sim.event(s, android.Resume));
   let refuses = s.shell.app.have.map((h: files.Have): i64 => h.code).unwrap_or(0i64) == 9i64 && sim.says(s, "Install") && !sim.says(s, "Update");
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, fresh, older, updates, same, equal, later, refuses].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true");
+  test.assert_eq([wrote, fresh, older, updates, same, equal, later, refuses].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true")
 }
 
 function test_bundle(): test.TestOutcome {
@@ -1813,7 +1813,7 @@ function test_bundle(): test.TestOutcome {
   s = done(sim.tap(s, "empty.apks"));
   let unread = sim.shows(s, "The app cannot read this file as an archive.");
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, unpacked, data, waits, installed, conflict, unread].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true");
+  test.assert_eq([wrote, unpacked, data, waits, installed, conflict, unread].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true")
 }
 
 function test_inside(): test.TestOutcome {
@@ -1831,7 +1831,7 @@ function test_inside(): test.TestOutcome {
   s = done(sim.tap(s, "File base.apk"));
   let one = sim.says(s, "Package dev.fern.sample") && sim.says(s, "Install") && read_file_bytes(dir + "/.cache/received/base.apk").is_ok();
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, top, deep, up, one].map((b: bool): string => b.to_string()).join(" "), "true true true true true");
+  test.assert_eq([wrote, top, deep, up, one].map((b: bool): string => b.to_string()).join(" "), "true true true true true")
 }
 
 function test_received(): test.TestOutcome {
@@ -1849,7 +1849,7 @@ function test_received(): test.TestOutcome {
   let closed = done(sim.send(simulator(dir, []), files.Arrived(files.Incoming { fd: -1, name: "locked.apk", action: "" })));
   let refused = sim.shows(closed, "The app cannot read the file that the other app gave.") && sim.shows(closed, "Phone storage") && read_file_bytes(held + "/locked.apk").is_err();
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, shown, listed, told, refused].map((b: bool): string => b.to_string()).join(" "), "true true true true true");
+  test.assert_eq([wrote, shown, listed, told, refused].map((b: bool): string => b.to_string()).join(" "), "true true true true true")
 }
 
 function test_sum(): test.TestOutcome {
@@ -1872,7 +1872,7 @@ function test_sum(): test.TestOutcome {
   s = sim.tap(s, "photo.jpg");
   let cleared = !sim.says(s, "Sum " + sum) && sim.says(s, "SHA-256 sum") && sim.says(s, "Open");
   let removed = remove_dir_all(dir);
-  return test.assert_eq(differs.to_string() + " " + same.to_string() + " " + cleared.to_string(), "true true true");
+  test.assert_eq(differs.to_string() + " " + same.to_string() + " " + cleared.to_string(), "true true true")
 }
 
 function test_pins_recent_and_prefs(): test.TestOutcome {
@@ -1900,7 +1900,7 @@ function test_pins_recent_and_prefs(): test.TestOutcome {
   t = done(sim.tap(sim.back(sim.back(t)), "Recent notes.txt"));
   let at_recent = t.shell.app.path == dir;
   let removed = remove_dir_all(dir);
-  return test.assert_eq(shared.to_string() + " " + at_pin.to_string() + " " + at_recent.to_string(), "true true true");
+  test.assert_eq(shared.to_string() + " " + at_pin.to_string() + " " + at_recent.to_string(), "true true true")
 }
 
 function test_search_below(): test.TestOutcome {
@@ -1920,7 +1920,7 @@ function test_search_below(): test.TestOutcome {
   // The filter stays, so the folder shows its one file with that text.
   let renamed = stat(dir + "/Download/old/may.txt").is_ok() && names(s) == "notes.txt";
   let removed = remove_dir_all(dir);
-  return test.assert_eq(wrote && renamed, true);
+  test.assert_eq(wrote && renamed, true)
 }
 
 function test_folder_sizes(): test.TestOutcome {
@@ -1931,7 +1931,7 @@ function test_folder_sizes(): test.TestOutcome {
   preview(s, "15-sizes");
   let shown = names(s) == "Music,Download,notes.txt,photo.jpg" && sim.shows(s, "6 B · " + store.day_text(clock.unix_millis() / 1000i64));
   let removed = remove_dir_all(dir);
-  return test.assert_eq(wrote && shown, true);
+  test.assert_eq(wrote && shown, true)
 }
 
 function test_zip_and_extract(): test.TestOutcome {
@@ -1954,7 +1954,7 @@ function test_zip_and_extract(): test.TestOutcome {
   let out = dir + "/" + archive[0].name.take(archive[0].name.len() - 4);
   let same = read_file(out + "/Download/old/long.txt").unwrap_or("") == big && read_file(out + "/notes.txt").unwrap_or("") == "Buy milk.\nCall the plumber.\n";
   let removed = remove_dir_all(dir);
-  return test.assert_eq(wrote && same, true);
+  test.assert_eq(wrote && same, true)
 }
 
 // Lock makes an archive with a password. The app asks for the password
@@ -1990,11 +1990,11 @@ function test_archive_with_password(): test.TestOutcome {
   s = done(sim.tap(s, "Cancel"));
   let cancelled = !sim.shows(s, "Password of the archive") && s.shell.app.fault == "";
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq([asks, waits, made, hidden].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
     test.assert_eq([needs, wrong, opened, inside, cancelled].map((b: bool): string => b.to_string()).join(" "), "true true true true true"),
     test.assert_eq(out, "Buy milk.\nCall the plumber.\n"),
-  ]);
+  ])
 }
 
 // A 7z archive of 7-Zip that hides its names behind the password "open
@@ -2018,11 +2018,11 @@ function test_seven_with_hidden_names(): test.TestOutcome {
   let read = read_file(dir + "/.cache/received/notes.txt").unwrap_or("").len();
   s = done(sim.send(s, files.ClosePage));
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(wrote && asks, true),
     test.assert_eq(listed, true),
     test.assert_eq(read, 360),
-  ]);
+  ])
 }
 
 // Two tabs hold two folders. A copy in one tab pastes in the other. The
@@ -2056,10 +2056,10 @@ function test_tabs(): test.TestOutcome {
   s = done(sim.tap(s, "Close this tab"));
   let one = !sim.says(s, "Close this tab") && s.shell.app.tabs.len() == 0 && names(s).contains("Download");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq([none, two, moved, first, pasted].map((b: bool): string => b.to_string()).join(" "), "true true true true true"),
     test.assert_eq([six, full, back, one].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
-  ]);
+  ])
 }
 
 // The Apps page lists the apps of the phone. The page of an app opens
@@ -2102,11 +2102,11 @@ function test_apps(): test.TestOutcome {
   s = done(sim.send(s, files.ClosePage));
   let home = sim.says(s, "Apps of the phone");
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq([made && split, first, all, found, page, opened].map((b: bool): string => b.to_string()).join(" "), "true true true true true true"),
     test.assert_eq([saved, asked, closed, fixed, refused, home].map((b: bool): string => b.to_string()).join(" "), "true true true true true true"),
     test.assert_eq(bundle, "base.apk,split_config.en.apk"),
-  ]);
+  ])
 }
 
 function test_thumbs_and_grid(): test.TestOutcome {
@@ -2124,7 +2124,7 @@ function test_thumbs_and_grid(): test.TestOutcome {
   let again = simulator(dir, []);
   let kept = again.shell.app.grid;
   let removed = remove_dir_all(dir);
-  return test.assert_eq(small + " " + grid.to_string() + " " + entered.to_string() + " " + kept.to_string(), "photo.jpg true true true");
+  test.assert_eq(small + " " + grid.to_string() + " " + entered.to_string() + " " + kept.to_string(), "photo.jpg true true true")
 }
 
 // A server folder gets small pictures only in the grid, and fewer and
@@ -2152,7 +2152,7 @@ function test_server_thumbs(): test.TestOutcome {
     return test.fail("a server folder in the grid must wait for 24 small pictures: " + in_grid.join(","));
   }
   let toggled = files.update(remote, files.ToggleGrid);
-  return test.assert_eq(toggled.thumb_wait.len(), 23);
+  test.assert_eq(toggled.thumb_wait.len(), 23)
 }
 
 // A copy tells Android what it does and when it ends. A step that fails
@@ -2188,7 +2188,7 @@ function test_background_and_retry(): test.TestOutcome {
   s = sim.tap(s, "Forget the copy");
   let forgot = !sim.says(s, "Continue the copy") && prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).left.is_none();
   let removed = remove_dir_all(dir);
-  return test.assert_eq([gone, ended, stays, forgot].map((b: bool): string => b.to_string()).join(" "), "true true true true");
+  test.assert_eq([gone, ended, stays, forgot].map((b: bool): string => b.to_string()).join(" "), "true true true true")
 }
 
 // The app starts with a copy that did not end: the target has one of the
@@ -2210,7 +2210,7 @@ function test_copy_again(): test.TestOutcome {
   let copied = read_file_bytes(dir + "/Music/photo.jpg").unwrap_or([]) == [1u8, 2u8, 3u8, 4u8] && read_file(dir + "/Music/notes (2).txt").unwrap_or("").contains("MILK") && stat(dir + "/Music/notes.txt").is_err();
   let ended = s.shell.app.task.is_none() && s.shell.app.left.is_none() && !sim.says(s, "Continue the copy") && prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).left.is_none();
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, shown, copied, ended].map((b: bool): string => b.to_string()).join(" ") + " " + s.shell.app.note, "true true true true Copied.");
+  test.assert_eq([wrote, shown, copied, ended].map((b: bool): string => b.to_string()).join(" ") + " " + s.shell.app.note, "true true true true Copied.")
 }
 
 // A delete on the phone moves the file to the trash. The trash shows the
@@ -2243,7 +2243,7 @@ function test_trash(): test.TestOutcome {
   s = done(sim.tap(s, "Confirm delete"));
   let emptied = files.shown(s.shell.app).len() == 0 && read_dir(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0 && stat(dir + "/photo.jpg").is_err();
   let removed = remove_dir_all(dir);
-  return test.assert_eq(back.to_string() + " " + emptied.to_string(), "true true");
+  test.assert_eq(back.to_string() + " " + emptied.to_string(), "true true")
 }
 
 // Undo takes back a delete to the trash, a rename, and a move in one
@@ -2281,18 +2281,18 @@ function test_undo(): test.TestOutcome {
   s = done(sim.tap(s, "Paste here"));
   let no_undo = sim.shows(s, "Moved.") && !sim.shows(s, "Undo") && read_file(dir + "/Music/notes.txt").unwrap_or("") == "other";
   let removed = remove_dir_all(dir);
-  return all_of([
+  all_of([
     test.assert_eq(offered && restored, true),
     test.assert_eq(renamed && named_back, true),
     test.assert_eq(moved && moved_back, true),
     test.assert_eq(wrote && no_undo, true),
-  ]);
+  ])
 }
 
 function test_no_access(): test.TestOutcome {
   let s = simulator("/no/such/storage", []);
   preview(s, "10-access");
-  return test.assert_eq(sim.says(s, "Allow access") && !s.shell.app.granted, true);
+  test.assert_eq(sim.says(s, "Allow access") && !s.shell.app.granted, true)
 }
 
 function main(): i32 {
@@ -2360,5 +2360,5 @@ function main(): i32 {
   r = r.it("delete to the trash, restore, and delete for good", test_trash);
   r = r.it("undo a delete, a rename and a move", test_undo);
   r = r.it("ask for access when the storage is closed", test_no_access);
-  return r.finish();
+  r.finish()
 }

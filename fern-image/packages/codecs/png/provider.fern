@@ -3,15 +3,15 @@ import "../../pipeline/pipeline";
 import "../../pixels/pixels";
 
 function source_error(error: png.DecoderError): pipeline.PipelineError {
-  return match error { png.DecoderCodec(e) => pipeline.ProviderFailure("PNG " + e.to_debug()), png.DecoderBounds => pipeline.PipelineError.Bounds, png.DecoderBudget => pipeline.Budget, png.DecoderCancelled => pipeline.Cancelled, png.DecoderAccess => pipeline.AccessPattern };
+  match error { png.DecoderCodec(e) => pipeline.ProviderFailure("PNG " + e.to_debug()), png.DecoderBounds => pipeline.PipelineError.Bounds, png.DecoderBudget => pipeline.Budget, png.DecoderCancelled => pipeline.Cancelled, png.DecoderAccess => pipeline.AccessPattern }
 }
 
 pub function source(input: u8[], image_limits: pixels.Limits, row_limits: png.RowLimits, limits: pipeline.Limits): Result[pipeline.Graph, pipeline.PipelineError] {
-  return make_source(input, image_limits, row_limits, limits, false);
+  make_source(input, image_limits, row_limits, limits, false)
 }
 
 pub function incremental_source(input: u8[], image_limits: pixels.Limits, row_limits: png.RowLimits, limits: pipeline.Limits): Result[pipeline.Graph, pipeline.PipelineError] {
-  return make_source(input, image_limits, row_limits, limits, true);
+  make_source(input, image_limits, row_limits, limits, true)
 }
 
 function make_source(input: u8[], image_limits: pixels.Limits, row_limits: png.RowLimits, limits: pipeline.Limits, incremental: bool): Result[pipeline.Graph, pipeline.PipelineError] {
@@ -27,13 +27,13 @@ function make_source(input: u8[], image_limits: pixels.Limits, row_limits: png.R
     let decoder = match opened { Ok(v) => v, Err(e) => { return Err(source_error(e)); } };
     let read = (y: i32, cancelled: () => bool): Result[pipeline.SourceRow, pipeline.PipelineError] => {
       let row = match decoder.read(y, cancelled) { Ok(v) => v, Err(e) => { return Err(source_error(e)); } };
-      return Ok(pipeline.SourceRow { index: y, image: row });
+      Ok(pipeline.SourceRow { index: y, image: row })
     };
-    return Ok(pipeline.RowProvider { read: read });
+    Ok(pipeline.RowProvider { read: read })
   };
   let spec = pipeline.ProviderSpec {
     access: pipeline.ForwardRows, storage_bytes: storage as i32, scratch_bytes: scratch as i32,
     samples_per_row: plan.layout.width, setup_samples: plan.row_work as i32, open: open,
   };
-  return pipeline.from_provider(plan.layout.width, plan.layout.height, plan.layout.format, spec, limits);
+  pipeline.from_provider(plan.layout.width, plan.layout.height, plan.layout.format, spec, limits)
 }

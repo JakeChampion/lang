@@ -4,11 +4,11 @@ import "std/filesystem";
 import "std/terminal";
 
 function dirs(): string[] {
-  return ["/dev/pts", "/dev"];
+  ["/dev/pts", "/dev"]
 }
 
 function is_char_device(st: FileStat): bool {
-  return (st.mode & 61440 as u32) == 8192 as u32;
+  (st.mode & 61440 as u32) == 8192 as u32
 }
 
 function proc_name(want: i64): Option[string] {
@@ -28,14 +28,14 @@ function proc_name(want: i64): Option[string] {
     },
     Err(_) => {}
   }
-  return None;
+  None
 }
 
 function dev_stat(path: string): Result[FileStat, IoError] {
   if target_os() == "darwin" {
     return filesystem.link_metadata(path);
   }
-  return stat(path);
+  stat(path)
 }
 
 function walk_dev(want: i64): Option[string] {
@@ -62,7 +62,7 @@ function walk_dev(want: i64): Option[string] {
     }
     d += 1;
   }
-  return None;
+  None
 }
 
 pub function name_of_stdin(): Option[string] {
@@ -90,5 +90,5 @@ pub function name_of_stdin(): Option[string] {
     },
     None => {}
   }
-  return walk_dev(want);
+  walk_dev(want)
 }

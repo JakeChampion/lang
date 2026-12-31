@@ -14,5 +14,5 @@ pub function process(own g: dsp_core.Graph, input: f64[], count: i32): dsp_core.
     let cursor = if g.cursor + 1 == g.delay.len() { 0 } else { g.cursor + 1 };
     g = dsp_core.Graph { ...g, cursor: cursor, previous2: g.previous, previous: gained };
   }
-  return dsp_core.Graph { ...g, samples: g.samples + count as i64, output_count: count, refused: false };
+  dsp_core.Graph { ...g, samples: g.samples + count as i64, output_count: count, refused: false }
 }

@@ -92,7 +92,7 @@ def main():
     lines = ['// Fresh FFmpeg muxer records, CBS keyframes, and FFprobe packet references.',
              'pub struct Packet { offset: i64, bytes: i32, dts: i64, pts: i64, duration: u32, sync: bool }',
              'pub struct File { name: string, bytes: string, config: string, private: string, values: i32[], scale: u32, packets: Packet[] }',
-             'pub function files(): File[] {', '  return [']
+             'pub function files(): File[] {', '  [']
     with tempfile.TemporaryDirectory() as temporary:
         for name, path, config, values, metadata, _, _ in generate(Path(temporary)):
             numerator, denominator = map(int, metadata['streams'][0]['time_base'].split('/'))
@@ -101,7 +101,7 @@ def main():
             for p in metadata['packets']:
                 lines.append(f'      Packet {{ offset: {p["pos"]}i64, bytes: {p["size"]}, dts: {p["dts"]}i64, pts: {p["pts"]}i64, duration: {p["duration"]}u32, sync: {str("K" in p["flags"]).lower()} }},')
             lines.append('    ] },')
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     (ROOT / 'tests/stdlib/video_mp4_vp9_vectors.fern').write_text('\n'.join(lines))
 
 

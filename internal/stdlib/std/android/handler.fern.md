@@ -60,7 +60,7 @@ import "std/result";
 pub struct Handler { held: jni.Global }
 
 pub function (h: Handler) live(): bool {
-  return !h.held.is_null();
+  !h.held.is_null()
 }
 
 // A Handler on the main Looper that gives each message to `callback`, an
@@ -70,7 +70,7 @@ pub function new(e: jni.Env, callback: usize): Result[Handler, jni.JavaError] {
   defer loopers.release(e);
   let main = loopers.get_main_looper(e)?;
   defer jni.delete_local_ref(e, main.local());
-  return kept(e, main, callback);
+  kept(e, main, callback)
 }
 
 // Sends the command `what` with the number `arg` and the object `obj` to
@@ -91,7 +91,7 @@ pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boo
     return false;
   };
   defer jni.delete_local_ref(e, msg.local());
-  return messages.send_to_target(e, msg).is_ok();
+  messages.send_to_target(e, msg).is_ok()
 }
 
 // Deletes the reference of the loop thread. Do not use `h` after this call.
@@ -113,7 +113,7 @@ function kept(e: jni.Env, looper: bindings.Looper, callback: usize): Result[Hand
     jni.check(e)?;
     return Err(jni.JavaError { text: "handler reference is null" });
   }
-  return Ok(Handler { held: held });
+  Ok(Handler { held: held })
 }
 
 // A Handler on the Looper of a new thread with the name `name`. It gives
@@ -130,7 +130,7 @@ pub function on_thread(e: jni.Env, name: string, callback: usize): Result[Handle
   starters.start(e, thread.as_thread())?;
   let looper = threads.get_looper(e, thread)?;
   defer jni.delete_local_ref(e, looper.local());
-  return kept(e, looper, callback);
+  kept(e, looper, callback)
 }
 
 function quit(e: jni.Env, h: Handler): Result[(), jni.JavaError] {
@@ -140,7 +140,7 @@ function quit(e: jni.Env, h: Handler): Result[(), jni.JavaError] {
   defer loopers.release(e);
   let looper = handlers.get_looper(e, bindings.Handler { ref: h.held.ref })?;
   defer jni.delete_local_ref(e, looper.local());
-  return loopers.quit_safely(e, looper);
+  loopers.quit_safely(e, looper)
 }
 
 // Ends the thread of `h`, a Handler of `on_thread`, after the commands
@@ -171,6 +171,6 @@ pub function command(e: jni.Env, msg: usize): Result[Command, jni.JavaError] {
   let what = messages.what(e, m)?;
   let arg = messages.arg1(e, m)?;
   let obj = messages.obj(e, m)?;
-  return Ok(Command { what: what, arg: arg, obj: obj.local() });
+  Ok(Command { what: what, arg: arg, obj: obj.local() })
 }
 ```

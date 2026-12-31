@@ -102,7 +102,7 @@ pub struct Params { names: string[], values: string[] }
 ```fern
 <<4 pub function no_params(): Params>>=
 pub function no_params(): Params {
-  return Params { names: [], values: [] };
+  Params { names: [], values: [] }
 }
 
 pub function (p: Params) get(name: string): Option[string] {
@@ -113,7 +113,7 @@ pub function (p: Params) get(name: string): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 pub function (p: Params) param(name: string): Result[string, http.HttpError] {
@@ -165,7 +165,7 @@ pub enum RouteError {
 ```fern
 <<6 pub function (e: RouteError) to_string(): string>>=
 pub function (e: RouteError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -194,7 +194,7 @@ pub function (e: RouteError) message(): string {
 }
 
 pub function new[P](): Router[P] {
-  return Router { routes: [], wraps: [], refused: None };
+  Router { routes: [], wraps: [], refused: None }
 }
 
 pub function (r: Router[P]) route(pattern: string, handler: (HttpRequest, Params, P) => Result[HttpResponse, dyn http.ToResponse]): Router[P] {
@@ -218,27 +218,27 @@ pub function (r: Router[P]) route(pattern: string, handler: (HttpRequest, Params
 }
 
 pub function (r: Router[P]) get(path: string, handler: (HttpRequest, Params, P) => Result[HttpResponse, dyn http.ToResponse]): Router[P] {
-  return r.route("GET " + path, handler);
+  r.route("GET " + path, handler)
 }
 
 pub function (r: Router[P]) post(path: string, handler: (HttpRequest, Params, P) => Result[HttpResponse, dyn http.ToResponse]): Router[P] {
-  return r.route("POST " + path, handler);
+  r.route("POST " + path, handler)
 }
 
 pub function (r: Router[P]) put(path: string, handler: (HttpRequest, Params, P) => Result[HttpResponse, dyn http.ToResponse]): Router[P] {
-  return r.route("PUT " + path, handler);
+  r.route("PUT " + path, handler)
 }
 
 pub function (r: Router[P]) patch(path: string, handler: (HttpRequest, Params, P) => Result[HttpResponse, dyn http.ToResponse]): Router[P] {
-  return r.route("PATCH " + path, handler);
+  r.route("PATCH " + path, handler)
 }
 
 pub function (r: Router[P]) delete(path: string, handler: (HttpRequest, Params, P) => Result[HttpResponse, dyn http.ToResponse]): Router[P] {
-  return r.route("DELETE " + path, handler);
+  r.route("DELETE " + path, handler)
 }
 
 pub function (r: Router[P]) wrap(middleware: (HttpRequest, P, (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]) => Result[HttpResponse, dyn http.ToResponse]): Router[P] {
-  return Router { ...r, wraps: r.wraps.append(middleware) };
+  Router { ...r, wraps: r.wraps.append(middleware) }
 }
 
 pub function (r: Router[P]) check(): Result[Router[P], RouteError] {
@@ -259,7 +259,7 @@ pub function (r: Router[P]) handle(req: HttpRequest, plat: P): HttpResponse {
   if r.wraps.len() == 0 {
     return http.respond(__dispatch(r, req, plat));
   }
-  return http.respond(__wrapped(r, 0, req, plat));
+  http.respond(__wrapped(r, 0, req, plat))
 }
 ```
 
@@ -272,7 +272,7 @@ function __wrapped[P](r: Router[P], i: i32, req: HttpRequest, plat: P): Result[H
     return __dispatch(r, req, plat);
   }
   let middleware = r.wraps[i];
-  return middleware(req, plat, (inner: HttpRequest): Result[HttpResponse, dyn http.ToResponse] => __wrapped(r, i + 1, inner, plat));
+  middleware(req, plat, (inner: HttpRequest): Result[HttpResponse, dyn http.ToResponse] => __wrapped(r, i + 1, inner, plat))
 }
 
 function __dispatch[P](r: Router[P], req: HttpRequest, plat: P): Result[HttpResponse, dyn http.ToResponse] {
@@ -287,7 +287,7 @@ function __dispatch[P](r: Router[P], req: HttpRequest, plat: P): Result[HttpResp
   if allowed.len() > 0 {
     return Ok(http.problem(405, "", "").with_header("allow", allowed.join(", ")));
   }
-  return Ok(http.not_found());
+  Ok(http.not_found())
 }
 ```
 
@@ -300,7 +300,7 @@ pub function (r: Router[P]) handler(): (HttpRequest, P) => HttpResponse {
     eprint(e.message());
     exit(2);
   }
-  return (req: HttpRequest, plat: P): HttpResponse => r.handle(req, plat);
+  (req: HttpRequest, plat: P): HttpResponse => r.handle(req, plat)
 }
 ```
 
@@ -320,7 +320,7 @@ function __pick[P](r: Router[P], path: string, end: i32, method: string): i32 {
     }
     i += 1;
   }
-  return best;
+  best
 }
 
 function __allowed[P](r: Router[P], path: string, end: i32, method: string): string[] {
@@ -333,7 +333,7 @@ function __allowed[P](r: Router[P], path: string, end: i32, method: string): str
       }
     }
   }
-  return allowed;
+  allowed
 }
 
 function __add_once(xs: string[], x: string): string[] {
@@ -342,11 +342,11 @@ function __add_once(xs: string[], x: string): string[] {
       return xs;
     }
   }
-  return xs.append(x);
+  xs.append(x)
 }
 
 function __method_allows(route: string, method: string): bool {
-  return route == "" || route == method || route == "GET" && method == "HEAD";
+  route == "" || route == method || route == "GET" && method == "HEAD"
 }
 
 function __path_end(path: string): i32 {
@@ -357,7 +357,7 @@ function __path_end(path: string): i32 {
     }
     i += 1;
   }
-  return path.len();
+  path.len()
 }
 
 function __next_slash(path: string, from: i32, end: i32): i32 {
@@ -368,7 +368,7 @@ function __next_slash(path: string, from: i32, end: i32): i32 {
     }
     i += 1;
   }
-  return end;
+  end
 }
 
 function __range_is(path: string, a: i32, b: i32, s: string): bool {
@@ -382,7 +382,7 @@ function __range_is(path: string, a: i32, b: i32, s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __matches(segs: Segment[], path: string, end: i32): bool {
@@ -413,7 +413,7 @@ function __matches(segs: Segment[], path: string, end: i32): bool {
     }
     i += 1;
   }
-  return pos == end;
+  pos == end
 }
 
 function __names(segs: Segment[]): string[] {
@@ -424,7 +424,7 @@ function __names(segs: Segment[]): string[] {
       names = names.append(n);
     }
   }
-  return names;
+  names
 }
 ```
 
@@ -457,7 +457,7 @@ function __bind[P](route: Route[P], path: string, end: i32): Params {
     }
     i += 1;
   }
-  return Params { ...route.params, values: values };
+  Params { ...route.params, values: values }
 }
 
 function __parse(pattern: string): Result[(string, Segment[]), RouteError] {
@@ -472,7 +472,7 @@ function __parse(pattern: string): Result[(string, Segment[]), RouteError] {
     path = parts[1];
   }
   let segs = __segments(pattern, path)?;
-  return Ok((method, segs));
+  Ok((method, segs))
 }
 
 function __is_method(s: string): bool {
@@ -484,7 +484,7 @@ function __is_method(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __segments(pattern: string, path: string): Result[Segment[], RouteError] {
@@ -504,7 +504,7 @@ function __segments(pattern: string, path: string): Result[Segment[], RouteError
     out = out.append(seg);
     i += 1;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function __bound_name(seg: Segment): string {
@@ -537,7 +537,7 @@ function __segment(pattern: string, s: string, last: bool): Result[Segment, Rout
   if s.starts_with("{") && s.ends_with("}") {
     return __wildcard(pattern, s.slice_snap(1, s.len() - 1), last);
   }
-  return __literal(pattern, s);
+  __literal(pattern, s)
 }
 
 function __literal(pattern: string, s: string): Result[Segment, RouteError] {
@@ -547,7 +547,7 @@ function __literal(pattern: string, s: string): Result[Segment, RouteError] {
   if s.contains("?") || s.contains("#") {
     return Err(BadPattern(pattern, "a query or fragment in the segment " + s));
   }
-  return Ok(PathLiteral(s));
+  Ok(PathLiteral(s))
 }
 
 function __wildcard(pattern: string, inner: string, last: bool): Result[Segment, RouteError] {
@@ -564,7 +564,7 @@ function __wildcard(pattern: string, inner: string, last: bool): Result[Segment,
   if !__is_name(inner) {
     return Err(BadPattern(pattern, "bad parameter name " + inner));
   }
-  return Ok(PathParam(inner));
+  Ok(PathParam(inner))
 }
 ```
 
@@ -583,14 +583,14 @@ function __is_name(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __name_byte(c: i32, first: bool): bool {
   if c >= 65 && c <= 90 || c >= 97 && c <= 122 || c == 95 {
     return true;
   }
-  return !first && c >= 48 && c <= 57;
+  !first && c >= 48 && c <= 57
 }
 ```
 
@@ -614,7 +614,7 @@ const REL_CROSSED: i32 = 4;
 ```fern
 <<15 function __conflicts(rel: i32): bool>>=
 function __conflicts(rel: i32): bool {
-  return rel == REL_SAME || rel == REL_CROSSED;
+  rel == REL_SAME || rel == REL_CROSSED
 }
 
 function __combine(acc: i32, r: i32): i32 {
@@ -627,11 +627,11 @@ function __combine(acc: i32, r: i32): i32 {
   if r == REL_SAME || r == acc {
     return acc;
   }
-  return REL_CROSSED;
+  REL_CROSSED
 }
 
 function __relation(method_a: string, a: Segment[], method_b: string, b: Segment[]): i32 {
-  return __combine(__method_relation(method_a, method_b), __path_relation(a, b));
+  __combine(__method_relation(method_a, method_b), __path_relation(a, b))
 }
 
 function __method_relation(a: string, b: string): i32 {
@@ -650,7 +650,7 @@ function __method_relation(a: string, b: string): i32 {
   if a == "HEAD" && b == "GET" {
     return REL_NARROWER;
   }
-  return REL_APART;
+  REL_APART
 }
 
 function __path_relation(a: Segment[], b: Segment[]): i32 {
@@ -670,7 +670,7 @@ function __path_relation(a: Segment[], b: Segment[]): i32 {
   if i < a.len() || i < b.len() {
     return REL_APART;
   }
-  return acc;
+  acc
 }
 
 function __is_rest(s: Segment): bool {

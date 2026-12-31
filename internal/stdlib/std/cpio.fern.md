@@ -133,11 +133,11 @@ impl error.Error for CpioError {}
 impl cmp.Display for CpioError {}
 
 pub function (e: CpioError) message(): string {
-  return "cpio: " + e.reason + " at byte " + e.offset.to_string();
+  "cpio: " + e.reason + " at byte " + e.offset.to_string()
 }
 
 pub function (e: CpioError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -169,25 +169,25 @@ pub const KIND_SYMLINK: u32 = 0xa000;
 pub struct Entry { name: string, inode: u32, mode: u32, uid: u32, gid: u32, links: u32, mtime: u32, start: i32, size: i32 }
 
 pub function (e: Entry) kind(): u32 {
-  return e.mode & KIND_MASK;
+  e.mode & KIND_MASK
 }
 
 pub function (e: Entry) is_file(): bool {
-  return e.kind() == KIND_FILE;
+  e.kind() == KIND_FILE
 }
 
 pub function (e: Entry) is_dir(): bool {
-  return e.kind() == KIND_DIRECTORY;
+  e.kind() == KIND_DIRECTORY
 }
 
 pub function (e: Entry) is_symlink(): bool {
-  return e.kind() == KIND_SYMLINK;
+  e.kind() == KIND_SYMLINK
 }
 
 // The permission bits of the mode: the set-id and sticky bits and rwx for
 // the user, the group and others.
 pub function (e: Entry) permissions(): u32 {
-  return e.mode & 0xfff as u32;
+  e.mode & 0xfff as u32
 }
 ```
 
@@ -218,7 +218,7 @@ pub function clean(path: string): string {
   let Ok(rest) = utf8.from_bytes(b[i:b.len()]) else {
     return path;
   };
-  return rest;
+  rest
 }
 
 // The first entry with the path `path`.
@@ -229,7 +229,7 @@ pub function (a: Archive) find(path: string): Option[Entry] {
       return Some(e);
     }
   }
-  return None;
+  None
 }
 
 // The entries directly in the directory `dir`.
@@ -244,7 +244,7 @@ pub function (a: Archive) children(dir: string): Entry[] {
       out = out.append(e);
     }
   }
-  return out;
+  out
 }
 
 // The path before the last "/", or "" for a path with no "/".
@@ -257,12 +257,12 @@ function parent(path: string): string {
     }
     i -= 1;
   }
-  return "";
+  ""
 }
 
 // A copy of the bytes of `e`.
 pub function (a: Archive) read(e: Entry): u8[] {
-  return a.bytes.slice(e.start, e.start + e.size);
+  a.bytes.slice(e.start, e.start + e.size)
 }
 
 // A copy of the bytes of the regular file at `path`, or None when the archive
@@ -274,7 +274,7 @@ pub function (a: Archive) file(path: string): Option[u8[]] {
   if !e.is_file() {
     return None;
   }
-  return Some(a.read(e));
+  Some(a.read(e))
 }
 ```
 
@@ -290,7 +290,7 @@ pub function write(items: Item[]): u8[] {
   for i in 0..items.len() {
     out = put_item(out, (i + 1) as u32, items[i]);
   }
-  return put_item(out, 0 as u32, Item { name: TRAILER, mode: 0 as u32, data: [] });
+  put_item(out, 0 as u32, Item { name: TRAILER, mode: 0 as u32, data: [] })
 }
 
 function put_item(own out: u8[], inode: u32, item: Item): u8[] {
@@ -300,7 +300,7 @@ function put_item(own out: u8[], inode: u32, item: Item): u8[] {
   }
   out = pad4(out.concat(item.name.bytes()).append(0 as u8));
   out = out.concat(item.data);
-  return pad4(out);
+  pad4(out)
 }
 
 // The 8 lowercase hexadecimal digits of v.
@@ -315,14 +315,14 @@ function put_hex8(own out: u8[], v: u32): u8[] {
     }
     shift -= 4;
   }
-  return out;
+  out
 }
 
 function pad4(own out: u8[]): u8[] {
   while out.len() % 4 != 0 {
     out = out.append(0 as u8);
   }
-  return out;
+  out
 }
 ```
 
@@ -356,7 +356,7 @@ function entry(b: u8[], at: i32): Result[(Entry, i32), CpioError] {
   if crc {
     let checked = check_sum(b, at, e)?;
   }
-  return Ok((e, align4(start + e.size)));
+  Ok((e, align4(start + e.size)))
 }
 
 // Checks the checksum of a regular file of the 070702 format.
@@ -364,7 +364,7 @@ function check_sum(b: u8[], at: i32, e: Entry): Result[Entry, CpioError] {
   if e.is_file() && sum(b, e.start, e.start + e.size) != field(b, at, 12)? {
     return Err(CpioError { offset: at + 6 + 12 * 8, reason: "the checksum does not match the file" });
   }
-  return Ok(e);
+  Ok(e)
 }
 
 // Checks that a whole header starts at `at`. True for the 070702 format.
@@ -381,7 +381,7 @@ function header(b: u8[], at: i32): Result[bool, CpioError] {
   if magic(b, at, "070702") {
     return Ok(true);
   }
-  return Err(CpioError { offset: at, reason: "the magic is not 070701 or 070702" });
+  Err(CpioError { offset: at, reason: "the magic is not 070701 or 070702" })
 }
 
 // The name that follows the header at `at`, without its NUL.
@@ -401,11 +401,11 @@ function entry_name(b: u8[], at: i32): Result[string, CpioError] {
   if name.len() == 0 {
     return Err(CpioError { offset: name_at, reason: "the name is empty" });
   }
-  return Ok(name);
+  Ok(name)
 }
 
 function fields(b: u8[], at: i32, name: string, start: i32, size: i32): Result[Entry, CpioError] {
-  return Ok(Entry {
+  Ok(Entry {
     name: name,
     inode: field(b, at, 0)?,
     mode: field(b, at, 1)?,
@@ -415,7 +415,7 @@ function fields(b: u8[], at: i32, name: string, start: i32, size: i32): Result[E
     mtime: field(b, at, 5)?,
     start: start,
     size: size,
-  });
+  })
 }
 
 function magic(b: u8[], at: i32, want: string): bool {
@@ -425,7 +425,7 @@ function magic(b: u8[], at: i32, want: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Field `index` of the header at `at`: 8 hexadecimal digits after the magic.
@@ -438,7 +438,7 @@ function field(b: u8[], at: i32, index: i32): Result[u32, CpioError] {
     };
     v = v << 4 as u32 | d;
   }
-  return Ok(v);
+  Ok(v)
 }
 
 function hex_digit(c: u8): Option[u32] {
@@ -452,11 +452,11 @@ function hex_digit(c: u8): Option[u32] {
   if x >= 65 as u32 && x <= 70 as u32 {
     return Some(x - 55 as u32);
   }
-  return None;
+  None
 }
 
 function align4(n: i32): i32 {
-  return n + 3 & -4;
+  n + 3 & -4
 }
 
 // The 32-bit sum of the bytes from start to end: the checksum of 070702.
@@ -465,6 +465,6 @@ function sum(b: u8[], start: i32, end: i32): u32 {
   for i in start..end {
     s = s + b[i] as u64 & 0xffffffff as u64;
   }
-  return s as u32;
+  s as u32
 }
 ```

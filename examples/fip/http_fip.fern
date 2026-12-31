@@ -5,66 +5,66 @@ import "std/i64";
 import "std/clock";
 
 fip function out_base(): i32 {
-  return 8;
+  8
 }
 
 fip function max_wire(): i32 {
-  return 1024;
+  1024
 }
 
 fip function max_out(): i32 {
-  return 1024;
+  1024
 }
 
 fip function cl_ok(): i32 {
-  return 0;
+  0
 }
 
 fip function cl_bad_request_line(): i32 {
-  return 1;
+  1
 }
 
 fip function cl_no_version(): i32 {
-  return 2;
+  2
 }
 
 fip function cl_transfer_encoding(): i32 {
-  return 3;
+  3
 }
 
 fip function cl_duplicate_length(): i32 {
-  return 4;
+  4
 }
 
 fip function cl_bad_length(): i32 {
-  return 5;
+  5
 }
 
 fip function cl_truncated(): i32 {
-  return 6;
+  6
 }
 
 fip function cr(): u8 {
-  return b'\r';
+  b'\r'
 }
 
 fip function lf(): u8 {
-  return b'\n';
+  b'\n'
 }
 
 fip function sp(): u8 {
-  return b' ';
+  b' '
 }
 
 fip function colon(): u8 {
-  return b':';
+  b':'
 }
 
 fip function lower(b: u8): u8 {
   if b >= b'A' && b <= b'Z' {
     return (b as i32 + 32) as u8;
   }
-  return b;
+  b
 }
 
 fip function find_crlf(buf: u8[], from: i32, end: i32): i32 {
@@ -75,7 +75,7 @@ fip function find_crlf(buf: u8[], from: i32, end: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 fip function find_byte(buf: u8[], from: i32, end: i32, b: u8): i32 {
@@ -86,7 +86,7 @@ fip function find_byte(buf: u8[], from: i32, end: i32, b: u8): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 fip function name_is(buf: u8[], from: i32, end: i32, lit: string): bool {
@@ -100,7 +100,7 @@ fip function name_is(buf: u8[], from: i32, end: i32, lit: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 fip function bytes_are(buf: u8[], from: i32, end: i32, lit: string): bool {
@@ -114,7 +114,7 @@ fip function bytes_are(buf: u8[], from: i32, end: i32, lit: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 fip function starts_with(buf: u8[], from: i32, end: i32, lit: string): bool {
@@ -128,11 +128,11 @@ fip function starts_with(buf: u8[], from: i32, end: i32, lit: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 fip function is_space(b: u8): bool {
-  return b == sp() || b == b'\t';
+  b == sp() || b == b'\t'
 }
 
 fip function trim_start(buf: u8[], from: i32, end: i32): i32 {
@@ -140,7 +140,7 @@ fip function trim_start(buf: u8[], from: i32, end: i32): i32 {
   while i < end && is_space(buf[i]) {
     i += 1;
   }
-  return i;
+  i
 }
 
 fip function trim_end(buf: u8[], from: i32, end: i32): i32 {
@@ -148,7 +148,7 @@ fip function trim_end(buf: u8[], from: i32, end: i32): i32 {
   while e > from && is_space(buf[e - 1]) {
     e -= 1;
   }
-  return e;
+  e
 }
 
 fip function parse_length(buf: u8[], from: i32, end: i32): i32 {
@@ -171,7 +171,7 @@ fip function parse_length(buf: u8[], from: i32, end: i32): i32 {
     acc = acc * 10 + digit;
     i += 1;
   }
-  return acc;
+  acc
 }
 
 fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
@@ -180,7 +180,7 @@ fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
     out = out.with(at + i, lit[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 fip function put_bytes(own out: u8[], at: i32, src: u8[], from: i32, n: i32): u8[] {
@@ -189,7 +189,7 @@ fip function put_bytes(own out: u8[], at: i32, src: u8[], from: i32, n: i32): u8
     out = out.with(at + i, src[from + i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 fip function digits(n: i32): i32 {
@@ -199,7 +199,7 @@ fip function digits(n: i32): i32 {
     v /= 10;
     d += 1;
   }
-  return d;
+  d
 }
 
 fip function put_int(own out: u8[], at: i32, n: i32): u8[] {
@@ -211,7 +211,7 @@ fip function put_int(own out: u8[], at: i32, n: i32): u8[] {
     v /= 10;
     i -= 1;
   }
-  return out;
+  out
 }
 
 fip function reason_len(status: i32): i32 {
@@ -221,7 +221,7 @@ fip function reason_len(status: i32): i32 {
   if status == 404 {
     return 9;
   }
-  return 11;
+  11
 }
 
 fip function put_reason(own out: u8[], at: i32, status: i32): u8[] {
@@ -231,7 +231,7 @@ fip function put_reason(own out: u8[], at: i32, status: i32): u8[] {
   if status == 404 {
     return put_str(out, at, "Not Found");
   }
-  return put_str(out, at, "Bad Request");
+  put_str(out, at, "Bad Request")
 }
 
 fip function head_len(status: i32, rid_len: i32, body_len: i32): i32 {
@@ -239,7 +239,7 @@ fip function head_len(status: i32, rid_len: i32, body_len: i32): i32 {
   if rid_len > 0 {
     n += 14 + rid_len + 2;
   }
-  return n;
+  n
 }
 
 fip function put_head(own out: u8[], status: i32, src: u8[], rid_at: i32, rid_len: i32, body_len: i32): u8[] {
@@ -268,7 +268,7 @@ fip function put_head(own out: u8[], status: i32, src: u8[], rid_at: i32, rid_le
   at += 16;
   out = put_int(out, at, body_len);
   at += digits(body_len);
-  return put_str(out, at, "\r\nConnection: close\r\n\r\n");
+  put_str(out, at, "\r\nConnection: close\r\n\r\n")
 }
 
 fip function seal(own out: u8[], class: i32, n: i32): u8[] {
@@ -279,25 +279,25 @@ fip function seal(own out: u8[], class: i32, n: i32): u8[] {
   out = out.with(4, class as u8);
   out = out.with(5, 0 as u8);
   out = out.with(6, 0 as u8);
-  return out.with(7, 0 as u8);
+  out.with(7, 0 as u8)
 }
 
 fip function frame(own out: u8[], class: i32, status: i32, src: u8[], rid_at: i32, rid_len: i32, body_from: i32, body_len: i32): u8[] {
   let h = head_len(status, rid_len, body_len);
   out = put_head(out, status, src, rid_at, rid_len, body_len);
   out = put_bytes(out, out_base() + h, src, body_from, body_len);
-  return seal(out, class, h + body_len);
+  seal(out, class, h + body_len)
 }
 
 fip function frame_lit(own out: u8[], class: i32, status: i32, src: u8[], rid_at: i32, rid_len: i32, body: string): u8[] {
   let h = head_len(status, rid_len, body.len());
   out = put_head(out, status, src, rid_at, rid_len, body.len());
   out = put_str(out, out_base() + h, body);
-  return seal(out, class, h + body.len());
+  seal(out, class, h + body.len())
 }
 
 fip function reject(own out: u8[], class: i32, src: u8[]): u8[] {
-  return frame_lit(out, class, 400, src, 0, 0, "bad request");
+  frame_lit(out, class, 400, src, 0, 0, "bad request")
 }
 
 fip function serve(own out: u8[], wire: u8[], wire_len: i32): u8[] {
@@ -377,7 +377,7 @@ fip function serve(own out: u8[], wire: u8[], wire_len: i32): u8[] {
   if sp2 < 0 {
     return reject(out, cl_no_version(), wire);
   }
-  return route(out, wire, sp1, sp1 + 1, sp2, rid_at, rid_len, body_at, cl);
+  route(out, wire, sp1, sp1 + 1, sp2, rid_at, rid_len, body_at, cl)
 }
 
 fip function route(own out: u8[], wire: u8[], sp1: i32, path_at: i32, path_end: i32, rid_at: i32, rid_len: i32, body_at: i32, cl: i32): u8[] {
@@ -390,30 +390,30 @@ fip function route(own out: u8[], wire: u8[], sp1: i32, path_at: i32, path_end: 
   if starts_with(wire, path_at, path_end, "/users/") {
     return frame(out, cl_ok(), 200, wire, rid_at, rid_len, path_at + 7, path_end - path_at - 7);
   }
-  return frame_lit(out, cl_ok(), 404, wire, rid_at, rid_len, "not found");
+  frame_lit(out, cl_ok(), 404, wire, rid_at, rid_len, "not found")
 }
 
 fip function wire_len_at(): i32 {
-  return max_wire() - 4;
+  max_wire() - 4
 }
 
 fip function gen_body_len(n: i64): i32 {
-  return (n * 37i64 % 241i64) as i32;
+  (n * 37i64 % 241i64) as i32
 }
 
 fip function gen_byte(n: i64, j: i32): u8 {
-  return (((n + j as i64) % 26i64) as i32 + 97) as u8;
+  (((n + j as i64) % 26i64) as i32 + 97) as u8
 }
 
 fip function corruption(n: i64): i32 {
   if n % 17i64 != 0i64 {
     return -1;
   }
-  return (n / 17i64 % 6i64) as i32;
+  (n / 17i64 % 6i64) as i32
 }
 
 fip function method_of(n: i64): i32 {
-  return (n % 4i64) as i32;
+  (n % 4i64) as i32
 }
 
 fip function method_len(m: i32): i32 {
@@ -426,7 +426,7 @@ fip function method_len(m: i32): i32 {
   if m == 2 {
     return 3;
   }
-  return 6;
+  6
 }
 
 fip function put_method(own w: u8[], at: i32, m: i32): u8[] {
@@ -439,11 +439,11 @@ fip function put_method(own w: u8[], at: i32, m: i32): u8[] {
   if m == 2 {
     return put_str(w, at, "PUT");
   }
-  return put_str(w, at, "DELETE");
+  put_str(w, at, "DELETE")
 }
 
 fip function path_of(n: i64): i32 {
-  return (n % 5i64) as i32;
+  (n % 5i64) as i32
 }
 
 fip function path_len(p: i32, id: i32): i32 {
@@ -456,7 +456,7 @@ fip function path_len(p: i32, id: i32): i32 {
   if p == 2 {
     return 7 + digits(id);
   }
-  return 9 + digits(id);
+  9 + digits(id)
 }
 
 fip function put_path(own w: u8[], at: i32, p: i32, id: i32): u8[] {
@@ -471,22 +471,22 @@ fip function put_path(own w: u8[], at: i32, p: i32, id: i32): u8[] {
     return put_int(w, at + 7, id);
   }
   w = put_str(w, at, "/missing/");
-  return put_int(w, at + 9, id);
+  put_int(w, at + 9, id)
 }
 
 fip function put_crlf(own w: u8[], at: i32): u8[] {
   w = w.with(at, cr());
-  return w.with(at + 1, lf());
+  w.with(at + 1, lf())
 }
 
 fip function length_line_len(cl: i32): i32 {
-  return 16 + digits(cl) + 2;
+  16 + digits(cl) + 2
 }
 
 fip function put_length(own w: u8[], at: i32, cl: i32): u8[] {
   w = put_str(w, at, "Content-Length: ");
   w = put_int(w, at + 16, cl);
-  return put_crlf(w, at + 16 + digits(cl));
+  put_crlf(w, at + 16 + digits(cl))
 }
 
 fip function build_request(own w: u8[], n: i64): u8[] {
@@ -563,15 +563,15 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   w = w.with(wire_len_at(), (at % 256) as u8);
   w = w.with(wire_len_at() + 1, (at / 256 % 256) as u8);
   w = w.with(wire_len_at() + 2, 0 as u8);
-  return w.with(wire_len_at() + 3, 0 as u8);
+  w.with(wire_len_at() + 3, 0 as u8)
 }
 
 fip function wire_len_of(w: u8[]): i32 {
-  return w[wire_len_at()] as i32 + w[wire_len_at() + 1] as i32 * 256;
+  w[wire_len_at()] as i32 + w[wire_len_at() + 1] as i32 * 256
 }
 
 fip function out_len_of(o: u8[]): i32 {
-  return o[0] as i32 + o[1] as i32 * 256 + o[2] as i32 * 65536;
+  o[0] as i32 + o[1] as i32 * 256 + o[2] as i32 * 65536
 }
 
 fip function mix(d: i64, b: i32): i64 {
@@ -581,7 +581,7 @@ fip function mix(d: i64, b: i32): i64 {
   if x < 0i64 {
     x = -x;
   }
-  return x % 1000000007i64;
+  x % 1000000007i64
 }
 
 function zeros_u8(n: i32): u8[] {
@@ -589,7 +589,7 @@ function zeros_u8(n: i32): u8[] {
   for i in 0..n {
     xs = xs.with(i, 0 as u8);
   }
-  return xs;
+  xs
 }
 
 function main(): i32 {
@@ -682,5 +682,5 @@ function main(): i32 {
     + f",\"requests_per_sec\":{requests * 1000000000i64 / elapsed_ns},\"round_p50_ns\":{rep.p50_ns()}"
     + f",\"round_p95_ns\":{rep.p95_ns()},\"round_p99_ns\":{rep.p99_ns()}"
     + f",\"round_p999_ns\":{rep.p999_ns()},\"round_max_ns\":{rep.max_ns()}}}");
-  return 0;
+  0
 }

@@ -10,7 +10,7 @@ function noisy(w: i32, h: i32, seed: i32): draw.Frame {
       f.store(x, y, 1, 1, s >> 3);
     }
   }
-  return f;
+  f
 }
 
 function main(): i32 {
@@ -25,5 +25,5 @@ function main(): i32 {
   }
   draw.release(layer);
   draw.release(f);
-  return (acc & 2147483647) % 97;
+  (acc & 2147483647) % 97
 }

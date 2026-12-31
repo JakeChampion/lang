@@ -18,5 +18,5 @@ function __fern_utf8_ascii_short(buf: usize, n: i32): i32 {
   if (w & (-9187201950435737472) as i64) == 0 as i64 {
     return 1;
   }
-  return 0;
+  0
 }

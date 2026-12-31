@@ -62,5 +62,5 @@ function main(): i32 {
   if plan.is_some() {
     print("ns_per_word=" + (elapsed / ((passes * words.len()) as i64)).to_string());
   }
-  return 0;
+  0
 }

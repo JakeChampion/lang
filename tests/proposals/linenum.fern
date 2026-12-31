@@ -5,7 +5,7 @@ import "std/string";
 struct Numbered { lines: string[], width: i32, count: i32 }
 
 function sep(): string {
-  return "  ";
+  "  "
 }
 
 function is_blank(line: string): bool {
@@ -17,7 +17,7 @@ function is_blank(line: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function digits(n: i32): i32 {
@@ -30,7 +30,7 @@ function digits(n: i32): i32 {
     d += 1;
     m /= 10;
   }
-  return d;
+  d
 }
 
 function pad_left(s: string, width: i32): string {
@@ -41,7 +41,7 @@ function pad_left(s: string, width: i32): string {
     out += " ";
     i += 1;
   }
-  return out + s;
+  out + s
 }
 
 function number(lines: string[]): Numbered {
@@ -68,7 +68,7 @@ function number(lines: string[]): Numbered {
     }
     k += 1;
   }
-  return Numbered { lines: out, width: width, count: count };
+  Numbered { lines: out, width: width, count: count }
 }
 
 function unnumber(numbered: string[], width: i32): string[] {
@@ -83,7 +83,7 @@ function unnumber(numbered: string[], width: i32): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function field_number(line: string, width: i32): i32 {
@@ -111,7 +111,7 @@ function field_number(line: string, width: i32): i32 {
   if !seen_digit {
     return -1;
   }
-  return value;
+  value
 }
 
 function make_doc(content: i32, shape: i32): string[] {
@@ -147,11 +147,11 @@ function make_doc(content: i32, shape: i32): string[] {
   if shape % 3 == 2 {
     out = out.append("");
   }
-  return out;
+  out
 }
 
 function boundary_counts(): i32[] {
-  return [1, 2, 8, 9, 10, 11, 12, 98, 99, 100, 101, 102, 998, 999, 1000, 1001, 1002];
+  [1, 2, 8, 9, 10, 11, 12, 98, 99, 100, 101, 102, 998, 999, 1000, 1001, 1002]
 }
 
 function test_the_width_is_the_digit_count_of_the_last_number(): test.TestOutcome {
@@ -174,7 +174,7 @@ function test_the_width_is_the_digit_count_of_the_last_number(): test.TestOutcom
     }
     ci += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_numbers_are_one_to_k_in_a_uniform_field(): test.TestOutcome {
@@ -211,7 +211,7 @@ function test_the_numbers_are_one_to_k_in_a_uniform_field(): test.TestOutcome {
     }
     ci += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_blank_lines_are_preserved_unnumbered(): test.TestOutcome {
@@ -235,7 +235,7 @@ function test_blank_lines_are_preserved_unnumbered(): test.TestOutcome {
     }
     shape += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_stripping_the_prefix_recovers_the_input(): test.TestOutcome {
@@ -263,7 +263,7 @@ function test_stripping_the_prefix_recovers_the_input(): test.TestOutcome {
     }
     ci += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_padding_is_on_the_left(): test.TestOutcome {
@@ -289,7 +289,7 @@ function test_the_padding_is_on_the_left(): test.TestOutcome {
   if seen != 10 {
     return test.fail("expected 10 numbered lines, saw " + seen.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_whitespace_only_counts_as_blank(): test.TestOutcome {
@@ -311,7 +311,7 @@ function test_whitespace_only_counts_as_blank(): test.TestOutcome {
   if back[3] != " x " {
     return test.fail("content whitespace was trimmed: `" + back[3] + "`");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_degenerate_inputs(): test.TestOutcome {
@@ -344,7 +344,7 @@ function test_degenerate_inputs(): test.TestOutcome {
   if one.lines[0] != "1" + sep() + "only" {
     return test.fail("one line rendered as `" + one.lines[0] + "`");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_nine_and_ten_differ_in_width(): test.TestOutcome {
@@ -368,7 +368,7 @@ function test_nine_and_ten_differ_in_width(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -396,5 +396,5 @@ function main(): i32 {
   t = t.it("whitespace-only counts as blank", test_whitespace_only_counts_as_blank);
   t = t.it("degenerate inputs", test_degenerate_inputs);
   t = t.it("nine and ten differ in width", test_nine_and_ten_differ_in_width);
-  return t.finish();
+  t.finish()
 }

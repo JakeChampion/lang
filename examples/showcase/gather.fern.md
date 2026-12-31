@@ -78,18 +78,18 @@ struct Welcome { kind: string, id: i32, capacity: i32, snapshot_hz: i32, speed: 
 struct Status { players: i32, capacity: i32, snapshot_hz: i32, inputs: i64, instance: string }
 
 pub function state(instance: string): State {
-  return State { players: cell_new([] as Player[]), seeds: cell_new([] as Seed[]), count: cell_new(0), inputs: cell_new(0 as i64), random: cell_new(rand.rng_seed(clock.monotonic_nanos())), updated: cell_new(None as Option[i64]), tick: cell_new(0 as i64), round: cell_new(0), pooled: cell_new(0), ends: cell_new(0 as i64), restart: cell_new(None as Option[i64]), packet: cell_new([] as u8[]), instance: instance };
+  State { players: cell_new([] as Player[]), seeds: cell_new([] as Seed[]), count: cell_new(0), inputs: cell_new(0 as i64), random: cell_new(rand.rng_seed(clock.monotonic_nanos())), updated: cell_new(None as Option[i64]), tick: cell_new(0 as i64), round: cell_new(0), pooled: cell_new(0), ends: cell_new(0 as i64), restart: cell_new(None as Option[i64]), packet: cell_new([] as u8[]), instance: instance }
 }
 
 function empty_player(): Player {
-  return Player { key: "", x: 0, y: 0, tx: 0, ty: 0, seq: 0, applied: 0, score: 0, seen: 0 };
+  Player { key: "", x: 0, y: 0, tx: 0, ty: 0, seq: 0, applied: 0, score: 0, seen: 0 }
 }
 
 function new_seed(state: State, index: i32): Seed {
   let (first, x) = rand.rng_next(state.random.get());
   let (second, y) = rand.rng_next(first);
   state.random.set(second);
-  return Seed { x: (index % 8 * 128 + 12) as f64 + (x % 104) as f64, y: (index / 8 * 80 + 12) as f64 + (y % 56) as f64, ready: None };
+  Seed { x: (index % 8 * 128 + 12) as f64 + (x % 104) as f64, y: (index / 8 * 80 + 12) as f64 + (y % 56) as f64, ready: None }
 }
 
 function start_round(state: State, now: i64): () {
@@ -136,7 +136,7 @@ pub function reserve(state: State): Result[Seat, http.HttpError] {
   }
   state.players.set(players);
   state.count.set(state.count.get() + 1);
-  return Ok(Seat { at: at, key: key });
+  Ok(Seat { at: at, key: key })
 }
 
 pub function release(state: State, seat: Seat): () {
@@ -152,7 +152,7 @@ pub function release(state: State, seat: Seat): () {
 
 pub function status(state: State): HttpResponse {
   advance(state, clock.monotonic_nanos());
-  return http.json_of(Status { players: state.count.get(), capacity: CAPACITY, snapshot_hz: 10, inputs: state.inputs.get(), instance: state.instance }).with_header("Cache-Control", "no-store");
+  http.json_of(Status { players: state.count.get(), capacity: CAPACITY, snapshot_hz: 10, inputs: state.inputs.get(), instance: state.instance }).with_header("Cache-Control", "no-store")
 }
 ```
 
@@ -176,7 +176,7 @@ pub function move(own player: Player, seconds: f64): Player {
   if distance > 0.0 {
     return Player { ...player, x: player.x + dx * amount / distance, y: player.y + dy * amount / distance, applied: player.seq };
   }
-  return Player { ...player, applied: player.seq };
+  Player { ...player, applied: player.seq }
 }
 
 pub function collected(seed: Seed, before: Player, after: Player): bool {
@@ -187,7 +187,7 @@ pub function collected(seed: Seed, before: Player, after: Player): bool {
   let fraction = projected.max(0.0).min(1.0);
   let x = before.x + dx * fraction - seed.x;
   let y = before.y + dy * fraction - seed.y;
-  return x * x + y * y <= 144.0;
+  x * x + y * y <= 144.0
 }
 
 pub function advance(state: State, now: i64): () {
@@ -273,20 +273,20 @@ Every connection reads the same completed buffer. Slow writers skip superseded s
 ```fern
 <<Binary protocol>>=
 fip function put16(own out: u8[], at: i32, value: i32): u8[] {
-  return out.with(at, (value & 255) as u8).with(at + 1, (value >> 8 & 255) as u8);
+  out.with(at, (value & 255) as u8).with(at + 1, (value >> 8 & 255) as u8)
 }
 
 fip function put32(own out: u8[], at: i32, value: i64): u8[] {
   out = put16(out, at, (value & 65535) as i32);
-  return put16(out, at + 2, (value >> 16 & 65535) as i32);
+  put16(out, at + 2, (value >> 16 & 65535) as i32)
 }
 
 function read16(bytes: u8[], at: i32): i32 {
-  return bytes[at] as i32 | bytes[at + 1] as i32 << 8;
+  bytes[at] as i32 | bytes[at + 1] as i32 << 8
 }
 
 function read32(bytes: u8[], at: i32): i64 {
-  return read16(bytes, at) as i64 | read16(bytes, at + 2) as i64 << 16;
+  read16(bytes, at) as i64 | read16(bytes, at + 2) as i64 << 16
 }
 
 pub function input(state: State, seat: Seat, bytes: u8[]): Result[i64, string] {
@@ -311,7 +311,7 @@ pub function input(state: State, seat: Seat, bytes: u8[]): Result[i64, string] {
   players = players.with(seat.at, Player { ...old, tx: x, ty: y, seq: seq, seen: clock.monotonic_nanos() });
   state.players.set(players);
   state.inputs.set(state.inputs.get() + 1);
-  return Ok(seq);
+  Ok(seq)
 }
 
 pub function snapshot(state: State, now: i64): u8[] {
@@ -348,14 +348,14 @@ pub function snapshot(state: State, now: i64): u8[] {
     out = out.with(at + 4, available);
     at += 5;
   }
-  return out;
+  out
 }
 
 function acknowledgement(seq: i64, started: i64): u8[] {
   let out = __alloc_u8(12);
   out = out.with(0, b'F').with(1, b'A').with(2, 1).with(3, 0);
   out = put32(out, 4, seq);
-  return put32(out, 8, (clock.monotonic_nanos() - started) / 1000);
+  put32(out, 8, (clock.monotonic_nanos() - started) / 1000)
 }
 ```
 
@@ -371,7 +371,7 @@ The lease check also closes an inactive connection after sixty seconds without i
 <<WebSocket session>>=
 function connected(state: State, seat: Seat, now: i64): bool {
   let players = state.players.get();
-  return seat.at < players.len() && players[seat.at].key == seat.key && now - players[seat.at].seen <= 60000000000;
+  seat.at < players.len() && players[seat.at].key == seat.key && now - players[seat.at].seen <= 60000000000
 }
 
 pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
@@ -472,7 +472,7 @@ pub function spectate(state: State): HttpResponse {
   if state.count.get() == 0 || packet.len() == 0 {
     packet = snapshot(state, now);
   }
-  return http.bytes(200, packet).with_content_type("application/octet-stream").with_header("Cache-Control", "no-store");
+  http.bytes(200, packet).with_content_type("application/octet-stream").with_header("Cache-Control", "no-store")
 }
 ```
 

@@ -36,5 +36,5 @@ function __fern_arr_concat_slow(pa: usize, src: usize, count: i32, width: i32): 
   if (width & 1) != 0 {
     __fern_arr_inc_words(tail, nb);
   }
-  return __raw_array(q);
+  __raw_array(q)
 }

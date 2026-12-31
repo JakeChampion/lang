@@ -4,7 +4,7 @@ import "std/i32";
 import "std/i64";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function main(): i32 {
@@ -39,7 +39,7 @@ function main(): i32 {
     if first.r != 17 || last.r != 17 || first.a != 128 || last.a != 128 {
       return Err(7);
     }
-    return Ok(checksum + last.r as i32);
+    Ok(checksum + last.r as i32)
   };
   let folded = if av[1] == "fused" { pipeline.fold_rows_fused(graph, 12000, count, limits, cache_bytes, never_cancel, 0, consume) } else { pipeline.fold_rows(graph, 12000, count, limits, cache_bytes, never_cancel, 0, consume) };
   let Ok(result) = folded else {
@@ -55,5 +55,5 @@ function main(): i32 {
     return 10;
   }
   print(f"mode={av[1]} cache_bytes={cache_bytes} count={count} allocations={allocations} bump_before={before} bump_after={after} bump_delta={after - before} hits={result.stats.hits} misses={result.stats.misses} peak_cache_bytes={result.stats.peak_cache_bytes} peak_cache_entries={result.stats.peak_cache_entries} checksum={result.value}");
-  return 0;
+  0
 }

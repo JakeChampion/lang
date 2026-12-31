@@ -15,7 +15,7 @@ import "std/serve";
 import "std/platform";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    return http.ok("hello, world\n");
+    http.ok("hello, world\n")
 }
 ```
 
@@ -102,10 +102,10 @@ import "std/serve";
 import "std/platform";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    return http.html("<h1>hi</h1>")
+    http.html("<h1>hi</h1>")
         .with_header("cache-control", "no-store")
         .with_appended_header("set-cookie", "a=1")
-        .with_appended_header("set-cookie", "b=2");
+        .with_appended_header("set-cookie", "b=2")
 }
 ```
 
@@ -143,7 +143,7 @@ import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     plat.log(req.method + " " + req.path);
     let region: string = plat.config("REGION").unwrap_or("local");
-    return http.plain("served from " + region + " at " + plat.now().format_rfc3339() + "\n");
+    http.plain("served from " + region + " at " + plat.now().format_rfc3339() + "\n")
 }
 ```
 
@@ -182,12 +182,12 @@ import "std/serve";
 import "std/platform";
 
 function hello(req: HttpRequest, plat: platform.Host): HttpResponse {
-    return http.ok("hello\n");
+    http.ok("hello\n")
 }
 
 function main(): i32 {
     let opts: serve.Config = serve.Config { ...serve.config(), workers: 4 };
-    return serve.exit_code(serve.supervise(3000, opts, hello));
+    serve.exit_code(serve.supervise(3000, opts, hello))
 }
 ```
 

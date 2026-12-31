@@ -104,7 +104,7 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
   if cancelled() {
     return Err(IdctError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 // Inverse level shift, nearest integer with ties upward, and sample clipping.
@@ -131,10 +131,10 @@ pub function samples(values: [f64], cancelled: () => bool): Result[u8[], IdctErr
   if cancelled() {
     return Err(IdctError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 pub function reconstruct(coefficients: [i32], quantizers: [u8], cancelled: () => bool): Result[u8[], IdctError] {
   let values = inverse(coefficients, quantizers, cancelled)?;
-  return samples(values, cancelled);
+  samples(values, cancelled)
 }

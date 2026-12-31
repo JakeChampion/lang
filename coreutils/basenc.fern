@@ -4,51 +4,51 @@ import "./lib/gnu";
 import "./lib/base";
 
 function opt_base64(): i32 {
-  return 1;
+  1
 }
 
 function opt_base64url(): i32 {
-  return 2;
+  2
 }
 
 function opt_base32(): i32 {
-  return 3;
+  3
 }
 
 function opt_base32hex(): i32 {
-  return 4;
+  4
 }
 
 function opt_base16(): i32 {
-  return 5;
+  5
 }
 
 function opt_base2msbf(): i32 {
-  return 6;
+  6
 }
 
 function opt_base2lsbf(): i32 {
-  return 7;
+  7
 }
 
 function opt_decode(): i32 {
-  return 8;
+  8
 }
 
 function opt_ignore(): i32 {
-  return 9;
+  9
 }
 
 function opt_wrap(): i32 {
-  return 10;
+  10
 }
 
 function opt_z85(): i32 {
-  return 11;
+  11
 }
 
 function opt_base58(): i32 {
-  return 12;
+  12
 }
 
 function help_text(): string {
@@ -77,7 +77,7 @@ function help_text(): string {
   out += "\n";
   out += "Decoding accepts newlines in the encoded stream; -i accepts any other\n";
   out += "stray byte too.\n";
-  return out;
+  out
 }
 
 function codec_for(id: i32): base.Codec {
@@ -105,7 +105,7 @@ function codec_for(id: i32): base.Codec {
   if id == opt_base2lsbf() {
     return base.base2lsbf();
   }
-  return base.z85();
+  base.z85()
 }
 
 function declare(): gnu.Opt[] {
@@ -122,7 +122,7 @@ function declare(): gnu.Opt[] {
   opts = opts.append(gnu.flag("", "base2msbf", opt_base2msbf()));
   opts = opts.append(gnu.flag("", "base2lsbf", opt_base2lsbf()));
   opts = opts.append(gnu.flag("", "z85", opt_z85()));
-  return opts;
+  opts
 }
 
 pub function main(): i32 {
@@ -164,5 +164,5 @@ pub function main(): i32 {
     file = ops[0];
   }
   base.run(codec_for(chosen), decode, ignore, wrap, ops.len() == 1, file);
-  return 0;
+  0
 }

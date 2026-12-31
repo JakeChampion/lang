@@ -6,5 +6,5 @@ function __fern_signal_mask(how: i32, mask: i64): i64 {
   if rc < 0 {
     return rc as i64;
   }
-  return __load_i64(buf + 8);
+  __load_i64(buf + 8)
 }

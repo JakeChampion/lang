@@ -19,7 +19,7 @@ function shift_fixed(g: state.Gba, op: i32): i32 {
   let v = arm.shift(g, op >> 11 & 3, arm.reg(g, op >> 3 & 7), op >> 6 & 31, true);
   arm.set_reg(g, op & 7, v);
   arm.set_nzc(g, v);
-  return 0;
+  0
 }
 
 // A register gets the sum or the difference of a register and of a
@@ -35,7 +35,7 @@ function add_small(g: state.Gba, op: i32): i32 {
   } else {
     arm.set_reg(g, op & 7, arm.add3(g, a, b, 0, true));
   }
-  return 0;
+  0
 }
 
 // MOV, CMP, ADD and SUB with a number of 8 bits.
@@ -54,7 +54,7 @@ function with_byte(g: state.Gba, op: i32): i32 {
   } else {
     arm.set_reg(g, rd, arm.add3(g, a, ~n, 1, true));
   }
-  return 0;
+  0
 }
 
 // The operations of the format 4 that are a shift by a register, a
@@ -73,7 +73,7 @@ function special(g: state.Gba, kind: i32, rd: i32, a: i32, b: i32): i32 {
   let v = arm.shift(g, SHIFTS[kind], a, b & 0xFF, false);
   arm.set_reg(g, rd, v);
   arm.set_nzc(g, v);
-  return 1;
+  1
 }
 
 // The operations of the format 4 on two low registers.
@@ -96,7 +96,7 @@ function alu(g: state.Gba, op: i32): i32 {
   if opc < 8 || opc > 11 {
     arm.set_reg(g, rd, r);
   }
-  return 0;
+  0
 }
 
 // ADD, CMP, MOV and BX on the high registers.
@@ -118,12 +118,12 @@ function high(g: state.Gba, op: i32): i32 {
     return 2;
   }
   arm.set_reg(g, rd, v);
-  return 0;
+  0
 }
 
 // The address of the word after the next instruction, for a load.
 function word_ahead(g: state.Gba): i32 {
-  return arm.reg(g, 15) + 2 & ~3;
+  arm.reg(g, 15) + 2 & ~3
 }
 
 // A load or a store of the kind `kind` at `a` for the register `rd`: 0
@@ -146,7 +146,7 @@ function moved(g: state.Gba, kind: i32, rd: i32, a: i32): i32 {
   } else {
     arm.set_reg(g, rd, arm.load16_signed(g, a));
   }
-  return if kind < 3 { 1 } else { 2 };
+  if kind < 3 { 1 } else { 2 }
 }
 
 // The instructions with the top bits 010.
@@ -160,7 +160,7 @@ function group2(g: state.Gba, op: i32): i32 {
   if (op & 0x0400) != 0 {
     return high(g, op);
   }
-  return alu(g, op);
+  alu(g, op)
 }
 
 // A load or a store of a word or of a byte with a small offset.
@@ -171,7 +171,7 @@ function group3(g: state.Gba, op: i32): i32 {
   if (op & 0x1000) != 0 {
     return moved(g, if load { 6 } else { 2 }, op & 7, base + offset);
   }
-  return moved(g, if load { 4 } else { 0 }, op & 7, base + offset * 4);
+  moved(g, if load { 4 } else { 0 }, op & 7, base + offset * 4)
 }
 
 // A load or a store of 16 bits, or one from the stack.
@@ -180,7 +180,7 @@ function group4(g: state.Gba, op: i32): i32 {
   if (op & 0x1000) != 0 {
     return moved(g, if load { 4 } else { 0 }, op >> 8 & 7, arm.reg(g, 13) + (op & 0xFF) * 4);
   }
-  return moved(g, if load { 5 } else { 1 }, op & 7, arm.reg(g, op >> 3 & 7) + (op >> 6 & 31) * 2);
+  moved(g, if load { 5 } else { 1 }, op & 7, arm.reg(g, op >> 3 & 7) + (op >> 6 & 31) * 2)
 }
 
 function count_bits(list: i32): i32 {
@@ -188,7 +188,7 @@ function count_bits(list: i32): i32 {
   for k in 0..9 {
     n += list >> k & 1;
   }
-  return n;
+  n
 }
 
 // PUSH: the low registers of the list and then the register 14.
@@ -202,7 +202,7 @@ function push(g: state.Gba, op: i32): i32 {
       a += 4;
     }
   }
-  return arm.block_cycles(count_bits(list), false, false);
+  arm.block_cycles(count_bits(list), false, false)
 }
 
 // POP: the low registers of the list and then the register 15.
@@ -221,7 +221,7 @@ function pop(g: state.Gba, op: i32): i32 {
     }
   }
   arm.set_reg(g, 13, a);
-  return arm.block_cycles(count_bits(list), true, (list & 0x100) != 0);
+  arm.block_cycles(count_bits(list), true, (list & 0x100) != 0)
 }
 
 // The address of a place near the next instruction or in the stack, a
@@ -243,7 +243,7 @@ function group5(g: state.Gba, op: i32): i32 {
   if (op & 0x0800) != 0 {
     return pop(g, op);
   }
-  return push(g, op);
+  push(g, op)
 }
 
 // LDMIA and STMIA on a low register. A list with no register moves the
@@ -277,7 +277,7 @@ function many(g: state.Gba, op: i32): i32 {
   if !(load && (list >> rb & 1) != 0) {
     arm.set_reg(g, rb, after);
   }
-  return arm.block_cycles(count_bits(list), load, false);
+  arm.block_cycles(count_bits(list), load, false)
 }
 
 // A jump on a condition, or a call of the system.
@@ -294,7 +294,7 @@ function group6(g: state.Gba, op: i32): i32 {
     return 0;
   }
   arm.set_reg(g, 15, arm.reg(g, 15) + 2 + (op << 24 >> 23));
-  return 2;
+  2
 }
 
 // A jump, or one half of a call: the first half puts the high part of the
@@ -315,7 +315,7 @@ function group7(g: state.Gba, op: i32): i32 {
     arm.set_reg(g, 14, next | 1);
     return 2;
   }
-  return 0;
+  0
 }
 
 function execute(g: state.Gba, op: i32): i32 {
@@ -344,7 +344,7 @@ function execute(g: state.Gba, op: i32): i32 {
   if top == 6 {
     return group6(g, op);
   }
-  return group7(g, op);
+  group7(g, op)
 }
 
 // Runs one instruction of 16 bits. The result is the cycles that it took.
@@ -357,5 +357,5 @@ pub function step(g: state.Gba): i32 {
   let work = execute(g, op);
   let jump = arm.jumped(g, pc + 2);
   waits.worked(g, work, state.get(g, 15) != pc + 2);
-  return cost + work + state.get(g, state.PENALTY) + jump;
+  cost + work + state.get(g, state.PENALTY) + jump
 }

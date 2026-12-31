@@ -191,7 +191,7 @@ function f(s: [i64], x: u32): u32 {
   let b = s[274 + (x >> 16 & 255u32) as i32] as u32;
   let c = s[530 + (x >> 8 & 255u32) as i32] as u32;
   let d = s[786 + (x & 255u32) as i32] as u32;
-  return (a + b ^ c) + d;
+  (a + b ^ c) + d
 }
 
 // Blowfish_encipher of the block (l, r).
@@ -204,7 +204,7 @@ function encipher(s: [i64], l0: u32, r0: u32): (u32, u32) {
     l ^= f(s, r) ^ s[i + 1] as u32;
     i += 2;
   }
-  return (r ^ s[17] as u32, l);
+  (r ^ s[17] as u32, l)
 }
 
 // The 4 bytes at j of b, in a cycle, as a big-endian word.
@@ -218,7 +218,7 @@ function stream_word(b: [u8], j: i32): (u32, i32) {
     w = w << 8 | b[at] as u32;
     at += 1;
   }
-  return (w, at);
+  (w, at)
 }
 
 // Blowfish_expandstate, or Blowfish_expand0state when data is empty.
@@ -247,7 +247,7 @@ function expand(own s: i64[], data: [u8], key: [u8]): i64[] {
     s = s.with(i, l as i64).with(i + 1, r as i64);
     i += 2;
   }
-  return s;
+  s
 }
 
 const MAGIC: string = "OxychromaticBlowfishSwatDynamite";
@@ -279,7 +279,7 @@ function bcrypt_hash(pass: [u8], salt: [u8]): u8[] {
     let w = words[i];
     out = out.with(4 * i, (w & 255u32) as u8).with(4 * i + 1, (w >> 8 & 255u32) as u8).with(4 * i + 2, (w >> 16 & 255u32) as u8).with(4 * i + 3, (w >> 24) as u8);
   }
-  return out;
+  out
 }
 
 // x/crypto's bcrypt_pbkdf.Key.
@@ -315,7 +315,7 @@ pub function pbkdf(pass: [u8], salt: [u8], rounds: i64, key_len: i32): Result[u8
       key = key.with(k * blocks + block - 1, out[k]);
     }
   }
-  return Ok(array.slice(key, 0, key_len));
+  Ok(array.slice(key, 0, key_len))
 }
 
 // AES-256 in counter mode with a 128-bit big-endian counter, as Go's
@@ -338,7 +338,7 @@ pub function aes256_ctr(key: [u8], iv: [u8], data: [u8]): u8[] {
     }
     at = end;
   }
-  return out;
+  out
 }
 
 // The opts of the bcrypt KDF: a salt string and a uint32 count of rounds.
@@ -352,7 +352,7 @@ function kdf_options(opts: [u8]): Option[(u8[], i64)] {
   }
   let at = 4 + n as i32;
   let rounds = opts[at] as i64 << 24 | opts[at + 1] as i64 << 16 | opts[at + 2] as i64 << 8 | opts[at + 3] as i64;
-  return Some((text.copy(opts[4:at]), rounds));
+  Some((text.copy(opts[4:at]), rounds))
 }
 
 // x/crypto's passphraseProtectedOpenSSHKey: the private block that the
@@ -374,5 +374,5 @@ pub function decrypt_block(cipher: string, kdf: string, opts: [u8], block: [u8],
       Err(_) => Err("ssh: invalid encrypted private key length, not a multiple of the block size"),
     };
   }
-  return Err(f"ssh: unknown cipher {text.quote(cipher.as_bytes())}, only supports \"aes256-ctr\" or \"aes256-cbc\"");
+  Err(f"ssh: unknown cipher {text.quote(cipher.as_bytes())}, only supports \"aes256-ctr\" or \"aes256-cbc\"")
 }

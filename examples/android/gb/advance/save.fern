@@ -56,7 +56,7 @@ pub function bytes(g: state.Gba): i32 {
   if state.get(g, WIDTH) == 6 {
     return 0x200;
   }
-  return sizes[state.get(g, KIND)];
+  sizes[state.get(g, KIND)]
 }
 
 // A file of `n` bytes is a file of this memory. The size of the file of
@@ -65,7 +65,7 @@ pub function takes(g: state.Gba, n: i32): bool {
   if state.get(g, KIND) == SMALL && (n == 0x200 || n == 0x2000) {
     state.set(g, WIDTH, if n == 0x200 { 6 } else { 14 });
   }
-  return n == bytes(g);
+  n == bytes(g)
 }
 
 // The kind of memory for the text at the offset `at` of the ROM, or 0.
@@ -85,7 +85,7 @@ function kind_at(g: state.Gba, at: i32): i32 {
   if next == 0x5F4D3148 {
     return FLASH_128;
   }
-  return if (next & 0xFFFFFF) == 0x565F48 || next == 0x32313548 { FLASH_64 } else { 0 };
+  if (next & 0xFFFFFF) == 0x565F48 || next == 0x32313548 { FLASH_64 } else { 0 }
 }
 
 // Finds the kind of the memory. A ROM with no text gets a plain memory.
@@ -115,7 +115,7 @@ function place(g: state.Gba, a: i32): i32 {
   if state.get(g, KIND) == PLAIN {
     return state.SAVE + (a & 0x7FFF);
   }
-  return state.SAVE + state.get(g, HALF) * 0x10000 + (a & 0xFFFF);
+  state.SAVE + state.get(g, HALF) * 0x10000 + (a & 0xFFFF)
 }
 
 pub function read(g: state.Gba, a: i32): i32 {
@@ -127,7 +127,7 @@ pub function read(g: state.Gba, a: i32): i32 {
     let names = [0x32, 0x1B, 0x62, 0x13];
     return names[(kind - FLASH_64) * 2 + (a & 1)];
   }
-  return state.byte(g, place(g, a));
+  state.byte(g, place(g, a))
 }
 
 // Clears the whole memory, or the part of 4 KB that has the address `a`.
@@ -170,7 +170,7 @@ function awaited(g: state.Gba, a: i32, v: i32): bool {
     state.set(g, CHOOSES, 0);
     return true;
   }
-  return false;
+  false
 }
 
 // A write of `v` to the flash memory at `a`.
@@ -203,7 +203,7 @@ pub function write(g: state.Gba, a: i32, v: i32): () {
 
 // The cartridge has the small memory.
 pub function small(g: state.Gba): bool {
-  return state.get(g, KIND) == SMALL;
+  state.get(g, KIND) == SMALL
 }
 
 // A copy of `count` units goes to the small memory. The length of the
@@ -222,7 +222,7 @@ pub function sized(g: state.Gba, count: i32): () {
 // The offset in the block of the byte that has the bit `k` of the unit of
 // the request.
 function unit_byte(g: state.Gba, k: i32): i32 {
-  return state.SAVE + (state.get(g, UNIT) & 0x3FF) % (bytes(g) / 8) * 8 + k / 8;
+  state.SAVE + (state.get(g, UNIT) & 0x3FF) % (bytes(g) / 8) * 8 + k / 8
 }
 
 // The next bit that the small memory sends: 4 bits of no use and then the
@@ -238,7 +238,7 @@ pub function bit_out(g: state.Gba): i32 {
     return 0;
   }
   let k = 64 - left;
-  return state.byte(g, unit_byte(g, k)) >> 7 - (k & 7) & 1;
+  state.byte(g, unit_byte(g, k)) >> 7 - (k & 7) & 1
 }
 
 // The bit `k` of the unit of a request to write becomes `bit`.
@@ -283,7 +283,7 @@ pub function bit_in(g: state.Gba, bit: i32): () {
 
 // The program changed the memory after the last call of `kept`.
 pub function dirty(g: state.Gba): bool {
-  return state.get(g, DIRTY) != 0;
+  state.get(g, DIRTY) != 0
 }
 
 // The file of the memory has what the memory has now.

@@ -15,11 +15,11 @@ function append_hex_escape(out: u8[], b: i32): u8[] {
   a = a.append(120 as u8);
   a = a.append(util.hex_digit(b / 16));
   a = a.append(util.hex_digit(b % 16));
-  return a;
+  a
 }
 
 function is_control_byte(b: i32): bool {
-  return b < 32 || b == 127;
+  b < 32 || b == 127
 }
 
 // The size of the UTF-8 sequence that the byte `b` starts, or 0.
@@ -33,7 +33,7 @@ function sequence_size(b: i32): i32 {
   if b >= 0xf0 && b < 0xf5 {
     return 4;
   }
-  return 0;
+  0
 }
 
 // The scalar of the UTF-8 sequence at `i` and its size. The size is 0 when the
@@ -51,7 +51,7 @@ function scalar_at(s: string, i: i32): (i32, i32) {
     }
     cp = cp << 6 | c & 0x3f;
   }
-  return (cp, size);
+  (cp, size)
 }
 
 // The first and the last scalar of each range that a reader cannot see, or
@@ -59,12 +59,12 @@ function scalar_at(s: string, i: i32): (i32, i32) {
 // Unicode categories Cf, Zl, Zp and Zs. internal/syntax/printer/format.go
 // holds the same ranges.
 function hidden_ranges(): i32[] {
-  return [
+  [
     0x80, 0xa0, 0xad, 0xad, 0x600, 0x605, 0x61c, 0x61c, 0x6dd, 0x6dd, 0x70f, 0x70f, 0x890, 0x891, 0x8e2, 0x8e2,
     0x1680, 0x1680, 0x180e, 0x180e, 0x2000, 0x200f, 0x2028, 0x202f, 0x205f, 0x2064, 0x2066, 0x206f, 0x3000,
     0x3000, 0xfeff, 0xfeff, 0xfff9, 0xfffb, 0x110bd, 0x110bd, 0x110cd, 0x110cd, 0x13430, 0x1343f, 0x1bca0,
     0x1bca3, 0x1d173, 0x1d17a, 0xe0001, 0xe0001, 0xe0020, 0xe007f,
-  ];
+  ]
 }
 
 function is_hidden_scalar(cp: i32, ranges: i32[]): bool {
@@ -75,7 +75,7 @@ function is_hidden_scalar(cp: i32, ranges: i32[]): bool {
     }
     k += 2;
   }
-  return false;
+  false
 }
 
 // `\u{XXXX}` for the scalar `cp`, with 4 hex digits or more.
@@ -96,7 +96,7 @@ function append_scalar_escape(out: u8[], cp: i32): u8[] {
     }
     shift -= 4;
   }
-  return a.append(125 as u8);
+  a.append(125 as u8)
 }
 
 // The byte `b` of a literal as the source has it.
@@ -129,7 +129,7 @@ function append_lit_byte(out: u8[], b: i32, fstring: bool): u8[] {
   if is_control_byte(b) {
     return append_hex_escape(a, b);
   }
-  return a.append(b as u8);
+  a.append(b as u8)
 }
 
 function escape_lit_body(s: string, fstring: bool): string {
@@ -152,23 +152,23 @@ function escape_lit_body(s: string, fstring: bool): string {
 }
 
 pub function quote_string(s: string): string {
-  return "\"" + escape_lit_body(s, false) + "\"";
+  "\"" + escape_lit_body(s, false) + "\""
 }
 
 pub function escape_fstring_lit(s: string): string {
-  return escape_lit_body(s, true);
+  escape_lit_body(s, true)
 }
 
 function prec_lowest(): i32 {
-  return 0;
+  0
 }
 
 function prec_assign(): i32 {
-  return 1;
+  1
 }
 
 function prec_range(): i32 {
-  return 3;
+  3
 }
 
 // The `..` or `..=` that a range desugar call came from, or "" for any
@@ -187,23 +187,23 @@ function range_desugar_op(c: ast.ExprCall): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function prec_cast(): i32 {
-  return 14;
+  14
 }
 
 function prec_unary(): i32 {
-  return 15;
+  15
 }
 
 function prec_primary(): i32 {
-  return 16;
+  16
 }
 
 function binary_prec(op: ast.Operator): i32 {
-  return match op {
+  match op {
     ast.PipeOp => 2,
     ast.OrOp => 4,
     ast.AndOp => 5,
@@ -216,11 +216,11 @@ function binary_prec(op: ast.Operator): i32 {
     ast.AddOp | ast.SubOp | ast.SatAddOp | ast.SatSubOp | ast.CheckedAddOp | ast.CheckedSubOp => 12,
     ast.MulOp | ast.DivOp | ast.RemOp | ast.SatMulOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp => 13,
     ast.NoOp | ast.NamedArgOp => prec_lowest(),
-  };
+  }
 }
 
 function is_bitwise_op(op: ast.Operator): bool {
-  return op == ast.BitAndOp || op == ast.BitOrOp || op == ast.BitXorOp;
+  op == ast.BitAndOp || op == ast.BitOrOp || op == ast.BitXorOp
 }
 
 // The precedence to print `operand` of the binary `op` at. Where a bitwise
@@ -232,11 +232,11 @@ function operand_prec(op: ast.Operator, operand: ast.Expr, base: i32): i32 {
       return prec_primary();
     }
   }
-  return base;
+  base
 }
 
 function print_expr(e: ast.Expr, depth: i32): string {
-  return print_expr_prec(e, prec_lowest(), depth);
+  print_expr_prec(e, prec_lowest(), depth)
 }
 
 function header_needs_parens(e: ast.Expr): bool {
@@ -276,23 +276,23 @@ function print_header_expr(e: ast.Expr, depth: i32, f: Fmt): (string, Fmt) {
   if header_needs_parens(e) {
     return ("(" + text + ")", g);
   }
-  return (text, g);
+  (text, g)
 }
 
 function print_lit(e: ast.Expr): string {
-  return print_expr(e, 0);
+  print_expr(e, 0)
 }
 
 function arrow_return_type(ret: string): string {
   if typeref.top_arrow_at(ret) >= 0 {
     return "(" + ret + ")";
   }
-  return ret;
+  ret
 }
 
 function print_lambda_params(lm: ast.ExprLambda, depth: i32): string {
   let (pats, _) = param_patterns_for(lm.params, lm.body);
-  return print_params_with(lm.params, pats, true, depth);
+  print_params_with(lm.params, pats, true, depth)
 }
 
 function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: bool, depth: i32): string {
@@ -316,14 +316,14 @@ function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: bo
     }
     out += print_param_default(params[pi], defaults, depth);
   }
-  return out + ")";
+  out + ")"
 }
 
 function print_param_default(p: ast.ParamDecl, defaults: bool, depth: i32): string {
   if !defaults || !p.has_default {
     return "";
   }
-  return " = " + print_expr(p.default_value, depth);
+  " = " + print_expr(p.default_value, depth)
 }
 
 function drop_prelude(body: ast.Stmt[], n: i32): ast.Stmt[] {
@@ -334,15 +334,7 @@ function drop_prelude(body: ast.Stmt[], n: i32): ast.Stmt[] {
   for i in n..body.len() {
     out = out.append(body[i]);
   }
-  return out;
-}
-
-// Whether `st` is a return whose value has a written form.
-function gives_printed_value(st: ast.Stmt): bool {
-  if let ast.StmtReturn(r) = st {
-    return !expr_is_missing(r.value) && match as_use(r.value) { Some(_) => false, None => true };
-  }
-  return false;
+  out
 }
 
 function print_return_only_c(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
@@ -351,7 +343,7 @@ function print_return_only_c(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt
   }
   match body[0] {
     ast.StmtReturn(r) => {
-      if !gives_printed_value(body[0]) {
+      if !is_value_return(body[0]) {
         return ("", f);
       }
       return print_leading_c(r.value, false, depth, f);
@@ -364,13 +356,14 @@ function print_return_only_c(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt
 
 // print_leading_c prints a value in a place where a first `{` opens a body. A
 // value that starts with a block has parentheses. With block_fits, a value
-// that is only a block has none.
+// that is only a block has none, and a value that starts with an unsafe block
+// has them, because that block is a statement there.
 function print_leading_c(e: ast.Expr, block_fits: bool, depth: i32, f: Fmt): (string, Fmt) {
   let (text, g) = print_expr_c(e, prec_lowest(), depth, f);
-  if text.starts_with("{") && !(block_fits && is_block_value(e)) {
+  if (text.starts_with("{") || block_fits && text.starts_with("unsafe {")) && !(block_fits && is_block_value(e)) {
     return ("(" + text + ")", g);
   }
-  return (text, g);
+  (text, g)
 }
 
 function is_block_value(e: ast.Expr): bool {
@@ -379,7 +372,7 @@ function is_block_value(e: ast.Expr): bool {
       return l.origin == ast.ORIGIN_BLOCK;
     }
   }
-  return false;
+  false
 }
 
 // The state after the braces of a lambda on `line` whose body is one return
@@ -391,31 +384,31 @@ function without_own_block(f: Fmt, line: i32, first: i32): Fmt {
       return if f.spans.opens[i] < first { Fmt { ...f, si: i + 1 } } else { f };
     }
   }
-  return f;
+  f
 }
 
 // A body that holds a comment stays a block, so that the comment stays in the
 // lambda.
 function print_lambda_body(body: ast.Stmt[], line: i32, depth: i32, f: Fmt): (string, Fmt) {
   if body.len() == 0 || holds_comment(f, ast.stmt_line(body[0])) {
-    return print_block(body, depth, f);
+    return print_body(body, true, depth, f);
   }
   let (av, g) = print_return_only_c(body, depth, without_own_block(f, line, ast.stmt_line(body[0])));
   if av.len() > 0 {
     return (av, g);
   }
   if body.len() == 1 && stmt_is_single_line(body[0]) {
-    let (text, h) = print_stmt_body(body[0], depth, f);
+    let (text, h) = print_stmt_body(body[0], false, depth, f);
     return ("{ " + text + " }", h);
   }
-  return print_block(body, depth, f);
+  print_body(body, true, depth, f)
 }
 
 // Whether a comment is between the braces of the block whose first statement
 // is on line first.
 function holds_comment(f: Fmt, first: i32): bool {
   let (open, close, _) = take_span(f, first);
-  return open > 0 && inner_comment_pending(f, open - 1, close - 1);
+  open > 0 && inner_comment_pending(f, open - 1, close - 1)
 }
 
 function print_block_expr(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
@@ -435,7 +428,7 @@ function print_block_expr(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
       if parser.is_missing_tail(last) || is_made_tail(lm.body) {
         return print_value_block(lm.body, astbuild.e_unknown("block tail"), false, depth, f);
       }
-      if !gives_printed_value(last) {
+      if !is_value_return(last) {
         return ("", f);
       }
       return print_value_block(lm.body, tail_expr(last), true, depth, f);
@@ -453,11 +446,11 @@ function unsafe_value_body(body: ast.Stmt[]): Option[ast.Stmt[]] {
     return None;
   }
   if let ast.StmtIf(f) = body[0] {
-    if f.origin == "unsafe" && f.then_body.len() > 0 && gives_printed_value(f.then_body[f.then_body.len() - 1]) {
+    if f.origin == "unsafe" && f.then_body.len() > 0 && is_value_return(f.then_body[f.then_body.len() - 1]) {
       return Some(f.then_body);
     }
   }
-  return None;
+  None
 }
 
 // Whether the parser made the tail of `body`. A value block whose statements
@@ -478,7 +471,7 @@ function is_made_tail(body: ast.Stmt[]): bool {
     let line = ast.expr_line(tail);
     return line > 0 && line == ast.expr_line(prev.value) && ast.expr_col(tail) == ast.expr_col(prev.value);
   }
-  return false;
+  false
 }
 
 function tail_expr(st: ast.Stmt): ast.Expr {
@@ -522,7 +515,7 @@ function iife_value_local(first: ast.Stmt, last: ast.Stmt): string {
       return "";
     }
   }
-  return "";
+  ""
 }
 
 function print_if_value_branch(body: ast.Stmt[], dead: bool, depth: i32, f: Fmt): (string, Fmt) {
@@ -533,10 +526,10 @@ function print_if_value_branch(body: ast.Stmt[], dead: bool, depth: i32, f: Fmt)
   if parser.is_missing_tail(last) {
     return print_value_block(body, astbuild.e_unknown("block tail"), false, depth, f);
   }
-  if !gives_printed_value(last) {
+  if !is_value_return(last) {
     return ("", f);
   }
-  return print_value_block(body, tail_expr(last), !dead, depth, f);
+  print_value_block(body, tail_expr(last), !dead, depth, f)
 }
 
 function print_if_value(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
@@ -551,7 +544,7 @@ function print_if_value(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
   if tv == "" || ev == "" {
     return ("", f);
   }
-  return ("if " + cond + " " + tv + " else " + ev, g2);
+  ("if " + cond + " " + tv + " else " + ev, g2)
 }
 
 function print_if_value_else(ifs: ast.StmtIf, dead: bool, depth: i32, f: Fmt): (string, Fmt) {
@@ -568,7 +561,7 @@ function print_if_value_else(ifs: ast.StmtIf, dead: bool, depth: i32, f: Fmt): (
       }
     }
   }
-  return print_if_value_branch(ifs.else_body, dead, depth, f);
+  print_if_value_branch(ifs.else_body, dead, depth, f)
 }
 
 function print_expr_iife(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
@@ -622,7 +615,7 @@ function if_value_parens(text: string, parent_prec: i32): string {
   if text != "" && parent_prec > 3 {
     return "(" + text + ")";
   }
-  return text;
+  text
 }
 
 // A value match whose result goes through a local: `let v; match ...; return v`.
@@ -656,7 +649,7 @@ function print_literal_scrut_iife(body: ast.Stmt[], parent_prec: i32, depth: i32
       }
     }
   }
-  return ("", f);
+  ("", f)
 }
 
 function print_plain_if_iife(ifs: ast.StmtIf, parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
@@ -666,7 +659,7 @@ function print_plain_if_iife(ifs: ast.StmtIf, parent_prec: i32, depth: i32, f: F
   if tv.len() == 0 || ev.len() == 0 {
     return ("", f);
   }
-  return (if_value_parens("if " + cond + " { " + tv + " } else { " + ev + " }", parent_prec), g2);
+  (if_value_parens("if " + cond + " { " + tv + " } else { " + ev + " }", parent_prec), g2)
 }
 
 function print_value_local_iife(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
@@ -747,7 +740,7 @@ function print_match_expr_arms(m: ast.StmtMatch, v: string, depth: i32, f: Fmt):
   if m.origin == "if_let" {
     return print_sugared_match_expr(sg, v, depth, f);
   }
-  return print_value_match(sg, sugar_written_arms(sg), val, depth, f);
+  print_value_match(sg, sugar_written_arms(sg), val, depth, f)
 }
 
 function print_sugared_match_expr(sg: ast.MatchSugar, v: string, depth: i32, f: Fmt): (string, Fmt) {
@@ -762,7 +755,7 @@ function print_sugared_match_expr(sg: ast.MatchSugar, v: string, depth: i32, f: 
   if sg.origin == "if_let" && arms.len() >= 2 {
     return print_value_if_let(sg, arms, value_local, depth, f);
   }
-  return print_value_match(sg, arms, value_local, depth, f);
+  print_value_match(sg, arms, value_local, depth, f)
 }
 
 function print_value_if_let(sg: ast.MatchSugar, arms: WrittenArm[], v: string, depth: i32, f: Fmt): (string, Fmt) {
@@ -776,7 +769,7 @@ function print_value_if_let(sg: ast.MatchSugar, arms: WrittenArm[], v: string, d
   if yes.len() == 0 || no.len() == 0 {
     return ("", f);
   }
-  return ("if let " + head + " = " + scrut + " " + yes + " else " + no, g1);
+  ("if let " + head + " = " + scrut + " " + yes + " else " + no, g1)
 }
 
 // A value match keeps one arm group on each line when its arms were written
@@ -789,7 +782,7 @@ function print_value_match(sg: ast.MatchSugar, arms: WrittenArm[], v: string, de
   if text.len() == 0 {
     return ("", f);
   }
-  return (text, Fmt { ...g, limit: f.limit, end: close });
+  (text, Fmt { ...g, limit: f.limit, end: close })
 }
 
 function print_value_match_in(sv: string, open: i32, arms: WrittenArm[], v: string, depth: i32, g: Fmt): (string, Fmt) {
@@ -813,11 +806,11 @@ function print_value_match_in(sv: string, open: i32, arms: WrittenArm[], v: stri
     out += av;
     h = Fmt { ...g1, limit: g.limit, trial: g.trial };
   }
-  return (out + " }", h);
+  (out + " }", h)
 }
 
 function next_arm_line(arms: WrittenArm[], i: i32): i32 {
-  return if i + 1 < arms.len() { arms[i + 1].line } else { 0 };
+  if i + 1 < arms.len() { arms[i + 1].line } else { 0 }
 }
 
 function value_match_lines(head: string, arms: WrittenArm[], v: string, depth: i32, f: Fmt): (string, Fmt) {
@@ -826,7 +819,7 @@ function value_match_lines(head: string, arms: WrittenArm[], v: string, depth: i
     return ("", f);
   }
   let (tail, gt) = drain_list_tail(g, f.limit, depth + 1);
-  return (head + lines + tail + indent_str(depth) + "}", gt);
+  (head + lines + tail + indent_str(depth) + "}", gt)
 }
 
 // Arm groups written on one source line stay together, but an arm group that
@@ -861,7 +854,7 @@ function print_value_arm_lines(arms: WrittenArm[], v: string, depth: i32, f: Fmt
     g = Fmt { ...g3, limit: f.limit };
     i = j;
   }
-  return (out, g);
+  (out, g)
 }
 
 function print_value_arm(a: WrittenArm, v: string, depth: i32, f: Fmt): (string, Fmt) {
@@ -876,7 +869,7 @@ function print_value_arm(a: WrittenArm, v: string, depth: i32, f: Fmt): (string,
   if av.len() == 0 {
     return ("", f);
   }
-  return (out + " => " + av, g2);
+  (out + " => " + av, g2)
 }
 
 // arm_expr_value prints the value of an arm body. A body that is only its
@@ -896,13 +889,13 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f: 
   if body.len() > 1 && parser.branch_stmts_diverge([body[body.len() - 2]]) {
     return print_value_block(body, tail_expr(last), false, depth, f);
   }
-  if !gives_printed_value(last) {
+  if !is_value_return(last) {
     return ("", f);
   }
   if bare && body.len() == 1 && !is_value_let_else(tail_expr(last)) && !holds_comment(f, first_line(tail_expr(last))) {
     return print_leading_c(tail_expr(last), false, depth, f);
   }
-  return print_value_block(body, tail_expr(last), true, depth, f);
+  print_value_block(body, tail_expr(last), true, depth, f)
 }
 
 // local_arm_value prints an arm body that ends in an assignment to the value
@@ -920,7 +913,7 @@ function local_arm_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f:
   if parser.branch_stmts_diverge(body) {
     return print_value_block(body.append(last), tail_expr(last), false, depth, f);
   }
-  return ("", f);
+  ("", f)
 }
 
 // print_value_block prints the statements of body before its last, then tail
@@ -941,7 +934,7 @@ function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: bool, de
   let (open, close, spanned) = take_span(f, first);
   let g = limited(spanned, close);
   let (text, h) = print_value_block_in(body, n, tail, show_tail, open, last, close, depth, g);
-  return (text, Fmt { ...h, limit: f.limit, end: close });
+  (text, Fmt { ...h, limit: f.limit, end: close })
 }
 
 function print_value_block_in(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: bool, open: i32, last: i32, close: i32, depth: i32, g: Fmt): (string, Fmt) {
@@ -951,7 +944,7 @@ function print_value_block_in(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tai
   let out = "{ ";
   let h = g;
   for i in 0..n {
-    let (text, h1) = print_stmt_body(body[i], 0, Fmt { ...h, trial: true });
+    let (text, h1) = print_stmt_body(body[i], false, 0, Fmt { ...h, trial: true });
     if !g.trial && util.contains(text, "\n") {
       return print_value_block_lines(body, n, tail, show_tail, close, depth, g);
     }
@@ -966,13 +959,13 @@ function print_value_block_in(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tai
     out = out + tv + " ";
     h = h2;
   }
-  return (out + "}", h);
+  (out + "}", h)
 }
 
 // The block with one item on each line. The comments after the last item
 // come before the closing brace, which is on line close, or 0.
 function print_value_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: bool, close: i32, depth: i32, f: Fmt): (string, Fmt) {
-  let (content, g) = print_block_lines(body, n, tail, show_tail, 0, depth + 1, f);
+  let (content, g) = print_block_lines(body, n, tail, show_tail, false, 0, depth + 1, f);
   if show_tail && content.len() == 0 {
     return ("", f);
   }
@@ -980,13 +973,21 @@ function print_value_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_
     let (after, g1) = drain_leading(g, close, depth + 1);
     return ("{\n" + content + after + indent_str(depth) + "}", g1);
   }
-  return ("{\n" + content + indent_str(depth) + "}", g);
+  ("{\n" + content + indent_str(depth) + "}", g)
+}
+
+// Whether a value on the next line can continue the statement of text: a match,
+// or an if with an else, is also a value.
+function takes_operand(text: string, depth: i32): bool {
+  let pad = indent_str(depth);
+  text.starts_with(pad + "match ") || text.starts_with(pad + "if ") && util.contains(text, "\n" + pad + "} else ")
 }
 
 // print_block_lines prints the first n statements of body and then tail, one
 // on each line at depth, after the line prev. A let-else that gives the tail
-// is a statement, and the rest of its block follows it.
-function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: bool, prev: i32, depth: i32, f: Fmt): (string, Fmt) {
+// is a statement, and the rest of its block follows it. With ends, the last
+// statement ends the body of a function that gives a value.
+function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: bool, ends: bool, prev: i32, depth: i32, f: Fmt): (string, Fmt) {
   let le = value_let_else(tail);
   let stmts: ast.Stmt[] = [];
   for i in 0..n {
@@ -1002,6 +1003,7 @@ function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: 
   let out = "";
   let g = f;
   let before = prev;
+  let open = false;
   for i in 0..stmts.len() {
     let ln = ast.stmt_line(stmts[i]);
     if before > 0 && ln > 0 && ln != before && g.blank_before(ln) {
@@ -1013,8 +1015,9 @@ function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: 
       out += lead;
       g = g1;
     }
-    let (text, g2) = print_stmt(stmts[i], depth, limited(g, next_line(stmts, i, after)));
+    let (text, g2) = print_stmt(stmts[i], ends && i == stmts.len() - 1, depth, limited(g, next_line(stmts, i, after)));
     out += text;
+    open = ends && takes_operand(text, depth);
     g = Fmt { ...g2, limit: f.limit };
   }
   if !show_tail {
@@ -1024,11 +1027,11 @@ function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: 
     let (rest, g3) = print_let_else_rest(le.rest, le.v, before, depth, g);
     return (out + rest, g3);
   }
-  let (tv, g4) = print_value_tail(tail, before > 0 && first_line(tail) != before, depth, g);
+  let (tv, g4) = print_value_tail(tail, before > 0 && first_line(tail) != before, open, depth, g);
   if tv.len() == 0 {
     return ("", f);
   }
-  return (out + tv, g4);
+  (out + tv, g4)
 }
 
 // print_let_else_rest prints the rest of the block of a value let-else: its
@@ -1040,17 +1043,17 @@ function print_let_else_rest(rest: ast.Stmt[], v: string, prev: i32, depth: i32,
   let last = rest[rest.len() - 1];
   if let Some(set) = assign_parts(last) {
     if print_expr(set.place, depth) == v {
-      return print_block_lines(rest, rest.len() - 1, set.value, true, prev, depth, f);
+      return print_block_lines(rest, rest.len() - 1, set.value, true, false, prev, depth, f);
     }
   }
   if parser.is_missing_tail(last) {
-    return print_block_lines(rest, rest.len() - 1, last_tail_unknown(), false, prev, depth, f);
+    return print_block_lines(rest, rest.len() - 1, last_tail_unknown(), false, false, prev, depth, f);
   }
-  return print_block_lines(rest, rest.len(), last_tail_unknown(), false, prev, depth, f);
+  print_block_lines(rest, rest.len(), last_tail_unknown(), false, false, prev, depth, f)
 }
 
 function last_tail_unknown(): ast.Expr {
-  return astbuild.e_unknown("block tail");
+  astbuild.e_unknown("block tail")
 }
 
 // The let-else of a value branch, without the rest of its block (`stmts` is
@@ -1058,7 +1061,7 @@ function last_tail_unknown(): ast.Expr {
 struct ValueLetElse { stmts: ast.Stmt[], rest: ast.Stmt[], v: string }
 
 function is_value_let_else(e: ast.Expr): bool {
-  return value_let_else(e).stmts.len() > 0;
+  value_let_else(e).stmts.len() > 0
 }
 
 function value_let_else(e: ast.Expr): ValueLetElse {
@@ -1100,10 +1103,12 @@ function value_let_else(e: ast.Expr): ValueLetElse {
   } else {
     sg = ast.MatchSugar { ...sg, lits: sg.lits.with(0, ast.LitArm { ...sg.lits[0], body: [] }) };
   }
-  return ValueLetElse { stmts: [ast.StmtIf(ast.StmtIf { ...f, sugar: sg })], rest: rest, v: v };
+  ValueLetElse { stmts: [ast.StmtIf(ast.StmtIf { ...f, sugar: sg })], rest: rest, v: v }
 }
 
-function print_value_tail(tail: ast.Expr, after_stmt: bool, depth: i32, f: Fmt): (string, Fmt) {
+// print_value_tail prints a tail on its own line. With open, a tail that starts
+// with an operator of the statement before it is a `return`.
+function print_value_tail(tail: ast.Expr, after_stmt: bool, open: bool, depth: i32, f: Fmt): (string, Fmt) {
   let ln = first_line(tail);
   let out = "";
   if after_stmt && ln > 0 && f.blank_before(ln) {
@@ -1115,12 +1120,15 @@ function print_value_tail(tail: ast.Expr, after_stmt: bool, depth: i32, f: Fmt):
     return ("", f);
   }
   let (tr, g2) = emit_after(g1, ln);
-  return (out + lead + indent_str(depth) + tv + tr + "\n", g2);
+  if open && (tv.starts_with("(") || tv.starts_with("[") || tv.starts_with("-")) {
+    tv = "return " + tv + ";";
+  }
+  (out + lead + indent_str(depth) + tv + tr + "\n", g2)
 }
 
 function print_expr_prec(e: ast.Expr, parent_prec: i32, depth: i32): string {
   let (text, _) = print_expr_c(e, parent_prec, depth, empty_fmt());
-  return text;
+  text
 }
 
 function print_unary_c(u: ast.ExprUnary, parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
@@ -1148,7 +1156,7 @@ function print_unary_c(u: ast.ExprUnary, parent_prec: i32, depth: i32, f: Fmt): 
   if parent_prec >= prec_unary() {
     return ("(" + uinner + ")", uf);
   }
-  return (uinner, uf);
+  (uinner, uf)
 }
 
 function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
@@ -1380,7 +1388,7 @@ function elem_line(e: ast.Expr, prev: i32): i32 {
   if ln == 0 {
     return prev;
   }
-  return ln;
+  ln
 }
 
 function elem_lines(elems: ast.Expr[], open_line: i32): i32[] {
@@ -1390,11 +1398,11 @@ function elem_lines(elems: ast.Expr[], open_line: i32): i32[] {
     prev = elem_line(x, prev);
     out = out.append(prev);
   }
-  return out;
+  out
 }
 
 function list_lines(elems: ast.Expr[], open_line: i32, f: Fmt): i32[] {
-  return grouped_lines(elems, open_line, f.spans);
+  grouped_lines(elems, open_line, f.spans)
 }
 
 // An element after a comma on its own line stays in the group of the element
@@ -1406,12 +1414,12 @@ function grouped_lines(elems: ast.Expr[], open_line: i32, spans: blockspans.Bloc
       lines = lines.with(i, lines[i - 1]);
     }
   }
-  return lines;
+  lines
 }
 
 function follows_comma(e: ast.Expr, spans: blockspans.BlockSpans): bool {
   let line = first_line(e);
-  return line > 0 && line < spans.commas.len() && spans.commas[line] > 0 && spans.commas[line] < ast.expr_col(first_part(e));
+  line > 0 && line < spans.commas.len() && spans.commas[line] > 0 && spans.commas[line] < ast.expr_col(first_part(e))
 }
 
 function print_list(elems: ast.Expr[], open_line: i32, prefix: string, depth: i32, f: Fmt): (string, Fmt) {
@@ -1424,7 +1432,7 @@ function print_list(elems: ast.Expr[], open_line: i32, prefix: string, depth: i3
     let (lines, lf) = print_list_lines(elems, lns, prefixes, depth, f);
     return (lines + indent_str(depth), lf);
   }
-  return print_list_flat(elems, prefixes, depth, f);
+  print_list_flat(elems, prefixes, depth, f)
 }
 
 function print_list_flat(elems: ast.Expr[], prefixes: string[], depth: i32, f: Fmt): (string, Fmt) {
@@ -1439,7 +1447,7 @@ function print_list_flat(elems: ast.Expr[], prefixes: string[], depth: i32, f: F
     out = out + prefixes[i] + t;
     g = Fmt { ...g2, limit: f.limit };
   }
-  return (out, g);
+  (out, g)
 }
 
 function print_list_lines(elems: ast.Expr[], lns: i32[], prefixes: string[], depth: i32, f: Fmt): (string, Fmt) {
@@ -1472,7 +1480,7 @@ function print_list_lines(elems: ast.Expr[], lns: i32[], prefixes: string[], dep
     out += "\n";
     i = j;
   }
-  return (out, g);
+  (out, g)
 }
 
 function indent_str(depth: i32): string {
@@ -1480,7 +1488,7 @@ function indent_str(depth: i32): string {
   for i in 0..depth {
     out += "  ";
   }
-  return out;
+  out
 }
 
 // at is the line of the statement in print. own is the span of the last block printed, or -1.
@@ -1505,11 +1513,11 @@ struct Fmt {
 }
 
 function empty_fmt(): Fmt {
-  return Fmt { comments: [], ci: 0, blanks: [], spans: no_spans(), si: 0, at: 0, own: -1, close: 0, limit: 0, end: 0, trial: false };
+  Fmt { comments: [], ci: 0, blanks: [], spans: no_spans(), si: 0, at: 0, own: -1, close: 0, limit: 0, end: 0, trial: false }
 }
 
 function no_spans(): blockspans.BlockSpans {
-  return blockspans.BlockSpans { opens: [], firsts: [], closes: [], else_of: [], heads: [], commas: [], matches: [] };
+  blockspans.BlockSpans { opens: [], firsts: [], closes: [], else_of: [], heads: [], commas: [], matches: [] }
 }
 
 function take_span(f: Fmt, first: i32): (i32, i32, Fmt) {
@@ -1521,7 +1529,7 @@ function take_span(f: Fmt, first: i32): (i32, i32, Fmt) {
       return (f.spans.opens[i], f.spans.closes[i], Fmt { ...f, si: i + 1 });
     }
   }
-  return (0, 0, f);
+  (0, 0, f)
 }
 
 // list_close_line gives the line of the `}` that closes the struct, enum, trait
@@ -1532,7 +1540,7 @@ function list_close_line(f: Fmt, decl: i32): i32 {
       return m.close;
     }
   }
-  return 0;
+  0
 }
 
 // drain_list_tail gives the comments that stand between the last member of a
@@ -1541,14 +1549,14 @@ function drain_list_tail(f: Fmt, close: i32, depth: i32): (string, Fmt) {
   if close <= 0 {
     return ("", f);
   }
-  return drain_leading(f, close, depth);
+  drain_leading(f, close, depth)
 }
 
 function (f: Fmt) blank_at(line: i32): bool {
   if line < 0 || line >= f.blanks.len() {
     return false;
   }
-  return f.blanks[line];
+  f.blanks[line]
 }
 
 function (f: Fmt) blank_before(line: i32): bool {
@@ -1556,7 +1564,7 @@ function (f: Fmt) blank_before(line: i32): bool {
   if f.ci < f.comments.len() && f.comments[f.ci].line < line {
     top = f.comments[f.ci].line;
   }
-  return f.blank_at(top - 1);
+  f.blank_at(top - 1)
 }
 
 function drain_leading(f: Fmt, line: i32, depth: i32): (string, Fmt) {
@@ -1571,7 +1579,7 @@ function drain_leading(f: Fmt, line: i32, depth: i32): (string, Fmt) {
     out = out + indent_str(depth) + "//" + g.comments[g.ci].text + "\n";
     g = Fmt { ...g, ci: g.ci + 1 };
   }
-  return (out, g);
+  (out, g)
 }
 
 function drain_decl_leading(f: Fmt, line: i32): (string, Fmt) {
@@ -1589,17 +1597,17 @@ function drain_decl_leading(f: Fmt, line: i32): (string, Fmt) {
   if last > 0 && g.blank_at(last + 1) {
     chunks = chunks.append("\n");
   }
-  return (util.str_join_chunks(chunks), g);
+  (util.str_join_chunks(chunks), g)
 }
 
 function limited(f: Fmt, line: i32): Fmt {
-  return if line > 0 && (f.limit == 0 || line < f.limit) { Fmt { ...f, limit: line } } else { f };
+  if line > 0 && (f.limit == 0 || line < f.limit) { Fmt { ...f, limit: line } } else { f }
 }
 
 // The line where the code after statement i of a block starts. `after` is the
 // line of the code after the block.
 function next_line(stmts: ast.Stmt[], i: i32, after: i32): i32 {
-  return if i + 1 < stmts.len() { ast.stmt_line(stmts[i + 1]) } else { after };
+  if i + 1 < stmts.len() { ast.stmt_line(stmts[i + 1]) } else { after }
 }
 
 // The comment at the end of the text that started on `line`. The comment on
@@ -1612,25 +1620,25 @@ function emit_after(f: Fmt, line: i32): (string, Fmt) {
   if at > line && f.close > 0 && at >= f.close {
     return ("", f);
   }
-  return emit_trailing(f, at);
+  emit_trailing(f, at)
 }
 
 function emit_trailing(f: Fmt, line: i32): (string, Fmt) {
   if (f.limit == 0 || line < f.limit) && f.ci < f.comments.len() && f.comments[f.ci].line == line && f.comments[f.ci].trailing {
     return ("  //" + f.comments[f.ci].text, Fmt { ...f, ci: f.ci + 1 });
   }
-  return ("", f);
+  ("", f)
 }
 
 function written_break(b: ast.ExprBinary, spans: blockspans.BlockSpans): bool {
   if b.line == 0 {
     return false;
   }
-  return b.line < spans.heads.len() && spans.heads[b.line] == b.col || first_line(b.right) > b.line;
+  b.line < spans.heads.len() && spans.heads[b.line] == b.col || first_line(b.right) > b.line
 }
 
 function first_line(e: ast.Expr): i32 {
-  return ast.expr_line(first_part(e));
+  ast.expr_line(first_part(e))
 }
 
 // The part of e that the source writes first.
@@ -1662,7 +1670,7 @@ function first_part(e: ast.Expr): ast.Expr {
 }
 
 function is_postfix_unary(op: ast.UnaryOperator): bool {
-  return op == ast.CastOp || op == ast.CheckedCastOp || op == ast.TryOp;
+  op == ast.CastOp || op == ast.CheckedCastOp || op == ast.TryOp
 }
 
 function last_line(e: ast.Expr, spans: blockspans.BlockSpans): i32 {
@@ -1719,7 +1727,7 @@ function list_closer(open: i32, es: ast.Expr[], spans: blockspans.BlockSpans): i
   if lns[lns.len() - 1] > open {
     return 1;
   }
-  return 0;
+  0
 }
 
 function last_line_of(es: ast.Expr[], spans: blockspans.BlockSpans): i32 {
@@ -1727,18 +1735,18 @@ function last_line_of(es: ast.Expr[], spans: blockspans.BlockSpans): i32 {
   for x in es {
     m = max_line(m, last_line(x, spans));
   }
-  return m;
+  m
 }
 
 function max_line(a: i32, b: i32): i32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 function keep_list_lines(f: Fmt, open: i32, last: i32): bool {
-  return open > 0 && last > open || inner_comment_pending(f, open, last);
+  open > 0 && last > open || inner_comment_pending(f, open, last)
 }
 
 function inner_comment_pending(f: Fmt, decl_line: i32, last: i32): bool {
@@ -1751,7 +1759,7 @@ function inner_comment_pending(f: Fmt, decl_line: i32, last: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function field_lines_for(flines: parser.FieldLines[], name: string, decl_line: i32): i32[] {
@@ -1761,7 +1769,7 @@ function field_lines_for(flines: parser.FieldLines[], name: string, decl_line: i
     }
   }
   let none: i32[] = [];
-  return none;
+  none
 }
 
 function drain_all(f: Fmt, depth: i32, wrote: bool): (string, Fmt) {
@@ -1776,7 +1784,7 @@ function drain_all(f: Fmt, depth: i32, wrote: bool): (string, Fmt) {
     out = out + indent_str(depth) + "//" + g.comments[g.ci].text + "\n";
     g = Fmt { ...g, ci: g.ci + 1 };
   }
-  return (out, g);
+  (out, g)
 }
 
 function nested_block_owns_trailing(st: ast.Stmt, line: i32, f: Fmt): bool {
@@ -1786,10 +1794,44 @@ function nested_block_owns_trailing(st: ast.Stmt, line: i32, f: Fmt): bool {
       return f.spans.opens[f.si] == line && f.spans.closes[f.si] > line;
     }
   }
-  return false;
+  false
 }
 
 function print_block(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
+  print_body(body, false, depth, f)
+}
+
+// Whether st is `return e;`. A `use` is a return of a call with no `return`.
+function is_value_return(st: ast.Stmt): bool {
+  if let ast.StmtReturn(r) = st {
+    return !expr_is_missing(r.value) && match as_use(r.value) { Some(_) => false, None => true };
+  }
+  false
+}
+
+// print_body_lines prints the statements of a body that is not empty, one on
+// each line at depth, after the line prev. With tail, the last `return e;` is
+// printed as the tail `e`.
+function print_body_lines(body: ast.Stmt[], tail: bool, prev: i32, depth: i32, f: Fmt): (string, Fmt) {
+  let last = body[body.len() - 1];
+  let shown = tail && is_value_return(last);
+  let n = if shown { body.len() - 1 } else { body.len() };
+  print_block_lines(body, n, tail_expr(last), shown, tail, prev, depth, f)
+}
+
+// print_rest prints the statements that follow a let-else or a `use` on the
+// line prev, each after a line break.
+function print_rest(rest: ast.Stmt[], prev: i32, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
+  if rest.len() == 0 {
+    return ("", f);
+  }
+  let (lines, g) = print_body_lines(rest, tail, prev, depth, f);
+  ("\n" + slice_unchecked(lines, 0, lines.len() - 1), Fmt { ...g, limit: f.limit })
+}
+
+// print_body prints a block. With tail, the block is the body of a function
+// that gives a value, and its last `return e;` is printed as the tail `e`.
+function print_body(body: ast.Stmt[], tail: bool, depth: i32, f: Fmt): (string, Fmt) {
   if body.len() == 0 {
     return print_empty_block(depth, f);
   }
@@ -1806,28 +1848,16 @@ function print_block(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
   }
   out += "\n";
   g = Fmt { ...g, close: close_line };
-  for i in 0..body.len() {
-    let ln = ast.stmt_line(body[i]);
-    // The blank line above a line is above its first statement only.
-    if i > 0 && ln > 0 && ln != ast.stmt_line(body[i - 1]) && g.blank_before(ln) {
-      out += "\n";
-    }
-    if ln > 0 {
-      let (lead, g1) = drain_leading(g, ln, depth + 1);
-      out += lead;
-      g = g1;
-    }
-    let (body_text, g2) = print_stmt(body[i], depth + 1, limited(g, next_line(body, i, 0)));
-    out += body_text;
-    g = Fmt { ...g2, limit: f.limit };
-  }
+  let (lines, gl) = print_body_lines(body, tail, 0, depth + 1, g);
+  out += lines;
+  g = Fmt { ...gl, limit: f.limit };
   if close_line > 0 {
-    let (tail, gc) = drain_leading(g, close_line, depth + 1);
-    out += tail;
+    let (rest, gc) = drain_leading(g, close_line, depth + 1);
+    out += rest;
     g = gc;
   }
   out = out + indent_str(depth) + "}";
-  return (out, Fmt { ...g, own: span, close: f.close, end: close_line });
+  (out, Fmt { ...g, own: span, close: f.close, end: close_line })
 }
 
 // An empty block takes the first span that opens on or after the line of its
@@ -1841,7 +1871,7 @@ function print_empty_block(depth: i32, f: Fmt): (string, Fmt) {
       return print_span_block(i, depth, Fmt { ...f, si: i + 1 });
     }
   }
-  return ("{}", Fmt { ...f, own: -1 });
+  ("{}", Fmt { ...f, own: -1 })
 }
 
 // An empty block keeps the comments between its braces.
@@ -1854,7 +1884,7 @@ function print_span_block(i: i32, depth: i32, f: Fmt): (string, Fmt) {
   }
   let (tc, g1) = emit_trailing(g, open);
   let (tail, g2) = drain_leading(g1, close, depth + 1);
-  return ("{" + tc + "\n" + tail + indent_str(depth) + "}", g2);
+  ("{" + tc + "\n" + tail + indent_str(depth) + "}", g2)
 }
 
 // The span of an empty `else` block after the block f.own, or -1.
@@ -1872,18 +1902,18 @@ function else_span(f: Fmt): Option[i32] {
       return None;
     }
   }
-  return None;
+  None
 }
 
 function anchored(f: Fmt, line: i32): Fmt {
   if line > 0 {
     return Fmt { ...f, at: line };
   }
-  return f;
+  f
 }
 
 function print_pattern(pat: ast.Pattern): string {
-  return print_pattern_ctx(pat, false);
+  print_pattern_ctx(pat, false)
 }
 
 function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
@@ -2028,7 +2058,7 @@ function payload_slot(pv: ast.PatVariant, binder: string): string {
   if expr_is_missing(lit) {
     return binder;
   }
-  return print_lit(lit);
+  print_lit(lit)
 }
 
 function lit_cond_for(cond: ast.Expr, binder: string): ast.Expr {
@@ -2054,7 +2084,7 @@ function lit_cond_for(cond: ast.Expr, binder: string): ast.Expr {
     },
     _ => {}
   }
-  return astbuild.e_unknown("");
+  astbuild.e_unknown("")
 }
 
 function print_tuple_elem(kind: i32, bind: string, lit: ast.Expr, pat: ast.Pattern): string {
@@ -2071,7 +2101,7 @@ function print_tuple_elem(kind: i32, bind: string, lit: ast.Expr, pat: ast.Patte
     let (nk, nb, nl, np) = parser.pv_tup(pat);
     return print_tuple_elems(nk, nb, nl, np);
   }
-  return bind;
+  bind
 }
 
 function print_tuple_elems(kinds: i32[], binds: string[], lits: ast.Expr[], pats: ast.Pattern[]): string {
@@ -2082,7 +2112,7 @@ function print_tuple_elems(kinds: i32[], binds: string[], lits: ast.Expr[], pats
     }
     out += print_tuple_elem(kinds[i], binds[i], lits[i], pats[i]);
   }
-  return out + ")";
+  out + ")"
 }
 
 function print_tup_arm(a: ast.TupArm): string {
@@ -2096,7 +2126,7 @@ function print_tup_arm(a: ast.TupArm): string {
   if a.at_binding.len() > 0 {
     return a.at_binding + " @ " + pat;
   }
-  return pat;
+  pat
 }
 
 function print_record_fields(pv: ast.PatVariant): string {
@@ -2115,7 +2145,7 @@ function print_record_fields(pv: ast.PatVariant): string {
       out = out + ": " + slot;
     }
   }
-  return out + rest_suffix(pv.rest_written, pv.field_names.len()) + " }";
+  out + rest_suffix(pv.rest_written, pv.field_names.len()) + " }"
 }
 
 function rest_suffix(rest_written: bool, n: i32): string {
@@ -2125,7 +2155,7 @@ function rest_suffix(rest_written: bool, n: i32): string {
   if n > 0 {
     return ", ..";
   }
-  return "..";
+  ".."
 }
 
 struct WrittenArm { head: string, body: ast.Stmt[], guard: ast.Expr, has_guard: bool, line: i32 }
@@ -2177,7 +2207,7 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
     out = out.append(WrittenArm { head: head, body: body, guard: guard, has_guard: has_guard, line: line });
     i += 1;
   }
-  return out;
+  out
 }
 
 // The line of the brace that closes the arms of the match at line and col, or 0.
@@ -2187,7 +2217,7 @@ function arms_close(f: Fmt, line: i32, col: i32): i32 {
       return m.close;
     }
   }
-  return 0;
+  0
 }
 
 // The comments before the arm of a match statement that starts on `line`.
@@ -2195,7 +2225,7 @@ function arm_leading(f: Fmt, line: i32, depth: i32): (string, Fmt) {
   if line <= 0 {
     return ("", f);
   }
-  return drain_leading(f, line, depth);
+  drain_leading(f, line, depth)
 }
 
 function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, Fmt) {
@@ -2232,10 +2262,10 @@ function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, F
     out += "\n";
   }
   let (tail, gt) = drain_list_tail(g, arms_close(g, sg.line, sg.col), depth + 1);
-  return (out + tail + pad + "}", gt);
+  (out + tail + pad + "}", gt)
 }
 
-function print_sugared_let_else(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, Fmt) {
+function print_sugared_let_else(sg: ast.MatchSugar, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
   let arms = sugar_written_arms(sg);
   if arms.len() < 2 {
     return print_sugared_match(sg, depth, f);
@@ -2253,23 +2283,8 @@ function print_sugared_let_else(sg: ast.MatchSugar, depth: i32, f: Fmt): (string
     hi += 1;
   }
   let out = "let " + head + " = " + scrut + " else " + els + ";";
-  let rest = arms[0].body;
-  for i in 0..rest.len() {
-    let ln = ast.stmt_line(rest[i]);
-    out += "\n";
-    if ln > 0 && ln != (if i == 0 { sg.line } else { ast.stmt_line(rest[i - 1]) }) && g.blank_before(ln) {
-      out += "\n";
-    }
-    if ln > 0 {
-      let (lead, gl) = drain_leading(g, ln, depth);
-      out += lead;
-      g = gl;
-    }
-    let (stext, g2) = print_stmt_line(rest[i], depth, limited(g, next_line(rest, i, 0)));
-    out += stext;
-    g = Fmt { ...g2, limit: f.limit };
-  }
-  return (out, g);
+  let (rest, gr) = print_rest(arms[0].body, sg.line, tail, depth, g);
+  (out + rest, gr)
 }
 
 function print_sugared_if_let(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, Fmt) {
@@ -2290,7 +2305,7 @@ function print_sugared_if_let(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, 
   }
   out = out + " = " + scrut + " " + then_block;
   let (else_text, g2) = print_else(arms[arms.len() - 1].body, sg.else_chained, depth, Fmt { ...g, limit: f.limit });
-  return (out + else_text, g2);
+  (out + else_text, g2)
 }
 
 function print_lit_pat(a: ast.LitArm): string {
@@ -2310,7 +2325,7 @@ function print_lit_pat(a: ast.LitArm): string {
     }
     return print_lit(a.lit) + dots + print_lit(a.range_hi);
   }
-  return print_lit(a.lit);
+  print_lit(a.lit)
 }
 
 function print_match(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
@@ -2359,7 +2374,7 @@ function print_match(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
     i += 1;
   }
   let (tail, gt) = drain_list_tail(g, arms_close(g, m.line, m.col), depth + 1);
-  return (out + tail + pad + "}", gt);
+  (out + tail + pad + "}", gt)
 }
 
 function print_if_let(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
@@ -2380,10 +2395,10 @@ function print_if_let(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
   }
   out = out + " = " + scrut + " " + then_block;
   let (else_text, g2) = print_else(arms[arms.len() - 1].body, m.else_chained, depth, Fmt { ...g, limit: f.limit });
-  return (out + else_text, g2);
+  (out + else_text, g2)
 }
 
-function print_let_else(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
+function print_let_else(m: ast.StmtMatch, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
   let arms = m.arms;
   if m.sugar.len() > 0 {
     arms = m.sugar;
@@ -2401,23 +2416,8 @@ function print_let_else(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
     hi += 1;
   }
   let out = "let " + head + " = " + scrut + " else " + els + ";";
-  let rest = arms[0].body;
-  for i in 0..rest.len() {
-    let ln = ast.stmt_line(rest[i]);
-    out += "\n";
-    if ln > 0 && ln != (if i == 0 { m.line } else { ast.stmt_line(rest[i - 1]) }) && g.blank_before(ln) {
-      out += "\n";
-    }
-    if ln > 0 {
-      let (lead, gl) = drain_leading(g, ln, depth);
-      out += lead;
-      g = gl;
-    }
-    let (stext, g2) = print_stmt_line(rest[i], depth, limited(g, next_line(rest, i, 0)));
-    out += stext;
-    g = Fmt { ...g2, limit: f.limit };
-  }
-  return (out, g);
+  let (rest, gr) = print_rest(arms[0].body, m.line, tail, depth, g);
+  (out + rest, gr)
 }
 
 struct UseSugar { name: string, type_name: string, call: ast.Expr, body: ast.Stmt[] }
@@ -2441,10 +2441,10 @@ function as_use(e: ast.Expr): Option[UseSugar] {
       return Some(UseSugar { name: lm.params[0].name, type_name: lm.params[0].type_name, call: call, body: lm.body });
     }
   }
-  return None;
+  None
 }
 
-function print_use(us: UseSugar, line: i32, depth: i32, f: Fmt): (string, Fmt) {
+function print_use(us: UseSugar, line: i32, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
   let out = "use " + parser.written_name(us.name);
   if us.type_name.len() > 0 {
     out = out + ": " + us.type_name;
@@ -2456,22 +2456,8 @@ function print_use(us: UseSugar, line: i32, depth: i32, f: Fmt): (string, Fmt) {
     out += tr;
     g = g0;
   }
-  for i in 0..us.body.len() {
-    let ln = ast.stmt_line(us.body[i]);
-    out += "\n";
-    if ln > 0 && ln != (if i == 0 { line } else { ast.stmt_line(us.body[i - 1]) }) && g.blank_before(ln) {
-      out += "\n";
-    }
-    if ln > 0 {
-      let (lead, gl) = drain_leading(g, ln, depth);
-      out += lead;
-      g = gl;
-    }
-    let (stext, g2) = print_stmt_line(us.body[i], depth, g);
-    out += stext;
-    g = g2;
-  }
-  return (out, g);
+  let (rest, gr) = print_rest(us.body, line, tail, depth, g);
+  (out + rest, gr)
 }
 
 function expr_is_missing(e: ast.Expr): bool {
@@ -2535,7 +2521,7 @@ function print_assert(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
       }
     }
   }
-  return (out + ");", g);
+  (out + ");", g)
 }
 
 function print_todo(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
@@ -2551,7 +2537,7 @@ function print_todo(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
       }
     }
   }
-  return ("todo;", f);
+  ("todo;", f)
 }
 
 function print_chain_assign(stmts: ast.Stmt[], depth: i32, f: Fmt): Option[(string, Fmt)] {
@@ -2577,13 +2563,13 @@ function print_chain_assign(stmts: ast.Stmt[], depth: i32, f: Fmt): Option[(stri
   }
   let (place, pf) = print_expr_c(first.place, prec_lowest(), depth, g);
   let (value, vf) = print_expr_c(first.value, prec_lowest(), depth, pf);
-  return Some((out + place + " = " + value + ";", vf));
+  Some((out + place + " = " + value + ";", vf))
 }
 
 struct AssignParts { place: ast.Expr, value: ast.Expr, op: ast.Operator }
 
 function ident_assign(a: ast.StmtAssign): AssignParts {
-  return AssignParts { place: ast.ExprIdent(ast.ExprIdent { name: a.target, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), value: a.value, op: a.op };
+  AssignParts { place: ast.ExprIdent(ast.ExprIdent { name: a.target, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), value: a.value, op: a.op }
 }
 
 function print_assign(set: AssignParts, depth: i32, f: Fmt): (string, Fmt) {
@@ -2595,7 +2581,7 @@ function print_assign(set: AssignParts, depth: i32, f: Fmt): (string, Fmt) {
     }
   }
   let (sv, sf) = print_expr_c(set.value, prec_lowest(), depth, pf);
-  return (f"{pv} = {sv};", sf);
+  (f"{pv} = {sv};", sf)
 }
 
 function assign_parts(st: ast.Stmt): Option[AssignParts] {
@@ -2643,15 +2629,15 @@ function block_stmts(st: ast.Stmt): ast.Stmt[] {
 }
 
 function print_stmt_inline(st: ast.Stmt, depth: i32): string {
-  let (text, _) = print_stmt_body(st, 0, Fmt { ...empty_fmt(), trial: true });
-  return text;
+  let (text, _) = print_stmt_body(st, false, 0, Fmt { ...empty_fmt(), trial: true });
+  text
 }
 
 function print_if_chain(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
   let (cond_text, cf) = print_header_expr(ifs.cond, depth, f);
   let (then_text, g) = print_block(ifs.then_body, depth, limited(cf, next_line(ifs.else_body, -1, 0)));
   let (else_text, g2) = print_else(ifs.else_body, ifs.else_chained, depth, Fmt { ...g, limit: f.limit });
-  return ("if " + cond_text + " " + then_text + else_text, g2);
+  ("if " + cond_text + " " + then_text + else_text, g2)
 }
 
 function print_else(els: ast.Stmt[], chained: bool, depth: i32, f: Fmt): (string, Fmt) {
@@ -2663,25 +2649,25 @@ function print_else(els: ast.Stmt[], chained: bool, depth: i32, f: Fmt): (string
     return (" else " + empty_text, ge);
   }
   if chained && els.len() == 1 {
-    let (nested_text, g) = print_stmt_body(els[0], depth, anchored(f, ast.stmt_line(els[0])));
+    let (nested_text, g) = print_stmt_body(els[0], false, depth, anchored(f, ast.stmt_line(els[0])));
     return (" else " + nested_text, g);
   }
   let (block_text, g2) = print_block(els, depth, f);
-  return (" else " + block_text, g2);
+  (" else " + block_text, g2)
 }
 
 function loop_label(label: string): string {
   if label.len() == 0 {
     return "";
   }
-  return label + ": ";
+  label + ": "
 }
 
 function for_binder(fo: ast.StmtFor): string {
   if fo.destr.binds.len() == 0 {
     return fo.var_name;
   }
-  return "(" + tuple_pattern_text(fo.destr) + ")";
+  "(" + tuple_pattern_text(fo.destr) + ")"
 }
 
 function drop_first_stmt(stmts: ast.Stmt[]): ast.Stmt[] {
@@ -2689,7 +2675,7 @@ function drop_first_stmt(stmts: ast.Stmt[]): ast.Stmt[] {
   for i in 1..stmts.len() {
     out = out.append(stmts[i]);
   }
-  return out;
+  out
 }
 
 function print_for_iter(e: ast.Expr, depth: i32, f: Fmt): (string, Fmt) {
@@ -2709,16 +2695,16 @@ function print_for_iter(e: ast.Expr, depth: i32, f: Fmt): (string, Fmt) {
       }
     }
   }
-  return print_header_expr(e, depth, f);
+  print_header_expr(e, depth, f)
 }
 
-function print_stmt(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
-  let (text, g) = print_stmt_line(st, depth, f);
-  return (text + "\n", g);
+function print_stmt(st: ast.Stmt, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
+  let (text, g) = print_stmt_line(st, tail, depth, f);
+  (text + "\n", g)
 }
 
-function print_stmt_line(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
-  let (text, g) = print_stmt_body(st, depth, anchored(f, ast.stmt_line(st)));
+function print_stmt_line(st: ast.Stmt, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
+  let (text, g) = print_stmt_body(st, tail, depth, anchored(f, ast.stmt_line(st)));
   let out = indent_str(depth) + text;
   if stmt_is_single_line(st) {
     let ln = ast.stmt_line(st);
@@ -2727,7 +2713,7 @@ function print_stmt_line(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
       return (out + tr, g2);
     }
   }
-  return (out, g);
+  (out, g)
 }
 
 // The binds of a tuple pattern as the source writes them: `a, (b, c)`.
@@ -2743,19 +2729,19 @@ function tuple_pattern_text(d: ast.Destr): string {
       out += parser.written_name(d.binds[i].name);
     }
   }
-  return out;
+  out
 }
 
 function destr_at_prefix(v: ast.StmtVar): string {
   if v.destr.at.len() == 0 {
     return "";
   }
-  return v.destr.at + " @ ";
+  v.destr.at + " @ "
 }
 
 function print_struct_destructure(v: ast.StmtVar, depth: i32, f: Fmt): (string, Fmt) {
   let (init, g) = print_expr_c(v.init, prec_lowest(), depth, f);
-  return ("let " + destr_at_prefix(v) + struct_destr_pattern(v) + " = " + init + ";", g);
+  ("let " + destr_at_prefix(v) + struct_destr_pattern(v) + " = " + init + ";", g)
 }
 
 function struct_destr_pattern(v: ast.StmtVar): string {
@@ -2771,7 +2757,7 @@ function struct_destr_pattern(v: ast.StmtVar): string {
     }
   }
   out += rest_suffix(v.destr.rest_written, fields.len());
-  return out + " }";
+  out + " }"
 }
 
 function param_pattern_from(st: ast.Stmt, holder: string): string {
@@ -2806,7 +2792,7 @@ function param_pattern_from(st: ast.Stmt, holder: string): string {
     },
     _ => {}
   }
-  return "";
+  ""
 }
 
 function param_patterns_for(params: ast.ParamDecl[], body: ast.Stmt[]): (string[], i32) {
@@ -2842,7 +2828,7 @@ function param_patterns_for(params: ast.ParamDecl[], body: ast.Stmt[]): (string[
       found += 1;
     }
   }
-  return (pats, found);
+  (pats, found)
 }
 
 function print_nested_func_decl(v: ast.StmtVar, depth: i32, f: Fmt): (string, Fmt) {
@@ -2856,16 +2842,19 @@ function print_nested_func_decl(v: ast.StmtVar, depth: i32, f: Fmt): (string, Fm
         }
         out += lm.ret_type;
       }
-      let (body, g) = print_block(lm.body, depth, anchored(f, lm.line));
+      let (body, g) = print_body(lm.body, gives_value(lm.ret_type), depth, anchored(f, lm.line));
       return (out + " " + body, g);
     },
     _ => {}
   }
   let (vi, vf) = print_expr_c(v.init, prec_lowest(), depth, f);
-  return ("let " + v.name + " = " + vi + ";", vf);
+  ("let " + v.name + " = " + vi + ";", vf)
 }
 
-function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
+// print_stmt_body prints a statement with no indent. With tail, the statement
+// ends the body of a function that gives a value, and so does the rest of the
+// block that a let-else holds.
+function print_stmt_body(st: ast.Stmt, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
   match st {
     ast.StmtDefer(d) => {
       if is_block_stmt(d.action) {
@@ -2881,13 +2870,13 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
         let out = "{\n";
         let g = f;
         for bi in 0..blk.len() {
-          let (text, g1) = print_stmt(blk[bi], depth + 1, g);
+          let (text, g1) = print_stmt(blk[bi], false, depth + 1, g);
           out += text;
           g = g1;
         }
         return (head + out + indent_str(depth) + "}", g);
       }
-      let (act, dg) = print_stmt_body(d.action, depth, f);
+      let (act, dg) = print_stmt_body(d.action, false, depth, f);
       if d.on_error != 0 {
         return ("errdefer " + act, dg);
       }
@@ -2917,7 +2906,7 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
       }
       match as_use(r.value) {
         Some(us) => {
-          return print_use(us, r.line, depth, f);
+          return print_use(us, r.line, tail, depth, f);
         },
         None => {}
       }
@@ -2937,7 +2926,7 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
           return print_sugared_if_let(ifs.sugar, depth, f);
         }
         if ifs.sugar.origin == "let_else" {
-          return print_sugared_let_else(ifs.sugar, depth, f);
+          return print_sugared_let_else(ifs.sugar, tail, depth, f);
         }
         return print_sugared_match(ifs.sugar, depth, f);
       }
@@ -2980,7 +2969,7 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
     },
     ast.StmtMatch(m) => {
       if m.origin == "let_else" && m.arms.len() >= 2 {
-        return print_let_else(m, depth, f);
+        return print_let_else(m, tail, depth, f);
       }
       if m.origin == "if_let" && m.arms.len() >= 2 {
         return print_if_let(m, depth, f);
@@ -3027,7 +3016,7 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
 }
 
 function print_type_params(fd: ast.FuncDecl): string {
-  return print_tparam_list(fd.type_params, fd.bound_traits);
+  print_tparam_list(fd.type_params, fd.bound_traits)
 }
 
 function print_tparam_list(names: string[], bounds: string[]): string {
@@ -3045,7 +3034,7 @@ function print_tparam_list(names: string[], bounds: string[]): string {
     }
     out += print_tparam(names[i], bound);
   }
-  return out + "]";
+  out + "]"
 }
 
 // print_decl_tparams is the parameter list of a struct, an enum, a type
@@ -3062,7 +3051,7 @@ function print_decl_tparams(type_params: string[], const_params: string[]): stri
       parts = parts.append(tp);
     }
   }
-  return "[" + parts.join(", ") + "]";
+  "[" + parts.join(", ") + "]"
 }
 
 function print_tparam(name: string, bound: string): string {
@@ -3072,7 +3061,7 @@ function print_tparam(name: string, bound: string): string {
   if bound.len() == 0 {
     return name;
   }
-  return name + ": " + parser.spaced_bounds(bound);
+  name + ": " + parser.spaced_bounds(bound)
 }
 
 function print_resource_decl(rd: ast.ResourceDecl): string {
@@ -3080,7 +3069,7 @@ function print_resource_decl(rd: ast.ResourceDecl): string {
   if rd.iface.len() > 0 {
     out = "@import(" + quote_string(rd.iface) + ", " + quote_string(rd.wit) + ")\n";
   }
-  return out + "resource " + rd.name + ";\n";
+  out + "resource " + rd.name + ";\n"
 }
 
 // The @import or @callback line of a body-less function.
@@ -3095,7 +3084,11 @@ function import_attr(fd: ast.FuncDecl): string {
     }
     return "@import(" + quote_string(fd.import_iface) + ", " + quote_string(fd.import_wit) + form + ")\n";
   }
-  return "";
+  ""
+}
+
+function gives_value(ret_type: string): bool {
+  ret_type.len() > 0 && ret_type != "()"
 }
 
 function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: bool, f: Fmt): (string, Fmt) {
@@ -3165,8 +3158,8 @@ function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: 
   if fd.import_iface.len() > 0 {
     return (out + ";\n", f);
   }
-  let (body_text, g) = print_block(drop_prelude(fd.body, dpre), 0, anchored(f, fd.line));
-  return (out + " " + body_text + "\n", g);
+  let (body_text, g) = print_body(drop_prelude(fd.body, dpre), gives_value(fd.ret_type), 0, anchored(f, fd.line));
+  (out + " " + body_text + "\n", g)
 }
 
 function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
@@ -3232,7 +3225,7 @@ function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: F
     }
     out = out + sd.fields[i].name + ": " + sd.fields[i].type_name;
   }
-  return (out + " }\n", f);
+  (out + " }\n", f)
 }
 
 function print_const_decl(fd: ast.FuncDecl, f: Fmt): (string, Fmt) {
@@ -3260,7 +3253,7 @@ function print_const_decl(fd: ast.FuncDecl, f: Fmt): (string, Fmt) {
       _ => {}
     }
   }
-  return (out + ";\n", f);
+  (out + ";\n", f)
 }
 
 // enum_variant_starts gives, for each enum, the index in structs of its first
@@ -3281,7 +3274,7 @@ function enum_variant_starts(enums: ast.EnumDecl[], structs: ast.StructDecl[]): 
     out = out.append(si);
     si += ed.variant_names.len();
   }
-  return out;
+  out
 }
 
 // d0 is the index in structs of the first variant of ed.
@@ -3338,7 +3331,7 @@ function print_enum_decl(ed: ast.EnumDecl, structs: ast.StructDecl[], d0: i32, f
     }
     out += print_enum_variant(structs[d0 + vi]);
   }
-  return (out + " }\n", f);
+  (out + " }\n", f)
 }
 
 function print_enum_variant(sd: ast.StructDecl): string {
@@ -3367,7 +3360,7 @@ function print_enum_variant(sd: ast.StructDecl): string {
     }
     return out + ")";
   }
-  return out;
+  out
 }
 
 function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
@@ -3420,7 +3413,7 @@ function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
     g = mg;
   }
   let (tail, gt) = drain_list_tail(g, close, 1);
-  return (out + tail + "}\n", gt);
+  (out + tail + "}\n", gt)
 }
 
 // head_receiver gives the receiver clause of a function head, and the type
@@ -3434,14 +3427,14 @@ function head_receiver(fd: ast.FuncDecl): (string, string) {
   if rp.recv.len() > 0 {
     clause = clause + ": " + rp.recv;
   }
-  return (clause + ") ", print_tparam_list(rp.names, rp.bounds));
+  (clause + ") ", print_tparam_list(rp.names, rp.bounds))
 }
 
 function receiver_mode(fd: ast.FuncDecl): string {
   if fd.receiver_own {
     return "own ";
   }
-  return "";
+  ""
 }
 
 function print_const_member(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
@@ -3453,7 +3446,7 @@ function print_const_member(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
     }
   }
   let (tr, g0) = emit_trailing(f, m.line);
-  return (out + ";" + tr + "\n", g0);
+  (out + ";" + tr + "\n", g0)
 }
 
 function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
@@ -3496,8 +3489,8 @@ function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
   if m.body.len() == 0 {
     return (out + ";\n", f);
   }
-  let (body, g) = print_block(m.body, 1, f);
-  return (out + " " + body + "\n", g);
+  let (body, g) = print_body(m.body, gives_value(m.ret_type), 1, f);
+  (out + " " + body + "\n", g)
 }
 
 function print_trait_decl(td: ast.TraitDecl, f: Fmt): (string, Fmt) {
@@ -3547,7 +3540,7 @@ function print_trait_decl(td: ast.TraitDecl, f: Fmt): (string, Fmt) {
     g = mg;
   }
   let (tail, gt) = drain_list_tail(g, close, 1);
-  return (out + tail + "}\n", gt);
+  (out + tail + "}\n", gt)
 }
 
 function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
@@ -3584,8 +3577,8 @@ function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
     let (tr, g0) = emit_trailing(f, m.line);
     return (out + ";" + tr + "\n", g0);
   }
-  let (body, g) = print_block(m.body, 1, f);
-  return (out + " " + body + "\n", g);
+  let (body, g) = print_body(m.body, gives_value(m.ret_type), 1, f);
+  (out + " " + body + "\n", g)
 }
 
 function print_import(im: ast.Import): string {
@@ -3602,19 +3595,19 @@ function print_import(im: ast.Import): string {
   if im.alias.len() > 0 {
     return "import " + quote_string(im.path) + " as " + im.alias + ";\n";
   }
-  return "import " + quote_string(im.path) + ";\n";
+  "import " + quote_string(im.path) + ";\n"
 }
 
 pub function print_module(mod: ast.Module): string {
-  return format_module(typevars.written_type_vars_module(mod), [], [], [], [], []);
+  format_module(typevars.written_type_vars_module(mod), [], [], [], [], [])
 }
 
 pub function format_module(mod: ast.Module, traits: ast.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], comments: lexer.Comment[], blanks: bool[]): string {
-  return format_module_with_inline(mod, traits, impls, flines, [], no_spans(), comments, blanks);
+  format_module_with_inline(mod, traits, impls, flines, [], no_spans(), comments, blanks)
 }
 
 pub function format_parsed(pf: parser.ParsedFmt, comments: lexer.Comment[], blanks: bool[]): string {
-  return format_module_with_inline(pf.pmod, pf.ptraits, pf.pimpls, pf.pflines, pf.pinline, pf.pspans, comments, blanks);
+  format_module_with_inline(pf.pmod, pf.ptraits, pf.pimpls, pf.pflines, pf.pinline, pf.pspans, comments, blanks)
 }
 
 function print_annotated_function(fd: ast.FuncDecl, mod: ast.Module, hints: parser.FunctionInlineHint[], cursor: i32, f: Fmt): (string, Fmt, i32) {
@@ -3646,7 +3639,7 @@ function print_annotated_function(fd: ast.FuncDecl, mod: ast.Module, hints: pars
     next_hint = cursor + 1;
   }
   let (text, next) = print_func_decl(fd, has_hint, never, f);
-  return (prefix + text, next, next_hint);
+  (prefix + text, next, next_hint)
 }
 
 function format_module_with_inline(mod: ast.Module, traits: ast.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], hints: parser.FunctionInlineHint[], spans: blockspans.BlockSpans, comments: lexer.Comment[], blanks: bool[]): string {
@@ -3768,7 +3761,7 @@ function format_module_with_inline(mod: ast.Module, traits: ast.TraitDecl[], imp
   }
   let (tail, _) = drain_all(f, 0, chunks.len() > 0);
   chunks = chunks.append(tail);
-  return util.str_join_chunks(chunks);
+  util.str_join_chunks(chunks)
 }
 
 // A declaration that takes one line keeps the trailing comment of its line.
@@ -3786,7 +3779,7 @@ function trail_one_line_decl(text: string, line: i32, f: Fmt): (string, Fmt) {
   if tr.len() == 0 {
     return (text, f);
   }
-  return (slice_unchecked(text, 0, n - 1) + tr + "\n", g);
+  (slice_unchecked(text, 0, n - 1) + tr + "\n", g)
 }
 
 pub function diff_split_lines(s: string): string[] {
@@ -3804,13 +3797,13 @@ pub function diff_split_lines(s: string): string[] {
   if start < s.len() {
     out = out.append(slice_unchecked(s, start, s.len()).to_owned());
   }
-  return out;
+  out
 }
 
 pub struct DiffScript { kinds: i32[], lines: string[] }
 
 function diff_max_search_cost(): i32 {
-  return 16384;
+  16384
 }
 
 struct DiffIds { ia: i32[], ib: i32[], distinct: i32 }
@@ -3838,7 +3831,7 @@ function diff_intern(a: string[], b: string[]): DiffIds {
     }
     ib = ib.append(idb);
   }
-  return DiffIds { ia: ia, ib: ib, distinct: next };
+  DiffIds { ia: ia, ib: ib, distinct: next }
 }
 
 function diff_furthest(vf: i32[], vr: i32[], off: i32, size: i32, alo: i32, ahi: i32, blo: i32, bhi: i32): (i32, i32) {
@@ -3961,7 +3954,7 @@ function diff_bisect(ia: i32[], ib: i32[], alo: i32, ahi: i32, blo: i32, bhi: i3
       jr += 2;
     }
   }
-  return diff_furthest(vf, vr, off, size, alo, ahi, blo, bhi);
+  diff_furthest(vf, vr, off, size, alo, ahi, blo, bhi)
 }
 
 function diff_compare(anchors: i32[], ia: i32[], ib: i32[], alo: i32, ahi: i32, blo: i32, bhi: i32, max_cost: i32): i32[] {
@@ -3990,7 +3983,7 @@ function diff_compare(anchors: i32[], ia: i32[], ib: i32[], alo: i32, ahi: i32, 
     anchors = anchors.append(hi_a + s);
     anchors = anchors.append(hi_b + s);
   }
-  return anchors;
+  anchors
 }
 
 pub function diff_edit_script(a: string[], b: string[]): DiffScript {
@@ -4088,7 +4081,7 @@ pub function diff_edit_script(a: string[], b: string[]): DiffScript {
     lines = lines.append(a[p]);
     p += 1;
   }
-  return DiffScript { kinds: kinds, lines: lines };
+  DiffScript { kinds: kinds, lines: lines }
 }
 
 pub function unified_diff(before: string, after: string, path_before: string, path_after: string): string {
@@ -4176,5 +4169,5 @@ pub function unified_diff(before: string, after: string, path_before: string, pa
       }
     }
   }
-  return out;
+  out
 }

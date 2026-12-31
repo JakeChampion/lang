@@ -268,7 +268,7 @@ function shaped(veil: [Veil], m: vector.Mask): Veil[] {
   for v in veil {
     out = out.append(Veil { shape: raster.narrowed(v.shape, m), values: v.values });
   }
-  return out;
+  out
 }
 ```
 
@@ -322,7 +322,7 @@ struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: 
 
 @inline
 function plain(kind: i32): Space {
-  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [], lab: [], profile: [] };
+  Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [], lab: [], profile: [] }
 }
 
 // The level from 0 to 255 of a number from 0 to 1.
@@ -333,20 +333,20 @@ function level(x: f64): i32 {
   if x >= 1.0 {
     return 255;
   }
-  return (x * 255.0 + 0.5) as i32;
+  (x * 255.0 + 0.5) as i32
 }
 
 // The number `k` of `n`, or 0.
 @inline
 function part(n: f64[], k: i32): f64 {
-  return if k < n.len() { n[k] } else { 0.0 };
+  if k < n.len() { n[k] } else { 0.0 }
 }
 
 // The level of one ink of a CMYK colour with the black `k`.
 @inline
 function ink(c: f64, k: f64): i32 {
   let both = c + k;
-  return 255 - level(both);
+  255 - level(both)
 }
 
 // The colour of the numbers `n` in a space of the kind `kind`.
@@ -362,19 +362,19 @@ function device(kind: i32, n: f64[]): raster.Color {
     let k = part(n, 3);
     return raster.Color { r: ink(part(n, 0), k), g: ink(part(n, 1), k), b: ink(part(n, 2), k), none: false };
   }
-  return raster.Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK };
+  raster.Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK }
 }
 
 // The part of the white point for the value `t` of a `Lab` colour.
 @inline
 function uncubed(t: f64): f64 {
-  return if t >= 6.0 / 29.0 { t * t * t } else { 108.0 / 841.0 * (t - 4.0 / 29.0) };
+  if t >= 6.0 / 29.0 { t * t * t } else { 108.0 / 841.0 * (t - 4.0 / 29.0) }
 }
 
 // The number `x`, or the nearest number from `lo` to `hi`.
 @inline
 function held(x: f64, lo: f64, hi: f64): f64 {
-  return if x > lo { x.min(hi) } else { lo };
+  if x > lo { x.min(hi) } else { lo }
 }
 
 // The linear light of one of the red, the green and the blue: the row
@@ -382,7 +382,7 @@ function held(x: f64, lo: f64, hi: f64): f64 {
 // of the white point.
 @inline
 function light_at(t: [f64], row: i32, x: f64, y: f64, z: f64): f64 {
-  return t[row] * x + t[row + 1] * y + t[row + 2] * z;
+  t[row] * x + t[row + 1] * y + t[row + 2] * z
 }
 
 // The colour of the numbers `n` in the `Lab` space `s`.
@@ -392,13 +392,13 @@ function lab_color(s: Lab, n: f64[]): raster.Color {
   let y = uncubed(m);
   let z = uncubed(m - held(part(n, 2), s.range[2], s.range[3]) / 200.0);
   let t = s.light;
-  return raster.Color { r: icc.encoded(light_at(t, 0, x, y, z)), g: icc.encoded(light_at(t, 3, x, y, z)), b: icc.encoded(light_at(t, 6, x, y, z)), none: false };
+  raster.Color { r: icc.encoded(light_at(t, 0, x, y, z)), g: icc.encoded(light_at(t, 3, x, y, z)), b: icc.encoded(light_at(t, 6, x, y, z)), none: false }
 }
 
 // The colour of the numbers `n` in the profile `p`.
 function profile_color(p: icc.Profile, n: f64[]): raster.Color {
   let (r, g, b) = p.srgb(n);
-  return raster.Color { r: r, g: g, b: b, none: false };
+  raster.Color { r: r, g: g, b: b, none: false }
 }
 
 // The colour of the numbers `n` in the space that the `base` of `s` is.
@@ -406,7 +406,7 @@ function based(s: Space, n: f64[]): raster.Color {
   if s.base == PROFILE {
     return profile_color(s.profile[0], n);
   }
-  return if s.base == LAB { lab_color(s.lab[0], n) } else { device(s.base, n) };
+  if s.base == LAB { lab_color(s.lab[0], n) } else { device(s.base, n) }
 }
 
 // The colour of the index `i` of the table of `s`.
@@ -420,7 +420,7 @@ function indexed(s: Space, i: i32): raster.Color {
   for k in 0..size {
     n = n.append(s.table[at + k] as f64 / 255.0);
   }
-  return device(s.base, n);
+  device(s.base, n)
 }
 
 // The colour of the numbers `n` in the space `s`.
@@ -438,7 +438,7 @@ function color_in(s: Space, n: f64[]): raster.Color {
     return device(s.kind, n);
   }
   let i = part(n, 0);
-  return indexed(s, if i >= 0.0 && i < 256.0 { i as i32 } else { 0 });
+  indexed(s, if i >= 0.0 && i < 256.0 { i as i32 } else { 0 })
 }
 
 // The colour that a space has before the content sets one. A space with
@@ -453,7 +453,7 @@ function first_in(s: Space): raster.Color {
       n = n.append(1.0);
     }
   }
-  return color_in(s, n);
+  color_in(s, n)
 }
 
 // The space of the family `name`, for a family that needs no more data.
@@ -467,7 +467,7 @@ function family(name: string): Space {
   if name == "DeviceCMYK" || name == "CMYK" {
     return plain(CMYK);
   }
-  return plain(if name == "Pattern" { PATTERN } else { UNKNOWN });
+  plain(if name == "Pattern" { PATTERN } else { UNKNOWN })
 }
 
 // The space of an `ICCBased` profile stream, and the cost of the read.
@@ -494,7 +494,7 @@ function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
   if p.channels != n || p.is_srgb() {
     return (device, cost + more);
   }
-  return (Space { ...plain(PROFILE), profile: [p] }, cost + more);
+  (Space { ...plain(PROFILE), profile: [p] }, cost + more)
 }
 
 // The gamma of a `CalGray` space: the number `o`, or 1 for no number.
@@ -527,7 +527,7 @@ function calibrated(d: read.Document, o: pdf.Object, parts: i32): (Space, i64) {
   let Some(p) = found else {
     return (plain(parts), cost);
   };
-  return (Space { ...plain(PROFILE), profile: [p] }, cost);
+  (Space { ...plain(PROFILE), profile: [p] }, cost)
 }
 
 // The `light` matrix of a `Lab` space with the white point `w`. The
@@ -538,7 +538,7 @@ function light_of(w: f64[]): f64[] {
   for at in 0..t.len() {
     out = out.append(t[at] * w[at % 3]);
   }
-  return out;
+  out
 }
 
 // The least and the largest value of a* and of b* from the `Range`
@@ -551,7 +551,7 @@ function lab_range(r: f64[]): f64[] {
     let ok = r.len() >= 2 * k + 2 && lo <= hi;
     out = out.append(if ok { lo } else { -100.0 }).append(if ok { hi } else { 100.0 });
   }
-  return out;
+  out
 }
 
 // The space of a `Lab` family with the dictionary `o`, and the cost of
@@ -569,7 +569,7 @@ function lab_space(d: read.Document, o: pdf.Object): (Space, i64) {
   if light.len() == 0 {
     return (plain(UNKNOWN), cost);
   }
-  return (Space { ...plain(LAB), lab: [Lab { range: lab_range(range), light: light }] }, cost);
+  (Space { ...plain(LAB), lab: [Lab { range: lab_range(range), light: light }] }, cost)
 }
 
 // The bytes of the table of an `Indexed` space, which is a string or a
@@ -589,12 +589,12 @@ function table_of(d: read.Document, o: pdf.Object): (u8[], i64) {
   if let Ok(data) = stream {
     return (if data.codec == "" { data.bytes } else { [] }, cost + more);
   }
-  return ([], cost + more);
+  ([], cost + more)
 }
 
 @inline
 function is_device(kind: i32): bool {
-  return kind == GRAY || kind == RGB || kind == CMYK;
+  kind == GRAY || kind == RGB || kind == CMYK
 }
 
 // The space of the array `items` of a `Separation` or a `DeviceN` space,
@@ -618,7 +618,7 @@ function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
   if tint.outputs < parts_of(other) {
     return (plain(UNKNOWN), cost);
   }
-  return (Space { ...plain(TINT), base: other.kind, tint: [tint], lab: other.lab, profile: other.profile }, cost);
+  (Space { ...plain(TINT), base: other.kind, tint: [tint], lab: other.lab, profile: other.profile }, cost)
 }
 
 // The least and the largest number of the part `k` of a colour of `s`.
@@ -630,7 +630,7 @@ function ends_of(s: Space, k: i32): (f64, f64) {
     return (0.0, 100.0);
   }
   let r = s.lab[0].range;
-  return (r[2 * k - 2], r[2 * k - 1]);
+  (r[2 * k - 2], r[2 * k - 1])
 }
 
 // The table of an `Indexed` space whose colours are in the space `s`,
@@ -648,7 +648,7 @@ function color_table(s: Space, table: [u8]): u8[] {
     let c = color_in(s, n);
     out = out.append(c.r as u8).append(c.g as u8).append(c.b as u8);
   }
-  return out;
+  out
 }
 
 // The space of the array `items` of an `Indexed` space, and the cost of
@@ -664,7 +664,7 @@ function tabled(d: read.Document, items: [pdf.Object]): (Space, i64) {
     return (Space { ...plain(INDEXED), base: RGB, table: color_table(base, table) }, cost + more + work);
   }
   let most = 256 * base.kind;
-  return (Space { ...plain(INDEXED), base: base.kind, table: if table.len() > most { table.truncate(most) } else { table } }, cost + more);
+  (Space { ...plain(INDEXED), base: base.kind, table: if table.len() > most { table.truncate(most) } else { table } }, cost + more)
 }
 
 // The space of the array `items`, whose first item is the family `name`,
@@ -674,7 +674,7 @@ function paired(d: read.Document, items: [pdf.Object], name: string, depth: i32)
     return (family(name), 0i64);
   }
   let (under, cost) = space_in(d, items[1], 1);
-  return (Space { ...plain(PATTERN), under: [under] }, cost);
+  (Space { ...plain(PATTERN), under: [under] }, cost)
 }
 
 function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
@@ -690,7 +690,7 @@ function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32)
   if items.len() < 4 {
     return paired(d, items, name, depth);
   }
-  return of_four(d, items, name, depth);
+  of_four(d, items, name, depth)
 }
 
 // The space of the array `items` of four items or more, whose first item
@@ -702,7 +702,7 @@ function of_four(d: read.Document, items: [pdf.Object], name: string, depth: i32
   if (name == "Separation" || name == "DeviceN") && depth < 2 {
     return inked(d, items);
   }
-  return (family(name), 0i64);
+  (family(name), 0i64)
 }
 
 // The space of the object `o`, and the cost of the read. The object is a
@@ -722,7 +722,7 @@ function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
   }
   let (first, more) = d.resolved_with_cost(items[0]);
   let (s, inside) = listed(d, items, read.name_of(first), depth);
-  return (s, cost + more + inside);
+  (s, cost + more + inside)
 }
 
 // The space that the content names `name`, with the `ColorSpace` part
@@ -733,7 +733,7 @@ function space_named(d: read.Document, spaces: pdf.Object, name: string): (Space
     return (known, 0i64);
   }
   let (s, cost) = space_in(d, read.get(spaces, name), 0);
-  return (s, cost + read.entry_count(spaces));
+  (s, cost + read.entry_count(spaces))
 }
 ```
 
@@ -786,21 +786,21 @@ function (g: Graphics) unveiled(): Graphics {
   if g.veil.len() == 0 {
     return g;
   }
-  return Graphics { ...g, clip: g.veil[0].shape, veil: [] };
+  Graphics { ...g, clip: g.veil[0].shape, veil: [] }
 }
 
 function cap_of(n: f64): vector.Cap {
   if n == 1.0 {
     return vector.RoundCap;
   }
-  return if n == 2.0 { vector.SquareCap } else { vector.Butt };
+  if n == 2.0 { vector.SquareCap } else { vector.Butt }
 }
 
 function join_of(n: f64): vector.Join {
   if n == 1.0 {
     return vector.RoundJoin;
   }
-  return if n == 2.0 { vector.Bevel } else { vector.Miter };
+  if n == 2.0 { vector.Bevel } else { vector.Miter }
 }
 
 // The numbers of the array `o`, or an empty array, and the cost of the
@@ -816,12 +816,12 @@ function numbers_of(d: read.Document, o: pdf.Object): (f64[], i64) {
       cost += more;
     }
   }
-  return (out, cost);
+  (out, cost)
 }
 
 // `g` with the pattern of dashes `dashes` and the phase `phase`.
 function (g: Graphics) dashed(dashes: f64[], phase: f64): Graphics {
-  return Graphics { ...g, pen: vector.Pen { ...g.pen, dashes: dashes, phase: phase } };
+  Graphics { ...g, pen: vector.Pen { ...g.pen, dashes: dashes, phase: phase } }
 }
 
 // `g` with the key `key` of a graphics state dictionary, which has the
@@ -845,7 +845,7 @@ function (g: Graphics) with_number(key: string, n: f64): Graphics {
   if key == "ca" {
     return Graphics { ...g, fill_alpha: level(n) };
   }
-  return g;
+  g
 }
 
 // The blend modes that the module reads. `Normal` is the first.
@@ -866,7 +866,7 @@ function mode_of(d: read.Document, value: pdf.Object): (i32, i64) {
       return (at, cost);
     }
   }
-  return (0, cost);
+  (0, cost)
 }
 
 // `g` with the key `key` of a graphics state dictionary, which has the
@@ -889,7 +889,7 @@ function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Obje
     let (mode, cost) = mode_of(d, value);
     return (Graphics { ...g, blend: mode }, cost);
   }
-  return (g.with_number(key, read.real(value)), 0i64);
+  (g.with_number(key, read.real(value)), 0i64)
 }
 
 // The keys of a graphics state dictionary that the module reads.
@@ -911,7 +911,7 @@ function (g: Graphics) with_state(d: read.Document, dict: pdf.Object): (Graphics
       cost += read_cost + more;
     }
   }
-  return (out, cost);
+  (out, cost)
 }
 
 // The pen of `g` for a stroke. A pen with the width 0 gets the width of
@@ -922,7 +922,7 @@ function (g: Graphics) nib(): vector.Pen {
   }
   let m = g.matrix;
   let area = (m.a * m.d - m.b * m.c).abs();
-  return vector.Pen { ...g.pen, width: if area > 0.0 { 1.0 / area.sqrt() } else { 0.0 } };
+  vector.Pen { ...g.pen, width: if area > 0.0 { 1.0 / area.sqrt() } else { 0.0 } }
 }
 ```
 
@@ -940,18 +940,18 @@ The path operations give their points in the units of the content. The module ke
 struct Trace { path: vector.Path, x: f64, y: f64, sx: f64, sy: f64, clip: i32 }
 
 function no_trace(): Trace {
-  return Trace { path: vector.path(), x: 0.0, y: 0.0, sx: 0.0, sy: 0.0, clip: 0 };
+  Trace { path: vector.path(), x: 0.0, y: 0.0, sx: 0.0, sy: 0.0, clip: 0 }
 }
 
 // The operand `k` of `op` as a real number, or 0.
 function operand(op: read.Operation, k: i32): f64 {
-  return if k < op.operands.len() { read.real(op.operands[k]) } else { 0.0 };
+  if k < op.operands.len() { read.real(op.operands[k]) } else { 0.0 }
 }
 
 // `t` with a cubic curve to (x, y).
 function (own t: Trace) curved(ax: f64, ay: f64, bx: f64, by: f64, x: f64, y: f64): Trace {
   let Trace { path, x: _, y: _, sx, sy, clip } = t;
-  return Trace { path: path.cubic_to(ax, ay, bx, by, x, y), x: x, y: y, sx: sx, sy: sy, clip: clip };
+  Trace { path: path.cubic_to(ax, ay, bx, by, x, y), x: x, y: y, sx: sx, sy: sy, clip: clip }
 }
 
 // `t` after a path operation that is not a curve.
@@ -970,7 +970,7 @@ function (own t: Trace) lined(op: read.Operation): Trace {
   if op.operator == "h" {
     return Trace { path: path.close(), x: sx, y: sy, sx: sx, sy: sy, clip: clip };
   }
-  return Trace { path: path, x: x, y: y, sx: sx, sy: sy, clip: clip };
+  Trace { path: path, x: x, y: y, sx: sx, sy: sy, clip: clip }
 }
 
 // `t` after the path operation `op`.
@@ -986,7 +986,7 @@ function (own t: Trace) traced(op: read.Operation): Trace {
   if op.operator == "y" {
     return t.curved(a, b, c, d, c, d);
   }
-  return t.lined(op);
+  t.lined(op)
 }
 ```
 
@@ -1047,7 +1047,7 @@ function (b: Borrowed) path(g: i32): vector.Path {
   let natural = b.font.advance(glyph) as f64 / (b.font.units_per_em as f64);
   let w = if b.of.composite { b.of.wide(code as i64) } else { b.of.width(code) };
   let across = if w > 0.0 && natural > w { w / natural } else { 1.0 };
-  return b.font.path(glyph).transformed(vector.Matrix { a: across, b: 0.0, c: b.slant, d: 1.0, e: 0.0, f: 0.0 });
+  b.font.path(glyph).transformed(vector.Matrix { a: across, b: 0.0, c: b.slant, d: 1.0, e: 0.0, f: 0.0 })
 }
 
 // The count of the units of `p` in one em, or 0 for no program. The
@@ -1109,19 +1109,19 @@ pub struct Known { numbers: i32[], faces: Face[], strikes: Strike[], turn: i32, 
 
 // What the module knows of no document, with no substitute font.
 pub function known(): Known {
-  return Known { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0, substitutes: [], images: Images { seen: [], most: IMAGE_BYTES } };
+  Known { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0, substitutes: [], images: Images { seen: [], most: IMAGE_BYTES } }
 }
 
 // `k` with the substitute font `program` for the fonts of the family
 // `family`. `bold` and `italic` tell the look of `program`.
 pub function (own k: Known) with_substitute(family: font.Family, bold: bool, italic: bool, program: truetype.Font): Known {
   let look = font.Look { family: family, bold: bold, italic: italic };
-  return Known { ...k, substitutes: k.substitutes.append(Substitute { look: look, font: program }) };
+  Known { ...k, substitutes: k.substitutes.append(Substitute { look: look, font: program }) }
 }
 
 // The font `f` with no font program. Its text paints nothing.
 function no_program(own f: font.Font): Face {
-  return Face { font: f, program: Absent, glyphs: [], map: [] };
+  Face { font: f, program: Absent, glyphs: [], map: [] }
 }
 
 // The part of the budget that the search for the glyphs of a simple font
@@ -1133,7 +1133,7 @@ const GLYPHS: i64 = 4096i64;
 function (s: Substitute) fit(l: font.Look): i32 {
   let family = if s.look.family == l.family { 4 } else { 0 };
   let bold = if s.look.bold == l.bold { 2 } else { 0 };
-  return family + bold + (if s.look.italic == l.italic { 1 } else { 0 });
+  family + bold + (if s.look.italic == l.italic { 1 } else { 0 })
 }
 
 // The index in `all` of the substitute font for a font with the look
@@ -1148,7 +1148,7 @@ function substitute_for(all: [Substitute], l: font.Look): i32 {
       most = fit;
     }
   }
-  return best;
+  best
 }
 
 // The character of the code `code` of `n` bytes of `f` for a glyph of a
@@ -1164,7 +1164,7 @@ function character_of(f: font.Font, n: i32, code: i32): i32 {
     return point;
   }
   let value = f.values[code];
-  return if value > 0 && value != font.UNKNOWN { value } else { 0 };
+  if value > 0 && value != font.UNKNOWN { value } else { 0 }
 }
 
 // The part of its height that a point of a glyph moves across, when a
@@ -1180,7 +1180,7 @@ function borrowed_face(f: font.Font, s: Substitute): Face {
     }
   }
   let slant = if f.look.italic && !s.look.italic { SLANT } else { 0.0 };
-  return Face { font: f, program: Lent(Borrowed { font: s.font, of: f, slant: slant }), glyphs: codes, map: [] };
+  Face { font: f, program: Lent(Borrowed { font: s.font, of: f, slant: slant }), glyphs: codes, map: [] }
 }
 
 // The font `f`, which has no font program, with the glyphs of one of
@@ -1192,7 +1192,7 @@ function substituted(own f: font.Font, all: [Substitute]): (Face, i64) {
     return (no_program(f), 0i64);
   }
   let cost = if f.composite { 0i64 } else { GLYPHS };
-  return (borrowed_face(f, all[k]), cost);
+  (borrowed_face(f, all[k]), cost)
 }
 
 // The object number of the stream of the font program of `descriptor`,
@@ -1209,7 +1209,7 @@ function program_number(descriptor: pdf.Object): (i32, bool) {
   if let pdf.Ref(number) = read.get(descriptor, "FontFile") {
     return (number, true);
   }
-  return (-1, false);
+  (-1, false)
 }
 
 // The program of the bytes of a `FontFile2` stream or of a `FontFile3`
@@ -1221,7 +1221,7 @@ function tables_of(bytes: u8[]): Program {
   if let Some(f) = if with_tables { truetype.parse_program(bytes) } else { truetype.parse_cff(bytes) } {
     return Tables(f);
   }
-  return Absent;
+  Absent
 }
 
 // The program of the bytes of a font program. The bytes of a `FontFile`
@@ -1233,7 +1233,7 @@ function parsed_program(bytes: u8[], plain: bool): Program {
   if let Some(f) = type1.parse(bytes) {
     return Type1(f);
   }
-  return Absent;
+  Absent
 }
 
 // The font program of the font descriptor `descriptor`, and the cost of
@@ -1250,7 +1250,7 @@ function program_of(d: read.Document, descriptor: pdf.Object): (Program, i64) {
       return (parsed_program(data.bytes, plain), search + cost);
     }
   }
-  return (Absent, search + cost);
+  (Absent, search + cost)
 }
 
 // The character maps of a font program: a Unicode map, a Macintosh map
@@ -1266,7 +1266,7 @@ function symbol_glyph(p: truetype.Font, code: i32): i32 {
       return g;
     }
   }
-  return 0;
+  0
 }
 
 // The glyph of the code `code`, whose encoding gives the value `point`.
@@ -1281,7 +1281,7 @@ function named_glyph(p: truetype.Font, maps: Maps, code: i32, point: i32): i32 {
     let mac = font.mac_code(point);
     return if mac == 0 { 0 } else { p.glyph_in(1, 0, mac) };
   }
-  return if maps.symbol { symbol_glyph(p, code) } else { 0 };
+  if maps.symbol { symbol_glyph(p, code) } else { 0 }
 }
 
 // The glyph of the code `code` of a font that uses its codes directly.
@@ -1295,7 +1295,7 @@ function coded_glyph(p: truetype.Font, maps: Maps, code: i32): i32 {
   if maps.unicode {
     return p.glyph(code);
   }
-  return if code < p.glyphs { code } else { 0 };
+  if code < p.glyphs { code } else { 0 }
 }
 
 // The glyph of each code of the simple font `f` in its program `p`.
@@ -1306,7 +1306,7 @@ function glyphs_of(p: truetype.Font, f: font.Font, named: bool): i32[] {
   for code in 0..256 {
     out = out.append(if named { named_glyph(p, maps, code, f.encoded[code]) } else { coded_glyph(p, maps, code) });
   }
-  return if named { with_post_names(out, p.glyph_names(), f) } else { out };
+  if named { with_post_names(out, p.glyph_names(), f) } else { out }
 }
 
 // `glyphs` with a glyph for each code of the simple font `f` that has
@@ -1325,7 +1325,7 @@ function with_post_names(own glyphs: i32[], each: [string], f: font.Font): i32[]
       glyphs = glyphs.with(code, g);
     }
   }
-  return glyphs;
+  glyphs
 }
 
 // The glyphs of a font program by their names, and by the code points
@@ -1340,7 +1340,7 @@ function with_point(own points: Map[i32, i32], name: string, g: i32): Map[i32, i
   if point == font.UNKNOWN || points.contains(point) {
     return points;
   }
-  return points.insert(point, g);
+  points.insert(point, g)
 }
 
 // The glyphs of a program by name. `each` has the name of each glyph of
@@ -1355,7 +1355,7 @@ function named_of(each: [string]): Named {
       points = with_point(points, name, g);
     }
   }
-  return Named { names: names, points: points };
+  Named { names: names, points: points }
 }
 
 // The name of each glyph of the CFF program `p`.
@@ -1364,7 +1364,7 @@ function cff_names(p: truetype.Font): string[] {
   for id in p.cff_charset() {
     out = out.append(p.cff_string(id));
   }
-  return out;
+  out
 }
 
 // The glyph of `n` with the name `name`, or else with a name for the
@@ -1373,7 +1373,7 @@ function (n: Named) glyph(name: string): i32 {
   if let Some(g) = n.names.get(name) {
     return g;
   }
-  return n.points.get(font.name_point(name)).unwrap_or(0);
+  n.points.get(font.name_point(name)).unwrap_or(0)
 }
 
 // The glyph of each code of the simple font `f` in a program whose
@@ -1397,7 +1397,7 @@ function named_glyphs(each: [string], built: [i32], f: font.Font): i32[] {
     }
     out = out.append(g);
   }
-  return out;
+  out
 }
 
 // The glyph of each character identifier of the CID-keyed CFF program
@@ -1415,7 +1415,7 @@ function cid_map(p: truetype.Font): u8[] {
       out = out.with(2 * id, (g >> 8) as u8).with(2 * id + 1, (g & 255) as u8);
     }
   }
-  return out;
+  out
 }
 
 // Whether the simple font `dict` uses the characters of its encoding to
@@ -1424,7 +1424,7 @@ function is_named(d: read.Document, dict: pdf.Object, descriptor: pdf.Object): (
   let (flags, first) = d.get_with_cost(descriptor, "Flags");
   let (encoding, second) = d.get_with_cost(dict, "Encoding");
   let name = read.name_of(encoding);
-  return ((read.int_of(flags, 0) & 32) != 0 || name == "WinAnsiEncoding" || name == "MacRomanEncoding", first + second);
+  ((read.int_of(flags, 0) & 32) != 0 || name == "WinAnsiEncoding" || name == "MacRomanEncoding", first + second)
 }
 
 // The bytes of the `CIDToGIDMap` stream of the font `below`, and the cost
@@ -1438,7 +1438,7 @@ function map_of(d: read.Document, below: pdf.Object): (u8[], i64) {
   if let Ok(data) = stream {
     return (data.bytes, search + cost);
   }
-  return ([], search + cost);
+  ([], search + cost)
 }
 
 // The composite font `f` of the dictionary `dict` with its program, and
@@ -1455,7 +1455,7 @@ function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, al
     return (Face { font: f, program: program, glyphs: [], map: cid_map(p) }, budget - first - second - third);
   }
   let (map, fourth) = map_of(d, below);
-  return (Face { font: f, program: program, glyphs: [], map: map }, budget - first - second - third - fourth);
+  (Face { font: f, program: program, glyphs: [], map: map }, budget - first - second - third - fourth)
 }
 
 // The Type 3 font `f` of the dictionary `dict`, and `budget` less the cost
@@ -1483,7 +1483,7 @@ function drawn_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget
   }
   let glyphs = named_glyphs(names, [], f);
   let program = Drawn(Procedures { procs: numbers, kinds: __alloc_i32(numbers.len()), outlines: outlines, contents: 0, matrix: if six.len() == 6 { matrix_of(six) } else { vector.scaling(0.001, 0.001) }, resources: resources });
-  return (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - GLYPHS - entries.len() as i64);
+  (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - GLYPHS - entries.len() as i64)
 }
 
 // The font of the dictionary `dict`, and `budget` less the cost of the
@@ -1516,7 +1516,7 @@ function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: 
   }
   let (named, third) = is_named(d, dict, descriptor);
   let glyphs = glyphs_of(p, f, named);
-  return (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - first - second - third - GLYPHS);
+  (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - first - second - third - GLYPHS)
 }
 
 // The glyph of the code `code` of `n` bytes in `c`, or 0 for a code with
@@ -1538,7 +1538,7 @@ function (c: Face) glyph(n: i32, code: i64): i32 {
   if c.map.len() == 0 {
     return k;
   }
-  return if 2 * k + 1 < c.map.len() { c.map[2 * k] as i32 << 8 | c.map[2 * k + 1] as i32 } else { 0 };
+  if 2 * k + 1 < c.map.len() { c.map[2 * k] as i32 << 8 | c.map[2 * k + 1] as i32 } else { 0 }
 }
 ```
 
@@ -1585,12 +1585,12 @@ struct Strike { face: i32, a: f64, d: f64, slots: i32[], keys: i32[], masks: vec
 
 // A strike with no mask.
 function strike(face: i32, a: f64, d: f64): Strike {
-  return Strike { face: face, a: a, d: d, slots: [], keys: [], masks: [], bytes: 0 };
+  Strike { face: face, a: a, d: d, slots: [], keys: [], masks: [], bytes: 0 }
 }
 
 @inline
 function slot_of(key: i32): i32 {
-  return key * 73 + (key >> 5) * 151 & SLOTS - 1;
+  key * 73 + (key >> 5) * 151 & SLOTS - 1
 }
 
 // The index of the mask of `key` in `s`, or -1.
@@ -1609,7 +1609,7 @@ function (s: Strike) find(key: i32): i32 {
     }
     at = at + 1 & SLOTS - 1;
   }
-  return -1;
+  -1
 }
 
 // `s` with the mask `m` for `key`, as its last mask. A strike with no
@@ -1627,7 +1627,7 @@ function (own s: Strike) with_mask(key: i32, m: vector.Mask): Strike {
   while slots[at] != 0 {
     at = at + 1 & SLOTS - 1;
   }
-  return Strike { face: face, a: a, d: d, slots: slots.with(at, keys.len() + 1), keys: keys.append(key), masks: masks.append(m), bytes: bytes + size };
+  Strike { face: face, a: a, d: d, slots: slots.with(at, keys.len() + 1), keys: keys.append(key), masks: masks.append(m), bytes: bytes + size }
 }
 
 // The index of the strike of the font `face` with the scales `a` and
@@ -1638,7 +1638,7 @@ function strike_at(strikes: [Strike], face: i32, a: f64, d: f64): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The strike `fresh` and `known` with no mask in its place, with the
@@ -1657,7 +1657,7 @@ function lent_strike(own known: Known, k: i32, fresh: Strike): (Strike, Known, i
     return (fresh, Known { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn, substitutes: substitutes, images: images }, at);
   }
   let at = turn % STRIKES;
-  return (fresh, Known { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1, substitutes: substitutes, images: images }, at);
+  (fresh, Known { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1, substitutes: substitutes, images: images }, at)
 }
 
 // The mask of the glyph `g` of `p` in a strike with the scales `a` and
@@ -1678,7 +1678,7 @@ function glyph_mask(p: Program, g: i32, a: f64, d: f64, px: i32, py: i32, most: 
     let (m, work) = vector.fill_with(placed, vector.NonZero, vector.Region { left: -REACH, top: -REACH, width: 2 * REACH, height: 2 * REACH }, most - cost);
     return (Some(m), cost + work);
   }
-  return (None, cost);
+  (None, cost)
 }
 
 // `out` with the colour `c` over the pixels of the mask `m`, moved by
@@ -1695,7 +1695,7 @@ function stamped(own out: u8[], w: i32, m: vector.Mask, x: i32, y: i32, within: 
     col: (within.left - left).max(0),
     cols: (within.left + within.width - left).min(m.width),
   };
-  return raster.painted_part(out, w, m, p, clip, c, 255);
+  raster.painted_part(out, w, m, p, clip, c, 255)
 }
 
 // The pixel of the place `q`, which is a count of `parts` of a pixel, and
@@ -1703,7 +1703,7 @@ function stamped(own out: u8[], w: i32, m: vector.Mask, x: i32, y: i32, within: 
 @inline
 function split(q: i32, parts: i32): (i32, i32) {
   let part = (q % parts + parts) % parts;
-  return ((q - part) / parts, part);
+  ((q - part) / parts, part)
 }
 ```
 
@@ -1767,7 +1767,7 @@ function scope_of(d: read.Document, resources: pdf.Object, base: vector.Matrix):
     hidden: 0,
     chosen: [],
   };
-  return (scope, first + second + third + fourth + fifth + sixth + seventh);
+  (scope, first + second + third + fourth + fifth + sixth + seventh)
 }
 
 // The state of the module while it paints the content of one page.
@@ -1803,7 +1803,7 @@ struct Run {
 // its rectangle, and 1 more.
 @inline
 function cost_of(m: vector.Mask): i64 {
-  return m.width as i64 * (m.height as i64) / 16i64 + 1i64;
+  m.width as i64 * (m.height as i64) / 16i64 + 1i64
 }
 
 // The part of the budget that each edge of a stroke uses.
@@ -1828,7 +1828,7 @@ const AROUND: i64 = 16i64;
 // The trace of `r`, and `r` with no path.
 function (own r: Run) taken(): (Trace, Run) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
-  return (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer });
+  (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer })
 }
 
 // `r` with the colour `c` over the pixels of the mask `m`.
@@ -1836,31 +1836,31 @@ function (own r: Run) paint(m: vector.Mask, c: raster.Color, alpha: i32): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let cost = cost_of(m);
   let next = raster.painted(out, w, m, g.clip, c, alpha);
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
+  Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) }
 }
 
 // Whether a fill with the graphics state of `r` has a paint.
 function (r: Run) fills(): bool {
-  return r.g.fill_alpha != 0 && (!r.g.fill.none || r.g.fill_pattern.len() > 0);
+  r.g.fill_alpha != 0 && (!r.g.fill.none || r.g.fill_pattern.len() > 0)
 }
 
 // Whether a stroke with the graphics state of `r` has a paint.
 function (r: Run) draws(): bool {
-  return r.g.stroke_alpha != 0 && (!r.g.stroke.none || r.g.stroke_pattern.len() > 0);
+  r.g.stroke_alpha != 0 && (!r.g.stroke.none || r.g.stroke_pattern.len() > 0)
 }
 
 // The pixels of a fill of `path` with the rule `rule`, and `r` after the
 // cost of them.
 function (own r: Run) fill_mask(path: vector.Path, rule: vector.Rule): (Run, vector.Mask) {
   let (m, work) = vector.fill_with(path.transformed(r.g.matrix), rule, raster.region_of(r.g.clip, r.w, r.h), r.budget);
-  return (Run { ...r, budget: r.budget - work }, m);
+  (Run { ...r, budget: r.budget - work }, m)
 }
 
 // The pixels of a stroke of `path`, and `r` after the cost of them.
 function (own r: Run) stroke_mask(path: vector.Path): (Run, vector.Mask) {
   let most = if r.budget / EDGE < vector.MAX_EDGES as i64 { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
   let (m, made, work) = vector.stroke_with(path, r.g.nib(), r.g.matrix, raster.region_of(r.g.clip, r.w, r.h), most, r.budget);
-  return (Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 - work }, m);
+  (Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 - work }, m)
 }
 
 // `r` after a paint of the pixels `m` with the colour or the pattern of a
@@ -1874,7 +1874,7 @@ function (own r: Run) fill_in(m: vector.Mask): Run {
     let p = r.g.fill_pattern[0];
     return r.with_pattern(m, p, alpha);
   }
-  return r.paint(m, c, alpha);
+  r.paint(m, c, alpha)
 }
 
 // `r` after a paint of the pixels `m` with the colour or the pattern of a
@@ -1888,7 +1888,7 @@ function (own r: Run) stroke_in(m: vector.Mask): Run {
     let p = r.g.stroke_pattern[0];
     return r.with_pattern(m, p, alpha);
   }
-  return r.paint(m, c, alpha);
+  r.paint(m, c, alpha)
 }
 
 // `r` after a fill of `path` with the rule `rule`.
@@ -1897,7 +1897,7 @@ function (own r: Run) filled(path: vector.Path, rule: vector.Rule): Run {
     return r;
   }
   let (spent, m) = r.fill_mask(path, rule);
-  return spent.fill_in(m);
+  spent.fill_in(m)
 }
 
 // `r` after a stroke of `path`.
@@ -1906,7 +1906,7 @@ function (own r: Run) stroked(path: vector.Path): Run {
     return r;
   }
   let (spent, m) = r.stroke_mask(path);
-  return spent.stroke_in(m);
+  spent.stroke_in(m)
 }
 
 // The mask `m` of a paint below a paint with the mask `top` and the alpha
@@ -1928,7 +1928,7 @@ function below(own m: vector.Mask, top: vector.Mask, alpha: i32): vector.Mask {
       }
     }
   }
-  return vector.Mask { left: left, top: first, width: width, height: height, coverage: out };
+  vector.Mask { left: left, top: first, width: width, height: height, coverage: out }
 }
 
 // `r` after a fill and a stroke of `path` by one operator. The stroke
@@ -1945,7 +1945,7 @@ function (own r: Run) filled_and_stroked(path: vector.Path, rule: vector.Rule): 
     return two;
   }
   let spent = Run { ...two, budget: two.budget - cost_of(line) };
-  return spent.fill_in(below(inside, line, alpha)).stroke_in(line);
+  spent.fill_in(below(inside, line, alpha)).stroke_in(line)
 }
 
 // `r` with a clip that has only the pixels in `path`, whose points are
@@ -1955,7 +1955,7 @@ function (own r: Run) clipped(path: vector.Path, rule: vector.Rule): Run {
   let veil = r.g.veil;
   let cost = work + CLIP * cost_of(m) * ((1 + veil.len()) as i64);
   let g = Graphics { ...r.g, clip: raster.narrowed(r.g.clip, m), veil: shaped(veil, m) };
-  return Run { ...r, g: g, budget: r.budget - cost };
+  Run { ...r, g: g, budget: r.budget - cost }
 }
 
 // The rule of a paint operator: 1 for a fill, 2 for a fill with the
@@ -1964,20 +1964,20 @@ function fill_of(name: string): i32 {
   if name == "f" || name == "F" || name == "B" || name == "b" {
     return 1;
   }
-  return if name == "f*" || name == "B*" || name == "b*" { 2 } else { 0 };
+  if name == "f*" || name == "B*" || name == "b*" { 2 } else { 0 }
 }
 
 function strokes(name: string): bool {
-  return name == "S" || name == "s" || name == "B" || name == "B*" || name == "b" || name == "b*";
+  name == "S" || name == "s" || name == "B" || name == "B*" || name == "b" || name == "b*"
 }
 
 function closes(name: string): bool {
-  return name == "s" || name == "b" || name == "b*";
+  name == "s" || name == "b" || name == "b*"
 }
 
 @inline
 function rule_of(n: i32): vector.Rule {
-  return if n == 2 { vector.EvenOdd } else { vector.NonZero };
+  if n == 2 { vector.EvenOdd } else { vector.NonZero }
 }
 
 // `r` after the paint operator `name`, which ends the path.
@@ -1998,7 +1998,7 @@ function (own r: Run) shown(name: string): Run {
     let m = r.g.matrix;
     r = r.clipped(path.transformed(m), rule_of(clip));
   }
-  return r;
+  r
 }
 ```
 
@@ -2030,7 +2030,7 @@ A *soft mask* has a value from 0 to 1 for each pixel, and that value multiplies 
 struct Mark { left: i32, top: i32, right: i32, bottom: i32 }
 
 function no_mark(): Mark {
-  return Mark { left: 0, top: 0, right: 0, bottom: 0 };
+  Mark { left: 0, top: 0, right: 0, bottom: 0 }
 }
 
 // `m` with the rectangle of `width` by `height` pixels at (left, top).
@@ -2041,13 +2041,13 @@ function (m: Mark) with(left: i32, top: i32, width: i32, height: i32): Mark {
   if m.right <= m.left {
     return Mark { left: left, top: top, right: left + width, bottom: top + height };
   }
-  return Mark { left: m.left.min(left), top: m.top.min(top), right: m.right.max(left + width), bottom: m.bottom.max(top + height) };
+  Mark { left: m.left.min(left), top: m.top.min(top), right: m.right.max(left + width), bottom: m.bottom.max(top + height) }
 }
 
 // True when `m` has each pixel of the rectangle of `width` by `height`
 // pixels at (left, top).
 function (m: Mark) has(left: i32, top: i32, width: i32, height: i32): bool {
-  return left >= m.left && top >= m.top && left + width <= m.right && top + height <= m.bottom;
+  left >= m.left && top >= m.top && left + width <= m.right && top + height <= m.bottom
 }
 
 // The part of `m` in a picture of `w` by `h` pixels.
@@ -2057,7 +2057,7 @@ function (m: Mark) region(w: i32, h: i32): vector.Region {
   if right <= left || bottom <= top {
     return vector.Region { left: 0, top: 0, width: 0, height: 0 };
   }
-  return vector.Region { left: left, top: top, width: right - left, height: bottom - top };
+  vector.Region { left: left, top: top, width: right - left, height: bottom - top }
 }
 
 // The state of the layers of a run. `mark` is the rectangle of the paint
@@ -2071,17 +2071,17 @@ function (m: Mark) region(w: i32, h: i32): vector.Region {
 struct Layer { spare: u8[], mark: Mark, paper: bool, blends: bool, knock: Knock }
 
 function no_layer(): Layer {
-  return Layer { spare: [], mark: no_mark(), paper: false, blends: false, knock: no_knock() };
+  Layer { spare: [], mark: no_mark(), paper: false, blends: false, knock: no_knock() }
 }
 
 function (own l: Layer) with_knock(knock: Knock): Layer {
   let Layer { spare, mark, paper, blends, knock: _ } = l;
-  return Layer { spare: spare, mark: mark, paper: paper, blends: blends, knock: knock };
+  Layer { spare: spare, mark: mark, paper: paper, blends: blends, knock: knock }
 }
 
 function (own l: Layer) with_mark(m: Mark): Layer {
   let Layer { spare, mark, paper, blends, knock } = l;
-  return Layer { spare: spare, mark: mark.with(m.left, m.top, m.right - m.left, m.bottom - m.top), paper: paper, blends: blends, knock: knock };
+  Layer { spare: spare, mark: mark.with(m.left, m.top, m.right - m.left, m.bottom - m.top), paper: paper, blends: blends, knock: knock }
 }
 
 // The state of the pixels below a layer: the parts of their `Layer`
@@ -2096,7 +2096,7 @@ struct Under { mark: Mark, paper: bool, blends: bool, knock: Knock }
 struct Knock { on: bool, box: vector.Region, base: u8[], canvas: u8[] }
 
 function no_knock(): Knock {
-  return Knock { on: false, box: vector.Region { left: 0, top: 0, width: 0, height: 0 }, base: [], canvas: [] };
+  Knock { on: false, box: vector.Region { left: 0, top: 0, width: 0, height: 0 }, base: [], canvas: [] }
 }
 
 function (own l: Layer) with_mask(m: vector.Mask): Layer {
@@ -2104,37 +2104,37 @@ function (own l: Layer) with_mask(m: vector.Mask): Layer {
     return l;
   }
   let Layer { spare, mark, paper, blends, knock } = l;
-  return Layer { spare: spare, mark: mark.with(m.left, m.top, m.width, m.height), paper: paper, blends: blends, knock: knock };
+  Layer { spare: spare, mark: mark.with(m.left, m.top, m.width, m.height), paper: paper, blends: blends, knock: knock }
 }
 
 // The level of a channel of a layer with no alpha as a factor. `level`
 // has the alpha `a` as a factor.
 @inline
 function bare(level: u8, a: i32): i32 {
-  return ((level as i32 * 255 + a / 2) / a).min(255);
+  ((level as i32 * 255 + a / 2) / a).min(255)
 }
 
 // The level of a channel of the page with no part of the white paper.
 // The pixel has paint in the part `a` of 255.
 @inline
 function unpapered(level: u8, a: i32): i32 {
-  return (((level as i32 + a - 255).max(0) * 255 + a / 2) / a).min(255);
+  (((level as i32 + a - 255).max(0) * 255 + a / 2) / a).min(255)
 }
 
 @inline
 function multiplied(b: i32, s: i32): i32 {
-  return (b * s + 127) / 255;
+  (b * s + 127) / 255
 }
 
 @inline
 function screened(b: i32, s: i32): i32 {
-  return b + s - multiplied(b, s);
+  b + s - multiplied(b, s)
 }
 
 // `HardLight` for the level `s` over the level `b`.
 @inline
 function hard(b: i32, s: i32): i32 {
-  return if s < 128 { multiplied(b, 2 * s) } else { screened(b, 2 * s - 255) };
+  if s < 128 { multiplied(b, 2 * s) } else { screened(b, 2 * s - 255) }
 }
 
 // `SoftLight` for the level `s` over the level `b`.
@@ -2144,7 +2144,7 @@ function soft(b: i32, s: i32): i32 {
     return ((cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)) * 255.0 + 0.5) as i32;
   }
   let d = if cb <= 0.25 { ((16.0 * cb - 12.0) * cb + 4.0) * cb } else { cb.sqrt() };
-  return ((cb + (2.0 * cs - 1.0) * (d - cb)) * 255.0 + 0.5) as i32;
+  ((cb + (2.0 * cs - 1.0) * (d - cb)) * 255.0 + 0.5) as i32
 }
 
 // `ColorDodge` and `ColorBurn` for the level `s` over the level `b`.
@@ -2152,14 +2152,14 @@ function dodged(b: i32, s: i32): i32 {
   if b == 0 {
     return 0;
   }
-  return if s == 255 { 255 } else { (b * 255 / (255 - s)).min(255) };
+  if s == 255 { 255 } else { (b * 255 / (255 - s)).min(255) }
 }
 
 function burned(b: i32, s: i32): i32 {
   if b == 255 {
     return 255;
   }
-  return if s == 0 { 0 } else { 255 - ((255 - b) * 255 / s).min(255) };
+  if s == 0 { 0 } else { 255 - ((255 - b) * 255 / s).min(255) }
 }
 
 // The level `s` over the level `b` with the blend mode `mode`, for the
@@ -2175,7 +2175,7 @@ function contrasted(mode: i32, b: i32, s: i32): i32 {
   if mode == 7 {
     return burned(b, s);
   }
-  return if mode == 8 { hard(b, s) } else { soft(b, s) };
+  if mode == 8 { hard(b, s) } else { soft(b, s) }
 }
 
 // The level `s` over the level `b` with the blend mode `mode`, which
@@ -2196,16 +2196,16 @@ function blend_level(mode: i32, b: i32, s: i32): i32 {
   if mode == 11 {
     return b + s - (2 * b * s + 127) / 255;
   }
-  return contrasted(mode, b, s);
+  contrasted(mode, b, s)
 }
 
 // The lightness of a colour, and the range of its levels.
 function lightness(r: f64, g: f64, b: f64): f64 {
-  return 0.3 * r + 0.59 * g + 0.11 * b;
+  0.3 * r + 0.59 * g + 0.11 * b
 }
 
 function range_of(c: raster.Color): f64 {
-  return (c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b)) as f64;
+  (c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b)) as f64
 }
 
 // The level `v` of a colour with the lightness `l`, moved to the range
@@ -2219,7 +2219,7 @@ function fitted_level(v: f64, l: f64, low: f64, high: f64): i32 {
   if high > 255.0 {
     out = l + (out - l) * (255.0 - l) / (high - l);
   }
-  return (out + 0.5).max(0.0).min(255.0) as i32;
+  (out + 0.5).max(0.0).min(255.0) as i32
 }
 
 // The colour (r, g, b) with the lightness `l`.
@@ -2227,7 +2227,7 @@ function lit(r: f64, g: f64, b: f64, l: f64): raster.Color {
   let d = l - lightness(r, g, b);
   let (x, y, z) = (r + d, g + d, b + d);
   let (low, high) = (x.min(y).min(z), x.max(y).max(z));
-  return raster.Color { r: fitted_level(x, l, low, high), g: fitted_level(y, l, low, high), b: fitted_level(z, l, low, high), none: false };
+  raster.Color { r: fitted_level(x, l, low, high), g: fitted_level(y, l, low, high), b: fitted_level(z, l, low, high), none: false }
 }
 
 // The colour `c` with the range `range` of its levels and the lightness
@@ -2239,7 +2239,7 @@ function ranged(c: raster.Color, range: f64, l: f64): raster.Color {
     return lit(0.0, 0.0, 0.0, l);
   }
   let k = range / wide;
-  return lit((c.r as f64 - low) * k, (c.g as f64 - low) * k, (c.b as f64 - low) * k, l);
+  lit((c.r as f64 - low) * k, (c.g as f64 - low) * k, (c.b as f64 - low) * k, l)
 }
 
 // The colour `s` over the colour `b` with the blend mode `mode`, which
@@ -2255,7 +2255,7 @@ function toned(mode: i32, b: raster.Color, s: raster.Color): raster.Color {
   if mode == 14 {
     return lit(s.r as f64, s.g as f64, s.b as f64, below);
   }
-  return lit(b.r as f64, b.g as f64, b.b as f64, lightness(s.r as f64, s.g as f64, s.b as f64));
+  lit(b.r as f64, b.g as f64, b.b as f64, lightness(s.r as f64, s.g as f64, s.b as f64))
 }
 
 // The colour `s` over the colour `b` with the blend mode `mode`.
@@ -2263,7 +2263,7 @@ function blend_of(mode: i32, b: raster.Color, s: raster.Color): raster.Color {
   if mode >= 12 {
     return toned(mode, b, s);
   }
-  return raster.Color { r: blend_level(mode, b.r, s.r), g: blend_level(mode, b.g, s.g), b: blend_level(mode, b.b, s.b), none: false };
+  raster.Color { r: blend_level(mode, b.r, s.r), g: blend_level(mode, b.g, s.g), b: blend_level(mode, b.b, s.b), none: false }
 }
 
 // The colour of the paint of the pixel at `i` of `pixels`. The part `a`
@@ -2277,7 +2277,7 @@ function paint_at(pixels: [u8], i: i32, a: i32, paper: bool): raster.Color {
   if paper {
     return raster.Color { r: unpapered(pixels[i], a), g: unpapered(pixels[i + 1], a), b: unpapered(pixels[i + 2], a), none: false };
   }
-  return raster.Color { r: bare(pixels[i], a), g: bare(pixels[i + 1], a), b: bare(pixels[i + 2], a), none: false };
+  raster.Color { r: bare(pixels[i], a), g: bare(pixels[i + 1], a), b: bare(pixels[i + 2], a), none: false }
 }
 
 // `page` with the colour `s` over its pixel at `i`, with the alpha `a`
@@ -2290,7 +2290,7 @@ function blended_color(own page: u8[], i: i32, s: raster.Color, a: i32, mode: i3
   let c = blend_of(mode, paint_at(page, i, below, paper), s);
   let none = 255 - below;
   let both = raster.Color { r: (none * s.r + below * c.r + 127) / 255, g: (none * s.g + below * c.g + 127) / 255, b: (none * s.b + below * c.b + 127) / 255, none: false };
-  return raster.over(page, i, both, a);
+  raster.over(page, i, both, a)
 }
 
 // `page` with the pixels of the layer `layer` over it, in the rectangle
@@ -2309,7 +2309,7 @@ function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode:
       }
     }
   }
-  return page;
+  page
 }
 
 // The pixels of the rectangle `box` of `pixels`, which has `w` pixels in
@@ -2323,7 +2323,7 @@ function pixels_in(pixels: [u8], w: i32, box: vector.Region): u8[] {
       out = out.with(to + k, pixels[from + k]);
     }
   }
-  return out;
+  out
 }
 
 // `pixels` with the pixels `kept` of `pixels_in` in the rectangle `box`
@@ -2336,7 +2336,7 @@ function put_back(own pixels: u8[], w: i32, box: vector.Region, kept: [u8]): u8[
       pixels = pixels.with(to + k, kept[from + k]);
     }
   }
-  return pixels;
+  pixels
 }
 
 // The part of the rectangle `a` that is in the rectangle `b`.
@@ -2346,7 +2346,7 @@ function overlap(a: vector.Region, b: vector.Region): vector.Region {
   if right <= left || bottom <= top {
     return vector.Region { left: 0, top: 0, width: 0, height: 0 };
   }
-  return vector.Region { left: left, top: top, width: right - left, height: bottom - top };
+  vector.Region { left: left, top: top, width: right - left, height: bottom - top }
 }
 
 // The level `full` of the paint of a group over a backdrop, without the
@@ -2354,7 +2354,7 @@ function overlap(a: vector.Region, b: vector.Region): vector.Region {
 // before the group, and the group has the alpha `cover`.
 @inline
 function without(full: i32, below: i32, a: i32, cover: i32): i32 {
-  return (full + (full - below) * a * (255 - cover) / (255 * cover)).clamp(0, 255);
+  (full + (full - below) * a * (255 - cover) / (255 * cover)).clamp(0, 255)
 }
 
 // `page` with the paint of a group that is not isolated over it, in the
@@ -2383,7 +2383,7 @@ function backed(own page: u8[], layer: [u8], full: [u8], w: i32, kept: vector.Re
       }
     }
   }
-  return page;
+  page
 }
 
 // How a soft mask gets its values from the layer of its group. `back` is
@@ -2402,7 +2402,7 @@ function (s: Soft) at(layer: [u8], i: i32): u8 {
   let r = layer[i] as i32 + (none * s.back.r + 127) / 255;
   let g = layer[i + 1] as i32 + (none * s.back.g + 127) / 255;
   let b = layer[i + 2] as i32 + (none * s.back.b + 127) / 255;
-  return s.table[((30 * r + 59 * g + 11 * b) / 100).min(255)];
+  s.table[((30 * r + 59 * g + 11 * b) / 100).min(255)]
 }
 
 // The values of `s` for the pixels of the rectangle `box` of the layer
@@ -2415,7 +2415,7 @@ function (s: Soft) values(layer: [u8], w: i32, box: vector.Region): raster.Clip 
       coverage = coverage.with(y * box.width + x, s.at(layer, row + 4 * x));
     }
   }
-  return raster.Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
+  raster.Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } }
 }
 
 // `layer` with no paint in the rectangle `box`.
@@ -2425,7 +2425,7 @@ function cleared(own layer: u8[], w: i32, box: vector.Region): u8[] {
       layer = layer.with(i, 0u8);
     }
   }
-  return layer;
+  layer
 }
 
 // The pixels below a new layer and the rectangle of their paint, and `r`
@@ -2438,7 +2438,7 @@ function (own r: Run) lifted(): (u8[], Under, Run) {
   let top = if made { __alloc_u8(4 * w * h) } else { spare };
   let cost = if made { (w * h / 16 + 1) as i64 } else { 0i64 };
   let plain = Graphics { ...g, blend: 0 };
-  return (out, Under { mark: mark, paper: paper, blends: blends, knock: knock }, Run { out: top, w: w, h: h, g: plain, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: no_layer() });
+  (out, Under { mark: mark, paper: paper, blends: blends, knock: knock }, Run { out: top, w: w, h: h, g: plain, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: no_layer() })
 }
 
 // `r` with its layer over the pixels `page`, which become its pixels
@@ -2455,7 +2455,7 @@ function (own r: Run) settled(own page: u8[], own under: Under, mode: i32, alpha
   let after = Graphics { ...g, blend: mode };
   let blends = had || mode != 0;
   let both = Layer { spare: spare, mark: before.with(box.left, box.top, box.width, box.height), paper: paper, blends: blends, knock: knock };
-  return Run { out: next, w: w, h: h, g: after, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: both };
+  Run { out: next, w: w, h: h, g: after, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: both }
 }
 
 // The values of the soft mask `soft` in the rectangle `box`, from the
@@ -2467,7 +2467,7 @@ function (own r: Run) lowered(own page: u8[], own under: Under, soft: Soft, box:
   let values = soft.values(out, w, box);
   let spare = cleared(out, w, layer.mark.region(w, h));
   let cost = box.width as i64 * (box.height as i64);
-  return (values, Run { out: page, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: Layer { spare: spare, mark: mark, paper: paper, blends: blends, knock: knock } });
+  (values, Run { out: page, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: Layer { spare: spare, mark: mark, paper: paper, blends: blends, knock: knock } })
 }
 ```
 
@@ -2484,7 +2484,7 @@ function number_of(o: pdf.Object): i32 {
   if let pdf.Ref(number) = o {
     return number;
   }
-  return -1;
+  -1
 }
 
 // `r` with the font `name` of its resources in its fonts, and the index
@@ -2506,19 +2506,19 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
   };
   let (face, left) = face_of(d, dict, r.known.substitutes, r.budget - search - cost);
   let slot = r.known.faces.len();
-  return (Run { ...r, known: Known { ...r.known, numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
+  (Run { ...r, known: Known { ...r.known, numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot)
 }
 
 // `r` with the text state `style`.
 function (own r: Run) with_style(style: Style): Run {
-  return Run { ...r, g: Graphics { ...r.g, style: style } };
+  Run { ...r, g: Graphics { ...r.g, style: style } }
 }
 
 // `r` after `Tf` sets the font `name` and the size `size`.
 function (own r: Run) with_face(d: read.Document, name: string, size: f64): Run {
   let (next, slot) = r.loaded(d, name);
   let style = Style { ...next.g.style, face: slot, size: size };
-  return next.with_style(style);
+  next.with_style(style)
 }
 
 // The text state `s` after the operator `name` sets one of its numbers
@@ -2539,14 +2539,14 @@ function (s: Style) with_number(name: string, n: f64): Style {
   if name == "Ts" {
     return Style { ...s, rise: n };
   }
-  return Style { ...s, mode: if n >= 0.0 && n < 8.0 { n as i32 } else { 0 } };
+  Style { ...s, mode: if n >= 0.0 && n < 8.0 { n as i32 } else { 0 } }
 }
 
 // `r` with the start of a new line at (x, y) from the start of the line
 // before.
 function (own r: Run) lined(x: f64, y: f64): Run {
   let m = vector.translation(x, y).then(r.line);
-  return Run { ...r, text: m, line: m };
+  Run { ...r, text: m, line: m }
 }
 
 // `r` after an operator that moves the text.
@@ -2564,7 +2564,7 @@ function (own r: Run) placed(op: read.Operation): Run {
     return Run { ...r, text: m, line: m };
   }
   let leading = r.g.style.leading;
-  return r.lined(0.0, -leading);
+  r.lined(0.0, -leading)
 }
 
 // What stays the same while one operator shows its strings. `stamps` is
@@ -2588,7 +2588,7 @@ const FLAT: font.Vertical = font.Vertical { fall: 0.0, x: 0.0, y: 0.0 };
 // glyph with the metrics `v`.
 function shape_of(t: Style, upem: i32, v: font.Vertical): vector.Matrix {
   let unit = 1.0 / (upem as f64);
-  return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: -v.x * t.size * t.scale, f: t.rise - v.y * t.size };
+  vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: -v.x * t.size * t.scale, f: t.rise - v.y * t.size }
 }
 
 // The move of the text after a glyph with the width `w` and the metrics
@@ -2597,7 +2597,7 @@ function advance_of(c: Face, t: Style, w: f64, v: font.Vertical, word: f64): vec
   if c.font.vertical {
     return vector.translation(0.0, v.fall * t.size + t.spacing + word);
   }
-  return vector.translation((w * t.size + t.spacing + word) * t.scale, 0.0);
+  vector.translation((w * t.size + t.spacing + word) * t.scale, 0.0)
 }
 
 // `s` with the outline of the glyph `g` of `p` in its path. `m` takes the
@@ -2605,7 +2605,7 @@ function advance_of(c: Face, t: Style, w: f64, v: font.Vertical, word: f64): vec
 function (own s: Shown) with_outline(p: Program, g: i32, m: vector.Matrix): Shown {
   let Shown { path, text, cost, out, strike, mark } = s;
   let outline = p.path(g);
-  return Shown { path: path.with_path(outline, m), text: text, cost: cost + outline.verbs.len() as i64 * EDGE, out: out, strike: strike, mark: mark };
+  Shown { path: path.with_path(outline, m), text: text, cost: cost + outline.verbs.len() as i64 * EDGE, out: out, strike: strike, mark: mark }
 }
 
 // The most pixels from the picture to the origin of a glyph that the
@@ -2647,7 +2647,7 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
     out = stamped(out, ink.w, mask, x, y, ink.within, ink.clip, ink.color);
     mark = mark.with(mask.left + x, mask.top + y, mask.width, mask.height);
   }
-  return Shown { path: path, text: text, cost: cost, out: out, strike: strike, mark: mark };
+  Shown { path: path, text: text, cost: cost, out: out, strike: strike, mark: mark }
 }
 
 // `s` after the code `code` of `n` bytes in the font `c`. Each glyph
@@ -2665,7 +2665,7 @@ function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64
   }
   let word = if n == 1 && code == 32i64 { t.word } else { 0.0 };
   let Shown { path, text, cost, out, strike, mark } = s;
-  return Shown { path: path, text: advance_of(c, t, w, v, word).then(text), cost: cost + 1i64, out: out, strike: strike, mark: mark };
+  Shown { path: path, text: advance_of(c, t, w, v, word).then(text), cost: cost + 1i64, out: out, strike: strike, mark: mark }
 }
 
 // `s` after the string `b` in the font `c`. The string stops when its
@@ -2677,7 +2677,7 @@ function (own s: Shown) with_string(c: Face, t: Style, ink: Ink, b: [u8], most: 
     s = s.with_code(c, t, ink, n, font.code_of(b[at:at + n]), most);
     at += n;
   }
-  return s;
+  s
 }
 
 // `r` after a paint of the glyphs `path` in the text render mode `mode`.
@@ -2698,7 +2698,7 @@ function (own r: Run) inked(path: vector.Path, mode: i32): Run {
     r = Run { ...r, letters: vector.path() };
     r = Run { ...r, letters: before.with_path(path, m) };
   }
-  return r;
+  r
 }
 
 // The pixels of `r` and the strike for the text state of `r`, with `r`
@@ -2707,7 +2707,7 @@ function (own r: Run) inked(path: vector.Path, mode: i32): Run {
 function (own r: Run) lent(k: i32, fresh: Strike): (u8[], Strike, Run, i32) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let (strike, rest, at) = lent_strike(known, k, fresh);
-  return (out, strike, Run { out: [], w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer }, at);
+  (out, strike, Run { out: [], w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer }, at)
 }
 
 // `r` with the pixels `out`, and with the strike `s` at the index `k` of
@@ -2716,7 +2716,7 @@ function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32, mark: Mark):
   let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let Known { numbers, faces, strikes, turn, substitutes, images } = known;
   let rest = Known { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn, substitutes: substitutes, images: images };
-  return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer.with_mark(mark) };
+  Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer.with_mark(mark) }
 }
 
 // How `r` paints text of the font `c` in the text state `t`. The module
@@ -2736,7 +2736,7 @@ function (r: Run) ink_of(c: Face, t: Style): (Ink, Strike, i32) {
   if m.b == 0.0 && m.c == 0.0 && m.a.abs() * em <= LARGEST && m.d.abs() * em <= LARGEST {
     return (Ink { ...ink, stamps: true }, strike(t.face, m.a, m.d), strike_at(r.known.strikes, t.face, m.a, m.d));
   }
-  return (ink, none, -1);
+  (ink, none, -1)
 }
 
 // `r` after it shows `items`: each string, and each number that moves
@@ -2746,7 +2746,7 @@ function (own r: Run) lettered(d: read.Document, items: [pdf.Object]): Run {
   if let Drawn(_) = r.known.faces[t.face].program {
     return r.drawn_text(d, items);
   }
-  return r.styled(items, t);
+  r.styled(items, t)
 }
 
 // `r` after it shows `items` with the text state `t`.
@@ -2778,7 +2778,7 @@ function (own r: Run) styled(items: [pdf.Object], t: Style): Run {
   if ink.stamps {
     return r.with_stamps(out, after, index, mark);
   }
-  return r.inked(path, t.mode);
+  r.inked(path, t.mode)
 }
 
 // `r` after an operator that shows text.
@@ -2796,7 +2796,7 @@ function (own r: Run) written(d: read.Document, op: read.Operation): Run {
   if let pdf.List(items) = last {
     return r.lettered(d, items);
   }
-  return r.lettered(d, [last]);
+  r.lettered(d, [last])
 }
 
 // `r` at the end of a text object. The glyphs of the clip modes go into
@@ -2807,7 +2807,7 @@ function (own r: Run) ended(): Run {
     return r;
   }
   let rest = Run { ...r, letters: vector.path() };
-  return rest.clipped(letters, vector.NonZero);
+  rest.clipped(letters, vector.NonZero)
 }
 
 const SHOWS: string[] = ["Tj", "TJ", "'", "\""];
@@ -2818,7 +2818,7 @@ const STYLES: string[] = ["Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
 
 // Whether `name` is an operator of text.
 function is_text(name: string): bool {
-  return SHOWS.contains(name) || MOVES.contains(name) || STYLES.contains(name) || name == "BT" || name == "ET" || name == "Tf";
+  SHOWS.contains(name) || MOVES.contains(name) || STYLES.contains(name) || name == "BT" || name == "ET" || name == "Tf"
 }
 
 // `r` after the operator of text `op`.
@@ -2840,7 +2840,7 @@ function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
   if name == "BT" {
     return Run { ...r, text: vector.identity(), line: vector.identity(), letters: vector.path() };
   }
-  return r.ended();
+  r.ended()
 }
 ```
 
@@ -2875,14 +2875,14 @@ function parts_of(s: Space): i32 {
   if s.kind == PROFILE {
     return s.profile[0].channels;
   }
-  return if is_device(s.kind) { s.kind } else { 0 };
+  if is_device(s.kind) { s.kind } else { 0 }
 }
 
 function is_true(o: pdf.Object): bool {
   if let pdf.Bool(b) = o {
     return b;
   }
-  return false;
+  false
 }
 
 // The colour space `o` of an image, and the cost of the read. A name
@@ -2891,7 +2891,7 @@ function image_space(d: read.Document, o: pdf.Object, spaces: pdf.Object): (Spac
   if let pdf.Name(name) = o {
     return space_named(d, spaces, name);
   }
-  return space_in(d, o, 0);
+  space_in(d, o, 0)
 }
 
 // The header of the image dictionary `dict`, and the cost of the read.
@@ -2920,13 +2920,13 @@ function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Hea
     jpx: codec == "JPXDecode",
     soft: read.int_of(read.get(dict, "SMaskInData"), 0),
   };
-  return (h, first + second + third + fourth + fifth + sixth + seventh + eighth + ninth);
+  (h, first + second + third + fourth + fifth + sixth + seventh + eighth + ninth)
 }
 
 // The count of the bytes of a row of the image `h`.
 @inline
 function (h: Header) stride(): i64 {
-  return (h.width as i64 * (h.parts as i64) * (h.bits as i64) + 7i64) / 8i64;
+  (h.width as i64 * (h.parts as i64) * (h.bits as i64) + 7i64) / 8i64
 }
 
 // The part of the budget that the samples of the image `h` use: 1 for
@@ -2937,12 +2937,12 @@ function (h: Header) work(): i64 {
   if h.space.kind != TINT {
     return count;
   }
-  return count + h.space.tint[0].steps() * (if h.parts == 1 { 256i64 } else { count });
+  count + h.space.tint[0].steps() * (if h.parts == 1 { 256i64 } else { count })
 }
 
 // Whether the image `h` has a size that the module reads.
 function (h: Header) is_sized(): bool {
-  return h.width >= 1 && h.height >= 1 && h.width as i64 * (h.height as i64) <= SAMPLES;
+  h.width >= 1 && h.height >= 1 && h.width as i64 * (h.height as i64) <= SAMPLES
 }
 
 // Whether the module reads the samples of an image with the header `h`.
@@ -2956,7 +2956,7 @@ function (h: Header) is_read(): bool {
   if bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16 {
     return false;
   }
-  return h.parts >= 1 && h.is_sized() && h.stride() * (h.height as i64) <= read.LIMIT as i64;
+  h.parts >= 1 && h.is_sized() && h.stride() * (h.height as i64) <= read.LIMIT as i64
 }
 
 // The value of the part `i` of the row of samples that starts at the byte
@@ -2971,13 +2971,13 @@ function part_at(b: [u8], row: i32, i: i32, bits: i32): i32 {
     return b[row + 2 * i] as i32;
   }
   let bit = i * bits;
-  return b[row + (bit >> 3)] as i32 >> 8 - bits - (bit & 7) & (1 << bits) - 1;
+  b[row + (bit >> 3)] as i32 >> 8 - bits - (bit & 7) & (1 << bits) - 1
 }
 
 // The count of the values of a part of `bits` bits.
 @inline
 function span(bits: i32): i32 {
-  return if bits >= 8 { 256 } else { 1 << bits };
+  if bits >= 8 { 256 } else { 1 << bits }
 }
 
 // The number of each value of the part `k` of a sample of `h`. The
@@ -2990,12 +2990,12 @@ function numbers_from(h: Header, k: i32, least: f64, most: f64): f64[] {
   for v in 0..n {
     out = out.append(lo + (hi - lo) * (v as f64) / ((n - 1) as f64));
   }
-  return out;
+  out
 }
 
 @inline
 function numbers_in(h: Header, k: i32, most: f64): f64[] {
-  return numbers_from(h, k, 0.0, most);
+  numbers_from(h, k, 0.0, most)
 }
 
 // The level of each value of the part `k` of a sample of `h`.
@@ -3004,7 +3004,7 @@ function levels_in(h: Header, k: i32): u8[] {
   for x in numbers_in(h, k, 1.0) {
     out = out.append(level(x) as u8);
   }
-  return out;
+  out
 }
 
 // One byte for each sample of the gray image `h` with the bytes `b`.
@@ -3020,7 +3020,7 @@ function gray_levels(h: Header, b: u8[]): u8[] {
       out = out.with(y * h.width + x, levels[part_at(b, y * stride, x, h.bits)]);
     }
   }
-  return out;
+  out
 }
 
 // The colours of the RGB image `h` with the bytes `b`.
@@ -3039,7 +3039,7 @@ function rgb_samples(h: Header, b: u8[]): u8[] {
       out = out.with(at, red[part_at(b, row, 3 * x, h.bits)]).with(at + 1, green[part_at(b, row, 3 * x + 1, h.bits)]).with(at + 2, blue[part_at(b, row, 3 * x + 2, h.bits)]);
     }
   }
-  return out;
+  out
 }
 
 // The colours of the CMYK image `h` with the bytes `b`.
@@ -3056,7 +3056,7 @@ function cmyk_samples(h: Header, b: [u8]): u8[] {
       out = out.with(at, r as u8).with(at + 1, g as u8).with(at + 2, bl as u8);
     }
   }
-  return out;
+  out
 }
 
 // The colours of the image `h` with one part in each sample and the
@@ -3072,7 +3072,7 @@ function looked_up(h: Header, b: [u8], table: [u8]): u8[] {
       out = out.with(at, table[v]).with(at + 1, table[v + 1]).with(at + 2, table[v + 2]);
     }
   }
-  return out;
+  out
 }
 
 // The colours of the image `h` with an `Indexed` space and the bytes `b`.
@@ -3082,7 +3082,7 @@ function indexed_samples(h: Header, b: [u8]): u8[] {
     let c = indexed(h.space, if x >= 0.0 && x < 256.0 { x as i32 } else { 0 });
     table = table.append(c.r as u8).append(c.g as u8).append(c.b as u8);
   }
-  return looked_up(h, b, table);
+  looked_up(h, b, table)
 }
 
 // The three levels of the colour of each of the numbers `numbers` of the
@@ -3093,7 +3093,7 @@ function ink_colors(s: Space, numbers: [f64]): u8[] {
     let c = color_in(s, [x]);
     table = table.append(c.r as u8).append(c.g as u8).append(c.b as u8);
   }
-  return table;
+  table
 }
 
 // The colours of the image `h` with a space of inks and the bytes `b`. A
@@ -3128,7 +3128,7 @@ function inked_samples(h: Header, b: [u8]): u8[] {
       out = out.with(at, c.r as u8).with(at + 1, c.g as u8).with(at + 2, c.b as u8);
     }
   }
-  return out;
+  out
 }
 
 // The count of the steps of the table of `curve_of`.
@@ -3140,7 +3140,7 @@ function curve_of(): u8[] {
   for i in 0..CURVE + 1 {
     out = out.with(i, icc.encoded(i as f64 / (CURVE as f64)) as u8);
   }
-  return out;
+  out
 }
 
 // The level that `icc.encoded` gives for the linear light `x`, with the
@@ -3155,7 +3155,7 @@ function quick(curve: [u8], x: f64): u8 {
     return 255u8;
   }
   let i = (x * (CURVE as f64)) as i32;
-  return if curve[i] == curve[i + 1] { curve[i] } else { icc.encoded(x) as u8 };
+  if curve[i] == curve[i + 1] { curve[i] } else { icc.encoded(x) as u8 }
 }
 
 // What each value of a sample of an image in a `Lab` space gives. `m`
@@ -3177,7 +3177,7 @@ function axes_of(h: Header): Axes {
   for v in numbers_from(h, 2, range[2], range[3]) {
     out = Axes { ...out, b: out.b.append(held(v, range[2], range[3]) / 200.0) };
   }
-  return out;
+  out
 }
 
 // The colours of the image `h` with a `Lab` space and the bytes `b`.
@@ -3199,7 +3199,7 @@ function lab_samples(h: Header, b: [u8]): u8[] {
       out = out.with(at, quick(curve, light_at(t, 0, x, y, z))).with(at + 1, quick(curve, light_at(t, 3, x, y, z))).with(at + 2, quick(curve, light_at(t, 6, x, y, z)));
     }
   }
-  return out;
+  out
 }
 
 // The sRGB level of each sample of the image `h` with the bytes `b`. The
@@ -3210,7 +3210,7 @@ function profile_grays(h: Header, b: u8[]): u8[] {
   for i in 0..out.len() {
     out = out.with(i, levels[out[i]]);
   }
-  return out;
+  out
 }
 
 // The colours of the image `h` with the bytes `b`: three bytes for each
@@ -3228,7 +3228,7 @@ function colors_of(h: Header, b: u8[]): u8[] {
   if h.space.kind == PROFILE {
     return h.space.profile[0].table().rgb(rgb_samples(h, b), h.width * h.height);
   }
-  return if h.space.kind == CMYK { cmyk_samples(h, b) } else { indexed_samples(h, b) };
+  if h.space.kind == CMYK { cmyk_samples(h, b) } else { indexed_samples(h, b) }
 }
 
 // The alpha of each sample of the stencil `h` with the bytes `b`. A
@@ -3244,7 +3244,7 @@ function stencil_alpha(h: Header, b: [u8]): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Whether each part of the sample `x` of the row at `row` is in its range
@@ -3257,7 +3257,7 @@ function is_keyed(h: Header, b: [u8], row: i32, x: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The alpha of each sample of the image `h` with a colour key mask. A
@@ -3276,7 +3276,7 @@ function key_alpha(h: Header, b: [u8]): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The levels of `count` samples with `parts` levels each, from the bytes
@@ -3302,7 +3302,7 @@ function refitted(bytes: u8[], channels: i32, parts: i32, count: i32): u8[] {
   for i in 0..count {
     grays = grays.with(3 * i, bytes[i]).with(3 * i + 1, bytes[i]).with(3 * i + 2, bytes[i]);
   }
-  return grays;
+  grays
 }
 
 // The header of the image `h` with the data `data`. A JPEG file gives
@@ -3318,7 +3318,7 @@ function framed(h: Header, data: read.Data): Header {
     return h;
   }
   let (width, height) = jpeg.size_of(data.bytes).unwrap_or((0, 0));
-  return Header { ...h, width: width, height: height, bits: 8 };
+  Header { ...h, width: width, height: height, bits: 8 }
 }
 
 // The samples of the JPEG file `b` of an image with the header `h`, which
@@ -3332,7 +3332,7 @@ function jpeg_of(h: Header, b: [u8]): raster.Samples {
   if width != h.width || height != h.height || levels.len() == 0 {
     return raster.no_samples();
   }
-  return coloured(h, levels);
+  coloured(h, levels)
 }
 
 // The samples of the image `h` from the bytes `b` of its rows.
@@ -3344,7 +3344,7 @@ function coloured(h: Header, b: u8[]): raster.Samples {
   if h.space.kind == PROFILE && h.parts == 1 {
     return raster.Samples { width: h.width, height: h.height, parts: 1, data: profile_grays(h, b), alpha: alpha, smooth: h.smooth };
   }
-  return raster.Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha, smooth: h.smooth };
+  raster.Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha, smooth: h.smooth }
 }
 
 // The entries of an `Indexed` space from the first plane of `image`: one
@@ -3358,7 +3358,7 @@ function entries_of(image: jpeg2000.Image): u8[] {
   for i in 0..out.len() {
     out = out.with(i, image.samples[p.base + i].clamp(0, 255) as u8);
   }
-  return out;
+  out
 }
 
 // The levels `data` of samples with `parts` levels each, without the
@@ -3372,7 +3372,7 @@ function unfactored(own data: u8[], alpha: [u8], parts: i32): u8[] {
       }
     }
   }
-  return data;
+  data
 }
 
 // The samples `s` of a JPEG 2000 image with the opacity `alpha` of its
@@ -3384,7 +3384,7 @@ function with_opacity(own s: raster.Samples, alpha: u8[], soft: i32): raster.Sam
   }
   let raster.Samples { width, height, parts, data, alpha: _, smooth } = s;
   let levels = if soft == 2 { unfactored(data, alpha, parts) } else { data };
-  return raster.Samples { width: width, height: height, parts: parts, data: levels, alpha: alpha, smooth: smooth };
+  raster.Samples { width: width, height: height, parts: parts, data: levels, alpha: alpha, smooth: smooth }
 }
 
 // The samples of the JPEG 2000 image `b` of an image with the header
@@ -3399,7 +3399,7 @@ function jpx_samples(h: Header, image: jpeg2000.Image): raster.Samples {
   if width != h.width || height != h.height || levels.len() != real.parts * count {
     return raster.no_samples();
   }
-  return with_opacity(coloured(real, levels), alpha, h.soft);
+  with_opacity(coloured(real, levels), alpha, h.soft)
 }
 
 // The samples of the JPEG 2000 image `b` as `jpx_samples` gives them,
@@ -3410,7 +3410,7 @@ function jpx_of(h: Header, b: [u8], left: i64): (raster.Samples, i64) {
   let Ok(image) = decoded else {
     return (raster.no_samples(), if work >= left { left + 1i64 } else { work });
   };
-  return (jpx_samples(h, image), work);
+  (jpx_samples(h, image), work)
 }
 
 // The samples of the data `data` of an image with the header `h`. Data
@@ -3427,7 +3427,7 @@ function samples_of(h: Header, data: read.Data): raster.Samples {
   if h.stencil {
     return raster.Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b), smooth: h.smooth };
   }
-  return coloured(h, b);
+  coloured(h, b)
 }
 
 // The samples of the data `data` of an image with the header `h`, and
@@ -3447,7 +3447,7 @@ function read_samples(h: Header, data: read.Data, left: i64): (raster.Samples, i
     let (samples, more) = jpx_of(real, data.bytes, left - work);
     return (samples, work + more);
   }
-  return (samples_of(real, data), work);
+  (samples_of(real, data), work)
 }
 
 // The samples of the image stream `number` with the dictionary `dict`,
@@ -3467,7 +3467,7 @@ function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64):
     return (raster.no_samples(), first + second);
   };
   let (samples, used) = read_samples(h, data, budget - first - second);
-  return (samples, first + second + used);
+  (samples, first + second + used)
 }
 
 // The samples of the inline image with the keys `keys` and the bytes
@@ -3489,7 +3489,7 @@ function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.
     return (raster.no_samples(), first + second);
   };
   let (samples, used) = read_samples(h, data, budget - first - second);
-  return (samples, first + second + used);
+  (samples, first + second + used)
 }
 
 // The plane `plane` of `w` by `h` samples of `n` bytes, as a plane of
@@ -3508,7 +3508,7 @@ function resized(plane: u8[], n: i32, w: i32, h: i32, width: i32, height: i32): 
       }
     }
   }
-  return out;
+  out
 }
 
 // One byte for each sample of the mask `m`: the alpha of a stencil, or
@@ -3521,21 +3521,21 @@ function alpha_of(m: raster.Samples): u8[] {
   for i in 0..out.len() {
     out = out.with(i, m.data[3 * i]);
   }
-  return out;
+  out
 }
 
 // The image `s` with the alpha of the mask `m`. The result has the
 // larger count of columns and the larger count of rows of the two.
 function (s: raster.Samples) with_mask(m: raster.Samples): raster.Samples {
   let (width, height) = (s.width.max(m.width), s.height.max(m.height));
-  return raster.Samples {
+  raster.Samples {
     width: width,
     height: height,
     parts: s.parts,
     data: resized(s.data, s.parts, s.width, s.height, width, height),
     alpha: resized(alpha_of(m), 1, m.width, m.height, width, height),
     smooth: s.smooth,
-  };
+  }
 }
 
 // The object number of the mask of the image dictionary `dict`, or -1:
@@ -3547,7 +3547,7 @@ function mask_number(dict: pdf.Object): i32 {
   if let pdf.Ref(stencil) = read.get(dict, "Mask") {
     return stencil;
   }
-  return -1;
+  -1
 }
 
 // The image `s` with the alpha of the mask `m`, and the cost of the
@@ -3561,7 +3561,7 @@ function joined(own s: raster.Samples, m: raster.Samples, budget: i64): (raster.
   if work > SAMPLES || work > budget {
     return (raster.no_samples(), budget + 1i64);
   }
-  return (s.with_mask(m), work);
+  (s.with_mask(m), work)
 }
 
 // The samples of the image stream `number` with its mask, and the cost
@@ -3576,7 +3576,7 @@ function masked_image(d: read.Document, number: i32, dict: pdf.Object, budget: i
   let (m, third) = image_of(d, mask, below, budget - cost - second);
   let spent = cost + second + third;
   let (both, fourth) = joined(s, m, budget - spent);
-  return (both, spent + fourth);
+  (both, spent + fourth)
 }
 
 // The most bytes of the samples of the images that the module keeps,
@@ -3596,7 +3596,7 @@ struct Images { seen: Seen[], most: i64 }
 
 // The count of the bytes of `s`.
 function (s: raster.Samples) bytes(): i64 {
-  return s.data.len() as i64 + s.alpha.len() as i64;
+  s.data.len() as i64 + s.alpha.len() as i64
 }
 
 // The count of the bytes of the samples of `all`.
@@ -3605,7 +3605,7 @@ function (all: Images) bytes(): i64 {
   for image in all.seen {
     n += image.samples.bytes();
   }
-  return n;
+  n
 }
 
 // The index in `all` of the image stream `number`, or -1.
@@ -3615,7 +3615,7 @@ function (all: Images) find(number: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // `all` with `IMAGES` images and the bytes of its limit at most. The
@@ -3634,7 +3634,7 @@ function (all: Images) trimmed(): Images {
   for k in first..all.seen.len() {
     seen = seen.append(all.seen[k]);
   }
-  return Images { seen: seen, most: all.most };
+  Images { seen: seen, most: all.most }
 }
 
 // `all` with the samples `s` of the image stream `number`, whose read
@@ -3644,19 +3644,19 @@ function (all: Images) with_image(number: i32, s: raster.Samples, cost: i64): Im
   if s.bytes() > all.most {
     return all;
   }
-  return Images { seen: all.seen.append(Seen { number: number, samples: s, cost: cost }), most: all.most }.trimmed();
+  Images { seen: all.seen.append(Seen { number: number, samples: s, cost: cost }), most: all.most }.trimmed()
 }
 
 // The count of the bytes of the samples of the images that `k` keeps.
 pub function (k: Known) image_bytes(): i64 {
-  return k.images.bytes();
+  k.images.bytes()
 }
 
 // `k` with `most` bytes at most for the samples of the images that it
 // keeps. `k` then keeps no image for a `most` of 0.
 pub function (own k: Known) with_image_limit(most: i64): Known {
   let seen = k.images.seen;
-  return Known { ...k, images: Images { seen: seen, most: most.max(0i64) }.trimmed() };
+  Known { ...k, images: Images { seen: seen, most: most.max(0i64) }.trimmed() }
 }
 
 // The samples of the image stream `number` with its mask, and the cost
@@ -3673,7 +3673,7 @@ function seen_image(all: Images, d: read.Document, number: i32, dict: pdf.Object
   if found.cost > budget {
     return (raster.no_samples(), budget + 1i64, false);
   }
-  return (found.samples, found.cost, false);
+  (found.samples, found.cost, false)
 }
 
 // `r` after a paint of the image `s` in the unit square.
@@ -3684,7 +3684,7 @@ function (own r: Run) imaged(own s: raster.Samples): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let (next, m) = raster.image(out, w, h, g.clip, s, g.matrix, g.fill, g.fill_alpha);
   let cost = cost_of(m) * PICTURE;
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
+  Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) }
 }
 
 // `r` after a paint of the inline image of the operation `op`.
@@ -3697,7 +3697,7 @@ function (own r: Run) with_inline(d: read.Document, op: read.Operation): Run {
   if s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0 {
     return spent;
   }
-  return spent.imaged(s);
+  spent.imaged(s)
 }
 
 // `r` with the samples `s` of the image stream `number` in what it knows.
@@ -3706,7 +3706,7 @@ function (own r: Run) keeping(number: i32, s: raster.Samples, cost: i64): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let Known { numbers, faces, strikes, turn, substitutes, images } = known;
   let rest = Known { numbers: numbers, faces: faces, strikes: strikes, turn: turn, substitutes: substitutes, images: images.with_image(number, s, cost) };
-  return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer };
+  Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer }
 }
 
 // `r` after a paint of the image stream `number` with the dictionary
@@ -3722,7 +3722,7 @@ function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object
     return spent.imaged(shown);
   }
   let kept = spent.keeping(number, s, cost);
-  return kept.imaged(shown);
+  kept.imaged(shown)
 }
 
 // Whether the image of the dictionary `dict` has a soft mask. A mask of
@@ -3731,7 +3731,7 @@ function has_opacity(dict: pdf.Object): bool {
   if let pdf.Ref(_) = read.get(dict, "SMask") {
     return true;
   }
-  return read.int_of(read.get(dict, "SMaskInData"), 0) != 0;
+  read.int_of(read.get(dict, "SMaskInData"), 0) != 0
 }
 ```
 
@@ -3830,7 +3830,7 @@ function values_of(fs: [func.Function], x: [f64]): f64[] {
   for f in fs {
     out = out.append(f.eval(x)[0]);
   }
-  return out;
+  out
 }
 
 // The steps of one colour from the functions `fs`.
@@ -3839,7 +3839,7 @@ function steps_of(fs: [func.Function]): i64 {
   for f in fs {
     steps += f.steps();
   }
-  return steps;
+  steps
 }
 
 // The functions of the object `o`, which is one function or an array of
@@ -3871,7 +3871,7 @@ function functions_of(d: read.Document, o: pdf.Object, inputs: i32, outputs: i32
     count += if items.len() == 1 { f.outputs } else { 1 };
     out = out.append(f);
   }
-  return (if count >= outputs { out } else { none }, left);
+  (if count >= outputs { out } else { none }, left)
 }
 
 // The two flags of the `Extend` array `o`, and the cost of the read.
@@ -3887,7 +3887,7 @@ function flags_of(d: read.Document, o: pdf.Object): (bool, bool, i64) {
       }
     }
   }
-  return (flags[0], flags[1], cost);
+  (flags[0], flags[1], cost)
 }
 
 // The numbers of a shading of the type `kind` for the numbers `c` of its
@@ -3899,7 +3899,7 @@ function numbers_for(kind: i32, c: f64[]): f64[] {
   if kind == AXIAL {
     return if c.len() == 4 { c } else { [] };
   }
-  return if c.len() == 6 && c[2] >= 0.0 && c[5] >= 0.0 { c } else { [] };
+  if c.len() == 6 && c[2] >= 0.0 && c[5] >= 0.0 { c } else { [] }
 }
 
 // The colours of a shading: its space, its functions, its background and
@@ -3911,7 +3911,7 @@ function is_null(o: pdf.Object): bool {
   if let pdf.Null = o {
     return true;
   }
-  return false;
+  false
 }
 
 // The colours of a shading of the type `kind` from its dictionary `o`,
@@ -3934,7 +3934,7 @@ function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: bool, budge
   let (ends, third) = numbers_of(d, read.get(o, "Domain"));
   let ground = if pattern && back.len() >= need { color_in(s, back) } else { raster.Color { r: 0, g: 0, b: 0, none: true } };
   let (from, to) = if ends.len() == 2 { (ends[0], ends[1]) } else { (0.0, 1.0) };
-  return ([Dye { space: s, functions: fs, ground: ground, from: from, to: to }], budget - left + second + third);
+  ([Dye { space: s, functions: fs, ground: ground, from: from, to: to }], budget - left + second + third)
 }
 
 // The source of the shading of the dictionary `o`, and the cost of the
@@ -3981,7 +3981,7 @@ function source_in(d: read.Document, at: i32, o: pdf.Object, pattern: bool, oute
     to: to,
     work: steps_of(functions),
   };
-  return ([source], cost + sixth);
+  ([source], cost + sixth)
 }
 
 // The source of the pattern `name` of the patterns `patterns`, and the
@@ -3997,7 +3997,7 @@ function pattern_source(d: read.Document, patterns: pdf.Object, name: string, bu
   let (six, third) = numbers_of(d, read.get(dict, "Matrix"));
   let (shading, fourth) = d.get_with_cost(dict, "Shading");
   let (found, fifth) = source_in(d, number_of(read.get(dict, "Shading")), shading, true, matrix_of(six), budget - cost - third - fourth);
-  return (found, cost + third + fourth + fifth);
+  (found, cost + third + fourth + fifth)
 }
 
 // The count of the colours of the ramp of `s`, when `to` takes the space
@@ -4019,7 +4019,7 @@ function colours_for(s: Source, to: vector.Matrix): i32 {
   if !(length + 2.0 < RAMP as f64) {
     return RAMP;
   }
-  return length as i32 + 2;
+  length as i32 + 2
 }
 
 // The ramp of `n` colours of the source `s`. The ramp has its last colour
@@ -4031,7 +4031,7 @@ function ramp_of(s: Source, n: i32): u8[] {
     let c = color_in(s.space, values_of(s.functions, [s.from + (s.to - s.from) * (i.min(n - 1) as f64) / last]));
     out = out.with(3 * i, c.r as u8).with(3 * i + 1, c.g as u8).with(3 * i + 2, c.b as u8);
   }
-  return out;
+  out
 }
 
 // The numbers of a line for the coordinates `c` of its two points, when
@@ -4044,7 +4044,7 @@ function line_of(c: f64[], back: vector.Matrix): f64[] {
     return [];
   }
   let at = ((back.e - c[0]) * dx + (back.f - c[1]) * dy) / length;
-  return [at, (back.a * dx + back.b * dy) / length, (back.c * dx + back.d * dy) / length];
+  [at, (back.a * dx + back.b * dy) / length, (back.c * dx + back.d * dy) / length]
 }
 
 // The shading of the source `s` with the ramp `ramp`, when `to` takes
@@ -4075,7 +4075,7 @@ function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
     work: if s.kind == PLANE { s.work } else { 0i64 },
     field: no_field(),
   };
-  return [shade];
+  [shade]
 }
 
 // The parameter `t`, or the parameter of the end that continues to `t`.
@@ -4088,7 +4088,7 @@ function (s: Shade) ended(t: f64): f64 {
   if t > 1.0 {
     return if s.after { 1.0 } else { NOWHERE };
   }
-  return t;
+  t
 }
 
 // The parameter for the circle of `s` at the parameter `t`, which has
@@ -4097,14 +4097,14 @@ function (s: Shade) circled(t: f64): f64 {
   if s.numbers[2] + t * (s.numbers[5] - s.numbers[2]) < 0.0 {
     return NOWHERE;
   }
-  return s.ended(t);
+  s.ended(t)
 }
 
 // The parameter of the point (u, v) between the two circles of `s`.
 function (s: Shade) around(u: f64, v: f64): f64 {
   let (first, second) = raster.circles(s.numbers, u, v);
   let large = s.circled(first);
-  return if large >= 0.0 { large } else { s.circled(second) };
+  if large >= 0.0 { large } else { s.circled(second) }
 }
 
 // The colour of the ramp of `s` for the parameter `t`: a colour between
@@ -4118,12 +4118,12 @@ function (s: Shade) ramped(t: f64): raster.Color {
   let i = 3 * (place >> 8);
   let more = place & 255;
   let less = 256 - more;
-  return raster.Color {
+  raster.Color {
     r: s.ramp[i] as i32 * less + s.ramp[i + 3] as i32 * more + 128 >> 8,
     g: s.ramp[i + 1] as i32 * less + s.ramp[i + 4] as i32 * more + 128 >> 8,
     b: s.ramp[i + 2] as i32 * less + s.ramp[i + 5] as i32 * more + 128 >> 8,
     none: false,
-  };
+  }
 }
 
 // The colour of `s` at the middle of the pixel (x, y).
@@ -4140,7 +4140,7 @@ function (s: Shade) color_at(x: i32, y: i32): raster.Color {
   if !(u >= n[0] && u <= n[1] && v >= n[2] && v <= n[3]) {
     return s.ground;
   }
-  return color_in(s.space, values_of(s.functions, [u, v]));
+  color_in(s.space, values_of(s.functions, [u, v]))
 }
 
 // As `shaded_pixels`, for a mesh, which paints from its field. When the
@@ -4168,7 +4168,7 @@ function field_pixels(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, 
       }
     }
   }
-  return out;
+  out
 }
 
 // `out` with the shading `s` over the pixels of the mask `m`, which is
@@ -4187,7 +4187,7 @@ function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip,
       }
     }
   }
-  return out;
+  out
 }
 
 // The mask `m` with only its part in the mask `box`, or with only its
@@ -4203,7 +4203,7 @@ function boxed(m: vector.Mask, box: vector.Mask, inside: bool): vector.Mask {
       out = out.with(row * m.width + col, ((m.coverage[row * m.width + col] as i32 * part + 127) / 255) as u8);
     }
   }
-  return vector.Mask { left: m.left, top: m.top, width: m.width, height: m.height, coverage: out };
+  vector.Mask { left: m.left, top: m.top, width: m.width, height: m.height, coverage: out }
 }
 
 // `out` with the shading `s` over the pixels of the mask `m`. The
@@ -4221,7 +4221,7 @@ function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip,
     out = raster.painted(out, w, boxed(m, box, false), clip, s.ground, alpha);
   }
   let inside = boxed(m, box, true);
-  return if mesh { field_pixels(out, w, inside, clip, s, alpha) } else { shaded_pixels(out, w, inside, clip, s, alpha) };
+  if mesh { field_pixels(out, w, inside, clip, s, alpha) } else { shaded_pixels(out, w, inside, clip, s, alpha) }
 }
 
 // `r` after a paint of the shading `s` over the mask `m` with the alpha
@@ -4240,7 +4240,7 @@ function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
   }
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let next = shaded_in_box(out, w, m, g.clip, ready, alpha);
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
+  Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) }
 }
 
 // The index in `kept` of the shading that the content named `name`, or
@@ -4251,7 +4251,7 @@ function kept_at(kept: [Kept], pattern: bool, name: string): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // `kept` with the shading `k` at the index `at`. An index of -1 adds the
@@ -4264,7 +4264,7 @@ function keeping(kept: Kept[], at: i32, k: Kept): Kept[] {
     return kept.append(k);
   }
   let out: Kept[] = [];
-  return out.concat(kept[1:kept.len()]).append(k);
+  out.concat(kept[1:kept.len()]).append(k)
 }
 
 // The source of the shading that the content of `r` names `name`. Also
@@ -4281,7 +4281,7 @@ function (r: Run) source_of(d: read.Document, pattern: bool, name: string): (Sou
   let (dict, first) = d.get_with_cost(r.scope.shadings, name);
   let cost = first + read.entry_count(r.scope.shadings);
   let (found, second) = source_in(d, number_of(read.get(r.scope.shadings, name)), dict, false, vector.identity(), r.budget - cost);
-  return (found, -1, cost + second);
+  (found, -1, cost + second)
 }
 
 // `r` and the shading that its content names `name`, for a paint with
@@ -4306,7 +4306,7 @@ function (own r: Run) with_shade(d: read.Document, pattern: bool, name: string):
   let ramp = if fresh { ramp_of(s, n) } else { old };
   let kept = keeping(spent.scope.kept, at, Kept { pattern: pattern, name: name, source: s, ramp: ramp });
   let scope = Scope { ...spent.scope, kept: kept };
-  return (Run { ...spent, scope: scope, budget: spent.budget - work }, placed(s, to, ramp));
+  (Run { ...spent, scope: scope, budget: spent.budget - work }, placed(s, to, ramp))
 }
 
 // `r` after the operator `sh` paints the shading that the content names
@@ -4322,7 +4322,7 @@ function (own r: Run) with_shading(d: read.Document, name: string): Run {
   let within = raster.region_of(spent.g.clip, spent.w, spent.h);
   let all = vector.path().rect(within.left as f64, within.top as f64, within.width as f64, within.height as f64);
   let alpha = spent.g.fill_alpha;
-  return spent.shaded(vector.fill(all, vector.NonZero, within), found[0], alpha);
+  spent.shaded(vector.fill(all, vector.NonZero, within), found[0], alpha)
 }
 
 // `r` with the pattern that the content names `name` as the colour of a
@@ -4338,7 +4338,7 @@ function (own r: Run) patterned(d: read.Document, stroke: bool, name: string, n:
   let ink = if s.under.len() > 0 { color_in(s.under[0], n) } else { raster.Color { r: 0, g: 0, b: 0, none: true } };
   let (spent, found) = plain.with_named(d, name, ink);
   let next = if stroke { Graphics { ...spent.g, stroke_pattern: found } } else { Graphics { ...spent.g, fill_pattern: found } };
-  return Run { ...spent, g: next };
+  Run { ...spent, g: next }
 }
 ```
 
@@ -4432,29 +4432,29 @@ function bits_at(b: [u8], at: i64, n: i32): i64 {
     v = v << take | low & (1i64 << take) - 1i64;
     k += take;
   }
-  return v;
+  v
 }
 
 // The `n` bits of `b` from the bit `at`, as a part from 0 to 1 of the
 // largest number of `n` bits.
 function share_at(b: [u8], at: i64, n: i32): f64 {
-  return bits_at(b, at, n) as f64 / (((1i64 << n as i64) - 1i64) as f64);
+  bits_at(b, at, n) as f64 / (((1i64 << n as i64) - 1i64) as f64)
 }
 
 // The count of the bits of a point, and of a colour.
 function (l: Layout) point_bits(): i64 {
-  return 2i64 * (l.place as i64);
+  2i64 * (l.place as i64)
 }
 
 function (l: Layout) colour_bits(): i64 {
-  return l.parts as i64 * (l.level as i64);
+  l.parts as i64 * (l.level as i64)
 }
 
 // `out` and then the point at the bit `at` of `b`.
 function (l: Layout) with_point(own out: f64[], b: [u8], at: i64): f64[] {
   let d = l.decode;
   let x = d[0] + share_at(b, at, l.place) * (d[1] - d[0]);
-  return out.append(x).append(d[2] + share_at(b, at + l.place as i64, l.place) * (d[3] - d[2]));
+  out.append(x).append(d[2] + share_at(b, at + l.place as i64, l.place) * (d[3] - d[2]))
 }
 
 // `out` and then the three numbers of the colour at the bit `at` of `b`.
@@ -4468,12 +4468,12 @@ function (l: Layout) with_colour(own out: f64[], b: [u8], at: i64): f64[] {
     n = n.append(least + share_at(b, at + k as i64 * (l.level as i64), l.level) * (l.decode[5 + 2 * k] - least));
   }
   let c = color_in(l.spaces[0], n);
-  return out.append(c.r as f64).append(c.g as f64).append(c.b as f64);
+  out.append(c.r as f64).append(c.g as f64).append(c.b as f64)
 }
 
 // `out` and then the corner at the bit `at` of `b`.
 function (l: Layout) with_corner(own out: f64[], b: [u8], at: i64): f64[] {
-  return l.with_colour(l.with_point(out, b, at), b, at + l.point_bits());
+  l.with_colour(l.with_point(out, b, at), b, at + l.point_bits())
 }
 
 // The triangles of the data `b` of a mesh of type 4: three corners each.
@@ -4509,7 +4509,7 @@ function (l: Layout) faces(b: [u8]): f64[] {
       out = out.concat(recent);
     }
   }
-  return out;
+  out
 }
 
 // The triangles of the data `b` of a mesh of type 5, whose corners are
@@ -4534,7 +4534,7 @@ function (l: Layout) lattice(b: [u8], per: i32): f64[] {
       out = out.concat(all[a + CORNER:a + 2 * CORNER]).concat(all[c + CORNER:c + 2 * CORNER]).concat(all[c:c + CORNER]);
     }
   }
-  return out;
+  out
 }
 
 // The four inner points of the patch whose sides have the 12 points
@@ -4550,7 +4550,7 @@ function inner_of(p: [f64]): f64[] {
     }
     out = out.append(x / 9.0).append(y / 9.0);
   }
-  return out;
+  out
 }
 
 // The first four points of a patch with the flag `flag` from 1 to 3,
@@ -4565,7 +4565,7 @@ function shared(last: [f64], flag: i32): (f64[], f64[]) {
   let colours: f64[] = [];
   let first = 32 + 3 * flag;
   let second = 32 + 3 * ((flag + 1) % 4);
-  return (points, colours.concat(last[first:first + 3]).concat(last[second:second + 3]));
+  (points, colours.concat(last[first:first + 3]).concat(last[second:second + 3]))
 }
 
 // The patches of the data `b` of a mesh of type 6, or of type 7 when
@@ -4601,7 +4601,7 @@ function (l: Layout) patches(b: [u8], tensor: bool): f64[] {
     out = out.concat(last);
     at = (end + 7i64) / 8i64 * 8i64;
   }
-  return out;
+  out
 }
 
 // A count of bits from the key `key` of the dictionary `o`, and the cost
@@ -4610,7 +4610,7 @@ function (l: Layout) patches(b: [u8], tensor: bool): f64[] {
 function count_in(d: read.Document, o: pdf.Object, key: string, least: i32, most: i32): (i32, i64) {
   let (value, cost) = d.get_with_cost(o, key);
   let n = read.int_of(value, 0);
-  return (if n >= least && n <= most { n } else { 0 }, cost);
+  (if n >= least && n <= most { n } else { 0 }, cost)
 }
 
 // The layout of the data of the mesh of the type `kind` with the
@@ -4627,7 +4627,7 @@ function layout_in(d: read.Document, o: pdf.Object, kind: i32, dye: Dye): (Layou
   if place == 0 || level == 0 || flag == 0 && kind != LATTICE || decode.len() < 4 + 2 * parts {
     return ([], cost);
   }
-  return ([Layout { flag: flag, place: place, level: level, parts: parts, decode: decode, spaces: if plain { [dye.space] } else { [] } }], cost);
+  ([Layout { flag: flag, place: place, level: level, parts: parts, decode: decode, spaces: if plain { [dye.space] } else { [] } }], cost)
 }
 
 // The triangles or the patches of the mesh of the type `kind` from its
@@ -4639,7 +4639,7 @@ function (l: Layout) mesh_of(kind: i32, b: [u8], per: i32): f64[] {
   if kind == LATTICE {
     return if per >= 2 { l.lattice(b, per) } else { [] };
   }
-  return l.patches(b, kind == TENSOR);
+  l.patches(b, kind == TENSOR)
 }
 
 // The source of the mesh of the type `kind`, and the cost of the read.
@@ -4679,7 +4679,7 @@ function mesh_source(d: read.Document, number: i32, o: pdf.Object, kind: i32, pa
     to: l.decode[5],
     work: steps_of(functions),
   };
-  return ([source], cost + numbers.len() as i64);
+  ([source], cost + numbers.len() as i64)
 }
 
 // The colours of a mesh for the pixels of a rectangle. `pixels` has 4
@@ -4689,7 +4689,7 @@ struct Field { left: i32, top: i32, width: i32, height: i32, pixels: u8[] }
 
 // The field of a shading that is not a mesh.
 function no_field(): Field {
-  return Field { left: 0, top: 0, width: 0, height: 0, pixels: [] };
+  Field { left: 0, top: 0, width: 0, height: 0, pixels: [] }
 }
 
 // The colour of `f` at the pixel (x, y), or `ground` where the mesh has
@@ -4703,7 +4703,7 @@ function (f: Field) color_at(x: i32, y: i32, ground: raster.Color): raster.Color
   if f.pixels[at + 3] == 0u8 {
     return ground;
   }
-  return raster.Color { r: f.pixels[at] as i32, g: f.pixels[at + 1] as i32, b: f.pixels[at + 2] as i32, none: false };
+  raster.Color { r: f.pixels[at] as i32, g: f.pixels[at + 1] as i32, b: f.pixels[at + 2] as i32, none: false }
 }
 
 // A weight of a corner can be this much below 0 for a pixel in its
@@ -4726,7 +4726,7 @@ function span_of(least: f64, most: f64, first: i32, count: i32): (i32, i32) {
   if !(from <= to) {
     return (0, -1);
   }
-  return (from as i32, to as i32);
+  (from as i32, to as i32)
 }
 
 // The first `k` from `lo` for which `w + d * k` is not below 0, when
@@ -4736,7 +4736,7 @@ function span_from(lo: i32, w: f64, d: f64): i32 {
   if !(d > 0.0) {
     return lo;
   }
-  return (0.0 - w / d).ceil().max(lo as f64).min(1073741824.0) as i32;
+  (0.0 - w / d).ceil().max(lo as f64).min(1073741824.0) as i32
 }
 
 // The last `k` to `hi` for which `w + d * k` is not below 0, when `d`
@@ -4746,7 +4746,7 @@ function span_to(hi: i32, w: f64, d: f64): i32 {
   if d < 0.0 {
     return (0.0 - w / d).floor().min(hi as f64).max(-1.0) as i32;
   }
-  return if d == 0.0 && w < 0.0 { -1 } else { hi };
+  if d == 0.0 && w < 0.0 { -1 } else { hi }
 }
 
 // A number that changes evenly across a triangle. `at` is its value at
@@ -4757,27 +4757,27 @@ struct Plane { at: f64, dx: f64, dy: f64 }
 // The value of `p` at the pixel `k` of the row `j` of the box.
 @inline
 function (p: Plane) value(k: f64, j: f64): f64 {
-  return p.at + p.dx * k + p.dy * j;
+  p.at + p.dx * k + p.dy * j
 }
 
 // The value of `p` at the first pixel of the row `j` of the box.
 @inline
 function (p: Plane) first(j: f64): f64 {
-  return p.at + p.dy * j;
+  p.at + p.dy * j
 }
 
 // How much below 0 the weight `p` can be for a pixel of its triangle.
 // The triangle also has the pixels that are `pad` or less from it.
 @inline
 function (p: Plane) reach(pad: f64): f64 {
-  return pad * (p.dx.abs() + p.dy.abs()) + INSIDE;
+  pad * (p.dx.abs() + p.dy.abs()) + INSIDE
 }
 
 // The plane of the number `k` of the corners at `a`, `b` and `c` of
 // `v`. `wa` and `wb` are the weights of the first two corners.
 function tone_of(v: [f64], a: i32, b: i32, c: i32, k: i32, wa: Plane, wb: Plane): Plane {
   let (ga, gb) = (v[a + k] - v[c + k], v[b + k] - v[c + k]);
-  return Plane { at: v[c + k] + wa.at * ga + wb.at * gb, dx: wa.dx * ga + wb.dx * gb, dy: wa.dy * ga + wb.dy * gb };
+  Plane { at: v[c + k] + wa.at * ga + wb.at * gb, dx: wa.dx * ga + wb.dx * gb, dy: wa.dy * ga + wb.dy * gb }
 }
 
 // The level `x` as a byte.
@@ -4786,7 +4786,7 @@ function level_of(x: f64): u8 {
   if !(x > 0.0) {
     return 0u8;
   }
-  return if x < 255.0 { (x + 0.5) as u8 } else { 255u8 };
+  if x < 255.0 { (x + 0.5) as u8 } else { 255u8 }
 }
 
 // True when each level stays in the range of a byte at each pixel of a
@@ -4800,7 +4800,7 @@ function tame(v: [f64], a: i32, b: i32, c: i32, p: f64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A level is a count of `LEVEL` units along a row of a triangle. The
@@ -4812,7 +4812,7 @@ const MOST_STEP: f64 = 4611686018427387904.0;
 // The step `d` of a level as a count of units.
 @inline
 function step_of(d: f64): i64 {
-  return (d * LEVEL).max(0.0 - MOST_STEP).min(MOST_STEP) as i64;
+  (d * LEVEL).max(0.0 - MOST_STEP).min(MOST_STEP) as i64
 }
 
 // `px` with `n` pixels from the byte `at`. The first pixel has the
@@ -4837,7 +4837,7 @@ function with_levels(own px: u8[], at: i32, n: i32, r: f64, g: f64, b: f64, dr: 
     blue += sb;
     k += 4;
   }
-  return px;
+  px
 }
 
 // As `with_levels`, for a mesh with a function. The first pixel has the
@@ -4849,7 +4849,7 @@ function with_inputs(own px: u8[], at: i32, n: i32, t: f64, dt: f64, s: Shade): 
     let to = at + 4 * k;
     px = px.with(to, found.r as u8).with(to + 1, found.g as u8).with(to + 2, found.b as u8).with(to + 3, 1u8);
   }
-  return px;
+  px
 }
 
 // The work of a triangle, and the work of each row of its box.
@@ -4895,21 +4895,21 @@ function with_face(own px: u8[], box: vector.Region, v: [f64], a: i32, b: i32, c
     let k = lo as f64;
     px = if ramped { with_inputs(px, at, hi - lo + 1, red.value(k, j), red.dx, s) } else { with_levels(px, at, hi - lo + 1, red.value(k, j), green.value(k, j), blue.value(k, j), red.dx, green.dx, blue.dx, sure) };
   }
-  return (px, (x1 - x0 + 1 + ROW_WORK) as i64 * ((y1 - y0 + 1) as i64) + FACE_WORK);
+  (px, (x1 - x0 + 1 + ROW_WORK) as i64 * ((y1 - y0 + 1) as i64) + FACE_WORK)
 }
 
 // The index in `v` of the point of the row `i` and the column `j` of
 // the patch at `at`.
 @inline
 function point_at(at: i32, i: i32, j: i32): i32 {
-  return at + 2 * ROWS[4 * i + j];
+  at + 2 * ROWS[4 * i + j]
 }
 
 // How far the points at `p` and `t` of `v` together are from the points
 // at `q` and `r` together: the sum for x and for y.
 @inline
 function apart(v: [f64], p: i32, q: i32, r: i32, t: i32): f64 {
-  return (v[p] - v[q] - v[r] + v[t]).abs() + (v[p + 1] - v[q + 1] - v[r + 1] + v[t + 1]).abs();
+  (v[p] - v[q] - v[r] + v[t]).abs() + (v[p + 1] - v[q + 1] - v[r + 1] + v[t + 1]).abs()
 }
 
 // The bend of the patch at `at` of `v`: how far a point is from the
@@ -4924,7 +4924,7 @@ function bend_of(v: [f64], at: i32): f64 {
       across = across.max(apart(v, point_at(at, j, i), far, far, point_at(at, j + 2, i)));
     }
   }
-  return along + across;
+  along + across
 }
 
 // The twist of the patch at `at` of `v`: how far four adjacent points
@@ -4936,7 +4936,7 @@ function twist_of(v: [f64], at: i32): f64 {
       most = most.max(apart(v, point_at(at, i, j), point_at(at, i + 1, j), point_at(at, i, j + 1), point_at(at, i + 1, j + 1)));
     }
   }
-  return most;
+  most
 }
 
 // The twist of the colours of the patch at `at` of `v`, in levels: how
@@ -4947,7 +4947,7 @@ function hue_twist(v: [f64], at: i32, ramped: bool): f64 {
   for k in 0..3 {
     most = most.max((v[hues + k] - v[hues + 3 + k] + v[hues + 6 + k] - v[hues + 9 + k]).abs());
   }
-  return if ramped { 255.0 * most } else { most };
+  if ramped { 255.0 * most } else { most }
 }
 
 // The count of the parts along one side of the grid of the patch at
@@ -4960,7 +4960,7 @@ function parts_in(v: [f64], at: i32, ramped: bool): i32 {
   if !(need < (FINEST * FINEST) as f64) {
     return FINEST;
   }
-  return need.sqrt().ceil().max(1.0) as i32;
+  need.sqrt().ceil().max(1.0) as i32
 }
 
 // The four weights of the points of a curve at each end of `n` equal
@@ -4972,7 +4972,7 @@ function weights_for(n: i32): f64[] {
     let u = 1.0 - t;
     out = out.append(u * u * u).append(3.0 * t * u * u).append(3.0 * t * t * u).append(t * t * t);
   }
-  return out;
+  out
 }
 
 // The corners of the grid of the patch at `at` of `v`, with `n` parts
@@ -5007,7 +5007,7 @@ function grid_of(v: [f64], at: i32, n: i32): f64[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // `px` with the patch at `at` of `v`, as `with_face`. The work is also
@@ -5026,7 +5026,7 @@ function with_patch(own px: u8[], box: vector.Region, v: [f64], at: i32, s: Shad
       work += more + rest;
     }
   }
-  return (px, work);
+  (px, work)
 }
 
 // The numbers of the mesh `v` with each point in pixels. Each `size`
@@ -5041,7 +5041,7 @@ function in_pixels(v: [f64], to: vector.Matrix, size: i32, points: i32): f64[] {
       out = out.with(p, x).with(p + 1, y);
     }
   }
-  return out;
+  out
 }
 
 // The mesh `s` with its field for the mask `m`, and the work. The work
@@ -5062,7 +5062,7 @@ function (s: Shade) with_field(m: vector.Mask, budget: i64): (Shade, i64) {
     px = next;
     work += more;
   }
-  return (Shade { ...s, field: Field { left: m.left, top: m.top, width: m.width, height: m.height, pixels: px } }, work);
+  (Shade { ...s, field: Field { left: m.left, top: m.top, width: m.width, height: m.height, pixels: px } }, work)
 }
 ```
 
@@ -5144,12 +5144,12 @@ struct Lay {
 
 // The matrix that moves a point by (x, y).
 function moved(x: f64, y: f64): vector.Matrix {
-  return vector.Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y };
+  vector.Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y }
 }
 
 // The matrix that makes x larger `x` times and y larger `y` times.
 function scaled(x: f64, y: f64): vector.Matrix {
-  return vector.Matrix { a: x, b: 0.0, c: 0.0, d: y, e: 0.0, f: 0.0 };
+  vector.Matrix { a: x, b: 0.0, c: 0.0, d: y, e: 0.0, f: 0.0 }
 }
 
 // The least x, the least y, the largest x and the largest y of the four
@@ -5159,14 +5159,14 @@ function bounds(m: vector.Matrix, b: [f64]): f64[] {
   let (bx, by) = m.apply(b[2], b[1]);
   let (cx, cy) = m.apply(b[0], b[3]);
   let (dx, dy) = m.apply(b[2], b[3]);
-  return [ax.min(bx).min(cx.min(dx)), ay.min(by).min(cy.min(dy)), ax.max(bx).max(cx.max(dx)), ay.max(by).max(cy.max(dy))];
+  [ax.min(bx).min(cx.min(dx)), ay.min(by).min(cy.min(dy)), ax.max(bx).max(cx.max(dx)), ay.max(by).max(cy.max(dy))]
 }
 
 // The two steps of the pattern `dict`, and the cost of the read.
 function steps_in(d: read.Document, dict: pdf.Object): (f64, f64, i64) {
   let (x, first) = d.get_with_cost(dict, "XStep");
   let (y, second) = d.get_with_cost(dict, "YStep");
-  return (read.real(x).abs(), read.real(y).abs(), first + second);
+  (read.real(x).abs(), read.real(y).abs(), first + second)
 }
 
 // The pattern of tiles that `patterns` names `name`, and the cost of the
@@ -5191,19 +5191,19 @@ function cell_named(d: read.Document, patterns: pdf.Object, name: string, outer:
     return ([], cost);
   }
   let box = [four[0].min(four[2]), four[1].min(four[3]), four[0].max(four[2]), four[1].max(four[3])];
-  return ([Cell { number: number, colours: colours == 1, box: box, across: across, down: down, matrix: matrix_of(six), resources: resources }], cost);
+  ([Cell { number: number, colours: colours == 1, box: box, across: across, down: down, matrix: matrix_of(six), resources: resources }], cost)
 }
 
 // The count of the pixels of a tile for a step of `length` pixels. The
 // result is also true when the step is that whole number of pixels.
 function pixels_for(length: f64): (f64, bool) {
   let n = (length + 0.5).floor().max(1.0);
-  return (n, (length - n).abs() < 0.004);
+  (n, (length - n).abs() < 0.004)
 }
 
 // 1.0 for a number that is not below 0, and -1.0 for each other number.
 function sign_of(v: f64): f64 {
-  return if v < 0.0 { -1.0 } else { 1.0 };
+  if v < 0.0 { -1.0 } else { 1.0 }
 }
 
 // The matrix from a point of the cell (0, 0) to a pixel of a tile. The
@@ -5217,7 +5217,7 @@ function onto_of(to: vector.Matrix, across: f64, down: f64, quarter: bool): vect
     return vector.Matrix { a: 0.0, b: first * across, c: second * down, d: 0.0, e: (1.0 - second) / 2.0 * down, f: (1.0 - first) / 2.0 * across };
   }
   let (first, second) = (sign_of(to.a), sign_of(to.d));
-  return vector.Matrix { a: first * across, b: 0.0, c: 0.0, d: second * down, e: (1.0 - first) / 2.0 * across, f: (1.0 - second) / 2.0 * down };
+  vector.Matrix { a: first * across, b: 0.0, c: 0.0, d: second * down, e: (1.0 - first) / 2.0 * across, f: (1.0 - second) / 2.0 * down }
 }
 
 // The place of the cells of `c` in the tile. When the tile has more
@@ -5241,7 +5241,7 @@ function lay_of(c: Cell, to: vector.Matrix, back: vector.Matrix, w: i32, h: i32)
   }
   let into = moved(0.0 - c.box[0], 0.0 - c.box[1]).then(scaled(1.0 / c.across, 1.0 / c.down)).then(onto);
   let (width, height) = if quarter { (second as i32, first as i32) } else { (first as i32, second as i32) };
-  return Lay { width: width, height: height, into: into, from: from, back: cells, onto: onto, smooth: smooth, page: false };
+  Lay { width: width, height: height, into: into, from: from, back: cells, onto: onto, smooth: smooth, page: false }
 }
 
 // The first and the last index of the cells that touch the values from
@@ -5254,7 +5254,7 @@ function cells_along(low: f64, high: f64, reach: f64): (i32, i32) {
   if !(first > 0.0 - MANY && last < MANY) {
     return (0, -1);
   }
-  return (first as i32, last as i32);
+  (first as i32, last as i32)
 }
 
 // `r` after the content `content` of the cell (i, j) of `c` paints the
@@ -5267,7 +5267,7 @@ function (own r: Run) with_cell(d: read.Document, c: Cell, lay: Lay, content: [u
   let scope = Scope { ...r.scope, base: m };
   let start = Run { ...r, g: g, saved: [], depth: 0, floor: 0, trace: no_trace(), scope: scope, budget: r.budget - PAINT, text: vector.identity(), line: vector.identity(), letters: vector.path() };
   let box = vector.path().rect(c.box[0], c.box[1], c.box[2] - c.box[0], c.box[3] - c.box[1]);
-  return interpreted(d, start.clipped(box.transformed(m), vector.NonZero), content);
+  interpreted(d, start.clipped(box.transformed(m), vector.NonZero), content)
 }
 
 // `r` after the content `content` of each cell of `c` that touches the
@@ -5284,7 +5284,7 @@ function (own r: Run) with_cells(d: read.Document, c: Cell, lay: Lay, content: [
       r = r.with_cell(d, c, lay, content, i, j);
     }
   }
-  return r;
+  r
 }
 
 // The pixels of a tile with no colours of its own, from the picture
@@ -5296,7 +5296,7 @@ function stenciled(cells: [u8]): u8[] {
     let cover = cells[4 * p + 3];
     out = out.with(4 * p, cover).with(4 * p + 1, cover).with(4 * p + 2, cover).with(4 * p + 3, cover);
   }
-  return out;
+  out
 }
 
 // The pixels `p` of a picture of `w` by `h` pixels that repeats. Each
@@ -5314,7 +5314,7 @@ function softened(p: [u8], w: i32, h: i32): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The pixels `p` of the picture of `lay` as a tile keeps them.
@@ -5322,7 +5322,7 @@ function finished(own p: u8[], lay: Lay): u8[] {
   if lay.smooth {
     return softened(p, lay.width, lay.height);
   }
-  return p;
+  p
 }
 
 // The pixels of the tile of `c` that the run `r` paints, with the budget
@@ -5330,7 +5330,7 @@ function finished(own p: u8[], lay: Lay): u8[] {
 function tile_pixels(d: read.Document, c: Cell, lay: Lay, content: [u8], own r: Run): (u8[], i64, Known) {
   let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget, text: _, line: _, letters: _, known, layers: _, layer: _ } = r.with_cells(d, c, lay, content);
   let pixels = if c.colours { out } else { stenciled(out) };
-  return (finished(pixels, lay), budget, known);
+  (finished(pixels, lay), budget, known)
 }
 
 // `r` after it makes the tile of the pattern `c`, and that tile. There
@@ -5356,7 +5356,7 @@ function (own r: Run) laid(d: read.Document, c: Cell, name: string): (Run, Laid[
   let (pixels, left, fonts) = tile_pixels(d, c, lay, data.bytes, inside);
   let tile = Tile { pixels: pixels, width: lay.width, height: lay.height, back: lay.back, onto: lay.onto, smooth: lay.smooth, stencil: !c.colours, ink: raster.black() };
   let after = Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left, text: text, line: line, letters: letters, known: fonts, layers: layers, layer: layer };
-  return (after, [Laid { name: name, tile: tile, base: base, page: lay.page }]);
+  (after, [Laid { name: name, tile: tile, base: base, page: lay.page }])
 }
 
 // The index in `tiles` of the picture for the pattern `name`, or -1.
@@ -5366,7 +5366,7 @@ function tile_at(tiles: [Laid], name: string): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The tile of `k` for a scope with the base `base`, or no tile. The
@@ -5382,7 +5382,7 @@ function (k: Laid) for_base(base: vector.Matrix): Tile[] {
   let Some(back) = base.inverse() else {
     return [];
   };
-  return [Tile { ...k.tile, back: back.then(k.base).then(k.tile.back) }];
+  [Tile { ...k.tile, back: back.then(k.base).then(k.tile.back) }]
 }
 
 // The tile that the scope `s` keeps for the pattern `name`, or no tile.
@@ -5391,7 +5391,7 @@ function kept_tile(s: Scope, name: string): Tile[] {
   if at < 0 {
     return [];
   }
-  return s.tiles[at].for_base(s.base);
+  s.tiles[at].for_base(s.base)
 }
 
 // `tiles` with no picture for the pattern `name`.
@@ -5401,7 +5401,7 @@ function tiles_without(tiles: Laid[], name: string): Laid[] {
     return tiles;
   }
   let out: Laid[] = [];
-  return out.concat(tiles[0:at]).concat(tiles[at + 1:tiles.len()]);
+  out.concat(tiles[0:at]).concat(tiles[at + 1:tiles.len()])
 }
 
 // `tiles` with the picture `t`, which is the only picture for its
@@ -5419,7 +5419,7 @@ function tiles_with(tiles: Laid[], t: Laid, room: i64): Laid[] {
     first -= 1;
   }
   let out: Laid[] = [];
-  return out.concat(others[first:others.len()]).append(t);
+  out.concat(others[first:others.len()]).append(t)
 }
 
 // The pattern of the tile `t` for a paint with the colour `ink`. A tile
@@ -5428,7 +5428,7 @@ function dyed(t: Tile, ink: raster.Color): Pattern[] {
   if t.stencil && ink.none {
     return [];
   }
-  return [Tiles(Tile { ...t, ink: ink })];
+  [Tiles(Tile { ...t, ink: ink })]
 }
 
 // `r` and the pattern of tiles that its content names `name`, for a
@@ -5449,7 +5449,7 @@ function (own r: Run) with_tile(d: read.Document, name: string, ink: raster.Colo
     return (after, []);
   }
   let scope = Scope { ...after.scope, tiles: tiles_with(after.scope.tiles, made[0], 2i64 * (after.w as i64) * (after.h as i64)) };
-  return (Run { ...after, scope: scope }, dyed(made[0].tile, ink));
+  (Run { ...after, scope: scope }, dyed(made[0].tile, ink))
 }
 
 // `r` and the pattern that its content names `name`, for a paint. `ink`
@@ -5462,7 +5462,7 @@ function (own r: Run) with_named(d: read.Document, name: string, ink: raster.Col
   if found.len() > 0 {
     return (spent, [Shading(found[0])]);
   }
-  return spent.with_tile(d, name, ink);
+  spent.with_tile(d, name, ink)
 }
 
 // A number of pixels as an index from 0 to `n - 1`.
@@ -5472,14 +5472,14 @@ function within(v: f64, n: i32): i32 {
   if i < 0 {
     return 0;
   }
-  return if i < n { i } else { n - 1 };
+  if i < n { i } else { n - 1 }
 }
 
 // The index `i` of a pixel in a row of `n` pixels that repeats.
 @inline
 function wrapped(i: i32, n: i32): i32 {
   let k = i % n;
-  return if k < 0 { k + n } else { k };
+  if k < 0 { k + n } else { k }
 }
 
 // The parts of a paint of a tile over the mask `m` that are the same for
@@ -5492,7 +5492,7 @@ struct Wash { w: i32, m: vector.Mask, clip: raster.Clip, alpha: i32, stencil: bo
 @inline
 function tiled_level(under: u8, paint: i32, through: i32, part: i32): u8 {
   let v = (under as i32 * through + 127) / 255 + (paint * part + 127) / 255;
-  return (if v > 255 { 255 } else { v }) as u8;
+  (if v > 255 { 255 } else { v }) as u8
 }
 
 // `out` with a pixel of a tile over the pixel at `i`. The pixel of the
@@ -5502,13 +5502,13 @@ function tiled_level(under: u8, paint: i32, through: i32, part: i32): u8 {
 function tiled_over(own out: u8[], i: i32, c: raster.Color, a: i32, part: i32): u8[] {
   let through = 255 - (a * part + 127) / 255;
   let (r, g, b) = (tiled_level(out[i], c.r, through, part), tiled_level(out[i + 1], c.g, through, part), tiled_level(out[i + 2], c.b, through, part));
-  return out.with(i, r).with(i + 1, g).with(i + 2, b).with(i + 3, tiled_level(out[i + 3], a, through, part));
+  out.with(i, r).with(i + 1, g).with(i + 2, b).with(i + 3, tiled_level(out[i + 3], a, through, part))
 }
 
 // The levels of the colour `c` times the alpha `a`.
 @inline
 function dimmed(c: raster.Color, a: i32): raster.Color {
-  return raster.Color { r: (c.r * a + 127) / 255, g: (c.g * a + 127) / 255, b: (c.b * a + 127) / 255, none: false };
+  raster.Color { r: (c.r * a + 127) / 255, g: (c.g * a + 127) / 255, b: (c.b * a + 127) / 255, none: false }
 }
 
 // `out` with the pixel at `from` in `src` over the pixel (x, y) of the
@@ -5520,7 +5520,7 @@ function tiled_one(own out: u8[], k: Wash, x: i32, y: i32, src: [u8], from: i32,
     return out;
   }
   let c = if k.stencil { dimmed(k.ink, a) } else { raster.Color { r: src[from] as i32, g: src[from + 1] as i32, b: src[from + 2] as i32, none: false } };
-  return tiled_over(out, 4 * (y * k.w + x), c, a, (cover * raster.clip_at(k.clip, x, y) * k.alpha + 32512) / 65025);
+  tiled_over(out, 4 * (y * k.w + x), c, a, (cover * raster.clip_at(k.clip, x, y) * k.alpha + 32512) / 65025)
 }
 
 // 8 levels `d` after a paint of the levels `s` with the alpha `a`. The
@@ -5529,7 +5529,7 @@ function tiled_one(own out: u8[], k: Wash, x: i32, y: i32, src: [u8], from: i32,
 function tiled_lanes(d: u16x8, s: u16x8, a: u16x8, c: u16x8): u16x8 {
   let half = __u16x8_splat(127);
   let through = __u16x8_splat(255) - raster.by_255(a * c + half);
-  return __u16x8_min(raster.by_255(d * through + half) + raster.by_255(s * c + half), __u16x8_splat(255));
+  __u16x8_min(raster.by_255(d * through + half) + raster.by_255(s * c + half), __u16x8_splat(255))
 }
 
 // `out` with the four pixels at `from` in `src` over the four pixels at
@@ -5556,7 +5556,7 @@ function tiled_four(own out: u8[], to: i32, src: [u8], from: i32, cov: [u8], at:
   }
   let first = tiled_lanes(__u8x16_widen_lo(d), lo, __u8x16_widen_lo(a), __u8x16_widen_lo(c));
   let second = tiled_lanes(__u8x16_widen_hi(d), hi, __u8x16_widen_hi(a), __u8x16_widen_hi(c));
-  return __u8x16_with(out, to, __u16x8_narrow(first, second));
+  __u8x16_with(out, to, __u16x8_narrow(first, second))
 }
 
 // `out` with the `n` pixels from `from` in `src` over the pixels of the
@@ -5576,7 +5576,7 @@ function tiled_span(own out: u8[], k: Wash, row: i32, col: i32, n: i32, src: [u8
     out = tiled_one(out, k, x + i, y, src, from + 4 * i, k.m.coverage[at + i] as i32);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The place in the picture of `t` for each of `n` pixels of the page
@@ -5591,7 +5591,7 @@ function (t: Tile) places(first: i32, n: i32, across: bool): f64[] {
     let (px, py) = t.onto.apply(u - u.floor(), v - v.floor());
     out = out.with(k, if across { px } else { py });
   }
-  return out;
+  out
 }
 
 // The length of the run that starts at each place of `xs`. Each place of
@@ -5605,7 +5605,7 @@ function runs_of(xs: [f64], n: i32): i32[] {
     next = if follows { next + 1 } else { 1 };
     out = out.with(k, next);
   }
-  return out;
+  out
 }
 
 // `out` with the tile `t` over the pixels of the mask of `k`. Each pixel
@@ -5622,7 +5622,7 @@ function tiled_crisp(own out: u8[], k: Wash, t: Tile): u8[] {
       col += runs[col];
     }
   }
-  return out;
+  out
 }
 
 // The places of two pixels in a row of `n` pixels that repeats: the pixel
@@ -5632,14 +5632,14 @@ function tiled_crisp(own out: u8[], k: Wash, t: Tile): u8[] {
 function two(v: f64, n: i32): (i32, i32, i32) {
   let first = v.floor();
   let a = wrapped(first as i32, n);
-  return (a, if a + 1 < n { a + 1 } else { 0 }, ((v - first) * 256.0) as i32);
+  (a, if a + 1 < n { a + 1 } else { 0 }, ((v - first) * 256.0) as i32)
 }
 
 // The level between the levels at `a` and `b` in `p`, with the weight `w`
 // for the second level.
 @inline
 function between(p: [u8], a: i32, b: i32, w: i32): u8 {
-  return (p[a] as i32 * (256 - w) + p[b] as i32 * w + 128 >> 8) as u8;
+  (p[a] as i32 * (256 - w) + p[b] as i32 * w + 128 >> 8) as u8
 }
 
 // The pixels of the row `j` of `t` for each place of `xs`: each pixel is
@@ -5654,7 +5654,7 @@ function (t: Tile) stretched(own rows: u8[], to: i32, j: i32, xs: [f64]): u8[] {
     let i = to + 4 * col;
     rows = rows.with(i, red).with(i + 1, green).with(i + 2, blue).with(i + 3, alpha);
   }
-  return rows;
+  rows
 }
 
 // `line` with `n` bytes between the bytes of two rows of `rows`, which
@@ -5676,7 +5676,7 @@ function blended(own line: u8[], rows: [u8], a: i32, b: i32, w: i32, n: i32): u8
     line = line.with(i, between(rows, a + i, b + i, w));
     i += 1;
   }
-  return line;
+  line
 }
 
 // The rows of a tile that a paint made wider for its mask. `slots` has
@@ -5689,7 +5689,7 @@ function (own s: Stretch) with_row(t: Tile, j: i32, xs: [f64]): Stretch {
     return s;
   }
   let Stretch { rows, slots, used } = s;
-  return Stretch { rows: t.stretched(rows, used * 4 * xs.len(), j, xs), slots: slots.with(j, used), used: used + 1 };
+  Stretch { rows: t.stretched(rows, used * 4 * xs.len(), j, xs), slots: slots.with(j, used), used: used + 1 }
 }
 
 // `out` with the smooth tile `t` over the pixels of the mask of `k`, for
@@ -5713,7 +5713,7 @@ function tiled_smooth(own out: u8[], k: Wash, t: Tile): u8[] {
     line = blended(line, s.rows, s.slots[a] * wide, s.slots[b] * wide, w, wide);
     out = tiled_span(out, k, row, 0, k.m.width, line, 0);
   }
-  return out;
+  out
 }
 
 // A number of pixels as a count of the parts of a pixel, in a row of
@@ -5721,14 +5721,14 @@ function tiled_smooth(own out: u8[], k: Wash, t: Tile): u8[] {
 function sixteenths(v: f64, limit: i64): i64 {
   let whole = limit as f64 / 65536.0;
   let parts = ((v - (v / whole).floor() * whole) * 65536.0) as i64;
-  return if parts < 0i64 { 0i64 } else { parts.min(limit - 1i64) };
+  if parts < 0i64 { 0i64 } else { parts.min(limit - 1i64) }
 }
 
 // `v` in a row of `limit` parts that repeats. `v` is from 0 to before
 // two times `limit`.
 @inline
 function lapped(v: i64, limit: i64): i64 {
-  return if v >= limit { v - limit } else { v };
+  if v >= limit { v - limit } else { v }
 }
 
 // `out` with the tile `t` over the pixels of the mask of `k`, for a tile
@@ -5754,7 +5754,7 @@ function tiled_turned(own out: u8[], k: Wash, t: Tile): u8[] {
     }
     out = tiled_span(out, k, row, 0, k.m.width, line, 0);
   }
-  return out;
+  out
 }
 
 // The count of the costs of its mask that the paint of the tile `t`
@@ -5763,7 +5763,7 @@ function tile_costs(t: Tile, upright: bool): i64 {
   if !upright {
     return 4i64;
   }
-  return if t.smooth { 2i64 } else { 1i64 };
+  if t.smooth { 2i64 } else { 1i64 }
 }
 
 // `r` after a paint of the tile `t` over the mask `m` with the alpha
@@ -5774,7 +5774,7 @@ function (own r: Run) tiled(m: vector.Mask, t: Tile, alpha: i32): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let k = Wash { w: w, m: m, clip: g.clip, alpha: alpha, stencil: t.stencil, ink: t.ink };
   let next = if !upright { tiled_turned(out, k, t) } else { if t.smooth { tiled_smooth(out, k, t) } else { tiled_crisp(out, k, t) } };
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
+  Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) }
 }
 
 // `r` after a paint of the pattern `p` over the mask `m` with the alpha
@@ -5833,7 +5833,7 @@ function row_runs(own cell: vector.Path, s: raster.Samples, y: i32): vector.Path
       start = -1;
     }
   }
-  return cell;
+  cell
 }
 
 // `path` with the samples of the stencil `s` that paint. `m` takes the
@@ -5844,7 +5844,7 @@ function stencil_path(own path: vector.Path, s: raster.Samples, m: vector.Matrix
     cell = row_runs(cell, s, y);
   }
   let unit = vector.Matrix { a: 1.0 / (s.width as f64), b: 0.0, c: 0.0, d: -1.0 / (s.height as f64), e: 0.0, f: 1.0 };
-  return path.with_path(cell, unit.then(m));
+  path.with_path(cell, unit.then(m))
 }
 
 // `s` after the inline image of `op`. Only a small stencil is a part of
@@ -5857,7 +5857,7 @@ function (own s: Sketch) with_stencil(d: read.Document, op: read.Operation, budg
   let (image, more) = inline_of(d, op.operands[0], bytes, pdf.Null, budget - cost);
   let is_small = image.parts == 0 && image.alpha.len() <= STENCIL;
   let next = if is_small { stencil_path(path, image, m) } else { path };
-  return Sketch { path: next, trace: trace, m: m, saved: saved, paints: paints + 1, plain: plain && is_small, cost: cost + more + image.alpha.len() as i64 };
+  Sketch { path: next, trace: trace, m: m, saved: saved, paints: paints + 1, plain: plain && is_small, cost: cost + more + image.alpha.len() as i64 }
 }
 
 // `s` after an operator that ends a path. Only a fill with the non-zero
@@ -5867,7 +5867,7 @@ function (own s: Sketch) ended(name: string): Sketch {
   let is_fill = name == "f" || name == "F";
   let is_plain = plain && (is_fill || name == "n");
   let next = if is_fill { path.with_path(trace.path, m) } else { path };
-  return Sketch { path: next, trace: no_trace(), m: m, saved: saved, paints: if is_fill { paints + 1 } else { paints }, plain: is_plain, cost: cost };
+  Sketch { path: next, trace: no_trace(), m: m, saved: saved, paints: if is_fill { paints + 1 } else { paints }, plain: is_plain, cost: cost }
 }
 
 // `s` after `q`, `Q` or `cm`. An outline cannot have a `Q` with no `q`,
@@ -5886,7 +5886,7 @@ function (own s: Sketch) moved(op: read.Operation): Sketch {
     return Sketch { path: path, trace: trace, m: m, saved: saved, paints: paints, plain: false, cost: cost };
   }
   let before: vector.Matrix[] = [];
-  return Sketch { path: path, trace: trace, m: saved[n - 1], saved: before.concat(saved[0:n - 1]), paints: paints, plain: plain, cost: cost };
+  Sketch { path: path, trace: trace, m: saved[n - 1], saved: before.concat(saved[0:n - 1]), paints: paints, plain: plain, cost: cost }
 }
 
 // `s` after the operation `op` of a glyph procedure. The colour operators
@@ -5909,7 +5909,7 @@ function (own s: Sketch) sketched(d: read.Document, op: read.Operation, budget: 
   if name == "d1" || sets_color(name) {
     return s;
   }
-  return Sketch { ...s, plain: false };
+  Sketch { ...s, plain: false }
 }
 
 // The outline of the glyph procedure with the content `content`, in the
@@ -5937,7 +5937,7 @@ function outline_of(d: read.Document, content: [u8], budget: i64): (Option[vecto
   if s.plain && s.paints <= 1 && s.cost <= budget {
     return (Some(s.path), s.cost);
   }
-  return (None, s.cost);
+  (None, s.cost)
 }
 
 // The kind and the outline of the glyph procedure `number`, and the cost
@@ -5955,7 +5955,7 @@ function glyph_shape(d: read.Document, number: i32, matrix: vector.Matrix, budge
   if let Some(path) = found {
     return (OUTLINE, path.transformed(matrix), cost + more);
   }
-  return (CONTENT, vector.path(), cost + more);
+  (CONTENT, vector.path(), cost + more)
 }
 
 // The glyphs of the kind `UNREAD` that `items` show in the font `c`,
@@ -5972,7 +5972,7 @@ function unread(c: Face, p: Procedures, items: [pdf.Object]): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // `r` after it reads the glyphs that `items` show in the Type 3 font at
@@ -6002,7 +6002,7 @@ function (own r: Run) with_shapes(d: read.Document, face: i32, items: [pdf.Objec
   }
   let program = Drawn(Procedures { procs: procs, kinds: kinds, outlines: outlines, contents: contents, matrix: matrix, resources: resources });
   let faces = r.known.faces.with(face, Face { ...c, program: program });
-  return Run { ...r, budget: budget, known: Known { ...r.known, faces: faces } };
+  Run { ...r, budget: budget, known: Known { ...r.known, faces: faces } }
 }
 
 // Whether one of the forms `forms` is a glyph procedure of `procs`.
@@ -6014,7 +6014,7 @@ function shows_itself(forms: [i32], procs: [i32]): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // `r` after the content of the glyph procedure `number`. `m` takes the
@@ -6046,7 +6046,7 @@ function (own r: Run) glyphed(d: read.Document, number: i32, m: vector.Matrix, s
   let start = Run { ...spent, g: inside, floor: depth, trace: no_trace(), scope: Scope { ...scope, base: m }, forms: forms };
   let done = interpreted(d, start, data.bytes);
   let before: i32[] = [];
-  return Run { ...done, g: g, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(done.forms[0:done.forms.len() - 1]), text: text, line: line, letters: letters };
+  Run { ...done, g: g, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(done.forms[0:done.forms.len() - 1]), text: text, line: line, letters: letters }
 }
 
 // `r` after the code `code` of the font `c`, whose glyph is of the kind
@@ -6057,13 +6057,13 @@ function (own r: Run) content_glyph(d: read.Document, c: Face, p: Procedures, sc
     r = r.glyphed(d, p.procs[c.glyph(1, code as i64)], m, scope);
   }
   let word = if code == 32 { t.word } else { 0.0 };
-  return Run { ...r, text: advance_of(c, t, c.font.width(code), FLAT, word).then(r.text), budget: r.budget - 1i64 };
+  Run { ...r, text: advance_of(c, t, c.font.width(code), FLAT, word).then(r.text), budget: r.budget - 1i64 }
 }
 
 // The string of the bytes of `b` from `from` to `to`.
 function part_of(b: [u8], from: i32, to: i32): pdf.Object {
   let out: u8[] = [];
-  return pdf.Text(out.concat(b[from:to]));
+  pdf.Text(out.concat(b[from:to]))
 }
 
 // `r` after the string `b` in the font `c`, which has glyphs of the kind
@@ -6078,7 +6078,7 @@ function (own r: Run) mixed(d: read.Document, c: Face, p: Procedures, scope: Sco
       from = k + 1;
     }
   }
-  return r.styled([part_of(b, from, b.len())], t);
+  r.styled([part_of(b, from, b.len())], t)
 }
 
 // `r` after it shows `items` in a Type 3 font. Each text render mode
@@ -6110,7 +6110,7 @@ function (own r: Run) drawn_text(d: read.Document, items: [pdf.Object]): Run {
       r = r.styled([item], t);
     }
   }
-  return r;
+  r
 }
 ```
 
@@ -6144,7 +6144,7 @@ function numbers(op: read.Operation): (f64[], bool) {
       out = out.append(read.real(o));
     }
   }
-  return (out, named);
+  (out, named)
 }
 
 // `g` with the fill colour or the stroke colour `c` in the space `s`.
@@ -6152,7 +6152,7 @@ function (g: Graphics) colored(stroke: bool, s: Space, c: raster.Color): Graphic
   if stroke {
     return Graphics { ...g, stroke_space: s, stroke: c, stroke_pattern: [] };
   }
-  return Graphics { ...g, fill_space: s, fill: c, fill_pattern: [] };
+  Graphics { ...g, fill_space: s, fill: c, fill_pattern: [] }
 }
 
 // The operators that set the numbers of a colour in the current space.
@@ -6166,7 +6166,7 @@ function kind_of(name: string): i32 {
   if name == "rg" || name == "RG" {
     return RGB;
   }
-  return if name == "k" || name == "K" { CMYK } else { UNKNOWN };
+  if name == "k" || name == "K" { CMYK } else { UNKNOWN }
 }
 
 // `r` with the space that the content names `name` as the space of a
@@ -6182,7 +6182,7 @@ function (own r: Run) in_space(d: read.Document, stroke: bool, name: string): Ru
   let old = r.scope.chosen;
   let chosen: Chosen[] = [];
   chosen = chosen.concat(old[if old.len() < KEPT { 0 } else { 1 }:old.len()]).append(Chosen { name: name, space: s });
-  return Run { ...r, g: r.g.colored(stroke, s, first_in(s)), scope: Scope { ...r.scope, chosen: chosen }, budget: r.budget - cost };
+  Run { ...r, g: r.g.colored(stroke, s, first_in(s)), scope: Scope { ...r.scope, chosen: chosen }, budget: r.budget - cost }
 }
 
 // `r` after the colour operator `op`. An operator with a capital letter
@@ -6208,7 +6208,7 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
     let s = if stroke { r.g.stroke_space } else { r.g.fill_space };
     return Run { ...r, g: r.g.colored(stroke, s, color_in(s, n)) };
   }
-  return r;
+  r
 }
 
 // The matrix of the six numbers `n`, or the unit matrix.
@@ -6216,7 +6216,7 @@ function matrix_of(n: f64[]): vector.Matrix {
   if n.len() != 6 {
     return vector.identity();
   }
-  return vector.Matrix { a: n[0], b: n[1], c: n[2], d: n[3], e: n[4], f: n[5] };
+  vector.Matrix { a: n[0], b: n[1], c: n[2], d: n[3], e: n[4], f: n[5] }
 }
 
 // The resources of the form `dict`, or `otherwise` for a form with none,
@@ -6226,7 +6226,7 @@ function resources_of(d: read.Document, dict: pdf.Object, otherwise: pdf.Object)
   if let pdf.Dict(_) = inside {
     return (inside, cost);
   }
-  return (otherwise, cost);
+  (otherwise, cost)
 }
 
 // The path of the rectangle of the four numbers `n`, or `None` for a
@@ -6235,7 +6235,7 @@ function box_of(n: f64[]): Option[vector.Path] {
   if n.len() != 4 {
     return None;
   }
-  return Some(vector.path().rect(n[0], n[1], n[2] - n[0], n[3] - n[1]));
+  Some(vector.path().rect(n[0], n[1], n[2] - n[0], n[3] - n[1]))
 }
 
 // The matrix, the resources and the box of the form `dict`, and the cost
@@ -6249,7 +6249,7 @@ function form_of(d: read.Document, dict: pdf.Object, outer: pdf.Object): Form {
   let (four, fourth) = numbers_of(d, box);
   let (resources, fifth) = resources_of(d, dict, outer);
   let (scope, sixth) = scope_of(d, resources, vector.identity());
-  return Form { matrix: matrix_of(six), scope: scope, box: box_of(four), cost: first + second + third + fourth + fifth + sixth };
+  Form { matrix: matrix_of(six), scope: scope, box: box_of(four), cost: first + second + third + fourth + fifth + sixth }
 }
 
 // `r` after the content of the form `number`, which has the dictionary
@@ -6273,7 +6273,7 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
   }
   let done = start.grouped(d, dict, data.bytes);
   let before: i32[] = [];
-  return Run { ...done, g: g, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(done.forms[0:done.forms.len() - 1]) };
+  Run { ...done, g: g, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(done.forms[0:done.forms.len() - 1]) }
 }
 
 // `r` after a paint of the image `number` with a blend mode that is not
@@ -6281,7 +6281,7 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
 function (own r: Run) blended_image(d: read.Document, number: i32, dict: pdf.Object): Run {
   let mode = r.g.blend;
   let (page, under, top) = r.lifted();
-  return top.with_image(d, number, dict).settled(page, under, mode, 255, raster.no_clip());
+  top.with_image(d, number, dict).settled(page, under, mode, 255, raster.no_clip())
 }
 
 // The state of a run before the content of a group, without its pixels
@@ -6331,7 +6331,7 @@ function (own r: Run) settled_on_backdrop(d: read.Document, content: [u8], own p
   let next = backed(put_back(painted, w, kept, back), group, full, w, kept, box, mode, alpha, values, paper);
   let both = Layer { spare: cleared(group, w, whole), mark: before.with(box.left, box.top, box.width, box.height), paper: paper, blends: true, knock: outside };
   let cost = box.width as i64 * (box.height as i64);
-  return Run { out: next, w: w, h: h, g: Graphics { ...g, blend: mode }, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left - cost, text: text, line: line, letters: letters, known: fonts, layers: shown, layer: both };
+  Run { out: next, w: w, h: h, g: Graphics { ...g, blend: mode }, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left - cost, text: text, line: line, letters: letters, known: fonts, layers: shown, layer: both }
 }
 
 const STATES: i32 = 1;
@@ -6350,13 +6350,13 @@ function kind_of_pair(a: u8, b: u8): i32 {
   if a == 68u8 && b == 111u8 {
     return OBJECTS;
   }
-  return if a == 84u8 && b == 102u8 { FONTS } else { 0 };
+  if a == 84u8 && b == 102u8 { FONTS } else { 0 }
 }
 
 // Whether the two bytes of `content` at `i` have no regular character
 // before them and after them.
 function is_word(content: [u8], i: i32): bool {
-  return (i == 0 || !read.is_regular(content[i - 1])) && (i + 2 == content.len() || !read.is_regular(content[i + 2]));
+  (i == 0 || !read.is_regular(content[i - 1])) && (i + 2 == content.len() || !read.is_regular(content[i + 2]))
 }
 
 // The resources that the operators of `content` use, of those that can
@@ -6370,7 +6370,7 @@ function used_in(content: [u8]): i32 {
       found |= kind;
     }
   }
-  return found;
+  found
 }
 
 // Whether the graphics state dictionary `state` has a blend mode other
@@ -6390,7 +6390,7 @@ function state_blends(d: read.Document, state: pdf.Object): (bool, i64) {
       }
     }
   }
-  return (false, cost);
+  (false, cost)
 }
 
 // The most entries of a dictionary of resources that `blend_in` reads.
@@ -6422,7 +6422,7 @@ function blend_in(d: read.Document, dict: pdf.Object, kind: i32): (bool, i64) {
       return (true, cost);
     }
   }
-  return (false, cost);
+  (false, cost)
 }
 
 // Whether a paint of the content `content` can have a blend mode other
@@ -6443,7 +6443,7 @@ function can_blend(d: read.Document, scope: Scope, content: [u8]): (bool, i64) {
       }
     }
   }
-  return (false, cost);
+  (false, cost)
 }
 
 // An element of a knockout group: the operator of a paint, an image with
@@ -6467,7 +6467,7 @@ function (own r: Run) with_element(d: read.Document, e: Element): Run {
 
 // Whether each paint in the graphics state `g` hides the pixels below it.
 function (g: Graphics) is_opaque(): bool {
-  return g.blend == 0 && g.fill_alpha == 255 && g.stroke_alpha == 255 && g.veil.len() == 0;
+  g.blend == 0 && g.fill_alpha == 255 && g.stroke_alpha == 255 && g.veil.len() == 0
 }
 
 // Whether the paint operator `name` hides the pixels below its shape. In
@@ -6481,7 +6481,7 @@ function (r: Run) plain_paint(name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // `r` after the content `content` of a knockout group that is not
@@ -6493,13 +6493,13 @@ function (own r: Run) knocking(d: read.Document, content: [u8]): Run {
   let knock = Knock { on: true, box: box, base: pixels_in(r.out, r.w, box), canvas: [] };
   let start = Run { ...r, layer: r.layer.with_knock(knock), budget: r.budget - area / 16i64 - 1i64 };
   let done = interpreted(d, start, content);
-  return Run { ...done, layer: done.layer.with_knock(no_knock()) };
+  Run { ...done, layer: done.layer.with_knock(no_knock()) }
 }
 
 // A canvas with the pixels of `base` in `box`.
 function canvas_of(base: [u8], w: i32, h: i32, box: vector.Region): u8[] {
   let out = __alloc_u8(4 * w * h);
-  return if base.len() == 0 { out } else { put_back(out, w, box, base) };
+  if base.len() == 0 { out } else { put_back(out, w, box, base) }
 }
 
 // `out` with an element of a knockout group, in the rectangle `area`.
@@ -6520,7 +6520,7 @@ function replaced(own out: u8[], painted: [u8], shape: [u8], base: [u8], w: i32,
       }
     }
   }
-  return out;
+  out
 }
 
 // `r` after the element `e` of a knockout group. The element paints two
@@ -6564,7 +6564,7 @@ function (own r: Run) knocked(d: read.Document, e: Element): Run {
   let clean = restored(painted, base, w, box, touched);
   let both = Layer { spare: cleared(shape, w, first.mark.region(w, h)), mark: mark.with(area.left, area.top, area.width, area.height), paper: paper, blends: blends || top.blends || g.blend != 0, knock: Knock { on: true, box: box, base: base, canvas: clean } };
   let cost = 2i64 * (area.width as i64) * (area.height as i64);
-  return Run { out: next, w: w, h: h, g: after, saved: stack, depth: deep, floor: low, trace: path, scope: names, forms: outer, budget: rest - cost, text: place, line: row, letters: glyphs, known: faces, layers: seen, layer: both };
+  Run { out: next, w: w, h: h, g: after, saved: stack, depth: deep, floor: low, trace: path, scope: names, forms: outer, budget: rest - cost, text: place, line: row, letters: glyphs, known: faces, layers: seen, layer: both }
 }
 
 // `canvas` with the pixels of `base` in the rectangle `area` again.
@@ -6580,7 +6580,7 @@ function restored(own canvas: u8[], base: [u8], w: i32, box: vector.Region, area
       canvas = canvas.with(to + k, base[from + k]);
     }
   }
-  return canvas;
+  canvas
 }
 
 // `r` after the content `content` of a transparency group, which paints
@@ -6602,7 +6602,7 @@ function (own r: Run) layered(d: read.Document, content: u8[], isolated: bool, k
     return done.settled(page, under, mode, alpha, values);
   }
   let start = Start { g: g, saved: saved, depth: depth, floor: floor, scope: scope, forms: forms, text: text, line: line, letters: letters };
-  return done.settled_on_backdrop(d, content, page, under, start, knocks, mode, alpha, values);
+  done.settled_on_backdrop(d, content, page, under, start, knocks, mode, alpha, values)
 }
 
 // `r` after the content `content` of a form with the dictionary `dict`.
@@ -6634,7 +6634,7 @@ function (own r: Run) grouped(d: read.Document, dict: pdf.Object, content: u8[])
       return interpreted(d, r, content);
     }
   }
-  return r.layered(d, content, isolated, knocks);
+  r.layered(d, content, isolated, knocks)
 }
 
 // The table of a soft mask with the transfer function `o`, and the cost
@@ -6656,7 +6656,7 @@ function transfer_of(d: read.Document, o: pdf.Object): (u8[], i64) {
   for k in 0..256 {
     table = table.with(k, level(f.eval([k as f64 / 255.0])[0]) as u8);
   }
-  return (table, budget - left + 256i64 * f.steps());
+  (table, budget - left + 256i64 * f.steps())
 }
 
 // The colour below the group of a soft mask, and the cost of the read:
@@ -6673,7 +6673,7 @@ function back_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (raster
   if n.len() == 0 || s.kind == UNKNOWN || s.kind == 2 || s.kind > CMYK && named.kind == UNKNOWN {
     return (raster.black(), cost);
   }
-  return (color_in(s, n), cost);
+  (color_in(s, n), cost)
 }
 
 // How the soft mask `mask` gets its values, and the cost of the read.
@@ -6686,7 +6686,7 @@ function soft_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Soft, 
     return (Soft { luminosity: false, back: raster.black(), table: table }, first + second);
   }
   let (back, third) = back_of(d, mask, group);
-  return (Soft { luminosity: true, back: back, table: table }, first + second + third);
+  (Soft { luminosity: true, back: back, table: table }, first + second + third)
 }
 
 // `r` with the soft mask `soft`, whose group is the form `number` with
@@ -6710,7 +6710,7 @@ function (own r: Run) veiled(d: read.Document, number: i32, dict: pdf.Object, co
   let (values, back) = done.lowered(page, under, soft, whole);
   let masked = Graphics { ...g, clip: raster.narrowed(g.clip, values.mask), veil: [Veil { shape: g.clip, values: values }] };
   let before: i32[] = [];
-  return Run { ...back, g: masked, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(back.forms[0:back.forms.len() - 1]), budget: back.budget - CLIP * cost_of(values.mask) };
+  Run { ...back, g: masked, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(back.forms[0:back.forms.len() - 1]), budget: back.budget - CLIP * cost_of(values.mask) }
 }
 
 // `r` with the soft mask of the dictionary `mask`. A mask has no effect
@@ -6732,7 +6732,7 @@ function (own r: Run) with_veil(d: read.Document, mask: pdf.Object): Run {
   let (soft, cost) = soft_of(d, mask, dict);
   let ready = Run { ...spent, budget: spent.budget - cost };
   let shut = ready.forms.len() >= FORMS || ready.forms.contains(number);
-  return ready.veiled(d, number, dict, data.bytes[0:if shut { 0 } else { data.bytes.len() }], soft);
+  ready.veiled(d, number, dict, data.bytes[0:if shut { 0 } else { data.bytes.len() }], soft)
 }
 
 // `r` after the `SMask` of the graphics state dictionary `state`. A
@@ -6750,7 +6750,7 @@ function (own r: Run) softened(d: read.Document, state: pdf.Object): Run {
   if let pdf.Dict(_) = value {
     return bare.with_veil(d, value);
   }
-  return bare;
+  bare
 }
 
 // `r` after `Do` paints the external object `name`.
@@ -6778,14 +6778,14 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
       return spent;
     }
   }
-  return spent.formed(d, number, dict);
+  spent.formed(d, number, dict)
 }
 
 // `r` with its graphics state saved.
 function (own r: Run) kept(): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let more = if depth < saved.len() { saved.with(depth, g) } else { saved.append(g) };
-  return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer };
+  Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer }
 }
 
 // `r` after an operator of the pen.
@@ -6809,7 +6809,7 @@ function (own r: Run) penned(d: read.Document, op: read.Operation): Run {
     let (dashes, cost) = numbers_of(d, op.operands[0]);
     return Run { ...r, g: r.g.dashed(dashes, operand(op, 1)), budget: r.budget - cost };
   }
-  return r;
+  r
 }
 
 // `r` after an operator of the graphics state.
@@ -6840,22 +6840,22 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
   if name == "sh" {
     return r.with_shading(d, read.name_of(op.operands[0]));
   }
-  return r.penned(d, op);
+  r.penned(d, op)
 }
 
 // Whether `name` is an operator that makes a path.
 function makes_path(name: string): bool {
-  return name == "m" || name == "l" || name == "c" || name == "v" || name == "y" || name == "h" || name == "re";
+  name == "m" || name == "l" || name == "c" || name == "v" || name == "y" || name == "h" || name == "re"
 }
 
 // Whether `name` is an operator that ends a path.
 function ends_path(name: string): bool {
-  return name == "n" || fill_of(name) != 0 || strokes(name);
+  name == "n" || fill_of(name) != 0 || strokes(name)
 }
 
 // Whether `name` is an operator that sets a colour.
 function sets_color(name: string): bool {
-  return kind_of(name) != UNKNOWN || name == "cs" || name == "CS" || NUMBERS.contains(name);
+  kind_of(name) != UNKNOWN || name == "cs" || name == "CS" || NUMBERS.contains(name)
 }
 
 // The operators that need six operands, and those that need four, three,
@@ -6884,7 +6884,7 @@ function needs(name: string): i32 {
   if TWO.contains(name) {
     return 2;
   }
-  return if ONE.contains(name) { 1 } else { 0 };
+  if ONE.contains(name) { 1 } else { 0 }
 }
 
 // `op` with only the last operands that its operator needs. The
@@ -6896,14 +6896,14 @@ function trimmed(op: read.Operation): read.Operation {
     return op;
   }
   let kept: pdf.Object[] = [];
-  return read.Operation { operator: op.operator, operands: kept.concat(op.operands[extra:op.operands.len()]), next: op.next };
+  read.Operation { operator: op.operator, operands: kept.concat(op.operands[extra:op.operands.len()]), next: op.next }
 }
 
 // Whether `op` starts optional content, in the scope `scope`: a
 // sequence with the tag `OC` in content that shows.
 function starts_optional(scope: Scope, op: read.Operation): bool {
   let n = op.operands.len();
-  return scope.hidden == 0 && op.operator == "BDC" && n >= 2 && read.name_of(op.operands[n - 2]) == "OC";
+  scope.hidden == 0 && op.operator == "BDC" && n >= 2 && read.name_of(op.operands[n - 2]) == "OC"
 }
 
 // `r` after the operator `op` of marked content: `BMC`, `BDC` or `EMC`.
@@ -6922,7 +6922,7 @@ function (own r: Run) marked(d: read.Document, op: read.Operation): Run {
   let name = read.name_of(op.operands[op.operands.len() - 1]);
   let (seen, cost) = d.shows_with_cost(r.layers, read.get(scope.properties, name), 0i64);
   let hidden = if seen { 0 } else { marks };
-  return Run { ...r, scope: Scope { ...scope, marks: marks, hidden: hidden }, budget: r.budget - cost - read.entry_count(scope.properties) };
+  Run { ...r, scope: Scope { ...scope, marks: marks, hidden: hidden }, budget: r.budget - cost - read.entry_count(scope.properties) }
 }
 
 // `r` after the operation `op` in content that does not show. The
@@ -6948,7 +6948,7 @@ function (own r: Run) passed(d: read.Document, op: read.Operation): Run {
   let unseen = Style { ...r.g.style, mode: if clips { 7 } else { 3 } };
   let after = r.with_style(unseen).acted(d, op);
   let style = Style { ...after.g.style, mode: mode };
-  return after.with_style(style);
+  after.with_style(style)
 }
 
 // `r` after the operation `before`.
@@ -6964,7 +6964,7 @@ function (own r: Run) done(d: read.Document, before: read.Operation): Run {
   if r.scope.hidden > 0 {
     return r.passed(d, op);
   }
-  return if paints(op.operator) { r.with_paint(d, op) } else { r.acted(d, op) };
+  if paints(op.operator) { r.with_paint(d, op) } else { r.acted(d, op) }
 }
 
 // `r` after the paint operator `op`.
@@ -6972,13 +6972,13 @@ function (own r: Run) with_paint(d: read.Document, op: read.Operation): Run {
   if r.layer.knock.on && !r.plain_paint(op.operator) {
     return r.knocked(d, Act(op));
   }
-  return if r.g.blend != 0 { r.blended(d, op) } else { r.acted(d, op) };
+  if r.g.blend != 0 { r.blended(d, op) } else { r.acted(d, op) }
 }
 
 // Whether `name` is an operator that paints. `Do` is not one of them: an
 // image and a transparency group get a layer when they paint.
 function paints(name: string): bool {
-  return ends_path(name) && name != "n" || SHOWS.contains(name) || name == "sh" || name == "BI";
+  ends_path(name) && name != "n" || SHOWS.contains(name) || name == "sh" || name == "BI"
 }
 
 // `r` after the operation `op`, which paints with a blend mode that is
@@ -6987,7 +6987,7 @@ function paints(name: string): bool {
 function (own r: Run) blended(d: read.Document, op: read.Operation): Run {
   let mode = r.g.blend;
   let (page, under, top) = r.lifted();
-  return top.acted(d, op).settled(page, under, mode, 255, raster.no_clip());
+  top.acted(d, op).settled(page, under, mode, 255, raster.no_clip())
 }
 
 // `r` after the operation `op`, which has the operands that its operator
@@ -7010,7 +7010,7 @@ function (own r: Run) acted(d: read.Document, op: read.Operation): Run {
   if is_text(name) {
     return r.typed(d, op);
   }
-  return r.drawn(d, op);
+  r.drawn(d, op)
 }
 
 // `r` after the content `content`.
@@ -7024,7 +7024,7 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
     at = op.next;
     r = Run { ...r, budget: r.budget - OPERATOR }.done(d, op);
   }
-  return r;
+  r
 }
 ```
 
@@ -7062,7 +7062,7 @@ function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vecto
     return (None, cost);
   }
   let (sx, sy) = ((to.right - to.left) / w, (to.top - to.bottom) / h);
-  return (Some(vector.Matrix { a: sx, b: 0.0, c: 0.0, d: sy, e: to.left - left * sx, f: to.bottom - bottom * sy }), cost);
+  (Some(vector.Matrix { a: sx, b: 0.0, c: 0.0, d: sy, e: to.left - left * sx, f: to.bottom - bottom * sy }), cost)
 }
 
 // The kinds of annotations that have a mark with no appearance.
@@ -7077,7 +7077,7 @@ const LINES: string[] = ["Line", "PolyLine", "Ink"];
 // Whether a reader shows the annotation `a` on a screen. A `Popup` shows
 // only when a person opens it.
 function shows(a: read.Annotation): bool {
-  return (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup" && (a.appearance > 0 || MARKED.contains(a.kind));
+  (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup" && (a.appearance > 0 || MARKED.contains(a.kind))
 }
 
 // The operation of the operator `name` with the numbers `numbers`.
@@ -7086,16 +7086,16 @@ function operation(name: string, numbers: f64[]): read.Operation {
   for n in numbers {
     operands = operands.append(pdf.Real(n));
   }
-  return read.Operation { operator: name, operands: operands, next: 0 };
+  read.Operation { operator: name, operands: operands, next: 0 }
 }
 
 // The number `o`, or `usual` for an object that is not a number.
 function real_or(o: pdf.Object, usual: f64): f64 {
-  return match o {
+  match o {
     pdf.Int(n) => n as f64,
     pdf.Real(x) => x,
     _ => usual,
-  };
+  }
 }
 
 // The width of the line of a mark and its dashes. `under` is true for a
@@ -7129,7 +7129,7 @@ function border_of(d: read.Document, dict: pdf.Object): (Border, i64) {
   }
   let (width, third) = d.resolved_with_cost(items[2]);
   let (dashes, fourth) = if items.len() > 3 { numbers_of(d, items[3]) } else { ([], 0i64) };
-  return (Border { width: read.real(width), dashes: dashes, under: false }, first + second + third + fourth);
+  (Border { width: read.real(width), dashes: dashes, under: false }, first + second + third + fourth)
 }
 
 // The operation that sets the colour with the numbers `c`, for a stroke
@@ -7137,7 +7137,7 @@ function border_of(d: read.Document, dict: pdf.Object): (Border, i64) {
 // colour.
 function color_operation(c: f64[], line: bool): Option[read.Operation] {
   let (fill, stroke) = if c.len() == 1 { ("g", "G") } else if c.len() == 3 { ("rg", "RG") } else if c.len() == 4 { ("k", "K") } else { ("", "") };
-  return if fill == "" { None } else { Some(operation(if line { stroke } else { fill }, c)) };
+  if fill == "" { None } else { Some(operation(if line { stroke } else { fill }, c)) }
 }
 
 // `r` after the operations `all`.
@@ -7148,7 +7148,7 @@ function (own r: Run) followed(d: read.Document, all: read.Operation[]): Run {
     }
     r = Run { ...r, budget: r.budget - OPERATOR }.done(d, op);
   }
-  return r;
+  r
 }
 
 // The numbers of the key `key` of `dict`, or `usual` when `dict` does not
@@ -7159,7 +7159,7 @@ function (own r: Run) numbers_at(d: read.Document, dict: pdf.Object, key: string
     return (r, usual);
   }
   let (numbers, cost) = numbers_of(d, value);
-  return (Run { ...r, budget: r.budget - cost }, numbers);
+  (Run { ...r, budget: r.budget - cost }, numbers)
 }
 
 // The operations of a path through the points of `numbers`, each an x and
@@ -7171,7 +7171,7 @@ function line_through(numbers: f64[]): read.Operation[] {
     out = out.append(operation(if i == 0 { "m" } else { "l" }, [numbers[i], numbers[i + 1]]));
     i += 2;
   }
-  return out;
+  out
 }
 
 // The operations of the path of an ellipse with the centre (x, y) and the
@@ -7179,21 +7179,21 @@ function line_through(numbers: f64[]): read.Operation[] {
 function ellipse(x: f64, y: f64, a: f64, b: f64): read.Operation[] {
   let k = 0.5522847498307936;
   let (p, q) = (k * a, k * b);
-  return [
+  [
     operation("m", [x + a, y]),
     operation("c", [x + a, y + q, x + p, y + b, x, y + b]),
     operation("c", [x - p, y + b, x - a, y + q, x - a, y]),
     operation("c", [x - a, y - q, x - p, y - b, x, y - b]),
     operation("c", [x + p, y - b, x + a, y - q, x + a, y]),
     operation("h", []),
-  ];
+  ]
 }
 
 // The shape of the end `name` of a line, and whether it is closed. The
 // numbers are an x and a y for each point. The x goes along the line to
 // its end, which is at (0, 0). The unit is the size of the shape.
 function end_shape(name: string): (f64[], bool) {
-  return match name {
+  match name {
     "OpenArrow" => ([-0.866, 0.5, 0.0, 0.0, -0.866, -0.5], false),
     "ClosedArrow" => ([-0.866, 0.5, 0.0, 0.0, -0.866, -0.5], true),
     "ROpenArrow" => ([0.866, 0.5, 0.0, 0.0, 0.866, -0.5], false),
@@ -7203,7 +7203,7 @@ function end_shape(name: string): (f64[], bool) {
     "Square" => ([-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5], true),
     "Diamond" => ([-0.5, 0.0, 0.0, -0.5, 0.5, 0.0, 0.0, 0.5], true),
     _ => ([], false),
-  };
+  }
 }
 
 // The operations of the end `name` of a line. The line goes from (ax, ay)
@@ -7227,7 +7227,7 @@ function line_end(name: string, ax: f64, ay: f64, x: f64, y: f64, size: f64, bot
     i += 2;
   }
   let path = line_through(points);
-  return if closed { path.append(operation("h", [])).append(operation(both, [])) } else { path.append(operation("S", [])) };
+  if closed { path.append(operation("h", [])).append(operation(both, [])) } else { path.append(operation("S", [])) }
 }
 
 // A part of a text that has a mark: its top side from (ax, ay) to
@@ -7242,7 +7242,7 @@ function quad_at(n: f64[], at: i32): Quad {
   if (x1 - x0) * (x3 - x2) + (y1 - y0) * (y3 - y2) < 0.0 {
     return Quad { ax: x3, ay: y3, bx: x2, by: y2, cx: x0, cy: y0, dx: x1, dy: y1 };
   }
-  return Quad { ax: x0, ay: y0, bx: x1, by: y1, cx: x2, cy: y2, dx: x3, dy: y3 };
+  Quad { ax: x0, ay: y0, bx: x1, by: y1, cx: x2, cy: y2, dx: x3, dy: y3 }
 }
 
 // The point of `q` at `along` from its left side to its right side, and
@@ -7250,20 +7250,20 @@ function quad_at(n: f64[], at: i32): Quad {
 function (q: Quad) at(along: f64, up: f64): (f64, f64) {
   let (lx, ly) = (q.cx + (q.ax - q.cx) * up, q.cy + (q.ay - q.cy) * up);
   let (rx, ry) = (q.dx + (q.bx - q.dx) * up, q.dy + (q.by - q.dy) * up);
-  return (lx + (rx - lx) * along, ly + (ry - ly) * along);
+  (lx + (rx - lx) * along, ly + (ry - ly) * along)
 }
 
 // The length of the line between two points of `q`.
 function (q: Quad) between(a: (f64, f64), b: (f64, f64)): f64 {
   let ((ax, ay), (bx, by)) = (a, b);
-  return ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt();
+  ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt()
 }
 
 // The operations of a straight line in `q` at `up` of its height.
 function (q: Quad) ruled(up: f64): read.Operation[] {
   let ((ax, ay), (bx, by)) = (q.at(0.0, up), q.at(1.0, up));
   let height = q.between(q.at(0.5, 0.0), q.at(0.5, 1.0));
-  return [operation("w", [height / 16.0]), operation("m", [ax, ay]), operation("l", [bx, by]), operation("S", [])];
+  [operation("w", [height / 16.0]), operation("m", [ax, ay]), operation("l", [bx, by]), operation("S", [])]
 }
 
 // The most parts of a line that goes up and down.
@@ -7278,12 +7278,12 @@ function (q: Quad) waved(): read.Operation[] {
     let (x, y) = q.at(i as f64 / (n as f64), if i % 2 == 0 { 0.03 } else { 0.12 });
     points = points.append(x).append(y);
   }
-  return [operation("w", [height / 24.0])].concat(line_through(points)).append(operation("S", []));
+  [operation("w", [height / 24.0])].concat(line_through(points)).append(operation("S", []))
 }
 
 // The operations of the area of `q`.
 function (q: Quad) area(): read.Operation[] {
-  return line_through([q.ax, q.ay, q.bx, q.by, q.dx, q.dy, q.cx, q.cy]).append(operation("h", []));
+  line_through([q.ax, q.ay, q.bx, q.by, q.dx, q.dy, q.cx, q.cy]).append(operation("h", []))
 }
 
 // `r` after the mark `a` on the parts of a text. A highlight uses the
@@ -7305,7 +7305,7 @@ function (own r: Run) text_marked(d: read.Document, a: read.Annotation): Run {
     s = s.followed(d, marks);
     at += 8;
   }
-  return if a.kind == "Highlight" { s.done(d, operation("f", [])) } else { s };
+  if a.kind == "Highlight" { s.done(d, operation("f", [])) } else { s }
 }
 
 // `r` after the mark `a` of the kind `Link`, `Square` or `Circle`: a
@@ -7324,7 +7324,7 @@ function (own r: Run) boxed(d: read.Document, a: read.Annotation, b: Border, pai
     return s.followed(d, line_through([a.box.left + left, y0, a.box.right - right, y0]).append(operation("S", [])));
   }
   let path = if a.kind == "Circle" { ellipse(0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (x1 - x0), 0.5 * (y1 - y0)) } else { [operation("re", [x0, y0, x1 - x0, y1 - y0])] };
-  return s.followed(d, path.append(operation(paint, [])));
+  s.followed(d, path.append(operation(paint, [])))
 }
 
 // `r` after the mark `a` of the kind `Line`, `PolyLine` or `Polygon`.
@@ -7352,7 +7352,7 @@ function (own r: Run) lines_marked(d: read.Document, a: read.Annotation, b: Bord
   // The ends have no dashes.
   t = t.followed(d, [read.Operation { operator: "d", operands: [pdf.List([]), pdf.Int(0i64)], next: 0 }]);
   t = t.followed(d, line_end(read.name_of(names[0]), n[2], n[3], n[0], n[1], size, both));
-  return t.followed(d, line_end(read.name_of(names[1]), n[last - 2], n[last - 1], n[last], n[last + 1], size, both));
+  t.followed(d, line_end(read.name_of(names[1]), n[last - 2], n[last - 1], n[last], n[last + 1], size, both))
 }
 
 // `r` after the mark `a` of the kind `Ink`: the lines of a pen, which has
@@ -7375,7 +7375,7 @@ function (own r: Run) drawn_by_pen(d: read.Document, a: read.Annotation): Run {
       s = s.followed(d, line_through(points).append(operation("S", [])));
     }
   }
-  return s;
+  s
 }
 
 // `r` after the mark `a` of the kind `Text`: a sheet of paper of 18 by 18
@@ -7387,7 +7387,7 @@ function (own r: Run) sheet(d: read.Document, a: read.Annotation): Run {
     let at = y - 5.0 - 4.0 * (k as f64);
     s = s.followed(d, line_through([x + 4.5, at, x + 13.5, at]).append(operation("S", [])));
   }
-  return s;
+  s
 }
 
 // The operator that paints a closed shape with a line, an inside or the
@@ -7396,7 +7396,7 @@ function closed_paint(line: bool, inside: bool): string {
   if line {
     return if inside { "B" } else { "S" };
   }
-  return if inside { "f" } else { "n" };
+  if inside { "f" } else { "n" }
 }
 
 // `r` after the mark `a` of a line or a shape. `colored` is true when its
@@ -7415,11 +7415,11 @@ function (own r: Run) shape_marked(d: read.Document, a: read.Annotation, colored
     t = t.done(d, op);
   }
   let paint = closed_paint(strokes, fill.is_some());
-  return match a.kind {
+  match a.kind {
     "Link" | "Square" | "Circle" => t.boxed(d, a, b, paint),
     "Ink" => t.drawn_by_pen(d, a),
     _ => t.lines_marked(d, a, b, paint),
-  };
+  }
 }
 
 // `r` after the mark of the annotation `a`, which has no appearance.
@@ -7436,7 +7436,7 @@ function (own r: Run) marked_by(d: read.Document, a: read.Annotation): Run {
   if a.kind == "Text" {
     return t.sheet(d, a);
   }
-  return if ON_TEXT.contains(a.kind) { t.text_marked(d, a) } else { t.shape_marked(d, a, true) };
+  if ON_TEXT.contains(a.kind) { t.text_marked(d, a) } else { t.shape_marked(d, a, true) }
 }
 
 // The matrix that keeps the annotation `a` upright on a page that turns
@@ -7448,7 +7448,7 @@ function upright(a: read.Annotation, turn: i32): vector.Matrix {
   }
   let (x, y) = (a.box.left, a.box.top);
   let (c, s) = if turn == 1 { (0.0, 1.0) } else if turn == 2 { (-1.0, 0.0) } else { (0.0, -1.0) };
-  return vector.Matrix { a: c, b: s, c: 0.0 - s, d: c, e: x - c * x + s * y, f: y - s * x - c * y };
+  vector.Matrix { a: c, b: s, c: 0.0 - s, d: c, e: x - c * x + s * y, f: y - s * x - c * y }
 }
 
 // `r` after the annotation `a` of a page whose view has the matrix `view`
@@ -7474,7 +7474,7 @@ function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.M
   let Some(moved) = place else {
     return start;
   };
-  return Run { ...start, g: first_state(moved.then(m)) }.formed(d, a.appearance, dict);
+  Run { ...start, g: first_state(moved.then(m)) }.formed(d, a.appearance, dict)
 }
 
 // `r` after the annotations of the page `p`, in the order of the page.
@@ -7490,7 +7490,7 @@ function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Mat
     }
     r = r.noted(d, a, view, quarters(p));
   }
-  return r;
+  r
 }
 ```
 
@@ -7510,12 +7510,12 @@ struct View { matrix: vector.Matrix, width: i32, height: i32 }
 // is not from 1 to `MAX_PIXELS`.
 function pixels_of(length: f64): i32 {
   let n = (length - 0.000001).ceil();
-  return if n >= 1.0 && n <= MAX_PIXELS as f64 { n as i32 } else { 0 };
+  if n >= 1.0 && n <= MAX_PIXELS as f64 { n as i32 } else { 0 }
 }
 
 // The turn of the page `p` to the right, in quarters of a circle.
 function quarters(p: read.Page): i32 {
-  return (p.rotate / 90 % 4 + 4) % 4;
+  (p.rotate / 90 % 4 + 4) % 4
 }
 
 // The matrix of the crop box `b` at the scale `s`, for the rotation
@@ -7532,7 +7532,7 @@ function turned(b: read.Box, s: f64, turn: i32): vector.Matrix {
   if turn == 3 {
     return vector.Matrix { a: 0.0, b: 0.0 - s, c: 0.0 - s, d: 0.0, e: top * s, f: right * s };
   }
-  return vector.Matrix { a: s, b: 0.0, c: 0.0, d: 0.0 - s, e: 0.0 - left * s, f: top * s };
+  vector.Matrix { a: s, b: 0.0, c: 0.0, d: 0.0 - s, e: 0.0 - left * s, f: top * s }
 }
 
 // The view of the whole page `p` at the scale `scale`, or `None` when a
@@ -7550,12 +7550,12 @@ function view_of(p: read.Page, scale: f64): Option[View] {
   if w == 0 || h == 0 {
     return None;
   }
-  return Some(View { matrix: turned(p.crop, s, turn), width: w, height: h });
+  Some(View { matrix: turned(p.crop, s, turn), width: w, height: h })
 }
 
 // Whether a picture can have `w` by `h` pixels.
 function fits(w: i32, h: i32): bool {
-  return w > 0 && h > 0 && w as i64 * (h as i64) <= MAX_PIXELS as i64;
+  w > 0 && h > 0 && w as i64 * (h as i64) <= MAX_PIXELS as i64
 }
 
 // The matrix that takes a point of the page `p`, in the units of the
@@ -7566,7 +7566,7 @@ pub function page_matrix(p: read.Page, scale: f64): Option[vector.Matrix] {
   let Some(view) = view_of(p, scale) else {
     return None;
   };
-  return Some(view.matrix);
+  Some(view.matrix)
 }
 
 // The width and the height of the picture that `page` gives for the page
@@ -7579,7 +7579,7 @@ pub function size_of(p: read.Page, scale: f64): Option[(i32, i32)] {
   if !fits(view.width, view.height) {
     return None;
   }
-  return Some((view.width, view.height));
+  Some((view.width, view.height))
 }
 
 // The width and the height of the whole picture of the page `p` at the
@@ -7590,7 +7590,7 @@ pub function extent_of(p: read.Page, scale: f64): Option[(i32, i32)] {
   let Some(view) = view_of(p, scale) else {
     return None;
   };
-  return Some((view.width, view.height));
+  Some((view.width, view.height))
 }
 
 // A picture of `w` by `h` white pixels with no paint.
@@ -7606,7 +7606,7 @@ function paper(w: i32, h: i32): u8[] {
     out = out.with(i, 255u8).with(i + 1, 255u8).with(i + 2, 255u8);
     i += 4;
   }
-  return out;
+  out
 }
 
 // The pixels `out` of a page as a picture has them: each is opaque.
@@ -7621,13 +7621,13 @@ function opaque(own out: u8[]): u8[] {
     out = out.with(i + 3, 255u8);
     i += 4;
   }
-  return out;
+  out
 }
 
 // The graphics state at the start of a page whose view has the matrix
 // `m`.
 function first_state(m: vector.Matrix): Graphics {
-  return Graphics {
+  Graphics {
     matrix: m,
     fill: raster.black(),
     stroke: raster.black(),
@@ -7644,14 +7644,14 @@ function first_state(m: vector.Matrix): Graphics {
     clip: raster.no_clip(),
     veil: [],
     style: Style { face: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0, mode: 0 },
-  };
+  }
 }
 
 // The picture of the page `p` of `d`, with `scale` pixels for each unit
 // of the page.
 pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, read.ReadError] {
   let (picture, _) = page_with(d, p, scale, known())?;
-  return Ok(picture);
+  Ok(picture)
 }
 
 // As `page`, with the fonts `known` that the module read before. Also the
@@ -7663,14 +7663,14 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Kn
   if !fits(view.width, view.height) {
     return Err(no_size());
   }
-  return page_through(d, p, view.matrix, view.width, view.height, known);
+  page_through(d, p, view.matrix, view.width, view.height, known)
 }
 
 // The rectangle `at` of the picture of the page `p` of `d` at the scale
 // `scale`. `extent_of` gives the size of the whole picture.
 pub function section(d: read.Document, p: read.Page, scale: f64, at: Section): Result[Picture, read.ReadError] {
   let (picture, _) = section_with(d, p, scale, at, known())?;
-  return Ok(picture);
+  Ok(picture)
 }
 
 // As `section`, with the fonts `known` that the module read before. Also
@@ -7685,11 +7685,11 @@ pub function section_with(d: read.Document, p: read.Page, scale: f64, at: Sectio
   }
   let whole = at.left == 0 && at.top == 0;
   let moved = if whole { view.matrix } else { view.matrix.then(vector.translation(0.0 - at.left as f64, 0.0 - at.top as f64)) };
-  return page_through(d, p, moved, at.width, at.height, known);
+  page_through(d, p, moved, at.width, at.height, known)
 }
 
 function no_size(): read.ReadError {
-  return read.ReadError { offset: 0, reason: "the picture of the page has no size that the module can make", password: false };
+  read.ReadError { offset: 0, reason: "the picture of the page has no size that the module can make", password: false }
 }
 
 // The picture of `w` by `h` pixels of the page `p` of `d` through the
@@ -7718,7 +7718,7 @@ function page_through(d: read.Document, p: read.Page, view: vector.Matrix, w: i3
   };
   let done = interpreted(d, start, content).annotated(d, p, view);
   let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget: _, text: _, line: _, letters: _, known: fonts, layers: _, layer: _ } = done;
-  return Ok((Picture { width: w, height: h, rgba: opaque(out) }, fonts));
+  Ok((Picture { width: w, height: h, rgba: opaque(out) }, fonts))
 }
 ```
 

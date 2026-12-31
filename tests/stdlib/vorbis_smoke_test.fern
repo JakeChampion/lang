@@ -45,11 +45,11 @@ function reference(): test.TestOutcome {
     rendered += value.samples.len();
     packet += 1;
   }
-  return if rendered == v.frames { test.pass() } else { test.fail("complete frame count") };
+  if rendered == v.frames { test.pass() } else { test.fail("complete frame count") }
 }
 
 function main(): i32 {
   let runner = test.new("Vorbis independent packet interpreter smoke");
   runner = runner.it("public-API libvorbis float PCM through floor and residue synthesis", reference);
-  return runner.finish();
+  runner.finish()
 }

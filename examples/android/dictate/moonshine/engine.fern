@@ -38,19 +38,19 @@ pub const MOST_SECONDS: i32 = 60;
 function files_of(repository: string, revision: string, size: i64, sha256: string): install.Manifest {
   let words = install.File { name: TOKENIZER, size: 1676069, sha256: "28bbc54a47dfa33673affa26010f23ac452685b18c76e81451d9b3ea25a54d54" };
   let weights = install.File { name: WEIGHTS, size: size, sha256: sha256 };
-  return install.Manifest { model: repository, revision: revision, licence: "MIT", files: [words, weights] };
+  install.Manifest { model: repository, revision: revision, licence: "MIT", files: [words, weights] }
 }
 
 // The files of moonshine-streaming-tiny.
 pub function tiny(): install.Manifest {
-  return files_of("UsefulSensors/moonshine-streaming-tiny", "f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a", 176237308, "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040");
+  files_of("UsefulSensors/moonshine-streaming-tiny", "f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a", 176237308, "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040")
 }
 
 // The files of Parakeet TDT 0.6B v3 of NVIDIA.
 function parakeet_files(): install.Manifest {
   let words = install.File { name: TOKENIZER, size: 1159960, sha256: "bd321b096832a3f270bd3b2a88823957920f1a5c5ada71114a26ea729d0cbe91" };
   let weights = install.File { name: BLOCKS, size: 713975456, sha256: "e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e" };
-  return install.Manifest { model: "nvidia/parakeet-tdt-0.6b-v3", revision: "541d1f99c6b0c3cd0b11a95167540bb8edefd82b", licence: "CC BY 4.0", files: [words, weights] };
+  install.Manifest { model: "nvidia/parakeet-tdt-0.6b-v3", revision: "541d1f99c6b0c3cd0b11a95167540bb8edefd82b", licence: "CC BY 4.0", files: [words, weights] }
 }
 
 // The family of a model. A Moonshine model needs its configuration.
@@ -66,7 +66,7 @@ pub struct Offer { name: string, dir: string, kind: Kind, files: install.Manifes
 pub function offers(): Offer[] {
   let small = files_of("moonshine-ai/moonshine-streaming-small", "2c036506f23a09c18df5a50057599ba6d9280999", 560571228, "003635df57b9a47771fd94a6290ab517d7487d0026c165ca9f2ac90411802646");
   let medium = files_of("moonshine-ai/moonshine-streaming-medium", "57b843633a8c183cadf6699ffa761377a933a866", 1063634564, "1b431906c919f373c671ffe8516a0125a4e3ffca4a69255c7fd05782abf6a103");
-  return [Offer { name: "Tiny", dir: "moonshine", kind: Moonshine(model.tiny()), files: tiny(), words: "moonshine-words.json" }, Offer { name: "Small", dir: "moonshine-small", kind: Moonshine(model.small()), files: small, words: "moonshine-words.json" }, Offer { name: "Medium", dir: "moonshine-medium", kind: Moonshine(model.medium()), files: medium, words: "moonshine-words.json" }, Offer { name: "Parakeet", dir: "parakeet", kind: Parakeet, files: parakeet_files(), words: "parakeet-words.json" }];
+  [Offer { name: "Tiny", dir: "moonshine", kind: Moonshine(model.tiny()), files: tiny(), words: "moonshine-words.json" }, Offer { name: "Small", dir: "moonshine-small", kind: Moonshine(model.small()), files: small, words: "moonshine-words.json" }, Offer { name: "Medium", dir: "moonshine-medium", kind: Moonshine(model.medium()), files: medium, words: "moonshine-words.json" }, Offer { name: "Parakeet", dir: "parakeet", kind: Parakeet, files: parakeet_files(), words: "parakeet-words.json" }]
 }
 
 // The licence, the languages and the version of the model `o`. The version
@@ -76,7 +76,7 @@ pub function about(o: Offer): string {
     Moonshine(_) => " licence, English",
     Parakeet => " licence, NVIDIA, 25 languages",
   };
-  return o.files.licence + languages + ", version " + o.files.revision.take(7);
+  o.files.licence + languages + ", version " + o.files.revision.take(7)
 }
 
 // The megabytes of the files of the model `m`.
@@ -85,7 +85,7 @@ pub function size(m: install.Manifest): i64 {
   for f in m.files {
     total += f.size;
   }
-  return (total + 999999i64) / 1000000i64;
+  (total + 999999i64) / 1000000i64
 }
 
 // Copies the tokenizer to the directory `to` from the first directory of
@@ -117,21 +117,21 @@ pub function give_words(bytes: u8[], to: string, m: install.Manifest): () {
 
 // The line of the page for an install that stopped.
 function told(e: install.Error): string {
-  return match e {
+  match e {
     install.NoDirectory(_) => "CANNOT MAKE THE DIRECTORY",
     install.NoFile(name) => "NO FILE " + name,
     install.WrongFile(name) => "WRONG FILE " + name,
     install.Unknown => "NOT A FILE OF THE SPEECH MODEL",
     install.CannotRead(name) => if name == "" { "CANNOT COPY THE FILE" } else { "NO FILE " + name },
     install.CannotWrite(name) => if name == "" { "CANNOT WRITE THE FILE" } else { "CANNOT WRITE " + name },
-  };
+  }
 }
 
 function shown(r: Result[(), install.Error]): Result[(), string] {
-  return match r {
+  match r {
     Ok(_) => Ok(()),
     Err(e) => Err(told(e)),
-  };
+  }
 }
 
 // Whether the file at `made` is there and is not older than the file at
@@ -143,7 +143,7 @@ function is_fresh(made: string, source: string): bool {
   let Ok(s) = stat(source) else {
     return false;
   };
-  return m.mtime > s.mtime || m.mtime == s.mtime && m.mtime_nsec >= s.mtime_nsec;
+  m.mtime > s.mtime || m.mtime == s.mtime && m.mtime_nsec >= s.mtime_nsec
 }
 
 // Removes the copies of the weights with 16-bit floats, and the parts of
@@ -155,7 +155,7 @@ function drop_half(dir: string): bool {
       ok = remove_file(dir + "/" + name).is_ok() && ok;
     }
   }
-  return ok;
+  ok
 }
 
 // The path of the copy of the weights in `dir` with 16-bit floats. It
@@ -178,7 +178,7 @@ pub function half_weights(dir: string): Option[string] {
     let _ = remove_file(part);
     return None;
   }
-  return Some(to);
+  Some(to)
 }
 
 // The path of the weights that the processor reads faster.
@@ -188,7 +188,7 @@ function best_weights(dir: string): string {
     return blocks;
   }
   let full = dir + "/" + WEIGHTS;
-  return if tensor.reads_half_fast() { half_weights(dir).unwrap_or(full) } else { full };
+  if tensor.reads_half_fast() { half_weights(dir).unwrap_or(full) } else { full }
 }
 
 // The milliseconds to read one byte of each 4096 bytes of the weights in
@@ -209,7 +209,7 @@ function touched(dir: string): i64 {
   if sum < 0 {
     return 0i64;
   }
-  return (clock.monotonic_nanos() - from) / 1000000i64;
+  (clock.monotonic_nanos() - from) / 1000000i64
 }
 
 // What a test measures before it loads a model. `file_ms` is the time
@@ -221,7 +221,7 @@ pub struct Measured { file_ms: i64, start_us: i64, plain: i64, one: i64, four: i
 
 // The line of the speeds for a person.
 pub function (m: Measured) line(): string {
-  return "Worker " + (m.start_us / 100i64).to_string() + " x 0.1 ms. Speed " + m.plain.to_string() + " and " + m.one.to_string() + ". Workers 4: " + m.four.to_string() + ", 6: " + m.six.to_string() + ", 8: " + m.eight.to_string();
+  "Worker " + (m.start_us / 100i64).to_string() + " x 0.1 ms. Speed " + m.plain.to_string() + " and " + m.one.to_string() + ". Workers 4: " + m.four.to_string() + ", 6: " + m.six.to_string() + ", 8: " + m.eight.to_string()
 }
 
 const SPEED_ROWS: i32 = 256;
@@ -252,14 +252,14 @@ function timed(times: i32, mapped: bool): i64 {
   for _ in 0..times {
     let _ = tensor.linear(x, SPEED_ROWS, matrix, none);
   }
-  return (clock.monotonic_nanos() - from) / 1000000i64;
+  (clock.monotonic_nanos() - from) / 1000000i64
 }
 
 // The millions of operations in each millisecond of `calls` calls of
 // `timed`'s `linear` in `ms` milliseconds.
 function speed(calls: i32, ms: i64): i64 {
   let each = 2i64 * (SPEED_ROWS as i64) * (SPEED_INS as i64) * (SPEED_OUTS as i64) / 1000000i64;
-  return if ms > 0i64 { each * (calls as i64) / ms } else { 0i64 };
+  if ms > 0i64 { each * (calls as i64) / ms } else { 0i64 }
 }
 
 // The measures of a test for the weights in `dir`.
@@ -272,7 +272,7 @@ pub function measured(dir: string): Measured {
   let start_us = (clock.monotonic_nanos() - from) / 8000i64;
   let plain = speed(4, timed(4, false));
   let one = speed(4, timed(4, true));
-  return Measured { file_ms: file_ms, start_us: start_us, plain: plain, one: one, four: pooled(4), six: pooled(6), eight: pooled(8) };
+  Measured { file_ms: file_ms, start_us: start_us, plain: plain, one: one, four: pooled(4), six: pooled(6), eight: pooled(8) }
 }
 
 // The pieces of work that `pooled` gives to its workers.
@@ -284,7 +284,7 @@ const SPEED_PIECES: i32 = 32;
 function pooled(workers: i32): i64 {
   let p = worker.pool(workers, (input: u8[]): u8[] => {
     let _ = timed(1, true);
-    return input;
+    input
   });
   let began = clock.monotonic_nanos();
   for _ in 0..SPEED_PIECES {
@@ -302,13 +302,13 @@ function pooled(workers: i32): i64 {
   }
   let ms = (clock.monotonic_nanos() - began) / 1000000i64;
   worker.close(p);
-  return speed(SPEED_PIECES, ms);
+  speed(SPEED_PIECES, ms)
 }
 
 // Whether the directory `dir` has the files of the model `m`. A file that
 // an earlier version of the app put there with no record is read one time.
 pub function installed(dir: string, m: install.Manifest): bool {
-  return m.adopt(dir);
+  m.adopt(dir)
 }
 
 // The address on Hugging Face of the first file of the model that the
@@ -326,7 +326,7 @@ pub function wanted(dir: string, m: install.Manifest): (string, i64) {
       f = other;
     }
   }
-  return ("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + f.name + "?download=true", (f.size + 999999i64) / 1000000i64);
+  ("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + f.name + "?download=true", (f.size + 999999i64) / 1000000i64)
 }
 
 // The megabytes of the files of the model that the directory `dir` has.
@@ -341,39 +341,39 @@ pub function megabytes(dir: string, m: install.Manifest): i64 {
       total += st.size;
     }
   }
-  return (total + 999999i64) / 1000000i64;
+  (total + 999999i64) / 1000000i64
 }
 
 // Removes the files of the model from the directory `dir`.
 pub function remove(dir: string, m: install.Manifest): bool {
-  return drop_half(dir) && m.remove(dir).is_ok();
+  drop_half(dir) && m.remove(dir).is_ok()
 }
 
 // Writes the two files of the model to the directory `to`, with the same
 // checks as `install`.
 pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, m: install.Manifest): Result[(), string] {
   shown(m.put_bytes(to, TOKENIZER, tokenizer))?;
-  return shown(m.put_bytes(to, WEIGHTS, weights));
+  shown(m.put_bytes(to, WEIGHTS, weights))
 }
 
 // Copies the bytes of `r` to the directory `to` when they are a file of
 // the model, and gives the name of that file. The SHA-256 of the bytes
 // tells which file they are. Other bytes do not stay.
 pub function take_file(r: Reader, to: string, m: install.Manifest): Result[string, string] {
-  return match m.take(to, r) {
+  match m.take(to, r) {
     Ok(name) => {
       // The first text then does not wait for the copy.
       let _ = best_weights(to);
       Ok(name)
     },
     Err(e) => Err(told(e)),
-  };
+  }
 }
 
 // Copies the files of the model from the directory `from` to the
 // directory `to`. A file that is not the file of `m` is not copied.
 pub function install(from: string, to: string, m: install.Manifest): Result[(), string] {
-  return shown(m.copy(from, to));
+  shown(m.copy(from, to))
 }
 
 // The 16-bit samples `samples` at `rate` samples for each second, as the
@@ -393,7 +393,7 @@ pub function sound(samples: [i32], rate: i32): f32[] {
     let b = if at + 1 < samples.len() { samples[at + 1] as f32 } else { a };
     out = out.append((a + (b - a) * part) / 32768.0f32);
   }
-  return out;
+  out
 }
 
 // A part of the speech ends at a pause of PART_PAUSE_MS, when it is at
@@ -418,7 +418,7 @@ pub enum Cut { Go, Part(i32), Drop }
 // were quiet.
 function trimmed(have: i32, rate: i32, quiet_ms: i32): i32 {
   let off = (quiet_ms - KEEP_MS).max(0) as i64 * (rate as i64) / 1000i64;
-  return (have as i64 - off).max(0i64) as i32;
+  (have as i64 - off).max(0i64) as i32
 }
 
 // What to do with a part of `have` samples while the person speaks.
@@ -436,7 +436,7 @@ pub function cut(have: i32, rate: i32, spoke: bool, quiet_ms: i32, speech_ms: i3
   if speech_ms < MIN_SPEECH_MS {
     return Drop;
   }
-  return Part(trimmed(have, rate, quiet_ms));
+  Part(trimmed(have, rate, quiet_ms))
 }
 
 // The samples to keep of the last part of a dictation, or 0 when the part
@@ -445,7 +445,7 @@ pub function last(have: i32, rate: i32, quiet_ms: i32, speech_ms: i32): i32 {
   if rate <= 0 || speech_ms < MIN_SPEECH_MS {
     return 0;
   }
-  return trimmed(have, rate, quiet_ms);
+  trimmed(have, rate, quiet_ms)
 }
 
 // The least and the most new sound for the next text while the person
@@ -476,7 +476,7 @@ pub function live(have: i32, passed: i32, rate: i32, spoke: bool, quiet_ms: i32,
   let keep = if paused { trimmed(have, rate, quiet_ms + QUIET_FRAME_MS) } else { have };
   let step = if paused { PAUSE_STEP_MS } else if !spoke || passed == 0 { MOST_STEP_MS } else { (took_ms.min(MOST_STEP_MS) * 5 / 4).max(STEP_MS).min(MOST_STEP_MS) };
   let due = (keep - passed) as i64 * 1000i64 >= step as i64 * (rate as i64);
-  return if due { keep } else { 0 };
+  if due { keep } else { 0 }
 }
 
 // A model in memory.
@@ -504,7 +504,7 @@ pub function load(dir: string, kind: Kind): Result[Loaded, string] {
     }),
     Parakeet => Whole(parakeet.open(path)?),
   };
-  return Ok(Loaded { ears: ears, words: vocabulary.parse(tokenizer)? });
+  Ok(Loaded { ears: ears, words: vocabulary.parse(tokenizer)? })
 }
 
 // What a listener keeps of the sound of the current part: the sound that
@@ -517,7 +517,7 @@ pub struct Hearing { sound: f32[], rows: model.Heard, tokens: i32[], parts: i32[
 
 // The state before the first sound of a part.
 pub function hearing(): Hearing {
-  return Hearing { sound: [], rows: model.heard(), tokens: [], parts: [] };
+  Hearing { sound: [], rows: model.heard(), tokens: [], parts: [] }
 }
 
 // True when the sound `whole` starts with the sound that `h` read.
@@ -530,7 +530,7 @@ function (h: Hearing) starts(whole: f32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The layers of the encoder for the rows `fronted` of the embedder, and
@@ -551,14 +551,14 @@ function heard_by(m: model.Model, fronted: Result[model.Heard, string], own p: w
   };
   let after_layers = clock.monotonic_nanos();
   let (after, made) = m.decoder_after(read, layering);
-  return (after, match made {
+  (after, match made {
     Ok((kept, d)) => Ok((kept, d, after_layers)),
     Err(why) => Err(why),
-  });
+  })
 }
 
 function millis(nanos: i64): i32 {
-  return (nanos / 1000000i64) as i32;
+  (nanos / 1000000i64) as i32
 }
 
 // `text_after` for a Moonshine model `m`. `heard` has values from -1 to 1 at the
@@ -599,7 +599,7 @@ function streamed(m: model.Model, words: vocabulary.Vocabulary, own h: Hearing, 
   };
   let text = words.text(ids);
   let parts = [millis(t2 - t1), millis(t3 - t2), millis(t4 - t3), millis(clock.monotonic_nanos() - t4)];
-  return (after, Ok((Hearing { sound: whole, rows: read, tokens: ids, parts: parts }, text)));
+  (after, Ok((Hearing { sound: whole, rows: read, tokens: ids, parts: parts }, text)))
 }
 
 // The text of the sound `heard`, which has values from -1 to 1 at the rate
@@ -620,26 +620,26 @@ function whole(m: parakeet.Model, words: vocabulary.Vocabulary, heard: [f32]): R
   let ids = m.tokens(made, parakeet.rows_of(frames))?;
   let text = words.text(ids);
   let parts = [millis(t2 - t1), millis(t3 - t2), 0, millis(clock.monotonic_nanos() - t3)];
-  return Ok((Hearing { ...hearing(), tokens: ids, parts: parts }, text));
+  Ok((Hearing { ...hearing(), tokens: ids, parts: parts }, text))
 }
 
 // The text of the sound `heard`, which has values from -1 to 1 at the rate
 // of the model. The workers `p` are from `workers`.
 pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.Pool): (worker.Pool, Result[(Hearing, string), string]) {
-  return match l.ears {
+  match l.ears {
     Streaming(m) => streamed(m, l.words, h, heard, p),
     Whole(m) => (p, whole(m, l.words, heard)),
-  };
+  }
 }
 
 // The workers of the model, for `text_after`. A program that makes many
 // texts keeps them, and closes them with `worker.close`.
 pub function (l: Loaded) workers(): worker.Pool {
-  return match l.ears {
+  match l.ears {
     Streaming(m) => m.pool(),
     // The kernels of the runtime divide the work of this model.
     Whole(_) => worker.pool(0, (input: u8[]): u8[] => input),
-  };
+  }
 }
 
 // The text of the sound `heard`, with no sound before it.
@@ -647,12 +647,12 @@ pub function (l: Loaded) text(heard: [f32]): Result[string, string] {
   let (p, made) = l.text_after(hearing(), heard, l.workers());
   worker.close(p);
   let (_, text) = made?;
-  return Ok(text);
+  Ok(text)
 }
 
 // The text of the sound `heard`, with the files of the model in the
 // directory `dir`. A program that makes many texts loads the model one
 // time with `load`.
 pub function transcribe(dir: string, kind: Kind, heard: f32[]): Result[string, string] {
-  return load(dir, kind)?.text(heard);
+  load(dir, kind)?.text(heard)
 }

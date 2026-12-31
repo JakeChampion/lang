@@ -6,25 +6,25 @@ import "std/filesystem";
 import "std/workdir";
 
 pub function existing(): i32 {
-  return 0;
+  0
 }
 
 pub function all_but_last(): i32 {
-  return 1;
+  1
 }
 
 pub function missing(): i32 {
-  return 2;
+  2
 }
 
 // Resolve existing symlinks and allow missing names, but propagate errors
 // such as a non-directory parent. Git uses this for repository path queries.
 pub function allow_missing_names(): i32 {
-  return 3;
+  3
 }
 
 function unchecked_links(): i32 {
-  return 20;
+  20
 }
 
 struct Seen { key: string, dev: i64, ino: i64 }
@@ -39,11 +39,11 @@ pub function current_dir(): Result[string, IoError] {
       Err(failure) => Err(failure.cause),
     };
   }
-  return result;
+  result
 }
 
 pub function canonicalize(name: string, mode: i32, logical: bool): Result[string, IoError] {
-  return canonicalize_with_link_limit(name, mode, logical, -1);
+  canonicalize_with_link_limit(name, mode, logical, -1)
 }
 
 // A nonnegative limit caps the number of symlink expansions. The default
@@ -174,18 +174,18 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
       return Err(err);
     }
   }
-  return Ok(rname);
+  Ok(rname)
 }
 
 function dir_suffix(): string {
   if target_os() == "darwin" {
     return "/./";
   }
-  return "/";
+  "/"
 }
 
 function eloop_text(): string {
-  return "Too many levels of symbolic links";
+  "Too many levels of symbolic links"
 }
 
 pub function relative(p: string, from: string): string {
@@ -215,7 +215,7 @@ pub function relative(p: string, from: string): string {
   if out.len() == 0 {
     return ".";
   }
-  return out;
+  out
 }
 
 function components(p: string): string[] {
@@ -229,7 +229,7 @@ function components(p: string): string[] {
     out = out.append(slice_unchecked(p, start, i) + "");
     i += 1;
   }
-  return out;
+  out
 }
 
 function parent_of(p: string): string {
@@ -240,14 +240,14 @@ function parent_of(p: string): string {
   if i <= 1 {
     return "/";
   }
-  return slice_unchecked(p, 0, i - 1) + "";
+  slice_unchecked(p, 0, i - 1) + ""
 }
 
 function child_of(p: string, comp: string): string {
   if p.len() == 1 {
     return "/" + comp;
   }
-  return p + "/" + comp;
+  p + "/" + comp
 }
 
 function suffix_needs_dir(rest: string): bool {
@@ -271,7 +271,7 @@ function suffix_needs_dir(rest: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function all_slashes(s: string): bool {
@@ -282,7 +282,7 @@ function all_slashes(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function stood_here(seen: Seen[], key: string, dev: i64, ino: i64): bool {
@@ -293,7 +293,7 @@ function stood_here(seen: Seen[], key: string, dev: i64, ino: i64): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 // POSIX path bytes can be invalid UTF-8. Keep this unsafe representation local
@@ -331,10 +331,10 @@ pub enum CwdOp { CwdStat, CwdRead, CwdLookup }
 pub struct CwdError { op: CwdOp, path: string, cause: IoError }
 
 function walk_stat(path: string): Result[FileStat, CwdError] {
-  return match stat(path) {
+  match stat(path) {
     Ok(st) => Ok(st),
     Err(e) => Err(CwdError { op: CwdStat, path: path, cause: e }),
-  };
+  }
 }
 
 pub function walked_cwd(): Result[string, CwdError] {
@@ -379,5 +379,5 @@ pub function walked_cwd(): Result[string, CwdError] {
   if name.len() == 0 {
     return Ok("/");
   }
-  return Ok(name);
+  Ok(name)
 }

@@ -27,11 +27,11 @@ pub function create(offset: i64, bytes: i32, limits: source.Limits): Result[Wind
     return Err(source.ReadSize);
   };
   let buffer = source.create(source.Limits { ...limits, max_buffer_bytes: bytes })?;
-  return Ok(Window { offset: offset, bytes: bytes, buffer: buffer, positioned: false, ready: false });
+  Ok(Window { offset: offset, bytes: bytes, buffer: buffer, positioned: false, ready: false })
 }
 
 pub function (window: Window) view(): [u8] {
-  return window.buffer.view();
+  window.buffer.view()
 }
 
 function positioned(own window: Window, result: Result[i64, IoError]): Result[Window, source.ReadError] {
@@ -39,14 +39,14 @@ function positioned(own window: Window, result: Result[i64, IoError]): Result[Wi
   if offset != window.offset {
     return Err(source.ReadSize);
   }
-  return Ok(Window { ...window, positioned: true });
+  Ok(Window { ...window, positioned: true })
 }
 
 function after_read(offset: i64, bytes: i32, buffer: source.Buffer, ready: bool): Result[Window, source.ReadError] {
   if !ready && buffer.eof {
     return Err(source.ReadAudio(pcm.Truncated));
   }
-  return Ok(Window { offset: offset, bytes: bytes, buffer: buffer, positioned: true, ready: ready });
+  Ok(Window { offset: offset, bytes: bytes, buffer: buffer, positioned: true, ready: ready })
 }
 
 pub function (own window: Window) step_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[Window, source.ReadError] {
@@ -58,7 +58,7 @@ pub function (own window: Window) step_with(seek: (i64) => Result[i64, IoError],
     return positioned(window, offset);
   }
   let (buffer, ready) = window.buffer.ensure(window.bytes, read)?;
-  return after_read(window.offset, window.bytes, buffer, ready);
+  after_read(window.offset, window.bytes, buffer, ready)
 }
 
 pub function (own window: Window) step(reader: Reader): Result[Window, source.ReadError] {
@@ -70,6 +70,6 @@ pub function (own window: Window) step(reader: Reader): Result[Window, source.Re
     return positioned(window, offset);
   }
   let (buffer, ready) = window.buffer.ensure_reader(window.bytes, reader)?;
-  return after_read(window.offset, window.bytes, buffer, ready);
+  after_read(window.offset, window.bytes, buffer, ready)
 }
 ```

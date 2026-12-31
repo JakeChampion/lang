@@ -138,23 +138,23 @@ impl error.Error for HyphenError {}
 impl cmp.Display for HyphenError {}
 
 pub function (e: HyphenError) message(): string {
-  return "hyphen: " + e.reason + " at byte " + e.offset.to_string() + " of the " + e.list;
+  "hyphen: " + e.reason + " at byte " + e.offset.to_string() + " of the " + e.list
 }
 
 pub function (e: HyphenError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 function bad(offset: i32, reason: string): HyphenError {
-  return HyphenError { offset: offset, reason: reason, list: "patterns" };
+  HyphenError { offset: offset, reason: reason, list: "patterns" }
 }
 
 function in_exceptions(e: HyphenError): HyphenError {
-  return HyphenError { ...e, list: "exceptions" };
+  HyphenError { ...e, list: "exceptions" }
 }
 
 function in_source(e: HyphenError): HyphenError {
-  return HyphenError { ...e, list: "source" };
+  HyphenError { ...e, list: "source" }
 }
 ```
 
@@ -172,7 +172,7 @@ The letters of the lists are in lower case. After the module reads the lists, it
 struct Alphabet { ascii: i32[], letters: i32[], classes: i32[], count: i32 }
 
 function no_letters(): Alphabet {
-  return Alphabet { ascii: __alloc_i32(128), letters: [], classes: [], count: DOT };
+  Alphabet { ascii: __alloc_i32(128), letters: [], classes: [], count: DOT }
 }
 
 // The class of the character `cp` while the alphabet grows, or 0.
@@ -185,7 +185,7 @@ function class_of(a: Alphabet, cp: i32): i32 {
       return a.classes[i];
     }
   }
-  return 0;
+  0
 }
 
 // `a` with the class `class` for the character `cp`.
@@ -199,7 +199,7 @@ function with_class(own a: Alphabet, cp: i32, class: i32): Alphabet {
   let letters = a.letters;
   let classes = a.classes;
   a = Alphabet { ...a, letters: [], classes: [] };
-  return Alphabet { ...a, letters: letters.append(cp), classes: classes.append(class), count: count };
+  Alphabet { ...a, letters: letters.append(cp), classes: classes.append(class), count: count }
 }
 
 // `a` with a class for the letter `cp`.
@@ -208,12 +208,12 @@ function with_letter(own a: Alphabet, cp: i32): Alphabet {
     return a;
   }
   let class = a.count + 1;
-  return with_class(a, cp, class);
+  with_class(a, cp, class)
 }
 
 // The upper case form of the letter `cp`.
 function upper_of(cp: i32): i32 {
-  return match utf8.char_from_i32(cp) { Some(c) => c.to_upper() as i32, None => cp };
+  match utf8.char_from_i32(cp) { Some(c) => c.to_upper() as i32, None => cp }
 }
 
 // The lower case form of the letter `cp`.
@@ -221,7 +221,7 @@ function lower_of(cp: i32): i32 {
   if cp < 128 {
     return if cp >= 65 && cp <= 90 { cp + 32 } else { cp };
   }
-  return match utf8.char_from_i32(cp) { Some(c) => c.to_lower() as i32, None => cp };
+  match utf8.char_from_i32(cp) { Some(c) => c.to_lower() as i32, None => cp }
 }
 
 // `a` with the upper case form of each letter in the class of the letter.
@@ -240,7 +240,7 @@ function with_upper_case(own a: Alphabet): Alphabet {
       a = with_class(a, upper, class);
     }
   }
-  return a;
+  a
 }
 
 // `a` with its letters that are not ASCII in order, for a binary search.
@@ -260,7 +260,7 @@ function in_order(own a: Alphabet): Alphabet {
     letters = letters.with(j, cp);
     classes = classes.with(j, class);
   }
-  return Alphabet { ...a, letters: letters, classes: classes };
+  Alphabet { ...a, letters: letters, classes: classes }
 }
 ```
 
@@ -271,7 +271,7 @@ White space is between the words of a list. The first pass of the compiler reads
 ```fern
 <<the words of a list>>=
 function is_space(b: u8): bool {
-  return b == 32u8 || b >= 9u8 && b <= 13u8;
+  b == 32u8 || b >= 9u8 && b <= 13u8
 }
 
 // The start of the word of `b` at `from` or after it, or the length of `b`.
@@ -280,7 +280,7 @@ function word_start(b: [u8], from: i32): i32 {
   while i < b.len() && is_space(b[i]) {
     i += 1;
   }
-  return i;
+  i
 }
 
 // The end of the word of `b` that starts at `from`.
@@ -289,14 +289,14 @@ function word_end(b: [u8], from: i32): i32 {
   while i < b.len() && !is_space(b[i]) {
     i += 1;
   }
-  return i;
+  i
 }
 
 // True for an ASCII character that a list cannot have: a control character
 // or a character of the TeX syntax.
 @inline
 function is_syntax(c: i32): bool {
-  return c < 32 || c == 37 || c == 92 || c == 123 || c == 125 || c == 127;
+  c < 32 || c == 37 || c == 92 || c == 123 || c == 125 || c == 127
 }
 
 // The character of `b` at `i` in lower case, and its length in bytes. A
@@ -313,12 +313,12 @@ function letter_at(b: [u8], i: i32): Result[(i32, i32), HyphenError] {
   if is_syntax(c) {
     return Err(bad(i, "a character is not a letter"));
   }
-  return Ok((if c >= 65 && c <= 90 { c + 32 } else { c }, 1));
+  Ok((if c >= 65 && c <= 90 { c + 32 } else { c }, 1))
 }
 
 // True for a character of a pattern that is not a letter: a digit or a dot.
 function is_mark(cp: i32): bool {
-  return cp == 46 || cp >= 48 && cp <= 57;
+  cp == 46 || cp >= 48 && cp <= 57
 }
 
 // `a` with the letters of the word of `text` from `from` to `to`.
@@ -340,7 +340,7 @@ function with_letters(own a: Alphabet, text: [u8], from: i32, to: i32, exception
   if a.count > ALPHABET + 1 {
     return Err(bad(from, "the patterns have too many different letters"));
   }
-  return Ok(a);
+  Ok(a)
 }
 
 // `a` with the letters of each word of the list `text`.
@@ -352,7 +352,7 @@ function with_alphabet(own a: Alphabet, text: string, exception: bool): Result[A
     a = with_letters(a, b, from, to, exception)?;
     from = word_start(b, to);
   }
-  return Ok(a);
+  Ok(a)
 }
 ```
 
@@ -392,7 +392,7 @@ function pattern_at(a: Alphabet, text: [u8], from: i32, to: i32): Result[Word, H
     digit = value >= 0 && value <= 9;
     i += size;
   }
-  return Ok(Word { syms: syms, ops: ops });
+  Ok(Word { syms: syms, ops: ops })
 }
 
 // The value of a place of an exception: a break, or no break. The two are
@@ -421,7 +421,7 @@ function exception_at(a: Alphabet, text: [u8], from: i32, to: i32): Result[Word,
     syms = syms.append(class_of(a, cp));
     value = NO_BREAK;
   }
-  return Ok(Word { syms: syms.append(DOT), ops: ops });
+  Ok(Word { syms: syms.append(DOT), ops: ops })
 }
 ```
 
@@ -440,7 +440,7 @@ The trie grows one word at a time. A node keeps its children in a linked list, w
 struct Trie { sym: i32[], child: i32[], sibling: i32[], op: i32[], ops: i32[] }
 
 function root_only(): Trie {
-  return Trie { sym: [0], child: [-1], sibling: [-1], op: [-1], ops: [] };
+  Trie { sym: [0], child: [-1], sibling: [-1], op: [-1], ops: [] }
 }
 
 // The child of `node` for the class `sym`, or -1.
@@ -449,7 +449,7 @@ function child_of(t: Trie, node: i32, sym: i32): i32 {
   while c >= 0 && t.sym[c] != sym {
     c = t.sibling[c];
   }
-  return c;
+  c
 }
 
 // `t` with a new child of `node` for the class `sym`. The child is the
@@ -463,7 +463,7 @@ function with_child(own t: Trie, node: i32, sym: i32): Trie {
   let made = syms.len();
   sibling = sibling.append(child[node]);
   child = child.with(node, made).append(-1);
-  return Trie { ...t, sym: syms.append(sym), child: child, sibling: sibling, op: op.append(-1) };
+  Trie { ...t, sym: syms.append(sym), child: child, sibling: sibling, op: op.append(-1) }
 }
 
 // `t` with the word `w`. A second pattern of the same characters replaces
@@ -486,7 +486,7 @@ function with_word(own t: Trie, w: Word): Trie {
   for e in w.ops {
     ops = ops.append(e);
   }
-  return Trie { ...t, op: op, ops: ops };
+  Trie { ...t, op: op, ops: ops }
 }
 
 // `t` with each word of the list `text`.
@@ -499,7 +499,7 @@ function with_words(own t: Trie, a: Alphabet, text: string, exception: bool): Re
     t = with_word(t, w);
     from = word_start(b, to);
   }
-  return Ok(t);
+  Ok(t)
 }
 ```
 
@@ -545,7 +545,7 @@ function children_of(t: Trie, node: i32): i32[] {
     kids = kids.with(j, c);
     c = t.sibling[c];
   }
-  return kids;
+  kids
 }
 
 // `masks` with the `width` words of a node that has the children `kids`.
@@ -559,7 +559,7 @@ function with_masks(own masks: u64[], t: Trie, kids: i32[], width: i32): u64[] {
     }
     masks = masks.append(word);
   }
-  return masks;
+  masks
 }
 
 // The node after the node `s` for the class `c`, or -1, in a trie whose
@@ -575,7 +575,7 @@ function next_wide(p: Patterns, s: i32, c: i32): i32 {
   for k in 0..w {
     rank += __popcount64(p.masks[from + k]);
   }
-  return p.first[s] + rank;
+  p.first[s] + rank
 }
 
 // The child of the node `s` for the class `c`, or -1. The class 0 has no
@@ -590,7 +590,7 @@ function next(p: Patterns, s: i32, c: i32): i32 {
   if (mask & bit) == 0u64 {
     return -1;
   }
-  return p.first[s] + __popcount64(mask & bit - 1u64);
+  p.first[s] + __popcount64(mask & bit - 1u64)
 }
 
 // The node after the node `s` for the class `c`: the node of the longest
@@ -603,7 +603,7 @@ function step(p: Patterns, s: i32, c: i32): i32 {
     at = p.fail[at];
     t = next(p, at, c);
   }
-  return if t < 0 { 0 } else { t };
+  if t < 0 { 0 } else { t }
 }
 
 // The trie `t` with its nodes in the order of their depth. `order` has the
@@ -626,7 +626,7 @@ function laid_out(t: Trie, width: i32): Layout {
     }
     k += 1;
   }
-  return Layout { order: order, parent: parent, masks: masks, first: first };
+  Layout { order: order, parent: parent, masks: masks, first: first }
 }
 
 // `list` with the operation `e`: a place keeps its larger value.
@@ -636,7 +636,7 @@ function with_op(own list: i32[], e: i32): i32[] {
       return if list[i] < e { list.with(i, e) } else { list };
     }
   }
-  return list.append(e);
+  list.append(e)
 }
 
 // `ops` with the operations of a node of the depth `depth`: those at `from`
@@ -657,7 +657,7 @@ function with_ops(own ops: i32[], t: Trie, own: i32, depth: i32, from: i32): i32
   for e in list {
     ops = ops.append(e);
   }
-  return ops;
+  ops
 }
 
 // `p` with the node that each node falls back to, and the operations of
@@ -681,7 +681,7 @@ function linked(own p: Patterns, t: Trie, l: Layout): Patterns {
       ops = with_ops(ops, t, own, depth[v], out[f]);
     }
   }
-  return Patterns { ...p, fail: fail, out: out, ops: ops };
+  Patterns { ...p, fail: fail, out: out, ops: ops }
 }
 
 // The patterns of the trie `t` and the alphabet `a`.
@@ -689,7 +689,7 @@ function packed(t: Trie, a: Alphabet): Patterns {
   let width = (a.count >> 6) + 1;
   let l = laid_out(t, width);
   let p = Patterns { ascii: a.ascii, letters: a.letters, classes: a.classes, width: width, masks: l.masks, first: l.first, fail: [], out: [], ops: [], left: 2, right: 3 };
-  return linked(p, t, l);
+  linked(p, t, l)
 }
 ```
 
@@ -713,18 +713,18 @@ pub function compile(patterns: string, exceptions: string): Result[Patterns, Hyp
   a = with_alphabet(a, exceptions, true).map_err(in_exceptions)?;
   let t = with_words(root_only(), a, patterns, false)?;
   t = with_words(t, a, exceptions, true).map_err(in_exceptions)?;
-  return Ok(packed(t, in_order(with_upper_case(a))));
+  Ok(packed(t, in_order(with_upper_case(a))))
 }
 
 // Patterns that break no word.
 pub function none(): Patterns {
-  return packed(root_only(), no_letters());
+  packed(root_only(), no_letters())
 }
 
 // `p` with `left` as the least count of the characters before a break, and
 // `right` as the least count after it. Each is 1 at the least.
 pub function (p: Patterns) with_min(left: i32, right: i32): Patterns {
-  return Patterns { ...p, left: if left < 1 { 1 } else { left }, right: if right < 1 { 1 } else { right } };
+  Patterns { ...p, left: if left < 1 { 1 } else { left }, right: if right < 1 { 1 } else { right } }
 }
 ```
 
@@ -749,7 +749,7 @@ function no_comments(source: string): u8[] {
     }
     out = out.with(i, if comment { 32u8 } else { c });
   }
-  return out;
+  out
 }
 
 // True when `b` has the bytes `n` at `i`.
@@ -759,7 +759,7 @@ function has_at(b: [u8], n: [u8], i: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The offset of `name` in `b` at `from` or after it, or -1.
@@ -772,7 +772,7 @@ function found(b: [u8], name: string, from: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 // `b` with a space in the place of each byte that is not in a group of the
@@ -798,7 +798,7 @@ function groups_of(b: [u8], name: string): Result[string, HyphenError] {
     }
     at = found(b, name, end);
   }
-  return match utf8.from_bytes(out) { Ok(text) => Ok(text), Err(e) => Err(bad(e.offset, "the text is not UTF-8")) };
+  match utf8.from_bytes(out) { Ok(text) => Ok(text), Err(e) => Err(bad(e.offset, "the text is not UTF-8")) }
 }
 
 function tex(source: string): Result[Patterns, HyphenError] {
@@ -807,7 +807,7 @@ function tex(source: string): Result[Patterns, HyphenError] {
     return Err(bad(0, "the source has no patterns"));
   }
   let patterns = groups_of(b, "\\patterns{")?;
-  return compile(patterns, groups_of(b, "\\hyphenation{")?);
+  compile(patterns, groups_of(b, "\\hyphenation{")?)
 }
 
 // The patterns of a pattern file of TeX: the words of each `\patterns`
@@ -815,7 +815,7 @@ function tex(source: string): Result[Patterns, HyphenError] {
 // comment starts at a percent sign. The function does not read other
 // commands, and a file with no `\patterns` group is an error.
 pub function compile_tex(source: string): Result[Patterns, HyphenError] {
-  return tex(source).map_err(in_source);
+  tex(source).map_err(in_source)
 }
 ```
 
@@ -837,7 +837,7 @@ function class_at(p: Patterns, cp: i32): i32 {
       hi = mid;
     }
   }
-  return if lo < p.letters.len() && p.letters[lo] == cp { p.classes[lo] } else { 0 };
+  if lo < p.letters.len() && p.letters[lo] == cp { p.classes[lo] } else { 0 }
 }
 
 // A word with a character that is not ASCII. `cls` has the class of a dot,
@@ -858,7 +858,7 @@ function read(p: Patterns, b: [u8]): Read {
     at = at.append(i);
     i += size;
   }
-  return Read { cls: cls.append(DOT), at: at.append(i) };
+  Read { cls: cls.append(DOT), at: at.append(i) }
 }
 ```
 
@@ -879,7 +879,7 @@ function marked(own places: u8[], ops: i32[], o: i32, end: i32): u8[] {
       places = places.with(at, value);
     }
   }
-  return places;
+  places
 }
 
 // The value of each place of the word with the classes `cls`. The place `k`
@@ -894,7 +894,7 @@ function places_of(p: Patterns, cls: i32[]): u8[] {
       places = marked(places, p.ops, p.out[s], j + 1);
     }
   }
-  return places;
+  places
 }
 
 // The value of each place of the word `b` with a dot before it and a dot
@@ -917,7 +917,7 @@ function places_ascii(p: Patterns, b: [u8]): u8[] {
     }
   }
   s = step(p, s, DOT);
-  return if p.out[s] >= 0 { marked(places, p.ops, p.out[s], n) } else { places };
+  if p.out[s] >= 0 { marked(places, p.ops, p.out[s], n) } else { places }
 }
 ```
 
@@ -939,7 +939,7 @@ function breaks_wide(p: Patterns, b: [u8]): i32[] {
       out = out.append(r.at[k]);
     }
   }
-  return out;
+  out
 }
 
 // The breaks of the word `b`.
@@ -957,13 +957,13 @@ function breaks_of(p: Patterns, b: [u8]): i32[] {
       out = out.append(k);
     }
   }
-  return out;
+  out
 }
 
 // The offsets in `word` where a line can break with a hyphen, in order.
 // An offset is in bytes, and it is the start of a character.
 pub function (p: Patterns) breaks(word: string): i32[] {
-  return breaks_of(p, word.as_bytes());
+  breaks_of(p, word.as_bytes())
 }
 
 // The breaks of the part of `text` from `from` to `to`, as offsets in
@@ -976,7 +976,7 @@ pub function (p: Patterns) breaks_in(text: string, from: i32, to: i32): i32[] {
   for i in 0..out.len() {
     out = out.with(i, out[i] + from);
   }
-  return out;
+  out
 }
 
 // `word` with `mark` at each break. With a soft hyphen as the mark, a
@@ -996,6 +996,6 @@ pub function (p: Patterns) hyphenated(word: string, mark: string): string {
     }
     out = out.append(b[i]);
   }
-  return match utf8.from_bytes(out) { Ok(text) => text, Err(_) => word };
+  match utf8.from_bytes(out) { Ok(text) => text, Err(_) => word }
 }
 ```

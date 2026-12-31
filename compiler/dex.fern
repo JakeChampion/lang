@@ -31,7 +31,7 @@ pub function descriptor(t: string): string {
   if t == "String" || t == "Object" {
     return "Ljava/lang/" + t + ";";
   }
-  return "L" + t.replace(".", "/") + ";";
+  "L" + t.replace(".", "/") + ";"
 }
 
 // The static initializer: const-string v0 with the name of the library,
@@ -39,7 +39,7 @@ pub function descriptor(t: string): string {
 function clinit(library: string): dexfile.Code {
   let load = dexfile.Fixup { at: 3, kind: dexfile.MethodIndex, text: "Ljava/lang/System;", name: "loadLibrary", ret: "V", params: ["Ljava/lang/String;"] };
   let name = dexfile.Fixup { at: 1, kind: dexfile.StringIndex, text: library, name: "", ret: "", params: [] };
-  return dexfile.Code { registers: 1, ins: 0, outs: 1, units: [0x1A, 0, 0x1071, 0, 0, 0x0E], fixups: [name, load], tries: [], catches: [] };
+  dexfile.Code { registers: 1, ins: 0, outs: 1, units: [0x1A, 0, 0x1071, 0, 0, 0x0E], fixups: [name, load], tries: [], catches: [] }
 }
 
 // The constructor: invoke-direct on the constructor of the superclass with
@@ -64,7 +64,7 @@ function init(superclass: string, params: string[]): dexfile.Code {
     let fifth = if n == 5 { 4 } else { 0 };
     units = [0x70 | fifth << 8 | n << 12, 0, first, 0x0E];
   }
-  return dexfile.Code { registers: n, ins: n, outs: n, units: units, fixups: [call], tries: [], catches: [] };
+  dexfile.Code { registers: n, ins: n, outs: n, units: units, fixups: [call], tries: [], catches: [] }
 }
 
 const ACC_PUBLIC: i32 = 1;
@@ -88,17 +88,17 @@ function class_of(c: Class, library: string): dexfile.Class {
     methods = methods.append(dexfile.Method { name: m.name, ret: m.ret, params: m.params, access: ACC_PUBLIC | ACC_NATIVE | (if m.is_static { ACC_STATIC } else { 0 }), code: None });
   }
   let field = dexfile.Field { name: FIELD, desc: "J", access: ACC_PUBLIC | ACC_STATIC, value: None };
-  return dexfile.Class { desc: c.name, access: ACC_PUBLIC, superclass: c.superclass, interfaces: c.interfaces, source: "", fields: [field], methods: methods };
+  dexfile.Class { desc: c.name, access: ACC_PUBLIC, superclass: c.superclass, interfaces: c.interfaces, source: "", fields: [field], methods: methods }
 }
 
 // The DEX file of `classes`. `library` is the name that each static
 // initializer gives to System.loadLibrary.
 pub function write(classes: Class[], library: string): Result[u8[], string] {
-  return dexfile.write(classes.map((c: Class): dexfile.Class => class_of(c, library)), "035");
+  dexfile.write(classes.map((c: Class): dexfile.Class => class_of(c, library)), "035")
 }
 
 function get32(b: [u8], at: i32): i32 {
-  return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24;
+  b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24
 }
 
 // The descriptor of type `idx` in DEX file `b`.
@@ -121,7 +121,7 @@ function type_name(b: [u8], idx: i32): string {
       out += string_from_bytes_unchecked([b[k]]);
     }
   }
-  return out;
+  out
 }
 
 // True when a class in DEX file `b` implements the interface `iface`, a
@@ -144,7 +144,7 @@ pub function has_implementer(b: [u8], iface: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // True when DEX file `b` defines the class `name`, a Java name.
@@ -159,7 +159,7 @@ pub function has_class(b: [u8], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The Java name of the first class in DEX file `b` whose superclass is
@@ -169,7 +169,7 @@ pub function subclass_of(b: [u8], superclass: string): string {
   if all.len() == 0 {
     return "";
   }
-  return all[0];
+  all[0]
 }
 
 // The Java names of the classes in DEX file `b` whose superclass is
@@ -188,5 +188,5 @@ pub function subclasses_of(b: [u8], superclass: string): string[] {
       out = out.append(slice_unchecked(d, 1, d.len() - 1).replace("/", "."));
     }
   }
-  return out;
+  out
 }

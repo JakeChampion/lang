@@ -13,7 +13,7 @@ function render_line(line: string, o: Opts): string {
   if o.show_ends {
     body += "$";
   }
-  return body;
+  body
 }
 
 function emit(text: string, o: Opts, counter: i32, prev_blank: bool): (i32, bool) {
@@ -33,7 +33,7 @@ function emit(text: string, o: Opts, counter: i32, prev_blank: bool): (i32, bool
       print(rendered);
     }
   }
-  return (counter, prev_blank);
+  (counter, prev_blank)
 }
 
 function main(): i32 {
@@ -84,5 +84,5 @@ function main(): i32 {
       }
     }
   }
-  return status;
+  status
 }

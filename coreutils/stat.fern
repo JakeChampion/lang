@@ -94,14 +94,14 @@ function help_text(): string {
   out += "--terse --file-system is equivalent to the following FORMAT:\n";
   out = out + "    " + fs_terse_format();
   out += "\n";
-  return out;
+  out
 }
 
 function file_terse_format(context: bool): string {
   if context {
     return "%n %s %b %f %u %g %D %i %h %t %T %X %Y %Z %W %o %C\n";
   }
-  return "%n %s %b %f %u %g %D %i %h %t %T %X %Y %Z %W %o\n";
+  "%n %s %b %f %u %g %D %i %h %t %T %X %Y %Z %W %o\n"
 }
 
 function file_default_format(device: bool, context: bool): string {
@@ -116,11 +116,11 @@ function file_default_format(device: bool, context: bool): string {
   if context {
     f += "Context: %C\n";
   }
-  return f + "Access: %x\nModify: %y\nChange: %z\n Birth: %w\n";
+  f + "Access: %x\nModify: %y\nChange: %z\n Birth: %w\n"
 }
 
 function fs_terse_format(): string {
-  return "%Qn %i %l %t %s %S %b %f %a %c %d\n";
+  "%Qn %i %l %t %s %S %b %f %a %c %d\n"
 }
 
 function fs_default_format(): string {
@@ -128,31 +128,31 @@ function fs_default_format(): string {
   f += "    ID: %-8i Namelen: %-7l Type: %T\n";
   f += "Block size: %-10s Fundamental block size: %S\n";
   f += "Blocks: Total: %-10b Free: %-10f Available: %a\n";
-  return f + "Inodes: Total: %-10c Free: %d\n";
+  f + "Inodes: Total: %-10c Free: %d\n"
 }
 
 function opt_dereference(): i32 {
-  return 1;
+  1
 }
 
 function opt_file_system(): i32 {
-  return 2;
+  2
 }
 
 function opt_format(): i32 {
-  return 3;
+  3
 }
 
 function opt_printf(): i32 {
-  return 4;
+  4
 }
 
 function opt_terse(): i32 {
-  return 5;
+  5
 }
 
 function opt_cached(): i32 {
-  return 6;
+  6
 }
 
 struct Directive {
@@ -174,13 +174,13 @@ struct Directive {
 }
 
 function max_width(): i32 {
-  return 1048576;
+  1048576
 }
 
 struct Piece { literal: u8[], dir: Directive, is_dir: bool, escapes: bool }
 
 function is_digit_byte(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function scan(fmt: string, fs_mode: bool, escapes: bool): Piece[] {
@@ -296,7 +296,7 @@ function scan(fmt: string, fs_mode: bool, escapes: bool): Piece[] {
     lit = [];
     out = out.append(Piece { literal: [], dir: d, is_dir: true, escapes: false });
   }
-  return flush_literal(out, lit, escapes);
+  flush_literal(out, lit, escapes)
 }
 
 function flush_literal(out: Piece[], lit: u8[], escapes: bool): Piece[] {
@@ -304,7 +304,7 @@ function flush_literal(out: Piece[], lit: u8[], escapes: bool): Piece[] {
     return out;
   }
   let empty = Directive { minus: false, zero: false, hash: false, plus: false, space: false, width: 0, prec: 0, has_prec: false, bare_prec: false, raw: false, plain_flags: 0, mod: 0, conv: 0, text: "" };
-  return out.append(Piece { literal: lit, dir: empty, is_dir: false, escapes: escapes });
+  out.append(Piece { literal: lit, dir: empty, is_dir: false, escapes: escapes })
 }
 
 function hex_value(b: i32): i32 {
@@ -317,7 +317,7 @@ function hex_value(b: i32): i32 {
   if b >= 65 && b <= 70 {
     return b - 55;
   }
-  return -1;
+  -1
 }
 
 function put_unescaped(o: io_buffered.BufWriter, s: u8[]): io_buffered.BufWriter {
@@ -389,7 +389,7 @@ function put_unescaped(o: io_buffered.BufWriter, s: u8[]): io_buffered.BufWriter
       out = out.append(c as u8);
     }
   }
-  return gnu.check(w.write_bytes(out));
+  gnu.check(w.write_bytes(out))
 }
 
 function spaces(n: i32): string {
@@ -399,7 +399,7 @@ function spaces(n: i32): string {
     out = out.append(32 as u8);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function zeros(n: i32): string {
@@ -409,7 +409,7 @@ function zeros(n: i32): string {
     out = out.append(48 as u8);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function out_string(d: Directive, s: string): u8[] {
@@ -427,7 +427,7 @@ function out_string(d: Directive, s: string): u8[] {
   }
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 function out_digits(d: Directive, sign: string, digits: string): string {
@@ -446,14 +446,14 @@ function out_digits(d: Directive, sign: string, digits: string): string {
   if d.zero && !d.has_prec {
     return sign + zeros(pad) + body;
   }
-  return spaces(pad) + v;
+  spaces(pad) + v
 }
 
 function out_unsigned(d: Directive, v: u64): string {
   if d.has_prec && d.prec == 0 && v == 0 as u64 {
     return out_digits(d, "", "");
   }
-  return out_digits(d, "", v.to_string());
+  out_digits(d, "", v.to_string())
 }
 
 function out_signed(d: Directive, v: i64): string {
@@ -467,7 +467,7 @@ function out_signed(d: Directive, v: i64): string {
   } else if d.space {
     sign = " ";
   }
-  return out_digits(d, sign, mag.to_string());
+  out_digits(d, sign, mag.to_string())
 }
 
 function hex_digits(v: u64): string {
@@ -491,7 +491,7 @@ function hex_digits(v: u64): string {
     rev = rev.append(out[i]);
     i -= 1;
   }
-  return unsafe { string_from_bytes_unchecked(rev) };
+  unsafe { string_from_bytes_unchecked(rev) }
 }
 
 function out_hex(d: Directive, v: u64): string {
@@ -503,7 +503,7 @@ function out_hex(d: Directive, v: u64): string {
   if d.has_prec && d.prec == 0 && v == 0 as u64 {
     body = "";
   }
-  return out_digits(d, prefix, body);
+  out_digits(d, prefix, body)
 }
 
 function octal_digits(v: u64): string {
@@ -522,7 +522,7 @@ function octal_digits(v: u64): string {
     rev = rev.append(out[i]);
     i -= 1;
   }
-  return unsafe { string_from_bytes_unchecked(rev) };
+  unsafe { string_from_bytes_unchecked(rev) }
 }
 
 function out_octal(d: Directive, v: u64): string {
@@ -533,22 +533,22 @@ function out_octal(d: Directive, v: u64): string {
   if d.hash && !body.starts_with("0") {
     body = "0" + body;
   }
-  return out_digits(d, "", body);
+  out_digits(d, "", body)
 }
 
 function dev_major(dev: u64): u64 {
-  return dev >> 8 as u64 & 0xfff as u64 | dev >> 32 as u64 & 0xfffff000 as u64;
+  dev >> 8 as u64 & 0xfff as u64 | dev >> 32 as u64 & 0xfffff000 as u64
 }
 
 function dev_minor(dev: u64): u64 {
-  return dev & 0xff as u64 | dev >> 12 as u64 & 0xffffff00 as u64;
+  dev & 0xff as u64 | dev >> 12 as u64 & 0xffffff00 as u64
 }
 
 function pad2(n: i32): string {
   if n < 10 {
     return "0" + n.to_string();
   }
-  return n.to_string();
+  n.to_string()
 }
 
 function pad_year(y: i32): string {
@@ -562,7 +562,7 @@ function pad_year(y: i32): string {
   while s.len() < 4 {
     s = "0" + s;
   }
-  return sign + s;
+  sign + s
 }
 
 function pad9(n: i64): string {
@@ -570,7 +570,7 @@ function pad9(n: i64): string {
   while s.len() < 9 {
     s = "0" + s;
   }
-  return s;
+  s
 }
 
 function human_time(z: tz.Zone, sec: i64, nsec: i64): string {
@@ -582,7 +582,7 @@ function human_time(z: tz.Zone, sec: i64, nsec: i64): string {
     sign = "-";
     mag = -off;
   }
-  return pad_year(dt.date.year) + "-" + pad2(dt.date.month) + "-" + pad2(dt.date.day) + " " + pad2(dt.time.hour) + ":" + pad2(dt.time.minute) + ":" + pad2(dt.time.second) + "." + pad9(nsec) + " " + sign + pad2(mag / 3600) + pad2(mag / 60 % 60);
+  pad_year(dt.date.year) + "-" + pad2(dt.date.month) + "-" + pad2(dt.date.day) + " " + pad2(dt.time.hour) + ":" + pad2(dt.time.minute) + ":" + pad2(dt.time.second) + "." + pad9(nsec) + " " + sign + pad2(mag / 3600) + pad2(mag / 60 % 60)
 }
 
 function epoch_time(d0: Directive, sec: i64, nsec: i64): string {
@@ -613,7 +613,7 @@ function epoch_time(d0: Directive, sec: i64, nsec: i64): string {
   let int_text = whole.to_string();
   let digits = int_text + "." + (slice_unchecked(f, 0, d.prec) + "");
   let out = out_digits(Directive { ...d, has_prec: false }, sign, digits);
-  return out + spaces(epoch_tail_spaces(d, sign.len() + int_text.len()));
+  out + spaces(epoch_tail_spaces(d, sign.len() + int_text.len()))
 }
 
 // GNU prints the fraction with "%-*.*d" after the whole seconds. The width of
@@ -633,7 +633,7 @@ function epoch_tail_spaces(d: Directive, int_len: i32): i32 {
     return 0;
   }
   let extra = -tail - (d.prec - shown);
-  return if extra > 0 { extra } else { 0 };
+  if extra > 0 { extra } else { 0 }
 }
 
 function parent_of(p: string): string {
@@ -647,7 +647,7 @@ function parent_of(p: string): string {
   if i == 0 {
     return "/";
   }
-  return slice_unchecked(p, 0, i) + "";
+  slice_unchecked(p, 0, i) + ""
 }
 
 function dev_of(path: string): Option[i64] {
@@ -690,7 +690,7 @@ function mount_point(name: string, st: FileStat): Option[string] {
     }
     cur = up;
   }
-  return Some("/");
+  Some("/")
 }
 
 struct Item { name: string, st: FileStat, link: string, is_link: bool, deref: bool, owner: string, group: string }
@@ -698,49 +698,49 @@ struct Item { name: string, st: FileStat, link: string, is_link: bool, deref: bo
 struct FsItem { name: string, fs: FsStat }
 
 function darwin_no_birth(st: FileStat): bool {
-  return st.btime == 0 as i64 || st.btime_nsec < 0 as i64 || st.btime_nsec >= 1000000000 as i64;
+  st.btime == 0 as i64 || st.btime_nsec < 0 as i64 || st.btime_nsec >= 1000000000 as i64
 }
 
 function stat_zero(): FileStat {
-  return FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 };
+  FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 }
 }
 
 function fsstat_zero(): FsStat {
-  return FsStat { block_size: 0 as i64, blocks: 0 as i64, blocks_free: 0 as i64, blocks_avail: 0 as i64, files: 0 as i64, files_free: 0 as i64, name_max: 0 as i64, path_max: 0 as i64, fs_type: 0 as i64, fsid: 0 as i64, frag_size: 0 as i64, fs_type_name: "" };
+  FsStat { block_size: 0 as i64, blocks: 0 as i64, blocks_free: 0 as i64, blocks_avail: 0 as i64, files: 0 as i64, files_free: 0 as i64, name_max: 0 as i64, path_max: 0 as i64, fs_type: 0 as i64, fsid: 0 as i64, frag_size: 0 as i64, fs_type_name: "" }
 }
 
 enum Rendered { RenderText(string, bool), RenderBytes(u8[], bool), RenderNumber(u64) }
 
 function unknown_rendered(): Rendered {
-  return RenderText("?", false);
+  RenderText("?", false)
 }
 
 function ok_rendered_bytes(s: u8[]): Rendered {
-  return RenderBytes(s, false);
+  RenderBytes(s, false)
 }
 
 function ok_rendered(s: string): Rendered {
-  return RenderText(s, false);
+  RenderText(s, false)
 }
 
 function ok_number(d: Directive, v: u64): Rendered {
   if !d.has_prec && d.width == 0 {
     return RenderNumber(v);
   }
-  return ok_rendered(out_unsigned(d, v));
+  ok_rendered(out_unsigned(d, v))
 }
 
 struct Quoting { style: i32, ready: bool }
 
 function quoting_new(): Quoting {
-  return Quoting { style: 0, ready: false };
+  Quoting { style: 0, ready: false }
 }
 
 function quoting_ready(q: Quoting): Quoting {
   if q.ready {
     return q;
   }
-  return Quoting { style: gnu.quoting_style_from_env_with(3), ready: true };
+  Quoting { style: gnu.quoting_style_from_env_with(3), ready: true }
 }
 
 function render_file(d: Directive, it: Item, z: tz.Zone, qi: Quoting): (Rendered, Quoting) {
@@ -898,7 +898,7 @@ function render_file(d: Directive, it: Item, z: tz.Zone, qi: Quoting): (Rendered
     }
     return (ok_rendered(epoch_time(d, st.btime, st.btime_nsec)), qi);
   }
-  return (unknown_rendered(), qi);
+  (unknown_rendered(), qi)
 }
 
 function quoted_name(d: Directive, it: Item, style: i32): u8[] {
@@ -914,14 +914,14 @@ function quoted_name(d: Directive, it: Item, style: i32): u8[] {
   buf_push(h, link_tail(d));
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 function link_tail(d: Directive): string {
   if d.plain_flags == 1 {
     return "s";
   }
-  return "";
+  ""
 }
 
 function render_fs(d: Directive, it: FsItem, qi: Quoting): (Rendered, Quoting) {
@@ -980,7 +980,7 @@ function render_fs(d: Directive, it: FsItem, qi: Quoting): (Rendered, Quoting) {
     }
     return (ok_rendered_bytes(out_string(d, fstype_text(fs.fs_type))), qi);
   }
-  return (unknown_rendered(), qi);
+  (unknown_rendered(), qi)
 }
 
 function fstype_text(magic: i64): string {
@@ -1039,7 +1039,7 @@ function render_pieces(o: io_buffered.BufWriter, pieces: Piece[], fs_mode: bool,
     }
     i += 1;
   }
-  return (w, failed, q);
+  (w, failed, q)
 }
 
 function names_conv(pieces: Piece[], conv: i32): bool {
@@ -1050,7 +1050,7 @@ function names_conv(pieces: Piece[], conv: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function needs_zone(pieces: Piece[]): bool {
@@ -1062,7 +1062,7 @@ function needs_zone(pieces: Piece[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function stat_of(name: string, deref: bool): Result[FileStat, IoError] {
@@ -1072,11 +1072,11 @@ function stat_of(name: string, deref: bool): Result[FileStat, IoError] {
   if deref {
     return stat(name);
   }
-  return filesystem.link_metadata(name);
+  filesystem.link_metadata(name)
 }
 
 function is_symlink(st: FileStat): bool {
-  return filetype.is_link(st.mode);
+  filetype.is_link(st.mode)
 }
 
 function do_file(o: io_buffered.BufWriter, pieces: Piece[], device_pieces: Piece[], name: string, deref: bool, newline: bool, z: tz.Zone, qi: Quoting, names: pwdb.Names): (io_buffered.BufWriter, bool, Quoting, pwdb.Names) {
@@ -1146,7 +1146,7 @@ function fsstat_fallback(name: string, original: IoError): Result[FsStat, IoErro
     },
     Err(_) => {}
   }
-  return Err(original);
+  Err(original)
 }
 
 function do_fs(o: io_buffered.BufWriter, pieces: Piece[], name: string, newline: bool, qi: Quoting): (io_buffered.BufWriter, bool, Quoting) {
@@ -1286,5 +1286,5 @@ pub function main(): i32 {
     i += 1;
   }
   gnu.finish(o);
-  return status;
+  status
 }

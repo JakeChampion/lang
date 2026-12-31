@@ -29,14 +29,14 @@ function append(output: Output, bytes: [u8], cancelled: () => bool): Result[Outp
     }
     result = result.append(bytes[i]);
   }
-  return Ok(Output { ...output, bytes: result });
+  Ok(Output { ...output, bytes: result })
 }
 
 function segment(output: Output, kind: u8, payload: [u8], cancelled: () => bool): Result[Output, FrameError] {
   let length = payload.len() + 2;
   let prefix: u8[] = [255, kind, (length >> 8) as u8, length as u8];
   let result = append(output, prefix, cancelled)?;
-  return append(result, payload, cancelled);
+  append(result, payload, cancelled)
 }
 
 function huffman_payload(table: header.HuffmanTable, kind: u8): u8[] {
@@ -47,7 +47,7 @@ function huffman_payload(table: header.HuffmanTable, kind: u8): u8[] {
   for symbol in table.symbols {
     bytes = bytes.append(symbol);
   }
-  return bytes;
+  bytes
 }
 
 function admit_tables(tables: Tables): Result[(), FrameError] {
@@ -61,7 +61,7 @@ function admit_tables(tables: Tables): Result[(), FrameError] {
       return Err(FrameError.Table);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function block_count(options: Options): Result[i32, FrameError] {
@@ -70,7 +70,7 @@ function block_count(options: Options): Result[i32, FrameError] {
   }
   let columns = (options.width as i64 + 7i64) / 8i64;
   let rows = (options.height as i64 + 7i64) / 8i64;
-  return Ok((columns * rows) as i32);
+  Ok((columns * rows) as i32)
 }
 
 function admit(coefficients: [i32], tables: Tables, options: Options): Result[(), FrameError] {
@@ -82,11 +82,11 @@ function admit(coefficients: [i32], tables: Tables, options: Options): Result[()
   if options.restart_interval < 0 || options.restart_interval > 65535 || options.max_output_bytes < 0 {
     return Err(FrameError.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 function entropy_error(error: entropy_writer.EncodeError): FrameError {
-  return match error { entropy_writer.Cancelled => FrameError.Cancelled, entropy_writer.Limit => FrameError.Limit, _ => FrameError.Entropy(error) };
+  match error { entropy_writer.Cancelled => FrameError.Cancelled, entropy_writer.Limit => FrameError.Limit, _ => FrameError.Entropy(error) }
 }
 
 function prefix(tables: Tables, options: Options, cancelled: () => bool): Result[Output, FrameError] {
@@ -110,7 +110,7 @@ function prefix(tables: Tables, options: Options, cancelled: () => bool): Result
     result = segment(result, 221, interval, cancelled)?;
   }
   let scan: u8[] = [1, 1, 0, 0, 63, 0];
-  return segment(result, 218, scan, cancelled);
+  segment(result, 218, scan, cancelled)
 }
 
 // Serialize one-component baseline frames from complete natural-order blocks.
@@ -133,7 +133,7 @@ pub function encode_blocks(coefficients: [i32], tables: Tables, options: Options
   if cancelled() {
     return Err(FrameError.Cancelled);
   }
-  return Ok(output.bytes);
+  Ok(output.bytes)
 }
 
 function produced_prefix(tables: Tables, options: Options, cancelled: () => bool): Result[(i32, Output), FrameError] {
@@ -149,7 +149,7 @@ function produced_prefix(tables: Tables, options: Options, cancelled: () => bool
   if options.max_output_bytes - output.bytes.len() < 2 {
     return Err(FrameError.Limit);
   }
-  return Ok((count, output));
+  Ok((count, output))
 }
 
 function produced_finish(output: Output, encoded: [u8], cancelled: () => bool): Result[u8[], FrameError] {
@@ -158,7 +158,7 @@ function produced_finish(output: Output, encoded: [u8], cancelled: () => bool): 
   if cancelled() {
     return Err(FrameError.Cancelled);
   }
-  return Ok(result.bytes);
+  Ok(result.bytes)
 }
 
 pub function encode_produced[S, E](source: S, tables: Tables, options: Options, cancelled: () => bool, produce: (S, ([i32]) => Result[(), entropy_writer.EncodeError]) => Result[(), E]): Result[u8[], ProducedError[E]] {
@@ -168,7 +168,7 @@ pub function encode_produced[S, E](source: S, tables: Tables, options: Options, 
     Ok(v) => v, Err(entropy_writer.ProducerEncode(e)) => { return Err(FrameEncode(entropy_error(e))); },
     Err(entropy_writer.ProducerSource(e)) => { return Err(FrameSource(e)); },
   };
-  return match produced_finish(output, encoded, cancelled) { Ok(v) => Ok(v), Err(e) => Err(FrameEncode(e)) };
+  match produced_finish(output, encoded, cancelled) { Ok(v) => Ok(v), Err(e) => Err(FrameEncode(e)) }
 }
 
 function component_selectors(item: Component, tables: ComponentTables): Result[(), FrameError] {
@@ -181,14 +181,14 @@ function component_selectors(item: Component, tables: ComponentTables): Result[(
   if item.dc < 0 || item.dc >= tables.huffman.dc.len() || item.ac < 0 || item.ac >= tables.huffman.ac.len() {
     return Err(FrameError.Table);
   }
-  return Ok(());
+  Ok(())
 }
 
 function component_factors(item: Component): Result[(), FrameError] {
   if item.horizontal < 1 || item.horizontal > 4 || item.vertical < 1 || item.vertical > 4 {
     return Err(FrameError.Shape);
   }
-  return Ok(());
+  Ok(())
 }
 
 function component_shapes(components: [Component], tables: ComponentTables): Result[(), FrameError] {
@@ -210,7 +210,7 @@ function component_shapes(components: [Component], tables: ComponentTables): Res
   if components.len() > 1 && units > 10 {
     return Err(FrameError.Shape);
   }
-  return Ok(());
+  Ok(())
 }
 
 function component_quantizers(values: [u8]): Result[(), FrameError] {
@@ -222,7 +222,7 @@ function component_quantizers(values: [u8]): Result[(), FrameError] {
       return Err(FrameError.Table);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function component_table_shapes(tables: ComponentTables): Result[(), FrameError] {
@@ -234,7 +234,7 @@ function component_table_shapes(tables: ComponentTables): Result[(), FrameError]
   for table in tables.quantization {
     component_quantizers(table.values)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 function component_huffman_shapes(tables: header.HuffmanTable[]): Result[(), FrameError] {
@@ -243,7 +243,7 @@ function component_huffman_shapes(tables: header.HuffmanTable[]): Result[(), Fra
       return Err(FrameError.Shape);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function component_admit(components: [Component], tables: ComponentTables, options: Options): Result[(), FrameError] {
@@ -255,7 +255,7 @@ function component_admit(components: [Component], tables: ComponentTables, optio
   if options.restart_interval < 0 || options.restart_interval > 65535 || options.max_output_bytes < 0 {
     return Err(FrameError.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 function component_plan(components: [Component], options: Options): Result[(i32, entropy_writer.ScanComponent[]), FrameError] {
@@ -270,7 +270,7 @@ function component_plan(components: [Component], options: Options): Result[(i32,
     Err(mcu_order.Limit) => { return Err(FrameError.Limit); },
     Err(_) => { return Err(FrameError.Shape); },
   };
-  return Ok((plan.mcus, scan));
+  Ok((plan.mcus, scan))
 }
 
 function component_frame(components: [Component], options: Options): u8[] {
@@ -278,7 +278,7 @@ function component_frame(components: [Component], options: Options): u8[] {
   for item in components {
     bytes = bytes.append(item.id as u8).append((item.horizontal * 16 + item.vertical) as u8).append(item.quantization as u8);
   }
-  return bytes;
+  bytes
 }
 
 function component_scan(components: [Component]): u8[] {
@@ -286,7 +286,7 @@ function component_scan(components: [Component]): u8[] {
   for item in components {
     bytes = bytes.append(item.id as u8).append((item.dc * 16 + item.ac) as u8);
   }
-  return bytes.append(0).append(63).append(0);
+  bytes.append(0).append(63).append(0)
 }
 
 function component_huffman(output: Output, tables: header.HuffmanTable[], kind: i32, cancelled: () => bool): Result[Output, FrameError] {
@@ -294,7 +294,7 @@ function component_huffman(output: Output, tables: header.HuffmanTable[], kind: 
   for i in 0..tables.len() {
     result = segment(result, 196, huffman_payload(tables[i], (kind * 16 + i) as u8), cancelled)?;
   }
-  return Ok(result);
+  Ok(result)
 }
 
 function component_prefix(components: [Component], tables: ComponentTables, options: Options, cancelled: () => bool): Result[Output, FrameError] {
@@ -313,7 +313,7 @@ function component_prefix(components: [Component], tables: ComponentTables, opti
   if options.restart_interval > 0 {
     result = segment(result, 221, [(options.restart_interval >> 8) as u8, options.restart_interval as u8], cancelled)?;
   }
-  return segment(result, 218, component_scan(components), cancelled);
+  segment(result, 218, component_scan(components), cancelled)
 }
 
 function component_start(components: [Component], tables: ComponentTables, options: Options, cancelled: () => bool): Result[(i32, entropy_writer.ScanComponent[], Output), FrameError] {
@@ -326,7 +326,7 @@ function component_start(components: [Component], tables: ComponentTables, optio
   if options.max_output_bytes - output.bytes.len() < 2 {
     return Err(FrameError.Limit);
   }
-  return Ok((mcus, scan, output));
+  Ok((mcus, scan, output))
 }
 
 // Explicit component metadata does not assign a color space or claim JFIF.
@@ -339,5 +339,5 @@ pub function encode_components_produced[S, E](source: S, components: [Component]
     Err(entropy_writer.ProducerEncode(e)) => { return Err(FrameEncode(entropy_error(e))); },
     Err(entropy_writer.ProducerSource(e)) => { return Err(FrameSource(e)); },
   };
-  return match produced_finish(output, encoded, cancelled) { Ok(v) => Ok(v), Err(e) => Err(FrameEncode(e)) };
+  match produced_finish(output, encoded, cancelled) { Ok(v) => Ok(v), Err(e) => Err(FrameEncode(e)) }
 }

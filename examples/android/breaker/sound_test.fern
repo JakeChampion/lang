@@ -6,7 +6,7 @@ import "./sound";
 
 function test_pick(): test.TestOutcome {
   let got = sound.pick(0).to_string() + " " + sound.pick(breaker.S_BRICK | breaker.S_PADDLE).to_string() + " " + sound.pick(breaker.S_BRICK | breaker.S_BOOM | breaker.S_ITEM).to_string() + " " + sound.pick(breaker.S_OVER | breaker.S_LOSE).to_string();
-  return test.assert_eq(got, "0 2 32 1024");
+  test.assert_eq(got, "0 2 32 1024")
 }
 
 function loudest(samples: [i32]): i32 {
@@ -18,7 +18,7 @@ function loudest(samples: [i32]): i32 {
       most = -v;
     }
   }
-  return most;
+  most
 }
 
 // The count of the times that the samples go from below 0 to 0 or above.
@@ -29,7 +29,7 @@ function crossings(samples: [i32]): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function test_each_sound(): test.TestOutcome {
@@ -43,18 +43,18 @@ function test_each_sound(): test.TestOutcome {
       bad += " " + s.to_string();
     }
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 function test_brick_pitch(): test.TestOutcome {
   // A brick at the multiplier 7 sounds one octave above a brick at 1.
   let low = crossings(sound.samples(breaker.S_BRICK, 1, 48000));
   let high = crossings(sound.samples(breaker.S_BRICK, 7, 48000));
-  return test.assert_eq(low.to_string() + " " + high.to_string(), "23 46");
+  test.assert_eq(low.to_string() + " " + high.to_string(), "23 46")
 }
 
 function test_rate(): test.TestOutcome {
-  return test.assert_eq(sound.samples(breaker.S_PADDLE, 1, 48000).len().to_string() + " " + sound.samples(breaker.S_PADDLE, 1, 44100).len().to_string(), "1920 1764");
+  test.assert_eq(sound.samples(breaker.S_PADDLE, 1, 48000).len().to_string() + " " + sound.samples(breaker.S_PADDLE, 1, 44100).len().to_string(), "1920 1764")
 }
 
 function main(): i32 {
@@ -63,5 +63,5 @@ function main(): i32 {
   r = r.it("each sound", test_each_sound);
   r = r.it("the pitch of a brick", test_brick_pitch);
   r = r.it("the sample rate", test_rate);
-  return r.finish();
+  r.finish()
 }

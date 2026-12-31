@@ -5,7 +5,7 @@ import "../packages/color/color";
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function source(format: pixels.Format): Result[pixels.Image, pixels.ImageError] {
@@ -19,7 +19,7 @@ function source(format: pixels.Format): Result[pixels.Image, pixels.ImageError] 
       ))?;
     }
   }
-  return Ok(image);
+  Ok(image)
 }
 
 function golden(format: pixels.Format): bool {
@@ -54,11 +54,11 @@ function golden(format: pixels.Format): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function coordinates(): test.TestOutcome {
-  return test.assert_true(golden(pixels.RGB8) && golden(pixels.RGBA8));
+  test.assert_true(golden(pixels.RGB8) && golden(pixels.RGBA8))
 }
 
 function agrees(format: pixels.Format, widths: i32[], heights: i32[], bilinear_at: i32): bool {
@@ -96,7 +96,7 @@ function agrees(format: pixels.Format, widths: i32[], heights: i32[], bilinear_a
       }
     }
   }
-  return true;
+  true
 }
 
 function mixed(): test.TestOutcome {
@@ -107,7 +107,7 @@ function mixed(): test.TestOutcome {
       return test.fail("nearest chain differs from eager pixels");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function admission(): test.TestOutcome {
@@ -127,7 +127,7 @@ function admission(): test.TestOutcome {
   let scratch = match pipeline.required_scratch(graph, limits) { Ok(v) => v == 1064, _ => false };
   let work = match pipeline.render_row(graph, 0, pipeline.Limits { ...limits, max_samples: 132 }, never_cancel) { Err(pipeline.Budget) => true, _ => false };
   let memory = match pipeline.render_row(graph, 0, pipeline.Limits { ...limits, max_scratch_bytes: 1063 }, never_cancel) { Err(pipeline.Budget) => true, _ => false };
-  return test.assert_true(samples && scratch && work && memory && p.r == 17 && p.a == 128 && row.data.len() == 512);
+  test.assert_true(samples && scratch && work && memory && p.r == 17 && p.a == 128 && row.data.len() == 512)
 }
 
 function cancellation(): test.TestOutcome {
@@ -142,13 +142,13 @@ function cancellation(): test.TestOutcome {
     let calls = cell_new(0);
     let cancelled = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() >= stop;
+      calls.get() >= stop
     };
     let result = match pipeline.render_row(graph, 0, limits, cancelled) { Err(pipeline.Cancelled) => true, _ => false };
     good = good && result && calls.get() == stop;
   }
   let after = match pipeline.render_row(graph, 0, limits, never_cancel) { Ok(v) => v.data.len() == 512, _ => false };
-  return test.assert_true(good && after);
+  test.assert_true(good && after)
 }
 
 function ownership(): test.TestOutcome {
@@ -184,8 +184,8 @@ function ownership(): test.TestOutcome {
   let Ok(d) = pixels.read_pixel(input, 0, 0) else {
     return test.fail("input");
   };
-  return test.assert_true(a.r == 10 && a.a == 0 && b.r == 255 && b.a == 255
-    && c.r == 10 && c.a == 0 && d.r == 10 && d.a == 0);
+  test.assert_true(a.r == 10 && a.a == 0 && b.r == 255 && b.a == 255
+    && c.r == 10 && c.a == 0 && d.r == 10 && d.a == 0)
 }
 
 function cached(): test.TestOutcome {
@@ -204,13 +204,13 @@ function cached(): test.TestOutcome {
       return Err("bytes");
     }
     calls.set(calls.get() + 1);
-    return Ok(());
+    Ok(())
   };
   let Ok(stats) = pipeline.render_rows(graph, 0, 2, limits, 72, never_cancel, consume) else {
     return test.fail("batch");
   };
-  return test.assert_true(calls.get() == 2 && stats.rows == 2 && stats.hits == 0 && stats.misses == 6
-    && stats.peak_cache_bytes == 72 && stats.peak_cache_entries == 6);
+  test.assert_true(calls.get() == 2 && stats.rows == 2 && stats.hits == 0 && stats.misses == 6
+    && stats.peak_cache_bytes == 72 && stats.peak_cache_entries == 6)
 }
 
 function main(): i32 {
@@ -221,5 +221,5 @@ function main(): i32 {
   r = r.it("cancellation releases source and partially rendered rows", cancellation);
   r = r.it("64-node chains preserve retained rows and source ownership", ownership);
   r = r.it("cached execution keeps per-node statistics and exact budgets", cached);
-  return r.finish();
+  r.finish()
 }

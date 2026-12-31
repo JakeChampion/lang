@@ -50,7 +50,7 @@ pub struct Store { directory: string, name: string, bytes: Cell[i64] }
 
 function envelope(payload: string): string {
   let digest = hex.encode(crypto.sha256(payload.as_bytes()));
-  return f"{digest} {payload}\n";
+  f"{digest} {payload}\n"
 }
 
 function payload(record: string): Result[string, string] {
@@ -58,15 +58,15 @@ function payload(record: string): Result[string, string] {
   if fields.len() != 2 || fields[0].len() != 64 || fields[0] != hex.encode(crypto.sha256(fields[1].as_bytes())) {
     return Err("World record checksum does not match.");
   }
-  return Ok(fields[1]);
+  Ok(fields[1])
 }
 
 function valid(at: i32, value: i32): bool {
-  return at >= 262144 && at < 47 * 262144 && value >= 0 && value <= 10;
+  at >= 262144 && at < 47 * 262144 && value >= 0 && value <= 10
 }
 
 pub function store(directory: string, name: string, bytes: i64): Store {
-  return Store { directory: directory, name: name, bytes: cell_new(bytes) };
+  Store { directory: directory, name: name, bytes: cell_new(bytes) }
 }
 ```
 
@@ -102,7 +102,7 @@ function sync_close(own writer: Writer, result: Result[(), IoError]): Result[(),
   let synced = writer.fsync();
   let closed = writer.close();
   synced.map_err((e: IoError): string => e.message())?;
-  return closed.map_err((e: IoError): string => e.message());
+  closed.map_err((e: IoError): string => e.message())
 }
 
 function sync_directory(directory: string): Result[(), string] {
@@ -110,7 +110,7 @@ function sync_directory(directory: string): Result[(), string] {
   let synced = reader.fsync();
   let closed = reader.close();
   synced.map_err((e: IoError): string => e.message())?;
-  return closed.map_err((e: IoError): string => e.message());
+  closed.map_err((e: IoError): string => e.message())
 }
 
 function atomic(path: string, directory: string, value: string): Result[(), string] {
@@ -118,13 +118,13 @@ function atomic(path: string, directory: string, value: string): Result[(), stri
   let written = writer.write(value);
   sync_close(writer, written)?;
   filesystem.replace(path + ".tmp", path).map_err((e: IoError): string => e.message())?;
-  return sync_directory(directory);
+  sync_directory(directory)
 }
 
 function trim_journal(path: string, length: i64): Result[(), string] {
   let writer = open_appender(path).map_err((e: IoError): string => e.message())?;
   let truncated = writer.truncate(length);
-  return sync_close(writer, truncated);
+  sync_close(writer, truncated)
 }
 ```
 
@@ -203,7 +203,7 @@ pub function recover(directory: string, name: string): Result[Recovered, string]
       trim_journal(base + ".journal", bytes)?;
     }
   }
-  return Ok(Recovered { blocks: blocks, revision: revision, journal_bytes: bytes });
+  Ok(Recovered { blocks: blocks, revision: revision, journal_bytes: bytes })
 }
 ```
 
@@ -231,7 +231,7 @@ pub function commit(store: Store, blocks: Map[i32, i32], changes: model.Change[]
   if store.bytes.get() >= 8388608 {
     compact(store, blocks, revision)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function compact(store: Store, blocks: Map[i32, i32], revision: i64): Result[(), string] {
@@ -244,6 +244,6 @@ pub function compact(store: Store, blocks: Map[i32, i32], revision: i64): Result
   atomic(base + ".snapshot", store.directory, snapshot)?;
   trim_journal(base + ".journal", 0)?;
   store.bytes.set(0);
-  return Ok(());
+  Ok(())
 }
 ```

@@ -7,55 +7,55 @@ import "./lib/gnu";
 import "./lib/canon";
 
 function opt_backup(): i32 {
-  return 1;
+  1
 }
 
 function opt_directory(): i32 {
-  return 2;
+  2
 }
 
 function opt_no_dereference(): i32 {
-  return 3;
+  3
 }
 
 function opt_no_target_directory(): i32 {
-  return 4;
+  4
 }
 
 function opt_force(): i32 {
-  return 5;
+  5
 }
 
 function opt_interactive(): i32 {
-  return 6;
+  6
 }
 
 function opt_suffix(): i32 {
-  return 7;
+  7
 }
 
 function opt_target_directory(): i32 {
-  return 8;
+  8
 }
 
 function opt_logical(): i32 {
-  return 9;
+  9
 }
 
 function opt_physical(): i32 {
-  return 10;
+  10
 }
 
 function opt_relative(): i32 {
-  return 11;
+  11
 }
 
 function opt_symbolic(): i32 {
-  return 12;
+  12
 }
 
 function opt_verbose(): i32 {
-  return 13;
+  13
 }
 
 function help_text(): string {
@@ -88,7 +88,7 @@ function help_text(): string {
   out += "and the control is --backup's argument or VERSION_CONTROL: none/off,\n";
   out += "numbered/t, existing/nil (numbered if a numbered backup is there, else\n";
   out += "simple), simple/never.\n";
-  return out;
+  out
 }
 
 struct Cfg { symbolic: bool, force: bool, interactive: bool, no_deref: bool, deref_src: bool, hard_dir: bool, relative: bool, verbose: bool, backups: bool, control: i32, suffix: string }
@@ -105,7 +105,7 @@ function resolved(p: string): string {
 }
 
 function relativise(target: string, dest: string): string {
-  return canon.relative(resolved(target), resolved(gnu.dir_name(dest)));
+  canon.relative(resolved(target), resolved(gnu.dir_name(dest)))
 }
 
 struct StatInfo { ok: bool, is_dir: bool, dev: i64, ino: i64, err: string }
@@ -142,11 +142,11 @@ function same_entry(cfg: Cfg, src: string, dest: string): bool {
   }
   let sd = stat_info(gnu.dir_name(src), true);
   let dd = stat_info(gnu.dir_name(dest), true);
-  return sd.ok && dd.ok && sd.dev == dd.dev && sd.ino == dd.ino;
+  sd.ok && dd.ok && sd.dev == dd.dev && sd.ino == dd.ino
 }
 
 function hard_link_no_arrow(n: i32): bool {
-  return n == errno.EEXIST || n == errno.ENOSPC || n == errno.EROFS || n == errno.EDQUOT;
+  n == errno.EEXIST || n == errno.ENOSPC || n == errno.EROFS || n == errno.EDQUOT
 }
 
 function create_failure(cfg: Cfg, dest: string, shown_target: string, e: IoError): string {
@@ -162,7 +162,7 @@ function create_failure(cfg: Cfg, dest: string, shown_target: string, e: IoError
   if !hard_link_no_arrow(errno.of(e)) {
     harrow = " => " + gnu.quotea(shown_target);
   }
-  return "failed to create hard link " + gnu.quotea(dest) + harrow + ": " + text;
+  "failed to create hard link " + gnu.quotea(dest) + harrow + ": " + text
 }
 
 function make_link(cfg: Cfg, src: string, text: string, path: string): Option[IoError] {
@@ -209,7 +209,7 @@ function temp_link(cfg: Cfg, src: string, text: string, dest: string): Result[st
     }
     n += 1;
   }
-  return Err(AlreadyExists(dest));
+  Err(AlreadyExists(dest))
 }
 
 struct Replaced { ok: bool, backup: string, out: io_buffered.BufWriter }
@@ -271,7 +271,7 @@ function replace_existing(cfg: Cfg, target: string, src: string, text: string, s
       return Replaced { ok: false, backup: "", out: w };
     }
   }
-  return Replaced { ok: true, backup: backup, out: w };
+  Replaced { ok: true, backup: backup, out: w }
 }
 
 function drop_temp(path: string): () {
@@ -332,7 +332,7 @@ function do_link(cfg: Cfg, target: string, dest: string, o: io_buffered.BufWrite
     }
     w = gnu.put(w, line + gnu.quotea(dest) + arrow + gnu.quotea(shown) + "\n");
   }
-  return LinkOut { status: 0, out: w };
+  LinkOut { status: 0, out: w }
 }
 
 function require_directory(dir: string, follow: bool): () {
@@ -375,7 +375,7 @@ function option_table(): gnu.Opt[] {
   opts = opts.append(gnu.flag("r", "relative", opt_relative()));
   opts = opts.append(gnu.flag("s", "symbolic", opt_symbolic()));
   opts = opts.append(gnu.flag("v", "verbose", opt_verbose()));
-  return opts;
+  opts
 }
 
 struct Scan { cfg: Cfg, control_given: bool, control_text: string, suffix_given: bool, target_dir: string, have_target_dir: bool, no_target_dir: bool }
@@ -396,7 +396,7 @@ function scan_options(argv: string[]): (Scan, string[]) {
       }
     }
   }
-  return (s, g.operands());
+  (s, g.operands())
 }
 
 function apply_option(s: Scan, m: gnu.OptMatch): Scan {
@@ -449,7 +449,7 @@ function apply_option(s: Scan, m: gnu.OptMatch): Scan {
   if m.id == opt_symbolic() {
     return Scan { ...s, cfg: Cfg { ...c, symbolic: true } };
   }
-  return Scan { ...s, cfg: Cfg { ...c, verbose: true } };
+  Scan { ...s, cfg: Cfg { ...c, verbose: true } }
 }
 
 function from_environment(s: Scan): Cfg {
@@ -485,7 +485,7 @@ function from_environment(s: Scan): Cfg {
   if control == gnu.backup_none() {
     return Cfg { ...c, backups: false, control: control };
   }
-  return Cfg { ...c, control: control };
+  Cfg { ...c, control: control }
 }
 
 pub function main(): i32 {
@@ -538,7 +538,7 @@ pub function main(): i32 {
   let dir = operands[operands.len() - 1];
   require_directory(dir, !cfg.no_deref);
   let r5 = link_into(cfg, operands, operands.len() - 1, dir, o);
-  return finish(r5.out, r5.status);
+  finish(r5.out, r5.status)
 }
 
 function link_into(cfg: Cfg, operands: string[], count: i32, dir: string, o: io_buffered.BufWriter): LinkOut {
@@ -553,10 +553,10 @@ function link_into(cfg: Cfg, operands: string[], count: i32, dir: string, o: io_
     }
     i += 1;
   }
-  return LinkOut { status: status, out: w };
+  LinkOut { status: status, out: w }
 }
 
 function finish(own o: io_buffered.BufWriter, status: i32): i32 {
   gnu.finish(o);
-  return status;
+  status
 }

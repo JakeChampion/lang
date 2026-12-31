@@ -46,7 +46,7 @@ function frame(m: [bool], cols: i32, wide: i32, tall: i32): vision.Gray {
       }
     }
   }
-  return vision.Gray { width: WIDTH, height: HEIGHT, pixels: pixels };
+  vision.Gray { width: WIDTH, height: HEIGHT, pixels: pixels }
 }
 
 // The time of each of the 6 steps for one run on `g`, in nanoseconds, and
@@ -65,7 +65,7 @@ function run(g: vision.Gray): (i64[], i32[]) {
   let t5 = clock.monotonic_nanos();
   let bar_count = bar_scan.symbols(g).len();
   let t6 = clock.monotonic_nanos();
-  return ([t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5], [qr_count, dm_count, az_count, pdf_count, bar_count]);
+  ([t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5], [qr_count, dm_count, az_count, pdf_count, bar_count])
 }
 
 // Prints the line of the frame `g` with the name `name`.
@@ -101,5 +101,5 @@ function main(): i32 {
   if let Ok(c) = pdf417.encode(text) {
     measure("pdf417", frame(c.modules, c.width, 4, 12));
   }
-  return 0;
+  0
 }

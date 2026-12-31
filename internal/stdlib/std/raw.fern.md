@@ -35,7 +35,7 @@ Every function is `@norc`: it allocates nothing, so a `@norc` function and an in
 // The address `bytes` after `a`.
 @norc
 pub function offset(a: usize, bytes: usize): usize {
-  return a + bytes;
+  a + bytes
 }
 ```
 

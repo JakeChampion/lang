@@ -93,7 +93,7 @@ pub enum Object {
 pub struct Entry { key: string, value: Object }
 
 pub function entry(key: string, value: Object): Entry {
-  return Entry { key: key, value: value };
+  Entry { key: key, value: value }
 }
 
 // The string object of a text of a person, for example a title. A text
@@ -119,7 +119,7 @@ pub function text_string(text: string): Object {
       out = binary.append_u16_be(out, cp as u16);
     }
   }
-  return Text(out);
+  Text(out)
 }
 ```
 
@@ -130,15 +130,15 @@ A name starts with `/`. A byte of a name that is not a regular character is `#` 
 ```fern
 <<syntax>>=
 function __pdf_text(own out: u8[], text: string): u8[] {
-  return binary.append_bytes(out, text.as_bytes());
+  binary.append_bytes(out, text.as_bytes())
 }
 
 function __pdf_hex_digit(n: i32): u8 {
-  return if n < 10 { (48 + n) as u8 } else { (55 + n) as u8 };
+  if n < 10 { (48 + n) as u8 } else { (55 + n) as u8 }
 }
 
 function __pdf_hex(own out: u8[], b: u8): u8[] {
-  return out.append(__pdf_hex_digit(b as i32 >> 4)).append(__pdf_hex_digit(b as i32 & 15));
+  out.append(__pdf_hex_digit(b as i32 >> 4)).append(__pdf_hex_digit(b as i32 & 15))
 }
 
 // Whether a name holds the byte as it is: a printable character that is not
@@ -152,7 +152,7 @@ function __pdf_regular(b: u8): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __pdf_name(own out: u8[], name: string): u8[] {
@@ -164,7 +164,7 @@ function __pdf_name(own out: u8[], name: string): u8[] {
       out = __pdf_hex(out.append(35u8), b);
     }
   }
-  return out;
+  out
 }
 
 function __pdf_string(own out: u8[], bytes: [u8]): u8[] {
@@ -188,7 +188,7 @@ function __pdf_string(own out: u8[], bytes: [u8]): u8[] {
     }
     out = out.append(b);
   }
-  return out.append(41u8);
+  out.append(41u8)
 }
 
 // The text of a real number: 4 decimal places at most, and no exponent.
@@ -206,7 +206,7 @@ function __pdf_real(x: f64): string {
     end -= 1;
   }
   let short = text.take(end);
-  return if short == "-0" || short == "" { "0" } else { short };
+  if short == "-0" || short == "" { "0" } else { short }
 }
 
 // `out` and then the text of `o` in the syntax of PDF.
@@ -250,7 +250,7 @@ function __pdf_list(own out: u8[], items: [Object]): u8[] {
     }
     out = append_object(out, items[k]);
   }
-  return out.append(93u8);
+  out.append(93u8)
 }
 
 function __pdf_dict(own out: u8[], entries: [Entry]): u8[] {
@@ -259,7 +259,7 @@ function __pdf_dict(own out: u8[], entries: [Entry]): u8[] {
     out = __pdf_name(out.append(32u8), e.key);
     out = append_object(out.append(32u8), e.value);
   }
-  return __pdf_text(out, " >>");
+  __pdf_text(out, " >>")
 }
 ```
 
@@ -281,23 +281,23 @@ pub enum Body {
 pub struct File { bodies: Body[] }
 
 pub function file(): File {
-  return File { bodies: [] };
+  File { bodies: [] }
 }
 
 // The number of the last object, which is the number of the objects.
 pub function (f: File) count(): i32 {
-  return f.bodies.len();
+  f.bodies.len()
 }
 
 // `f` with one more object. Its number is `count()` of the result.
 pub function (own f: File) with_object(o: Object): File {
-  return File { bodies: f.bodies.append(Plain(o)) };
+  File { bodies: f.bodies.append(Plain(o)) }
 }
 
 // `f` with one more stream. The file writes the key `Length`, so `entries`
 // does not have it.
 pub function (own f: File) with_stream(entries: Entry[], data: u8[]): File {
-  return File { bodies: f.bodies.append(Stream(entries, data)) };
+  File { bodies: f.bodies.append(Stream(entries, data)) }
 }
 
 // The bytes of the file. `root` is the number of the catalog. `info` is the
@@ -332,7 +332,7 @@ pub function (f: File) bytes(root: i32, info: i32): u8[] {
     trailer = trailer.append(entry("Info", Ref(info)));
   }
   out = __pdf_dict(__pdf_text(out, "trailer\n"), trailer);
-  return __pdf_text(out, "\nstartxref\n" + table.to_string() + "\n%%EOF\n");
+  __pdf_text(out, "\nstartxref\n" + table.to_string() + "\n%%EOF\n")
 }
 ```
 
@@ -354,7 +354,7 @@ pub struct Image { width: i32, height: i32, samples: Samples, data: u8[] }
 
 // Whether `count` bytes are `each` bytes for each pixel of the size.
 function __pdf_sized(width: i32, height: i32, each: i64, count: i32): bool {
-  return width > 0 && height > 0 && width as i64 * (height as i64) * each == count as i64;
+  width > 0 && height > 0 && width as i64 * (height as i64) * each == count as i64
 }
 
 // A grey image. `pixels` has one byte for each pixel, with 0 for black.
@@ -362,7 +362,7 @@ pub function gray_image(width: i32, height: i32, pixels: [u8]): Option[Image] {
   if !__pdf_sized(width, height, 1i64, pixels.len()) {
     return None;
   }
-  return Some(Image { width: width, height: height, samples: Gray, data: binary.append_bytes([], pixels) });
+  Some(Image { width: width, height: height, samples: Gray, data: binary.append_bytes([], pixels) })
 }
 
 // An RGB image. `pixels` has the red, the green and the blue byte of each
@@ -371,7 +371,7 @@ pub function rgb_image(width: i32, height: i32, pixels: [u8]): Option[Image] {
   if !__pdf_sized(width, height, 3i64, pixels.len()) {
     return None;
   }
-  return Some(Image { width: width, height: height, samples: Rgb, data: binary.append_bytes([], pixels) });
+  Some(Image { width: width, height: height, samples: Rgb, data: binary.append_bytes([], pixels) })
 }
 
 // A black-and-white image from one grey byte for each pixel. A pixel below
@@ -390,7 +390,7 @@ pub function mono_image(width: i32, height: i32, pixels: [u8], level: i32): Opti
       }
     }
   }
-  return Some(Image { width: width, height: height, samples: Mono, data: rows });
+  Some(Image { width: width, height: height, samples: Mono, data: rows })
 }
 
 // The image of the frame header at `at`, or `None` for a frame that a PDF
@@ -405,13 +405,13 @@ function __pdf_jpeg_frame(data: [u8], at: i32): Option[Image] {
   if width == 0 || height == 0 || parts != 1 && parts != 3 {
     return None;
   }
-  return Some(Image { width: width, height: height, samples: if parts == 1 { JpegGray } else { JpegRgb }, data: binary.append_bytes([], data) });
+  Some(Image { width: width, height: height, samples: if parts == 1 { JpegGray } else { JpegRgb }, data: binary.append_bytes([], data) })
 }
 
 // Whether no frame header of the three kinds comes after the marker: the
 // scan, the end of the file, or a frame header of a different kind.
 function __pdf_jpeg_refused(marker: i32): bool {
-  return marker == 218 || marker == 217 || marker >= 195 && marker <= 207 && marker != 196 && marker != 204;
+  marker == 218 || marker == 217 || marker >= 195 && marker <= 207 && marker != 196 && marker != 204
 }
 
 // The offset of the segment after the segment at `at`, or -1 when the search
@@ -428,7 +428,7 @@ function __pdf_jpeg_next(data: [u8], at: i32): i32 {
   if __pdf_jpeg_refused(marker) || size < 2 {
     return -1;
   }
-  return at + 2 + size;
+  at + 2 + size
 }
 
 // The image of a JPEG file, which stays as it is.
@@ -444,7 +444,7 @@ pub function jpeg_image(data: [u8]): Option[Image] {
     }
     at = __pdf_jpeg_next(data, at);
   }
-  return None;
+  None
 }
 
 // The entries of the stream of the image, and its bytes.
@@ -471,7 +471,7 @@ function __pdf_image_stream(image: Image): (Entry[], u8[]) {
     return (entries.append(entry("Filter", Name("FlateDecode"))), packed);
   }
   let parms = Dict([entry("K", Int(-1i64)), entry("Columns", Int(image.width as i64)), entry("Rows", Int(image.height as i64))]);
-  return (entries.append(entry("Filter", Name("CCITTFaxDecode"))).append(entry("DecodeParms", parms)), faxed);
+  (entries.append(entry("Filter", Name("CCITTFaxDecode"))).append(entry("DecodeParms", parms)), faxed)
 }
 ```
 
@@ -501,7 +501,7 @@ pub function page(image: Image, dpi: f64): Page {
   let scale = if dpi > 0.0 { 72.0 / dpi } else { 1.0 };
   let width = image.width as f64 * scale;
   let height = image.height as f64 * scale;
-  return Page { width: width, height: height, image: image, x: 0.0, y: 0.0, across: width, up: height };
+  Page { width: width, height: height, image: image, x: 0.0, y: 0.0, across: width, up: height }
 }
 
 // A page of `width` by `height` points with the image in its centre. The
@@ -513,19 +513,19 @@ pub function page_fit(image: Image, width: f64, height: f64, margin: f64): Page 
   let scale = (room_across / (image.width as f64)).min(room_up / (image.height as f64));
   let across = image.width as f64 * scale;
   let up = image.height as f64 * scale;
-  return Page { width: width, height: height, image: image, x: (width - across) / 2.0, y: (height - up) / 2.0, across: across, up: up };
+  Page { width: width, height: height, image: image, x: (width - across) / 2.0, y: (height - up) / 2.0, across: across, up: up }
 }
 
 // What a file tells about itself. An empty text is not written.
 pub struct Info { title: string, author: string, creator: string }
 
 pub function no_info(): Info {
-  return Info { title: "", author: "", creator: "" };
+  Info { title: "", author: "", creator: "" }
 }
 
 // The bytes of a PDF file with the pages.
 pub function document(pages: [Page]): u8[] {
-  return document_with(pages, no_info());
+  document_with(pages, no_info())
 }
 
 // The bytes of a PDF file with the pages and the information.
@@ -565,6 +565,6 @@ pub function document_with(pages: [Page], info: Info): u8[] {
     return f.bytes(1, 0);
   }
   f = f.with_object(Dict(told));
-  return f.bytes(1, f.count());
+  f.bytes(1, f.count())
 }
 ```

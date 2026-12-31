@@ -13,7 +13,7 @@ struct Gen { x: u32 }
 
 function rnd(own g: Gen): (Gen, i32) {
   let x = g.x * 1664525u32 + 1013904223u32;
-  return (Gen { x: x }, (x >> 8u32) as i32);
+  (Gen { x: x }, (x >> 8u32) as i32)
 }
 
 function show(tag: string, a: rate.Allocation, tell: i32): string {
@@ -25,11 +25,11 @@ function show(tag: string, a: rate.Allocation, tell: i32): string {
   for i in 0..21 {
     s = s + " " + a.pulses[i].to_string() + "/" + a.ebits[i].to_string() + "/" + a.fine_priority[i].to_string();
   }
-  return s;
+  s
 }
 
 function line(own c: crc32.Crc32, s: string): crc32.Crc32 {
-  return c.update((s + "\n").as_bytes());
+  c.update((s + "\n").as_bytes())
 }
 
 function trace(seed: u32, cases: i32): u32 {
@@ -101,20 +101,20 @@ function trace(seed: u32, cases: i32): u32 {
     let (cd, b) = rate.compute_allocation(range.Decoding(range.decoder(packet)), rate.Request { ...req, intensity: 0, dual_stereo: false, prev: 0, signal_bandwidth: 0 });
     t = line(t, show("d", b, cd.tell_frac()));
   }
-  return t.finish();
+  t.finish()
 }
 
 function test_short_script(): test.TestOutcome {
-  return test.assert_eq(trace(2u32, 500), 3299352854u32);
+  test.assert_eq(trace(2u32, 500), 3299352854u32)
 }
 
 function test_long_script(): test.TestOutcome {
-  return test.assert_eq(trace(3u32, 3000), 4192868265u32);
+  test.assert_eq(trace(3u32, 3000), 4192868265u32)
 }
 
 function test_pulses(): test.TestOutcome {
   let all = rate.get_pulses(7).to_string() + " " + rate.get_pulses(8).to_string() + " " + rate.get_pulses(15).to_string() + " " + rate.get_pulses(40).to_string();
-  return test.assert_eq(all, "7 8 15 128");
+  test.assert_eq(all, "7 8 15 128")
 }
 
 // The pulses of each bit count and the bits of each pulse count, for each band
@@ -133,7 +133,7 @@ function test_pulse_cache(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(t.finish(), 3056495796u32);
+  test.assert_eq(t.finish(), 3056495796u32)
 }
 
 function main(): i32 {
@@ -142,5 +142,5 @@ function main(): i32 {
   r = r.it("a long script gives the libopus trace", test_long_script);
   r = r.it("get_pulses expands the pseudo-pulse counts", test_pulses);
   r = r.it("the pulse cache gives the libopus values", test_pulse_cache);
-  return r.finish();
+  r.finish()
 }

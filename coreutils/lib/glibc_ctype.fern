@@ -6,7 +6,7 @@
 // range.
 // fern-lint: allow cyclomatic-complexity
 pub function class_ranges(name: string): i32[] {
-  return match name {
+  match name {
     "alpha" => [
       65, 90, 97, 122, 170, 170, 181, 181,
       186, 186, 192, 214, 216, 246, 248, 705,
@@ -1231,13 +1231,13 @@ pub function class_ranges(name: string): i32[] {
       48, 57, 65, 70, 97, 102,
     ],
     _ => [],
-  };
+  }
 }
 
 // The runs of towupper: the first and the last code point, the step
 // between them, and the difference to the result.
 function upper_runs(): i32[] {
-  return [
+  [
     97, 122, 1, -32, 181, 181, 1, 743,
     224, 246, 1, -32, 248, 254, 1, -32,
     255, 255, 1, 121, 257, 303, 2, -1,
@@ -1338,12 +1338,12 @@ function upper_runs(): i32[] {
     66995, 67001, 1, -39, 67003, 67004, 1, -39,
     68800, 68850, 1, -64, 71872, 71903, 1, -32,
     93792, 93823, 1, -32, 125218, 125251, 1, -34,
-  ];
+  ]
 }
 
 // The runs of towlower, in the form of upper_runs.
 function lower_runs(): i32[] {
-  return [
+  [
     65, 90, 1, 32, 192, 214, 1, 32,
     216, 222, 1, 32, 256, 302, 2, 1,
     304, 304, 1, -199, 306, 310, 2, 1,
@@ -1435,12 +1435,12 @@ function lower_runs(): i32[] {
     66956, 66962, 1, 39, 66964, 66965, 1, 39,
     68736, 68786, 1, 64, 71840, 71871, 1, 32,
     93760, 93791, 1, 32, 125184, 125217, 1, 34,
-  ];
+  ]
 }
 
 // Each code point that towupper or towlower changes or gives, in order.
 pub function case_points(): i32[] {
-  return [
+  [
     65, 66, 67, 68, 69, 70, 71, 72,
     73, 74, 75, 76, 77, 78, 79, 80,
     81, 82, 83, 84, 85, 86, 87, 88,
@@ -1801,7 +1801,7 @@ pub function case_points(): i32[] {
     125228, 125229, 125230, 125231, 125232, 125233, 125234, 125235,
     125236, 125237, 125238, 125239, 125240, 125241, 125242, 125243,
     125244, 125245, 125246, 125247, 125248, 125249, 125250, 125251,
-  ];
+  ]
 }
 
 // The result of a mapping from its runs, by a binary search.
@@ -1822,7 +1822,7 @@ function mapped(runs: i32[], cp: i32): i32 {
       return cp + runs[k + 3];
     }
   }
-  return cp;
+  cp
 }
 
 // glibc's towupper in C.UTF-8.
@@ -1830,7 +1830,7 @@ pub function upper(cp: i32): i32 {
   if cp < 128 {
     return if cp >= 97 && cp <= 122 { cp - 32 } else { cp };
   }
-  return mapped(upper_runs(), cp);
+  mapped(upper_runs(), cp)
 }
 
 // glibc's towlower in C.UTF-8.
@@ -1838,5 +1838,5 @@ pub function lower(cp: i32): i32 {
   if cp < 128 {
     return if cp >= 65 && cp <= 90 { cp + 32 } else { cp };
   }
-  return mapped(lower_runs(), cp);
+  mapped(lower_runs(), cp)
 }

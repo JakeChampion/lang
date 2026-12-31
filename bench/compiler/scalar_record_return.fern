@@ -5,7 +5,7 @@ struct Quad { a: u64, b: u64, c: u64, d: u64 }
 
 @noinline
 function quad(x: u64): Quad {
-  return Quad { a: x, b: x + 1u64, c: x ^ 0x123456789abcdef0u64, d: x * 1664525u64 };
+  Quad { a: x, b: x + 1u64, c: x ^ 0x123456789abcdef0u64, d: x * 1664525u64 }
 }
 
 function main(): i32 {
@@ -18,5 +18,5 @@ function main(): i32 {
   let allocations = __heap_alloc_count() - before;
   print(allocations.to_string());
   print(sum.to_string());
-  return 0;
+  0
 }

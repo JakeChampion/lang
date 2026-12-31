@@ -7,7 +7,7 @@ import "std/string";
 import "std/clock";
 
 function snapshot(s: storage_core.State): storage_core.State {
-  return s;
+  s
 }
 
 function disk_checksum(s: storage_core.State): i64 {
@@ -15,7 +15,7 @@ function disk_checksum(s: storage_core.State): i64 {
   for i in 0..s.disk.len() {
     sum += (i as i64 + 1i64) * s.disk[i];
   }
-  return sum;
+  sum
 }
 
 function data_checksum(s: storage_core.State): i64 {
@@ -26,7 +26,7 @@ function data_checksum(s: storage_core.State): i64 {
   for i in 0..s.frames {
     sum += (i as i64 + 1i64) * (s.mapped[i] as i64 * 13i64 + s.dirty[i] as i64);
   }
-  return sum;
+  sum
 }
 
 function wave(own s: storage_core.State, round: i32, mode: string): storage_core.State {
@@ -70,7 +70,7 @@ function wave(own s: storage_core.State, round: i32, mode: string): storage_core
     }
     checks += (p as i64 + 1i64) * (s.status as i64 * 1000003i64 + s.result_value);
   }
-  return storage_core.result(s, 0, errors, latency, checks);
+  storage_core.result(s, 0, errors, latency, checks)
 }
 
 function run(depth: i32, waves: i32, mode: string, sharing: string, export_samples: bool): i32 {
@@ -150,7 +150,7 @@ function run(depth: i32, waves: i32, mode: string, sharing: string, export_sampl
   if sharing == "unique" && allocations != 0i64 {
     return 4;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -173,5 +173,5 @@ function main(): i32 {
   if argv.len() == 6 && argv[5] != "samples" {
     return 2;
   }
-  return run(depth, waves, argv[3], argv[4], argv.len() == 6);
+  run(depth, waves, argv[3], argv[4], argv.len() == 6)
 }

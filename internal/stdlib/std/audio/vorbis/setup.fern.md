@@ -96,7 +96,7 @@ function mapping(input: [u8], reader: bits.Reader, channels: i32, floors: i32, r
     }
     submaps = submaps.append(Submap { floor: floor as i32, residue: residue as i32 });
   }
-  return Ok((reader, Mapping { couplings: couplings, multiplex: multiplex, submaps: submaps }));
+  Ok((reader, Mapping { couplings: couplings, multiplex: multiplex, submaps: submaps }))
 }
 
 function books(input: [u8], reader: bits.Reader, limits: types.Limits): Result[(bits.Reader, codebook.Book[]), pcm.AudioError] {
@@ -110,7 +110,7 @@ function books(input: [u8], reader: bits.Reader, limits: types.Limits): Result[(
     budget = used;
     books = books.append(book);
   }
-  return Ok((reader, books));
+  Ok((reader, books))
 }
 
 function times(input: [u8], reader: bits.Reader): Result[bits.Reader, pcm.AudioError] {
@@ -123,7 +123,7 @@ function times(input: [u8], reader: bits.Reader): Result[bits.Reader, pcm.AudioE
       return Err(pcm.Header);
     }
   }
-  return Ok(reader);
+  Ok(reader)
 }
 
 function floors(input: [u8], reader: bits.Reader, info: types.Info, books: [codebook.Book]): Result[(bits.Reader, Floor[]), pcm.AudioError] {
@@ -145,7 +145,7 @@ function floors(input: [u8], reader: bits.Reader, info: types.Info, books: [code
       return Err(pcm.Header);
     }
   }
-  return Ok((reader, floors));
+  Ok((reader, floors))
 }
 
 function residues(input: [u8], reader: bits.Reader, books: [codebook.Book]): Result[(bits.Reader, residue.Setup[]), pcm.AudioError] {
@@ -158,7 +158,7 @@ function residues(input: [u8], reader: bits.Reader, books: [codebook.Book]): Res
     reader = end;
     residues = residues.append(value);
   }
-  return Ok((reader, residues));
+  Ok((reader, residues))
 }
 
 function mappings(input: [u8], reader: bits.Reader, info: types.Info, floors: [Floor], residues: [residue.Setup]): Result[(bits.Reader, Mapping[]), pcm.AudioError] {
@@ -170,7 +170,7 @@ function mappings(input: [u8], reader: bits.Reader, info: types.Info, floors: [F
     reader = end;
     mappings = mappings.append(value);
   }
-  return Ok((reader, mappings));
+  Ok((reader, mappings))
 }
 
 function modes(input: [u8], reader: bits.Reader, mappings: [Mapping]): Result[(bits.Reader, Mode[]), pcm.AudioError] {
@@ -188,7 +188,7 @@ function modes(input: [u8], reader: bits.Reader, mappings: [Mapping]): Result[(b
     }
     modes = modes.append(Mode { long: long != 0u32, mapping: index as i32 });
   }
-  return Ok((reader, modes));
+  Ok((reader, modes))
 }
 
 // Check complete-packet limits and stream invariants before setup parsing.
@@ -212,6 +212,6 @@ pub function read(input: [u8], info: types.Info, limits: types.Limits): Result[S
   if framing != 1u32 {
     return Err(pcm.Header);
   }
-  return Ok(Setup { books: books, floors: floors, residues: residues, mappings: mappings, modes: modes });
+  Ok(Setup { books: books, floors: floors, residues: residues, mappings: mappings, modes: modes })
 }
 ```

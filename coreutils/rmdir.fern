@@ -5,15 +5,15 @@ import "std/errno";
 import "./lib/gnu";
 
 function opt_parents(): i32 {
-  return 1;
+  1
 }
 
 function opt_verbose(): i32 {
-  return 2;
+  2
 }
 
 function opt_ignore(): i32 {
-  return 3;
+  3
 }
 
 function help_text(): string {
@@ -28,15 +28,15 @@ function help_text(): string {
   out += "  -v, --verbose   output a diagnostic for every directory processed\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function errno_rmdir_non_empty(n: i32): bool {
-  return n == errno.ENOTEMPTY || n == errno.EEXIST;
+  n == errno.ENOTEMPTY || n == errno.EEXIST
 }
 
 function errno_may_be_non_empty(n: i32): bool {
-  return n == errno.EACCES || n == errno.EPERM || n == errno.EROFS || n == errno.EEXIST || n == errno.EBUSY;
+  n == errno.EACCES || n == errno.EPERM || n == errno.EROFS || n == errno.EEXIST || n == errno.EBUSY
 }
 
 function is_non_empty_dir(dir: string): bool {
@@ -57,11 +57,11 @@ function ignorable_failure(ignore: bool, n: i32, dir: string): bool {
   if errno_rmdir_non_empty(n) {
     return true;
   }
-  return errno_may_be_non_empty(n) && is_non_empty_dir(dir);
+  errno_may_be_non_empty(n) && is_non_empty_dir(dir)
 }
 
 function ends_with_slash(s: string): bool {
-  return s.len() > 0 && s[s.len() - 1] as i32 == 47;
+  s.len() > 0 && s[s.len() - 1] as i32 == 47
 }
 
 function strip_trailing_slashes(s: string): string {
@@ -69,7 +69,7 @@ function strip_trailing_slashes(s: string): string {
   while n > 1 && s[n - 1] as i32 == 47 {
     n -= 1;
   }
-  return slice_unchecked(s, 0, n) + "";
+  slice_unchecked(s, 0, n) + ""
 }
 
 function is_symlink_with_slash(dir: string): bool {
@@ -98,7 +98,7 @@ function failure_text(dir: string, e: IoError): string {
   if errno.of(e) == errno.ENOTDIR && is_symlink_with_slash(dir) {
     return "Symbolic link not followed";
   }
-  return gnu.io_error_text(e);
+  gnu.io_error_text(e)
 }
 
 struct Out { s: gnu.Stdio, ok: bool }
@@ -107,11 +107,11 @@ function announce(o: Out, verbose: bool, dir: string): Out {
   if !verbose {
     return o;
   }
-  return Out { ...o, s: o.s.fwrite(gnu.prog() + ": removing directory, " + gnu.quotea(dir) + "\n") };
+  Out { ...o, s: o.s.fwrite(gnu.prog() + ": removing directory, " + gnu.quotea(dir) + "\n") }
 }
 
 function report(o: Out, msg: string): Out {
-  return Out { s: o.s.report(msg), ok: false };
+  Out { s: o.s.report(msg), ok: false }
 }
 
 function parent_of(dir: string): Option[string] {
@@ -130,7 +130,7 @@ function parent_of(dir: string): Option[string] {
   while k > 0 && dir[k] as i32 == 47 {
     k -= 1;
   }
-  return Some(slice_unchecked(dir, 0, k + 1) + "");
+  Some(slice_unchecked(dir, 0, k + 1) + "")
 }
 
 function remove_parents(o0: Out, dir0: string, verbose: bool, ignore: bool): Out {
@@ -218,5 +218,5 @@ pub function main(): i32 {
   if o.ok {
     return 0;
   }
-  return 1;
+  1
 }

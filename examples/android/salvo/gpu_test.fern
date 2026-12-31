@@ -30,7 +30,7 @@ function same(g: gpu.Gpu, over: draw.Frame, small: draw.Frame, v: ui.View): (gpu
   let ok = testkit.differ(got, want, TOLERANCE) == 0;
   draw.release(got);
   draw.release(want);
-  return (drawn, ok);
+  (drawn, ok)
 }
 
 // One digit for the title, one for a game, and one for a game with a
@@ -60,9 +60,9 @@ pub function check(): i32 {
   draw.release(over);
   draw.release(small);
   gpu.close(g3);
-  return n;
+  n
 }
 
 function main(): i32 {
-  return 0;
+  0
 }

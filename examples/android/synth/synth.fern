@@ -38,7 +38,7 @@ pub struct Model { preset: i32, low: i32, touches: Touch[], hold: bool, point: O
 pub enum Msg { Keys(Touch[]), Pad(ui.Finger[]), Sound(i32), Octave(i32), Hold, Shown(bool), Tick }
 
 pub function start(): Model {
-  return Model { preset: 0, low: 48, touches: [], hold: false, point: None, out: [], load: true, shown: true, play: None, check: false, lost: 0 };
+  Model { preset: 0, low: 48, touches: [], hold: false, point: None, out: [], load: true, shown: true, play: None, check: false, lost: 0 }
 }
 
 // The ends of the cutoff of the filter pad, in hertz, and the most
@@ -52,17 +52,17 @@ const PAD_RESONANCE: f64 = 0.95;
 // The cutoff of the place `x` across the filter pad: each equal step
 // across the pad is an equal step in pitch.
 pub function pad_cutoff(x: f64): f64 {
-  return PAD_LOW * (PAD_HIGH / PAD_LOW).pow(x);
+  PAD_LOW * (PAD_HIGH / PAD_LOW).pow(x)
 }
 
 function within(x: f64): f64 {
-  return if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x };
+  if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
 }
 
 // The events of the filter for the place `p` on the pad. The top of the
 // pad has the most resonance.
 function pad_events(p: Point): i64[] {
-  return patch.filter_events(pad_cutoff(p.x), (1.0 - p.y) * PAD_RESONANCE);
+  patch.filter_events(pad_cutoff(p.x), (1.0 - p.y) * PAD_RESONANCE)
 }
 
 // The notes that the fingers play: each one time.
@@ -73,7 +73,7 @@ function notes_of(touches: [Touch]): i32[] {
       out = out.append(t.note);
     }
   }
-  return out;
+  out
 }
 
 function has(notes: [i32], note: i32): bool {
@@ -82,7 +82,7 @@ function has(notes: [i32], note: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The events of the fingers `now` after the fingers `was`. A key that no
@@ -104,7 +104,7 @@ function key_events(was: [Touch], now: [Touch]): i64[] {
       out = out.append(engine.note_on_event(t.note, t.velocity as f32));
     }
   }
-  return out;
+  out
 }
 
 function with_events(own m: Model, events: [i64]): own Model {
@@ -112,7 +112,7 @@ function with_events(own m: Model, events: [i64]): own Model {
   for e in events {
     out = out.append(e);
   }
-  return Model { ...m, out: out };
+  Model { ...m, out: out }
 }
 
 // The app left the screen or came back. A stream that plays to nobody
@@ -121,7 +121,7 @@ function shown(own m: Model, on: bool): own Model {
   if on {
     return Model { ...m, shown: true, play: Some(true) };
   }
-  return with_events(Model { ...m, shown: false, play: Some(false), touches: [], hold: false }, [engine.silence_event()]);
+  with_events(Model { ...m, shown: false, play: Some(false), touches: [], hold: false }, [engine.silence_event()])
 }
 
 // The first finger on the filter pad sets the filter. The filter stays
@@ -131,7 +131,7 @@ function on_pad(own m: Model, fingers: [ui.Finger]): own Model {
     return m;
   }
   let p = Point { x: within(fingers[0].x), y: within(fingers[0].y) };
-  return with_events(Model { ...m, point: Some(p) }, pad_events(p));
+  with_events(Model { ...m, point: Some(p) }, pad_events(p))
 }
 
 // The sound `i` has its own filter, so the place on the pad goes.
@@ -139,7 +139,7 @@ function with_sound(own m: Model, i: i32): own Model {
   if i < 0 || i >= patch.presets().len() {
     return m;
   }
-  return Model { ...m, preset: i, point: None, load: true };
+  Model { ...m, preset: i, point: None, load: true }
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
@@ -181,7 +181,7 @@ function whole(m: Model, rate: f64): i64[] {
   if m.hold {
     events = events.append(engine.pedal_event(true));
   }
-  return events;
+  events
 }
 
 // The model after the device did what the model asks: the stream, the
@@ -208,12 +208,12 @@ pub function effects(own m: Model, d: Device): own Model {
       lost += 1;
     }
   }
-  return Model { ...m, play: None, check: false, load: false, out: [], lost: lost };
+  Model { ...m, play: None, check: false, load: false, out: [], lost: lost }
 }
 
 // The keyboard for a screen that is `width` dp wide.
 pub function board(m: Model, width: f64): keys.Board {
-  return keys.Board { low: m.low, whites: keys.whites_for(width) };
+  keys.Board { low: m.low, whites: keys.whites_for(width) }
 }
 
 // The fingers on the keyboard `b` with the keys that they play.
@@ -222,7 +222,7 @@ function played(b: keys.Board, fingers: [ui.Finger]): Touch[] {
   for f in fingers {
     out = out.append(Touch { id: f.id, note: keys.note_at(b, f.x, f.y), velocity: keys.velocity(f.y) });
   }
-  return out;
+  out
 }
 
 const IVORY: i32 = -1118482;
@@ -233,7 +233,7 @@ const GAP: i32 = -9079435;
 
 // Draws the keys of `b` in a box. A key of `down` has the color `accent`.
 function paint_keys(b: keys.Board, down: i32[], accent: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     f.fill(x, y, w, h, GAP);
     for k in keys.keys(b) {
       let x0 = x + (k.x0 * (w as f64)).round() as i32;
@@ -245,7 +245,7 @@ function paint_keys(b: keys.Board, down: i32[], accent: i32): (draw.Frame, i32, 
         f.fill(x0 + 1, y, x1 - x0 - 2, h - 1, color);
       }
     }
-  };
+  }
 }
 
 // The name of the keyboard picture: it changes when the picture does.
@@ -254,7 +254,7 @@ function keys_name(b: keys.Board, down: [i32]): string {
   for n in down {
     out = out + ":" + n.to_string();
   }
-  return out;
+  out
 }
 
 function keyboard(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -263,12 +263,12 @@ function keyboard(m: Model, s: ui.Screen): ui.El[Msg] {
   let high = keys.white_note(b, b.whites - 1);
   let height = if s.height() < 480.0 { 150.0 } else { 220.0 };
   let picture: ui.El[Msg] = ui.tinted(keys_name(b, down), ui.PRIMARY, (accent: i32) => paint_keys(b, down, accent));
-  return picture.wide().height(height).on_fingers("keys", (fingers: ui.Finger[]): Msg => Keys(played(b, fingers))).described("Keyboard from " + keys.name(b.low) + " to " + keys.name(high));
+  picture.wide().height(height).on_fingers("keys", (fingers: ui.Finger[]): Msg => Keys(played(b, fingers))).described("Keyboard from " + keys.name(b.low) + " to " + keys.name(high))
 }
 
 // Draws the lines of the filter pad, and a disc where the finger was.
 function paint_pad(point: Option[Point], accent: i32, line: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     for k in 1..4 {
       f.fill(x + w * k / 4, y, 1, h, line);
       f.fill(x, y + h * k / 4, w, 1, line);
@@ -276,14 +276,14 @@ function paint_pad(point: Option[Point], accent: i32, line: i32): (draw.Frame, i
     if let Some(p) = point {
       f.disc(x + (p.x * ((w - 1) as f64)) as i32, y + (p.y * ((h - 1) as f64)) as i32, 14, accent);
     }
-  };
+  }
 }
 
 function pad_name(point: Option[Point]): string {
   if let Some(p) = point {
     return "pad:" + ((p.x * 1000.0) as i32).to_string() + ":" + ((p.y * 1000.0) as i32).to_string();
   }
-  return "pad";
+  "pad"
 }
 
 // What the filter pad does now, for its label and for a screen reader.
@@ -291,7 +291,7 @@ function pad_label(m: Model): string {
   if let Some(p) = m.point {
     return "Filter " + (pad_cutoff(p.x).round() as i32).to_string() + " Hz, resonance " + (((1.0 - p.y) * PAD_RESONANCE * 100.0).round() as i32).to_string() + "%";
   }
-  return "Filter of the sound";
+  "Filter of the sound"
 }
 
 function pad(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -299,7 +299,7 @@ function pad(m: Model, s: ui.Screen): ui.El[Msg] {
   let picture: ui.El[Msg] = ui.tinted(pad_name(m.point) + ":" + line.to_string(), ui.PRIMARY, (accent: i32) => paint_pad(m.point, accent, line));
   let surface = picture.wide().tall().on_fingers("pad", (fingers: ui.Finger[]): Msg => Pad(fingers)).described("Filter pad");
   let label: ui.El[Msg] = ui.text(pad_label(m)).sized(12.0).colored(ui.MUTED).padding(8.0);
-  return ui.stack([surface, label]).wide().grow(1.0).background(ui.SURFACE).rounded(12.0);
+  ui.stack([surface, label]).wide().grow(1.0).background(ui.SURFACE).rounded(12.0)
 }
 
 function sound_names(): string[] {
@@ -307,7 +307,7 @@ function sound_names(): string[] {
   for p in patch.presets() {
     out = out.append(p.name);
   }
-  return out;
+  out
 }
 
 function controls(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -316,13 +316,13 @@ function controls(m: Model, s: ui.Screen): ui.El[Msg] {
   let lower: ui.El[Msg] = ui.text_button("Lower", Octave(-1)).described("One octave lower");
   let higher: ui.El[Msg] = ui.text_button("Higher", Octave(1)).described("One octave higher");
   let hold: ui.El[Msg] = ui.text("Hold").sized(14.0);
-  return ui.row([lower, range, higher, ui.space(), hold, ui.toggle(m.hold, "Hold each note", Hold)]).wide().aligned(ui.CENTER).spaced(8.0).padding_xy(12.0, 0.0);
+  ui.row([lower, range, higher, ui.space(), hold, ui.toggle(m.hold, "Hold each note", Hold)]).wide().aligned(ui.CENTER).spaced(8.0).padding_xy(12.0, 0.0)
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   let sounds: ui.El[Msg] = ui.tabs(sound_names(), m.preset, (i: i32): Msg => Sound(i));
   let middle: ui.El[Msg] = ui.column([pad(m, s)]).wide().grow(1.0).padding_xy(12.0, 8.0);
-  return ui.column([sounds, controls(m, s), middle, keyboard(m, s)]).wide().tall().background(ui.BACKGROUND);
+  ui.column([sounds, controls(m, s), middle, keyboard(m, s)]).wide().tall().background(ui.BACKGROUND)
 }
 
 // The milliseconds between two looks at the stream.
@@ -343,5 +343,5 @@ function system(e: android.Event): Option[Msg] {
 }
 
 pub function program(d: Device): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_effects((own m: Model): own Model => effects(m, d)).with_tick((m: Model): i32 => if m.shown { CHECK_MS } else { -1 }, Msg.Tick).with_system(system);
+  ui.program(view, update).with_effects((own m: Model): own Model => effects(m, d)).with_tick((m: Model): i32 => if m.shown { CHECK_MS } else { -1 }, Msg.Tick).with_system(system)
 }

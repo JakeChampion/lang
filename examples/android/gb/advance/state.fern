@@ -200,7 +200,7 @@ pub function set_word(g: Gba, at: i32, v: i32): () {
 
 // The 16 bits of the register of the console at 04000000 + `at`.
 pub function io(g: Gba, at: i32): i32 {
-  return half(g, IO + at);
+  half(g, IO + at)
 }
 
 pub function set_io(g: Gba, at: i32, v: i32): () {

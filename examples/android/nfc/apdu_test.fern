@@ -13,14 +13,14 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bytes(digits: string): u8[] {
-  return match hex.decode(digits) {
+  match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
-  };
+  }
 }
 
 function filled(n: i32): u8[] {
@@ -28,7 +28,7 @@ function filled(n: i32): u8[] {
   for k in 0..n {
     out = out.append((k % 251) as u8);
   }
-  return out;
+  out
 }
 
 // `00a40400 data=a000 expects=256`: the header, then each optional field.
@@ -40,37 +40,37 @@ function shown(c: apdu.Command): string {
   if let Some(n) = c.expects {
     out += f" expects={n}";
   }
-  return out;
+  out
 }
 
 function parsed(digits: string): string {
-  return match apdu.parse(bytes(digits)) {
+  match apdu.parse(bytes(digits)) {
     Ok(c) => shown(c),
     Err(e) => "error: " + e.to_string(),
-  };
+  }
 }
 
 function encoded(c: apdu.Command): string {
-  return match c.encode() {
+  match c.encode() {
     Ok(b) => hex.encode(b),
     Err(e) => "error: " + e.to_string(),
-  };
+  }
 }
 
 function command(data: u8[], expects: Option[i32]): apdu.Command {
-  return apdu.Command { cla: 0x80, ins: 0xca, p1: 0x01, p2: 0x02, data: data, expects: expects };
+  apdu.Command { cla: 0x80, ins: 0xca, p1: 0x01, p2: 0x02, data: data, expects: expects }
 }
 
 // True when the bytes of the command give the same command again.
 function round_trip(c: apdu.Command): bool {
-  return match c.encode() {
+  match c.encode() {
     Ok(b) => apdu.parse(b) == Ok(c),
     Err(_) => false,
-  };
+  }
 }
 
 function test_short_form(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(parsed("80ca0102"), "80ca0102"),
     test.assert_eq(parsed("80ca0102" + "10"), "80ca0102 expects=16"),
     // A zero is the largest number of the form.
@@ -86,13 +86,13 @@ function test_short_form(): test.TestOutcome {
     test.assert_eq(encoded(command(bytes("aabb"), Some(256))), "80ca010202aabb00"),
     test.assert_true(round_trip(command(filled(255), Some(1)))),
     test.assert_eq(encoded(apdu.select(bytes("f04645524e01"))), "00a40400" + "06" + "f04645524e01" + "00"),
-  ]);
+  ])
 }
 
 function test_extended_form(): test.TestOutcome {
   let large = encoded(command(filled(256), None));
   let both = encoded(command(filled(300), Some(65536)));
-  return all_of([
+  all_of([
     test.assert_eq(parsed("80ca0102" + "000100"), "80ca0102 expects=256"),
     test.assert_eq(parsed("80ca0102" + "000000"), "80ca0102 expects=65536"),
     test.assert_eq(parsed("80ca0102" + "000002" + "aabb"), "80ca0102 data=aabb"),
@@ -110,11 +110,11 @@ function test_extended_form(): test.TestOutcome {
     test.assert_eq(parsed(both), "80ca0102 data=300 bytes expects=65536"),
     test.assert_true(round_trip(command(filled(65535), Some(65536)))),
     test.assert_true(round_trip(command(filled(256), Some(1)))),
-  ]);
+  ])
 }
 
 function test_errors(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(parsed(""), "error: 0 bytes are not sufficient"),
     test.assert_eq(parsed("80ca01"), "error: 3 bytes are not sufficient"),
     // The size of the data says two bytes.
@@ -129,18 +129,18 @@ function test_errors(): test.TestOutcome {
     test.assert_eq(encoded(command(filled(65536), None)), "error: the data or the expected size is too large"),
     test.assert_eq(encoded(command([], Some(0))), "error: the data or the expected size is too large"),
     test.assert_eq(encoded(command([], Some(65537))), "error: the data or the expected size is too large"),
-  ]);
+  ])
 }
 
 function answer_text(digits: string): string {
-  return match apdu.parse_response(bytes(digits)) {
+  match apdu.parse_response(bytes(digits)) {
     Ok(r) => f"{hex.encode(r.data)} {apdu.status_text(r.status)}",
     Err(e) => "error: " + e.to_string(),
-  };
+  }
 }
 
 function test_answers(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(answer_text("9000"), " no error"),
     test.assert_eq(answer_text("aabb9000"), "aabb no error"),
     test.assert_eq(answer_text("6a82"), " file or application not found"),
@@ -162,7 +162,7 @@ function test_answers(): test.TestOutcome {
     test.assert_eq(apdu.status_text(apdu.DATA_NOT_FOUND), "referenced data not found"),
     test.assert_eq(apdu.status_text(apdu.INSTRUCTION_NOT_SUPPORTED), "instruction not supported"),
     test.assert_eq(apdu.status_text(apdu.CLASS_NOT_SUPPORTED), "class not supported"),
-  ]);
+  ])
 }
 
 // Each random command comes back from its bytes. No random bytes stop the
@@ -195,7 +195,7 @@ function test_random_commands(): test.TestOutcome {
       }
     }
   }
-  return test.assert_gt(accepted, 5000);
+  test.assert_gt(accepted, 5000)
 }
 
 function main(): i32 {
@@ -205,5 +205,5 @@ function main(): i32 {
   r = r.it("bytes that are not a command are an error", test_errors);
   r = r.it("an answer has data and a status", test_answers);
   r = r.it("a random command comes back from its bytes", test_random_commands);
-  return r.finish();
+  r.finish()
 }

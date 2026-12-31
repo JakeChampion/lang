@@ -42,7 +42,7 @@ function take_packet(encoder: video.Encoder, own stream: Stream, buffer: video.O
     storage = storage.append(0u8);
   }
   let packet = encoder.copy_output(buffer, storage)?;
-  return Ok(Stream { packets: stream.packets.append(packet), ended: ended });
+  Ok(Stream { packets: stream.packets.append(packet), ended: ended })
 }
 
 function drain(encoder: video.Encoder, own stream: Stream): Result[Stream, frame.VideoError] {
@@ -97,7 +97,7 @@ function encode(env: jni.Env, api: i32, format: frame.Format): Result[video.Pack
     }
     stream = drain(encoder, stream)?;
   }
-  return Ok(stream.packets);
+  Ok(stream.packets)
 }
 
 // True when the decoder gives a frame in 50 ms.
@@ -114,7 +114,7 @@ function frame_ready(decoder: video.Decoder): Result[bool, frame.VideoError] {
       _ => {}
     }
   }
-  return Ok(false);
+  Ok(false)
 }
 
 function submit(decoder: video.Decoder, packet: video.Packet): Result[(), frame.VideoError] {
@@ -127,7 +127,7 @@ function submit(decoder: video.Decoder, packet: video.Packet): Result[(), frame.
       None => {}
     }
   }
-  return Err(frame.Platform);
+  Err(frame.Platform)
 }
 
 pub struct Measurement { name: string, feature: bool, inputs: i32, held_all: bool }
@@ -152,11 +152,11 @@ function measure(env: jni.Env, api: i32, format: frame.Format, packets: [video.P
       }
     }
   }
-  return Ok(Measurement { name: selected.info.name, feature: selected.info.low_latency, inputs: inputs, held_all: true });
+  Ok(Measurement { name: selected.info.name, feature: selected.info.low_latency, inputs: inputs, held_all: true })
 }
 
 pub function check(env: jni.Env, api: i32): Result[(), frame.VideoError] {
-  return check_at(env, api, frame.Format { width: SIDE, height: SIDE }, "videotest: latency");
+  check_at(env, api, frame.Format { width: SIDE, height: SIDE }, "videotest: latency")
 }
 
 // The measurement with no low-latency field, then the one with the fields.
@@ -170,7 +170,7 @@ pub function measured(env: jni.Env, api: i32, format: frame.Format): Result[Meas
     }
     out = out.append(m);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Each log line starts with `label`.
@@ -180,5 +180,5 @@ pub function check_at(env: jni.Env, api: i32, format: frame.Format, label: strin
     let m = ms[i];
     log.warn(label + " low_latency=" + (i == 1).to_string() + " inputs_before_output=" + m.inputs.to_string() + " held_all=" + m.held_all.to_string() + " feature=" + m.feature.to_string() + " decoder=" + m.name);
   }
-  return Ok(());
+  Ok(())
 }

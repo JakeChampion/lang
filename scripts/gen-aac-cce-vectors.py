@@ -298,7 +298,7 @@ def main():
             print(name, 'frames', len(frames(stream)))
         repeated = coupled(bases['stereo'], donors, LAYOUTS['stereo'], REPEATED, sf)
     text += f'pub const REPEATED: string = "{PCE.packed(repeated)}";\n\n'
-    text += 'pub function vectors(): aac_vectors.Vector[] {\n  return [\n' + ',\n'.join(rows) + ',\n  ];\n}\n'
+    text += 'pub function vectors(): aac_vectors.Vector[] {\n  [\n' + ',\n'.join(rows) + ',\n  ]\n}\n'
     target = ROOT / 'tests/stdlib/aac_cce_vectors.fern'
     if args.check:
         if not target.exists() or target.read_text() != text:

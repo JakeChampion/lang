@@ -24,7 +24,7 @@ function reference(input: [u8]): i32[] {
     out = out.concat(frame.samples);
     at += frame.bytes_read;
   }
-  return out;
+  out
 }
 
 // The device takes `frames` frames. True when they are the frames of `want`
@@ -39,7 +39,7 @@ function tone(want: [i32], from: i32, frames: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function main(): i32 {
@@ -86,5 +86,5 @@ pub function main(): i32 {
     return 8;
   }
   sustained.stop(q);
-  return 0;
+  0
 }

@@ -12,7 +12,7 @@ function values(n: i32, seed: i32): f32[] {
   for i in 0..n {
     out = out.append((((i * 37 + seed) % 201 - 100) as f64 / 250.0) as f32);
   }
-  return out;
+  out
 }
 
 // "near" when each value of `got` is within `bound` of its value of
@@ -28,7 +28,7 @@ function gap(got: f32[], want: f32[], bound: f32): string {
   if worst <= bound {
     return "near";
   }
-  return "a difference of " + worst.to_string();
+  "a difference of " + worst.to_string()
 }
 
 function why[T](r: Result[T, tensor.Error]): string {
@@ -57,7 +57,7 @@ function test_dot(): test.TestOutcome {
       bad = bad.append(counts[k].to_string() + ": " + got.to_string() + ", not " + want[k].to_string());
     }
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // The first shape for which `head_dots` or `head_sums` does not give the
@@ -102,11 +102,11 @@ function heads_difference(): string {
       }
     }
   }
-  return "same";
+  "same"
 }
 
 function test_heads(): test.TestOutcome {
-  return test.assert_eq(heads_difference(), "same");
+  test.assert_eq(heads_difference(), "same")
 }
 
 function test_linear(): test.TestOutcome {
@@ -122,7 +122,7 @@ function test_linear(): test.TestOutcome {
   let Ok(first) = tensor.linear(x, 1, w, none) else {
     return test.fail("linear of one row gives an error");
   };
-  return test.assert_eq(gap(plain, ai_tensor_vectors.linear_plain(), 0.000005f32) + " " + gap(biased, ai_tensor_vectors.linear_biased(), 0.000005f32) + " " + first.len().to_string(), "near near 5");
+  test.assert_eq(gap(plain, ai_tensor_vectors.linear_plain(), 0.000005f32) + " " + gap(biased, ai_tensor_vectors.linear_biased(), 0.000005f32) + " " + first.len().to_string(), "near near 5")
 }
 
 // A row of the result does not change with the rows that are with it:
@@ -151,13 +151,13 @@ function test_linear_groups(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(bad.join(" "), "");
+  test.assert_eq(bad.join(" "), "")
 }
 
 // A value that f32 can only hold as a subnormal value is 0.
 function test_gelu_small(): test.TestOutcome {
   let got = [tensor.gelu(-13.0f32), tensor.gelu(-13.2f32), tensor.gelu(-14.0f32), tensor.gelu(-40.0f32)];
-  return test.assert_eq((got[0] < 0.0f32).to_string() + " " + (got[1] == 0.0f32).to_string() + " " + (got[2] == 0.0f32).to_string() + " " + (got[3] == 0.0f32).to_string(), "true true true true");
+  test.assert_eq((got[0] < 0.0f32).to_string() + " " + (got[1] == 0.0f32).to_string() + " " + (got[2] == 0.0f32).to_string() + " " + (got[3] == 0.0f32).to_string(), "true true true true")
 }
 
 function test_linear_shapes(): test.TestOutcome {
@@ -174,14 +174,14 @@ function test_linear_shapes(): test.TestOutcome {
   ];
   let matrix = "tensor: linear: the weights are not a matrix";
   let rows = "tensor: linear: the input does not have the rows for the matrix";
-  return test.assert_eq(got.join("|"), matrix + "|" + matrix + "|" + rows + "|" + rows + "|" + rows + "|tensor: linear: the bias does not have one value for each output|ok");
+  test.assert_eq(got.join("|"), matrix + "|" + matrix + "|" + rows + "|" + rows + "|" + rows + "|tensor: linear: the bias does not have one value for each output|ok")
 }
 
 function test_add(): test.TestOutcome {
   let Ok(sum) = tensor.add([1.0f32, 2.0f32, -3.0f32], [0.5f32, 0.25f32, 3.0f32]) else {
     return test.fail("add gives an error");
   };
-  return test.assert_eq(sum[0].to_string() + " " + sum[1].to_string() + " " + sum[2].to_string() + " " + why(tensor.add([1.0f32], [1.0f32, 2.0f32])), "1.5 2.25 0 tensor: add: the two inputs do not have the same length");
+  test.assert_eq(sum[0].to_string() + " " + sum[1].to_string() + " " + sum[2].to_string() + " " + why(tensor.add([1.0f32], [1.0f32, 2.0f32])), "1.5 2.25 0 tensor: add: the two inputs do not have the same length")
 }
 
 function test_layer_norm(): test.TestOutcome {
@@ -201,7 +201,7 @@ function test_layer_norm(): test.TestOutcome {
     why(tensor.layer_norm(x, 7, values(6, 1), none, 0.00001f32)),
     why(tensor.layer_norm(x, 7, values(7, 1), values(3, 1), 0.00001f32)),
   ];
-  return test.assert_eq(gap(plain, ai_tensor_vectors.layer_plain(), 0.00001f32) + " " + gap(biased, ai_tensor_vectors.layer_biased(), 0.00001f32) + " " + faults.join("|"), "near near " + rows + "|" + rows + "|" + width + "|" + width);
+  test.assert_eq(gap(plain, ai_tensor_vectors.layer_plain(), 0.00001f32) + " " + gap(biased, ai_tensor_vectors.layer_biased(), 0.00001f32) + " " + faults.join("|"), "near near " + rows + "|" + rows + "|" + width + "|" + width)
 }
 
 function test_rms_norm(): test.TestOutcome {
@@ -215,7 +215,7 @@ function test_rms_norm(): test.TestOutcome {
     why(tensor.rms_norm(x, 20, values(19, 60), 0.00001f32)),
   ];
   let rows = "tensor: rms_norm: the input is not rows of the width";
-  return test.assert_eq(gap(got, ai_tensor_vectors.rms(), 0.00001f32) + " " + faults.join("|"), "near " + rows + "|" + rows + "|tensor: rms_norm: the gain does not have the width");
+  test.assert_eq(gap(got, ai_tensor_vectors.rms(), 0.00001f32) + " " + faults.join("|"), "near " + rows + "|" + rows + "|tensor: rms_norm: the gain does not have the width")
 }
 
 function test_softmax(): test.TestOutcome {
@@ -236,13 +236,13 @@ function test_softmax(): test.TestOutcome {
     why(tensor.softmax([1.0f32, 2.0f32], -1, 1)),
     why(tensor.softmax([1.0f32, 2.0f32], 0, 0)),
   ];
-  return test.assert_eq(gap(got, ai_tensor_vectors.soft(), 0.000001f32) + " " + gap(large, [0.26894143f32, 0.7310586f32, 0.0f32], 0.000001f32) + " " + faults.join("|"), "near near " + range + "|" + range + "|" + range);
+  test.assert_eq(gap(got, ai_tensor_vectors.soft(), 0.000001f32) + " " + gap(large, [0.26894143f32, 0.7310586f32, 0.0f32], 0.000001f32) + " " + faults.join("|"), "near near " + range + "|" + range + "|" + range)
 }
 
 function test_argmax(): test.TestOutcome {
   let none: f32[] = [];
   let got = [tensor.argmax([1.0f32, 3.0f32, 2.0f32]).unwrap_or(-1), tensor.argmax([2.0f32, 5.0f32, 5.0f32]).unwrap_or(-1), tensor.argmax([-4.0f32]).unwrap_or(-1), tensor.argmax(none).unwrap_or(-1)];
-  return test.assert_eq(got[0].to_string() + " " + got[1].to_string() + " " + got[2].to_string() + " " + got[3].to_string(), "1 1 0 -1");
+  test.assert_eq(got[0].to_string() + " " + got[1].to_string() + " " + got[2].to_string() + " " + got[3].to_string(), "1 1 0 -1")
 }
 
 function test_activations(): test.TestOutcome {
@@ -251,7 +251,7 @@ function test_activations(): test.TestOutcome {
   for x in ai_tensor_vectors.acts() {
     gelus = gelus.append(tensor.gelu(x));
   }
-  return test.assert_eq(gap(silus, ai_tensor_vectors.silus(), 0.000001f32) + " " + gap(gelus, ai_tensor_vectors.gelus(), 0.0000003f32), "near near");
+  test.assert_eq(gap(silus, ai_tensor_vectors.silus(), 0.000001f32) + " " + gap(gelus, ai_tensor_vectors.gelus(), 0.0000003f32), "near near")
 }
 
 // `silus` gives the value of the 64-bit form within its bound. A value has
@@ -276,7 +276,7 @@ function test_silus(): test.TestOutcome {
   }
   let ends = tensor.silus([0.0f32, 500.0f32, -500.0f32, 1000000.0f32, 0.0f32]);
   let small = ends[2].abs() < 0.000000000000000000000000000001f32;
-  return test.assert_eq((worst < 0.0000005).to_string() + " " + moved.to_string() + " " + ends[0].to_string() + " " + ends[1].to_string() + " " + small.to_string() + " " + ends[3].to_string(), "true 0 0 500 true 1000000");
+  test.assert_eq((worst < 0.0000005).to_string() + " " + moved.to_string() + " " + ends[0].to_string() + " " + ends[1].to_string() + " " + small.to_string() + " " + ends[3].to_string(), "true 0 0 500 true 1000000")
 }
 
 // The BF16 bytes of `x`, and the values that those bytes hold.
@@ -288,7 +288,7 @@ function halved(x: f32[]): (u8[], f32[]) {
     bytes = bytes.append((bits >> 16 & 255) as u8).append((bits >> 24 & 255) as u8);
     kept = kept.append(f32_from_bits(bits & -65536));
   }
-  return (bytes, kept);
+  (bytes, kept)
 }
 
 // A matrix of BF16 values gives the rows of the f32 matrix with the same
@@ -311,7 +311,7 @@ function test_half_widths(): test.TestOutcome {
       bad = bad.append(width.to_string() + ": " + how);
     }
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // A matrix of BF16 values gives the rows of the matrix of the same values
@@ -338,12 +338,12 @@ function test_half_matrix(): test.TestOutcome {
   for flag in flags {
     text = text.append(flag.to_string());
   }
-  return test.assert_eq(gap(got, want, 0.00001f32) + " " + text.join(" ") + " " + why(tensor.linear(x, 3, odd, bias)), "near true true false false false false tensor: linear: the weights are not a matrix");
+  test.assert_eq(gap(got, want, 0.00001f32) + " " + text.join(" ") + " " + why(tensor.linear(x, 3, odd, bias)), "near true true false false false false tensor: linear: the weights are not a matrix")
 }
 
 // The values `x` as F16 values in a text, after 3 bytes.
 function in_file(x: f32[]): string {
-  return unsafe { string_from_bytes_unchecked([97u8, 98u8, 99u8].concat(__half_of(x))) };
+  unsafe { string_from_bytes_unchecked([97u8, 98u8, 99u8].concat(__half_of(x))) }
 }
 
 // A matrix of F16 values in a file gives the rows of its f32 matrix, for
@@ -374,7 +374,7 @@ function test_narrow_widths(): test.TestOutcome {
       bad = bad.append(width.to_string() + ": " + how);
     }
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 function test_narrow_shape(): test.TestOutcome {
@@ -390,7 +390,7 @@ function test_narrow_shape(): test.TestOutcome {
   for flag in got {
     text = text.append(flag.to_string());
   }
-  return test.assert_eq(text.join(" "), "true false false false true");
+  test.assert_eq(text.join(" "), "true false false false true")
 }
 
 // The F16 values with each kind of exponent.
@@ -405,7 +405,7 @@ function test_half_value(): test.TestOutcome {
     }
   }
   let nan = tensor.half_value(32256);
-  return test.assert_eq(bad.join(", ") + (nan != nan).to_string(), "true");
+  test.assert_eq(bad.join(", ") + (nan != nan).to_string(), "true")
 }
 
 function test_tensor_shape(): test.TestOutcome {
@@ -417,7 +417,7 @@ function test_tensor_shape(): test.TestOutcome {
   for flag in got {
     text = text.append(flag.to_string());
   }
-  return test.assert_eq(text.join(" "), "true true false false true false true false");
+  test.assert_eq(text.join(" "), "true true false false true false true false")
 }
 
 // `gelus` gives the values of `gelu` within its bound, 0 below its table,
@@ -438,7 +438,7 @@ function test_gelus(): test.TestOutcome {
   }
   let ends = tensor.gelus([-40.0f32, 100.0f32, 0.0f32, 0.00000000000000000000000000000000000001f32, -1000000000000000000000000000000.0f32]);
   let bits = f32_bits(ends[0]).to_string() + " " + ends[1].to_string() + " " + f32_bits(ends[2]).to_string() + " " + f32_bits(ends[3]).to_string() + " " + f32_bits(ends[4]).to_string();
-  return test.assert_eq((worst < 1.0f32 && !moved).to_string() + " " + got.len().to_string() + " " + bits, "true 1302 0 100 0 0 0");
+  test.assert_eq((worst < 1.0f32 && !moved).to_string() + " " + got.len().to_string() + " " + bits, "true 1302 0 100 0 0 0")
 }
 
 // The bytes of the block of the 32 values, one value at a time.
@@ -458,7 +458,7 @@ function plain_block(v: [f32]): u8[] {
     let n = if size >= 127.0f32 { 127 } else if size >= 0.0f32 { (size + 0.5f32) as i32 } else { 0 };
     out = out.append(((if r < 0.0f32 { -n } else { n }) & 255) as u8);
   }
-  return out;
+  out
 }
 
 // The blocks have the bytes of the plain steps for halves of a step, for
@@ -495,7 +495,7 @@ function test_blocks_plain(): test.TestOutcome {
   // The blocks from an index leave the other bytes.
   let part = tensor.with_blocks(__alloc_u8(104), 33, all[64:128]);
   let same = part[32] == 0u8 && part[33] == want[68] && part[100] == want[135] && part[101] == 0u8;
-  return test.assert_eq(same.to_string(), "true");
+  test.assert_eq(same.to_string(), "true")
 }
 
 // `blocks_of` gives the scale and the bytes of each block, and `at` gives
@@ -535,7 +535,7 @@ function test_blocks_of(): test.TestOutcome {
   for flag in flags {
     text = text.append(flag.to_string());
   }
-  return test.assert_eq(head.join(" ") + " " + bytes.len().to_string() + " " + text.join(" ") + " " + why(tensor.blocks_of(values(33, 1))), "0 60 127 129 1 255 0 0 1 255 340 true true false false false false tensor: blocks_of: the number of values is not a multiple of 32");
+  test.assert_eq(head.join(" ") + " " + bytes.len().to_string() + " " + text.join(" ") + " " + why(tensor.blocks_of(values(33, 1))), "0 60 127 129 1 255 0 0 1 255 340 true true false false false false tensor: blocks_of: the number of values is not a multiple of 32")
 }
 
 // The largest difference that the steps of the input can make for the
@@ -554,7 +554,7 @@ function step_bound(x: f32[], row: i32, w: tensor.Tensor, o: i32): f64 {
     }
     bound += most * (1.0 / 254.0 + 1.0 / 2048.0) * weights;
   }
-  return bound;
+  bound
 }
 
 // A matrix of blocks gives the rows of its values within the bound of the
@@ -594,7 +594,7 @@ function test_blocks_matrix(): test.TestOutcome {
   // the exact rows.
   let small = far > 0.0 && far < 0.02;
   let short = tensor.of_blocks([5, 160], bytes.truncate(bytes.len() - 34));
-  return test.assert_eq(inside.to_string() + " " + small.to_string() + " " + alone.to_string() + " " + why(tensor.linear(x, 3, short, none)) + " " + why(tensor.linear(x, 4, w, none)), "true true true tensor: linear: the weights are not a matrix tensor: linear: the input does not have the rows for the matrix");
+  test.assert_eq(inside.to_string() + " " + small.to_string() + " " + alone.to_string() + " " + why(tensor.linear(x, 3, short, none)) + " " + why(tensor.linear(x, 4, w, none)), "true true true tensor: linear: the weights are not a matrix tensor: linear: the input does not have the rows for the matrix")
 }
 
 // `count` small blocks. Each has a different scale, and the bytes have
@@ -610,7 +610,7 @@ function small_blocks(count: i32): u8[] {
       out = out.append((x >> 16u32 & 255u32) as u8);
     }
   }
-  return out.with(2, 0u8).with(3, 255u8).with(4, 15u8).with(5, 240u8);
+  out.with(2, 0u8).with(3, 255u8).with(4, 15u8).with(5, 240u8)
 }
 
 // The blocks of 8 bits with the values and the scales of the small
@@ -627,7 +627,7 @@ function widened(small: u8[]): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // A matrix of small blocks gives the bits of the matrix of blocks with
@@ -677,7 +677,7 @@ function test_nibbles_matrix(): test.TestOutcome {
   for flag in flags {
     text = text.append(flag.to_string());
   }
-  return test.assert_eq(text.join(" ") + " " + w.at(0).to_string() + " " + w.at(1).to_string() + " " + w.at(17).to_string() + " " + why(tensor.linear(x, 3, short, none)), "true true true true true false false false false false -2 1.75 1.75 tensor: linear: the weights are not a matrix");
+  test.assert_eq(text.join(" ") + " " + w.at(0).to_string() + " " + w.at(1).to_string() + " " + w.at(17).to_string() + " " + why(tensor.linear(x, 3, short, none)), "true true true true true false false false false false -2 1.75 1.75 tensor: linear: the weights are not a matrix")
 }
 
 // The bytes of a block have each value from -128 to 127, and an input
@@ -705,7 +705,7 @@ function test_blocks_ends(): test.TestOutcome {
   };
   // 30 values of 1 and one of -0.5: the bytes 127 and -64.
   let rest = (-128 * (30 * 127 - 64)) as f32 * scale;
-  return test.assert_eq((f32_bits(low[0]) == f32_bits(want)).to_string() + " " + w.at(31).to_string() + " " + (f32_bits(got[0]) == f32_bits(rest)).to_string(), "true -128 true");
+  test.assert_eq((f32_bits(low[0]) == f32_bits(want)).to_string() + " " + w.at(31).to_string() + " " + (f32_bits(got[0]) == f32_bits(rest)).to_string(), "true -128 true")
 }
 
 // The tanh form of GELU against its formula in f64, for each length of
@@ -727,7 +727,7 @@ function test_gelu_tanhs(): test.TestOutcome {
       worst = worst.max((got[i] as f64 - want).abs() / want.abs().max(1.0));
     }
   }
-  return test.assert_eq((worst < 0.000001).to_string(), "true");
+  test.assert_eq((worst < 0.000001).to_string(), "true")
 }
 
 // The attention of 70 rows together gives the bits of each row alone,
@@ -754,7 +754,7 @@ function test_attend_rows(): test.TestOutcome {
     found = found.append(same.to_string());
   }
   let bad = tensor.attend(q[0:23], 4, 6, k, v, 80, 1, 0).is_err();
-  return test.assert_eq(found.join(" ") + " " + bad.to_string(), "true true true true");
+  test.assert_eq(found.join(" ") + " " + bad.to_string(), "true true true true")
 }
 
 // The attention of one row: equal scores give the mean of the values of
@@ -778,7 +778,7 @@ function test_attend(): test.TestOutcome {
   for v in keys.concat(mean).concat(first).concat(one) {
     parts = parts.append(v.to_string());
   }
-  return test.assert_eq(parts.join(" "), "1 0 0 1 0 0 0 1 1 0 0 0 4 6 3 5 2 4 3 5 2 4 1 3");
+  test.assert_eq(parts.join(" "), "1 0 0 1 0 0 0 1 1 0 0 0 4 6 3 5 2 4 3 5 2 4 1 3")
 }
 
 function main(): i32 {
@@ -811,5 +811,5 @@ function main(): i32 {
   r = r.it("the tanh form of GELU", test_gelu_tanhs);
   r = r.it("the attention of one row to the keys of each head", test_attend);
   r = r.it("the attention of rows together gives the bits of each row", test_attend_rows);
-  return r.finish();
+  r.finish()
 }

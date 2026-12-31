@@ -8,7 +8,7 @@ import "core/cmp";
 struct Entry { name: string, size: i64, sum: i32 }
 
 function sort_names(xs: string[]): string[] {
-  return cmp.sort(xs);
+  cmp.sort(xs)
 }
 
 struct Changes { created: string[], modified: string[], deleted: string[] }
@@ -18,7 +18,7 @@ function checksum(s: string): i32 {
   for i in 0..s.len() {
     h = (h * 31 + s[i] as i32) % 1000003;
   }
-  return h;
+  h
 }
 
 function find_entry(es: Entry[], name: string): Option[Entry] {
@@ -27,7 +27,7 @@ function find_entry(es: Entry[], name: string): Option[Entry] {
       return Some(es[i]);
     }
   }
-  return None;
+  None
 }
 
 function names_of(es: Entry[]): string[] {
@@ -35,7 +35,7 @@ function names_of(es: Entry[]): string[] {
   for i in 0..es.len() {
     out = out.append(es[i].name);
   }
-  return out;
+  out
 }
 
 function contains_name(xs: string[], n: string): bool {
@@ -44,7 +44,7 @@ function contains_name(xs: string[], n: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function diff(before: Entry[], after: Entry[]): Changes {
@@ -71,11 +71,11 @@ function diff(before: Entry[], after: Entry[]): Changes {
       Some(a) => {}
     }
   }
-  return Changes {
+  Changes {
     created: sort_names(created),
     modified: sort_names(modified),
     deleted: sort_names(deleted),
-  };
+  }
 }
 
 function apply_names(before: string[], c: Changes): string[] {
@@ -88,11 +88,11 @@ function apply_names(before: string[], c: Changes): string[] {
   for i in 0..c.created.len() {
     out = out.append(c.created[i]);
   }
-  return sort_names(out);
+  sort_names(out)
 }
 
 function total(c: Changes): i32 {
-  return c.created.len() + c.modified.len() + c.deleted.len();
+  c.created.len() + c.modified.len() + c.deleted.len()
 }
 
 function snapshot(dir: string): Entry[] {
@@ -125,7 +125,7 @@ function snapshot(dir: string): Entry[] {
       }
     }
   }
-  return sort_entries(out);
+  sort_entries(out)
 }
 
 function sort_entries(es: Entry[]): Entry[] {
@@ -139,7 +139,7 @@ function sort_entries(es: Entry[]): Entry[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function write_at(dir: string, name: string, body: string): bool {
@@ -154,7 +154,7 @@ function write_at(dir: string, name: string, body: string): bool {
 }
 
 function names_alphabet(): string[] {
-  return ["a.txt", "b.log", "c.md", "d.dat", "e.cfg", "f.bin"];
+  ["a.txt", "b.log", "c.md", "d.dat", "e.cfg", "f.bin"]
 }
 
 function gen_snapshot(seed: i32): Entry[] {
@@ -174,7 +174,7 @@ function gen_snapshot(seed: i32): Entry[] {
       });
     }
   }
-  return sort_entries(out);
+  sort_entries(out)
 }
 
 function test_applying_the_diff_reconstructs_the_after_state(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_applying_the_diff_reconstructs_the_after_state(): test.TestOutcome
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_name_is_in_exactly_one_bucket(): test.TestOutcome {
@@ -225,7 +225,7 @@ function test_every_name_is_in_exactly_one_bucket(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_nothing_changed_reports_nothing(): test.TestOutcome {
@@ -237,7 +237,7 @@ function test_nothing_changed_reports_nothing(): test.TestOutcome {
         + " from itself by " + total(c).to_string() + " changes");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_swapping_the_snapshots_swaps_created_and_deleted(): test.TestOutcome {
@@ -266,7 +266,7 @@ function test_swapping_the_snapshots_swaps_created_and_deleted(): test.TestOutco
         + rev.modified.len().to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_report_does_not_depend_on_directory_order(): test.TestOutcome {
@@ -302,7 +302,7 @@ function test_the_report_does_not_depend_on_directory_order(): test.TestOutcome 
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_same_size_edit_is_still_a_modification(): test.TestOutcome {
@@ -327,7 +327,7 @@ function test_a_same_size_edit_is_still_a_modification(): test.TestOutcome {
     return test.fail("rewriting a file with identical contents reported a"
       + " change");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_rename_is_a_creation_and_a_deletion(): test.TestOutcome {
@@ -344,7 +344,7 @@ function test_a_rename_is_a_creation_and_a_deletion(): test.TestOutcome {
     return test.fail("rename reported " + c.modified.len().to_string()
       + " modifications");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_real_directory_reports_its_real_changes(): test.TestOutcome {
@@ -422,7 +422,7 @@ function show(label: string, xs: string[]): string {
     }
     s += xs[i];
   }
-  return s + "]";
+  s + "]"
 }
 
 function main(): i32 {
@@ -464,5 +464,5 @@ function main(): i32 {
   t = t.it("a rename is a creation and a deletion", test_a_rename_is_a_creation_and_a_deletion);
   t = t.it("a real directory reports its real changes", test_a_real_directory_reports_its_real_changes);
   t = t.it("polling an unchanged directory is silent", test_polling_an_unchanged_directory_is_silent);
-  return t.finish();
+  t.finish()
 }

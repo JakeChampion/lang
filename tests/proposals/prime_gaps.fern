@@ -23,16 +23,16 @@ function sieve_bytes(n: i32): bool[] {
     }
     i += 1;
   }
-  return s;
+  s
 }
 
 function bit_get(w: i32[], i: i32): bool {
-  return (w[i / 32] >> i % 32 & 1) == 1;
+  (w[i / 32] >> i % 32 & 1) == 1
 }
 
 function bit_clear(w: i32[], i: i32): i32[] {
   let word = i / 32;
-  return w.with(word, w[word] & 0 - 1 - (1 << i % 32));
+  w.with(word, w[word] & 0 - 1 - (1 << i % 32))
 }
 
 function sieve_bits(n: i32): i32[] {
@@ -58,7 +58,7 @@ function sieve_bits(n: i32): i32[] {
     }
     i += 1;
   }
-  return w;
+  w
 }
 
 function segment(lo: i32, hi: i32, base: i32[]): bool[] {
@@ -90,7 +90,7 @@ function segment(lo: i32, hi: i32, base: i32[]): bool[] {
   if lo <= 1 && hi >= 1 {
     seg = seg.with(1 - lo, false);
   }
-  return seg;
+  seg
 }
 
 function primes_up_to(n: i32): i32[] {
@@ -101,7 +101,7 @@ function primes_up_to(n: i32): i32[] {
       out = out.append(i);
     }
   }
-  return out;
+  out
 }
 
 function count_segmented(n: i32, window: i32): i32 {
@@ -128,7 +128,7 @@ function count_segmented(n: i32, window: i32): i32 {
     }
     lo = hi + 1;
   }
-  return total;
+  total
 }
 
 function is_prime_trial(v: i32): bool {
@@ -142,7 +142,7 @@ function is_prime_trial(v: i32): bool {
     }
     d += 1;
   }
-  return true;
+  true
 }
 
 function count_trial(n: i32): i32 {
@@ -152,7 +152,7 @@ function count_trial(n: i32): i32 {
       c += 1;
     }
   }
-  return c;
+  c
 }
 
 struct Report { count: i32, max_gap: i32, gap_lo: i32, gap_hi: i32 }
@@ -173,7 +173,7 @@ function report(n: i32): Report {
       hi = ps[i];
     }
   }
-  return Report { count: ps.len(), max_gap: best, gap_lo: lo, gap_hi: hi };
+  Report { count: ps.len(), max_gap: best, gap_lo: lo, gap_hi: hi }
 }
 
 function count_bits(n: i32): i32 {
@@ -184,7 +184,7 @@ function count_bits(n: i32): i32 {
       c += 1;
     }
   }
-  return c;
+  c
 }
 
 function test_every_route_gives_the_same_count(): test.TestOutcome {
@@ -217,7 +217,7 @@ function test_every_route_gives_the_same_count(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_largest_gaps_match_the_published_values(): test.TestOutcome {
@@ -246,7 +246,7 @@ function test_largest_gaps_match_the_published_values(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_sieves_agree_number_by_number(): test.TestOutcome {
@@ -266,7 +266,7 @@ function test_the_sieves_agree_number_by_number(): test.TestOutcome {
         + v.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_bertrands_postulate_holds(): test.TestOutcome {
@@ -285,7 +285,7 @@ function test_bertrands_postulate_holds(): test.TestOutcome {
         + (2 * n).to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_gap_is_consistent_with_the_count(): test.TestOutcome {
@@ -305,7 +305,7 @@ function test_the_gap_is_consistent_with_the_count(): test.TestOutcome {
         + ") — past 3 every gap is even");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_bigger_sieve_agrees_with_a_smaller_one(): test.TestOutcome {
@@ -322,7 +322,7 @@ function test_a_bigger_sieve_agrees_with_a_smaller_one(): test.TestOutcome {
       return test.fail("sieving twice differed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_bound_is_inclusive(): test.TestOutcome {
@@ -340,7 +340,7 @@ function test_the_bound_is_inclusive(): test.TestOutcome {
         + " did not drop exactly one prime");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -365,5 +365,5 @@ function main(): i32 {
   r = r.it("the gap is consistent with the count", test_the_gap_is_consistent_with_the_count);
   r = r.it("a bigger sieve agrees with a smaller one", test_a_bigger_sieve_agrees_with_a_smaller_one);
   r = r.it("the bound is inclusive", test_the_bound_is_inclusive);
-  return r.finish();
+  r.finish()
 }

@@ -3,7 +3,7 @@ import "../packages/codecs/jpeg/mcu_order" as order;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function input(layout: blocks.PlaneLayout): u8[] {
@@ -13,7 +13,7 @@ function input(layout: blocks.PlaneLayout): u8[] {
       bytes = bytes.append(if x < layout.width { (x * 37 + y * 17 + 11) as u8 } else { 221 });
     }
   }
-  return bytes;
+  bytes
 }
 
 function samples(bytes: [u8], layout: blocks.PlaneLayout, extent: blocks.BlockExtent, bx: i32, by: i32, fill: i32): bool {
@@ -34,7 +34,7 @@ function samples(bytes: [u8], layout: blocks.PlaneLayout, extent: blocks.BlockEx
       }
     }
   }
-  return true;
+  true
 }
 
 function goldens(): test.TestOutcome {
@@ -57,7 +57,7 @@ function goldens(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function mcu_integration(): test.TestOutcome {
@@ -78,7 +78,7 @@ function mcu_integration(): test.TestOutcome {
           return Err("MCU sample address");
         }
       }
-      return Ok(value + 1);
+      Ok(value + 1)
     };
     let Ok(result) = order.fold_blocks(25, 17, sampling, 100, never, 0, consume) else {
       return test.fail("complete MCU sample fold");
@@ -87,14 +87,14 @@ function mcu_integration(): test.TestOutcome {
       return test.fail("complete MCU sample count");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
   let calls = cell_new(0);
   let cancel = (): bool => {
     calls.set(calls.get() + 1);
-    return true;
+    true
   };
   let layout = blocks.PlaneLayout { width: 9, height: 9, stride: 12 };
   let bytes = input(layout);
@@ -117,7 +117,7 @@ function malformed(): test.TestOutcome {
       return test.fail("padded block bounds");
     }
   }
-  return test.assert_true(calls.get() == 0);
+  test.assert_true(calls.get() == 0)
 }
 
 function wide_and_aliases(): test.TestOutcome {
@@ -150,7 +150,7 @@ function wide_and_aliases(): test.TestOutcome {
       return test.fail("padded input aliases");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -163,7 +163,7 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let cancel = (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       };
       if !match blocks.block_padded(bytes, layout, extent, x, y, blocks.Replicate, cancel) { Err(blocks.Cancelled) => true, _ => false }
         || polls.get() != stop {
@@ -171,7 +171,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -181,5 +181,5 @@ function main(): i32 {
   suite = suite.it("source, extent and bounds precede callbacks", malformed);
   suite = suite.it("wide coordinates, minimal windows and aliases", wide_and_aliases);
   suite = suite.it("every padded cancellation checkpoint", cancellation);
-  return suite.finish();
+  suite.finish()
 }

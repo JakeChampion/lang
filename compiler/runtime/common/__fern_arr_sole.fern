@@ -14,5 +14,5 @@ function __fern_arr_sole(own a: i32[], shift: i32): i32[] {
   let p = __raw_arr_box(words as i32);
   __fern_arr_copy_bytes(p + 8, __raw_arr_ptr(a) + 8, bytes);
   __store_i64(p, a.len() as i64);
-  return __raw_array(p);
+  __raw_array(p)
 }

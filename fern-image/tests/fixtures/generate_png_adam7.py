@@ -123,18 +123,18 @@ def source(limit=None):
     bad = list(malformed())
     lines = ['import "std/hex";', 'import "../../packages/codecs/png/png";', '',
              'pub struct Case { encoded: u8[], expected: u8[], width: i32, height: i32, channels: i32, filtered_bytes: i32 }', '',
-             'pub function count(): i32 {', f'  return {len(valid)};', '}', '', 'pub function get(index: i32): Case {',
+             'pub function count(): i32 {', f'  {len(valid)}', '}', '', 'pub function get(index: i32): Case {',
              '  let (data, pixels, width, height, channels, filtered) = match index {']
     for i, v in enumerate(valid):
         lines.append(f'    {i} => ("{v["data"].hex()}", "{v["expected"].hex()}", {v["width"]}, {v["height"]}, {v["channels"]}, {len(v["filtered"])}),')
     lines += ['    _ => ("", "", 0, 0, 0, 0),', '  };',
               '  let Ok(encoded) = hex.decode(data) else {', '    return Case { encoded: [], expected: [], width: 0, height: 0, channels: 0, filtered_bytes: 0 };', '  };',
               '  let Ok(expected) = hex.decode(pixels) else {', '    return Case { encoded: [], expected: [], width: 0, height: 0, channels: 0, filtered_bytes: 0 };', '  };',
-              '  return Case { encoded: encoded, expected: expected, width: width, height: height, channels: channels, filtered_bytes: filtered };', '}', '',
-              'pub function bad_count(): i32 {', f'  return {len(bad)};', '}', '', 'pub function bad(index: i32): (u8[], png.PngError) {', '  let (text, error) = match index {']
+              '  Case { encoded: encoded, expected: expected, width: width, height: height, channels: channels, filtered_bytes: filtered }', '}', '',
+              'pub function bad_count(): i32 {', f'  {len(bad)}', '}', '', 'pub function bad(index: i32): (u8[], png.PngError) {', '  let (text, error) = match index {']
     for i, (data, error) in enumerate(bad):
         lines.append(f'    {i} => ("{data.hex()}", png.{error}),')
-    lines += ['    _ => ("", png.Signature),', '  };', '  let Ok(encoded) = hex.decode(text) else {', '    return ([], png.Signature);', '  };', '  return (encoded, error);', '}', '']
+    lines += ['    _ => ("", png.Signature),', '  };', '  let Ok(encoded) = hex.decode(text) else {', '    return ([], png.Signature);', '  };', '  (encoded, error)', '}', '']
     return '\n'.join(lines)
 
 

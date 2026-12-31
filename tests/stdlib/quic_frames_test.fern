@@ -10,20 +10,20 @@ function varint_of(block: string): string {
   if v < 0 {
     return "short";
   }
-  return v.to_string() + " [" + frames.varint_end(bytes, 0).to_string() + "]";
+  v.to_string() + " [" + frames.varint_end(bytes, 0).to_string() + "]"
 }
 
 function test_varints(): test.TestOutcome {
   let got = varint_of("c2197c5eff14e88c") + " " + varint_of("9d7f3e7d") + " " + varint_of("7bbd") + " " + varint_of("25") + " " + varint_of("4025") + " " + varint_of("9d7f3e") + " " + varint_of("");
   let enc = hex.encode(frames.put_varint([], 151288809941952652i64)) + " " + hex.encode(frames.put_varint([], 494878333 as i64)) + " " + hex.encode(frames.put_varint([], 15293 as i64)) + " " + hex.encode(frames.put_varint([], 37 as i64)) + " " + hex.encode(frames.put_varint_n([], 37 as i64, 2)) + " " + hex.encode(frames.put_varint([], frames.MAX_VARINT));
-  return test.assert_eq(got + " | " + enc, "151288809941952652 [8] 494878333 [4] 15293 [2] 37 [1] 37 [2] short short | c2197c5eff14e88c 9d7f3e7d 7bbd 25 4025 ffffffffffffffff");
+  test.assert_eq(got + " | " + enc, "151288809941952652 [8] 494878333 [4] 15293 [2] 37 [1] 37 [2] short short | c2197c5eff14e88c 9d7f3e7d 7bbd 25 4025 ffffffffffffffff")
 }
 
 function flag(on: bool, name: string): string {
   if on {
     return " " + name;
   }
-  return "";
+  ""
 }
 
 function ranges(a: frames.Ack): string {
@@ -31,7 +31,7 @@ function ranges(a: frames.Ack): string {
   for r in a.ranges {
     out = out + " " + r.low.to_string() + "-" + r.high.to_string();
   }
-  return out;
+  out
 }
 
 function describe(f: frames.Frame): string {
@@ -71,7 +71,7 @@ function describe(f: frames.Frame): string {
       return describe_rest(f);
     }
   }
-  return "";
+  ""
 }
 
 function describe_rest(f: frames.Frame): string {
@@ -113,7 +113,7 @@ function describe_rest(f: frames.Frame): string {
       return "?";
     }
   }
-  return "";
+  ""
 }
 
 function shown(block: string): string {
@@ -125,16 +125,16 @@ function shown(block: string): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function trip(f: frames.Frame): string {
   let bytes = frames.encode(f);
-  return hex.encode(bytes) + " -> " + shown(hex.encode(bytes));
+  hex.encode(bytes) + " -> " + shown(hex.encode(bytes))
 }
 
 function token(): u8[] {
-  return __codec_bytes(hex.decode("00112233445566778899aabbccddeeff"));
+  __codec_bytes(hex.decode("00112233445566778899aabbccddeeff"))
 }
 
 function test_round_trips(): test.TestOutcome {
@@ -167,7 +167,7 @@ function test_round_trips(): test.TestOutcome {
   for f in cases {
     got = got + trip(f) + "\n";
   }
-  return test.assert_eq(got, "000000 -> PADDING 3 [3]\n01 -> PING [1]\n1e -> HANDSHAKE_DONE [1]\n04044102" + "4" + "3e8 -> RESET_STREAM 4 code 258 size 1000 [6]\n050801 -> STOP_SENDING 8 code 1 [3]\n060003010203 -> CRYPTO 0 010203 [6]\n0702abcd -> NEW_TOKEN abcd [4]\n0a00026869 -> STREAM 0 at 0 6869 [5]\n0f04406402" + "6869 -> STREAM 4 at 100 FIN 6869 [7]\n1080100000 -> MAX_DATA 1048576 [5]\n110480010000 -> MAX_STREAM_DATA 4 65536 [6]\n124064 -> MAX_STREAMS bidi 100 [3]\n1303 -> MAX_STREAMS 3 [2]\n1407 -> DATA_BLOCKED 7 [2]\n150409 -> STREAM_DATA_BLOCKED 4 9 [3]\n160a -> STREAMS_BLOCKED bidi 10 [2]\n170b -> STREAMS_BLOCKED 11 [2]\n180201080102030405060708" + "00112233445566778899aabbccddeeff -> NEW_CONNECTION_ID 2 prior 1 0102030405060708 token 00112233445566778899aabbccddeeff [28]\n1901 -> RETIRE_CONNECTION_ID 1 [2]\n1a0102030405060708 -> PATH_CHALLENGE 0102030405060708 [9]\n1b0807060504030201 -> PATH_RESPONSE 0807060504030201 [9]\n1c0a0603626164 -> CONNECTION_CLOSE code 10 in 6 \"bad\" [7]\n1d410000 -> CONNECTION_CLOSE app code 256 in 0 \"\" [4]\n");
+  test.assert_eq(got, "000000 -> PADDING 3 [3]\n01 -> PING [1]\n1e -> HANDSHAKE_DONE [1]\n04044102" + "4" + "3e8 -> RESET_STREAM 4 code 258 size 1000 [6]\n050801 -> STOP_SENDING 8 code 1 [3]\n060003010203 -> CRYPTO 0 010203 [6]\n0702abcd -> NEW_TOKEN abcd [4]\n0a00026869 -> STREAM 0 at 0 6869 [5]\n0f04406402" + "6869 -> STREAM 4 at 100 FIN 6869 [7]\n1080100000 -> MAX_DATA 1048576 [5]\n110480010000 -> MAX_STREAM_DATA 4 65536 [6]\n124064 -> MAX_STREAMS bidi 100 [3]\n1303 -> MAX_STREAMS 3 [2]\n1407 -> DATA_BLOCKED 7 [2]\n150409 -> STREAM_DATA_BLOCKED 4 9 [3]\n160a -> STREAMS_BLOCKED bidi 10 [2]\n170b -> STREAMS_BLOCKED 11 [2]\n180201080102030405060708" + "00112233445566778899aabbccddeeff -> NEW_CONNECTION_ID 2 prior 1 0102030405060708 token 00112233445566778899aabbccddeeff [28]\n1901 -> RETIRE_CONNECTION_ID 1 [2]\n1a0102030405060708 -> PATH_CHALLENGE 0102030405060708 [9]\n1b0807060504030201 -> PATH_RESPONSE 0807060504030201 [9]\n1c0a0603626164 -> CONNECTION_CLOSE code 10 in 6 \"bad\" [7]\n1d410000 -> CONNECTION_CLOSE app code 256 in 0 \"\" [4]\n")
 }
 
 function test_ack(): test.TestOutcome {
@@ -175,7 +175,7 @@ function test_ack(): test.TestOutcome {
   let a = frames.Ack { delay: 25 as i64, ranges: [frames.AckRange { low: 95 as i64, high: 100 as i64 }, frames.AckRange { low: 90 as i64, high: 91 as i64 }, frames.AckRange { low: 88 as i64, high: 88 as i64 }], ecn: None };
   let ecn = frames.Ack { ...a, ecn: Some(frames.Ecn { ect0: 1 as i64, ect1: 2 as i64, ce: 3 as i64 }) };
   let got = shown(wire) + "\n" + hex.encode(frames.encode(frames.AckFrame(a))) + "\n" + trip(frames.AckFrame(ecn)) + "\n" + hex.encode(frames.put_ack([1u8], a.delay, a.ranges));
-  return test.assert_eq(got, "ACK delay 25 95-100 90-91 88-88 [10]\n" + wire + "\n03406419020502010000010203 -> ACK delay 25 95-100 90-91 88-88 ecn 1/2/3 [13]\n01" + wire);
+  test.assert_eq(got, "ACK delay 25 95-100 90-91 88-88 [10]\n" + wire + "\n03406419020502010000010203 -> ACK delay 25 95-100 90-91 88-88 ecn 1/2/3 [13]\n01" + wire)
 }
 
 function test_read_all(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_read_all(): test.TestOutcome {
       got = got + " " + e.message();
     }
   }
-  return test.assert_eq(got, "PING;CRYPTO 5 aa;PADDING 4; quic frame: error 10 in frame type 0: a packet with no frames");
+  test.assert_eq(got, "PING;CRYPTO 5 aa;PADDING 4; quic frame: error 10 in frame type 0: a packet with no frames")
 }
 
 function read_by(r: frames.Reader, payload: u8[]): string {
@@ -219,7 +219,7 @@ function read_by(r: frames.Reader, payload: u8[]): string {
     }
     got = got + flag(r.elicited, "e") + flag(r.permitted(frames.ZeroRttPacket), "0rtt") + ";";
   }
-  return got;
+  got
 }
 
 function test_reader(): test.TestOutcome {
@@ -231,7 +231,7 @@ function test_reader(): test.TestOutcome {
   let second = frames.encode(frames.AckFrame(one)).concat(frames.encode(frames.Ping)).concat(frames.encode(frames.AckFrame(later)));
   let r = frames.reader();
   let got = read_by(r, first) + " | " + read_by(r, second) + " | " + read_by(r, frames.encode(frames.Ping).concat(__codec_bytes(hex.decode("0205"))));
-  return test.assert_eq(got, "ACK delay 25 95-100 90-91 88-88;STREAM 4 at 100 FIN 6869 e 0rtt;ACK delay 3 7-9 e; | ACK delay 3 7-9;PING e 0rtt;ACK delay 4 10-12 e; | PING e 0rtt;quic frame: error 7 in frame type 2: ack delay cut short");
+  test.assert_eq(got, "ACK delay 25 95-100 90-91 88-88;STREAM 4 at 100 FIN 6869 e 0rtt;ACK delay 3 7-9 e; | ACK delay 3 7-9;PING e 0rtt;ACK delay 4 10-12 e; | PING e 0rtt;quic frame: error 7 in frame type 2: ack delay cut short")
 }
 
 function test_malformed(): test.TestOutcome {
@@ -250,7 +250,7 @@ function test_malformed(): test.TestOutcome {
   got = got + shown("1a01020304") + "\n";
   got = got + shown("1c0a0605") + "\n";
   got += shown("0c" + "40" + "ff");
-  return test.assert_eq(got, "quic frame: error 7 in frame type 31: unknown frame type\nquic frame: error 7 in frame type 2: ack delay cut short\nquic frame: error 7 in frame type 2: first ack range below packet 0\nquic frame: error 7 in frame type 2: ack range below packet 0\nquic frame: error 7 in frame type 10: stream data of 5 bytes past the end of the packet\nquic frame: error 7 in frame type 6: crypto data of 2 bytes past the end of the packet\nquic frame: error 7 in frame type 7: an empty NEW_TOKEN\nquic frame: error 7 in frame type 18: a stream count over 2^60\nquic frame: error 7 in frame type 24: retire prior to 2 past sequence number 1\nquic frame: error 7 in frame type 24: a connection id of 0 bytes\nquic frame: error 7 in frame type 24: a connection id of 21 bytes\nquic frame: error 7 in frame type 26: path data of 8 bytes past the end of the packet\nquic frame: error 7 in frame type 28: reason phrase of 5 bytes past the end of the packet\nquic frame: error 7 in frame type 12: stream offset cut short");
+  test.assert_eq(got, "quic frame: error 7 in frame type 31: unknown frame type\nquic frame: error 7 in frame type 2: ack delay cut short\nquic frame: error 7 in frame type 2: first ack range below packet 0\nquic frame: error 7 in frame type 2: ack range below packet 0\nquic frame: error 7 in frame type 10: stream data of 5 bytes past the end of the packet\nquic frame: error 7 in frame type 6: crypto data of 2 bytes past the end of the packet\nquic frame: error 7 in frame type 7: an empty NEW_TOKEN\nquic frame: error 7 in frame type 18: a stream count over 2^60\nquic frame: error 7 in frame type 24: retire prior to 2 past sequence number 1\nquic frame: error 7 in frame type 24: a connection id of 0 bytes\nquic frame: error 7 in frame type 24: a connection id of 21 bytes\nquic frame: error 7 in frame type 26: path data of 8 bytes past the end of the packet\nquic frame: error 7 in frame type 28: reason phrase of 5 bytes past the end of the packet\nquic frame: error 7 in frame type 12: stream offset cut short")
 }
 
 function test_permitted(): test.TestOutcome {
@@ -266,7 +266,7 @@ function test_permitted(): test.TestOutcome {
     }
     got = got + row + ";";
   }
-  return test.assert_eq(got, "yyyy;yyyy e;ynyy;ynyy e;nyny e;nnny e;nnny e;nnny e;yyyy;nyny;");
+  test.assert_eq(got, "yyyy;yyyy e;ynyy;ynyy e;nyny e;nnny e;nnny e;nnny e;yyyy;nyny;")
 }
 
 function main(): i32 {
@@ -278,7 +278,7 @@ function main(): i32 {
   r = r.it("a payload's frames read in place", test_reader);
   r = r.it("malformed frames", test_malformed);
   r = r.it("which packets carry which frames", test_permitted);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

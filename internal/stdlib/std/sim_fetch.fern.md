@@ -90,11 +90,11 @@ pub struct Answer { bytes: u8[], delay: time.Duration, every: time.Duration, chu
 ```fern
 <<3 pub function reply(status: i32, body: string): Answer>>=
 pub function reply(status: i32, body: string): Answer {
-  return raw("HTTP/1.1 " + status.to_string() + " Status\r\nContent-Length: " + body.len().to_string() + CLOSING + body);
+  raw("HTTP/1.1 " + status.to_string() + " Status\r\nContent-Length: " + body.len().to_string() + CLOSING + body)
 }
 
 pub function redirect(status: i32, location: string): Answer {
-  return raw("HTTP/1.1 " + status.to_string() + " Status\r\nLocation: " + location + "\r\nContent-Length: 0" + CLOSING);
+  raw("HTTP/1.1 " + status.to_string() + " Status\r\nLocation: " + location + "\r\nContent-Length: 0" + CLOSING)
 }
 ```
 
@@ -110,28 +110,28 @@ const CLOSING: string = "\r\nConnection: close\r\n\r\n";
 ```fern
 <<5 pub function raw(text: string): Answer>>=
 pub function raw(text: string): Answer {
-  return raw_bytes(text.bytes());
+  raw_bytes(text.bytes())
 }
 
 pub function raw_bytes(bytes: u8[]): Answer {
-  return Answer { bytes: bytes, delay: time.DURATION_ZERO, every: time.DURATION_ZERO, chunk: 0, close: true };
+  Answer { bytes: bytes, delay: time.DURATION_ZERO, every: time.DURATION_ZERO, chunk: 0, close: true }
 }
 
 pub function reset(): Answer {
   let none: u8[] = [];
-  return raw_bytes(none);
+  raw_bytes(none)
 }
 
 pub function silent(): Answer {
-  return Answer { ...reset(), close: false };
+  Answer { ...reset(), close: false }
 }
 
 pub function (a: Answer) after(delay: time.Duration): Answer {
-  return Answer { ...a, delay: delay };
+  Answer { ...a, delay: delay }
 }
 
 pub function (a: Answer) in_chunks(size: i32, every: time.Duration): Answer {
-  return Answer { ...a, chunk: size, every: every };
+  Answer { ...a, chunk: size, every: every }
 }
 
 // Only the first `n` bytes of the answer arrive.
@@ -143,11 +143,11 @@ pub function (a: Answer) cut(n: i32): Answer {
   buf_push_bytes_range(h, a.bytes, 0, n);
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return Answer { ...a, bytes: bytes };
+  Answer { ...a, bytes: bytes }
 }
 
 pub function (a: Answer) held(): Answer {
-  return Answer { ...a, close: false };
+  Answer { ...a, close: false }
 }
 
 pub function (a: Answer) kept(): Answer {
@@ -162,7 +162,7 @@ pub function (a: Answer) kept(): Answer {
   buf_push_bytes_range(h, a.bytes, at + CLOSING.len(), a.bytes.len());
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return Answer { ...a, bytes: bytes, close: false };
+  Answer { ...a, bytes: bytes, close: false }
 }
 ```
 
@@ -204,84 +204,84 @@ pub function new(drv: sim.Sim): Net {
   let flakes: Flake[] = [];
   let endpoints: Endpoint[] = [];
   let peers: Peer[] = [];
-  return Net { drv: drv, names: names, listeners: listeners, routes: routes, servers: servers, flakes: flakes, conns: cell_new(""), hits: cell_new(""), sent: cell_new(""), made: cell_new(""), next: cell_new(1), pool: fetch.idle(), endpoints: endpoints, peers: cell_new(peers), delay: time.DURATION_ZERO, loss: 0, carried: cell_new(0), h3_served: cell_new(0), h3_accepted: cell_new(0), h3_early: cell_new(0), too_early: false };
+  Net { drv: drv, names: names, listeners: listeners, routes: routes, servers: servers, flakes: flakes, conns: cell_new(""), hits: cell_new(""), sent: cell_new(""), made: cell_new(""), next: cell_new(1), pool: fetch.idle(), endpoints: endpoints, peers: cell_new(peers), delay: time.DURATION_ZERO, loss: 0, carried: cell_new(0), h3_served: cell_new(0), h3_accepted: cell_new(0), h3_early: cell_new(0), too_early: false }
 }
 
 pub function (n: Net) pooling(pool: fetch.Idle): Net {
-  return Net { ...n, pool: pool };
+  Net { ...n, pool: pool }
 }
 
 pub function (n: Net) host(name: string, addrs: string[]): Net {
-  return Net { ...n, names: n.names.append(Name { host: name, addrs: addrs }) };
+  Net { ...n, names: n.names.append(Name { host: name, addrs: addrs }) }
 }
 
 // A dial to the listener takes `connect` of virtual time.
 pub function (n: Net) listen(addr: string, port: i32, connect: time.Duration): Net {
-  return Net { ...n, listeners: n.listeners.append(Listener { addr: __canon(addr), port: port, connect: connect }) };
+  Net { ...n, listeners: n.listeners.append(Listener { addr: __canon(addr), port: port, connect: connect }) }
 }
 
 pub function (n: Net) route(addr: string, port: i32, path: string, answers: Answer[]): Net {
-  return Net { ...n, routes: n.routes.append(Route { addr: __canon(addr), port: port, path: path, answers: answers }) };
+  Net { ...n, routes: n.routes.append(Route { addr: __canon(addr), port: port, path: path, answers: answers }) }
 }
 
 pub function (n: Net) serve(addr: string, port: i32, handler: (HttpRequest) => HttpResponse): Net {
   let listening = n.listen(addr, port, time.DURATION_ZERO);
-  return Net { ...listening, servers: listening.servers.append(Server { addr: __canon(addr), port: port, handler: handler }) };
+  Net { ...listening, servers: listening.servers.append(Server { addr: __canon(addr), port: port, handler: handler }) }
 }
 
 // A request for `path` at `addr` and `port` gets `fault` instead of its answer, with a probability of `percent` in 100. The path "*" matches each request. A fault does not use a scripted answer of the route.
 pub function (n: Net) flaky(addr: string, port: i32, path: string, percent: i32, fault: Answer): Net {
-  return Net { ...n, flakes: n.flakes.append(Flake { addr: __canon(addr), port: port, path: path, percent: percent, fault: fault }) };
+  Net { ...n, flakes: n.flakes.append(Flake { addr: __canon(addr), port: port, path: path, percent: percent, fault: fault }) }
 }
 
 // serve_h3 answers HTTP/3 at `addr` and UDP `port` with `handler`, as the
 // server `id` identifies. A TCP answer served from `addr` then carries an
 // Alt-Svc field naming the port.
 pub function (n: Net) serve_h3(addr: string, port: i32, id: identity.Identity, handler: (HttpRequest) => HttpResponse): Net {
-  return Net { ...n, endpoints: n.endpoints.append(Endpoint { addr: __canon(addr), port: port, id: id, handler: handler }) };
+  Net { ...n, endpoints: n.endpoints.append(Endpoint { addr: __canon(addr), port: port, id: id, handler: handler }) }
 }
 
 // datagram_delay is the time a datagram takes each way. None by default.
 pub function (n: Net) datagram_delay(d: time.Duration): Net {
-  return Net { ...n, delay: d };
+  Net { ...n, delay: d }
 }
 
 // datagram_loss drops every `every`-th datagram, in either direction. 0
 // drops none.
 pub function (n: Net) datagram_loss(every: i32): Net {
-  return Net { ...n, loss: every };
+  Net { ...n, loss: every }
 }
 
 // connects is how many TCP connections were made.
 pub function (n: Net) connects(): i32 {
-  return __rows(n.conns.get()).len();
+  __rows(n.conns.get()).len()
 }
 
 // h3_requests is how many requests the HTTP/3 endpoints answered.
 pub function (n: Net) h3_requests(): i32 {
-  return n.h3_served.get();
+  n.h3_served.get()
 }
 
 // h3_connections is how many QUIC connections the HTTP/3 endpoints accepted.
 pub function (n: Net) h3_connections(): i32 {
-  return n.h3_accepted.get();
+  n.h3_accepted.get()
 }
 
 // refusing_early has the HTTP/3 endpoints answer every request that came
 // in 0-RTT with 425 Too Early, as a server that takes no replay risk does.
 pub function (n: Net) refusing_early(): Net {
-  return Net { ...n, too_early: true };
+  Net { ...n, too_early: true }
 }
 
 // h3_early_requests is how many of the requests the HTTP/3 endpoints
 // answered came in 0-RTT.
 pub function (n: Net) h3_early_requests(): i32 {
-  return n.h3_early.get();
+  n.h3_early.get()
 }
 
 // datagrams is how many datagrams either side sent, lost ones included.
 pub function (n: Net) datagrams(): i32 {
-  return n.carried.get();
+  n.carried.get()
 }
 
 pub function (n: Net) open(): i32 {
@@ -291,11 +291,11 @@ pub function (n: Net) open(): i32 {
       count += 1;
     }
   }
-  return count;
+  count
 }
 
 pub function (n: Net) sent_count(): i32 {
-  return __sent_all(n).len();
+  __sent_all(n).len()
 }
 
 pub function (n: Net) sent(i: i32): u8[] {
@@ -304,7 +304,7 @@ pub function (n: Net) sent(i: i32): u8[] {
     let none: u8[] = [];
     return none;
   }
-  return __journal_bytes(all[i]);
+  __journal_bytes(all[i])
 }
 ```
 
@@ -314,18 +314,18 @@ pub function (n: Net) sent(i: i32): u8[] {
 <<8 impl fetch.Transport for Net>>=
 impl fetch.Transport for Net {
   function (self: Net) now(): time.Instant {
-    return time.instant_from_nanos(self.drv.clock_ns.get());
+    time.instant_from_nanos(self.drv.clock_ns.get())
   }
   function (self: Net) wall(): time.Timestamp {
     let d = time.duration_nanos(self.drv.clock_ns.get());
-    return time.Timestamp { sec: d.sec, nsec: d.nsec };
+    time.Timestamp { sec: d.sec, nsec: d.nsec }
   }
   function (self: Net) random_bytes(n: i32): u8[] {
     let out: u8[] = [];
     while out.len() < n {
       out = out.append((self.drv.next_i32() & 255) as u8);
     }
-    return out;
+    out
   }
   function (self: Net) lookup(host: string, checked: bool): Result[fetch.Lookup, dns.DnsError] {
     let found = __addrs_of(self, host);
@@ -336,7 +336,7 @@ impl fetch.Transport for Net {
     if !checked {
       return Ok(fetch.Lookup { dial: found, named: none, judged: none });
     }
-    return Ok(fetch.Lookup { dial: found, named: found, judged: found });
+    Ok(fetch.Lookup { dial: found, named: found, judged: found })
   }
   function (self: Net) connect(addrs: net.IpAddr[], port: i32, timeout: time.Duration): Result[i32, net.NetError] {
     let timeout_ms = timeout.as_millis();
@@ -374,7 +374,7 @@ impl fetch.Transport for Net {
     let id = self.next.get();
     self.next.set(id + 1);
     self.conns.set(self.conns.get() + __row(id, best, port, 0 - 1, 0, 0, 0, 1));
-    return Ok(id);
+    Ok(id)
   }
   function (self: Net) write(conn: i32, bytes: u8[]): i32 {
     let row = __conn(self, conn);
@@ -400,7 +400,7 @@ impl fetch.Transport for Net {
     }
     let first_ms = __answer(self, route, answer).delay.as_millis();
     __set_conn(self, conn, __row(conn, row[1], port, route, answer, 0, self.drv.clock_ns.get() + first_ms * 1000000, 1));
-    return bytes.len();
+    bytes.len()
   }
   function (self: Net) read(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
     let row = __conn(self, conn);
@@ -440,7 +440,7 @@ impl fetch.Transport for Net {
       k += 1;
     }
     __set_conn(self, conn, __row(conn, row[1], __field(row, 2), route, __field(row, 4), offset + size, self.drv.clock_ns.get() + a.every.as_nanos(), 1));
-    return Ok(net.Chunk(out));
+    Ok(net.Chunk(out))
   }
   function (self: Net) close(conn: i32): i32 {
     let k = __peer_at(self, conn);
@@ -452,13 +452,13 @@ impl fetch.Transport for Net {
     if row.len() > 0 {
       __set_conn(self, conn, __row(conn, row[1], __field(row, 2), __field(row, 3), __field(row, 4), __field(row, 5), __field64(row, 6), 0));
     }
-    return 0;
+    0
   }
   function (self: Net) idle(): fetch.Idle {
-    return self.pool;
+    self.pool
   }
   function (self: Net) socket(conn: i32): Option[Socket] {
-    return None;
+    None
   }
   function (self: Net) datagram_open(addrs: net.IpAddr[], port: i32): Result[i32, net.NetError] {
     if addrs.len() == 0 {
@@ -469,7 +469,7 @@ impl fetch.Transport for Net {
     let inbox: u8[][] = [];
     let due: i64[] = [];
     self.peers.set(self.peers.get().append(Peer { id: id, endpoint: __endpoint_at(self, addrs[0].to_string(), port), server: None, inbox: inbox, due: due, open: true }));
-    return Ok(id);
+    Ok(id)
   }
   function (self: Net) datagram_send(conn: i32, data: u8[]): i32 {
     let k = __peer_at(self, conn);
@@ -481,7 +481,7 @@ impl fetch.Transport for Net {
     }
     let at = self.drv.clock_ns.get() + self.delay.as_nanos();
     __peer_set(self, k, __h3_delivered(self, self.peers.get()[k], data, at));
-    return data.len();
+    data.len()
   }
   function (self: Net) datagram_recv(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
     let k = __peer_at(self, conn);
@@ -519,7 +519,7 @@ function __sim_advance(n: Net, to: i64): bool {
   if to <= n.drv.clock_ns.get() {
     return true;
   }
-  return n.drv.advance_to(time.instant_from_nanos(to));
+  n.drv.advance_to(time.instant_from_nanos(to))
 }
 
 function __peer_at(n: Net, id: i32): i32 {
@@ -529,7 +529,7 @@ function __peer_at(n: Net, id: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 function __peer_set(n: Net, k: i32, p: Peer): () {
@@ -543,7 +543,7 @@ function __peer_set(n: Net, k: i32, p: Peer): () {
 function __lost(n: Net): bool {
   let count = n.carried.get() + 1;
   n.carried.set(count);
-  return n.loss > 0 && count % n.loss == 0;
+  n.loss > 0 && count % n.loss == 0
 }
 
 function __endpoint_at(n: Net, addr: string, port: i32): i32 {
@@ -552,7 +552,7 @@ function __endpoint_at(n: Net, addr: string, port: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 function __sim_bytes(n: Net, count: i32): u8[] {
@@ -560,7 +560,7 @@ function __sim_bytes(n: Net, count: i32): u8[] {
   while out.len() < count {
     out = out.append((n.drv.next_i32() & 255) as u8);
   }
-  return out;
+  out
 }
 
 function __without_at[T](xs: T[], k: i32): T[] {
@@ -570,7 +570,7 @@ function __without_at[T](xs: T[], k: i32): T[] {
       out = out.append(xs[i]);
     }
   }
-  return out;
+  out
 }
 
 // TICKET_SECRET seals the session tickets of every HTTP/3 endpoint, as one
@@ -587,7 +587,7 @@ function __h3_delivered(n: Net, p: Peer, data: u8[], at: i64): Peer {
   let Some(s) = __h3_server(n, p, data, now) else {
     return p;
   };
-  return __h3_sent(n, p, __h3_answering(n, p.endpoint, s.receive(data, now)), at);
+  __h3_sent(n, p, __h3_answering(n, p.endpoint, s.receive(data, now)), at)
 }
 
 function __h3_server(n: Net, p: Peer, data: u8[], now: time.Instant): Option[h3q.Conn] {
@@ -605,7 +605,7 @@ function __h3_server(n: Net, p: Peer, data: u8[], now: time.Instant): Option[h3q
     return None;
   };
   n.h3_accepted.set(n.h3_accepted.get() + 1);
-  return Some(h3q.server(q, h3.config()));
+  Some(h3q.server(q, h3.config()))
 }
 
 // __h3_answering answers each request the server has read with the
@@ -627,7 +627,7 @@ function __h3_answering(n: Net, endpoint: i32, s: h3q.Conn): h3q.Conn {
       cur = cur.respond(id, handle(req));
     }
   }
-  return cur;
+  cur
 }
 
 // __h3_sent queues what the server sends at `at` for the client, each
@@ -642,14 +642,14 @@ function __h3_sent(n: Net, p: Peer, s: h3q.Conn, at: i64): Peer {
       due = due.append(at + n.delay.as_nanos());
     }
   }
-  return Peer { ...p, server: Some(flushed.sent().park()), inbox: inbox, due: due };
+  Peer { ...p, server: Some(flushed.sent().park()), inbox: inbox, due: due }
 }
 
 function __h3_ticked(n: Net, p: Peer, at: i64): Peer {
   let Some(parked) = p.server else {
     return p;
   };
-  return __h3_sent(n, p, __h3_answering(n, p.endpoint, h3q.unpark(parked).tick(time.instant_from_nanos(at))), at);
+  __h3_sent(n, p, __h3_answering(n, p.endpoint, h3q.unpark(parked).tick(time.instant_from_nanos(at))), at)
 }
 
 // __h3_timer is when the peer's server next needs a tick, or -1.
@@ -660,14 +660,14 @@ function __h3_timer(p: Peer): i64 {
   let Some(at) = parked.quic.deadline() else {
     return -1i64;
   };
-  return time.instant_nanos(at);
+  time.instant_nanos(at)
 }
 
 // __h3_timer_first says whether the server's timer comes before `deadline`
 // and before the datagram at `next` in the inbox, if there is one.
 function __h3_timer_first(p: Peer, next: i32, deadline: i64): bool {
   let timer = __h3_timer(p);
-  return timer >= 0 && timer <= deadline && (next < 0 || timer < p.due[next]);
+  timer >= 0 && timer <= deadline && (next < 0 || timer < p.due[next])
 }
 
 // __h3_next is the index of the datagram due first in the peer's inbox, or
@@ -679,7 +679,7 @@ function __h3_next(p: Peer): i32 {
       best = k;
     }
   }
-  return best;
+  best
 }
 
 // __with_alt_svc adds the Alt-Svc field for the HTTP/3 endpoint at `addr`
@@ -693,7 +693,7 @@ function __with_alt_svc(n: Net, addr: string, resp: HttpResponse): HttpResponse 
       return HttpResponse { ...resp, headers: resp.headers.append("alt-svc", "h3=\":" + e.port.to_string() + "\"; ma=86400") };
     }
   }
-  return resp;
+  resp
 }
 ```
 
@@ -724,7 +724,7 @@ pub function taped(req: fetch.Request, resp: HttpResponse): string {
       values = values.append(json.JString(hex.encode(body)));
     }
   }
-  return json.encode(json.JObject(json.object_of(keys, values))) + "\n";
+  json.encode(json.JObject(json.object_of(keys, values))) + "\n"
 }
 ```
 
@@ -733,7 +733,7 @@ pub function taped(req: fetch.Request, resp: HttpResponse): string {
 ```fern
 <<10 function __wire_only(name: string): bool>>=
 function __wire_only(name: string): bool {
-  return name == "content-length" || name == "content-encoding" || name == "transfer-encoding" || name == "connection";
+  name == "content-length" || name == "content-encoding" || name == "transfer-encoding" || name == "connection"
 }
 ```
 
@@ -769,7 +769,7 @@ pub function (n: Net) replay(cassette: string): Result[Net, string] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -826,7 +826,7 @@ function __exchange_of(o: json.JsonObject): Option[__Exchange] {
     return None;
   };
   let resp = HttpResponse { status: status, body: BodyBytes(body), headers: __headers_member(o), trailers: headers.new(), background: None };
-  return Some(__Exchange { host: u.host, port: port, target: target, answer: raw_bytes(http.serialize_response_to_bytes(method, "HTTP/1.1", resp, false)) });
+  Some(__Exchange { host: u.host, port: port, target: target, answer: raw_bytes(http.serialize_response_to_bytes(method, "HTTP/1.1", resp, false)) })
 }
 
 function __string_member(o: json.JsonObject, key: string): string {
@@ -872,7 +872,7 @@ function __headers_member(o: json.JsonObject): HeaderMap {
     },
     None => {}
   }
-  return out;
+  out
 }
 
 function __text(v: json.JsonValue): string {
@@ -897,7 +897,7 @@ function __body_member(o: json.JsonObject): Option[u8[]] {
       }
     }
   }
-  return Some(__string_member(o, "body").bytes());
+  Some(__string_member(o, "body").bytes())
 }
 ```
 
@@ -922,7 +922,7 @@ function __replayed(n: Net, e: __Exchange): Net {
     }
     i += 1;
   }
-  return out.route(addr, e.port, e.target, [e.answer]);
+  out.route(addr, e.port, e.target, [e.answer])
 }
 
 function __replay_addr(n: Net, host: string): string {
@@ -938,7 +938,7 @@ function __replay_addr(n: Net, host: string): string {
     }
     last += 1;
   }
-  return "93.184.216.255";
+  "93.184.216.255"
 }
 
 function __addr_named(n: Net, addr: string): bool {
@@ -949,7 +949,7 @@ function __addr_named(n: Net, addr: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function __busy(n: Net, row: string[]): bool {
@@ -958,7 +958,7 @@ function __busy(n: Net, row: string[]): bool {
     return false;
   }
   let a = __answer(n, route, __field(row, 4));
-  return a.close || __field(row, 5) < a.bytes.len();
+  a.close || __field(row, 5) < a.bytes.len()
 }
 
 function __canon(addr: string): string {
@@ -978,7 +978,7 @@ function __connect_ms(n: Net, addr: string, port: i32): i64 {
       return l.connect.as_millis();
     }
   }
-  return -1;
+  -1
 }
 
 function __addrs_of(n: Net, host: string): net.IpAddr[] {
@@ -1001,14 +1001,14 @@ function __addrs_of(n: Net, host: string): net.IpAddr[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function __elapsed(n: Net, to_ns: i64): net.Recv {
   if !n.drv.advance_to(time.instant_from_nanos(to_ns)) {
     return net.Abandoned;
   }
-  return net.Elapsed;
+  net.Elapsed
 }
 
 function __find_bytes(data: [u8], needle: [u8]): i32 {
@@ -1023,7 +1023,7 @@ function __find_bytes(data: [u8], needle: [u8]): i32 {
     }
     at += 1;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -1073,7 +1073,7 @@ function __routed(n: Net, addr: string, port: i32, target: string): i32 {
     }
     i += 1;
   }
-  return -2;
+  -2
 }
 
 // Answer index 0, or `-1 - k` when flake `k` matches and the seeded draw selects it.
@@ -1088,7 +1088,7 @@ function __flaked(n: Net, addr: string, port: i32, target: string): i32 {
     }
     k += 1;
   }
-  return 0;
+  0
 }
 
 function __took(n: Net, route: i32): i32 {
@@ -1109,7 +1109,7 @@ function __took(n: Net, route: i32): i32 {
     i += 1;
   }
   n.hits.set(out);
-  return before;
+  before
 }
 
 function __served(n: Net, addr: string, port: i32, bytes: u8[]): i32 {
@@ -1121,7 +1121,7 @@ function __served(n: Net, addr: string, port: i32, bytes: u8[]): i32 {
       return -3 - k;
     }
   }
-  return -2;
+  -2
 }
 
 function __response_entry(n: Net, s: Server, bytes: u8[]): string {
@@ -1148,7 +1148,7 @@ function __response_entry(n: Net, s: Server, bytes: u8[]): string {
 }
 
 function __refused_entry(): string {
-  return "c" + hex.encode(http.serialize_response_conn_bytes(http.text(400, "bad request"), false));
+  "c" + hex.encode(http.serialize_response_conn_bytes(http.text(400, "bad request"), false))
 }
 
 // A negative `i` is the fault of flake `-1 - i`.
@@ -1170,11 +1170,11 @@ function __answer(n: Net, route: i32, i: i32): Answer {
   if i >= answers.len() {
     return answers[answers.len() - 1];
   }
-  return answers[i];
+  answers[i]
 }
 
 function __row(id: i32, addr: string, port: i32, route: i32, answer: i32, offset: i32, ready_ns: i64, open: i32): string {
-  return id.to_string() + "|" + addr + "|" + port.to_string() + "|" + route.to_string() + "|" + answer.to_string() + "|" + offset.to_string() + "|" + ready_ns.to_string() + "|" + open.to_string() + ";";
+  id.to_string() + "|" + addr + "|" + port.to_string() + "|" + route.to_string() + "|" + answer.to_string() + "|" + offset.to_string() + "|" + ready_ns.to_string() + "|" + open.to_string() + ";"
 }
 
 function __rows(table: string): string[][] {
@@ -1184,7 +1184,7 @@ function __rows(table: string): string[][] {
       rows = rows.append(entry.split("|"));
     }
   }
-  return rows;
+  rows
 }
 
 function __conn(n: Net, id: i32): string[] {
@@ -1194,7 +1194,7 @@ function __conn(n: Net, id: i32): string[] {
     }
   }
   let none: string[] = [];
-  return none;
+  none
 }
 ```
 
@@ -1212,14 +1212,14 @@ function __set_conn(n: Net, id: i32, row: string): i32 {
     }
   }
   n.conns.set(out);
-  return 0;
+  0
 }
 
 function __field(row: string[], i: i32): i32 {
   if i >= row.len() {
     return 0;
   }
-  return __int(row[i]);
+  __int(row[i])
 }
 
 function __int(s: string): i32 {
@@ -1244,11 +1244,11 @@ function __field64(row: string[], i: i32): i64 {
   for b in row[i].bytes() {
     v = v * 10 + (b as i64 - 48);
   }
-  return v;
+  v
 }
 
 function __sent_all(n: Net): string[] {
-  return __journal_all(n.sent.get());
+  __journal_all(n.sent.get())
 }
 
 function __journal_all(log: string): string[] {
@@ -1265,7 +1265,7 @@ function __journal_all(log: string): string[] {
     out = out.append(slice_unchecked(log, at, at + len).to_owned());
     at += len;
   }
-  return out;
+  out
 }
 
 // Journal entries contain only hexadecimal data from this module.

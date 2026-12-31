@@ -8,7 +8,7 @@ function test_empty(): test.TestOutcome {
   if !w.is_empty() || w.len() != 0 {
     return test.fail("empty buffer state");
   }
-  return test.assert_is_some_eq(w.into_string().ok(), "");
+  test.assert_is_some_eq(w.into_string().ok(), "")
 }
 
 function test_write_string(): test.TestOutcome {
@@ -17,25 +17,25 @@ function test_write_string(): test.TestOutcome {
   if w.len() != 3 || w.is_empty() {
     return test.fail("written buffer state");
   }
-  return test.assert_is_some_eq(w.into_string().ok(), "abc");
+  test.assert_is_some_eq(w.into_string().ok(), "abc")
 }
 
 function test_write_byte(): test.TestOutcome {
   let w = io.bytes_writer_new();
   w = w.write_byte(72);
   w = w.write_byte(105);
-  return test.assert_is_some_eq(w.into_string().ok(), "Hi");
+  test.assert_is_some_eq(w.into_string().ok(), "Hi")
 }
 
 function test_write_bytes(): test.TestOutcome {
   let w = io.bytes_writer_new();
   w = w.write_bytes("BC".bytes());
-  return test.assert_is_some_eq(w.into_string().ok(), "BC");
+  test.assert_is_some_eq(w.into_string().ok(), "BC")
 }
 
 function test_chained_build(): test.TestOutcome {
   let w = io.bytes_writer_new().write_string("HTTP/1.1 ").write_string("200").write_byte(32).write_string("OK");
-  return test.assert_is_some_eq(w.into_string().ok(), "HTTP/1.1 200 OK");
+  test.assert_is_some_eq(w.into_string().ok(), "HTTP/1.1 200 OK")
 }
 
 function test_mixed_writes(): test.TestOutcome {
@@ -46,13 +46,13 @@ function test_mixed_writes(): test.TestOutcome {
   if w.len() != 4 {
     return test.fail("mixed write length");
   }
-  return test.assert_is_some_eq(w.into_string().ok(), "abcd");
+  test.assert_is_some_eq(w.into_string().ok(), "abcd")
 }
 
 function test_into_bytes(): test.TestOutcome {
   let w = io.bytes_writer_new().write_string("xyz");
   let bs = w.into_bytes();
-  return test.assert_true(bs.len() == 3 && bs[0] as i32 == 120);
+  test.assert_true(bs.len() == 3 && bs[0] as i32 == 120)
 }
 
 function test_into_string_refuses_ill_formed(): test.TestOutcome {
@@ -64,7 +64,7 @@ function test_into_string_refuses_ill_formed(): test.TestOutcome {
     Err(_) => {}
   }
   let bs = w.into_bytes();
-  return test.assert_true(bs.len() == 3 && bs[1] as i32 == 255);
+  test.assert_true(bs.len() == 3 && bs[1] as i32 == 255)
 }
 
 function test_reset(): test.TestOutcome {
@@ -73,26 +73,26 @@ function test_reset(): test.TestOutcome {
   if !w.is_empty() {
     return test.fail("reset buffer state");
   }
-  return test.assert_is_some_eq(w.into_string().ok(), "");
+  test.assert_is_some_eq(w.into_string().ok(), "")
 }
 
 function test_reset_then_reuse(): test.TestOutcome {
   let w = io.bytes_writer_new().write_string("old");
   w = w.reset();
   w = w.write_string("new");
-  return test.assert_is_some_eq(w.into_string().ok(), "new");
+  test.assert_is_some_eq(w.into_string().ok(), "new")
 }
 
 function test_buf_writer_holds_below_cap(): test.TestOutcome {
   let b = io.buf_writer_new(stderr(), 16);
   let held = writes_below_cap(b);
-  return test.assert_true(held.is_ok() && held.unwrap_or(0) == 4);
+  test.assert_true(held.is_ok() && held.unwrap_or(0) == 4)
 }
 
 function writes_below_cap(b0: io.BufWriter): Result[i32, IoError] {
   let b = b0.write_string("abc")?;
   b = b.write_byte(100)?;
-  return Ok(b.buffered());
+  Ok(b.buffered())
 }
 
 function u64_widths(b0: io.BufWriter): Result[bool, IoError] {
@@ -103,12 +103,12 @@ function u64_widths(b0: io.BufWriter): Result[bool, IoError] {
   b = b.write_u64(10 as u64)?;
   let four = b.buffered();
   b = b.write_u64(18446744073709551615 as u64)?;
-  return Ok(one == 1 && two == 2 && four == 4 && b.buffered() == 24);
+  Ok(one == 1 && two == 2 && four == 4 && b.buffered() == 24)
 }
 
 function test_buf_writer_write_u64(): test.TestOutcome {
   let got = u64_widths(io.buf_writer_new(stderr(), 1024));
-  return test.assert_true(got.unwrap_or(false));
+  test.assert_true(got.unwrap_or(false))
 }
 
 function i64_widths(b0: io.BufWriter): Result[bool, IoError] {
@@ -117,12 +117,12 @@ function i64_widths(b0: io.BufWriter): Result[bool, IoError] {
   b = b.write_i64(42 as i64)?;
   let four = b.buffered();
   b = b.write_i64(0 - 9223372036854775807 as i64 - 1 as i64)?;
-  return Ok(two == 2 && four == 4 && b.buffered() == 24);
+  Ok(two == 2 && four == 4 && b.buffered() == 24)
 }
 
 function test_buf_writer_write_i64(): test.TestOutcome {
   let got = i64_widths(io.buf_writer_new(stderr(), 1024));
-  return test.assert_true(got.unwrap_or(false));
+  test.assert_true(got.unwrap_or(false))
 }
 
 function flushes_at_cap(b0: io.BufWriter): Result[bool, IoError] {
@@ -133,7 +133,7 @@ function flushes_at_cap(b0: io.BufWriter): Result[bool, IoError] {
   let after_big = b.buffered();
   b = b.write_string("z")?;
   b = b.flush()?;
-  return Ok(after_cap == 0 && after_big == 0 && b.buffered() == 0);
+  Ok(after_cap == 0 && after_big == 0 && b.buffered() == 0)
 }
 
 function test_buf_writer_flushes_at_cap(): test.TestOutcome {
@@ -156,7 +156,7 @@ function is_no_space(r: Result[io.BufWriter, IoError]): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 function test_buf_writer_write_reports_failed_flush(): test.TestOutcome {
@@ -242,7 +242,7 @@ function lines_of(path: string, term: i32, chunk: i32): string[] {
       return out;
     }
   }
-  return out;
+  out
 }
 
 function with_file(content: string, term: i32, chunk: i32): string[] {
@@ -355,7 +355,7 @@ function is_read_failure[T](r: Result[T, IoError]): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 function test_readers_answer_read_failure(): test.TestOutcome {
@@ -402,7 +402,7 @@ function is_invalid_text(r: Result[(Option[string], io.LineReader), IoError]): b
       return false;
     }
   }
-  return false;
+  false
 }
 
 function test_line_reader_answers_invalid_text(): test.TestOutcome {
@@ -441,18 +441,18 @@ function test_line_reader_answers_invalid_text(): test.TestOutcome {
 
 function test_line_reader_keeps_terminators(): test.TestOutcome {
   let got = with_file("a\nbb\n\nccc", 10, 4096);
-  return test.assert_true(got.len() == 4 && got[0] == "a\n" && got[1] == "bb\n" && got[2] == "\n" && got[3] == "ccc");
+  test.assert_true(got.len() == 4 && got[0] == "a\n" && got[1] == "bb\n" && got[2] == "\n" && got[3] == "ccc")
 }
 
 function test_line_reader_spans_chunks(): test.TestOutcome {
   let got = with_file("alpha\nbeta\ngamma\n", 10, 3);
-  return test.assert_true(got.len() == 3 && got[0] == "alpha\n" && got[1] == "beta\n" && got[2] == "gamma\n");
+  test.assert_true(got.len() == 3 && got[0] == "alpha\n" && got[1] == "beta\n" && got[2] == "gamma\n")
 }
 
 function test_line_reader_empty_and_nul(): test.TestOutcome {
   let empty = with_file("", 10, 4096);
   let nul = with_file("x\x00yy\x00", 0, 4096);
-  return test.assert_true(empty.len() == 0 && nul.len() == 2 && nul[0] == "x\x00" && nul[1] == "yy\x00");
+  test.assert_true(empty.len() == 0 && nul.len() == 2 && nul[0] == "x\x00" && nul[1] == "yy\x00")
 }
 
 // Darwin has no /dev/full, the device that refuses every write.
@@ -494,5 +494,5 @@ function main(): i32 {
   r = r.it("LineReader spans chunks", test_line_reader_spans_chunks);
   r = r.it("LineReader empty and NUL", test_line_reader_empty_and_nul);
   r = r.it("into_string refuses ill-formed bytes", test_into_string_refuses_ill_formed);
-  return r.finish();
+  r.finish()
 }

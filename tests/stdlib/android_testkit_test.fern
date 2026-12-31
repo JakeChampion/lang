@@ -21,7 +21,7 @@ function count_step(own s: Counter, e: android.Event): Counter {
 function test_step_at(): test.TestOutcome {
   let s = testkit.step_at(Counter { events: 0, vsyncs: 0, last_ns: 0i64 }, count_step, android.Tick, 16i64);
   s = testkit.step_at(s, count_step, android.Tick, 32i64);
-  return test.assert_eq(s.events.to_string() + " " + s.vsyncs.to_string() + " " + s.last_ns.to_string(), "2 2 32000000");
+  test.assert_eq(s.events.to_string() + " " + s.vsyncs.to_string() + " " + s.last_ns.to_string(), "2 2 32000000")
 }
 
 function test_differ(): test.TestOutcome {
@@ -36,7 +36,7 @@ function test_differ(): test.TestOutcome {
   draw.release(a);
   draw.release(b);
   draw.release(wide);
-  return test.assert_eq(got, "1 0 2");
+  test.assert_eq(got, "1 0 2")
 }
 
 function test_save_png(): test.TestOutcome {
@@ -57,7 +57,7 @@ function test_save_png(): test.TestOutcome {
     signature = bytes.len() > 8 && bytes[1] == 80u8 && bytes[2] == 78u8 && bytes[3] == 71u8;
   }
   let got = px[0].to_string() + " " + px[3].to_string() + " " + px[4].to_string() + " " + px[7].to_string() + " " + ok.to_string() + " " + signature.to_string();
-  return test.assert_eq(got, "10 255 255 128 true true");
+  test.assert_eq(got, "10 255 255 128 true true")
 }
 
 function test_logs(): test.TestOutcome {
@@ -67,7 +67,7 @@ function test_logs(): test.TestOutcome {
   let path = dir + "/log";
   let missing = testkit.read_text(path + ".none");
   let wrote = write_file(path, "attach\ndetach\ndetach\nattach\n");
-  return test.assert_eq("[" + missing + "] " + testkit.runs(testkit.read_text(path)), "[] attach detach attach");
+  test.assert_eq("[" + missing + "] " + testkit.runs(testkit.read_text(path)), "[] attach detach attach")
 }
 
 function main(): i32 {
@@ -76,5 +76,5 @@ function main(): i32 {
   r = r.it("differ counts the pixels past the tolerance", test_differ);
   r = r.it("save_png writes straight alpha", test_save_png);
   r = r.it("read_text and runs read a fake device's log", test_logs);
-  return r.finish();
+  r.finish()
 }

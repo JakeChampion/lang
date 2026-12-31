@@ -6,7 +6,7 @@ import "std/audio/pcm";
 import "std/test";
 
 function format(): pcm.Format {
-  return pcm.Format { sample_rate: 48000, channels: 1, bits_per_sample: 16 };
+  pcm.Format { sample_rate: 48000, channels: 1, bits_per_sample: 16 }
 }
 
 function streaminfo(): test.TestOutcome {
@@ -31,7 +31,7 @@ function streaminfo(): test.TestOutcome {
   if let Err(pcm.Limit) = encoder.stream_header(info, pcm.Limits { max_input_bytes: 41, max_samples: 0 }) {} else {
     return test.fail("STREAMINFO budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid(): test.TestOutcome {
@@ -61,7 +61,7 @@ function invalid(): test.TestOutcome {
       return test.fail("configured limit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Verify each field in one bounded conformance campaign.
@@ -104,7 +104,7 @@ function budgets(): test.TestOutcome {
       return test.fail("checksum or MD5 mutation");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Verify each field in one bounded conformance campaign.
@@ -144,7 +144,7 @@ function counters(): test.TestOutcome {
   if last.variable || last.bytes[1] != 248u8 {
     return test.fail("fixed strategy");
   }
-  return test.pass();
+  test.pass()
 }
 
 // Verify each field in one bounded conformance campaign.
@@ -187,7 +187,7 @@ function writer(): test.TestOutcome {
   if let Err(pcm.Header) = short.finish() {} else {
     return test.fail("underfilled writer");
   }
-  return test.pass();
+  test.pass()
 }
 
 function residual_recovery(): test.TestOutcome {
@@ -208,7 +208,7 @@ function residual_recovery(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function constant_stereo(): test.TestOutcome {
@@ -238,7 +238,7 @@ function constant_stereo(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -250,5 +250,5 @@ function main(): i32 {
   runner = runner.it("exact budgets, immutable aliases, CRCs, and PCM MD5", budgets);
   runner = runner.it("UTF-8 counters through 36 bits and position overflow", counters);
   runner = runner.it("bounded bit fields, zero runs, and frame CRC", writer);
-  return runner.finish();
+  runner.finish()
 }

@@ -8,18 +8,18 @@ import "./fixtures/jpeg_entropy" as streams;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function append_bytes(value: u8[], input: [u8]): u8[] {
   for b in input {
     value = value.append(b);
   }
-  return value;
+  value
 }
 
 function zero_stream(): u8[] {
-  return fixtures.synthetic_header().append(0).append(15).append(255).append(217);
+  fixtures.synthetic_header().append(0).append(15).append(255).append(217)
 }
 
 function marker_at(input: [u8], wanted: i32): Option[i32] {
@@ -41,11 +41,11 @@ function marker_at(input: [u8], wanted: i32): Option[i32] {
     }
     at += length + 2;
   }
-  return None;
+  None
 }
 
 function failed(input: [u8], expected: grayscale.DecodeError): bool {
-  return match grayscale.decode(input, grayscale.default_limits(), never) { Err(e) => e == expected, Ok(_) => false };
+  match grayscale.decode(input, grayscale.default_limits(), never) { Err(e) => e == expected, Ok(_) => false }
 }
 
 function zeros_and_plan(): test.TestOutcome {
@@ -104,7 +104,7 @@ function zeros_and_plan(): test.TestOutcome {
   if let Err(_) = entropy.inspect_blocks(header_only, grayscale.default_limits(), never) {
     return test.fail("header-only inspection scope");
   }
-  return test.assert_true(failed(header_only, grayscale.DecodeEntropy(entropy.EntropyTruncated)));
+  test.assert_true(failed(header_only, grayscale.DecodeEntropy(entropy.EntropyTruncated)))
 }
 
 function real_gray_and_sampling(): test.TestOutcome {
@@ -123,7 +123,7 @@ function real_gray_and_sampling(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function unsupported(): test.TestOutcome {
@@ -132,7 +132,7 @@ function unsupported(): test.TestOutcome {
       return test.fail("unsupported profile");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -162,7 +162,7 @@ function budgets(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function framing(): test.TestOutcome {
@@ -179,7 +179,7 @@ function framing(): test.TestOutcome {
     return test.fail("late framing error");
   }
   let corrupt = input.with(input.len() - 3, 14);
-  return test.assert_true(failed(corrupt, grayscale.DecodeEntropy(entropy.EntropyPadding)));
+  test.assert_true(failed(corrupt, grayscale.DecodeEntropy(entropy.EntropyPadding)))
 }
 
 function late_errors(): test.TestOutcome {
@@ -226,7 +226,7 @@ function late_errors(): test.TestOutcome {
     large = large.append(191).append(248);
   }
   large = large.append(255).append(217);
-  return test.assert_true(failed(large, grayscale.DecodeTransform(idct.Coefficient)));
+  test.assert_true(failed(large, grayscale.DecodeTransform(idct.Coefficient)))
 }
 
 function ownership_windows(): test.TestOutcome {
@@ -235,7 +235,7 @@ function ownership_windows(): test.TestOutcome {
   let source = cell_new(padded);
   let first = match grayscale.decode(padded[3:3 + input.len()], grayscale.default_limits(), (): bool => {
     source.set(source.get().with(3, 0));
-    return false;
+    false
   }) { Ok(v) => v, Err(_) => { return test.fail("borrowed input window"); } };
   let Ok(second) = grayscale.decode(input, grayscale.default_limits(), never) else {
     return test.fail("fresh image");
@@ -243,7 +243,7 @@ function ownership_windows(): test.TestOutcome {
   let Ok(changed) = pixels.write_pixel(first, 0, 0, pixels.Pixel { r: 1, g: 2, b: 3, a: 255 }) else {
     return test.fail("owned output update");
   };
-  return test.assert_true(first.data[0] == 128 && second.data[0] == 128 && changed.data[0] == 1 && input[0] == 255 && source.get()[3] == 0 && padded[3] == 255);
+  test.assert_true(first.data[0] == 128 && second.data[0] == 128 && changed.data[0] == 1 && input[0] == 255 && source.get()[3] == 0 && padded[3] == 255)
 }
 
 function cancellation(): test.TestOutcome {
@@ -251,7 +251,7 @@ function cancellation(): test.TestOutcome {
     let observed = cell_new(0);
     match grayscale.decode(input, grayscale.default_limits(), (): bool => {
       observed.set(observed.get() + 1);
-      return false;
+      false
     }) {
       Ok(_) => {},
       Err(_) => {
@@ -262,7 +262,7 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       match grayscale.decode(input, grayscale.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       }) {
         Err(grayscale.DecodeCancelled) => {},
         _ => {
@@ -271,7 +271,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -284,5 +284,5 @@ function main(): i32 {
   t = t.it("late restart and transform failures release private images", late_errors);
   t = t.it("borrowed input and independent owned output images", ownership_windows);
   t = t.it("every cancellation poll releases partial images", cancellation);
-  return t.finish();
+  t.finish()
 }

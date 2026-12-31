@@ -9,7 +9,7 @@ function word(bytes: u8[], at: i32, value: u32): u8[] {
   for i in 0..4 {
     bytes = bytes.with(at + i, (value >> ((3 - i) * 8) as u32) as u8);
   }
-  return bytes;
+  bytes
 }
 
 function table(counts: [u32], values: [u32], version: u32): u8[] {
@@ -21,7 +21,7 @@ function table(counts: [u32], values: [u32], version: u32): u8[] {
   for i in 0..counts.len() {
     bytes = word(word(bytes, 16 + 8 * i, counts[i]), 20 + 8 * i, values[i]);
   }
-  return bytes;
+  bytes
 }
 
 function replace(input: u8[], old: boxes.Box, parents: [boxes.Box], replacement: [u8]): u8[] {
@@ -39,7 +39,7 @@ function replace(input: u8[], old: boxes.Box, parents: [boxes.Box], replacement:
   for parent in parents {
     bytes = word(bytes, parent.start, (parent.end - parent.start + delta) as u32);
   }
-  return bytes;
+  bytes
 }
 
 function expected(counts: [u32], values: [u32], version: u32, sample: i32): i64 {
@@ -50,11 +50,11 @@ function expected(counts: [u32], values: [u32], version: u32, sample: i32): i64 
       return if version == 0u32 { values[i] as i64 } else { (values[i] as i32) as i64 };
     }
   }
-  return -999i64;
+  -999i64
 }
 
 function unchanged(actual: mp4.Packet, original: mp4.Packet): bool {
-  return actual.offset == original.offset && actual.bytes == original.bytes && actual.description == original.description && actual.decode_time == original.decode_time && actual.duration == original.duration && actual.sync == original.sync;
+  actual.offset == original.offset && actual.bytes == original.bytes && actual.description == original.description && actual.decode_time == original.decode_time && actual.duration == original.duration && actual.sync == original.sync
 }
 
 function compare(input: u8[], old: boxes.Box, parents: [boxes.Box], original: mp4.Track, counts: u32[], values: u32[], version: u32): bool {
@@ -79,7 +79,7 @@ function compare(input: u8[], old: boxes.Box, parents: [boxes.Box], original: mp
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function patterns(input: u8[], old: boxes.Box, parents: [boxes.Box]): test.TestOutcome {
@@ -105,7 +105,7 @@ pub function patterns(input: u8[], old: boxes.Box, parents: [boxes.Box]): test.T
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function rejected(input: u8[], old: boxes.Box, parents: [boxes.Box], counts: u32[]): bool {
@@ -123,7 +123,7 @@ function rejected(input: u8[], old: boxes.Box, parents: [boxes.Box], counts: u32
   if let Err(pcm.Header) = timing.composition(replacement, [box], 6) {} else {
     return false;
   }
-  return true;
+  true
 }
 
 pub function errors(input: u8[], old: boxes.Box, parents: [boxes.Box]): test.TestOutcome {
@@ -148,5 +148,5 @@ pub function errors(input: u8[], old: boxes.Box, parents: [boxes.Box]): test.Tes
   if let Err(pcm.Header) = timing.composition(empty, [box, box], 0) {} else {
     return test.fail("duplicate composition tables");
   }
-  return test.pass();
+  test.pass()
 }

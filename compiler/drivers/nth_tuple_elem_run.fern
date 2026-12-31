@@ -6,7 +6,7 @@ function show(s: string): string {
     return "<empty>";
   }
 
-  return s;
+  s
 }
 
 function main(): i32 {
@@ -27,5 +27,5 @@ function main(): i32 {
     }
   }
   write(out);
-  return 0;
+  0
 }

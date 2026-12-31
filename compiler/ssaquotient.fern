@@ -58,7 +58,7 @@ pub function shared_quotients(f: ssasem.Func): ssasem.Func {
     blocks = blocks.append(ssa.SBlock { ...blk, insts: insts });
     bi += 1;
   }
-  return ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } };
+  ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } }
 }
 
 struct Groups {
@@ -126,7 +126,7 @@ function grouped(f: ssasem.Func, divisor: Divisors): Groups {
     }
     member = member.with(at, groups);
   }
-  return Groups { ...gs, member: member };
+  Groups { ...gs, member: member }
 }
 
 struct Divisors { constant: bool[], shared: bool[], value: i64[], any: bool }
@@ -172,17 +172,17 @@ function shared_divisors(f: ssasem.Func): Divisors {
       }
     }
   }
-  return out;
+  out
 }
 
 function divides(f: ssasem.Func, divisor: Divisors, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.BINARY && (ins.op == ast.DivOp || ins.op == ast.RemOp) && ins.args.len() == 2 && ins.result >= 0
-    && ssasem.is_integer(f.values[ins.result]) && (divisor.shared[ins.args[1]] || !divisor.constant[ins.args[1]]);
+  ins.kind_tag == ssa.BINARY && (ins.op == ast.DivOp || ins.op == ast.RemOp) && ins.args.len() == 2 && ins.result >= 0
+    && ssasem.is_integer(f.values[ins.result]) && (divisor.shared[ins.args[1]] || !divisor.constant[ins.args[1]])
 }
 
 function same_divisor(divisor: Divisors, a: i32, b: i32): bool {
   if divisor.shared[a] && divisor.shared[b] {
     return divisor.value[a] == divisor.value[b];
   }
-  return a == b;
+  a == b
 }

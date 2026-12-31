@@ -75,7 +75,7 @@ pub enum MlKemError {
 ```fern
 <<4 pub function (e: MlKemError) to_string(): string>>=
 pub function (e: MlKemError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -155,11 +155,11 @@ const ZETAS: i32[] = [
 <<8 function __csubq(x: i32): i32>>=
 function __csubq(x: i32): i32 {
   let r = x - Q;
-  return r + (r >> 31 & Q);
+  r + (r >> 31 & Q)
 }
 
 function __reduce(x: i32): i32 {
-  return __csubq(x - (x as i64 * 1290167 >> 32) as i32 * Q);
+  __csubq(x - (x as i64 * 1290167 >> 32) as i32 * Q)
 }
 
 function __zeros(n: i32): i32[] {
@@ -169,7 +169,7 @@ function __zeros(n: i32): i32[] {
     a = a.with(i, 0);
     i += 1;
   }
-  return a;
+  a
 }
 
 function __add(own f: i32[], g: [i32], count: i32): i32[] {
@@ -178,7 +178,7 @@ function __add(own f: i32[], g: [i32], count: i32): i32[] {
     f = f.with(i, __csubq(f[i] + g[i]));
     i += 1;
   }
-  return f;
+  f
 }
 
 // The input coefficients are below Q. A butterfly adds with no reduction,
@@ -207,7 +207,7 @@ function __ntt(own f: i32[], at: i32): i32[] {
   for i in at..at + 256 {
     f = f.with(i, __reduce(f[i]));
   }
-  return f;
+  f
 }
 
 // The input coefficients are below Q. A sum stays unreduced, so the
@@ -240,7 +240,7 @@ function __inv_ntt(own f: i32[], at: i32): i32[] {
     f = f.with(i, __reduce(f[i] * 3303));
     i += 1;
   }
-  return f;
+  f
 }
 
 function __mul_acc(own acc: i32[], at: i32, a: [i32], ai: i32, b: [i32], bi: i32): i32[] {
@@ -251,7 +251,7 @@ function __mul_acc(own acc: i32[], at: i32, a: [i32], ai: i32, b: [i32], bi: i32
     acc = __basemul(acc, at + 4 * i + 2, a, ai + 4 * i + 2, b, bi + 4 * i + 2, Q - g);
     i += 1;
   }
-  return acc;
+  acc
 }
 
 @inline
@@ -262,7 +262,7 @@ function __basemul(own acc: i32[], at: i32, a: [i32], ai: i32, b: [i32], bi: i32
   let b1 = b[bi + 1];
   let c0 = __reduce(a0 * b0 + __reduce(a1 * b1) * g);
   let c1 = __reduce(a0 * b1 + a1 * b0);
-  return acc.with(at, __csubq(acc[at] + c0)).with(at + 1, __csubq(acc[at + 1] + c1));
+  acc.with(at, __csubq(acc[at] + c0)).with(at + 1, __csubq(acc[at + 1] + c1))
 }
 
 function __mat_vec(a: [i32], v: [i32], own acc: i32[]): i32[] {
@@ -275,7 +275,7 @@ function __mat_vec(a: [i32], v: [i32], own acc: i32[]): i32[] {
     }
     i += 1;
   }
-  return acc;
+  acc
 }
 
 function __dot(a: [i32], v: [i32]): i32[] {
@@ -285,7 +285,7 @@ function __dot(a: [i32], v: [i32]): i32[] {
     acc = __mul_acc(acc, 0, a, 256 * j, v, 256 * j);
     j += 1;
   }
-  return acc;
+  acc
 }
 ```
 
@@ -316,7 +316,7 @@ function __sample_ntt(own a: i32[], at: i32, rho: [u8], j: i32, i: i32): i32[] {
       k += 3;
     }
   }
-  return a;
+  a
 }
 
 function __matrix(rho: [u8], transposed: bool): i32[] {
@@ -334,7 +334,7 @@ function __matrix(rho: [u8], transposed: bool): i32[] {
     }
     i += 1;
   }
-  return a;
+  a
 }
 
 function __cbd(own f: i32[], at: i32, s: [u8], n: i32): i32[] {
@@ -347,7 +347,7 @@ function __cbd(own f: i32[], at: i32, s: [u8], n: i32): i32[] {
     f = f.with(at + 2 * i + 1, __csubq((t >> 4 & 3) - (t >> 6 & 3) + Q));
     i += 1;
   }
-  return f;
+  f
 }
 
 function __encode(own out: u8[], at: i32, f: [i32], count: i32, d: i32): u8[] {
@@ -366,7 +366,7 @@ function __encode(own out: u8[], at: i32, f: [i32], count: i32, d: i32): u8[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function __decode(b: [u8], from: i32, count: i32, d: i32): i32[] {
@@ -387,7 +387,7 @@ function __decode(b: [u8], from: i32, count: i32, d: i32): i32[] {
     bits -= d;
     i += 1;
   }
-  return f;
+  f
 }
 
 function __decode12(b: [u8], from: i32): i32[] {
@@ -397,7 +397,7 @@ function __decode12(b: [u8], from: i32): i32[] {
     f = f.with(i, __csubq(f[i]));
     i += 1;
   }
-  return f;
+  f
 }
 
 function __compress(own f: i32[], d: i32): i32[] {
@@ -407,7 +407,7 @@ function __compress(own f: i32[], d: i32): i32[] {
     f = f.with(i, (y * 330282857 >> 40) as i32 & (1 << d) - 1);
     i += 1;
   }
-  return f;
+  f
 }
 
 function __decompress(own f: i32[], d: i32): i32[] {
@@ -416,15 +416,15 @@ function __decompress(own f: i32[], d: i32): i32[] {
     f = f.with(i, f[i] * Q + (1 << d - 1) >> d);
     i += 1;
   }
-  return f;
+  f
 }
 
 function __h(b: [u8]): u8[] {
-  return crypto.sha3_256(b);
+  crypto.sha3_256(b)
 }
 
 function __g(a: [u8], b: [u8]): u8[] {
-  return crypto.sha3_512_new().update(a).update(b).finish();
+  crypto.sha3_512_new().update(a).update(b).finish()
 }
 ```
 
@@ -451,7 +451,7 @@ function __keygen(d: [u8], z: [u8]): KeyPair {
   let dk = __bytes_into(__encode(__alloc_u8(2400), 0, s, 768, 12), 1152, ek, 0, 1184);
   dk = __bytes_into(dk, 2336, __h(ek), 0, 32);
   dk = __bytes_into(dk, 2368, z, 0, 32);
-  return KeyPair { encapsulation_key: ek, decapsulation_key: dk };
+  KeyPair { encapsulation_key: ek, decapsulation_key: dk }
 }
 
 function __encrypt(t: [i32], rho: [u8], m: [u8], r: [u8]): u8[] {
@@ -475,7 +475,7 @@ function __encrypt(t: [i32], rho: [u8], m: [u8], r: [u8]): u8[] {
   v = __add(v, __cbd(__alloc_i32(256), 0, r, 6), 256);
   v = __add(v, __decompress(__decode(m, 0, 256, 1), 1), 256);
   let c = __encode(__alloc_u8(1088), 0, __compress(u, 10), 768, 10);
-  return __encode(c, 960, __compress(v, 4), 256, 4);
+  __encode(c, 960, __compress(v, 4), 256, 4)
 }
 
 function __decrypt(s: [i32], c: [u8]): u8[] {
@@ -492,7 +492,7 @@ function __decrypt(s: [i32], c: [u8]): u8[] {
     v = v.with(i, __csubq(v[i] - w[i] + Q));
     i += 1;
   }
-  return __encode(__alloc_u8(32), 0, __compress(v, 1), 256, 1);
+  __encode(__alloc_u8(32), 0, __compress(v, 1), 256, 1)
 }
 
 function __same(a: [u8], b: [u8], n: i32): bool {
@@ -502,7 +502,7 @@ function __same(a: [u8], b: [u8], n: i32): bool {
     diff = diff | a[i] ^ b[i];
     i += 1;
   }
-  return diff == 0;
+  diff == 0
 }
 ```
 
@@ -517,7 +517,7 @@ pub function keygen_derand(d: [u8], z: [u8]): Result[KeyPair, MlKemError] {
   if z.len() != 32 {
     return Err(SeedLength(z.len()));
   }
-  return Ok(__keygen(d, z));
+  Ok(__keygen(d, z))
 }
 
 // The checks of FIPS 203 section 7.2 on an encapsulation key: its length and
@@ -529,7 +529,7 @@ pub function check_encapsulation_key(ek: [u8]): Result[(), MlKemError] {
   if !__same(__encode(__alloc_u8(1152), 0, __decode12(ek, 0), 768, 12), ek, 1152) {
     return Err(EncapsulationKeyModulus);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function encaps_derand(ek: [u8], m: [u8]): Result[Encapsulation, MlKemError] {
@@ -539,7 +539,7 @@ pub function encaps_derand(ek: [u8], m: [u8]): Result[Encapsulation, MlKemError]
   }
   let t = __decode12(ek, 0);
   let kr = __g(m, __h(ek));
-  return Ok(Encapsulation { shared_secret: __bytes_into(__alloc_u8(32), 0, kr, 0, 32), ciphertext: __encrypt(t, ek[1152:1184], m, kr[32:64]) });
+  Ok(Encapsulation { shared_secret: __bytes_into(__alloc_u8(32), 0, kr, 0, 32), ciphertext: __encrypt(t, ek[1152:1184], m, kr[32:64]) })
 }
 
 pub function decaps(dk: [u8], c: [u8]): Result[u8[], MlKemError] {
@@ -573,6 +573,6 @@ pub function decaps(dk: [u8], c: [u8]): Result[u8[], MlKemError] {
     k = k.with(i, (kr[i] as i32 & keep | rejected[i] as i32 & (keep ^ 255)) as u8);
     i += 1;
   }
-  return Ok(k);
+  Ok(k)
 }
 ```

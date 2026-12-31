@@ -137,13 +137,13 @@ def main():
              'pub const SIZE: i32 = %d;' % SIZE, '',
              'pub struct Case { matrix: f64[], width: f64, cap: i32, join: i32, limit: f64, dashes: f64[], phase: f64, '
              'verbs: i32[], points: f64[], slack: i32, coverage: i32[] }', '',
-             'pub function cases(): Case[] {', '  return [']
+             'pub function cases(): Case[] {', '  [']
     for (matrix, width, cap, join, limit, dashes, phase, (verbs, points), slack), mask in zip(CASES, masks):
         lines.append('    Case { matrix: [%s], width: %s, cap: %d, join: %d, limit: %s, dashes: [%s], phase: %s, verbs: [%s], '
                      'points: [%s], slack: %d, coverage: [%s] },'
                      % (numbers(matrix), float(width), cap, join, float(limit), numbers(dashes), float(phase),
                         ', '.join(map(str, verbs)), numbers(points), slack, ', '.join(map(str, mask))))
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     with open(os.path.join(root, 'tests', 'stdlib', 'vector_stroke_vectors.fern'), 'w') as out:
         out.write('\n'.join(lines))
 

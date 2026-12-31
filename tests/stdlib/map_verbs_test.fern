@@ -11,19 +11,19 @@ function test_entries_sum(): test.TestOutcome {
   for e in m.entries() {
     s = s + e.0 + e.1;
   }
-  return test.assert_eq(s, 66);
+  test.assert_eq(s, 66)
 }
 
 function test_entries_len(): test.TestOutcome {
   let m: Map[string, i32] = map_new(4);
   m = m.insert("a", 1);
   m = m.insert("b", 2);
-  return test.assert_eq(m.entries().len(), 2);
+  test.assert_eq(m.entries().len(), 2)
 }
 
 function test_entries_empty(): test.TestOutcome {
   let m: Map[i32, i32] = map_new(4);
-  return test.assert_eq(m.entries().len(), 0);
+  test.assert_eq(m.entries().len(), 0)
 }
 
 function test_from(): test.TestOutcome {
@@ -31,7 +31,7 @@ function test_from(): test.TestOutcome {
   if m.len() != 3 {
     return test.fail("from() wrong length");
   }
-  return test.assert_eq(m.get_or(6, 0), 60);
+  test.assert_eq(m.get_or(6, 0), 60)
 }
 
 function test_from_dup_last_wins(): test.TestOutcome {
@@ -39,12 +39,12 @@ function test_from_dup_last_wins(): test.TestOutcome {
   if m.len() != 1 {
     return test.fail("duplicate key should collapse");
   }
-  return test.assert_eq(m.get_or(1, 0), 99);
+  test.assert_eq(m.get_or(1, 0), 99)
 }
 
 function test_from_string_keys(): test.TestOutcome {
   let m = map.from([("x", 1), ("y", 2)]);
-  return test.assert_eq(m.get_or("y", 0), 2);
+  test.assert_eq(m.get_or("y", 0), 2)
 }
 
 function test_merge_other_wins(): test.TestOutcome {
@@ -57,7 +57,7 @@ function test_merge_other_wins(): test.TestOutcome {
   if m.get_or(1, 0) != 100 {
     return test.fail("merge dropped a's unique key");
   }
-  return test.assert_eq(m.get_or(2, 0), 999);
+  test.assert_eq(m.get_or(2, 0), 999)
 }
 
 function test_merge_empty(): test.TestOutcome {
@@ -66,7 +66,7 @@ function test_merge_empty(): test.TestOutcome {
   if a.merge(e).len() != 1 {
     return test.fail("merge with empty wrong");
   }
-  return test.assert_eq(e.merge(a).get_or(1, 0), 1);
+  test.assert_eq(e.merge(a).get_or(1, 0), 1)
 }
 
 function test_get_or_insert_present(): test.TestOutcome {
@@ -76,7 +76,7 @@ function test_get_or_insert_present(): test.TestOutcome {
   if r.0.len() != 1 {
     return test.fail("present key should not grow the map");
   }
-  return test.assert_eq(r.1, 10);
+  test.assert_eq(r.1, 10)
 }
 
 function test_get_or_insert_absent(): test.TestOutcome {
@@ -88,7 +88,7 @@ function test_get_or_insert_absent(): test.TestOutcome {
   if r.0.get_or(7, 0) != 70 {
     return test.fail("absent key inserted wrong value");
   }
-  return test.assert_eq(r.1, 70);
+  test.assert_eq(r.1, 70)
 }
 
 function test_get_or_insert_word_count(): test.TestOutcome {
@@ -104,7 +104,7 @@ function test_get_or_insert_word_count(): test.TestOutcome {
   if counts.get_or("b", 0) != 2 {
     return test.fail("count(b) should be 2");
   }
-  return test.assert_eq(counts.get_or("c", 0), 1);
+  test.assert_eq(counts.get_or("c", 0), 1)
 }
 
 function test_update_word_count(): test.TestOutcome {
@@ -119,7 +119,7 @@ function test_update_word_count(): test.TestOutcome {
   if counts.get_or("b", 0) != 2 {
     return test.fail("count(b) should be 2");
   }
-  return test.assert_eq(counts.get_or("c", 0), 1);
+  test.assert_eq(counts.get_or("c", 0), 1)
 }
 
 function test_update_present_and_absent(): test.TestOutcome {
@@ -129,7 +129,7 @@ function test_update_present_and_absent(): test.TestOutcome {
     return test.fail("absent update should seed from init");
   }
   m = m.update(1, 100, (v: i32): i32 => v + 1);
-  return test.assert_eq(m.get_or(1, 0), 102);
+  test.assert_eq(m.get_or(1, 0), 102)
 }
 
 function test_contains_value(): test.TestOutcome {
@@ -140,12 +140,12 @@ function test_contains_value(): test.TestOutcome {
   if m.contains_value(99) {
     return test.fail("99 should not be a value");
   }
-  return test.assert_eq(m.contains_value(10), true);
+  test.assert_eq(m.contains_value(10), true)
 }
 
 function test_contains_value_empty(): test.TestOutcome {
   let m: Map[i32, i32] = map_new(4);
-  return test.assert_eq(m.contains_value(0), false);
+  test.assert_eq(m.contains_value(0), false)
 }
 
 // A key of 15 words of 4 bytes. Each of the low 14 bits of `i` changes one
@@ -172,7 +172,7 @@ function word_key(i: i32, bit: u8, at: i32): string {
   if odd {
     out = out.with(56 + at, out[56 + at] ^ bit);
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function fill_time(n: i32, bit: u8, at: i32): i64 {
@@ -184,7 +184,7 @@ function fill_time(n: i32, bit: u8, at: i32): i64 {
   if m.len() != n {
     return 0 - 1 as i64;
   }
-  return clock.monotonic_nanos() - t0;
+  clock.monotonic_nanos() - t0
 }
 
 // With keys that have one hash, 8000 inserts took 70 times the ordinary
@@ -199,7 +199,7 @@ function test_no_hash_for_all_seeds(): test.TestOutcome {
   if ordinary < floor {
     ordinary = floor;
   }
-  return test.assert_true(hostile <= 12 as i64 * ordinary);
+  test.assert_true(hostile <= 12 as i64 * ordinary)
 }
 
 function main(): i32 {
@@ -220,5 +220,5 @@ function main(): i32 {
   r = r.it("contains_value", test_contains_value);
   r = r.it("contains_value empty", test_contains_value_empty);
   r = r.it("string keys that differ in bit 31 of their words do not share a hash", test_no_hash_for_all_seeds);
-  return r.finish();
+  r.finish()
 }

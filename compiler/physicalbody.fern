@@ -22,26 +22,26 @@ pub struct Collection { producers: Metadata[], rows: Origin[] }
 pub struct Selected { producers: Metadata[], origin: Origin }
 
 pub function select(collection: Collection, i: i32): Selected {
-  return Selected { producers: collection.producers, origin: origin_at(collection.rows, i) };
+  Selected { producers: collection.producers, origin: origin_at(collection.rows, i) }
 }
 
 pub function collection(lowered: Lowered): Collection {
-  return Collection { producers: [metadata(lowered)], rows: lowered_origins(lowered, 0) };
+  Collection { producers: [metadata(lowered)], rows: lowered_origins(lowered, 0) }
 }
 
 pub function no_collection(): Collection {
-  return Collection { producers: [], rows: [] };
+  Collection { producers: [], rows: [] }
 }
 
 pub function origin_at(rows: Origin[], i: i32): Origin {
   if i >= 0 && i < rows.len() {
     return rows[i];
   }
-  return Origin { producer: -1, symbol: "", helper: None };
+  Origin { producer: -1, symbol: "", helper: None }
 }
 
 pub function no_origins(): Origins {
-  return Origins { producers: [], declarations: [], extra: [] };
+  Origins { producers: [], declarations: [], extra: [] }
 }
 
 pub function named_origins(names: string[], producer: i32): Origin[] {
@@ -49,7 +49,7 @@ pub function named_origins(names: string[], producer: i32): Origin[] {
   for name in names {
     out = out.append(Origin { producer: producer, symbol: name, helper: None });
   }
-  return out;
+  out
 }
 
 pub function select_origins(rows: Origin[], indices: i32[]): Origin[] {
@@ -57,7 +57,7 @@ pub function select_origins(rows: Origin[], indices: i32[]): Origin[] {
   for i in indices {
     out = out.append(rows[i]);
   }
-  return out;
+  out
 }
 
 pub struct Lowered {
@@ -72,11 +72,11 @@ pub struct Lowered {
 }
 
 pub function empty(): Lowered {
-  return Lowered { bodies: [], declarations: [], helper_types: [], contracts: [], records: semrecords.no_records(), enums: semrecords.no_enums(), finalizers: [], lent: [] };
+  Lowered { bodies: [], declarations: [], helper_types: [], contracts: [], records: semrecords.no_records(), enums: semrecords.no_enums(), finalizers: [], lent: [] }
 }
 
 pub function metadata(lowered: Lowered): Metadata {
-  return Metadata { contracts: lowered.contracts, records: lowered.records, enums: lowered.enums, finalizers: lowered.finalizers, lent: lowered.lent };
+  Metadata { contracts: lowered.contracts, records: lowered.records, enums: lowered.enums, finalizers: lowered.finalizers, lent: lowered.lent }
 }
 
 pub function lowered_origins(lowered: Lowered, producer: i32): Origin[] {
@@ -88,7 +88,7 @@ pub function lowered_origins(lowered: Lowered, producer: i32): Origin[] {
     out = out.append(Origin { producer: producer, symbol: symbol, helper: helper });
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function abis(c: Collection): rccertify.Abis {
@@ -113,7 +113,7 @@ pub function abis(c: Collection): rccertify.Abis {
       words = words.append(ssasem.is_usize(k.result));
     }
   }
-  return rccertify.lending(rccertify.abis_of(names, modes, results, firsts, seconds, splits, words), lenders);
+  rccertify.lending(rccertify.abis_of(names, modes, results, firsts, seconds, splits, words), lenders)
 }
 
 // A parameter that holds no count passes as a word, whatever its declared mode.
@@ -124,7 +124,7 @@ function counted_modes(m: Metadata, k: ssasem.Contract): passing.Mode[] {
       out = out.with(i, passing.Value);
     }
   }
-  return out;
+  out
 }
 
 // The variants whose pair word `slot` holds a unit when the variant returns
@@ -157,19 +157,19 @@ function split_word(m: Metadata, t: typeinfo.Type, slot: i32): i32 {
       mask |= 1 << tag;
     }
   }
-  return mask;
+  mask
 }
 
 function pair_parts(m: Metadata, t: typeinfo.Type): typeinfo.Type[] {
   if let typeinfo.TypeTuple(tup) = t {
     return tup.elements;
   }
-  return sempair.split_parts(m.records, m.finalizers, t);
+  sempair.split_parts(m.records, m.finalizers, t)
 }
 
 function pair_first(m: Metadata, t: typeinfo.Type): bool {
   let parts = pair_parts(m, t);
-  return (parts.len() == 2 || semscalarreturn.two_reference_tail(t) || semscalarreturn.three_reference_tuple(t)) && ssasem.counted_in(m.enums, m.finalizers, parts[0]);
+  (parts.len() == 2 || semscalarreturn.two_reference_tail(t) || semscalarreturn.three_reference_tuple(t)) && ssasem.counted_in(m.enums, m.finalizers, parts[0])
 }
 
 function pair_second(m: Metadata, t: typeinfo.Type): i32 {
@@ -201,5 +201,5 @@ function pair_second(m: Metadata, t: typeinfo.Type): i32 {
     }
     tag += 1;
   }
-  return mask;
+  mask
 }

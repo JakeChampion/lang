@@ -13,7 +13,7 @@ pub const BUSY: i32 = 262144;
 pub struct HostEnd { peer: peer.Peer, host: host.Host, released: bool, skipped: i64 }
 
 pub function host_end(own p: peer.Peer, format: frame.Format, depth: i32, session: u64, view_only: bool): HostEnd {
-  return HostEnd { peer: p, host: host.host(format, depth, session, view_only), released: false, skipped: 0i64 };
+  HostEnd { peer: p, host: host.host(format, depth, session, view_only), released: false, skipped: 0i64 }
 }
 
 // Steps the session. The second result holds the input events for the
@@ -39,7 +39,7 @@ pub function (own e: HostEnd) step(): (HostEnd, host.Input[]) {
     inputs = inputs.concat(ups);
     released = true;
   }
-  return (HostEnd { peer: p, host: h, released: released, skipped: e.skipped }, inputs);
+  (HostEnd { peer: p, host: h, released: released, skipped: e.skipped }, inputs)
 }
 
 // Sends one picture. The second result is false when the end did not send
@@ -55,12 +55,12 @@ pub function (own e: HostEnd) show(pixels: [u32], timestamp_us: u64): (HostEnd, 
   let released = e.released;
   let skipped = e.skipped;
   let (p, sent) = e.peer.send(message);
-  return (HostEnd { peer: p, host: h, released: released, skipped: skipped }, sent);
+  (HostEnd { peer: p, host: h, released: released, skipped: skipped }, sent)
 }
 
 // The session ended, and no bytes of a last message wait for the socket.
 pub function (e: HostEnd) over(): bool {
-  return e.peer.ended() || e.host.closed && e.peer.waiting() == 0;
+  e.peer.ended() || e.host.closed && e.peer.waiting() == 0
 }
 
 pub function (own e: HostEnd) close(): () {
@@ -70,7 +70,7 @@ pub function (own e: HostEnd) close(): () {
 pub struct ClientEnd { peer: peer.Peer, viewer: viewer.Viewer, hello_sent: bool }
 
 pub function client_end(own p: peer.Peer): ClientEnd {
-  return ClientEnd { peer: p, viewer: viewer.viewer(), hello_sent: false };
+  ClientEnd { peer: p, viewer: viewer.viewer(), hello_sent: false }
 }
 
 // Steps the session: the greeting when the session opens, then the frames
@@ -92,7 +92,7 @@ pub function (own e: ClientEnd) step(): ClientEnd {
       p = sent;
     }
   }
-  return ClientEnd { peer: p, viewer: v, hello_sent: hello_sent };
+  ClientEnd { peer: p, viewer: v, hello_sent: hello_sent }
 }
 
 // Sends one encoded input message. The second result is false when the
@@ -104,11 +104,11 @@ pub function (own e: ClientEnd) send(message: [u8]): (ClientEnd, bool) {
   let v = e.viewer;
   let hello_sent = e.hello_sent;
   let (p, sent) = e.peer.send(message);
-  return (ClientEnd { peer: p, viewer: v, hello_sent: hello_sent }, sent);
+  (ClientEnd { peer: p, viewer: v, hello_sent: hello_sent }, sent)
 }
 
 pub function (e: ClientEnd) over(): bool {
-  return e.peer.ended() || e.viewer.closed;
+  e.peer.ended() || e.viewer.closed
 }
 
 // Ends the session at once, and the host reads the end. The socket stays
@@ -116,7 +116,7 @@ pub function (e: ClientEnd) over(): bool {
 pub function (own e: ClientEnd) stop(): ClientEnd {
   let v = e.viewer;
   let hello_sent = e.hello_sent;
-  return ClientEnd { peer: e.peer.stop(), viewer: v, hello_sent: hello_sent };
+  ClientEnd { peer: e.peer.stop(), viewer: v, hello_sent: hello_sent }
 }
 
 pub function (own e: ClientEnd) close(): () {

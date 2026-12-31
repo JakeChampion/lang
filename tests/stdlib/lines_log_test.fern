@@ -2,7 +2,7 @@ import "std/test";
 
 function test_lines_match(): test.TestOutcome {
   let actual = "line 1\nline 2\nline 3\n";
-  return test.assert_lines_eq(actual, ["line 1", "line 2", "line 3"]);
+  test.assert_lines_eq(actual, ["line 1", "line 2", "line 3"])
 }
 
 function test_lines_line_count_mismatch(): test.TestOutcome {
@@ -17,7 +17,7 @@ function test_lines_line_count_mismatch(): test.TestOutcome {
       return test.fail("expected line-count mismatch to fail");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lines_first_diff_localised(): test.TestOutcome {
@@ -32,11 +32,11 @@ function test_lines_first_diff_localised(): test.TestOutcome {
       return test.fail("expected mismatch on line 2");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lines_empty_input(): test.TestOutcome {
-  return test.assert_lines_eq("", []);
+  test.assert_lines_eq("", [])
 }
 
 function main(): i32 {
@@ -50,5 +50,5 @@ function main(): i32 {
   r = r.it("line count mismatch reports", test_lines_line_count_mismatch);
   r = r.it("first diff line localised", test_lines_first_diff_localised);
 
-  return r.finish();
+  r.finish()
 }

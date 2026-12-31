@@ -11,7 +11,7 @@ pub function class_ranges(name: string): i32[] {
   if target_os() == "darwin" {
     return darwin_ctype.class_ranges(name);
   }
-  return glibc_ctype.class_ranges(name);
+  glibc_ctype.class_ranges(name)
 }
 
 // Each code point that towupper or towlower changes or gives, in order.
@@ -19,7 +19,7 @@ pub function case_points(): i32[] {
   if target_os() == "darwin" {
     return darwin_ctype.case_points();
   }
-  return glibc_ctype.case_points();
+  glibc_ctype.case_points()
 }
 
 // The towupper of the libc.
@@ -27,7 +27,7 @@ pub function upper(cp: i32): i32 {
   if target_os() == "darwin" {
     return darwin_ctype.upper(cp);
   }
-  return glibc_ctype.upper(cp);
+  glibc_ctype.upper(cp)
 }
 
 // The towlower of the libc.
@@ -35,11 +35,11 @@ pub function lower(cp: i32): i32 {
   if target_os() == "darwin" {
     return darwin_ctype.lower(cp);
   }
-  return glibc_ctype.lower(cp);
+  glibc_ctype.lower(cp)
 }
 
 // The mbrtowc of glibc reads the first form of UTF-8: a character has to 6
 // bytes, and a code point goes to 0x7fffffff.
 pub function long_utf8(): bool {
-  return target_os() != "darwin";
+  target_os() != "darwin"
 }

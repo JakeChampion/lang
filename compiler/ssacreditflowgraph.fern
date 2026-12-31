@@ -4,7 +4,7 @@ import "std/string";
 
 function readable(row: bool[], values: i32[], id: i32): bool {
   let slot = util.index_of_i32(values, id);
-  return slot >= 0 && row[slot];
+  slot >= 0 && row[slot]
 }
 
 pub struct Graph { order: i32[], values: i32[], error: string }
@@ -16,7 +16,7 @@ function value_ids(f: ssa.SFunc): i32[] {
       values = values.append(op.result);
     }
   }
-  return values;
+  values
 }
 
 pub function check(f: ssa.SFunc, producers: ssa.SFunc[], parameter_count: i32): Graph {
@@ -38,7 +38,7 @@ pub function check(f: ssa.SFunc, producers: ssa.SFunc[], parameter_count: i32): 
   if last < f.nvals - 1 {
     return bad;
   }
-  return availability(f, values);
+  availability(f, values)
 }
 
 function availability(f: ssa.SFunc, values: i32[]): Graph {
@@ -111,7 +111,7 @@ function availability(f: ssa.SFunc, values: i32[]): Graph {
     done = done.with(chosen, true);
     order = order.append(chosen);
   }
-  return Graph { order: order, values: values, error: "" };
+  Graph { order: order, values: values, error: "" }
 }
 
 function block_edges(f: ssa.SFunc, b: ssa.SBlock): string {
@@ -139,7 +139,7 @@ function block_edges(f: ssa.SFunc, b: ssa.SBlock): string {
       return "invalid caller origin graph";
     }
   }
-  return "";
+  ""
 }
 
 function declarations(f: ssa.SFunc, producers: ssa.SFunc[], parameter_count: i32): string {
@@ -191,5 +191,5 @@ function declarations(f: ssa.SFunc, producers: ssa.SFunc[], parameter_count: i32
   if params.len() != parameter_count {
     return "invalid caller origin parameter";
   }
-  return "";
+  ""
 }

@@ -28,14 +28,14 @@ function same(label: string, got: i32, want: i32): test.TestOutcome {
   if got == want {
     return test.pass();
   }
-  return test.fail(f"{label}: got {got}, expected {want}");
+  test.fail(f"{label}: got {got}, expected {want}")
 }
 
 function yes(label: string, cond: bool): test.TestOutcome {
   if cond {
     return test.pass();
   }
-  return test.fail(label);
+  test.fail(label)
 }
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -44,14 +44,14 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 function painter(): paint.Painter {
@@ -61,7 +61,7 @@ function painter(): paint.Painter {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
   let fs = text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
-  return paint.new(fs, PX, (weight: i32, cp: i32): fonts.Found[] => []);
+  paint.new(fs, PX, (weight: i32, cp: i32): fonts.Found[] => [])
 }
 
 function note(log: Cell[string[]], call: string): () {
@@ -75,7 +75,7 @@ function count(log: Cell[string[]], call: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The key of the next `Key` event: its META_ bits, and the character that
@@ -87,7 +87,7 @@ struct Size { w: i32, h: i32 }
 // A device that draws on `f`, and whose session runs `script` in the shell
 // of the host. As on Android, a key with Ctrl or Alt types no character.
 function fake(log: Cell[string[]], f: draw.Frame, script: string, pressed: Cell[Pressed], window: Cell[Size]): control.Device {
-  return control.Device {
+  control.Device {
     size: (ptr: usize): (i32, i32) => (window.get().w, window.get().h),
     lock: (ptr: usize): draw.Frame => f,
     post: (g: draw.Frame): () => note(log, "post"),
@@ -101,7 +101,7 @@ function fake(log: Cell[string[]], f: draw.Frame, script: string, pressed: Cell[
     set_field: (field: string): () => note(log, "field"),
     to_background: (): () => note(log, "background"),
     finish: (): () => note(log, "finish"),
-  };
+  }
 }
 
 // One test: the app, its log, the frame of its window, and the key and the
@@ -117,25 +117,25 @@ function started(script: string): Run {
   let pressed = cell_new(Pressed { meta: 0, typed: 0 });
   let window = cell_new(Size { w: W, h: H });
   let app = control.new(fake(log, f, script, pressed, window), painter());
-  return Run { app: control.step(app, android.WindowCreated(android.Window { ptr: 1 as usize })), log: log, frame: f, pressed: pressed, window: window };
+  Run { app: control.step(app, android.WindowCreated(android.Window { ptr: 1 as usize })), log: log, frame: f, pressed: pressed, window: window }
 }
 
 function after(own r: Run, e: android.Event): Run {
-  return Run { ...r, app: control.step(r.app, e) };
+  Run { ...r, app: control.step(r.app, e) }
 }
 
 // The run after a key with the META_ bits `meta` that types `typed` goes
 // down.
 function key(own r: Run, code: i32, meta: i32, typed: i32): Run {
   r.pressed.set(Pressed { meta: meta, typed: typed });
-  return after(r, android.Key(code, 0));
+  after(r, android.Key(code, 0))
 }
 
 function row(a: control.App, y: i32): string {
   if let Some(s) = a.session {
     return s.term.screen.row_text(y);
   }
-  return "";
+  ""
 }
 
 function has_row(a: control.App, text: string): bool {
@@ -146,28 +146,28 @@ function has_row(a: control.App, text: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function fd_of(a: control.App): i32 {
   if let Some(s) = a.session {
     return s.fd();
   }
-  return -1;
+  -1
 }
 
 function ended(a: control.App): bool {
   if let Some(s) = a.session {
     return s.ended;
   }
-  return true;
+  true
 }
 
 function stopped(a: control.App): bool {
   if let Some(_) = control.status(a) {
     return true;
   }
-  return false;
+  false
 }
 
 // Gives the app the events of the loop until `done`, for 20 seconds at
@@ -189,15 +189,15 @@ function pumped(own r: Run, done: (control.App) => bool): Run {
       r = after(r, android.Tick);
     }
   }
-  return r;
+  r
 }
 
 function until_row(own r: Run, text: string): Run {
-  return pumped(r, (a: control.App): bool => has_row(a, text));
+  pumped(r, (a: control.App): bool => has_row(a, text))
 }
 
 function until_stopped(own r: Run): Run {
-  return pumped(r, stopped);
+  pumped(r, stopped)
 }
 
 // The number of pixels of the frame, in the rectangle, that do not have
@@ -212,7 +212,7 @@ function ink(r: Run, x: i32, y: i32, w: i32, h: i32): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 // Ends the run. The result is the exit status of the program.
@@ -221,7 +221,7 @@ function closed(own r: Run, name: string): i32 {
     let _ = testkit.save_png(r.frame, dir + "/" + name + ".png");
   }
   draw.release(r.frame);
-  return control.close(r.app);
+  control.close(r.app)
 }
 
 function test_a_window_starts_the_session(): test.TestOutcome {
@@ -246,7 +246,7 @@ function test_a_window_starts_the_session(): test.TestOutcome {
     }
   }
   let status = closed(r, "window");
-  return all_of([
+  all_of([
     same("the rows of the session", size.0, rows),
     same("the columns of the session", size.1, cols),
     same("the loop watches the session", watched, 1),
@@ -257,7 +257,7 @@ function test_a_window_starts_the_session(): test.TestOutcome {
     same("no timeout while the program runs", wait, -1),
     same("the next frame has no row to draw", again, 0),
     same("the shell gets SIGHUP", status, 129),
-  ]);
+  ])
 }
 
 // The app asks for one frame for the output of two reads. Each `Vsync`
@@ -275,13 +275,13 @@ function test_one_request_for_each_frame(): test.TestOutcome {
   r = until_row(r, "three");
   let third = count(r.log, "frame");
   let status = closed(r, "frames");
-  return all_of([
+  all_of([
     same("the first output", first, 1),
     same("more output before the frame", second, 1),
     same("a frame makes no request", idle, 1),
     same("output after the frame", third, 2),
     same("the status", status, 129),
-  ]);
+  ])
 }
 
 function test_a_key_goes_to_the_program(): test.TestOutcome {
@@ -293,7 +293,7 @@ function test_a_key_goes_to_the_program(): test.TestOutcome {
   r = until_row(r, "got aB");
   let got = has_row(r.app, "got aB");
   let status = closed(r, "key");
-  return all_of([yes("the program read each key one time", got), same("the status", status, 129)]);
+  all_of([yes("the program read each key one time", got), same("the status", status, 129)])
 }
 
 // The keyboard of the system gives the text of its field. The app sends
@@ -309,12 +309,12 @@ function test_the_keyboard_of_the_system(): test.TestOutcome {
   r = until_row(r, "got hi");
   let got = has_row(r.app, "got hi");
   let status = closed(r, "keyboard");
-  return all_of([
+  all_of([
     yes("the program read the text", got),
     same("the field gets its text after the typed text", reset, 1),
     same("the field gets its text after the deleted character", again, 2),
     same("the status", status, 129),
-  ]);
+  ])
 }
 
 function test_a_tap_shows_the_keyboard(): test.TestOutcome {
@@ -325,11 +325,11 @@ function test_a_tap_shows_the_keyboard(): test.TestOutcome {
   r = after(r, android.Touch(1, 100.0f32, 100.0f32));
   let shown = count(r.log, "keyboard");
   let status = closed(r, "tap");
-  return all_of([
+  all_of([
     same("a finger that did not go down shows no keyboard", early, 0),
     same("the keyboard shows", shown, 1),
     same("the status", status, 129),
-  ]);
+  ])
 }
 
 // A finger that moves down by three rows shows three lines of the
@@ -355,7 +355,7 @@ function test_a_drag_moves_the_scrollback(): test.TestOutcome {
   r = key(r, 29, 0, 97);
   let home = r.app.back;
   let status = closed(r, "drag");
-  return all_of([
+  all_of([
     same("three lines back", back, 3),
     same("the drag asks for a frame", asked, frames + 1),
     same("the view has the offset", top, 3),
@@ -363,7 +363,7 @@ function test_a_drag_moves_the_scrollback(): test.TestOutcome {
     same("a drag does not show the keyboard", shown, 0),
     same("a key shows the screen", home, 0),
     same("the status", status, 129),
-  ]);
+  ])
 }
 
 function test_the_back_key(): test.TestOutcome {
@@ -373,12 +373,12 @@ function test_the_back_key(): test.TestOutcome {
   let finished = count(r.log, "finish");
   let log = r.log;
   let status = closed(r, "back");
-  return all_of([
+  all_of([
     same("the app goes to the background", background, 1),
     same("the activity stays", finished, 0),
     same("the close stops the watch", count(log, "unwatch"), 1),
     same("the status", status, 129),
-  ]);
+  ])
 }
 
 // The keyboard covers the bottom of the window, and the terminal gets
@@ -394,13 +394,13 @@ function test_the_insets_change_the_size(): test.TestOutcome {
   r = after(r, android.Vsync(0i64));
   let margin = ink(r, 0, 0, 40, H);
   let status = closed(r, "insets");
-  return all_of([
+  all_of([
     same("the rows", size.0, rows),
     same("the columns", size.1, cols),
     yes("the program has the new size", told),
     same("the left edge is empty", margin, 0),
     same("the status", status, 129),
-  ]);
+  ])
 }
 
 function rows_with(a: control.App, text: string): i32 {
@@ -412,7 +412,7 @@ function rows_with(a: control.App, text: string): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 // The program exits. The loop stops the watch, the screen tells the
@@ -440,7 +440,7 @@ function test_the_end_of_the_program(): test.TestOutcome {
   let keypad = count(r.log, "finish");
   let log = r.log;
   let status = closed(r, "end");
-  return all_of([
+  all_of([
     same("the loop stops the watch", unwatched, 1),
     same("the screen tells the status one time", message, 1),
     yes("the frame has the message", drawn > 0),
@@ -454,7 +454,7 @@ function test_the_end_of_the_program(): test.TestOutcome {
     same("the app does not go to the background", count(log, "background"), 0),
     same("the close does not stop the watch again", count(log, "unwatch"), 1),
     same("the status", status, 3),
-  ]);
+  ])
 }
 
 // The program ends while the person reads the scrollback. The app shows
@@ -472,7 +472,7 @@ function test_the_end_shows_the_screen(): test.TestOutcome {
   r = until_stopped(r);
   let home = r.app.back;
   let status = closed(r, "end-back");
-  return all_of([same("three lines back", back, 3), same("the end shows the screen", home, 0), same("the status", status, 0)]);
+  all_of([same("three lines back", back, 3), same("the end shows the screen", home, 0), same("the status", status, 0)])
 }
 
 // A `Ready` event with a different identifier is not for the session.
@@ -484,12 +484,12 @@ function test_an_event_of_another_descriptor(): test.TestOutcome {
   r = until_row(r, "12345");
   let read = has_row(r.app, "12345");
   let status = closed(r, "ident");
-  return all_of([
+  all_of([
     same("the program wrote", ready, 0),
     yes("the app did not read", !early),
     yes("the app read after its event", read),
     same("the status", status, 129),
-  ]);
+  ])
 }
 
 // Ctrl and C stop the program: the character of the key is the one that
@@ -501,7 +501,7 @@ function test_a_key_with_ctrl(): test.TestOutcome {
   r = key(r, 31, keys.META_CTRL, 99);
   r = until_stopped(r);
   let status = closed(r, "ctrl");
-  return same("the status", status, 130);
+  same("the status", status, 130)
 }
 
 // A window of a new size gets a picture of that size, and the terminal
@@ -514,13 +514,13 @@ function test_a_window_of_a_new_size(): test.TestOutcome {
   let size = if let Some(s) = r.app.session { (s.term.screen.rows, s.term.screen.cols) } else { (0, 0) };
   let picture = if let Some(f) = r.app.picture { (f.width, f.height) } else { (0, 0) };
   let status = closed(r, "size");
-  return all_of([
+  all_of([
     same("the rows", size.0, rows),
     same("the columns", size.1, cols),
     same("the width of the picture", picture.0, W / 2),
     same("the height of the picture", picture.1, H / 2),
     same("the status", status, 129),
-  ]);
+  ])
 }
 
 // The system asks for the window again, and the app shows its picture.
@@ -530,7 +530,7 @@ function test_a_redraw(): test.TestOutcome {
   r = after(r, android.WindowRedraw(android.Window { ptr: 1 as usize }));
   let shown = count(r.log, "post");
   let status = closed(r, "redraw");
-  return all_of([same("one more frame", shown, before + 1), same("the status", status, 129)]);
+  all_of([same("one more frame", shown, before + 1), same("the status", status, 129)])
 }
 
 // A window that is gone gets no frame. The next window shows the output
@@ -550,13 +550,13 @@ function test_a_window_that_is_gone(): test.TestOutcome {
   let ch = r.app.painter.m.ch;
   let text = ink(r, 0, ch, W, ch);
   let status = closed(r, "gone");
-  return all_of([
+  all_of([
     same("no frame with no window", gone, before),
     same("no request for a frame with no window", asked, frames),
     same("the new window gets a frame", again, before + 1),
     yes("the frame has the output", text > 0),
     same("the status", status, 129),
-  ]);
+  ])
 }
 
 // A program that closes its terminal and still runs. The app asks for its
@@ -570,11 +570,11 @@ function test_a_program_that_closes_its_terminal(): test.TestOutcome {
   let still = !stopped(r.app);
   r = until_stopped(r);
   let status = closed(r, "closed");
-  return all_of([
+  all_of([
     yes("the program still runs", running && still),
     yes("the app asks again after a timeout", wait > 0),
     same("the status", status, 4),
-  ]);
+  ])
 }
 
 function test_a_program_that_does_not_start(): test.TestOutcome {
@@ -590,7 +590,7 @@ function test_a_program_that_does_not_start(): test.TestOutcome {
   let r = Run { app: app, log: log, frame: f, pressed: pressed, window: window };
   let finished = count(r.log, "finish");
   let status = closed(r, "none");
-  return all_of([same("the activity ends", finished, 1), same("no status", status, -1)]);
+  all_of([same("the activity ends", finished, 1), same("no status", status, -1)])
 }
 
 function main(): i32 {
@@ -612,5 +612,5 @@ function main(): i32 {
   r = r.it("a window that is gone", test_a_window_that_is_gone);
   r = r.it("a program that closes its terminal", test_a_program_that_closes_its_terminal);
   r = r.it("a program that does not start", test_a_program_that_does_not_start);
-  return r.finish();
+  r.finish()
 }

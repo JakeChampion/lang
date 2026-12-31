@@ -11,7 +11,7 @@ function pattern(start: i32, n: i32): u8[] {
     out = out.with(i, (start + i & 255) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function cat(a: [u8], b: [u8]): u8[] {
@@ -26,11 +26,11 @@ function cat(a: [u8], b: [u8]): u8[] {
     out = out.append(b[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function sha256(b: u8[]): string {
-  return hex.encode(crypto.sha256_new().update(b).finish());
+  hex.encode(crypto.sha256_new().update(b).finish())
 }
 
 function shown(r: Result[u8[], keyshare.KeyShareError]): string {
@@ -42,7 +42,7 @@ function shown(r: Result[u8[], keyshare.KeyShareError]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function client_refusal(r: Result[keyshare.ClientShare, keyshare.KeyShareError]): string {
@@ -54,7 +54,7 @@ function client_refusal(r: Result[keyshare.ClientShare, keyshare.KeyShareError])
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function server_refusal(r: Result[keyshare.ServerShare, keyshare.KeyShareError]): string {
@@ -66,19 +66,19 @@ function server_refusal(r: Result[keyshare.ServerShare, keyshare.KeyShareError])
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function hybrid_client_entropy(): u8[] {
-  return cat(pattern(0x00, 32), pattern(0x40, 64));
+  cat(pattern(0x00, 32), pattern(0x40, 64))
 }
 
 function hybrid_server_entropy(): u8[] {
-  return cat(pattern(0x80, 32), pattern(0xa0, 32));
+  cat(pattern(0x80, 32), pattern(0xa0, 32))
 }
 
 function hybrid_shared(): string {
-  return "b1dac4eb1ef2322eabc817f512d0f2d92c9ceb9febed6dc8b14c00a18b98908e74b43a90417395b74f29f89461d912822d9e7c2e60a899d47504fe4a367fb47f";
+  "b1dac4eb1ef2322eabc817f512d0f2d92c9ceb9febed6dc8b14c00a18b98908e74b43a90417395b74f29f89461d912822d9e7c2e60a899d47504fe4a367fb47f"
 }
 
 function test_groups(): test.TestOutcome {
@@ -123,7 +123,7 @@ function test_groups(): test.TestOutcome {
       return test.pass();
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_p256_mlkem_exchange(): test.TestOutcome {
@@ -166,7 +166,7 @@ function test_p256_mlkem_exchange(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 // The curve half of each hybrid agrees with a server share on that curve alone, as a TLS 1.2 key exchange uses it.
@@ -211,7 +211,7 @@ function test_classical_halves(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function p256_hybrid_client_public(): u8[] {
@@ -227,23 +227,23 @@ function p256_hybrid_client_public(): u8[] {
 }
 
 function p256_draw(scalar: string): u8[] {
-  return cat(__alloc_u8(8), __codec_bytes(hex.decode(scalar)));
+  cat(__alloc_u8(8), __codec_bytes(hex.decode(scalar)))
 }
 
 function p256_client(draw: u8[]): Result[keyshare.ClientShare, keyshare.KeyShareError] {
-  return keyshare.client_share(keyshare.Secp256r1, draw);
+  keyshare.client_share(keyshare.Secp256r1, draw)
 }
 
 function rfc5903_gi(): string {
-  return "04dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c37725811805271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3";
+  "04dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c37725811805271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3"
 }
 
 function rfc5903_gr(): string {
-  return "04d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf6356fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab";
+  "04d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf6356fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab"
 }
 
 function rfc5903_shared(): string {
-  return "d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de";
+  "d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de"
 }
 
 function test_p256_rfc5903(): test.TestOutcome {
@@ -271,7 +271,7 @@ function test_p256_rfc5903(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_p256_reduction(): test.TestOutcome {
@@ -299,7 +299,7 @@ function test_p256_reduction(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_p256_refusals(): test.TestOutcome {
@@ -323,7 +323,7 @@ function test_p256_refusals(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_x25519_trace(): test.TestOutcome {
@@ -351,7 +351,7 @@ function test_x25519_trace(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_hybrid_client_share(): test.TestOutcome {
@@ -366,7 +366,7 @@ function test_hybrid_client_share(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_hybrid_exchange(): test.TestOutcome {
@@ -394,7 +394,7 @@ function test_hybrid_exchange(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_hybrid_tampered_ciphertext(): test.TestOutcome {
@@ -424,7 +424,7 @@ function test_hybrid_tampered_ciphertext(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_lengths(): test.TestOutcome {
@@ -445,7 +445,7 @@ function test_lengths(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_low_order(): test.TestOutcome {
@@ -464,7 +464,7 @@ function test_low_order(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_bad_encapsulation_key(): test.TestOutcome {
@@ -477,7 +477,7 @@ function test_bad_encapsulation_key(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function main(): i32 {
@@ -495,7 +495,7 @@ function main(): i32 {
   r = r.it("secp256r1 refusals", test_p256_refusals);
   r = r.it("SecP256r1MLKEM768 exchange", test_p256_mlkem_exchange);
   r = r.it("the curve halves of the hybrids", test_classical_halves);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

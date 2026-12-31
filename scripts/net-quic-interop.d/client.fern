@@ -14,7 +14,7 @@ import "std/string";
 import "std/rand";
 
 function now(): time.Instant {
-  return clock.instant();
+  clock.instant()
 }
 
 // Whether a connection's next deadline has come.
@@ -22,7 +22,7 @@ function passed(deadline: Option[time.Instant]): bool {
   let Some(at) = deadline else {
     return false;
   };
-  return now().cmp(at) >= 0;
+  now().cmp(at) >= 0
 }
 
 // When to stop waiting for a datagram: at the deadline, but 1 to 100 ms from now.
@@ -38,7 +38,7 @@ function wait_until(deadline: Option[time.Instant]): Option[time.Instant] {
   if left.cmp(most) > 0 {
     return Some(now().add(most));
   }
-  return Some(now().add(left));
+  Some(now().add(left))
 }
 
 function pump(c: conn.Conn, sock: Socket, peer: net.SocketAddr): conn.Conn {
@@ -48,7 +48,7 @@ function pump(c: conn.Conn, sock: Socket, peer: net.SocketAddr): conn.Conn {
   for d in out {
     let _ = net.send_to(sock, d, peer);
   }
-  return c2;
+  c2
 }
 
 function drain(c: conn.Conn, sock: Socket, buf: u8[]): conn.Conn {
@@ -74,7 +74,7 @@ function drain(c: conn.Conn, sock: Socket, buf: u8[]): conn.Conn {
 }
 
 function wait_for(c: conn.Conn): Option[time.Instant] {
-  return wait_until(c.deadline());
+  wait_until(c.deadline())
 }
 
 function payload(n: i32): u8[] {
@@ -82,7 +82,7 @@ function payload(n: i32): u8[] {
   for i in 0..n {
     out = out.with(i, (i * 7 + 3 & 255) as u8);
   }
-  return out;
+  out
 }
 
 function same(a: u8[], b: u8[]): bool {
@@ -94,7 +94,7 @@ function same(a: u8[], b: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 struct Echo { id: i64, sent: u8[], got: u8[], matched: bool, closing: bool }
@@ -122,7 +122,7 @@ function echoed(c: conn.Conn, e: Echo): (conn.Conn, Echo) {
   let matched = same(got, e.sent);
   let verdict = if matched { "matches" } else { "DIFFERS" };
   print(f"fern client: echo of {got.len()} bytes {verdict}");
-  return (r.0.close(0, "fern done", true, now()), Echo { ...e, got: got, matched: matched, closing: true });
+  (r.0.close(0, "fern done", true, now()), Echo { ...e, got: got, matched: matched, closing: true })
 }
 
 function ran(c0: conn.Conn, sock: Socket, peer: net.SocketAddr, size: i32): bool {
@@ -141,7 +141,7 @@ function ran(c0: conn.Conn, sock: Socket, peer: net.SocketAddr, size: i32): bool
     c = c2;
     e = e2;
   }
-  return e.matched;
+  e.matched
 }
 
 function main(): i32 {
@@ -170,5 +170,5 @@ function main(): i32 {
   if ran(c0, sock, peer, size) {
     return 0;
   }
-  return 1;
+  1
 }

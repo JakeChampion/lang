@@ -21,14 +21,14 @@ pub const MAX_FRAME_TIME: f64 = 0.1;
 pub struct Clock { last_ns: i64 }
 
 pub function new(now_ns: i64): Clock {
-  return Clock { last_ns: now_ns };
+  Clock { last_ns: now_ns }
 }
 
 // The clock at the frame of `now_ns`, and the seconds since the frame
 // before it, from 0 to MAX_FRAME_TIME.
 pub function (c: Clock) frame(now_ns: i64): (Clock, f64) {
   let dt = ((now_ns - c.last_ns) as f64 / 1.0e9).clamp(0.0, MAX_FRAME_TIME);
-  return (Clock { last_ns: now_ns }, dt);
+  (Clock { last_ns: now_ns }, dt)
 }
 
 // The number of steps for a frame of `frame_time` seconds, and the seconds
@@ -41,5 +41,5 @@ pub function steps(frame_time: f64): (i32, f64) {
   if n > MAX_SUBSTEPS {
     return (MAX_SUBSTEPS, MAX_STEP);
   }
-  return (n, frame_time / (n as f64));
+  (n, frame_time / (n as f64))
 }

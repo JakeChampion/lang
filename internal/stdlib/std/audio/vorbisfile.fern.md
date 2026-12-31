@@ -71,7 +71,7 @@ pub opaque struct Decoder { control: Control, container: ogg.Decoder, link: Opti
 pub opaque struct Scan { decoder: Decoder }
 
 function location(packet: ogg.Packet): Location {
-  return Location { page_offset: packet.page_offset, offset: packet.offset, bytes: packet.bytes.len() };
+  Location { page_offset: packet.page_offset, offset: packet.offset, bytes: packet.bytes.len() }
 }
 
 function block(link: Link, input: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
@@ -81,11 +81,11 @@ function block(link: Link, input: [u8], limits: pcm.Limits): Result[i32, pcm.Aud
   if let Some(layout) = link.layout {
     return layout.block_size(input, limits);
   }
-  return Err(pcm.Header);
+  Err(pcm.Header)
 }
 
 pub function scan(limits: Limits): Result[Scan, pcm.AudioError] {
-  return Ok(Scan { decoder: decoder(limits)? });
+  Ok(Scan { decoder: decoder(limits)? })
 }
 
 pub function (own value: Scan) feed(input: [u8]): Result[(Scan, i32, Option[ScanEvent]), pcm.AudioError] {
@@ -100,28 +100,28 @@ pub function (own value: Scan) feed(input: [u8]): Result[(Scan, i32, Option[Scan
     Some(Packet(packet)) => Some(ScanPacket(packet)),
     _ => { return Err(pcm.Header); },
   };
-  return Ok((Scan { decoder: next }, used, answer));
+  Ok((Scan { decoder: next }, used, answer))
 }
 
 pub function (value: Scan) finish(): Result[(), pcm.AudioError] {
-  return value.decoder.finish();
+  value.decoder.finish()
 }
 
 pub function (own value: Decoder) feed(input: [u8]): Result[(Decoder, i32, Option[Event]), pcm.AudioError] {
   let (next, used, event) = feed_core(value, input, false)?;
   let answer = match event { None => None, Some(Public(value)) => Some(value), _ => { return Err(pcm.Header); } };
-  return Ok((next, used, answer));
+  Ok((next, used, answer))
 }
 
 pub function default_limits(): Limits {
-  return Limits { ogg: ogg.default_limits(), codec: types.default_limits(), max_links: 4096 };
+  Limits { ogg: ogg.default_limits(), codec: types.default_limits(), max_links: 4096 }
 }
 
 pub function decoder(limits: Limits): Result[Decoder, pcm.AudioError] {
   if limits.max_links < 1 || !types.valid(limits.codec) {
     return Err(pcm.Limit);
   }
-  return Ok(Decoder { control: Control { limits: limits, links: 0 }, container: ogg.decoder(limits.ogg)?, link: None, queue: None, index: 0 });
+  Ok(Decoder { control: Control { limits: limits, links: 0 }, container: ogg.decoder(limits.ogg)?, link: None, queue: None, index: 0 })
 }
 
 function incomplete(container: ogg.Decoder, serial: u32): bool {
@@ -130,7 +130,7 @@ function incomplete(container: ogg.Decoder, serial: u32): bool {
       return stream.incomplete;
     }
   }
-  return false;
+  false
 }
 
 // Identification occupies its complete BOS page before the remaining headers.
@@ -151,7 +151,7 @@ function begin(control: Control, own container: ogg.Decoder, page: ogg.Page): Re
     identification = identification.append(byte);
   }
   let link = Link { info: info, identification: identification, identification_location: location(page.packets[0]), codec: None, layout: None, stage: 0, time: timing.create(), previous: 0 };
-  return Ok((Decoder { control: Control { ...control, links: control.links + 1 }, container: container, link: Some(link), queue: None, index: 0 }, Some(Public(Begin(info)))));
+  Ok((Decoder { control: Control { ...control, links: control.links + 1 }, container: container, link: Some(link), queue: None, index: 0 }, Some(Public(Begin(info)))))
 }
 
 function duration(link: Link, packets: [ogg.Packet], limits: pcm.Limits): Result[Plan, pcm.AudioError] {
@@ -170,7 +170,7 @@ function duration(link: Link, packets: [ogg.Packet], limits: pcm.Limits): Result
     last = count;
     previous = current;
   }
-  return Ok(Plan { frames: frames, first: first, last: last, packets: packets.len() });
+  Ok(Plan { frames: frames, first: first, last: last, packets: packets.len() })
 }
 
 // Header and audio pages have different granule and packet-boundary rules.
@@ -189,7 +189,7 @@ function selected(control: Control, own container: ogg.Decoder, own link: Link, 
     let time = boundaries(link.time, page, plan)?;
     link = Link { ...link, time: time };
   }
-  return Ok((Decoder { control: control, container: container, link: Some(link), queue: Some(page), index: 0 }, None));
+  Ok((Decoder { control: control, container: container, link: Some(link), queue: Some(page), index: 0 }, None))
 }
 
 // Nonzero origins flush the second packet; final trimming stays within the last packet.
@@ -209,19 +209,19 @@ function boundaries(previous: timing.Timing, page: ogg.Page, plan: Plan): Result
       return Err(pcm.Header);
     }
   }
-  return Ok(next);
+  Ok(next)
 }
 
 function accept(own decoder: Decoder, own page: ogg.Page): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
   let Decoder { control, container, link, queue, index } = decoder;
-  return match link {
+  match link {
     None => begin(control, container, page),
     Some(value) => if value.info.serial != page.serial {
       Ok((Decoder { control: control, container: container, link: Some(value), queue: None, index: 0 }, None))
     } else {
       selected(control, container, value, page)
     },
-  };
+  }
 }
 
 function clipped(own samples: f32[], range: timing.Range, channels: i32): f32[] {
@@ -234,7 +234,7 @@ function clipped(own samples: f32[], range: timing.Range, channels: i32): f32[] 
   for i in first..end {
     output = output.append(samples[i]);
   }
-  return output;
+  output
 }
 
 // Read the comment and setup packets in order, then require a fresh audio page.
@@ -258,7 +258,7 @@ function header(control: Control, own container: ogg.Decoder, own link: Link, ow
       link = Link { ...link, identification: [], stage: 2, codec: Some(codec) };
     }
   }
-  return Ok((Decoder { control: control, container: container, link: Some(link), queue: Some(page), index: index + 1 }, event));
+  Ok((Decoder { control: control, container: container, link: Some(link), queue: Some(page), index: index + 1 }, event))
 }
 
 function audio(control: Control, own container: ogg.Decoder, own link: Link, own page: ogg.Page, index: i32): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
@@ -272,7 +272,7 @@ function audio(control: Control, own container: ogg.Decoder, own link: Link, own
   let (next_time, range) = timing.advance(time, frame.frames)?;
   let value = Audio { info: info, samples: clipped(frame.samples, range, info.audio.channels), frames: range.end - range.start, position: range.position, granule: range.granule, packet_offset: packet.offset, page_offset: packet.page_offset };
   let next = Link { info: info, identification: identification, identification_location: identification_location, codec: Some(next_codec), layout: layout, stage: stage, time: next_time, previous: block };
-  return Ok((Decoder { control: control, container: container, link: Some(next), queue: Some(page), index: index + 1 }, Some(Public(Samples(value)))));
+  Ok((Decoder { control: control, container: container, link: Some(next), queue: Some(page), index: index + 1 }, Some(Public(Samples(value)))))
 }
 
 function indexed(control: Control, own container: ogg.Decoder, own link: Link, own page: ogg.Page, index: i32): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
@@ -283,7 +283,7 @@ function indexed(control: Control, own container: ogg.Decoder, own link: Link, o
   let position = if range.end == range.start { if link.time.decoded > link.time.start { link.time.decoded - link.time.start } else { 0i64 } } else { range.position };
   let value = Indexed { info: link.info, location: location(packet), raw_frames: count, start: range.start, frames: range.end - range.start, position: position, granule: range.granule };
   let next = Link { ...link, previous: current, time: time };
-  return Ok((Decoder { control: control, container: container, link: Some(next), queue: Some(page), index: index + 1 }, Some(Packet(value))));
+  Ok((Decoder { control: control, container: container, link: Some(next), queue: Some(page), index: index + 1 }, Some(Packet(value))))
 }
 
 function drain(own decoder: Decoder, scanning: bool): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
@@ -304,7 +304,7 @@ function drain(own decoder: Decoder, scanning: bool): Result[(Decoder, Option[Co
     return Ok((Decoder { control: control, container: container, link: Some(value), queue: None, index: 0 }, None));
   }
   let summary = Summary { info: value.info, frames: timing.finish(value.time)?, initial_granule: value.time.initial };
-  return Ok((Decoder { control: control, container: container, link: None, queue: None, index: 0 }, Some(Public(End(summary)))));
+  Ok((Decoder { control: control, container: container, link: None, queue: None, index: 0 }, Some(Public(End(summary)))))
 }
 
 function feed_core(own decoder: Decoder, input: [u8], scanning: bool): Result[(Decoder, i32, Option[CoreEvent]), pcm.AudioError] {
@@ -318,13 +318,13 @@ function feed_core(own decoder: Decoder, input: [u8], scanning: bool): Result[(D
   let Decoder { control, container, link, queue, index } = decoder;
   let (next_container, used, parsed) = container.feed(input)?;
   let next = Decoder { control: control, container: next_container, link: link, queue: None, index: 0 };
-  return match parsed {
+  match parsed {
     None => Ok((next, used, None)),
     Some(value) => {
       let (next, event) = accept(next, value)?;
       Ok((next, used, event))
     },
-  };
+  }
 }
 
 pub function (decoder: Decoder) finish(): Result[(), pcm.AudioError] {
@@ -338,6 +338,6 @@ pub function (decoder: Decoder) finish(): Result[(), pcm.AudioError] {
   if decoder.control.links == 0 {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 ```

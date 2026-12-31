@@ -6,7 +6,7 @@ struct Edit { op: string, from: string, to: string }
 
 function char_at(s: string, i: i32): string {
   let buf: u8[] = [s[i]];
-  return unsafe { string_from_bytes_unchecked(buf) };
+  unsafe { string_from_bytes_unchecked(buf) }
 }
 
 function min3(a: i32, b: i32, c: i32): i32 {
@@ -17,7 +17,7 @@ function min3(a: i32, b: i32, c: i32): i32 {
   if c < m {
     m = c;
   }
-  return m;
+  m
 }
 
 function table(a: string, b: string): i32[] {
@@ -59,12 +59,12 @@ function table(a: string, b: string): i32[] {
     }
     r += 1;
   }
-  return d;
+  d
 }
 
 function distance(a: string, b: string): i32 {
   let d = table(a, b);
-  return d[a.len() * (b.len() + 1) + b.len()];
+  d[a.len() * (b.len() + 1) + b.len()]
 }
 
 function script(a: string, b: string): Edit[] {
@@ -106,7 +106,7 @@ function script(a: string, b: string): Edit[] {
     out = out.append(rev[i]);
     i -= 1;
   }
-  return out;
+  out
 }
 
 function apply(a: string, edits: Edit[]): string {
@@ -129,7 +129,7 @@ function apply(a: string, edits: Edit[]): string {
     return "<script consumed " + pos.to_string()
       + " of " + a.len().to_string() + ">";
   }
-  return out;
+  out
 }
 
 function script_cost(edits: Edit[]): i32 {
@@ -141,7 +141,7 @@ function script_cost(edits: Edit[]): i32 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 function render(edits: Edit[]): string {
@@ -162,7 +162,7 @@ function render(edits: Edit[]): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function bf_distance(a: string, b: string): i32 {
@@ -178,15 +178,15 @@ function bf_distance(a: string, b: string): i32 {
   }
   let ta = a.take(a.len() - 1).to_owned();
   let tb = b.take(b.len() - 1).to_owned();
-  return min3(bf_distance(ta, b) + 1, bf_distance(a, tb) + 1, bf_distance(ta, tb) + cost);
+  min3(bf_distance(ta, b) + 1, bf_distance(a, tb) + 1, bf_distance(ta, tb) + cost)
 }
 
 function pairs(): string[] {
-  return [
+  [
     "kitten|sitting", "flaw|lawn", "|", "a|", "|a", "abc|abc", "abc|abcd",
     "abcd|abc", "abc|xbc", "abc|axc", "abc|abx", "ab|ba", "aaa|aa", "xyz|abc",
     "book|back", "café|cafe", "hello|jello", "a|bbbb", "bbbb|a", "sunday|saturday",
-  ];
+  ]
 }
 
 function test_applying_the_script_reproduces_the_target(): test.TestOutcome {
@@ -203,7 +203,7 @@ function test_applying_the_script_reproduces_the_target(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_scripts_cost_equals_the_distance(): test.TestOutcome {
@@ -220,7 +220,7 @@ function test_the_scripts_cost_equals_the_distance(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_table_agrees_with_the_recursive_definition(): test.TestOutcome {
@@ -238,7 +238,7 @@ function test_the_table_agrees_with_the_recursive_definition(): test.TestOutcome
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_it_is_a_metric(): test.TestOutcome {
@@ -296,7 +296,7 @@ function test_it_is_a_metric(): test.TestOutcome {
     }
     p += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_empty_string_cases(): test.TestOutcome {
@@ -326,7 +326,7 @@ function test_the_empty_string_cases(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_equal_strings_produce_all_keeps(): test.TestOutcome {
@@ -348,7 +348,7 @@ function test_equal_strings_produce_all_keeps(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_operations_name_the_right_characters(): test.TestOutcome {
@@ -402,7 +402,7 @@ function test_operations_name_the_right_characters(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -428,5 +428,5 @@ function main(): i32 {
   r = r.it("the empty string cases", test_the_empty_string_cases);
   r = r.it("equal strings produce all keeps", test_equal_strings_produce_all_keeps);
   r = r.it("operations name the right characters", test_operations_name_the_right_characters);
-  return r.finish();
+  r.finish()
 }

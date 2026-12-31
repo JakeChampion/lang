@@ -16,7 +16,7 @@ pub function matching_bracket(s: string, start: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 pub function first_bracket(s: string): i32 {
@@ -25,7 +25,7 @@ pub function first_bracket(s: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 pub function split_top_commas(s: string): string[] {
@@ -52,11 +52,11 @@ pub function split_top_commas(s: string): string[] {
     i += 1;
   }
   out = out.append(slice_unchecked(s, start, s.len()).to_owned());
-  return out;
+  out
 }
 
 pub function strip_type_spaces(t: string): string {
-  return t.replace(" ", "");
+  t.replace(" ", "")
 }
 
 // The levels of nesting in a written type. The count stops above limit.
@@ -68,7 +68,7 @@ pub function type_ref_depth(tr: TypeRef, limit: i32): i32 {
   for arg in tr.args {
     most = most.max(type_ref_depth(arg, limit - 1 - tr.array_depth));
   }
-  return most + 1 + tr.array_depth;
+  most + 1 + tr.array_depth
 }
 
 // The number of types in a written type, the type included.
@@ -77,11 +77,11 @@ pub function type_ref_nodes(tr: TypeRef): i32 {
   for arg in tr.args {
     n += type_ref_nodes(arg);
   }
-  return n;
+  n
 }
 
 pub function elem_type_ref(t: TypeRef): TypeRef {
-  return TypeRef { ...t, array_depth: t.array_depth - 1 };
+  TypeRef { ...t, array_depth: t.array_depth - 1 }
 }
 
 pub function top_arrow_at(s: string): i32 {
@@ -100,7 +100,7 @@ pub function top_arrow_at(s: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 pub function plain_type_spelling(s: string): bool {
@@ -110,7 +110,7 @@ pub function plain_type_spelling(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Reports a spelling that is a plain name with one or more `[]` after it.
@@ -125,7 +125,7 @@ pub function array_of_plain_spelling(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function parse_type_ref(sin: string): TypeRef {
@@ -205,7 +205,7 @@ pub function parse_type_ref(sin: string): TypeRef {
     }
     return TypeRef { base: gbase, args: gargs, array_depth: depth, is_tuple: false, is_fn: false, is_view: false, is_once: false };
   }
-  return TypeRef { base: s, args: [], array_depth: depth, is_tuple: false, is_fn: false, is_view: false, is_once: false };
+  TypeRef { base: s, args: [], array_depth: depth, is_tuple: false, is_fn: false, is_view: false, is_once: false }
 }
 
 // canon_vec spells a `Vec[N, T]` of the portable tier as its lane type.
@@ -217,7 +217,7 @@ pub function canon_vec(spelling: string): string {
   if ref.args.len() == 0 && ref.array_depth == 0 && typeinfo.lanes_width(ref.base) > 0 {
     return ref.base;
   }
-  return spelling;
+  spelling
 }
 
 // vec_lanes is the lane type that `Vec[N, T]` names when N and T are a pair
@@ -231,7 +231,7 @@ pub function vec_lanes(base: string, args: TypeRef[]): string {
       return "";
     }
   }
-  return typeinfo.vec_lanes(args[0].base, args[1].base);
+  typeinfo.vec_lanes(args[0].base, args[1].base)
 }
 
 function fn_parameter_type(spelling: string): string {
@@ -252,7 +252,7 @@ function fn_parameter_type(spelling: string): string {
       return ty;
     }
   }
-  return spelling;
+  spelling
 }
 
 pub function ref_ungroup(r: TypeRef): TypeRef {
@@ -260,13 +260,13 @@ pub function ref_ungroup(r: TypeRef): TypeRef {
   while t.array_depth == 0 && t.is_tuple && t.args.len() == 1 {
     t = t.args[0];
   }
-  return t;
+  t
 }
 
 // Whether the spelling `s` ends with the word `once`.
 pub function ends_with_once(s: string): bool {
   let n = s.len();
-  return n >= 4 && s.ends_with("once") && (n == 4 || !ident_byte(s[n - 5] as i32));
+  n >= 4 && s.ends_with("once") && (n == 4 || !ident_byte(s[n - 5] as i32))
 }
 
 // The function type after the marker of `once (A) => B`, or "".
@@ -274,17 +274,17 @@ pub function once_fn_body(s: string): string {
   if s.len() > 6 && s.starts_with("once ") && s[5] == b'(' {
     return slice_unchecked(s, 5, s.len()).to_owned();
   }
-  return "";
+  ""
 }
 
 pub function ref_is_once(r: TypeRef): bool {
   let f = ref_ungroup(r);
-  return f.array_depth == 0 && f.is_fn && f.is_once;
+  f.array_depth == 0 && f.is_fn && f.is_once
 }
 
 pub function ref_is_fn_value(r: TypeRef): bool {
   let f = ref_ungroup(r);
-  return f.array_depth == 0 && f.is_fn;
+  f.array_depth == 0 && f.is_fn
 }
 
 // ref_is_fn_value of the parsed spelling `s`, read without the parse.
@@ -306,7 +306,7 @@ pub function spelling_is_fn_value(s: string): bool {
     return false;
   }
   let segs = split_top_commas(slice_unchecked(s, 1, n - 1));
-  return segs.len() == 1 && spelling_is_fn_value(segs[0]);
+  segs.len() == 1 && spelling_is_fn_value(segs[0])
 }
 
 // Whether `s` has a top-level arrow after a parameter list.
@@ -319,12 +319,12 @@ function spelling_has_fn_arrow(s: string): bool {
   while end > 0 && s[end - 1] == b' ' {
     end -= 1;
   }
-  return end >= 2 && s[0] == b'(' && s[end - 1] == b')';
+  end >= 2 && s[0] == b'(' && s[end - 1] == b')'
 }
 
 pub function spelling_is_view(spelling: string): bool {
-  return spelling.len() > 2 && spelling[0] == b'[' && spelling[spelling.len() - 1] == b']'
-    && matching_bracket(spelling, 0) == spelling.len() - 1;
+  spelling.len() > 2 && spelling[0] == b'[' && spelling[spelling.len() - 1] == b']'
+    && matching_bracket(spelling, 0) == spelling.len() - 1
 }
 
 pub function spelling_is_own(spelling: string): bool {
@@ -332,7 +332,7 @@ pub function spelling_is_own(spelling: string): bool {
   while a < spelling.len() && (spelling[a] == b' ' || spelling[a] == b'\t' || spelling[a] == b'\r') {
     a += 1;
   }
-  return spelling.len() > a + 4 && spelling[a] == b'o' && spelling[a + 1] == b'w' && spelling[a + 2] == b'n' && spelling[a + 3] == b' ';
+  spelling.len() > a + 4 && spelling[a] == b'o' && spelling[a + 1] == b'w' && spelling[a + 2] == b'n' && spelling[a + 3] == b' '
 }
 
 pub function spelling_without_own(spelling: string): string {
@@ -340,11 +340,11 @@ pub function spelling_without_own(spelling: string): string {
   if !spelling_is_own(t) {
     return t;
   }
-  return slice_unchecked(t, 4, t.len()).to_owned().trim();
+  slice_unchecked(t, 4, t.len()).to_owned().trim()
 }
 
 pub function ref_is_own(r: TypeRef): bool {
-  return !r.is_tuple && !r.is_fn && spelling_is_own(r.base);
+  !r.is_tuple && !r.is_fn && spelling_is_own(r.base)
 }
 
 pub function ref_without_own(r: TypeRef): TypeRef {
@@ -355,12 +355,12 @@ pub function ref_without_own(r: TypeRef): TypeRef {
   if !plain_type_spelling(base) {
     return parse_type_ref(spelling_without_own(render_type_ref(r)));
   }
-  return TypeRef { ...r, base: base };
+  TypeRef { ...r, base: base }
 }
 
 pub function ref_fn_result(r: TypeRef): TypeRef {
   let f = ref_ungroup(r);
-  return f.args[f.args.len() - 1];
+  f.args[f.args.len() - 1]
 }
 
 pub function ref_fn_param_spellings(r: TypeRef): string[] {
@@ -371,11 +371,11 @@ pub function ref_fn_param_spellings(r: TypeRef): string[] {
     out = out.append(render_type_ref(f.args[i]));
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function is_fn_contract_tag(tag: string): bool {
-  return tag == "fn" || tag == "fn[]" || tag == "[fn]";
+  tag == "fn" || tag == "fn[]" || tag == "[fn]"
 }
 
 pub function fn_tag_spelling(tag: string, ret: string, params: string[]): string {
@@ -389,7 +389,7 @@ pub function fn_tag_spelling(tag: string, ret: string, params: string[]): string
   if tag == "[fn]" {
     return "[" + spelled + "]";
   }
-  return spelled;
+  spelled
 }
 
 pub function is_coarse_fn_tag(s: string): bool {
@@ -405,7 +405,7 @@ pub function is_coarse_fn_tag(s: string): bool {
     }
     i += 2;
   }
-  return true;
+  true
 }
 
 // A function type, in parentheses when it is the element of an array.
@@ -426,7 +426,7 @@ function render_fn_ref(t: TypeRef): string {
   if t.array_depth > 0 {
     return "(" + inner + ")";
   }
-  return inner;
+  inner
 }
 
 pub function render_type_ref(t: TypeRef): string {
@@ -459,17 +459,17 @@ pub function render_type_ref(t: TypeRef): string {
   for d in 0..t.array_depth {
     inner += "[]";
   }
-  return inner;
+  inner
 }
 
 pub function ident_byte(b: i32): bool {
-  return b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57 || b == 95;
+  b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57 || b == 95
 }
 
 pub const CONST_BOUND: string = "const";
 
 pub function is_const_bound(bound: string): bool {
-  return bound == CONST_BOUND;
+  bound == CONST_BOUND
 }
 
 pub function tp_index(name: string, tparams: string[]): i32 {
@@ -478,7 +478,7 @@ pub function tp_index(name: string, tparams: string[]): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The array of `elem`, the opposite of `elem_spelling`. A function type
@@ -487,11 +487,11 @@ pub function array_of_spelling(elem: string): string {
   if parse_type_ref(elem).is_fn {
     return "(" + elem + ")[]";
   }
-  return elem + "[]";
+  elem + "[]"
 }
 
 pub function elem_spelling(arr: string): string {
-  return ungrouped_fn(slice_unchecked(arr, 0, arr.len() - 2).to_owned());
+  ungrouped_fn(slice_unchecked(arr, 0, arr.len() - 2).to_owned())
 }
 
 // A function type in parentheses, as it is as a part of an array or of a
@@ -515,18 +515,18 @@ pub function ungrouped_fn(el: string): string {
   if parse_type_ref(inner).is_fn {
     return inner;
   }
-  return el;
+  el
 }
 
 pub function type_ends_arr(s: string): bool {
   if s.len() < 2 {
     return false;
   }
-  return s.ends_with("[]") && top_arrow_at(s) < 0;
+  s.ends_with("[]") && top_arrow_at(s) < 0
 }
 
 pub function tv_word_char(c: i32): bool {
-  return c >= 65 && c <= 90 || c >= 97 && c <= 122 || c >= 48 && c <= 57 || c == 95;
+  c >= 65 && c <= 90 || c >= 97 && c <= 122 || c >= 48 && c <= 57 || c == 95
 }
 
 pub function type_str_vars(ty: string, acc: string[]): string[] {
@@ -550,7 +550,7 @@ pub function type_str_vars(ty: string, acc: string[]): string[] {
       i += 1;
     }
   }
-  return out;
+  out
 }
 
 pub function subst_ty_join(parts: string[], sep: string, tparams: string[], cts: string[]): string {
@@ -561,7 +561,7 @@ pub function subst_ty_join(parts: string[], sep: string, tparams: string[], cts:
     }
     out += subst_ty(parts[i], tparams, cts);
   }
-  return out;
+  out
 }
 
 pub function subst_ty_each(tys: string[], tparams: string[], cts: string[]): string[] {
@@ -569,7 +569,7 @@ pub function subst_ty_each(tys: string[], tparams: string[], cts: string[]): str
   for t in tys {
     out = out.append(subst_ty(t, tparams, cts));
   }
-  return out;
+  out
 }
 
 pub function subst_ty(name: string, tparams: string[], cts: string[]): string {
@@ -632,7 +632,7 @@ pub function subst_ty(name: string, tparams: string[], cts: string[]): string {
   if ps > 1 && ps < name.len() - 1 && name[ps] == b':' && name[ps - 1] == b':' {
     return subst_ty(slice_unchecked(name, 0, ps - 1).to_owned(), tparams, cts) + slice_unchecked(name, ps - 1, name.len());
   }
-  return name;
+  name
 }
 
 pub function split_plus_bounds(bound: string): string[] {
@@ -656,7 +656,7 @@ pub function split_plus_bounds(bound: string): string[] {
       start = i + 1;
     }
   }
-  return out;
+  out
 }
 
 pub function looks_type_var(s: str): bool {
@@ -668,7 +668,7 @@ pub function looks_type_var(s: str): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function is_const_arg(spelling: string): bool {
@@ -680,7 +680,7 @@ pub function is_const_arg(spelling: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function type_args_of(ty: string): string[] {
@@ -693,11 +693,11 @@ pub function type_args_of(ty: string): string[] {
   for i in 0..parts.len() {
     out = out.append(parts[i].trim());
   }
-  return out;
+  out
 }
 
 pub function erase_view_spelling(ty: string): string {
-  return fold_view_spelling(erase_str_names(ty));
+  fold_view_spelling(erase_str_names(ty))
 }
 
 pub function view_opens_at(ty: string, i: i32): bool {
@@ -708,7 +708,7 @@ pub function view_opens_at(ty: string, i: i32): bool {
     return true;
   }
   let prev = ty[i - 1];
-  return prev == b'(' || prev == b'[' || prev == b',' || prev == b' ';
+  prev == b'(' || prev == b'[' || prev == b',' || prev == b' '
 }
 
 function fold_view_spelling(ty: string): string {
@@ -722,7 +722,7 @@ function fold_view_spelling(ty: string): string {
       return slice_unchecked(ty, 0, i) + inner + "[]" + fold_view_spelling(slice_unchecked(ty, close + 1, ty.len()).to_owned());
     }
   }
-  return ty;
+  ty
 }
 
 function erase_str_names(ty: string): string {
@@ -748,7 +748,7 @@ function erase_str_names(ty: string): string {
   if start == 0 {
     return ty;
   }
-  return out + slice_unchecked(ty, start, ty.len());
+  out + slice_unchecked(ty, start, ty.len())
 }
 
 pub function receiver_base(receiver: string): string {
@@ -756,7 +756,7 @@ pub function receiver_base(receiver: string): string {
   if tuple.len() > 0 {
     return tuple;
   }
-  return util.base_type_name(erase_view_spelling(receiver));
+  util.base_type_name(erase_view_spelling(receiver))
 }
 
 // tuple_namespace names the method namespace of a tuple spelling, `tuple2`
@@ -772,11 +772,11 @@ pub function tuple_namespace(spelling: string): string {
   if !r.is_tuple || r.array_depth > 0 {
     return "";
   }
-  return tuple_arity_namespace(r.args.len());
+  tuple_arity_namespace(r.args.len())
 }
 
 pub function tuple_arity_namespace(arity: i32): string {
-  return "tuple" + util.i32_to_string(arity);
+  "tuple" + util.i32_to_string(arity)
 }
 
 pub function derive_simple_name(name: string): string {
@@ -789,7 +789,7 @@ pub function derive_simple_name(name: string): string {
   if last_dot >= 0 {
     return slice_unchecked(name, last_dot + 1, name.len()).to_owned();
   }
-  return name;
+  name
 }
 
 pub function const_arg_text(text: string): string {
@@ -807,5 +807,5 @@ pub function const_arg_text(text: string): string {
   if text.len() - at > 15 {
     return "99999999999";
   }
-  return util.i64_to_string(util.lit_to_i64(text));
+  util.i64_to_string(util.lit_to_i64(text))
 }

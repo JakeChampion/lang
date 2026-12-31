@@ -137,16 +137,16 @@ pub enum Event {
 struct Note { slot: i32, flag: i32, width: i32, height: i32, window: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32, points: usize }
 
 function note_of(slot: i32): Note {
-  return Note { slot: slot, flag: 0, width: 0, height: 0, window: 0 as usize, x: 0.0 as f32, y: 0.0 as f32, x_step: 0.0 as f32, y_step: 0.0 as f32, x_pixels: 0, y_pixels: 0, points: 0 as usize };
+  Note { slot: slot, flag: 0, width: 0, height: 0, window: 0 as usize, x: 0.0 as f32, y: 0.0 as f32, x_step: 0.0 as f32, y_step: 0.0 as f32, x_pixels: 0, y_pixels: 0, points: 0 as usize }
 }
 
 function flag_of(on: bool): i32 {
-  return if on { 1 } else { 0 };
+  if on { 1 } else { 0 }
 }
 
 // The kind and the note of the event `ev`.
 function packed(ev: Event): (i32, Note) {
-  return match ev {
+  match ev {
     Created(en, preview) => (CREATED, Note { ...note_of(en.slot), flag: flag_of(preview) }),
     SurfaceCreated(en, w) => (SURFACE_CREATED, Note { ...note_of(en.slot), window: w.ptr }),
     SurfaceChanged(en, w, width, height) => (SURFACE_CHANGED, Note { ...note_of(en.slot), window: w.ptr, width: width, height: height }),
@@ -155,7 +155,7 @@ function packed(ev: Event): (i32, Note) {
     Moved(en, o) => (MOVED, Note { ...note_of(en.slot), x: o.x, y: o.y, x_step: o.x_step, y_step: o.y_step, x_pixels: o.x_pixels, y_pixels: o.y_pixels }),
     Destroyed(en) => (DESTROYED, note_of(en.slot)),
     Touched(en, action, index, pointers) => (TOUCHED, Note { ...note_of(en.slot), flag: action, width: index, height: pointers.len(), points: android.points_of(pointers) }),
-  };
+  }
 }
 
 // The event of the kind `kind` that the note `n` carries.
@@ -183,7 +183,7 @@ function unpacked(kind: i32, n: Note): Event {
   if kind == TOUCHED {
     return Touched(en, n.flag, n.width, android.pointers_of(n.points, n.height));
   }
-  return Destroyed(en);
+  Destroyed(en)
 }
 
 // The event of this module in the event `e` of the loop, or None. Call it
@@ -213,7 +213,7 @@ function stored(n: Note): usize {
 // `release`.
 pub function posted(ev: Event): android.Event {
   let (kind, n) = packed(ev);
-  return android.Posted(kind, stored(n));
+  android.Posted(kind, stored(n))
 }
 
 // Frees the memory of the event `e` of `posted`.
@@ -244,16 +244,16 @@ pub struct View { engine: Engine, preview: bool, visible: bool, window: Option[a
 pub struct Engines { views: View[] }
 
 pub function no_engines(): Engines {
-  return Engines { views: [] };
+  Engines { views: [] }
 }
 
 function new_view(en: Engine, preview: bool): View {
-  return View { engine: en, preview: preview, visible: false, window: None, width: 0, height: 0, offsets: Offsets { x: 0.0 as f32, y: 0.0 as f32, x_step: 0.0 as f32, y_step: 0.0 as f32, x_pixels: 0, y_pixels: 0 } };
+  View { engine: en, preview: preview, visible: false, window: None, width: 0, height: 0, offsets: Offsets { x: 0.0 as f32, y: 0.0 as f32, x_step: 0.0 as f32, y_step: 0.0 as f32, x_pixels: 0, y_pixels: 0 } }
 }
 
 // The engine of the event `ev`.
 pub function engine_of(ev: Event): Engine {
-  return match ev {
+  match ev {
     Created(en, _) => en,
     SurfaceCreated(en, _) => en,
     SurfaceChanged(en, _, _, _) => en,
@@ -262,12 +262,12 @@ pub function engine_of(ev: Event): Engine {
     Moved(en, _) => en,
     Destroyed(en) => en,
     Touched(en, _, _, _) => en,
-  };
+  }
 }
 
 // The view after the event `ev` of its engine.
 function changed(v: View, ev: Event): View {
-  return match ev {
+  match ev {
     Created(_, preview) => View { ...v, preview: preview },
     SurfaceCreated(_, w) => View { ...v, window: Some(w), width: 0, height: 0 },
     SurfaceChanged(_, w, width, height) => View { ...v, window: Some(w), width: width, height: height },
@@ -276,7 +276,7 @@ function changed(v: View, ev: Event): View {
     Moved(_, o) => View { ...v, offsets: o },
     Destroyed(_) => v,
     Touched(_, _, _, _) => v,
-  };
+  }
 }
 
 // The engines after the event `ev`. Created adds an engine, or starts the
@@ -304,7 +304,7 @@ pub function (es: Engines) after(ev: Event): Engines {
       out = out.append(new_view(en, preview));
     }
   }
-  return Engines { views: out };
+  Engines { views: out }
 }
 
 // The view of the engine `en`, or None when it does not live.
@@ -314,7 +314,7 @@ pub function (es: Engines) view(en: Engine): Option[View] {
       return Some(v);
     }
   }
-  return None;
+  None
 }
 
 // The engines that the app draws now: each one that is visible and has a
@@ -326,7 +326,7 @@ pub function (es: Engines) drawable(): View[] {
       out = out.append(v);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -348,14 +348,14 @@ const HINT_DARK_THEME: i32 = 2;
 // The colour of android.graphics.Color for the pixel word `color`: its
 // red part and its blue part change places.
 pub function argb(color: i32): i32 {
-  return color & -16711936 | (color & 255) << 16 | color >> 16 & 255;
+  color & -16711936 | (color & 255) << 16 | color >> 16 & 255
 }
 
 // The colour hints of WallpaperColors for `c`.
 pub function hints(c: Colors): i32 {
   let dark_text = if c.dark_text { HINT_DARK_TEXT } else { 0 };
   let dark_theme = if c.dark_theme { HINT_DARK_THEME } else { 0 };
-  return dark_text | dark_theme;
+  dark_text | dark_theme
 }
 ```
 
@@ -399,7 +399,7 @@ function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
     }
   }
   let set: usize = jni.set_static_long_field(e, class, field, table);
-  return table;
+  table
 }
 
 function ref_at(table: usize, slot: i32): usize {
@@ -460,7 +460,7 @@ function place(e: jni.Env, engine: usize): (usize, i32) {
       return (table, slot);
     }
   }
-  return (table, 0 - 1);
+  (table, 0 - 1)
 }
 
 // Sends `ev` to the live loop and waits for its step. It is false when no
@@ -470,7 +470,7 @@ function send(e: jni.Env, ev: Event): bool {
   let at = stored(n);
   let sent = android.tell(e, kind, at);
   release(android.Posted(kind, at));
-  return sent;
+  sent
 }
 
 // A global reference to a Handler on the main Looper that gives each
@@ -486,10 +486,10 @@ function handler_of(e: jni.Env, engine: usize): usize {
   if !takes {
     return 0 as usize;
   }
-  return match handler.new(e, engine) {
+  match handler.new(e, engine) {
     Ok(h) => h.held.ref,
     Err(_) => 0 as usize,
-  };
+  }
 }
 
 // The onCreateEngine of the service: a new engine of the @jni class
@@ -524,7 +524,7 @@ pub function engine(e: jni.Env, service: usize, class_name: string, thread_main:
       }
     }
   }
-  return made.ref;
+  made.ref
 }
 
 // The onCreate of the engine. Android tells an engine that it is a preview
@@ -554,7 +554,7 @@ function window_of(e: jni.Env, holder: usize): usize {
   }
   let window: usize = c_window_from_surface(e, surface.ref);
   let dropped: usize = jni.delete_local_ref(e, surface);
-  return window;
+  window
 }
 
 // Lets the window of the slot go, after the loop gets its
@@ -690,7 +690,7 @@ function java_color(e: jni.Env, class: jni.Class, value_of: jni.StaticMethodId, 
   let args: usize = jni.jvalues([argb(word) as usize]);
   let made = jni.call_static_object_method_a(e, class, value_of, args);
   jni.free_buffer(args);
-  return made;
+  made
 }
 
 // The first API level whose WallpaperColors has a public constructor that
@@ -725,7 +725,7 @@ function java_colors(e: jni.Env, c: Colors, hinted: bool): jni.Local {
   if jni.check(e).is_err() {
     return jni.Local { ref: 0 as usize };
   }
-  return made;
+  made
 }
 
 // Gives the main colours `c` of the engine `en` to the system, which reads
@@ -744,7 +744,7 @@ pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): 
   }
   let sent = colors_sent(e, android.activity_object(ctx), class_name, en.slot, c, android.sdk_version(ctx) >= HINTS_SDK);
   let popped = jni.pop_local_frame(e, 0 as usize);
-  return sent;
+  sent
 }
 
 // Sends a new WallpaperColors of `c` to the Handler of the slot `slot` of
@@ -763,7 +763,7 @@ function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, 
     return false;
   }
   let made = java_colors(e, c, hinted);
-  return !made.is_null() && h.send(e, COLORS, 0, made.ref);
+  !made.is_null() && h.send(e, COLORS, 0, made.ref)
 }
 
 // Keeps a global reference to the WallpaperColors `colors` for the slot,
@@ -793,7 +793,7 @@ pub function message(e: jni.Env, engine: usize, msg: usize): u8 {
     let told = jni.call_void(e, engine, "notifyColorsChanged", "()V", []);
   }
   let dropped: usize = jni.delete_local_ref(e, m.obj);
-  return 1u8;
+  1u8
 }
 
 // The onComputeColors of the engine: the colours that `set_colors` gave
@@ -803,6 +803,6 @@ pub function colors(e: jni.Env, engine: usize): usize {
   if slot < 0 || colors_at(table, slot) == 0 as usize {
     return 0 as usize;
   }
-  return jni.new_local_ref(e, colors_at(table, slot)).ref;
+  jni.new_local_ref(e, colors_at(table, slot)).ref
 }
 ```

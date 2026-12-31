@@ -4,32 +4,32 @@ import "std/test";
 
 function test_echo_stdout_eq(): test.TestOutcome {
   let r = process.run_text("echo", ["hello"], "");
-  return test.assert_stdout_eq(r, "hello\n");
+  test.assert_stdout_eq(r, "hello\n")
 }
 
 function test_echo_exit_code(): test.TestOutcome {
   let r = process.run_text("echo", ["x"], "");
-  return test.assert_exit(r, 0);
+  test.assert_exit(r, 0)
 }
 
 function test_cat_passthrough(): test.TestOutcome {
   let r = process.run_text("cat", [], "piped\n");
-  return test.assert_process(r, 0, "piped");
+  test.assert_process(r, 0, "piped")
 }
 
 function test_sh_nonzero_exit(): test.TestOutcome {
   let r = process.run_text("sh", ["-c", "exit 7"], "");
-  return test.assert_exit(r, 7);
+  test.assert_exit(r, 7)
 }
 
 function test_sh_stderr_contains(): test.TestOutcome {
   let r = process.run_text("sh", ["-c", "echo err-line 1>&2; exit 0"], "");
-  return test.assert_stderr_contains(r, "err-line");
+  test.assert_stderr_contains(r, "err-line")
 }
 
 function test_spawn_missing_binary(): test.TestOutcome {
   let r = process.run_text("this-binary-definitely-does-not-exist-7349", [], "");
-  return test.assert_exit(r, 127);
+  test.assert_exit(r, 127)
 }
 
 function test_temp_dir_writes_and_reads(): test.TestOutcome {
@@ -49,7 +49,7 @@ function test_temp_dir_writes_and_reads(): test.TestOutcome {
       return test.fail("temp_dir returned Err");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -69,5 +69,5 @@ function main(): i32 {
   r = r.it("spawn missing binary", test_spawn_missing_binary);
   r = r.it("temp_dir writes + reads", test_temp_dir_writes_and_reads);
 
-  return r.finish();
+  r.finish()
 }

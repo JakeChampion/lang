@@ -6,7 +6,7 @@ function block_bytes(): i32 {
   if target_os() == "darwin" {
     return 1024;
   }
-  return 4096;
+  4096
 }
 
 function help_text(): string {
@@ -17,7 +17,7 @@ function help_text(): string {
   out += "\n";
   out += "      --help     display this help and exit\n";
   out += "      --version  output version information and exit\n";
-  return out;
+  out
 }
 
 pub function main(): i32 {

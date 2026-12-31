@@ -1,7 +1,7 @@
 import "./bits";
 
 function field(value: u64, width: i32): bits.Field {
-  return bits.Field { value: value, width: width };
+  bits.Field { value: value, width: width }
 }
 
 function extended(input: [u8], position: i64, extent: i64): Result[bits.Read, bits.BitError] {
@@ -37,7 +37,7 @@ pub function read(input: [u8], position: i64, extent: i64): Result[bits.Read, bi
   let width = if selector.value == 1u64 { 4 } else { 8 };
   let offset = if selector.value == 1u64 { 1u64 } else { 17u64 };
   let payload = bits.read(input, selector.next, width, extent)?;
-  return Ok(bits.Read { value: payload.value + offset, next: payload.next });
+  Ok(bits.Read { value: payload.value + offset, next: payload.next })
 }
 
 pub function fields(value: u64): bits.Field[] {
@@ -61,5 +61,5 @@ pub function fields(value: u64): bits.Field[] {
   if remaining > 0u64 {
     return output.append(field(1u64, 1)).append(field(remaining, 4));
   }
-  return output.append(field(0u64, 1));
+  output.append(field(0u64, 1))
 }

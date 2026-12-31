@@ -12,13 +12,13 @@ function require(ok: bool, group: string): () {
 }
 
 function fixture(code: string): string {
-  return ".text\n__fern_alloc:\n" + code + "\nret\n";
+  ".text\n__fern_alloc:\n" + code + "\nret\n"
 }
 
 function sample(code: string): isa.Op {
   let p = init.program(fixture(code));
   require(p.error == "" && p.ops.len() == 2 && p.ops[1].kind == 18, "sample: " + code);
-  return p.ops[0];
+  p.ops[0]
 }
 
 function same(a: isa.Op, b: isa.Op): () {
@@ -105,7 +105,7 @@ function actual_added(op: isa.Op, line: string): i32 {
     return 1;
   }
   require(op.kind == 0, "other unknown remains visible: " + line);
-  return 0;
+  0
 }
 
 function actual_advised(op: isa.Op): () {

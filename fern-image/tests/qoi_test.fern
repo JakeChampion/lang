@@ -3,7 +3,7 @@ import "../packages/pixels/pixels";
 import "std/test";
 
 function active(): bool {
-  return false;
+  false
 }
 
 function equal(a: [u8], b: [u8]): bool {
@@ -15,7 +15,7 @@ function equal(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function stream(width: u8, channels: u8, color: u8, body: [u8]): u8[] {
@@ -26,14 +26,14 @@ function stream(width: u8, channels: u8, color: u8, body: [u8]): u8[] {
   for _ in 0..7 {
     out = out.append(0);
   }
-  return out.append(1);
+  out.append(1)
 }
 
 function decoded(data: [u8], expected: [u8]): bool {
   let Ok(value) = qoi.decode(data, qoi.default_limits(), active) else {
     return false;
   };
-  return equal(value.image.data, expected);
+  equal(value.image.data, expected)
 }
 
 function opcodes(): test.TestOutcome {
@@ -42,7 +42,7 @@ function opcodes(): test.TestOutcome {
     10, 20, 30, 255, 11, 19, 30, 255, 15, 24, 37, 255,
     200, 100, 50, 128, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255,
   ];
-  return test.assert_true(decoded(stream(7, 4, 0, body), expected));
+  test.assert_true(decoded(stream(7, 4, 0, body), expected))
 }
 
 function initial(): test.TestOutcome {
@@ -52,7 +52,7 @@ function initial(): test.TestOutcome {
     stream(2, 4, 0, [254 as u8, 255 as u8, 255 as u8, 255 as u8, 127 as u8]),
     [255 as u8, 255 as u8, 255 as u8, 255 as u8, 0 as u8, 0 as u8, 0 as u8, 255 as u8],
   );
-  return test.assert_true(index && run && wrap);
+  test.assert_true(index && run && wrap)
 }
 
 function metadata(): test.TestOutcome {
@@ -62,8 +62,8 @@ function metadata(): test.TestOutcome {
   let Ok(b) = qoi.decode(stream(1, 4, 1, [0 as u8]), qoi.default_limits(), active) else {
     return test.fail("linear metadata");
   };
-  return test.assert_true(pixels.channels(a.image.layout.format) == 3 && a.image.layout.stride == 3
-    && a.color_space == qoi.Srgb && b.color_space == qoi.Linear && b.image.layout.stride == 4);
+  test.assert_true(pixels.channels(a.image.layout.format) == 3 && a.image.layout.stride == 3
+    && a.color_space == qoi.Srgb && b.color_space == qoi.Linear && b.image.layout.stride == 4)
 }
 
 function roundtrip(channels: i32, count: i32, color: qoi.ColorSpace): bool {
@@ -89,7 +89,7 @@ function roundtrip(channels: i32, count: i32, color: qoi.ColorSpace): bool {
   let Ok(value) = qoi.decode(encoded, qoi.default_limits(), active) else {
     return false;
   };
-  return equal(value.image.data, expected) && value.color_space == color && equal(image.data, original);
+  equal(value.image.data, expected) && value.color_space == color && equal(image.data, original)
 }
 
 function roundtrips(): test.TestOutcome {
@@ -100,7 +100,7 @@ function roundtrips(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function runs(): test.TestOutcome {
@@ -115,27 +115,27 @@ function runs(): test.TestOutcome {
       return test.fail("run boundary");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function rejects(data: [u8], want: qoi.QoiError): bool {
-  return match qoi.decode(data, qoi.default_limits(), active) { Err(e) => e == want, Ok(_) => false };
+  match qoi.decode(data, qoi.default_limits(), active) { Err(e) => e == want, Ok(_) => false }
 }
 
 function headers(): test.TestOutcome {
   let valid = stream(1, 3, 0, [192 as u8]);
-  return test.assert_true(rejects(valid.with(0, 0), qoi.Signature)
+  test.assert_true(rejects(valid.with(0, 0), qoi.Signature)
     && rejects(valid.with(12, 2), qoi.Header) && rejects(valid.with(13, 2), qoi.Header)
-    && rejects(valid.with(7, 0), qoi.Dimensions) && rejects(valid.with(4, 128), qoi.Dimensions));
+    && rejects(valid.with(7, 0), qoi.Dimensions) && rejects(valid.with(4, 128), qoi.Dimensions))
 }
 
 function malformed(): test.TestOutcome {
   let valid = stream(1, 4, 0, [192 as u8]);
-  return test.assert_true(rejects(stream(1, 4, 0, [193 as u8]), qoi.Pixels)
+  test.assert_true(rejects(stream(1, 4, 0, [193 as u8]), qoi.Pixels)
     && rejects(stream(1, 4, 0, [254 as u8, 1 as u8]), qoi.Truncated)
     && rejects(stream(1, 4, 0, [128 as u8]), qoi.Truncated)
     && rejects(stream(1, 4, 0, [192 as u8, 192 as u8]), qoi.Trailing)
-    && rejects(valid.with(valid.len() - 1, 0), qoi.EndMarker));
+    && rejects(valid.with(valid.len() - 1, 0), qoi.EndMarker))
 }
 
 function prefixes(): test.TestOutcome {
@@ -145,7 +145,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("truncated prefix");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function budgets(): test.TestOutcome {
@@ -159,7 +159,7 @@ function budgets(): test.TestOutcome {
   };
   let exact = match qoi.encode(image, qoi.Srgb, 23, active) { Ok(b) => b.len() == 23, _ => false };
   let short = match qoi.encode(image, qoi.Srgb, 22, active) { Err(qoi.Limit) => true, _ => false };
-  return test.assert_true(input && pixel_budget && bytes && exact && short);
+  test.assert_true(input && pixel_budget && bytes && exact && short)
 }
 
 function cancellation(): test.TestOutcome {
@@ -168,13 +168,13 @@ function cancellation(): test.TestOutcome {
   let count = cell_new(0);
   let late = match qoi.decode(data, qoi.default_limits(), (): bool => {
     count.set(count.get() + 1);
-    return count.get() > 2;
+    count.get() > 2
   }) { Err(qoi.Cancelled) => true, _ => false };
   let Ok(image) = pixels.create(1, 1, 3, pixels.RGB8, pixels.default_limits()) else {
     return test.fail("cancellation source");
   };
   let encoded = match qoi.encode(image, qoi.Srgb, 1000, (): bool => true) { Err(qoi.Cancelled) => true, _ => false };
-  return test.assert_true(cancelled && late && encoded);
+  test.assert_true(cancelled && late && encoded)
 }
 
 function storage(): test.TestOutcome {
@@ -182,7 +182,7 @@ function storage(): test.TestOutcome {
     return test.fail("storage source");
   };
   let bad = pixels.Image { ...image, data: [] };
-  return test.assert_true(match qoi.encode(bad, qoi.Srgb, 1000, active) { Err(qoi.Storage) => true, _ => false });
+  test.assert_true(match qoi.encode(bad, qoi.Srgb, 1000, active) { Err(qoi.Storage) => true, _ => false })
 }
 
 function token_source(channels: i32): Result[pixels.Image, pixels.ImageError] {
@@ -195,7 +195,7 @@ function token_source(channels: i32): Result[pixels.Image, pixels.ImageError] {
       image = pixels.Image { ...image, data: image.data.with(x * channels + c, value as u8) };
     }
   }
-  return Ok(image);
+  Ok(image)
 }
 
 function every_output_limit(): test.TestOutcome {
@@ -219,14 +219,14 @@ function every_output_limit(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function every_cancellation(): test.TestOutcome {
   let calls = cell_new(0);
   let count = (): bool => {
     calls.set(calls.get() + 1);
-    return false;
+    false
   };
   for channels in [3, 4] {
     let Ok(image) = token_source(channels) else {
@@ -242,7 +242,7 @@ function every_cancellation(): test.TestOutcome {
         calls.set(0);
         let cancel = (): bool => {
           calls.set(calls.get() + 1);
-          return calls.get() >= stop;
+          calls.get() >= stop
         };
         if !match qoi.encode(image, color, 1000, cancel) { Err(qoi.Cancelled) => true, _ => false } || calls.get() != stop {
           return test.fail("every encoder cancellation checkpoint");
@@ -263,13 +263,13 @@ function every_cancellation(): test.TestOutcome {
     calls.set(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() >= stop;
+      calls.get() >= stop
     };
     if !match qoi.decode(input, qoi.default_limits(), cancel) { Err(qoi.Cancelled) => true, _ => false } || calls.get() != stop {
       return test.fail("every decoder cancellation checkpoint");
     }
   }
-  return test.assert_true(match qoi.decode(input, qoi.default_limits(), active) { Ok(v) => equal(v.image.data, decoded.image.data), _ => false });
+  test.assert_true(match qoi.decode(input, qoi.default_limits(), active) { Ok(v) => equal(v.image.data, decoded.image.data), _ => false })
 }
 
 // A plain decoder that follows the QOI specification, with the admission
@@ -361,15 +361,15 @@ function reference(input: [u8]): Option[u8[]] {
   if at != end {
     return None;
   }
-  return Some(out);
+  Some(out)
 }
 
 function agrees(input: [u8]): bool {
-  return match qoi.decode(input, qoi.default_limits(), active) {
+  match qoi.decode(input, qoi.default_limits(), active) {
     Ok(v) => match reference(input) { Some(want) => equal(v.image.data, want), None => false },
     Err(qoi.Cancelled) => false,
     Err(_) => match reference(input) { Some(_) => false, None => true },
-  };
+  }
 }
 
 // Each bit flip and each special tag byte at each position of streams that
@@ -405,7 +405,7 @@ function mutations(): test.TestOutcome {
       decodes += 8;
     }
   }
-  return test.assert_true(decodes > 1000);
+  test.assert_true(decodes > 1000)
 }
 
 function main(): i32 {
@@ -424,5 +424,5 @@ function main(): i32 {
   r = r.it("forged public pixel storage", storage);
   r = r.it("every encoded byte budget across token forms", every_output_limit);
   r = r.it("every encoder and decoder cancellation checkpoint", every_cancellation);
-  return r.finish();
+  r.finish()
 }

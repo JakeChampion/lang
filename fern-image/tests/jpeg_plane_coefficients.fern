@@ -7,7 +7,7 @@ import "std/binary";
 import "std/hex";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function table(ac: bool): header.HuffmanTable {
@@ -21,15 +21,15 @@ function table(ac: bool): header.HuffmanTable {
   for i in 0..16 {
     counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
-  return header.HuffmanTable { counts: counts, symbols: symbols };
+  header.HuffmanTable { counts: counts, symbols: symbols }
 }
 
 function name(error: plane.PrepareError): string {
-  return match error {
+  match error {
     plane.Block(blocks.Layout) => "Layout", plane.Block(blocks.Storage) => "Storage",
     plane.Quantization(_) => "Quantizer", plane.Limit => "Limit", plane.Cancelled => "Cancelled",
     _ => "Unexpected",
-  };
+  }
 }
 
 function emit(path: string): i32 {
@@ -66,7 +66,7 @@ function emit(path: string): i32 {
       for value in block.values {
         state = state.append(value);
       }
-      return Ok(state);
+      Ok(state)
     },
   );
   match folded {
@@ -102,7 +102,7 @@ function emit(path: string): i32 {
       print(text + " " + hex.encode(encoded));
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -116,5 +116,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

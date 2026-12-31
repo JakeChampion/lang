@@ -17,15 +17,15 @@ function help_text(): string {
   out += "      --portability   check for all POSIX systems (equivalent to -p -P)\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function posix_name_max(): i32 {
-  return 14;
+  14
 }
 
 function posix_path_max(): i32 {
-  return 256;
+  256
 }
 
 function is_portable(b: i32): bool {
@@ -38,11 +38,11 @@ function is_portable(b: i32): bool {
   if b >= 48 && b <= 57 {
     return true;
   }
-  return b == 46 || b == 95 || b == 45 || b == 47;
+  b == 46 || b == 95 || b == 45 || b == 47
 }
 
 function is_slash(s: string, i: i32): bool {
-  return s[i] as i32 == 47;
+  s[i] as i32 == 47
 }
 
 function component_start(s: string, i: i32): i32 {
@@ -50,7 +50,7 @@ function component_start(s: string, i: i32): i32 {
   while j < s.len() && is_slash(s, j) {
     j += 1;
   }
-  return j;
+  j
 }
 
 function component_end(s: string, start: i32): i32 {
@@ -58,12 +58,12 @@ function component_end(s: string, start: i32): i32 {
   while j < s.len() && !is_slash(s, j) {
     j += 1;
   }
-  return j;
+  j
 }
 
 // Load the printable character classes only when producing a diagnostic.
 function diagnostic_printable(): i32[] {
-  return if locale.utf8() { libc_ctype.class_ranges("print") } else { [] };
+  if locale.utf8() { libc_ctype.class_ranges("print") } else { [] }
 }
 
 function check_leading_dash(name: string): bool {
@@ -79,7 +79,7 @@ function check_leading_dash(name: string): bool {
     }
     i = component_end(name, start);
   }
-  return true;
+  true
 }
 
 function nonportable(name: string, at: i32): () {
@@ -123,7 +123,7 @@ function check_posix_minimums(name: string): bool {
     }
     i = end;
   }
-  return true;
+  true
 }
 
 function has_long_component(name: string): bool {
@@ -139,7 +139,7 @@ function has_long_component(name: string): bool {
     }
     i = end;
   }
-  return false;
+  false
 }
 
 function check_filesystem_lengths(name: string): bool {
@@ -175,7 +175,7 @@ function check_filesystem_lengths(name: string): bool {
     }
     i = end;
   }
-  return true;
+  true
 }
 
 function check_filesystem(name: string): bool {
@@ -208,7 +208,7 @@ function check_name(name: string, posix: bool, shape: bool): bool {
   if posix {
     return check_posix_minimums(name);
   }
-  return check_filesystem(name);
+  check_filesystem(name)
 }
 
 pub function main(): i32 {
@@ -252,5 +252,5 @@ pub function main(): i32 {
   if ok {
     return 0;
   }
-  return 1;
+  1
 }

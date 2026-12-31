@@ -25,43 +25,43 @@ function help_text(): string {
   out += "  -z, --zero                    end each output line with NUL, not newline\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function opt_canonicalize(): i32 {
-  return 1;
+  1
 }
 
 function opt_existing(): i32 {
-  return 2;
+  2
 }
 
 function opt_missing(): i32 {
-  return 3;
+  3
 }
 
 function opt_no_newline(): i32 {
-  return 4;
+  4
 }
 
 function opt_quiet(): i32 {
-  return 5;
+  5
 }
 
 function opt_silent(): i32 {
-  return 6;
+  6
 }
 
 function opt_verbose(): i32 {
-  return 7;
+  7
 }
 
 function opt_zero(): i32 {
-  return 8;
+  8
 }
 
 function mode_none(): i32 {
-  return -1;
+  -1
 }
 
 pub function main(): i32 {
@@ -157,5 +157,5 @@ pub function main(): i32 {
     i += 1;
   }
   gnu.finish(o);
-  return status;
+  status
 }

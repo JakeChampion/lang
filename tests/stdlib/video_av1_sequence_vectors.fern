@@ -2,7 +2,7 @@
 pub struct Vector { name: string, bytes: string, values: i32[], minimum: i32, trailing_bit: i32, sample_bit: i32, tick_bit: i32, scale_bit: i32, decoder_tick_bit: i32 }
 
 pub function vectors(): Vector[] {
-  return [
+  [
     Vector { name: "encoded-yuv420p", bytes: "0a0a00000002aff19b5f3008", values: [0, 64, 36, 8, 0, 1, 1, 0, 2, 2, 2, 0, 0, 0, 1, 0, 7, 0, 0, 1, 1, 0], minimum: 10, trailing_bit: 92, sample_bit: 88, tick_bit: -1, scale_bit: -1, decoder_tick_bit: -1 },
     Vector { name: "encoded-yuv420p10le", bytes: "0a0a00000002aff19b5f3808", values: [0, 64, 36, 10, 0, 1, 1, 0, 2, 2, 2, 0, 0, 0, 1, 0, 7, 0, 0, 1, 1, 0], minimum: 10, trailing_bit: 92, sample_bit: 88, tick_bit: -1, scale_bit: -1, decoder_tick_bit: -1 },
     Vector { name: "encoded-yuv444p", bytes: "0a0a20000002aff19b5f3040", values: [1, 64, 36, 8, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 1, 0, 7, 0, 0, 1, 1, 0], minimum: 10, trailing_bit: 89, sample_bit: -1, tick_bit: -1, scale_bit: -1, decoder_tick_bit: -1 },
@@ -24,13 +24,13 @@ pub function vectors(): Vector[] {
     Vector { name: "variable-timing", bytes: "0a130400000007fffffffc000000abfc78bffff85c", values: [0, 64, 36, 8, 0, 1, 1, 2, 2, 2, 2, 0, 0, 0, 1, 16, 8, 1, 1, 1, 1, 1], minimum: 19, trailing_bit: 165, sample_bit: 161, tick_bit: 22, scale_bit: 54, decoder_tick_bit: -1 },
     Vector { name: "model-one-bit", bytes: "0a1d0400000007ffffffff83ffffffffff8440515c4091f2aff1e2ffffe170", values: [0, 64, 36, 8, 0, 1, 1, 2, 2, 2, 2, 0, 0, 0, 2, 16, 8, 1, 1, 1, 1, 1], minimum: 29, trailing_bit: 243, sample_bit: 239, tick_bit: 22, scale_bit: 54, decoder_tick_bit: 94 },
     Vector { name: "bt2020", bytes: "0a0e40000002aff1e2fffffa122012ee", values: [2, 64, 36, 12, 0, 1, 1, 2, 9, 16, 9, 0, 0, 0, 1, 16, 8, 1, 1, 1, 1, 1], minimum: 14, trailing_bit: 126, sample_bit: 122, tick_bit: -1, scale_bit: -1, decoder_tick_bit: -1 },
-  ];
+  ]
 }
 
 pub function invalid_constraints(): string[] {
-  return ["0a1a0400000003ffffffffffffffffffff8000115d57f8f17ffff0b8", "0a220400000007fffffffe00000001ffffffffffffffffffff8000115d57f8f17ffff0b8", "0a0b00000002aff1ffffffe170", "0a0e00000002aff1e2ffffe404340380", "0a0e40000002aff1e2fffff2021a01c0"];
+  ["0a1a0400000003ffffffffffffffffffff8000115d57f8f17ffff0b8", "0a220400000007fffffffe00000001ffffffffffffffffffff8000115d57f8f17ffff0b8", "0a0b00000002aff1ffffffe170", "0a0e00000002aff1e2ffffe404340380", "0a0e40000002aff1e2fffff2021a01c0"]
 }
 
 pub function excessive_area(): string {
-  return "0a0d00000007fffffffffe2ffffe17";
+  "0a0d00000007fffffffffe2ffffe17"
 }

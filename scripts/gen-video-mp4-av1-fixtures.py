@@ -65,11 +65,11 @@ def generate(directory):
 def main():
     configs = ['// Independent FFmpeg CBS references from scripts/gen-video-mp4-av1-fixtures.py.',
                'pub struct Config { name: string, bytes: string, values: i32[] }',
-               'pub function configurations(): Config[] {', '  return [']
+               'pub function configurations(): Config[] {', '  [']
     files = ['// Independent FFmpeg and FFprobe MP4 references.',
              'pub struct Packet { offset: i64, bytes: i32, dts: i64, pts: i64, duration: u32, sync: bool }',
              'pub struct File { name: string, bytes: string, config: string, scale: u32, packets: Packet[] }',
-             'pub function files(): File[] {', '  return [']
+             'pub function files(): File[] {', '  [']
     with tempfile.TemporaryDirectory() as temporary:
         configurations, references = generate(Path(temporary))
         for name, data, values in configurations:
@@ -81,8 +81,8 @@ def main():
             for p in metadata['packets']:
                 files.append(f'      Packet {{ offset: {p["pos"]}i64, bytes: {p["size"]}, dts: {p["dts"]}i64, pts: {p["pts"]}i64, duration: {p["duration"]}u32, sync: {str("K" in p["flags"]).lower()} }},')
             files.append('    ] },')
-    configs += ['  ];', '}']
-    files += ['  ];', '}']
+    configs += ['  ]', '}']
+    files += ['  ]', '}']
     (ROOT / 'tests/stdlib/video_mp4_av1_vectors.fern').write_text('\n'.join(configs + files) + '\n')
 
 

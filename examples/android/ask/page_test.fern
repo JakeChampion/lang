@@ -47,14 +47,14 @@ import "./tools";
 import "std/process";
 
 function fixture_dir(): string {
-  return args()[1];
+  args()[1]
 }
 
 function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 // The fonts of the test. The directory has no italic file, so the faces
@@ -70,25 +70,25 @@ function test_fonts(): text.Fonts {
   for w in italic_ws {
     italics = italics.append(fonts.find_italic_in(font_dir(), "Roboto", w));
   }
-  return text.load_with_italics(found, ws, italics, italic_ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  text.load_with_italics(found, ws, italics, italic_ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.
 function started(dirs: page.Dirs): sim.Sim[page.Page, page.Msg] {
-  return started_with(dirs, page.no_fetch());
+  started_with(dirs, page.no_fetch())
 }
 
 function started_with(dirs: page.Dirs, f: page.Fetch): sim.Sim[page.Page, page.Msg] {
-  return started_on(dirs, page.system(f));
+  started_on(dirs, page.system(f))
 }
 
 function started_on(dirs: page.Dirs, sys: page.System): sim.Sim[page.Page, page.Msg] {
-  return phone(dirs, sys, 8000000i64);
+  phone(dirs, sys, 8000000i64)
 }
 
 // The page on a phone with `memory` kilobytes of memory.
 function phone(dirs: page.Dirs, sys: page.System, memory: i64): sim.Sim[page.Page, page.Msg] {
-  return sim.start(page.start_with(dirs, memory), page.program(sys), test_fonts(), 1080, 2400, 2.75);
+  sim.start(page.start_with(dirs, memory), page.program(sys), test_fonts(), 1080, 2400, 2.75)
 }
 
 // Waits while the file `hold` has text, until the page asks for a stop.
@@ -104,7 +104,7 @@ function wait_at(hold: string, out: worker.Outbox): () {
 // Stop. The worker does not wait after the end of an answer, because the
 // page then waits for the worker.
 function held(hold: string): page.System {
-  return page.System {
+  page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.Session {
       service: worker.service((): own session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): own session.Held => session.answer(h, request, (part: u8[]): bool => {
@@ -112,25 +112,25 @@ function held(hold: string): page.System {
         if let session.Token(_, _) = session.event_of(part) {
           wait_at(hold, out);
         }
-        return sent;
+        sent
       }, (): bool => !out.cancelled())),
       peak: 0,
       context: 0,
     },
-  };
+  }
 }
 
 const CHECKPOINT: string = "Test checkpoint";
 
 // The directory of the small checkpoint for the private directory `root`.
 function home_of(root: string): string {
-  return library.home(root, CHECKPOINT);
+  library.home(root, CHECKPOINT)
 }
 
 function new_dir(name: string): string {
   let dir = filesystem.make_temporary_directory("ask").unwrap_or("/tmp") + "/" + name;
   let made = filesystem.make_directories(dir);
-  return dir;
+  dir
 }
 
 // The simulator after the page is at `phase`, or after 20 seconds.
@@ -141,7 +141,7 @@ function until(own s: sim.Sim[page.Page, page.Msg], phase: i32): sim.Sim[page.Pa
     s = sim.after(s, 30i64);
     steps += 1;
   }
-  return s;
+  s
 }
 
 // The page after a finger moves the rows up until the screen shows
@@ -152,12 +152,12 @@ function down_to(own s: sim.Sim[page.Page, page.Msg], label: string): sim.Sim[pa
     s = sim.after(sim.drag(s, 540, 1700, 540, 1100, 400i64), 600i64);
     steps += 1;
   }
-  return s;
+  s
 }
 
 // The page of the settings with the row `label` on the screen.
 function settings(own s: sim.Sim[page.Page, page.Msg], label: string): sim.Sim[page.Page, page.Msg] {
-  return down_to(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), label);
+  down_to(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), label)
 }
 
 // The page after the answer to a question that the page asks itself.
@@ -168,26 +168,26 @@ function until_asked(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, pa
     s = sim.after(s, 30i64);
     steps += 1;
   }
-  return s;
+  s
 }
 
 // A page with the model in the shared directory, after the copy and the
 // load.
 function ready(): sim.Sim[page.Page, page.Msg] {
-  return ready_on(page.system(page.no_fetch()));
+  ready_on(page.system(page.no_fetch()))
 }
 
 function ready_on(sys: page.System): sim.Sim[page.Page, page.Msg] {
-  return ready_in("", sys);
+  ready_in("", sys)
 }
 
 function ready_in(talks: string, sys: page.System): sim.Sim[page.Page, page.Msg] {
   let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir(), talks: talks };
-  return until(started_on(dirs, sys), page.READY);
+  until(started_on(dirs, sys), page.READY)
 }
 
 function ask(own s: sim.Sim[page.Page, page.Msg], prompt: string): sim.Sim[page.Page, page.Msg] {
-  return sim.tap(sim.type_in(s, "prompt", prompt), "Ask");
+  sim.tap(sim.type_in(s, "prompt", prompt), "Ask")
 }
 
 // An empty conversation shows the example questions. A tap asks one, and
@@ -210,14 +210,14 @@ function test_examples(): test.TestOutcome {
   s = sim.scaled(after, 1.0);
   let got = [shown.to_string(), large.to_string(), p.prompt, p.draft, (p.tokens > 0).to_string(), sim.shows(s, page.EXAMPLES[0]).to_string(), (page.theme(false).primary != ui.theme(false).primary).to_string(), (page.theme(true).background != page.theme(false).background).to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), "4|true|" + page.EXAMPLES[3] + "||true|false|true|true");
+  test.assert_eq(got.join("|"), "4|true|" + page.EXAMPLES[3] + "||true|false|true|true")
 }
 
 function test_no_model(): test.TestOutcome {
   let s = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: "" }), 30i64);
   let asked = ask(s, "What is a fern?");
   let got = asked.shell.app.phase.to_string() + " " + sim.shows(asked, page.NOTE_NO_MODEL).to_string() + " " + asked.shell.app.prompt;
-  return test.assert_eq(got, page.NO_MODEL.to_string() + " true ");
+  test.assert_eq(got, page.NO_MODEL.to_string() + " true ")
 }
 
 // The line of the page after an answer that fills the context of the
@@ -233,7 +233,7 @@ function test_copy_load_and_answer(): test.TestOutcome {
   let p = s.shell.app;
   let got = [note, kept.to_string(), p.prompt, p.draft, p.tokens.to_string(), (p.answer.len() > 0).to_string(), sim.shows(s, "What is a fern?").to_string(), p.note, (p.figures.starts_with("first token ") && p.figures.contains(" new tokens, ")).to_string(), (loaded.starts_with("load ") && loaded.contains(", peak ") && loaded.ends_with(" MB, " + p.loaded)).to_string(), (p.figures.contains(" tokens for each second, peak ") && p.loaded != "" && p.figures.ends_with(" MB, " + p.loaded)).to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "232|true|true|" + FULL + "|true|true|true");
+  test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "232|true|true|" + FULL + "|true|true|true")
 }
 
 // A stop ends the answer before its last token, and the page then takes a
@@ -251,7 +251,7 @@ function test_stop_and_ask_again(): test.TestOutcome {
   let second = s.shell.app;
   let got = [button.to_string(), (first.tokens < 232).to_string(), first.note, second.prompt, (second.tokens > 0).to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), "true|true|" + page.NOTE_CANCELLED + "|Why?|true");
+  test.assert_eq(got.join("|"), "true|true|" + page.NOTE_CANCELLED + "|Why?|true")
 }
 
 // Weights with one changed bit give the cause, and the page stays with no
@@ -273,7 +273,7 @@ function test_a_wrong_file(): test.TestOutcome {
     steps += 1;
   }
   let p = s.shell.app;
-  return test.assert_eq(p.phase.to_string() + " " + p.note + " " + sim.shows(s, p.note).to_string(), page.NO_MODEL.to_string() + " install: model.safetensors is not the file of the model true");
+  test.assert_eq(p.phase.to_string() + " " + p.note + " " + sim.shows(s, p.note).to_string(), page.NO_MODEL.to_string() + " install: model.safetensors is not the file of the model true")
 }
 
 // A system that downloads: `start` puts the file of the small checkpoint
@@ -281,7 +281,7 @@ function test_a_wrong_file(): test.TestOutcome {
 // The weights of the small checkpoint come for the weights of a model.
 // The file `.asked` gets each address.
 function downloads(shared: string, looks: Cell[i32]): page.Fetch {
-  return page.Fetch {
+  page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
       if !address.starts_with("https://huggingface.co/Qwen/") && !address.starts_with("https://huggingface.co/unsloth/Qwen3-") {
         return -1i64;
@@ -290,7 +290,7 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
       let wrote = write_file_bytes(shared + "/" + file, read_file_bytes(fixture_dir() + "/" + file).unwrap_or([]));
       let noted = write_file(shared + "/.wifi", wifi.to_string());
       let asked = write_file(shared + "/.asked", read_file(shared + "/.asked").unwrap_or("") + address + "\n");
-      return 7i64;
+      7i64
     },
     remove: (id: i64): () => {
       for f in library.fixture().files {
@@ -299,9 +299,9 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
     },
     state: (id: i64): (i32, i64) => {
       looks.set(looks.get() + 1);
-      return (if looks.get() > 4 { page.FETCH_DONE } else { page.FETCH_RUNNING }, 1000000i64);
+      (if looks.get() > 4 { page.FETCH_DONE } else { page.FETCH_RUNNING }, 1000000i64)
     },
-  };
+  }
 }
 
 // The button of a page with no model downloads the files on Wi-Fi only,
@@ -325,7 +325,7 @@ function test_download(): test.TestOutcome {
   let any = sim.tap(sim.after(started_with(page.Dirs { model: new_dir("private"), shared: other, talks: "" }, downloads(other, cell_new(0))), 30i64), page.DOWNLOAD_ANY_LABEL);
   got = got.append(read_file(other + "/.wifi").unwrap_or(""));
   any = sim.event(any, android.Destroy);
-  return test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|true|" + page.NOTE_READY + "|false|true|true|false|false");
+  test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|true|" + page.NOTE_READY + "|false|true|true|false|false")
 }
 
 const SMALL_AT: string = "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/";
@@ -345,7 +345,7 @@ function asked_on(memory: i64, taps: string[]): string {
   s = sim.tap(s, page.DOWNLOAD_LABEL);
   let asked = read_file(shared + "/.asked").unwrap_or("");
   s = sim.event(s, android.Destroy);
-  return asked;
+  asked
 }
 
 // A phone with 8 GB of memory gets the small model, and a phone with
@@ -370,7 +370,7 @@ function test_models(): test.TestOutcome {
     shown.join(" "),
     memory.join(" "),
   ];
-  return test.assert_eq(got.join("|"), "true|true|true|true|true|true|true false false|15995084 -1 3 2 3");
+  test.assert_eq(got.join("|"), "true|true|true|true|true|true|true false false|15995084 -1 3 2 3")
 }
 
 // The settings show each model of the phone. The second tap on a button
@@ -393,7 +393,7 @@ function test_delete_the_model(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [copied.join(" "), named.to_string(), asked.join(" "), gone.join(" ")];
   let want = ["false true", "true", page.READY.to_string() + " true true", page.NO_MODEL.to_string() + " false true false true"];
-  return test.assert_eq(got.join("|"), want.join("|"));
+  test.assert_eq(got.join("|"), want.join("|"))
 }
 
 // The build before this one had one model, in the directory of the files
@@ -406,7 +406,7 @@ function test_the_model_of_an_earlier_build(): test.TestOutcome {
   let s = until(started(page.Dirs { model: private, shared: "", talks: "" }), page.READY);
   let got = [s.shell.app.loaded, stat(private).is_ok().to_string(), read_file(home_of(private) + "/mark").unwrap_or(""), library.names(private).join(",")];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), CHECKPOINT + "|false|1|" + CHECKPOINT);
+  test.assert_eq(got.join("|"), CHECKPOINT + "|false|1|" + CHECKPOINT)
 }
 
 // A directory with sparse files of the sizes of the model `m`, and with
@@ -454,7 +454,7 @@ function test_use_a_different_model(): test.TestOutcome {
   s = until(sim.tap(sim.tap(s, page.DROP_LABEL + "Qwen3-0.6B"), page.DROP_SURE), page.READY);
   let last = s.shell.app.loaded;
   s = sim.event(s, android.Destroy);
-  return test.assert_eq([first, second.join(" "), answered.to_string(), again, last].join("|"), CHECKPOINT + "|Qwen3-0.6B What is a fern? Qwen3-0.6B," + CHECKPOINT + " true false|true|Qwen3-0.6B|" + CHECKPOINT);
+  test.assert_eq([first, second.join(" "), answered.to_string(), again, last].join("|"), CHECKPOINT + "|Qwen3-0.6B What is a fern? Qwen3-0.6B," + CHECKPOINT + " true false|true|Qwen3-0.6B|" + CHECKPOINT)
 }
 
 // A descriptor that gives the text `text`.
@@ -464,7 +464,7 @@ function open_text(text: string): Option[i32] {
   };
   let wrote = p.w.write(text);
   let closed = p.w.close();
-  return Some(p.r.fd);
+  Some(p.r.fd)
 }
 
 // The person chooses a folder with three files. The model searches them,
@@ -483,7 +483,7 @@ function test_files(): test.TestOutcome {
       list: (address: string): Option[folder.File[]] => Some(texts.map(((id, name, text): (string, string, string)): folder.File => folder.File { id: id, name: name, mime: "text/plain", size: text.len() as i64, changed: if id == "3" { changed.get() } else { 1i64 } })),
       open: (address: string, id: string): Option[i32] => {
         opened.set(opened.get() + id);
-        return open_text(texts[id.parse[i32]().unwrap_or(1) - 1].2);
+        open_text(texts[id.parse[i32]().unwrap_or(1) - 1].2)
       },
       drop: (address: string): () => dropped.set(dropped.get() + address),
     },
@@ -510,7 +510,7 @@ function test_files(): test.TestOutcome {
   s = until(ask(sim.back(sim.back(s)), "France?"), page.READY);
   gone = gone.append(s.shell.app.form.files.to_string());
   s = sim.event(s, android.Destroy);
-  return test.assert_eq([shown.join(" "), told.join("|"), gone.join(" ")].join("\n"), "true true 123 1233 1233\nThe code is 4417.|true|It is 4417, from house/boiler.txt.|Searched your files: boiler code\n0 content://x/tree/primary%3ANotes true false");
+  test.assert_eq([shown.join(" "), told.join("|"), gone.join(" ")].join("\n"), "true true 123 1233 1233\nThe code is 4417.|true|It is 4417, from house/boiler.txt.|Searched your files: boiler code\n0 content://x/tree/primary%3ANotes true false")
 }
 
 // The page after the app read each file of the folder.
@@ -522,7 +522,7 @@ function read_all(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.
     s = sim.after(s, 30i64);
     steps += 1;
   }
-  return s;
+  s
 }
 
 // Below an answer of the small model, a button asks the stronger model of
@@ -541,7 +541,7 @@ function test_stronger(): test.TestOutcome {
   let p = s.shell.app;
   let second = [p.answer, p.loaded, sim.shows(s, label).to_string(), p.prompt, p.draft, p.past.len().to_string(), library.current(private)];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(first.join("|") + "\n" + second.join("|"), "Paris.|Qwen3-0.6B|true\nThe city of Paris.|Qwen3-1.7B|false|France?||0|Qwen3-1.7B");
+  test.assert_eq(first.join("|") + "\n" + second.join("|"), "Paris.|Qwen3-0.6B|true\nThe city of Paris.|Qwen3-1.7B|false|France?||0|Qwen3-1.7B")
 }
 
 // With the automatic choice, a short question loads the small model, and a
@@ -571,7 +571,7 @@ function test_automatic(): test.TestOutcome {
   s = sim.tap(settings(s, page.USE_LABEL + "Qwen3-0.6B"), page.USE_LABEL + "Qwen3-0.6B");
   out = out.append(s.shell.app.who.automatic.to_string());
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(out.join("|"), "Is it? Qwen3-0.6B|I have two. Is it more? Qwen3-0.6B|I have two. Is it more? Qwen3-1.7B|Is it? Qwen3-1.7B|Is it? Qwen3-0.6B|Qwen3-1.7B|false");
+  test.assert_eq(out.join("|"), "Is it? Qwen3-0.6B|I have two. Is it more? Qwen3-0.6B|I have two. Is it more? Qwen3-1.7B|Is it? Qwen3-1.7B|Is it? Qwen3-0.6B|Qwen3-1.7B|false")
 }
 
 // A model answers while the system downloads a different one. The app finds
@@ -607,7 +607,7 @@ function test_download_a_second_model(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let ready = page.READY.to_string();
   let want = [ready + " true Qwen3-1.7B", "true", "Qwen3-1.7B 4", ready + "|Qwen3-0.6B|Qwen3-1.7B" + page.CAME + "|Qwen3-0.6B," + CHECKPOINT + "|false|false"];
-  return test.assert_eq([shown.join(" "), answered.to_string(), kept, end.join("|")].join("\n"), want.join("\n"));
+  test.assert_eq([shown.join(" "), answered.to_string(), kept, end.join("|")].join("\n"), want.join("\n"))
 }
 
 // The button on the first page stops the download of the first model, and
@@ -642,7 +642,7 @@ function test_stop_a_download(): test.TestOutcome {
   let other = s.shell.app.coming;
   s = sim.event(s, android.Destroy);
   let want = ["true|" + page.NOTE_STOPPED + "|" + page.NO_MODEL.to_string() + "|false|0|false", "true", page.READY.to_string() + "|" + page.NOTE_STOPPED + "||0|false", "Qwen3-4B"];
-  return test.assert_eq([first.join("|"), again.to_string(), second.join("|"), other].join("\n"), want.join("\n"));
+  test.assert_eq([first.join("|"), again.to_string(), second.join("|"), other].join("\n"), want.join("\n"))
 }
 
 // A phone with too little free storage gets a note and no download. A
@@ -650,7 +650,7 @@ function test_stop_a_download(): test.TestOutcome {
 function test_room(): test.TestOutcome {
   let gb = 1000000000i64;
   let got = [page.room_note(5i64 * gb, gb + gb / 2i64), page.room_note(-1i64, gb + gb / 2i64), page.room_note(3i64 * gb, gb + gb / 2i64)];
-  return test.assert_eq(got.join("|"), "||The model needs 3.2 GB of free storage, and the phone has 3.0 GB. Delete some files, then tap the button again.");
+  test.assert_eq(got.join("|"), "||The model needs 3.2 GB of free storage, and the phone has 3.0 GB. Delete some files, then tap the button again.")
 }
 
 // The line of a download: the part that came, and the time that remains
@@ -677,7 +677,7 @@ function test_progress(): test.TestOutcome {
     head + "99% of 2000 MB. Less than 1 minute remains.",
     head + "100% of 2000 MB.",
   ];
-  return test.assert_eq(got.join("|"), want.join("|"));
+  test.assert_eq(got.join("|"), want.join("|"))
 }
 
 // The second question of a conversation gives the model the first turn
@@ -697,7 +697,7 @@ function test_conversation(): test.TestOutcome {
   let after = s.shell.app.past.len().to_string() + s.shell.app.prompt + sim.shows(s, "Why?").to_string();
   s = sim.event(s, android.Destroy);
   let want = "<|im_start|>user\nOne?<|im_end|>\n<|im_start|>assistant\nYes.<|im_end|>\n<|im_start|>user\nTwo?<|im_end|>\n<|im_start|>assistant\n";
-  return test.assert_eq(kept + "|" + after + "|" + prompt, "1 What is a fern? true Why? true|0false|" + want);
+  test.assert_eq(kept + "|" + after + "|" + prompt, "1 What is a fern? true Why? true|0false|" + want)
 }
 
 // When a conversation has more tokens than the context of the model, the
@@ -711,7 +711,7 @@ function test_a_long_conversation(): test.TestOutcome {
   let p = s.shell.app;
   let got = [first, p.past.len().to_string(), p.skip.to_string(), p.prompt, (p.tokens > 0).to_string(), p.note];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), FULL + "|1|1|Why?|true|" + FULL);
+  test.assert_eq(got.join("|"), FULL + "|1|1|Why?|true|" + FULL)
 }
 
 // The index of the text `t` on the page of `s`, or -1.
@@ -722,7 +722,7 @@ function at(s: sim.Sim[page.Page, page.Msg], t: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The page shows the turns in the sequence of time, with the field after
@@ -741,7 +741,7 @@ function test_the_conversation_shows(): test.TestOutcome {
   }
   let marks = sim.texts(s).join("\n");
   let got = [rises.to_string(), marks.contains("**").to_string(), marks.contains("`").to_string(), marks.contains("](").to_string(), marks.contains("# Ferns").to_string(), sim.shows(s, page.CLEAR_LABEL).to_string()];
-  return test.assert_eq(got.join(" "), "true false false false false true");
+  test.assert_eq(got.join(" "), "true false false false false true")
 }
 
 // A tap on a link of an answer gives its address to the browser. The
@@ -755,7 +755,7 @@ function test_links(): test.TestOutcome {
   s = sim.tap(s, "WIRED");
   let web = s.shell.app.link;
   let got = [file, web, sim.shows(s, "more").to_string(), page.web_link("http://a.example").to_string(), page.web_link("javascript:x").to_string(), page.web_link("intent://x").to_string()];
-  return test.assert_eq(got.join("|"), "|https://www.wired.com|true|true|false|false");
+  test.assert_eq(got.join("|"), "|https://www.wired.com|true|true|false|false")
 }
 
 // A table shows its cells and not its bars. A block of code shows its
@@ -775,7 +775,7 @@ function test_tables_and_code(): test.TestOutcome {
   // The first Copy button of the page is that of the first block of code.
   s = sim.tap(s, page.COPY_LABEL);
   let got = [rises.to_string(), marks.contains("|").to_string(), marks.contains("---").to_string(), marks.contains("```").to_string(), s.shell.app.clip];
-  return test.assert_eq(got.join(" "), "true false false false print(1)");
+  test.assert_eq(got.join(" "), "true false false false print(1)")
 }
 
 // The list of the conversations has a search, which finds a word that is
@@ -812,7 +812,7 @@ function test_the_list_of_conversations(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [all, found, none, pinned, before, named, shared, later, unpinned];
   let want = ["I am vegetarian.,What is the capital of France?", "What is the capital of France? false", "true", "What is the capital of France?,I am vegetarian. true", "What is the capital of France?", "Capitals,I am vegetarian. true", "true false", "Capitals,I am vegetarian. true", "I am vegetarian.,Capitals false"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The titles of the list of the conversations on the page of `s`.
@@ -821,7 +821,7 @@ function shown_list(s: sim.Sim[page.Page, page.Msg]): string {
   for item in s.shell.app.list {
     out = out.append(item.title);
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // A page with a model and no conversation shows the hint.
@@ -832,7 +832,7 @@ function test_the_hint_shows(): test.TestOutcome {
   s = until(ask(s, "What is a fern?"), page.READY);
   let after = sim.texts(s).join(" ").contains(page.HINT);
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(before.to_string() + " " + after.to_string(), "true false");
+  test.assert_eq(before.to_string() + " " + after.to_string(), "true false")
 }
 
 // The Copy button and a long press give an answer to the clipboard. "Ask
@@ -861,7 +861,7 @@ function test_copy_again_and_edit(): test.TestOutcome {
   let held = read_file(clip).unwrap_or("") + " " + s.shell.app.past.len().to_string();
   s = sim.event(s, android.Destroy);
   let want = ["Paris. " + page.NOTE_COPIED, "Paris.|", question + " 0", "Paris. 0 2", question + "||false", "Paris. 1"];
-  return test.assert_eq([copied, offered, asking, again, edit, held].join("\n"), want.join("\n"));
+  test.assert_eq([copied, offered, asking, again, edit, held].join("\n"), want.join("\n"))
 }
 
 // The thoughts of an answer are folded after the answer, and a tap shows
@@ -888,7 +888,7 @@ function test_thoughts_and_the_fast_mode(): test.TestOutcome {
     }
     flags = flags.append(line);
   }
-  return test.assert_eq(flags.join(" ") + " " + quick, "yny yy yny ny Fast Paris.||That is easy.|" + page.NOTE_COMPLETE + "|true");
+  test.assert_eq(flags.join(" ") + " " + quick, "yny yy yny ny Fast Paris.||That is easy.|" + page.NOTE_COMPLETE + "|true")
 }
 
 // A model that stops in its thoughts gets its text again with the
@@ -898,7 +898,7 @@ function test_a_stop_in_the_thoughts(): test.TestOutcome {
   let p = s.shell.app;
   let got = [p.answer, p.thought, p.asks.to_string(), p.past.len().to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), "The answer.|Only thoughts.|2|0");
+  test.assert_eq(got.join("|"), "The answer.|Only thoughts.|2|0")
 }
 
 // The numbers and the titles of the conversations in `dir`.
@@ -907,7 +907,7 @@ function kept_in(dir: string): string {
   for item in store.list(dir) {
     out = out.append(item.id.to_string() + ":" + item.title);
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // The app keeps a conversation after each answer. The list shows the
@@ -937,7 +937,7 @@ function test_conversations_are_kept(): test.TestOutcome {
   let closed = s.shell.app.listing.to_string();
   s = sim.event(s, android.Destroy);
   let want = ["1 1:What is a fern?", "2 2:What is a fern? 2", "3 3:Second?,2:What is a fern?", "true true true", "false 2 1 What is a fern? Why? true", "2:What is a fern? 2", "|0||0|true|true", "false"];
-  return test.assert_eq([one, two, three, listed, open, less, none, closed].join("\n"), want.join("\n"));
+  test.assert_eq([one, two, three, listed, open, less, none, closed].join("\n"), want.join("\n"))
 }
 
 // After the system stops the process, the app opens the conversation and
@@ -952,7 +952,7 @@ function test_a_conversation_comes_back(): test.TestOutcome {
   let p = s.shell.app;
   let got = [p.talk.to_string(), p.past.len().to_string(), p.past[0].question, (p.past[0].answer == answer).to_string(), p.prompt, p.draft, sim.shows(s, "Why?").to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), "2|1|What is a fern?|true|Why?|A draft|true");
+  test.assert_eq(got.join("|"), "2|1|What is a fern?|true|Why?|A draft|true")
 }
 
 const DATE: string = "25 December 2026";
@@ -1015,7 +1015,7 @@ function searches(hold: string): page.System {
     session.Line { has: "<tool_response>\n1. Storm (w.example)\nSnow today: Boston weather\n</tool_response>", text: "<think>\nI have the results.\n</think>\n\nIt snows in Boston." },
     session.Line { has: "Boston?<|im_end|>\n<|im_start|>assistant\n", text: CALL },
   ];
-  return page.System {
+  page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.scripted(lines),
     form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64).remembering(tools.memory_of(who)),
@@ -1026,9 +1026,9 @@ function searches(hold: string): page.System {
       if u.name == tools.READ {
         return tools.page_read(u.text, if u.text.contains("gone") { None } else { Some("Ferns are old.") });
       }
-      return tools.Outcome { text: "1. Storm (w.example)\nSnow today: " + u.text, sources: [tools.Source { title: "Storm", link: "https://w.example/storm" }] };
+      tools.Outcome { text: "1. Storm (w.example)\nSnow today: " + u.text, sources: [tools.Source { title: "Storm", link: "https://w.example/storm" }] }
     }),
-  };
+  }
 }
 
 // The lines of the page `p` for the functions that the model used.
@@ -1037,7 +1037,7 @@ function lines(p: page.Page): string {
   for did in p.sought {
     out = out.append(did.line);
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // The model calls the search, the page runs it, and the model answers from
@@ -1057,7 +1057,7 @@ function test_search(): test.TestOutcome {
   let second = [p.answer, p.sought.len().to_string(), p.past.len().to_string(), p.past[0].answer, p.note];
   s = sim.event(s, android.Destroy);
   let want = page.NOTE_SEARCHING + "|I must search.||true|true|true / It snows in Boston.|2|true|true|false / Paris.|0|1|It snows in Boston.|" + page.NOTE_COMPLETE;
-  return test.assert_eq(waits.join("|") + " / " + first.join("|") + " / " + second.join("|"), want);
+  test.assert_eq(waits.join("|") + " / " + first.join("|") + " / " + second.join("|"), want)
 }
 
 // A stop ends a search that runs. The page does not use its results, and
@@ -1074,7 +1074,7 @@ function test_stop_a_search(): test.TestOutcome {
   let p = s.shell.app;
   let got = stopped.concat([p.answer, p.sought.len().to_string(), p.steps.len().to_string()]);
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), page.READY.to_string() + "|" + page.NOTE_CANCELLED + "|true|It snows in Boston.|1|2");
+  test.assert_eq(got.join("|"), page.READY.to_string() + "|" + page.NOTE_CANCELLED + "|true|It snows in Boston.|1|2")
 }
 
 // A model that calls the search each time gets two searches. Its last text
@@ -1083,7 +1083,7 @@ function test_a_model_that_only_searches(): test.TestOutcome {
   let s = until(until(ask(ready_on(searches(new_dir("loop") + "/hold")), "A loop?"), page.SEARCHING), page.READY);
   let p = s.shell.app;
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(p.answer + "|" + lines(p) + "|" + tools.SEARCH, "I must search.|Searched the web: Boston weather,Searched the web: Boston weather|web_search");
+  test.assert_eq(p.answer + "|" + lines(p) + "|" + tools.SEARCH, "I must search.|Searched the web: Boston weather,Searched the web: Boston weather|web_search")
 }
 
 // The settings take a name and instructions. The app keeps them, and the
@@ -1111,7 +1111,7 @@ function test_settings(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [before, typed.join("|"), after.join("|"), again, asked.join("|"), gone.join("|")];
   let want = ["Paris.", "true|Ada|Be brief.|true", "false|false|Hello Ada.|2:What is the capital of France?", "Ada", "true|true|2:What is the capital of France?", "||0||||true"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The model keeps a fact that the person tells it. The file has the fact,
@@ -1135,20 +1135,20 @@ function test_memory(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [told.join("|"), next, shown.join("|"), stopped.join("|"), quiet.join("|")];
   let want = ["I will remember that.|Remembered: The person is vegetarian|The person is vegetarian", "Vegetables.", "true|true", "0|false|true|false", "0|0"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // A system that writes the instructions of each prompt to `heard`.
 function overheard(heard: Cell[string]): page.System {
   let sys = searches("");
   let form = sys.form;
-  return page.System {
+  page.System {
     ...sys,
     form: (dir: string, who: tools.Person): talk.Form => {
       heard.set(heard.get() + who.notes + ";");
-      return form(dir, who);
+      form(dir, who)
     },
-  };
+  }
 }
 
 // The person makes an assistant and starts a conversation with it. The
@@ -1194,7 +1194,7 @@ function test_assistants(): test.TestOutcome {
   gone = gone.concat([heard.get(), s.shell.app.past.len().to_string()]);
   s = sim.event(s, android.Destroy);
   let want = ["true|true|true|Fast Paris.", "Tell about plants.;Tell about plants.;|true|false|Usual.;|true|Tell about plants.;", "3|false|false|Usual.;|3"];
-  return test.assert_eq([made.join("|"), told.join("|"), gone.join("|")].join("\n"), want.join("\n"));
+  test.assert_eq([made.join("|"), told.join("|"), gone.join("|")].join("\n"), want.join("\n"))
 }
 
 // The person corrects a fact, and the app has one fact, the new one.
@@ -1221,7 +1221,7 @@ function test_corrections(): test.TestOutcome {
     "I forgot it.", "Forgot: The person lives in Leeds", "The person has a dog",
     "The person lives in Leeds;The person has a dog",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // "Save a copy" gives one file to the system. A second install asks
@@ -1248,7 +1248,7 @@ function test_copy(): test.TestOutcome {
   t = until(ask(t, "What can I eat?"), page.READY);
   let answer = t.shell.app.answer;
   t = sim.event(t, android.Destroy);
-  return test.assert_eq([kept, damaged, asks, nothing, added, answer].join("|"), "true|truefalse|true|00false|I am vegetarian.,The person is vegetarian,The person is vegetarian,true,false|Vegetables.");
+  test.assert_eq([kept, damaged, asks, nothing, added, answer].join("|"), "true|truefalse|true|00false|I am vegetarian.,The person is vegetarian,The person is vegetarian,true,false|Vegetables.")
 }
 
 // The model starts a timer. The system gets the intent, the page shows a
@@ -1264,7 +1264,7 @@ function test_actions(): test.TestOutcome {
   let none = until(ask(ready_in(new_dir("no clock"), searches("")), "Set a timer for ten minutes."), page.READY);
   let refused = none.shell.app.answer;
   none = sim.event(none, android.Destroy);
-  return test.assert_eq(done.join("|") + "\n" + refused, "The timer runs.|Timer: 10 minutes|android.intent.action.SET_TIMER 2|true\nThe phone has no clock app.");
+  test.assert_eq(done.join("|") + "\n" + refused, "The timer runs.|Timer: 10 minutes|android.intent.action.SET_TIMER 2|true\nThe phone has no clock app.")
 }
 
 // The model reads the events of a day from the calendar of the phone. The
@@ -1282,7 +1282,7 @@ function test_calendar(): test.TestOutcome {
         return agenda.Asked;
       }
       asked.set(((begin - from) / 3600000i64).to_string() + " " + ((to - begin) / 3600000i64).to_string());
-      return agenda.Have([calendar.Event { title: "Dentist", place: "High Street", begin: begin, end: begin + 3600000i64, all_day: false }]);
+      agenda.Have([calendar.Event { title: "Dentist", place: "High Street", begin: begin, end: begin + 3600000i64, all_day: false }])
     },
   };
   let s = until(ask(ready_in(new_dir("calendar"), sys), "What are my plans on 8 January 2027?"), page.READY);
@@ -1291,7 +1291,7 @@ function test_calendar(): test.TestOutcome {
   let p = s.shell.app;
   let second = [p.answer, lines(p), asked.get()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(first + "\n" + second.join("|"), "Please allow it.\nThe dentist at ten.|Read the calendar: 2027-01-08|10 14");
+  test.assert_eq(first + "\n" + second.join("|"), "Please allow it.\nThe dentist at ten.|Read the calendar: 2027-01-08|10 14")
 }
 
 // The settings give a time to the system. At that time the model reads the
@@ -1311,7 +1311,7 @@ function test_day(): test.TestOutcome {
     brief: (text: string): () => briefs.set(briefs.get() + "[" + text + "]"),
     run: (u: tools.Use): own worker.Worker[tools.Outcome] => {
       given.set(u.name + " " + u.text);
-      return base.run(u);
+      base.run(u)
     },
   };
   let talks = new_dir("day");
@@ -1346,7 +1346,7 @@ function test_day(): test.TestOutcome {
   let stopped = plans.get().drop(before.len());
   none = sim.event(none, android.Destroy);
   let got = [before, stopped, waits, wrote.join("|"), opened, briefs.get(), kept];
-  return test.assert_eq(got.join("\n"), "true 07:30;true 07:00;\nfalse 07:30;\nFrance?\nA dry day with a dentist.|Read the weather, the calendar and the news|true|0|read_day Leeds The calendar has no events\ntrue\n[A dry day with a dentist.][]\n07:00 Leeds");
+  test.assert_eq(got.join("\n"), "true 07:30;true 07:00;\nfalse 07:30;\nFrance?\nA dry day with a dentist.|Read the weather, the calendar and the news|true|0|read_day Leeds The calendar has no events\ntrue\n[A dry day with a dentist.][]\n07:00 Leeds")
 }
 
 // The page after the model wrote the next questions, or stopped.
@@ -1357,7 +1357,7 @@ function settled(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.M
     s = sim.after(s, 30i64);
     steps += 1;
   }
-  return s;
+  s
 }
 
 // After an answer the model writes two next questions, and a tap asks
@@ -1384,7 +1384,7 @@ function test_nexts(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [early.join("|"), shown.join("|"), tapped.join("|"), quick.join("|"), again, off.join("|")];
   let want = ["Paris.|true|false", "true|true|2", "Is it cold there?|Paris.|1", "And France again?|Paris.|2", "true", "false|Paris.|false"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The page after the model read the start of the next prompt.
@@ -1395,7 +1395,7 @@ function read_ahead(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, pag
     s = sim.after(s, 30i64);
     steps += 1;
   }
-  return s;
+  s
 }
 
 // While the page waits, the model reads the start of the next prompt: the
@@ -1424,7 +1424,7 @@ function test_read_ahead(): test.TestOutcome {
   hot = sim.after(sim.after(hot, 30i64), 30i64);
   let idle = [(once != "").to_string(), (hot.shell.app.primed == once).to_string(), hot.shell.app.priming.to_string()].join(" ");
   hot = sim.event(hot, android.Destroy);
-  return test.assert_eq([during, answered.join("|"), second.join("|"), idle].join("\n"), "true\nParis.|true|true\ntrue|true\ntrue true false");
+  test.assert_eq([during, answered.join("|"), second.join("|"), idle].join("\n"), "true\nParis.|true|true\ntrue|true\ntrue true false")
 }
 
 // The file of what the model read has nothing about the person, so a change
@@ -1442,7 +1442,7 @@ function test_the_file_of_the_reading(): test.TestOutcome {
   s = sim.send(sim.send(s, page.Forget), page.Forget);
   got = got.append(stat(file).is_ok().to_string());
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join(" "), "true true true true false");
+  test.assert_eq(got.join(" "), "true true true true false")
 }
 
 // A search gives its sources to the answer. The page shows them below the
@@ -1468,7 +1468,7 @@ function test_sources(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   // An answer with a search is one piece of work for the system.
   let got = [during, shown.join("|"), link, next.join("|"), file, searched.to_string() + " " + paired(calls.get()).to_string()];
-  return test.assert_eq(got.join("\n"), "false\ntrue|true|1\nhttps://w.example/storm\n0|1|true\n2 https://w.example/storm 0\n12 true");
+  test.assert_eq(got.join("\n"), "false\ntrue|true|1\nhttps://w.example/storm\n0|1|true\n2 https://w.example/storm 0\n12 true")
 }
 
 // A link from a different app starts a conversation that asks for a
@@ -1492,7 +1492,7 @@ function test_shared(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [read.join("|"), next, failed.join("|"), text.join("|")];
   let want = ["Give a summary of this page: https://f.example/a|The page tells that ferns are old.|Read the page: https://f.example/a|1|https://f.example/a|The page https://f.example/a has this text:\nFerns are old.|0|Give a summary of this page: https://f.example/a", "true", "I could not read it.|0|1", "A text from a different app.||0|true"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // A file from a different app starts a conversation that asks for a
@@ -1517,7 +1517,7 @@ function test_a_shared_file(): test.TestOutcome {
   let text = "The text of the file notes.txt:\nFerns are very old.";
   let got = [read.join("|"), next.join("|"), bad.join("|"), gone.join("|")];
   let want = [page.FILE_SUMMARY + "|The notes say that ferns are old.|" + text + "||true|false", "Very old.|2|" + text + "||true", document.NOT_TEXT + "|1", "|false|0"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // A text that the person selected in a different app starts a conversation
@@ -1552,7 +1552,7 @@ function test_a_selected_text(): test.TestOutcome {
     "Explain this text in simple words.|A frond is a leaf.|The text of the file Selected text:\nFrond: see https://f.example/a||false|true|0",
     "true|||false",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // Saves the picture of the page in the directory ASK_UI_PNG.
@@ -1597,7 +1597,7 @@ function test_a_long_file(): test.TestOutcome {
   let gone = [store.paper(talks, id).is_none().to_string(), (s.shell.app.paper + s.shell.app.whole).len().to_string()];
   s = sim.event(s, android.Destroy);
   let want = ["A manual of a pump.|manual.txt, notes about all 6 sections|6|manual.txt|true|0", "After 18 months.|manual.txt, part 21 of 30|true", "Still a manual.|", "false|manual.txt|true|" + id.to_string(), "true|0"];
-  return test.assert_eq([first.join("|"), second.join("|"), third.join("|"), back.join("|"), gone.join("|")].join("\n"), want.join("\n"));
+  test.assert_eq([first.join("|"), second.join("|"), third.join("|"), back.join("|"), gone.join("|")].join("\n"), want.join("\n"))
 }
 
 // A stop while the model writes notes about a long file ends the notes.
@@ -1606,24 +1606,24 @@ function test_a_long_file(): test.TestOutcome {
 // ask for the next notes then.
 function test_stop_the_notes(): test.TestOutcome {
   let want = page.NOTE_NOTING + "1 of 5.|true|" + page.NOTE_CANCELLED + "|0||" + page.FILE_SUMMARY + "|manual.txt|0";
-  return test.assert_eq(stopped_notes(false) + "\n" + stopped_notes(true), want + "\n" + want);
+  test.assert_eq(stopped_notes(false) + "\n" + stopped_notes(true), want + "\n" + want)
 }
 
 // A system whose model waits before it reads a prompt, while the file
 // `hold` has text and the page asks for no stop. With `late`, the model
 // does not obey the stop, and it ends its text itself.
 function waits_first(hold: string, late: bool): page.System {
-  return page.System {
+  page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.Session {
       service: worker.service((): own session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): own session.Held => session.answer(h, request, (part: u8[]): bool => out.emit(part) || late, (): bool => {
         wait_at(hold, out);
-        return late || !out.cancelled();
+        late || !out.cancelled()
       })),
       peak: 0,
       context: 0,
     },
-  };
+  }
 }
 
 function stopped_notes(late: bool): string {
@@ -1645,7 +1645,7 @@ function stopped_notes(late: bool): string {
   let p = s.shell.app;
   let got = [during.join("|"), p.note, p.notes.len().to_string(), p.digest, p.draft, p.file, p.past.len().to_string()];
   s = sim.event(s, android.Destroy);
-  return got.join("|");
+  got.join("|")
 }
 
 // A conversation with more tokens than the budget gets a summary of its
@@ -1654,7 +1654,7 @@ function stopped_notes(late: bool): string {
 // `sys` with a `working` that writes each call to `calls` as a digit: 1
 // for the start of the work and 2 for its end.
 function recorded(sys: page.System, calls: Cell[i32]): page.System {
-  return page.System { ...sys, working: (on: bool): () => calls.set(calls.get() * 10 + (if on { 1 } else { 2 })) };
+  page.System { ...sys, working: (on: bool): () => calls.set(calls.get() * 10 + (if on { 1 } else { 2 })) }
 }
 
 // True when the digits of `calls` are pairs of a start and an end.
@@ -1666,7 +1666,7 @@ function paired(calls: i32): bool {
     }
     n /= 100;
   }
-  return true;
+  true
 }
 
 function test_summary(): test.TestOutcome {
@@ -1706,7 +1706,7 @@ function test_summary(): test.TestOutcome {
   // gives no call.
   let got = [first.join("|"), second.join("|"), third.join("|"), fourth.join("|"), before.to_string() + " " + during.to_string() + " " + paired(calls.get()).to_string()];
   let want = ["Paris.|true", "Paris.|0|", "From the summary.|1|The person asked about a long word.|2|false|true|true|true", "From the summary.|1", "true 12 true"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The microphone button shows only on a device that can write speech. A
@@ -1740,12 +1740,12 @@ function test_voice(): test.TestOutcome {
   s = until(ask(s, "Why?"), page.READY);
   let asked = [read_file(log).unwrap_or(""), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq([none, can, reads.join(" "), stopped.join(" "), ended.join(" "), again, asked.join(" ")].join("|"), "false|true|true true true|hush true true|true true|true|hush true");
+  test.assert_eq([none, can, reads.join(" "), stopped.join(" "), ended.join(" "), again, asked.join(" ")].join("|"), "false|true|true true true|hush true true|true true|true|hush true")
 }
 
 // Adds `line` to the file `log`.
 function logged(log: string, line: string): bool {
-  return write_file(log, read_file(log).unwrap_or("") + line + "\n").is_ok();
+  write_file(log, read_file(log).unwrap_or("") + line + "\n").is_ok()
 }
 
 // The page of `s` after some steps of the loop.
@@ -1754,7 +1754,7 @@ function stepped(own s: sim.Sim[page.Page, page.Msg], steps: i32): sim.Sim[page.
     clock.sleep_millis(5i64);
     s = sim.after(s, 30i64);
   }
-  return s;
+  s
 }
 
 // A conversation by voice needs no tap for a turn: the page listens, asks
@@ -1821,7 +1821,7 @@ function test_a_conversation_by_voice(): test.TestOutcome {
     "4|true|true",
     "true|false|" + page.NOTE_HANDS_ENDED,
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_speech(): test.TestOutcome {
@@ -1858,13 +1858,13 @@ function test_speech(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [none, shown, asked.join("|"), listens.join("|"), partial, stopped.join("|"), heard.join("|"), late, deaf.join("|")];
   let want = ["false", "true", page.NOTE_ALLOW + "|true|true", page.NOTE_LISTENING + "|true|false", "What is a", "What is a fern|stop|true", "What is a fern?|" + page.NOTE_HEARD + "|true", "What is a fern?", "What is a fern?|" + page.NOTE_NO_WORDS + "|true"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 const SPEECH_WORDS: string = "{\"model\":{\"vocab\":{\"<unk>\":0,\"▁a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"j\":10,\"k\":11}}}";
 
 function speech_file(name: string, bytes: u8[]): install.File {
-  return install.File { name: name, size: bytes.len() as i64, sha256: hex.encode(crypto.sha256(bytes)) };
+  install.File { name: name, size: bytes.len() as i64, sha256: hex.encode(crypto.sha256(bytes)) }
 }
 
 // `ms` milliseconds of a sound with the amplitude `loud`.
@@ -1874,7 +1874,7 @@ function sound(ms: i32, loud: f64): i32[] {
     let x = i as f64;
     out = out.append((loud * ((i * 37 % 201 - 100) as f64 / 250.0 * (x / 900.0).sin())) as i32);
   }
-  return out;
+  out
 }
 
 // The person downloads the speech model in the settings. The phone has no
@@ -1887,7 +1887,7 @@ function test_speech_model(): test.TestOutcome {
   let f = page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
       let put = write_file_bytes(shared + "/" + name, if name.ends_with(engine.TOKENIZER) { SPEECH_WORDS.bytes() } else { tiny });
-      return 7i64;
+      7i64
     },
     state: (id: i64): (i32, i64) => (page.FETCH_DONE, 10i64),
     remove: (id: i64): () => {},
@@ -1900,7 +1900,7 @@ function test_speech_model(): test.TestOutcome {
     read: (): Option[i32[]] => {
       let from = at.get();
       at.set(from + 1600);
-      return Some(if from >= speech.len() { sound(100, 0.0) } else { speech.slice(from, (from + 1600).min(speech.len())) });
+      Some(if from >= speech.len() { sound(100, 0.0) } else { speech.slice(from, (from + 1600).min(speech.len())) })
     },
     close: (): () => closes.set(closes.get() + 1),
   };
@@ -1939,14 +1939,14 @@ function test_speech_model(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [before, came, listens, heard.join("|"), gone.join("|")];
   let want = ["false", "true", page.NOTE_LISTENING, page.NOTE_HEARD + "|true|1|true", "true|false|false"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The state of the page after a shortcut: the focus and the caret of the
 // field, the microphone, and the conversation.
 function state_of(s: sim.Sim[page.Page, page.Msg]): string {
   let p = s.shell.app;
-  return [s.shell.host.focus, p.ear.to_string(), p.talk.to_string(), p.past.len().to_string(), p.prompt, p.draft, p.setting.to_string()].join("|");
+  [s.shell.host.focus, p.ear.to_string(), p.talk.to_string(), p.past.len().to_string(), p.prompt, p.draft, p.setting.to_string()].join("|")
 }
 
 // Each entry opens a new conversation: with no model, after an answer, from
@@ -1981,7 +1981,7 @@ function test_entries(): test.TestOutcome {
   let stops = state_of(s);
   s = sim.event(s, android.Destroy);
   let want = ["prompt|0|0|0|||false", "1", "true", "prompt|0|0|0|||false", "prompt|2|0|0|||false", "true", "|2|0|0|||false|1", "prompt|2|0|0|||false"];
-  return test.assert_eq([cold, kept.to_string(), setting, ready, speaks, busy, after, stops].join("\n"), want.join("\n"));
+  test.assert_eq([cold, kept.to_string(), setting, ready, speaks, busy, after, stops].join("\n"), want.join("\n"))
 }
 
 // A phone that cannot write speech opens the field for a spoken question.
@@ -1989,7 +1989,7 @@ function test_an_entry_with_no_microphone(): test.TestOutcome {
   let s = sim.send(ready(), page.New(true));
   let got = state_of(s);
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got, "prompt|0|0|0|||false");
+  test.assert_eq(got, "prompt|0|0|0|||false")
 }
 
 // A shortcut ends a conversation by voice. The microphone stays on for a
@@ -2008,7 +2008,7 @@ function test_an_entry_ends_a_conversation_by_voice(): test.TestOutcome {
     got = got.append([s.shell.app.draft, (s.shell.app.ear == page.EAR_QUIET).to_string()].join("|"));
     s = sim.event(s, android.Destroy);
   }
-  return test.assert_eq(got.join("\n"), ["true|false|false|true", "Why?|true", "true|false|false|true", "|true"].join("\n"));
+  test.assert_eq(got.join("\n"), ["true|false|false|true", "Why?|true", "true|false|false|true", "|true"].join("\n"))
 }
 
 function main(): i32 {
@@ -2070,5 +2070,5 @@ function main(): i32 {
   r = r.it("a shortcut opens a new conversation", test_entries);
   r = r.it("a spoken question on a phone with no microphone", test_an_entry_with_no_microphone);
   r = r.it("a shortcut ends a conversation by voice", test_an_entry_ends_a_conversation_by_voice);
-  return r.finish();
+  r.finish()
 }

@@ -5,10 +5,10 @@ import "std/worker";
 
 // Asks the model `m` to stop its answer.
 pub function cancelled(own m: Option[session.Session]): Option[session.Session] {
-  return match m {
+  match m {
     Some(s) => Some(s.cancel()),
     None => None,
-  };
+  }
 }
 
 // The model `m`, and its next event with no wait.
@@ -45,13 +45,13 @@ pub function ended[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[wor
 
 pub function seconds(ns: i64): string {
   let tenths = (ns / 100000000i64) as i32;
-  return (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " s";
+  (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " s"
 }
 
 // The speed of `tokens` tokens in `ns` nanoseconds.
 pub function speed(tokens: i32, ns: i64): string {
   let tenths = (tokens as i64 * 10000000000i64 / ns.max(1i64)) as i32;
-  return (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " tokens for each second";
+  (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " tokens for each second"
 }
 
 // The most resident memory of the worker of `m`, when the system tells it.
@@ -60,5 +60,5 @@ pub function peak(m: Option[session.Session]): string {
     Some(s) => s.peak_kb(),
     None => 0,
   };
-  return if kb <= 0 { "" } else { ", peak " + (kb / 1024).to_string() + " MB" };
+  if kb <= 0 { "" } else { ", peak " + (kb / 1024).to_string() + " MB" }
 }

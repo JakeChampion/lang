@@ -33,16 +33,16 @@ pub struct Field { kind: i32, optional: bool, explicit: bool, tag: i32, omit_emp
 pub struct Type { name: string, fields: Field[] }
 
 pub function field(kind: i32): Field {
-  return Field { kind: kind, optional: false, explicit: false, tag: -1, omit_empty: false, sub: -1 };
+  Field { kind: kind, optional: false, explicit: false, tag: -1, omit_empty: false, sub: -1 }
 }
 
 pub function optional(kind: i32): Field {
-  return Field { ...field(kind), optional: true };
+  Field { ...field(kind), optional: true }
 }
 
 // A field of a struct type, or a slice of it.
 pub function nested(kind: i32, sub: i32): Field {
-  return Field { ...field(kind), sub: sub };
+  Field { ...field(kind), sub: sub }
 }
 
 // A value that the parse gives, in the order of the fields. A field that is
@@ -59,15 +59,15 @@ pub function (e: AsnError) message(): string {
   if e.structural {
     return "asn1: structure error: " + e.msg;
   }
-  return "asn1: syntax error: " + e.msg;
+  "asn1: syntax error: " + e.msg
 }
 
 function structural(msg: string): AsnError {
-  return AsnError { msg: msg, structural: true };
+  AsnError { msg: msg, structural: true }
 }
 
 function syntax(msg: string): AsnError {
-  return AsnError { msg: msg, structural: false };
+  AsnError { msg: msg, structural: false }
 }
 
 const ABSENT: Value = Value { present: false, content: [], full: [], n: 0, oid: "" };
@@ -78,13 +78,13 @@ struct Tag { class: i32, tag: i32, length: i32, compound: bool }
 // asn1.Unmarshal of `b` into the type `t` of `types`: the values and the
 // number of bytes that it reads. The rest of `b` is after them.
 pub function unmarshal(b: [u8], types: Type[], t: i32): Result[(Value[], i32), AsnError] {
-  return unmarshal_field(b, types, nested(STRUCT, t));
+  unmarshal_field(b, types, nested(STRUCT, t))
 }
 
 // asn1.Unmarshal of `b` into a value of the type of `f`.
 pub function unmarshal_field(b: [u8], types: Type[], f: Field): Result[(Value[], i32), AsnError] {
   let (values, offset) = parse_field(b, 0, f, types, [], 0)?;
-  return Ok((values, offset));
+  Ok((values, offset))
 }
 
 // parseTagAndLength.
@@ -131,7 +131,7 @@ function tag_and_length(b: [u8], at: i32): Result[(Tag, i32), AsnError] {
   if length < 128 {
     return Err(structural("non-minimal length"));
   }
-  return Ok((Tag { ...t, length: length }, offset));
+  Ok((Tag { ...t, length: length }, offset))
 }
 
 // parseBase128Int.
@@ -158,7 +158,7 @@ function base128(b: [u8], at: i32): Result[(i32, i32), AsnError] {
     }
     shifted += 1;
   }
-  return Err(syntax("truncated base 128 integer"));
+  Err(syntax("truncated base 128 integer"))
 }
 
 // The universal tag of a kind, and whether its element is compound.
@@ -175,7 +175,7 @@ function universal(kind: i32): (i32, bool) {
   if kind == BITS {
     return (3, false);
   }
-  return (16, true);
+  (16, true)
 }
 
 // The name of the Go type of a field. A pointer or a slice that has no
@@ -193,18 +193,18 @@ function type_name(f: Field, types: Type[]): string {
   if f.kind == STRUCT {
     return types[f.sub].name;
   }
-  return "";
+  ""
 }
 
 function show_tag(t: Tag): string {
-  return f"{{class:{t.class} tag:{t.tag} length:{t.length} isCompound:{t.compound}}}";
+  f"{{class:{t.class} tag:{t.tag} length:{t.length} isCompound:{t.compound}}}"
 }
 
 // The fieldParameters of `f` as Go's %+v gives them. Go writes the address
 // of a tag, but each field with a tag in the tables of age is optional, and
 // an optional field does not give this error.
 function show_params(f: Field): string {
-  return f"{{optional:{f.optional} explicit:{f.explicit} application:false private:false defaultValue:<nil> tag:<nil> stringType:0 timeType:0 set:false omitEmpty:{f.omit_empty}}}";
+  f"{{optional:{f.optional} explicit:{f.explicit} application:false private:false defaultValue:<nil> tag:<nil> stringType:0 timeType:0 set:false omitEmpty:{f.omit_empty}}}"
 }
 
 // parseField: the values of `f` appended to `out`, and the offset after it.
@@ -274,7 +274,7 @@ function parse_field(b: [u8], at: i32, f: Field, types: Type[], out: Value[], de
   if f.kind == SLICE {
     return Ok((parse_sequence_of(content, types, f.sub, out, v, depth + 1)?, end));
   }
-  return Ok((out.append(v), end));
+  Ok((out.append(v), end))
 }
 
 // The values of a field that is not there: one for a leaf, and one for
@@ -287,7 +287,7 @@ function absent(f: Field, types: Type[], out: Value[]): Value[] {
   for g in types[f.sub].fields {
     o = absent(g, types, o);
   }
-  return o;
+  o
 }
 
 // The fields of a struct in its contents. Go allows bytes after the last
@@ -300,7 +300,7 @@ function parse_struct(b: [u8], types: Type[], t: i32, out: Value[], depth: i32):
     o = values;
     at = next;
   }
-  return Ok(o);
+  Ok(o)
 }
 
 // parseSequenceOf for a slice of a struct: a value that holds the number of
@@ -326,7 +326,7 @@ function parse_sequence_of(b: [u8], types: Type[], t: i32, out: Value[], v: Valu
     values = more;
     offset = next;
   }
-  return Ok(values);
+  Ok(values)
 }
 
 // checkInteger.
@@ -337,7 +337,7 @@ function check_integer(b: [u8]): Result[(), AsnError] {
   if b.len() > 1 && (b[0] == 0u8 && b[1] < 128u8 || b[0] == 255u8 && b[1] >= 128u8) {
     return Err(structural("integer not minimally-encoded"));
   }
-  return Ok(());
+  Ok(())
 }
 
 // parseInt64.
@@ -351,7 +351,7 @@ function int64_of(b: [u8]): Result[i64, AsnError] {
     v = v << 8 | c as i64;
   }
   let shift = 64i64 - 8i64 * (b.len() as i64);
-  return Ok(v << shift >> shift);
+  Ok(v << shift >> shift)
 }
 
 // parseBitString: the bit length.
@@ -363,7 +363,7 @@ function bit_string(b: [u8]): Result[i64, AsnError] {
   if pad > 7 || b.len() == 1 && pad > 0 || (b[b.len() - 1] as i32 & (1 << pad) - 1) != 0 {
     return Err(syntax("invalid padding bits in BIT STRING"));
   }
-  return Ok(((b.len() - 1) * 8 - pad) as i64);
+  Ok(((b.len() - 1) * 8 - pad) as i64)
 }
 
 // parseObjectIdentifier: the dotted form.
@@ -384,5 +384,5 @@ function oid_of(b: [u8]): Result[string, AsnError] {
     out = out + "." + v.to_string();
     at = next;
   }
-  return Ok(out);
+  Ok(out)
 }

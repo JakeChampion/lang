@@ -58,11 +58,11 @@ pub function (r: Repo) worktree(): Result[string, string] {
       }
     }
   }
-  return Ok(r.top);
+  Ok(r.top)
 }
 
 pub function inside_path(cwd: string, path: string): bool {
-  return path != "" && (cwd == path || path == "/" || cwd.starts_with(path + "/"));
+  path != "" && (cwd == path || path == "/" || cwd.starts_with(path + "/"))
 }
 
 // Relative index overrides follow the working directory selected by Git setup.
@@ -75,49 +75,49 @@ pub function (r: Repo) index_path(): string {
   }
   let top = r.worktree().unwrap_or("");
   let cwd = canon.current_dir().unwrap_or("");
-  return if inside_path(cwd, top) { top + "/" + path } else { path };
+  if inside_path(cwd, top) { top + "/" + path } else { path }
 }
 
 pub function (r: Repo) objects(): string {
-  return r.object_dir;
+  r.object_dir
 }
 
 function (r: Repo) shallow_path(): string {
-  return match env("GIT_SHALLOW_FILE") {
+  match env("GIT_SHALLOW_FILE") {
     Some(file) => if file != "" && r.top != "" { joined(r.top, file) } else { file },
     None => r.common + "/shallow",
-  };
+  }
 }
 
 pub function (r: Repo) shallow_info(): store.Shallow {
-  return store.cached_shallow(r.shallow, r.shallow_path(), r.width);
+  store.cached_shallow(r.shallow, r.shallow_path(), r.width)
 }
 
 // The object store of the repository.
 pub function (r: Repo) store(): store.Store {
   let multi = r.config.flag("core.multipackindex", true);
   let s = store.with_alternates(store.open(r.objects(), r.width, multi, r.shallow_path()), multi, r.ignore_case);
-  return store.Store { ...s, shown_objects: r.raw_git_path("objects").unwrap_or(r.objects()), shallow: r.shallow, abbrev: r.abbrev.unwrap_or(0) };
+  store.Store { ...s, shown_objects: r.raw_git_path("objects").unwrap_or(r.objects()), shallow: r.shallow, abbrev: r.abbrev.unwrap_or(0) }
 }
 
 function is_dir(path: string): bool {
-  return match stat(path) {
+  match stat(path) {
     Ok(st) => st.is_dir,
     Err(_) => false,
-  };
+  }
 }
 
 function is_file(path: string): bool {
-  return match stat(path) {
+  match stat(path) {
     Ok(st) => st.is_file,
     Err(_) => false,
-  };
+  }
 }
 
 // Git metadata can contain byte-valued paths, ref names and reflog messages.
 function read_git_bytes(path: string): Result[string, IoError] {
   let bytes = read_file_bytes(path)?;
-  return Ok(unsafe { string_from_bytes_unchecked(bytes) });
+  Ok(unsafe { string_from_bytes_unchecked(bytes) })
 }
 
 function first_line(text: string): string {
@@ -125,7 +125,7 @@ function first_line(text: string): string {
   while end < text.len() && text[end] != b'\n' && text[end] != b'\r' {
     end += 1;
   }
-  return objects.part(text, 0, end);
+  objects.part(text, 0, end)
 }
 
 function parent(path: string): string {
@@ -136,14 +136,14 @@ function parent(path: string): string {
   if i <= 0 {
     return "/";
   }
-  return objects.part(path, 0, i);
+  objects.part(path, 0, i)
 }
 
 function joined(base: string, path: string): string {
   if path.starts_with("/") {
     return path;
   }
-  return base + "/" + path;
+  base + "/" + path
 }
 
 // Git strips trailing CR and LF from the path record. Both bytes can
@@ -154,15 +154,15 @@ function read_path_record(file: string): Result[string, IoError] {
   while end > 0 && (text[end - 1] == b'\r' || text[end - 1] == b'\n') {
     end -= 1;
   }
-  return Ok(objects.part(text, 0, end));
+  Ok(objects.part(text, 0, end))
 }
 
 // The directory of the objects and the refs of the git directory `dir`.
 function common_of(dir: string): string {
-  return match read_path_record(dir + "/commondir") {
+  match read_path_record(dir + "/commondir") {
     Ok(text) => joined(dir, text),
     Err(_) => dir,
-  };
+  }
 }
 
 // A directory without a repository lets discovery continue at its parent.
@@ -175,7 +175,7 @@ function git_dir_of(top: string): Result[string, string] {
   if st.is_file {
     return resolve_gitdir(entry, "");
   }
-  return Ok(if st.is_dir && gitdir_signature(entry, "") { entry } else { "" });
+  Ok(if st.is_dir && gitdir_signature(entry, "") { entry } else { "" })
 }
 
 // The path `path` with no `.` part, and with no `..` part after a name.
@@ -191,7 +191,7 @@ function cleaned(path: string): string {
     }
     kept = kept.append(part);
   }
-  return kept.join("/");
+  kept.join("/")
 }
 
 // Refs and logs private to one worktree override the shared directory
@@ -208,12 +208,12 @@ function common_git_path(path: string): bool {
   }
   let slash = key.index_of("/").unwrap_or(key.len());
   let first = objects.part(key, 0, slash);
-  return ["branches", "common", "hooks", "info", "logs", "lost-found", "objects", "refs", "remotes", "worktrees", "rr-cache", "svn"].contains(first)
-    || ["config", "gc.pid", "packed-refs", "shallow"].contains(key);
+  ["branches", "common", "hooks", "info", "logs", "lost-found", "objects", "refs", "remotes", "worktrees", "rr-cache", "svn"].contains(first)
+    || ["config", "gc.pid", "packed-refs", "shallow"].contains(key)
 }
 
 function append_git_path(dir: string, name: string): string {
-  return dir + (if dir.ends_with("/") || dir == "" { "" } else { "/" }) + name;
+  dir + (if dir.ends_with("/") || dir == "" { "" } else { "/" }) + name
 }
 
 function hook_path(value: string): Result[string, string] {
@@ -230,12 +230,12 @@ function hook_path(value: string): Result[string, string] {
   let Some(dir) = home else {
     return Err("fatal: failed to expand user dir in: '" + value + "'");
   };
-  return Ok(dir + objects.part(value, slash, value.len()));
+  Ok(dir + objects.part(value, slash, value.len()))
 }
 
 pub function (r: Repo) git_path(name: string): Result[string, string] {
   let out = r.raw_git_path(name)?;
-  return Ok(if out.starts_with("./") { objects.part(out, 2, out.len()).trim_start_matches("/") } else { out });
+  Ok(if out.starts_with("./") { objects.part(out, 2, out.len()).trim_start_matches("/") } else { out })
 }
 
 // The Git directory as seen after repository setup. Ordinary discovery
@@ -245,7 +245,7 @@ pub function (r: Repo) setup_git_dir(): string {
   if env("GIT_DIR").is_none() && env("GIT_WORK_TREE").is_none() && r.dir == r.top + "/.git" {
     return ".git";
   }
-  return r.shown;
+  r.shown
 }
 
 function (r: Repo) raw_git_path(name: string): Result[string, string] {
@@ -267,7 +267,7 @@ function (r: Repo) raw_git_path(name: string): Result[string, string] {
       out = append_git_path(common, name);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The name of the file `config` in a message of git. git reads the file
@@ -281,7 +281,7 @@ function config_name(dir: string, common: string, top: string): string {
   if top.len() > 0 && dir == top + "/.git" {
     return ".git/config";
   }
-  return (if dir.starts_with("./") { objects.part(dir, 2, dir.len()) } else { dir }) + "/config";
+  (if dir.starts_with("./") { objects.part(dir, 2, dir.len()) } else { dir }) + "/config"
 }
 
 // A relative core.worktree is entered from the git directory during setup.
@@ -309,7 +309,7 @@ function check_worktree(dir: string, cfg: config.Config, version: i64): Result[(
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 // The repository of the git directory `dir`, with its configuration. The
@@ -325,7 +325,7 @@ function repo_at(dir: string, prefix: string, shown: string, top: string, primar
   let unread: Option[dircache.Index] = None;
   let ignore_case = cfg.ignore_case()?;
   let shallow: Option[store.Shallow] = None;
-  return Ok(Repo { shallow: cell_new(shallow), ignore_case: ignore_case, index: cell_new(unread), filters: filterproc.new(), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.checked_flag("core.warnambiguousrefs", true), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+  Ok(Repo { shallow: cell_new(shallow), ignore_case: ignore_case, index: cell_new(unread), filters: filterproc.new(), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.checked_flag("core.warnambiguousrefs", true), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) })
 }
 
 function explicit_worktree_prefix(r: Repo, cwd: string): Repo {
@@ -337,16 +337,16 @@ function explicit_worktree_prefix(r: Repo, cwd: string): Repo {
     return Repo { ...r, prefix: "" };
   }
   let at = if top == "/" { 1 } else { top.len() + 1 };
-  return Repo { ...r, prefix: objects.part(cwd, at, cwd.len()) + "/", shown: r.dir };
+  Repo { ...r, prefix: objects.part(cwd, at, cwd.len()) + "/", shown: r.dir }
 }
 
 // The primary repository honors the object directory override. Git resolves
 // it from the worktree root after discovery, or from cwd with GIT_DIR.
 function with_object_dir(r: Repo, base: string): Repo {
-  return match env("GIT_OBJECT_DIRECTORY") {
+  match env("GIT_OBJECT_DIRECTORY") {
     Some(path) => Repo { ...r, object_dir: lookup_path(base, path) },
     None => r,
-  };
+  }
 }
 
 function valid_head(head: string): bool {
@@ -375,7 +375,7 @@ function valid_head(head: string): bool {
   while at < text.len() && objects.is_space(text[at]) {
     at += 1;
   }
-  return objects.part(text, at, text.len()).starts_with("refs/");
+  objects.part(text, at, text.len()).starts_with("refs/")
 }
 
 // Git recognizes a repository by HEAD and the two searchable store paths.
@@ -391,11 +391,11 @@ function gitdir_signature(path: string, cwd: string): bool {
     Some(dir) => lookup_path(cwd, dir),
     None => common + "/objects",
   };
-  return filemode.check_access(objects_path, 1).is_ok() && filemode.check_access(common + "/refs", 1).is_ok();
+  filemode.check_access(objects_path, 1).is_ok() && filemode.check_access(common + "/refs", 1).is_ok()
 }
 
 function lookup_path(cwd: string, name: string): string {
-  return if name == "" || cwd == "" { name } else { joined(cwd, name) };
+  if name == "" || cwd == "" { name } else { joined(cwd, name) }
 }
 
 // A direct directory keeps its spelling. A gitfile prints its physical target.
@@ -433,16 +433,16 @@ pub function resolve_gitdir(name: string, cwd: string): Result[string, string] {
   if !gitdir_signature(dir, cwd) {
     return Err("gitfile does not point to a valid repository: " + name);
   }
-  return match canon.canonicalize(dir, canon.existing(), false) {
+  match canon.canonicalize(dir, canon.existing(), false) {
     Ok(target) => Ok(target),
     Err(_) => Err("gitfile does not point to a valid repository: " + name),
-  };
+  }
 }
 
 // Open the repository at this exact worktree. A submodule can have a
 // .git directory or a .git file that points into the parent's module store.
 pub function checkout_at(top: string): Option[Repo] {
-  return checkout(top).unwrap_or(None);
+  checkout(top).unwrap_or(None)
 }
 
 function checkout(top: string): Result[Option[Repo], string] {
@@ -450,7 +450,7 @@ function checkout(top: string): Result[Option[Repo], string] {
   if dir == "" || !is_file(dir + "/HEAD") {
     return Ok(None);
   }
-  return Ok(Some(repo_at(dir, "", dir, top, false)?));
+  Ok(Some(repo_at(dir, "", dir, top, false)?))
 }
 
 // Git resolves symlinks in ceiling directories up to the first empty entry.
@@ -471,7 +471,7 @@ function discovery_ceilings(): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Look for a gitlink in the enclosing checkout's own index. Environment
@@ -510,10 +510,10 @@ pub function stored_module(dir: string): Option[Repo] {
   if dir == "" || !is_file(dir + "/HEAD") || !is_dir(common_of(dir) + "/objects") {
     return None;
   }
-  return match repo_at(dir, "", dir, "", false) {
+  match repo_at(dir, "", dir, "", false) {
     Ok(r) => Some(r),
     Err(_) => None,
-  };
+  }
 }
 
 const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the parent directories): .git";
@@ -583,7 +583,7 @@ function packed_refs(common: string, a: i32): Map[string, string] {
       found = found.insert(objects.part(line, n + 1, line.len()), objects.part(line, 0, n));
     }
   }
-  return found;
+  found
 }
 
 // A ref after the refs that it names: the hash, and the name of the last
@@ -599,11 +599,11 @@ function private_ref(name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function ref_dir(r: Repo, name: string): string {
-  return if name.starts_with("refs/") && !private_ref(name) { r.common } else { r.dir };
+  if name.starts_with("refs/") && !private_ref(name) { r.common } else { r.dir }
 }
 
 // The ref `name`, with each `ref: ` followed.
@@ -621,7 +621,7 @@ pub function resolve_ref(r: Repo, name: string): Resolved {
     }
     at = objects.part(text, 5, text.len());
   }
-  return Resolved { hash: "", name: at };
+  Resolved { hash: "", name: at }
 }
 
 // The ref that HEAD names, as `refs/heads/main`, or "" when HEAD holds a
@@ -631,7 +631,7 @@ pub function head_branch(r: Repo): string {
     return "";
   };
   let line = first_line(text);
-  return if line.starts_with("ref: ") { objects.part(line, 5, line.len()) } else { "" };
+  if line.starts_with("ref: ") { objects.part(line, 5, line.len()) } else { "" }
 }
 
 // A name at the top of the git directory is a ref when it has capital
@@ -643,7 +643,7 @@ function top_ref(name: string): bool {
       return false;
     }
   }
-  return name.len() > 0;
+  name.len() > 0
 }
 
 // The full names that git tries for `name`, in order: the name, then the
@@ -652,7 +652,7 @@ function top_ref(name: string): bool {
 const RULE_PREFIXES: string[] = ["", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/", "refs/remotes/"];
 
 function rule_name(name: string, i: i32): string {
-  return RULE_PREFIXES[i] + name + (if i == 5 { "/HEAD" } else { "" });
+  RULE_PREFIXES[i] + name + (if i == 5 { "/HEAD" } else { "" })
 }
 
 pub function rule_names(name: string): string[] {
@@ -661,7 +661,7 @@ pub function rule_names(name: string): string[] {
   for i in first..RULE_PREFIXES.len() {
     tries = tries.append(rule_name(name, i));
   }
-  return tries;
+  tries
 }
 
 // Try the most specific expansion first. A loose abbreviation only has
@@ -692,7 +692,7 @@ pub function shorten_ref(r: Repo, full: string, strict: bool): string {
       return name;
     }
   }
-  return full;
+  full
 }
 
 // The refs that a short name means: the hash and the full name of the
@@ -711,16 +711,16 @@ pub function dwim_ref(r: Repo, name: string): Dwim {
       }
     }
   }
-  return found;
+  found
 }
 
 // The file of the reflog of the ref `name`.
 function log_path(r: Repo, name: string): string {
-  return ref_dir(r, name) + "/logs/" + name;
+  ref_dir(r, name) + "/logs/" + name
 }
 
 pub function reflog_exists(r: Repo, name: string): bool {
-  return is_file(log_path(r, name));
+  is_file(log_path(r, name))
 }
 
 // The ref of a short name that has a reflog: the name, or the ref that it
@@ -736,7 +736,7 @@ pub function dwim_log(r: Repo, name: string): Dwim {
       }
     }
   }
-  return found;
+  found
 }
 
 // One line of a reflog: the old and the new hash, the person, the time,
@@ -756,7 +756,7 @@ pub function reflog(r: Repo, name: string): LogEntry[] {
       out = out.append(entry);
     }
   }
-  return out;
+  out
 }
 
 function decimal_end(text: string, start: i32): i32 {
@@ -764,7 +764,7 @@ function decimal_end(text: string, start: i32): i32 {
   while end < text.len() && text[end] >= b'0' && text[end] <= b'9' {
     end += 1;
   }
-  return end;
+  end
 }
 
 // The files backend ignores a malformed record without losing its neighbors.
@@ -812,7 +812,7 @@ function parse_log_entry(line: string, width: i32): Option[LogEntry] {
   if msg < person.len() && person[msg] == b'\t' {
     msg += 1;
   }
-  return Some(LogEntry { old: old.to_ascii_lower(), new: new.to_ascii_lower(), who: objects.part(person, 0, close + 1), time: t as i64, zone: tz as i32, message: objects.part(person, msg, person.len()) + (if end == line.len() { "\n" } else { "" }) });
+  Some(LogEntry { old: old.to_ascii_lower(), new: new.to_ascii_lower(), who: objects.part(person, 0, close + 1), time: t as i64, zone: tz as i32, message: objects.part(person, msg, person.len()) + (if end == line.len() { "\n" } else { "" }) })
 }
 
 // Each ref under `refs/` with its hash, in the order of the names. A
@@ -840,7 +840,7 @@ pub function all_refs(r: Repo): Resolved[] {
       out = out.append(Resolved { hash: hash, name: name });
     }
   }
-  return cmp.sort_by(out, (a: Resolved, b: Resolved): i32 => a.name.cmp(b.name));
+  cmp.sort_by(out, (a: Resolved, b: Resolved): i32 => a.name.cmp(b.name))
 }
 
 // The names of the files below the directory `dir`, as `prefix/...`.
@@ -858,7 +858,7 @@ function loose_names(dir: string, prefix: string): string[] {
       out = out.append(prefix + "/" + n);
     }
   }
-  return out;
+  out
 }
 
 // The shortest prefix of `hash`, of `least` digits or more, that no other
@@ -868,5 +868,5 @@ pub function short_of(s: store.Store, hash: string, least: i32): string {
   while n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 1 {
     n += 1;
   }
-  return objects.part(hash, 0, n);
+  objects.part(hash, 0, n)
 }

@@ -11,5 +11,5 @@ function __fern_task_rec(id: i32): usize {
   if __raw_load_ptr(rec, 7) != 0 as usize {
     __fern_oob_abort();
   }
-  return rec;
+  rec
 }

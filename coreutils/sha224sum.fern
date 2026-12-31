@@ -1,5 +1,5 @@
 import "./lib/digest";
 
 pub function main(): i32 {
-  return digest.run(digest.algo_sha224());
+  digest.run(digest.algo_sha224())
 }

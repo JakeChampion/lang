@@ -18,12 +18,12 @@ pub const EPOCH: i64 = 631065600;
 pub enum Sport { Generic, Running, Cycling, Walking }
 
 function (s: Sport) number(): i64 {
-  return match s {
+  match s {
     Generic => 0i64,
     Running => 1i64,
     Cycling => 2i64,
     Walking => 11i64,
-  };
+  }
 }
 
 // `utc_offset` is the seconds that the local time of the session is ahead
@@ -39,7 +39,7 @@ pub function crc(crc: u16, bytes: [u8]): u16 {
     crc = crc >> 4 ^ CRC_TABLE[crc & 15] ^ CRC_TABLE[b & 15];
     crc = crc >> 4 ^ CRC_TABLE[crc & 15] ^ CRC_TABLE[b >> 4];
   }
-  return crc;
+  crc
 }
 
 // The base types of FIT.
@@ -57,22 +57,22 @@ const UINT32: u8 = 0x86;
 const UINT32Z: u8 = 0x8c;
 
 function size(base: u8): i32 {
-  return match base as i32 {
+  match base as i32 {
     0x84 => 2,
     0x86 | 0x8c => 4,
     _ => 1,
-  };
+  }
 }
 
 // The number that tells that a field of this base type has no value.
 function invalid(base: u8): i64 {
-  return match base as i32 {
+  match base as i32 {
     0x01 => 0x7fi64,
     0x84 => 0xffffi64,
     0x86 => 0xffffffffi64,
     0x8c => 0i64,
     _ => 0xffi64,
-  };
+  }
 }
 
 // The fields of each message: the number of the field in the FIT profile,
@@ -140,7 +140,7 @@ function definition(own out: u8[], local: u8, global: i32, fields: [u8]): u8[] {
     let base = fields[2 * k + 1];
     out = out.append(fields[2 * k]).append(size(base) as u8).append(base);
   }
-  return out;
+  out
 }
 
 // A data message with one value for each field. None is a field with no
@@ -156,12 +156,12 @@ function data(own out: u8[], local: u8, fields: [u8], values: [Option[i64]]): u8
       _ => out.append(v as u8),
     };
   }
-  return out;
+  out
 }
 
 // `v` when it is a value that a field can hold: it is not above `max`.
 function fits(v: Option[i64], max: i64): Option[i64] {
-  return v.filter((n: i64) => n >= 0 && n <= max);
+  v.filter((n: i64) => n >= 0 && n <= max)
 }
 
 // The whole degrees Celsius of a temperature in units of 0.01 degree, or
@@ -171,19 +171,19 @@ function degrees(v: Option[i64]): Option[i64] {
     return None;
   };
   let whole = if t < 0 { -((50 - t) / 100) } else { (t + 50) / 100 };
-  return if whole < -128 || whole > 126 { None } else { Some(whole) };
+  if whole < -128 || whole > 126 { None } else { Some(whole) }
 }
 
 function least(r: Option[session.Range]): Option[i64] {
-  return r.map((x: session.Range) => x.min);
+  r.map((x: session.Range) => x.min)
 }
 
 function largest(r: Option[session.Range]): Option[i64] {
-  return r.map((x: session.Range) => x.max);
+  r.map((x: session.Range) => x.max)
 }
 
 function mean(r: Option[session.Range]): Option[i64] {
-  return r.map((x: session.Range) => x.mean);
+  r.map((x: session.Range) => x.mean)
 }
 
 // The bytes of the file. The time of a message is in whole seconds, so
@@ -259,7 +259,7 @@ pub function encode(l: session.Log, o: Options): u8[] {
   ]);
   body = definition(body, 4, ACTIVITY, ACTIVITY_FIELDS);
   body = data(body, 4, ACTIVITY_FIELDS, [Some(end), elapsed, Some(1i64), Some(ACTIVITY_MANUAL), Some(EVENT_ACTIVITY), Some(EVENT_TYPE_STOP), Some(end + o.utc_offset as i64)]);
-  return framed(body);
+  framed(body)
 }
 
 // Protocol version 1.0, which has all that the file uses.
@@ -278,5 +278,5 @@ function framed(body: [u8]): u8[] {
   let header_crc = crc(0, out);
   out = binary.append_u16_le(out, header_crc).concat(body);
   let file_crc = crc(0, out);
-  return binary.append_u16_le(out, file_crc);
+  binary.append_u16_le(out, file_crc)
 }

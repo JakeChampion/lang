@@ -54,7 +54,7 @@ pub function logged[P: platform.Platform](req: HttpRequest, plat: P, next: (Http
   let started = plat.instant();
   let resp = http.respond(next(req));
   plat.log(record(req, resp, plat, plat.instant().since(started)));
-  return Ok(resp);
+  Ok(resp)
 }
 
 pub function record[P: platform.Platform](req: HttpRequest, resp: HttpResponse, plat: P, took: time.Duration): string {
@@ -67,7 +67,7 @@ pub function record[P: platform.Platform](req: HttpRequest, resp: HttpResponse, 
     },
     None => {}
   }
-  return out + ",\"attributes\":{" + __attributes(req, resp, plat, took.as_nanos()) + "}}";
+  out + ",\"attributes\":{" + __attributes(req, resp, plat, took.as_nanos()) + "}}"
 }
 ```
 
@@ -79,7 +79,7 @@ function __severity(status: i32): string {
   if status >= 500 {
     return "\"severityNumber\":17,\"severityText\":\"ERROR\"";
   }
-  return "\"severityNumber\":9,\"severityText\":\"INFO\"";
+  "\"severityNumber\":9,\"severityText\":\"INFO\""
 }
 
 function __attributes[P: platform.Platform](req: HttpRequest, resp: HttpResponse, plat: P, took_ns: i64): string {
@@ -100,7 +100,7 @@ function __attributes[P: platform.Platform](req: HttpRequest, resp: HttpResponse
   if size >= 0 as i64 {
     out = out + ",\"http.response.body.size\":" + size.to_string();
   }
-  return out;
+  out
 }
 
 function __body_size(body: Body): i64 {
@@ -126,10 +126,10 @@ function __seconds(ns: i64): string {
   while frac.len() < 6 {
     frac = "0" + frac;
   }
-  return (us / (1000000 as i64)).to_string() + "." + frac;
+  (us / (1000000 as i64)).to_string() + "." + frac
 }
 
 function __quoted(s: string): string {
-  return "\"" + json.escape(s) + "\"";
+  "\"" + json.escape(s) + "\""
 }
 ```

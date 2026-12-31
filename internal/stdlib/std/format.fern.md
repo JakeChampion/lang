@@ -124,7 +124,7 @@ pub function format(fmt: string, args: string[]): string {
       i += 1;
     }
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 pub function values[T: cmp.Display](fmt: string, args: T[]): string {
@@ -134,23 +134,23 @@ pub function values[T: cmp.Display](fmt: string, args: T[]): string {
     strs = strs.append(args[i].to_string());
     i += 1;
   }
-  return format(fmt, strs);
+  format(fmt, strs)
 }
 
 pub function format1[A: cmp.Display](fmt: string, a: A): string {
-  return format(fmt, [a.to_string()]);
+  format(fmt, [a.to_string()])
 }
 
 pub function format2[A: cmp.Display, B: cmp.Display](fmt: string, a: A, b: B): string {
-  return format(fmt, [a.to_string(), b.to_string()]);
+  format(fmt, [a.to_string(), b.to_string()])
 }
 
 pub function format3[A: cmp.Display, B: cmp.Display, C: cmp.Display](fmt: string, a: A, b: B, c: C): string {
-  return format(fmt, [a.to_string(), b.to_string(), c.to_string()]);
+  format(fmt, [a.to_string(), b.to_string(), c.to_string()])
 }
 
 pub function format4[A: cmp.Display, B: cmp.Display, C: cmp.Display, D: cmp.Display](fmt: string, a: A, b: B, c: C, d: D): string {
-  return format(fmt, [a.to_string(), b.to_string(), c.to_string(), d.to_string()]);
+  format(fmt, [a.to_string(), b.to_string(), c.to_string(), d.to_string()])
 }
 ```
 
@@ -233,7 +233,7 @@ function __format_apply_spec(s: string, spec: string): string {
     let left = pad / 2;
     return __repeat_char(fill, left) + val + __repeat_char(fill, pad - left);
   }
-  return val + __repeat_char(fill, pad);
+  val + __repeat_char(fill, pad)
 }
 
 function __is_decimal_numeral(s: string): bool {
@@ -262,7 +262,7 @@ function __is_decimal_numeral(s: string): bool {
     i += 1;
     frac += 1;
   }
-  return i == n && frac > 0;
+  i == n && frac > 0
 }
 ```
 
@@ -341,11 +341,11 @@ function __round_to_places(s: string, places: i32): string {
     }
     out = out + "." + unsafe { string_from_bytes_unchecked(tail) };
   }
-  return out;
+  out
 }
 
 function __is_align(c: i32): bool {
-  return c == 60 || c == 62 || c == 94;
+  c == 60 || c == 62 || c == 94
 }
 
 function __align_code(c: i32): i32 {
@@ -355,7 +355,7 @@ function __align_code(c: i32): i32 {
   if c == 62 {
     return 2;
   }
-  return 3;
+  3
 }
 
 // A width or precision saturates at one million, so a hostile specification
@@ -368,7 +368,7 @@ function __bounded_count(acc: i32, digit: i32): i32 {
   if next > 1000000 {
     return 1000000;
   }
-  return next;
+  next
 }
 
 function __repeat_char(s: string, count: i32): string {
@@ -391,7 +391,7 @@ function __repeat_char(s: string, count: i32): string {
     }
     k += 1;
   }
-  return unsafe { string_from_bytes_unchecked(buf) };
+  unsafe { string_from_bytes_unchecked(buf) }
 }
 ```
 
@@ -407,7 +407,7 @@ pub function bytes(n: i64): string {
     scale *= 1024;
     u += 1;
   }
-  return (n / scale).to_string() + " " + units[u];
+  (n / scale).to_string() + " " + units[u]
 }
 
 // Hours, minutes, seconds, and milliseconds, such as `1h 1m 1s 1ms`.
@@ -453,7 +453,7 @@ pub function duration(d: time.Duration): string {
     }
     out = out + msPart.to_string() + "ms";
   }
-  return sign + out;
+  sign + out
 }
 
 // Reads numbers with the units `ms`, `s`, `m`, `h`, and `d`, such as `1h 30m`.
@@ -465,11 +465,11 @@ impl error.Error for DurationParseError {}
 impl cmp.Display for DurationParseError {}
 
 pub function (e: DurationParseError) message(): string {
-  return "\"" + e.text + "\" is not a duration such as \"1h 30m\": stopped at byte " + e.offset.to_string();
+  "\"" + e.text + "\" is not a duration such as \"1h 30m\": stopped at byte " + e.offset.to_string()
 }
 
 pub function (e: DurationParseError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function parse_duration(s: string): Result[time.Duration, DurationParseError] {
@@ -520,7 +520,7 @@ pub function parse_duration(s: string): Result[time.Duration, DurationParseError
   if !saw {
     return Err(DurationParseError { text: s, offset: i });
   }
-  return Ok(time.duration_millis(total));
+  Ok(time.duration_millis(total))
 }
 
 // `None` when the digits do not fit an `i64`.
@@ -530,7 +530,7 @@ function __duration_count(s: string, start: i32, end: i32): Option[i64] {
     num = (num *? (10 as i64))?;
     num = (num +? (s[i] - 48) as i64)?;
   }
-  return Some(num);
+  Some(num)
 }
 ```
 
@@ -555,41 +555,41 @@ function __ordinal_suffix(magnitude: u64): string {
   if last == 3 {
     return "rd";
   }
-  return "th";
+  "th"
 }
 
 pub function (n: u64) ordinal(): string {
-  return n.to_string() + __ordinal_suffix(n);
+  n.to_string() + __ordinal_suffix(n)
 }
 
 pub function (n: u64) pluralize(singular: string, plural: string): string {
   if n == 1 as u64 {
     return singular;
   }
-  return plural;
+  plural
 }
 
 pub function (n: i64) ordinal(): string {
-  return n.to_string() + __ordinal_suffix(n.unsigned_abs());
+  n.to_string() + __ordinal_suffix(n.unsigned_abs())
 }
 
 pub function (n: i64) pluralize(singular: string, plural: string): string {
-  return n.unsigned_abs().pluralize(singular, plural);
+  n.unsigned_abs().pluralize(singular, plural)
 }
 
 pub function (n: u32) ordinal(): string {
-  return (n as u64).ordinal();
+  (n as u64).ordinal()
 }
 
 pub function (n: u32) pluralize(singular: string, plural: string): string {
-  return (n as u64).pluralize(singular, plural);
+  (n as u64).pluralize(singular, plural)
 }
 
 pub function (n: i32) ordinal(): string {
-  return (n as i64).ordinal();
+  (n as i64).ordinal()
 }
 
 pub function (n: i32) pluralize(singular: string, plural: string): string {
-  return (n as i64).pluralize(singular, plural);
+  (n as i64).pluralize(singular, plural)
 }
 ```

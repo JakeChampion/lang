@@ -5,5 +5,5 @@ function __fern_cov_hit(k: i32): bool {
   }
   let p: usize = t + (k * 8) as usize;
   __store_i64(p, __load_i64(p) + 1i64);
-  return true;
+  true
 }

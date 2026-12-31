@@ -10,39 +10,39 @@ import "std/clock";
 import "std/filetime";
 
 function opt_time(): i32 {
-  return 1;
+  1
 }
 
 function opt_atime(): i32 {
-  return 2;
+  2
 }
 
 function opt_no_create(): i32 {
-  return 3;
+  3
 }
 
 function opt_date(): i32 {
-  return 4;
+  4
 }
 
 function opt_force(): i32 {
-  return 5;
+  5
 }
 
 function opt_no_deref(): i32 {
-  return 6;
+  6
 }
 
 function opt_mtime(): i32 {
-  return 7;
+  7
 }
 
 function opt_reference(): i32 {
-  return 8;
+  8
 }
 
 function opt_stamp(): i32 {
-  return 9;
+  9
 }
 
 function help_text(): string {
@@ -74,15 +74,15 @@ function help_text(): string {
   out += "      --version     output version information and exit\n";
   out += "\n";
   out += "Note that the -d and -t options accept different time-date formats.\n";
-  return out;
+  out
 }
 
 function ch_atime(): i32 {
-  return 1;
+  1
 }
 
 function ch_mtime(): i32 {
-  return 2;
+  2
 }
 
 struct Times { asec: i64, ansec: i64, msec: i64, mnsec: i64, now: bool }
@@ -91,7 +91,7 @@ function now(): Times {
   let ns = clock.unix_nanos();
   let sec = ns / (1000000000 as i64);
   let nsec = ns % (1000000000 as i64);
-  return Times { asec: sec, ansec: nsec, msec: sec, mnsec: nsec, now: true };
+  Times { asec: sec, ansec: nsec, msec: sec, mnsec: nsec, now: true }
 }
 
 function date_relative(text: string, sec: i64, nsec: i64, hint: i64): datetime.Result {
@@ -100,7 +100,7 @@ function date_relative(text: string, sec: i64, nsec: i64, hint: i64): datetime.R
     gnu.error("invalid date format " + gnu.quote(text));
     exit(1);
   }
-  return r;
+  r
 }
 
 function touch_flags(t: Times, change: i32, no_deref: bool): i32 {
@@ -116,7 +116,7 @@ function touch_flags(t: Times, change: i32, no_deref: bool): i32 {
   } else if change == ch_atime() {
     flags = flags | filetime.KEEP_MODIFIED;
   }
-  return flags;
+  flags
 }
 
 function touch_handle(w: Writer, file: string, t: Times, flags: i32, no_create: bool): bool {
@@ -175,14 +175,14 @@ function touch_one(file: string, t: Times, change: i32, no_create: bool, no_dere
     return true;
   }
   gnu.error("setting times of " + gnu.quotea(file) + ": " + utime_err);
-  return false;
+  false
 }
 
 function pad2(v: i32): string {
   if v < 10 {
     return "0" + v.to_string();
   }
-  return v.to_string();
+  v.to_string()
 }
 
 pub function main(): i32 {
@@ -355,5 +355,5 @@ pub function main(): i32 {
   if ok {
     return 0;
   }
-  return 1;
+  1
 }

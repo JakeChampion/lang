@@ -126,21 +126,21 @@ pub function preemphasis(pcm: [f32], c: i32, n: i32, channels: i32, upsample: i3
     out = out.append(x - m);
     m = modes.PREEMPH * x;
   }
-  return Preemphasis { samples: out, mem: m };
+  Preemphasis { samples: out, mem: m }
 }
 
 function min32(a: f32, b: f32): f32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 function max32(a: f32, b: f32): f32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 ```
 
@@ -183,7 +183,7 @@ pub function compute_mdcts(input: [f32], short_blocks: i32, c: i32, cc: i32, lm:
   if upsample != 1 {
     return upsampled(out, c, b * n, upsample);
   }
-  return out;
+  out
 }
 
 // Each of the `c` spectra of `len` bins, scaled by `upsample` below the
@@ -200,7 +200,7 @@ function upsampled(own out: f32[], c: i32, len: i32, upsample: i32): f32[] {
       }
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -278,7 +278,7 @@ function mask_metric(input: [f32], c: i32, len: i32, decay: f32): i32 {
     unmask += INV_TABLE[id];
     k += 4;
   }
-  return 64 * unmask * 4 / (6 * (len2 - 17));
+  64 * unmask * 4 / (6 * (len2 - 17))
 }
 
 pub function transient_analysis(input: [f32], len: i32, channels: i32, allow_weak: bool): Transient {
@@ -307,7 +307,7 @@ pub function transient_analysis(input: [f32], len: i32, channels: i32, allow_wea
   if scaled > 0.0 {
     tf_estimate = scaled.sqrt() as f32;
   }
-  return Transient { transient: transient, weak: weak, tf_estimate: tf_estimate, tf_chan: tf_chan };
+  Transient { transient: transient, weak: weak, tf_estimate: tf_estimate, tf_chan: tf_chan }
 }
 
 // A mean increase of more than 1 dB over a spread copy of the old energies
@@ -346,7 +346,7 @@ pub function patch_transient_decision(new_e: [f32], old_e: [f32], bands: i32, st
     }
   }
   diff /= (channels * (end - 1 - from)) as f32;
-  return diff > 1.0f32;
+  diff > 1.0f32
 }
 ```
 
@@ -362,21 +362,21 @@ function abs16(x: f32): f32 {
   if x <= 0.0f32 {
     return 0.0f32 - x;
   }
-  return x;
+  x
 }
 
 function max16(a: f32, b: f32): f32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 function min16(a: f32, b: f32): f32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 // One Haar step on pairs of values `stride` apart.
@@ -391,7 +391,7 @@ function haar1(own x: f32[], n0: i32, stride: i32): f32[] {
       x = x.with(c, tmp1 - tmp2);
     }
   }
-  return x;
+  x
 }
 
 function l1_metric(tmp: [f32], n: i32, lm: i32, bias: f32): f32 {
@@ -399,7 +399,7 @@ function l1_metric(tmp: [f32], n: i32, lm: i32, bias: f32): f32 {
   for i in 0..n {
     l1 += abs16(tmp[i]);
   }
-  return l1 + lm as f32 * bias * l1;
+  l1 + lm as f32 * bias * l1
 }
 
 function part(x: [f32], at: i32, n: i32): f32[] {
@@ -407,7 +407,7 @@ function part(x: [f32], at: i32, n: i32): f32[] {
   for i in at..at + n {
     out = out.append(x[i]);
   }
-  return out;
+  out
 }
 
 // The metric of a band in half steps from its best number of Haar steps.
@@ -421,13 +421,13 @@ function metric_of(best_level: i32, transient: bool, narrow: bool, lm: i32): i32
   if narrow && (metric == 0 || metric == 0 - 2 * lm) {
     metric -= 1;
   }
-  return metric;
+  metric
 }
 
 // The L1 norm of the band after one more Haar step than the frame size has:
 // the -1 level of a transient.
 function split_l1(tmp: [f32], n: i32, lm: i32, bias: f32): f32 {
-  return l1_metric(haar1(part(tmp, 0, n), n >> lm, 1 << lm), n, lm + 1, bias);
+  l1_metric(haar1(part(tmp, 0, n), n >> lm, 1 << lm), n, lm + 1, bias)
 }
 
 // The metric of band `i` in half steps: the best number of Haar steps, with
@@ -466,26 +466,26 @@ function band_metric(i: i32, transient: bool, x: [f32], n0: i32, lm: i32, tf_cha
       best_level = k + 1;
     }
   }
-  return metric_of(best_level, transient, narrow, lm);
+  metric_of(best_level, transient, narrow, lm)
 }
 
 function abs_i(v: i32): i32 {
   if v < 0 {
     return -v;
   }
-  return v;
+  v
 }
 
 function min_i(a: i32, b: i32): i32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 // The cost of band `i` for flag `k` of the row of `select`.
 function band_cost(metric: [i32], importance: [i32], i: i32, row: i32, k: i32): i32 {
-  return importance[i] * abs_i(metric[i] - 2 * celt.TF_SELECT[row + k]);
+  importance[i] * abs_i(metric[i] - 2 * celt.TF_SELECT[row + k])
 }
 
 function first_costs(metric: [i32], importance: [i32], row: i32, lambda: i32, transient: bool): (i32, i32) {
@@ -493,7 +493,7 @@ function first_costs(metric: [i32], importance: [i32], row: i32, lambda: i32, tr
   if transient {
     extra = 0;
   }
-  return (band_cost(metric, importance, 0, row, 0), band_cost(metric, importance, 0, row, 1) + extra);
+  (band_cost(metric, importance, 0, row, 0), band_cost(metric, importance, 0, row, 1) + extra)
 }
 
 // The lowest cost of the flags of all bands with `select`.
@@ -505,7 +505,7 @@ function select_cost(metric: [i32], importance: [i32], row: i32, lambda: i32, tr
     cost0 = curr0 + band_cost(metric, importance, i, row, 0);
     cost1 = curr1 + band_cost(metric, importance, i, row, 1);
   }
-  return min_i(cost0, cost1);
+  min_i(cost0, cost1)
 }
 
 // The flag of each band on the path of lowest cost.
@@ -548,7 +548,7 @@ function viterbi(metric: [i32], importance: [i32], row: i32, lambda: i32, transi
     }
     i -= 1;
   }
-  return res;
+  res
 }
 
 pub struct Tf { res: i32[], select: i32 }
@@ -568,7 +568,7 @@ pub function tf_analysis(len: i32, transient: bool, lambda: i32, x: [f32], n0: i
   if transient && select_cost(metric, importance, row + 2, lambda, transient) < select_cost(metric, importance, row, lambda, transient) {
     select = 1;
   }
-  return Tf { res: viterbi(metric, importance, row + 2 * select, lambda, transient), select: select };
+  Tf { res: viterbi(metric, importance, row + 2 * select, lambda, transient), select: select }
 }
 
 // Codes the flags of bands `start` to `end` while the budget lasts, then
@@ -609,7 +609,7 @@ pub function tf_encode(own e: range.Encoder, start: i32, end: i32, transient: bo
   for i in start..end {
     res = res.with(i, celt.TF_SELECT[row + 2 * sel + res[i]]);
   }
-  return (e, res);
+  (e, res)
 }
 ```
 
@@ -622,7 +622,7 @@ The allocation trim moves bits between the low and the high bands. It starts fro
 pub struct Analysis { valid: bool, tonality: f32, tonality_slope: f32, activity: f32, max_pitch_ratio: f32, bandwidth: i32, leak_boost: i32[] }
 
 pub function no_analysis(): Analysis {
-  return Analysis { valid: false, tonality: 0.0f32, tonality_slope: 0.0f32, activity: 0.0f32, max_pitch_ratio: 0.0f32, bandwidth: 0, leak_boost: [] };
+  Analysis { valid: false, tonality: 0.0f32, tonality_slope: 0.0f32, activity: 0.0f32, max_pitch_ratio: 0.0f32, bandwidth: 0, leak_boost: [] }
 }
 
 pub struct Trim { index: i32, stereo_saving: f32 }
@@ -630,7 +630,7 @@ pub struct Trim { index: i32, stereo_saving: f32 }
 // The correlation of the channels in band `i`.
 function band_corr(x: [f32], n0: i32, lm: i32, i: i32): f32 {
   let at = modes.EBANDS[i] << lm;
-  return pitch.inner_prod(x, at, x, n0 + at, modes.EBANDS[i + 1] - modes.EBANDS[i] << lm);
+  pitch.inner_prod(x, at, x, n0 + at, modes.EBANDS[i + 1] - modes.EBANDS[i] << lm)
 }
 
 // The trim change and the stereo saving from the correlation of the
@@ -649,7 +649,7 @@ function stereo_trim(x: [f32], n0: i32, lm: i32, intensity: i32, stereo_saving: 
   min_xc = min16(1.0f32, abs16(min_xc));
   let log_xc = energy.celt_log2(1.001f32 - sum * sum);
   let log_xc2 = max16(0.5f32 * log_xc, energy.celt_log2(1.001f32 - min_xc * min_xc));
-  return (max16(-4.0f32, 0.75f32 * log_xc), min16(stereo_saving + 0.25f32, -(0.5f32 * log_xc2)));
+  (max16(-4.0f32, 0.75f32 * log_xc), min16(stereo_saving + 0.25f32, -(0.5f32 * log_xc2)))
 }
 
 pub function alloc_trim_analysis(x: [f32], band_log_e: [f32], end: i32, lm: i32, channels: i32, n0: i32, analysis: Analysis, stereo_saving: f32, tf_estimate: f32, intensity: i32, surround_trim: f32, equiv_rate: i32): Trim {
@@ -686,7 +686,7 @@ pub function alloc_trim_analysis(x: [f32], band_log_e: [f32], end: i32, lm: i32,
   if index > 10 {
     index = 10;
   }
-  return Trim { index: index, stereo_saving: saving };
+  Trim { index: index, stereo_saving: saving }
 }
 
 // Whether mid and side coding of the first 13 bands costs less than left
@@ -707,7 +707,7 @@ pub function stereo_analysis(x: [f32], lm: i32, n0: i32): bool {
   if lm <= 1 {
     thetas = 5;
   }
-  return ((modes.EBANDS[13] << lm + 1) + thetas) as f32 * sum_ms > (modes.EBANDS[13] << lm + 1) as f32 * sum_lr;
+  ((modes.EBANDS[13] << lm + 1) + thetas) as f32 * sum_ms > (modes.EBANDS[13] << lm + 1) as f32 * sum_lr
 }
 ```
 
@@ -749,7 +749,7 @@ pub function median_of_5(x: [f32], at: i32): f32 {
   if t2 < t3 {
     return min16(t1, t3);
   }
-  return min16(t2, t4);
+  min16(t2, t4)
 }
 
 pub function median_of_3(x: [f32], at: i32): f32 {
@@ -766,7 +766,7 @@ pub function median_of_3(x: [f32], at: i32): f32 {
   if t0 < t2 {
     return t2;
   }
-  return t0;
+  t0
 }
 
 pub struct Dynalloc { max_depth: f32, offsets: i32[], importance: i32[], spread_weight: i32[], tot_boost: i32 }
@@ -777,7 +777,7 @@ function noise_floor(end: i32, lsb_depth: i32): f32[] {
     let n = 0.0625f32 * (modes.LOGN[i] as f32) + 0.5f32 + (9 - lsb_depth) as f32 - modes.E_MEANS[i] + 0.0062f32 * (((i + 5) * (i + 5)) as f32);
     out = out.append(n);
   }
-  return out;
+  out
 }
 
 function zeros_i(n: i32): i32[] {
@@ -785,7 +785,7 @@ function zeros_i(n: i32): i32[] {
   for i in 0..n {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 // The spreading weight of each band: 32 for a band well above its mask, and
@@ -820,7 +820,7 @@ function spread_weights(e: [f32], noise: [f32], end: i32, channels: i32, max_dep
     }
     out = out.append(32 >> shift);
   }
-  return out;
+  out
 }
 
 // The follower of channel `c`: a smooth envelope of the energies, raised to
@@ -850,7 +850,7 @@ function follower_of(e2: [f32], c: i32, end: i32, noise: [f32]): f32[] {
   for k in 0..end {
     f = f.with(k, max16(f[k], noise[k]));
   }
-  return f;
+  f
 }
 
 // The boost of each band above its follower, in the energy units.
@@ -872,7 +872,7 @@ function boost_levels(e: [f32], e2: [f32], start: i32, end: i32, channels: i32, 
   for i in start..end {
     out = out.with(i, max16(out[i], surround[i]));
   }
-  return out;
+  out
 }
 
 function importance_of(levels: [f32], start: i32, end: i32): i32[] {
@@ -881,7 +881,7 @@ function importance_of(levels: [f32], start: i32, end: i32): i32[] {
     let v = 0.5f32 + 13.0f32 * ((0.6931471805599453094 * (min16(levels[i], 4.0f32) as f64)).exp() as f32);
     out = out.with(i, (v as f64).floor() as i32);
   }
-  return out;
+  out
 }
 
 // The weights of the band boosts: half for CBR and constrained VBR frames
@@ -906,7 +906,7 @@ function weigh_levels(own f: f32[], start: i32, end: i32, halve: bool, analysis:
       f = f.with(i, f[i] + 0.015625f32 * (analysis.leak_boost[i] as f32));
     }
   }
-  return f;
+  f
 }
 
 // The boost of a band in steps and in eighth bits.
@@ -920,7 +920,7 @@ function band_boost(level: f32, width: i32): (i32, i32) {
     return (boost, (boost * width << rate.BITRES) / 8);
   }
   let boost = (level * (width as f32) / 6.0f32) as i32;
-  return (boost, boost * 6 << rate.BITRES);
+  (boost, boost * 6 << rate.BITRES)
 }
 
 function max_depth_of(e: [f32], noise: [f32], end: i32, channels: i32): f32 {
@@ -930,7 +930,7 @@ function max_depth_of(e: [f32], noise: [f32], end: i32, channels: i32): f32 {
       depth = max16(depth, e[c * modes.BANDS + i] - noise[i]);
     }
   }
-  return depth;
+  depth
 }
 
 // The offset of each band from its boost level, and the total boost in
@@ -950,7 +950,7 @@ function apply_boosts(levels: [f32], start: i32, end: i32, channels: i32, lm: i3
     offsets = offsets.with(i, boost);
     tot += boost_bits;
   }
-  return (offsets, tot);
+  (offsets, tot)
 }
 
 // The first bands of a 2.5 ms frame have one bin, so one frame does not give
@@ -963,7 +963,7 @@ function steadied(e: [f32], old: [f32], count: i32, channels: i32): f32[] {
       out = out.with(at, max16(e[at], old[at]));
     }
   }
-  return out;
+  out
 }
 
 pub function dynalloc_analysis(e: [f32], e2: [f32], start: i32, end: i32, channels: i32, lsb_depth: i32, transient: bool, vbr: bool, constrained_vbr: bool, lm: i32, effective_bytes: i32, lfe: bool, surround: [f32], analysis: Analysis, old: [f32]): Dynalloc {
@@ -982,7 +982,7 @@ pub function dynalloc_analysis(e: [f32], e2: [f32], start: i32, end: i32, channe
   let importance = importance_of(levels, start, end);
   levels = weigh_levels(levels, start, end, (!vbr || constrained_vbr) && !transient, analysis);
   let (offsets, tot) = apply_boosts(levels, start, end, channels, lm, !vbr || constrained_vbr && !transient, effective_bytes);
-  return Dynalloc { max_depth: max_depth, offsets: offsets, importance: importance, spread_weight: spread, tot_boost: tot };
+  Dynalloc { max_depth: max_depth, offsets: offsets, importance: importance, spread_weight: spread, tot_boost: tot }
 }
 ```
 
@@ -999,7 +999,7 @@ function coded_bins_of(r: VbrRequest, coded_bands: i32): i32 {
   if r.channels == 2 {
     bins += modes.EBANDS[min_i(r.intensity, coded_bands)] << r.lm;
   }
-  return bins;
+  bins
 }
 
 function stereo_target(r: VbrRequest, target: i32, coded_bands: i32, coded_bins: i32): i32 {
@@ -1007,7 +1007,7 @@ function stereo_target(r: VbrRequest, target: i32, coded_bands: i32, coded_bins:
   let dof = (modes.EBANDS[bands] << r.lm) - bands;
   let max_frac: f32 = 0.8f32 * (dof as f32) / (coded_bins as f32);
   let saving = min16(r.stereo_saving, 1.0f32);
-  return target - min32(max_frac * (target as f32), (saving - 0.1f32) * ((dof << rate.BITRES) as f32)) as i32;
+  target - min32(max_frac * (target as f32), (saving - 0.1f32) * ((dof << rate.BITRES) as f32)) as i32
 }
 
 function analysis_target(r: VbrRequest, analysis: Analysis, target: i32, coded_bins: i32): i32 {
@@ -1016,7 +1016,7 @@ function analysis_target(r: VbrRequest, analysis: Analysis, target: i32, coded_b
   if r.pitch_change {
     t = t + ((coded_bins << rate.BITRES) as f32 * 0.8f32) as i32;
   }
-  return t;
+  t
 }
 
 // The limits on the target: the depth of the signal, the constrained VBR,
@@ -1036,14 +1036,14 @@ function limit_target(r: VbrRequest, target: i32): i32 {
     let factor = r.temporal_vbr * amount;
     t = t + (factor * (t as f32)) as i32;
   }
-  return min_i(2 * r.base_target, t);
+  min_i(2 * r.base_target, t)
 }
 
 function max_i(a: i32, b: i32): i32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 pub function compute_vbr(r: VbrRequest, analysis: Analysis): i32 {
@@ -1068,7 +1068,7 @@ pub function compute_vbr(r: VbrRequest, analysis: Analysis): i32 {
     let surround = target + (r.surround_masking * ((coded_bins << rate.BITRES) as f32)) as i32;
     target = max_i(target / 4, surround);
   }
-  return limit_target(r, target);
+  limit_target(r, target)
 }
 ```
 
@@ -1114,7 +1114,7 @@ function prefilter_input(input: [f32], mem: [f32], cc: i32, n: i32): f32[] {
       pre = pre.append(input[c * (n + modes.OVERLAP) + modes.OVERLAP + i]);
     }
   }
-  return pre;
+  pre
 }
 
 struct PitchGain { pitch: i32, gain: f32 }
@@ -1139,7 +1139,7 @@ function prefilter_pitch(pre: [f32], st: PrefilterState, cc: i32, n: i32): Pitch
   if st.loss_rate > 8 {
     g = 0.0f32;
   }
-  return PitchGain { pitch: p, gain: g };
+  PitchGain { pitch: p, gain: g }
 }
 
 // The gain that the prefilter needs before the frame uses it.
@@ -1163,7 +1163,7 @@ function prefilter_threshold(st: PrefilterState, p: i32, available_bytes: i32): 
   if th > PF_FLOOR {
     return th;
   }
-  return PF_FLOOR;
+  PF_FLOOR
 }
 
 // The quantised gain: the last gain when it is near, then the nearest
@@ -1183,7 +1183,7 @@ function quantised_gain(g: f32, last: f32): i32 {
   if q < 0 {
     return 0;
   }
-  return q;
+  q
 }
 
 // The prefilter of a frame of `f.n` samples a channel. `input` holds the
@@ -1230,7 +1230,7 @@ pub function run_prefilter(st: PrefilterState, own input: f32[], mem: [f32], in_
       next = next.append(pre[c * len + n + i]);
     }
   }
-  return Prefilter { on: on, pitch: pg.pitch, gain: gain, qgain: qg, last_period: last, input: input, mem: next, in_mem: next_in };
+  Prefilter { on: on, pitch: pg.pitch, gain: gain, qgain: qg, last_period: last, input: input, mem: next, in_mem: next_in }
 }
 ```
 
@@ -1268,17 +1268,17 @@ function filled(n: i32, v: f32): f32[] {
   for i in 0..n {
     out = out.append(v);
   }
-  return out;
+  out
 }
 
 pub function new_encoder(channels: i32): Encoder {
   let bands = channels * modes.BANDS;
-  return Encoder { channels: channels, stream_channels: channels, force_intra: false, clip: true, disable_pf: false, complexity: 5, upsample: 1, start: 0, end: modes.BANDS, bitrate: BITRATE_MAX, vbr: false, constrained_vbr: true, loss_rate: 0, lsb_depth: 24, disable_inv: false, rng: 0u32, spread_decision: vq.SPREAD_NORMAL, delayed_intra: 1.0f32, tonal_average: 256, last_coded_bands: 0, hf_average: 0, tapset_decision: 0, prefilter_period: 0, prefilter_gain: 0.0f32, prefilter_tapset: 0, consec_transient: 0, silk_voiced: false, silk_offset: 0, analysis: no_analysis(), preemph_mem: filled(2, 0.0f32), vbr_reservoir: 0, vbr_drift: 0, vbr_offset: 0, vbr_count: 0, overlap_max: 0.0f32, stereo_saving: 0.0f32, intensity: 0, spec_avg: 0.0f32, in_mem: filled(channels * modes.OVERLAP, 0.0f32), prefilter_mem: filled(channels * celt.COMBFILTER_MAXPERIOD, 0.0f32), old_band_e: filled(bands, 0.0f32), old_log_e: filled(bands, -28.0f32), old_log_e2: filled(bands, -28.0f32), energy_error: filled(bands, 0.0f32) };
+  Encoder { channels: channels, stream_channels: channels, force_intra: false, clip: true, disable_pf: false, complexity: 5, upsample: 1, start: 0, end: modes.BANDS, bitrate: BITRATE_MAX, vbr: false, constrained_vbr: true, loss_rate: 0, lsb_depth: 24, disable_inv: false, rng: 0u32, spread_decision: vq.SPREAD_NORMAL, delayed_intra: 1.0f32, tonal_average: 256, last_coded_bands: 0, hf_average: 0, tapset_decision: 0, prefilter_period: 0, prefilter_gain: 0.0f32, prefilter_tapset: 0, consec_transient: 0, silk_voiced: false, silk_offset: 0, analysis: no_analysis(), preemph_mem: filled(2, 0.0f32), vbr_reservoir: 0, vbr_drift: 0, vbr_offset: 0, vbr_count: 0, overlap_max: 0.0f32, stereo_saving: 0.0f32, intensity: 0, spec_avg: 0.0f32, in_mem: filled(channels * modes.OVERLAP, 0.0f32), prefilter_mem: filled(channels * celt.COMBFILTER_MAXPERIOD, 0.0f32), old_band_e: filled(bands, 0.0f32), old_log_e: filled(bands, -28.0f32), old_log_e2: filled(bands, -28.0f32), energy_error: filled(bands, 0.0f32) }
 }
 
 // The state after `OPUS_RESET_STATE`, which keeps the settings.
 pub function reset(st: Encoder): Encoder {
-  return Encoder { ...new_encoder(st.channels), stream_channels: st.stream_channels, start: st.start, end: st.end, bitrate: st.bitrate, vbr: st.vbr, constrained_vbr: st.constrained_vbr, loss_rate: st.loss_rate, force_intra: st.force_intra, disable_pf: st.disable_pf };
+  Encoder { ...new_encoder(st.channels), stream_channels: st.stream_channels, start: st.start, end: st.end, bitrate: st.bitrate, vbr: st.vbr, constrained_vbr: st.constrained_vbr, loss_rate: st.loss_rate, force_intra: st.force_intra, disable_pf: st.disable_pf }
 }
 
 // `packet` is empty when `error` is not 0.
@@ -1296,7 +1296,7 @@ function frame_lm(frame_size: i32): i32 {
       return lm;
     }
   }
-  return -1;
+  -1
 }
 
 function budget(st: Encoder, own e: range.Encoder, frame_size: i32, lm: i32, max_bytes: i32): (Budget, range.Encoder) {
@@ -1333,7 +1333,7 @@ function budget(st: Encoder, own e: range.Encoder, frame_size: i32, lm: i32, max
       e = e.shrink(bytes);
     }
   }
-  return (Budget { start: start, lm: lm, n: modes.SHORT_MDCT_SIZE << lm, bytes: bytes, available: available, effective: effective, vbr_rate: vbr_rate, equiv_rate: equiv_rate, total_bits: bytes * 8 }, e);
+  (Budget { start: start, lm: lm, n: modes.SHORT_MDCT_SIZE << lm, bytes: bytes, available: available, effective: effective, vbr_rate: vbr_rate, equiv_rate: equiv_rate, total_bits: bytes * 8 }, e)
 }
 
 function max_abs(x: [f32], at: i32, n: i32): f32 {
@@ -1343,7 +1343,7 @@ function max_abs(x: [f32], at: i32, n: i32): f32 {
     hi = max16(hi, x[i]);
     lo = min16(lo, x[i]);
   }
-  return max16(hi, -lo);
+  max16(hi, -lo)
 }
 
 struct Input { st: Encoder, e: range.Encoder, b: Budget, input: f32[], silence: bool, tell: i32 }
@@ -1383,7 +1383,7 @@ function frame_input(own st: Encoder, own e: range.Encoder, b0: Budget, pcm: [f3
       input = input.with(ch * (n + modes.OVERLAP) + modes.OVERLAP + i, p.samples[i]);
     }
   }
-  return Input { st: Encoder { ...st, preemph_mem: mem }, e: e, b: b, input: input, silence: silence, tell: tell };
+  Input { st: Encoder { ...st, preemph_mem: mem }, e: e, b: b, input: input, silence: silence, tell: tell }
 }
 
 function ilog_i(v: i32): i32 {
@@ -1391,7 +1391,7 @@ function ilog_i(v: i32): i32 {
   while v >> n > 0 {
     n += 1;
   }
-  return n;
+  n
 }
 
 // The prefilter of the frame: `on`, its period, gain and tapset, and if
@@ -1408,7 +1408,7 @@ function pitch_changed(st: Encoder, pitch: i32, gain: f32): bool {
     return false;
   }
   let last = st.prefilter_period as f64;
-  return pitch as f64 > 1.26 * last || pitch as f64 < 0.79 * last;
+  pitch as f64 > 1.26 * last || pitch as f64 < 0.79 * last
 }
 
 // The prefilter of the frame, and its period, gain and tapset in the
@@ -1429,7 +1429,7 @@ function frame_pitch(own st: Encoder, own e: range.Encoder, own input: f32[], b:
   let p = pf.pitch + 1;
   let octave = ilog_i(p) - 5;
   e = e.bit_logp(true, 1).uint(octave as u32, 6u32).bits((p - (16 << octave)) as u32, 4 + octave).bits(pf.qgain as u32, 3).icdf(tapset, celt.TAPSET_ICDF, 2);
-  return Pitch { st: st, e: e, input: pf.input, f: Filter { on: true, pitch: pf.pitch, gain: pf.gain, tapset: tapset, change: change } };
+  Pitch { st: st, e: e, input: pf.input, f: Filter { on: true, pitch: pf.pitch, gain: pf.gain, tapset: tapset, change: change } }
 }
 
 // The spectrum, the band amplitudes and the band energies for one block
@@ -1440,7 +1440,7 @@ function spectrum_of(input: [f32], short_blocks: i32, st: Encoder, lm: i32, eff_
   let c = st.stream_channels;
   let freq = compute_mdcts(input, short_blocks, c, st.channels, lm, st.upsample);
   let band_e = bands.compute_band_energies(freq, eff_end, c, lm);
-  return Spectrum { freq: freq, band_e: band_e, log_e: energy.amp2log2(band_e, eff_end, st.end, c) };
+  Spectrum { freq: freq, band_e: band_e, log_e: energy.amp2log2(band_e, eff_end, st.end, c) }
 }
 
 // The energies `e` with `0.5 * lm` added to each coded band, to match the
@@ -1456,7 +1456,7 @@ function short_scaled(e: [f32], c: i32, end: i32, lm: i32): f32[] {
       out = out.append(v);
     }
   }
-  return out;
+  out
 }
 
 // The change of the mean band energy from the long-term mean, which the
@@ -1477,14 +1477,14 @@ function temporal_vbr(st: Encoder, log_e: [f32], short_blocks: i32, lm: i32): (f
   }
   avg /= (st.end - st.start) as f32;
   let tv = min16(3.0f32, max16(-1.5f32, avg - st.spec_avg));
-  return (tv, st.spec_avg + 0.0199999995529651641845703125f32 * tv);
+  (tv, st.spec_avg + 0.0199999995529651641845703125f32 * tv)
 }
 
 struct Analysed { transient: bool, weak: bool, disabled: bool, short_blocks: i32, tf_estimate: f32, tf_chan: i32, s: Spectrum, log_e2: f32[], temporal_vbr: f32, spec_avg: f32 }
 
 // Whether a hybrid frame has too few bytes for its high bands.
 function starved(st: Encoder, b: Budget): bool {
-  return st.start > 0 && b.effective < 15 && !st.silk_voiced;
+  st.start > 0 && b.effective < 15 && !st.silk_voiced
 }
 
 // The transient decision and the spectrum of the frame.
@@ -1520,7 +1520,7 @@ function frame_spectrum(e: range.Encoder, st: Encoder, input: [f32], b: Budget):
     log_e2 = s.log_e;
   }
   let (tv, spec_avg) = temporal_vbr(st, s.log_e, short_blocks, lm);
-  return Analysed { transient: transient, weak: t.weak, disabled: disabled, short_blocks: short_blocks, tf_estimate: t.tf_estimate, tf_chan: tf_chan, s: s, log_e2: log_e2, temporal_vbr: tv, spec_avg: spec_avg };
+  Analysed { transient: transient, weak: t.weak, disabled: disabled, short_blocks: short_blocks, tf_estimate: t.tf_estimate, tf_chan: tf_chan, s: s, log_e2: log_e2, temporal_vbr: tv, spec_avg: spec_avg }
 }
 
 // The late transient decision from the energies, which selects short
@@ -1535,7 +1535,7 @@ function frame_patch(own e: range.Encoder, own a: Analysed, st: Encoder, input: 
   if room {
     e = e.bit_logp(a.transient, 3);
   }
-  return (e, a);
+  (e, a)
 }
 
 // The TF resolution of each band below `end`.
@@ -1565,7 +1565,7 @@ function frame_tf(a: Analysed, st: Encoder, x: [f32], b: Budget, importance: [i3
   for i in 0..modes.BANDS {
     res = res.append(flag);
   }
-  return Tf { res: res, select: select };
+  Tf { res: res, select: select }
 }
 
 // The band energies, moved by a quarter of the coding error of the last
@@ -1580,7 +1580,7 @@ function biased(log_e: [f32], st: Encoder): f32[] {
     }
     out = out.append(v);
   }
-  return out;
+  out
 }
 
 // The spreading of the frame, and the state that the decision keeps.
@@ -1602,7 +1602,7 @@ function frame_spread(own st: Encoder, own e: range.Encoder, x: [f32], b: Budget
     st = Encoder { ...st, spread_decision: s.decision, tonal_average: s.average, hf_average: s.hf_average, tapset_decision: s.tapset };
   }
   let spread = st.spread_decision;
-  return (st, e.icdf(spread, celt.SPREAD_ICDF, 5));
+  (st, e.icdf(spread, celt.SPREAD_ICDF, 5))
 }
 
 struct Boosts { e: range.Encoder, offsets: i32[], total_boost: i32, tell: i32 }
@@ -1641,7 +1641,7 @@ function frame_boosts(own e: range.Encoder, offsets: [i32], cap: [i32], c: i32, 
     }
     out = out.append(boost);
   }
-  return Boosts { e: e, offsets: out, total_boost: total_boost, tell: tell };
+  Boosts { e: e, offsets: out, total_boost: total_boost, tell: tell }
 }
 
 const INTENSITY_THRESHOLDS: f32[] = [1.0f32, 2.0f32, 3.0f32, 4.0f32, 5.0f32, 6.0f32, 7.0f32, 8.0f32, 16.0f32, 24.0f32, 36.0f32, 44.0f32, 50.0f32, 56.0f32, 62.0f32, 67.0f32, 72.0f32, 79.0f32, 88.0f32, 106.0f32, 134.0f32];
@@ -1658,7 +1658,7 @@ function frame_stereo(own st: Encoder, x: [f32], b: Budget): (Encoder, bool) {
     dual = stereo_analysis(x, b.lm, b.n);
   }
   let intensity = bands.hysteresis_decision((b.equiv_rate / 1000) as f32, INTENSITY_THRESHOLDS, INTENSITY_HYSTERESIS, modes.BANDS, st.intensity);
-  return (Encoder { ...st, intensity: min_i(st.end, max_i(st.start, intensity)) }, dual);
+  (Encoder { ...st, intensity: min_i(st.end, max_i(st.start, intensity)) }, dual)
 }
 
 struct Sized { st: Encoder, e: range.Encoder, bytes: i32 }
@@ -1676,7 +1676,7 @@ function hybrid_vbr(st: Encoder, base: i32, tf_estimate: f32, lm: i32): i32 {
   if tf_estimate > 0.699999988079071044921875f32 {
     return max_i(target, 50 << rate.BITRES);
   }
-  return target;
+  target
 }
 
 // The VBR size of the packet: the target of `compute_vbr`, at least the
@@ -1713,7 +1713,7 @@ function frame_vbr(own st: Encoder, own e: range.Encoder, b: Budget, r: VbrReque
     }
   }
   bytes = min_i(bytes, available);
-  return Sized { st: st, e: e.shrink(bytes), bytes: bytes };
+  Sized { st: st, e: e.shrink(bytes), bytes: bytes }
 }
 
 function signal_bandwidth(st: Encoder, equiv_rate: i32): i32 {
@@ -1731,7 +1731,7 @@ function signal_bandwidth(st: Encoder, equiv_rate: i32): i32 {
   } else if equiv_rate < 80000 * c {
     min_bandwidth = 19;
   }
-  return max_i(st.analysis.bandwidth, min_bandwidth);
+  max_i(st.analysis.bandwidth, min_bandwidth)
 }
 
 function encoding_of(c: range.Coder): range.Encoder {
@@ -1750,7 +1750,7 @@ function half(x: [f32], at: i32, n: i32): f32[] {
   for i in at..at + n {
     out = out.append(x[i]);
   }
-  return out;
+  out
 }
 
 struct Coded { st: Encoder, e: range.Encoder, old: f32[], error: f32[] }
@@ -1789,7 +1789,7 @@ function frame_bands(own st: Encoder, own e: range.Encoder, own old: f32[], own 
   }
   let left = bytes * 8 - e2.tell();
   let energy.Fine { e: e3, old: old3, error: err3 } = energy.quant_energy_finalise(e2, st.start, st.end, fold, ferr, a.ebits, a.fine_priority, left, c);
-  return Coded { st: st, e: e3, old: old3, error: err3 };
+  Coded { st: st, e: e3, old: old3, error: err3 }
 }
 
 // The inputs of `frame_bands`.
@@ -1804,7 +1804,7 @@ function clamped_error(error: [f32], st: Encoder): f32[] {
       out = out.with(i + ch * nb, max16(-0.5f32, min16(0.5f32, error[i + ch * nb])));
     }
   }
-  return out;
+  out
 }
 
 // The coded energies, with the silence floor, and the mono energies
@@ -1821,7 +1821,7 @@ function coded_energies(own old: f32[], st: Encoder, silence: bool): f32[] {
       old = old.with(nb + i, old[i]);
     }
   }
-  return old;
+  old
 }
 
 struct History { old: f32[], log_e: f32[], log_e2: f32[] }
@@ -1848,7 +1848,7 @@ function history(own old: f32[], st: Encoder, transient: bool): History {
       log_e2 = log_e2.with(i, -28.0f32);
     }
   }
-  return History { old: old, log_e: log_e, log_e2: log_e2 };
+  History { old: old, log_e: log_e, log_e2: log_e2 }
 }
 
 // The state for the next frame: the coding error, the band energies of
@@ -1860,13 +1860,13 @@ function next_state(own st: Encoder, own old: f32[], error: [f32], f: Filter, a:
   if a.transient || a.disabled {
     consec = st.consec_transient + 1;
   }
-  return Encoder { ...st, energy_error: energy_error, old_band_e: old2, old_log_e: log_e, old_log_e2: log_e2, prefilter_period: f.pitch, prefilter_gain: f.gain, prefilter_tapset: f.tapset, consec_transient: consec, spec_avg: a.spec_avg };
+  Encoder { ...st, energy_error: energy_error, old_band_e: old2, old_log_e: log_e, old_log_e2: log_e2, prefilter_period: f.pitch, prefilter_gain: f.gain, prefilter_tapset: f.tapset, consec_transient: consec, spec_avg: a.spec_avg }
 }
 
 // One frame of `frame_size` samples a channel, interleaved in `pcm` from
 // -1.0 to 1.0, in a packet of at most `max_bytes` bytes.
 pub function encode(own st: Encoder, pcm: [f32], frame_size: i32, max_bytes: i32): Encoded {
-  return encode_with(st, range.encoder(max_i(0, min_i(max_bytes, 1275))), pcm, frame_size, max_bytes);
+  encode_with(st, range.encoder(max_i(0, min_i(max_bytes, 1275))), pcm, frame_size, max_bytes)
 }
 
 // The same, after the data that `e` already has.
@@ -1889,7 +1889,7 @@ pub function encode_with(own st: Encoder, own e: range.Encoder, pcm: [f32], fram
   if done.error {
     return Encoded { st: st, packet: [], error: INTERNAL_ERROR };
   }
-  return Encoded { st: st, packet: done.bytes(), error: 0 };
+  Encoded { st: st, packet: done.bytes(), error: 0 }
 }
 
 // The frame from its band shapes to its last energy bits.
@@ -1934,6 +1934,6 @@ function frame_rest(own st: Encoder, own e: range.Encoder, a: Analysed, f: Filte
     bytes = sized;
   }
   let q = Quantised { lm: lm, n: b.n, transient: a.transient, short_blocks: a.short_blocks, offsets: offsets, cap: cap, trim: trim, dual_stereo: dual, equiv_rate: b.equiv_rate, tf_res: tf_res, x: x, band_e: a.s.band_e };
-  return frame_bands(st, e3, cold, cerr, q, bytes);
+  frame_bands(st, e3, cold, cerr, q, bytes)
 }
 ```

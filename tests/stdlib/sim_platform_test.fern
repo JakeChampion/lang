@@ -21,12 +21,12 @@ const ORIGIN: string = "93.184.216.34";
 const MS: i64 = 1000000;
 
 function __net(d: sim.Sim): sim_fetch.Net {
-  return sim_fetch.new(d).host("example.test", [ORIGIN]).listen(ORIGIN, 80, time.duration_millis(5)).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "hi").after(time.duration_millis(20)).kept()]);
+  sim_fetch.new(d).host("example.test", [ORIGIN]).listen(ORIGIN, 80, time.duration_millis(5)).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "hi").after(time.duration_millis(20)).kept()])
 }
 
 function __plat(seed: i64): sim_platform.SimPlatform {
   let d = sim.new(seed);
-  return sim_platform.new(d, __net(d));
+  sim_platform.new(d, __net(d))
 }
 
 function __message(got: Result[HttpResponse, fetch.FetchError]): string {
@@ -38,7 +38,7 @@ function __message(got: Result[HttpResponse, fetch.FetchError]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
@@ -50,7 +50,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     None => {}
   }
   let upstream = __message(plat.http(fetch.get("http://example.test/")));
-  return http.ok(region + " " + plat.now().unix_millis().to_string() + " " + upstream);
+  http.ok(region + " " + plat.now().unix_millis().to_string() + " " + upstream)
 }
 
 function test_config_and_secret_answer_what_was_set(): test.TestOutcome {
@@ -88,7 +88,7 @@ function test_config_and_secret_answer_what_was_set(): test.TestOutcome {
       return test.fail("secret: None");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_env_answers_what_was_set(): test.TestOutcome {
@@ -108,7 +108,7 @@ function test_env_answers_what_was_set(): test.TestOutcome {
       return test.fail("env: None");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_peer_files_and_directories_answer_what_was_set(): test.TestOutcome {
@@ -138,7 +138,7 @@ function test_peer_files_and_directories_answer_what_was_set(): test.TestOutcome
       return test.fail("dir: " + e.message());
     }
   }
-  return test.assert_eq(got, "192.0.2.7:5000 5 7 true");
+  test.assert_eq(got, "192.0.2.7:5000 5 7 true")
 }
 
 function test_the_clock_is_the_simulations(): test.TestOutcome {
@@ -150,7 +150,7 @@ function test_the_clock_is_the_simulations(): test.TestOutcome {
   if p.now().unix_millis() != 25 as i64 {
     return test.fail("now after a 5 ms connect and a 20 ms answer: " + p.now().unix_millis().to_string());
   }
-  return test.assert_eq(p.instant().since(sim.at(time.DURATION_ZERO)).as_nanos(), 25 as i64 * MS);
+  test.assert_eq(p.instant().since(sim.at(time.DURATION_ZERO)).as_nanos(), 25 as i64 * MS)
 }
 
 function test_randomness_is_the_seeds(): test.TestOutcome {
@@ -165,7 +165,7 @@ function test_randomness_is_the_seeds(): test.TestOutcome {
   if c.drv.rng_state() == __plat(7).drv.rng_state() {
     return test.fail("a draw left the PRNG state where it was");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_http_reaches_global_addresses_only(): test.TestOutcome {
@@ -176,7 +176,7 @@ function test_http_reaches_global_addresses_only(): test.TestOutcome {
   if open != "status 200" {
     return test.fail("a global origin: " + open);
   }
-  return test.assert_eq(__message(p.http(fetch.get("http://internal.test/"))), "blocked: 10.0.0.1 is not a global address");
+  test.assert_eq(__message(p.http(fetch.get("http://internal.test/"))), "blocked: 10.0.0.1 is not a global address")
 }
 
 function test_http_reaches_only_the_allow_list(): test.TestOutcome {
@@ -192,7 +192,7 @@ function test_http_reaches_only_the_allow_list(): test.TestOutcome {
       return test.fail(why.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 const PROXY: string = "10.0.0.9";
@@ -211,14 +211,14 @@ function test_http_goes_through_the_proxy_the_env_names(): test.TestOutcome {
       return test.fail("call: " + c.name + " " + c.args);
     }
   }
-  return test.assert_eq(n.connects(), 2);
+  test.assert_eq(n.connects(), 2)
 }
 
 function test_http_keeps_the_connection_for_the_next_request(): test.TestOutcome {
   let p = __plat(1);
   let _ = p.http(fetch.get("http://example.test/"));
   let _ = p.http(fetch.get("http://example.test/"));
-  return test.assert_eq(p.net.connects(), 1);
+  test.assert_eq(p.net.connects(), 1)
 }
 
 // Reads the body of an opened response through the platform: the status,
@@ -248,7 +248,7 @@ function __pieces(plat: platform.Platform, url: string): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_http_open_gives_the_body_in_pieces(): test.TestOutcome {
@@ -261,7 +261,7 @@ function test_http_open_gives_the_body_in_pieces(): test.TestOutcome {
     return test.fail(got);
   }
   let calls = p.calls();
-  return test.assert_eq(calls[calls.len() - 1].name + " " + calls[calls.len() - 1].args, "http GET http://example.test/big");
+  test.assert_eq(calls[calls.len() - 1].name + " " + calls[calls.len() - 1].args, "http GET http://example.test/big")
 }
 
 function test_a_secret_is_logged_by_name_only(): test.TestOutcome {
@@ -279,7 +279,7 @@ function test_a_secret_is_logged_by_name_only(): test.TestOutcome {
       return test.fail("the secret's value is in the call log");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function __until_cancelled(plat: platform.Platform): string {
@@ -296,7 +296,7 @@ function __until_cancelled(plat: platform.Platform): string {
       return steps.to_string() + " steps, no deadline";
     }
   }
-  return "";
+  ""
 }
 
 function test_the_deadline_cancels_on_the_sims_clock(): test.TestOutcome {
@@ -304,7 +304,7 @@ function test_the_deadline_cancels_on_the_sims_clock(): test.TestOutcome {
   if bounded != "4 steps, due at 35 ms" {
     return test.fail("bounded: " + bounded);
   }
-  return test.assert_eq(__until_cancelled(__plat(1)), "100 steps, no deadline");
+  test.assert_eq(__until_cancelled(__plat(1)), "100 steps, no deadline")
 }
 
 function __sent_traceparent(n: sim_fetch.Net): string {
@@ -322,7 +322,7 @@ function __sent_traceparent(n: sim_fetch.Net): string {
       return line.drop(12).trim();
     }
   }
-  return "";
+  ""
 }
 
 function test_http_carries_the_span_upstream(): test.TestOutcome {
@@ -337,18 +337,18 @@ function test_http_carries_the_span_upstream(): test.TestOutcome {
   }
   let own = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
   let _ = p.http(fetch.get("http://example.test/").with_header("traceparent", own));
-  return test.assert_eq(__sent_traceparent(n), own);
+  test.assert_eq(__sent_traceparent(n), own)
 }
 
 function test_a_handler_runs_over_the_simulation(): test.TestOutcome {
   let p = __plat(1).with_config("REGION", "eu-west");
   let resp = handle(http.request("GET", "/"), p);
-  return testing.assert_body(resp, "eu-west 25 status 200");
+  testing.assert_body(resp, "eu-west 25 status 200")
 }
 
 function __user(req: HttpRequest, params: router.Params, plat: sim_platform.SimPlatform): Result[HttpResponse, dyn http.ToResponse] {
   use logged <- accesslog.logged(req, plat);
-  return Ok(http.ok("user " + params.values[0]));
+  Ok(http.ok("user " + params.values[0]))
 }
 
 function test_router_served_in_memory(): test.TestOutcome {
@@ -386,7 +386,7 @@ function test_router_served_in_memory(): test.TestOutcome {
   if !lines.contains("\"body\":\"GET /users/7 200\"") || lines.contains("/nope") {
     return test.fail("access log: " + lines);
   }
-  return test.assert_eq(n.connects(), 1);
+  test.assert_eq(n.connects(), 1)
 }
 
 function main(): i32 {
@@ -406,5 +406,5 @@ function main(): i32 {
   t = t.it("a handler runs over the simulation", test_a_handler_runs_over_the_simulation);
   t = t.it("the deadline cancels on the sim's clock", test_the_deadline_cancels_on_the_sims_clock);
   t = t.it("http carries the span upstream", test_http_carries_the_span_upstream);
-  return t.finish();
+  t.finish()
 }

@@ -13,7 +13,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return o;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The bytes as text: `^[` is ESC, and `<hh>` is a byte that is not a
@@ -29,7 +29,7 @@ function shown(bytes: [u8]): string {
       out += f"<{hex.encode([b])}>";
     }
   }
-  return out;
+  out
 }
 
 // The modes of a screen after the program wrote `text`.
@@ -40,16 +40,16 @@ function modes_after(text: string): i32 {
   }
   let t = term.new(4, 10, 0);
   t = t.feed(bytes);
-  return t.screen.modes;
+  t.screen.modes
 }
 
 function key_is(k: input.Key, mods: i32, modes: i32, want: string): test.TestOutcome {
-  return test.assert_eq(shown(input.key(k, mods, modes)), want);
+  test.assert_eq(shown(input.key(k, mods, modes)), want)
 }
 
 function test_the_arrows(): test.TestOutcome {
   let app = grid.APP_CURSOR;
-  return all_of([
+  all_of([
     key_is(input.Up, 0, 0, "^[[A"),
     key_is(input.Down, 0, 0, "^[[B"),
     key_is(input.Right, 0, 0, "^[[C"),
@@ -68,18 +68,18 @@ function test_the_arrows(): test.TestOutcome {
     key_is(input.End, input.SHIFT | input.ALT | input.CTRL, app, "^[[1;8F"),
     // A bit that is no modifier changes nothing.
     key_is(input.Down, 64, 0, "^[[B"),
-  ]);
+  ])
 }
 
 function test_the_keys_with_a_number(): test.TestOutcome {
-  return all_of([
+  all_of([
     key_is(input.Insert, 0, 0, "^[[2~"),
     key_is(input.Delete, 0, 0, "^[[3~"),
     key_is(input.PageUp, 0, 0, "^[[5~"),
     key_is(input.PageDown, 0, 0, "^[[6~"),
     key_is(input.Delete, input.CTRL, 0, "^[[3;5~"),
     key_is(input.PageUp, input.SHIFT, grid.APP_CURSOR, "^[[5;2~"),
-  ]);
+  ])
 }
 
 function test_the_function_keys(): test.TestOutcome {
@@ -87,7 +87,7 @@ function test_the_function_keys(): test.TestOutcome {
   for n in 1..=12 {
     plain += shown(input.key(input.F(n), 0, 0)) + " ";
   }
-  return all_of([
+  all_of([
     test.assert_eq(plain, "^[OP ^[OQ ^[OR ^[OS ^[[15~ ^[[17~ ^[[18~ ^[[19~ ^[[20~ ^[[21~ ^[[23~ ^[[24~ "),
     key_is(input.F(1), input.SHIFT, 0, "^[[1;2P"),
     key_is(input.F(4), input.CTRL, 0, "^[[1;5S"),
@@ -95,11 +95,11 @@ function test_the_function_keys(): test.TestOutcome {
     key_is(input.F(12), input.CTRL | input.SHIFT, 0, "^[[24;6~"),
     key_is(input.F(0), 0, 0, ""),
     key_is(input.F(13), 0, 0, ""),
-  ]);
+  ])
 }
 
 function test_enter_tab_backspace_and_escape(): test.TestOutcome {
-  return all_of([
+  all_of([
     key_is(input.Enter, 0, 0, "<0d>"),
     key_is(input.Enter, input.ALT, 0, "^[<0d>"),
     key_is(input.Tab, 0, 0, "<09>"),
@@ -112,15 +112,15 @@ function test_enter_tab_backspace_and_escape(): test.TestOutcome {
     key_is(input.Escape, input.ALT, 0, "^[^["),
     // DECCKM does not change these keys.
     key_is(input.Enter, 0, grid.APP_CURSOR, "<0d>"),
-  ]);
+  ])
 }
 
 function char_is(code: i32, mods: i32, want: string): test.TestOutcome {
-  return test.assert_eq(shown(input.character(code, mods)), want);
+  test.assert_eq(shown(input.character(code, mods)), want)
 }
 
 function test_characters(): test.TestOutcome {
-  return all_of([
+  all_of([
     char_is(0x61, 0, "a"),
     char_is(0x41, input.SHIFT, "A"),
     char_is(0xe9, 0, "<c3><a9>"),
@@ -133,11 +133,11 @@ function test_characters(): test.TestOutcome {
     char_is(0xd800, 0, ""),
     char_is(0xdfff, 0, ""),
     char_is(0x110000, 0, ""),
-  ]);
+  ])
 }
 
 function test_ctrl_and_a_character(): test.TestOutcome {
-  return all_of([
+  all_of([
     char_is(0x61, input.CTRL, "<01>"),
     char_is(0x41, input.CTRL, "<01>"),
     char_is(0x63, input.CTRL, "<03>"),
@@ -162,11 +162,11 @@ function test_ctrl_and_a_character(): test.TestOutcome {
     char_is(0x7b, input.CTRL, "{"),
     char_is(0xe9, input.CTRL, "<c3><a9>"),
     char_is(0x63, input.CTRL | input.ALT, "^[<03>"),
-  ]);
+  ])
 }
 
 function pad_is(code: i32, modes: i32, want: string): test.TestOutcome {
-  return test.assert_eq(shown(input.keypad(code, 0, modes)), want);
+  test.assert_eq(shown(input.keypad(code, 0, modes)), want)
 }
 
 function test_the_keypad(): test.TestOutcome {
@@ -175,7 +175,7 @@ function test_the_keypad(): test.TestOutcome {
   for d in 0x30..=0x39 {
     digits += shown(input.keypad(d, 0, app));
   }
-  return all_of([
+  all_of([
     test.assert_eq(digits, "^[Op^[Oq^[Or^[Os^[Ot^[Ou^[Ov^[Ow^[Ox^[Oy"),
     pad_is(0x2a, app, "^[Oj"),
     pad_is(0x2b, app, "^[Ok"),
@@ -190,7 +190,7 @@ function test_the_keypad(): test.TestOutcome {
     pad_is(0x35, 0, "5"),
     pad_is(0x0d, 0, "<0d>"),
     pad_is(0x35, grid.APP_CURSOR, "5"),
-  ]);
+  ])
 }
 
 function pasted(text: string, modes: i32): string {
@@ -198,12 +198,12 @@ function pasted(text: string, modes: i32): string {
   for b in text {
     bytes = bytes.append(b);
   }
-  return shown(input.paste(bytes, modes));
+  shown(input.paste(bytes, modes))
 }
 
 function test_a_paste(): test.TestOutcome {
   let on = grid.BRACKETED_PASTE;
-  return all_of([
+  all_of([
     test.assert_eq(pasted("ls -l", 0), "ls -l"),
     test.assert_eq(pasted("", 0), ""),
     // Each end of a line is CR.
@@ -222,26 +222,26 @@ function test_a_paste(): test.TestOutcome {
     test.assert_eq(pasted("a\x1b[201~rm -rf", on), "^[[200~a[201~rm -rf^[[201~"),
     test.assert_eq(pasted("\x1b\x1b", on), "^[[200~^[[201~"),
     test.assert_eq(pasted("é", on), "^[[200~<c3><a9>^[[201~"),
-  ]);
+  ])
 }
 
 function mouse_is(action: input.MouseAction, button: i32, x: i32, y: i32, mods: i32, modes: i32, want: string): test.TestOutcome {
-  return test.assert_eq(shown(input.mouse(input.Mouse { action: action, button: button, x: x, y: y, mods: mods }, modes)), want);
+  test.assert_eq(shown(input.mouse(input.Mouse { action: action, button: button, x: x, y: y, mods: mods }, modes)), want)
 }
 
 function test_no_report_without_a_mouse_mode(): test.TestOutcome {
-  return all_of([
+  all_of([
     mouse_is(input.Press, input.LEFT, 0, 0, 0, 0, ""),
     mouse_is(input.WheelUp, input.NO_BUTTON, 0, 0, 0, 0, ""),
     // The form of the report alone asks for no report.
     mouse_is(input.Press, input.LEFT, 0, 0, 0, grid.MOUSE_SGR, ""),
     mouse_is(input.Move, input.LEFT, 0, 0, 0, grid.MOUSE_SGR | grid.BRACKETED_PASTE, ""),
-  ]);
+  ])
 }
 
 function test_the_sgr_reports(): test.TestOutcome {
   let m = grid.MOUSE_BUTTONS | grid.MOUSE_SGR;
-  return all_of([
+  all_of([
     mouse_is(input.Press, input.LEFT, 0, 0, 0, m, "^[[<0;1;1M"),
     mouse_is(input.Press, input.MIDDLE, 9, 4, 0, m, "^[[<1;10;5M"),
     mouse_is(input.Press, input.RIGHT, 79, 23, 0, m, "^[[<2;80;24M"),
@@ -257,7 +257,7 @@ function test_the_sgr_reports(): test.TestOutcome {
     mouse_is(input.Press, input.LEFT, 0, 0, input.CTRL, m, "^[[<16;1;1M"),
     mouse_is(input.Press, input.RIGHT, 0, 0, input.SHIFT | input.ALT | input.CTRL, m, "^[[<30;1;1M"),
     mouse_is(input.WheelDown, input.NO_BUTTON, 0, 0, input.CTRL, m, "^[[<81;1;1M"),
-  ]);
+  ])
 }
 
 function test_the_reports_of_a_motion(): test.TestOutcome {
@@ -265,7 +265,7 @@ function test_the_reports_of_a_motion(): test.TestOutcome {
   let buttons = grid.MOUSE_BUTTONS | sgr;
   let drag = grid.MOUSE_DRAG | sgr;
   let motion = grid.MOUSE_MOTION | sgr;
-  return all_of([
+  all_of([
     // The mode 1000 reports no motion.
     mouse_is(input.Move, input.LEFT, 1, 1, 0, buttons, ""),
     mouse_is(input.Move, input.NO_BUTTON, 1, 1, 0, buttons, ""),
@@ -280,12 +280,12 @@ function test_the_reports_of_a_motion(): test.TestOutcome {
     mouse_is(input.Move, input.NO_BUTTON, 1, 1, 0, motion, "^[[<35;2;2M"),
     mouse_is(input.Move, input.LEFT, 1, 1, input.CTRL, motion, "^[[<48;2;2M"),
     mouse_is(input.Press, input.MIDDLE, 1, 1, 0, motion, "^[[<1;2;2M"),
-  ]);
+  ])
 }
 
 function test_the_reports_of_three_bytes(): test.TestOutcome {
   let m = grid.MOUSE_BUTTONS;
-  return all_of([
+  all_of([
     mouse_is(input.Press, input.LEFT, 0, 0, 0, m, "^[[M !!"),
     mouse_is(input.Press, input.RIGHT, 9, 4, 0, m, "^[[M\"*%"),
     // A release does not name its button.
@@ -301,17 +301,17 @@ function test_the_reports_of_three_bytes(): test.TestOutcome {
     mouse_is(input.Press, input.LEFT, 94, 0, 0, m, "^[[M <7f>!"),
     mouse_is(input.Press, input.LEFT, 223, 0, 0, m, ""),
     mouse_is(input.Press, input.LEFT, 0, 223, 0, m, ""),
-  ]);
+  ])
 }
 
 function test_an_event_that_is_not_correct(): test.TestOutcome {
   let m = grid.MOUSE_MOTION | grid.MOUSE_SGR;
-  return all_of([
+  all_of([
     mouse_is(input.Press, input.LEFT, -1, 0, 0, m, ""),
     mouse_is(input.Press, input.LEFT, 0, -1, 0, m, ""),
     mouse_is(input.Press, -1, 0, 0, 0, m, ""),
     mouse_is(input.Press, 4, 0, 0, 0, m, ""),
-  ]);
+  ])
 }
 
 // The screen sets the modes from the output of the program, and the keys
@@ -321,7 +321,7 @@ function test_the_modes_of_a_screen(): test.TestOutcome {
   let app = modes_after("\x1b[?1h\x1b=\x1b[?2004h\x1b[?1002;1006h");
   let back = modes_after("\x1b[?1h\x1b=\x1b[?2004h\x1b[?1002;1006h\x1b[?1l\x1b>\x1b[?2004l\x1b[?1002;1006l");
   let press = input.Mouse { action: input.Press, button: input.LEFT, x: 2, y: 1, mods: 0 };
-  return all_of([
+  all_of([
     key_is(input.Up, 0, start, "^[[A"),
     pad_is(0x31, start, "1"),
     test.assert_eq(pasted("x\n", start), "x<0d>"),
@@ -334,7 +334,7 @@ function test_the_modes_of_a_screen(): test.TestOutcome {
     pad_is(0x31, back, "1"),
     test.assert_eq(pasted("x\n", back), "x<0d>"),
     test.assert_eq(shown(input.mouse(press, back)), ""),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -353,5 +353,5 @@ function main(): i32 {
   r = r.it("the mouse reports of three bytes", test_the_reports_of_three_bytes);
   r = r.it("a mouse event that is not correct", test_an_event_that_is_not_correct);
   r = r.it("the keys follow the modes of a screen", test_the_modes_of_a_screen);
-  return r.finish();
+  r.finish()
 }

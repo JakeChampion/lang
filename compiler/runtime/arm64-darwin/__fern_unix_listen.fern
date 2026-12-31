@@ -28,5 +28,5 @@ function __fern_unix_listen(path: string, backlog: i32): i32 {
     __syscall3(6, fd as i64, 0, 0);
     return r;
   }
-  return fd;
+  fd
 }

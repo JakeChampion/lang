@@ -29,13 +29,13 @@ pub const NOT_ONE: string = "The file is not a backup of Fern Files.";
 
 function key_of(password: string, salt: u8[], rounds: i32): Result[chacha20poly1305.Key, string] {
   let bytes = crypto.pbkdf2_sha256(password.bytes(), salt, rounds, 32).map_err((e: crypto.Pbkdf2Error): string => NOT_ONE)?;
-  return chacha20poly1305.key(bytes).map_err((e: aead.AeadError): string => NOT_ONE);
+  chacha20poly1305.key(bytes).map_err((e: aead.AeadError): string => NOT_ONE)
 }
 
 // The settings that a backup keeps. The password of the app and a copy
 // that did not end stay on the phone.
 pub function kept(p: files.Prefs): files.Prefs {
-  return files.Prefs { ...p, lock: "", left: None };
+  files.Prefs { ...p, lock: "", left: None }
 }
 
 // The text of a backup file of the preferences and the servers. `salt`
@@ -44,7 +44,7 @@ pub function seal(p: files.Prefs, servers: files.Saved[], password: string, salt
   let clear = kv.empty("").set("prefs", prefs.encode(kept(p))).set("servers", vault.encode(servers)).encode();
   let key = key_of(password, salt, guard.ROUNDS)?;
   let sealed = key.seal_random(clear.bytes(), HEAD.bytes()).map_err((e: aead.AeadError): string => "The app could not seal the backup.")?;
-  return Ok([HEAD, guard.ROUNDS.to_string(), hex.encode(salt), base64.encode(sealed)].join("\n") + "\n");
+  Ok([HEAD, guard.ROUNDS.to_string(), hex.encode(salt), base64.encode(sealed)].join("\n") + "\n")
 }
 
 // The preferences and the servers of the text of a backup file.
@@ -70,7 +70,7 @@ pub function open(text: string, password: string): Result[(files.Prefs, files.Sa
   let Ok(store) = kv.decode("", utf8.from_bytes_lossy(clear)) else {
     return Err(NOT_ONE);
   };
-  return Ok((kept(prefs.decode(store.text("prefs", ""))), vault.decode(store.text("servers", ""))));
+  Ok((kept(prefs.decode(store.text("prefs", ""))), vault.decode(store.text("servers", ""))))
 }
 
 // Writes the backup file at `path`, and gives true when the file is there.
@@ -78,7 +78,7 @@ pub function write(p: files.Prefs, servers: files.Saved[], password: string, sal
   let Ok(text) = seal(p, servers, password, salt) else {
     return false;
   };
-  return write_file(path, text).is_ok();
+  write_file(path, text).is_ok()
 }
 
 // The preferences and the servers of the backup file at `path`.
@@ -86,5 +86,5 @@ pub function read(path: string, password: string): Result[(files.Prefs, files.Sa
   let Ok(text) = read_file(path) else {
     return Err("The app could not read the file.");
   };
-  return open(text, password);
+  open(text, password)
 }

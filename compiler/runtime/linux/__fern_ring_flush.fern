@@ -3,5 +3,5 @@ function __fern_ring_flush(blk: usize): i32 {
   if queued == 0 {
     return 0;
   }
-  return __syscall6(426, __load_i32(blk) as i64, queued as i64, 0, 0, 0, 0) as i32;
+  __syscall6(426, __load_i32(blk) as i64, queued as i64, 0, 0, 0, 0) as i32
 }

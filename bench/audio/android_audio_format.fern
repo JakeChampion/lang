@@ -45,5 +45,5 @@ pub function main(): i32 {
       return 3;
     }
   }
-  return 0;
+  0
 }

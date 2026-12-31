@@ -10,15 +10,15 @@ import "./lib/ld";
 struct Operand { v: ld.LD, width: i32, prec: i32 }
 
 function auto_prec(): i32 {
-  return 2147483647;
+  2147483647
 }
 
 function fast_step_limit(): u64 {
-  return 200 as u64;
+  200 as u64
 }
 
 function block_bytes(): i32 {
-  return 4096;
+  4096
 }
 
 function help_text(): string {
@@ -46,11 +46,11 @@ function help_text(): string {
   out += "FORMAT must be suitable for printing one argument of type 'double';\n";
   out += "it defaults to %.PRECf if FIRST, INCREMENT, and LAST are all fixed point\n";
   out += "decimal numbers with maximum precision PREC, and to %g otherwise.\n";
-  return out;
+  out
 }
 
 function is_digit(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function all_digits(s: string): bool {
@@ -64,7 +64,7 @@ function all_digits(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function contains(s: string, byte: i32): bool {
@@ -75,7 +75,7 @@ function contains(s: string, byte: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function scan_arg(f: ld.Format, s: string): Operand {
@@ -87,7 +87,7 @@ function scan_arg(f: ld.Format, s: string): Operand {
     gnu.die_usage("invalid " + diagnostic.quote("not-a-number") + " argument: " + diagnostic.quote(s), 1);
   }
   let wp: (i32, i32) = width_and_precision(s);
-  return Operand { v: r.v, width: wp.0, prec: wp.1 };
+  Operand { v: r.v, width: wp.0, prec: wp.1 }
 }
 
 function width_and_precision(arg: string): (i32, i32) {
@@ -130,7 +130,7 @@ function width_and_precision(arg: string): (i32, i32) {
   if width < 1 {
     width = 1;
   }
-  return (width, prec);
+  (width, prec)
 }
 
 function skip_blanks_and_plus(s: string): string {
@@ -143,7 +143,7 @@ function skip_blanks_and_plus(s: string): string {
     }
     break;
   }
-  return slice_unchecked(s, i, s.len()) + "";
+  slice_unchecked(s, i, s.len()) + ""
 }
 
 function mantissa_end(s: string): i32 {
@@ -161,7 +161,7 @@ function mantissa_end(s: string): i32 {
     }
     i += 1;
   }
-  return s.len();
+  s.len()
 }
 
 function exponent_value(s: string, mant: i32): i32 {
@@ -184,7 +184,7 @@ function exponent_value(s: string, mant: i32): i32 {
   if neg {
     return -v;
   }
-  return v;
+  v
 }
 
 function index_of_byte(s: string, byte: i32, limit: i32): i32 {
@@ -195,7 +195,7 @@ function index_of_byte(s: string, byte: i32, limit: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function digit_run(s: string, from: i32, limit: i32): i32 {
@@ -203,27 +203,27 @@ function digit_run(s: string, from: i32, limit: i32): i32 {
   while i < limit && is_digit(s[i] as i32) {
     i += 1;
   }
-  return i - from;
+  i - from
 }
 
 struct Spec { minus: bool, plus: bool, space: bool, hash: bool, zero: bool, width: i64, prec: i64, conv: i32 }
 
 function spec(conv: i32): Spec {
-  return Spec { minus: false, plus: false, space: false, hash: false, zero: false, width: none(), prec: none(), conv: conv };
+  Spec { minus: false, plus: false, space: false, hash: false, zero: false, width: none(), prec: none(), conv: conv }
 }
 
 function none(): i64 {
-  return 0 as i64 - 1 as i64;
+  0 as i64 - 1 as i64
 }
 
 struct Fmt { pre: string, spec: Spec, post: string, ldbl: ld.Format }
 
 function int_max(): i64 {
-  return 2147483647 as i64;
+  2147483647 as i64
 }
 
 function fmt_overflows(f: Fmt): bool {
-  return f.spec.width > int_max() || f.spec.prec > int_max();
+  f.spec.width > int_max() || f.spec.prec > int_max()
 }
 
 function default_format(ldbl: ld.Format, first: Operand, step: Operand, last: Operand, equal_width: bool): Fmt {
@@ -245,7 +245,7 @@ function default_format(ldbl: ld.Format, first: Operand, step: Operand, last: Op
     return Fmt { pre: "", spec: Spec { ...s, zero: true, width: width as i64, prec: prec as i64 }, post: "", ldbl: ldbl };
   }
   let f = spec(102);
-  return Fmt { pre: "", spec: Spec { ...f, prec: prec as i64 }, post: "", ldbl: ldbl };
+  Fmt { pre: "", spec: Spec { ...f, prec: prec as i64 }, post: "", ldbl: ldbl }
 }
 
 function rewidth(op: Operand, prec: i32): i32 {
@@ -259,7 +259,7 @@ function rewidth(op: Operand, prec: i32): i32 {
   if prec > 0 {
     return int_digits + 1 + prec;
   }
-  return int_digits;
+  int_digits
 }
 
 function parse_format(ldbl: ld.Format, f: string): Fmt {
@@ -297,7 +297,7 @@ function parse_format(ldbl: ld.Format, f: string): Fmt {
   if find_directive(f, i + 1) >= 0 {
     format_die(f, "has too many % directives");
   }
-  return Fmt { pre: literal(slice_unchecked(f, 0, start) + ""), spec: Spec { ...sp, conv: conv }, post: literal(slice_unchecked(f, i + 1, f.len()) + ""), ldbl: ldbl };
+  Fmt { pre: literal(slice_unchecked(f, 0, start) + ""), spec: Spec { ...sp, conv: conv }, post: literal(slice_unchecked(f, i + 1, f.len()) + ""), ldbl: ldbl }
 }
 
 function find_directive(f: string, from: i32): i32 {
@@ -312,7 +312,7 @@ function find_directive(f: string, from: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function literal(s: string): string {
@@ -328,7 +328,7 @@ function literal(s: string): string {
     }
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function format_die(f: string, what: string): () {
@@ -337,7 +337,7 @@ function format_die(f: string, what: string): () {
 }
 
 function is_flag(b: i32): bool {
-  return b == 45 || b == 43 || b == 35 || b == 48 || b == 32 || b == 39;
+  b == 45 || b == 43 || b == 35 || b == 48 || b == 32 || b == 39
 }
 
 function apply_flag(s: Spec, b: i32): Spec {
@@ -356,15 +356,15 @@ function apply_flag(s: Spec, b: i32): Spec {
   if b == 32 {
     return Spec { ...s, space: true };
   }
-  return s;
+  s
 }
 
 function is_float_conv(b: i32): bool {
-  return b == 97 || b == 65 || b == 101 || b == 69 || b == 102 || b == 70 || b == 103 || b == 71;
+  b == 97 || b == 65 || b == 101 || b == 69 || b == 102 || b == 70 || b == 103 || b == 71
 }
 
 function one_byte(b: i32): string {
-  return unsafe { string_from_bytes_unchecked([b as u8]) };
+  unsafe { string_from_bytes_unchecked([b as u8]) }
 }
 
 function read_number(s: string, i: i32): (i64, i32) {
@@ -376,20 +376,20 @@ function read_number(s: string, i: i32): (i64, i32) {
     }
     j += 1;
   }
-  return (v, j);
+  (v, j)
 }
 
 struct Block { buf: u8[], n: i32 }
 
 function slack_bytes(): i32 {
-  return 4096;
+  4096
 }
 
 function put_bytes(own o: io_buffered.BufWriter, buf: u8[], n: i32): io_buffered.BufWriter {
   if n == 0 {
     return o;
   }
-  return gnu.put(o, slice_unchecked(unsafe { string_from_bytes_unchecked(buf) }, 0, n));
+  gnu.put(o, slice_unchecked(unsafe { string_from_bytes_unchecked(buf) }, 0, n))
 }
 
 function reserve(b: Block, k: i32): Block {
@@ -402,16 +402,16 @@ function reserve(b: Block, k: i32): Block {
     wider = wider.with(i, b.buf[i]);
     i += 1;
   }
-  return Block { buf: wider, n: b.n };
+  Block { buf: wider, n: b.n }
 }
 
 function block_new(): Block {
-  return Block { buf: __alloc_u8(block_bytes() + slack_bytes()), n: 0 };
+  Block { buf: __alloc_u8(block_bytes() + slack_bytes()), n: 0 }
 }
 
 function push_byte(b: Block, byte: i32): Block {
   let out = reserve(b, 1);
-  return Block { ...out, buf: out.buf.with(out.n, byte as u8), n: out.n + 1 };
+  Block { ...out, buf: out.buf.with(out.n, byte as u8), n: out.n + 1 }
 }
 
 function push_str(b: Block, s: string): Block {
@@ -421,25 +421,25 @@ function push_str(b: Block, s: string): Block {
     out = Block { ...out, buf: out.buf.with(out.n, s[i]), n: out.n + 1 };
     i += 1;
   }
-  return out;
+  out
 }
 
 function drain(own o: io_buffered.BufWriter, b: Block): (io_buffered.BufWriter, Block) {
   if b.n < block_bytes() {
     return (o, b);
   }
-  return flush_block(o, b);
+  flush_block(o, b)
 }
 
 function flush_block(own o: io_buffered.BufWriter, b: Block): (io_buffered.BufWriter, Block) {
-  return (put_bytes(o, b.buf, b.n), Block { ...b, n: 0 });
+  (put_bytes(o, b.buf, b.n), Block { ...b, n: 0 })
 }
 
 function terminate(b: Block, written: bool): Block {
   if !written {
     return b;
   }
-  return push_byte(b, 10);
+  push_byte(b, 10)
 }
 
 function block_finish(own o: io_buffered.BufWriter, b: Block): () {
@@ -462,14 +462,14 @@ function digits_of(v: u64): u8[] {
     d = d.with(i, (48 + (x % (10 as u64)) as i32) as u8);
     x /= 10 as u64;
   }
-  return d;
+  d
 }
 
 function abs_i64(v: i64): u64 {
   if v < 0 as i64 {
     return 0 as u64 - v as u64;
   }
-  return v as u64;
+  v as u64
 }
 
 function add_digits(own d: u8[], n: u64): u8[] {
@@ -494,7 +494,7 @@ function add_digits(own d: u8[], n: u64): u8[] {
   if carry == 0 as u64 {
     return d;
   }
-  return concat_digits(digits_of(carry), d);
+  concat_digits(digits_of(carry), d)
 }
 
 function sub_digits(own d: u8[], n: u64): u8[] {
@@ -525,7 +525,7 @@ function sub_digits(own d: u8[], n: u64): u8[] {
   if z == 0 {
     return d;
   }
-  return slice_digits(d, z, d.len());
+  slice_digits(d, z, d.len())
 }
 
 function concat_digits(a: u8[], b: u8[]): u8[] {
@@ -542,7 +542,7 @@ function concat_digits(a: u8[], b: u8[]): u8[] {
     out = out.with(i + j, v);
     j += 1;
   }
-  return out;
+  out
 }
 
 function slice_digits(d: u8[], from: i32, to: i32): u8[] {
@@ -553,7 +553,7 @@ function slice_digits(d: u8[], from: i32, to: i32): u8[] {
     out = out.with(i - from, v);
     i += 1;
   }
-  return out;
+  out
 }
 
 function zero_digits(n: i32): u8[] {
@@ -563,7 +563,7 @@ function zero_digits(n: i32): u8[] {
     out = out.with(i, 48 as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function inc_fixed(own d: u8[]): u8[] {
@@ -576,7 +576,7 @@ function inc_fixed(own d: u8[]): u8[] {
     d = d.with(i, 48 as u8);
     i -= 1;
   }
-  return d;
+  d
 }
 
 function cmp_digits(a: u8[], b: u8[]): i32 {
@@ -596,7 +596,7 @@ function cmp_digits(a: u8[], b: u8[]): i32 {
     }
     i += 1;
   }
-  return 0;
+  0
 }
 
 function trim_zeros(s: string): u8[] {
@@ -610,7 +610,7 @@ function trim_zeros(s: string): u8[] {
     out = out.with(j - i, s[j]);
     j += 1;
   }
-  return out;
+  out
 }
 
 function digits_to_u64(d: u8[]): Option[u64] {
@@ -623,7 +623,7 @@ function digits_to_u64(d: u8[]): Option[u64] {
     v = v * (10 as u64) + (d[i] as i32 - 48) as u64;
     i += 1;
   }
-  return Some(v);
+  Some(v)
 }
 
 function fixed_digits(mag_len: i32, prec: i32, width: i32): i32 {
@@ -638,14 +638,14 @@ function fixed_digits(mag_len: i32, prec: i32, width: i32): i32 {
   if digits < room {
     digits = room;
   }
-  return digits;
+  digits
 }
 
 function digit_col(i: i32, digits: i32, prec: i32): i32 {
   if prec > 0 && i >= digits - prec {
     return i + 1;
   }
-  return i;
+  i
 }
 
 function emit_fixed(h: usize, mag: u8[], neg: bool, prec: i32, width: i32): () {
@@ -689,19 +689,19 @@ function push_zeros(h: usize, n: i32): () {
 }
 
 function zeros(): string {
-  return "0000000000000000000000000000000000000000000000000000000000000000";
+  "0000000000000000000000000000000000000000000000000000000000000000"
 }
 
 function block_digits(): i32 {
-  return 3;
+  3
 }
 
 function block_span(): i32 {
-  return 1000;
+  1000
 }
 
 function block_step(step: u64): bool {
-  return step <= 10 as u64 && block_span() as u64 % step == 0 as u64;
+  step <= 10 as u64 && block_span() as u64 % step == 0 as u64
 }
 
 function digit_seq(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: Option[u8[]], prec: i32, width: i32, sep: string, lead: bool): io_buffered.BufWriter {
@@ -743,7 +743,7 @@ function digit_seq(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: 
     }
     cur = add_digits(cur, step);
   }
-  return w;
+  w
 }
 
 function low_value(cur: u8[]): i32 {
@@ -756,7 +756,7 @@ function low_value(cur: u8[]): i32 {
     v = v * 10 + (cur[i] as i32 - 48);
     i += 1;
   }
-  return v;
+  v
 }
 
 function block_bound(bound: Option[u8[]], r: i32): Option[u8[]] {
@@ -776,7 +776,7 @@ function block_index(cur: u8[]): u8[] {
   if cur.len() <= block_digits() {
     return zero_digits(1);
   }
-  return slice_digits(cur, 0, cur.len() - block_digits());
+  slice_digits(cur, 0, cur.len() - block_digits())
 }
 
 function block_ok(cur: u8[], r: i32, qmax: Option[u8[]], prec: i32, width: i32): bool {
@@ -790,7 +790,7 @@ function block_ok(cur: u8[], r: i32, qmax: Option[u8[]], prec: i32, width: i32):
   if q.len() == 1 && q[0] as i32 == 48 {
     return fixed_digits(1, prec, width) == fixed_digits(block_digits(), prec, width);
   }
-  return true;
+  true
 }
 
 function block_fits(q: u8[], z: i32, qmax: Option[u8[]]): bool {
@@ -864,14 +864,14 @@ function blocks(own o: io_buffered.BufWriter, q: u8[], r: i32, step: i32, qmax: 
 function first_term(q: u8[], r: i32): u8[] {
   let start = concat_digits(q, zero_digits(block_digits()));
   start = add_digits(start, r as u64);
-  return start;
+  start
 }
 
 function pad_digits(q: u8[], p: i32): u8[] {
   if q.len() == 1 && q[0] as i32 == 48 {
     return zero_digits(p);
   }
-  return concat_digits(zero_digits(p - q.len()), q);
+  concat_digits(zero_digits(p - q.len()), q)
 }
 
 function template(prefix: u8[], r: i32, step: i32, prec: i32, sep: string, rec: i32): u8[] {
@@ -907,7 +907,7 @@ function template(prefix: u8[], r: i32, step: i32, prec: i32, sep: string, rec: 
     }
     low += step;
   }
-  return t;
+  t
 }
 
 function power_of_ten(n: i32): i32 {
@@ -917,7 +917,7 @@ function power_of_ten(n: i32): i32 {
     v *= 10;
     i += 1;
   }
-  return v;
+  v
 }
 
 function patch(own t: u8[], col: i32, rec: i32, m: i32, v: u8): u8[] {
@@ -928,7 +928,7 @@ function patch(own t: u8[], col: i32, rec: i32, m: i32, v: u8): u8[] {
     pos += rec;
     i += 1;
   }
-  return t;
+  t
 }
 
 function seq_fast(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: Option[u8[]], sep: string): io_buffered.BufWriter {
@@ -940,7 +940,7 @@ function seq_fast(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: O
     },
     None => {}
   }
-  return gnu.put(digit_seq(o, first, step, bound, 0, 0, sep, false), "\n");
+  gnu.put(digit_seq(o, first, step, bound, 0, 0, sep, false), "\n")
 }
 
 function render(ldbl: ld.Format, spec: Spec, v: ld.LD): Option[string] {
@@ -973,14 +973,14 @@ function render(ldbl: ld.Format, spec: Spec, v: ld.LD): Option[string] {
   if lc == 101 {
     return field(spec, prefix, ld.sci(d, prec, spec.hash, upper, extra));
   }
-  return field(spec, prefix, ld.general(d, prec, spec.hash, upper, extra));
+  field(spec, prefix, ld.general(d, prec, spec.hash, upper, extra))
 }
 
 function field(spec: Spec, prefix: string, b: ld.Body): Option[string] {
   if b.refused {
     return None;
   }
-  return pad(spec, prefix, b.text(), true);
+  pad(spec, prefix, b.text(), true)
 }
 
 function hex_field(ldbl: ld.Format, spec: Spec, v: ld.LD, prefix: string, upper: bool): Option[string] {
@@ -993,7 +993,7 @@ function hex_field(ldbl: ld.Format, spec: Spec, v: ld.LD, prefix: string, upper:
     radix = "0X";
     body = body.to_upper();
   }
-  return pad(spec, prefix + radix, body, true);
+  pad(spec, prefix + radix, body, true)
 }
 
 function pad(spec: Spec, prefix: string, body: string, zero_ok: bool): Option[string] {
@@ -1015,7 +1015,7 @@ function pad(spec: Spec, prefix: string, body: string, zero_ok: bool): Option[st
   if spec.zero && zero_ok {
     return Some(prefix + "0".repeat(fill) + body);
   }
-  return Some(" ".repeat(fill) + prefix + body);
+  Some(" ".repeat(fill) + prefix + body)
 }
 
 function sign_prefix(spec: Spec, neg: bool): string {
@@ -1028,14 +1028,14 @@ function sign_prefix(spec: Spec, neg: bool): string {
   if spec.space {
     return " ";
   }
-  return "";
+  ""
 }
 
 function lower(b: i32): i32 {
   if b >= 65 && b <= 90 {
     return b + 32;
   }
-  return b;
+  b
 }
 
 function print_numbers(own o: io_buffered.BufWriter, b: Block, f: Fmt, first: ld.LD, step: ld.LD, last: ld.LD, sep: string): (io_buffered.BufWriter, Block) {
@@ -1096,7 +1096,7 @@ function out_of_range(x: ld.LD, step: ld.LD, last: ld.LD): bool {
   if step.neg {
     return x.cmp(last) < 0;
   }
-  return last.cmp(x) < 0;
+  last.cmp(x) < 0
 }
 
 function emit_term(own o: io_buffered.BufWriter, b: Block, f: Fmt, v: ld.LD): (io_buffered.BufWriter, Block) {
@@ -1177,7 +1177,7 @@ function scaled(arg: string, p: i32, limit: u64): Option[i64] {
   if neg {
     return Some(0 as i64 - v);
   }
-  return Some(v);
+  Some(v)
 }
 
 function is_fixed_point(f: Fmt, has_format: bool): bool {
@@ -1193,7 +1193,7 @@ function is_fixed_point(f: Fmt, has_format: bool): bool {
   if has_format && (f.spec.zero || f.spec.width > 0 as i64) {
     return false;
   }
-  return true;
+  true
 }
 
 function zero_term_neg(f: ld.Format, first: ld.LD, step: ld.LD, fi: i64, si: i64): bool {
@@ -1207,7 +1207,7 @@ function zero_term_neg(f: ld.Format, first: ld.LD, step: ld.LD, fi: i64, si: i64
   if k == 0 as i64 {
     return first.neg;
   }
-  return f.add(first, f.mul(f.from_i64(k), step)).neg;
+  f.add(first, f.mul(f.from_i64(k), step)).neg
 }
 
 function dec_seq(own o: io_buffered.BufWriter, first: i64, step: i64, last: i64, prec: i32, width: i32, sep: string, zero_neg: bool): io_buffered.BufWriter {
@@ -1237,7 +1237,7 @@ function dec_seq(own o: io_buffered.BufWriter, first: i64, step: i64, last: i64,
   if start <= last {
     w = digit_seq(w, digits_of(start as u64), step as u64, Some(digits_of(last as u64)), prec, width, sep, lead);
   }
-  return gnu.put(w, "\n");
+  gnu.put(w, "\n")
 }
 
 function dec_terms(own o: io_buffered.BufWriter, first: i64, last: i64, step: i64, prec: i32, width: i32, sep: string, zero_neg: bool, lead: bool): io_buffered.BufWriter {
@@ -1264,7 +1264,7 @@ function dec_terms(own o: io_buffered.BufWriter, first: i64, last: i64, step: i6
       x = y;
     }
   }
-  return w;
+  w
 }
 
 function step_mag(own mag: u8[], x: i64, y: i64, step: i64): u8[] {
@@ -1275,7 +1275,7 @@ function step_mag(own mag: u8[], x: i64, y: i64, step: i64): u8[] {
   if x < 0 as i64 && y <= 0 as i64 || x > 0 as i64 && y >= 0 as i64 {
     return sub_digits(mag, up);
   }
-  return digits_of(abs_i64(y));
+  digits_of(abs_i64(y))
 }
 
 struct Args { format: string, has_format: bool, sep: string, equal_width: bool, operands: string[] }
@@ -1310,7 +1310,7 @@ function parse_args(argv: string[]): Args {
       }
     }
   }
-  return Args { format: format, has_format: has_format, sep: sep, equal_width: equal_width, operands: g.operands() };
+  Args { format: format, has_format: has_format, sep: sep, equal_width: equal_width, operands: g.operands() }
 }
 
 struct Fast { first: u8[], step: u64, bound: Option[u8[]] }
@@ -1319,7 +1319,7 @@ function first_digits(ldbl: ld.Format, v: ld.LD, text: string): Option[u8[]] {
   if all_digits(text) {
     return Some(trim_zeros(text));
   }
-  return whole_digits(ldbl, v);
+  whole_digits(ldbl, v)
 }
 
 function whole_digits(ldbl: ld.Format, v: ld.LD): Option[u8[]] {
@@ -1358,7 +1358,7 @@ function bound_digits(v: ld.LD): Option[Option[u8[]]] {
   if n > d.digits.len() {
     return Some(Some(trim_zeros(d.digits + "0".repeat(n - d.digits.len()))));
   }
-  return Some(Some(trim_zeros(slice_unchecked(d.digits, 0, n) + "")));
+  Some(Some(trim_zeros(slice_unchecked(d.digits, 0, n) + "")))
 }
 
 function use_fast(a: Args, f: Fmt, first: Operand, step: Operand, last: Operand, first_str: string, step_str: string, last_str: string): Option[Fast] {
@@ -1383,7 +1383,7 @@ function use_fast(a: Args, f: Fmt, first: Operand, step: Operand, last: Operand,
       }
     }
   }
-  return use_fast_rendered(f.ldbl, first.v, step.v, last.v, first_str);
+  use_fast_rendered(f.ldbl, first.v, step.v, last.v, first_str)
 }
 
 function use_fast_rendered(ldbl: ld.Format, first: ld.LD, step: ld.LD, last: ld.LD, first_str: string): Option[Fast] {
@@ -1492,5 +1492,5 @@ pub function main(): i32 {
   }
   let r: (io_buffered.BufWriter, Block) = print_numbers(o, block_new(), f, first.v, step.v, last.v, a.sep);
   block_finish(r.0, r.1);
-  return 0;
+  0
 }

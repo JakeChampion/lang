@@ -118,13 +118,13 @@ pub trait Ord {
   // For a and b that share their first offset bytes, a.cmp(b) < 0 gives
   // a.cmp_prefix(offset) <= b.cmp_prefix(offset), and equal values give equal words.
   function (self: Self) cmp_prefix(offset: i32): u64 {
-    return 0u64;
+    0u64
   }
 
   // The number of leading bytes that the encodings of self and other share. A type
   // whose cmp_prefix ignores its offset keeps this default, so the offset is always 0.
   function (self: Self) cmp_shared(other: Self): i32 {
-    return 0;
+    0
   }
 }
 
@@ -143,7 +143,7 @@ pub trait Debug {
 impl Display for i32 {
   // The decimal text of `self`, with a leading `-` when it is negative.
   function (self: i32) to_string(): string {
-    return int.int_to_string(self);
+    int.int_to_string(self)
   }
 }
 
@@ -152,43 +152,43 @@ impl Display for i64 {
     if self < 0 {
       return int.__int_to_string_u64(-self, 1);
     }
-    return int.__int_to_string_u64(self, 0);
+    int.__int_to_string_u64(self, 0)
   }
 }
 
 impl Display for u32 {
   function (self: u32) to_string(): string {
-    return int.__int_to_string_u64(self as i64 & 4294967295 as i64, 0);
+    int.__int_to_string_u64(self as i64 & 4294967295 as i64, 0)
   }
 }
 
 impl Display for u64 {
   function (self: u64) to_string(): string {
-    return int.__int_to_string_u64(self as i64, 0);
+    int.__int_to_string_u64(self as i64, 0)
   }
 }
 
 impl Display for usize {
   function (self: usize) to_string(): string {
-    return int.__int_to_string_u64(self as i64, 0);
+    int.__int_to_string_u64(self as i64, 0)
   }
 }
 
 impl Display for f64 {
   function (self: f64) to_string(): string {
-    return f64_text.__primitive_f64_to_string(self);
+    f64_text.__primitive_f64_to_string(self)
   }
 }
 
 impl Display for f32 {
   function (self: f32) to_string(): string {
-    return f64_text.__primitive_f32_to_string(self);
+    f64_text.__primitive_f32_to_string(self)
   }
 }
 
 impl Display for string {
   function (self: string) to_string(): string {
-    return self;
+    self
   }
 }
 
@@ -198,19 +198,19 @@ impl Display for StreamFault {}
 
 impl Display for u8 {
   function (self: u8) to_string(): string {
-    return (self as i32).to_string();
+    (self as i32).to_string()
   }
 }
 
 impl Display for u16 {
   function (self: u16) to_string(): string {
-    return (self as i32).to_string();
+    (self as i32).to_string()
   }
 }
 
 impl Display for i16 {
   function (self: i16) to_string(): string {
-    return (self as i32).to_string();
+    (self as i32).to_string()
   }
 }
 
@@ -219,13 +219,13 @@ impl Display for bool {
     if self {
       return "true";
     }
-    return "false";
+    "false"
   }
 }
 
 impl Display for char {
   function (self: char) to_string(): string {
-    return utf8_scalar.from_codepoint(self);
+    utf8_scalar.from_codepoint(self)
   }
 }
 
@@ -233,67 +233,67 @@ impl Display for char {
 
 impl Eq for i32 {
   function (self: i32) eq(other: i32): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for i64 {
   function (self: i64) eq(other: i64): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for u32 {
   function (self: u32) eq(other: u32): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for u64 {
   function (self: u64) eq(other: u64): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for usize {
   function (self: usize) eq(other: usize): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for u8 {
   function (self: u8) eq(other: u8): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for u16 {
   function (self: u16) eq(other: u16): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for i16 {
   function (self: i16) eq(other: i16): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for string {
   function (self: string) eq(other: string): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for bool {
   function (self: bool) eq(other: bool): bool {
-    return self == other;
+    self == other
   }
 }
 
 impl Eq for char {
   function (self: char) eq(other: char): bool {
-    return self == other;
+    self == other
   }
 }
 
@@ -302,7 +302,7 @@ impl Eq for f64 {
     if self != self {
       return other != other;
     }
-    return self == other;
+    self == other
   }
 }
 
@@ -311,7 +311,7 @@ impl Eq for f32 {
     if self != self {
       return other != other;
     }
-    return self == other;
+    self == other
   }
 }
 
@@ -325,14 +325,14 @@ impl Ord for bool {
     if self {
       return 1;
     }
-    return -1;
+    -1
   }
 
   function (self: bool) cmp_prefix(offset: i32): u64 {
     if self {
       return 1u64;
     }
-    return 0u64;
+    0u64
   }
 }
 
@@ -382,7 +382,7 @@ impl[T: Hash] Hash for Option[T] {
     if let Some(a) = self {
       return __hash_mix_i32(a.hash() + 1);
     }
-    return __hash_mix_i32(0);
+    __hash_mix_i32(0)
   }
 }
 
@@ -459,7 +459,7 @@ impl[T: Eq] Eq for T[] {
         return false;
       }
     }
-    return true;
+    true
   }
 }
 
@@ -475,7 +475,7 @@ impl[T: Ord] Ord for T[] {
         return c;
       }
     }
-    return self.len().cmp(other.len());
+    self.len().cmp(other.len())
   }
 }
 
@@ -485,13 +485,13 @@ impl[T: Hash] Hash for T[] {
     for x in self {
       h = h * 31 + x.hash();
     }
-    return __hash_mix_i32(h);
+    __hash_mix_i32(h)
   }
 }
 
 impl[A: Eq, B: Eq] Eq for (A, B) {
   function (self: (A, B)) eq(other: (A, B)): bool {
-    return self.0.eq(other.0) && self.1.eq(other.1);
+    self.0.eq(other.0) && self.1.eq(other.1)
   }
 }
 
@@ -501,19 +501,19 @@ impl[A: Ord, B: Ord] Ord for (A, B) {
     if c != 0 {
       return c;
     }
-    return self.1.cmp(other.1);
+    self.1.cmp(other.1)
   }
 }
 
 impl[A: Hash, B: Hash] Hash for (A, B) {
   function (self: (A, B)) hash(): i32 {
-    return __hash_mix_i32(self.0.hash() * 31 + self.1.hash());
+    __hash_mix_i32(self.0.hash() * 31 + self.1.hash())
   }
 }
 
 impl[A: Eq, B: Eq, C: Eq] Eq for (A, B, C) {
   function (self: (A, B, C)) eq(other: (A, B, C)): bool {
-    return self.0.eq(other.0) && self.1.eq(other.1) && self.2.eq(other.2);
+    self.0.eq(other.0) && self.1.eq(other.1) && self.2.eq(other.2)
   }
 }
 
@@ -527,19 +527,19 @@ impl[A: Ord, B: Ord, C: Ord] Ord for (A, B, C) {
     if c != 0 {
       return c;
     }
-    return self.2.cmp(other.2);
+    self.2.cmp(other.2)
   }
 }
 
 impl[A: Hash, B: Hash, C: Hash] Hash for (A, B, C) {
   function (self: (A, B, C)) hash(): i32 {
-    return __hash_mix_i32((self.0.hash() * 31 + self.1.hash()) * 31 + self.2.hash());
+    __hash_mix_i32((self.0.hash() * 31 + self.1.hash()) * 31 + self.2.hash())
   }
 }
 
 impl[A: Eq, B: Eq, C: Eq, D: Eq] Eq for (A, B, C, D) {
   function (self: (A, B, C, D)) eq(other: (A, B, C, D)): bool {
-    return self.0.eq(other.0) && self.1.eq(other.1) && self.2.eq(other.2) && self.3.eq(other.3);
+    self.0.eq(other.0) && self.1.eq(other.1) && self.2.eq(other.2) && self.3.eq(other.3)
   }
 }
 
@@ -557,13 +557,13 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord] Ord for (A, B, C, D) {
     if c != 0 {
       return c;
     }
-    return self.3.cmp(other.3);
+    self.3.cmp(other.3)
   }
 }
 
 impl[A: Hash, B: Hash, C: Hash, D: Hash] Hash for (A, B, C, D) {
   function (self: (A, B, C, D)) hash(): i32 {
-    return __hash_mix_i32(((self.0.hash() * 31 + self.1.hash()) * 31 + self.2.hash()) * 31 + self.3.hash());
+    __hash_mix_i32(((self.0.hash() * 31 + self.1.hash()) * 31 + self.2.hash()) * 31 + self.3.hash())
   }
 }
 ```
@@ -579,11 +579,11 @@ impl Ord for i32 {
     if self > other {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: i32) cmp_prefix(offset: i32): u64 {
-    return (self as i64) as u64 ^ 1u64 << 63u64;
+    (self as i64) as u64 ^ 1u64 << 63u64
   }
 }
 
@@ -595,11 +595,11 @@ impl Ord for i64 {
     if self > other {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: i64) cmp_prefix(offset: i32): u64 {
-    return self as u64 ^ 1u64 << 63u64;
+    self as u64 ^ 1u64 << 63u64
   }
 }
 
@@ -611,11 +611,11 @@ impl Ord for u32 {
     if self > other {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: u32) cmp_prefix(offset: i32): u64 {
-    return self as u64;
+    self as u64
   }
 }
 
@@ -627,11 +627,11 @@ impl Ord for u64 {
     if self > other {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: u64) cmp_prefix(offset: i32): u64 {
-    return self as u64;
+    self as u64
   }
 }
 
@@ -643,11 +643,11 @@ impl Ord for usize {
     if self > other {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: usize) cmp_prefix(offset: i32): u64 {
-    return self as u64;
+    self as u64
   }
 }
 
@@ -659,11 +659,11 @@ impl Ord for u8 {
     if self > other {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: u8) cmp_prefix(offset: i32): u64 {
-    return self as u64;
+    self as u64
   }
 }
 
@@ -675,11 +675,11 @@ impl Ord for u16 {
     if self > other {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: u16) cmp_prefix(offset: i32): u64 {
-    return self as u64;
+    self as u64
   }
 }
 
@@ -691,11 +691,11 @@ impl Ord for i16 {
     if self > other {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: i16) cmp_prefix(offset: i32): u64 {
-    return (self as i64) as u64 ^ 1u64 << 63u64;
+    (self as i64) as u64 ^ 1u64 << 63u64
   }
 }
 
@@ -709,11 +709,11 @@ impl Ord for char {
     if a > b {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: char) cmp_prefix(offset: i32): u64 {
-    return (self as i32) as u64;
+    (self as i32) as u64
   }
 }
 
@@ -734,7 +734,7 @@ impl Ord for f64 {
     if other != other {
       return 0 - 1;
     }
-    return 0;
+    0
   }
 }
 
@@ -755,7 +755,7 @@ impl Ord for f32 {
     if other != other {
       return 0 - 1;
     }
-    return 0;
+    0
   }
 }
 ```
@@ -771,7 +771,7 @@ impl Ord for string {
     if self > other {
       return 1;
     }
-    return 0;
+    0
   }
 
   function (self: string) cmp_prefix(offset: i32): u64 {
@@ -784,7 +784,7 @@ impl Ord for string {
       }
       i += 1;
     }
-    return w;
+    w
   }
 
   function (self: string) cmp_shared(other: string): i32 {
@@ -792,7 +792,7 @@ impl Ord for string {
     if other.len() < n {
       n = other.len();
     }
-    return __mismatch(self, 0, other, 0, n);
+    __mismatch(self, 0, other, 0, n)
   }
 }
 ```
@@ -807,7 +807,7 @@ function __hash_mix_i32(x: i32): i32 {
   h = h ^ (h as u32 >> 4 as u32) as i32;
   h *= 668265261;
   h = h ^ (h as u32 >> 15 as u32) as i32;
-  return h;
+  h
 }
 
 // Each bit of `x` changes about half of the bits of the result. The first
@@ -817,7 +817,7 @@ pub(package) function __hash_mix_i64(x: i64): i32 {
   let k = 0x9e3779b97f4a7c15 as u64;
   let h = x as u64 * k;
   h = (h ^ h >> 32 as u64) * k;
-  return (h >> 32 as u64) as i32;
+  (h >> 32 as u64) as i32
 }
 ```
 ### `7 impl Hash for i32`
@@ -826,49 +826,49 @@ pub(package) function __hash_mix_i64(x: i64): i32 {
 <<7 impl Hash for i32>>=
 impl Hash for i32 {
   function (self: i32) hash(): i32 {
-    return __hash_mix_i32(self);
+    __hash_mix_i32(self)
   }
 }
 
 impl Hash for u8 {
   function (self: u8) hash(): i32 {
-    return __hash_mix_i32(self as i32);
+    __hash_mix_i32(self as i32)
   }
 }
 
 impl Hash for u16 {
   function (self: u16) hash(): i32 {
-    return __hash_mix_i32(self as i32);
+    __hash_mix_i32(self as i32)
   }
 }
 
 impl Hash for i16 {
   function (self: i16) hash(): i32 {
-    return __hash_mix_i32(self as i32);
+    __hash_mix_i32(self as i32)
   }
 }
 
 impl Hash for u32 {
   function (self: u32) hash(): i32 {
-    return __hash_mix_i32(self as i32);
+    __hash_mix_i32(self as i32)
   }
 }
 
 impl Hash for char {
   function (self: char) hash(): i32 {
-    return __hash_mix_i32(self as i32);
+    __hash_mix_i32(self as i32)
   }
 }
 
 impl Hash for i64 {
   function (self: i64) hash(): i32 {
-    return __hash_mix_i64(self);
+    __hash_mix_i64(self)
   }
 }
 
 impl Hash for u64 {
   function (self: u64) hash(): i32 {
-    return __hash_mix_i64(self as i64);
+    __hash_mix_i64(self as i64)
   }
 }
 
@@ -881,7 +881,7 @@ impl Hash for f64 {
     if self != self {
       return __hash_mix_i32(0x7ff80000);
     }
-    return __hash_mix_i64(f64_bits(self));
+    __hash_mix_i64(f64_bits(self))
   }
 }
 
@@ -893,13 +893,13 @@ impl Hash for f32 {
     if self != self {
       return __hash_mix_i32(0x7fc00000);
     }
-    return __hash_mix_i32(f32_bits(self));
+    __hash_mix_i32(f32_bits(self))
   }
 }
 
 impl Hash for usize {
   function (self: usize) hash(): i32 {
-    return __hash_mix_i64(self as i64);
+    __hash_mix_i64(self as i64)
   }
 }
 
@@ -908,7 +908,7 @@ impl Hash for bool {
     if self {
       return 1;
     }
-    return 0;
+    0
   }
 }
 
@@ -919,91 +919,91 @@ impl Hash for string {
     for i in 0..self.len() {
       h = (h ^ self[i] as u32) * 16777619u32;
     }
-    return h as i32;
+    h as i32
   }
 }
 
 impl Default for i32 {
   function default(): i32 {
-    return 0;
+    0
   }
 }
 
 impl Default for i64 {
   function default(): i64 {
-    return 0 as i64;
+    0 as i64
   }
 }
 
 impl Default for u32 {
   function default(): u32 {
-    return 0 as u32;
+    0 as u32
   }
 }
 
 impl Default for u64 {
   function default(): u64 {
-    return 0 as u64;
+    0 as u64
   }
 }
 
 impl Default for u8 {
   function default(): u8 {
-    return 0 as u8;
+    0 as u8
   }
 }
 
 impl Default for u16 {
   function default(): u16 {
-    return 0 as u16;
+    0 as u16
   }
 }
 
 impl Default for i16 {
   function default(): i16 {
-    return 0 as i16;
+    0 as i16
   }
 }
 
 impl Default for string {
   function default(): string {
-    return "";
+    ""
   }
 }
 
 impl Default for bool {
   function default(): bool {
-    return false;
+    false
   }
 }
 
 impl Default for f32 {
   function default(): f32 {
-    return 0.0 as f32;
+    0.0 as f32
   }
 }
 
 impl Default for f64 {
   function default(): f64 {
-    return 0.0 as f64;
+    0.0 as f64
   }
 }
 
 impl Debug for i32 {
   function (self: i32) to_debug(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
 impl Debug for i64 {
   function (self: i64) to_debug(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
 impl Debug for u32 {
   function (self: u32) to_debug(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 ```
@@ -1013,37 +1013,37 @@ impl Debug for u32 {
 <<8 impl Debug for u64>>=
 impl Debug for u64 {
   function (self: u64) to_debug(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
 impl Debug for u8 {
   function (self: u8) to_debug(): string {
-    return (self as i32).to_string();
+    (self as i32).to_string()
   }
 }
 
 impl Debug for u16 {
   function (self: u16) to_debug(): string {
-    return (self as i32).to_string();
+    (self as i32).to_string()
   }
 }
 
 impl Debug for i16 {
   function (self: i16) to_debug(): string {
-    return (self as i32).to_string();
+    (self as i32).to_string()
   }
 }
 
 impl Debug for f64 {
   function (self: f64) to_debug(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
 impl Debug for f32 {
   function (self: f32) to_debug(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
@@ -1052,7 +1052,7 @@ impl Debug for bool {
     if self {
       return "true";
     }
-    return "false";
+    "false"
   }
 }
 
@@ -1094,7 +1094,7 @@ impl Debug for string {
 
 impl Debug for usize {
   function (self: usize) to_debug(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
@@ -1113,7 +1113,7 @@ impl Debug for char {
     if self == '\t' {
       return "'\\t'";
     }
-    return "'" + self.to_string() + "'";
+    "'" + self.to_string() + "'"
   }
 }
 
@@ -1129,7 +1129,7 @@ impl[T: Debug] Debug for T[] {
       }
       out += self[i].to_debug();
     }
-    return out + "]";
+    out + "]"
   }
 }
 
@@ -1161,19 +1161,19 @@ impl[T: Debug, E: Debug] Debug for Result[T, E] {
 
 impl[A: Debug, B: Debug] Debug for (A, B) {
   function (self: (A, B)) to_debug(): string {
-    return "(" + self.0.to_debug() + ", " + self.1.to_debug() + ")";
+    "(" + self.0.to_debug() + ", " + self.1.to_debug() + ")"
   }
 }
 
 impl[A: Debug, B: Debug, C: Debug] Debug for (A, B, C) {
   function (self: (A, B, C)) to_debug(): string {
-    return "(" + self.0.to_debug() + ", " + self.1.to_debug() + ", " + self.2.to_debug() + ")";
+    "(" + self.0.to_debug() + ", " + self.1.to_debug() + ", " + self.2.to_debug() + ")"
   }
 }
 
 impl[A: Debug, B: Debug, C: Debug, D: Debug] Debug for (A, B, C, D) {
   function (self: (A, B, C, D)) to_debug(): string {
-    return "(" + self.0.to_debug() + ", " + self.1.to_debug() + ", " + self.2.to_debug() + ", " + self.3.to_debug() + ")";
+    "(" + self.0.to_debug() + ", " + self.1.to_debug() + ", " + self.2.to_debug() + ", " + self.3.to_debug() + ")"
   }
 }
 ```
@@ -1185,14 +1185,14 @@ pub function min[T: Ord](a: T, b: T): T {
   if b.cmp(a) < 0 {
     return b;
   }
-  return a;
+  a
 }
 
 pub function max[T: Ord](a: T, b: T): T {
   if a.cmp(b) < 0 {
     return b;
   }
-  return a;
+  a
 }
 
 pub function clamp[T: Ord](x: T, lo: T, hi: T): T {
@@ -1202,7 +1202,7 @@ pub function clamp[T: Ord](x: T, lo: T, hi: T): T {
   if x.cmp(hi) > 0 {
     return hi;
   }
-  return x;
+  x
 }
 
 pub function max_of[T: Ord](xs: T[]): Option[T] {
@@ -1217,7 +1217,7 @@ pub function max_of[T: Ord](xs: T[]): Option[T] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function min_of[T: Ord](xs: T[]): Option[T] {
@@ -1232,23 +1232,23 @@ pub function min_of[T: Ord](xs: T[]): Option[T] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function lt[T: Ord](a: T, b: T): bool {
-  return a.cmp(b) < 0;
+  a.cmp(b) < 0
 }
 
 pub function lte[T: Ord](a: T, b: T): bool {
-  return a.cmp(b) <= 0;
+  a.cmp(b) <= 0
 }
 
 pub function gt[T: Ord](a: T, b: T): bool {
-  return a.cmp(b) > 0;
+  a.cmp(b) > 0
 }
 
 pub function gte[T: Ord](a: T, b: T): bool {
-  return a.cmp(b) >= 0;
+  a.cmp(b) >= 0
 }
 
 pub function is_sorted[T: Ord](arr: T[]): bool {
@@ -1260,7 +1260,7 @@ pub function is_sorted[T: Ord](arr: T[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 ### `10 function __cmp_min_run(): i32`
@@ -1268,7 +1268,7 @@ pub function is_sorted[T: Ord](arr: T[]): bool {
 ```fern
 <<10 function __cmp_min_run(): i32>>=
 function __cmp_min_run(): i32 {
-  return 32;
+  32
 }
 
 function __cmp_insertion[T: Ord](own a: T[], lo: i32, hi: i32, desc: bool): T[] {
@@ -1290,7 +1290,7 @@ function __cmp_insertion[T: Ord](own a: T[], lo: i32, hi: i32, desc: bool): T[] 
     }
     i += 1;
   }
-  return a;
+  a
 }
 ```
 ### `11 function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[]`
@@ -1437,7 +1437,7 @@ function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[] {
     a = out;
     bounds = next;
   }
-  return a;
+  a
 }
 ```
 ### `12 pub function sort[T: Ord](arr: T[]): T[]`
@@ -1445,11 +1445,11 @@ function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[] {
 ```fern
 <<12 pub function sort[T: Ord](arr: T[]): T[]>>=
 pub function sort[T: Ord](arr: T[]): T[] {
-  return __cmp_sort_adaptive(arr, false);
+  __cmp_sort_adaptive(arr, false)
 }
 
 pub function sort_desc[T: Ord](arr: T[]): T[] {
-  return __cmp_sort_adaptive(arr, true);
+  __cmp_sort_adaptive(arr, true)
 }
 
 pub function sort_by[T](arr: T[], order: (T, T) => i32): T[] {
@@ -1566,7 +1566,7 @@ pub function sort_by[T](arr: T[], order: (T, T) => i32): T[] {
     a = out;
     bounds = next;
   }
-  return a;
+  a
 }
 ```
 ### `13 function __cmp_insertion_by[T](own a: T[], lo: i32, hi: i32, order: (T, T)`
@@ -1588,7 +1588,7 @@ function __cmp_insertion_by[T](own a: T[], lo: i32, hi: i32, order: (T, T) => i3
     }
     i += 1;
   }
-  return a;
+  a
 }
 ```
 ### `14 pub function is_sorted_by[T](arr: T[], order: (T, T)`
@@ -1604,7 +1604,7 @@ pub function is_sorted_by[T](arr: T[], order: (T, T) => i32): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function sort_by_key[T, K: Ord](arr: T[], key: (T) => K): T[] {
@@ -1670,23 +1670,23 @@ pub function sort_by_key[T, K: Ord](arr: T[], key: (T) => K): T[] {
     srck = dstk;
     width += width;
   }
-  return srcv;
+  srcv
 }
 
 pub function sort_in_place[T: Ord](own arr: T[]): T[] {
-  return __cmp_heap_sort(arr, __cmp_ascending);
+  __cmp_heap_sort(arr, __cmp_ascending)
 }
 
 pub function sort_desc_in_place[T: Ord](own arr: T[]): T[] {
-  return __cmp_reverse_in_place(__cmp_heap_sort(arr, __cmp_ascending));
+  __cmp_reverse_in_place(__cmp_heap_sort(arr, __cmp_ascending))
 }
 
 pub function sort_by_in_place[T](own arr: T[], order: (T, T) => i32): T[] {
-  return __cmp_heap_sort(arr, order);
+  __cmp_heap_sort(arr, order)
 }
 
 pub function sort_by_key_in_place[T, K: Ord](own arr: T[], key: (T) => K): T[] {
-  return __cmp_heap_sort(arr, (a: T, b: T): i32 => key(a).cmp(key(b)));
+  __cmp_heap_sort(arr, (a: T, b: T): i32 => key(a).cmp(key(b)))
 }
 ```
 ### `15 function __cmp_ascending[T: Ord](a: T, b: T): i32`
@@ -1694,7 +1694,7 @@ pub function sort_by_key_in_place[T, K: Ord](own arr: T[], key: (T) => K): T[] {
 ```fern
 <<15 function __cmp_ascending[T: Ord](a: T, b: T): i32>>=
 function __cmp_ascending[T: Ord](a: T, b: T): i32 {
-  return a.cmp(b);
+  a.cmp(b)
 }
 
 function __cmp_reverse_in_place[T](own a: T[]): T[] {
@@ -1705,7 +1705,7 @@ function __cmp_reverse_in_place[T](own a: T[]): T[] {
     i += 1;
     j -= 1;
   }
-  return a;
+  a
 }
 
 function __cmp_heap_sort[T](own a: T[], order: (T, T) => i32): T[] {
@@ -1721,7 +1721,7 @@ function __cmp_heap_sort[T](own a: T[], order: (T, T) => i32): T[] {
     a = __cmp_sift_down(a, 0, end, order);
     end -= 1;
   }
-  return a;
+  a
 }
 
 function __cmp_sift_down[T](own a: T[], root: i32, n: i32, order: (T, T) => i32): T[] {
@@ -1737,7 +1737,7 @@ function __cmp_sift_down[T](own a: T[], root: i32, n: i32, order: (T, T) => i32)
     a = a.swap(r, child);
     r = child;
   }
-  return a;
+  a
 }
 ```
 ### `16 pub function contains[T: Eq](xs: T[], target: T): bool`
@@ -1750,7 +1750,7 @@ pub function contains[T: Eq](xs: T[], target: T): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function index_of[T: Eq](xs: T[], target: T): Option[i32] {
@@ -1761,7 +1761,7 @@ pub function index_of[T: Eq](xs: T[], target: T): Option[i32] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 pub function distinct[T: Eq](xs: T[]): T[] {
@@ -1771,6 +1771,6 @@ pub function distinct[T: Eq](xs: T[]): T[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 ```

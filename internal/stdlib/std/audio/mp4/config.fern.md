@@ -41,7 +41,7 @@ function descriptor(input: [u8], at: i32, end: i32): Result[Descriptor, pcm.Audi
       return Ok(Descriptor { tag: tag, data: at, end: at + size });
     }
   }
-  return Err(pcm.Header);
+  Err(pcm.Header)
 }
 
 function stream_start(input: [u8], d: Descriptor): Result[i32, pcm.AudioError] {
@@ -65,7 +65,7 @@ function stream_start(input: [u8], d: Descriptor): Result[i32, pcm.AudioError] {
   if at > d.end {
     return Err(pcm.Truncated);
   }
-  return Ok(at);
+  Ok(at)
 }
 
 // Check the decoder descriptor and each nested configuration boundary together.
@@ -97,7 +97,7 @@ function decoder_config(input: [u8], d: Descriptor, limits: pcm.Limits): Result[
     }
     at = child.end;
   }
-  return match found { Some(value) => Ok(value), None => Err(pcm.Header) };
+  match found { Some(value) => Ok(value), None => Err(pcm.Header) }
 }
 
 // Follow the bounded elementary-stream descriptor hierarchy without recursion.
@@ -122,7 +122,7 @@ function esds(input: [u8], box: boxes.Box, limits: pcm.Limits): Result[(aac.Conf
     }
     at = child.end;
   }
-  return match found { Some(value) => Ok(value), None => Err(pcm.Header) };
+  match found { Some(value) => Ok(value), None => Err(pcm.Header) }
 }
 
 // Accept the two audio-entry headers and their direct or wave-wrapped descriptor.
@@ -138,7 +138,7 @@ pub function sample_entry(input: [u8], entry: boxes.Box, budget: boxes.Budget, l
   let (after, nested) = boxes.children(input, wave.data, wave.end, next)?;
   let descriptor = boxes.required(nested, "esds")?;
   let (configuration, specific) = esds(input, descriptor, limits)?;
-  return Ok((after, configuration, specific));
+  Ok((after, configuration, specific))
 }
 
 pub use "std/audio/mp4/entries".{data_reference};

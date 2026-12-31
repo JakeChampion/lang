@@ -55,7 +55,7 @@ function needs_quoting(cell: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function quote_cell(cell: string): string {
@@ -69,7 +69,7 @@ function quote_cell(cell: string): string {
     i += 1;
   }
   buf = buf.append(34);
-  return unsafe { string_from_bytes_unchecked(buf) };
+  unsafe { string_from_bytes_unchecked(buf) }
 }
 
 function to_csv(t: Table): string {
@@ -94,12 +94,12 @@ function to_csv(t: Table): string {
     }
     r += 1;
   }
-  return out;
+  out
 }
 
 function fail_parse(why: string): Parsed {
   let none: string[][] = [];
-  return Parsed { ok: false, table: Table { rows: none }, err: why };
+  Parsed { ok: false, table: Table { rows: none }, err: why }
 }
 
 function from_csv(text: string): Parsed {
@@ -154,7 +154,7 @@ function from_csv(text: string): Parsed {
     row = row.append(unsafe { string_from_bytes_unchecked(buf) });
     rows = rows.append(row);
   }
-  return Parsed { ok: true, table: Table { rows: rows }, err: "" };
+  Parsed { ok: true, table: Table { rows: rows }, err: "" }
 }
 
 function json_escape(s: string): string {
@@ -182,7 +182,7 @@ function json_escape(s: string): string {
     }
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(buf) };
+  unsafe { string_from_bytes_unchecked(buf) }
 }
 
 function to_json(t: Table): string {
@@ -212,7 +212,7 @@ function to_json(t: Table): string {
     out += "}";
     r += 1;
   }
-  return out + "]";
+  out + "]"
 }
 
 struct JsonRead { ok: bool, values: string[], err: string }
@@ -254,7 +254,7 @@ function json_string_at(s: string, at: i32): JsonRead {
       i += 1;
     }
   }
-  return JsonRead { ok: false, values: none, err: "unterminated string" };
+  JsonRead { ok: false, values: none, err: "unterminated string" }
 }
 
 function json_flatten(s: string): JsonRead {
@@ -318,14 +318,14 @@ function json_flatten(s: string): JsonRead {
   if i >= s.len() || s[i] != 93 {
     return JsonRead { ok: false, values: none, err: "expected ]" };
   }
-  return JsonRead { ok: true, values: out, err: "" };
+  JsonRead { ok: true, values: out, err: "" }
 }
 
 function nasty_cells(): string[] {
-  return [
+  [
     "plain", "", "a,b", "say \"hi\"", "line1\nline2", " lead", "trail ",
     "\"", ",", "\n", "a\"b,c\nd",
-  ];
+  ]
 }
 
 function tables_equal(a: Table, b: Table): bool {
@@ -346,7 +346,7 @@ function tables_equal(a: Table, b: Table): bool {
     }
     r += 1;
   }
-  return true;
+  true
 }
 
 function show_table(t: Table): string {
@@ -366,7 +366,7 @@ function show_table(t: Table): string {
     }
     r += 1;
   }
-  return out;
+  out
 }
 
 function generated_tables(): Table[] {
@@ -393,7 +393,7 @@ function generated_tables(): Table[] {
     }
     pos += 1;
   }
-  return out;
+  out
 }
 
 function test_every_table_round_trips(): test.TestOutcome {
@@ -417,7 +417,7 @@ function test_every_table_round_trips(): test.TestOutcome {
   if checked < 400 {
     return test.fail("the sweep only covered " + checked.to_string() + " tables");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_sweep_covers_the_nasty_shapes(): test.TestOutcome {
@@ -467,7 +467,7 @@ function test_the_sweep_covers_the_nasty_shapes(): test.TestOutcome {
   if !saw_empty {
     return test.fail("no generated cell was empty");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_parsed_shape_matches(): test.TestOutcome {
@@ -495,7 +495,7 @@ function test_the_parsed_shape_matches(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_json_parses_and_matches(): test.TestOutcome {
@@ -540,7 +540,7 @@ function test_the_json_parses_and_matches(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_quoting_is_applied_exactly_when_needed(): test.TestOutcome {
@@ -560,7 +560,7 @@ function test_quoting_is_applied_exactly_when_needed(): test.TestOutcome {
   if to_csv(nl) != "\"a\nb\",c" {
     return test.fail("a newline cell serialised as " + to_csv(nl));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_hand_written_csv_parses_correctly(): test.TestOutcome {
@@ -580,7 +580,7 @@ function test_hand_written_csv_parses_correctly(): test.TestOutcome {
   if p.table.rows[2][0] != "two\nlines" {
     return test.fail("embedded newline read as <" + p.table.rows[2][0] + ">");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_trailing_newline_and_unterminated_quotes(): test.TestOutcome {
@@ -601,7 +601,7 @@ function test_trailing_newline_and_unterminated_quotes(): test.TestOutcome {
   if bad.ok {
     return test.fail("an unterminated quoted field was accepted");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -636,5 +636,5 @@ function main(): i32 {
   r = r.it("quoting is applied exactly when needed", test_quoting_is_applied_exactly_when_needed);
   r = r.it("hand written csv parses correctly", test_hand_written_csv_parses_correctly);
   r = r.it("trailing newline and unterminated quotes", test_trailing_newline_and_unterminated_quotes);
-  return r.finish();
+  r.finish()
 }

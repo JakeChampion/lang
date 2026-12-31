@@ -13,7 +13,7 @@ function wrap(payload: [u8], extension: bool): u8[] {
   for byte in payload {
     out = out.append(byte);
   }
-  return out;
+  out
 }
 
 function field(bytes: u8[], at: i32, width: i32, value: u32): u8[] {
@@ -24,11 +24,11 @@ function field(bytes: u8[], at: i32, width: i32, value: u32): u8[] {
     let old = bytes[pos / 8];
     bytes = bytes.with(pos / 8, if one { old | mask } else { old & (255u8 ^ mask) });
   }
-  return bytes;
+  bytes
 }
 
 function header_error(bytes: [u8]): bool {
-  return match sequence.inspect(bytes, frame.default_limits()) { Err(frame.Header) => true, _ => false };
+  match sequence.inspect(bytes, frame.default_limits()) { Err(frame.Header) => true, _ => false }
 }
 
 function reference(): test.TestOutcome {
@@ -43,7 +43,7 @@ function reference(): test.TestOutcome {
       return test.fail("independent sequence metadata " + v.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -61,7 +61,7 @@ function prefixes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function exact_limits(): test.TestOutcome {
@@ -79,7 +79,7 @@ function exact_limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function envelope(): test.TestOutcome {
@@ -103,7 +103,7 @@ function envelope(): test.TestOutcome {
   if let Err(frame.Truncated) = sequence.inspect([], frame.default_limits()) {} else {
     return test.fail("empty sequence");
   }
-  return test.pass();
+  test.pass()
 }
 
 function syntax_fields(): test.TestOutcome {
@@ -123,7 +123,7 @@ function syntax_fields(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function timing_and_still(): test.TestOutcome {
@@ -148,7 +148,7 @@ function timing_and_still(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ceiling(): test.TestOutcome {
@@ -177,7 +177,7 @@ function ceiling(): test.TestOutcome {
   if let Err(frame.Limit) = sequence.inspect(wrap(padding.append(0u8), false), frame.default_limits()) {} else {
     return test.fail("header ceiling before syntax");
   }
-  return test.pass();
+  test.pass()
 }
 
 function resource_errors(): test.TestOutcome {
@@ -192,7 +192,7 @@ function resource_errors(): test.TestOutcome {
       return test.fail("limits before envelope access");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -205,5 +205,5 @@ function main(): i32 {
   r = r.it("timing and reduced-still constraints", timing_and_still);
   r = r.it("bounded header window and trailing zeros", ceiling);
   r = r.it("overflow and invalid budgets", resource_errors);
-  return r.finish();
+  r.finish()
 }
