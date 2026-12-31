@@ -621,7 +621,7 @@ function spool(s: Src, first: u8[]): (Src, i64) {
   let tries = 0;
   while true {
     path = temp_name(root);
-    match open_exclusive(path) {
+    match filesystem.new_writer(path) {
       Ok(f) => {
         w = f;
         break;

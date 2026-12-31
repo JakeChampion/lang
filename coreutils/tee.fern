@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/signal";
 import "./lib/gnu";
 
@@ -121,7 +122,7 @@ function close_files(own c: Copy): () {
 
 function open_out(name: string, append: bool): Result[Writer, IoError] {
   if append {
-    return open_appender(name);
+    return filesystem.appender(name);
   }
   open_writer(name)
 }

@@ -9349,7 +9349,8 @@ func TestArm64ReaderWriter(t *testing.T) {
 		wantStdout string
 		wantExit   int
 	}{
-		{"open_writer_then_append_then_read", `function main(): i32 {
+		{"open_writer_then_append_then_read", `import "std/filesystem";
+function main(): i32 {
     match (open_writer("ap.txt")) {
         Ok(w) => {
             match (w.write("first")) { Err(_) => { return 1; }, Ok(_) => {} }
@@ -9357,7 +9358,7 @@ func TestArm64ReaderWriter(t *testing.T) {
         },
         Err(_) => { return 3; }
     }
-    match (open_appender("ap.txt")) {
+    match (filesystem.appender("ap.txt")) {
         Ok(w) => {
             match (w.write("-second")) { Err(_) => { return 4; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 5; }, Ok(_) => {} }
@@ -9411,15 +9412,16 @@ function main(): i32 {
     }
     return 0 - 1;
 }`, "line 1\nline 2\n", 0},
-		{"open_exclusive_refuses_existing", `function main(): i32 {
-    match (open_exclusive("ex.txt")) {
+		{"open_exclusive_refuses_existing", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.new_writer("ex.txt")) {
         Ok(w) => {
             match (w.write("new")) { Err(_) => { return 1; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 2; }, Ok(_) => {} }
         },
         Err(_) => { return 3; }
     }
-    match (open_exclusive("ex.txt")) {
+    match (filesystem.new_writer("ex.txt")) {
         Ok(_) => { return 4; },
         Err(e) => {
             match (e) {
@@ -9444,7 +9446,7 @@ function main(): i32 {
     // it under all of them. Exact equality would pin the runner's umask.
     // A non-zero exit IS the leaked permission bits: 36 is the group- and
     // other-read of a 0644 create.
-    match (open_exclusive("mode.txt")) {
+    match (filesystem.new_writer("mode.txt")) {
         Ok(w) => { match (w.close()) { Err(_) => { return 1; }, Ok(_) => {} } },
         Err(_) => { return 2; }
     }

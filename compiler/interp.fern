@@ -4598,11 +4598,11 @@ function call_host_open(name: string, args: Value[]): Value {
   let path = arg_str(args, 0);
   match name {
     "open_reader" => reader_result_value(open_reader(path)),
-    "open_reader_with" => reader_result_value(open_reader_with(path, arg_i32(args, 1))),
+    "open_reader_with" => reader_result_value(filesystem.reader_with(path, arg_i32(args, 1))),
     "open_writer" => writer_result_value(open_writer(path)),
-    "open_writer_with" => writer_result_value(open_writer_with(path, arg_i32(args, 1))),
-    "open_appender" => writer_result_value(open_appender(path)),
-    _ => writer_result_value(open_exclusive(path)),
+    "open_writer_with" => writer_result_value(filesystem.writer_with(path, arg_i32(args, 1))),
+    "open_appender" => writer_result_value(filesystem.appender(path)),
+    _ => writer_result_value(filesystem.new_writer(path)),
   }
 }
 
@@ -5326,15 +5326,15 @@ function dir_file_method(d: Dir, name: string, entry: string, args: Value[]): Va
   }
   let path = "/proc/self/fd/" + util.i32_to_string(d.fd) + "/" + entry;
   if name == "open_reader" {
-    return dir_reader_value(open_reader_with(path, 512), entry);
+    return dir_reader_value(filesystem.reader_with(path, 512), entry);
   }
   if name == "open_reader_with" {
-    return dir_reader_value(open_reader_with(path, arg_i32(args, 1) | 512), entry);
+    return dir_reader_value(filesystem.reader_with(path, arg_i32(args, 1) | 512), entry);
   }
   if name == "open_writer_with" {
-    return dir_writer_value(open_writer_with(path, arg_i32(args, 1) | 512), entry);
+    return dir_writer_value(filesystem.writer_with(path, arg_i32(args, 1) | 512), entry);
   }
-  match open_writer_with(path, 1 | 512) {
+  match filesystem.writer_with(path, 1 | 512) {
     Ok(w) => {
       match w.truncate(0) {
         Ok(_) => {},

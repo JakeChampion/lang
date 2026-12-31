@@ -120,7 +120,7 @@ pub function put(r: refs.Repo, name: string, command: string, oid: string, outpu
     return;
   }
   let lock = path + ".lock";
-  let Ok(w) = open_exclusive(lock) else {
+  let Ok(w) = filesystem.new_writer(lock) else {
     return;
   };
   let result = make_commit(r, name, command, oid, output);

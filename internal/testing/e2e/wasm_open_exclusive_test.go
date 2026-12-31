@@ -7,15 +7,16 @@ import (
 	"testing"
 )
 
-const openExclusiveProg = `function main(): i32 {
-    match (open_exclusive("ex.txt")) {
+const openExclusiveProg = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.new_writer("ex.txt")) {
         Ok(w) => {
             match (w.write("new")) { Err(_) => { return 1; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 2; }, Ok(_) => {} }
         },
         Err(_) => { return 3; }
     }
-    match (open_exclusive("ex.txt")) {
+    match (filesystem.new_writer("ex.txt")) {
         Ok(_) => { return 4; },
         Err(e) => {
             match (e) {

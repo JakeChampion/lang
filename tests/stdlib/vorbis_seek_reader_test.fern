@@ -72,7 +72,7 @@ function fixture(encoded: string, layout: string, golden: string): Result[(), st
   let formats = ref.unpack(layout)?;
   let expected = ref.unpack(golden)?;
   let path = "fern-vorbis-" + hex.encode(rand.bytes(8));
-  let Ok(writer) = open_exclusive(path) else {
+  let Ok(writer) = filesystem.new_writer(path) else {
     return Err("create fixture");
   };
   defer { let _ = filesystem.remove(path); }

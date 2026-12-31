@@ -559,7 +559,7 @@ function temp_file(m: Merge): (string, Writer) {
     }
     let name = buf_take(h);
     buf_free(h);
-    match open_exclusive(name) {
+    match filesystem.new_writer(name) {
       Ok(w) => {
         m.tmp.set(name);
         return (name, w);
