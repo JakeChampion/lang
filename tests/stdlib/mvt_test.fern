@@ -1,0 +1,145 @@
+// Tests of std/mvt: a tile from a different encoder, tiles from their bytes,
+// and tiles with damage.
+import "core/cmp";
+import "std/array";
+import "std/base64";
+import "std/i32";
+import "std/i64";
+import "std/mvt";
+import "std/option";
+import "std/protobuf";
+import "std/result";
+import "std/string";
+import "std/test";
+
+// Three layers from the encoder mapbox-vector-tile of Python: a square with
+// a hole, points with each kind of value, and a line.
+function sample(): u8[] {
+  base64.decode("GlkKBGxhbmQSLAhNEgQAAAEBGAMiIAnIAcgBGqgtAACoLactAA8JyAHfKxoA+Ar4CgAA9woPGgVjbGFzcxoEYXJlYSIGCgR3b29kIgkZAAAAAA" + "AAKUAogCB4AhpyCgVuYW1lcxIQEgYAAAEBAgIYASIECYAgCRIREgQAAwEEGAEiBxECBNYEvD4aBG5hbWUaBHJhbmsaB2NhcGl0YWwiCAoG7ISc" + "7Jq4Igsg/f//////////ASICOAEiBgoEZG90cyIHIICAgICAICiAIHgCGjYKBXJvYWRzEhMSAgAAGAIiCwkAABKAQBT1P/Q/GgRuYW1lIg0KC0" + "hpZ2ggU3RyZWV0KIAgeAI=").unwrap_or([])
+}
+
+function said(v: Option[mvt.Value]): string {
+  match v {
+    Some(mvt.Text(s)) => s,
+    Some(mvt.Real(r)) => f"{r}",
+    Some(mvt.Whole(n)) => f"{n}",
+    Some(mvt.Flag(b)) => f"{b}",
+    None => "none",
+  }
+}
+
+function numbers(xs: i32[]): string {
+  xs.map((x: i32): string => x.to_string()).join(",")
+}
+
+function kind(s: mvt.Shape): string {
+  match s {
+    mvt.Points => "points",
+    mvt.Lines => "lines",
+    mvt.Polygons => "polygons",
+    mvt.UnknownShape => "unknown",
+  }
+}
+
+function shape(f: mvt.Feature): string {
+  f"{kind(f.shape)} {numbers(f.points)} at {numbers(f.starts)}"
+}
+
+function test_sample(): test.TestOutcome {
+  let Ok(layers) = mvt.decode(sample()) else {
+    return test.fail("the tile does not decode");
+  };
+  let land = layers[0].features[0];
+  let names = layers[1];
+  let lines = [
+    layers.map((l: mvt.Layer): string => f"{l.name} {l.version} {l.extent} {l.features.len()}").join(", "),
+    shape(land) + f" {land.id} {land.ring_area(0) > 0i64} {land.ring_area(1)}",
+    said(layers[0].value(land, "class")) + " " + said(layers[0].value(land, "area")) + " " + said(layers[0].value(land, "name")),
+    names.features.map((f: mvt.Feature): string => shape(f) + " " + said(names.value(f, "name")) + " " + said(names.value(f, "rank")) + " " + said(names.value(f, "capital"))).join("; "),
+    shape(layers[2].features[0]) + " " + layers[2].text(layers[2].features[0], "name"),
+  ];
+  test.assert_eq(lines.join("\n"), "land 2 4096 1, names 2 4096 2, roads 2 4096 1\npolygons 100,100,3000,100,3000,3000,100,3000,200,200,200,900,900,900,900,200 at 0,4 77 true -980000\nwood 12.5 none\npoints 2048,-5 at  서울 -3 true; points 1,2,300,4000 at  dots 1099511627776 none\nlines 0,0,4096,10,5,4100 at 0 High Street")
+}
+
+function test_some(): test.TestOutcome {
+  let layers = mvt.decode_some(sample(), (name: string): bool => name == "names").unwrap_or([]);
+  test.assert_eq(layers.map((l: mvt.Layer): string => l.name).join(","), "names")
+}
+
+function packed(xs: i32[]): u8[] {
+  let out: u8[] = [];
+  for x in xs {
+    out = out.concat(protobuf.encode_varint(x as i64));
+  }
+  out
+}
+
+// A tile with one layer of one feature of the kind `shape` with the
+// commands `commands`.
+function tile(shape: i32, commands: i32[]): u8[] {
+  let feature = protobuf.bytes_field(4, packed(commands)).concat(protobuf.varint_field(3, shape as i64));
+  protobuf.bytes_field(3, protobuf.varint_field(15, 2i64).concat(protobuf.bytes_field(2, feature)).concat(protobuf.string_field(1, "a")).concat(protobuf.varint_field(5, 512i64)))
+}
+
+function read(data: u8[]): string {
+  match mvt.decode(data) {
+    Ok(layers) => layers.map((l: mvt.Layer): string => f"{l.name} {l.extent} " + l.features.map((f: mvt.Feature): string => shape(f)).join("; ")).join("|"),
+    Err(e) => "damage",
+  }
+}
+
+// 9 moves by one point, 10 draws one line, 18 two lines, and 15 closes.
+function test_commands(): test.TestOutcome {
+  let lines = [
+    read(tile(2, [9, 4, 4, 18, 0, 16, 16, 0, 9, 17, 17, 10, 4, 8])),
+    read(tile(3, [9, 6, 12, 18, 10, 12, 24, 44, 15])),
+    read(tile(1, [17, 10, 14, 3, 9])),
+    read(tile(9, [9, 4, 4])),
+    read(tile(2, [])),
+    read(tile(2, [10, 4, 4])),
+    read(tile(2, [9, 4])),
+    read(tile(2, [2147483641, 4, 4])),
+    read(tile(2, [12, 4, 4])),
+    read([]),
+    read([26u8, 200u8]),
+  ];
+  test.assert_eq(lines.join("\n"), "a 512 lines 2,2,2,10,10,10,1,1,3,5 at 0,3\na 512 polygons 3,6,8,12,20,34 at 0\na 512 points 5,7,3,2 at \na 512 unknown  at \na 512 lines  at \ndamage\ndamage\ndamage\ndamage\n\ndamage")
+}
+
+// A cut or a changed byte gives layers or an error, and each part of a
+// feature stays inside its points.
+function test_damage(): test.TestOutcome {
+  let data = sample();
+  let seen = 0;
+  let look = (d: u8[]): i32 => {
+    for l in mvt.decode(d).unwrap_or([]) {
+      for f in l.features {
+        for k in 0..f.parts() {
+          let (from, to) = f.part(k);
+          if from < 0 || to < from || 2 * to > f.points.len() {
+            return 0;
+          }
+          let area = f.ring_area(k);
+        }
+        let name = l.text(f, "name");
+      }
+    }
+    1
+  };
+  for i in 0..data.len() {
+    seen += look(data.take(i));
+    for v in [0u8, 1u8, 127u8, 128u8, 255u8] {
+      seen += look(data.with(i, v));
+    }
+  }
+  test.assert_eq(seen, 6 * data.len())
+}
+
+function main(): i32 {
+  let r = test.new("std/mvt");
+  r = r.it("a tile from a different encoder", test_sample);
+  r = r.it("only some layers", test_some);
+  r = r.it("the commands of a shape", test_commands);
+  r = r.it("damaged tiles", test_damage);
+  r.finish()
+}

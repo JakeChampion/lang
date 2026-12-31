@@ -1,0 +1,192 @@
+// Tests of std/pmtiles: the ids of the tiles, an archive with a leaf
+// directory and a run, each compression, and archives with damage.
+import "core/cmp";
+import "std/array";
+import "std/brotli";
+import "std/deflate";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/pmtiles";
+import "std/protobuf";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "std/zstd";
+
+// The numbers come from the pmtiles package of Python.
+function test_ids(): test.TestOutcome {
+  let tiles: (i32, i32, i32)[] = [(0, 0, 0), (1, 0, 0), (1, 0, 1), (1, 1, 1), (1, 1, 0), (3, 5, 2), (12, 3423, 1763), (20, 5, 900000), (26, 67108863, 0)];
+  let got = tiles.map((t: (i32, i32, i32)): string => pmtiles.tile_id(t.0, t.1, t.2).to_string()).join(" ");
+  test.assert_eq(got, "0 1 2 3 4 76 19078479 726296510824 6004799503160660")
+}
+
+function test_ids_back(): test.TestOutcome {
+  let good = 0;
+  for id in 0..21845 {
+    let (z, x, y) = pmtiles.tile_of(id as i64);
+    if pmtiles.tile_id(z, x, y) == id as i64 {
+      good += 1;
+    }
+  }
+  let last = (1 << 30) - 1;
+  let (z, x, y) = pmtiles.tile_of(pmtiles.tile_id(30, last, 7));
+  let none = [pmtiles.tile_id(-1, 0, 0), pmtiles.tile_id(31, 0, 0), pmtiles.tile_id(2, 4, 0), pmtiles.tile_id(2, 0, -1)];
+  test.assert_eq(f"{good} {z} {x == last} {y} {none.all((n: i64): bool => n == -1i64)}", "21845 30 true 7 true")
+}
+
+function fixed(n: i64, size: i32): u8[] {
+  let out: u8[] = [];
+  for k in 0..size {
+    out = out.append((n >> 8 * k & 255i64) as u8);
+  }
+  out
+}
+
+// The bytes of a directory: the id, the run, the length and the offset of
+// each entry.
+function directory(entries: (i64, i32, i32, i64)[]): u8[] {
+  let out = protobuf.encode_varint(entries.len() as i64);
+  let last = 0i64;
+  for e in entries {
+    out = out.concat(protobuf.encode_varint(e.0 - last));
+    last = e.0;
+  }
+  for e in entries {
+    out = out.concat(protobuf.encode_varint(e.1 as i64));
+  }
+  for e in entries {
+    out = out.concat(protobuf.encode_varint(e.2 as i64));
+  }
+  for e in entries {
+    out = out.concat(protobuf.encode_varint(e.3 + 1i64));
+  }
+  out
+}
+
+function packed(data: u8[], kind: i32): u8[] {
+  match kind {
+    2 => deflate.gzip(data),
+    3 => brotli.compress(data),
+    4 => zstd.compress(data),
+    _ => data,
+  }
+}
+
+function word(name: string): u8[] {
+  name.bytes()
+}
+
+// An archive with the tile "whole" of level 0 in its root, and a leaf with
+// the tile "sea" for the ids 1 to 3 and the tile "town" for the id 5.
+// `inner` is the compression of the directories, and `outer` of the tiles.
+function archive(inner: i32, outer: i32): u8[] {
+  let whole = packed(word("whole"), outer);
+  let sea = packed(word("sea"), outer);
+  let town = packed(word("town"), outer);
+  let leaf = packed(directory([(1i64, 3, sea.len(), whole.len() as i64), (5i64, 1, town.len(), (whole.len() + sea.len()) as i64)]), inner);
+  let root = packed(directory([(0i64, 1, whole.len(), 0i64), (1i64, 0, leaf.len(), 0i64)]), inner);
+  let about = packed(word("{\"attribution\":\"mine\"}"), inner);
+  file_of(inner, outer, root, about, leaf, whole.concat(sea).concat(town))
+}
+
+function file_of(inner: i32, outer: i32, root: u8[], about: u8[], leaf: u8[], tiles: u8[]): u8[] {
+  let spans: u8[] = [];
+  let at = pmtiles.HEADER_LEN;
+  for part in [root, about, leaf, tiles] {
+    spans = spans.concat(fixed(at as i64, 8)).concat(fixed(part.len() as i64, 8));
+    at += part.len();
+  }
+  let head = "PMTiles".bytes().append(3u8).concat(spans).concat(fixed(4i64, 8)).concat(fixed(3i64, 8)).concat(fixed(3i64, 8));
+  let rest = [1u8, inner as u8, outer as u8, 1u8, 0u8, 2u8].concat(fixed(-1800000000i64, 4)).concat(fixed(-850000000i64, 4)).concat(fixed(1800000000i64, 4)).concat(fixed(850000000i64, 4)).append(1u8).concat(fixed(23500000i64, 4)).concat(fixed(488500000i64, 4));
+  head.concat(rest).concat(root).concat(about).concat(leaf).concat(tiles)
+}
+
+// The read function of the bytes `file`, which counts its calls.
+function reader(file: u8[], calls: Cell[i32]): (i64, i32) => Result[u8[], IoError] {
+  (at: i64, n: i32): Result[u8[], IoError] => {
+    calls.set(calls.get() + 1);
+    let from = at.max(0i64).min(file.len() as i64) as i32;
+    let to = (from as i64 + n.max(0) as i64).min(file.len() as i64) as i32;
+    Ok(file.drop(from).take(to - from))
+  }
+}
+
+function said(r: Result[Option[u8[]], pmtiles.TileError]): string {
+  match r {
+    Ok(Some(data)) => utf8.from_bytes_lossy(data),
+    Ok(None()) => "none",
+    Err(e) => e.message(),
+  }
+}
+
+// The tiles with the ids 0 to 6 of the archive `file`.
+function all(file: u8[]): string {
+  match pmtiles.open(reader(file, cell_new(0)), 100) {
+    Ok(a) => {
+      let out: string[] = [];
+      for id in 0..7 {
+        let (z, x, y) = pmtiles.tile_of(id as i64);
+        out = out.append(said(a.tile(z, x, y)));
+      }
+      out.append(utf8.from_bytes_lossy(a.metadata(100).unwrap_or([]))).join(" ")
+    },
+    Err(e) => e.message(),
+  }
+}
+
+function test_archive(): test.TestOutcome {
+  let want = "whole sea sea sea none town none {\"attribution\":\"mine\"}";
+  let got = [1, 2, 3, 4].map((k: i32): bool => all(archive(k, 5 - k)) == want);
+  let calls = cell_new(0);
+  let Ok(a) = pmtiles.open(reader(archive(2, 2), calls), 100) else {
+    return test.fail("the archive does not open");
+  };
+  let before = calls.get();
+  let first = said(a.tile(1, 0, 0));
+  let second = said(a.tile(1, 1, 1));
+  let h = a.header;
+  let mvt = match h.kind {
+    pmtiles.Mvt => true,
+    _ => false,
+  };
+  test.assert_eq(f"{got.all((g: bool): bool => g)} {before} {calls.get()} {first} {second} {h.min_zoom} {h.max_zoom} {h.west} {h.south} {h.east} {h.north} {h.center_zoom} {h.center_longitude} {h.center_latitude} {mvt}", "true 2 5 sea sea 0 2 -180 -85 180 85 1 2.35 48.85 true")
+}
+
+function test_refused(): test.TestOutcome {
+  let file = archive(1, 1);
+  let small = pmtiles.open(reader(file, cell_new(0)), 4).map((a: pmtiles.Archive): string => said(a.tile(0, 0, 0)) + "|" + said(a.tile(1, 0, 0))).unwrap_or("");
+  let gone = pmtiles.open((at: i64, n: i32): Result[u8[], IoError] => {
+    let part = reader(file, cell_new(0))(at, n)?;
+    if at > 150i64 { Ok([]) } else { Ok(part) }
+  }, 100).map((a: pmtiles.Archive): string => said(a.tile(0, 0, 0))).unwrap_or("");
+  let lines = [all([]), all(file.take(7)), all("PMTiles".bytes().append(2u8)), all(file.take(100)), all(file.with(97, 9u8)), small, gone];
+  test.assert_eq(lines.join("\n"), "pmtiles: the file is not a PMTiles archive\npmtiles: the archive has damage\npmtiles: the archive has the version 2, and this module reads the version 3\npmtiles: the archive has damage\npmtiles: the compression is not known\npmtiles: a part is larger than the limit|sea\npmtiles: the archive has damage")
+}
+
+// The search ends in a leaf that points to itself, and in each other archive
+// with damage.
+function test_damage(): test.TestOutcome {
+  let file = archive(1, 1);
+  let circle = directory([(0i64, 0, 5, 0i64)]);
+  let round = all(file_of(1, 1, circle, [], circle, []));
+  let seen = 0;
+  for i in 0..file.len() {
+    for v in [0u8, 1u8, 127u8, 128u8, 255u8] {
+      seen += all(file.with(i, v)).len().min(1);
+    }
+    seen += all(file.take(i)).len().min(1);
+  }
+  test.assert_eq(f"{seen == 6 * file.len()} {circle.len()} {round.starts_with("pmtiles: the archive has damage")}", "true 5 true")
+}
+
+function main(): i32 {
+  let r = test.new("std/pmtiles");
+  r = r.it("the ids of tiles", test_ids);
+  r = r.it("the tiles of ids", test_ids_back);
+  r = r.it("an archive", test_archive);
+  r = r.it("files that the module refuses", test_refused);
+  r = r.it("archives with damage", test_damage);
+  r.finish()
+}

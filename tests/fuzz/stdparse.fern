@@ -29,6 +29,8 @@ import "std/jbig2";
 import "std/jpeg";
 import "std/jpeg2000";
 import "std/jxl";
+import "std/mvt";
+import "std/pmtiles";
 import "std/png";
 import "std/http/h2";
 import "std/http/h2/frame";
@@ -49,6 +51,7 @@ import "std/quic/packet";
 import "std/result";
 import "std/shape";
 import "std/svg";
+import "std/tessellate";
 import "std/time";
 import "std/truetype";
 import "std/typeset";
@@ -1169,6 +1172,63 @@ function jxl_summary(raw: u8[]): string {
     Ok(i) => f"jxl ok {w} {h} {i.width} {i.height} {i.pixels.len()} {digest(i.pixels)}",
     Err(e) => "jxl refused " + e.message(),
   }
+}
+
+const TILE_LIMIT: i32 = 1048576;
+
+// Whether each part of a shape is in its points, and each triangle of the
+// shape has three of its points.
+function sound_shape(f: mvt.Feature): bool {
+  let n = f.points.len() / 2;
+  let good = true;
+  let lines = tessellate.no_lines();
+  for k in 0..f.parts() {
+    let (from, to) = f.part(k);
+    if from < 0 || from > to || to > n {
+      return false;
+    }
+    lines = tessellate.stroke(lines, f.points, from, to, k % 2 == 1, if k % 3 == 0 { tessellate.Miter } else { tessellate.Round }, tessellate.RoundEnd);
+  }
+  let count = lines.vertices.len() / 3;
+  let inside = (t: i32[], most: i32): bool => t.len() % 3 == 0 && t.all((i: i32): bool => i >= 0 && i < most);
+  inside(lines.indices, count) && inside(tessellate.fill([], f.points, f.starts, 0), n)
+}
+
+// The counts of the layers, the features and the points, and whether each
+// shape is sound.
+function tile_counts(layers: mvt.Layer[], features: i32, points: i32, sound: bool): (i32, i32, bool) {
+  for l in layers {
+    features += l.features.len();
+    for f in l.features {
+      points += f.points.len() / 2;
+      sound = sound && sound_shape(f);
+    }
+  }
+  (features, points, sound)
+}
+
+function tiles_summary(raw: u8[]): string {
+  let layers = mvt.decode(raw).unwrap_or([]);
+  let count = layers.len();
+  let (features, points, sound) = tile_counts(layers, 0, 0, true);
+  let read = (at: i64, n: i32): Result[u8[], IoError] => {
+    let from = at.min(raw.len() as i64) as i32;
+    Ok(raw.drop(from).take(n))
+  };
+  if let Ok(a) = pmtiles.open(read, TILE_LIMIT) {
+    for id in 0..32 {
+      let (z, x, y) = pmtiles.tile_of(id as i64);
+      if let Some(data) = a.tile(z, x, y).unwrap_or(None) {
+        let part = mvt.decode(data).unwrap_or([]);
+        count += part.len();
+        let (f, p, s) = tile_counts(part, features, points, sound);
+        features = f;
+        points = p;
+        sound = s;
+      }
+    }
+  }
+  f"tiles {count} layers, {features} features, {points} points {sound}"
 }
 
 const JPEG2000_LIMIT: i64 = 1048576i64;
@@ -2528,7 +2588,7 @@ function svg_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if av.len() < 3 {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|jxl|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|jxl|tiles|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2659,6 +2719,10 @@ function main(): i32 {
   }
   if av[1] == "jxl" {
     print(jxl_summary(raw));
+    return 0;
+  }
+  if av[1] == "tiles" {
+    print(tiles_summary(raw));
     return 0;
   }
   if av[1] == "jpeg2000" {
