@@ -22,3 +22,22 @@ func TestSelfHostCheckDerivedMethodArgumentAgreesWithGo(t *testing.T) {
 		"let a = Just(2); let b = Just(3); let r = a.eq(b);",
 	})
 }
+
+// A generic call of a struct literal takes the type of an open local beside it
+// (#22346).
+func TestSelfHostCheckStructCallBesideOpenLocalAgreesWithGo(t *testing.T) {
+	before := "import \"core/cmp\";\n@derive(cmp.Eq)\nstruct Box[T] {\n  v: T,\n}\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function same[T: cmp.Eq](a: Box[T], b: Box[T]): bool {\n  return a == b;\n}\n" +
+		"function main(): i32 {\n  let q: i64 = 7;\n  let u: u8 = 7;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let a = Box { v: 2 }; let r = a == ident(Box { v: 3 }); let w = a.v + 5000000000;",
+		"let a = Box { v: 2 }; let r = a == ident(Box { v: 300 }); let w = a.v + u;",
+		"let a = Box { v: 2 }; let r = ident(Box { v: 300 }) == a; let w = a.v + u;",
+		"let a = Box { v: 2 }; let r = same(a, ident(Box { v: 3 })); let w = a.v + q;",
+		"let a = Box { v: 2 }; let r = same(ident(Box { v: 300 }), a); let w = a.v + u;",
+		"let a = Box { v: 2 }; let r = a.eq(ident(Box { v: 300 })); let w = a.v + u;",
+		"let a = Box { v: 2 }; let r = a == ident(Box { v: q }); let w: i32 = a.v;",
+		"let a = Box { v: 2 }; let r = a == ident(Box { v: 3 }); let w: i32 = a.v;",
+	})
+}

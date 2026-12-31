@@ -61878,6 +61878,17 @@ function lit_takes_compared(e: ast.Expr, s: Scope): bool {
   !is_integer(t) && !is_float(t) && holds_number(t)
 }
 
+// lit_call_side is the marked type of a generic call that only literals bind,
+// such as `ident(Box { v: 3 })`. It is false for each other value.
+function lit_call_side(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  if !lit_whole_call_value(e, s) {
+    return (t_unknown("not a call"), st, false);
+  }
+  let (t, next, found) = lit_join_part(e, s, st);
+  let marked = lit_struct_marked(t);
+  (marked, next, found && lit_marked(marked))
+}
+
 // lit_link_sides links the open number parts of two values that take one
 // type, such as `t` and `w` in `t == w`. A typed part of one value gives its
 // type to the open part of a local in the other. An integer part of a local
@@ -61888,13 +61899,24 @@ function lit_link_sides(a: ast.Expr, b: ast.Expr, s: Scope, st: LitInfer): LitIn
   if !lit_marked(at) && !lit_marked(bt) {
     return st;
   }
+  let from = st;
   if is_unknown(at) {
-    return lit_typed_parts(bt, a, s, st);
+    let (ct, next, found) = lit_call_side(a, s, st);
+    if !found {
+      return lit_typed_parts(bt, a, s, st);
+    }
+    at = ct;
+    from = next;
   }
   if is_unknown(bt) {
-    return lit_typed_parts(at, b, s, st);
+    let (ct, next, found) = lit_call_side(b, s, from);
+    if !found {
+      return lit_typed_parts(at, b, s, from);
+    }
+    bt = ct;
+    from = next;
   }
-  let (linked, joined) = lit_link_values(at, bt, st.parent.len(), st);
+  let (linked, joined) = lit_link_values(at, bt, from.parent.len(), from);
   if joined { linked } else { st }
 }
 
