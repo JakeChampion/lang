@@ -88,6 +88,7 @@ a_generic_call_takes_i64_for_a_wide_literal_in_a_branch 0
 a_join_reads_a_part_of_a_local_as_a_float 0
 a_joined_slice_keeps_the_array_of_its_arm            0
 a_lambda_in_a_condition_or_a_slice_writes_its_capture 0
+a_lambda_takes_its_result_type_from_its_place        0
 a_lambda_takes_the_open_part_of_its_result_from_its_place 0
 a_later_use_settles_an_integer_literal_local_in_array_branches 0
 a_later_use_settles_an_integer_literal_local_in_struct_literal_branches 0
@@ -245,6 +246,7 @@ a_method_result_takes_no_loan_of_its_owned_argument  0
 a_module_calls_methods_its_imports_reach             0
 a_module_does_not_see_a_sibling_imports_variants     0
 a_module_names_variants_its_imports_reach            0
+a_named_field_variant_literal_takes_its_number_types_through_a_generic_call 0
 a_named_open_call_joins_as_the_call_in_place 0
 a_nested_constructor_argument_reads_an_integer_local_as_a_float 0
 a_nested_part_follows_the_composite_it_reads         0
@@ -414,6 +416,7 @@ an_array_step_follows_its_literal_local              0
 an_assignment_settles_an_open_call_local 0
 an_assignment_takes_the_declared_type_of_the_local   0
 an_associated_function_of_an_impl_for_a_nested_pattern 0
+an_associated_function_of_a_recursive_generic_enum 0
 an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0
 an_earlier_nested_argument_settles_a_returned_type_parameter 0
@@ -730,6 +733,7 @@ defer_block_form                                     0
 defer_control_flow                                   0
 defer_in_loop                                        0
 defer_runs_for_a_return_in_a_value_branch            0
+derive_arbitrary_makes_each_kind_of_type 0
 derive_debug                                         0
 derive_default                                       0
 derive_default_generic_enum                          0

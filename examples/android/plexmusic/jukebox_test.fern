@@ -255,7 +255,7 @@ function answered_at(r: plex.Request, path: string, near: bool): plex.Reply {
 
 // Answers the request `r`, and writes it in the log of the requests.
 function serve(r: plex.Request, seconds: i32): plex.Reply {
-  if let Ok(out) = open_appender(ROOT + "/log.txt") {
+  if let Ok(out) = filesystem.appender(ROOT + "/log.txt") {
     let range = header(r, "Range");
     let wrote = out.write(r.method + " " + r.url + (if range.len() > 0 { " " + range } else { "" }) + "\n");
     let closed = out.close();

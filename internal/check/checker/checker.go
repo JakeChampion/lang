@@ -4313,7 +4313,7 @@ func deriveHint(tn, derive, trait string) string {
 
 // derivableTraits are the traits that @derive accepts, in the order that E021
 // names them.
-var derivableTraits = []string{"Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"}
+var derivableTraits = []string{"Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "Arbitrary", "CLayout"}
 
 func deriveKind(name string) string {
 	if simple := SimpleTraitName(name); slices.Contains(derivableTraits, simple) {
@@ -4484,8 +4484,8 @@ type deriveGap struct {
 
 // typeGap finds the type in t that does not implement dn. The last result
 // says that no module can implement dn for that type. An array, an Option, a
-// Result and a tuple implement Eq, Ord, Hash and Debug when their parts do,
-// and no module can implement Display for them.
+// Result and a tuple implement each other trait by their parts, and no
+// module can implement Display for them.
 func (dc *deriveConf) typeGap(td *ast.TraitDecl, dn, kind string, t ast.Type, typeParams []string) (ast.Type, bool) {
 	if _, fn := t.(*ast.FuncType); fn {
 		return t, true
@@ -4494,7 +4494,7 @@ func (dc *deriveConf) typeGap(td *ast.TraitDecl, dn, kind string, t ast.Type, ty
 		switch kind {
 		case "Display":
 			return t, true
-		case "Eq", "Ord", "Hash", "Debug":
+		case "Eq", "Ord", "Hash", "Debug", "Arbitrary":
 			for _, part := range parts {
 				if bad, sealed := dc.typeGap(td, dn, kind, part, typeParams); bad != nil {
 					return bad, sealed
@@ -4620,6 +4620,10 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				c.deriveCLayout(prog, sd, dn, recvType)
 				continue
 			}
+			if kind == "Arbitrary" && !hasStdProp(prog) {
+				c.errfCode(sd.P, "E021", "cannot @derive(%s): the choices are std/prop's; import \"std/prop\"", demangle(dn))
+				continue
+			}
 			if kind == "FromJson" {
 				elems, ok := c.fromJsonDeriveTypes(prog, sd.P, dn, sd.Name, labels, types)
 				if !ok {
@@ -4651,6 +4655,8 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				text.ImplTrait = dn
 				bindDeriveTypeParams(text, implTypeParams, dn)
 				prog.Funcs = append(prog.Funcs, text)
+			case "Arbitrary":
+				method = synthStructArbitrary(sd, recvType)
 			case "Default":
 				m, badField, badType := synthDefault(sd, recvType)
 				if m == nil {
@@ -4696,6 +4702,10 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				c.errfCode(ed.P, "E021", "cannot @derive(%s) for %s: only a struct has a C layout", demangle(dn), demangle(ed.Name))
 				continue
 			}
+			if deriveKind(dn) == "Arbitrary" && !hasStdProp(prog) {
+				c.errfCode(ed.P, "E021", "cannot @derive(%s): the choices are std/prop's; import \"std/prop\"", demangle(dn))
+				continue
+			}
 			if deriveKind(dn) == "FromJson" {
 				elems, ok := c.fromJsonDeriveTypes(prog, ed.P, dn, ed.Name, labels, types)
 				if !ok {
@@ -4727,6 +4737,8 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				text.ImplTrait = dn
 				bindDeriveTypeParams(text, implTypeParams, dn)
 				prog.Funcs = append(prog.Funcs, text)
+			case "Arbitrary":
+				method = synthEnumArbitrary(ed, recvType)
 			case "Default":
 				m, badType := synthEnumDefault(ed, recvType)
 				if m == nil {
@@ -6797,6 +6809,42 @@ func stampLambdaResult(init ast.Expr, declared ast.Type) {
 	lam.ReturnType = ft.Result
 	lam.ReturnOwn = ft.ResultOwn
 	lam.ReturnUnannotated = false
+}
+
+// stampLambdaAt gives a lambda with no written result type the result of the
+// function type of its place. fn is the generic function whose parameter is the
+// place, or nil, and sub binds the type parameters that the receiver and the
+// written type arguments give. The parameter types of the lambda bind more. A
+// result with an open type parameter leaves the lambda as it is.
+func (c *checker) stampLambdaAt(e ast.Expr, place ast.Type, fn *ast.FuncDecl, sub map[string]ast.Type) {
+	lam, ok := e.(*ast.Lambda)
+	if !ok || !lam.ReturnUnannotated {
+		return
+	}
+	ft, ok := place.(*ast.FuncType)
+	if !ok || isVoidReturn(ft.Result) {
+		return
+	}
+	result := ft.Result
+	if fn != nil {
+		bound := maps.Clone(sub)
+		if bound == nil {
+			bound = map[string]ast.Type{}
+		}
+		for i, p := range lam.Params {
+			if i < len(ft.Params) && p.Type != nil {
+				c.unifyType(ft.Params[i], p.Type, bound)
+			}
+		}
+		if _, open := paramTypeNotIn(result, boundParams(bound)); open {
+			return
+		}
+		result = substituteType(result, bound)
+	}
+	if holdsPolymorphicNumeric(result) || holdsUnboundEnumArg(result) {
+		return
+	}
+	stampLambdaResult(e, &ast.FuncType{Params: ft.Params, Result: result, ResultOwn: ft.ResultOwn})
 }
 
 func isVoidReturn(t ast.Type) bool {
@@ -10731,6 +10779,10 @@ var StdlibOnlyBuiltins = map[string]string{
 	"read_dir_ino_all_bytes": "filesystem.all_entries_ino_bytes from \"std/filesystem\"",
 	"remove_file":            "filesystem.remove from \"std/filesystem\"",
 	"remove_dir_all":         "filesystem.remove_tree from \"std/filesystem\"",
+	"open_appender":          "filesystem.appender from \"std/filesystem\"",
+	"open_exclusive":         "filesystem.new_writer from \"std/filesystem\"",
+	"open_reader_with":       "filesystem.reader_with from \"std/filesystem\"",
+	"open_writer_with":       "filesystem.writer_with from \"std/filesystem\"",
 	"stat":                   "filesystem.metadata from \"std/filesystem\"",
 	"lstat":                  "filesystem.link_metadata from \"std/filesystem\"",
 	"rename":                 "filesystem.replace from \"std/filesystem\"",
@@ -11849,6 +11901,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			*c.inferReturns = append(*c.inferReturns, got)
 			return
 		}
+		c.stampLambdaAt(n.Value, want, nil, nil)
 		if c.unknownReturnFuncs[c.current] {
 			if n.Value != nil {
 				c.checkExpr(n.Value, s)
@@ -16267,8 +16320,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.markSendLambdas(n.Args, calleeName)
 		}
 		argTypes := make([]ast.Type, len(n.Args))
+		var placeSub map[string]ast.Type
 		for i := range n.Args {
+			if i == 0 || recvIsArg0 && i == 1 {
+				placeSub = maps.Clone(sub)
+			}
 			if i < len(ft.Params) {
+				c.stampLambdaAt(n.Args[i], ft.Params[i], genericFn, placeSub)
 				hp := c.argHint(ft.Params[i], genericFn, sub)
 				if !containsParamType(hp) && !c.holdsOpenEnum(hp) {
 					c.setElemHintFor(n.Args[i], hp)
@@ -16673,8 +16731,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		if operandsShareType(n.Op) {
-			lt = c.fillOpenOperand(n.Left, lt, rt, s)
-			rt = c.fillOpenOperand(n.Right, rt, lt, s)
+			lt = c.fillOpenOperand(n.Left, lt, n.Right, rt, s)
+			rt = c.fillOpenOperand(n.Right, rt, n.Left, lt, s)
 			if c.settleOpenOperand(n.Left, rt) {
 				lt = c.checkExpr(n.Left, s)
 			}
@@ -16973,7 +17031,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				rt = c.postSettleType(n.Right, rt)
 			} else {
 				lt, rt = c.settleComparedArrayLiteral(n, lt, rt)
-				lt, rt = c.settleComparedComposite(n, lt, rt)
+				lt, rt = c.settleComparedComposite(n, lt, rt, s)
 			}
 			if lt != nil && rt != nil && c.holdsOpenPart(lt) && c.holdsOpenPart(rt) {
 				c.errfCode(n.P, "E041", "cannot compare %s with %s: neither side of %q gives a complete type", lt, rt, n.Op)
@@ -17094,6 +17152,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		lt := c.checkExpr(n.Target, s)
 		openTarget := c.isOpenLocal(n.Target, lt, s)
 		if !openTarget {
+			c.stampLambdaAt(n.Value, lt, nil, nil)
 			c.setElemHintFor(n.Value, lt)
 			c.expectedType = lt
 		}
@@ -17623,6 +17682,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.keepLitFuncValueFor(f.Value, fieldExpected)
 			if inner, nested := f.Value.(*ast.StructLit); nested && openLet {
 				c.openStructLet = inner
+			}
+			if !unbound {
+				c.stampLambdaAt(f.Value, fieldExpected, nil, nil)
 			}
 			vt := c.checkExpr(f.Value, s)
 			c.expectedType = savedExpected
@@ -18424,11 +18486,13 @@ func openEnumJoin(a, b ast.Type) ast.Type {
 	return joined
 }
 
-// fillOpenOperand checks the operand e again at the type of the other operand
+// fillOpenOperand checks the operand e again at the type of the operand from
 // when its own type t leaves a type argument open, as `None` in `None == o`.
-func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.Type {
-	if composedLiteral(e) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) {
+func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other ast.Type, s *scope) ast.Type {
+	if composedLiteral(e) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
+		!c.floatLiteralAtInteger(from, other, t, s) && !c.floatLiteralAtInteger(e, t, other, s) {
 		// The numbers in the literal take the widths of the other operand.
+		other = defaultLiteralParts(other)
 		c.expectedType = other
 		c.setElemHintFor(e, other)
 		took := c.checkExpr(e, s)
@@ -18502,6 +18566,94 @@ func sameButNumbers(a, b ast.Type) bool {
 		return ast.Equal(a, b)
 	}
 	return slices.EqualFunc(xs, ys, sameButNumbers)
+}
+
+// floatLiteralAtInteger reports whether e, of the type t, holds a float literal
+// where want has an integer. That literal has no type to give to the integer.
+func (c *checker) floatLiteralAtInteger(e ast.Expr, t, want ast.Type, s *scope) bool {
+	if ast.Equal(t, want) {
+		return false
+	}
+	if isInteger(want) && isFloat(t) {
+		return bareFloatLiteral(e)
+	}
+	each := func(es []ast.Expr, ts, wants []ast.Type) bool {
+		if len(es) != len(ts) || len(ts) != len(wants) {
+			return false
+		}
+		for i, part := range es {
+			if c.floatLiteralAtInteger(part, ts[i], wants[i], s) {
+				return true
+			}
+		}
+		return false
+	}
+	switch x := e.(type) {
+	case *ast.TupleLit:
+		tt, isTuple := t.(ast.TupleType)
+		wt, wantsTuple := want.(ast.TupleType)
+		return isTuple && wantsTuple && each(x.Elems, tt.Elems, wt.Elems)
+	case *ast.ArrayLit:
+		at, isArray := t.(ast.ArrayType)
+		wt, wantsArray := want.(ast.ArrayType)
+		return isArray && wantsArray && slices.ContainsFunc(x.Elems, func(el ast.Expr) bool {
+			return c.floatLiteralAtInteger(el, at.Elem, wt.Elem, s)
+		})
+	case *ast.StructLit:
+		return !x.TypeArgsWritten && slices.ContainsFunc(x.Fields, func(f ast.FieldInit) bool {
+			ft, wt := c.declaredFieldType(t, f.Name), c.declaredFieldType(want, f.Name)
+			return ft != nil && wt != nil && c.floatLiteralAtInteger(f.Value, ft, wt, s)
+		})
+	case *ast.Call:
+		if id, ok := x.Callee.(*ast.Ident); ok && x.IsVariantCall {
+			et, isEnum := t.(ast.EnumType)
+			wt, wantsEnum := want.(ast.EnumType)
+			if !isEnum || !wantsEnum {
+				return false
+			}
+			ts, _ := c.variantPayloadsAt(et, id.Name)
+			wants, _ := c.variantPayloadsAt(wt, id.Name)
+			return each(x.Args, ts, wants)
+		}
+		call, fn, _ := c.genericCallProjection(x)
+		if call == nil {
+			return false
+		}
+		have, wanted := map[string]ast.Type{}, map[string]ast.Type{}
+		if !c.unifyType(fn.ReturnType, t, have) || !c.unifyType(fn.ReturnType, want, wanted) {
+			return false
+		}
+		for i, p := range fn.Params[:min(len(fn.Params), len(x.Args))] {
+			if c.floatLiteralAtInteger(x.Args[i], substituteType(p.Type, have), substituteType(p.Type, wanted), s) {
+				return true
+			}
+		}
+	case *ast.Ident:
+		decl := s.lookupVarDecl(x.Name)
+		return decl != nil && !decl.WasAnnotated && decl.Init != nil && composedLiteral(decl.Init) && c.floatLiteralAtInteger(decl.Init, t, want, s)
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		return slices.ContainsFunc(valueLeaves(x), func(leaf ast.Expr) bool {
+			return leaf != e && c.floatLiteralAtInteger(leaf, t, want, s)
+		})
+	}
+	return false
+}
+
+// bareFloatLiteral reports a float literal, its negation, or arithmetic over
+// number literals with a float in it.
+func bareFloatLiteral(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.FloatLit:
+		return true
+	case *ast.Unary:
+		return (x.Op == "-" || x.Op == "+") && bareFloatLiteral(x.Operand)
+	case *ast.Binary:
+		_, leftInt := x.Left.(*ast.NumberLit)
+		_, rightInt := x.Right.(*ast.NumberLit)
+		left, right := bareFloatLiteral(x.Left), bareFloatLiteral(x.Right)
+		return (left || right) && (left || leftInt) && (right || rightInt)
+	}
+	return false
 }
 
 func (c *checker) holdsOpenPart(t ast.Type) bool {

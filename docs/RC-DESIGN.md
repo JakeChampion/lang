@@ -1170,7 +1170,7 @@ A `match` on an enum lowers to a chain of blocks, each of which tests the
 variant of the same value. A chain with more than four tests can use a table.
 For a boxed enum, the structurizer keeps the tests when the enum has six or
 fewer variants. This keeps small recursive matches cheap on their common
-first arms (bench/perceus_deriv.fern). Otherwise it emits one table (`ssarc.chains_of`,
+first arms (bench/perceus_deriv.fern). Otherwise it emits tables (`ssarc.chains_of`,
 `ssarc.chain_table`). Each block after the head must hold only its test and
 have one predecessor. The plan must do nothing in it and on the edge into it
 (`ssarc.quiet_block`). The members of the enum must have consecutive tags
@@ -1178,9 +1178,14 @@ have one predecessor. The plan must do nothing in it and on the edge into it
 is the index of its variant. The table then uses the value with no
 `variant_index`.
 
-Entry k of the table takes the edge of the first test that holds for member
-k. When no test holds, the entry takes the false edge of the last test. The
-entry runs the steps of its edge. A function that suspends keeps its tests,
+The code depends on the number of tests, not on the number of variants. The
+tested variants divide into groups (`ssarc.entry_groups`): a step of more
+than eight between two tags starts a new group. A binary search finds the
+group (`ssarc.chain_search`). A group with four entries or fewer tests each
+one. A larger group has a table from its first tag to its last tag
+(`ssarc.chain_group`). Each variant with no test, and each tag outside the
+table, takes the false edge of the last test. An entry runs the steps of its
+edge. A function that suspends keeps its tests,
 because the state transform has no edges for a table. `irverifyrc` follows
 each target of a `br_table` when it checks a reuse site.
 

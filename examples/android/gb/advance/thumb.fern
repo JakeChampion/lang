@@ -3,6 +3,7 @@
 import "./arm";
 import "./bios";
 import "./bus";
+import "./spin";
 import "./state";
 import "./waits";
 
@@ -287,12 +288,14 @@ function group6(g: state.Gba, op: i32): i32 {
   }
   let c = op >> 8 & 15;
   if c == 15 {
+    spin.changed(g);
     bios.call(g, op & 0xFF, 2);
     return 2;
   }
   if c == 14 || !arm.holds(arm.flags(g), c) {
     return 0;
   }
+  spin.jumps(g, op << 24 >> 23);
   arm.set_reg(g, 15, arm.reg(g, 15) + 2 + (op << 24 >> 23));
   2
 }
@@ -303,6 +306,7 @@ function group7(g: state.Gba, op: i32): i32 {
   let next = arm.reg(g, 15);
   let kind = op >> 11 & 3;
   if kind == 0 {
+    spin.jumps(g, op << 21 >> 20);
     arm.set_reg(g, 15, next + 2 + (op << 21 >> 20));
     return 2;
   }
@@ -350,12 +354,10 @@ function execute(g: state.Gba, op: i32): i32 {
 // Runs one instruction of 16 bits. The result is the cycles that it took.
 pub function step(g: state.Gba): i32 {
   let pc = state.get(g, 15);
-  let op = bus.read16(g, pc);
+  let op = bus.code16(g, pc);
   state.set(g, 15, pc + 2);
   state.set(g, state.PENALTY, 0);
   let cost = waits.instruction(g, pc, 2);
   let work = execute(g, op);
-  let jump = arm.jumped(g, pc + 2);
-  waits.worked(g, work, state.get(g, 15) != pc + 2);
-  cost + work + state.get(g, state.PENALTY) + jump
+  cost + work + state.get(g, state.PENALTY) + arm.moved_on(g, pc + 2, work)
 }

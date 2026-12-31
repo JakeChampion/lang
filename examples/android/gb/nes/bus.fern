@@ -32,9 +32,16 @@ function dots_now(g: block.Block): i32 {
 }
 
 // One cycle of the processor passes. The processor looks for an interrupt
-// one dot after the access of the last cycle.
+// one dot after the access of the last cycle. The display goes on in one step
+// when it does not draw in this cycle.
 pub function tick(g: block.Block): () {
-  display_lags(g, 1);
+  let lag = block.get(g, state.LAG) + 3;
+  let whole = lag < block.get(g, state.UNTIL) && block.get(g, state.SLOW) == 0;
+  if whole {
+    block.set(g, state.LAG, lag);
+  } else {
+    display_lags(g, 1);
+  }
   let seen = 0;
   if block.get(g, state.NMI) != 0 {
     seen = 2;
@@ -43,7 +50,9 @@ pub function tick(g: block.Block): () {
   }
   block.set(g, state.SEEN, seen);
   block.set(g, state.CYCLES, block.get(g, state.CYCLES) + 1);
-  display_lags(g, dots_now(g) - 1);
+  if !whole {
+    display_lags(g, dots_now(g) - 1);
+  }
   apu.tick(g);
   if block.get(g, state.COUNTS) != 0 {
     cart.count(g);

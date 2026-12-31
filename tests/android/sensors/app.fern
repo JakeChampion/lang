@@ -29,8 +29,8 @@ function step(s: App, e: android.Event): App {
     if s.seen > 0 || s.sensors.is_some() {
       return s;
     }
-    let started = sensors.start(s.ctx, [sensors.ACCELEROMETER], 20000);
-    log.warn("sensortest: has accelerometer " + sensors.has(s.ctx, sensors.ACCELEROMETER).to_string() + ", started " + started.is_some().to_string());
+    let started = sensors.start(s.ctx, [sensors.Accelerometer], 20000);
+    log.warn("sensortest: has accelerometer " + sensors.has(s.ctx, sensors.Accelerometer).to_string() + ", started " + started.is_some().to_string());
     return App { ...s, sensors: started };
   }
   let Some(on) = s.sensors else {
@@ -38,7 +38,7 @@ function step(s: App, e: android.Event): App {
   };
   let seen = s.seen;
   for r in sensors.event(on, e) {
-    if r.kind == sensors.ACCELEROMETER && seen < 3 && r.values.len() == 3 {
+    if r.kind == sensors.Accelerometer && seen < 3 && r.values.len() == 3 {
       seen += 1;
       let x = r.values[0];
       let y = r.values[1];

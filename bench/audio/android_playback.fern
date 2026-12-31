@@ -17,7 +17,7 @@ function block(first: i32, frames: i32): ();
 function plan(direct: i32, offset: i32, result: i32): ();
 
 function measure(stream: audio.Music, decoder: codec.Decoder, buffer: video.OutputBuffer, samples: [i32], direct: bool, rounds: i32): () {
-  let format = codec.Format { sample_rate: 48000, channels: 2, encoding: codec.PCM_I16, channel_mask: 12 };
+  let format = codec.Format { sample_rate: 48000, channels: 2, encoding: codec.I16, channel_mask: 12 };
   plan(if direct { 1 } else { 0 }, 0, -1);
   let allocations = bench.alloc_count();
   let started = clock.monotonic_nanos();
@@ -40,7 +40,7 @@ function measure(stream: audio.Music, decoder: codec.Decoder, buffer: video.Outp
 pub function main(): i32 {
   mode(20);
   block(32500, 480);
-  let config = codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: codec.PCM_I16 };
+  let config = codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: Some(codec.I16) };
   let limits = codec.Limits { max_packet_bytes: 8, max_output_bytes: 4096, max_sample_rate: 48000, max_channels: 2 };
   let Ok(decoder) = codec.open_named(config, "c2.vendor.avc.decoder", limits) else {
     return 1;

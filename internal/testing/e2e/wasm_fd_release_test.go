@@ -25,7 +25,7 @@ function round(i: i32): i32 {
         },
         Err(_) => { return 4; }
     }
-    match (open_appender("w.txt")) {
+    match (filesystem.appender("w.txt")) {
         Ok(w) => {
             match (w.write("y")) { Err(_) => { return 5; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 5; }, Ok(_) => {} }

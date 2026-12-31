@@ -52,7 +52,7 @@ import "std/android/video";
 import "std/video/frame";
 
 function matches_format(stream: audio.Music, format: codec.Format): bool {
-  if format.encoding != codec.PCM_I16 || format.sample_rate <= 0 || format.sample_rate != stream.rate || format.channels < 1 || format.channels > 2 || format.channels != stream.channels {
+  if format.encoding != codec.I16 || format.sample_rate <= 0 || format.sample_rate != stream.rate || format.channels < 1 || format.channels > 2 || format.channels != stream.channels {
     return false;
   }
   format.channel_mask == 0 || format.channel_mask == (if format.channels == 1 { 4 } else { 12 })

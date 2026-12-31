@@ -1,0 +1,43 @@
+trait Arb {
+  function arb(n: i32): Self;
+}
+
+impl Arb for i32 {
+  function arb(n: i32): i32 {
+    n
+  }
+}
+
+impl[A: Arb, B: Arb] Arb for (A, B) {
+  function arb(n: i32): (A, B) {
+    (A.arb(n), B.arb(n))
+  }
+}
+
+enum Tree[T] { Node(Tree[T], T), Leaf }
+
+function draw[T: Arb](n: i32): T {
+  T.arb(n)
+}
+
+impl[T: Arb] Arb for Tree[T] {
+  function arb(n: i32): Tree[T] {
+    if n == 0 {
+      return Leaf;
+    }
+    Node(draw[Tree[T]](n - 1), draw[T](n))
+  }
+}
+
+function main(): i32 {
+  let t = draw[Tree[(i32, i32)]](3);
+  match t {
+    Node(_, v) => {
+      print(v.0);
+    },
+    Leaf => {
+      print("leaf");
+    }
+  }
+  0
+}

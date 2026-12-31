@@ -37,7 +37,7 @@ function capture(): ();
 function capture_end(): ();
 
 function config(): codec.Config {
-  codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: codec.PCM_I16 }
+  codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: Some(codec.I16) }
 }
 
 function buffer(decoder: codec.Decoder): Result[video.OutputBuffer, frame.VideoError] {
@@ -67,7 +67,7 @@ pub function main(): i32 {
     return 1;
   };
   let stream = audio.music(48000, 2);
-  let format = codec.Format { sample_rate: 48000, channels: 2, encoding: codec.PCM_I16, channel_mask: 12 };
+  let format = codec.Format { sample_rate: 48000, channels: 2, encoding: codec.I16, channel_mask: 12 };
   block(32766, 2);
   let Ok(value) = buffer(decoder) else {
     return 2;
@@ -112,7 +112,7 @@ pub function main(): i32 {
   if !error(playback.write(stream, decoder, format, video.OutputBuffer { ...value, flags: codec.FLAG_CODEC_CONFIG }, 0, 7), frame.Header) || calls() != 0 {
     return 28;
   }
-  for wrong in [codec.Format { ...format, encoding: codec.PCM_F32 }, codec.Format { ...format, sample_rate: 44100 }, codec.Format { ...format, channels: 1 }, codec.Format { ...format, channels: 0 }, codec.Format { ...format, channels: 3 }, codec.Format { ...format, channel_mask: 4 }, codec.Format { ...format, channel_mask: -1 }] {
+  for wrong in [codec.Format { ...format, encoding: codec.F32 }, codec.Format { ...format, sample_rate: 44100 }, codec.Format { ...format, channels: 1 }, codec.Format { ...format, channels: 0 }, codec.Format { ...format, channels: 3 }, codec.Format { ...format, channel_mask: 4 }, codec.Format { ...format, channel_mask: -1 }] {
     if !error(playback.write(stream, decoder, wrong, value, 0, 7), frame.Unsupported) {
       return 11;
     }

@@ -56,6 +56,7 @@ Two characteristics of one service can have the same UUID. This module then uses
 ```fern
 <<module introduction>>=
 // This module scans for Bluetooth LE devices and uses their GATT services.
+import "core/cmp";
 import "std/android";
 import "std/android/ble/bindings";
 import "std/hex";
@@ -446,14 +447,20 @@ pub function shut(ctx: usize, r: Radio): () {
 
 ```fern
 <<scan>>=
-// The scan uses the least power, and finds a device slowly.
-pub const SCAN_LOW_POWER: i32 = 0;
+// How a scan works. `LowPower` uses the least power and finds a device
+// slowly. `LowLatency` finds a device fast and uses the most power.
+// `Balanced` is between the two.
+@derive(cmp.Eq)
+pub enum ScanMode { LowPower, Balanced, LowLatency }
 
-// The scan balances the power and the time to find a device.
-pub const SCAN_BALANCED: i32 = 1;
-
-// The scan finds a device fast, and uses the most power.
-pub const SCAN_LOW_LATENCY: i32 = 2;
+// The SCAN_MODE_ value of `ScanSettings` for `m`.
+function scan_code(m: ScanMode): i32 {
+  match m {
+    LowPower => 0,
+    Balanced => 1,
+    LowLatency => 2,
+  }
+}
 
 // One filter for each UUID of `services`. A device passes when it
 // advertises one of them.
@@ -469,25 +476,25 @@ function filters(e: jni.Env, c: bindings.Classes, services: string[]): Result[bi
   Ok(list)
 }
 
-function started(e: jni.Env, c: bindings.Classes, r: Radio, services: string[], mode: i32): Result[bool, jni.JavaError] {
+function started(e: jni.Env, c: bindings.Classes, r: Radio, services: string[], mode: ScanMode): Result[bool, jni.JavaError] {
   let scanner = c.bluetooth_adapter.get_bluetooth_le_scanner(e, adapter_of(r))?;
   if scanner.is_null() {
     return Ok(false);
   }
   let list = filters(e, c, services)?;
   let builder = c.scan_settings_builder.new(e)?;
-  let set = c.scan_settings_builder.set_scan_mode(e, builder, mode)?;
+  let set = c.scan_settings_builder.set_scan_mode(e, builder, scan_code(mode))?;
   let settings = c.scan_settings_builder.build(e, builder)?;
   c.bluetooth_le_scanner.start_scan(e, scanner, bindings.List { ref: list.ref }, settings, scan_callback(r))?;
   Ok(true)
 }
 
 // Starts a scan for the devices that advertise one of the service UUIDs
-// `services`, with a `SCAN_` mode. An empty list finds each device, but
+// `services`, with the mode `mode`. An empty list finds each device, but
 // Android stops such a scan when the screen goes off. `Found` events
 // follow. It is false when Bluetooth is off, without the permission, or
 // when a UUID is not valid.
-pub function scan(ctx: usize, r: Radio, services: string[], mode: i32): bool {
+pub function scan(ctx: usize, r: Radio, services: string[], mode: ScanMode): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 16 + 4 * services.len()) {
     return false;

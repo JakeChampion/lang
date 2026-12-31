@@ -3371,8 +3371,24 @@ function built_for(merged: ast.Module, target: platforms.Target): ast.Module {
   constfold.prune_literal_branches(constfold.fold_target_name(merged, target))
 }
 
+// capability_diags for a module whose typed form, without the branches that
+// the target does not take, is `typed`. A type that is not known makes the
+// shaker keep more, so a shaken `typed` that makes no gated call needs no
+// other annotation.
+pub function typed_capability_diags(merged: ast.Module, typed: ast.Module, target: platforms.Target): util.Diag[] {
+  let out = target_mark_diags(merged, target);
+  if out.len() > 0 || platforms.enforce(typed, target).len() == 0 || platforms.enforce(treeshake.treeshake(typed), target).len() == 0 {
+    return out;
+  }
+  capability_diags(merged, target)
+}
+
+function target_mark_diags(merged: ast.Module, target: platforms.Target): util.Diag[] {
+  util.append_diags(util.append_diags(util.append_diags(platforms.provider_diags(merged), norc.interrupt_target_diags(merged, target)), norc.early_target_diags(merged, target)), norc.secondary_target_diags(merged, target))
+}
+
 pub function capability_diags(merged: ast.Module, target: platforms.Target): util.Diag[] {
-  let out = util.append_diags(util.append_diags(util.append_diags(platforms.provider_diags(merged), norc.interrupt_target_diags(merged, target)), norc.early_target_diags(merged, target)), norc.secondary_target_diags(merged, target));
+  let out = target_mark_diags(merged, target);
   if out.len() > 0 || platforms.enforce(merged, target).len() == 0 {
     return out;
   }
@@ -4714,7 +4730,7 @@ function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, t
   let mt = checker.check_module_with_file(merged, util.path_base(entry_display(entry_path)));
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
-    bounds = errors_of(capability_diags(merged, target));
+    bounds = errors_of(if mt.all_well_typed { typed_capability_diags(merged, built_for(mt.typed, target), target) } else { capability_diags(merged, target) });
   }
   bounds = util.append_all(bounds, package_findings(merged, b.pkgs, target));
   bounds = util.append_all(bounds, errors_of(annotated_diags(merged)));
@@ -9071,7 +9087,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 2;
   }
   merged = provider_entries(exported_module, target);
-  if eprint_findings(st, errors_of(capability_diags(merged, target)), entry_path, b.files, b.maps) {
+  if eprint_findings(st, errors_of(typed_capability_diags(merged, merged, target)), entry_path, b.files, b.maps) {
     return 1;
   }
 

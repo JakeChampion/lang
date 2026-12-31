@@ -776,7 +776,7 @@ func assocCallee(prog *ast.Program, info *checker.Info, c *ast.Call) (string, []
 			return "", nil, false
 		}
 		ed := info.Enums[et.Name]
-		if ed == nil || len(ed.TypeParams) == 0 || enumNeedsClone(ed, info) {
+		if ed == nil || len(ed.TypeParams) == 0 {
 			return "", nil, false
 		}
 	}

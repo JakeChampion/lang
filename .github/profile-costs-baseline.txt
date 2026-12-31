@@ -67,13 +67,13 @@ profile/arm64-linux/int_loop.minimal.emit	323
 profile/arm64-linux/int_loop.safe.bytes	2392
 profile/arm64-linux/int_loop.safe.emit	385
 profile/arm64-linux/map_string.diagnostic.bytes	104520
-profile/arm64-linux/map_string.diagnostic.emit	11351
-profile/arm64-linux/map_string.hardened.bytes	35624
-profile/arm64-linux/map_string.hardened.emit	7927
+profile/arm64-linux/map_string.diagnostic.emit	11611
+profile/arm64-linux/map_string.hardened.bytes	36024
+profile/arm64-linux/map_string.hardened.emit	8033
 profile/arm64-linux/map_string.minimal.bytes	30328
 profile/arm64-linux/map_string.minimal.emit	6572
-profile/arm64-linux/map_string.safe.bytes	30008
-profile/arm64-linux/map_string.safe.emit	6528
+profile/arm64-linux/map_string.safe.bytes	30408
+profile/arm64-linux/map_string.safe.emit	6634
 profile/arm64-linux/startup.diagnostic.bytes	9392
 profile/arm64-linux/startup.diagnostic.emit	1150
 profile/arm64-linux/startup.hardened.bytes	2840
@@ -167,16 +167,16 @@ profile/x86-64-linux/int_loop.safe.bytes	2224
 profile/x86-64-linux/int_loop.safe.emit	298
 profile/x86-64-linux/int_loop.safe.ir	12000077
 profile/x86-64-linux/map_string.diagnostic.bytes	94800
-profile/x86-64-linux/map_string.diagnostic.emit	9968
+profile/x86-64-linux/map_string.diagnostic.emit	10243
 profile/x86-64-linux/map_string.diagnostic.ir	141618865	2
-profile/x86-64-linux/map_string.hardened.bytes	32160
-profile/x86-64-linux/map_string.hardened.emit	6971
+profile/x86-64-linux/map_string.hardened.bytes	32960
+profile/x86-64-linux/map_string.hardened.emit	7133
 profile/x86-64-linux/map_string.hardened.ir	43686318	2
 profile/x86-64-linux/map_string.minimal.bytes	26784
 profile/x86-64-linux/map_string.minimal.emit	6439
 profile/x86-64-linux/map_string.minimal.ir	44057249	2
-profile/x86-64-linux/map_string.safe.bytes	28208
-profile/x86-64-linux/map_string.safe.emit	6535
+profile/x86-64-linux/map_string.safe.bytes	29024
+profile/x86-64-linux/map_string.safe.emit	6697
 profile/x86-64-linux/map_string.safe.ir	42265864	2
 profile/x86-64-linux/startup.diagnostic.bytes	9448
 profile/x86-64-linux/startup.diagnostic.emit	956

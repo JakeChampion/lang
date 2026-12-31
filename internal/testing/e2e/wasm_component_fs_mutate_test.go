@@ -151,9 +151,10 @@ func TestCmdLangComponentReadAppend(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "ra.fern")
-	src := []byte(`function main(): i32 {
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
     match (write_file("ra.txt", "one\n")) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (open_appender("ra.txt")) {
+    match (filesystem.appender("ra.txt")) {
         Err(e) => { return 1; },
         Ok(w) => { let _ = w.write("two\n"); let _ = w.close(); }
     }

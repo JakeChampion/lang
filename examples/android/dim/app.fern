@@ -123,7 +123,7 @@ function sense(ctx: usize, h: Held, on: bool): bool {
   if let Some(s) = h.light.get() {
     sensors.stop(s);
   }
-  h.light.set(if on { sensors.start(ctx, [sensors.LIGHT], 200000) } else { None });
+  h.light.set(if on { sensors.start(ctx, [sensors.Light], 200000) } else { None });
   h.light.get().is_some()
 }
 
@@ -139,9 +139,9 @@ function show_note(ctx: usize, n: Option[page.Note]): () {
   };
   let channel = if it.quiet { "quiet" } else { "shown" };
   if it.quiet {
-    notify.channel(ctx, notify.Channel { id: channel, name: "Darker screen, quiet", importance: notify.MIN });
+    notify.channel(ctx, notify.Channel { id: channel, name: "Darker screen, quiet", importance: notify.Min });
   } else {
-    notify.channel(ctx, notify.Channel { id: channel, name: "Darker screen", importance: notify.LOW });
+    notify.channel(ctx, notify.Channel { id: channel, name: "Darker screen", importance: notify.Low });
   }
   let buttons: notify.Button[] = [];
   if it.buttons {

@@ -9252,17 +9252,21 @@ function derive_kinds(derives: string[]): string[] {
   kinds
 }
 
-// std_json_alias returns the qualifier for std/json, or an empty string.
-function std_json_alias(imports: ast.Import[]): string {
+// std_alias returns the qualifier for the module std/name, or an empty string.
+function std_alias(imports: ast.Import[], name: string): string {
   for im in imports {
-    if im.path == "std/json" {
+    if im.path == "std/" + name {
       if im.alias.len() > 0 {
         return im.alias;
       }
-      return "json";
+      return name;
     }
   }
   ""
+}
+
+function derive_aliases(imports: ast.Import[]): derive.Aliases {
+  derive.Aliases { json: std_alias(imports, "json"), prop: std_alias(imports, "prop") }
 }
 
 struct DeclAttr { name: string, derives: string[], iface: string, wit: string, form: ast.ImportForm }
@@ -9369,7 +9373,7 @@ function attr_conflict(attrs: DeclAttr[], next_attr: DeclAttr): string {
 // Whether the derive `d` makes a method that takes a value of the type without `own`.
 function derived_method_reads_value(d: string): bool {
   let kind = typeref.derive_simple_name(d);
-  kind != "Default" && kind != "FromJson"
+  kind != "Default" && kind != "FromJson" && kind != "Arbitrary"
 }
 
 // The attribute `name` among `attrs`, or no attribute.
@@ -10670,7 +10674,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       flines = record_field_lines(flines, verbatim, sr_decl.name, sr_decl.line, field_lines(sr_decl.fields));
       let sr_derives = decl_attr_named(attrs, "derive").derives;
       structs = structs.append(ast.StructDecl { ...sr_decl, derives: sr_derives, must_consume: has_decl_attr(attrs, "must_consume"), secret: has_decl_attr(attrs, "secret"), value_type: has_decl_attr(attrs, "value"), is_pub: decl_pub, is_package: decl_package, opaque: decl_opaque });
-      funcs = derive.synth_derives(sr_decl, erase_view_struct(sr_decl), derive_kinds(sr_derives), funcs, std_json_alias(imports));
+      funcs = derive.synth_derives(sr_decl, erase_view_struct(sr_decl), derive_kinds(sr_derives), funcs, derive_aliases(imports));
       continue;
     }
     if kw == "type" {
@@ -10687,7 +10691,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       for ei in 0..enr_variants.len() {
         structs = structs.append(ast.StructDecl { ...enr_variants[ei], derives: decl_attr_named(attrs, "derive").derives });
       }
-      funcs = derive.synth_enum_derives(enr_name, enr_type_params, enr_variants, erase_view_structs(enr_variants), derive_kinds(decl_attr_named(attrs, "derive").derives), funcs, std_json_alias(imports));
+      funcs = derive.synth_enum_derives(enr_name, enr_type_params, enr_variants, erase_view_structs(enr_variants), derive_kinds(decl_attr_named(attrs, "derive").derives), funcs, derive_aliases(imports));
       continue;
     }
     if kw == "const" {

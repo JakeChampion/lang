@@ -3,6 +3,7 @@ package e2ecompiler
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -285,6 +286,38 @@ func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the count", tc.entries, short, 4*tc.entries, long)
 			}
 		})
+	}
+}
+
+// A map literal of generic calls that do not fit is refused in a small multiple
+// of the time of a literal of numbers. The entries have no join, and the search
+// for one must not start again at each entry (#22015).
+func TestSelfHostRefusedGenericMapEntriesCheckFast(t *testing.T) {
+	const entries, limit = 3600, 8
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	check := func(value string) time.Duration {
+		var b strings.Builder
+		b.WriteString("import \"core/map\";\nfunction same[T](a: T): T { return a; }\nfunction main(): i32 {\n  let m = Map {\n    \"none\": \"s\",\n")
+		for i := range entries {
+			fmt.Fprintf(&b, "    \"key%d\": "+value+",\n", i, i)
+		}
+		b.WriteString("  };\n  return m.len();\n}\n")
+		src := filepath.Join(t.TempDir(), "refused.fern")
+		if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(cli, "-check", src, stdlib)
+		out, _ := cmd.CombinedOutput()
+		if got := strings.Count(string(out), "error[E045]"); got != entries {
+			t.Fatalf("%d entries give %d E045 errors:\n%.600s", entries, got, out)
+		}
+		return cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+	}
+	number, generic := check("%d"), check("same(%d)")
+	t.Logf("%d entries: numbers %v, generic calls %v", entries, number, generic)
+	if generic > limit*number {
+		t.Errorf("%d generic calls take %v and %d numbers take %v, over %d times", entries, generic, entries, number, limit)
 	}
 }
 
@@ -613,10 +646,12 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 		{"call in a payload", "un(Some(id(", "3", ")), 1)"},
 		{"struct in a call", "ub(B { v: ", "3", " })"},
 		{"array in a call", "first([", "3", "])"},
+		{"named variant in a call", "uw(W { v: ", "3", " }, 1)"},
 	} {
 		t.Run(nest.name, func(t *testing.T) {
 			_, long, _ := compileGrowth(t, func(levels int) string {
 				return "import \"std/option\";\nstruct B[T] { v: T }\nfunction un[T](x: Option[T], d: T): T { return x.unwrap_or(d); }\n" +
+					"enum N[T] { W { v: T }, Z }\nfunction uw[T](x: N[T], d: T): T { if let W { v } = x { return v; } return d; }\n" +
 					"function id[T](x: T): T { return x; }\nfunction ub[T](x: B[T]): T { return x.v; }\nfunction first[T](x: T[]): T { return x[0]; }\n@noinline\nfunction f(k: i32): i32 { return " +
 					strings.Repeat(nest.open, levels) + nest.inner + strings.Repeat(nest.close, levels) + "; }\n" +
 					"function main(): i32 { return f(args().len()) % 7; }\n"
