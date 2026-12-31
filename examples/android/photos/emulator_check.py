@@ -70,14 +70,15 @@ def rows_of(pixels, width, height, like):
     return n, total // max(n, 1)
 
 
-def tap(out, step, name, timeout=30):
-    """Taps the element whose name starts with `name`. False with none."""
+def tap(out, step, name, timeout=30, whole=False):
+    """Taps the element whose name starts with `name`, or is `name` with
+    `whole`. False with none."""
     deadline = time.time() + timeout
     found = []
     while time.time() < deadline:
         found = buttons(dump(out, step))
         for said, x, y in found:
-            if said.lower().startswith(name.lower()):
+            if said.lower() == name.lower() or (not whole and said.lower().startswith(name.lower())):
                 adb("shell", "input", "tap", str(x), str(y))
                 return True
         time.sleep(1)
@@ -189,15 +190,13 @@ def remove_photo(out):
     if not tap(out, "bar", "Delete"):
         fail("the photo has no Delete")
         return
-    if not tap(out, "dialog", "Allow"):
+    # The title of the dialog starts with "Allow" too.
+    if not tap(out, "dialog", "Allow", whole=True):
         fail("Android did not show its dialog for the trash")
         return
-    # Android can drop a tap on a dialog that just opened. A tap that it takes
-    # makes the button inactive, so a second tap cannot allow twice.
     deadline = time.time() + 20
     while time.time() < deadline and "green.png" in names():
         time.sleep(1)
-        tap(out, "again", "Allow", timeout=0.1)
     if "green.png" in names():
         fail("the photo is still in the MediaStore")
     time.sleep(2)
