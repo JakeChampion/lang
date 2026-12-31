@@ -230,6 +230,11 @@ file or a WOFF2 file of one. The reader reads a font file one time, when
 the first document that names it opens. Text with a different family
 shows in the serif, sans-serif and monospace fonts of the system.
 
+A family of a book can have a font file for each part of the characters,
+with `unicode-range`. A variable font can have all the weights of its
+family. The reader then makes a face for each weight of the text. Each
+document of the book has only the font faces of its own style sheets.
+
 ```fern
 import "./book";
 
@@ -366,8 +371,6 @@ run of each target.
 
 ## What it does not have
 
-- The `unicode-range` of a font of a book, and a font with more than
-  one weight in one file.
 - The patterns for hyphens of more languages.
 - The filters of an SVG picture, and its text on a path.
 - The frames of an animated GIF or WebP picture after the first frame.
