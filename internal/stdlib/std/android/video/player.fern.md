@@ -97,7 +97,7 @@ pub function (own player: Player) synchronize_audio(stream: audio.Stream, origin
   if origin.frame_position < 0i64 || origin.media_us < 0i64 || stream.rate() <= 0 {
     return Tick { player: player, event: Failure(frame.Header) };
   }
-  let timestamp = audio.read_timestamp_into(stream.raw(), player.decoder.scratch);
+  let timestamp = audio.read_timestamp_into(stream.raw(), player.decoder.scratch());
   synchronize_timestamp(player, stream.rate(), origin, timestamp)
 }
 
@@ -108,7 +108,7 @@ pub function (own player: Player) synchronize_music(music: audio.Music, origin: 
   if origin.frame_position < 0i64 || origin.media_us < 0i64 || music.rate() <= 0 {
     return Tick { player: player, event: Failure(frame.Header) };
   }
-  let timestamp = audio.read_timestamp_into(music.raw(), player.decoder.scratch);
+  let timestamp = audio.read_timestamp_into(music.raw(), player.decoder.scratch());
   synchronize_timestamp(player, music.rate(), origin, timestamp)
 }
 
@@ -148,7 +148,7 @@ pub function open(env: jni.Env, api_level: i32, fd: i32, offset: i64, length: i6
   }
   let reader = extractor.open(fd, offset, length, limits.max_packet_bytes)?;
   let last_error = frame.Unsupported;
-  for track in 0..reader.tracks {
+  for track in 0..reader.tracks() {
     match open_track(env, api_level, reader, track, window, policy, limits) {
       Ok(value) => {
         return Ok(value);

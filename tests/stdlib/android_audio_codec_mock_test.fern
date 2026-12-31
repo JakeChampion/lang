@@ -120,7 +120,7 @@ function lifecycle(): i32 {
   let Ok(Some(slot)) = d.input(0i64) else {
     return 24;
   };
-  if slot.capacity != 8 {
+  if slot.capacity() != 8 {
     return 25;
   }
   if let Ok(_) = d.submit(slot, [], 123i64, 0u32) {
@@ -183,7 +183,7 @@ function lifecycle(): i32 {
   let Ok(view) = d.output_view(end) else {
     return 45;
   };
-  if view.data != 0 as usize || view.size != 0 {
+  if view.data() != 0 as usize || view.size() != 0 {
     return 46;
   }
   let _ = d.release(end);

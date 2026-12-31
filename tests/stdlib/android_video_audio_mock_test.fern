@@ -51,7 +51,7 @@ function stream(): audio.Stream {
 }
 
 function synchronize(own p: player.Player, source: audio.Stream, channels: i32, start: playback_clock.AudioOrigin): player.Tick {
-  audio_slot(p.decoder.scratch);
+  audio_slot(p.decoder.scratch());
   if channels == 0 {
     let next = p.synchronize_audio(source, start);
     audio_slot(0 as usize);
@@ -293,7 +293,7 @@ function scratch_reuse(channels: i32): i32 {
     return 701;
   };
   let before = output_fields(p);
-  let slot = p.decoder.scratch;
+  let slot = p.decoder.scratch();
   unsafe {
     for i in 16..32 {
       __store_u8(slot + i as usize, 165);

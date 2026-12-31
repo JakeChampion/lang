@@ -31,7 +31,7 @@ function measure(m: audio.Buffered, samples: [f32], fused: bool, rounds: i32): (
 
 pub function main(): i32 {
   let m = audio.buffered(48000, 2);
-  if m.ring == 0 as usize {
+  if m.ring() == 0 as usize {
     return 1;
   }
   let samples: f32[] = [];

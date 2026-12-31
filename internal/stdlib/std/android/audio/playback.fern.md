@@ -59,7 +59,7 @@ function matches_format(stream: audio.Music, format: codec.Format): bool {
 }
 
 pub function write(stream: audio.Music, decoder: codec.Decoder, format: codec.Format, buffer: video.OutputBuffer, offset_frames: i32, timeout_ms: i32): Result[i32, frame.VideoError] {
-  if stream.raw() == 0 as usize || decoder.handle == 0 as usize {
+  if stream.raw() == 0 as usize || decoder.handle() == 0 as usize {
     return Err(frame.State);
   }
   if timeout_ms < 0 || offset_frames < 0 || (buffer.flags & codec.FLAG_CODEC_CONFIG) != 0u32 {
@@ -72,7 +72,7 @@ pub function write(stream: audio.Music, decoder: codec.Decoder, format: codec.Fo
 }
 
 function submit(stream: audio.Music, decoder: codec.Decoder, channels: i32, buffer: video.OutputBuffer, offset_frames: i32, timeout_ms: i32): Result[i32, frame.VideoError] {
-  video.inspect_output(decoder.handle, decoder.scratch, decoder.limits.max_output_bytes, buffer)?;
+  video.inspect_output(decoder.handle(), decoder.scratch(), decoder.limits().max_output_bytes, buffer)?;
   let frame_bytes = channels * 2;
   if buffer.size % frame_bytes != 0 || offset_frames > buffer.size / frame_bytes {
     return Err(frame.Buffer);
@@ -82,7 +82,7 @@ function submit(stream: audio.Music, decoder: codec.Decoder, channels: i32, buff
     return Ok(0);
   }
   unsafe {
-    let first = __load_ptr(decoder.scratch) + (offset_frames * frame_bytes) as usize;
+    let first = __load_ptr(decoder.scratch()) + (offset_frames * frame_bytes) as usize;
     let accepted = audio.c_write(stream.raw(), first, frames, timeout_ms as i64 * 1000000i64);
     if accepted < 0 || accepted > frames {
       return Err(frame.Platform);
