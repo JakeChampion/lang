@@ -289,14 +289,15 @@ pub function brief(words: string): string {
   return if cs.len() > LABEL { utf8.encode_all(cs.take(LABEL)).trim_end() + "..." } else { line };
 }
 
-// A name for the open page, for a bookmark: the first words of the page.
-// A page of a PDF file has its number before the words. A page with no
+// A name for the open page, for a bookmark: the first words of the page,
+// from the start of a word that began on the page before it. A page of a PDF file has its number before the words. A page with no
 // text has only its number.
 pub function (d: Reading) label(m: Room): string {
+  let head = match d { Epub(r) => r.broken_word(), Pdf(_) => "" };
   let cut = "";
   for p in d.passages(m) {
     if cut == "" {
-      cut = brief(p.text);
+      cut = brief(head + p.text);
     }
   }
   let number = "Page " + (d.page() + 1).to_string();

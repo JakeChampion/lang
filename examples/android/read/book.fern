@@ -23,6 +23,7 @@ import "std/url";
 import "std/utf8";
 import "std/woff";
 import "std/xml";
+import "./tongues";
 
 // The column of a page in CSS pixels.
 pub struct View { width: f64, height: f64 }
@@ -175,6 +176,18 @@ function with_faces(b: epub.Book, own fonts: page.Fonts, sheets: css.Stylesheet[
             fonts = fonts.add(face.family, weight, face.italic, f);
           }
         }
+      }
+    }
+  }
+  return fonts;
+}
+
+// `fonts` with the patterns of `tongues` for the languages of `f`.
+function with_patterns(own fonts: page.Fonts, f: flow.Flow): page.Fonts {
+  for s in f.styles {
+    if let Some(tag) = tongues.known(s.lang) {
+      if !fonts.languages.contains(tag) {
+        fonts = fonts.hyphenated(tag, tongues.patterns(tag));
       }
     }
   }
@@ -383,7 +396,7 @@ function source_of(b: epub.Book, k: i32, v: View): Result[Source, string] {
 // The document `k` of the spine of `b` on pages of the size `v`.
 pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[Chapter, string] {
   let Source { path, document, sheets, files, flow } = source_of(b, k, v)?;
-  let all = with_faces(b, page.Fonts { ...fonts }, sheets, files, v);
+  let all = with_patterns(with_faces(b, page.Fonts { ...fonts }, sheets, files, v), flow);
   let pictures = pictures_of(b, path, all, document, sheets, flow);
   let shaped = page.shape(flow, all, natural(pictures), page.layout(v.width, v.height));
   return Ok(Chapter { spine: k, path: path, language: b.metadata.language, document: document, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() });
@@ -459,6 +472,26 @@ pub function (r: Reading) previous(): Reading {
     return r;
   };
   return r.shown(c, c.pages.count() - 1);
+}
+
+// The letters before the open page of a word that a hyphen breaks at its
+// start, or "".
+pub function (r: Reading) broken_word(): string {
+  let p = r.chapter.pages;
+  let row = p.starts[r.page];
+  let head = "";
+  while row > 0 && row < p.block.len() && p.line[row] > 0 && p.lines[p.first[p.block[row]] + p.line[row] - 1].hyphen {
+    row -= 1;
+    let words = r.chapter.shaped.words(p, row).fields();
+    if words.len() == 0 {
+      return head;
+    }
+    head = words[words.len() - 1] + head;
+    if words.len() > 1 {
+      return head;
+    }
+  }
+  return head;
 }
 
 // The reader with pages of the size `v`, at the page that has the place

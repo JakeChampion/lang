@@ -266,6 +266,9 @@ pub struct Fonts {
   patterns: hyphen.Patterns[],
 }
 
+// The most parts of a language tag that the module reads.
+const MOST_PARTS: i32 = 8;
+
 pub function fonts(): Fonts {
   return Fonts { families: [], weights: [], italics: [], fonts: [], generics: [], targets: [], languages: [], patterns: [] };
 }
@@ -283,28 +286,37 @@ pub function (own f: Fonts) named(generic: string, family: string): Fonts {
 }
 
 // `f` with the patterns for the blocks of `language`, such as "en" or
-// "de". Only the part before the first hyphen of the language of a block
-// is compared.
+// "en-GB". A block uses the patterns of the longest tag that is the start
+// of its own tag, so "en" is for each block in English that has no
+// patterns of its own.
 pub function (own f: Fonts) hyphenated(language: string, patterns: hyphen.Patterns): Fonts {
-  return Fonts { ...f, languages: f.languages.append(primary(language)), patterns: f.patterns.append(patterns) };
+  return Fonts { ...f, languages: f.languages.append(plain_tag(language)), patterns: f.patterns.append(patterns) };
 }
 
-// The first part of the language tag `tag`, in lower case.
-function primary(tag: string): string {
-  let b = tag.as_bytes();
-  let end = 0;
-  while end < b.len() && b[end] != 0x2du8 && b[end] != 0x5fu8 {
-    end += 1;
+// The language tag `tag` in lower case, with hyphens between its parts.
+function plain_tag(tag: string): string {
+  return tag.trim().to_lower().replace("_", "-");
+}
+
+// The tags for the search of a value for the language tag `tag`: the tag
+// in lower case, and then each shorter tag, such as "en-gb" and "en".
+pub function tags_of(tag: string): string[] {
+  let parts = plain_tag(tag).split("-").take(MOST_PARTS);
+  let out: string[] = [];
+  for n in 0..parts.len() {
+    out = out.append(parts.take(parts.len() - n).join("-"));
   }
-  return tag[0:end].unwrap_or("").trim().to_lower();
+  return out;
 }
 
 // The patterns for the language `tag`, when the table has them.
 function patterns_for(f: Fonts, tag: string): Option[hyphen.Patterns] {
-  let Some(k) = f.languages.index_of(primary(tag)) else {
-    return None;
-  };
-  return Some(f.patterns[k]);
+  for t in tags_of(tag) {
+    if let Some(k) = f.languages.index_of(t) {
+      return Some(f.patterns[k]);
+    }
+  }
+  return None;
 }
 ```
 

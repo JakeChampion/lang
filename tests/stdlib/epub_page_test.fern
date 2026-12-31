@@ -5,6 +5,7 @@ import "std/css";
 import "std/epub/flow";
 import "std/epub/page";
 import "std/fuzz";
+import "std/hyphen";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -442,6 +443,33 @@ function row_words(body: string): string {
   return words_of(s, p);
 }
 
+// The rows of a paragraph in the language `tag`, with
+// patterns for "en" that break "aaaabbbb" after 2 letters, and patterns
+// for "en-gb" that break it after 4 letters.
+function broken_in(tag: string): string {
+  let of = (list: string): hyphen.Patterns => match hyphen.compile(list, "") { Ok(p) => p, Err(_) => hyphen.none() };
+  let fs = page_checks.fonts().hyphenated("en", of(".aa1a")).hyphenated("en_GB", of("a1b"));
+  let Some(f) = flow_of("p{margin:0;hyphens:auto}", "<p lang='" + tag + "'>aaaabbbb</p>", 60.0) else {
+    return "no document";
+  };
+  let s = page.shape(f, fs, [], page.layout(60.0, 200.0));
+  let p = s.pages();
+  return words_of(s, p);
+}
+
+// A block uses the patterns of the longest tag that starts its own tag.
+function test_languages(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(page.tags_of(" en_GB-Oxendict ").join(" "), "en-gb-oxendict en-gb en"),
+    test.assert_eq(page.tags_of("a-b-c-d-e-f-g-h-i-j").len(), 8),
+    test.assert_eq(page.tags_of("").join("|"), ""),
+    test.assert_eq(broken_in("en"), "aa-|aabbbb|"),
+    test.assert_eq(broken_in("EN-us"), "aa-|aabbbb|"),
+    test.assert_eq(broken_in("en-GB"), "aaaa-|bbbb|"),
+    test.assert_eq(broken_in("en-gb-oxendict"), "aaaa-|bbbb|"),
+  ]);
+}
+
 function test_words(): test.TestOutcome {
   let Some(s) = shaped_of("p{margin:0}", "<p>aaaa <b>bbbb</b> cccc dddd</p><hr/><ul><li>eé ff</li></ul><p>gg<br/>hh</p><p>aaaaaa\u{00AD}bbbbbb c\u{00AD}c</p>", 100.0, 60.0) else {
     return test.fail("no document");
@@ -795,6 +823,7 @@ function main(): i32 {
   r = r.it("the place at a point", test_place_at);
   r = r.it("the bytes of a row", test_row_spans);
   r = r.it("text that does not wrap, and hyphens", test_text);
+  r = r.it("the patterns of a language", test_languages);
   r = r.it("the size of a picture", test_pictures);
   r = r.it("the text of a row", test_words);
   r = r.it("places in a book", test_places);

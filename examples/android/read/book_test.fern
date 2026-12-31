@@ -3,7 +3,6 @@
 import "std/epub/flow";
 import "std/epub/page";
 import "std/gif";
-import "std/hyphen/en_us";
 import "std/jpeg";
 import "std/option";
 import "std/result";
@@ -404,24 +403,35 @@ function block(bytes: u8[]): string {
   return how + " " + f.styles[b.style].lang;
 }
 
+// The languages of the patterns that the app has for the first document
+// of the book `bytes`.
+function tags(bytes: u8[]): string {
+  return match book.open(bytes, fonts(), PHONE) { Ok(r) => r.fonts.languages.join(" "), Err(e) => e };
+}
+
 // The app breaks a word of the text at a hyphen, and not a word of a
 // heading. The style of a book can change that. The language of a
-// document with no language is the language of the book.
+// document with no language is the language of the book. The app finds
+// the patterns for the languages of the document.
 function test_hyphens(): test.TestOutcome {
-  let fs = fonts().hyphenated("en", en_us.patterns());
+  let fs = fonts();
   let heading = LONG_WORDS.replace("<p>", "<h3>").replace("</p>", "</h3>");
   let never = LONG_WORDS.replace("<p>", "<p style=\"hyphens: none\">");
   let english = packed(ENGLISH, document("", LONG_WORDS), GOOD);
-  let french = packed(ENGLISH, document(" lang=\"fr\"", LONG_WORDS), GOOD);
+  let finnish = packed(ENGLISH, document(" lang=\"fi\"", LONG_WORDS), GOOD);
+  let two = packed(ENGLISH, document("", LONG_WORDS + LONG_WORDS.replace("<p>", "<p lang=\"de-AT\">")), GOOD);
   return all_of([
     test.assert_eq(block(english), "auto en"),
     test.assert_eq(block(packed("<metadata/>", document("", LONG_WORDS), GOOD)), "auto "),
-    test.assert_eq(block(french), "auto fr"),
+    test.assert_eq(block(finnish), "auto fi"),
     test.assert_eq(block(packed(ENGLISH, document("", heading), GOOD)), "manual en"),
     test.assert_eq(block(packed(ENGLISH, document("", never), GOOD)), "none en"),
     test.assert_gt(hyphens(english, fs), 0),
-    test.assert_eq(hyphens(french, fs), 0),
-    test.assert_eq(hyphens(english, fonts()), 0),
+    test.assert_eq(hyphens(finnish, fs), 0),
+    test.assert_eq(tags(english), "en"),
+    test.assert_eq(tags(finnish), ""),
+    test.assert_eq(tags(two), "en de"),
+    test.assert_eq(tags(packed(ENGLISH, document(" lang=\"en-GB-oxendict\"", LONG_WORDS), GOOD)), "en-gb"),
   ]);
 }
 
@@ -585,7 +595,7 @@ function test_passages(): test.TestOutcome {
   let Ok(short) = book.open(packed(ENGLISH, document("", "<h2>Head</h2><p>one <b>two</b></p><hr/><p>three<br/>four</p><p></p>"), GOOD), fonts(), PHONE) else {
     return test.fail("no book");
   };
-  let fs = fonts().hyphenated("en", en_us.patterns());
+  let fs = fonts();
   let plain = LONG_WORDS.replace("<p>", "").replace("</p>", "") + "|";
   let first = opened().passages();
   return all_of([

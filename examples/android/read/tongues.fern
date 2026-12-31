@@ -1,0 +1,51 @@
+// The languages in which the reader breaks a word with a hyphen.
+import "std/epub/page";
+import "std/hyphen";
+import "std/hyphen/da";
+import "std/hyphen/de";
+import "std/hyphen/en_gb";
+import "std/hyphen/en_us";
+import "std/hyphen/es";
+import "std/hyphen/fr";
+import "std/hyphen/it";
+import "std/hyphen/nl";
+import "std/hyphen/pl";
+import "std/hyphen/pt";
+import "std/hyphen/uk";
+
+const LANGUAGES: string[] = ["da", "de", "en", "es", "fr", "it", "nl", "pl", "pt", "uk"];
+
+// The regions that use the spelling of British English.
+const BRITISH: string[] = ["en-au", "en-gb", "en-ie", "en-in", "en-nz", "en-za"];
+
+// The tag of the patterns for text of the language `tag`: the longest
+// known tag that is the start of `tag`.
+pub function known(tag: string): Option[string] {
+  for t in page.tags_of(tag) {
+    if LANGUAGES.contains(t) || BRITISH.contains(t) {
+      return Some(t);
+    }
+  }
+  return None;
+}
+
+// The patterns of a tag that `known` gives. The function compiles them
+// each time.
+pub function patterns(tag: string): hyphen.Patterns {
+  if BRITISH.contains(tag) {
+    return en_gb.patterns();
+  }
+  return match tag {
+    "da" => da.patterns(),
+    "de" => de.patterns(),
+    "en" => en_us.patterns(),
+    "es" => es.patterns(),
+    "fr" => fr.patterns(),
+    "it" => it.patterns(),
+    "nl" => nl.patterns(),
+    "pl" => pl.patterns(),
+    "pt" => pt.patterns(),
+    "uk" => uk.patterns(),
+    _ => hyphen.none(),
+  };
+}
