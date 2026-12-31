@@ -22,7 +22,7 @@ function subst_impl_params(im: ast.ImplInfo, base: string, bound: string): strin
   if ps.len() == 0 {
     return bound;
   }
-  return typeref.subst_ty(bound, ps, cs);
+  typeref.subst_ty(bound, ps, cs)
 }
 
 pub function assoc_binding_for(impls: ast.ImplInfo[], base: string, name: string): string {
@@ -36,7 +36,7 @@ pub function assoc_binding_for(impls: ast.ImplInfo[], base: string, name: string
       }
     }
   }
-  return "";
+  ""
 }
 
 pub function resolve_proj_in_type(t: string, impls: ast.ImplInfo[]): string {
@@ -88,7 +88,7 @@ pub function resolve_proj_in_type(t: string, impls: ast.ImplInfo[]): string {
     }
     i += 1;
   }
-  return out + slice_unchecked(t, run, t.len());
+  out + slice_unchecked(t, run, t.len())
 }
 
 pub function resolve_assoc_projections(mod: ast.Module): ast.Module {
@@ -122,5 +122,5 @@ pub function resolve_assoc_projections(mod: ast.Module): ast.Module {
     }
     sds = sds.append(ast.StructDecl { ...sd, fields: flds });
   }
-  return ast.Module { ...mod, funcs: fs, structs: sds };
+  ast.Module { ...mod, funcs: fs, structs: sds }
 }

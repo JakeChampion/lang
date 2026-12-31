@@ -24,19 +24,19 @@ function log2_milli(n: i32): i32 {
     }
     bit /= 2;
   }
-  return (e as i64 * 1000 + frac * 1000 / 1048576) as i32;
+  (e as i64 * 1000 + frac * 1000 / 1048576) as i32
 }
 
 function is_lower(b: i32): bool {
-  return b >= 97 && b <= 122;
+  b >= 97 && b <= 122
 }
 
 function is_upper(b: i32): bool {
-  return b >= 65 && b <= 90;
+  b >= 65 && b <= 90
 }
 
 function is_digit(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function pool_of(pw: string): i32 {
@@ -69,7 +69,7 @@ function pool_of(pw: string): i32 {
   if other {
     pool += 33;
   }
-  return pool;
+  pool
 }
 
 function predictable_positions(pw: string): i32 {
@@ -81,7 +81,7 @@ function predictable_positions(pw: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function effective_len(pw: string): i32 {
@@ -92,7 +92,7 @@ function effective_len(pw: string): i32 {
   if e < 1 {
     return 1;
   }
-  return e;
+  e
 }
 
 function entropy_milli(pw: string): i32 {
@@ -100,7 +100,7 @@ function entropy_milli(pw: string): i32 {
   if pool <= 1 {
     return 0;
   }
-  return effective_len(pw) * log2_milli(pool);
+  effective_len(pw) * log2_milli(pool)
 }
 
 function verdict(pw: string): string {
@@ -117,7 +117,7 @@ function verdict(pw: string): string {
   if bits < 128 {
     return "strong";
   }
-  return "very strong";
+  "very strong"
 }
 
 function fixed3(m: i32): string {
@@ -133,18 +133,18 @@ function fixed3(m: i32): string {
   if frac < 10 {
     pad = "00";
   }
-  return whole.to_string() + "." + pad + frac.to_string();
+  whole.to_string() + "." + pad + frac.to_string()
 }
 
 function ref_inputs(): i32[] {
-  return [1, 2, 3, 4, 5, 6, 7, 10, 26, 36, 52, 62, 95, 100, 1000, 65536];
+  [1, 2, 3, 4, 5, 6, 7, 10, 26, 36, 52, 62, 95, 100, 1000, 65536]
 }
 
 function ref_log2_milli(): i32[] {
-  return [
+  [
     0, 1000, 1585, 2000, 2322, 2585, 2807, 3322, 4700, 5170, 5700,
     5954, 6570, 6644, 9966, 16000,
-  ];
+  ]
 }
 
 function test_log2_is_exact_on_powers_and_close_elsewhere(): test.TestOutcome {
@@ -173,7 +173,7 @@ function test_log2_is_exact_on_powers_and_close_elsewhere(): test.TestOutcome {
         + d.to_string() + " thousandths)");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_log2_is_monotone_and_never_flat_across_a_doubling(): test.TestOutcome {
@@ -194,7 +194,7 @@ function test_log2_is_monotone_and_never_flat_across_a_doubling(): test.TestOutc
         + ", doubling must add exactly 1.000 bit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_pool_is_the_union_of_the_classes_present(): test.TestOutcome {
@@ -219,7 +219,7 @@ function test_the_pool_is_the_union_of_the_classes_present(): test.TestOutcome {
         + base + "\"'s " + pool_of(base).to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_entropy_is_effective_length_times_pool_bits(): test.TestOutcome {
@@ -238,7 +238,7 @@ function test_entropy_is_effective_length_times_pool_bits(): test.TestOutcome {
       + fixed3(entropy_milli("qwfpgjlu")) + ", wanted "
       + fixed3(8 * 4700));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_structure_scores_below_the_same_characters_unstructured(): test.TestOutcome {
@@ -265,7 +265,7 @@ function test_structure_scores_below_the_same_characters_unstructured(): test.Te
       + fixed3(entropy_milli("aaaaaaaaaa")) + ", wanted one character's"
       + " worth (4.700)");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_entropy_grows_with_length(): test.TestOutcome {
@@ -282,7 +282,7 @@ function test_entropy_grows_with_length(): test.TestOutcome {
     }
     prev = now;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_predictable_character_adds_nothing(): test.TestOutcome {
@@ -302,7 +302,7 @@ function test_a_predictable_character_adds_nothing(): test.TestOutcome {
     return test.fail("appending an unrelated character did not raise the"
       + " score, so this test proves nothing");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_empty_password_is_zero_not_a_crash(): test.TestOutcome {
@@ -320,7 +320,7 @@ function test_the_empty_password_is_zero_not_a_crash(): test.TestOutcome {
   if verdict("") != "very weak" {
     return test.fail("the empty password is \"" + verdict("") + "\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_verdict_never_goes_backwards(): test.TestOutcome {
@@ -353,7 +353,7 @@ function test_the_verdict_never_goes_backwards(): test.TestOutcome {
     }
     last = idx;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -388,5 +388,5 @@ function main(): i32 {
   t = t.it("a predictable character adds nothing", test_a_predictable_character_adds_nothing);
   t = t.it("the empty password is zero not a crash", test_the_empty_password_is_zero_not_a_crash);
   t = t.it("the verdict never goes backwards", test_the_verdict_never_goes_backwards);
-  return t.finish();
+  t.finish()
 }

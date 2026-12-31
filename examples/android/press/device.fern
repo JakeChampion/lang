@@ -15,7 +15,7 @@ const MOST_BYTES: i64 = 268435456i64;
 // Shows the picker of documents of Android for one image. The result comes
 // to onActivityResult, which gives it to `picked`.
 pub function pick(ctx: usize): bool {
-  return document.pick(ctx, "image/*", "", REQUEST);
+  document.pick(ctx, "image/*", "", REQUEST)
 }
 
 // Gives the URI of the chosen image to the loop of the app as a global
@@ -31,5 +31,5 @@ pub function read(ctx: usize, uri: usize, dir: string): Result[(string, u8[]), s
   let Some((name, bytes)) = document.read(ctx, uri, dir + "/press-picked", MOST_BYTES) else {
     return Err("Press could not read the image.");
   };
-  return Ok((if name.len() > 0 { name } else { "image" }, bytes));
+  Ok((if name.len() > 0 { name } else { "image" }, bytes))
 }

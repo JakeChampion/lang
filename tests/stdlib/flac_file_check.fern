@@ -9,26 +9,26 @@ import "audio_vectors";
 pub struct Source { bytes: u8[], position: Cell[i64], operations: Cell[i32], reads: Cell[i32] }
 
 pub function mock(bytes: u8[]): Source {
-  return Source { bytes: bytes, position: cell_new(0i64), operations: cell_new(0), reads: cell_new(0) };
+  Source { bytes: bytes, position: cell_new(0i64), operations: cell_new(0), reads: cell_new(0) }
 }
 
 pub function seek_source(src: Source): (i64) => Result[i64, IoError] {
-  return (offset: i64): Result[i64, IoError] => {
+  (offset: i64): Result[i64, IoError] => {
     src.operations.set(src.operations.get() + 1);
     if offset < 0i64 || offset > src.bytes.len() as i64 {
       return Err(IoError.Interrupted);
     }
     src.position.set(offset);
-    return Ok(offset);
-  };
+    Ok(offset)
+  }
 }
 
 pub function read_source(src: Source): (i32) => Result[u8[], IoError] {
-  return source_read(src, 17);
+  source_read(src, 17)
 }
 
 pub function source_read(src: Source, maximum: i32): (i32) => Result[u8[], IoError] {
-  return (requested: i32): Result[u8[], IoError] => {
+  (requested: i32): Result[u8[], IoError] => {
     src.operations.set(src.operations.get() + 1);
     src.reads.set(src.reads.get() + 1);
     let count = if requested > maximum { maximum } else { requested };
@@ -39,16 +39,16 @@ pub function source_read(src: Source, maximum: i32): (i32) => Result[u8[], IoErr
       bytes = bytes.append(src.bytes[src.position.get() as i32 + i]);
     }
     src.position.set(src.position.get() + count as i64);
-    return Ok(bytes);
-  };
+    Ok(bytes)
+  }
 }
 
 pub function no_seek(_: i64): Result[i64, IoError] {
-  return Err(IoError.Interrupted);
+  Err(IoError.Interrupted)
 }
 
 pub function no_read(_: i32): Result[u8[], IoError] {
-  return Err(IoError.Interrupted);
+  Err(IoError.Interrupted)
 }
 
 function index(src: Source, limits: flacfile.Limits): Result[flacfile.Index, string] {
@@ -91,7 +91,7 @@ pub function same(audio: seek.Audio, ref: pcm.Block, position: i64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function tail(own cursor: flacfile.Cursor, src: Source, ref: pcm.Block, position: i64): Result[flacfile.Cursor, string] {
@@ -131,7 +131,7 @@ pub function reference(v: audio_vectors.Flac): Result[(), string] {
     return Err("reference bytes");
   };
   let ref = match flac.decode(bytes, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-  return run(bytes, ref);
+  run(bytes, ref)
 }
 
 pub function run(bytes: u8[], ref: pcm.Block): Result[(), string] {
@@ -152,5 +152,5 @@ pub function run(bytes: u8[], ref: pcm.Block): Result[(), string] {
     cursor = match cursor.seek(position) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
     cursor = tail(cursor, src, ref, position)?;
   }
-  return Ok(());
+  Ok(())
 }

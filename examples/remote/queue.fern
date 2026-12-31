@@ -15,15 +15,15 @@ pub function queue[T](capacity: i32): Option[Queue[T]] {
   for _ in 0..capacity {
     slots = slots.append(None);
   }
-  return Some(Queue[T] { slots: slots, head: 0, count: 0 });
+  Some(Queue[T] { slots: slots, head: 0, count: 0 })
 }
 
 pub function (q: Queue[T]) len(): i32 {
-  return q.count;
+  q.count
 }
 
 pub function (q: Queue[T]) is_full(): bool {
-  return q.count == q.slots.len();
+  q.count == q.slots.len()
 }
 
 // The second result is false when the queue is full. The queue then does
@@ -35,7 +35,7 @@ pub function (own q: Queue[T]) push(value: T): (Queue[T], bool) {
   let tail = (q.head + q.count) % q.slots.len();
   let head = q.head;
   let count = q.count;
-  return (Queue[T] { slots: q.slots.with(tail, Some(value)), head: head, count: count + 1 }, true);
+  (Queue[T] { slots: q.slots.with(tail, Some(value)), head: head, count: count + 1 }, true)
 }
 
 // Removes the oldest value. The second result is None when the queue is
@@ -48,7 +48,7 @@ pub function (own q: Queue[T]) pop(): (Queue[T], Option[T]) {
   let head = q.head;
   let count = q.count;
   let n = q.slots.len();
-  return (Queue[T] { slots: q.slots.with(head, None), head: (head + 1) % n, count: count - 1 }, value);
+  (Queue[T] { slots: q.slots.with(head, None), head: (head + 1) % n, count: count - 1 }, value)
 }
 
 // A slot that keeps only the newest value, for raw frames from the capture.
@@ -57,17 +57,17 @@ pub function (own q: Queue[T]) pop(): (Queue[T], Option[T]) {
 pub struct Latest[T] { value: Option[T], replaced: i64 }
 
 pub function latest[T](): Latest[T] {
-  return Latest[T] { value: None, replaced: 0i64 };
+  Latest[T] { value: None, replaced: 0i64 }
 }
 
 pub function (own s: Latest[T]) put(value: T): Latest[T] {
   let lost = if s.value.is_some() { 1i64 } else { 0i64 };
-  return Latest[T] { value: Some(value), replaced: s.replaced + lost };
+  Latest[T] { value: Some(value), replaced: s.replaced + lost }
 }
 
 // Removes the value. The second result is None when no new value came
 // after the last `take`.
 pub function (own s: Latest[T]) take(): (Latest[T], Option[T]) {
   let replaced = s.replaced;
-  return (Latest[T] { value: None, replaced: replaced }, s.value);
+  (Latest[T] { value: None, replaced: replaced }, s.value)
 }

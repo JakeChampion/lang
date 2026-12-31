@@ -121,7 +121,7 @@ def main() -> None:
              ""]
     for fn, data, note in (("plain_font", font("FernTypesetPlain", 1000, 800, 200, False), "1000 units for each em, the Hebrew letters, and no GSUB or GPOS table."),
                            ("rich_font", font("FernTypesetRich", 2000, 1900, 500, True), "2000 units for each em, a ligature of `f` and `i`, and a kern between `A` and `V`.")):
-        lines += ["// " + note, "pub function %s(): string {" % fn, '  return "%s";' % base64.b64encode(data).decode("ascii"), "}", ""]
+        lines += ["// " + note, "pub function %s(): string {" % fn, '  "%s"' % base64.b64encode(data).decode("ascii"), "}", ""]
     OUT.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
 
 

@@ -41,7 +41,7 @@ function coefficients(input: [u8], reader: bits.Reader, order: i32, resolution: 
     }
     lpc = lpc.with(m, reflection[m]);
   }
-  return Ok((reader, lpc));
+  Ok((reader, lpc))
 }
 
 // Read each TNS filter with its resolution and compression fields.
@@ -60,7 +60,7 @@ function filter(input: [u8], reader: bits.Reader, short: bool, resolution: i32, 
   let (b3, reverse) = bits.read(input, b2, 1)?;
   let (b4, compressed) = bits.read(input, b3, 1)?;
   let (end, lpc) = coefficients(input, b4, order as i32, resolution, compressed as i32)?;
-  return Ok((end, Filter { window: window, top: top, bottom: bottom, reverse: reverse != 0u32, coefficients: lpc }));
+  Ok((end, Filter { window: window, top: top, bottom: bottom, reverse: reverse != 0u32, coefficients: lpc }))
 }
 
 // Read per-window TNS filters with the short and long block bounds.
@@ -94,7 +94,7 @@ pub function read(input: [u8], reader: bits.Reader, grid: tables.Grid, short: bo
       filters = filters.append(value);
     }
   }
-  return Ok((reader, filters));
+  Ok((reader, filters))
 }
 
 function apply_filter(own values: f32[], f: Filter, start: i32, end: i32): f32[] {
@@ -106,7 +106,7 @@ function apply_filter(own values: f32[], f: Filter, start: i32, end: i32): f32[]
       values = values.with(at, values[at] - values[previous] * f.coefficients[j]);
     }
   }
-  return values;
+  values
 }
 
 // Check filter spans before each forward or reverse spectral filter.
@@ -129,6 +129,6 @@ pub function apply(own values: f32[], filters: Filter[], grid: tables.Grid, shor
     let end = f.window * width + tables.BANDS[bands.start + top];
     values = apply_filter(values, f, start, end);
   }
-  return Ok(values);
+  Ok(values)
 }
 ```

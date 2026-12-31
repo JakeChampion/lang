@@ -4,11 +4,11 @@ import "../packages/codecs/jxl/u64_fields";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function distribution(width: i32, offset: u32): u32_fields.Distribution {
-  return u32_fields.Distribution { width: width, offset: offset };
+  u32_fields.Distribution { width: width, offset: offset }
 }
 
 function u64_roundtrip(value: u64, offset: i32): bool {
@@ -28,7 +28,7 @@ function u64_roundtrip(value: u64, offset: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function u64_small(): test.TestOutcome {
@@ -39,7 +39,7 @@ function u64_small(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function u64_boundaries(): test.TestOutcome {
@@ -53,7 +53,7 @@ function u64_boundaries(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(u64_roundtrip(18446744073709551615u64, 7));
+  test.assert_true(u64_roundtrip(18446744073709551615u64, 7))
 }
 
 function u64_goldens(): test.TestOutcome {
@@ -72,7 +72,7 @@ function u64_goldens(): test.TestOutcome {
   let Ok(output) = bits.pack(fields, 10, never) else {
     return test.fail("complete unsigned domain");
   };
-  return test.assert_true(fields.len() == 16 && output.bits == 73i64 && output.bytes[9] == 1u8);
+  test.assert_true(fields.len() == 16 && output.bits == 73i64 && output.bytes[9] == 1u8)
 }
 
 function u64_long_forms(): test.TestOutcome {
@@ -95,7 +95,7 @@ function u64_long_forms(): test.TestOutcome {
       return test.fail("long unsigned form and consumed position");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function u32_widths(): test.TestOutcome {
@@ -117,7 +117,7 @@ function u32_widths(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function u32_choices(): test.TestOutcome {
@@ -139,7 +139,7 @@ function u32_choices(): test.TestOutcome {
       return test.fail("selected integer value");
     }
   }
-  return test.assert_true(match u32_fields.fields(256u32, distributions) { Err(u32_fields.Value) => true, _ => false });
+  test.assert_true(match u32_fields.fields(256u32, distributions) { Err(u32_fields.Value) => true, _ => false })
 }
 
 function u32_direct(): test.TestOutcome {
@@ -166,7 +166,7 @@ function u32_direct(): test.TestOutcome {
   let Ok(fields) = u32_fields.fields(9u32, distributions) else {
     return test.fail("duplicate direct values");
   };
-  return test.assert_true(fields[0].value == 1u64);
+  test.assert_true(fields[0].value == 1u64)
 }
 
 function malformed(): test.TestOutcome {
@@ -188,7 +188,7 @@ function malformed(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(match u64_fields.read([], -1i64, 0i64) { Err(bits.Bounds) => true, _ => false });
+  test.assert_true(match u64_fields.read([], -1i64, 0i64) { Err(bits.Bounds) => true, _ => false })
 }
 
 function main(): i32 {
@@ -201,5 +201,5 @@ function main(): i32 {
   suite = suite.it("shortest U32 choice and selector ties", u32_choices);
   suite = suite.it("every U32 direct selector and truncated extent", u32_direct);
   suite = suite.it("malformed distributions before access", malformed);
-  return suite.finish();
+  suite.finish()
 }

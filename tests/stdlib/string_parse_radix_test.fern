@@ -15,32 +15,32 @@ function val(o: Option[i32], d: i32): i32 {
 }
 
 function test_hex(): test.TestOutcome {
-  return test.assert_true(val("ff".parse_radix[i32](16).ok(), -1) == 255);
+  test.assert_true(val("ff".parse_radix[i32](16).ok(), -1) == 255)
 }
 
 function test_binary(): test.TestOutcome {
-  return test.assert_true(val("101".parse_radix[i32](2).ok(), -1) == 5);
+  test.assert_true(val("101".parse_radix[i32](2).ok(), -1) == 5)
 }
 
 function test_octal(): test.TestOutcome {
-  return test.assert_true(val("777".parse_radix[i32](8).ok(), -1) == 511);
+  test.assert_true(val("777".parse_radix[i32](8).ok(), -1) == 511)
 }
 
 function test_base36(): test.TestOutcome {
-  return test.assert_true(val("z".parse_radix[i32](36).ok(), -1) == 35);
+  test.assert_true(val("z".parse_radix[i32](36).ok(), -1) == 35)
 }
 
 function test_negative(): test.TestOutcome {
-  return test.assert_true(val("-1a".parse_radix[i32](16).ok(), 0) == -26);
+  test.assert_true(val("-1a".parse_radix[i32](16).ok(), 0) == -26)
 }
 
 function test_plus_sign(): test.TestOutcome {
-  return test.assert_true(val("+10".parse_radix[i32](10).ok(), -1) == 10);
+  test.assert_true(val("+10".parse_radix[i32](10).ok(), -1) == 10)
 }
 
 function test_uppercase(): test.TestOutcome {
   // Digits are case-insensitive.
-  return test.assert_true(val("FF".parse_radix[i32](16).ok(), -1) == 255);
+  test.assert_true(val("FF".parse_radix[i32](16).ok(), -1) == 255)
 }
 
 function test_digit_ge_base(): test.TestOutcome {
@@ -60,14 +60,14 @@ function test_bad_base(): test.TestOutcome {
   if val("5".parse_radix[i32](1).ok(), -99) != -99 {
     return test.fail("base 1");
   }
-  return test.assert_true(val("5".parse_radix[i32](37).ok(), -99) == -99);
+  test.assert_true(val("5".parse_radix[i32](37).ok(), -99) == -99)
 }
 
 function test_empty_and_lone_sign(): test.TestOutcome {
   if val("".parse_radix[i32](10).ok(), -99) != -99 {
     return test.fail("empty");
   }
-  return test.assert_true(val("-".parse_radix[i32](10).ok(), -99) == -99);
+  test.assert_true(val("-".parse_radix[i32](10).ok(), -99) == -99)
 }
 
 function main(): i32 {
@@ -82,5 +82,5 @@ function main(): i32 {
   r = r.it("digit >= base", test_digit_ge_base);
   r = r.it("bad base", test_bad_base);
   r = r.it("empty/lone sign", test_empty_and_lone_sign);
-  return r.finish();
+  r.finish()
 }

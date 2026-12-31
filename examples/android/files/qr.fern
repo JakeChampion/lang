@@ -30,7 +30,7 @@ function times(a: i32, b: i32): i32 {
     }
     y >>= 1;
   }
-  return out;
+  out
 }
 
 // The `count` Reed-Solomon codewords of `data`.
@@ -60,7 +60,7 @@ function correction(data: i32[], count: i32): i32[] {
       rest = rest.append(moved[j] ^ times(gen[j], factor));
     }
   }
-  return rest;
+  rest
 }
 
 // The codewords of version `version` for `text`: the mode, the count, the
@@ -97,13 +97,13 @@ function codewords(text: u8[], version: i32): i32[] {
     data = data.append(pad);
     pad = if pad == 236 { 17 } else { 236 };
   }
-  return data.concat(correction(data, EXTRA[version - 1]));
+  data.concat(correction(data, EXTRA[version - 1]))
 }
 
 function far_of(a: i32, b: i32): i32 {
   let x = if a < 0 { -a } else { a };
   let y = if b < 0 { -b } else { b };
-  return if x > y { x } else { y };
+  if x > y { x } else { y }
 }
 
 // True when the mask `mask` turns the module at the column `x` and the
@@ -130,7 +130,7 @@ function masked(mask: i32, x: i32, y: i32): bool {
   if mask == 6 {
     return (x * y % 2 + x * y % 3) % 2 == 0;
   }
-  return ((x + y) % 2 + x * y % 3) % 2 == 0;
+  ((x + y) % 2 + x * y % 3) % 2 == 0
 }
 
 // The penalty of a code: long runs of one colour in a row or a column,
@@ -171,7 +171,7 @@ function penalty(size: i32, dark: bool[]): i32 {
       }
     }
   }
-  return out;
+  out
 }
 
 // The modules of a code that the function builds. `fixed` is true for a
@@ -182,7 +182,7 @@ function put(g: Grid, x: i32, y: i32, on: bool): Grid {
   if x < 0 || x >= g.size || y < 0 || y >= g.size {
     return g;
   }
-  return Grid { size: g.size, dark: g.dark.with(y * g.size + x, on), fixed: g.fixed.with(y * g.size + x, true) };
+  Grid { size: g.size, dark: g.dark.with(y * g.size + x, on), fixed: g.fixed.with(y * g.size + x, true) }
 }
 
 // A square of rings around the column `cx` and the row `cy`, out to
@@ -194,7 +194,7 @@ function rings(g: Grid, cx: i32, cy: i32, reach: i32, light: i32[]): Grid {
       out = put(out, cx + dx, cy + dy, !light.contains(far_of(dx, dy)));
     }
   }
-  return out;
+  out
 }
 
 // The code of version `version` for `text` with the mask `mask`.
@@ -256,7 +256,7 @@ pub function build(text: u8[], version: i32, mask: i32): Code {
     }
     right -= 2;
   }
-  return Code { size: size, dark: dark };
+  Code { size: size, dark: dark }
 }
 
 // The smallest version that holds `count` bytes, or 0.
@@ -266,7 +266,7 @@ pub function version_for(count: i32): i32 {
       return v;
     }
   }
-  return 0;
+  0
 }
 
 // The code of `text` with the mask that has the least penalty, or None
@@ -287,7 +287,7 @@ pub function encode(text: string): Option[Code] {
       least = cost;
     }
   }
-  return Some(best);
+  Some(best)
 }
 
 // The rows of the code as text, with "#" for a dark module and "." for a
@@ -301,5 +301,5 @@ pub function rows(code: Code): string[] {
     }
     out = out.append(line);
   }
-  return out;
+  out
 }

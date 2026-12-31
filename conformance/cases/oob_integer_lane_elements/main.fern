@@ -6,7 +6,7 @@
 @noinline
 function sum4(xs: [i32], at: i32): i32 {
   let v = __i32x4_load_elems(xs, at);
-  return __i32x4_lane(v, 0) + __i32x4_lane(v, 1) + __i32x4_lane(v, 2) + __i32x4_lane(v, 3);
+  __i32x4_lane(v, 0) + __i32x4_lane(v, 1) + __i32x4_lane(v, 2) + __i32x4_lane(v, 3)
 }
 
 function main(): i32 {
@@ -14,5 +14,5 @@ function main(): i32 {
   let part: [i32] = xs[1:7];
   print(sum4(part, 2).to_string());
   print(sum4(part, 3).to_string());
-  return 0;
+  0
 }

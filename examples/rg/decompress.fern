@@ -33,5 +33,5 @@ pub function command(name: string): string[] {
     }
   }
   let none: string[] = [];
-  return none;
+  none
 }

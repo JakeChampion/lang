@@ -5,15 +5,15 @@ import "std/jni";
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -26,7 +26,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = held.borrow();
   let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader });
+  Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -40,26 +40,26 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClassLoader { ref: got });
+  Ok(ClassLoader { ref: got })
 }
 
 // A android.app.Activity.
 pub struct Activity { ref: usize }
 
 pub function (x: Activity) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Activity) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Activity) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: Activity) as_context(): Context {
-  return Context { ref: x.ref };
+  Context { ref: x.ref }
 }
 
 // The class android.app.Activity and the IDs of its members.
@@ -69,7 +69,7 @@ pub struct ActivityClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function activity_class(e: jni.Env): Result[ActivityClass, jni.JavaError] {
   let held = jni.global_class(e, "android/app/Activity")?;
-  return Ok(ActivityClass { class: held });
+  Ok(ActivityClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -81,15 +81,15 @@ pub function (c: ActivityClass) release(e: jni.Env): () {
 pub struct Bundle { ref: usize }
 
 pub function (x: Bundle) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Bundle) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Bundle) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.os.Bundle and the IDs of its members.
@@ -99,7 +99,7 @@ pub struct BundleClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function bundle_class(e: jni.Env): Result[BundleClass, jni.JavaError] {
   let held = jni.global_class(e, "android/os/Bundle")?;
-  return Ok(BundleClass { class: held });
+  Ok(BundleClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -111,15 +111,15 @@ pub function (c: BundleClass) release(e: jni.Env): () {
 pub struct NfcAdapter { ref: usize }
 
 pub function (x: NfcAdapter) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NfcAdapter) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NfcAdapter) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.nfc.NfcAdapter and the IDs of its members.
@@ -138,7 +138,7 @@ pub function nfc_adapter_class(e: jni.Env): Result[NfcAdapterClass, jni.JavaErro
   jni.check_lookup(e, held)?;
   let id_is_enabled = jni.get_method_id(e, class, "isEnabled", "()Z");
   jni.check_lookup(e, held)?;
-  return Ok(NfcAdapterClass { class: held, id_disable_reader_mode: id_disable_reader_mode, id_enable_reader_mode: id_enable_reader_mode, id_get_default_adapter: id_get_default_adapter, id_is_enabled: id_is_enabled });
+  Ok(NfcAdapterClass { class: held, id_disable_reader_mode: id_disable_reader_mode, id_enable_reader_mode: id_enable_reader_mode, id_get_default_adapter: id_get_default_adapter, id_is_enabled: id_is_enabled })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -153,7 +153,7 @@ pub function (c: NfcAdapterClass) disable_reader_mode(e: jni.Env, self: NfcAdapt
   jni.invoke(e, 9, self.ref, c.id_disable_reader_mode, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.nfc.NfcAdapter.enableReaderMode(Landroid/app/Activity;Landroid/nfc/NfcAdapter$ReaderCallback;ILandroid/os/Bundle;)V
@@ -166,7 +166,7 @@ pub function (c: NfcAdapterClass) enable_reader_mode(e: jni.Env, self: NfcAdapte
   jni.invoke(e, 9, self.ref, c.id_enable_reader_mode, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.nfc.NfcAdapter.getDefaultAdapter(Landroid/content/Context;)Landroid/nfc/NfcAdapter;
@@ -176,7 +176,7 @@ pub function (c: NfcAdapterClass) get_default_adapter(e: jni.Env, a0: Context): 
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_default_adapter, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(NfcAdapter { ref: got });
+  Ok(NfcAdapter { ref: got })
 }
 
 // android.nfc.NfcAdapter.isEnabled()Z
@@ -185,22 +185,22 @@ pub function (c: NfcAdapterClass) is_enabled(e: jni.Env, self: NfcAdapter): Resu
   let got = jni.invoke(e, 1, self.ref, c.id_is_enabled, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A android.nfc.NfcAdapter.ReaderCallback.
 pub struct NfcAdapter_ReaderCallback { ref: usize }
 
 pub function (x: NfcAdapter_ReaderCallback) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NfcAdapter_ReaderCallback) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NfcAdapter_ReaderCallback) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.nfc.NfcAdapter.ReaderCallback and the IDs of its members.
@@ -210,7 +210,7 @@ pub struct NfcAdapter_ReaderCallbackClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function nfc_adapter_reader_callback_class(e: jni.Env): Result[NfcAdapter_ReaderCallbackClass, jni.JavaError] {
   let held = jni.global_class(e, "android/nfc/NfcAdapter$ReaderCallback")?;
-  return Ok(NfcAdapter_ReaderCallbackClass { class: held });
+  Ok(NfcAdapter_ReaderCallbackClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -222,15 +222,15 @@ pub function (c: NfcAdapter_ReaderCallbackClass) release(e: jni.Env): () {
 pub struct Tag { ref: usize }
 
 pub function (x: Tag) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Tag) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Tag) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.nfc.Tag and the IDs of its members.
@@ -245,7 +245,7 @@ pub function tag_class(e: jni.Env): Result[TagClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_tech_list = jni.get_method_id(e, class, "getTechList", "()[Ljava/lang/String;");
   jni.check_lookup(e, held)?;
-  return Ok(TagClass { class: held, id_get_id: id_get_id, id_get_tech_list: id_get_tech_list });
+  Ok(TagClass { class: held, id_get_id: id_get_id, id_get_tech_list: id_get_tech_list })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -259,7 +259,7 @@ pub function (c: TagClass) get_id(e: jni.Env, self: Tag): Result[jni.Object, jni
   let got = jni.invoke(e, 0, self.ref, c.id_get_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.nfc.Tag.getTechList()[Ljava/lang/String;
@@ -268,22 +268,22 @@ pub function (c: TagClass) get_tech_list(e: jni.Env, self: Tag): Result[jni.Obje
   let got = jni.invoke(e, 0, self.ref, c.id_get_tech_list, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.nfc.tech.TagTechnology.
 pub struct TagTechnology { ref: usize }
 
 pub function (x: TagTechnology) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: TagTechnology) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: TagTechnology) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.nfc.tech.TagTechnology and the IDs of its members.
@@ -300,7 +300,7 @@ pub function tag_technology_class(e: jni.Env): Result[TagTechnologyClass, jni.Ja
   jni.check_lookup(e, held)?;
   let id_is_connected = jni.get_method_id(e, class, "isConnected", "()Z");
   jni.check_lookup(e, held)?;
-  return Ok(TagTechnologyClass { class: held, id_close: id_close, id_connect: id_connect, id_is_connected: id_is_connected });
+  Ok(TagTechnologyClass { class: held, id_close: id_close, id_connect: id_connect, id_is_connected: id_is_connected })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -314,7 +314,7 @@ pub function (c: TagTechnologyClass) close(e: jni.Env, self: TagTechnology): Res
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.nfc.tech.TagTechnology.connect()V
@@ -323,7 +323,7 @@ pub function (c: TagTechnologyClass) connect(e: jni.Env, self: TagTechnology): R
   jni.invoke(e, 9, self.ref, c.id_connect, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.nfc.tech.TagTechnology.isConnected()Z
@@ -332,26 +332,26 @@ pub function (c: TagTechnologyClass) is_connected(e: jni.Env, self: TagTechnolog
   let got = jni.invoke(e, 1, self.ref, c.id_is_connected, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A android.nfc.tech.IsoDep.
 pub struct IsoDep { ref: usize }
 
 pub function (x: IsoDep) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: IsoDep) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: IsoDep) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: IsoDep) as_tag_technology(): TagTechnology {
-  return TagTechnology { ref: x.ref };
+  TagTechnology { ref: x.ref }
 }
 
 // The class android.nfc.tech.IsoDep and the IDs of its members.
@@ -372,7 +372,7 @@ pub function iso_dep_class(e: jni.Env): Result[IsoDepClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_transceive = jni.get_method_id(e, class, "transceive", "([B)[B");
   jni.check_lookup(e, held)?;
-  return Ok(IsoDepClass { class: held, id_get: id_get, id_get_hi_layer_response: id_get_hi_layer_response, id_get_historical_bytes: id_get_historical_bytes, id_set_timeout: id_set_timeout, id_transceive: id_transceive });
+  Ok(IsoDepClass { class: held, id_get: id_get, id_get_hi_layer_response: id_get_hi_layer_response, id_get_historical_bytes: id_get_historical_bytes, id_set_timeout: id_set_timeout, id_transceive: id_transceive })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -387,7 +387,7 @@ pub function (c: IsoDepClass) get(e: jni.Env, a0: Tag): Result[IsoDep, jni.JavaE
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(IsoDep { ref: got });
+  Ok(IsoDep { ref: got })
 }
 
 // android.nfc.tech.IsoDep.getHiLayerResponse()[B
@@ -396,7 +396,7 @@ pub function (c: IsoDepClass) get_hi_layer_response(e: jni.Env, self: IsoDep): R
   let got = jni.invoke(e, 0, self.ref, c.id_get_hi_layer_response, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.nfc.tech.IsoDep.getHistoricalBytes()[B
@@ -405,7 +405,7 @@ pub function (c: IsoDepClass) get_historical_bytes(e: jni.Env, self: IsoDep): Re
   let got = jni.invoke(e, 0, self.ref, c.id_get_historical_bytes, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.nfc.tech.IsoDep.setTimeout(I)V
@@ -415,7 +415,7 @@ pub function (c: IsoDepClass) set_timeout(e: jni.Env, self: IsoDep, a0: i32): Re
   jni.invoke(e, 9, self.ref, c.id_set_timeout, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.nfc.tech.IsoDep.transceive([B)[B
@@ -425,26 +425,26 @@ pub function (c: IsoDepClass) transceive(e: jni.Env, self: IsoDep, a0: jni.Objec
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.nfc.tech.NfcA.
 pub struct NfcA { ref: usize }
 
 pub function (x: NfcA) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NfcA) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NfcA) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: NfcA) as_tag_technology(): TagTechnology {
-  return TagTechnology { ref: x.ref };
+  TagTechnology { ref: x.ref }
 }
 
 // The class android.nfc.tech.NfcA and the IDs of its members.
@@ -463,7 +463,7 @@ pub function nfc_a_class(e: jni.Env): Result[NfcAClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_transceive = jni.get_method_id(e, class, "transceive", "([B)[B");
   jni.check_lookup(e, held)?;
-  return Ok(NfcAClass { class: held, id_get: id_get, id_get_atqa: id_get_atqa, id_get_sak: id_get_sak, id_transceive: id_transceive });
+  Ok(NfcAClass { class: held, id_get: id_get, id_get_atqa: id_get_atqa, id_get_sak: id_get_sak, id_transceive: id_transceive })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -478,7 +478,7 @@ pub function (c: NfcAClass) get(e: jni.Env, a0: Tag): Result[NfcA, jni.JavaError
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(NfcA { ref: got });
+  Ok(NfcA { ref: got })
 }
 
 // android.nfc.tech.NfcA.getAtqa()[B
@@ -487,7 +487,7 @@ pub function (c: NfcAClass) get_atqa(e: jni.Env, self: NfcA): Result[jni.Object,
   let got = jni.invoke(e, 0, self.ref, c.id_get_atqa, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.nfc.tech.NfcA.getSak()S
@@ -496,7 +496,7 @@ pub function (c: NfcAClass) get_sak(e: jni.Env, self: NfcA): Result[i32, jni.Jav
   let got = jni.invoke(e, 4, self.ref, c.id_get_sak, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32 << 16 >> 16);
+  Ok(got as i32 << 16 >> 16)
 }
 
 // android.nfc.tech.NfcA.transceive([B)[B
@@ -506,26 +506,26 @@ pub function (c: NfcAClass) transceive(e: jni.Env, self: NfcA, a0: jni.Object): 
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.nfc.tech.NfcB.
 pub struct NfcB { ref: usize }
 
 pub function (x: NfcB) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NfcB) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NfcB) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: NfcB) as_tag_technology(): TagTechnology {
-  return TagTechnology { ref: x.ref };
+  TagTechnology { ref: x.ref }
 }
 
 // The class android.nfc.tech.NfcB and the IDs of its members.
@@ -544,7 +544,7 @@ pub function nfc_b_class(e: jni.Env): Result[NfcBClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_transceive = jni.get_method_id(e, class, "transceive", "([B)[B");
   jni.check_lookup(e, held)?;
-  return Ok(NfcBClass { class: held, id_get: id_get, id_get_application_data: id_get_application_data, id_get_protocol_info: id_get_protocol_info, id_transceive: id_transceive });
+  Ok(NfcBClass { class: held, id_get: id_get, id_get_application_data: id_get_application_data, id_get_protocol_info: id_get_protocol_info, id_transceive: id_transceive })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -559,7 +559,7 @@ pub function (c: NfcBClass) get(e: jni.Env, a0: Tag): Result[NfcB, jni.JavaError
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(NfcB { ref: got });
+  Ok(NfcB { ref: got })
 }
 
 // android.nfc.tech.NfcB.getApplicationData()[B
@@ -568,7 +568,7 @@ pub function (c: NfcBClass) get_application_data(e: jni.Env, self: NfcB): Result
   let got = jni.invoke(e, 0, self.ref, c.id_get_application_data, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.nfc.tech.NfcB.getProtocolInfo()[B
@@ -577,7 +577,7 @@ pub function (c: NfcBClass) get_protocol_info(e: jni.Env, self: NfcB): Result[jn
   let got = jni.invoke(e, 0, self.ref, c.id_get_protocol_info, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.nfc.tech.NfcB.transceive([B)[B
@@ -587,26 +587,26 @@ pub function (c: NfcBClass) transceive(e: jni.Env, self: NfcB, a0: jni.Object): 
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.nfc.tech.NfcF.
 pub struct NfcF { ref: usize }
 
 pub function (x: NfcF) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NfcF) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NfcF) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: NfcF) as_tag_technology(): TagTechnology {
-  return TagTechnology { ref: x.ref };
+  TagTechnology { ref: x.ref }
 }
 
 // The class android.nfc.tech.NfcF and the IDs of its members.
@@ -625,7 +625,7 @@ pub function nfc_f_class(e: jni.Env): Result[NfcFClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_transceive = jni.get_method_id(e, class, "transceive", "([B)[B");
   jni.check_lookup(e, held)?;
-  return Ok(NfcFClass { class: held, id_get: id_get, id_get_manufacturer: id_get_manufacturer, id_get_system_code: id_get_system_code, id_transceive: id_transceive });
+  Ok(NfcFClass { class: held, id_get: id_get, id_get_manufacturer: id_get_manufacturer, id_get_system_code: id_get_system_code, id_transceive: id_transceive })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -640,7 +640,7 @@ pub function (c: NfcFClass) get(e: jni.Env, a0: Tag): Result[NfcF, jni.JavaError
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(NfcF { ref: got });
+  Ok(NfcF { ref: got })
 }
 
 // android.nfc.tech.NfcF.getManufacturer()[B
@@ -649,7 +649,7 @@ pub function (c: NfcFClass) get_manufacturer(e: jni.Env, self: NfcF): Result[jni
   let got = jni.invoke(e, 0, self.ref, c.id_get_manufacturer, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.nfc.tech.NfcF.getSystemCode()[B
@@ -658,7 +658,7 @@ pub function (c: NfcFClass) get_system_code(e: jni.Env, self: NfcF): Result[jni.
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_code, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.nfc.tech.NfcF.transceive([B)[B
@@ -668,26 +668,26 @@ pub function (c: NfcFClass) transceive(e: jni.Env, self: NfcF, a0: jni.Object): 
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.nfc.tech.NfcV.
 pub struct NfcV { ref: usize }
 
 pub function (x: NfcV) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NfcV) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NfcV) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: NfcV) as_tag_technology(): TagTechnology {
-  return TagTechnology { ref: x.ref };
+  TagTechnology { ref: x.ref }
 }
 
 // The class android.nfc.tech.NfcV and the IDs of its members.
@@ -706,7 +706,7 @@ pub function nfc_v_class(e: jni.Env): Result[NfcVClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_transceive = jni.get_method_id(e, class, "transceive", "([B)[B");
   jni.check_lookup(e, held)?;
-  return Ok(NfcVClass { class: held, id_get: id_get, id_get_dsf_id: id_get_dsf_id, id_get_response_flags: id_get_response_flags, id_transceive: id_transceive });
+  Ok(NfcVClass { class: held, id_get: id_get, id_get_dsf_id: id_get_dsf_id, id_get_response_flags: id_get_response_flags, id_transceive: id_transceive })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -721,7 +721,7 @@ pub function (c: NfcVClass) get(e: jni.Env, a0: Tag): Result[NfcV, jni.JavaError
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(NfcV { ref: got });
+  Ok(NfcV { ref: got })
 }
 
 // android.nfc.tech.NfcV.getDsfId()B
@@ -730,7 +730,7 @@ pub function (c: NfcVClass) get_dsf_id(e: jni.Env, self: NfcV): Result[i32, jni.
   let got = jni.invoke(e, 2, self.ref, c.id_get_dsf_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32 << 24 >> 24);
+  Ok(got as i32 << 24 >> 24)
 }
 
 // android.nfc.tech.NfcV.getResponseFlags()B
@@ -739,7 +739,7 @@ pub function (c: NfcVClass) get_response_flags(e: jni.Env, self: NfcV): Result[i
   let got = jni.invoke(e, 2, self.ref, c.id_get_response_flags, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32 << 24 >> 24);
+  Ok(got as i32 << 24 >> 24)
 }
 
 // android.nfc.tech.NfcV.transceive([B)[B
@@ -749,26 +749,26 @@ pub function (c: NfcVClass) transceive(e: jni.Env, self: NfcV, a0: jni.Object): 
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.nfc.tech.MifareUltralight.
 pub struct MifareUltralight { ref: usize }
 
 pub function (x: MifareUltralight) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MifareUltralight) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MifareUltralight) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: MifareUltralight) as_tag_technology(): TagTechnology {
-  return TagTechnology { ref: x.ref };
+  TagTechnology { ref: x.ref }
 }
 
 // The class android.nfc.tech.MifareUltralight and the IDs of its members.
@@ -785,7 +785,7 @@ pub function mifare_ultralight_class(e: jni.Env): Result[MifareUltralightClass, 
   jni.check_lookup(e, held)?;
   let id_transceive = jni.get_method_id(e, class, "transceive", "([B)[B");
   jni.check_lookup(e, held)?;
-  return Ok(MifareUltralightClass { class: held, id_get: id_get, id_get_type: id_get_type, id_transceive: id_transceive });
+  Ok(MifareUltralightClass { class: held, id_get: id_get, id_get_type: id_get_type, id_transceive: id_transceive })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -800,7 +800,7 @@ pub function (c: MifareUltralightClass) get(e: jni.Env, a0: Tag): Result[MifareU
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MifareUltralight { ref: got });
+  Ok(MifareUltralight { ref: got })
 }
 
 // android.nfc.tech.MifareUltralight.getType()I
@@ -809,7 +809,7 @@ pub function (c: MifareUltralightClass) get_type(e: jni.Env, self: MifareUltrali
   let got = jni.invoke(e, 5, self.ref, c.id_get_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.nfc.tech.MifareUltralight.transceive([B)[B
@@ -819,26 +819,26 @@ pub function (c: MifareUltralightClass) transceive(e: jni.Env, self: MifareUltra
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.nfc.tech.Ndef.
 pub struct Ndef { ref: usize }
 
 pub function (x: Ndef) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Ndef) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Ndef) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: Ndef) as_tag_technology(): TagTechnology {
-  return TagTechnology { ref: x.ref };
+  TagTechnology { ref: x.ref }
 }
 
 // The class android.nfc.tech.Ndef and the IDs of its members.
@@ -865,7 +865,7 @@ pub function ndef_class(e: jni.Env): Result[NdefClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_write_ndef_message = jni.get_method_id(e, class, "writeNdefMessage", "(Landroid/nfc/NdefMessage;)V");
   jni.check_lookup(e, held)?;
-  return Ok(NdefClass { class: held, id_can_make_read_only: id_can_make_read_only, id_get: id_get, id_get_cached_ndef_message: id_get_cached_ndef_message, id_get_max_size: id_get_max_size, id_get_type: id_get_type, id_is_writable: id_is_writable, id_make_read_only: id_make_read_only, id_write_ndef_message: id_write_ndef_message });
+  Ok(NdefClass { class: held, id_can_make_read_only: id_can_make_read_only, id_get: id_get, id_get_cached_ndef_message: id_get_cached_ndef_message, id_get_max_size: id_get_max_size, id_get_type: id_get_type, id_is_writable: id_is_writable, id_make_read_only: id_make_read_only, id_write_ndef_message: id_write_ndef_message })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -879,7 +879,7 @@ pub function (c: NdefClass) can_make_read_only(e: jni.Env, self: Ndef): Result[b
   let got = jni.invoke(e, 1, self.ref, c.id_can_make_read_only, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.nfc.tech.Ndef.get(Landroid/nfc/Tag;)Landroid/nfc/tech/Ndef;
@@ -889,7 +889,7 @@ pub function (c: NdefClass) get(e: jni.Env, a0: Tag): Result[Ndef, jni.JavaError
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Ndef { ref: got });
+  Ok(Ndef { ref: got })
 }
 
 // android.nfc.tech.Ndef.getCachedNdefMessage()Landroid/nfc/NdefMessage;
@@ -898,7 +898,7 @@ pub function (c: NdefClass) get_cached_ndef_message(e: jni.Env, self: Ndef): Res
   let got = jni.invoke(e, 0, self.ref, c.id_get_cached_ndef_message, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(NdefMessage { ref: got });
+  Ok(NdefMessage { ref: got })
 }
 
 // android.nfc.tech.Ndef.getMaxSize()I
@@ -907,7 +907,7 @@ pub function (c: NdefClass) get_max_size(e: jni.Env, self: Ndef): Result[i32, jn
   let got = jni.invoke(e, 5, self.ref, c.id_get_max_size, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.nfc.tech.Ndef.getType()Ljava/lang/String;
@@ -918,7 +918,7 @@ pub function (c: NdefClass) get_type(e: jni.Env, self: Ndef): Result[string, jni
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // android.nfc.tech.Ndef.isWritable()Z
@@ -927,7 +927,7 @@ pub function (c: NdefClass) is_writable(e: jni.Env, self: Ndef): Result[bool, jn
   let got = jni.invoke(e, 1, self.ref, c.id_is_writable, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.nfc.tech.Ndef.makeReadOnly()Z
@@ -936,7 +936,7 @@ pub function (c: NdefClass) make_read_only(e: jni.Env, self: Ndef): Result[bool,
   let got = jni.invoke(e, 1, self.ref, c.id_make_read_only, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.nfc.tech.Ndef.writeNdefMessage(Landroid/nfc/NdefMessage;)V
@@ -946,26 +946,26 @@ pub function (c: NdefClass) write_ndef_message(e: jni.Env, self: Ndef, a0: NdefM
   jni.invoke(e, 9, self.ref, c.id_write_ndef_message, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.nfc.tech.NdefFormatable.
 pub struct NdefFormatable { ref: usize }
 
 pub function (x: NdefFormatable) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NdefFormatable) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NdefFormatable) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: NdefFormatable) as_tag_technology(): TagTechnology {
-  return TagTechnology { ref: x.ref };
+  TagTechnology { ref: x.ref }
 }
 
 // The class android.nfc.tech.NdefFormatable and the IDs of its members.
@@ -980,7 +980,7 @@ pub function ndef_formatable_class(e: jni.Env): Result[NdefFormatableClass, jni.
   jni.check_lookup(e, held)?;
   let id_get = jni.get_static_method_id(e, class, "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/NdefFormatable;");
   jni.check_lookup(e, held)?;
-  return Ok(NdefFormatableClass { class: held, id_format: id_format, id_get: id_get });
+  Ok(NdefFormatableClass { class: held, id_format: id_format, id_get: id_get })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -995,7 +995,7 @@ pub function (c: NdefFormatableClass) format(e: jni.Env, self: NdefFormatable, a
   jni.invoke(e, 9, self.ref, c.id_format, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.nfc.tech.NdefFormatable.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NdefFormatable;
@@ -1005,22 +1005,22 @@ pub function (c: NdefFormatableClass) get(e: jni.Env, a0: Tag): Result[NdefForma
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(NdefFormatable { ref: got });
+  Ok(NdefFormatable { ref: got })
 }
 
 // A android.nfc.NdefMessage.
 pub struct NdefMessage { ref: usize }
 
 pub function (x: NdefMessage) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NdefMessage) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NdefMessage) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.nfc.NdefMessage and the IDs of its members.
@@ -1035,7 +1035,7 @@ pub function ndef_message_class(e: jni.Env): Result[NdefMessageClass, jni.JavaEr
   jni.check_lookup(e, held)?;
   let id_to_byte_array = jni.get_method_id(e, class, "toByteArray", "()[B");
   jni.check_lookup(e, held)?;
-  return Ok(NdefMessageClass { class: held, id_new: id_new, id_to_byte_array: id_to_byte_array });
+  Ok(NdefMessageClass { class: held, id_new: id_new, id_to_byte_array: id_to_byte_array })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1050,7 +1050,7 @@ pub function (c: NdefMessageClass) new(e: jni.Env, a0: jni.Object): Result[NdefM
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(NdefMessage { ref: got });
+  Ok(NdefMessage { ref: got })
 }
 
 // android.nfc.NdefMessage.toByteArray()[B
@@ -1059,22 +1059,22 @@ pub function (c: NdefMessageClass) to_byte_array(e: jni.Env, self: NdefMessage):
   let got = jni.invoke(e, 0, self.ref, c.id_to_byte_array, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
 pub function (x: Class) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Class) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -1087,7 +1087,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = held.borrow();
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassClass { class: held, id_new_instance: id_new_instance });
+  Ok(ClassClass { class: held, id_new_instance: id_new_instance })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1101,22 +1101,22 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
 pub function (x: ClassLoader) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -1129,7 +1129,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
   let class = held.borrow();
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassLoaderClass { class: held, id_load_class: id_load_class });
+  Ok(ClassLoaderClass { class: held, id_load_class: id_load_class })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1146,7 +1146,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Class { ref: got });
+  Ok(Class { ref: got })
 }
 
 // The struct of IDs of each class of this module.
@@ -1159,7 +1159,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -1203,7 +1203,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let class = deleted_on_error(e, class_class(e), made)?;
   made = made.append(class.class);
   let class_loader = deleted_on_error(e, class_loader_class(e), made)?;
-  return Ok(Classes { context: context, activity: activity, bundle: bundle, nfc_adapter: nfc_adapter, nfc_adapter_reader_callback: nfc_adapter_reader_callback, tag: tag, tag_technology: tag_technology, iso_dep: iso_dep, nfc_a: nfc_a, nfc_b: nfc_b, nfc_f: nfc_f, nfc_v: nfc_v, mifare_ultralight: mifare_ultralight, ndef: ndef, ndef_formatable: ndef_formatable, ndef_message: ndef_message, class: class, class_loader: class_loader });
+  Ok(Classes { context: context, activity: activity, bundle: bundle, nfc_adapter: nfc_adapter, nfc_adapter_reader_callback: nfc_adapter_reader_callback, tag: tag, tag_technology: tag_technology, iso_dep: iso_dep, nfc_a: nfc_a, nfc_b: nfc_b, nfc_f: nfc_f, nfc_v: nfc_v, mifare_ultralight: mifare_ultralight, ndef: ndef, ndef_formatable: ndef_formatable, ndef_message: ndef_message, class: class, class_loader: class_loader })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

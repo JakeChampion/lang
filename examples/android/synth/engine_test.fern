@@ -12,7 +12,7 @@ const RATE: f64 = 48000.0;
 
 // A failure with `what` when `ok` is false.
 function check(ok: bool, what: string): test.TestOutcome {
-  return if ok { test.pass() } else { test.fail(what) };
+  if ok { test.pass() } else { test.fail(what) }
 }
 
 // The level of one frequency in the samples: 1 for a sine from -1 to 1.
@@ -25,7 +25,7 @@ function level_at(samples: [f32], hertz: f64): f64 {
     s2 = s1;
     s1 = s0;
   }
-  return 2.0 * (s1 * s1 + s2 * s2 - coeff * s1 * s2).sqrt() / (samples.len() as f64);
+  2.0 * (s1 * s1 + s2 * s2 - coeff * s1 * s2).sqrt() / (samples.len() as f64)
 }
 
 function rms(samples: [f32]): f64 {
@@ -33,7 +33,7 @@ function rms(samples: [f32]): f64 {
   for x in samples {
     sum += x as f64 * (x as f64);
   }
-  return (sum / (samples.len() as f64)).sqrt();
+  (sum / (samples.len() as f64)).sqrt()
 }
 
 function peak(samples: [f32]): f64 {
@@ -41,7 +41,7 @@ function peak(samples: [f32]): f64 {
   for x in samples {
     top = top.max((x as f64).abs());
   }
-  return top;
+  top
 }
 
 // The times that the samples go from below zero to zero or above.
@@ -54,18 +54,18 @@ function cycles(samples: [f32]): i32 {
     }
     before = x;
   }
-  return count;
+  count
 }
 
 function decibels(ratio: f64): f64 {
-  return 20.0 * ratio.log10();
+  20.0 * ratio.log10()
 }
 
 // An engine with a patch.
 function loaded(p: patch.Patch): offline.Offline {
   let o = offline.open(RATE);
   let ok = o.load(p);
-  return o;
+  o
 }
 
 function note_on(o: offline.Offline, note: i32): () {
@@ -83,7 +83,7 @@ function test_the_sine_wave(): test.TestOutcome {
     worst = worst.max((engine.sine(x as f32) as f64 - (x * 6.283185307179586).sin()).abs());
     x += 0.0001;
   }
-  return check(worst < 0.00001, "sine is wrong by " + worst.to_string());
+  check(worst < 0.00001, "sine is wrong by " + worst.to_string())
 }
 
 // One second of a wave at `hertz`. With `limited`, the wave of the engine.
@@ -105,7 +105,7 @@ function one_second(kind: i32, hertz: f64, limited: bool): f32[] {
       t -= 1.0f32;
     }
   }
-  return out;
+  out
 }
 
 // Harmonic 25 of 2093 Hz is above the half of the sample rate, so a wave
@@ -125,7 +125,7 @@ function test_the_waves_have_no_folded_harmonics(): test.TestOutcome {
       return test.fail("wave " + kind.to_string() + " has a different level: " + same.to_string_prec(2) + " dB");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_note_has_its_pitch(): test.TestOutcome {
@@ -136,7 +136,7 @@ function test_a_note_has_its_pitch(): test.TestOutcome {
     counts = counts.append(cycles(o.play(48000)).to_string());
     o.close();
   }
-  return test.assert_eq(counts.join(" "), "110 220 440 880");
+  test.assert_eq(counts.join(" "), "110 220 440 880")
 }
 
 function test_silence_before_a_note_and_after_it(): test.TestOutcome {
@@ -153,7 +153,7 @@ function test_silence_before_a_note_and_after_it(): test.TestOutcome {
   if before != 0.0 || after != 0.0 || left != 0 {
     return test.fail("there is sound with no note: " + before.to_string() + " " + after.to_string());
   }
-  return check(during > 0.2, "the note has the level " + during.to_string());
+  check(during > 0.2, "the note has the level " + during.to_string())
 }
 
 function test_the_envelope_follows_its_times(): test.TestOutcome {
@@ -180,7 +180,7 @@ function test_the_envelope_follows_its_times(): test.TestOutcome {
   if (held - 0.505).abs() > 0.004 || (low - 0.005).abs() > 0.001 {
     return test.fail("the decay gives " + held.to_string() + ", and the release gives " + low.to_string());
   }
-  return check(state == engine.RELEASED && end == engine.FREE, "the voice is not free after its release");
+  check(state == engine.RELEASED && end == engine.FREE, "the voice is not free after its release")
 }
 
 function notes_of(o: offline.Offline): string {
@@ -190,7 +190,7 @@ function notes_of(o: offline.Offline): string {
       out = out.append(engine.voice_note(o.block, n).to_string());
     }
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function test_a_voice_for_each_note(): test.TestOutcome {
@@ -222,7 +222,7 @@ function test_a_voice_for_each_note(): test.TestOutcome {
   if stolen != "70 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55" {
     return test.fail("note 17 gives the voices " + stolen);
   }
-  return test.assert_eq(released, "70 41 42 43 44 45 46 47 48 49 71 51 52 53 54 55");
+  test.assert_eq(released, "70 41 42 43 44 45 46 47 48 49 71 51 52 53 54 55")
 }
 
 function states_of(o: offline.Offline): string {
@@ -230,7 +230,7 @@ function states_of(o: offline.Offline): string {
   for n in 0..3 {
     out = out.append(engine.voice_state(o.block, n).to_string());
   }
-  return out.join("");
+  out.join("")
 }
 
 function test_the_pedal_holds_the_notes(): test.TestOutcome {
@@ -245,7 +245,7 @@ function test_the_pedal_holds_the_notes(): test.TestOutcome {
   x = o.play(64);
   let off = states_of(o);
   o.close();
-  return test.assert_eq(down + " " + up + " " + off, "211 311 333");
+  test.assert_eq(down + " " + up + " " + off, "211 311 333")
 }
 
 function test_silence_stops_each_voice_in_one_chunk(): test.TestOutcome {
@@ -276,7 +276,7 @@ function test_silence_stops_each_voice_in_one_chunk(): test.TestOutcome {
   x = o.play(64);
   let last = states_of(o);
   o.close();
-  return test.assert_eq(before.to_string() + " " + after.to_string() + " " + (step < 0.2).to_string() + " " + loud.to_string() + " " + last, "2 0 true 0 300");
+  test.assert_eq(before.to_string() + " " + after.to_string() + " " + (step < 0.2).to_string() + " " + loud.to_string() + " " + last, "2 0 true 0 300")
 }
 
 function test_the_filter_closes(): test.TestOutcome {
@@ -291,7 +291,7 @@ function test_the_filter_closes(): test.TestOutcome {
   // The filter takes 12 dB for each octave, and 880 Hz is two octaves
   // above 220 Hz.
   let less = decibels(levels[0] / levels[1]);
-  return check(less > 22.0 && less < 26.0, "the closed filter takes " + less.to_string_prec(1) + " dB");
+  check(less > 22.0 && less < 26.0, "the closed filter takes " + less.to_string_prec(1) + " dB")
 }
 
 function test_the_resonance_lifts_the_cutoff(): test.TestOutcome {
@@ -304,7 +304,7 @@ function test_the_resonance_lifts_the_cutoff(): test.TestOutcome {
     o.close();
   }
   let more = decibels(levels[1] / levels[0]);
-  return check(more > 10.0 && more < 16.0, "the resonance adds " + more.to_string_prec(1) + " dB");
+  check(more > 10.0 && more < 16.0, "the resonance adds " + more.to_string_prec(1) + " dB")
 }
 
 function test_the_key_moves_the_cutoff(): test.TestOutcome {
@@ -319,7 +319,7 @@ function test_the_key_moves_the_cutoff(): test.TestOutcome {
     o.close();
   }
   let apart = decibels(levels[0] / levels[1]).abs();
-  return check(apart < 0.5, "two keys are " + apart.to_string_prec(2) + " dB apart");
+  check(apart < 0.5, "two keys are " + apart.to_string_prec(2) + " dB apart")
 }
 
 function test_the_filter_envelope_opens_the_filter(): test.TestOutcome {
@@ -330,7 +330,7 @@ function test_the_filter_envelope_opens_the_filter(): test.TestOutcome {
   let x = o.play(o.frames(0.4));
   let late = rms(o.play(o.frames(0.02)));
   o.close();
-  return check(early > late * 8.0, "the levels are " + early.to_string() + " and " + late.to_string());
+  check(early > late * 8.0, "the levels are " + early.to_string() + " and " + late.to_string())
 }
 
 function test_a_glide_goes_from_the_note_before(): test.TestOutcome {
@@ -349,7 +349,7 @@ function test_a_glide_goes_from_the_note_before(): test.TestOutcome {
   if first > 60.5 || (middle - 70.8).abs() > 0.15 {
     return test.fail("the glide gives " + first.to_string() + " then " + middle.to_string());
   }
-  return check((last - 71.88).abs() < 0.03, "the glide ends at " + last.to_string());
+  check((last - 71.88).abs() < 0.03, "the glide ends at " + last.to_string())
 }
 
 function test_the_layers_are_apart(): test.TestOutcome {
@@ -373,7 +373,7 @@ function test_the_layers_are_apart(): test.TestOutcome {
   }
   // The layers together have the power of one layer.
   let ratio = rms(wide) / rms(one);
-  return check(ratio > 0.9 && ratio < 1.1, "four layers have " + ratio.to_string_prec(3) + " of the level of one");
+  check(ratio > 0.9 && ratio < 1.1, "four layers have " + ratio.to_string_prec(3) + " of the level of one")
 }
 
 function test_the_second_oscillator(): test.TestOutcome {
@@ -383,7 +383,7 @@ function test_the_second_oscillator(): test.TestOutcome {
   let s = o.play(48000);
   o.close();
   let ratio = level_at(s, 440.0) / level_at(s, 440.0 * (7.0 / 12.0).exp2());
-  return check((ratio - 3.0).abs() < 0.05, "the two oscillators have the ratio " + ratio.to_string_prec(3));
+  check((ratio - 3.0).abs() < 0.05, "the two oscillators have the ratio " + ratio.to_string_prec(3))
 }
 
 function test_the_bend_moves_the_pitch(): test.TestOutcome {
@@ -395,7 +395,7 @@ function test_the_bend_moves_the_pitch(): test.TestOutcome {
   o.close();
   // 440 Hz with two semitones more is 493.88 Hz, and with two less it is
   // 391.995 Hz.
-  return test.assert_eq(up.to_string() + " " + down.to_string(), "494 392");
+  test.assert_eq(up.to_string() + " " + down.to_string(), "494 392")
 }
 
 function test_the_lfo_moves_the_pitch(): test.TestOutcome {
@@ -408,7 +408,7 @@ function test_the_lfo_moves_the_pitch(): test.TestOutcome {
   x = o.play(o.frames(0.4));
   let bottom = cycles(o.play(o.frames(0.1)));
   o.close();
-  return check(top > 80 && top < 90 && bottom > 20 && bottom < 24, "the cycles are " + top.to_string() + " and " + bottom.to_string());
+  check(top > 80 && top < 90 && bottom > 20 && bottom < 24, "the cycles are " + top.to_string() + " and " + bottom.to_string())
 }
 
 function test_the_ring_is_full_after_its_events(): test.TestOutcome {
@@ -428,7 +428,7 @@ function test_the_ring_is_full_after_its_events(): test.TestOutcome {
   if taken != 256 || !again {
     return test.fail("the ring took " + taken.to_string() + " events");
   }
-  return check((gain - 0.255).abs() < 0.0001, "the gain is " + gain.to_string());
+  check((gain - 0.255).abs() < 0.0001, "the gain is " + gain.to_string())
 }
 
 function test_the_size_of_a_call_does_not_change_the_sound(): test.TestOutcome {
@@ -446,7 +446,7 @@ function test_the_size_of_a_call_does_not_change_the_sound(): test.TestOutcome {
       return test.fail("a different size of the calls gives a different sound");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_output_stays_in_its_range(): test.TestOutcome {
@@ -456,7 +456,7 @@ function test_the_output_stays_in_its_range(): test.TestOutcome {
   }
   let top = peak(o.play(48000));
   o.close();
-  return check(top > 0.99 && top <= 1.0, "the highest level is " + top.to_string());
+  check(top > 0.99 && top <= 1.0, "the highest level is " + top.to_string())
 }
 
 function fingerprint(samples: [f32]): string {
@@ -464,7 +464,7 @@ function fingerprint(samples: [f32]): string {
   for v in offline.quantized(samples) {
     bytes = bytes.append((v & 0xff) as u8).append((v >> 8 & 0xff) as u8);
   }
-  return hash.xxh64(bytes, 0u64).to_string();
+  hash.xxh64(bytes, 0u64).to_string()
 }
 
 // One second of a chord of three notes, then one second after the keys
@@ -478,11 +478,11 @@ function chord(p: patch.Patch): f32[] {
     out = out.append(x);
   }
   o.close();
-  return out;
+  out
 }
 
 function file_name(p: patch.Patch): string {
-  return p.name.to_lower().replace(" ", "-") + ".wav";
+  p.name.to_lower().replace(" ", "-") + ".wav"
 }
 
 // The fingerprint of each preset. A change to the engine that changes a
@@ -502,7 +502,7 @@ function test_each_preset_keeps_its_sound(): test.TestOutcome {
     got = got.append(fingerprint(s));
     k += 1;
   }
-  return test.assert_eq(got.join(" "), want.join(" "));
+  test.assert_eq(got.join(" "), want.join(" "))
 }
 
 function main(): i32 {
@@ -528,5 +528,5 @@ function main(): i32 {
   r = r.it("the size of a call does not change the sound", test_the_size_of_a_call_does_not_change_the_sound);
   r = r.it("the output stays in its range", test_the_output_stays_in_its_range);
   r = r.it("each preset keeps its sound", test_each_preset_keeps_its_sound);
-  return r.finish();
+  r.finish()
 }

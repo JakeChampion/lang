@@ -18,7 +18,7 @@ function polymod_step(chk: i32, v: i32): i32 {
   for i in 0..5 {
     next ^= -(b >> i & 1) & GEN[i];
   }
-  return next;
+  next
 }
 
 // The checksum state after the expanded human-readable part. The part must
@@ -32,21 +32,21 @@ function hrp_state(hrp: [u8]): i32 {
   for c in hrp {
     chk = polymod_step(chk, c as i32 & 31);
   }
-  return chk;
+  chk
 }
 
 function lower_ascii(c: u8): u8 {
   if c >= b'A' && c <= b'Z' {
     return c + 32;
   }
-  return c;
+  c
 }
 
 function upper_ascii(c: u8): u8 {
   if c >= b'a' && c <= b'z' {
     return c - 32;
   }
-  return c;
+  c
 }
 
 function lowered(s: [u8]): u8[] {
@@ -54,7 +54,7 @@ function lowered(s: [u8]): u8[] {
   for i in 0..s.len() {
     out = out.with(i, lower_ascii(s[i]));
   }
-  return out;
+  out
 }
 
 // 8-bit groups to 5-bit groups, with the last group padded with zero bits.
@@ -73,7 +73,7 @@ function to_five(data: [u8]): u8[] {
   if bits > 0 {
     out = out.append((acc << 5 - bits & 31) as u8);
   }
-  return out;
+  out
 }
 
 // Encodes data under hrp. An upper-case hrp gives an upper-case string, as
@@ -101,7 +101,7 @@ pub function encode(hrp: string, data: [u8]): string {
       out = out.with(i, upper_ascii(out[i]));
     }
   }
-  return text.ascii(out);
+  text.ascii(out)
 }
 
 pub struct Decoded { hrp: string, data: u8[] }
@@ -112,7 +112,7 @@ function charset_index(c: u8): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function has_case(s: [u8], lo: u8, hi: u8): bool {
@@ -121,7 +121,7 @@ function has_case(s: [u8], lo: u8, hi: u8): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // 5-bit groups to bytes. The padding must be shorter than five bits and zero.
@@ -143,7 +143,7 @@ function from_five(values: [u8]): Result[u8[], string] {
   if (acc << 8 - bits & 255) != 0 {
     return Err("non-zero padding");
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The index of the last "1" in s, or -1.
@@ -154,7 +154,7 @@ function separator(s: [u8]): i32 {
       pos = i;
     }
   }
-  return pos;
+  pos
 }
 
 function check_hrp(hrp: [u8]): Result[i32, string] {
@@ -166,7 +166,7 @@ function check_hrp(hrp: [u8]): Result[i32, string] {
     }
     at += n;
   }
-  return Ok(0);
+  Ok(0)
 }
 
 // The 5-bit values of the data part. Go reports a bad character by its
@@ -183,7 +183,7 @@ function data_values(part: [u8]): Result[u8[], string] {
     };
     values = values.append(v as u8);
   }
-  return Ok(values);
+  Ok(values)
 }
 
 // Decodes s, a string that is not secret. The error is the message of the age
@@ -206,12 +206,12 @@ pub function decode(s: [u8]): Result[Decoded, string] {
     return Err("invalid checksum");
   }
   let data = from_five(values[0:values.len() - 6])?;
-  return Ok(Decoded { hrp: text.ascii(s[0:pos]), data: data });
+  Ok(Decoded { hrp: text.ascii(s[0:pos]), data: data })
 }
 
 // 1 when lo <= c <= hi, else 0, with no branch on c.
 function within(c: i32, lo: i32, hi: i32): i32 {
-  return (c - lo | hi - c) >> 31 & 1 ^ 1;
+  (c - lo | hi - c) >> 31 & 1 ^ 1
 }
 
 // Decodes the data part of a secret key line, the bytes after prefix, with
@@ -261,5 +261,5 @@ pub function decode_secret(line: [u8], prefix: string): Option[u8[]] {
   if verdict[0] != 0 {
     return None;
   }
-  return Some(out);
+  Some(out)
 }

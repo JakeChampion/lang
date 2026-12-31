@@ -7,7 +7,7 @@ import "std/string";
 pub struct Input { r: Reader, pending: string }
 
 pub function stdin_input(): Input {
-  return Input { r: stdin(), pending: "" };
+  Input { r: stdin(), pending: "" }
 }
 
 pub struct Frame { inp: Input, body: string, done: bool, err: string }
@@ -59,7 +59,7 @@ pub function read_frame(inp: Input): Frame {
   }
   let body = slice_unchecked(inp.pending, start, start + n).to_owned();
   let rest = slice_unchecked(inp.pending, start + n, inp.pending.len()).to_owned();
-  return Frame { inp: Input { r: inp.r, pending: rest }, body: body, done: false, err: "" };
+  Frame { inp: Input { r: inp.r, pending: rest }, body: body, done: false, err: "" }
 }
 
 function content_length(headers: string): i32 {
@@ -85,7 +85,7 @@ function content_length(headers: string): i32 {
     }
     rest = slice_unchecked(rest, end + 2, rest.len()).to_owned();
   }
-  return n;
+  n
 }
 
 pub struct Message { method: string, id: string, params: json.JsonValue }
@@ -135,11 +135,11 @@ pub function get_string(v: json.JsonValue, key: string): string {
 }
 
 pub function document_uri(params: json.JsonValue): string {
-  return get_string(get_value(params, "textDocument"), "uri");
+  get_string(get_value(params, "textDocument"), "uri")
 }
 
 pub function position(params: json.JsonValue): (i32, i32) {
-  return position_in(get_value(params, "position"));
+  position_in(get_value(params, "position"))
 }
 
 function position_in(p: json.JsonValue): (i32, i32) {
@@ -164,7 +164,7 @@ pub function request_range(params: json.JsonValue): (i32, i32, i32, i32) {
   if l0 < 0 || l1 < 0 {
     return (-1, -1, -1, -1);
   }
-  return (l0, c0, l1, c1);
+  (l0, c0, l1, c1)
 }
 
 pub function changed_text(params: json.JsonValue): Option[string] {
@@ -182,23 +182,23 @@ pub function changed_text(params: json.JsonValue): Option[string] {
 }
 
 pub function send(body: string): Result[(), IoError] {
-  return stdout().write("Content-Length: " + util.i32_to_string(body.len()) + "\r\n\r\n" + body);
+  stdout().write("Content-Length: " + util.i32_to_string(body.len()) + "\r\n\r\n" + body)
 }
 
 pub function response(id: string, result: string): string {
-  return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + result + "}";
+  "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + result + "}"
 }
 
 pub function method_not_found(id: string, method: string): string {
-  return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":-32601,\"message\":" + quote("unknown method: " + method) + "}}";
+  "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":-32601,\"message\":" + quote("unknown method: " + method) + "}}"
 }
 
 pub function notification(method: string, params: string): string {
-  return "{\"jsonrpc\":\"2.0\",\"method\":" + quote(method) + ",\"params\":" + params + "}";
+  "{\"jsonrpc\":\"2.0\",\"method\":" + quote(method) + ",\"params\":" + params + "}"
 }
 
 function quote(s: string): string {
-  return "\"" + json.escape(s) + "\"";
+  "\"" + json.escape(s) + "\""
 }
 
 pub function initialize_result(): string {
@@ -211,11 +211,11 @@ pub function initialize_result(): string {
     + "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"],\"retriggerCharacters\":[\",\"]},"
     + "\"documentSymbolProvider\":true,\"inlayHintProvider\":true,\"codeActionProvider\":true,\"referencesProvider\":true,\"renameProvider\":true,"
     + "\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":" + json_array(types) + ",\"tokenModifiers\":[]},\"full\":true}";
-  return "{\"capabilities\":{" + caps + "},\"serverInfo\":{\"name\":\"fern\"}}";
+  "{\"capabilities\":{" + caps + "},\"serverInfo\":{\"name\":\"fern\"}}"
 }
 
 pub function semantic_token_types(): string[] {
-  return ["function", "method", "struct", "enum", "enumMember", "parameter", "variable", "property", "type", "keyword", "namespace"];
+  ["function", "method", "struct", "enum", "enumMember", "parameter", "variable", "property", "type", "keyword", "namespace"]
 }
 
 // The kinds of a semantic token. The number of a kind is its place in
@@ -223,7 +223,7 @@ pub function semantic_token_types(): string[] {
 pub enum TokenKind { FunctionToken, MethodToken, StructToken, EnumToken, EnumMemberToken, ParameterToken, VariableToken, PropertyToken, TypeToken, NamespaceToken }
 
 pub function token_number(k: TokenKind): i32 {
-  return match k {
+  match k {
     FunctionToken => 0,
     MethodToken => 1,
     StructToken => 2,
@@ -234,7 +234,7 @@ pub function token_number(k: TokenKind): i32 {
     PropertyToken => 7,
     TypeToken => 8,
     NamespaceToken => 10,
-  };
+  }
 }
 
 pub struct SemanticToken { line: i32, start: i32, len: i32, kind: TokenKind }
@@ -251,7 +251,7 @@ pub function semantic_tokens(toks: SemanticToken[]): string {
     line = t.line;
     start = t.start;
   }
-  return "{\"data\":" + json_array(out) + "}";
+  "{\"data\":" + json_array(out) + "}"
 }
 
 function sorted_tokens(toks: SemanticToken[]): SemanticToken[] {
@@ -262,7 +262,7 @@ function sorted_tokens(toks: SemanticToken[]): SemanticToken[] {
       return merge_sort_tokens(toks);
     }
   }
-  return toks;
+  toks
 }
 
 function merge_sort_tokens(toks: SemanticToken[]): SemanticToken[] {
@@ -284,7 +284,7 @@ function merge_sort_tokens(toks: SemanticToken[]): SemanticToken[] {
       j += 1;
     }
   }
-  return out;
+  out
 }
 
 function token_range(toks: SemanticToken[], from: i32, to: i32): SemanticToken[] {
@@ -292,18 +292,18 @@ function token_range(toks: SemanticToken[], from: i32, to: i32): SemanticToken[]
   for i in from..to {
     out = out.append(toks[i]);
   }
-  return out;
+  out
 }
 
 pub function completion_list(items: string[]): string {
-  return "{\"isIncomplete\":false,\"items\":" + json_array(items) + "}";
+  "{\"isIncomplete\":false,\"items\":" + json_array(items) + "}"
 }
 
 // The kinds of a completion item that the server sends.
 pub enum CompletionKind { MethodItem, FunctionItem, FieldItem, VariableItem, EnumItem, KeywordItem, EnumMemberItem, ConstantItem, StructItem }
 
 function completion_number(k: CompletionKind): i32 {
-  return match k {
+  match k {
     MethodItem => 2,
     FunctionItem => 3,
     FieldItem => 5,
@@ -313,7 +313,7 @@ function completion_number(k: CompletionKind): i32 {
     EnumMemberItem => 20,
     ConstantItem => 21,
     StructItem => 22,
-  };
+  }
 }
 
 pub function completion_item(label: string, kind: CompletionKind, detail: string): string {
@@ -321,7 +321,7 @@ pub function completion_item(label: string, kind: CompletionKind, detail: string
   if detail.len() > 0 {
     out = out + ",\"detail\":" + quote(detail);
   }
-  return out + "}";
+  out + "}"
 }
 
 pub function signature_help(label: string, starts: i32[], ends: i32[], active: i32): string {
@@ -333,14 +333,14 @@ pub function signature_help(label: string, starts: i32[], ends: i32[], active: i
   if params.len() > 0 {
     sig = sig + ",\"parameters\":" + json_array(params);
   }
-  return "{\"signatures\":[" + sig + "}],\"activeSignature\":0,\"activeParameter\":" + util.i32_to_string(active) + "}";
+  "{\"signatures\":[" + sig + "}],\"activeSignature\":0,\"activeParameter\":" + util.i32_to_string(active) + "}"
 }
 
 // The kinds of a document symbol that the server sends.
 pub enum SymbolKind { MethodSymbol, FieldSymbol, EnumSymbol, FunctionSymbol, ConstantSymbol, EnumMemberSymbol, StructSymbol }
 
 function symbol_number(k: SymbolKind): i32 {
-  return match k {
+  match k {
     MethodSymbol => 6,
     FieldSymbol => 8,
     EnumSymbol => 10,
@@ -348,7 +348,7 @@ function symbol_number(k: SymbolKind): i32 {
     ConstantSymbol => 14,
     EnumMemberSymbol => 22,
     StructSymbol => 23,
-  };
+  }
 }
 
 pub function document_symbol(name: string, detail: string, kind: SymbolKind, range: string, selection: string, children: string[]): string {
@@ -360,11 +360,11 @@ pub function document_symbol(name: string, detail: string, kind: SymbolKind, ran
   if children.len() > 0 {
     out = out + ",\"children\":" + json_array(children);
   }
-  return out + "}";
+  out + "}"
 }
 
 pub function inlay_hint(line: i32, character: i32, label: string): string {
-  return "{\"position\":" + position_json(line, character) + ",\"label\":" + quote(label) + ",\"kind\":1}";
+  "{\"position\":" + position_json(line, character) + ",\"label\":" + quote(label) + ",\"kind\":1}"
 }
 
 pub function hover_result(code: string, doc: string, range: string): string {
@@ -372,27 +372,27 @@ pub function hover_result(code: string, doc: string, range: string): string {
   if doc.len() > 0 {
     value = value + "\n\n" + doc;
   }
-  return "{\"contents\":{\"kind\":\"markdown\",\"value\":" + quote(value) + "},\"range\":" + range + "}";
+  "{\"contents\":{\"kind\":\"markdown\",\"value\":" + quote(value) + "},\"range\":" + range + "}"
 }
 
 pub function location(uri: string, range: string): string {
-  return "{\"uri\":" + quote(uri) + ",\"range\":" + range + "}";
+  "{\"uri\":" + quote(uri) + ",\"range\":" + range + "}"
 }
 
 pub function publish_diagnostics(uri: string, diagnostics: string): string {
-  return notification("textDocument/publishDiagnostics", "{\"uri\":" + quote(uri) + ",\"diagnostics\":" + diagnostics + "}");
+  notification("textDocument/publishDiagnostics", "{\"uri\":" + quote(uri) + ",\"diagnostics\":" + diagnostics + "}")
 }
 
 pub function json_array(items: string[]): string {
-  return match items.len() {
+  match items.len() {
     0 => "[]",
     1 => "[" + items[0] + "]",
     _ => "[" + items.join(",") + "]",
-  };
+  }
 }
 
 pub function diagnostic(src: Text, line: i32, col: i32, code: string, message: string, warning: bool, data: string): string {
-  return diagnostic_with_related(src, line, col, code, message, warning, data, []);
+  diagnostic_with_related(src, line, col, code, message, warning, data, [])
 }
 
 pub function diagnostic_with_related(src: Text, line: i32, col: i32, code: string, message: string, warning: bool, data: string, related: string[]): string {
@@ -415,7 +415,7 @@ pub function diagnostic_with_related(src: Text, line: i32, col: i32, code: strin
   if related.len() > 0 {
     out = out + ",\"relatedInformation\":" + json_array(related);
   }
-  return out + "}";
+  out + "}"
 }
 
 pub function related_information(uri: string, src: Text, r: util.Related): string {
@@ -424,11 +424,11 @@ pub function related_information(uri: string, src: Text, r: util.Related): strin
     length = 1;
   }
   let range = span_range(src, util.pos_line(r.line), r.col, length);
-  return "{\"location\":{\"uri\":" + quote(uri) + ",\"range\":" + range + "},\"message\":" + quote(r.message) + "}";
+  "{\"location\":{\"uri\":" + quote(uri) + ",\"range\":" + range + "},\"message\":" + quote(r.message) + "}"
 }
 
 pub function fix_data(range: string, new_text: string, title: string): string {
-  return "{\"range\":" + range + ",\"newText\":" + quote(new_text) + ",\"title\":" + quote(title) + "}";
+  "{\"range\":" + range + ",\"newText\":" + quote(new_text) + ",\"title\":" + quote(title) + "}"
 }
 
 pub function code_actions(params: json.JsonValue): string {
@@ -449,11 +449,11 @@ pub function code_actions(params: json.JsonValue): string {
     },
     None => {}
   }
-  return json_array(out);
+  json_array(out)
 }
 
 pub function text_edit(range: string, text: string): string {
-  return "{\"range\":" + range + ",\"newText\":" + quote(text) + "}";
+  "{\"range\":" + range + ",\"newText\":" + quote(text) + "}"
 }
 
 pub function include_declaration(params: json.JsonValue): bool {
@@ -463,7 +463,7 @@ pub function include_declaration(params: json.JsonValue): bool {
     },
     None => {}
   }
-  return true;
+  true
 }
 
 pub function workspace_edit(uris: string[], edits: string[][]): string {
@@ -474,35 +474,35 @@ pub function workspace_edit(uris: string[], edits: string[][]): string {
     }
     out = out + quote(uris[i]) + ":" + json_array(edits[i]);
   }
-  return out + "}}";
+  out + "}}"
 }
 
 pub function span_range(src: Text, line: i32, col: i32, len: i32): string {
   let text = line_text(src, line);
-  return range_json(line - 1, utf16_col(text, col), line - 1, utf16_col(text, col + len));
+  range_json(line - 1, utf16_col(text, col), line - 1, utf16_col(text, col + len))
 }
 
 pub function lsp_position(src: Text, line: i32, col: i32): (i32, i32) {
-  return (line - 1, utf16_col(line_text(src, line), col));
+  (line - 1, utf16_col(line_text(src, line), col))
 }
 
 pub function span_between(src: Text, l0: i32, c0: i32, l1: i32, c1: i32): string {
-  return range_json(l0 - 1, utf16_col(line_text(src, l0), c0), l1 - 1, utf16_col(line_text(src, l1), c1));
+  range_json(l0 - 1, utf16_col(line_text(src, l0), c0), l1 - 1, utf16_col(line_text(src, l1), c1))
 }
 
 function range_json(l0: i32, c0: i32, l1: i32, c1: i32): string {
-  return "{\"start\":" + position_json(l0, c0) + ",\"end\":" + position_json(l1, c1) + "}";
+  "{\"start\":" + position_json(l0, c0) + ",\"end\":" + position_json(l1, c1) + "}"
 }
 
 function position_json(line: i32, character: i32): string {
-  return "{\"line\":" + util.i32_to_string(line) + ",\"character\":" + util.i32_to_string(character) + "}";
+  "{\"line\":" + util.i32_to_string(line) + ",\"character\":" + util.i32_to_string(character) + "}"
 }
 
 pub function whole_document_edit(src: string, text: string): string {
   let t = text_of(src);
   let last = t.starts.len() - 1;
   let tail = slice_unchecked(src, t.starts[last], src.len()).to_owned();
-  return text_edit(range_json(0, 0, last, utf16_units(tail, tail.len())), text);
+  text_edit(range_json(0, 0, last, utf16_units(tail, tail.len())), text)
 }
 
 pub struct Text { src: string, starts: i32[] }
@@ -514,7 +514,7 @@ pub function text_of(src: string): Text {
       starts = starts.append(i + 1);
     }
   }
-  return Text { src: src, starts: starts };
+  Text { src: src, starts: starts }
 }
 
 pub function line_text(t: Text, n: i32): string {
@@ -529,7 +529,7 @@ pub function line_text(t: Text, n: i32): string {
   if end > start && t.src[end - 1] == b'\r' {
     end -= 1;
   }
-  return slice_unchecked(t.src, start, end).to_owned();
+  slice_unchecked(t.src, start, end).to_owned()
 }
 
 pub function utf16_col(line: string, col: i32): i32 {
@@ -540,7 +540,7 @@ pub function utf16_col(line: string, col: i32): i32 {
   if b > line.len() {
     b = line.len();
   }
-  return utf16_units(line, b);
+  utf16_units(line, b)
 }
 
 pub function byte_col(line: string, units: i32): i32 {
@@ -564,7 +564,7 @@ pub function byte_col(line: string, units: i32): i32 {
     u += w;
     i += n;
   }
-  return line.len() + 1;
+  line.len() + 1
 }
 
 function utf16_units(s: string, n: i32): i32 {
@@ -578,7 +578,7 @@ function utf16_units(s: string, n: i32): i32 {
       units += 1;
     }
   }
-  return units;
+  units
 }
 
 pub function uri_path(uri: string): string {
@@ -591,7 +591,7 @@ pub function uri_path(uri: string): string {
   if slash < 0 {
     return "";
   }
-  return percent_decode(slice_unchecked(rest, slash, rest.len()).to_owned());
+  percent_decode(slice_unchecked(rest, slash, rest.len()).to_owned())
 }
 
 pub function file_uri(path: string): string {
@@ -611,7 +611,7 @@ pub function file_uri(path: string): string {
 }
 
 function uri_unreserved(b: i32): bool {
-  return b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57 || b == 45 || b == 46 || b == 95 || b == 126 || b == 47;
+  b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57 || b == 45 || b == 46 || b == 95 || b == 126 || b == 47
 }
 
 function percent_decode(s: string): string {

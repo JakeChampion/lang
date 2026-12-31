@@ -18,7 +18,7 @@ function read_chunk(at: Cell[i64], length: i64, count: i32, read_at: (i64, i32) 
     return Err(Other("content", "oversized asset read", 0));
   }
   at.set(at.get() + bytes.len() as i64);
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 pub function input_with(length: i64, read_at: (i64, i32) => Result[u8[], frame.VideoError]): Input {
@@ -28,14 +28,14 @@ pub function input_with(length: i64, read_at: (i64, i32) => Result[u8[], frame.V
       return Err(Other("content", "asset offset", 22));
     }
     at.set(offset);
-    return Ok(offset);
+    Ok(offset)
   };
   let read = (count: i32): Result[u8[], IoError] => read_chunk(at, length, count, read_at);
-  return Input { seek: seek, read: read };
+  Input { seek: seek, read: read }
 }
 
 pub function input(src: source.Source): Input {
-  return input_with(src.length, (offset: i64, count: i32): Result[u8[], frame.VideoError] => src.read_at(offset, count));
+  input_with(src.length, (offset: i64, count: i32): Result[u8[], frame.VideoError] => src.read_at(offset, count))
 }
 
 pub function open_with(length: i64, read_at: (i64, i32) => Result[u8[], frame.VideoError], media_us: i64): Result[(audio_pcm.Stream, Input), frame.VideoError] {
@@ -47,9 +47,9 @@ pub function open_with(length: i64, read_at: (i64, i32) => Result[u8[], frame.Vi
   }
   let io = input_with(length, read_at);
   let stream = audio_pcm.open_with(length, io.seek, io.read, media_us)?;
-  return Ok((stream, io));
+  Ok((stream, io))
 }
 
 pub function open(src: source.Source, media_us: i64): Result[(audio_pcm.Stream, Input), frame.VideoError] {
-  return open_with(src.length, (offset: i64, count: i32): Result[u8[], frame.VideoError] => src.read_at(offset, count), media_us);
+  open_with(src.length, (offset: i64, count: i32): Result[u8[], frame.VideoError] => src.read_at(offset, count), media_us)
 }

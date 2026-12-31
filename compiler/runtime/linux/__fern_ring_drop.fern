@@ -12,5 +12,5 @@ function __fern_ring_drop(blk: usize, ent: usize): i32 {
   __raw_store8(ent, 5, __raw_load8(ent, 5) + 1 & 255);
   __raw_store8(ent, 6, 0);
   __raw_store8(ent, 14, 0);
-  return 0;
+  0
 }

@@ -82,7 +82,7 @@ function long_pair(own samples: f32[], own overlap: f32[], at: i32, other: i32, 
   let (next_samples8, next_overlap8) = long_output(s4 + s7, samples, overlap, at, other, ov, ov_other, window, 8);
   samples = next_samples8;
   overlap = next_overlap8;
-  return (samples, overlap);
+  (samples, overlap)
 }
 
 @inline
@@ -100,7 +100,7 @@ function long_output(value: f32x4, own samples: f32[], own overlap: f32[], at: i
   overlap = overlap.with(ov + i, __f32x4_lane(next, 0)).with(ov_other + i, __f32x4_lane(next, 1));
   samples = samples.with(at + i, __f32x4_lane(left, 0)).with(other + i, __f32x4_lane(left, 1));
   samples = samples.with(at + 17 - i, __f32x4_lane(right, 0)).with(other + 17 - i, __f32x4_lane(right, 1));
-  return (samples, overlap);
+  (samples, overlap)
 }
 
 function long_blocks(own samples: f32[], own overlap: f32[], base: i32, ov_at: i32, window: i32, count: i32): (f32[], f32[]) {
@@ -116,13 +116,13 @@ function long_blocks(own samples: f32[], own overlap: f32[], base: i32, ov_at: i
     overlap = next_overlap;
     block += 2;
   }
-  return (samples, overlap);
+  (samples, overlap)
 }
 
 function idct3(x0: f32, x1: f32, x2: f32): (f32, f32, f32) {
   let m1 = x1 * 0.86602540f32;
   let a1 = x0 - x2 * 0.5f32;
-  return (a1 + m1, x0 + x2, a1 - m1);
+  (a1 + m1, x0 + x2, a1 - m1)
 }
 
 struct Short { a0: f32, a1: f32, a2: f32, a3: f32, a4: f32, a5: f32, o0: f32, o1: f32, o2: f32 }
@@ -130,7 +130,7 @@ struct Short { a0: f32, a1: f32, a2: f32, a3: f32, a4: f32, a5: f32, o0: f32, o1
 function rotate(co: f32, si: f32, ov: f32, i: i32): (f32, f32, f32) {
   let sum = co * tables.G_TWID3[3 + i] + si * tables.G_TWID3[i];
   let next = co * tables.G_TWID3[i] - si * tables.G_TWID3[3 + i];
-  return (ov * tables.G_TWID3[2 - i] - sum * tables.G_TWID3[5 - i], ov * tables.G_TWID3[5 - i] + sum * tables.G_TWID3[2 - i], next);
+  (ov * tables.G_TWID3[2 - i] - sum * tables.G_TWID3[5 - i], ov * tables.G_TWID3[5 - i] + sum * tables.G_TWID3[2 - i], next)
 }
 
 function short_values(x: [f32], at: i32, ov0: f32, ov1: f32, ov2: f32): Short {
@@ -139,11 +139,11 @@ function short_values(x: [f32], at: i32, ov0: f32, ov1: f32, ov2: f32): Short {
   let (a0, b0, o0) = rotate(c0, s0, ov0, 0);
   let (a1, b1, o1) = rotate(c1, -s1, ov1, 1);
   let (a2, b2, o2) = rotate(c2, s2, ov2, 2);
-  return Short { a0: a0, a1: a1, a2: a2, a3: b2, a4: b1, a5: b0, o0: o0, o1: o1, o2: o2 };
+  Short { a0: a0, a1: a1, a2: a2, a3: b2, a4: b1, a5: b0, o0: o0, o1: o1, o2: o2 }
 }
 
 function store_short(own samples: f32[], at: i32, s: Short): f32[] {
-  return samples.with(at, s.a0).with(at + 1, s.a1).with(at + 2, s.a2).with(at + 3, s.a3).with(at + 4, s.a4).with(at + 5, s.a5);
+  samples.with(at, s.a0).with(at + 1, s.a1).with(at + 2, s.a2).with(at + 3, s.a3).with(at + 4, s.a4).with(at + 5, s.a5)
 }
 
 function short_blocks(own samples: f32[], own overlap: f32[], base: i32, ov_at: i32, count: i32): (f32[], f32[]) {
@@ -161,7 +161,7 @@ function short_blocks(own samples: f32[], own overlap: f32[], base: i32, ov_at: 
     samples = store_short(samples, at + 12, b);
     overlap = store_short(overlap, ov, c).with(ov + 6, c.o0).with(ov + 7, c.o1).with(ov + 8, c.o2);
   }
-  return (samples, overlap);
+  (samples, overlap)
 }
 
 pub function hybrid(own samples: f32[], own overlap: f32[], base: i32, ov_at: i32, kind: i32, longs: i32, antialias: i32): (f32[], f32[]) {
@@ -189,7 +189,7 @@ pub function hybrid(own samples: f32[], own overlap: f32[], base: i32, ov_at: i3
       samples = samples.with(at, -samples[at]);
     }
   }
-  return (samples, overlap);
+  (samples, overlap)
 }
 
 function butterfly8(own t: f32[], at: i32): f32[] {
@@ -223,7 +223,7 @@ function butterfly8(own t: f32[], at: i32): f32[] {
   x5 -= x7 * 0.198912367f32;
   x0 = xt - x6;
   xt += x6;
-  return t.with(at + 1, (xt + x7) * 0.50979561f32).with(at + 2, (x4 + x3) * 0.54119611f32).with(at + 3, (x0 - x5) * 0.60134488f32).with(at + 5, (x0 + x5) * 0.89997619f32).with(at + 6, (x4 - x3) * 1.30656302f32).with(at + 7, (xt - x7) * 2.56291556f32);
+  t.with(at + 1, (xt + x7) * 0.50979561f32).with(at + 2, (x4 + x3) * 0.54119611f32).with(at + 3, (x0 - x5) * 0.60134488f32).with(at + 5, (x0 + x5) * 0.89997619f32).with(at + 6, (x4 - x3) * 1.30656302f32).with(at + 7, (xt - x7) * 2.56291556f32)
 }
 
 function dct32_tail_into(own samples: f32[], base: i32, own t: f32[]): (f32[], f32[]) {
@@ -253,7 +253,7 @@ function dct32_tail_into(own samples: f32[], base: i32, own t: f32[]): (f32[], f
     let at = base + k + 28 * 18;
     samples = samples.with(at, t[7]).with(at + 18, t[23] + t[31]).with(at + 36, t[15]).with(at + 54, t[31]);
   }
-  return (samples, t);
+  (samples, t)
 }
 
 function butterfly8x4(own t: f32[], at: i32): f32[] {
@@ -294,7 +294,7 @@ function butterfly8x4(own t: f32[], at: i32): f32[] {
   t = __f32x4_with(t, at + 12, (x0 - x5) * __f32x4_splat(0.60134488f32));
   t = __f32x4_with(t, at + 20, (x0 + x5) * __f32x4_splat(0.89997619f32));
   t = __f32x4_with(t, at + 24, (x4 - x3) * __f32x4_splat(1.30656302f32));
-  return __f32x4_with(t, at + 28, (xt - x7) * __f32x4_splat(2.56291556f32));
+  __f32x4_with(t, at + 28, (xt - x7) * __f32x4_splat(2.56291556f32))
 }
 
 function dct32x4_into(own samples: f32[], base: i32, groups: i32, own t: f32[]): (f32[], f32[]) {
@@ -338,7 +338,7 @@ function dct32x4_into(own samples: f32[], base: i32, groups: i32, own t: f32[]):
       samples = __f32x4_with(samples, at + 54, y3);
     }
   }
-  return (samples, t);
+  (samples, t)
 }
 
 function pair4(z: [f32], at: i32): f32x4 {
@@ -358,7 +358,7 @@ function pair4(z: [f32], at: i32): f32x4 {
   b += __f32x4_load_view(z, at + 4 * 64) * __f32x4_splat(-45.0f32);
   b += __f32x4_load_view(z, at + 2 * 64) * __f32x4_splat(146.0f32);
   b += __f32x4_load_view(z, at) * __f32x4_splat(-5.0f32);
-  return __f32x4_of(__f32x4_lane(a, 0), __f32x4_lane(a, 1), __f32x4_lane(b, 2), __f32x4_lane(b, 3)) / __f32x4_splat(32768.0f32);
+  __f32x4_of(__f32x4_lane(a, 0), __f32x4_lane(a, 1), __f32x4_lane(b, 2), __f32x4_lane(b, 3)) / __f32x4_splat(32768.0f32)
 }
 
 function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offset: i32, own output: f32[], out_at: i32): (f32[], f32[]) {
@@ -420,7 +420,7 @@ function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offse
     }
     i -= 1;
   }
-  return (lines, output);
+  (lines, output)
 }
 
 // Seed 15 history columns followed by space for two granules.
@@ -431,7 +431,7 @@ function seed(own lines: f32[], history: [f32]): f32[] {
   for i in 0..240 {
     lines = __f32x4_with(lines, i * 4, __f32x4_load_view(history, i * 4));
   }
-  return lines;
+  lines
 }
 
 // The caller keeps `lines` between frames. Only the history is copied, because `synth`
@@ -440,7 +440,7 @@ pub function frame_lines_into(own lines: f32[], history: [f32]): f32[] {
   if lines.len() != FRAME_LINES {
     lines = spectral.zeros(FRAME_LINES);
   }
-  return seed(lines, history);
+  seed(lines, history)
 }
 
 // A mono stream keeps the odd history entries.
@@ -456,12 +456,12 @@ function history_at(own history: f32[], lines: [f32], channels: i32, at: i32): f
     let old = __f32x4_load(history, i * 4);
     history = __f32x4_with(history, i * 4, __f32x4_of(__f32x4_lane(next, 0), __f32x4_lane(old, 1), __f32x4_lane(next, 2), __f32x4_lane(old, 3)));
   }
-  return history;
+  history
 }
 
 // The new history is the 15 columns after the last of `granules` granules.
 pub function frame_history(own history: f32[], lines: [f32], channels: i32, granules: i32): f32[] {
-  return history_at(history, lines, channels, granules * 18 * 64);
+  history_at(history, lines, channels, granules * 18 * 64)
 }
 
 // The caller seeds the first 960 lines with history once for each Layer III frame.
@@ -480,7 +480,7 @@ pub function granule_at(own lines: f32[], offset: i32, own samples: f32[], chann
     lines = next;
     output = pcm;
   }
-  return (lines, output, transform, samples);
+  (lines, output, transform, samples)
 }
 
 // Synthesize one Layer I or II granule of 12 columns at `offset` in the frame lines.
@@ -497,13 +497,13 @@ pub function granule12_at(own lines: f32[], offset: i32, own samples: f32[], cha
     lines = next;
     output = pcm;
   }
-  return (lines, output, transform, samples);
+  (lines, output, transform, samples)
 }
 
 // Synthesize a Layer I frame, which is one granule.
 // Supply 1,728 line values and 128 transform values. Initialize line storage to zero before its first use.
 pub function granule12_into(own qmf: f32[], own samples: f32[], channels: i32, own output: f32[], out_at: i32, own lines: f32[], own transform: f32[]): (f32[], f32[], f32[], f32[], f32[]) {
   let (next, pcm, scratch, values) = granule12_at(seed(lines, qmf), 0, samples, channels, output, out_at, transform);
-  return (history_at(qmf, next, channels, 12 * 64), pcm, values, next, scratch);
+  (history_at(qmf, next, channels, 12 * 64), pcm, values, next, scratch)
 }
 ```

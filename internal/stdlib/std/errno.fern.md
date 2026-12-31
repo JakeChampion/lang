@@ -252,7 +252,7 @@ pub function from_host(n: i32): i32 {
   if os == "wasi" || os == "wasi-http" {
     return __from_table(__wasi_errnos(), e);
   }
-  return e;
+  e
 }
 
 // The host error number of the runtime error number e. A number that the host
@@ -265,7 +265,7 @@ pub function to_host(e: i32): i32 {
   if os == "wasi" || os == "wasi-http" {
     return __to_table(__wasi_errnos(), e);
   }
-  return e;
+  e
 }
 
 pub function text(n: i32): string {
@@ -286,7 +286,7 @@ pub function text(n: i32): string {
   if i < 0 {
     return "Unknown error " + n.to_string();
   }
-  return __texts()[i];
+  __texts()[i]
 }
 ```
 
@@ -299,7 +299,7 @@ function __from_table(host: i32[], e: i32): i32 {
   if i < 0 {
     return 0;
   }
-  return __carried_errnos()[i];
+  __carried_errnos()[i]
 }
 
 function __to_table(host: i32[], e: i32): i32 {
@@ -311,7 +311,7 @@ function __to_table(host: i32[], e: i32): i32 {
     }
     i += 1;
   }
-  return e;
+  e
 }
 
 function __row(numbers: i32[], n: i32): i32 {
@@ -325,26 +325,26 @@ function __row(numbers: i32[], n: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function __texts(): string[] {
-  return ["Operation not permitted", "No such file or directory", "No such process", "Interrupted system call", "Input/output error", "No such device or address", "Argument list too long", "Exec format error", "Bad file descriptor", "No child processes", "Resource temporarily unavailable", "Cannot allocate memory", "Permission denied", "Bad address", "Device or resource busy", "File exists", "Invalid cross-device link", "No such device", "Not a directory", "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Inappropriate ioctl for device", "Text file busy", "File too large", "No space left on device", "Illegal seek", "Read-only file system", "Too many links", "Broken pipe", "Numerical result out of range", "Resource deadlock avoided", "File name too long", "No locks available", "Function not implemented", "Directory not empty", "Too many levels of symbolic links", "No data available", "Attribute not found", "Value too large for defined data type", "Invalid or incomplete multibyte or wide character", "Socket operation on non-socket", "Message too long", "Protocol wrong type for socket", "Protocol not available", "Protocol not supported", "Operation not supported", "Address family not supported by protocol", "Address already in use", "Cannot assign requested address", "Network is down", "Network is unreachable", "Network dropped connection on reset", "Software caused connection abort", "Connection reset by peer", "No buffer space available", "Transport endpoint is already connected", "Transport endpoint is not connected", "Connection timed out", "Connection refused", "No route to host", "Operation already in progress", "Operation now in progress", "Stale file handle", "Disk quota exceeded", "Operation canceled", "Owner died", "State not recoverable", "Operation not supported"];
+  ["Operation not permitted", "No such file or directory", "No such process", "Interrupted system call", "Input/output error", "No such device or address", "Argument list too long", "Exec format error", "Bad file descriptor", "No child processes", "Resource temporarily unavailable", "Cannot allocate memory", "Permission denied", "Bad address", "Device or resource busy", "File exists", "Invalid cross-device link", "No such device", "Not a directory", "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Inappropriate ioctl for device", "Text file busy", "File too large", "No space left on device", "Illegal seek", "Read-only file system", "Too many links", "Broken pipe", "Numerical result out of range", "Resource deadlock avoided", "File name too long", "No locks available", "Function not implemented", "Directory not empty", "Too many levels of symbolic links", "No data available", "Attribute not found", "Value too large for defined data type", "Invalid or incomplete multibyte or wide character", "Socket operation on non-socket", "Message too long", "Protocol wrong type for socket", "Protocol not available", "Protocol not supported", "Operation not supported", "Address family not supported by protocol", "Address already in use", "Cannot assign requested address", "Network is down", "Network is unreachable", "Network dropped connection on reset", "Software caused connection abort", "Connection reset by peer", "No buffer space available", "Transport endpoint is already connected", "Transport endpoint is not connected", "Connection timed out", "Connection refused", "No route to host", "Operation already in progress", "Operation now in progress", "Stale file handle", "Disk quota exceeded", "Operation canceled", "Owner died", "State not recoverable", "Operation not supported"]
 }
 
 function __darwin_texts(): string[] {
-  return ["Operation not permitted", "No such file or directory", "No such process", "Interrupted system call", "Input/output error", "Device not configured", "Argument list too long", "Exec format error", "Bad file descriptor", "No child processes", "Resource temporarily unavailable", "Cannot allocate memory", "Permission denied", "Bad address", "Resource busy", "File exists", "Cross-device link", "Operation not supported by device", "Not a directory", "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Inappropriate ioctl for device", "Text file busy", "File too large", "No space left on device", "Illegal seek", "Read-only file system", "Too many links", "Broken pipe", "Result too large", "Resource deadlock avoided", "File name too long", "No locks available", "Function not implemented", "Directory not empty", "Too many levels of symbolic links", "No message available on STREAM", "Attribute not found", "Value too large to be stored in data type", "Illegal byte sequence", "Socket operation on non-socket", "Message too long", "Protocol wrong type for socket", "Protocol not available", "Protocol not supported", "Operation not supported", "Address family not supported by protocol family", "Address already in use", "Can't assign requested address", "Network is down", "Network is unreachable", "Network dropped connection on reset", "Software caused connection abort", "Connection reset by peer", "No buffer space available", "Socket is already connected", "Socket is not connected", "Operation timed out", "Connection refused", "No route to host", "Operation already in progress", "Operation now in progress", "Stale NFS file handle", "Disc quota exceeded", "Operation canceled", "Previous owner died", "State not recoverable", "Operation not supported on socket"];
+  ["Operation not permitted", "No such file or directory", "No such process", "Interrupted system call", "Input/output error", "Device not configured", "Argument list too long", "Exec format error", "Bad file descriptor", "No child processes", "Resource temporarily unavailable", "Cannot allocate memory", "Permission denied", "Bad address", "Resource busy", "File exists", "Cross-device link", "Operation not supported by device", "Not a directory", "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Inappropriate ioctl for device", "Text file busy", "File too large", "No space left on device", "Illegal seek", "Read-only file system", "Too many links", "Broken pipe", "Result too large", "Resource deadlock avoided", "File name too long", "No locks available", "Function not implemented", "Directory not empty", "Too many levels of symbolic links", "No message available on STREAM", "Attribute not found", "Value too large to be stored in data type", "Illegal byte sequence", "Socket operation on non-socket", "Message too long", "Protocol wrong type for socket", "Protocol not available", "Protocol not supported", "Operation not supported", "Address family not supported by protocol family", "Address already in use", "Can't assign requested address", "Network is down", "Network is unreachable", "Network dropped connection on reset", "Software caused connection abort", "Connection reset by peer", "No buffer space available", "Socket is already connected", "Socket is not connected", "Operation timed out", "Connection refused", "No route to host", "Operation already in progress", "Operation now in progress", "Stale NFS file handle", "Disc quota exceeded", "Operation canceled", "Previous owner died", "State not recoverable", "Operation not supported on socket"]
 }
 
 function __darwin_errnos(): i32[] {
-  return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 35, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 11, 63, 77, 78, 66, 62, 96, 93, 84, 92, 38, 40, 41, 42, 43, 45, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 60, 61, 65, 37, 36, 70, 69, 89, 105, 104, 102];
+  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 35, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 11, 63, 77, 78, 66, 62, 96, 93, 84, 92, 38, 40, 41, 42, 43, 45, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 60, 61, 65, 37, 36, 70, 69, 89, 105, 104, 102]
 }
 
 function __wasi_errnos(): i32[] {
-  return [63, 44, 71, 27, 29, 60, 1, 45, 8, 12, 6, 48, 2, 21, 10, 20, 75, 43, 54, 31, 28, 41, 33, 59, 74, 22, 51, 70, 69, 34, 64, 68, 16, 37, 46, 52, 55, 32, 0, 0, 61, 25, 57, 35, 67, 50, 66, 58, 5, 3, 4, 38, 40, 39, 13, 15, 42, 30, 53, 73, 14, 23, 7, 26, 72, 19, 11, 62, 56, 0];
+  [63, 44, 71, 27, 29, 60, 1, 45, 8, 12, 6, 48, 2, 21, 10, 20, 75, 43, 54, 31, 28, 41, 33, 59, 74, 22, 51, 70, 69, 34, 64, 68, 16, 37, 46, 52, 55, 32, 0, 0, 61, 25, 57, 35, 67, 50, 66, 58, 5, 3, 4, 38, 40, 39, 13, 15, 42, 30, 53, 73, 14, 23, 7, 26, 72, 19, 11, 62, 56, 0]
 }
 
 function __carried_errnos(): i32[] {
-  return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 37, 38, 39, 40, 61, 61, 75, 84, 88, 90, 91, 92, 93, 95, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 110, 111, 113, 114, 115, 116, 122, 125, 130, 131, 95];
+  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 37, 38, 39, 40, 61, 61, 75, 84, 88, 90, 91, 92, 93, 95, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 110, 111, 113, 114, 115, 116, 122, 125, 130, 131, 95]
 }
 ```

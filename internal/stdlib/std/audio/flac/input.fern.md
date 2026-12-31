@@ -68,11 +68,11 @@ pub struct Input {
 }
 
 pub function default_limits(): Limits {
-  return Limits { audio: pcm.default_limits(), input: source.Limits { chunk_size: 16384, max_buffer_bytes: 4194304 }, max_metadata_bytes: 67108864i64 };
+  Limits { audio: pcm.default_limits(), input: source.Limits { chunk_size: 16384, max_buffer_bytes: 4194304 }, max_metadata_bytes: 67108864i64 }
 }
 
 function audio_error(e: pcm.AudioError): source.ReadError {
-  return source.ReadAudio(e);
+  source.ReadAudio(e)
 }
 
 pub function create(limits: Limits): Result[Input, source.ReadError] {
@@ -80,18 +80,18 @@ pub function create(limits: Limits): Result[Input, source.ReadError] {
     return Err(audio_error(pcm.Limit));
   }
   let buffer = source.create(limits.input)?;
-  return Ok(Input { limits: limits, buffer: buffer, stage: StreamInfo, header: None, info: None, last_metadata: false, remaining: 0, offset: 0i64, metadata_bytes: 0i64, max_frame_bytes: 0, min_frame_bytes: 0, needed: 6, position: 0i64, encoded_frames: 0i64, variable: false, block_size: 0, previous: 0, hash: crypto.md5_new(), check_md5: false });
+  Ok(Input { limits: limits, buffer: buffer, stage: StreamInfo, header: None, info: None, last_metadata: false, remaining: 0, offset: 0i64, metadata_bytes: 0i64, max_frame_bytes: 0, min_frame_bytes: 0, needed: 6, position: 0i64, encoded_frames: 0i64, variable: false, block_size: 0, previous: 0, hash: crypto.md5_new(), check_md5: false })
 }
 
 function consume(own state: Input, count: i32): Result[Input, source.ReadError] {
   let Some(offset) = state.offset +? count as i64 else {
     return Err(audio_error(pcm.Limit));
   };
-  return Ok(Input { ...state, buffer: state.buffer.advance(count)?, offset: offset });
+  Ok(Input { ...state, buffer: state.buffer.advance(count)?, offset: offset })
 }
 
 function pending(own state: Input): Result[(Input, ReadEvent), source.ReadError] {
-  return Ok((state, Pending));
+  Ok((state, Pending))
 }
 
 function ensure(own state: Input, count: i32, read: (i32) => Result[u8[], IoError]): Result[(Input, bool), source.ReadError] {
@@ -99,7 +99,7 @@ function ensure(own state: Input, count: i32, read: (i32) => Result[u8[], IoErro
   if !ready && buffer.eof {
     return Err(audio_error(pcm.Truncated));
   }
-  return Ok((Input { ...state, buffer: buffer }, ready));
+  Ok((Input { ...state, buffer: buffer }, ready))
 }
 
 function supplied(digest: [u8]): bool {
@@ -108,7 +108,7 @@ function supplied(digest: [u8]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function stream_info(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -125,7 +125,7 @@ function stream_info(own state: Input, read: (i32) => Result[u8[], IoError]): Re
   let header = match flac.inspect(bytes, pcm.Limits { ...ready.limits.audio, max_input_bytes: 42 }) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
   let _ = match pcm.sample_count(header.max_block, header.format.channels, ready.limits.audio) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
   let next = consume(ready, 42)?;
-  return pending(Input { ...next, header: Some(header), last_metadata: last, metadata_bytes: 42i64, min_frame_bytes: wire.be(bytes, 12, 3) as i32, max_frame_bytes: wire.be(bytes, 15, 3) as i32, check_md5: supplied(header.md5), stage: if last { BeginTrack } else { MetadataHeader } });
+  pending(Input { ...next, header: Some(header), last_metadata: last, metadata_bytes: 42i64, min_frame_bytes: wire.be(bytes, 12, 3) as i32, max_frame_bytes: wire.be(bytes, 15, 3) as i32, check_md5: supplied(header.md5), stage: if last { BeginTrack } else { MetadataHeader } })
 }
 
 function metadata_header(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -146,7 +146,7 @@ function metadata_header(own state: Input, read: (i32) => Result[u8[], IoError])
   let last = (bytes[0] as i32 & 128) != 0;
   let next = consume(ready, 4)?;
   let seen = next.metadata_bytes + total;
-  return pending(Input { ...next, remaining: remaining, last_metadata: last, metadata_bytes: seen, stage: SkipMetadata });
+  pending(Input { ...next, remaining: remaining, last_metadata: last, metadata_bytes: seen, stage: SkipMetadata })
 }
 
 function skip_metadata(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -160,7 +160,7 @@ function skip_metadata(own state: Input, read: (i32) => Result[u8[], IoError]): 
   let count = if ready.remaining < ready.buffer.available() { ready.remaining } else { ready.buffer.available() };
   let remaining = ready.remaining - count;
   let next = consume(ready, count)?;
-  return pending(Input { ...next, remaining: remaining });
+  pending(Input { ...next, remaining: remaining })
 }
 
 function begin(own state: Input): Result[(Input, ReadEvent), source.ReadError] {
@@ -168,7 +168,7 @@ function begin(own state: Input): Result[(Input, ReadEvent), source.ReadError] {
     return Err(audio_error(pcm.Header));
   };
   let info = Info { format: header.format, total_frames: header.frames, min_block: header.min_block, max_block: header.max_block, data_offset: state.offset, md5: header.md5 };
-  return Ok((Input { ...state, info: Some(info), stage: ReadFrame }, Output(Begin(info))));
+  Ok((Input { ...state, info: Some(info), stage: ReadFrame }, Output(Begin(info))))
 }
 
 function finish(own state: Input): Result[(Input, ReadEvent), source.ReadError] {
@@ -185,11 +185,11 @@ function finish(own state: Input): Result[(Input, ReadEvent), source.ReadError] 
     }
   }
   let summary = Summary { info: info, frames: state.position, encoded_frames: state.encoded_frames, bytes_read: state.offset };
-  return Ok((Input { ...state, stage: Complete }, Output(End(summary))));
+  Ok((Input { ...state, stage: Complete }, Output(End(summary))))
 }
 
 function ceiling(state: Input): i32 {
-  return if state.limits.audio.max_input_bytes < state.limits.input.max_buffer_bytes { state.limits.audio.max_input_bytes } else { state.limits.input.max_buffer_bytes };
+  if state.limits.audio.max_input_bytes < state.limits.input.max_buffer_bytes { state.limits.audio.max_input_bytes } else { state.limits.input.max_buffer_bytes }
 }
 
 function read_frame(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -202,7 +202,7 @@ function read_frame(own state: Input, read: (i32) => Result[u8[], IoError]): Res
   if next.buffer.eof && next.buffer.available() == 0 {
     return finish(next);
   }
-  return pending(Input { ...next, stage: Decode });
+  pending(Input { ...next, stage: Decode })
 }
 
 function retry(own state: Input, e: pcm.AudioError): Result[(Input, ReadEvent), source.ReadError] {
@@ -215,7 +215,7 @@ function retry(own state: Input, e: pcm.AudioError): Result[(Input, ReadEvent), 
     return Err(audio_error(pcm.Limit));
   }
   let needed = if available > cap / 2 { cap } else { available * 2 };
-  return pending(Input { ...state, needed: needed, stage: ReadFrame });
+  pending(Input { ...state, needed: needed, stage: ReadFrame })
 }
 
 function follows(state: Input, frame: flac.Frame): bool {
@@ -226,7 +226,7 @@ function follows(state: Input, frame: flac.Frame): bool {
     return false;
   }
   let number = if state.variable { state.position as u64 } else { state.encoded_frames as u64 };
-  return frame.number == number && (state.variable || state.previous == state.block_size && frame.frames <= state.block_size);
+  frame.number == number && (state.variable || state.previous == state.block_size && frame.frames <= state.block_size)
 }
 
 function counted(state: Input, frame: flac.Frame, info: Info): Result[(i64, i64), source.ReadError] {
@@ -245,7 +245,7 @@ function counted(state: Input, frame: flac.Frame, info: Info): Result[(i64, i64)
   if info.total_frames != 0u64 && position as u64 > info.total_frames {
     return Err(audio_error(pcm.Header));
   }
-  return Ok((position, encoded));
+  Ok((position, encoded))
 }
 
 function output(own state: Input, own frame: flac.Frame): Result[(Input, ReadEvent), source.ReadError] {
@@ -256,7 +256,7 @@ function output(own state: Input, own frame: flac.Frame): Result[(Input, ReadEve
   let hash = if state.check_md5 { checksum.update_pcm(state.hash, frame.samples, frame.format.bits_per_sample) } else { state.hash };
   let audio = Audio { info: info, position: state.position, frames: frame.frames, samples: frame.samples };
   let next = consume(state, frame.bytes_read)?;
-  return Ok((Input { ...next, stage: ReadFrame, needed: 6, position: position, encoded_frames: encoded, variable: frame.variable, block_size: if encoded == 1i64 { frame.frames } else { next.block_size }, previous: frame.frames, hash: hash }, Output(Samples(audio))));
+  Ok((Input { ...next, stage: ReadFrame, needed: 6, position: position, encoded_frames: encoded, variable: frame.variable, block_size: if encoded == 1i64 { frame.frames } else { next.block_size }, previous: frame.frames, hash: hash }, Output(Samples(audio))))
 }
 
 function decode(own state: Input): Result[(Input, ReadEvent), source.ReadError] {
@@ -266,11 +266,11 @@ function decode(own state: Input): Result[(Input, ReadEvent), source.ReadError] 
   let available = state.buffer.available();
   let size = if available < ceiling(state) { available } else { ceiling(state) };
   let frame = match flac.decode_frame(state.buffer.view()[:size], 0, header, state.limits.audio) { Ok(value) => value, Err(e) => { return retry(state, e); } };
-  return output(state, frame);
+  output(state, frame)
 }
 
 pub function (own state: Input) step_with(read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
-  return match state.stage {
+  match state.stage {
     StreamInfo => stream_info(state, read),
     MetadataHeader => metadata_header(state, read),
     SkipMetadata => skip_metadata(state, read),
@@ -278,11 +278,11 @@ pub function (own state: Input) step_with(read: (i32) => Result[u8[], IoError]):
     ReadFrame => read_frame(state, read),
     Decode => decode(state),
     Complete => Ok((state, Finished)),
-  };
+  }
 }
 
 pub function (own state: Input) step(reader: Reader): Result[(Input, ReadEvent), source.ReadError] {
-  return state.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  state.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 
 pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError]): Result[(Input, Option[Event]), source.ReadError] {
@@ -305,6 +305,6 @@ pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError]):
 }
 
 pub function (own state: Input) next(reader: Reader): Result[(Input, Option[Event]), source.ReadError] {
-  return state.next_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  state.next_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 ```

@@ -38,15 +38,15 @@ pub struct Index { movie: time.Clock, tracks: Track[], bytes: i64 }
 pub struct Decoded { sample_rate: i32, channels: i32, channel_config: i32, track_id: u32, frames: i64, samples: f32[] }
 
 pub function default_limits(): container.Limits {
-  return container.default_limits();
+  container.default_limits()
 }
 
 pub function inspect(input: [u8], limits: container.Limits): Result[Index, pcm.AudioError] {
-  return configured(input, container.inspect(input, limits, boxes.tag("mp4a"))?, limits);
+  configured(input, container.inspect(input, limits, boxes.tag("mp4a"))?, limits)
 }
 
 pub(package) function inspect_movie(input: [u8], moof_bytes: [u8], moof_starts: [i64], media: tables.Media[], file_bytes: i64, top_boxes: i32, limits: container.Limits): Result[Index, pcm.AudioError] {
-  return configured(input, container.inspect_movie(input, moof_bytes, moof_starts, media, file_bytes, top_boxes, limits, boxes.tag("mp4a"))?, limits);
+  configured(input, container.inspect_movie(input, moof_bytes, moof_starts, media, file_bytes, top_boxes, limits, boxes.tag("mp4a"))?, limits)
 }
 
 function configured(input: [u8], raw: container.Index, limits: container.Limits): Result[Index, pcm.AudioError] {
@@ -63,7 +63,7 @@ function configured(input: [u8], raw: container.Index, limits: container.Limits)
     }
     tracks = tracks.append(Track { id: value.id, enabled: value.enabled, clock: value.clock, configurations: configurations, specific_configs: specific_configs, packets: value.packets, edits: value.edits });
   }
-  return Ok(Index { movie: raw.movie, tracks: tracks, bytes: raw.bytes });
+  Ok(Index { movie: raw.movie, tracks: tracks, bytes: raw.bytes })
 }
 
 pub(package) function packet_config(track: Track): Result[aac_config.Config, pcm.AudioError] {
@@ -80,7 +80,7 @@ pub(package) function packet_config(track: Track): Result[aac_config.Config, pcm
       return Err(pcm.Unsupported);
     }
   }
-  return Ok(first);
+  Ok(first)
 }
 
 // Decode each packet once and copy only its intersections with presentation spans.
@@ -124,7 +124,7 @@ function render(input: [u8], track: Track, configuration: aac_config.Config, pla
       }
     }
   }
-  return Ok(samples);
+  Ok(samples)
 }
 
 // Recheck retained-index bounds before planning and decoding the selected track.
@@ -141,7 +141,7 @@ pub function decode_track(input: [u8], index: Index, track_number: i32, limits: 
   let configuration = packet_config(track)?;
   let plan = presentation.create(track.packets, track.edits, track.clock, index.movie, configuration.output_rate(), configuration.output_channels(), track.packets.len() as i64 * (configuration.output_frames() as i64), limits.audio)?;
   let samples = render(input, track, configuration, plan, limits.audio)?;
-  return Ok(Decoded { sample_rate: configuration.output_rate(), channels: configuration.output_channels(), channel_config: configuration.channel_config, track_id: track.id, frames: (samples.len() / configuration.output_channels()) as i64, samples: samples });
+  Ok(Decoded { sample_rate: configuration.output_rate(), channels: configuration.output_channels(), channel_config: configuration.channel_config, track_id: track.id, frames: (samples.len() / configuration.output_channels()) as i64, samples: samples })
 }
 
 pub function decode(input: [u8], limits: container.Limits): Result[Decoded, pcm.AudioError] {
@@ -151,10 +151,10 @@ pub function decode(input: [u8], limits: container.Limits): Result[Decoded, pcm.
       return decode_track(input, index, i, limits);
     }
   }
-  return Err(pcm.Unsupported);
+  Err(pcm.Unsupported)
 }
 
 pub function decode_alac(input: [u8], limits: container.Limits): Result[lossless.Decoded, pcm.AudioError] {
-  return lossless.decode(input, limits);
+  lossless.decode(input, limits)
 }
 ```

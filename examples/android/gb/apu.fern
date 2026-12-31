@@ -74,15 +74,15 @@ const NR52: i32 = 0x26;
 const SECOND_TABLE: i32 = 0x20;
 
 function word(n: i32): i32 {
-  return mem.APU + 10 * n;
+  mem.APU + 10 * n
 }
 
 function reg(n: i32): i32 {
-  return 0x10 + 5 * n;
+  0x10 + 5 * n
 }
 
 function freq(g: mem.Gb, n: i32): i32 {
-  return mem.io(g, reg(n) + 3) | (mem.io(g, reg(n) + 4) & 7) << 8;
+  mem.io(g, reg(n) + 3) | (mem.io(g, reg(n) + 4) & 7) << 8
 }
 
 // The cycles of one step of the channel `n`.
@@ -98,7 +98,7 @@ function period(g: mem.Gb, n: i32): i32 {
   if n == 2 {
     return (2048 - freq(g, n)) * 2;
   }
-  return (2048 - freq(g, n)) * 4;
+  (2048 - freq(g, n)) * 4
 }
 
 // The channel `n` has a converter that is on.
@@ -106,7 +106,7 @@ function dac(g: mem.Gb, n: i32): bool {
   if n == 2 {
     return (mem.io(g, NR30) & 0x80) != 0;
   }
-  return (mem.io(g, reg(n) + 2) & 0xF8) != 0;
+  (mem.io(g, reg(n) + 2) & 0xF8) != 0
 }
 
 // The longest length of the channel `n`.
@@ -114,7 +114,7 @@ function longest(n: i32): i32 {
   if n == 2 {
     return 256;
   }
-  return 64;
+  64
 }
 
 // The first frequency after one step of the sweep. A frequency above 2047
@@ -127,7 +127,7 @@ function swept(g: mem.Gb): i32 {
     mem.set(g, word(0) + LOWERED, 1);
     return shadow - delta;
   }
-  return shadow + delta;
+  shadow + delta
 }
 
 // One step of the shift register of the noise.
@@ -172,7 +172,7 @@ function played(g: mem.Gb): i32 {
   }
   let r = mem.io(g, NR30);
   let table = r >> 6 & 1 ^ r >> 5 & 1 & pos >> 5;
-  return at + table * SECOND_TABLE;
+  at + table * SECOND_TABLE
 }
 
 // The level from 0 to 15 of a channel that is on.
@@ -196,7 +196,7 @@ function digital(g: mem.Gb, n: i32): i32 {
   }
   let duties = [0x01, 0x81, 0x87, 0x7E];
   let high = duties[mem.io(g, reg(n) + 1) >> 6] >> 7 - (mem.get(g, w + POS) & 7) & 1;
-  return high * mem.get(g, w + VOL);
+  high * mem.get(g, w + VOL)
 }
 
 // The level of the channel `n` from 0 to 30. A channel that is off has
@@ -206,7 +206,7 @@ function level(g: mem.Gb, n: i32): i32 {
   if mem.get(g, word(n) + ON) == 0 {
     return 0;
   }
-  return digital(g, n) * 2;
+  digital(g, n) * 2
 }
 
 // Adds the levels of the channels for `cycles` cycles to the sums.
@@ -319,7 +319,7 @@ function depth(g: mem.Gb, side: i32): i32 {
       out += 15 * 1024;
     }
   }
-  return out;
+  out
 }
 
 // The level that the converters take from one side, for the time of a
@@ -330,7 +330,7 @@ function below(g: mem.Gb, at: i32, side: i32): i32 {
   let now = mem.get(g, at);
   let next = if now < goal { now + 2 } else if now > goal { now - 2 } else { now };
   mem.set(g, at, next);
-  return next * ((mem.io(g, NR50) >> side & 7) + 1) * mem.get(g, SUM_CYCLES) / 1024;
+  next * ((mem.io(g, NR50) >> side & 7) + 1) * mem.get(g, SUM_CYCLES) / 1024
 }
 
 // The sample of the sum `sum` after the filter that takes a constant level
@@ -339,7 +339,7 @@ function filtered(g: mem.Gb, sum: i32, cap: i32): i32 {
   let level16 = sum * 640 / mem.get(g, SUM_CYCLES);
   let out = level16 - mem.get(g, cap);
   mem.set(g, cap, level16 - out * 255 / 256);
-  return out / 16;
+  out / 16
 }
 
 // Puts one frame of sound in the block. The block drops a frame that it
@@ -473,7 +473,7 @@ function wave(g: mem.Gb, a: i32): i32 {
   if mem.get(g, TWO_TABLES) == 1 {
     return a + (1 - (mem.io(g, NR30) >> 6 & 1)) * SECOND_TABLE;
   }
-  return if mem.get(g, word(2) + ON) == 1 { played(g) } else { a };
+  if mem.get(g, word(2) + ON) == 1 { played(g) } else { a }
 }
 
 // A write of `v` to the register of the sound at FF00 + `a`.
@@ -507,7 +507,7 @@ function mask(a: i32): i32 {
   if a - 0x10 >= masks.len() {
     return 0xFF;
   }
-  return masks[a - 0x10];
+  masks[a - 0x10]
 }
 
 // The register of the sound at FF00 + `a`.
@@ -522,7 +522,7 @@ pub function read(g: mem.Gb, a: i32): i32 {
     }
     return on;
   }
-  return mem.io(g, a) | mask(a);
+  mem.io(g, a) | mask(a)
 }
 
 // The third channel has two tables.
@@ -555,5 +555,5 @@ pub function drain(g: mem.Gb): i32[] {
     }
   }
   mem.set(g, WAITING, 0);
-  return out;
+  out
 }

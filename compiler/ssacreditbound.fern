@@ -16,7 +16,7 @@ pub function resolve(rows: ssaprepare.Emitted[], name: string, architecture: str
   if result.rows[0].release_entry.counted {
     return Binding { rows: [], error: "unproved native release entry effects" };
   }
-  return result;
+  result
 }
 
 function binding(rows: ssaprepare.Emitted[], name: string, architecture: string): Binding {
@@ -34,7 +34,7 @@ function binding(rows: ssaprepare.Emitted[], name: string, architecture: string)
   if error != "" {
     return Binding { rows: [], error: error };
   }
-  return target_binding(found, name, architecture);
+  target_binding(found, name, architecture)
 }
 
 function target_binding(found: ssaprepare.Emitted[], name: string, architecture: string): Binding {
@@ -50,13 +50,13 @@ function target_binding(found: ssaprepare.Emitted[], name: string, architecture:
   if row.release_entry.counted != expected.counted || row.release_entry.unique_drop != expected.unique_drop {
     return Binding { rows: [], error: "mismatched native release entry selection" };
   }
-  return Binding { rows: found, error: "" };
+  Binding { rows: found, error: "" }
 }
 
 pub function release(rows: ssaprepare.Emitted[], name: string, drop: string, architecture: string, parent: typeinfo.Type): Binding {
   let r = binding(rows, name, architecture);
   let d = resolve(rows, drop, architecture);
-  return release_pair(r, d, parent);
+  release_pair(r, d, parent)
 }
 
 pub function release_selected(rows: ssaprepare.Emitted[], name: string, drop: string, architecture: string): Binding {
@@ -75,7 +75,7 @@ pub function release_selected(rows: ssaprepare.Emitted[], name: string, drop: st
       }
     }
   }
-  return Binding { rows: [], error: "missing or mismatched selected helper type" };
+  Binding { rows: [], error: "missing or mismatched selected helper type" }
 }
 
 function release_pair(r: Binding, d: Binding, parent: typeinfo.Type): Binding {
@@ -96,7 +96,7 @@ function release_pair(r: Binding, d: Binding, parent: typeinfo.Type): Binding {
   if !proof.ok {
     return Binding { rows: [], error: proof.function_name + ": " + proof.message };
   }
-  return release_entry(row, dependency);
+  release_entry(row, dependency)
 }
 
 function release_entry(row: ssaprepare.Emitted, drop: ssaprepare.Emitted): Binding {
@@ -104,7 +104,7 @@ function release_entry(row: ssaprepare.Emitted, drop: ssaprepare.Emitted): Bindi
   if entry.unique_drop != "" && entry.unique_drop != drop.label_name {
     return Binding { rows: [], error: "mismatched proved release entry Drop" };
   }
-  return Binding { rows: [row, drop], error: "" };
+  Binding { rows: [row, drop], error: "" }
 }
 
 function boundary_error(row: ssaprepare.Emitted): string {
@@ -115,5 +115,5 @@ function boundary_error(row: ssaprepare.Emitted): string {
   if row.body.lowered.n_params != row.body.formed.f.nparams || row.body.formed.f.takes_env {
     return "mismatched emitted body boundary";
   }
-  return "";
+  ""
 }

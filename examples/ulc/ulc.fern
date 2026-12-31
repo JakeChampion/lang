@@ -10,15 +10,15 @@ import "./encoder";
 
 function usage(): i32 {
   print("ULC2 codec in Fern\nUsage:\n  ulc encode INPUT.wav OUTPUT.ulc [QUALITY=75] [BLOCKSIZE=2048]\n  ulc encode-cbr INPUT.wav OUTPUT.ulc KBPS [BLOCKSIZE=2048]\n  ulc encode-abr INPUT.wav OUTPUT.ulc KBPS [BLOCKSIZE=2048] [AVERAGE_COMPLEXITY]\n  ulc analyze INPUT.wav [BLOCKSIZE=2048]\n  ulc decode INPUT.ulc OUTPUT.wav [PCM8|PCM16|PCM24|FLOAT32] [THREADS=auto]\n  ulc info INPUT.ulc");
-  return 1;
+  1
 }
 
 function integer(s: string): Result[i32, string] {
-  return s.parse[i32]().map_err((e: number_parse.ParseNumberError): string => e.message());
+  s.parse[i32]().map_err((e: number_parse.ParseNumberError): string => e.message())
 }
 
 function number(s: string): Result[f64, string] {
-  return s.parse[f64]().map_err((e: number_parse.ParseNumberError): string => e.message());
+  s.parse[f64]().map_err((e: number_parse.ParseNumberError): string => e.message())
 }
 
 function selected_threads(): Result[i32, string] {
@@ -33,7 +33,7 @@ function selected_threads(): Result[i32, string] {
   if threads != 1 && threads != 2 && threads != 4 {
     return Err("ULC_THREADS must be 1, 2, or 4");
   }
-  return Ok(threads);
+  Ok(threads)
 }
 
 function run(argv: string[]): Result[i32, string] {
@@ -121,7 +121,7 @@ function run(argv: string[]): Result[i32, string] {
     output = file_encoder.encode(source, mode, size, selected_threads()?)?;
   }
   write_file_bytes(argv[3], output).map_err((e: IoError): string => e.message())?;
-  return Ok(0);
+  Ok(0)
 }
 
 function main(): i32 {

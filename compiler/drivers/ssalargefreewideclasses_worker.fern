@@ -9,7 +9,7 @@ function word(input: [u8], at: i32, count: i32): i64 {
   for index in 0..count {
     value |= input[at + index] as i64 << (index * 8) as i64;
   }
-  return value;
+  value
 }
 
 pub function main(): i32 {
@@ -36,5 +36,5 @@ pub function main(): i32 {
     print("end " + id.to_string());
     at += 36;
   }
-  return 0;
+  0
 }

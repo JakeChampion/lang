@@ -24,5 +24,5 @@ function __fern_random_bytes_u8(n: i32): i32[] {
     }
     off += want;
   }
-  return __raw_array(b);
+  __raw_array(b)
 }

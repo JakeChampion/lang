@@ -2,37 +2,37 @@ import "./util";
 import "std/string";
 
 function elf_eh_size(): i32 {
-  return 64;
+  64
 }
 
 function elf_ph_size(): i32 {
-  return 56;
+  56
 }
 
 function elf_base_vaddr(): i32 {
-  return 4194304;
+  4194304
 }
 
 pub function elf_page_align(): i32 {
-  return 65536;
+  65536
 }
 
 pub function elf_em_aarch64(): i32 {
-  return 183;
+  183
 }
 
 pub function elf_em_x86_64(): i32 {
-  return 62;
+  62
 }
 
 pub function elf_text_vaddr(): i32 {
-  return elf_base_vaddr() + elf_eh_size() + elf_ph_size();
+  elf_base_vaddr() + elf_eh_size() + elf_ph_size()
 }
 
 function elf_le16(buf: i32[], v: i32): i32[] {
   buf = buf.append(v & 255);
   buf = buf.append(v >> 8 & 255);
-  return buf;
+  buf
 }
 
 function elf_le64(buf: i32[], v: i64): i32[] {
@@ -44,14 +44,14 @@ function elf_le64(buf: i32[], v: i64): i32[] {
   buf = buf.append((v >> 40 & 255) as i32);
   buf = buf.append((v >> 48 & 255) as i32);
   buf = buf.append((v >> 56 & 255) as i32);
-  return buf;
+  buf
 }
 
 pub function elf_cat_u8(buf: i32[], src: u8[]): i32[] {
   for b in src {
     buf = buf.append(b as i32);
   }
-  return buf;
+  buf
 }
 
 function elf_u32_to_i64(v: i32): i64 {
@@ -59,15 +59,15 @@ function elf_u32_to_i64(v: i32): i64 {
   if u < 0 {
     u += 1 as i64 << 32;
   }
-  return u;
+  u
 }
 
 function elf_image(body: i32[], flags: i32, machine: i32): i32[] {
-  return elf_image_entry(body, flags, machine, 0);
+  elf_image_entry(body, flags, machine, 0)
 }
 
 function elf_image_entry(body: i32[], flags: i32, machine: i32, entry_off: i32): i32[] {
-  return elf_image_entry_bss(body, flags, machine, entry_off, 0);
+  elf_image_entry_bss(body, flags, machine, entry_off, 0)
 }
 
 pub function elf_image_entry_bss(body: i32[], flags: i32, machine: i32, entry_off: i32, bss: i32): i32[] {
@@ -112,48 +112,48 @@ pub function elf_image_entry_bss(body: i32[], flags: i32, machine: i32, entry_of
   buf = elf_le64(buf, memsz);
   buf = elf_le64(buf, elf_page_align() as i64);
 
-  return util.append_all(buf, body);
+  util.append_all(buf, body)
 }
 
 function elf_static_executable(text: i32[]): i32[] {
-  return elf_image(text, 5, elf_em_aarch64());
+  elf_image(text, 5, elf_em_aarch64())
 }
 
 function elf_static_executable_x86(text: i32[]): i32[] {
-  return elf_image(text, 5, elf_em_x86_64());
+  elf_image(text, 5, elf_em_x86_64())
 }
 
 function elf_static_executable_data_x86(text: u8[], data: i32[]): i32[] {
   let body = elf_cat_u8([], text);
   body = elf_pad_to(body, elf_align16(body.len()));
   body = util.append_all(body, data);
-  return elf_image(body, 7, elf_em_x86_64());
+  elf_image(body, 7, elf_em_x86_64())
 }
 
 // The text of an image starts at a multiple of 64, so that `.align` up to
 // 64 in the text and in the read-only data holds for the address.
 function elf_text_align(n: i32): i32 {
-  return (n + 63) / 64 * 64;
+  (n + 63) / 64 * 64
 }
 
 pub function elf_text_off_x86(): i32 {
-  return elf_eh_size() + 2 * elf_ph_size();
+  elf_eh_size() + 2 * elf_ph_size()
 }
 
 pub function elf_text_vaddr_x86(): i32 {
-  return elf_base_vaddr() + elf_text_off_x86();
+  elf_base_vaddr() + elf_text_off_x86()
 }
 
 pub function elf_eh_hdr_vaddr_x86(text_len: i32): i32 {
-  return elf_align4(elf_text_vaddr_x86() + text_len);
+  elf_align4(elf_text_vaddr_x86() + text_len)
 }
 
 pub function elf_eh_frame_vaddr_x86(text_len: i32, hdr_len: i32): i32 {
-  return elf_align8(elf_eh_hdr_vaddr_x86(text_len) + hdr_len);
+  elf_align8(elf_eh_hdr_vaddr_x86(text_len) + hdr_len)
 }
 
 pub function elf_x86_data_base(text_len: i32, hdr_len: i32, eh_len: i32): i32 {
-  return elf_align16(elf_unwind_end(0, text_len, hdr_len, eh_len));
+  elf_align16(elf_unwind_end(0, text_len, hdr_len, eh_len))
 }
 
 pub function elf_program_x86(text: u8[], hdr: i32[], eh: i32[], data: i32[], bss: i32, entry_off: i32): u8[] {
@@ -234,7 +234,7 @@ pub function elf_program_x86(text: u8[], hdr: i32[], eh: i32[], data: i32[], bss
   util.push_bytes(img, data);
   let out = buf_take_bytes(img);
   buf_free(img);
-  return out;
+  out
 }
 
 function elf_push_zeros(b: usize, n: i32): () {
@@ -246,23 +246,23 @@ function elf_push_zeros(b: usize, n: i32): () {
 // Code, data, the dynamic tables, PT_DYNAMIC, the unwind header or its
 // padding, PT_GNU_STACK, PT_GNU_RELRO and the optional PT_GNU_PROPERTY.
 function elf_so_phnum(note: bool): i32 {
-  return 7 + elf_note_phs(note);
+  7 + elf_note_phs(note)
 }
 
 pub function elf_text_off_so(note: bool): i32 {
-  return elf_text_align(elf_eh_size() + elf_so_phnum(note) * elf_ph_size());
+  elf_text_align(elf_eh_size() + elf_so_phnum(note) * elf_ph_size())
 }
 
 pub function elf_eh_hdr_off_so(text_len: i32, note: bool): i32 {
-  return elf_align4(elf_text_off_so(note) + text_len);
+  elf_align4(elf_text_off_so(note) + text_len)
 }
 
 pub function elf_eh_frame_off_so(text_len: i32, hdr_len: i32, note: bool): i32 {
-  return elf_align8(elf_eh_hdr_off_so(text_len, note) + hdr_len);
+  elf_align8(elf_eh_hdr_off_so(text_len, note) + hdr_len)
 }
 
 pub function elf_data_off_so(text_len: i32, hdr_len: i32, eh_len: i32, note: bool): i32 {
-  return elf_page_up(elf_code_end(elf_unwind_end(elf_text_off_so(note), text_len, hdr_len, eh_len), note));
+  elf_page_up(elf_code_end(elf_unwind_end(elf_text_off_so(note), text_len, hdr_len, eh_len), note))
 }
 
 function elf_phdr(buf: i32[], p_type: i32, flags: i32, off: i32, vaddr: i64, filesz: i32, memsz: i32, align: i32): i32[] {
@@ -273,21 +273,21 @@ function elf_phdr(buf: i32[], p_type: i32, flags: i32, off: i32, vaddr: i64, fil
   buf = elf_le64(buf, vaddr);
   buf = elf_le64(buf, filesz as i64);
   buf = elf_le64(buf, memsz as i64);
-  return elf_le64(buf, align as i64);
+  elf_le64(buf, align as i64)
 }
 
 function elf_pad_to(buf: i32[], off: i32): i32[] {
   while buf.len() < off {
     buf = buf.append(0);
   }
-  return buf;
+  buf
 }
 
 // The section names of a shared object, in section-index order from 1.
 // Android's loader rejects a library with no section headers, or with no
 // SHT_DYNAMIC section that matches PT_DYNAMIC.
 function elf_so_section_names(): string[] {
-  return [".text", ".data", ".bss", ".rela.dyn", ".dynsym", ".dynstr", ".hash", ".dynamic", ".shstrtab"];
+  [".text", ".data", ".bss", ".rela.dyn", ".dynsym", ".dynstr", ".hash", ".dynamic", ".shstrtab"]
 }
 
 // Section index `i` names elf_so_section_names()[i - 1], at this offset.
@@ -299,7 +299,7 @@ function elf_so_shname(i: i32): i32 {
     off = off + names[k].len() + 1;
     k += 1;
   }
-  return off;
+  off
 }
 
 function elf_so_shstrtab(): i32[] {
@@ -307,7 +307,7 @@ function elf_so_shstrtab(): i32[] {
   for n in elf_so_section_names() {
     tab = elf_str_bytes(tab, n);
   }
-  return tab;
+  tab
 }
 
 // Libraries and symbols imported by a shared object. Each slot receives
@@ -316,7 +316,7 @@ function elf_so_shstrtab(): i32[] {
 pub struct SoImports { libs: string[], syms: string[], slots: i32[], data: bool[], weak: bool[] }
 
 pub function no_so_imports(): SoImports {
-  return SoImports { libs: [], syms: [], slots: [], data: [], weak: [] };
+  SoImports { libs: [], syms: [], slots: [], data: [], weak: [] }
 }
 
 // The libraries of `imp`, each once, in first-use order.
@@ -333,7 +333,7 @@ function so_needed(imp: SoImports): string[] {
       out = out.append(lib);
     }
   }
-  return out;
+  out
 }
 
 // One undefined function or object symbol for each import: global, or
@@ -354,7 +354,7 @@ function so_import_syms(buf: i32[], offs: i32[], data: bool[], weak: bool[]): i3
     buf = elf_le64(buf, 0 as i64);
     buf = elf_le64(buf, 0 as i64);
   }
-  return buf;
+  buf
 }
 
 // A GLOB_DAT relocation for each import slot; the symbols follow the
@@ -369,7 +369,7 @@ function so_import_relocs(buf: i32[], imp: SoImports, first: i32, machine: i32):
     buf = elf_le64(buf, (first + j) as i64 * 4294967296 + glob_dat);
     buf = elf_le64(buf, 0 as i64);
   }
-  return buf;
+  buf
 }
 
 function so_string_entries(buf: i32[], names: string[]): (i32[], i32[]) {
@@ -378,7 +378,7 @@ function so_string_entries(buf: i32[], names: string[]): (i32[], i32[]) {
     offs = offs.append(buf.len());
     buf = elf_str_bytes(buf, name);
   }
-  return (buf, offs);
+  (buf, offs)
 }
 
 // `init_at` is the address of the one entry of .init_array, or -1 for none.
@@ -534,23 +534,23 @@ pub function elf_shared(machine: i32, text: i32[], hdr: i32[], eh: i32[], data: 
   buf = elf_shdr(buf, elf_so_shname(6), 3, 2, (str_off + slide) as i64, str_off as i64, dynstr.len() as i64, 0, 0, 1, 0);
   buf = elf_shdr(buf, elf_so_shname(7), 5, 2, (hash_off + slide) as i64, hash_off as i64, ((3 + nsym) * 4) as i64, 5, 0, 4, 4);
   buf = elf_shdr(buf, elf_so_shname(8), 6, 3, (dyn_off + slide) as i64, dyn_off as i64, dyn_sz as i64, 6, 0, 8, 16);
-  return elf_shdr(buf, elf_so_shname(9), 3, 0, 0, end as i64, shstrtab.len() as i64, 0, 0, 1, 0);
+  elf_shdr(buf, elf_so_shname(9), 3, 0, 0, end as i64, shstrtab.len() as i64, 0, 0, 1, 0)
 }
 
 pub function elf_text_vaddr_wx(note: bool): i32 {
-  return elf_base_vaddr() + elf_wx_text_off(note);
+  elf_base_vaddr() + elf_wx_text_off(note)
 }
 
 function elf_align4(v: i32): i32 {
-  return v + 3 - (v + 3) % 4;
+  v + 3 - (v + 3) % 4
 }
 
 function elf_align8(v: i32): i32 {
-  return v + 7 - (v + 7) % 8;
+  v + 7 - (v + 7) % 8
 }
 
 function elf_align16(v: i32): i32 {
-  return v + 15 - (v + 15) % 16;
+  v + 15 - (v + 15) % 16
 }
 
 pub function elf_unwind_end(text_off: i32, text_len: i32, hdr_len: i32, eh_len: i32): i32 {
@@ -558,15 +558,15 @@ pub function elf_unwind_end(text_off: i32, text_len: i32, hdr_len: i32, eh_len: 
   if hdr_len > 0 && eh_len > 0 {
     end = elf_align8(elf_align4(end) + hdr_len) + eh_len;
   }
-  return end;
+  end
 }
 
 pub function elf_eh_hdr_vaddr_wx(text_len: i32, note: bool): i32 {
-  return elf_align4(elf_text_vaddr_wx(note) + text_len);
+  elf_align4(elf_text_vaddr_wx(note) + text_len)
 }
 
 pub function elf_eh_frame_vaddr_wx(text_len: i32, hdr_len: i32, note: bool): i32 {
-  return elf_align8(elf_eh_hdr_vaddr_wx(text_len, note) + hdr_len);
+  elf_align8(elf_eh_hdr_vaddr_wx(text_len, note) + hdr_len)
 }
 
 function elf_page_up(v: i32): i32 {
@@ -575,20 +575,20 @@ function elf_page_up(v: i32): i32 {
   if rem == 0 {
     return v;
   }
-  return v + (pa - rem);
+  v + (pa - rem)
 }
 
 pub function elf_data_vaddr_wx(text_len: i32): i32 {
-  return elf_data_vaddr_wx_unwind(text_len, 0, 0, false);
+  elf_data_vaddr_wx_unwind(text_len, 0, 0, false)
 }
 
 pub function elf_data_vaddr_wx_unwind(text_len: i32, hdr_len: i32, eh_len: i32, note: bool): i32 {
-  return elf_base_vaddr() + elf_data_vaddr_pie_wx_unwind(text_len, hdr_len, eh_len, note);
+  elf_base_vaddr() + elf_data_vaddr_pie_wx_unwind(text_len, hdr_len, eh_len, note)
 }
 
 // Each property note has the length of the branch protection note.
 function elf_code_end(end: i32, note: bool): i32 {
-  return elf_note_end(end, elf_branch_protection(note));
+  elf_note_end(end, elf_branch_protection(note))
 }
 
 // A note that the image writer puts after the code, with its own program
@@ -597,7 +597,7 @@ function elf_code_end(end: i32, note: bool): i32 {
 pub struct ElfNote { p_type: i32, align: i32, bytes: i32[] }
 
 pub function elf_no_note(): ElfNote {
-  return ElfNote { p_type: 0, align: 0, bytes: [] };
+  ElfNote { p_type: 0, align: 0, bytes: [] }
 }
 
 // The GNU property note that marks an arm64 image as BTI- and PAC-compatible.
@@ -605,7 +605,7 @@ pub function elf_branch_protection(on: bool): ElfNote {
   if !on {
     return elf_no_note();
   }
-  return ElfNote { p_type: 1685382483, align: 8, bytes: elf_branch_protection_note() };
+  ElfNote { p_type: 1685382483, align: 8, bytes: elf_branch_protection_note() }
 }
 
 // The Xen PVH note: a VMM enters the image at `entry` in 32-bit protected mode.
@@ -614,14 +614,14 @@ pub function elf_pvh_note(entry: i32): ElfNote {
   b = util.le32(b, 4);
   b = util.le32(b, 18);
   b = b.append(88).append(101).append(110).append(0);
-  return ElfNote { p_type: 4, align: 4, bytes: util.le32(b, entry) };
+  ElfNote { p_type: 4, align: 4, bytes: util.le32(b, entry) }
 }
 
 function elf_note_end(end: i32, note: ElfNote): i32 {
   if note.bytes.len() == 0 {
     return end;
   }
-  return elf_align8(end) + note.bytes.len();
+  elf_align8(end) + note.bytes.len()
 }
 
 // A GNU property note that holds the feature word `bits` of type `pr_type`.
@@ -633,17 +633,17 @@ function elf_feature_note(pr_type: i32, bits: i32): i32[] {
   b = util.le32(b, pr_type);
   b = util.le32(b, 4);
   b = util.le32(b, bits);
-  return util.le32(b, 0);
+  util.le32(b, 0)
 }
 
 // GNU_PROPERTY_AARCH64_FEATURE_1_AND with the BTI bit and the PAC bit.
 pub function elf_branch_protection_note(): i32[] {
-  return elf_feature_note(-1073741824, 3);
+  elf_feature_note(-1073741824, 3)
 }
 
 // GNU_PROPERTY_X86_FEATURE_1_AND with the SHSTK bit. The IBT bit stays clear.
 pub function elf_shadow_stack_note(): i32[] {
-  return elf_feature_note(-1073741822, 2);
+  elf_feature_note(-1073741822, 2)
 }
 
 // The property note of a hardened shared object. The dynamic loader keeps a
@@ -655,92 +655,92 @@ function elf_so_property(machine: i32, on: bool): ElfNote {
   if machine == elf_em_x86_64() {
     return ElfNote { p_type: 1685382483, align: 8, bytes: elf_shadow_stack_note() };
   }
-  return elf_branch_protection(true);
+  elf_branch_protection(true)
 }
 
 pub function elf_image_wx(text: u8[], data: i32[], machine: i32, entry_off: i32, bss: i32): u8[] {
-  return elf_image_wx_unwind(text, [], [], data, machine, entry_off, bss, false, 0);
+  elf_image_wx_unwind(text, [], [], data, machine, entry_off, bss, false, 0)
 }
 
 // `relro` is the length of the read-only-after-start region that leads the
 // data segment. `PT_GNU_RELRO` covers it, and the startup protects it.
 pub function elf_image_wx_unwind(text: u8[], hdr: i32[], eh: i32[], data: i32[], machine: i32, entry_off: i32, bss: i32, note: bool, relro: i32): u8[] {
-  return elf_image_executable(text, hdr, eh, data, machine, entry_off, bss, elf_base_vaddr() as i64, 2, true, elf_branch_protection(note), true, elf_page_align(), relro, 16);
+  elf_image_executable(text, hdr, eh, data, machine, entry_off, bss, elf_base_vaddr() as i64, 2, true, elf_branch_protection(note), true, elf_page_align(), relro, 16)
 }
 
 // The same layout as a position-independent executable: ET_DYN at base 0, which the kernel loads at a random base.
 pub function elf_image_pie_wx_unwind(text: u8[], hdr: i32[], eh: i32[], data: i32[], machine: i32, entry_off: i32, bss: i32, note: bool, relro: i32): u8[] {
-  return elf_image_executable(text, hdr, eh, data, machine, entry_off, bss, 0i64, 3, true, elf_branch_protection(note), true, elf_page_align(), relro, 16);
+  elf_image_executable(text, hdr, eh, data, machine, entry_off, bss, 0i64, 3, true, elf_branch_protection(note), true, elf_page_align(), relro, 16)
 }
 
 pub function elf_text_vaddr_pie_wx(note: bool): i32 {
-  return elf_wx_text_off(note);
+  elf_wx_text_off(note)
 }
 
 pub function elf_eh_hdr_vaddr_pie_wx(text_len: i32, note: bool): i32 {
-  return elf_align4(elf_wx_text_off(note) + text_len);
+  elf_align4(elf_wx_text_off(note) + text_len)
 }
 
 pub function elf_eh_frame_vaddr_pie_wx(text_len: i32, hdr_len: i32, note: bool): i32 {
-  return elf_align8(elf_eh_hdr_vaddr_pie_wx(text_len, note) + hdr_len);
+  elf_align8(elf_eh_hdr_vaddr_pie_wx(text_len, note) + hdr_len)
 }
 
 pub function elf_data_vaddr_pie_wx_unwind(text_len: i32, hdr_len: i32, eh_len: i32, note: bool): i32 {
-  return elf_data_vaddr_after(elf_code_end(elf_unwind_end(elf_wx_text_off(note), text_len, hdr_len, eh_len), note), elf_page_align());
+  elf_data_vaddr_after(elf_code_end(elf_unwind_end(elf_wx_text_off(note), text_len, hdr_len, eh_len), note), elf_page_align())
 }
 
 pub function elf_x86_wx_text_off(): i32 {
-  return elf_text_align(elf_eh_size() + elf_image_phnum(true, false, true) * elf_ph_size());
+  elf_text_align(elf_eh_size() + elf_image_phnum(true, false, true) * elf_ph_size())
 }
 
 pub function elf_x86_wx_text_vaddr(): i32 {
-  return elf_base_vaddr() + elf_x86_wx_text_off();
+  elf_base_vaddr() + elf_x86_wx_text_off()
 }
 
 pub function elf_x86_wx_eh_hdr_vaddr(text_len: i32): i32 {
-  return elf_align4(elf_x86_wx_text_vaddr() + text_len);
+  elf_align4(elf_x86_wx_text_vaddr() + text_len)
 }
 
 pub function elf_x86_wx_eh_frame_vaddr(text_len: i32, hdr_len: i32): i32 {
-  return elf_align8(elf_x86_wx_eh_hdr_vaddr(text_len) + hdr_len);
+  elf_align8(elf_x86_wx_eh_hdr_vaddr(text_len) + hdr_len)
 }
 
 pub function elf_x86_page_align(): i32 {
-  return 4096;
+  4096
 }
 
 // An Android kernel can use 16 KiB pages.
 pub function elf_x86_android_page_align(): i32 {
-  return 16384;
+  16384
 }
 
 pub function elf_x86_wx_data_vaddr(text_len: i32, hdr_len: i32, eh_len: i32): i32 {
-  return elf_base_vaddr() + elf_x86_pie_data_vaddr(text_len, hdr_len, eh_len, elf_x86_page_align());
+  elf_base_vaddr() + elf_x86_pie_data_vaddr(text_len, hdr_len, eh_len, elf_x86_page_align())
 }
 
 pub function elf_x86_pie_text_vaddr(): i32 {
-  return elf_x86_wx_text_off();
+  elf_x86_wx_text_off()
 }
 
 pub function elf_x86_pie_eh_hdr_vaddr(text_len: i32): i32 {
-  return elf_align4(elf_x86_wx_text_off() + text_len);
+  elf_align4(elf_x86_wx_text_off() + text_len)
 }
 
 pub function elf_x86_pie_eh_frame_vaddr(text_len: i32, hdr_len: i32): i32 {
-  return elf_align8(elf_x86_pie_eh_hdr_vaddr(text_len) + hdr_len);
+  elf_align8(elf_x86_pie_eh_hdr_vaddr(text_len) + hdr_len)
 }
 
 pub function elf_x86_pie_data_vaddr(text_len: i32, hdr_len: i32, eh_len: i32, page_align: i32): i32 {
   let end = elf_unwind_end(elf_x86_wx_text_off(), text_len, hdr_len, eh_len);
-  return elf_data_vaddr_after(end, page_align);
+  elf_data_vaddr_after(end, page_align)
 }
 
 pub function elf_program_x86_pie(text: u8[], hdr: i32[], eh: i32[], data: i32[], bss: i32, entry_off: i32, relro: i32, page_align: i32): u8[] {
-  return elf_image_executable(text, hdr, eh, data, elf_em_x86_64(), entry_off, bss, 0i64, 3, true, elf_no_note(), true, page_align, relro, 16);
+  elf_image_executable(text, hdr, eh, data, elf_em_x86_64(), entry_off, bss, 0i64, 3, true, elf_no_note(), true, page_align, relro, 16)
 }
 
 pub function elf_program_x86_wx(text: u8[], hdr: i32[], eh: i32[], data: i32[], bss: i32, entry_off: i32, relro: i32): u8[] {
-  return elf_image_executable(text, hdr, eh, data, elf_em_x86_64(), entry_off, bss, elf_base_vaddr() as i64, 2, true, elf_no_note(), true, elf_x86_page_align(), relro, 16);
+  elf_image_executable(text, hdr, eh, data, elf_em_x86_64(), entry_off, bss, elf_base_vaddr() as i64, 2, true, elf_no_note(), true, elf_x86_page_align(), relro, 16)
 }
 
 function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], machine: i32, entry_off: i32, bss: i32, base: i64, e_type: i32, unwind_ph: bool, note: ElfNote, nx_stack: bool, page_align: i32, relro: i32, data_alignment: i32): u8[] {
@@ -899,7 +899,7 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
   }
   let out = buf_take_bytes(img);
   buf_free(img);
-  return out;
+  out
 }
 
 // The data bytes follow the code in the file at the next 16-byte boundary.
@@ -907,7 +907,7 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
 // loader requires, so the file carries no page padding between them.
 function elf_data_vaddr_after(text_end: i32, page_align: i32): i32 {
   let page = (text_end + page_align - 1) / page_align * page_align;
-  return page + elf_align16(text_end) % page_align;
+  page + elf_align16(text_end) % page_align
 }
 
 // The zero bytes to insert after a read-only region of `relro` bytes at the
@@ -916,7 +916,7 @@ pub function elf_relro_gap(data_vaddr: i32, relro: i32, page_align: i32): i32 {
   if relro == 0 {
     return 0;
   }
-  return (page_align - (data_vaddr + relro) % page_align) % page_align;
+  (page_align - (data_vaddr + relro) % page_align) % page_align
 }
 
 // Separate load segments keep constant bytes apart from writable pages.
@@ -926,14 +926,14 @@ pub function elf_executable_relro_gap(relro: i32, page_align: i32): i32 {
   if relro == 0 {
     return 0;
   }
-  return page_align;
+  page_align
 }
 
 // The page the read-only region ends on. The startup rounds the protected
 // range to the page the kernel reports, so a kernel with larger pages protects
 // the pages that fit inside the region.
 pub function elf_relro_page(): i32 {
-  return 4096;
+  4096
 }
 
 // Code, constant and writable load slots, the RELRO header, and the optional
@@ -946,7 +946,7 @@ function elf_image_phnum(unwind: bool, note: bool, stack: bool): i32 {
   if stack {
     n += 1;
   }
-  return n;
+  n
 }
 
 function elf_stack_ph(own buf: i32[], enabled: bool): i32[] {
@@ -958,14 +958,14 @@ function elf_stack_ph(own buf: i32[], enabled: bool): i32[] {
   for z in 0..5 {
     buf = elf_le64(buf, 0i64);
   }
-  return elf_le64(buf, 16i64);
+  elf_le64(buf, 16i64)
 }
 
 function elf_note_phs(note: bool): i32 {
   if note {
     return 1;
   }
-  return 0;
+  0
 }
 
 function elf_push_note(img: usize, note: ElfNote, off: i32): () {
@@ -979,7 +979,7 @@ function elf_so_note(own buf: i32[], note: ElfNote, off: i32): i32[] {
   if note.bytes.len() == 0 {
     return buf;
   }
-  return util.append_all(elf_pad_to(buf, off), note.bytes);
+  util.append_all(elf_pad_to(buf, off), note.bytes)
 }
 
 function elf_note_ph(own buf: i32[], note: ElfNote, base: i64, off: i32): i32[] {
@@ -994,29 +994,29 @@ function elf_note_ph(own buf: i32[], note: ElfNote, base: i64, off: i32): i32[] 
   buf = elf_le64(buf, base + off as i64);
   buf = elf_le64(buf, len);
   buf = elf_le64(buf, len);
-  return elf_le64(buf, note.align as i64);
+  elf_le64(buf, note.align as i64)
 }
 
 // The text offset of a PIE image without unwind tables, such as the Android
 // executable: the headers, with one more when the image carries the note.
 pub function elf_text_vaddr_pie(note: bool): i32 {
-  return elf_text_align(elf_eh_size() + elf_image_phnum(false, note, true) * elf_ph_size());
+  elf_text_align(elf_eh_size() + elf_image_phnum(false, note, true) * elf_ph_size())
 }
 
 // The data address of that image: the note follows the text.
 pub function elf_data_vaddr_pie(text_len: i32, note: bool): i32 {
-  return elf_data_vaddr_after(elf_note_end(elf_text_vaddr_pie(note) + text_len, elf_branch_protection(note)), elf_page_align());
+  elf_data_vaddr_after(elf_note_end(elf_text_vaddr_pie(note) + text_len, elf_branch_protection(note)), elf_page_align())
 }
 
 // Kernel translation tables need a page-aligned data segment.
 pub function elf_data_vaddr_kernel(text_len: i32): i32 {
   let end = elf_text_vaddr_pie(false) + text_len;
-  return elf_data_vaddr_after((end + 4095) / 4096 * 4096, elf_page_align());
+  elf_data_vaddr_after((end + 4095) / 4096 * 4096, elf_page_align())
 }
 
 // A kernel image that a boot loader or a VMM loads at the fixed RAM base.
 pub function elf_image_kernel(text: u8[], data: i32[], machine: i32, entry_off: i32, bss: i32, relro: i32, base: i64): u8[] {
-  return elf_image_executable(text, [], [], data, machine, entry_off, bss, base, 2, false, elf_no_note(), true, elf_page_align(), relro, 4096);
+  elf_image_executable(text, [], [], data, machine, entry_off, bss, base, 2, false, elf_no_note(), true, elf_page_align(), relro, 4096)
 }
 
 // A little-endian field of `n` bytes at `at`.
@@ -1027,7 +1027,7 @@ function elf_read_le(b: [u8], at: i32, n: i32): i64 {
     v = v << 8i64 | b[at + i] as i64;
     i -= 1;
   }
-  return v;
+  v
 }
 
 // The arm64 Linux Image of the kernel ELF `image` that loads at `base`. Each
@@ -1087,45 +1087,45 @@ pub function elf_arm64_linux_image(image: [u8], base: i64, size: i64): u8[] {
   for k in headers..flat.len() {
     out = out.append(flat[k]);
   }
-  return out;
+  out
 }
 
 // The text offset of a PVH kernel image, which has one note header more.
 pub function elf_text_off_pvh(): i32 {
-  return elf_text_align(elf_eh_size() + elf_image_phnum(false, true, true) * elf_ph_size());
+  elf_text_align(elf_eh_size() + elf_image_phnum(false, true, true) * elf_ph_size())
 }
 
 // The data offset of a PVH kernel image: the page after the text and the note.
 pub function elf_data_vaddr_pvh(text_len: i32): i32 {
   let end = elf_align8(elf_text_off_pvh() + text_len) + elf_pvh_note(0).bytes.len();
-  return elf_data_vaddr_after((end + 4095) / 4096 * 4096, elf_x86_page_align());
+  elf_data_vaddr_after((end + 4095) / 4096 * 4096, elf_x86_page_align())
 }
 
 // An x86-64 kernel image that a VMM loads at the fixed RAM base and enters
 // through its PVH note at the 32-bit entry `entry_off`.
 pub function elf_image_kernel_pvh(text: u8[], data: i32[], entry_off: i32, bss: i32, relro: i32, base: i64): u8[] {
   let note = elf_pvh_note((base + (elf_text_off_pvh() + entry_off) as i64) as i32);
-  return elf_image_executable(text, [], [], data, elf_em_x86_64(), entry_off, bss, base, 2, false, note, true, elf_x86_page_align(), relro, 4096);
+  elf_image_executable(text, [], [], data, elf_em_x86_64(), entry_off, bss, base, 2, false, note, true, elf_x86_page_align(), relro, 4096)
 }
 
 pub function elf_image_pie(text: u8[], data: i32[], machine: i32, entry_off: i32, bss: i32, relro: i32, note: bool): u8[] {
-  return elf_image_executable(text, [], [], data, machine, entry_off, bss, 0i64, 3, false, elf_branch_protection(note), true, elf_page_align(), relro, 16);
+  elf_image_executable(text, [], [], data, machine, entry_off, bss, 0i64, 3, false, elf_branch_protection(note), true, elf_page_align(), relro, 16)
 }
 
 function elf_static_executable_data_wx(text: u8[], data: i32[]): u8[] {
-  return elf_image_wx(text, data, elf_em_aarch64(), 0, 0);
+  elf_image_wx(text, data, elf_em_aarch64(), 0, 0)
 }
 
 pub function elf_static_executable_bss_x86_wx_at(text: u8[], data: i32[], bss: i32, entry_off: i32): u8[] {
-  return elf_image_wx(text, data, elf_em_x86_64(), entry_off, bss);
+  elf_image_wx(text, data, elf_em_x86_64(), entry_off, bss)
 }
 
 pub function elf_sym_size(): i32 {
-  return 24;
+  24
 }
 
 pub function elf_sh_size(): i32 {
-  return 64;
+  64
 }
 
 function elf_align8_buf(b: i32[]): i32[] {
@@ -1133,11 +1133,11 @@ function elf_align8_buf(b: i32[]): i32[] {
   while out.len() % 8 != 0 {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 function elf_str_bytes(b: i32[], s: string): i32[] {
-  return elf_str_bytes_from(b, s, 0);
+  elf_str_bytes_from(b, s, 0)
 }
 
 function elf_str_bytes_from(b: i32[], s: string, start: i32): i32[] {
@@ -1145,19 +1145,19 @@ function elf_str_bytes_from(b: i32[], s: string, start: i32): i32[] {
   for i in start..s.len() {
     out = out.append(s[i] as i32);
   }
-  return out.append(0);
+  out.append(0)
 }
 
 function elf_patch_le16(b: i32[], off: i32, v: i32): i32[] {
   let out = b.with(off, v & 255);
-  return out.with(off + 1, v >> 8 & 255);
+  out.with(off + 1, v >> 8 & 255)
 }
 
 function elf_patch_le32(b: i32[], off: i32, v: i32): i32[] {
   let out = b.with(off, v & 255);
   out = out.with(off + 1, v >> 8 & 255);
   out = out.with(off + 2, v >> 16 & 255);
-  return out.with(off + 3, v >> 24 & 255);
+  out.with(off + 3, v >> 24 & 255)
 }
 
 function elf_shdr(b: i32[], name_off: i32, sh_type: i32, flags: i64, addr: i64, off: i64, size: i64, link: i32, info: i32, align: i64, entsize: i64): i32[] {
@@ -1172,7 +1172,7 @@ function elf_shdr(b: i32[], name_off: i32, sh_type: i32, flags: i64, addr: i64, 
   out = util.le32(out, info);
   out = elf_le64(out, align);
   out = elf_le64(out, entsize);
-  return out;
+  out
 }
 
 function dw_uleb(b: i32[], v: i32): i32[] {
@@ -1189,11 +1189,11 @@ function dw_uleb(b: i32[], v: i32): i32[] {
     }
     out = out.append(c);
   }
-  return out;
+  out
 }
 
 function dw_attr(b: i32[], at: i32, form: i32): i32[] {
-  return dw_uleb(dw_uleb(b, at), form);
+  dw_uleb(dw_uleb(b, at), form)
 }
 
 function dw_sleb(b: i32[], v: i32): i32[] {
@@ -1210,7 +1210,7 @@ function dw_sleb(b: i32[], v: i32): i32[] {
     }
     out = out.append(c);
   }
-  return out;
+  out
 }
 
 function elf_debug_abbrev(lines: bool, vars: bool, inlines: bool): i32[] {
@@ -1255,7 +1255,7 @@ function elf_debug_abbrev(lines: bool, vars: bool, inlines: bool): i32[] {
   if inlines {
     b = dw_inline_abbrevs(b);
   }
-  return dw_uleb(b, 0);
+  dw_uleb(b, 0)
 }
 
 // 12 is the function that an inlined call names. An inlined call is 13 when
@@ -1276,7 +1276,7 @@ function dw_inline_abbrevs(b: i32[]): i32[] {
     b = dw_attr(dw_attr(dw_attr(b, 88, 15), 89, 15), 87, 15);
     b = dw_attr(b, 0, 0);
   }
-  return b;
+  b
 }
 
 function dw_type_abbrevs(b: i32[]): i32[] {
@@ -1294,7 +1294,7 @@ function dw_type_abbrevs(b: i32[]): i32[] {
   b = dw_attr(b, 0, 0);
   b = dw_uleb(dw_uleb(b, 11), 40).append(0);
   b = dw_attr(dw_attr(b, 3, 8), 28, 13);
-  return dw_attr(b, 0, 0);
+  dw_attr(b, 0, 0)
 }
 
 // `m_head` and `m_tail` give the first and the last member of each type, and
@@ -1304,14 +1304,14 @@ struct DwTypes { keys: util.NameIndex, kinds: i32[], sizes: i32[], m_head: i32[]
 struct DwParsed { t: DwTypes, key: string, next: i32 }
 
 function dw_types_new(): DwTypes {
-  return DwTypes { keys: util.name_index([]), kinds: [], sizes: [], m_head: [], m_tail: [], m_next: [], m_names: [], m_types: [], m_offs: [] };
+  DwTypes { keys: util.name_index([]), kinds: [], sizes: [], m_head: [], m_tail: [], m_next: [], m_names: [], m_types: [], m_offs: [] }
 }
 
 function dw_types_add(t: DwTypes, key: string, kind: i32, size: i32): DwTypes {
   if t.keys.has(key) {
     return t;
   }
-  return DwTypes { ...t, keys: t.keys.added(key), kinds: t.kinds.append(kind), sizes: t.sizes.append(size), m_head: t.m_head.append(-1), m_tail: t.m_tail.append(-1) };
+  DwTypes { ...t, keys: t.keys.added(key), kinds: t.kinds.append(kind), sizes: t.sizes.append(size), m_head: t.m_head.append(-1), m_tail: t.m_tail.append(-1) }
 }
 
 // `t` with one more member of the type `k`.
@@ -1324,7 +1324,7 @@ function dw_member_add(t: DwTypes, k: i32, name: string, ty: string, off: i32): 
   } else {
     next = next.with(t.m_tail[k], m);
   }
-  return DwTypes { ...t, m_head: head, m_tail: t.m_tail.with(k, m), m_next: next, m_names: t.m_names.append(name), m_types: t.m_types.append(ty), m_offs: t.m_offs.append(off) };
+  DwTypes { ...t, m_head: head, m_tail: t.m_tail.with(k, m), m_next: next, m_names: t.m_names.append(name), m_types: t.m_types.append(ty), m_offs: t.m_offs.append(off) }
 }
 
 function dw_token(s: string, i: i32): string {
@@ -1332,7 +1332,7 @@ function dw_token(s: string, i: i32): string {
   while j < s.len() && s[j] != b'@' && s[j] != b'{' && s[j] != b'}' && s[j] != b',' && s[j] != b':' && s[j] != b'=' {
     j += 1;
   }
-  return slice_unchecked(s, i, j).to_owned();
+  slice_unchecked(s, i, j).to_owned()
 }
 
 function dw_type_parse(t: DwTypes, s: string, i: i32): DwParsed {
@@ -1355,7 +1355,7 @@ function dw_type_parse(t: DwTypes, s: string, i: i32): DwParsed {
     let p = dw_members_parse(dw_types_add(t, name, 2, dw_atoi(size)), name, s, at + 2 + size.len());
     return DwParsed { ...p, key: "*" + name };
   }
-  return DwParsed { t: t, key: "*" + name, next: at };
+  DwParsed { t: t, key: "*" + name, next: at }
 }
 
 // `&Name@size{...}` is a record held in place rather than behind a pointer.
@@ -1363,7 +1363,7 @@ function dw_in_place_parse(t: DwTypes, s: string, i: i32): DwParsed {
   let name = dw_token(s, i + 1);
   let at = i + 1 + name.len();
   let size = dw_token(s, at + 1);
-  return dw_members_parse(dw_types_add(t, "&" + name, 4, dw_atoi(size)), "&" + name, s, at + 2 + size.len());
+  dw_members_parse(dw_types_add(t, "&" + name, 4, dw_atoi(size)), "&" + name, s, at + 2 + size.len())
 }
 
 function dw_enum_parse(t: DwTypes, s: string, i: i32): DwParsed {
@@ -1383,7 +1383,7 @@ function dw_enum_parse(t: DwTypes, s: string, i: i32): DwParsed {
       at += 1;
     }
   }
-  return DwParsed { t: t, key: name, next: at + 1 };
+  DwParsed { t: t, key: name, next: at + 1 }
 }
 
 function dw_members_parse(t: DwTypes, owner: string, s: string, i: i32): DwParsed {
@@ -1402,7 +1402,7 @@ function dw_members_parse(t: DwTypes, owner: string, s: string, i: i32): DwParse
       i += 1;
     }
   }
-  return DwParsed { t: t, key: owner, next: i + 1 };
+  DwParsed { t: t, key: owner, next: i + 1 }
 }
 
 struct DwEmit { die: i32[], offs: i32[], p_at: i32[], p_key: string[] }
@@ -1417,7 +1417,7 @@ function dw_types_emit(e: DwEmit, t: DwTypes): DwEmit {
     e = DwEmit { ...e, die: elf_patch_le32(e.die, e.p_at[i], e.offs[t.keys.find(e.p_key[i])]) };
     i += 1;
   }
-  return e;
+  e
 }
 
 function dw_type_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
@@ -1443,7 +1443,7 @@ function dw_type_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
     e = DwEmit { ...e, die: dw_uleb(e.die, t.m_offs[m]) };
     m = t.m_next[m];
   }
-  return DwEmit { ...e, die: dw_uleb(e.die, 0) };
+  DwEmit { ...e, die: dw_uleb(e.die, 0) }
 }
 
 function dw_enum_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
@@ -1453,11 +1453,11 @@ function dw_enum_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
     die = dw_sleb(elf_str_bytes(dw_uleb(die, 11), t.m_names[m]), t.m_offs[m]);
     m = t.m_next[m];
   }
-  return DwEmit { ...e, die: dw_uleb(die, 0) };
+  DwEmit { ...e, die: dw_uleb(die, 0) }
 }
 
 function dw_type_ref(e: DwEmit, key: string): DwEmit {
-  return DwEmit { die: util.le32(e.die, 0), offs: e.offs, p_at: e.p_at.append(e.die.len()), p_key: e.p_key.append(key) };
+  DwEmit { die: util.le32(e.die, 0), offs: e.offs, p_at: e.p_at.append(e.die.len()), p_key: e.p_key.append(key) }
 }
 
 function dw_atoi(s: string): i32 {
@@ -1465,7 +1465,7 @@ function dw_atoi(s: string): i32 {
   for c in s {
     n = n * 10 + (c - b'0') as i32;
   }
-  return n;
+  n
 }
 
 struct DwVars { fns: string[], names: string[], types: string[], params: bool[], loc_at: i32[], loc: i32[] }
@@ -1491,13 +1491,13 @@ function dw_fn_vars(d: DwVars): DwFnVars {
       last = last.with(f, v);
     }
   }
-  return DwFnVars { fns: fns, first: first, next: next };
+  DwFnVars { fns: fns, first: first, next: next }
 }
 
 pub struct VarRanges { fns: string[], names: string[], types: string[], params: bool[], lo: i32[], hi: i32[], locs: string[] }
 
 pub function no_var_ranges(): VarRanges {
-  return VarRanges { fns: [], names: [], types: [], params: [], lo: [], hi: [], locs: [] };
+  VarRanges { fns: [], names: [], types: [], params: [], lo: [], hi: [], locs: [] }
 }
 
 function dw_vars(r: VarRanges): DwVars {
@@ -1539,15 +1539,15 @@ function dw_vars(r: VarRanges): DwVars {
     }
     loc = elf_le64(elf_le64(loc, 0 as i64), 0 as i64);
   }
-  return DwVars { ...d, loc: loc, loc_at: loc_at };
+  DwVars { ...d, loc: loc, loc_at: loc_at }
 }
 
 function dw_same_var(d: DwVars, k: i32, r: VarRanges, i: i32): bool {
-  return d.fns[k] == r.fns[i] && d.names[k] == r.names[i] && d.params[k] == r.params[i];
+  d.fns[k] == r.fns[i] && d.names[k] == r.names[i] && d.params[k] == r.params[i]
 }
 
 function dw_var_bucket(r: VarRanges, i: i32, nb: i32): i32 {
-  return dw_hash(dw_hash(17, r.fns[i]), r.names[i]) % nb;
+  dw_hash(dw_hash(17, r.fns[i]), r.names[i]) % nb
 }
 
 function dw_hash(h0: i32, s: string): i32 {
@@ -1555,7 +1555,7 @@ function dw_hash(h0: i32, s: string): i32 {
   for i in 0..s.len() {
     h = (h * 31 + s[i] as i32) % 1000003;
   }
-  return h;
+  h
 }
 
 function dw_filled(n: i32): i32[] {
@@ -1563,7 +1563,7 @@ function dw_filled(n: i32): i32[] {
   while out.len() < n {
     out = out.append(-1);
   }
-  return out;
+  out
 }
 
 function dw_base_type(t: string): i32[] {
@@ -1585,7 +1585,7 @@ function dw_base_type(t: string): i32[] {
   if t == "u64" || t == "usize" {
     return [8, 7];
   }
-  return [8, 5];
+  [8, 5]
 }
 
 function dw_unhex(s: string): i32[] {
@@ -1595,14 +1595,14 @@ function dw_unhex(s: string): i32[] {
     out = out.append(dw_hex_digit(s[i]) * 16 + dw_hex_digit(s[i + 1]));
     i += 2;
   }
-  return out;
+  out
 }
 
 function dw_hex_digit(c: u8): i32 {
   if c >= b'a' {
     return (c - b'a') as i32 + 10;
   }
-  return (c - b'0') as i32;
+  (c - b'0') as i32
 }
 
 // The inlined calls of the assembler: the operands of each .fern_inline row,
@@ -1646,7 +1646,7 @@ function dw_inlines(rows: InlineRows, loc_offs: i32[], sym_offs: i32[], sym_size
       out = out.with_span(f, rows.at[i], lo, hi);
     }
   }
-  return out;
+  out
 }
 
 // Adds a range to the call `c` and to each call around it.
@@ -1669,7 +1669,7 @@ function (own t: Inlines) with_span(f: i32, c: i32, lo: i32, hi: i32): Inlines {
     }
     c = parent;
   }
-  return t;
+  t
 }
 
 struct InlineDies { die: i32[], ranges: i32[], names: util.NameIndex, origins: i32[] }
@@ -1683,7 +1683,7 @@ function dw_origins(own d: InlineDies, t: Inlines): InlineDies {
       d = InlineDies { ...d, die: dw_source_name(dw_uleb(d.die, 12), name).append(1) };
     }
   }
-  return d;
+  d
 }
 
 function dw_inlined(own d: InlineDies, t: Inlines, calls: i32[], text_vaddr: i64): InlineDies {
@@ -1710,7 +1710,7 @@ function dw_inlined(own d: InlineDies, t: Inlines, calls: i32[], text_vaddr: i64
       d = InlineDies { ...d, die: dw_uleb(d.die, 0) };
     }
   }
-  return d;
+  d
 }
 
 struct DwInfo { info: i32[], ranges: i32[] }
@@ -1719,7 +1719,7 @@ function dw_source_name(b: i32[], sym: string): i32[] {
   if sym.len() > 5 && sym[0] == b'_' && sym[1] == b'_' && sym[2] == b'f' && sym[3] == b'n' && sym[4] == b'_' {
     return elf_str_bytes_from(b, sym, 5);
   }
-  return elf_str_bytes(b, sym);
+  elf_str_bytes(b, sym)
 }
 
 function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym_offs: i32[], sym_sizes: i32[], cu_name: string, comp_dir: string, lines: bool, vars: DwVars, inlines: Inlines): DwInfo {
@@ -1798,7 +1798,7 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
   body = body.append(8);
   body = util.append_all(body, die);
   let out = util.le32([], body.len());
-  return DwInfo { info: util.append_all(out, body), ranges: named.ranges };
+  DwInfo { info: util.append_all(out, body), ranges: named.ranges }
 }
 
 function dw_dir_index(dirs: string[], dir: string): i32 {
@@ -1807,7 +1807,7 @@ function dw_dir_index(dirs: string[], dir: string): i32 {
       return i + 1;
     }
   }
-  return dirs.len() + 1;
+  dirs.len() + 1
 }
 
 function elf_debug_line(text_vaddr: i64, text_len: i32, files: string[], loc_offs: i32[], loc_files: i32[], loc_lines: i32[], loc_cols: i32[], loc_flags: i32[]): i32[] {
@@ -1898,7 +1898,7 @@ function elf_debug_line(text_vaddr: i64, text_len: i32, files: string[], loc_off
   body = util.append_all(body, hdr);
   body = util.append_all(body, prog);
   let out = util.le32([], body.len());
-  return util.append_all(out, body);
+  util.append_all(out, body)
 }
 
 pub struct DwSections { abbrev: i32[], info: i32[], line: i32[], loc: i32[], ranges: i32[] }
@@ -1912,13 +1912,13 @@ pub function dw_sections(text_vaddr: i64, text_len: i32, sym_names: string[], sy
   }
   let calls = dw_inlines(inlines, loc_offs, sym_offs, sym_sizes);
   let info = elf_debug_info(text_vaddr, text_len, sym_names, sym_offs, sym_sizes, cu_name, comp_dir, lines, dv, calls);
-  return DwSections {
+  DwSections {
     abbrev: elf_debug_abbrev(lines, dv.fns.len() > 0, calls.count > 0),
     info: info.info,
     line: dline,
     loc: dv.loc,
     ranges: info.ranges,
-  };
+  }
 }
 
 pub function elf_append_debug(img: i32[], text_vaddr: i32, text_off: i32, text_len: i32, sym_names: string[], sym_offs: i32[], sym_sizes: i32[], cu_name: string, comp_dir: string, files: string[], loc_offs: i32[], loc_files: i32[], loc_lines: i32[], loc_cols: i32[], loc_flags: i32[], inlines: InlineRows, frame: i32[], vars: VarRanges): i32[] {
@@ -2016,7 +2016,7 @@ pub function elf_append_debug(img: i32[], text_vaddr: i32, text_off: i32, text_l
   out = elf_patch_le16(out, 58, elf_sh_size());
   out = elf_patch_le16(out, 60, nsh);
   out = elf_patch_le16(out, 62, 4);
-  return out;
+  out
 }
 
 // A section header table that names the code of an executable, for a
@@ -2049,14 +2049,14 @@ pub function elf_append_text_section(img: u8[], text_vaddr: i64, text_off: i32, 
     out = out.with(at, (v & 255) as u8);
     out = out.with(at + 1, (v >> 8 & 255) as u8);
   }
-  return out;
+  out
 }
 
 function elf_opt_str(tab: i32[], name: string, present: bool): i32[] {
   if !present {
     return tab;
   }
-  return elf_str_bytes(tab, name);
+  elf_str_bytes(tab, name)
 }
 
 function elf_opt_shdr(out: i32[], present: bool, name: i32, off: i32, size: i32, align: i32): i32[] {
@@ -2064,11 +2064,11 @@ function elf_opt_shdr(out: i32[], present: bool, name: i32, off: i32, size: i32,
     return out;
   }
   let zero64: i64 = 0;
-  return elf_shdr(out, name, 1, zero64, zero64, off as i64, size as i64, 0, 0, align as i64, zero64);
+  elf_shdr(out, name, 1, zero64, zero64, off as i64, size as i64, 0, 0, align as i64, zero64)
 }
 
 pub function elf_wx_text_off(note: bool): i32 {
-  return elf_text_align(elf_eh_size() + elf_image_phnum(true, note, true) * elf_ph_size());
+  elf_text_align(elf_eh_size() + elf_image_phnum(true, note, true) * elf_ph_size())
 }
 
 pub function elf_func_symbols(lab_names: string[], lab_offs: i32[], lab_secs: i32[], sec_filter: i32, text_end: i32): (string[], i32[], i32[]) {
@@ -2083,7 +2083,7 @@ pub function elf_func_symbols(lab_names: string[], lab_offs: i32[], lab_secs: i3
     offsets = offsets.append(here);
     sizes = sizes.append((end - here).max(0));
   }
-  return (names, offsets, sizes);
+  (names, offsets, sizes)
 }
 
 function elf_func_sym_order(lab_names: string[], lab_offs: i32[], lab_secs: i32[], sec_filter: i32): i32[] {
@@ -2099,7 +2099,7 @@ function elf_func_sym_order(lab_names: string[], lab_offs: i32[], lab_secs: i32[
       idx = idx.append(i);
     }
   }
-  return util.sorted_by(idx, (a: i32, b: i32): bool => lab_offs[a] > lab_offs[b] || lab_offs[a] == lab_offs[b] && elf_str_gt(lab_names[a], lab_names[b]));
+  util.sorted_by(idx, (a: i32, b: i32): bool => lab_offs[a] > lab_offs[b] || lab_offs[a] == lab_offs[b] && elf_str_gt(lab_names[a], lab_names[b]))
 }
 
 function elf_str_gt(x: string, y: string): bool {
@@ -2112,5 +2112,5 @@ function elf_str_gt(x: string, y: string): bool {
     }
     i += 1;
   }
-  return x.len() > y.len();
+  x.len() > y.len()
 }

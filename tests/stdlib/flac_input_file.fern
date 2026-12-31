@@ -10,7 +10,7 @@ function event(own state: input.Input, reader: Reader, cooperative: bool): Resul
     return state.step(reader);
   }
   let (next, value) = state.next(reader)?;
-  return Ok((next, match value { Some(value) => input.Output(value), None => input.Finished }));
+  Ok((next, match value { Some(value) => input.Output(value), None => input.Finished }))
 }
 
 function decode(reader: Reader, ref: pcm.Block, bytes: i32, cooperative: bool): Result[(), string] {
@@ -29,7 +29,7 @@ function decode(reader: Reader, ref: pcm.Block, bytes: i32, cooperative: bool): 
   if progress.stage != 2 || offset != bytes as i64 {
     return Err("file position or complete reference PCM");
   }
-  return Ok(());
+  Ok(())
 }
 
 function read_file(path: string, ref: pcm.Block, bytes: i32, cooperative: bool): Result[(), string] {
@@ -37,7 +37,7 @@ function read_file(path: string, ref: pcm.Block, bytes: i32, cooperative: bool):
   let result = decode(reader, ref, bytes, cooperative);
   let closed = reader.close();
   result?;
-  return match closed { Ok(_) => Ok(()), Err(e) => Err(e.message()) };
+  match closed { Ok(_) => Ok(()), Err(e) => Err(e.message()) }
 }
 
 function main(): i32 {
@@ -55,5 +55,5 @@ function main(): i32 {
       return 1;
     }
   }
-  return 0;
+  0
 }

@@ -22,7 +22,7 @@ function max_diff(got: jpeg.Image, want: i32[]): i32 {
       return 1000;
     }
   }
-  return most;
+  most
 }
 
 function diff_of(data: u8[], want: i32[]): i32 {
@@ -37,29 +37,29 @@ function diff_of(data: u8[], want: i32[]): i32 {
 }
 
 function test_baseline_444(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_base444(), image_vectors.pixels_base444()), 0);
+  test.assert_eq(diff_of(image_vectors.jpeg_base444(), image_vectors.pixels_base444()), 0)
 }
 
 function test_progressive_444(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_prog444(), image_vectors.pixels_prog444()), 0);
+  test.assert_eq(diff_of(image_vectors.jpeg_prog444(), image_vectors.pixels_prog444()), 0)
 }
 
 // Pillow spreads the chroma samples over the pixels, and this module takes
 // the nearest sample, so the pixels at a colour edge differ more.
 function test_baseline_420(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_base420(), image_vectors.pixels_base420()) <= 24, true);
+  test.assert_eq(diff_of(image_vectors.jpeg_base420(), image_vectors.pixels_base420()) <= 24, true)
 }
 
 function test_progressive_420(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_prog420(), image_vectors.pixels_prog420()) <= 24, true);
+  test.assert_eq(diff_of(image_vectors.jpeg_prog420(), image_vectors.pixels_prog420()) <= 24, true)
 }
 
 function test_restart_interval(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_restart(), image_vectors.pixels_restart()), 0);
+  test.assert_eq(diff_of(image_vectors.jpeg_restart(), image_vectors.pixels_restart()), 0)
 }
 
 function test_grayscale(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_gray(), image_vectors.pixels_gray()), 0);
+  test.assert_eq(diff_of(image_vectors.jpeg_gray(), image_vectors.pixels_gray()), 0)
 }
 
 // The inverse transform and the color conversion have the results of
@@ -82,7 +82,7 @@ function test_exact_pixels(): test.TestOutcome {
       wrong += e.name + "; ";
     }
   }
-  return test.assert_eq(wrong, "");
+  test.assert_eq(wrong, "")
 }
 
 // "" when `p` has the colours of `img` with one or three bytes for each
@@ -99,7 +99,7 @@ function colors_differ(img: jpeg.Image, p: jpeg.Pixels): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // "" when `decode_pixels` gives the colours of `decode_image` for `file`
@@ -114,7 +114,7 @@ function pixels_differ(file: u8[], channels: i32): string {
   if p.channels != channels {
     return f"{p.channels} channels";
   }
-  return colors_differ(img, p);
+  colors_differ(img, p)
 }
 
 // `decode_pixels` gives one byte for each pixel of a file with one
@@ -130,7 +130,7 @@ function test_pixels(): test.TestOutcome {
       wrong += f"{e.name}: {found}; ";
     }
   }
-  return test.assert_eq(wrong, "");
+  test.assert_eq(wrong, "")
 }
 
 // The conversion writes 8 pixels of 3 bytes at a time, and each width
@@ -147,7 +147,7 @@ function test_pixels_widths(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(wrong, "");
+  test.assert_eq(wrong, "")
 }
 
 function pixels_message(data: u8[], limit: i64): string {
@@ -164,7 +164,7 @@ function pixels_message(data: u8[], limit: i64): string {
 function test_pixels_errors(): test.TestOutcome {
   let good = image_vectors.jpeg_base444();
   let got = pixels_message([1u8, 2u8, 3u8], 256i64) + " | " + pixels_message(good.take(40), 256i64) + " | " + pixels_message(good, 255i64) + " | " + pixels_message(good, 256i64);
-  return test.assert_eq(got, "jpeg: not a JPEG file | jpeg: the data ends early | " + message_limit(good, 255i64) + " | 16 by 16, 3");
+  test.assert_eq(got, "jpeg: not a JPEG file | jpeg: the data ends early | " + message_limit(good, 255i64) + " | 16 by 16, 3")
 }
 
 // The message of `decode_image_limit` for `data`.
@@ -199,7 +199,7 @@ function test_errors(): test.TestOutcome {
   // A frame marker of arithmetic coding, SOF9.
   let arith: u8[] = [255 as u8, 216 as u8, 255 as u8, 201 as u8, 0 as u8, 11 as u8, 8 as u8, 0 as u8, 1 as u8, 0 as u8, 1 as u8, 1 as u8, 1 as u8, 17 as u8, 0 as u8];
   let got = message([1 as u8, 2 as u8, 3 as u8]) + " | " + message(cut) + " | " + message(arith);
-  return test.assert_eq(got, "jpeg: not a JPEG file | jpeg: the data ends early | jpeg: unsupported: lossless or arithmetic coding");
+  test.assert_eq(got, "jpeg: not a JPEG file | jpeg: the data ends early | jpeg: unsupported: lossless or arithmetic coding")
 }
 
 // A limit one below the pixels of an image refuses it, and a limit equal to
@@ -213,7 +213,7 @@ function test_pixel_limit(): test.TestOutcome {
     Ok(img) => img.width == 16,
     Err(_) => false,
   };
-  return test.assert_eq(refused && decoded, true);
+  test.assert_eq(refused && decoded, true)
 }
 
 // A frame of 65535 by 65535 pixels is refused before the decoder allocates
@@ -232,7 +232,7 @@ function test_huge_frame(): test.TestOutcome {
     Err(jpeg.Unsupported(_)) => true,
     _ => false,
   };
-  return test.assert_eq(refused, true);
+  test.assert_eq(refused, true)
 }
 
 // A segment whose fields need more bytes than its length gives an error, not
@@ -258,7 +258,7 @@ function test_segment_bounds(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(errors, files.len());
+  test.assert_eq(errors, files.len())
 }
 
 // A scan that uses a Huffman table that the file does not define decodes as
@@ -269,14 +269,14 @@ function test_undefined_table(): test.TestOutcome {
     Ok(img) => img.width == 16 && img.height == 16,
     Err(_) => false,
   };
-  return test.assert_eq(decoded, true);
+  test.assert_eq(decoded, true)
 }
 
 // A file with a frame and no scan has no image. Before, it decoded to grey
 // pixels of the size that its 17 bytes declare.
 function test_no_scan(): test.TestOutcome {
   let data: u8[] = [255u8, 216u8, 255u8, 192u8, 0u8, 11u8, 8u8, 15u8, 160u8, 15u8, 160u8, 1u8, 1u8, 17u8, 0u8, 255u8, 217u8];
-  return test.assert_eq(message(data), "jpeg: corrupt data: no scan");
+  test.assert_eq(message(data), "jpeg: corrupt data: no scan")
 }
 
 // A JPEG file with only an EXIF segment, which has the orientation
@@ -284,7 +284,7 @@ function test_no_scan(): test.TestOutcome {
 function exif_file(value: u8, little: bool): u8[] {
   let order = if little { [73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 18u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, value, 0u8, 0u8, 0u8] } else { [77u8, 77u8, 0u8, 42u8, 0u8, 0u8, 0u8, 8u8, 0u8, 1u8, 1u8, 18u8, 0u8, 3u8, 0u8, 0u8, 0u8, 1u8, 0u8, value, 0u8, 0u8] };
   let body = [69u8, 120u8, 105u8, 102u8, 0u8, 0u8].concat(order);
-  return [255u8, 216u8, 255u8, 224u8, 0u8, 4u8, 1u8, 2u8, 255u8, 225u8, 0u8, (body.len() + 2) as u8].concat(body).concat([255u8, 218u8, 0u8, 2u8]);
+  [255u8, 216u8, 255u8, 224u8, 0u8, 4u8, 1u8, 2u8, 255u8, 225u8, 0u8, (body.len() + 2) as u8].concat(body).concat([255u8, 218u8, 0u8, 2u8])
 }
 
 // The EXIF orientation in the two byte orders, a value that is not an
@@ -292,7 +292,7 @@ function exif_file(value: u8, little: bool): u8[] {
 // ends early.
 function test_orientation(): test.TestOutcome {
   let got = [jpeg.orientation(exif_file(6u8, true)), jpeg.orientation(exif_file(8u8, false)), jpeg.orientation(exif_file(9u8, true)), jpeg.orientation([255u8, 216u8, 255u8, 218u8, 0u8, 2u8]), jpeg.orientation([]), jpeg.orientation(exif_file(3u8, true).take(20))];
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "681111");
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "681111")
 }
 
 // A smooth image of w by h pixels, with `bpp` bytes each.
@@ -306,7 +306,7 @@ function smooth(w: i32, h: i32, bpp: i32): u8[] {
       }
     }
   }
-  return px;
+  px
 }
 
 function encoded(w: i32, h: i32, px: u8[], quality: i32, sub: jpeg.Subsampling): u8[] {
@@ -337,17 +337,17 @@ function round_trip_diff(file: u8[], w: i32, h: i32, px: u8[]): i32 {
       most = d;
     }
   }
-  return most;
+  most
 }
 
 function test_encode_444(): test.TestOutcome {
   let px = smooth(24, 16, 4);
-  return test.assert_eq(round_trip_diff(encoded(24, 16, px, 95, jpeg.S444), 24, 16, px) <= 6, true);
+  test.assert_eq(round_trip_diff(encoded(24, 16, px, 95, jpeg.S444), 24, 16, px) <= 6, true)
 }
 
 function test_encode_420(): test.TestOutcome {
   let px = smooth(24, 16, 4);
-  return test.assert_eq(round_trip_diff(encoded(24, 16, px, 90, jpeg.S420), 24, 16, px) <= 10, true);
+  test.assert_eq(round_trip_diff(encoded(24, 16, px, 90, jpeg.S420), 24, 16, px) <= 10, true)
 }
 
 // The last blocks of an image whose sides are not a multiple of the block
@@ -356,7 +356,7 @@ function test_encode_odd_sizes(): test.TestOutcome {
   let wide = smooth(17, 9, 4);
   let one: u8[] = [10, 200, 30, 255];
   let got = round_trip_diff(encoded(17, 9, wide, 90, jpeg.S420), 17, 9, wide) <= 12 && round_trip_diff(encoded(1, 1, one, 90, jpeg.S420), 1, 1, one) <= 8;
-  return test.assert_eq(got, true);
+  test.assert_eq(got, true)
 }
 
 function test_encode_rgb_and_rgba(): test.TestOutcome {
@@ -365,7 +365,7 @@ function test_encode_rgb_and_rgba(): test.TestOutcome {
     Err(_) => [],
   };
   let rgba = encoded(20, 12, smooth(20, 12, 4), 75, jpeg.S420);
-  return test.assert_eq(rgb.len() > 0 && rgb == rgba, true);
+  test.assert_eq(rgb.len() > 0 && rgb == rgba, true)
 }
 
 // The conversion takes 8 pixels at a time. Each width leaves a different rest,
@@ -394,7 +394,7 @@ function test_encode_widths(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(wrong, "");
+  test.assert_eq(wrong, "")
 }
 
 // Noise fills most of the coefficients and gives bytes of 255 in the data. The
@@ -419,7 +419,7 @@ function test_encode_noise(): test.TestOutcome {
       sums += f"{file.len()}:{sum} ";
     }
   }
-  return test.assert_eq(sums, "772:899936921 3094:485499292 656:132779691 2025:837354634 ");
+  test.assert_eq(sums, "772:899936921 3094:485499292 656:132779691 2025:837354634 ")
 }
 
 function test_encode_quality(): test.TestOutcome {
@@ -428,7 +428,7 @@ function test_encode_quality(): test.TestOutcome {
   let mid = encoded(24, 16, px, 60, jpeg.S420).len();
   let high = encoded(24, 16, px, 95, jpeg.S420).len();
   let clamped = encoded(24, 16, px, 0, jpeg.S420) == encoded(24, 16, px, 1, jpeg.S420) && encoded(24, 16, px, 500, jpeg.S420) == encoded(24, 16, px, 100, jpeg.S420);
-  return test.assert_eq(low < mid && mid < high && clamped, true);
+  test.assert_eq(low < mid && mid < high && clamped, true)
 }
 
 function encode_message(w: i32, h: i32, px: u8[]): string {
@@ -444,7 +444,7 @@ function encode_message(w: i32, h: i32, px: u8[]): string {
 
 function test_encode_errors(): test.TestOutcome {
   let got = encode_message(0, 1, []) + " | " + encode_message(65536, 1, []) + " | " + encode_message(2, 2, [1u8, 2u8, 3u8]);
-  return test.assert_eq(got, "jpeg: the width and the height must be from 1 to 65535 | jpeg: the width and the height must be from 1 to 65535 | jpeg: the length of the pixels does not agree with the dimensions");
+  test.assert_eq(got, "jpeg: the width and the height must be from 1 to 65535 | jpeg: the width and the height must be from 1 to 65535 | jpeg: the length of the pixels does not agree with the dimensions")
 }
 
 // The offset of the first segment with `marker`, or -1.
@@ -456,7 +456,7 @@ function segment_at(file: u8[], marker: i32): i32 {
     }
     i += 2 + (file[i + 2] as i32 << 8 | file[i + 3] as i32);
   }
-  return -1;
+  -1
 }
 
 // The frame gives the size and the sampling factors of Y: 2 by 2 for 4:2:0
@@ -468,7 +468,7 @@ function test_encode_frame(): test.TestOutcome {
   let a = segment_at(half, 192);
   let b = segment_at(full, 192);
   let got = (half[a + 5] as i32 << 8 | half[a + 6] as i32).to_string() + "x" + (half[a + 7] as i32 << 8 | half[a + 8] as i32).to_string() + " " + half[a + 11].to_string() + " " + full[b + 11].to_string();
-  return test.assert_eq(got, "12x20 34 17");
+  test.assert_eq(got, "12x20 34 17")
 }
 
 // The bytes of `decode_smaller` as a checksum, with the sizes and the channels.
@@ -480,7 +480,7 @@ function summary(file: u8[], shrink: i32): string {
   for x in got.bytes {
     sum = (sum * 31i64 + x as i64) % 1000000007i64;
   }
-  return got.width.to_string() + "x" + got.height.to_string() + "x" + got.channels.to_string() + " " + got.bytes.len().to_string() + " " + sum.to_string();
+  got.width.to_string() + "x" + got.height.to_string() + "x" + got.channels.to_string() + " " + got.bytes.len().to_string() + " " + sum.to_string()
 }
 
 // The smaller sizes have the samples of libjpeg-turbo.
@@ -489,7 +489,7 @@ function test_smaller(): test.TestOutcome {
   for file in [image_vectors.jpeg_gray(), image_vectors.jpeg_base444(), image_vectors.jpeg_base420(), image_vectors.jpeg_prog420()] {
     got += summary(file, 2) + "|" + summary(file, 4) + "|" + summary(file, 8) + "\n";
   }
-  return test.assert_eq(got, "8x8x1 64 549393786|4x4x1 16 714979280|2x2x1 4 2248446\n8x8x3 192 519953328|4x4x3 48 68864760|2x2x3 12 554515978\n8x8x3 192 723692821|4x4x3 48 841278973|2x2x3 12 398668390\n8x8x3 192 723692821|4x4x3 48 841278973|2x2x3 12 398668390\n");
+  test.assert_eq(got, "8x8x1 64 549393786|4x4x1 16 714979280|2x2x1 4 2248446\n8x8x3 192 519953328|4x4x3 48 68864760|2x2x3 12 554515978\n8x8x3 192 723692821|4x4x3 48 841278973|2x2x3 12 398668390\n8x8x3 192 723692821|4x4x3 48 841278973|2x2x3 12 398668390\n")
 }
 
 // The smaller image has the samples of `decode_smaller`, with an alpha
@@ -521,7 +521,7 @@ function test_image_smaller(): test.TestOutcome {
       got += f"{img.width}x{img.height}:{differs} ";
     }
   }
-  return test.assert_eq(got, "8x8:0 4x4:0 2x2:0 8x8:0 4x4:0 2x2:0 8x8:0 4x4:0 2x2:0 ");
+  test.assert_eq(got, "8x8:0 4x4:0 2x2:0 8x8:0 4x4:0 2x2:0 8x8:0 4x4:0 2x2:0 ")
 }
 
 // The limit is for the pixels of the frame and not of the smaller image.
@@ -530,7 +530,7 @@ function test_smaller_limit(): test.TestOutcome {
     Err(jpeg.Unsupported(_)) => true,
     Err(_) | Ok(_) => false,
   };
-  return test.assert_eq(refused, true);
+  test.assert_eq(refused, true)
 }
 
 // The file `file` with its scan of three components as three scans with one
@@ -550,12 +550,12 @@ function split_scans(file: u8[]): u8[] {
       out = out.append(file[i]);
     }
   }
-  return out.append(255u8).append(217u8);
+  out.append(255u8).append(217u8)
 }
 
 function test_separate_scans(): test.TestOutcome {
   let file = split_scans(image_vectors.jpeg_base420());
-  return test.assert_eq(summary(file, 2), "8x8x3 192 895640855");
+  test.assert_eq(summary(file, 2), "8x8x3 192 895640855")
 }
 
 // The largest difference between the bytes `got` and the bytes of the
@@ -571,7 +571,7 @@ function most_differs(got: [u8], want: string): i32 {
   for i in 0..got.len() {
     most = most.max((got[i] as i32 - bytes[i] as i32).abs());
   }
-  return most;
+  most
 }
 
 // The red, the green and the blue of each pixel of `img`, or no bytes for
@@ -584,7 +584,7 @@ function colours_of(img: jpeg.Image): u8[] {
     }
     out = out.append(img.pixels[4 * i]).append(img.pixels[4 * i + 1]).append(img.pixels[4 * i + 2]);
   }
-  return out;
+  out
 }
 
 // "" when the decoders give the levels and the colours of `v`, or what
@@ -604,7 +604,7 @@ function ink_differs(v: jpeg_ink_vectors.Ink): string {
   }
   let levels = most_differs(p.bytes, v.levels);
   let colours = most_differs(colours_of(img), v.colours);
-  return if levels > v.slack || colours > v.slack { f"levels {levels}, colours {colours}" } else { "" };
+  if levels > v.slack || colours > v.slack { f"levels {levels}, colours {colours}" } else { "" }
 }
 
 // A file with four components gives the levels of its inks, and the
@@ -618,7 +618,7 @@ function test_inks(): test.TestOutcome {
       wrong += f"{v.name}: {found}; ";
     }
   }
-  return test.assert_eq(wrong, "");
+  test.assert_eq(wrong, "")
 }
 
 function test_inks_smaller(): test.TestOutcome {
@@ -629,7 +629,7 @@ function test_inks_smaller(): test.TestOutcome {
   let Ok(p) = jpeg.decode_smaller(file, 256i64, 2) else {
     return test.fail("decode_smaller");
   };
-  return test.assert_eq(f"{p.width}x{p.height}x{p.channels} {most_differs(p.bytes, v.levels)}", "8x8x4 0");
+  test.assert_eq(f"{p.width}x{p.height}x{p.channels} {most_differs(p.bytes, v.levels)}", "8x8x4 0")
 }
 
 // The file `file` with an Adobe segment that has the colour transform
@@ -639,7 +639,7 @@ function with_adobe(file: [u8], transform: u8): u8[] {
   for i in 2..file.len() {
     out = out.append(file[i]);
   }
-  return out;
+  out
 }
 
 // The transform 1 of an Adobe segment is YCbCr, which is also the form of
@@ -659,7 +659,7 @@ function test_adobe_transform(): test.TestOutcome {
   // The first pixel of the picture is blue. Its second level is the luma
   // and the chroma of that blue.
   let first = f"{plain.bytes[0]} {plain.bytes[1]} {plain.bytes[2]}, {raw.bytes[0]} {raw.bytes[1]} {raw.bytes[2]}";
-  return test.assert_eq(f"{same.bytes == plain.bytes} {raw.bytes == plain.bytes} {first}", "true false 0 2 255, 30 255 106");
+  test.assert_eq(f"{same.bytes == plain.bytes} {raw.bytes == plain.bytes} {first}", "true false 0 2 255, 30 255 106")
 }
 
 function size_text(data: [u8]): string {
@@ -704,7 +704,7 @@ function test_size_of(): test.TestOutcome {
     size_text(two),
     size_text(flat),
   ];
-  return test.assert_eq(wrong + got.join(" "), "16x16 16x16 none none none none none none none");
+  test.assert_eq(wrong + got.join(" "), "16x16 16x16 none none none none none none none")
 }
 
 function main(): i32 {
@@ -743,5 +743,5 @@ function main(): i32 {
   r = r.it("encode quality", test_encode_quality);
   r = r.it("encode errors", test_encode_errors);
   r = r.it("encode frame", test_encode_frame);
-  return r.finish();
+  r.finish()
 }

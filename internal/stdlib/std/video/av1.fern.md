@@ -34,11 +34,11 @@ pub struct Unit { kind: i32, extension: bool, temporal_id: i32, spatial_id: i32,
 struct Header { kind: i32, extension: bool, temporal_id: i32, spatial_id: i32, next: i32 }
 
 function valid_extension(kind: i32, extension: bool): bool {
-  return !extension || kind != 1 && kind != 2 && kind != 8;
+  !extension || kind != 1 && kind != 2 && kind != 8
 }
 
 function supported_header(kind: i32, sized: bool, unsized: bool): bool {
-  return (kind >= 1 && kind <= 8 || kind == 15) && (sized || unsized);
+  (kind >= 1 && kind <= 8 || kind == 15) && (sized || unsized)
 }
 
 function header(input: [u8], at: i32, unsized: bool): Result[Header, frame.VideoError] {
@@ -64,7 +64,7 @@ function header(input: [u8], at: i32, unsized: bool): Result[Header, frame.Video
   if (extra & 7u8) != 0u8 {
     return Err(frame.Header);
   }
-  return Ok(Header { kind: kind, extension: true, temporal_id: (extra >> 5) as i32, spatial_id: (extra >> 3 & 3u8) as i32, next: at + 2 });
+  Ok(Header { kind: kind, extension: true, temporal_id: (extra >> 5) as i32, spatial_id: (extra >> 3 & 3u8) as i32, next: at + 2 })
 }
 
 pub(package) function leb128(input: [u8], at: i32): Result[(i32, u64), frame.VideoError] {
@@ -82,7 +82,7 @@ pub(package) function leb128(input: [u8], at: i32): Result[(i32, u64), frame.Vid
       return Ok((at + i + 1, size));
     }
   }
-  return Err(frame.Header);
+  Err(frame.Header)
 }
 
 pub function next_obu(input: [u8], offset: i32, limits: frame.Limits): Result[Option[Unit], frame.VideoError] {
@@ -99,7 +99,7 @@ pub function next_obu(input: [u8], offset: i32, limits: frame.Limits): Result[Op
     return Err(frame.Truncated);
   }
   let end = payload + size as i32;
-  return Ok(Some(Unit { kind: value.kind, extension: value.extension, temporal_id: value.temporal_id, spatial_id: value.spatial_id, offset: payload, size: size as i32, next_offset: end }));
+  Ok(Some(Unit { kind: value.kind, extension: value.extension, temporal_id: value.temporal_id, spatial_id: value.spatial_id, offset: payload, size: size as i32, next_offset: end }))
 }
 
 // The enclosing Annex B length supplies an absent OBU size.
@@ -116,6 +116,6 @@ pub(package) function delimited(input: [u8]): Result[Unit, frame.VideoError] {
     }
     payload = at;
   }
-  return Ok(Unit { kind: value.kind, extension: value.extension, temporal_id: value.temporal_id, spatial_id: value.spatial_id, offset: payload, size: input.len() - payload, next_offset: input.len() });
+  Ok(Unit { kind: value.kind, extension: value.extension, temporal_id: value.temporal_id, spatial_id: value.spatial_id, offset: payload, size: input.len() - payload, next_offset: input.len() })
 }
 ```

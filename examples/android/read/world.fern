@@ -40,7 +40,7 @@ const UPRIGHT: string = "html { -epub-writing-mode: vertical-rl; writing-mode: v
 pub const LANGUAGES: string[] = ["ar", "he", "hi", "ja"];
 
 function file(name: string, text: string): zip.File {
-  return zip.File { name: name, data: text.bytes() };
+  zip.File { name: name, data: text.bytes() }
 }
 
 // The document of the book in the language `language`.
@@ -48,7 +48,7 @@ pub function document(language: string): string {
   let body = if language == "ar" { ARABIC } else if language == "he" { HEBREW } else if language == "hi" { HINDI } else { JAPANESE };
   let way = if language == "ar" || language == "he" { " dir=\"rtl\"" } else { "" };
   let sheet = SHEET + (if language == "ja" { UPRIGHT } else { "" });
-  return f"<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"{language}\"{way}><head><title>Fern</title><style>{sheet}</style></head><body>{body}</body></html>";
+  f"<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"{language}\"{way}><head><title>Fern</title><style>{sheet}</style></head><body>{body}</body></html>"
 }
 
 // The bytes of that book.
@@ -57,8 +57,8 @@ pub function file_of(language: string): u8[] {
   let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest>"
     + f"<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine page-progression-direction=\"{way}\"><itemref idref=\"a\"/></spine></package>";
   let container = "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>";
-  return zip.write([
+  zip.write([
     file("mimetype", "application/epub+zip"), file("META-INF/container.xml", container), file("book.opf", package),
     file("a.xhtml", document(language)),
-  ]).unwrap_or([]);
+  ]).unwrap_or([])
 }

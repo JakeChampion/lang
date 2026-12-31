@@ -43,11 +43,11 @@ function audio_calls(): i32;
 function audio_slot(slot: usize): ();
 
 function origin(): playback_clock.AudioOrigin {
-  return playback_clock.AudioOrigin { frame_position: 0i64, media_us: 0i64 };
+  playback_clock.AudioOrigin { frame_position: 0i64, media_us: 0i64 }
 }
 
 function stream(): audio.Stream {
-  return audio.Stream { ptr: 123 as usize, rate: 48000 };
+  audio.Stream { ptr: 123 as usize, rate: 48000 }
 }
 
 function synchronize(own p: player.Player, source: audio.Stream, channels: i32, start: playback_clock.AudioOrigin): player.Tick {
@@ -59,13 +59,13 @@ function synchronize(own p: player.Player, source: audio.Stream, channels: i32, 
   }
   let next = p.synchronize_music(audio.Music { ptr: source.ptr, rate: source.rate, channels: channels }, start);
   audio_slot(0 as usize);
-  return next;
+  next
 }
 
 function opened(): Result[player.Player, frame.VideoError] {
   mode(17);
   jni_mode(0);
-  return player.open(env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, frame.Limits { max_pixels: 128, max_packet_bytes: 512 });
+  player.open(env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, frame.Limits { max_pixels: 128, max_packet_bytes: 512 })
 }
 
 function pending(): Result[player.Player, frame.VideoError] {
@@ -77,33 +77,33 @@ function pending(): Result[player.Player, frame.VideoError] {
     }
     p = next.player;
   }
-  return Ok(p);
+  Ok(p)
 }
 
 function idle(event: player.Event): bool {
-  return match event { player.Idle => true, _ => false };
+  match event { player.Idle => true, _ => false }
 }
 
 function failure(event: player.Event, error: frame.VideoError): bool {
-  return match event { player.Failure(value) => value == error, _ => false };
+  match event { player.Failure(value) => value == error, _ => false }
 }
 
 function scheduled(event: player.Event): bool {
-  return match event { player.FrameScheduled(value) => value == 223456i64, _ => false };
+  match event { player.FrameScheduled(value) => value == 223456i64, _ => false }
 }
 
 function clock_fields(p: player.Player): i64[] {
-  return match p.clock {
+  match p.clock {
     Some(c) => [c.media_us, c.monotonic_ns, c.paused_ns, if c.paused { 1i64 } else { 0i64 }],
     None => [-1i64],
-  };
+  }
 }
 
 function output_fields(p: player.Player): i64[] {
-  return match p.pending {
+  match p.pending {
     Some(b) => [b.index as i64, b.offset as i64, b.size as i64, b.presentation_time_us, b.flags as i64],
     None => [-1i64],
-  };
+  }
 }
 
 function snapshot(p: player.Player): i64[] {
@@ -111,26 +111,26 @@ function snapshot(p: player.Player): i64[] {
   for value in output_fields(p) {
     values = values.append(value);
   }
-  return values.append(p.target_us).append(p.recovery_us).append(p.last_frame_us).append(p.scheduled_frames).append(p.dropped_frames).append(if p.failed { 1i64 } else { 0i64 }).append(if p.paused { 1i64 } else { 0i64 }).append(if p.output_eos { 1i64 } else { 0i64 }).append(if p.decoder_live { 1i64 } else { 0i64 });
+  values.append(p.target_us).append(p.recovery_us).append(p.last_frame_us).append(p.scheduled_frames).append(p.dropped_frames).append(if p.failed { 1i64 } else { 0i64 }).append(if p.paused { 1i64 } else { 0i64 }).append(if p.output_eos { 1i64 } else { 0i64 }).append(if p.decoder_live { 1i64 } else { 0i64 })
 }
 
 function unchanged(result: player.Tick, before: i64[], calls: i32, releases: i32): bool {
-  return snapshot(result.player) == before && audio_calls() == calls && released() == releases;
+  snapshot(result.player) == before && audio_calls() == calls && released() == releases
 }
 
 function finish(own p: player.Player, code: i32): i32 {
   let Ok(_) = p.close() else {
     return code;
   };
-  return if live() == 0 { 0 } else { code + 1 };
+  if live() == 0 { 0 } else { code + 1 }
 }
 
 function synchronized(result: player.Tick, before: i64[], count: i32): bool {
-  return idle(result.event) && output_fields(result.player) == before && queued() == count && released() == 1 && audio_calls() == 1;
+  idle(result.event) && output_fields(result.player) == before && queued() == count && released() == 1 && audio_calls() == 1
 }
 
 function rendered(result: player.Tick): bool {
-  return scheduled(result.event) && result.player.pending.is_none() && result.player.scheduled_frames == 2 && last_deadline() == 9906543210i64;
+  scheduled(result.event) && result.player.pending.is_none() && result.player.scheduled_frames == 2 && last_deadline() == 9906543210i64
 }
 
 function deadline(channels: i32): i32 {
@@ -152,7 +152,7 @@ function deadline(channels: i32): i32 {
   if !rendered(next) {
     return 104;
   }
-  return finish(next.player, 105);
+  finish(next.player, 105)
 }
 
 function rate_frames(channels: i32): i32 {
@@ -172,7 +172,7 @@ function rate_frames(channels: i32): i32 {
   if !scheduled(next.event) || next.player.pending.is_some() || last_deadline() != 13223456000i64 {
     return 113;
   }
-  return finish(next.player, 114);
+  finish(next.player, 114)
 }
 
 function unavailable(channels: i32): i32 {
@@ -193,7 +193,7 @@ function unavailable(channels: i32): i32 {
   if !idle(absent.event) || !unchanged(absent, before, 0, 1) {
     return 203;
   }
-  return finish(absent.player, 204);
+  finish(absent.player, 204)
 }
 
 function stale(channels: i32): i32 {
@@ -206,7 +206,7 @@ function stale(channels: i32): i32 {
   if !failure(result.event, frame.Header) || !unchanged(result, before, 1, 1) {
     return 302;
   }
-  return finish(result.player, 303);
+  finish(result.player, 303)
 }
 
 function invalid(channels: i32): i32 {
@@ -227,7 +227,7 @@ function invalid(channels: i32): i32 {
   if !failure(rate.event, frame.Header) || !unchanged(rate, before, 0, 1) {
     return 313;
   }
-  return finish(rate.player, 314);
+  finish(rate.player, 314)
 }
 
 function overflow(channels: i32): i32 {
@@ -240,7 +240,7 @@ function overflow(channels: i32): i32 {
   if !failure(result.event, frame.Limit) || !unchanged(result, before, 1, 1) {
     return 402;
   }
-  return finish(result.player, 403);
+  finish(result.player, 403)
 }
 
 function states(channels: i32): i32 {
@@ -255,11 +255,11 @@ function states(channels: i32): i32 {
       return 502;
     }
   }
-  return finish(p, 503);
+  finish(p, 503)
 }
 
 function anchor_matches(p: player.Player, us: i64, ns: i64): bool {
-  return match p.clock { Some(c) => c.media_us == us && c.monotonic_ns == ns, None => false };
+  match p.clock { Some(c) => c.media_us == us && c.monotonic_ns == ns, None => false }
 }
 
 function after_seek(own p: player.Player, channels: i32): i32 {
@@ -272,7 +272,7 @@ function after_seek(own p: player.Player, channels: i32): i32 {
   if !idle(result.event) || !anchor_matches(result.player, 200000i64, 14000000000i64) || result.player.target_us != 200000i64 {
     return 605;
   }
-  return finish(result.player, 606);
+  finish(result.player, 606)
 }
 
 function seek_and_zero(channels: i32): i32 {
@@ -285,7 +285,7 @@ function seek_and_zero(channels: i32): i32 {
   if !idle(result.event) || !anchor_matches(result.player, 0i64, 0i64) || output_fields(result.player) != before {
     return 602;
   }
-  return after_seek(result.player, channels);
+  after_seek(result.player, channels)
 }
 
 function scratch_reuse(channels: i32): i32 {
@@ -327,7 +327,7 @@ function scratch_reuse(channels: i32): i32 {
   if !scheduled(next.event) || next.player.pending.is_some() || released() != 2 {
     return 706;
   }
-  return after_seek(next.player, channels);
+  after_seek(next.player, channels)
 }
 
 function main(): i32 {
@@ -340,5 +340,5 @@ function main(): i32 {
       }
     }
   }
-  return 0;
+  0
 }

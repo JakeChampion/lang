@@ -8,5 +8,5 @@ function __fern_bsd_sum_bytes(s: usize, seed: i32): i32 {
     sum = sum & 65535;
     i += 1;
   }
-  return sum as i32;
+  sum as i32
 }

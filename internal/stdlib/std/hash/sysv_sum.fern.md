@@ -57,27 +57,27 @@ pub struct SysvSum {
 ```fern
 <<3 pub function new(): SysvSum>>=
 pub function new(): SysvSum {
-  return SysvSum { sum: 0, len: 0 as u64 };
+  SysvSum { sum: 0, len: 0 as u64 }
 }
 
 pub function (s: SysvSum) update(chunk: [u8]): SysvSum {
-  return SysvSum { sum: s.sum + __sum_bytes_array(chunk) as u32, len: s.len + chunk.len() as u64 };
+  SysvSum { sum: s.sum + __sum_bytes_array(chunk) as u32, len: s.len + chunk.len() as u64 }
 }
 
 pub function (s: SysvSum) finish(): u32 {
   let r: u32 = (s.sum & 0xffff) + (s.sum >> 16);
-  return (r & 0xffff) + (r >> 16);
+  (r & 0xffff) + (r >> 16)
 }
 
 pub function (s: SysvSum) byte_count(): u64 {
-  return s.len;
+  s.len
 }
 
 pub function (s: SysvSum) blocks(): u64 {
-  return (s.len + 511 as u64) / (512 as u64);
+  (s.len + 511 as u64) / (512 as u64)
 }
 
 pub function of(s: [u8]): u32 {
-  return new().update(s).finish();
+  new().update(s).finish()
 }
 ```

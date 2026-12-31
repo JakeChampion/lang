@@ -20,7 +20,7 @@ function test_temp_dir_returns_abs_path(): test.TestOutcome {
       return test.fail("temp_dir returned Err");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_temp_file_round_trip(): test.TestOutcome {
@@ -61,7 +61,7 @@ function test_temp_file_round_trip(): test.TestOutcome {
       return test.fail("temp_file returned Err");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The body of the directory-relative case. Each step that fails gives its name.
@@ -97,7 +97,7 @@ function temp_file_in_steps(dir: Dir): Result[string, string] {
   let Ok(_) = dir.remove_file(name) else {
     return Err("remove_file");
   };
-  return Ok(name + " " + bytes.len().to_string());
+  Ok(name + " " + bytes.len().to_string())
 }
 
 // temp_file_in makes its file relative to a directory handle, with mode 0600.
@@ -124,7 +124,7 @@ function test_temp_file_in_a_directory(): test.TestOutcome {
   if closed.is_err() || removed.is_err() {
     return test.fail("the directory did not close and go");
   }
-  return test.pass();
+  test.pass()
 }
 
 // Bit 1024 of the flag word gives a file that the open creates mode 0600.
@@ -148,7 +148,7 @@ function test_open_writer_with_private_bit(): test.TestOutcome {
   if closed.is_err() || removed.is_err() {
     return test.fail("the file did not close and go");
   }
-  return test.assert_eq(mode, 384u32);
+  test.assert_eq(mode, 384u32)
 }
 
 function test_temp_file_refuses_a_separator(): test.TestOutcome {
@@ -164,7 +164,7 @@ function test_temp_file_refuses_a_separator(): test.TestOutcome {
       return test.pass();
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_read_dir_lists_what_we_wrote(): test.TestOutcome {
@@ -210,7 +210,7 @@ function test_read_dir_lists_what_we_wrote(): test.TestOutcome {
       return test.fail("temp_dir setup failed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_remove_file_removes_a_single_file(): test.TestOutcome {
@@ -261,7 +261,7 @@ function test_remove_file_removes_a_single_file(): test.TestOutcome {
       return test.fail("temp_dir setup failed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_remove_file_on_missing_target_is_an_error(): test.TestOutcome {
@@ -273,7 +273,7 @@ function test_remove_file_on_missing_target_is_an_error(): test.TestOutcome {
       return test.pass();
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
@@ -321,7 +321,7 @@ function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
       return test.fail("temp_dir setup failed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_create_dir_all_on_existing_path_is_ok(): test.TestOutcome {
@@ -348,7 +348,7 @@ function test_create_dir_all_on_existing_path_is_ok(): test.TestOutcome {
       return test.fail("temp_dir setup failed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The parent exists, so only the leaf is new.
@@ -403,7 +403,7 @@ function test_create_dir_all_under_a_file_is_an_error(): test.TestOutcome {
       return test.fail("temp_dir setup failed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_remove_dir_all_silently_ok_on_missing_target(): test.TestOutcome {
@@ -415,7 +415,7 @@ function test_remove_dir_all_silently_ok_on_missing_target(): test.TestOutcome {
       return test.fail("expected None on missing target, got Err");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -433,5 +433,5 @@ function main(): i32 {
   r = r.it("create_dir_all on an existing path is ok", test_create_dir_all_on_existing_path_is_ok);
   r = r.it("create_dir_all makes a leaf under an existing parent", test_create_dir_all_makes_a_leaf_under_an_existing_parent);
   r = r.it("create_dir_all under a file errors", test_create_dir_all_under_a_file_is_an_error);
-  return r.finish();
+  r.finish()
 }

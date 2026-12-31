@@ -7,7 +7,7 @@ function spec(): cli.CliSpec {
   s = s.option("name", "n", "who to greet");
   s = s.flag("shout", "s", "upper-case the greeting");
   s = s.flag("verbose", "v", "explain what is happening");
-  return s;
+  s
 }
 
 // The arguments of a case that expects them to parse.
@@ -37,84 +37,84 @@ function refusal(s: cli.CliSpec, argv: string[]): string {
 
 function test_option_long(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "--name", "Ada"]);
-  return test.assert_eq(a.value_or("name", "world"), "Ada");
+  test.assert_eq(a.value_or("name", "world"), "Ada")
 }
 
 function test_option_equals(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "--name=Bob"]);
-  return test.assert_eq(a.value_or("name", "world"), "Bob");
+  test.assert_eq(a.value_or("name", "world"), "Bob")
 }
 
 function test_option_short(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "-n", "Cy"]);
-  return test.assert_eq(a.value_or("name", "world"), "Cy");
+  test.assert_eq(a.value_or("name", "world"), "Cy")
 }
 
 function test_bool_flag(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "--shout"]);
   let b = accepted(spec(), ["greet", "-s"]);
-  return test.assert_true(a.is_set("shout") && b.is_set("shout"));
+  test.assert_true(a.is_set("shout") && b.is_set("shout"))
 }
 
 function test_positionals(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "--name", "Ada", "one", "two"]);
-  return test.assert_eq_array(a.operands(), ["one", "two"]);
+  test.assert_eq_array(a.operands(), ["one", "two"])
 }
 
 function test_end_of_options(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "--", "--name", "-s"]);
-  return test.assert_true(a.operands().len() == 2 && !a.is_set("name") && !a.is_set("shout"));
+  test.assert_true(a.operands().len() == 2 && !a.is_set("name") && !a.is_set("shout"))
 }
 
 function test_value_or_default(): test.TestOutcome {
   let a = accepted(spec(), ["greet"]);
-  return test.assert_true(a.value_or("name", "world") == "world" && !a.is_set("shout"));
+  test.assert_true(a.value_or("name", "world") == "world" && !a.is_set("shout"))
 }
 
 function test_unknown_option_errors(): test.TestOutcome {
-  return test.assert_eq(refusal(spec(), ["greet", "--nope"]), "unknown option --nope");
+  test.assert_eq(refusal(spec(), ["greet", "--nope"]), "unknown option --nope")
 }
 
 function test_missing_value_errors(): test.TestOutcome {
-  return test.assert_eq(refusal(spec(), ["greet", "--name"]), "option --name requires a value");
+  test.assert_eq(refusal(spec(), ["greet", "--name"]), "option --name requires a value")
 }
 
 function test_value_on_bool_errors(): test.TestOutcome {
-  return test.assert_eq(refusal(spec(), ["greet", "--shout=1"]), "flag --shout takes no value");
+  test.assert_eq(refusal(spec(), ["greet", "--shout=1"]), "flag --shout takes no value")
 }
 
 function test_usage_lists_flags(): test.TestOutcome {
   let u = spec().usage();
-  return test.assert_true(u.contains("--name") && u.contains("--shout") && u.contains("greet"));
+  test.assert_true(u.contains("--name") && u.contains("--shout") && u.contains("greet"))
 }
 
 function test_short_glued_value(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "-n5"]);
-  return test.assert_eq(a.value_or("name", "x"), "5");
+  test.assert_eq(a.value_or("name", "x"), "5")
 }
 
 function test_short_bundled_bools(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "-vs"]);
-  return test.assert_true(a.is_set("verbose") && a.is_set("shout"));
+  test.assert_true(a.is_set("verbose") && a.is_set("shout"))
 }
 
 function test_short_bundle_ending_valued(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "-vn5"]);
-  return test.assert_true(a.is_set("verbose") && a.value_or("name", "x") == "5");
+  test.assert_true(a.is_set("verbose") && a.value_or("name", "x") == "5")
 }
 
 function test_short_bundle_next_token_value(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "-vn", "5"]);
-  return test.assert_true(a.is_set("verbose") && a.value_or("name", "x") == "5" && a.operands().len() == 0);
+  test.assert_true(a.is_set("verbose") && a.value_or("name", "x") == "5" && a.operands().len() == 0)
 }
 
 function test_short_lone_dash_is_positional(): test.TestOutcome {
   let a = accepted(spec(), ["greet", "-"]);
-  return test.assert_true(a.operands().len() == 1);
+  test.assert_true(a.operands().len() == 1)
 }
 
 function test_short_multibyte_unknown(): test.TestOutcome {
-  return test.assert_eq(refusal(spec(), ["greet", "-é"]), "unknown option -é");
+  test.assert_eq(refusal(spec(), ["greet", "-é"]), "unknown option -é")
 }
 
 function test_color_red(): test.TestOutcome {
@@ -122,7 +122,7 @@ function test_color_red(): test.TestOutcome {
   if cli.color_enabled() {
     return test.assert_true(red[0] == 27 && red.contains("31m") && red.contains("x"));
   }
-  return test.assert_eq(red, "x");
+  test.assert_eq(red, "x")
 }
 
 function test_color_bold(): test.TestOutcome {
@@ -130,7 +130,7 @@ function test_color_bold(): test.TestOutcome {
   if cli.color_enabled() {
     return test.assert_true(b[0] == 27 && b.contains("1m") && b.contains("hi"));
   }
-  return test.assert_eq(b, "hi");
+  test.assert_eq(b, "hi")
 }
 
 function spec_cmds(): cli.CliSpec {
@@ -139,30 +139,30 @@ function spec_cmds(): cli.CliSpec {
   let s = cli.new("tool", "ship things");
   s = s.flag("verbose", "v", "explain what is happening");
   s = s.option("name", "n", "who to ship as");
-  return s.command(deploy);
+  s.command(deploy)
 }
 
 function test_subcommand_parses(): test.TestOutcome {
   let a = accepted(spec_cmds(), ["tool", "-v", "deploy", "--env", "prod", "x"]);
-  return test.assert_true(a.subcommand().unwrap_or("") == "deploy" && a.is_set("verbose") && a.value_or("env", "") == "prod" && a.operands().len() == 1);
+  test.assert_true(a.subcommand().unwrap_or("") == "deploy" && a.is_set("verbose") && a.value_or("env", "") == "prod" && a.operands().len() == 1)
 }
 
 function test_unknown_command_errors(): test.TestOutcome {
-  return test.assert_eq(refusal(spec_cmds(), ["tool", "launch"]), "unknown command launch");
+  test.assert_eq(refusal(spec_cmds(), ["tool", "launch"]), "unknown command launch")
 }
 
 function test_no_subcommand_is_none(): test.TestOutcome {
   let a = accepted(spec_cmds(), ["tool", "-v"]);
-  return test.assert_true(a.subcommand().is_none() && a.is_set("verbose"));
+  test.assert_true(a.subcommand().is_none() && a.is_set("verbose"))
 }
 
 function test_subcommand_scopes_flags(): test.TestOutcome {
-  return test.assert_eq(refusal(spec_cmds(), ["tool", "deploy", "--name", "x"]), "unknown option --name");
+  test.assert_eq(refusal(spec_cmds(), ["tool", "deploy", "--name", "x"]), "unknown option --name")
 }
 
 function test_usage_lists_commands(): test.TestOutcome {
   let u = spec_cmds().usage();
-  return test.assert_true(u.contains("<command>") && u.contains("Commands:") && u.contains("deploy") && u.contains("push the build"));
+  test.assert_true(u.contains("<command>") && u.contains("Commands:") && u.contains("deploy") && u.contains("push the build"))
 }
 
 function test_completion_bash(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_completion_fish(): test.TestOutcome {
 }
 
 function test_completion_unknown_shell(): test.TestOutcome {
-  return test.assert_true(spec().completion("powershell").is_none());
+  test.assert_true(spec().completion("powershell").is_none())
 }
 
 function test_completion_quotes_help(): test.TestOutcome {
@@ -217,65 +217,65 @@ function test_completion_quotes_help(): test.TestOutcome {
 
 function test_manpage_sections(): test.TestOutcome {
   let m = spec().manpage("1");
-  return test.assert_true(m.contains(".TH \"greet\" \"1\"")
+  test.assert_true(m.contains(".TH \"greet\" \"1\"")
     && m.contains(".SH NAME\ngreet \\- print a greeting")
     && m.contains(".SH SYNOPSIS\n\\fBgreet\\fR [options] [args]")
     && m.contains(".SH DESCRIPTION\nprint a greeting")
-    && m.contains(".SH OPTIONS\n"));
+    && m.contains(".SH OPTIONS\n"))
 }
 
 function test_manpage_flags(): test.TestOutcome {
   let m = spec().manpage("1");
-  return test.assert_true(m.contains(".TP\n\\fB\\-n\\fR, \\fB\\-\\-name\\fR \\fI<value>\\fR\nwho to greet")
+  test.assert_true(m.contains(".TP\n\\fB\\-n\\fR, \\fB\\-\\-name\\fR \\fI<value>\\fR\nwho to greet")
     && m.contains(".TP\n\\fB\\-s\\fR, \\fB\\-\\-shout\\fR\nupper-case the greeting")
-    && !m.contains("\\-\\-shout\\fR \\fI<value>"));
+    && !m.contains("\\-\\-shout\\fR \\fI<value>"))
 }
 
 function test_manpage_commands(): test.TestOutcome {
   let m = spec_cmds().manpage("8");
-  return test.assert_true(m.contains(".TH \"tool\" \"8\"")
+  test.assert_true(m.contains(".TH \"tool\" \"8\"")
     && m.contains("\\fBtool\\fR [options] <command> [args]")
-    && m.contains(".SH COMMANDS\n.TP\n\\fBdeploy\\fR\npush the build"));
+    && m.contains(".SH COMMANDS\n.TP\n\\fBdeploy\\fR\npush the build"))
 }
 
 function test_manpage_roff_escapes_backslash(): test.TestOutcome {
   let s = cli.new("bs", "escaping");
   s = s.flag("win", "", "a \\ separator");
   let m = s.manpage("1");
-  return test.assert_true(m.contains("a \\\\ separator") && !m.contains("a \\ separator"));
+  test.assert_true(m.contains("a \\\\ separator") && !m.contains("a \\ separator"))
 }
 
 function test_manpage_roff_escapes_leading_dot(): test.TestOutcome {
   let s = cli.new("dot", ".config tool");
   s = s.flag("run", "", "./build first");
   let m = s.manpage("1");
-  return test.assert_true(m.contains(".SH DESCRIPTION\n\\&.config tool")
+  test.assert_true(m.contains(".SH DESCRIPTION\n\\&.config tool")
     && m.contains("\\&./build first")
-    && !m.contains("\n./build first"));
+    && !m.contains("\n./build first"))
 }
 
 function test_usage_spec_leaf(): test.TestOutcome {
   let k = spec().usage_spec();
-  return test.assert_eq(k, "bin \"greet\"\n"
+  test.assert_eq(k, "bin \"greet\"\n"
     + "about \"print a greeting\"\n"
     + "flag \"-n --name <name>\" help=\"who to greet\"\n"
     + "flag \"-s --shout\" help=\"upper-case the greeting\"\n"
     + "flag \"-v --verbose\" help=\"explain what is happening\"\n"
-    + "arg \"[args]...\" var=#true\n");
+    + "arg \"[args]...\" var=#true\n")
 }
 
 function test_usage_spec_commands(): test.TestOutcome {
   let k = spec_cmds().usage_spec();
-  return test.assert_true(k.contains("bin \"tool\"\n")
+  test.assert_true(k.contains("bin \"tool\"\n")
     && k.contains("cmd \"deploy\" help=\"push the build\" {\n  flag ")
     && k.contains("\n  arg \"[args]...\" var=#true\n}\n")
-    && !k.contains("\narg "));
+    && !k.contains("\narg "))
 }
 
 function test_usage_spec_quotes(): test.TestOutcome {
   let s = cli.new("q", "");
   s = s.flag("raw", "", "keep \"as is\", C:\\path");
-  return test.assert_eq(s.usage_spec(), "bin \"q\"\nflag \"--raw\" help=\"keep \\\"as is\\\", C:\\\\path\"\narg \"[args]...\" var=#true\n");
+  test.assert_eq(s.usage_spec(), "bin \"q\"\nflag \"--raw\" help=\"keep \\\"as is\\\", C:\\\\path\"\narg \"[args]...\" var=#true\n")
 }
 
 function main(): i32 {
@@ -317,5 +317,5 @@ function main(): i32 {
   r = r.it("usage spec leaf", test_usage_spec_leaf);
   r = r.it("usage spec commands", test_usage_spec_commands);
   r = r.it("usage spec quotes", test_usage_spec_quotes);
-  return r.finish();
+  r.finish()
 }

@@ -18,12 +18,12 @@ function keyword_name(t: lexer.Token): string {
   if let lexer.TokKeyword(k) = t {
     return k.name;
   }
-  return "";
+  ""
 }
 
 function token_line(t: lexer.Token): i32 {
   let (line, _) = token_place(t);
-  return line;
+  line
 }
 
 function token_place(t: lexer.Token): (i32, i32) {
@@ -59,14 +59,14 @@ function opens_non_block(t: lexer.Token): bool {
   if let lexer.TokKeyword(k) = t {
     return k.name == "match" || k.name == "struct" || k.name == "enum" || k.name == "trait" || k.name == "impl";
   }
-  return false;
+  false
 }
 
 function token_text(toks: lexer.Token[], i: i32): string {
   if i >= toks.len() {
     return "";
   }
-  return lexer.tok_spelling(toks[i]);
+  lexer.tok_spelling(toks[i])
 }
 
 // Whether the brace at `i` opens the fields of a struct literal: a spread, or
@@ -76,12 +76,12 @@ function opens_literal(toks: lexer.Token[], i: i32): bool {
     return true;
   }
   let next = token_text(toks, i + 3);
-  return token_text(toks, i + 2) == ":" && next != "while" && next != "for" && next != "loop";
+  token_text(toks, i + 2) == ":" && next != "while" && next != "for" && next != "loop"
 }
 
 // The line of the token after `i`, or 0.
 function line_after(toks: lexer.Token[], i: i32): i32 {
-  return if i + 1 < toks.len() { token_line(toks[i + 1]) } else { 0 };
+  if i + 1 < toks.len() { token_line(toks[i + 1]) } else { 0 }
 }
 
 pub function block_spans(toks: lexer.Token[]): BlockSpans {
@@ -152,7 +152,7 @@ pub function block_spans(toks: lexer.Token[]): BlockSpans {
     }
   }
   let (heads, commas) = line_columns(toks);
-  return BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of, heads: heads, commas: commas, matches: matches };
+  BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of, heads: heads, commas: commas, matches: matches }
 }
 
 function line_columns(toks: lexer.Token[]): (i32[], i32[]) {
@@ -171,7 +171,7 @@ function line_columns(toks: lexer.Token[]): (i32[], i32[]) {
       commas = commas.with(line, col);
     }
   }
-  return (heads, commas);
+  (heads, commas)
 }
 
 function else_owner(toks: lexer.Token[], i: i32, closed: i32): i32 {
@@ -185,5 +185,5 @@ function else_owner(toks: lexer.Token[], i: i32, closed: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }

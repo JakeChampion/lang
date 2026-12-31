@@ -94,7 +94,7 @@ function reordered(own re: f64[], n: i32): f64[] {
       re = re.with(j, v);
     }
   }
-  return re;
+  re
 }
 
 // The transform of the real values `input`, whose length is a power of 2:
@@ -128,7 +128,7 @@ function transform(own input: f64[]): (f64[], f64[]) {
     }
     half *= 2;
   }
-  return (re, im);
+  (re, im)
 }
 ```
 
@@ -138,7 +138,7 @@ function transform(own input: f64[]): (f64[], f64[]) {
 <<bands>>=
 // The highest frequency of the bands at the rate `rate`.
 function top(rate: i32): f64 {
-  return HIGH.min(rate as f64 / 2.0);
+  HIGH.min(rate as f64 / 2.0)
 }
 
 // The lowest frequency of the band `i` of `count`, in Hz. The band
@@ -147,7 +147,7 @@ pub function band_hz(i: i32, count: i32, rate: i32): f64 {
   if count <= 0 {
     return LOW;
   }
-  return LOW * (top(rate) / LOW).pow(i as f64 / (count as f64));
+  LOW * (top(rate) / LOW).pow(i as f64 / (count as f64))
 }
 
 // The last `SIZE` frames of `samples` as one channel from -1 to 1, with
@@ -167,7 +167,7 @@ function windowed(samples: [i32], channels: i32): f64[] {
     let w = 0.5 - 0.5 * (TAU * (k as f64) / ((SIZE - 1) as f64)).cos();
     out = out.append(sum / (32768.0 * (c as f64)) * w);
   }
-  return out;
+  out
 }
 
 // The level from 0 to 1 of the band `i` of `count`, from the squares of
@@ -193,7 +193,7 @@ function band_level(power: f64[], i: i32, count: i32, rate: i32): f64 {
     return 0.0;
   }
   let db = 10.0 * (most / (scale * scale)).log10();
-  return ((db - FLOOR) / -FLOOR).max(0.0).min(1.0);
+  ((db - FLOOR) / -FLOOR).max(0.0).min(1.0)
 }
 
 // The levels from 0 to 1 of `count` bands of the last frames of
@@ -217,6 +217,6 @@ pub function levels(samples: [i32], channels: i32, rate: i32, count: i32): f64[]
   for i in 0..count {
     out = out.append(band_level(power, i, count, rate));
   }
-  return out;
+  out
 }
 ```

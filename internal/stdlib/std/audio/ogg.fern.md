@@ -63,14 +63,14 @@ pub struct Decoder {
 struct Header { serial: u32, sequence: u32, granule: i64, flags: i32, payload: i32 }
 
 pub function default_limits(): Limits {
-  return Limits { max_streams: 16, max_packet_bytes: 1048576, max_pending_bytes: 4194304 };
+  Limits { max_streams: 16, max_packet_bytes: 1048576, max_pending_bytes: 4194304 }
 }
 
 pub function decoder(limits: Limits): Result[Decoder, pcm.AudioError] {
   if limits.max_streams < 1 || limits.max_streams > 256 || limits.max_packet_bytes < 0 || limits.max_pending_bytes < limits.max_packet_bytes {
     return Err(pcm.Limit);
   }
-  return Ok(Decoder { limits: limits, buffer: [], target: 27, phase: 0, offset: 0i64, streams: [], pending_bytes: 0 });
+  Ok(Decoder { limits: limits, buffer: [], target: 27, phase: 0, offset: 0i64, streams: [], pending_bytes: 0 })
 }
 
 function checksum(bytes: [u8]): u32 {
@@ -80,7 +80,7 @@ function checksum(bytes: [u8]): u32 {
     let byte = if i >= 22 && i < 26 { 0u32 } else { bytes[i] as u32 };
     crc = crc << 8u32 ^ lookup[(crc >> 24u32 ^ byte) as i32];
   }
-  return crc;
+  crc
 }
 
 function prefix(bytes: [u8]): Result[(), pcm.AudioError] {
@@ -93,7 +93,7 @@ function prefix(bytes: [u8]): Result[(), pcm.AudioError] {
   if (bytes[5] as i32 & 248) != 0 {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function header(bytes: [u8]): Result[Header, pcm.AudioError] {
@@ -104,10 +104,10 @@ function header(bytes: [u8]): Result[Header, pcm.AudioError] {
   if granule < -1i64 {
     return Err(pcm.Header);
   }
-  return Ok(Header {
+  Ok(Header {
     serial: wire.le(bytes, 14, 4) as u32, sequence: wire.le(bytes, 18, 4) as u32,
     granule: granule, flags: bytes[5] as i32, payload: 27 + bytes[26] as i32,
-  });
+  })
 }
 
 function detach(own streams: Stream[], serial: u32): (Stream[], Option[Stream]) {
@@ -120,7 +120,7 @@ function detach(own streams: Stream[], serial: u32): (Stream[], Option[Stream]) 
       others = others.append(stream);
     }
   }
-  return (others, selected);
+  (others, selected)
 }
 
 function select(own selected: Option[Stream], h: Header, others: i32, limits: Limits): Result[Stream, pcm.AudioError] {
@@ -184,7 +184,7 @@ function packets(own current: Stream, bytes: [u8], h: Header, offset: i64, own p
   if (h.flags & 4) != 0 && incomplete {
     return Err(pcm.Header);
   }
-  return Ok((Stream { serial: serial, next_sequence: h.sequence + 1u32, partial: partial, incomplete: incomplete, offset: first, page_offset: page_offset }, pending, completed));
+  Ok((Stream { serial: serial, next_sequence: h.sequence + 1u32, partial: partial, incomplete: incomplete, offset: first, page_offset: page_offset }, pending, completed))
 }
 
 function page(own bytes: u8[], offset: i64, own streams: Stream[], pending: i32, limits: Limits): Result[(Decoder, Page), pcm.AudioError] {
@@ -200,12 +200,12 @@ function page(own bytes: u8[], offset: i64, own streams: Stream[], pending: i32,
   }
   let decoder = Decoder { limits: limits, buffer: [], target: 27, phase: 0, offset: end, streams: others, pending_bytes: pending_bytes };
   let parsed = Page { serial: h.serial, sequence: h.sequence, granule: h.granule, continued: (h.flags & 1) != 0, bos: (h.flags & 2) != 0, eos: (h.flags & 4) != 0, offset: offset, packets: completed };
-  return Ok((decoder, parsed));
+  Ok((decoder, parsed))
 }
 
 function copy_count(target: i32, buffered: i32, available: i32): i32 {
   let count = target - buffered;
-  return if count > available { available } else { count };
+  if count > available { available } else { count }
 }
 
 pub function (own d: Decoder) feed(input: [u8]): Result[(Decoder, i32, Option[Page]), pcm.AudioError] {
@@ -244,7 +244,7 @@ pub function (d: Decoder) finish(): Result[(), pcm.AudioError] {
   if d.buffer.len() != 0 || d.streams.len() != 0 {
     return Err(pcm.Truncated);
   }
-  return Ok(());
+  Ok(())
 }
 ```
 
@@ -261,7 +261,7 @@ function with_checksum(own page: u8[]): u8[] {
   for k in 0..4 {
     page = page.with(22 + k, (crc >> (8 * k) as u32 & 255u32) as u8);
   }
-  return page;
+  page
 }
 
 function new_page(serial: u32, sequence: u32, granule: i64, flags: i32, lacing: [u8], body: [u8]): u8[] {
@@ -277,7 +277,7 @@ function new_page(serial: u32, sequence: u32, granule: i64, flags: i32, lacing: 
   for b in body {
     out = out.append(b);
   }
-  return with_checksum(out);
+  with_checksum(out)
 }
 
 // The pages of the stream `serial` that hold `packets`, from the sequence
@@ -316,7 +316,7 @@ pub function paged(packets: u8[][], serial: u32, sequence: u32, granule: i64): (
     from += size;
     at = end;
   }
-  return (out, sequence);
+  (out, sequence)
 }
 
 // The page `page` with the sequence number `sequence` and its checksum.
@@ -328,6 +328,6 @@ pub function resealed(page: [u8], sequence: u32): u8[] {
   for k in 0..4 {
     out = out.with(18 + k, (sequence >> (8 * k) as u32 & 255u32) as u8);
   }
-  return with_checksum(out);
+  with_checksum(out)
 }
 ```

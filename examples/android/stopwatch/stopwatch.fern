@@ -10,11 +10,11 @@ pub function elapsed_ms(started_at: i64, anteriority: i64, now: i64): i64 {
   if started_at == 0 {
     return anteriority;
   }
-  return anteriority + nonneg(now - started_at);
+  anteriority + nonneg(now - started_at)
 }
 
 pub function is_running(started_at: i64): bool {
-  return started_at != 0;
+  started_at != 0
 }
 
 // The new `started_at` after a start. Starting a running stopwatch keeps it.
@@ -22,12 +22,12 @@ pub function start(started_at: i64, now: i64): i64 {
   if started_at != 0 {
     return started_at;
   }
-  return now;
+  now
 }
 
 // The new `anteriority` after a pause.
 pub function pause(started_at: i64, anteriority: i64, now: i64): i64 {
-  return elapsed_ms(started_at, anteriority, now);
+  elapsed_ms(started_at, anteriority, now)
 }
 
 // "1:02:03", or "1:02" when the seconds are hidden.
@@ -39,13 +39,13 @@ pub function stopwatch_text(elapsed: i64, show_seconds: bool): string {
   if show_seconds {
     return text + ":" + two_digits(total_s % 60);
   }
-  return text;
+  text
 }
 
 // "HH:MM" for a local time given as milliseconds since the epoch.
 pub function clock_text(local_ms: i64): string {
   let minute_of_day = floor_mod(local_ms, 86400000) / 60000;
-  return two_digits(minute_of_day / 60) + ":" + two_digits(minute_of_day % 60);
+  two_digits(minute_of_day / 60) + ":" + two_digits(minute_of_day % 60)
 }
 
 // Milliseconds until the stopwatch text next changes. The display updates
@@ -55,12 +55,12 @@ pub function stopwatch_tick_in(elapsed: i64, show_seconds: bool): i64 {
   if show_seconds {
     return 1010 - floor_mod(elapsed, 1000);
   }
-  return 60010 - floor_mod(elapsed, 60000);
+  60010 - floor_mod(elapsed, 60000)
 }
 
 // Milliseconds until the clock text next changes.
 pub function clock_tick_in(local_ms: i64): i64 {
-  return 60010 - floor_mod(local_ms, 60000);
+  60010 - floor_mod(local_ms, 60000)
 }
 
 // The colour of the digits. They are red while the stopwatch is paused with
@@ -69,7 +69,7 @@ pub function stopwatch_color(running: bool, elapsed: i64): i32 {
   if !running && elapsed > 0 {
     return look.red();
   }
-  return look.ink();
+  look.ink()
 }
 
 // The words under the digits.
@@ -80,7 +80,7 @@ pub function status_text(running: bool, elapsed: i64): string {
   if elapsed > 0 {
     return "HOLD TO RESET";
   }
-  return "TAP TO START";
+  "TAP TO START"
 }
 
 // The ring around the digits has one dot for each second of the current
@@ -93,7 +93,7 @@ pub function ring_position(elapsed: i64, show_seconds: bool): i32 {
   if !show_seconds {
     unit = 60000;
   }
-  return (nonneg(elapsed) / unit % (RING_DOTS as i64)) as i32;
+  (nonneg(elapsed) / unit % (RING_DOTS as i64)) as i32
 }
 
 // The colour of dot `k` of the ring. The dots that passed are white while the
@@ -110,7 +110,7 @@ pub function ring_color(k: i32, elapsed: i64, show_seconds: bool, running: bool)
   if k < at {
     return look.muted();
   }
-  return look.outline();
+  look.outline()
 }
 
 // A press on the stopwatch that lasts this long resets it.
@@ -138,13 +138,13 @@ pub function beep_samples(rate: i32): i32[] {
     let a: f64 = 6.283185307179586 * (BEEP_HZ as f64) * (k as f64) / (rate as f64);
     out = out.append((16000.0 * gain * a.sin()) as i32);
   }
-  return out;
+  out
 }
 
 // The screen keeps on while the stopwatch runs. With the stopwatch turned
 // off the app is a bedside clock, so the screen keeps on all the time.
 pub function keep_screen_on(running: bool, stopwatch_enabled: bool): bool {
-  return running || !stopwatch_enabled;
+  running || !stopwatch_enabled
 }
 
 pub const BUTTONS_HIDE_DELAY_MS: i32 = 5000;
@@ -167,7 +167,7 @@ pub function burn_in_offset(panel: i32, content: i32, reserved: i32, displacemen
   if reach == 0 {
     return 0;
   }
-  return (nonneg(random as i64) % ((2 * reach + 1) as i64)) as i32 - reach;
+  (nonneg(random as i64) % ((2 * reach + 1) as i64)) as i32 - reach
 }
 
 // Milliseconds until the next beep, or -1 when the beeper is off. The beeper
@@ -177,7 +177,7 @@ pub function next_beep_in(elapsed: i64, interval_minutes: i32): i64 {
     return -1;
   }
   let period = interval_minutes as i64 * 60000;
-  return period - floor_mod(elapsed, period);
+  period - floor_mod(elapsed, period)
 }
 
 // The stored values of the app are lines of "key=value", with an integer
@@ -190,7 +190,7 @@ pub function stored(text: string, key: string, fallback: i64): i64 {
       }
     }
   }
-  return fallback;
+  fallback
 }
 
 // The text of a file of stored values.
@@ -199,7 +199,7 @@ pub function store(keys: string[], values: i64[]): string {
   for k in 0..keys.len() {
     out = out + keys[k] + "=" + values[k].to_string() + "\n";
   }
-  return out;
+  out
 }
 
 // The value of each setting in `text`, clamped to its range, or its default.
@@ -216,7 +216,7 @@ pub function load_settings(text: string): i32[] {
     }
     out = out.append(v as i32);
   }
-  return out;
+  out
 }
 
 pub function save_settings(values: i32[]): string {
@@ -227,7 +227,7 @@ pub function save_settings(values: i32[]): string {
     keys = keys.append(all[k].key);
     vs = vs.append(values[k] as i64);
   }
-  return store(keys, vs);
+  store(keys, vs)
 }
 
 // The value of setting `key` in `values`, or 0 when there is no such setting.
@@ -236,11 +236,11 @@ pub function value(values: i32[], key: string): i32 {
   if i < 0 || i >= values.len() {
     return 0;
   }
-  return values[i];
+  values[i]
 }
 
 pub function on(values: i32[], key: string): bool {
-  return value(values, key) != 0;
+  value(values, key) != 0
 }
 
 function parse_i64(s: string): Option[i64] {
@@ -266,7 +266,7 @@ function parse_i64(s: string): Option[i64] {
   if neg {
     return Some(-v);
   }
-  return Some(v);
+  Some(v)
 }
 
 pub function about_text(total_runtime_ms: i64): string {
@@ -275,7 +275,7 @@ pub function about_text(total_runtime_ms: i64): string {
   if hours == 1 {
     unit = " hour";
   }
-  return "Usage\nStart or pause: tap\nReset: long tap\nMenu: tap anywhere\n\nStats\nTotal runtime: " + hours.to_string() + unit + "\n\nThe logic of this app is written in Fern.";
+  "Usage\nStart or pause: tap\nReset: long tap\nMenu: tap anywhere\n\nStats\nTotal runtime: " + hours.to_string() + unit + "\n\nThe logic of this app is written in Fern."
 }
 
 // One row of the settings screen. A toggle stores 0 or 1. A slider stores a
@@ -296,16 +296,16 @@ function toggle(key: string, section: string, title: string, summary: string, on
   if on {
     d = 1;
   }
-  return Setting { key: key, section: section, title: title, summary: summary, toggle: true, min: 0, max: 1, default: d };
+  Setting { key: key, section: section, title: title, summary: summary, toggle: true, min: 0, max: 1, default: d }
 }
 
 function slider(key: string, section: string, title: string, summary: string, min: i32, max: i32, d: i32): Setting {
-  return Setting { key: key, section: section, title: title, summary: summary, toggle: false, min: min, max: max, default: d };
+  Setting { key: key, section: section, title: title, summary: summary, toggle: false, min: min, max: max, default: d }
 }
 
 // The settings, in the order that the settings screen shows them.
 pub function settings(): Setting[] {
-  return [
+  [
     toggle("clock_enabled", "Clock", "Show the clock", "", true),
     toggle("clock_thin", "Clock", "Thin font", "", true),
     slider("clock_opacity", "Clock", "Opacity", "", 1, 20, 13),
@@ -318,7 +318,7 @@ pub function settings(): Setting[] {
     slider("beep_interval", "Beeper", "Beep interval", "A beep at each multiple of this time on the stopwatch", 0, 120, 0),
     toggle("beep_override_silent", "Beeper", "Override silent mode", "Use the alarm volume, which sounds when the phone is silent", false),
     slider("burn_in", "Global", "Screen burn-in protection", "The content moves by this amount every minute", 0, BURN_IN_MAX, 0),
-  ];
+  ]
 }
 
 // The index of the setting with `key`, or -1.
@@ -331,13 +331,13 @@ pub function setting_index(key: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 // A value clamped to the range of setting `i`.
 pub function setting_clamp(i: i32, value: i32): i32 {
   let s = settings()[i];
-  return clamp(value, s.min, s.max);
+  clamp(value, s.min, s.max)
 }
 
 // The label beside a slider.
@@ -356,21 +356,21 @@ pub function setting_value_text(i: i32, value: i32): string {
   if s.key == "clock_size" || s.key == "stopwatch_size" {
     return v.to_string() + " sp";
   }
-  return v.to_string();
+  v.to_string()
 }
 
 function two_digits(n: i64): string {
   if n < 10 {
     return "0" + n.to_string();
   }
-  return n.to_string();
+  n.to_string()
 }
 
 function nonneg(n: i64): i64 {
   if n < 0 {
     return 0;
   }
-  return n;
+  n
 }
 
 function floor_mod(n: i64, d: i64): i64 {
@@ -378,7 +378,7 @@ function floor_mod(n: i64, d: i64): i64 {
   if r < 0 {
     return r + d;
   }
-  return r;
+  r
 }
 
 function clamp(v: i32, lo: i32, hi: i32): i32 {
@@ -388,5 +388,5 @@ function clamp(v: i32, lo: i32, hi: i32): i32 {
   if v > hi {
     return hi;
   }
-  return v;
+  v
 }

@@ -8,5 +8,5 @@ function main(): i32 {
     return 2;
   };
   print(nqueens.queens(n).to_string());
-  return 0;
+  0
 }

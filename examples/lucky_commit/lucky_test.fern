@@ -4,23 +4,23 @@ import "std/test";
 import "./lucky";
 
 function unsigned_commit(spaces: string, padding: string): string {
-  return "tree 0123456701234567012345670123456701234567\n"
+  "tree 0123456701234567012345670123456701234567\n"
     + "parent 7654321076543210765432107654321076543210\n"
     + "author Foo Bár <foo@example.com> 1513980859 -0500\n"
     + "committer Baz Qux <baz@example.com> 1513980898 -0500\n"
     + "\n"
     + "Do a thing\n"
     + "\n"
-    + "Makes some changes to the foo feature" + spaces + padding + "\n";
+    + "Makes some changes to the foo feature" + spaces + padding + "\n"
 }
 
 function signature(): string {
   let line = " AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n";
-  return "gpgsig -----BEGIN PGP SIGNATURE-----\n \n" + line.repeat(6) + " =AAAA\n -----END PGP SIGNATURE-----";
+  "gpgsig -----BEGIN PGP SIGNATURE-----\n \n" + line.repeat(6) + " =AAAA\n -----END PGP SIGNATURE-----"
 }
 
 function signed_commit(spaces: string, padding: string): string {
-  return "tree 0123456701234567012345670123456701234567\n"
+  "tree 0123456701234567012345670123456701234567\n"
     + "parent 7654321076543210765432107654321076543210\n"
     + "author Foo Bár <foo@example.com> 1513980859 -0500\n"
     + "committer Baz Qux <baz@example.com> 1513980898 -0500\n"
@@ -28,11 +28,11 @@ function signed_commit(spaces: string, padding: string): string {
     + "\n"
     + "Do a thing\n"
     + "\n"
-    + "Makes some changes to the foo feature\n";
+    + "Makes some changes to the foo feature\n"
 }
 
 function signed_merge_commit(spaces: string, padding: string): string {
-  return "tree 0123456701234567012345670123456701234567\n"
+  "tree 0123456701234567012345670123456701234567\n"
     + "parent 7654321076543210765432107654321076543210\n"
     + "parent 2468246824682468246824682468246824682468\n"
     + "author Foo Bár <foo@example.com> 1513980859 -0500\n"
@@ -41,11 +41,11 @@ function signed_merge_commit(spaces: string, padding: string): string {
     + "\n"
     + "Do a thing\n"
     + "\n"
-    + "Makes some changes to the foo feature\n";
+    + "Makes some changes to the foo feature\n"
 }
 
 function gpg_text_in_message(spaces: string, padding: string): string {
-  return "tree 0123456701234567012345670123456701234567\n"
+  "tree 0123456701234567012345670123456701234567\n"
     + "parent 7654321076543210765432107654321076543210\n"
     + "author Foo Bár <foo@example.com> 1513980859 -0500\n"
     + "committer Baz Qux <baz@example.com> 1513980898 -0500\n"
@@ -53,21 +53,21 @@ function gpg_text_in_message(spaces: string, padding: string): string {
     + "For no particular reason, this commit message looks like a GPG signature.\n"
     + "gpgsig -----END PGP SIGNATURE-----\n"
     + "\n"
-    + "So anyway, that's fun." + spaces + padding + "\n";
+    + "So anyway, that's fun." + spaces + padding + "\n"
 }
 
 function gpg_text_in_email(spaces: string, padding: string): string {
-  return "tree 0123456701234567012345670123456701234567\n"
+  "tree 0123456701234567012345670123456701234567\n"
     + "parent 7654321076543210765432107654321076543210\n"
     + "author Foo Bár <-----END PGP SIGNATURE-----@example.com> 1513980859 -0500\n"
     + "committer Baz Qux <baz@example.com> 1513980898 -0500\n"
     + "\n"
     + "For no particular reason, the commit author's email has a GPG signature marker."
-    + spaces + padding + "\n";
+    + spaces + padding + "\n"
 }
 
 function pathological_commit(spaces: string, padding: string): string {
-  return "tree 0123456701234567012345670123456701234567\n"
+  "tree 0123456701234567012345670123456701234567\n"
     + "parent 7654321076543210765432107654321076543210\n"
     + "author Foo Bár <foo@example.com> 1513980859 -0500\n"
     + "committer Baz Qux <baz@example.com> 1513980898 -0500\n"
@@ -82,21 +82,21 @@ function pathological_commit(spaces: string, padding: string): string {
     + "header, so the dynamic padding will start one byte too late to be 64-byte \n"
     + "aligned. We should detect this case and add 105 bytes of static padding, \n"
     + "to ensure that the dynamic padding is aligned. This is the only case where \n"
-    + "ProcessedCommit will add more than 63 bytes of static padding." + spaces + padding + "\n\n\n";
+    + "ProcessedCommit will add more than 63 bytes of static padding." + spaces + padding + "\n\n\n"
 }
 
 function nonced_commit(spaces: string, padding: string, message: string): string {
-  return "tree 0123456701234567012345670123456701234567\n"
+  "tree 0123456701234567012345670123456701234567\n"
     + "parent 7654321076543210765432107654321076543210\n"
     + "author Foo Bár <foo@example.com> 1513980859 -0500\n"
     + "committer Baz Qux <baz@example.com> 1513980898 -0500\n"
     + "nonce " + spaces + padding + "\n"
     + "\n"
-    + message;
+    + message
 }
 
 function foo_message(): string {
-  return "Do a thing\n\nMakes some changes to the foo feature\n";
+  "Do a thing\n\nMakes some changes to the foo feature\n"
 }
 
 function test_nonce_header_replaced(): test.TestOutcome {
@@ -105,11 +105,11 @@ function test_nonce_header_replaced(): test.TestOutcome {
   if again.commit.len() != first.len() {
     return test.fail("a second run changed the length of the commit");
   }
-  return check_layout(again, nonced_commit(spaces(41), tabs(), foo_message()));
+  check_layout(again, nonced_commit(spaces(41), tabs(), foo_message()))
 }
 
 function test_nonce_header_signed(): test.TestOutcome {
-  return check_layout(lucky.process_header(signed_commit("", "")), signed_commit(spaces(31), tabs()));
+  check_layout(lucky.process_header(signed_commit("", "")), signed_commit(spaces(31), tabs()))
 }
 
 // The search in header mode finds a commit with the prefix, and the message
@@ -132,15 +132,15 @@ function test_search_with_nonce_header(): test.TestOutcome {
 }
 
 function tabs(): string {
-  return "\t".repeat(48);
+  "\t".repeat(48)
 }
 
 function spaces(n: i32): string {
-  return " ".repeat(n);
+  " ".repeat(n)
 }
 
 function check_processed(input: string, expected: string): test.TestOutcome {
-  return check_layout(lucky.process(input), expected);
+  check_layout(lucky.process(input), expected)
 }
 
 function check_layout(p: lucky.Processed, expected: string): test.TestOutcome {
@@ -150,17 +150,17 @@ function check_layout(p: lucky.Processed, expected: string): test.TestOutcome {
   if (p.header_len + p.padding_at) % 64 != 0 {
     return test.fail("the dynamic padding is not 64-byte aligned");
   }
-  return test.assert_eq(p.commit, expected);
+  test.assert_eq(p.commit, expected)
 }
 
 function spec_of(algo: lucky.Algo, s: string): lucky.Spec {
-  return match lucky.parse_spec(algo, s) {
+  match lucky.parse_spec(algo, s) {
     Ok(spec) => spec,
     Err(e) => {
       eprint("bad spec " + s + ": " + e.message());
       lucky.Spec { data: [], mask: [] }
     },
-  };
+  }
 }
 
 // check_search runs the search over [start, start + count) and compares the
@@ -185,18 +185,18 @@ function check_search(algo: lucky.Algo, input: string, prefix: string, start: i6
 function test_search_failure(): test.TestOutcome {
   let p = lucky.process(signed_commit("", ""));
   let job = lucky.job(lucky.Algo.Sha1, p, spec_of(lucky.Algo.Sha1, "0102034"));
-  return test.assert_true(lucky.search(job, 0, 100, 3, 10) == None);
+  test.assert_true(lucky.search(job, 0, 100, 3, 10) == None)
 }
 
 function sha1_8f1e428(): u32[] {
-  return [0x8f1e428e as u32, 0xc25b1ea8 as u32, 0x8389165e as u32, 0xeb3fbdff as u32, 0xbf7c3267 as u32];
+  [0x8f1e428e as u32, 0xc25b1ea8 as u32, 0x8389165e as u32, 0xeb3fbdff as u32, 0xbf7c3267 as u32]
 }
 
 function test_search_without_signature(): test.TestOutcome {
-  return check_search(
+  check_search(
     lucky.Algo.Sha1, unsigned_commit("", ""), "8f1e428", 0, 100,
     unsigned_commit(spaces(61), "  \t                                             "), sha1_8f1e428(),
-  );
+  )
 }
 
 function test_search_sha256_without_signature(): test.TestOutcome {
@@ -204,10 +204,10 @@ function test_search_sha256_without_signature(): test.TestOutcome {
     0x8d84635e as u32, 0x3c969997 as u32, 0x8993a0b2 as u32, 0x7b144cd1 as u32,
     0x97abdfdc as u32, 0x88223259 as u32, 0x116651b4 as u32, 0x0076f9f6 as u32,
   ];
-  return check_search(
+  check_search(
     lucky.Algo.Sha256, unsigned_commit("", ""), "8d84635", 0, 100,
     unsigned_commit(spaces(61), "      \t                                         "), hash,
-  );
+  )
 }
 
 function test_sha256_lane_ranges(): test.TestOutcome {
@@ -220,28 +220,28 @@ function test_sha256_lane_ranges(): test.TestOutcome {
       return test.fail("SHA-256 lane range");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_search_with_placeholders(): test.TestOutcome {
-  return check_search(
+  check_search(
     lucky.Algo.Sha1, unsigned_commit("", ""), "8f1e428__2", 0, 100,
     unsigned_commit(spaces(61), "  \t                                             "), sha1_8f1e428(),
-  );
+  )
 }
 
 function test_search_with_multi_word_spec(): test.TestOutcome {
-  return check_search(
+  check_search(
     lucky.Algo.Sha1, unsigned_commit("", ""), "8f1e428ec", 0, 100,
     unsigned_commit(spaces(61), "  \t                                             "), sha1_8f1e428(),
-  );
+  )
 }
 
 function test_search_with_full_spec(): test.TestOutcome {
-  return check_search(
+  check_search(
     lucky.Algo.Sha1, unsigned_commit("", ""), "8f1e428ec25b1ea88389165eeb3fbdffbf7c3267", 0, lucky.SEARCH_SPACE,
     unsigned_commit(spaces(61), "  \t                                             "), sha1_8f1e428(),
-  );
+  )
 }
 
 function test_search_after_many_iterations(): test.TestOutcome {
@@ -265,18 +265,18 @@ function test_search_after_many_iterations(): test.TestOutcome {
 
 function test_search_with_large_specifier(): test.TestOutcome {
   let hash: u32[] = [0x008429bb as u32, 0x16236716 as u32, 0x20cd203e as u32, 0x57d62217 as u32, 0x4ba2b8c3 as u32];
-  return check_search(
+  check_search(
     lucky.Algo.Sha1, unsigned_commit("", ""), "00", 1 as i64 << 40, 256,
     unsigned_commit(spaces(61), "\t  \t \t                                         \t"), hash,
-  );
+  )
 }
 
 function test_search_with_signature(): test.TestOutcome {
   let hash: u32[] = [0x495fb74a as u32, 0x51f99d4f as u32, 0xf837bf24 as u32, 0x39c7b946 as u32, 0xe39f56a7 as u32];
-  return check_search(
+  check_search(
     lucky.Algo.Sha1, signed_commit("", ""), "495fb", 0, 100,
     signed_commit(spaces(31), "      \t\t                                        "), hash,
-  );
+  )
 }
 
 function test_static_padding_lengths(): test.TestOutcome {
@@ -287,7 +287,7 @@ function test_static_padding_lengths(): test.TestOutcome {
     lucky.static_padding_length(940, 991),
   ];
   let want: i32[] = [19, 0, 63, 28, 8, 8, 72];
-  return test.assert_eq_array(got, want);
+  test.assert_eq_array(got, want)
 }
 
 function check_spec(algo: lucky.Algo, s: string, data: u32[], mask: u32[]): test.TestOutcome {
@@ -316,11 +316,11 @@ function check_spec_error(algo: lucky.Algo, s: string, expected: string): test.T
 }
 
 function sha1_words(a: u32, b: u32): u32[] {
-  return [a, b, 0 as u32, 0 as u32, 0 as u32];
+  [a, b, 0 as u32, 0 as u32, 0 as u32]
 }
 
 function sha256_words(a: u32, b: u32): u32[] {
-  return [a, b, 0 as u32, 0 as u32, 0 as u32, 0 as u32, 0 as u32, 0 as u32];
+  [a, b, 0 as u32, 0 as u32, 0 as u32, 0 as u32, 0 as u32, 0 as u32]
 }
 
 function test_parse_specs(): test.TestOutcome {
@@ -344,13 +344,13 @@ function test_parse_specs(): test.TestOutcome {
       return c;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_parse_spec_mixed_underscores(): test.TestOutcome {
   let data: u32[] = [0x10203040 as u32, 0x50607080 as u32, 0x90a0b0c0 as u32, 0xd0e0f000 as u32, 0xf00d0000 as u32];
   let mask: u32[] = [0xf0f0f0f0 as u32, 0xf0f0f0f0 as u32, 0xf0f0f0f0 as u32, 0xf0f0f0f0 as u32, 0xffff0000 as u32];
-  return check_spec(lucky.Algo.Sha1, "1_2_3_4_5_6_7_8_9_a_b_c_d_e_f_0_f00d", data, mask);
+  check_spec(lucky.Algo.Sha1, "1_2_3_4_5_6_7_8_9_a_b_c_d_e_f_0_f00d", data, mask)
 }
 
 function test_parse_spec_lengths(): test.TestOutcome {
@@ -382,7 +382,7 @@ function test_parse_spec_lengths(): test.TestOutcome {
   if let Fail(_) = sha256 {
     return sha256;
   }
-  return check_spec_error(lucky.Algo.Sha256, full + "1234567812345678123456781", too_long);
+  check_spec_error(lucky.Algo.Sha256, full + "1234567812345678123456781", too_long)
 }
 
 function test_parse_spec_invalid_characters(): test.TestOutcome {
@@ -395,11 +395,11 @@ function test_parse_spec_invalid_characters(): test.TestOutcome {
   if let Fail(_) = odd {
     return odd;
   }
-  return check_spec_error(lucky.Algo.Sha1, "ab✓", "hash spec contains invalid character '✓' (only hex characters and underscores are allowed)");
+  check_spec_error(lucky.Algo.Sha1, "ab✓", "hash spec contains invalid character '✓' (only hex characters and underscores are allowed)")
 }
 
 function word_spec(s: string): lucky.Spec {
-  return spec_of(lucky.Algo.Sha1, s);
+  spec_of(lucky.Algo.Sha1, s)
 }
 
 function test_spec_matches(): test.TestOutcome {
@@ -407,22 +407,22 @@ function test_spec_matches(): test.TestOutcome {
   let half: u32[] = [0x0102034f as u32, 0x05060708 as u32, 0x090a0b0c as u32, 0x0d0e0f10 as u32, 0x11121314 as u32];
   let ones: u32[] = [0x1e1e1e1e as u32, 0x1e1e1e1e as u32, 0x1e1e1e1e as u32, 0x1e1e1e1e as u32, 0x1e1e1e1e as u32];
   let twos: u32[] = [0x21212121 as u32, 0x21212121 as u32, 0x21212121 as u32, 0x21212121 as u32, 0x21212121 as u32];
-  return test.assert_true(
+  test.assert_true(
     word_spec("1").matches(ones) && !word_spec("1").matches(twos) && word_spec("010203").matches(fives)
       && word_spec("0102034").matches(half) && !word_spec("0102035").matches(fives)
       && !word_spec("0105034").matches(half),
-  );
+  )
 }
 
 function test_sha256_detection(): test.TestOutcome {
   let sha1 = "tree " + "0".repeat(40) + "\nauthor x\n";
   let sha256 = "tree " + "0".repeat(64) + "\nauthor x\n";
-  return test.assert_true(!lucky.looks_like_sha256(sha1) && lucky.looks_like_sha256(sha256));
+  test.assert_true(!lucky.looks_like_sha256(sha1) && lucky.looks_like_sha256(sha256))
 }
 
 function test_padding_order(): test.TestOutcome {
   // Bit 0 is the last byte of the first group of 8, and bit 8 the last of the second.
-  return test.assert_eq(lucky.padding(0x101), "       \t       \t" + spaces(32));
+  test.assert_eq(lucky.padding(0x101), "       \t       \t" + spaces(32))
 }
 
 function main(): i32 {
@@ -458,5 +458,5 @@ function main(): i32 {
   r = r.it("search with a large specifier", test_search_with_large_specifier);
   r = r.it("search with a signature", test_search_with_signature);
   r = r.it("search with a nonce header", test_search_with_nonce_header);
-  return r.finish();
+  r.finish()
 }

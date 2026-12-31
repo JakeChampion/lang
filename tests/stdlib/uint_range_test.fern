@@ -3,20 +3,20 @@ import "std/u32";
 import "std/u64";
 
 function test_u32_abs_diff(): test.TestOutcome {
-  return test.assert_true((5 as u32).abs_diff(8 as u32) == 3 as u32
-    && (8 as u32).abs_diff(5 as u32) == 3 as u32);
+  test.assert_true((5 as u32).abs_diff(8 as u32) == 3 as u32
+    && (8 as u32).abs_diff(5 as u32) == 3 as u32)
 }
 
 function test_u32_abs_diff_max(): test.TestOutcome {
   let big = 0 as u32 - 1 as u32;
-  return test.assert_true(big.abs_diff(0 as u32) == big);
+  test.assert_true(big.abs_diff(0 as u32) == big)
 }
 
 function test_u32_in_range(): test.TestOutcome {
   if !(5 as u32).is_in_range(1 as u32, 10 as u32) {
     return test.fail("5 in [1,10)");
   }
-  return test.assert_true(!(10 as u32).is_in_range(1 as u32, 10 as u32));
+  test.assert_true(!(10 as u32).is_in_range(1 as u32, 10 as u32))
 }
 
 function test_u32_range_max(): test.TestOutcome {
@@ -24,19 +24,19 @@ function test_u32_range_max(): test.TestOutcome {
   if !big.is_in_range_incl(0 as u32, big) {
     return test.fail("MAX in inclusive");
   }
-  return test.assert_true(!big.is_in_range(0 as u32, big));
+  test.assert_true(!big.is_in_range(0 as u32, big))
 }
 
 function test_u64_abs_diff(): test.TestOutcome {
-  return test.assert_true((5000000000 as u64).abs_diff(3000000000 as u64) == 2000000000 as u64
-    && (3000000000 as u64).abs_diff(5000000000 as u64) == 2000000000 as u64);
+  test.assert_true((5000000000 as u64).abs_diff(3000000000 as u64) == 2000000000 as u64
+    && (3000000000 as u64).abs_diff(5000000000 as u64) == 2000000000 as u64)
 }
 
 function test_u64_in_range(): test.TestOutcome {
   if !(5 as u64).is_in_range(1 as u64, 10 as u64) {
     return test.fail("5 in [1,10)");
   }
-  return test.assert_true((10 as u64).is_in_range_incl(1 as u64, 10 as u64));
+  test.assert_true((10 as u64).is_in_range_incl(1 as u64, 10 as u64))
 }
 
 function test_u64_range_max(): test.TestOutcome {
@@ -44,7 +44,7 @@ function test_u64_range_max(): test.TestOutcome {
   if !big.is_in_range_incl(0 as u64, big) {
     return test.fail("MAX in inclusive");
   }
-  return test.assert_true(!big.is_in_range(0 as u64, big));
+  test.assert_true(!big.is_in_range(0 as u64, big))
 }
 
 function main(): i32 {
@@ -56,5 +56,5 @@ function main(): i32 {
   r = r.it("u64 abs_diff", test_u64_abs_diff);
   r = r.it("u64 in_range", test_u64_in_range);
   r = r.it("u64 range max", test_u64_range_max);
-  return r.finish();
+  r.finish()
 }

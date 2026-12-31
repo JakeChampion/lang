@@ -16,17 +16,17 @@ pub struct Ref { dest: u8[], title: u8[] }
 pub struct Def { end: i32, label: string, dest: u8[], title: u8[] }
 
 function no_def(): Def {
-  return Def { end: -1, label: "", dest: [], title: [] };
+  Def { end: -1, label: "", dest: [], title: [] }
 }
 
 pub function is_punct(c: i32): bool {
-  return c >= 33 && c <= 47 || c >= 58 && c <= 64 || c >= 91 && c <= 96 || c >= 123 && c <= 126;
+  c >= 33 && c <= 47 || c >= 58 && c <= 64 || c >= 91 && c <= 96 || c >= 123 && c <= 126
 }
 
 // The whitespace of cmark: space, tab, line feed, vertical tab, form feed and
 // carriage return.
 pub function is_space(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }
 
 // The byte at `i` of a text that ends at `end`, or 0 after its end.
@@ -34,7 +34,7 @@ function byte(s: u8[], i: i32, end: i32): i32 {
   if i < end {
     return s[i] as i32;
   }
-  return 0;
+  0
 }
 
 function skip_spaces(s: u8[], i: i32, end: i32): i32 {
@@ -42,7 +42,7 @@ function skip_spaces(s: u8[], i: i32, end: i32): i32 {
   while byte(s, j, end) == 32 || byte(s, j, end) == 9 {
     j += 1;
   }
-  return j;
+  j
 }
 
 // The index after a line ending at `i`, or `i` at the end of the text, or -1.
@@ -57,7 +57,7 @@ function line_end(s: u8[], i: i32, end: i32): i32 {
   if j > i || j >= end {
     return j;
   }
-  return -1;
+  -1
 }
 
 // Spaces and tabs, then at most one line ending, then spaces and tabs.
@@ -67,7 +67,7 @@ function spnl(s: u8[], i: i32, end: i32): i32 {
   if k > j {
     return skip_spaces(s, k, end);
   }
-  return j;
+  j
 }
 
 // The index after the `]` of a link label that starts at `i`, or -1. The
@@ -97,7 +97,7 @@ pub function label_end(s: u8[], i: i32, end: i32): i32 {
   if byte(s, j, end) == 93 {
     return j + 1;
   }
-  return -1;
+  -1
 }
 
 // The end of a link destination that starts at `i`, or -1. The text ends
@@ -120,7 +120,7 @@ pub function dest_end(s: u8[], i: i32, end: i32): i32 {
     }
     return -1;
   }
-  return bare_dest_end(s, i, end);
+  bare_dest_end(s, i, end)
 }
 
 // A destination without brackets: no whitespace, and each unescaped
@@ -147,7 +147,7 @@ function bare_dest_end(s: u8[], i: i32, end: i32): i32 {
   if j == i && byte(s, j, end) != 41 || j >= end || depth != 0 {
     return -1;
   }
-  return j;
+  j
 }
 
 // The end of a link title that starts at `i`, or -1: text in double quotes,
@@ -175,7 +175,7 @@ pub function title_end(s: u8[], i: i32, end: i32): i32 {
       return last;
     }
   }
-  return last;
+  last
 }
 
 function has_text(s: u8[], a: i32, b: i32): bool {
@@ -184,7 +184,7 @@ function has_text(s: u8[], a: i32, b: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The definition that starts at `i` in the text of a paragraph, which ends
@@ -221,7 +221,7 @@ pub function parse_def(s: u8[], i: i32, end: i32): Def {
   if stop < 0 {
     return no_def();
   }
-  return Def { end: stop, label: normalize(s[i + 1:le - 1]), dest: dest, title: title };
+  Def { end: stop, label: normalize(s[i + 1:le - 1]), dest: dest, title: title }
 }
 
 // The form of a label that two matching labels share: Unicode case folding,
@@ -250,7 +250,7 @@ pub function normalize(label: [u8]): string {
   }
   let out = buf_take(b);
   buf_free(b);
-  return out;
+  out
 }
 
 // The label as the case folding of cmark reads it: each byte where no valid
@@ -276,7 +276,7 @@ function folded_text(label: [u8]): string {
   }
   let out = buf_take(b);
   buf_free(b);
-  return out;
+  out
 }
 
 // True when `normalize` gives the label as it is: ASCII with no capital
@@ -292,12 +292,12 @@ function is_normal(label: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // True for a printable ASCII byte that is not a capital letter.
 function keeps(c: i32): bool {
-  return c > 32 && c < 127 && (c < 65 || c > 90);
+  c > 32 && c < 127 && (c < 65 || c > 90)
 }
 
 // Adds each definition at the start of `s[from:end]` to `refs`. The first
@@ -315,5 +315,5 @@ pub function take_defs(s: u8[], from: i32, end: i32, refs: Map[string, Ref]): (i
     }
     i = d.end;
   }
-  return (i, out);
+  (i, out)
 }

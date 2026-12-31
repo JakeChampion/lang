@@ -38,15 +38,15 @@ const PLAIN: i32 = -1;
 const NOT_READ: string = "The app cannot read this archive.";
 
 function is_zip(name: string): bool {
-  return name.to_lower().ends_with_any(ZIP_ENDS);
+  name.to_lower().ends_with_any(ZIP_ENDS)
 }
 
 function is_seven(name: string): bool {
-  return name.to_lower().ends_with(".7z");
+  name.to_lower().ends_with(".7z")
 }
 
 function is_tar(name: string): bool {
-  return name.to_lower().ends_with_any(TAR_ENDS);
+  name.to_lower().ends_with_any(TAR_ENDS)
 }
 
 // The method that packed the file `name`, or 0.
@@ -57,12 +57,12 @@ function packing(name: string): i32 {
       return end.1;
     }
   }
-  return 0;
+  0
 }
 
 // True when the app lists and extracts the file `name`.
 pub function opens(name: string): bool {
-  return is_zip(name) || is_tar(name) || is_seven(name) || packing(name) != 0;
+  is_zip(name) || is_tar(name) || is_seven(name) || packing(name) != 0
 }
 
 // The name of the folder that gets the files of the archive `name`, or
@@ -74,7 +74,7 @@ pub function plain_name(name: string): string {
       return name.take(name.len() - end.len());
     }
   }
-  return name + " files";
+  name + " files"
 }
 
 // The offset of the deflate stream of a gzip file with the first bytes
@@ -103,7 +103,7 @@ function gzip_body(head: u8[]): Result[i64, string] {
   if at >= head.len() {
     return Err(NOT_READ);
   }
-  return Ok(at as i64);
+  Ok(at as i64)
 }
 
 // The whole file `path`, when it has at most pack.MOST bytes.
@@ -144,7 +144,7 @@ function plain_flow(place: store.Place, path: string): Result[archive.Flow, stri
   let Some(bytes) = plain else {
     return Err(NOT_READ);
   };
-  return Ok(archive.flow(archive.memory(bytes), 0i64, bytes.len() as i64, false));
+  Ok(archive.flow(archive.memory(bytes), 0i64, bytes.len() as i64, false))
 }
 
 // A flow with the bytes that the app took from it and did not use yet.
@@ -161,7 +161,7 @@ function take(own f: Feed, count: i32): Result[(Feed, u8[]), string] {
     at = 0;
   }
   let to = (at + count).min(held.len());
-  return Ok((Feed { flow: flow, held: held, at: to, passed: passed + (to - at) as i64 }, ntlm.part(held, at, to)));
+  Ok((Feed { flow: flow, held: held, at: to, passed: passed + (to - at) as i64 }, ntlm.part(held, at, to)))
 }
 
 // The feed after `count` bytes that the app does not use.
@@ -176,7 +176,7 @@ function skip(own f: Feed, count: i64): Result[Feed, string] {
     }
     left -= part.len() as i64;
   }
-  return Ok(feed);
+  Ok(feed)
 }
 
 // A number of a tar header: octal digits, or a binary number when the
@@ -194,7 +194,7 @@ function tar_number(field: u8[]): i64 {
       out = out * 8i64 + (b - 48u8) as i64;
     }
   }
-  return out;
+  out
 }
 
 // The text of a tar header field, which ends at its first zero byte.
@@ -203,7 +203,7 @@ function tar_text(field: u8[]): string {
   while end < field.len() && field[end] != 0u8 {
     end += 1;
   }
-  return utf8.from_bytes_lossy(field.take(end));
+  utf8.from_bytes_lossy(field.take(end))
 }
 
 // The path of a pax header, or "": its records are "LENGTH path=VALUE"
@@ -216,7 +216,7 @@ function pax_path(data: u8[]): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // One file or folder of a tar archive: its name, its size, and true for
@@ -305,7 +305,7 @@ pub function list(place: store.Place, path: string, secret: string): Result[arch
   if packing(path) != 0 {
     return Ok([archive.member(plain_name(store.base(path)), PLAIN, -1i64, -1i64, 0i64, 0i64)]);
   }
-  return archive.members(archive.file(place, path));
+  archive.members(archive.file(place, path))
 }
 
 // Extracts the 7z archive `path` into the folder `into` of `to`. With
@@ -346,7 +346,7 @@ function seven_extract(place: store.Place, path: string, to: store.Place, into: 
     pack.put(to, target, if f.group < 0 { [] } else { seven.file_bytes(held, f)? })?;
     count += 1;
   }
-  return Ok(count);
+  Ok(count)
 }
 
 // Makes the folder `dir` and each folder above it that `made` does not have.
@@ -358,7 +358,7 @@ function ensure(place: store.Place, dir: string, own made: string[]): Result[str
   if store.list(place, dir).is_err() {
     store.make_dir(place, dir)?;
   }
-  return Ok(known.append(dir));
+  Ok(known.append(dir))
 }
 
 // Writes the `count` bytes of the feed to the file `to`, and gives the
@@ -376,7 +376,7 @@ function tar_file(own f: Feed, count: i64, place: store.Place, to: string): Resu
     store.write(place, to, written, part)?;
     written += part.len() as i64;
   }
-  return skip(feed, (512i64 - count % 512i64) % 512i64);
+  skip(feed, (512i64 - count % 512i64) % 512i64)
 }
 
 // Extracts a tar archive into the folder `into`. With a name in `only`,
@@ -449,7 +449,7 @@ pub function extract(place: store.Place, path: string, to: store.Place, into: st
       }
     }
   }
-  return Ok(count);
+  Ok(count)
 }
 
 // Writes the file `m` of the archive `path` to the file `to` of the
@@ -471,7 +471,7 @@ pub function extract_one(place: store.Place, path: string, m: archive.Member, to
     let (flow, sum) = archive.drain(plain_flow(place, path)?, -1i64, store.Local, to)?;
     return Ok(());
   }
-  return archive.extract(archive.file(place, path).with_secret(secret), m, store.Local, to);
+  archive.extract(archive.file(place, path).with_secret(secret), m, store.Local, to)
 }
 
 // What the folder `dir` of an archive holds. `dir` is "" for the top, or
@@ -503,5 +503,5 @@ pub function children(members: archive.Member[], dir: string): (string[], i32[])
       }
     }
   }
-  return (folders, files);
+  (folders, files)
 }

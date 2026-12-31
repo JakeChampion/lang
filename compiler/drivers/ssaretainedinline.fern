@@ -18,7 +18,7 @@ function home(row: ssaprepare.Emitted, h: i32): string {
     return names[h];
   }
   require(h < -1, 171);
-  return sites.spill_address(row, h);
+  sites.spill_address(row, h)
 }
 
 function check(text: string, arch: string, input: string, result: string, flags: bool, expected: bool): () {
@@ -37,7 +37,7 @@ function change(text: string, old: string, replacement: string): string {
   for i in 1..parts.len() {
     out = out + replacement + parts[i];
   }
-  return out;
+  out
 }
 
 function paths(site: ssaprepare.UniqueSite, arch: string, input: string, result: string): () {
@@ -100,7 +100,7 @@ function without_guard(text: string, arm: bool, tag: bool): string {
       out = out + raw + "\n";
     }
   }
-  return out;
+  out
 }
 
 function semantic_changes(site: ssaprepare.UniqueSite, arch: string, input: string, result: string): () {

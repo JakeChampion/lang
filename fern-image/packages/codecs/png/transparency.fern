@@ -8,13 +8,13 @@ pub function parse(bytes: [u8], color_type: i32, depth: i32): Option[Key] {
   if color_type == 2 && depth == 8 && bytes.len() == 6 {
     return Some(Rgb(bytes[1], bytes[3], bytes[5]));
   }
-  return None;
+  None
 }
 
 pub function gray_alpha(key: Key, sample: i32, explicit: u8): u8 {
-  return match key { Gray(value) => if sample == value { 0 } else { 255 }, _ => explicit };
+  match key { Gray(value) => if sample == value { 0 } else { 255 }, _ => explicit }
 }
 
 pub function rgb_alpha(key: Key, red: u8, green: u8, blue: u8): u8 {
-  return match key { Rgb(r, g, b) => if red == r && green == g && blue == b { 0 } else { 255 }, _ => 255 };
+  match key { Rgb(r, g, b) => if red == r && green == g && blue == b { 0 } else { 255 }, _ => 255 }
 }

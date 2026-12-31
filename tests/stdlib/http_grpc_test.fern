@@ -39,7 +39,7 @@ function test_framing(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  return test.assert_eq(got, "00000000036162630000000000 abc/5 0/0");
+  test.assert_eq(got, "00000000036162630000000000 abc/5 0/0")
 }
 
 function partial(bytes: u8[]): string {
@@ -58,12 +58,12 @@ function partial(bytes: u8[]): string {
       return e;
     }
   }
-  return "unreachable";
+  "unreachable"
 }
 
 function test_partial_and_refused(): test.TestOutcome {
   let got = partial(__codec_bytes(hex.decode("00000000"))) + "|" + partial(__codec_bytes(hex.decode("000000000361"))) + "|" + partial(__codec_bytes(hex.decode("0100000000"))) + "|" + partial(__codec_bytes(hex.decode("0080000000")));
-  return test.assert_eq(got, "more|more|compressed message|message length past 2 GiB");
+  test.assert_eq(got, "more|more|compressed message|message length past 2 GiB")
 }
 
 function timeout_text(v: string): string {
@@ -75,7 +75,7 @@ function timeout_text(v: string): string {
       return "none";
     }
   }
-  return "unreachable";
+  "unreachable"
 }
 
 function test_timeout(): test.TestOutcome {
@@ -87,17 +87,17 @@ function test_timeout(): test.TestOutcome {
     },
     None => {}
   }
-  return test.assert_eq(got + " " + none, "3600000000000 120000000000 3000000000 150000000 7000 99999999 none none none none none");
+  test.assert_eq(got + " " + none, "3600000000000 120000000000 3000000000 150000000 7000 99999999 none none none none none")
 }
 
 function request_with(ct: string): HttpRequest {
-  return HttpRequest { method: "POST", path: "/grpc.testing.TestService/EmptyCall", body: stream.empty(), headers: headers.new().append("Content-Type", ct), trailers: headers.new() };
+  HttpRequest { method: "POST", path: "/grpc.testing.TestService/EmptyCall", body: stream.empty(), headers: headers.new().append("Content-Type", ct), trailers: headers.new() }
 }
 
 function test_is_grpc(): test.TestOutcome {
   let plain = HttpRequest { method: "POST", path: "/x", body: stream.empty(), headers: headers.new(), trailers: headers.new() };
   let got = grpc.is_grpc(request_with("application/grpc")).to_string() + " " + grpc.is_grpc(request_with("application/grpc+proto")).to_string() + " " + grpc.is_grpc(request_with("Application/GRPC; charset=x")).to_string() + " " + grpc.is_grpc(request_with("application/json")).to_string() + " " + grpc.is_grpc(request_with("application/grpcx")).to_string() + " " + grpc.is_grpc(plain).to_string();
-  return test.assert_eq(got, "true true true false false false");
+  test.assert_eq(got, "true true true false false false")
 }
 
 function test_status_and_responses(): test.TestOutcome {
@@ -105,7 +105,7 @@ function test_status_and_responses(): test.TestOutcome {
   let resp = grpc.response(["ab".bytes(), "c".bytes()], grpc.OK, "");
   let err = grpc.error(grpc.UNIMPLEMENTED, "no such method");
   let got: string = t.names.join(",") + " " + t.values.join("|") + " " + resp.status.to_string() + " " + hex.encode(resp.body_bytes()) + " " + resp.trailers.values.join("|") + " " + err.body_bytes().len().to_string() + " " + err.trailers.values.join("|");
-  return test.assert_eq(got, "Grpc-Status,Grpc-Message 4|deadline exceeded 100%25 sure%0A 200 00000000026162000000000163 0 0 12|no such method");
+  test.assert_eq(got, "Grpc-Status,Grpc-Message 4|deadline exceeded 100%25 sure%0A 200 00000000026162000000000163 0 0 12|no such method")
 }
 
 function main(): i32 {
@@ -115,7 +115,7 @@ function main(): i32 {
   r = r.it("grpc-timeout", test_timeout);
   r = r.it("what is gRPC", test_is_grpc);
   r = r.it("status trailers and responses", test_status_and_responses);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

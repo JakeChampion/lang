@@ -39,7 +39,7 @@ pub struct Header { stanzas: Stanza[], mac: u8[] }
 
 // The prefix of age's format.ParseError.
 function parse_error(m: string): string {
-  return "parsing age header: " + m;
+  "parsing age header: " + m
 }
 
 // The limits of age's header reader: its bytes, its stanzas and the
@@ -62,7 +62,7 @@ function valid_arg(a: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // age's splitArgs: the line without its "\n", cut at the first space, and
@@ -88,7 +88,7 @@ function split_args(line: [u8]): (u8[], u8[][]) {
       start = i + 1;
     }
   }
-  return (text.copy(line[0:cut]), args);
+  (text.copy(line[0:cut]), args)
 }
 
 function first_space(line: [u8], n: i32): Option[i32] {
@@ -97,11 +97,11 @@ function first_space(line: [u8], n: i32): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function body_line_error(line: [u8], why: string): string {
-  return parse_error("malformed body line " + text.quote(line) + ": " + why);
+  parse_error("malformed body line " + text.quote(line) + ": " + why)
 }
 
 // A header line. used is the count of header bytes before it; a line past
@@ -111,10 +111,10 @@ function header_line(own s: source.Src, used: i32): (source.Src, u8[], Option[st
   if line.len() > MAX_HEADER - used {
     return (t, line, Some(TOO_BIG));
   }
-  return match f {
+  match f {
     Some(e) => (t, line, Some(e.message())),
     None => (t, line, None),
-  };
+  }
 }
 
 // A stanza and the header bytes after it, or the message after
@@ -167,7 +167,7 @@ pub function read_stanza(own s: source.Src, used: i32): (source.Src, Result[Pars
   for i in 1..parts.len() {
     args = args.append(text.ascii(parts[i]));
   }
-  return read_body(t, used + line.len(), text.ascii(parts[0]), args);
+  read_body(t, used + line.len(), text.ascii(parts[0]), args)
 }
 
 // The MAC line, after "---".
@@ -200,7 +200,7 @@ function describe_intro(line: [u8]): Option[string] {
     return None;
   }
   let n = if line.len() < INTRO.len() + 1 { line.len() } else { INTRO.len() + 1 };
-  return Some(text.quote(line[0:n]));
+  Some(text.quote(line[0:n]))
 }
 
 // The message for an intro line that is not age's.
@@ -223,23 +223,23 @@ function intro_error(line: [u8], f: Option[string]): Option[string] {
   if line.len() == 0 {
     return Some(parse_error("file is empty"));
   }
-  return match describe_intro(line) {
+  match describe_intro(line) {
     Some(d) => Some(parse_error("unexpected EOF reading intro: " + d)),
     None => Some(parse_error("unexpected EOF reading intro, expected " + text.quote((INTRO + "\n").as_bytes()))),
-  };
+  }
 }
 
 // The MAC line and the header that it ends.
 function header_end(own s: source.Src, used: i32, stanzas: Stanza[]): (source.Src, Result[Header, string]) {
   let (v, mac) = read_mac(s, used);
-  return match mac {
+  match mac {
     Ok(m) => if stanzas.len() == 0 {
       (v, Err(parse_error("no recipient stanzas")))
     } else {
       (v, Ok(Header { stanzas: stanzas, mac: m }))
     },
     Err(why) => (v, Err(why)),
-  };
+  }
 }
 
 // age's format.Parse. The error is the message after "failed to read
@@ -295,7 +295,7 @@ pub function marshal_stanza(st: Stanza): string {
     out += body[at:at + 64].unwrap_or("") + "\n";
     at += 64;
   }
-  return out + body[at:body.len()].unwrap_or("") + "\n";
+  out + body[at:body.len()].unwrap_or("") + "\n"
 }
 
 // The header up to and with "---": the bytes that the MAC covers.
@@ -304,11 +304,11 @@ pub function marshal_without_mac(h: Header): string {
   for st in h.stanzas {
     out += marshal_stanza(st);
   }
-  return out + "---";
+  out + "---"
 }
 
 pub function marshal(h: Header): string {
-  return marshal_without_mac(h) + " " + text.b64_raw(h.mac) + "\n";
+  marshal_without_mac(h) + " " + text.b64_raw(h.mac) + "\n"
 }
 
 pub function header_mac(file_key: [u8], h: Header): u8[] {
@@ -317,7 +317,7 @@ pub function header_mac(file_key: [u8], h: Header): u8[] {
   crypto.erase(key_prk);
   let mac = crypto.hmac_sha256(key, marshal_without_mac(h).as_bytes());
   crypto.erase(key);
-  return mac;
+  mac
 }
 
 // True when the MAC of the header under the file key is the MAC in the
@@ -331,7 +331,7 @@ pub function mac_ok(file_key: [u8], h: Header): bool {
   let verdict = __alloc_u8(1);
   verdict = verdict.with(0, diff);
   __ct_public(verdict);
-  return verdict[0] == 0;
+  verdict[0] == 0
 }
 
 // The nonce of chunk n as the iv and the sequence number that
@@ -339,7 +339,7 @@ pub function mac_ok(file_key: [u8], h: Header): bool {
 // and a last-chunk flag byte. The counter must be less than 2^55.
 pub function chunk_seq(n: i64, last: bool): u64 {
   let flag = if last { 1i64 } else { 0i64 };
-  return (n << 8 | flag) as u64;
+  (n << 8 | flag) as u64
 }
 
 // The 12 bytes of the nonce of chunk n.
@@ -349,7 +349,7 @@ pub function chunk_nonce(n: i64, last: bool): u8[] {
   for i in 0..8 {
     out = out.with(4 + i, (seq >> (56 - 8 * i) as u64 & 255u64) as u8);
   }
-  return out;
+  out
 }
 
 pub const ZERO_IV: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
@@ -361,12 +361,12 @@ pub function payload_key(file_key: [u8], nonce: [u8]): Result[chacha20poly1305.K
   crypto.erase(k_prk);
   let key = chacha20poly1305.key(k);
   crypto.erase(k);
-  return key;
+  key
 }
 
 // Seals buf[0:n] as chunk index in place and gives the n + 16 sealed bytes.
 pub function seal_chunk(k: chacha20poly1305.Key, index: i64, last: bool, own buf: u8[], n: i32): Result[u8[], aead.AeadError] {
-  return k.seal_in_place(ZERO_IV, chunk_seq(index, last), buf, 0, 0, 0, n);
+  k.seal_in_place(ZERO_IV, chunk_seq(index, last), buf, 0, 0, 0, n)
 }
 
 // Opens a sealed chunk. The result holds the plaintext in its first
@@ -392,7 +392,7 @@ function wrap_key(shared: [u8], share: [u8], recipient: [u8]): Result[chacha20po
   crypto.erase(k_prk);
   let key = chacha20poly1305.key(k);
   crypto.erase(k);
-  return key;
+  key
 }
 
 // The X25519 stanza that wraps the file key to the recipient's public key.
@@ -425,7 +425,7 @@ pub function wrap(file_key: [u8], recipient: [u8], ephemeral: [u8]): Result[Stan
     },
   };
   __ct_public(body);
-  return Ok(Stanza { kind: "X25519", args: [text.b64_raw(share)], body: body });
+  Ok(Stanza { kind: "X25519", args: [text.b64_raw(share)], body: body })
 }
 
 // The result of one identity on one stanza.
@@ -454,7 +454,7 @@ function share_of(st: Stanza): Result[u8[], string] {
   if share.len() != 32 {
     return Err("invalid X25519 recipient block");
   }
-  return Ok(share);
+  Ok(share)
 }
 
 pub function unwrap(st: Stanza, scalar: [u8], public: [u8]): Unwrapped {
@@ -481,10 +481,10 @@ pub function unwrap(st: Stanza, scalar: [u8], public: [u8]): Unwrapped {
   let Ok(k) = key else {
     return Incorrect;
   };
-  return match k.open(ZERO_IV, st.body, []) {
+  match k.open(ZERO_IV, st.body, []) {
     Ok(file_key) => FileKey(file_key),
     Err(_) => Incorrect,
-  };
+  }
 }
 
 // The HPKE info of the mlkem768x25519 stanza.
@@ -505,7 +505,7 @@ pub function wrap_hybrid(file_key: [u8], public: [u8], randomness: [u8]): Result
   };
   __ct_public(enc);
   __ct_public(body);
-  return Ok(Stanza { kind: "mlkem768x25519", args: [text.b64_raw(enc)], body: body });
+  Ok(Stanza { kind: "mlkem768x25519", args: [text.b64_raw(enc)], body: body })
 }
 
 // The encapsulated key of an mlkem768x25519 stanza, after the checks of the
@@ -523,7 +523,7 @@ function enc_of(st: Stanza): Result[u8[], string] {
   if st.body.len() != 32 {
     return Err("encrypted value has unexpected length");
   }
-  return Ok(enc);
+  Ok(enc)
 }
 
 // age's HybridIdentity.unwrap.
@@ -546,10 +546,10 @@ pub function unwrap_hybrid(st: Stanza, k: hpke.HybridKey): Unwrapped {
       return Invalid("invalid mlkem768x25519 recipient: invalid encapsulated key size");
     },
   };
-  return match c.open([], st.body) {
+  match c.open([], st.body) {
     Ok((file_key, _)) => FileKey(file_key),
     Err(_) => Incorrect,
-  };
+  }
 }
 
 // The wrapping key of an scrypt stanza: scrypt with N = 2^log_n, r = 8 and
@@ -570,10 +570,10 @@ function scrypt_key(passphrase: [u8], salt: [u8], log_n: i32): Result[chacha20po
   };
   let key = chacha20poly1305.key(k);
   crypto.erase(k);
-  return match key {
+  match key {
     Ok(key) => Ok(key),
     Err(e) => Err(e.message()),
-  };
+  }
 }
 
 // The scrypt stanza that wraps the file key with a passphrase. salt is 16
@@ -587,7 +587,7 @@ pub function wrap_scrypt(file_key: [u8], passphrase: [u8], salt: [u8], log_n: i3
     },
   };
   __ct_public(body);
-  return Ok(Stanza { kind: "scrypt", args: [text.b64_raw(salt), log_n.to_string()], body: body });
+  Ok(Stanza { kind: "scrypt", args: [text.b64_raw(salt), log_n.to_string()], body: body })
 }
 
 // age's check of the work factor: decimal digits that do not start with 0,
@@ -615,7 +615,7 @@ function work_factor(w: string, max: i32): Result[i32, string] {
   if v > max as i64 {
     return Err(f"scrypt work factor too large: {v}");
   }
-  return Ok(v as i32);
+  Ok(v as i32)
 }
 
 // age's ScryptIdentity.unwrap for one stanza.
@@ -633,11 +633,11 @@ function scrypt_args(st: Stanza, max: i32): Result[(u8[], i32), string] {
   if salt.len() != 16 {
     return Err("invalid scrypt recipient block");
   }
-  return Ok((salt, work_factor(st.args[1], max)?));
+  Ok((salt, work_factor(st.args[1], max)?))
 }
 
 pub function unwrap_scrypt(st: Stanza, passphrase: [u8]): Unwrapped {
-  return unwrap_scrypt_max(st, passphrase, SCRYPT_MAX_WORK_FACTOR);
+  unwrap_scrypt_max(st, passphrase, SCRYPT_MAX_WORK_FACTOR)
 }
 
 // age's ScryptIdentity.unwrap with the largest work factor that it accepts.
@@ -658,8 +658,8 @@ pub function unwrap_scrypt_max(st: Stanza, passphrase: [u8], max: i32): Unwrappe
   if st.body.len() != 32 {
     return Invalid("invalid scrypt recipient block: incorrect file key size");
   }
-  return match key.open(ZERO_IV, st.body, []) {
+  match key.open(ZERO_IV, st.body, []) {
     Ok(file_key) => FileKey(file_key),
     Err(_) => Incorrect,
-  };
+  }
 }

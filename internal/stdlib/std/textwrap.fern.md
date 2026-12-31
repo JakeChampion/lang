@@ -73,11 +73,11 @@ function __tw_words(line: string): string[] {
       out = out.append(slice_unchecked(line, start, i) + "");
     }
   }
-  return out;
+  out
 }
 
 function __tw_is_space(b: u8): bool {
-  return b == 32 || b == 9 || b == 13;
+  b == 32 || b == 9 || b == 13
 }
 
 function __tw_wrap_line(words: string[], width: i32): string {
@@ -104,7 +104,7 @@ function __tw_wrap_line(words: string[], width: i32): string {
   if curw > 0 {
     lines = lines.append(cur);
   }
-  return lines.join("\n");
+  lines.join("\n")
 }
 ```
 
@@ -123,6 +123,6 @@ pub function word_wrap(text: string, width: i32): string {
     out = out.append(__tw_wrap_line(__tw_words(paras[p]), width));
     p += 1;
   }
-  return out.join("\n");
+  out.join("\n")
 }
 ```

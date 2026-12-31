@@ -12,7 +12,7 @@ function __pseudo(): u8[] {
     b = b.with(i, (i * 7 + 3 & 255) as u8);
     i += 1;
   }
-  return b;
+  b
 }
 
 function __thousand_a(): string {
@@ -22,7 +22,7 @@ function __thousand_a(): string {
     b = b.with(i, 97 as u8);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function test_cksum_vectors(): test.TestOutcome {
@@ -36,7 +36,7 @@ function test_cksum_vectors(): test.TestOutcome {
   if c.byte_count() != 3 as u64 {
     return test.fail("len");
   }
-  return test.assert_eq(c.finish(), 1219131554);
+  test.assert_eq(c.finish(), 1219131554)
 }
 
 function test_cksum_finish_is_a_read(): test.TestOutcome {
@@ -46,7 +46,7 @@ function test_cksum_finish_is_a_read(): test.TestOutcome {
   if mid != 2072780115 {
     return test.fail("mid");
   }
-  return test.assert_eq(c.finish(), 1219131554);
+  test.assert_eq(c.finish(), 1219131554)
 }
 
 function test_cksum_seven_byte_updates(): test.TestOutcome {
@@ -64,7 +64,7 @@ function test_cksum_seven_byte_updates(): test.TestOutcome {
   if c.byte_count() != 10003 as u64 {
     return test.fail("len");
   }
-  return test.assert_eq(c.finish(), cksum.of(msg));
+  test.assert_eq(c.finish(), cksum.of(msg))
 }
 
 function test_cksum_byte_chunks_match_the_table(): test.TestOutcome {
@@ -89,7 +89,7 @@ function test_cksum_byte_chunks_match_the_table(): test.TestOutcome {
   if c.finish() != viabytes.finish() {
     return test.fail("chunked bytes vs table");
   }
-  return test.assert_eq(c.finish(), cksum.of(msg));
+  test.assert_eq(c.finish(), cksum.of(msg))
 }
 
 function test_bsd_sum(): test.TestOutcome {
@@ -120,7 +120,7 @@ function test_bsd_sum(): test.TestOutcome {
   if s.byte_count() != 10003 as u64 {
     return test.fail("len");
   }
-  return test.assert_eq(s.blocks(), 10 as u64);
+  test.assert_eq(s.blocks(), 10 as u64)
 }
 
 function test_sysv_sum(): test.TestOutcome {
@@ -151,7 +151,7 @@ function test_sysv_sum(): test.TestOutcome {
   if s.byte_count() != 10003 as u64 {
     return test.fail("len");
   }
-  return test.assert_eq(s.blocks(), 20 as u64);
+  test.assert_eq(s.blocks(), 20 as u64)
 }
 
 function __chunk(msg: u8[], from: i32, n: i32): string {
@@ -161,7 +161,7 @@ function __chunk(msg: u8[], from: i32, n: i32): string {
     b = b.with(k, msg[from + k]);
     k += 1;
   }
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function test_sysv_sum_string_updates(): test.TestOutcome {
@@ -180,7 +180,7 @@ function test_sysv_sum_string_updates(): test.TestOutcome {
     return test.fail("len");
   }
   let b = sysv_sum.new().update(msg);
-  return test.assert_eq(s.finish(), b.finish());
+  test.assert_eq(s.finish(), b.finish())
 }
 
 function test_block_counts(): test.TestOutcome {
@@ -201,7 +201,7 @@ function test_block_counts(): test.TestOutcome {
   if bsd_sum.new().blocks() != 0 as u64 {
     return test.fail("bsd empty");
   }
-  return test.assert_eq(sysv_sum.new().blocks(), 0 as u64);
+  test.assert_eq(sysv_sum.new().blocks(), 0 as u64)
 }
 
 function test_xxh64(): test.TestOutcome {
@@ -214,7 +214,7 @@ function test_xxh64(): test.TestOutcome {
   for b in ins {
     got = got + hash.xxh64(b, 0).to_string() + "/" + hash.xxh64(b, 2654435761).to_string() + " ";
   }
-  return test.assert_eq(got.trim(), "17241709254077376921/12427117621484918767 15154266338359012955/4124638339981780891 4952883123889572249/1376095083568989693 18144624926692707313/6258634441271611719 7692681977284421015/9813981487457390353");
+  test.assert_eq(got.trim(), "17241709254077376921/12427117621484918767 15154266338359012955/4124638339981780891 4952883123889572249/1376095083568989693 18144624926692707313/6258634441271611719 7692681977284421015/9813981487457390353")
 }
 
 function main(): i32 {
@@ -228,5 +228,5 @@ function main(): i32 {
   r = r.it("sysv sum string updates", test_sysv_sum_string_updates);
   r = r.it("block counts", test_block_counts);
   r = r.it("xxh64", test_xxh64);
-  return r.finish();
+  r.finish()
 }

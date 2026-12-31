@@ -44,7 +44,7 @@ function widened_records(sub: ircore.Sub): semrecords.Record[] {
     }
     wide = wide.append(semrecords.Record { ...record, fields: fields });
   }
-  return wide;
+  wide
 }
 
 function partial_metadata_controls(sub: ircore.Sub): () {
@@ -214,7 +214,7 @@ function caller_mutated_bodies(sub: ircore.Sub, name: string, mode: i32): irtabl
     }
   }
   require(hits == 1, 190);
-  return rows;
+  rows
 }
 
 function caller_invocation(ops: ir.Op[], mode: i32): ir.Op[] {
@@ -238,7 +238,7 @@ function caller_invocation(ops: ir.Op[], mode: i32): ir.Op[] {
   if mode == 6 || mode == 7 {
     ops = ops.append(ir.op_end());
   }
-  return ops;
+  ops
 }
 
 function caller_condition(ops: ir.Op[], body: irtables.LowerResult, op: ir.Op, mode: i32): ir.Op[] {
@@ -262,7 +262,7 @@ function caller_condition(ops: ir.Op[], body: irtables.LowerResult, op: ir.Op, m
     }
     ops = ops.append(ir.op_const_i32(value));
   }
-  return ops;
+  ops
 }
 
 function origin_producer_contract(contracts: ssasem.Contract[], c: ssasem.Contract, mode: i32): ssasem.Contract[] {
@@ -277,7 +277,7 @@ function origin_producer_contract(contracts: ssasem.Contract[], c: ssasem.Contra
   } else {
     contracts = contracts.append(ssasem.Contract { ...c, name: if mode == 21 { "renamed_constructor" } else { c.name } });
   }
-  return contracts;
+  contracts
 }
 
 function origin_wrapper_contract(contracts: ssasem.Contract[], c: ssasem.Contract, mode: i32): ssasem.Contract[] {
@@ -292,7 +292,7 @@ function origin_wrapper_contract(contracts: ssasem.Contract[], c: ssasem.Contrac
   } else {
     contracts = contracts.append(ssasem.Contract { ...c, name: if mode == 21 { "renamed_wrapper" } else { c.name } });
   }
-  return contracts;
+  contracts
 }
 
 function origin_schema_controls(sub: ircore.Sub): () {
@@ -351,7 +351,7 @@ function origin_mutated_bodies(sub: ircore.Sub, mode: i32): irtables.LowerResult
       }
     }
   }
-  return rows;
+  rows
 }
 
 function origin_mutated_records(sub: ircore.Sub, mode: i32): semrecords.Record[] {
@@ -365,7 +365,7 @@ function origin_mutated_records(sub: ircore.Sub, mode: i32): semrecords.Record[]
       records = records.append(r);
     }
   }
-  return records;
+  records
 }
 
 function origin_mutated_contracts(sub: ircore.Sub, mode: i32): ssasem.Contract[] {
@@ -379,7 +379,7 @@ function origin_mutated_contracts(sub: ircore.Sub, mode: i32): ssasem.Contract[]
       contracts = contracts.append(c);
     }
   }
-  return contracts;
+  contracts
 }
 
 function require(ok: bool, id: i32): () {
@@ -438,9 +438,9 @@ function source(mode: i32): string {
     parent = "struct Parent { child: Leaf, other: Leaf }\n";
     init = "Parent { child: l, other: l }";
   }
-  return leaf + parent + finalizer
+  leaf + parent + finalizer
     + "@noinline\nfunction extract(own p: Parent): Leaf { return p.child; }\n"
-    + "function main(): i32 { let l = " + value + "; let p = " + init + "; return " + result + "; }\n";
+    + "function main(): i32 { let l = " + value + "; let p = " + init + "; return " + result + "; }\n"
 }
 
 function target_checks(target: string): () {
@@ -530,9 +530,9 @@ function replacement_source(mode: i32): string {
     child_type = "Leaf[i32]";
     parent = "struct Parent { child: Leaf[i32] }\n";
   }
-  return leaf + parent + finalizer
+  leaf + parent + finalizer
     + "@noinline\nfunction replace(own p: Parent, child: " + child_type + "): Parent { return Parent { ...p, child: child }; }\n"
-    + "function main(): i32 { let l: " + child_type + " = " + value + "; let p = " + init + "; return " + result + "; }\n";
+    + "function main(): i32 { let l: " + child_type + " = " + value + "; let p = " + init + "; return " + result + "; }\n"
 }
 
 function replacement_checks(target: string): () {
@@ -609,11 +609,11 @@ function selected_source(mode: i32): string {
     declarations = "struct Other { n: string }\n";
     value = "Other { n: \"eight\" }";
   }
-  return "struct Leaf { n: i32, a:i32, b:i32, c:i32, d:i32 }\n" + declarations
+  "struct Leaf { n: i32, a:i32, b:i32, c:i32, d:i32 }\n" + declarations
     + "struct Parent { left: Leaf, marker: i32, right: " + other + " }\n"
     + "@noinline\nfunction extract_left(own p: Parent): Leaf { return p.left; }\n"
     + "@noinline\nfunction extract_right(own p: Parent): " + other + " { return p.right; }\n"
-    + "function main(): i32 { let l = Leaf { n: 7, a:7, b:7, c:7, d:7 }; let p = Parent { left: l, marker: 9, right: " + value + " }; return extract_left(p).n; }\n";
+    + "function main(): i32 { let l = Leaf { n: 7, a:7, b:7, c:7, d:7 }; let p = Parent { left: l, marker: 9, right: " + value + " }; return extract_left(p).n; }\n"
 }
 
 function selected_checks(target: string): () {
@@ -652,22 +652,22 @@ struct RuntimeParent { left: RuntimeLeaf, marker: i32, right: RuntimeLeaf }
 
 @noinline
 function runtime_leaf(n: i32): RuntimeLeaf {
-  return RuntimeLeaf { n: n };
+  RuntimeLeaf { n: n }
 }
 
 @noinline
 function runtime_parent(left: RuntimeLeaf, right: RuntimeLeaf): RuntimeParent {
-  return RuntimeParent { left: left, marker: 99, right: right };
+  RuntimeParent { left: left, marker: 99, right: right }
 }
 
 @noinline
 function runtime_left(own p: RuntimeParent): RuntimeLeaf {
-  return p.left;
+  p.left
 }
 
 @noinline
 function runtime_right(own p: RuntimeParent): RuntimeLeaf {
-  return p.right;
+  p.right
 }
 
 function runtime_checks(): () {
@@ -734,11 +734,11 @@ function partial_source(mode: i32): string {
     marker = ", marker: i32";
     marker_value = ", marker: 9";
   }
-  return leaf + declarations + "struct Parent { left: " + child + ", right: " + other + marker + " }\n"
+  leaf + declarations + "struct Parent { left: " + child + ", right: " + other + marker + " }\n"
     + "@noinline\nfunction partial_left(own p: Parent, child: " + child + "): Parent { return Parent { ...p, left: child }; }\n"
     + "@noinline\nfunction partial_right(own p: Parent, child: " + other + "): Parent { return Parent { ...p, right: child }; }\n"
     + "@noinline\nfunction boxed_partial(p: Parent): i32 { return p.left.n; }\n"
-    + "function main(): i32 { let l: " + child + " = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = Parent { left: l, right: " + value + marker_value + " }; return boxed_partial(partial_left(p, l)); }\n";
+    + "function main(): i32 { let l: " + child + " = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = Parent { left: l, right: " + value + marker_value + " }; return boxed_partial(partial_left(p, l)); }\n"
 }
 
 function partial_read(sub: ircore.Sub, name: string, field: i32, mode: i32): ircore.Sub {
@@ -775,7 +775,7 @@ function partial_read(sub: ircore.Sub, name: string, field: i32, mode: i32): irc
     }
   }
   require(hits == 1, 230);
-  return ircore.Sub { ...sub, bodies: bodies };
+  ircore.Sub { ...sub, bodies: bodies }
 }
 
 function partial_checks(target: string): () {
@@ -943,10 +943,10 @@ function producer_source(mode: i32): string {
     let subject = if mode == 3 { "Parent" } else { "Leaf" };
     finalizer = "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for " + subject + " { function (self: Self) drop(): () {} }\n";
   }
-  return "import \"core/map\";\n" + leaf + "struct Parent { left: " + child + ", right: " + right + extra + " }\n" + finalizer
+  "import \"core/map\";\n" + leaf + "struct Parent { left: " + child + ", right: " + right + extra + " }\n" + finalizer
     + "@noinline\nfunction leaf(n: " + number + "): " + child + " { return Leaf { n: n }; }\n"
     + "@noinline\nfunction parent(own left: " + child + ", " + right_param + "): Parent { return Parent { left: left, right: right" + init_extra + " }; }\n"
-    + "function main(): i32 { let ps: Map[i32, Parent] = Map { 0: parent(leaf(" + value + "), " + right_value + ") }; return ps.len() - 1; }\n";
+    + "function main(): i32 { let ps: Map[i32, Parent] = Map { 0: parent(leaf(" + value + "), " + right_value + ") }; return ps.len() - 1; }\n"
 }
 
 function producer_checks(target: string): () {
@@ -1071,5 +1071,5 @@ function main(): i32 {
   partial_checks("x86-64-linux");
   partial_checks("wasm32-wasi");
   print("typed physical containment: layouts, finalizers and replacement ABI checked");
-  return 0;
+  0
 }

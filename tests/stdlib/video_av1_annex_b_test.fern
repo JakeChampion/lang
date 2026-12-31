@@ -7,21 +7,21 @@ function parse(text: string, limits: annex_b.Limits): Result[Option[annex_b.Temp
   let Ok(bytes) = hex.decode(text) else {
     return Err(frame.State);
   };
-  return annex_b.next_temporal_unit(bytes, 0, limits);
+  annex_b.next_temporal_unit(bytes, 0, limits)
 }
 
 function temporal_range(tu: annex_b.TemporalUnit, count: i32): bool {
-  return tu.offset == 1 && tu.size == count - 1 && tu.next_offset == count && tu.frames.len() == 1;
+  tu.offset == 1 && tu.size == count - 1 && tu.next_offset == count && tu.frames.len() == 1
 }
 
 function frame_range(fu: annex_b.FrameUnit, count: i32): bool {
-  return fu.offset == 2 && fu.size == count - 2 && fu.units.len() == 2;
+  fu.offset == 2 && fu.size == count - 2 && fu.units.len() == 2
 }
 
 function payload_ranges(fu: annex_b.FrameUnit, bytes: [u8]): bool {
   let first = fu.units[0];
   let last = fu.units[1];
-  return first.kind == 2 && first.size == 0 && first.offset == first.next_offset && last.kind == 15 && last.size == 1 && last.next_offset == bytes.len() && bytes[last.offset] == 85u8;
+  first.kind == 2 && first.size == 0 && first.offset == first.next_offset && last.kind == 15 && last.size == 1 && last.next_offset == bytes.len() && bytes[last.offset] == 85u8
 }
 
 function ranges(): test.TestOutcome {
@@ -43,7 +43,7 @@ function ranges(): test.TestOutcome {
       return test.fail("independent payload ranges");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function frames(): test.TestOutcome {
@@ -54,7 +54,7 @@ function frames(): test.TestOutcome {
     return test.fail("independent frame boundaries");
   }
   let unit = tu.frames[1].units[0];
-  return test.assert_true(tu.frames[1].units.len() == 1 && unit.offset == 10 && unit.size == 1 && unit.next_offset == 11);
+  test.assert_true(tu.frames[1].units.len() == 1 && unit.offset == 10 && unit.size == 1 && unit.next_offset == 11)
 }
 
 function cursors(): test.TestOutcome {
@@ -74,7 +74,7 @@ function cursors(): test.TestOutcome {
       return test.fail("bad cursor");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ends(): test.TestOutcome {
@@ -84,7 +84,7 @@ function ends(): test.TestOutcome {
   if let Ok(None()) = annex_b.next_temporal_unit([], 0, annex_b.default_limits()) {} else {
     return test.fail("empty source");
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -103,7 +103,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("child extent");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -123,7 +123,7 @@ function malformed(): test.TestOutcome {
   if let Err(frame.Header) = parse("050401100190", annex_b.default_limits()) {} else {
     return test.fail("forbidden OBU bit");
   }
-  return test.pass();
+  test.pass()
 }
 
 function leb(value: i32, width: i32): u8[] {
@@ -133,14 +133,14 @@ function leb(value: i32, width: i32): u8[] {
     bytes = bytes.append((remaining & 127 | (if i + 1 < width { 128 } else { 0 })) as u8);
     remaining >>= 7;
   }
-  return bytes;
+  bytes
 }
 
 function append(own bytes: u8[], more: [u8]): u8[] {
   for byte in more {
     bytes = bytes.append(byte);
   }
-  return bytes;
+  bytes
 }
 
 function widths(): test.TestOutcome {
@@ -161,7 +161,7 @@ function widths(): test.TestOutcome {
       return test.fail("LEB128 overflow or termination");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -184,7 +184,7 @@ function limits(): test.TestOutcome {
   if let Err(frame.Limit) = parse("ff", zero) {} else {
     return test.fail("packet budget before header access");
   }
-  return test.pass();
+  test.pass()
 }
 
 function extension_case(kind: i32, sized: bool, extra: i32): bool {
@@ -201,12 +201,12 @@ function extension_case(kind: i32, sized: bool, extra: i32): bool {
   let Ok(Some(tu)) = result else {
     return false;
   };
-  return layer_fields(tu.frames[0], kind, extra);
+  layer_fields(tu.frames[0], kind, extra)
 }
 
 function layer_fields(fu: annex_b.FrameUnit, kind: i32, extra: i32): bool {
   let obu = fu.units[1];
-  return obu.extension && obu.kind == kind && obu.temporal_id == extra / 4 && obu.spatial_id == extra % 4 && obu.size == 0;
+  obu.extension && obu.kind == kind && obu.temporal_id == extra / 4 && obu.spatial_id == extra % 4 && obu.size == 0
 }
 
 function extensions(): test.TestOutcome {
@@ -219,7 +219,7 @@ function extensions(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -233,5 +233,5 @@ function main(): i32 {
   r = r.it("all LEB128 widths and overflow", widths);
   r = r.it("packet and aggregate record limits", limits);
   r = r.it("layer identifiers in both size forms", extensions);
-  return r.finish();
+  r.finish()
 }

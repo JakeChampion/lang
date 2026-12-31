@@ -25,7 +25,7 @@ function zeros(count: i32): i32[] {
   for _ in 0..count {
     values = values.append(0);
   }
-  return values;
+  values
 }
 
 // The bounded adjustment loop follows the reference minimum-gap repair order.
@@ -101,7 +101,7 @@ pub function stabilize(own values: i32[], wideband: bool): Result[i32[], pcm.Aud
     }
     i -= 1;
   }
-  return Ok(values);
+  Ok(values)
 }
 
 function initial_coefficients(coefficients: [i32]): i32[] {
@@ -121,7 +121,7 @@ function initial_coefficients(coefficients: [i32]): i32[] {
   if dc >= 4096 {
     return [];
   }
-  return current;
+  current
 }
 
 function inverse_step(previous: [i32], own current: i32[], reflection: i32, reciprocal: i32, scale_bits: i32, count: i32): i32[] {
@@ -134,7 +134,7 @@ function inverse_step(previous: [i32], own current: i32[], reflection: i32, reci
     }
     current = current.with(n, value as i32);
   }
-  return current;
+  current
 }
 
 pub function inverse_gain(coefficients: [i32]): i32 {
@@ -166,7 +166,7 @@ pub function inverse_gain(coefficients: [i32]): i32 {
     return 0;
   }
   let reflection_q31 = -(current[0] << 7);
-  return math.smmul(inverse_q30, (1 << 30) - math.smmul(reflection_q31, reflection_q31)) << 2;
+  math.smmul(inverse_q30, (1 << 30) - math.smmul(reflection_q31, reflection_q31)) << 2
 }
 
 function limit_range(own coefficients: i32[]): i32[] {
@@ -193,7 +193,7 @@ function limit_range(own coefficients: i32[]): i32[] {
   for i in 0..coefficients.len() {
     coefficients = coefficients.with(i, math.clamp(-32768, coefficients[i] + 16 >> 5, 32767) << 5);
   }
-  return coefficients;
+  coefficients
 }
 
 function quantize(coefficients: [i32]): i32[] {
@@ -201,7 +201,7 @@ function quantize(coefficients: [i32]): i32[] {
   for value in coefficients {
     output = output.append(math.s16(value + 16 >> 5));
   }
-  return output;
+  output
 }
 
 function cosines(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioError] {
@@ -222,7 +222,7 @@ function cosines(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioErro
     let b = tables.Q12_COSINE_TABLE_FOR_LSF_CONVERION[index + 1];
     cosine = cosine.with(ordering[k] as i32, a * 256 + (b - a) * fraction + 4 >> 3);
   }
-  return Ok(cosine);
+  Ok(cosine)
 }
 
 pub function to_lpc(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioError] {
@@ -260,7 +260,7 @@ pub function to_lpc(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioE
     coefficients = math.expand_lpc(coefficients, 65536 - (2 << i));
     result = quantize(coefficients);
   }
-  return Ok(result);
+  Ok(result)
 }
 
 // The steps of interval halving before the interpolation of a root.
@@ -271,7 +271,7 @@ const ROOT_EXPANSIONS: i32 = 16;
 
 // Two times the cosine of point `k` of the NLSF grid, in Q12.
 function grid_cosine(k: i32): i32 {
-  return tables.Q12_COSINE_TABLE_FOR_LSF_CONVERION[k] * 2;
+  tables.Q12_COSINE_TABLE_FOR_LSF_CONVERION[k] * 2
 }
 
 // Changes a polynomial in cos(n f) to a polynomial in cos(f) to the power n.
@@ -284,7 +284,7 @@ function cosine_powers(own p: i32[], half: i32): i32[] {
     }
     p = p.with(k - 2, p[k - 2] - (p[k] << 1));
   }
-  return p;
+  p
 }
 
 // The value in Q16 of the polynomial `p` at the cosine `x` in Q12.
@@ -296,7 +296,7 @@ function evaluate(p: [i32], x: i32): i32 {
     n -= 1;
     y = (p[n] as i64 + (y as i64 * (x_q16 as i64) >> 16)) as i32;
   }
-  return y;
+  y
 }
 
 // The even and the odd polynomial of the filter, without the root at
@@ -315,7 +315,7 @@ function polynomials(a: [i32]): (i32[], i32[]) {
     q = q.with(k - 1, q[k - 1] + q[k]);
     k -= 1;
   }
-  return (cosine_powers(p, half), cosine_powers(q, half));
+  (cosine_powers(p, half), cosine_powers(q, half))
 }
 
 // Root `root` is a root of the even polynomial when it is even.
@@ -323,7 +323,7 @@ function evaluate_for(p: [i32], q: [i32], root: i32, x: i32): i32 {
   if (root & 1) == 0 {
     return evaluate(p, x);
   }
-  return evaluate(q, x);
+  evaluate(q, x)
 }
 
 // Interpolates the root between the grid points `k - 1` and `k`, where the
@@ -351,7 +351,7 @@ function root_between(p: [i32], q: [i32], root: i32, k: i32, own xlo: i32, own y
     fraction += ylo / (ylo - yhi >> 8 - ROOT_HALVINGS);
   }
   let value = (k << 8) + fraction;
-  return if value < 32767 { value } else { 32767 };
+  if value < 32767 { value } else { 32767 }
 }
 
 // Finds the roots of the two polynomials on the NLSF grid. Gives None when
@@ -418,6 +418,6 @@ pub function to_nlsf(coefficients: [i32], wideband: bool): Result[i32[], pcm.Aud
   for k in 0..order {
     flat = flat.append(step * (k + 1));
   }
-  return Ok(flat);
+  Ok(flat)
 }
 ```

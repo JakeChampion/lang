@@ -5,18 +5,18 @@ import "./locale";
 pub struct Format { iso: bool }
 
 pub function selected(): Format {
-  return Format { iso: locale.hard("LC_TIME") };
+  Format { iso: locale.hard("LC_TIME") }
 }
 
 pub function (f: Format) width(): i32 {
-  return if f.iso { 16 } else { 12 };
+  if f.iso { 16 } else { 12 }
 }
 
 function two(v: i32): string {
   if v < 10 {
     return "0" + v.to_string();
   }
-  return v.to_string();
+  v.to_string()
 }
 
 pub function (f: Format) stamp(z: tz.Zone, sec: i64): string {
@@ -27,5 +27,5 @@ pub function (f: Format) stamp(z: tz.Zone, sec: i64): string {
   }
   let name = time.month_name(dt.date.month);
   let day = if dt.date.day < 10 { " " + dt.date.day.to_string() } else { dt.date.day.to_string() };
-  return slice_unchecked(name, 0, 3) + " " + day + " " + hm;
+  slice_unchecked(name, 0, 3) + " " + day + " " + hm
 }

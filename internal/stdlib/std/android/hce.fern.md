@@ -90,7 +90,7 @@ function command_of(text: string): Option[Event] {
   let Ok(bytes) = hex.decode(parts[1].to_owned()) else {
     return None;
   };
-  return Some(Command(Card { held: jni.Global { ref: held } }, bytes));
+  Some(Command(Card { held: jni.Global { ref: held } }, bytes))
 }
 
 // The event of this module in the event `e` of the loop, or None.
@@ -104,7 +104,7 @@ pub function event(e: android.Event): Option[Event] {
   if kind == DEACTIVATED {
     return Some(Deactivated(if arg == 0 as usize { LinkLoss } else { Deselected }));
   }
-  return None;
+  None
 }
 ```
 
@@ -128,7 +128,7 @@ function begin(e: jni.Env): bool {
   if !jni.push_local_frame(e, 16) {
     return false;
   }
-  return true;
+  true
 }
 
 function end(e: jni.Env): () {
@@ -152,7 +152,7 @@ pub function command(e: jni.Env, service: usize, apdu: usize, thread_main: usize
   if !android.tell_text(e, COMMAND, (held.ref as u64).to_string() + " " + hex.encode(bytes)) {
     jni.delete_global_ref(e, held);
   }
-  return 0 as usize;
+  0 as usize
 }
 
 // The onDeactivated of the service.
@@ -186,7 +186,7 @@ function sent(e: jni.Env, c: Card, response: [u8]): Result[(), jni.JavaError] {
   jni.check(e)?;
   jni.set_byte_array_region(e, array.ref, 0, response);
   jni.check(e)?;
-  return class.send_response_apdu(e, bindings.HostApduService { ref: c.held.ref }, jni.Object { ref: array.ref });
+  class.send_response_apdu(e, bindings.HostApduService { ref: c.held.ref }, jni.Object { ref: array.ref })
 }
 
 // Gives the bytes `response` to the reader as the response to the command
@@ -203,7 +203,7 @@ pub function respond(ctx: usize, c: Card, response: [u8]): bool {
     log.warn("hce: no response: " + err.message());
     return false;
   }
-  return true;
+  true
 }
 
 // Deletes the reference of `c` with no response to its command. Do not use

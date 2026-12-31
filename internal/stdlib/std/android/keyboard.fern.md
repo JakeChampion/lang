@@ -101,6 +101,6 @@ pub function editor_action(env: jni.Env, thiz: usize, view: usize, action: i32, 
   if android.text_action(env, thiz, action) {
     return 1u8;
   }
-  return 0u8;
+  0u8
 }
 ```

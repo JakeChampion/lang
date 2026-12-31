@@ -8,7 +8,7 @@ import "./windows";
 pub struct BitWriter { bytes: u8[], count: Cell[i32], low: i32, measure: bool }
 
 function writer(measure: bool): BitWriter {
-  return BitWriter { bytes: [], count: cell_new(0), low: 0, measure: measure };
+  BitWriter { bytes: [], count: cell_new(0), low: 0, measure: measure }
 }
 
 function write_nybble(own w: BitWriter, code: i32): BitWriter {
@@ -22,7 +22,7 @@ function write_nybble(own w: BitWriter, code: i32): BitWriter {
     return BitWriter { ...w, low: value };
   }
   let byte = (w.low | value << 4) as u8;
-  return BitWriter { ...w, bytes: w.bytes.append(byte) };
+  BitWriter { ...w, bytes: w.bytes.append(byte) }
 }
 
 @inline
@@ -32,7 +32,7 @@ function put[const MEASURE: i32](own w: BitWriter, code: i32): BitWriter {
     w.count.set(count + 1);
     return w;
   }
-  return write_nybble(w, code);
+  write_nybble(w, code)
 }
 
 function quantizer[const MEASURE: i32](own w: BitWriter, q: i32, lead: bool): BitWriter {
@@ -44,7 +44,7 @@ function quantizer[const MEASURE: i32](own w: BitWriter, q: i32, lead: bool): Bi
     return put[MEASURE](w, code);
   }
   w = put[MEASURE](w, 14);
-  return put[MEASURE](w, code - 14);
+  put[MEASURE](w, code - 14)
 }
 
 function build_quantizer(peak: f64): i32 {
@@ -55,7 +55,7 @@ function build_quantizer(peak: f64): i32 {
   if q > 31 {
     q = 31;
   }
-  return q;
+  q
 }
 
 function quantize(value: f64, multiplier: f64): i32 {
@@ -63,7 +63,7 @@ function quantize(value: f64, multiplier: f64): i32 {
   if value < 0.0 {
     return -q;
   }
-  return q;
+  q
 }
 
 struct Zone { writer: BitWriter, next: i32 }
@@ -143,7 +143,7 @@ function zone[const MEASURE: i32](own w: BitWriter, coefs: [f64], noise: [f64], 
     next += 1;
     current += 1;
   }
-  return Zone { writer: w, next: next };
+  Zone { writer: w, next: next }
 }
 
 function subblock[const MEASURE: i32](own w: BitWriter, coefs: [f64], noise: [f64], ranks: [i32], begin: i32, size: i32, keep: i32): BitWriter {
@@ -221,7 +221,7 @@ function subblock[const MEASURE: i32](own w: BitWriter, coefs: [f64], noise: [f6
     w = put[MEASURE](w, 0);
     w = put[MEASURE](w, tail - 1);
   }
-  return w;
+  w
 }
 
 pub struct Encoded { bytes: u8[], bits: i32 }
@@ -246,12 +246,12 @@ function pass_impl[const MEASURE: i32](coefs: [f64], noise: [f64], ranks: [i32],
   if MEASURE == 0 && (count & 1) != 0 {
     bytes = bytes.append(w.low as u8);
   }
-  return Encoded { bytes: bytes, bits: (count + 1) / 2 * 8 };
+  Encoded { bytes: bytes, bits: (count + 1) / 2 * 8 }
 }
 
 pub function pass(coefs: [f64], noise: [f64], ranks: [i32], block_size: i32, channels: i32, control: i32, keep: i32, measure: bool): Encoded {
   if measure {
     return pass_impl[1](coefs, noise, ranks, block_size, channels, control, keep);
   }
-  return pass_impl[0](coefs, noise, ranks, block_size, channels, control, keep);
+  pass_impl[0](coefs, noise, ranks, block_size, channels, control, keep)
 }

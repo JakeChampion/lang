@@ -64,12 +64,12 @@ const PATIENCE: i32 = 250;
 
 function window_size(window: usize): (i32, i32) {
   let w = android.Window { ptr: window };
-  return (w.width(), w.height());
+  (w.width(), w.height())
 }
 
 function lock(window: usize): draw.Frame {
   let w = android.Window { ptr: window };
-  return w.lock();
+  w.lock()
 }
 
 // The fonts of the system for a book: the upright fonts and the italic
@@ -83,7 +83,7 @@ function book_fonts(ctx: usize): page.Fonts {
       out = out.add(family, fs.weights[k], fs.slanted[k], fs.faces[k]);
     }
   }
-  return out.hyphenated("en", en_us.patterns());
+  out.hyphenated("en", en_us.patterns())
 }
 
 // The bytes of the file of the descriptor `fd`. The list is empty for a
@@ -95,7 +95,7 @@ function bytes_of(fd: i32): u8[] {
   };
   let bytes = io.read_up_to(r, MOST).unwrap_or([]);
   let closed = r.close();
-  return if bytes.len() == MOST { [] } else { bytes };
+  if bytes.len() == MOST { [] } else { bytes }
 }
 
 // The bytes of the book of the intent of the activity, one time for each
@@ -113,7 +113,7 @@ function given(ctx: usize): Option[u8[]] {
   };
   let bytes = bytes_of(fd);
   log.info(f"read: a book of {bytes.len()} bytes from a different app");
-  return Some(bytes);
+  Some(bytes)
 }
 
 function kept(ctx: usize, bytes: u8[]): () {
@@ -159,7 +159,7 @@ function copied(ctx: usize, words: string): () {
 }
 
 function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
-  return control.Device {
+  control.Device {
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): () => android.post(f),
@@ -181,20 +181,20 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     save: (text: string): () => saved(ctx, text),
     finish: (): () => android.finish(ctx),
     patience: PATIENCE,
-  };
+  }
 }
 
 // The log gets each change of what the app shows, of the size of the
 // text, and of the places that a check touches.
 function heard(c: voice.Change): control.Voice {
-  return match c {
+  match c {
     voice.Ready => control.CanSpeak,
     voice.Done => control.Spoke,
     voice.Failed(code) => {
       log.warn(f"read: the voice failed with {code}");
       control.NoVoice
     },
-  };
+  }
 }
 
 function stepped(own a: control.App, e: android.Event): control.App {
@@ -212,7 +212,7 @@ function stepped(own a: control.App, e: android.Event): control.App {
   if control.targets(a) != places {
     log.info("read: touch " + control.targets(a));
   }
-  return a;
+  a
 }
 
 function app_main(ctx: usize): usize {
@@ -229,5 +229,5 @@ function app_main(ctx: usize): usize {
   }
   log.info("read: destroyed at " + control.shows(last));
   control.closed(last);
-  return 0 as usize;
+  0 as usize
 }

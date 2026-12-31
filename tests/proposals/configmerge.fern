@@ -20,7 +20,7 @@ function str_lt(a: string, b: string): bool {
     }
     i += 1;
   }
-  return a.len() < b.len();
+  a.len() < b.len()
 }
 
 function sort_resolved(rs: Resolved[]): Resolved[] {
@@ -37,7 +37,7 @@ function sort_resolved(rs: Resolved[]): Resolved[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function index_of_key(rs: Resolved[], k: string): i32 {
@@ -48,7 +48,7 @@ function index_of_key(rs: Resolved[], k: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function as_resolved(l: Layer): Resolved[] {
@@ -65,7 +65,7 @@ function as_resolved(l: Layer): Resolved[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function overlay(base: Resolved[], top: Resolved[]): Resolved[] {
@@ -80,7 +80,7 @@ function overlay(base: Resolved[], top: Resolved[]): Resolved[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function merge_all(ls: Layer[]): Resolved[] {
@@ -90,7 +90,7 @@ function merge_all(ls: Layer[]): Resolved[] {
     acc = overlay(acc, as_resolved(ls[i]));
     i += 1;
   }
-  return sort_resolved(acc);
+  sort_resolved(acc)
 }
 
 function resolve(ls: Layer[], k: string): Resolved {
@@ -112,7 +112,7 @@ function resolve(ls: Layer[], k: string): Resolved {
     }
     i -= 1;
   }
-  return Resolved { key: k, value: "", from: "<absent>" };
+  Resolved { key: k, value: "", from: "<absent>" }
 }
 
 function all_keys(ls: Layer[]): string[] {
@@ -137,7 +137,7 @@ function all_keys(ls: Layer[]): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 struct MappedKey { ok: bool, key: string }
@@ -164,7 +164,7 @@ function env_to_key(name: string): MappedKey {
     }
     i += 1;
   }
-  return MappedKey { ok: true, key: unsafe { string_from_bytes_unchecked(buf) } };
+  MappedKey { ok: true, key: unsafe { string_from_bytes_unchecked(buf) } }
 }
 
 function key_to_env(k: string): MappedKey {
@@ -186,7 +186,7 @@ function key_to_env(k: string): MappedKey {
     }
     i += 1;
   }
-  return MappedKey { ok: true, key: unsafe { string_from_bytes_unchecked(buf) } };
+  MappedKey { ok: true, key: unsafe { string_from_bytes_unchecked(buf) } }
 }
 
 function env_layer(vars: string[]): Layer {
@@ -203,7 +203,7 @@ function env_layer(vars: string[]): Layer {
     }
     i += 1;
   }
-  return Layer { name: "env", entries: es };
+  Layer { name: "env", entries: es }
 }
 
 struct IntGet { ok: bool, value: i32, err: string }
@@ -233,7 +233,7 @@ function parse_i32_strict(s: string): IntGet {
   if neg {
     v = -v;
   }
-  return IntGet { ok: true, value: v, err: "" };
+  IntGet { ok: true, value: v, err: "" }
 }
 
 function get_int(rs: Resolved[], key: string, dflt: i32): IntGet {
@@ -248,11 +248,11 @@ function get_int(rs: Resolved[], key: string, dflt: i32): IntGet {
       err: key + "=\"" + rs[at].value + "\" is not an integer",
     };
   }
-  return p;
+  p
 }
 
 function entry(k: string, v: string): Entry {
-  return Entry { key: k, value: v };
+  Entry { key: k, value: v }
 }
 
 function stacks(): Layer[][] {
@@ -306,7 +306,7 @@ function stacks(): Layer[][] {
     Layer { name: "env", entries: [entry("log", "")] },
   ]);
 
-  return out;
+  out
 }
 
 function resolved_equal(a: Resolved[], b: Resolved[]): bool {
@@ -320,7 +320,7 @@ function resolved_equal(a: Resolved[], b: Resolved[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function show(rs: Resolved[]): string {
@@ -333,14 +333,14 @@ function show(rs: Resolved[]): string {
     out = out + rs[i].key + "=\"" + rs[i].value + "\"(" + rs[i].from + ")";
     i += 1;
   }
-  return out;
+  out
 }
 
 function env_names(): string[] {
-  return [
+  [
     "FERN_DB_HOST", "FERN_DB_PORT", "FERN_LOG", "FERN_A", "FERN_A1",
     "FERN_X_Y_Z", "FERN_PORT2", "FERN_9",
-  ];
+  ]
 }
 
 function test_the_merge_agrees_with_top_down_resolution(): test.TestOutcome {
@@ -372,7 +372,7 @@ function test_the_merge_agrees_with_top_down_resolution(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_winning_layer_is_the_highest_one_that_has_the_key(): test.TestOutcome {
@@ -407,7 +407,7 @@ function test_the_winning_layer_is_the_highest_one_that_has_the_key(): test.Test
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_overlay_is_associative(): test.TestOutcome {
@@ -427,7 +427,7 @@ function test_overlay_is_associative(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_identity_and_idempotence(): test.TestOutcome {
@@ -451,7 +451,7 @@ function test_identity_and_idempotence(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_absent_key_stays_absent(): test.TestOutcome {
@@ -468,7 +468,7 @@ function test_an_absent_key_stays_absent(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_empty_value_overrides_a_default(): test.TestOutcome {
@@ -491,7 +491,7 @@ function test_an_empty_value_overrides_a_default(): test.TestOutcome {
   if el.entries.len() != 1 || el.entries[0].value != "" {
     return test.fail("FERN_LOG= did not produce an empty-string setting");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_last_entry_in_a_layer_wins(): test.TestOutcome {
@@ -507,7 +507,7 @@ function test_the_last_entry_in_a_layer_wins(): test.TestOutcome {
   if rs[0].value != "third" {
     return test.fail("\"k\" is \"" + rs[0].value + "\", want \"third\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_env_mapping_is_a_bijection(): test.TestOutcome {
@@ -533,7 +533,7 @@ function test_the_env_mapping_is_a_bijection(): test.TestOutcome {
     keys = keys.append(m.key);
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_names_outside_the_charset_are_rejected(): test.TestOutcome {
@@ -553,7 +553,7 @@ function test_names_outside_the_charset_are_rejected(): test.TestOutcome {
   if el.entries.len() != 1 || el.entries[0].key != "ok" {
     return test.fail("the env layer picked up a name it should have dropped");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_invalid_value_is_an_error_not_the_default(): test.TestOutcome {
@@ -591,7 +591,7 @@ function test_an_invalid_value_is_an_error_not_the_default(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -632,5 +632,5 @@ function main(): i32 {
   r = r.it("the env mapping is a bijection", test_the_env_mapping_is_a_bijection);
   r = r.it("names outside the charset are rejected", test_names_outside_the_charset_are_rejected);
   r = r.it("an invalid value is an error not the default", test_an_invalid_value_is_an_error_not_the_default);
-  return r.finish();
+  r.finish()
 }

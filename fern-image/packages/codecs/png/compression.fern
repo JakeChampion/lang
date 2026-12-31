@@ -15,7 +15,7 @@ pub function header_error(input: [u8], max_out: i32): Option[CompressionError] {
   if (cmf & 15) != 8 || window_bits > 7 || (cmf * 256 + flg) % 31 != 0 || (flg & 32) != 0 {
     return Some(Header);
   }
-  return None;
+  None
 }
 
 // When the output can exceed a short zlib window, enforce the distance
@@ -70,5 +70,5 @@ pub function decode(input: [u8], max_out: i32): Result[u8[], CompressionError] {
   if want != deflate.adler32(value.out) {
     return Err(Checksum);
   }
-  return Ok(value.out);
+  Ok(value.out)
 }

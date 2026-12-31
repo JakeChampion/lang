@@ -15,7 +15,7 @@ pub function der(tag: i32, content: [u8]): u8[] {
   } else {
     out = util.put_u8(util.put_u8(util.put_u8(util.put_u8(out, 131), n >> 16), n >> 8), n);
   }
-  return util.append_bytes(out, content);
+  util.append_bytes(out, content)
 }
 
 // The elements `parts`, one after the other, as the content of `tag`.
@@ -24,16 +24,16 @@ pub function joined(tag: i32, parts: u8[][]): u8[] {
   for p in parts {
     out = util.append_bytes(out, p);
   }
-  return der(tag, out);
+  der(tag, out)
 }
 
 pub function seq(parts: u8[][]): u8[] {
-  return joined(48, parts);
+  joined(48, parts)
 }
 
 // An object identifier from the bytes of its content.
 pub function oid(bytes: u8[]): u8[] {
-  return der(6, bytes);
+  der(6, bytes)
 }
 
 // An object identifier from its dotted form, such as "1.2.840.113549.1.7.2".
@@ -61,9 +61,9 @@ pub function object_id(dotted: string): u8[] {
       j -= 1;
     }
   }
-  return der(6, out);
+  der(6, out)
 }
 
 pub function bit_string(b: [u8]): u8[] {
-  return der(3, util.append_bytes([0 as u8], b));
+  der(3, util.append_bytes([0 as u8], b))
 }

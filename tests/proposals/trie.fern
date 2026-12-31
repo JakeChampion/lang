@@ -8,11 +8,11 @@ struct Node { labels: i32[], kids: i32[], terminal: bool, count: i32 }
 struct Trie { nodes: Node[] }
 
 function empty_node(): Node {
-  return Node { labels: [], kids: [], terminal: false, count: 0 };
+  Node { labels: [], kids: [], terminal: false, count: 0 }
 }
 
 function new_trie(): Trie {
-  return Trie { nodes: [empty_node()] };
+  Trie { nodes: [empty_node()] }
 }
 
 function edge_of(n: Node, b: i32): i32 {
@@ -30,7 +30,7 @@ function edge_of(n: Node, b: i32): i32 {
       hi = mid - 1;
     }
   }
-  return -1;
+  -1
 }
 
 function with_edge(n: Node, b: i32, target: i32): Node {
@@ -52,7 +52,7 @@ function with_edge(n: Node, b: i32, target: i32): Node {
     labels = labels.append(b);
     kids = kids.append(target);
   }
-  return Node { labels: labels, kids: kids, terminal: n.terminal, count: n.count };
+  Node { labels: labels, kids: kids, terminal: n.terminal, count: n.count }
 }
 
 function insert(t: Trie, w: string): Trie {
@@ -95,7 +95,7 @@ function insert(t: Trie, w: string): Trie {
     });
     p += 1;
   }
-  return Trie { nodes: nodes };
+  Trie { nodes: nodes }
 }
 
 function node_for(t: Trie, p: string): i32 {
@@ -109,7 +109,7 @@ function node_for(t: Trie, p: string): i32 {
     cur = nxt;
     i += 1;
   }
-  return cur;
+  cur
 }
 
 function contains(t: Trie, w: string): bool {
@@ -117,11 +117,11 @@ function contains(t: Trie, w: string): bool {
   if at < 0 {
     return false;
   }
-  return t.nodes[at].terminal;
+  t.nodes[at].terminal
 }
 
 function has_prefix(t: Trie, p: string): bool {
-  return node_for(t, p) >= 0;
+  node_for(t, p) >= 0
 }
 
 function count_prefix(t: Trie, p: string): i32 {
@@ -129,11 +129,11 @@ function count_prefix(t: Trie, p: string): i32 {
   if at < 0 {
     return 0;
   }
-  return t.nodes[at].count;
+  t.nodes[at].count
 }
 
 function size(t: Trie): i32 {
-  return t.nodes[0].count;
+  t.nodes[0].count
 }
 
 function collect(t: Trie, at: i32, prefix: string, out_in: string[]): string[] {
@@ -147,16 +147,16 @@ function collect(t: Trie, at: i32, prefix: string, out_in: string[]): string[] {
     out = collect(t, t.nodes[at].kids[i], prefix + byte_str(b), out);
     i += 1;
   }
-  return out;
+  out
 }
 
 function byte_str(b: i32): string {
   let buf: u8[] = [b as u8];
-  return unsafe { string_from_bytes_unchecked(buf) };
+  unsafe { string_from_bytes_unchecked(buf) }
 }
 
 function keys(t: Trie): string[] {
-  return collect(t, 0, "", []);
+  collect(t, 0, "", [])
 }
 
 function keys_with_prefix(t: Trie, p: string): string[] {
@@ -164,7 +164,7 @@ function keys_with_prefix(t: Trie, p: string): string[] {
   if at < 0 {
     return [];
   }
-  return collect(t, at, p, []);
+  collect(t, at, p, [])
 }
 
 function lcp(t: Trie): string {
@@ -177,7 +177,7 @@ function lcp(t: Trie): string {
     out += byte_str(t.nodes[cur].labels[0]);
     cur = t.nodes[cur].kids[0];
   }
-  return out;
+  out
 }
 
 function longest_prefix_of(t: Trie, q: string): Option[string] {
@@ -201,7 +201,7 @@ function longest_prefix_of(t: Trie, q: string): Option[string] {
   if best < 0 {
     return None;
   }
-  return Some(q.take(best).to_owned());
+  Some(q.take(best).to_owned())
 }
 
 function bf_contains(words: string[], w: string): bool {
@@ -212,7 +212,7 @@ function bf_contains(words: string[], w: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function bf_count_prefix(words: string[], p: string): i32 {
@@ -226,7 +226,7 @@ function bf_count_prefix(words: string[], p: string): i32 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 function str_cmp(a: string, b: string): i32 {
@@ -252,7 +252,7 @@ function str_cmp(a: string, b: string): i32 {
   if a.len() > b.len() {
     return 1;
   }
-  return 0;
+  0
 }
 
 function bf_sorted_unique(words: string[]): string[] {
@@ -279,7 +279,7 @@ function bf_sorted_unique(words: string[]): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function bf_keys_with_prefix(words: string[], p: string): string[] {
@@ -292,7 +292,7 @@ function bf_keys_with_prefix(words: string[], p: string): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function bf_lcp(words: string[]): string {
@@ -314,7 +314,7 @@ function bf_lcp(words: string[]): string {
     pre = pre.take(k).to_owned();
     i += 1;
   }
-  return pre;
+  pre
 }
 
 function bf_longest_prefix_of(words: string[], q: string): Option[string] {
@@ -329,15 +329,15 @@ function bf_longest_prefix_of(words: string[], q: string): Option[string] {
   if best < 0 {
     return None;
   }
-  return Some(q.take(best).to_owned());
+  Some(q.take(best).to_owned())
 }
 
 function corpus(): string[] {
-  return ["car", "card", "cart", "carts", "cat", "dog", "do", "door", "a", "ax"];
+  ["car", "card", "cart", "carts", "cat", "dog", "do", "door", "a", "ax"]
 }
 
 function non_members(): string[] {
-  return ["ca", "c", "carts2", "doo", "b", "axe", "dogs", "", "z"];
+  ["ca", "c", "carts2", "doo", "b", "axe", "dogs", "", "z"]
 }
 
 function build(words: string[]): Trie {
@@ -347,7 +347,7 @@ function build(words: string[]): Trie {
     t = insert(t, words[i]);
     i += 1;
   }
-  return t;
+  t
 }
 
 function all_prefixes(words: string[]): string[] {
@@ -364,7 +364,7 @@ function all_prefixes(words: string[]): string[] {
     }
     i += 1;
   }
-  return out.append("zz").append("carx").append("dot");
+  out.append("zz").append("carx").append("dot")
 }
 
 function join(xs: string[]): string {
@@ -377,7 +377,7 @@ function join(xs: string[]): string {
     out += xs[i];
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_membership_agrees_with_a_scan(): test.TestOutcome {
@@ -411,7 +411,7 @@ function test_membership_agrees_with_a_scan(): test.TestOutcome {
     }
     k += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_prefix_queries_agree_with_a_scan(): test.TestOutcome {
@@ -435,7 +435,7 @@ function test_prefix_queries_agree_with_a_scan(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_keys_come_out_sorted_and_deduped(): test.TestOutcome {
@@ -450,7 +450,7 @@ function test_keys_come_out_sorted_and_deduped(): test.TestOutcome {
     return test.fail("keys() has " + got.len().to_string()
       + " entries but size() says " + size(t).to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_keys_with_prefix_agrees_with_a_filter(): test.TestOutcome {
@@ -474,7 +474,7 @@ function test_keys_with_prefix_agrees_with_a_filter(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_key_that_is_a_prefix_of_another_survives(): test.TestOutcome {
@@ -497,7 +497,7 @@ function test_a_key_that_is_a_prefix_of_another_survives(): test.TestOutcome {
     return test.fail("insertion order changed the key set: ["
       + join(keys(t)) + "] vs [" + join(keys(u)) + "]");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_empty_string_is_a_key(): test.TestOutcome {
@@ -522,7 +522,7 @@ function test_the_empty_string_is_a_key(): test.TestOutcome {
   if contains(u, "") {
     return test.fail("\"\" reads as present when never inserted");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lcp_agrees_with_a_scan(): test.TestOutcome {
@@ -554,7 +554,7 @@ function test_lcp_agrees_with_a_scan(): test.TestOutcome {
     return test.fail("lcp ran past a terminal node: \""
       + lcp(build(["do", "dog", "door"])) + "\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_longest_prefix_match_agrees_with_a_scan(): test.TestOutcome {
@@ -576,7 +576,7 @@ function test_longest_prefix_match_agrees_with_a_scan(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_duplicate_inserts_change_nothing(): test.TestOutcome {
@@ -607,7 +607,7 @@ function test_duplicate_inserts_change_nothing(): test.TestOutcome {
       + count_prefix(t, "car").to_string() + " -> "
       + count_prefix(again, "car").to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_insertion_order_is_not_observable(): test.TestOutcome {
@@ -642,7 +642,7 @@ function test_insertion_order_is_not_observable(): test.TestOutcome {
     }
     j += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_edge_lists_stay_sorted(): test.TestOutcome {
@@ -664,7 +664,7 @@ function test_edge_lists_stay_sorted(): test.TestOutcome {
     }
     n += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_any_byte_is_a_valid_label(): test.TestOutcome {
@@ -698,7 +698,7 @@ function test_any_byte_is_a_valid_label(): test.TestOutcome {
     return test.fail("high-byte prefix count = "
       + count_prefix(hi, "é").to_string() + ", want 2");
   }
-  return test.pass();
+  test.pass()
 }
 
 function churn(n: i32): i32 {
@@ -708,7 +708,7 @@ function churn(n: i32): i32 {
     t = insert(t, "key" + (i % 97).to_string() + "/" + i.to_string());
     i += 1;
   }
-  return size(t) + t.nodes.len() + count_prefix(t, "key1");
+  size(t) + t.nodes.len() + count_prefix(t, "key1")
 }
 
 function main(): i32 {
@@ -747,5 +747,5 @@ function main(): i32 {
   r = r.it("insertion order is not observable", test_insertion_order_is_not_observable);
   r = r.it("edge lists stay sorted", test_edge_lists_stay_sorted);
   r = r.it("any byte is a valid label", test_any_byte_is_a_valid_label);
-  return r.finish();
+  r.finish()
 }

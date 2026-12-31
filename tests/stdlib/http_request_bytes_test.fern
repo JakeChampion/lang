@@ -11,11 +11,11 @@ function body_text(req: HttpRequest): string {
       return "<not utf-8>";
     }
   }
-  return "<not utf-8>";
+  "<not utf-8>"
 }
 
 function wire_post(): string {
-  return "POST /echo HTTP/1.1\r\nHost: example.test\r\nX-Request-Id: 42\r\nContent-Length: 5\r\n\r\nhello";
+  "POST /echo HTTP/1.1\r\nHost: example.test\r\nX-Request-Id: 42\r\nContent-Length: 5\r\n\r\nhello"
 }
 
 function test_bytes_parse_keeps_the_request(): test.TestOutcome {
@@ -39,7 +39,7 @@ function test_bytes_parse_keeps_the_request(): test.TestOutcome {
       return test.fail("parse failed on a well-formed request");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_text_and_bytes_agree(): test.TestOutcome {
@@ -65,7 +65,7 @@ function test_text_and_bytes_agree(): test.TestOutcome {
       return test.fail("text parse failed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_bare_request_has_no_headers(): test.TestOutcome {
@@ -80,7 +80,7 @@ function test_bare_request_has_no_headers(): test.TestOutcome {
       return test.fail("bare request refused");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function fields(n: i32): string {
@@ -90,7 +90,7 @@ function fields(n: i32): string {
     block = block + "X-" + i.to_string() + ": " + i.to_string() + "\r\n";
     i += 1;
   }
-  return block;
+  block
 }
 
 function repeat(s: string, n: i32): string {
@@ -107,16 +107,16 @@ function repeat(s: string, n: i32): string {
     out += s;
     len += 1;
   }
-  return out;
+  out
 }
 
 function line_of(line_len: i32): string {
-  return "GET /" + repeat("a", line_len - 14) + " HTTP/1.1\r\nHost: h\r\n\r\n";
+  "GET /" + repeat("a", line_len - 14) + " HTTP/1.1\r\nHost: h\r\n\r\n"
 }
 
 function block_of(block_len: i32): string {
   let line = "GET / HTTP/1.1\r\nHost: h\r\n";
-  return line + "X: " + repeat("v", block_len - line.len() - 3) + "\r\n\r\n";
+  line + "X: " + repeat("v", block_len - line.len() - 3) + "\r\n\r\n"
 }
 
 function accepted(wire: string): bool {
@@ -128,7 +128,7 @@ function accepted(wire: string): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 function test_caps_admit_what_fits(): test.TestOutcome {
@@ -163,7 +163,7 @@ function test_caps_admit_what_fits(): test.TestOutcome {
   if http.request_bytes_cap(http.limits()) != 32768 + 4 + 1048576 + 32768 {
     return test.fail("request cap: " + http.request_bytes_cap(http.limits()).to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function refused(wire: string): bool {
@@ -181,7 +181,7 @@ function refused(wire: string): bool {
     },
     Err(_) => {}
   }
-  return text && bytes;
+  text && bytes
 }
 
 function test_refusals_agree(): test.TestOutcome {
@@ -293,7 +293,7 @@ function test_refusals_agree(): test.TestOutcome {
   if !refused("GET / HTTP/1.1\r\nHost: h\r\nX: " + repeat("v", 32768) + "\r\n\r\n") {
     return test.fail("a header block over 32 KiB accepted");
   }
-  return test.pass();
+  test.pass()
 }
 
 function framing_of(wire: string): i32 {
@@ -354,15 +354,15 @@ function test_framing_tells_incomplete_from_malformed(): test.TestOutcome {
   if framing_of("GET / HTTP/1.1\r\nHost: h\r\n" + fields(100) + "\r\n") != 0 {
     return test.fail("101 fields are not malformed");
   }
-  return test.pass();
+  test.pass()
 }
 
 function wire_chunked(): string {
-  return "POST /up HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n5;ext=\"x\"\r\nhello\r\n06\r\n world\r\n0\r\nX-Sum: 11\r\n\r\n";
+  "POST /up HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n5;ext=\"x\"\r\nhello\r\n06\r\n world\r\n0\r\nX-Sum: 11\r\n\r\n"
 }
 
 function chunked(body: string): string {
-  return "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n" + body;
+  "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n" + body
 }
 
 function body_of(wire: string): string {
@@ -374,7 +374,7 @@ function body_of(wire: string): string {
       return "<refused>";
     }
   }
-  return "<refused>";
+  "<refused>"
 }
 
 function test_chunked_body_is_decoded(): test.TestOutcome {
@@ -453,7 +453,7 @@ function test_chunked_body_is_decoded(): test.TestOutcome {
   if body_of(chunked("1\r\na\r\n1\r\nb\r\n1\r\nc\r\n0\r\n\r\n")) != "abc" {
     return test.fail("three chunks not joined");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_chunked_refusals(): test.TestOutcome {
@@ -508,7 +508,7 @@ function test_chunked_refusals(): test.TestOutcome {
   if !refused(chunked("100000\r\n" + repeat("b", 1048576) + "\r\n1\r\nx\r\n0\r\n\r\n")) {
     return test.fail("a chunked body a byte over 1 MiB accepted");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_chunked_framing_tells_incomplete_from_malformed(): test.TestOutcome {
@@ -557,7 +557,7 @@ function test_chunked_framing_tells_incomplete_from_malformed(): test.TestOutcom
   if accepted(chunked("5;" + repeat("e", 32758) + "\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("chunk framing of 32769 bytes accepted");
   }
-  return test.pass();
+  test.pass()
 }
 
 function status_of(wire: string): i32 {
@@ -575,7 +575,7 @@ function status_of(wire: string): i32 {
       return status;
     }
   }
-  return 0;
+  0
 }
 
 function test_refusal_statuses(): test.TestOutcome {
@@ -630,7 +630,7 @@ function test_refusal_statuses(): test.TestOutcome {
   if status_of("POST / HTTP/1.1\r\nHost: h\r\nExpect: nope\r\nContent-Length: 5\r\n\r\n") != 417 {
     return test.fail("an expectation the server cannot meet");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_expect_continue(): test.TestOutcome {
@@ -656,7 +656,7 @@ function test_expect_continue(): test.TestOutcome {
   if framing_of("POST / HTTP/1.0\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n") != 1 {
     return test.fail("an HTTP/1.0 request asks for 100");
   }
-  return test.pass();
+  test.pass()
 }
 
 function framed(wire: string): Option[http.HttpFramed] {
@@ -674,7 +674,7 @@ function framed(wire: string): Option[http.HttpFramed] {
       return None;
     }
   }
-  return None;
+  None
 }
 
 function refusal_of(text: string): string {
@@ -692,7 +692,7 @@ function test_parse_names_why_it_refused(): test.TestOutcome {
   let short = refusal_of("GET / HTTP/1.1\r\nHost: h\r\n");
   let waits = refusal_of("POST / HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n");
   let bad = refusal_of("GET / HTTP/1.1\r\n\r\n");
-  return test.assert_eq(short + " | " + waits + " | " + bad, "the request is incomplete | the request waits for 100 Continue before sending its body | the request is malformed (status 400)");
+  test.assert_eq(short + " | " + waits + " | " + bad, "the request is incomplete | the request waits for 100 Continue before sending its body | the request is malformed (status 400)")
 }
 
 function test_framed_length_covers_headers_and_body(): test.TestOutcome {
@@ -708,7 +708,7 @@ function test_framed_length_covers_headers_and_body(): test.TestOutcome {
       return test.fail("parse failed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_framed_from_reads_the_request_behind(): test.TestOutcome {
@@ -733,7 +733,7 @@ function test_framed_from_reads_the_request_behind(): test.TestOutcome {
       return test.fail("malformed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function framed_after(wire: string, prev: http.HttpFramed): Option[http.HttpFramed] {
@@ -745,7 +745,7 @@ function framed_after(wire: string, prev: http.HttpFramed): Option[http.HttpFram
       return None;
     }
   }
-  return None;
+  None
 }
 
 function framed_differs(a: http.HttpFramed, b: http.HttpFramed): string {
@@ -775,7 +775,7 @@ function framed_differs(a: http.HttpFramed, b: http.HttpFramed): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function test_framed_after_a_request_is_framed_alone(): test.TestOutcome {
@@ -836,7 +836,7 @@ function test_framed_after_a_request_is_framed_alone(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function wire_prefix(wire: string, n: i32): u8[] {
@@ -847,7 +847,7 @@ function wire_prefix(wire: string, n: i32): u8[] {
     out = out.append(all[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function framed_outcome(wire: u8[], limits: http.HttpLimits, prev: http.HttpFramed): string {
@@ -865,7 +865,7 @@ function framed_outcome(wire: u8[], limits: http.HttpLimits, prev: http.HttpFram
       return "malformed " + status.to_string();
     }
   }
-  return "unreachable";
+  "unreachable"
 }
 
 function test_repeated_header_section_is_kept(): test.TestOutcome {
@@ -912,7 +912,7 @@ function test_repeated_header_section_is_kept(): test.TestOutcome {
       return test.fail("the first request did not frame");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_repeated_header_section_changes_no_outcome(): test.TestOutcome {
@@ -1013,7 +1013,7 @@ function test_repeated_header_section_changes_no_outcome(): test.TestOutcome {
     }
     p += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_framed_kept_drops_the_body(): test.TestOutcome {
@@ -1032,7 +1032,7 @@ function test_framed_kept_drops_the_body(): test.TestOutcome {
       return test.fail("parse failed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function persists(wire: string): Option[bool] {
@@ -1044,7 +1044,7 @@ function persists(wire: string): Option[bool] {
       return None;
     }
   }
-  return None;
+  None
 }
 
 function test_framed_persistence_follows_the_version_and_connection(): test.TestOutcome {
@@ -1077,7 +1077,7 @@ function test_framed_persistence_follows_the_version_and_connection(): test.Test
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_serialize_names_the_connection(): test.TestOutcome {
@@ -1090,7 +1090,7 @@ function test_serialize_names_the_connection(): test.TestOutcome {
   if !closed.contains("\r\nConnection: close\r\n") {
     return test.fail("a closing response did not say close: " + closed);
   }
-  return test.assert_eq(http.serialize_response(r), closed);
+  test.assert_eq(http.serialize_response(r), closed)
 }
 
 function test_parse_holds_no_view_into_the_wire(): test.TestOutcome {
@@ -1111,7 +1111,7 @@ function test_parse_holds_no_view_into_the_wire(): test.TestOutcome {
       return test.fail("parse failed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function target_of(method: string, target: string): string {
@@ -1123,7 +1123,7 @@ function target_of(method: string, target: string): string {
       return "refused " + status.to_string();
     }
   }
-  return "";
+  ""
 }
 
 function test_target_is_normalised(): test.TestOutcome {
@@ -1186,7 +1186,7 @@ function test_target_is_normalised(): test.TestOutcome {
       return test.fail("the parse refused a target it normalises");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_target_refusals(): test.TestOutcome {
@@ -1259,7 +1259,7 @@ function test_target_refusals(): test.TestOutcome {
   if framing_of("GET /../x HTTP/1.1\r\nHost") != 0 {
     return test.fail("a bad target is not refused as soon as its line has arrived");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_version_rules(): test.TestOutcome {
@@ -1312,7 +1312,7 @@ function test_version_rules(): test.TestOutcome {
       return test.fail("HTTP/1.5 refused: " + s.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_chunk_extension_grammar(): test.TestOutcome {
@@ -1358,7 +1358,7 @@ function test_chunk_extension_grammar(): test.TestOutcome {
   if !refused(chunked("5;a \r\nhello\r\n0\r\n\r\n")) {
     return test.fail("whitespace after the last extension accepted");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_line_before_the_request(): test.TestOutcome {
@@ -1394,7 +1394,7 @@ function test_empty_line_before_the_request(): test.TestOutcome {
   if framing_of("\r\n") != 1 {
     return test.fail("an empty line alone is not incomplete");
   }
-  return test.pass();
+  test.pass()
 }
 
 function header_of(wire: string, name: string): string {
@@ -1413,7 +1413,7 @@ function header_of(wire: string, name: string): string {
       return "<refused>";
     }
   }
-  return "<refused>";
+  "<refused>"
 }
 
 function test_header_value_must_be_utf8(): test.TestOutcome {
@@ -1425,7 +1425,7 @@ function test_header_value_must_be_utf8(): test.TestOutcome {
   if !refused(broken) {
     return test.fail("an ill-formed value was accepted");
   }
-  return test.assert_eq(status_of(broken), 400);
+  test.assert_eq(status_of(broken), 400)
 }
 
 function test_path_escapes_must_be_utf8(): test.TestOutcome {
@@ -1444,7 +1444,7 @@ function test_path_escapes_must_be_utf8(): test.TestOutcome {
   if target_of("GET", "/%C3%A9/../a") != "/a" {
     return test.fail("UTF-8 in a segment a .. drops: " + target_of("GET", "/%C3%A9/../a"));
   }
-  return test.assert_eq(status_of("GET /%FF HTTP/1.1\r\nHost: h\r\n\r\n"), 400);
+  test.assert_eq(status_of("GET /%FF HTTP/1.1\r\nHost: h\r\n\r\n"), 400)
 }
 
 function main(): i32 {
@@ -1477,5 +1477,5 @@ function main(): i32 {
   r = r.it("parse holds no view into the wire", test_parse_holds_no_view_into_the_wire);
   r = r.it("header value must be UTF-8", test_header_value_must_be_utf8);
   r = r.it("path escapes must be UTF-8", test_path_escapes_must_be_utf8);
-  return r.finish();
+  r.finish()
 }

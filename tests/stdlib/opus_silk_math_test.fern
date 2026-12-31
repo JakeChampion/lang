@@ -15,7 +15,7 @@ function pair_operations(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function unary_operations(): test.TestOutcome {
@@ -30,7 +30,7 @@ function unary_operations(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function rounding(): test.TestOutcome {
@@ -48,7 +48,7 @@ function rounding(): test.TestOutcome {
       return test.fail("signed 64-bit rounding");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function division(): test.TestOutcome {
@@ -59,7 +59,7 @@ function division(): test.TestOutcome {
       return test.fail("fixed-point reciprocal or division");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function bandwidth_expansion(): test.TestOutcome {
@@ -73,7 +73,7 @@ function bandwidth_expansion(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
@@ -83,5 +83,5 @@ function main(): i32 {
   runner = runner.it("signed shifts and rounding", rounding);
   runner = runner.it("variable-Q division and reciprocal", division);
   runner = runner.it("LPC bandwidth expansion", bandwidth_expansion);
-  return runner.finish();
+  runner.finish()
 }

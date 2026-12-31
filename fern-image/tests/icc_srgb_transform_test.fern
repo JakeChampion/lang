@@ -9,24 +9,24 @@ import "../packages/codecs/icc/tag_data";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function frozen(): Result[matrix_model.ForwardData, matrix_model.ModelError] {
   let input = match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
-  return matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never);
+  matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never)
 }
 
 function linear(data: matrix_model.ForwardData, matrix: i32[]): matrix_model.ForwardData {
-  return matrix_model.ForwardData { ...data, matrix: matrix, red: tag_data.Identity, green: tag_data.Identity, blue: tag_data.Identity };
+  matrix_model.ForwardData { ...data, matrix: matrix, red: tag_data.Identity, green: tag_data.Identity, blue: tag_data.Identity }
 }
 
 function run(data: matrix_model.ForwardData, r: i32, g: i32, b: i32): Result[srgb_destination.Srgb8, srgb_transform.TransformError] {
-  return srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: r as u8, g: g as u8, b: b as u8 }, matrix_trc_eval.default_limits(), never);
+  srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: r as u8, g: g as u8, b: b as u8 }, matrix_trc_eval.default_limits(), never)
 }
 
 function bytes(result: Result[srgb_destination.Srgb8, srgb_transform.TransformError], r: i32, g: i32, b: i32): bool {
-  return match result { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false };
+  match result { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false }
 }
 
 function frozen_identity(): test.TestOutcome {
@@ -43,7 +43,7 @@ function frozen_identity(): test.TestOutcome {
       return test.fail("primaries and secondaries");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function source_curves(): test.TestOutcome {
@@ -59,7 +59,7 @@ function source_curves(): test.TestOutcome {
     return test.fail("gamma source curves");
   }
   let raised = matrix_model.ForwardData { ...data, red: tag_data.Samples([4096, 65535]), green: tag_data.Samples([0, 61439]), blue: tag_data.Samples([65535, 0]) };
-  return test.assert_true(bytes(run(raised, 0, 0, 0), 71, 0, 255));
+  test.assert_true(bytes(run(raised, 0, 0, 0), 71, 0, 255))
 }
 
 function clipping(): test.TestOutcome {
@@ -70,7 +70,7 @@ function clipping(): test.TestOutcome {
   if !bytes(run(wide, 0, 255, 0), 0, 255, 0) || !bytes(run(wide, 255, 0, 0), 255, 0, 0) {
     return test.fail("each linear channel clips independently");
   }
-  return test.assert_true(bytes(run(wide, 255, 255, 255), 255, 255, 255));
+  test.assert_true(bytes(run(wide, 255, 255, 255), 255, 255, 255))
 }
 
 function admission(): test.TestOutcome {
@@ -88,14 +88,14 @@ function admission(): test.TestOutcome {
     let polls = cell_new(0);
     let result = srgb_transform.transform(model, srgb_transform.DeviceRgb8 { r: 128, g: 128, b: 128 }, limits, (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     if polls.get() != 0 || match result { Err(srgb_transform.TransformError.Source(actual)) => actual != error, _ => true } {
       return test.fail("limit, intent, and shape errors before callbacks");
     }
   }
   let bad = matrix_model.ForwardData { ...data, green: tag_data.Gamma(0) };
-  return test.assert_true(match run(bad, 1, 2, 3) { Err(srgb_transform.TransformError.Source(matrix_trc_eval.EvalError.Curve(curv_eval.EvalError.Value))) => true, _ => false });
+  test.assert_true(match run(bad, 1, 2, 3) { Err(srgb_transform.TransformError.Source(matrix_trc_eval.EvalError.Curve(curv_eval.EvalError.Value))) => true, _ => false })
 }
 
 function destination_domain(): test.TestOutcome {
@@ -110,12 +110,12 @@ function destination_domain(): test.TestOutcome {
   let polls = cell_new(0);
   let result = srgb_transform.transform(outside, srgb_transform.DeviceRgb8 { r: 255, g: 0, b: 0 }, matrix_trc_eval.default_limits(), (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   });
   if polls.get() != 10 {
     return test.fail("the domain error comes before the destination polls");
   }
-  return test.assert_true(match result { Err(srgb_transform.TransformError.Destination(matrix_solve.SolveError.Unsupported)) => true, _ => false });
+  test.assert_true(match result { Err(srgb_transform.TransformError.Destination(matrix_solve.SolveError.Unsupported)) => true, _ => false })
 }
 
 function cancellation(): test.TestOutcome {
@@ -127,7 +127,7 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: 64, g: 128, b: 192 }, matrix_trc_eval.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if stop <= 12 {
       if polls.get() != stop || match result { Err(srgb_transform.TransformError.Cancelled) => false, _ => true } {
@@ -137,7 +137,7 @@ function cancellation(): test.TestOutcome {
       return test.fail("twelve polls on success");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 pub function main(): i32 {
@@ -148,5 +148,5 @@ pub function main(): i32 {
   runner = runner.it("ICC sRGB transform admission before callbacks", admission);
   runner = runner.it("ICC sRGB transform destination domain", destination_domain);
   runner = runner.it("ICC sRGB transform cooperative cancellation", cancellation);
-  return runner.finish();
+  runner.finish()
 }

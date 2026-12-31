@@ -18,19 +18,19 @@ pub struct Tag { signature: i64, offset: i32, size: i32, type_signature: i64 }
 pub struct ProfileInfo { bytes: i32, device_class: DeviceClass, preferred_intent: Intent, flags: i64, attributes_high: i64, attributes_low: i64, created: ProfileDate, unverified_id: u8[], tags: Tag[], unique_elements: i32 }
 
 pub function default_limits(): IccLimits {
-  return IccLimits { max_bytes: 1048576, max_tags: 128 };
+  IccLimits { max_bytes: 1048576, max_tags: 128 }
 }
 
 function get16(input: [u8], at: i32): i32 {
-  return input[at] as i32 << 8 | input[at + 1] as i32;
+  input[at] as i32 << 8 | input[at + 1] as i32
 }
 
 function get32(input: [u8], at: i32): i64 {
-  return input[at] as i64 << 24i64 | input[at + 1] as i64 << 16i64 | input[at + 2] as i64 << 8i64 | input[at + 3] as i64;
+  input[at] as i64 << 24i64 | input[at + 1] as i64 << 16i64 | input[at + 2] as i64 << 8i64 | input[at + 3] as i64
 }
 
 function d50(value: i64, decimal: i64): bool {
-  return value * 20000i64 >= (decimal * 2i64 - 1i64) * 65536i64 && value * 20000i64 < (decimal * 2i64 + 1i64) * 65536i64;
+  value * 20000i64 >= (decimal * 2i64 - 1i64) * 65536i64 && value * 20000i64 < (decimal * 2i64 + 1i64) * 65536i64
 }
 
 function date(input: [u8]): Result[ProfileDate, IccError] {
@@ -38,7 +38,7 @@ function date(input: [u8]): Result[ProfileDate, IccError] {
   if result.year == 0 || result.month < 1 || result.month > 12 || result.day < 1 || result.day > 31 || result.hour > 23 || result.minute > 59 || result.second > 59 {
     return Err(IccError.Header);
   }
-  return Ok(result);
+  Ok(result)
 }
 
 // Success describes an envelope, not required-tag semantics or transform eligibility.
@@ -156,5 +156,5 @@ pub function inspect(input: [u8], limits: IccLimits, cancelled: () => bool): Res
   if cancelled() {
     return Err(IccError.Cancelled);
   }
-  return Ok(ProfileInfo { bytes: input.len(), device_class: device_class, preferred_intent: preferred_intent, flags: flags, attributes_high: get32(input, 56), attributes_low: attributes_low, created: created, unverified_id: id, tags: tags, unique_elements: unique });
+  Ok(ProfileInfo { bytes: input.len(), device_class: device_class, preferred_intent: preferred_intent, flags: flags, attributes_high: get32(input, 56), attributes_low: attributes_low, created: created, unverified_id: id, tags: tags, unique_elements: unique })
 }

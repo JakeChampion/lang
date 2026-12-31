@@ -18,7 +18,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function drawing(attributes: string, content: string): svg.Drawing {
@@ -27,26 +27,26 @@ function drawing(attributes: string, content: string): svg.Drawing {
     print("# not a drawing: " + text);
     exit(1);
   };
-  return d;
+  d
 }
 
 // The picture of `content` in a drawing of 20 by 20 units, with one pixel for
 // each unit.
 function drawn(content: string): svg.Picture {
-  return drawing("width='20' height='20'", content).render(20, 20, []);
+  drawing("width='20' height='20'", content).render(20, 20, [])
 }
 
 // The colour and the alpha of the pixel (x, y), as 8 hexadecimal digits.
 function at(p: svg.Picture, x: i32, y: i32): string {
   let all = p.straight();
   let i = 4 * (y * p.width + x);
-  return hex.encode([all[i], all[i + 1], all[i + 2], all[i + 3]]);
+  hex.encode([all[i], all[i + 1], all[i + 2], all[i + 3]])
 }
 
 struct Probe { x: i32, y: i32, want: string }
 
 function pixel(x: i32, y: i32, want: string): Probe {
-  return Probe { x: x, y: y, want: want };
+  Probe { x: x, y: y, want: want }
 }
 
 const NONE: string = "00000000";
@@ -58,11 +58,11 @@ function has(p: svg.Picture, probes: Probe[]): test.TestOutcome {
       return test.fail(f"the pixel ({q.x}, {q.y}) is {got}, and it must be {q.want}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_shapes(): test.TestOutcome {
-  return all_of([
+  all_of([
     has(drawn("<rect x='2' y='3' width='5' height='4' fill='#c30'/>"), [pixel(2, 3, "cc3300ff"), pixel(6, 6, "cc3300ff"), pixel(7, 6, NONE), pixel(6, 7, NONE), pixel(1, 3, NONE)]),
     has(drawn("<rect width='20' height='20' rx='8'/>"), [pixel(0, 0, NONE), pixel(19, 19, NONE), pixel(10, 0, "000000ff"), pixel(0, 10, "000000ff")]),
     has(drawn("<circle cx='10' cy='10' r='8' fill='teal'/>"), [pixel(10, 3, "008080ff"), pixel(3, 3, NONE), pixel(10, 10, "008080ff"), pixel(10, 1, NONE)]),
@@ -71,7 +71,7 @@ function test_shapes(): test.TestOutcome {
     has(drawn("<polygon points='0,0 20,0 20,20'/>"), [pixel(15, 5, "000000ff"), pixel(5, 15, NONE)]),
     has(drawn("<polyline points='0,0 20,0 20,20' fill='none' stroke='#fff' stroke-width='4'/>"), [pixel(10, 1, "ffffffff"), pixel(18, 10, "ffffffff"), pixel(10, 10, NONE)]),
     has(drawn("<rect width='-5' height='20'/><circle cx='5' cy='5' r='0'/><rect/><path/>"), [pixel(5, 5, NONE), pixel(0, 0, NONE)]),
-  ]);
+  ])
 }
 
 // The verbs and the coordinates of the path of `data`.
@@ -81,12 +81,12 @@ function traced(data: string): string {
   for c in p.points {
     parts = parts.append(((c * 100.0 + (if c < 0.0 { -0.5 } else { 0.5 })) as i32).to_string());
   }
-  return f"{p.verbs.len()}: " + parts.join(" ");
+  f"{p.verbs.len()}: " + parts.join(" ")
 }
 
 function test_path(): test.TestOutcome {
   let square = traced("M1 2H4V6H1Z");
-  return all_of([
+  all_of([
     test.assert_eq(square, "5: 100 200 400 200 400 600 100 600"),
     test.assert_eq(traced("m1 2h3v4h-3z"), square),
     test.assert_eq(traced("M1,2 4,2 4,6 1,6z"), square),
@@ -98,7 +98,7 @@ function test_path(): test.TestOutcome {
     has(drawn("<path d='M4 2H16V6zv16' fill='none' stroke='#000' stroke-width='2'/>"), [pixel(4, 15, "000000ff"), pixel(3, 15, "000000ff"), pixel(8, 12, NONE), pixel(15, 12, NONE)]),
     test.assert_eq(traced("L1 1"), "0: "),
     test.assert_eq(traced(""), "0: "),
-  ]);
+  ])
 }
 
 function test_arc(): test.TestOutcome {
@@ -107,25 +107,25 @@ function test_arc(): test.TestOutcome {
   let below = "<path d='M2 10A8 8 0 0 0 18 10z'/>";
   let above = "<path d='M2 10a8 8 0 0116 0z'/>";
   let grown = "<path d='M2 10A1 1 0 0 0 18 10z'/>";
-  return all_of([
+  all_of([
     has(drawn(below), [pixel(10, 15, "000000ff"), pixel(10, 5, NONE), pixel(3, 16, NONE)]),
     has(drawn(above), [pixel(10, 5, "000000ff"), pixel(10, 15, NONE), pixel(3, 3, NONE)]),
     has(drawn(grown), [pixel(10, 15, "000000ff"), pixel(10, 5, NONE), pixel(3, 16, NONE)]),
     test.assert_eq(traced("M0 0A0 5 0 0 0 9 9"), "2: 0 0 900 900"),
-  ]);
+  ])
 }
 
 function test_rule(): test.TestOutcome {
   let two = "M0 0H20V20H0zM5 5H15V15H5z";
-  return all_of([
+  all_of([
     has(drawn(f"<path d='{two}'/>"), [pixel(1, 1, "000000ff"), pixel(10, 10, "000000ff")]),
     has(drawn(f"<path d='{two}' fill-rule='evenodd'/>"), [pixel(1, 1, "000000ff"), pixel(10, 10, NONE)]),
-  ]);
+  ])
 }
 
 function test_transforms(): test.TestOutcome {
   let r = "<rect width='4' height='2' transform='";
-  return all_of([
+  all_of([
     has(drawn(r + "translate(10 5)'/>"), [pixel(10, 5, "000000ff"), pixel(13, 6, "000000ff"), pixel(9, 5, NONE)]),
     has(drawn(r + "translate(10, 10) rotate(90)'/>"), [pixel(9, 10, "000000ff"), pixel(8, 13, "000000ff"), pixel(10, 10, NONE)]),
     has(drawn(r + "rotate(180 5 5)'/>"), [pixel(9, 9, "000000ff"), pixel(6, 8, "000000ff"), pixel(5, 9, NONE)]),
@@ -133,16 +133,16 @@ function test_transforms(): test.TestOutcome {
     has(drawn(r + "matrix(1 0 0 1 3 4)'/>"), [pixel(3, 4, "000000ff"), pixel(2, 4, NONE)]),
     has(drawn("<g transform='translate(10)'><g transform='scale(.5,2)'>" + r + "'/></g></g>"), [pixel(11, 3, "000000ff"), pixel(12, 3, NONE), pixel(9, 0, NONE)]),
     has(drawn(r + "scale(0)'/>"), [pixel(0, 0, NONE)]),
-  ]);
+  ])
 }
 
 function sized(attributes: string): string {
   let d = drawing(attributes, "");
-  return f"{d.width as i32} {d.height as i32}" + (if d.stretches { " stretches" } else { "" });
+  f"{d.width as i32} {d.height as i32}" + (if d.stretches { " stretches" } else { "" })
 }
 
 function test_size(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(sized("width='30' height='40'"), "30 40"),
     test.assert_eq(sized("width='1in' height='3pt'"), "96 4"),
     test.assert_eq(sized("viewBox='0 0 50 80'"), "50 80 stretches"),
@@ -152,29 +152,29 @@ function test_size(): test.TestOutcome {
     test.assert_eq(sized(""), "300 150"),
     test.assert_eq(sized("viewBox='0 0 0 9'"), "300 150"),
     test.assert_eq(sized("viewBox='0 0 9' height='-4'"), "300 150"),
-  ]);
+  ])
 }
 
 function fitted(aspect: string): svg.Picture {
   let place = if aspect == "" { "" } else { f" preserveAspectRatio='{aspect}'" };
-  return drawing("viewBox='0 0 10 5'" + place, "<rect width='10' height='5'/><rect width='2' height='5' fill='red'/>").render(20, 20, []);
+  drawing("viewBox='0 0 10 5'" + place, "<rect width='10' height='5'/><rect width='2' height='5' fill='red'/>").render(20, 20, [])
 }
 
 function test_view_box(): test.TestOutcome {
-  return all_of([
+  all_of([
     has(fitted(""), [pixel(10, 4, NONE), pixel(10, 5, "000000ff"), pixel(10, 14, "000000ff"), pixel(10, 15, NONE), pixel(3, 10, "ff0000ff"), pixel(4, 10, "000000ff")]),
     has(fitted("xMidYMin"), [pixel(10, 0, "000000ff"), pixel(10, 10, NONE)]),
     has(fitted("xMinYMax meet"), [pixel(10, 9, NONE), pixel(10, 19, "000000ff")]),
     has(fitted("none"), [pixel(3, 0, "ff0000ff"), pixel(19, 19, "000000ff"), pixel(4, 19, "000000ff")]),
     has(fitted("xMinYMid slice"), [pixel(7, 0, "ff0000ff"), pixel(8, 19, "000000ff")]),
     has(fitted("xMidYMid slice"), [pixel(0, 0, "000000ff"), pixel(19, 19, "000000ff")]),
-  ]);
+  ])
 }
 
 function test_cascade(): test.TestOutcome {
   let sheet = "<style>.a { fill: #f00 } g > .b { fill: lime } #c { fill: #00f } rect { stroke: none }</style>";
   let r = "<rect width='20' height='20' ";
-  return all_of([
+  all_of([
     has(drawn(sheet + r + "class='a' fill='black'/>"), [pixel(5, 5, "ff0000ff")]),
     has(drawn(sheet + r + "class='b' fill='black'/>"), [pixel(5, 5, "000000ff")]),
     has(drawn(sheet + "<g fill='gray'>" + r + "class='b'/></g>"), [pixel(5, 5, "00ff00ff")]),
@@ -185,23 +185,23 @@ function test_cascade(): test.TestOutcome {
     has(drawn(r + "fill='no colour'/>"), [pixel(5, 5, "000000ff")]),
     has(drawn("<g fill='red'>" + r + "fill='inherit'/></g>"), [pixel(5, 5, "ff0000ff")]),
     has(drawn(r + "fill='none'/>"), [pixel(5, 5, NONE)]),
-  ]);
+  ])
 }
 
 function test_seen(): test.TestOutcome {
   let r = "<rect width='20' height='20'/>";
-  return all_of([
+  all_of([
     has(drawn("<g display='none'>" + r + "</g>"), [pixel(5, 5, NONE)]),
     has(drawn("<g visibility='hidden'>" + r + "<rect width='3' height='3' visibility='visible'/></g>"), [pixel(5, 5, NONE), pixel(1, 1, "000000ff")]),
     has(drawn("<defs>" + r + "</defs><symbol>" + r + "</symbol><clipPath>" + r + "</clipPath><mask>" + r + "</mask><unknown>" + r + "</unknown>"), [pixel(5, 5, NONE)]),
     has(drawn("<switch><rect width='5' height='5'/>" + r + "</switch>"), [pixel(3, 3, "000000ff"), pixel(9, 9, NONE)]),
     has(drawn("<a>" + r + "</a><text>words</text>"), [pixel(5, 5, "000000ff")]),
-  ]);
+  ])
 }
 
 function test_strokes(): test.TestOutcome {
   let line = "<path d='M4 10H16' stroke='#000' stroke-width='4' ";
-  return all_of([
+  all_of([
     has(drawn(line + "/>"), [pixel(4, 9, "000000ff"), pixel(3, 9, NONE), pixel(16, 9, NONE)]),
     has(drawn(line + "stroke-linecap='square'/>"), [pixel(2, 9, "000000ff"), pixel(17, 9, "000000ff"), pixel(1, 9, NONE)]),
     has(drawn(line + "stroke-dasharray='4'/>"), [pixel(7, 9, "000000ff"), pixel(8, 9, NONE), pixel(12, 9, "000000ff")]),
@@ -211,18 +211,18 @@ function test_strokes(): test.TestOutcome {
     has(drawn("<path d='M2 18L10 4L18 18' fill='none' stroke='#000' stroke-width='4' stroke-linejoin='miter'/>"), [pixel(10, 2, "000000ff")]),
     has(drawn("<path d='M2 18L10 4L18 18' fill='none' stroke='#000' stroke-width='4' stroke-linejoin='bevel'/>"), [pixel(10, 2, NONE)]),
     has(drawn("<path d='M2 18L10 4L18 18' fill='none' stroke='#000' stroke-width='4' stroke-miterlimit='1'/>"), [pixel(10, 2, NONE)]),
-  ]);
+  ])
 }
 
 function test_opacity(): test.TestOutcome {
   let two = "<rect width='12' height='20' fill='red'/><rect x='8' width='12' height='20' fill='blue'/>";
-  return all_of([
+  all_of([
     has(drawn("<g opacity='.6'>" + two + "</g>"), [pixel(2, 5, "ff000099"), pixel(10, 5, "0000ff99")]),
     has(drawn("<g fill-opacity='.6'>" + two + "</g>"), [pixel(2, 5, "ff000099"), pixel(10, 5, "4900b6d6")]),
     has(drawn("<rect x='4' y='4' width='12' height='12' fill='red' stroke='blue' stroke-width='4' opacity='60%'/>"), [pixel(10, 10, "ff000099"), pixel(5, 10, "0000ff99")]),
     has(drawn("<rect width='20' height='20' opacity='0'/>"), [pixel(5, 5, NONE)]),
     has(drawn("<rect width='20' height='20' opacity='7'/>"), [pixel(5, 5, "000000ff")]),
-  ]);
+  ])
 }
 
 function test_gradients(): test.TestOutcome {
@@ -230,7 +230,7 @@ function test_gradients(): test.TestOutcome {
   let r = "<rect width='20' height='20' fill='url(#g)'/>";
   let hard = "<stop offset='.5' stop-color='red'/><stop offset='.5' stop-color='blue'/>";
   let user = "gradientUnits='userSpaceOnUse' x1='0' x2='10'";
-  return all_of([
+  all_of([
     has(drawn(f"<linearGradient id='g'>{stops}</linearGradient>" + r), [pixel(0, 5, "060606ff"), pixel(10, 5, "868686ff"), pixel(19, 5, "f9f9f9ff")]),
     has(drawn(f"<linearGradient id='g' x2='0' y2='1'>{hard}</linearGradient>" + r), [pixel(5, 3, "ff0000ff"), pixel(5, 16, "0000ffff")]),
     has(drawn(f"<linearGradient id='g' {user}>{hard}</linearGradient>" + r), [pixel(3, 5, "ff0000ff"), pixel(6, 5, "0000ffff"), pixel(16, 5, "0000ffff")]),
@@ -243,12 +243,12 @@ function test_gradients(): test.TestOutcome {
     has(drawn(f"<linearGradient id='g' x2='0'>{hard}</linearGradient>" + r), [pixel(5, 5, "0000ffff")]),
     has(drawn("<linearGradient id='g'/>" + r), [pixel(5, 5, NONE)]),
     has(drawn("<rect width='20' height='20' fill='url(#g) #0f0'/>"), [pixel(5, 5, "00ff00ff")]),
-  ]);
+  ])
 }
 
 function test_clips(): test.TestOutcome {
   let r = "<rect width='20' height='20' clip-path='url(#c)'/>";
-  return all_of([
+  all_of([
     has(drawn("<clipPath id='c'><rect x='5' y='5' width='4' height='4'/><rect x='12' width='4' height='4'/></clipPath>" + r), [pixel(6, 6, "000000ff"), pixel(13, 1, "000000ff"), pixel(10, 2, NONE), pixel(4, 6, NONE)]),
     has(drawn("<clipPath id='c' clipPathUnits='objectBoundingBox'><rect width='.5' height='1'/></clipPath>" + r), [pixel(9, 6, "000000ff"), pixel(10, 6, NONE)]),
     has(drawn("<clipPath id='d'><rect width='9' height='9'/></clipPath><clipPath id='c' clip-path='url(#d)'><rect x='5' width='9' height='9'/></clipPath>" + r), [pixel(6, 6, "000000ff"), pixel(10, 6, NONE), pixel(3, 6, NONE)]),
@@ -256,39 +256,39 @@ function test_clips(): test.TestOutcome {
     has(drawn("<clipPath id='c'/>" + r), [pixel(6, 6, NONE)]),
     has(drawn(r), [pixel(6, 6, "000000ff")]),
     has(drawn("<clipPath id='c'><rect width='9' height='9'/></clipPath><g clip-path='url(#c)'><rect width='20' height='20'/></g><rect x='15' y='15' width='5' height='5'/>"), [pixel(8, 8, "000000ff"), pixel(9, 8, NONE), pixel(16, 16, "000000ff")]),
-  ]);
+  ])
 }
 
 function test_masks(): test.TestOutcome {
   let r = "<rect width='20' height='20' fill='red' mask='url(#m)'/>";
-  return all_of([
+  all_of([
     has(drawn("<mask id='m'><rect width='10' height='20' fill='#fff'/></mask>" + r), [pixel(5, 5, "ff0000ff"), pixel(12, 5, NONE)]),
     has(drawn("<mask id='m'><rect width='20' height='20' fill='#fff' fill-opacity='.2'/></mask>" + r), [pixel(5, 5, "ff000033")]),
     has(drawn("<mask id='m'><rect width='20' height='20'/></mask>" + r), [pixel(5, 5, NONE)]),
     has(drawn("<mask id='m' mask-type='alpha'><rect width='20' height='20'/></mask>" + r), [pixel(5, 5, "ff0000ff")]),
     has(drawn("<mask id='m' maskContentUnits='objectBoundingBox'><rect width='.5' height='1' fill='#fff'/></mask>" + r), [pixel(9, 5, "ff0000ff"), pixel(10, 5, NONE)]),
     has(drawn("<mask id='m' width='.5' height='1' x='0' y='0'><rect width='20' height='20' fill='#fff'/></mask>" + r), [pixel(9, 5, "ff0000ff"), pixel(10, 5, NONE)]),
-  ]);
+  ])
 }
 
 // The content of a mask, of a clip and of a drawing in a page gets the
 // properties of the elements that contain it, and not those of its user.
 function test_around(): test.TestOutcome {
-  return all_of([
+  all_of([
     has(drawn("<g fill='#fff'><mask id='m'><rect width='9' height='20'/></mask></g><g fill='#000'><rect width='20' height='20' fill='red' mask='url(#m)'/></g>"), [pixel(4, 4, "ff0000ff"), pixel(12, 4, NONE)]),
     has(drawn("<g clip-rule='evenodd'><clipPath id='c'><path d='M0 0h20v20h-20zM5 5h9v9h-9z'/></clipPath></g><rect width='20' height='20' fill='red' clip-path='url(#c)'/>"), [pixel(2, 2, "ff0000ff"), pixel(9, 9, NONE)]),
-  ]);
+  ])
 }
 
 function test_use(): test.TestOutcome {
   let t = "<defs><rect id='t' width='4' height='4'/><symbol id='s' viewBox='0 0 2 2'><rect width='2' height='2'/><rect width='9' height='9' fill='red'/></symbol></defs>";
-  return all_of([
+  all_of([
     has(drawn(t + "<use href='#t' x='10' y='5' fill='red'/>"), [pixel(11, 6, "ff0000ff"), pixel(9, 6, NONE)]),
     has(drawn(t + "<use xlink:href='#t' transform='scale(2)'/>"), [pixel(7, 7, "000000ff"), pixel(8, 8, NONE)]),
     has(drawn(t + "<use href='#s' x='5' y='5' width='10' height='10'/>"), [pixel(6, 6, "ff0000ff"), pixel(14, 14, "ff0000ff"), pixel(15, 15, NONE), pixel(4, 4, NONE)]),
     has(drawn(t + "<use href='#none'/><use/><use href='other.svg#t'/>"), [pixel(1, 1, NONE)]),
     has(drawn("<svg x='5' y='5' width='10' height='10' viewBox='0 0 1 1'><rect width='3' height='3'/></svg>"), [pixel(6, 6, "000000ff"), pixel(16, 16, NONE), pixel(4, 4, NONE)]),
-  ]);
+  ])
 }
 
 function test_images(): test.TestOutcome {
@@ -296,11 +296,11 @@ function test_images(): test.TestOutcome {
   let a = svg.Image { source: "a.png", width: 2, height: 1, rgba: [255u8, 0u8, 0u8, 255u8, 0u8, 0u8, 255u8, 255u8] };
   let b = svg.Image { source: "b.png", width: 1, height: 1, rgba: [0u8, 255u8, 0u8, 255u8] };
   let bad = svg.Image { source: "c.png", width: 5, height: 5, rgba: [1u8] };
-  return all_of([
+  all_of([
     test.assert_eq(d.sources().join(" "), "a.png b.png c.png"),
     has(d.render(20, 20, [a, b, bad]), [pixel(2, 9, "ff0000ff"), pixel(9, 10, "0000ffff"), pixel(3, 7, NONE), pixel(3, 12, NONE), pixel(13, 1, "00ff0099"), pixel(17, 17, NONE)]),
     has(d.render(20, 20, []), [pixel(3, 9, NONE)]),
-  ]);
+  ])
 }
 
 // Drawings in an XHTML page, with the style sheet of the page.
@@ -318,7 +318,7 @@ function boxes(w: svg.Words): svg.Written {
       p = p.rect((wide + w.spacing) * (place as f64), -0.5, wide, 0.5);
     }
   }
-  return svg.Written { path: p, width: (wide + w.spacing) * (n as f64), ascent: 0.75, descent: 0.25 };
+  svg.Written { path: p, width: (wide + w.spacing) * (n as f64), ascent: 0.75, descent: 0.25 }
 }
 
 // The boxes of the text in `content` for a font size of 4 units, a row of
@@ -333,11 +333,11 @@ function text_rows(content: string, from: i32, to: i32): string {
     }
     out += line + (if y + 1 < to { "/" } else { "" });
   }
-  return out;
+  out
 }
 
 function test_text(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(text_rows("<text x='2' y='6'>ab c</text>", 3, 7), "..................../..####..##........../..####..##........../...................."),
     // The spaces of the document become one space, and none at the start.
     test.assert_eq(text_rows("<text x='2' y='6'>  a \n\t b<tspan> c</tspan> </text>", 5, 6), "..##..##..##........"),
@@ -346,11 +346,11 @@ function test_text(): test.TestOutcome {
     test.assert_eq(text_rows("<text x='2' y='6' letter-spacing='2'>ab</text>", 5, 6), "..##..##............"),
     test.assert_eq(text_rows("<text x='2' y='6'>a<title>no</title><tspan display='none'>no</tspan><tspan visibility='hidden'>b</tspan>c</text>", 5, 6), "..##..##............"),
     test.assert_eq(at(drawn("<text x='2' y='6' font-size='4'>ab</text>"), 3, 5), NONE),
-  ]);
+  ])
 }
 
 function test_text_places(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(text_rows("<text x='10' y='6' text-anchor='middle'>a<tspan>bcd</tspan></text>", 5, 6), "......########......"),
     test.assert_eq(text_rows("<text x='10' y='6' text-anchor='end'>abc</text>", 5, 6), "....######.........."),
     test.assert_eq(text_rows("<text x='10' y='6' direction='rtl'>a b</text>", 5, 6), "....##..##.........."),
@@ -368,20 +368,20 @@ function test_text_places(): test.TestOutcome {
     // The middle is one half of the height of a letter `x`.
     test.assert_eq(text_rows("<text x='1' y='6' dominant-baseline='middle'>a</text>", 4, 8), "..................../.##................./.##................./...................."),
     test.assert_eq(text_rows("<text x='1' y='6' dominant-baseline='text-before-edge'>a</text>", 6, 10), "..................../.##................./.##................./...................."),
-  ]);
+  ])
 }
 
 function test_text_paint(): test.TestOutcome {
   let gradient = "<linearGradient id='g'><stop offset='.5' stop-color='red'/><stop offset='.5' stop-color='blue'/></linearGradient>";
   let of = (content: string): svg.Picture => drawing("width='20' height='20' font-size='8'", content).with_writer(boxes).render(20, 20, []);
-  return all_of([
+  all_of([
     // The gradient goes over the box of the two parts of the text.
     has(of(gradient + "<text x='2' y='10' fill='url(#g)'>a<tspan font-style='italic'>b</tspan></text>"), [pixel(4, 8, "ff0000ff"), pixel(7, 8, "0000ffff"), pixel(1, 8, NONE), pixel(10, 8, NONE)]),
     has(of("<clipPath id='c'><text x='2' y='10'>a</text></clipPath><rect width='20' height='20' fill='lime' clip-path='url(#c)'/>"), [pixel(3, 8, "00ff00ff"), pixel(7, 8, NONE), pixel(3, 11, NONE)]),
     has(of("<text x='4' y='12' fill='none' stroke='red' stroke-width='2'>a</text>"), [pixel(4, 10, "ff0000ff"), pixel(6, 10, NONE), pixel(8, 10, "ff0000ff")]),
     has(of("<mask id='m'><rect width='1' height='1' fill='#fff'/></mask><mask id='n' maskContentUnits='objectBoundingBox'><rect width='1' height='1' fill='#fff'/></mask><text x='2' y='10' fill='red' mask='url(#n)'>a</text>"), [pixel(3, 8, "ff0000ff")]),
     has(of("<text id='t' y='8' fill='red'>a</text><use href='#t' x='10' y='10'/>"), [pixel(1, 6, "ff0000ff"), pixel(11, 16, "ff0000ff")]),
-  ]);
+  ])
 }
 
 function test_page(): test.TestOutcome {
@@ -392,20 +392,20 @@ function test_page(): test.TestOutcome {
   let body = page.elements(page.root())[0];
   let s = svg.source(page, [css.parse(".night svg, .night use { fill: #0f0 }"), css.parse("body { color: red }")]);
   let second = s.drawing(page.elements(body)[2]);
-  return all_of([
+  all_of([
     test.assert_eq(second.width as i32, 4),
     has(second.render(4, 4, []), [pixel(2, 2, "00ff00ff")]),
     has(s.drawing(page.elements(body)[0]).render(4, 4, []), [pixel(2, 2, NONE)]),
     // The colour comes from the element of the page around the drawing.
     has(s.drawing(page.elements(body)[3]).render(4, 4, []), [pixel(2, 2, "ff0000ff")]),
-  ]);
+  ])
 }
 
 function refused(text: string): string {
-  return match svg.parse(text) {
+  match svg.parse(text) {
     Ok(_) => "a drawing",
     Err(e) => e,
-  };
+  }
 }
 
 function test_refused(): test.TestOutcome {
@@ -414,12 +414,12 @@ function test_refused(): test.TestOutcome {
   for (w, h) in [(0, 5), (5, -1), (100000, 100000), (2147483647, 2)] {
     sizes = sizes.append(d.render(w, h, []).rgba.len());
   }
-  return all_of([
+  all_of([
     test.assert_eq(refused("<html/>"), "the document element is not svg"),
     test.assert_true(refused("<svg>").contains("xml")),
     test.assert_true(refused("").contains("xml")),
     test.assert_eq(sizes.sum(), 0),
-  ]);
+  ])
 }
 
 // Elements that refer to themselves, and numbers with no limit.
@@ -432,10 +432,10 @@ function test_cycles(): test.TestOutcome {
     + "<path d='M0 0L1e999 5 -1e999 1e20A1e300 1e-300 1e30 1 1 5 5C1e200 1e200 1e200 1e200 1 1z' stroke='#000'/>"
     + "<g transform='scale(1e200) scale(1e200) rotate(1e300)'><rect width='1' height='1'/></g>"
     + "<path d='M0 0L1e9 1e9M0 0H200' stroke='#000' stroke-dasharray='1e-9 1e-9'/><g transform='matrix(1,2)'><g transform='rotate()'><path d='z'/></g></g>";
-  return all_of([
+  all_of([
     has(drawn(content), [pixel(3, 3, "000000ff")]),
     test.assert_eq(drawn(wild).width, 20),
-  ]);
+  ])
 }
 
 // No change of one character of a drawing ends the program.
@@ -450,7 +450,7 @@ function test_changed(): test.TestOutcome {
       }
     }
   }
-  return test.assert_gt(drawings, text.len());
+  test.assert_gt(drawings, text.len())
 }
 
 function main(): i32 {
@@ -479,5 +479,5 @@ function main(): i32 {
   r = r.it("files and sizes with no picture", test_refused);
   r = r.it("references in a circle and very large numbers", test_cycles);
   r = r.it("a drawing with a changed character", test_changed);
-  return r.finish();
+  r.finish()
 }

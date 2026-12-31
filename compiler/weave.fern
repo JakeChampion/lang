@@ -17,7 +17,7 @@ function used_in(d: literate.Doc): UsedIn {
       }
     }
   }
-  return u;
+  u
 }
 
 function users_of(u: UsedIn, name: string): string[] {
@@ -27,7 +27,7 @@ function users_of(u: UsedIn, name: string): string[] {
       out = out.append(u.users[i]);
     }
   }
-  return util.sorted_strings(out);
+  util.sorted_strings(out)
 }
 
 function has(xs: string[], s: string): bool {
@@ -36,18 +36,18 @@ function has(xs: string[], s: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function marker(continuation: bool): string {
   if continuation {
     return "+≡";
   }
-  return "≡";
+  "≡"
 }
 
 function label(name: string): string {
-  return "⟨" + name + "⟩";
+  "⟨" + name + "⟩"
 }
 
 function labels(names: string[]): string {
@@ -58,7 +58,7 @@ function labels(names: string[]): string {
     }
     s += label(n);
   }
-  return s;
+  s
 }
 
 pub function weave(src: string): string {
@@ -83,7 +83,7 @@ pub function weave(src: string): string {
       out = out + b.raw + "\n";
     }
   }
-  return out + index_md(d, u);
+  out + index_md(d, u)
 }
 
 function body_md(d: literate.Doc, b: literate.Block): string {
@@ -97,14 +97,14 @@ function body_md(d: literate.Doc, b: literate.Block): string {
       s = s + literate.de_escape(text) + "\n";
     }
   }
-  return s + "```\n";
+  s + "```\n"
 }
 
 function note_md(name: string, users: string[]): string {
   if users.len() == 0 {
     return "";
   }
-  return "*" + label(name) + " is used in " + labels(users) + ".*\n\n";
+  "*" + label(name) + " is used in " + labels(users) + ".*\n\n"
 }
 
 function index_md(d: literate.Doc, u: UsedIn): string {
@@ -126,7 +126,7 @@ function index_md(d: literate.Doc, u: UsedIn): string {
       s = s + "- " + label(n) + " — *(used by a file root)*\n";
     }
   }
-  return s;
+  s
 }
 
 pub function weave_html(src: string): string {
@@ -154,10 +154,10 @@ pub function weave_html(src: string): string {
       body += "</code></pre>\n";
     }
   }
-  return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+  "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
     + "<title>" + html_escape(html_title(d)) + "</title>\n<style>\n" + weave_css() + "</style>\n"
-    + "</head>\n<body>\n<main>\n" + toc_html(d) + body + index_html(d, u) + "</main>\n</body>\n</html>\n";
+    + "</head>\n<body>\n<main>\n" + toc_html(d) + body + index_html(d, u) + "</main>\n</body>\n</html>\n"
 }
 
 function chunk_html(d: literate.Doc, b: literate.Block, continuation: bool, users: string[]): string {
@@ -170,7 +170,7 @@ function chunk_html(d: literate.Doc, b: literate.Block, continuation: bool, user
   if users.len() > 0 {
     s = s + "<p class=\"xref\">⟨" + html_escape(b.name) + "⟩ is used in " + ref_links(users) + ".</p>\n";
   }
-  return s + "</section>\n";
+  s + "</section>\n"
 }
 
 function body_html(d: literate.Doc, b: literate.Block): string {
@@ -184,11 +184,11 @@ function body_html(d: literate.Doc, b: literate.Block): string {
       s = s + highlight_fern(literate.de_escape(text)) + "\n";
     }
   }
-  return s + "</code></pre>\n";
+  s + "</code></pre>\n"
 }
 
 function ref_link(name: string): string {
-  return "<a class=\"ref\" href=\"#" + chunk_anchor(name) + "\">⟨" + html_escape(name) + "⟩</a>";
+  "<a class=\"ref\" href=\"#" + chunk_anchor(name) + "\">⟨" + html_escape(name) + "⟩</a>"
 }
 
 function ref_links(names: string[]): string {
@@ -199,7 +199,7 @@ function ref_links(names: string[]): string {
     }
     s += ref_link(n);
   }
-  return s;
+  s
 }
 
 function chunk_anchor(name: string): string {
@@ -218,7 +218,7 @@ function chunk_anchor(name: string): string {
 }
 
 function is_alphanumeric(c: u8): bool {
-  return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9';
+  c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9'
 }
 
 function index_html(d: literate.Doc, u: UsedIn): string {
@@ -242,7 +242,7 @@ function index_html(d: literate.Doc, u: UsedIn): string {
     }
     s += "</li>\n";
   }
-  return s + "</ul>\n</section>\n";
+  s + "</ul>\n</section>\n"
 }
 
 function html_title(d: literate.Doc): string {
@@ -256,7 +256,7 @@ function html_title(d: literate.Doc): string {
       }
     }
   }
-  return "Fern literate document";
+  "Fern literate document"
 }
 
 function toc_html(d: literate.Doc): string {
@@ -289,7 +289,7 @@ function toc_html(d: literate.Doc): string {
   for i in 0..texts.len() {
     s = s + "<li class=\"toc-l" + util.i32_to_string(levels[i]) + "\"><a href=\"#" + texts[i].slugify() + "\">" + inline_markdown(texts[i]) + "</a></li>\n";
   }
-  return s + "</ul>\n</nav>\n";
+  s + "</ul>\n</nav>\n"
 }
 
 function strip_fence(raw: string): string {
@@ -308,7 +308,7 @@ function strip_fence(raw: string): string {
     }
     s += lines[i];
   }
-  return s;
+  s
 }
 
 pub function html_escape(s: string): string {
@@ -321,7 +321,7 @@ pub function html_escape(s: string): string {
       from = i + 1;
     }
   }
-  return out + slice_unchecked(s, from, s.len());
+  out + slice_unchecked(s, from, s.len())
 }
 
 function escape_of(c: u8): string {
@@ -340,7 +340,7 @@ function escape_of(c: u8): string {
   if c == 39 {
     return "&#39;";
   }
-  return "";
+  ""
 }
 
 struct Html { out: string, para: string[] }
@@ -356,7 +356,7 @@ function flush_para(h: Html): Html {
     }
     joined += p;
   }
-  return Html { out: h.out + "<p>" + inline_markdown(joined) + "</p>\n", para: [] };
+  Html { out: h.out + "<p>" + inline_markdown(joined) + "</p>\n", para: [] }
 }
 
 pub function markdown_to_html(prose: string): string {
@@ -399,7 +399,7 @@ pub function markdown_to_html(prose: string): string {
       i += 1;
     }
   }
-  return flush_para(h).out;
+  flush_para(h).out
 }
 
 function fenced_html(lines: string[], i: i32): (string, i32) {
@@ -421,7 +421,7 @@ function fenced_html(lines: string[], i: i32): (string, i32) {
     }
     k += 1;
   }
-  return (s + "</code></pre>\n", k);
+  (s + "</code></pre>\n", k)
 }
 
 function quote_html(lines: string[], i: i32): (string, i32) {
@@ -438,7 +438,7 @@ function quote_html(lines: string[], i: i32): (string, i32) {
     s += inline_markdown(slice_unchecked(q, 1, q.len()).to_owned().trim());
     k += 1;
   }
-  return ("<blockquote>" + s + "</blockquote>\n", k);
+  ("<blockquote>" + s + "</blockquote>\n", k)
 }
 
 function list_html(lines: string[], i: i32, unordered: bool): (string, i32) {
@@ -462,7 +462,7 @@ function list_html(lines: string[], i: i32, unordered: bool): (string, i32) {
     s = s + "<li>" + inline_markdown(item) + "</li>\n";
     k += 1;
   }
-  return (s + "</" + tag + ">\n", k);
+  (s + "</" + tag + ">\n", k)
 }
 
 function run_len(t: str, c: u8): i32 {
@@ -470,7 +470,7 @@ function run_len(t: str, c: u8): i32 {
   while n < t.len() && t[n] == c {
     n += 1;
   }
-  return n;
+  n
 }
 
 function heading_level(t: string): i32 {
@@ -478,7 +478,7 @@ function heading_level(t: string): i32 {
   if n >= 1 && n <= 6 && n < t.len() && t[n] == b' ' {
     return n;
   }
-  return 0;
+  0
 }
 
 function is_thematic_break(t: string): bool {
@@ -486,11 +486,11 @@ function is_thematic_break(t: string): bool {
     return false;
   }
   let c = t[0];
-  return (c == b'-' || c == b'*' || c == b'_') && run_len(t, c) == t.len();
+  (c == b'-' || c == b'*' || c == b'_') && run_len(t, c) == t.len()
 }
 
 function is_unordered_item(t: string): bool {
-  return t.len() >= 2 && (t[0] == b'-' || t[0] == b'*' || t[0] == b'+') && t[1] == b' ';
+  t.len() >= 2 && (t[0] == b'-' || t[0] == b'*' || t[0] == b'+') && t[1] == b' '
 }
 
 function ordered_item(t: string): string {
@@ -505,11 +505,11 @@ function ordered_item(t: string): string {
   while k < t.len() && is_space(t[k]) {
     k += 1;
   }
-  return slice_unchecked(t, k, t.len()).to_owned();
+  slice_unchecked(t, k, t.len()).to_owned()
 }
 
 function is_space(c: u8): bool {
-  return c == b' ' || c == b'\t' || c == b'\r' || c == 12;
+  c == b' ' || c == b'\t' || c == b'\r' || c == 12
 }
 
 pub function inline_markdown(s: string): string {
@@ -534,7 +534,7 @@ pub function inline_markdown(s: string): string {
       }
     }
   }
-  return out;
+  out
 }
 
 function find_closer(s: string, from: i32, want: i32): Option[i32] {
@@ -550,18 +550,18 @@ function find_closer(s: string, from: i32, want: i32): Option[i32] {
       i += 1;
     }
   }
-  return None;
+  None
 }
 
 function trim_code_span(c: string): string {
   if c.len() >= 2 && c[0] == b' ' && c[c.len() - 1] == b' ' && c.trim().len() > 0 {
     return slice_unchecked(c, 1, c.len() - 1).to_owned();
   }
-  return c;
+  c
 }
 
 function emphasis(seg: string): string {
-  return delimited(delimited(links(html_escape(seg)), "**", "<strong>", "</strong>"), "*", "<em>", "</em>");
+  delimited(delimited(links(html_escape(seg)), "**", "<strong>", "</strong>"), "*", "<em>", "</em>")
 }
 
 function delimited(s: string, d: string, open: string, close: string): string {
@@ -584,11 +584,11 @@ function delimited(s: string, d: string, open: string, close: string): string {
     }
     i += 1;
   }
-  return out + slice_unchecked(s, run, s.len());
+  out + slice_unchecked(s, run, s.len())
 }
 
 function at(s: string, i: i32, d: string): bool {
-  return i + d.len() <= s.len() && util.str_eq_at(s, i, d);
+  i + d.len() <= s.len() && util.str_eq_at(s, i, d)
 }
 
 function links(s: string): string {
@@ -623,7 +623,7 @@ function links(s: string): string {
     }
     i += 1;
   }
-  return out + slice_unchecked(s, run, s.len());
+  out + slice_unchecked(s, run, s.len())
 }
 
 function index_from(s: string, from: i32, c: u8): Option[i32] {
@@ -632,7 +632,7 @@ function index_from(s: string, from: i32, c: u8): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 // A browser drops leading control bytes and spaces, and every tab and line
@@ -656,23 +656,23 @@ function safe_link_url(url: string): bool {
     scheme += slice_unchecked(url, i, i + 1).to_owned();
     i += 1;
   }
-  return true;
+  true
 }
 
 function is_keyword(w: string): bool {
-  return has(["function", "fn", "let", "const", "return", "if", "else", "while", "for", "in", "match", "struct", "enum", "type", "pub", "import", "as", "own", "fip", "fbip", "async", "defer", "errdefer", "break", "continue", "true", "false"], w);
+  has(["function", "fn", "let", "const", "return", "if", "else", "while", "for", "in", "match", "struct", "enum", "type", "pub", "import", "as", "own", "fip", "fbip", "async", "defer", "errdefer", "break", "continue", "true", "false"], w)
 }
 
 function is_type_name(w: string): bool {
-  return has(["i32", "i64", "f32", "f64", "f32x4", "f64x2", "u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "u8", "u16", "i16", "u32", "u64", "usize", "char", "bool", "string", "()", "Option", "Result", "Cell"], w);
+  has(["i32", "i64", "f32", "f64", "f32x4", "f64x2", "u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "u8", "u16", "i16", "u32", "u64", "usize", "char", "bool", "string", "()", "Option", "Result", "Cell"], w)
 }
 
 function is_word(c: u8): bool {
-  return c == b'_' || is_alphanumeric(c);
+  c == b'_' || is_alphanumeric(c)
 }
 
 function span(cls: string, text: string): string {
-  return "<span class=\"" + cls + "\">" + text + "</span>";
+  "<span class=\"" + cls + "\">" + text + "</span>"
 }
 
 pub function highlight_fern(line: string): string {
@@ -683,7 +683,7 @@ pub function highlight_fern(line: string): string {
     out += token_html(slice_unchecked(line, i, j).to_owned());
     i = j;
   }
-  return out;
+  out
 }
 
 function token_end(line: string, i: i32): i32 {
@@ -702,7 +702,7 @@ function token_end(line: string, i: i32): i32 {
       j += 1;
     }
   }
-  return j;
+  j
 }
 
 function string_end(line: string, j: i32): i32 {
@@ -716,7 +716,7 @@ function string_end(line: string, j: i32): i32 {
   if k < line.len() {
     return k + 1;
   }
-  return k;
+  k
 }
 
 function token_html(t: string): string {
@@ -736,11 +736,11 @@ function token_html(t: string): string {
   if is_type_name(t) {
     return span("t", t);
   }
-  return html_escape(t);
+  html_escape(t)
 }
 
 function weave_css(): string {
-  return ":root{--fg:#24292f;--muted:#57606a;--bg:#fff;--code-bg:#f6f8fa;--border:#d0d7de;--accent:#0969da;--kw:#cf222e;--type:#953800;--str:#0a3069;--com:#6e7781;--num:#0550ae}\n"
+  ":root{--fg:#24292f;--muted:#57606a;--bg:#fff;--code-bg:#f6f8fa;--border:#d0d7de;--accent:#0969da;--kw:#cf222e;--type:#953800;--str:#0a3069;--com:#6e7781;--num:#0550ae}\n"
     + "*{box-sizing:border-box}\n"
     + "body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Helvetica,Arial,sans-serif}\n"
     + "main{max-width:52rem;margin:0 auto;padding:2.5rem 1.25rem 6rem}\n"
@@ -777,5 +777,5 @@ function weave_css(): string {
     + "section.chunk-index{margin-top:3rem;border-top:1px solid var(--border);padding-top:1rem}\n"
     + "section.chunk-index ul{list-style:none;margin:0;padding:0}\n"
     + "section.chunk-index li{margin:.25em 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9rem}\n"
-    + ".idx-note{color:var(--muted);font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;font-size:.82rem}\n";
+    + ".idx-note{color:var(--muted);font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;font-size:.82rem}\n"
 }

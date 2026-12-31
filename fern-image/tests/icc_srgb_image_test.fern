@@ -11,25 +11,25 @@ import "../packages/pixels/pixels";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function frozen(): Result[matrix_model.ForwardData, matrix_model.ModelError] {
   let input = match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
-  return matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never);
+  matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never)
 }
 
 // Wide colorants with a gamma, a sampled, and an identity curve.
 function mixed(data: matrix_model.ForwardData): matrix_model.ForwardData {
-  return matrix_model.ForwardData { ...data, matrix: [33758, 19130, 10302, 15807, 45364, 4365, -72, 2746, 51387], red: tag_data.Gamma(563), green: tag_data.Samples([0, 9000, 30000, 65535]), blue: tag_data.Identity };
+  matrix_model.ForwardData { ...data, matrix: [33758, 19130, 10302, 15807, 45364, 4365, -72, 2746, 51387], red: tag_data.Gamma(563), green: tag_data.Samples([0, 9000, 30000, 65535]), blue: tag_data.Identity }
 }
 
 function linear(data: matrix_model.ForwardData, matrix: i32[]): matrix_model.ForwardData {
-  return matrix_model.ForwardData { ...data, matrix: matrix, red: tag_data.Identity, green: tag_data.Identity, blue: tag_data.Identity };
+  matrix_model.ForwardData { ...data, matrix: matrix, red: tag_data.Identity, green: tag_data.Identity, blue: tag_data.Identity }
 }
 
 function tables(data: matrix_model.ForwardData): Result[srgb_image.Tables, srgb_image.ImageError] {
-  return srgb_image.prepare(data, matrix_trc_eval.default_limits(), srgb_image.table_bytes(), never);
+  srgb_image.prepare(data, matrix_trc_eval.default_limits(), srgb_image.table_bytes(), never)
 }
 
 function image(width: i32, height: i32, padding: i32, format: pixels.Format): pixels.Image {
@@ -50,11 +50,11 @@ function image(width: i32, height: i32, padding: i32, format: pixels.Format): pi
       }
     }
   }
-  return pixels.Image { layout: layout, data: bytes };
+  pixels.Image { layout: layout, data: bytes }
 }
 
 function scalar(data: matrix_model.ForwardData, r: u8, g: u8, b: u8): Result[srgb_destination.Srgb8, srgb_transform.TransformError] {
-  return srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: r, g: g, b: b }, matrix_trc_eval.default_limits(), never);
+  srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: r, g: g, b: b }, matrix_trc_eval.default_limits(), never)
 }
 
 function table_values(): test.TestOutcome {
@@ -78,7 +78,7 @@ function table_values(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function image_equals_scalar(): test.TestOutcome {
@@ -115,7 +115,7 @@ function image_equals_scalar(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function row_equals_scalar(): test.TestOutcome {
@@ -148,11 +148,11 @@ function row_equals_scalar(): test.TestOutcome {
   let Ok(first) = scalar(data, source.data[4], source.data[5], source.data[6]) else {
     return test.fail("scalar transform");
   };
-  return test.assert_true(window.len() == 6 && window[0] == first.r && window[1] == first.g && window[2] == first.b);
+  test.assert_true(window.len() == 6 && window[0] == first.r && window[1] == first.g && window[2] == first.b)
 }
 
 function rejected(result: Result[pixels.Image, srgb_image.ImageError], error: srgb_image.ImageError): bool {
-  return match result { Err(actual) => actual == error, _ => false };
+  match result { Err(actual) => actual == error, _ => false }
 }
 
 function admission(): test.TestOutcome {
@@ -165,7 +165,7 @@ function admission(): test.TestOutcome {
   let polls = cell_new(0);
   let count = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let source = image(4, 3, 2, pixels.RGBA8);
   let limits = srgb_image.default_limits();
@@ -219,7 +219,7 @@ function admission(): test.TestOutcome {
   if match srgb_image.prepare(original, matrix_trc_eval.default_limits(), 6179, count) { Err(srgb_image.ImageError.Limit) => false, _ => true } {
     return test.fail("table byte limit");
   }
-  return test.assert_eq(polls.get(), 0);
+  test.assert_eq(polls.get(), 0)
 }
 
 function model_errors(): test.TestOutcome {
@@ -249,7 +249,7 @@ function model_errors(): test.TestOutcome {
   if !rejected(srgb_image.apply(outside, beyond, srgb_image.default_limits(), never), srgb_image.ImageError.Destination(matrix_solve.SolveError.Unsupported)) {
     return test.fail("a pixel outside the solve domain");
   }
-  return test.assert_true(match srgb_image.transform_row(outside, beyond.data[:], pixels.RGB8, 6, never) { Err(srgb_image.ImageError.Destination(matrix_solve.SolveError.Unsupported)) => true, _ => false });
+  test.assert_true(match srgb_image.transform_row(outside, beyond.data[:], pixels.RGB8, 6, never) { Err(srgb_image.ImageError.Destination(matrix_solve.SolveError.Unsupported)) => true, _ => false })
 }
 
 function cancellation(): test.TestOutcome {
@@ -262,7 +262,7 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = srgb_image.prepare(data, matrix_trc_eval.default_limits(), srgb_image.table_bytes(), (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if stop <= 2560 {
       if polls.get() != stop || match result { Err(srgb_image.ImageError.Cancelled) => false, _ => true } {
@@ -281,7 +281,7 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = srgb_image.apply(plan, source, srgb_image.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if stop <= 9 {
       if polls.get() != stop || !rejected(result, srgb_image.ImageError.Cancelled) {
@@ -295,7 +295,7 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = srgb_image.transform_row(plan, source.data[:390], pixels.RGB8, 390, (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if stop <= 6 {
       if polls.get() != stop || match result { Err(srgb_image.ImageError.Cancelled) => false, _ => true } {
@@ -305,7 +305,7 @@ function cancellation(): test.TestOutcome {
       return test.fail("row polls on success");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 pub function main(): i32 {
@@ -316,5 +316,5 @@ pub function main(): i32 {
   runner = runner.it("ICC sRGB image admission before callbacks", admission);
   runner = runner.it("ICC sRGB image model and domain errors", model_errors);
   runner = runner.it("ICC sRGB image cooperative cancellation", cancellation);
-  return runner.finish();
+  runner.finish()
 }

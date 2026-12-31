@@ -1,11 +1,11 @@
 import "std/test";
 
 function test_path_is_set(): test.TestOutcome {
-  return test.assert_env_set("PATH");
+  test.assert_env_set("PATH")
 }
 
 function test_dummy_var_is_unset(): test.TestOutcome {
-  return test.assert_env_unset("LANG_TEST_DUMMY_VAR_8329_NOT_REAL");
+  test.assert_env_unset("LANG_TEST_DUMMY_VAR_8329_NOT_REAL")
 }
 
 function test_env_set_failure_message(): test.TestOutcome {
@@ -20,7 +20,7 @@ function test_env_set_failure_message(): test.TestOutcome {
       return test.fail("expected env-not-set to fail");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_env_eq_distinguishes_missing_vs_wrong_value(): test.TestOutcome {
@@ -34,7 +34,7 @@ function test_env_eq_distinguishes_missing_vs_wrong_value(): test.TestOutcome {
       return test.fail("expected missing var to fail");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_unreachable_embeds_label(): test.TestOutcome {
@@ -52,7 +52,7 @@ function test_unreachable_embeds_label(): test.TestOutcome {
       return test.fail("unreachable must fail");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -62,5 +62,5 @@ function main(): i32 {
   r = r.it("env_set failure message names var", test_env_set_failure_message);
   r = r.it("env_eq distinguishes missing", test_env_eq_distinguishes_missing_vs_wrong_value);
   r = r.it("unreachable() embeds label + prefix", test_unreachable_embeds_label);
-  return r.finish();
+  r.finish()
 }

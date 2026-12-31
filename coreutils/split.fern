@@ -13,59 +13,59 @@ import "std/terminal";
 import "std/process";
 
 function opt_bytes(): i32 {
-  return 1;
+  1
 }
 
 function opt_lines(): i32 {
-  return 2;
+  2
 }
 
 function opt_line_bytes(): i32 {
-  return 3;
+  3
 }
 
 function opt_number(): i32 {
-  return 4;
+  4
 }
 
 function opt_elide(): i32 {
-  return 5;
+  5
 }
 
 function opt_unbuffered(): i32 {
-  return 6;
+  6
 }
 
 function opt_suffix_length(): i32 {
-  return 7;
+  7
 }
 
 function opt_additional(): i32 {
-  return 8;
+  8
 }
 
 function opt_numeric(): i32 {
-  return 9;
+  9
 }
 
 function opt_hex(): i32 {
-  return 10;
+  10
 }
 
 function opt_filter(): i32 {
-  return 11;
+  11
 }
 
 function opt_verbose(): i32 {
-  return 12;
+  12
 }
 
 function opt_separator(): i32 {
-  return 13;
+  13
 }
 
 function opt_digit(d: i32): i32 {
-  return 20 + d;
+  20 + d
 }
 
 function help_text(): string {
@@ -107,72 +107,72 @@ function help_text(): string {
   out += "  l/K/N   output Kth of N to stdout without splitting lines/records\n";
   out += "  r/N     like 'l' but use round robin distribution\n";
   out += "  r/K/N   likewise but only output Kth of N to stdout\n";
-  return out;
+  out
 }
 
 function mode_none(): i32 {
-  return 0;
+  0
 }
 
 function mode_lines(): i32 {
-  return 1;
+  1
 }
 
 function mode_bytes(): i32 {
-  return 2;
+  2
 }
 
 function mode_line_bytes(): i32 {
-  return 3;
+  3
 }
 
 function mode_chunks(): i32 {
-  return 4;
+  4
 }
 
 function mode_digits(): i32 {
-  return 5;
+  5
 }
 
 function style_bytes(): i32 {
-  return 0;
+  0
 }
 
 function style_lines(): i32 {
-  return 1;
+  1
 }
 
 function style_round(): i32 {
-  return 2;
+  2
 }
 
 struct Settings { mode: i32, units: u64, chunk_k: u64, style: i32, alpha: string, suffix_len: i32, start: string, have_start: bool, add_suffix: string, sep: i32, elide: bool, verbose: bool, filter: bool, command: string, sigpipe_default: bool, prefix: string }
 
 function alpha_alpha(): string {
-  return "abcdefghijklmnopqrstuvwxyz";
+  "abcdefghijklmnopqrstuvwxyz"
 }
 
 function alpha_decimal(): string {
-  return "0123456789";
+  "0123456789"
 }
 
 function alpha_hex(): string {
-  return "0123456789abcdef";
+  "0123456789abcdef"
 }
 
 function settings_new(): Settings {
-  return Settings { mode: mode_none(), units: 1000 as u64, chunk_k: 0 as u64, style: style_bytes(), alpha: alpha_alpha(), suffix_len: 0, start: "", have_start: false, add_suffix: "", sep: 10, elide: false, verbose: false, filter: false, command: "", sigpipe_default: false, prefix: "x" };
+  Settings { mode: mode_none(), units: 1000 as u64, chunk_k: 0 as u64, style: style_bytes(), alpha: alpha_alpha(), suffix_len: 0, start: "", have_start: false, add_suffix: "", sep: 10, elide: false, verbose: false, filter: false, command: "", sigpipe_default: false, prefix: "x" }
 }
 
 function set_mode(s: Settings, m: i32): Settings {
   if s.mode != mode_none() {
     gnu.die_usage("cannot split in more than one way", 1);
   }
-  return Settings { ...s, mode: m };
+  Settings { ...s, mode: m }
 }
 
 function i64_max(): u64 {
-  return 9223372036854775807 as u64;
+  9223372036854775807 as u64
 }
 
 function add_digit(s: Settings, digit: u64, restart: bool): Settings {
@@ -188,7 +188,7 @@ function add_digit(s: Settings, digit: u64, restart: bool): Settings {
   } else {
     n = n * (10 as u64) + digit;
   }
-  return Settings { ...s, mode: mode_digits(), units: n };
+  Settings { ...s, mode: mode_digits(), units: n }
 }
 
 function size_operand(value: string, noun: string): u64 {
@@ -205,7 +205,7 @@ function size_operand(value: string, noun: string): u64 {
     gnu.error("invalid number of " + noun + ": " + gnu.quote(value));
     exit(1);
   }
-  return n;
+  n
 }
 
 function lines_operand(value: string): u64 {
@@ -222,11 +222,11 @@ function lines_operand(value: string): u64 {
     gnu.error("invalid number of lines: " + gnu.quote(value));
     exit(1);
   }
-  return n;
+  n
 }
 
 function u64_max(): u64 {
-  return 18446744073709551615 as u64;
+  18446744073709551615 as u64
 }
 
 function suffix_length_operand(value: string): i32 {
@@ -248,7 +248,7 @@ function suffix_length_operand(value: string): i32 {
     gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
     exit(1);
   }
-  return r.0 as i32;
+  r.0 as i32
 }
 
 function start_operand(value: string, hex: bool): string {
@@ -265,7 +265,7 @@ function start_operand(value: string, hex: bool): string {
     }
     i += 1;
   }
-  return slice_unchecked(value, first, value.len()).to_owned();
+  slice_unchecked(value, first, value.len()).to_owned()
 }
 
 function digit_value(c: i32, base: i32): i32 {
@@ -278,7 +278,7 @@ function digit_value(c: i32, base: i32): i32 {
   if v >= base {
     return -1;
   }
-  return v;
+  v
 }
 
 function separator_operand(value: string): i32 {
@@ -293,7 +293,7 @@ function separator_operand(value: string): i32 {
     gnu.error("multi-character separator " + gnu.quote(value));
     exit(1);
   }
-  return value[0] as i32;
+  value[0] as i32
 }
 
 function chunk_operand(value: string, s: Settings): Settings {
@@ -321,7 +321,7 @@ function chunk_operand(value: string, s: Settings): Settings {
       exit(1);
     }
   }
-  return Settings { ...set_mode(s, mode_chunks()), units: n, chunk_k: k, style: style };
+  Settings { ...set_mode(s, mode_chunks()), units: n, chunk_k: k, style: style }
 }
 
 function chunk_count(value: string, blame: string, selector: bool): u64 {
@@ -348,7 +348,7 @@ function chunk_count(value: string, blame: string, selector: bool): u64 {
     gnu.error("invalid number of chunks: " + gnu.quote(blame));
     exit(1);
   }
-  return n.max(0i64) as u64;
+  n.max(0i64) as u64
 }
 
 struct Suffix { alpha: string, idx: i32[], reserved: i32, auto: bool, done: bool }
@@ -373,7 +373,7 @@ function suffix_new(alpha: string, width: i32, auto: bool, start: string): Suffi
     idx = idx.append(digit);
     i += 1;
   }
-  return Suffix { alpha: alpha, idx: idx, reserved: 0, auto: auto, done: false };
+  Suffix { alpha: alpha, idx: idx, reserved: 0, auto: auto, done: false }
 }
 
 function suffix_name(x: Suffix): string {
@@ -383,7 +383,7 @@ function suffix_name(x: Suffix): string {
     bs = bs.append(x.alpha[x.idx[i]]);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(bs) };
+  unsafe { string_from_bytes_unchecked(bs) }
 }
 
 function suffix_next(x: Suffix): Suffix {
@@ -401,7 +401,7 @@ function suffix_next(x: Suffix): Suffix {
     idx = idx.with(i, 0);
     i -= 1;
   }
-  return Suffix { ...x, idx: idx, done: true };
+  Suffix { ...x, idx: idx, done: true }
 }
 
 function suffix_widen(x: Suffix): Suffix {
@@ -418,7 +418,7 @@ function suffix_widen(x: Suffix): Suffix {
     }
     i += 1;
   }
-  return Suffix { ...x, idx: idx, reserved: reserved };
+  Suffix { ...x, idx: idx, reserved: reserved }
 }
 
 function suffix_needed(n: u64, base: i32): i32 {
@@ -435,14 +435,14 @@ function suffix_needed(n: u64, base: i32): i32 {
     }
     w += 1;
   }
-  return w;
+  w
 }
 
 struct Out { s: Settings, sfx: Suffix, w: io_buffered.BufWriter, open: bool, name: string, so: io_buffered.BufWriter, to_stdout: bool, pid: i32 }
 
 function out_new(s: Settings, sfx: Suffix, to_stdout: bool): Out {
   let so = gnu.out_with(65536);
-  return Out { s: s, sfx: sfx, w: so, open: false, name: "", so: so, to_stdout: to_stdout, pid: 0 };
+  Out { s: s, sfx: sfx, w: so, open: false, name: "", so: so, to_stdout: to_stdout, pid: 0 }
 }
 
 function out_name(own o: Out): (string, Out) {
@@ -452,7 +452,7 @@ function out_name(own o: Out): (string, Out) {
     exit(1);
   }
   let name = o.s.prefix + suffix_name(o.sfx) + o.s.add_suffix;
-  return (name, Out { ...o, sfx: suffix_next(o.sfx) });
+  (name, Out { ...o, sfx: suffix_next(o.sfx) })
 }
 
 function out_begin(own o: Out): Out {
@@ -465,11 +465,11 @@ function out_begin(own o: Out): Out {
   let next = r.1;
   next = out_verbose(next, name);
   let pc = piece_open(next.s, next.so, name);
-  return Out { ...next, w: io_buffered.buf_writer_new(pc.w, 65536), open: true, name: name, pid: pc.pid };
+  Out { ...next, w: io_buffered.buf_writer_new(pc.w, 65536), open: true, name: name, pid: pc.pid }
 }
 
 function out_put(own o: Out, data: u8[]): Out {
-  return out_put_range(o, data, 0, data.len());
+  out_put_range(o, data, 0, data.len())
 }
 
 function out_put_range(own o: Out, data: u8[], lo: i32, hi: i32): Out {
@@ -487,7 +487,7 @@ function out_put_range(own o: Out, data: u8[], lo: i32, hi: i32): Out {
       write_failed(o.s, o.so, o.name, e);
     }
   }
-  return o;
+  o
 }
 
 // The ended output keeps an unused writer in the closed writer's place.
@@ -500,7 +500,7 @@ function out_end(own o: Out): Out {
     write_failed(o.s, o.so, o.name, e);
   }
   piece_wait(o.s, o.so, o.name, o.pid);
-  return ended;
+  ended
 }
 
 function out_finish(own o: Out): () {
@@ -518,7 +518,7 @@ function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
   buf_push_bytes_range(h, bytes, lo, hi);
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 function join_bytes(left: u8[], right: u8[]): u8[] {
@@ -533,19 +533,19 @@ function join_bytes(left: u8[], right: u8[]): u8[] {
   buf_push_bytes_range(h, right, 0, right.len());
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 function src_new(r: Reader, name: string): Src {
-  return Src { r: r, name: name, mem: [], pos: 0, eof: false };
+  Src { r: r, name: name, mem: [], pos: 0, eof: false }
 }
 
 function src_mem(r: Reader, name: string, mem: u8[]): Src {
-  return Src { r: r, name: name, mem: mem, pos: 0, eof: true };
+  Src { r: r, name: name, mem: mem, pos: 0, eof: true }
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function src_read(s: Src, n: i32): (u8[], Src) {
@@ -595,7 +595,7 @@ function tmp_root(): string {
     },
     None => {}
   }
-  return "/tmp";
+  "/tmp"
 }
 
 function temp_name(root: string): string {
@@ -610,7 +610,7 @@ function temp_name(root: string): string {
     bs = bs.append(letters[v % letters.len()]);
     i += 1;
   }
-  return root + "/cutmp" + unsafe { string_from_bytes_unchecked(bs) };
+  root + "/cutmp" + unsafe { string_from_bytes_unchecked(bs) }
 }
 
 function spool(s: Src, first: u8[]): (Src, i64) {
@@ -677,7 +677,7 @@ function spool(s: Src, first: u8[]): (Src, i64) {
     gnu.error(path + ": " + gnu.io_error_text(e));
     exit(1);
   }
-  return (src_new(back, s.name), total);
+  (src_new(back, s.name), total)
 }
 
 function drop_spool(path: string): () {
@@ -717,7 +717,7 @@ function sized(s: Src, r: Reader): (Src, i64) {
       }
     }
   }
-  return spool(rest, first);
+  spool(rest, first)
 }
 
 function split_lines(s: Settings, own o: Out, src: Src): Out {
@@ -898,7 +898,7 @@ function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Sr
   }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return (bytes, input, eof);
+  (bytes, input, eof)
 }
 
 function chunk_end(k: u64, n: u64, size: u64): u64 {
@@ -908,7 +908,7 @@ function chunk_end(k: u64, n: u64, size: u64): u64 {
   if bonus > extra {
     bonus = extra;
   }
-  return k * each + bonus;
+  k * each + bonus
 }
 
 function split_chunk_bytes(s: Settings, own o: Out, src: Src, size: i64): Out {
@@ -943,7 +943,7 @@ function split_chunk_bytes(s: Settings, own o: Out, src: Src, size: i64): Out {
     pos = end;
     k = k + 1 as u64;
   }
-  return out_end(out);
+  out_end(out)
 }
 
 function split_chunk_lines(s: Settings, own o: Out, src: Src, size: i64): Out {
@@ -1023,14 +1023,14 @@ function split_chunk_lines(s: Settings, own o: Out, src: Src, size: i64): Out {
     }
     k = k + 1 as u64;
   }
-  return out_end(out);
+  out_end(out)
 }
 
 function src_pushback(s: Src, rest: u8[]): Src {
   if s.pos < s.mem.len() {
     return Src { ...s, mem: join_bytes(rest, copy_bytes(s.mem, s.pos, s.mem.len())), pos: 0 };
   }
-  return Src { ...s, mem: rest, pos: 0 };
+  Src { ...s, mem: rest, pos: 0 }
 }
 
 function split_round(s: Settings, own o: Out, src: Src): Out {
@@ -1124,11 +1124,11 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
     }
     c += 1;
   }
-  return out;
+  out
 }
 
 function round_block(): i32 {
-  return 262144;
+  262144
 }
 
 function split_round_one(s: Settings, own o: Out, src: Src): Out {
@@ -1161,7 +1161,7 @@ function split_round_one(s: Settings, own o: Out, src: Src): Out {
       out = out_put_range(out, buf, at, buf.len());
     }
   }
-  return out;
+  out
 }
 
 function out_verbose(own o: Out, name: string): Out {
@@ -1176,7 +1176,7 @@ function out_verbose(own o: Out, name: string): Out {
   if o.s.filter && !terminal.is_terminal(1) {
     return Out { ...o, so: so };
   }
-  return Out { ...o, so: gnu.flush(so) };
+  Out { ...o, so: gnu.flush(so) }
 }
 
 function open_out(name: string): Writer {
@@ -1189,7 +1189,7 @@ function open_out(name: string): Writer {
       exit(1);
     }
   }
-  return stdout();
+  stdout()
 }
 
 function write_fd(s: Settings, so: io_buffered.BufWriter, w: Writer, name: string, data: u8[]): () {
@@ -1217,7 +1217,7 @@ function fail(so: io_buffered.BufWriter, msg: string, status: i32): () {
 struct Piece { w: Writer, pid: i32 }
 
 function sig_pipe(): i32 {
-  return 13;
+  13
 }
 
 function piece_open(s: Settings, so: io_buffered.BufWriter, name: string): Piece {
@@ -1262,7 +1262,7 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
     process.wait_status(pid);
     fail(so, "failed to run command: \"" + prog + " -c " + s.command + "\": " + errno.text(en), 1);
   }
-  return Piece { w: p.w, pid: pid };
+  Piece { w: p.w, pid: pid }
 }
 
 function open_pipe(so: io_buffered.BufWriter): Pipe {
@@ -1274,7 +1274,7 @@ function open_pipe(so: io_buffered.BufWriter): Pipe {
       fail(so, "failed to create pipe: " + gnu.io_error_text(e), 1);
     }
   }
-  return open_pipe(so);
+  open_pipe(so)
 }
 
 function exec_errno(r: Reader): i32 {
@@ -1291,7 +1291,7 @@ function exec_errno(r: Reader): i32 {
     n = n * 10 + (text[i] as i32 - 48);
     i += 1;
   }
-  return n;
+  n
 }
 
 function with_file(envp: string[], name: string): string[] {
@@ -1303,7 +1303,7 @@ function with_file(envp: string[], name: string): string[] {
     }
     i += 1;
   }
-  return out.append("FILE=" + name);
+  out.append("FILE=" + name)
 }
 
 function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
@@ -1354,7 +1354,7 @@ function declare_options(): gnu.Opt[] {
     opts = opts.append(gnu.flag(slice_unchecked("0123456789", d, d + 1) + "", "", opt_digit(d)));
     d += 1;
   }
-  return opts;
+  opts
 }
 
 function scan(argv: string[]): (Settings, string[]) {
@@ -1414,7 +1414,7 @@ function scan(argv: string[]): (Settings, string[]) {
       }
     }
   }
-  return (s, g.operands());
+  (s, g.operands())
 }
 
 function suffix_shape(s: Settings): (i32, bool) {
@@ -1438,7 +1438,7 @@ function suffix_shape(s: Settings): (i32, bool) {
   if s.have_start {
     auto = false;
   }
-  return (width, auto);
+  (width, auto)
 }
 
 function open_input(path: string): Reader {
@@ -1454,7 +1454,7 @@ function open_input(path: string): Reader {
       exit(1);
     }
   }
-  return stdin();
+  stdin()
 }
 
 pub function main(): i32 {
@@ -1517,5 +1517,5 @@ pub function main(): i32 {
   if path != "-" {
     let _ = reader.close();
   }
-  return 0;
+  0
 }

@@ -81,7 +81,7 @@ pub function put_bytes(buf: u8[], src: u8[]): u8[] {
     out = out.append(src[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function put_u32_le(buf: u8[], v: u32): u8[] {
@@ -90,7 +90,7 @@ pub function put_u32_le(buf: u8[], v: u32): u8[] {
   out = out.append((v >> 8 & 255u32) as u8);
   out = out.append((v >> 16 & 255u32) as u8);
   out = out.append((v >> 24 & 255u32) as u8);
-  return out;
+  out
 }
 
 pub function put_module_header(buf: u8[]): u8[] {
@@ -100,7 +100,7 @@ pub function put_module_header(buf: u8[]): u8[] {
   out = out.append(115u8);
   out = out.append(109u8);
   out = put_u32_le(out, 1u32);
-  return out;
+  out
 }
 
 pub function put_name(buf: u8[], s: string): u8[] {
@@ -111,7 +111,7 @@ pub function put_name(buf: u8[], s: string): u8[] {
     out = out.append(s[i] as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function put_section(buf: u8[], id: u8, body: u8[]): u8[] {
@@ -119,7 +119,7 @@ pub function put_section(buf: u8[], id: u8, body: u8[]): u8[] {
   out = out.append(id);
   out = leb128.uleb_u32(out, body.len() as u32);
   out = put_bytes(out, body);
-  return out;
+  out
 }
 
 pub function put_func_type(buf: u8[], params: u8[], results: u8[]): u8[] {
@@ -129,6 +129,6 @@ pub function put_func_type(buf: u8[], params: u8[], results: u8[]): u8[] {
   out = put_bytes(out, params);
   out = leb128.uleb_u32(out, results.len() as u32);
   out = put_bytes(out, results);
-  return out;
+  out
 }
 ```

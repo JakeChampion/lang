@@ -528,7 +528,7 @@ func regexData(b *strings.Builder) int {
 const regexFunctions = `// _prop_kept says whether a byte of a name counts: not a space, an
 // underscore, a hyphen or a byte outside ASCII.
 function _prop_kept(c: i32): bool {
-    return c != 32 && c != 95 && c != 45 && c < 128;
+    c != 32 && c != 95 && c != 45 && c < 128
 }
 
 // _prop_key gives the loose form of a name, as regex-syntax makes it: no
@@ -551,12 +551,12 @@ function _prop_key(name: string): string {
         }
     }
     let key = unsafe { string_from_bytes_unchecked(out) };
-    return if from == 2 && key == "c" { "isc" } else { key };
+    if from == 2 && key == "c" { "isc" } else { key }
 }
 
 // _prop_is gives 2 for a name that starts with "is" in any case, else 0.
 function _prop_is(name: string): i32 {
-    return if name.len() >= 2 && (name[0] | 32u8) == 105u8 && (name[1] | 32u8) == 115u8 { 2 } else { 0 };
+    if name.len() >= 2 && (name[0] | 32u8) == 105u8 && (name[1] | 32u8) == 115u8 { 2 } else { 0 }
 }
 
 // _prop_index gives the offset and the count of the ranges of a key, or -1
@@ -571,14 +571,14 @@ function _prop_index(key: string): (i32, i32) {
         }
         i = eq + 10;
     }
-    return (-1, 0);
+    (-1, 0)
 }
 
 function _same_at(t: string, at: i32, key: string): bool {
     for k in 0..key.len() {
         if t[at + k] != key[k] { return false; }
     }
-    return true;
+    true
 }
 
 function _prop_decode(span: (i32, i32)): Option[i32[]] {
@@ -588,7 +588,7 @@ function _prop_decode(span: (i32, i32)): Option[i32[]] {
     for k in 0..2 * span.1 {
         out = out.with(k, _fld(t, 8 * span.0 + 4 * k));
     }
-    return Some(out);
+    Some(out)
 }
 
 // Age matches characters first assigned in the named release or earlier.
@@ -610,7 +610,7 @@ function _age_ranges(value: string): Option[i32[]] {
             }
         }
     }
-    return Some(out);
+    Some(out)
 }
 
 // property_ranges gives the code points of a general category, a script, a
@@ -637,7 +637,7 @@ pub function property_ranges(name: string): Option[i32[]] {
     let span = if key != "cf" && key != "sc" && key != "lc" { _prop_index("bp:" + key) } else { (-1, 0) };
     if span.0 < 0 { span = _prop_index("gc:" + key); }
     if span.0 < 0 { span = _prop_index("sc:" + key); }
-    return _prop_decode(span);
+    _prop_decode(span)
 }
 
 // _prop_valued gives the span of the ranges of a value of the property
@@ -652,7 +652,7 @@ function _prop_valued(kind: string, value: string): (i32, i32) {
     if kind != "gc" && kind != "generalcategory" { return (-1, 0); }
     let span = _prop_index("gc:" + value);
     if span.0 < 0 && (value == "any" || value == "assigned" || value == "ascii") { return _prop_index("bp:" + value); }
-    return span;
+    span
 }
 
 // _prop_op gives the offset and the width of the operator of a name with a
@@ -663,14 +663,14 @@ function _prop_op(name: string): (i32, i32) {
     }
     let colon = __memchr(name, 58, 0);
     if colon >= 0 { return (colon, 1); }
-    return (__memchr(name, 61, 0), 1);
+    (__memchr(name, 61, 0), 1)
 }
 
 // word_ranges gives the word characters of UTS #18, which ` + "`\\w`" + ` matches:
 // Alphabetic, Mark, Decimal_Number, Connector_Punctuation and Join_Control.
 pub function word_ranges(): i32[] {
     let Some(rs) = _prop_decode(_prop_index("pw:word")) else { return []; };
-    return rs;
+    rs
 }
 
 function _fold_next(cp: i32): i32 {
@@ -691,14 +691,14 @@ function _fold_next(cp: i32): i32 {
             return cp + _fld(t, base + 12) - 8388608;
         }
     }
-    return cp;
+    cp
 }
 
 // simple_fold gives the next character of the orbit of ` + "`c`" + ` under simple case
 // folding, or ` + "`c`" + ` when the orbit has no other character. The orbit goes up
 // and then comes back to its lowest character: k, then KELVIN SIGN, then K.
 pub function simple_fold(c: char): char {
-    return _fold_next(c as i32) as char;
+    _fold_next(c as i32) as char
 }
 
 // fold_equivalents gives the characters that simple case folding makes
@@ -728,6 +728,6 @@ pub function fold_equivalents(lo: char, hi: char): char[] {
         }
         k += 1;
     }
-    return out;
+    out
 }
 `

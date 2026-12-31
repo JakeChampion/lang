@@ -1,7 +1,7 @@
 struct Blk { buf: u8[], note: string, n: i32 }
 
 function (b: Blk) put(i: i32, v: u8): Blk {
-  return Blk { ...b, buf: b.buf.with(i, v) };
+  Blk { ...b, buf: b.buf.with(i, v) }
 }
 
 function main(): i32 {
@@ -17,5 +17,5 @@ function main(): i32 {
     }
     total += b.buf[r % 4096] as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

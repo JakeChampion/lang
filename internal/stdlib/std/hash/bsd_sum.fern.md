@@ -59,26 +59,26 @@ pub struct BsdSum {
 ```fern
 <<3 pub function new(): BsdSum>>=
 pub function new(): BsdSum {
-  return BsdSum { sum: 0, len: 0 as u64 };
+  BsdSum { sum: 0, len: 0 as u64 }
 }
 
 pub function (s: BsdSum) update(chunk: [u8]): BsdSum {
-  return BsdSum { sum: __bsd_sum_bytes(chunk, s.sum as i32) as u32, len: s.len + chunk.len() as u64 };
+  BsdSum { sum: __bsd_sum_bytes(chunk, s.sum as i32) as u32, len: s.len + chunk.len() as u64 }
 }
 
 pub function (s: BsdSum) finish(): u32 {
-  return s.sum;
+  s.sum
 }
 
 pub function (s: BsdSum) byte_count(): u64 {
-  return s.len;
+  s.len
 }
 
 pub function (s: BsdSum) blocks(): u64 {
-  return (s.len + 1023 as u64) / (1024 as u64);
+  (s.len + 1023 as u64) / (1024 as u64)
 }
 
 pub function of(s: [u8]): u32 {
-  return new().update(s).finish();
+  new().update(s).finish()
 }
 ```

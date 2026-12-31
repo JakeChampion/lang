@@ -19,7 +19,7 @@ function fixture(): Result[(u8[], u8[]), string] {
   for byte in packets[8:8 + count] {
     packet = packet.append(byte);
   }
-  return Ok((configuration, packet));
+  Ok((configuration, packet))
 }
 
 function field(input: [u8], position: i32, width: i32, value: u32): u8[] {
@@ -33,7 +33,7 @@ function field(input: [u8], position: i32, width: i32, value: u32): u8[] {
     let bit = value >> (width - i - 1) as u32 & 1u32;
     output = output.with(at / 8, if bit == 0u32 { output[at / 8] & ~mask } else { output[at / 8] | mask });
   }
-  return output;
+  output
 }
 
 function configurations(): test.TestOutcome {
@@ -80,7 +80,7 @@ function configurations(): test.TestOutcome {
   if let Err(pcm.Unsupported) = alac.create(extended.with(39, 2u8), pcm.default_limits()) {} else {
     return test.fail("layout channel mismatch");
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -103,7 +103,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("malformed packet extent or field");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function data_elements(): test.TestOutcome {
@@ -133,7 +133,7 @@ function data_elements(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -178,7 +178,7 @@ function budgets(): test.TestOutcome {
   if let Err(pcm.Limit) = advertised.decode_packet(packet, limits) {} else {
     return test.fail("declared maximum frame bytes");
   }
-  return test.pass();
+  test.pass()
 }
 
 function bounded_bits(): test.TestOutcome {
@@ -205,7 +205,7 @@ function bounded_bits(): test.TestOutcome {
   if let Err(pcm.Header) = entropy.rice([], 0i64, 32, 16) {} else {
     return test.fail("Rice shift range");
   }
-  return test.pass();
+  test.pass()
 }
 
 // Each field equals the bits read one at a time, near the end of the input too.
@@ -247,7 +247,7 @@ function window_fields(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function rice_prefixes(): test.TestOutcome {
@@ -278,7 +278,7 @@ function rice_prefixes(): test.TestOutcome {
       return test.fail("final byte extent");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function zero_runs(): test.TestOutcome {
@@ -314,7 +314,7 @@ function zero_runs(): test.TestOutcome {
   if after != 32i64 || taps[0] != 1 || taps[1] != -2 || taps[2] != 7 {
     return test.fail("coefficient prefix and retained tap suffix");
   }
-  return test.pass();
+  test.pass()
 }
 
 function layouts(): test.TestOutcome {
@@ -351,7 +351,7 @@ function layouts(): test.TestOutcome {
       return test.fail("explicit 33-bit predictor boundary");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function packet_allocations(configuration: [u8], packets: [u8], channels: i32, passes: i32): i64 {
@@ -377,7 +377,7 @@ function packet_allocations(configuration: [u8], packets: [u8], channels: i32, p
       at += bytes;
     }
   }
-  return __heap_alloc_count() - before;
+  __heap_alloc_count() - before
 }
 
 function steady_state(): test.TestOutcome {
@@ -399,7 +399,7 @@ function steady_state(): test.TestOutcome {
       return test.fail(value.name + ": allocations for 4 steady-state passes: " + allocations.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -414,5 +414,5 @@ function main(): i32 {
   runner = runner.it("bounded zero runs and predictor warm-up", zero_runs);
   runner = runner.it("channel permutations and declared predictor width", layouts);
   runner = runner.it("steady-state packets keep scratch and predictor taps", steady_state);
-  return runner.finish();
+  runner.finish()
 }

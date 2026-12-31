@@ -3,5 +3,5 @@ function main(): i32 {
   for i in 0i64..3000000i64 {
     sum += i;
   }
-  return (sum % 97i64) as i32;
+  (sum % 97i64) as i32
 }

@@ -6,15 +6,15 @@ import "std/option";
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -29,7 +29,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_system_service: id_get_system_service });
+  Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_system_service: id_get_system_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -43,7 +43,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClassLoader { ref: got });
+  Ok(ClassLoader { ref: got })
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -55,22 +55,22 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
 pub function (x: ClassLoader) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -83,7 +83,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
   let class = held.borrow();
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassLoaderClass { class: held, id_load_class: id_load_class });
+  Ok(ClassLoaderClass { class: held, id_load_class: id_load_class })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -100,22 +100,22 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Class { ref: got });
+  Ok(Class { ref: got })
 }
 
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
 pub function (x: Class) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Class) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -128,7 +128,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = held.borrow();
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassClass { class: held, id_new_instance: id_new_instance });
+  Ok(ClassClass { class: held, id_new_instance: id_new_instance })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -142,22 +142,22 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.view.View.
 pub struct View { ref: usize }
 
 pub function (x: View) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: View) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: View) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub const VIEW_GONE: i32 = 8;
@@ -180,7 +180,7 @@ pub function view_class(e: jni.Env): Result[ViewClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_set_visibility = jni.get_method_id(e, class, "setVisibility", "(I)V");
   jni.check_lookup(e, held)?;
-  return Ok(ViewClass { class: held, id_new: id_new, id_get_context: id_get_context, id_set_background_color: id_set_background_color, id_set_visibility: id_set_visibility });
+  Ok(ViewClass { class: held, id_new: id_new, id_get_context: id_get_context, id_set_background_color: id_set_background_color, id_set_visibility: id_set_visibility })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -195,7 +195,7 @@ pub function (c: ViewClass) new(e: jni.Env, a0: Context): Result[View, jni.JavaE
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(View { ref: got });
+  Ok(View { ref: got })
 }
 
 // android.view.View.getContext()Landroid/content/Context;
@@ -204,7 +204,7 @@ pub function (c: ViewClass) get_context(e: jni.Env, self: View): Result[Context,
   let got = jni.invoke(e, 0, self.ref, c.id_get_context, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Context { ref: got });
+  Ok(Context { ref: got })
 }
 
 // android.view.View.setBackgroundColor(I)V
@@ -214,7 +214,7 @@ pub function (c: ViewClass) set_background_color(e: jni.Env, self: View, a0: i32
   jni.invoke(e, 9, self.ref, c.id_set_background_color, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.view.View.setVisibility(I)V
@@ -224,22 +224,22 @@ pub function (c: ViewClass) set_visibility(e: jni.Env, self: View, a0: i32): Res
   jni.invoke(e, 9, self.ref, c.id_set_visibility, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.view.ViewGroup.LayoutParams.
 pub struct ViewGroup_LayoutParams { ref: usize }
 
 pub function (x: ViewGroup_LayoutParams) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ViewGroup_LayoutParams) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ViewGroup_LayoutParams) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub const VIEW_GROUP_LAYOUT_PARAMS_MATCH_PARENT: i32 = -1;
@@ -251,7 +251,7 @@ pub struct ViewGroup_LayoutParamsClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function view_group_layout_params_class(e: jni.Env): Result[ViewGroup_LayoutParamsClass, jni.JavaError] {
   let held = jni.global_class(e, "android/view/ViewGroup$LayoutParams")?;
-  return Ok(ViewGroup_LayoutParamsClass { class: held });
+  Ok(ViewGroup_LayoutParamsClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -263,15 +263,15 @@ pub function (c: ViewGroup_LayoutParamsClass) release(e: jni.Env): () {
 pub struct ViewManager { ref: usize }
 
 pub function (x: ViewManager) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ViewManager) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ViewManager) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.view.ViewManager and the IDs of its members.
@@ -286,7 +286,7 @@ pub function view_manager_class(e: jni.Env): Result[ViewManagerClass, jni.JavaEr
   jni.check_lookup(e, held)?;
   let id_remove_view = jni.get_method_id(e, class, "removeView", "(Landroid/view/View;)V");
   jni.check_lookup(e, held)?;
-  return Ok(ViewManagerClass { class: held, id_add_view: id_add_view, id_remove_view: id_remove_view });
+  Ok(ViewManagerClass { class: held, id_add_view: id_add_view, id_remove_view: id_remove_view })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -302,7 +302,7 @@ pub function (c: ViewManagerClass) add_view(e: jni.Env, self: ViewManager, a0: V
   jni.invoke(e, 9, self.ref, c.id_add_view, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.view.ViewManager.removeView(Landroid/view/View;)V
@@ -312,26 +312,26 @@ pub function (c: ViewManagerClass) remove_view(e: jni.Env, self: ViewManager, a0
   jni.invoke(e, 9, self.ref, c.id_remove_view, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.view.WindowManager.LayoutParams.
 pub struct WindowManager_LayoutParams { ref: usize }
 
 pub function (x: WindowManager_LayoutParams) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: WindowManager_LayoutParams) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: WindowManager_LayoutParams) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: WindowManager_LayoutParams) as_view_group_layout_params(): ViewGroup_LayoutParams {
-  return ViewGroup_LayoutParams { ref: x.ref };
+  ViewGroup_LayoutParams { ref: x.ref }
 }
 
 pub const WINDOW_MANAGER_LAYOUT_PARAMS_FLAG_HARDWARE_ACCELERATED: i32 = 16777216;
@@ -360,7 +360,7 @@ pub function window_manager_layout_params_class(e: jni.Env): Result[WindowManage
   jni.check_lookup(e, held)?;
   let id_set_fit_insets_types = jni.optional_method_id(e, class, "setFitInsetsTypes", "(I)V");
   let id_layout_in_display_cutout_mode = jni.optional_field_id(e, class, "layoutInDisplayCutoutMode", "I");
-  return Ok(WindowManager_LayoutParamsClass { class: held, id_new: id_new, id_set_fit_insets_types: id_set_fit_insets_types, id_layout_in_display_cutout_mode: id_layout_in_display_cutout_mode });
+  Ok(WindowManager_LayoutParamsClass { class: held, id_new: id_new, id_set_fit_insets_types: id_set_fit_insets_types, id_layout_in_display_cutout_mode: id_layout_in_display_cutout_mode })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -379,12 +379,12 @@ pub function (c: WindowManager_LayoutParamsClass) new(e: jni.Env, a0: i32, a1: i
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(WindowManager_LayoutParams { ref: got });
+  Ok(WindowManager_LayoutParams { ref: got })
 }
 
 // False when the device does not have the member of `set_fit_insets_types`.
 pub function (c: WindowManager_LayoutParamsClass) has_set_fit_insets_types(): bool {
-  return c.id_set_fit_insets_types.is_some();
+  c.id_set_fit_insets_types.is_some()
 }
 
 // android.view.WindowManager.LayoutParams.setFitInsetsTypes(I)V
@@ -397,12 +397,12 @@ pub function (c: WindowManager_LayoutParamsClass) set_fit_insets_types(e: jni.En
   jni.invoke(e, 9, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // False when the device does not have the member of `layout_in_display_cutout_mode`.
 pub function (c: WindowManager_LayoutParamsClass) has_layout_in_display_cutout_mode(): bool {
-  return c.id_layout_in_display_cutout_mode.is_some();
+  c.id_layout_in_display_cutout_mode.is_some()
 }
 
 // android.view.WindowManager.LayoutParams.layoutInDisplayCutoutMode
@@ -412,7 +412,7 @@ pub function (c: WindowManager_LayoutParamsClass) layout_in_display_cutout_mode(
   };
   let got = jni.read_field(e, 5, self.ref, id);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 pub function (c: WindowManager_LayoutParamsClass) set_layout_in_display_cutout_mode(e: jni.Env, self: WindowManager_LayoutParams, value: i32): Result[(), jni.JavaError] {
@@ -420,7 +420,7 @@ pub function (c: WindowManager_LayoutParamsClass) set_layout_in_display_cutout_m
     return Err(jni.absent("android.view.WindowManager.LayoutParams.layoutInDisplayCutoutMode"));
   };
   jni.write_field(e, 5, self.ref, id, value as usize);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // The struct of IDs of each class of this module.
@@ -433,7 +433,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -455,7 +455,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let view_manager = deleted_on_error(e, view_manager_class(e), made)?;
   made = made.append(view_manager.class);
   let window_manager_layout_params = deleted_on_error(e, window_manager_layout_params_class(e), made)?;
-  return Ok(Classes { context: context, class_loader: class_loader, class: class, view: view, view_group_layout_params: view_group_layout_params, view_manager: view_manager, window_manager_layout_params: window_manager_layout_params });
+  Ok(Classes { context: context, class_loader: class_loader, class: class, view: view, view_group_layout_params: view_group_layout_params, view_manager: view_manager, window_manager_layout_params: window_manager_layout_params })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

@@ -8,7 +8,7 @@ import "./offline";
 import "./patch";
 
 function check(ok: bool, what: string): test.TestOutcome {
-  return if ok { test.pass() } else { test.fail(what) };
+  if ok { test.pass() } else { test.fail(what) }
 }
 
 // The engine after it did the events of a patch.
@@ -16,7 +16,7 @@ function loaded(p: patch.Patch, rate: f64): offline.Offline {
   let o = offline.open(rate);
   let ok = o.load(p);
   let x = o.play(engine.CHUNK);
-  return o;
+  o
 }
 
 // The first parameter of the engine that does not have its value in
@@ -28,13 +28,13 @@ function wrong(o: offline.Offline, want: [(i32, f64)]): string {
       return "parameter " + index.to_string() + " is " + got.to_string() + ", not " + value.to_string();
     }
   }
-  return "";
+  ""
 }
 
 // The part of the distance that one chunk of 32 frames goes at 48000 Hz,
 // for a time in seconds.
 function fall(seconds: f64): f64 {
-  return 1.0 - (-4.6051702 * CHUNK_SECONDS / seconds).exp();
+  1.0 - (-4.6051702 * CHUNK_SECONDS / seconds).exp()
 }
 
 const CHUNK_SECONDS: f64 = 32.0 / 48000.0;
@@ -44,7 +44,7 @@ function test_the_pitch_of_a_frequency(): test.TestOutcome {
   if (pitches[0] - 69.0).abs() > 0.000001 || (pitches[1] - 81.0).abs() > 0.000001 || (pitches[2] - 60.0).abs() > 0.000001 {
     return test.fail("the pitches are wrong");
   }
-  return test.assert_eq_f64_near(patch.tune(48000.0) as f64, -6.769387, 0.00001);
+  test.assert_eq_f64_near(patch.tune(48000.0) as f64, -6.769387, 0.00001)
 }
 
 function test_a_patch_gives_each_parameter(): test.TestOutcome {
@@ -98,7 +98,7 @@ function test_a_patch_gives_each_parameter(): test.TestOutcome {
     (engine.GAIN, 0.35),
   ]);
   o.close();
-  return test.assert_eq(found, "");
+  test.assert_eq(found, "")
 }
 
 function test_values_out_of_range(): test.TestOutcome {
@@ -129,7 +129,7 @@ function test_values_out_of_range(): test.TestOutcome {
   let low = loaded(patch.Patch { ...patch.plain(), unison: 0, cutoff: 99000.0 }, 48000.0);
   let other = wrong(low, [(engine.UNISON, 1.0), (engine.CUTOFF, patch.pitch_of(20000.0))]);
   low.close();
-  return test.assert_eq(found + other, "");
+  test.assert_eq(found + other, "")
 }
 
 // The cycles of note 69 in one second, and the level of the envelope after
@@ -149,7 +149,7 @@ function measured(rate: f64): (i32, f64) {
     before = x;
   }
   o.close();
-  return (cycles, level);
+  (cycles, level)
 }
 
 function test_the_sample_rate_does_not_change_a_patch(): test.TestOutcome {
@@ -159,7 +159,7 @@ function test_the_sample_rate_does_not_change_a_patch(): test.TestOutcome {
       return test.fail("at " + rate.to_string() + " Hz, the note has " + cycles.to_string() + " cycles and the level " + level.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_presets(): test.TestOutcome {
@@ -170,7 +170,7 @@ function test_the_presets(): test.TestOutcome {
     }
     names = names.append(p.name);
   }
-  return test.assert_eq(names.join(", "), "Plain saw, Wide pad, Round bass, Glide lead, Soft keys");
+  test.assert_eq(names.join(", "), "Plain saw, Wide pad, Round bass, Glide lead, Soft keys")
 }
 
 // The engine after the events of a stream of MIDI bytes.
@@ -208,7 +208,7 @@ function test_a_midi_stream_plays_the_engine(): test.TestOutcome {
   if (top - 1.99976).abs() > 0.0001 || center != 0.0 {
     return test.fail("the bend gives " + top.to_string() + " and " + center.to_string());
   }
-  return test.assert_eq(steps.join(" "), "69:2 3 11 33 0");
+  test.assert_eq(steps.join(" "), "69:2 3 11 33 0")
 }
 
 function test_the_velocity_of_a_note(): test.TestOutcome {
@@ -226,7 +226,7 @@ function test_the_velocity_of_a_note(): test.TestOutcome {
   }
   // The lowest velocity has a quarter of the level.
   let ratio = levels[0] / levels[1];
-  return check(ratio > 3.5 && ratio < 4.1, "the two velocities have the ratio " + ratio.to_string());
+  check(ratio > 3.5 && ratio < 4.1, "the two velocities have the ratio " + ratio.to_string())
 }
 
 function test_messages_with_no_effect(): test.TestOutcome {
@@ -236,7 +236,7 @@ function test_messages_with_no_effect(): test.TestOutcome {
       return test.fail("a message that the engine does not use gives an event");
     }
   }
-  return test.assert_eq(patch.from_midi(midi.Reset).len(), 1);
+  test.assert_eq(patch.from_midi(midi.Reset).len(), 1)
 }
 
 function main(): i32 {
@@ -249,5 +249,5 @@ function main(): i32 {
   r = r.it("a MIDI stream plays the engine", test_a_midi_stream_plays_the_engine);
   r = r.it("the velocity of a note is its level", test_the_velocity_of_a_note);
   r = r.it("the other messages have no effect", test_messages_with_no_effect);
-  return r.finish();
+  r.finish()
 }

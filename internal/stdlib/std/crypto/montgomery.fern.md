@@ -75,7 +75,7 @@ pub function modulus(hex: string, bytes: i32): Modulus {
     }
     d -= 1;
   }
-  return modulus_of(b, bits);
+  modulus_of(b, bits)
 }
 
 pub function modulus_of(b: [u8], bits: i32): Modulus {
@@ -114,14 +114,14 @@ pub function modulus_of(b: [u8], bits: i32): Modulus {
     }
     k -= 1;
   }
-  return Modulus { ...m, r2: rr, one: r };
+  Modulus { ...m, r2: rr, one: r }
 }
 
 function __nibble(c: u8): i32 {
   if c >= b'a' {
     return c as i32 - 87;
   }
-  return c as i32 - 48;
+  c as i32 - 48
 }
 
 // The limbs of a big-endian value of at most 8 limbs bytes, with no
@@ -136,7 +136,7 @@ function __limbs(b: [u8], limbs: i32): i64[] {
     bit += 8;
     i -= 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -145,7 +145,7 @@ function __limbs(b: [u8], limbs: i32): i64[] {
 ```fern
 <<5 zeros>>=
 pub function zero(m: Modulus): i64[] {
-  return __zeros(m.limbs);
+  __zeros(m.limbs)
 }
 
 function __zeros(n: i32): i64[] {
@@ -155,7 +155,7 @@ function __zeros(n: i32): i64[] {
     out = out.with(i, 0 as i64);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -166,11 +166,11 @@ The carry of a sum s = a + b comes from the top bits of a, b and s, with no comp
 ```fern
 <<6 carries and borrows>>=
 function __carry(a: u64, b: u64, s: u64): u64 {
-  return (a & b | (a | b) & ~s) >> 63;
+  (a & b | (a | b) & ~s) >> 63
 }
 
 function __borrow(a: u64, b: u64, d: u64): u64 {
-  return (~a & b | ~(a ^ b) & d) >> 63;
+  (~a & b | ~(a ^ b) & d) >> 63
 }
 ```
 
@@ -181,7 +181,7 @@ function __borrow(a: u64, b: u64, d: u64): u64 {
 ```fern
 <<7 pub function mul(m: Modulus, a: [i64], b: [i64]): i64[]>>=
 pub function mul(m: Modulus, a: [i64], b: [i64]): i64[] {
-  return __mont_mul(a, b, m.kernel);
+  __mont_mul(a, b, m.kernel)
 }
 
 // t + top 2^(64 n) less p when that is not negative, else t.
@@ -198,7 +198,7 @@ function __reduced(m: Modulus, own t: i64[], top: u64): i64[] {
     borrow = __borrow(a, b, x) | __borrow(x, borrow, y);
     i += 1;
   }
-  return select(t, d, (top | borrow ^ 1 as u64) as i64 & 1 as i64);
+  select(t, d, (top | borrow ^ 1 as u64) as i64 & 1 as i64)
 }
 ```
 
@@ -216,7 +216,7 @@ pub function select(a: [i64], b: [i64], flag: i64): i64[] {
     out = out.with(i, a[i] ^ (a[i] ^ b[i]) & mask);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function add(m: Modulus, a: [i64], b: [i64]): i64[] {
@@ -232,7 +232,7 @@ pub function add(m: Modulus, a: [i64], b: [i64]): i64[] {
     carry = __carry(x, y, u) | __carry(u, carry, v);
     i += 1;
   }
-  return __reduced(m, s, carry);
+  __reduced(m, s, carry)
 }
 
 pub function sub(m: Modulus, a: [i64], b: [i64]): i64[] {
@@ -260,7 +260,7 @@ pub function sub(m: Modulus, a: [i64], b: [i64]): i64[] {
     carry = __carry(x, y, u) | __carry(u, carry, v);
     i += 1;
   }
-  return d;
+  d
 }
 
 pub function is_zero(a: [i64]): i64 {
@@ -268,7 +268,7 @@ pub function is_zero(a: [i64]): i64 {
   for v in a {
     acc = acc | v as u64;
   }
-  return ((acc | 0 as u64 - acc) >> 63 ^ 1 as u64) as i64;
+  ((acc | 0 as u64 - acc) >> 63 ^ 1 as u64) as i64
 }
 
 // 1 when b is in 1 to p - 1, else 0. `b` is no longer than the modulus. A
@@ -284,7 +284,7 @@ pub function in_range(m: Modulus, b: [u8]): i64 {
     borrow = __borrow(x, y, u) | __borrow(u, borrow, u - borrow);
     i += 1;
   }
-  return borrow as i64 & 1 as i64 - is_zero(v);
+  borrow as i64 & 1 as i64 - is_zero(v)
 }
 ```
 
@@ -309,21 +309,21 @@ pub function from_bytes(m: Modulus, b: [u8]): i64[] {
     acc = add(m, mul(m, acc, m.r2), mul(m, __plain(m, b[at:at + w]), m.r2));
     at += w;
   }
-  return acc;
+  acc
 }
 
 // The limbs of a big-endian value of at most 8 limbs bytes, with no
 // conversion.
 pub function plain(m: Modulus, b: [u8]): i64[] {
-  return __plain(m, b);
+  __plain(m, b)
 }
 
 function __plain(m: Modulus, b: [u8]): i64[] {
-  return __limbs(b, m.limbs);
+  __limbs(b, m.limbs)
 }
 
 pub function to_bytes(m: Modulus, a: [i64]): u8[] {
-  return plain_bytes(m, mul(m, a, __zeros(m.limbs).with(0, 1 as i64)));
+  plain_bytes(m, mul(m, a, __zeros(m.limbs).with(0, 1 as i64)))
 }
 
 // The big-endian bytes of the limbs of v, with no conversion.
@@ -335,7 +335,7 @@ pub function plain_bytes(m: Modulus, v: [i64]): u8[] {
     out = out.with(i, (v[bit / 64] as u64 >> (bit % 64) as u64 & 255 as u64) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 // a^(p - 2), the inverse of a for a prime p. The exponent is public.
@@ -359,6 +359,6 @@ pub function inv(m: Modulus, a: [i64]): i64[] {
     }
     i -= 1;
   }
-  return r;
+  r
 }
 ```

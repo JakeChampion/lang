@@ -42,5 +42,5 @@ function main(): i32 {
     report_problems(path, problems);
     return 1;
   }
-  return report.run_all(machine.interpreting(p.decls), a);
+  report.run_all(machine.interpreting(p.decls), a)
 }

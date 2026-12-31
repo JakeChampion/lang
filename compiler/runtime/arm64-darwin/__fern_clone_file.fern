@@ -32,5 +32,5 @@ function __fern_clone_file(src: string, dest: string): Result[(), IoError] {
   if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(destz_own, dlen)));
   }
-  return Ok(());
+  Ok(())
 }

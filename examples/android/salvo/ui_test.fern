@@ -19,7 +19,7 @@ const W: i32 = 2400;
 const H: i32 = 1080;
 
 function view(page: i32, g: salvo.Game): ui.View {
-  return ui.View { page: page, game: g, scores: [48200, 21350, 900], place: -1, sound: true, time: 1.0 };
+  ui.View { page: page, game: g, scores: [48200, 21350, 900], place: -1, sound: true, time: 1.0 }
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -35,25 +35,25 @@ function colours_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): 
   for p in points {
     out = out.append(f.pixel(p[0], p[1]));
   }
-  return out;
+  out
 }
 
 function same(a: i32, b: i32): string {
-  return (a == b).to_string();
+  (a == b).to_string()
 }
 
 // The point of the window in the pixel (`x`, `y`) of the picture.
 function at(x: i32, y: i32): i32[] {
   let l = ui.layout(W, H);
-  return [l.x0 + x * l.scale + l.scale / 2, l.y0 + y * l.scale + l.scale / 2];
+  [l.x0 + x * l.scale + l.scale / 2, l.y0 + y * l.scale + l.scale / 2]
 }
 
 function foe(kind: i32, x: f64, y: f64, up: bool): salvo.Foe {
-  return salvo.Foe { kind: kind, x: x, y: y, y0: y, w: 480.0, hp: 3, age: 6.0, fire: 1.0, shots: 0, up: up, lit: 0.0 };
+  salvo.Foe { kind: kind, x: x, y: y, y0: y, w: 480.0, hp: 3, age: 6.0, fire: 1.0, shots: 0, up: up, lit: 0.0 }
 }
 
 function shot(kind: i32, x: f64, y: f64, vy: f64, power: i32): salvo.Shot {
-  return salvo.Shot { kind: kind, x: x, y: y, vx: 300.0, vy: vy, power: power, life: 1.0, dir: 1.0 };
+  salvo.Shot { kind: kind, x: x, y: y, vx: 300.0, vy: vy, power: power, life: 1.0, dir: 1.0 }
 }
 
 // A game in play in the stage `stage`: each kind of foe, shot and item.
@@ -65,13 +65,13 @@ function busy(stage: i32): salvo.Game {
   for k in 0..5 {
     items = items.append(salvo.Item { kind: k, x: 100.0 + 26.0 * (k as f64), y: 160.0 });
   }
-  return salvo.Game { ...g, cam: 560.0, clock: 9.0, safe: 0.0, x: 70.0, y: 100.0, px: 91.0, py: 100.0, pod: 3, guards: 2, charge: 2.0, foes: foes, shots: shots, items: items, bullets: [salvo.Bullet { x: 280.0, y: 110.0, vx: 0.0, vy: 0.0 }], bursts: [salvo.Burst { x: 380.0, y: 160.0, age: 0.12, size: 24.0 }], score: 12740 };
+  salvo.Game { ...g, cam: 560.0, clock: 9.0, safe: 0.0, x: 70.0, y: 100.0, px: 91.0, py: 100.0, pod: 3, guards: 2, charge: 2.0, foes: foes, shots: shots, items: items, bullets: [salvo.Bullet { x: 280.0, y: 110.0, vx: 0.0, vy: 0.0 }], bursts: [salvo.Burst { x: 380.0, y: 160.0, age: 0.12, size: 24.0 }], score: 12740 }
 }
 
 // The boss of the stage `stage` in front of the ship.
 function boss(stage: i32, age: f64): salvo.Game {
   let e = salvo.Foe { ...foe(stages.boss(stage), 424.0, 100.0, false), age: age, hp: 90 };
-  return salvo.Game { ...busy(stage), cam: stages.LENGTH, fought: true, foes: [if stage == 1 { salvo.Foe { ...e, x: 330.0, y: 90.0 } } else { e }], items: [], shots: [], bursts: [] };
+  salvo.Game { ...busy(stage), cam: stages.LENGTH, fought: true, foes: [if stage == 1 { salvo.Foe { ...e, x: 330.0, y: 90.0 } } else { e }], items: [], shots: [], bursts: [] }
 }
 
 function test_layout(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_layout(): test.TestOutcome {
     }
     got += l.scale.to_string() + ":" + l.w.to_string() + " ";
   }
-  return test.assert_eq(got, "5:480 5:384 3:426 6:512 1:320 ");
+  test.assert_eq(got, "5:480 5:384 3:426 6:512 1:320 ")
 }
 
 function test_buttons(): test.TestOutcome {
@@ -99,7 +99,7 @@ function test_buttons(): test.TestOutcome {
       bad += " " + size[0].to_string();
     }
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 function test_pictures(): test.TestOutcome {
@@ -113,13 +113,13 @@ function test_pictures(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(bad + art.foe_colors(art.rust()).len().to_string(), "9");
+  test.assert_eq(bad + art.foe_colors(art.rust()).len().to_string(), "9")
 }
 
 function test_title(): test.TestOutcome {
   let r = ui.sound_button(W, H);
   let c = colours_at("title", W, H, view(arcade.TITLE, salvo.new_game(480.0)), [at(4, 210), [r.x + r.h / 2, r.y]]);
-  return test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.muted()), "true true");
+  test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.muted()), "true true")
 }
 
 function test_play(): test.TestOutcome {
@@ -133,7 +133,7 @@ function test_play(): test.TestOutcome {
     got += (c[0] != last).to_string() + " " + same(c[1], art.steel()[2]) + " " + (c[2] == look.ink() || c[2] == art.ember()[3]).to_string() + ", ";
     last = c[0];
   }
-  return test.assert_eq(got, "true true true, true true true, true true true, true true true, true true true, ");
+  test.assert_eq(got, "true true true, true true true, true true true, true true true, true true true, ")
 }
 
 function test_bosses(): test.TestOutcome {
@@ -143,34 +143,34 @@ function test_bosses(): test.TestOutcome {
     let c = colours_at("boss-" + stage.to_string(), W, H, view(arcade.PLAYING, boss(stage, if stage == 2 { 12.3 } else { 6.5 })), [at(184, 6)]);
     got += same(c[0], art.ember()[2]) + " ";
   }
-  return test.assert_eq(got, "true true true true true ");
+  test.assert_eq(got, "true true true true true ")
 }
 
 function test_engine_laser(): test.TestOutcome {
   // The laser goes from the engine to the left side of the view.
   let c = colours_at("laser", W, H, view(arcade.PLAYING, boss(2, 12.3)), [at(2, 100)]);
-  return test.assert_eq(same(c[0], art.ember()[4]), "true");
+  test.assert_eq(same(c[0], art.ember()[4]), "true")
 }
 
 function test_press_rams(): test.TestOutcome {
   // The rams go from the press to the left side of the view. The way
   // between them shows the sky.
   let c = colours_at("rams", W, H, view(arcade.PLAYING, boss(4, 6.5)), [at(5, 100 + salvo.RAM_Y as i32), at(5, 100 - salvo.RAM_Y as i32), at(5, 100)]);
-  return test.assert_eq(same(c[0], art.bone()[2]) + " " + same(c[1], art.bone()[2]) + " " + same(c[2], art.bone()[2]), "true true false");
+  test.assert_eq(same(c[0], art.bone()[2]) + " " + same(c[1], art.bone()[2]) + " " + same(c[2], art.bone()[2]), "true true false")
 }
 
 function test_charge_shows(): test.TestOutcome {
   let g = busy(0);
   let none = colours_at("charge-0", W, H, view(arcade.PLAYING, salvo.Game { ...g, charge: 0.0 }), [at(172, 208)]);
   let half = colours_at("charge-1", W, H, view(arcade.PLAYING, salvo.Game { ...g, charge: 1.0 }), [at(172, 208)]);
-  return test.assert_eq(same(none[0], look.bg()) + " " + same(half[0], art.ice()[2]), "true true");
+  test.assert_eq(same(none[0], look.bg()) + " " + same(half[0], art.ice()[2]), "true true")
 }
 
 function test_safe_ship_goes_on_and_off(): test.TestOutcome {
   let g = salvo.Game { ...busy(0), foes: [], shots: [], guards: 0, pod: 0, charge: 0.0, safe: 1.0 };
   let off = colours_at("safe-off", W, H, view(arcade.PLAYING, salvo.Game { ...g, time: 0.0 }), [at(70, 100)]);
   let on = colours_at("safe-on", W, H, view(arcade.PLAYING, salvo.Game { ...g, time: 0.07 }), [at(70, 100)]);
-  return test.assert_eq(off[0] == on[0], false);
+  test.assert_eq(off[0] == on[0], false)
 }
 
 function test_pages(): test.TestOutcome {
@@ -182,7 +182,7 @@ function test_pages(): test.TestOutcome {
   let over = colours_at("ended", W, H, ui.View { ...view(arcade.ENDED, g), place: 0 }, [p])[0];
   let clear = colours_at("clear", W, H, view(arcade.PLAYING, salvo.Game { ...g, state: salvo.CLEAR, clock: 2.0 }), [p])[0];
   let got = ((paused & 255) < (play & 255)).to_string() + " " + same(paused, over) + " " + same(play, clear);
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 function test_small_and_wide_windows(): test.TestOutcome {
@@ -194,7 +194,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
       n += c.len();
     }
   }
-  return test.assert_eq(n, 16);
+  test.assert_eq(n, 16)
 }
 
 function test_icon(): test.TestOutcome {
@@ -205,7 +205,7 @@ function test_icon(): test.TestOutcome {
     let saved = testkit.save_png(f, path);
   }
   // The corner is transparent, and the middle is not.
-  return test.assert_eq((f.pixel(2, 2) == 0).to_string() + " " + (f.pixel(96, 96) == 0).to_string(), "true false");
+  test.assert_eq((f.pixel(2, 2) == 0).to_string() + " " + (f.pixel(96, 96) == 0).to_string(), "true false")
 }
 
 function main(): i32 {
@@ -223,5 +223,5 @@ function main(): i32 {
   r = r.it("the pause and the last page", test_pages);
   r = r.it("small and wide windows", test_small_and_wide_windows);
   r = r.it("the icon", test_icon);
-  return r.finish();
+  r.finish()
 }

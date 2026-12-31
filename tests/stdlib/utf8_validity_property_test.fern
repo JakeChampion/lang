@@ -5,7 +5,7 @@ import "std/string";
 import "std/utf8" as utf8;
 
 function alphabet(): string[] {
-  return ["a", "Z", "1", " ", "\n", "_", "é", "ß", "中", "𝄞"];
+  ["a", "Z", "1", " ", "\n", "_", "é", "ß", "中", "𝄞"]
 }
 
 function build(input: u8[]): string {
@@ -20,14 +20,14 @@ function build(input: u8[]): string {
     out += alpha[input[i] as i32 % alpha.len()];
     i += 1;
   }
-  return out;
+  out
 }
 
 function ok(name: string, produced: string): string {
   if utf8.is_valid(produced) {
     return "";
   }
-  return name + " produced invalid UTF-8";
+  name + " produced invalid UTF-8"
 }
 
 function ok_all(name: string, produced: string[]): string {
@@ -38,7 +38,7 @@ function ok_all(name: string, produced: string[]): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function first_fail(results: string[]): test.TestOutcome {
@@ -47,7 +47,7 @@ function first_fail(results: string[]): test.TestOutcome {
       return test.fail(m);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_byte_counts(input: u8[]): test.TestOutcome {
@@ -57,7 +57,7 @@ function check_byte_counts(input: u8[]): test.TestOutcome {
     n = input.len() * 7 % (s.len() + 1);
   }
   let (head, tail) = s.split_at(n);
-  return first_fail([
+  first_fail([
     ok("take", s.take(n) + ""),
     ok("drop", s.drop(n) + ""),
     ok("slice_snap", s.slice_snap(0, n) + ""),
@@ -67,7 +67,7 @@ function check_byte_counts(input: u8[]): test.TestOutcome {
     ok("ellipsis", s.ellipsis(n)),
     ok("repeat_to", s.repeat_to(n)),
     ok_all("chunks", s.chunks(n + 1)),
-  ]);
+  ])
 }
 
 function check_slice_expression(input: u8[]): test.TestOutcome {
@@ -94,18 +94,18 @@ function check_slice_expression(input: u8[]): test.TestOutcome {
 function check_width_ops(input: u8[]): test.TestOutcome {
   let s = build(input);
   let w = input.len() * 3 % 24;
-  return first_fail([
+  first_fail([
     ok("pad_start", s.pad_start(w, 'é')),
     ok("pad_end", s.pad_end(w, '中')),
     ok("center", s.center(w, 'ß')),
     ok("indent", s.indent("  ")),
     ok("surround", s.surround("[", "]")),
-  ]);
+  ])
 }
 
 function check_case_and_style(input: u8[]): test.TestOutcome {
   let s = build(input);
-  return first_fail([
+  first_fail([
     ok("to_upper", s.to_upper()),
     ok("to_lower", s.to_lower()),
     ok("swap_case", s.swap_case()),
@@ -117,7 +117,7 @@ function check_case_and_style(input: u8[]): test.TestOutcome {
     ok("camel_case", s.camel_case()),
     ok("pascal_case", s.pascal_case()),
     ok("slugify", s.slugify()),
-  ]);
+  ])
 }
 
 function chars_as_strings(s: string): string[] {
@@ -125,12 +125,12 @@ function chars_as_strings(s: string): string[] {
   for c in s.chars() {
     out = out.append(utf8.encode(c));
   }
-  return out;
+  out
 }
 
 function check_split_and_trim(input: u8[]): test.TestOutcome {
   let s = build(input);
-  return first_fail([
+  first_fail([
     ok_all("split", s.split("é")),
     ok_all("lines", s.lines()),
     ok_all("fields", s.fields()),
@@ -141,7 +141,7 @@ function check_split_and_trim(input: u8[]): test.TestOutcome {
     ok("reverse_words", s.reverse_words()),
     ok("replace", s.replace("é", "中")),
     ok("remove_all", s.remove_all("中")),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -163,5 +163,5 @@ function main(): i32 {
   r = r.fuzz("case and style conversion keeps validity", seeds, 150, check_case_and_style);
   r = r.fuzz("splitting and trimming keep validity", seeds, 150, check_split_and_trim);
 
-  return r.finish();
+  r.finish()
 }

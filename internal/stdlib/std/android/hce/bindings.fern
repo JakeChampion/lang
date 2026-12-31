@@ -5,15 +5,15 @@ import "std/jni";
 pub struct HostApduService { ref: usize }
 
 pub function (x: HostApduService) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: HostApduService) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: HostApduService) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.nfc.cardemulation.HostApduService and the IDs of its members.
@@ -26,7 +26,7 @@ pub function host_apdu_service_class(e: jni.Env): Result[HostApduServiceClass, j
   let class = held.borrow();
   let id_send_response_apdu = jni.get_method_id(e, class, "sendResponseApdu", "([B)V");
   jni.check_lookup(e, held)?;
-  return Ok(HostApduServiceClass { class: held, id_send_response_apdu: id_send_response_apdu });
+  Ok(HostApduServiceClass { class: held, id_send_response_apdu: id_send_response_apdu })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -41,7 +41,7 @@ pub function (c: HostApduServiceClass) send_response_apdu(e: jni.Env, self: Host
   jni.invoke(e, 9, self.ref, c.id_send_response_apdu, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // The struct of IDs of each class of this module.
@@ -54,7 +54,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -64,7 +64,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.GlobalClass[] = [];
   let host_apdu_service = deleted_on_error(e, host_apdu_service_class(e), made)?;
-  return Ok(Classes { host_apdu_service: host_apdu_service });
+  Ok(Classes { host_apdu_service: host_apdu_service })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

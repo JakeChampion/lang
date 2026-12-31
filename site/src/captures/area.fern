@@ -18,5 +18,5 @@ function area(s: Shape): i32 {
 
 function main(): i32 {
   print(area(Circle(5)).to_string());
-  return 0;
+  0
 }

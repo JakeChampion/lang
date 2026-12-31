@@ -47,7 +47,7 @@ struct Peer { conn: string, id: string, hash: string, outbox: string[] }
 pub struct State { swarms: Cell[Swarm[]], peers: Cell[Peer[]], live: live.State }
 
 pub function state(notifications: live.State): State {
-  return State { swarms: cell_new([] as Swarm[]), peers: cell_new([] as Peer[]), live: notifications };
+  State { swarms: cell_new([] as Swarm[]), peers: cell_new([] as Peer[]), live: notifications }
 }
 ```
 
@@ -67,7 +67,7 @@ struct Registered { info_hash: string, expires_in: i64, peers: i32 }
 function live_swarms(state: State, now: i64): Swarm[] {
   let kept = state.swarms.get() |> array.filter((swarm: Swarm): bool => swarm.expires > now);
   state.swarms.set(kept);
-  return kept;
+  kept
 }
 
 function find_swarm(state: State, hash: string): Option[Swarm] {
@@ -76,7 +76,7 @@ function find_swarm(state: State, hash: string): Option[Swarm] {
       return Some(swarm);
     }
   }
-  return None;
+  None
 }
 
 function store_swarm(state: State, swarm: Swarm): () {
@@ -93,7 +93,7 @@ function is_hash(text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function register(state: State, req: HttpRequest): Result[HttpResponse, http.HttpError] {
@@ -118,7 +118,7 @@ pub function register(state: State, req: HttpRequest): Result[HttpResponse, http
     }
     store_swarm(state, swarm);
   }
-  return Ok(http.json_of(Registered { info_hash: swarm.hash, expires_in: (swarm.expires - now) / 1000000000, peers: swarm.peers.len() }).with_header("Cache-Control", "no-store"));
+  Ok(http.json_of(Registered { info_hash: swarm.hash, expires_in: (swarm.expires - now) / 1000000000, peers: swarm.peers.len() }).with_header("Cache-Control", "no-store"))
 }
 ```
 
@@ -149,7 +149,7 @@ function latin1(s: string): u8[] {
   if out.len() != 20 {
     return [];
   }
-  return out;
+  out
 }
 
 function binary_id(value: Option[string]): string {
@@ -160,7 +160,7 @@ function binary_id(value: Option[string]): string {
   if raw.len() == 0 {
     return "";
   }
-  return hex.encode(raw);
+  hex.encode(raw)
 }
 ```
 
@@ -175,11 +175,11 @@ The tracker reads only the fields that it routes. It copies an offer or an answe
 ```fern
 <<Announce>>=
 function reply(pairs: (string, json.JsonValue)[]): string {
-  return json.encode(json.JObject(json.from(pairs)));
+  json.encode(json.JObject(json.from(pairs)))
 }
 
 function failure(text: json.JsonValue, reason: string): string {
-  return reply([("action", json.JString("announce")), ("info_hash", text), ("failure reason", json.JString(reason))]);
+  reply([("action", json.JString("announce")), ("info_hash", text), ("failure reason", json.JString(reason))])
 }
 
 function deliver(state: State, conn: string, message: string): () {
@@ -201,7 +201,7 @@ function take(state: State, conn: string): string[] {
     }
   }
   state.peers.set(peers);
-  return queued;
+  queued
 }
 
 function join(state: State, conn: string, id: string, swarm: Swarm): bool {
@@ -222,7 +222,7 @@ function join(state: State, conn: string, id: string, swarm: Swarm): bool {
   }
   let peers = state.peers.get() |> array.filter((peer: Peer): bool => peer.conn != conn);
   state.peers.set(peers.append(Peer { conn: conn, id: id, hash: swarm.hash, outbox: outbox }));
-  return true;
+  true
 }
 
 pub function leave(state: State, conn: string): () {
@@ -236,7 +236,7 @@ function peer_of(state: State, hash: string, id: string): Option[Peer] {
       return Some(peer);
     }
   }
-  return None;
+  None
 }
 
 function announce(state: State, conn: string, msg: json.JsonValue): string {
@@ -273,13 +273,13 @@ function announce(state: State, conn: string, msg: json.JsonValue): string {
       k += 1;
     }
   }
-  return reply([("action", json.JString("announce")), ("info_hash", hash_text), ("interval", json.JNumber(INTERVAL_S.to_string())), ("complete", json.JNumber((current.peers.len() - 1).to_string())), ("incomplete", json.JNumber("0"))]);
+  reply([("action", json.JString("announce")), ("info_hash", hash_text), ("interval", json.JNumber(INTERVAL_S.to_string())), ("complete", json.JNumber((current.peers.len() - 1).to_string())), ("incomplete", json.JNumber("0"))])
 }
 
 function scrape(state: State, msg: json.JsonValue): string {
   let hash_text = json.get[json.JsonValue](msg, "info_hash").unwrap_or(json.JNull);
   let peers = if let Some(swarm) = find_swarm(state, binary_id(json.get[string](msg, "info_hash"))) { swarm.peers.len() } else { 0 };
-  return reply([("action", json.JString("scrape")), ("info_hash", hash_text), ("complete", json.JNumber(peers.to_string())), ("incomplete", json.JNumber("0"))]);
+  reply([("action", json.JString("scrape")), ("info_hash", hash_text), ("complete", json.JNumber(peers.to_string())), ("incomplete", json.JNumber("0"))])
 }
 ```
 

@@ -54,34 +54,34 @@ function triangle(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, left: bool, col
 // The side of the icon in a box of w by h, and its left and top edges.
 function square(x: i32, y: i32, w: i32, h: i32, part: i32): (i32, i32, i32) {
   let s = w.min(h) * part / 100;
-  return (s, x + (w - s) / 2, y + (h - s) / 2);
+  (s, x + (w - s) / 2, y + (h - s) / 2)
 }
 
 // The width of the lines of an icon of side `s`.
 function line_width(s: i32): i32 {
-  return (s / 11).max(2);
+  (s / 11).max(2)
 }
 
 pub function play(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 50);
     triangle(f, l + s / 8, t, s * 7 / 8, s, false, color);
-  };
+  }
 }
 
 pub function pause(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 46);
     let bar = s * 3 / 10;
     f.round_rect(l + s / 10, t, bar, s, bar / 3, color);
     f.round_rect(l + s - s / 10 - bar, t, bar, s, bar / 3, color);
-  };
+  }
 }
 
 // The button of the track before: a bar and a triangle to the left. The
 // button of the next track is the same to the right.
 pub function skip(color: i32, back: bool): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 40);
     let bar = (s / 6).max(2);
     if back {
@@ -91,12 +91,12 @@ pub function skip(color: i32, back: bool): (draw.Frame, i32, i32, i32, i32) => (
       triangle(f, l, t, s - bar, s, false, color);
       f.fill(l + s - bar, t, bar, s, color);
     }
-  };
+  }
 }
 
 // Two lines that cross, each with the head of an arrow at its right end.
 pub function shuffle(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 50);
     let lw = line_width(s);
     let a = s / 4;
@@ -109,12 +109,12 @@ pub function shuffle(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
     stroke(f, r, top, r, top + a, lw, color);
     stroke(f, r, b, r - a, b, lw, color);
     stroke(f, r, b, r, b - a, lw, color);
-  };
+  }
 }
 
 // A loop of two arrows. The repeat of one track has a 1 in the middle.
 pub function repeat(color: i32, one: bool): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 50);
     let lw = line_width(s);
     let a = s / 5;
@@ -135,7 +135,7 @@ pub function repeat(color: i32, one: bool): (draw.Frame, i32, i32, i32, i32) => 
       stroke(f, l + s / 2, mid - h / 2, l + s / 2, mid + h / 2, lw, color);
       stroke(f, l + s / 2, mid - h / 2, l + s / 2 - h / 3, mid - h / 4, lw, color);
     }
-  };
+  }
 }
 
 // A heart in the box at l, t of side s.
@@ -153,19 +153,19 @@ function heart_shape(f: draw.Frame, l: i32, t: i32, s: i32, color: i32): () {
 
 // A filled heart for a favorite, or the edge of a heart on `bg`.
 pub function heart(color: i32, filled: bool, bg: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 50);
     heart_shape(f, l, t, s, color);
     if !filled {
       let edge = line_width(s) * 3 / 2;
       heart_shape(f, l + edge, t + edge, s - 2 * edge, bg);
     }
-  };
+  }
 }
 
 // Three dots in a row, or in a column when `down` is set.
 pub function dots(color: i32, down: bool): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 46);
     let r = (s / 10).max(2);
     for k in 0..3 {
@@ -176,12 +176,12 @@ pub function dots(color: i32, down: bool): (draw.Frame, i32, i32, i32, i32) => (
         f.disc(l + along, t + s / 2, r, color);
       }
     }
-  };
+  }
 }
 
 // A stopwatch: a ring, a hand, and the knob on its top.
 pub function timer(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 50);
     let lw = line_width(s);
     let r = s * 2 / 5;
@@ -190,12 +190,12 @@ pub function timer(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
     f.ring(cx, cy, r, lw, color);
     stroke(f, cx, cy, cx, cy - r / 2, lw, color);
     f.fill(cx - s / 8, t, s / 4, lw, color);
-  };
+  }
 }
 
 // Lines of text and a note.
 pub function lyrics(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 50);
     let lw = line_width(s);
     for k in 0..3 {
@@ -205,12 +205,12 @@ pub function lyrics(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
     let nx = l + s * 4 / 5;
     f.disc(nx, t + s * 5 / 6, s / 8, color);
     stroke(f, nx + s / 8 - lw / 2, t + s * 5 / 6, nx + s / 8 - lw / 2, t, lw, color);
-  };
+  }
 }
 
 // Two cards, one above the other.
 pub function queue(color: i32, bg: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 50);
     let lw = line_width(s);
     let card = s * 9 / 20;
@@ -218,12 +218,12 @@ pub function queue(color: i32, bg: i32): (draw.Frame, i32, i32, i32, i32) => () 
       f.round_rect(l, top, s, card, card / 3, color);
       f.round_rect(l + lw, top + lw, s - 2 * lw, card - 2 * lw, card / 3 - lw, bg);
     }
-  };
+  }
 }
 
 // A gear: a ring with eight teeth.
 pub function gear(color: i32, bg: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 50);
     let cx = l + s / 2;
     let cy = t + s / 2;
@@ -234,23 +234,23 @@ pub function gear(color: i32, bg: i32): (draw.Frame, i32, i32, i32, i32) => () {
     }
     f.disc(cx, cy, r, color);
     f.disc(cx, cy, s / 7, bg);
-  };
+  }
 }
 
 // A lens and its handle.
 pub function search(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 46);
     let lw = line_width(s);
     let r = s * 2 / 5;
     f.ring(l + r, t + r, r, lw, color);
     stroke(f, l + r * 17 / 10, t + r * 17 / 10, l + s, t + s, lw, color);
-  };
+  }
 }
 
 // An arrow head down, or to the left when `left` is set.
 pub function chevron(color: i32, left: bool): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 36);
     let lw = line_width(s) * 3 / 2;
     if left {
@@ -260,39 +260,39 @@ pub function chevron(color: i32, left: bool): (draw.Frame, i32, i32, i32, i32) =
       stroke(f, l, t + s / 4, l + s / 2, t + s * 3 / 4, lw, color);
       stroke(f, l + s / 2, t + s * 3 / 4, l + s, t + s / 4, lw, color);
     }
-  };
+  }
 }
 
 // A check mark.
 pub function check(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 60);
     let lw = (s / 6).max(2);
     stroke(f, l + s / 10, t + s / 2, l + s * 2 / 5, t + s * 4 / 5, lw, color);
     stroke(f, l + s * 2 / 5, t + s * 4 / 5, l + s * 9 / 10, t + s / 5, lw, color);
-  };
+  }
 }
 
 // The arrow of `back` that points to the right, for a layout that is right
 // to left.
 pub function forward(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 40);
     let lw = line_width(s) * 3 / 2;
     stroke(f, l + s, t + s / 2, l, t + s / 2, lw, color);
     stroke(f, l + s, t + s / 2, l + s / 2, t, lw, color);
     stroke(f, l + s, t + s / 2, l + s / 2, t + s, lw, color);
-  };
+  }
 }
 
 // An arrow to the left.
 pub function back(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 40);
     let lw = line_width(s) * 3 / 2;
     stroke(f, l, t + s / 2, l + s, t + s / 2, lw, color);
     stroke(f, l, t + s / 2, l + s / 2, t, lw, color);
     stroke(f, l, t + s / 2, l + s / 2, t + s, lw, color);
-  };
+  }
 }
 ```

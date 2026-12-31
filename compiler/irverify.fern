@@ -13,7 +13,7 @@ pub function problem_str(p: Problem): string {
   if p.op < 0 {
     return p.fn_name + ": " + p.msg;
   }
-  return p.fn_name + ": op " + util.i32_to_string(p.op) + " (" + p.kind + "): " + p.msg;
+  p.fn_name + ": op " + util.i32_to_string(p.op) + " (" + p.kind + "): " + p.msg
 }
 
 pub function format_problems(ps: Problem[], max: i32): string {
@@ -24,11 +24,11 @@ pub function format_problems(ps: Problem[], max: i32): string {
     }
     out = out + "\n    " + problem_str(ps[i]);
   }
-  return out;
+  out
 }
 
 function width_letter(c: u8): bool {
-  return c == b'w' || c == b'l' || c == b'd';
+  c == b'w' || c == b'l' || c == b'd'
 }
 
 // A signature tag is a width letter for each operand, the function value
@@ -56,7 +56,7 @@ function indirect_signature_problem(op: ir.Op): string {
     return "signature tag " + tag + " names " + util.i32_to_string(n)
       + " operands, but the call passes " + util.i32_to_string(op.i32_imm);
   }
-  return "";
+  ""
 }
 
 // `tag` has a class letter for each parameter, `_` and the letter of the result:
@@ -73,7 +73,7 @@ pub struct NameIndex {
 }
 
 function name_index_buckets(): i32 {
-  return 1021;
+  1021
 }
 
 function chain_names(names: string[], params: i32[], tags: string[]): NameIndex {
@@ -87,7 +87,7 @@ function chain_names(names: string[], params: i32[], tags: string[]): NameIndex 
     head = head.with(bk, k);
     k -= 1;
   }
-  return NameIndex { head: head, next: next, names: names, params: params, tags: tags };
+  NameIndex { head: head, next: next, names: names, params: params, tags: tags }
 }
 
 pub function index_row(ix: NameIndex, name: string): Option[i32] {
@@ -98,7 +98,7 @@ pub function index_row(ix: NameIndex, name: string): Option[i32] {
     }
     i = ix.next[i];
   }
-  return None;
+  None
 }
 
 pub function name_index(names: string[]): NameIndex {
@@ -108,7 +108,7 @@ pub function name_index(names: string[]): NameIndex {
     params = params.append(-1);
     tags = tags.append("");
   }
-  return chain_names(names, params, tags);
+  chain_names(names, params, tags)
 }
 
 pub function sig_index(sigs: FnSig[]): NameIndex {
@@ -120,11 +120,11 @@ pub function sig_index(sigs: FnSig[]): NameIndex {
     params = params.append(sigs[i].n_params);
     tags = tags.append(sigs[i].tag);
   }
-  return chain_names(names, params, tags);
+  chain_names(names, params, tags)
 }
 
 pub function index_has(ix: NameIndex, name: string): bool {
-  return index_row(ix, name).is_some();
+  index_row(ix, name).is_some()
 }
 
 // None for a name that is absent, and for a name that name_index holds without a count.
@@ -134,7 +134,7 @@ pub function index_params(ix: NameIndex, name: string): Option[i32] {
       return Some(ix.params[r]);
     }
   }
-  return None;
+  None
 }
 
 // The tag of a name. None for a name with no tag, and for a tag that does not
@@ -145,12 +145,12 @@ pub function index_tag(ix: NameIndex, name: string): Option[string] {
       return Some(ix.tags[r]);
     }
   }
-  return None;
+  None
 }
 
 function elem_width_kind(kt: i32): bool {
-  return kt == ir.K_ARR_MAKE || kt == ir.K_ARR_GET || kt == ir.K_ARR_SET || kt == ir.K_ARR_SLICE
-    || kt == ir.K_ARR_RESERVE || kt == ir.K_ALLOC_U8;
+  kt == ir.K_ARR_MAKE || kt == ir.K_ARR_GET || kt == ir.K_ARR_SET || kt == ir.K_ARR_SLICE
+    || kt == ir.K_ARR_RESERVE || kt == ir.K_ALLOC_U8
 }
 
 // The element widths that the backends read. Each other width is read as a word.
@@ -159,7 +159,7 @@ pub function elem_width_ok(kt: i32, w: i32): bool {
   if w == 8 || w == 16 || w == 32 || w == 64 || w == ir.width_ptr() {
     return true;
   }
-  return kt == ir.K_ALLOC_U8 && (w == 0 || w == 1);
+  kt == ir.K_ALLOC_U8 && (w == 0 || w == 1)
 }
 
 // The widths of a conversion that the backends read. An int_extend and an
@@ -180,7 +180,7 @@ function conv_width_refusal(kt: i32, w: i32): string {
   if kt == ir.K_F64_TO_I32 || kt == ir.K_INT_CAST || kt == ir.K_U32_WRAP {
     return if w == 0 { "" } else { "0" };
   }
-  return "";
+  ""
 }
 
 // The widths of a memory access that the backends read. A `load` is lowered
@@ -197,7 +197,7 @@ function mem_width_refusal(kt: i32, w: i32): string {
   if kt >= ir.K_LOAD_I32 && kt <= ir.K_STORE_PTR || kt == ir.K_STORE_I64 || kt >= ir.K_RAW_STORE8 && kt <= ir.K_RAW_LOAD_PTR {
     return if w == 0 { "" } else { "0" };
   }
-  return "";
+  ""
 }
 
 // The widths of a lane op that the backends read. A float lane op reads 32
@@ -234,7 +234,7 @@ function lane_widths(kt: i32, packed: bool): i32[] {
   if kt == ir.K_VGET || kt == ir.K_VSET {
     return [16, 32, 64];
   }
-  return [32, 64];
+  [32, 64]
 }
 
 function lane_width_refusal(kt: i32, w: i32, packed: bool): string {
@@ -247,7 +247,7 @@ function lane_width_refusal(kt: i32, w: i32, packed: bool): string {
     let sep = if i == 0 { "" } else if i == ws.len() - 1 { " or " } else { ", " };
     text = text + sep + util.i32_to_string(ws[i]);
   }
-  return text;
+  text
 }
 
 // A lane op that names a lane must name one of the 128 / width lanes. A
@@ -261,7 +261,7 @@ function lane_index_refusal(kt: i32, w: i32, imm: i32): string {
   if !names || w <= 0 || imm >= 0 && imm < 128 / w {
     return "";
   }
-  return "lane " + util.i32_to_string(imm) + " is outside the " + util.i32_to_string(128 / w) + " lanes of width " + util.i32_to_string(w);
+  "lane " + util.i32_to_string(imm) + " is outside the " + util.i32_to_string(128 / w) + " lanes of width " + util.i32_to_string(w)
 }
 
 // The backends read an integer arithmetic or compare op as 64 bits, as the
@@ -282,7 +282,7 @@ function width_refusal(kt: i32, w: i32): string {
   if kt >= ir.K_ADD && kt <= ir.K_GE_U || kt == ir.K_MULHI_U || kt == ir.K_MULHI_S {
     return if w == 0 || w == 32 || w == 64 || w == ir.width_ptr() { "" } else { "0, 32, 64 or the pointer width" };
   }
-  return "";
+  ""
 }
 
 // A call_word reads the register that the call before it wrote. Only the
@@ -292,12 +292,12 @@ function capture_start(ops: ir.Op[], at: i32): i32 {
   while j >= 0 && (ops[j].kind_tag == ir.K_CALL_WORD || ops[j].kind_tag == ir.K_STORE_LOCAL || ops[j].kind_tag == ir.K_TEE_LOCAL || ops[j].kind_tag == ir.K_DROP) {
     j -= 1;
   }
-  return j;
+  j
 }
 
 function word_source(ops: ir.Op[], at: i32): bool {
   let k = if at >= 0 { ops[at].kind_tag } else { -1 };
-  return k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT;
+  k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT
 }
 
 pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, sigs: NameIndex): Problem[] {
@@ -456,5 +456,5 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
       msg: "scope is never closed - the function ends with it still open",
     });
   }
-  return out;
+  out
 }

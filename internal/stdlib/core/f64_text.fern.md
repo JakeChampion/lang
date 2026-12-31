@@ -98,7 +98,7 @@ function __dec_times(own limbs: u64[], f: u64): u64[] {
     limbs = limbs.append(carry % 1000000000u64);
     carry /= 1000000000u64;
   }
-  return limbs;
+  limbs
 }
 
 // `limbs` times `step` to the power `n / per`, then times `base` for each
@@ -110,7 +110,7 @@ function __dec_scale(own limbs: u64[], base: u64, step: u64, per: i32, n: i32): 
   for i in 0..n % per {
     limbs = __dec_times(limbs, base);
   }
-  return limbs;
+  limbs
 }
 
 // The digits of `limbs`, the first digit first, with no zero before them.
@@ -136,7 +136,7 @@ function __dec_digits(limbs: u64[]): u8[] {
       pos -= 1;
     }
   }
-  return buf;
+  buf
 }
 
 // Shortest round-trip float formatting via DRAGONBOX (Junekey Jeon's
@@ -843,7 +843,7 @@ const DB_CACHE32: u64[] = [
 ```fern
 <<3 function _db_log10_pow2(e: i32): i32>>=
 function _db_log10_pow2(e: i32): i32 {
-  return e * 315653 >> 20;
+  e * 315653 >> 20
 }
 ```
 
@@ -852,7 +852,7 @@ function _db_log10_pow2(e: i32): i32 {
 ```fern
 <<4 function _db_log2_pow10(e: i32): i32>>=
 function _db_log2_pow10(e: i32): i32 {
-  return e * 1741647 >> 19;
+  e * 1741647 >> 19
 }
 ```
 
@@ -861,7 +861,7 @@ function _db_log2_pow10(e: i32): i32 {
 ```fern
 <<5 function _db_log10_pow2_m43(e: i32): i32>>=
 function _db_log10_pow2_m43(e: i32): i32 {
-  return e * 631305 - 261663 >> 21;
+  e * 631305 - 261663 >> 21
 }
 
 // _db_mul_hi is the high half of the 64x64 -> 128 widening multiply; the low
@@ -874,7 +874,7 @@ function _db_log10_pow2_m43(e: i32): i32 {
 ```fern
 <<6 pub(package) function _db_mul_hi(x: u64, y: u64): u64>>=
 pub(package) function _db_mul_hi(x: u64, y: u64): u64 {
-  return __mulhi_u64(x, y);
+  __mulhi_u64(x, y)
 }
 
 // _db_mul192_hi / _db_mul192_lo are the upper 128 bits of (64-bit x) *
@@ -886,7 +886,7 @@ pub(package) function _db_mul_hi(x: u64, y: u64): u64 {
 ```fern
 <<7 function _db_mul192_lo(x: u64, chi: u64, clo: u64): u64>>=
 function _db_mul192_lo(x: u64, chi: u64, clo: u64): u64 {
-  return x * chi + _db_mul_hi(x, clo);
+  x * chi + _db_mul_hi(x, clo)
 }
 ```
 
@@ -899,7 +899,7 @@ function _db_mul192_hi(x: u64, chi: u64, clo: u64): u64 {
   if _db_mul192_lo(x, chi, clo) < x * chi {  // carry out of the low half
     hi += 1 as u64;
   }
-  return hi;
+  hi
 }
 
 // _db_parity64 answers bit 0 set for parity and bit 1 set for is_integer,
@@ -920,7 +920,7 @@ function _db_parity64(two_f: u64, chi: u64, clo: u64, beta: i32): i32 {
   if (hi << beta as u64 | lo >> back) == 0 as u64 {
     flags += 2;
   }
-  return flags;
+  flags
 }
 
 // _db_rtz strips trailing zeros from the significand, folding each into the
@@ -937,7 +937,7 @@ function _db_rtz(sig: u64, exp: i32): (i64, i32) {
     sig /= 10 as u64;
     exp += 1;
   }
-  return (sig as i64, exp);
+  (sig as i64, exp)
 }
 
 // __db_shortest64 returns (significand, decimal exponent) for a POSITIVE
@@ -1020,7 +1020,7 @@ function __db_shortest64(n: f64): (i64, i32) {
       sig -= 1 as u64;
     }
   }
-  return (sig as i64, mk + 2);
+  (sig as i64, mk + 2)
 }
 
 // __db_shorter64 handles the asymmetric interval at a power of two, where the
@@ -1132,7 +1132,7 @@ function __db_shortest32(n: f32): (i64, i32) {
       sig = sig - 1 as u64;
     }
   }
-  return (sig as i64, mk + 1);
+  (sig as i64, mk + 1)
 }
 
 // _db_parity32 is _db_parity64's 96-bit counterpart: the low 64 bits of the
@@ -1149,7 +1149,7 @@ function _db_parity32(two_f: u64, c: u64, beta: i32): i32 {
   if (r >> (32 - beta) as u64 & 4294967295 as u64) == 0 as u64 {
     flags += 2;
   }
-  return flags;
+  flags
 }
 ```
 
@@ -1228,7 +1228,7 @@ function __float_fmt_sci(sig: string, msd: i32): string {
     return sig + z2;
   }
   // point in the middle
-  return "" + slice_unchecked(sig, 0, msd + 1) + "." + slice_unchecked(sig, msd + 1, nd);
+  "" + slice_unchecked(sig, 0, msd + 1) + "." + slice_unchecked(sig, msd + 1, nd)
 }
 
 // Render a Dragonbox result — significand `sig` with decimal exponent `exp`,
@@ -1242,7 +1242,7 @@ function __float_fmt_sci(sig: string, msd: i32): string {
 <<17 function __float_render(out: string, sig: i64, exp: i32): string>>=
 function __float_render(out: string, sig: i64, exp: i32): string {
   let digits = int.__int_to_string_u64(sig, 0);
-  return out + __float_fmt_sci(digits, digits.len() - 1 + exp);
+  out + __float_fmt_sci(digits, digits.len() - 1 + exp)
 }
 ```
 
@@ -1266,7 +1266,7 @@ pub(package) function __primitive_f64_to_string(n: f64): string {
     return out + "0";
   }
   let d: (i64, i32) = __db_shortest64(n);
-  return __float_render(out, d.0, d.1);
+  __float_render(out, d.0, d.1)
 }
 
 // f32 shortest-round-trip formatter. Same shape as the f64 path — sign / NaN
@@ -1295,7 +1295,7 @@ pub(package) function __primitive_f32_to_string(n: f32): string {
     return out + "0";
   }
   let d: (i64, i32) = __db_shortest32(n);
-  return __float_render(out, d.0, d.1);
+  __float_render(out, d.0, d.1)
 }
 
 // `shortest_digits()` — the shortest decimal that reads back as `n`, as
@@ -1316,7 +1316,7 @@ pub(package) function shortest_digits64(n: f64): (i64, i32) {
   if n < 0.0 {
     n = 0.0 - n;
   }
-  return __db_trim(__db_shortest64(n));
+  __db_trim(__db_shortest64(n))
 }
 ```
 
@@ -1331,7 +1331,7 @@ pub(package) function shortest_digits32(n: f32): (i64, i32) {
   if n < 0.0 {
     n = 0.0 - n;
   }
-  return __db_trim(__db_shortest32(n));
+  __db_trim(__db_shortest32(n))
 }
 
 // `pow10_hi(k)` / `pow10_lo(k)` — the 128-bit significand of 10^k the
@@ -1345,7 +1345,7 @@ pub(package) function shortest_digits32(n: f32): (i64, i32) {
 ```fern
 <<22 pub(package) function pow10_hi(k: i32): u64>>=
 pub(package) function pow10_hi(k: i32): u64 {
-  return DB_CACHE64[(k + 292) * 2];
+  DB_CACHE64[(k + 292) * 2]
 }
 ```
 
@@ -1354,7 +1354,7 @@ pub(package) function pow10_hi(k: i32): u64 {
 ```fern
 <<23 pub(package) function pow10_lo(k: i32): u64>>=
 pub(package) function pow10_lo(k: i32): u64 {
-  return DB_CACHE64[(k + 292) * 2 + 1];
+  DB_CACHE64[(k + 292) * 2 + 1]
 }
 
 // `pow10_log2(k)` — floor(log2(10^k)), the exponent `pow10_hi` is stated against.
@@ -1365,7 +1365,7 @@ pub(package) function pow10_lo(k: i32): u64 {
 ```fern
 <<24 pub(package) function pow10_log2(k: i32): i32>>=
 pub(package) function pow10_log2(k: i32): i32 {
-  return _db_log2_pow10(k);
+  _db_log2_pow10(k)
 }
 ```
 
@@ -1383,7 +1383,7 @@ function __db_trim(d: (i64, i32)): (i64, i32) {
     sig /= 10 as i64;
     exp += 1;
   }
-  return (sig, exp);
+  (sig, exp)
 }
 
 // __float_to_string_prec renders `n` with EXACTLY `prec` fractional

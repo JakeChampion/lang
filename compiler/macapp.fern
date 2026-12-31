@@ -14,7 +14,7 @@ pub struct App { exec: string, id: string, name: string, version: string, build:
 pub struct Resource { name: string, data: u8[] }
 
 function entry(key: string, value: string): string {
-  return "\t<key>" + key + "</key>\n\t<string>" + macsign.escaped(value) + "</string>\n";
+  "\t<key>" + key + "</key>\n\t<string>" + macsign.escaped(value) + "</string>\n"
 }
 
 // The text of Contents/Info.plist, with its keys in byte order.
@@ -26,7 +26,7 @@ pub function info_plist(app: App): string {
   if app.local_network.len() > 0 {
     body += entry("NSLocalNetworkUsageDescription", app.local_network);
   }
-  return macsign.plist(body);
+  macsign.plist(body)
 }
 
 // The rules of codesign for a bundle with no nested code. `rules` is for
@@ -54,11 +54,11 @@ pub function code_resources(resources: Resource[]): string {
       }
     }
   }
-  return macsign.plist("\t<key>files</key>\n\t<dict>\n" + files + "\t</dict>\n\t<key>files2</key>\n\t<dict>\n" + files2 + "\t</dict>\n" + RULES + RULES2);
+  macsign.plist("\t<key>files</key>\n\t<dict>\n" + files + "\t</dict>\n\t<key>files2</key>\n\t<dict>\n" + files2 + "\t</dict>\n" + RULES + RULES2)
 }
 
 // What the signature of the executable of `app` seals: the identifier, the
 // text of Info.plist and of CodeResources, and the entitlements.
 pub function seal(app: App, info: string, resources: string, entitlements: string[], hardened: bool): macsign.Seal {
-  return macsign.Seal { ident: app.id, info_plist: crypto.sha256(info.as_bytes()), resources: crypto.sha256(resources.as_bytes()), entitlements: entitlements, hardened: hardened };
+  macsign.Seal { ident: app.id, info_plist: crypto.sha256(info.as_bytes()), resources: crypto.sha256(resources.as_bytes()), entitlements: entitlements, hardened: hardened }
 }

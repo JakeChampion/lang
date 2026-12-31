@@ -3,7 +3,7 @@ function build(n: i32): i32[] {
   for i in 0..n {
     xs = xs.append(i * 7);
   }
-  return xs;
+  xs
 }
 
 function main(): i32 {
@@ -12,5 +12,5 @@ function main(): i32 {
     let xs = build(20000);
     total += xs[xs.len() - 1] as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

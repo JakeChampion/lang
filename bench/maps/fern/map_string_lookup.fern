@@ -9,7 +9,7 @@ function build(keys: string[]): Map[string, u64] {
   for i in 0..keys.len() {
     m = m.insert(keys[i], i as u64);
   }
-  return m;
+  m
 }
 
 function main(): i32 {
@@ -26,5 +26,5 @@ function main(): i32 {
     }
   });
   shared.report("Map[string,u64]", p.n, r.wall_ns, p.rounds, sum);
-  return 0;
+  0
 }

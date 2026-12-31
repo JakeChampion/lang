@@ -4,7 +4,7 @@ import "std/test";
 import "std/utf8" as utf8;
 
 function continuation(b: u8[], i: i32): bool {
-  return i < b.len() && b[i] as i32 >= 128 && b[i] as i32 < 192;
+  i < b.len() && b[i] as i32 >= 128 && b[i] as i32 < 192
 }
 
 // The offset of the first invalid sequence of `b`, or its length.
@@ -45,7 +45,7 @@ function reference(b: u8[]): i32 {
     }
     i += width;
   }
-  return b.len();
+  b.len()
 }
 
 function checked(b: u8[]): i32 {
@@ -65,7 +65,7 @@ function ascii(n: i32): u8[] {
   for i in 0..n {
     out = out.append((97 + i % 26) as u8);
   }
-  return out;
+  out
 }
 
 function joined(a: u8[], b: u8[]): u8[] {
@@ -73,7 +73,7 @@ function joined(a: u8[], b: u8[]): u8[] {
   for x in b {
     out = out.append(x);
   }
-  return out;
+  out
 }
 
 // Each invalid sequence after each count of ASCII bytes from 0 to 40, so that
@@ -111,7 +111,7 @@ function test_each_error_at_each_offset(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A step of ASCII bytes moves the check to the end of the run. The next
@@ -133,7 +133,7 @@ function test_errors_after_ascii_runs(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Valid text with each width of sequence across the end of each step.
@@ -149,11 +149,11 @@ function test_valid_text_at_each_alignment(): test.TestOutcome {
       return test.fail("after " + k.to_string() + " ASCII bytes: offset " + got.to_string() + " of " + b.len().to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function next(seed: i64): i64 {
-  return seed * 6364136223846793005i64 + 1442695040888963407i64;
+  seed * 6364136223846793005i64 + 1442695040888963407i64
 }
 
 // Random text of valid scalars with some bytes from a set near the limits.
@@ -187,7 +187,7 @@ function test_random_text_matches_the_reference(): test.TestOutcome {
       return test.fail("round " + round.to_string() + ", " + b.len().to_string() + " bytes: offset " + got.to_string() + ", want " + want.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -196,5 +196,5 @@ function main(): i32 {
   r = r.it("errors after ASCII runs", test_errors_after_ascii_runs);
   r = r.it("valid text at each alignment", test_valid_text_at_each_alignment);
   r = r.it("random text matches the reference", test_random_text_matches_the_reference);
-  return r.finish();
+  r.finish()
 }

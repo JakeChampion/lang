@@ -16,7 +16,7 @@ function require(ok: bool, group: string): () {
 
 function change(s: string, from: string, to: string): string {
   require(s.contains(from), "mutation present " + from);
-  return s.split(from).join(to);
+  s.split(from).join(to)
 }
 
 function dependency(output: ssaprepare.Output, from: string, to: string): () {
@@ -48,13 +48,13 @@ function box_call(output: ssaprepare.Output): string {
       return line;
     }
   }
-  return "";
+  ""
 }
 
 function coherent(output: ssaprepare.Output, from: string, to: string): ssaprepare.Output {
   let row = retained.resolve(output, "parent").rows[0];
   let assembly = change(row.assembly, from, to);
-  return ssaprepare.Output { text: change(output.text, row.assembly, assembly), bodies: [ssaprepare.Emitted { ...row, assembly: assembly }] };
+  ssaprepare.Output { text: change(output.text, row.assembly, assembly), bodies: [ssaprepare.Emitted { ...row, assembly: assembly }] }
 }
 
 function frames(output: ssaprepare.Output): () {
@@ -80,7 +80,7 @@ function tag_store(text: string): string {
       return line;
     }
   }
-  return "";
+  ""
 }
 
 // The store of the field at offset `at` of the box of `parent`.
@@ -91,7 +91,7 @@ function field_store(text: string, at: string): string {
       return line;
     }
   }
-  return "";
+  ""
 }
 
 function caller_dependencies(output: ssaprepare.Output): () {

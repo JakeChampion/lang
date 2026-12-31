@@ -45,7 +45,7 @@ def main() -> None:
            "",
            "// LineBreakTest.txt.",
            "pub function line_break_test(): string {",
-           '  return "%s";' % packed(ucd_file(version, ucd_dir, "auxiliary/LineBreakTest.txt")),
+           '  "%s"' % packed(ucd_file(version, ucd_dir, "auxiliary/LineBreakTest.txt")),
            "}"]
     (ROOT / "tests/stdlib/linebreak_vectors.fern").write_text("\n".join(out) + "\n", encoding="utf-8")
 

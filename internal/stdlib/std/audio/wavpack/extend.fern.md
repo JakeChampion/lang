@@ -39,7 +39,7 @@ function zero(input: [u8], at: i64, end: i64, info: FloatInfo): Result[(i64, u32
     at = stop;
     value |= sign << 31u32;
   }
-  return Ok((at, value));
+  Ok((at, value))
 }
 
 function shift_zeros(count: i32, info: FloatInfo): i32 {
@@ -47,7 +47,7 @@ function shift_zeros(count: i32, info: FloatInfo): i32 {
   if info.min_zeros > zeros {
     zeros = if info.min_zeros > count { count } else { info.min_zeros };
   }
-  return zeros;
+  zeros
 }
 
 function shifted(input: [u8], at: i64, end: i64, value: u32, count: i32, info: FloatInfo): Result[(i64, u32), pcm.AudioError] {
@@ -69,7 +69,7 @@ function shifted(input: [u8], at: i64, end: i64, value: u32, count: i32, info: F
   }
   let zeros = shift_zeros(count, info);
   let (next, suffix) = bits.read(input, at, end, count - zeros)?;
-  return Ok((next, value | suffix << zeros as u32 & mask));
+  Ok((next, value | suffix << zeros as u32 & mask))
 }
 
 function exceptional(input: [u8], at: i64, end: i64, sign: u32): Result[(i64, u32), pcm.AudioError] {
@@ -81,7 +81,7 @@ function exceptional(input: [u8], at: i64, end: i64, sign: u32): Result[(i64, u3
     at = stop;
     mantissa = fraction;
   }
-  return Ok((at, sign | 2139095040u32 | mantissa));
+  Ok((at, sign | 2139095040u32 | mantissa))
 }
 
 function normalized(value: u32, exponent: i32, extra: bool): Result[(u32, i32, i32), pcm.AudioError] {
@@ -104,7 +104,7 @@ function normalized(value: u32, exponent: i32, extra: bool): Result[(u32, i32, i
       exponent = 0;
     }
   }
-  return Ok((value, exponent, count & 31));
+  Ok((value, exponent, count & 31))
 }
 
 function nonzero(input: [u8], at: i64, end: i64, sample: i32, info: FloatInfo, extra: bool): Result[(i64, u32), pcm.AudioError] {
@@ -119,7 +119,7 @@ function nonzero(input: [u8], at: i64, end: i64, sample: i32, info: FloatInfo, e
   if exponent > 255 {
     return Err(pcm.Sample);
   }
-  return Ok((next, sign | exponent as u32 << 23u32 | filled & 8388607u32));
+  Ok((next, sign | exponent as u32 << 23u32 | filled & 8388607u32))
 }
 
 function validate_float(info: FloatInfo, extra: bool): Result[(), pcm.AudioError] {
@@ -130,7 +130,7 @@ function validate_float(info: FloatInfo, extra: bool): Result[(), pcm.AudioError
   if !extra && (info.flags & 62u32) != 0u32 {
     return Err(pcm.Unsupported);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function floats(input: [u8], at: i64, end: i64, count: i32, info: FloatInfo, extra: bool, expected: u32, own output: i32[]): Result[i32[], pcm.AudioError] {
@@ -148,7 +148,7 @@ pub function floats(input: [u8], at: i64, end: i64, count: i32, info: FloatInfo,
   if extra && crc != expected {
     return Err(pcm.Checksum);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function validate_integer(info: IntInfo, extra: bool): Result[(), pcm.AudioError] {
@@ -160,7 +160,7 @@ function validate_integer(info: IntInfo, extra: bool): Result[(), pcm.AudioError
   if redundant > 1 || !extra && info.sent != 0 {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function sent_bits(input: [u8], at: i64, end: i64, value: u32, info: IntInfo): Result[(i64, u32), pcm.AudioError] {
@@ -178,7 +178,7 @@ function sent_bits(input: [u8], at: i64, end: i64, value: u32, info: IntInfo): R
     return Ok((at, value << info.sent as u32));
   }
   let (next, suffix) = bits.read(input, at, end, read)?;
-  return Ok((next, (value << read as u32 | suffix) << (info.sent - read) as u32));
+  Ok((next, (value << read as u32 | suffix) << (info.sent - read) as u32))
 }
 
 function redundant_bits(value: u32, info: IntInfo): u32 {
@@ -192,7 +192,7 @@ function redundant_bits(value: u32, info: IntInfo): u32 {
     let bit = value & 1u32;
     return (value + bit << info.dups as u32) - bit;
   }
-  return value;
+  value
 }
 
 pub function integers(input: [u8], at: i64, end: i64, count: i32, info: IntInfo, extra: bool, expected: u32, own output: i32[]): Result[i32[], pcm.AudioError] {
@@ -211,6 +211,6 @@ pub function integers(input: [u8], at: i64, end: i64, count: i32, info: IntInfo,
   if extra && crc != expected {
     return Err(pcm.Checksum);
   }
-  return Ok(output);
+  Ok(output)
 }
 ```

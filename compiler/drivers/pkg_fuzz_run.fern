@@ -13,7 +13,7 @@ function text_of(b: u8[]): string {
   unsafe {
     src = string_from_bytes_unchecked(b);
   }
-  return src;
+  src
 }
 
 function main(): i32 {
@@ -70,5 +70,5 @@ function main(): i32 {
     return 0;
   }
   eprint("pkg_fuzz_run: unknown reader " + av[1]);
-  return 2;
+  2
 }

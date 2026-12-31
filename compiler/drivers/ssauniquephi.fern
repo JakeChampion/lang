@@ -17,7 +17,7 @@ function check(row: ssaprepare.Emitted, f: ssa.SFunc, expected: bool): () {
 
 function replace(f: ssa.SFunc, join: i32, inst: ssa.SInst, preds: i32[]): ssa.SFunc {
   let b = f.blocks[join];
-  return ssa.SFunc { ...f, blocks: f.blocks.with(join, ssa.SBlock { ...b, insts: [inst], preds: preds }) };
+  ssa.SFunc { ...f, blocks: f.blocks.with(join, ssa.SBlock { ...b, insts: [inst], preds: preds }) }
 }
 
 function sparse(f: ssa.SFunc): ssa.SFunc {
@@ -39,7 +39,7 @@ function sparse(f: ssa.SFunc): ssa.SFunc {
     t = ssa.STerm { ...t, value: if t.kind_tag == ssa.RetTerm { 2147483646 - t.value } else { t.value }, cond: if t.kind_tag == ssa.BrIfTerm { 2147483646 - t.cond } else { t.cond }, target: t.target + 100000, t: t.t + 100000, f: t.f + 100000 };
     blocks = blocks.append(ssa.SBlock { ...b, id: b.id + 100000, preds: preds, insts: insts, term: t });
   }
-  return ssa.SFunc { ...f, nvals: 2147483647, entry: f.entry + 100000, blocks: blocks };
+  ssa.SFunc { ...f, nvals: 2147483647, entry: f.entry + 100000, blocks: blocks }
 }
 
 function sparse_blocks(f: ssa.SFunc): ssa.SFunc {
@@ -53,7 +53,7 @@ function sparse_blocks(f: ssa.SFunc): ssa.SFunc {
     t = ssa.STerm { ...t, target: 2147483646 - t.target, t: 2147483646 - t.t, f: 2147483646 - t.f };
     blocks = blocks.append(ssa.SBlock { ...b, id: 2147483646 - b.id, preds: preds, term: t });
   }
-  return ssa.SFunc { ...f, entry: 2147483646 - f.entry, blocks: blocks };
+  ssa.SFunc { ...f, entry: 2147483646 - f.entry, blocks: blocks }
 }
 
 function block_controls(row: ssaprepare.Emitted, f: ssa.SFunc): () {
@@ -154,7 +154,7 @@ function predecessor_graph(f: ssa.SFunc, join: i32, take_first: bool): ssa.SFunc
   }
   let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: f.nvals + 66, args: args, imm: 0, str: "", counted: false };
   blocks = blocks.append(ssa.SBlock { id: 300000, insts: [phi], preds: preds, term: ssa.STerm { ...b.term, value: phi.result } });
-  return ssa.SFunc { ...f, nvals: f.nvals + 67, blocks: blocks };
+  ssa.SFunc { ...f, nvals: f.nvals + 67, blocks: blocks }
 }
 
 function predecessor_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): () {

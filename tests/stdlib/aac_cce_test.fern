@@ -12,7 +12,7 @@ function reference(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Two coupling channel elements with one tag in one raw data block are a header error.
@@ -23,11 +23,11 @@ function repeated_tag(): test.TestOutcome {
   if let Err(pcm.Header) = aac.decode(bytes, pcm.default_limits()) {
     return test.pass();
   }
-  return test.fail("a repeated coupling channel tag");
+  test.fail("a repeated coupling channel tag")
 }
 
 function mutations(): test.TestOutcome {
-  return aac_cce_case_check.mutations(0);
+  aac_cce_case_check.mutations(0)
 }
 
 function main(): i32 {
@@ -35,5 +35,5 @@ function main(): i32 {
   runner = runner.it("FFmpeg-decoded streams with dependent and independent coupling, in WAVE order", reference);
   runner = runner.it("two coupling channel elements with one tag", repeated_tag);
   runner = runner.it("seeded bit flips in streams with coupling channel elements", mutations);
-  return runner.finish();
+  runner.finish()
 }

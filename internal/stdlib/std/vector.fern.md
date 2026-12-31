@@ -136,13 +136,13 @@ struct Point { x: f64, y: f64 }
 // The lesser of two numbers that are not NaN.
 @inline
 function lesser(a: f64, b: f64): f64 {
-  return if a < b { a } else { b };
+  if a < b { a } else { b }
 }
 
 // The greater of two numbers that are not NaN.
 @inline
 function greater(a: f64, b: f64): f64 {
-  return if a > b { a } else { b };
+  if a > b { a } else { b }
 }
 
 // A coordinate of a path that `fill` reads has this size at most.
@@ -171,17 +171,17 @@ pub struct Matrix { a: f64, b: f64, c: f64, d: f64, e: f64, f: f64 }
 
 // The transform that moves no point.
 pub function identity(): Matrix {
-  return Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 };
+  Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 }
 }
 
 // The transform that moves each point by (x, y).
 pub function translation(x: f64, y: f64): Matrix {
-  return Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y };
+  Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y }
 }
 
 // The transform that multiplies each x by `x` and each y by `y`.
 pub function scaling(x: f64, y: f64): Matrix {
-  return Matrix { a: x, b: 0.0, c: 0.0, d: y, e: 0.0, f: 0.0 };
+  Matrix { a: x, b: 0.0, c: 0.0, d: y, e: 0.0, f: 0.0 }
 }
 
 // The transform that turns each point around (0, 0) by `radians`, from the
@@ -189,25 +189,25 @@ pub function scaling(x: f64, y: f64): Matrix {
 pub function rotation(radians: f64): Matrix {
   let s = radians.sin();
   let c = radians.cos();
-  return Matrix { a: c, b: s, c: 0.0 - s, d: c, e: 0.0, f: 0.0 };
+  Matrix { a: c, b: s, c: 0.0 - s, d: c, e: 0.0, f: 0.0 }
 }
 
 // The transform that applies `m` and then `n`.
 pub function (m: Matrix) then(n: Matrix): Matrix {
-  return Matrix {
+  Matrix {
     a: m.a * n.a + m.b * n.c,
     b: m.a * n.b + m.b * n.d,
     c: m.c * n.a + m.d * n.c,
     d: m.c * n.b + m.d * n.d,
     e: m.e * n.a + m.f * n.c + n.e,
     f: m.e * n.b + m.f * n.d + n.f,
-  };
+  }
 }
 
 // The place of the point (x, y) after the transform.
 @inline
 pub function (m: Matrix) apply(x: f64, y: f64): (f64, f64) {
-  return (m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f);
+  (m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f)
 }
 
 // The transform that puts each point back, or `None` when two points go to
@@ -218,7 +218,7 @@ pub function (m: Matrix) inverse(): Option[Matrix] {
     return None;
   }
   let (a, b, c, d) = (m.d / det, (0.0 - m.b) / det, (0.0 - m.c) / det, m.a / det);
-  return Some(Matrix { a: a, b: b, c: c, d: d, e: 0.0 - (m.e * a + m.f * c), f: 0.0 - (m.e * b + m.f * d) });
+  Some(Matrix { a: a, b: b, c: c, d: d, e: 0.0 - (m.e * a + m.f * c), f: 0.0 - (m.e * b + m.f * d) })
 }
 ```
 
@@ -247,26 +247,26 @@ pub struct Path { verbs: u8[], points: f64[] }
 
 // A path with no verb.
 pub function path(): Path {
-  return Path { verbs: [], points: [] };
+  Path { verbs: [], points: [] }
 }
 
 function with_verb(own p: Path, verb: u8): Path {
   let verbs = p.verbs;
   let points = p.points;
   p = Path { verbs: [], points: [] };
-  return Path { verbs: verbs.append(verb), points: points };
+  Path { verbs: verbs.append(verb), points: points }
 }
 
 function with_point(own p: Path, x: f64, y: f64): Path {
   let verbs = p.verbs;
   let points = p.points;
   p = Path { verbs: [], points: [] };
-  return Path { verbs: verbs, points: points.append(x).append(y) };
+  Path { verbs: verbs, points: points.append(x).append(y) }
 }
 
 // `p` with a new subpath that starts at (x, y).
 pub function (own p: Path) move_to(x: f64, y: f64): Path {
-  return with_point(with_verb(p, MOVE), x, y);
+  with_point(with_verb(p, MOVE), x, y)
 }
 
 // `p` with the verb `verb`. A path with no verb gets a move to (0, 0)
@@ -275,35 +275,35 @@ function started(own p: Path, verb: u8): Path {
   if p.verbs.len() == 0 {
     return with_verb(p.move_to(0.0, 0.0), verb);
   }
-  return with_verb(p, verb);
+  with_verb(p, verb)
 }
 
 // `p` with a line from the current point to (x, y).
 pub function (own p: Path) line_to(x: f64, y: f64): Path {
-  return with_point(started(p, LINE), x, y);
+  with_point(started(p, LINE), x, y)
 }
 
 // `p` with a quadratic curve from the current point to (x, y), with the
 // control point (cx, cy).
 pub function (own p: Path) quad_to(cx: f64, cy: f64, x: f64, y: f64): Path {
-  return with_point(with_point(started(p, QUAD), cx, cy), x, y);
+  with_point(with_point(started(p, QUAD), cx, cy), x, y)
 }
 
 // `p` with a cubic curve from the current point to (x, y), with the control
 // points (ax, ay) and (bx, by).
 pub function (own p: Path) cubic_to(ax: f64, ay: f64, bx: f64, by: f64, x: f64, y: f64): Path {
-  return with_point(with_point(with_point(started(p, CUBIC), ax, ay), bx, by), x, y);
+  with_point(with_point(with_point(started(p, CUBIC), ax, ay), bx, by), x, y)
 }
 
 // `p` with a line from the current point to the start of the subpath.
 pub function (own p: Path) close(): Path {
-  return with_verb(p, CLOSE);
+  with_verb(p, CLOSE)
 }
 
 // `p` with a rectangle as one closed subpath: the corner (x, y), the width
 // `w` and the height `h`.
 pub function (own p: Path) rect(x: f64, y: f64, w: f64, h: f64): Path {
-  return p.move_to(x, y).line_to(x + w, y).line_to(x + w, y + h).line_to(x, y + h).close();
+  p.move_to(x, y).line_to(x + w, y).line_to(x + w, y + h).line_to(x, y + h).close()
 }
 
 // `p` with each point at its place after the transform `m`. A path whose
@@ -326,7 +326,7 @@ pub function (p: Path) transformed(m: Matrix): Path {
     points = points.append(x).append(y);
     i += 2;
   }
-  return Path { verbs: verbs, points: points };
+  Path { verbs: verbs, points: points }
 }
 
 // `p` and then the verbs of the path `q`, with each point of `q` at its
@@ -344,7 +344,7 @@ pub function (own p: Path) with_path(q: Path, m: Matrix): Path {
     points = points.append(x).append(y);
     i += 2;
   }
-  return Path { verbs: verbs, points: points };
+  Path { verbs: verbs, points: points }
 }
 
 // The least x and y of the points of a path, and the greatest. The control
@@ -367,7 +367,7 @@ pub function (p: Path) bounds(): Option[Bounds] {
     b = Bounds { left: b.left.min(x), top: b.top.min(y), right: b.right.max(x), bottom: b.bottom.max(y) };
     i += 2;
   }
-  return Some(b);
+  Some(b)
 }
 
 // The count of the points of a verb, or -1 for a byte that is no verb.
@@ -379,7 +379,7 @@ function points_of(verb: u8): i32 {
   if verb == CLOSE {
     return 0;
   }
-  return if verb == QUAD { 2 } else if verb == CUBIC { 3 } else { -1 };
+  if verb == QUAD { 2 } else if verb == CUBIC { 3 } else { -1 }
 }
 
 // True when `fill` can read `p`: its verbs have their points, and each
@@ -401,7 +401,7 @@ function readable(p: Path): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -446,7 +446,7 @@ function edge(own edges: f64[], w: i32, h: i32, ax: f64, ay: f64, bx: f64, by: f
     ax = x;
     ay = y;
   }
-  return edges.append(ax).append(bx).append(ay).append(by).append(slope).append(dir);
+  edges.append(ax).append(bx).append(ay).append(by).append(slope).append(dir)
 }
 
 // The edges with each edge that goes past a side of the mask cut there.
@@ -469,7 +469,7 @@ function inside(edges: f64[], w: i32): f64[] {
     let at = e * EDGE;
     out = sided(out, side, edges[at], edges[at + 2], edges[at + 1], edges[at + 3], edges[at + 4], edges[at + 5]);
   }
-  return out;
+  out
 }
 
 // Adds the part of an edge from the row `ay` to the row `by`. A cut at a
@@ -479,7 +479,7 @@ function side_part(own edges: f64[], ax: f64, ay: f64, bx: f64, by: f64, slope: 
   if !(ay < by) {
     return edges;
   }
-  return edges.append(ax).append(bx).append(ay).append(by).append(slope).append(dir);
+  edges.append(ax).append(bx).append(ay).append(by).append(slope).append(dir)
 }
 
 // Adds an edge that goes past a side of the mask. The part to the left of the
@@ -511,7 +511,7 @@ function sided(own edges: f64[], w: f64, ax: f64, ay: f64, bx: f64, by: f64, slo
     by = lesser(ay + (w - ax) / slope, by);
     bx = w;
   }
-  return side_part(edges, ax, ay, bx, by, slope, dir);
+  side_part(edges, ax, ay, bx, by, slope, dir)
 }
 
 // Adds the line from (x0, y0) to (x1, y1) to the edges.
@@ -523,13 +523,13 @@ function line_edge(own edges: f64[], w: i32, h: i32, x0: f64, y0: f64, x1: f64, 
   if y0 > y1 {
     return edge(edges, w, h, x1, y1, x0, y0, -1.0);
   }
-  return edges;
+  edges
 }
 
 // `line_edge` as a call.
 @noinline
 function line(own edges: f64[], w: i32, h: i32, x0: f64, y0: f64, x1: f64, y1: f64): f64[] {
-  return line_edge(edges, w, h, x0, y0, x1, y1);
+  line_edge(edges, w, h, x0, y0, x1, y1)
 }
 ```
 
@@ -562,12 +562,12 @@ function place(w: i32, h: i32, left: f64, top: f64, right: f64, bottom: f64): i3
   if left >= 0.0 && top >= 0.0 && right <= w as f64 && bottom <= h as f64 {
     return INSIDE;
   }
-  return if right <= 0.0 { LEFT } else { NEAR };
+  if right <= 0.0 { LEFT } else { NEAR }
 }
 
 @inline
 function mid(a: Point, b: Point): Point {
-  return Point { x: 0.5 * (a.x + b.x), y: 0.5 * (a.y + b.y) };
+  Point { x: 0.5 * (a.x + b.x), y: 0.5 * (a.y + b.y) }
 }
 
 // The size of the second difference of three points.
@@ -575,7 +575,7 @@ function mid(a: Point, b: Point): Point {
 function bend(a: Point, b: Point, c: Point): f64 {
   let x = a.x - 2.0 * b.x + c.x;
   let y = a.y - 2.0 * b.y + c.y;
-  return (x * x + y * y).sqrt();
+  (x * x + y * y).sqrt()
 }
 
 // Adds the `n` lines of the curve `((third t + second) t + first) t + start`
@@ -595,7 +595,7 @@ function curve_steps(own edges: f64[], start: f64x2, first: f64x2, second: f64x2
     px = x;
     py = y;
   }
-  return edges;
+  edges
 }
 
 // `curve_steps` for a curve in the mask, so no line needs a cut at a side.
@@ -637,18 +637,18 @@ function inner_steps(own edges: f64[], start: f64x2, first: f64x2, second: f64x2
     }
     edges = edges.append(ax).append(__f64x2_lane(xs, 1)).append(ay).append(__f64x2_lane(ys, 1)).append(slope).append(dir);
   }
-  return edges;
+  edges
 }
 
 function quad_steps(own edges: f64[], w: i32, h: i32, a: Point, c: Point, b: Point, n: i32, inside: bool): f64[] {
   let start = __f64x2_of(a.x, a.y);
   let half = __f64x2_of(c.x, c.y) - start;
   let second = __f64x2_of(b.x, b.y) - __f64x2_of(c.x, c.y) - half;
-  return curve_steps(edges, start, half + half, second, __f64x2_splat(0.0), w, h, b, n, inside);
+  curve_steps(edges, start, half + half, second, __f64x2_splat(0.0), w, h, b, n, inside)
 }
 
 function quad_place(w: i32, h: i32, a: Point, c: Point, b: Point): i32 {
-  return place(w, h, lesser(lesser(a.x, c.x), b.x), lesser(lesser(a.y, c.y), b.y), greater(greater(a.x, c.x), b.x), greater(greater(a.y, c.y), b.y));
+  place(w, h, lesser(lesser(a.x, c.x), b.x), lesser(lesser(a.y, c.y), b.y), greater(greater(a.x, c.x), b.x), greater(greater(a.y, c.y), b.y))
 }
 
 // Adds the quadratic curve from `a` to `b` with the control point `c`.
@@ -667,7 +667,7 @@ function quad(own edges: f64[], w: i32, h: i32, a: Point, c: Point, b: Point): f
     let m = mid(ac, cb);
     return quad(quad(edges, w, h, a, ac, m), w, h, m, cb, b);
   }
-  return quad_steps(edges, w, h, a, c, b, greater(n, 1.0) as i32, where == INSIDE);
+  quad_steps(edges, w, h, a, c, b, greater(n, 1.0) as i32, where == INSIDE)
 }
 
 // The control points of a cubic curve: it goes from `a` to `b`.
@@ -680,7 +680,7 @@ function cubic_steps(own edges: f64[], w: i32, h: i32, k: Cubic, n: i32, inside:
   let first = (c - start) * three;
   let second = (__f64x2_of(k.d.x, k.d.y) - c) * three - first;
   let third = __f64x2_of(k.b.x, k.b.y) - start - first - second;
-  return curve_steps(edges, start, first, second, third, w, h, k.b, n, inside);
+  curve_steps(edges, start, first, second, third, w, h, k.b, n, inside)
 }
 
 function cubic_place(w: i32, h: i32, k: Cubic): i32 {
@@ -688,7 +688,7 @@ function cubic_place(w: i32, h: i32, k: Cubic): i32 {
   let top = lesser(lesser(k.a.y, k.c.y), lesser(k.d.y, k.b.y));
   let right = greater(greater(k.a.x, k.c.x), greater(k.d.x, k.b.x));
   let bottom = greater(greater(k.a.y, k.c.y), greater(k.d.y, k.b.y));
-  return place(w, h, left, top, right, bottom);
+  place(w, h, left, top, right, bottom)
 }
 
 // Adds the cubic curve `k`.
@@ -711,7 +711,7 @@ function cubic(own edges: f64[], w: i32, h: i32, k: Cubic): f64[] {
     edges = cubic(edges, w, h, Cubic { a: k.a, c: ac, d: first, b: m });
     return cubic(edges, w, h, Cubic { a: m, c: second, d: db, b: k.b });
   }
-  return cubic_steps(edges, w, h, k, greater(n, 1.0) as i32, where == INSIDE);
+  cubic_steps(edges, w, h, k, greater(n, 1.0) as i32, where == INSIDE)
 }
 ```
 
@@ -723,7 +723,7 @@ function cubic(own edges: f64[], w: i32, h: i32, k: Cubic): f64[] {
 <<the lines of a path>>=
 @inline
 function point(p: Path, k: i32, dx: f64, dy: f64): Point {
-  return Point { x: p.points[k] + dx, y: p.points[k + 1] + dy };
+  Point { x: p.points[k] + dx, y: p.points[k + 1] + dy }
 }
 
 // Adds the verb `verb` from the point `at`. Its points start at `k` in the
@@ -739,7 +739,7 @@ function drawn(own edges: f64[], w: i32, h: i32, p: Path, verb: u8, k: i32, at: 
   if verb == CUBIC {
     return cubic(edges, w, h, Cubic { a: at, c: point(p, k, o.x, o.y), d: point(p, k + 2, o.x, o.y), b: point(p, k + 4, o.x, o.y) });
   }
-  return edges;
+  edges
 }
 
 // Adds the lines of `p`, which is readable, to the edges of a mask of `w` by
@@ -763,7 +763,7 @@ function traced(own edges: f64[], w: i32, h: i32, p: Path, o: Point): f64[] {
     }
     k += 2 * n;
   }
-  return line(edges, w, h, at.x, at.y, start.x, start.y);
+  line(edges, w, h, at.x, at.y, start.x, start.y)
 }
 ```
 
@@ -789,7 +789,7 @@ function quad_lines(w: i32, h: i32, a: Point, c: Point, b: Point): f64 {
     let m = mid(ac, cb);
     return quad_lines(w, h, a, ac, m) + quad_lines(w, h, m, cb, b);
   }
-  return greater(n, 1.0);
+  greater(n, 1.0)
 }
 
 // The count of the lines that `cubic` makes for `k`, and 1 for a curve
@@ -809,7 +809,7 @@ function cubic_lines(w: i32, h: i32, k: Cubic): f64 {
     let m = mid(first, second);
     return cubic_lines(w, h, Cubic { a: k.a, c: ac, d: first, b: m }) + cubic_lines(w, h, Cubic { a: m, c: second, d: db, b: k.b });
   }
-  return greater(n, 1.0);
+  greater(n, 1.0)
 }
 
 // The count of the lines that `drawn` makes for the verb `verb` from the
@@ -821,7 +821,7 @@ function lines_of_verb(w: i32, h: i32, p: Path, verb: u8, k: i32, at: Point, o: 
   if verb == CUBIC {
     return cubic_lines(w, h, Cubic { a: at, c: point(p, k, o.x, o.y), d: point(p, k + 2, o.x, o.y), b: point(p, k + 4, o.x, o.y) });
   }
-  return 1.0;
+  1.0
 }
 
 // The count of the lines that `traced` makes for `p`, which is readable.
@@ -845,7 +845,7 @@ function lines_of(w: i32, h: i32, p: Path, o: Point): f64 {
     }
     k += 2 * n;
   }
-  return count;
+  count
 }
 
 // The rows that the edges cross, and 1 more for each 8 columns that they
@@ -866,7 +866,7 @@ function crossings(edges: f64[], w: i32): i64 {
     i += EDGE;
   }
   let crossed = 0.0 - (__f64x2_lane(rows, 0) + __f64x2_lane(rows, 1));
-  return (crossed + __f64x2_lane(columns, 0) / 8.0).ceil() as i64;
+  (crossed + __f64x2_lane(columns, 0) / 8.0).ceil() as i64
 }
 ```
 
@@ -915,7 +915,7 @@ function by_band(edges: f64[], bands: i32): (i32[], i32[]) {
     order = order.with(at, e);
     starts = starts.with(band, at + 1);
   }
-  return (order, starts);
+  (order, starts)
 }
 
 // The size of a band. The mask has `w` columns, and a row has `stride` bytes
@@ -929,13 +929,13 @@ struct Band { w: i32, stride: i32, words: i32, scale: i32, dense: bool }
 @inline
 function add(own acc: u8[], at: i32, v: i32): u8[] {
   let sum = (acc[at] as i32 | acc[at + 1] as i32 << 8 | acc[at + 2] as i32 << 16 | acc[at + 3] as i32 << 24) + v;
-  return acc.with(at, sum as u8).with(at + 1, (sum >> 8) as u8).with(at + 2, (sum >> 16) as u8).with(at + 3, (sum >> 24) as u8);
+  acc.with(at, sum as u8).with(at + 1, (sum >> 8) as u8).with(at + 2, (sum >> 16) as u8).with(at + 3, (sum >> 24) as u8)
 }
 
 // `v` to the nearest integer. `v` is not negative.
 @inline
 function whole(v: f64): i32 {
-  return (v + 0.5) as i32;
+  (v + 0.5) as i32
 }
 
 // `bits` with a bit for each group from the cell `i` to the cell `j` of the
@@ -946,7 +946,7 @@ function marked(own bits: i64[], at: i32, i: i32, j: i32): i64[] {
   if k == j >> 8 {
     return bits.with(at + k, bits[at + k] | (2i64 << (j >> 2 & 63) as i64) - (1i64 << (i >> 2 & 63) as i64));
   }
-  return marked_groups(bits, at, i >> 2, j >> 2);
+  marked_groups(bits, at, i >> 2, j >> 2)
 }
 
 @noinline
@@ -955,7 +955,7 @@ function marked_groups(own bits: i64[], at: i32, first: i32, last: i32): i64[] {
     let k = at + (g >> 6);
     bits = bits.with(k, bits[k] | 1i64 << (g & 63) as i64);
   }
-  return bits;
+  bits
 }
 
 // The part of the pixel `j` that is to the left of an edge. The edge goes
@@ -967,7 +967,7 @@ function left_of(lo: f64, hi: f64, j: i32, tall: i32, each: f64): i32 {
   if lo >= start {
     return whole(tall as f64 * (0.5 * (lo + hi) - start));
   }
-  return whole(0.5 * each * (hi - start) * (hi - start));
+  whole(0.5 * each * (hi - start) * (hi - start))
 }
 
 // Adds a part of an edge in the row `r` of a band, between the x `x0` and the
@@ -1008,7 +1008,7 @@ function part(own acc: u8[], own bits: i64[], b: Band, r: i32, x0: f64, x1: f64,
     let old = __i32x4_load(acc, c);
     acc = __i32x4_with(acc, c, if dir < 0 { old - cells } else { old + cells });
   }
-  return (acc, marked(bits, at, i, j + 1));
+  (acc, marked(bits, at, i, j + 1))
 }
 
 // The widest piece of an edge that is in one step of `crossed`. A piece then
@@ -1021,7 +1021,7 @@ const REACH: f64 = 2.0;
 @inline
 function area_to(x: f32x4, lo: f32x4, wide: f32x4, hi: f32x4, tall: f32x4, half: f32x4, zero: f32x4): f32x4 {
   let u = __f32x4_min(x - lo, wide);
-  return u * u * half + tall * __f32x4_max(x - hi, zero);
+  u * u * half + tall * __f32x4_max(x - hi, zero)
 }
 
 // 1.5 times 2^23. A float near it has the integers in steps of 1.
@@ -1043,7 +1043,7 @@ function with_cells(own acc: u8[], own bits: i64[], dense: bool, i: i32, cells: 
     bits = bits.with(g >> 6, bits[g >> 6] | 1i64 << (g & 63) as i64);
     bits = bits.with(h >> 6, bits[h >> 6] | 1i64 << (h & 63) as i64);
   }
-  return (acc, bits);
+  (acc, bits)
 }
 
 // The count of the parts that `parted` has a place for. Four numbers make a
@@ -1101,14 +1101,14 @@ function settled(own acc: u8[], own bits: i64[], dense: bool, own parts: f32[], 
     bits = b3;
     k += 4;
   }
-  return (acc, bits, parts);
+  (acc, bits, parts)
 }
 
 // `parted` stops when it has more parts than this. The next edge can have one
 // part in each of `rows` rows, and 3 parts with no height below them.
 @inline
 function room_of(rows: i32): i32 {
-  return ROOM - rows - 4;
+  ROOM - rows - 4
 }
 
 // Makes the parts of the edges of `active` from `i`, for the rows of a band
@@ -1201,7 +1201,7 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
       at += __u32x4_splat((4 * cells) as u32);
     }
   }
-  return (parts, n, i);
+  (parts, n, i)
 }
 
 // Adds the edges of `active` to the rows of a band from `y0` to before `y1`.
@@ -1222,7 +1222,7 @@ function crossed(own acc: u8[], own bits: i64[], b: Band, edges: f64[], active: 
       i += 1;
     }
   }
-  return (acc, bits);
+  (acc, bits)
 }
 
 // Adds the edge at `k` of `edges` to the rows of a band from `y0` to before
@@ -1247,7 +1247,7 @@ function shallow(own acc: u8[], own bits: i64[], b: Band, edges: f64[], k: i32, 
     x0 = x1;
     above = 0;
   }
-  return (acc, bits);
+  (acc, bits)
 }
 
 // The coverages of four pixels, from 0 to 255, from the sums of their cells.
@@ -1261,7 +1261,7 @@ function levels(sum: u32x4, scale: i32, even_odd: bool): u32x4 {
   } else {
     part = __u32x4_min(part, one);
   }
-  return __u32x4_shr(__u32x4_shl(part, 8) - part + __u32x4_shr(one, 1), scale);
+  __u32x4_shr(__u32x4_shl(part, 8) - part + __u32x4_shr(one, 1), scale)
 }
 
 // The sums of the cells up to each of four cells. The last lane of `before`
@@ -1276,7 +1276,7 @@ function summed(cells: u32x4, before: u32x4): u32x4 {
   let low = __u32x4_and(__f32x4_to_bits(__f32x4_zip_lo(p, p)), __u32x4_of(0u32, 0u32, 4294967295u32, 4294967295u32));
   let b = __f32x4_from_bits(before);
   let high = __f32x4_zip_hi(b, b);
-  return pairs + low + __f32x4_to_bits(__f32x4_zip_hi(high, high));
+  pairs + low + __f32x4_to_bits(__f32x4_zip_hi(high, high))
 }
 
 // `out` with the coverage `v` from `from` to before `to`. It can write up to
@@ -1291,7 +1291,7 @@ function run(own out: u8[], from: i32, to: i32, v: u8): u8[] {
     out = __u8x16_with(__u8x16_with(out, i + 32, lanes), i + 48, lanes);
     i += 64;
   }
-  return out;
+  out
 }
 
 // Writes `rows` rows of pixels from `at` in `out`, from the cells of a band.
@@ -1345,7 +1345,7 @@ function swept(own out: u8[], own acc: u8[], own bits: i64[], b: Band, rows: i32
     }
     at += w;
   }
-  return (out, acc, bits);
+  (out, acc, bits)
 }
 
 // Copies the row of `w` pixels at `at` to the `count` rows after it. Each
@@ -1360,7 +1360,7 @@ function repeated(own out: u8[], at: i32, w: i32, count: i32): u8[] {
     }
     done += rows;
   }
-  return out;
+  out
 }
 
 // The end of the rows from `y0` where each edge of `active` goes straight
@@ -1375,7 +1375,7 @@ function straight(edges: f64[], active: i32[], y0: i32, h: i32): i32 {
     }
     end = end.min(edges[k + 3] as i32);
   }
-  return end;
+  end
 }
 
 // `active` without the edges that end above the row `y`.
@@ -1388,7 +1388,7 @@ function remaining(own active: i32[], edges: f64[], y: i32): i32[] {
       kept += 1;
     }
   }
-  return active.truncate(kept);
+  active.truncate(kept)
 }
 
 // The most columns and rows of a mask that has one band.
@@ -1410,7 +1410,7 @@ function covered_small(edges: f64[], w: i32, h: i32, even_odd: bool): u8[] {
   }
   let (acc, _) = crossed(__alloc_u8(stride * h), __alloc_i64(h), b, edges, all, 0, h);
   // `swept_all` writes each pixel, so no byte needs a value first.
-  return swept_all(unsafe { __alloc_u8_uninit(w * h + 16) }, acc, b, h, even_odd).truncate(w * h);
+  swept_all(unsafe { __alloc_u8_uninit(w * h + 16) }, acc, b, h, even_odd).truncate(w * h)
 }
 
 // The coverages of all the pixels of a band, from its cells. The pixels after
@@ -1432,7 +1432,7 @@ function swept_all(own out: u8[], acc: u8[], b: Band, rows: i32, even_odd: bool)
       o += 8;
     }
   }
-  return out;
+  out
 }
 
 // The coverage of the pixels of a mask of `w` by `h` pixels, from its
@@ -1486,7 +1486,7 @@ function covered(edges: f64[], w: i32, h: i32, even_odd: bool): u8[] {
     }
     active = remaining(active, edges, b * BAND);
   }
-  return out.truncate(w * h);
+  out.truncate(w * h)
 }
 ```
 
@@ -1516,7 +1516,7 @@ function touched(b: Bounds, within: Region): Region {
   let top = (b.top.floor() as i32).max(within.top);
   let right = (b.right.ceil() as i32).min(within.left + within.width);
   let bottom = (b.bottom.ceil() as i32).min(within.top + within.height);
-  return Region { left: left, top: top, width: right - left, height: bottom - top };
+  Region { left: left, top: top, width: right - left, height: bottom - top }
 }
 
 // The coverage of the pixels of `within` that `p` fills with the rule
@@ -1524,7 +1524,7 @@ function touched(b: Bounds, within: Region): Region {
 // `within`, and for a path that the module cannot read.
 pub function fill(p: Path, rule: Rule, within: Region): Mask {
   let (mask, _) = fill_with(p, rule, within, MAX_WORK);
-  return mask;
+  mask
 }
 
 // `fill` for a caller with a budget of work. The second value is the work
@@ -1558,7 +1558,7 @@ pub function fill_with(p: Path, rule: Rule, within: Region, most: i64): (Mask, i
     NonZero => false,
     EvenOdd => true,
   };
-  return (Mask { left: r.left, top: r.top, width: r.width, height: r.height, coverage: covered(edges, r.width, r.height, even_odd) }, work);
+  (Mask { left: r.left, top: r.top, width: r.width, height: r.height, coverage: covered(edges, r.width, r.height, even_odd) }, work)
 }
 ```
 
@@ -1594,7 +1594,7 @@ pub struct Pen { width: f64, cap: Cap, join: Join, miter_limit: f64, dashes: f64
 // A pen of the width `width` with the defaults of PDF: `Butt` caps, `Miter`
 // corners with the limit 10, and no dashes.
 pub function pen(width: f64): Pen {
-  return Pen { width: width, cap: Butt, join: Miter, miter_limit: 10.0, dashes: [], phase: 0.0 };
+  Pen { width: width, cap: Butt, join: Miter, miter_limit: 10.0, dashes: [], phase: 0.0 }
 }
 
 // The most lines of one stroke.
@@ -1624,38 +1624,38 @@ struct Nib {
 
 @inline
 function plus(p: Point, v: Point): Point {
-  return Point { x: p.x + v.x, y: p.y + v.y };
+  Point { x: p.x + v.x, y: p.y + v.y }
 }
 
 @inline
 function minus(p: Point, v: Point): Point {
-  return Point { x: p.x - v.x, y: p.y - v.y };
+  Point { x: p.x - v.x, y: p.y - v.y }
 }
 
 // The vector `v` of the path, in pixels.
 @inline
 function to_pixels(n: Nib, v: Point): Point {
-  return Point { x: n.a * v.x + n.c * v.y, y: n.b * v.x + n.d * v.y };
+  Point { x: n.a * v.x + n.c * v.y, y: n.b * v.x + n.d * v.y }
 }
 
 // The vector `v` of pixels, in the coordinates of the path.
 @inline
 function to_path(n: Nib, v: Point): Point {
-  return Point { x: n.ia * v.x + n.ic * v.y, y: n.ib * v.x + n.id * v.y };
+  Point { x: n.ia * v.x + n.ic * v.y, y: n.ib * v.x + n.id * v.y }
 }
 
 // The length of the vector `v` of pixels, in the coordinates of the path.
 @inline
 function measure(n: Nib, v: Point): f64 {
   let u = to_path(n, v);
-  return (u.x * u.x + u.y * u.y).sqrt();
+  (u.x * u.x + u.y * u.y).sqrt()
 }
 
 // The direction `u` turned by one quarter, with the length of one half of
 // the pen.
 @inline
 function across(n: Nib, u: Point): Point {
-  return Point { x: 0.0 - u.y * n.half, y: u.x * n.half };
+  Point { x: 0.0 - u.y * n.half, y: u.x * n.half }
 }
 
 // A width that no edge is to the right of. An edge to the right of the mask
@@ -1664,7 +1664,7 @@ const WIDE: i32 = 2147483647;
 
 @inline
 function side(own edges: f64[], n: Nib, p: Point, q: Point): f64[] {
-  return line(edges, WIDE, n.h, p.x, p.y, q.x, q.y);
+  line(edges, WIDE, n.h, p.x, p.y, q.x, q.y)
 }
 
 // An end of a line that has its edge: no corner and no round cap is there.
@@ -1695,7 +1695,7 @@ function ends_at(p: Point, o: Point, v: Point, side: f64): (Point, Point) {
   if side == -1.0 {
     return (left, plus(p, v));
   }
-  return (left, minus(p, if side == POINTED { v } else { o }));
+  (left, minus(p, if side == POINTED { v } else { o }))
 }
 
 // Adds the piece of the line `s`: its two sides, and the edge of each end
@@ -1709,13 +1709,13 @@ function band(own edges: f64[], n: Nib, s: Seg): f64[] {
   if s.side_b == OPEN {
     edges = side(edges, n, left_b, right_b);
   }
-  return if s.side_a == OPEN { side(edges, n, right_a, left_a) } else { edges };
+  if s.side_a == OPEN { side(edges, n, right_a, left_a) } else { edges }
 }
 
 // The line from `a` to `b` with the direction `u`, with no corner.
 @inline
 function plain(n: Nib, a: Point, b: Point, u: Point): Seg {
-  return Seg { a: a, b: b, u: u, len: measure(n, minus(b, a)), in_a: a, side_a: OPEN, in_b: a, side_b: OPEN };
+  Seg { a: a, b: b, u: u, len: measure(n, minus(b, a)), in_a: a, side_a: OPEN, in_b: a, side_b: OPEN }
 }
 
 // True when the outer side of a corner comes to a point. `dot` is the cosine
@@ -1727,7 +1727,7 @@ function pointed(n: Nib, dot: f64, round: bool): bool {
   if round || shape == 1 {
     return n.radius * (1.0 - dot) <= 0.0625;
   }
-  return shape == 0 && dot >= n.miter;
+  shape == 0 && dot >= n.miter
 }
 
 // The point where the inner sides of the corner between the lines `s` and
@@ -1749,7 +1749,7 @@ function inner(n: Nib, s: Seg, t: Seg, round: bool): (Point, f64) {
     return (to_pixels(n, Point { x: (n1.x + n2.x) / (1.0 + dot), y: (n1.y + n2.y) / (1.0 + dot) }), POINTED);
   }
   let turn = if cross > 0.0 { 1.0 } else { -1.0 };
-  return (to_pixels(n, Point { x: turn * (n1.x + n2.x) / (1.0 + dot), y: turn * (n1.y + n2.y) / (1.0 + dot) }), turn);
+  (to_pixels(n, Point { x: turn * (n1.x + n2.x) / (1.0 + dot), y: turn * (n1.y + n2.y) / (1.0 + dot) }), turn)
 }
 
 // Adds the arc of the pen at `v` that starts at the vector `from` and turns
@@ -1770,14 +1770,14 @@ function arc(own edges: f64[], n: Nib, v: Point, from: Point, angle: f64): f64[]
     r = next;
     at = to;
   }
-  return edges;
+  edges
 }
 
 // The vector `from`, turned by `angle` in the direction of `arc`.
 @inline
 function turned_by(from: Point, angle: f64): Point {
   let (s, c) = (angle.sin(), angle.cos());
-  return Point { x: from.x * c + from.y * s, y: from.y * c - from.x * s };
+  Point { x: from.x * c + from.y * s, y: from.y * c - from.x * s }
 }
 
 // Adds the outer side of a corner at `v`, between the vectors `from` and
@@ -1796,7 +1796,7 @@ function corner(own edges: f64[], n: Nib, v: Point, from: Point, to: Point, dot:
   } else {
     edges = side(edges, n, p, q);
   }
-  return if whole { side(edges, n, q, v) } else { edges };
+  if whole { side(edges, n, q, v) } else { edges }
 }
 
 // Adds the outer side of a round corner, which is an arc.
@@ -1805,7 +1805,7 @@ function round_corner(own edges: f64[], n: Nib, v: Point, from: Point, to: Point
     edges = side(edges, n, v, plus(v, to_pixels(n, from)));
   }
   edges = arc(edges, n, v, from, cross.abs().atan2(dot));
-  return if whole { side(edges, n, plus(v, to_pixels(n, to)), v) } else { edges };
+  if whole { side(edges, n, plus(v, to_pixels(n, to)), v) } else { edges }
 }
 
 // Adds the corner at `v` between a line of the direction `u1` and a line
@@ -1825,25 +1825,25 @@ function join(own edges: f64[], n: Nib, v: Point, u1: Point, u2: Point, round: b
   if !point && (round || join_number(n.join) == 1) {
     return round_corner(edges, n, v, from, to, cross, dot, whole);
   }
-  return corner(edges, n, v, from, to, dot, point, whole);
+  corner(edges, n, v, from, to, dot, point, whole)
 }
 
 @inline
 function join_number(j: Join): i32 {
-  return match j {
+  match j {
     Miter => 0,
     RoundJoin => 1,
     Bevel => 2,
-  };
+  }
 }
 
 @inline
 function cap_number(c: Cap): i32 {
-  return match c {
+  match c {
     Butt => 0,
     RoundCap => 1,
     SquareCap => 2,
-  };
+  }
 }
 
 // The line `s` with the cap of the pen at its start, for `first`, or at its
@@ -1862,7 +1862,7 @@ function capped(own edges: f64[], n: Nib, s: Seg, first: bool): (f64[], Seg) {
   if first {
     return (arc(edges, n, s.a, Point { x: 0.0 - o.x, y: 0.0 - o.y }, PI), Seg { ...s, side_a: FLUSH });
   }
-  return (arc(edges, n, s.b, o, PI), Seg { ...s, side_b: FLUSH });
+  (arc(edges, n, s.b, o, PI), Seg { ...s, side_b: FLUSH })
 }
 
 // Adds the disc of a `RoundCap` pen at `v`, for a line of no length.
@@ -1870,7 +1870,7 @@ function dot_at(own edges: f64[], n: Nib, v: Point): f64[] {
   if cap_number(n.cap) == 1 {
     return arc(edges, n, v, Point { x: n.half, y: 0.0 }, 2.0 * PI);
   }
-  return edges;
+  edges
 }
 ```
 
@@ -1898,13 +1898,13 @@ const CLOSED: f64 = 3.0;
 
 @inline
 function vertex(own v: f64[], p: Point, tag: f64): f64[] {
-  return v.append(p.x).append(p.y).append(tag);
+  v.append(p.x).append(p.y).append(tag)
 }
 
 // True when a box, made larger by the reach of the pen, touches the mask.
 @inline
 function near(n: Nib, left: f64, top: f64, right: f64, bottom: f64): bool {
-  return right + n.reach > 0.0 && left - n.reach < n.w as f64 && bottom + n.reach > 0.0 && top - n.reach < n.h as f64;
+  right + n.reach > 0.0 && left - n.reach < n.w as f64 && bottom + n.reach > 0.0 && top - n.reach < n.h as f64
 }
 
 // Adds the line from `a` to `b` with the tag `tag`, or a jump.
@@ -1912,7 +1912,7 @@ function reached(own v: f64[], n: Nib, a: Point, b: Point, tag: f64): f64[] {
   if near(n, lesser(a.x, b.x), lesser(a.y, b.y), greater(a.x, b.x), greater(a.y, b.y)) {
     return vertex(v, b, tag);
   }
-  return vertex(v, b, -1.0 - measure(n, minus(b, a)));
+  vertex(v, b, -1.0 - measure(n, minus(b, a)))
 }
 
 // The points and the weights of the Gauss-Legendre rule with five points,
@@ -1932,7 +1932,7 @@ function curve_length(n: Nib, k: Cubic): f64 {
     let y = p * (k.c.y - k.a.y) + q * (k.d.y - k.c.y) + r * (k.b.y - k.d.y);
     sum += GAUSS_WEIGHT[i] * measure(n, Point { x: x, y: y });
   }
-  return sum;
+  sum
 }
 
 function bent_steps(own v: f64[], k: Cubic, count: i32): f64[] {
@@ -1944,7 +1944,7 @@ function bent_steps(own v: f64[], k: Cubic, count: i32): f64[] {
     let y = p * k.a.y + q * k.c.y + r * k.d.y + s * k.b.y;
     v = vertex(v, Point { x: x, y: y }, SMOOTH);
   }
-  return vertex(v, k.b, SMOOTH);
+  vertex(v, k.b, SMOOTH)
 }
 
 // Adds the lines of the curve `k`, and a jump for each part that the pen
@@ -1971,7 +1971,7 @@ function bent(own v: f64[], n: Nib, k: Cubic): f64[] {
     v = bent(v, n, Cubic { a: k.a, c: ac, d: first, b: m });
     return bent(v, n, Cubic { a: m, c: second, d: db, b: k.b });
   }
-  return bent_steps(v, k, greater(count, 1.0) as i32);
+  bent_steps(v, k, greater(count, 1.0) as i32)
 }
 
 // The curve of the verb `verb` from the point `at`, as a cubic curve. Its
@@ -1984,7 +1984,7 @@ function curve_of(p: Path, verb: u8, k: i32, at: Point, o: Point): Cubic {
   }
   let first = Point { x: at.x + (c.x - at.x) * 2.0 / 3.0, y: at.y + (c.y - at.y) * 2.0 / 3.0 };
   let second = Point { x: b.x + (c.x - b.x) * 2.0 / 3.0, y: b.y + (c.y - b.y) * 2.0 / 3.0 };
-  return Cubic { a: at, c: first, d: second, b: b };
+  Cubic { a: at, c: first, d: second, b: b }
 }
 
 // Adds the verb `verb` from the point `at` of a subpath that starts at
@@ -2004,7 +2004,7 @@ function walked_verb(own v: f64[], n: Nib, p: Path, verb: u8, k: i32, at: Point,
   if v.len() > from + 2 && v[from + 2] == SMOOTH {
     return v.with(from + 2, SHARP);
   }
-  return v;
+  v
 }
 
 // The lines of `p`, whose first verb is a move. The points of the path
@@ -2027,7 +2027,7 @@ function walked(p: Path, n: Nib, o: Point): f64[] {
     }
     k += 2 * count;
   }
-  return v;
+  v
 }
 
 // A run of lines with no jump. `start` is the first point of the subpath.
@@ -2042,7 +2042,7 @@ struct Chain { start: Point, at: Point, lines: bool, first: bool, pend: Seg, has
 // The run at the start of a subpath at `p`.
 function chain_at(n: Nib, p: Point): Chain {
   let none = plain(n, p, p, p);
-  return Chain { start: p, at: p, lines: false, first: true, pend: none, has: false, lead: false, head: none, waits: false };
+  Chain { start: p, at: p, lines: false, first: true, pend: none, has: false, lead: false, head: none, waits: false }
 }
 
 // Adds what remains of the run `c` at the end of its subpath: the pieces of
@@ -2059,7 +2059,7 @@ function finished(own edges: f64[], n: Nib, c: Chain): f64[] {
     let (e, head) = capped(edges, n, c.head, true);
     edges = band(e, n, head);
   }
-  return edges;
+  edges
 }
 
 // Ends the run `c` at a jump to `to`, and gives the run after it.
@@ -2072,7 +2072,7 @@ function jumped(own edges: f64[], n: Nib, c: Chain, to: Point): (f64[], Chain) {
   if c.lead {
     return (e, Chain { ...next, head: last, waits: true });
   }
-  return (band(e, n, last), next);
+  (band(e, n, last), next)
 }
 
 // Adds the corner of a subpath that closes, and gives the run after it.
@@ -2085,7 +2085,7 @@ function closed(own edges: f64[], n: Nib, c: Chain): (f64[], Chain) {
     edges = join(edges, n, c.start, c.pend.u, c.head.u, false, turn == OPEN);
   }
   edges = band(edges, n, Seg { ...c.pend, in_b: v, side_b: turn });
-  return (band(edges, n, Seg { ...c.head, in_a: v, side_a: turn }), chain_at(n, c.start));
+  (band(edges, n, Seg { ...c.head, in_a: v, side_a: turn }), chain_at(n, c.start))
 }
 
 // Adds the corner between the last line of the run `c` and the line `s`,
@@ -2100,7 +2100,7 @@ function cornered(own edges: f64[], n: Nib, c: Chain, s: Seg, smooth: bool): (f6
   if c.lead {
     return (edges, Chain { ...next, head: done, waits: true });
   }
-  return (band(edges, n, done), next);
+  (band(edges, n, done), next)
 }
 
 // Adds the line from the end of the run `c` to `to`, with the corner or
@@ -2124,7 +2124,7 @@ function inked_line(own edges: f64[], n: Nib, c: Chain, to: Point, tag: f64): (f
   if tag == CLOSED {
     return closed(edges, n, next);
   }
-  return (edges, next);
+  (edges, next)
 }
 
 // Adds the pieces of the lines from `i` in `v` whose corners at their start
@@ -2183,7 +2183,7 @@ function smoothed(own edges: f64[], n: Nib, c: Chain, v: f64[], i: i32, most: i3
   }
   let (a, b) = (Point { x: px, y: py }, Point { x: ax, y: ay });
   let last = Seg { a: a, b: b, u: Point { x: ux, y: uy }, len: len, in_a: Point { x: ix, y: iy }, side_a: POINTED, in_b: b, side_b: OPEN };
-  return (edges, i, Chain { ...c, at: b, pend: last });
+  (edges, i, Chain { ...c, at: b, pend: last })
 }
 
 // The edges of the pieces of the lines `v`. The function stops after the
@@ -2218,7 +2218,7 @@ function inked(v: f64[], n: Nib, most: i32): f64[] {
     }
     i += 3;
   }
-  return finished(edges, n, c);
+  finished(edges, n, c)
 }
 ```
 
@@ -2252,7 +2252,7 @@ function pattern(p: Pen): f64[] {
       out = out.append(length);
     }
   }
-  return out;
+  out
 }
 
 function sum_of(lengths: f64[]): f64 {
@@ -2260,7 +2260,7 @@ function sum_of(lengths: f64[]): f64 {
   for length in lengths {
     sum += length;
   }
-  return sum;
+  sum
 }
 
 // A place in a pattern. `at` is the number of a length, and `left` is how
@@ -2283,7 +2283,7 @@ function advanced(lengths: f64[], w: Walk, distance: f64): Walk {
     left = lengths[at];
     turns += 1;
   }
-  return Walk { at: at, left: greater(left - d, 0.0), open: false };
+  Walk { at: at, left: greater(left - d, 0.0), open: false }
 }
 
 // The parts of the range from `t0` to `t1` of a line where one coordinate
@@ -2294,19 +2294,19 @@ function cut(t0: f64, t1: f64, from: f64, delta: f64, low: f64, high: f64): (f64
     return if from < low || from > high { (1.0, 0.0) } else { (t0, t1) };
   }
   let (p, q) = ((low - from) / delta, (high - from) / delta);
-  return (greater(t0, lesser(p, q)), lesser(t1, greater(p, q)));
+  (greater(t0, lesser(p, q)), lesser(t1, greater(p, q)))
 }
 
 @inline
 function along(a: Point, b: Point, t: f64): Point {
-  return Point { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  Point { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
 }
 
 // The walk `w` at the next length of the pattern.
 @inline
 function turned(lengths: f64[], w: Walk): Walk {
   let at = (w.at + 1) % lengths.len();
-  return Walk { at: at, left: lengths[at], open: false };
+  Walk { at: at, left: lengths[at], open: false }
 }
 
 // The part of the line from `a` to `b` that the pen can draw into the mask,
@@ -2314,7 +2314,7 @@ function turned(lengths: f64[], w: Walk): Walk {
 // can draw no part.
 function shown(n: Nib, a: Point, b: Point): (f64, f64) {
   let (x0, x1) = cut(0.0, 1.0, a.x, b.x - a.x, 0.0 - n.reach, n.w as f64 + n.reach);
-  return cut(x0, x1, a.y, b.y - a.y, 0.0 - n.reach, n.h as f64 + n.reach);
+  cut(x0, x1, a.y, b.y - a.y, 0.0 - n.reach, n.h as f64 + n.reach)
 }
 
 // Adds the dashes of the part from the place `t0` to the place `t1` of the
@@ -2333,7 +2333,7 @@ function dashed_part(own out: f64[], lengths: f64[], w: Walk, a: Point, b: Point
     pos += step;
     w = if step >= w.left { turned(lengths, w) } else { Walk { at: w.at, left: w.left - step, open: w.at % 2 == 0 } };
   }
-  return (out, w);
+  (out, w)
 }
 
 // Adds the dashes of the line from `a` to `b`.
@@ -2359,7 +2359,7 @@ function dashed_line(own out: f64[], lengths: f64[], w: Walk, n: Nib, a: Point, 
   if t1 < 1.0 {
     return (o, advanced(lengths, after, (1.0 - t1) * length));
   }
-  return (o, after);
+  (o, after)
 }
 
 // The most steps that the dashes of the lines `v` can need. A line needs
@@ -2381,7 +2381,7 @@ function steps_of(v: f64[], lengths: f64[], n: Nib): f64 {
     at = to;
     i += 3;
   }
-  return steps;
+  steps
 }
 
 // The lines of the dashes of the lines `v`.
@@ -2407,7 +2407,7 @@ function dashed(v: f64[], lengths: f64[], phase: f64, n: Nib): f64[] {
     at = to;
     i += 3;
   }
-  return out;
+  out
 }
 ```
 
@@ -2426,7 +2426,7 @@ function arc_of(radius: f64): f64 {
     angle *= 0.5;
     error /= 64.0;
   }
-  return angle;
+  angle
 }
 
 // The nib of `p` after the transform `m`, for a mask with no pixels, or
@@ -2449,7 +2449,7 @@ function nib_of(p: Pen, m: Matrix): Option[Nib] {
   if !(reach <= 0.5 * LIMIT) || !(back.a + back.b + back.c + back.d).is_finite() {
     return None;
   }
-  return Some(Nib {
+  Some(Nib {
     w: 0,
     h: 0,
     a: m.a,
@@ -2467,7 +2467,7 @@ function nib_of(p: Pen, m: Matrix): Option[Nib] {
     join: p.join,
     miter: 2.0 / (limit * limit) - 1.0,
     arc: arc_of(0.5 * p.width * scale),
-  });
+  })
 }
 
 // The edges of the dashes of the lines `v`, and the count of the edges
@@ -2479,7 +2479,7 @@ function dashes_of(v: f64[], lengths: f64[], p: Pen, n: Nib, most: i32): (Option
   }
   let edges = inked(dashed(v, lengths, p.phase, n), n, most);
   let made = edges.len() / EDGE;
-  return if made <= most { (Some(edges), made) } else { (None, made) };
+  if made <= most { (Some(edges), made) } else { (None, made) }
 }
 
 // The edges of the stroke of the lines `v`, and the count of the edges
@@ -2498,7 +2498,7 @@ function stroked(v: f64[], p: Pen, n: Nib, most: i32): (f64[], i32) {
   }
   let edges = inked(v, n, most);
   let made = edges.len() / EDGE;
-  return if made <= most { (edges, wasted + made) } else { ([], wasted + made) };
+  if made <= most { (edges, wasted + made) } else { ([], wasted + made) }
 }
 
 // The rectangle of the pixels that the edges can change, in a mask of `w`
@@ -2516,7 +2516,7 @@ function fitted(edges: f64[], w: i32, h: i32): Region {
   }
   let x = greater(left, 0.0).floor() as i32;
   let y = top.floor() as i32;
-  return Region { left: x, top: y, width: lesser(right, w as f64).ceil() as i32 - x, height: bottom.ceil() as i32 - y };
+  Region { left: x, top: y, width: lesser(right, w as f64).ceil() as i32 - x, height: bottom.ceil() as i32 - y }
 }
 
 // The edges, moved to the left by `dx` and up by `dy`.
@@ -2529,7 +2529,7 @@ function moved(own edges: f64[], dx: f64, dy: f64): f64[] {
     edges = __f64x2_with(edges, i + 2, __f64x2_load(edges, i + 2) - down);
     i += EDGE;
   }
-  return edges;
+  edges
 }
 
 // The mask of the stroke of `q`, whose points are pixels, in the rectangle
@@ -2549,7 +2549,7 @@ function stroke_in(q: Path, pen: Pen, n: Nib, r: Region, most: i32, work: i64): 
     return (none, made, needed);
   }
   let coverage = covered(moved(edges, fit.left as f64, fit.top as f64), fit.width, fit.height, false);
-  return (Mask { left: r.left + fit.left, top: r.top + fit.top, width: fit.width, height: fit.height, coverage: coverage }, made, needed);
+  (Mask { left: r.left + fit.left, top: r.top + fit.top, width: fit.width, height: fit.height, coverage: coverage }, made, needed)
 }
 
 // The coverage of the pixels of `within` that the pen `pen` covers when it
@@ -2559,7 +2559,7 @@ function stroke_in(q: Path, pen: Pen, n: Nib, r: Region, most: i32, work: i64): 
 // the module cannot read.
 pub function stroke(p: Path, pen: Pen, m: Matrix, within: Region): Mask {
   let (mask, _, _) = stroke_with(p, pen, m, within, MAX_EDGES, MAX_WORK);
-  return mask;
+  mask
 }
 
 // `stroke` for a caller with a budget of work. The stroke makes `edges`
@@ -2585,6 +2585,6 @@ pub function stroke_with(p: Path, pen: Pen, m: Matrix, within: Region, edges: i3
     return (none, 0, 0i64);
   }
   let limit = if edges < MAX_EDGES { edges } else { MAX_EDGES };
-  return stroke_in(q, pen, Nib { ...nib, w: r.width, h: r.height }, r, limit, most);
+  stroke_in(q, pen, Nib { ...nib, w: r.width, h: r.height }, r, limit, most)
 }
 ```

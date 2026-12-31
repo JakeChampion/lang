@@ -54,5 +54,5 @@ function __fern_utf8_step(s: string, i: i32, n: i32): i32 {
     }
     k2 += 1;
   }
-  return want;
+  want
 }

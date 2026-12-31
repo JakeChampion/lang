@@ -5,7 +5,7 @@ import "std/hex";
 import "video_av1_vectors";
 
 function reference_fields(unit: av1.Unit, v: video_av1_vectors.Vector, i: i32): bool {
-  return unit.kind == v.kinds[i] && unit.offset == v.offsets[i] && unit.size == v.sizes[i] && unit.temporal_id == v.temporal[i] && unit.spatial_id == v.spatial[i];
+  unit.kind == v.kinds[i] && unit.offset == v.offsets[i] && unit.size == v.sizes[i] && unit.temporal_id == v.temporal[i] && unit.spatial_id == v.spatial[i]
 }
 
 function ranges(): test.TestOutcome {
@@ -33,7 +33,7 @@ function ranges(): test.TestOutcome {
       return test.fail("end cursor");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function extensions(): test.TestOutcome {
@@ -48,7 +48,7 @@ function extensions(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -67,7 +67,7 @@ function prefixes(): test.TestOutcome {
       at = end;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function forbidden_layer_extensions(): test.TestOutcome {
@@ -93,7 +93,7 @@ function forbidden_layer_extensions(): test.TestOutcome {
       return test.fail("packet budget before extension validation");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function permitted_layer_extensions(): test.TestOutcome {
@@ -110,11 +110,11 @@ function permitted_layer_extensions(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function extent(unit: av1.Unit, offset: i32, size: i32, end: i32): bool {
-  return unit.offset == offset && unit.size == size && unit.next_offset == end;
+  unit.offset == offset && unit.size == size && unit.next_offset == end
 }
 
 function size_widths(): test.TestOutcome {
@@ -137,7 +137,7 @@ function size_widths(): test.TestOutcome {
       return test.fail("size value");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function header_errors(): test.TestOutcome {
@@ -161,7 +161,7 @@ function header_errors(): test.TestOutcome {
       return test.fail("extension reserved bits");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function size_errors(): test.TestOutcome {
@@ -181,7 +181,7 @@ function size_errors(): test.TestOutcome {
       return test.fail("every header, length, and payload prefix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function boundaries(): test.TestOutcome {
@@ -206,7 +206,7 @@ function boundaries(): test.TestOutcome {
   if let Ok(None()) = av1.next_obu([], 0, exact) {} else {
     return test.fail("empty packet end");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -220,5 +220,5 @@ function main(): i32 {
   r = r.it("header bits, types, and external lengths", header_errors);
   r = r.it("unsigned sizes and every required prefix", size_errors);
   r = r.it("cursor and exact packet budgets", boundaries);
-  return r.finish();
+  r.finish()
 }

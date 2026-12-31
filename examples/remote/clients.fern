@@ -16,29 +16,29 @@ pub function split(all: [u8]): u8[][] {
     out = out.append(key);
     at += session.KEY_LEN;
   }
-  return out;
+  out
 }
 
 // The bytes of the file `path`. A file that is not there has no bytes.
 function bytes(path: string): Result[u8[], string] {
-  return match read_file_bytes(path) {
+  match read_file_bytes(path) {
     Ok(all) => Ok(all),
     Err(e) => match e {
       NotFound(_) => Ok([]),
       _ => Err(e.message()),
     },
-  };
+  }
 }
 
 // The keys in the file `path`.
 pub function read(path: string): Result[u8[][], string] {
-  return Ok(split(bytes(path)?));
+  Ok(split(bytes(path)?))
 }
 
 // Adds the key `client` to the keys in the file `path`.
 pub function add(path: string, client: [u8]): Result[(), string] {
-  return match write_file_bytes(path, bytes(path)?.concat(client)) {
+  match write_file_bytes(path, bytes(path)?.concat(client)) {
     Ok(_) => Ok(()),
     Err(e) => Err(e.message()),
-  };
+  }
 }

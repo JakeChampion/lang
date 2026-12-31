@@ -43,7 +43,7 @@ def main():
     text += '// Complete raw reference SHA-256: ' + hashlib.sha256(raw).hexdigest() + '\n'
     text += 'pub struct Transform { exponent: i32, impulse: bool, data: string }\n\n'
     text += 'pub struct Overlap { small: i32, large: i32, frames: i32, data: string }\n\n'
-    text += 'pub function transforms(): Transform[] {\n  return [\n'
+    text += 'pub function transforms(): Transform[] {\n  [\n'
     transforms = {(exponent, impulse) for exponent in range(6, 14) for impulse in (0, 1)}
     if word() != len(transforms):
         raise ValueError('incomplete Vorbis transform corpus')
@@ -54,8 +54,8 @@ def main():
         transforms.remove((exponent, impulse))
         data = take(3 * (1 << (exponent - 1)) * 4)
         text += f'    Transform {{ exponent: {exponent}, impulse: {str(bool(impulse)).lower()}, data: "{packed(data)}" }},\n'
-    text += '  ];\n}\n\n'
-    text += 'pub function overlaps(): Overlap[] {\n  return [\n'
+    text += '  ]\n}\n\n'
+    text += 'pub function overlaps(): Overlap[] {\n  [\n'
     overlaps = {(6, 13), (8, 11)}
     if word() != len(overlaps):
         raise ValueError('incomplete Vorbis overlap corpus')
@@ -76,7 +76,7 @@ def main():
             previous = exponent
             take(((1 << (exponent - 1)) + frames) * 4)
         text += f'    Overlap {{ small: {small}, large: {large}, frames: {count}, data: "{packed(raw[start:at])}" }},\n'
-    text += '  ];\n}\n'
+    text += '  ]\n}\n'
     if at != len(raw):
         raise ValueError('trailing Vorbis kernel reference bytes')
     target = ROOT / 'tests/stdlib/vorbis_kernel_vectors.fern'

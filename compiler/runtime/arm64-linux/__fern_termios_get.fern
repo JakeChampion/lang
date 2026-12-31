@@ -22,5 +22,5 @@ function __fern_termios_get(fd: i32): Result[i64[], IoError] {
     j += 1;
   }
   let buf_own = __raw_string(buf, 36);
-  return Ok(out);
+  Ok(out)
 }

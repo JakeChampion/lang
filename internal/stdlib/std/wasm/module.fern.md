@@ -81,7 +81,7 @@ pub struct Module {
 ```fern
 <<4 pub function new(): Module>>=
 pub function new(): Module {
-  return Module {
+  Module {
     type_params: [],
     type_results: [],
     import_modules: [],
@@ -109,51 +109,51 @@ pub function new(): Module {
     code_bodies: [],
     data_offsets: [],
     data_inits: [],
-  };
+  }
 }
 
 pub function (m: Module) with_types(params: u8[][], results: u8[][]): Module {
-  return Module { ...m, type_params: params, type_results: results };
+  Module { ...m, type_params: params, type_results: results }
 }
 
 pub function (m: Module) with_imports(modules: string[], names: string[], kinds: u8[], descs: u8[][]): Module {
-  return Module { ...m, import_modules: modules, import_names: names, import_kinds: kinds, import_descs: descs };
+  Module { ...m, import_modules: modules, import_names: names, import_kinds: kinds, import_descs: descs }
 }
 
 pub function (m: Module) with_functions(typeidxs: u32[]): Module {
-  return Module { ...m, function_typeidxs: typeidxs };
+  Module { ...m, function_typeidxs: typeidxs }
 }
 
 pub function (m: Module) with_table(reftype: u8, min: u32, max: i32): Module {
-  return Module { ...m, table_present: true, table_reftype: reftype, table_min: min, table_max: max };
+  Module { ...m, table_present: true, table_reftype: reftype, table_min: min, table_max: max }
 }
 
 pub function (m: Module) with_memory(min: u32, max: i32): Module {
-  return Module { ...m, memory_present: true, memory_min: min, memory_max: max };
+  Module { ...m, memory_present: true, memory_min: min, memory_max: max }
 }
 
 pub function (m: Module) with_globals(valtypes: u8[], muts: u8[], inits: u8[][]): Module {
-  return Module { ...m, global_valtypes: valtypes, global_muts: muts, global_inits: inits };
+  Module { ...m, global_valtypes: valtypes, global_muts: muts, global_inits: inits }
 }
 
 pub function (m: Module) with_exports(names: string[], kinds: u8[], idxs: u32[]): Module {
-  return Module { ...m, export_names: names, export_kinds: kinds, export_idxs: idxs };
+  Module { ...m, export_names: names, export_kinds: kinds, export_idxs: idxs }
 }
 
 pub function (m: Module) with_start(funcidx: u32): Module {
-  return Module { ...m, has_start: true, start_funcidx: funcidx };
+  Module { ...m, has_start: true, start_funcidx: funcidx }
 }
 
 pub function (m: Module) with_elements(offsets: i32[], funcidxs: u32[][]): Module {
-  return Module { ...m, elem_offsets: offsets, elem_funcidxs: funcidxs };
+  Module { ...m, elem_offsets: offsets, elem_funcidxs: funcidxs }
 }
 
 pub function (m: Module) with_code(bodies: u8[][]): Module {
-  return Module { ...m, code_bodies: bodies };
+  Module { ...m, code_bodies: bodies }
 }
 
 pub function (m: Module) with_data(offsets: i32[], inits: u8[][]): Module {
-  return Module { ...m, data_offsets: offsets, data_inits: inits };
+  Module { ...m, data_offsets: offsets, data_inits: inits }
 }
 
 pub function build(m: Module): u8[] {
@@ -203,6 +203,6 @@ pub function build(m: Module): u8[] {
     bytes = sections.encode_data_section(bytes, m.data_offsets, m.data_inits);
   }
 
-  return bytes;
+  bytes
 }
 ```

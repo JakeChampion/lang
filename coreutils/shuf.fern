@@ -5,31 +5,31 @@ import "./lib/gnu";
 import "./lib/diagnostic";
 
 function opt_echo(): i32 {
-  return 1;
+  1
 }
 
 function opt_range(): i32 {
-  return 2;
+  2
 }
 
 function opt_count(): i32 {
-  return 3;
+  3
 }
 
 function opt_output(): i32 {
-  return 4;
+  4
 }
 
 function opt_source(): i32 {
-  return 5;
+  5
 }
 
 function opt_repeat(): i32 {
-  return 6;
+  6
 }
 
 function opt_zero(): i32 {
-  return 7;
+  7
 }
 
 function help_text(): string {
@@ -50,29 +50,29 @@ function help_text(): string {
   out += "  -z, --zero-terminated     line delimiter is NUL, not newline\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function rand_block(): i32 {
-  return 65536;
+  65536
 }
 
 function read_size(): i32 {
-  return 262144;
+  262144
 }
 
 function reservoir_min_input(): i64 {
-  return 8388608 as i64;
+  8388608 as i64
 }
 
 function count_cap(): u64 {
-  return 9223372036854775807 as u64;
+  9223372036854775807 as u64
 }
 
 struct Rand { r: Reader, name: string, open: bool, buf: u8[], pos: i32, num: u64, max: u64, dead: bool, why: string }
 
 function rand_closed(): Rand {
-  return Rand { r: stdin(), name: "", open: false, buf: [], pos: 0, num: 0 as u64, max: 0 as u64, dead: false, why: "" };
+  Rand { r: stdin(), name: "", open: false, buf: [], pos: 0, num: 0 as u64, max: 0 as u64, dead: false, why: "" }
 }
 
 function rand_open(name: string): Rand {
@@ -85,7 +85,7 @@ function rand_open(name: string): Rand {
       exit(1);
     }
   }
-  return rand_closed();
+  rand_closed()
 }
 
 function rand_die(s: Rand): () {
@@ -138,21 +138,21 @@ function rand_choose(s0: Rand, n: u64): (u64, Rand) {
 }
 
 function dense_limit(): u64 {
-  return 2147483647 as u64;
+  2147483647 as u64
 }
 
 function use_dense(n: u64, h: u64): bool {
   if n > dense_limit() {
     return false;
   }
-  return n < 131072 as u64 || n / (32 as u64) < h;
+  n < 131072 as u64 || n / (32 as u64) < h
 }
 
 function mix64(k: u64): u64 {
   let x = k + 11400714819323198485 as u64;
   x = (x ^ x >> 30 as u64) * (13787848793156543929 as u64);
   x = (x ^ x >> 27 as u64) * (10723151780598845931 as u64);
-  return x ^ x >> 31 as u64;
+  x ^ x >> 31 as u64
 }
 
 function permutation(rs0: Rand, n: u64, h: u64, items: u64[]): (u64[], Rand) {
@@ -238,15 +238,15 @@ function permutation(rs0: Rand, n: u64, h: u64, items: u64[]): (u64[], Rand) {
     out = out.append(vj);
     i2 = i2 + 1 as u64;
   }
-  return (out, rs);
+  (out, rs)
 }
 
 function is_digit(c: i32): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function is_space(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }
 
 struct Scan { value: u64, at: i32, digits: bool, over: bool }
@@ -283,7 +283,7 @@ function scan_u64(text: string, from: i32): Scan {
   if i == first {
     return Scan { value: 0 as u64, at: from, digits: false, over: false };
   }
-  return Scan { value: value, at: i, digits: true, over: over };
+  Scan { value: value, at: i, digits: true, over: over }
 }
 
 function range_fatal(text: string, over: bool): () {
@@ -314,7 +314,7 @@ function parse_range(text: string): (u64, u64) {
   if lo.value <= hi.value == (count == 0 as u64) {
     range_fatal(text, false);
   }
-  return (lo.value, hi.value);
+  (lo.value, hi.value)
 }
 
 function parse_count(text: string, held: u64): u64 {
@@ -326,7 +326,7 @@ function parse_count(text: string, held: u64): u64 {
   if s.over {
     return held;
   }
-  return s.value.min(held);
+  s.value.min(held)
 }
 
 function input_size(r: Reader): i64 {
@@ -366,7 +366,7 @@ function open_input(path: string): Reader {
       exit(1);
     }
   }
-  return stdin();
+  stdin()
 }
 
 function read_fatal(e: IoError): () {
@@ -401,19 +401,19 @@ function slurp(r: Reader, size: i64): u8[] {
   }
   let bytes = buf_take_bytes(b);
   buf_free(b);
-  return bytes;
+  bytes
 }
 
 function pack_line(start: i32, len: i32): u64 {
-  return start as u64 << 32 as u64 | len as u64;
+  start as u64 << 32 as u64 | len as u64
 }
 
 function line_start(v: u64): i32 {
-  return (v >> 32 as u64) as i32;
+  (v >> 32 as u64) as i32
 }
 
 function line_len(v: u64): i32 {
-  return (v & 4294967295 as u64) as i32;
+  (v & 4294967295 as u64) as i32
 }
 
 function split_lines(bytes: u8[], term: i32): u64[] {
@@ -428,7 +428,7 @@ function split_lines(bytes: u8[], term: i32): u64[] {
     lines = lines.append(pack_line(start, end - start));
     start = end + 1;
   }
-  return lines;
+  lines
 }
 
 function push_line(h: usize, bytes: u8[], v: u64, term: string): () {
@@ -462,7 +462,7 @@ function open_output(file: string, have: bool): io_buffered.BufWriter {
       exit(1);
     }
   }
-  return gnu.out_new();
+  gnu.out_new()
 }
 
 struct Args { echo: bool, range: bool, lo: u64, hi: u64, count: u64, outfile: string, have_out: bool, source: string, have_source: bool, repeat: bool, term: i32 }
@@ -518,18 +518,18 @@ function parse_args(argv: string[]): (Args, string[]) {
       }
     }
   }
-  return (a, g.operands());
+  (a, g.operands())
 }
 
 function default_source(): string {
-  return "/dev/urandom";
+  "/dev/urandom"
 }
 
 function source_for(a: Args): Rand {
   if a.have_source {
     return rand_open(a.source);
   }
-  return rand_open(default_source());
+  rand_open(default_source())
 }
 
 struct Lines { bytes: u8[], spans: u64[], held: u8[][], echo: string[], n: u64, boxed: bool }
@@ -537,7 +537,7 @@ struct Lines { bytes: u8[], spans: u64[], held: u8[][], echo: string[], n: u64, 
 function lines_empty(): Lines {
   let spans: u64[] = [];
   let held: u8[][] = [];
-  return Lines { bytes: [], spans: spans, held: held, echo: [], n: 0 as u64, boxed: false };
+  Lines { bytes: [], spans: spans, held: held, echo: [], n: 0 as u64, boxed: false }
 }
 
 function reservoir_sample(rs0: Rand, own r: Reader, term: i32, k: i32): (u8[][], Rand, Reader) {
@@ -594,7 +594,7 @@ function reservoir_sample(rs0: Rand, own r: Reader, term: i32, k: i32): (u8[][],
       }
     }
   }
-  return (held, rs, r);
+  (held, rs, r)
 }
 
 function next_record(lr: io_buffered.ByteLineReader): (Option[u8[]], io_buffered.ByteLineReader) {
@@ -635,14 +635,14 @@ function read_input(a: Args, path: string, rs0: Rand): (Lines, Rand) {
   if path != "-" {
     let _ = r.close();
   }
-  return (out, rs);
+  (out, rs)
 }
 
 function terminator(a: Args): string {
   if a.term == 0 {
     return "\x00";
   }
-  return "\n";
+  "\n"
 }
 
 function emit(own o0: io_buffered.BufWriter, a: Args, src: Lines, perm: u64[], head: u64): () {
@@ -780,5 +780,5 @@ pub function main(): i32 {
     rand_die(rs);
   }
   emit(open_output(a.outfile, a.have_out), a, src, pr.0, head);
-  return 0;
+  0
 }

@@ -11,7 +11,7 @@ function require(ok: bool, group: string): () {
 function change(s: string, from: string, to: string): string {
   let parts = s.split(from);
   require(parts.len() > 1, "mutation present: " + from);
-  return parts.join(to);
+  parts.join(to)
 }
 
 function mutation(s: string, from: string, to: string, expected: bool): () {
@@ -19,7 +19,7 @@ function mutation(s: string, from: string, to: string, expected: bool): () {
 }
 
 function fixture(): string {
-  return ".bss\n.align 8\n__fern_heap_ptr: .quad 0\n.align 8\n__fern_heap_base: .quad 0\n.align 8\n.globl __fern_heap_end\n__fern_heap_end: .quad 0\n.align 8\n__fern_freelist: .skip 524288\n";
+  ".bss\n.align 8\n__fern_heap_ptr: .quad 0\n.align 8\n__fern_heap_base: .quad 0\n.align 8\n.globl __fern_heap_end\n__fern_heap_end: .quad 0\n.align 8\n__fern_freelist: .skip 524288\n"
 }
 
 function extents(s: string): () {

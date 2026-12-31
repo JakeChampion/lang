@@ -115,7 +115,7 @@ pub struct GrammarError { rule: string }
 ```fern
 <<4 pub function (e: PegError) to_string(): string>>=
 pub function (e: PegError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -140,15 +140,15 @@ pub function (e: PegError) message(): string {
   if e.too_deep {
     return "peg: nesting too deep (reached byte " + e.furthest.to_string() + ")";
   }
-  return "peg: no match (reached byte " + e.furthest.to_string() + ")";
+  "peg: no match (reached byte " + e.furthest.to_string() + ")"
 }
 
 pub function (e: GrammarError) message(): string {
-  return "peg: unknown rule \"" + e.rule + "\"";
+  "peg: unknown rule \"" + e.rule + "\""
 }
 
 pub function (e: GrammarError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -167,21 +167,21 @@ function __peg_fail(st: PegState, pos: i32): (i32, PegState) {
   if pos > st.furthest {
     return (-1, PegState { ...st, furthest: pos });
   }
-  return (-1, st);
+  (-1, st)
 }
 
 // A match result of -1 is a failure that the caller can backtrack from. -2 is
 // the depth limit: it stops the parse, and no pattern can match after it.
 function __peg_too_deep(st: PegState, pos: i32): (i32, PegState) {
   let (_, s2) = __peg_fail(st, pos);
-  return (-2, s2);
+  (-2, s2)
 }
 
 function __peg_merge_furthest(keep: PegState, from: PegState): PegState {
   if from.furthest > keep.furthest {
     return PegState { ...keep, furthest: from.furthest };
   }
-  return keep;
+  keep
 }
 ```
 
@@ -420,7 +420,7 @@ function __peg_check_all(ps: Pattern[], rules: Map[string, Pattern]): Option[str
     };
     return Some(bad);
   }
-  return None;
+  None
 }
 ```
 
@@ -441,7 +441,7 @@ pub function grammar(rules: Map[string, Pattern], start: string): Result[Grammar
     };
     return Err(GrammarError { rule: bad });
   }
-  return Ok(Grammar { rules: rules, start: start });
+  Ok(Grammar { rules: rules, start: start })
 }
 ```
 
@@ -470,7 +470,7 @@ function __peg_result(r: i32, st: PegState, input: string): Result[PegMatch, Peg
     caps = caps.insert(st.tn[i], slice_unchecked(input, st.ts[i], st.te[i]) + "");
     i += 1;
   }
-  return Ok(PegMatch { pos: r, caps: caps });
+  Ok(PegMatch { pos: r, caps: caps })
 }
 ```
 
@@ -486,11 +486,11 @@ function __peg_frames(): i32 {
   if os == "linux" || os == "android" || os == "darwin" {
     return 1048576;
   }
-  return 1536;
+  1536
 }
 
 pub function parse(g: Grammar, input: string): Result[PegMatch, PegError] {
-  return parse_with_depth(g, input, 2048);
+  parse_with_depth(g, input, 2048)
 }
 
 // parse_with_depth is parse with a lower depth limit. depth is the number of
@@ -512,37 +512,37 @@ pub function parse_with_depth(g: Grammar, input: string, depth: i32): Result[Peg
     start = 2048 - depth;
   }
   let (r, s2) = __peg_run(g, PRef(g.start), input, 0, st, start, [], [], __peg_frames());
-  return __peg_result(r, s2, input);
+  __peg_result(r, s2, input)
 }
 
 pub function parse_pattern(p: Pattern, input: string): Result[PegMatch, PegError] {
   let rules: Map[string, Pattern] = map_new(2);
   rules = rules.insert("__start", p);
   let g = Grammar { rules: rules, start: "__start" };
-  return parse(g, input);
+  parse(g, input)
 }
 
 pub function digit(): Pattern {
-  return PRange(48, 57);
+  PRange(48, 57)
 }
 
 pub function lower(): Pattern {
-  return PRange(97, 122);
+  PRange(97, 122)
 }
 
 pub function upper(): Pattern {
-  return PRange(65, 90);
+  PRange(65, 90)
 }
 
 pub function alpha(): Pattern {
-  return PChoice([PRange(65, 90), PRange(97, 122)]);
+  PChoice([PRange(65, 90), PRange(97, 122)])
 }
 
 pub function alnum(): Pattern {
-  return PChoice([PRange(48, 57), PRange(65, 90), PRange(97, 122)]);
+  PChoice([PRange(48, 57), PRange(65, 90), PRange(97, 122)])
 }
 
 pub function space(): Pattern {
-  return PSet(" \t\r\n");
+  PSet(" \t\r\n")
 }
 ```

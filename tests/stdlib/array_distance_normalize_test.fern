@@ -6,18 +6,18 @@ function near(a: f64, b: f64): bool {
   if d < 0.0 {
     d = 0.0 - d;
   }
-  return d < 0.0001;
+  d < 0.0001
 }
 
 function test_distance(): test.TestOutcome {
   if !near([0.0, 0.0].distance([3.0, 4.0]), 5.0) {
     return test.fail("3-4-5");
   }
-  return test.assert_eq_f64_near([1.0, 2.0, 3.0].distance([4.0, 6.0, 3.0]), 5.0, 0.0001);
+  test.assert_eq_f64_near([1.0, 2.0, 3.0].distance([4.0, 6.0, 3.0]), 5.0, 0.0001)
 }
 
 function test_distance_equal(): test.TestOutcome {
-  return test.assert_eq_f64_near([1.0, 2.0].distance([1.0, 2.0]), 0.0, 0.0001);
+  test.assert_eq_f64_near([1.0, 2.0].distance([1.0, 2.0]), 0.0, 0.0001)
 }
 
 function test_normalize(): test.TestOutcome {
@@ -28,7 +28,7 @@ function test_normalize(): test.TestOutcome {
   if !near(u[1], 0.8) {
     return test.fail("y component");
   }
-  return test.assert_eq_f64_near(u.norm(), 1.0, 0.0001);
+  test.assert_eq_f64_near(u.norm(), 1.0, 0.0001)
 }
 
 function test_normalize_zero(): test.TestOutcome {
@@ -36,11 +36,11 @@ function test_normalize_zero(): test.TestOutcome {
   if !near(z[0], 0.0) {
     return test.fail("zero unchanged");
   }
-  return test.assert_true(z.len() == 2);
+  test.assert_true(z.len() == 2)
 }
 
 function test_normalize_empty(): test.TestOutcome {
-  return test.assert_true(([] as f64[]).normalize().len() == 0);
+  test.assert_true(([] as f64[]).normalize().len() == 0)
 }
 
 function main(): i32 {
@@ -50,5 +50,5 @@ function main(): i32 {
   r = r.it("normalize", test_normalize);
   r = r.it("normalize zero", test_normalize_zero);
   r = r.it("normalize empty", test_normalize_empty);
-  return r.finish();
+  r.finish()
 }

@@ -9,7 +9,7 @@ function bytes(seed: string, n: i32): u8[] {
   for k in 0..n {
     out = out.append(h[k % 32]);
   }
-  return out;
+  out
 }
 
 function packet(b: u8[]): lan.Packet {
@@ -19,7 +19,7 @@ function packet(b: u8[]): lan.Packet {
     },
     None => {}
   }
-  return lan.Packet { kind: 0, from: 0i64, body: [] };
+  lan.Packet { kind: 0, from: 0i64, body: [] }
 }
 
 function heard_name(h: lan.Heard): string {
@@ -48,13 +48,13 @@ function heard_name(h: lan.Heard): string {
 function test_packet_round_trip(): test.TestOutcome {
   let b = lan.encode(lan.VOICE, 72623859790382856i64, [9u8, 8u8]);
   let p = packet(b);
-  return test.assert_eq(p.kind.to_string() + " " + p.from.to_string() + " " + p.body.len().to_string() + " " + b.len().to_string(), "4 72623859790382856 2 12");
+  test.assert_eq(p.kind.to_string() + " " + p.from.to_string() + " " + p.body.len().to_string() + " " + b.len().to_string(), "4 72623859790382856 2 12")
 }
 
 function test_short_or_foreign_datagrams_are_refused(): test.TestOutcome {
   let short = lan.decode([247u8, 1u8, 0u8], 3).is_some();
   let foreign = lan.decode([1u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8], 10).is_some();
-  return test.assert_eq(short.to_string() + " " + foreign.to_string(), "false false");
+  test.assert_eq(short.to_string() + " " + foreign.to_string(), "false false")
 }
 
 // Two phones find each other by beacon, run the exchange, and show the same
@@ -74,7 +74,7 @@ function test_two_phones_pair(): test.TestOutcome {
   let s2 = lan.heard(a2, packet(s1.out[0]), 2i64);
   let s3 = lan.heard(s1.link, packet(s2.out[0]), 3i64);
   let names = packet(hello[0]).kind.to_string() + " " + heard_name(s2.heard) + " " + heard_name(s3.heard);
-  return test.assert_eq(names + " " + (s2.link.sas == s3.link.sas && s2.link.sas.len() == 6).to_string() + " " + lan.initiator(s2.link).to_string(), "1 verify verify true true");
+  test.assert_eq(names + " " + (s2.link.sas == s3.link.sas && s2.link.sas.len() == 6).to_string() + " " + lan.initiator(s2.link).to_string(), "1 verify verify true true")
 }
 
 // The phone that starts the exchange hears no broadcasts. The other phone
@@ -98,7 +98,7 @@ function test_pair_when_one_phone_hears_no_broadcast(): test.TestOutcome {
   let s2 = lan.heard(a1, packet(s1.out[0]), 603i64);
   let s3 = lan.heard(s1.link, packet(s2.out[0]), 604i64);
   let (b2, quiet) = lan.resend(s3.link, 2000i64);
-  return test.assert_eq(heard_name(s2.heard) + " " + heard_name(s3.heard) + " " + (s2.link.sas == s3.link.sas).to_string() + " " + quiet.len().to_string(), "verify verify true 0");
+  test.assert_eq(heard_name(s2.heard) + " " + heard_name(s3.heard) + " " + (s2.link.sas == s3.link.sas).to_string() + " " + quiet.len().to_string(), "verify verify true 0")
 }
 
 // A lost answer makes the peer send its message again, and a copy of a
@@ -118,7 +118,7 @@ function test_lost_messages_are_sent_again(): test.TestOutcome {
   let (b1, key_again) = lan.resend(s2.link, 1200i64);
   let s4 = lan.heard(s3.link, packet(key_again[0]), 1201i64);
   let s5 = lan.heard(b1, packet(s4.out[0]), 1202i64);
-  return test.assert_eq(heard_name(s3.heard) + " " + heard_name(s5.heard) + " " + (s3.link.sas == s5.link.sas).to_string(), "verify verify true");
+  test.assert_eq(heard_name(s3.heard) + " " + heard_name(s5.heard) + " " + (s3.link.sas == s5.link.sas).to_string(), "verify verify true")
 }
 
 // After the users confirm, frames of the peer reach the app, and frames of a
@@ -138,7 +138,7 @@ function test_frames_after_confirmation(): test.TestOutcome {
   };
   let got = lan.heard(b1, packet(lan.encode(lan.VOICE, 5i64, frame)), 5i64);
   let stranger = lan.heard(b1, packet(lan.encode(lan.VOICE, 7i64, frame)), 6i64);
-  return test.assert_eq(heard_name(early.heard) + " " + heard_name(got.heard) + " " + heard_name(stranger.heard), "nothing frame 4 nothing");
+  test.assert_eq(heard_name(early.heard) + " " + heard_name(got.heard) + " " + heard_name(stranger.heard), "nothing frame 4 nothing")
 }
 
 // A rejected string closes the link and its keys.
@@ -149,7 +149,7 @@ function test_rejected_string_closes(): test.TestOutcome {
   let s2 = lan.heard(a, packet(s1.out[0]), 2i64);
   let closed = lan.close(s2.link);
   let (c, chan) = lan.confirm(closed);
-  return test.assert_eq(chan.is_some().to_string(), "false");
+  test.assert_eq(chan.is_some().to_string(), "false")
 }
 
 // The phone that leads has the lowest ID and the phone that follows the
@@ -163,7 +163,7 @@ function test_roles_order_the_ids(): test.TestOutcome {
   let follow = lan.role_id(lan.ROLE_FOLLOW, 0i64);
   let ordered = 0i64 <= lead && lead < any_low && any_low < any_high && any_high < follow;
   let random = lan.role_id(lan.ROLE_ANY, 5i64) < lan.role_id(lan.ROLE_ANY, 9i64);
-  return test.assert_eq(ordered.to_string() + " " + random.to_string(), "true true");
+  test.assert_eq(ordered.to_string() + " " + random.to_string(), "true true")
 }
 
 // A key exchange with no answer expires after PAIR_TIMEOUT_MS.
@@ -172,7 +172,7 @@ function test_a_pairing_with_no_answer_expires(): test.TestOutcome {
   let before = lan.expired(a, lan.PAIR_TIMEOUT_MS - 1i64);
   let after = lan.expired(a, lan.PAIR_TIMEOUT_MS);
   let searching = lan.expired(lan.new(5i64), lan.PAIR_TIMEOUT_MS);
-  return test.assert_eq(before.to_string() + " " + after.to_string() + " " + searching.to_string(), "false true false");
+  test.assert_eq(before.to_string() + " " + after.to_string() + " " + searching.to_string(), "false true false")
 }
 
 function main(): i32 {
@@ -186,5 +186,5 @@ function main(): i32 {
   r = r.it("a rejected string closes the link", test_rejected_string_closes);
   r = r.it("roles order the IDs", test_roles_order_the_ids);
   r = r.it("a pairing with no answer expires", test_a_pairing_with_no_answer_expires);
-  return r.finish();
+  r.finish()
 }

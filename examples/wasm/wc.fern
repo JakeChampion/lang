@@ -12,12 +12,12 @@ function count_chunk(chunk: string, acc: Counts): Counts {
       nwords += 1;
     }
   }
-  return Counts {
+  Counts {
     ...acc,
     bytes: acc.bytes + chunk.len(),
     lines: acc.lines + 1,
     words: acc.words + nwords,
-  };
+  }
 }
 
 function count_reader(own r: Reader): Result[Counts, IoError] {
@@ -35,7 +35,7 @@ function count_reader(own r: Reader): Result[Counts, IoError] {
 }
 
 function format_counts(label: string, c: Counts): string {
-  return f"{c.lines}\t{c.words}\t{c.bytes}\t{label}";
+  f"{c.lines}\t{c.words}\t{c.bytes}\t{label}"
 }
 
 function main(): i32 {
@@ -81,5 +81,5 @@ function main(): i32 {
   } else if nfiles > 1 {
     print(format_counts("total", total));
   }
-  return status;
+  status
 }

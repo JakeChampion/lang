@@ -15,7 +15,7 @@ function number_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 // The count of the 0 bits of `rows`. A row has `columns` pixels, and the
@@ -25,7 +25,7 @@ function black(rows: [u8]): i64 {
   for b in rows {
     n += (8 - (b as i32).count_ones()) as i64;
   }
-  return n;
+  n
 }
 
 function main(): i32 {
@@ -56,5 +56,5 @@ function main(): i32 {
     ink = black(d.out);
   }
   print("ok " + rows.to_string() + " " + ink.to_string() + " " + least.to_string());
-  return 0;
+  0
 }

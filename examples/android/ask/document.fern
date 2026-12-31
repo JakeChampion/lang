@@ -45,7 +45,7 @@ pub function bytes_of(fd: i32, most: i32): Option[u8[]] {
     out = out.concat(chunk);
   }
   let closed = r.close();
-  return if failed { None } else { Some(out) };
+  if failed { None } else { Some(out) }
 }
 
 // The text of the file of the descriptor `fd`, as `whole` gives it. The
@@ -54,15 +54,15 @@ pub function whole_of_fd(name: string, mime: string, fd: i32): Result[string, st
   let Some(bytes) = bytes_of(fd, BYTES) else {
     return Err(NOT_READ);
   };
-  return whole(name, mime, bytes);
+  whole(name, mime, bytes)
 }
 
 // The end of the name `name` after its last point, in small letters.
 function kind(name: string): string {
-  return match name.last_index_of(".") {
+  match name.last_index_of(".") {
     Some(at) => name.drop(at + 1).to_ascii_lower(),
     None => "",
-  };
+  }
 }
 
 // True when a file with the name `name` and the type `mime` is a document
@@ -73,7 +73,7 @@ pub function wanted(name: string, mime: string): bool {
   if low.starts_with("text/") || low == "application/pdf" {
     return true;
   }
-  return ["txt", "md", "markdown", "csv", "tsv", "log", "html", "htm", "pdf"].contains(kind(name));
+  ["txt", "md", "markdown", "csv", "tsv", "log", "html", "htm", "pdf"].contains(kind(name))
 }
 
 // The words of `text`, `most` words at most. The text keeps its lines,
@@ -93,7 +93,7 @@ function start_of(text: string, most: i32): string {
       lines = lines.append(words.join(" "));
     }
   }
-  return lines.join("\n");
+  lines.join("\n")
 }
 
 // The text of the pages of the PDF file `bytes`, `most` words at most.
@@ -120,7 +120,7 @@ function pdf_text(bytes: u8[], most: i32): Result[string, string] {
   if pages.len() == 0 {
     return Err(NO_PDF_TEXT);
   }
-  return Ok(pages.join("\n"));
+  Ok(pages.join("\n"))
 }
 
 // The text of the file `bytes` with the name `name` and the type `mime`,
@@ -143,7 +143,7 @@ pub function whole(name: string, mime: string, bytes: u8[]): Result[string, stri
   if found == "" {
     return Err(NO_TEXT);
   }
-  return Ok(found);
+  Ok(found)
 }
 
 // The most bytes of a copy of the conversations.
@@ -155,8 +155,8 @@ pub function copy_of_fd(fd: i32): Result[string, string] {
   let Some(bytes) = bytes_of(fd, COPY_BYTES) else {
     return Err(NOT_READ);
   };
-  return match utf8.from_bytes(bytes) {
+  match utf8.from_bytes(bytes) {
     Ok(text) => if bytes.len() > COPY_BYTES { Err(NOT_READ) } else { Ok(text) },
     Err(_) => Err(NOT_READ),
-  };
+  }
 }

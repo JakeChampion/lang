@@ -19,7 +19,7 @@ pub function inspect(reader: Reader, limits: opusfile.SeekLimits): Result[opusfi
   if start != 0i64 {
     return Err(source.ReadSize);
   }
-  return opusfile.inspect_seek_with(size, (_offset: i64, count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), limits);
+  opusfile.inspect_seek_with(size, (_offset: i64, count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), limits)
 }
 
 pub function step(reader: Reader, own cursor: opusfile.SeekCursor, limits: source.Limits): Result[(opusfile.SeekCursor, opusfile.SeekEvent), source.ReadError] {
@@ -31,6 +31,6 @@ pub function step(reader: Reader, own cursor: opusfile.SeekCursor, limits: sourc
   while !window.ready {
     window = window.step(reader)?;
   }
-  return match cursor.step_view(window.view(), offset) { Ok(value) => Ok(value), Err(e) => Err(source.ReadAudio(e)) };
+  match cursor.step_view(window.view(), offset) { Ok(value) => Ok(value), Err(e) => Err(source.ReadAudio(e)) }
 }
 ```

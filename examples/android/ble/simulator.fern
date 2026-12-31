@@ -57,11 +57,11 @@ pub struct Service { id: uuid.Uuid, parts: Part[] }
 // The services of the phone, in the sequence in which the server gets
 // them.
 pub function services(): Service[] {
-  return [
+  [
     Service { id: uuid.HEART_RATE, parts: [Part { id: uuid.HEART_RATE_MEASUREMENT, properties: PROPERTY_NOTIFY }, Part { id: uuid.BODY_SENSOR_LOCATION, properties: PROPERTY_READ }] },
     Service { id: uuid.BATTERY, parts: [Part { id: uuid.BATTERY_LEVEL, properties: PROPERTY_READ | PROPERTY_NOTIFY }] },
     Service { id: DEVICE_INFORMATION, parts: [Part { id: MANUFACTURER_NAME, properties: PROPERTY_READ }] },
-  ];
+  ]
 }
 
 // What a central asks for: its address, the number of the request, the
@@ -110,24 +110,24 @@ pub enum Command {
 // The event for a command that Android refuses, so that the simulator
 // does not wait for an event that does not come.
 pub function (c: Command) refused(): Option[Event] {
-  return match c {
+  match c {
     Open => Some(NoServer),
     Add(service) => Some(Added(service.id, FAILURE)),
     Advertise(_, _) => Some(AdvertiseFailed(FAILURE)),
     Notify { address, .. } => Some(Sent(address, FAILURE)),
     _ => None,
-  };
+  }
 }
 
 pub function (c: Command) to_string(): string {
-  return match c {
+  match c {
     Open => "open",
     Add(service) => "add " + service.id.brief(),
     Advertise(ids, name) => "advertise " + ids.map((u: uuid.Uuid) => u.brief()).join(",") + (if name { "" } else { " with no name" }),
     Respond { address, id, status, offset, value } => f"respond {address} {id} status {status} at {offset} " + hex.encode(value),
     Notify { address, ch, value } => f"notify {address} " + ch.id.brief() + " " + hex.encode(value),
     Shut => "shut",
-  };
+  }
 }
 
 // The code of an advertisement that Android refuses because its data or
@@ -158,7 +158,7 @@ pub struct Simulator {
 }
 
 pub function new(): Simulator {
-  return Simulator { stage: Off, centrals: [], bpm: 72, percent: 100, beat_at: 0, sent: 0 };
+  Simulator { stage: Off, centrals: [], bpm: 72, percent: 100, beat_at: 0, sent: 0 }
 }
 
 // The time of the next Tick that the simulator needs, or None.
@@ -170,7 +170,7 @@ pub function (s: Simulator) deadline(): Option[i64] {
       }
     }
   }
-  return None;
+  None
 }
 
 function index_of(s: Simulator, address: string): Option[i32] {
@@ -179,17 +179,17 @@ function index_of(s: Simulator, address: string): Option[i32] {
       return Some(k);
     }
   }
-  return None;
+  None
 }
 
 function owned(bytes: [u8]): u8[] {
-  return binary.append_bytes([], bytes);
+  binary.append_bytes([], bytes)
 }
 
 // The Heart Rate Measurement for `bpm`, with one time between two beats.
 pub function measurement(bpm: i32): u8[] {
   let rr = (60 * 1024 / bpm.max(1)).min(65535);
-  return profile.HeartRate { bpm: bpm as u16, contact: profile.Detected, energy: None, rr: [rr as u16] }.encode();
+  profile.HeartRate { bpm: bpm as u16, contact: profile.Detected, energy: None, rr: [rr as u16] }.encode()
 }
 
 // The value of a characteristic or of its descriptor 2902 for the central
@@ -220,7 +220,7 @@ function value_of(s: Simulator, c: Option[Central], r: Request): Option[u8[]] {
   if r.ch == MAKER {
     return Some(owned("Fern".as_bytes()));
   }
-  return None;
+  None
 }
 
 // The answer to a read: the bytes of the value from the offset of the
@@ -233,7 +233,7 @@ function read(s: Simulator, r: Request): Command {
   if r.offset < 0 || r.offset > value.len() {
     return Respond { address: r.address, id: r.id, status: INVALID_OFFSET, offset: r.offset, value: [] };
   }
-  return Respond { address: r.address, id: r.id, status: SUCCESS, offset: r.offset, value: owned(value[r.offset:value.len()]) };
+  Respond { address: r.address, id: r.id, status: SUCCESS, offset: r.offset, value: owned(value[r.offset:value.len()]) }
 }
 
 // The mode that the bytes of a descriptor 2902 ask for, or the status for
@@ -249,7 +249,7 @@ function mode_of(value: [u8]): Result[queue.Mode, i32] {
   if value[0] == 1u8 && value[1] == 0u8 {
     return Ok(queue.Notify);
   }
-  return Err(REQUEST_NOT_SUPPORTED);
+  Err(REQUEST_NOT_SUPPORTED)
 }
 
 // The central `c` after a write of `value` to the request `r`, or the
@@ -275,12 +275,12 @@ function written(c: Central, r: Request, value: [u8], prepared: bool): Result[Ce
     // its first notification.
     return Ok(Central { ...c, level: mode, level_due: mode != queue.Off });
   }
-  return Err(WRITE_NOT_PERMITTED);
+  Err(WRITE_NOT_PERMITTED)
 }
 
 // A central that asked for no value.
 function new_central(address: string): Central {
-  return Central { address: address, rate: queue.Off, level: queue.Off, busy: false, level_due: false };
+  Central { address: address, rate: queue.Off, level: queue.Off, busy: false, level_due: false }
 }
 
 // The simulator with the central of `address`, and the index of that
@@ -290,7 +290,7 @@ function joined(own s: Simulator, address: string): (Simulator, i32) {
     return (s, k);
   }
   let k = s.centrals.len();
-  return (Simulator { ...s, centrals: s.centrals.append(new_central(address)) }, k);
+  (Simulator { ...s, centrals: s.centrals.append(new_central(address)) }, k)
 }
 
 function write(own s0: Simulator, now: i64, r: Request, value: [u8], respond: bool, prepared: bool): (Simulator, Command[]) {
@@ -314,7 +314,7 @@ function write(own s0: Simulator, now: i64, r: Request, value: [u8], respond: bo
     out = out.append(Respond { address: r.address, id: r.id, status: status, offset: r.offset, value: owned(value) });
   }
   let (next, sends) = flush(s);
-  return (next, out.concat(sends));
+  (next, out.concat(sends))
 }
 
 // A notification of the battery level for each central that needs the new
@@ -328,7 +328,7 @@ function flush(own s: Simulator): (Simulator, Command[]) {
       s = Simulator { ...s, centrals: s.centrals.with(k, Central { ...c, busy: true, level_due: false }) };
     }
   }
-  return (s, out);
+  (s, out)
 }
 
 // A heart rate measurement for each central that asked for it. A central
@@ -353,7 +353,7 @@ function beat(own s: Simulator, now: i64): (Simulator, Command[]) {
       sent += 1;
     }
   }
-  return (Simulator { ...s, centrals: centrals, beat_at: at, sent: sent }, out);
+  (Simulator { ...s, centrals: centrals, beat_at: at, sent: sent }, out)
 }
 
 function without(centrals: Central[], address: string): Central[] {
@@ -363,7 +363,7 @@ function without(centrals: Central[], address: string): Central[] {
       out = out.append(c);
     }
   }
-  return out;
+  out
 }
 
 // The simulator after the server took the service with the index `k`:
@@ -379,14 +379,14 @@ function after_service(own s: Simulator, k: i32, id: uuid.Uuid, status: i32): (S
   if k + 1 < all.len() {
     return (Simulator { ...s, stage: Adding(k + 1) }, [Add(all[k + 1])]);
   }
-  return (Simulator { ...s, stage: Starting(true) }, [Advertise([uuid.HEART_RATE], true)]);
+  (Simulator { ...s, stage: Starting(true) }, [Advertise([uuid.HEART_RATE], true)])
 }
 
 function sent(own s: Simulator, address: string): (Simulator, Command[]) {
   let Some(k) = index_of(s, address) else {
     return (s, []);
   };
-  return flush(Simulator { ...s, centrals: s.centrals.with(k, Central { ...s.centrals[k], busy: false }) });
+  flush(Simulator { ...s, centrals: s.centrals.with(k, Central { ...s.centrals[k], busy: false }) })
 }
 
 // The simulator after an event of the start: a service that the server
@@ -464,16 +464,16 @@ function event(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
     }
     return radio(Simulator { ...s, stage: Adding(0) }, now, e);
   }
-  return radio(s, now, e);
+  radio(s, now, e)
 }
 
 // True from Start to Stop, and false after a failure.
 pub function (s: Simulator) running(): bool {
-  return match s.stage {
+  match s.stage {
     Off => false,
     Failed(_) => false,
     _ => true,
-  };
+  }
 }
 
 // The simulator after a new battery level: each central that asked for
@@ -487,21 +487,21 @@ function level_set(own s: Simulator, percent: i32): (Simulator, Command[]) {
   for c in s.centrals {
     centrals = centrals.append(Central { ...c, level_due: c.level != queue.Off });
   }
-  return flush(Simulator { ...s, percent: to, centrals: centrals });
+  flush(Simulator { ...s, percent: to, centrals: centrals })
 }
 
 function start(own s: Simulator): (Simulator, Command[]) {
   if s.running() {
     return (s, []);
   }
-  return (Simulator { ...s, stage: Opening, centrals: [], sent: 0 }, [Open, Add(services()[0])]);
+  (Simulator { ...s, stage: Opening, centrals: [], sent: 0 }, [Open, Add(services()[0])])
 }
 
 function stop(own s: Simulator): (Simulator, Command[]) {
   if !s.running() {
     return (Simulator { ...s, stage: Off }, []);
   }
-  return (Simulator { ...s, stage: Off, centrals: [] }, [Shut]);
+  (Simulator { ...s, stage: Off, centrals: [] }, [Shut])
 }
 
 // The simulator after `input` at the time `now`, and the commands for the

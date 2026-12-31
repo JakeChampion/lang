@@ -57,7 +57,7 @@ function free_frame(own f: draw.Frame): () {
 struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool], now: Cell[i64], layers: Cell[bool], shows: Cell[i32], redrawn: Cell[i32] }
 
 function new_log(): Log {
-  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0) };
+  Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0) }
 }
 
 // The bytes of the file `path`, or no byte.
@@ -68,11 +68,11 @@ function file(l: Log, path: string): u8[] {
       return l.files.get()[k];
     }
   }
-  return [];
+  []
 }
 
 function text(l: Log, path: string): string {
-  return unsafe { string_from_bytes_unchecked(file(l, path)) };
+  unsafe { string_from_bytes_unchecked(file(l, path)) }
 }
 
 function put(l: Log, path: string, bytes: u8[]): () {
@@ -105,18 +105,18 @@ function bytes_of(s: string): u8[] {
   for b in s.as_bytes() {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 function asked_for(l: Log, url: string): i64 {
   l.urls.set(l.urls.get().append(url));
-  return 42i64;
+  42i64
 }
 
 // Each look at the clock is a millisecond after the last one.
 function ticked(l: Log): i64 {
   l.now.set(l.now.get() + 1000000i64);
-  return l.now.get();
+  l.now.get()
 }
 
 function showed(f: draw.Frame, l: Log, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () {
@@ -128,7 +128,7 @@ function showed(f: draw.Frame, l: Log, over: draw.Frame, changed: bool, small: O
 }
 
 function fake(f: draw.Frame, l: Log): control.Device {
-  return control.Device {
+  control.Device {
     read: (path: string): string => text(l, path),
     write: (path: string, t: string): () => put(l, path, bytes_of(t)),
     read_bytes: (path: string): u8[] => file(l, path),
@@ -162,33 +162,33 @@ function fake(f: draw.Frame, l: Log): control.Device {
     fetched: (name: string): u8[] => l.came.get(),
     forget: (id: i64): () => l.gone.set(l.gone.get() + 1),
     phone: (): string => "PHONE",
-  };
+  }
 }
 
 // The app `s` after event `e`. The test can use `s` again.
 function at(s: control.App, e: android.Event): control.App {
-  return control.step(control.App { ...s, dirty: s.dirty }, e);
+  control.step(control.App { ...s, dirty: s.dirty }, e)
 }
 
 // The app after its window shows.
 function shown(f: draw.Frame, l: Log): control.App {
   let s = at(control.new(fake(f, l), "/data"), android.Start);
-  return at(s, android.WindowCreated(android.Window { ptr: 1 as usize }));
+  at(s, android.WindowCreated(android.Window { ptr: 1 as usize }))
 }
 
 function tap(s: control.App, x: i32, y: i32): control.App {
   let t = at(s, android.Touch(0, x as f32, y as f32));
-  return at(t, android.Touch(1, x as f32, y as f32));
+  at(t, android.Touch(1, x as f32, y as f32))
 }
 
 // A tap on the middle of `r`.
 function tap_on(s: control.App, r: look.Rect): control.App {
-  return tap(s, r.x + r.w / 2, r.y + r.h / 2);
+  tap(s, r.x + r.w / 2, r.y + r.h / 2)
 }
 
 // A tap on the row `k` of the list.
 function tap_row(s: control.App, k: i32): control.App {
-  return tap_on(s, ui.row_rect(W, H, s.top, s.scroll, k));
+  tap_on(s, ui.row_rect(W, H, s.top, s.scroll, k))
 }
 
 // The app after `n` frames of the display, from frame `from`.
@@ -197,11 +197,11 @@ function frames(s: control.App, from: i32, n: i32): control.App {
   for k in 0..n {
     t = at(t, android.Vsync((from + k + 1) as i64 * FRAME_NS));
   }
-  return t;
+  t
 }
 
 function back(s: control.App): control.App {
-  return at(at(s, android.Key(4, 0)), android.Key(4, 1));
+  at(at(s, android.Key(4, 0)), android.Key(4, 1))
 }
 
 function save(f: draw.Frame, name: string): () {
@@ -216,7 +216,7 @@ function fingers(s: control.App, l: Log, action: i32, points: f32[]): control.Ap
   l.fingers.set(points);
   let x = if points.len() > 0 { points[0] } else { 0.0f32 };
   let y = if points.len() > 1 { points[1] } else { 0.0f32 };
-  return at(s, android.Touch(action, x, y));
+  at(s, android.Touch(action, x, y))
 }
 
 // The count of the pictures that the machine of `s` made, or -1.
@@ -224,7 +224,7 @@ function pictures(s: control.App): i32 {
   if let Some(m) = s.machine {
     return console.frames(m);
   }
-  return -1;
+  -1
 }
 
 // The shade of the pixel at `x` and `y` of the machine of `s`, or -1.
@@ -232,7 +232,7 @@ function shade(s: control.App, x: i32, y: i32): i32 {
   if let Some(m) = s.machine {
     return console.pixel(m, x, y);
   }
-  return -1;
+  -1
 }
 
 function free_machine(s: control.App): () {
@@ -243,13 +243,13 @@ function free_machine(s: control.App): () {
 
 // The app with the ROM of the app on the machine.
 function in_demo(f: draw.Frame, l: Log): control.App {
-  return tap_row(shown(f, l), 0);
+  tap_row(shown(f, l), 0)
 }
 
 // A ROM for a cartridge with a battery. Its program sends the first byte
 // of the memory of the cartridge, and then writes 5A there.
 function saving_rom(): u8[] {
-  return testrom.cartridge(0x03, 2, 2, testrom.joined([[0x3E, 0x0A, 0xEA, 0x00, 0x00, 0xFA, 0x00, 0xA0], testrom.SEND, [0x3E, 0x5A, 0xEA, 0x00, 0xA0], testrom.STAY]));
+  testrom.cartridge(0x03, 2, 2, testrom.joined([[0x3E, 0x0A, 0xEA, 0x00, 0x00, 0xFA, 0x00, 0xA0], testrom.SEND, [0x3E, 0x5A, 0xEA, 0x00, 0xA0], testrom.STAY]))
 }
 
 // The first page is the list, with the ROM of the app. No frame comes for
@@ -262,7 +262,7 @@ function test_list_shows(): test.TestOutcome {
   save(f, "list");
   let row = ui.row_rect(W, H, 0, 0, 0);
   let got = s.page.to_string() + " " + l.posted.get().to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string() + " " + (f.pixel(row.x + row.w / 2, row.y + 1) == look.outline()).to_string() + " " + s.machine.is_some().to_string();
-  return test.assert_eq(got, "0 1 0 false true false");
+  test.assert_eq(got, "0 1 0 false true false")
 }
 
 // A tap on DEMO starts the machine: it runs for each frame of the display,
@@ -282,7 +282,7 @@ function test_demo_runs(): test.TestOutcome {
   let dark = f.pixel(lay.lcd.x + 49 * lay.scale + 1, lay.lcd.y + 17 * lay.scale + 1) == draw.rgb(0, 0, 0);
   let light = f.pixel(lay.lcd.x, lay.lcd.y) == draw.rgb(255, 255, 255);
   got += (pictures(s) >= 29 && pictures(s) <= 31).to_string() + " " + (l.posted.get() - before == pictures(s)).to_string() + " " + l.sounds.get().to_string() + " " + l.asked.get().to_string() + " " + dark.to_string() + " " + light.to_string() + " " + s.name;
-  return test.assert_eq(got, "1 1 true 0 true true 30 31 true true ");
+  test.assert_eq(got, "1 1 true 0 true true 30 31 true true ")
 }
 
 // A display of 120 Hz gets a frame of the app only for a new picture of
@@ -299,7 +299,7 @@ function test_fast_display(): test.TestOutcome {
     s = at(s, android.Vsync(2i64 * FRAME_NS + (k + 1) as i64 * (FRAME_NS / 2i64)));
   }
   let shown = l.posted.get() - before;
-  return test.assert_eq(f"{shown == pictures(s) - made} {shown >= 29 && shown <= 31}", "true true");
+  test.assert_eq(f"{shown == pictures(s) - made} {shown >= 29 && shown <= 31}", "true true")
 }
 
 // With a GPU, the app draws its frame one time and then gives only the
@@ -331,7 +331,7 @@ function test_layers(): test.TestOutcome {
     draw.release(small);
   }
   free_machine(s);
-  return test.assert_eq(got, "true 0 0 0 0 0");
+  test.assert_eq(got, "true 0 0 0 0 0")
 }
 
 // The machine and its sound stop while Android pauses the app, and go on
@@ -348,7 +348,7 @@ function test_pause(): test.TestOutcome {
   let got = f"{pictures(s) - made} {l.asked.get() - asked} ";
   s = frames(at(s, android.Resume), 20, 10);
   let more = pictures(s) - made;
-  return test.assert_eq(got + (more >= 9 && more <= 11).to_string(), "0 0 true");
+  test.assert_eq(got + (more >= 9 && more <= 11).to_string(), "0 0 true")
 }
 
 // A machine that got no frame for a long time runs for a short time only.
@@ -374,7 +374,7 @@ function test_sound_paces(): test.TestOutcome {
   let full = pictures(s) - at90;
   s = frames(control.App { ...s, sound: false }, 120, 30);
   let quiet = pictures(s) - at90 - full;
-  return test.assert_eq(steady.to_string() + " " + (hungry > steady * 2).to_string() + " " + (full >= 14 && full <= 16).to_string() + " " + (quiet >= 29 && quiet <= 30).to_string(), "30 true true true");
+  test.assert_eq(steady.to_string() + " " + (hungry > steady * 2).to_string() + " " + (full >= 14 && full <= 16).to_string() + " " + (quiet >= 29 && quiet <= 30).to_string(), "30 true true true")
 }
 
 function test_long_frame(): test.TestOutcome {
@@ -385,7 +385,7 @@ function test_long_frame(): test.TestOutcome {
   defer free_machine(s);
   let before = pictures(s);
   s = at(s, android.Vsync(1000i64 * FRAME_NS));
-  return test.assert_eq((pictures(s) - before <= 4).to_string(), "true");
+  test.assert_eq((pictures(s) - before <= 4).to_string(), "true")
 }
 
 // A finger on the pad holds its direction, and the ball of the ROM of the
@@ -408,7 +408,7 @@ function test_pad_moves_the_ball(): test.TestOutcome {
     moved = moved || shade(s, x, 76) == 3;
   }
   got += s.touched.to_string() + " " + shade(s, 80, 76).to_string() + " " + moved.to_string();
-  return test.assert_eq(got, "1 true 0 0 true");
+  test.assert_eq(got, "1 true 0 0 true")
 }
 
 // Two fingers hold two buttons. When one lifts, the other stays.
@@ -426,7 +426,7 @@ function test_two_fingers(): test.TestOutcome {
   s = fingers(s, l, 6, [lay.a_x as f32, lay.a_y as f32]);
   got += s.touched.to_string() + " ";
   s = fingers(s, l, 2, [lay.b_x as f32, lay.b_y as f32]);
-  return test.assert_eq(got + s.touched.to_string(), "18 16 32");
+  test.assert_eq(got + s.touched.to_string(), "18 16 32")
 }
 
 // The keys of a keyboard and of a controller hold the buttons.
@@ -443,7 +443,7 @@ function test_keys(): test.TestOutcome {
   // A key on the list holds no button.
   let t = at(shown(f, l), android.Key(96, 0));
   got += keys.held(keys.plain(), 102).to_string() + " " + keys.held(keys.plain(), 47).to_string() + " ";
-  return test.assert_eq(got + t.typed.to_string(), "17 144 32 0 256 512 0");
+  test.assert_eq(got + t.typed.to_string(), "17 144 32 0 256 512 0")
 }
 
 // MENU shows the list with a row that goes back to the machine. The
@@ -465,7 +465,7 @@ function test_menu_and_resume(): test.TestOutcome {
   s = tap_row(s, 0);
   got += s.page.to_string() + " " + (pictures(s) == paused).to_string() + " ";
   s = frames(s, 100, 5);
-  return test.assert_eq(got + (pictures(s) > paused).to_string() + " " + l.on.get().to_string(), "0 false 0 0 true 1 true true true");
+  test.assert_eq(got + (pictures(s) > paused).to_string() + " " + l.on.get().to_string(), "0 false 0 0 true 1 true true true")
 }
 
 // The back key shows the list from the machine, and closes the app from
@@ -478,7 +478,7 @@ function test_back_key(): test.TestOutcome {
   defer free_machine(s);
   let got = s.page.to_string() + " " + l.closed.get().to_string() + " ";
   s = back(s);
-  return test.assert_eq(got + l.closed.get().to_string(), "0 false true");
+  test.assert_eq(got + l.closed.get().to_string(), "0 false true")
 }
 
 // The settings change the sound and the shades, and keep them in a file.
@@ -501,7 +501,7 @@ function test_settings(): test.TestOutcome {
   let again = shown(f, l);
   got += again.sound.to_string() + " " + again.palette.to_string() + " ";
   let third = tap_row(tap_row(tap_on(again, ui.settings_button(W, H)), 1), 0);
-  return test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on|look 0|soft 0|ahead 0|times 0| 0 0 false 2 0 true 0");
+  test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on|look 0|soft 0|ahead 0|times 0| 0 0 false 2 0 true 0")
 }
 
 // OPEN A ROM shows the picker of documents.
@@ -510,7 +510,7 @@ function test_pick(): test.TestOutcome {
   defer free_frame(f);
   let l = new_log();
   let s = tap_on(shown(f, l), ui.main_button(W, H));
-  return test.assert_eq(l.picks.get().to_string() + " " + s.page.to_string(), "1 0");
+  test.assert_eq(l.picks.get().to_string() + " " + s.page.to_string(), "1 0")
 }
 
 // A ROM that the person chose goes in the files of the app and at the top
@@ -530,7 +530,7 @@ function test_import(): test.TestOutcome {
   got += again.library.len().to_string() + " ";
   again = frames(tap_row(again, 2), 0, 3);
   defer free_machine(again);
-  return test.assert_eq(got + again.page.to_string() + " " + again.name + " " + (pictures(again) > 0).to_string(), "1 MY-GAME-V1 MY-GAME-V1| 32768 MY-GAME-V1|SECOND| 2 1 SECOND true");
+  test.assert_eq(got + again.page.to_string() + " " + again.name + " " + (pictures(again) > 0).to_string(), "1 MY-GAME-V1 MY-GAME-V1| 32768 MY-GAME-V1|SECOND| 2 1 SECOND true")
 }
 
 // A patch waits for a tap on its ROM and then makes a new ROM, which starts.
@@ -557,7 +557,7 @@ function test_patch(): test.TestOutcome {
   s = control.imported(s, "other.ips", patch);
   s = tap_row(s, 3);
   defer free_machine(s);
-  return test.assert_eq(got + s.page.to_string() + " " + s.patch.len().to_string(), "OLD 0 Tap the ROM of this patch. 1 NEW-ONE NEW-ONE|OLD| 90 true 0 0");
+  test.assert_eq(got + s.page.to_string() + " " + s.patch.len().to_string(), "OLD 0 Tap the ROM of this patch. 1 NEW-ONE NEW-ONE|OLD| 90 true 0 0")
 }
 
 // A ROM of the Game Boy Advance console starts the machine of that
@@ -574,7 +574,7 @@ function test_import_advance(): test.TestOutcome {
   s = fingers(s, l, 0, [(lay.left.x + 4) as f32, (lay.left.y + 4) as f32]);
   got += s.touched.to_string() + " ";
   s = fingers(s, l, 0, [(lay.right.x + 4) as f32, (lay.right.y + 4) as f32]);
-  return test.assert_eq(got + s.touched.to_string(), "1 WIDE true true 240 256 512");
+  test.assert_eq(got + s.touched.to_string(), "1 WIDE true true 240 256 512")
 }
 
 // A ROM of the NES console starts the machine of that console. It has no
@@ -588,7 +588,7 @@ function test_import_nes(): test.TestOutcome {
   defer free_machine(s);
   save(f, "play-nes");
   let lay = panel.layout_for(W, H, 0, panel.face(s.machine));
-  return test.assert_eq(s.page.to_string() + " " + s.name + " " + (pictures(s) > 0).to_string() + " " + lay.shoulders.to_string() + " " + (lay.lcd.w / lay.scale).to_string() + " " + (lay.lcd.h / lay.scale).to_string(), "1 SQUARE true false 256 240");
+  test.assert_eq(s.page.to_string() + " " + s.name + " " + (pictures(s) > 0).to_string() + " " + lay.shoulders.to_string() + " " + (lay.lcd.w / lay.scale).to_string() + " " + (lay.lcd.h / lay.scale).to_string(), "1 SQUARE true false 256 240")
 }
 
 // A ROM of the SNES console starts the machine of that console, and its
@@ -606,12 +606,12 @@ function test_import_snes(): test.TestOutcome {
   s = fingers(s, l, 0, [lay.x_x as f32, lay.x_y as f32]);
   got += s.touched.to_string() + " ";
   s = fingers(s, l, 0, [(lay.left.x + 4) as f32, (lay.left.y + 4) as f32]);
-  return test.assert_eq(got + s.touched.to_string() + " " + keys.held(keys.plain(), 99).to_string() + " " + keys.held(keys.plain(), 31).to_string(), "1 SUPER true 256 224 1024 256 1024 2048");
+  test.assert_eq(got + s.touched.to_string() + " " + keys.held(keys.plain(), 99).to_string() + " " + keys.held(keys.plain(), 31).to_string(), "1 SUPER true 256 224 1024 256 1024 2048")
 }
 
 // A tap on the button `r` of the bar.
 function bar(s: control.App, r: look.Rect): control.App {
-  return at(s, android.Touch(0, (r.x + 10) as f32, (r.y + 10) as f32));
+  at(s, android.Touch(0, (r.x + 10) as f32, (r.y + 10) as f32))
 }
 
 // SAVE shows the slots, and a tap keeps the state in the files of one. LOAD
@@ -644,7 +644,7 @@ function test_slots(): test.TestOutcome {
   s = tap_on(s, ui.slot_rect(W, H, 0, 1));
   defer free_machine(s);
   got += s.page.to_string() + " " + (file(l, "/data/GAME.picture2") == old).to_string() + " ";
-  return test.assert_eq(got + back(bar(s, lay.save)).page.to_string(), "1 true 3 30 0 5 true 5 1 true 4 4 1 true 1 false 1");
+  test.assert_eq(got + back(bar(s, lay.save)).page.to_string(), "1 true 3 30 0 5 true 5 1 true 4 4 1 true 1 false 1")
 }
 
 // The machine runs as fast as the setting tells, with no sound.
@@ -664,7 +664,7 @@ function test_fast(): test.TestOutcome {
   got += s.speed.to_string() + " " + (pictures(s) - before).to_string() + " ";
   s = control.imported(back(s), "game.gb", demo.rom());
   defer free_machine(s);
-  return test.assert_eq(got + s.fast.to_string(), "true 30 0 4 40 false");
+  test.assert_eq(got + s.fast.to_string(), "true 30 0 4 40 false")
 }
 
 // The buttons move with a finger on their page and get a size, for a high
@@ -697,7 +697,7 @@ function test_places(): test.TestOutcome {
   s = tap_on(s, ui.place_rect(lay, ui.RESET));
   got += s.high[0].dx.to_string() + " " + s.high[0].size.to_string() + " ";
   s = tap_on(s, ui.place_rect(lay, ui.DONE));
-  return test.assert_eq(got + s.page.to_string(), "6 0 99 -100 110 true 99 1 0 0 100 2");
+  test.assert_eq(got + s.page.to_string(), "6 0 99 -100 110 true 99 1 0 0 100 2")
 }
 
 // The person gives a button a key. The app keeps it, the old key of the
@@ -725,7 +725,7 @@ function test_controller(): test.TestOutcome {
   l.axes.set([0.1f32, 0.1f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32]);
   s = at(s, android.Joystick(0));
   defer free_machine(s);
-  return test.assert_eq(got + (s.tilted & 0xFFFF).to_string() + " " + s.fast.to_string() + " " + s.rewound.to_string(), "7 -1 98 16 0 5 2 true 0 false true");
+  test.assert_eq(got + (s.tilted & 0xFFFF).to_string() + " " + s.fast.to_string() + " " + s.rewound.to_string(), "7 -1 98 16 0 5 2 true 0 false true")
 }
 
 // The phone vibrates one time for each button that goes down, and not when
@@ -747,7 +747,7 @@ function test_vibration_and_turn(): test.TestOutcome {
   defer free_machine(again);
   again = fingers(again, l, 0, a);
   free_machine(s);
-  return test.assert_eq(got + (l.taps.get() - then).to_string() + " " + l.turned.get().to_string(), "0 1 1 false 0 1");
+  test.assert_eq(got + (l.taps.get() - then).to_string() + " " + l.turned.get().to_string(), "0 1 1 false 0 1")
 }
 
 // Each page fits a wide window, and a finger finds the buttons there.
@@ -767,7 +767,7 @@ function test_wide_window(): test.TestOutcome {
   l.wide.set(false);
   s = at(s, android.WindowResized(android.Window { ptr: 1 as usize }));
   defer free_machine(s);
-  return test.assert_eq(got + tap_on(s, ui.main_button(W, H)).page.to_string(), "1 16 true 2 0");
+  test.assert_eq(got + tap_on(s, ui.main_button(W, H)).page.to_string(), "1 16 true 2 0")
 }
 
 // The machine goes back on the tape while a finger holds the button, and
@@ -790,7 +790,7 @@ function test_rewind(): test.TestOutcome {
   // The tape ends at the start of the game.
   s = frames(fingers(s, l, 0, point), 170, 200);
   defer free_machine(s);
-  return test.assert_eq(got + (pictures(s) <= 1).to_string(), "true true false 30 true");
+  test.assert_eq(got + (pictures(s) <= 1).to_string(), "true true false 30 true")
 }
 
 // A game goes on from where the person left it, also after Android stops
@@ -813,7 +813,7 @@ function test_goes_on(): test.TestOutcome {
   got += (pictures(s) > 40).to_string() + " ";
   s = control.imported(s, "game.gb", demo.rom().with(0x7FFF, 9u8));
   defer free_machine(s);
-  return test.assert_eq(got + pictures(s).to_string(), "true 1 0 true 0");
+  test.assert_eq(got + pictures(s).to_string(), "true 1 0 true 0")
 }
 
 // A file that is not a ROM leaves a note on the list, and no file.
@@ -828,7 +828,7 @@ function test_refused(): test.TestOutcome {
   // A ROM that starts takes the note away.
   let u = tap_row(t, 0);
   defer free_machine(u);
-  return test.assert_eq(got + t.note + " " + u.note.len().to_string(), "0 This file is not a ROM. 0 0 Fern GB could not read the file. 0");
+  test.assert_eq(got + t.note + " " + u.note.len().to_string(), "0 This file is not a ROM. 0 0 Fern GB could not read the file. 0")
 }
 
 // A ROM whose file is not there leaves a note, and the machine that ran
@@ -842,7 +842,7 @@ function test_lost_file(): test.TestOutcome {
   defer free_machine(s);
   let before = pictures(s);
   s = tap_row(back(s), 4);
-  return test.assert_eq(s.page.to_string() + " " + s.note + " " + (pictures(s) == before).to_string(), "0 This file is not a ROM. true");
+  test.assert_eq(s.page.to_string() + " " + s.note + " " + (pictures(s) == before).to_string(), "0 This file is not a ROM. true")
 }
 
 // The memory of a cartridge with a battery goes in a file when the person
@@ -862,7 +862,7 @@ function test_battery_file(): test.TestOutcome {
   again = frames(tap_on(again, ui.small_button(W, H)), 0, 3);
   defer free_machine(again);
   let second = if let Some(m) = again.machine { console.serial(m).as_bytes()[0] as i32 } else { -1 };
-  return test.assert_eq(got + first.to_string() + " " + second.to_string(), "0 8192 90 255 90");
+  test.assert_eq(got + first.to_string() + " " + second.to_string(), "0 8192 90 255 90")
 }
 
 // The memory goes in its file when the app stops also.
@@ -875,13 +875,13 @@ function test_battery_on_stop(): test.TestOutcome {
   s = at(at(s, android.Pause), android.Stop);
   let before = l.posted.get();
   s = at(s, android.WindowRedraw(android.Window { ptr: 1 as usize }));
-  return test.assert_eq(file(l, "/data/SAVER.sav").len().to_string() + " " + s.shown.to_string() + " " + (l.posted.get() - before).to_string() + " " + s.touched.to_string(), "8192 false 0 0");
+  test.assert_eq(file(l, "/data/SAVER.sav").len().to_string() + " " + s.shown.to_string() + " " + (l.posted.get() - before).to_string() + " " + s.touched.to_string(), "8192 false 0 0")
 }
 
 // The name of the files of a document has no character of a path.
 function test_file_names(): test.TestOutcome {
   let got = control.file_name("Tetris (World).gb") + " " + control.file_name("a.b.c.gb") + " [" + control.file_name("!!!.gb") + "] " + control.file_name("an-extremely-long-name-of-a-rom-file.gb").len().to_string() + " " + control.file_name("rom") + " " + control.file_name("../a/b c.gb");
-  return test.assert_eq(got, "TETRIS-WORLD A-B-C [] 28 ROM A-B-C");
+  test.assert_eq(got, "TETRIS-WORLD A-B-C [] 28 ROM A-B-C")
 }
 
 // A finger that moves on a long list moves the list, and its lift is not a
@@ -909,12 +909,12 @@ function test_list_moves(): test.TestOutcome {
   s = at(s, android.Touch(2, 270.0f32, (y - 5000) as f32));
   got += (s.scroll == ui.max_scroll(W, H, 0, 31)).to_string() + " ";
   s = at(s, android.Touch(2, 270.0f32, (y + 5000) as f32));
-  return test.assert_eq(got + s.scroll.to_string(), "0 200 0 true 0");
+  test.assert_eq(got + s.scroll.to_string(), "0 200 0 true 0")
 }
 
 // A tap on the cross of the row `k`.
 function tap_cross(s: control.App, k: i32): control.App {
-  return tap_on(s, ui.cross_rect(ui.row_rect(W, H, s.top, s.scroll, k)));
+  tap_on(s, ui.cross_rect(ui.row_rect(W, H, s.top, s.scroll, k)))
 }
 
 // The files of the ROMs A, B and C, with the saves of A and B.
@@ -942,7 +942,7 @@ function test_delete(): test.TestOutcome {
   got += l.closed.get().to_string() + " ";
   s = tap_row(s, 1);
   save(f, "deleted");
-  return test.assert_eq(got + s.library.join(",") + " " + text(l, "/data/library").replace("\n", ",") + " " + l.paths.get().join(" ") + " " + s.note, "A []03 []03 []03 []03 false B,C B,C, /data/library /data/B.gb /data/B.sav /data/C.gb A is deleted.");
+  test.assert_eq(got + s.library.join(",") + " " + text(l, "/data/library").replace("\n", ",") + " " + l.paths.get().join(" ") + " " + s.note, "A []03 []03 []03 []03 false B,C B,C, /data/library /data/B.gb /data/B.sav /data/C.gb A is deleted.")
 }
 
 // The ROM that runs goes with its machine, and its memory makes no new
@@ -956,12 +956,12 @@ function test_delete_running(): test.TestOutcome {
   s = tap_row(tap_cross(s, 4), 4);
   let got = s.machine.is_some().to_string() + " [" + s.name + "] " + s.library.join(",") + " ";
   s = back(s);
-  return test.assert_eq(got + l.closed.get().to_string() + " " + l.paths.get().join(" "), "false [] A,C true /data/library /data/A.gb /data/A.sav /data/A.state /data/C.gb");
+  test.assert_eq(got + l.closed.get().to_string() + " " + l.paths.get().join(" "), "false [] A,C true /data/library /data/A.gb /data/A.sav /data/A.state /data/C.gb")
 }
 
 // The byte at `a` of the memory of the machine of `s`.
 function byte(s: control.App, a: i32): i32 {
-  return if let Some(m) = s.machine { console.peek(m, a) } else { -1 };
+  if let Some(m) = s.machine { console.peek(m, a) } else { -1 }
 }
 
 // The app after the keys of `text` on the screen.
@@ -975,7 +975,7 @@ function wrote(s: control.App, text: string): control.App {
       }
     }
   }
-  return t;
+  t
 }
 
 // A code that the person types changes the memory of the game for each
@@ -1005,7 +1005,7 @@ function test_cheats(): test.TestOutcome {
   free_machine(s);
   let again = frames(tap_row(shown(f, l), 1), 30, 2);
   defer free_machine(again);
-  return test.assert_eq(got + byte(again, 0xDD80).to_string(), "10 NOT A CODE FOR THIS GAME 9 + 015A80DD|015A80DD|| 90 7 -  90");
+  test.assert_eq(got + byte(again, 0xDD80).to_string(), "10 NOT A CODE FOR THIS GAME 9 + 015A80DD|015A80DD|| 90 7 -  90")
 }
 
 // PASTE takes the cheats of a text with names. The cross of a cheat asks, and
@@ -1029,7 +1029,7 @@ function test_paste(): test.TestOutcome {
   got += s.cheats.len().to_string() + " " + s.cheats[0].name + " " + s.steps.len().to_string() + " ";
   s = back(back(s));
   s = tap_row(tap_cross(shown(f, l), 1), 1);
-  return test.assert_eq(got + l.paths.get().join(" "), "MANY LIVES 010580DD, LONG NAME OF A CHEAT 010681DD+010782DD, 1 LONG NAME OF A CHEAT 0 /data/library clipboard");
+  test.assert_eq(got + l.paths.get().join(" "), "MANY LIVES 010580DD, LONG NAME OF A CHEAT 010681DD+010782DD, 1 LONG NAME OF A CHEAT 0 /data/library clipboard")
 }
 
 // The settings write a file with the saves of all games and no ROM. A phone
@@ -1058,7 +1058,7 @@ function test_backup(): test.TestOutcome {
   s = control.imported(s, "saves.zip", zipped);
   save(f, "saves-back");
   free_machine(t);
-  return test.assert_eq(got + s.note + " " + file(l, "/data/SAVER.sav").len().to_string() + " " + s.machine.is_some().to_string(), "fern-gb-saves.zip Your saves are back. /data/SAVER.sav /data/SAVER.left /data/SAVER.cover 90 Your saves are back. Open it again to replace your saves. 1 Your saves are back. 8192 false");
+  test.assert_eq(got + s.note + " " + file(l, "/data/SAVER.sav").len().to_string() + " " + s.machine.is_some().to_string(), "fern-gb-saves.zip Your saves are back. /data/SAVER.sav /data/SAVER.left /data/SAVER.cover 90 Your saves are back. Open it again to replace your saves. 1 Your saves are back. 8192 false")
 }
 
 // The memory of a cartridge from a different emulator waits for a tap on its
@@ -1082,7 +1082,7 @@ function test_save_file(): test.TestOutcome {
   s = control.imported(back(s), "x.sav", memory.take(100));
   s = tap_row(s, 4);
   defer free_machine(s);
-  return test.assert_eq(got + s.page.to_string() + " " + s.note, "Tap the ROM of this save. 1 77 77 0 This save is for a different game.");
+  test.assert_eq(got + s.page.to_string() + " " + s.note, "Tap the ROM of this save. 1 77 77 0 This save is for a different game.")
 }
 
 // The pictures come early with RUN AHEAD, and the machine itself is the same:
@@ -1108,7 +1108,7 @@ function test_ahead(): test.TestOutcome {
     got += crc32.of(console.snapshot(m)).to_string() + " " + crc32.of(f.bytes()).to_string() + " ";
   }
   let parts = got.split(" ");
-  return test.assert_eq((parts[0] == parts[2]).to_string() + " " + (parts[1] == parts[3]).to_string(), "true false");
+  test.assert_eq((parts[0] == parts[2]).to_string() + " " + (parts[1] == parts[3]).to_string(), "true false")
 }
 
 // The page of the game of two persons shows the phones that search, and then
@@ -1131,7 +1131,7 @@ function test_two_players(): test.TestOutcome {
   let no = tap_row(asks, 1);
   got += no.party.phase.to_string() + " " + no.party.orders.hang.to_string() + " ";
   let out = back(no);
-  return test.assert_eq(got + out.page.to_string() + " " + out.party.phase.to_string(), "11 1 1 OTHER PHONE: DEMO 1 true 0 0");
+  test.assert_eq(got + out.page.to_string() + " " + out.party.phase.to_string(), "11 1 1 OTHER PHONE: DEMO 1 true 0 0")
 }
 
 // TIMES shows a line with the times of the last 60 frames.
@@ -1143,7 +1143,7 @@ function test_times(): test.TestOutcome {
   s = frames(at(s, android.Key(22, 0)), 30, 32);
   defer free_machine(s);
   save(f, "times");
-  return test.assert_eq(s.meter.line, "492 FPS  WORK 1.0 MAX 1.0  SOUND 60  BUTTON 2.0");
+  test.assert_eq(s.meter.line, "492 FPS  WORK 1.0 MAX 1.0  SOUND 60  BUTTON 2.0")
 }
 
 // The last game that ran is the first one of the list, with a picture of the
@@ -1161,7 +1161,7 @@ function test_covers(): test.TestOutcome {
     got += cover.w.to_string() + " ";
   }
   let t = shown(f, l);
-  return test.assert_eq(got + t.library.join(",") + " " + t.covers[0].w.to_string() + "x" + t.covers[0].h.to_string(), "C,A,B 80 0 0 C,A,B 80x72");
+  test.assert_eq(got + t.library.join(",") + " " + t.covers[0].w.to_string() + "x" + t.covers[0].h.to_string(), "C,A,B 80 0 0 C,A,B 80x72")
 }
 
 // The search shows the games that have the text in their name. A keyboard
@@ -1184,7 +1184,7 @@ function test_find(): test.TestOutcome {
   got += s.query + " ";
   s = tap_on(s, typing.row(W, H, ui.find_field(W, H, 0), 0));
   defer free_machine(s);
-  return test.assert_eq(got + s.page.to_string() + " " + s.name + " " + s.library.join(","), "8 3 RED RED-T 1 RED-TWO RED-TWO,RED-ONE,BLUE");
+  test.assert_eq(got + s.page.to_string() + " " + s.name + " " + s.library.join(","), "8 3 RED RED-T 1 RED-TWO RED-TWO,RED-ONE,BLUE")
 }
 
 // A controller moves through a page, and the list moves with it. The key A
@@ -1216,7 +1216,7 @@ function test_roam(): test.TestOutcome {
   got += s.cursor.to_string() + " ";
   s = tap_on(s, ui.settings_button(W, H));
   got += s.page.to_string() + " " + s.cursor.to_string() + " ";
-  return test.assert_eq(got + at(s, android.Key(97, 0)).page.to_string(), "20 true 1 GAME-19 19 2 -1 0");
+  test.assert_eq(got + at(s, android.Key(97, 0)).page.to_string(), "20 true 1 GAME-19 19 2 -1 0")
 }
 
 // Another app gives a ROM before the window shows, and the ROM runs. A file
@@ -1232,18 +1232,18 @@ function test_given(): test.TestOutcome {
   let got = s.page.to_string() + " " + s.name + " " + (l.posted.get() > 0).to_string() + " ";
   s = at(control.refused(control.App { ...s, dirty: true }, "No."), android.Tick);
   defer free_machine(s);
-  return test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.name + " " + l.quiet.get().to_string(), "1 MY-GAME-V2-1 true 0 No. MY-GAME-V2-1 1");
+  test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.name + " " + l.quiet.get().to_string(), "1 MY-GAME-V2-1 true 0 No. MY-GAME-V2-1 1")
 }
 
 // The app with the page of the free games.
 function in_free(f: draw.Frame, l: Log): control.App {
-  return tap_on(shown(f, l), ui.free_button(W, H));
+  tap_on(shown(f, l), ui.free_button(W, H))
 }
 
 // The app at the next look at its download.
 function looked(s: control.App, l: Log): control.App {
   l.now.set(l.now.get() + 400000000i64);
-  return at(s, android.Tick);
+  at(s, android.Tick)
 }
 
 function far(l: Log, status: i32, done: i64, total: i64): () {
@@ -1272,7 +1272,7 @@ function test_free_game(): test.TestOutcome {
   s = tap_on(back(s), ui.free_button(W, H));
   s = tap_row(s, 1);
   defer free_machine(s);
-  return test.assert_eq(got + s.page.to_string() + " " + l.urls.get().len().to_string(), "3 true 0 true 45% - TAP TO STOP 1 APOTRIS APOTRIS 1 [] 1 1");
+  test.assert_eq(got + s.page.to_string() + " " + l.urls.get().len().to_string(), "3 true 0 true 45% - TAP TO STOP 1 APOTRIS APOTRIS 1 [] 1 1")
 }
 
 // A download that ends while a game runs does not stop that game. The free
@@ -1286,7 +1286,7 @@ function test_free_behind_a_game(): test.TestOutcome {
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(saving_rom());
   s = looked(s, l);
-  return test.assert_eq(s.page.to_string() + " [" + s.name + "] " + s.library.join(",") + " " + s.note, "1 [] UCITY-ADVANCE uCity Advance is in the list.");
+  test.assert_eq(s.page.to_string() + " [" + s.name + "] " + s.library.join(",") + " " + s.note, "1 [] UCITY-ADVANCE uCity Advance is in the list.")
 }
 
 // A second tap stops a download, one download runs at a time, and a
@@ -1307,7 +1307,7 @@ function test_free_stops(): test.TestOutcome {
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(bytes_of("not found"));
   s = looked(tap_row(s, 2), l);
-  return test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.library.len().to_string(), "One download at a time. 1 -1 1 -1 Grimlight did not download. 3 This file is not a ROM. 0");
+  test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.library.len().to_string(), "One download at a time. 1 -1 1 -1 Grimlight did not download. 3 This file is not a ROM. 0")
 }
 
 // The app finds its download again after Android stopped it.
@@ -1322,7 +1322,7 @@ function test_free_after_a_stop(): test.TestOutcome {
   let again = shown(f, l);
   let due = control.timeout(again);
   let s = at(again, android.Tick);
-  return test.assert_eq(f"{hidden} {due} " + first.job.to_string() + " " + s.library.join(",") + " " + s.job.to_string() + " " + s.page.to_string(), "-1 0 42 METEORAIN -1 0");
+  test.assert_eq(f"{hidden} {due} " + first.job.to_string() + " " + s.library.join(",") + " " + s.job.to_string() + " " + s.page.to_string(), "-1 0 42 METEORAIN -1 0")
 }
 
 // Each free game has its own name for its files, and an address of the hub.
@@ -1339,7 +1339,7 @@ function test_free_names(): test.TestOutcome {
       bad += game.title + " ";
     }
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 function main(): i32 {
@@ -1395,5 +1395,5 @@ function main(): i32 {
   r = r.it("a download that stops", test_free_stops);
   r = r.it("a download after the app stopped", test_free_after_a_stop);
   r = r.it("the names of the free games", test_free_names);
-  return r.finish();
+  r.finish()
 }

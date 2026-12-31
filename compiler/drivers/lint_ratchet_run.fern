@@ -23,7 +23,7 @@ function fern_files(dir: string): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -65,5 +65,5 @@ function main(): i32 {
     out = out + "tree " + av[i] + " worst " + worst_name + " " + util.i32_to_string(worst) + " excess " + util.i32_to_string(excess) + "\n" + problems;
   }
   write(out);
-  return 0;
+  0
 }

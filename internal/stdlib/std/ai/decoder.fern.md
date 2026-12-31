@@ -159,7 +159,7 @@ pub function (e: Error) message(): string {
 }
 
 pub function (e: Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for Error {}
@@ -202,7 +202,7 @@ function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   if n < 0 {
     return Err(BadField(name));
   }
-  return Ok(n);
+  Ok(n)
 }
 
 function real(o: json.JsonObject, name: string): Result[f64, Error] {
@@ -215,7 +215,7 @@ function real(o: json.JsonObject, name: string): Result[f64, Error] {
   if !(x > 0.0) {
     return Err(BadField(name));
   }
-  return Ok(x);
+  Ok(x)
 }
 
 // The field `name` must be the string `want`.
@@ -246,7 +246,7 @@ function flag_is(o: json.JsonObject, name: string, want: bool, fallback: bool): 
   if got == want {
     return Ok(());
   }
-  return Err(Unsupported(name, got.to_string()));
+  Err(Unsupported(name, got.to_string()))
 }
 
 function not_set(o: json.JsonObject, name: string): Result[(), Error] {
@@ -282,7 +282,7 @@ function has_qk_norm(o: json.JsonObject): Result[bool, Error] {
 function supported(o: json.JsonObject): Result[(), Error] {
   text_is(o, "hidden_act", "silu")?;
   flag_is(o, "attention_bias", false, false)?;
-  return flag_is(o, "mlp_bias", false, false);
+  flag_is(o, "mlp_bias", false, false)
 }
 
 // The number of pairs of a head that turn by the row of a place of a
@@ -299,7 +299,7 @@ function turns_of(o: json.JsonObject, head_dim: i32): Result[i32, Error] {
   };
   text_is(scaling, "rope_type", "default")?;
   flag_is(scaling, "mrope_interleaved", true, false)?;
-  return section_of(scaling, head_dim / 2);
+  section_of(scaling, head_dim / 2)
 }
 
 // The middle one of the three sizes of `mrope_section`, for a head of
@@ -315,7 +315,7 @@ function section_of(scaling: json.JsonObject, pairs: i32): Result[i32, Error] {
   if sizes.len() != 3 || sizes[1] < 1 || sizes[1] != sizes[2] || sizes[0] < sizes[1] || sizes[0] + 2 * sizes[1] != pairs {
     return Err(BadField("mrope_section"));
   }
-  return Ok(sizes[1]);
+  Ok(sizes[1])
 }
 
 // The sizes must agree: the heads of the keys divide the heads of the
@@ -327,7 +327,7 @@ function heads_agree(c: Config): Result[(), Error] {
   if c.kv_heads == 0 || c.heads % c.kv_heads != 0 {
     return Err(BadField("num_key_value_heads"));
   }
-  return Ok(());
+  Ok(())
 }
 
 function sized(c: Config): Result[Config, Error] {
@@ -338,7 +338,7 @@ function sized(c: Config): Result[Config, Error] {
   if c.first_token >= c.vocab || c.last_token >= c.vocab {
     return Err(BadField("bos_token_id or eos_token_id"));
   }
-  return Ok(c);
+  Ok(c)
 }
 
 // The number of values of a head: the `head_dim` field, or without it the
@@ -354,7 +354,7 @@ function head_dim_of(o: json.JsonObject, hidden: i32, heads: i32): Result[i32, E
   if heads == 0 || hidden % heads != 0 {
     return Err(BadField("num_attention_heads"));
   }
-  return Ok(hidden / heads);
+  Ok(hidden / heads)
 }
 
 function wholes(o: json.JsonObject, names: string[]): Result[i32[], Error] {
@@ -362,7 +362,7 @@ function wholes(o: json.JsonObject, names: string[]): Result[i32[], Error] {
   for name in names {
     out = out.append(whole(o, name)?);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Whether the scores come from the embeddings: the `tie_word_embeddings`
@@ -383,7 +383,7 @@ pub function config(text: string): Result[Config, Error] {
   let Ok(json.JObject(o)) = json.parse(text) else {
     return Err(NotJson);
   };
-  return config_of(o);
+  config_of(o)
 }
 
 // The configuration of the object `o` of a `config.json` file. A model
@@ -394,7 +394,7 @@ pub function config_of(o: json.JsonObject): Result[Config, Error] {
   supported(o)?;
   let n = wholes(o, ["vocab_size", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads", "intermediate_size", "max_position_embeddings", "bos_token_id", "eos_token_id"])?;
   let head_dim = head_dim_of(o, n[1], n[3])?;
-  return sized(Config { vocab: n[0], hidden: n[1], layers: n[2], heads: n[3], kv_heads: n[4], head_dim: head_dim, mlp: n[5], eps: real(o, "rms_norm_eps")? as f32, rope_base: real(o, "rope_theta")?, context: n[6], first_token: n[7], last_token: n[8], qk_norm: qk_norm, tied: is_tied(o), turns: turns_of(o, head_dim)? });
+  sized(Config { vocab: n[0], hidden: n[1], layers: n[2], heads: n[3], kv_heads: n[4], head_dim: head_dim, mlp: n[5], eps: real(o, "rms_norm_eps")? as f32, rope_base: real(o, "rope_theta")?, context: n[6], first_token: n[7], last_token: n[8], qk_norm: qk_norm, tied: is_tied(o), turns: turns_of(o, head_dim)? })
 }
 ```
 
@@ -417,7 +417,7 @@ function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32): R
   if !found.is_matrix(rows, cols) {
     return Err(WrongShape(name));
   }
-  return Ok(found);
+  Ok(found)
 }
 
 function vector(all: safetensors.Tensors, name: string, count: i32): Result[f32[], Error] {
@@ -427,7 +427,7 @@ function vector(all: safetensors.Tensors, name: string, count: i32): Result[f32[
   if !found.is_vector(count) {
     return Err(WrongShape(name));
   }
-  return Ok(found.data);
+  Ok(found.data)
 }
 
 // The norms of the queries and of the keys of the block with the names
@@ -436,12 +436,12 @@ function head_norms(c: Config, all: safetensors.Tensors, at: string): Result[(f3
   if !c.qk_norm {
     return Ok(([], []));
   }
-  return Ok((vector(all, at + "self_attn.q_norm.weight", c.head_dim)?, vector(all, at + "self_attn.k_norm.weight", c.head_dim)?));
+  Ok((vector(all, at + "self_attn.q_norm.weight", c.head_dim)?, vector(all, at + "self_attn.k_norm.weight", c.head_dim)?))
 }
 
 // The three matrices of the MLP of the block with the names from `at`.
 function mlp_of(c: Config, all: safetensors.Tensors, at: string): Result[(tensor.Tensor, tensor.Tensor, tensor.Tensor), Error] {
-  return Ok((matrix(all, at + "mlp.gate_proj.weight", c.mlp, c.hidden)?, matrix(all, at + "mlp.up_proj.weight", c.mlp, c.hidden)?, matrix(all, at + "mlp.down_proj.weight", c.hidden, c.mlp)?));
+  Ok((matrix(all, at + "mlp.gate_proj.weight", c.mlp, c.hidden)?, matrix(all, at + "mlp.up_proj.weight", c.mlp, c.hidden)?, matrix(all, at + "mlp.down_proj.weight", c.hidden, c.mlp)?))
 }
 
 function layer(c: Config, all: safetensors.Tensors, from: string, n: i32): Result[Layer, Error] {
@@ -450,12 +450,12 @@ function layer(c: Config, all: safetensors.Tensors, from: string, n: i32): Resul
   let narrow = c.kv_heads * c.head_dim;
   let (q_norm, k_norm) = head_norms(c, all, at)?;
   let (gate, up, down) = mlp_of(c, all, at)?;
-  return Ok(Layer { q_norm: q_norm, k_norm: k_norm, norm_in: vector(all, at + "input_layernorm.weight", c.hidden)?, q: matrix(all, at + "self_attn.q_proj.weight", wide, c.hidden)?, k: matrix(all, at + "self_attn.k_proj.weight", narrow, c.hidden)?, v: matrix(all, at + "self_attn.v_proj.weight", narrow, c.hidden)?, o: matrix(all, at + "self_attn.o_proj.weight", c.hidden, wide)?, norm_mid: vector(all, at + "post_attention_layernorm.weight", c.hidden)?, gate: gate, up: up, down: down });
+  Ok(Layer { q_norm: q_norm, k_norm: k_norm, norm_in: vector(all, at + "input_layernorm.weight", c.hidden)?, q: matrix(all, at + "self_attn.q_proj.weight", wide, c.hidden)?, k: matrix(all, at + "self_attn.k_proj.weight", narrow, c.hidden)?, v: matrix(all, at + "self_attn.v_proj.weight", narrow, c.hidden)?, o: matrix(all, at + "self_attn.o_proj.weight", c.hidden, wide)?, norm_mid: vector(all, at + "post_attention_layernorm.weight", c.hidden)?, gate: gate, up: up, down: down })
 }
 
 // The model of the configuration `c` with the tensors `all`.
 pub function model(c: Config, all: safetensors.Tensors): Result[Model, Error] {
-  return model_at(c, all, "model.", "lm_head.weight");
+  model_at(c, all, "model.", "lm_head.weight")
 }
 
 // The model of the configuration `c` with the tensors `all`. The name of
@@ -469,7 +469,7 @@ pub function model_at(c: Config, all: safetensors.Tensors, from: string, out: st
     layers = layers.append(layer(c, all, from, n)?);
   }
   let scores = if c.tied { embed } else { matrix(all, out, c.vocab, c.hidden)? };
-  return Ok(Model { config: c, embed: embed, layers: layers, norm: vector(all, from + "norm.weight", c.hidden)?, out: scores });
+  Ok(Model { config: c, embed: embed, layers: layers, norm: vector(all, from + "norm.weight", c.hidden)?, out: scores })
 }
 ```
 
@@ -484,7 +484,7 @@ pub function model_at(c: Config, all: safetensors.Tensors, from: string, out: st
 pub struct Picture { first: i32, high: i32, wide: i32, more: f32[][] }
 
 pub function no_picture(): Picture {
-  return Picture { first: 0, high: 0, wide: 0, more: [] };
+  Picture { first: 0, high: 0, wide: 0, more: [] }
 }
 
 // The positions of the token `n`: for the pairs of the token, of the row
@@ -500,7 +500,7 @@ function (p: Picture) positions(n: i32): (i32, i32, i32) {
     return (p.first, p.first + at / p.wide, p.first + at % p.wide);
   }
   let after = n - count + p.high.max(p.wide);
-  return (after, after, after);
+  (after, after, after)
 }
 
 // The angles of the tokens from `first` to before `first + rows`, as
@@ -522,7 +522,7 @@ function angles(c: Config, p: Picture, first: i32, rows: i32): f32[] {
       out = out.with(i * c.head_dim + j, angle.cos() as f32).with(i * c.head_dim + half + j, angle.sin() as f32);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -536,7 +536,7 @@ function (c: Config) head_norm(own x: f32[], gain: [f32]): Result[f32[], Error] 
   if gain.len() == 0 {
     return Ok(x);
   }
-  return checked(tensor.rms_norm(x, c.head_dim, gain, c.eps));
+  checked(tensor.rms_norm(x, c.head_dim, gain, c.eps))
 }
 
 // The queries and the keys of the rows `a` for the block `l`, with the
@@ -546,7 +546,7 @@ function (m: Model) asks(l: Layer, a: [f32], rows: i32, turns: [f32]): Result[(f
   let none: f32[] = [];
   let q = c.head_norm(checked(tensor.linear(a, rows, l.q, none))?, l.q_norm)?;
   let k = c.head_norm(checked(tensor.linear(a, rows, l.k, none))?, l.k_norm)?;
-  return Ok((tensor.turned(q, rows, c.heads, c.head_dim, turns), tensor.turned(k, rows, c.kv_heads, c.head_dim, turns)));
+  Ok((tensor.turned(q, rows, c.heads, c.head_dim, turns), tensor.turned(k, rows, c.kv_heads, c.head_dim, turns)))
 }
 
 // What the attention of the block `l` adds to the rows `x`.
@@ -559,7 +559,7 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32, turns: [f32]): Resu
   let keys = tensor.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows, c.kv_heads, c.head_dim);
   let values = tensor.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows, c.kv_heads, c.head_dim);
   let mixed = checked(tensor.attend(q, c.heads, c.head_dim, keys, values, rows, 1, 1))?;
-  return checked(tensor.linear(mixed, rows, l.o, none));
+  checked(tensor.linear(mixed, rows, l.o, none))
 }
 
 // What the MLP of the block `l` adds to the rows `x`.
@@ -573,7 +573,7 @@ function (m: Model) mlp(l: Layer, x: [f32], rows: i32): Result[f32[], Error] {
   for i in 0..gated.len() {
     gated = gated.with(i, gated[i] * up[i]);
   }
-  return checked(tensor.linear(gated, rows, l.down, none));
+  checked(tensor.linear(gated, rows, l.down, none))
 }
 
 // One block: `rows` rows of `hidden` values in `x`, and the same rows
@@ -582,7 +582,7 @@ function (m: Model) block(l: Layer, own x: f32[], rows: i32, turns: [f32]): Resu
   let mixed = m.attention(l, x, rows, turns)?;
   x = checked(tensor.add(x, mixed))?;
   let more = m.mlp(l, x, rows)?;
-  return checked(tensor.add(x, more));
+  checked(tensor.add(x, more))
 }
 ```
 
@@ -612,7 +612,7 @@ pub function (m: Model) embedded(tokens: [i32]): Result[f32[], Error] {
       x = x.append(m.embed.at(token * c.hidden + i));
     }
   }
-  return Ok(x);
+  Ok(x)
 }
 
 // The score of each token of the vocabulary, for each of the `rows` rows
@@ -621,7 +621,7 @@ pub function (m: Model) scores(x: [f32], rows: i32): Result[f32[], Error] {
   let c = m.config;
   let none: f32[] = [];
   let last = checked(tensor.rms_norm(x, c.hidden, m.norm, c.eps))?;
-  return checked(tensor.linear(last, rows, m.out, none));
+  checked(tensor.linear(last, rows, m.out, none))
 }
 
 // The scores at each position of `tokens`, and the rows after each block.
@@ -635,7 +635,7 @@ pub function (m: Model) forward(tokens: [i32]): Result[Trace, Error] {
     x = m.block(l, x, rows, turns)?;
     hidden = hidden.append(x);
   }
-  return Ok(Trace { rows: rows, hidden: hidden, logits: m.scores(x, rows)? });
+  Ok(Trace { rows: rows, hidden: hidden, logits: m.scores(x, rows)? })
 }
 ```
 
@@ -659,34 +659,34 @@ pub function (m: Model) cache(limit: i32): Result[Cache, Error] {
   if limit < 1 || limit > c.context || count > 2147483647i64 {
     return Err(BadLimit(limit));
   }
-  return Ok(Cache { limit: limit, used: 0, keys: __alloc_f32(count as i32), values: __alloc_f32(count as i32), shows: no_picture() });
+  Ok(Cache { limit: limit, used: 0, keys: __alloc_f32(count as i32), values: __alloc_f32(count as i32), shows: no_picture() })
 }
 
 // The number of tokens that the cache has.
 pub function (c: Cache) len(): i32 {
-  return c.used;
+  c.used
 }
 
 // The number of tokens that the cache can take before it is full.
 pub function (c: Cache) room(): i32 {
-  return c.limit - c.used;
+  c.limit - c.used
 }
 
 // The bytes of the cache. For a model with `layers` blocks, the number is
 // `8 * limit * layers * kv_heads * head_dim`.
 pub function (c: Cache) bytes(): i64 {
-  return 4i64 * (c.keys.len() as i64 + c.values.len() as i64);
+  4i64 * (c.keys.len() as i64 + c.values.len() as i64)
 }
 
 // The cache with no tokens and with the same memory.
 pub function (c: Cache) reset(): Cache {
-  return Cache { limit: c.limit, used: 0, keys: c.keys, values: c.values, shows: no_picture() };
+  Cache { limit: c.limit, used: 0, keys: c.keys, values: c.values, shows: no_picture() }
 }
 
 // The cache `c` for a prompt with the picture `p`. Give the picture to the
 // cache before the model reads the first row of it.
 pub function showing(own c: Cache, p: Picture): Cache {
-  return Cache { limit: c.limit, used: c.used, keys: c.keys, values: c.values, shows: p };
+  Cache { limit: c.limit, used: c.used, keys: c.keys, values: c.values, shows: p }
 }
 
 // A cache for `limit` tokens at most that has the first `keep` tokens of
@@ -713,7 +713,7 @@ pub function (m: Model) kept(own c: Cache, limit: i32, keep: i32): Result[Cache,
       values = values.with(at + i, c.values[from + i]);
     }
   }
-  return Ok(Cache { limit: limit, used: had, keys: keys, values: values, shows: c.shows });
+  Ok(Cache { limit: limit, used: had, keys: keys, values: values, shows: c.shows })
 }
 
 // One block for the `rows` rows `x` of the next tokens: the rows after the
@@ -737,7 +737,7 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, turns:
   let mixed = checked(tensor.attend(q, cfg.heads, cfg.head_dim, keys[base:base + limit * width], values[base:base + limit * width], limit, used + 1, 1))?;
   x = checked(tensor.add(x, checked(tensor.linear(mixed, rows, l.o, none))?))?;
   let more = m.mlp(l, x, rows)?;
-  return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values, shows: shows }));
+  Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values, shows: shows }))
 }
 
 // The rows `x` of the tokens from `first` after the block `n`, with the
@@ -752,7 +752,7 @@ function (p: Picture) added(n: i32, own x: f32[], first: i32, hidden: i32): f32[
   for i in low * hidden..high * hidden {
     x = x.with(i, x[i] + p.more[n][from + i]);
   }
-  return x;
+  x
 }
 
 // Gives the tokens `tokens` to the model together, and computes no scores.
@@ -765,7 +765,7 @@ pub function (m: Model) advance(own c: Cache, tokens: [i32]): Result[(Cache, f32
   if tokens.len() > c.room() {
     return Err(ContextFull);
   }
-  return m.advance_rows(c, m.embedded(tokens)?);
+  m.advance_rows(c, m.embedded(tokens)?)
 }
 
 // `advance` for rows that are not from tokens: `x` has `hidden` values
@@ -800,7 +800,7 @@ pub function (m: Model) advance_rows(own c: Cache, own x: f32[]): Result[(Cache,
   for i in 0..hidden {
     last = last.with(i, x[(rows - 1) * hidden + i]);
   }
-  return Ok((Cache { limit: c.limit, used: used + rows, keys: c.keys, values: c.values, shows: shows }, last));
+  Ok((Cache { limit: c.limit, used: used + rows, keys: c.keys, values: c.values, shows: shows }, last))
 }
 
 // Gives the token `token` to the model. The result has the cache with the
@@ -808,7 +808,7 @@ pub function (m: Model) advance_rows(own c: Cache, own x: f32[]): Result[(Cache,
 // gives `ContextFull`. After an error, the cache is not available.
 pub function (m: Model) step(own c: Cache, token: i32): Result[(Cache, f32[]), Error] {
   let (next, x) = m.advance(c, [token])?;
-  return Ok((next, m.scores(x, 1)?));
+  Ok((next, m.scores(x, 1)?))
 }
 
 // Gives the tokens `tokens` to the model. The result has the cache with
@@ -816,6 +816,6 @@ pub function (m: Model) step(own c: Cache, token: i32): Result[(Cache, f32[]), E
 // one.
 pub function (m: Model) prefill(own c: Cache, tokens: [i32]): Result[(Cache, f32[]), Error] {
   let (next, x) = m.advance(c, tokens)?;
-  return Ok((next, m.scores(x, 1)?));
+  Ok((next, m.scores(x, 1)?))
 }
 ```

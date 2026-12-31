@@ -28,21 +28,21 @@ function body(sub: ircore.Sub, name: string): ssa.SFunc {
   }
   print(name);
   exit(3);
-  return ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
+  ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false }
 }
 
 function source(): string {
-  return source_with_assertion("@noinline\nfunction require(ok: bool, code: i32): () { if (!ok) { exit(code); } }\n");
+  source_with_assertion("@noinline\nfunction require(ok: bool, code: i32): () { if (!ok) { exit(code); } }\n")
 }
 
 function source_with_assertion(assertion: string): string {
-  return "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\nstruct Other { first: Leaf, second: Leaf }\n"
+  "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\nstruct Other { first: Leaf, second: Leaf }\n"
     + assertion
     + "@noinline\nfunction parent(left: Leaf, right: Leaf): Parent { return Parent { left: left, right: right }; }\n"
     + "@noinline\nfunction replace(own p: Parent, child: Leaf): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; }\n"
     + "@noinline\nfunction handoff(flag: bool, left: Leaf, right: Leaf, incoming: Leaf): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
     + "@noinline\nfunction boxed_result(p: Other): i32 { return p.first.n - 7; }\n"
-    + "function main(): i32 { let c = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n";
+    + "function main(): i32 { let c = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n"
 }
 
 function expect(p: helper.Proof, name: string, why: string): () {
@@ -61,7 +61,7 @@ function check(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): helper.Proo
     print(mapped.function_name + ": " + mapped.message + " expected: " + p.message);
     exit(92);
   }
-  return p;
+  p
 }
 
 function reference_id(f: ssa.SFunc, allocation: bool): i32 {
@@ -73,23 +73,23 @@ function reference_id(f: ssa.SFunc, allocation: bool): i32 {
     }
   }
   exit(4);
-  return -1;
+  -1
 }
 
 function extra_use(op: ssa.SInst, old: i32, mode: i32, id: i32): ssa.SInst {
-  return match mode {
+  match mode {
     4 => ssa.SInst { ...op, result: id },
     5 => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: id, args: [old], imm: 0, str: "", counted: false },
     6 => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.LD_AT, result: id, args: [old], imm: 0, str: "", counted: false },
     7 => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: id, args: [old], imm: 0, str: "__fern_rc_is_unique", counted: false },
     _ => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: id, args: [old], imm: 0, str: "__sem_release_Parent", counted: false },
-  };
+  }
 }
 
 struct Edit { op: ssa.SInst, changed: bool }
 
 function erased(op: ssa.SInst): Edit {
-  return Edit { op: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false }, changed: true };
+  Edit { op: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false }, changed: true }
 }
 
 function call_edit(op: ssa.SInst, old: i32, mode: i32, count: i32): Edit {
@@ -99,7 +99,7 @@ function call_edit(op: ssa.SInst, old: i32, mode: i32, count: i32): Edit {
   if mode == 3 && op.str == "__fern_rc_is_unique" {
     return Edit { op: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 1, str: "", counted: false }, changed: true };
   }
-  return Edit { op: op, changed: false };
+  Edit { op: op, changed: false }
 }
 
 function store_edit(op: ssa.SInst, old: i32, fresh: i32, mode: i32): Edit {
@@ -108,7 +108,7 @@ function store_edit(op: ssa.SInst, old: i32, fresh: i32, mode: i32): Edit {
       return erased(op);
     }
   }
-  return Edit { op: op, changed: false };
+  Edit { op: op, changed: false }
 }
 
 function instruction_edit(op: ssa.SInst, old: i32, fresh: i32, mode: i32, count: i32): Edit {
@@ -127,7 +127,7 @@ function instruction_edit(op: ssa.SInst, old: i32, fresh: i32, mode: i32, count:
   if op.kind_tag == ssa.ST_AT {
     return store_edit(op, old, fresh, mode);
   }
-  return Edit { op: op, changed: false };
+  Edit { op: op, changed: false }
 }
 
 function mutated(f: ssa.SFunc, mode: i32): ssa.SFunc {
@@ -160,7 +160,7 @@ function mutated(f: ssa.SFunc, mode: i32): ssa.SFunc {
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
   }
   require(count == 1 || mode == 3 && count > 0, 5);
-  return ssa.SFunc { ...f, blocks: blocks, nvals: nvals };
+  ssa.SFunc { ...f, blocks: blocks, nvals: nvals }
 }
 
 function controls(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): () {
@@ -188,7 +188,7 @@ function unsafe_storage(name: string, unique: bool): ssa.SFunc {
   entry = ssa.SBlock { ...entry, insts: [p, c, size, test], term: ssa.STerm { ...ret, kind_tag: ssa.BrIfTerm, cond: 4, t: 1, f: 2 } };
   let yes = ssa.SBlock { id: 1, insts: [alloc], term: ret, preds: [0] };
   let no = ssa.SBlock { id: 2, insts: [], term: ssa.STerm { ...ret, value: 0 }, preds: [0] };
-  return ssa.SFunc { name: name, nparams: 2, nvals: 5, blocks: [entry, yes, no], entry: 0, takes_env: false };
+  ssa.SFunc { name: name, nparams: 2, nvals: 5, blocks: [entry, yes, no], entry: 0, takes_env: false }
 }
 
 function target_checks(target: string): () {
@@ -214,5 +214,5 @@ function main(): i32 {
   target_checks("x86-64-linux");
   target_checks("wasm32-wasi");
   print("checked storage invocation controls passed");
-  return 0;
+  0
 }

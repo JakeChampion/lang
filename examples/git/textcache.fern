@@ -20,7 +20,7 @@ pub function ref_name(driver: string): string {
   if driver.bytes().any((b: u8): bool => b <= 32 || b == 127 || __memchr("~^:?*[\\/", b as i32, 0) >= 0) {
     return "";
   }
-  return "refs/notes/textconv/" + driver;
+  "refs/notes/textconv/" + driver
 }
 
 function root(r: refs.Repo, s: store.Store, name: string, command: string): string {
@@ -35,18 +35,18 @@ function root(r: refs.Repo, s: store.Store, name: string, command: string): stri
     return "";
   }
   let c = log.commit_of(hash, o.body);
-  return if c.message.trim() == command { c.tree } else { "" };
+  if c.message.trim() == command { c.tree } else { "" }
 }
 
 function fanout(part: string, key: string, directory: bool): bool {
-  return directory && part.len() == 2 && key.len() > 2 && key.starts_with(part);
+  directory && part.len() == 2 && key.len() > 2 && key.starts_with(part)
 }
 
 function read_blob(s: store.Store, hash: string): Option[u8[]] {
   let Ok(blob) = store.read(s, hash).object else {
     return None;
   };
-  return if blob.kind == "blob" { Some(blob.body) } else { None };
+  if blob.kind == "blob" { Some(blob.body) } else { None }
 }
 
 pub function get(r: refs.Repo, name: string, command: string, oid: string): Option[u8[]] {
@@ -74,7 +74,7 @@ pub function get(r: refs.Repo, name: string, command: string, oid: string): Opti
       }
     }
   }
-  return None;
+  None
 }
 
 function tree_entries(s: store.Store, hash: string, width: i32): Result[objects.TreeEntry[], string] {
@@ -85,7 +85,7 @@ function tree_entries(s: store.Store, hash: string, width: i32): Result[objects.
   if old.kind != "tree" {
     return Err("invalid notes tree");
   }
-  return objects.tree_entries(old.body, width);
+  objects.tree_entries(old.body, width)
 }
 
 // Copy just the trees on the insertion path, preserving existing fan-out and other notes.
@@ -111,7 +111,7 @@ function insert(r: refs.Repo, s: store.Store, tree: string, key: string, blob: s
   if !inserted {
     body = body.concat(("100644 " + key).bytes()).append(0).concat(objects.raw_name(blob).unwrap_or([]));
   }
-  return objects.write_loose(r.objects(), r.width, "tree", body);
+  objects.write_loose(r.objects(), r.width, "tree", body)
 }
 
 pub function put(r: refs.Repo, name: string, command: string, oid: string, output: u8[]): () {
@@ -138,7 +138,7 @@ function identity(r: refs.Repo, role: string): Result[string, string] {
   if name == "" || email == "" || (name + email).bytes().any((b: u8): bool => b < 32 || b == b'<' || b == b'>') {
     return Err("invalid cache commit identity");
   }
-  return Ok(name + " <" + email + "> " + clock.now().sec.to_string() + " +0000\n");
+  Ok(name + " <" + email + "> " + clock.now().sec.to_string() + " +0000\n")
 }
 
 function make_commit(r: refs.Repo, name: string, command: string, oid: string, output: u8[]): Result[string, string] {
@@ -152,5 +152,5 @@ function make_commit(r: refs.Repo, name: string, command: string, oid: string, o
   let blob = objects.write_loose(r.objects(), r.width, "blob", output)?;
   let tree = insert(r, s, prior, oid, blob)?;
   let body = "tree " + tree + "\nauthor " + author + "committer " + committer + "\n" + command;
-  return objects.write_loose(r.objects(), r.width, "commit", body.bytes());
+  objects.write_loose(r.objects(), r.width, "commit", body.bytes())
 }

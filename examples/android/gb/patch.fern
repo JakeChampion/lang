@@ -15,7 +15,7 @@ const OTHER: string = "This patch is for a different ROM.";
 struct Source { bytes: [u8], end: i32, at: Cell[i32], bad: Cell[bool] }
 
 function source(bytes: [u8], at: i32, end: i32): Source {
-  return Source { bytes: bytes, end: end, at: cell_new(at), bad: cell_new(false) };
+  Source { bytes: bytes, end: end, at: cell_new(at), bad: cell_new(false) }
 }
 
 function (s: Source) byte(): u8 {
@@ -25,11 +25,11 @@ function (s: Source) byte(): u8 {
     return 0u8;
   }
   s.at.set(at + 1);
-  return s.bytes[at];
+  s.bytes[at]
 }
 
 function (s: Source) more(): bool {
-  return !s.bad.get() && s.at.get() < s.end;
+  !s.bad.get() && s.at.get() < s.end
 }
 
 // The number in the next `count` bytes, with the high byte first.
@@ -38,7 +38,7 @@ function (s: Source) high_first(count: i32): i32 {
   for k in 0..count {
     v = v << 8 | s.byte() as i32;
   }
-  return v;
+  v
 }
 
 // The next number of a BPS or a UPS patch: 7 bits in each byte, and the bit
@@ -56,7 +56,7 @@ function (s: Source) number(): i32 {
     v += 1i64 << shift;
   }
   s.bad.set(true);
-  return 0;
+  0
 }
 
 function starts(bytes: [u8], text: string): bool {
@@ -68,21 +68,21 @@ function starts(bytes: [u8], text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The bytes are a patch.
 pub function is_patch(bytes: [u8]): bool {
-  return starts(bytes, "PATCH") || starts(bytes, "BPS1") || starts(bytes, "UPS1");
+  starts(bytes, "PATCH") || starts(bytes, "BPS1") || starts(bytes, "UPS1")
 }
 
 function word(b: [u8], at: i32): u32 {
-  return b[at] as u32 | b[at + 1] as u32 << 8u32 | b[at + 2] as u32 << 16u32 | b[at + 3] as u32 << 24u32;
+  b[at] as u32 | b[at + 1] as u32 << 8u32 | b[at + 2] as u32 << 16u32 | b[at + 3] as u32 << 24u32
 }
 
 // The checksum of a BPS or a UPS patch is right.
 function whole(patch: [u8]): bool {
-  return patch.len() >= 19 && word(patch, patch.len() - 4) == crc32.of(patch[0:patch.len() - 4]);
+  patch.len() >= 19 && word(patch, patch.len() - 4) == crc32.of(patch[0:patch.len() - 4])
 }
 
 // The ROM that the patch `patch` makes from the ROM `rom`, or why it cannot
@@ -94,7 +94,7 @@ pub function applied(patch: [u8], rom: [u8]): Result[u8[], string] {
   if !whole(patch) {
     return Err(DAMAGED);
   }
-  return checked(patch, rom);
+  checked(patch, rom)
 }
 
 // The new ROM of a patch with checksums. Those of the old ROM, of the new
@@ -114,7 +114,7 @@ function checked(patch: [u8], rom: [u8]): Result[u8[], string] {
   if s.bad.get() || out.len() != to || crc32.of(out) != word(patch, end + 4) {
     return Err(DAMAGED);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // `out` with `v` at `at`. The place can be after the end of `out`.
@@ -125,7 +125,7 @@ function put(own out: u8[], at: i32, v: u8): u8[] {
   while out.len() < at {
     out = out.append(0u8);
   }
-  return out.append(v);
+  out.append(v)
 }
 
 // A patch in the format IPS: runs of new bytes, each with its place. It has
@@ -154,20 +154,20 @@ function ips(patch: [u8], rom: [u8]): Result[u8[], string] {
     let mark = s.high_first(3);
     out = out.take(s.high_first(3));
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The end of an IPS patch is next. Some tools write the size of the new ROM
 // after it.
 function ended(s: Source): bool {
   let left = s.end - s.at.get();
-  return (left == 3 || left == 6) && starts(s.bytes[s.at.get():s.end], "EOF");
+  (left == 3 || left == 6) && starts(s.bytes[s.at.get():s.end], "EOF")
 }
 
 // The next distance of a copy: its bit 0 is the sign.
 function (s: Source) distance(): i32 {
   let v = s.number();
-  return if (v & 1) != 0 { -(v >> 1) } else { v >> 1 };
+  if (v & 1) != 0 { -(v >> 1) } else { v >> 1 }
 }
 
 // `out` with `count` bytes of `from` from the place `at`.
@@ -176,7 +176,7 @@ function copied(s: Source, own out: u8[], from: [u8], at: i32, count: i32): u8[]
     s.bad.set(true);
     return out;
   }
-  return out.concat(from[at:at + count]);
+  out.concat(from[at:at + count])
 }
 
 // `out` with `count` more bytes of its own from the place `at`. The copy can
@@ -189,7 +189,7 @@ function repeated(s: Source, own out: u8[], at: i32, count: i32): u8[] {
   for k in 0..count {
     out = out.append(out[at + k]);
   }
-  return out;
+  out
 }
 
 // The new ROM of `to` bytes of a patch in the format BPS: a list of copies
@@ -232,7 +232,7 @@ function bps(s: Source, rom: [u8], to: i32): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The new ROM of `to` bytes of a patch in the format UPS: the exclusive OR
@@ -258,5 +258,5 @@ function ups(s: Source, rom: [u8], to: i32): u8[] {
     }
     at += 1;
   }
-  return out;
+  out
 }

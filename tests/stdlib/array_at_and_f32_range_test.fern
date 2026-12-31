@@ -1,15 +1,15 @@
 import "std/test";
 
 function test_at_i32_pass(): test.TestOutcome {
-  return test.assert_at([10, 20, 30, 40], 2, 30);
+  test.assert_at([10, 20, 30, 40], 2, 30)
 }
 
 function test_at_i32_first(): test.TestOutcome {
-  return test.assert_at([10, 20, 30], 0, 10);
+  test.assert_at([10, 20, 30], 0, 10)
 }
 
 function test_at_i32_last(): test.TestOutcome {
-  return test.assert_at([10, 20, 30], 2, 30);
+  test.assert_at([10, 20, 30], 2, 30)
 }
 
 function test_at_i32_wrong_value(): test.TestOutcome {
@@ -67,7 +67,7 @@ function test_at_i32_empty_array(): test.TestOutcome {
 }
 
 function test_at_string_pass(): test.TestOutcome {
-  return test.assert_at(["alpha", "beta", "gamma"], 1, "beta");
+  test.assert_at(["alpha", "beta", "gamma"], 1, "beta")
 }
 
 function test_at_string_wrong_value_embeds_both(): test.TestOutcome {
@@ -86,7 +86,7 @@ function test_at_string_wrong_value_embeds_both(): test.TestOutcome {
 
 function test_at_i64_pass(): test.TestOutcome {
   let arr: i64[] = [100 as i64, 200 as i64, 300 as i64];
-  return test.assert_at(arr, 2, 300 as i64);
+  test.assert_at(arr, 2, 300 as i64)
 }
 
 function test_at_i64_wrong_value(): test.TestOutcome {
@@ -108,7 +108,7 @@ function test_in_range_f32_pass(): test.TestOutcome {
   let v = 1.5 as f32;
   let lo = 1.0 as f32;
   let hi = 2.0 as f32;
-  return test.assert_in_range(v, lo, hi);
+  test.assert_in_range(v, lo, hi)
 }
 
 function test_in_range_f32_inclusive_bounds(): test.TestOutcome {
@@ -120,7 +120,7 @@ function test_in_range_f32_inclusive_bounds(): test.TestOutcome {
     },
     Pass => {}
   }
-  return test.assert_in_range(hi, lo, hi);
+  test.assert_in_range(hi, lo, hi)
 }
 
 function test_in_range_f32_below(): test.TestOutcome {
@@ -175,5 +175,5 @@ function main(): i32 {
   r = r.it("in_range_f32 inclusive bounds", test_in_range_f32_inclusive_bounds);
   r = r.it("in_range_f32 below names side", test_in_range_f32_below);
   r = r.it("in_range_f32 NaN fails", test_in_range_f32_nan_fails);
-  return r.finish();
+  r.finish()
 }

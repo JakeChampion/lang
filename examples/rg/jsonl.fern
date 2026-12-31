@@ -54,7 +54,7 @@ function push_block_escapes(h: usize, text: string, i: i32, done: i32, escapes: 
     done = at + 1;
     escapes = escapes & escapes - 1;
   }
-  return done;
+  done
 }
 
 function push_escape(h: usize, b: i32): () {
@@ -104,7 +104,7 @@ function valid_field(text: string, lo: i32, hi: i32): bool {
   if at == 0 && hi == text.len() {
     return utf8.is_valid(text);
   }
-  return utf8.is_valid(slice_unchecked(text, at, hi).to_owned());
+  utf8.is_valid(slice_unchecked(text, at, hi).to_owned())
 }
 
 // Appends {"text":...} or {"bytes":...} for `text` from `lo` to `hi`.
@@ -125,10 +125,10 @@ function base64_group(text: string, i: i32): u64 {
   let b0 = text[i] as i32;
   let b1 = text[i + 1] as i32;
   let b2 = text[i + 2] as i32;
-  return B64[b0 >> 2] as u64
+  B64[b0 >> 2] as u64
     | B64[(b0 & 3) << 4 | b1 >> 4] as u64 << 8
     | B64[(b1 & 15) << 2 | b2 >> 6] as u64 << 16
-    | B64[b2 & 63] as u64 << 24;
+    | B64[b2 & 63] as u64 << 24
 }
 
 function push_base64(h: usize, text: string, lo: i32, hi: i32): () {
@@ -157,7 +157,7 @@ pub function path_field(name: string): string {
   push_data(h, name, 0, name.len());
   let field = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
   buf_free(h);
-  return field;
+  field
 }
 
 // The message that starts the output of a file.
@@ -208,7 +208,7 @@ pub function line(h: usize, kind: string, path: string, text: string, start: i32
 pub function seconds(nanos: i64): string {
   let micros = nanos / 1000i64;
   let frac = (micros % 1000000i64 + 1000000i64).to_string();
-  return (micros / 1000000i64).to_string() + "." + slice_unchecked(frac, 1, 7);
+  (micros / 1000000i64).to_string() + "." + slice_unchecked(frac, 1, 7)
 }
 
 // {"secs":..,"nanos":..,"human":".."}, or with `sorted` the keys in order,
@@ -220,7 +220,7 @@ function elapsed(nanos: i64, sorted: bool): string {
   if sorted {
     return "{" + human + ",\"nanos\":" + rest + ",\"secs\":" + secs + "}";
   }
-  return "{\"secs\":" + secs + ",\"nanos\":" + rest + "," + human + "}";
+  "{\"secs\":" + secs + ",\"nanos\":" + rest + "," + human + "}"
 }
 
 function push_count(h: usize, key: string, value: i64): () {
@@ -261,5 +261,5 @@ pub function summary(c: Counts, nanos: i64, total: i64): string {
   let out = "{\"data\":{\"elapsed_total\":" + elapsed(total, true) + ",\"stats\":{\"bytes_printed\":" + c.printed.to_string();
   out += ",\"bytes_searched\":" + c.searched.to_string() + ",\"elapsed\":" + elapsed(nanos, true);
   out += ",\"matched_lines\":" + c.lines.to_string() + ",\"matches\":" + c.matches.to_string();
-  return out + ",\"searches\":" + c.searches.to_string() + ",\"searches_with_match\":" + c.with_match.to_string() + "}},\"type\":\"summary\"}\n";
+  out + ",\"searches\":" + c.searches.to_string() + ",\"searches_with_match\":" + c.with_match.to_string() + "}},\"type\":\"summary\"}\n"
 }

@@ -21,7 +21,7 @@ function emit(bytes: [u8]): i32 {
   };
   print("P " + hex.encode(packet));
   print("B " + hex.encode(restored));
-  return 0;
+  0
 }
 
 function configuration(bytes: [u8], hevc: bool): i32 {
@@ -38,7 +38,7 @@ function configuration(bytes: [u8], hevc: bool): i32 {
     output += " " + hex.encode(config.csd1);
   }
   print(output);
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -50,5 +50,5 @@ function main(): i32 {
   let Ok(bytes) = read_file_bytes(argv[if config { 2 } else { 1 }]) else {
     return 5;
   };
-  return if config { configuration(bytes, argv[1] == "--hevc-config") } else { emit(bytes) };
+  if config { configuration(bytes, argv[1] == "--hevc-config") } else { emit(bytes) }
 }

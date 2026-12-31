@@ -3,14 +3,14 @@ import "std/test";
 import "std/i32";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function put32(input: u8[], at: i32, value: i64): u8[] {
   for index in 0..4 {
     input = input.with(at + index, (value >> ((3 - index) * 8) as i64 & 255i64) as u8);
   }
-  return input;
+  input
 }
 
 function blank(count: i32): u8[] {
@@ -18,7 +18,7 @@ function blank(count: i32): u8[] {
   for _ in 0..count {
     input = input.append(0);
   }
-  return input;
+  input
 }
 
 function make(sizes: [i32]): u8[] {
@@ -38,11 +38,11 @@ function make(sizes: [i32]): u8[] {
     input = put32(input, offset, 2054847098i64);
     offset += (sizes[index] + 3) / 4 * 4;
   }
-  return input;
+  input
 }
 
 function rejects(input: [u8], error: envelope.IccError): bool {
-  return match envelope.inspect(input, envelope.default_limits(), never) { Err(e) => e == error, Ok(_) => false };
+  match envelope.inspect(input, envelope.default_limits(), never) { Err(e) => e == error, Ok(_) => false }
 }
 
 function profiles(): test.TestOutcome {
@@ -64,17 +64,17 @@ function profiles(): test.TestOutcome {
       return test.fail("constructed metadata");
     }
   }
-  return test.assert_true(match envelope.inspect(make([]), envelope.default_limits(), never) { Ok(v) => v.tags.len() == 0 && v.unique_elements == 0, Err(_) => false });
+  test.assert_true(match envelope.inspect(make([]), envelope.default_limits(), never) { Ok(v) => v.tags.len() == 0 && v.unique_elements == 0, Err(_) => false })
 }
 
 function scope(): test.TestOutcome {
   let input = make([8]);
-  return test.assert_true(rejects(put32(input, 36, 0i64), envelope.IccError.Signature)
+  test.assert_true(rejects(put32(input, 36, 0i64), envelope.IccError.Signature)
     && rejects(put32(input, 8, 33554432i64), envelope.IccError.Version)
     && rejects(put32(input, 8, 71434240i64), envelope.IccError.Version)
     && rejects(put32(input, 12, 1886549106i64), envelope.IccError.DeviceClass)
     && rejects(put32(input, 16, 1196573017i64), envelope.IccError.ColorSpace)
-    && rejects(put32(input, 20, 1281450528i64), envelope.IccError.Pcs));
+    && rejects(put32(input, 20, 1281450528i64), envelope.IccError.Pcs))
 }
 
 function header(): test.TestOutcome {
@@ -89,7 +89,7 @@ function header(): test.TestOutcome {
   if !rejects(input.with(35, 60), envelope.IccError.Header) {
     return test.fail("seconds range");
   }
-  return test.assert_true(match envelope.inspect(vendor, envelope.default_limits(), never) { Ok(v) => v.flags == 4294901763i64 && v.attributes_high == 4294967295i64 && v.attributes_low == 15i64, Err(_) => false });
+  test.assert_true(match envelope.inspect(vendor, envelope.default_limits(), never) { Ok(v) => v.flags == 4294901763i64 && v.attributes_high == 4294967295i64 && v.attributes_low == 15i64, Err(_) => false })
 }
 
 function directory(): test.TestOutcome {
@@ -106,9 +106,9 @@ function directory(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(rejects(put32(input, 144, 1949315120i64), envelope.IccError.Duplicate)
+  test.assert_true(rejects(put32(input, 144, 1949315120i64), envelope.IccError.Duplicate)
     && rejects(put32(put32(input, 148, 156i64), 152, 12i64), envelope.IccError.Overlap)
-    && rejects(put32(input, 128, 3i64), envelope.IccError.Directory));
+    && rejects(put32(input, 128, 3i64), envelope.IccError.Directory))
 }
 
 function layout(): test.TestOutcome {
@@ -134,10 +134,10 @@ function layout(): test.TestOutcome {
     gap = gap.with(index, same[index]);
   }
   gap = put32(gap, 0, 180i64);
-  return test.assert_true(rejects(gap, envelope.IccError.Layout)
+  test.assert_true(rejects(gap, envelope.IccError.Layout)
     && rejects(input.with(173, 1), envelope.IccError.Layout)
     && rejects(put32(same, 148, 156i64), envelope.IccError.Layout)
-    && rejects(put32(input, 160, 1i64), envelope.IccError.Header));
+    && rejects(put32(input, 160, 1i64), envelope.IccError.Header))
 }
 
 function limits(): test.TestOutcome {
@@ -146,14 +146,14 @@ function limits(): test.TestOutcome {
     let count = cell_new(0);
     let result = envelope.inspect(input, allowed, (): bool => {
       count.set(count.get() + 1);
-      return false;
+      false
     });
     if count.get() != 0 || match result { Err(envelope.IccError.Limit) => false, _ => true } {
       return test.fail("limits reject before a callback");
     }
   }
-  return test.assert_true(match envelope.inspect(input, envelope.IccLimits { max_bytes: 172, max_tags: 2 }, never) { Ok(_) => true, Err(_) => false }
-    && rejects(put32(input, 128, 4294967295i64), envelope.IccError.Limit));
+  test.assert_true(match envelope.inspect(input, envelope.IccLimits { max_bytes: 172, max_tags: 2 }, never) { Ok(_) => true, Err(_) => false }
+    && rejects(put32(input, 128, 4294967295i64), envelope.IccError.Limit))
 }
 
 function ownership(): test.TestOutcome {
@@ -161,15 +161,15 @@ function ownership(): test.TestOutcome {
   let shared = cell_new(input);
   let first = match envelope.inspect(input, envelope.default_limits(), (): bool => {
     shared.set(shared.get().with(132, 0));
-    return false;
+    false
   }) { Ok(v) => v, Err(_) => { return test.fail("input COW during callbacks"); } };
   let changed = first.tags.with(0, envelope.Tag { signature: 0i64, offset: 0, size: 0, type_signature: 0i64 });
   let id = first.unverified_id.with(0, 0);
   let Ok(second) = envelope.inspect(input, envelope.default_limits(), never) else {
     return test.fail("fresh inspector session");
   };
-  return test.assert_true(first.tags[0].signature == 1949315120i64 && second.tags[0].signature == 1949315120i64 && changed[0].signature == 0i64
-    && first.unverified_id[0] == 255 && second.unverified_id[0] == 255 && id[0] == 0 && input[132] != shared.get()[132]);
+  test.assert_true(first.tags[0].signature == 1949315120i64 && second.tags[0].signature == 1949315120i64 && changed[0].signature == 0i64
+    && first.unverified_id[0] == 255 && second.unverified_id[0] == 255 && id[0] == 0 && input[132] != shared.get()[132])
 }
 
 function cancellation(): test.TestOutcome {
@@ -177,7 +177,7 @@ function cancellation(): test.TestOutcome {
     let count = cell_new(0);
     let success = envelope.inspect(input, envelope.default_limits(), (): bool => {
       count.set(count.get() + 1);
-      return false;
+      false
     });
     if match success { Ok(_) => false, Err(_) => true } || count.get() < 3 {
       return test.fail("poll coverage");
@@ -186,14 +186,14 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let result = envelope.inspect(input, envelope.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       });
       if polls.get() != stop || match result { Err(envelope.IccError.Cancelled) => false, _ => true } {
         return test.fail("every validation, partial output, and final cancellation poll");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -206,5 +206,5 @@ function main(): i32 {
   runner = runner.it("exact positive limits before callbacks", limits);
   runner = runner.it("owned output, borrowed input COW, and fresh sessions", ownership);
   runner = runner.it("every cooperative cancellation poll", cancellation);
-  return runner.finish();
+  runner.finish()
 }

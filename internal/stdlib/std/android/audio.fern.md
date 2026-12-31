@@ -267,7 +267,7 @@ function open(input: bool, rate: i32, usage: i32): Stream {
   if ptr == 0 as usize {
     return Stream { ptr: ptr, rate: 0 };
   }
-  return Stream { ptr: ptr, rate: c_sample_rate(ptr) };
+  Stream { ptr: ptr, rate: c_sample_rate(ptr) }
 }
 
 // AAUDIO_FORMAT_PCM_I16 and AAUDIO_FORMAT_PCM_FLOAT.
@@ -288,7 +288,7 @@ struct Plan { input: bool, rate: i32, usage: i32, channels: i32, content: i32, c
 
 // The plan of a stream of 16-bit samples that the app reads or writes.
 function plain(input: bool, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32): Plan {
-  return Plan { input: input, rate: rate, usage: usage, channels: channels, content: content, capacity: capacity, format: FORMAT_I16, mode: MODE_NONE, callback: 0 as usize, user: 0 as usize };
+  Plan { input: input, rate: rate, usage: usage, channels: channels, content: content, capacity: capacity, format: FORMAT_I16, mode: MODE_NONE, callback: 0 as usize, user: 0 as usize }
 }
 
 // The stream of the plan, or 0 when the device opens none.
@@ -333,7 +333,7 @@ function sized(stream: usize, frames: i32): usize {
   if stream != 0 as usize {
     let size: i32 = c_set_buffer_size(stream, frames);
   }
-  return stream;
+  stream
 }
 
 // The stream with the full capacity of its buffer in use.
@@ -341,7 +341,7 @@ function filled(stream: usize): usize {
   if stream == 0 as usize {
     return stream;
   }
-  return sized(stream, c_buffer_capacity(stream));
+  sized(stream, c_buffer_capacity(stream))
 }
 
 // The stream of a ring. It keeps a short buffer: the ring holds the sound.
@@ -350,28 +350,28 @@ function ring_stream(rate: i32, channels: i32, ring: usize): usize {
   if stream == 0 as usize {
     return stream;
   }
-  return sized(stream, c_sample_rate(stream) / RING_LATENCY);
+  sized(stream, c_sample_rate(stream) / RING_LATENCY)
 }
 
 // A capture stream from the microphone at `rate` samples a second. The
 // device can choose another rate, which `rate` of the stream gives.
 pub function capture(rate: i32): Stream {
-  return open(true, rate, USAGE_MEDIA);
+  open(true, rate, USAGE_MEDIA)
 }
 
 // A playback stream of speech at `rate` samples a second.
 pub function playback(rate: i32): Stream {
-  return open(false, rate, USAGE_MEDIA);
+  open(false, rate, USAGE_MEDIA)
 }
 
 // A playback stream of sounds at `rate` samples a second, with `usage`:
 // USAGE_ALARM or USAGE_NOTIFICATION.
 pub function playback_for(rate: i32, usage: i32): Stream {
-  return open(false, rate, usage);
+  open(false, rate, usage)
 }
 
 pub function (s: Stream) start(): bool {
-  return s.ptr != 0 as usize && c_request_start(s.ptr) == 0;
+  s.ptr != 0 as usize && c_request_start(s.ptr) == 0
 }
 
 pub function (s: Stream) stop(): () {
@@ -390,12 +390,12 @@ pub function (s: Stream) close(): () {
 const DISCONNECTED: i32 = 13;
 
 function read_disconnected(ptr: usize): bool {
-  return ptr != 0 as usize && c_state(ptr) == DISCONNECTED;
+  ptr != 0 as usize && c_state(ptr) == DISCONNECTED
 }
 
 // True when the device of the stream went away. Close the stream then.
 pub function (s: Stream) disconnected(): bool {
-  return read_disconnected(s.ptr);
+  read_disconnected(s.ptr)
 }
 
 // Sample AAudio's cumulative frame counters. A reader can advance between
@@ -409,7 +409,7 @@ function read_pending_frames(ptr: usize): Option[i64] {
   if written < 0i64 || read < 0i64 {
     return None;
   }
-  return Some(if written > read { written - read } else { 0i64 });
+  Some(if written > read { written - read } else { 0i64 })
 }
 
 // The application-facing channel count and AAudio sample format of an open
@@ -421,7 +421,7 @@ function read_device_id(ptr: usize): Option[i32] {
     return None;
   }
   let id = c_device_id(ptr);
-  return if id > 0 { Some(id) } else { None };
+  if id > 0 { Some(id) } else { None }
 }
 
 function read_format(ptr: usize): Option[StreamFormat] {
@@ -433,24 +433,24 @@ function read_format(ptr: usize): Option[StreamFormat] {
   if channels <= 0 || format <= 0 {
     return None;
   }
-  return Some(StreamFormat { channels: channels, sample_format: format });
+  Some(StreamFormat { channels: channels, sample_format: format })
 }
 
 pub function (s: Stream) device_id(): Option[i32] {
-  return read_device_id(s.ptr);
+  read_device_id(s.ptr)
 }
 
 pub function (s: Stream) stream_format(): Option[StreamFormat] {
-  return read_format(s.ptr);
+  read_format(s.ptr)
 }
 
 pub function (s: Stream) pending_frames(): Option[i64] {
-  return read_pending_frames(s.ptr);
+  read_pending_frames(s.ptr)
 }
 
 // AAudio counts underruns on output and overruns on input.
 pub function (s: Stream) xrun_count(): Option[i32] {
-  return read_xrun_count(s.ptr);
+  read_xrun_count(s.ptr)
 }
 
 function read_xrun_count(ptr: usize): Option[i32] {
@@ -458,12 +458,12 @@ function read_xrun_count(ptr: usize): Option[i32] {
     return None;
   }
   let n = c_xrun_count(ptr);
-  return if n >= 0 { Some(n) } else { None };
+  if n >= 0 { Some(n) } else { None }
 }
 
 // Query the platform audio anchor in CLOCK_MONOTONIC units.
 pub function (s: Stream) timestamp(): Option[Timestamp] {
-  return read_timestamp(s.ptr);
+  read_timestamp(s.ptr)
 }
 
 function read_timestamp(ptr: usize): Option[Timestamp] {
@@ -515,13 +515,13 @@ pub function (s: Stream) read(n: i32, timeout_ms: i32): i32[] {
     }
     __free(buf, 2 * n);
   }
-  return out;
+  out
 }
 
 // Writes `samples` to a playback stream, waiting at most `timeout_ms`, and
 // gives the number of samples written. A sample out of range is clipped.
 pub function (s: Stream) write(samples: [i32], timeout_ms: i32): i32 {
-  return write_frames(s.ptr, samples, samples.len(), timeout_ms);
+  write_frames(s.ptr, samples, samples.len(), timeout_ms)
 }
 
 // Writes the first `frames` frames of `samples` to the stream `ptr`, and
@@ -554,28 +554,28 @@ function write_frames(ptr: usize, samples: [i32], frames: i32, timeout_ms: i32):
 pub struct Music { ptr: usize, rate: i32, channels: i32 }
 
 pub function (m: Music) disconnected(): bool {
-  return read_disconnected(m.ptr);
+  read_disconnected(m.ptr)
 }
 
 pub function (m: Music) device_id(): Option[i32] {
-  return read_device_id(m.ptr);
+  read_device_id(m.ptr)
 }
 
 pub function (m: Music) stream_format(): Option[StreamFormat] {
-  return read_format(m.ptr);
+  read_format(m.ptr)
 }
 
 pub function (m: Music) pending_frames(): Option[i64] {
-  return read_pending_frames(m.ptr);
+  read_pending_frames(m.ptr)
 }
 
 pub function (m: Music) xrun_count(): Option[i32] {
-  return read_xrun_count(m.ptr);
+  read_xrun_count(m.ptr)
 }
 
 // The position counts frames, each of which contains all channel samples.
 pub function (m: Music) timestamp(): Option[Timestamp] {
-  return read_timestamp(m.ptr);
+  read_timestamp(m.ptr)
 }
 
 // A playback stream of music at `rate` frames a second with `channels`
@@ -588,11 +588,11 @@ pub function music(rate: i32, channels: i32): Music {
   if ptr == 0 as usize {
     return Music { ptr: ptr, rate: 0, channels: count };
   }
-  return Music { ptr: ptr, rate: c_sample_rate(ptr), channels: count };
+  Music { ptr: ptr, rate: c_sample_rate(ptr), channels: count }
 }
 
 pub function (m: Music) start(): bool {
-  return m.ptr != 0 as usize && c_request_start(m.ptr) == 0;
+  m.ptr != 0 as usize && c_request_start(m.ptr) == 0
 }
 
 // Stops the sound. The stream keeps the samples that it holds, and `start`
@@ -638,7 +638,7 @@ pub function (m: Music) close(): () {
 // the number of samples written: a whole number of frames. A sample out of
 // range is clipped.
 pub function (m: Music) write(samples: [i32], timeout_ms: i32): i32 {
-  return write_frames(m.ptr, samples, samples.len() / m.channels, timeout_ms) * m.channels;
+  write_frames(m.ptr, samples, samples.len() / m.channels, timeout_ms) * m.channels
 }
 ```
 
@@ -654,24 +654,24 @@ A `Buffered` stream has the fields of a `Music` stream and the address of its ri
 pub struct Buffered { ptr: usize, rate: i32, channels: i32, ring: usize }
 
 pub function (m: Buffered) disconnected(): bool {
-  return read_disconnected(m.ptr);
+  read_disconnected(m.ptr)
 }
 
 pub function (m: Buffered) device_id(): Option[i32] {
-  return read_device_id(m.ptr);
+  read_device_id(m.ptr)
 }
 
 pub function (m: Buffered) stream_format(): Option[StreamFormat] {
-  return read_format(m.ptr);
+  read_format(m.ptr)
 }
 
 pub function (m: Buffered) xrun_count(): Option[i32] {
-  return read_xrun_count(m.ptr);
+  read_xrun_count(m.ptr)
 }
 
 // The position counts frames, each of which contains all channel samples.
 pub function (m: Buffered) timestamp(): Option[Timestamp] {
-  return read_timestamp(m.ptr);
+  read_timestamp(m.ptr)
 }
 
 // The ring: twelve words, then the samples as 16-bit values. WRITE_AT and
@@ -813,7 +813,7 @@ pub function buffered(rate: i32, channels: i32): Buffered {
     free_ring(ring);
     return Buffered { ptr: ptr, rate: 0, channels: count, ring: 0 as usize };
   }
-  return Buffered { ptr: ptr, rate: c_sample_rate(ptr), channels: count, ring: ring };
+  Buffered { ptr: ptr, rate: c_sample_rate(ptr), channels: count, ring: ring }
 }
 
 // Closes the stream of the device and opens a stream on the device that
@@ -831,11 +831,11 @@ pub function (m: Buffered) reopen(): Buffered {
   if ptr == 0 as usize {
     return Buffered { ...m, ptr: ptr };
   }
-  return Buffered { ...m, ptr: ptr, rate: c_sample_rate(ptr) };
+  Buffered { ...m, ptr: ptr, rate: c_sample_rate(ptr) }
 }
 
 pub function (m: Buffered) start(): bool {
-  return m.ptr != 0 as usize && c_request_start(m.ptr) == 0;
+  m.ptr != 0 as usize && c_request_start(m.ptr) == 0
 }
 
 // Stops the sound. The stream keeps the samples that it holds, and `start`
@@ -909,7 +909,7 @@ function pcm16(sample: f32): i32 {
   }
   let shift = 135 - (magnitude >> 23);
   let rounded = (magnitude & 8388607 | 8388608) + (1 << shift - 1) >> shift;
-  return if word < 0 { -rounded } else { rounded.min(32767) };
+  if word < 0 { -rounded } else { rounded.min(32767) }
 }
 
 // Convert and publish one prefix. Unpublished bytes remain in the free part of the ring.
@@ -987,7 +987,7 @@ pub function (m: Buffered) recent(n: i32): i32[] {
       k += 1i64;
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -1030,11 +1030,11 @@ pub function driven(rate: i32, channels: i32, entry: usize, user: usize): Driven
     return none;
   }
   let burst = c_frames_per_burst(ptr).max(1);
-  return Driven { ptr: sized(ptr, burst * DRIVEN_BURSTS), rate: c_sample_rate(ptr), channels: count, burst: burst };
+  Driven { ptr: sized(ptr, burst * DRIVEN_BURSTS), rate: c_sample_rate(ptr), channels: count, burst: burst }
 }
 
 pub function (d: Driven) start(): bool {
-  return d.ptr != 0 as usize && c_request_start(d.ptr) == 0;
+  d.ptr != 0 as usize && c_request_start(d.ptr) == 0
 }
 
 pub function (d: Driven) stop(): () {
@@ -1051,20 +1051,20 @@ pub function (d: Driven) close(): () {
 }
 
 pub function (d: Driven) disconnected(): bool {
-  return read_disconnected(d.ptr);
+  read_disconnected(d.ptr)
 }
 
 pub function (d: Driven) device_id(): Option[i32] {
-  return read_device_id(d.ptr);
+  read_device_id(d.ptr)
 }
 
 pub function (d: Driven) stream_format(): Option[StreamFormat] {
-  return read_format(d.ptr);
+  read_format(d.ptr)
 }
 
 // The count of the times that the device had no sample to play.
 pub function (d: Driven) xrun_count(): Option[i32] {
-  return read_xrun_count(d.ptr);
+  read_xrun_count(d.ptr)
 }
 
 // The frames that the buffer of the stream holds now.
@@ -1072,7 +1072,7 @@ pub function (d: Driven) buffer_frames(): i32 {
   if d.ptr == 0 as usize {
     return 0;
   }
-  return c_buffer_size(d.ptr).max(0);
+  c_buffer_size(d.ptr).max(0)
 }
 
 // Makes the buffer one burst longer, and gives its frames. Call it after
@@ -1081,6 +1081,6 @@ pub function (d: Driven) grow(): i32 {
   if d.ptr == 0 as usize {
     return 0;
   }
-  return c_set_buffer_size(d.ptr, c_buffer_size(d.ptr).max(0) + d.burst).max(0);
+  c_set_buffer_size(d.ptr, c_buffer_size(d.ptr).max(0) + d.burst).max(0)
 }
 ```

@@ -75,7 +75,7 @@ const ATLAS_SIZE: i32 = 1024;
 
 // A painter with no window, which draws text with `fonts`.
 pub function new(fonts: text.Fonts): Painter {
-  return Painter { canvas: None, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), cache: text.new_cache(), fonts: fonts, w: 0, h: 0, frames: 0i64, shown: 0 as u64 };
+  Painter { canvas: None, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), cache: text.new_cache(), fonts: fonts, w: 0, h: 0, frames: 0i64, shown: 0 as u64 }
 }
 
 // The painter draws on a window or on an image.
@@ -83,7 +83,7 @@ pub function attached(p: Painter): bool {
   if let Some(c) = p.canvas {
     return c.attached();
   }
-  return false;
+  false
 }
 
 // The painter on the window `window`, which it draws on from now on. It
@@ -96,13 +96,13 @@ pub function attach(p: Painter, window: usize): Painter {
   if let Some(c) = gl.open_context() {
     return Painter { ...p, canvas: Some(c.attach(w)), shown: 0 as u64 };
   }
-  return Painter { ...p, shown: 0 as u64 };
+  Painter { ...p, shown: 0 as u64 }
 }
 
 // The painter on the canvas `c`, which it draws on from now on.
 pub function on_canvas(p: Painter, c: Option[gl.Canvas]): Painter {
   let q = close(p);
-  return Painter { ...q, canvas: c, shown: 0 as u64 };
+  Painter { ...q, canvas: c, shown: 0 as u64 }
 }
 
 // The painter with a new external texture on its canvas, for a producer
@@ -113,7 +113,7 @@ pub function external(p: Painter): (Painter, gl.Texture) {
     return (p, gl.Texture { id: 0, width: 0, height: 0 });
   };
   let (on, t) = c.external();
-  return (Painter { ...p, canvas: Some(on) }, t);
+  (Painter { ...p, canvas: Some(on) }, t)
 }
 
 // The painter off its window. Its context and its images stay.
@@ -121,7 +121,7 @@ pub function detach(p: Painter): Painter {
   if let Some(c) = p.canvas {
     return Painter { ...p, canvas: Some(c.detach()), shown: 0 as u64 };
   }
-  return Painter { ...p, shown: 0 as u64 };
+  Painter { ...p, shown: 0 as u64 }
 }
 
 // The painter with no canvas: it frees each image and closes the canvas.
@@ -135,7 +135,7 @@ pub function close(p: Painter): Painter {
   }
   gl.free_atlas(p.atlas);
   gl.close(c);
-  return forget(p);
+  forget(p)
 }
 
 // The painter with no image and no glyph, on the GPU or in its cache. The
@@ -150,30 +150,30 @@ pub function trim(p: Painter): Painter {
     gl.free(img.t);
   }
   gl.free_atlas(p.atlas);
-  return Painter { ...p, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), cache: text.new_cache(), shown: 0 as u64 };
+  Painter { ...p, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), cache: text.new_cache(), shown: 0 as u64 }
 }
 
 // The painter with no canvas and no images, which it does not free: the
 // device lost them with the context.
 function forget(p: Painter): Painter {
-  return Painter { ...p, canvas: None, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), frames: 0i64, shown: 0 as u64 };
+  Painter { ...p, canvas: None, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), frames: 0i64, shown: 0 as u64 }
 }
 
 // The painter `p` with the fonts `fonts`, which have more fallback fonts.
 pub function with_fonts(p: Painter, fonts: text.Fonts): Painter {
-  return Painter { ...p, fonts: fonts, shown: 0 as u64 };
+  Painter { ...p, fonts: fonts, shown: 0 as u64 }
 }
 
 // The painter for a window of `w` by `h` pixels, which shows no frame of
 // the painter yet.
 pub function with_size(p: Painter, w: i32, h: i32): Painter {
-  return Painter { ...p, w: w, h: h, shown: 0 as u64 };
+  Painter { ...p, w: w, h: h, shown: 0 as u64 }
 }
 
 // The number of frames that the painter showed with the context that it
 // has. It starts again from 0 when the device takes the context away.
 pub function frames(p: Painter): i64 {
-  return p.frames;
+  p.frames
 }
 ```
 
@@ -185,7 +185,7 @@ pub function frames(p: Painter): i64 {
 // shows the frame. A `background` with an alpha below 255 lets the thing
 // behind a translucent window show where no node covers it.
 pub function present(own p: Painter, passes: scene.Pass[], background: i32): Painter {
-  return present_over(p, passes, background, (c: gl.Canvas): () => {});
+  present_over(p, passes, background, (c: gl.Canvas): () => {})
 }
 
 // As `present`, but it draws nothing while the window shows the same
@@ -201,7 +201,7 @@ pub function present_new(own p: Painter, passes: scene.Pass[], background: i32):
   if q.frames != before + 1i64 {
     return q;
   }
-  return Painter { ...q, shown: key };
+  Painter { ...q, shown: key }
 }
 
 function passes_key(passes: scene.Pass[], background: i32): u64 {
@@ -210,7 +210,7 @@ function passes_key(passes: scene.Pass[], background: i32): u64 {
     key = scene.frame_key(key, [scene.node(0, pass.dy, 0, 0, scene.Fill((pass.alpha * 65536.0) as i32, 0))]);
     key = scene.frame_key(key, pass.nodes);
   }
-  return key;
+  key
 }
 
 // As `present`, with `under` drawing on the canvas before the passes, for
@@ -258,7 +258,7 @@ pub function present_cpu(own p: Painter, window: usize, nodes: scene.Node[], bac
   f.fill(0, 0, f.width, f.height, background);
   let cache = scene.render(f, p.fonts, p.cache, nodes);
   android.post(f);
-  return Painter { ...p, cache: cache, frames: p.frames + 1i64, shown: 0 as u64 };
+  Painter { ...p, cache: cache, frames: p.frames + 1i64, shown: 0 as u64 }
 }
 
 // As `present_cpu`, but it draws nothing while the window shows the same
@@ -273,7 +273,7 @@ pub function present_cpu_new(own p: Painter, window: usize, nodes: scene.Node[],
   if q.frames != before + 1i64 {
     return q;
   }
-  return Painter { ...q, shown: key };
+  Painter { ...q, shown: key }
 }
 ```
 
@@ -288,7 +288,7 @@ function draw_nodes(own p: Painter, c: gl.Canvas, ns: scene.Node[], dy: i32): Pa
   for n in ns {
     q = draw_node(q, c, n, dy);
   }
-  return q;
+  q
 }
 
 // A part of node `n`, moved down `dy` rows, is inside its clip rows, its
@@ -300,7 +300,7 @@ function shows(p: Painter, n: scene.Node, dy: i32): bool {
   if n.y + dy + n.h + pad <= clip0.max(0) || n.y + dy - pad >= clip1.min(p.h) {
     return false;
   }
-  return n.x + n.w + pad > n.left.max(0) && n.x - pad < n.right.min(p.w);
+  n.x + n.w + pad > n.left.max(0) && n.x - pad < n.right.min(p.w)
 }
 
 function draw_node(own p: Painter, c0: gl.Canvas, n: scene.Node, dy: i32): Painter {
@@ -351,7 +351,7 @@ function draw_text(own p: Painter, c: gl.Canvas, n: scene.Node, t: Text, dy: i32
     }
   }
   c.draw_glyphs(q.atlas, glyphs, t.color, 1.0, n.clip0 + dy, n.clip1 + dy);
-  return q;
+  q
 }
 
 // Draws the color glyph `pl` at (x, y) from its texture, which it makes the
@@ -369,7 +369,7 @@ function draw_color_glyph(own p: Painter, c: gl.Canvas, pl: text.Placed, x: i32,
   if let Some(img) = q.images.get(key) {
     c.draw(img.t, x, y, 1.0, clip0, clip1);
   }
-  return q;
+  q
 }
 
 // A rectangle of one color: an image of one pixel, on the whole node.
@@ -386,7 +386,7 @@ function solid(own p: Painter, c: gl.Canvas, n: scene.Node, color: i32, dy: i32)
   if let Some(img) = q.images.get(key) {
     c.draw_part(img.t, gl.Part { x: 0, y: 0, w: 1, h: 1 }, gl.Part { x: n.x, y: n.y + dy, w: n.w, h: n.h }, 1.0, gl.no_fade(), n.clip0 + dy, n.clip1 + dy);
   }
-  return q;
+  q
 }
 ```
 
@@ -407,7 +407,7 @@ function draw_image(own p: Painter, c: gl.Canvas, n: scene.Node, dy: i32): Paint
   if let Some(img) = q.images.get(key) {
     c.draw(img.t, n.x - img.m, n.y - img.m + dy, 1.0, n.clip0 + dy, n.clip1 + dy);
   }
-  return q;
+  q
 }
 
 function make_image(own p: Painter, n: scene.Node, key: string): Painter {
@@ -416,12 +416,12 @@ function make_image(own p: Painter, n: scene.Node, key: string): Painter {
   let cache = scene.raster(fr, p.fonts, p.cache, n, m);
   let t = gl.texture(fr);
   draw.release(fr);
-  return keep(Painter { ...p, cache: cache }, key, Image { t: t, m: m });
+  keep(Painter { ...p, cache: cache }, key, Image { t: t, m: m })
 }
 
 function keep(own p: Painter, key: string, img: Image): Painter {
   let size = img.t.width as i64 * (img.t.height as i64) * 4i64;
-  return Painter { ...p, images: p.images.insert(key, img), bytes: p.bytes + size };
+  Painter { ...p, images: p.images.insert(key, img), bytes: p.bytes + size }
 }
 
 // When the images pass the budget, frees each one of a node that the
@@ -452,6 +452,6 @@ function evict(own p: Painter, passes: scene.Pass[]): Painter {
       gl.free(img.t);
     }
   }
-  return Painter { ...p, images: kept, bytes: bytes };
+  Painter { ...p, images: kept, bytes: bytes }
 }
 ```

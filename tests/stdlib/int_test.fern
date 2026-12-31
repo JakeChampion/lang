@@ -17,23 +17,23 @@ function test_to_string_zero(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.assert_eq(0.to_string(), "0");
+  test.assert_eq(0.to_string(), "0")
 }
 
 function test_to_string_pos(): test.TestOutcome {
-  return test.assert_eq(42.to_string(), "42");
+  test.assert_eq(42.to_string(), "42")
 }
 
 function test_to_string_neg(): test.TestOutcome {
-  return test.assert_eq((-7).to_string(), "-7");
+  test.assert_eq((-7).to_string(), "-7")
 }
 
 function test_to_string_max(): test.TestOutcome {
-  return test.assert_eq(2147483647.to_string(), "2147483647");
+  test.assert_eq(2147483647.to_string(), "2147483647")
 }
 
 function test_to_string_min(): test.TestOutcome {
-  return test.assert_eq((-2147483647 - 1).to_string(), "-2147483648");
+  test.assert_eq((-2147483647 - 1).to_string(), "-2147483648")
 }
 
 function parsed(s: string, base: i32): string {
@@ -45,12 +45,12 @@ function parsed(s: string, base: i32): string {
       return "None";
     }
   }
-  return "";
+  ""
 }
 
 function test_parse_overflow_none(): test.TestOutcome {
   let got = parsed("2147483647", 10) + " " + parsed("2147483648", 10) + " " + parsed("-2147483648", 10) + " " + parsed("-2147483649", 10) + " " + parsed("99999999999999999999", 10) + " " + parsed("7fffffff", 16) + " " + parsed("80000000", 16) + " " + parsed("-80000000", 16);
-  return test.assert_eq(got, "2147483647 None -2147483648 None None 2147483647 None -2147483648");
+  test.assert_eq(got, "2147483647 None -2147483648 None None 2147483647 None -2147483648")
 }
 
 function test_parse_hex(): test.TestOutcome {
@@ -143,23 +143,23 @@ function test_parse_sign_only_none(): test.TestOutcome {
 }
 
 function test_radix_hex(): test.TestOutcome {
-  return test.assert_eq(255.to_string_radix(16), "ff");
+  test.assert_eq(255.to_string_radix(16), "ff")
 }
 
 function test_radix_binary(): test.TestOutcome {
-  return test.assert_eq(10.to_string_radix(2), "1010");
+  test.assert_eq(10.to_string_radix(2), "1010")
 }
 
 function test_radix_zero(): test.TestOutcome {
-  return test.assert_eq(0.to_string_radix(16), "0");
+  test.assert_eq(0.to_string_radix(16), "0")
 }
 
 function test_radix_neg(): test.TestOutcome {
-  return test.assert_eq((-255).to_string_radix(16), "-ff");
+  test.assert_eq((-255).to_string_radix(16), "-ff")
 }
 
 function test_radix_min(): test.TestOutcome {
-  return test.assert_eq((-2147483647 - 1).to_string_radix(16), "-80000000");
+  test.assert_eq((-2147483647 - 1).to_string_radix(16), "-80000000")
 }
 
 function test_roundtrip(): test.TestOutcome {
@@ -195,5 +195,5 @@ function main(): i32 {
   r = r.it("radix negative", test_radix_neg);
   r = r.it("radix INT_MIN", test_radix_min);
   r = r.it("radix round-trip", test_roundtrip);
-  return r.finish();
+  r.finish()
 }

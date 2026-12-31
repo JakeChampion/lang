@@ -203,7 +203,7 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
   let saved = shelf.parse(dev.load());
   let zoom = if ZOOMS.contains(saved.zoom) { saved.zoom } else { 100 };
   let theme = if dev.night() { paint.night() } else { paint.day() };
-  return App {
+  App {
     dev: dev,
     ui: ui,
     cache: text.new_cache(),
@@ -238,17 +238,17 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     scroll: 0,
     finger: Finger { down: false, x: 0.0f32, y: 0.0f32, top: 0, corner: (0, 0), moved: false, since: 0i64, held: false },
     asked: false,
-  };
+  }
 }
 
 // `n` density-independent pixels in pixels.
 function (a: App) dp(n: i32): i32 {
-  return (n as f64 * a.density + 0.5) as i32;
+  (n as f64 * a.density + 0.5) as i32
 }
 
 // The count of the pixels of one CSS pixel of the book.
 function (a: App) scale(): f64 {
-  return a.density * (a.zoom as f64) / 100.0;
+  a.density * (a.zoom as f64) / 100.0
 }
 
 // Saves the size of the text, and the place, the bookmarks and the
@@ -272,7 +272,7 @@ function ask(own a: App): App {
   if !a.asked {
     a.dev.request_frame();
   }
-  return App { ...a, asked: true };
+  App { ...a, asked: true }
 }
 
 // The column of the page in the window: its left edge, its top, its width
@@ -281,13 +281,13 @@ function (a: App) column(): (i32, i32, i32, i32) {
   let (w, h) = if a.window == 0 as usize { (0, 0) } else { a.dev.size(a.window) };
   let x = a.left + a.dp(SIDE);
   let y = a.top + a.dp(HEAD);
-  return (x, y, w - a.right - a.dp(SIDE) - x, h - a.bottom - a.dp(FOOT) - y);
+  (x, y, w - a.right - a.dp(SIDE) - x, h - a.bottom - a.dp(FOOT) - y)
 }
 
 // The column of the page as the room for a document.
 function (a: App) room(): doc.Room {
   let (_, _, w, h) = a.column();
-  return doc.Room { width: w, height: h, density: a.density, zoom: a.zoom };
+  doc.Room { width: w, height: h, density: a.density, zoom: a.zoom }
 }
 
 // The app with the document that `change` gives for its document.
@@ -297,7 +297,7 @@ function changed(own a: App, change: (own doc.Reading) => doc.Reading): App {
   let Some(r) = reader else {
     return rest;
   };
-  return App { ...rest, reader: Some(change(r)) };
+  App { ...rest, reader: Some(change(r)) }
 }
 
 // The app with the document that `step` gives for its document, and
@@ -309,7 +309,7 @@ function stepped(own a: App, step: (own doc.Reading) => (doc.Reading, bool)): (A
     return (rest, false);
   };
   let (to, moved) = step(r);
-  return (App { ...rest, reader: Some(to) }, moved);
+  (App { ...rest, reader: Some(to) }, moved)
 }
 
 // The app with no document. The worker of its document stops.
@@ -319,34 +319,34 @@ function shut(own a: App): App {
   if let Some(r) = reader {
     r.closed();
   }
-  return rest;
+  rest
 }
 
 // The app with the field for the password of the file of `locked`, and
 // with the keyboard of the system.
 function prompted(own a: App): App {
   a.dev.show_keyboard("", android.INPUT_PASSWORD, android.ACTION_DONE);
-  return ask(App { ...a, layer: Password, query: "" });
+  ask(App { ...a, layer: Password, query: "" })
 }
 
 // The app with no field for a password. The file stays, and a touch of
 // the page shows the field again.
 function unprompted(own a: App): App {
   a.dev.hide_keyboard();
-  return ask(App { ...a, layer: Page, query: "" });
+  ask(App { ...a, layer: Page, query: "" })
 }
 
 // The app with no document, for the encrypted file of `bytes` that the
 // password `tried` did not open. The app asks for a password.
 function locked_out(own a: App, bytes: u8[], tried: string): App {
   let problem = if tried == "" { "This file needs a password." } else { "That password does not open the file." };
-  return prompted(App { ...a, reader: None, trail: [], marks: [], lights: [], picked: None, problem: problem, locked: Some(bytes) });
+  prompted(App { ...a, reader: None, trail: [], marks: [], lights: [], picked: None, problem: problem, locked: Some(bytes) })
 }
 
 // The app with the book of `bytes` at its saved place, or with the
 // problem of bytes that are not a book.
 function opened(own a: App, m: doc.Room, bytes: u8[]): App {
-  return opened_with(a, m, bytes, "");
+  opened_with(a, m, bytes, "")
 }
 
 // The app of `opened` for a file that `password` opens. The app keeps
@@ -388,7 +388,7 @@ function unlocked(own a: App): App {
   let m = a.room();
   let password = a.query;
   a.dev.hide_keyboard();
-  return ask(opened_with(App { ...a, query: "" }, m, bytes, password));
+  ask(opened_with(App { ...a, query: "" }, m, bytes, password))
 }
 
 // What the voice tells the app: the device has a voice, the voice read
@@ -404,7 +404,7 @@ function silent(own a: App): App {
   if a.aloud >= 0 {
     a.dev.hush();
   }
-  return App { ...a, aloud: -1, waits: false, empty: 0 };
+  App { ...a, aloud: -1, waits: false, empty: 0 }
 }
 
 // The most pages with no text that the voice goes over in sequence.
@@ -440,17 +440,17 @@ function reading(own a: App, k: i32): App {
     a = turned(App { ...next, empty: passed });
     at = 0;
   }
-  return ask(App { ...a, aloud: -1, waits: false, empty: 0 });
+  ask(App { ...a, aloud: -1, waits: false, empty: 0 })
 }
 
 // The app after a message of the voice.
 pub function voiced(own a: App, v: Voice): App {
   let next = a.aloud + 1;
-  return match v {
+  match v {
     CanSpeak => ask(App { ...a, speaks: true }),
     NoVoice => ask(App { ...a, speaks: false, aloud: -1, waits: false, empty: 0 }),
     Spoke => if next > 0 && !a.waits { reading(a, next) } else { a },
-  };
+  }
 }
 
 // Starts the voice at the first sentence of the page, or stops it.
@@ -458,7 +458,7 @@ function spoken(own a: App): App {
   if a.aloud >= 0 {
     return ask(silent(a));
   }
-  return if a.speaks { reading(App { ...a, layer: Page }, 0) } else { a };
+  if a.speaks { reading(App { ...a, layer: Page }, 0) } else { a }
 }
 
 // The app with pages of the size of its window.
@@ -471,13 +471,13 @@ function laid_out(own a: App): App {
   if let Some(bytes) = a.waiting {
     return opened(a, m, bytes);
   }
-  return changed(a, (own r: doc.Reading): doc.Reading => r.resized(m));
+  changed(a, (own r: doc.Reading): doc.Reading => r.resized(m))
 }
 
 // The app after its document went to a new page.
 function turned(own a: App): App {
   kept(a);
-  return ask(a);
+  ask(a)
 }
 
 // The app with no selection. A note in the field of the bar goes in the
@@ -490,7 +490,7 @@ function note_kept(own a: App): App {
   let lights = if let Some(l) = a.light() { shelf.noted(a.lights, l, a.query) } else { a.lights };
   let after = App { ...a, lights: lights, layer: Page, picked: None, anchor: None, query: "" };
   kept(after);
-  return after;
+  after
 }
 
 // The app at the next page for `forward`, or at the page before. A turn
@@ -503,7 +503,7 @@ function moved(own a: App, forward: bool): App {
     a = note_kept(a);
   }
   a = turned(changed(a, (own r: doc.Reading): doc.Reading => if forward { r.next() } else { r.previous() }));
-  return if a.aloud >= 0 { reading(a, 0) } else { a };
+  if a.aloud >= 0 { reading(a, 0) } else { a }
 }
 
 // True for a book whose pages go from right to left.
@@ -511,7 +511,7 @@ function (a: App) turns_left(): bool {
   if let Some(r) = a.reader {
     return r.turns_left();
   }
-  return false;
+  false
 }
 
 // True for a page that is wider than the column.
@@ -519,7 +519,7 @@ function (a: App) wide(): bool {
   if let Some(r) = a.reader {
     return r.wide();
   }
-  return false;
+  false
 }
 
 // The pixel of the page at the top left corner of the column.
@@ -527,7 +527,7 @@ function (a: App) corner(): (i32, i32) {
   if let Some(r) = a.reader {
     return r.corner();
   }
-  return (0, 0);
+  (0, 0)
 }
 
 // The app with the next size of the text for `larger`, or with the size
@@ -542,7 +542,7 @@ function zoomed(own a: App, larger: bool): App {
   let theme = a.theme;
   a = laid_out(App { ...a, zoom: zoom, painter: paint.new(density * (zoom as f64) / 100.0, theme) });
   kept(a);
-  return ask(a);
+  ask(a)
 }
 
 // A button of the bar: the id of its item, its label, and its left edge
@@ -552,7 +552,7 @@ struct Button { id: i32, label: string, x: i32, width: i32 }
 // `bs` with one more button of `width` pixels at its left.
 function with_button(own bs: Button[], right: i32, id: i32, label: string, width: i32): Button[] {
   let x = if bs.len() == 0 { right - width } else { bs[bs.len() - 1].x - width };
-  return bs.append(Button { id: id, label: label, x: x, width: width });
+  bs.append(Button { id: id, label: label, x: x, width: width })
 }
 
 // The buttons of the bar from the right edge of the window. A button is
@@ -566,7 +566,7 @@ function (a: App) buttons(w: i32): Button[] {
   if a.speaks {
     out = with_button(out, right, ITEM_VOICE, if a.aloud >= 0 { "Stop" } else { "Read" }, size);
   }
-  return with_button(out, right, ITEM_FIND, "Find", size);
+  with_button(out, right, ITEM_FIND, "Find", size)
 }
 
 // The buttons of the bar of a search from the right edge of the window:
@@ -575,7 +575,7 @@ function (a: App) buttons(w: i32): Button[] {
 function (a: App) find_buttons(w: i32): Button[] {
   let size = a.dp(BAR);
   let right = w - a.right;
-  return with_button(with_button(with_button([], right, ITEM_FIND_DONE, "Done", size), right, ITEM_FIND_NEXT, ">", size), right, ITEM_FIND_BEFORE, "<", size);
+  with_button(with_button(with_button([], right, ITEM_FIND_DONE, "Done", size), right, ITEM_FIND_NEXT, ">", size), right, ITEM_FIND_BEFORE, "<", size)
 }
 
 // The document of the spine that is open, or 0.
@@ -583,7 +583,7 @@ function (a: App) spine(): i32 {
   if let Some(r) = a.reader {
     return r.mark().spine;
   }
-  return 0;
+  0
 }
 
 // The first highlight that has a part of the selection.
@@ -595,7 +595,7 @@ function (a: App) light(): Option[shelf.Light] {
       return Some(l);
     }
   }
-  return None;
+  None
 }
 
 // The text of the bar of a selection: the note of its highlight, or the
@@ -606,7 +606,7 @@ function (a: App) pick_text(): string {
       return l.note;
     }
   }
-  return a.words().replace("\n", " ").to_owned();
+  a.words().replace("\n", " ").to_owned()
 }
 
 // The text of the selection, or "".
@@ -617,7 +617,7 @@ function (a: App) words(): string {
   let Some(g) = a.picked else {
     return "";
   };
-  return r.text_of(g);
+  r.text_of(g)
 }
 
 // The buttons of the bar of a selection from the right edge of the
@@ -629,27 +629,27 @@ function (a: App) pick_buttons(w: i32): Button[] {
   let right = w - a.right;
   let label = if a.light().is_some() { "Remove" } else { "Highlight" };
   let out = with_button(with_button([], right, ITEM_PICK_DONE, "Done", size), right, ITEM_LIGHT, label, size * 2);
-  return with_button(with_button(out, right, ITEM_NOTE, "Note", size), right, ITEM_COPY, "Copy", size);
+  with_button(with_button(out, right, ITEM_NOTE, "Note", size), right, ITEM_COPY, "Copy", size)
 }
 
 // The button of the bar of a note: the end of the note.
 function (a: App) note_buttons(w: i32): Button[] {
-  return with_button([], w - a.right, ITEM_NOTE_DONE, "Done", a.dp(BAR));
+  with_button([], w - a.right, ITEM_NOTE_DONE, "Done", a.dp(BAR))
 }
 
 // The button of the bar of a password: it opens the file.
 function (a: App) password_buttons(w: i32): Button[] {
-  return with_button([], w - a.right, ITEM_PASSWORD_DONE, "Open", a.dp(BAR));
+  with_button([], w - a.right, ITEM_PASSWORD_DONE, "Open", a.dp(BAR))
 }
 
 // True while the bar has a field that takes the keys of a keyboard.
 function (a: App) types(): bool {
-  return a.layer == Find || a.layer == Note || a.layer == Password;
+  a.layer == Find || a.layer == Note || a.layer == Password
 }
 
 // The buttons of the bar that shows.
 function (a: App) bar(w: i32): Button[] {
-  return match a.layer {
+  match a.layer {
     Find => a.find_buttons(w),
     Select => a.pick_buttons(w),
     Note => a.note_buttons(w),
@@ -657,7 +657,7 @@ function (a: App) bar(w: i32): Button[] {
     Page => a.buttons(w),
     Bar => a.buttons(w),
     Contents => a.buttons(w),
-  };
+  }
 }
 
 // True when the bar of a selection is at the lower edge of the window.
@@ -674,19 +674,19 @@ function (a: App) low_bar(): bool {
   for q in r.rects(a.room(), g) {
     hidden = hidden || y + q.y < a.top + a.dp(BAR + 4);
   }
-  return hidden && a.layer == Select;
+  hidden && a.layer == Select
 }
 
 // The top of the bar in a window `h` high.
 function (a: App) bar_top(h: i32): i32 {
-  return if a.low_bar() { h - a.bottom - a.dp(BAR) } else { a.top };
+  if a.low_bar() { h - a.bottom - a.dp(BAR) } else { a.top }
 }
 
 // True when the row `y` of the window is in the bar.
 function (a: App) on_bar(y: i32): bool {
   let (_, h) = a.dev.size(a.window);
   let top = a.bar_top(h);
-  return if top == a.top { y < top + a.dp(BAR) } else { y >= top };
+  if top == a.top { y < top + a.dp(BAR) } else { y >= top }
 }
 
 // The text of the field of the bar, or what the field is for. The
@@ -698,7 +698,7 @@ function (a: App) field(): string {
   if a.query != "" {
     return a.query;
   }
-  return if a.layer == Note { "Write a note" } else { "Find in the text" };
+  if a.layer == Note { "Write a note" } else { "Find in the text" }
 }
 
 // What the search does, for the line below the page, or "".
@@ -712,14 +712,14 @@ function (a: App) note(): string {
   if r.seeks() {
     return "The search is in progress";
   }
-  return if r.missed() { "No more pages have this text" } else { "" };
+  if r.missed() { "No more pages have this text" } else { "" }
 }
 
 function (a: App) title(): string {
   if let Some(r) = a.reader {
     return r.title();
   }
-  return "";
+  ""
 }
 
 // The text of the line below the page: the title of the part of the book
@@ -735,7 +735,7 @@ function (a: App) footer(): string {
   }
   let name = r.part_title();
   let pages = (r.page() + 1).to_string() + " / " + r.count().to_string();
-  return if name == "" { pages } else { name + " · " + pages };
+  if name == "" { pages } else { name + " · " + pages }
 }
 
 // Draws `s` with its centre at `cx` and its baseline at `y`. `size` is
@@ -745,7 +745,7 @@ function (own a: App) centred(f: draw.Frame, s: string, weight: i32, size: i32, 
   let px = a.dp(size);
   let x = cx - text.width(a.ui, face, px, s) / 2;
   let ui = a.ui;
-  return App { ...a, cache: text.text(a.cache, f, ui, face, px, 0, x, y, s, color) };
+  App { ...a, cache: text.text(a.cache, f, ui, face, px, 0, x, y, s, color) }
 }
 
 // Draws `s` from `x`, cut to `room` pixels, with its baseline at `y`.
@@ -755,12 +755,12 @@ function (own a: App) written(f: draw.Frame, s: string, weight: i32, size: i32, 
   let px = a.dp(size);
   let ui = a.ui;
   let shown = text.fit(ui, face, px, s, room);
-  return App { ...a, cache: text.text(a.cache, f, ui, face, px, 0, x, y, shown, color) };
+  App { ...a, cache: text.text(a.cache, f, ui, face, px, 0, x, y, shown, color) }
 }
 
 // The colour of the text of the controls that is less important.
 function (a: App) quiet(): i32 {
-  return draw.with_alpha(a.theme.ink, 150);
+  draw.with_alpha(a.theme.ink, 150)
 }
 
 // True when the open page has a bookmark.
@@ -773,7 +773,7 @@ function (a: App) marked(): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Draws the ribbon of a bookmark above the column, with its right edge
@@ -801,7 +801,7 @@ function (a: App) tints(): doc.Tints {
     }
   }
   let picked = if a.layer == Select || a.layer == Note { a.picked } else { None };
-  return doc.Tints { lights: lights, light: a.theme.light, noted: noted, ink: a.theme.ink, picked: picked, pick: a.theme.pick };
+  doc.Tints { lights: lights, light: a.theme.light, noted: noted, ink: a.theme.ink, picked: picked, pick: a.theme.pick }
 }
 
 // Draws the page of the reader, or the problem, and the line below it.
@@ -822,7 +822,7 @@ function with_page(own a: App, f: draw.Frame): App {
   let line = a.footer();
   let quiet = a.quiet();
   let base = y + h + a.dp(26);
-  return a.centred(f, line, 400, 12, x + w / 2, base, quiet);
+  a.centred(f, line, 400, 12, x + w / 2, base, quiet)
 }
 
 // Draws the paper of the bar with its top at `top`, and the line at its
@@ -867,13 +867,13 @@ function with_bar(own a: App, f: draw.Frame): App {
   }
   let name = a.title();
   let least = a.dp(TITLE);
-  return if room < least { a } else { a.written(f, name, 700, 17, from, base, room, ink) };
+  if room < least { a } else { a.written(f, name, 700, 17, from, base, room, ink) }
 }
 
 // The count of the rows above the table of contents: the bookmarks and
 // the highlights.
 function (a: App) kept_rows(): i32 {
-  return a.marks.len() + a.lights.len();
+  a.marks.len() + a.lights.len()
 }
 
 // The height of the list of the bookmarks, of the highlights and of the
@@ -882,22 +882,22 @@ function (a: App) list_height(): i32 {
   if let Some(r) = a.reader {
     return (a.kept_rows() + r.entry_count()) * a.dp(ENTRY);
   }
-  return 0;
+  0
 }
 
 // What the button for a bookmark does, for its label.
 function (a: App) mark_label(): string {
-  return if a.marked() { "Remove the bookmark" } else { "Add a bookmark" };
+  if a.marked() { "Remove the bookmark" } else { "Add a bookmark" }
 }
 
 // The left edge of the button for a bookmark in a window `w` wide.
 function (a: App) mark_left(w: i32): i32 {
-  return w - a.right - a.dp(MARK);
+  w - a.right - a.dp(MARK)
 }
 
 // The top of the first entry of the table of contents in the window.
 function (a: App) list_top(): i32 {
-  return a.top + a.dp(BAR);
+  a.top + a.dp(BAR)
 }
 
 // The row `k` of the list above which the table of contents shows: its
@@ -917,7 +917,7 @@ function (a: App) row(r: doc.Reading, k: i32, here: i32): (string, i32, bool) {
     return (if l.note == "" { l.label } else { l.note }, 1, false);
   }
   let p = r.entry_at(k - m);
-  return (p.title, p.depth.min(4), k - m == here);
+  (p.title, p.depth.min(4), k - m == here)
 }
 
 // Draws the sign of the row `k` of the list, at the left edge `x` of a
@@ -965,14 +965,14 @@ function with_contents(own a: App, f: draw.Frame): App {
   let middle = a.mark_left(f.width) + a.dp(MARK) / 2;
   let room = a.mark_left(f.width) - x;
   a = a.centred(f, label, 700, 15, middle, base, ink);
-  return a.written(f, "Contents", 700, 17, x, base, room, ink);
+  a.written(f, "Contents", 700, 17, x, base, room, ink)
 }
 
 // Draws the screen of the app on `f`. The bar of a selection does not
 // show while the finger that selects is on the screen.
 pub function picture(own a: App, f: draw.Frame): App {
   f.fill(0, 0, f.width, f.height, a.theme.paper);
-  return match a.layer {
+  match a.layer {
     Contents => with_contents(a, f),
     Bar => with_bar(with_page(a, f), f),
     Find => with_bar(with_page(a, f), f),
@@ -982,7 +982,7 @@ pub function picture(own a: App, f: draw.Frame): App {
     Note => with_bar(with_page(a, f), f),
     Password => with_bar(with_page(a, f), f),
     Page => with_page(a, f),
-  };
+  }
 }
 
 // The ids of the items that an accessibility service reads. A passage of
@@ -1039,7 +1039,7 @@ const ITEM_TEXT: i32 = 100;
 const ITEM_ENTRY: i32 = 10000;
 
 function item(id: i32, x: i32, y: i32, w: i32, h: i32, text: string, actions: i32): android.AccessItem {
-  return android.AccessItem { id: id, x: x, y: y, w: w, h: h, text: text, actions: actions };
+  android.AccessItem { id: id, x: x, y: y, w: w, h: h, text: text, actions: actions }
 }
 
 // The text of the page: one item for each passage, or the problem.
@@ -1052,7 +1052,7 @@ function (a: App) text_items(): android.AccessItem[] {
   for p in r.passages(a.room()) {
     out = out.append(item(ITEM_TEXT + out.len(), x + p.x, y + p.y, p.width, p.height, p.text, 0));
   }
-  return out;
+  out
 }
 
 // What a service reads for the line below the page. While a search
@@ -1065,7 +1065,7 @@ function (a: App) place(): string {
   let name = a.title();
   let told = if name == "" { pages } else { name + ", " + pages };
   let note = a.note();
-  return if note == "" { told } else { note + ". " + told };
+  if note == "" { told } else { note + ". " + told }
 }
 
 // The line below the page, as three items. The sides turn the page as
@@ -1079,11 +1079,11 @@ function (a: App) foot_items(): android.AccessItem[] {
   let size = a.dp(FOOT);
   let left = if a.turns_left() { (ITEM_NEXT, "Next page") } else { (ITEM_BEFORE, "Page before") };
   let right = if a.turns_left() { (ITEM_BEFORE, "Page before") } else { (ITEM_NEXT, "Next page") };
-  return [
+  [
     item(left.0, x, y + h, side, size, left.1, android.ACCESS_CLICK),
     item(ITEM_PLACE, x + side, y + h, w - side * 2, size, a.place(), android.ACCESS_CLICK),
     item(right.0, x + w - side, y + h, side, size, right.1, android.ACCESS_CLICK),
-  ];
+  ]
 }
 
 // What an accessibility service reads for the button `id` of a bar.
@@ -1097,7 +1097,7 @@ function (a: App) label_of(id: i32): string {
   if id == ITEM_LIGHT {
     return if a.light().is_some() { "Remove the highlight" } else { "Highlight the selection" };
   }
-  return if a.aloud >= 0 { "Stop the voice" } else { "Read aloud" };
+  if a.aloud >= 0 { "Stop the voice" } else { "Read aloud" }
 }
 
 // The item of the left part of the bar that shows: the field of a
@@ -1119,7 +1119,7 @@ function (a: App) field_items(x: i32, top: i32, width: i32): android.AccessItem[
   }
   let note = if let Some(l) = a.light() { l.note } else { "" };
   let words = "Selection: " + a.words().replace("\n", " ");
-  return [item(ITEM_PICK_TEXT, x, top, width, size, if note == "" { words } else { words + ". Note: " + note }, 0)];
+  [item(ITEM_PICK_TEXT, x, top, width, size, if note == "" { words } else { words + ". Note: " + note }, 0)]
 }
 
 // The buttons of the bar that shows, from the left. The field of a
@@ -1137,7 +1137,7 @@ function (a: App) bar_items(): android.AccessItem[] {
     let b = bs[bs.len() - 1 - k];
     out = out.append(item(b.id, b.x, top, b.width, size, a.label_of(b.id), android.ACCESS_CLICK));
   }
-  return out;
+  out
 }
 
 // What an accessibility service reads for the row `k` of the list.
@@ -1151,7 +1151,7 @@ function (a: App) row_name(r: doc.Reading, k: i32): string {
     return words;
   }
   let l = a.lights[k - n];
-  return "Highlight: " + l.label + (if l.note == "" { "" } else { ". Note: " + l.note });
+  "Highlight: " + l.label + (if l.note == "" { "" } else { ". Note: " + l.note })
 }
 
 // The title, the button for a bookmark, and the bookmarks, the
@@ -1174,13 +1174,13 @@ function (a: App) entry_items(): android.AccessItem[] {
       out = out.append(item(ITEM_ENTRY + k, x, top, wide, row, name, android.ACCESS_CLICK));
     }
   }
-  return out;
+  out
 }
 
 // The items of the screen for an accessibility service, in the order in
 // which the service reads them.
 function (a: App) items(): android.AccessItem[] {
-  return match a.layer {
+  match a.layer {
     Contents => a.entry_items(),
     Bar => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Find => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
@@ -1188,7 +1188,7 @@ function (a: App) items(): android.AccessItem[] {
     Note => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Password => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Page => a.text_items().concat(a.foot_items()),
-  };
+  }
 }
 
 // Draws the screen and shows it on the window.
@@ -1203,13 +1203,13 @@ function drawn(own a: App): App {
   a = picture(a, f);
   a.dev.post(f);
   a.dev.access(a.items());
-  return a;
+  a
 }
 
 // The item of the field of the bar that shows, or 0 for a bar with no
 // field.
 function (a: App) field_id(): i32 {
-  return match a.layer {
+  match a.layer {
     Find => ITEM_FIND_TEXT,
     Note => ITEM_NOTE_TEXT,
     Password => ITEM_PASSWORD_TEXT,
@@ -1217,7 +1217,7 @@ function (a: App) field_id(): i32 {
     Bar => 0,
     Select => 0,
     Contents => 0,
-  };
+  }
 }
 
 // A touch of the bar at `x`: the button there does its work. A touch of
@@ -1232,7 +1232,7 @@ function bar_tap(own a: App, x: i32): App {
       found = true;
     }
   }
-  return if id == 0 { a } else { pressed(a, id) };
+  if id == 0 { a } else { pressed(a, id) }
 }
 
 // The most places that the app keeps for the back key.
@@ -1245,12 +1245,12 @@ function (a: App) link_under(x: i32, y: i32): string {
     return "";
   };
   let (left, top, _, _) = a.column();
-  return r.link_at(x - left, y - top, a.room());
+  r.link_at(x - left, y - top, a.room())
 }
 
 // True for a link that a different app shows.
 function is_remote(href: string): bool {
-  return href.starts_with("http://") || href.starts_with("https://") || href.starts_with("mailto:");
+  href.starts_with("http://") || href.starts_with("https://") || href.starts_with("mailto:")
 }
 
 // The app at the target of the link `href` of the page. The back key
@@ -1269,7 +1269,7 @@ function linked(own a: App, href: string): App {
     return to;
   }
   let trail = if to.trail.len() >= TRAIL { to.trail.drop(1) } else { to.trail };
-  return turned(App { ...to, trail: trail.append(from) });
+  turned(App { ...to, trail: trail.append(from) })
 }
 
 // The app at the place that the person left with the last link.
@@ -1279,7 +1279,7 @@ function returned(own a: App): App {
   }
   let n = a.trail.len();
   let m = a.trail[n - 1];
-  return turned(changed(App { ...a, trail: a.trail.take(n - 1) }, (own r: doc.Reading): doc.Reading => r.at_mark(m)));
+  turned(changed(App { ...a, trail: a.trail.take(n - 1) }, (own r: doc.Reading): doc.Reading => r.at_mark(m)))
 }
 
 // A touch of the page at (x, y). A link opens its target. The side of
@@ -1304,7 +1304,7 @@ function page_tap(own a: App, x: i32, y: i32): App {
     return ask(App { ...a, layer: Bar });
   }
   let forward = x * 3 >= w * 2 != a.turns_left();
-  return moved(a, forward);
+  moved(a, forward)
 }
 
 // The app with a bookmark for the open page, or with no bookmark for a
@@ -1316,7 +1316,7 @@ function bookmarked(own a: App): App {
   let marks = if a.marked() {
     a.marks.filter((b: shelf.Bookmark): bool => !r.holds(b.mark))
   } else { shelf.added(a.marks, shelf.Bookmark { mark: r.mark(), label: r.label(a.room()) }) };
-  return turned(App { ...a, marks: marks, layer: Page });
+  turned(App { ...a, marks: marks, layer: Page })
 }
 
 // A touch of the list of the bookmarks and of the table of contents at
@@ -1328,7 +1328,7 @@ function contents_tap(own a: App, x: i32, y: i32): App {
     return bookmarked(a);
   }
   let k = if y < a.list_top() { -1 } else { (y - a.list_top() + a.scroll) / a.dp(ENTRY) };
-  return entered(a, k);
+  entered(a, k)
 }
 
 // The place of the row `k` of the list above the table of contents: the
@@ -1339,7 +1339,7 @@ function (a: App) kept_mark(k: i32): book.Mark {
     return a.marks[k].mark;
   }
   let l = a.lights[k - n];
-  return book.Mark { spine: l.spine, place: l.range.from };
+  book.Mark { spine: l.spine, place: l.range.from }
 }
 
 // The app at the page of the row `k` of the list. The list has the
@@ -1357,7 +1357,7 @@ function entered(own a: App, k: i32): App {
     let m = a.kept_mark(k);
     return turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_mark(m)));
   }
-  return turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_entry(k - n)));
+  turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_entry(k - n)))
 }
 
 // The app at the first page with the text of the field of the search.
@@ -1366,14 +1366,14 @@ function entered(own a: App, k: i32): App {
 function sought(own a: App, step: i32): App {
   a.dev.hide_keyboard();
   let query = a.query;
-  return turned(changed(silent(a), (own r: doc.Reading): doc.Reading => r.searched(query, step)));
+  turned(changed(silent(a), (own r: doc.Reading): doc.Reading => r.searched(query, step)))
 }
 
 // The app with no search: the keyboard hides, and the page shows no
 // place of a query.
 function unsought(own a: App): App {
   a.dev.hide_keyboard();
-  return ask(changed(App { ...a, layer: Page, query: "" }, (own r: doc.Reading): doc.Reading => r.searched("", 0)));
+  ask(changed(App { ...a, layer: Page, query: "" }, (own r: doc.Reading): doc.Reading => r.searched("", 0)))
 }
 
 // A press of the item `id` of the bar of a search.
@@ -1388,18 +1388,18 @@ function find_pressed(own a: App, id: i32): App {
   if id == ITEM_FIND_NEXT || id == ITEM_FIND_BEFORE {
     return sought(a, if id == ITEM_FIND_NEXT { 1 } else { -1 });
   }
-  return if id == ITEM_FIND_DONE { unsought(a) } else { a };
+  if id == ITEM_FIND_DONE { unsought(a) } else { a }
 }
 
 // The app with no selection, and with the note of the field of the bar
 // in the saved text.
 function unpicked(own a: App): App {
-  return ask(note_kept(a));
+  ask(note_kept(a))
 }
 
 // The highlights of the app with a highlight for the selection `g`.
 function (a: App) lit(g: book.Range): shelf.Light[] {
-  return shelf.lit(a.lights, shelf.Light { spine: a.spine(), range: g, label: doc.brief(a.words()), note: "" });
+  shelf.lit(a.lights, shelf.Light { spine: a.spine(), range: g, label: doc.brief(a.words()), note: "" })
 }
 
 // The highlights of the app after a press of `Highlight` or of `Remove`
@@ -1410,7 +1410,7 @@ function (a: App) relit(g: book.Range): shelf.Light[] {
   if a.light().is_none() {
     return a.lit(g);
   }
-  return a.lights.filter((l: shelf.Light): bool => l.spine != spine || !book.overlap(l.range, g));
+  a.lights.filter((l: shelf.Light): bool => l.spine != spine || !book.overlap(l.range, g))
 }
 
 // The app with the field of a note for the selection `g`, and with the
@@ -1425,7 +1425,7 @@ function noting(own a: App, g: book.Range): App {
     return unpicked(a);
   };
   a.dev.show_keyboard(l.note, android.INPUT_TEXT, android.ACTION_DONE);
-  return ask(App { ...a, layer: Note, picked: Some(l.range), query: l.note });
+  ask(App { ...a, layer: Note, picked: Some(l.range), query: l.note })
 }
 
 // A press of the item `id` of the bar of a selection. `Copy` puts the
@@ -1448,7 +1448,7 @@ function pick_pressed(own a: App, id: i32): App {
   }
   let after = App { ...a, lights: a.relit(g) };
   kept(after);
-  return unpicked(after);
+  unpicked(after)
 }
 
 // A press of the item `id` of the bar of a note. `Done` puts the note
@@ -1458,7 +1458,7 @@ function note_pressed(own a: App, id: i32): App {
     a.dev.show_keyboard(a.query, android.INPUT_TEXT, android.ACTION_DONE);
     return a;
   }
-  return if id == ITEM_NOTE_DONE { unpicked(a) } else { a };
+  if id == ITEM_NOTE_DONE { unpicked(a) } else { a }
 }
 
 // A press of the item `id` of the bar of a password. `Open` opens the
@@ -1468,7 +1468,7 @@ function password_pressed(own a: App, id: i32): App {
     a.dev.show_keyboard(a.query, android.INPUT_PASSWORD, android.ACTION_DONE);
     return a;
   }
-  return if id == ITEM_PASSWORD_DONE { unlocked(a) } else { a };
+  if id == ITEM_PASSWORD_DONE { unlocked(a) } else { a }
 }
 
 // A press of the button `id` of a bar.
@@ -1488,7 +1488,7 @@ function pressed(own a: App, id: i32): App {
   if id == ITEM_VOICE {
     return spoken(a);
   }
-  return if id == ITEM_LARGER || id == ITEM_SMALLER { zoomed(a, id == ITEM_LARGER) } else { find_pressed(a, id) };
+  if id == ITEM_LARGER || id == ITEM_SMALLER { zoomed(a, id == ITEM_LARGER) } else { find_pressed(a, id) }
 }
 
 // A click of an accessibility service on the line below the page. It
@@ -1504,7 +1504,7 @@ function place_pressed(own a: App): App {
   if a.layer == Select || a.layer == Note {
     return unpicked(a);
   }
-  return ask(App { ...a, layer: if a.layer == Page { Bar } else { Page } });
+  ask(App { ...a, layer: if a.layer == Page { Bar } else { Page } })
 }
 
 // A click of an accessibility service on the item `id`.
@@ -1518,7 +1518,7 @@ function accessed(own a: App, id: i32): App {
   if id == ITEM_BEFORE || id == ITEM_NEXT {
     return moved(a, id == ITEM_NEXT);
   }
-  return if id == ITEM_PLACE { place_pressed(a) } else { pressed(a, id) };
+  if id == ITEM_PLACE { place_pressed(a) } else { pressed(a, id) }
 }
 
 // A finger that went up at (x, y) and did not move.
@@ -1526,7 +1526,7 @@ function tapped(own a: App, x: i32, y: i32): App {
   if a.layer != Contents && a.layer != Page && a.on_bar(y) {
     return bar_tap(a, x);
   }
-  return match a.layer {
+  match a.layer {
     Contents => contents_tap(a, x, y),
     Bar => ask(App { ...a, layer: Page }),
     Find => page_tap(a, x, y),
@@ -1534,13 +1534,13 @@ function tapped(own a: App, x: i32, y: i32): App {
     Note => unpicked(a),
     Password => a,
     Page => page_tap(a, x, y),
-  };
+  }
 }
 
 // True when the page takes the moves of a finger: no part of the screen
 // is above it, or the bar of a search is.
 function (a: App) reads(): bool {
-  return a.layer == Page || a.layer == Find;
+  a.layer == Page || a.layer == Find
 }
 
 // A finger that moved by (dx, dy) and went up. On the page, a move to the
@@ -1551,14 +1551,14 @@ function swiped(own a: App, dx: f32, dy: f32): App {
     return a;
   }
   let forward = dx < 0.0f32 != a.turns_left();
-  return moved(a, forward);
+  moved(a, forward)
 }
 
 // The list of the table of contents with its top at `top`.
 function scrolled(own a: App, top: i32): App {
   let (_, h) = a.dev.size(a.window);
   let most = (a.list_height() - (h - a.list_top() - a.bottom)).max(0);
-  return ask(App { ...a, scroll: top.max(0).min(most) });
+  ask(App { ...a, scroll: top.max(0).min(most) })
 }
 
 // A finger that went down at `from` and moved by (dx, dy). The table of
@@ -1577,7 +1577,7 @@ function dragged(own a: App, from: Finger, dx: i32, dy: i32): App {
   let (x, y) = a.corner();
   a = changed(a, (own r: doc.Reading): doc.Reading => if turns { r.moved(left, top) } else { r.moved(left - dx, top - dy) });
   let (to_x, to_y) = a.corner();
-  return if to_x == x && to_y == y { a } else { ask(a) };
+  if to_x == x && to_y == y { a } else { ask(a) }
 }
 
 // The word of the page at the place (x, y) of the window. A word in a
@@ -1594,7 +1594,7 @@ function (a: App) word_at(x: f32, y: f32): Option[book.Range] {
       return Some(l.range);
     }
   }
-  return Some(word);
+  Some(word)
 }
 
 // True when a finger that stays down makes a long touch: it is on the
@@ -1606,7 +1606,7 @@ function (a: App) selects(): bool {
   if a.layer == Select {
     return !a.on_bar(a.finger.y as i32);
   }
-  return a.layer == Page && r.selects();
+  a.layer == Page && r.selects()
 }
 
 // The time to a long touch of the finger in milliseconds, or -1 when
@@ -1616,7 +1616,7 @@ function (a: App) hold_left(): i32 {
   if !fg.down || fg.moved || fg.held || !a.selects() {
     return -1;
   }
-  return (HOLD - (a.dev.now() - fg.since) as i32).max(0);
+  (HOLD - (a.dev.now() - fg.since) as i32).max(0)
 }
 
 // The app after the time of a long touch: the word below the finger is
@@ -1631,7 +1631,7 @@ function held(own a: App): App {
   if word.is_none() {
     return App { ...a, finger: fg, anchor: None };
   }
-  return ask(App { ...a, finger: fg, picked: word, anchor: word, layer: Select });
+  ask(App { ...a, finger: fg, picked: word, anchor: word, layer: Select })
 }
 
 // A finger that moved to (x, y), or went up there, after a long touch.
@@ -1644,7 +1644,7 @@ function stretched(own a: App, action: i32, x: f32, y: f32): App {
   let Some(word) = a.word_at(x, y) else {
     return ask(App { ...a, finger: fg });
   };
-  return ask(App { ...a, finger: fg, picked: Some(book.joined(first, word)) });
+  ask(App { ...a, finger: fg, picked: Some(book.joined(first, word)) })
 }
 
 function touch(own a: App, action: i32, x: f32, y: f32): App {
@@ -1668,7 +1668,7 @@ function touch(own a: App, action: i32, x: f32, y: f32): App {
     return if far { dragged(a, fg, dx as i32, dy as i32) } else { a };
   }
   a = App { ...a, finger: Finger { ...fg, down: false } };
-  return if far { swiped(a, dx, dy) } else { tapped(a, x as i32, y as i32) };
+  if far { swiped(a, dx, dy) } else { tapped(a, x as i32, y as i32) }
 }
 
 // The page that the key `code` of a keyboard turns to: 1 for the next
@@ -1685,7 +1685,7 @@ function (a: App) turn_of(code: i32): i32 {
   if code != KEY_LEFT && code != KEY_RIGHT {
     return 0;
   }
-  return if code == KEY_RIGHT != a.turns_left() { 1 } else { -1 };
+  if code == KEY_RIGHT != a.turns_left() { 1 } else { -1 }
 }
 
 // The back key closes the part that shows above the page. On the page,
@@ -1708,14 +1708,14 @@ function back(own a: App): App {
     return returned(a);
   }
   a.dev.finish();
-  return a;
+  a
 }
 
 // The search with the text `q` in its field, after a key of a hardware
 // keyboard. The field of the keyboard of the system gets the same text.
 function keyed(own a: App, q: string): App {
   a.dev.set_field(q);
-  return ask(App { ...a, query: q });
+  ask(App { ...a, query: q })
 }
 
 // The action of the field of the bar: a search starts, a note goes in
@@ -1724,7 +1724,7 @@ function entered_field(own a: App): App {
   if a.layer == Password {
     return unlocked(a);
   }
-  return if a.layer == Note { unpicked(a) } else { sought(a, 0) };
+  if a.layer == Note { unpicked(a) } else { sought(a, 0) }
 }
 
 // A key that goes down while the field of the bar shows.
@@ -1738,7 +1738,7 @@ function find_key(own a: App, code: i32): App {
     let cs = a.query.chars();
     return keyed(a, utf8.encode_all(cs.take(cs.len() - 1)));
   }
-  return if code == KEY_BACK { back(a) } else { a };
+  if code == KEY_BACK { back(a) } else { a }
 }
 
 // A key of a keyboard and a volume key turn the page. While the field
@@ -1751,7 +1751,7 @@ function key_down(own a: App, code: i32): App {
   if turn != 0 && a.layer == Page {
     return moved(a, turn > 0);
   }
-  return if code == KEY_BACK { back(a) } else { a };
+  if code == KEY_BACK { back(a) } else { a }
 }
 
 // The app with the colours of the theme of the system.
@@ -1762,7 +1762,7 @@ function themed(own a: App): App {
   }
   let theme = if night { paint.night() } else { paint.day() };
   let scale = a.scale();
-  return ask(App { ...a, theme: theme, painter: paint.new(scale, theme) });
+  ask(App { ...a, theme: theme, painter: paint.new(scale, theme) })
 }
 
 // The app when its activity comes to the front: with the theme of the
@@ -1772,7 +1772,7 @@ function received(own a: App): App {
   let Some(bytes) = a.dev.given() else {
     return a;
   };
-  return ask(laid_out(App { ...a, waiting: Some(bytes), sent: true }));
+  ask(laid_out(App { ...a, waiting: Some(bytes), sent: true }))
 }
 
 // The time between two looks at the worker of a document, in
@@ -1785,7 +1785,7 @@ function (a: App) busy(): bool {
   if let Some(r) = a.reader {
     return r.busy();
   }
-  return false;
+  false
 }
 
 // The time to the next `Tick` that the app needs, in milliseconds, or
@@ -1795,7 +1795,7 @@ pub function wait(a: App): i32 {
   if a.waits || a.busy() {
     return if hold < 0 { LOOK } else { hold.min(LOOK) };
   }
-  return hold;
+  hold
 }
 
 // The app with the picture and the text of its page, when the worker
@@ -1816,7 +1816,7 @@ function looked(own a: App): App {
     return if moved { ask(after) } else { after };
   }
   let at = after.aloud;
-  return if after.waits { reading(App { ...after, waits: false }, at) } else { ask(after) };
+  if after.waits { reading(App { ...after, waits: false }, at) } else { ask(after) }
 }
 
 // Stops the worker of the document of the app.
@@ -1875,7 +1875,7 @@ function input_step(own a: App, e: android.Event): App {
       return text_step(a, e);
     }
   }
-  return a;
+  a
 }
 
 pub function step(own before: App, e: android.Event): App {
@@ -1921,17 +1921,17 @@ pub function targets(a: App): string {
   let y = a.top + size / 2;
   let bs = a.buttons(w);
   let entry = a.list_top() + a.kept_rows() * a.dp(ENTRY) + a.dp(ENTRY) / 2;
-  return f"contents {bs[0].x + size},{y} larger {bs[1].x + size / 2},{y} smaller {bs[2].x + size / 2},{y} entry {w / 2},{entry} step {a.dp(ENTRY)}";
+  f"contents {bs[0].x + size},{y} larger {bs[1].x + size / 2},{y} smaller {bs[2].x + size / 2},{y} entry {w / 2},{entry} step {a.dp(ENTRY)}"
 }
 
 // The sentence of the page that the voice reads, or -1.
 pub function aloud(a: App): i32 {
-  return a.aloud;
+  a.aloud
 }
 
 // The size of the text of the book in percent.
 pub function zoom(a: App): i32 {
-  return a.zoom;
+  a.zoom
 }
 
 // What the app shows: "page " with the part of the document, the page
@@ -1942,5 +1942,5 @@ pub function shows(a: App): string {
   if let Some(r) = a.reader {
     return "page " + r.part().to_string() + ":" + r.page().to_string() + "/" + r.count().to_string();
   }
-  return a.problem;
+  a.problem
 }

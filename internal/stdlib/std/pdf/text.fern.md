@@ -98,19 +98,19 @@ The start of each string is a place also. The module compares that place with th
 struct Matrix { a: f64, b: f64, c: f64, d: f64, e: f64, f: f64 }
 
 function unit(): Matrix {
-  return Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 };
+  Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 }
 }
 
 // The matrix that does `m` and then `n`.
 function (m: Matrix) then(n: Matrix): Matrix {
-  return Matrix {
+  Matrix {
     a: m.a * n.a + m.b * n.c,
     b: m.a * n.b + m.b * n.d,
     c: m.c * n.a + m.d * n.c,
     d: m.c * n.b + m.d * n.d,
     e: m.e * n.a + m.f * n.c + n.e,
     f: m.e * n.b + m.f * n.d + n.f,
-  };
+  }
 }
 
 // The part of the font size that is a space between two words.
@@ -154,7 +154,7 @@ function (own m: Marks) with_glyph(start: i32, p: Place, at: f64, extent: f64): 
   let x = p.ox + at * p.ax + p.low * p.ux;
   let y = p.oy + at * p.ay + p.low * p.uy;
   let more = cells.append(x).append(y).append(extent * p.ax).append(extent * p.ay).append(tall * p.ux).append(tall * p.uy);
-  return Marks { wanted: wanted, starts: starts.append(start), cells: more };
+  Marks { wanted: wanted, starts: starts.append(start), cells: more }
 }
 
 // `o` at the start of a string at (x, y) of the place `p`.
@@ -172,7 +172,7 @@ function (own o: Out) moved(x: f64, y: f64, p: Place): Out {
     let Out { bytes, pen, open, blank, gap, marks } = o;
     return Out { bytes: bytes.append(10u8), pen: pen, open: false, blank: true, gap: false, marks: marks };
   }
-  return Out { ...o, gap: o.gap || ahead > GAP * along };
+  Out { ...o, gap: o.gap || ahead > GAP * along }
 }
 
 // `out` and then the UTF-8 bytes of the code point `point`. A surrogate
@@ -190,12 +190,12 @@ function with_point(own out: u8[], point: i32): u8[] {
   if point < 65536 {
     return out.append((224 | point >> 12) as u8).append((128 | point >> 6 & 63) as u8).append((128 | point & 63) as u8);
   }
-  return out.append((240 | point >> 18 & 7) as u8).append((128 | point >> 12 & 63) as u8).append((128 | point >> 6 & 63) as u8).append((128 | point & 63) as u8);
+  out.append((240 | point >> 18 & 7) as u8).append((128 | point >> 12 & 63) as u8).append((128 | point >> 6 & 63) as u8).append((128 | point & 63) as u8)
 }
 
 // Whether the code point `point` is a space.
 function is_blank(point: i32): bool {
-  return point > 0 && point <= 32 || point == 160;
+  point > 0 && point <= 32 || point == 160
 }
 
 // `out` and then the text of the value `value` of a font.
@@ -209,7 +209,7 @@ function with_value(own out: u8[], value: i32, texts: [string]): u8[] {
   if is_blank(value) {
     return out.append(32u8);
   }
-  return with_point(out, value);
+  with_point(out, value)
 }
 
 // Whether the module writes a space before the text of a glyph. `o` has
@@ -218,7 +218,7 @@ function with_value(own out: u8[], value: i32, texts: [string]): u8[] {
 // and a glyph that is a space, get no space before them.
 @inline
 function needs_space(gap: bool, blank: bool, texted: bool, value: i32): bool {
-  return gap && !blank && (texted || value != 0 && !is_blank(value));
+  gap && !blank && (texted || value != 0 && !is_blank(value))
 }
 ```
 
@@ -253,14 +253,14 @@ function shown_simple(own o: Out, f: font.Font, t: Style, p: Place, start: f64, 
     at += (f.width(code) * t.size + t.spacing + (if code == 32 { t.word } else { 0.0 })) * t.scale;
   }
   let end = Pen { ...p.pen, x: p.ox + at * p.ax, y: p.oy + at * p.ay };
-  return (Out { bytes: bytes, pen: if b.len() > 0 { end } else { pen }, open: open || b.len() > 0, blank: blank, gap: gap, marks: marks }, at);
+  (Out { bytes: bytes, pen: if b.len() > 0 { end } else { pen }, open: open || b.len() > 0, blank: blank, gap: gap, marks: marks }, at)
 }
 
 // The length along the text of the glyph of the code `code` in the
 // composite font `f`, for the cell of the glyph. A glyph of a vertical
 // font is as long as the move of the text after it.
 function extent(f: font.Font, t: Style, code: i64): f64 {
-  return if f.vertical { f.tall(code).fall * t.size } else { f.wide(code) * t.size * t.scale };
+  if f.vertical { f.tall(code).fall * t.size } else { f.wide(code) * t.size * t.scale }
 }
 
 // The advance of the glyph of the code `code` of `n` bytes in the
@@ -270,7 +270,7 @@ function advance(f: font.Font, t: Style, n: i32, code: i64): f64 {
   if f.vertical {
     return f.tall(code).fall * t.size + t.spacing + word;
   }
-  return (f.wide(code) * t.size + t.spacing + word) * t.scale;
+  (f.wide(code) * t.size + t.spacing + word) * t.scale
 }
 
 // As `shown_simple`, for the composite font `f`.
@@ -297,7 +297,7 @@ function shown_composite(own o: Out, f: font.Font, t: Style, p: Place, start: f6
     i += n;
   }
   let end = Pen { ...p.pen, x: p.ox + at * p.ax, y: p.oy + at * p.ay };
-  return (Out { bytes: bytes, pen: if b.len() > 0 { end } else { pen }, open: open || b.len() > 0, blank: blank, gap: gap, marks: marks }, at);
+  (Out { bytes: bytes, pen: if b.len() > 0 { end } else { pen }, open: open || b.len() > 0, blank: blank, gap: gap, marks: marks }, at)
 }
 ```
 
@@ -323,7 +323,7 @@ pub struct Fonts { numbers: i32[], fonts: font.Font[] }
 
 // The fonts of no document.
 pub function fonts(): Fonts {
-  return Fonts { numbers: [-1], fonts: [font.plain()] };
+  Fonts { numbers: [-1], fonts: [font.plain()] }
 }
 
 // The state of the module while it reads the content of one page.
@@ -357,14 +357,14 @@ const NAMED: i32 = 256;
 
 // The operand `k` of `op` as a real number, or 0.
 function operand(op: read.Operation, k: i32): f64 {
-  return if k < op.operands.len() { read.real(op.operands[k]) } else { 0.0 };
+  if k < op.operands.len() { read.real(op.operands[k]) } else { 0.0 }
 }
 
 // The scope of the resources `resources`, and the cost of the read.
 function scope_of(d: read.Document, resources: pdf.Object): (Scope, i64) {
   let (fonts, first) = d.get_with_cost(resources, "Font");
   let (objects, second) = d.get_with_cost(resources, "XObject");
-  return (Scope { resources: resources, fonts: fonts, objects: objects, names: [], slots: [] }, first + second);
+  (Scope { resources: resources, fonts: fonts, objects: objects, names: [], slots: [] }, first + second)
 }
 
 // The object number of the reference `o`, or -1.
@@ -372,7 +372,7 @@ function number_of(o: pdf.Object): i32 {
   if let pdf.Ref(number) = o {
     return number;
   }
-  return -1;
+  -1
 }
 
 // `r` with the font `name` of its resources in its fonts, and the index
@@ -394,7 +394,7 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
   };
   let (read_font, left) = font.font_of(d, dict, r.budget - search - cost);
   let slot = r.known.fonts.len();
-  return (Run { ...r, known: Fonts { numbers: r.known.numbers.append(number), fonts: r.known.fonts.append(read_font) }, budget: left }, slot);
+  (Run { ...r, known: Fonts { numbers: r.known.numbers.append(number), fonts: r.known.fonts.append(read_font) }, budget: left }, slot)
 }
 
 // `r` with the font `name` and the size `size`.
@@ -413,12 +413,12 @@ function (own r: Run) with_font(d: read.Document, name: string, size: f64): Run 
       r = Run { ...r, scope: Scope { ...r.scope, names: r.scope.names.append(name), slots: r.scope.slots.append(slot) } };
     }
   }
-  return Run { ...r, g: Graphics { ...r.g, style: Style { ...r.g.style, font: slot, size: size } } };
+  Run { ...r, g: Graphics { ...r.g, style: Style { ...r.g.style, font: slot, size: size } } }
 }
 
 // `r` with the text state `style`.
 function (own r: Run) with_style(style: Style): Run {
-  return Run { ...r, g: Graphics { ...r.g, style: style } };
+  Run { ...r, g: Graphics { ...r.g, style: style } }
 }
 
 // `r` after an operator that sets one value of the text state.
@@ -440,13 +440,13 @@ function (own r: Run) set(d: read.Document, op: read.Operation): Run {
   if op.operator == "TL" {
     return r.with_style(Style { ...t, leading: x });
   }
-  return if op.operator == "Ts" { r.with_style(Style { ...t, rise: x }) } else { r };
+  if op.operator == "Ts" { r.with_style(Style { ...t, rise: x }) } else { r }
 }
 
 // `r` with its line moved by (x, y).
 function (own r: Run) lined(x: f64, y: f64): Run {
   let line = Matrix { ...r.line, e: x * r.line.a + y * r.line.c + r.line.e, f: x * r.line.b + y * r.line.d + r.line.f };
-  return Run { ...r, text: line, line: line };
+  Run { ...r, text: line, line: line }
 }
 
 // `r` after an operator that moves the line.
@@ -467,12 +467,12 @@ function (own r: Run) placed(op: read.Operation): Run {
     let m = Matrix { a: operand(op, 0), b: operand(op, 1), c: operand(op, 2), d: operand(op, 3), e: operand(op, 4), f: operand(op, 5) };
     return Run { ...r, text: m, line: m };
   }
-  return r;
+  r
 }
 
 // The length of the vector (x, y).
 function length(x: f64, y: f64): f64 {
-  return (x * x + y * y).sqrt();
+  (x * x + y * y).sqrt()
 }
 
 // The pen at (x, y) for text along the vector (vx, vy), with the font
@@ -484,7 +484,7 @@ function pen_at(x: f64, y: f64, vx: f64, vy: f64, along: f64, across: f64): Pen 
     return Pen { x: x, y: y, dx: 1.0, dy: 0.0, along: along.abs(), across: across.abs() };
   }
   let way = if along < 0.0 { -size } else { size };
-  return Pen { x: x, y: y, dx: vx / way, dy: vy / way, along: along.abs() * size, across: across.abs() };
+  Pen { x: x, y: y, dx: vx / way, dy: vy / way, along: along.abs() * size, across: across.abs() }
 }
 
 // Where `r` shows glyphs now, in the font `f`.
@@ -497,7 +497,7 @@ function (r: Run) place(f: font.Font): Place {
     let wide = t.size * t.scale;
     return Place { ox: ox, oy: oy, ax: m.c, ay: m.d, pen: pen_at(ox, oy, m.c, m.d, -t.size, wide * length(m.a, m.b)), ux: wide * m.a, uy: wide * m.b, low: -0.5, high: 0.5 };
   }
-  return Place { ox: ox, oy: oy, ax: m.a, ay: m.b, pen: pen_at(ox, oy, m.a, m.b, t.size * t.scale, t.size * length(m.c, m.d)), ux: t.size * m.c, uy: t.size * m.d, low: f.descent, high: f.ascent };
+  Place { ox: ox, oy: oy, ax: m.a, ay: m.b, pen: pen_at(ox, oy, m.a, m.b, t.size * t.scale, t.size * length(m.c, m.d)), ux: t.size * m.c, uy: t.size * m.d, low: f.descent, high: f.ascent }
 }
 
 // `r` with its text matrix moved along the text by the advance `t`.
@@ -506,7 +506,7 @@ function (own r: Run) advanced(f: font.Font, t: f64): Run {
   if f.vertical {
     return Run { ...r, text: Matrix { ...m, e: m.e + t * m.c, f: m.f + t * m.d } };
   }
-  return Run { ...r, text: Matrix { ...m, e: m.e + t * m.a, f: m.f + t * m.b } };
+  Run { ...r, text: Matrix { ...m, e: m.e + t * m.a, f: m.f + t * m.b } }
 }
 
 // `r` after it shows the strings and the moves of `items`. A number moves
@@ -527,7 +527,7 @@ function (own r: Run) shown(items: [pdf.Object]): Run {
     }
   }
   let after = Run { out: out, g: g, saved: saved, depth: depth, text: text, line: line, known: known, scope: scope, forms: forms, budget: budget };
-  return after.advanced(f, at);
+  after.advanced(f, at)
 }
 
 // `r` after an operator that shows text.
@@ -550,7 +550,7 @@ function (own r: Run) painted(op: read.Operation): Run {
     r = r.with_style(style);
   }
   let down = r.g.style.leading;
-  return r.lined(0.0, -down).shown([op.operands[n - 1]]);
+  r.lined(0.0, -down).shown([op.operands[n - 1]])
 }
 
 // `r` after an operator of the text state or of a text object.
@@ -565,7 +565,7 @@ function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
   if name == "BT" {
     return Run { ...r, text: unit(), line: unit() };
   }
-  return r.set(d, op);
+  r.set(d, op)
 }
 
 // The matrix of the six numbers of the array `o`, or the unit matrix.
@@ -575,7 +575,7 @@ function matrix_of(o: pdf.Object): Matrix {
       return Matrix { a: read.real(n[0]), b: read.real(n[1]), c: read.real(n[2]), d: read.real(n[3]), e: read.real(n[4]), f: read.real(n[5]) };
     }
   }
-  return unit();
+  unit()
 }
 
 // The resources of the form `dict`, or `otherwise` for a form with none,
@@ -585,7 +585,7 @@ function resources_of(d: read.Document, dict: pdf.Object, otherwise: pdf.Object)
   if let pdf.Dict(_) = inside {
     return (inside, cost);
   }
-  return (otherwise, cost);
+  (otherwise, cost)
 }
 
 // `r` after the content of the form `number`, whose dictionary is `dict`.
@@ -608,7 +608,7 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
   let start = Run { ...spent, g: Graphics { ...g, matrix: m }, scope: inner, forms: inside, budget: spent.budget - first - second - third };
   let done = interpreted(d, start, data.bytes);
   let forms: i32[] = [];
-  return Run { ...done, g: g, text: text, line: line, scope: outer, forms: forms.concat(done.forms[0:done.forms.len() - 1]) };
+  Run { ...done, g: g, text: text, line: line, scope: outer, forms: forms.concat(done.forms[0:done.forms.len() - 1]) }
 }
 
 // `r` after `Do` paints the external object `name`.
@@ -626,14 +626,14 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
       return spent;
     }
   }
-  return spent.formed(d, number, dict);
+  spent.formed(d, number, dict)
 }
 
 // `r` with its graphics state saved.
 function (own r: Run) kept(): Run {
   let Run { out, g, saved, depth, text, line, known, scope, forms, budget } = r;
   let more = if depth < saved.len() { saved.with(depth, g) } else { saved.append(g) };
-  return Run { out: out, g: g, saved: more, depth: depth + 1, text: text, line: line, known: known, scope: scope, forms: forms, budget: budget };
+  Run { out: out, g: g, saved: more, depth: depth + 1, text: text, line: line, known: known, scope: scope, forms: forms, budget: budget }
 }
 
 // `r` after an operator of the graphics state.
@@ -652,7 +652,7 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
   if name == "Do" && op.operands.len() > 0 {
     return r.painted_object(d, read.name_of(op.operands[0]));
   }
-  return r;
+  r
 }
 
 // `r` after the content `content`.
@@ -671,7 +671,7 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
       r = r.drawn(d, op);
     }
   }
-  return r;
+  r
 }
 ```
 
@@ -698,7 +698,7 @@ function read_page(d: read.Document, p: read.Page, own known: Fonts, wanted: boo
     forms: [],
     budget: d.limit as i64 - cost,
   };
-  return Ok(interpreted(d, start, content));
+  Ok(interpreted(d, start, content))
 }
 
 // The text of the page `p` of `d`, and `known` with the fonts of the
@@ -706,7 +706,7 @@ function read_page(d: read.Document, p: read.Page, own known: Fonts, wanted: boo
 // before.
 pub function page_with(d: read.Document, p: read.Page, own known: Fonts): Result[(string, Fonts), read.ReadError] {
   let done = read_page(d, p, known, false)?;
-  return Ok((utf8.from_bytes_lossy(done.out.bytes), done.known));
+  Ok((utf8.from_bytes_lossy(done.out.bytes), done.known))
 }
 
 // The text of a page, and the place of each glyph that has text. The
@@ -716,14 +716,14 @@ pub struct Placed { text: string, starts: i32[], cells: f64[] }
 
 // The count of the glyphs of `t`.
 pub function (t: Placed) count(): i32 {
-  return t.starts.len();
+  t.starts.len()
 }
 
 // The cell of the glyph `k` of `t`.
 pub function (t: Placed) cell(k: i32): Cell {
   let c = t.cells;
   let at = 6 * k;
-  return Cell { x: c[at], y: c[at + 1], ax: c[at + 2], ay: c[at + 3], bx: c[at + 4], by: c[at + 5] };
+  Cell { x: c[at], y: c[at + 1], ax: c[at + 2], ay: c[at + 3], bx: c[at + 4], by: c[at + 5] }
 }
 
 // The first glyph of `t` whose text starts at the byte `from` or after
@@ -739,7 +739,7 @@ function (t: Placed) first_from(from: i32): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 // The part of the height of a cell that a glyph can be off the line of
@@ -763,7 +763,7 @@ function joined(c: Cell, next: Cell): Option[Cell] {
     return None;
   }
   let end = long.max(ahead + next.ax * dx + next.ay * dy);
-  return Some(Cell { ...c, ax: end * dx, ay: end * dy });
+  Some(Cell { ...c, ax: end * dx, ay: end * dy })
 }
 
 // The cells of the text of `t` from the byte `from` to the byte `to`.
@@ -781,7 +781,7 @@ pub function (t: Placed) cells_of(from: i32, to: i32): Cell[] {
     };
     k += 1;
   }
-  return out;
+  out
 }
 
 // The text of the page `p` of `d` with the place of each glyph, and
@@ -789,19 +789,19 @@ pub function (t: Placed) cells_of(from: i32, to: i32): Cell[] {
 pub function placed_with(d: read.Document, p: read.Page, own known: Fonts): Result[(Placed, Fonts), read.ReadError] {
   let done = read_page(d, p, known, true)?;
   let Marks { wanted: _, starts, cells } = done.out.marks;
-  return Ok((Placed { text: utf8.from_bytes_lossy(done.out.bytes), starts: starts, cells: cells }, done.known));
+  Ok((Placed { text: utf8.from_bytes_lossy(done.out.bytes), starts: starts, cells: cells }, done.known))
 }
 
 // The text of the page `p` of `d` with the place of each glyph.
 pub function placed(d: read.Document, p: read.Page): Result[Placed, read.ReadError] {
   let (out, _) = placed_with(d, p, fonts())?;
-  return Ok(out);
+  Ok(out)
 }
 
 // The text of the page `p` of `d`.
 pub function page(d: read.Document, p: read.Page): Result[string, read.ReadError] {
   let (text, _) = page_with(d, p, fonts())?;
-  return Ok(text);
+  Ok(text)
 }
 ```
 

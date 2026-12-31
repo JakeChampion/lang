@@ -23,5 +23,5 @@ function __fern_str_to_lower(s: string): string {
     __raw_store8(p, i, c);
     i += 1;
   }
-  return __raw_string(p, n);
+  __raw_string(p, n)
 }

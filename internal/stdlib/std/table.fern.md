@@ -71,7 +71,7 @@ function __tbl_pad(s: string, width: i32): string {
     out = out.append(32 as u8);
     p += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function __tbl_widths(rows: string[][]): i32[] {
@@ -101,7 +101,7 @@ function __tbl_widths(rows: string[][]): i32[] {
     }
     r += 1;
   }
-  return widths;
+  widths
 }
 
 // The cells after the last cell with text are not written, so a line does
@@ -124,7 +124,7 @@ function __tbl_row(row: string[], widths: i32[]): string {
     }
     c += 1;
   }
-  return cells.join("  ");
+  cells.join("  ")
 }
 ```
 
@@ -140,7 +140,7 @@ pub function render(rows: string[][]): string {
     lines = lines.append(__tbl_row(rows[r], widths));
     r += 1;
   }
-  return lines.join("\n");
+  lines.join("\n")
 }
 
 pub function render_with_header(headers: string[], rows: string[][]): string {
@@ -171,6 +171,6 @@ pub function render_with_header(headers: string[], rows: string[][]): string {
     lines = lines.append(__tbl_row(rows[r], widths));
     r += 1;
   }
-  return lines.join("\n");
+  lines.join("\n")
 }
 ```

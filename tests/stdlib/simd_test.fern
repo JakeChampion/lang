@@ -4,21 +4,21 @@ import "std/f64";
 import "std/num" as num;
 
 function cubic[T: simd.Lanes](x: T): T {
-  return simd.horner(x, [0.0, -2.0, 0.0, 1.0]);
+  simd.horner(x, [0.0, -2.0, 0.0, 1.0])
 }
 
 function clamp_sum[T: simd.Lanes](x: T): T {
   let y = x * x + T.splat(2.0) * x;
   let m = y.lt(T.splat(5.0));
-  return T.select(m, y, T.splat(5.0));
+  T.select(m, y, T.splat(5.0))
 }
 
 function sigmoid[T: simd.Math](x: T): T {
-  return T.splat(1.0) / (T.splat(1.0) + (-x).exp());
+  T.splat(1.0) / (T.splat(1.0) + (-x).exp())
 }
 
 function lanes_of[T: simd.Lanes](x: T): i32 {
-  return T.LANES;
+  T.LANES
 }
 
 function test_kernel_on_f64(): test.TestOutcome {
@@ -28,12 +28,12 @@ function test_kernel_on_f64(): test.TestOutcome {
   if clamp_sum(1.0) != 3.0 || clamp_sum(3.0) != 5.0 {
     return test.fail("clamp_sum");
   }
-  return test.assert_eq_f64_rel(sigmoid(0.5), 0.6224593312018546, 1.0e-15);
+  test.assert_eq_f64_rel(sigmoid(0.5), 0.6224593312018546, 1.0e-15)
 }
 
 function test_kernel_on_f32(): test.TestOutcome {
   let y = cubic(2.0 as f32);
-  return test.assert_eq_f32_near(y, 4.0 as f32, 1.0e-6 as f32);
+  test.assert_eq_f32_near(y, 4.0 as f32, 1.0e-6 as f32)
 }
 
 function test_lanes_const(): test.TestOutcome {
@@ -42,7 +42,7 @@ function test_lanes_const(): test.TestOutcome {
   if lanes_of(2.0) != 1 || lanes_of(d) != 1 || lanes_of(q) != 1 {
     return test.fail("LANES through the bound");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_dual_polynomial(): test.TestOutcome {
@@ -51,7 +51,7 @@ function test_dual_polynomial(): test.TestOutcome {
   if y.v != 4.0 {
     return test.fail("value " + y.v.to_string());
   }
-  return test.assert_eq_f64_near(y.d, 10.0, 1.0e-12);
+  test.assert_eq_f64_near(y.d, 10.0, 1.0e-12)
 }
 
 function test_dual_select(): test.TestOutcome {
@@ -65,7 +65,7 @@ function test_dual_select(): test.TestOutcome {
   if b.v != 5.0 || b.d != 0.0 {
     return test.fail("clamped " + b.v.to_string() + " " + b.d.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_dual_sigmoid(): test.TestOutcome {
@@ -77,7 +77,7 @@ function test_dual_sigmoid(): test.TestOutcome {
   if (y.d - s * (1.0 - s)).abs() > 1.0e-14 {
     return test.fail("analytic " + y.d.to_string());
   }
-  return test.assert_eq_f64_rel(y.d, fd, 1.0e-8);
+  test.assert_eq_f64_rel(y.d, fd, 1.0e-8)
 }
 
 function test_dual_chain_rules(): test.TestOutcome {
@@ -102,7 +102,7 @@ function test_dual_chain_rules(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_dual_pow(): test.TestOutcome {
@@ -113,7 +113,7 @@ function test_dual_pow(): test.TestOutcome {
   if (p.v - 8.0).abs() > 1.0e-12 || (p.d - 12.0).abs() > 1.0e-12 {
     return test.fail("d/dx " + p.d.to_string());
   }
-  return test.assert_eq_f64_near(q.d, 8.0 * 2.0.log(), 1.0e-12);
+  test.assert_eq_f64_near(q.d, 8.0 * 2.0.log(), 1.0e-12)
 }
 
 function test_dd_keeps_low_bits(): test.TestOutcome {
@@ -123,7 +123,7 @@ function test_dd_keeps_low_bits(): test.TestOutcome {
   if back.hi != 8.673617379884035e-19 || back.lo != 0.0 {
     return test.fail("got " + back.hi.to_string() + " + " + back.lo.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_dd_sqrt(): test.TestOutcome {
@@ -133,7 +133,7 @@ function test_dd_sqrt(): test.TestOutcome {
   if r.hi != 1.4142135623730951 || err.hi.abs() > 1.0e-31 {
     return test.fail("hi " + r.hi.to_string() + " residual " + err.hi.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_dd_exp_log(): test.TestOutcome {
@@ -149,7 +149,7 @@ function test_dd_exp_log(): test.TestOutcome {
   }
   let x: simd.DoubleDouble[f64] = simd.dd_splat(7.25);
   let rt = x.log().exp() - x;
-  return test.assert_true(rt.hi.abs() < 1.0e-30);
+  test.assert_true(rt.hi.abs() < 1.0e-30)
 }
 
 function test_dd_trig(): test.TestOutcome {
@@ -175,7 +175,7 @@ function test_dd_trig(): test.TestOutcome {
   }
   let p7: simd.DoubleDouble[f64] = simd.dd_splat(0.7);
   let t = p7.tan().atan() - p7;
-  return test.assert_true(t.hi.abs() < 1.0e-30);
+  test.assert_true(t.hi.abs() < 1.0e-30)
 }
 
 function test_dd_small_arguments(): test.TestOutcome {
@@ -188,7 +188,7 @@ function test_dd_small_arguments(): test.TestOutcome {
   if l1.hi != 9.999999999500001e-11 || (l1.lo + 3.389513322121794e-27).abs() > 1.0e-33 {
     return test.fail("log1p = " + l1.hi.to_string() + " + " + l1.lo.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_dd_generic_kernel(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_dd_generic_kernel(): test.TestOutcome {
   }
   let three: simd.DoubleDouble[f64] = simd.dd_splat(3.0);
   let c = clamp_sum(three);
-  return test.assert_true(c.hi == 5.0 && c.lo == 0.0);
+  test.assert_true(c.hi == 5.0 && c.lo == 0.0)
 }
 
 function test_dual_of_dd(): test.TestOutcome {
@@ -210,14 +210,14 @@ function test_dual_of_dd(): test.TestOutcome {
   }
   let s = sigmoid(x);
   let expect = sigmoid(3.0) * (1.0 - sigmoid(3.0));
-  return test.assert_eq_f64_rel(s.d.hi, expect, 1.0e-14);
+  test.assert_eq_f64_rel(s.d.hi, expect, 1.0e-14)
 }
 
 function test_dd_f32(): test.TestOutcome {
   let x: simd.DoubleDouble[f32] = simd.dd_splat(2.0);
   let r = x.sqrt();
   let err = r * r - x;
-  return test.assert_true((err.hi as f64).abs() < 1.0e-13);
+  test.assert_true((err.hi as f64).abs() < 1.0e-13)
 }
 
 function test_eq_nan(): test.TestOutcome {
@@ -238,7 +238,7 @@ function test_eq_nan(): test.TestOutcome {
   if simd.eq(a, a).hi != 1.0 || simd.eq(a, simd.dd(5.0, 1.0)).hi != 0.0 {
     return test.fail("double-double eq reads both halves");
   }
-  return test.pass();
+  test.pass()
 }
 
 function close_rel(a: f64, b: f64, tol: f64): bool {
@@ -246,7 +246,7 @@ function close_rel(a: f64, b: f64, tol: f64): bool {
   if m < 1.0e-300 {
     m = 1.0e-300;
   }
-  return (a - b).abs() <= tol * m;
+  (a - b).abs() <= tol * m
 }
 
 function test_sweep_against_float(): test.TestOutcome {
@@ -287,7 +287,7 @@ function test_sweep_against_float(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_kernel_on_f64x2(): test.TestOutcome {
@@ -303,7 +303,7 @@ function test_kernel_on_f64x2(): test.TestOutcome {
   if s.lane(0) != sigmoid(0.5) || s.lane(1) != sigmoid(-2.0) {
     return test.fail("sigmoid on f64x2");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_kernel_on_f32x4(): test.TestOutcome {
@@ -321,7 +321,7 @@ function test_kernel_on_f32x4(): test.TestOutcome {
   if lanes_of(x) != 4 || lanes_of(__f64x2_splat(0.0)) != 2 {
     return test.fail("LANES of the lane types");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lane_masks(): test.TestOutcome {
@@ -343,7 +343,7 @@ function test_lane_masks(): test.TestOutcome {
   if m.lane(0) != 1.0 || m.lane(1) != 2.0 || m.lane(2) != 2.0 || m.lane(3) != 1.0 {
     return test.fail("f32x4 select reads a non-zero lane as true");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lane_helpers(): test.TestOutcome {
@@ -368,7 +368,7 @@ function test_lane_helpers(): test.TestOutcome {
   if 1.0 / nz.lane(0) > 0.0 {
     return test.fail("neg of 0.0 is -0.0");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lane_math_sweep(): test.TestOutcome {
@@ -406,14 +406,14 @@ function test_lane_math_sweep(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function same_f64(a: f64, b: f64): bool {
   if a != a {
     return b != b;
   }
-  return f64_bits(a) == f64_bits(b);
+  f64_bits(a) == f64_bits(b)
 }
 
 function lane_math(k: i32, x: f64x2, p: f64x2, y: f64x2): f64x2 {
@@ -444,7 +444,7 @@ function lane_math(k: i32, x: f64x2, p: f64x2, y: f64x2): f64x2 {
   if k == 8 {
     return p.log1p();
   }
-  return p.pow(y);
+  p.pow(y)
 }
 
 function scalar_math(k: i32, x: f64, p: f64, y: f64): f64 {
@@ -475,7 +475,7 @@ function scalar_math(k: i32, x: f64, p: f64, y: f64): f64 {
   if k == 8 {
     return p.log1p();
   }
-  return p.pow(y);
+  p.pow(y)
 }
 
 function lane_math_f32(k: i32, x: f32x4, p: f32x4, y: f32x4): f32x4 {
@@ -506,7 +506,7 @@ function lane_math_f32(k: i32, x: f32x4, p: f32x4, y: f32x4): f32x4 {
   if k == 8 {
     return p.log1p();
   }
-  return p.pow(y);
+  p.pow(y)
 }
 
 function scalar_math_f32(k: i32, x: f32, p: f32, y: f32): f32 {
@@ -537,7 +537,7 @@ function scalar_math_f32(k: i32, x: f32, p: f32, y: f32): f32 {
   if k == 8 {
     return p.log1p();
   }
-  return p.pow(y);
+  p.pow(y)
 }
 
 function ramp(n: i32): u8[] {
@@ -545,7 +545,7 @@ function ramp(n: i32): u8[] {
   for i in 0..n {
     out = out.append((i * 37 + 11) as u8);
   }
-  return out;
+  out
 }
 
 function total(xs: u8[]): i32 {
@@ -553,7 +553,7 @@ function total(xs: u8[]): i32 {
   for x in xs {
     n += x as i32;
   }
-  return n;
+  n
 }
 
 // The lanes of `v` as an array.
@@ -562,12 +562,12 @@ function byte_lanes(v: u8x16): u8[] {
   while zeros.len() < 16 {
     zeros = zeros.append(0 as u8);
   }
-  return simd.with_u8x16(zeros, 0, v);
+  simd.with_u8x16(zeros, 0, v)
 }
 
 // One scalar form of a function of two bytes, for the lanes to agree with.
 function scalar_u8(verb: string, x: i32, y: i32): i32 {
-  return match verb {
+  match verb {
     "add" => x + y & 255,
     "sub" => x - y & 255,
     "add_sat" => if x + y > 255 { 255 } else { x + y },
@@ -581,11 +581,11 @@ function scalar_u8(verb: string, x: i32, y: i32): i32 {
     "and" => x & y,
     "or" => x | y,
     _ => x ^ y,
-  };
+  }
 }
 
 function lanes_u8(verb: string, a: u8x16, b: u8x16): u8x16 {
-  return match verb {
+  match verb {
     "add" => a + b,
     "sub" => a - b,
     "add_sat" => simd.add_sat_u8x16(a, b),
@@ -599,7 +599,7 @@ function lanes_u8(verb: string, a: u8x16, b: u8x16): u8x16 {
     "and" => simd.and_u8x16(a, b),
     "or" => simd.or_u8x16(a, b),
     _ => simd.xor_u8x16(a, b),
-  };
+  }
 }
 
 // Each operation on byte lanes agrees with its scalar form on each lane, for
@@ -623,7 +623,7 @@ function test_byte_lanes_against_the_scalar(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // A mask picks the lanes of a select, and gives one bit for each lane.
@@ -644,7 +644,7 @@ function test_byte_lane_masks(): test.TestOutcome {
   }
   let picked = byte_lanes(simd.select_u8x16(v, limit, low));
   let got = simd.bitmask_u8x16(low).to_string() + " " + total(picked).to_string() + " " + (__u8x16_lane(v, 15) as i32).to_string() + " " + simd.bitmask_u8x16(simd.splat_u8x16(127 as u8)).to_string();
-  return test.assert_eq(got, want_mask.to_string() + " " + want_sum.to_string() + " " + (xs[15] as i32).to_string() + " 0");
+  test.assert_eq(got, want_mask.to_string() + " " + want_sum.to_string() + " " + (xs[15] as i32).to_string() + " 0")
 }
 
 // A store writes 16 bytes and leaves the other bytes.
@@ -652,7 +652,7 @@ function test_byte_lane_memory(): test.TestOutcome {
   let xs = ramp(40);
   let ys = simd.with_u8x16(ramp(40), 9, simd.splat_u8x16(7 as u8));
   let got = ys[8].to_string() + " " + ys[9].to_string() + " " + ys[24].to_string() + " " + ys[25].to_string() + " " + xs[9].to_string() + " " + ys.len().to_string();
-  return test.assert_eq(got, xs[8].to_string() + " 7 7 " + xs[25].to_string() + " " + xs[9].to_string() + " 40");
+  test.assert_eq(got, xs[8].to_string() + " 7 7 " + xs[25].to_string() + " " + xs[9].to_string() + " 40")
 }
 
 function zeros16(): u8[] {
@@ -660,7 +660,7 @@ function zeros16(): u8[] {
   while zeros.len() < 16 {
     zeros = zeros.append(0 as u8);
   }
-  return zeros;
+  zeros
 }
 
 // The number of lane `k` of the 16 bytes of `bytes` from `at`. The low byte
@@ -671,7 +671,7 @@ function lane_number(bytes: u8[], at: i32, k: i32, width: i32, signed: bool): i6
   for b in 0..size {
     x = x | bytes[at + k * size + b] as i64 << (8 * b) as i64;
   }
-  return cut(x, width, signed);
+  cut(x, width, signed)
 }
 
 // The low `width` bits of `x`, as the number of a lane.
@@ -681,7 +681,7 @@ function cut(x: i64, width: i32, signed: bool): i64 {
   if signed && low >> (width - 1) as i64 != 0i64 {
     return low - ones - 1i64;
   }
-  return low;
+  low
 }
 
 // `x` held to the limits of a lane.
@@ -691,11 +691,11 @@ function limited(x: i64, width: i32, signed: bool): i64 {
   if x > high {
     return high;
   }
-  return if x < low { low } else { x };
+  if x < low { low } else { x }
 }
 
 function ones_if(hold: bool): i64 {
-  return if hold { -1i64 } else { 0i64 };
+  if hold { -1i64 } else { 0i64 }
 }
 
 // One scalar form of a function of two lanes, for the lanes to agree with.
@@ -722,7 +722,7 @@ function scalar_lane(verb: string, x: i64, y: i64, width: i32, signed: bool): i6
     "neg" => 0i64 - x,
     _ => if x < 0i64 { 0i64 - x } else { x },
   };
-  return cut(r, width, signed);
+  cut(r, width, signed)
 }
 
 // The lanes of `got` that are not `verb` of the lanes of `xs` and `ys`.
@@ -734,7 +734,7 @@ function wrong_lanes(name: string, verb: string, got: u8[], xs: u8[], ys: u8[], 
       bad = bad.append(name + " " + verb + " at " + (at + k).to_string());
     }
   }
-  return bad;
+  bad
 }
 
 // The lanes of `got` that are not the shift of the lanes of `xs` by `count`.
@@ -745,14 +745,14 @@ function wrong_shift(name: string, verb: string, got: u8[], xs: u8[], count: i32
       bad = bad.append(name + " " + verb + " by " + count.to_string() + " at " + k.to_string());
     }
   }
-  return bad;
+  bad
 }
 
 function all_of(own out: string[], more: string[]): string[] {
   for m in more {
     out = out.append(m);
   }
-  return out;
+  out
 }
 
 function shifts_u8x16(xs: u8[]): string[] {
@@ -762,11 +762,11 @@ function shifts_u8x16(xs: u8[]): string[] {
     bad = all_of(bad, wrong_shift("u8x16", "shl", byte_lanes(simd.shl_u8x16(a, count)), xs, count, 8, false));
     bad = all_of(bad, wrong_shift("u8x16", "shr", byte_lanes(simd.shr_u8x16(a, count)), xs, count, 8, false));
   }
-  return bad;
+  bad
 }
 
 function lanes_i8x16(verb: string, a: i8x16, b: i8x16): i8x16 {
-  return match verb {
+  match verb {
     "add" => a + b,
     "sub" => a - b,
     "min" => simd.min_i8x16(a, b),
@@ -779,11 +779,11 @@ function lanes_i8x16(verb: string, a: i8x16, b: i8x16): i8x16 {
     "add_sat" => simd.add_sat_i8x16(a, b),
     "sub_sat" => simd.sub_sat_i8x16(a, b),
     _ => simd.xor_i8x16(a, b),
-  };
+  }
 }
 
 function bytes_i8x16(v: i8x16): u8[] {
-  return simd.with_i8x16(zeros16(), 0, v);
+  simd.with_i8x16(zeros16(), 0, v)
 }
 
 function check_i8x16(xs: u8[], ys: u8[]): string[] {
@@ -802,7 +802,7 @@ function check_i8x16(xs: u8[], ys: u8[]): string[] {
     bad = all_of(bad, wrong_lanes("i8x16", "neg", bytes_i8x16(-simd.load_i8x16(xs, at)), xs, xs, at, 8, true));
     bad = all_of(bad, wrong_lanes("i8x16", "abs", bytes_i8x16(simd.abs_i8x16(simd.load_i8x16(xs, at))), xs, xs, at, 8, true));
   }
-  return bad;
+  bad
 }
 
 // The mask of `1 < 3` in each lane, the mask of a select that takes each
@@ -811,11 +811,11 @@ function values_i8x16(): string {
   let a = simd.splat_i8x16(3);
   let m = simd.lt_i8x16(simd.splat_i8x16(1), a);
   let s = simd.select_i8x16(a, simd.splat_i8x16(9), m);
-  return simd.bitmask_i8x16(m).to_string() + " " + simd.bitmask_i8x16(simd.eq_i8x16(a, s)).to_string() + " " + (__i8x16_lane(s, 15) as i32).to_string();
+  simd.bitmask_i8x16(m).to_string() + " " + simd.bitmask_i8x16(simd.eq_i8x16(a, s)).to_string() + " " + (__i8x16_lane(s, 15) as i32).to_string()
 }
 
 function lanes_u16x8(verb: string, a: u16x8, b: u16x8): u16x8 {
-  return match verb {
+  match verb {
     "add" => a + b,
     "sub" => a - b,
     "mul" => a * b,
@@ -830,11 +830,11 @@ function lanes_u16x8(verb: string, a: u16x8, b: u16x8): u16x8 {
     "sub_sat" => simd.sub_sat_u16x8(a, b),
     "avg" => simd.avg_u16x8(a, b),
     _ => simd.xor_u16x8(a, b),
-  };
+  }
 }
 
 function bytes_u16x8(v: u16x8): u8[] {
-  return simd.with_u16x8(zeros16(), 0, v);
+  simd.with_u16x8(zeros16(), 0, v)
 }
 
 function check_u16x8(xs: u8[], ys: u8[]): string[] {
@@ -849,7 +849,7 @@ function check_u16x8(xs: u8[], ys: u8[]): string[] {
     bad = all_of(bad, wrong_shift("u16x8", "shl", bytes_u16x8(simd.shl_u16x8(a, count)), xs, count, 16, false));
     bad = all_of(bad, wrong_shift("u16x8", "shr", bytes_u16x8(simd.shr_u16x8(a, count)), xs, count, 16, false));
   }
-  return bad;
+  bad
 }
 
 // The mask of `1 < 3` in each lane, the mask of a select that takes each
@@ -858,11 +858,11 @@ function values_u16x8(): string {
   let a = simd.splat_u16x8(3);
   let m = simd.lt_u16x8(simd.splat_u16x8(1), a);
   let s = simd.select_u16x8(a, simd.splat_u16x8(9), m);
-  return simd.bitmask_u16x8(m).to_string() + " " + simd.bitmask_u16x8(simd.eq_u16x8(a, s)).to_string() + " " + (__u16x8_lane(s, 7) as i32).to_string();
+  simd.bitmask_u16x8(m).to_string() + " " + simd.bitmask_u16x8(simd.eq_u16x8(a, s)).to_string() + " " + (__u16x8_lane(s, 7) as i32).to_string()
 }
 
 function lanes_i16x8(verb: string, a: i16x8, b: i16x8): i16x8 {
-  return match verb {
+  match verb {
     "add" => a + b,
     "sub" => a - b,
     "mul" => a * b,
@@ -876,11 +876,11 @@ function lanes_i16x8(verb: string, a: i16x8, b: i16x8): i16x8 {
     "add_sat" => simd.add_sat_i16x8(a, b),
     "sub_sat" => simd.sub_sat_i16x8(a, b),
     _ => simd.xor_i16x8(a, b),
-  };
+  }
 }
 
 function bytes_i16x8(v: i16x8): u8[] {
-  return simd.with_i16x8(zeros16(), 0, v);
+  simd.with_i16x8(zeros16(), 0, v)
 }
 
 function check_i16x8(xs: u8[], ys: u8[]): string[] {
@@ -899,7 +899,7 @@ function check_i16x8(xs: u8[], ys: u8[]): string[] {
     bad = all_of(bad, wrong_lanes("i16x8", "neg", bytes_i16x8(-simd.load_i16x8(xs, at)), xs, xs, at, 16, true));
     bad = all_of(bad, wrong_lanes("i16x8", "abs", bytes_i16x8(simd.abs_i16x8(simd.load_i16x8(xs, at))), xs, xs, at, 16, true));
   }
-  return bad;
+  bad
 }
 
 // The mask of `1 < 3` in each lane, the mask of a select that takes each
@@ -908,11 +908,11 @@ function values_i16x8(): string {
   let a = simd.splat_i16x8(3);
   let m = simd.lt_i16x8(simd.splat_i16x8(1), a);
   let s = simd.select_i16x8(a, simd.splat_i16x8(9), m);
-  return simd.bitmask_i16x8(m).to_string() + " " + simd.bitmask_i16x8(simd.eq_i16x8(a, s)).to_string() + " " + (__i16x8_lane(s, 7) as i32).to_string();
+  simd.bitmask_i16x8(m).to_string() + " " + simd.bitmask_i16x8(simd.eq_i16x8(a, s)).to_string() + " " + (__i16x8_lane(s, 7) as i32).to_string()
 }
 
 function lanes_u32x4(verb: string, a: u32x4, b: u32x4): u32x4 {
-  return match verb {
+  match verb {
     "add" => a + b,
     "sub" => a - b,
     "mul" => a * b,
@@ -924,11 +924,11 @@ function lanes_u32x4(verb: string, a: u32x4, b: u32x4): u32x4 {
     "and" => simd.and_u32x4(a, b),
     "or" => simd.or_u32x4(a, b),
     _ => simd.xor_u32x4(a, b),
-  };
+  }
 }
 
 function bytes_u32x4(v: u32x4): u8[] {
-  return simd.with_u32x4(zeros16(), 0, v);
+  simd.with_u32x4(zeros16(), 0, v)
 }
 
 function check_u32x4(xs: u8[], ys: u8[]): string[] {
@@ -943,7 +943,7 @@ function check_u32x4(xs: u8[], ys: u8[]): string[] {
     bad = all_of(bad, wrong_shift("u32x4", "shl", bytes_u32x4(simd.shl_u32x4(a, count)), xs, count, 32, false));
     bad = all_of(bad, wrong_shift("u32x4", "shr", bytes_u32x4(simd.shr_u32x4(a, count)), xs, count, 32, false));
   }
-  return bad;
+  bad
 }
 
 // The mask of `1 < 3` in each lane, the mask of a select that takes each
@@ -952,11 +952,11 @@ function values_u32x4(): string {
   let a = simd.splat_u32x4(3 as u32);
   let m = simd.lt_u32x4(simd.splat_u32x4(1 as u32), a);
   let s = simd.select_u32x4(a, simd.splat_u32x4(9 as u32), m);
-  return simd.bitmask_u32x4(m).to_string() + " " + simd.bitmask_u32x4(simd.eq_u32x4(a, s)).to_string() + " " + (__u32x4_lane(s, 3) as i32).to_string();
+  simd.bitmask_u32x4(m).to_string() + " " + simd.bitmask_u32x4(simd.eq_u32x4(a, s)).to_string() + " " + (__u32x4_lane(s, 3) as i32).to_string()
 }
 
 function lanes_i32x4(verb: string, a: i32x4, b: i32x4): i32x4 {
-  return match verb {
+  match verb {
     "add" => a + b,
     "sub" => a - b,
     "mul" => a * b,
@@ -968,11 +968,11 @@ function lanes_i32x4(verb: string, a: i32x4, b: i32x4): i32x4 {
     "and" => simd.and_i32x4(a, b),
     "or" => simd.or_i32x4(a, b),
     _ => simd.xor_i32x4(a, b),
-  };
+  }
 }
 
 function bytes_i32x4(v: i32x4): u8[] {
-  return simd.with_i32x4(zeros16(), 0, v);
+  simd.with_i32x4(zeros16(), 0, v)
 }
 
 function check_i32x4(xs: u8[], ys: u8[]): string[] {
@@ -991,7 +991,7 @@ function check_i32x4(xs: u8[], ys: u8[]): string[] {
     bad = all_of(bad, wrong_lanes("i32x4", "neg", bytes_i32x4(-simd.load_i32x4(xs, at)), xs, xs, at, 32, true));
     bad = all_of(bad, wrong_lanes("i32x4", "abs", bytes_i32x4(simd.abs_i32x4(simd.load_i32x4(xs, at))), xs, xs, at, 32, true));
   }
-  return bad;
+  bad
 }
 
 // The mask of `1 < 3` in each lane, the mask of a select that takes each
@@ -1000,7 +1000,7 @@ function values_i32x4(): string {
   let a = simd.splat_i32x4(3);
   let m = simd.lt_i32x4(simd.splat_i32x4(1), a);
   let s = simd.select_i32x4(a, simd.splat_i32x4(9), m);
-  return simd.bitmask_i32x4(m).to_string() + " " + simd.bitmask_i32x4(simd.eq_i32x4(a, s)).to_string() + " " + (__i32x4_lane(s, 3) as i32).to_string();
+  simd.bitmask_i32x4(m).to_string() + " " + simd.bitmask_i32x4(simd.eq_i32x4(a, s)).to_string() + " " + (__i32x4_lane(s, 3) as i32).to_string()
 }
 
 // Bytes that give each lane width equal pairs, the largest number and the
@@ -1017,7 +1017,7 @@ function lane_inputs(): u8[][] {
   xs = xs.with(12, 0 as u8).with(13, 128 as u8).with(14, 0 as u8).with(15, 128 as u8);
   xs = xs.with(28, 0 as u8).with(29, 0 as u8).with(30, 0 as u8).with(31, 128 as u8);
   ys = ys.with(12, 255 as u8).with(13, 255 as u8).with(14, 1 as u8).with(15, 0 as u8);
-  return [xs, ys];
+  [xs, ys]
 }
 
 // Each operation on integer lanes agrees with its scalar form on each lane.
@@ -1029,13 +1029,13 @@ function test_integer_lanes_against_the_scalar(): test.TestOutcome {
   bad = all_of(bad, check_i16x8(inputs[0], inputs[1]));
   bad = all_of(bad, check_u32x4(inputs[0], inputs[1]));
   bad = all_of(bad, check_i32x4(inputs[0], inputs[1]));
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // A mask picks the lanes of a select, and gives one bit for each lane.
 function test_integer_lane_masks(): test.TestOutcome {
   let got = values_i8x16() + " | " + values_u16x8() + " | " + values_i16x8() + " | " + values_u32x4() + " | " + values_i32x4();
-  return test.assert_eq(got, "65535 65535 3 | 255 255 3 | 255 255 3 | 15 15 3 | 15 15 3");
+  test.assert_eq(got, "65535 65535 3 | 255 255 3 | 255 255 3 | 15 15 3 | 15 15 3")
 }
 
 // The 16 bytes of the lanes of `xs` from `at` after `verb`, from one scalar
@@ -1061,7 +1061,7 @@ function scalar_shape(verb: string, xs: u8[], ys: u8[], at: i32, width: i32, sig
       out = out.with(k * (width / 16) + b, (x >> (8 * b) as i64 & 255i64) as u8);
     }
   }
-  return out;
+  out
 }
 
 function same_bytes(name: string, got: u8[], want: u8[]): string[] {
@@ -1070,7 +1070,7 @@ function same_bytes(name: string, got: u8[], want: u8[]): string[] {
       return [name + " at " + k.to_string()];
     }
   }
-  return [];
+  []
 }
 
 // A float lane value from integer lanes has the bits of each lane: a NaN
@@ -1104,11 +1104,11 @@ function test_float_lanes_from_bits(): test.TestOutcome {
   let lo = simd.from_bits_f32x4(__u32x4_shl(simd.widen_lo_u16x8(h), 16));
   let hi = simd.from_bits_f32x4(__u32x4_shl(simd.widen_hi_u16x8(h), 16));
   let sum = lo + hi;
-  return test.assert_eq(__f32x4_lane(sum, 0).to_string() + " " + __f32x4_lane(sum, 1).to_string() + " " + __f32x4_lane(sum, 2).to_string() + " " + __f32x4_lane(sum, 3).to_string(), "6 4 10 12");
+  test.assert_eq(__f32x4_lane(sum, 0).to_string() + " " + __f32x4_lane(sum, 1).to_string() + " " + __f32x4_lane(sum, 2).to_string() + " " + __f32x4_lane(sum, 3).to_string(), "6 4 10 12")
 }
 
 function lanes_text(v: i32x4): string {
-  return __i32x4_lane(v, 0).to_string() + " " + __i32x4_lane(v, 1).to_string() + " " + __i32x4_lane(v, 2).to_string() + " " + __i32x4_lane(v, 3).to_string();
+  __i32x4_lane(v, 0).to_string() + " " + __i32x4_lane(v, 1).to_string() + " " + __i32x4_lane(v, 2).to_string() + " " + __i32x4_lane(v, 3).to_string()
 }
 
 // The whole numbers of the 4 floats with the bits `words`, in lanes and
@@ -1120,7 +1120,7 @@ function whole_of(words: u32[]): string {
     scalar = scalar.append((f32_from_bits(words[k] as i32) as i32).to_string());
   }
   let lanes = lanes_text(simd.to_i32_f32x4(v));
-  return if lanes == scalar.join(" ") { lanes } else { lanes + " but one at a time " + scalar.join(" ") };
+  if lanes == scalar.join(" ") { lanes } else { lanes + " but one at a time " + scalar.join(" ") }
 }
 
 // The conversions between signed lanes and float lanes give the numbers
@@ -1144,7 +1144,7 @@ function test_lane_numbers(): test.TestOutcome {
   // A value from a conversion goes on in lane arithmetic.
   let half = simd.from_i32_f32x4(__i32x4_of(3, -5, 250, 0)) * __f32x4_splat(0.5f32);
   found = found.append(lanes_text(simd.to_i32_f32x4(half) + __i32x4_splat(1)));
-  return test.assert_eq(found.join("|"), "1 -1 0 16777218|0 2147483647 -2147483648 2147483520|2147483647 -2147483648 -2147483648 0|1266679808 3472883712 1325400064 3235905536|true|2 -1 126 1");
+  test.assert_eq(found.join("|"), "1 -1 0 16777218|0 2147483647 -2147483648 2147483520|2147483647 -2147483648 -2147483648 0|1266679808 3472883712 1325400064 3235905536|true|2 -1 126 1")
 }
 
 // Each widen and each narrow agrees with its scalar form on each lane.
@@ -1169,7 +1169,7 @@ function test_lane_shapes_against_the_scalar(): test.TestOutcome {
     bad = all_of(bad, same_bytes("i32 narrow", simd.with_i16x8(zeros16(), 0, simd.narrow_i32x4(simd.load_i32x4(xs, at), simd.load_i32x4(ys, at))), scalar_shape("narrow", xs, ys, at, 32, true)));
     bad = all_of(bad, same_bytes("i32 narrow_u", simd.with_u16x8(zeros16(), 0, simd.narrow_u_i32x4(simd.load_i32x4(xs, at), simd.load_i32x4(ys, at))), scalar_shape("narrow_u", xs, ys, at, 32, true)));
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // A swizzle reads each byte at its index, and gives 0 for an index above 15.
@@ -1189,7 +1189,7 @@ function test_lane_swizzle(): test.TestOutcome {
       bad = bad.append("lane " + k.to_string());
     }
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // The 16 bytes that each integer lane type loads from the view `bytes` at
@@ -1204,7 +1204,7 @@ function view_loads(name: string, bytes: [u8], at: i32, want: u8[]): string[] {
   bad = all_of(bad, same_bytes(name + " i32x4", simd.with_i32x4(zeros16(), 0, simd.load_view_i32x4(bytes, at)), want));
   bad = all_of(bad, same_bytes(name + " u64x2", simd.with_u64x2(zeros16(), 0, simd.load_view_u64x2(bytes, at)), want));
   bad = all_of(bad, same_bytes(name + " i64x2", simd.with_i64x2(zeros16(), 0, simd.load_view_i64x2(bytes, at)), want));
-  return bad;
+  bad
 }
 
 // A load from a view gives the bytes that a load from an array gives. The
@@ -1226,7 +1226,7 @@ function test_lane_view_loads(): test.TestOutcome {
   for at in 0..text.len() - 15 {
     bad = all_of(bad, view_loads("string " + at.to_string(), text.as_bytes(), at, byte_lanes(simd.load_u8x16(copy, at))));
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // The element forms move the numbers that an index gives, at each index,
@@ -1250,7 +1250,7 @@ function elements_u16x8(): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function elements_i16x8(): bool {
@@ -1272,7 +1272,7 @@ function elements_i16x8(): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function elements_u32x4(): bool {
@@ -1294,7 +1294,7 @@ function elements_u32x4(): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function elements_i32x4(): bool {
@@ -1316,7 +1316,7 @@ function elements_i32x4(): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function elements_u64x2(): bool {
@@ -1338,7 +1338,7 @@ function elements_u64x2(): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function elements_i64x2(): bool {
@@ -1360,12 +1360,12 @@ function elements_i64x2(): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function test_lane_elements(): test.TestOutcome {
   let good = [elements_u16x8(), elements_i16x8(), elements_u32x4(), elements_i32x4(), elements_u64x2(), elements_i64x2()];
-  return test.assert_eq(good.filter((g: bool): bool => g).len(), 6);
+  test.assert_eq(good.filter((g: bool): bool => g).len(), 6)
 }
 
 // The 16 bytes at `p` as an array.
@@ -1376,7 +1376,7 @@ function raw_bytes(p: usize): u8[] {
       out = out.append(__load_u8(p + k as usize) as u8);
     }
   }
-  return out;
+  out
 }
 
 // Each integer lane type loads the 16 bytes at `p`, and stores them at `q`.
@@ -1401,7 +1401,7 @@ function raw_round_trips(name: string, p: usize, q: usize, want: u8[]): string[]
     __i64x2_store(q, __i64x2_load_ptr(p));
     bad = all_of(bad, same_bytes(name + " i64x2", raw_bytes(q), want));
   }
-  return bad;
+  bad
 }
 
 // A load from an address gives the bytes that a load from an array gives,
@@ -1437,7 +1437,7 @@ function test_lane_raw_memory(): test.TestOutcome {
     __free(p, 48);
     __free(q, 48);
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // A shuffle reads the first value below index 16 and the second from 16 to
@@ -1460,7 +1460,7 @@ function test_lane_shuffle(): test.TestOutcome {
       bad = bad.append("lane " + k.to_string());
     }
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // The numbers at the edges of a lane of 64 bits: 0, 1, -1, the smallest and
@@ -1469,19 +1469,19 @@ function test_lane_shuffle(): test.TestOutcome {
 function long_edges(): i64[] {
   let min = -9223372036854775807i64 - 1i64;
   let max = 9223372036854775807i64;
-  return [0i64, 1i64, -1i64, min, max, min + 1i64, max - 1i64, 4294967295i64, 4294967296i64, -4294967296i64, 81985529216486895i64];
+  [0i64, 1i64, -1i64, min, max, min + 1i64, max - 1i64, 4294967295i64, 4294967296i64, -4294967296i64, 81985529216486895i64]
 }
 
 // The counts of the shift tests. A count is modulo 64.
 function long_counts(): i32[] {
-  return [0, 1, 5, 31, 32, 33, 62, 63, 64, 65, 127];
+  [0, 1, 5, 31, 32, 33, 62, 63, 64, 65, 127]
 }
 
 // One scalar form of each operation on two lanes of 64 bits. A shift has
 // its count in `y`. An unsigned lane holds the bits of `x` and `y`.
 function scalar_long(verb: string, x: i64, y: i64, signed: bool): i64 {
   let by = y & 63i64;
-  return match verb {
+  match verb {
     "add" => x + y,
     "sub" => x - y,
     "neg" => 0i64 - x,
@@ -1493,11 +1493,11 @@ function scalar_long(verb: string, x: i64, y: i64, signed: bool): i64 {
     "xor" => x ^ y,
     "shl" => x << by,
     _ => if signed { x >> by } else { (x as u64 >> by as u64) as i64 },
-  };
+  }
 }
 
 function lanes_u64x2(verb: string, a: u64x2, b: u64x2): u64x2 {
-  return match verb {
+  match verb {
     "add" => a + b,
     "sub" => a - b,
     "eq" => simd.eq_u64x2(a, b),
@@ -1506,11 +1506,11 @@ function lanes_u64x2(verb: string, a: u64x2, b: u64x2): u64x2 {
     "and" => simd.and_u64x2(a, b),
     "or" => simd.or_u64x2(a, b),
     _ => simd.xor_u64x2(a, b),
-  };
+  }
 }
 
 function lanes_i64x2(verb: string, a: i64x2, b: i64x2): i64x2 {
-  return match verb {
+  match verb {
     "add" => a + b,
     "sub" => a - b,
     "neg" => -a,
@@ -1520,7 +1520,7 @@ function lanes_i64x2(verb: string, a: i64x2, b: i64x2): i64x2 {
     "and" => simd.and_i64x2(a, b),
     "or" => simd.or_i64x2(a, b),
     _ => simd.xor_i64x2(a, b),
-  };
+  }
 }
 
 // The lanes of `got` that are not `want0` and `want1`.
@@ -1528,19 +1528,19 @@ function wrong_long(name: string, got0: i64, got1: i64, want0: i64, want1: i64):
   if got0 == want0 && got1 == want1 {
     return [];
   }
-  return [name + " gives " + got0.to_string() + " " + got1.to_string() + ", want " + want0.to_string() + " " + want1.to_string()];
+  [name + " gives " + got0.to_string() + " " + got1.to_string() + ", want " + want0.to_string() + " " + want1.to_string()]
 }
 
 function pair_text(xs: i64[]): string {
-  return xs[0].to_string() + "," + xs[1].to_string();
+  xs[0].to_string() + "," + xs[1].to_string()
 }
 
 function u64_lanes(v: u64x2): i64[] {
-  return [__u64x2_lane(v, 0) as i64, __u64x2_lane(v, 1) as i64];
+  [__u64x2_lane(v, 0) as i64, __u64x2_lane(v, 1) as i64]
 }
 
 function i64_lanes(v: i64x2): i64[] {
-  return [__i64x2_lane(v, 0), __i64x2_lane(v, 1)];
+  [__i64x2_lane(v, 0), __i64x2_lane(v, 1)]
 }
 
 // The operations of u64x2 on one pair of numbers. The second lane has the
@@ -1570,7 +1570,7 @@ function check_u64x2(x: i64, y: i64): string[] {
   bad = all_of(bad, wrong_long("u64x2 select" + at, s[0], s[1], if x as u64 < y as u64 { x } else { y }, if y as u64 < x as u64 { y } else { x }));
   let k = u64_lanes(simd.splat_u64x2(x as u64));
   bad = all_of(bad, wrong_long("u64x2 splat" + at, k[0], k[1], x, x));
-  return bad;
+  bad
 }
 
 // The operations of i64x2 on one pair of numbers. The second lane has the
@@ -1600,7 +1600,7 @@ function check_i64x2(x: i64, y: i64): string[] {
   bad = all_of(bad, wrong_long("i64x2 select" + at, s[0], s[1], if x < y { x } else { y }, if y < x { y } else { x }));
   let k = i64_lanes(simd.splat_i64x2(y));
   bad = all_of(bad, wrong_long("i64x2 splat" + at, k[0], k[1], y, y));
-  return bad;
+  bad
 }
 
 // Each operation on lanes of 64 bits agrees with its scalar form on each
@@ -1614,7 +1614,7 @@ function test_long_lanes_against_the_scalar(): test.TestOutcome {
       bad = all_of(bad, check_i64x2(x, y));
     }
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 // A shift by a constant count gives the shift by the same count in a
@@ -1625,7 +1625,7 @@ function test_long_lane_constant_shifts(): test.TestOutcome {
   let s = __i64x2_of(min, 9223372036854775807i64);
   let got = pair_text(u64_lanes(__u64x2_shr(u, 0))) + " " + pair_text(u64_lanes(__u64x2_shr(u, 1))) + " " + pair_text(u64_lanes(__u64x2_shr(u, 63))) + " " + pair_text(u64_lanes(__u64x2_shl(u, 63)));
   got = got + " | " + pair_text(i64_lanes(__i64x2_shr(s, 0))) + " " + pair_text(i64_lanes(__i64x2_shr(s, 1))) + " " + pair_text(i64_lanes(__i64x2_shr(s, 63))) + " " + pair_text(i64_lanes(__i64x2_shl(s, 1)));
-  return test.assert_eq(got, "-9223372036854775808,1 4611686018427387904,0 1,0 0,-9223372036854775808 | -9223372036854775808,9223372036854775807 -4611686018427387904,4611686018427387903 -1,0 0,-2");
+  test.assert_eq(got, "-9223372036854775808,1 4611686018427387904,0 1,0 0,-9223372036854775808 | -9223372036854775808,9223372036854775807 -4611686018427387904,4611686018427387903 -1,0 0,-2")
 }
 
 // The 16 bytes of `v`, as text.
@@ -1634,7 +1634,7 @@ function signed_bytes(v: i8x16): string {
   for b in simd.with_i8x16(zeros16(), 0, v) {
     text = text.append(b.to_string());
   }
-  return text.join(",");
+  text.join(",")
 }
 
 // A signed shift of bytes to the right by a constant count gives the
@@ -1650,7 +1650,7 @@ function test_byte_lane_constant_shifts(): test.TestOutcome {
       bad = bad.append("count " + count.to_string() + ": " + got[count] + " but with a variable " + want);
     }
   }
-  return test.assert_eq(bad.join("; ") + got[4], "0,0,0,0,7,248,248,255,5,250,4,252,0,255,1,255");
+  test.assert_eq(bad.join("; ") + got[4], "0,0,0,0,7,248,248,255,5,250,4,252,0,255,1,255")
 }
 
 // Lanes of 64 bits read and write 16 bytes of an array, with the low byte
@@ -1675,7 +1675,7 @@ function test_long_lane_memory(): test.TestOutcome {
   if written[7] != xs[7] || written[8] != 255 as u8 || written[15] != 255 as u8 || written[16] != 0 as u8 || written[23] != 0 as u8 || written[24] != xs[24] {
     bad = bad.append("with writes the wrong bytes");
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 function main(): i32 {
@@ -1720,5 +1720,5 @@ function main(): i32 {
   r = r.it("long lane memory", test_long_lane_memory);
   r = r.it("float lanes from bits", test_float_lanes_from_bits);
   r = r.it("lanes of numbers between i32 and f32", test_lane_numbers);
-  return r.finish();
+  r.finish()
 }

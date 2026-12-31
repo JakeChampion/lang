@@ -6,14 +6,14 @@ import "std/signal";
 import "std/terminal";
 
 function sig_hup(): i32 {
-  return 1;
+  1
 }
 
 function internal_failure(): i32 {
   if let Some(_) = env("POSIXLY_CORRECT") {
     return 127;
   }
-  return 125;
+  125
 }
 
 function help_text(): string {
@@ -36,14 +36,14 @@ function help_text(): string {
   out += "  126  if COMMAND is found but cannot be invoked\n";
   out += "  127  if COMMAND cannot be found\n";
   out += "  -    the exit status of COMMAND otherwise\n";
-  return out;
+  out
 }
 
 function open_nohup_out(path: string): Result[Writer, IoError] {
   let mask = filemode.set_mask(0o077);
   let r = open_appender(path);
   filemode.set_mask(mask);
-  return r;
+  r
 }
 
 function redirect(own w: Writer, fd: i32, what: string): () {
@@ -101,7 +101,7 @@ function append_output(): Appended {
       }
     }
   }
-  return Appended { name: "", writer: stdout() };
+  Appended { name: "", writer: stdout() }
 }
 
 function redirect_error(): () {
@@ -193,5 +193,5 @@ pub function main(): i32 {
   }
 
   fail_exec(rest[0], gnu.exec_command(rest[0], rest, process.environment()));
-  return 126;
+  126
 }

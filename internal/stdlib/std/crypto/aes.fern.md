@@ -87,15 +87,15 @@ impl error.Error for AesError {}
 impl cmp.Display for AesError {}
 
 pub function (e: AesError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function (e: AesError) message(): string {
-  return match e {
+  match e {
     KeyLength(n) => "aes: the key is " + n.to_string() + " bytes, want 16, 24 or 32",
     IvLength(n) => "aes: the initialization vector is " + n.to_string() + " bytes, want 16",
     DataLength(n) => "aes: the data is " + n.to_string() + " bytes, not a multiple of 16",
-  };
+  }
 }
 ```
 
@@ -117,7 +117,7 @@ pub function cipher(key: [u8]): Result[Cipher, AesError] {
   if key.len() != 16 && key.len() != 24 && key.len() != 32 {
     return Err(KeyLength(key.len()));
   }
-  return Ok(Cipher { keys: __aes_expand_key(key) });
+  Ok(Cipher { keys: __aes_expand_key(key) })
 }
 ```
 
@@ -129,14 +129,14 @@ One counter block of CTR mode with a zero text is the cipher of the counter. Thu
 <<5 the block operations>>=
 // The cipher of FIPS 197 section 5.1 on the 16 bytes of block.
 pub function (c: Cipher) encrypt_block(block: [u8]): u8[] {
-  return __aes_ctr32(c.keys, block[0:16], ZERO_BLOCK);
+  __aes_ctr32(c.keys, block[0:16], ZERO_BLOCK)
 }
 
 const ZERO_BLOCK: u8[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 // The inverse cipher of FIPS 197 section 5.3 on the 16 bytes of block.
 pub function (c: Cipher) decrypt_block(block: [u8]): u8[] {
-  return __aes_dec_blocks(c.keys, block[0:16]);
+  __aes_dec_blocks(c.keys, block[0:16])
 }
 ```
 
@@ -153,7 +153,7 @@ function __checked(key: [u8], iv: [u8], data: [u8]): Result[Cipher, AesError] {
   if data.len() % 16 != 0 {
     return Err(DataLength(data.len()));
   }
-  return cipher(key);
+  cipher(key)
 }
 
 // Encrypts whole blocks without padding or a MAC. Use std/crypto/aes_gcm for authenticated encryption.
@@ -170,7 +170,7 @@ pub function cbc_encrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], AesError
     out = __bytes_into(out, at, prev, 0, 16);
     at += 16;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Decrypts whole blocks without checking a MAC or removing padding. Use std/crypto/aes_gcm to detect tampering.
@@ -181,6 +181,6 @@ pub function cbc_decrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], AesError
     let before = if i < 16 { iv[i] } else { data[i - 16] };
     out = out.with(i, out[i] ^ before);
   }
-  return Ok(out);
+  Ok(out)
 }
 ```

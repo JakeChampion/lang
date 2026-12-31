@@ -68,7 +68,7 @@ function send_all(sock: Socket, data: u8[]): bool {
     }
     rest = array.drop(rest, sent);
   }
-  return true;
+  true
 }
 
 function receive(sock: Socket, n: i32): Result[u8[], string] {
@@ -89,31 +89,31 @@ function receive(sock: Socket, n: i32): Result[u8[], string] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function put32(out: u8[], n: i64): u8[] {
-  return out.append((n >> 24i64 & 255i64) as u8).append((n >> 16i64 & 255i64) as u8).append((n >> 8i64 & 255i64) as u8).append((n & 255i64) as u8);
+  out.append((n >> 24i64 & 255i64) as u8).append((n >> 16i64 & 255i64) as u8).append((n >> 8i64 & 255i64) as u8).append((n & 255i64) as u8)
 }
 
 pub function put64(out: u8[], n: i64): u8[] {
-  return put32(put32(out, n >> 32i64 & 0xffffffffi64), n & 0xffffffffi64);
+  put32(put32(out, n >> 32i64 & 0xffffffffi64), n & 0xffffffffi64)
 }
 
 // The bytes with their count before them, as SSH writes a string.
 pub function put_bytes(out: u8[], data: u8[]): u8[] {
-  return put32(out, data.len() as i64).concat(data);
+  put32(out, data.len() as i64).concat(data)
 }
 
 pub function put_text(out: u8[], text: string): u8[] {
-  return put_bytes(out, text.bytes());
+  put_bytes(out, text.bytes())
 }
 
 pub function get32(data: u8[], at: i32): i64 {
   if at < 0 || at + 4 > data.len() {
     return 0i64;
   }
-  return data[at] as i64 << 24i64 | data[at + 1] as i64 << 16i64 | data[at + 2] as i64 << 8i64 | data[at + 3] as i64;
+  data[at] as i64 << 24i64 | data[at + 1] as i64 << 16i64 | data[at + 2] as i64 << 8i64 | data[at + 3] as i64
 }
 
 // A place in the bytes of a message. A read past the end makes `ok`
@@ -121,27 +121,27 @@ pub function get32(data: u8[], at: i32): i64 {
 pub struct Cursor { data: u8[], at: i32, ok: bool }
 
 pub function reader(data: u8[], at: i32): Cursor {
-  return Cursor { data: data, at: at, ok: at <= data.len() };
+  Cursor { data: data, at: at, ok: at <= data.len() }
 }
 
 pub function (r: Cursor) byte(): (i32, Cursor) {
   if !r.ok || r.at + 1 > r.data.len() {
     return (0, Cursor { ...r, ok: false });
   }
-  return (r.data[r.at] as i32, Cursor { ...r, at: r.at + 1 });
+  (r.data[r.at] as i32, Cursor { ...r, at: r.at + 1 })
 }
 
 pub function (r: Cursor) word(): (i64, Cursor) {
   if !r.ok || r.at + 4 > r.data.len() {
     return (0i64, Cursor { ...r, ok: false });
   }
-  return (get32(r.data, r.at), Cursor { ...r, at: r.at + 4 });
+  (get32(r.data, r.at), Cursor { ...r, at: r.at + 4 })
 }
 
 pub function (r: Cursor) long(): (i64, Cursor) {
   let (high, a) = r.word();
   let (low, b) = a.word();
-  return (high << 32i64 | low, b);
+  (high << 32i64 | low, b)
 }
 
 pub function (r: Cursor) bytes(): (u8[], Cursor) {
@@ -150,12 +150,12 @@ pub function (r: Cursor) bytes(): (u8[], Cursor) {
     return ([], Cursor { ...a, ok: false });
   }
   let end = a.at + n as i32;
-  return (ntlm.part(a.data, a.at, end), Cursor { ...a, at: end });
+  (ntlm.part(a.data, a.at, end), Cursor { ...a, at: end })
 }
 
 pub function (r: Cursor) text(): (string, Cursor) {
   let (data, a) = r.bytes();
-  return (utf8.from_bytes_lossy(data), a);
+  (utf8.from_bytes_lossy(data), a)
 }
 
 // The nonce of the packet after the packet with the nonce `iv`.
@@ -170,7 +170,7 @@ function bumped(iv: u8[]): u8[] {
     }
     i -= 1;
   }
-  return out;
+  out
 }
 
 // Sends one packet with `payload`.
@@ -198,7 +198,7 @@ function send(c: Conn, payload: u8[]): Result[Conn, string] {
   if !send_all(c.sock, count.concat(sealed)) {
     return Err("The connection failed.");
   }
-  return Ok(Conn { ...c, forth: Some(Keys { ...keys, iv: bumped(keys.iv) }) });
+  Ok(Conn { ...c, forth: Some(Keys { ...keys, iv: bumped(keys.iv) }) })
 }
 
 // Reads one packet and gives its payload.
@@ -224,7 +224,7 @@ function packet(c: Conn): Result[(Conn, u8[]), string] {
   if pad + 1 > body.len() {
     return Err("The server sent a message that is not SSH.");
   }
-  return Ok((next, ntlm.part(body, 1, body.len() - pad)));
+  Ok((next, ntlm.part(body, 1, body.len() - pad)))
 }
 
 const DISCONNECT: i32 = 1;
@@ -316,11 +316,11 @@ function hello(sock: Socket): Result[string, string] {
       return Ok(text);
     }
   }
-  return Err("The server is not an SSH server.");
+  Err("The server is not an SSH server.")
 }
 
 function name_list(out: u8[], names: string[]): u8[] {
-  return put_text(out, names.join(","));
+  put_text(out, names.join(","))
 }
 
 function kexinit(): u8[] {
@@ -331,7 +331,7 @@ function kexinit(): u8[] {
   p = name_list(name_list(p, ["hmac-sha2-256"]), ["hmac-sha2-256"]);
   p = name_list(name_list(p, ["none"]), ["none"]);
   p = name_list(name_list(p, []), []);
-  return put32(p.append(0u8), 0i64);
+  put32(p.append(0u8), 0i64)
 }
 
 // The first name of `ours` that the list `theirs` of the server has.
@@ -342,7 +342,7 @@ function chosen(ours: string[], theirs: string, what: string): Result[string, st
       return Ok(name);
     }
   }
-  return Err("The server and this app have no " + what + " that the two speak.");
+  Err("The server and this app have no " + what + " that the two speak.")
 }
 
 // The number of 32 bytes as SSH writes a number: with no zero byte at its
@@ -357,7 +357,7 @@ function mpint(n: u8[]): u8[] {
     let zero: u8[] = [0u8];
     rest = zero.concat(rest);
   }
-  return put_bytes([], rest);
+  put_bytes([], rest)
 }
 
 // A number of SSH with no zero byte at its start.
@@ -366,13 +366,13 @@ function unsigned(n: u8[]): u8[] {
   while at + 1 < n.len() && n[at] == 0u8 {
     at += 1;
   }
-  return array.drop(n, at);
+  array.drop(n, at)
 }
 
 // One integer of DER with the bytes `n` of an SSH number.
 function der_int(n: u8[]): u8[] {
   let head: u8[] = [2u8, n.len() as u8];
-  return head.concat(n);
+  head.concat(n)
 }
 
 // True when `sig` is the signature of the host key `blob` on `hash`.
@@ -421,7 +421,7 @@ function signed(blob: u8[], sig: u8[], hash: u8[]): bool {
     let der: u8[] = [48u8, pair.len() as u8];
     return public.verify(if small { sha2.Sha256 } else { sha2.Sha384 }, hash, der.concat(pair));
   }
-  return false;
+  false
 }
 
 // `need` bytes of key material for the letter `letter`.
@@ -430,14 +430,14 @@ function derived(secret: u8[], hash: u8[], letter: string, session: u8[], need: 
   while out.len() < need {
     out = out.concat(crypto.sha256(secret.concat(hash).concat(out)));
   }
-  return out.take(need);
+  out.take(need)
 }
 
 function keys_of(secret: u8[], hash: u8[], iv: string, key: string, size: i32): Result[Keys, string] {
   let Ok(made) = aes_gcm.key(derived(secret, hash, key, hash, size)) else {
     return Err("The app could not make a key.");
   };
-  return Ok(Keys { key: made, iv: derived(secret, hash, iv, hash, 12) });
+  Ok(Keys { key: made, iv: derived(secret, hash, iv, hash, 12) })
 }
 
 // The names of a KEXINIT message: the 10 lists, then the flag that says
@@ -454,7 +454,7 @@ function lists_of(payload: u8[]): (string[], bool) {
   if !end.ok {
     return ([], false);
   }
-  return (lists, guess != 0);
+  (lists, guess != 0)
 }
 
 // Exchanges keys on the new connection `sock`. It gives the connection
@@ -509,14 +509,14 @@ function keyed(sock: Socket): Result[(Conn, string), string] {
   }
   let out = keys_of(k, hash, "A", "C", if to_server.starts_with("aes256") { 32 } else { 16 })?;
   let back = keys_of(k, hash, "B", "D", if to_client.starts_with("aes256") { 32 } else { 16 })?;
-  return Ok((Conn { ...c8, forth: Some(out), back: Some(back), session: hash }, hex.encode(crypto.sha256(blob))));
+  Ok((Conn { ...c8, forth: Some(out), back: Some(back), session: hash }, hex.encode(crypto.sha256(blob))))
 }
 
 const KEY_KIND: string = "ssh-ed25519";
 
 // The seed of a new Ed25519 key, in hex.
 pub function new_key(): string {
-  return hex.encode(rand.bytes(32));
+  hex.encode(rand.bytes(32))
 }
 
 // The public key of the seed `key` as SSH sends it: the kind and the 32
@@ -528,7 +528,7 @@ function key_blob(key: string): u8[] {
   let Ok(private) = ed25519.private_key(seed) else {
     return [];
   };
-  return put_bytes(put_text([], KEY_KIND), private.public_point());
+  put_bytes(put_text([], KEY_KIND), private.public_point())
 }
 
 // The line of the public key of the seed `key` for the file
@@ -538,7 +538,7 @@ pub function public_line(key: string): string {
   if blob.len() == 0 {
     return "";
   }
-  return KEY_KIND + " " + base64.encode(blob) + " fern-files";
+  KEY_KIND + " " + base64.encode(blob) + " fern-files"
 }
 
 // The request of RFC 4252 that signs `user` in with the seed `key` on
@@ -553,7 +553,7 @@ pub function key_request(session: u8[], user: string, key: string): u8[] {
   };
   let ask = put_bytes(put_text(put_text(put_text(put_text([50u8], user), "ssh-connection"), "publickey").append(1u8), KEY_KIND), blob);
   let proof = private.sign(put_bytes([], session).concat(ask));
-  return put_bytes(ask, put_bytes(put_text([], KEY_KIND), proof));
+  put_bytes(ask, put_bytes(put_text([], KEY_KIND), proof))
 }
 
 // Signs in with the key of `s`, and then with its password when the
@@ -621,7 +621,7 @@ function signed_in(c: Conn, s: Server): Result[Conn, string] {
     }
     return Err("The server sent a message that is not SSH.");
   }
-  return Err(refused);
+  Err(refused)
 }
 
 // Opens the channel and starts the SFTP service on it.
@@ -643,21 +643,21 @@ function with_service(c: Conn): Result[Conn, string] {
   if started[0] != 99u8 {
     return Err("The server has no SFTP service.");
   }
-  return Ok(c5);
+  Ok(c5)
 }
 
 function default_port(s: Server): i32 {
-  return if s.port > 0 { s.port } else { 22 };
+  if s.port > 0 { s.port } else { 22 }
 }
 
 function dialed(s: Server): Result[Socket, string] {
   if s.host.len() == 0 {
     return Err("Give the name of the server.");
   }
-  return match dns.dial(s.host, default_port(s), dns.dial_options()) {
+  match dns.dial(s.host, default_port(s), dns.dial_options()) {
     Ok(sock) => Ok(sock),
     Err(e) => Err("Could not reach " + s.host + ": " + e.message()),
-  };
+  }
 }
 
 // The SHA-256 fingerprint in hex of the host key of `s`, or "" when the
@@ -671,7 +671,7 @@ pub function fingerprint(s: Server): string {
     Err(_) => "",
   };
   let closed = tcp_close(sock);
-  return out;
+  out
 }
 
 // The fingerprint as OpenSSH shows it, such as "SHA256:" and the base64
@@ -680,7 +680,7 @@ pub function shown_fingerprint(hex_text: string): string {
   let Ok(raw) = hex.decode(hex_text) else {
     return hex_text;
   };
-  return "SHA256:" + base64.encode(raw).trim_end_matches("=").to_owned();
+  "SHA256:" + base64.encode(raw).trim_end_matches("=").to_owned()
 }
 
 // Runs `work` on a connection to the SFTP service of `s`, and closes it.
@@ -707,7 +707,7 @@ pub function with_sftp[T](s: Server, work: (Conn) => Result[T, string]): Result[
     }
   }
   let closed = tcp_close(sock);
-  return out;
+  out
 }
 
 // Sends `data` on the channel. It waits when the server takes no more.
@@ -723,7 +723,7 @@ pub function write(c: Conn, data: u8[]): Result[Conn, string] {
     now = Conn { ...now, window: now.window - n as i64 };
     at += n;
   }
-  return Ok(now);
+  Ok(now)
 }
 
 // Reads one message and keeps the data of the channel that it has.
@@ -745,7 +745,7 @@ function pumped(c: Conn): Result[Conn, string] {
   if kind == EOF || kind == CLOSE {
     return Ok(Conn { ...now, ended: true });
   }
-  return Ok(now);
+  Ok(now)
 }
 
 // The next `n` bytes of the channel.
@@ -754,5 +754,5 @@ pub function read(c: Conn, n: i32): Result[(Conn, u8[]), string] {
   while now.held.len() < n {
     now = pumped(now)?;
   }
-  return Ok((Conn { ...now, held: array.drop(now.held, n) }, now.held.take(n)));
+  Ok((Conn { ...now, held: array.drop(now.held, n) }, now.held.take(n)))
 }

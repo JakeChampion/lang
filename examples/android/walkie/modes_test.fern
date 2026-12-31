@@ -5,11 +5,11 @@ import "./internet";
 import "./modes";
 
 function v4(a: u8, b: u8, c: u8, d: u8): net.IpAddr {
-  return net.V4([a, b, c, d]);
+  net.V4([a, b, c, d])
 }
 
 function from(a: u8, b: u8, c: u8, d: u8): net.SocketAddr {
-  return net.socket_addr(v4(a, b, c, d), 47120);
+  net.socket_addr(v4(a, b, c, d), 47120)
 }
 
 function targets(m: modes.Mode, group: Option[net.IpAddr]): string {
@@ -17,14 +17,14 @@ function targets(m: modes.Mode, group: Option[net.IpAddr]): string {
   for ip in modes.beacon_targets(m, group) {
     out = out + net.socket_addr(ip, 1).to_string() + " ";
   }
-  return out;
+  out
 }
 
 // Each mode sends its beacons only to its own network.
 function test_beacons_go_to_the_networks_of_the_mode(): test.TestOutcome {
   let g: Option[net.IpAddr] = Some(v4(192u8, 168u8, 49u8, 255u8));
   let line: string = targets(modes.Automatic, g) + "| " + targets(modes.SameWifi, g) + "| " + targets(modes.WifiDirect, g) + "| " + targets(modes.WifiDirect, None) + "| " + targets(modes.InternetRoom, g);
-  return test.assert_eq(line, "255.255.255.255:1 192.168.49.255:1 | 255.255.255.255:1 | 192.168.49.255:1 | | ");
+  test.assert_eq(line, "255.255.255.255:1 192.168.49.255:1 | 255.255.255.255:1 | 192.168.49.255:1 | | ")
 }
 
 // Wi-Fi Direct takes only its group, the internet mode takes nothing
@@ -49,7 +49,7 @@ function test_each_mode_takes_only_its_own_network(): test.TestOutcome {
   for b in got {
     line = line + b.to_string() + " ";
   }
-  return test.assert_eq(line, "true true false true false false true false ");
+  test.assert_eq(line, "true true false true false false true false ")
 }
 
 function test_discovery_permissions(): test.TestOutcome {
@@ -69,13 +69,13 @@ function test_discovery_permissions(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The internet mode needs a server, and the other modes do not.
 function test_rooms_need_a_server(): test.TestOutcome {
   let line: string = modes.uses_rooms(modes.Automatic, "rooms.example").to_string() + " " + modes.uses_rooms(modes.SameWifi, "rooms.example").to_string() + " " + modes.uses_rooms(modes.InternetRoom, "").to_string() + " " + modes.available(modes.InternetRoom, "").to_string() + " " + modes.available(modes.WifiDirect, "").to_string();
-  return test.assert_eq(line, "true false false false true");
+  test.assert_eq(line, "true false false false true")
 }
 
 // A mode goes to the file and back, and a bad file gives AUTOMATIC.
@@ -85,7 +85,7 @@ function test_a_mode_survives_its_file(): test.TestOutcome {
     line = line + modes.name(modes.of_bytes([modes.to_byte(m)])) + ", ";
   }
   line = line + modes.name(modes.of_bytes([9u8])) + ", " + modes.name(modes.of_bytes([]));
-  return test.assert_eq(line, "AUTOMATIC, SAME WI-FI, WI-FI DIRECT, INTERNET ROOM, AUTOMATIC, AUTOMATIC");
+  test.assert_eq(line, "AUTOMATIC, SAME WI-FI, WI-FI DIRECT, INTERNET ROOM, AUTOMATIC, AUTOMATIC")
 }
 
 // A host name or an IPv4 address is valid, and the empty name selects the
@@ -95,7 +95,7 @@ function test_valid_host(): test.TestOutcome {
   for name in ["", "rooms.example.com", "10.0.0.2", "a", "-rooms.example", "rooms.example.", "Rooms.example", "rooms example", "rooms:443"] {
     line = line + modes.valid_host(name).to_string() + " ";
   }
-  return test.assert_eq(line, "true true true true false false false false false ");
+  test.assert_eq(line, "true true true true false false false false false ")
 }
 
 function test_host_labels(): test.TestOutcome {
@@ -111,7 +111,7 @@ function test_host_labels(): test.TestOutcome {
       return test.fail("accepted " + name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -123,5 +123,5 @@ function main(): i32 {
   r = r.it("a mode survives its file", test_a_mode_survives_its_file);
   r = r.it("a host name is valid", test_valid_host);
   r = r.it("room server DNS labels stay within their bounds", test_host_labels);
-  return r.finish();
+  r.finish()
 }

@@ -4,7 +4,7 @@
 
 @noinline
 function first_u16(xs: [u16], at: i32): u16x8 {
-  return __u16x8_load_elems(xs, at);
+  __u16x8_load_elems(xs, at)
 }
 
 @noinline
@@ -23,7 +23,7 @@ function halves(): string {
   for z in zs {
     out += z.to_string() + " ";
   }
-  return out;
+  out
 }
 
 // The largest number of the lanes 0 and 7, with two loads for each step.
@@ -35,7 +35,7 @@ function top(xs: [u16]): i32 {
     best = __u16x8_max(best, __u16x8_max(__u16x8_load_elems(xs, i), __u16x8_load_elems(xs, i + 8)));
     i += 16;
   }
-  return __u16x8_lane(best, 0) * 10000 + __u16x8_lane(best, 7);
+  __u16x8_lane(best, 0) * 10000 + __u16x8_lane(best, 7)
 }
 
 @noinline
@@ -46,7 +46,7 @@ function sum(xs: [i32]): i32 {
     acc = acc + __i32x4_load_elems(xs, i);
     i += 4;
   }
-  return __i32x4_lane(acc, 0) + __i32x4_lane(acc, 1) + __i32x4_lane(acc, 2) + __i32x4_lane(acc, 3);
+  __i32x4_lane(acc, 0) + __i32x4_lane(acc, 1) + __i32x4_lane(acc, 2) + __i32x4_lane(acc, 3)
 }
 
 // `a[to + i] += a[from + i]` for `n` elements.
@@ -61,7 +61,7 @@ function added(own a: i32[], to: i32, from: i32, n: i32): i32[] {
     a = a.with(to + i, a[to + i] + a[from + i]);
     i += 1;
   }
-  return a;
+  a
 }
 
 // Reads a scalar element after a lane write of it, and a lane value after
@@ -71,7 +71,7 @@ function mixed(own a: i32[], v: i32): i32 {
   a = a.with(2, v);
   let x = __i32x4_load_elems(a, 1);
   a = __i32x4_with_elems(a, 0, x);
-  return a[1] * 1000 + a[3];
+  a[1] * 1000 + a[3]
 }
 
 @noinline
@@ -82,7 +82,7 @@ function longs(own a: i64[], b: [u64]): string {
   for x in a {
     out += " " + x.to_string();
   }
-  return out;
+  out
 }
 
 @noinline
@@ -92,7 +92,7 @@ function words(xs: [u32], own ys: u32[]): string {
   for y in ys {
     out += y.to_string() + " ";
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -120,5 +120,5 @@ function main(): i32 {
   print(mixed([1, 2, 3, 4, 5, 6], 7).to_string());
   print(longs([10i64, -9223372036854775807i64, 5i64, 6i64], [1u64, 18446744073709551615u64, 1152921504606846976u64]));
   print(words([4000000000u32, 1u32, 2u32, 3u32], [9u32, 8u32, 7u32, 6u32, 5u32]));
-  return 0;
+  0
 }

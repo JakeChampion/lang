@@ -94,5 +94,5 @@ function __fern_read_file_bytes_u8(path: string): Result[i32[], IoError] {
     return Err(__fern_io_error(-bad, __fern_path_copy(pathz_own, plen)));
   }
   __store_i64(b, got as i64);
-  return Ok(__raw_array(b));
+  Ok(__raw_array(b))
 }

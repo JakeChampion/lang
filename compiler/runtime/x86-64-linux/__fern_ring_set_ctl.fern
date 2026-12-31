@@ -19,5 +19,5 @@ function __fern_ring_set_ctl(blk: usize, op: i32, fd: i32, interest: i32): i32 {
   if r == -17 && op == 1 {
     r = __syscall4(233, ep as i64, 3, fd as i64, ev as i64) as i32;
   }
-  return r;
+  r
 }

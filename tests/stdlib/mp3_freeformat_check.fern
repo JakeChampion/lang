@@ -17,7 +17,7 @@ pub function checksum(samples: [f32]): u32 {
   for value in samples {
     bytes = wire.put_le(bytes, f32_bits(value) as u64, 4);
   }
-  return crc32.new().update(bytes).finish();
+  crc32.new().update(bytes).finish()
 }
 
 pub function whole(v: mp3_freeformat_vectors.Case): Result[mp3.Decoded, string] {
@@ -30,7 +30,7 @@ pub function whole(v: mp3_freeformat_vectors.Case): Result[mp3.Decoded, string] 
   if playable.sample_rate != v.rate || playable.channels != v.channels || playable.samples.len() != v.samples || checksum(playable.samples) != v.crc {
     return Err("independent gapless PCM");
   }
-  return Ok(playable);
+  Ok(playable)
 }
 
 pub function packets(v: mp3_freeformat_vectors.Case): Result[(), string] {
@@ -58,14 +58,14 @@ pub function packets(v: mp3_freeformat_vectors.Case): Result[(), string] {
   if samples.len() != v.raw_samples || checksum(samples) != v.raw_crc || codec.reset().free_bytes != 0 {
     return Err("independent packet PCM or reset");
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function stream(v: mp3_freeformat_vectors.Case, chunk: i32, partial: bool): Result[(), string] {
   let expected = whole(v)?;
   let bytes = match hex.decode(v.bytes) { Ok(value) => value, Err(_) => { return Err("fixture bytes"); } };
   let ref = mp3_input_check.Reference { sample_rate: v.rate, channels: v.channels, frames: (v.samples / v.channels) as i64, start: 0i64, samples: expected.samples };
-  return mp3_input_check.run(bytes, ref, chunk, partial);
+  mp3_input_check.run(bytes, ref, chunk, partial)
 }
 
 function memory_tail(own cursor: seek.Cursor, bytes: [u8], expected: mp3.Decoded, start: i64): Result[seek.Cursor, string] {
@@ -115,7 +115,7 @@ pub function memory(v: mp3_freeformat_vectors.Case, complete: bool): Result[(), 
     cursor = match cursor.seek(bytes, position) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
     cursor = memory_tail(cursor, bytes, expected, position)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function files(v: mp3_freeformat_vectors.Case, complete: bool): Result[(), string] {
@@ -129,5 +129,5 @@ pub function files(v: mp3_freeformat_vectors.Case, complete: bool): Result[(), s
   let position = index.frames / 2i64;
   let cursor = match file.reader(index).seek(position) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   mp3_file_check.tail(cursor, src, expected, position)?;
-  return Ok(());
+  Ok(())
 }

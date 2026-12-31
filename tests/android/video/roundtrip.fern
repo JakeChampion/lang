@@ -24,7 +24,7 @@ pub function open_file(path: string, write: bool): Result[i32, frame.VideoError]
   if fd < 0 {
     return Err(frame.Platform);
   }
-  return Ok(fd);
+  Ok(fd)
 }
 
 pub function close_file(fd: i32): () {
@@ -32,7 +32,7 @@ pub function close_file(fd: i32): () {
 }
 
 pub function length(fd: i32): i64 {
-  return c_seek(fd, 0i64, 2);
+  c_seek(fd, 0i64, 2)
 }
 
 function close_encoder(encoder: video.Encoder): () {
@@ -83,7 +83,7 @@ function write_packet(encoder: video.Encoder, writer: muxer.Muxer, progress: Pro
     writer.write_view(progress.track, encoder.output_view(buffer)?, buffer.presentation_time_us, buffer.flags)?;
     packets += 1;
   }
-  return Ok(Progress { ...progress, packets: packets, ended: (buffer.flags & video.FLAG_END_OF_STREAM) != 0u32 });
+  Ok(Progress { ...progress, packets: packets, ended: (buffer.flags & video.FLAG_END_OF_STREAM) != 0u32 })
 }
 
 pub function export_file(env: jni.Env, api: i32, path: string, surface: bool): Result[(), frame.VideoError] {
@@ -161,7 +161,7 @@ pub function export_file(env: jni.Env, api: i32, path: string, surface: bool): R
   }
   writer.stop()?;
   log.warn("videotest: export surface=" + surface.to_string() + " frames=" + progress.packets.to_string() + " elapsed_ns=" + (clock.monotonic_nanos() - started).to_string());
-  return Ok(());
+  Ok(())
 }
 
 function close_gl(ctx: Option[egl.Context]): () {

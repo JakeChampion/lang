@@ -17,7 +17,7 @@ const INFO_IDS: string = "badfilemode badtagname emptypackedrefsfile gitattribut
 pub struct Policy { enabled: bool, strict: bool, levels: Map[string, i32] }
 
 pub function policy(): Policy {
-  return Policy { enabled: false, strict: false, levels: Map { } };
+  Policy { enabled: false, strict: false, levels: Map { } }
 }
 
 pub function level(p: Policy, id: string): i32 {
@@ -25,7 +25,7 @@ pub function level(p: Policy, id: string): i32 {
   if let Some(n) = p.levels.get(key) {
     return n;
   }
-  return if key == "extraheaderentry" { 0 } else if INFO_IDS.split(" ").contains(key) { 1 } else { 2 };
+  if key == "extraheaderentry" { 0 } else if INFO_IDS.split(" ").contains(key) { 1 } else { 2 }
 }
 
 pub function configure(p_in: Policy, text: string): Result[Policy, string] {
@@ -66,7 +66,7 @@ pub function configure(p_in: Policy, text: string): Result[Policy, string] {
     }
     at = end + 1;
   }
-  return Ok(p);
+  Ok(p)
 }
 
 pub struct Task { name: string, kind: string }
@@ -74,7 +74,7 @@ pub struct Task { name: string, kind: string }
 pub struct Report { ok: bool, lines: string[], delayed: Task[] }
 
 function report(ok: bool, lines: string[]): Report {
-  return Report { ok: ok, lines: lines, delayed: [] };
+  Report { ok: ok, lines: lines, delayed: [] }
 }
 
 function findings(name: string, found: fsck.Finding[], p: Policy): Report {
@@ -91,7 +91,7 @@ function findings(name: string, found: fsck.Finding[], p: Policy): Report {
       }
     }
   }
-  return report(ok, lines);
+  report(ok, lines)
 }
 
 function tree_tasks(body: u8[], width: i32): Task[] {
@@ -107,7 +107,7 @@ function tree_tasks(body: u8[], width: i32): Task[] {
       }
     }
   }
-  return out;
+  out
 }
 
 struct Links { types: Map[string, string], linked: Map[string, bool], order: string[], checked: Map[string, bool] }
@@ -118,7 +118,7 @@ function claim(s: Links, name: string, kind: string, linked: bool): (Links, stri
     return (s, "error: object " + name + " is a " + old + ", not a " + kind);
   }
   let add = linked && !s.linked.contains(name);
-  return (Links { ...s, types: s.types.insert(name, kind), linked: if add { s.linked.insert(name, true) } else { s.linked }, order: if add { s.order.append(name) } else { s.order } }, "");
+  (Links { ...s, types: s.types.insert(name, kind), linked: if add { s.linked.insert(name, true) } else { s.linked }, order: if add { s.order.append(name) } else { s.order } }, "")
 }
 
 function named_line(body: u8[], at: i32, key: string, width: i32): string {
@@ -127,13 +127,13 @@ function named_line(body: u8[], at: i32, key: string, width: i32): string {
     return "";
   }
   let name = objects.part_bytes(body, at + key.len(), end);
-  return objects.canonical_name(width, name);
+  objects.canonical_name(width, name)
 }
 
 struct Parsed { links: Links, lines: string[], ok: bool }
 
 function parsed(s: Links, lines: string[]): Parsed {
-  return Parsed { links: s, lines: lines, ok: lines.len() == 0 };
+  Parsed { links: s, lines: lines, ok: lines.len() == 0 }
 }
 
 function parse_commit(s_in: Links, name: string, body: u8[], width: i32, strict: bool): Parsed {
@@ -161,7 +161,7 @@ function parse_commit(s_in: Links, name: string, body: u8[], width: i32, strict:
     }
     at += 2 * width + 8;
   }
-  return parsed(s, []);
+  parsed(s, [])
 }
 
 function parse_tag(s_in: Links, name: string, body: u8[], width: i32, strict: bool): Parsed {
@@ -189,7 +189,7 @@ function parse_tag(s_in: Links, name: string, body: u8[], width: i32, strict: bo
   if end + 5 >= body.len() || objects.part_bytes(body, end + 1, end + 5) != "tag " || !objects.part_bytes(body, end + 5, body.len()).contains("\n") {
     return Parsed { links: s, lines: [], ok: false };
   }
-  return parsed(s, []);
+  parsed(s, [])
 }
 
 function mode_bits(mode: string): i32 {
@@ -197,16 +197,16 @@ function mode_bits(mode: string): i32 {
   for b in mode.bytes() {
     n = n * 8 + (b - b'0') as i32;
   }
-  return n;
+  n
 }
 
 function mode_kind(mode: string): string {
-  return match mode_bits(mode) & 61440 {
+  match mode_bits(mode) & 61440 {
     16384 => "tree",
     32768 => "blob",
     40960 => "blob",
     _ => "",
-  };
+  }
 }
 
 function tree_links(s_in: Links, name: string, body: u8[], width: i32): Parsed {
@@ -226,7 +226,7 @@ function tree_links(s_in: Links, name: string, body: u8[], width: i32): Parsed {
       }
     }
   }
-  return parsed(s, []);
+  parsed(s, [])
 }
 
 function finish(s: Links, width: i32, local: (string) => Option[objects.Object]): string[] {
@@ -242,7 +242,7 @@ function finish(s: Links, width: i32, local: (string) => Option[objects.Object])
       }
     }
   }
-  return [];
+  []
 }
 
 // Input objects precede local bases that complete a thin pack.
@@ -291,7 +291,7 @@ function input_order(b: index.Built, ix: pack.Index, width: i32): i32[] {
       child = links[child];
     }
   }
-  return out;
+  out
 }
 
 pub function validate(b: index.Built, width: i32, p: Policy, local: (string) => Option[objects.Object]): Report {
@@ -374,7 +374,7 @@ pub function validate(b: index.Built, width: i32, p: Policy, local: (string) => 
       delayed = delayed.append(task);
     }
   }
-  return Report { ok: missing.len() == 0, lines: lines.concat(missing), delayed: delayed };
+  Report { ok: missing.len() == 0, lines: lines.concat(missing), delayed: delayed }
 }
 
 pub struct Queued { ok: bool, lines: string[], missing_modules: string[] }
@@ -427,5 +427,5 @@ pub function queued(b: index.Built, width: i32, p: Policy, tasks: Task[], local:
   if !ok {
     lines = lines.append("fatal: fsck error in pack objects");
   }
-  return Queued { ok: ok, lines: lines, missing_modules: missing };
+  Queued { ok: ok, lines: lines, missing_modules: missing }
 }

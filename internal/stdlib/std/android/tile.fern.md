@@ -104,7 +104,7 @@ pub function event(e: android.Event): Option[Event] {
   if kind == CLICKED {
     return Some(Clicked);
   }
-  return None;
+  None
 }
 
 // A tile that is `Unavailable` takes no clicks. A tile that is `Active` has
@@ -117,20 +117,20 @@ pub struct Look { state: State, label: string, subtitle: string }
 
 // Tile.STATE_UNAVAILABLE, STATE_INACTIVE or STATE_ACTIVE for `s`.
 pub function state_code(s: State): i32 {
-  return match s {
+  match s {
     Unavailable => 0,
     Inactive => 1,
     Active => 2,
-  };
+  }
 }
 
 // The state after a click: `Active` and `Inactive` change places.
 pub function toggled(s: State): State {
-  return match s {
+  match s {
     Unavailable => Unavailable,
     Inactive => Active,
     Active => Inactive,
-  };
+  }
 }
 ```
 
@@ -154,7 +154,7 @@ function begin(e: jni.Env): bool {
   if !jni.push_local_frame(e, 16) {
     return false;
   }
-  return true;
+  true
 }
 
 function end(e: jni.Env): () {
@@ -169,7 +169,7 @@ function hold(e: jni.Env, service: usize, thread_main: usize): bool {
     return false;
   }
   android.start_alone(e, service, thread_main, android.HOLDER_TILE);
-  return true;
+  true
 }
 
 // The onTileAdded of the service. `thread_main` is the entry of the loop
@@ -201,7 +201,7 @@ function tile_of(e: jni.Env, service: usize): jni.Global {
   if t.is_null() {
     return jni.Global { ref: 0 as usize };
   }
-  return jni.new_global_ref(e, t.ref);
+  jni.new_global_ref(e, t.ref)
 }
 
 // The onStartListening of the service: Android shows the tile.
@@ -272,7 +272,7 @@ function opened(e: jni.Env, c: bindings.Classes, service: bindings.TileService, 
   }
   let pending = c.pending_intent.get_activity(e, context, PENDING_OPEN, intent, PENDING_FLAGS)?;
   c.tile_service.start_activity_and_collapse_pending_intent(e, service, pending)?;
-  return Ok(true);
+  Ok(true)
 }
 
 // Closes the Quick Settings panel, and starts the first activity of the app
@@ -320,7 +320,7 @@ pub function show(ctx: usize, t: Tile, look: Look): bool {
     log.warn("tile: no update: " + err.message());
     return false;
   }
-  return true;
+  true
 }
 
 // A Java string of `text`, or the Java null for "".
@@ -328,7 +328,7 @@ function text_or_null(e: jni.Env, text: string): Result[jni.Object, jni.JavaErro
   if text.len() == 0 {
     return Ok(jni.Object { ref: 0 as usize });
   }
-  return Ok(jni.Object { ref: jni.checked_string(e, text)?.ref });
+  Ok(jni.Object { ref: jni.checked_string(e, text)?.ref })
 }
 
 function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[(), jni.JavaError] {
@@ -338,7 +338,7 @@ function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[(
   if c.has_set_subtitle() {
     c.set_subtitle(e, tile, text_or_null(e, look.subtitle)?)?;
   }
-  return c.update_tile(e, tile);
+  c.update_tile(e, tile)
 }
 
 // Deletes the reference of the tile `t`. Do not use `t` after this call.

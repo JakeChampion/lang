@@ -47,11 +47,11 @@ function edit_distance(a: string, b: string): i32 {
     prev = cur;
     i += 1;
   }
-  return prev[m];
+  prev[m]
 }
 
 function max_distance(typed: string): i32 {
-  return typed.len() / 3 + 1;
+  typed.len() / 3 + 1
 }
 
 function rank(typed: string, candidates: string[]): Ranked[] {
@@ -87,7 +87,7 @@ function rank(typed: string, candidates: string[]): Ranked[] {
     }
     a += 1;
   }
-  return out;
+  out
 }
 
 function name_lt(a: string, b: string): bool {
@@ -104,7 +104,7 @@ function name_lt(a: string, b: string): bool {
     }
     i += 1;
   }
-  return a.len() < b.len();
+  a.len() < b.len()
 }
 
 function suggest(typed: string, candidates: string[]): Option[string] {
@@ -112,7 +112,7 @@ function suggest(typed: string, candidates: string[]): Option[string] {
   if r.len() == 0 {
     return None;
   }
-  return Some(r[0].name);
+  Some(r[0].name)
 }
 
 function hint(typed: string, candidates: string[]): string {
@@ -127,10 +127,10 @@ function hint(typed: string, candidates: string[]): string {
 }
 
 function api(): string[] {
-  return [
+  [
     "rng_seed", "rng_next", "rng_below", "rng_between",
     "shuffle", "choice", "sample",
-  ];
+  ]
 }
 
 function test_distance_agrees_with_stdlib(): test.TestOutcome {
@@ -149,7 +149,7 @@ function test_distance_agrees_with_stdlib(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_known_distances(): test.TestOutcome {
@@ -165,7 +165,7 @@ function test_known_distances(): test.TestOutcome {
   if edit_distance("", "abc") != 3 {
     return test.fail("empty to abc should be 3");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_distance_is_a_metric(): test.TestOutcome {
@@ -190,7 +190,7 @@ function test_distance_is_a_metric(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_typo_finds_its_neighbour(): test.TestOutcome {
@@ -209,7 +209,7 @@ function test_a_typo_finds_its_neighbour(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_unrelated_name_gets_no_suggestion(): test.TestOutcome {
@@ -222,7 +222,7 @@ function test_an_unrelated_name_gets_no_suggestion(): test.TestOutcome {
       None => {}
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_short_names_are_stricter(): test.TestOutcome {
@@ -243,7 +243,7 @@ function test_short_names_are_stricter(): test.TestOutcome {
     },
     None => {}
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_ranking_is_ordered_and_deterministic(): test.TestOutcome {
@@ -265,7 +265,7 @@ function test_ranking_is_ordered_and_deterministic(): test.TestOutcome {
       return test.fail("ties are not alphabetical");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_exact_name_ranks_first_at_zero(): test.TestOutcome {
@@ -276,7 +276,7 @@ function test_an_exact_name_ranks_first_at_zero(): test.TestOutcome {
   if r[0].name != "shuffle" || r[0].distance != 0 {
     return test.fail("exact name did not rank first at distance 0");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -295,5 +295,5 @@ function main(): i32 {
   r = r.it("short names are stricter", test_short_names_are_stricter);
   r = r.it("ranking is ordered and deterministic", test_ranking_is_ordered_and_deterministic);
   r = r.it("an exact name ranks first at zero", test_an_exact_name_ranks_first_at_zero);
-  return r.finish();
+  r.finish()
 }

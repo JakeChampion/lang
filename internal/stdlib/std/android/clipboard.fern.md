@@ -63,12 +63,12 @@ const TEXT: string = "text/*";
 const SENSITIVE: string = "android.content.extra.IS_SENSITIVE";
 
 function context(ctx: usize): bindings.Context {
-  return bindings.Context { ref: android.activity_object(ctx) };
+  bindings.Context { ref: android.activity_object(ctx) }
 }
 
 function manager(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bindings.ClipboardManager, jni.JavaError] {
   let service = c.context.get_system_service(e, context(ctx), "clipboard")?;
-  return Ok(bindings.ClipboardManager { ref: service.ref });
+  Ok(bindings.ClipboardManager { ref: service.ref })
 }
 ```
 
@@ -95,7 +95,7 @@ function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: s
     c.clip_description.set_extras(e, description, extras)?;
   }
   c.clipboard_manager.set_primary_clip(e, clips, clip)?;
-  return Ok(true);
+  Ok(true)
 }
 
 function write(ctx: usize, label: string, text: string, secret: bool): bool {
@@ -108,19 +108,19 @@ function write(ctx: usize, label: string, text: string, secret: bool): bool {
     return false;
   };
   defer c.release(e);
-  return put(e, c, ctx, label, text, secret).unwrap_or(false);
+  put(e, c, ctx, label, text, secret).unwrap_or(false)
 }
 
 // Puts `text` on the clipboard in place of the clip that it holds. `label`
 // is the name of the clip for the person.
 pub function set_text(ctx: usize, label: string, text: string): bool {
-  return write(ctx, label, text, false);
+  write(ctx, label, text, false)
 }
 
 // Puts a secret, such as a password, on the clipboard. From Android 13 the
 // system does not show its text in the preview of the clip.
 pub function set_secret(ctx: usize, label: string, text: string): bool {
-  return write(ctx, label, text, true);
+  write(ctx, label, text, true)
 }
 
 function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.JavaError] {
@@ -132,7 +132,7 @@ function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.J
     return Ok(false);
   }
   c.clipboard_manager.clear_primary_clip(e, clips)?;
-  return Ok(true);
+  Ok(true)
 }
 
 // Removes the clip from the clipboard. It gives `false` before API level 28.
@@ -146,7 +146,7 @@ pub function clear(ctx: usize): bool {
     return false;
   };
   defer c.release(e);
-  return remove(e, c, ctx).unwrap_or(false);
+  remove(e, c, ctx).unwrap_or(false)
 }
 ```
 
@@ -165,7 +165,7 @@ function described(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jn
   if description.is_null() {
     return Ok(false);
   }
-  return c.clip_description.has_mime_type(e, description, TEXT);
+  c.clip_description.has_mime_type(e, description, TEXT)
 }
 
 // What the description of a clip tells. `stamp` is the time in
@@ -187,7 +187,7 @@ function told(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[About]
   if extras.is_null() {
     return Ok(Some(About { stamp: stamp, secret: false }));
   }
-  return Ok(Some(About { stamp: stamp, secret: c.base_bundle.get_boolean(e, extras.as_base_bundle(), SENSITIVE)? }));
+  Ok(Some(About { stamp: stamp, secret: c.base_bundle.get_boolean(e, extras.as_base_bundle(), SENSITIVE)? }))
 }
 
 // What the clipboard tells about a clip with text, or `None` when it
@@ -203,7 +203,7 @@ pub function about(ctx: usize): Option[About] {
     return None;
   };
   defer c.release(e);
-  return told(e, c, ctx).unwrap_or(None);
+  told(e, c, ctx).unwrap_or(None)
 }
 
 // The clipboard holds a clip with text. The call does not read the text.
@@ -217,7 +217,7 @@ pub function has_text(ctx: usize): bool {
     return false;
   };
   defer c.release(e);
-  return described(e, c, ctx).unwrap_or(false);
+  described(e, c, ctx).unwrap_or(false)
 }
 
 function first(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[string], jni.JavaError] {
@@ -234,7 +234,7 @@ function first(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[strin
   if chars.is_null() {
     return Ok(None);
   }
-  return Ok(Some(c.char_sequence.to_string(e, chars)?));
+  Ok(Some(c.char_sequence.to_string(e, chars)?))
 }
 
 // The text of the first item of the clip. It gives `None` when the
@@ -249,6 +249,6 @@ pub function text(ctx: usize): Option[string] {
     return None;
   };
   defer c.release(e);
-  return first(e, c, ctx).unwrap_or(None);
+  first(e, c, ctx).unwrap_or(None)
 }
 ```

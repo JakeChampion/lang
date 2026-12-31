@@ -40,7 +40,7 @@ pub function load(bytes: u8[]): Result[Corpus, frame.VideoError] {
   if at != bytes.len() {
     return Err(frame.Header);
   }
-  return Ok(Corpus { bytes: bytes, format: format, depth: depth, packets: packets });
+  Ok(Corpus { bytes: bytes, format: format, depth: depth, packets: packets })
 }
 
 pub function warmup(c: Corpus, own pixels: u32[]): Result[u32[], frame.VideoError] {
@@ -49,7 +49,7 @@ pub function warmup(c: Corpus, own pixels: u32[]): Result[u32[], frame.VideoErro
     let value = qtrle.decode_into(c.bytes[p.at:p.at + p.bytes], c.format, c.depth, pixels, limits)?;
     pixels = value.pixels;
   }
-  return Ok(pixels);
+  Ok(pixels)
 }
 
 function write_pixels(pixels: [u32]): Result[(), IoError] {
@@ -64,7 +64,7 @@ function write_pixels(pixels: [u32]): Result[(), IoError] {
     stdout().write_bytes(bytes)?;
     at = end;
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function verify(c: Corpus, own pixels: u32[]): i32 {
@@ -78,5 +78,5 @@ pub function verify(c: Corpus, own pixels: u32[]): i32 {
       return 5;
     };
   }
-  return 0;
+  0
 }

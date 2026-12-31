@@ -35,7 +35,7 @@ const NOT_IN_ALL: bool[] = [false, false, false, true, false, false, true, false
 
 // The width of a tab in `rule`.
 pub function tab_width(rule: i32): i32 {
-  return rule & TAB_WIDTH_MASK;
+  rule & TAB_WIDTH_MASK
 }
 
 // The rule of each rule name of git, as `parse_whitespace_rule` reads
@@ -86,7 +86,7 @@ pub function parse(text: string): (i32, string[], string) {
   if (rule & TAB_IN_INDENT) != 0 && (rule & INDENT_WITH_NON_TAB) != 0 {
     return (rule, warnings, "cannot enforce both tab-in-indent and indent-with-non-tab");
   }
-  return (rule, warnings, "");
+  (rule, warnings, "")
 }
 
 // The number at the start of `text` as `atoi` of C reads it.
@@ -104,7 +104,7 @@ function atoi(text: string): i32 {
     n = n * 10 + (text[i] - b'0') as i32;
     i += 1;
   }
-  return if negative { -n } else { n };
+  if negative { -n } else { n }
 }
 
 // The rule of the attribute `whitespace` set to true: each rule but those
@@ -116,7 +116,7 @@ pub function all_rules(base: i32): i32 {
       rule |= BITS[i];
     }
   }
-  return rule;
+  rule
 }
 
 // The text of the errors `bits`: `whitespace_error_string` of git.
@@ -144,7 +144,7 @@ pub function error_string(bits: i32): string {
   if (bits & INCOMPLETE_LINE) != 0 {
     parts = parts.append("no newline at the end of file");
   }
-  return parts.join(", ");
+  parts.join(", ")
 }
 
 // The errors of the line `line` of an added line (without its sign), and
@@ -214,7 +214,7 @@ pub function check_emit(line: string, rule: i32, set: string, reset: string, ws:
   if newline {
     out += "\n";
   }
-  return (result, out);
+  (result, out)
 }
 
 // True when the line is all white space: `ws_blank_line` of git.
@@ -224,7 +224,7 @@ pub function blank(data: u8[], from: i32, to: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // True when the line `line`, with its line end, is a conflict marker of
@@ -246,5 +246,5 @@ pub function conflict_marker(line: string, size: i32): bool {
   if (first == b'<' || first == b'>') && line[size] != b' ' {
     return false;
   }
-  return objects.is_space(line[size]);
+  objects.is_space(line[size])
 }

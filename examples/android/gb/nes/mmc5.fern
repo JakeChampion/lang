@@ -18,7 +18,7 @@ const FACTORS: i32 = 14;
 // The chip 5, MMC5. Its registers from 5100 to 5130 are the words from
 // banks.FIVE.
 function five(g: block.Block, a: i32): i32 {
-  return banks.chip(g, banks.FIVE + a);
+  banks.chip(g, banks.FIVE + a)
 }
 
 // The bank of 8 KB of the program or of the memory of the cartridge that
@@ -170,7 +170,7 @@ pub function read(g: block.Block, a: i32): i32 {
   if a == 0x5205 {
     return product & 255;
   }
-  return if a == 0x5206 { product >> 8 } else { block.get(g, state.BUS) };
+  if a == 0x5206 { product >> 8 } else { block.get(g, state.BUS) }
 }
 
 // The display starts the line `line`, from 0 to 240. `on` tells that it
@@ -197,7 +197,7 @@ pub function line(g: block.Block, line: i32, on: bool): () {
 pub function extended(g: block.Block, v: i32): i32 {
   let bank = block.byte(g, state.CHIP_RAM + (v & 0x3FF)) & 0x3F | (banks.chip(g, HIGH_TILES) & 3) << 6;
   let count = block.get(g, state.CHR_BYTES) / 0x1000;
-  return block.get(g, state.CHR_AT) + banks.wrapped(bank, count) * 0x1000;
+  block.get(g, state.CHR_AT) + banks.wrapped(bank, count) * 0x1000
 }
 
 // A write to the memory of the chip 5 through a bank of the program.

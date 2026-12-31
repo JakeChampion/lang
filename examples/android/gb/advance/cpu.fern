@@ -9,5 +9,5 @@ pub function step(g: state.Gba): i32 {
   if (state.get(g, state.CPSR) & arm.THUMB) != 0 {
     return thumb.step(g);
   }
-  return arm.step(g);
+  arm.step(g)
 }

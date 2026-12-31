@@ -8,15 +8,15 @@ import "core/cmp";
 pub enum DecodeError { DecodeEntropy(entropy.EntropyError), DecodeTransform(idct.IdctError), DecodeStorage(pixels.ImageError), DecodeUnsupported, DecodeCancelled }
 
 pub function default_limits(): entropy.BlockLimits {
-  return entropy.default_limits();
+  entropy.default_limits()
 }
 
 function entropy_error(error: entropy.EntropyError): DecodeError {
-  return match error { entropy.EntropyCancelled => DecodeCancelled, entropy.EntropyHeader(header.Unsupported) => DecodeUnsupported, _ => DecodeEntropy(error) };
+  match error { entropy.EntropyCancelled => DecodeCancelled, entropy.EntropyHeader(header.Unsupported) => DecodeUnsupported, _ => DecodeEntropy(error) }
 }
 
 function transform_error(error: idct.IdctError): DecodeError {
-  return match error { idct.Cancelled => DecodeCancelled, _ => DecodeTransform(error) };
+  match error { idct.Cancelled => DecodeCancelled, _ => DecodeTransform(error) }
 }
 
 function write_block(own image: pixels.Image, block: entropy.CoefficientBlock, values: [u8], cancelled: () => bool): Result[pixels.Image, DecodeError] {
@@ -50,7 +50,7 @@ function write_block(own image: pixels.Image, block: entropy.CoefficientBlock, v
       }
     }
   }
-  return Ok(pixels.Image { layout: image.layout, data: data });
+  Ok(pixels.Image { layout: image.layout, data: data })
 }
 
 // RGB8 storage repeats the unmanaged component sample in all three channels.
@@ -84,7 +84,7 @@ pub function decode(input: [u8], limits: entropy.BlockLimits, cancelled: () => b
     let values = match idct.reconstruct(block.values, quantizers, cancelled) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
     let next = write_block(pixels.Image { layout: frame.layout, data: frame.data }, block, values, cancelled)?;
     slot.set(Some(next));
-    return Ok(count + 1);
+    Ok(count + 1)
   });
   match folded {
     Ok(done) => {
@@ -102,5 +102,5 @@ pub function decode(input: [u8], limits: entropy.BlockLimits, cancelled: () => b
   if cancelled() {
     return Err(DecodeCancelled);
   }
-  return match slot.get() { Some(v) => Ok(v), None => Err(DecodeStorage(pixels.Storage)) };
+  match slot.get() { Some(v) => Ok(v), None => Err(DecodeStorage(pixels.Storage)) }
 }

@@ -47,7 +47,7 @@ function requests(spec: string): bind.Request[] {
       out = out.append(bind.Request { class: words[0].replace(".", "/"), members: members });
     }
   }
-  return out;
+  out
 }
 
 function known(classes: classfile.Class[], name: string): bool {
@@ -56,7 +56,7 @@ function known(classes: classfile.Class[], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // One JAR file: its bytes and its central directory.
@@ -69,10 +69,10 @@ function open_jar(path: string): Result[Jar, string] {
       return Err("cannot read " + path);
     },
   };
-  return match zip.parse(bytes) {
+  match zip.parse(bytes) {
     Ok(a) => Ok(Jar { path: path, bytes: bytes, archive: a }),
     Err(e) => Err(path + ": " + e.message()),
-  };
+  }
 }
 
 // The class `name` of the first JAR that has it, or None.
@@ -91,7 +91,7 @@ function load(jars: Jar[], name: string): Result[Option[classfile.Class], string
       };
     }
   }
-  return Ok(None);
+  Ok(None)
 }
 
 // The classes of the requests, and each parent class and interface of
@@ -113,7 +113,7 @@ function classes_of(jars: Jar[], wanted: bind.Request[]): Result[classfile.Class
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function run(jar_paths: string[], spec_path: string): Result[string, string] {
@@ -129,7 +129,7 @@ function run(jar_paths: string[], spec_path: string): Result[string, string] {
   };
   let wanted = requests(spec);
   let classes = classes_of(jars, wanted)?;
-  return bind.generate(classes, wanted);
+  bind.generate(classes, wanted)
 }
 
 function main(): i32 {

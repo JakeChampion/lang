@@ -8,7 +8,7 @@ pub enum EvalError { Limit, Input, Shape, Value, Unsupported, Numeric, Cancelled
 pub struct EvalLimits { max_samples: i32 }
 
 pub function default_limits(): EvalLimits {
-  return EvalLimits { max_samples: 4096 };
+  EvalLimits { max_samples: 4096 }
 }
 
 function finish(value: f64, cancelled: () => bool): Result[f64, EvalError] {
@@ -18,7 +18,7 @@ function finish(value: f64, cancelled: () => bool): Result[f64, EvalError] {
   if cancelled() {
     return Err(EvalError.Cancelled);
   }
-  return Ok(value);
+  Ok(value)
 }
 
 function sampled(values: [i32], input: f64): Result[f64, EvalError] {
@@ -53,7 +53,7 @@ function sampled(values: [i32], input: f64): Result[f64, EvalError] {
   if index < 0 || index >= values.len() - 1 || !fraction.is_finite() || fraction < 0.0 || fraction > 1.0 {
     return Err(EvalError.Numeric);
   }
-  return Ok((values[index] as f64 + (values[index + 1] - values[index]) as f64 * fraction) / 65535.0);
+  Ok((values[index] as f64 + (values[index + 1] - values[index]) as f64 * fraction) / 65535.0)
 }
 
 // Public curve values receive fresh admission. Parametric evaluation remains unsupported.

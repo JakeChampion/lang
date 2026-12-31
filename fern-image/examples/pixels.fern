@@ -13,5 +13,5 @@ function main(): i32 {
     return 4;
   }
   print("RGBA8 pixel round trip passed");
-  return 0;
+  0
 }

@@ -42,7 +42,7 @@ pub function parse_args(argv: string[], first: i32): Args {
       i += 1;
     }
   }
-  return a;
+  a
 }
 
 function print_headers(h: runtime.Headers, indent: string): () {
@@ -79,7 +79,7 @@ pub function run_all(d: machine.Driver, a: Args): i32 {
     print_outcome(o, i + 1);
     cache = o.cache;
   }
-  return 0;
+  0
 }
 
 pub function drive(d: machine.Driver, argv: string[]): i32 {
@@ -88,5 +88,5 @@ pub function drive(d: machine.Driver, argv: string[]): i32 {
     eprint("usage: POLICY METHOD URL [CLIENT_IP] [Name:Value ...] [-n COUNT]");
     return 2;
   }
-  return run_all(d, a);
+  run_all(d, a)
 }

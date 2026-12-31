@@ -18,23 +18,23 @@ function help_text(): string {
   out += "                 The result is guaranteed to be at least 1.\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function opt_all(): i32 {
-  return 1;
+  1
 }
 
 function opt_ignore(): i32 {
-  return 2;
+  2
 }
 
 function ulong_max(): u64 {
-  return 18446744073709551615 as u64;
+  18446744073709551615 as u64
 }
 
 function is_space(b: i32): bool {
-  return b == 32 || b >= 9 && b <= 13;
+  b == 32 || b >= 9 && b <= 13
 }
 
 function parse_omp(name: string): u64 {
@@ -84,7 +84,7 @@ function parse_omp(name: string): u64 {
   if over {
     return ulong_max();
   }
-  return v;
+  v
 }
 
 function available_count(): u64 {
@@ -92,7 +92,7 @@ function available_count(): u64 {
   if n <= 0 {
     return 1 as u64;
   }
-  return n as u64;
+  n as u64
 }
 
 function is_cpu_dir(name: string): bool {
@@ -106,7 +106,7 @@ function is_cpu_dir(name: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function installed_count(): u64 {
@@ -135,7 +135,7 @@ function installed_count(): u64 {
     },
     Err(_) => {}
   }
-  return available_count();
+  available_count()
 }
 
 function count_processor_lines(text: string): i32 {
@@ -150,7 +150,7 @@ function count_processor_lines(text: string): i32 {
     at_line_start = text[i] as i32 == 10;
     i += 1;
   }
-  return n;
+  n
 }
 
 function starts_word(text: string, at: i32, word: string): bool {
@@ -164,14 +164,14 @@ function starts_word(text: string, at: i32, word: string): bool {
     }
     k += 1;
   }
-  return true;
+  true
 }
 
 function min_u64(a: u64, b: u64): u64 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 pub function main(): i32 {
@@ -210,7 +210,7 @@ pub function main(): i32 {
     n = 1 as u64;
   }
   gnu.write_out(n.to_string() + "\n");
-  return 0;
+  0
 }
 
 function parse_ignore(v: string): u64 {
@@ -223,7 +223,7 @@ function parse_ignore(v: string): u64 {
   }
   gnu.error("invalid number: " + diagnostic.quote(v));
   exit(1);
-  return 0 as u64;
+  0 as u64
 }
 
 function count_for(all: bool): u64 {
@@ -248,5 +248,5 @@ function count_for(all: bool): u64 {
   if quota > 0 as u64 {
     limit = min_u64(limit, quota);
   }
-  return min_u64(available_count(), limit);
+  min_u64(available_count(), limit)
 }

@@ -3,7 +3,7 @@ import "std/i32";
 import "std/i64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -15,7 +15,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function prepare(paths: [string]): Result[(u8[], u8[], qoi.Decoded), i32] {
@@ -28,7 +28,7 @@ function prepare(paths: [string]): Result[(u8[], u8[], qoi.Decoded), i32] {
   if !same(prepared.image.data, raw) {
     return Err(4);
   }
-  return Ok((input, raw, prepared));
+  Ok((input, raw, prepared))
 }
 
 function main(): i32 {
@@ -62,5 +62,5 @@ function main(): i32 {
   let height = prepared.image.layout.height;
   let channels = raw.len() / width / height;
   print(f"{width} {height} {channels} {encoded_size} {encode_allocations} {encode_fresh} {decode_allocations} {decode_fresh}");
-  return 0;
+  0
 }

@@ -16,7 +16,7 @@ function server(): nfs.Server {
   if parts.len() != 3 {
     return nfs.Server { host: "", port: 0, export: "", uid: 0, gid: 0 };
   }
-  return nfs.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(111), export: parts[2], uid: 0, gid: 0 };
+  nfs.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(111), export: parts[2], uid: 0, gid: 0 }
 }
 
 function all(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -25,19 +25,19 @@ function all(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function names(entries: smb.Entry[]): string {
   let texts = entries.map((e: smb.Entry): string => e.name + (if e.dir { "/" } else { ":" + e.size.to_string() }));
-  return cmp.sort_by(texts, (a: string, b: string): i32 => if a < b { -1 } else if a > b { 1 } else { 0 }).join(" ");
+  cmp.sort_by(texts, (a: string, b: string): i32 => if a < b { -1 } else if a > b { 1 } else { 0 }).join(" ")
 }
 
 function text(s: nfs.Server, path: string): string {
-  return match nfs.read(s, path, 0i64, 1000000) {
+  match nfs.read(s, path, 0i64, 1000000) {
     Ok(part) => utf8.from_bytes_lossy(part.data),
     Err(e) => "error: " + e,
-  };
+  }
 }
 
 function test_round_trip(): test.TestOutcome {
@@ -55,14 +55,14 @@ function test_round_trip(): test.TestOutcome {
   let second = names(nfs.list(s, "live/sub").unwrap_or([]));
   let gone = nfs.remove(s, "live", true);
   let last = names(nfs.list(s, "").unwrap_or([])).contains("live/");
-  return all([
+  all([
     test.assert_eq(made.is_ok() && wrote.is_ok() && more.is_ok() && again.is_ok() && below && moved.is_ok() && gone.is_ok(), true),
     test.assert_eq(first, "a.txt:19 | hello nfs, and more"),
     test.assert_eq(part, "nfs of 19"),
     test.assert_eq(short, "new"),
     test.assert_eq(second, "b.txt:1 c.txt:3"),
     test.assert_eq(last, false),
-  ]);
+  ])
 }
 
 // A file of 300 kB needs more than one call in each direction, and a
@@ -86,11 +86,11 @@ function test_large(): test.TestOutcome {
   }
   let count = nfs.list(s, "many").unwrap_or([]).len();
   let gone = nfs.remove(s, "many", true);
-  return all([
+  all([
     test.assert_eq(made.is_ok() && wrote.is_ok() && each && gone.is_ok(), true),
     test.assert_eq(back, true),
     test.assert_eq(count, 401),
-  ]);
+  ])
 }
 
 function test_faults(): test.TestOutcome {
@@ -99,11 +99,11 @@ function test_faults(): test.TestOutcome {
   let export = nfs.list(nfs.Server { ...s, export: "/no-such-export" }, "").err().unwrap_or("");
   let twice = nfs.make_dir(s, "twice").is_ok() && nfs.make_dir(s, "twice").err().unwrap_or("") == "The name is in use.";
   let gone = nfs.remove(s, "twice", true);
-  return all([
+  all([
     test.assert_eq(none, "The server has no such file or folder."),
     test.assert_eq(export, "The server does not export /no-such-export to this phone."),
     test.assert_eq(twice && gone.is_ok(), true),
-  ]);
+  ])
 }
 
 function main(): () {

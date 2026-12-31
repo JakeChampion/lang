@@ -8,7 +8,7 @@ import "std/utf8";
 pub struct Assets { root: string, names: string[], contents: u8[][], present: bool }
 
 pub function no_assets(): Assets {
-  return Assets { root: "", names: [], contents: [], present: false };
+  Assets { root: "", names: [], contents: [], present: false }
 }
 
 @derive(cmp.Eq)
@@ -86,7 +86,7 @@ pub function load(dir: string): Result[Assets, string] {
     }
   }
   let (sn, sc) = sort_pairs(names, contents);
-  return Ok(Assets { root: dir, names: sn, contents: sc, present: true });
+  Ok(Assets { root: dir, names: sn, contents: sc, present: true })
 }
 
 function classify(path: string): Entry {
@@ -132,11 +132,11 @@ function sort_pairs(names: string[], contents: u8[][]): (string[], u8[][]) {
     on = nn;
     oc = nc;
   }
-  return (on, oc);
+  (on, oc)
 }
 
 pub function lookup(a: Assets, name: string): i32 {
-  return util.index_of_str(a.names, name);
+  util.index_of_str(a.names, name)
 }
 
 function common_affix(a: string, b: string): i32 {
@@ -155,7 +155,7 @@ function common_affix(a: string, b: string): i32 {
   if suf > pre {
     return suf;
   }
-  return pre;
+  pre
 }
 
 pub function suggest(a: Assets, want: string): string {
@@ -171,7 +171,7 @@ pub function suggest(a: Assets, want: string): string {
   if best_score * 3 < want.len() {
     return "";
   }
-  return best;
+  best
 }
 
 pub function format_available(a: Assets): string {
@@ -192,7 +192,7 @@ pub function format_available(a: Assets): string {
   if a.names.len() > shown {
     out = out + " (and " + util.i32_to_string(a.names.len() - shown) + " more)";
   }
-  return out;
+  out
 }
 
 const ASSET_ONE: string = "__fern_asset";
@@ -220,11 +220,11 @@ pub function fold_assets(mod: ast.Module, assets: Assets): Folded {
     acc = a2;
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
-  return Folded { module: ast.Module { ...mod, funcs: funcs }, errs: acc.errs };
+  Folded { module: ast.Module { ...mod, funcs: funcs }, errs: acc.errs }
 }
 
 function fa_keep_stmt(s: ast.Stmt, a: FoldAcc): (ast.Stmt, FoldAcc, bool) {
-  return (s, a, false);
+  (s, a, false)
 }
 
 // Only a call can name an asset.
@@ -259,11 +259,11 @@ function callee_ident(callee: ast.Expr): string {
 
 function fail(c: ast.ExprCall, a: FoldAcc, msg: string): (ast.Expr, FoldAcc, bool) {
   let d = util.Diag { related: [], length: 0, code: "E094", message: msg, line: c.line, col: c.col, fix: None };
-  return (ast.ExprCall(ast.ExprCall { ...c }), FoldAcc { ...a, errs: a.errs.append(d) }, true);
+  (ast.ExprCall(ast.ExprCall { ...c }), FoldAcc { ...a, errs: a.errs.append(d) }, true)
 }
 
 function is_bytes_form(name: string): bool {
-  return name == ASSET_ONE_BYTES || name == ASSET_ALL_BYTES;
+  name == ASSET_ONE_BYTES || name == ASSET_ALL_BYTES
 }
 
 struct Content { lit: ast.Expr, err: string }
@@ -280,11 +280,11 @@ function content(c: ast.ExprCall, a: Assets, idx: i32, name: string): Content {
     Err(_) => {}
   }
   let msg = name + ": embedded asset \"" + a.names[idx] + "\" under " + a.root;
-  return Content { lit: ast.ExprCall(ast.ExprCall { ...c }), err: msg + " is not valid UTF-8 — read it as u8[] with " + name + "_bytes" };
+  Content { lit: ast.ExprCall(ast.ExprCall { ...c }), err: msg + " is not valid UTF-8 — read it as u8[] with " + name + "_bytes" }
 }
 
 function bytes_literal(bs: u8[], line: i32, col: i32): ast.Expr {
-  return ast.ExprBytes(ast.ExprBytes { value: bs, line: line, col: col });
+  ast.ExprBytes(ast.ExprBytes { value: bs, line: line, col: col })
 }
 
 function resolve_one(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, FoldAcc, bool) {
@@ -319,7 +319,7 @@ function resolve_one(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, Fold
   if got.err.len() > 0 {
     return fail(c, a, got.err);
   }
-  return (got.lit, a, true);
+  (got.lit, a, true)
 }
 
 function resolve_all(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, FoldAcc, bool) {
@@ -344,5 +344,5 @@ function resolve_all(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, Fold
   if is_bytes_form(name) {
     elem_ty = "(string, u8[])";
   }
-  return (ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col, lit_reads: [] }), a, true);
+  (ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col, lit_reads: [] }), a, true)
 }

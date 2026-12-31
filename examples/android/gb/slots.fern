@@ -11,16 +11,16 @@ pub const COUNT: i32 = 6;
 pub struct Slot { full: bool, w: i32, h: i32, at: i64, pixels: u8[] }
 
 pub function empty(): Slot {
-  return Slot { full: false, w: 0, h: 0, at: 0i64, pixels: [] };
+  Slot { full: false, w: 0, h: 0, at: 0i64, pixels: [] }
 }
 
 // The end of the name of the file of the state `k`, and of its picture.
 pub function state_end(k: i32): string {
-  return if k == 0 { ".state" } else { ".state" + (k + 1).to_string() };
+  if k == 0 { ".state" } else { ".state" + (k + 1).to_string() }
 }
 
 pub function picture_end(k: i32): string {
-  return ".picture" + (k + 1).to_string();
+  ".picture" + (k + 1).to_string()
 }
 
 // The end of the name of the file with the small picture of a game in the
@@ -47,7 +47,7 @@ pub function picture(m: console.Console, now: i64, step: i32): u8[] {
       out = out.append(p as u8).append((p >> 8) as u8);
     }
   }
-  return out;
+  out
 }
 
 // The slot of the file `bytes` of a picture. A file that is not whole gives
@@ -65,13 +65,13 @@ pub function slot(bytes: u8[]): Slot {
   if bytes.len() != HEAD + w * h * 2 {
     return Slot { ...empty(), full: true, at: at };
   }
-  return Slot { full: true, w: w, h: h, at: at, pixels: bytes };
+  Slot { full: true, w: w, h: h, at: at, pixels: bytes }
 }
 
 // The pixel at `x` and `y` of the picture of `s`.
 pub function pixel(s: Slot, x: i32, y: i32): i32 {
   let at = HEAD + (y * s.w + x) * 2;
-  return s.pixels[at] as i32 | s.pixels[at + 1] as i32 << 8;
+  s.pixels[at] as i32 | s.pixels[at + 1] as i32 << 8
 }
 
 // How long ago `at` is at `now`.
@@ -90,5 +90,5 @@ pub function age(at: i64, now: i64): string {
     return (minutes / 60i64).to_string() + " H AGO";
   }
   let days = minutes / 1440i64;
-  return days.to_string() + (if days == 1i64 { " DAY AGO" } else { " DAYS AGO" });
+  days.to_string() + (if days == 1i64 { " DAY AGO" } else { " DAYS AGO" })
 }

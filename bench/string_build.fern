@@ -5,7 +5,7 @@ function build(n: i32): string {
   for i in 0..n {
     out = out + i.to_string() + ",";
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -13,5 +13,5 @@ function main(): i32 {
   for _ in 0..900 {
     total += build(200).len() as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

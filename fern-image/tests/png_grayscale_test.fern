@@ -4,7 +4,7 @@ import "./fixtures/png_grayscale" as fixtures;
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -16,15 +16,15 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function inputs(channels: i32): u8[][] {
-  return if channels == 1 {
+  if channels == 1 {
     [fixtures.gray1_0(), fixtures.gray1_1(), fixtures.gray1_2(), fixtures.gray1_3(), fixtures.gray1_4()]
   } else {
     [fixtures.gray2_0(), fixtures.gray2_1(), fixtures.gray2_2(), fixtures.gray2_3(), fixtures.gray2_4()]
-  };
+  }
 }
 
 function expected(channels: i32): u8[] {
@@ -37,11 +37,11 @@ function expected(channels: i32): u8[] {
       bytes = bytes.append(alpha[i]);
     }
   }
-  return bytes;
+  bytes
 }
 
 function open(data: [u8], incremental: bool): Result[png.RowDecoder, png.DecoderError] {
-  return if incremental { png.open_incremental_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) } else { png.open_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) };
+  if incremental { png.open_incremental_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) } else { png.open_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) }
 }
 
 function goldens(): test.TestOutcome {
@@ -66,7 +66,7 @@ function goldens(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function rows(): test.TestOutcome {
@@ -90,7 +90,7 @@ function rows(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function aliases(): test.TestOutcome {
@@ -127,7 +127,7 @@ function aliases(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function admission(): test.TestOutcome {
@@ -166,7 +166,7 @@ function admission(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function malformed(): test.TestOutcome {
@@ -178,7 +178,7 @@ function malformed(): test.TestOutcome {
     let calls = cell_new(0);
     let consume = (value: i32, _row: pixels.Image): Result[i32, string] => {
       calls.set(calls.get() + 1);
-      return Ok(value + 1);
+      Ok(value + 1)
     };
     for incremental in [false, true] {
       let result = if incremental { png.fold_incremental_rows(bad, 0, 1, pixels.default_limits(), png.default_row_limits(), never_cancel, 0, consume) } else { png.fold_rows(bad, 0, 1, pixels.default_limits(), png.default_row_limits(), never_cancel, 0, consume) };
@@ -227,7 +227,7 @@ function malformed(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function wide_rows(): test.TestOutcome {
@@ -262,7 +262,7 @@ function wide_rows(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function cancellation(): test.TestOutcome {
@@ -275,7 +275,7 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let counter = (): bool => {
         polls.set(polls.get() + 1);
-        return false;
+        false
       };
       if let Err(_) = baseline.read(2, counter) {
         return test.fail("count polls");
@@ -287,7 +287,7 @@ function cancellation(): test.TestOutcome {
         let current = cell_new(0);
         let cancel = (): bool => {
           current.set(current.get() + 1);
-          return current.get() == stop;
+          current.get() == stop
         };
         if !match decoder.read(2, cancel) { Err(png.DecoderCancelled) => true, _ => false } {
           return test.fail("cancel each poll");
@@ -298,7 +298,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
@@ -310,5 +310,5 @@ function main(): i32 {
   suite = suite.it("malformed rows reject before callbacks", malformed);
   suite = suite.it("wide gray rows cross history and chunk boundaries", wide_rows);
   suite = suite.it("cancellation at every row poll", cancellation);
-  return suite.finish();
+  suite.finish()
 }

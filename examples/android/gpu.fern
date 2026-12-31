@@ -12,7 +12,7 @@ pub struct Gpu { canvas: gl.Canvas, over: gl.Texture, small: gl.Texture }
 
 pub function on(c: gl.Canvas): Gpu {
   let none = gl.Texture { id: 0, width: 0, height: 0 };
-  return Gpu { canvas: c, over: none, small: none };
+  Gpu { canvas: c, over: none, small: none }
 }
 
 // The canvas closes, and its textures go with it.
@@ -30,7 +30,7 @@ function filled(t: gl.Texture, f: draw.Frame, changed: bool): gl.Texture {
     return t;
   }
   gl.free(t);
-  return gl.texture(f);
+  gl.texture(f)
 }
 
 // Fills the window with the colour `background`. Then draws the picture
@@ -47,7 +47,7 @@ pub function (g: Gpu) draw(background: i32, over: draw.Frame, changed: bool, sma
     c.draw_part(low, gl.Part { x: 0, y: 0, w: p.width, h: p.height }, gl.Part { x: to.x, y: to.y, w: to.w, h: to.h }, 1.0, gl.no_fade(), 0, c.height);
   }
   c.draw(top, 0, 0, 1.0, 0, c.height);
-  return Gpu { canvas: c, over: top, small: low };
+  Gpu { canvas: c, over: top, small: low }
 }
 
 // The GPU that draws on the window `window`. `off` tells that the phone
@@ -55,7 +55,7 @@ pub function (g: Gpu) draw(background: i32, over: draw.Frame, changed: bool, sma
 pub struct Screen { gpu: Option[Gpu], window: usize, off: bool }
 
 pub function screen(): Cell[Screen] {
-  return cell_new(Screen { gpu: None, window: 0 as usize, off: false });
+  cell_new(Screen { gpu: None, window: 0 as usize, off: false })
 }
 
 // The canvas closes, and its textures go with it.
@@ -84,7 +84,7 @@ pub function attached(at: Cell[Screen], window: usize, app: string): bool {
     return false;
   };
   at.set(Screen { gpu: Some(on(c)), window: window, off: false });
-  return true;
+  true
 }
 
 // The GPU shows the frame `over` on the picture `small`, as `draw` draws

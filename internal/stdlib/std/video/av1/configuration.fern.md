@@ -25,14 +25,14 @@ function precision(profile: i32, flags: u8): Result[i32, frame.VideoError] {
   if twelve && (!high || profile != 2) {
     return Err(frame.Header);
   }
-  return Ok(if twelve { 12 } else if high { 10 } else { 8 });
+  Ok(if twelve { 12 } else if high { 10 } else { 8 })
 }
 
 function professional_chroma(h: Header): bool {
   if h.bit_depth != 12 {
     return h.subsampling_x == 1 && h.subsampling_y == 0 && h.chroma_sample_position == 0;
   }
-  return (h.subsampling_x != 0 || h.subsampling_y == 0) && (h.subsampling_x == 1 && h.subsampling_y == 1 || h.chroma_sample_position == 0);
+  (h.subsampling_x != 0 || h.subsampling_y == 0) && (h.subsampling_x == 1 && h.subsampling_y == 1 || h.chroma_sample_position == 0)
 }
 
 function chroma_matches(h: Header): bool {
@@ -45,15 +45,15 @@ function chroma_matches(h: Header): bool {
   if h.profile == 1 {
     return h.subsampling_x == 0 && h.subsampling_y == 0 && h.chroma_sample_position == 0;
   }
-  return professional_chroma(h);
+  professional_chroma(h)
 }
 
 function reserved_ok(value: u8): bool {
-  return (value & 224u8) == 0u8 && ((value & 16u8) != 0u8 || (value & 15u8) == 0u8);
+  (value & 224u8) == 0u8 && ((value & 16u8) != 0u8 || (value & 15u8) == 0u8)
 }
 
 function fields_ok(value: Header): bool {
-  return value.chroma_sample_position != 3 && (value.level > 7 || value.tier == 0) && chroma_matches(value);
+  value.chroma_sample_position != 3 && (value.level > 7 || value.tier == 0) && chroma_matches(value)
 }
 
 function header(input: [u8]): Result[Header, frame.VideoError] {
@@ -77,7 +77,7 @@ function header(input: [u8]): Result[Header, frame.VideoError] {
   if !fields_ok(value) {
     return Err(frame.Header);
   }
-  return Ok(value);
+  Ok(value)
 }
 
 function with_sequence(input: [u8], h: Header, limits: frame.Limits): Result[Header, frame.VideoError] {
@@ -85,7 +85,7 @@ function with_sequence(input: [u8], h: Header, limits: frame.Limits): Result[Hea
   if s.profile != h.profile || s.bit_depth != h.bit_depth || s.monochrome != h.monochrome || s.subsampling_x != h.subsampling_x || s.subsampling_y != h.subsampling_y || s.chroma_sample_position != h.chroma_sample_position {
     return Err(frame.Header);
   }
-  return Ok(Header { ...h, maximum: Some(s.maximum) });
+  Ok(Header { ...h, maximum: Some(s.maximum) })
 }
 
 pub function inspect(input: [u8], limits: frame.Limits): Result[Header, frame.VideoError] {
@@ -104,6 +104,6 @@ pub function inspect(input: [u8], limits: frame.Limits): Result[Header, frame.Vi
     }
     at = unit.next_offset;
   }
-  return Ok(value);
+  Ok(value)
 }
 ```

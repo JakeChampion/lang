@@ -178,7 +178,7 @@ def main() -> None:
         "// The fonts: a name, a script, the place on the axis of the weight or 0, and",
         "// the data.",
         "pub function fonts(): string[][] {",
-        "  return [",
+        "  [",
     ]
     cases = []
     for name, script, options in FONTS:
@@ -188,15 +188,15 @@ def main() -> None:
         parts.append('    ["%s", "%s", "%d", "%s"],' % (name, script, WEIGHT if var else 0, base64.b64encode(data).decode()))
         cases.append("\\n".join(literal(t) + "\\t" + shaped(data, t, script, var) for t in texts))
     parts += [
-        "  ];",
+        "  ]",
         "}",
         "",
         "// For each font, its cases: a text, and each glyph of HarfBuzz with its",
         "// cluster, its advance and its offsets.",
         "pub function cases(): string[] {",
-        "  return [",
+        "  [",
     ]
-    parts += ['    "%s",' % c for c in cases] + ["  ];", "}", ""]
+    parts += ['    "%s",' % c for c in cases] + ["  ]", "}", ""]
     OUT.write_text("\n".join(parts))
 
 

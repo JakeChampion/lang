@@ -38,7 +38,7 @@ pub function parameters(input: [u8], at: i64, info: config.Info, depth: i32): Re
   if mode != 0u32 && mode != 15u32 {
     return Err(pcm.Header);
   }
-  return Ok((end, Parameters { depth: depth, mode: mode as i32, shift: shift as i32, factor: factor * (info.pb as u32) >> 2u32, order: order as i32 }));
+  Ok((end, Parameters { depth: depth, mode: mode as i32, shift: shift as i32, factor: factor * (info.pb as u32) >> 2u32, order: order as i32 }))
 }
 
 // Read the predictor coefficients of `parameters` into the prefix of `taps`.
@@ -58,7 +58,7 @@ pub function coefficients(input: [u8], at: i64, parameters: Parameters, own taps
     taps = taps.with(i, value);
     at = next;
   }
-  return Ok((at, taps));
+  Ok((at, taps))
 }
 
 // Capped unary, escape, and shortened suffix rules form one bounded Rice code.
@@ -109,7 +109,7 @@ pub function rice(input: [u8], at: i64, k: i32, escape: i32): Result[(i64, u32),
   if value > 4294967295u64 {
     return Err(pcm.Header);
   }
-  return Ok((at, value as u32));
+  Ok((at, value as u32))
 }
 
 // Adaptive history and zero-run syntax share one bounded frame walk.
@@ -147,6 +147,6 @@ pub function residuals(input: [u8], at: i64, info: config.Info, parameters: Para
       history = 0u32;
     }
   }
-  return Ok((at, output));
+  Ok((at, output))
 }
 ```

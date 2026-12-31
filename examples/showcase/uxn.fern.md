@@ -52,15 +52,15 @@ pub const SCREEN: i32 = 74528;
 pub const STATE_SIZE: i32 = 336672;
 
 function word(s: u8[], at: i32): i32 {
-  return s[at] as i32 << 8 | s[at + 1] as i32;
+  s[at] as i32 << 8 | s[at + 1] as i32
 }
 
 function putword(s: u8[], at: i32, value: i32): u8[] {
-  return s.with(at, (value >> 8) as u8).with(at + 1, value as u8);
+  s.with(at, (value >> 8) as u8).with(at + 1, value as u8)
 }
 
 function signed(value: i32): i32 {
-  return if value > 127 { value - 256 } else { value };
+  if value > 127 { value - 256 } else { value }
 }
 
 function peek(s: u8[], base: i32, ptr: i32, offset: i32, size: i32): i32 {
@@ -68,14 +68,14 @@ function peek(s: u8[], base: i32, ptr: i32, offset: i32, size: i32): i32 {
   if size == 1 {
     return s[base + at] as i32;
   }
-  return s[base + at] as i32 << 8 | s[base + (at + 1 & 255)] as i32;
+  s[base + at] as i32 << 8 | s[base + (at + 1 & 255)] as i32
 }
 
 function push(s: u8[], base: i32, ptr: i32, value: i32, size: i32): u8[] {
   if size == 2 {
     return s.with(base + (ptr & 255), (value >> 8) as u8).with(base + (ptr + 1 & 255), value as u8);
   }
-  return s.with(base + (ptr & 255), value as u8);
+  s.with(base + (ptr & 255), value as u8)
 }
 
 @export("fern:showcase/uxn", "boot")
@@ -94,7 +94,7 @@ pub function boot(rom: u8[]): u8[] {
   s = putword(s, DEV + 0x24, 192);
   s = putword(s, DEV + 0x08, 0xf07f);
   s = putword(s, DEV + 0x0a, 0xf0d6);
-  return putword(s, DEV + 0x0c, 0xf0b2);
+  putword(s, DEV + 0x0c, 0xf0b2)
 }
 ```
 
@@ -113,7 +113,7 @@ function pixel(s: u8[], x: i32, y: i32, layer: i32, color: i32): u8[] {
   }
   let at = SCREEN + y * 512 + x;
   let shift = layer * 2;
-  return s.with(at, (s[at] as i32 & (15 ^ 3 << shift) | (color & 3) << shift) as u8);
+  s.with(at, (s[at] as i32 & (15 ^ 3 << shift) | (color & 3) << shift) as u8)
 }
 
 function draw_pixel(s: u8[], value: i32): u8[] {
@@ -165,11 +165,11 @@ function draw_pixel(s: u8[], value: i32): u8[] {
       s = putword(s, DEV + 0x2a, y + 1 - (value >> 5 & 1) * 2);
     }
   }
-  return s;
+  s
 }
 
 function blend(color: i32, channel: i32): i32 {
-  return match channel { 0 => color >> 2, 1 => color & 3, 2 => (color & 3) % 3 + 1, _ => ((color & 3) + 1) % 3 + 1 };
+  match channel { 0 => color >> 2, 1 => color & 3, 2 => (color & 3) % 3 + 1, _ => ((color & 3) + 1) % 3 + 1 }
 }
 
 function draw_sprite(s: u8[], value: i32): u8[] {
@@ -217,7 +217,7 @@ function draw_sprite(s: u8[], value: i32): u8[] {
   if (auto & 2) != 0 {
     s = putword(s, DEV + 0x2a, word(s, DEV + 0x2a) + dy);
   }
-  return putword(s, DEV + 0x2c, addr);
+  putword(s, DEV + 0x2c, addr)
 }
 ```
 
@@ -270,7 +270,7 @@ function output(s: u8[], port: i32): u8[] {
   if port == 0x1f {
     s = s.with(META + 14, s[META + 14] | 8);
   }
-  return s;
+  s
 }
 ```
 
@@ -546,7 +546,7 @@ pub function run(state: u8[], budget: i32, entry: i32): u8[] {
   s = putword(s, META, pc).with(META + 2, wp as u8).with(META + 3, rp as u8);
   s = s.with(DEV + 4, wp as u8).with(DEV + 5, rp as u8).with(META + 4, if active { 1 } else { 0 });
   s = putword(s, META + 8, steps >> 16);
-  return putword(s, META + 10, steps);
+  putword(s, META + 10, steps)
 }
 ```
 
@@ -566,7 +566,7 @@ by a UTF-8 error. ROM bytes always start at address 0x0100.
 struct Fixup { name: string, at: i32, kind: i32, token: string }
 
 function fail(message: string): u8[] {
-  return [1 as u8].concat(message.bytes());
+  [1 as u8].concat(message.bytes())
 }
 
 function hex(s: string): Option[i32] {
@@ -583,7 +583,7 @@ function hex(s: string): Option[i32] {
     }
     value = value * 16 + digit;
   }
-  return Some(value);
+  Some(value)
 }
 
 function opcode(token: string): Option[i32] {
@@ -618,14 +618,14 @@ function opcode(token: string): Option[i32] {
     }
     op |= flag;
   }
-  return Some(op);
+  Some(op)
 }
 
 function qualify(name: string, scope: string): string {
   if name.starts_with("&") || name.starts_with("/") {
     return f"{scope}/{name.drop(1)}";
   }
-  return name;
+  name
 }
 
 function lex(source: string): Result[string[], string] {
@@ -669,7 +669,7 @@ function lex(source: string): Result[string[], string] {
   if depth != 0 {
     return Err("Unclosed comment.");
   }
-  return Ok(tokens);
+  Ok(tokens)
 }
 
 @export("fern:showcase/uxn", "assemble")
@@ -879,7 +879,7 @@ pub function assemble(source: string): u8[] {
   if end == 256 {
     return fail("No ROM bytes emitted.");
   }
-  return [0 as u8].concat(image.drop(256).take(end - 256));
+  [0 as u8].concat(image.drop(256).take(end - 256))
 }
 ```
 
@@ -899,6 +899,6 @@ function main(): i32 {
   if s[WST] != 5 || s[META + 2] != 1 || s[META + 4] != 0 {
     return 2;
   }
-  return 0;
+  0
 }
 ```

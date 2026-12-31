@@ -16,7 +16,7 @@ pub const MOST_BYTES: i32 = 67108864;
 const NOT_READ: string = "The app cannot read the photo.";
 
 pub function pick(ctx: usize): bool {
-  return documents.pick(ctx, "image/*", "", REQUEST);
+  documents.pick(ctx, "image/*", "", REQUEST)
 }
 
 // Gives the result of the picker to the loop of the app.
@@ -36,8 +36,8 @@ pub function event(ctx: usize, e: android.Event): Option[Result[u8[], string]] {
   if kind != PICKED || uri == 0 as usize {
     return None;
   }
-  return Some(match documents.read(ctx, uri, android.data_dir(ctx) + "/photo", MOST_BYTES as i64) {
+  Some(match documents.read(ctx, uri, android.data_dir(ctx) + "/photo", MOST_BYTES as i64) {
     Some((_, bytes)) => Ok(bytes),
     None => Err(NOT_READ),
-  });
+  })
 }

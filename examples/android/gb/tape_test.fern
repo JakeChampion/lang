@@ -19,7 +19,7 @@ function state(n: i32, seed: i32, one_in: i32): u8[] {
       out = out.append((v * (b & 1)) as u8);
     }
   }
-  return out;
+  out
 }
 
 // The tape gives each state again, from the newest to the oldest, when few,
@@ -39,7 +39,7 @@ function test_each_state(): test.TestOutcome {
       wrong += if t.last == state(n, 0, one_in) && tape.depth(t) == 0 && t.bytes == 0 { 0 } else { 1 };
     }
   }
-  return test.assert_eq(wrong, 0);
+  test.assert_eq(wrong, 0)
 }
 
 // The tape has a limit: it forgets the oldest states and keeps the others.
@@ -58,7 +58,7 @@ function test_limit(): test.TestOutcome {
   }
   got += tape.depth(t).to_string() + " " + (t.last == (if depth % 2 == 0 { two } else { one })).to_string() + " ";
   t = tape.recorded(t, state(10, 1, 1));
-  return test.assert_eq(got + tape.depth(t).to_string(), "true true true 0 true 0");
+  test.assert_eq(got + tape.depth(t).to_string(), "true true true 0 true 0")
 }
 
 function test_slot_file(): test.TestOutcome {
@@ -76,7 +76,7 @@ function test_slot_file(): test.TestOutcome {
     }
   }
   let cut = slots.slot(file.take(500));
-  return test.assert_eq(s.w.to_string() + "x" + s.h.to_string() + " " + s.at.to_string() + " " + same.to_string() + " " + cut.full.to_string() + cut.w.to_string() + " " + slots.slot([]).full.to_string(), "160x144 1234567890123 true true0 false");
+  test.assert_eq(s.w.to_string() + "x" + s.h.to_string() + " " + s.at.to_string() + " " + same.to_string() + " " + cut.full.to_string() + cut.w.to_string() + " " + slots.slot([]).full.to_string(), "160x144 1234567890123 true true0 false")
 }
 
 function test_age(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_age(): test.TestOutcome {
   for seconds in [-5i64, 59i64, 60i64, 3599i64, 7200i64, 86400i64, 200000i64] {
     got = got.append(slots.age(1000000i64 - seconds, 1000000i64));
   }
-  return test.assert_eq(got.join(", ") + ", " + slots.age(0i64, 5i64), "NOW, NOW, 1 MIN AGO, 59 MIN AGO, 2 H AGO, 1 DAY AGO, 2 DAYS AGO, KEPT");
+  test.assert_eq(got.join(", ") + ", " + slots.age(0i64, 5i64), "NOW, NOW, 1 MIN AGO, 59 MIN AGO, 2 H AGO, 1 DAY AGO, 2 DAYS AGO, KEPT")
 }
 
 function main(): i32 {
@@ -93,5 +93,5 @@ function main(): i32 {
   r = r.it("the limit of the tape", test_limit);
   r = r.it("the file of a slot", test_slot_file);
   r = r.it("the age of a slot", test_age);
-  return r.finish();
+  r.finish()
 }

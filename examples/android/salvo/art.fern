@@ -6,56 +6,56 @@ import "std/f64";
 
 // The palettes. The colors of a ramp go from dark to light.
 pub function steel(): i32[] {
-  return [draw.rgb(18, 22, 38), draw.rgb(44, 54, 84), draw.rgb(82, 100, 138), draw.rgb(138, 160, 192), draw.rgb(212, 228, 240)];
+  [draw.rgb(18, 22, 38), draw.rgb(44, 54, 84), draw.rgb(82, 100, 138), draw.rgb(138, 160, 192), draw.rgb(212, 228, 240)]
 }
 
 pub function rust(): i32[] {
-  return [draw.rgb(34, 14, 18), draw.rgb(88, 34, 30), draw.rgb(150, 66, 40), draw.rgb(212, 118, 56), draw.rgb(252, 204, 120)];
+  [draw.rgb(34, 14, 18), draw.rgb(88, 34, 30), draw.rgb(150, 66, 40), draw.rgb(212, 118, 56), draw.rgb(252, 204, 120)]
 }
 
 pub function flesh(): i32[] {
-  return [draw.rgb(34, 10, 36), draw.rgb(88, 24, 66), draw.rgb(152, 48, 88), draw.rgb(212, 98, 112), draw.rgb(252, 184, 168)];
+  [draw.rgb(34, 10, 36), draw.rgb(88, 24, 66), draw.rgb(152, 48, 88), draw.rgb(212, 98, 112), draw.rgb(252, 184, 168)]
 }
 
 pub function moss(): i32[] {
-  return [draw.rgb(8, 28, 26), draw.rgb(18, 66, 50), draw.rgb(44, 116, 66), draw.rgb(110, 178, 84), draw.rgb(210, 240, 140)];
+  [draw.rgb(8, 28, 26), draw.rgb(18, 66, 50), draw.rgb(44, 116, 66), draw.rgb(110, 178, 84), draw.rgb(210, 240, 140)]
 }
 
 pub function brass(): i32[] {
-  return [draw.rgb(30, 22, 14), draw.rgb(76, 56, 30), draw.rgb(130, 102, 48), draw.rgb(190, 160, 80), draw.rgb(246, 230, 160)];
+  [draw.rgb(30, 22, 14), draw.rgb(76, 56, 30), draw.rgb(130, 102, 48), draw.rgb(190, 160, 80), draw.rgb(246, 230, 160)]
 }
 
 pub function ember(): i32[] {
-  return [draw.rgb(80, 10, 16), draw.rgb(168, 24, 24), draw.rgb(232, 76, 32), draw.rgb(252, 164, 56), draw.rgb(255, 244, 190)];
+  [draw.rgb(80, 10, 16), draw.rgb(168, 24, 24), draw.rgb(232, 76, 32), draw.rgb(252, 164, 56), draw.rgb(255, 244, 190)]
 }
 
 pub function ice(): i32[] {
-  return [draw.rgb(12, 24, 84), draw.rgb(24, 70, 168), draw.rgb(48, 140, 228), draw.rgb(120, 208, 252), draw.rgb(232, 252, 255)];
+  [draw.rgb(12, 24, 84), draw.rgb(24, 70, 168), draw.rgb(48, 140, 228), draw.rgb(120, 208, 252), draw.rgb(232, 252, 255)]
 }
 
 pub function gold(): i32[] {
-  return [draw.rgb(72, 44, 8), draw.rgb(152, 100, 12), draw.rgb(224, 168, 28), draw.rgb(252, 220, 84), draw.rgb(255, 252, 208)];
+  [draw.rgb(72, 44, 8), draw.rgb(152, 100, 12), draw.rgb(224, 168, 28), draw.rgb(252, 220, 84), draw.rgb(255, 252, 208)]
 }
 
 pub function violet(): i32[] {
-  return [draw.rgb(24, 14, 56), draw.rgb(60, 36, 116), draw.rgb(104, 72, 176), draw.rgb(162, 128, 224), draw.rgb(226, 208, 252)];
+  [draw.rgb(24, 14, 56), draw.rgb(60, 36, 116), draw.rgb(104, 72, 176), draw.rgb(162, 128, 224), draw.rgb(226, 208, 252)]
 }
 
 pub function frost(): i32[] {
-  return [draw.rgb(8, 16, 34), draw.rgb(20, 44, 74), draw.rgb(40, 84, 112), draw.rgb(86, 150, 168), draw.rgb(190, 236, 236)];
+  [draw.rgb(8, 16, 34), draw.rgb(20, 44, 74), draw.rgb(40, 84, 112), draw.rgb(86, 150, 168), draw.rgb(190, 236, 236)]
 }
 
 pub function coal(): i32[] {
-  return [draw.rgb(18, 8, 10), draw.rgb(54, 20, 22), draw.rgb(96, 36, 30), draw.rgb(150, 62, 36), draw.rgb(244, 150, 70)];
+  [draw.rgb(18, 8, 10), draw.rgb(54, 20, 22), draw.rgb(96, 36, 30), draw.rgb(150, 62, 36), draw.rgb(244, 150, 70)]
 }
 
 pub function bone(): i32[] {
-  return [draw.rgb(40, 34, 44), draw.rgb(96, 86, 92), draw.rgb(150, 140, 138), draw.rgb(204, 196, 184), draw.rgb(250, 246, 230)];
+  [draw.rgb(40, 34, 44), draw.rgb(96, 86, 92), draw.rgb(150, 140, 138), draw.rgb(204, 196, 184), draw.rgb(250, 246, 230)]
 }
 
 // The colors of the ship: its outline, its hull, its glass and its marks.
 pub function hull(): i32[] {
-  return [draw.rgb(16, 20, 44), draw.rgb(58, 72, 116), draw.rgb(118, 138, 178), draw.rgb(188, 204, 224), draw.rgb(248, 252, 255), draw.rgb(160, 60, 16), draw.rgb(248, 152, 40), draw.rgb(18, 122, 116), draw.rgb(60, 212, 184)];
+  [draw.rgb(16, 20, 44), draw.rgb(58, 72, 116), draw.rgb(118, 138, 178), draw.rgb(188, 204, 224), draw.rgb(248, 252, 255), draw.rgb(160, 60, 16), draw.rgb(248, 152, 40), draw.rgb(18, 122, 116), draw.rgb(60, 212, 184)]
 }
 
 // Each foe with a picture uses the ramp of its stage and these marks.
@@ -64,7 +64,7 @@ pub function foe_colors(ramp: [i32]): i32[] {
   for c in ramp {
     out = out.append(c);
   }
-  return out.append(draw.rgb(120, 8, 20)).append(draw.rgb(236, 40, 44)).append(draw.rgb(255, 176, 120)).append(draw.rgb(255, 255, 255));
+  out.append(draw.rgb(120, 8, 20)).append(draw.rgb(236, 40, 44)).append(draw.rgb(255, 176, 120)).append(draw.rgb(255, 255, 255))
 }
 
 pub const SHIP: string[] = [
@@ -210,7 +210,7 @@ function row_of(k: i32, n: i32, how: i32): i32 {
   if k >= n {
     return 2 * (n - 1) - k;
   }
-  return k;
+  k
 }
 
 // Draws the picture `rows` with its middle at (cx, cy). `white` draws each
@@ -243,7 +243,7 @@ pub function shade(v: f64, n: i32, x: i32, y: i32): i32 {
   if at >= n as f64 {
     return n - 1;
   }
-  return at as i32;
+  at as i32
 }
 
 // A ball with its light from the top left. `ramp` has its colors from dark

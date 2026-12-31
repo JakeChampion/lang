@@ -228,12 +228,12 @@ def main():
              'pub struct Case { rule: i32, curves: i32, region: i32[], verbs: i32[], points: i32[], mask: i32[], coverage: i32[], ties: i32[] }',
              '',
              'pub function cases(): Case[] {',
-             '  return [']
+             '  [']
     for c in cases():
         lines.append('    Case { rule: %d, curves: %d, region: %s, verbs: %s, points: %s, mask: %s, coverage: %s, ties: %s },' % (
             c['rule'], c['curves'], numbers(c['region']), numbers(c['verbs']), numbers(c['points']), numbers(c['mask']),
             numbers(c['coverage']), numbers(c['ties'])))
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     with open(OUT, 'w', encoding='utf-8') as out:
         out.write('\n'.join(lines))
 
