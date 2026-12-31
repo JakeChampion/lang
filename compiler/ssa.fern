@@ -9646,12 +9646,71 @@ pub function select_arm_limit(): i32 {
   3
 }
 
+// The operand of the float compare `c` that is the same constant as `ins`, or
+// -1.
+function compared_constant(c: SInst, ins: SInst, defs: SInst[], single: bool[]): i32 {
+  for a in c.args {
+    if a >= 0 && a < defs.len() && single[a] && single[ins.result] && a != ins.result && same_operation(defs[a], ins, []) {
+      return a;
+    }
+  }
+  -1
+}
+
+// `repl` in which each float constant of `arm` that the compare `c` reads
+// also is the constant of the compare.
+function with_arm_constants(own repl: i32[], arm: SBlock, c: SInst, defs: SInst[], single: bool[]): i32[] {
+  if arm.preds.len() != 1 {
+    return repl;
+  }
+  for ins in arm.insts {
+    let same = if ins.kind_tag == ConstFloatIns { compared_constant(c, ins, defs, single) } else { -1 };
+    if same >= 0 {
+      repl = repl.with(ins.result, same);
+    }
+  }
+  repl
+}
+
+// An arm of a branch can make a float constant again that the compare of the
+// branch read. The arm then reads the constant of the compare, so the two
+// arms can be the pick of a float.
+function shared_arm_constants(f: SFunc): SFunc {
+  if !has_float_constant(f) {
+    return f;
+  }
+  let at = block_positions(f);
+  let defs = inst_defs(f);
+  let single = single_defs(f);
+  let repl = identity_repl(f.nvals);
+  for blk in f.blocks {
+    let c = if two_way(blk) { test_of(blk) } else { no_inst() };
+    if c.kind_tag == BinaryIns && float_cmp(c.ir_kind) {
+      for id in [blk.term.t, blk.term.f] {
+        repl = with_arm_constants(repl, f.blocks[position_of(at, id)], c, defs, single);
+      }
+    }
+  }
+  rewrite_through(f, repl.map((v: i32): i32 => resolve_repl(repl, v)))
+}
+
+function has_float_constant(f: SFunc): bool {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if ins.kind_tag == ConstFloatIns {
+        return true;
+      }
+    }
+  }
+  false
+}
+
 // Selection is a function after select_branches. The block with id from[k]
 // was folded into the block with id to[k], in that order.
 pub struct Selection { f: SFunc, from: i32[], to: i32[] }
 
 pub function select_branches(f: SFunc): Selection {
-  let out = Selection { f: f, from: [], to: [] };
+  let out = Selection { f: shared_arm_constants(f), from: [], to: [] };
   let picked = false;
   for rounds in 0..8 {
     let r = select_round(out.f);
