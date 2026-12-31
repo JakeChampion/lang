@@ -96,13 +96,13 @@ struct Point { x: i32, y: i32 }
 
 impl Display for Point {
     function (self: Self) to_string(): string {
-        return "(" + self.x.to_string() + ", " + self.y.to_string() + ")";
+        "(" + self.x.to_string() + ", " + self.y.to_string() + ")"
     }
 }
 
 impl Eq for Point {
     function (self: Self) eq(other: Self): bool {
-        return self.x == other.x && self.y == other.y;
+        self.x == other.x && self.y == other.y
     }
 }
 ```
@@ -263,8 +263,8 @@ implements a trait:
 ```fern
 pub function assert_eq[T: Display + Eq](actual: T, expected: T): TestOutcome {
     if actual.eq(expected) { return Pass; }
-    return Fail("expected " + expected.to_string()
-                + " but got " + actual.to_string());
+    Fail("expected " + expected.to_string()
+                + " but got " + actual.to_string())
 }
 ```
 
@@ -302,7 +302,7 @@ carry the trait's type arguments:
 
 ```fern
 function describe[T: From[i32]](proto: T, v: i32): T {
-    return T.from(v);   // resolves against `from(v: i32): T`
+    T.from(v)   // resolves against `from(v: i32): T`
 }
 ```
 
@@ -342,7 +342,7 @@ Two consequences (Rust's semantics):
   function rank[T: Ord](a: T, b: T): i32 {
       if a.eq(b) { return 0; }       // Eq method, reached via Ord's supertrait
       if a.lt(b) { return -1; }
-      return 1;
+      1
   }
   ```
 
@@ -381,7 +381,7 @@ function main(): i32 {
     let p: Point = Point { x: 1, y: 2 };
     print(42);   // was: print((42).to_string())
     print(p);    // was: print(p.to_string())  →  "Point { x: 1, y: 2 }"
-    return 0;
+    0
 }
 ```
 

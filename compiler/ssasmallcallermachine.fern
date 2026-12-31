@@ -17,25 +17,25 @@ struct Flags { left: i64, right: i64, width: i32, known: bool }
 struct State { regs: machineword.Word[], memory: machineword.Half[], objects: Object[], heap: heap.Heap, event: i32, flags: Flags, ok: bool }
 
 function narrow(w: machineword.Word, width: i32): machineword.Word {
-  return if width == 32 { machineword.Word { ...w, high: machineword.number(0).high } } else { w };
+  if width == 32 { machineword.Word { ...w, high: machineword.number(0).high } } else { w }
 }
 
 function unknown_flags(): Flags {
-  return Flags { left: 0, right: 0, width: 64, known: false };
+  Flags { left: 0, right: 0, width: 64, known: false }
 }
 
 function initial_register(params: i32, register_entry: bool, i: i32): machineword.Word {
   if register_entry && (i == 0 || i == 6 && params == 2) {
     return machineword.token(holding.ArgumentWord, if i == 0 { 0 } else { 1 });
   }
-  return if i == 4 { machineword.token(holding.StackWord, 0) } else { machineword.token(holding.EntryRegisterWord, i as i64) };
+  if i == 4 { machineword.token(holding.StackWord, 0) } else { machineword.token(holding.EntryRegisterWord, i as i64) }
 }
 
 function initial_word(params: i32, register_entry: bool, i: i32): machineword.Word {
   if !register_entry && i >= 18 && i < 18 + params * 2 {
     return machineword.token(holding.ArgumentWord, ((i - 18) / 2) as i64);
   }
-  return if i == 16 || i == 17 { machineword.token(holding.ReturnWord, 0) } else { machineword.token(holding.EntryMemoryWord, (i / 2) as i64) };
+  if i == 16 || i == 17 { machineword.token(holding.ReturnWord, 0) } else { machineword.token(holding.EntryMemoryWord, (i / 2) as i64) }
 }
 
 function initial(params: i32, register_entry: bool, h: heap.Heap): State {
@@ -50,15 +50,15 @@ function initial(params: i32, register_entry: bool, h: heap.Heap): State {
     let w = initial_word(params, register_entry, i);
     memory = memory.append(if i % 2 == 0 { w.low } else { w.high });
   }
-  return State { regs: regs, memory: memory, objects: [], heap: h, event: 0, flags: unknown_flags(), ok: true };
+  State { regs: regs, memory: memory, objects: [], heap: h, event: 0, flags: unknown_flags(), ok: true }
 }
 
 function write(s: State, reg: i32, w: machineword.Word): State {
-  return State { ...s, regs: s.regs.with(reg, w) };
+  State { ...s, regs: s.regs.with(reg, w) }
 }
 
 function exact(w: machineword.Word, kind: holding.Holding): bool {
-  return w.low.kind == kind && machineword.equal(w, machineword.token(kind, w.low.identity));
+  w.low.kind == kind && machineword.equal(w, machineword.token(kind, w.low.identity))
 }
 
 function stack_cell(w: machineword.Word, offset: i32, width: i32): i32 {
@@ -66,18 +66,18 @@ function stack_cell(w: machineword.Word, offset: i32, width: i32): i32 {
     return -1;
   }
   let at = w.low.identity + offset as i64;
-  return if at >= -64 && at + (width / 8) as i64 <= 24 && at % 4 == 0 { ((at + 64) / 4) as i32 } else { -1 };
+  if at >= -64 && at + (width / 8) as i64 <= 24 && at % 4 == 0 { ((at + 64) / 4) as i32 } else { -1 }
 }
 
 function stack_read(s: State, at: i32, width: i32): machineword.Word {
   if at < 0 || at + width / 32 > s.memory.len() {
     return machineword.token(holding.UnknownWord, 0);
   }
-  return machineword.from_halves(s.memory[at], if width == 64 { s.memory[at + 1] } else { machineword.number(0).high });
+  machineword.from_halves(s.memory[at], if width == 64 { s.memory[at + 1] } else { machineword.number(0).high })
 }
 
 function readable(w: machineword.Word): bool {
-  return w.low.kind != holding.UnknownWord && w.high.kind != holding.UnknownWord;
+  w.low.kind != holding.UnknownWord && w.high.kind != holding.UnknownWord
 }
 
 function store(s: State, at: i32, width: i32, w: machineword.Word): State {
@@ -88,7 +88,7 @@ function store(s: State, at: i32, width: i32, w: machineword.Word): State {
   if width == 64 {
     memory = memory.with(at + 1, w.high);
   }
-  return State { ...s, memory: memory };
+  State { ...s, memory: memory }
 }
 
 function object_index(s: State, w: machineword.Word): i32 {
@@ -96,7 +96,7 @@ function object_index(s: State, w: machineword.Word): i32 {
     return -1;
   }
   let i = w.low.identity as i32;
-  return if s.objects[i].live { i } else { -1 };
+  if s.objects[i].live { i } else { -1 }
 }
 
 function object_read(s: State, w: machineword.Word, offset: i32, width: i32): machineword.Word {
@@ -110,7 +110,7 @@ function object_read(s: State, w: machineword.Word, offset: i32, width: i32): ma
   if offset >= 0 && offset % 8 == 0 && offset / 8 < s.objects[i].fields.len() {
     return narrow(s.objects[i].fields[offset / 8], width);
   }
-  return machineword.token(holding.UnknownWord, 0);
+  machineword.token(holding.UnknownWord, 0)
 }
 
 function memory_read(s: State, op: isa.Op): machineword.Word {
@@ -118,7 +118,7 @@ function memory_read(s: State, op: isa.Op): machineword.Word {
     return machineword.token(holding.UnknownWord, 0);
   }
   let base = s.regs[op.base];
-  return if exact(base, holding.StackWord) { stack_read(s, stack_cell(base, op.offset, op.width), op.width) } else { object_read(s, base, op.offset, op.width) };
+  if exact(base, holding.StackWord) { stack_read(s, stack_cell(base, op.offset, op.width), op.width) } else { object_read(s, base, op.offset, op.width) }
 }
 
 function memory_step(s: State, op: isa.Op): State {
@@ -130,7 +130,7 @@ function memory_step(s: State, op: isa.Op): State {
     return State { ...s, ok: false };
   }
   let w = if op.kind == instruction.StoreImmediateIns { machineword.number(op.immediate as i64) } else { s.regs[op.source] };
-  return store(s, stack_cell(s.regs[op.base], op.offset, op.width), op.width, w);
+  store(s, stack_cell(s.regs[op.base], op.offset, op.width), op.width, w)
 }
 
 function stack_step(s: State, op: isa.Op): State {
@@ -146,7 +146,7 @@ function stack_step(s: State, op: isa.Op): State {
   if !readable(w) {
     return State { ...s, ok: false };
   }
-  return write(write(s, 4, machineword.token(holding.StackWord, sp.low.identity + 8)), op.destination, w);
+  write(write(s, 4, machineword.token(holding.StackWord, sp.low.identity + 8)), op.destination, w)
 }
 
 function frame_step(s: State, op: isa.Op): State {
@@ -160,19 +160,19 @@ function frame_step(s: State, op: isa.Op): State {
   if at < -64 || at > 16 {
     return State { ...s, ok: false };
   }
-  return write(State { ...s, flags: if op.kind == instruction.LeaIns { s.flags } else { unknown_flags() } }, op.destination, machineword.token(holding.StackWord, at));
+  write(State { ...s, flags: if op.kind == instruction.LeaIns { s.flags } else { unknown_flags() } }, op.destination, machineword.token(holding.StackWord, at))
 }
 
 function frame_operand(w: machineword.Word, op: isa.Op): bool {
-  return exact(w, holding.StackWord) && op.width == 64 && (if op.kind == instruction.LeaIns { op.index < 0 } else { op.source < 0 });
+  exact(w, holding.StackWord) && op.width == 64 && (if op.kind == instruction.LeaIns { op.index < 0 } else { op.source < 0 })
 }
 
 function scalar(v: flow.Value): machineword.Word {
-  return if v.kind == flow.ConstantValue { machineword.number(v.identity as i64) } else { machineword.token(holding.ArgumentWord, v.identity as i64) };
+  if v.kind == flow.ConstantValue { machineword.number(v.identity as i64) } else { machineword.token(holding.ArgumentWord, v.identity as i64) }
 }
 
 function call_argument(s: State, register_entry: bool, i: i32): machineword.Word {
-  return if register_entry { s.regs[if i == 0 { 0 } else { 6 }] } else { stack_read(s, stack_cell(s.regs[4], i * 8, 64), 64) };
+  if register_entry { s.regs[if i == 0 { 0 } else { 6 }] } else { stack_read(s, stack_cell(s.regs[4], i * 8, 64), 64) }
 }
 
 function construct(s: State, r: flow.Relation, e: flow.Event, register_entry: bool): State {
@@ -201,7 +201,7 @@ function construct(s: State, r: flow.Relation, e: flow.Event, register_entry: bo
     i += 1;
   }
   let next = State { ...s, heap: n.heap, objects: s.objects.append(object), memory: memory };
-  return write(write(write(next, 0, machineword.token(holding.HeapWord, e.allocation as i64)), 6, machineword.token(holding.ClobberedWord, 0)), 7, machineword.number(r.words as i64));
+  write(write(write(next, 0, machineword.token(holding.HeapWord, e.allocation as i64)), 6, machineword.token(holding.ClobberedWord, 0)), 7, machineword.number(r.words as i64))
 }
 
 function consume(s: State, r: flow.Relation, e: flow.Event, register_entry: bool): State {
@@ -220,7 +220,7 @@ function consume(s: State, r: flow.Relation, e: flow.Event, register_entry: bool
   // %rcx holds the number of words of the box at the return. %rax is not known.
   next = write(write(next, 0, machineword.token(holding.UnknownWord, 0)), 1, machineword.number(r.words as i64));
   next = write(write(next, 2, machineword.number(obj.address)), 7, machineword.number(s.heap.head));
-  return write(next, 8, machineword.token(holding.FreeListWord, 0));
+  write(next, 8, machineword.token(holding.FreeListWord, 0))
 }
 
 function call(s: State, r: flow.Relation, producer: string, pc: i32, op: isa.Op): State {
@@ -240,11 +240,11 @@ function call(s: State, r: flow.Relation, producer: string, pc: i32, op: isa.Op)
   if op.symbol == "__fn___fern_box_dec" || op.symbol == "__fn___fern_box_dec.r" || op.symbol == "__fn___fern_box_dec.u" {
     next = consume(entered, r, e, op.symbol != "__fn___fern_box_dec");
   }
-  return State { ...next, event: s.event + 1, flags: unknown_flags() };
+  State { ...next, event: s.event + 1, flags: unknown_flags() }
 }
 
 function call_stack(sp: machineword.Word): bool {
-  return exact(sp, holding.StackWord) && sp.low.identity >= -56 && sp.low.identity <= 0 && sp.low.identity % 8 == 0;
+  exact(sp, holding.StackWord) && sp.low.identity >= -56 && sp.low.identity <= 0 && sp.low.identity % 8 == 0
 }
 
 function numeric(s: State, w: machineword.Word, width: i32): i64 {
@@ -255,7 +255,7 @@ function numeric(s: State, w: machineword.Word, width: i32): i64 {
     return w.high.identity * 4294967296 + w.low.identity;
   }
   let i = object_index(s, w);
-  return if width == 64 && i >= 0 { s.objects[i].address + 16 } else { -1 };
+  if width == 64 && i >= 0 { s.objects[i].address + 16 } else { -1 }
 }
 
 function compare(s: State, op: isa.Op): State {
@@ -263,7 +263,7 @@ function compare(s: State, op: isa.Op): State {
   let right = if op.kind == instruction.CompareIns { s.regs[op.source] } else { machineword.number(op.immediate as i64) };
   let a = numeric(s, left, op.width);
   let b = numeric(s, right, op.width);
-  return State { ...s, flags: Flags { left: a, right: b, width: op.width, known: a >= 0 && b >= 0 } };
+  State { ...s, flags: Flags { left: a, right: b, width: op.width, known: a >= 0 && b >= 0 } }
 }
 
 function branch(f: Flags, condition: string): i32 {
@@ -281,7 +281,7 @@ function branch(f: Flags, condition: string): i32 {
   if condition == "jne" || condition == "jnz" {
     return if a != b { 1 } else { 0 };
   }
-  return ordered_branch(f, condition);
+  ordered_branch(f, condition)
 }
 
 function ordered_branch(f: Flags, condition: string): i32 {
@@ -293,7 +293,7 @@ function ordered_branch(f: Flags, condition: string): i32 {
   if condition == "jae" || condition == "jnb" || condition == "jnc" {
     return if a >= b { 1 } else { 0 };
   }
-  return inclusive_branch(f, condition);
+  inclusive_branch(f, condition)
 }
 
 function inclusive_branch(f: Flags, condition: string): i32 {
@@ -305,7 +305,7 @@ function inclusive_branch(f: Flags, condition: string): i32 {
   if condition == "ja" || condition == "jnbe" {
     return if a > b { 1 } else { 0 };
   }
-  return signed_branch(f, condition);
+  signed_branch(f, condition)
 }
 
 function signed_branch(f: Flags, condition: string): i32 {
@@ -317,11 +317,11 @@ function signed_branch(f: Flags, condition: string): i32 {
   if condition == "jge" || condition == "jnl" {
     return if a >= b { 1 } else { 0 };
   }
-  return lesser_branch(f, condition, a, b);
+  lesser_branch(f, condition, a, b)
 }
 
 function signed(n: i64, width: i32): i64 {
-  return if width == 32 && n >= 2147483648 { n - 4294967296 } else { n };
+  if width == 32 && n >= 2147483648 { n - 4294967296 } else { n }
 }
 
 function lesser_branch(f: Flags, condition: string, a: i64, b: i64): i32 {
@@ -331,7 +331,7 @@ function lesser_branch(f: Flags, condition: string, a: i64, b: i64): i32 {
   if condition == "jle" || condition == "jng" {
     return if a <= b { 1 } else { 0 };
   }
-  return sign_branch(f, condition);
+  sign_branch(f, condition)
 }
 
 function sign_branch(f: Flags, condition: string): i32 {
@@ -342,7 +342,7 @@ function sign_branch(f: Flags, condition: string): i32 {
   if condition == "jns" {
     return if sign { 0 } else { 1 };
   }
-  return -1;
+  -1
 }
 
 function simple(s: State, op: isa.Op): State {
@@ -361,7 +361,7 @@ function simple(s: State, op: isa.Op): State {
   if op.kind == instruction.CompareImmediateIns || op.kind == instruction.CompareIns || op.kind == instruction.CompareMemoryIns {
     return compare(s, op);
   }
-  return State { ...s, ok: false };
+  State { ...s, ok: false }
 }
 
 function step(s: State, r: flow.Relation, producer: string, pc: i32, op: isa.Op): State {
@@ -374,7 +374,7 @@ function step(s: State, r: flow.Relation, producer: string, pc: i32, op: isa.Op)
   if op.kind == instruction.CallIns {
     return call(s, r, producer, pc, op);
   }
-  return simple(s, op);
+  simple(s, op)
 }
 
 function finished(s: State, original: State, r: flow.Relation): bool {
@@ -386,7 +386,7 @@ function finished(s: State, original: State, r: flow.Relation): bool {
       return false;
     }
   }
-  return finished_memory(s, original, r);
+  finished_memory(s, original, r)
 }
 
 function finished_memory(s: State, original: State, r: flow.Relation): bool {
@@ -400,12 +400,12 @@ function finished_memory(s: State, original: State, r: flow.Relation): bool {
       return false;
     }
   }
-  return heap.valid(heap.capacity_of(r.words), s.heap);
+  heap.valid(heap.capacity_of(r.words), s.heap)
 }
 
 function path(p: isa.ArrayProgram, r: flow.Relation, producer: string, params: i32, h: heap.Heap, register_entry: bool): bool {
   let original = initial(params, register_entry, h);
-  return execute(p, r, producer, original, if register_entry { p.register_entry } else { 0 });
+  execute(p, r, producer, original, if register_entry { p.register_entry } else { 0 })
 }
 
 function execute(p: isa.ArrayProgram, r: flow.Relation, producer: string, original: State, entry: i32): bool {
@@ -438,7 +438,7 @@ function execute(p: isa.ArrayProgram, r: flow.Relation, producer: string, origin
       pc += 1;
     }
   }
-  return false;
+  false
 }
 
 pub function check(output: ssaprepare.Output, caller: string, producer: string, initial_heap: heap.Heap): bool {
@@ -452,5 +452,5 @@ pub function check(output: ssaprepare.Output, caller: string, producer: string, 
     return false;
   }
   let name = "__fn_" + asmcore.sanitize_label(producer);
-  return path(p, r, name, row.rows[0].body.formed.f.nparams, initial_heap, false) && path(p, r, name, row.rows[0].body.formed.f.nparams, initial_heap, true);
+  path(p, r, name, row.rows[0].body.formed.f.nparams, initial_heap, false) && path(p, r, name, row.rows[0].body.formed.f.nparams, initial_heap, true)
 }

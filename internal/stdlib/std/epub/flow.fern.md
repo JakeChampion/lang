@@ -171,7 +171,7 @@ const SHEET: string[] = [
 
 // The style sheet of the defaults of XHTML, for the origin `css.Agent`.
 pub function sheet(): css.Stylesheet {
-  return css.parse(SHEET.join("\n"));
+  css.parse(SHEET.join("\n"))
 }
 ```
 
@@ -310,24 +310,24 @@ pub struct Options { width: f64, height: f64, language: string }
 // The options for a column of `width` CSS pixels. The lines of each
 // document are horizontal.
 pub function options(width: f64): Options {
-  return Options { width: width, height: 0.0, language: "" };
+  Options { width: width, height: 0.0, language: "" }
 }
 
 // `o` for a column of `height` CSS pixels from the top to the bottom. A
 // document that asks for vertical lines gets them.
 pub function (o: Options) with_height(height: f64): Options {
-  return Options { ...o, height: height };
+  Options { ...o, height: height }
 }
 
 // `o` in which `tag` is the language of the text that no `lang` attribute
 // applies to.
 pub function (o: Options) in_language(tag: string): Options {
-  return Options { ...o, language: tag };
+  Options { ...o, language: tag }
 }
 
 // The text of the run `r`.
 pub function (f: Flow) part(r: Run): string {
-  return slice_unchecked(f.text, r.from.max(0), r.to.min(f.text.len())).to_owned();
+  slice_unchecked(f.text, r.from.max(0), r.to.min(f.text.len())).to_owned()
 }
 
 // The first block of the element with the id `id`, or -1. An element at
@@ -337,7 +337,7 @@ pub function (f: Flow) block_of(id: string): i32 {
   let Some(k) = f.ids.index_of(id) else {
     return -1;
   };
-  return f.places[k];
+  f.places[k]
 }
 ```
 
@@ -454,7 +454,7 @@ function keys(names: string[]): i32[] {
     let other = OTHER_NAMES.index_of(name).unwrap_or(-1);
     out = out.append(if other >= 0 { OTHER_KEYS[other] } else { k });
   }
-  return out;
+  out
 }
 ```
 
@@ -594,7 +594,7 @@ struct Walk {
 
 // The frame of the root: the initial value of each inherited property.
 function root_frame(width: f64, lang: string): Frame {
-  return Frame {
+  Frame {
     node: -1,
     style: -1,
     cont: 0,
@@ -641,11 +641,11 @@ function root_frame(width: f64, lang: string): Frame {
     counter: 1,
     counted: false,
     whole: -1,
-  };
+  }
 }
 
 function (w: Walk) top(): Frame {
-  return w.stack[w.stack.len() - 1];
+  w.stack[w.stack.len() - 1]
 }
 
 const INITIAL: i32 = -1;
@@ -660,7 +660,7 @@ function (own w: Walk) hued(id: i32): Walk {
   let Some(c) = css.color(w.texts[id]) else {
     return Walk { ...w, colored: w.colored.with(id, 1u8) };
   };
-  return Walk { ...w, colored: w.colored.with(id, 2u8), colors: w.colors.with(id, c) };
+  Walk { ...w, colored: w.colored.with(id, 2u8), colors: w.colors.with(id, c) }
 }
 
 // `w` with the entries of the element at the place `k` of the style
@@ -684,19 +684,19 @@ function (own w: Walk) read(st: css.Styles, k: i32): Walk {
   }
   let hue = vals[P_COLOR];
   let mark = vals[P_MARK_COLOR];
-  return Walk { ...w, vals: vals, touched: touched }.hued(hue).hued(mark);
+  Walk { ...w, vals: vals, touched: touched }.hued(hue).hued(mark)
 }
 
 // Does the element in work have an entry for the property `p`?
 @inline
 function (w: Walk) has(p: i32): bool {
-  return w.vals[p] != ABSENT;
+  w.vals[p] != ABSENT
 }
 
 // The value of the property `p` of the element in work. "" for no entry,
 // and for an entry that gives the initial value.
 function (w: Walk) given(p: i32): string {
-  return if w.vals[p] < 0 { "" } else { w.texts[w.vals[p]] };
+  if w.vals[p] < 0 { "" } else { w.texts[w.vals[p]] }
 }
 ```
 
@@ -742,7 +742,7 @@ function (w: Walk) pick(p: i32, words: string[], kept: i32): i32 {
   if id < 0 {
     return if id == ABSENT { kept } else { 0 };
   }
-  return words.index_of(w.texts[id]).unwrap_or(kept);
+  words.index_of(w.texts[id]).unwrap_or(kept)
 }
 
 // A length of a box is not longer than this number of CSS pixels, as in
@@ -754,13 +754,13 @@ function bound(v: f64): f64 {
   if v > LONGEST {
     return LONGEST;
   }
-  return if v >= -LONGEST { v } else if v < -LONGEST { -LONGEST } else { 0.0 };
+  if v >= -LONGEST { v } else if v < -LONGEST { -LONGEST } else { 0.0 }
 }
 
 // The CSS pixels of the length `l`. `em` is the font size, and `whole`
 // is the length that a percentage is a part of.
 function (w: Walk) pixels(l: css.Length, em: f64, whole: f64): f64 {
-  return bound(l.pixels(em, w.root, whole, w.media));
+  bound(l.pixels(em, w.root, whole, w.media))
 }
 
 // The CSS pixels of the property `p`, or `none` when the element has no
@@ -770,7 +770,7 @@ function (w: Walk) size(p: i32, em: f64, whole: f64, none: f64): f64 {
   if id < 0 || !w.lengths[id] {
     return none;
   }
-  return w.pixels(w.lens[id], em, whole);
+  w.pixels(w.lens[id], em, whole)
 }
 
 // The number of the value `id` when it is a number with no unit from 1
@@ -784,7 +784,7 @@ function (w: Walk) plain(id: i32): f64 {
     css.Unitless => l.number,
     _ => 0.0,
   };
-  return if n >= 1.0 && n <= 1000.0 { n } else { 0.0 };
+  if n >= 1.0 && n <= 1000.0 { n } else { 0.0 }
 }
 
 // The count of the property `p`: `kept` for no entry and for a value
@@ -796,7 +796,7 @@ function (w: Walk) count(p: i32, kept: i32, initial: i32): i32 {
     return if id == ABSENT { kept } else { initial };
   }
   let n = w.plain(id);
-  return if n >= 1.0 && n.floor() == n { n as i32 } else { kept };
+  if n >= 1.0 && n.floor() == n { n as i32 } else { kept }
 }
 
 // The weight of the value of `font-weight`, for an element whose parent
@@ -813,7 +813,7 @@ function (w: Walk) weight(up: i32): i32 {
     return if up < 550 { 100 } else if up < 750 { 400 } else { 700 };
   }
   let n = w.plain(w.vals[P_WEIGHT]);
-  return if n >= 1.0 { n as i32 } else { up };
+  if n >= 1.0 { n as i32 } else { up }
 }
 
 // Does the value `text` have the word `word` among its parts?
@@ -821,7 +821,7 @@ function has_word(text: string, word: string): bool {
   if text.len() <= word.len() {
     return text == word;
   }
-  return text.contains(word) && css.parts(text).index_of(word).is_some();
+  text.contains(word) && css.parts(text).index_of(word).is_some()
 }
 ```
 
@@ -841,7 +841,7 @@ function (w: Walk) fonts(own f: Frame, up: i32): Frame {
   let slant = w.given(P_SLANT);
   let italic = if w.has(P_SLANT) { slant == "italic" || slant.starts_with("oblique") } else { f.italic };
   let caps = if w.has(P_VARIANT) { has_word(w.given(P_VARIANT), "small-caps") } else { f.caps };
-  return Frame { ...f, family: family, weight: weight, italic: italic, caps: caps };
+  Frame { ...f, family: family, weight: weight, italic: italic, caps: caps }
 }
 
 // `f` with the colour and the lines of the element in work.
@@ -851,7 +851,7 @@ function (w: Walk) paints(own f: Frame): Frame {
   let lines = w.given(P_DECORATION);
   let shift = w.given(P_SHIFT);
   let moved = if shift == "super" { 1 } else if shift == "sub" { -1 } else { 0 };
-  return Frame { ...f, color: color, underline: f.underline || has_word(lines, "underline"), strike: f.strike || has_word(lines, "line-through"), shift: f.shift + moved };
+  Frame { ...f, color: color, underline: f.underline || has_word(lines, "underline"), strike: f.strike || has_word(lines, "line-through"), shift: f.shift + moved }
 }
 
 // The marks of `text-emphasis-style`: a mark with a fill and an open mark
@@ -875,7 +875,7 @@ function mark_of(text: string, vertical: bool): string {
     shape = if k >= 0 { k } else { shape };
     hole = if part == "open" { 1 } else { hole };
   }
-  return MARKS[2 * shape + hole];
+  MARKS[2 * shape + hole]
 }
 
 // The value in `colors` that is the colour of the marks, or -1 for the
@@ -885,13 +885,13 @@ function (w: Walk) mark_hue(kept: i32): i32 {
   if id < 0 {
     return if id == ABSENT { kept } else { -1 };
   }
-  return if w.colored[id] == 2u8 { id } else if css.parts(w.texts[id]) == ["currentcolor"] { -1 } else { kept };
+  if w.colored[id] == 2u8 { id } else if css.parts(w.texts[id]) == ["currentcolor"] { -1 } else { kept }
 }
 
 // `f` with the values of the element in work for the text of a line.
 function (w: Walk) texts(own f: Frame): Frame {
   let spacing = if w.has(P_SPACING) { w.size(P_SPACING, f.size, 0.0, 0.0) } else { f.spacing };
-  return Frame {
+  Frame {
     ...f,
     spacing: spacing,
     white: w.pick(P_WHITE, WHITES, f.white),
@@ -903,12 +903,12 @@ function (w: Walk) texts(own f: Frame): Frame {
     list: w.pick(P_LIST, LISTS, if w.has(P_LIST) { 4 } else { f.list }),
     widows: w.count(P_WIDOWS, f.widows, 2),
     orphans: w.count(P_ORPHANS, f.orphans, 2),
-  };
+  }
 }
 
 // The value `text` of `text-align` without the prefix of a browser.
 function plain_align(text: string): string {
-  return if text.starts_with("-webkit-") { slice_unchecked(text, 8, text.len()).to_owned() } else if text.starts_with("-moz-") { slice_unchecked(text, 5, text.len()).to_owned() } else { text };
+  if text.starts_with("-webkit-") { slice_unchecked(text, 8, text.len()).to_owned() } else if text.starts_with("-moz-") { slice_unchecked(text, 5, text.len()).to_owned() } else { text }
 }
 
 // The length of the value `id` of `text-indent`: the first part of it.
@@ -920,7 +920,7 @@ function (w: Walk) indent(id: i32): Option[css.Length] {
     return Some(w.lens[id]);
   }
   let parts = css.parts(w.texts[id]);
-  return if parts.len() > 1 { css.length(parts[0]) } else { None };
+  if parts.len() > 1 { css.length(parts[0]) } else { None }
 }
 
 // `f` with the values of the element in work for a paragraph.
@@ -938,7 +938,7 @@ function (w: Walk) paragraphs(own f: Frame): Frame {
     css.Percent => true,
     _ => false,
   };
-  return Frame { ...f, align: align, rtl: rtl, indent: if part { bound(l.number) } else { w.pixels(l, f.size, 0.0) }, indent_part: part };
+  Frame { ...f, align: align, rtl: rtl, indent: if part { bound(l.number) } else { w.pixels(l, f.size, 0.0) }, indent_part: part }
 }
 
 // `f` with the distance between the baselines of the element in work. A
@@ -960,7 +960,7 @@ function (w: Walk) leads(own f: Frame): Frame {
   if l.number < 0.0 {
     return f;
   }
-  return Frame { ...f, lead: if times { 1 } else { 2 }, lead_by: if times { bound(l.number) } else { w.pixels(l, f.size, f.size) } };
+  Frame { ...f, lead: if times { 1 } else { 2 }, lead_by: if times { bound(l.number) } else { w.pixels(l, f.size, f.size) } }
 }
 
 // The frame of the element `n` with the font size `size`, in the element
@@ -986,19 +986,19 @@ function (w: Walk) inherited(up: Frame, n: i32, size: f64): Frame {
   if w.touched.len() == 0 {
     return f;
   }
-  return w.leads(w.paragraphs(w.texts(w.paints(w.fonts(f, up.weight)))));
+  w.leads(w.paragraphs(w.texts(w.paints(w.fonts(f, up.weight)))))
 }
 
 function same_font(a: Inline, b: Inline): bool {
-  return a.size == b.size && a.weight == b.weight && a.italic == b.italic && a.caps == b.caps && a.family == b.family && a.lang == b.lang;
+  a.size == b.size && a.weight == b.weight && a.italic == b.italic && a.caps == b.caps && a.family == b.family && a.lang == b.lang
 }
 
 function same_color(a: css.Color, b: css.Color): bool {
-  return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+  a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a
 }
 
 function same_paint(a: Inline, b: Inline): bool {
-  return same_color(a.color, b.color) && same_color(a.mark_color, b.mark_color) && a.mark == b.mark && a.underline == b.underline && a.strike == b.strike && a.shift == b.shift && a.spacing == b.spacing && a.wrap == b.wrap && a.across == b.across;
+  same_color(a.color, b.color) && same_color(a.mark_color, b.mark_color) && a.mark == b.mark && a.underline == b.underline && a.strike == b.strike && a.shift == b.shift && a.spacing == b.spacing && a.wrap == b.wrap && a.across == b.across
 }
 
 const PRIME: u32 = 16777619u32;
@@ -1007,7 +1007,7 @@ const PRIME: u32 = 16777619u32;
 // same hash: the sum makes -0 the same as 0.
 function keyed(h: u32, v: f64): u32 {
   let bits = f64_bits(v + 0.0);
-  return ((h ^ (bits & 0xffffffff) as u32) * PRIME ^ (bits >> 32 & 0xffffffff) as u32) * PRIME;
+  ((h ^ (bits & 0xffffffff) as u32) * PRIME ^ (bits >> 32 & 0xffffffff) as u32) * PRIME
 }
 
 // The hash `h` with each of its bits in each bit of the result. The
@@ -1016,7 +1016,7 @@ function keyed(h: u32, v: f64): u32 {
 function mixed(h: u32): u32 {
   let a = (h ^ h >> 16) * 0x85ebca6bu32;
   let b = (a ^ a >> 13) * 0xc2b2ae35u32;
-  return b ^ b >> 16;
+  b ^ b >> 16
 }
 
 // The key of the style `s` for the table of the styles.
@@ -1036,7 +1036,7 @@ function key_of(s: Inline): u32 {
   h = (h ^ (s.weight << 8 | flags) as u32) * PRIME;
   h = (h ^ color) * PRIME;
   h = (h ^ s.shift as u32) * PRIME;
-  return mixed(keyed(keyed(h, s.size), s.spacing));
+  mixed(keyed(keyed(h, s.size), s.spacing))
 }
 
 // The slot of the style `s` with the key `key` in the table `slots`, or
@@ -1047,7 +1047,7 @@ function slot_for(slots: i32[], list: Inline[], s: Inline, key: u32): i32 {
   while slots[at] >= 0 && !(same_font(list[slots[at]], s) && same_paint(list[slots[at]], s)) {
     at = at + 1 & last;
   }
-  return at;
+  at
 }
 
 // A table with two slots or more for each of `count` styles, with the
@@ -1064,13 +1064,13 @@ function table_for(list: Inline[], count: i32): i32[] {
   for k in 0..list.len() {
     slots = slots.with(slot_for(slots, list, list[k], key_of(list[k])), k);
   }
-  return slots;
+  slots
 }
 
 // `w` with a style for the text of the top element.
 function (own w: Walk) styled(): Walk {
   let at = w.stack.len() - 1;
-  return w.styled_at(at);
+  w.styled_at(at)
 }
 
 // `w` in which the open element `at` has its place in the styles.
@@ -1106,7 +1106,7 @@ function (own w: Walk) styled_at(at: i32): Walk {
     return Walk { ...w, stack: w.stack.with(at, Frame { ...f, style: k }) };
   }
   let new = w.inlines.len();
-  return Walk { ...w, inlines: w.inlines.append(s), slots: w.slots.with(slot, new), stack: w.stack.with(at, Frame { ...f, style: new }) };
+  Walk { ...w, inlines: w.inlines.append(s), slots: w.slots.with(slot, new), stack: w.stack.with(at, Frame { ...f, style: new }) }
 }
 ```
 
@@ -1130,7 +1130,7 @@ function (w: Walk) side(physical: i32, logical: i32, old: i32): i32 {
   if w.has(logical) {
     return logical;
   }
-  return if !w.has(physical) && w.has(old) { old } else { physical };
+  if !w.has(physical) && w.has(old) { old } else { physical }
 }
 
 // The property of the side `k` of the four properties from `first`. The
@@ -1147,28 +1147,28 @@ function (w: Walk) side_property(first: i32, ends: i32, along: i32, k: i32, rtl:
   let group = if (k & 1) == 0 { along } else { ends };
   let second = if (k & 1) == 0 { k == 2 } else { k == 1 != rtl };
   let logical = if second { group + 1 } else { group };
-  return w.side(first + w.edge(k), logical, logical + 2);
+  w.side(first + w.edge(k), logical, logical + 2)
 }
 
 // The side of the page that is the side `k` of the lines.
 @inline
 function (w: Walk) edge(k: i32): i32 {
-  return if w.vertical { k + 1 & 3 } else { k };
+  if w.vertical { k + 1 & 3 } else { k }
 }
 
 function (w: Walk) margins(rtl: bool, em: f64, whole: f64): Sides {
   let at = (k: i32): f64 => w.size(w.side_property(P_MARGIN, P_MARGIN_START, P_MARGIN_BEFORE, k, rtl), em, whole, 0.0);
-  return Sides { top: at(0), right: at(1), bottom: at(2), left: at(3) };
+  Sides { top: at(0), right: at(1), bottom: at(2), left: at(3) }
 }
 
 function (w: Walk) paddings(rtl: bool, em: f64, whole: f64): Sides {
   let at = (k: i32): f64 => w.size(w.side_property(P_PADDING, P_PADDING_START, P_PADDING_BEFORE, k, rtl), em, whole, 0.0);
-  return Sides { top: at(0), right: at(1), bottom: at(2), left: at(3) };
+  Sides { top: at(0), right: at(1), bottom: at(2), left: at(3) }
 }
 
 // Is the margin of the side `k` `auto`?
 function (w: Walk) is_auto(k: i32, rtl: bool): bool {
-  return w.given(w.side_property(P_MARGIN, P_MARGIN_START, P_MARGIN_BEFORE, k, rtl)) == "auto";
+  w.given(w.side_property(P_MARGIN, P_MARGIN_START, P_MARGIN_BEFORE, k, rtl)) == "auto"
 }
 
 // The width of the border of the side `side`: 0 with no border style.
@@ -1182,12 +1182,12 @@ function (w: Walk) border(side: i32, em: f64): f64 {
   if text == "thin" {
     return 1.0;
   }
-  return if text == "thick" { 5.0 } else { w.size(P_BORDER + k, em, 0.0, 3.0).max(0.0) };
+  if text == "thick" { 5.0 } else { w.size(P_BORDER + k, em, 0.0, 3.0).max(0.0) }
 }
 
 // `w` with the margin `m` among the margins that touch.
 function (own w: Walk) margin(m: f64): Walk {
-  return Walk { ...w, pos: w.pos.max(m), neg: w.neg.min(m) };
+  Walk { ...w, pos: w.pos.max(m), neg: w.neg.min(m) }
 }
 
 // `w` after a border or a padding of `space` CSS pixels, or after the
@@ -1203,7 +1203,7 @@ function (own w: Walk) settled(space: f64, barrier: bool): Walk {
     let f = w.stack[k];
     w = Walk { ...w, stack: w.stack.with(k, Frame { ...f, edged: true, base: at }), based: k + 1 };
   }
-  return Walk { ...w, solid: at + space, pos: 0.0, neg: 0.0 };
+  Walk { ...w, solid: at + space, pos: 0.0, neg: 0.0 }
 }
 
 // The width of the content of a block in a box of `whole` CSS pixels,
@@ -1216,7 +1216,7 @@ function (w: Walk) wide(em: f64, whole: f64, fill: f64): f64 {
   if most >= 0.0 && most < (if given < 0.0 { fill } else { given }) {
     return most;
   }
-  return given;
+  given
 }
 
 // `f` as the frame of a block with the margins `m` and the borders and
@@ -1231,7 +1231,7 @@ function (w: Walk) placed(own f: Frame, up: Frame, m: Sides, inner: Sides): Fram
   let left_auto = w.is_auto(3, f.rtl);
   let right_auto = w.is_auto(1, f.rtl);
   let before = if left_auto && right_auto { free / 2.0 } else if left_auto || up.rtl && !right_auto { free } else { 0.0 };
-  return Frame { ...f, left: up.left + m.left + inner.left + before, right: up.right + m.right + inner.right + free - before, width: given };
+  Frame { ...f, left: up.left + m.left + inner.left + before, right: up.right + m.right + inner.right + free - before, width: given }
 }
 
 // The kinds of box. An element with no box has the kind `NoBox`, and the
@@ -1247,18 +1247,18 @@ function (w: Walk) display(): Display {
   if text == "" || text.starts_with("inline") || text.starts_with("ruby") {
     return Inline;
   }
-  return match text {
+  match text {
     "none" | "table-column" | "table-column-group" => NoBox,
     "list-item" => ListItem,
     "table-cell" | "table-caption" | "flow-root" => Cell,
     "contents" => Contents,
     _ => Block,
-  };
+  }
 }
 
 // The stronger of two breaks: a new page, then `avoid`, then none.
 function stronger(a: i32, b: i32): i32 {
-  return if a >= b { a } else { b };
+  if a >= b { a } else { b }
 }
 
 // `w` at the top edge of the block `f` of the kind `kind`, and the frame
@@ -1289,7 +1289,7 @@ function (own w: Walk) block_top(own f: Frame, kind: Display): (Walk, Frame) {
   let before = BREAK_KINDS[w.pick(P_BEFORE, BREAKS, 0)];
   let next = Walk { ...w, brk: stronger(w.brk, before) }.margin(m.top).settled(inner.top, barrier);
   let base = next.solid;
-  return (next, Frame { ...boxed, edged: inner.top > 0.0 || barrier, base: base });
+  (next, Frame { ...boxed, edged: inner.top > 0.0 || barrier, base: base })
 }
 
 // `w` with a content that is not higher than its start `base`: negative
@@ -1299,7 +1299,7 @@ function (own w: Walk) floored(base: f64, closed: bool): Walk {
   if closed {
     return if w.solid + w.pos + w.neg < base { Walk { ...w, solid: base, pos: 0.0, neg: 0.0 } } else { w };
   }
-  return if w.solid < base { Walk { ...w, solid: base } } else { w };
+  if w.solid < base { Walk { ...w, solid: base } } else { w }
 }
 
 // `w` at the bottom edge of the block of the frame `f`.
@@ -1318,7 +1318,7 @@ function (own w: Walk) block_bottom(f: Frame): Walk {
     w
   };
   let next = fit.settled(f.solid, f.barrier).margin(f.bottom);
-  return Walk { ...next, brk: stronger(next.brk, f.after) };
+  Walk { ...next, brk: stronger(next.brk, f.after) }
 }
 ```
 
@@ -1327,15 +1327,15 @@ function (own w: Walk) block_bottom(f: Frame): Walk {
 ```fern
 <<blocks>>=
 function break_of(k: i32): Break {
-  return if k == 1 { Avoid } else if k == 2 { Page } else if k == 3 { LeftPage } else if k == 4 { RightPage } else { Anywhere };
+  if k == 1 { Avoid } else if k == 2 { Page } else if k == 3 { LeftPage } else if k == 4 { RightPage } else { Anywhere }
 }
 
 function align_of(k: i32): Align {
-  return if k == 1 { End } else if k == 2 { Left } else if k == 3 { Right } else if k == 4 { Center } else if k == 5 { Justify } else { Start };
+  if k == 1 { End } else if k == 2 { Left } else if k == 3 { Right } else if k == 4 { Center } else if k == 5 { Justify } else { Start }
 }
 
 function leading_of(f: Frame): Leading {
-  return if f.lead == 1 { Times(f.lead_by) } else if f.lead == 2 { Pixels(f.lead_by) } else { Normal };
+  if f.lead == 1 { Times(f.lead_by) } else if f.lead == 2 { Pixels(f.lead_by) } else { Normal }
 }
 
 // `w` with a block of the kind `kind` for the runs from `from`. The
@@ -1366,7 +1366,7 @@ function (own w: Walk) emitted(kind: Kind, node: i32, from: i32, picture: i32): 
     picture: picture,
     style: c.style,
   };
-  return Walk { ...w, blocks: w.blocks.append(b), pos: 0.0, neg: 0.0, solid: 0.0, brk: 0, marker: "", marked: -1 };
+  Walk { ...w, blocks: w.blocks.append(b), pos: 0.0, neg: 0.0, solid: 0.0, brk: 0, marker: "", marked: -1 }
 }
 
 // `w` with no open block of text. An open block with a run becomes a
@@ -1381,7 +1381,7 @@ function (own w: Walk) closed(): Walk {
     return at;
   }
   let node = at.stack[at.top().cont].node;
-  return at.emitted(Text, node, from, -1);
+  at.emitted(Text, node, from, -1)
 }
 
 // `w` with an open block of text.
@@ -1389,7 +1389,7 @@ function (own w: Walk) opened(): Walk {
   if w.open {
     return w;
   }
-  return Walk { ...w, open: true, first: w.runs.len(), space: LineStart, word: false };
+  Walk { ...w, open: true, first: w.runs.len(), space: LineStart, word: false }
 }
 ```
 
@@ -1403,7 +1403,7 @@ Thus a space is not written when the walk reads it. `SpaceWaits` tells that a sp
 <<text>>=
 @inline
 function is_space(c: u8): bool {
-  return c == 32u8 || c == 10u8 || c == 9u8 || c == 13u8 || c == 12u8;
+  c == 32u8 || c == 10u8 || c == 9u8 || c == 13u8 || c == 12u8
 }
 
 // The first place from `i` in `s` with white space, or the length.
@@ -1413,7 +1413,7 @@ function word_end(s: string, i: i32): i32 {
   while j < n && !is_space(s[j]) {
     j += 1;
   }
-  return j;
+  j
 }
 
 // The text `s` with a capital at the start of each word. `word` tells
@@ -1439,7 +1439,7 @@ function capitals(s: string, word: bool): string {
   }
   let out = buf_take(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // The text `s` with the letters that `text-transform` asks for.
@@ -1450,7 +1450,7 @@ function shaped(s: string, transform: i32, word: bool): string {
   if transform == 2 {
     return s.to_lower();
   }
-  return if transform == 3 { capitals(s, word) } else { s };
+  if transform == 3 { capitals(s, word) } else { s }
 }
 
 // Does `s` end in a letter or a digit?
@@ -1459,7 +1459,7 @@ function ends_word(s: string, before: bool): bool {
     return before;
   }
   let c = s[s.len() - 1];
-  return c >= 128u8 || c >= 48u8 && c <= 57u8 || c >= 65u8 && c <= 90u8 || c >= 97u8 && c <= 122u8;
+  c >= 128u8 || c >= 48u8 && c <= 57u8 || c >= 65u8 && c <= 90u8 || c >= 97u8 && c <= 122u8
 }
 
 // `w` with a run for the bytes of the buffer from `start`, when it has
@@ -1470,7 +1470,7 @@ function (own w: Walk) run(start: i32, node: i32, picture: i32): Walk {
     return w;
   }
   let at = w.stack.len() - 1;
-  return Walk { ...w, runs: w.runs.append(Run { from: start, to: end, style: w.stack[at].style, node: node, link: w.stack[at].link, picture: picture }) };
+  Walk { ...w, runs: w.runs.append(Run { from: start, to: end, style: w.stack[at].style, node: node, link: w.stack[at].link, picture: picture }) }
 }
 
 // `w` with the space that waits at the end of the text. The space is of
@@ -1484,7 +1484,7 @@ function (own w: Walk) joined(): Walk {
     let r = w.runs[last];
     return Walk { ...w, runs: w.runs.with(last, Run { ...r, to: at + 1 }) };
   }
-  return Walk { ...w, runs: w.runs.append(Run { from: at, to: at + 1, style: w.gap_style, node: w.gap_node, link: w.gap_link, picture: -1 }) };
+  Walk { ...w, runs: w.runs.append(Run { from: at, to: at + 1, style: w.gap_style, node: w.gap_node, link: w.gap_link, picture: -1 }) }
 }
 
 // `w` with the space that waits.
@@ -1493,7 +1493,7 @@ function (own w: Walk) spaced(): Walk {
     return w;
   }
   let at = w.joined();
-  return Walk { ...at, space: AfterText };
+  Walk { ...at, space: AfterText }
 }
 
 // `w` with the bytes `s[from:to]` of the node `node`, and each sequence
@@ -1531,7 +1531,7 @@ function (own w: Walk) collapsed(s: string, from: i32, to: i32, node: i32): Walk
   if start < 0 {
     return w;
   }
-  return w.run(start, node, -1);
+  w.run(start, node, -1)
 }
 
 // `w` with the text `s` of the node `node`: each line feed stays, and
@@ -1544,7 +1544,7 @@ function (own w: Walk) lined(s: string, node: i32): Walk {
       from = i + 1;
     }
   }
-  return w.collapsed(s, from, s.len(), node);
+  w.collapsed(s, from, s.len(), node)
 }
 
 // `w` with the text `s` of the node `node` as it is.
@@ -1556,7 +1556,7 @@ function (own w: Walk) kept(s: string, node: i32): Walk {
   let start = buf_len(at.h);
   buf_push(at.h, s);
   let next = Walk { ...at, space: if s[s.len() - 1] == 10u8 { LineStart } else { AfterText } };
-  return next.run(start, node, -1);
+  next.run(start, node, -1)
 }
 
 // `w` with the line feed of a `br` element or of a text with
@@ -1566,7 +1566,7 @@ function (own w: Walk) line_break(n: i32): Walk {
   let start = buf_len(at.h);
   buf_push_byte(at.h, 10);
   let next = Walk { ...at, space: LineStart, word: false };
-  return next.run(start, n, -1);
+  next.run(start, n, -1)
 }
 
 // `w` with the text of the text node `n`.
@@ -1580,7 +1580,7 @@ function (own w: Walk) text(d: xml.Document, n: i32): Walk {
   let word = ends_word(s, w.word);
   let at = w.opened().styled();
   let next = if keeps { at.kept(s, n) } else if f.white == WHITE_PRE_LINE { at.lined(s, n) } else { at.collapsed(s, 0, s.len(), n) };
-  return Walk { ...next, word: word };
+  Walk { ...next, word: word }
 }
 ```
 
@@ -1604,7 +1604,7 @@ function roman(n: i32): string {
       left -= ROMAN_VALUES[k];
     }
   }
-  return out;
+  out
 }
 
 const LATIN: string = "abcdefghijklmnopqrstuvwxyz";
@@ -1622,7 +1622,7 @@ function letters(n: i32, alphabet: string, size: i32): string {
     out = slice_unchecked(alphabet, k * size, k * size + size).to_owned() + out;
     left = (left - 1) / count;
   }
-  return out;
+  out
 }
 
 // The text of the number `n` from 1 in the list style `list` of letters
@@ -1635,7 +1635,7 @@ function spelled(list: i32, n: i32): string {
     return n.to_string();
   }
   let low = if list >= 10 { roman(n) } else { letters(n, LATIN, 1) };
-  return if list == 6 || list == 8 || list == 10 { low } else { low.to_ascii_upper() };
+  if list == 6 || list == 8 || list == 10 { low } else { low.to_ascii_upper() }
 }
 
 // The text of the number `n` in the list style `list`, without its dot.
@@ -1644,7 +1644,7 @@ function numbered(list: i32, n: i32): string {
   if list == 5 && n >= 0 && n < 10 {
     return "0" + n.to_string();
   }
-  return if list >= 6 && n >= 1 { spelled(list, n) } else { n.to_string() };
+  if list >= 6 && n >= 1 { spelled(list, n) } else { n.to_string() }
 }
 
 const BULLETS: string[] = ["•", "◦", "▪"];
@@ -1657,7 +1657,7 @@ function marker_of(list: i32, n: i32): string {
   if list < 3 {
     return BULLETS[list];
   }
-  return numbered(list, n) + ".";
+  numbered(list, n) + "."
 }
 
 // The whole number of the attribute `name` of the element `n`.
@@ -1668,7 +1668,7 @@ function number_of(d: xml.Document, n: i32, name: string): Option[i32] {
   let Some(l) = css.length(text.trim()) else {
     return None;
   };
-  return if l.number > -1000000000.0 && l.number < 1000000000.0 { Some(l.number as i32) } else { None };
+  if l.number > -1000000000.0 && l.number < 1000000000.0 { Some(l.number as i32) } else { None }
 }
 
 // `w` with a block with no text for a list item that has a marker and
@@ -1679,7 +1679,7 @@ function (own w: Walk) bare(): Walk {
   }
   let from = w.runs.len();
   let node = w.marked;
-  return w.emitted(Text, node, from, -1);
+  w.emitted(Text, node, from, -1)
 }
 
 // `w` with the marker of the list item `n` of the style `style`. The
@@ -1690,7 +1690,7 @@ function (own w: Walk) item(d: xml.Document, n: i32, style: i32, list: i32): Wal
   let next = if f.counted { f.counter } else { number_of(d, f.node, "start").unwrap_or(1) };
   let number = number_of(d, n, "value").unwrap_or(next);
   let at = if w.marked >= 0 { w.bare() } else { w };
-  return Walk { ...at, stack: at.stack.with(list, Frame { ...f, counter: number + 1, counted: true }), marker: marker_of(style, number), marked: n };
+  Walk { ...at, stack: at.stack.with(list, Frame { ...f, counter: number + 1, counted: true }), marker: marker_of(style, number), marked: n }
 }
 
 // The length of the attribute or of the property of a picture.
@@ -1705,7 +1705,7 @@ function (w: Walk) measure(d: xml.Document, n: i32, name: string, p: i32, em: f6
   let Some(l) = css.length(text.trim()) else {
     return 0.0;
   };
-  return w.pixels(l, em, whole).max(0.0);
+  w.pixels(l, em, whole).max(0.0)
 }
 
 // `w` with the top frame as the box of a rule, or of a picture that is
@@ -1720,7 +1720,7 @@ function (own w: Walk) boxed(m: Sides, rule: bool): Walk {
     return Walk { ...w, stack: w.stack.with(at, box) };
   }
   let align = if !w.is_auto(3, f.rtl) { 2 } else if w.is_auto(1, f.rtl) { 4 } else { 3 };
-  return Walk { ...w, stack: w.stack.with(at, Frame { ...f, cont: at, left: c.left + m.left, right: c.right + m.right, align: align }) };
+  Walk { ...w, stack: w.stack.with(at, Frame { ...f, cont: at, left: c.left + m.left, right: c.right + m.right, align: align }) }
 }
 
 // U+FFFC, the character that is in the place of an object.
@@ -1745,7 +1745,7 @@ function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: Display
   let start = buf_len(at.h);
   buf_push(at.h, OBJECT);
   let next = Walk { ...at, space: AfterText, word: false };
-  return next.run(start, n, k);
+  next.run(start, n, k)
 }
 
 // `w` with the rule of an `hr` element `n`.
@@ -1754,7 +1754,7 @@ function (own w: Walk) rule(n: i32, up: Frame): Walk {
   let m = w.margins(up.rtl, up.size, c.width);
   let at = w.closed().margin(m.top).boxed(m, true);
   let from = at.runs.len();
-  return at.emitted(Rule, n, from, -1).margin(m.bottom);
+  at.emitted(Rule, n, from, -1).margin(m.bottom)
 }
 
 // An open `ruby` element, whose place in the stack is `depth`. The texts
@@ -1765,7 +1765,7 @@ struct Bases { depth: i32, first: i32, next: i32 }
 
 // Is the element of the top frame a `ruby` element?
 function (w: Walk) in_ruby(): bool {
-  return w.bases.len() > 0 && w.bases[w.bases.len() - 1].depth == w.stack.len() - 1;
+  w.bases.len() > 0 && w.bases[w.bases.len() - 1].depth == w.stack.len() - 1
 }
 
 // `w` in the element `n` of the top frame, which can be a `ruby` element
@@ -1779,7 +1779,7 @@ function (own w: Walk) based_at(d: xml.Document, n: i32): Walk {
   if w.bases.len() == 0 || !d.has_local(n, "rb") || w.starts[w.starts.len() - 1] == here {
     return w;
   }
-  return Walk { ...w, starts: w.starts.append(here) };
+  Walk { ...w, starts: w.starts.append(here) }
 }
 
 // `text` with one space for each sequence of white space, and with no
@@ -1794,7 +1794,7 @@ function trimmed(text: string): string {
     }
     i = j.max(i + 1);
   }
-  return words.join(" ");
+  words.join(" ")
 }
 
 // `w` with the text of the `rt` element `n`.
@@ -1811,7 +1811,7 @@ function (own w: Walk) noted(d: xml.Document, n: i32, transform: i32): Walk {
   let at = Walk { ...w, bases: w.bases.with(last, Bases { ...b, next: b.next + 1 }) }.styled();
   let text = trimmed(shaped(d.text(n), transform, false));
   let r = Ruby { from: from.max(line).min(to), to: to, text: text, style: at.top().style, node: n, mark: false };
-  return if text == "" { at } else { Walk { ...at, rubies: at.rubies.append(r) } };
+  if text == "" { at } else { Walk { ...at, rubies: at.rubies.append(r) } }
 }
 
 // The bytes `from` to `to` of `text` with no space at the ends, and with
@@ -1830,7 +1830,7 @@ function inner_of(text: string, from: i32, to: i32): (i32, i32) {
   while a < z && is_space(text[a]) {
     a += 1;
   }
-  return (a, z);
+  (a, z)
 }
 
 // The texts `all` with their bytes in `text`. A text for no byte goes
@@ -1849,13 +1849,13 @@ function rubies_of(text: string, all: Ruby[]): Ruby[] {
     }
     end = end.max(r.to);
   }
-  return with_parts(out, parts);
+  with_parts(out, parts)
 }
 
 // `out` whose last ruby has the texts `parts`.
 function with_parts(own out: Ruby[], parts: string[]): Ruby[] {
   let last = out.len() - 1;
-  return if last < 0 || parts.len() < 2 { out } else { out.with(last, Ruby { ...out[last], text: parts.join(" ") }) };
+  if last < 0 || parts.len() < 2 { out } else { out.with(last, Ruby { ...out[last], text: parts.join(" ") }) }
 }
 
 // Is the code point `c` in one of the ranges `all`, which are pairs of a
@@ -1871,7 +1871,7 @@ function is_in(all: i32[], c: i32): bool {
       hi = mid;
     }
   }
-  return 2 * lo < all.len() && all[2 * lo] <= c;
+  2 * lo < all.len() && all[2 * lo] <= c
 }
 
 // The punctuation that takes an emphasis mark, as CSS Text Decoration
@@ -1883,7 +1883,7 @@ const MARKED_SIGNS: string = "#%‰‱٪؉؊&⁊@§¶⁋⁂＃％＆＠﹟﹠﹪
 struct Unmarked { spaces: i32[], controls: i32[], formats: i32[], signs: i32[] }
 
 function ranges(name: string): i32[] {
-  return unicode.property_ranges(name).unwrap_or([]);
+  unicode.property_ranges(name).unwrap_or([])
 }
 
 function (u: Unmarked) has(text: string, from: i32, to: i32): bool {
@@ -1891,12 +1891,12 @@ function (u: Unmarked) has(text: string, from: i32, to: i32): bool {
   if is_in(u.spaces, c) || is_in(u.controls, c) || is_in(u.formats, c) {
     return true;
   }
-  return is_in(u.signs, c) && !MARKED_SIGNS.contains(slice_unchecked(text, from, to));
+  is_in(u.signs, c) && !MARKED_SIGNS.contains(slice_unchecked(text, from, to))
 }
 
 // The style of the marks of the text with the style `s`.
 function style_of_mark(s: Inline): Inline {
-  return Inline { ...s, size: s.size / 2.0, color: s.mark_color, underline: false, strike: false, shift: 0, spacing: 0.0, across: false, mark: "" };
+  Inline { ...s, size: s.size / 2.0, color: s.mark_color, underline: false, strike: false, shift: 0, spacing: 0.0, across: false, mark: "" }
 }
 
 // The styles `styles` with the style of the marks of each one that has
@@ -1913,7 +1913,7 @@ function styles_with_marks(own styles: Inline[]): (Inline[], i32[]) {
       styles = styles.append(style_of_mark(s));
     }
   }
-  return (styles, small);
+  (styles, small)
 }
 
 // `out` with a ruby for each character of the bytes `from` to `to` of the
@@ -1927,7 +1927,7 @@ function marked(own out: Ruby[], none: Unmarked, text: string, r: Run, from: i32
     }
     i = end;
   }
-  return out;
+  out
 }
 
 // The rubies `rubies` of a flow with a ruby for each character that has an
@@ -1956,7 +1956,7 @@ function with_marks(text: string, runs: Run[], styles: Inline[], small: i32[], o
       }
     }
   }
-  return out;
+  out
 }
 
 const XML_SPACE: string = "http://www.w3.org/XML/1998/namespace";
@@ -1982,7 +1982,7 @@ function (own w: Walk) attributed(d: xml.Document, n: i32, own f: Frame): (Walk,
     return (at, f);
   };
   let link = at.links.len();
-  return (Walk { ...at, links: at.links.append(href) }, Frame { ...f, link: link });
+  (Walk { ...at, links: at.links.append(href) }, Frame { ...f, link: link })
 }
 
 // 1 for a line break, 2 for a picture, 3 for a rule and 4 for an `rt`
@@ -1996,7 +1996,7 @@ function replaced(d: xml.Document, n: i32): i32 {
   if name == "br" {
     return 1;
   }
-  return if name == "img" || name == "svg" { 2 } else if name == "hr" { 3 } else if name == "rt" { 4 } else { 0 };
+  if name == "img" || name == "svg" { 2 } else if name == "hr" { 3 } else if name == "rt" { 4 } else { 0 }
 }
 
 // `w` with the box of the element `n` that has no children in the flow:
@@ -2011,7 +2011,7 @@ function (own w: Walk) atom(d: xml.Document, n: i32, what: i32, f: Frame, kind: 
   if what == 4 {
     return w.noted(d, n, f.transform);
   }
-  return w.rule(n, f);
+  w.rule(n, f)
 }
 
 // `w` at the start of the element `n`, and true when the walk goes to
@@ -2043,7 +2043,7 @@ function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, 
   let (edged, boxed) = at.block_top(f, kind);
   let listed = if kind == ListItem { edged.item(d, n, style, up.cont) } else { edged };
   let based = listed.based + (if boxed.edged { 1 } else { 0 });
-  return (Walk { ...listed, stack: listed.stack.append(boxed), based: based }, true);
+  (Walk { ...listed, stack: listed.stack.append(boxed), based: based }, true)
 }
 
 // `w` at the end of the element of the top frame.
@@ -2060,7 +2060,7 @@ function (own w: Walk) left(): Walk {
   let bare = if done.stack[depth].item && done.marked == done.stack[depth].node { done.bare() } else { done };
   let f = bare.stack[depth];
   let popped = Walk { ...bare, stack: bare.stack.truncate(depth), based: bare.based.min(depth) };
-  return popped.block_bottom(f);
+  popped.block_bottom(f)
 }
 ```
 
@@ -2072,12 +2072,12 @@ The walk does not call itself. `path` has the open elements, and the walk goes t
 <<the flow>>=
 // `w` at the node `n`, and true when the walk goes to its children.
 function (own w: Walk) visited(d: xml.Document, st: css.Styles, n: i32): (Walk, bool) {
-  return match d.kind(n) {
+  match d.kind(n) {
     xml.Element => w.entered(d, st, n),
     xml.Text => (w.text(d, n), false),
     xml.CData => (w.text(d, n), false),
     _ => (w, false),
-  };
+  }
 }
 
 // `w` after the nodes below the node `root`.
@@ -2103,7 +2103,7 @@ function (own w: Walk) walked(d: xml.Document, st: css.Styles, root: i32): Walk 
       here = d.next(parent, n);
     }
   }
-  return w;
+  w
 }
 
 // `w` in which `vertical` tells if the document asks for vertical lines.
@@ -2117,7 +2117,7 @@ function (own w: Walk) turned(d: xml.Document, st: css.Styles): Walk {
       mode = if w.has(P_WRITING) { w.given(P_WRITING) } else { mode };
     }
   }
-  return Walk { ...w, at: -1, vertical: mode.starts_with("vertical-") || mode == "tb-rl" || mode == "tb" };
+  Walk { ...w, at: -1, vertical: mode.starts_with("vertical-") || mode == "tb-rl" || mode == "tb" }
 }
 
 // The flow of the document `d` with the style `styles` of its elements.
@@ -2196,6 +2196,6 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
   buf_free(w.h);
   let (styles_of, small) = styles_with_marks(w.inlines);
   let noted = with_marks(text, w.runs, styles_of, small, rubies_of(text, w.rubies));
-  return Flow { text: text, blocks: w.blocks, runs: w.runs, styles: styles_of, pictures: w.pictures, rubies: noted, links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical };
+  Flow { text: text, blocks: w.blocks, runs: w.runs, styles: styles_of, pictures: w.pictures, rubies: noted, links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical }
 }
 ```

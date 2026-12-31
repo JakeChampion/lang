@@ -4,57 +4,57 @@ import "./tty";
 import "./utmp_abi";
 
 pub function empty_type(): i32 {
-  return 0;
+  0
 }
 
 pub function run_lvl(): i32 {
-  return 1;
+  1
 }
 
 pub function boot_time(): i32 {
-  return 2;
+  2
 }
 
 pub function new_time(): i32 {
   if darwin() {
     return 4;
   }
-  return 3;
+  3
 }
 
 pub function old_time(): i32 {
   if darwin() {
     return 3;
   }
-  return 4;
+  4
 }
 
 pub function init_process(): i32 {
-  return 5;
+  5
 }
 
 pub function login_process(): i32 {
-  return 6;
+  6
 }
 
 pub function user_process(): i32 {
-  return 7;
+  7
 }
 
 pub function dead_process(): i32 {
-  return 8;
+  8
 }
 
 function signature_type(): i32 {
-  return 10;
+  10
 }
 
 function darwin(): bool {
-  return target_os() == "darwin";
+  target_os() == "darwin"
 }
 
 function time64_compat32(): bool {
-  return target_arch() == "x86-64";
+  target_arch() == "x86-64"
 }
 
 pub function record_bytes(): i32 {
@@ -64,7 +64,7 @@ pub function record_bytes(): i32 {
   if time64_compat32() {
     return 384;
   }
-  return 400;
+  400
 }
 
 function sec_at(bs: u8[], off: i32): i64 {
@@ -75,7 +75,7 @@ function sec_at(bs: u8[], off: i32): i64 {
     }
     return seconds as i64;
   }
-  return i64_at(bs, off + 344);
+  i64_at(bs, off + 344)
 }
 
 pub struct Entry { kind: i32, pid: i32, line: string, id: string, user: string, host: string, sec: i64, term: i32, exit: i32 }
@@ -84,18 +84,18 @@ pub function default_path(): string {
   if darwin() {
     return "/var/run/utmpx";
   }
-  return "/var/run/utmp";
+  "/var/run/utmp"
 }
 
 function opened_path(path: string): string {
   if !darwin() || path.len() > 0 && path.len() < 1024 && path[path.len() - 1] as i32 == 120 {
     return path;
   }
-  return default_path();
+  default_path()
 }
 
 function u16_at(bs: u8[], off: i32): i32 {
-  return bs[off] as i32 + bs[off + 1] as i32 * 256;
+  bs[off] as i32 + bs[off + 1] as i32 * 256
 }
 
 function i16_at(bs: u8[], off: i32): i32 {
@@ -103,7 +103,7 @@ function i16_at(bs: u8[], off: i32): i32 {
   if v > 32767 {
     return v - 65536;
   }
-  return v;
+  v
 }
 
 function i32_at(bs: u8[], off: i32): i32 {
@@ -111,7 +111,7 @@ function i32_at(bs: u8[], off: i32): i32 {
   if v > 2147483647 as i64 {
     v = v - 4294967296 as i64;
   }
-  return v as i32;
+  v as i32
 }
 
 function i64_at(bs: u8[], off: i32): i64 {
@@ -121,7 +121,7 @@ function i64_at(bs: u8[], off: i32): i64 {
     v = v * (256 as i64) + bs[off + i] as i64;
     i -= 1;
   }
-  return v;
+  v
 }
 
 function field_at(bs: u8[], off: i32, width: i32): string {
@@ -135,14 +135,14 @@ function field_at(bs: u8[], off: i32, width: i32): string {
     out = out.append(bs[off + i]);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function entry_at(bs: u8[], off: i32): Entry {
   if darwin() {
     return Entry { kind: u16_at(bs, off + 296), pid: i32_at(bs, off + 292), line: field_at(bs, off + 260, 32), id: field_at(bs, off + 256, 4), user: field_at(bs, off + 0, 256), host: field_at(bs, off + 308, 256), sec: i32_at(bs, off + 300) as i64, term: 0, exit: 0 };
   }
-  return Entry { kind: u16_at(bs, off + 0), pid: i32_at(bs, off + 4), line: field_at(bs, off + 8, 32), id: field_at(bs, off + 40, 4), user: field_at(bs, off + 44, 32), host: field_at(bs, off + 76, 256), sec: sec_at(bs, off), term: i16_at(bs, off + 332), exit: i16_at(bs, off + 334) };
+  Entry { kind: u16_at(bs, off + 0), pid: i32_at(bs, off + 4), line: field_at(bs, off + 8, 32), id: field_at(bs, off + 40, 4), user: field_at(bs, off + 44, 32), host: field_at(bs, off + 76, 256), sec: sec_at(bs, off), term: i16_at(bs, off + 332), exit: i16_at(bs, off + 334) }
 }
 
 pub function read_all(path: string): Entry[] {
@@ -192,11 +192,11 @@ function signed(bs: u8[]): bool {
     }
     i += 1;
   }
-  return bs[magic.len()] as i32 == 0;
+  bs[magic.len()] as i32 == 0
 }
 
 pub function (e: Entry) is_login(): bool {
-  return e.kind == user_process() && e.user.len() > 0;
+  e.kind == user_process() && e.user.len() > 0
 }
 
 pub function (e: Entry) name(): string {
@@ -207,7 +207,7 @@ pub function (e: Entry) name(): string {
   if n == e.user.len() {
     return e.user;
   }
-  return slice_unchecked(e.user, 0, n) + "";
+  slice_unchecked(e.user, 0, n) + ""
 }
 
 pub function read_logins(path: string): Entry[] {
@@ -220,7 +220,7 @@ pub function read_logins(path: string): Entry[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function device_path(line: string): string {
@@ -231,7 +231,7 @@ pub function device_path(line: string): string {
   if device.len() == 0 || device[0] as i32 == 47 {
     return device;
   }
-  return "/dev/" + device;
+  "/dev/" + device
 }
 
 pub struct Line { present: bool, writable: bool, atime: i64 }
@@ -270,5 +270,5 @@ pub function user_on_line(path: string, line: string): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }

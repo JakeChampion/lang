@@ -13,15 +13,15 @@ pub struct WideProgram { ops: WideOp[], error: string }
 
 function scalar(kind: instruction.Instruction, width: i32, source: i32, destination: i32, immediate: i64): WideOp {
   let op = isa.Op { kind: kind, width: width, source: source, destination: destination, base: -1, index: -1, scale: 1, offset: 0, immediate: 0, condition: "", target: -1, symbol: "" };
-  return WideOp { instruction: op, immediate: immediate };
+  WideOp { instruction: op, immediate: immediate }
 }
 
 function unknown(): WideOp {
-  return scalar(instruction.UnknownIns, 0, -1, -1, 0 as i64);
+  scalar(instruction.UnknownIns, 0, -1, -1, 0 as i64)
 }
 
 function error(message: string): WideProgram {
-  return WideProgram { ops: [], error: message };
+  WideProgram { ops: [], error: message }
 }
 
 function literal(operand: string): Option[i64] {
@@ -32,7 +32,7 @@ function literal(operand: string): Option[i64] {
   if let Ok(value) = i64.from_text(spelling) {
     return if value.to_string() == spelling { Some(value) } else { None };
   }
-  return None;
+  None
 }
 
 function separator(line: string): Option[i32] {
@@ -41,7 +41,7 @@ function separator(line: string): Option[i32] {
       return Some(at);
     }
   }
-  return None;
+  None
 }
 
 function operands(name: string, source: string, destination: string): WideOp {
@@ -60,7 +60,7 @@ function operands(name: string, source: string, destination: string): WideOp {
   }
   let src = registers.reg(source, false, width);
   let dst = registers.reg(destination, false, width);
-  return if src >= 0 && dst >= 0 { scalar(instruction.CompareIns, width, src, dst, 0 as i64) } else { unknown() };
+  if src >= 0 && dst >= 0 { scalar(instruction.CompareIns, width, src, dst, 0 as i64) } else { unknown() }
 }
 
 function extra(line: string): WideOp {
@@ -69,11 +69,11 @@ function extra(line: string): WideOp {
   };
   let name = slice_unchecked(line, 0, at).to_owned();
   let parts = slice_unchecked(line, at + 1, line.len()).to_owned().trim().split(",");
-  return if parts.len() == 2 { operands(name, parts[0].trim(), parts[1].trim()) } else { unknown() };
+  if parts.len() == 2 { operands(name, parts[0].trim(), parts[1].trim()) } else { unknown() }
 }
 
 function label(line: string): string {
-  return if line.ends_with(":") { slice_unchecked(line, 0, line.len() - 1).to_owned() } else { "" };
+  if line.ends_with(":") { slice_unchecked(line, 0, line.len() - 1).to_owned() } else { "" }
 }
 
 pub function large_program(output: string): WideProgram {
@@ -101,5 +101,5 @@ pub function large_program(output: string): WideProgram {
     }
     ops = ops.append(op);
   }
-  return WideProgram { ops: ops, error: "" };
+  WideProgram { ops: ops, error: "" }
 }

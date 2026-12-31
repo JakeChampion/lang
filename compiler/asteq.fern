@@ -16,21 +16,21 @@ const LIMIT: i32 = 65536;
 const RAN_OUT: i32 = -2;
 
 pub function same_expr(a: ast.Expr, b: ast.Expr): bool {
-  return expr_left(a, b, LIMIT) >= 0;
+  expr_left(a, b, LIMIT) >= 0
 }
 
 pub function same_expr_call(a: ast.ExprCall, b: ast.ExprCall): bool {
-  return expr_call_left(a, b, LIMIT) >= 0;
+  expr_call_left(a, b, LIMIT) >= 0
 }
 
 pub function same_type(a: typeinfo.Type, b: typeinfo.Type): bool {
-  return type_left(a, b, LIMIT) >= 0;
+  type_left(a, b, LIMIT) >= 0
 }
 
 // too_large_expr_call is true when the comparison of a and b needs more than
 // LIMIT nodes.
 pub function too_large_expr_call(a: ast.ExprCall, b: ast.ExprCall): bool {
-  return expr_call_left(a, b, LIMIT) == RAN_OUT;
+  expr_call_left(a, b, LIMIT) == RAN_OUT
 }
 
 function expr_left(a: ast.Expr, b: ast.Expr, left: i32): i32 {
@@ -144,7 +144,7 @@ function expr_list_left(a: ast.Expr[], b: ast.Expr[], left: i32): i32 {
       return left;
     }
   }
-  return left;
+  left
 }
 
 function expr_option_left(a: Option[ast.Expr], b: Option[ast.Expr], left: i32): i32 {
@@ -168,7 +168,7 @@ function expr_number_left(a: ast.ExprNumber, b: ast.ExprNumber, left: i32): i32 
   if a.is_float != b.is_float || a.bits != b.bits || a.line != b.line || a.col != b.col || a.text != b.text || a.suffix != b.suffix || a.raw != b.raw {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function expr_ident_left(a: ast.ExprIdent, b: ast.ExprIdent, left: i32): i32 {
@@ -178,7 +178,7 @@ function expr_ident_left(a: ast.ExprIdent, b: ast.ExprIdent, left: i32): i32 {
   if a.line != b.line || a.col != b.col || a.builtin != b.builtin || a.slot != b.slot || a.name != b.name || a.ty != b.ty {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function expr_string_left(a: ast.ExprString, b: ast.ExprString, left: i32): i32 {
@@ -188,7 +188,7 @@ function expr_string_left(a: ast.ExprString, b: ast.ExprString, left: i32): i32 
   if a.line != b.line || a.col != b.col || a.value != b.value {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function expr_bool_left(a: ast.ExprBool, b: ast.ExprBool, left: i32): i32 {
@@ -198,7 +198,7 @@ function expr_bool_left(a: ast.ExprBool, b: ast.ExprBool, left: i32): i32 {
   if a.value != b.value || a.line != b.line || a.col != b.col {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function expr_binary_left(a: ast.ExprBinary, b: ast.ExprBinary, left: i32): i32 {
@@ -217,7 +217,7 @@ function expr_binary_left(a: ast.ExprBinary, b: ast.ExprBinary, left: i32): i32 
   if left < 0 {
     return left;
   }
-  return expr_left(a.right, b.right, left);
+  expr_left(a.right, b.right, left)
 }
 
 function expr_unary_left(a: ast.ExprUnary, b: ast.ExprUnary, left: i32): i32 {
@@ -232,7 +232,7 @@ function expr_unary_left(a: ast.ExprUnary, b: ast.ExprUnary, left: i32): i32 {
   if a.op != b.op || a.line != b.line || a.col != b.col || a.lit != b.lit || a.ty != b.ty || a.cast != b.cast {
     return -1;
   }
-  return expr_left(a.operand, b.operand, left - 1);
+  expr_left(a.operand, b.operand, left - 1)
 }
 
 function expr_call_left(a: ast.ExprCall, b: ast.ExprCall, left: i32): i32 {
@@ -251,7 +251,7 @@ function expr_call_left(a: ast.ExprCall, b: ast.ExprCall, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return expr_left(a.callee, b.callee, left);
+  expr_left(a.callee, b.callee, left)
 }
 
 function expr_array_left(a: ast.ExprArray, b: ast.ExprArray, left: i32): i32 {
@@ -266,7 +266,7 @@ function expr_array_left(a: ast.ExprArray, b: ast.ExprArray, left: i32): i32 {
   if a.line != b.line || a.col != b.col || a.elem_ty != b.elem_ty || a.lit_reads != b.lit_reads {
     return -1;
   }
-  return expr_list_left(a.elements, b.elements, left - 1);
+  expr_list_left(a.elements, b.elements, left - 1)
 }
 
 function expr_tuple_left(a: ast.ExprTuple, b: ast.ExprTuple, left: i32): i32 {
@@ -281,7 +281,7 @@ function expr_tuple_left(a: ast.ExprTuple, b: ast.ExprTuple, left: i32): i32 {
   if a.line != b.line || a.col != b.col {
     return -1;
   }
-  return expr_list_left(a.elements, b.elements, left - 1);
+  expr_list_left(a.elements, b.elements, left - 1)
 }
 
 function expr_index_left(a: ast.ExprIndex, b: ast.ExprIndex, left: i32): i32 {
@@ -300,7 +300,7 @@ function expr_index_left(a: ast.ExprIndex, b: ast.ExprIndex, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return expr_left(a.index, b.index, left);
+  expr_left(a.index, b.index, left)
 }
 
 function expr_slice_left(a: ast.ExprSlice, b: ast.ExprSlice, left: i32): i32 {
@@ -323,7 +323,7 @@ function expr_slice_left(a: ast.ExprSlice, b: ast.ExprSlice, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return expr_left(a.end, b.end, left);
+  expr_left(a.end, b.end, left)
 }
 
 function expr_struct_lit_left(a: ast.ExprStructLit, b: ast.ExprStructLit, left: i32): i32 {
@@ -342,7 +342,7 @@ function expr_struct_lit_left(a: ast.ExprStructLit, b: ast.ExprStructLit, left: 
   if left < 0 {
     return left;
   }
-  return expr_option_left(a.base, b.base, left);
+  expr_option_left(a.base, b.base, left)
 }
 
 function expr_field_access_left(a: ast.ExprFieldAccess, b: ast.ExprFieldAccess, left: i32): i32 {
@@ -357,7 +357,7 @@ function expr_field_access_left(a: ast.ExprFieldAccess, b: ast.ExprFieldAccess, 
   if a.line != b.line || a.col != b.col || a.const_read != b.const_read || a.display != b.display || a.field != b.field || a.ty != b.ty {
     return -1;
   }
-  return expr_left(a.obj, b.obj, left - 1);
+  expr_left(a.obj, b.obj, left - 1)
 }
 
 function expr_lambda_left(a: ast.ExprLambda, b: ast.ExprLambda, left: i32): i32 {
@@ -384,7 +384,7 @@ function expr_lambda_left(a: ast.ExprLambda, b: ast.ExprLambda, left: i32): i32 
   if left < 0 {
     return left;
   }
-  return fn_sig_option_left(a.ret_sig, b.ret_sig, left);
+  fn_sig_option_left(a.ret_sig, b.ret_sig, left)
 }
 
 function param_decl_left(a: ast.ParamDecl, b: ast.ParamDecl, left: i32): i32 {
@@ -403,7 +403,7 @@ function param_decl_left(a: ast.ParamDecl, b: ast.ParamDecl, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return fn_sig_option_left(a.sig, b.sig, left);
+  fn_sig_option_left(a.sig, b.sig, left)
 }
 
 function param_decl_list_left(a: ast.ParamDecl[], b: ast.ParamDecl[], left: i32): i32 {
@@ -416,7 +416,7 @@ function param_decl_list_left(a: ast.ParamDecl[], b: ast.ParamDecl[], left: i32)
       return left;
     }
   }
-  return left;
+  left
 }
 
 function fn_sig_left(a: typeref.FnSig, b: typeref.FnSig, left: i32): i32 {
@@ -426,7 +426,7 @@ function fn_sig_left(a: typeref.FnSig, b: typeref.FnSig, left: i32): i32 {
   if a.ret != b.ret || a.params != b.params {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function fn_sig_option_left(a: Option[typeref.FnSig], b: Option[typeref.FnSig], left: i32): i32 {
@@ -519,7 +519,7 @@ function stmt_list_left(a: ast.Stmt[], b: ast.Stmt[], left: i32): i32 {
       return left;
     }
   }
-  return left;
+  left
 }
 
 function stmt_var_left(a: ast.StmtVar, b: ast.StmtVar, left: i32): i32 {
@@ -542,7 +542,7 @@ function stmt_var_left(a: ast.StmtVar, b: ast.StmtVar, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return destr_left(a.destr, b.destr, left);
+  destr_left(a.destr, b.destr, left)
 }
 
 function destr_left(a: ast.Destr, b: ast.Destr, left: i32): i32 {
@@ -557,7 +557,7 @@ function destr_left(a: ast.Destr, b: ast.Destr, left: i32): i32 {
   if a.rest_written != b.rest_written || a.struct_match != b.struct_match || a.prelude != b.prelude || a.record != b.record || a.at != b.at || a.fields != b.fields {
     return -1;
   }
-  return destr_bind_list_left(a.binds, b.binds, left - 1);
+  destr_bind_list_left(a.binds, b.binds, left - 1)
 }
 
 function destr_list_left(a: ast.Destr[], b: ast.Destr[], left: i32): i32 {
@@ -570,7 +570,7 @@ function destr_list_left(a: ast.Destr[], b: ast.Destr[], left: i32): i32 {
       return left;
     }
   }
-  return left;
+  left
 }
 
 function destr_bind_left(a: ast.DestrBind, b: ast.DestrBind, left: i32): i32 {
@@ -585,7 +585,7 @@ function destr_bind_left(a: ast.DestrBind, b: ast.DestrBind, left: i32): i32 {
   if a.name != b.name {
     return -1;
   }
-  return destr_list_left(a.nested, b.nested, left - 1);
+  destr_list_left(a.nested, b.nested, left - 1)
 }
 
 function destr_bind_list_left(a: ast.DestrBind[], b: ast.DestrBind[], left: i32): i32 {
@@ -598,7 +598,7 @@ function destr_bind_list_left(a: ast.DestrBind[], b: ast.DestrBind[], left: i32)
       return left;
     }
   }
-  return left;
+  left
 }
 
 function stmt_return_left(a: ast.StmtReturn, b: ast.StmtReturn, left: i32): i32 {
@@ -613,7 +613,7 @@ function stmt_return_left(a: ast.StmtReturn, b: ast.StmtReturn, left: i32): i32 
   if a.line != b.line || a.col != b.col {
     return -1;
   }
-  return expr_left(a.value, b.value, left - 1);
+  expr_left(a.value, b.value, left - 1)
 }
 
 function stmt_expr_left(a: ast.StmtExpr, b: ast.StmtExpr, left: i32): i32 {
@@ -628,7 +628,7 @@ function stmt_expr_left(a: ast.StmtExpr, b: ast.StmtExpr, left: i32): i32 {
   if a.line != b.line || a.op != b.op {
     return -1;
   }
-  return expr_left(a.value, b.value, left - 1);
+  expr_left(a.value, b.value, left - 1)
 }
 
 function stmt_if_left(a: ast.StmtIf, b: ast.StmtIf, left: i32): i32 {
@@ -655,7 +655,7 @@ function stmt_if_left(a: ast.StmtIf, b: ast.StmtIf, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return match_sugar_left(a.sugar, b.sugar, left);
+  match_sugar_left(a.sugar, b.sugar, left)
 }
 
 function match_sugar_left(a: ast.MatchSugar, b: ast.MatchSugar, left: i32): i32 {
@@ -686,7 +686,7 @@ function match_sugar_left(a: ast.MatchSugar, b: ast.MatchSugar, left: i32): i32 
   if left < 0 {
     return left;
   }
-  return match_arm_written_list_left(a.arms, b.arms, left);
+  match_arm_written_list_left(a.arms, b.arms, left)
 }
 
 function tup_arm_written_left(a: ast.TupArm, b: ast.TupArm, left: i32): i32 {
@@ -705,7 +705,7 @@ function tup_arm_written_left(a: ast.TupArm, b: ast.TupArm, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return expr_option_left(a.guard, b.guard, left);
+  expr_option_left(a.guard, b.guard, left)
 }
 
 function tup_arm_written_list_left(a: ast.TupArm[], b: ast.TupArm[], left: i32): i32 {
@@ -718,7 +718,7 @@ function tup_arm_written_list_left(a: ast.TupArm[], b: ast.TupArm[], left: i32):
       return left;
     }
   }
-  return left;
+  left
 }
 
 function pat_elem_left(a: ast.PatElem, b: ast.PatElem, left: i32): i32 {
@@ -764,7 +764,7 @@ function pat_elem_list_left(a: ast.PatElem[], b: ast.PatElem[], left: i32): i32 
       return left;
     }
   }
-  return left;
+  left
 }
 
 function pattern_left(a: ast.Pattern, b: ast.Pattern, left: i32): i32 {
@@ -798,7 +798,7 @@ function pattern_list_left(a: ast.Pattern[], b: ast.Pattern[], left: i32): i32 {
       return left;
     }
   }
-  return left;
+  left
 }
 
 function pat_variant_left(a: ast.PatVariant, b: ast.PatVariant, left: i32): i32 {
@@ -821,7 +821,7 @@ function pat_variant_left(a: ast.PatVariant, b: ast.PatVariant, left: i32): i32 
   if left < 0 {
     return left;
   }
-  return pat_elem_list_left(a.elems, b.elems, left);
+  pat_elem_list_left(a.elems, b.elems, left)
 }
 
 function pat_literal_left(a: ast.PatLiteral, b: ast.PatLiteral, left: i32): i32 {
@@ -840,7 +840,7 @@ function pat_literal_left(a: ast.PatLiteral, b: ast.PatLiteral, left: i32): i32 
   if left < 0 {
     return left;
   }
-  return range_end_option_left(a.range, b.range, left);
+  range_end_option_left(a.range, b.range, left)
 }
 
 function range_end_left(a: ast.RangeEnd, b: ast.RangeEnd, left: i32): i32 {
@@ -855,7 +855,7 @@ function range_end_left(a: ast.RangeEnd, b: ast.RangeEnd, left: i32): i32 {
   if a.inclusive != b.inclusive {
     return -1;
   }
-  return expr_left(a.hi, b.hi, left - 1);
+  expr_left(a.hi, b.hi, left - 1)
 }
 
 function range_end_option_left(a: Option[ast.RangeEnd], b: Option[ast.RangeEnd], left: i32): i32 {
@@ -888,7 +888,7 @@ function struct_arm_written_left(a: ast.StructArm, b: ast.StructArm, left: i32):
   if left < 0 {
     return left;
   }
-  return expr_option_left(a.guard, b.guard, left);
+  expr_option_left(a.guard, b.guard, left)
 }
 
 function struct_arm_written_list_left(a: ast.StructArm[], b: ast.StructArm[], left: i32): i32 {
@@ -901,7 +901,7 @@ function struct_arm_written_list_left(a: ast.StructArm[], b: ast.StructArm[], le
       return left;
     }
   }
-  return left;
+  left
 }
 
 function field_test_left(a: ast.FieldTest, b: ast.FieldTest, left: i32): i32 {
@@ -935,7 +935,7 @@ function field_test_list_left(a: ast.FieldTest[], b: ast.FieldTest[], left: i32)
       return left;
     }
   }
-  return left;
+  left
 }
 
 function lit_arm_written_left(a: ast.LitArm, b: ast.LitArm, left: i32): i32 {
@@ -958,7 +958,7 @@ function lit_arm_written_left(a: ast.LitArm, b: ast.LitArm, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return range_end_option_left(a.range, b.range, left);
+  range_end_option_left(a.range, b.range, left)
 }
 
 function lit_arm_written_list_left(a: ast.LitArm[], b: ast.LitArm[], left: i32): i32 {
@@ -971,7 +971,7 @@ function lit_arm_written_list_left(a: ast.LitArm[], b: ast.LitArm[], left: i32):
       return left;
     }
   }
-  return left;
+  left
 }
 
 function match_arm_written_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {
@@ -990,7 +990,7 @@ function match_arm_written_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i3
   if left < 0 {
     return left;
   }
-  return expr_option_left(a.guard, b.guard, left);
+  expr_option_left(a.guard, b.guard, left)
 }
 
 function match_arm_written_list_left(a: ast.MatchArm[], b: ast.MatchArm[], left: i32): i32 {
@@ -1003,7 +1003,7 @@ function match_arm_written_list_left(a: ast.MatchArm[], b: ast.MatchArm[], left:
       return left;
     }
   }
-  return left;
+  left
 }
 
 function stmt_while_left(a: ast.StmtWhile, b: ast.StmtWhile, left: i32): i32 {
@@ -1022,7 +1022,7 @@ function stmt_while_left(a: ast.StmtWhile, b: ast.StmtWhile, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return stmt_list_left(a.body, b.body, left);
+  stmt_list_left(a.body, b.body, left)
 }
 
 function stmt_assign_left(a: ast.StmtAssign, b: ast.StmtAssign, left: i32): i32 {
@@ -1037,7 +1037,7 @@ function stmt_assign_left(a: ast.StmtAssign, b: ast.StmtAssign, left: i32): i32 
   if a.line != b.line || a.col != b.col || a.target_line != b.target_line || a.target_col != b.target_col || a.op != b.op || a.target != b.target {
     return -1;
   }
-  return expr_left(a.value, b.value, left - 1);
+  expr_left(a.value, b.value, left - 1)
 }
 
 function stmt_match_left(a: ast.StmtMatch, b: ast.StmtMatch, left: i32): i32 {
@@ -1060,7 +1060,7 @@ function stmt_match_left(a: ast.StmtMatch, b: ast.StmtMatch, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return match_arm_written_list_left(a.sugar, b.sugar, left);
+  match_arm_written_list_left(a.sugar, b.sugar, left)
 }
 
 function match_arm_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {
@@ -1083,7 +1083,7 @@ function match_arm_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return expr_option_left(a.guard, b.guard, left);
+  expr_option_left(a.guard, b.guard, left)
 }
 
 function match_arm_list_left(a: ast.MatchArm[], b: ast.MatchArm[], left: i32): i32 {
@@ -1096,7 +1096,7 @@ function match_arm_list_left(a: ast.MatchArm[], b: ast.MatchArm[], left: i32): i
       return left;
     }
   }
-  return left;
+  left
 }
 
 function stmt_for_left(a: ast.StmtFor, b: ast.StmtFor, left: i32): i32 {
@@ -1119,7 +1119,7 @@ function stmt_for_left(a: ast.StmtFor, b: ast.StmtFor, left: i32): i32 {
   if left < 0 {
     return left;
   }
-  return destr_left(a.destr, b.destr, left);
+  destr_left(a.destr, b.destr, left)
 }
 
 function stmt_break_left(a: ast.StmtBreak, b: ast.StmtBreak, left: i32): i32 {
@@ -1129,7 +1129,7 @@ function stmt_break_left(a: ast.StmtBreak, b: ast.StmtBreak, left: i32): i32 {
   if a.tag != b.tag || a.line != b.line || a.col != b.col || a.label != b.label {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function stmt_continue_left(a: ast.StmtContinue, b: ast.StmtContinue, left: i32): i32 {
@@ -1139,7 +1139,7 @@ function stmt_continue_left(a: ast.StmtContinue, b: ast.StmtContinue, left: i32)
   if a.tag != b.tag || a.line != b.line || a.col != b.col || a.label != b.label {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function stmt_unknown_left(a: ast.StmtUnknown, b: ast.StmtUnknown, left: i32): i32 {
@@ -1154,7 +1154,7 @@ function stmt_unknown_left(a: ast.StmtUnknown, b: ast.StmtUnknown, left: i32): i
   if a.line != b.line || a.col != b.col {
     return -1;
   }
-  return fault_left(a.fault, b.fault, left - 1);
+  fault_left(a.fault, b.fault, left - 1)
 }
 
 function fault_left(a: ast.Fault, b: ast.Fault, left: i32): i32 {
@@ -1164,7 +1164,7 @@ function fault_left(a: ast.Fault, b: ast.Fault, left: i32): i32 {
   if a.mark != b.mark || a.code != b.code || a.message != b.message {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function stmt_defer_left(a: ast.StmtDefer, b: ast.StmtDefer, left: i32): i32 {
@@ -1179,7 +1179,7 @@ function stmt_defer_left(a: ast.StmtDefer, b: ast.StmtDefer, left: i32): i32 {
   if a.on_error != b.on_error || a.line != b.line {
     return -1;
   }
-  return stmt_left(a.action, b.action, left - 1);
+  stmt_left(a.action, b.action, left - 1)
 }
 
 function typed_binding_left(a: ast.TypedBinding, b: ast.TypedBinding, left: i32): i32 {
@@ -1194,7 +1194,7 @@ function typed_binding_left(a: ast.TypedBinding, b: ast.TypedBinding, left: i32)
   if a.name != b.name {
     return -1;
   }
-  return type_left(a.ty, b.ty, left - 1);
+  type_left(a.ty, b.ty, left - 1)
 }
 
 function typed_binding_list_left(a: ast.TypedBinding[], b: ast.TypedBinding[], left: i32): i32 {
@@ -1207,7 +1207,7 @@ function typed_binding_list_left(a: ast.TypedBinding[], b: ast.TypedBinding[], l
       return left;
     }
   }
-  return left;
+  left
 }
 
 function type_left(a: typeinfo.Type, b: typeinfo.Type, left: i32): i32 {
@@ -1341,7 +1341,7 @@ function type_list_left(a: typeinfo.Type[], b: typeinfo.Type[], left: i32): i32 
       return left;
     }
   }
-  return left;
+  left
 }
 
 function type_i32_left(a: typeinfo.TypeI32, b: typeinfo.TypeI32, left: i32): i32 {
@@ -1351,7 +1351,7 @@ function type_i32_left(a: typeinfo.TypeI32, b: typeinfo.TypeI32, left: i32): i32
   if a.is_char != b.is_char || a.width != b.width || a.unsigned != b.unsigned || a.polymorphic != b.polymorphic {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_bool_left(a: typeinfo.TypeBool, b: typeinfo.TypeBool, left: i32): i32 {
@@ -1361,7 +1361,7 @@ function type_bool_left(a: typeinfo.TypeBool, b: typeinfo.TypeBool, left: i32): 
   if a.tag != b.tag {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_string_left(a: typeinfo.TypeString, b: typeinfo.TypeString, left: i32): i32 {
@@ -1371,7 +1371,7 @@ function type_string_left(a: typeinfo.TypeString, b: typeinfo.TypeString, left: 
   if a.tag != b.tag {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_float_left(a: typeinfo.TypeFloat, b: typeinfo.TypeFloat, left: i32): i32 {
@@ -1381,7 +1381,7 @@ function type_float_left(a: typeinfo.TypeFloat, b: typeinfo.TypeFloat, left: i32
   if a.width != b.width || a.polymorphic != b.polymorphic {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_lanes_left(a: typeinfo.TypeLanes, b: typeinfo.TypeLanes, left: i32): i32 {
@@ -1391,7 +1391,7 @@ function type_lanes_left(a: typeinfo.TypeLanes, b: typeinfo.TypeLanes, left: i32
   if a.width != b.width || a.kind != b.kind {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_array_left(a: typeinfo.TypeArray, b: typeinfo.TypeArray, left: i32): i32 {
@@ -1406,7 +1406,7 @@ function type_array_left(a: typeinfo.TypeArray, b: typeinfo.TypeArray, left: i32
   if a.view != b.view {
     return -1;
   }
-  return type_left(a.elem, b.elem, left - 1);
+  type_left(a.elem, b.elem, left - 1)
 }
 
 function type_struct_left(a: typeinfo.TypeStruct, b: typeinfo.TypeStruct, left: i32): i32 {
@@ -1421,7 +1421,7 @@ function type_struct_left(a: typeinfo.TypeStruct, b: typeinfo.TypeStruct, left: 
   if a.name != b.name {
     return -1;
   }
-  return type_list_left(a.args, b.args, left - 1);
+  type_list_left(a.args, b.args, left - 1)
 }
 
 function type_env_left(a: typeinfo.TypeEnv, b: typeinfo.TypeEnv, left: i32): i32 {
@@ -1436,7 +1436,7 @@ function type_env_left(a: typeinfo.TypeEnv, b: typeinfo.TypeEnv, left: i32): i32
   if a.takes != b.takes || a.body != b.body || a.name != b.name {
     return -1;
   }
-  return type_list_left(a.captures, b.captures, left - 1);
+  type_list_left(a.captures, b.captures, left - 1)
 }
 
 function type_tuple_left(a: typeinfo.TypeTuple, b: typeinfo.TypeTuple, left: i32): i32 {
@@ -1448,7 +1448,7 @@ function type_tuple_left(a: typeinfo.TypeTuple, b: typeinfo.TypeTuple, left: i32
       return left;
     }
   }
-  return type_list_left(a.elements, b.elements, left - 1);
+  type_list_left(a.elements, b.elements, left - 1)
 }
 
 function type_func_left(a: typeinfo.TypeFunc, b: typeinfo.TypeFunc, left: i32): i32 {
@@ -1467,7 +1467,7 @@ function type_func_left(a: typeinfo.TypeFunc, b: typeinfo.TypeFunc, left: i32): 
   if left < 0 {
     return left;
   }
-  return type_left(a.ret_type, b.ret_type, left);
+  type_left(a.ret_type, b.ret_type, left)
 }
 
 function type_map_left(a: typeinfo.TypeMap, b: typeinfo.TypeMap, left: i32): i32 {
@@ -1483,7 +1483,7 @@ function type_map_left(a: typeinfo.TypeMap, b: typeinfo.TypeMap, left: i32): i32
   if left < 0 {
     return left;
   }
-  return type_left(a.value, b.value, left);
+  type_left(a.value, b.value, left)
 }
 
 function type_union_left(a: typeinfo.TypeUnion, b: typeinfo.TypeUnion, left: i32): i32 {
@@ -1498,7 +1498,7 @@ function type_union_left(a: typeinfo.TypeUnion, b: typeinfo.TypeUnion, left: i32
   if a.name != b.name {
     return -1;
   }
-  return type_list_left(a.args, b.args, left - 1);
+  type_list_left(a.args, b.args, left - 1)
 }
 
 function type_dyn_left(a: typeinfo.TypeDyn, b: typeinfo.TypeDyn, left: i32): i32 {
@@ -1508,7 +1508,7 @@ function type_dyn_left(a: typeinfo.TypeDyn, b: typeinfo.TypeDyn, left: i32): i32
   if a.traits != b.traits {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_handle_left(a: typeinfo.TypeHandle, b: typeinfo.TypeHandle, left: i32): i32 {
@@ -1518,7 +1518,7 @@ function type_handle_left(a: typeinfo.TypeHandle, b: typeinfo.TypeHandle, left: 
   if a.borrowed != b.borrowed || a.resource != b.resource {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_descriptor_left(a: typeinfo.TypeDescriptor, b: typeinfo.TypeDescriptor, left: i32): i32 {
@@ -1528,7 +1528,7 @@ function type_descriptor_left(a: typeinfo.TypeDescriptor, b: typeinfo.TypeDescri
   if a.name != b.name {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_void_left(a: typeinfo.TypeVoid, b: typeinfo.TypeVoid, left: i32): i32 {
@@ -1538,7 +1538,7 @@ function type_void_left(a: typeinfo.TypeVoid, b: typeinfo.TypeVoid, left: i32): 
   if a.tag != b.tag {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_unknown_left(a: typeinfo.TypeUnknown, b: typeinfo.TypeUnknown, left: i32): i32 {
@@ -1548,7 +1548,7 @@ function type_unknown_left(a: typeinfo.TypeUnknown, b: typeinfo.TypeUnknown, lef
   if a.reason != b.reason {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_var_left(a: typeinfo.TypeVar, b: typeinfo.TypeVar, left: i32): i32 {
@@ -1558,7 +1558,7 @@ function type_var_left(a: typeinfo.TypeVar, b: typeinfo.TypeVar, left: i32): i32
   if a.declared != b.declared || a.name != b.name {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_unbound_left(a: typeinfo.TypeUnbound, b: typeinfo.TypeUnbound, left: i32): i32 {
@@ -1568,7 +1568,7 @@ function type_unbound_left(a: typeinfo.TypeUnbound, b: typeinfo.TypeUnbound, lef
   if a.param != b.param {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_pending_left(a: typeinfo.TypePending, b: typeinfo.TypePending, left: i32): i32 {
@@ -1580,7 +1580,7 @@ function type_pending_left(a: typeinfo.TypePending, b: typeinfo.TypePending, lef
       return left;
     }
   }
-  return pending_left(a.what, b.what, left - 1);
+  pending_left(a.what, b.what, left - 1)
 }
 
 function pending_left(a: typeinfo.Pending, b: typeinfo.Pending, left: i32): i32 {
@@ -1616,7 +1616,7 @@ function lit_local_left(a: typeinfo.LitLocal, b: typeinfo.LitLocal, left: i32): 
   if a.id != b.id {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function lit_struct_left(a: typeinfo.LitStruct, b: typeinfo.LitStruct, left: i32): i32 {
@@ -1626,7 +1626,7 @@ function lit_struct_left(a: typeinfo.LitStruct, b: typeinfo.LitStruct, left: i32
   if a.name != b.name || a.ids != b.ids {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function open_local_left(a: typeinfo.OpenLocal, b: typeinfo.OpenLocal, left: i32): i32 {
@@ -1636,7 +1636,7 @@ function open_local_left(a: typeinfo.OpenLocal, b: typeinfo.OpenLocal, left: i32
   if a.id != b.id || a.name != b.name {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function open_arg_left(a: typeinfo.OpenArg, b: typeinfo.OpenArg, left: i32): i32 {
@@ -1646,7 +1646,7 @@ function open_arg_left(a: typeinfo.OpenArg, b: typeinfo.OpenArg, left: i32): i32
   if a.id != b.id || a.index != b.index {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_erased_left(a: typeinfo.TypeErased, b: typeinfo.TypeErased, left: i32): i32 {
@@ -1656,7 +1656,7 @@ function type_erased_left(a: typeinfo.TypeErased, b: typeinfo.TypeErased, left: 
   if a.name != b.name {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_never_left(a: typeinfo.TypeNever, b: typeinfo.TypeNever, left: i32): i32 {
@@ -1666,7 +1666,7 @@ function type_never_left(a: typeinfo.TypeNever, b: typeinfo.TypeNever, left: i32
   if a.tag != b.tag {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function type_const_left(a: typeinfo.TypeConst, b: typeinfo.TypeConst, left: i32): i32 {
@@ -1676,7 +1676,7 @@ function type_const_left(a: typeinfo.TypeConst, b: typeinfo.TypeConst, left: i32
   if a.value != b.value {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function expr_map_lit_left(a: ast.ExprMapLit, b: ast.ExprMapLit, left: i32): i32 {
@@ -1695,7 +1695,7 @@ function expr_map_lit_left(a: ast.ExprMapLit, b: ast.ExprMapLit, left: i32): i32
   if left < 0 {
     return left;
   }
-  return expr_list_left(a.vals, b.vals, left);
+  expr_list_left(a.vals, b.vals, left)
 }
 
 function expr_f_string_left(a: ast.ExprFString, b: ast.ExprFString, left: i32): i32 {
@@ -1710,7 +1710,7 @@ function expr_f_string_left(a: ast.ExprFString, b: ast.ExprFString, left: i32): 
   if a.line != b.line || a.col != b.col || a.is_expr != b.is_expr || a.lits != b.lits {
     return -1;
   }
-  return expr_list_left(a.exprs, b.exprs, left - 1);
+  expr_list_left(a.exprs, b.exprs, left - 1)
 }
 
 function expr_unknown_left(a: ast.ExprUnknown, b: ast.ExprUnknown, left: i32): i32 {
@@ -1725,7 +1725,7 @@ function expr_unknown_left(a: ast.ExprUnknown, b: ast.ExprUnknown, left: i32): i
   if a.line != b.line || a.col != b.col {
     return -1;
   }
-  return fault_left(a.fault, b.fault, left - 1);
+  fault_left(a.fault, b.fault, left - 1)
 }
 
 function expr_zero_left(a: ast.ExprZero, b: ast.ExprZero, left: i32): i32 {
@@ -1735,7 +1735,7 @@ function expr_zero_left(a: ast.ExprZero, b: ast.ExprZero, left: i32): i32 {
   if a.line != b.line || a.col != b.col || a.type_name != b.type_name {
     return -1;
   }
-  return left - 1;
+  left - 1
 }
 
 function expr_bytes_left(a: ast.ExprBytes, b: ast.ExprBytes, left: i32): i32 {
@@ -1745,5 +1745,5 @@ function expr_bytes_left(a: ast.ExprBytes, b: ast.ExprBytes, left: i32): i32 {
   if a.line != b.line || a.col != b.col || a.value != b.value {
     return -1;
   }
-  return left - 1;
+  left - 1
 }

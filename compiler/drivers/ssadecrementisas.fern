@@ -15,7 +15,7 @@ function sample(line: string): isa.Op {
   let entry = "__fn___fern_arr_dec";
   let p = isa.program(".text\n" + entry + ":\n" + line + "\n" + entry + ".r:\nret\n" + entry + ".u:\n", entry);
   require(p.error == "" && p.ops.len() == 4 && p.register_entry == 1 && p.unguarded_entry == 3);
-  return p.ops[0];
+  p.ops[0]
 }
 
 function register_moves(): () {

@@ -44,5 +44,5 @@ function __fern_set_file_times(path: string, asec: i64, ansec: i64, msec: i64, m
   if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

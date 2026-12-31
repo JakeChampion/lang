@@ -34,7 +34,7 @@ function sorted(xs: i64[]): i64[] {
     }
     out = next;
   }
-  return out;
+  out
 }
 
 function median_of(s: i64[]): i64 {
@@ -45,7 +45,7 @@ function median_of(s: i64[]): i64 {
   if n % 2 == 1 {
     return s[n / 2];
   }
-  return (s[n / 2 - 1] + s[n / 2]) / (2 as i64);
+  (s[n / 2 - 1] + s[n / 2]) / (2 as i64)
 }
 
 function slice_of(s: i64[], from: i32, to: i32): i64[] {
@@ -53,7 +53,7 @@ function slice_of(s: i64[], from: i32, to: i32): i64[] {
   for i in from..to {
     out = out.append(s[i]);
   }
-  return out;
+  out
 }
 
 function summarise(xs: i64[]): Summary {
@@ -76,21 +76,21 @@ function summarise(xs: i64[]): Summary {
   for i in 0..n {
     total += s[i];
   }
-  return Summary {
+  Summary {
     n: n, min: s[0], q1: lo, median: med, q3: hi,
     max: s[n - 1], iqr: hi - lo, mean: total / (n as i64),
-  };
+  }
 }
 
 function render(name: string, m: Summary): string {
-  return name + ": n=" + m.n.to_string()
+  name + ": n=" + m.n.to_string()
     + " min=" + m.min.to_string()
     + " q1=" + m.q1.to_string()
     + " median=" + m.median.to_string()
     + " q3=" + m.q3.to_string()
     + " max=" + m.max.to_string()
     + " iqr=" + m.iqr.to_string()
-    + " mean=" + m.mean.to_string();
+    + " mean=" + m.mean.to_string()
 }
 
 struct Run { name: string, samples: i64[] }
@@ -109,7 +109,7 @@ function bench(name: string, reps: i32, work: i32): Run {
     }
     samples = samples.append(t1 - t0);
   }
-  return Run { name: name, samples: samples };
+  Run { name: name, samples: samples }
 }
 
 function longs(xs: i32[]): i64[] {
@@ -117,7 +117,7 @@ function longs(xs: i32[]): i64[] {
   for i in 0..xs.len() {
     out = out.append(xs[i] as i64);
   }
-  return out;
+  out
 }
 
 function test_the_quantiles_match_hand_computed_values(): test.TestOutcome {
@@ -153,7 +153,7 @@ function test_the_quantiles_match_hand_computed_values(): test.TestOutcome {
         + ", wanted " + want_mean[i].to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_summary_ignores_an_outlier(): test.TestOutcome {
@@ -178,7 +178,7 @@ function test_the_summary_ignores_an_outlier(): test.TestOutcome {
   if b.max != 1000000 as i64 {
     return test.fail("max lost the outlier");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_order_does_not_matter(): test.TestOutcome {
@@ -204,7 +204,7 @@ function test_order_does_not_matter(): test.TestOutcome {
   if got2.median != want.median || got2.iqr != want.iqr {
     return test.fail("reversing the sample changed the summary");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_shifting_the_sample_shifts_only_the_centre(): test.TestOutcome {
@@ -230,7 +230,7 @@ function test_shifting_the_sample_shifts_only_the_centre(): test.TestOutcome {
         + a.iqr.to_string() + " to " + b.iqr.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_ordering_invariants_hold(): test.TestOutcome {
@@ -259,7 +259,7 @@ function test_the_ordering_invariants_hold(): test.TestOutcome {
       return test.fail("family " + i.to_string() + ": n is wrong");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_degenerate_samples(): test.TestOutcome {
@@ -277,7 +277,7 @@ function test_degenerate_samples(): test.TestOutcome {
   if empty.median != 0 as i64 || empty.iqr != 0 as i64 {
     return test.fail("an empty sample invented a summary");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_stopwatch_is_monotonic(): test.TestOutcome {
@@ -307,7 +307,7 @@ function test_the_stopwatch_is_monotonic(): test.TestOutcome {
   if m.min > m.median || m.median > m.max {
     return test.fail("a summary of real timings is out of order");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -334,5 +334,5 @@ function main(): i32 {
   r = r.it("the ordering invariants hold", test_the_ordering_invariants_hold);
   r = r.it("degenerate samples", test_degenerate_samples);
   r = r.it("the stopwatch is monotonic", test_the_stopwatch_is_monotonic);
-  return r.finish();
+  r.finish()
 }

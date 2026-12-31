@@ -112,7 +112,7 @@ import "std/test";
 import "std/option";
 
 function run_wasm_test(): test.TestOutcome {
-    return test.assert_eq(1 + 1, 2);
+    test.assert_eq(1 + 1, 2)
 }
 
 function main(): i32 {
@@ -120,7 +120,7 @@ function main(): i32 {
     r = r.skip_if(env("WASMTIME_PATH").is_none(),
                   "wasm e2e", "wasmtime not on $PATH",
                   run_wasm_test);
-    return r.finish();
+    r.finish()
 }
 ```
 
@@ -151,7 +151,7 @@ that calls it fails to compile there (E066).
 function test_fern_hello(): test.TestOutcome {
     let r: ProcessResult = subprocess("./fern",
         ["-interp", "/tmp/hello.fern"], "");
-    return test.assert_process(r, 0, "hello");
+    test.assert_process(r, 0, "hello")
 }
 ```
 
@@ -206,7 +206,7 @@ import "std/utf8";
 function check_to_upper_idempotent(input: u8[]): test.TestOutcome {
     let Ok(s) = utf8.from_bytes(input) else { return test.pass(); };
     if s.to_upper().to_upper() == s.to_upper() { return test.pass(); }
-    return test.fail("to_upper is not idempotent");
+    test.fail("to_upper is not idempotent")
 }
 
 function main(): i32 {
@@ -215,7 +215,7 @@ function main(): i32 {
                ["".bytes(), "abc".bytes(), "Hello".bytes()],
                fuzz.DEFAULT_ITERATIONS,
                check_to_upper_idempotent);
-    return r.finish();
+    r.finish()
 }
 ```
 
@@ -264,7 +264,7 @@ function main(): i32 {
     let r: test.TestRunner = test.new_filtered("my suite", f);
     r = r.it("addition basic",    test_a);
     r = r.it("subtraction basic", test_b);
-    return r.finish();
+    r.finish()
 }
 ```
 
@@ -309,7 +309,7 @@ function test_modulo_table(): test.TestOutcome {
         }
         i = i + 1;
     }
-    return test.pass();
+    test.pass()
 }
 ```
 

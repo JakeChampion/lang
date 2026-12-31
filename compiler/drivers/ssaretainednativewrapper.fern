@@ -28,7 +28,7 @@ pub function check(rows: ssaprepare.Emitted[], arch: platforms.Isa, ok: bool): (
 }
 
 function wanted(name: string): bool {
-  return name == "handoff" || name == "replace" || name == "parent" || name == "require" || name == "__sem_release_Parent" || name == "__sem_drop_Parent";
+  name == "handoff" || name == "replace" || name == "parent" || name == "require" || name == "__sem_release_Parent" || name == "__sem_drop_Parent"
 }
 
 function without(rows: ssaprepare.Emitted[], name: string): ssaprepare.Emitted[] {
@@ -38,12 +38,12 @@ function without(rows: ssaprepare.Emitted[], name: string): ssaprepare.Emitted[]
       out = out.append(row);
     }
   }
-  return out;
+  out
 }
 
 function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare.Emitted {
   let s = physicalbody.Selected { producers: [m], origin: physicalbody.Origin { producer: 0, symbol: row.body.selected.origin.symbol, helper: None } };
-  return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } };
+  ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } }
 }
 
 function shortcut(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: platforms.Isa): () {

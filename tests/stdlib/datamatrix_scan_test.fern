@@ -14,7 +14,7 @@ function canvas(width: i32, height: i32, light: i32): vision.Gray {
   for i in 0..width * height {
     pixels = pixels.with(i, light as u8);
   }
-  return vision.Gray { width: width, height: height, pixels: pixels };
+  vision.Gray { width: width, height: height, pixels: pixels }
 }
 
 // The four corners of a rectangle of `wide` by `high` pixels with its
@@ -29,7 +29,7 @@ function placed(wide: f64, high: f64, cx: f64, cy: f64, degrees: f64, lean: f64)
     let ry = dx * a.sin() + dy * a.cos();
     out = out.append((cx + rx * (1.0 + lean * 2.0 * ry / high), cy + ry * (1.0 + lean * rx / wide)));
   }
-  return out;
+  out
 }
 
 function span(corners: (f64, f64)[], limit_x: i32, limit_y: i32): (i32, i32, i32, i32) {
@@ -44,7 +44,7 @@ function span(corners: (f64, f64)[], limit_x: i32, limit_y: i32): (i32, i32, i32
     top = top.min(y);
     bottom = bottom.max(y);
   }
-  return ((left.floor() as i32).max(0), (top.floor() as i32).max(0), (right.ceil() as i32).min(limit_x), (bottom.ceil() as i32).min(limit_y));
+  ((left.floor() as i32).max(0), (top.floor() as i32).max(0), (right.ceil() as i32).min(limit_x), (bottom.ceil() as i32).min(limit_y))
 }
 
 // The number of the 2 by 2 samples of the pixel (x, y) that are in a dark
@@ -57,7 +57,7 @@ function covered(code: datamatrix.Code, t: vision.Transform, x: i32, y: i32): i3
       count += 1;
     }
   }
-  return count;
+  count
 }
 
 // Draws `code` with its corners at `corners`: the top left, top right,
@@ -80,7 +80,7 @@ function draw(c: vision.Gray, code: datamatrix.Code, corners: (f64, f64)[], ligh
       }
     }
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Gives each pixel of the rectangle from (left, top) to before (right,
@@ -92,7 +92,7 @@ function filled(c: vision.Gray, left: i32, top: i32, right: i32, bottom: i32, va
       pixels = pixels.with(y * c.width + x, value as u8);
     }
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Multiplies the brightness by a factor that goes from `from` percent in
@@ -106,7 +106,7 @@ function shade(c: vision.Gray, from: i32): vision.Gray {
       pixels = pixels.with(at, (pixels[at] as i32 * percent / 100) as u8);
     }
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Adds noise in the range from -reach to reach, with more values near 0.
@@ -122,7 +122,7 @@ function noise(c: vision.Gray, reach: i32, seed: i64): vision.Gray {
     let value = pixels[at] as i32 + (sum - 2046) * reach / 2046;
     pixels = pixels.with(at, value.max(0).min(255) as u8);
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Each pixel becomes the mean of 3 pixels with the weights 1, 2 and 1,
@@ -138,13 +138,13 @@ function blur(c: vision.Gray): vision.Gray {
   for at in c.width..c.width * (c.height - 1) {
     pixels = pixels.with(at, ((rows[at - c.width] as i32 + 2 * (rows[at] as i32) + rows[at + c.width] as i32 + 2) / 4) as u8);
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // The symbol of `text`. A text that does not encode gives a symbol with no
 // module, which no test reads.
 function code_of(text: string, shape: datamatrix.Shape): datamatrix.Code {
-  return datamatrix.encode_with(text.as_bytes(), shape).unwrap_or(datamatrix.Code { rows: 0, cols: 0, modules: [] });
+  datamatrix.encode_with(text.as_bytes(), shape).unwrap_or(datamatrix.Code { rows: 0, cols: 0, modules: [] })
 }
 
 // The text of each symbol of the picture, with `|` between them.
@@ -153,7 +153,7 @@ function texts(found: [scan.Symbol]): string {
   for s in found {
     out = out.append(utf8.from_bytes_lossy(s.reading.bytes()));
   }
-  return out.join("|");
+  out.join("|")
 }
 
 // The largest distance, in tenths of a pixel, between a corner that the
@@ -165,7 +165,7 @@ function corner_error(s: scan.Symbol, corners: (f64, f64)[]): i32 {
     let (wx, wy) = corners[k];
     worst = worst.max(((x - wx) * (x - wx) + (y - wy) * (y - wy)).sqrt());
   }
-  return (worst * 10.0).round() as i32;
+  (worst * 10.0).round() as i32
 }
 
 // A symbol with `scale` pixels for each module in the middle of a picture
@@ -176,7 +176,7 @@ function picture(code: datamatrix.Code, scale: f64, degrees: f64, lean: f64): (v
   let side = ((wide * wide + high * high).sqrt() * 1.25).ceil() as i32 + 8 * (scale.ceil() as i32);
   let middle = side as f64 / 2.0;
   let corners = placed(wide, high, middle, middle, degrees, lean);
-  return (draw(canvas(side, side, 235), code, corners, 235, 30), corners);
+  (draw(canvas(side, side, 235), code, corners, 235, 30), corners)
 }
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -185,7 +185,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The outcome of a picture that must give the one symbol `code` of `text`
@@ -201,7 +201,7 @@ function reads(what: string, c: vision.Gray, text: string, code: datamatrix.Code
   if corner_error(found[0], corners) > (scale * 10.0) as i32 {
     return test.fail(f"{what}: the corners are {corner_error(found[0], corners)} tenths of a pixel away");
   }
-  return test.pass();
+  test.pass()
 }
 
 const SHORT: string = "fern";
@@ -214,7 +214,7 @@ function large(): string {
   for i in 0..12 {
     out += f"Line {i} of a label with more text. ";
   }
-  return out;
+  out
 }
 
 // A picture that the caller made gives the symbols of its grey picture,
@@ -223,7 +223,7 @@ function test_prepared(): test.TestOutcome {
   let (c, _) = picture(code_of(LONG, datamatrix.Shape.Square), 3.0, 30.0, 0.0);
   let local = scan.symbols_in(vision.picture(c));
   let global = scan.symbols_in(vision.levels_global(c).picture(c));
-  return all_of([test.assert_eq(texts(scan.symbols(c)), LONG), test.assert_eq(texts(local), LONG), test.assert_eq(texts(global), LONG)]);
+  all_of([test.assert_eq(texts(scan.symbols(c)), LONG), test.assert_eq(texts(local), LONG), test.assert_eq(texts(global), LONG)])
 }
 
 // One upright symbol at each width of a module, and one where the modules
@@ -241,7 +241,7 @@ function test_upright(): test.TestOutcome {
   let code = code_of(LONG, datamatrix.Shape.Square);
   let (c, _) = picture(code, 3.0, 0.0, 0.0);
   let found = scan.symbols(c);
-  return all_of([test.assert_eq(found.len(), 1), test.assert_eq(found[0].reading.corrected, 0), test.assert_eq(code.rows > 26, true)]);
+  all_of([test.assert_eq(found.len(), 1), test.assert_eq(found[0].reading.corrected, 0), test.assert_eq(code.rows > 26, true)])
 }
 
 function test_rotations(): test.TestOutcome {
@@ -255,7 +255,7 @@ function test_rotations(): test.TestOutcome {
       return test.Fail(why);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Symbols that are rectangles, of the first standard and of the extension.
@@ -271,7 +271,7 @@ function test_rectangles(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(sizes.join(" "), "8x18 12x36 12x64 24x64");
+  test.assert_eq(sizes.join(" "), "8x18 12x36 12x64 24x64")
 }
 
 const LINK: string = "https://fern-lang.netlify.app/docs/std/datamatrix/scan?symbol=7";
@@ -290,7 +290,7 @@ function test_long_rectangle(): test.TestOutcome {
     let c = draw(canvas((code.cols + 2 * quiet) * scale, (code.rows + 2 * quiet) * scale, 235), code, corners, 235, 30);
     out = out.append(reads(f"scale {scale} with a quiet zone of {quiet} modules", c, LINK, code, corners, scale as f64));
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // A symbol with 16 regions. Each region has its own solid lines and
@@ -306,7 +306,7 @@ function test_regions(): test.TestOutcome {
       return test.Fail(why);
     }
   }
-  return test.assert_eq(f"{code.rows}x{code.cols}", "80x80");
+  test.assert_eq(f"{code.rows}x{code.cols}", "80x80")
 }
 
 function test_perspective(): test.TestOutcome {
@@ -319,7 +319,7 @@ function test_perspective(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The opposite sides of each symbol are at a large angle, as in a picture
@@ -349,7 +349,7 @@ function test_strong_perspective(): test.TestOutcome {
       return test.Fail(why);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A perspective with a blur and with noise. The outline is then not
@@ -367,7 +367,7 @@ function test_perspective_blur(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The picture has the columns of the symbol in the opposite sequence.
@@ -384,7 +384,7 @@ function test_mirror(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_three_symbols(): test.TestOutcome {
@@ -395,12 +395,12 @@ function test_three_symbols(): test.TestOutcome {
   c = draw(c, second, placed(second.cols as f64 * 3.0, second.rows as f64 * 3.0, 100.0, 220.0, -8.0, 0.0), 235, 30);
   c = draw(c, third, placed(third.cols as f64 * 3.0, third.rows as f64 * 3.0, 300.0, 140.0, 61.0, 0.0), 235, 30);
   let found = texts(scan.symbols(c));
-  return all_of([
+  all_of([
     test.assert_eq(scan.symbols(c).len(), 3),
     test.assert_eq(found.contains(SHORT), true),
     test.assert_eq(found.contains("a rectangle with text"), true),
     test.assert_eq(found.contains(LONG), true),
-  ]);
+  ])
 }
 
 // Dark modules that are 40 below the light area, and then also a gradient
@@ -409,7 +409,7 @@ function test_low_contrast(): test.TestOutcome {
   let code = code_of(LONG, datamatrix.Shape.Square);
   let (_, corners) = picture(code, 4.0, 12.0, 0.0);
   let c = draw(canvas(260, 260, 170), code, corners, 170, 130);
-  return all_of([test.assert_eq(texts(scan.symbols(c)), LONG), test.assert_eq(texts(scan.symbols(shade(c, 60))), LONG)]);
+  all_of([test.assert_eq(texts(scan.symbols(c)), LONG), test.assert_eq(texts(scan.symbols(shade(c, 60))), LONG)])
 }
 
 // The light on the left is a third of the light on the right. One level
@@ -418,7 +418,7 @@ function test_gradient(): test.TestOutcome {
   let code = code_of(LONG, datamatrix.Shape.Square);
   let (c, _) = picture(code, 4.0, 8.0, 0.0);
   let dim = shade(c, 33);
-  return all_of([test.assert_eq(texts(scan.symbols(dim)), LONG), test.assert_eq(vision.levels_global(dim).mask(dim).at(8, 8), true)]);
+  all_of([test.assert_eq(texts(scan.symbols(dim)), LONG), test.assert_eq(vision.levels_global(dim).mask(dim).at(8, 8), true)])
 }
 
 function test_noise(): test.TestOutcome {
@@ -432,7 +432,7 @@ function test_noise(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A blur makes the light modules of the alternate sides smaller, and it
@@ -447,7 +447,7 @@ function test_blur(): test.TestOutcome {
       return test.fail(f"scale {scale} at {degrees} degrees: got {once} and {twice}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A light mark on the data modules. The correction repairs a small mark,
@@ -459,13 +459,13 @@ function test_damage(): test.TestOutcome {
   let small = scan.symbols(filled(c, middle - 28, middle - 6, middle - 10, middle + 12, 235));
   let dark = scan.symbols(filled(c, middle + 8, middle - 20, middle + 26, middle - 2, 30));
   let large = scan.symbols(filled(c, middle - 40, middle - 40, middle + 30, middle + 30, 235));
-  return all_of([
+  all_of([
     test.assert_eq(texts(small), LONG),
     test.assert_eq(small[0].reading.corrected > 0, true),
     test.assert_eq(texts(dark), LONG),
     test.assert_eq(dark[0].reading.corrected > 0, true),
     test.assert_eq(large.len(), 0),
-  ]);
+  ])
 }
 
 // The symbol of `text` with modules of 4 pixels, in a dark frame that is
@@ -479,7 +479,7 @@ function framed(text: string, thick: i32): vision.Gray {
   c = filled(c, at - 4, at - 4, side + at + 4, side + at + 4, 235);
   let a = at as f64;
   let b = (at + side) as f64;
-  return draw(c, code, [(a, a), (b, a), (b, b), (a, b)], 235, 30);
+  draw(c, code, [(a, a), (b, a), (b, b), (a, b)], 235, 30)
 }
 
 // A dark frame one module from the symbol, and a quiet zone of one module
@@ -488,12 +488,12 @@ function test_quiet_zone(): test.TestOutcome {
   let code = code_of(LONG, datamatrix.Shape.Square);
   let s = code.cols as f64 * 4.0;
   let edge = draw(canvas(code.cols * 4 + 8, code.cols * 4 + 8, 235), code, [(4.0, 4.0), (4.0 + s, 4.0), (4.0 + s, 4.0 + s), (4.0, 4.0 + s)], 235, 30);
-  return all_of([
+  all_of([
     test.assert_eq(texts(scan.symbols(framed(LONG, 4))), LONG),
     test.assert_eq(texts(scan.symbols(framed(LONG, 16))), LONG),
     test.assert_eq(texts(scan.symbols(framed(SHORT, 24))), SHORT),
     test.assert_eq(texts(scan.symbols(edge)), LONG),
-  ]);
+  ])
 }
 
 // Two parts of the left solid side have a thickness of 1 pixel. Such a
@@ -503,7 +503,7 @@ function test_thin_side(): test.TestOutcome {
   let s = code.cols as f64 * 4.0;
   let c = draw(canvas(code.cols * 4 + 40, code.cols * 4 + 40, 235), code, [(20.0, 20.0), (20.0 + s, 20.0), (20.0 + s, 20.0 + s), (20.0, 20.0 + s)], 235, 30);
   c = filled(filled(c, 21, 42, 24, 49, 235), 21, 82, 24, 89, 235);
-  return test.assert_eq(texts(scan.symbols(c)), LONG);
+  test.assert_eq(texts(scan.symbols(c)), LONG)
 }
 
 // The alternate sides of the symbol start with a light module. The data
@@ -520,19 +520,19 @@ function test_incorrect_sides(): test.TestOutcome {
   }
   let (good, _) = picture(code, 4.0, 0.0, 0.0);
   let (bad, _) = picture(datamatrix.Code { rows: code.rows, cols: code.cols, modules: modules }, 4.0, 0.0, 0.0);
-  return all_of([test.assert_eq(texts(scan.symbols(good)), LONG), test.assert_eq(scan.symbols(bad).len(), 0)]);
+  all_of([test.assert_eq(texts(scan.symbols(good)), LONG), test.assert_eq(scan.symbols(bad).len(), 0)])
 }
 
 // A dark square with `side` pixels on each side at (x, y).
 function square(c: vision.Gray, x: i32, y: i32, side: i32): vision.Gray {
-  return filled(c, x, y, x + side, y + side, 30);
+  filled(c, x, y, x + side, y + side, 30)
 }
 
 // A dark square of 40 pixels at (x, y) with a light hole in the shape of
 // a plus sign. The outline of the hole has four corners with two sides of
 // 12 pixels.
 function holed(c: vision.Gray, x: i32, y: i32): vision.Gray {
-  return filled(filled(square(c, x, y, 40), x + 6, y + 18, x + 34, y + 22, 235), x + 18, y + 6, x + 22, y + 34, 235);
+  filled(filled(square(c, x, y, 40), x + 6, y + 18, x + 34, y + 22, 235), x + 18, y + 6, x + 22, y + 34, 235)
 }
 
 // A picture with `count` shapes and then the symbol of SHORT. `shape`
@@ -544,7 +544,7 @@ function after_shapes(count: i32, shape: (vision.Gray, i32, i32) => vision.Gray)
     c = shape(c, 10 + i % 8 * 80, 10 + i / 8 * 50);
   }
   let s = code.cols as f64 * 5.0;
-  return draw(c, code, [(300.0, 200.0), (300.0 + s, 200.0), (300.0 + s, 200.0 + s), (300.0, 200.0 + s)], 235, 30);
+  draw(c, code, [(300.0, 200.0), (300.0 + s, 200.0), (300.0 + s, 200.0 + s), (300.0, 200.0 + s)], 235, 30)
 }
 
 // Each dark square gives 4 candidates, and the scanner examines 64
@@ -557,13 +557,13 @@ function test_many_shapes(): test.TestOutcome {
   let slanted = (c: vision.Gray, x: i32, y: i32) => {
     let left = x as f64;
     let top = y as f64;
-    return draw(c, dark, [(left, top), (left + 40.0, top), (left + 75.0, top + 20.0), (left + 35.0, top + 20.0)], 235, 30);
+    draw(c, dark, [(left, top), (left + 40.0, top), (left + 75.0, top + 20.0), (left + 35.0, top + 20.0)], 235, 30)
   };
-  return all_of([
+  all_of([
     test.assert_eq(texts(scan.symbols(after_shapes(15, holed))), SHORT),
     test.assert_eq(texts(scan.symbols(after_shapes(16, holed))), ""),
     test.assert_eq(texts(scan.symbols(after_shapes(24, slanted))), SHORT),
-  ]);
+  ])
 }
 
 // The dark modules of a symbol with large modules are shapes with corners.
@@ -576,7 +576,7 @@ function test_symbol_after_large_modules(): test.TestOutcome {
   let t = second.cols as f64 * 4.0;
   let c = draw(canvas(first.cols * 14 + 40, first.cols * 14 + 120, 235), first, [(20.0, 20.0), (20.0 + s, 20.0), (20.0 + s, 20.0 + s), (20.0, 20.0 + s)], 235, 30);
   c = draw(c, second, [(40.0, s + 40.0), (40.0 + t, s + 40.0), (40.0 + t, s + 40.0 + t), (40.0, s + 40.0 + t)], 235, 30);
-  return test.assert_eq(texts(scan.symbols(c)), large() + "|" + SHORT);
+  test.assert_eq(texts(scan.symbols(c)), large() + "|" + SHORT)
 }
 
 // With this much noise, a level for each block makes dark pixels in the
@@ -591,7 +591,7 @@ function test_heavy_noise(): test.TestOutcome {
       return test.fail(f"seed {seed}: got {got}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_no_symbol(): test.TestOutcome {
@@ -601,7 +601,7 @@ function test_no_symbol(): test.TestOutcome {
   let sides = filled(filled(canvas(160, 160, 235), 30, 30, 36, 130, 30), 30, 124, 130, 130, 30);
   // A dark frame: each of its sides is solid.
   let frame = filled(filled(canvas(160, 160, 235), 30, 30, 130, 130, 30), 36, 36, 124, 124, 235);
-  return all_of([
+  all_of([
     test.assert_eq(scan.symbols(canvas(200, 200, 200)).len(), 0),
     test.assert_eq(scan.symbols(noise(canvas(200, 200, 128), 127, 7i64)).len(), 0),
     test.assert_eq(scan.symbols(noise(canvas(200, 200, 200), 30, 8i64)).len(), 0),
@@ -612,7 +612,7 @@ function test_no_symbol(): test.TestOutcome {
     test.assert_eq(scan.symbols(canvas(1, 1, 0)).len(), 0),
     // Light modules on a dark area are not a symbol.
     test.assert_eq(scan.symbols(draw(canvas(120, 120, 30), code, corners, 30, 235)).len(), 0),
-  ]);
+  ])
 }
 
 // A symbol in a picture that has one level, because it has fewer than 40
@@ -622,7 +622,7 @@ function test_small_picture(): test.TestOutcome {
   let s = code.cols as f64 * 2.0;
   let small = draw(canvas(32, 32, 235), code, [(4.0, 4.0), (4.0 + s, 4.0), (4.0 + s, 4.0 + s), (4.0, 4.0 + s)], 235, 30);
   let wide = draw(canvas(90, 32, 235), code, [(50.0, 4.0), (50.0 + s, 4.0), (50.0 + s, 4.0 + s), (50.0, 4.0 + s)], 235, 30);
-  return all_of([test.assert_eq(texts(scan.symbols(small)), SHORT), test.assert_eq(texts(scan.symbols(wide)), SHORT)]);
+  all_of([test.assert_eq(texts(scan.symbols(small)), SHORT), test.assert_eq(texts(scan.symbols(wide)), SHORT)])
 }
 
 function main(): i32 {
@@ -651,5 +651,5 @@ function main(): i32 {
   r = r.it("a symbol after a symbol with large modules", test_symbol_after_large_modules);
   r = r.it("a picture with no symbol", test_no_symbol);
   r = r.it("a symbol in a small picture", test_small_picture);
-  return r.finish();
+  r.finish()
 }

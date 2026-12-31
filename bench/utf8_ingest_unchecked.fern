@@ -8,7 +8,7 @@ function body_bytes(): u8[] {
   for _ in 0..24 {
     out = out + one;
   }
-  return out.bytes();
+  out.bytes()
 }
 
 function main(): i32 {
@@ -36,5 +36,5 @@ function main(): i32 {
   if acc == 0 {
     return 1;
   }
-  return 0;
+  0
 }

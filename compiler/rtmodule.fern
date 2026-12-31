@@ -16,7 +16,7 @@ import "./util";
 import "std/string";
 
 pub function paths(): string[] {
-  return util.append_all(util.append_all(rtbundle.paths(), rttemplates.paths()), rtwasm.paths());
+  util.append_all(util.append_all(rtbundle.paths(), rttemplates.paths()), rtwasm.paths())
 }
 
 pub function names(target: platforms.Target): string[] {
@@ -32,11 +32,11 @@ pub function names(target: platforms.Target): string[] {
       out = out.append(all[i]);
     }
   }
-  return out;
+  out
 }
 
 pub function load(target: platforms.Target, roots: string): ast.Module {
-  return load_with(target, roots, rtprofile.recording(), rtprofile.output(), true);
+  load_with(target, roots, rtprofile.recording(), rtprofile.output(), true)
 }
 
 // The files form one internal module. Each file declares one runtime symbol.
@@ -47,17 +47,17 @@ pub function load_with(target: platforms.Target, roots: string, recording: rtpro
     ast.ExprString(ast.ExprString { value: path, line: 0, col: 0 }),
     ast.ExprBool(ast.ExprBool { value: reuse, line: 0, col: 0 }),
   ];
-  return load_bound(target, roots, keys, values);
+  load_bound(target, roots, keys, values)
 }
 
 pub function load_bound(target: platforms.Target, roots: string, keys: string[], values: ast.Expr[]): ast.Module {
   let files = Files { index: util.name_index(rtbundle.names()), indices: rtbundle.indices(platforms.name(target)), contents: rtbundle.contents(), paths: rtbundle.paths(), offset: 0, label: platforms.name(target) };
-  return load_files(files, roots, keys, values, false);
+  load_files(files, roots, keys, values, false)
 }
 
 pub function template(roots: string, keys: string[], values: ast.Expr[]): ast.Module {
   let files = Files { index: util.name_index(rttemplates.names()), indices: rttemplates.indices("compiler"), contents: rttemplates.contents(), paths: rttemplates.paths(), offset: rtbundle.paths().len(), label: "compiler" };
-  return load_files(files, roots, keys, values, false);
+  load_files(files, roots, keys, values, false)
 }
 
 // Keep native source contents outside the Wasm driver's dependency closure.
@@ -65,7 +65,7 @@ pub function template(roots: string, keys: string[], values: ast.Expr[]): ast.Mo
 // as reached by direct calls alone, and can go once its calls are spliced.
 pub function load_wasm(target: platforms.Target, roots: string): ast.Module {
   let files = Files { index: util.name_index(rtwasm.names()), indices: rtwasm.indices(platforms.name(target)), contents: rtwasm.contents(), paths: rtwasm.paths(), offset: rtbundle.paths().len() + rttemplates.paths().len(), label: platforms.name(target) };
-  return load_files(files, roots, [], [], true);
+  load_files(files, roots, [], [], true)
 }
 
 struct Files { index: util.NameIndex, indices: i32[], contents: string[], paths: string[], offset: i32, label: string }
@@ -125,7 +125,7 @@ function load_files(files: Files, roots: string, keys: string[], values: ast.Exp
   if mark_direct {
     shaken = direct_marked(shaken, roots_at);
   }
-  return returninfer.infer_ret_types_module(shaken);
+  returninfer.infer_ret_types_module(shaken)
 }
 
 function direct_marked(mod: ast.Module, roots: util.NameIndex): ast.Module {
@@ -135,7 +135,7 @@ function direct_marked(mod: ast.Module, roots: util.NameIndex): ast.Module {
       marks = marks.append(ast.FuncMark { attr: parser.DIRECT_MARK, arg: "", func_name: fd.name, line: fd.line, col: fd.col });
     }
   }
-  return ast.Module { ...mod, marks: marks };
+  ast.Module { ...mod, marks: marks }
 }
 
 function declared(mod: ast.Module, name: string): bool {
@@ -149,7 +149,7 @@ function declared(mod: ast.Module, name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function configure(mod: ast.Module, keys: string[], values: ast.Expr[]): ast.Module {
@@ -158,5 +158,5 @@ function configure(mod: ast.Module, keys: string[], values: ast.Expr[]): ast.Mod
   for fd in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts(fd.body, [], consts, values) });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }

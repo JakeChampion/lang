@@ -7,13 +7,13 @@ import "std/zip";
 const ENDS: string[] = [".gba", ".gbc", ".gb", ".nes", ".sfc", ".smc", ".bps", ".ups", ".ips"];
 
 pub function is_archive(bytes: [u8]): bool {
-  return bytes.len() > 4 && bytes[0] == 80u8 && bytes[1] == 75u8 && bytes[2] == 3u8 && bytes[3] == 4u8;
+  bytes.len() > 4 && bytes[0] == 80u8 && bytes[1] == 75u8 && bytes[2] == 3u8 && bytes[3] == 4u8
 }
 
 // The name without the directories.
 function last_part(name: string): string {
   let parts = name.split("/");
-  return parts[parts.len() - 1];
+  parts[parts.len() - 1]
 }
 
 // The best entry of the archive.
@@ -27,7 +27,7 @@ function chosen(a: zip.Archive): Option[zip.Entry] {
       }
     }
   }
-  return None;
+  None
 }
 
 // The name and the bytes of the file of the archive `bytes`, or why there
@@ -42,8 +42,8 @@ pub function taken(bytes: [u8], most: i32): Result[(string, u8[]), string] {
   if e.size > most {
     return Err("The ROM in this zip file is too large.");
   }
-  return match zip.read(bytes, e) {
+  match zip.read(bytes, e) {
     Ok(data) => Ok((last_part(e.name), data)),
     Err(_) => Err("This zip file is damaged."),
-  };
+  }
 }

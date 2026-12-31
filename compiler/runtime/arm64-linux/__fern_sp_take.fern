@@ -6,5 +6,5 @@ function __fern_sp_take(fd: i32, to: usize, room: i32): i32 {
   if n <= 0 {
     return -1;
   }
-  return n;
+  n
 }

@@ -17,7 +17,7 @@ function require(ok: bool, code: i32): () {
 }
 
 function i32_type(): typeinfo.Type {
-  return typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
+  typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false })
 }
 
 function count(rows: semrecords.Enum[], name: string): i32 {
@@ -27,7 +27,7 @@ function count(rows: semrecords.Enum[], name: string): i32 {
       found += 1;
     }
   }
-  return found;
+  found
 }
 
 function box(rows: semrecords.Enums, name: string, arg: typeinfo.Type): () {

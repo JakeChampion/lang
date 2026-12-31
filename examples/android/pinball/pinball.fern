@@ -192,16 +192,16 @@ function clamp(v: f64, lo: f64, hi: f64): f64 {
   if v > hi {
     return hi;
   }
-  return v;
+  v
 }
 
 function on_plunger(): Ball {
-  return Ball { x: PLUNGER_X, y: PLUNGER_Y, vx: 0.0, vy: 0.0, stuck: true, hold: 0.0, free: 0.0, still: 0.0 };
+  Ball { x: PLUNGER_X, y: PLUNGER_Y, vx: 0.0, vy: 0.0, stuck: true, hold: 0.0, free: 0.0, still: 0.0 }
 }
 
 // A new game, with its first ball on the plunger.
 pub function new_game(seed: i64): Game {
-  return Game {
+  Game {
     balls: [on_plunger()],
     left: 0.0,
     right: 0.0,
@@ -223,21 +223,21 @@ pub function new_game(seed: i64): Game {
     time: 0.0,
     state: PLAY,
     sounds: 0,
-  };
+  }
 }
 
 // The x of the middle of lane `k`.
 pub function lane_x(k: i32): f64 {
-  return 285.0 + 120.0 * (k as f64);
+  285.0 + 120.0 * (k as f64)
 }
 
 // The middles of the 3 bumpers.
 pub function bumpers(): (f64, f64)[] {
-  return [(330.0, 560.0), (600.0, 560.0), (465.0, 740.0)];
+  [(330.0, 560.0), (600.0, 560.0), (465.0, 740.0)]
 }
 
 function wall(x1: f64, y1: f64, x2: f64, y2: f64): Seg {
-  return Seg { x1: x1, y1: y1, x2: x2, y2: y2, kind: WALL, n: 0 };
+  Seg { x1: x1, y1: y1, x2: x2, y2: y2, kind: WALL, n: 0 }
 }
 
 // The segment of target `n`: targets 0 to 2 are on the left, and targets
@@ -248,7 +248,7 @@ pub function target_seg(n: i32): Seg {
     x = 868.0;
   }
   let y = 800.0 + 70.0 * ((n % 3) as f64);
-  return Seg { x1: x, y1: y, x2: x, y2: y + 60.0, kind: TARGET, n: n };
+  Seg { x1: x, y1: y, x2: x, y2: y + 60.0, kind: TARGET, n: n }
 }
 
 // The 3 corners of sling `n`: the top, the bottom at the side, and the
@@ -258,7 +258,7 @@ pub function sling(n: i32): (f64, f64)[] {
   if n == 0 {
     return [(150.0, 1100.0), (150.0, 1290.0), (265.0, 1365.0)];
   }
-  return [(780.0, 1100.0), (780.0, 1290.0), (665.0, 1365.0)];
+  [(780.0, 1100.0), (780.0, 1290.0), (665.0, 1365.0)]
 }
 
 // The segments of the top of the table: a half of an ellipse from the
@@ -275,7 +275,7 @@ function arch(): Seg[] {
     px = x;
     py = y;
   }
-  return out;
+  out
 }
 
 // Each segment of the table. A target that is down stays in the list.
@@ -304,12 +304,12 @@ pub function segments(): Seg[] {
   for n in 0..TARGETS {
     out = out.append(target_seg(n));
   }
-  return out;
+  out
 }
 
 // The angle of a flipper that is `up` of its way up, below the horizontal.
 function flip_angle(up: f64): f64 {
-  return FLIP_REST - FLIP_SWING * up;
+  FLIP_REST - FLIP_SWING * up
 }
 
 // The tip of the left flipper (`side` 0) or the right flipper (`side` 1)
@@ -319,7 +319,7 @@ pub function flipper_tip(side: i32, up: f64): (f64, f64) {
   if side == 0 {
     return (FLIP_LEFT_X + FLIP_LEN * a.cos(), FLIP_Y + FLIP_LEN * a.sin());
   }
-  return (FLIP_RIGHT_X - FLIP_LEN * a.cos(), FLIP_Y + FLIP_LEN * a.sin());
+  (FLIP_RIGHT_X - FLIP_LEN * a.cos(), FLIP_Y + FLIP_LEN * a.sin())
 }
 
 // The point of the segment from (x1, y1) to (x2, y2) that is nearest to
@@ -332,7 +332,7 @@ function nearest(x1: f64, y1: f64, x2: f64, y2: f64, x: f64, y: f64): (f64, f64)
     return (x1, y1);
   }
   let t = clamp(((x - x1) * dx + (y - y1) * dy) / len2, 0.0, 1.0);
-  return (x1 + dx * t, y1 + dy * t);
+  (x1 + dx * t, y1 + dy * t)
 }
 
 // The ball `b` after it bounced on the point (qx, qy), which moves at
@@ -355,7 +355,7 @@ function bounced(b: Ball, qx: f64, qy: f64, sx: f64, sy: f64, r: f64, e: f64): (
     return (Ball { ...b, x: qx + nx * r, y: qy + ny * r }, 0.0);
   }
   let k = (1.0 + e) * vn;
-  return (Ball { ...b, x: qx + nx * r, y: qy + ny * r, vx: b.vx - k * nx, vy: b.vy - k * ny }, -vn);
+  (Ball { ...b, x: qx + nx * r, y: qy + ny * r, vx: b.vx - k * nx, vy: b.vy - k * ny }, -vn)
 }
 
 // The ball with `kick` more speed away from the point (qx, qy).
@@ -366,7 +366,7 @@ function kicked(b: Ball, qx: f64, qy: f64, kick: f64): Ball {
   if d == 0.0 {
     return b;
   }
-  return Ball { ...b, vx: b.vx + kick * ex / d, vy: b.vy + kick * ey / d };
+  Ball { ...b, vx: b.vx + kick * ex / d, vy: b.vy + kick * ey / d }
 }
 
 // The ball after the flipper of `side` that is `up` of its way up, and
@@ -387,7 +387,7 @@ function flipped(b: Ball, side: i32, up: f64, turn: f64): Ball {
     sx = ry * turn;
     sy = -rx * turn;
   }
-  return bounced(b, q.0, q.1, sx, sy, BALL_R + FLIP_R, 0.3).0;
+  bounced(b, q.0, q.1, sx, sy, BALL_R + FLIP_R, 0.3).0
 }
 
 function with_flag(a: [bool], k: i32, v: bool): bool[] {
@@ -399,7 +399,7 @@ function with_flag(a: [bool], k: i32, v: bool): bool[] {
       out = out.append(a[i]);
     }
   }
-  return out;
+  out
 }
 
 function with_flash(a: [f64], k: i32): f64[] {
@@ -411,7 +411,7 @@ function with_flash(a: [f64], k: i32): f64[] {
       out = out.append(a[i]);
     }
   }
-  return out;
+  out
 }
 
 function all(a: [bool], from: i32, to: i32): bool {
@@ -420,15 +420,15 @@ function all(a: [bool], from: i32, to: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function noted(g: Game, x: f64, y: f64, text: string): Game {
-  return Game { ...g, notes: g.notes.append(Note { x: x, y: y, text: text, life: 1.0 }) };
+  Game { ...g, notes: g.notes.append(Note { x: x, y: y, text: text, life: 1.0 }) }
 }
 
 function scored(g: Game, points: i32): Game {
-  return Game { ...g, score: g.score + points * g.mult };
+  Game { ...g, score: g.score + points * g.mult }
 }
 
 // The game after a ball hit target `n`. A bank with its 3 targets down
@@ -448,13 +448,13 @@ function target_hit(g: Game, n: i32): Game {
   if t.lit {
     points = 5000;
   }
-  return noted(scored(Game { ...t, targets: up, lit: true, sounds: t.sounds | S_BONUS }, points), s.x1, s.y1, "SAUCER LIT");
+  noted(scored(Game { ...t, targets: up, lit: true, sounds: t.sounds | S_BONUS }, points), s.x1, s.y1, "SAUCER LIT")
 }
 
 // Tells that the ball `b` goes through the segment `s`: a target that is
 // down, or the gate for a ball in the lane of the plunger.
 function open_to(g: Game, s: Seg, b: Ball): bool {
-  return s.kind == TARGET && g.targets[s.n] || s.kind == GATE && b.x >= LANE_X;
+  s.kind == TARGET && g.targets[s.n] || s.kind == GATE && b.x >= LANE_X
 }
 
 // The ball and the game after the ball met each segment.
@@ -479,7 +479,7 @@ function at_segments(g: Game, walls: [Seg], b0: Ball): (Ball, Game) {
       t = scored(Game { ...t, flash: with_flash(t.flash, 3 + s.n), sounds: t.sounds | S_SLING }, 10);
     }
   }
-  return (b, t);
+  (b, t)
 }
 
 // The ball and the game after the ball met each bumper.
@@ -496,7 +496,7 @@ function at_bumpers(g: Game, b0: Ball): (Ball, Game) {
     b = kicked(hit.0, c.0, c.1, BUMPER_KICK);
     t = scored(Game { ...t, flash: with_flash(t.flash, k), bonus: t.bonus + 1, sounds: t.sounds | S_BUMPER }, 100);
   }
-  return (b, t);
+  (b, t)
 }
 
 // The game after a ball at x went from the y `before` to the y `after`:
@@ -521,7 +521,7 @@ function at_lanes(g: Game, x: f64, before: f64, after: f64): Game {
       return noted(u, 465.0, LANE_END + 60.0, "X" + mult.to_string());
     }
   }
-  return g;
+  g
 }
 
 // The ball in the saucer, when the saucer takes it.
@@ -531,11 +531,11 @@ function in_saucer(b: Ball): Option[Ball] {
   if b.free > 0.0 || dx * dx + dy * dy > 22.0 * 22.0 {
     return None;
   }
-  return Some(Ball { ...b, x: SAUCER_X, y: SAUCER_Y, vx: 0.0, vy: 0.0, hold: HOLD_S });
+  Some(Ball { ...b, x: SAUCER_X, y: SAUCER_Y, vx: 0.0, vy: 0.0, hold: HOLD_S })
 }
 
 function free_ball(vx: f64, vy: f64): Ball {
-  return Ball { x: SAUCER_X, y: SAUCER_Y, vx: vx, vy: vy, stuck: false, hold: 0.0, free: FREE_S, still: 0.0 };
+  Ball { x: SAUCER_X, y: SAUCER_Y, vx: vx, vy: vy, stuck: false, hold: 0.0, free: FREE_S, still: 0.0 }
 }
 
 // A ball that does not move for 2 seconds gets a push.
@@ -550,7 +550,7 @@ function pushed(b: Ball, dt: f64): Ball {
   if b.x > 465.0 {
     vx = -350.0;
   }
-  return Ball { ...b, vx: vx, vy: -700.0, still: 0.0 };
+  Ball { ...b, vx: vx, vy: -700.0, still: 0.0 }
 }
 
 // The ball after `dt` seconds of the slope of the table.
@@ -567,7 +567,7 @@ function fallen(b: Ball, dt: f64): Ball {
   if free < 0.0 {
     free = 0.0;
   }
-  return Ball { ...b, x: b.x + vx * dt, y: b.y + vy * dt, vx: vx, vy: vy, free: free };
+  Ball { ...b, x: b.x + vx * dt, y: b.y + vy * dt, vx: vx, vy: vy, free: free }
 }
 
 // How fast each flipper turns, in radians a second: negative on the way up.
@@ -578,14 +578,14 @@ function turn_of(inp: bool, up: f64): f64 {
   if !inp && up > 0.0 {
     return FLIP_SWING / FLIP_DOWN_S;
   }
-  return 0.0;
+  0.0
 }
 
 function flipper_moved(inp: bool, up: f64, dt: f64): f64 {
   if inp {
     return clamp(up + dt / FLIP_UP_S, 0.0, 1.0);
   }
-  return clamp(up - dt / FLIP_DOWN_S, 0.0, 1.0);
+  clamp(up - dt / FLIP_DOWN_S, 0.0, 1.0)
 }
 
 // The balls that leave the saucer with ball `b`: the ball, and 2 more
@@ -597,7 +597,7 @@ function ejected(g: Game, b: Ball): (Ball[], Game) {
   }
   out = out.append(free_ball(-950.0, 150.0));
   out = out.append(free_ball(-350.0, -900.0));
-  return (out, noted(Game { ...g, lit: false, sounds: g.sounds | S_MULTI }, SAUCER_X - 120.0, SAUCER_Y, "MULTIBALL"));
+  (out, noted(Game { ...g, lit: false, sounds: g.sounds | S_MULTI }, SAUCER_X - 120.0, SAUCER_Y, "MULTIBALL"))
 }
 
 // One free ball after `dt` seconds, and the game with what it hit.
@@ -617,7 +617,7 @@ function ball_moved(g: Game, walls: [Seg], b0: Ball, dt: f64): (Ball, Game) {
   if b.x > LANE_X && b.y > PLUNGER_Y - 10.0 && b.vy.abs() < 60.0 {
     return (on_plunger(), t);
   }
-  return (b, t);
+  (b, t)
 }
 
 // The game after one small step of `dt` seconds.
@@ -647,7 +647,7 @@ function sub_step(g: Game, walls: [Seg], dt: f64): Game {
       out = out.append(moved.0);
     }
   }
-  return Game { ...t, balls: out };
+  Game { ...t, balls: out }
 }
 
 function has_stuck(g: Game): bool {
@@ -656,7 +656,7 @@ function has_stuck(g: Game): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The game after the plunger let its ball go.
@@ -673,7 +673,7 @@ function launched(g: Game): Game {
   if g.fresh {
     save = SAVE_S;
   }
-  return Game { ...g, balls: out, charge: 0.0, save: save, fresh: false, sounds: g.sounds | S_LAUNCH };
+  Game { ...g, balls: out, charge: 0.0, save: save, fresh: false, sounds: g.sounds | S_LAUNCH }
 }
 
 // The plunger: a finger on the right side charges it while a ball is on
@@ -688,7 +688,7 @@ function plunged(g: Game, dt: f64): Game {
   if g.charge > 0.0 {
     return launched(g);
   }
-  return g;
+  g
 }
 
 // The notes and the lights after `dt` seconds.
@@ -707,7 +707,7 @@ function aged(g: Game, dt: f64): Game {
   if !has_stuck(g) {
     save = clamp(save - dt, 0.0, SAVE_S);
   }
-  return Game { ...g, notes: notes, flash: flash, save: save };
+  Game { ...g, notes: notes, flash: flash, save: save }
 }
 
 // The game after its last ball fell: the ball comes back while `save`
@@ -728,7 +728,7 @@ function settled(g: Game): Game {
   if t.lives <= 0 {
     return Game { ...t, state: OVER, sounds: t.sounds | S_OVER };
   }
-  return Game { ...t, balls: [on_plunger()], fresh: true };
+  Game { ...t, balls: [on_plunger()], fresh: true }
 }
 
 // The lit lanes one place to the left (`by` -1) or to the right (`by` 1).
@@ -737,7 +737,7 @@ function turned(lanes: [bool], by: i32): bool[] {
   for k in 0..LANES {
     out = out.append(lanes[(k - by + LANES) % LANES]);
   }
-  return out;
+  out
 }
 
 // The game with the fingers of the player: `left` and `right` tell that a
@@ -754,7 +754,7 @@ pub function with_input(g: Game, left: bool, right: bool): Game {
   if right && !g.in_right {
     t = Game { ...t, lanes: turned(t.lanes, 1), sounds: t.sounds | S_FLIP };
   }
-  return t;
+  t
 }
 
 // The game after `dt0` seconds.
@@ -770,5 +770,5 @@ pub function step(g: Game, dt0: f64): Game {
   for k in 0..n {
     t = sub_step(t, walls, dt / (n as f64));
   }
-  return settled(t);
+  settled(t)
 }

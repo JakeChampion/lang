@@ -22,19 +22,19 @@ function failed(c: Context, why: string): Context {
   if c.error != "" {
     return c;
   }
-  return Context { ...c, error: why };
+  Context { ...c, error: why }
 }
 
 function calc(c: Context, op: i32, a: i32, b: i32): Context {
   if c.error != "" {
     return c;
   }
-  return match guard.combine(c.arena, op, a, b) { Ok(r) => Context { ...c, arena: r.arena, temp: r.id, error: "" }, Err(error) => Context { ...c, arena: error.arena, temp: -1, error: error.message } };
+  match guard.combine(c.arena, op, a, b) { Ok(r) => Context { ...c, arena: r.arena, temp: r.id, error: "" }, Err(error) => Context { ...c, arena: error.arena, temp: -1, error: error.message } }
 }
 
 function literal(c: Context, value: i32): Context {
   let r = guard.constant(c.arena, value);
-  return Context { ...c, arena: r.arena, temp: r.id };
+  Context { ...c, arena: r.arena, temp: r.id }
 }
 
 function equal(c: Context, path: i32, a: i32, b: i32, why: string): Context {
@@ -44,12 +44,12 @@ function equal(c: Context, path: i32, a: i32, b: i32, why: string): Context {
   if out.error == "" && !guard.is_constant(out.arena, out.temp, 0) {
     return failed(out, why);
   }
-  return out;
+  out
 }
 
 function positive(c: Context, path: i32, number: i32, why: string): Context {
   let out = calc(c, 3, 0, number);
-  return equal(out, path, out.temp, 1, why);
+  equal(out, path, out.temp, 1, why)
 }
 
 function available(c: Context, id: i32): Context {
@@ -57,13 +57,13 @@ function available(c: Context, id: i32): Context {
   if slot < 0 || c.values[slot].kind < 0 {
     return failed(c, "undefined reuse operand");
   }
-  return equal(c, c.state.path, c.values[slot].available, 1, "unavailable reuse operand");
+  equal(c, c.state.path, c.values[slot].available, 1, "unavailable reuse operand")
 }
 
 function mask(c: Context, identity: i32, root: i32): Context {
   let out = literal(c, root);
   out = calc(out, 2, identity, out.temp);
-  return calc(out, 4, c.state.path, out.temp);
+  calc(out, 4, c.state.path, out.temp)
 }
 
 function parent(c: Context, v: phi.Value): Context {
@@ -77,7 +77,7 @@ function parent(c: Context, v: phi.Value): Context {
   let fresh = out.temp;
   out = positive(out, fresh, out.state.parents[1], "fresh parent used before allocation");
   out = calc(out, 0, old, fresh);
-  return equal(out, out.state.path, out.temp, 1, "parent reference required");
+  equal(out, out.state.path, out.temp, 1, "parent reference required")
 }
 
 function child(c: Context, v: phi.Value): Context {
@@ -103,7 +103,7 @@ function child(c: Context, v: phi.Value): Context {
     out = positive(out, path, count, "child used after final credit or anchor");
     root += 1;
   }
-  return equal(out, out.state.path, total, 1, "flat child reference required");
+  equal(out, out.state.path, total, 1, "flat child reference required")
 }
 
 function reference_copy(c: Context, v: phi.Value): Context {
@@ -125,7 +125,7 @@ function reference_copy(c: Context, v: phi.Value): Context {
     out = Context { ...out, state: State { ...out.state, path: saved } };
     root += 1;
   }
-  return equal(out, out.state.path, total, 1, "unsupported reference identity");
+  equal(out, out.state.path, total, 1, "unsupported reference identity")
 }
 
 function drop_children(c: Context, v: phi.Value): Context {
@@ -151,7 +151,7 @@ function drop_children(c: Context, v: phi.Value): Context {
     out = equal(out, out.state.path, covered, 1, "invalid child-drop slot identity");
     slot += 1;
   }
-  return out;
+  out
 }
 
 function old_parent_on_path(c: Context, v: phi.Value): bool {
@@ -160,11 +160,11 @@ function old_parent_on_path(c: Context, v: phi.Value): bool {
   }
   let out = mask(c, v.identity, 1);
   out = calc(out, 2, out.temp, out.state.path);
-  return out.error == "" && guard.is_constant(out.arena, out.temp, 1);
+  out.error == "" && guard.is_constant(out.arena, out.temp, 1)
 }
 
 function narrow_number(v: phi.Value): bool {
-  return v.kind == 0 || v.kind == 3;
+  v.kind == 0 || v.kind == 3
 }
 
 function scalar_callee(calls: CheckedCall[], op: ssa.SInst): Option[CheckedCall] {
@@ -176,7 +176,7 @@ function scalar_callee(calls: CheckedCall[], op: ssa.SInst): Option[CheckedCall]
       return Some(call);
     }
   }
-  return None;
+  None
 }
 
 function scalar_call(c: Context, op: ssa.SInst, call: CheckedCall): Context {
@@ -202,15 +202,15 @@ function scalar_call(c: Context, op: ssa.SInst, call: CheckedCall): Context {
       out = equal(out, path, 0, 1, "scalar call has no proved normal return");
     }
   }
-  return equal(out, out.state.path, covered, 1, "scalar call requires Boolean operand");
+  equal(out, out.state.path, covered, 1, "scalar call requires Boolean operand")
 }
 
 function arena_result(c: Context, r: Result[guard.Built, guard.BuildError]): Context {
-  return match r { Ok(value) => Context { ...c, arena: value.arena, error: "" }, Err(error) => Context { ...c, arena: error.arena, error: error.message } };
+  match r { Ok(value) => Context { ...c, arena: value.arena, error: "" }, Err(error) => Context { ...c, arena: error.arena, error: error.message } }
 }
 
 function with_contents(c: Context, slot: i32, r: Result[guard.Built, guard.BuildError]): Context {
-  return match r { Ok(value) => Context { ...c, arena: value.arena, error: "", state: State { ...c.state, contents: c.state.contents.with(slot, value.id) } }, Err(error) => Context { ...c, arena: error.arena, error: error.message, state: State { ...c.state, contents: c.state.contents.with(slot, -1) } } };
+  match r { Ok(value) => Context { ...c, arena: value.arena, error: "", state: State { ...c.state, contents: c.state.contents.with(slot, value.id) } }, Err(error) => Context { ...c, arena: error.arena, error: error.message, state: State { ...c.state, contents: c.state.contents.with(slot, -1) } } }
 }
 
 function reuse_donor(c: Context, donor: phi.Value, composed: bool): Context {
@@ -240,7 +240,7 @@ function reuse_donor(c: Context, donor: phi.Value, composed: bool): Context {
   if out.error == "" {
     out = match shape { Ok(value) => Context { ...out, arena: value.arena, error: "", state: State { ...out.state, shapes: out.state.shapes.with(0, value.id) } }, Err(error) => Context { ...out, arena: error.arena, error: error.message, state: State { ...out.state, shapes: out.state.shapes.with(0, -1) } } };
   }
-  return out;
+  out
 }
 
 function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, release: string, fields: ScalarField[], calls: CheckedCall[], composed: bool): Context {
@@ -512,7 +512,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
   if out.error != "" {
     return out;
   }
-  return Context { ...out, values: out.values.with(op.result, phi.Value { kind: kind, identity: identity, available: out.state.path }) };
+  Context { ...out, values: out.values.with(op.result, phi.Value { kind: kind, identity: identity, available: out.state.path }) }
 }
 
 struct Outgoing { context: Context, targets: i32[], paths: i32[] }
@@ -536,7 +536,7 @@ function outgoing(c: Context, term: ssa.STerm): Outgoing {
       paths = [yes, c.temp];
     }
   }
-  return Outgoing { context: c, targets: targets, paths: paths };
+  Outgoing { context: c, targets: targets, paths: paths }
 }
 
 function last_value(f: ssa.SFunc): i32 {
@@ -548,7 +548,7 @@ function last_value(f: ssa.SFunc): i32 {
       }
     }
   }
-  return last;
+  last
 }
 
 function input_error(f: ssa.SFunc): string {
@@ -610,7 +610,7 @@ function input_error(f: ssa.SFunc): string {
   if params.len() != 2 {
     return "reuse parameter count";
   }
-  return "";
+  ""
 }
 
 struct Numbers { arena: guard.Arena, values: i32[], error: string }
@@ -624,7 +624,7 @@ function joined(a: guard.Arena, old: i32[], current: i32[], path: i32): Numbers 
     arena = sum.arena;
     values = values.with(i, sum.id);
   }
-  return Numbers { arena: arena, values: values, error: "" };
+  Numbers { arena: arena, values: values, error: "" }
 }
 
 function merged(c: Context, old: State, path: i32): Context {
@@ -645,19 +645,19 @@ function merged(c: Context, old: State, path: i32): Context {
   out = calc(out, 0, old.allocated, out.temp);
   let allocated = out.temp;
   out = calc(out, 0, old.path, path);
-  return Context { ...out, state: State { path: out.temp, parents: parents.values, children: children.values, contents: contents.values, credits: credits.values, shapes: shapes.values, allocated: allocated } };
+  Context { ...out, state: State { path: out.temp, parents: parents.values, children: children.values, contents: contents.values, credits: credits.values, shapes: shapes.values, allocated: allocated } }
 }
 
 pub function check(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: string): helper.Proof {
-  return check_fields(f, drop, release, shape, []);
+  check_fields(f, drop, release, shape, [])
 }
 
 pub function check_fields(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: string, fields: ScalarField[]): helper.Proof {
-  return check_calls(f, drop, release, shape, fields, []);
+  check_calls(f, drop, release, shape, fields, [])
 }
 
 pub function check_calls(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: string, fields: ScalarField[], assertions: ssa.SFunc[]): helper.Proof {
-  return check_body(f, drop, release, shape, fields, assertions, false);
+  check_body(f, drop, release, shape, fields, assertions, false)
 }
 
 pub function check_invocations(wrapper: ssa.SFunc, producers: ssa.SFunc[], f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, old_shape: string, new_shape: string, fields: ScalarField[], assertions: ssa.SFunc[]): helper.Proof {
@@ -665,7 +665,7 @@ pub function check_invocations(wrapper: ssa.SFunc, producers: ssa.SFunc[], f: ss
   if !boundary.proof.ok {
     return boundary.proof;
   }
-  return check_body(f, drop, release, new_shape, fields, assertions, true);
+  check_body(f, drop, release, new_shape, fields, assertions, true)
 }
 
 function returned(c: Context, value: i32, composed: bool): Context {
@@ -694,7 +694,7 @@ function returned(c: Context, value: i32, composed: bool): Context {
   for count in c.state.children {
     c = equal(c, c.state.path, count, 0, "unconsumed child credit");
   }
-  return c;
+  c
 }
 
 function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: string, fields: ScalarField[], assertions: ssa.SFunc[], composed: bool): helper.Proof {
@@ -830,5 +830,5 @@ function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: st
       message = "proved checked-capacity consumer invocation";
     }
   }
-  return helper.Proof { ok: c.error == "", function_name: f.name, message: message };
+  helper.Proof { ok: c.error == "", function_name: f.name, message: message }
 }

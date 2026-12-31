@@ -8,7 +8,7 @@ function texts(h: rules.History): string {
   for i in 0..h.entries.len() {
     out += (if i > 0 { " " } else { "" }) + h.entries[i].text + (if h.live(i) { "*" } else { "" });
   }
-  return out;
+  out
 }
 
 // One QR code message for each text.
@@ -17,27 +17,27 @@ function of(texts: string[]): rules.Read[] {
   for t in texts {
     out = out.append(rules.Read { kind: "QR code", text: t });
   }
-  return out;
+  out
 }
 
 function test_new_message_first(): test.TestOutcome {
   let h = rules.empty().after(of(["a"])).after(of(["b"])).after(of([]));
-  return test.assert_eq(texts(h) + " " + h.frames.to_string(), "b a 3");
+  test.assert_eq(texts(h) + " " + h.frames.to_string(), "b a 3")
 }
 
 function test_known_message_keeps_place(): test.TestOutcome {
   let h = rules.empty().after(of(["a"])).after(of(["b"])).after(of(["a", "b"])).after(of(["a"]));
-  return test.assert_eq(texts(h), "b a*");
+  test.assert_eq(texts(h), "b a*")
 }
 
 function test_two_new_messages_keep_order(): test.TestOutcome {
   let h = rules.empty().after(of(["a"])).after(of(["c", "b", "a"]));
-  return test.assert_eq(texts(h), "c* b* a*");
+  test.assert_eq(texts(h), "c* b* a*")
 }
 
 function test_empty_and_repeated_messages(): test.TestOutcome {
   let h = rules.empty().after(of(["", "a", "a"]));
-  return test.assert_eq(texts(h), "a*");
+  test.assert_eq(texts(h), "a*")
 }
 
 // The same text from symbols of two kinds is two messages, and each one
@@ -49,12 +49,12 @@ function test_kinds(): test.TestOutcome {
   for i in 0..h.entries.len() {
     got = got.append(h.entries[i].kind + " " + h.entries[i].text + " " + h.live(i).to_string());
   }
-  return test.assert_eq(got.join(", "), "EAN-8 96385074 false, QR code 96385074 true");
+  test.assert_eq(got.join(", "), "EAN-8 96385074 false, QR code 96385074 true")
 }
 
 function test_no_frame_no_live_message(): test.TestOutcome {
   let h = rules.History { entries: [rules.Entry { kind: "QR code", text: "a", frame: 0 }], frames: 0 };
-  return test.assert_eq(h.live(0), false);
+  test.assert_eq(h.live(0), false)
 }
 
 function test_history_limit(): test.TestOutcome {
@@ -63,7 +63,7 @@ function test_history_limit(): test.TestOutcome {
     h = h.after(of([i.to_string()]));
   }
   let got = h.entries.len().to_string() + " " + h.entries[0].text + " " + h.entries[rules.LIMIT - 1].text;
-  return test.assert_eq(got, "50 54 5");
+  test.assert_eq(got, "50 54 5")
 }
 
 function test_history_limit_with_new_messages(): test.TestOutcome {
@@ -73,14 +73,14 @@ function test_history_limit_with_new_messages(): test.TestOutcome {
   }
   h = h.after(of(["x", "y", "0"]));
   let got = h.entries.len().to_string() + " " + h.entries[0].text + " " + h.entries[1].text + " " + h.entries[rules.LIMIT - 1].text;
-  return test.assert_eq(got, "50 x y 2");
+  test.assert_eq(got, "50 x y 2")
 }
 
 function test_pace(): test.TestOutcome {
   let p = rules.paced(1000i64, 1300i64);
   let cool = thermal.Normal;
   let got = [rules.idle().due(0i64, cool), p.due(1599i64, cool), p.due(1600i64, cool), rules.paced(500i64, 500i64).due(500i64, cool)];
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false true true");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false true true")
 }
 
 // A hot phone reads a frame after four times the duration of a read, and a
@@ -89,18 +89,18 @@ function test_pace_of_a_hot_phone(): test.TestOutcome {
   let p = rules.paced(1000i64, 1300i64);
   let spacings = [thermal.Normal, thermal.Light, thermal.Moderate, thermal.Severe, thermal.Shutdown].map((heat: thermal.Level): string => rules.spacing(heat).to_string());
   let got = [p.due(1600i64, thermal.Light), p.due(2199i64, thermal.Moderate), p.due(2200i64, thermal.Moderate), p.due(3399i64, thermal.Severe), p.due(3400i64, thermal.Critical), rules.idle().due(0i64, thermal.Shutdown)];
-  return test.assert_eq(spacings.join(" ") + ", " + got.map((b: bool): string => b.to_string()).join(" "), "2 2 4 8 8, true false true false true true");
+  test.assert_eq(spacings.join(" ") + ", " + got.map((b: bool): string => b.to_string()).join(" "), "2 2 4 8 8, true false true false true true")
 }
 
 function test_nearest_size(): test.TestOutcome {
   let (w, h) = rules.nearest_size([(320, 240), (1920, 1080), (1280, 720), (1280, 960), (640, 480)], 1280, 720);
   let (nw, nh) = rules.nearest_size([], 1280, 720);
   let (tw, th) = rules.nearest_size([(100, 20), (20, 100)], 50, 40);
-  return test.assert_eq([w, h, nw, nh, tw, th].map((v: i32): string => v.to_string()).join(" "), "1280 720 0 0 100 20");
+  test.assert_eq([w, h, nw, nh, tw, th].map((v: i32): string => v.to_string()).join(" "), "1280 720 0 0 100 20")
 }
 
 function fit_text(f: rules.Fit): string {
-  return [f.turns, f.x, f.y, f.w, f.h].map((v: i32): string => v.to_string()).join(" ");
+  [f.turns, f.x, f.y, f.w, f.h].map((v: i32): string => v.to_string()).join(" ")
 }
 
 function test_fit(): test.TestOutcome {
@@ -110,17 +110,17 @@ function test_fit(): test.TestOutcome {
   let none = rules.fit(1280, 720, 0, 5, 6, 0, 100);
   let back = rules.fit(640, 480, -90, 0, 0, 480, 640);
   let got = [fit_text(tall), fit_text(wide), fit_text(narrow), fit_text(none), fit_text(back)].join(", ");
-  return test.assert_eq(got, "1 90 100 900 1600, 0 10 239 1000 562, 3 0 680 360 640, 0 5 6 0 0, 3 0 0 480 640");
+  test.assert_eq(got, "1 90 100 900 1600, 0 10 239 1000 562, 3 0 680 360 640, 0 5 6 0 0, 3 0 0 480 640")
 }
 
 function test_sized(): test.TestOutcome {
   let got = [fit_text(rules.sized(1280, 720, 90, 640)), fit_text(rules.sized(1280, 720, 0, 640)), fit_text(rules.sized(320, 240, 270, 640)), fit_text(rules.sized(0, 0, 0, 640))].join(", ");
-  return test.assert_eq(got, "1 0 0 360 640, 0 0 0 640 360, 3 0 0 240 320, 0 0 0 0 0");
+  test.assert_eq(got, "1 0 0 360 640, 0 0 0 640 360, 3 0 0 240 320, 0 0 0 0 0")
 }
 
 function point_text(f: rules.Fit, x: f64, y: f64): string {
   let (wx, wy) = f.point(x, y);
-  return (wx as i32).to_string() + "," + (wy as i32).to_string();
+  (wx as i32).to_string() + "," + (wy as i32).to_string()
 }
 
 // The four corners of the picture in the window, for each turn.
@@ -130,7 +130,7 @@ function test_fit_corners(): test.TestOutcome {
     let f = if degrees % 180 == 0 { rules.fit(400, 200, degrees, 10, 20, 400, 200) } else { rules.fit(400, 200, degrees, 10, 20, 200, 400) };
     got = got.append(point_text(f, 0.0, 0.0) + " " + point_text(f, 400.0, 0.0) + " " + point_text(f, 400.0, 200.0) + " " + point_text(f, 0.0, 200.0));
   }
-  return test.assert_eq(got.join(" | "), "10,20 410,20 410,220 10,220 | 210,20 210,420 10,420 10,20 | 410,220 10,220 10,20 410,20 | 10,420 10,20 210,20 210,420");
+  test.assert_eq(got.join(" | "), "10,20 410,20 410,220 10,220 | 210,20 210,420 10,420 10,20 | 410,220 10,220 10,20 410,20 | 10,420 10,20 210,20 210,420")
 }
 
 // The middle of each pixel of the place goes back to that pixel, for each
@@ -149,7 +149,7 @@ function test_fit_source_matches_point(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(wrong, 0);
+  test.assert_eq(wrong, 0)
 }
 
 // Each column and each row of the place reads a pixel of the picture.
@@ -166,7 +166,7 @@ function test_fit_source_in_range(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(wrong, 0);
+  test.assert_eq(wrong, 0)
 }
 
 // `aimed` gives back the point of the frame that `point` put in the
@@ -181,7 +181,7 @@ function test_aimed(): test.TestOutcome {
       wrong += 1;
     }
   }
-  return test.assert_eq(wrong, 0);
+  test.assert_eq(wrong, 0)
 }
 
 // `pixel` gives back the point of the picture that `point` put in the
@@ -197,16 +197,16 @@ function test_pixel(): test.TestOutcome {
     }
   }
   let (zx, zy) = rules.fit(40, 30, 0, 0, 0, 0, 0).pixel(5.0, 5.0);
-  return test.assert_eq(wrong.to_string() + " " + zx.to_string() + " " + zy.to_string(), "0 0 0");
+  test.assert_eq(wrong.to_string() + " " + zx.to_string() + " " + zy.to_string(), "0 0 0")
 }
 
 function points(corners: (f64, f64)[]): string {
-  return corners.map((p: (f64, f64)): string => p.0.round().to_string() + " " + p.1.round().to_string()).join(", ");
+  corners.map((p: (f64, f64)): string => p.0.round().to_string() + " " + p.1.round().to_string()).join(", ")
 }
 
 function test_first_corners(): test.TestOutcome {
   let c = rules.first_corners(320, 240);
-  return test.assert_eq(points(c) + " " + rules.is_page(c, 12.0).to_string(), "40 30, 280 30, 280 210, 40 210 true");
+  test.assert_eq(points(c) + " " + rules.is_page(c, 12.0).to_string(), "40 30, 280 30, 280 210, 40 210 true")
 }
 
 // The corners of a page go around in the direction of a clock, no corner
@@ -218,7 +218,7 @@ function test_is_page(): test.TestOutcome {
   let crossed = [(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 10.0)];
   let line = [(0.0, 0.0), (5.0, 0.0), (10.0, 0.0), (5.0, 5.0)];
   let got = [rules.is_page(square, 10.0), rules.is_page(square, 10.5), rules.is_page(other_way, 1.0), rules.is_page(dent, 1.0), rules.is_page(crossed, 1.0), rules.is_page(line, 1.0), rules.is_page([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], 1.0)];
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false false false false false false");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false false false false false false")
 }
 
 // A finger takes the nearest corner, and no corner that is more than a
@@ -228,7 +228,7 @@ function test_taken_corner(): test.TestOutcome {
   let got = [rules.taken_corner(c, 50.0, 40.0, 320, 240), rules.taken_corner(c, 300.0, 200.0, 320, 240), rules.taken_corner(c, 40.0, 78.0, 320, 240), rules.taken_corner(c, 40.0, 79.0, 320, 240), rules.taken_corner(c, 160.0, 120.0, 320, 240), rules.taken_corner([], 0.0, 0.0, 320, 240)];
   // Two corners at the same distance: the last one wins.
   let near = rules.taken_corner([(10.0, 10.0), (30.0, 10.0), (30.0, 30.0), (10.0, 30.0)], 20.0, 10.0, 320, 240);
-  return test.assert_eq(got.map((i: i32): string => i.to_string()).join(" ") + " " + near.to_string(), "0 2 0 -1 -1 -1 1");
+  test.assert_eq(got.map((i: i32): string => i.to_string()).join(" ") + " " + near.to_string(), "0 2 0 -1 -1 -1 1")
 }
 
 // A corner stays in the frame. A move that makes a shape that is not a
@@ -237,7 +237,7 @@ function test_with_corner(): test.TestOutcome {
   let c = rules.first_corners(320, 240);
   let got = [points(rules.with_corner(c, 0, 60.0, 50.0, 320, 240)), points(rules.with_corner(c, 2, 400.0, 500.0, 320, 240)), points(rules.with_corner(c, 0, 300.0, 230.0, 320, 240)), points(rules.with_corner(c, 1, 45.0, 30.0, 320, 240)), points(rules.with_corner(c, 4, 1.0, 1.0, 320, 240)), points(rules.with_corner(c, -1, 1.0, 1.0, 320, 240))];
   let same = "40 30, 280 30, 280 210, 40 210";
-  return test.assert_eq(got.join(" | "), ["60 50, 280 30, 280 210, 40 210", "40 30, 280 30, 320 240, 40 210", same, same, same, same].join(" | "));
+  test.assert_eq(got.join(" | "), ["60 50, 280 30, 280 210, 40 210", "40 30, 280 30, 320 240, 40 210", same, same, same, same].join(" | "))
 }
 
 function test_link(): test.TestOutcome {
@@ -254,7 +254,7 @@ function test_link(): test.TestOutcome {
       wrong = wrong.append(t);
     }
   }
-  return test.assert_eq(wrong.join("|"), "");
+  test.assert_eq(wrong.join("|"), "")
 }
 
 function main(): i32 {
@@ -282,5 +282,5 @@ function main(): i32 {
   r = r.it("the corner that a finger takes", test_taken_corner);
   r = r.it("a corner that moves", test_with_corner);
   r = r.it("a link of the web", test_link);
-  return r.finish();
+  r.finish()
 }

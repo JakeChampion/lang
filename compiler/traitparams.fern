@@ -10,7 +10,7 @@ pub function desugar_trait_params(mod: ast.Module, traits: string[], spelled: bo
   for fd in mod.funcs {
     funcs = funcs.append(desugar_fn_trait_params(fd, traits, spelled));
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bool): ast.FuncDecl {
@@ -33,7 +33,7 @@ function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bo
     all_type_params = all_type_params.append(tp);
     params = params.append(ast.ParamDecl { ...p, type_name: tp });
   }
-  return ast.FuncDecl { ...fd, params: params, type_params: type_params, bound_traits: bound_traits, all_type_params: all_type_params };
+  ast.FuncDecl { ...fd, params: params, type_params: type_params, bound_traits: bound_traits, all_type_params: all_type_params }
 }
 
 function fresh_trait_param(want: string, taken: string[], spelled: bool): string {
@@ -46,5 +46,5 @@ function fresh_trait_param(want: string, taken: string[], spelled: bool): string
   if spelled {
     return "0_" + name;
   }
-  return name;
+  name
 }

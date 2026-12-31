@@ -676,157 +676,157 @@ pub struct Op {
 }
 
 pub function width_ptr(): i32 {
-  return -1;
+  -1
 }
 
 function op0(tag: OpKind): Op {
-  return Op { source: 0, decl: -1, kind_tag: tag, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: tag, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_const_i32(v: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstI32Kind, i32_imm: v, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ConstI32Kind, i32_imm: v, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_const_i32_text(t: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstI32TextKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: t };
+  Op { source: 0, decl: -1, kind_tag: ConstI32TextKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: t }
 }
 
 pub function op_const_ptr_text(t: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstI32TextKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: t };
+  Op { source: 0, decl: -1, kind_tag: ConstI32TextKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: t }
 }
 
 pub function op_const_i64(v: i64): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstI64Kind, i32_imm: 0, i64_imm: v, f64_imm: 0.0, width: 64, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ConstI64Kind, i32_imm: 0, i64_imm: v, f64_imm: 0.0, width: 64, unsigned: false, str: "" }
 }
 
 pub function op_int_extend(unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: IntExtendKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: IntExtendKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: unsigned, str: "" }
 }
 
 pub function op_int_wrap(unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: IntWrapKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: IntWrapKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: unsigned, str: "" }
 }
 
 // The decode of a lane of a scalar return. The encoder extended the word with
 // the same signedness, so on a native target the word is the wrapped value.
 pub function op_lane_wrap(unsigned: bool): Op {
-  return Op { ...op_int_wrap(unsigned), i32_imm: 1 };
+  Op { ...op_int_wrap(unsigned), i32_imm: 1 }
 }
 
 pub function lane_wrap(o: Op): bool {
-  return o.kind_tag == IntWrapKind && o.i32_imm == 1;
+  o.kind_tag == IntWrapKind && o.i32_imm == 1
 }
 
 pub function op_int_extend_ptr(): Op {
-  return Op { source: 0, decl: -1, kind_tag: IntExtendKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: IntExtendKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" }
 }
 
 pub function op_int_wrap_ptr(): Op {
-  return Op { source: 0, decl: -1, kind_tag: IntWrapKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: IntWrapKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" }
 }
 
 pub function op_const_i64_text(t: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstI64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: t };
+  Op { source: 0, decl: -1, kind_tag: ConstI64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: t }
 }
 
 pub function op_const_f64(v: f64): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstF64Kind, i32_imm: 0, i64_imm: 0, f64_imm: v, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ConstF64Kind, i32_imm: 0, i64_imm: 0, f64_imm: v, width: 0, unsigned: false, str: "" }
 }
 
 pub function const_i64_text(o: Op): string {
   if o.str.len() > 0 {
     return o.str;
   }
-  return util.i64_to_string(o.i64_imm);
+  util.i64_to_string(o.i64_imm)
 }
 
 pub function const_f64_bits(o: Op): i64 {
   if o.str.len() > 0 {
     return util.parse_f64_bits(o.str);
   }
-  return f64_bits(o.f64_imm);
+  f64_bits(o.f64_imm)
 }
 
 pub function op_const_str(s: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstStrKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: s };
+  Op { source: 0, decl: -1, kind_tag: ConstStrKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: s }
 }
 
 // The address of function `name`, with `cfi` the signature word its stub
 // carries under -harden (`cfi_sig_hash`).
 pub function op_const_func(cfi: i32, name: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstFuncKind, i32_imm: cfi, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
+  Op { source: 0, decl: -1, kind_tag: ConstFuncKind, i32_imm: cfi, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name }
 }
 
 pub function op_load_local(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: LoadLocalKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: LoadLocalKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_store_local(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: StoreLocalKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: StoreLocalKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_tee_local(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: TeeLocalKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: TeeLocalKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_bin(kind: OpKind, width: i32, unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" }
 }
 
 pub function op_float(kind: OpKind): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: "" }
 }
 
 pub function op_int_to_f64(width: i32, unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: I32ToF64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: I32ToF64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" }
 }
 
 pub function op_int_to_f32(width: i32, unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: IntToF32Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: IntToF32Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" }
 }
 
 pub function op_f64_to_i32(): Op {
-  return op0(F64ToI32Kind);
+  op0(F64ToI32Kind)
 }
 
 pub function op_f64_to_i64(): Op {
-  return op0(F64ToI64Kind);
+  op0(F64ToI64Kind)
 }
 
 pub function op_f64_to_u32(): Op {
-  return Op { source: 0, decl: -1, kind_tag: F64ToI32Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: F64ToI32Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: true, str: "" }
 }
 
 pub function op_f64_to_u64(): Op {
-  return Op { source: 0, decl: -1, kind_tag: F64ToI64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: F64ToI64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: true, str: "" }
 }
 
 pub function op_f64_to_ptr(): Op {
-  return Op { source: 0, decl: -1, kind_tag: F64ToI64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: F64ToI64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" }
 }
 
 pub function op_ptr_to_f64(): Op {
-  return Op { source: 0, decl: -1, kind_tag: I32ToF64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: I32ToF64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" }
 }
 
 pub function op_f64_bits(): Op {
-  return op0(F64BitsKind);
+  op0(F64BitsKind)
 }
 
 pub function op_f64_from_bits(): Op {
-  return op0(F64FromBitsKind);
+  op0(F64FromBitsKind)
 }
 
 pub function op_f32_bits(): Op {
-  return op0(F32BitsKind);
+  op0(F32BitsKind)
 }
 
 pub function op_f32_from_bits(): Op {
-  return op0(F32FromBitsKind);
+  op0(F32FromBitsKind)
 }
 
 pub function op_f32_round(): Op {
-  return op0(F32RoundKind);
+  op0(F32RoundKind)
 }
 
 // Each kind of a set counts as one branch.
@@ -835,25 +835,25 @@ pub function is_lane_int_kind(id: OpKind): bool {
   if let ViaddKind | VisubKind | ViaddsKind | ViadduKind | VisubsKind | VisubuKind | ViminsKind | ViminuKind | VimaxsKind | VimaxuKind | ViavgKind | VieqKind | VineKind | ViltsKind | ViltuKind | VinegKind | ViabsKind | VisplatKind | ViextractsKind | ViextractuKind | VibitmaskKind | VireplaceKind | VimulKind | VishlKind | VishrsKind | VishruKind = id {
     return true;
   }
-  return false;
+  false
 }
 
 pub function is_lane_shape_kind(id: OpKind): bool {
   if let ViwidenlosKind | ViwidenlouKind | ViwidenhisKind | ViwidenhiuKind | VinarrowsKind | VinarrowuKind | ViswizzleKind = id {
     return true;
   }
-  return false;
+  false
 }
 
 pub function lane_writes(id: OpKind): bool {
-  return id == VstoreKind || id == VsetKind;
+  id == VstoreKind || id == VsetKind
 }
 
 pub function is_int_cmp_kind(id: OpKind): bool {
   if let EqKind | NeKind | LtSKind | LeSKind | GtSKind | GeSKind | LtUKind | LeUKind | GtUKind | GeUKind = id {
     return true;
   }
-  return false;
+  false
 }
 
 // Each kind of a set counts as one branch.
@@ -862,248 +862,248 @@ pub function is_lane_kind(id: OpKind): bool {
   if let VsplatKind | VextractKind | VreplaceKind | VaddKind | VsubKind | VmulKind | VdivKind | VminKind | VmaxKind | VfmaKind | VsqrtKind | VabsKind | VnegKind | VfloorKind | VceilKind | VtruncKind | VroundKind | VeqKind | VneKind | VltKind | VleKind | VgtKind | VgeKind | VandKind | VorKind | VxorKind | VandnotKind | VselectKind | VloadKind | VstoreKind | VgetKind | VsetKind | VbitmaskKind | VpackKind | VpermuteKind | VextractBitsKind | VloadF32Kind | VfromintKind | VtointKind = id {
     return true;
   }
-  return is_lane_int_kind(id) || is_lane_shape_kind(id);
+  is_lane_int_kind(id) || is_lane_shape_kind(id)
 }
 
 pub function op_lane(kind: OpKind, width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_lane_at(kind: OpKind, width: i32, lane: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind, i32_imm: lane, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind, i32_imm: lane, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_const_f64_text(t: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstF64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: t };
+  Op { source: 0, decl: -1, kind_tag: ConstF64Kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: t }
 }
 
 pub function op_load(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: LoadKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: LoadKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_store(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: StoreKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: StoreKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_alloc(): Op {
-  return op0(AllocKind);
+  op0(AllocKind)
 }
 
 pub function op_ptr_width(): Op {
-  return op0(PtrWidthKind);
+  op0(PtrWidthKind)
 }
 
 pub function op_arr_make(n: i32, width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: ArrMakeKind, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ArrMakeKind, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_arr_get(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: ArrGetKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ArrGetKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_arr_get_nc(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: ArrGetKind, i32_imm: 1, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ArrGetKind, i32_imm: 1, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function check_only(op: Op): Op {
-  return Op { ...op, i32_imm: 2 };
+  Op { ...op, i32_imm: 2 }
 }
 
 pub function in_bounds(op: Op): Op {
-  return Op { ...op, i32_imm: 1 };
+  Op { ...op, i32_imm: 1 }
 }
 
 // The op reads nothing. It aborts when bit 31 of the index is set.
 pub function sign_only(op: Op): Op {
-  return Op { ...op, i32_imm: 3 };
+  Op { ...op, i32_imm: 3 }
 }
 
 pub function is_sign_only(op: Op): bool {
-  return (op.kind_tag == ArrGetKind || op.kind_tag == StrIndexKind) && op.i32_imm == 3;
+  (op.kind_tag == ArrGetKind || op.kind_tag == StrIndexKind) && op.i32_imm == 3
 }
 
 pub function counted(op: Op): Op {
-  return Op { ...op, i64_imm: 1 };
+  Op { ...op, i64_imm: 1 }
 }
 
 pub function is_counted(op: Op): bool {
-  return op.i64_imm == 1;
+  op.i64_imm == 1
 }
 
 pub function shell(op: Op): Op {
-  return Op { ...op, i64_imm: 2 };
+  Op { ...op, i64_imm: 2 }
 }
 
 pub function is_shell(op: Op): bool {
-  return op.i64_imm == 2;
+  op.i64_imm == 2
 }
 
 pub function lent(op: Op): Op {
-  return Op { ...op, i64_imm: 3 };
+  Op { ...op, i64_imm: 3 }
 }
 
 pub function is_lent(op: Op): bool {
-  return op.i64_imm == 3;
+  op.i64_imm == 3
 }
 
 pub function sole(op: Op): Op {
-  return Op { ...op, i64_imm: 5 };
+  Op { ...op, i64_imm: 5 }
 }
 
 pub function is_sole(op: Op): bool {
-  return op.i64_imm == 5;
+  op.i64_imm == 5
 }
 
 // The sole release of a box of 1 to 255 words that is not an array. The box
 // routines give its block to the free list with no test.
 pub function sole_box(op: Op): Op {
-  return Op { ...op, i64_imm: 9 };
+  Op { ...op, i64_imm: 9 }
 }
 
 pub function is_sole_box(op: Op): bool {
-  return op.i64_imm == 9;
+  op.i64_imm == 9
 }
 
 pub function lane_call(op: Op): Op {
-  return Op { ...op, i64_imm: 6 };
+  Op { ...op, i64_imm: 6 }
 }
 
 pub function is_lane_call(op: Op): bool {
-  return op.i64_imm == 6;
+  op.i64_imm == 6
 }
 
 // The release of a record or a variant through its helper. A box that
 // another value holds only loses a count, so the emitter can test the
 // count inline and call the helper for a unique box alone.
 pub function box_release(op: Op): Op {
-  return Op { ...op, i64_imm: 7 };
+  Op { ...op, i64_imm: 7 }
 }
 
 pub function is_box_release(op: Op): bool {
-  return op.i64_imm == 7;
+  op.i64_imm == 7
 }
 
 // The helper release of a record or a variant box that a uniqueness test
 // found shared, with no release of any count since the test. The count is
 // above one or static, so the emitter only takes one from it.
 pub function shared_dec(op: Op): Op {
-  return Op { ...op, i64_imm: 10 };
+  Op { ...op, i64_imm: 10 }
 }
 
 pub function is_shared_dec(op: Op): bool {
-  return op.i64_imm == 10;
+  op.i64_imm == 10
 }
 
 // The release of a variant with no field, which is a static box with an
 // immortal count. The native emitters write no code for it.
 pub function static_release(op: Op): Op {
-  return Op { ...op, i64_imm: 11 };
+  Op { ...op, i64_imm: 11 }
 }
 
 pub function is_static_release(op: Op): bool {
-  return op.i64_imm == 11;
+  op.i64_imm == 11
 }
 
 // The count or the uniqueness test of a value of a record or of an enum of
 // variant boxes. Such a value has no tag, so it is never an odd address: it is
 // a box, a static box, the index of a variant or null.
 pub function boxed_count(op: Op): Op {
-  return Op { ...op, i64_imm: 8 };
+  Op { ...op, i64_imm: 8 }
 }
 
 pub function op_arr_set(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: ArrSetKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ArrSetKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_arr_make_i64(n: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: ArrMakeKind, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ArrMakeKind, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_arr_get_i64(): Op {
-  return Op { source: 0, decl: -1, kind_tag: ArrGetKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ArrGetKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_arr_get_i64_nc(): Op {
-  return Op { source: 0, decl: -1, kind_tag: ArrGetKind, i32_imm: 1, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ArrGetKind, i32_imm: 1, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_arr_set_i64(): Op {
-  return Op { source: 0, decl: -1, kind_tag: ArrSetKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ArrSetKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_arr_len(): Op {
-  return op0(ArrLenKind);
+  op0(ArrLenKind)
 }
 
 pub function op_arr_push(): Op {
-  return op0(ArrPushKind);
+  op0(ArrPushKind)
 }
 
 pub function op_arr_push_owned(): Op {
-  return op0(ArrPushOwnedKind);
+  op0(ArrPushOwnedKind)
 }
 
 pub function op_arr_push_i64(): Op {
-  return op0(ArrPushI64Kind);
+  op0(ArrPushI64Kind)
 }
 
 pub function op_arr_push_f64(): Op {
-  return op0(ArrPushF64Kind);
+  op0(ArrPushF64Kind)
 }
 
 pub function op_arr_push_owned_i64(): Op {
-  return op0(ArrPushOwnedI64Kind);
+  op0(ArrPushOwnedI64Kind)
 }
 
 pub function op_arr_push_owned_f64(): Op {
-  return op0(ArrPushOwnedF64Kind);
+  op0(ArrPushOwnedF64Kind)
 }
 
 pub function op_alloc_u8(): Op {
-  return op0(AllocU8Kind);
+  op0(AllocU8Kind)
 }
 
 // An array whose elements hold no set value: `width` is the bits of an
 // element, as in op_alloc_slots.
 pub function op_alloc_uninit(width: i32): Op {
-  return Op { ...op0(AllocUninitKind), width: width };
+  Op { ...op0(AllocUninitKind), width: width }
 }
 
 pub function op_alloc_slots(width: i32): Op {
-  return Op { ...op_alloc_u8(), width: width };
+  Op { ...op_alloc_u8(), width: width }
 }
 
 pub function bytes_payload(o: Op): Op {
-  return Op { ...o, i32_imm: 1 };
+  Op { ...o, i32_imm: 1 }
 }
 
 // The variant of op_dir_entries that gives DirEntry records.
 pub function entry_payload(o: Op): Op {
-  return Op { ...o, i32_imm: 2 };
+  Op { ...o, i32_imm: 2 }
 }
 
 // The variant of op_dir_entries that gives DirEntryBytes records.
 pub function entry_bytes_payload(o: Op): Op {
-  return Op { ...o, i32_imm: 3 };
+  Op { ...o, i32_imm: 3 }
 }
 
 // The width of an array op is the width of its element: 8 for a byte, 16 for a
 // 2-byte integer, 32 for a 4-byte integer, 64 for an 8-byte scalar, and
 // width_ptr() for a pointer-width slot.
 pub function packed(o: Op): Op {
-  return Op { ...o, width: 8 };
+  Op { ...o, width: 8 }
 }
 
 pub function is_packed(o: Op): bool {
-  return o.width == 8;
+  o.width == 8
 }
 
 pub function compact(o: Op): Op {
-  return Op { ...o, width: 32 };
+  Op { ...o, width: 32 }
 }
 
 pub function is_compact(o: Op): bool {
-  return o.width == 32;
+  o.width == 32
 }
 
 // The log2 of the elements that one word holds for the array op `o`: 3 for
@@ -1115,7 +1115,7 @@ pub function elem_shift(o: Op): i32 {
   if is_half(o) {
     return 2;
   }
-  return if is_compact(o) { 1 } else { 0 };
+  if is_compact(o) { 1 } else { 0 }
 }
 
 // The suffix of the runtime names of an array of 2^shift elements to a word.
@@ -1126,326 +1126,326 @@ pub function shift_suffix(shift: i32): string {
   if shift == 2 {
     return "_u16";
   }
-  return if shift == 1 { "_u32" } else { "" };
+  if shift == 1 { "_u32" } else { "" }
 }
 
 pub function half(o: Op): Op {
-  return Op { ...o, width: 16 };
+  Op { ...o, width: 16 }
 }
 
 pub function is_half(o: Op): bool {
-  return o.width == 16;
+  o.width == 16
 }
 
 pub function op_str_from_bytes(): Op {
-  return op0(StrFromBytesKind);
+  op0(StrFromBytesKind)
 }
 
 pub function op_str_from_bytes_range(): Op {
-  return op0(StrFromBytesRangeKind);
+  op0(StrFromBytesRangeKind)
 }
 
 pub function op_memcpy(): Op {
-  return op0(MemcpyKind);
+  op0(MemcpyKind)
 }
 
 pub function op_memset(): Op {
-  return op0(MemsetKind);
+  op0(MemsetKind)
 }
 
 pub function op_free(): Op {
-  return op0(FreeKind);
+  op0(FreeKind)
 }
 
 // A two-byte load, zero-extended.
 pub function op_load_u16(): Op {
-  return op_load(16);
+  op_load(16)
 }
 
 pub function op_load_i32(): Op {
-  return op0(LoadI32Kind);
+  op0(LoadI32Kind)
 }
 
 pub function op_load_i64(): Op {
-  return op0(LoadI64Kind);
+  op0(LoadI64Kind)
 }
 
 pub function op_load_ptr(): Op {
-  return op0(LoadPtrKind);
+  op0(LoadPtrKind)
 }
 
 pub function op_store_i32(): Op {
-  return op0(StoreI32Kind);
+  op0(StoreI32Kind)
 }
 
 pub function op_store_i64(): Op {
-  return op0(StoreI64Kind);
+  op0(StoreI64Kind)
 }
 
 pub function op_store_ptr(): Op {
-  return op0(StorePtrKind);
+  op0(StorePtrKind)
 }
 
 pub function op_int_cast(ty: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: IntCastKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: ty };
+  Op { source: 0, decl: -1, kind_tag: IntCastKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: ty }
 }
 
 pub function op_u32_wrap(): Op {
-  return op0(U32WrapKind);
+  op0(U32WrapKind)
 }
 
 pub function op_str_len(): Op {
-  return op0(StrLenKind);
+  op0(StrLenKind)
 }
 
 pub function op_str_data(): Op {
-  return op0(StrDataKind);
+  op0(StrDataKind)
 }
 
 // A str_len or str_data read of a byte view's string arm. On wasm that
 // operand may be a frame window ({data, len}, tagged 1) rather than a string,
 // so the read must tell them apart; the native backends ignore the mark.
 pub function view_string(o: Op): Op {
-  return Op { ...o, i32_imm: 1 };
+  Op { ...o, i32_imm: 1 }
 }
 
 pub function is_view_string(o: Op): bool {
-  return (o.kind_tag == StrLenKind || o.kind_tag == StrDataKind) && o.i32_imm == 1;
+  (o.kind_tag == StrLenKind || o.kind_tag == StrDataKind) && o.i32_imm == 1
 }
 
 pub function op_str_concat(): Op {
-  return op0(StrConcatKind);
+  op0(StrConcatKind)
 }
 
 pub function op_str_eq(): Op {
-  return op0(StrEqKind);
+  op0(StrEqKind)
 }
 
 pub function op_str_cmp(): Op {
-  return op0(StrCmpKind);
+  op0(StrCmpKind)
 }
 
 pub function op_str_index(): Op {
-  return op0(StrIndexKind);
+  op0(StrIndexKind)
 }
 
 pub function op_str_slice(): Op {
-  return op0(StrSliceKind);
+  op0(StrSliceKind)
 }
 
 pub function op_str_slice_frame(base: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: StrSliceKind, i32_imm: base + 1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: StrSliceKind, i32_imm: base + 1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_arr_slice(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: ArrSliceKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ArrSliceKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_array_literal_copy(width: i32): Op {
-  return Op { ...op_arr_slice(width), i32_imm: 2 };
+  Op { ...op_arr_slice(width), i32_imm: 2 }
 }
 
 pub function is_array_literal_copy(o: Op): bool {
-  return o.kind_tag == ArrSliceKind && o.i32_imm == 2;
+  o.kind_tag == ArrSliceKind && o.i32_imm == 2
 }
 
 pub function op_raw_alloc(): Op {
-  return op0(RawAllocKind);
+  op0(RawAllocKind)
 }
 
 pub function op_raw_store8(): Op {
-  return op0(RawStore8Kind);
+  op0(RawStore8Kind)
 }
 
 pub function op_raw_load8(): Op {
-  return op0(RawLoad8Kind);
+  op0(RawLoad8Kind)
 }
 
 pub function op_raw_store_ptr(): Op {
-  return op0(RawStorePtrKind);
+  op0(RawStorePtrKind)
 }
 
 // The count word of the array on the stack.
 pub function op_storage_bytes(): Op {
-  return op0(StorageBytesKind);
+  op0(StorageBytesKind)
 }
 
 pub function op_arr_rc(): Op {
-  return op0(ArrRcKind);
+  op0(ArrRcKind)
 }
 
 pub function op_raw_load_ptr(): Op {
-  return op0(RawLoadPtrKind);
+  op0(RawLoadPtrKind)
 }
 
 pub function op_raw_string(): Op {
-  return op0(RawStringKind);
+  op0(RawStringKind)
 }
 
 // A string box for a map of a file: its release unmaps the bytes.
 pub function op_raw_mapped_string(): Op {
-  return Op { source: 0, decl: -1, kind_tag: RawStringKind, i32_imm: -1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: RawStringKind, i32_imm: -1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_raw_string_frame(base: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: RawStringKind, i32_imm: base + 1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: RawStringKind, i32_imm: base + 1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function frame_box_base(o: Op): i32 {
   if (o.kind_tag == StrSliceKind || o.kind_tag == RawStringKind) && o.i32_imm > 0 {
     return o.i32_imm - 1;
   }
-  return -1;
+  -1
 }
 
 pub function placed_frame_box(o: Op, base: i32): Op {
-  return Op { ...o, i32_imm: base + 1 };
+  Op { ...o, i32_imm: base + 1 }
 }
 
 pub function op_syscall3(): Op {
-  return op0(Syscall3Kind);
+  op0(Syscall3Kind)
 }
 
 pub function op_raw_scratch(): Op {
-  return op0(RawScratchKind);
+  op0(RawScratchKind)
 }
 
 pub function op_syscall4(): Op {
-  return op0(Syscall4Kind);
+  op0(Syscall4Kind)
 }
 
 pub function op_raw_environ(): Op {
-  return op0(RawEnvironKind);
+  op0(RawEnvironKind)
 }
 
 pub function op_raw_splice_pipe(): Op {
-  return op0(RawSplicePipeKind);
+  op0(RawSplicePipeKind)
 }
 
 pub function op_raw_task_state(): Op {
-  return op0(RawTaskStateKind);
+  op0(RawTaskStateKind)
 }
 
 pub function op_drop_state(): Op {
-  return op0(DropStateKind);
+  op0(DropStateKind)
 }
 
 pub function op_raw_vdso(): Op {
-  return op0(RawVdsoKind);
+  op0(RawVdsoKind)
 }
 
 pub function op_raw_cover(): Op {
-  return op0(RawCoverKind);
+  op0(RawCoverKind)
 }
 
 pub function op_line(line: i32, col: i32): Op {
-  return Op { ...op0(LineKind), i32_imm: line, i64_imm: col as i64 };
+  Op { ...op0(LineKind), i32_imm: line, i64_imm: col as i64 }
 }
 
 pub function op_syscall5(): Op {
-  return op0(Syscall5Kind);
+  op0(Syscall5Kind)
 }
 
 pub function op_syscall6(): Op {
-  return op0(Syscall6Kind);
+  op0(Syscall6Kind)
 }
 
 pub function op_raw_addr(): Op {
-  return op0(RawAddrKind);
+  op0(RawAddrKind)
 }
 
 pub function op_raw_arr_box(): Op {
-  return op0(RawArrBoxKind);
+  op0(RawArrBoxKind)
 }
 
 pub function op_memchr(): Op {
-  return op0(MemchrKind);
+  op0(MemchrKind)
 }
 
 pub function op_count_byte_bytes(): Op {
-  return op0(CountByteBytesKind);
+  op0(CountByteBytesKind)
 }
 
 // The number of words of a u64 array below a word, in unsigned order.
 pub function op_count_below_u64(): Op {
-  return op0(CountBelowU64Kind);
+  op0(CountBelowU64Kind)
 }
 
 // A read-only prctl query: the kernel's answer, or the negated errno.
 pub function op_prctl_query(): Op {
-  return op0(PrctlQueryKind);
+  op0(PrctlQueryKind)
 }
 
 // `secret_map` takes [size] and pushes the address of fresh pages that a core
 // dump leaves out, or the negated errno.
 pub function op_secret_map(): Op {
-  return op0(SecretMapKind);
+  op0(SecretMapKind)
 }
 
 // `secret_lock` takes [address, size] and pushes 0 or the negated errno of mlock.
 pub function op_secret_lock(): Op {
-  return op0(SecretLockKind);
+  op0(SecretLockKind)
 }
 
 // `secret_unmap` takes [address, size], zeroes the pages and unmaps them.
 pub function op_secret_unmap(): Op {
-  return op0(SecretUnmapKind);
+  op0(SecretUnmapKind)
 }
 
 pub function op_sum_bytes_array(): Op {
-  return op0(SumBytesArrayKind);
+  op0(SumBytesArrayKind)
 }
 
 pub function op_bsd_sum_bytes(): Op {
-  return op0(BsdSumBytesKind);
+  op0(BsdSumBytesKind)
 }
 
 pub function op_crc32_cksum_array(): Op {
-  return op0(Crc32CksumArrayKind);
+  op0(Crc32CksumArrayKind)
 }
 
 pub function op_crc32_ieee_array(): Op {
-  return op0(Crc32IeeeArrayKind);
+  op0(Crc32IeeeArrayKind)
 }
 
 pub function op_memchr_bytes(): Op {
-  return op0(MemchrBytesKind);
+  op0(MemchrBytesKind)
 }
 
 pub function op_rmemchr_bytes(): Op {
-  return op0(RmemchrBytesKind);
+  op0(RmemchrBytesKind)
 }
 
 pub function op_count_runs_bytes(): Op {
-  return op0(CountRunsBytesKind);
+  op0(CountRunsBytesKind)
 }
 
 pub function op_scan_set_bytes(): Op {
-  return op0(ScanSetBytesKind);
+  op0(ScanSetBytesKind)
 }
 
 pub function op_mismatch_bytes(): Op {
-  return op0(MismatchBytesKind);
+  op0(MismatchBytesKind)
 }
 
 pub function op_mismatch_bytes_str(): Op {
-  return op0(MismatchBytesStrKind);
+  op0(MismatchBytesStrKind)
 }
 
 pub function op_rmemchr(): Op {
-  return op0(RmemchrKind);
+  op0(RmemchrKind)
 }
 
 pub function op_count_byte(): Op {
-  return op0(CountByteKind);
+  op0(CountByteKind)
 }
 
 pub function op_sum_bytes(): Op {
-  return op0(SumBytesKind);
+  op0(SumBytesKind)
 }
 
 pub function op_scan_set(): Op {
-  return op0(ScanSetKind);
+  op0(ScanSetKind)
 }
 
 // `__scan_masks` takes [text, from, masks] and pushes the first offset at or
@@ -1454,508 +1454,508 @@ pub function op_scan_set(): Op {
 // high half of the byte. The bits of the two entries are ANDed, and then
 // the results of the probes. A bit that is set in each result accepts.
 pub function op_scan_masks(): Op {
-  return op0(ScanMasksKind);
+  op0(ScanMasksKind)
 }
 
 // `__scan_masks_bytes` is `__scan_masks` over the bytes of a u8[].
 pub function op_scan_masks_bytes(): Op {
-  return op0(ScanMasksBytesKind);
+  op0(ScanMasksBytesKind)
 }
 
 pub function is_block_scan_set(o: Op): bool {
-  return (o.kind_tag == ScanSetKind || o.kind_tag == ScanSetBytesKind && is_packed(o)) && o.str.len() == 256;
+  (o.kind_tag == ScanSetKind || o.kind_tag == ScanSetBytesKind && is_packed(o)) && o.str.len() == 256
 }
 
 pub function op_count_runs(): Op {
-  return op0(CountRunsKind);
+  op0(CountRunsKind)
 }
 
 pub function op_bsd_sum(): Op {
-  return op0(BsdSumKind);
+  op0(BsdSumKind)
 }
 
 pub function op_str_hash(): Op {
-  return op0(StrHashKind);
+  op0(StrHashKind)
 }
 
 pub function op_scale_f64(): Op {
-  return op0(ScaleF64Kind);
+  op0(ScaleF64Kind)
 }
 
 pub function op_outer_mul_f64(): Op {
-  return op0(OuterMulF64Kind);
+  op0(OuterMulF64Kind)
 }
 
 pub function op_inner_mul_add_f64(): Op {
-  return op0(InnerMulAddF64Kind);
+  op0(InnerMulAddF64Kind)
 }
 
 pub function op_arr_reserve(width: i32): Op {
-  return Op { ...op0(ArrReserveKind), width: width };
+  Op { ...op0(ArrReserveKind), width: width }
 }
 
 pub function op_ret_word(): Op {
-  return op0(RetWordKind);
+  op0(RetWordKind)
 }
 
 pub function op_call_word(): Op {
-  return op0(CallWordKind);
+  op0(CallWordKind)
 }
 
 pub function op_ret_pair_word(slot: i32): Op {
-  return Op { ...op_ret_word(), i32_imm: slot };
+  Op { ...op_ret_word(), i32_imm: slot }
 }
 
 pub function op_call_pair_word(slot: i32): Op {
-  return Op { ...op_call_word(), i32_imm: slot };
+  Op { ...op_call_word(), i32_imm: slot }
 }
 
 pub function op_ret_scalar_word(slot: i32): Op {
-  return Op { ...op_ret_word(), width: 64, i32_imm: slot };
+  Op { ...op_ret_word(), width: 64, i32_imm: slot }
 }
 
 pub function op_call_scalar_word(slot: i32): Op {
-  return Op { ...op_call_word(), width: 64, i32_imm: slot };
+  Op { ...op_call_word(), width: 64, i32_imm: slot }
 }
 
 // A scalar word that moves a reference and its count.
 pub function op_ret_counted_word(slot: i32): Op {
-  return Op { ...op_ret_scalar_word(slot), i64_imm: 1 };
+  Op { ...op_ret_scalar_word(slot), i64_imm: 1 }
 }
 
 pub function op_call_counted_word(slot: i32): Op {
-  return Op { ...op_call_scalar_word(slot), i64_imm: 1 };
+  Op { ...op_call_scalar_word(slot), i64_imm: 1 }
 }
 
 pub function op_area(words: i32): Op {
-  return Op { ...op0(AreaKind), i32_imm: words };
+  Op { ...op0(AreaKind), i32_imm: words }
 }
 
 pub function op_area_set(slot: i32, counted: bool): Op {
-  return Op { ...op0(AreaSetKind), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } };
+  Op { ...op0(AreaSetKind), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } }
 }
 
 pub function op_area_get(slot: i32, counted: bool): Op {
-  return Op { ...op0(AreaGetKind), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } };
+  Op { ...op0(AreaGetKind), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } }
 }
 
 pub function counted_area(o: Op): bool {
-  return (o.kind_tag == AreaSetKind || o.kind_tag == AreaGetKind) && o.i64_imm == 1;
+  (o.kind_tag == AreaSetKind || o.kind_tag == AreaGetKind) && o.i64_imm == 1
 }
 
 pub function counted_word(o: Op): bool {
-  return (o.kind_tag == RetWordKind || o.kind_tag == CallWordKind) && o.width == 64 && o.i64_imm == 1;
+  (o.kind_tag == RetWordKind || o.kind_tag == CallWordKind) && o.width == 64 && o.i64_imm == 1
 }
 
 pub function op_scale_f64_in_place(): Op {
-  return Op { ...op_scale_f64(), i32_imm: 1 };
+  Op { ...op_scale_f64(), i32_imm: 1 }
 }
 
 pub function op_crc32_cksum(): Op {
-  return op0(Crc32CksumKind);
+  op0(Crc32CksumKind)
 }
 
 pub function op_crc32_ieee(): Op {
-  return op0(Crc32IeeeKind);
+  op0(Crc32IeeeKind)
 }
 
 pub function op_ascii_run(): Op {
-  return op0(AsciiRunKind);
+  op0(AsciiRunKind)
 }
 
 pub function op_mismatch(): Op {
-  return op0(MismatchKind);
+  op0(MismatchKind)
 }
 
 pub function op_random_bytes(): Op {
-  return op0(RandomBytesKind);
+  op0(RandomBytesKind)
 }
 
 pub function op_random_i32(): Op {
-  return op0(RandomI32Kind);
+  op0(RandomI32Kind)
 }
 
 pub function op_monotonic_ns(): Op {
-  return op0(MonotonicNsKind);
+  op0(MonotonicNsKind)
 }
 
 pub function op_now_unix_ms(): Op {
-  return op0(NowUnixMsKind);
+  op0(NowUnixMsKind)
 }
 
 pub function op_now_ns(): Op {
-  return op0(NowNsKind);
+  op0(NowNsKind)
 }
 
 pub function op_clock_resolution(): Op {
-  return op0(ClockResolutionKind);
+  op0(ClockResolutionKind)
 }
 
 pub function op_clock_set(): Op {
-  return op0(ClockSetKind);
+  op0(ClockSetKind)
 }
 
 pub function op_poll(): Op {
-  return op0(PollKind);
+  op0(PollKind)
 }
 
 pub function op_timer_fd(): Op {
-  return op0(TimerFdKind);
+  op0(TimerFdKind)
 }
 
 pub function op_isatty(): Op {
-  return op0(IsattyKind);
+  op0(IsattyKind)
 }
 
 pub function op_window_size(): Op {
-  return op0(WindowSizeKind);
+  op0(WindowSizeKind)
 }
 
 pub function op_pipe(): Op {
-  return op0(PipeKind);
+  op0(PipeKind)
 }
 
 pub function op_pty_open(): Op {
-  return op0(PtyOpenKind);
+  op0(PtyOpenKind)
 }
 
 pub function op_open_dir(): Op {
-  return op0(OpenDirKind);
+  op0(OpenDirKind)
 }
 
 pub function op_dir_open(): Op {
-  return op0(DirOpenKind);
+  op0(DirOpenKind)
 }
 
 pub function op_dir_entries(): Op {
-  return op0(DirEntriesKind);
+  op0(DirEntriesKind)
 }
 
 pub function op_dir_stat(follow: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: DirStatKind, i32_imm: follow, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: DirStatKind, i32_imm: follow, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_dir_access(): Op {
-  return op0(DirAccessKind);
+  op0(DirAccessKind)
 }
 
 pub function op_dir_unlink(dir: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: DirUnlinkKind, i32_imm: dir, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: DirUnlinkKind, i32_imm: dir, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_dir_chmod(): Op {
-  return op0(DirChmodKind);
+  op0(DirChmodKind)
 }
 
 pub function op_dir_chown(): Op {
-  return op0(DirChownKind);
+  op0(DirChownKind)
 }
 
 pub function op_dir_open_file(write: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: DirOpenFileKind, i32_imm: write, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: DirOpenFileKind, i32_imm: write, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_termios_get(): Op {
-  return op0(TermiosGetKind);
+  op0(TermiosGetKind)
 }
 
 pub function op_termios_set(): Op {
-  return op0(TermiosSetKind);
+  op0(TermiosSetKind)
 }
 
 pub function op_set_window_size(): Op {
-  return op0(SetWindowSizeKind);
+  op0(SetWindowSizeKind)
 }
 
 pub function op_set_extproc(): Op {
-  return op0(SetExtprocKind);
+  op0(SetExtprocKind)
 }
 
 pub function op_access(): Op {
-  return op0(AccessKind);
+  op0(AccessKind)
 }
 
 pub function op_geteuid(): Op {
-  return op0(GeteuidKind);
+  op0(GeteuidKind)
 }
 
 pub function op_getegid(): Op {
-  return op0(GetegidKind);
+  op0(GetegidKind)
 }
 
 pub function op_getuid(): Op {
-  return op0(GetuidKind);
+  op0(GetuidKind)
 }
 
 pub function op_getgid(): Op {
-  return op0(GetgidKind);
+  op0(GetgidKind)
 }
 
 pub function op_getgroups(): Op {
-  return op0(GetgroupsKind);
+  op0(GetgroupsKind)
 }
 
 pub function op_environ(): Op {
-  return op0(EnvironKind);
+  op0(EnvironKind)
 }
 
 pub function op_create_dir(): Op {
-  return op0(CreateDirKind);
+  op0(CreateDirKind)
 }
 
 pub function op_remove_dir(): Op {
-  return op0(RemoveDirKind);
+  op0(RemoveDirKind)
 }
 
 pub function op_create_link(): Op {
-  return op0(CreateLinkKind);
+  op0(CreateLinkKind)
 }
 
 pub function op_create_symlink(): Op {
-  return op0(CreateSymlinkKind);
+  op0(CreateSymlinkKind)
 }
 
 pub function op_clone_file(): Op {
-  return op0(CloneFileKind);
+  op0(CloneFileKind)
 }
 
 pub function op_read_link(): Op {
-  return op0(ReadLinkKind);
+  op0(ReadLinkKind)
 }
 
 // `map_file_unchecked` takes [path] and pushes Result[string, IoError]: the
 // bytes of the file. A regular file with bytes is mapped read-only, and the
 // release of the string unmaps it. Another file is read.
 pub function op_map_file(): Op {
-  return op0(MapFileKind);
+  op0(MapFileKind)
 }
 
 pub function op_rename(): Op {
-  return op0(RenameKind);
+  op0(RenameKind)
 }
 
 pub function op_getxattr(): Op {
-  return op0(GetxattrKind);
+  op0(GetxattrKind)
 }
 
 pub function op_lgetxattr(): Op {
-  return op0(LgetxattrKind);
+  op0(LgetxattrKind)
 }
 
 pub function op_setxattr(): Op {
-  return op0(SetxattrKind);
+  op0(SetxattrKind)
 }
 
 pub function op_lsetxattr(): Op {
-  return op0(LsetxattrKind);
+  op0(LsetxattrKind)
 }
 
 pub function op_getxattr_bytes(): Op {
-  return op0(GetxattrBytesKind);
+  op0(GetxattrBytesKind)
 }
 
 pub function op_lgetxattr_bytes(): Op {
-  return op0(LgetxattrBytesKind);
+  op0(LgetxattrBytesKind)
 }
 
 pub function op_setxattr_bytes(): Op {
-  return op0(SetxattrBytesKind);
+  op0(SetxattrBytesKind)
 }
 
 pub function op_lsetxattr_bytes(): Op {
-  return op0(LsetxattrBytesKind);
+  op0(LsetxattrBytesKind)
 }
 
 pub function op_rename_noreplace(): Op {
-  return op0(RenameNoreplaceKind);
+  op0(RenameNoreplaceKind)
 }
 
 pub function op_rename_exchange(): Op {
-  return op0(RenameExchangeKind);
+  op0(RenameExchangeKind)
 }
 
 pub function op_umask(): Op {
-  return op0(UmaskKind);
+  op0(UmaskKind)
 }
 
 pub function op_priority(): Op {
-  return op0(PriorityKind);
+  op0(PriorityKind)
 }
 
 pub function op_set_priority(): Op {
-  return op0(SetPriorityKind);
+  op0(SetPriorityKind)
 }
 
 pub function op_chmod(): Op {
-  return op0(ChmodKind);
+  op0(ChmodKind)
 }
 
 pub function op_truncate(): Op {
-  return op0(TruncateKind);
+  op0(TruncateKind)
 }
 
 pub function op_mknod(): Op {
-  return op0(MknodKind);
+  op0(MknodKind)
 }
 
 pub function op_chown_at(): Op {
-  return op0(ChownAtKind);
+  op0(ChownAtKind)
 }
 
 pub function op_chmod_at(): Op {
-  return op0(ChmodAtKind);
+  op0(ChmodAtKind)
 }
 
 pub function op_set_file_times(): Op {
-  return op0(SetFileTimesKind);
+  op0(SetFileTimesKind)
 }
 
 pub function op_writer_set_times(): Op {
-  return op0(WriterSetTimesKind);
+  op0(WriterSetTimesKind)
 }
 
 pub function op_open_reader_with(): Op {
-  return op0(OpenReaderWithKind);
+  op0(OpenReaderWithKind)
 }
 
 pub function op_open_writer_with(): Op {
-  return op0(OpenWriterWithKind);
+  op0(OpenWriterWithKind)
 }
 
 pub function op_reader_from_fd(): Op {
-  return op0(ReaderFromFdKind);
+  op0(ReaderFromFdKind)
 }
 
 pub function op_hostname(): Op {
-  return op0(HostnameKind);
+  op0(HostnameKind)
 }
 
 pub function op_uname_field(): Op {
-  return op0(UnameFieldKind);
+  op0(UnameFieldKind)
 }
 
 pub function op_getcwd(): Op {
-  return op0(GetcwdKind);
+  op0(GetcwdKind)
 }
 
 pub function op_cpu_count(): Op {
-  return op0(CpuCountKind);
+  op0(CpuCountKind)
 }
 
 pub function op_process_alive(): Op {
-  return op0(ProcessAliveKind);
+  op0(ProcessAliveKind)
 }
 
 pub function op_signal_send(): Op {
-  return op0(SignalSendKind);
+  op0(SignalSendKind)
 }
 
 pub function op_set_process_group(): Op {
-  return op0(SetProcessGroupKind);
+  op0(SetProcessGroupKind)
 }
 
 pub function op_rlimit_nofile(): Op {
-  return op0(RlimitNofileKind);
+  op0(RlimitNofileKind)
 }
 
 pub function op_wasm_timer_pollable(): Op {
-  return op0(WasmTimerPollableKind);
+  op0(WasmTimerPollableKind)
 }
 
 pub function op_wasm_pollable_drop(): Op {
-  return op0(WasmPollableDropKind);
+  op0(WasmPollableDropKind)
 }
 
 pub function op_wasm_block(): Op {
-  return op0(WasmBlockKind);
+  op0(WasmBlockKind)
 }
 
 pub function op_wasm_poll(): Op {
-  return op0(WasmPollKind);
+  op0(WasmPollKind)
 }
 
 pub function op_tcp_send_bytes(): Op {
-  return op0(TcpSendBytesKind);
+  op0(TcpSendBytesKind)
 }
 
 pub function op_tcp_close(): Op {
-  return op0(TcpCloseKind);
+  op0(TcpCloseKind)
 }
 
 pub function op_tcp_pollable(): Op {
-  return op0(TcpPollableKind);
+  op0(TcpPollableKind)
 }
 
 pub function op_tcp_listen(): Op {
-  return op0(TcpListenKind);
+  op0(TcpListenKind)
 }
 
 pub function op_tcp_accept(): Op {
-  return op0(TcpAcceptKind);
+  op0(TcpAcceptKind)
 }
 
 pub function op_tcp_accept_with(): Op {
-  return op0(TcpAcceptWithKind);
+  op0(TcpAcceptWithKind)
 }
 
 pub function op_udp_sendmmsg(): Op {
-  return op0(UdpSendmmsgKind);
+  op0(UdpSendmmsgKind)
 }
 
 pub function op_udp_recvmmsg(): Op {
-  return op0(UdpRecvmmsgKind);
+  op0(UdpRecvmmsgKind)
 }
 
 pub function op_tcp_local_port(): Op {
-  return op0(TcpLocalPortKind);
+  op0(TcpLocalPortKind)
 }
 
 pub function op_tcp_listen_with(): Op {
-  return op0(TcpListenWithKind);
+  op0(TcpListenWithKind)
 }
 
 pub function op_tcp_socket_ctl(): Op {
-  return op0(TcpSocketCtlKind);
+  op0(TcpSocketCtlKind)
 }
 
 pub function op_udp_bind(): Op {
-  return op0(UdpBindKind);
+  op0(UdpBindKind)
 }
 
 pub function op_udp_bind_with(): Op {
-  return op0(UdpBindWithKind);
+  op0(UdpBindWithKind)
 }
 
 pub function op_udp_connect(): Op {
-  return op0(UdpConnectKind);
+  op0(UdpConnectKind)
 }
 
 pub function op_udp_sendto(): Op {
-  return op0(UdpSendtoKind);
+  op0(UdpSendtoKind)
 }
 
 pub function op_udp_sendto_bytes(): Op {
-  return op0(UdpSendtoBytesKind);
+  op0(UdpSendtoBytesKind)
 }
 
 pub function op_udp_recvfrom(): Op {
-  return op0(UdpRecvfromKind);
+  op0(UdpRecvfromKind)
 }
 
 pub function op_tcp_connect_with(): Op {
-  return op0(TcpConnectWithKind);
+  op0(TcpConnectWithKind)
 }
 
 pub function op_unix_listen(): Op {
-  return op0(UnixListenKind);
+  op0(UnixListenKind)
 }
 
 pub function op_unix_connect(): Op {
-  return op0(UnixConnectKind);
+  op0(UnixConnectKind)
 }
 
 pub function op_vsock_connect(): Op {
-  return op0(VsockConnectKind);
+  op0(VsockConnectKind)
 }
 
 // The socket builtins that x86-64 and arm64 call as the runtime function of the kind's name, with the
@@ -1966,106 +1966,106 @@ pub function is_socket_call(tag: OpKind): bool {
   if let TcpListenWithKind | UdpBindKind | UdpConnectKind | UdpSendtoKind | UdpRecvfromKind | TcpConnectWithKind | UnixListenKind | UnixConnectKind | ReactorNewKind | ReactorCtlKind | ReactorWaitKind | TcpRecvIntoKind | TcpSendfileKind | TcpSendBytesKind | UdpSendtoBytesKind | TcpSendBufKind | RingNewKind | RingCtlKind | RingWaitKind | TcpKtlsKind | RingRecvKind | RingSendZcKind | UdpBindWithKind | TcpAddrIntoKind | TcpAcceptWithKind | UdpSendmmsgKind | UdpRecvmmsgKind | VsockConnectKind | UdpMulticastKind | UdpBindSharedKind = tag {
     return true;
   }
-  return false;
+  false
 }
 
 pub function op_reactor_new(): Op {
-  return op0(ReactorNewKind);
+  op0(ReactorNewKind)
 }
 
 pub function op_reactor_ctl(): Op {
-  return op0(ReactorCtlKind);
+  op0(ReactorCtlKind)
 }
 
 pub function op_reactor_wait(): Op {
-  return op0(ReactorWaitKind);
+  op0(ReactorWaitKind)
 }
 
 pub function op_ring_new(): Op {
-  return op0(RingNewKind);
+  op0(RingNewKind)
 }
 
 pub function op_ring_ctl(): Op {
-  return op0(RingCtlKind);
+  op0(RingCtlKind)
 }
 
 pub function op_ring_wait(): Op {
-  return op0(RingWaitKind);
+  op0(RingWaitKind)
 }
 
 pub function op_ring_recv(): Op {
-  return op0(RingRecvKind);
+  op0(RingRecvKind)
 }
 
 pub function op_ring_send_zc(): Op {
-  return op0(RingSendZcKind);
+  op0(RingSendZcKind)
 }
 
 pub function op_tcp_recv_into(): Op {
-  return op0(TcpRecvIntoKind);
+  op0(TcpRecvIntoKind)
 }
 
 // `tcp_addr_into` [fd, peer, out] -> 19, or -errno: one getsockname, or
 // getpeername when peer, written into out as the 19-byte sender record
 // udp_recvfrom fills.
 pub function op_tcp_addr_into(): Op {
-  return op0(TcpAddrIntoKind);
+  op0(TcpAddrIntoKind)
 }
 
 pub function op_wasm_name_lookup(): Op {
-  return op0(WasmNameLookupKind);
+  op0(WasmNameLookupKind)
 }
 
 pub function op_tcp_ktls(): Op {
-  return op0(TcpKtlsKind);
+  op0(TcpKtlsKind)
 }
 
 pub function op_udp_multicast(): Op {
-  return op0(UdpMulticastKind);
+  op0(UdpMulticastKind)
 }
 
 pub function op_udp_bind_shared(): Op {
-  return op0(UdpBindSharedKind);
+  op0(UdpBindSharedKind)
 }
 
 pub function op_tcp_sendfile(): Op {
-  return op0(TcpSendfileKind);
+  op0(TcpSendfileKind)
 }
 
 pub function op_tcp_send_buf(): Op {
-  return op0(TcpSendBufKind);
+  op0(TcpSendBufKind)
 }
 
 pub function op_writer_write(): Op {
-  return op0(WriterWriteKind);
+  op0(WriterWriteKind)
 }
 
 pub function op_write_some(): Op {
-  return op0(WriteSomeKind);
+  op0(WriteSomeKind)
 }
 
 pub function op_open_file(flags: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: OpenFileKind, i32_imm: flags, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: OpenFileKind, i32_imm: flags, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_heap_bump_bytes(): Op {
-  return op0(HeapBumpBytesKind);
+  op0(HeapBumpBytesKind)
 }
 
 pub function op_stack_left(): Op {
-  return op0(StackLeftKind);
+  op0(StackLeftKind)
 }
 
 pub function op_heap_alloc_count(): Op {
-  return op0(HeapAllocCountKind);
+  op0(HeapAllocCountKind)
 }
 
 pub function op_heap_mark(): Op {
-  return op0(HeapMarkKind);
+  op0(HeapMarkKind)
 }
 
 pub function op_heap_release_to(): Op {
-  return op0(HeapReleaseToKind);
+  op0(HeapReleaseToKind)
 }
 
 // heap_adopt(start, end) makes [start, end) the heap: the cursor moves to
@@ -2075,7 +2075,7 @@ pub function op_heap_release_to(): Op {
 // under leak check it fixes the bounds of the process's census, so a free
 // outside them is not counted. A range inside the heap keeps both. Pushes 0.
 pub function op_heap_adopt(): Op {
-  return op0(HeapAdoptKind);
+  op0(HeapAdoptKind)
 }
 
 // A worker region is a shared anonymous mapping that a fork inherits at the
@@ -2089,86 +2089,86 @@ pub function op_heap_adopt(): Op {
 // worker_reap(region) adds the child's deltas to the counters and pushes
 // the root.
 pub function op_worker_region(): Op {
-  return op0(WorkerRegionKind);
+  op0(WorkerRegionKind)
 }
 
 pub function op_worker_exit(): Op {
-  return op0(WorkerExitKind);
+  op0(WorkerExitKind)
 }
 
 pub function op_worker_reap(): Op {
-  return op0(WorkerReapKind);
+  op0(WorkerReapKind)
 }
 
 // worker_unmap(region, size, reaped) removes the mapping and returns errno.
 // A reaped region carries child deltas. Its live boxes leave the census
 // only after the kernel removes the mapping. An unused region carries none.
 pub function op_worker_unmap(): Op {
-  return op0(WorkerUnmapKind);
+  op0(WorkerUnmapKind)
 }
 
 // send_adopt marks the word under it as a box this process now owns. It
 // emits nothing: the word is a root another process handed over through a
 // worker region, and the mark is what the certifier counts.
 pub function op_send_adopt(): Op {
-  return counted(op0(SendAdoptKind));
+  counted(op0(SendAdoptKind))
 }
 
 pub function op_send_root(): Op {
-  return op0(SendRootKind);
+  op0(SendRootKind)
 }
 
 // These operations give the native result the same word as their input.
 // Their IR tags keep their separate ownership and type meanings.
 pub function native_word_identity(t: OpKind): bool {
-  return t == TcpPollableKind || t == SendAdoptKind || t == SendRootKind;
+  t == TcpPollableKind || t == SendAdoptKind || t == SendRootKind
 }
 
 function worker_pops1(t: OpKind): bool {
-  return t == WorkerRegionKind || t == WorkerReapKind || t == SendAdoptKind || t == SendRootKind;
+  t == WorkerRegionKind || t == WorkerReapKind || t == SendAdoptKind || t == SendRootKind
 }
 
 function worker_pops2(t: OpKind): bool {
-  return t == HeapAdoptKind || t == WorkerExitKind;
+  t == HeapAdoptKind || t == WorkerExitKind
 }
 
 pub function op_clz(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: ClzKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: ClzKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_ctz(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: CtzKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: CtzKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_popcount(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: PopcountKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: PopcountKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_bswap(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: BswapKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: BswapKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 // A device register access of `width` bits. No pass removes, merges or moves
 // one, because a read or a write of the register has an effect on the device.
 pub function op_mmio_load(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: MmioLoadKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: MmioLoadKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_mmio_store(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: MmioStoreKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: MmioStoreKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 // A full barrier: every memory and device access before it completes before any
 // access after it starts.
 pub function op_fence(): Op {
-  return Op { source: 0, decl: -1, kind_tag: FenceKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: FenceKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 // A privileged op that only a kernel environment grants: wait for an
 // interrupt, or call the hypervisor or the secure monitor with four arguments
 // in the SMC calling convention.
 pub function op_privileged(kind: OpKind): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 // The privileged kinds are 415 to 417, 499 to 510, 518, 519, and 521 to 525.
@@ -2178,589 +2178,589 @@ pub function is_privileged_kind(id: OpKind): bool {
   if let WfiKind | HvcKind | SmcKind | BootInfoKind | SysregReadKind | SysregWriteKind | CacheCleanKind | CacheFlushKind | TlbFlushKind | TlbFlushAllKind | BreakpointKind | IrqMaskKind | IrqUnmaskKind | IrqWaitKind | IrqPendingKind | UserRunKind | CacheSyncCodeKind | AtomicLoadAcquireKind | AtomicStoreReleaseKind | AtomicFetchAddKind | AtomicCasKind | SecondaryEntryKind = id {
     return true;
   }
-  return false;
+  false
 }
 
 // A read or a write of the system register `name`. The name is part of the op,
 // because an instruction encodes the register.
 pub function op_sysreg(kind: OpKind, name: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
+  Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name }
 }
 
 // A port access of `width` bits: in reads the port, out writes it. Only x86-64
 // has an I/O port space.
 pub function op_port_in(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: PortInKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: PortInKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_port_out(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: PortOutKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: PortOutKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function is_device_kind(id: OpKind): bool {
-  return id == MmioLoadKind || id == MmioStoreKind || id == FenceKind || id == PortInKind || id == PortOutKind || is_privileged_kind(id);
+  id == MmioLoadKind || id == MmioStoreKind || id == FenceKind || id == PortInKind || id == PortOutKind || is_privileged_kind(id)
 }
 
 pub function op_arr_push_shared_count(): Op {
-  return op0(ArrPushSharedCountKind);
+  op0(ArrPushSharedCountKind)
 }
 
 pub function op_arr_push_shared_bytes(): Op {
-  return op0(ArrPushSharedBytesKind);
+  op0(ArrPushSharedBytesKind)
 }
 
 pub function op_map_hash_seed(): Op {
-  return op0(MapHashSeedKind);
+  op0(MapHashSeedKind)
 }
 
 pub function op_str_bytes(): Op {
-  return op0(StrBytesKind);
+  op0(StrBytesKind)
 }
 
 pub function op_str_to_upper(): Op {
-  return op0(StrToUpperKind);
+  op0(StrToUpperKind)
 }
 
 pub function op_str_to_lower(): Op {
-  return op0(StrToLowerKind);
+  op0(StrToLowerKind)
 }
 
 pub function op_str_repeat(): Op {
-  return op0(StrRepeatKind);
+  op0(StrRepeatKind)
 }
 
 pub function op_str_trim(): Op {
-  return op0(StrTrimKind);
+  op0(StrTrimKind)
 }
 
 pub function op_str_replace(): Op {
-  return op0(StrReplaceKind);
+  op0(StrReplaceKind)
 }
 
 pub function op_str_lines(): Op {
-  return op0(StrLinesKind);
+  op0(StrLinesKind)
 }
 
 pub function op_str_split(): Op {
-  return op0(StrSplitKind);
+  op0(StrSplitKind)
 }
 
 pub function op_opt_make(tag: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: OptMakeKind, i32_imm: tag, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: OptMakeKind, i32_imm: tag, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_opt_make_w(tag: i32, width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: OptMakeKind, i32_imm: tag, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: OptMakeKind, i32_imm: tag, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub function op_opt_tag(): Op {
-  return op0(OptTagKind);
+  op0(OptTagKind)
 }
 
 pub function op_opt_payload(): Op {
-  return op0(OptPayloadKind);
+  op0(OptPayloadKind)
 }
 
 pub function op_opt_payload_w(width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: OptPayloadKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: OptPayloadKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub function op_opt_set_payload(): Op {
-  return op0(OptSetPayloadKind);
+  op0(OptSetPayloadKind)
 }
 
 pub function op_opt_set_payload_w(width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: OptSetPayloadKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: OptSetPayloadKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub function op_print_str(): Op {
-  return op0(PrintStrKind);
+  op0(PrintStrKind)
 }
 
 pub function op_eprint_str(): Op {
-  return op0(EprintStrKind);
+  op0(EprintStrKind)
 }
 
 pub function op_exit(): Op {
-  return op0(ExitKind);
+  op0(ExitKind)
 }
 
 pub function op_read_file(): Op {
-  return op0(ReadFileKind);
+  op0(ReadFileKind)
 }
 
 pub function op_read_file_bytes(): Op {
-  return op0(ReadFileBytesKind);
+  op0(ReadFileBytesKind)
 }
 
 pub function op_write_file(): Op {
-  return op0(WriteFileKind);
+  op0(WriteFileKind)
 }
 
 pub function op_write_file_bytes(): Op {
-  return op0(WriteFileBytesKind);
+  op0(WriteFileBytesKind)
 }
 
 pub function op_write_file_exec(): Op {
-  return op0(WriteFileExecKind);
+  op0(WriteFileExecKind)
 }
 
 pub function op_remove_dir_all(): Op {
-  return op0(RemoveDirAllKind);
+  op0(RemoveDirAllKind)
 }
 
 pub function op_remove_file(): Op {
-  return op0(RemoveFileKind);
+  op0(RemoveFileKind)
 }
 
 pub function op_temp_dir(): Op {
-  return op0(TempDirKind);
+  op0(TempDirKind)
 }
 
 pub function op_create_dir_all(): Op {
-  return op0(CreateDirAllKind);
+  op0(CreateDirAllKind)
 }
 
 pub function op_read_dir(): Op {
-  return op0(ReadDirKind);
+  op0(ReadDirKind)
 }
 
 pub function op_read_dir_all(): Op {
-  return op0(ReadDirAllKind);
+  op0(ReadDirAllKind)
 }
 
 pub function op_read_dir_ino(): Op {
-  return op0(ReadDirInoKind);
+  op0(ReadDirInoKind)
 }
 
 pub function op_read_dir_ino_all(): Op {
-  return op0(ReadDirInoAllKind);
+  op0(ReadDirInoAllKind)
 }
 
 pub function op_utf8_blocks(): Op {
-  return op0(Utf8BlocksKind);
+  op0(Utf8BlocksKind)
 }
 
 pub function op_env(): Op {
-  return op0(EnvKind);
+  op0(EnvKind)
 }
 
 pub function op_stat(): Op {
-  return op0(StatKind);
+  op0(StatKind)
 }
 
 pub function op_lstat(): Op {
-  return op0(LstatKind);
+  op0(LstatKind)
 }
 
 pub function op_statfs(): Op {
-  return op0(StatfsKind);
+  op0(StatfsKind)
 }
 
 pub function op_sysctl(): Op {
-  return op0(SysctlKind);
+  op0(SysctlKind)
 }
 
 pub function op_mounts(): Op {
-  return op0(MountsKind);
+  op0(MountsKind)
 }
 
 pub function op_subprocess(): Op {
-  return op0(SubprocessKind);
+  op0(SubprocessKind)
 }
 
 pub function op_read_chunk(): Op {
-  return op0(ReadChunkKind);
+  op0(ReadChunkKind)
 }
 
 pub function op_read_chunk_bytes(): Op {
-  return op0(ReadChunkBytesKind);
+  op0(ReadChunkBytesKind)
 }
 
 pub function op_write_bytes(): Op {
-  return op0(WriteBytesKind);
+  op0(WriteBytesKind)
 }
 
 pub function op_write_some_bytes(): Op {
-  return op0(WriteSomeBytesKind);
+  op0(WriteSomeBytesKind)
 }
 
 pub function op_fd_stat(): Op {
-  return op0(FdStatKind);
+  op0(FdStatKind)
 }
 
 pub function op_fd_fsync(): Op {
-  return op0(FdFsyncKind);
+  op0(FdFsyncKind)
 }
 
 pub function op_fd_fdatasync(): Op {
-  return op0(FdFdatasyncKind);
+  op0(FdFdatasyncKind)
 }
 
 pub function op_fd_syncfs(): Op {
-  return op0(FdSyncfsKind);
+  op0(FdSyncfsKind)
 }
 
 pub function op_fd_drop_cache(): Op {
-  return op0(FdDropCacheKind);
+  op0(FdDropCacheKind)
 }
 
 pub function op_fd_dup_onto(): Op {
-  return op0(FdDupOntoKind);
+  op0(FdDupOntoKind)
 }
 
 pub function op_writer_splice_forever(): Op {
-  return op0(WriterSpliceForeverKind);
+  op0(WriterSpliceForeverKind)
 }
 
 pub function op_sync(): Op {
-  return op0(SyncKind);
+  op0(SyncKind)
 }
 
 pub function op_reader_seek(): Op {
-  return op0(ReaderSeekKind);
+  op0(ReaderSeekKind)
 }
 
 pub function op_reader_splice(): Op {
-  return op0(ReaderSpliceKind);
+  op0(ReaderSpliceKind)
 }
 
 pub function op_reader_copy_range(): Op {
-  return op0(ReaderCopyRangeKind);
+  op0(ReaderCopyRangeKind)
 }
 
 pub function op_fd_flags(): Op {
-  return op0(FdFlagsKind);
+  op0(FdFlagsKind)
 }
 
 pub function op_writer_truncate(): Op {
-  return op0(WriterTruncateKind);
+  op0(WriterTruncateKind)
 }
 
 pub function op_writer_nonblocking(): Op {
-  return op0(WriterNonblockingKind);
+  op0(WriterNonblockingKind)
 }
 
 pub function op_reader_close(): Op {
-  return op0(ReaderCloseKind);
+  op0(ReaderCloseKind)
 }
 
 pub function op_args(): Op {
-  return op0(ArgsKind);
+  op0(ArgsKind)
 }
 
 pub function op_putchar(): Op {
-  return op0(PutcharKind);
+  op0(PutcharKind)
 }
 
 pub function op_chdir(): Op {
-  return op0(ChdirKind);
+  op0(ChdirKind)
 }
 
 pub function op_chroot(): Op {
-  return op0(ChrootKind);
+  op0(ChrootKind)
 }
 
 pub function op_setgroups(): Op {
-  return op0(SetgroupsKind);
+  op0(SetgroupsKind)
 }
 
 pub function op_setgid(): Op {
-  return op0(SetgidKind);
+  op0(SetgidKind)
 }
 
 pub function op_setuid(): Op {
-  return op0(SetuidKind);
+  op0(SetuidKind)
 }
 
 pub function op_signal_mask(): Op {
-  return op0(SignalMaskKind);
+  op0(SignalMaskKind)
 }
 
 pub function op_signal_disposition(): Op {
-  return op0(SignalDispositionKind);
+  op0(SignalDispositionKind)
 }
 
 pub function op_signal_ignore(): Op {
-  return op0(SignalIgnoreKind);
+  op0(SignalIgnoreKind)
 }
 
 pub function op_signal_default(): Op {
-  return op0(SignalDefaultKind);
+  op0(SignalDefaultKind)
 }
 
 pub function op_signal_catch(): Op {
-  return op0(SignalCatchKind);
+  op0(SignalCatchKind)
 }
 
 pub function op_signal_taken(): Op {
-  return op0(SignalTakenKind);
+  op0(SignalTakenKind)
 }
 
 pub function op_signal_catch_interrupting(): Op {
-  return op0(SignalCatchInterruptingKind);
+  op0(SignalCatchInterruptingKind)
 }
 
 pub function op_signal_raise(): Op {
-  return op0(SignalRaiseKind);
+  op0(SignalRaiseKind)
 }
 
 pub function op_buf_new(): Op {
-  return op0(BufNewKind);
+  op0(BufNewKind)
 }
 
 pub function op_buf_push(): Op {
-  return op0(BufPushKind);
+  op0(BufPushKind)
 }
 
 pub function op_buf_push_range(): Op {
-  return op0(BufPushRangeKind);
+  op0(BufPushRangeKind)
 }
 
 pub function op_buf_push_mapped(): Op {
-  return op0(BufPushMappedKind);
+  op0(BufPushMappedKind)
 }
 
 pub function op_buf_push_filtered(): Op {
-  return op0(BufPushFilteredKind);
+  op0(BufPushFilteredKind)
 }
 
 pub function op_buf_push_expanded(): Op {
-  return op0(BufPushExpandedKind);
+  op0(BufPushExpandedKind)
 }
 
 pub function op_buf_push_bytes_mapped(): Op {
-  return op0(BufPushBytesMappedKind);
+  op0(BufPushBytesMappedKind)
 }
 
 pub function op_buf_push_bytes_filtered(): Op {
-  return op0(BufPushBytesFilteredKind);
+  op0(BufPushBytesFilteredKind)
 }
 
 pub function op_buf_push_bytes_expanded(): Op {
-  return op0(BufPushBytesExpandedKind);
+  op0(BufPushBytesExpandedKind)
 }
 
 pub function op_buf_push_byte(): Op {
-  return op0(BufPushByteKind);
+  op0(BufPushByteKind)
 }
 
 pub function op_buf_push_u64(): Op {
-  return op0(BufPushU64Kind);
+  op0(BufPushU64Kind)
 }
 
 pub function op_buf_push_decimal(): Op {
-  return op0(BufPushDecimalKind);
+  op0(BufPushDecimalKind)
 }
 
 pub function op_buf_push_base64(): Op {
-  return op0(BufPushBase64Kind);
+  op0(BufPushBase64Kind)
 }
 
 pub function op_buf_push_base32(): Op {
-  return op0(BufPushBase32Kind);
+  op0(BufPushBase32Kind)
 }
 
 pub function op_buf_decode_base32(): Op {
-  return op0(BufDecodeBase32Kind);
+  op0(BufDecodeBase32Kind)
 }
 
 pub function op_buf_len(): Op {
-  return op0(BufLenKind);
+  op0(BufLenKind)
 }
 
 pub function op_buf_take(): Op {
-  return op0(BufTakeKind);
+  op0(BufTakeKind)
 }
 
 pub function op_buf_take_bytes(): Op {
-  return op0(BufTakeBytesKind);
+  op0(BufTakeBytesKind)
 }
 
 pub function op_buf_push_bytes_range(): Op {
-  return op0(BufPushBytesRangeKind);
+  op0(BufPushBytesRangeKind)
 }
 
 pub function op_buf_free(): Op {
-  return op0(BufFreeKind);
+  op0(BufFreeKind)
 }
 
 pub function op_buf_clear(): Op {
-  return op0(BufClearKind);
+  op0(BufClearKind)
 }
 
 pub function op_sleep_ms(): Op {
-  return op0(SleepMsKind);
+  op0(SleepMsKind)
 }
 
 pub function op_sleep_ns(): Op {
-  return op0(SleepNsKind);
+  op0(SleepNsKind)
 }
 
 pub function op_proc_fork(): Op {
-  return op0(ProcForkKind);
+  op0(ProcForkKind)
 }
 
 pub function op_proc_waitpid(): Op {
-  return op0(ProcWaitpidKind);
+  op0(ProcWaitpidKind)
 }
 
 pub function op_proc_waitpid_nohang(): Op {
-  return op0(ProcWaitpidNohangKind);
+  op0(ProcWaitpidNohangKind)
 }
 
 pub function op_proc_waitpid_status(): Op {
-  return op0(ProcWaitpidStatusKind);
+  op0(ProcWaitpidStatusKind)
 }
 
 pub function op_proc_new_session(): Op {
-  return op0(ProcNewSessionKind);
+  op0(ProcNewSessionKind)
 }
 
 pub function op_proc_wait_any_nohang(): Op {
-  return op0(ProcWaitAnyNohangKind);
+  op0(ProcWaitAnyNohangKind)
 }
 
 pub function op_proc_wait_any(): Op {
-  return op0(ProcWaitAnyKind);
+  op0(ProcWaitAnyKind)
 }
 
 // The process builtins that take no heap: the waits for a child, and the new session.
 // Each one has the kind and the runtime function of its name.
 pub function proc_leaf_names(): string[] {
-  return ["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "proc_new_session"];
+  ["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "proc_new_session"]
 }
 
 pub function op_disable_core_dumps(): Op {
-  return op0(DisableCoreDumpsKind);
+  op0(DisableCoreDumpsKind)
 }
 
 pub function op_ct_mark(declassify: i32): Op {
-  return Op { ...op0(CtMarkKind), i32_imm: declassify };
+  Op { ...op0(CtMarkKind), i32_imm: declassify }
 }
 
 pub function op_vg_request(): Op {
-  return op0(VgRequestKind);
+  op0(VgRequestKind)
 }
 
 pub function op_aes_expand_key(): Op {
-  return op0(AesExpandKeyKind);
+  op0(AesExpandKeyKind)
 }
 
 pub function op_aes_ctr32(): Op {
-  return op0(AesCtr32Kind);
+  op0(AesCtr32Kind)
 }
 
 pub function op_aes_dec_blocks(): Op {
-  return op0(AesDecBlocksKind);
+  op0(AesDecBlocksKind)
 }
 
 pub function op_ghash(): Op {
-  return op0(GhashKind);
+  op0(GhashKind)
 }
 
 pub function op_aes_gcm_seal_into(): Op {
-  return op0(AesGcmSealIntoKind);
+  op0(AesGcmSealIntoKind)
 }
 
 pub function op_aes_gcm_open_into(): Op {
-  return op0(AesGcmOpenIntoKind);
+  op0(AesGcmOpenIntoKind)
 }
 
 pub function is_aes_gcm_op(tag: OpKind): bool {
-  return tag == AesExpandKeyKind || tag == AesCtr32Kind || tag == AesDecBlocksKind || tag == GhashKind || tag == AesGcmSealIntoKind || tag == AesGcmOpenIntoKind;
+  tag == AesExpandKeyKind || tag == AesCtr32Kind || tag == AesDecBlocksKind || tag == GhashKind || tag == AesGcmSealIntoKind || tag == AesGcmOpenIntoKind
 }
 
 pub function op_sha256_hw(): Op {
-  return op0(Sha256HwKind);
+  op0(Sha256HwKind)
 }
 
 pub function op_sha256_hw_digest_block(): Op {
-  return op0(Sha256HwDigestBlockKind);
+  op0(Sha256HwDigestBlockKind)
 }
 
 pub function op_sha256_hw_blocks(): Op {
-  return op0(Sha256HwBlocksKind);
+  op0(Sha256HwBlocksKind)
 }
 
 pub function op_sha1_hw(): Op {
-  return op0(Sha1HwKind);
+  op0(Sha1HwKind)
 }
 
 pub function op_sha1_hw_blocks(): Op {
-  return op0(Sha1HwBlocksKind);
+  op0(Sha1HwBlocksKind)
 }
 
 pub function op_sha1x8_hw(): Op {
-  return op0(Sha1x8HwKind);
+  op0(Sha1x8HwKind)
 }
 
 pub function op_sha1x8_hw_blocks(): Op {
-  return op0(Sha1x8HwBlocksKind);
+  op0(Sha1x8HwBlocksKind)
 }
 
 pub function op_sha256x8_hw(): Op {
-  return op0(Sha256x8HwKind);
+  op0(Sha256x8HwKind)
 }
 
 pub function op_sha256x8_hw_blocks(): Op {
-  return op0(Sha256x8HwBlocksKind);
+  op0(Sha256x8HwBlocksKind)
 }
 
 pub function op_chacha20_xor_into(): Op {
-  return op0(Chacha20XorIntoKind);
+  op0(Chacha20XorIntoKind)
 }
 
 pub function op_poly1305_blocks(): Op {
-  return op0(Poly1305BlocksKind);
+  op0(Poly1305BlocksKind)
 }
 
 pub function op_chacha20_poly1305_seal_into(): Op {
-  return op0(Chacha20Poly1305SealIntoKind);
+  op0(Chacha20Poly1305SealIntoKind)
 }
 
 pub function op_chacha20_poly1305_open_into(): Op {
-  return op0(Chacha20Poly1305OpenIntoKind);
+  op0(Chacha20Poly1305OpenIntoKind)
 }
 
 pub function is_chacha20_poly1305_op(tag: OpKind): bool {
-  return tag == Chacha20Poly1305SealIntoKind || tag == Chacha20Poly1305OpenIntoKind;
+  tag == Chacha20Poly1305SealIntoKind || tag == Chacha20Poly1305OpenIntoKind
 }
 
 pub function op_mont_mul(): Op {
-  return op0(MontMulKind);
+  op0(MontMulKind)
 }
 
 pub function op_scrypt_block_mix(): Op {
-  return op0(ScryptBlockMixKind);
+  op0(ScryptBlockMixKind)
 }
 
 pub function op_half_of(): Op {
-  return op0(HalfOfKind);
+  op0(HalfOfKind)
 }
 
 pub function op_half_rows(): Op {
-  return op0(HalfRowsKind);
+  op0(HalfRowsKind)
 }
 
 pub function op_block_rows(): Op {
-  return op0(BlockRowsKind);
+  op0(BlockRowsKind)
 }
 
 pub function op_nibble_rows(): Op {
-  return op0(NibbleRowsKind);
+  op0(NibbleRowsKind)
 }
 
 pub function op_bf16_rows(): Op {
-  return op0(Bf16RowsKind);
+  op0(Bf16RowsKind)
 }
 
 pub function op_attend_dots(): Op {
-  return op0(AttendDotsKind);
+  op0(AttendDotsKind)
 }
 
 pub function op_attend_sums(): Op {
-  return op0(AttendSumsKind);
+  op0(AttendSumsKind)
 }
 
 // The builtins that each backend runs in a hand-written kernel. kernel_builtin_ops gives the op of each.
@@ -2771,11 +2771,11 @@ const KERNEL_BUILTINS: string[] = [
 ];
 
 function kernel_builtin_ops(): Op[] {
-  return [
+  [
     op_aes_expand_key(), op_aes_ctr32(), op_ghash(), op_aes_gcm_seal_into(), op_aes_gcm_open_into(), op_chacha20_xor_into(), op_poly1305_blocks(),
     op_chacha20_poly1305_seal_into(), op_chacha20_poly1305_open_into(), op_mont_mul(), op_scrypt_block_mix(), op_aes_dec_blocks(), op_sha256_hw_digest_block(),
     op_half_of(), op_half_rows(), op_block_rows(), op_attend_dots(), op_attend_sums(), op_nibble_rows(), op_bf16_rows(),
-  ];
+  ]
 }
 
 // The packed op of a builtin in KERNEL_BUILTINS, or None.
@@ -2785,35 +2785,35 @@ pub function kernel_builtin_op(name: string): Option[Op] {
       return Some(packed(kernel_builtin_ops()[k]));
     }
   }
-  return None;
+  None
 }
 
 // An op that a hand-written kernel of each backend runs over byte arrays.
 pub function is_byte_kernel_op(tag: OpKind): bool {
-  return tag == Sha256HwDigestBlockKind || is_aes_gcm_op(tag) || is_sha_blocks_op(tag) || tag == Chacha20XorIntoKind || tag == Poly1305BlocksKind || is_chacha20_poly1305_op(tag) || tag == MontMulKind || tag == ScryptBlockMixKind || is_matrix_op(tag);
+  tag == Sha256HwDigestBlockKind || is_aes_gcm_op(tag) || is_sha_blocks_op(tag) || tag == Chacha20XorIntoKind || tag == Poly1305BlocksKind || is_chacha20_poly1305_op(tag) || tag == MontMulKind || tag == ScryptBlockMixKind || is_matrix_op(tag)
 }
 
 // A kernel over matrices of half-precision numbers or of blocks, or a kernel of the attention.
 pub function is_matrix_op(tag: OpKind): bool {
-  return tag == HalfOfKind || tag == HalfRowsKind || tag == BlockRowsKind || tag == NibbleRowsKind || tag == Bf16RowsKind || is_attend_op(tag);
+  tag == HalfOfKind || tag == HalfRowsKind || tag == BlockRowsKind || tag == NibbleRowsKind || tag == Bf16RowsKind || is_attend_op(tag)
 }
 
 pub function is_attend_op(tag: OpKind): bool {
-  return tag == AttendDotsKind || tag == AttendSumsKind;
+  tag == AttendDotsKind || tag == AttendSumsKind
 }
 
 pub function is_sha_hw_op(tag: OpKind): bool {
-  return tag == Sha256HwKind || tag == Sha1HwKind || tag == Sha1x8HwKind || tag == Sha256x8HwKind;
+  tag == Sha256HwKind || tag == Sha1HwKind || tag == Sha1x8HwKind || tag == Sha256x8HwKind
 }
 
 pub function is_sha_blocks_op(tag: OpKind): bool {
-  return tag == Sha256HwBlocksKind || tag == Sha1HwBlocksKind || tag == Sha1x8HwBlocksKind || tag == Sha256x8HwBlocksKind;
+  tag == Sha256HwBlocksKind || tag == Sha1HwBlocksKind || tag == Sha1x8HwBlocksKind || tag == Sha256x8HwBlocksKind
 }
 
 // The runtime need of a byte kernel that each native backend calls by
 // symbol with its arguments in registers. Other ops give "".
 pub function kernel_need(tag: OpKind): string {
-  return match tag {
+  match tag {
     Sha256HwBlocksKind => "sha256",
     Sha1HwBlocksKind => "sha1",
     Sha256HwDigestBlockKind => "sha256",
@@ -2833,7 +2833,7 @@ pub function kernel_need(tag: OpKind): string {
     NibbleRowsKind => "nibble_rows",
     Bf16RowsKind => "bf16_rows",
     _ => "",
-  };
+  }
 }
 
 pub function kernel_symbol(tag: OpKind): string {
@@ -2861,7 +2861,7 @@ pub function kernel_symbol(tag: OpKind): string {
   if is_matrix_op(tag) {
     return "__fern_" + kernel_need(tag);
   }
-  return "__fern_" + kernel_need(tag) + "_hw_blocks";
+  "__fern_" + kernel_need(tag) + "_hw_blocks"
 }
 
 pub function kernel_arity(tag: OpKind): i32 {
@@ -2886,16 +2886,16 @@ pub function kernel_arity(tag: OpKind): i32 {
   if tag == ScryptBlockMixKind || is_attend_op(tag) {
     return 5;
   }
-  return 2;
+  2
 }
 
 // The cksum and IEEE CRC-32 updates, each in its string and its array form.
 pub function is_crc32_op(tag: OpKind): bool {
-  return tag == Crc32CksumKind || tag == Crc32CksumArrayKind || tag == Crc32IeeeKind || tag == Crc32IeeeArrayKind;
+  tag == Crc32CksumKind || tag == Crc32CksumArrayKind || tag == Crc32IeeeKind || tag == Crc32IeeeArrayKind
 }
 
 pub function sha_builtin_op(name: string): Option[Op] {
-  return match name {
+  match name {
     "__sha256_hw" => Some(op_sha256_hw()),
     "__sha256_hw_blocks" => Some(packed(op_sha256_hw_blocks())),
     "__sha1_hw" => Some(op_sha1_hw()),
@@ -2905,23 +2905,23 @@ pub function sha_builtin_op(name: string): Option[Op] {
     "__sha256x8_hw" => Some(op_sha256x8_hw()),
     "__sha256x8_hw_blocks" => Some(packed(op_sha256x8_hw_blocks())),
     _ => None,
-  };
+  }
 }
 
 pub function op_proc_exec(): Op {
-  return op0(ProcExecKind);
+  op0(ProcExecKind)
 }
 
 pub function op_proc_exec_as(): Op {
-  return op0(ProcExecAsKind);
+  op0(ProcExecAsKind)
 }
 
 pub function op_struct_make(type_name: string, nfields: i32, decl_index: i32): Op {
-  return Op { source: 0, decl: decl_index, kind_tag: StructMakeKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name };
+  Op { source: 0, decl: decl_index, kind_tag: StructMakeKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
 pub function op_const_struct(type_name: string, nfields: i32, values: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: ConstStructKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name + "|" + values };
+  Op { source: 0, decl: -1, kind_tag: ConstStructKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name + "|" + values }
 }
 
 pub function const_struct_type(packed: string): string {
@@ -2929,14 +2929,14 @@ pub function const_struct_type(packed: string): string {
   while i < packed.len() && packed[i] != 124 {
     i += 1;
   }
-  return slice_unchecked(packed, 0, i).to_owned();
+  slice_unchecked(packed, 0, i).to_owned()
 }
 
 // Whether the type name of packed is name, which holds no `|`. It makes no
 // copy of the name.
 pub function const_struct_type_is(packed: string, name: string): bool {
   let n = name.len();
-  return packed.len() >= n && (packed.len() == n || packed[n] == 124) && packed.starts_with(name);
+  packed.len() >= n && (packed.len() == n || packed[n] == 124) && packed.starts_with(name)
 }
 
 pub function const_struct_payload(packed: string): string {
@@ -2947,7 +2947,7 @@ pub function const_struct_payload(packed: string): string {
   if i == packed.len() {
     return "";
   }
-  return slice_unchecked(packed, i + 1, packed.len()).to_owned();
+  slice_unchecked(packed, i + 1, packed.len()).to_owned()
 }
 
 pub function const_struct_values(packed: string): string[] {
@@ -2973,11 +2973,11 @@ pub function const_struct_values(packed: string): string[] {
   if start < packed.len() {
     out = out.append(slice_unchecked(packed, start, packed.len()).to_owned());
   }
-  return out;
+  out
 }
 
 pub function const_str_word(text: string): string {
-  return "{&str|" + hex_text(text) + "}";
+  "{&str|" + hex_text(text) + "}"
 }
 
 function hex_text(text: string): string {
@@ -2991,7 +2991,7 @@ function hex_text(text: string): string {
 }
 
 pub function const_struct_is_str(packed: string): bool {
-  return const_struct_type_is(packed, "&str");
+  const_struct_type_is(packed, "&str")
 }
 
 pub function const_str_text(packed: string): string {
@@ -3015,55 +3015,55 @@ function hex_value(c: u8): i32 {
   if c >= b'a' {
     return c as i32 - 87;
   }
-  return c as i32 - 48;
+  c as i32 - 48
 }
 
 pub function const_struct_ref(word: string): string {
   if word.len() < 2 || word[0] != b'{' || word[word.len() - 1] != b'}' {
     return "";
   }
-  return slice_unchecked(word, 1, word.len() - 1).to_owned();
+  slice_unchecked(word, 1, word.len() - 1).to_owned()
 }
 
 // A constant closure whose stub carries the signature word `cfi` under -harden.
 pub function op_const_closure(body: string, cfi: i32): Op {
-  return op_const_struct("&fn:" + body + "#" + util.i32_to_string(cfi), 0, "");
+  op_const_struct("&fn:" + body + "#" + util.i32_to_string(cfi), 0, "")
 }
 
 pub function op_const_bytes(values: string): Op {
-  return op_const_struct("&bytes", 0, values);
+  op_const_struct("&bytes", 0, values)
 }
 
 pub function op_const_option(tag: i32): Op {
-  return op_const_struct("&opt", 0, util.i32_to_string(tag));
+  op_const_struct("&opt", 0, util.i32_to_string(tag))
 }
 
 pub function const_option_ref(tag: i32): string {
-  return "{" + op_const_option(tag).str + "}";
+  "{" + op_const_option(tag).str + "}"
 }
 
 pub function const_struct_is_option(packed: string): bool {
-  return const_struct_type_is(packed, "&opt");
+  const_struct_type_is(packed, "&opt")
 }
 
 pub function const_struct_is_bytes(packed: string): bool {
-  return const_struct_type_is(packed, "&bytes");
+  const_struct_type_is(packed, "&bytes")
 }
 
 pub function const_struct_is_array(packed: string): bool {
-  return const_struct_type_is(packed, "&arr") || const_struct_is_wide_array(packed) || const_struct_is_bytes(packed) || const_struct_is_compact_array(packed) || const_struct_is_half_array(packed);
+  const_struct_type_is(packed, "&arr") || const_struct_is_wide_array(packed) || const_struct_is_bytes(packed) || const_struct_is_compact_array(packed) || const_struct_is_half_array(packed)
 }
 
 pub function const_struct_is_compact_array(packed: string): bool {
-  return const_struct_type_is(packed, "&arr32");
+  const_struct_type_is(packed, "&arr32")
 }
 
 pub function const_struct_is_half_array(packed: string): bool {
-  return const_struct_type_is(packed, "&arr16");
+  const_struct_type_is(packed, "&arr16")
 }
 
 pub function const_struct_is_wide_array(packed: string): bool {
-  return const_struct_type_is(packed, "&arr64");
+  const_struct_type_is(packed, "&arr64")
 }
 
 pub function const_struct_fn_body(packed: string): string {
@@ -3074,7 +3074,7 @@ pub function const_struct_fn_body(packed: string): string {
   if t.len() <= 4 || !t.starts_with("&fn:") {
     return "";
   }
-  return slice_unchecked(t, 4, const_struct_fn_hash_at(t)).to_owned();
+  slice_unchecked(t, 4, const_struct_fn_hash_at(t)).to_owned()
 }
 
 // The signature word of a constant closure.
@@ -3084,7 +3084,7 @@ pub function const_struct_fn_sig(packed: string): i32 {
   if at >= t.len() {
     return 0;
   }
-  return util.lit_to_i32(slice_unchecked(t, at + 1, t.len()).to_owned());
+  util.lit_to_i32(slice_unchecked(t, at + 1, t.len()).to_owned())
 }
 
 function const_struct_fn_hash_at(t: string): i32 {
@@ -3095,70 +3095,70 @@ function const_struct_fn_hash_at(t: string): i32 {
   if i > 4 {
     return i - 1;
   }
-  return t.len();
+  t.len()
 }
 
 pub function op_struct_get(field_index: i32, width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: StructGetKind, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: StructGetKind, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_struct_set(field_index: i32, width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: StructSetKind, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: StructSetKind, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_struct_get_i64(field_index: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: StructGetKind, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: StructGetKind, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_struct_set_i64(field_index: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: StructSetKind, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: StructSetKind, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 // `fields` is the number of fields of the record or the variant.
 pub function op_struct_set_shape(type_name: string, fields: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: StructSetShapeKind, i32_imm: fields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name };
+  Op { source: 0, decl: -1, kind_tag: StructSetShapeKind, i32_imm: fields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
 // The number of slots of a record of `fields` fields, for a reuse allocation.
 // A target that keeps the shape in a slot of the box takes the constant. A
 // native target keeps the shape in the header, and its lift takes one less.
 pub function op_record_slots(fields: i32): Op {
-  return Op { ...op_const_i32(fields + 1), str: "slots" };
+  Op { ...op_const_i32(fields + 1), str: "slots" }
 }
 
 pub function op_tuple_make(n: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: TupleMakeKind, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: TupleMakeKind, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_tuple_make_k(n: i32, kinds: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: TupleMakeKind, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: kinds };
+  Op { source: 0, decl: -1, kind_tag: TupleMakeKind, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: kinds }
 }
 
 pub function op_tuple_get(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: TupleGetKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: TupleGetKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_tuple_set(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: TupleSetKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: TupleSetKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_tuple_set_w(idx: i32, width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: TupleSetKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: TupleSetKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub function op_tuple_get_w(idx: i32, width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: TupleGetKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: TupleGetKind, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub function op_variant_is(name: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: VariantIsKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
+  Op { source: 0, decl: -1, kind_tag: VariantIsKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name }
 }
 
 // The test that the tag of a box is below the tag of the shape `name`. Tags
 // go up in the order of the struct table. `index` is the index of `name` in
 // the table of the lowering, and each emitter verifies the order with it.
 pub function op_variant_below(name: string, index: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: VariantBelowKind, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
+  Op { source: 0, decl: -1, kind_tag: VariantBelowKind, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name }
 }
 
 // The index of the member of a box in `shapes`, which are the shapes of the
@@ -3170,46 +3170,46 @@ pub function op_variant_index(shapes: string[], index: i32): Op {
   for k in 0..shapes.len() {
     text = if k == 0 { shapes[k] } else { text + " " + shapes[k] };
   }
-  return Op { source: 0, decl: -1, kind_tag: VariantIndexKind, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text };
+  Op { source: 0, decl: -1, kind_tag: VariantIndexKind, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text }
 }
 
 // The high half of the header tag of a native box: the index of its shape in
 // the struct table, plus one.
 pub function tag_place(index: i32): i32 {
-  return index + 1;
+  index + 1
 }
 
 pub function variant_shapes(o: Op): string[] {
-  return o.str.split(" ");
+  o.str.split(" ")
 }
 
 // The shape of the member of index 0 of a `variant_index` op.
 pub function variant_first(o: Op): string {
-  return variant_shapes(o)[0];
+  variant_shapes(o)[0]
 }
 
 // The test of a variant with no field. Each value of such a variant is the one
 // static box of its shape, so a target can compare addresses and load no tag.
 pub function op_static_variant_is(name: string): Op {
-  return Op { ...op_variant_is(name), i32_imm: 1 };
+  Op { ...op_variant_is(name), i32_imm: 1 }
 }
 
 // The static test of a variant of an enum with one other inhabited variant.
 // A value that fails the test has the shape of that other variant.
 pub function op_paired_variant_is(name: string): Op {
-  return Op { ...op_variant_is(name), i32_imm: 2 };
+  Op { ...op_variant_is(name), i32_imm: 2 }
 }
 
 pub function is_static_variant_test(op: Op): bool {
-  return op.kind_tag == VariantIsKind && op.i32_imm >= 1;
+  op.kind_tag == VariantIsKind && op.i32_imm >= 1
 }
 
 pub function is_paired_variant_test(op: Op): bool {
-  return op.kind_tag == VariantIsKind && op.i32_imm == 2;
+  op.kind_tag == VariantIsKind && op.i32_imm == 2
 }
 
 pub function op_call_direct(callee: string, argc: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: CallDirectKind, i32_imm: argc, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: callee };
+  Op { source: 0, decl: -1, kind_tag: CallDirectKind, i32_imm: argc, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: callee }
 }
 
 pub function op_dyn_dispatch(arms: string[], base_slot: i32, argc: i32): Op {
@@ -3220,7 +3220,7 @@ pub function op_dyn_dispatch(arms: string[], base_slot: i32, argc: i32): Op {
     }
     tag += arms[i];
   }
-  return Op { source: 0, decl: -1, kind_tag: DynDispatchKind, i32_imm: base_slot, i64_imm: 0, f64_imm: 0.0, width: argc, unsigned: false, str: tag };
+  Op { source: 0, decl: -1, kind_tag: DynDispatchKind, i32_imm: base_slot, i64_imm: 0, f64_imm: 0.0, width: argc, unsigned: false, str: tag }
 }
 
 pub function dyn_dispatch_arms(tag: string): string[] {
@@ -3234,15 +3234,15 @@ pub function dyn_dispatch_arms(tag: string): string[] {
       start = k + 1;
     }
   }
-  return out;
+  out
 }
 
 pub function op_dyn_box(type_name: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: DynBoxKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name };
+  Op { source: 0, decl: -1, kind_tag: DynBoxKind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
 pub function op_call_indirect(argc: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: CallIndirectKind, i32_imm: argc, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: CallIndirectKind, i32_imm: argc, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 // The contract of a call through a function value, in the width of its op:
@@ -3250,24 +3250,24 @@ pub function op_call_indirect(argc: i32): Op {
 // one for each pair word of the result that holds a unit, and bit j that
 // operand j hands its unit to the callee. A raw call has none.
 pub function call_units_known(): i32 {
-  return 1 << 29;
+  1 << 29
 }
 
 pub function call_units_result(): i32 {
-  return 1 << 28;
+  1 << 28
 }
 
 pub function call_units_word(slot: i32): i32 {
-  return 1 << 27 - slot;
+  1 << 27 - slot
 }
 
 // The most operands whose units the contract can name.
 pub function call_units_operands(): i32 {
-  return 26;
+  26
 }
 
 pub function with_call_units(o: Op, units: i32): Op {
-  return Op { ...o, width: units | call_units_known() };
+  Op { ...o, width: units | call_units_known() }
 }
 
 // The contract of a call through a function value, or -1 when none is known.
@@ -3277,14 +3277,14 @@ pub function call_units(o: Op): i32 {
     return -1;
   }
   let below = call_units_known() - 1;
-  return o.width & below;
+  o.width & below
 }
 
 // `sig` is the width tag the wasm backend types the call with, and `cfi` is
 // the signature word a hardened native call compares with the callee's stub
 // (`cfi_sig_hash`). A raw call carries neither.
 pub function op_call_indirect_sig(argc: i32, sig: string, cfi: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: CallIndirectKind, i32_imm: argc, i64_imm: cfi as i64, f64_imm: 0.0, width: 0, unsigned: false, str: sig };
+  Op { source: 0, decl: -1, kind_tag: CallIndirectKind, i32_imm: argc, i64_imm: cfi as i64, f64_imm: 0.0, width: 0, unsigned: false, str: sig }
 }
 
 // The 32-bit FNV-1a hash of the key of a function's type, the word a hardened
@@ -3301,35 +3301,35 @@ pub function cfi_sig_hash(tag: string): i32 {
   if h == -721214369 || h == -98693133 || h == 1796276767 || h == 1796211231 {
     return h ^ 1;
   }
-  return h;
+  h
 }
 
 pub function op_block(blocktype: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: BlockKind, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: BlockKind, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_loop(blocktype: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: LoopKind, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: LoopKind, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_if(blocktype: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: IfKind, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: IfKind, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_else(): Op {
-  return op0(ElseKind);
+  op0(ElseKind)
 }
 
 pub function op_end(): Op {
-  return op0(EndKind);
+  op0(EndKind)
 }
 
 pub function op_br(depth: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: BrKind, i32_imm: depth, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: BrKind, i32_imm: depth, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_brif(depth: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: BrifKind, i32_imm: depth, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: BrifKind, i32_imm: depth, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 // A branch through a table: it pops an index k and branches to depths[k], or
@@ -3340,7 +3340,7 @@ pub function op_br_table(depths: i32[], other: i32): Op {
   for d in depths {
     text = text + util.i32_to_string(d) + " ";
   }
-  return Op { source: 0, decl: -1, kind_tag: BrTableKind, i32_imm: depths.len(), i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text + util.i32_to_string(other) };
+  Op { source: 0, decl: -1, kind_tag: BrTableKind, i32_imm: depths.len(), i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text + util.i32_to_string(other) }
 }
 
 // The depths of a branch through a table, with the depth for any other index
@@ -3350,7 +3350,7 @@ pub function table_depths(o: Op): i32[] {
   for part in o.str.split(" ") {
     out = out.append(util.digits_to_i32(part));
   }
-  return out;
+  out
 }
 
 // The deepest scope that a branch op leaves: its depth, the largest depth of a
@@ -3368,22 +3368,22 @@ pub function branch_reach(o: Op): i32 {
       top = d;
     }
   }
-  return top;
+  top
 }
 
 pub function op_drop(): Op {
-  return op0(DropKind);
+  op0(DropKind)
 }
 
 pub function op_return(): Op {
-  return op0(ReturnKind);
+  op0(ReturnKind)
 }
 
 // The name of an IR kind in a dump, a diagnostic and a runtime symbol.
 // Each kind of a set counts as one branch.
 // fern-lint: allow cyclomatic-complexity
 pub function kind_name(kind: OpKind): string {
-  return match kind {
+  match kind {
     NoKind => "invalid",
     ConstI32Kind => "const_i32",
     ConstI32TextKind => "const_i32_text",
@@ -3967,12 +3967,12 @@ pub function kind_name(kind: OpKind): string {
     VfromintKind => "vfromint",
     VtointKind => "vtoint",
     Bf16RowsKind => "bf16_rows",
-  };
+  }
 }
 
 // Each kind of an IR op, in the order of their names, which kind_named searches.
 pub function all_kinds(): OpKind[] {
-  return [
+  [
     AccessKind,
     AddKind,
     AesCtr32Kind,
@@ -4555,7 +4555,7 @@ pub function all_kinds(): OpKind[] {
     WriterTruncateKind,
     WriterWriteKind,
     XorKind,
-  ];
+  ]
 }
 
 pub function kind_named(name: string): Option[OpKind] {
@@ -4574,29 +4574,29 @@ pub function kind_named(name: string): Option[OpKind] {
       hi = mid;
     }
   }
-  return None;
+  None
 }
 
 // The place of a kind in a table that has a row for each kind: a small number
 // that no other kind has.
 pub function kind_index(kind: OpKind): i32 {
-  return kind.hash();
+  kind.hash()
 }
 
 pub function is_bit_count_or_swap(kt: OpKind): bool {
-  return kt == ClzKind || kt == CtzKind || kt == PopcountKind || kt == BswapKind;
+  kt == ClzKind || kt == CtzKind || kt == PopcountKind || kt == BswapKind
 }
 
 // All buffer operations consume at least one operand. Other kinds return zero.
 pub function buf_arity(t: OpKind): i32 {
-  return match t {
+  match t {
     BufTakeBytesKind | BufClearKind | BufNewKind | BufLenKind | BufTakeKind | BufFreeKind => 1,
     BufPushU64Kind | BufPushDecimalKind | BufPushKind | BufPushByteKind => 2,
     BufPushMappedKind | BufPushFilteredKind | BufPushExpandedKind | BufPushBytesMappedKind | BufPushBytesFilteredKind | BufPushBytesExpandedKind => 3,
     BufPushBytesRangeKind | BufPushRangeKind => 4,
     BufPushBase64Kind | BufPushBase32Kind | BufDecodeBase32Kind => 5,
     _ => 0,
-  };
+  }
 }
 
 // The words that an op takes from the operand stack, or -1 for an op whose
@@ -4604,7 +4604,7 @@ pub function buf_arity(t: OpKind): i32 {
 // Each kind of a set counts as one branch.
 // fern-lint: allow cyclomatic-complexity
 pub function op_pops(o: Op): i32 {
-  return match o.kind_tag {
+  match o.kind_tag {
     ConstI32Kind | ConstI32TextKind | ConstI64Kind | ConstF64Kind | ConstStrKind | ConstFuncKind | LoadLocalKind | PtrWidthKind | HeapBumpBytesKind | DynDispatchKind | BlockKind | LoopKind | ElseKind | EndKind | BrKind | ArgsKind | MonotonicNsKind | NowNsKind | NowUnixMsKind | RandomI32Kind | RawEnvironKind | ProcForkKind | ArrPushSharedCountKind | ArrPushSharedBytesKind | ConstStructKind | MapHashSeedKind | HeapMarkKind | GeteuidKind | GetegidKind | HostnameKind | GetuidKind | GetgidKind | GetgroupsKind | EnvironKind | GetcwdKind | CpuCountKind | RlimitNofileKind | PriorityKind | RawCoverKind | LineKind | SyncKind | HeapAllocCountKind | RawSplicePipeKind | ReactorNewKind | RawTaskStateKind | CallWordKind | ClockResolutionKind | DisableCoreDumpsKind | MountsKind | PipeKind | Sha256HwKind | FenceKind | WfiKind | Sha1HwKind | RawVdsoKind | BootInfoKind | SysregReadKind | TlbFlushAllKind | BreakpointKind | IrqMaskKind | IrqUnmaskKind | IrqWaitKind | IrqPendingKind | SecondaryEntryKind | Sha1x8HwKind | ProcWaitAnyKind | Sha256x8HwKind | AreaKind | StackLeftKind | DropStateKind | ProcWaitAnyNohangKind | PtyOpenKind => 0,
     IntExtendKind | IntWrapKind | IntCastKind | U32WrapKind | I32ToF64Kind | F64ToI32Kind | F64ToI64Kind | F32BitsKind | F32FromBitsKind | F64BitsKind | F64FromBitsKind | StoreLocalKind | TeeLocalKind | NotKind | FnegKind | FabsKind | FsqrtKind | FceilKind | FfloorKind | FtruncKind | FroundKind | LoadKind | LoadI32Kind | LoadI64Kind | LoadPtrKind | AllocKind | AllocU8Kind | RawAllocKind | ArrLenKind | ArrRcKind | StrLenKind | StrFromBytesKind | StrBytesKind | StrToUpperKind | StrToLowerKind | StrTrimKind | TcpPollableKind | StrLinesKind | TcpCloseKind | OptMakeKind | OptTagKind | OptPayloadKind | StructGetKind | StructSetShapeKind | TupleGetKind | VariantIsKind | DynBoxKind | WasmTimerPollableKind | IfKind | BrifKind | DropKind | ReturnKind | WasmPollableDropKind | WasmBlockKind | PrintStrKind | EprintStrKind | PutcharKind | ExitKind | WasmPollKind | ReadFileKind | ReadDirKind | RemoveDirAllKind | RemoveFileKind | TempDirKind | StatKind | EnvKind | ReaderCloseKind | SleepMsKind | RandomBytesKind | TimerFdKind | TcpListenKind | TcpAcceptKind | OpenFileKind | RawScratchKind | ProcWaitpidKind | ClzKind | CtzKind | PopcountKind | RawArrBoxKind | HeapReleaseToKind | CreateDirAllKind | IsattyKind | ReadFileBytesKind | LstatKind | FdStatKind | SignalIgnoreKind | SignalDefaultKind | UnameFieldKind | SumBytesKind | RemoveDirKind | ReadLinkKind | UmaskKind | SleepNsKind | StatfsKind | ProcessAliveKind | WindowSizeKind | ChdirKind | SignalDispositionKind | SetPriorityKind | ProcWaitpidNohangKind | BufNewKind | BufLenKind | BufTakeKind | BufFreeKind | FdFsyncKind | FdFdatasyncKind | FdSyncfsKind | FdFlagsKind | ReadDirAllKind | TermiosGetKind | ChrootKind | SetuidKind | SetgidKind | SetgroupsKind | TcpLocalPortKind | UnixConnectKind | StrDataKind | BufTakeBytesKind | SumBytesArrayKind | ArrReserveKind | RetWordKind | BufClearKind | ReadDirInoKind | SignalCatchKind | SignalTakenKind | SignalCatchInterruptingKind | SignalRaiseKind | ProcWaitpidStatusKind | CtMarkKind | VgRequestKind | SysctlKind | AesExpandKeyKind | BswapKind | MmioLoadKind | PortInKind | OpenDirKind | DirEntriesKind | ReadDirInoAllKind | RingNewKind | VsplatKind | VextractKind | VsqrtKind | VabsKind | VnegKind | VfloorKind | VceilKind | VtruncKind | VroundKind | VloadKind | VbitmaskKind | PrctlQueryKind | WorkerRegionKind | WorkerReapKind | SendAdoptKind | SendRootKind | SysregWriteKind | CacheCleanKind | CacheFlushKind | TlbFlushKind | VextractBitsKind | AllocUninitKind | UserRunKind | CacheSyncCodeKind | VloadF32Kind | AtomicLoadAcquireKind | VinegKind | ViabsKind | VisplatKind | ViextractsKind | ViextractuKind | VibitmaskKind | ViwidenlosKind | ViwidenlouKind | ViwidenhisKind | ViwidenhiuKind | MapFileKind | ReaderFromFdKind | StorageBytesKind | SecretMapKind | F32RoundKind | RotrKind | AreaGetKind | VariantBelowKind | BrTableKind | VariantIndexKind | IntToF32Kind | ProcNewSessionKind | FsNarrowKind | FsWidenKind | FsFromBitsKind | FsBitsKind | FsNegKind | FsAbsKind | FsSqrtKind | FsFromIntKind | HalfOfKind | VfromintKind | VtointKind => 1,
     AddKind | SubKind | MulKind | DivSKind | DivUKind | RemSKind | RemUKind | AndKind | OrKind | XorKind | ShlKind | ShrSKind | ShrUKind | EqKind | NeKind | LtSKind | LeSKind | GtSKind | GeSKind | LtUKind | LeUKind | GtUKind | GeUKind | FaddKind | FsubKind | FmulKind | FdivKind | FeqKind | FneKind | FltKind | FleKind | FgtKind | FgeKind | StoreI32Kind | StorePtrKind | FreeKind | RawLoad8Kind | RawLoadPtrKind | RawStringKind | ArrGetKind | ArrPushKind | ArrPushOwnedKind | ArrPushI64Kind | ArrPushF64Kind | StrConcatKind | StrEqKind | StrCmpKind | StrIndexKind | StrSplitKind | StrRepeatKind | OptSetPayloadKind | StructSetKind | TupleSetKind | WriteFileKind | ReadChunkKind | PollKind | StoreI64Kind | WriterWriteKind | ProcExecKind | RawAddrKind | WriteFileExecKind | AsciiRunKind | CountByteKind | AccessKind | CreateDirKind | CreateLinkKind | CreateSymlinkKind | RenameKind | ChmodKind | TruncateKind | SignalMaskKind | WriterTruncateKind | SetProcessGroupKind | SignalSendKind | BufPushKind | BufPushByteKind | ArrPushOwnedI64Kind | ArrPushOwnedF64Kind | OpenReaderWithKind | OpenWriterWithKind | BufPushU64Kind | WriteSomeKind | Crc32CksumKind | FdDupOntoKind | ScaleF64Kind | BsdSumKind | UdpBindKind | UnixListenKind | TcpRecvIntoKind | ReadChunkBytesKind | WriteBytesKind | WriteSomeBytesKind | WriteFileBytesKind | TcpSendBytesKind | RenameNoreplaceKind | RenameExchangeKind | CountByteBytesKind | GetxattrKind | LgetxattrKind | BsdSumBytesKind | Crc32CksumArrayKind | GetxattrBytesKind | LgetxattrBytesKind | OuterMulF64Kind | ClockSetKind | StrHashKind | CloneFileKind | SetExtprocKind | Sha256HwBlocksKind | MmioStoreKind | PortOutKind | DirOpenKind | DirStatKind | DirUnlinkKind | MulhiUKind | WriterSpliceForeverKind | Sha1HwBlocksKind | VreplaceKind | VaddKind | VsubKind | VmulKind | VdivKind | VminKind | VmaxKind | VeqKind | VneKind | VltKind | VleKind | VgtKind | VgeKind | VandKind | VorKind | VxorKind | VandnotKind | VstoreKind | VgetKind | Crc32IeeeKind | Crc32IeeeArrayKind | CountBelowU64Kind | MulhiSKind | BufPushDecimalKind | WriterNonblockingKind | HeapAdoptKind | WorkerExitKind | TcpAcceptWithKind | VpackKind | VpermuteKind | AtomicStoreReleaseKind | AtomicFetchAddKind | ViaddKind | VisubKind | ViaddsKind | ViadduKind | VisubsKind | VisubuKind | ViminsKind | ViminuKind | VimaxsKind | VimaxuKind | ViavgKind | VieqKind | VineKind | ViltsKind | ViltuKind | VireplaceKind | VimulKind | VishlKind | VishrsKind | VishruKind | Sha1x8HwBlocksKind | VinarrowsKind | VinarrowuKind | ViswizzleKind | VsockConnectKind | AesDecBlocksKind | WasmNameLookupKind | Sha256x8HwBlocksKind | Sha256HwDigestBlockKind | SecretLockKind | SecretUnmapKind | AndNotKind | AreaSetKind | UdpBindSharedKind | FsAddKind | FsSubKind | FsMulKind | FsDivKind | FsEqKind | FsNeKind | FsLtKind | FsLeKind | FsGtKind | FsGeKind | LowBitsKind | FgtPickKind | FltPickKind | FsGtPickKind | FsLtPickKind => 2,
@@ -4617,7 +4617,7 @@ pub function op_pops(o: Op): i32 {
     ArrMakeKind | StructMakeKind | TupleMakeKind | CallDirectKind => o.i32_imm,
     CallIndirectKind => o.i32_imm + 1,
     NoKind | StoreKind | CallClosureDirectKind => -1,
-  };
+  }
 }
 
 // Each kind of a set counts as one branch.
@@ -4626,7 +4626,7 @@ function is_conversion_or_local(t: OpKind): bool {
   if let IntExtendKind | IntWrapKind | IntCastKind | U32WrapKind | I32ToF64Kind | IntToF32Kind | F64ToI32Kind | F64ToI64Kind | F32BitsKind | F32FromBitsKind | F64BitsKind | F64FromBitsKind | StoreLocalKind | TeeLocalKind | NotKind | FnegKind | FabsKind | FsqrtKind | FceilKind | FfloorKind | FtruncKind | FroundKind | F32RoundKind | FsNarrowKind | FsWidenKind | FsFromBitsKind | FsBitsKind | FsNegKind | FsAbsKind | FsSqrtKind | FsFromIntKind | RotrKind = t {
     return true;
   }
-  return is_bit_count_or_swap(t);
+  is_bit_count_or_swap(t)
 }
 
 // Each kind of a set counts as one branch.
@@ -4635,7 +4635,7 @@ function is_binary_arithmetic(t: OpKind): bool {
   if let AddKind | SubKind | MulKind | DivSKind | DivUKind | RemSKind | RemUKind | AndKind | OrKind | XorKind | ShlKind | ShrSKind | ShrUKind | EqKind | NeKind | LtSKind | LeSKind | GtSKind | GeSKind | LtUKind | LeUKind | GtUKind | GeUKind | FaddKind | FsubKind | FmulKind | FdivKind | FeqKind | FneKind | FltKind | FleKind | FgtKind | FgeKind | MulhiUKind | MulhiSKind | AndNotKind | LowBitsKind | FsAddKind | FsSubKind | FsMulKind | FsDivKind | FsEqKind | FsNeKind | FsLtKind | FsLeKind | FsGtKind | FsGeKind | FgtPickKind | FltPickKind | FsGtPickKind | FsLtPickKind = t {
     return true;
   }
-  return false;
+  false
 }
 
 pub function pure_value_op(o: Op): bool {
@@ -4649,7 +4649,7 @@ pub function pure_value_op(o: Op): bool {
   if t == StoreLocalKind || t == TeeLocalKind {
     return false;
   }
-  return is_binary_arithmetic(t) || is_conversion_or_local(t);
+  is_binary_arithmetic(t) || is_conversion_or_local(t)
 }
 
 pub function op_pushes(o: Op): i32 {
@@ -4669,27 +4669,27 @@ pub function op_pushes(o: Op): i32 {
   if t == BrKind || t == BrifKind || t == BrTableKind || t == ReturnKind {
     return 0;
   }
-  return 1;
+  1
 }
 
 pub function is_const_kind(id: OpKind): bool {
-  return id == ConstI32Kind || id == ConstI32TextKind
+  id == ConstI32Kind || id == ConstI32TextKind
     || id == ConstI64Kind || id == ConstF64Kind
-    || id == ConstStrKind || id == ConstFuncKind;
+    || id == ConstStrKind || id == ConstFuncKind
 }
 
 pub function is_terminator_kind(id: OpKind): bool {
-  return id == ReturnKind || id == BrKind || id == BrTableKind || id == ExitKind;
+  id == ReturnKind || id == BrKind || id == BrTableKind || id == ExitKind
 }
 
 pub function is_foldable_binary_kind(id: OpKind): bool {
-  return id == AddKind || id == SubKind || id == MulKind
+  id == AddKind || id == SubKind || id == MulKind
     || id == DivSKind || id == RemSKind
     || id == AndKind || id == OrKind || id == XorKind
     || id == ShlKind || id == ShrSKind
     || id == EqKind || id == NeKind
     || id == LtSKind || id == LeSKind
-    || id == GtSKind || id == GeSKind;
+    || id == GtSKind || id == GeSKind
 }
 
 struct IfSpan {
@@ -4718,7 +4718,7 @@ function scan_if_block(ops: Op[], if_at: i32): IfSpan {
       else_at = i;
     }
   }
-  return IfSpan { else_at: else_at, end_at: -1 };
+  IfSpan { else_at: else_at, end_at: -1 }
 }
 
 function arm_escapes_scope(ops: Op[], lo: i32, hi: i32): bool {
@@ -4741,7 +4741,7 @@ function arm_escapes_scope(ops: Op[], lo: i32, hi: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function fold_const_binaries(ops: Op[]): Op[] {
@@ -4921,7 +4921,7 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
       cur = out;
     }
   }
-  return cur;
+  cur
 }
 
 function fold_prefixed(ops: Op[], at: i32, tail: Op[]): Op[] {
@@ -4934,7 +4934,7 @@ function fold_prefixed(ops: Op[], at: i32, tail: Op[]): Op[] {
   for j in 0..tail.len() {
     out = out.append(tail[j]);
   }
-  return out;
+  out
 }
 
 pub function const_i32_readable(o: Op): bool {
@@ -4944,22 +4944,22 @@ pub function const_i32_readable(o: Op): bool {
   if o.kind_tag != ConstI32TextKind {
     return false;
   }
-  return util.is_decimal_i32(o.str);
+  util.is_decimal_i32(o.str)
 }
 
 pub function const_i64_readable(o: Op): bool {
-  return o.kind_tag == ConstI64Kind && util.is_decimal_i64(o.str);
+  o.kind_tag == ConstI64Kind && util.is_decimal_i64(o.str)
 }
 
 pub function const_i64_value(o: Op): i64 {
-  return util.digits_to_i64(o.str);
+  util.digits_to_i64(o.str)
 }
 
 pub function const_i32_value(o: Op): i32 {
   if o.kind_tag == ConstI32Kind {
     return o.i32_imm;
   }
-  return util.digits_to_i32(o.str);
+  util.digits_to_i32(o.str)
 }
 
 function fold_width_op(o: Op, v: i32): Option[i32] {
@@ -4987,14 +4987,14 @@ function fold_width_op(o: Op, v: i32): Option[i32] {
   if o.str == "u32" && v >= 0 {
     return Some(v);
   }
-  return None;
+  None
 }
 
 function fold_would_divide_by_zero(k: OpKind, rhs: i32): bool {
   if rhs != 0 {
     return false;
   }
-  return k == DivSKind || k == RemSKind;
+  k == DivSKind || k == RemSKind
 }
 
 function fold_binary_i32(k: OpKind, a: i32, b: i32): i32 {
@@ -5064,7 +5064,7 @@ function fold_binary_i32(k: OpKind, a: i32, b: i32): i32 {
     }
     return 0;
   }
-  return 0;
+  0
 }
 
 function fold_binary_i64(o: Op, a: i64, b: i64): Option[Op] {
@@ -5133,14 +5133,14 @@ function fold_binary_i64(o: Op, a: i64, b: i64): Option[Op] {
   if k == GeSKind {
     return Some(op_const_i32(fold_bool64(a >= b) as i32));
   }
-  return None;
+  None
 }
 
 function fold_bool64(c: bool): i64 {
   if c {
     return 1i64;
   }
-  return 0i64;
+  0i64
 }
 
 pub struct StrengthResult {
@@ -5149,7 +5149,7 @@ pub struct StrengthResult {
 }
 
 function strength_none(): Option[Op[]] {
-  return None;
+  None
 }
 
 // Keep array payload constructors out of line.
@@ -5157,19 +5157,19 @@ function strength_none(): Option[Op[]] {
 @noinline
 function strength_del(): Option[Op[]] {
   let ops: Op[] = [];
-  return Some(ops);
+  Some(ops)
 }
 
 @noinline
 function strength_drop0(): Option[Op[]] {
   let o: Op[] = [op_drop(), op_const_i32(0)];
-  return Some(o);
+  Some(o)
 }
 
 @noinline
 function strength_pair(a: Op, b: Op): Option[Op[]] {
   let o: Op[] = [a, b];
-  return Some(o);
+  Some(o)
 }
 
 function log2_i32(n: i32): i32 {
@@ -5185,7 +5185,7 @@ function log2_i32(n: i32): i32 {
     r += 1;
     v >>= 1;
   }
-  return r;
+  r
 }
 
 pub struct MagicS {
@@ -5205,7 +5205,7 @@ function word_mask(w: i32): u64 {
   if w >= 64 {
     return 0u64 - 1u64;
   }
-  return (1u64 << w as u64) - 1u64;
+  (1u64 << w as u64) - 1u64
 }
 
 pub function derive_magic_s(d: i64): MagicS {
@@ -5246,7 +5246,7 @@ pub function derive_magic_s(d: i64): MagicS {
     mu = 0u64 - mu;
   }
   let m = mu as i64;
-  return MagicS { m: m, s: p - 64, add: d > 0i64 && m < 0i64, sub: d < 0i64 && m > 0i64 };
+  MagicS { m: m, s: p - 64, add: d > 0i64 && m < 0i64, sub: d < 0i64 && m > 0i64 }
 }
 
 // A signed 32-bit divisor d (|d| >= 3, not a power of two) as one 64-bit
@@ -5271,7 +5271,7 @@ pub function derive_magic_s32(d: i64): MagicS32 {
   if d < 0i64 {
     c = 0i64 - c;
   }
-  return MagicS32 { m: c, s: s };
+  MagicS32 { m: c, s: s }
 }
 
 // The divisor has already been extended to the width of the target operation.
@@ -5294,7 +5294,7 @@ pub function const_div_plan(d: i64, bits: i32, uns: bool, remainder: bool): Cons
   }
   let magnitude = if !uns && d < 0i64 { -d } else { d };
   let shift = pow2_shift_i64(magnitude);
-  return if shift >= 0 { DivShift(shift) } else { DivReciprocal };
+  if shift >= 0 { DivShift(shift) } else { DivReciprocal }
 }
 
 pub function pow2_shift_i64(mag: i64): i32 {
@@ -5305,11 +5305,11 @@ pub function pow2_shift_i64(mag: i64): i32 {
   while 1i64 << sh != mag {
     sh += 1;
   }
-  return sh;
+  sh
 }
 
 pub function derive_magic_u(d: u64, w: i32): MagicU {
-  return derive_magic_u_below(d, w, 0);
+  derive_magic_u_below(d, w, 0)
 }
 
 pub function derive_magic_u_below(d: u64, w: i32, lz: i32): MagicU {
@@ -5351,7 +5351,7 @@ pub function derive_magic_u_below(d: u64, w: i32, lz: i32): MagicU {
       searching = false;
     }
   }
-  return MagicU { m: q2 + 1u64 & mask, s: p - w, add: add };
+  MagicU { m: q2 + 1u64 & mask, s: p - w, add: add }
 }
 
 function strength_rewrite(k: i32, bop: Op): Option[Op[]] {
@@ -5408,7 +5408,7 @@ function strength_rewrite(k: i32, bop: Op): Option[Op[]] {
       DivReciprocal => {}
     }
   }
-  return strength_none();
+  strength_none()
 }
 
 pub function reduce_strength_ex(ops: Op[]): StrengthResult {
@@ -5467,7 +5467,7 @@ pub function reduce_strength_ex(ops: Op[]): StrengthResult {
     tv_dump("strength", ops, out);
     return StrengthResult { ops: out, changed: true };
   }
-  return StrengthResult { ops: ops, changed: false };
+  StrengthResult { ops: ops, changed: false }
 }
 
 function tv_dump(pass: string, before: Op[], after: Op[]): () {
@@ -5491,11 +5491,11 @@ function tv_ops(side: string, ops: Op[]): string {
     }
     s = s + kind_name(o.kind_tag) + " " + util.i32_to_string(o.i32_imm) + " " + util.i64_to_string(o.i64_imm) + " " + util.i64_to_string(f64_bits(o.f64_imm)) + " " + util.i32_to_string(o.width) + " " + u + " " + util.i32_to_string(o.decl) + " :" + hex_text(o.str) + "\n";
   }
-  return s;
+  s
 }
 
 pub function reduce_strength(ops: Op[]): Op[] {
-  return reduce_strength_ex(ops).ops;
+  reduce_strength_ex(ops).ops
 }
 
 pub function eliminate_dead_code(ops: Op[]): Op[] {
@@ -5538,7 +5538,7 @@ pub function eliminate_dead_code(ops: Op[]): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 pub function eliminate_dead_stores(ops: Op[]): Op[] {
@@ -5572,7 +5572,7 @@ function drop_dead_stores(ops: Op[], loads: i32[]): Op[] {
       out = out.append(o);
     }
   }
-  return out;
+  out
 }
 
 function writes_unread(ops: Op[], loads: i32[], k_store: OpKind, k_tee: OpKind): bool {
@@ -5581,7 +5581,7 @@ function writes_unread(ops: Op[], loads: i32[], k_store: OpKind, k_tee: OpKind):
       return true;
     }
   }
-  return false;
+  false
 }
 
 function slot_reads(ops: Op[]): i32[] {
@@ -5599,7 +5599,7 @@ function slot_reads(ops: Op[]): i32[] {
       loads = slots_read(loads, o.i32_imm, o.width);
     }
   }
-  return loads;
+  loads
 }
 
 function slots_read(own loads: i32[], first: i32, n: i32): i32[] {
@@ -5608,7 +5608,7 @@ function slots_read(own loads: i32[], first: i32, n: i32): i32[] {
       loads = loads.with(s, loads[s] + 1);
     }
   }
-  return loads;
+  loads
 }
 
 struct Cancelled { ops: Op[], loads: i32[], emptied: bool }
@@ -5617,7 +5617,7 @@ struct Cancelled { ops: Op[], loads: i32[], emptied: bool }
 // read of an area gives a reference that its reader releases.
 function inert_unary(o: Op): bool {
   let t = o.kind_tag;
-  return t == F32BitsKind || t == F32FromBitsKind || t == F32RoundKind || t == F64FromBitsKind || t == IntWrapKind || t == AreaGetKind && !counted_area(o);
+  t == F32BitsKind || t == F32FromBitsKind || t == F32RoundKind || t == F64FromBitsKind || t == IntWrapKind || t == AreaGetKind && !counted_area(o)
 }
 
 // A push that a drop after it cancels.
@@ -5625,7 +5625,7 @@ function is_droppable_push(kind: OpKind): bool {
   if let ConstI32Kind | ConstI32TextKind | ConstI64Kind | ConstF64Kind | ConstStrKind | LoadLocalKind = kind {
     return true;
   }
-  return false;
+  false
 }
 
 function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
@@ -5677,7 +5677,7 @@ function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
       out = out.append(ops[i]);
     }
   }
-  return Cancelled { ops: out, loads: loads, emptied: emptied };
+  Cancelled { ops: out, loads: loads, emptied: emptied }
 }
 
 function zg_mark(own first: i32[], sl: i32, at: i32): i32[] {
@@ -5687,7 +5687,7 @@ function zg_mark(own first: i32[], sl: i32, at: i32): i32[] {
   if first[sl] <= at {
     return first;
   }
-  return first.with(sl, at);
+  first.with(sl, at)
 }
 
 function zg_rezero(ops: Op[], i: i32): bool {
@@ -5697,7 +5697,7 @@ function zg_rezero(ops: Op[], i: i32): bool {
   if !const_i32_readable(ops[i - 1]) {
     return false;
   }
-  return const_i32_value(ops[i - 1]) == 0;
+  const_i32_value(ops[i - 1]) == 0
 }
 
 function zg_first_write(ops: Op[], nslots: i32): i32[] {
@@ -5717,7 +5717,7 @@ function zg_first_write(ops: Op[], nslots: i32): i32[] {
       }
     }
   }
-  return first;
+  first
 }
 
 function zg_zero_guard(ops: Op[], i: i32, n_params: i32, first: i32[], k_call: OpKind): bool {
@@ -5731,7 +5731,7 @@ function zg_zero_guard(ops: Op[], i: i32, n_params: i32, first: i32[], k_call: O
   if sl < n_params || sl >= first.len() {
     return false;
   }
-  return first[sl] > i;
+  first[sl] > i
 }
 
 pub function prune_zero_slot_guards(ops: Op[], n_params: i32): Op[] {
@@ -5780,7 +5780,7 @@ pub function prune_zero_slot_guards(ops: Op[], n_params: i32): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 pub struct OptimizedOps {
@@ -5794,11 +5794,11 @@ function finish_ops(cur: Op[], n_locals: i32): OptimizedOps {
   if again.changed {
     done = cleanup(strength_fixpoint(fold_const_binaries(again.ops)));
   }
-  return hoist_loop_invariants(done, n_locals);
+  hoist_loop_invariants(done, n_locals)
 }
 
 function cleanup(ops: Op[]): Op[] {
-  return eliminate_dead_code(eliminate_dead_stores(propagate_fold(ops)));
+  eliminate_dead_code(eliminate_dead_stores(propagate_fold(ops)))
 }
 
 function propagate_fold(ops: Op[]): Op[] {
@@ -5808,7 +5808,7 @@ function propagate_fold(ops: Op[]): Op[] {
     cur = propagate_copies(const_propagate(folded));
     folded = fold_const_binaries(cur);
   }
-  return folded;
+  folded
 }
 
 function strength_fixpoint(ops: Op[]): Op[] {
@@ -5823,11 +5823,11 @@ function strength_fixpoint(ops: Op[]): Op[] {
     rounds += 1;
   }
   util.report_unsettled("ir.strength_fixpoint", rounds, "");
-  return cur;
+  cur
 }
 
 pub function optimize_ops(ops: Op[], n_params: i32, n_locals: i32): OptimizedOps {
-  return finish_ops(strength_fixpoint(fold_const_binaries(prune_zero_slot_guards(ops, n_params))), n_locals);
+  finish_ops(strength_fixpoint(fold_const_binaries(prune_zero_slot_guards(ops, n_params))), n_locals)
 }
 
 pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
@@ -5858,7 +5858,7 @@ pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
     }
     i -= 1;
   }
-  return cur;
+  cur
 }
 
 struct Hoisted { cur: OptimizedOps, stored: i32[] }
@@ -5919,7 +5919,7 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
       out = out.append(ops[k]);
     }
   }
-  return PureHoist { ops: out, at: loop_idx + pre.len() };
+  PureHoist { ops: out, at: loop_idx + pre.len() }
 }
 
 // The store that ends a pure sequence at j, or -1.
@@ -5934,23 +5934,23 @@ function licm_pure_store(ops: Op[], j: i32, end: i32, stored: bool[]): i32 {
   if k >= end || ops[k].kind_tag != StoreLocalKind {
     return -1;
   }
-  return k;
+  k
 }
 
 // Slot t has its only store at k and its loads after k, before end.
 function licm_stored_once(uses: SlotUse, t: i32, k: i32, end: i32): bool {
-  return t >= 0 && t < uses.stores.len() && uses.stores[t] == 1 && uses.first_load[t] > k && uses.last_load[t] < end;
+  t >= 0 && t < uses.stores.len() && uses.stores[t] == 1 && uses.first_load[t] > k && uses.last_load[t] < end
 }
 
 function licm_invariant(o: Op, stored: bool[]): bool {
   if o.kind_tag == ConstI32Kind || o.kind_tag == ConstI64Kind {
     return true;
   }
-  return o.kind_tag == LoadLocalKind && o.i32_imm >= 0 && o.i32_imm < stored.len() && !stored[o.i32_imm];
+  o.kind_tag == LoadLocalKind && o.i32_imm >= 0 && o.i32_imm < stored.len() && !stored[o.i32_imm]
 }
 
 function licm_pure_binary(k: OpKind): bool {
-  return k == AddKind || k == SubKind || k == MulKind || k == AndKind || k == OrKind || k == XorKind || k == ShlKind || k == ShrSKind || k == ShrUKind;
+  k == AddKind || k == SubKind || k == MulKind || k == AndKind || k == OrKind || k == XorKind || k == ShlKind || k == ShrSKind || k == ShrUKind
 }
 
 // For each slot: its stores, and its first and last load (-1 when none).
@@ -5970,7 +5970,7 @@ function licm_slot_use(ops: Op[], n: i32): SlotUse {
       last = last.with(s, i);
     }
   }
-  return SlotUse { stores: stores, first_load: first, last_load: last };
+  SlotUse { stores: stores, first_load: first, last_load: last }
 }
 
 function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own stored: i32[]): Hoisted {
@@ -6037,7 +6037,7 @@ function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own s
       j += 1;
     }
   }
-  return Hoisted { cur: OptimizedOps { ops: out, n_locals: cur.n_locals + slots }, stored: stored };
+  Hoisted { cur: OptimizedOps { ops: out, n_locals: cur.n_locals + slots }, stored: stored }
 }
 
 function licm_data_slots(ops: Op[], loop_idx: i32, end: i32, slot_for: i32[], next: i32): i32[] {
@@ -6055,7 +6055,7 @@ function licm_data_slots(ops: Op[], loop_idx: i32, end: i32, slot_for: i32[], ne
     }
     j += 1;
   }
-  return out;
+  out
 }
 
 function licm_candidates(ops: Op[], loop_idx: i32, hdr_end: i32, stored: i32[], mark: i32): i32[] {
@@ -6072,7 +6072,7 @@ function licm_candidates(ops: Op[], loop_idx: i32, hdr_end: i32, stored: i32[], 
     }
     j += 1;
   }
-  return order;
+  order
 }
 
 function licm_listed(order: i32[], src: i32): bool {
@@ -6081,7 +6081,7 @@ function licm_listed(order: i32[], src: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function licm_header_end(ops: Op[], loop_idx: i32): i32 {
@@ -6102,7 +6102,7 @@ function licm_header_end(ops: Op[], loop_idx: i32): i32 {
     }
     j += 1;
   }
-  return j;
+  j
 }
 
 function licm_scope_end(ops: Op[], open: i32): Option[i32] {
@@ -6122,7 +6122,7 @@ function licm_scope_end(ops: Op[], open: i32): Option[i32] {
       }
     }
   }
-  return None;
+  None
 }
 
 function licm_stored_locals(ops: Op[], lo: i32, hi: i32, own stored: i32[], mark: i32): i32[] {
@@ -6134,7 +6134,7 @@ function licm_stored_locals(ops: Op[], lo: i32, hi: i32, own stored: i32[], mark
       stored = stored.with(ops[j].i32_imm, mark);
     }
   }
-  return stored;
+  stored
 }
 
 function cp_max_slot(ops: Op[]): i32 {
@@ -6150,7 +6150,7 @@ function cp_max_slot(ops: Op[]): i32 {
       }
     }
   }
-  return maxs;
+  maxs
 }
 
 // The slots that a scan wrote, in order. A frame that ends takes its own
@@ -6161,7 +6161,7 @@ function (own w: CpWrites) wrote(s: i32): CpWrites {
   if w.count < w.slots.len() {
     return CpWrites { slots: w.slots.with(w.count, s), count: w.count + 1 };
   }
-  return CpWrites { slots: w.slots.append(s), count: w.count + 1 };
+  CpWrites { slots: w.slots.append(s), count: w.count + 1 }
 }
 
 // has with no constant for the slots of w from the write first.
@@ -6169,7 +6169,7 @@ function cp_kill_from(own has: bool[], w: CpWrites, first: i32): bool[] {
   for k in first..w.count {
     has = has.with(w.slots[k], false);
   }
-  return has;
+  has
 }
 
 function cp_loop_body_kill(ops: Op[], at: i32, own has: bool[]): bool[] {
@@ -6203,7 +6203,7 @@ function cp_loop_body_kill(ops: Op[], at: i32, own has: bool[]): bool[] {
       }
     }
   }
-  return has;
+  has
 }
 
 pub function const_propagate(ops: Op[]): Op[] {
@@ -6317,7 +6317,7 @@ pub function const_propagate(ops: Op[]): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 function cp_prev(ops: Op[], out: Op[], copying: bool, i: i32): Op {
@@ -6327,7 +6327,7 @@ function cp_prev(ops: Op[], out: Op[], copying: bool, i: i32): Op {
   if copying {
     return out[out.len() - 1];
   }
-  return ops[i - 1];
+  ops[i - 1]
 }
 
 pub function propagate_copies(ops: Op[]): Op[] {
@@ -6386,7 +6386,7 @@ pub function propagate_copies(ops: Op[]): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 pub function fuse_tee(ops: Op[]): Op[] {
@@ -6416,13 +6416,13 @@ pub function fuse_tee(ops: Op[]): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 pub function is_commutative_kind(id: OpKind): bool {
-  return id == AddKind || id == MulKind
+  id == AddKind || id == MulKind
     || id == AndKind || id == OrKind || id == XorKind
-    || id == EqKind || id == NeKind;
+    || id == EqKind || id == NeKind
 }
 
 pub function render_op(o: Op): string {
@@ -6453,7 +6453,7 @@ pub function render_op(o: Op): string {
   if o.kind_tag == TeeLocalKind {
     return "tee_local " + util.i32_to_string(o.i32_imm);
   }
-  return render_op_part_1(o);
+  render_op_part_1(o)
 }
 
 function render_op_part_1(o: Op): string {
@@ -6487,7 +6487,7 @@ function render_op_part_1(o: Op): string {
   if o.kind_tag == StrEqKind {
     return "str_eq";
   }
-  return render_op_part_2(o);
+  render_op_part_2(o)
 }
 
 function render_op_part_2(o: Op): string {
@@ -6515,7 +6515,7 @@ function render_op_part_2(o: Op): string {
   if o.kind_tag == OptTagKind {
     return "opt_tag";
   }
-  return render_op_part_3(o);
+  render_op_part_3(o)
 }
 
 function render_op_part_3(o: Op): string {
@@ -6556,14 +6556,14 @@ function render_op_part_3(o: Op): string {
   if o.kind_tag == TupleMakeKind {
     return "tuple_make " + util.i32_to_string(o.i32_imm);
   }
-  return render_op_part_4(o);
+  render_op_part_4(o)
 }
 
 function render_op_part_4(o: Op): string {
   if o.kind_tag == TupleGetKind {
     return "tuple_get " + util.i32_to_string(o.i32_imm);
   }
-  return kind_name(o.kind_tag);
+  kind_name(o.kind_tag)
 }
 
 pub function call_needs_heap(name: string): bool {
@@ -6590,18 +6590,18 @@ pub function call_needs_heap(name: string): bool {
   if name == "__fern_set_args" {
     return true;
   }
-  return name == "__fern_str_free" || name == "__fern_str_view_free" || name == "__fern_str_arr_free";
+  name == "__fern_str_free" || name == "__fern_str_view_free" || name == "__fern_str_arr_free"
 }
 
 pub function op_needs_heap(o: Op): bool {
-  return op_allocates(o.kind_tag) || o.kind_tag == CallDirectKind && call_needs_heap(o.str);
+  op_allocates(o.kind_tag) || o.kind_tag == CallDirectKind && call_needs_heap(o.str)
 }
 
 function is_dir_kind(kind: OpKind): bool {
   if let OpenDirKind | DirOpenKind | DirEntriesKind | DirStatKind | DirAccessKind | DirUnlinkKind | DirChmodKind | DirChownKind | DirOpenFileKind = kind {
     return true;
   }
-  return false;
+  false
 }
 
 pub function op_allocates(tag: OpKind): bool {
@@ -6722,17 +6722,17 @@ pub function op_allocates(tag: OpKind): bool {
   if tag == MapHashSeedKind {
     return true;
   }
-  return false;
+  false
 }
 
 // fern-lint: allow cyclomatic-complexity
 pub function is_str_op_kind(tag: OpKind): bool {
-  return tag == CallWordKind || tag == RetWordKind || tag == AreaSetKind || tag == AreaGetKind || tag == ArrReserveKind || tag == InnerMulAddF64Kind || tag == OuterMulF64Kind || tag == StrFromBytesRangeKind || tag == Crc32CksumArrayKind || tag == SumBytesArrayKind || tag == BsdSumBytesKind || tag == ScanSetBytesKind || tag == ScanMasksBytesKind || tag == CountRunsBytesKind || tag == MismatchBytesKind || tag == RmemchrBytesKind || tag == CountByteBytesKind || tag == CountBelowU64Kind || tag == MemchrBytesKind || tag == StrLenKind || tag == StrIndexKind || tag == StrSliceKind
+  tag == CallWordKind || tag == RetWordKind || tag == AreaSetKind || tag == AreaGetKind || tag == ArrReserveKind || tag == InnerMulAddF64Kind || tag == OuterMulF64Kind || tag == StrFromBytesRangeKind || tag == Crc32CksumArrayKind || tag == SumBytesArrayKind || tag == BsdSumBytesKind || tag == ScanSetBytesKind || tag == ScanMasksBytesKind || tag == CountRunsBytesKind || tag == MismatchBytesKind || tag == RmemchrBytesKind || tag == CountByteBytesKind || tag == CountBelowU64Kind || tag == MemchrBytesKind || tag == StrLenKind || tag == StrIndexKind || tag == StrSliceKind
     || tag == StrBytesKind || tag == StrSplitKind || tag == StrToUpperKind
     || tag == StrToLowerKind || tag == StrRepeatKind || tag == StrTrimKind
     || tag == StrReplaceKind || tag == StrLinesKind || tag == StrConcatKind
     || tag == StrEqKind || tag == StrCmpKind || tag == MemchrKind || tag == AsciiRunKind
     || tag == RmemchrKind || tag == CountByteKind || tag == MismatchKind || tag == SumBytesKind || tag == MismatchBytesStrKind
     || tag == Crc32CksumKind || tag == Crc32IeeeKind || tag == Crc32IeeeArrayKind || tag == ScaleF64Kind || tag == ScanSetKind || tag == ScanMasksKind || tag == CountRunsKind || tag == BsdSumKind || tag == StrHashKind
-    || is_byte_kernel_op(tag) || tag == Utf8BlocksKind;
+    || is_byte_kernel_op(tag) || tag == Utf8BlocksKind
 }

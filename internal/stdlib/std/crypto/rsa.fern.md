@@ -95,7 +95,7 @@ pub enum RsaError {
 ```fern
 <<4 pub function (e: RsaError) to_string(): string>>=
 pub function (e: RsaError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -173,7 +173,7 @@ function __from_be(b: [u8]): bigint.BigInt {
     v = v.shl(8 * n).add(bigint.from_u64(w));
     i += n;
   }
-  return v;
+  v
 }
 
 function __to_be(v: bigint.BigInt, len: i32): u8[] {
@@ -184,7 +184,7 @@ function __to_be(v: bigint.BigInt, len: i32): u8[] {
     out = out.with(len - 1 - i, (w >> (i % 8 * 8) as u64 & 255) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -208,7 +208,7 @@ pub function public_key(modulus: [u8], exponent: [u8]): Result[PublicKey, RsaErr
   if !e.bit(0) || e.bit_length() < 2 || e.bit_length() > 31 {
     return Err(BadExponent);
   }
-  return Ok(PublicKey { n: n, e: e, bytes: (bits + 7) / 8, bits: bits });
+  Ok(PublicKey { n: n, e: e, bytes: (bits + 7) / 8, bits: bits })
 }
 ```
 
@@ -226,7 +226,7 @@ function __modpow(b: bigint.BigInt, e: bigint.BigInt, n: bigint.BigInt): bigint.
     }
     i -= 1;
   }
-  return r;
+  r
 }
 
 function __open(key: PublicKey, sig: [u8], len: i32): Option[u8[]] {
@@ -241,7 +241,7 @@ function __open(key: PublicKey, sig: [u8], len: i32): Option[u8[]] {
   if m.bit_length() > len * 8 {
     return None;
   }
-  return Some(__to_be(m, len));
+  Some(__to_be(m, len))
 }
 
 function __digest_info(h: sha2.Hash): string {
@@ -265,14 +265,14 @@ function __unhex(s: string): u8[] {
     out = out.with(i, (__nibble(s[2 * i] as i32) * 16 + __nibble(s[2 * i + 1] as i32)) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __nibble(c: i32): i32 {
   if c >= 97 {
     return c - 87;
   }
-  return c - 48;
+  c - 48
 }
 
 function __range(b: [u8], from: i32, len: i32): u8[] {
@@ -282,7 +282,7 @@ function __range(b: [u8], from: i32, len: i32): u8[] {
     out = out.with(i, b[from + i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __same(a: [u8], b: [u8]): bool {
@@ -296,7 +296,7 @@ function __same(a: [u8], b: [u8]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __pkcs1_em(hash: sha2.Hash, msg: [u8], len: i32): Option[u8[]] {
@@ -323,7 +323,7 @@ function __pkcs1_em(hash: sha2.Hash, msg: [u8], len: i32): Option[u8[]] {
     }
     i += 1;
   }
-  return Some(em);
+  Some(em)
 }
 ```
 
@@ -376,7 +376,7 @@ function __mgf1(hash: sha2.Hash, seed: [u8], len: i32): u8[] {
     }
     counter += 1;
   }
-  return out;
+  out
 }
 
 function __pss_salt(hash: sha2.Hash, em: [u8], h: [u8], top: i32, s_len: i32): Option[u8[]] {
@@ -400,7 +400,7 @@ function __pss_salt(hash: sha2.Hash, em: [u8], h: [u8], top: i32, s_len: i32): O
   if db[ps] != 1 as u8 {
     return None;
   }
-  return Some(__range(db, ps + 1, s_len));
+  Some(__range(db, ps + 1, s_len))
 }
 
 function __pss_hash(hash: sha2.Hash, m_hash: [u8], salt: [u8]): u8[] {
@@ -416,7 +416,7 @@ function __pss_hash(hash: sha2.Hash, m_hash: [u8], salt: [u8]): u8[] {
     }
     i += 1;
   }
-  return hash.digest(m2);
+  hash.digest(m2)
 }
 ```
 
@@ -490,7 +490,7 @@ function __words(b: [u8]): i64[] {
     out = out.with(at, out[at] << 8 | b[i] as i64);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __zero_words(n: i32): i64[] {
@@ -500,7 +500,7 @@ function __zero_words(n: i32): i64[] {
     out = out.with(i, 0 as i64);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The low len bytes of w, big-endian.
@@ -511,7 +511,7 @@ function __word_bytes(w: [i64], len: i32): u8[] {
     out = out.with(len - 1 - i, (w[i / 4] >> 8 * (i % 4) & 255 as i64) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The word i of w, and 0 above its length.
@@ -519,7 +519,7 @@ function __word(w: [i64], i: i32): i64 {
   if i < w.len() {
     return w[i];
   }
-  return 0 as i64;
+  0 as i64
 }
 
 // 1 when a and b are the same number, else 0. The lengths can differ.
@@ -530,7 +530,7 @@ function __same_words(a: [i64], b: [i64]): i64 {
     acc |= __word(a, i) ^ __word(b, i);
     i += 1;
   }
-  return __eq_mask(acc, 0 as i64);
+  __eq_mask(acc, 0 as i64)
 }
 
 // 1 when a < b, else 0. The lengths can differ.
@@ -541,7 +541,7 @@ function __less(a: [i64], b: [i64]): i64 {
     borrow = __word(a, i) - __word(b, i) - borrow >> 63 & 1 as i64;
     i += 1;
   }
-  return borrow;
+  borrow
 }
 
 // a - k with n words, for a small k. The result is not correct when a < k.
@@ -555,7 +555,7 @@ function __less_small(a: [i64], k: i64, n: i32): i64[] {
     borrow = d >> 63 & 1 as i64;
     i += 1;
   }
-  return out;
+  out
 }
 
 // a k for k < 2^31, with the length of a. The top word of a is 0.
@@ -569,7 +569,7 @@ function __times_small(a: [i64], k: i64): i64[] {
     carry = t >> 32;
     i += 1;
   }
-  return out;
+  out
 }
 
 // The product a b, with the words of both.
@@ -589,7 +589,7 @@ function __product(a: [i64], b: [i64]): i64[] {
     out = out.with(i + b.len(), carry as i64);
     i += 1;
   }
-  return out;
+  out
 }
 
 // a mod m. m is not 0, it has the length of the result, and its top word is
@@ -618,7 +618,7 @@ function __remainder(a: [i64], m: [i64]): i64[] {
     r = montgomery.select(t, d, 1 as i64 - borrow);
     at -= 1;
   }
-  return r;
+  r
 }
 
 // The bit length of w.
@@ -631,14 +631,14 @@ function __bit_length(w: [i64]): i64 {
     bits += seen;
     at -= 1;
   }
-  return bits;
+  bits
 }
 
 // v, a value below 2^31 that the caller makes public.
 function __public(v: i64): i32 {
   let b = __alloc_u8(4).with(0, (v & 255 as i64) as u8).with(1, (v >> 8 & 255 as i64) as u8).with(2, (v >> 16 & 255 as i64) as u8).with(3, (v >> 24 & 255 as i64) as u8);
   __ct_public(b);
-  return b[0] as i32 | b[1] as i32 << 8 | b[2] as i32 << 16 | b[3] as i32 << 24;
+  b[0] as i32 | b[1] as i32 << 8 | b[2] as i32 << 16 | b[3] as i32 << 24
 }
 
 // d mod (prime - 1), and 1 when d e is 1 modulo prime - 1, else 0. The
@@ -646,7 +646,7 @@ function __public(v: i64): i32 {
 function __crt_exponent(d: [i64], e: i64, prime: [i64]): (i64[], i64) {
   let m = __less_small(prime, 1 as i64, prime.len() + 1);
   let r = __remainder(d, m);
-  return (r, __same_words(__remainder(__times_small(r, e), m), [1 as i64]));
+  (r, __same_words(__remainder(__times_small(r, e), m), [1 as i64]))
 }
 
 // The private key of an RSA key pair with two primes. qinv is the CRT
@@ -684,11 +684,11 @@ pub function private_key(modulus: [u8], exponent: [u8], d: [u8], p: [u8], q: [u8
   } else {
     montgomery.to_bytes(mp, __pow_secret(mp, q_mod_p, __word_bytes(__less_small(pw, 2 as i64, pw.len()), p_bytes.len())))
   };
-  return Ok(PrivateKey { public: public, m: m, p: p_bytes, q: q_bytes, p_bits: p_bits, q_bits: q_bits, dp: __word_bytes(dpw, p_bytes.len()), dq: __word_bytes(dqw, q_bytes.len()), qinv: coefficient });
+  Ok(PrivateKey { public: public, m: m, p: p_bytes, q: q_bytes, p_bits: p_bits, q_bits: q_bits, dp: __word_bytes(dpw, p_bytes.len()), dq: __word_bytes(dqw, q_bytes.len()), qinv: coefficient })
 }
 
 pub function (k: PrivateKey) public_key(): PublicKey {
-  return k.public;
+  k.public
 }
 ```
 
@@ -700,7 +700,7 @@ The private exponent is secret. The exponentiation reads d four bits at a time f
 <<15 constant-time exponentiation>>=
 // 1 when a == b, else 0, with no branch.
 function __eq_mask(a: i64, b: i64): i64 {
-  return (a ^ b) - 1 as i64 >> 63 & 1 as i64;
+  (a ^ b) - 1 as i64 >> 63 & 1 as i64
 }
 
 function __pow_secret(m: montgomery.Modulus, base: [i64], d: [u8]): i64[] {
@@ -729,7 +729,7 @@ function __pow_secret(m: montgomery.Modulus, base: [i64], d: [u8]): i64[] {
       shift -= 4;
     }
   }
-  return r;
+  r
 }
 
 // c^d mod n by the CRT, as Go's crypto/rsa computes it:
@@ -758,7 +758,7 @@ function __private(key: PrivateKey, c: [u8], fault: RsaError): Result[u8[], RsaE
   if verdict[0] != 0 {
     return Err(fault);
   }
-  return Ok(montgomery.plain_bytes(key.m, m));
+  Ok(montgomery.plain_bytes(key.m, m))
 }
 
 function __pow_public(m: montgomery.Modulus, base: [i64], e: bigint.BigInt): i64[] {
@@ -771,7 +771,7 @@ function __pow_public(m: montgomery.Modulus, base: [i64], e: bigint.BigInt): i64
     }
     i -= 1;
   }
-  return r;
+  r
 }
 ```
 
@@ -787,7 +787,7 @@ function __xor_into(own a: u8[], b: [u8]): u8[] {
     a = a.with(i, a[i] ^ b[i]);
     i += 1;
   }
-  return a;
+  a
 }
 
 // RSAES-OAEP-ENCRYPT of msg under the label, with a seed of hash.size() bytes.
@@ -826,12 +826,12 @@ pub function (key: PublicKey) encrypt_oaep(hash: sha2.Hash, seed: [u8], msg: [u8
   }
   let m = montgomery.modulus(hex.encode(__to_be(key.n, k)), k);
   let c = __pow_public(m, montgomery.from_bytes(m, em), key.e);
-  return Ok(montgomery.to_bytes(m, c));
+  Ok(montgomery.to_bytes(m, c))
 }
 
 // 1 when b is 0, else 0, with no branch.
 function __zero_mask(b: u8): i64 {
-  return b as i64 - 1 as i64 >> 63 & 1 as i64;
+  b as i64 - 1 as i64 >> 63 & 1 as i64
 }
 
 // The checks of EM after the decryption: the first byte is 0, the label
@@ -859,7 +859,7 @@ function __oaep_unpad(em: [u8], l_hash: [u8]): (bool, i32) {
   good &= 1 as i64 - looking;
   let verdict = __alloc_u8(5).with(0, good as u8).with(1, (index & 255 as i64) as u8).with(2, (index >> 8 & 255 as i64) as u8).with(3, (index >> 16 & 255 as i64) as u8).with(4, (index >> 24 & 255 as i64) as u8);
   __ct_public(verdict);
-  return (verdict[0] == 1 as u8, verdict[1] as i32 | verdict[2] as i32 << 8 | verdict[3] as i32 << 16 | verdict[4] as i32 << 24);
+  (verdict[0] == 1 as u8, verdict[1] as i32 | verdict[2] as i32 << 8 | verdict[3] as i32 << 16 | verdict[4] as i32 << 24)
 }
 
 // RSAES-OAEP-DECRYPT of c under the label.
@@ -882,7 +882,7 @@ pub function (key: PrivateKey) decrypt_oaep(hash: sha2.Hash, c: [u8], label: [u8
   if !good {
     return Err(Decryption);
   }
-  return Ok(__range(full, index + 1, k - index - 1));
+  Ok(__range(full, index + 1, k - index - 1))
 }
 ```
 
@@ -898,6 +898,6 @@ pub function (key: PrivateKey) sign_pkcs1v15(hash: sha2.Hash, msg: [u8]): Result
   let Some(em) = __pkcs1_em(hash, msg, key.public.bytes) else {
     return Err(MessageTooLong);
   };
-  return __private(key, em, SignatureFault);
+  __private(key, em, SignatureFault)
 }
 ```

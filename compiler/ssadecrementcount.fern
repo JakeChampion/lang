@@ -17,55 +17,55 @@ pub struct Flags { zero: i32, negative: i32, carry: i32, overflow: i32, signed_l
 struct Range { low: i64, high: i64 }
 
 pub function unknown(): Value {
-  return Value { family: UnknownCount, delta: 0 };
+  Value { family: UnknownCount, delta: 0 }
 }
 
 pub function original(shared: bool): Value {
-  return Value { family: if shared { SharedCount } else { PinnedCount }, delta: 0 };
+  Value { family: if shared { SharedCount } else { PinnedCount }, delta: 0 }
 }
 
 pub function valid(v: Value): bool {
-  return v.family == PinnedCount && v.delta == 0 || v.family == SharedCount && (v.delta == 0 || v.delta == -1);
+  v.family == PinnedCount && v.delta == 0 || v.family == SharedCount && (v.delta == 0 || v.delta == -1)
 }
 
 pub function decrement(v: Value): Value {
   if v.family == SharedCount && v.delta == 0 {
     return Value { family: SharedCount, delta: -1 };
   }
-  return unknown();
+  unknown()
 }
 
 pub function is_original(v: Value): bool {
-  return valid(v) && v.delta == 0;
+  valid(v) && v.delta == 0
 }
 
 pub function is_decremented(v: Value): bool {
-  return v.family == SharedCount && v.delta == -1;
+  v.family == SharedCount && v.delta == -1
 }
 
 function range(v: Value): Range {
   if v.family == PinnedCount {
     return Range { low: -(2147483648 as i64), high: -(1 as i64) };
   }
-  return Range { low: 2 as i64 + v.delta as i64, high: 2147483647 as i64 + v.delta as i64 };
+  Range { low: 2 as i64 + v.delta as i64, high: 2147483647 as i64 + v.delta as i64 }
 }
 
 function unknown_flags(): Flags {
-  return Flags { zero: -1, negative: -1, carry: -1, overflow: -1, signed_less: -1 };
+  Flags { zero: -1, negative: -1, carry: -1, overflow: -1, signed_less: -1 }
 }
 
 function less(r: Range, n: i64): i32 {
   if r.high < n {
     return 1;
   }
-  return if r.low >= n { 0 } else { -1 };
+  if r.low >= n { 0 } else { -1 }
 }
 
 function equal(r: Range, n: i64): i32 {
   if r.low == n && r.high == n {
     return 1;
   }
-  return if n < r.low || n > r.high { 0 } else { -1 };
+  if n < r.low || n > r.high { 0 } else { -1 }
 }
 
 pub function test(v: Value): Flags {
@@ -73,14 +73,14 @@ pub function test(v: Value): Flags {
     return unknown_flags();
   }
   let r = range(v);
-  return Flags { zero: equal(r, 0 as i64), negative: less(r, 0 as i64), carry: 0, overflow: 0, signed_less: less(r, 0 as i64) };
+  Flags { zero: equal(r, 0 as i64), negative: less(r, 0 as i64), carry: 0, overflow: 0, signed_less: less(r, 0 as i64) }
 }
 
 function overflow(r: Range): i32 {
   if r.high < -(2147483648 as i64) || r.low > 2147483647 as i64 {
     return 1;
   }
-  return if r.low >= -(2147483648 as i64) && r.high <= 2147483647 as i64 { 0 } else { -1 };
+  if r.low >= -(2147483648 as i64) && r.high <= 2147483647 as i64 { 0 } else { -1 }
 }
 
 function negative(r: Range, over: i32): i32 {
@@ -90,7 +90,7 @@ function negative(r: Range, over: i32): i32 {
   if over == 1 {
     return if r.low > 0 { 1 } else { 0 };
   }
-  return -1;
+  -1
 }
 
 pub function compare(v: Value, immediate: i32): Flags {
@@ -103,12 +103,12 @@ pub function compare(v: Value, immediate: i32): Flags {
   let over = overflow(difference);
   let unsigned = if r.high < 0 { Range { low: r.low + 4294967296 as i64, high: r.high + 4294967296 as i64 } } else { r };
   let operand = if n < 0 { n + 4294967296 as i64 } else { n };
-  return Flags { zero: equal(r, n), negative: negative(difference, over), carry: less(unsigned, operand), overflow: over, signed_less: less(r, n) };
+  Flags { zero: equal(r, n), negative: negative(difference, over), carry: less(unsigned, operand), overflow: over, signed_less: less(r, n) }
 }
 
 pub function decrement_flags(v: Value): Flags {
   if !is_decremented(decrement(v)) {
     return unknown_flags();
   }
-  return Flags { zero: 0, negative: 0, carry: 0, overflow: 0, signed_less: 0 };
+  Flags { zero: 0, negative: 0, carry: 0, overflow: 0, signed_less: 0 }
 }

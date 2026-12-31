@@ -34,7 +34,7 @@ function storage_kind(t: typeinfo.Type): Storage {
   if let typeinfo.TypeDyn(_) = t {
     return SharedStorage;
   }
-  return NestedStorage;
+  NestedStorage
 }
 
 function combined_kind(a: Storage, b: Storage): Storage {
@@ -44,7 +44,7 @@ function combined_kind(a: Storage, b: Storage): Storage {
   if a == NestedStorage || b == NestedStorage {
     return NestedStorage;
   }
-  return NoReference;
+  NoReference
 }
 
 function types_kind(types: typeinfo.Type[]): Storage {
@@ -55,7 +55,7 @@ function types_kind(types: typeinfo.Type[]): Storage {
       return kind;
     }
   }
-  return kind;
+  kind
 }
 
 function fields_kind(fields: semrecords.Field[]): Storage {
@@ -66,7 +66,7 @@ function fields_kind(fields: semrecords.Field[]): Storage {
       return kind;
     }
   }
-  return kind;
+  kind
 }
 
 // Flat schemas need no worklist. A direct mutable child settles the query.
@@ -98,7 +98,7 @@ function shallow_kind(f: ssasem.Func, t: typeinfo.Type): Storage {
   if let typeinfo.TypeMap(map) = t {
     return combined_kind(storage_kind(map.key), storage_kind(map.value));
   }
-  return NoReference;
+  NoReference
 }
 
 struct Children { types: typeinfo.Type[], opaque: bool }
@@ -115,7 +115,7 @@ function record_children(f: ssasem.Func, t: typeinfo.Type): Children {
       types = types.append(field.ty);
     }
   }
-  return Children { types: types, opaque: false };
+  Children { types: types, opaque: false }
 }
 
 function union_children(f: ssasem.Func, t: typeinfo.Type): Children {
@@ -132,7 +132,7 @@ function union_children(f: ssasem.Func, t: typeinfo.Type): Children {
       }
     }
   }
-  return Children { types: types, opaque: false };
+  Children { types: types, opaque: false }
 }
 
 function children(f: ssasem.Func, t: typeinfo.Type): Children {
@@ -148,7 +148,7 @@ function children(f: ssasem.Func, t: typeinfo.Type): Children {
   if let typeinfo.TypeTuple(tuple) = t {
     return Children { types: tuple.elements, opaque: false };
   }
-  return Children { types: [], opaque: false };
+  Children { types: [], opaque: false }
 }
 
 pub function storage(f: ssasem.Func, t: typeinfo.Type): bool {
@@ -199,7 +199,7 @@ pub function storage(f: ssasem.Func, t: typeinfo.Type): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function return_seeds(f: ssasem.Func, seeds: i32[], result: bool): i32[] {
@@ -211,7 +211,7 @@ function return_seeds(f: ssasem.Func, seeds: i32[], result: bool): i32[] {
       seeds = seeds.append(b.term.value);
     }
   }
-  return seeds;
+  seeds
 }
 
 // Trace storage back through reference operands. A call result demands the
@@ -261,5 +261,5 @@ pub function reached(f: ssasem.Func, defs: ssa.SInst[], seeds: i32[], result: bo
       }
     }
   }
-  return Reach { values: values, returns: returns, indirect: indirect, cells: cells };
+  Reach { values: values, returns: returns, indirect: indirect, cells: cells }
 }

@@ -82,7 +82,7 @@ pub enum PMap[K, V] { Empty, Leaf(i32, K, V), Coll(i32, PMap[K, V][]), Branch(i3
 <<4 pub function new[K, V](): PMap[K, V]>>=
 pub function new[K, V](): PMap[K, V] {
   let e: PMap[K, V] = Empty;
-  return e;
+  e
 }
 
 pub function from[K: cmp.Hash + cmp.Eq, V](pairs: (K, V)[]): PMap[K, V] {
@@ -90,7 +90,7 @@ pub function from[K: cmp.Hash + cmp.Eq, V](pairs: (K, V)[]): PMap[K, V] {
   for p in pairs {
     m = m.insert(p.0, p.1);
   }
-  return m;
+  m
 }
 ```
 
@@ -105,15 +105,15 @@ function node_mix(x: i32): i32 {
   h = h ^ (h as u32 >> 13 as u32) as i32;
   h = h * (0 - 1028477387);
   h = h ^ (h as u32 >> 16 as u32) as i32;
-  return h;
+  h
 }
 
 function node_frag(h: i32, shift: i32): i32 {
-  return (h as u32 >> shift as u32) as i32 & 31;
+  (h as u32 >> shift as u32) as i32 & 31
 }
 
 function node_slot(bitmap: i32, bit: i32): i32 {
-  return (bitmap & bit - 1).count_ones();
+  (bitmap & bit - 1).count_ones()
 }
 
 function node_size[K, V](n: PMap[K, V]): i32 {
@@ -145,7 +145,7 @@ function node_insert_at[K, V](xs: PMap[K, V][], i: i32, x: PMap[K, V]): PMap[K, 
     out = out.append(xs[j]);
     j += 1;
   }
-  return out;
+  out
 }
 
 function node_remove_at[K, V](xs: PMap[K, V][], i: i32): PMap[K, V][] {
@@ -157,7 +157,7 @@ function node_remove_at[K, V](xs: PMap[K, V][], i: i32): PMap[K, V][] {
     }
     j += 1;
   }
-  return out;
+  out
 }
 
 function node_pair[K, V](a: PMap[K, V], ah: i32, b: PMap[K, V], bh: i32, shift: i32): PMap[K, V] {
@@ -178,7 +178,7 @@ function node_pair[K, V](a: PMap[K, V], ah: i32, b: PMap[K, V], bh: i32, shift: 
   if fa < fb {
     return Branch(1 << fa | 1 << fb, size, [a, b]);
   }
-  return Branch(1 << fa | 1 << fb, size, [b, a]);
+  Branch(1 << fa | 1 << fb, size, [b, a])
 }
 
 function node_coll_index[K: cmp.Hash + cmp.Eq, V](leaves: PMap[K, V][], k: K): i32 {
@@ -196,7 +196,7 @@ function node_coll_index[K: cmp.Hash + cmp.Eq, V](leaves: PMap[K, V][], k: K): i
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -280,7 +280,7 @@ function node_find[K: cmp.Hash + cmp.Eq, V](n: PMap[K, V], h: i32, k: K): PMap[K
     }
   }
   let e = Empty;
-  return e;
+  e
 }
 
 function node_is_branch[K, V](n: PMap[K, V]): bool {
@@ -325,7 +325,7 @@ function node_remove_branch[K: cmp.Hash + cmp.Eq, V](n: PMap[K, V], bm: i32, s: 
   if rest.len() == 1 && !node_is_branch(rest[0]) {
     return rest[0];
   }
-  return Branch(bm & 0 - 1 - bit, s - 1, rest);
+  Branch(bm & 0 - 1 - bit, s - 1, rest)
 }
 ```
 
@@ -390,7 +390,7 @@ function node_keys_kids[K, V](kids: PMap[K, V][], i: i32, acc: K[]): K[] {
   }
   acc = node_keys_into(kids[i], acc);
   acc = node_keys_kids(kids, i + 1, acc);
-  return acc;
+  acc
 }
 
 function node_values_into[K, V](n: PMap[K, V], acc: V[]): V[] {
@@ -419,7 +419,7 @@ function node_values_kids[K, V](kids: PMap[K, V][], i: i32, acc: V[]): V[] {
   }
   acc = node_values_into(kids[i], acc);
   acc = node_values_kids(kids, i + 1, acc);
-  return acc;
+  acc
 }
 
 function node_entries_into[K, V](n: PMap[K, V], acc: (K, V)[]): (K, V)[] {
@@ -448,7 +448,7 @@ function node_entries_kids[K, V](kids: PMap[K, V][], i: i32, acc: (K, V)[]): (K,
   }
   acc = node_entries_into(kids[i], acc);
   acc = node_entries_kids(kids, i + 1, acc);
-  return acc;
+  acc
 }
 ```
 
@@ -545,7 +545,7 @@ function node_prefix_ok(lh: i32, h: i32, shift: i32): bool {
     return true;
   }
   let keep = (32 - shift) as u32;
-  return (lh as u32 << keep) as i32 == (h as u32 << keep) as i32;
+  (lh as u32 << keep) as i32 == (h as u32 << keep) as i32
 }
 
 function node_valid_coll[K, V](ch: i32, leaves: PMap[K, V][]): bool {
@@ -572,7 +572,7 @@ function node_valid_coll[K, V](ch: i32, leaves: PMap[K, V][]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function node_child_hash[K, V](n: PMap[K, V]): i32 {
@@ -622,7 +622,7 @@ function node_valid_branch[K, V](bm: i32, s: i32, kids: PMap[K, V][], h: i32, sh
     }
     frag += 1;
   }
-  return total == s;
+  total == s
 }
 
 function node_valid[K, V](n: PMap[K, V], h: i32, shift: i32): bool {
@@ -648,19 +648,19 @@ function node_valid[K, V](n: PMap[K, V], h: i32, shift: i32): bool {
 ```fern
 <<10 pub function (m: PMap[K, V]) len(): i32>>=
 pub function (m: PMap[K, V]) len(): i32 {
-  return node_size(m);
+  node_size(m)
 }
 
 pub function (m: PMap[K, V]) is_empty(): bool {
-  return node_size(m) == 0;
+  node_size(m) == 0
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) insert(k: K, v: V): PMap[K, V] {
-  return node_insert(m, node_mix(k.hash()), 0, k, v);
+  node_insert(m, node_mix(k.hash()), 0, k, v)
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) remove(k: K): PMap[K, V] {
-  return node_remove(m, node_mix(k.hash()), 0, k);
+  node_remove(m, node_mix(k.hash()), 0, k)
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) get(k: K): Option[V] {
@@ -729,23 +729,23 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) update(k: K, init: V, f: (V) => 
 pub function (m: PMap[K, V]) keys(): K[] {
   let acc: K[] = [];
   acc = node_keys_into(m, acc);
-  return acc;
+  acc
 }
 
 pub function (m: PMap[K, V]) values(): V[] {
   let acc: V[] = [];
   acc = node_values_into(m, acc);
-  return acc;
+  acc
 }
 
 pub function (m: PMap[K, V]) iter(): iter.ArrayIter[(K, V)] {
   let acc: (K, V)[] = [];
   acc = node_entries_into(m, acc);
-  return iter.of(acc);
+  iter.of(acc)
 }
 
 pub function (m: PMap[K, V]) fold[A](init: A, f: (A, K, V) => A): A {
-  return node_fold(m, init, f);
+  node_fold(m, init, f)
 }
 
 pub function (m: PMap[K, V]) for_each(f: (K, V) => ()): () {
@@ -753,7 +753,7 @@ pub function (m: PMap[K, V]) for_each(f: (K, V) => ()): () {
 }
 
 pub function (m: PMap[K, V]) map_values[W](f: (V) => W): PMap[K, W] {
-  return node_map_values(m, f);
+  node_map_values(m, f)
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) filter(pred: (K, V) => bool): PMap[K, V] {
@@ -767,7 +767,7 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) filter(pred: (K, V) => bool): PM
     }
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -797,13 +797,13 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) merge(other: PMap[K, V]): PMap[K
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (m: PMap[K, V]) entries(): (K, V)[] {
   let acc: (K, V)[] = [];
   acc = node_entries_into(m, acc);
-  return acc;
+  acc
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) intersection(other: PMap[K, V]): PMap[K, V] {
@@ -817,7 +817,7 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) intersection(other: PMap[K, V]):
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) difference(other: PMap[K, V]): PMap[K, V] {
@@ -828,11 +828,11 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) difference(other: PMap[K, V]): P
     out = out.remove(ks[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (m: PMap[K, V]) is_valid(): bool {
-  return node_valid(m, 0, 0);
+  node_valid(m, 0, 0)
 }
 
 impl[K: cmp.Hash + cmp.Eq, V: cmp.Eq] cmp.Eq for PMap[K, V] {
@@ -856,14 +856,14 @@ impl[K: cmp.Hash + cmp.Eq, V: cmp.Eq] cmp.Eq for PMap[K, V] {
       }
       i += 1;
     }
-    return true;
+    true
   }
 }
 
 // The sum does not depend on the order of the entries, so equal maps give equal hashes.
 impl[K: cmp.Hash, V: cmp.Hash] cmp.Hash for PMap[K, V] {
   function (self: PMap[K, V]) hash(): i32 {
-    return self.fold(17, (h: i32, k: K, v: V) => h + (k.hash() * 31 + v.hash()));
+    self.fold(17, (h: i32, k: K, v: V) => h + (k.hash() * 31 + v.hash()))
   }
 }
 
@@ -880,7 +880,7 @@ impl[K: cmp.Display, V: cmp.Display] cmp.Display for PMap[K, V] {
       out = out + ks[i].to_string() + ": " + vs[i].to_string();
       i += 1;
     }
-    return out + "}";
+    out + "}"
   }
 }
 ```

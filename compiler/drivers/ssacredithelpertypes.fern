@@ -40,7 +40,7 @@ function same(a: ssarc.Helpers, b: ssarc.Helpers): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function pair(h: ssarc.Helpers, ty: typeinfo.Type): () {
@@ -72,7 +72,7 @@ function collect(h: ssarc.Helpers, f: ssasem.Func): ssarc.Helpers {
     validate(partial);
     require(partial.rows.len() == fresh.rows.len() - 1 && partial.types.len() == fresh.types.len() - 1, 229);
   }
-  return next;
+  next
 }
 
 function byte_prefix(): ssarc.Helpers {
@@ -81,7 +81,7 @@ function byte_prefix(): ssarc.Helpers {
     h = ssarc.Helpers { ...h, rows: h.rows.append(row), done: h.done.added(irtables.helper_name(row)) };
   }
   require(h.rows.len() > 0 && h.types.len() == 0, 234);
-  return h;
+  h
 }
 
 pub function run(target: platforms.Target): () {

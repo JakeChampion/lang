@@ -11,14 +11,14 @@ struct Game {
 }
 
 function new_game(word: string, max_wrong: i32): Game {
-  return Game {
+  Game {
     word: word, guessed: pset.new(), wrong: 0,
     max_wrong: max_wrong,
-  };
+  }
 }
 
 function letter_at(w: string, i: i32): string {
-  return "" + slice_unchecked(w, i, i + 1);
+  "" + slice_unchecked(w, i, i + 1)
 }
 
 function word_has(w: string, c: string): bool {
@@ -27,7 +27,7 @@ function word_has(w: string, c: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function distinct_letters(w: string): pset.PSet[string] {
@@ -35,19 +35,19 @@ function distinct_letters(w: string): pset.PSet[string] {
   for i in 0..w.len() {
     s = s.insert(letter_at(w, i));
   }
-  return s;
+  s
 }
 
 function is_won(g: Game): bool {
-  return distinct_letters(g.word).is_subset(g.guessed);
+  distinct_letters(g.word).is_subset(g.guessed)
 }
 
 function is_lost(g: Game): bool {
-  return g.wrong >= g.max_wrong;
+  g.wrong >= g.max_wrong
 }
 
 function is_over(g: Game): bool {
-  return is_won(g) || is_lost(g);
+  is_won(g) || is_lost(g)
 }
 
 function guess(g: Game, c: string): Game {
@@ -61,10 +61,10 @@ function guess(g: Game, c: string): Game {
   if !word_has(g.word, c) {
     w += 1;
   }
-  return Game {
+  Game {
     word: g.word, guessed: g.guessed.insert(c), wrong: w,
     max_wrong: g.max_wrong,
-  };
+  }
 }
 
 function masked(g: Game): string {
@@ -77,11 +77,11 @@ function masked(g: Game): string {
       out += "_";
     }
   }
-  return out;
+  out
 }
 
 function remaining(g: Game): i32 {
-  return distinct_letters(g.word).difference(g.guessed).len();
+  distinct_letters(g.word).difference(g.guessed).len()
 }
 
 function derived_mask(word: string, letters: string[]): string {
@@ -100,7 +100,7 @@ function derived_mask(word: string, letters: string[]): string {
       out += "_";
     }
   }
-  return out;
+  out
 }
 
 function derived_wrong(word: string, letters: string[]): i32 {
@@ -116,7 +116,7 @@ function derived_wrong(word: string, letters: string[]): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function play(word: string, max_wrong: i32, letters: string[]): Game {
@@ -124,14 +124,14 @@ function play(word: string, max_wrong: i32, letters: string[]): Game {
   for k in 0..letters.len() {
     g = guess(g, letters[k]);
   }
-  return g;
+  g
 }
 
 function words(): string[] {
-  return [
+  [
     "fern", "compiler", "banana", "aaa", "xyz", "mississippi",
     "queue", "rhythm", "a", "bookkeeper",
-  ];
+  ]
 }
 
 function chars_of(w: string): string[] {
@@ -139,11 +139,11 @@ function chars_of(w: string): string[] {
   for i in 0..w.len() {
     out = out.append(letter_at(w, i));
   }
-  return out;
+  out
 }
 
 function alphabet(): string[] {
-  return chars_of("abcdefghijklmnopqrstuvwxyz");
+  chars_of("abcdefghijklmnopqrstuvwxyz")
 }
 
 function test_a_repeated_guess_changes_nothing(): test.TestOutcome {
@@ -163,7 +163,7 @@ function test_a_repeated_guess_changes_nothing(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_stepping_agrees_with_deriving_at_every_prefix(): test.TestOutcome {
@@ -200,7 +200,7 @@ function test_stepping_agrees_with_deriving_at_every_prefix(): test.TestOutcome 
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_win_fires_exactly_on_the_last_letter(): test.TestOutcome {
@@ -229,7 +229,7 @@ function test_the_win_fires_exactly_on_the_last_letter(): test.TestOutcome {
         + masked(g));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_loss_fires_exactly_at_max_wrong(): test.TestOutcome {
@@ -249,7 +249,7 @@ function test_the_loss_fires_exactly_at_max_wrong(): test.TestOutcome {
         + g.wrong.to_string() + ")");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_finished_game_ignores_further_guesses(): test.TestOutcome {
@@ -273,7 +273,7 @@ function test_a_finished_game_ignores_further_guesses(): test.TestOutcome {
     return test.fail("a lost game moved on: mask " + masked(lost) + " -> "
       + masked(after2) + ", is_won=" + is_won(after2).to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_order_of_guesses_does_not_matter(): test.TestOutcome {
@@ -304,7 +304,7 @@ function test_the_order_of_guesses_does_not_matter(): test.TestOutcome {
         + "/" + b.wrong.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_what_is_left_only_shrinks(): test.TestOutcome {
@@ -336,7 +336,7 @@ function test_what_is_left_only_shrinks(): test.TestOutcome {
         + " left " + remaining(g).to_string() + " unfound");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_repeated_letters_count_once(): test.TestOutcome {
@@ -357,7 +357,7 @@ function test_repeated_letters_count_once(): test.TestOutcome {
     return test.fail("\"mississippi\" has " + remaining(m).to_string()
       + " distinct letters; it has 4 (m i s p)");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -403,5 +403,5 @@ function main(): i32 {
   t = t.it("the order of guesses does not matter", test_the_order_of_guesses_does_not_matter);
   t = t.it("what is left only shrinks", test_what_is_left_only_shrinks);
   t = t.it("repeated letters count once", test_repeated_letters_count_once);
-  return t.finish();
+  t.finish()
 }

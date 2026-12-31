@@ -32,5 +32,5 @@ function __fern_mounts(): Result[MountEntry[], IoError] {
     }
     vi += 1;
   }
-  return Ok(out);
+  Ok(out)
 }

@@ -70,7 +70,7 @@ pub struct PSet[T] { root: pmap.PMap[T, i32] }
 <<4 pub function new[T](): PSet[T]>>=
 pub function new[T](): PSet[T] {
   let e: pmap.PMap[T, i32] = pmap.new();
-  return PSet { root: e };
+  PSet { root: e }
 }
 
 pub function of[T: cmp.Hash + cmp.Eq](xs: T[]): PSet[T] {
@@ -80,42 +80,42 @@ pub function of[T: cmp.Hash + cmp.Eq](xs: T[]): PSet[T] {
     s = s.insert(xs[i]);
     i += 1;
   }
-  return s;
+  s
 }
 
 pub function (s: PSet[T]) len(): i32 {
-  return s.root.len();
+  s.root.len()
 }
 
 pub function (s: PSet[T]) is_empty(): bool {
-  return s.root.is_empty();
+  s.root.is_empty()
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) insert(x: T): PSet[T] {
-  return PSet { root: s.root.insert(x, 0) };
+  PSet { root: s.root.insert(x, 0) }
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) remove(x: T): PSet[T] {
-  return PSet { root: s.root.remove(x) };
+  PSet { root: s.root.remove(x) }
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) contains(x: T): bool {
-  return s.root.contains(x);
+  s.root.contains(x)
 }
 
 pub function (s: PSet[T]) iter(): iter.ArrayIter[T] {
-  return iter.of(s.to_array());
+  iter.of(s.to_array())
 }
 
 pub function (s: PSet[T]) to_array(): T[] {
-  return s.root.keys();
+  s.root.keys()
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) union(other: PSet[T]): PSet[T] {
   if s.len() >= other.len() {
     return __ps_insert_all(s, other.to_array());
   }
-  return __ps_insert_all(other, s.to_array());
+  __ps_insert_all(other, s.to_array())
 }
 ```
 
@@ -130,7 +130,7 @@ function __ps_insert_all[T: cmp.Hash + cmp.Eq](s: PSet[T], xs: T[]): PSet[T] {
     out = out.insert(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -148,7 +148,7 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) intersection(other: PSet[T]): PSet[
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) difference(other: PSet[T]): PSet[T] {
@@ -159,7 +159,7 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) difference(other: PSet[T]): PSet[T]
     out = out.remove(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_subset(other: PSet[T]): bool {
@@ -174,19 +174,19 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_subset(other: PSet[T]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 impl[T: cmp.Hash + cmp.Eq] cmp.Eq for PSet[T] {
   function (self: PSet[T]) eq(other: PSet[T]): bool {
-    return self.len() == other.len() && self.is_subset(other);
+    self.len() == other.len() && self.is_subset(other)
   }
 }
 
 // The sum does not depend on the order of the elements, so equal sets give equal hashes.
 impl[T: cmp.Hash] cmp.Hash for PSet[T] {
   function (self: PSet[T]) hash(): i32 {
-    return self.fold(17, (h: i32, x: T) => h + x.hash());
+    self.fold(17, (h: i32, x: T) => h + x.hash())
   }
 }
 
@@ -202,7 +202,7 @@ impl[T: cmp.Display] cmp.Display for PSet[T] {
       out += xs[i].to_string();
       i += 1;
     }
-    return out + "}";
+    out + "}"
   }
 }
 
@@ -216,11 +216,11 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) filter(pred: (T) => bool): PSet[T] 
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (s: PSet[T]) fold[A](init: A, f: (A, T) => A): A {
-  return s.root.fold(init, (a: A, k: T, v: i32) => f(a, k));
+  s.root.fold(init, (a: A, k: T, v: i32) => f(a, k))
 }
 
 pub function (s: PSet[T]) for_each(f: (T) => ()): () {
@@ -228,18 +228,18 @@ pub function (s: PSet[T]) for_each(f: (T) => ()): () {
 }
 
 pub function (s: PSet[T]) is_valid(): bool {
-  return s.root.is_valid();
+  s.root.is_valid()
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_superset(other: PSet[T]): bool {
-  return other.is_subset(s);
+  other.is_subset(s)
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_disjoint(other: PSet[T]): bool {
-  return s.intersection(other).is_empty();
+  s.intersection(other).is_empty()
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) symmetric_difference(other: PSet[T]): PSet[T] {
-  return s.difference(other).union(other.difference(s));
+  s.difference(other).union(other.difference(s))
 }
 ```

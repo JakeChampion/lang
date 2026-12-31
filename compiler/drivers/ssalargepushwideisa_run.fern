@@ -18,13 +18,13 @@ function require(ok: bool, group: string): () {
 }
 
 function envelope(body: string): string {
-  return ".text\n__fern_large_push:\n" + body + "\n__fern_capw:\nret\n";
+  ".text\n__fern_large_push:\n" + body + "\n__fern_capw:\nret\n"
 }
 
 function sample(line: string): wide.WideOp {
   let p = wide.large_program(envelope(line + "\nret"));
   require(p.error == "" && p.ops.len() == 2 && p.ops[1].instruction.kind == instruction.RetIns, "sample " + line);
-  return p.ops[0];
+  p.ops[0]
 }
 
 function rejected(body: string): () {
@@ -136,7 +136,7 @@ function actual(): () {
 
 function exact_op(actual: wide.WideOp, expected: reference.ExpectedOp): bool {
   let op = actual.instruction;
-  return codes.reference_code(op.kind) == expected.kind && op.width == expected.width && op.source == expected.source && op.destination == expected.destination && op.base == expected.base && op.index == expected.index && op.scale == expected.scale && op.offset == expected.offset && op.immediate == expected.narrow_immediate && actual.immediate == expected.immediate && op.condition == expected.condition && op.target == expected.target && op.symbol == expected.symbol;
+  codes.reference_code(op.kind) == expected.kind && op.width == expected.width && op.source == expected.source && op.destination == expected.destination && op.base == expected.base && op.index == expected.index && op.scale == expected.scale && op.offset == expected.offset && op.immediate == expected.narrow_immediate && actual.immediate == expected.immediate && op.condition == expected.condition && op.target == expected.target && op.symbol == expected.symbol
 }
 
 function reference_cases(): () {
@@ -162,5 +162,5 @@ function main(): i32 {
   actual();
   reference_cases();
   print("wide large-push decoder controls passed");
-  return 0;
+  0
 }

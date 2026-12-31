@@ -6,7 +6,7 @@ import "core/cmp";
 import "./ssacreditflowgraph" as flow_graph;
 
 function refused(f: ssa.SFunc, why: string): origin.Origin {
-  return origin.Origin { proof: helper.Proof { ok: false, function_name: f.name, message: why }, words: 0 };
+  origin.Origin { proof: helper.Proof { ok: false, function_name: f.name, message: why }, words: 0 }
 }
 
 @derive(cmp.Eq)
@@ -131,5 +131,5 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
       return refused(f, "caller allocation return missing");
     }
   }
-  return origin.Origin { proof: helper.Proof { ok: true, function_name: f.name, message: "proved caller allocation origin" }, words: 2 };
+  origin.Origin { proof: helper.Proof { ok: true, function_name: f.name, message: "proved caller allocation origin" }, words: 2 }
 }

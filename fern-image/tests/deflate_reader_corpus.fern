@@ -4,11 +4,11 @@ import "std/i32";
 struct Drained { bytes: u8[], consumed: i32 }
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function error_name(error: deflate.InflateError): string {
-  return match error { deflate.Truncated => "truncated", deflate.Malformed(_) => "malformed", deflate.OutputLimit => "limit", deflate.BadChecksum => "checksum", deflate.BadLength => "length", deflate.BadHeader(_) => "header" };
+  match error { deflate.Truncated => "truncated", deflate.Malformed(_) => "malformed", deflate.OutputLimit => "limit", deflate.BadChecksum => "checksum", deflate.BadLength => "length", deflate.BadHeader(_) => "header" }
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -20,7 +20,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function drain(input: u8[], chunk_size: i32): Result[Drained, deflate.InflateReadError] {
@@ -41,7 +41,7 @@ function drain(input: u8[], chunk_size: i32): Result[Drained, deflate.InflateRea
     consumed = chunk.consumed;
     done = chunk.done;
   }
-  return Ok(Drained { bytes: bytes, consumed: consumed });
+  Ok(Drained { bytes: bytes, consumed: consumed })
 }
 
 function inspect(path: string, index: i32): i32 {
@@ -100,7 +100,7 @@ function inspect(path: string, index: i32): i32 {
     }
     print(f"{prefix} status=ok bytes={expected.len()} consumed={consumed}");
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -114,5 +114,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

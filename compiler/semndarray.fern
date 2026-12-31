@@ -27,7 +27,7 @@ struct Def { found: bool, ins: ssa.SInst }
 struct Factor { ok: bool, literal: string, reason: semarrayreport.Kernel }
 
 function no_factor(reason: semarrayreport.Kernel): Factor {
-  return Factor { ok: false, literal: "", reason: reason };
+  Factor { ok: false, literal: "", reason: reason }
 }
 
 function definition(f: ssasem.Func, v: i32): Def {
@@ -38,7 +38,7 @@ function definition(f: ssasem.Func, v: i32): Def {
       }
     }
   }
-  return Def { found: false, ins: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.NoIns, result: 0, args: [], imm: 0, str: "", counted: false } };
+  Def { found: false, ins: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.NoIns, result: 0, args: [], imm: 0, str: "", counted: false } }
 }
 
 function contains(xs: i32[], x: i32): bool {
@@ -47,14 +47,14 @@ function contains(xs: i32[], x: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function f64_type(t: typeinfo.Type): bool {
   if let typeinfo.TypeFloat(x) = t {
     return x.width == 64;
   }
-  return false;
+  false
 }
 
 function uncopy(f: ssasem.Func, v: i32, seen: i32[]): i32 {
@@ -65,7 +65,7 @@ function uncopy(f: ssasem.Func, v: i32, seen: i32[]): i32 {
   if d.found && d.ins.kind_tag == ssa.CopyIns && d.ins.args.len() == 1 {
     return uncopy(f, d.ins.args[0], seen.append(v));
   }
-  return v;
+  v
 }
 
 function factor(f: ssasem.Func): Factor {
@@ -82,16 +82,16 @@ function factor(f: ssasem.Func): Factor {
   if !is_multiply(mul) || !factor_body(b, result) {
     return no;
   }
-  return literal_factor(f, mul.ins);
+  literal_factor(f, mul.ins)
 }
 
 function factor_signature(f: ssasem.Func): bool {
   let element = f.params.len() - 1;
-  return element >= 0 && element <= 1 && f64_type(f.params[element]) && f64_type(f.result) && f.graph.blocks.len() == 1;
+  element >= 0 && element <= 1 && f64_type(f.params[element]) && f64_type(f.result) && f.graph.blocks.len() == 1
 }
 
 function is_multiply(d: Def): bool {
-  return d.found && d.ins.kind_tag == ssa.BinaryIns && d.ins.op == ast.MulOp && d.ins.args.len() == 2;
+  d.found && d.ins.kind_tag == ssa.BinaryIns && d.ins.op == ast.MulOp && d.ins.args.len() == 2
 }
 
 function factor_body(b: ssa.SBlock, result: i32): bool {
@@ -100,7 +100,7 @@ function factor_body(b: ssa.SBlock, result: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function literal_factor(f: ssasem.Func, mul: ssa.SInst): Factor {
@@ -113,7 +113,7 @@ function literal_factor(f: ssasem.Func, mul: ssa.SInst): Factor {
   if left.ins.kind_tag == ssa.ParamIns && left.ins.imm == f.params.len() - 1 && right.ins.kind_tag == ssa.ConstIntIns && f64_type(f.values[right.ins.result]) {
     return Factor { ok: true, literal: right.ins.str, reason: semarrayreport.Kernel.ScaleKernel };
   }
-  return no;
+  no
 }
 
 function binary_element(f: ssasem.Func, add: bool): Factor {
@@ -141,17 +141,17 @@ function binary_element(f: ssasem.Func, add: bool): Factor {
   if !element_param(left, f.params.len() - 2) || !element_param(right, f.params.len() - 1) {
     return no;
   }
-  return Factor { ok: true, literal: "", reason: semarrayreport.Kernel.OuterMulKernel };
+  Factor { ok: true, literal: "", reason: semarrayreport.Kernel.OuterMulKernel }
 }
 
 function binary_signature(f: ssasem.Func): bool {
   let first = f.params.len() - 2;
-  return first >= 0 && first <= 1 && f64_type(f.params[first]) && f64_type(f.params[first + 1])
-    && f64_type(f.result) && f.graph.blocks.len() == 1;
+  first >= 0 && first <= 1 && f64_type(f.params[first]) && f64_type(f.params[first + 1])
+    && f64_type(f.result) && f.graph.blocks.len() == 1
 }
 
 function element_param(d: Def, index: i32): bool {
-  return d.found && d.ins.kind_tag == ssa.ParamIns && d.ins.imm == index;
+  d.found && d.ins.kind_tag == ssa.ParamIns && d.ins.imm == index
 }
 
 function closure_factor(f: ssasem.Func, v: i32, funcs: ssasem.Func[], index: util.NameIndex, usable: bool[], binary: bool, add: bool): Factor {
@@ -168,13 +168,13 @@ function closure_factor(f: ssasem.Func, v: i32, funcs: ssasem.Func[], index: uti
       return factor(funcs[at]);
     }
   }
-  return no_factor(semarrayreport.Kernel.ElementFnUnresolved);
+  no_factor(semarrayreport.Kernel.ElementFnUnresolved)
 }
 
 function kernel_contract(): ssasem.Contract {
   let t: typeinfo.Type = typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false });
   let a: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: t, view: false });
-  return ssasem.Contract { name: "__scale_f64", params: [a, t], modes: [passing.Borrow, passing.Value], result: a };
+  ssasem.Contract { name: "__scale_f64", params: [a, t], modes: [passing.Borrow, passing.Value], result: a }
 }
 
 function from_flat_contract(funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], t: typeinfo.Type): i32 {
@@ -182,7 +182,7 @@ function from_flat_contract(funcs: ssasem.Func[], index: util.NameIndex, trusted
   if at < 0 || !trusted.has("ndarray__from_flat__f64") || !usable[at] || !semtypes.equal(funcs[at].result, t) {
     return -1;
   }
-  return at;
+  at
 }
 
 pub function has_kernel(names: string[]): bool {
@@ -191,13 +191,13 @@ pub function has_kernel(names: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function kernel_name(name: string): bool {
-  return name == "__smm_ndarray__NdArray_map__f64__f64"
+  name == "__smm_ndarray__NdArray_map__f64__f64"
     || name == "__smm_ndarray__NdArray_outer__f64__f64__f64"
-    || name == "__smm_ndarray__NdArray_inner__f64__f64";
+    || name == "__smm_ndarray__NdArray_inner__f64__f64"
 }
 
 pub function scale_maps(funcs: ssasem.Func[], names: string[], usable: bool[], open: bool[], stdlib: string[], enabled: bool, products: bool, report: bool): Scaled {
@@ -229,7 +229,7 @@ pub function scale_maps(funcs: ssasem.Func[], names: string[], usable: bool[], o
     sites = util.append_all(sites, result.sites);
     i += 1;
   }
-  return Scaled { funcs: out, rewritten: rewritten, sites: sites };
+  Scaled { funcs: out, rewritten: rewritten, sites: sites }
 }
 
 struct Rewritten { func: ssasem.Func, changed: bool, sites: semarrayreport.Site[] }
@@ -237,7 +237,7 @@ struct Rewritten { func: ssasem.Func, changed: bool, sites: semarrayreport.Site[
 struct Plan { factor: Factor, ctor: i32, join: i32, check: i32, adapter: i32, reason: semarrayreport.Kernel }
 
 function no_plan(reason: semarrayreport.Kernel): Plan {
-  return Plan { factor: no_factor(reason), ctor: -1, join: -1, check: -1, adapter: -1, reason: reason };
+  Plan { factor: no_factor(reason), ctor: -1, join: -1, check: -1, adapter: -1, reason: reason }
 }
 
 function site_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[]): semarrayreport.Kernel {
@@ -254,7 +254,7 @@ function site_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layou
   if layout != semndlayout.Packed {
     return layout_refusal(layout);
   }
-  return semarrayreport.Kernel.ScaleKernel;
+  semarrayreport.Kernel.ScaleKernel
 }
 
 function layout_refusal(layout: semndlayout.Layout): semarrayreport.Kernel {
@@ -264,7 +264,7 @@ function layout_refusal(layout: semndlayout.Layout): semarrayreport.Kernel {
   if layout == semndlayout.Strided {
     return semarrayreport.Kernel.LayoutStrided;
   }
-  return semarrayreport.Kernel.LayoutRowMajor;
+  semarrayreport.Kernel.LayoutRowMajor
 }
 
 function scale_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool): Plan {
@@ -283,7 +283,7 @@ function scale_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index:
   if !enabled {
     return no_plan(semarrayreport.Kernel.Disabled);
   }
-  return Plan { factor: k, ctor: ctor, join: -1, check: -1, adapter: -1, reason: semarrayreport.Kernel.ScaleKernel };
+  Plan { factor: k, ctor: ctor, join: -1, check: -1, adapter: -1, reason: semarrayreport.Kernel.ScaleKernel }
 }
 
 function outer_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[]): semarrayreport.Kernel {
@@ -295,7 +295,7 @@ function outer_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layo
       return layout_refusal(layouts[value]);
     }
   }
-  return semarrayreport.Kernel.OuterMulKernel;
+  semarrayreport.Kernel.OuterMulKernel
 }
 
 function metadata_helper(funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], name: string, params: typeinfo.Type[], result: typeinfo.Type): i32 {
@@ -312,7 +312,7 @@ function metadata_helper(funcs: ssasem.Func[], index: util.NameIndex, trusted: u
       return -1;
     }
   }
-  return at;
+  at
 }
 
 function outer_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool): Plan {
@@ -334,7 +334,7 @@ function outer_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index:
   if !enabled {
     return no_plan(semarrayreport.Kernel.Disabled);
   }
-  return Plan { factor: k, ctor: ctor, join: join, check: check, adapter: -1, reason: semarrayreport.Kernel.OuterMulKernel };
+  Plan { factor: k, ctor: ctor, join: join, check: check, adapter: -1, reason: semarrayreport.Kernel.OuterMulKernel }
 }
 
 function inner_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[]): semarrayreport.Kernel {
@@ -346,7 +346,7 @@ function inner_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layo
       return layout_refusal(layouts[value]);
     }
   }
-  return semarrayreport.Kernel.InnerMulAddKernel;
+  semarrayreport.Kernel.InnerMulAddKernel
 }
 
 function inner_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool): Plan {
@@ -367,7 +367,7 @@ function inner_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index:
   if !enabled {
     return no_plan(semarrayreport.Kernel.Disabled);
   }
-  return Plan { ...no_plan(semarrayreport.Kernel.InnerMulAddKernel), adapter: adapter };
+  Plan { ...no_plan(semarrayreport.Kernel.InnerMulAddKernel), adapter: adapter }
 }
 
 function site_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool, products: bool): Plan {
@@ -380,11 +380,11 @@ function site_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: 
   if semndlayout.operation(ins.str) == "inner" {
     return inner_plan(f, ins, funcs, index, trusted, usable, layouts, products);
   }
-  return scale_plan(f, ins, funcs, index, trusted, usable, layouts, enabled);
+  scale_plan(f, ins, funcs, index, trusted, usable, layouts, enabled)
 }
 
 function shape_type(): typeinfo.Type {
-  return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false }), view: false });
+  typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false }), view: false })
 }
 
 struct Emitted { values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Calls }
@@ -398,7 +398,7 @@ function helper_contract(f: ssasem.Func): ssasem.Contract {
       modes = modes.append(passing.Value);
     }
   }
-  return ssasem.Contract { name: f.graph.name, params: f.params, modes: modes, result: f.result };
+  ssasem.Contract { name: f.graph.name, params: f.params, modes: modes, result: f.result }
 }
 
 function outer_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Calls): Emitted {
@@ -418,7 +418,7 @@ function outer_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], va
   for c in [contract, helper_contract(funcs[plan.join]), helper_contract(funcs[plan.check]), helper_contract(funcs[plan.ctor])] {
     calls = calls.with_contract(c);
   }
-  return Emitted { values: values, insts: insts, calls: calls };
+  Emitted { values: values, insts: insts, calls: calls }
 }
 
 function scale_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Calls): Emitted {
@@ -434,7 +434,7 @@ function scale_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], va
   for c in [contract, ctor] {
     calls = calls.with_contract(c);
   }
-  return Emitted { values: values, insts: insts, calls: calls };
+  Emitted { values: values, insts: insts, calls: calls }
 }
 
 function scale_function(f: ssasem.Func, funcs: ssasem.Func[], names: string[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool, products: bool, report: bool): Rewritten {
@@ -473,7 +473,7 @@ function scale_function(f: ssasem.Func, funcs: ssasem.Func[], names: string[], i
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
   }
-  return Rewritten { func: ssasem.Func { ...f, values: values, calls: calls, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks } }, changed: changed, sites: sites };
+  Rewritten { func: ssasem.Func { ...f, values: values, calls: calls, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks } }, changed: changed, sites: sites }
 }
 
 function has_operation(f: ssasem.Func, report: bool): bool {
@@ -484,11 +484,11 @@ function has_operation(f: ssasem.Func, report: bool): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function algebra(name: string): bool {
-  return util.has_str(["map", "zip_with", "outer", "inner", "fold_all", "reduce_axis", "scan_axis", "map_rank"], semndlayout.operation(name));
+  util.has_str(["map", "zip_with", "outer", "inner", "fold_all", "reduce_axis", "scan_axis", "map_rank"], semndlayout.operation(name))
 }
 
 pub function any_operation(names: string[]): bool {
@@ -497,7 +497,7 @@ pub function any_operation(names: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function layout_name(layout: semndlayout.Layout): string {
@@ -510,7 +510,7 @@ function layout_name(layout: semndlayout.Layout): string {
   if layout == semndlayout.Strided {
     return "strided";
   }
-  return "unknown";
+  "unknown"
 }
 
 function element_name(f: ssasem.Func, value: i32): string {
@@ -518,7 +518,7 @@ function element_name(f: ssasem.Func, value: i32): string {
   if d.found && d.ins.kind_tag == ssa.ClosureNewSem {
     return d.ins.str;
   }
-  return "unresolved@v" + util.i32_to_string(value);
+  "unresolved@v" + util.i32_to_string(value)
 }
 
 function axis_text(f: ssasem.Func, value: i32): string {
@@ -526,7 +526,7 @@ function axis_text(f: ssasem.Func, value: i32): string {
   if d.found && d.ins.kind_tag == ssa.ConstIntIns {
     return util.i32_to_string(d.ins.imm);
   }
-  return "?";
+  "?"
 }
 
 function operation_text(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[]): string {
@@ -544,7 +544,7 @@ function operation_text(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Lay
   if op == "inner" {
     out = out + "; multiply=" + element_name(f, ins.args[ins.args.len() - 2]);
   }
-  return out + "; element=" + element_name(f, ins.args[ins.args.len() - 1]);
+  out + "; element=" + element_name(f, ins.args[ins.args.len() - 1])
 }
 
 function kernel_site(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[], plan: Plan): semarrayreport.Site {
@@ -554,5 +554,5 @@ function kernel_site(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout
   } else if plan.reason == semarrayreport.Kernel.OuterMulKernel || plan.reason == semarrayreport.Kernel.InnerMulAddKernel {
     storage = "fresh-kernel-buffer";
   }
-  return semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: operation_text(f, ins, layouts), reason: semarrayreport.kernel_tag(plan.reason), storage: storage };
+  semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: operation_text(f, ins, layouts), reason: semarrayreport.kernel_tag(plan.reason), storage: storage }
 }

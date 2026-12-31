@@ -4,7 +4,7 @@ import "./util";
 import "std/string";
 
 function refused(f: ssa.SFunc, why: string): helper.Proof {
-  return helper.Proof { ok: false, function_name: f.name, message: why };
+  helper.Proof { ok: false, function_name: f.name, message: why }
 }
 
 pub function check(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape_name: string): helper.Proof {
@@ -111,5 +111,5 @@ pub function check(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape_name
   if old_credit != 0 || child_credit != 0 {
     return refused(f, "unconsumed replacement credit");
   }
-  return helper.Proof { ok: true, function_name: f.name, message: "proved fresh flat-child replacement" };
+  helper.Proof { ok: true, function_name: f.name, message: "proved fresh flat-child replacement" }
 }

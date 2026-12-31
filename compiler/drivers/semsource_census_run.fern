@@ -25,7 +25,7 @@ function hist_bump(h: Hist, k: string): Hist {
     }
     i += 1;
   }
-  return Hist { keys: h.keys.append(k), counts: h.counts.append(1) };
+  Hist { keys: h.keys.append(k), counts: h.counts.append(1) }
 }
 
 function hist_print(label: string, h: Hist): () {
@@ -68,7 +68,7 @@ function leaf(why: string): string {
     }
     out = slice_unchecked(out, tag.len(), out.len()).to_owned();
   }
-  return out;
+  out
 }
 
 struct Stage { planned: bool, lowered: bool, plan_why: string, rc_why: string }
@@ -103,11 +103,11 @@ function template_stage(key: string, instances: semsource.Produced[], stages: St
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function listed_leaf(): string {
-  return util.debug_env("FERN_DEBUG_CENSUS_LIST", "FERN_CENSUS_LIST").unwrap_or("");
+  util.debug_env("FERN_DEBUG_CENSUS_LIST", "FERN_CENSUS_LIST").unwrap_or("")
 }
 
 function measured_build(merged: ast.Module): semsource.Built {
@@ -116,7 +116,7 @@ function measured_build(merged: ast.Module): semsource.Built {
   if !semsource.any_row_changed(semsource.changed_rows(built, widened)) {
     return built;
   }
-  return widened;
+  widened
 }
 
 function report(merged: ast.Module, tab: irtables.StructTab): () {
@@ -190,7 +190,7 @@ function report(merged: ast.Module, tab: irtables.StructTab): () {
 }
 
 function embedded_stdlib(): modloader.Overlay {
-  return modloader.embedded_sources(__fern_assets(), false);
+  modloader.embedded_sources(__fern_assets(), false)
 }
 
 function main(): i32 {

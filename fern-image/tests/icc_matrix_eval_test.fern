@@ -3,19 +3,19 @@ import "std/test";
 import "std/f64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function rgb(r: f64, g: f64, b: f64): matrix_eval.LinearRGB {
-  return matrix_eval.LinearRGB { r: r, g: g, b: b };
+  matrix_eval.LinearRGB { r: r, g: g, b: b }
 }
 
 function eval(coefficients: i32[], input: matrix_eval.LinearRGB): Result[matrix_eval.XYZ, matrix_eval.MatrixError] {
-  return matrix_eval.evaluate(coefficients[:], input, never);
+  matrix_eval.evaluate(coefficients[:], input, never)
 }
 
 function same(value: matrix_eval.XYZ, x: f64, y: f64, z: f64): bool {
-  return f64_bits(value.x) == f64_bits(x) && f64_bits(value.y) == f64_bits(y) && f64_bits(value.z) == f64_bits(z);
+  f64_bits(value.x) == f64_bits(x) && f64_bits(value.y) == f64_bits(y) && f64_bits(value.z) == f64_bits(z)
 }
 
 function identity(): test.TestOutcome {
@@ -24,7 +24,7 @@ function identity(): test.TestOutcome {
       return test.fail("exact projections include negative zero");
     }
   }
-  return test.assert_true(match eval([0, 0, 65536, 65536, 0, 0, 0, 65536, 0], rgb(-0.0, 0.5, 1.0)) { Ok(out) => same(out, 1.0, -0.0, 0.5), _ => false });
+  test.assert_true(match eval([0, 0, 65536, 65536, 0, 0, 0, 65536, 0], rgb(-0.0, 0.5, 1.0)) { Ok(out) => same(out, 1.0, -0.0, 0.5), _ => false })
 }
 
 function columns(): test.TestOutcome {
@@ -32,14 +32,14 @@ function columns(): test.TestOutcome {
   if match eval(profile, rgb(0.25, 0.5, 0.75)) { Ok(out) => !same(out, 0.408855438232421875, 0.459529876708984375, 0.587444305419921875), _ => true } {
     return test.fail("profile column convention");
   }
-  return test.assert_true(match eval([131072, 0, 0, 0, -65536, 0, 0, 0, 196608], rgb(1.0, 0.5, 1.0)) { Ok(out) => same(out, 2.0, -0.5, 3.0), _ => false });
+  test.assert_true(match eval([131072, 0, 0, 0, -65536, 0, 0, 0, 196608], rgb(1.0, 0.5, 1.0)) { Ok(out) => same(out, 2.0, -0.5, 3.0), _ => false })
 }
 
 function single_coefficient(): test.TestOutcome {
   let v = f64_from_bits(0x14aa49d3c7ded);
   let expected = f64_from_bits(0x14aa35297e0b1);
   let coefficients = [65535, 0, 0, 0, -65535, 0, 0, 0, 0];
-  return test.assert_true(match eval(coefficients, rgb(v, v, -0.0)) { Ok(out) => same(out, expected, -expected, 0.0), _ => false });
+  test.assert_true(match eval(coefficients, rgb(v, v, -0.0)) { Ok(out) => same(out, expected, -expected, 0.0), _ => false })
 }
 
 function cancellation(): test.TestOutcome {
@@ -47,13 +47,13 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = matrix_eval.evaluate([65536, 0, 0, 0, 65536, 0, 0, 0, 65536], rgb(0.25, 0.5, 0.75), (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if polls.get() != stop || match result { Err(matrix_eval.MatrixError.Cancelled) => false, _ => true } {
       return test.fail("both scalar cancellation polls");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function admission(): test.TestOutcome {
@@ -61,7 +61,7 @@ function admission(): test.TestOutcome {
     let polls = cell_new(0);
     let result = matrix_eval.evaluate(coefficients[:], rgb(0.0, 0.0, 0.0), (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     if polls.get() != 0 || match result { Err(matrix_eval.MatrixError.Shape) => false, _ => true } {
       return test.fail("shape before callback");
@@ -72,14 +72,14 @@ function admission(): test.TestOutcome {
       let polls = cell_new(0);
       let result = matrix_eval.evaluate([0, 0, 0, 0, 0, 0, 0, 0, 0], input, (): bool => {
         polls.set(polls.get() + 1);
-        return false;
+        false
       });
       if polls.get() != 0 || match result { Err(matrix_eval.MatrixError.Input) => false, _ => true } {
         return test.fail("each channel before callback");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function exact_cancellation(): test.TestOutcome {
@@ -95,7 +95,7 @@ function exact_cancellation(): test.TestOutcome {
   if match eval(coefficients, rgb(1.0, 1.0, f64_from_bits(1))) { Ok(out) => f64_bits(out.x) != 1 || f64_bits(out.z) != 0, _ => true } {
     return test.fail("large cancellation retains the smallest input");
   }
-  return test.assert_true(match eval(coefficients, rgb(1.0, 1.0, 1.0)) { Ok(out) => same(out, 1.0, -98304.0, 0.0), _ => false });
+  test.assert_true(match eval(coefficients, rgb(1.0, 1.0, 1.0)) { Ok(out) => same(out, 1.0, -98304.0, 0.0), _ => false })
 }
 
 function ownership(): test.TestOutcome {
@@ -105,12 +105,12 @@ function ownership(): test.TestOutcome {
   let result = matrix_eval.evaluate(coefficients[:], rgb(-0.0, 0.5, 1.0), (): bool => {
     polls.set(polls.get() + 1);
     shared.set(shared.get().with(4, -65536));
-    return false;
+    false
   });
   if polls.get() != 2 || coefficients[4] != 65536 || shared.get()[4] != -65536 || match result { Ok(out) => !same(out, -0.0, 0.5, 1.0), _ => true } {
     return test.fail("coefficient COW and retained result");
   }
-  return test.assert_true(match eval(shared.get(), rgb(0.25, 0.5, 0.75)) { Ok(out) => same(out, 0.25, -0.5, 0.75), _ => false });
+  test.assert_true(match eval(shared.get(), rgb(0.25, 0.5, 0.75)) { Ok(out) => same(out, 0.25, -0.5, 0.75), _ => false })
 }
 
 pub function main(): i32 {
@@ -122,5 +122,5 @@ pub function main(): i32 {
   runner = runner.it("ICC matrix admission", admission);
   runner = runner.it("ICC matrix extremes and cancellation", exact_cancellation);
   runner = runner.it("ICC matrix COW and fresh calls", ownership);
-  return runner.finish();
+  runner.finish()
 }

@@ -12,5 +12,5 @@ pub enum Framing {
 }
 
 pub function component(host: bool): Framing {
-  return if host { HostFraming } else { PureFraming };
+  if host { HostFraming } else { PureFraming }
 }

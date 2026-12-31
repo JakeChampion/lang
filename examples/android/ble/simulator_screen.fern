@@ -25,12 +25,12 @@ pub enum Msg {
 }
 
 pub function start(): Model {
-  return Model { sim: simulator.new(), todo: [] };
+  Model { sim: simulator.new(), todo: [] }
 }
 
 function fed(own m: Model, now: i64, input: simulator.Input): Model {
   let (sim, commands) = simulator.step(m.sim, now, input);
-  return Model { sim: sim, todo: m.todo.concat(commands) };
+  Model { sim: sim, todo: m.todo.concat(commands) }
 }
 
 pub function update(own m: Model, now: i64, msg: Msg): Model {
@@ -41,7 +41,7 @@ pub function update(own m: Model, now: i64, msg: Msg): Model {
     Server(e) => simulator.Radio(e),
     Tick => simulator.Tick,
   };
-  return fed(m, now, input);
+  fed(m, now, input)
 }
 
 // The most rounds of commands that follow a refusal in one call.
@@ -66,7 +66,7 @@ pub function effects(own m: Model, now: i64, serve: (simulator.Command) => bool)
       }
     }
   }
-  return m;
+  m
 }
 
 // The milliseconds from `now` to the next Tick message that the screen
@@ -75,22 +75,22 @@ pub function wait(m: Model, now: i64): i32 {
   let Some(at) = m.sim.deadline() else {
     return -1;
   };
-  return (at - now).clamp(0, simulator.PERIOD_MS) as i32;
+  (at - now).clamp(0, simulator.PERIOD_MS) as i32
 }
 
 pub function stage_text(s: simulator.Stage): string {
-  return match s {
+  match s {
     simulator.Off => "The sensor is off.",
     simulator.On => "The sensor is on. A Bluetooth device near you finds this phone as a heart rate sensor.",
     simulator.Failed(why) => why,
     _ => "The sensor starts.",
-  };
+  }
 }
 
 function switch_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
   let on = m.sim.running();
   let head: ui.El[M] = ui.row([ui.text("Heart rate sensor").weighted(500).wide(), ui.toggle(on, "Heart rate sensor", wrap(Switch(!on)))]).spaced(12.0).aligned(ui.CENTER).wide();
-  return ui.card([head, ui.text(stage_text(m.sim.stage)).colored(ui.MUTED).wrapped()]).spaced(12.0).wide();
+  ui.card([head, ui.text(stage_text(m.sim.stage)).colored(ui.MUTED).wrapped()]).spaced(12.0).wide()
 }
 
 // A button of a dial: its label, what a screen reader says, and its
@@ -104,7 +104,7 @@ function dial[M](name: string, value: string, unit: string, steps: Step[M][]): u
   for step in steps {
     buttons = buttons.append(ui.outlined_button(step.label, step.m).described(step.say));
   }
-  return ui.card([ui.text(name).weighted(500), figure, ui.row(buttons).spaced(8.0).wide()]).spaced(12.0).wide();
+  ui.card([ui.text(name).weighted(500), figure, ui.row(buttons).spaced(8.0).wide()]).spaced(12.0).wide()
 }
 
 function rate_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
@@ -114,7 +114,7 @@ function rate_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
     Step { label: "+1", say: "Heart rate up by 1", m: wrap(Faster(1)) },
     Step { label: "+5", say: "Heart rate up by 5", m: wrap(Faster(5)) },
   ];
-  return dial("Heart rate", m.sim.bpm.to_string(), "bpm", steps);
+  dial("Heart rate", m.sim.bpm.to_string(), "bpm", steps)
 }
 
 function level_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
@@ -122,7 +122,7 @@ function level_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
     Step { label: "−10", say: "Battery level down by 10", m: wrap(Charge(-10)) },
     Step { label: "+10", say: "Battery level up by 10", m: wrap(Charge(10)) },
   ];
-  return dial("Battery level", m.sim.percent.to_string(), "%", steps);
+  dial("Battery level", m.sim.percent.to_string(), "%", steps)
 }
 
 // The values that the central asked for.
@@ -137,7 +137,7 @@ pub function wants_text(c: simulator.Central): string {
   if wants.len() == 0 {
     return "It asked for no value.";
   }
-  return "It asked for: " + wants.join(", ") + ".";
+  "It asked for: " + wants.join(", ") + "."
 }
 
 function centrals_card[M](m: Model): ui.El[M] {
@@ -149,7 +149,7 @@ function centrals_card[M](m: Model): ui.El[M] {
     rows = rows.append(ui.column([ui.text(c.address), ui.text(wants_text(c)).sized(13.0).colored(ui.MUTED).wrapped()]).spaced(2.0).wide());
   }
   rows = rows.append(ui.text("Measurements sent: " + m.sim.sent.to_string()).sized(13.0).colored(ui.MUTED));
-  return ui.card(rows).spaced(12.0).wide();
+  ui.card(rows).spaced(12.0).wide()
 }
 
 // The page of the simulator. `back` is the message of the arrow in its
@@ -157,5 +157,5 @@ function centrals_card[M](m: Model): ui.El[M] {
 pub function page[M](m: Model, back: M, wrap: (Msg) => M): ui.El[M] {
   let cards: ui.El[M][] = [switch_card(m, wrap), rate_card(m, wrap), level_card(m, wrap), centrals_card(m)];
   let body: ui.El[M] = ui.column(cards).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("simulator");
-  return ui.column([ui.app_bar("Sensor simulator", Some(back), []), body]).wide().tall();
+  ui.column([ui.app_bar("Sensor simulator", Some(back), []), body]).wide().tall()
 }

@@ -227,18 +227,18 @@ def main():
              'import "std/video/frame";', '',
              'pub struct Vector { name: string, bytes: string, offsets: i64[], irap: bool[], idr: bool[], packets: string[] }', '',
              'pub struct Invalid { name: string, bytes: string, error: frame.VideoError }', '',
-             'pub function vectors(): Vector[] {', '  return [']
+             'pub function vectors(): Vector[] {', '  [']
     for name, groups in controls():
         data, offsets, irap, idr, packets = packed(groups)
         numbers = ', '.join(str(n) + 'i64' for n in offsets)
         bools = lambda values: ', '.join(str(b).lower() for b in values)
         encoded = ', '.join('"' + p + '"' for p in packets)
         lines.append(f'    Vector {{ name: "{name}", bytes: "{data}", offsets: [{numbers}], irap: [{bools(irap)}], idr: [{bools(idr)}], packets: [{encoded}] }},')
-    lines += ['  ];', '}', '', 'pub function invalid(): Invalid[] {', '  return [']
+    lines += ['  ]', '}', '', 'pub function invalid(): Invalid[] {', '  [']
     for name, units, error in invalid():
         data = b''.join(b'\0\0\0\1' + unit for unit in units).hex()
         lines.append(f'    Invalid {{ name: "{name}", bytes: "{data}", error: frame.{error} }},')
-    lines += ['  ];', '}']
+    lines += ['  ]', '}']
     (ROOT / 'tests/stdlib/video_hevc_input_vectors.fern').write_text('\n'.join(lines) + '\n')
 
 

@@ -42,7 +42,7 @@ pub function owned_joins(f: ssasem.Func): ssasem.Func {
       whole = whole && (k == ssa.PhiIns || k == ssa.ArrayLendSem || k == ssa.ZeroSem);
     }
   }
-  return rebuilt(f, defs, joined, whole);
+  rebuilt(f, defs, joined, whole)
 }
 
 // The view that the view v is a part of, or -1.
@@ -51,7 +51,7 @@ function outer_view(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   if d.kind_tag == ssa.CopyIns || d.kind_tag == ssa.ArrSliceSem && typeinfo.is_array_view(f.values[d.args[0]]) {
     return d.args[0];
   }
-  return -1;
+  -1
 }
 
 // The phi or the first view that v is a part of.
@@ -61,13 +61,13 @@ function source_view(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
     v = next;
     next = outer_view(f, defs, v);
   }
-  return v;
+  v
 }
 
 // Whether d gives the array that its view reads. The view of a call or of a
 // parameter does not, so a join reads a copy of it.
 function names_owner(d: ssa.SInst): bool {
-  return d.kind_tag == ssa.ArrayLendSem || d.kind_tag == ssa.ArrSliceSem;
+  d.kind_tag == ssa.ArrayLendSem || d.kind_tag == ssa.ArrSliceSem
 }
 
 function mergeable(f: ssasem.Func, defs: ssa.SInst[], v: i32): bool {
@@ -79,7 +79,7 @@ function mergeable(f: ssasem.Func, defs: ssa.SInst[], v: i32): bool {
   if let typeinfo.TypeArray(a) = f.values[source] {
     return !ssasem.holds_view(f, a.elem);
   }
-  return false;
+  false
 }
 
 // The values that hold the storage of the first view v. A call can give a view
@@ -95,7 +95,7 @@ function read_by(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32[] {
       out = out.append(arg);
     }
   }
-  return out;
+  out
 }
 
 // The phis that read storage that does not reach them, and each phi that
@@ -159,7 +159,7 @@ function cut_joins(f: ssasem.Func, defs: ssa.SInst[], phis: ssa.SInst[], at: i32
       out = out.append(phis[i]);
     }
   }
-  return out;
+  out
 }
 
 // The array and the bounds that a view reads.
@@ -170,24 +170,24 @@ struct Span { owner: i32, from: i32, to: i32 }
 struct Joins { values: typeinfo.Type[], spans: Span[], added: ssa.SInst[][] }
 
 function no_span(): Span {
-  return Span { owner: -1, from: -1, to: -1 };
+  Span { owner: -1, from: -1, to: -1 }
 }
 
 function inst(kind: ssa.InstKind, result: i32, args: i32[]): ssa.SInst {
-  return ssa.SInst { kind_tag: kind, result: result, args: args, imm: 0, str: "", ir_kind: ir.NoKind, counted: false, op: ast.NoOp };
+  ssa.SInst { kind_tag: kind, result: result, args: args, imm: 0, str: "", ir_kind: ir.NoKind, counted: false, op: ast.NoOp }
 }
 
 function defined(j: Joins, v: i32, ty: typeinfo.Type, ins: ssa.SInst): (Joins, i32) {
   let id = j.values.len();
   let row = j.added[v].append(ssa.SInst { ...ins, result: id });
-  return (Joins { ...j, values: j.values.append(ty), added: j.added.with(v, row) }, id);
+  (Joins { ...j, values: j.values.append(ty), added: j.added.with(v, row) }, id)
 }
 
 function owned_type(view: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeArray(a) = view {
     return typeinfo.TypeArray(typeinfo.TypeArray { ...a, view: false });
   }
-  return view;
+  view
 }
 
 function with_span(f: ssasem.Func, defs: ssa.SInst[], j: Joins, v: i32): Joins {
@@ -230,7 +230,7 @@ function with_span(f: ssasem.Func, defs: ssa.SInst[], j: Joins, v: i32): Joins {
       span = Span { owner: owner, from: from, to: to };
     }
   }
-  return Joins { ...j, spans: j.spans.with(v, span) };
+  Joins { ...j, spans: j.spans.with(v, span) }
 }
 
 // Each joined value is a full array where `whole` is true. A lend then makes
@@ -325,5 +325,5 @@ function rebuilt(f: ssasem.Func, defs: ssa.SInst[], joined: ssa.SInst[], whole: 
       map = map.with(v, v);
     }
   }
-  return ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } };
+  ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } }
 }

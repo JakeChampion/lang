@@ -43,7 +43,7 @@ function quoted(text: string, start: i32): Option[(string, i32)] {
     }
     bytes = bytes.append(b);
   }
-  return None;
+  None
 }
 
 function paths(text: string, separator: u8, base: string): string[] {
@@ -77,14 +77,14 @@ function paths(text: string, separator: u8, base: string): string[] {
       }
     }
   }
-  return paths;
+  paths
 }
 
 function linked(dir: string): string[] {
   if let Ok(bytes) = read_file_bytes(dir + "/info/alternates") {
     return paths(unsafe { string_from_bytes_unchecked(bytes) }, 10u8, dir);
   }
-  return [];
+  []
 }
 
 function add(own dirs: string[], dir: string, depth: i32, ignore_case: bool): string[] {
@@ -105,7 +105,7 @@ function add(own dirs: string[], dir: string, depth: i32, ignore_case: bool): st
   for path in next {
     dirs = add(dirs, path, depth + 1, ignore_case);
   }
-  return dirs;
+  dirs
 }
 
 // Object lookup visits the primary database, then environment and file
@@ -117,5 +117,5 @@ pub function directories(primary: string, ignore_case: bool): string[] {
   for path in configured.concat(linked(dir)) {
     dirs = add(dirs, path, 0, ignore_case);
   }
-  return dirs;
+  dirs
 }

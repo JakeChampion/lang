@@ -9,7 +9,7 @@ const VIEW: string = "dev.fern.imetest.Board";
 
 @jni("dev.fern.imetest.Keys extends android.inputmethodservice.InputMethodService implements android.os.Handler$Callback", "android.view.View onCreateInputView()")
 pub function on_create_input_view(env: jni.Env, thiz: usize): usize {
-  return ime.input_view(env, thiz, VIEW, 240, 0 as usize);
+  ime.input_view(env, thiz, VIEW, 240, 0 as usize)
 }
 
 @jni("dev.fern.imetest.Keys", "void onStartInputView(android.view.inputmethod.EditorInfo, boolean)")
@@ -24,7 +24,7 @@ pub function on_finish_input_view(env: jni.Env, thiz: usize, finishing: u8): () 
 
 @jni("dev.fern.imetest.Keys", "boolean handleMessage(android.os.Message)")
 pub function handle_message(env: jni.Env, thiz: usize, msg: usize): u8 {
-  return ime.message(env, thiz, msg);
+  ime.message(env, thiz, msg)
 }
 
 @jni("dev.fern.imetest.Keys", "void onConfigurationChanged(android.content.res.Configuration)")
@@ -59,7 +59,7 @@ pub function surface_destroyed(env: jni.Env, thiz: usize, holder: usize): () {
 
 @jni("dev.fern.imetest.Board", "android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets)")
 pub function on_apply_window_insets(env: jni.Env, thiz: usize, insets: usize): usize {
-  return ime.insets(env, thiz, insets);
+  ime.insets(env, thiz, insets)
 }
 
 @jni("dev.fern.imetest.Board", "void onMeasure(int, int)")
@@ -69,7 +69,7 @@ pub function on_measure(env: jni.Env, thiz: usize, width_spec: i32, height_spec:
 
 @jni("dev.fern.imetest.Board", "boolean onTouchEvent(android.view.MotionEvent)")
 pub function on_touch_event(env: jni.Env, thiz: usize, motion: usize): u8 {
-  return ime.touched(env, thiz, motion);
+  ime.touched(env, thiz, motion)
 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {}

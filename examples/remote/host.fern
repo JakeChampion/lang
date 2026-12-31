@@ -36,15 +36,15 @@ pub struct Host {
 pub struct Reply { messages: u8[][], inputs: Input[] }
 
 pub function host(format: frame.Format, depth: i32, session: u64, view_only: bool): Host {
-  return Host { format: format, depth: depth, session: session, view_only: view_only, greeted: false, closed: false, previous: [], sequence: 0u32, keys: [], buttons: 0 };
+  Host { format: format, depth: depth, session: session, view_only: view_only, greeted: false, closed: false, previous: [], sequence: 0u32, keys: [], buttons: 0 }
 }
 
 function nothing(): Reply {
-  return Reply { messages: [], inputs: [] };
+  Reply { messages: [], inputs: [] }
 }
 
 function refuse(own h: Host, code: u16): (Host, Reply) {
-  return (Host { ...h, closed: true }, Reply { messages: [protocol.encode(protocol.Error(code))], inputs: [] });
+  (Host { ...h, closed: true }, Reply { messages: [protocol.encode(protocol.Error(code))], inputs: [] })
 }
 
 function greet(own h: Host, hello: protocol.HelloInfo): (Host, Reply) {
@@ -60,7 +60,7 @@ function greet(own h: Host, hello: protocol.HelloInfo): (Host, Reply) {
   let capabilities = if h.view_only { protocol.CAP_QTRLE } else { protocol.CAP_QTRLE | protocol.CAP_INPUT };
   let mine = protocol.encode(protocol.Hello(protocol.HelloInfo { version: protocol.VERSION, role: protocol.ROLE_HOST, capabilities: capabilities }));
   let stream = protocol.encode(protocol.Stream(protocol.StreamInfo { session: h.session, codec: protocol.CODEC_QTRLE, width: h.format.width, height: h.format.height, depth: h.depth }));
-  return (Host { ...h, greeted: true }, Reply { messages: [mine, stream], inputs: [] });
+  (Host { ...h, greeted: true }, Reply { messages: [mine, stream], inputs: [] })
 }
 
 function without(keys: [u32], usage: u32): u32[] {
@@ -70,7 +70,7 @@ function without(keys: [u32], usage: u32): u32[] {
       out = out.append(k);
     }
   }
-  return out;
+  out
 }
 
 function key(own h: Host, k: protocol.KeyInfo): (Host, Reply) {
@@ -81,7 +81,7 @@ function key(own h: Host, k: protocol.KeyInfo): (Host, Reply) {
     }
     keys = keys.append(k.usage);
   }
-  return (Host { ...h, keys: keys }, Reply { messages: [], inputs: [Key(k)] });
+  (Host { ...h, keys: keys }, Reply { messages: [], inputs: [Key(k)] })
 }
 
 function pointer(own h: Host, p: protocol.PointerInfo): (Host, Reply) {
@@ -92,23 +92,23 @@ function pointer(own h: Host, p: protocol.PointerInfo): (Host, Reply) {
   if p.kind == protocol.POINTER_UP {
     buttons &= ~(1 << p.button);
   }
-  return (Host { ...h, buttons: buttons }, Reply { messages: [], inputs: [Pointer(p)] });
+  (Host { ...h, buttons: buttons }, Reply { messages: [], inputs: [Pointer(p)] })
 }
 
 function input(own h: Host, m: protocol.Message): (Host, Reply) {
   if h.view_only {
     return (h, Reply { messages: [protocol.encode(protocol.Error(protocol.ERROR_VIEW_ONLY))], inputs: [] });
   }
-  return match m {
+  match m {
     protocol.Key(k) => key(h, k),
     protocol.Pointer(p) => pointer(h, p),
     protocol.Text(scalars) => (h, Reply { messages: [], inputs: [Text(scalars)] }),
     _ => (h, nothing()),
-  };
+  }
 }
 
 function dispatch(own h: Host, m: protocol.Message): (Host, Reply) {
-  return match m {
+  match m {
     protocol.KeyframeRequest => (Host { ...h, previous: [] }, nothing()),
     protocol.Ping(nonce) => (h, Reply { messages: [protocol.encode(protocol.Pong(nonce))], inputs: [] }),
     protocol.Pong(_) => (h, nothing()),
@@ -119,7 +119,7 @@ function dispatch(own h: Host, m: protocol.Message): (Host, Reply) {
     protocol.Text(_) => input(h, m),
     // Only a host sends Hello a second time, a stream or a frame.
     _ => refuse(h, protocol.ERROR_PROTOCOL),
-  };
+  }
 }
 
 // One encoded message from the client. After a refusal the host is closed:
@@ -137,12 +137,12 @@ pub function (own h: Host) receive(message: [u8]): (Host, Reply) {
   if !h.greeted {
     return refuse(h, protocol.ERROR_PROTOCOL);
   }
-  return dispatch(h, m);
+  dispatch(h, m)
 }
 
 // The host can send a picture now.
 pub function (h: Host) streams(): bool {
-  return h.greeted && !h.closed;
+  h.greeted && !h.closed
 }
 
 // The encoded Frame message for one picture. The first frame, and the frame
@@ -155,7 +155,7 @@ pub function (h: Host) picture(pixels: [u32], timestamp_us: u64): Result[(Host, 
   let data = qtrle.encode(pixels, h.previous, h.format, h.depth, frame.default_limits())?;
   let info = protocol.FrameInfo { sequence: h.sequence, timestamp_us: timestamp_us, flags: flags };
   let kept: u32[] = [];
-  return Ok((Host { ...h, previous: kept.concat(pixels), sequence: h.sequence + 1u32 }, protocol.encode(protocol.Frame(info, data))));
+  Ok((Host { ...h, previous: kept.concat(pixels), sequence: h.sequence + 1u32 }, protocol.encode(protocol.Frame(info, data))))
 }
 
 // Ends the session. The result holds one release for each key and each
@@ -170,5 +170,5 @@ pub function (own h: Host) end(): (Host, Input[]) {
       out = out.append(Pointer(protocol.PointerInfo { kind: protocol.POINTER_UP, button: button, x: 0u16, y: 0u16, dx: 0, dy: 0 }));
     }
   }
-  return (Host { ...h, closed: true, keys: [], buttons: 0 }, out);
+  (Host { ...h, closed: true, keys: [], buttons: 0 }, out)
 }

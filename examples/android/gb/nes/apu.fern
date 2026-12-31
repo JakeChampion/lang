@@ -96,7 +96,7 @@ const STEPS: i32[] = [7457, 14913, 22371, 29829, 37281];
 const SLOW_STEPS: i32[] = [8313, 16627, 24939, 33253, 41565];
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -104,11 +104,11 @@ function set(g: block.Block, word: i32, v: i32): () {
 }
 
 function channel(n: i32): i32 {
-  return state.APU + 16 * n;
+  state.APU + 16 * n
 }
 
 function slow(g: block.Block): bool {
-  return get(g, state.SLOW) != 0;
+  get(g, state.SLOW) != 0
 }
 
 // The volume of the channel at `w`: the one of its register, or the one
@@ -117,7 +117,7 @@ function volume(g: block.Block, w: i32): i32 {
   if get(g, w + LENGTH) == 0 {
     return 0;
   }
-  return if (get(g, w) & 0x10) != 0 { get(g, w) & 15 } else { get(g, w + FADE) };
+  if (get(g, w) & 0x10) != 0 { get(g, w) & 15 } else { get(g, w + FADE) }
 }
 
 // The period that the sweep of the square wave `n` goes to. The first
@@ -129,7 +129,7 @@ function swept(g: block.Block, n: i32): i32 {
   if (get(g, w + 1) & 8) != 0 {
     return period - by - (if n == 0 { 1 } else { 0 });
   }
-  return period + by;
+  period + by
 }
 
 // The square wave `n` goes on by `cycles`.
@@ -155,7 +155,7 @@ function square(g: block.Block, n: i32, cycles: i32): () {
 }
 
 function triangle_level(pos: i32): i32 {
-  return if pos < 16 { 15 - pos } else { pos - 16 };
+  if pos < 16 { 15 - pos } else { pos - 16 }
 }
 
 // The triangle goes on by `cycles`. It stops at its level, so it makes no
@@ -242,7 +242,7 @@ function samples(g: block.Block, cycles: i32): () {
 
 // The address of the byte that the samples need, or -1.
 pub function wanted(g: block.Block): i32 {
-  return if get(g, HELD) < 0 && get(g, LEFT) > 0 { get(g, NEXT) } else { -1 };
+  if get(g, HELD) < 0 && get(g, LEFT) > 0 { get(g, NEXT) } else { -1 }
 }
 
 function sample_started(g: block.Block): () {
@@ -338,16 +338,16 @@ function lengths(g: block.Block): () {
 
 // The time `k` of the sequencer.
 function step_time(g: block.Block, k: i32): i32 {
-  return if slow(g) { SLOW_STEPS[k] } else { STEPS[k] };
+  if slow(g) { SLOW_STEPS[k] } else { STEPS[k] }
 }
 
 function long(g: block.Block): bool {
-  return (get(g, MODE) & 0x80) != 0;
+  (get(g, MODE) & 0x80) != 0
 }
 
 // The time at which the sequencer starts again.
 function sequence_end(g: block.Block): i32 {
-  return step_time(g, if long(g) { 4 } else { 3 }) + 1;
+  step_time(g, if long(g) { 4 } else { 3 }) + 1
 }
 
 // The next time after `at` at which the sequencer has work.
@@ -364,7 +364,7 @@ function next_step(g: block.Block, at: i32): i32 {
     return step_time(g, 3) - 1;
   }
   let last = step_time(g, if long(g) { 4 } else { 3 });
-  return if at < last { last } else { sequence_end(g) };
+  if at < last { last } else { sequence_end(g) }
 }
 
 // The sequencer asks for its interrupt around the end of four steps.
@@ -407,7 +407,7 @@ function mix(g: block.Block): i32 {
   if get(g, extra.KIND) != 0 {
     out += extra.taken(g) / span;
   }
-  return (out * 800000.0) as i32;
+  (out * 800000.0) as i32
 }
 
 // One frame of sound: the mean of the time after the last one, less its
@@ -425,7 +425,7 @@ function sampled(g: block.Block): () {
 }
 
 function clock(g: block.Block): i32 {
-  return if slow(g) { state.CLOCK_50 } else { state.CLOCK };
+  if slow(g) { state.CLOCK_50 } else { state.CLOCK }
 }
 
 // The cycles to the next frame of sound or to the next step of the
@@ -434,7 +434,7 @@ function to_change(g: block.Block): i32 {
   let rate = get(g, RATE);
   let sample = (clock(g) - get(g, TIME) + rate - 1) / rate;
   let step = next_step(g, get(g, STEP)) - get(g, STEP);
-  return if sample < step { sample } else { step };
+  if sample < step { sample } else { step }
 }
 
 // The sound goes on by `cycles`, with no change on the way.
@@ -500,7 +500,7 @@ pub function status(g: block.Block): i32 {
     out |= 0x10;
   }
   set(g, state.IRQ, irq & ~state.FRAME_IRQ);
-  return out;
+  out
 }
 
 // A write of the channels that can sound.
@@ -573,7 +573,7 @@ function channel_write(g: block.Block, n: i32, r: i32, v: i32): () {
 function length_next(g: block.Block): bool {
   let at = get(g, STEP) + 1;
   let last = step_time(g, if long(g) { 4 } else { 3 });
-  return at == 0 && long(g) || at == step_time(g, 1) || at == last;
+  at == 0 && long(g) || at == step_time(g, 1) || at == last
 }
 
 // A write of `v` to the register `r` of the channels. A step of the

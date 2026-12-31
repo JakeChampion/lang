@@ -79,7 +79,7 @@ impl cmp.Display for DecodeError {}
 ```fern
 <<4 pub function (e: DecodeError) message(): string>>=
 pub function (e: DecodeError) message(): string {
-  return e.to_string();
+  e.to_string()
 }
 
 pub function (e: DecodeError) to_string(): string {
@@ -98,11 +98,11 @@ pub function (e: DecodeError) to_string(): string {
       reason = "nonzero trailing bits";
     }
   }
-  return e.encoding + " byte " + e.offset.to_string() + ": " + reason;
+  e.encoding + " byte " + e.offset.to_string() + ": " + reason
 }
 
 pub function error(encoding: string, offset: i32, kind: DecodeErrorKind): DecodeError {
-  return DecodeError { encoding: encoding, offset: offset, kind: kind };
+  DecodeError { encoding: encoding, offset: offset, kind: kind }
 }
 
 // A missing error means that the pad bytes are valid.
@@ -121,6 +121,6 @@ pub(package) function padding_error(input: string, data_end: i32, max_pad: i32, 
   if count > 0 && (data_end == 0 || input.len() % group != 0) {
     return Some(error(encoding, data_end, DecodeErrorKind.InvalidPadding));
   }
-  return None;
+  None
 }
 ```

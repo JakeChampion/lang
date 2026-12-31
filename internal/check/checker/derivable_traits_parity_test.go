@@ -16,9 +16,9 @@ func TestDerivableTraitsMatchCompiler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fn := regexp.MustCompile(`function derivable_traits\(\): string\[\] \{\n  return \[([^\]]*)\];\n\}`).FindStringSubmatch(string(raw))
+	fn := regexp.MustCompile(`function derivable_traits\(\): string\[\] \{\n  \[([^\]]*)\]\n\}`).FindStringSubmatch(string(raw))
 	if fn == nil {
-		t.Fatal("compiler/checker.fern has no `function derivable_traits(): string[] { return [...]; }`")
+		t.Fatal("compiler/checker.fern has no `function derivable_traits(): string[] { [...] }`")
 	}
 	var compiler []string
 	for _, m := range regexp.MustCompile(`"([A-Za-z]+)"`).FindAllStringSubmatch(fn[1], -1) {

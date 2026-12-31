@@ -70,7 +70,7 @@ pub function check(f: ssa.SFunc, reg_of: i32[], m: Rules): string {
     pos = pos + b.insts.len() + 1;
   }
   let lanes: bool[] = if saved_float { ssa.lane_values(f) } else { [] };
-  return flow(Ctx { f: f, m: m, at: ssa.block_positions(f), start: start, loc: loc, regs: regs, nlocs: nlocs, lanes: lanes });
+  flow(Ctx { f: f, m: m, at: ssa.block_positions(f), start: start, loc: loc, regs: regs, nlocs: nlocs, lanes: lanes })
 }
 
 // Each value is in a register of its class that the rules do not deny.
@@ -92,7 +92,7 @@ function homes(f: ssa.SFunc, reg_of: i32[], m: Rules, regs: i32): string {
       return value(v) + " is in register " + util.i32_to_string(h) + " of the other class";
     }
   }
-  return "";
+  ""
 }
 
 function flow(c: Ctx): string {
@@ -128,7 +128,7 @@ function flow(c: Ctx): string {
       more = true;
     }
   }
-  return "";
+  ""
 }
 
 function with_successors(c: Ctx, own marks: bool[], bi: i32): bool[] {
@@ -140,11 +140,11 @@ function with_successors(c: Ctx, own marks: bool[], bi: i32): bool[] {
       marks = marks.with(to, true);
     }
   }
-  return marks;
+  marks
 }
 
 function block_at(c: Ctx, id: i32): i32 {
-  return if id >= 0 && id < c.at.len() { c.at[id] } else { -1 };
+  if id >= 0 && id < c.at.len() { c.at[id] } else { -1 }
 }
 
 function same(a: i32[], b: i32[]): bool {
@@ -156,7 +156,7 @@ function same(a: i32[], b: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The state at the start of block `bi`: a location holds a value when each
@@ -185,7 +185,7 @@ function state_in(c: Ctx, outs: i32[][], bi: i32, entry: bool): i32[] {
       acc = define(c, acc, ins);
     }
   }
-  return acc;
+  acc
 }
 
 // Each parameter is in its home when the function starts.
@@ -196,7 +196,7 @@ function entry_state(c: Ctx): i32[] {
       st = st.with(c.loc[p], p);
     }
   }
-  return st;
+  st
 }
 
 function meet(own a: i32[], b: i32[]): i32[] {
@@ -205,7 +205,7 @@ function meet(own a: i32[], b: i32[]): i32[] {
       a = a.with(i, -1);
     }
   }
-  return a;
+  a
 }
 
 function walk_block(c: Ctx, bi: i32, own st: i32[]): Walk {
@@ -245,11 +245,11 @@ function walk_block(c: Ctx, bi: i32, own st: i32[]): Walk {
   if bad >= 0 {
     return Walk { state: [], why: read_reason(c, st, bad, pos) };
   }
-  return Walk { state: without(st, c.m.clobber_first, mask_at(c.m.clobbers, pos)), why: "" };
+  Walk { state: without(st, c.m.clobber_first, mask_at(c.m.clobbers, pos)), why: "" }
 }
 
 function mask_at(masks: i32[], pos: i32): i32 {
-  return if pos < masks.len() { masks[pos] } else { 0 };
+  if pos < masks.len() { masks[pos] } else { 0 }
 }
 
 // `st` with no value in each register of `mask`, whose bit 0 is `first`.
@@ -261,14 +261,14 @@ function without(own st: i32[], first: i32, mask: i32): i32[] {
     }
     mask &= mask - 1;
   }
-  return st;
+  st
 }
 
 function without_range(own st: i32[], from: i32, to: i32): i32[] {
   for r in from..to {
     st = st.with(r, -1);
   }
-  return st;
+  st
 }
 
 // The values that the emitted code of instruction `k` reads. A carry in the
@@ -286,7 +286,7 @@ function operands(c: Ctx, blk: ssa.SBlock, k: i32): i32[] {
   if role == ssa.LinkCarry && k > 0 {
     return blk.insts[k - 1].args;
   }
-  return ins.args;
+  ins.args
 }
 
 // The first value of `vals` that its home does not hold, or -1. `k` is the
@@ -297,7 +297,7 @@ function unread(c: Ctx, st: i32[], vals: i32[], bi: i32, k: i32): i32 {
       return v;
     }
   }
-  return -1;
+  -1
 }
 
 function held(c: Ctx, st: i32[], v: i32): bool {
@@ -309,7 +309,7 @@ function held(c: Ctx, st: i32[], v: i32): bool {
     return true;
   }
   // A carry that stays in the flags, and the first add of `x + y + carry`.
-  return v < c.m.carry.len() && (c.m.carry[v] == ssa.FlagCarry || c.m.carry[v] == ssa.SkipCarry);
+  v < c.m.carry.len() && (c.m.carry[v] == ssa.FlagCarry || c.m.carry[v] == ssa.SkipCarry)
 }
 
 // The terminator reads its operand. The moves of each edge out of the block
@@ -331,7 +331,7 @@ function unread_at_end(c: Ctx, st: i32[], bi: i32): i32 {
       return bad;
     }
   }
-  return -1;
+  -1
 }
 
 // The first operand of a phi of `next` that the edge from block `bi` reads
@@ -353,7 +353,7 @@ function unread_on_edge(c: Ctx, st: i32[], bi: i32, next: ssa.SBlock): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 // Whether each path from the entry to instruction `k` of block `bi` defines
@@ -369,7 +369,7 @@ function defined_before(c: Ctx, v: i32, bi: i32, k: i32): bool {
   if at < 0 || entry < 0 || at == entry {
     return at != -1;
   }
-  return !reaches(c, entry, bi, at);
+  !reaches(c, entry, bi, at)
 }
 
 // The block that defines `v`, or -1 for none. -2 means block `bi` defines
@@ -388,7 +388,7 @@ function definition(c: Ctx, v: i32, bi: i32, k: i32): i32 {
       at = di;
     }
   }
-  return at;
+  at
 }
 
 // Whether a path goes from block `from` to block `to` and not through block
@@ -407,7 +407,7 @@ function reaches(c: Ctx, from: i32, to: i32, avoid: i32): bool {
       work = with_targets(c, work, b);
     }
   }
-  return false;
+  false
 }
 
 function with_targets(c: Ctx, own work: i32[], b: i32): i32[] {
@@ -419,7 +419,7 @@ function with_targets(c: Ctx, own work: i32[], b: i32): i32[] {
       work = work.append(to);
     }
   }
-  return work;
+  work
 }
 
 // `st` after the instruction at `k` changes the registers that are not its
@@ -436,7 +436,7 @@ function changed(c: Ctx, own st: i32[], blk: ssa.SBlock, k: i32, pos: i32): i32[
   if m.abi_reg >= 0 && ins.kind_tag == ssa.BinaryIns && ssa.binary_fixes_abi(ins.ir_kind) && !ssa.wide_product_at(blk, k - 1) {
     st = st.with(m.abi_reg, -1);
   }
-  return st;
+  st
 }
 
 function after_call(c: Ctx, own st: i32[], kind: ssa.CallCost): i32[] {
@@ -456,14 +456,14 @@ function after_call(c: Ctx, own st: i32[], kind: ssa.CallCost): i32[] {
       }
     }
   }
-  return st;
+  st
 }
 
 function define(c: Ctx, own st: i32[], ins: ssa.SInst): i32[] {
   if ins.result >= 0 && c.loc[ins.result] >= 0 {
     st = st.with(c.loc[ins.result], ins.result);
   }
-  return st;
+  st
 }
 
 // The result of `ins` is in a register that the instruction changes.
@@ -472,18 +472,18 @@ function fixed_result(c: Ctx, ins: ssa.SInst, before: i32): bool {
     return false;
   }
   let r = c.loc[ins.result] - c.m.before_first;
-  return r >= 0 && r < 31 && c.loc[ins.result] < c.regs && (before >> r & 1) != 0;
+  r >= 0 && r < 31 && c.loc[ins.result] < c.regs && (before >> r & 1) != 0
 }
 
 function value(v: i32): string {
-  return "v" + util.i32_to_string(v);
+  "v" + util.i32_to_string(v)
 }
 
 function place(c: Ctx, l: i32): string {
   if l >= c.regs {
     return "slot " + util.i32_to_string(l - c.regs);
   }
-  return "register " + util.i32_to_string(l);
+  "register " + util.i32_to_string(l)
 }
 
 function read_reason(c: Ctx, st: i32[], v: i32, pos: i32): string {
@@ -495,9 +495,9 @@ function read_reason(c: Ctx, st: i32[], v: i32, pos: i32): string {
   if st[l] < 0 {
     return head + " from " + place(c, l) + ", which holds no value on some path";
   }
-  return head + " from " + place(c, l) + ", which holds " + value(st[l]);
+  head + " from " + place(c, l) + ", which holds " + value(st[l])
 }
 
 function fixed_reason(c: Ctx, v: i32, pos: i32): string {
-  return "position " + util.i32_to_string(pos) + " writes " + value(v) + " to " + place(c, c.loc[v]) + ", which the instruction changes";
+  "position " + util.i32_to_string(pos) + " writes " + value(v) + " to " + place(c, c.loc[v]) + ", which the instruction changes"
 }

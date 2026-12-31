@@ -11,11 +11,11 @@ pub function at(fields: Field[], name: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 pub function has(fields: Field[], name: string): bool {
-  return at(fields, name) >= 0;
+  at(fields, name) >= 0
 }
 
 pub function get(fields: Field[], name: string): Option[string] {
@@ -23,7 +23,7 @@ pub function get(fields: Field[], name: string): Option[string] {
   if i < 0 {
     return None;
   }
-  return Some(fields[i].value);
+  Some(fields[i].value)
 }
 
 pub function insert(fields: Field[], name: string, value: string): Field[] {
@@ -31,7 +31,7 @@ pub function insert(fields: Field[], name: string, value: string): Field[] {
   if i < 0 {
     return fields.append(Field { name: name, value: value });
   }
-  return fields.with(i, Field { name: name, value: value });
+  fields.with(i, Field { name: name, value: value })
 }
 
 // `insert` only when no field has the name.
@@ -39,7 +39,7 @@ pub function or_insert(fields: Field[], name: string, value: string): Field[] {
   if has(fields, name) {
     return fields;
   }
-  return fields.append(Field { name: name, value: value });
+  fields.append(Field { name: name, value: value })
 }
 
 // The fields without `name`, and its value when it was there.
@@ -54,7 +54,7 @@ pub function remove(fields: Field[], name: string): (Field[], Option[string]) {
   for k in 0..last {
     out = out.append(if k == i { fields[last] } else { fields[k] });
   }
-  return (out, Some(value));
+  (out, Some(value))
 }
 
 // The head lines of the fields, each `name: value` and CRLF.
@@ -63,5 +63,5 @@ pub function lines(fields: Field[]): string {
   for f in fields {
     out += f"{f.name}: {f.value}\r\n";
   }
-  return out;
+  out
 }

@@ -1,22 +1,22 @@
 import "std/test";
 
 function test_string_count_pass(): test.TestOutcome {
-  return test.assert_string_count(
+  test.assert_string_count(
     "[ERROR] one\n[ERROR] two\n[INFO] three\n",
     "[ERROR]", 2,
-  );
+  )
 }
 
 function test_string_count_zero(): test.TestOutcome {
-  return test.assert_string_count("hello world", "xyz", 0);
+  test.assert_string_count("hello world", "xyz", 0)
 }
 
 function test_string_count_single_char(): test.TestOutcome {
-  return test.assert_string_count("a-b-c-d", "-", 3);
+  test.assert_string_count("a-b-c-d", "-", 3)
 }
 
 function test_string_count_overlap_non_overlap(): test.TestOutcome {
-  return test.assert_string_count("aaa", "aa", 1);
+  test.assert_string_count("aaa", "aa", 1)
 }
 
 function test_string_count_wrong_reports(): test.TestOutcome {
@@ -35,7 +35,7 @@ function test_string_count_wrong_reports(): test.TestOutcome {
 }
 
 function test_string_count_empty_haystack(): test.TestOutcome {
-  return test.assert_string_count("", "x", 0);
+  test.assert_string_count("", "x", 0)
 }
 
 function test_dir_listing_pass(r: test.TestRunner): test.TestRunner {
@@ -61,13 +61,13 @@ function test_dir_listing_pass(r: test.TestRunner): test.TestRunner {
     },
     Ok(_) => {}
   }
-  return rr.it(
+  rr.it(
     "listing matches multiset (sorted)",
     () => test.assert_eq_dir_listing(
       dir,
       ["mid.txt", "zebra.txt", "alpha.txt"],
     ),
-  );
+  )
 }
 
 function test_dir_listing_empty_dir(r: test.TestRunner): test.TestRunner {
@@ -76,10 +76,10 @@ function test_dir_listing_empty_dir(r: test.TestRunner): test.TestRunner {
     return rr;
   }
   let empty: string[] = [];
-  return rr.it(
+  rr.it(
     "empty dir matches empty list",
     () => test.assert_eq_dir_listing(dir, empty),
-  );
+  )
 }
 
 function test_dir_listing_extra_file_fails(r: test.TestRunner): test.TestRunner {
@@ -141,5 +141,5 @@ function main(): i32 {
   r = test_dir_listing_empty_dir(r);
   r = test_dir_listing_extra_file_fails(r);
   r = r.it("dir_listing missing dir", test_dir_listing_missing_dir);
-  return r.finish();
+  r.finish()
 }

@@ -13,5 +13,5 @@ function __fern_sp_exec_at(pre: usize, plen: i32, cmdz: usize, clen: i32, argv: 
   __raw_store8(b, plen + clen, 0);
   let rc = __syscall3(221, b as i64, argv as i64, envp as i64) as i32;
   let b_own = __raw_string(b, plen + clen + 1);
-  return rc;
+  rc
 }

@@ -18,7 +18,7 @@ function change(s: string, string_entry: bool, from: string, to: string): string
   require(body.len() == 2, "following definition");
   let parts = body[0].split(from);
   require(parts.len() > 1, "mutation present: " + from);
-  return outer[0] + name + ":\n" + parts.join(to) + after + ":\n" + body[1];
+  outer[0] + name + ":\n" + parts.join(to) + after + ":\n" + body[1]
 }
 
 function mutation(s: string, string_entry: bool, from: string, to: string, expected: bool): () {

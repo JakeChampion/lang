@@ -3,7 +3,7 @@ import "./ssalargefreewideclasses" as classes;
 pub struct Case { mode: i32, low: i64, high: i64, minimum: i32, maximum: i32, expected: i64[] }
 
 function batch_0(): Case[] {
-  return [
+  [
     Case { mode: 0, low: 65533 as i64, high: 65533 as i64, minimum: 0, maximum: 0, expected: [0 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 65534 as i64, high: 81917 as i64, minimum: 0, maximum: 0, expected: [1 as i64, 1 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 81918 as i64, high: 98301 as i64, minimum: 0, maximum: 0, expected: [2 as i64, 2 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -52,11 +52,11 @@ function batch_0(): Case[] {
     Case { mode: 0, low: 134217726 as i64, high: 536870908 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 536870909 as i64, high: 1073741820 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 1073741821 as i64, high: 1610612732 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_48(): Case[] {
-  return [
+  [
     Case { mode: 0, low: 1610612733 as i64, high: 2147483644 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 2147483645 as i64, high: 2684354556 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 2684354557 as i64, high: 3221225468 as i64, minimum: 0, maximum: 0, expected: [-(2 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -105,11 +105,11 @@ function batch_48(): Case[] {
     Case { mode: 0, low: 50331646 as i64, high: 58720253 as i64, minimum: 0, maximum: 0, expected: [39 as i64, 39 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 58720254 as i64, high: 67108861 as i64, minimum: 0, maximum: 0, expected: [40 as i64, 40 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 67108862 as i64, high: 83886077 as i64, minimum: 0, maximum: 0, expected: [41 as i64, 41 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_96(): Case[] {
-  return [
+  [
     Case { mode: 0, low: 83886078 as i64, high: 100663293 as i64, minimum: 0, maximum: 0, expected: [42 as i64, 42 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 100663294 as i64, high: 117440509 as i64, minimum: 0, maximum: 0, expected: [43 as i64, 43 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 117440510 as i64, high: 134217725 as i64, minimum: 0, maximum: 0, expected: [44 as i64, 44 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -158,11 +158,11 @@ function batch_96(): Case[] {
     Case { mode: 3, low: 16 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 917502 as i64, 1048573 as i64, 0 as i64, 0 as i64] },
     Case { mode: 3, low: 17 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 1048574 as i64, 1310717 as i64, 0 as i64, 0 as i64] },
     Case { mode: 3, low: 18 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 1310718 as i64, 1572861 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_144(): Case[] {
-  return [
+  [
     Case { mode: 3, low: 19 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 1572862 as i64, 1835005 as i64, 0 as i64, 0 as i64] },
     Case { mode: 3, low: 20 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 1835006 as i64, 2097149 as i64, 0 as i64, 0 as i64] },
     Case { mode: 3, low: 21 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 2097150 as i64, 2621437 as i64, 0 as i64, 0 as i64] },
@@ -211,11 +211,11 @@ function batch_144(): Case[] {
     Case { mode: 3, low: 64 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 2147483645 as i64, 2147483645 as i64, 0 as i64, 0 as i64] },
     Case { mode: 3, low: 65 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 2147483646 as i64, 2684354556 as i64, 0 as i64, 0 as i64] },
     Case { mode: 3, low: 66 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 2684354557 as i64, 3221225468 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_192(): Case[] {
-  return [
+  [
     Case { mode: 3, low: 67 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 3221225469 as i64, 3758096380 as i64, 0 as i64, 0 as i64] },
     Case { mode: 3, low: 68 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 3758096381 as i64, 4294967292 as i64, 0 as i64, 0 as i64] },
     Case { mode: 3, low: 69 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [70 as i64, 54 as i64, 4294967293 as i64, 4294967295 as i64, 0 as i64, 0 as i64] },
@@ -264,11 +264,11 @@ function batch_192(): Case[] {
     Case { mode: 0, low: 393213 as i64, high: 393213 as i64, minimum: 0, maximum: 0, expected: [10 as i64, 10 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 393214 as i64, high: 393214 as i64, minimum: 0, maximum: 0, expected: [11 as i64, 11 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 393213 as i64, high: 393214 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_240(): Case[] {
-  return [
+  [
     Case { mode: 0, low: 458748 as i64, high: 458748 as i64, minimum: 0, maximum: 0, expected: [11 as i64, 11 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 458749 as i64, high: 458749 as i64, minimum: 0, maximum: 0, expected: [11 as i64, 11 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 458750 as i64, high: 458750 as i64, minimum: 0, maximum: 0, expected: [12 as i64, 12 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -317,11 +317,11 @@ function batch_240(): Case[] {
     Case { mode: 0, low: 3145725 as i64, high: 3145725 as i64, minimum: 0, maximum: 0, expected: [22 as i64, 22 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 3145726 as i64, high: 3145726 as i64, minimum: 0, maximum: 0, expected: [23 as i64, 23 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 3145725 as i64, high: 3145726 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_288(): Case[] {
-  return [
+  [
     Case { mode: 0, low: 3670012 as i64, high: 3670012 as i64, minimum: 0, maximum: 0, expected: [23 as i64, 23 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 3670013 as i64, high: 3670013 as i64, minimum: 0, maximum: 0, expected: [23 as i64, 23 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 3670014 as i64, high: 3670014 as i64, minimum: 0, maximum: 0, expected: [24 as i64, 24 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -370,11 +370,11 @@ function batch_288(): Case[] {
     Case { mode: 0, low: 25165821 as i64, high: 25165821 as i64, minimum: 0, maximum: 0, expected: [34 as i64, 34 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 25165822 as i64, high: 25165822 as i64, minimum: 0, maximum: 0, expected: [35 as i64, 35 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 25165821 as i64, high: 25165822 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_336(): Case[] {
-  return [
+  [
     Case { mode: 0, low: 29360124 as i64, high: 29360124 as i64, minimum: 0, maximum: 0, expected: [35 as i64, 35 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 29360125 as i64, high: 29360125 as i64, minimum: 0, maximum: 0, expected: [35 as i64, 35 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 29360126 as i64, high: 29360126 as i64, minimum: 0, maximum: 0, expected: [36 as i64, 36 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -423,11 +423,11 @@ function batch_336(): Case[] {
     Case { mode: 0, low: 201326589 as i64, high: 201326589 as i64, minimum: 0, maximum: 0, expected: [46 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 201326590 as i64, high: 201326590 as i64, minimum: 0, maximum: 0, expected: [47 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 201326589 as i64, high: 201326590 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_384(): Case[] {
-  return [
+  [
     Case { mode: 0, low: 234881020 as i64, high: 234881020 as i64, minimum: 0, maximum: 0, expected: [47 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 234881021 as i64, high: 234881021 as i64, minimum: 0, maximum: 0, expected: [47 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 234881022 as i64, high: 234881022 as i64, minimum: 0, maximum: 0, expected: [48 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -476,11 +476,11 @@ function batch_384(): Case[] {
     Case { mode: 0, low: 1610612733 as i64, high: 1610612733 as i64, minimum: 0, maximum: 0, expected: [58 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 1610612734 as i64, high: 1610612734 as i64, minimum: 0, maximum: 0, expected: [59 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 1610612733 as i64, high: 1610612734 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_432(): Case[] {
-  return [
+  [
     Case { mode: 0, low: 1879048188 as i64, high: 1879048188 as i64, minimum: 0, maximum: 0, expected: [59 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 1879048189 as i64, high: 1879048189 as i64, minimum: 0, maximum: 0, expected: [59 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 0, low: 1879048190 as i64, high: 1879048190 as i64, minimum: 0, maximum: 0, expected: [60 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -529,11 +529,11 @@ function batch_432(): Case[] {
     Case { mode: 1, low: 4097 as i64, high: 5120 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 5121 as i64, high: 6144 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 6145 as i64, high: 7168 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_480(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 7169 as i64, high: 8191 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 8192 as i64, high: 8192 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 8193 as i64, high: 10240 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -582,11 +582,11 @@ function batch_480(): Case[] {
     Case { mode: 1, low: 8388609 as i64, high: 10485760 as i64, minimum: 0, maximum: 7, expected: [29 as i64, 29 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 10485761 as i64, high: 12582912 as i64, minimum: 0, maximum: 7, expected: [30 as i64, 30 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 12582913 as i64, high: 14680064 as i64, minimum: 0, maximum: 7, expected: [31 as i64, 31 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_528(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 14680065 as i64, high: 16777216 as i64, minimum: 0, maximum: 7, expected: [32 as i64, 32 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 16777217 as i64, high: 20971520 as i64, minimum: 0, maximum: 7, expected: [33 as i64, 33 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 20971521 as i64, high: 25165824 as i64, minimum: 0, maximum: 7, expected: [34 as i64, 34 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -635,11 +635,11 @@ function batch_528(): Case[] {
     Case { mode: 1, low: 16384 as i64, high: 16384 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 16385 as i64, high: 20480 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 20481 as i64, high: 24576 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_576(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 24577 as i64, high: 28672 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 28673 as i64, high: 32767 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 32768 as i64, high: 32768 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -688,11 +688,11 @@ function batch_576(): Case[] {
     Case { mode: 1, low: 41943041 as i64, high: 50331648 as i64, minimum: 0, maximum: 7, expected: [38 as i64, 38 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 50331649 as i64, high: 58720256 as i64, minimum: 0, maximum: 7, expected: [39 as i64, 39 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 58720257 as i64, high: 67108864 as i64, minimum: 0, maximum: 7, expected: [40 as i64, 40 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_624(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 67108865 as i64, high: 83886080 as i64, minimum: 0, maximum: 7, expected: [41 as i64, 41 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 83886081 as i64, high: 100663296 as i64, minimum: 0, maximum: 7, expected: [42 as i64, 42 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 100663297 as i64, high: 117440512 as i64, minimum: 0, maximum: 7, expected: [43 as i64, 43 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -741,11 +741,11 @@ function batch_624(): Case[] {
     Case { mode: 4, low: 22 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 5121 as i64, 6144 as i64, 0 as i64, 7 as i64] },
     Case { mode: 4, low: 23 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 6145 as i64, 7168 as i64, 0 as i64, 7 as i64] },
     Case { mode: 4, low: 24 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 7169 as i64, 8191 as i64, 0 as i64, 7 as i64] },
-  ];
+  ]
 }
 
 function batch_672(): Case[] {
-  return [
+  [
     Case { mode: 4, low: 25 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 8192 as i64, 8192 as i64, 0 as i64, 7 as i64] },
     Case { mode: 4, low: 26 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 8193 as i64, 10240 as i64, 0 as i64, 7 as i64] },
     Case { mode: 4, low: 27 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 10241 as i64, 12288 as i64, 0 as i64, 7 as i64] },
@@ -794,11 +794,11 @@ function batch_672(): Case[] {
     Case { mode: 4, low: 70 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 10485761 as i64, 12582912 as i64, 0 as i64, 7 as i64] },
     Case { mode: 4, low: 71 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 12582913 as i64, 14680064 as i64, 0 as i64, 7 as i64] },
     Case { mode: 4, low: 72 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 14680065 as i64, 16777216 as i64, 0 as i64, 7 as i64] },
-  ];
+  ]
 }
 
 function batch_720(): Case[] {
-  return [
+  [
     Case { mode: 4, low: 73 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 16777217 as i64, 20971520 as i64, 0 as i64, 7 as i64] },
     Case { mode: 4, low: 74 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 20971521 as i64, 25165824 as i64, 0 as i64, 7 as i64] },
     Case { mode: 4, low: 75 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 25165825 as i64, 29360128 as i64, 0 as i64, 7 as i64] },
@@ -847,11 +847,11 @@ function batch_720(): Case[] {
     Case { mode: 1, low: 114689 as i64, high: 114689 as i64, minimum: 0, maximum: 7, expected: [4 as i64, 4 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 114688 as i64, high: 114689 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 131071 as i64, high: 131071 as i64, minimum: 0, maximum: 7, expected: [4 as i64, 4 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_768(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 131072 as i64, high: 131072 as i64, minimum: 0, maximum: 7, expected: [4 as i64, 4 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 131073 as i64, high: 131073 as i64, minimum: 0, maximum: 7, expected: [5 as i64, 5 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 131072 as i64, high: 131073 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -900,11 +900,11 @@ function batch_768(): Case[] {
     Case { mode: 1, low: 917505 as i64, high: 917505 as i64, minimum: 0, maximum: 7, expected: [16 as i64, 16 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 917504 as i64, high: 917505 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 1048575 as i64, high: 1048575 as i64, minimum: 0, maximum: 7, expected: [16 as i64, 16 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_816(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 1048576 as i64, high: 1048576 as i64, minimum: 0, maximum: 7, expected: [16 as i64, 16 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 1048577 as i64, high: 1048577 as i64, minimum: 0, maximum: 7, expected: [17 as i64, 17 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 1048576 as i64, high: 1048577 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -953,11 +953,11 @@ function batch_816(): Case[] {
     Case { mode: 1, low: 7340033 as i64, high: 7340033 as i64, minimum: 0, maximum: 7, expected: [28 as i64, 28 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 7340032 as i64, high: 7340033 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 8388607 as i64, high: 8388607 as i64, minimum: 0, maximum: 7, expected: [28 as i64, 28 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_864(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 8388608 as i64, high: 8388608 as i64, minimum: 0, maximum: 7, expected: [28 as i64, 28 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 8388609 as i64, high: 8388609 as i64, minimum: 0, maximum: 7, expected: [29 as i64, 29 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 8388608 as i64, high: 8388609 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1006,11 +1006,11 @@ function batch_864(): Case[] {
     Case { mode: 1, low: 58720257 as i64, high: 58720257 as i64, minimum: 0, maximum: 7, expected: [40 as i64, 40 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 58720256 as i64, high: 58720257 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 67108863 as i64, high: 67108863 as i64, minimum: 0, maximum: 7, expected: [40 as i64, 40 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_912(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 67108864 as i64, high: 67108864 as i64, minimum: 0, maximum: 7, expected: [40 as i64, 40 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 67108865 as i64, high: 67108865 as i64, minimum: 0, maximum: 7, expected: [41 as i64, 41 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 67108864 as i64, high: 67108865 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1059,11 +1059,11 @@ function batch_912(): Case[] {
     Case { mode: 1, low: 469762049 as i64, high: 469762049 as i64, minimum: 0, maximum: 7, expected: [52 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 469762048 as i64, high: 469762049 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 536870911 as i64, high: 536870911 as i64, minimum: 0, maximum: 7, expected: [52 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_960(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 536870912 as i64, high: 536870912 as i64, minimum: 0, maximum: 7, expected: [52 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 536870913 as i64, high: 536870913 as i64, minimum: 0, maximum: 7, expected: [53 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 536870912 as i64, high: 536870913 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1112,11 +1112,11 @@ function batch_960(): Case[] {
     Case { mode: 1, low: 1152921504606846976 as i64, high: 1152921504606846976 as i64, minimum: 1, maximum: 7, expected: [-(2 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 65533 as i64, high: 4294967295 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 536870909 as i64, high: 536870909 as i64, minimum: 0, maximum: 7, expected: [52 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1008(): Case[] {
-  return [
+  [
     Case { mode: 1, low: 536870912 as i64, high: 536870912 as i64, minimum: 0, maximum: 7, expected: [52 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 2147483646 as i64, high: 2147483646 as i64, minimum: 0, maximum: 7, expected: [60 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 1, low: 2147483649 as i64, high: 2147483649 as i64, minimum: 0, maximum: 7, expected: [-(2 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1165,11 +1165,11 @@ function batch_1008(): Case[] {
     Case { mode: 2, low: 65534 as i64, high: 81917 as i64, minimum: 0, maximum: 7, expected: [1 as i64, 1 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 81918 as i64, high: 98301 as i64, minimum: 0, maximum: 7, expected: [2 as i64, 2 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 98302 as i64, high: 114685 as i64, minimum: 0, maximum: 7, expected: [3 as i64, 3 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1056(): Case[] {
-  return [
+  [
     Case { mode: 2, low: 114686 as i64, high: 131069 as i64, minimum: 0, maximum: 7, expected: [4 as i64, 4 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 131070 as i64, high: 163837 as i64, minimum: 0, maximum: 7, expected: [5 as i64, 5 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 163838 as i64, high: 196605 as i64, minimum: 0, maximum: 7, expected: [6 as i64, 6 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1218,11 +1218,11 @@ function batch_1056(): Case[] {
     Case { mode: 2, low: 318 as i64, high: 381 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 382 as i64, high: 445 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 446 as i64, high: 508 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1104(): Case[] {
-  return [
+  [
     Case { mode: 2, low: 509 as i64, high: 509 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 510 as i64, high: 637 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 638 as i64, high: 765 as i64, minimum: 0, maximum: 7, expected: [-(3 as i64), -(3 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1271,11 +1271,11 @@ function batch_1104(): Case[] {
     Case { mode: 2, low: 327678 as i64, high: 393213 as i64, minimum: 0, maximum: 7, expected: [10 as i64, 10 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 393214 as i64, high: 458749 as i64, minimum: 0, maximum: 7, expected: [11 as i64, 11 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 458750 as i64, high: 524285 as i64, minimum: 0, maximum: 7, expected: [12 as i64, 12 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1152(): Case[] {
-  return [
+  [
     Case { mode: 2, low: 524286 as i64, high: 655357 as i64, minimum: 0, maximum: 7, expected: [13 as i64, 13 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 655358 as i64, high: 786429 as i64, minimum: 0, maximum: 7, expected: [14 as i64, 14 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 786430 as i64, high: 917501 as i64, minimum: 0, maximum: 7, expected: [15 as i64, 15 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1324,11 +1324,11 @@ function batch_1152(): Case[] {
     Case { mode: 2, low: 1342177278 as i64, high: 1610612733 as i64, minimum: 0, maximum: 7, expected: [58 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 1610612734 as i64, high: 1879048189 as i64, minimum: 0, maximum: 7, expected: [59 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 1879048190 as i64, high: 2147483645 as i64, minimum: 0, maximum: 7, expected: [60 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1200(): Case[] {
-  return [
+  [
     Case { mode: 2, low: 2147483646 as i64, high: 2305843009213693948 as i64, minimum: 0, maximum: 7, expected: [-(2 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 5, low: -(1 as i64), high: 0 as i64, minimum: 0, maximum: 0, expected: [-(1 as i64), 87 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 5, low: 0 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1377,11 +1377,11 @@ function batch_1200(): Case[] {
     Case { mode: 5, low: 43 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 81918 as i64, 98301 as i64, 0 as i64, 7 as i64] },
     Case { mode: 5, low: 44 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 98302 as i64, 114685 as i64, 0 as i64, 7 as i64] },
     Case { mode: 5, low: 45 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 114686 as i64, 131069 as i64, 0 as i64, 7 as i64] },
-  ];
+  ]
 }
 
 function batch_1248(): Case[] {
-  return [
+  [
     Case { mode: 5, low: 46 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 131070 as i64, 163837 as i64, 0 as i64, 7 as i64] },
     Case { mode: 5, low: 47 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 163838 as i64, 196605 as i64, 0 as i64, 7 as i64] },
     Case { mode: 5, low: 48 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 196606 as i64, 229373 as i64, 0 as i64, 7 as i64] },
@@ -1430,11 +1430,11 @@ function batch_1248(): Case[] {
     Case { mode: 5, low: 91 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 335544318 as i64, 402653181 as i64, 0 as i64, 7 as i64] },
     Case { mode: 5, low: 92 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 402653182 as i64, 469762045 as i64, 0 as i64, 7 as i64] },
     Case { mode: 5, low: 93 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 469762046 as i64, 536870909 as i64, 0 as i64, 7 as i64] },
-  ];
+  ]
 }
 
 function batch_1296(): Case[] {
-  return [
+  [
     Case { mode: 5, low: 94 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 536870910 as i64, 671088637 as i64, 0 as i64, 7 as i64] },
     Case { mode: 5, low: 95 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 671088638 as i64, 805306365 as i64, 0 as i64, 7 as i64] },
     Case { mode: 5, low: 96 as i64, high: 0 as i64, minimum: 0, maximum: 0, expected: [103 as i64, 87 as i64, 805306366 as i64, 939524093 as i64, 0 as i64, 7 as i64] },
@@ -1483,11 +1483,11 @@ function batch_1296(): Case[] {
     Case { mode: 2, low: 262141 as i64, high: 262142 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 327676 as i64, high: 327676 as i64, minimum: 0, maximum: 7, expected: [9 as i64, 9 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 327677 as i64, high: 327677 as i64, minimum: 0, maximum: 7, expected: [9 as i64, 9 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1344(): Case[] {
-  return [
+  [
     Case { mode: 2, low: 327678 as i64, high: 327678 as i64, minimum: 0, maximum: 7, expected: [10 as i64, 10 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 327677 as i64, high: 327678 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 393212 as i64, high: 393212 as i64, minimum: 0, maximum: 7, expected: [10 as i64, 10 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1536,11 +1536,11 @@ function batch_1344(): Case[] {
     Case { mode: 2, low: 2097149 as i64, high: 2097150 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 2621436 as i64, high: 2621436 as i64, minimum: 0, maximum: 7, expected: [21 as i64, 21 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 2621437 as i64, high: 2621437 as i64, minimum: 0, maximum: 7, expected: [21 as i64, 21 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1392(): Case[] {
-  return [
+  [
     Case { mode: 2, low: 2621438 as i64, high: 2621438 as i64, minimum: 0, maximum: 7, expected: [22 as i64, 22 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 2621437 as i64, high: 2621438 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 3145724 as i64, high: 3145724 as i64, minimum: 0, maximum: 7, expected: [22 as i64, 22 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1589,11 +1589,11 @@ function batch_1392(): Case[] {
     Case { mode: 2, low: 16777213 as i64, high: 16777214 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 20971516 as i64, high: 20971516 as i64, minimum: 0, maximum: 7, expected: [33 as i64, 33 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 20971517 as i64, high: 20971517 as i64, minimum: 0, maximum: 7, expected: [33 as i64, 33 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1440(): Case[] {
-  return [
+  [
     Case { mode: 2, low: 20971518 as i64, high: 20971518 as i64, minimum: 0, maximum: 7, expected: [34 as i64, 34 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 20971517 as i64, high: 20971518 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 25165820 as i64, high: 25165820 as i64, minimum: 0, maximum: 7, expected: [34 as i64, 34 as i64, 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1642,11 +1642,11 @@ function batch_1440(): Case[] {
     Case { mode: 2, low: 134217725 as i64, high: 134217726 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(1 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 167772156 as i64, high: 167772156 as i64, minimum: 0, maximum: 7, expected: [45 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 167772157 as i64, high: 167772157 as i64, minimum: 0, maximum: 7, expected: [45 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1488(): Case[] {
-  return [
+  [
     Case { mode: 2, low: 167772158 as i64, high: 167772158 as i64, minimum: 0, maximum: 7, expected: [46 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 167772157 as i64, high: 167772158 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 201326588 as i64, high: 201326588 as i64, minimum: 0, maximum: 7, expected: [46 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1695,11 +1695,11 @@ function batch_1488(): Case[] {
     Case { mode: 2, low: 1073741821 as i64, high: 1073741822 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 1342177276 as i64, high: 1342177276 as i64, minimum: 0, maximum: 7, expected: [57 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 1342177277 as i64, high: 1342177277 as i64, minimum: 0, maximum: 7, expected: [57 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function batch_1536(): Case[] {
-  return [
+  [
     Case { mode: 2, low: 1342177278 as i64, high: 1342177278 as i64, minimum: 0, maximum: 7, expected: [58 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 1342177277 as i64, high: 1342177278 as i64, minimum: 0, maximum: 7, expected: [-(1 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 1610612732 as i64, high: 1610612732 as i64, minimum: 0, maximum: 7, expected: [58 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
@@ -1730,7 +1730,7 @@ function batch_1536(): Case[] {
     Case { mode: 2, low: 536870912 as i64, high: 536870912 as i64, minimum: 0, maximum: 7, expected: [53 as i64, -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 2147483646 as i64, high: 2147483646 as i64, minimum: 0, maximum: 7, expected: [-(2 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
     Case { mode: 2, low: 2147483649 as i64, high: 2147483649 as i64, minimum: 0, maximum: 7, expected: [-(2 as i64), -(2 as i64), 0 as i64, 0 as i64, 0 as i64, 0 as i64] },
-  ];
+  ]
 }
 
 function check(cases: Case[]): bool {
@@ -1745,7 +1745,7 @@ function check(cases: Case[]): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 pub function run(): bool {
@@ -1848,5 +1848,5 @@ pub function run(): bool {
   if !check(batch_1536()) {
     return false;
   }
-  return true;
+  true
 }

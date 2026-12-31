@@ -28,14 +28,14 @@ pub function same(a: physicalbody.Origin, b: physicalbody.Origin): bool {
   if let Some(_) = b.helper {
     return false;
   }
-  return true;
+  true
 }
 
 function unknown(origin: physicalbody.Origin): bool {
   if let Some(_) = origin.helper {
     return false;
   }
-  return true;
+  true
 }
 
 function nominal(rows: physicalbody.Origin[], ty: typeinfo.Type): () {

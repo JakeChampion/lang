@@ -830,7 +830,7 @@ type classTable struct {
 }
 
 func emitTable(b *strings.Builder, name, table string) {
-	fmt.Fprintf(b, "function %s(): string {\n    return \"%s\";\n}\n\n", name, table)
+	fmt.Fprintf(b, "function %s(): string {\n    \"%s\"\n}\n\n", name, table)
 }
 
 func tables() (caseT string, runs []run, classes map[string]classTable) {
@@ -1791,7 +1791,7 @@ func graphemeScanner(signature, setup, empty, boundary, finish string) string {
         prev = cls;
         i += w;
     }
-    return %s;
+    %s
 }
 
 `, signature, setup, empty, boundary, finish)
@@ -1917,21 +1917,21 @@ import "std/utf8" as utf8;
 function _fld(t: string, i: i32): i32 {
     let v = (t[i] as i32 << 24) | (t[i + 1] as i32 << 16) | (t[i + 2] as i32 << 8) | t[i + 3] as i32;
     let w = v - 0x30303030 - (((v + 0x23232323) >> 7) & 0x01010101);
-    return (w & 63) | ((w >> 2) & 0xfc0) | ((w >> 4) & 0x3f000) | ((w >> 6) & 0xfc0000);
+    (w & 63) | ((w >> 2) & 0xfc0) | ((w >> 4) & 0x3f000) | ((w >> 6) & 0xfc0000)
 }
 
 // The two digits at i as one number.
 function _fld2(t: string, i: i32): i32 {
     let v = (t[i] as i32 << 8) | t[i + 1] as i32;
     let w = v - 0x3030 - (((v + 0x2323) >> 7) & 0x0101);
-    return (w & 63) | ((w >> 2) & 0xfc0);
+    (w & 63) | ((w >> 2) & 0xfc0)
 }
 
 // The block of cp in the staged table of the index x and the chunks y. Entry
 // s of x is the chunk of the superpage s of 4096 code points, and entry p of
 // a chunk is the block of its page p of 128 code points.
 function _staged_block(x: string, y: string, cp: i32): i32 {
-    return _fld2(y, _fld2(x, 2 * (cp >> 12)) * 64 + ((cp >> 6) & 62));
+    _fld2(y, _fld2(x, 2 * (cp >> 12)) * 64 + ((cp >> 6) & 62))
 }
 
 // The value of cp in the staged table of x, y and the blocks t, where a
@@ -1940,7 +1940,7 @@ function _staged_block(x: string, y: string, cp: i32): i32 {
 function _staged(x: string, y: string, t: string, cp: i32): i32 {
     if cp >> 12 >= x.len() / 2 { return 0; }
     let c = t[_staged_block(x, y, cp) * 128 + (cp & 127)] as i32;
-    return c - 48 - ((c + 35) >> 7);
+    c - 48 - ((c + 35) >> 7)
 }
 
 // The bit of cp in the staged table of x, y and the blocks t, where a block
@@ -1948,7 +1948,7 @@ function _staged(x: string, y: string, t: string, cp: i32): i32 {
 function _staged_bit(x: string, y: string, t: string, cp: i32): bool {
     if cp >> 12 >= x.len() / 2 { return false; }
     let c = t[_staged_block(x, y, cp) * 32 + ((cp >> 2) & 31)] as i32;
-    return (((c - 48) >> (cp & 3)) & 1) != 0;
+    (((c - 48) >> (cp & 3)) & 1) != 0
 }
 
 // The first and the last row that can hold cp in a table of n rows with the
@@ -1960,7 +1960,7 @@ function _rows(x: string, n: i32, cp: i32): (i32, i32) {
     let p = (cp >> 7).min(last);
     let lo = _fld2(x, 2 * p);
     if p == last { return (lo, n - 1); }
-    return (lo, _fld2(x, 2 * p + 2).min(n - 1));
+    (lo, _fld2(x, 2 * p + 2).min(n - 1))
 }
 
 function _case_apply(cp: i32, want_upper: bool): i32 {
@@ -1985,7 +1985,7 @@ function _case_apply(cp: i32, want_upper: bool): i32 {
             return cp + 1 - odd;
         }
     }
-    return cp;
+    cp
 }
 
 function _upper_cp(cp: i32): i32 {
@@ -1993,7 +1993,7 @@ function _upper_cp(cp: i32): i32 {
         if cp >= 97 && cp <= 122 { return cp - 32; }
         return cp;
     }
-    return _case_apply(cp, true);
+    _case_apply(cp, true)
 }
 
 function _lower_cp(cp: i32): i32 {
@@ -2001,7 +2001,7 @@ function _lower_cp(cp: i32): i32 {
         if cp >= 65 && cp <= 90 { return cp + 32; }
         return cp;
     }
-    return _case_apply(cp, false);
+    _case_apply(cp, false)
 }
 
 function _is_ascii(s: string): bool {
@@ -2011,7 +2011,7 @@ function _is_ascii(s: string): bool {
         if s[i] >= 128 { return false; }
         i += 1;
     }
-    return true;
+    true
 }
 
 function _ascii_fold(s: string, from: i32, to: i32): string {
@@ -2060,7 +2060,7 @@ function _full_case_append(out: char[], cp: i32, want_upper: bool): char[] {
             return out;
         }
     }
-    return out.append(_case_apply(cp, want_upper) as char);
+    out.append(_case_apply(cp, want_upper) as char)
 }
 
 function _final_sigma(s: string, at: i32, sigma_len: i32): bool {
@@ -2092,7 +2092,7 @@ function _final_sigma(s: string, at: i32, sigma_len: i32): bool {
         if _in_ranges(_caseignorable_ranges(), cp2) { i += w; }
         else { return !_in_ranges(_cased_ranges(), cp2); }
     }
-    return true;
+    true
 }
 
 // _map_upper and _map_lower decode ` + "`s`" + `, map every code point, and
@@ -2122,7 +2122,7 @@ function _map_upper(s: string): string {
             None => { out = out.append(65533 as char); i += 1; }
         }
     }
-    return utf8.encode_all(out);
+    utf8.encode_all(out)
 }
 
 function _map_lower(s: string): string {
@@ -2142,7 +2142,7 @@ function _map_lower(s: string): string {
             None => { out = out.append(65533 as char); i += 1; }
         }
     }
-    return utf8.encode_all(out);
+    utf8.encode_all(out)
 }
 
 // ` + "`s.to_upper()`" + ` — ` + "`s`" + ` uppercased with FULL Unicode mapping, so
@@ -2150,7 +2150,7 @@ function _map_lower(s: string): string {
 // a byte fold and never touches a table.
 pub function (s: string) to_upper(): string {
     if _is_ascii(s) { return _ascii_fold(s, 97, 65); }
-    return _map_upper(s);
+    _map_upper(s)
 }
 
 // ` + "`s.to_lower()`" + ` — ` + "`s`" + ` lowercased with FULL Unicode mapping.
@@ -2158,7 +2158,7 @@ pub function (s: string) to_upper(): string {
 // medial one ` + "`σ`" + `.
 pub function (s: string) to_lower(): string {
     if _is_ascii(s) { return _ascii_fold(s, 65, 97); }
-    return _map_lower(s);
+    _map_lower(s)
 }
 
 // _fold_append appends the case-folded form of one code point.
@@ -2185,7 +2185,7 @@ function _fold_append(out: char[], cp: i32): char[] {
             return out;
         }
     }
-    return out.append(_lower_cp(cp) as char);
+    out.append(_lower_cp(cp) as char)
 }
 
 // ` + "`s.case_fold()`" + ` — ` + "`s`" + ` mapped to a form suitable for caseless comparison.
@@ -2206,7 +2206,7 @@ pub function (s: string) case_fold(): string {
             None => { out = out.append(65533 as char); i += 1; }
         }
     }
-    return utf8.encode_all(out);
+    utf8.encode_all(out)
 }
 
 // ` + "`a.eq_ignore_case(b)`" + ` — caseless equality under full case FOLDING, so
@@ -2229,13 +2229,13 @@ pub function (a: string) eq_ignore_case(b: string): bool {
         }
         return true;
     }
-    return a.case_fold() == b.case_fold();
+    a.case_fold() == b.case_fold()
 }
 
 function _swap_case_cp(cp: i32): i32 {
     if _is_upper_cp(cp) { return _lower_cp(cp); }
     if _is_lower_cp(cp) { return _upper_cp(cp); }
-    return cp;
+    cp
 }
 
 // ` + "`s.swap_case()`" + ` — every uppercase code point becomes lowercase and vice
@@ -2269,7 +2269,7 @@ pub function (s: string) swap_case(): string {
             None => { out = out.append(65533 as char); i += 1; }
         }
     }
-    return utf8.encode_all(out);
+    utf8.encode_all(out)
 }
 
 // ` + "`s.capitalize()`" + ` — uppercase the FIRST code point, leave the rest
@@ -2316,11 +2316,11 @@ pub function (s: string) title_case(): string {
             }
         }
     }
-    return utf8.encode_all(out);
+    utf8.encode_all(out)
 }
 
 function _in_ranges(t: string, cp: i32): bool {
-    return _in_rows(t, 0, t.len() / 8 - 1, cp);
+    _in_rows(t, 0, t.len() / 8 - 1, cp)
 }
 
 // Whether a range of the rows from first to last of t holds cp.
@@ -2334,77 +2334,77 @@ function _in_rows(t: string, first: i32, last: i32, cp: i32): bool {
         else if cp > _fld(t, base + 4) { lo = mid + 1; }
         else { return true; }
     }
-    return false;
+    false
 }
 
 function _is_letter_cp(cp: i32): bool {
     if cp < 128 { return (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122); }
-    return _in_ranges(_letter_ranges(), cp);
+    _in_ranges(_letter_ranges(), cp)
 }
 
 function _is_digit_cp(cp: i32): bool {
     if cp < 128 { return cp >= 48 && cp <= 57; }
-    return _in_ranges(_digit_ranges(), cp);
+    _in_ranges(_digit_ranges(), cp)
 }
 
 function _is_alnum_cp(cp: i32): bool {
-    return _is_letter_cp(cp) || _is_digit_cp(cp);
+    _is_letter_cp(cp) || _is_digit_cp(cp)
 }
 
 function _is_whitespace_cp(cp: i32): bool {
     if cp < 128 { return cp == 32 || (cp >= 9 && cp <= 13); }
-    return _in_ranges(_space_ranges(), cp);
+    _in_ranges(_space_ranges(), cp)
 }
 
 function _is_upper_cp(cp: i32): bool {
     if cp < 128 { return cp >= 65 && cp <= 90; }
-    return _in_ranges(_upper_ranges(), cp);
+    _in_ranges(_upper_ranges(), cp)
 }
 
 function _is_lower_cp(cp: i32): bool {
     if cp < 128 { return cp >= 97 && cp <= 122; }
-    return _in_ranges(_lower_ranges(), cp);
+    _in_ranges(_lower_ranges(), cp)
 }
 
 
 
 pub function (c: char) to_upper(): char {
-    return _upper_cp(c as i32) as char;
+    _upper_cp(c as i32) as char
 }
 
 pub function (c: char) to_lower(): char {
-    return _lower_cp(c as i32) as char;
+    _lower_cp(c as i32) as char
 }
 
 pub function (c: char) is_letter(): bool {
-    return _is_letter_cp(c as i32);
+    _is_letter_cp(c as i32)
 }
 
 pub function (c: char) is_digit(): bool {
-    return _is_digit_cp(c as i32);
+    _is_digit_cp(c as i32)
 }
 
 // ` + "`c.is_alphanumeric()`" + ` — a letter or a decimal digit.
 pub function (c: char) is_alphanumeric(): bool {
-    return _is_alnum_cp(c as i32);
+    _is_alnum_cp(c as i32)
 }
 
 pub function (c: char) is_whitespace(): bool {
-    return _is_whitespace_cp(c as i32);
+    _is_whitespace_cp(c as i32)
 }
 
 pub function (c: char) is_upper(): bool {
-    return _is_upper_cp(c as i32);
+    _is_upper_cp(c as i32)
 }
 
 pub function (c: char) is_lower(): bool {
-    return _is_lower_cp(c as i32);
+    _is_lower_cp(c as i32)
 }
 
 // A mark: of the general category Mn, Mc or Me.
 pub function (c: char) is_mark(): bool {
     // U+0300 is the first mark.
-    return c as i32 >= 0x300 && _staged_bit(_mark_index(), _mark_pages(), _mark_table(), c as i32);
+    c as i32 >= 0x300 && _staged_bit(_mark_index(), _mark_pages(), _mark_table(), c as i32)
 }
 
 function _all_cp(s: string, kind: i32): bool {
@@ -2423,18 +2423,18 @@ function _all_cp(s: string, kind: i32): bool {
         else { if !_is_digit_cp(cp) { return false; } }
         i += w;
     }
-    return true;
+    true
 }
 
 // ` + "`is_letters(s)`" + ` — every code point is a Unicode letter, so ` + "`élan`" + ` and
 // ` + "`Ελλάδα`" + ` qualify where the byte-wise ASCII check rejects them.
 pub function (s: string) is_letters(): bool {
-    return _all_cp(s, 0);
+    _all_cp(s, 0)
 }
 
 // ` + "`is_alphanumeric(s)`" + ` — every code point is a letter or a decimal digit.
 pub function (s: string) is_alphanumeric(): bool {
-    return _all_cp(s, 1);
+    _all_cp(s, 1)
 }
 
 // ` + "`is_digits(s)`" + ` — every code point is a Unicode decimal digit (category
@@ -2442,21 +2442,21 @@ pub function (s: string) is_alphanumeric(): bool {
 // ASCII 0-9. Note this is a DIGIT test, not a number-parse test: it says
 // nothing about signs, separators or overflow.
 pub function (s: string) is_digits(): bool {
-    return _all_cp(s, 2);
+    _all_cp(s, 2)
 }
 
 function _ccc_of(cp: char): i32 {
-    return _fld2(_ccc_value_table(), 2 * _staged(_ccc_index(), _ccc_pages(), _ccc_table(), cp as i32));
+    _fld2(_ccc_value_table(), 2 * _staged(_ccc_index(), _ccc_pages(), _ccc_table(), cp as i32))
 }
 
 // A character that has a canonical decomposition, Hangul syllables included.
 function _decomposes(n: i32): bool {
-    return _staged_bit(_nfd_no_index(), _nfd_no_pages(), _nfd_no_table(), n);
+    _staged_bit(_nfd_no_index(), _nfd_no_pages(), _nfd_no_table(), n)
 }
 
 // A character that is the second of the pair of a primary composite.
 function _combines_left(n: i32): bool {
-    return _staged_bit(_nfc_maybe_index(), _nfc_maybe_pages(), _nfc_maybe_table(), n);
+    _staged_bit(_nfc_maybe_index(), _nfc_maybe_pages(), _nfc_maybe_table(), n)
 }
 
 function _decomp_append(out: char[], cp: char): char[] {
@@ -2491,7 +2491,7 @@ function _decomp_append(out: char[], cp: char): char[] {
             return out;
         }
     }
-    return out.append(cp);
+    out.append(cp)
 }
 
 function _canon_order(cps: char[]): char[] {
@@ -2511,7 +2511,7 @@ function _canon_order(cps: char[]): char[] {
         }
         i += 1;
     }
-    return cps;
+    cps
 }
 
 function _compose_pair(a: char, b: char): i32 {
@@ -2536,7 +2536,7 @@ function _compose_pair(a: char, b: char): i32 {
         else if x > ka || (x == ka && y > kb) { lo = mid + 1; }
         else { return _fld(t, base + 8); }
     }
-    return 0;
+    0
 }
 
 function _nfd_cps(s: string): char[] {
@@ -2547,7 +2547,7 @@ function _nfd_cps(s: string): char[] {
         out = _decomp_append(out, cps[i]);
         i += 1;
     }
-    return _canon_order(out);
+    _canon_order(out)
 }
 
 function _compose(cps: char[]): char[] {
@@ -2581,17 +2581,17 @@ function _compose(cps: char[]): char[] {
         }
         i += 1;
     }
-    return out;
+    out
 }
 
 pub function nfd(s: string): string {
     if _is_ascii(s) { return s; }
-    return utf8.encode_all(_nfd_cps(s));
+    utf8.encode_all(_nfd_cps(s))
 }
 
 pub function nfc(s: string): string {
     if _is_ascii(s) { return s; }
-    return utf8.encode_all(_compose(_nfd_cps(s)));
+    utf8.encode_all(_compose(_nfd_cps(s)))
 }
 
 pub function is_nfd(s: string): bool {
@@ -2607,7 +2607,7 @@ pub function is_nfd(s: string): bool {
         prev_cc = cc;
         i += 1;
     }
-    return true;
+    true
 }
 
 pub function is_nfc(s: string): bool {
@@ -2625,12 +2625,12 @@ pub function is_nfc(s: string): bool {
         prev_cc = cc;
         i += 1;
     }
-    return true;
+    true
 }
 
 pub function eq_canonical(a: string, b: string): bool {
     if a == b { return true; }
-    return nfc(a) == nfc(b);
+    nfc(a) == nfc(b)
 }
 
 `)
@@ -2661,11 +2661,11 @@ pub function eq_canonical(a: string, b: string): bool {
         else if n > _fld(t, base + 4) { lo = mid + 1; }
         else { return _fld(t, base + 8); }
     }
-    return 0;
+    0
 }
 
 function _is_extpict(cp: char): bool {
-    return _in_ranges(_extpict_ranges(), cp as i32);
+    _in_ranges(_extpict_ranges(), cp as i32)
 }
 
 function _gcb_break(prev: i32, cur: i32, ri: i32, pict: i32, cur_pict: bool): bool {
@@ -2680,14 +2680,14 @@ function _gcb_break(prev: i32, cur: i32, ri: i32, pict: i32, cur_pict: bool): bo
     if prev == $PREPEND { return false; }
     if pict == 2 && cur_pict { return false; }
     if prev == $RI && cur == $RI && ri % 2 == 1 { return false; }
-    return true;
+    true
 }
 
 function _pict_next(pict: i32, cls: i32, cur_pict: bool): i32 {
     if cur_pict { return 1; }
     if pict == 1 && cls == $EXTEND { return 1; }
     if pict == 1 && cls == $ZWJ { return 2; }
-    return 0;
+    0
 }
 
 // Byte offset following the grapheme beginning at start, or None if start
@@ -2710,7 +2710,7 @@ pub function grapheme_end(s: string, start: i32): Option[i32] {
         prev = cls;
         i += next.1;
     }
-    return Some(i);
+    Some(i)
 }
 
 ` + graphemeScanner("pub function graphemes(s: string): string[]", "let out: string[] = []; let start = 0;", "out", "out = out.append(slice_unchecked(s, start, i) + \"\"); start = i;", "out.append(slice_unchecked(s, start, n) + \"\")") +
@@ -2734,12 +2734,12 @@ pub function reverse_graphemes(s: string): string {
         result = string_from_bytes_unchecked(buf_take_bytes(h));
     }
     buf_free(h);
-    return result;
+    result
 }
 
 // The start of the record of width fields whose first field is n, or -1.
 function _record_of(t: string, width: i32, n: i32): i32 {
-    return _record_in(t, width, n, 0, t.len() / (width * 4) - 1);
+    _record_in(t, width, n, 0, t.len() / (width * 4) - 1)
 }
 
 // _record_of, with a search of the records from first to last only.
@@ -2755,7 +2755,7 @@ function _record_in(t: string, width: i32, n: i32, first: i32, last: i32): i32 {
         else if n > key { lo = mid + 1; }
         else { return base; }
     }
-    return -1;
+    -1
 }
 
 // The start of the record of the table t of ranges that holds n, or -1. A
@@ -2770,7 +2770,7 @@ function _range_of(t: string, x: string, n: i32): i32 {
         else if n > _fld(t, base + 4) { lo = mid + 1; }
         else { return base; }
     }
-    return -1;
+    -1
 }
 
 // The number of the Bidi_Class of c, in the order of the enum Class of std/bidi.
@@ -2778,7 +2778,7 @@ pub function bidi_class(c: char): i32 {
     let t = _bidi_ranges();
     let at = _range_of(t, _bidi_index(), c as i32);
     if at < 0 { return 0; }
-    return _fld(t, at + 8);
+    _fld(t, at + 8)
 }
 
 // A paired bracket, with the Bidi_Paired_Bracket of it: the bracket that
@@ -2793,7 +2793,7 @@ pub function bidi_bracket(c: char): Option[BidiBracket] {
     return None;
   }
   let pair = _fld(t, at + 4) as char;
-  return Some(if _fld(t, at + 8) == 1 { OpenBracket(pair) } else { CloseBracket(pair) });
+  Some(if _fld(t, at + 8) == 1 { OpenBracket(pair) } else { CloseBracket(pair) })
 }
 
 // The Bidi_Mirroring_Glyph of c.
@@ -2802,7 +2802,7 @@ pub function bidi_mirror(c: char): Option[char] {
     let (lo, hi) = _rows(_bidi_mirror_index(), t.len() / 8, c as i32);
     let at = _record_in(t, 2, c as i32, lo, hi);
     if at < 0 { return None; }
-    return Some(_fld(t, at + 4) as char);
+    Some(_fld(t, at + 4) as char)
 }
 
 // The values of Joining_Type, from U to T in the order of ArabicShaping.txt.
@@ -2811,14 +2811,14 @@ pub enum JoiningType { NonJoining, JoinCausing, DualJoining, RightJoining, LeftJ
 
 // The Joining_Type of c.
 pub function joining_type(c: char): JoiningType {
-    return match _staged(_joining_index(), _joining_pages(), _joining_table(), c as i32) {
+    match _staged(_joining_index(), _joining_pages(), _joining_table(), c as i32) {
         1 => JoinCausing,
         2 => DualJoining,
         3 => RightJoining,
         4 => LeftJoining,
         5 => Transparent,
         _ => NonJoining,
-    };
+    }
 }
 
 // The values of East_Asian_Width (UAX #11).
@@ -2826,14 +2826,14 @@ pub function joining_type(c: char): JoiningType {
 pub enum EastAsianWidth { Neutral, Ambiguous, Halfwidth, Wide, Fullwidth, Narrow }
 
 function _east_asian_width_of(n: i32): EastAsianWidth {
-    return match n {
+    match n {
         1 => Ambiguous,
         2 => Halfwidth,
         3 => Wide,
         4 => Fullwidth,
         5 => Narrow,
         _ => Neutral,
-    };
+    }
 }
 
 // The East_Asian_Width of c.
@@ -2841,7 +2841,7 @@ pub function east_asian_width(c: char): EastAsianWidth {
     let t = _width_ranges();
     let at = _range_of(t, _width_index(), c as i32);
     if at < 0 { return Neutral; }
-    return _east_asian_width_of(_fld(t, at + 8));
+    _east_asian_width_of(_fld(t, at + 8))
 }
 
 // The values of Vertical_Orientation (UAX #50). In a vertical line, a
@@ -2857,12 +2857,12 @@ pub function vertical_orientation(c: char): VerticalOrientation {
     let t = _turn_ranges();
     let at = _range_of(t, _turn_index(), c as i32);
     if at < 0 { return Rotated; }
-    return match _fld(t, at + 8) {
+    match _fld(t, at + 8) {
         1 => Upright,
         2 => FormOrUpright,
         3 => FormOrRotated,
         _ => Rotated,
-    };
+    }
 }
 
 // east_asian_width_ranges gives the code points with the East_Asian_Width
@@ -2876,20 +2876,20 @@ pub function east_asian_width_ranges(width: EastAsianWidth): i32[] {
             out = out.append(_fld(t, r * 12)).append(_fld(t, r * 12 + 4));
         }
     }
-    return out;
+    out
 }
 
 // The script of c (UAX #24) as its ISO 15924 code in lower case, such as
 // "latn" or "arab". Common is "zyyy", Inherited is "zinh", and a code point
 // with no script is "zzzz".
 pub function script(c: char): string {
-    return _script_code(_script_of(c as i32));
+    _script_code(_script_of(c as i32))
 }
 
 // The code of the script with the number k of _script_code_table: 0 is no
 // script, 1 is Common and 2 is Inherited.
 function _script_code(k: i32): string {
-    return slice_unchecked(_script_code_table(), 4 * k, 4 * k + 4) + "";
+    slice_unchecked(_script_code_table(), 4 * k, 4 * k + 4) + ""
 }
 
 function _script_of(n: i32): i32 {
@@ -2897,13 +2897,13 @@ function _script_of(n: i32): i32 {
     let t = _script_ranges();
     let at = _range_of(t, _script_index(), n);
     if at < 0 { return 0; }
-    return _fld(t, at + 8);
+    _fld(t, at + 8)
 }
 
 // The number of the script of the ASCII character n: Latin for a letter,
 // or Common.
 function _script_ascii(n: i32): i32 {
-    return if (n | 32) >= 97 && (n | 32) <= 122 { _SCRIPT_LATIN } else { 1 };
+    if (n | 32) >= 97 && (n | 32) <= 122 { _SCRIPT_LATIN } else { 1 }
 }
 
 // A part of a text with one script: the bytes from start to end, and the
@@ -2930,7 +2930,7 @@ function _script_oldest_out(own b: ScriptBrackets): ScriptBrackets {
         close = close.with(k - 1, close[k]);
         script = script.with(k - 1, script[k]);
     }
-    return ScriptBrackets { close: close, script: script, depth: b.depth - 1 };
+    ScriptBrackets { close: close, script: script, depth: b.depth - 1 }
 }
 
 // b with an open bracket whose close bracket is close, in a part with the
@@ -2943,7 +2943,7 @@ function _script_open(own b: ScriptBrackets, close: i32, run: i32): ScriptBracke
     if d < b.close.len() {
         return ScriptBrackets { close: b.close.with(d, close), script: b.script.with(d, run), depth: d + 1 };
     }
-    return ScriptBrackets { close: b.close.append(close), script: b.script.append(run), depth: d + 1 };
+    ScriptBrackets { close: b.close.append(close), script: b.script.append(run), depth: d + 1 }
 }
 
 // b without the last open bracket of the close bracket n and the brackets
@@ -2956,7 +2956,7 @@ function _script_close(own b: ScriptBrackets, n: i32): (ScriptBrackets, i32) {
     }
     if d == 0 { return (b, 1); }
     let script = b.script[d - 1];
-    return (ScriptBrackets { ...b, depth: d - 1 }, script);
+    (ScriptBrackets { ...b, depth: d - 1 }, script)
 }
 
 // The script of the character n with the script sc for script_runs, and b
@@ -2969,7 +2969,7 @@ function _script_paired(own b: ScriptBrackets, n: i32, sc: i32, run: i32): (Scri
     if _fld(t, at + 8) == 1 {
         return (_script_open(b, _fld(t, at + 4), run), sc);
     }
-    return _script_close(b, n);
+    _script_close(b, n)
 }
 
 // b with the script sc for each open bracket. The brackets before the
@@ -2979,7 +2979,7 @@ function _script_started(own b: ScriptBrackets, sc: i32): ScriptBrackets {
     for k in 0..b.depth {
         script = script.with(k, sc);
     }
-    return ScriptBrackets { ...b, script: script };
+    ScriptBrackets { ...b, script: script }
 }
 
 // The range of code points around a character that have one script, and
@@ -2994,7 +2994,7 @@ function _script_span(n: i32): ScriptSpan {
     let t = _script_ranges();
     let at = _range_of(t, _script_index(), n);
     if at < 0 { return ScriptSpan { lo: n, hi: n, script: 0 }; }
-    return ScriptSpan { lo: _fld(t, at), hi: _fld(t, at + 4), script: _fld(t, at + 8) };
+    ScriptSpan { lo: _fld(t, at), hi: _fld(t, at + 4), script: _fld(t, at + 8) }
 }
 
 // The first byte from i of s that can end a part or that is a bracket.
@@ -3010,7 +3010,7 @@ function _script_plain_end(s: string, i: i32, latin: bool): i32 {
         if low == 123 || low == 125 || !latin && low >= 97 && low <= 122 { return k; }
         k += 1;
     }
-    return n;
+    n
 }
 
 // The parts of a text so far, and the number and the code of each script
@@ -3032,7 +3032,7 @@ function _script_part(own p: ScriptParts, start: i32, end: i32, run: i32): Scrip
         return ScriptParts { ...p, out: p.out.append(ScriptRun { start: start, end: end, script: known }) };
     }
     let code = _script_code(run);
-    return ScriptParts { out: p.out.append(ScriptRun { start: start, end: end, script: code }), numbers: p.numbers.append(run), codes: p.codes.append(code) };
+    ScriptParts { out: p.out.append(ScriptRun { start: start, end: end, script: code }), numbers: p.numbers.append(run), codes: p.codes.append(code) }
 }
 
 // The character at the byte i of s and the count of its bytes. A byte
@@ -3067,7 +3067,7 @@ function _script_step(own st: ScriptState, i: i32, cp: i32, sc: i32): ScriptStat
     if st.run == 1 {
         return ScriptState { ...st, brackets: _script_started(b, paired), run: paired };
     }
-    return ScriptState { parts: _script_part(st.parts, st.start, i, st.run), brackets: b, start: i, run: paired };
+    ScriptState { parts: _script_part(st.parts, st.start, i, st.run), brackets: b, start: i, run: paired }
 }
 
 // script_runs gives the parts of s with one script each, in order. A
@@ -3095,18 +3095,18 @@ pub function script_runs(s: string): ScriptRun[] {
         i = _script_plain_end(s, i + w, run == _SCRIPT_LATIN);
     }
     if n == 0 { return st.parts.out; }
-    return _script_part(st.parts, st.start, n, run).out;
+    _script_part(st.parts, st.start, n, run).out
 }
 
 // The Canonical_Combining_Class of c, from 0 to 254.
 pub function combining_class(c: char): i32 {
-    return _ccc_of(c);
+    _ccc_of(c)
 }
 
 // The full canonical decomposition of c, or c alone when it has none.
 pub function decomposition(c: char): char[] {
     let none: char[] = [];
-    return _decomp_append(none, c);
+    _decomp_append(none, c)
 }
 
 // The canonical decomposition of c by one step: one or two characters,
@@ -3134,12 +3134,12 @@ pub function decomposition_step(c: char): char[] {
             return if b == 0 { [a] } else { [a, b as char] };
         }
     }
-    return decomposition(c);
+    decomposition(c)
 }
 
 // The primary composite of a and b, or 0 when they do not compose.
 pub function composition(a: char, b: char): i32 {
-    return _compose_pair(a, b);
+    _compose_pair(a, b)
 }
 
 function _wb_of(cp: char): i32 {
@@ -3154,15 +3154,15 @@ function _wb_of(cp: char): i32 {
         else if n > _fld(t, base + 4) { lo = mid + 1; }
         else { return _fld(t, base + 8); }
     }
-    return 0;
+    0
 }
 
 function _wb_ignorable(cls: i32): bool {
-    return cls == 4 || cls == 5 || cls == 7;
+    cls == 4 || cls == 5 || cls == 7
 }
 
 function _wb_needs_next(cls: i32): bool {
-    return cls == 11 || cls == 12 || cls == 13 || cls == 14 || cls == 15;
+    cls == 11 || cls == 12 || cls == 13 || cls == 14 || cls == 15
 }
 
 function _wb_next(s: string, i: i32): i32 {
@@ -3179,7 +3179,7 @@ function _wb_next(s: string, i: i32): i32 {
         if !_wb_ignorable(cls) { return cls; }
         j += w;
     }
-    return 0 - 1;
+    0 - 1
 }
 
 function _wb_break(prev2: i32, prev: i32, raw_prev: i32, cur: i32, next: i32, ri: i32, cur_pict: bool): bool {
@@ -3214,7 +3214,7 @@ function _wb_break(prev2: i32, prev: i32, raw_prev: i32, cur: i32, next: i32, ri
     if (ah_prev || prev == 16 || prev == 8 || prev == 17) && cur == 17 { return false; }
     if prev == 17 && (ah_cur || cur == 16 || cur == 8) { return false; }
     if prev == 6 && cur == 6 && ri % 2 == 1 { return false; }
-    return true;
+    true
 }
 
 function _wb_is_word(s: string, a: i32, b: i32): bool {
@@ -3230,7 +3230,7 @@ function _wb_is_word(s: string, a: i32, b: i32): bool {
         if _is_letter_cp(n) || _is_digit_cp(n) { return true; }
         i += w;
     }
-    return false;
+    false
 }
 
 pub function word_segments(s: string): string[] {
@@ -3267,7 +3267,7 @@ pub function word_segments(s: string): string[] {
         }
         i += w;
     }
-    return out.append((slice_unchecked(s, start, n) + ""));
+    out.append((slice_unchecked(s, start, n) + ""))
 }
 
 pub function words(s: string): string[] {
@@ -3281,7 +3281,7 @@ pub function words(s: string): string[] {
         off += w;
         i += 1;
     }
-    return out;
+    out
 }
 
 pub function word_count(s: string): i32 {
@@ -3319,7 +3319,7 @@ pub function word_count(s: string): i32 {
         i += w;
     }
     if _wb_is_word(s, start, n) { count += 1; }
-    return count;
+    count
 }
 `))
 

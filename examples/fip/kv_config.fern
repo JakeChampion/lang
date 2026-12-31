@@ -47,11 +47,11 @@ function report(c: kv_workload.Config, r: RunReport): i32 {
   if c.representation == "fip" && c.sharing == "unique" && r.allocations != 0i64 {
     return 7;
   }
-  return 0;
+  0
 }
 
 function saved_core(db: kv_config_core.Db): kv_config_core.Db {
-  return db;
+  db
 }
 
 function probe_core(db: kv_config_core.Db, tape: kv_workload.Tape, c: kv_workload.Config, index: i32): i64 {
@@ -62,7 +62,7 @@ function probe_core(db: kv_config_core.Db, tape: kv_workload.Tape, c: kv_workloa
       digest = kv_workload.fold(digest, db.values[slot * c.value_bytes + j] as i64);
     }
   }
-  return kv_workload.bytes_digest(digest, db.output, db.out_count);
+  kv_workload.bytes_digest(digest, db.output, db.out_count)
 }
 
 function export_core(db: kv_config_core.Db): () {
@@ -135,17 +135,17 @@ function run_core(c: kv_workload.Config): i32 {
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
   export_core(db);
-  return report(c, RunReport { samples: samples, wall: elapsed, allocations: allocations, first: first, fresh: fresh, startup_ns: startup_ns, startup_allocs: startup_allocs, startup_fresh: startup_bytes, seed_allocs: seed_allocs, responses: responses, snapshot_checks: checks, live: db.live });
+  report(c, RunReport { samples: samples, wall: elapsed, allocations: allocations, first: first, fresh: fresh, startup_ns: startup_ns, startup_allocs: startup_allocs, startup_fresh: startup_bytes, seed_allocs: seed_allocs, responses: responses, snapshot_checks: checks, live: db.live })
 }
 
 function saved_map(db: kv_config_map.Db): kv_config_map.Db {
-  return db;
+  db
 }
 
 function probe_map(db: kv_config_map.Db, tape: kv_workload.Tape, c: kv_workload.Config, index: i32): i64 {
   let digest = db.entries.len() as i64;
   digest = kv_workload.string_digest(digest, db.entries.get_or(tape.probes[index], ""));
-  return kv_workload.bytes_digest(digest, db.output, db.output.len());
+  kv_workload.bytes_digest(digest, db.output, db.output.len())
 }
 
 function export_map(db: kv_config_map.Db): () {
@@ -217,17 +217,17 @@ function run_map(c: kv_workload.Config): i32 {
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
   export_map(db);
-  return report(c, RunReport { samples: samples, wall: elapsed, allocations: allocations, first: first, fresh: fresh, startup_ns: startup_ns, startup_allocs: startup_allocs, startup_fresh: startup_bytes, seed_allocs: seed_allocs, responses: responses, snapshot_checks: checks, live: db.entries.len() });
+  report(c, RunReport { samples: samples, wall: elapsed, allocations: allocations, first: first, fresh: fresh, startup_ns: startup_ns, startup_allocs: startup_allocs, startup_fresh: startup_bytes, seed_allocs: seed_allocs, responses: responses, snapshot_checks: checks, live: db.entries.len() })
 }
 
 function saved_pmap(db: kv_config_pmap.Db): kv_config_pmap.Db {
-  return db;
+  db
 }
 
 function probe_pmap(db: kv_config_pmap.Db, tape: kv_workload.Tape, c: kv_workload.Config, index: i32): i64 {
   let digest = db.entries.len() as i64;
   digest = kv_workload.string_digest(digest, db.entries.get_or(tape.probes[index], ""));
-  return kv_workload.bytes_digest(digest, db.output, db.output.len());
+  kv_workload.bytes_digest(digest, db.output, db.output.len())
 }
 
 function export_pmap(db: kv_config_pmap.Db): () {
@@ -299,12 +299,12 @@ function run_pmap(c: kv_workload.Config): i32 {
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
   export_pmap(db);
-  return report(c, RunReport { samples: samples, wall: elapsed, allocations: allocations, first: first, fresh: fresh, startup_ns: startup_ns, startup_allocs: startup_allocs, startup_fresh: startup_bytes, seed_allocs: seed_allocs, responses: responses, snapshot_checks: checks, live: db.entries.len() });
+  report(c, RunReport { samples: samples, wall: elapsed, allocations: allocations, first: first, fresh: fresh, startup_ns: startup_ns, startup_allocs: startup_allocs, startup_fresh: startup_bytes, seed_allocs: seed_allocs, responses: responses, snapshot_checks: checks, live: db.entries.len() })
 }
 
 function main(): i32 {
   let Some(c) = kv_workload.parse(args()) else {
     return 2;
   };
-  return match c.representation { "fip" => run_core(c), "map" => run_map(c), _ => run_pmap(c) };
+  match c.representation { "fip" => run_core(c), "map" => run_map(c), _ => run_pmap(c) }
 }

@@ -4,11 +4,11 @@ import "./ir";
 import "./ssa";
 
 function word_push(ins: ssa.SInst, name: string): bool {
-  return ins.kind_tag == ssa.RtCallIns && ins.str == name && ins.args.len() == 2 && ins.result >= 0;
+  ins.kind_tag == ssa.RtCallIns && ins.str == name && ins.args.len() == 2 && ins.result >= 0
 }
 
 function word_operand(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.ConstI64Ins || ins.kind_tag == ssa.UnaryIns && ins.ir_kind == ir.IntExtendKind;
+  ins.kind_tag == ssa.ConstI64Ins || ins.kind_tag == ssa.UnaryIns && ins.ir_kind == ir.IntExtendKind
 }
 
 function candidate(join: ssa.SBlock): i32 {
@@ -26,7 +26,7 @@ function candidate(join: ssa.SBlock): i32 {
   if i == 2 && push.args[1] != join.insts[1].result {
     return -1;
   }
-  return i;
+  i
 }
 
 function fuse(own blocks: ssa.SBlock[], pos: i32[], uses: i32[], j: i32, k: i32): ssa.SBlock[] {
@@ -75,7 +75,7 @@ function fuse(own blocks: ssa.SBlock[], pos: i32[], uses: i32[], j: i32, k: i32)
   for i in k + 1..join.insts.len() {
     rest = rest.append(join.insts[i]);
   }
-  return blocks.with(j, ssa.SBlock { ...join, insts: rest });
+  blocks.with(j, ssa.SBlock { ...join, insts: rest })
 }
 
 pub function pairs(f: ssa.SFunc): ssa.SFunc {
@@ -92,5 +92,5 @@ pub function pairs(f: ssa.SFunc): ssa.SFunc {
       blocks = fuse(blocks, pos, uses, j, k);
     }
   }
-  return ssa.SFunc { ...f, blocks: blocks };
+  ssa.SFunc { ...f, blocks: blocks }
 }

@@ -18,11 +18,11 @@ function require(ok: bool, group: string): () {
 function change(s: string, from: string, to: string): string {
   let parts = s.split(from);
   require(parts.len() > 1, "mutation present: " + from);
-  return parts.join(to);
+  parts.join(to)
 }
 
 function fixture(code: string): string {
-  return ".text\n__fern_arr_box:\n" + code + "\n";
+  ".text\n__fern_arr_box:\n" + code + "\n"
 }
 
 function altered(body: string, from: string, to: string, expected: bool): () {

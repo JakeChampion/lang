@@ -20,7 +20,7 @@ function one(previous: Option[Chunk], current: Chunk): Result[Option[Chunk], pcm
   if let Some(_) = previous {
     return Err(pcm.Header);
   }
-  return Ok(Some(current));
+  Ok(Some(current))
 }
 
 // Check signed sizes, singleton chunks, and the required first description together.
@@ -93,6 +93,6 @@ pub function inspect(input: [u8], maximum: i32): Result[File, pcm.AudioError] {
     return Err(pcm.Truncated);
   }
   // The four-byte edit count tracks metadata freshness. Audio follows it.
-  return Ok(File { description: desc, cookie: cookie, packets: packets, channels: channels, data: Chunk { start: audio.start + 4, end: audio.end } });
+  Ok(File { description: desc, cookie: cookie, packets: packets, channels: channels, data: Chunk { start: audio.start + 4, end: audio.end } })
 }
 ```

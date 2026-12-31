@@ -12,7 +12,7 @@ function picture(width: i32, height: i32, at: (i32, i32) => i32): vision.Gray {
       pixels = pixels.with(y * width + x, at(x, y) as u8);
     }
   }
-  return vision.Gray { width: width, height: height, pixels: pixels };
+  vision.Gray { width: width, height: height, pixels: pixels }
 }
 
 // The number of dark pixels in the rectangle from (left, top) to before
@@ -26,7 +26,7 @@ function dark_in(m: vision.Mask, left: i32, top: i32, right: i32, bottom: i32): 
       }
     }
   }
-  return count;
+  count
 }
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -35,15 +35,15 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function near(a: f64, b: f64): bool {
-  return (a - b).abs() < 0.000001;
+  (a - b).abs() < 0.000001
 }
 
 function test_gray(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(vision.gray(3, 2, __alloc_u8(6)).is_some(), true),
     test.assert_eq(vision.gray(3, 2, __alloc_u8(5)).is_none(), true),
     test.assert_eq(vision.gray(3, 2, __alloc_u8(7)).is_none(), true),
@@ -52,7 +52,7 @@ function test_gray(): test.TestOutcome {
     test.assert_eq(vision.gray(0, 2, __alloc_u8(0)).is_none(), true),
     test.assert_eq(vision.gray(2, 0, __alloc_u8(0)).is_none(), true),
     test.assert_eq(vision.gray(-2, -3, __alloc_u8(6)).is_none(), true),
-  ]);
+  ])
 }
 
 function test_global(): test.TestOutcome {
@@ -71,7 +71,7 @@ function test_global(): test.TestOutcome {
   // Three groups: the level divides the dark group from the two light ones.
   let three = picture(30, 10, (x: i32, y: i32) => if x < 10 { 20 } else if x < 20 { 200 } else { 230 });
   let level = vision.levels_global(three).at(0, 0);
-  return all_of([
+  all_of([
     test.assert_eq(l.across * l.down, 1),
     test.assert_eq(l.at(0, 0), (61 + 180) / 2),
     test.assert_eq(vision.levels_global(high).at(0, 0), (151 + 220) / 2),
@@ -84,7 +84,7 @@ function test_global(): test.TestOutcome {
     test.assert_eq(vision.levels_global(odd).at(0, 0), (61 + 180) / 2),
     test.assert_eq(dark_in(vision.levels_global(flat).mask(flat), 0, 0, 20, 10), 0),
     test.assert_eq(level, (21 + 200) / 2),
-  ]);
+  ])
 }
 
 // A picture with more than 262144 pixels gives the level of a sample of
@@ -99,13 +99,13 @@ function test_global_of_a_sample(): test.TestOutcome {
   let two = picture(640, 900, (x: i32, y: i32) => if y < 100 { 60 } else { 180 });
   // One light pixel, in a row that the sample has.
   let one = picture(640, 900, (x: i32, y: i32) => if x == 5 && y == 1 { 180 } else { 60 });
-  return all_of([
+  all_of([
     test.assert_eq(vision.levels_global(large).at(0, 0), vision.levels_global(small).at(0, 0)),
     test.assert_eq(vision.levels_global(small).at(0, 0) > 60, true),
     test.assert_eq(vision.levels_global(two).at(0, 0), (61 + 180) / 2),
     test.assert_eq(dark_in(vision.levels_global(two).mask(two), 0, 0, 640, 900), 640 * 100),
     test.assert_eq(vision.levels_global(one).at(0, 0), (61 + 180) / 2),
-  ]);
+  ])
 }
 
 // A picture with a dimension below 40 pixels has one level.
@@ -113,13 +113,13 @@ function test_small(): test.TestOutcome {
   let narrow = picture(39, 80, (x: i32, y: i32) => if y < 20 { 60 } else { 180 });
   let low = picture(80, 39, (x: i32, y: i32) => if x < 20 { 60 } else { 180 });
   let large = picture(40, 40, (x: i32, y: i32) => if x < 20 { 60 } else { 180 });
-  return all_of([
+  all_of([
     test.assert_eq(vision.levels(narrow).across * vision.levels(narrow).down, 1),
     test.assert_eq(vision.levels(low).across * vision.levels(low).down, 1),
     test.assert_eq(vision.levels(large).across, 5),
     test.assert_eq(vision.levels(large).down, 5),
     test.assert_eq(vision.levels(large).block, 8),
-  ]);
+  ])
 }
 
 // Dark squares on a light area that is three times as bright on the right
@@ -129,11 +129,11 @@ function test_gradient(): test.TestOutcome {
   let g = picture(203, 101, (x: i32, y: i32) => {
     let light = 80 + x * 160 / 202;
     let square = (x - 20) % 60 < 30 && x >= 20 && y >= 35 && y < 65;
-    return if square { light / 3 } else { light };
+    if square { light / 3 } else { light }
   });
   let m = vision.levels(g).mask(g);
   let global = vision.levels_global(g).mask(g);
-  return all_of([
+  all_of([
     // The squares are dark, and the area around them is light.
     test.assert_eq(dark_in(m, 20, 35, 50, 65), 900),
     test.assert_eq(dark_in(m, 80, 35, 110, 65), 900),
@@ -144,14 +144,14 @@ function test_gradient(): test.TestOutcome {
     test.assert_eq(vision.levels(g).across, 25),
     test.assert_eq(vision.levels(g).down, 12),
     test.assert_eq(global.at(2, 2) || !global.at(150, 50), true),
-  ]);
+  ])
 }
 
 // The middle of a large dark shape has no edge near it. It stays dark.
 function test_large_shape(): test.TestOutcome {
   let g = picture(160, 160, (x: i32, y: i32) => if x >= 21 && x < 139 && y >= 21 && y < 139 { 40 } else { 210 });
   let m = vision.levels(g).mask(g);
-  return all_of([test.assert_eq(dark_in(m, 0, 0, 160, 160), 118 * 118), test.assert_eq(m.at(80, 80), true), test.assert_eq(m.at(10, 80), false)]);
+  all_of([test.assert_eq(dark_in(m, 0, 0, 160, 160), 118 * 118), test.assert_eq(m.at(80, 80), true), test.assert_eq(m.at(10, 80), false)])
 }
 
 // A dark area with no edge that touches a side of the picture stays dark,
@@ -163,7 +163,7 @@ function test_dark_sides(): test.TestOutcome {
     let m = vision.levels(g).mask(g);
     out = out.append(test.assert_eq(dark_in(m, 0, 0, 160, 160), 48 * 160));
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // Lines of 2 pixels with a contrast of 30 on a light area. The dark lines
@@ -171,13 +171,13 @@ function test_dark_sides(): test.TestOutcome {
 function test_low_contrast(): test.TestOutcome {
   let g = picture(120, 120, (x: i32, y: i32) => if x >= 30 && x < 90 && y >= 30 && y < 90 && x % 4 < 2 { 100 } else { 130 });
   let m = vision.levels(g).mask(g);
-  return all_of([test.assert_eq(dark_in(m, 30, 30, 90, 90), 1800), test.assert_eq(dark_in(m, 0, 0, 120, 120), 1800)]);
+  all_of([test.assert_eq(dark_in(m, 30, 30, 90, 90), 1800), test.assert_eq(dark_in(m, 0, 0, 120, 120), 1800)])
 }
 
 // A light area with a range of brightness of 24 or less has no dark pixel.
 function test_flat(): test.TestOutcome {
   let g = picture(96, 96, (x: i32, y: i32) => 150 + (x * 7 + y * 13) % 25);
-  return test.assert_eq(dark_in(vision.levels(g).mask(g), 0, 0, 96, 96), 0);
+  test.assert_eq(dark_in(vision.levels(g).mask(g), 0, 0, 96, 96), 0)
 }
 
 // Stripes of 16 pixels with a change of brightness from pixel to pixel that
@@ -186,12 +186,12 @@ function test_flat(): test.TestOutcome {
 function test_noise(): test.TestOutcome {
   let g = picture(128, 96, (x: i32, y: i32) => (if x / 16 % 2 == 1 { 50 } else { 190 }) + (x * 7 + y * 13) % 31);
   let m = vision.levels(g).mask(g);
-  return all_of([test.assert_eq(dark_in(m, 0, 0, 128, 96), 4 * 16 * 96), test.assert_eq(dark_in(m, 16, 0, 32, 96), 16 * 96)]);
+  all_of([test.assert_eq(dark_in(m, 0, 0, 128, 96), 4 * 16 * 96), test.assert_eq(dark_in(m, 16, 0, 32, 96), 16 * 96)])
 }
 
 // A change of brightness with no pattern, from -reach to reach.
 function noise(x: i32, y: i32, reach: i32): i32 {
-  return (x * x * 31 + y * y * 17 + x * y * 7 + x * 13 + y * 29) % 257 % (2 * reach + 1) - reach;
+  (x * x * 31 + y * y * 17 + x * y * 7 + x * 13 + y * 29) % 257 % (2 * reach + 1) - reach
 }
 
 // A light area with noise of a range of 80 has no dark pixel, and a dark
@@ -202,7 +202,7 @@ function test_noise_limit(): test.TestOutcome {
   let noisy = picture(160, 120, (x: i32, y: i32) => (if square(x, y) { 60 } else { 190 }) + noise(x, y, 40));
   let quiet = picture(160, 120, (x: i32, y: i32) => if square(x, y) && x % 4 < 2 { 160 } else { 190 });
   let loud = picture(160, 120, (x: i32, y: i32) => 128 + noise(x, y, 100));
-  return all_of([
+  all_of([
     test.assert_eq(plain_flat(noisy), 96),
     test.assert_eq(dark_in(vision.levels(noisy).mask(noisy), 0, 0, 160, 120), 40 * 40),
     test.assert_eq(dark_in(vision.levels(noisy).mask(noisy), 60, 40, 100, 80), 40 * 40),
@@ -210,7 +210,7 @@ function test_noise_limit(): test.TestOutcome {
     test.assert_eq(plain_flat(quiet), 24),
     test.assert_eq(dark_in(vision.levels(quiet).mask(quiet), 0, 0, 160, 120), 20 * 40),
     test.assert_eq(dark_in(vision.levels(loud).mask(loud), 0, 0, 160, 120) > 1000, true),
-  ]);
+  ])
 }
 
 // A pixel at the level of its block is light, and a pixel below it is dark.
@@ -218,7 +218,7 @@ function test_noise_limit(): test.TestOutcome {
 function test_pixel_at_level(): test.TestOutcome {
   let g = picture(64, 64, (x: i32, y: i32) => [40, 120, 121, 200][x % 4]);
   let l = vision.levels(g);
-  return all_of([test.assert_eq(l.at(30, 30), 121), test.assert_eq(dark_in(l.mask(g), 0, 0, 64, 64), 2 * 16 * 64)]);
+  all_of([test.assert_eq(l.at(30, 30), 121), test.assert_eq(dark_in(l.mask(g), 0, 0, 64, 64), 2 * 16 * 64)])
 }
 
 // The largest range of brightness of a block with no edge: 17 times the
@@ -246,7 +246,7 @@ function plain_flat(g: vision.Gray): i32 {
       return (17 * quartile).max(24).min(96);
     }
   }
-  return 96;
+  96
 }
 
 // The black point of each block of 8 by 8 pixels, from one pixel at a time.
@@ -283,7 +283,7 @@ function plain_points(g: vision.Gray, across: i32, down: i32): i32[] {
       out = out.with(at, if open[at] < after { after } else { out[at] });
     }
   }
-  return out;
+  out
 }
 
 // The number of blocks where `levels` does not give the mean of the black
@@ -303,7 +303,7 @@ function level_errors(g: vision.Gray): i32 {
       errors += 1;
     }
   }
-  return errors;
+  errors
 }
 
 // One pixel gives a block its edge, in each column of each block of a row.
@@ -322,13 +322,13 @@ function test_block_ranges(): test.TestOutcome {
   // 9 blocks and 3 pixels across, and 7 blocks and 5 pixels down.
   let mixed = picture(75, 61, (x: i32, y: i32) => 40 + 2 * y + x + (x * 7 + y * 13) % 23 + (if (x / 5 + y / 3) % 2 == 0 { 0 } else { 45 }));
   let l = vision.levels(dark_corner());
-  return all_of([test.assert_eq(level_errors(mixed), 0), test.assert_eq(l.at(0, 0), (24 * 188 + 150) / 25 + 1), test.assert_eq(l.at(39, 39), l.at(0, 0))]);
+  all_of([test.assert_eq(level_errors(mixed), 0), test.assert_eq(l.at(0, 0), (24 * 188 + 150) / 25 + 1), test.assert_eq(l.at(39, 39), l.at(0, 0))])
 }
 
 // 24 blocks have no edge, and their black point is 12 below their pixels.
 // One pixel gives the first block its edge.
 function dark_corner(): vision.Gray {
-  return picture(40, 40, (x: i32, y: i32) => if x + y == 0 { 100 } else { 200 });
+  picture(40, 40, (x: i32, y: i32) => if x + y == 0 { 100 } else { 200 })
 }
 
 // The number of pixels where the mask does not agree with the level of
@@ -343,7 +343,7 @@ function mask_errors(g: vision.Gray, l: vision.Levels): i32 {
       }
     }
   }
-  return errors;
+  errors
 }
 
 // Each row of blocks has its own levels, and the last block of a row has
@@ -359,7 +359,7 @@ function test_mask_of_levels(): test.TestOutcome {
   let one = vision.Levels { width: 10, height: 4, block: 10, across: 1, down: 1, level: [120u8] };
   let long = picture(37, 4, (x: i32, y: i32) => 118 + x % 4);
   let long_one = vision.Levels { width: 37, height: 4, block: 37, across: 1, down: 1, level: [120u8] };
-  return all_of([
+  all_of([
     test.assert_eq(l.at(0, 0) != l.at(0, 60), true),
     test.assert_eq(mask_errors(g, l), 0),
     test.assert_eq(dark_in(l.mask(g), 0, 0, 75, 61) > 1000, true),
@@ -369,7 +369,7 @@ function test_mask_of_levels(): test.TestOutcome {
     test.assert_eq(dark_in(one.mask(narrow), 0, 0, 10, 4), 6 * 4),
     test.assert_eq(mask_errors(long, long_one), 0),
     test.assert_eq(dark_in(long_one.mask(long), 0, 0, 37, 4), 19 * 4),
-  ]);
+  ])
 }
 
 // A picture has the levels and the mask of its grey picture.
@@ -377,14 +377,14 @@ function test_picture(): test.TestOutcome {
   let g = picture(75, 61, (x: i32, y: i32) => 40 + 2 * y + x + (if (x / 5 + y / 3) % 2 == 0 { 0 } else { 45 }));
   let p = vision.picture(g);
   let one = vision.levels_global(g).picture(g);
-  return all_of([
+  all_of([
     test.assert_eq(p.gray.pixels == g.pixels, true),
     test.assert_eq(p.levels.level == vision.levels(g).level, true),
     test.assert_eq(p.mask.dark == vision.levels(g).mask(g).dark, true),
     test.assert_eq(one.levels.across * one.levels.down, 1),
     test.assert_eq(one.mask.dark == vision.levels_global(g).mask(g).dark, true),
     test.assert_eq(one.mask.dark == p.mask.dark, false),
-  ]);
+  ])
 }
 
 // The column where the run from each column of a row ends, against a count
@@ -406,13 +406,13 @@ function test_run_end(): test.TestOutcome {
       return test.fail(f"column {x}: got {m.run_end(x, 1, m.at(x, 1))} for {end}");
     }
   }
-  return all_of([test.assert_eq(longest > 32, true), test.assert_eq(m.run_end(0, 0, false), 131), test.assert_eq(m.run_end(5, 2, false), 131)]);
+  all_of([test.assert_eq(longest > 32, true), test.assert_eq(m.run_end(0, 0, false), 131), test.assert_eq(m.run_end(5, 2, false), 131)])
 }
 
 function test_mask(): test.TestOutcome {
   let g = picture(50, 44, (x: i32, y: i32) => if x >= 46 || y >= 41 { 20 } else { 220 });
   let m = vision.levels(g).mask(g);
-  return all_of([
+  all_of([
     test.assert_eq(m.width, 50),
     test.assert_eq(m.height, 44),
     test.assert_eq(m.at(49, 0), true),
@@ -421,13 +421,13 @@ function test_mask(): test.TestOutcome {
     test.assert_eq(dark_in(m, 0, 0, 50, 44), 4 * 44 + 3 * 46),
     // A pixel outside the picture is light.
     test.assert_eq(m.at(-1, 43) || m.at(50, 0) || m.at(49, -1) || m.at(49, 44), false),
-  ]);
+  ])
 }
 
 function test_levels_at(): test.TestOutcome {
   let g = picture(80, 48, (x: i32, y: i32) => if (x / 4 + y / 4) % 2 == 0 { x + y } else { 255 - x });
   let l = vision.levels(g);
-  return all_of([
+  all_of([
     test.assert_eq(l.at(0, 0), l.level[0]),
     test.assert_eq(l.at(17, 9), l.level[1 * 10 + 2]),
     test.assert_eq(l.at(79, 47), l.level[5 * 10 + 9]),
@@ -435,12 +435,12 @@ function test_levels_at(): test.TestOutcome {
     test.assert_eq(l.at(-5, -5), l.level[0]),
     test.assert_eq(l.at(200, 20), l.level[2 * 10 + 9]),
     test.assert_eq(l.at(20, 200), l.level[5 * 10 + 2]),
-  ]);
+  ])
 }
 
 function test_sample(): test.TestOutcome {
   let g = picture(4, 3, (x: i32, y: i32) => x * 10 + y * 40);
-  return all_of([
+  all_of([
     // The middle of a pixel.
     test.assert_eq(near(g.sample(0.5, 0.5), 0.0), true),
     test.assert_eq(near(g.sample(2.5, 1.5), 60.0), true),
@@ -454,7 +454,7 @@ function test_sample(): test.TestOutcome {
     test.assert_eq(near(g.sample(-7.0, 1.5), 40.0), true),
     test.assert_eq(near(g.sample(9.0, 9.0), 110.0), true),
     test.assert_eq(near(g.sample(3.9, -2.0), 30.0), true),
-  ]);
+  ])
 }
 
 // The samples of a line as text.
@@ -463,7 +463,7 @@ function joined(v: u8[]): string {
   for x in v {
     out = out.append(x.to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function test_line(): test.TestOutcome {
@@ -498,7 +498,7 @@ function test_line(): test.TestOutcome {
       return test.fail(f"sample {i}: got {v[i]}, and the point has {at}");
     }
   }
-  return test.assert_eq(v.len(), 42);
+  test.assert_eq(v.len(), 42)
 }
 
 function moved(t: vision.Transform, x: f64, y: f64, to_x: f64, to_y: f64): test.TestOutcome {
@@ -506,7 +506,7 @@ function moved(t: vision.Transform, x: f64, y: f64, to_x: f64, to_y: f64): test.
   if near(a, to_x) && near(b, to_y) {
     return test.pass();
   }
-  return test.fail(f"({x}, {y}) moved to ({a}, {b}), not to ({to_x}, {to_y})");
+  test.fail(f"({x}, {y}) moved to ({a}, {b}), not to ({to_x}, {to_y})")
 }
 
 function test_transform(): test.TestOutcome {
@@ -526,7 +526,7 @@ function test_transform(): test.TestOutcome {
     return test.fail("no transform to a parallelogram");
   };
   let (x, y) = t.map(5.0, 4.0);
-  return all_of([
+  all_of([
     moved(t, 2.0, 1.0, 10.0, 10.0),
     moved(t, 9.0, 2.0, 40.0, 14.0),
     moved(t, 8.0, 7.0, 52.0, 60.0),
@@ -547,7 +547,7 @@ function test_transform(): test.TestOutcome {
     // Three corners of `from` on one line.
     test.assert_eq(vision.quad_to_quad([(0.0, 0.0), (1.0, 1.0), (2.0, 2.0), (0.0, 3.0)], unit).is_none(), true),
     test.assert_eq(vision.quad_to_quad([(0.0, 0.0), (0.0, 0.0), (2.0, 2.0), (0.0, 3.0)], unit).is_none(), true),
-  ]);
+  ])
 }
 
 function test_color(): test.TestOutcome {
@@ -557,17 +557,17 @@ function test_color(): test.TestOutcome {
   let Some(made) = vision.color(a, b, c) else {
     return test.fail("no color picture of three pictures of one size");
   };
-  return all_of([
+  all_of([
     test.assert_eq(joined(made.rgb()), "10 100 200 11 101 201 12 102 202 13 103 203 14 104 204 15 105 205"),
     test.assert_eq(vision.color(a, b, picture(2, 3, (x: i32, y: i32): i32 => 0)).is_none(), true),
     test.assert_eq(vision.color(a, picture(3, 1, (x: i32, y: i32): i32 => 0), c).is_none(), true),
-  ]);
+  ])
 }
 
 // The color of BT.601 in the limited range as an exact number, in the
 // limits of a byte.
 function exact(c: f64, part: f64): i32 {
-  return f64.round(c + part).max(0.0).min(255.0) as i32;
+  f64.round(c + part).max(0.0).min(255.0) as i32
 }
 
 // The largest difference between `color_bt601` and the exact numbers, for
@@ -588,12 +588,12 @@ function worst(width: i32): i32 {
     most = most.max((made.green.pixels[n] as i32 - exact(c, -0.392 * b - 0.813 * r)).abs());
     most = most.max((made.blue.pixels[n] as i32 - exact(c, 2.017 * b)).abs());
   }
-  return most;
+  most
 }
 
 // The red, the green and the blue of pixel `n`.
 function pixel_of(c: vision.Color, n: i32): string {
-  return joined([c.red.pixels[n], c.green.pixels[n], c.blue.pixels[n]]);
+  joined([c.red.pixels[n], c.green.pixels[n], c.blue.pixels[n]])
 }
 
 // The red, the green and the blue of one pixel of BT.601, at each place of
@@ -608,12 +608,12 @@ function colors_of(width: i32, y: i32, cb: i32, cr: i32): string {
       return "pixel " + n.to_string() + " is different";
     }
   }
-  return first;
+  first
 }
 
 function test_color_bt601(): test.TestOutcome {
   let one = picture(4, 4, (x: i32, y: i32): i32 => 128);
-  return all_of([
+  all_of([
     // 16 pixels in one step, then the pixels after them.
     test.assert_eq(worst(16), 1),
     test.assert_eq(worst(37), 1),
@@ -629,7 +629,7 @@ function test_color_bt601(): test.TestOutcome {
     test.assert_eq(colors_of(21, 145, 54, 34), "0 255 1"),
     test.assert_eq(colors_of(21, 41, 240, 110), "0 0 255"),
     test.assert_eq(vision.color_bt601(one, one, picture(2, 2, (x: i32, y: i32): i32 => 128)).is_none(), true),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -657,5 +657,5 @@ function main(): i32 {
   r = r.it("the transform between two quadrilaterals", test_transform);
   r = r.it("a color picture has three pictures of one size", test_color);
   r = r.it("the colors of a camera frame", test_color_bt601);
-  return r.finish();
+  r.finish()
 }

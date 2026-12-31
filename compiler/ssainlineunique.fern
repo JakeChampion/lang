@@ -19,7 +19,7 @@ function label(line: string): bool {
       return false;
     }
   }
-  return line.len() > 3;
+  line.len() > 3
 }
 
 function location(name: string, arm: bool, input: bool = false): bool {
@@ -28,7 +28,7 @@ function location(name: string, arm: bool, input: bool = false): bool {
   if r >= 0 {
     return if arm { r != 29 } else { r != 4 && r != 5 };
   }
-  return isa.frame_slot(name, arm, input);
+  isa.frame_slot(name, arm, input)
 }
 
 function program(text: string, arm: bool): Program {
@@ -51,7 +51,7 @@ function program(text: string, arm: bool): Program {
       labels = labels.append(name);
     }
   }
-  return resolve(ops, labels);
+  resolve(ops, labels)
 }
 
 function resolve(ops: isa.Op[], labels: string[]): Program {
@@ -70,7 +70,7 @@ function resolve(ops: isa.Op[], labels: string[]): Program {
     }
     targets = targets.append(dest);
   }
-  return Program { ops: ops, targets: targets, ok: ops.len() > 0 };
+  Program { ops: ops, targets: targets, ok: ops.len() > 0 }
 }
 
 function path(p: Program, b: flow.Boundary, c: flow.Case): bool {
@@ -100,7 +100,7 @@ function path(p: Program, b: flow.Boundary, c: flow.Case): bool {
       pc += 1;
     }
   }
-  return flow.result(s, b, c);
+  flow.result(s, b, c)
 }
 
 function paths(p: Program, b: flow.Boundary): bool {
@@ -115,7 +115,7 @@ function paths(p: Program, b: flow.Boundary): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 pub function check_fragment(text: string, architecture: platforms.Isa, input: string, result: string, flags: bool): helper.Proof {
@@ -128,5 +128,5 @@ pub function check_fragment(text: string, architecture: platforms.Isa, input: st
   }
   let p = program(text, arm);
   let ok = p.ok && paths(p, b);
-  return helper.Proof { ok: ok, function_name: "inline __fern_rc_is_unique", message: if ok { "" } else { "unproved uniqueness instruction effects" } };
+  helper.Proof { ok: ok, function_name: "inline __fern_rc_is_unique", message: if ok { "" } else { "unproved uniqueness instruction effects" } }
 }

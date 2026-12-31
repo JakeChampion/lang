@@ -48,7 +48,7 @@ function reference(v: vorbis_vectors.Vector): Result[(), string] {
   if rendered != v.frames * v.channels {
     return Err(v.name + " missing PCM");
   }
-  return Ok(());
+  Ok(())
 }
 
 function complete(): test.TestOutcome {
@@ -57,7 +57,7 @@ function complete(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function packet_allocations(v: vorbis_vectors.Vector, passes: i32): Result[(i64, i64), string] {
@@ -87,7 +87,7 @@ function packet_allocations(v: vorbis_vectors.Vector, passes: i32): Result[(i64,
       }
     }
   }
-  return Ok((__heap_alloc_count() - before, measured));
+  Ok((__heap_alloc_count() - before, measured))
 }
 
 function steady_state(): test.TestOutcome {
@@ -100,12 +100,12 @@ function steady_state(): test.TestOutcome {
       return test.fail(v.name + ": allocations for " + packets.to_string() + " steady-state packets: " + allocations.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Vorbis independent packet PCM");
   runner = runner.it("all samples against libvorbis across rates, channels, and qualities", complete);
   runner = runner.it("steady-state packets reuse the decoder storage for both floor types", steady_state);
-  return runner.finish();
+  runner.finish()
 }

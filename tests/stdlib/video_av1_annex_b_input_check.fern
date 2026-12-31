@@ -8,7 +8,7 @@ pub function piece(bytes: [u8], at: i32, count: i32): u8[] {
   for byte in bytes[at:at + count] {
     out = out.append(byte);
   }
-  return out;
+  out
 }
 
 function stable(own stream: input.Stream): bool {
@@ -25,12 +25,12 @@ function stable(own stream: input.Stream): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function amount(count: i32, left: i32, short: i32): i32 {
   let take = if count < left { count } else { left };
-  return if short > 0 && short < take { short } else { take };
+  if short > 0 && short < take { short } else { take }
 }
 
 pub function collect(bytes: u8[], short: i32, configured: input.Limits): Result[Summary, input.ReadError] {
@@ -46,7 +46,7 @@ pub function collect(bytes: u8[], short: i32, configured: input.Limits): Result[
     let take = amount(count, left, short);
     let out = piece(bytes, cursor.get(), take);
     cursor.set(cursor.get() + take);
-    return Ok(out);
+    Ok(out)
   };
   let stream = input.create(configured)?;
   let packets: input.Packet[] = [];
@@ -70,5 +70,5 @@ pub function collect(bytes: u8[], short: i32, configured: input.Limits): Result[
       }
     }
   }
-  return Err(input.ReadVideo(frame.State));
+  Err(input.ReadVideo(frame.State))
 }

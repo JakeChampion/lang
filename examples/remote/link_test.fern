@@ -27,7 +27,7 @@ function pump(own a: link.Link, own b: link.Link, want_a: i32, want_b: i32): (li
     }
     clock.sleep_millis(2i64);
   }
-  return (a, b, got_a, got_b);
+  (a, b, got_a, got_b)
 }
 
 function test_a_session_on_loopback(): test.TestOutcome {
@@ -138,7 +138,7 @@ function test_a_session_on_loopback(): test.TestOutcome {
   let Ok(protocol.Key(k)) = protocol.decode(got_key.unwrap_or([])) else {
     return test.fail("not a Key");
   };
-  return test.assert_eq(pixels == data && info.sequence == 1u32 && got_hello.unwrap_or([]) == hello && k.down, true);
+  test.assert_eq(pixels == data && info.sequence == 1u32 && got_hello.unwrap_or([]) == hello && k.down, true)
 }
 
 // A link refuses bytes when too many wait for the socket.
@@ -160,7 +160,7 @@ function test_a_link_has_a_limit(): test.TestOutcome {
   c.close();
   p.host.close();
   let closed = net.close(p.listener);
-  return test.assert_eq(accepted, 16);
+  test.assert_eq(accepted, 16)
 }
 
 // The peer sends a record with no bytes: the link is lost.
@@ -172,7 +172,7 @@ function test_a_bad_record_ends_the_link(): test.TestOutcome {
   c1.close();
   h.close();
   let closed = net.close(p.listener);
-  return test.assert_eq(lost, true);
+  test.assert_eq(lost, true)
 }
 
 function main(): i32 {
@@ -180,5 +180,5 @@ function main(): i32 {
   r = r.it("a session on the loopback address", test_a_session_on_loopback);
   r = r.it("a link refuses bytes above its limit", test_a_link_has_a_limit);
   r = r.it("a record that is not valid ends the link", test_a_bad_record_ends_the_link);
-  return r.finish();
+  r.finish()
 }

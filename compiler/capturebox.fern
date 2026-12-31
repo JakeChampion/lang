@@ -4,24 +4,24 @@ import "./util";
 import "./typeinfo";
 
 pub function cell_name(name: string): string {
-  return "$cell$" + name;
+  "$cell$" + name
 }
 
 function cell_read(name: string, line: i32, col: i32): ast.Expr {
   let cell: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: cell_name(name), line: line, col: col, ty: "", builtin: false, slot: 0 });
-  return ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: cell, field: "get", line: line, col: col, ty: "", const_read: false, display: false }), args: [], line: line, col: col, type_args: [], ty: "" });
+  ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: cell, field: "get", line: line, col: col, ty: "", const_read: false, display: false }), args: [], line: line, col: col, type_args: [], ty: "" })
 }
 
 pub function cell_decl(name: string, ty: string, init: ast.Expr, line: i32, col: i32): ast.Stmt {
   let cell: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "cell_new", line: line, col: col, ty: "", builtin: false, slot: 0 }), args: [init], line: line, col: col, type_args: [], ty: "" });
-  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: cell_name(name), type_name: "Cell[" + ty + "]", init: cell, line: line, col: col, sig: None, destr: ast.no_destr(), header: false, lit_until: [] });
+  ast.StmtVar(ast.StmtVar { decl_id: 0, name: cell_name(name), type_name: "Cell[" + ty + "]", init: cell, line: line, col: col, sig: None, destr: ast.no_destr(), header: false, lit_until: [] })
 }
 
 function same_decl(v: ast.StmtVar, site: Option[ast.StmtVar]): bool {
   if let Some(decl) = site {
     return v.name == decl.name && v.line == decl.line && v.col == decl.col;
   }
-  return false;
+  false
 }
 
 pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bsites: Option[ast.StmtVar][], bound: string[]): ast.Expr {
@@ -220,7 +220,7 @@ function scalar_pattern_cells(pattern: ast.Pattern, boxed: string[]): string[] {
       cells = cells.append(name);
     }
   }
-  return cells;
+  cells
 }
 
 pub function box_rewrite_stmts(stmts: ast.Stmt[], boxed: string[], btypes: string[], bsites: Option[ast.StmtVar][], bound: string[]): ast.Stmt[] {
@@ -230,7 +230,7 @@ pub function box_rewrite_stmts(stmts: ast.Stmt[], boxed: string[], btypes: strin
     out = out.append(box_rewrite_stmt(stmt, boxed, btypes, bsites, bnd));
     bnd = shadow_after(stmt, boxed, bsites, bnd);
   }
-  return out;
+  out
 }
 
 function shadow_after(stmt: ast.Stmt, boxed: string[], bsites: Option[ast.StmtVar][], bound: string[]): string[] {
@@ -244,5 +244,5 @@ function shadow_after(stmt: ast.Stmt, boxed: string[], bsites: Option[ast.StmtVa
       }
     }
   }
-  return out;
+  out
 }

@@ -56,7 +56,7 @@ func compilerSource(t *testing.T, module string) string {
 
 func TestSelfHostIROpConstructorTags(t *testing.T) {
 	src := compilerSource(t, "ir.fern")
-	ctor := regexp.MustCompile(`(?m)^(?:pub )?function op_(\w+)\([^)]*\): Op \{\s*return (?:Op \{\s*\.\.\.|counted\()?op0\((\w+Kind)\)`)
+	ctor := regexp.MustCompile(`(?m)^(?:pub )?function op_(\w+)\([^)]*\): Op \{\s*(?:Op \{\s*\.\.\.|counted\()?op0\((\w+Kind)\)`)
 	matches := ctor.FindAllStringSubmatch(src, -1)
 	if len(matches) < 200 {
 		t.Fatalf("found %d op0 constructors in ir.fern, want at least 200 — the pattern no longer matches", len(matches))

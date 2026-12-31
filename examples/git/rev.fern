@@ -41,29 +41,29 @@ pub const COMMITTISH: i32 = 1;
 pub const TREEISH: i32 = 2;
 
 function fail(st: Rev): Rev {
-  return Rev { ...st, hash: "" };
+  Rev { ...st, hash: "" }
 }
 
 function found(st: Rev, hash: string): Rev {
-  return Rev { ...st, hash: hash };
+  Rev { ...st, hash: hash }
 }
 
 function error(st: Rev, line: string): Rev {
-  return Rev { ...st, hash: "", errors: st.errors.append("error: " + line) };
+  Rev { ...st, hash: "", errors: st.errors.append("error: " + line) }
 }
 
 function die(st: Rev, message: string): Rev {
-  return Rev { ...st, hash: "", died: message };
+  Rev { ...st, hash: "", died: message }
 }
 
 // The object `hash`, and the state after the read.
 function object_of(st: Rev, hash: string): (Rev, Option[objects.Object]) {
   let got = store.read(st.store, hash);
   let now = Rev { ...st, store: got.store };
-  return match got.object {
+  match got.object {
     Ok(o) => (now, Some(o)),
     Err(_) => (now, None),
-  };
+  }
 }
 
 // The object after any tags and its kind. A failed read returns the unread
@@ -88,7 +88,7 @@ pub function peel_tags(st: store.Store, hash: string): (store.Store, string, str
     seen = seen.insert(at, true);
     at = next[0];
   }
-  return (s, "", "");
+  (s, "", "")
 }
 
 function deref_tag(st: Rev, hash: string): (Rev, string, string) {
@@ -97,7 +97,7 @@ function deref_tag(st: Rev, hash: string): (Rev, string, string) {
   if kind == "commit" && s.store.shallow_info().error != "" {
     return (die(s, s.store.shallow_info().error), "", "");
   }
-  return (s, at, kind);
+  (s, at, kind)
 }
 
 // The commit that `hash` names after its tags, or "" with the error of git
@@ -110,7 +110,7 @@ function commit_reference(st: Rev, hash: string): Rev {
   if kind != "commit" {
     return error(s, "object " + hash + " is a " + kind + ", not a commit");
   }
-  return found(s, at);
+  found(s, at)
 }
 
 // The parents of the commit `hash`. A commit at the edge of a shallow
@@ -120,7 +120,7 @@ pub function parents_of(st: Rev, hash: string): (Rev, string[], bool) {
   let Some(o) = read else {
     return (s, [], false);
   };
-  return (s, store.parents(s.store, hash, o.body), true);
+  (s, store.parents(s.store, hash, o.body), true)
 }
 
 // ---- The suffixes ----
@@ -135,7 +135,7 @@ function parent(st: Rev, n: i32): Rev {
   if !ok || n > parents.len() {
     return fail(s);
   }
-  return found(s, parents[n - 1]);
+  found(s, parents[n - 1])
 }
 
 // The commit `n` first parents before the commit that `st` names.
@@ -155,7 +155,7 @@ function ancestor(st: Rev, n: i32): Rev {
     }
     s = found(now, parents[0]);
   }
-  return s;
+  s
 }
 
 // The object of `kind` that the tags and the commits from `hash` lead to,
@@ -186,7 +186,7 @@ function peel_to(st: Rev, name: string, hash: string, kind: string): Rev {
     seen = seen.insert(at, true);
     at = next[0];
   }
-  return fail(s);
+  fail(s)
 }
 
 // `NAME^{KIND}`, `NAME^{}` and `NAME^{/TEXT}`, or None when `name` has none
@@ -228,7 +228,7 @@ function peel_onion(repo: refs.Repo, st: Rev, name: string): Option[Rev] {
   if kind != "/" || c.hash.len() == 0 || inner == "/" {
     return Some(c);
   }
-  return Some(oneline(c, objects.part(inner, 1, inner.len()), [c.hash]));
+  Some(oneline(c, objects.part(inner, 1, inner.len()), [c.hash]))
 }
 
 // The place of the trailing `~N` or `^N` of `name`, or -1.
@@ -240,7 +240,7 @@ function suffix_at(name: string): i32 {
   if i >= 0 && (name[i] == b'~' || name[i] == b'^') {
     return i;
   }
-  return -1;
+  -1
 }
 
 // The object of a name with no path, as `get_oid_1` of git reads it.
@@ -274,7 +274,7 @@ function get_oid_1(repo: refs.Repo, st: Rev, name: string, flags: i32): Rev {
   if described.hash.len() > 0 {
     return described;
   }
-  return short_oid(repo, described, name, flags, false);
+  short_oid(repo, described, name, flags, false)
 }
 
 // The hash of "SOMETHING-gHEX", the output of `git describe`.
@@ -288,7 +288,7 @@ function describe_name(repo: refs.Repo, st: Rev, name: string): Rev {
     }
     i -= 1;
   }
-  return fail(st);
+  fail(st)
 }
 
 // True when the object `hash` after its tags is of a kind that `flags`
@@ -298,7 +298,7 @@ function prefers(st: Rev, hash: string, flags: i32): (Rev, bool) {
   if flags == COMMITTISH {
     return (s, kind == "commit");
   }
-  return (s, kind == "commit" || kind == "tree");
+  (s, kind == "commit" || kind == "tree")
 }
 
 // The object of a short hash of four digits or more.
@@ -331,17 +331,17 @@ function short_oid(repo: refs.Repo, st: Rev, name: string, flags: i32, quiet: bo
   if quiet {
     return fail(s);
   }
-  return ambiguous(s, low, all);
+  ambiguous(s, low, all)
 }
 
 function kind_rank(kind: string): i32 {
-  return match kind {
+  match kind {
     "tag" => 0,
     "commit" => 1,
     "tree" => 2,
     "blob" => 3,
     _ => 4,
-  };
+  }
 }
 
 // The error and the hints of git for a short hash that many objects have.
@@ -372,17 +372,17 @@ function ambiguous(st: Rev, short: string, names: string[]): Rev {
     }
     hints = hints.append(line);
   }
-  return Rev { ...s, ambiguous_oid: true, errors: s.errors.concat(hints) };
+  Rev { ...s, ambiguous_oid: true, errors: s.errors.concat(hints) }
 }
 
 function commit_hint(hash: string, body: u8[]): string {
   let c = log.commit_of(hash, body);
-  return " " + date.show(c.committer.time, date.zone_number(c.committer.zone), date.Mode { kind: date.SHORT, local: false, format: "" }) + " - " + log.subject(c.message);
+  " " + date.show(c.committer.time, date.zone_number(c.committer.zone), date.Mode { kind: date.SHORT, local: false, format: "" }) + " - " + log.subject(c.message)
 }
 
 function tag_hint(body: u8[]): string {
   let tags = objects.header_values(body, "tag");
-  return " " + (if tags.len() > 0 { tags[0] } else { "" });
+  " " + (if tags.len() > 0 { tags[0] } else { "" })
 }
 
 // ---- Names and refs ----
@@ -397,11 +397,11 @@ function upstream_mark(text: string): i32 {
   if low.starts_with("@{u}") {
     return 4;
   }
-  return 0;
+  0
 }
 
 function push_mark(text: string): i32 {
-  return if text.to_ascii_lower().starts_with("@{push}") { 7 } else { 0 };
+  if text.to_ascii_lower().starts_with("@{push}") { 7 } else { 0 }
 }
 
 // True when a ref cannot have the name: a name of dots only, with `//`, or
@@ -419,7 +419,7 @@ function ambiguous_path(name: string): bool {
       slash = false;
     }
   }
-  return slash;
+  slash
 }
 
 // The branch of the checkout `n` before the last one, from the reflog of
@@ -441,7 +441,7 @@ function prior_checkout(repo: refs.Repo, n: i32): string {
     }
     i -= 1;
   }
-  return "";
+  ""
 }
 
 // The number N of `@{-N}` at the start of `name`, and the place after the
@@ -461,7 +461,7 @@ function nth_prior(name: string): (i32, i32) {
     }
     n = n * 10 + (name[i] - b'0') as i64;
   }
-  return if n <= 0 || n > 100000 { (0, -1) } else { (n as i32, close + 1) };
+  if n <= 0 || n > 100000 { (0, -1) } else { (n as i32, close + 1) }
 }
 
 // The full name of the ref that `BRANCH@{upstream}` names ("" for HEAD), or
@@ -495,7 +495,7 @@ function upstream_of(repo: refs.Repo, branch_in: string): Result[string, string]
       }
     }
   }
-  return Err("upstream branch '" + m + "' not stored as a remote-tracking branch");
+  Err("upstream branch '" + m + "' not stored as a remote-tracking branch")
 }
 
 // The remote-tracking ref of the ref `dst` of the remote `remote`, from
@@ -508,7 +508,7 @@ function tracking_for_push(repo: refs.Repo, remote: string, dst: string): Result
       }
     }
   }
-  return Err("push destination '" + dst + "' on remote '" + remote + "' has no local tracking branch");
+  Err("push destination '" + dst + "' on remote '" + remote + "' has no local tracking branch")
 }
 
 // The full name of the ref that `BRANCH@{push}` names, or the message of
@@ -558,7 +558,7 @@ function push_of(repo: refs.Repo, branch_in: string): Result[string, string] {
   if cur != up {
     return Err("cannot resolve 'simple' push to a single destination");
   }
-  return Ok(cur);
+  Ok(cur)
 }
 
 // The destination of the ref `src` for the refspec `spec` of a fetch, as
@@ -579,7 +579,7 @@ function refspec_dst(spec_in: string, src: string): Option[string] {
     return None;
   }
   let middle = objects.part(src, head.len(), src.len() - tail.len());
-  return Some(to.replace("*", middle));
+  Some(to.replace("*", middle))
 }
 
 // The short name with `@{-N}`, `@` and `BRANCH@{upstream}` in place, as
@@ -619,7 +619,7 @@ function branch_name(repo: refs.Repo, name: string): (string, string) {
       }
     }
   }
-  return (name, "");
+  (name, "")
 }
 
 // The refs that `name` means, after `branch_name`, and the message of git
@@ -634,7 +634,7 @@ pub function dwim(repo: refs.Repo, name: string): (refs.Dwim, string) {
     let got = refs.resolve_ref(repo, expanded);
     return (refs.Dwim { hash: got.hash, name: got.name, count: if got.hash.len() > 0 { 1 } else { 0 } }, "");
   }
-  return (refs.dwim_ref(repo, expanded), "");
+  (refs.dwim_ref(repo, expanded), "")
 }
 
 // The object of a full hash or a ref, with `@{...}` of the reflog, as
@@ -695,14 +695,14 @@ function get_oid_basic(repo: refs.Repo, st: Rev, name_in: string): Rev {
   if !is_log {
     return found(s, refs_found.hash);
   }
-  return reflog_at(repo, s, name, refs_found, spec);
+  reflog_at(repo, s, name, refs_found, spec)
 }
 
 function reflog_warning(st: Rev, prefix: string, entry: refs.LogEntry): Rev {
-  return match date.reflog_rfc(entry.time as u64, entry.zone) {
+  match date.reflog_rfc(entry.time as u64, entry.zone) {
     Ok(text) => Rev { ...st, errors: st.errors.append(prefix + text) },
     Err(why) => die(st, why),
-  };
+  }
 }
 
 // The value of the ref `real` at the entry or at the date `spec` of its
@@ -768,7 +768,7 @@ function reflog_at(repo: refs.Repo, st: Rev, name: string, ref: refs.Dwim, spec:
   if at_time > 0 {
     return reflog_warning(found(st, result), "warning: log for '" + shown + "' only goes back to ", oldest);
   }
-  return die(st, "log for '" + shown + "' only has " + entries.len().to_string() + " entries");
+  die(st, "log for '" + shown + "' only has " + entries.len().to_string() + " entries")
 }
 
 // ---- Searches of messages ----
@@ -829,7 +829,7 @@ function oneline(st: Rev, pattern_in: string, starts: string[]): Rev {
       return found(s, c.hash);
     }
   }
-  return fail(s);
+  fail(s)
 }
 
 // True when the message of the commit `body`, after its first empty line
@@ -850,7 +850,7 @@ function message_matches(re: bre.Bre, body: u8[]): bool {
   while end < body.len() && body[end] != 0 {
     end += 1;
   }
-  return re.search_range_bytes(body, at, end);
+  re.search_range_bytes(body, at, end)
 }
 
 // The list with `c` after each commit of its time or later.
@@ -859,7 +859,7 @@ function by_date(list: Walked[], c: Walked): Walked[] {
   while i < list.len() && list[i].time >= c.time {
     i += 1;
   }
-  return array.slice(list, 0, i).append(c).concat(array.slice(list, i, list.len()));
+  array.slice(list, 0, i).append(c).concat(array.slice(list, i, list.len()))
 }
 
 // The commits that HEAD and each ref name after their tags, the latest
@@ -891,7 +891,7 @@ function ref_commits(repo: refs.Repo, st: Rev): (Rev, string[]) {
   for w in sorted {
     tips = tips.append(w.hash);
   }
-  return (s, tips);
+  (s, tips)
 }
 
 // ---- Paths ----
@@ -913,7 +913,7 @@ function entry_named(s: store.Store, hash: string, name: string): Rev {
       }
     }
   }
-  return Rev { path: None, link_status: "", ambiguous_oid: false, mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" };
+  Rev { path: None, link_status: "", ambiguous_oid: false, mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" }
 }
 
 // The entry `path` below the tree that `hash` peels to. An empty path is
@@ -933,7 +933,7 @@ pub function at_path(s: store.Store, hash: string, path: string): Rev {
     }
     r = entry_named(r.store, r.hash, parts[i]);
   }
-  return r;
+  r
 }
 
 // Follow links inside the stored tree. Directory hashes give .. its parent
@@ -997,7 +997,7 @@ function follow_path(s: store.Store, hash: string, path: string): Rev {
     }
     pos = end;
   }
-  return r;
+  r
 }
 
 function same_bytes(name: u8[], text: string): bool {
@@ -1006,7 +1006,7 @@ function same_bytes(name: u8[], text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The path from the top of the worktree for a path that starts with `./`
@@ -1031,15 +1031,15 @@ function relative_path(repo: refs.Repo, path: string): Option[Result[string, str
     }
   }
   let trailing = parts.len() > 0 && (path.ends_with("/") || path.ends_with("/.") || path.ends_with("/.."));
-  return Some(Ok(parts.join("/") + (if trailing { "/" } else { "" })));
+  Some(Ok(parts.join("/") + (if trailing { "/" } else { "" })))
 }
 
 // True if `path` exists from the top of the worktree, where git reads it.
 function exists(repo: refs.Repo, path: string): bool {
-  return match stat(if repo.top.len() > 0 && !path.starts_with("/") { repo.top + "/" + path } else { path }) {
+  match stat(if repo.top.len() > 0 && !path.starts_with("/") { repo.top + "/" + path } else { path }) {
     Ok(_) => true,
     Err(_) => false,
-  };
+  }
 }
 
 // The message of git for a path that the tree of `rev` does not have.
@@ -1051,7 +1051,7 @@ function missing_path(repo: refs.Repo, s: store.Store, tree: string, path: strin
   if prefix.len() > 0 && at_path(s, tree, full).hash.len() > 0 {
     return "path '" + full + "' exists, but not '" + path + "'\nhint: Did you mean '" + rev + ":" + full + "' aka '" + rev + ":./" + path + "'?";
   }
-  return "path '" + path + "' does not exist in '" + rev + "'";
+  "path '" + path + "' does not exist in '" + rev + "'"
 }
 
 // The message of git for a path that the index does not have at `stage`.
@@ -1072,7 +1072,7 @@ function missing_index_path(repo: refs.Repo, ix: dircache.Index, stage: i32, pat
   if exists(repo, path) {
     return "path '" + path + "' exists on disk, but not in the index";
   }
-  return "path '" + path + "' does not exist (neither on disk nor in the index)";
+  "path '" + path + "' does not exist (neither on disk nor in the index)"
 }
 
 // The index file of the repository.
@@ -1082,7 +1082,7 @@ pub function index_of(repo: refs.Repo): dircache.Index {
   }
   let index = dircache.read(repo.index_path(), repo.dir, repo.width);
   repo.index.set(Some(index));
-  return index;
+  index
 }
 
 // The object of `:PATH`, `:N:PATH` or `:/TEXT`.
@@ -1111,7 +1111,7 @@ function in_index(repo: refs.Repo, first: Rev, text: string, prefix: string): Re
   if let Some(e) = dircache.find(ix, path.bytes(), stage) {
     return Rev { ...first, path: Some(path), mode: e.mode.to_string_radix(8), hash: e.hash };
   }
-  return Rev { ...fail(first), message: if text.len() > 1 && text[1] != b'/' { missing_index_path(repo, ix, stage, path, prefix) } else { "" } };
+  Rev { ...fail(first), message: if text.len() > 1 && text[1] != b'/' { missing_index_path(repo, ix, stage, path, prefix) } else { "" } }
 }
 
 // The place of the first `:` of `text` that is not in braces, or -1.
@@ -1126,19 +1126,19 @@ function path_colon(text: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The object that the revision `text` names, as `get_oid_with_context` of
 // git reads it. `flags` tells what an ambiguous short hash prefers.
 pub function parse_with(repo: refs.Repo, s: store.Store, text: string, flags: i32): Rev {
-  return read_name(repo, s, text, flags, false);
+  read_name(repo, s, text, flags, false)
 }
 
 // The object that the revision `text` names, with no search of `:/TEXT`,
 // as git reads a revision that names one object or stops.
 pub function parse_to_die(repo: refs.Repo, s: store.Store, text: string): Rev {
-  return read_name(repo, s, text, ANY, true);
+  read_name(repo, s, text, ANY, true)
 }
 
 function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: bool, follow: bool = false): Rev {
@@ -1185,20 +1185,20 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
   if entry.hash.len() == 0 {
     return Rev { ...tree, hash: "", store: entry.store, errors: errors, message: missing_path(repo, entry.store, tree.hash, path, rev, if to_die { "" } else { repo.prefix }) };
   }
-  return Rev { ...tree, path: Some(path), mode: entry.mode, hash: entry.hash, store: entry.store, errors: errors };
+  Rev { ...tree, path: Some(path), mode: entry.mode, hash: entry.hash, store: entry.store, errors: errors }
 }
 
 // The object that the revision `text` names.
 pub function parse(repo: refs.Repo, s: store.Store, text: string, follow: bool = false): Rev {
-  return read_name(repo, s, text, ANY, false, follow);
+  read_name(repo, s, text, ANY, false, follow)
 }
 
 // Follow tags from a ref, preserving the name of an unreadable target.
 pub function peel_ref(s: store.Store, hash: string): (Rev, string, string) {
-  return deref_tag(Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  deref_tag(Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash)
 }
 
 // The commit of `hash` after its tags, or "" with the error of git.
 pub function commit_of(s: store.Store, hash: string): Rev {
-  return commit_reference(Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  commit_reference(Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash)
 }

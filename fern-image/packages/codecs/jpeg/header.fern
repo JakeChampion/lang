@@ -31,11 +31,11 @@ pub struct JpegHeader {
 struct FrameInfo { layout: pixels.Layout, components: FrameComponent[] }
 
 pub function default_limits(): HeaderLimits {
-  return HeaderLimits { max_input_bytes: 16777216, max_header_bytes: 1048576, max_segments: 1024, image: pixels.default_limits() };
+  HeaderLimits { max_input_bytes: 16777216, max_header_bytes: 1048576, max_segments: 1024, image: pixels.default_limits() }
 }
 
 function be16(input: [u8], at: i32): i32 {
-  return input[at] as i32 << 8 | input[at + 1] as i32;
+  input[at] as i32 << 8 | input[at + 1] as i32
 }
 
 function extent(input: [u8], end: i32, limits: HeaderLimits): Result[(), JpegError] {
@@ -45,7 +45,7 @@ function extent(input: [u8], end: i32, limits: HeaderLimits): Result[(), JpegErr
   if end > input.len() {
     return Err(JpegError.Truncated);
   }
-  return Ok(());
+  Ok(())
 }
 
 function frame(input: [u8], at: i32, end: i32, limits: HeaderLimits): Result[FrameInfo, JpegError] {
@@ -96,7 +96,7 @@ function frame(input: [u8], at: i32, end: i32, limits: HeaderLimits): Result[Fra
   if count > 1 && blocks > 10 {
     return Err(JpegError.Unsupported);
   }
-  return Ok(FrameInfo { layout: layout, components: components });
+  Ok(FrameInfo { layout: layout, components: components })
 }
 
 function quantization(input: [u8], start: i32, end: i32, tables: Option[QuantTable][], cancelled: () => bool): Result[Option[QuantTable][], JpegError] {
@@ -127,7 +127,7 @@ function quantization(input: [u8], start: i32, end: i32, tables: Option[QuantTab
     tables = tables.with(id, Some(QuantTable { values: values }));
     at += 65;
   }
-  return Ok(tables);
+  Ok(tables)
 }
 
 function huffman(input: [u8], start: i32, end: i32, tables: Option[HuffmanTable][], cancelled: () => bool): Result[Option[HuffmanTable][], JpegError] {
@@ -184,7 +184,7 @@ function huffman(input: [u8], start: i32, end: i32, tables: Option[HuffmanTable]
     tables = tables.with(kind * 2 + id, Some(HuffmanTable { counts: counts, symbols: symbols }));
     at += total;
   }
-  return Ok(tables);
+  Ok(tables)
 }
 
 function scan(input: [u8], at: i32, end: i32, info: FrameInfo, quant: Option[QuantTable][], codes: Option[HuffmanTable][]): Result[ScanComponent[], JpegError] {
@@ -226,7 +226,7 @@ function scan(input: [u8], at: i32, end: i32, info: FrameInfo, quant: Option[Qua
     }
     output = output.append(ScanComponent { id: id, dc_table: dc, ac_table: ac });
   }
-  return Ok(output);
+  Ok(output)
 }
 
 // Parse the first baseline scan header. Entropy data and EOI remain unvalidated.

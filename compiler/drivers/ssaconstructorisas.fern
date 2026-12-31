@@ -21,14 +21,14 @@ function require(ok: bool, group: string): () {
 }
 
 function fixture(code: string): string {
-  return ".text\n__fn_parent:\n.cfi_startproc\n__fn_parent.r:\n" + code + "\nret\n.cfi_endproc\n";
+  ".text\n__fn_parent:\n.cfi_startproc\n__fn_parent.r:\n" + code + "\nret\n.cfi_endproc\n"
 }
 
 function sample(line: string): isa.Op {
   let p = isa.constructor_program(fixture(line), "__fn_parent");
   require(p.error == "" && p.register_entry == 2 && p.ops.len() == 6, "sample extent: " + line);
   require(p.ops[0].kind == instruction.LabelIns && p.ops[1].kind == instruction.CfiIns && p.ops[4].kind == instruction.RetIns && p.ops[5].kind == instruction.CfiIns, "sample bounds: " + line);
-  return p.ops[3];
+  p.ops[3]
 }
 
 function emit(): ssaprepare.Output {
@@ -37,7 +37,7 @@ function emit(): ssaprepare.Output {
   require(!asmcore.refuse_parse_errors([m]), "source parsed");
   let g = semlower.program(semlower.driven(m, platforms.X86LinuxTarget));
   let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
-  return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true);
+  asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true)
 }
 
 function actual(): () {

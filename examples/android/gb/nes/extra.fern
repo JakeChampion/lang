@@ -36,7 +36,7 @@ const FADE_TIME: i32 = 5;
 const START: i32 = 6;
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -44,11 +44,11 @@ function set(g: block.Block, word: i32, v: i32): () {
 }
 
 function reg(g: block.Block, n: i32): i32 {
-  return get(g, REGS + n);
+  get(g, REGS + n)
 }
 
 function part(n: i32): i32 {
-  return PARTS + n * 8;
+  PARTS + n * 8
 }
 
 // The chip of the cartridge starts, if it did not. A state that an old
@@ -78,7 +78,7 @@ pub function taken(g: block.Block): f64 {
     69 => 0.000038,
     _ => 0.0106,
   };
-  return sum as f64 * scale;
+  sum as f64 * scale
 }
 
 function heard(g: block.Block, level: i32, cycles: i32): () {
@@ -245,7 +245,7 @@ function namco(g: block.Block, cycles: i32): () {
 }
 
 function wave(g: block.Block, at: i32): i32 {
-  return block.byte(g, state.CHIP_RAM + (at & 0x7F));
+  block.byte(g, state.CHIP_RAM + (at & 0x7F))
 }
 
 function namco_step(g: block.Block, w: i32): () {
@@ -284,7 +284,7 @@ function shape(g: block.Block): i32 {
     }
     up = up != ((mode & 2) != 0 && (pos & 16) != 0);
   }
-  return if up { pos & 15 } else { 15 - (pos & 15) };
+  if up { pos & 15 } else { 15 - (pos & 15) }
 }
 
 // The three tones, the noise and the envelope of the chip of Sunsoft step
@@ -312,7 +312,7 @@ function counted(g: block.Block, n: i32, period: i32): bool {
   }
   set(g, w + TIMER, if period == 0 { 1 } else { period });
   set(g, w + POS, get(g, w + POS) + 1);
-  return true;
+  true
 }
 
 function sun_level(g: block.Block): i32 {
@@ -326,7 +326,7 @@ function sun_level(g: block.Block): i32 {
       out += VOLUMES[if (v & 16) != 0 { shape(g) } else { v & 15 }];
     }
   }
-  return out;
+  out
 }
 
 function sun(g: block.Block, cycles: i32): () {
@@ -411,5 +411,5 @@ pub function write(g: block.Block, a: i32, v: i32): () {
 
 // The register 5015 of the chip MMC5: the squares that sound.
 pub function status(g: block.Block): i32 {
-  return (if get(g, part(0) + LENGTH) > 0 { 1 } else { 0 }) | (if get(g, part(1) + LENGTH) > 0 { 2 } else { 0 });
+  (if get(g, part(0) + LENGTH) > 0 { 1 } else { 0 }) | (if get(g, part(1) + LENGTH) > 0 { 2 } else { 0 })
 }

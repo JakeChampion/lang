@@ -2,11 +2,11 @@
 import "std/video/hevc/pps";
 
 function flag(value: bool): i64 {
-  return if value { 1i64 } else { 0i64 };
+  if value { 1i64 } else { 0i64 }
 }
 
 pub function values(p: pps.PictureParameters): i64[] {
-  return [
+  [
     p.picture_id as i64,
     p.sequence_id as i64,
     flag(p.dependent_slice_segments),
@@ -51,5 +51,5 @@ pub function values(p: pps.PictureParameters): i64[] {
     p.chroma_qp_entries as i64,
     p.sao_luma_scale as i64,
     p.sao_chroma_scale as i64,
-  ];
+  ]
 }

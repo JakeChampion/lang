@@ -52,7 +52,7 @@ function app_main_entry(): usize;
 
 @jni("dev.fern.fluid.Paper extends android.service.wallpaper.WallpaperService", "android.service.wallpaper.WallpaperService$Engine onCreateEngine()")
 pub function on_create_engine(env: jni.Env, thiz: usize): usize {
-  return wallpaper.engine(env, thiz, wall.ENGINE, app_main_entry());
+  wallpaper.engine(env, thiz, wall.ENGINE, app_main_entry())
 }
 
 @jni("dev.fern.fluid.Paper", "void onDestroy()")
@@ -143,12 +143,12 @@ pub function on_engine_destroy(env: jni.Env, thiz: usize): () {
 
 @jni("dev.fern.fluid.Engine", "android.app.WallpaperColors onComputeColors()")
 pub function on_compute_colors(env: jni.Env, thiz: usize): usize {
-  return wallpaper.colors(env, thiz);
+  wallpaper.colors(env, thiz)
 }
 
 @jni("dev.fern.fluid.Engine", "boolean handleMessage(android.os.Message)")
 pub function on_engine_message(env: jni.Env, thiz: usize, msg: usize): u8 {
-  return wallpaper.message(env, thiz, msg);
+  wallpaper.message(env, thiz, msg)
 }
 
 // `unfit` tells that the GPU cannot run the simulation. `spoken` names the
@@ -189,7 +189,7 @@ struct App {
 }
 
 function now_ms(): i64 {
-  return clock.monotonic_nanos() / 1000000i64;
+  clock.monotonic_nanos() / 1000000i64
 }
 
 // The values `base` of the simulation, with each setting that the Intent of
@@ -209,7 +209,7 @@ function settings(ctx: usize, base: config.Config): config.Config {
       }
     }
   }
-  return cfg;
+  cfg
 }
 
 function system_fonts(ctx: usize): text.Fonts {
@@ -217,7 +217,7 @@ function system_fonts(ctx: usize): text.Fonts {
   if fs.faces.len() > 0 {
     return fs;
   }
-  return text.system(ctx, "Roboto", overlay.weights());
+  text.system(ctx, "Roboto", overlay.weights())
 }
 
 function app_main(ctx: usize): usize {
@@ -255,7 +255,7 @@ function app_main(ctx: usize): usize {
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => rest(s));
   closed(last);
   log.info("fluid: destroyed");
-  return 0 as usize;
+  0 as usize
 }
 
 // Frees what the app has on the GPU.
@@ -308,12 +308,12 @@ function step(own s: App, e: android.Event): App {
   if out.window != 0 as usize && out.model.animating(now_ms()) {
     android.request_frame(out.ctx);
   }
-  return paced(out);
+  paced(out)
 }
 
 // The settings of the wallpaper in one line of the log.
 function prefs_line(p: paper.Prefs): string {
-  return "palette " + paper.palette_word(p.palette) + " drift " + p.drift.to_string() + " thrift " + p.thrift.to_string();
+  "palette " + paper.palette_word(p.palette) + " drift " + p.drift.to_string() + " thrift " + p.thrift.to_string()
 }
 
 // The app with the settings `prefs` of the wallpaper. The file of the
@@ -335,7 +335,7 @@ function chose(own s: App, prefs: paper.Prefs): App {
   if let Some(t) = s.tile {
     let shown = tile.show(s.ctx, t, paper.tile_look(prefs));
   }
-  return App { ...s, walls: wall.with_prefs(s.ctx, s.walls, s.canvas, prefs), stale: true };
+  App { ...s, walls: wall.with_prefs(s.ctx, s.walls, s.canvas, prefs), stale: true }
 }
 
 // The app after the event `ev` of the Quick Settings tile. A click selects
@@ -393,14 +393,14 @@ function fronted(own s: App, e: android.Event): App {
   }
   let settings = android.activity_name(s.ctx) == SETTINGS;
   flag("settings", s.settings, settings);
-  return App { ...s, settings: settings };
+  App { ...s, settings: settings }
 }
 
 // The app with the settings screen on the window `w`.
 function sheet_window(own s: App, w: android.Window): App {
   let on = windowed(s, w);
   log.info("fluid: settings window " + on.mt.width.to_string() + "x" + on.mt.height.to_string());
-  return sheet_laid_out(on);
+  sheet_laid_out(on)
 }
 
 // The app with the places of the rows of the settings screen for its
@@ -412,13 +412,13 @@ function sheet_laid_out(own s: App): App {
     let (x, y) = l.middle(i);
     log.info("fluid: settings row " + sheet.word(all[i]) + " " + x.to_string() + "," + y.to_string());
   }
-  return App { ...s, sheet: sheet.Sheet { ...s.sheet, layout: l }, stale: true };
+  App { ...s, sheet: sheet.Sheet { ...s.sheet, layout: l }, stale: true }
 }
 
 // The app after a tap on the row `r` of the settings screen.
 function tapped(own s: App, r: sheet.Row): App {
   let prefs = sheet.tapped(s.walls.paper.prefs, r);
-  return chose(s, prefs);
+  chose(s, prefs)
 }
 
 // The app after the event `e`, while the settings activity is in front.
@@ -462,7 +462,7 @@ function on_sheet(own s: App, e: android.Event): App {
   if let android.Resume = e {
     return App { ...s, stale: true };
   }
-  return s;
+  s
 }
 
 // The app with the settings screen as it is now on the window of the
@@ -497,7 +497,7 @@ function sheeted(own s: App): App {
     android.request_frame(painted.ctx);
     return lost(painted);
   }
-  return painted;
+  painted
 }
 
 // Shows the settings screen on the pixels of the window, for a device with
@@ -516,7 +516,7 @@ function plain_sheet(own s: App): App {
   f.blit(rows, l.x, l.y);
   draw.release(rows);
   android.post(f);
-  return s;
+  s
 }
 
 // The time in milliseconds that the loop waits for an event before a Tick:
@@ -527,7 +527,7 @@ function rest(s: App): i32 {
   if wait > 0 {
     return wait;
   }
-  return -1;
+  -1
 }
 
 // Asks for the next vsync when the wallpaper draws a frame at it.
@@ -535,7 +535,7 @@ function paced(own s: App): App {
   if s.walls.wait_ms(clock.monotonic_nanos()) == 0 {
     android.request_frame(s.ctx);
   }
-  return s;
+  s
 }
 
 // The app with a context of the GPU, when the device gives one. The
@@ -544,7 +544,7 @@ function with_context(own s: App): App {
   if s.canvas.is_some() {
     return s;
   }
-  return App { ...s, canvas: gl.open_context() };
+  App { ...s, canvas: gl.open_context() }
 }
 
 // The app with a new context of the GPU, when the wallpaper lost the one
@@ -553,7 +553,7 @@ function recovered(own s: App): App {
   if s.walls.lost {
     return lost(s);
   }
-  return s;
+  s
 }
 
 // The app after the frame of the wallpaper for a vsync or a tick.
@@ -657,7 +657,7 @@ function configured(own s: App): App {
     return s;
   }
   let cfg = settings(s.ctx, s.model.cfg);
-  return App { ...s, asked: true, model: fluid.Model { ...s.model, cfg: cfg } };
+  App { ...s, asked: true, model: fluid.Model { ...s.model, cfg: cfg } }
 }
 
 // The touches with one more event, which has the pointers `pointers`.
@@ -666,7 +666,7 @@ function read(t: report.Touch, pointers: android.TouchPointer[]): report.Touch {
   if samples.len() == 0 {
     return t;
   }
-  return t.read(samples.len(), pointers.len(), clock.monotonic_nanos() - samples[samples.len() - 1].ns);
+  t.read(samples.len(), pointers.len(), clock.monotonic_nanos() - samples[samples.len() - 1].ns)
 }
 
 // The pointers of an Android touch event, for the model.
@@ -679,7 +679,7 @@ function contacts(pointers: android.TouchPointer[]): fluid.Contact[] {
     }
     out = out.append(fluid.Contact { id: p.id, tool: p.tool, places: places });
   }
-  return out;
+  out
 }
 
 // The model after a click of an accessibility service on the item `id`.
@@ -694,7 +694,7 @@ function clicked(m: fluid.Model, id: i32): fluid.Model {
   if m.open && row >= 0 && row < fluid.actions().len() {
     return m.act(fluid.actions()[row], clock.monotonic_nanos());
   }
-  return m;
+  m
 }
 
 // The app with the places of the controls for its window.
@@ -704,7 +704,7 @@ function laid_out(s: App): App {
   let row = l.rows[0];
   // The middle of the button, and the middle of the first row of the dialog.
   log.info("fluid: button " + (b.x + b.w / 2).to_string() + "," + (b.y + b.h / 2).to_string() + " row " + (l.list.x + row.x + row.w / 2).to_string() + "," + (l.list.y + row.y + row.h / 2).to_string());
-  return App { ...s, model: s.model.laid_out(l) };
+  App { ...s, model: s.model.laid_out(l) }
 }
 
 // The app with its canvas on the window `w`, and with the size of that
@@ -718,7 +718,7 @@ function windowed(own s: App, w: android.Window): App {
     canvas = Some(c.attach(w));
   }
   let mt = overlay.Metrics { ...s.mt, width: w.width(), height: w.height(), scale: scale, font: scale * android.font_scale(s.ctx) };
-  return App { ...s, window: w.ptr, canvas: canvas, mt: mt };
+  App { ...s, window: w.ptr, canvas: canvas, mt: mt }
 }
 
 // The app on the window `w`: the canvas draws on it, and the fluid has its
@@ -740,7 +740,7 @@ function on_window(own s: App, w: android.Window): App {
     }
   }
   let on = laid_out(App { ...sized, fluid: fl, unfit: unfit });
-  return App { ...on, model: on.model.woke(clock.monotonic_nanos()) };
+  App { ...on, model: on.model.woke(clock.monotonic_nanos()) }
 }
 
 // The app with no window. The context of the GPU and the fluid stay.
@@ -749,7 +749,7 @@ function off_window(own s: App): App {
   if let Some(c) = s.canvas {
     canvas = Some(c.detach());
   }
-  return App { ...s, window: 0 as usize, canvas: canvas };
+  App { ...s, window: 0 as usize, canvas: canvas }
 }
 
 // Does on the phone what the model wants.
@@ -777,7 +777,7 @@ function effects(own s: App): App {
       }
     }
   }
-  return App { ...out, model: out.model.done() };
+  App { ...out, model: out.model.done() }
 }
 
 // Puts a picture of the fluid in the gallery, and shows a note of the
@@ -797,7 +797,7 @@ function saved(own s: App): App {
   if ok {
     note = "Saved to " + device.FOLDER + ".";
   }
-  return App { ...s, model: s.model.noted(note, now_ms(), fluid.NOTE_MS) };
+  App { ...s, model: s.model.noted(note, now_ms(), fluid.NOTE_MS) }
 }
 
 // The app after the frame at `ns`: the fluid takes its splats and its
@@ -840,7 +840,7 @@ function frame(own s: App, ns: i64, started_ns: i64): App {
     _ => {
       let asked = painted.pace.sent_frame(number, ns).heard(ns, (n: i64): pace.Times => {
         let t = c.frame_times(n);
-        return pace.Times { done_ns: t.done_ns, taken_ns: t.taken_ns, shown_ns: t.shown_ns };
+        pace.Times { done_ns: t.done_ns, taken_ns: t.taken_ns, shown_ns: t.shown_ns }
       });
       let (paced, ended) = asked.drew(ns, started_ns);
       let Some(second) = ended else {
@@ -870,7 +870,7 @@ function reported(own s: App, second: pace.Second): App {
     }
     touches = report.no_touch();
   }
-  return App { ...s, model: s.model.with_report(report.header(second), report.details(facts)), touches: touches, work: work };
+  App { ...s, model: s.model.with_report(report.header(second), report.details(facts)), touches: touches, work: work }
 }
 
 // The app with a new context of the GPU, after the device lost the one
@@ -889,13 +889,13 @@ function lost(own s: App): App {
   if bare.settings {
     return rewalled(sheet_window(bare, android.Window { ptr: window }));
   }
-  return rewalled(on_window(bare, android.Window { ptr: window }));
+  rewalled(on_window(bare, android.Window { ptr: window }))
 }
 
 // The app with a canvas on the window of each engine of the wallpaper
 // again.
 function rewalled(own s: App): App {
-  return App { ...s, walls: wall.restored(s.walls, s.canvas) };
+  App { ...s, walls: wall.restored(s.walls, s.canvas) }
 }
 
 // Shows the text of a device with no OpenGL ES, on the pixels of the window.
@@ -910,7 +910,7 @@ function plain(own s: App): App {
   f.blit(note, (f.width - note.width) / 2, (f.height - note.height) / 2);
   draw.release(note);
   android.post(f);
-  return s;
+  s
 }
 
 // Gives the accessibility service the items of the screen, when they are
@@ -926,5 +926,5 @@ function spoken(own s: App, ms: i64): App {
   } else {
     access.publish(s.ctx, overlay.items(m, ms));
   }
-  return App { ...s, spoken: key };
+  App { ...s, spoken: key }
 }

@@ -25,7 +25,7 @@ pub function has_wildcard(item: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The part of `item` before its first wildcard.
@@ -36,7 +36,7 @@ function literal_part(item: string): string {
       return objects.part(item, 0, i);
     }
   }
-  return item;
+  item
 }
 
 function starts(path: u8[], text: string): bool {
@@ -48,7 +48,7 @@ function starts(path: u8[], text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function text_starts(text: string, path: u8[]): bool {
@@ -60,7 +60,7 @@ function text_starts(text: string, path: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // How the entry at `path` is in the pathspec `items`: 0 not in it, 1 in
@@ -101,7 +101,7 @@ pub function interesting(items: string[], path: u8[], is_tree: bool): i32 {
       }
     }
   }
-  return best;
+  best
 }
 
 // The entries of the tree `hash`, or none when there is no such tree.
@@ -118,7 +118,7 @@ pub function entries_of(s: store.Store, hash: string): (store.Store, objects.Raw
     Err(_) => objects.raw_tree([], got.store.width),
   };
   store.keep_tree(got.store, hash, t);
-  return (got.store, t);
+  (got.store, t)
 }
 
 // The order of the entry `i` of `a` and the entry `j` of `b`, as git
@@ -138,7 +138,7 @@ function entry_cmp(a: objects.RawTree, i: i32, b: objects.RawTree, j: i32): i32 
   }
   let ca: u8 = if la > n { a.body[pa + n] } else if a.is_tree(i) { b'/' } else { 0 };
   let cb: u8 = if lb > n { b.body[pb + n] } else if b.is_tree(j) { b'/' } else { 0 };
-  return if ca < cb { -1 } else if ca > cb { 1 } else { 0 };
+  if ca < cb { -1 } else if ca > cb { 1 } else { 0 }
 }
 
 // The differences so far and the store after the reads. With `quick`, the
@@ -164,7 +164,7 @@ function added(d: Diffed, t: objects.RawTree, k: i32, path: u8[], zero: string, 
   let mode = t.mode(k);
   let hash = t.hash_hex(k);
   let change = if adding { Change { status: b'A', path: path, old_mode: "", new_mode: mode, old_hash: zero, new_hash: hash, old_path: path, score: 0 } } else { Change { status: b'D', path: path, old_mode: mode, new_mode: "", old_hash: hash, new_hash: zero, old_path: path, score: 0 } };
-  return Diffed { store: d.store, changes: d.changes.append(change) };
+  Diffed { store: d.store, changes: d.changes.append(change) }
 }
 
 // The differences between the trees `a` and `b` ("" for no tree) whose
@@ -224,7 +224,7 @@ pub function diff_trees(d: Diffed, a: string, b: string, base: u8[], items: stri
       j += 1;
     }
   }
-  return now;
+  now
 }
 
 // The kind of a file of a mode: a file, a link or a commit.
@@ -235,13 +235,13 @@ function mode_kind(mode: string): i32 {
   if mode == "160000" {
     return 2;
   }
-  return 0;
+  0
 }
 
 // The differences between the trees `a` and `b` for the pathspec `items`.
 pub function changes(s: store.Store, a: string, b: string, items: string[]): (store.Store, Change[]) {
   let d = diff_trees(Diffed { store: s, changes: [] }, a, b, [], items, items.len() == 0, false);
-  return (d.store, d.changes);
+  (d.store, d.changes)
 }
 
 // True if the trees `a` and `b` differ in the pathspec `items`.
@@ -250,7 +250,7 @@ pub function differ(s: store.Store, a: string, b: string, items: string[]): (sto
     return (s, false);
   }
   let d = diff_trees(Diffed { store: s, changes: [] }, a, b, [], items, items.len() == 0, true);
-  return (d.store, d.changes.len() > 0);
+  (d.store, d.changes.len() > 0)
 }
 
 // ---- Renames (diffcore-rename.c and diffcore-delta.c of git) ----
@@ -304,7 +304,7 @@ function spans_of(b: u8[]): Map[i32, i64] {
     accum1 = 0;
     accum2 = 0;
   }
-  return spans;
+  spans
 }
 
 // The bytes that `dst` copies from `src`: `diffcore_count_changes` of git.
@@ -315,11 +315,11 @@ function copied(src: Map[i32, i64], dst: Map[i32, i64]): i64 {
     let dc = dst.get_or(key, 0);
     total += if sc < dc { sc } else { dc };
   }
-  return total;
+  total
 }
 
 function is_regular(mode: string): bool {
-  return mode == "100644" || mode == "100755";
+  mode == "100644" || mode == "100755"
 }
 
 // The blobs of the pairs, read the first time that a score needs them.
@@ -337,12 +337,12 @@ function blob_of(r: Renames, hash: string): (Renames, Blob) {
     Err(_) => [],
   };
   let b = Blob { bytes: bytes, spans: spans_of(bytes), counted: true, read: true };
-  return (Renames { store: got.store, blobs: r.blobs.insert(hash, b) }, b);
+  (Renames { store: got.store, blobs: r.blobs.insert(hash, b) }, b)
 }
 
 function size_of(r: Renames, hash: string): (Renames, i64) {
   let got = store.info(r.store, hash);
-  return (Renames { ...r, store: got.store }, got.size);
+  (Renames { ...r, store: got.store }, got.size)
 }
 
 // The score of the rename of `src` to `dst`: the part of the larger blob
@@ -367,7 +367,7 @@ function similarity(r_in: Renames, src: Change, dst: Change, minimum: i32): (Ren
   let (r3, sb) = blob_of(r, src.old_hash);
   let (r4, db) = blob_of(r3, dst.new_hash);
   let c = copied(sb.spans, db.spans);
-  return (r4, (c as f64 * 60000.0 / (max_size as f64)) as i32);
+  (r4, (c as f64 * 60000.0 / (max_size as f64)) as i32)
 }
 
 // True if the last parts of the two paths are the same.
@@ -384,7 +384,7 @@ function basename_same(a: u8[], b: u8[]): bool {
       return true;
     }
   }
-  return (i == 0 || a[i - 1] == b'/') && (j == 0 || b[j - 1] == b'/');
+  (i == 0 || a[i - 1] == b'/') && (j == 0 || b[j - 1] == b'/')
 }
 
 function basename(p: u8[]): string {
@@ -392,7 +392,7 @@ function basename(p: u8[]): string {
   while i > 0 && p[i - 1] != b'/' {
     i -= 1;
   }
-  return unsafe { string_from_bytes_unchecked(array.slice(p, i, p.len())) };
+  unsafe { string_from_bytes_unchecked(array.slice(p, i, p.len())) }
 }
 
 // A candidate source for a destination.
@@ -410,21 +410,21 @@ function candidate_cmp(a: Candidate, b: Candidate): i32 {
   if a.score == b.score {
     return b.name - a.name;
   }
-  return b.score - a.score;
+  b.score - a.score
 }
 
 // The changes with each rename found: a deleted file and an added file
 // with the same or a similar content become one change `R` at the place
 // of the added file, with the score of the rename.
 pub function renames(s: store.Store, changes: Change[]): (store.Store, Change[]) {
-  return find_renames(s, changes, true, MIN_SCORE);
+  find_renames(s, changes, true, MIN_SCORE)
 }
 
 // The renames and copies of `changes` for `--follow`: the sources may be
 // files that stay, so the search of the same last part of a path does not
 // run, as in git when it finds copies.
 pub function copies(s: store.Store, changes: Change[]): (store.Store, Change[]) {
-  return find_renames(s, changes, false, MIN_SCORE);
+  find_renames(s, changes, false, MIN_SCORE)
 }
 
 // The search of renames and copies that the options select: `-M`, `-C`,
@@ -432,7 +432,7 @@ pub function copies(s: store.Store, changes: Change[]): (store.Store, Change[]) 
 pub struct Detect { copies: bool, harder: bool, min_score: i32 }
 
 pub function detect_default(): Detect {
-  return Detect { copies: false, harder: false, min_score: MIN_SCORE };
+  Detect { copies: false, harder: false, min_score: MIN_SCORE }
 }
 
 // The score of `-M<n>` and `-C<n>`: a fraction of the digits, or a
@@ -463,7 +463,7 @@ pub function parse_score(text: string): (i32, string) {
     i += 1;
   }
   let score = if num >= scale { MAX_SCORE } else { (MAX_SCORE as i64 * num / scale) as i32 };
-  return (score, unsafe { string_from_bytes_unchecked(array.slice(text.bytes(), i, text.len())) });
+  (score, unsafe { string_from_bytes_unchecked(array.slice(text.bytes(), i, text.len())) })
 }
 
 // The changes from the tree `base` with the renames, or with the renames
@@ -492,7 +492,7 @@ pub function detect(s_in: store.Store, found: Change[], d: Detect, base: string,
     }
     queue = merged(found, same);
   }
-  return find_copies(s, queue, d.min_score);
+  find_copies(s, queue, d.min_score)
 }
 
 function path_less(a: u8[], b: u8[]): bool {
@@ -502,7 +502,7 @@ function path_less(a: u8[], b: u8[]): bool {
       return a[i] < b[i];
     }
   }
-  return a.len() < b.len();
+  a.len() < b.len()
 }
 
 // The changes of `a` and of `b` in the order of their paths.
@@ -519,7 +519,7 @@ function merged(a: Change[], b: Change[]): Change[] {
       j += 1;
     }
   }
-  return out;
+  out
 }
 
 // The renames and the copies of `queue`, whose changes of status `=` are
@@ -613,7 +613,7 @@ function find_copies(s: store.Store, queue: Change[], min_score: i32): (store.St
       out = out.append(c);
     }
   }
-  return (r.store, out);
+  (r.store, out)
 }
 
 // The order in which a `strmap` of git gives the keys `keys`, which it
@@ -657,7 +657,7 @@ pub function strmap_order(keys: string[], places: i32): (string[], i32) {
       out = out.append(keys[e]);
     }
   }
-  return (out, size);
+  (out, size)
 }
 
 // The values of a directory that one side of a merge removed
@@ -697,7 +697,7 @@ struct DirRenames { on: bool, removed: Map[string, i32], counts: Map[string, Cou
 const UNKNOWN_DIR: string = "/";
 
 function text_of(p: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(p) };
+  unsafe { string_from_bytes_unchecked(p) }
 }
 
 // The path above `path`, or "" at the top.
@@ -706,13 +706,13 @@ pub function dir_of(path: string): string {
   while i > 0 && path[i - 1] != b'/' {
     i -= 1;
   }
-  return if i == 0 { "" } else { objects.part(path, 0, i - 1) };
+  if i == 0 { "" } else { objects.part(path, 0, i - 1) }
 }
 
 function counted(d: DirRenames, old_dir: string, new_dir: string): DirRenames {
   let c = d.counts.get_or(old_dir, Counts { dirs: [], count: Map { } });
   let dirs = if c.count.contains(new_dir) { c.dirs } else { c.dirs.append(new_dir) };
-  return DirRenames { ...d, counts: d.counts.insert(old_dir, Counts { dirs: dirs, count: c.count.insert(new_dir, c.count.get_or(new_dir, 0) + 1) }) };
+  DirRenames { ...d, counts: d.counts.insert(old_dir, Counts { dirs: dirs, count: c.count.insert(new_dir, c.count.get_or(new_dir, 0) + 1) }) }
 }
 
 // Counts the rename of `old` to `new` for the removed directories above
@@ -745,7 +745,7 @@ function count_rename(d_in: DirRenames, old: string, new: string): DirRenames {
       break;
     }
   }
-  return d;
+  d
 }
 
 // The new directory with the most renames, the first of them in the
@@ -761,7 +761,7 @@ function highest(c: Counts): string {
       best = dir;
     }
   }
-  return best;
+  best
 }
 
 // True when more renames cannot change the new directory with the most
@@ -781,7 +781,7 @@ function determinable(c: Counts): bool {
       second = n;
     }
   }
-  return first > second + unknown;
+  first > second + unknown
 }
 
 // The options of the search of renames. `basenames` compares first the
@@ -817,7 +817,7 @@ function candidates_of(r_in: Renames, changes: Change[], srcs: i32[], d: i32, mi
       best = best.with(worst, c);
     }
   }
-  return (r, best);
+  (r, best)
 }
 
 // The renames of the deleted and the added changes of `changes`:
@@ -1019,7 +1019,7 @@ function pair(s: store.Store, changes: Change[], o: Search): Paired {
       dir_counts = dir_counts.append(DirCount { dir: old_dir, targets: targets, counts: targets.map((dir: string): i32 => c.count.get_or(dir, 0)) });
     }
   }
-  return Paired { store: r.store, source_of: source_of, score_of: score_of, used: used, dir_counts: dir_counts, limited: limited, relevant: relevant };
+  Paired { store: r.store, source_of: source_of, score_of: score_of, used: used, dir_counts: dir_counts, limited: limited, relevant: relevant }
 }
 
 // The changes with each pair of `p` as one rename at the place of its
@@ -1035,12 +1035,12 @@ function with_renames(changes: Change[], p: Paired): Change[] {
       out = out.append(c);
     }
   }
-  return out;
+  out
 }
 
 function find_renames(s: store.Store, changes: Change[], basenames: bool, min_score: i32): (store.Store, Change[]) {
   let p = pair(s, changes, Search { basenames: basenames, min_score: min_score, limit: RENAME_LIMIT, empty: true, scope: [] });
-  return (p.store, with_renames(changes, p));
+  (p.store, with_renames(changes, p))
 }
 
 // The renames of one side of a merge. `dir_counts` holds the renames
@@ -1054,5 +1054,5 @@ pub struct MergeRenames { store: store.Store, changes: Change[], dir_counts: Dir
 // `merge.renameLimit`.
 pub function merge_renames(s: store.Store, changes: Change[], limit: i64, scope: Scope): MergeRenames {
   let p = pair(s, changes, Search { basenames: true, min_score: MIN_SCORE, limit: limit, empty: false, scope: [scope] });
-  return MergeRenames { store: p.store, changes: with_renames(changes, p), dir_counts: p.dir_counts, limited: p.limited, relevant: p.relevant };
+  MergeRenames { store: p.store, changes: with_renames(changes, p), dir_counts: p.dir_counts, limited: p.limited, relevant: p.relevant }
 }

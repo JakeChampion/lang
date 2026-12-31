@@ -20,7 +20,7 @@ pub function link(text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A message that the detector read in a frame, and the name of the kind of
@@ -39,7 +39,7 @@ pub struct History { entries: Entry[], frames: i32 }
 pub const LIMIT: i32 = 50;
 
 pub function empty(): History {
-  return History { entries: [], frames: 0 };
+  History { entries: [], frames: 0 }
 }
 
 function has(entries: Entry[], r: Read): bool {
@@ -48,7 +48,7 @@ function has(entries: Entry[], r: Read): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function read_again(reads: Read[], e: Entry): bool {
@@ -57,7 +57,7 @@ function read_again(reads: Read[], e: Entry): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // `h` after one more frame, which had the messages `reads`. A message that
@@ -79,12 +79,12 @@ pub function (h: History) after(reads: Read[]): History {
       all = all.append(if read_again(reads, e) { Entry { ...e, frame: frame } } else { e });
     }
   }
-  return History { entries: all, frames: frame };
+  History { entries: all, frames: frame }
 }
 
 // True when the last frame had the message of entry `i`.
 pub function (h: History) live(i: i32): bool {
-  return h.frames > 0 && h.entries[i].frame == h.frames;
+  h.frames > 0 && h.entries[i].frame == h.frames
 }
 
 // When the detector last read a frame and how long that took, both in
@@ -93,7 +93,7 @@ pub struct Pace { at: i64, took: i64 }
 
 // The pace before the first read: each frame is due.
 pub function idle(): Pace {
-  return Pace { at: 0i64, took: 0i64 };
+  Pace { at: 0i64, took: 0i64 }
 }
 
 // The least time from the start of one read to the start of the next, as a
@@ -105,18 +105,18 @@ pub function spacing(heat: thermal.Level): i64 {
   if heat >= thermal.Severe {
     return 8i64;
   }
-  return if heat >= thermal.Moderate { 4i64 } else { 2i64 };
+  if heat >= thermal.Moderate { 4i64 } else { 2i64 }
 }
 
 // True when the detector reads a frame that comes at `now`, on a phone
 // with the thermal level `heat`.
 pub function (p: Pace) due(now: i64, heat: thermal.Level): bool {
-  return now - p.at >= spacing(heat) * p.took;
+  now - p.at >= spacing(heat) * p.took
 }
 
 // The pace after a read from `start` to `end`.
 pub function paced(start: i64, end: i64): Pace {
-  return Pace { at: start, took: end - start };
+  Pace { at: start, took: end - start }
 }
 
 // The size from `sizes` whose count of pixels is nearest to `width` by
@@ -131,7 +131,7 @@ pub function nearest_size(sizes: (i32, i32)[], width: i32, height: i32): (i32, i
       least = off;
     }
   }
-  return best;
+  best
 }
 
 // The place of the camera picture in the window. The picture has `fw` by
@@ -151,7 +151,7 @@ pub function fit(fw: i32, fh: i32, degrees: i32, x: i32, y: i32, w: i32, h: i32)
   let wide = w as i64 * (uh as i64) > h as i64 * (uw as i64);
   let pw = if wide { (h as i64 * (uw as i64) / (uh as i64)) as i32 } else { w };
   let ph = if wide { h } else { (w as i64 * (uh as i64) / (uw as i64)) as i32 };
-  return Fit { turns: turns, fw: fw, fh: fh, x: x + (w - pw) / 2, y: y + (h - ph) / 2, w: pw, h: ph };
+  Fit { turns: turns, fw: fw, fh: fh, x: x + (w - pw) / 2, y: y + (h - ph) / 2, w: pw, h: ph }
 }
 
 // The place of a picture of `fw` by `fh` pixels in an image of its own
@@ -159,23 +159,23 @@ pub function fit(fw: i32, fh: i32, degrees: i32, x: i32, y: i32, w: i32, h: i32)
 // larger than the picture.
 pub function sized(fw: i32, fh: i32, degrees: i32, long: i32): Fit {
   let side = fw.max(fh).min(long);
-  return fit(fw, fh, degrees, 0, 0, side, side).at_origin();
+  fit(fw, fh, degrees, 0, 0, side, side).at_origin()
 }
 
 function (f: Fit) at_origin(): Fit {
-  return Fit { turns: f.turns, fw: f.fw, fh: f.fh, x: 0, y: 0, w: f.w, h: f.h };
+  Fit { turns: f.turns, fw: f.fw, fh: f.fh, x: 0, y: 0, w: f.w, h: f.h }
 }
 
 // The point of a frame that a picture shows at (`u`, `v`). The picture
 // shows the frame after a clockwise turn of `degrees`. Each number is a
 // part of a width or of a height, from 0 to 1.
 pub function aimed(degrees: i32, u: f64, v: f64): (f64, f64) {
-  return match (degrees / 90 % 4 + 4) % 4 {
+  match (degrees / 90 % 4 + 4) % 4 {
     1 => (v, 1.0 - u),
     2 => (1.0 - u, 1.0 - v),
     3 => (1.0 - v, u),
     _ => (u, v),
-  };
+  }
 }
 
 // The point of the window that shows the point (`px`, `py`) of the picture.
@@ -188,7 +188,7 @@ pub function (f: Fit) point(px: f64, py: f64): (f64, f64) {
     3 => (py, fw - px, fh, fw),
     _ => (px, py, fw, fh),
   };
-  return (f.x as f64 + ux * (f.w as f64) / uw, f.y as f64 + uy * (f.h as f64) / uh);
+  (f.x as f64 + ux * (f.w as f64) / uw, f.y as f64 + uy * (f.h as f64) / uh)
 }
 
 // The pixel of the picture that shows at column `col` and row `row` of the
@@ -197,12 +197,12 @@ pub function (f: Fit) source(col: i32, row: i32, cols: i32, rows: i32): (i32, i3
   let odd = f.turns % 2 == 1;
   let ux = (col as i64 * ((if odd { f.fh } else { f.fw }) as i64) / (cols as i64)) as i32;
   let uy = (row as i64 * ((if odd { f.fw } else { f.fh }) as i64) / (rows as i64)) as i32;
-  return match f.turns {
+  match f.turns {
     1 => (uy, f.fh - 1 - ux),
     2 => (f.fw - 1 - ux, f.fh - 1 - uy),
     3 => (f.fw - 1 - uy, ux),
     _ => (ux, uy),
-  };
+  }
 }
 
 // The point of the picture that shows at the point (`wx`, `wy`) of the
@@ -216,12 +216,12 @@ pub function (f: Fit) pixel(wx: f64, wy: f64): (f64, f64) {
   let odd = f.turns % 2 == 1;
   let ux = (wx - f.x as f64) * (if odd { fh } else { fw }) / (f.w as f64);
   let uy = (wy - f.y as f64) * (if odd { fw } else { fh }) / (f.h as f64);
-  return match f.turns {
+  match f.turns {
     1 => (uy, fh - ux),
     2 => (fw - ux, fh - uy),
     3 => (fw - uy, ux),
     _ => (ux, uy),
-  };
+  }
 }
 
 // The part of each side of a frame that is outside the first corners of a
@@ -241,7 +241,7 @@ const REACH: f64 = 0.2;
 pub function first_corners(w: i32, h: i32): (f64, f64)[] {
   let x = w as f64 * MARGIN;
   let y = h as f64 * MARGIN;
-  return [(x, y), (w as f64 - x, y), (w as f64 - x, h as f64 - y), (x, h as f64 - y)];
+  [(x, y), (w as f64 - x, y), (w as f64 - x, h as f64 - y), (x, h as f64 - y)]
 }
 
 // True when the four points go around a shape in the direction of a clock,
@@ -262,7 +262,7 @@ pub function is_page(corners: [(f64, f64)], least: f64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The corner of `corners` that a finger at (`x`, `y`) takes in a frame of
@@ -279,7 +279,7 @@ pub function taken_corner(corners: [(f64, f64)], x: f64, y: f64, w: i32, h: i32)
       least = d;
     }
   }
-  return best;
+  best
 }
 
 // `corners` with the corner `i` at (`x`, `y`), which stays in the frame of
@@ -290,5 +290,5 @@ pub function with_corner(corners: (f64, f64)[], i: i32, x: f64, y: f64, w: i32, 
     return corners;
   }
   let moved = corners.with(i, (x.max(0.0).min(w as f64), y.max(0.0).min(h as f64)));
-  return if is_page(moved, w.min(h) as f64 * SHORTEST) { moved } else { corners };
+  if is_page(moved, w.min(h) as f64 * SHORTEST) { moved } else { corners }
 }

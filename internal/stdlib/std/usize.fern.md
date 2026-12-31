@@ -44,29 +44,29 @@ import "core/int";
 ```fern
 <<formats>>=
 pub function (n: usize) to_binary(): string {
-  return n.to_string_radix(2);
+  n.to_string_radix(2)
 }
 
 pub function (n: usize) to_hex(): string {
-  return n.to_string_radix(16);
+  n.to_string_radix(16)
 }
 
 pub function (n: usize) to_oct(): string {
-  return n.to_string_radix(8);
+  n.to_string_radix(8)
 }
 
 pub function (n: usize) to_string_padded(width: i32): string {
-  return int._pad_integer(n.to_string(), width);
+  int._pad_integer(n.to_string(), width)
 }
 
 pub function (n: usize) to_string_radix(base: i32): string {
   if base == 10 {
     return n.to_string();
   }
-  return int._format_integer(n as u64, false, base);
+  int._format_integer(n as u64, false, base)
 }
 
 pub function (n: usize) to_string_with_sep(sep: string): string {
-  return int._group_integer(n.to_string(), sep);
+  int._group_integer(n.to_string(), sep)
 }
 ```

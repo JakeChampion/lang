@@ -19,5 +19,5 @@ function main(): i32 {
     acc = acc * 31 + f.pixel(y * 2 + 1, y);
   }
   draw.release(f);
-  return (acc & 2147483647) % 97;
+  (acc & 2147483647) % 97
 }

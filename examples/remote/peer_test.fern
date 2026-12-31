@@ -34,14 +34,14 @@ function pump(own c: peer.Peer, own h: peer.Peer, want_client: i32, want_host: i
     }
     clock.sleep_millis(2i64);
   }
-  return Ends { client: c, host: h, to_client: to_client, to_host: to_host };
+  Ends { client: c, host: h, to_client: to_client, to_host: to_host }
 }
 
 function cause(p: peer.Peer): string {
-  return match p.error {
+  match p.error {
     Some(e) => e.message(),
     None => "none",
-  };
+  }
 }
 
 function pair_client(own l: link.Link, key: i32, secret: i32): peer.Peer {
@@ -49,7 +49,7 @@ function pair_client(own l: link.Link, key: i32, secret: i32): peer.Peer {
     eprint("no pairing");
     exit(1);
   };
-  return peer.client(l, session.PAIR, opening);
+  peer.client(l, session.PAIR, opening)
 }
 
 function known_client(own l: link.Link, key: i32, host_key: [u8]): peer.Peer {
@@ -57,7 +57,7 @@ function known_client(own l: link.Link, key: i32, host_key: [u8]): peer.Peer {
     eprint("no opening");
     exit(1);
   };
-  return peer.client(l, session.KNOWN, opening);
+  peer.client(l, session.KNOWN, opening)
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -69,7 +69,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function finish(own e: Ends, own listener: Socket): () {
@@ -84,7 +84,7 @@ function test_a_pairing(): test.TestOutcome {
   let e = pump(pair_client(w.client, 1, 100), peer.host(w.host, loopback.id(2), loopback.fill(100), []), 0, 0);
   let got = e.client.open().to_string() + " " + e.host.open().to_string() + " " + (e.host.kind == session.PAIR).to_string() + " " + same(e.client.remote_key(), loopback.id(2).public_key).to_string() + " " + same(e.host.remote_key(), loopback.id(1).public_key).to_string();
   finish(e, w.listener);
-  return test.assert_eq(got, "true true true true true");
+  test.assert_eq(got, "true true true true true")
 }
 
 // A client whose key the host keeps connects with no secret, to a host
@@ -94,7 +94,7 @@ function test_a_known_client(): test.TestOutcome {
   let e = pump(known_client(w.client, 1, loopback.id(2).public_key), peer.host(w.host, loopback.id(2), [], [loopback.id(1).public_key]), 0, 0);
   let got = e.client.open().to_string() + " " + e.host.open().to_string() + " " + (e.host.kind == session.KNOWN).to_string() + " " + same(e.host.remote_key(), loopback.id(1).public_key).to_string();
   finish(e, w.listener);
-  return test.assert_eq(got, "true true true true");
+  test.assert_eq(got, "true true true true")
 }
 
 // The session of a host that refused a client: the host ended with a
@@ -114,32 +114,32 @@ function refused(own e: Ends, own listener: Socket): string {
   got += " " + c.ended().to_string();
   c.close();
   let closed = net.close(listener);
-  return got;
+  got
 }
 
 function test_a_wrong_secret(): test.TestOutcome {
   let w = loopback.connect();
   let e = pump(pair_client(w.client, 1, 101), peer.host(w.host, loopback.id(2), loopback.fill(100), []), 0, 0);
-  return test.assert_eq(refused(e, w.listener), "true false remote: handshake: a message is not valid true");
+  test.assert_eq(refused(e, w.listener), "true false remote: handshake: a message is not valid true")
 }
 
 function test_a_client_that_the_host_does_not_keep(): test.TestOutcome {
   let w = loopback.connect();
   let e = pump(known_client(w.client, 3, loopback.id(2).public_key), peer.host(w.host, loopback.id(2), [], [loopback.id(1).public_key]), 0, 0);
-  return test.assert_eq(refused(e, w.listener), "true false remote: the host does not know this client true");
+  test.assert_eq(refused(e, w.listener), "true false remote: the host does not know this client true")
 }
 
 function test_a_host_that_accepts_no_pairing(): test.TestOutcome {
   let w = loopback.connect();
   let e = pump(pair_client(w.client, 1, 100), peer.host(w.host, loopback.id(2), [], [loopback.id(1).public_key]), 0, 0);
-  return test.assert_eq(refused(e, w.listener), "true false remote: the host does not know this client true");
+  test.assert_eq(refused(e, w.listener), "true false remote: the host does not know this client true")
 }
 
 // A client with the wrong key for the host cannot finish the handshake.
 function test_a_wrong_host_key(): test.TestOutcome {
   let w = loopback.connect();
   let e = pump(known_client(w.client, 1, loopback.id(9).public_key), peer.host(w.host, loopback.id(2), [], [loopback.id(1).public_key]), 0, 0);
-  return test.assert_eq(refused(e, w.listener), "true false remote: handshake: a message is not valid true");
+  test.assert_eq(refused(e, w.listener), "true false remote: handshake: a message is not valid true")
 }
 
 // Bytes that are not a greeting end the session.
@@ -161,7 +161,7 @@ function test_a_first_record_that_is_not_a_greeting(): test.TestOutcome {
   raw.close();
   h.close();
   let closed = net.close(w.listener);
-  return test.assert_eq(got, "true remote: the first record is not a kind of handshake");
+  test.assert_eq(got, "true remote: the first record is not a kind of handshake")
 }
 
 // A peer takes no message before its session is open.
@@ -172,7 +172,7 @@ function test_no_message_before_the_session_is_open(): test.TestOutcome {
   h.close();
   w.client.close();
   let closed = net.close(w.listener);
-  return test.assert_eq(got, "false 0");
+  test.assert_eq(got, "false 0")
 }
 
 // The host and the viewer on a session: the greeting, then 5 pictures of
@@ -218,7 +218,7 @@ function test_pictures_on_a_session(): test.TestOutcome {
   cp.close();
   hp.close();
   let closed = net.close(w.listener);
-  return test.assert_eq(problem + arrived.to_string() + " " + v.shown.to_string() + " " + v.can_send_input.to_string(), "7 5 false");
+  test.assert_eq(problem + arrived.to_string() + " " + v.shown.to_string() + " " + v.can_send_input.to_string(), "7 5 false")
 }
 
 function main(): i32 {
@@ -232,5 +232,5 @@ function main(): i32 {
   r = r.it("a first record that is not a greeting ends the session", test_a_first_record_that_is_not_a_greeting);
   r = r.it("a peer takes no message before its session is open", test_no_message_before_the_session_is_open);
   r = r.it("pictures arrive on a session", test_pictures_on_a_session);
-  return r.finish();
+  r.finish()
 }

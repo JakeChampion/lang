@@ -17,23 +17,23 @@ import "../util";
 
 function width_of(b: i32): i32 {
   let r = b % 5;
-  return match r {
+  match r {
     0 => 0,
     1 => 1,
     2 => 2,
     3 => 4,
     _ => 8,
-  };
+  }
 }
 
 function name_of(b: i32): string {
   let r = b % 4;
-  return match r {
+  match r {
     0 => "",
     1 => "f",
     2 => "g",
     _ => "h",
-  };
+  }
 }
 
 function decode(bytes: u8[]): ir.Op[] {
@@ -59,7 +59,7 @@ function decode(bytes: u8[]): ir.Op[] {
     });
     i += 4;
   }
-  return ops;
+  ops
 }
 
 function main(): i32 {
@@ -96,5 +96,5 @@ function main(): i32 {
     + " structural " + util.i32_to_string(structural)
     + " stack " + util.i32_to_string(stack.problems.len())
     + " rc " + util.i32_to_string(rc.problems.len()));
-  return 0;
+  0
 }

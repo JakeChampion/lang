@@ -13,7 +13,7 @@ function render(ops: ir.Op[]): string {
       s = s + " from " + util.i32_to_string(ops[i].i32_imm);
     }
   }
-  return s;
+  s
 }
 
 function list(xs: i32[]): string {
@@ -24,13 +24,13 @@ function list(xs: i32[]): string {
     }
     s += util.i32_to_string(xs[i]);
   }
-  return s + "]";
+  s + "]"
 }
 
 function show(name: string, ops: ir.Op[], n_params: i32, n_locals: i32, i64_slots: i32[], f64_slots: i32[]): string {
   let f = wasmlocals.coalesce(ops, n_params, n_locals, i64_slots, f64_slots, []);
-  return name + ": " + render(f.ops) + " | n_locals=" + util.i32_to_string(f.n_locals)
-    + " i64=" + list(f.i64_slots) + " f64=" + list(f.f64_slots) + "\n";
+  name + ": " + render(f.ops) + " | n_locals=" + util.i32_to_string(f.n_locals)
+    + " i64=" + list(f.i64_slots) + " f64=" + list(f.f64_slots) + "\n"
 }
 
 function cat(a: ir.Op[], b: ir.Op[]): ir.Op[] {
@@ -38,23 +38,23 @@ function cat(a: ir.Op[], b: ir.Op[]): ir.Op[] {
   for o in b {
     out = out.append(o);
   }
-  return out;
+  out
 }
 
 function ld(slot: i32): ir.Op {
-  return ir.op_load_local(slot);
+  ir.op_load_local(slot)
 }
 
 function st(slot: i32): ir.Op {
-  return ir.op_store_local(slot);
+  ir.op_store_local(slot)
 }
 
 function k(v: i32): ir.Op {
-  return ir.op_const_i32(v);
+  ir.op_const_i32(v)
 }
 
 function add(): ir.Op {
-  return ir.op_bin(ir.AddKind, 0, false);
+  ir.op_bin(ir.AddKind, 0, false)
 }
 
 function main(): i32 {
@@ -83,5 +83,5 @@ function main(): i32 {
   out += show("dyn_dispatch_run", dispatch, 1, 5, [], []);
 
   print(out);
-  return 0;
+  0
 }

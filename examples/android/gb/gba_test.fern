@@ -14,13 +14,13 @@ import "./testrom";
 const IDLE: string = "EAFFFFFE";
 
 function machine(code: string): gba.Machine {
-  return gba.load(testrom.advance(code), 48000);
+  gba.load(testrom.advance(code), 48000)
 }
 
 function test_header(): test.TestOutcome {
   let rom = testrom.advance(IDLE);
   let got = gba.fits(rom).to_string() + " " + gba.title(rom) + " " + gba.fits(demo.rom()).to_string() + " " + gba.fits(rom.take(100)).to_string();
-  return test.assert_eq(got, "true FERN TEST false false");
+  test.assert_eq(got, "true FERN TEST false false")
 }
 
 // mov r0, #0x03000000; mov r1, #42; str r1, [r0]; adds r2, r1, r1; b .
@@ -28,7 +28,7 @@ function test_arm(): test.TestOutcome {
   let m = machine("E3A00403 E3A0102A E5801000 E0912001 EAFFFFFE");
   defer gba.release(m);
   gba.run(m, 200);
-  return test.assert_eq(bus.read32(m.g, 0x03000000).to_string() + " " + state.get(m.g, 2).to_string(), "42 84");
+  test.assert_eq(bus.read32(m.g, 0x03000000).to_string() + " " + state.get(m.g, 2).to_string(), "42 84")
 }
 
 // add r0, pc, #1; bx r0; then, in the short instructions: mov r1, #7;
@@ -37,7 +37,7 @@ function test_thumb(): test.TestOutcome {
   let m = machine("E28F0001 E12FFF10 00CA2107 0000E7FE");
   defer gba.release(m);
   gba.run(m, 200);
-  return test.assert_eq(state.get(m.g, 2).to_string() + " " + (state.get(m.g, state.CPSR) >> 5 & 1).to_string(), "56 1");
+  test.assert_eq(state.get(m.g, 2).to_string() + " " + (state.get(m.g, state.CPSR) >> 5 & 1).to_string(), "56 1")
 }
 
 // The program lets the interrupt of the end of a picture through, and
@@ -49,13 +49,13 @@ function test_interrupt(): test.TestOutcome {
   let m = machine(start + handler);
   defer gba.release(m);
   gba.run(m, 10 * gba.FRAME_CYCLES);
-  return test.assert_eq(gba.frames(m).to_string() + " " + bus.read32(m.g, 0x03000000).to_string(), "10 10");
+  test.assert_eq(gba.frames(m).to_string() + " " + bus.read32(m.g, 0x03000000).to_string(), "10 10")
 }
 
 // A program that sends `send` to each machine on the cable when all of them
 // are ready, and keeps what came at 03000000.
 function talks(send: string): string {
-  return "E3A00301 E2800C01 E3A01A02 E1C012B8 E3A020" + send + " E1C022BA E1D012B8 E3110008 0AFFFFFC E3811083 E1C012B8 E5903020 E3A04403 E5843000 EAFFFFFB";
+  "E3A00301 E2800C01 E3A01A02 E1C012B8 E3A020" + send + " E1C022BA E1D012B8 E3110008 0AFFFFFC E3811083 E1C012B8 E5903020 E3A04403 E5843000 EAFFFFFB"
 }
 
 // Each of two machines with a cable gets the bits of the first and those of
@@ -72,7 +72,7 @@ function test_cable(): test.TestOutcome {
   for m in [a, b] {
     got += bus.read32(m.g, 0x03000000).to_string() + " " + (state.io(m.g, 0x128) & 0xFC).to_string() + " ";
   }
-  return test.assert_eq(got, "0 1507394 8 1507394 28 ");
+  test.assert_eq(got, "0 1507394 8 1507394 28 ")
 }
 
 // The bits that come are 1 when no cable is there, and the transfer ends.
@@ -80,11 +80,11 @@ function test_no_cable(): test.TestOutcome {
   let m = machine("E3A00301 E2800C01 E3A01A01 E3811081 E1C012B8 " + IDLE);
   defer gba.release(m);
   gba.run(m, 200);
-  return test.assert_eq(bus.read32(m.g, 0x04000120).to_string() + " " + (state.io(m.g, 0x128) & 0x80).to_string(), "-1 0");
+  test.assert_eq(bus.read32(m.g, 0x04000120).to_string() + " " + (state.io(m.g, 0x128) & 0x80).to_string(), "-1 0")
 }
 
 function pixel_at(m: gba.Machine, x: i32, y: i32): string {
-  return gba.pixel(m, x, y).to_string() + " ";
+  gba.pixel(m, x, y).to_string() + " "
 }
 
 // The mode 3 shows a picture of one colour of 15 bits for each pixel.
@@ -94,7 +94,7 @@ function test_picture_mode(): test.TestOutcome {
   bus.write16(m.g, 0x04000000, 0x0403);
   bus.write16(m.g, 0x06000000 + (10 * 240 + 20) * 2, 0x001F);
   gba.run(m, gba.FRAME_CYCLES);
-  return test.assert_eq(pixel_at(m, 20, 10) + pixel_at(m, 21, 10) + pixel_at(m, 20, 11), "31 0 0 ");
+  test.assert_eq(pixel_at(m, 20, 10) + pixel_at(m, 21, 10) + pixel_at(m, 20, 11), "31 0 0 ")
 }
 
 // The mode 0 shows a background of tiles that the program moved by 4
@@ -122,7 +122,7 @@ function test_tiles_and_object(): test.TestOutcome {
     bus.write16(g, 0x07000000 + k * 8, 0x0200);
   }
   gba.run(m, gba.FRAME_CYCLES);
-  return test.assert_eq(pixel_at(m, 0, 0) + pixel_at(m, 3, 7) + pixel_at(m, 4, 0) + pixel_at(m, 30, 20) + pixel_at(m, 37, 27) + pixel_at(m, 38, 28), "992 992 31744 32767 32767 31744 ");
+  test.assert_eq(pixel_at(m, 0, 0) + pixel_at(m, 3, 7) + pixel_at(m, 4, 0) + pixel_at(m, 30, 20) + pixel_at(m, 37, 27) + pixel_at(m, 38, 28), "992 992 31744 32767 32767 31744 ")
 }
 
 // The mosaic effect shows the first line and the first pixel of each
@@ -158,14 +158,14 @@ function test_mosaic(): test.TestOutcome {
   bus.write16(g, 0x06000000 + (10 * 240 + 20) * 2, 0x001F);
   bus.write16(g, 0x06000000 + (10 * 240 + 21) * 2, 0x7C00);
   gba.run(m, gba.FRAME_CYCLES);
-  return test.assert_eq(got + pixel_at(m, 21, 10) + pixel_at(m, 23, 10) + pixel_at(m, 24, 10), "992 32767 992 31 31 0 ");
+  test.assert_eq(got + pixel_at(m, 21, 10) + pixel_at(m, 23, 10) + pixel_at(m, 24, 10), "992 32767 992 31 31 0 ")
 }
 
 // The count of the turns of the loop of `m` in `cycles` cycles.
 function turns(m: gba.Machine, cycles: i32): i32 {
   let before = bus.read32(m.g, 0x03000000);
   gba.run(m, cycles);
-  return bus.read32(m.g, 0x03000000) - before;
+  bus.read32(m.g, 0x03000000) - before
 }
 
 // A program in the ROM runs slower than the clock, by the waits of the
@@ -189,7 +189,7 @@ function test_waits(): test.TestOutcome {
   let owed = state.get(g, state.OWED);
   state.set(g, 0, 0x03000000);
   let during = turns(m, 150);
-  return test.assert_eq(near(slow) + " " + near(short) + " " + near(ahead) + " " + owed.to_string() + " " + during.to_string() + " " + state.get(g, state.OWED).to_string(), "true true true 150 0 0");
+  test.assert_eq(near(slow) + " " + near(short) + " " + near(ahead) + " " + owed.to_string() + " " + during.to_string() + " " + state.get(g, state.OWED).to_string(), "true true true 150 0 0")
 }
 
 // A timer counts the cycles of the clock, and asks for its interrupt
@@ -203,7 +203,7 @@ function test_timer(): test.TestOutcome {
   let count = bus.read16(m.g, 0x04000100) - 0xFF00;
   let before = bus.read16(m.g, 0x04000202) & 8;
   gba.run(m, 64 * 200);
-  return test.assert_eq((count >= 100 && count <= 102).to_string() + " " + before.to_string() + " " + (bus.read16(m.g, 0x04000202) & 8).to_string(), "true 0 8");
+  test.assert_eq((count >= 100 && count <= 102).to_string() + " " + before.to_string() + " " + (bus.read16(m.g, 0x04000202) & 8).to_string(), "true 0 8")
 }
 
 // A copy with no time to wait for runs at once.
@@ -219,7 +219,7 @@ function test_copy(): test.TestOutcome {
   bus.write16(g, 0x040000DC, 4);
   bus.write16(g, 0x040000DE, 0x8400);
   gba.run(m, 100);
-  return test.assert_eq(bus.read32(g, 0x02000100).to_string() + " " + bus.read32(g, 0x0200010C).to_string() + " " + (bus.read16(g, 0x040000DE) >> 15).to_string(), "1000 1003 0");
+  test.assert_eq(bus.read32(g, 0x02000100).to_string() + " " + bus.read32(g, 0x0200010C).to_string() + " " + (bus.read16(g, 0x040000DE) >> 15).to_string(), "1000 1003 0")
 }
 
 // The calls of the system: a division, a square root, and data in the
@@ -242,7 +242,7 @@ function test_system_calls(): test.TestOutcome {
   state.set(g, 0, 0x02000000);
   state.set(g, 1, 0x02000100);
   bios.call(g, 17, 4);
-  return test.assert_eq(got + bus.read32(g, 0x02000100).to_string() + " " + bus.read32(g, 0x02000104).to_string(), "-14 -2 14 1000 1111573057 1111573057");
+  test.assert_eq(got + bus.read32(g, 0x02000100).to_string() + " " + bus.read32(g, 0x02000104).to_string(), "-14 -2 14 1000 1111573057 1111573057")
 }
 
 // The three writes that start a command of a flash memory.
@@ -270,7 +270,7 @@ function test_flash(): test.TestOutcome {
   let again = machine(code);
   defer gba.release(again);
   let restored = gba.restore(again, file);
-  return test.assert_eq(got + file.len().to_string() + " " + gba.unsaved(m).to_string() + " " + restored.to_string() + " " + bus.read8(again.g, 0x0E000010).to_string() + " " + gba.restore(again, file.take(100)).to_string(), "255 false 98 19 true 131072 false true 90 false");
+  test.assert_eq(got + file.len().to_string() + " " + gba.unsaved(m).to_string() + " " + restored.to_string() + " " + bus.read8(again.g, 0x0E000010).to_string() + " " + gba.restore(again, file.take(100)).to_string(), "255 false 98 19 true 131072 false true 90 false")
 }
 
 // Sends the bits of `bits` to the small memory with the copy 3, as the
@@ -300,7 +300,7 @@ function answer(m: gba.Machine, n: i32): string {
   for k in 0..n {
     out += (bus.read16(g, 0x02000000 + k * 2) & 1).to_string();
   }
-  return out;
+  out
 }
 
 // A ROM with the text EEPROM_V has the small memory. The length of a
@@ -321,7 +321,7 @@ function test_small_memory(): test.TestOutcome {
   defer gba.release(again);
   got += gba.restore(again, file).to_string() + " " + gba.restore(again, file.take(100)).to_string() + " ";
   request(again, "11" + "000101" + "0");
-  return test.assert_eq(got + (answer(again, 68) == "0000" + data).to_string(), "true 1 true 512 18 52 255 255 true false true");
+  test.assert_eq(got + (answer(again, 68) == "0000" + data).to_string(), "true 1 true 512 18 52 255 255 true false true")
 }
 
 // A ROM with no text about its memory has a plain memory of 32 KB.
@@ -329,7 +329,7 @@ function test_plain_memory(): test.TestOutcome {
   let m = machine(IDLE);
   defer gba.release(m);
   bus.write8(m.g, 0x0E000123, 77);
-  return test.assert_eq(bus.read8(m.g, 0x0E000123).to_string() + " " + gba.saved(m).len().to_string(), "77 32768");
+  test.assert_eq(bus.read8(m.g, 0x0E000123).to_string() + " " + gba.saved(m).len().to_string(), "77 32768")
 }
 
 // One bit goes to the clock of the cartridge: the data line with the
@@ -363,7 +363,7 @@ function test_cartridge_clock(): test.TestOutcome {
     }
     got += byte.to_string() + " ";
   }
-  return test.assert_eq(got, "38 18 38 6 33 48 5 ");
+  test.assert_eq(got, "38 18 38 6 33 48 5 ")
 }
 
 // The largest level in the sound that waits.
@@ -374,7 +374,7 @@ function loudest(m: gba.Machine): i32 {
       most = v;
     }
   }
-  return most;
+  most
 }
 
 // A queue of samples plays at the rate of its timer, and a channel of
@@ -397,7 +397,7 @@ function test_sound(): test.TestOutcome {
   bus.write16(g, 0x04000062, 0xF080);
   bus.write16(g, 0x04000064, 0x8700);
   gba.run(m, gba.FRAME_CYCLES);
-  return test.assert_eq(quiet.to_string() + " " + queue.to_string() + " " + (loudest(m) > 1000).to_string(), "0 8192 true");
+  test.assert_eq(quiet.to_string() + " " + queue.to_string() + " " + (loudest(m) > 1000).to_string(), "0 8192 true")
 }
 
 // The third channel plays one table while the program changes the other one.
@@ -419,7 +419,7 @@ function test_two_tables(): test.TestOutcome {
   let first = loudest(m);
   bus.write16(g, 0x04000070, 0x80);
   gba.run(m, gba.FRAME_CYCLES);
-  return test.assert_eq((first < 200).to_string() + " " + (loudest(m) > 1000).to_string(), "true true");
+  test.assert_eq((first < 200).to_string() + " " + (loudest(m) > 1000).to_string(), "true true")
 }
 
 // A queue that plays 131072 samples a second, each the opposite of the
@@ -441,7 +441,7 @@ function test_sound_mean(): test.TestOutcome {
   bus.write16(g, 0x04000102, 0x80);
   gba.run(m, gba.FRAME_CYCLES);
   let heard = loudest(m);
-  return test.assert_eq((heard > 0).to_string() + " " + (heard < 500).to_string(), "true true");
+  test.assert_eq((heard > 0).to_string() + " " + (heard < 500).to_string(), "true true")
 }
 
 // A queue that plays on the left side only is not in the right side.
@@ -457,7 +457,7 @@ function test_sound_side(): test.TestOutcome {
   gba.run(m, gba.FRAME_CYCLES);
   let frames = gba.sound(m);
   let n = frames.len();
-  return test.assert_eq(frames[n - 2].to_string() + " " + frames[n - 1].to_string(), "8192 0");
+  test.assert_eq(frames[n - 2].to_string() + " " + frames[n - 1].to_string(), "8192 0")
 }
 
 // A button that is down is a 0 in the register of the buttons.
@@ -466,7 +466,7 @@ function test_buttons(): test.TestOutcome {
   defer gba.release(m);
   let up = bus.read16(m.g, 0x04000130);
   gba.press(m, 0x201);
-  return test.assert_eq(up.to_string() + " " + bus.read16(m.g, 0x04000130).to_string(), "1023 510");
+  test.assert_eq(up.to_string() + " " + bus.read16(m.g, 0x04000130).to_string(), "1023 510")
 }
 
 // The machine goes back to a state and then does the same things again.
@@ -489,7 +489,7 @@ function test_state(): test.TestOutcome {
   bus.write16(m.g, 0x04000062, 0xF080);
   bus.write16(m.g, 0x04000064, 0x8700);
   gba.run(m, gba.FRAME_CYCLES);
-  return test.assert_eq(got + (loudest(m) > 1000).to_string() + " " + gba.resume(m, kept.take(1000)).to_string(), "true true true true true false");
+  test.assert_eq(got + (loudest(m) > 1000).to_string() + " " + gba.resume(m, kept.take(1000)).to_string(), "true true true true true false")
 }
 
 function main(): i32 {
@@ -517,5 +517,5 @@ function main(): i32 {
   r = r.it("a queue on one side", test_sound_side);
   r = r.it("the buttons", test_buttons);
   r = r.it("a state of the machine", test_state);
-  return r.finish();
+  r.finish()
 }

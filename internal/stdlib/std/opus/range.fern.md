@@ -95,11 +95,11 @@ const FRAC_CORRECTION: i32[] = [35733, 38967, 42495, 46340, 50535, 55109, 60097,
 
 // The number of bits in `v`, which must not be 0.
 function ilog(v: u32): i32 {
-  return 32 - __clz32(v);
+  32 - __clz32(v)
 }
 
 function tell_of(nbits_total: i32, rng: u32): i32 {
-  return nbits_total - ilog(rng);
+  nbits_total - ilog(rng)
 }
 
 // A linear step from the top 16 bits of the range, then a correction where
@@ -111,7 +111,7 @@ function tell_frac_of(nbits_total: i32, rng: u32): i32 {
   if r > FRAC_CORRECTION[b] {
     b += 1;
   }
-  return (nbits_total << 3) - (l << 3) - b;
+  (nbits_total << 3) - (l << 3) - b
 }
 ```
 
@@ -129,20 +129,20 @@ pub function encoder(size: i32): Encoder {
   for i in 0..size {
     buf = buf.append(0 as u8);
   }
-  return Encoder { buf: buf, storage: size, offs: 0, end_offs: 0, end_window: 0u32, nend_bits: 0, nbits_total: 33, rng: CODE_TOP, val: 0u32, rem: -1, ext: 0, error: false };
+  Encoder { buf: buf, storage: size, offs: 0, end_offs: 0, end_window: 0u32, nend_bits: 0, nbits_total: 33, rng: CODE_TOP, val: 0u32, rem: -1, ext: 0, error: false }
 }
 
 pub function (e: Encoder) tell(): i32 {
-  return tell_of(e.nbits_total, e.rng);
+  tell_of(e.nbits_total, e.rng)
 }
 
 pub function (e: Encoder) tell_frac(): i32 {
-  return tell_frac_of(e.nbits_total, e.rng);
+  tell_frac_of(e.nbits_total, e.rng)
 }
 
 // The packet. It is complete only after `done`.
 pub function (e: Encoder) bytes(): u8[] {
-  return e.buf;
+  e.buf
 }
 
 function put(own e: Encoder, v: u32): Encoder {
@@ -150,7 +150,7 @@ function put(own e: Encoder, v: u32): Encoder {
     return Encoder { ...e, error: true };
   }
   let at = e.offs;
-  return Encoder { ...e, buf: e.buf.with(at, (v & SYM_MAX) as u8), offs: at + 1 };
+  Encoder { ...e, buf: e.buf.with(at, (v & SYM_MAX) as u8), offs: at + 1 }
 }
 
 function put_at_end(own e: Encoder, v: u32): Encoder {
@@ -158,7 +158,7 @@ function put_at_end(own e: Encoder, v: u32): Encoder {
     return Encoder { ...e, error: true };
   }
   let n = e.end_offs + 1;
-  return Encoder { ...e, buf: e.buf.with(e.storage - n, (v & SYM_MAX) as u8), end_offs: n };
+  Encoder { ...e, buf: e.buf.with(e.storage - n, (v & SYM_MAX) as u8), end_offs: n }
 }
 
 function carry_out(own e: Encoder, c: u32): Encoder {
@@ -174,7 +174,7 @@ function carry_out(own e: Encoder, c: u32): Encoder {
   for i in 0..e.ext {
     e = put(e, sym);
   }
-  return Encoder { ...e, ext: 0, rem: (c & SYM_MAX) as i32 };
+  Encoder { ...e, ext: 0, rem: (c & SYM_MAX) as i32 }
 }
 
 function normalize(own e: Encoder): Encoder {
@@ -183,7 +183,7 @@ function normalize(own e: Encoder): Encoder {
     e = carry_out(e, top);
     e = Encoder { ...e, val: e.val << 8u32 & CODE_TOP - 1u32, rng: e.rng << 8u32, nbits_total: e.nbits_total + 8 };
   }
-  return e;
+  e
 }
 
 // Codes the symbol from `fl` up to `fh` out of a total of `ft`.
@@ -194,7 +194,7 @@ pub function (own e: Encoder) encode(fl: i32, fh: i32, ft: i32): Encoder {
   } else {
     e = Encoder { ...e, rng: e.rng - r * ((ft - fh) as u32) };
   }
-  return normalize(e);
+  normalize(e)
 }
 
 // Like `encode` with a total of 2 to the power `bits`.
@@ -206,7 +206,7 @@ pub function (own e: Encoder) encode_bin(fl: i32, fh: i32, bits: i32): Encoder {
   } else {
     e = Encoder { ...e, rng: e.rng - r * ((ft - fh) as u32) };
   }
-  return normalize(e);
+  normalize(e)
 }
 
 // Codes a bit that is true with the probability 1 / 2 to the power `logp`.
@@ -218,7 +218,7 @@ pub function (own e: Encoder) bit_logp(v: bool, logp: i32): Encoder {
   } else {
     e = Encoder { ...e, rng: r };
   }
-  return normalize(e);
+  normalize(e)
 }
 
 // Codes the symbol `s` of an inverse cumulative table with a total of 2 to
@@ -232,7 +232,7 @@ pub function (own e: Encoder) icdf(s: i32, table: [u8], ftb: i32): Encoder {
   } else {
     e = Encoder { ...e, rng: e.rng - r * hi };
   }
-  return normalize(e);
+  normalize(e)
 }
 
 // Codes `fl`, which is less than `ft`, with an equal probability for each value.
@@ -245,7 +245,7 @@ pub function (own e: Encoder) uint(fl: u32, ft: u32): Encoder {
   let low = ftb - UINT_BITS;
   let f = (fl >> low as u32) as i32;
   e = e.encode(f, f + 1, (top >> low as u32) as i32 + 1);
-  return e.bits(fl & (1u32 << low as u32) - 1u32, low);
+  e.bits(fl & (1u32 << low as u32) - 1u32, low)
 }
 
 // Writes the low `n` bits of `v` as raw bits.
@@ -259,7 +259,7 @@ pub function (own e: Encoder) bits(v: u32, n: i32): Encoder {
       used -= 8;
     }
   }
-  return Encoder { ...e, end_window: window | v << used as u32, nend_bits: used + n, nbits_total: e.nbits_total + n };
+  Encoder { ...e, end_window: window | v << used as u32, nend_bits: used + n, nbits_total: e.nbits_total + n }
 }
 
 // Replaces the first `n` bits of the packet with `v`, after they were coded.
@@ -277,7 +277,7 @@ pub function (own e: Encoder) patch_initial_bits(v: u32, n: i32): Encoder {
     let at = (CODE_SHIFT + shift) as u32;
     return Encoder { ...e, val: e.val & (mask << CODE_SHIFT as u32 ^ ALL) | v << at };
   }
-  return Encoder { ...e, error: true };
+  Encoder { ...e, error: true }
 }
 
 // Makes the packet `size` bytes, which must hold what is coded so far.
@@ -286,7 +286,7 @@ pub function (own e: Encoder) shrink(size: i32): Encoder {
   for i in 0..e.end_offs {
     buf = buf.with(size - e.end_offs + i, buf[e.storage - e.end_offs + i]);
   }
-  return Encoder { ...e, buf: buf.truncate(size), storage: size };
+  Encoder { ...e, buf: buf.truncate(size), storage: size }
 }
 
 // Writes the fewest bits that decode as the coded symbols, whatever bits
@@ -308,7 +308,7 @@ pub function (own e: Encoder) done(): Encoder {
   for i in e.offs..e.storage - e.end_offs {
     buf = buf.with(i, 0 as u8);
   }
-  return last_bits(Encoder { ...e, buf: buf }, window, used, -l);
+  last_bits(Encoder { ...e, buf: buf }, window, used, -l)
 }
 
 // Writes the fewest range bytes that decode as the coded symbols, and gives
@@ -330,7 +330,7 @@ function flush_range(own e: Encoder): (Encoder, i32) {
   if e.rem >= 0 || e.ext > 0 {
     e = carry_out(e, 0u32);
   }
-  return (e, l);
+  (e, l)
 }
 
 // Puts the `used` raw bits that are left in `window` into the last byte of the
@@ -349,7 +349,7 @@ function last_bits(own e: Encoder, window0: u32, used: i32, room: i32): Encoder 
     e = Encoder { ...e, error: true };
   }
   let last = e.storage - e.end_offs - 1;
-  return Encoder { ...e, buf: e.buf.with(last, (e.buf[last] as u32 | window & SYM_MAX) as u8) };
+  Encoder { ...e, buf: e.buf.with(last, (e.buf[last] as u32 | window & SYM_MAX) as u8) }
 }
 ```
 
@@ -366,7 +366,7 @@ function read(d: Decoder): (i32, i32) {
   if d.offs < d.storage {
     return (d.buf[d.offs] as i32, d.offs + 1);
   }
-  return (0, d.offs);
+  (0, d.offs)
 }
 
 function renormalize(own d: Decoder): Decoder {
@@ -375,7 +375,7 @@ function renormalize(own d: Decoder): Decoder {
     let sym = ((d.rem << 8 | byte) >> 8 - CODE_EXTRA) as u32;
     d = Decoder { ...d, nbits_total: d.nbits_total + 8, rng: d.rng << 8u32, rem: byte, offs: offs, val: (d.val << 8u32) + (sym & SYM_MAX ^ SYM_MAX) & CODE_TOP - 1u32 };
   }
-  return d;
+  d
 }
 
 // A decoder that reads `packet`.
@@ -387,15 +387,15 @@ pub function decoder(packet: [u8]): Decoder {
   let d = Decoder { buf: buf, storage: packet.len(), offs: 0, end_offs: 0, end_window: 0u32, nend_bits: 0, nbits_total: 9, rng: 128u32, val: 0u32, ext: 0u32, rem: 0, error: false };
   let (first, offs) = read(d);
   d = Decoder { ...d, rem: first, offs: offs, val: (127 - (first >> 1)) as u32 };
-  return renormalize(d);
+  renormalize(d)
 }
 
 pub function (d: Decoder) tell(): i32 {
-  return tell_of(d.nbits_total, d.rng);
+  tell_of(d.nbits_total, d.rng)
 }
 
 pub function (d: Decoder) tell_frac(): i32 {
-  return tell_frac_of(d.nbits_total, d.rng);
+  tell_frac_of(d.nbits_total, d.rng)
 }
 
 // The cumulative frequency of the next symbol, out of a total of `ft`. The
@@ -407,7 +407,7 @@ pub function (own d: Decoder) decode(ft: i32): (Decoder, i32) {
   if s < ft as u32 {
     f = s as i32;
   }
-  return (Decoder { ...d, ext: ext }, ft - f);
+  (Decoder { ...d, ext: ext }, ft - f)
 }
 
 // Like `decode` with a total of 2 to the power `bits`.
@@ -419,7 +419,7 @@ pub function (own d: Decoder) decode_bin(bits: i32): (Decoder, i32) {
   if s < ft as u32 {
     f = s as i32;
   }
-  return (Decoder { ...d, ext: ext }, ft - f);
+  (Decoder { ...d, ext: ext }, ft - f)
 }
 
 // Moves past the symbol from `fl` up to `fh` that `decode` found.
@@ -429,7 +429,7 @@ pub function (own d: Decoder) update(fl: i32, fh: i32, ft: i32): Decoder {
   if fl > 0 {
     rng = d.ext * ((fh - fl) as u32);
   }
-  return renormalize(Decoder { ...d, val: d.val - s, rng: rng });
+  renormalize(Decoder { ...d, val: d.val - s, rng: rng })
 }
 
 // Decodes a bit that is true with the probability 1 / 2 to the power `logp`.
@@ -438,7 +438,7 @@ pub function (own d: Decoder) bit_logp(logp: i32): (Decoder, bool) {
   if d.val < s {
     return (renormalize(Decoder { ...d, rng: s }), true);
   }
-  return (renormalize(Decoder { ...d, val: d.val - s, rng: d.rng - s }), false);
+  (renormalize(Decoder { ...d, val: d.val - s, rng: d.rng - s }), false)
 }
 
 // Decodes a symbol of an inverse cumulative table with a total of 2 to the
@@ -453,7 +453,7 @@ pub function (own d: Decoder) icdf(table: [u8], ftb: i32): (Decoder, i32) {
     t = s;
     s = r * (table[k] as u32);
   }
-  return (renormalize(Decoder { ...d, val: d.val - s, rng: t - s }), k);
+  (renormalize(Decoder { ...d, val: d.val - s, rng: t - s }), k)
 }
 
 // Decodes a value less than `ft` that has an equal probability for each value.
@@ -472,7 +472,7 @@ pub function (own d: Decoder) uint(ft: u32): (Decoder, u32) {
   if t <= top {
     return (d3, t);
   }
-  return (Decoder { ...d3, error: true }, top);
+  (Decoder { ...d3, error: true }, top)
 }
 
 // Reads `n` raw bits from the end of the packet.
@@ -492,7 +492,7 @@ pub function (own d: Decoder) raw(n: i32): (Decoder, u32) {
     }
   }
   let v = window & (1u32 << n as u32) - 1u32;
-  return (Decoder { ...d, end_offs: end_offs, end_window: window >> n as u32, nend_bits: available - n, nbits_total: d.nbits_total + n }, v);
+  (Decoder { ...d, end_offs: end_offs, end_window: window >> n as u32, nend_bits: available - n, nbits_total: d.nbits_total + n }, v)
 }
 ```
 

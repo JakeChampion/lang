@@ -74,26 +74,26 @@ pub function u(n: i32, k: i32): u32 {
   if n <= k {
     return pvq_table.DATA[pvq_table.ROW[n] + k];
   }
-  return pvq_table.DATA[pvq_table.ROW[k] + n];
+  pvq_table.DATA[pvq_table.ROW[k] + n]
 }
 
 // The number of codewords of `n` integers with `k` pulses.
 pub function v(n: i32, k: i32): u32 {
-  return u(n, k) + u(n, k + 1);
+  u(n, k) + u(n, k + 1)
 }
 
 function magnitude(x: i32): i32 {
   if x < 0 {
     return -x;
   }
-  return x;
+  x
 }
 
 function signed(x: i32, negative: bool): i32 {
   if negative {
     return 0 - x;
   }
-  return x;
+  x
 }
 ```
 
@@ -120,12 +120,12 @@ pub function index(y: [i32]): u32 {
       i += u(n - j, k + 1);
     }
   }
-  return i;
+  i
 }
 
 // Codes the codeword `y`, which has `k` pulses.
 pub function encode_pulses(own e: range.Encoder, y: [i32], k: i32): range.Encoder {
-  return e.uint(index(y), v(y.len(), k));
+  e.uint(index(y), v(y.len(), k))
 }
 ```
 
@@ -146,7 +146,7 @@ function search(start: i32, dims: i32, index: u32): (i32, u32) {
     left -= 1;
     p = u(left, dims);
   }
-  return (left, p);
+  (left, p)
 }
 
 // The pulses left after the front integer of a codeword with `dims` integers,
@@ -177,7 +177,7 @@ function front(dims: i32, k: i32, index: u32): Step {
     }
   }
   let (left, p) = search(start, dims, i);
-  return Step { index: i - p, left: left, negative: negative };
+  Step { index: i - p, left: left, negative: negative }
 }
 
 // The codeword of `n` integers and `k` pulses at `index`, and the sum of the
@@ -207,7 +207,7 @@ pub function codeword(n: i32, k: i32, index: u32): (i32[], i32) {
   }
   let a = signed(before2 - left, negative2);
   let b = signed(left, i != 0u32);
-  return (y.append(a).append(b), yy + a * a + b * b);
+  (y.append(a).append(b), yy + a * a + b * b)
 }
 
 // Decodes a codeword of `n` integers and `k` pulses, and the sum of the
@@ -215,6 +215,6 @@ pub function codeword(n: i32, k: i32, index: u32): (i32[], i32) {
 pub function decode_pulses(own d: range.Decoder, n: i32, k: i32): (range.Decoder, i32[], i32) {
   let (d1, i) = d.uint(v(n, k));
   let (y, yy) = codeword(n, k, i);
-  return (d1, y, yy);
+  (d1, y, yy)
 }
 ```

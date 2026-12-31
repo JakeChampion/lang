@@ -55,14 +55,14 @@ pub const MUT_CONST: u8 = 0u8;
 pub const MUT_VAR: u8 = 1u8;
 
 pub function import_desc_func(typeidx: u32): u8[] {
-  return leb128.uleb_u32([], typeidx);
+  leb128.uleb_u32([], typeidx)
 }
 
 pub function import_desc_global(vt: u8, is_mut: u8): u8[] {
   let out: u8[] = [];
   out = out.append(vt);
   out = out.append(is_mut);
-  return out;
+  out
 }
 
 pub function import_desc_memory(min_pages: u32, max_pages: i32): u8[] {
@@ -75,7 +75,7 @@ pub function import_desc_memory(min_pages: u32, max_pages: i32): u8[] {
     out = leb128.uleb_u32(out, min_pages);
     out = leb128.uleb_u32(out, max_pages as u32);
   }
-  return out;
+  out
 }
 
 pub const REFTYPE_FUNCREF: u8 = 112u8;
@@ -93,7 +93,7 @@ pub function import_desc_table(reftype: u8, min: u32, max: i32): u8[] {
     out = leb128.uleb_u32(out, min);
     out = leb128.uleb_u32(out, max as u32);
   }
-  return out;
+  out
 }
 
 pub function encode_import_section(buf: u8[], modules: string[], names: string[], kinds: u8[], desc_bodies: u8[][]): u8[] {
@@ -107,7 +107,7 @@ pub function encode_import_section(buf: u8[], modules: string[], names: string[]
     body = encode.put_bytes(body, desc_bodies[i]);
     i += 1;
   }
-  return encode.put_section(buf, encode.SECTION_IMPORT, body);
+  encode.put_section(buf, encode.SECTION_IMPORT, body)
 }
 
 pub function encode_global_section(buf: u8[], valtypes: u8[], muts: u8[], init_exprs: u8[][]): u8[] {
@@ -120,6 +120,6 @@ pub function encode_global_section(buf: u8[], valtypes: u8[], muts: u8[], init_e
     body = encode.put_bytes(body, init_exprs[i]);
     i += 1;
   }
-  return encode.put_section(buf, encode.SECTION_GLOBAL, body);
+  encode.put_section(buf, encode.SECTION_GLOBAL, body)
 }
 ```

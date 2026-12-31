@@ -8,7 +8,7 @@ function erase_view_list(tys: string[]): string[] {
   for t in tys {
     out = out.append(typeref.erase_view_spelling(t));
   }
-  return out;
+  out
 }
 
 function spells_view_list(tys: string[]): bool {
@@ -17,7 +17,7 @@ function spells_view_list(tys: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function erase_view_params(ps: ast.ParamDecl[]): ast.ParamDecl[] {
@@ -25,7 +25,7 @@ function erase_view_params(ps: ast.ParamDecl[]): ast.ParamDecl[] {
   for p in ps {
     out = out.append(ast.ParamDecl { ...p, type_name: typeref.erase_view_spelling(p.type_name), sig: typeref.map_sig(p.sig, typeref.erase_view_spelling) });
   }
-  return out;
+  out
 }
 
 function erase_view_expr(e: ast.Expr): ast.Expr {
@@ -73,7 +73,7 @@ function erase_view_stmt(st: ast.Stmt): ast.Stmt[] {
   if let ast.StmtVar(v) = st {
     return [ast.StmtVar(ast.StmtVar { ...v, type_name: typeref.erase_view_spelling(v.type_name), sig: typeref.map_sig(v.sig, typeref.erase_view_spelling) })];
   }
-  return [st];
+  [st]
 }
 
 function spells_view_any(tys: string[]): bool {
@@ -82,7 +82,7 @@ function spells_view_any(tys: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function spells_view_params(ps: ast.ParamDecl[]): bool {
@@ -91,7 +91,7 @@ function spells_view_params(ps: ast.ParamDecl[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function spells_view_stmt(st: ast.Stmt, own found: bool): bool {
@@ -101,7 +101,7 @@ function spells_view_stmt(st: ast.Stmt, own found: bool): bool {
   if let ast.StmtVar(v) = st {
     return parser.spells_view(v.type_name) || typeref.sig_any(v.sig, parser.spells_view);
   }
-  return false;
+  false
 }
 
 function spells_view_expr(e: ast.Expr, own found: bool): bool {
@@ -156,7 +156,7 @@ function erase_view_body(body: ast.Stmt[]): ast.Stmt[] {
   if !found {
     return body;
   }
-  return astwalk.splice_stmts(astwalk.map_stmts(body, erase_view_expr), erase_view_stmt);
+  astwalk.splice_stmts(astwalk.map_stmts(body, erase_view_expr), erase_view_stmt)
 }
 
 function erase_view_funcs(fds: ast.FuncDecl[]): ast.FuncDecl[] {
@@ -164,7 +164,7 @@ function erase_view_funcs(fds: ast.FuncDecl[]): ast.FuncDecl[] {
   for fd in fds {
     out = out.append(ast.FuncDecl { ...fd, receiver_type: typeref.erase_view_spelling(fd.receiver_type), params: erase_view_params(fd.params), ret_type: typeref.erase_view_spelling(fd.ret_type), ret_sig: typeref.map_sig(fd.ret_sig, typeref.erase_view_spelling), body: erase_view_body(fd.body) });
   }
-  return out;
+  out
 }
 
 pub function erase_view_module(mod: ast.Module): ast.Module {
@@ -181,5 +181,5 @@ pub function erase_view_module(mod: ast.Module): ast.Module {
   for td in mod.trait_decls {
     tdecls = tdecls.append(ast.TraitDecl { ...td, methods: erase_view_funcs(td.methods) });
   }
-  return ast.Module { ...mod, funcs: erase_view_funcs(mod.funcs), structs: structs, impls: impls, trait_reqs: reqs, trait_decls: tdecls };
+  ast.Module { ...mod, funcs: erase_view_funcs(mod.funcs), structs: structs, impls: impls, trait_reqs: reqs, trait_decls: tdecls }
 }

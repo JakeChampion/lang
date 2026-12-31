@@ -47,7 +47,7 @@ def main():
             assert image.size == (width, height) and image.tobytes() == b"".join(rows)
         print(name, "PNG", len(encoded), "filtered", len(raw), "PNG_sha", hashlib.sha256(encoded).hexdigest(),
               "pixels_sha", hashlib.sha256(b"".join(rows)).hexdigest())
-        parts.append(f'pub function {name}(): u8[] {{\n  let Ok(bytes) = hex.decode("{encoded.hex()}") else {{ return []; }};\n  return bytes;\n}}\n')
+        parts.append(f'pub function {name}(): u8[] {{\n  let Ok(bytes) = hex.decode("{encoded.hex()}") else {{ return []; }};\n  bytes\n}}\n')
     # Identical DEFLATE payloads with different valid zlib window sizes.
     width, height = 63, 640
     rows = bytes((width + 1) * height)
@@ -61,7 +61,7 @@ def main():
         with Image.open(io.BytesIO(encoded)) as image:
             if image.size != (width, height) or image.tobytes() != bytes(width * height):
                 raise ValueError("invalid window comparison fixture")
-        parts.append(f'pub function {name}(): u8[] {{\n  let Ok(bytes) = hex.decode("{encoded.hex()}") else {{ return []; }};\n  return bytes;\n}}\n')
+        parts.append(f'pub function {name}(): u8[] {{\n  let Ok(bytes) = hex.decode("{encoded.hex()}") else {{ return []; }};\n  bytes\n}}\n')
     invalid = zlib.compress(bytes([0, 1, 2, 3, 4, 5, 6, 5, 7, 8, 9, 10, 11, 12]), 6)
     invalid = invalid[:-1] + bytes([invalid[-1] ^ 1])
     broken = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
@@ -73,14 +73,14 @@ def main():
         pass
     else:
         raise ValueError("expected malformed PNG rejection")
-    parts.append(f'pub function bad_filter_and_checksum(): u8[] {{\n  let Ok(bytes) = hex.decode("{broken.hex()}") else {{ return []; }};\n  return bytes;\n}}\n')
+    parts.append(f'pub function bad_filter_and_checksum(): u8[] {{\n  let Ok(bytes) = hex.decode("{broken.hex()}") else {{ return []; }};\n  bytes\n}}\n')
     parts.append('''pub function expected(y: i32, at: i32): u8 {
   if y == 0 {
     if at < 256 { return 255 as u8; }
     if at == 256 { return 240 as u8; }
     return 0 as u8;
   }
-  return ((at * 37 + y * 11 + at / 251) % 256) as u8;
+  ((at * 37 + y * 11 + at / 251) % 256) as u8
 }
 ''')
     Path(__file__).with_name("png_incremental.fern").write_text("\n".join(parts))

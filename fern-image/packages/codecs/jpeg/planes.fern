@@ -22,15 +22,15 @@ struct Preparation { header: header.JpegHeader, plan: PlanePlan }
 struct PlaneSlot { layout: PlaneLayout, quantizers: u8[], value: Cell[Option[SamplePlane]] }
 
 pub function default_limits(): PlaneLimits {
-  return PlaneLimits { blocks: entropy.default_limits(), max_plane_bytes: 67108864 };
+  PlaneLimits { blocks: entropy.default_limits(), max_plane_bytes: 67108864 }
 }
 
 function entropy_error(error: entropy.EntropyError): PlaneError {
-  return match error { entropy.EntropyCancelled => PlaneCancelled, _ => PlaneEntropy(error) };
+  match error { entropy.EntropyCancelled => PlaneCancelled, _ => PlaneEntropy(error) }
 }
 
 function transform_error(error: idct.IdctError): PlaneError {
-  return match error { idct.Cancelled => PlaneCancelled, _ => PlaneTransform(error) };
+  match error { idct.Cancelled => PlaneCancelled, _ => PlaneTransform(error) }
 }
 
 function prepare(input: [u8], limits: PlaneLimits, cancelled: () => bool): Result[Preparation, PlaneError] {
@@ -64,12 +64,12 @@ function prepare(input: [u8], limits: PlaneLimits, cancelled: () => bool): Resul
     }
     layouts = layouts.append(PlaneLayout { component: component.id, horizontal: component.horizontal, vertical: component.vertical, width: width as i32, height: height as i32, stride: width as i32, bytes: bytes as i32 });
   }
-  return Ok(Preparation { header: h, plan: PlanePlan { width: h.output_layout.width, height: h.output_layout.height, max_horizontal: max_h, max_vertical: max_v, bytes: total as i32, planes: layouts, blocks: inspection.plan } });
+  Ok(Preparation { header: h, plan: PlanePlan { width: h.output_layout.width, height: h.output_layout.height, max_horizontal: max_h, max_vertical: max_v, bytes: total as i32, planes: layouts, blocks: inspection.plan } })
 }
 
 // Header and storage planning does not validate entropy data or EOI.
 pub function inspect(input: [u8], limits: PlaneLimits, cancelled: () => bool): Result[PlanePlan, PlaneError] {
-  return Ok(prepare(input, limits, cancelled)?.plan);
+  Ok(prepare(input, limits, cancelled)?.plan)
 }
 
 function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, values: u8[], cancelled: () => bool): Result[SamplePlane, PlaneError] {
@@ -96,7 +96,7 @@ function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, va
       data = __bytes_into(data, y * plane.layout.stride + left, values, by * 8, width);
     }
   }
-  return Ok(SamplePlane { layout: plane.layout, data: data });
+  Ok(SamplePlane { layout: plane.layout, data: data })
 }
 
 // Raw component planes retain their frame order and sampling factors.
@@ -134,7 +134,7 @@ pub function decode(input: [u8], limits: PlaneLimits, cancelled: () => bool): Re
     let values = match idct.reconstruct(block.values, slot.quantizers, cancelled) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
     let next = write_block(SamplePlane { layout: plane.layout, data: plane.data }, block, values, cancelled)?;
     slot.value.set(Some(next));
-    return Ok(count + 1);
+    Ok(count + 1)
   });
   match folded {
     Ok(done) => {
@@ -162,5 +162,5 @@ pub function decode(input: [u8], limits: PlaneLimits, cancelled: () => bool): Re
   if cancelled() {
     return Err(PlaneCancelled);
   }
-  return Ok(PlaneImage { plan: prepared.plan, planes: planes });
+  Ok(PlaneImage { plan: prepared.plan, planes: planes })
 }

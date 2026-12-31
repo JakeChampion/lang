@@ -25,7 +25,7 @@ function same(a: i32[], b: i32[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function calls(f: ssa.SFunc): i32 {
@@ -37,7 +37,7 @@ function calls(f: ssa.SFunc): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 function returned(p: ssaprepare.Body, value: i32): () {

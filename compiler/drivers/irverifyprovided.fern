@@ -5,7 +5,7 @@ import "../rtbytecopy";
 import "../util";
 
 pub function provided_names(): string[] {
-  return [
+  [
     "__fern_oob_abort",
     "__fern_slice_abort",
     "__fern_alloc_size_abort",
@@ -62,14 +62,14 @@ pub function provided_names(): string[] {
     "__fern_bytes_append_range",
     "__fern_bytes_write_range",
     "__fern_bytes_append_back",
-  ].concat(rtbytecopy.KERNEL_NAMES);
+  ].concat(rtbytecopy.KERNEL_NAMES)
 }
 
 pub function is_generated_helper(name: string): bool {
   if name.len() > 11 && name.starts_with("__sem_drop_") {
     return true;
   }
-  return name.len() > 14 && name.starts_with("__sem_release_");
+  name.len() > 14 && name.starts_with("__sem_release_")
 }
 
 pub function is_c_call_shim(name: string): bool {
@@ -84,7 +84,7 @@ pub function is_c_call_shim(name: string): bool {
     return false;
   }
   let rest = slice_unchecked(name, 9, name.len());
-  return rest == "" || rest == "_f32" || rest == "_f64";
+  rest == "" || rest == "_f32" || rest == "_f64"
 }
 
 pub function is_provided(name: string): bool {
@@ -94,7 +94,7 @@ pub function is_provided(name: string): bool {
   if is_c_call_shim(name) {
     return true;
   }
-  return util.has_str(provided_names(), name);
+  util.has_str(provided_names(), name)
 }
 
 pub struct ProvidedResult { problems: irverify.Problem[], calls: i32 }
@@ -115,5 +115,5 @@ pub function verify_provided_fn(fn_name: string, ops: ir.Op[], declared: irverif
       }
     }
   }
-  return ProvidedResult { problems: out, calls: calls };
+  ProvidedResult { problems: out, calls: calls }
 }

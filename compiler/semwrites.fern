@@ -31,7 +31,7 @@ pub function writers(funcs: ssasem.Func[], names: string[], usable: bool[]): Wri
     }
     seed = seed.append(writes);
   }
-  return Writers { rows: rows, writes: util.spread_marks(seed, callers) };
+  Writers { rows: rows, writes: util.spread_marks(seed, callers) }
 }
 
 pub function (w: Writers) write(f: ssasem.Func, ins: ssa.SInst): bool {
@@ -41,7 +41,7 @@ pub function (w: Writers) write(f: ssasem.Func, ins: ssa.SInst): bool {
       return w.writes[callee];
     }
   }
-  return unnamed_write(f, ins);
+  unnamed_write(f, ins)
 }
 
 // A write by an instruction that calls no function of the module by name. A
@@ -64,13 +64,13 @@ function unnamed_write(f: ssasem.Func, ins: ssa.SInst): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function writing_builtin(name: string): bool {
   if name == "__raw_arr_ptr" {
     return false;
   }
-  return ssasem.raw_array_args(name).len() > 0 || name == "__memcpy" || name == "__memset"
-    || name.starts_with("__") && (util.contains(name, "store") || util.contains(name, "syscall") || name.starts_with("__raw_call"));
+  ssasem.raw_array_args(name).len() > 0 || name == "__memcpy" || name == "__memset"
+    || name.starts_with("__") && (util.contains(name, "store") || util.contains(name, "syscall") || name.starts_with("__raw_call"))
 }

@@ -29,5 +29,5 @@ function __fern_sysctl(mib: i32[]): Result[i32[], IoError] {
   __store_i64(b, got as i64);
   __memcpy(b + 8, buf, got);
   let buf_own = __raw_string(buf, size + 1);
-  return Ok(__raw_array(b));
+  Ok(__raw_array(b))
 }

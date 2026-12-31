@@ -59,7 +59,7 @@ function first_partial(own state: audio_path.State, io: audio_content.Input, rea
       return audio_path.State { ...state, failed: true };
     }
   }
-  return state;
+  state
 }
 
 function blocked(own state: audio_path.State, io: audio_content.Input, reads: Cell[i32]): Result[audio_path.State, i32] {
@@ -76,7 +76,7 @@ function blocked(own state: audio_path.State, io: audio_content.Input, reads: Ce
     state.close();
     return Err(11);
   }
-  return Ok(state);
+  Ok(state)
 }
 
 function paused(own state: audio_path.State, io: audio_content.Input, reads: Cell[i32]): Result[audio_path.State, i32] {
@@ -88,7 +88,7 @@ function paused(own state: audio_path.State, io: audio_content.Input, reads: Cel
     state.close();
     return Err(12);
   }
-  return Ok(state.resume(1200000000i64));
+  Ok(state.resume(1200000000i64))
 }
 
 function drained(own state: audio_path.State, io: audio_content.Input): audio_path.State {
@@ -98,7 +98,7 @@ function drained(own state: audio_path.State, io: audio_content.Input): audio_pa
     }
     state = audio_path.pump_with(state, io.seek, io.read);
   }
-  return state;
+  state
 }
 
 function finish(own state: audio_path.State, io: audio_content.Input, reads: Cell[i32]): i32 {
@@ -109,7 +109,7 @@ function finish(own state: audio_path.State, io: audio_content.Input, reads: Cel
   let next = audio_path.pump_with(state, io.seek, io.read);
   let ok = !next.failed && next.at == 38400 && next.samples.len() <= 2048 && next.peak <= 2048;
   next.close();
-  return if ok && reads.get() == before && count(2) == writes && count(3) == 1 { 0 } else { 13 };
+  if ok && reads.get() == before && count(2) == writes && count(3) == 1 { 0 } else { 13 }
 }
 
 function run_stream(src: source.Source, chunk: i32, media_us: i64): i32 {
@@ -117,12 +117,12 @@ function run_stream(src: source.Source, chunk: i32, media_us: i64): i32 {
   let reads = cell_new(0);
   let read = (count: i32): Result[u8[], IoError] => {
     reads.set(reads.get() + 1);
-    return input.read(count.min(chunk));
+    input.read(count.min(chunk))
   };
   let io = audio_content.Input { seek: input.seek, read: read };
   let stream = match audio_pcm.open_with(src.length, io.seek, io.read, media_us) { Ok(value) => value, Err(_) => { return 1; } };
   let state = match audio_path.create_with(stream, io.seek, io.read, "") { Ok(value) => value, Err(_) => { return 2; } };
-  return progress(state, io, reads, media_us);
+  progress(state, io, reads, media_us)
 }
 
 function progress(own state: audio_path.State, io: audio_content.Input, reads: Cell[i32], media_us: i64): i32 {
@@ -136,7 +136,7 @@ function progress(own state: audio_path.State, io: audio_content.Input, reads: C
   }
   let partial = match blocked(state, io, reads) { Ok(value) => value, Err(code) => { return code; } };
   let resumed = match paused(partial, io, reads) { Ok(value) => value, Err(code) => { return code; } };
-  return finish(resumed, io, reads);
+  finish(resumed, io, reads)
 }
 
 function controls(src: source.Source): i32 {
@@ -159,7 +159,7 @@ function controls(src: source.Source): i32 {
   if let Ok(_) = io.read(-1) {
     return 25;
   }
-  return 0;
+  0
 }
 
 function broken(src: source.Source): i32 {
@@ -176,7 +176,7 @@ function broken(src: source.Source): i32 {
     Err(frame.Platform) => true,
     _ => false,
   };
-  return if ok && count(3) == 1 { 0 } else { 31 };
+  if ok && count(3) == 1 { 0 } else { 31 }
 }
 
 function app_flow(src: source.Source, pause_first: bool): i32 {
@@ -184,7 +184,7 @@ function app_flow(src: source.Source, pause_first: bool): i32 {
   let reads = cell_new(0);
   let read = (offset: i64, count: i32): Result[u8[], frame.VideoError] => {
     reads.set(reads.get() + 1);
-    return src.read_at(offset, count);
+    src.read_at(offset, count)
   };
   let (stream, io) = match audio_content.open_with(src.length, read, 0i64) { Ok(value) => value, Err(_) => { return 76; } };
   let state = match audio_path.create_with(stream, io.seek, io.read, "") { Ok(value) => value, Err(_) => { return 77; } };
@@ -192,7 +192,7 @@ function app_flow(src: source.Source, pause_first: bool): i32 {
   if code != 0 {
     return code;
   }
-  return if count(3) == 1 { 0 } else { 78 };
+  if count(3) == 1 { 0 } else { 78 }
 }
 
 function check(src: source.Source): i32 {
@@ -224,7 +224,7 @@ function check(src: source.Source): i32 {
   if window != 0 {
     return window;
   }
-  return broken(src);
+  broken(src)
 }
 
 function asset(bytes: [u8], offset: i64): i32 {
@@ -241,7 +241,7 @@ function asset(bytes: [u8], offset: i64): i32 {
   if intact != 1 || closed.is_err() || descriptors() != before {
     return 41;
   }
-  return code;
+  code
 }
 
 function main(): i32 {
@@ -259,5 +259,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

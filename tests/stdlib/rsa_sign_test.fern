@@ -19,14 +19,14 @@ const SIG_SHA384: string = "9785d80111922868d2509db6312c9316539cc93cb420899e0700
 const SIG_SHA512: string = "ae96c32b59a264dad15519ead2a03c2b1d96b72fa5f3e7f13465d2c1e41e1a67ca447be4a4ebebf7b60d665a7f4ed497b3b9297e6680756584a63b114623c8fbd21ebd9b835f5ee28efc38c144fff3fcc8af205472735b961c8d3eea26d5061ff6c4f28a6dcb7a505bbb847adbfff7ec2082d108d5824eddf558f74be9426807fbbb08c5ad90fd45cb1ea12e11f375ecb192bb253dd6c9aa19a4b8b1cc53085b0aff4adee6e75cb8a48ddde8063b819c7f4ea252f98cc5611a19466c52c03136dcce97f19a9c609fbb94cedb730d018d63513bffaa799afe27445f6c1e08cd0a74656ac9c07a21e963aa22a194bb81770de0181de4cabaf4cc9d3935154ff47e";
 
 function key(text: string): Result[rsa.PrivateKey, identity.KeyError] {
-  return identity.rsa_private_key_from_pem(text);
+  identity.rsa_private_key_from_pem(text)
 }
 
 function signed(k: rsa.PrivateKey, h: sha2.Hash): string {
   let Ok(sig) = k.sign_pkcs1v15(h, "abc".as_bytes()) else {
     return "error";
   };
-  return hex.encode(sig);
+  hex.encode(sig)
 }
 
 function test_openssl_signatures(): test.TestOutcome {
@@ -44,7 +44,7 @@ function test_openssl_signatures(): test.TestOutcome {
       return test.fail("SHA-512 signature");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_verify_own_signature(): test.TestOutcome {
@@ -61,7 +61,7 @@ function test_verify_own_signature(): test.TestOutcome {
   if !k.public_key().verify_pkcs1v15(sha2.Sha256, msg, sig) {
     return test.fail("the public key does not verify the signature");
   }
-  return test.assert_false(k.public_key().verify_pkcs1v15(sha2.Sha256, "another message".as_bytes(), sig));
+  test.assert_false(k.public_key().verify_pkcs1v15(sha2.Sha256, "another message".as_bytes(), sig))
 }
 
 function test_key_errors(): test.TestOutcome {
@@ -82,7 +82,7 @@ function test_key_errors(): test.TestOutcome {
   if let Err(identity.KeyError.NoKey) = key("-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n") {
     return test.pass();
   }
-  return test.fail("a file with no key block");
+  test.fail("a file with no key block")
 }
 
 function main(): i32 {
@@ -90,5 +90,5 @@ function main(): i32 {
   r = r.it("signatures equal the OpenSSL signatures", test_openssl_signatures);
   r = r.it("the public key verifies a signature", test_verify_own_signature);
   r = r.it("key errors", test_key_errors);
-  return r.finish();
+  r.finish()
 }

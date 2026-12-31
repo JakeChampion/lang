@@ -53,11 +53,11 @@ impl error.Error for ElfError {}
 impl cmp.Display for ElfError {}
 
 pub function (e: ElfError) message(): string {
-  return "elf: " + e.reason + " at offset " + e.offset.to_string();
+  "elf: " + e.reason + " at offset " + e.offset.to_string()
 }
 
 pub function (e: ElfError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -101,24 +101,24 @@ A segment is one program header: `offset` and `file_size` name its bytes in the 
 pub struct Segment { kind: u32, flags: u32, offset: u64, address: u64, physical: u64, file_size: u64, memory_size: u64, align: u64 }
 
 pub function (s: Segment) is_load(): bool {
-  return s.kind == PT_LOAD;
+  s.kind == PT_LOAD
 }
 
 // Reports whether a loader gives the segment memory.
 pub function (s: Segment) occupies(): bool {
-  return s.kind == PT_LOAD && s.memory_size != 0 as u64;
+  s.kind == PT_LOAD && s.memory_size != 0 as u64
 }
 
 pub function (s: Segment) readable(): bool {
-  return (s.flags & PF_R) != 0 as u32;
+  (s.flags & PF_R) != 0 as u32
 }
 
 pub function (s: Segment) writable(): bool {
-  return (s.flags & PF_W) != 0 as u32;
+  (s.flags & PF_W) != 0 as u32
 }
 
 pub function (s: Segment) executable(): bool {
-  return (s.flags & PF_X) != 0 as u32;
+  (s.flags & PF_X) != 0 as u32
 }
 
 // The bytes of the segment in the file. The loader clears the rest of the
@@ -139,7 +139,7 @@ pub function (s: Segment) bytes(image: [u8]): Result[u8[], ElfError] {
     out = out.append(image[i]);
     i += 1;
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -157,7 +157,7 @@ pub function (i: Image) loads(): Segment[] {
       out = out.append(s);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -188,7 +188,7 @@ pub function (i: Image) layout_fault(): Option[ElfError] {
       return None;
     }
   }
-  return Some(ElfError { offset: 24, reason: "the entry is not in the file bytes of an executable load segment" });
+  Some(ElfError { offset: 24, reason: "the entry is not in the file bytes of an executable load segment" })
 }
 
 // Reports whether segment n shares a byte of memory with a load segment before it.
@@ -202,7 +202,7 @@ function (i: Image) overlaps_earlier(n: i32): bool {
     }
     k += 1;
   }
-  return false;
+  false
 }
 ```
 
@@ -242,7 +242,7 @@ pub function parse(image: [u8]): Result[Image, ElfError] {
     segments = segments.append(segment(image, offset as i32 + n * PROGRAM_HEADER_BYTES));
     n += 1;
   }
-  return Ok(Image { kind: kind, machine: machine, entry: entry, table: offset as i32, segments: segments });
+  Ok(Image { kind: kind, machine: machine, entry: entry, table: offset as i32, segments: segments })
 }
 
 // The fault of the first 16 bytes of the image, the ELF identification, or
@@ -263,12 +263,12 @@ function identification(image: [u8]): Option[ElfError] {
   if image[6] != 1u8 {
     return Some(ElfError { offset: 6, reason: "the ELF version is not 1" });
   }
-  return None;
+  None
 }
 
 // One program header at `at`, which parse has checked to be inside the image.
 function segment(image: [u8], at: i32): Segment {
-  return Segment {
+  Segment {
     kind: word32(image, at),
     flags: word32(image, at + 4),
     offset: word64(image, at + 8),
@@ -277,24 +277,24 @@ function segment(image: [u8], at: i32): Segment {
     file_size: word64(image, at + 32),
     memory_size: word64(image, at + 40),
     align: word64(image, at + 48),
-  };
+  }
 }
 
 function word16(image: [u8], at: i32): u32 {
-  return image[at] as u32 | image[at + 1] as u32 << 8;
+  image[at] as u32 | image[at + 1] as u32 << 8
 }
 
 function word32(image: [u8], at: i32): u32 {
   let Ok(v) = binary.read_u32_le(image, at) else {
     return 0 as u32;
   };
-  return v;
+  v
 }
 
 function word64(image: [u8], at: i32): u64 {
   let Ok(v) = binary.read_u64_le(image, at) else {
     return 0 as u64;
   };
-  return v;
+  v
 }
 ```

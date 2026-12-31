@@ -90,7 +90,7 @@ const WITH: i32 = 0x1000;
 const ASKED: i32 = 0x8000;
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -117,7 +117,7 @@ function place(g: block.Block, a: i32): i32 {
   }
   let at = if a >= 0x400000 { a & 0x1FFFFF } else { (a & 0x3F0000) >> 1 | a & 0x7FFF };
   let size = get(g, state.ROM_BYTES);
-  return state.ROM + (if at < size { at } else { at % size });
+  state.ROM + (if at < size { at } else { at % size })
 }
 
 // The byte `at` of the program, from the cache if it is near.
@@ -134,7 +134,7 @@ function fetch(g: block.Block, at: i32): i32 {
   } else {
     spend(g, get(g, STEP));
   }
-  return block.byte(g, CACHE + near);
+  block.byte(g, CACHE + near)
 }
 
 // The line `near` of the cache gets its 16 bytes.
@@ -153,12 +153,12 @@ function next(g: block.Block): i32 {
   let at = get(g, R + 15) + 1 & 0xFFFF;
   set(g, R + 15, at);
   set(g, NEXT, fetch(g, at));
-  return v;
+  v
 }
 
 function next16(g: block.Block): i32 {
   let low = next(g);
-  return low | next(g) << 8;
+  low | next(g) << 8
 }
 
 // Puts `v` in the register `n`.
@@ -181,20 +181,20 @@ function rom_read(g: block.Block): () {
 
 function rom_byte(g: block.Block): i32 {
   wait(g, ROM_READY);
-  return get(g, ROM_BYTE);
+  get(g, ROM_BYTE)
 }
 
 // The offset in the block of the byte `a` of the memory in the bank that the
 // program uses.
 function ram_place(g: block.Block, a: i32): i32 {
-  return place(g, 0x700000 | get(g, RAM_BANK) << 16 | a);
+  place(g, 0x700000 | get(g, RAM_BANK) << 16 | a)
 }
 
 // The byte `a` of the memory in the bank that the program uses.
 function ram(g: block.Block, a: i32): i32 {
   wait(g, RAM_READY);
   spend(g, get(g, FAR_STEP));
-  return block.byte(g, ram_place(g, a));
+  block.byte(g, ram_place(g, a))
 }
 
 // A write goes on while the chip does its next instruction.
@@ -209,7 +209,7 @@ function ram16(g: block.Block, a: i32): i32 {
   set(g, LAST, a);
   let low = ram(g, a);
   spend(g, get(g, STEP));
-  return low | block.byte(g, ram_place(g, a ^ 1)) << 8;
+  low | block.byte(g, ram_place(g, a ^ 1)) << 8
 }
 
 function ram16_set(g: block.Block, a: i32, v: i32): () {
@@ -221,7 +221,7 @@ function ram16_set(g: block.Block, a: i32, v: i32): () {
 
 // The number that the instruction reads.
 function source(g: block.Block): i32 {
-  return get(g, R + get(g, FROM));
+  get(g, R + get(g, FROM))
 }
 
 // The prefixes have no effect after an instruction.
@@ -243,7 +243,7 @@ function result(g: block.Block, v: i32, bits: i32, flags: i32): () {
 
 // The flags of the sign and of zero for the number `v`.
 function marks(v: i32): i32 {
-  return v >> 12 & SIGN | (if (v & 0xFFFF) == 0 { ZERO } else { 0 });
+  v >> 12 & SIGN | (if (v & 0xFFFF) == 0 { ZERO } else { 0 })
 }
 
 const BOTH: i32 = SIGN | ZERO;
@@ -260,20 +260,20 @@ function carried(g: block.Block, v: i32, up: bool): () {
 }
 
 function signed8(v: i32): i32 {
-  return v << 24 >> 24;
+  v << 24 >> 24
 }
 
 function signed(v: i32): i32 {
-  return v << 16 >> 16;
+  v << 16 >> 16
 }
 
 function alt(g: block.Block): i32 {
-  return get(g, FLAGS) >> 8 & 3;
+  get(g, FLAGS) >> 8 & 3
 }
 
 // The second number of an instruction: `n`, or the register `n`.
 function second(g: block.Block, n: i32): i32 {
-  return if (get(g, FLAGS) & ALT_2) != 0 { n } else { get(g, R + n) };
+  if (get(g, FLAGS) & ALT_2) != 0 { n } else { get(g, R + n) }
 }
 
 function add(g: block.Block, n: i32): () {
@@ -356,11 +356,11 @@ function tinted(g: block.Block, v: i32): i32 {
   if (mode & 4) != 0 {
     return get(g, COLOR) & 0xF0 | v >> 4 & 15;
   }
-  return if (mode & 8) != 0 { get(g, COLOR) & 0xF0 | v & 15 } else { v & 0xFF };
+  if (mode & 8) != 0 { get(g, COLOR) & 0xF0 | v & 15 } else { v & 0xFF }
 }
 
 function depth(g: block.Block): i32 {
-  return [2, 4, 4, 8][get(g, MODE) & 3];
+  [2, 4, 4, 8][get(g, MODE) & 3]
 }
 
 // The first byte of the line with the pixel (`x`, `y`) in the memory. The
@@ -377,7 +377,7 @@ function line_at(g: block.Block, x: i32, y: i32): i32 {
     2 => column * 24 + row,
     _ => (row & 16) << 5 | (column & 16) << 4 | (row & 15) << 4 | column & 15,
   };
-  return 0x700000 + (get(g, SCREEN) << 10) + (n & 0x3FF) * depth(g) * 8 + (y & 7) * 2;
+  0x700000 + (get(g, SCREEN) << 10) + (n & 0x3FF) * depth(g) * 8 + (y & 7) * 2
 }
 
 // The pixels of the cache at the word `at` go to the memory.
@@ -422,7 +422,7 @@ function drawn(g: block.Block, x: i32, y: i32): i32 {
     color = if ((x ^ y) & 1) != 0 { color >> 4 } else { color & 15 };
   }
   let tested = if full && (mode & 8) == 0 { color } else { color & 15 };
-  return if (mode & 1) == 0 && tested == 0 { -1 } else { color };
+  if (mode & 1) == 0 && tested == 0 { -1 } else { color }
 }
 
 function plot(g: block.Block): () {
@@ -522,12 +522,12 @@ function row_0(g: block.Block, op: i32): () {
 
 function branches(flags: i32, op: i32): bool {
   let less = ((flags >> 1 ^ flags) & SIGN) != 0;
-  return match op {
+  match op {
     5 => true,
     6 => !less,
     7 => less,
     _ => (flags & [ZERO, SIGN, CARRY, OVERFLOW][op - 8 >> 1]) != 0 == ((op & 1) != 0),
-  };
+  }
 }
 
 // The instructions 30 to 3F and 40 to 4F.
@@ -881,7 +881,7 @@ function port_write(g: block.Block, a: i32, v: i32): () {
 // The registers from 3030 that the first processor reads.
 // fern-lint: allow cyclomatic-complexity
 function control_read(g: block.Block, a: i32): i32 {
-  return match a {
+  match a {
     0x3030 => get(g, FLAGS) & 0xFF,
     0x3031 => flags_taken(g),
     0x3034 => get(g, BANK),
@@ -891,7 +891,7 @@ function control_read(g: block.Block, a: i32): i32 {
     0x303E => get(g, CACHE_AT) & 0xFF,
     0x303F => get(g, CACHE_AT) >> 8,
     _ => 0,
-  };
+  }
 }
 
 // A read of the high half of the flags takes the interrupt.
@@ -900,7 +900,7 @@ function flags_taken(g: block.Block): i32 {
   set(g, FLAGS, v & ~ASKED);
   set(g, state.CHIP_IRQ, 0);
   set(g, state.IRQ, if get(g, state.IRQ_FLAG) != 0 { 1 } else { 0 });
-  return v >> 8 & 0xFF;
+  v >> 8 & 0xFF
 }
 
 // The byte at `a` for the first processor, or -1 for no byte.
@@ -920,7 +920,7 @@ pub function load(g: block.Block, a: i32): i32 {
   if r < 0x20 {
     return get(g, R + (r >> 1)) >> (r & 1) * 8 & 0xFF;
   }
-  return control_read(g, 0x3000 | r);
+  control_read(g, 0x3000 | r)
 }
 
 // The byte `v` goes to `a`. The result is false if the chip has nothing at
@@ -931,5 +931,5 @@ pub function store(g: block.Block, a: i32, v: i32): bool {
     return false;
   }
   port_write(g, if low >= 0x3100 { low } else { 0x3000 | low & 0x3F }, v);
-  return true;
+  true
 }

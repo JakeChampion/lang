@@ -29,7 +29,7 @@ pub struct Flow {
 struct Rows { span: i32, marks: i64[], at: i32[], words: i64[] }
 
 function no_rows(span: i32, nb: i32): Rows {
-  return Rows { span: span, marks: __alloc_i64(nb * span), at: __alloc_i32(nb), words: [] };
+  Rows { span: span, marks: __alloc_i64(nb * span), at: __alloc_i32(nb), words: [] }
 }
 
 function row_word(rows: Rows, bi: i32, w: i32): i64 {
@@ -43,7 +43,7 @@ function row_word(rows: Rows, bi: i32, w: i32): i64 {
   for m in base..base + w / 64 {
     k += __popcount64(rows.marks[m] as u64);
   }
-  return rows.words[k];
+  rows.words[k]
 }
 
 // Gives block bi the words of `row` that `marks` marks.
@@ -71,7 +71,7 @@ function with_row(own rows: Rows, bi: i32, row: i64[], marks: i64[]): Rows {
       left &= left - 1i64;
     }
   }
-  return Rows { span: span, marks: held, at: at, words: words };
+  Rows { span: span, marks: held, at: at, words: words }
 }
 
 // `row` with zero in each word that `marks` marks.
@@ -83,47 +83,47 @@ function cleared(own row: i64[], marks: i64[]): i64[] {
       left &= left - 1i64;
     }
   }
-  return row;
+  row
 }
 
 pub function failed(why: string): Flow {
-  return Flow { ok: false, why: why, live_in: no_rows(0, 0), live_out: no_rows(0, 0), slot: [], slot_value: [], at: [], none: [], leaving: [], leaving_from: [] };
+  Flow { ok: false, why: why, live_in: no_rows(0, 0), live_out: no_rows(0, 0), slot: [], slot_value: [], at: [], none: [], leaving: [], leaving_from: [] }
 }
 
 pub function position(fl: Flow, id: i32): i32 {
-  return ssa.position_of(fl.at, id);
+  ssa.position_of(fl.at, id)
 }
 
 pub function live_in_has(fl: Flow, bi: i32, v: i32): bool {
-  return row_has(fl.live_in, bi, slot_of(fl, v));
+  row_has(fl.live_in, bi, slot_of(fl, v))
 }
 
 pub function live_out_has(fl: Flow, bi: i32, v: i32): bool {
   let slot = slot_of(fl, v);
-  return slot == leaves_from(bi) || row_has(fl.live_out, bi, slot);
+  slot == leaves_from(bi) || row_has(fl.live_out, bi, slot)
 }
 
 function leaves_from(bi: i32): i32 {
-  return -2 - bi;
+  -2 - bi
 }
 
 function slot_of(fl: Flow, v: i32): i32 {
   if v < 0 || v >= fl.slot.len() {
     return -1;
   }
-  return fl.slot[v];
+  fl.slot[v]
 }
 
 pub function live_in_ids(fl: Flow, bi: i32): i32[] {
-  return set_ids(fl, fl.live_in, bi, -1, []);
+  set_ids(fl, fl.live_in, bi, -1, [])
 }
 
 pub function live_out_ids(fl: Flow, bi: i32): i32[] {
-  return with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, -1, []));
+  with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, -1, []))
 }
 
 pub function out_not_in(fl: Flow, bi: i32, si: i32): i32[] {
-  return with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, si, []));
+  with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, si, []))
 }
 
 // `ids` with the values that leave block `bi`, in the order of the values.
@@ -147,7 +147,7 @@ function with_leaving(fl: Flow, bi: i32, ids: i32[]): i32[] {
   for j in k..end {
     out = out.append(fl.leaving[j]);
   }
-  return out;
+  out
 }
 
 // The values of `keep`, as a row for live_in_among.
@@ -158,12 +158,12 @@ pub function row_of(fl: Flow, keep: bool[]): i64[] {
       row = bit_set(row, 0, i);
     }
   }
-  return row;
+  row
 }
 
 // The values of `among` that are live into block `bi`.
 pub function live_in_among(fl: Flow, bi: i32, among: i64[]): i32[] {
-  return set_ids(fl, fl.live_in, bi, -1, among);
+  set_ids(fl, fl.live_in, bi, -1, among)
 }
 
 // The values of row `bi` of `rows` that are not live into block `less`. -1 as
@@ -193,7 +193,7 @@ function set_ids(fl: Flow, rows: Rows, bi: i32, less: i32, among: i64[]): i32[] 
       left &= left - 1i64;
     }
   }
-  return out;
+  out
 }
 
 pub function live_in_bits(fl: Flow, nblocks: i32, nvals: i32): bool[] {
@@ -203,7 +203,7 @@ pub function live_in_bits(fl: Flow, nblocks: i32, nvals: i32): bool[] {
       out = out.append(live_in_has(fl, bi, v));
     }
   }
-  return out;
+  out
 }
 
 pub function live_out_bits(fl: Flow, nblocks: i32, nvals: i32): bool[] {
@@ -213,14 +213,14 @@ pub function live_out_bits(fl: Flow, nblocks: i32, nvals: i32): bool[] {
       out = out.append(live_out_has(fl, bi, v));
     }
   }
-  return out;
+  out
 }
 
 function row_has(rows: Rows, bi: i32, v: i32): bool {
   if v < 0 || rows.span == 0 {
     return false;
   }
-  return (row_word(rows, bi, v / 64) >> (v % 64) as i64 & 1i64) != 0i64;
+  (row_word(rows, bi, v / 64) >> (v % 64) as i64 & 1i64) != 0i64
 }
 
 function bit_set(own rows: i64[], base: i32, v: i32): i64[] {
@@ -228,7 +228,7 @@ function bit_set(own rows: i64[], base: i32, v: i32): i64[] {
     return rows;
   }
   let w = base + v / 64;
-  return rows.with(w, rows[w] | 1i64 << (v % 64) as i64);
+  rows.with(w, rows[w] | 1i64 << (v % 64) as i64)
 }
 
 function pred_index(b: ssa.SBlock, id: i32): i32 {
@@ -237,7 +237,7 @@ function pred_index(b: ssa.SBlock, id: i32): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 pub function dependency_error(f: ssa.SFunc, dependencies: i32[][]): string {
@@ -251,14 +251,14 @@ pub function dependency_error(f: ssa.SFunc, dependencies: i32[][]): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 pub function graph_error(f: ssa.SFunc): string {
   if f.nvals < 0 {
     return "dependency dimensions";
   }
-  return graph_error_at(f, ssa.block_positions(f));
+  graph_error_at(f, ssa.block_positions(f))
 }
 
 pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
@@ -331,7 +331,7 @@ pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
     }
   }
   // Each predecessor is an edge, so none is missing when the count is zero.
-  return if unlisted == 0 { "" } else { "missing predecessor edge" };
+  if unlisted == 0 { "" } else { "missing predecessor edge" }
 }
 
 function add_use(own bits: i64[], slot: i32[], value: i32, dependencies: i32[][]): i64[] {
@@ -342,12 +342,12 @@ function add_use(own bits: i64[], slot: i32[], value: i32, dependencies: i32[][]
   for dep in dependencies[value] {
     bits = bit_set(bits, 0, slot[dep]);
   }
-  return bits;
+  bits
 }
 
 // The bit that marks the word of `slot`, or -1 for a value with no slot.
 function mark_of(slot: i32): i32 {
-  return if slot < 0 { -1 } else { slot / 64 };
+  if slot < 0 { -1 } else { slot / 64 }
 }
 
 function mark_use(own marks: i64[], slot: i32[], value: i32, dependencies: i32[][]): i64[] {
@@ -358,7 +358,7 @@ function mark_use(own marks: i64[], slot: i32[], value: i32, dependencies: i32[]
   for dep in dependencies[value] {
     marks = bit_set(marks, 0, mark_of(slot[dep]));
   }
-  return marks;
+  marks
 }
 
 // How the rows need a value. An `Edge` value is read only on the edges out of
@@ -370,7 +370,7 @@ function edge_need(own need: Need[], def_b: i32[], from: i32, value: i32): Need[
   if def_b[value] != from {
     return need.with(value, Row);
   }
-  return if need[value] == Unread { need.with(value, Edge) } else { need };
+  if need[value] == Unread { need.with(value, Edge) } else { need }
 }
 
 // A phi reads `value` on the edge from the block at `from`.
@@ -382,7 +382,7 @@ function named_on_edge(own need: Need[], def_b: i32[], from: i32, value: i32, de
   for dep in dependencies[value] {
     need = edge_need(need, def_b, from, dep);
   }
-  return need;
+  need
 }
 
 @inline
@@ -398,7 +398,7 @@ function exposed(own up: i32[], def_b: i32[], def_k: i32[], bi: i32, k: i32, val
       up = up.append(dep);
     }
   }
-  return up;
+  up
 }
 
 // What the register allocator reads from the liveness. `crossing` gives, for
@@ -418,7 +418,7 @@ pub function lives(f: ssa.SFunc, hard: bool[], floats: bool[]): Lives {
     return Lives { crossing: [], crossing_float: [], lengths: [] };
   }
   let calls = call_crossers(f, fl, hard, floats);
-  return Lives { crossing: calls.hard, crossing_float: calls.floats, lengths: live_lengths(f, fl) };
+  Lives { crossing: calls.hard, crossing_float: calls.floats, lengths: live_lengths(f, fl) }
 }
 
 function call_crossers(f: ssa.SFunc, fl: Flow, hard: bool[], floats: bool[]): Cross {
@@ -431,7 +431,7 @@ function call_crossers(f: ssa.SFunc, fl: Flow, hard: bool[], floats: bool[]): Cr
     }
     start = start + b.insts.len() + 1;
   }
-  return w;
+  w
 }
 
 // One backward walk supplies both call masks. The walk clears `live`
@@ -484,7 +484,7 @@ function crossers_in(own w: Cross, live_out: i32[], b: ssa.SBlock, start: i32, h
   for v in seen {
     live = mark_dead(live, v);
   }
-  return Cross { live: live, hard: across_hard, floats: across_float };
+  Cross { live: live, hard: across_hard, floats: across_float }
 }
 
 // The value a terminator reads, or -1.
@@ -492,18 +492,18 @@ function mark_live(own live: bool[], v: i32): bool[] {
   if v < 0 {
     return live;
   }
-  return live.with(v, true);
+  live.with(v, true)
 }
 
 function mark_dead(own live: bool[], v: i32): bool[] {
   if v < 0 {
     return live;
   }
-  return live.with(v, false);
+  live.with(v, false)
 }
 
 function call_at(calls: bool[], k: i32): bool {
-  return k < calls.len() && calls[k];
+  k < calls.len() && calls[k]
 }
 
 function any_call(hard: bool[], floats: bool[], start: i32, n: i32): bool {
@@ -512,28 +512,28 @@ function any_call(hard: bool[], floats: bool[], start: i32, n: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function compute(f: ssa.SFunc, dependencies: i32[][]): Flow {
-  return compute_kept(f, dependencies, []);
+  compute_kept(f, dependencies, [])
 }
 
 pub function compute_kept(f: ssa.SFunc, dependencies: i32[][], keep: bool[]): Flow {
   if f.nvals < 0 {
     return failed("dependency dimensions");
   }
-  return compute_kept_with_sites(f, dependencies, keep, ssa.block_positions(f), ssa.def_sites_of(f));
+  compute_kept_with_sites(f, dependencies, keep, ssa.block_positions(f), ssa.def_sites_of(f))
 }
 
 pub function compute_checked(f: ssa.SFunc, dependencies: i32[][]): Flow {
-  return compute_checked_kept(f, dependencies, []);
+  compute_checked_kept(f, dependencies, [])
 }
 
 // The caller must check the graph and dependency table before this call.
 // The maps must describe the same unchanged graph.
 pub function compute_checked_with_sites(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at: i32[], def_b: i32[], def_k: i32[]): Flow {
-  return compute_prepared(f, dependencies, keep, at, def_b, def_k);
+  compute_prepared(f, dependencies, keep, at, def_b, def_k)
 }
 
 // Block positions and definition sites must describe this unchanged graph.
@@ -546,12 +546,12 @@ pub function compute_kept_with_sites(f: ssa.SFunc, dependencies: i32[][], keep: 
   if why != "" {
     return failed(why);
   }
-  return compute_prepared(f, dependencies, keep, at, sites.block, sites.at);
+  compute_prepared(f, dependencies, keep, at, sites.block, sites.at)
 }
 
 pub function compute_checked_kept(f: ssa.SFunc, dependencies: i32[][], keep: bool[]): Flow {
   let sites = ssa.def_sites_of(f);
-  return compute_prepared(f, dependencies, keep, ssa.block_positions(f), sites.block, sites.at);
+  compute_prepared(f, dependencies, keep, ssa.block_positions(f), sites.block, sites.at)
 }
 
 function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at: i32[], def_b: i32[], def_k: i32[]): Flow {
@@ -756,7 +756,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
       }
     }
   }
-  return Flow { ok: true, why: "", live_in: live_in, live_out: live_out, slot: slot, slot_value: slot_value, at: at, none: __alloc_bool(f.nvals), leaving: leaving, leaving_from: leaving_from };
+  Flow { ok: true, why: "", live_in: live_in, live_out: live_out, slot: slot, slot_value: slot_value, at: at, none: __alloc_bool(f.nvals), leaving: leaving, leaving_from: leaving_from }
 }
 
 // The allocator gives one position to each instruction and to each terminator.
@@ -817,5 +817,5 @@ function live_lengths(f: ssa.SFunc, fl: Flow): i32[] {
     }
     start = term + 1;
   }
-  return len;
+  len
 }

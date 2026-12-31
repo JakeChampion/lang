@@ -28,11 +28,11 @@ struct Line { macro: string, pattern: string, prefix: i32, nodir: bool, dir_only
 pub struct Attrs { top: string, global: Line[], root: Line[], info: Line[], macros: Map[string, Line] }
 
 function is_blank(b: u8): bool {
-  return b == b' ' || b == b'\t' || b == b'\r' || b == b'\n';
+  b == b' ' || b == b'\t' || b == b'\r' || b == b'\n'
 }
 
 function is_special(b: u8): bool {
-  return b == b'*' || b == b'?' || b == b'[' || b == b'\\';
+  b == b'*' || b == b'?' || b == b'[' || b == b'\\'
 }
 
 // A double-quoted pattern uses Git's C escapes. If quoting is malformed,
@@ -76,7 +76,7 @@ function pattern_name(raw: string, start: i32, end: i32): (string, i32) {
   while at < end && !is_blank(raw[at]) {
     at += 1;
   }
-  return (objects.part(raw, start, at), at);
+  (objects.part(raw, start, at), at)
 }
 
 // The lines of the attributes of `text`, in the directory `base` ("" for
@@ -151,14 +151,14 @@ function parse(text: string, base: string, macros: bool): Line[] {
     let ends_with = p.starts_with("*") && objects.part(p, 1, p.len()).bytes().all((b: u8): bool => !is_special(b));
     out = out.append(Line { macro: "", pattern: p, prefix: prefix, nodir: !p.contains("/"), dir_only: dir_only, ends_with: ends_with, base: base, names: names, values: values });
   }
-  return out;
+  out
 }
 
 function read_lines(path: string, base: string, macros: bool): Line[] {
-  return match read_file_bytes(path) {
+  match read_file_bytes(path) {
     Ok(bytes) => parse(unsafe { string_from_bytes_unchecked(bytes) }, base, macros),
     Err(_) => [],
-  };
+  }
 }
 
 // The files of attributes of the repository `r`.
@@ -173,13 +173,13 @@ pub function load(r: refs.Repo): Attrs {
   let global = read_lines(global_path, "", true);
   let root = if r.top.len() > 0 { read_lines(r.top + "/.gitattributes", "", true) } else { [] };
   let info = read_lines(r.common + "/info/attributes", "", true);
-  return assemble(r.top, global, root, info);
+  assemble(r.top, global, root, info)
 }
 
 // The attributes of `a` with the bytes `root` in place of the file at the
 // top of the worktree.
 pub function with_root(a: Attrs, root: u8[]): Attrs {
-  return assemble(a.top, a.global, parse(unsafe { string_from_bytes_unchecked(root) }, "", true), a.info);
+  assemble(a.top, a.global, parse(unsafe { string_from_bytes_unchecked(root) }, "", true), a.info)
 }
 
 function assemble(top: string, global: Line[], root: Line[], info: Line[]): Attrs {
@@ -190,7 +190,7 @@ function assemble(top: string, global: Line[], root: Line[], info: Line[]): Attr
       macros = macros.insert(l.macro, l);
     }
   }
-  return Attrs { top: top, global: global, root: root, info: info, macros: macros };
+  Attrs { top: top, global: global, root: root, info: info, macros: macros }
 }
 
 // True when the line `l` matches `path`, a path of a file from the top:
@@ -231,12 +231,12 @@ function matches(l: Line, path: string): bool {
     pattern = objects.part(pattern, prefix, pattern.len());
     name = objects.part(name, prefix, name.len());
   }
-  return wildmatch(pattern.bytes(), 0, name.bytes(), 0, true) == MATCH;
+  wildmatch(pattern.bytes(), 0, name.bytes(), 0, true) == MATCH
 }
 
 // Git wildmatch without WM_PATHNAME, where a star also matches slashes.
 pub function wildmatch_string(pattern: string, name: string): bool {
-  return wildmatch(pattern.bytes(), 0, name.bytes(), 0, false) == MATCH;
+  wildmatch(pattern.bytes(), 0, name.bytes(), 0, false) == MATCH
 }
 
 // The results of `dowild` of git.
@@ -249,13 +249,13 @@ const ABORT_ALL: i32 = -1;
 const ABORT_TO_STARSTAR: i32 = -2;
 
 function at_or_nul(b: u8[], i: i32): u8 {
-  return if i < b.len() { b[i] } else { 0 as u8 };
+  if i < b.len() { b[i] } else { 0 as u8 }
 }
 
 function class_matches(name: string, c: u8): (bool, bool) {
   let alpha = c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z';
   let digit = c >= b'0' && c <= b'9';
-  return match name {
+  match name {
     "alnum" => (true, alpha || digit),
     "alpha" => (true, alpha),
     "blank" => (true, c == b' ' || c == b'\t'),
@@ -269,7 +269,7 @@ function class_matches(name: string, c: u8): (bool, bool) {
     "upper" => (true, c >= b'A' && c <= b'Z'),
     "xdigit" => (true, digit || c >= b'a' && c <= b'f' || c >= b'A' && c <= b'F'),
     _ => (false, false),
-  };
+  }
 }
 
 // The match of the pattern `p` from `pi` with the text `t` from `ti`:
@@ -306,7 +306,7 @@ function wildmatch(p: u8[], pi_in: i32, t: u8[], ti_in: i32, pathname: bool): i3
     pi += 1;
     ti += 1;
   }
-  return if ti < t.len() { NO_MATCH } else { MATCH };
+  if ti < t.len() { NO_MATCH } else { MATCH }
 }
 
 // The part of `wildmatch` for a `*` at `pi`.
@@ -369,7 +369,7 @@ function star(p: u8[], pi_in: i32, t: u8[], ti_in: i32, pathname: bool): i32 {
     }
     ti += 1;
   }
-  return ABORT_ALL;
+  ABORT_ALL
 }
 
 // The match of the class `[...]` at `pi` with the byte `tc`, and the place
@@ -448,7 +448,7 @@ function bracket(p: u8[], pi_in: i32, tc: u8, pathname: bool): (i32, i32) {
   if matched == negated || pathname && tc == b'/' {
     return (NO_MATCH, pi);
   }
-  return (MATCH, pi);
+  (MATCH, pi)
 }
 
 // The lines of the files of attributes of the directories above `path`,
@@ -462,7 +462,7 @@ function dir_lines(a: Attrs, path: string): Line[][] {
     let next = objects.part(path, at + 1, path.len()).index_of("/").unwrap_or(-1);
     at = if next < 0 { -1 } else { at + 1 + next };
   }
-  return out;
+  out
 }
 
 // The active directories of a streaming attribute lookup. Git keeps common
@@ -470,7 +470,7 @@ function dir_lines(a: Attrs, path: string): Line[][] {
 pub struct Stack { base: Attrs, dirs: string[], levels: Line[][] }
 
 pub function stack(a: Attrs): Stack {
-  return Stack { base: a, dirs: [], levels: [a.global, a.root] };
+  Stack { base: a, dirs: [], levels: [a.global, a.root] }
 }
 
 pub function (s: Stack) for_path(path: string): Stack {
@@ -487,11 +487,11 @@ pub function (s: Stack) for_path(path: string): Stack {
     depth += 1;
     at = __memchr(path, b'/', at + 1);
   }
-  return Stack { base: s.base, dirs: dirs.truncate(depth), levels: levels.truncate(depth + 2) };
+  Stack { base: s.base, dirs: dirs.truncate(depth), levels: levels.truncate(depth + 2) }
 }
 
 pub function (s: Stack) values(path: string): Map[string, string] {
-  return collect(s.base, path, s.levels.append(s.base.info), None);
+  collect(s.base, path, s.levels.append(s.base.info), None)
 }
 
 // The values that the attributes of `l` give, after those of `known`, with
@@ -511,14 +511,14 @@ function fill(a: Attrs, known_in: Map[string, string], l: Line): Map[string, str
       }
     }
   }
-  return known;
+  known
 }
 
 // The value of the attribute `name` for the file `path`, from the top:
 // SET, UNSET, UNSPECIFIED, or its text.
 pub function value_of(a: Attrs, path: string, name: string): string {
   let stack: Line[][] = [a.global, a.root].concat(dir_lines(a, path)).append(a.info);
-  return collect(a, path, stack, Some(name)).get_or(name, UNSPECIFIED);
+  collect(a, path, stack, Some(name)).get_or(name, UNSPECIFIED)
 }
 
 function collect(a: Attrs, path: string, stack: Line[][], name: Option[string]): Map[string, string] {
@@ -538,5 +538,5 @@ function collect(a: Attrs, path: string, stack: Line[][], name: Option[string]):
       }
     }
   }
-  return known;
+  known
 }

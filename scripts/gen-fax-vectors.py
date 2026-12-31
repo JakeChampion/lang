@@ -248,19 +248,19 @@ def main():
         'pub struct Case { picture: i32, form: string, scheme: fax.Scheme, aligned: bool, data: string }',
         '',
         'pub function pictures(): Picture[] {',
-        '  return [',
+        '  [',
     ]
     for name, (columns, rows) in pictures:
         assert all(len(row) == columns for row in rows), name
         lines.append('    Picture { name: "%s", columns: %d, rows: %d, want: "%s" },' % (
             name, columns, len(rows), b64(zlib.compress(packed(columns, rows), 9))))
-    lines += ['  ];', '}', '', 'pub function cases(): Case[] {', '  return [']
+    lines += ['  ]', '}', '', 'pub function cases(): Case[] {', '  [']
     for index, (name, (columns, rows)) in enumerate(pictures):
         for form, compression, options, scheme, aligned in FORMS:
             data = encoded(columns, rows, compression, options)
             lines.append('    Case { picture: %d, form: "%s", scheme: fax.%s, aligned: %s, data: "%s" },' % (
                 index, form, scheme, 'true' if aligned else 'false', b64(data)))
-    lines += ['  ];', '}']
+    lines += ['  ]', '}']
     with open(OUT, 'w') as out:
         out.write('\n'.join(lines) + '\n')
 

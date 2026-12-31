@@ -41,7 +41,7 @@ function count(rows: ssaprepare.Emitted[], name: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function find(rows: ssaprepare.Emitted[], name: string): i32 {
@@ -52,7 +52,7 @@ function find(rows: ssaprepare.Emitted[], name: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function selection(g: ircore.Gated, arm: bool): () {
@@ -209,5 +209,5 @@ function main(): i32 {
   largepushpartitions.run();
   largearrayvalues.run();
   print("retained native body controls passed");
-  return 0;
+  0
 }

@@ -26,7 +26,7 @@ pub function source_name(symbol: string): string {
   if end == 9 || end + 1 >= symbol.len() || symbol[end] != b'$' {
     return symbol;
   }
-  return source_name(slice_unchecked(symbol, end + 1, symbol.len()).to_owned());
+  source_name(slice_unchecked(symbol, end + 1, symbol.len()).to_owned())
 }
 
 function lookup(s: Scope, name: string): string {
@@ -50,7 +50,7 @@ function lookup(s: Scope, name: string): string {
       return b.symbol;
     }
   }
-  return name;
+  name
 }
 
 function bind(s: Scope, name: string, line: i32, col: i32): Scope {
@@ -70,7 +70,7 @@ function bind(s: Scope, name: string, line: i32, col: i32): Scope {
   // The cell gives up the list, so that the append grows it in place.
   s.bindings.set([]);
   s.bindings.set(all.append(b));
-  return Scope { ...s, visible: s.visible.append(id), by_name: by_name };
+  Scope { ...s, visible: s.visible.append(id), by_name: by_name }
 }
 
 // A scope of fewer visible names than this has no index.
@@ -89,14 +89,14 @@ function visible_with(s: Scope, all: Binding[], name: string): util.LastIndex {
   for id in s.visible {
     out = out.with_entry(all[id].name);
   }
-  return out.with_entry(name);
+  out.with_entry(name)
 }
 
 function bind_one(s: Scope, name: string, line: i32, col: i32): Scope {
   if name.len() == 0 || name == "_" {
     return s;
   }
-  return bind(s, name, line, col);
+  bind(s, name, line, col)
 }
 
 function bind_all(s: Scope, bound: string[], line: i32, col: i32): Scope {
@@ -104,7 +104,7 @@ function bind_all(s: Scope, bound: string[], line: i32, col: i32): Scope {
   for name in bound {
     out = bind(out, name, line, col);
   }
-  return out;
+  out
 }
 
 // A packed name holds several names: `a,(b,c)`.
@@ -114,7 +114,7 @@ function packed_name(name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function names(s: Scope, packed: string): string {
@@ -132,16 +132,16 @@ function names(s: Scope, packed: string): string {
       start = i + 1;
     }
   }
-  return out;
+  out
 }
 
 function leave(inner: Scope, outer: Scope): Scope {
-  return Scope { ...inner, visible: outer.visible, by_name: outer.by_name };
+  Scope { ...inner, visible: outer.visible, by_name: outer.by_name }
 }
 
 function expr(e: ast.Expr, s: Scope): (ast.Expr, Scope) {
   let (out, tail, handled) = astwalk.map_expr_where(e, s, stmt_at, expr_at, astwalk.descend_all);
-  return (out, tail);
+  (out, tail)
 }
 
 function body(stmts: ast.Stmt[], s: Scope): (ast.Stmt[], Scope) {
@@ -168,7 +168,7 @@ function body(stmts: ast.Stmt[], s: Scope): (ast.Stmt[], Scope) {
     out = out.append(next);
     cur = tail;
   }
-  return (out, cur);
+  (out, cur)
 }
 
 function params(ps: ast.ParamDecl[], s: Scope, line: i32, col: i32): (ast.ParamDecl[], Scope) {
@@ -184,7 +184,7 @@ function params(ps: ast.ParamDecl[], s: Scope, line: i32, col: i32): (ast.ParamD
     cur = bind_one(cur, p.name, line, col);
     out = out.append(ast.ParamDecl { ...p, name: names(cur, p.name), default_value: d });
   }
-  return (out, cur);
+  (out, cur)
 }
 
 function expr_at(e: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
@@ -227,7 +227,7 @@ function tuple_elems(elems: ast.PatElem[], s: Scope): ast.PatElem[] {
     };
     out = out.append(renamed);
   }
-  return out;
+  out
 }
 
 function pattern(p: ast.Pattern, s: Scope): ast.Pattern {
@@ -272,7 +272,7 @@ function mutual_names(stmts: ast.Stmt[], fns: localfuncs.NestedFn[]): string[] {
       }
     }
   }
-  return names;
+  names
 }
 
 function bind_cycle(stmts: ast.Stmt[], cycle: string[], own s: Scope): Scope {
@@ -283,21 +283,21 @@ function bind_cycle(stmts: ast.Stmt[], cycle: string[], own s: Scope): Scope {
       }
     }
   }
-  return s;
+  s
 }
 
 function bind_var(s: Scope, v: ast.StmtVar): Scope {
   if ast.destructures(v) {
     return bind_all(s, ast.append_var_names([], v), v.line, v.col);
   }
-  return bind_one(s, v.name, v.line, v.col);
+  bind_one(s, v.name, v.line, v.col)
 }
 
 function destr_in(d: ast.Destr, s: Scope): ast.Destr {
   if d.binds.len() == 0 {
     return d;
   }
-  return ast.rename_destr(d, (n: string): string => lookup(s, n));
+  ast.rename_destr(d, (n: string): string => lookup(s, n))
 }
 
 function var_at(v: ast.StmtVar, s: Scope, mutual: string[]): (ast.Stmt, Scope) {
@@ -310,7 +310,7 @@ function var_at(v: ast.StmtVar, s: Scope, mutual: string[]): (ast.Stmt, Scope) {
   if !recursive && !util.has_str(mutual, v.name) {
     tail = bind_var(tail, v);
   }
-  return (ast.StmtVar(ast.StmtVar { ...v, name: lookup(tail, v.name), init: init, destr: destr_in(v.destr, tail) }), tail);
+  (ast.StmtVar(ast.StmtVar { ...v, name: lookup(tail, v.name), init: init, destr: destr_in(v.destr, tail) }), tail)
 }
 
 function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, bool) {
@@ -384,7 +384,7 @@ function written_sugar(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast.Match
   let kept = s.bindings.get();
   let out = written_sugar_again(f, resolved, s);
   s.bindings.set(kept);
-  return out;
+  out
 }
 
 function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast.MatchSugar {
@@ -433,7 +433,7 @@ function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast
     lits = lits.append(ast.LitArm { ...arm, at_binding: names(inner, arm.at_binding), guard: guard, body: bs });
     cur = leave(tail, cur);
   }
-  return ast.MatchSugar { ...sugar, scrut: scrut, lits: lits };
+  ast.MatchSugar { ...sugar, scrut: scrut, lits: lits }
 }
 
 // A match on a scrutinee that is not a name binds it to a local first.
@@ -446,7 +446,7 @@ function scrut_local_head(f: ast.StmtIf): bool {
       return b.value && parser.is_literal_scrut_local(v.name);
     }
   }
-  return false;
+  false
 }
 
 struct ChainArm { found: bool, at: string, body: ast.Stmt[] }
@@ -493,7 +493,7 @@ function chain_arms(arms: ast.LitArm[], chain: ast.Stmt[]): ChainArm[] {
     rest = node.else_body;
     first = last + 1;
   }
-  return out;
+  out
 }
 
 // header_arm is the body of an arm that the chain gives an `@` local.
@@ -509,7 +509,7 @@ function header_arm(stmts: ast.Stmt[]): ChainArm {
   for k in 1..stmts.len() {
     rest = rest.append(stmts[k]);
   }
-  return ChainArm { found: true, at: v.name, body: rest };
+  ChainArm { found: true, at: v.name, body: rest }
 }
 
 // An arm whose `@` local the chain does not bind, or whose guard reads that
@@ -521,14 +521,14 @@ function with_chain_arm(own out: ChainArm[], arms: ast.LitArm[], first: i32, las
       out = out.with(k, found);
     }
   }
-  return out;
+  out
 }
 
 function reserve(name: string, own acc: string[]): string[] {
   if name.len() >= 9 && name.starts_with("$binding$") {
     return acc.append(name);
   }
-  return acc;
+  acc
 }
 
 function reserve_expr(e: ast.Expr, own acc: string[]): string[] {
@@ -542,7 +542,7 @@ function reserve_expr(e: ast.Expr, own acc: string[]): string[] {
       }
     }
   }
-  return acc;
+  acc
 }
 
 function bound_params(e: ast.Expr, own names: string[]): string[] {
@@ -551,7 +551,7 @@ function bound_params(e: ast.Expr, own names: string[]): string[] {
       names = astwalk.append_bound_name(names, p.name);
     }
   }
-  return names;
+  names
 }
 
 // Return true when two bindings use the same name.
@@ -573,7 +573,7 @@ pub function binds_a_name_twice(fd: ast.FuncDecl): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 pub function resolve_func(fd: ast.FuncDecl): ResolvedFunction {
@@ -595,5 +595,5 @@ pub function resolve_func(fd: ast.FuncDecl): ResolvedFunction {
   let (ps, inner) = params(fd.params, s, fd.line, fd.col);
   let (bs, tail) = body(fd.body, inner);
   let func = ast.FuncDecl { ...fd, receiver_name: receiver, params: ps, body: bs };
-  return ResolvedFunction { func: func, bindings: tail.bindings.get() };
+  ResolvedFunction { func: func, bindings: tail.bindings.get() }
 }

@@ -30,7 +30,7 @@ pub function completion(p: lspquery.Program, line: i32, col: i32): Item[] {
   for kw in lexer.keywords() {
     items = items.append(Item { label: kw, kind: lsp.KeywordItem, detail: "" });
   }
-  return sorted(written_items(quals, items));
+  sorted(written_items(quals, items))
 }
 
 function written_items(quals: flatten.Qualifiers, items: Item[]): Item[] {
@@ -38,7 +38,7 @@ function written_items(quals: flatten.Qualifiers, items: Item[]): Item[] {
   for it in items {
     out = out.append(Item { ...it, detail: lspquery.written(quals, it.detail) });
   }
-  return out;
+  out
 }
 
 function bound_items(bs: Bound[]): Item[] {
@@ -53,7 +53,7 @@ function bound_items(bs: Bound[]): Item[] {
       out = out.append(Item { label: b.name, kind: lsp.VariableItem, detail: "(parameter) " + type_text(b.t) });
     }
   }
-  return out;
+  out
 }
 
 function global_items(s: checker.Scope, mod: ast.Module, m: i32, own: string, own acc: Item[]): Item[] {
@@ -77,20 +77,20 @@ function global_items(s: checker.Scope, mod: ast.Module, m: i32, own: string, ow
       acc = enum_items(s, name, u.variants, "", acc);
     }
   }
-  return acc;
+  acc
 }
 
 function offered_func(fd: ast.FuncDecl, shown: string): bool {
-  return fd.receiver_type.len() == 0 && visible(shown);
+  fd.receiver_type.len() == 0 && visible(shown)
 }
 
 function offered_struct(sd: ast.StructDecl): bool {
-  return sd.enum_owner.len() == 0 && visible(sd.name);
+  sd.enum_owner.len() == 0 && visible(sd.name)
 }
 
 function struct_item(sd: ast.StructDecl, prefix: string): Item {
   let shown = util.unqualified(sd.name, prefix);
-  return Item { label: shown, kind: lsp.StructItem, detail: "struct " + shown + ferndoc.join_type_params(sd.type_params) };
+  Item { label: shown, kind: lsp.StructItem, detail: "struct " + shown + ferndoc.join_type_params(sd.type_params) }
 }
 
 function func_item(s: checker.Scope, name: string, shown: string): Item {
@@ -100,7 +100,7 @@ function func_item(s: checker.Scope, name: string, shown: string): Item {
   if sig.is_const {
     return Item { label: shown, kind: lsp.ConstantItem, detail: "(const) " + lspquery.label(sig.ret_type, sig.ret_type_name) };
   }
-  return Item { label: shown, kind: lsp.FunctionItem, detail: util.show_type_vars(lspquery.func_text(shown, sig)) };
+  Item { label: shown, kind: lsp.FunctionItem, detail: util.show_type_vars(lspquery.func_text(shown, sig)) }
 }
 
 function enum_items(s: checker.Scope, name: string, variants: string[], own: string, own acc: Item[]): Item[] {
@@ -110,15 +110,15 @@ function enum_items(s: checker.Scope, name: string, variants: string[], own: str
   for vn in variants {
     acc = acc.append(Item { label: util.unqualified(vn, module), kind: lsp.EnumMemberItem, detail: lspquery.variant_text(s, vn, name) });
   }
-  return acc;
+  acc
 }
 
 function visible(name: string): bool {
-  return name.len() > 0 && !util.is_reserved_name(name);
+  name.len() > 0 && !util.is_reserved_name(name)
 }
 
 function type_text(t: typeinfo.Type): string {
-  return util.show_type_vars(checker.type_label(t));
+  util.show_type_vars(checker.type_label(t))
 }
 
 function member_dot(toks: lspquery.Tok[], line: i32, col: i32): Option[i32] {
@@ -129,7 +129,7 @@ function member_dot(toks: lspquery.Tok[], line: i32, col: i32): Option[i32] {
   if i >= 1 && !toks[i].ident && toks[i].text == "." {
     return Some(i);
   }
-  return None;
+  None
 }
 
 function members(v: checker.QueryView, toks: lspquery.Tok[], quals: flatten.Qualifiers, m: i32, dot: i32): Item[] {
@@ -146,14 +146,14 @@ function members(v: checker.QueryView, toks: lspquery.Tok[], quals: flatten.Qual
       }
     }
   }
-  return value_members(v, toks, m, dot);
+  value_members(v, toks, m, dot)
 }
 
 function own_first(own: string, name: string): string[] {
   if own.len() > 0 {
     return [util.mangled(own, name), name];
   }
-  return [name];
+  [name]
 }
 
 function export_items(s: checker.Scope, mod: ast.Module, prefix: string): Item[] {
@@ -173,11 +173,11 @@ function export_items(s: checker.Scope, mod: ast.Module, prefix: string): Item[]
       out = enum_items(s, ed.name, ed.variant_names, prefix, out);
     }
   }
-  return out;
+  out
 }
 
 function exported(is_pub: bool, name: string, prefix: string): bool {
-  return is_pub && util.has_mangled_head(name, prefix);
+  is_pub && util.has_mangled_head(name, prefix)
 }
 
 function variant_items(s: checker.Scope, u: checker.UnionSig): Item[] {
@@ -185,7 +185,7 @@ function variant_items(s: checker.Scope, u: checker.UnionSig): Item[] {
   for vn in u.variants {
     out = out.append(Item { label: util.unqualified(vn, u.module), kind: lsp.EnumMemberItem, detail: lspquery.variant_text(s, vn, u.name) });
   }
-  return out;
+  out
 }
 
 function value_members(v: checker.QueryView, toks: lspquery.Tok[], m: i32, dot: i32): Item[] {
@@ -207,7 +207,7 @@ function value_members(v: checker.QueryView, toks: lspquery.Tok[], m: i32, dot: 
   if recv.ident && known(t) {
     return type_members(checker.func_scope(v, fd), t);
   }
-  return out;
+  out
 }
 
 function bound_type(bs: Bound[], name: lspquery.Tok, at: lspquery.Tok): typeinfo.Type {
@@ -217,18 +217,18 @@ function bound_type(bs: Bound[], name: lspquery.Tok, at: lspquery.Tok): typeinfo
       t = b.t;
     }
   }
-  return t;
+  t
 }
 
 function collect_access(e: ast.Expr, own acc: ast.ExprFieldAccess[]): ast.ExprFieldAccess[] {
   if let ast.ExprFieldAccess(fa) = e {
     return acc.append(fa);
   }
-  return acc;
+  acc
 }
 
 function skip_stmt(st: ast.Stmt, own acc: ast.ExprFieldAccess[]): ast.ExprFieldAccess[] {
-  return acc;
+  acc
 }
 
 function type_members(s: checker.Scope, t: typeinfo.Type): Item[] {
@@ -253,33 +253,33 @@ function type_members(s: checker.Scope, t: typeinfo.Type): Item[] {
   for name in checker.builtin_method_names(recv) {
     out = out.append(method_item(name, lspquery.builtin_parts(recv, name)));
   }
-  return out;
+  out
 }
 
 function array_members(s: checker.Scope, a: typeinfo.TypeArray, own out: Item[]): Item[] {
   for name in checker.array_method_names(s, a.view) {
     out = out.append(method_item(name, lspquery.array_parts(s, a, name)));
   }
-  return out.append(method_item("len", lspquery.array_parts(s, a, "len")));
+  out.append(method_item("len", lspquery.array_parts(s, a, "len")))
 }
 
 function method_item(name: string, parts: Option[lspquery.Parts]): Item {
   let detail: string = match parts { Some(value) => lspquery.parts_text(name, value), None => "function " + name + "(): " };
-  return Item { label: name, kind: lsp.MethodItem, detail: util.show_type_vars(detail) };
+  Item { label: name, kind: lsp.MethodItem, detail: util.show_type_vars(detail) }
 }
 
 struct Bound { name: string, t: typeinfo.Type, param: bool, let_line: i32, let_col: i32, annotated: bool }
 
 function bound_in_func(v: checker.QueryView, fd: ast.FuncDecl): Bound[] {
   let s = checker.func_scope(v, fd);
-  return bound_in(fd.body, s, added(0, s, true, 0, 0, true, []));
+  bound_in(fd.body, s, added(0, s, true, 0, 0, true, []))
 }
 
 function added(from: i32, s: checker.Scope, param: bool, line: i32, col: i32, annotated: bool, own acc: Bound[]): Bound[] {
   for i in from..s.bound_count() {
     acc = acc.append(Bound { name: lexical.source_name(s.bound_name(i)), t: s.bound_type(i), param: param, let_line: line, let_col: col, annotated: annotated });
   }
-  return acc;
+  acc
 }
 
 function bound_in(stmts: ast.Stmt[], s: checker.Scope, own acc: Bound[]): Bound[] {
@@ -293,7 +293,7 @@ function bound_in(stmts: ast.Stmt[], s: checker.Scope, own acc: Bound[]): Bound[
     }
     s = next;
   }
-  return acc;
+  acc
 }
 
 function bound_in_stmt(st: ast.Stmt, s: checker.Scope, own acc: Bound[]): Bound[] {
@@ -342,7 +342,7 @@ function bound_in_arms(m: ast.StmtMatch, s: checker.Scope, own acc: Bound[]): Bo
     }
     acc = bound_in(arm.body, a, acc);
   }
-  return acc;
+  acc
 }
 
 function bound_in_expr(e: ast.Expr, s: checker.Scope, own acc: Bound[]): Bound[] {
@@ -350,7 +350,7 @@ function bound_in_expr(e: ast.Expr, s: checker.Scope, own acc: Bound[]): Bound[]
     let inner = checker.lambda_body_scope(lm, s);
     acc = bound_in(lm.body, inner, added(s.bound_count(), inner, true, 0, 0, true, acc));
   }
-  return acc;
+  acc
 }
 
 pub struct Signature { label: string, starts: i32[], ends: i32[], active: i32 }
@@ -366,7 +366,7 @@ pub function signature_help(p: lspquery.Program, line: i32, col: i32): Option[Si
   }
   let target: CalleeParts = match callee_parts(v.types, toks, quals, callee) { Some(value) => value, None => { return None; } };
   let parts = target.parts;
-  return Some(signature(target.name, lspquery.Parts { ...parts, params: written_list(quals, parts.params), ret: lspquery.written(quals, parts.ret) }, commas));
+  Some(signature(target.name, lspquery.Parts { ...parts, params: written_list(quals, parts.params), ret: lspquery.written(quals, parts.ret) }, commas))
 }
 
 function call_at(toks: lspquery.Tok[], line: i32, col: i32): (i32, i32) {
@@ -390,22 +390,22 @@ function call_at(toks: lspquery.Tok[], line: i32, col: i32): (i32, i32) {
     }
     i -= 1;
   }
-  return (-1, 0);
+  (-1, 0)
 }
 
 function opens(t: string): bool {
-  return t == "(" || t == "[" || t == "{";
+  t == "(" || t == "[" || t == "{"
 }
 
 function closes(t: string): bool {
-  return t == ")" || t == "]" || t == "}";
+  t == ")" || t == "]" || t == "}"
 }
 
 function punct(t: lspquery.Tok): string {
   if t.ident {
     return "";
   }
-  return t.text;
+  t.text
 }
 
 struct CalleeParts { name: string, parts: lspquery.Parts }
@@ -439,7 +439,7 @@ function callee_parts(v: checker.QueryView, toks: lspquery.Tok[], quals: flatten
       }
     }
   }
-  return None;
+  None
 }
 
 function written_list(quals: flatten.Qualifiers, labels: string[]): string[] {
@@ -447,7 +447,7 @@ function written_list(quals: flatten.Qualifiers, labels: string[]): string[] {
   for l in labels {
     out = out.append(lspquery.written(quals, l));
   }
-  return out;
+  out
 }
 
 function signature(name: string, parts: lspquery.Parts, commas: i32): Signature {
@@ -470,7 +470,7 @@ function signature(name: string, parts: lspquery.Parts, commas: i32): Signature 
   if active < 0 {
     active = 0;
   }
-  return Signature { label: label + "): " + util.show_type_vars(parts.ret), starts: starts, ends: ends, active: active };
+  Signature { label: label + "): " + util.show_type_vars(parts.ret), starts: starts, ends: ends, active: active }
 }
 
 pub struct Symbol { name: string, detail: string, kind: lsp.SymbolKind, line: i32, col: i32, end_line: i32, end_col: i32, name_line: i32, name_col: i32, children: Symbol[] }
@@ -478,7 +478,7 @@ pub struct Symbol { name: string, detail: string, kind: lsp.SymbolKind, line: i3
 pub function symbols(p: lspquery.Program, m: i32): Symbol[] {
   let mod = lspquery.parsed_module(p, m);
   let toks = lspquery.module_toks(p, m);
-  return type_symbols(p, m, mod, toks, func_symbols(mod, toks));
+  type_symbols(p, m, mod, toks, func_symbols(mod, toks))
 }
 
 function func_symbols(mod: ast.Module, toks: lspquery.Tok[]): Symbol[] {
@@ -492,7 +492,7 @@ function func_symbols(mod: ast.Module, toks: lspquery.Tok[]): Symbol[] {
       out = out.append(decl_symbol(toks, fd.line, fd.col, fd.name, decl_sig(fd), kind, false));
     }
   }
-  return out;
+  out
 }
 
 function type_symbols(p: lspquery.Program, m: i32, mod: ast.Module, toks: lspquery.Tok[], own out: Symbol[]): Symbol[] {
@@ -511,7 +511,7 @@ function type_symbols(p: lspquery.Program, m: i32, mod: ast.Module, toks: lspque
       out = out.append(decl_symbol(toks, fd.line, fd.col, fd.name, const_type(p, m, fd), lsp.ConstantSymbol, true));
     }
   }
-  return out;
+  out
 }
 
 function decl_symbol(toks: lspquery.Tok[], line: i32, col: i32, name: string, detail: string, kind: lsp.SymbolKind, statement: bool): Symbol {
@@ -537,14 +537,14 @@ function decl_symbol(toks: lspquery.Tok[], line: i32, col: i32, name: string, de
   if let Some(i) = end {
     s = Symbol { ...s, end_line: toks[i].line, end_col: toks[i].col + tok_len(toks[i]) };
   }
-  return s;
+  s
 }
 
 function tok_len(t: lspquery.Tok): i32 {
   if t.text.len() > 0 {
     return t.text.len();
   }
-  return 1;
+  1
 }
 
 function statement_end(toks: lspquery.Tok[], from: i32): Option[i32] {
@@ -559,12 +559,12 @@ function statement_end(toks: lspquery.Tok[], from: i32): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function member_symbol(toks: lspquery.Tok[], i: i32, name: string, detail: string, kind: lsp.SymbolKind): Symbol {
   let t = toks[i];
-  return Symbol { name: name, detail: detail, kind: kind, line: t.line, col: t.col, end_line: t.line, end_col: t.col + name.len(), name_line: t.line, name_col: t.col, children: [] };
+  Symbol { name: name, detail: detail, kind: kind, line: t.line, col: t.col, end_line: t.line, end_col: t.col + name.len(), name_line: t.line, name_col: t.col, children: [] }
 }
 
 function struct_symbol(toks: lspquery.Tok[], sd: ast.StructDecl): Symbol {
@@ -576,7 +576,7 @@ function struct_symbol(toks: lspquery.Tok[], sd: ast.StructDecl): Symbol {
       fields = fields.append(member_symbol(toks, i, f.name, util.show_type_vars(f.type_name), lsp.FieldSymbol));
     }
   }
-  return Symbol { ...s, children: fields };
+  Symbol { ...s, children: fields }
 }
 
 function enum_symbol(toks: lspquery.Tok[], ed: ast.EnumDecl): Symbol {
@@ -588,7 +588,7 @@ function enum_symbol(toks: lspquery.Tok[], ed: ast.EnumDecl): Symbol {
       variants = variants.append(member_symbol(toks, i, vn, "", lsp.EnumMemberSymbol));
     }
   }
-  return Symbol { ...s, children: variants };
+  Symbol { ...s, children: variants }
 }
 
 function variant_tok(toks: lspquery.Tok[], from: i32, name: string): Option[i32] {
@@ -606,7 +606,7 @@ function variant_tok(toks: lspquery.Tok[], from: i32, name: string): Option[i32]
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function decl_sig(fd: ast.FuncDecl): string {
@@ -618,7 +618,7 @@ function decl_sig(fd: ast.FuncDecl): string {
   if ret.len() == 0 {
     ret = "()";
   }
-  return util.show_type_vars(lspquery.parts_text(fd.name, lspquery.Parts { params: ps, ret: ret }));
+  util.show_type_vars(lspquery.parts_text(fd.name, lspquery.Parts { params: ps, ret: ret }))
 }
 
 function const_type(p: lspquery.Program, m: i32, fd: ast.FuncDecl): string {
@@ -634,7 +634,7 @@ function const_type(p: lspquery.Program, m: i32, fd: ast.FuncDecl): string {
   let Some(sig) = checker.func_sig(checker.module_scope(v.types), bundled) else {
     return "unknown";
   };
-  return type_text(sig.ret_type);
+  type_text(sig.ret_type)
 }
 
 pub struct Hint { line: i32, col: i32, label: string }
@@ -654,7 +654,7 @@ pub function inlay_hints(p: lspquery.Program, m: i32, lo: i32, hi: i32): Hint[] 
       }
     }
   }
-  return out;
+  out
 }
 
 function func_hints(toks: lspquery.Tok[], quals: flatten.Qualifiers, bs: Bound[], own out: Hint[]): Hint[] {
@@ -666,7 +666,7 @@ function func_hints(toks: lspquery.Tok[], quals: flatten.Qualifiers, bs: Bound[]
       }
     }
   }
-  return out;
+  out
 }
 
 // The checker can write the settled type of a literal on a `let` that has no
@@ -680,7 +680,7 @@ function written_type(toks: lspquery.Tok[], name: i32): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 function known(t: typeinfo.Type): bool {
@@ -696,7 +696,7 @@ function known(t: typeinfo.Type): bool {
   if let typeinfo.TypePending(_) = t {
     return false;
   }
-  return true;
+  true
 }
 
 function hinted(hs: Hint[], line: i32, col: i32): bool {
@@ -705,7 +705,7 @@ function hinted(hs: Hint[], line: i32, col: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function sorted(items: Item[]): Item[] {
@@ -713,7 +713,7 @@ function sorted(items: Item[]): Item[] {
     return items;
   }
   let mid = items.len() / 2;
-  return merged(sorted(part(items, 0, mid)), sorted(part(items, mid, items.len())));
+  merged(sorted(part(items, 0, mid)), sorted(part(items, mid, items.len())))
 }
 
 function part(items: Item[], from: i32, to: i32): Item[] {
@@ -721,7 +721,7 @@ function part(items: Item[], from: i32, to: i32): Item[] {
   for i in from..to {
     out = out.append(items[i]);
   }
-  return out;
+  out
 }
 
 function merged(a: Item[], b: Item[]): Item[] {
@@ -737,5 +737,5 @@ function merged(a: Item[], b: Item[]): Item[] {
       j += 1;
     }
   }
-  return out;
+  out
 }

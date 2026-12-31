@@ -3,11 +3,11 @@ import "../ast";
 import "../ssa";
 
 function jump(target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] }
 }
 
 function returned(value: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
+  ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] }
 }
 
 function graph(value: i32, trivial: bool): ssa.SFunc {
@@ -29,7 +29,7 @@ function graph(value: i32, trivial: bool): ssa.SFunc {
     ],
     term: returned(value),
   };
-  return ssa.SFunc { name: "void_phi", nparams: 0, nvals: 4, blocks: [entry, left, right, join], entry: 0, takes_env: false };
+  ssa.SFunc { name: "void_phi", nparams: 0, nvals: 4, blocks: [entry, left, right, join], entry: 0, takes_env: false }
 }
 
 function main(): i32 {
@@ -49,5 +49,5 @@ function main(): i32 {
   if unchanged.repl.len() != 0 || unchanged.f.blocks[3].insts.len() != 2 || unchanged.f.blocks[3].term.value != -1 {
     return 4;
   }
-  return 0;
+  0
 }

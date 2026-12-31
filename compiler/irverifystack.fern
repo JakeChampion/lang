@@ -18,19 +18,19 @@ pub struct Coverage {
 
 pub function coverage_new(): Coverage {
   let none: string[] = [];
-  return Coverage { funcs: 0, modelled: 0, skipped_fns: none, skipped_why: none };
+  Coverage { funcs: 0, modelled: 0, skipped_fns: none, skipped_why: none }
 }
 
 pub function coverage_add(c: Coverage, fn_name: string, bail: string): Coverage {
   if bail.len() == 0 {
     return Coverage { ...c, funcs: c.funcs + 1, modelled: c.modelled + 1 };
   }
-  return Coverage {
+  Coverage {
     ...c,
     funcs: c.funcs + 1,
     skipped_fns: c.skipped_fns.append(fn_name),
     skipped_why: c.skipped_why.append(bail),
-  };
+  }
 }
 
 pub function coverage_str(c: Coverage): string {
@@ -49,18 +49,18 @@ pub function coverage_str(c: Coverage): string {
   for j in 0..seen.len() {
     out = out + "\n    skipped " + util.i32_to_string(count[j]) + ": " + seen[j];
   }
-  return out;
+  out
 }
 
 function fn_result_slots(): i32 {
-  return 1;
+  1
 }
 
 function set_class(own cls: valueclass.Class[], at: i32, c: valueclass.Class): valueclass.Class[] {
   while cls.len() <= at {
     cls = cls.append(valueclass.Unknown);
   }
-  return cls.with(at, c);
+  cls.with(at, c)
 }
 
 pub function verify_stack_fn(fn_name: string, ops: ir.Op[], shapes: irverifyclass.Shape[], fr: irverifyclass.Frame): StackResult {
@@ -230,5 +230,5 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], shapes: irverifyclas
         + " operand slot(s), which the backend's fallthrough result is then pushed on top of",
     });
   }
-  return StackResult { problems: out, bail: "" };
+  StackResult { problems: out, bail: "" }
 }

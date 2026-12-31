@@ -6,7 +6,7 @@ import "std/string";
 pub struct Origin { proof: helper.Proof, words: i32 }
 
 function refused(f: ssa.SFunc, why: string): Origin {
-  return Origin { proof: helper.Proof { ok: false, function_name: f.name, message: why }, words: 0 };
+  Origin { proof: helper.Proof { ok: false, function_name: f.name, message: why }, words: 0 }
 }
 
 pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
@@ -108,5 +108,5 @@ pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
   if returned < 0 || values[returned] != 1 {
     return refused(f, "fresh allocation producer return required");
   }
-  return Origin { proof: helper.Proof { ok: true, function_name: f.name, message: "proved initialized allocation origin" }, words: words };
+  Origin { proof: helper.Proof { ok: true, function_name: f.name, message: "proved initialized allocation origin" }, words: words }
 }

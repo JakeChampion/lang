@@ -6,11 +6,11 @@ import "./fixtures/provider" as fixtures;
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function graph(format: pixels.Format, access: pipeline.SourceAccess, mode: i32, counts: fixtures.Counters): Result[pipeline.Graph, pipeline.PipelineError] {
-  return pipeline.from_provider(4, 4, format, fixtures.spec(4, 4, format, access, mode, [0 as u8], counts), pipeline.default_limits());
+  pipeline.from_provider(4, 4, format, fixtures.spec(4, 4, format, access, mode, [0 as u8], counts), pipeline.default_limits())
 }
 
 function collect(input: pipeline.Graph, count: i32, limits: pipeline.Limits, cache: i32, fused: bool): Result[pipeline.RowFold[pixels.Image[]], pipeline.RowFailure[string]] {
@@ -19,7 +19,7 @@ function collect(input: pipeline.Graph, count: i32, limits: pipeline.Limits, cac
   if fused {
     return pipeline.fold_rows_fused(input, 0, count, limits, cache, never_cancel, seed, consume);
   }
-  return pipeline.fold_rows(input, 0, count, limits, cache, never_cancel, seed, consume);
+  pipeline.fold_rows(input, 0, count, limits, cache, never_cancel, seed, consume)
 }
 
 function fresh_sessions(): test.TestOutcome {
@@ -40,8 +40,8 @@ function fresh_sessions(): test.TestOutcome {
   let Ok(again) = collect(input, 2, pipeline.default_limits(), 0, false) else {
     return test.fail("batch");
   };
-  return test.assert_true(last.data[0] == 22 && first.data[0] == 10 && again.value[1].data[0] == 14
-    && counts.opens.get() == 3 && counts.reads.get() == 4 && counts.backwards.get() == 0);
+  test.assert_true(last.data[0] == 22 && first.data[0] == 10 && again.value[1].data[0] == 14
+    && counts.opens.get() == 3 && counts.reads.get() == 4 && counts.backwards.get() == 0)
 }
 
 function golden(format: pixels.Format, fused: bool): bool {
@@ -72,11 +72,11 @@ function golden(format: pixels.Format, fused: bool): bool {
       }
     }
   }
-  return counts.opens.get() == 1 && counts.backwards.get() == 0;
+  counts.opens.get() == 1 && counts.backwards.get() == 0
 }
 
 function coordinates(): test.TestOutcome {
-  return test.assert_true(golden(pixels.RGB8, false) && golden(pixels.RGBA8, false) && golden(pixels.RGB8, true) && golden(pixels.RGBA8, true));
+  test.assert_true(golden(pixels.RGB8, false) && golden(pixels.RGBA8, false) && golden(pixels.RGB8, true) && golden(pixels.RGBA8, true))
 }
 
 function mixed_format(format: pixels.Format, fused: bool): bool {
@@ -118,7 +118,7 @@ function mixed_format(format: pixels.Format, fused: bool): bool {
     }
   }
   let all = match collect(input, 4, limits, cache, fused) { Ok(v) => v.value.len() == 4, _ => false };
-  return all && counts.opens.get() == 2 && counts.backwards.get() == 0;
+  all && counts.opens.get() == 2 && counts.backwards.get() == 0
 }
 
 function aligned_bilinear_rows(): test.TestOutcome {
@@ -136,12 +136,12 @@ function aligned_bilinear_rows(): test.TestOutcome {
   let Ok(row) = pipeline.render_row(output, 2, limits, never_cancel) else {
     return test.fail("render");
   };
-  return test.assert_true(dep.first == 2 && dep.last == 2 && counts.reads.get() == 1 && row.data[0] == 18);
+  test.assert_true(dep.first == 2 && dep.last == 2 && counts.reads.get() == 1 && row.data[0] == 18)
 }
 
 function forward_dependencies(): test.TestOutcome {
-  return test.assert_true(mixed_format(pixels.RGB8, false) && mixed_format(pixels.RGBA8, false)
-    && mixed_format(pixels.RGB8, true) && mixed_format(pixels.RGBA8, true));
+  test.assert_true(mixed_format(pixels.RGB8, false) && mixed_format(pixels.RGBA8, false)
+    && mixed_format(pixels.RGB8, true) && mixed_format(pixels.RGBA8, true))
 }
 
 function admission(): test.TestOutcome {
@@ -180,8 +180,8 @@ function admission(): test.TestOutcome {
   };
   let unsupported = match pipeline.render_row(forward, 0, pipeline.default_limits(), never_cancel) { Err(pipeline.AccessPattern) => true, _ => false };
   let insufficient = match collect(forward, 2, pipeline.default_limits(), 31, false) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
-  return test.assert_true(scratch && setup && work && budget && memory && exact && plan && tile
-    && uncached_budget && uncached_plan && uncached_tile && fresh_rows && unsupported && insufficient && forward_counts.opens.get() == 0);
+  test.assert_true(scratch && setup && work && budget && memory && exact && plan && tile
+    && uncached_budget && uncached_plan && uncached_tile && fresh_rows && unsupported && insufficient && forward_counts.opens.get() == 0)
 }
 
 function malformed_rows(): test.TestOutcome {
@@ -208,7 +208,7 @@ function malformed_rows(): test.TestOutcome {
       return test.fail("source declaration admission");
     }
   }
-  return test.assert_true(counts.opens.get() == 0 && counts.reads.get() == 0);
+  test.assert_true(counts.opens.get() == 0 && counts.reads.get() == 0)
 }
 
 function failures(): test.TestOutcome {
@@ -232,9 +232,9 @@ function failures(): test.TestOutcome {
   let consume = (state: string, _row: pixels.Image): Result[string, string] => Err(state);
   let consumer_error = match pipeline.fold_rows_fused(valid, 0, 2, pipeline.default_limits(), 32, never_cancel, seed, consume) { Err(pipeline.ConsumerFailure(e)) => e == seed, _ => false };
   let after = match collect(valid, 1, pipeline.default_limits(), 0, false) { Ok(v) => v.value.len() == 1, _ => false };
-  return test.assert_true(open_error && opens.opens.get() == 1 && opens.reads.get() == 0
+  test.assert_true(open_error && opens.opens.get() == 1 && opens.reads.get() == 0
     && read_error && reads.opens.get() == 1 && reads.reads.get() == 1
-    && consumer_error && after && counts.opens.get() == 2 && counts.reads.get() == 2);
+    && consumer_error && after && counts.opens.get() == 2 && counts.reads.get() == 2)
 }
 
 function cancellation(): test.TestOutcome {
@@ -252,7 +252,7 @@ function cancellation(): test.TestOutcome {
   let polls = cell_new(0);
   let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let consume = (n: i32, _row: pixels.Image): Result[i32, string] => Ok(n + 1);
   let control = match pipeline.fold_rows_fused(input, 0, 3, limits, cache, control_cancel, 0, consume) { Ok(v) => v.value == 3, _ => false };
@@ -261,7 +261,7 @@ function cancellation(): test.TestOutcome {
     polls.set(0);
     let cancel = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() >= stop;
+      polls.get() >= stop
     };
     let result = match pipeline.fold_rows_fused(input, 0, 3, limits, cache, cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.Cancelled)) => true, _ => false };
     if !result || polls.get() != stop {
@@ -269,7 +269,7 @@ function cancellation(): test.TestOutcome {
     }
   }
   let after = match collect(input, 3, limits, cache, true) { Ok(v) => v.value.len() == 3, _ => false };
-  return test.assert_true(control && total > 20 && after && counts.backwards.get() == 0);
+  test.assert_true(control && total > 20 && after && counts.backwards.get() == 0)
 }
 
 function ownership(): test.TestOutcome {
@@ -289,9 +289,9 @@ function ownership(): test.TestOutcome {
   let Ok(after) = pipeline.render_row(input, 0, pipeline.default_limits(), never_cancel) else {
     return test.fail("after");
   };
-  return test.assert_true(bytes[0] == 200 && kept.data[0] == 10 && kept.data[3] == 0
+  test.assert_true(bytes[0] == 200 && kept.data[0] == 10 && kept.data[3] == 0
     && changed.data[0] == 255 && changed.data[3] == 255 && output[1].data[0] == 14
-    && after.data[0] == 10 && counts.opens.get() == 2 && counts.reads.get() == 3);
+    && after.data[0] == 10 && counts.opens.get() == 2 && counts.reads.get() == 3)
 }
 
 function depth(): test.TestOutcome {
@@ -312,9 +312,9 @@ function depth(): test.TestOutcome {
   };
   let invalid = pipeline.Graph { nodes: input.nodes.append(pipeline.Node { ...input.nodes[63], operation: pipeline.NearestSource(63) }) };
   let rejected = match collect(invalid, 2, limits, cache, true) { Err(pipeline.GraphFailure(pipeline.InvalidGraph)) => true, _ => false };
-  return test.assert_true(cache == 2048 && output.stats.rows == 2 && output.stats.misses == 4
+  test.assert_true(cache == 2048 && output.stats.rows == 2 && output.stats.misses == 4
     && output.value[0].data[0] == 10 && output.value[1].data[0] == 14
-    && rejected && counts.opens.get() == 1 && counts.backwards.get() == 0);
+    && rejected && counts.opens.get() == 1 && counts.backwards.get() == 0)
 }
 
 function unused(): test.TestOutcome {
@@ -331,8 +331,8 @@ function unused(): test.TestOutcome {
   let dependency = match regions.dependency_rows(input, 0, 0, pipeline.default_limits()) { Ok(None()) => true, _ => false };
   let min_cache = match pipeline.required_cache(input, pipeline.default_limits()) { Ok(v) => v == 0, _ => false };
   let setup = match pipeline.required_setup_samples(input, pipeline.default_limits()) { Ok(v) => v == 0, _ => false };
-  return test.assert_true(output.value[0].data[0] == 17 && output.stats.rows == 2
-    && dependency && min_cache && setup && counts.opens.get() == 0 && counts.reads.get() == 0);
+  test.assert_true(output.value[0].data[0] == 17 && output.stats.rows == 2
+    && dependency && min_cache && setup && counts.opens.get() == 0 && counts.reads.get() == 0)
 }
 
 function schedule_case(mask: i32, format: pixels.Format, fused: bool): bool {
@@ -387,7 +387,7 @@ function schedule_case(mask: i32, format: pixels.Format, fused: bool): bool {
       return false;
     }
   }
-  return counts.opens.get() == 2 && counts.backwards.get() == 0;
+  counts.opens.get() == 2 && counts.backwards.get() == 0
 }
 
 function schedules(): test.TestOutcome {
@@ -397,7 +397,7 @@ function schedules(): test.TestOutcome {
       return test.fail("forward schedule matrix");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
@@ -414,5 +414,5 @@ function main(): i32 {
   r = r.it("64-node provider graphs retain bounds and conservative admission", depth);
   r = r.it("unreachable provider factories remain unopened", unused);
   r = r.it("64 mixed-filter format and fusion combinations preserve forward access", schedules);
-  return r.finish();
+  r.finish()
 }

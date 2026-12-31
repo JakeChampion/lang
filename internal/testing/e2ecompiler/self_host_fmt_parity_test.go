@@ -2762,7 +2762,7 @@ const fmtLambdaAsWrittenSrc = `function main(): i32 {
   let inc: (i32) => i32 = (x: i32) => x + 1;
   let three: () => i32 = (): i32 => 3;
   let fs: (() => i32)[] = [() => 1, (): i32 => 2];
-  return inc(1) + three() + fs[0]() + fs[1]();
+  inc(1) + three() + fs[0]() + fs[1]()
 }
 `
 

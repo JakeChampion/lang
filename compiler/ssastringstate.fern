@@ -10,7 +10,7 @@ import "./ssacapacityisa" as isa;
 import "./ssastringvalue" as value;
 
 pub function zero(r: value.Interval): half.Half {
-  return shared.numeric_half(value.number(r, 0 as i64));
+  shared.numeric_half(value.number(r, 0 as i64))
 }
 
 pub function numeric(r: value.Interval, v: value.Value): shared.Word {
@@ -20,7 +20,7 @@ pub function numeric(r: value.Interval, v: value.Value): shared.Word {
   let lo = value.lower(r, v);
   let hi = value.upper(r, v);
   let high = if lo.high == hi.high { shared.numeric_half(value.number(r, hi.high)) } else { half.Half { kind: holding.NumberWord, identity: 0, part: 1, number: v } };
-  return shared.from_halves(shared.numeric_half(v), high);
+  shared.from_halves(shared.numeric_half(v), high)
 }
 
 pub function number(r: value.Interval, w: shared.Word, width: i32): value.Value {
@@ -30,15 +30,15 @@ pub function number(r: value.Interval, w: shared.Word, width: i32): value.Value 
   if width == 32 {
     return value.zero32(r, w.low.number);
   }
-  return if shared.same_word(w, numeric(r, w.low.number)) { w.low.number } else { value.unknown() };
+  if shared.same_word(w, numeric(r, w.low.number)) { w.low.number } else { value.unknown() }
 }
 
 pub function narrowed(r: value.Interval, w: shared.Word, width: i32): shared.Word {
-  return if width == 32 { shared.from_halves(w.low, zero(r)) } else { w };
+  if width == 32 { shared.from_halves(w.low, zero(r)) } else { w }
 }
 
 pub function read(s: shared.State, r: value.Interval, at: i32, width: i32): shared.Word {
-  return shared.read(s, at, width, zero(r));
+  shared.read(s, at, width, zero(r))
 }
 
 pub function arithmetic(s: shared.State, r: value.Interval, op: isa.Op): shared.State {
@@ -49,7 +49,7 @@ pub function arithmetic(s: shared.State, r: value.Interval, op: isa.Op): shared.
   }
   let v = value.add(r, a, if op.kind == instruction.SubtractIns { -b.offset } else { b.offset });
   let result = if op.width == 32 { value.zero32(r, v) } else { v };
-  return shared.write(shared.State { ...s, flags: condition.unknown_flags() }, op.destination, numeric(r, result));
+  shared.write(shared.State { ...s, flags: condition.unknown_flags() }, op.destination, numeric(r, result))
 }
 
 pub function positive_signed(r: value.Interval, v: value.Value, width: i32): bool {
@@ -57,7 +57,7 @@ pub function positive_signed(r: value.Interval, v: value.Value, width: i32): boo
   if !high.valid {
     return false;
   }
-  return if width == 32 { high.high == 0 && high.low <= 2147483647 as i64 } else { high.high <= 2147483647 as i64 };
+  if width == 32 { high.high == 0 && high.low <= 2147483647 as i64 } else { high.high <= 2147483647 as i64 }
 }
 
 pub function byte_test(s: shared.State, op: isa.Op): shared.State {
@@ -68,7 +68,7 @@ pub function byte_test(s: shared.State, op: isa.Op): shared.State {
   let low = (w.low.identity % 8 + 8) % 8;
   let eq = if (low & op.immediate) == 0 { 1 } else { 0 };
   let cmp = condition.Comparison { less: 0, equal: eq, less_equal: eq };
-  return shared.State { ...s, flags: condition.Flags { order: cmp, signed: cmp, sign: 0 } };
+  shared.State { ...s, flags: condition.Flags { order: cmp, signed: cmp, sign: 0 } }
 }
 
 pub function shift(s: shared.State, r: value.Interval, op: isa.Op): shared.State {
@@ -79,7 +79,7 @@ pub function shift(s: shared.State, r: value.Interval, op: isa.Op): shared.State
   if op.width != 64 || count != 3 {
     return shared.State { ...s, ok: false };
   }
-  return shared.write(shared.State { ...s, flags: condition.unknown_flags() }, op.destination, numeric(r, value.shift_three(r, number(r, s.regs[op.destination], 64))));
+  shared.write(shared.State { ...s, flags: condition.unknown_flags() }, op.destination, numeric(r, value.shift_three(r, number(r, s.regs[op.destination], 64))))
 }
 
 pub struct Instructions {
@@ -97,17 +97,17 @@ pub function store(s: shared.State, r: value.Interval, at: i32, width: i32, w: s
   if at >= 6 && at + width / 32 <= 16 {
     return shared.put(s, at, width, w);
   }
-  return heap_store(s, r, at, width, w);
+  heap_store(s, r, at, width, w)
 }
 
 function movement(s: shared.State, r: value.Interval, op: isa.Op, ops: Instructions): shared.State {
-  return match op.kind {
+  match op.kind {
     instruction.MoveIns => shared.write(s, op.destination, narrowed(r, s.regs[op.source], op.width)),
     instruction.LoadIns => shared.write(s, op.destination, read(s, r, ops.address(s, r, op), op.width)),
     instruction.StoreIns => store(s, r, ops.address(s, r, op), op.width, s.regs[op.source], ops.heap_store),
     instruction.MoveImmediateIns => shared.write(s, op.destination, narrowed(r, numeric(r, value.number(r, op.immediate as i64)), op.width)),
     _ => ops.stack_step(s, r, op),
-  };
+  }
 }
 
 function lea(s: shared.State, r: value.Interval, op: isa.Op, ops: Instructions): shared.State {
@@ -117,7 +117,7 @@ function lea(s: shared.State, r: value.Interval, op: isa.Op, ops: Instructions):
   if op.base < 0 || op.index >= 0 {
     return shared.State { ...s, ok: false };
   }
-  return ops.pointer_lea(s, op);
+  ops.pointer_lea(s, op)
 }
 
 function extended(s: shared.State, r: value.Interval, pc: i32, op: isa.Op, ops: Instructions): shared.State {
@@ -139,7 +139,7 @@ function extended(s: shared.State, r: value.Interval, pc: i32, op: isa.Op, ops: 
   if op.kind == instruction.CallIns {
     return ops.dependency_call(s, r, pc, op);
   }
-  return shared.State { ...s, ok: false };
+  shared.State { ...s, ok: false }
 }
 
 function step(s: shared.State, r: value.Interval, pc: i32, op: isa.Op, ops: Instructions): shared.State {
@@ -161,11 +161,11 @@ function step(s: shared.State, r: value.Interval, pc: i32, op: isa.Op, ops: Inst
   if op.kind == instruction.CompareIns || op.kind == instruction.LoadGlobalIns || op.kind == instruction.CompareGlobalIns {
     return ops.heap_operation(s, r, op);
   }
-  return extended(s, r, pc, op, ops);
+  extended(s, r, pc, op, ops)
 }
 
 function in_program(p: isa.ArrayProgram, pc: i32): bool {
-  return pc >= 0 && pc < p.ops.len();
+  pc >= 0 && pc < p.ops.len()
 }
 
 // Both string representations follow the same control flow; their entry, instruction
@@ -203,5 +203,5 @@ pub function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool, 
       pc += 1;
     }
   }
-  return false;
+  false
 }

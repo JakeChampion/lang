@@ -34,7 +34,7 @@ function opened(ctx: usize, width: i32, height: i32): Option[scanner.Opened] {
   };
   let turn = camera.orientation(camera.BACK);
   log.info("scan: camera " + w.to_string() + " by " + h.to_string() + ", turn " + turn.to_string());
-  return Some(scanner.Opened { cam: cam, turn: turn });
+  Some(scanner.Opened { cam: cam, turn: turn })
 }
 
 // The newest frame of `c`. It logs the first frame of the app.
@@ -46,7 +46,7 @@ function newest(seen: Cell[bool], c: camera.Camera): Option[camera.Frame] {
       log.info("scan: first frame " + f.width.to_string() + " by " + f.height.to_string() + ", " + f.y.len().to_string() + " bytes of luma");
     }
   }
-  return got;
+  got
 }
 
 // The thermal level of the phone. It logs each level that is not the same
@@ -57,7 +57,7 @@ function heat(last: Cell[Option[thermal.Level]], ctx: usize): thermal.Level {
     last.set(Some(level));
     log.info("scan: heat " + thermal.name(level));
   }
-  return level;
+  level
 }
 
 function closed(c: camera.Camera): () {
@@ -66,12 +66,12 @@ function closed(c: camera.Camera): () {
 }
 
 function controlled(c: camera.Camera, k: scanner.Control): bool {
-  return match k {
+  match k {
     scanner.Light(on) => camera.torch(c, on),
     scanner.Magnify(ratio) => camera.zoom(c, ratio),
     scanner.Point(x, y) => camera.focus(c, x, y),
     scanner.Release => camera.refocus(c),
-  };
+  }
 }
 
 function app_main(ctx: usize): usize {
@@ -99,5 +99,5 @@ function app_main(ctx: usize): usize {
     closed(c);
   }
   log.info("scan: closed");
-  return 0 as usize;
+  0 as usize
 }

@@ -11,12 +11,12 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_known_characters(): test.TestOutcome {
   let t = width.table();
-  return all_of([
+  all_of([
     test.assert_eq(t.of(0x41), 1),
     test.assert_eq(t.of(0xe9), 1),
     // The soft hyphen is below U+0300.
@@ -40,12 +40,12 @@ function test_known_characters(): test.TestOutcome {
     test.assert_true(width.is_regional(0x1f1e6)),
     test.assert_true(width.is_regional(0x1f1ff)),
     test.assert_false(width.is_regional(0x1f200)),
-  ]);
+  ])
 }
 
 function test_the_ends_of_ranges(): test.TestOutcome {
   let t = width.table();
-  return all_of([
+  all_of([
     test.assert_eq(t.of(0x2ff), 1),
     test.assert_eq(t.of(0x300), 0),
     // Hangul: the first consonants are wide, and the vowels join them.
@@ -75,7 +75,7 @@ function test_the_ends_of_ranges(): test.TestOutcome {
     test.assert_eq(t.of(0x110000), 1),
     test.assert_eq(t.of(0x7fffffff), 1),
     test.assert_eq(t.of(-1), 1),
-  ]);
+  ])
 }
 
 // Each code point from U+0300 of the ranges of `name` has the width `w`.
@@ -96,12 +96,12 @@ function agrees(t: width.Table, name: string, w: i32, or_joins: bool): test.Test
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_properties(): test.TestOutcome {
   let t = width.table();
-  return all_of([agrees(t, "gcb=Extend", 0, false), agrees(t, "gcb=ZWJ", 0, false), agrees(t, "Emoji_Presentation", 2, true)]);
+  all_of([agrees(t, "gcb=Extend", 0, false), agrees(t, "gcb=ZWJ", 0, false), agrees(t, "Emoji_Presentation", 2, true)])
 }
 
 // A wide or a fullwidth character has the width 2, or 0 when it joins the
@@ -124,7 +124,7 @@ function test_the_east_asian_width(): test.TestOutcome {
       return test.fail(f"the code point {cp} has the width {got}, and its East_Asian_Width is {ea.to_debug()}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -133,5 +133,5 @@ function main(): i32 {
   r = r.it("the first and the last code point of a range", test_the_ends_of_ranges);
   r = r.it("the table agrees with the properties of std/unicode", test_the_properties);
   r = r.it("the table agrees with the East_Asian_Width of std/unicode", test_the_east_asian_width);
-  return r.finish();
+  r.finish()
 }

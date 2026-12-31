@@ -52,25 +52,25 @@ pub function new(listener: tcp.Listener, handler: (HttpRequest) => HttpResponse)
   for i in 0..tcp.CONNECTIONS {
     conns = conns.append(idle());
   }
-  return Server { listener: listener, limits: http.limits(), conns: conns, handler: handler, answered: 0 };
+  Server { listener: listener, limits: http.limits(), conns: conns, handler: handler, answered: 0 }
 }
 
 pub function (s: Server) with_limits(limits: http.HttpLimits): Server {
-  return Server { ...s, limits: limits };
+  Server { ...s, limits: limits }
 }
 
 // The requests the server answered so far, refusals included.
 pub function (s: Server) answered(): i32 {
-  return s.answered;
+  s.answered
 }
 
 // The connections that are open.
 pub function (s: Server) active(): i32 {
-  return s.listener.active();
+  s.listener.active()
 }
 
 function idle(): Conn {
-  return Conn { buf: [], continued: false, requests: 0 };
+  Conn { buf: [], continued: false, requests: 0 }
 }
 ```
 
@@ -97,15 +97,15 @@ pub function (s: Server) step(now: i64): Server {
       }
     }
   }
-  return s;
+  s
 }
 
 function (s: Server) send(id: tcp.ConnectionId, bytes: u8[]): Server {
-  return Server { ...s, listener: s.listener.write(id, bytes) };
+  Server { ...s, listener: s.listener.write(id, bytes) }
 }
 
 function (s: Server) close(id: tcp.ConnectionId): Server {
-  return Server { ...s, listener: s.listener.close(id) };
+  Server { ...s, listener: s.listener.close(id) }
 }
 ```
 
@@ -148,7 +148,7 @@ function (s: Server) take(id: tcp.ConnectionId, bytes: u8[]): Server {
       }
     }
   }
-  return Server { ...s, conns: s.conns.with(id.slot, Conn { buf: slice(buf, from, buf.len()), continued: continued, requests: requests }) };
+  Server { ...s, conns: s.conns.with(id.slot, Conn { buf: slice(buf, from, buf.len()), continued: continued, requests: requests }) }
 }
 
 // Answers one framed request, and closes the connection after the answer
@@ -160,14 +160,14 @@ function (s: Server) answer(id: tcp.ConnectionId, f: http.HttpFramed): Server {
   if f.keep_alive {
     return s;
   }
-  return s.close(id);
+  s.close(id)
 }
 
 // Refuses the request with the status the framing named, and closes the
 // connection after the answer.
 function (s: Server) refuse(id: tcp.ConnectionId, status: i32): Server {
   s = s.send(id, http.serialize_response_to_bytes("GET", "HTTP/1.1", http.text(status, ""), false));
-  return Server { ...s, answered: s.answered + 1 }.close(id);
+  Server { ...s, answered: s.answered + 1 }.close(id)
 }
 
 function slice(data: u8[], start: i32, end: i32): u8[] {
@@ -175,13 +175,13 @@ function slice(data: u8[], start: i32, end: i32): u8[] {
   for i in start..end {
     out = out.append(data[i]);
   }
-  return out;
+  out
 }
 
 function concat(a: u8[], b: u8[]): u8[] {
   for x in b {
     a = a.append(x);
   }
-  return a;
+  a
 }
 ```

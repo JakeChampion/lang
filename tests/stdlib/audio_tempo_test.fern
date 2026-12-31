@@ -11,7 +11,7 @@ function tone(hz: f64, frames: i32): i32[] {
   for i in 0..frames {
     out = out.append(((6.283185307179586 * hz * (i as f64) / (RATE as f64)).sin() * 12000.0) as i32);
   }
-  return out;
+  out
 }
 
 // The number of the times that the samples go from below 0 to 0 or above.
@@ -22,7 +22,7 @@ function rises(samples: [i32]): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The output of a `Tempo` at `speed` for `sound`, in pushes of `chunk`
@@ -44,7 +44,7 @@ function played(sound: i32[], channels: i32, speed: f64, chunk: i32): i32[] {
   for v in tail {
     out = out.append(v);
   }
-  return out;
+  out
 }
 
 function same(a: i32[], b: i32[]): bool {
@@ -56,32 +56,32 @@ function same(a: i32[], b: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function near(got: i32, want: i32, percent: i32): bool {
-  return (got - want).abs() * 100 <= want * percent;
+  (got - want).abs() * 100 <= want * percent
 }
 
 // The pitch of a tone in one channel, in Hz.
 function pitch(samples: [i32]): i32 {
-  return (rises(samples) as i64 * (RATE as i64) / (samples.len().max(1) as i64)) as i32;
+  (rises(samples) as i64 * (RATE as i64) / (samples.len().max(1) as i64)) as i32
 }
 
 function test_the_speed_1_gives_the_input(): test.TestOutcome {
   let sound = tone(440.0, RATE / 2);
-  return test.assert_eq(same(played(sound, 1, 1.0, 4096), sound).to_string(), "true");
+  test.assert_eq(same(played(sound, 1, 1.0, 4096), sound).to_string(), "true")
 }
 
 function test_a_faster_sound_has_its_pitch(): test.TestOutcome {
   // One second of 440 Hz at the speed 2 is half of a second of 440 Hz.
   let out = played(tone(440.0, RATE), 1, 2.0, 4096);
-  return test.assert_eq(near(out.len(), RATE / 2, 7).to_string() + " " + near(pitch(out), 440, 2).to_string(), "true true");
+  test.assert_eq(near(out.len(), RATE / 2, 7).to_string() + " " + near(pitch(out), 440, 2).to_string(), "true true")
 }
 
 function test_a_slower_sound_has_its_pitch(): test.TestOutcome {
   let out = played(tone(440.0, RATE), 1, 0.5, 4096);
-  return test.assert_eq(near(out.len(), RATE * 2, 7).to_string() + " " + near(pitch(out), 440, 2).to_string(), "true true");
+  test.assert_eq(near(out.len(), RATE * 2, 7).to_string() + " " + near(pitch(out), 440, 2).to_string(), "true true")
 }
 
 // The largest step between two samples that are one after the other.
@@ -90,19 +90,19 @@ function steepest(samples: [i32]): i32 {
   for i in 1..samples.len() {
     most = most.max((samples[i] - samples[i - 1]).abs());
   }
-  return most;
+  most
 }
 
 function test_two_parts_join_with_no_step(): test.TestOutcome {
   let sound = tone(440.0, RATE);
   let limit = steepest(sound) * 5 / 4;
   let got = [steepest(played(sound, 1, 1.5, 4096)) <= limit, steepest(played(sound, 1, 0.75, 4096)) <= limit, steepest(played(sound, 1, 3.0, 4096)) <= limit];
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true")
 }
 
 function test_the_size_of_a_push_changes_nothing(): test.TestOutcome {
   let sound = tone(330.0, RATE / 2);
-  return test.assert_eq(same(played(sound, 1, 1.5, 441), played(sound, 1, 1.5, 100000)).to_string(), "true");
+  test.assert_eq(same(played(sound, 1, 1.5, 441), played(sound, 1, 1.5, 100000)).to_string(), "true")
 }
 
 function test_each_channel_stays_in_its_place(): test.TestOutcome {
@@ -121,7 +121,7 @@ function test_each_channel_stays_in_its_place(): test.TestOutcome {
     }
     loud = loud.max(out[i * 2].abs());
   }
-  return test.assert_eq(quiet.to_string() + " " + (loud > 11000).to_string() + " " + near(out.len() / 2, RATE * 2 / 5, 6).to_string(), "true true true");
+  test.assert_eq(quiet.to_string() + " " + (loud > 11000).to_string() + " " + near(out.len() / 2, RATE * 2 / 5, 6).to_string(), "true true true")
 }
 
 function read(sound: i32[], step: f64, chunk: i32): i32[] {
@@ -137,7 +137,7 @@ function read(sound: i32[], step: f64, chunk: i32): i32[] {
     }
     at = end;
   }
-  return out;
+  out
 }
 
 function test_a_step_changes_the_pitch(): test.TestOutcome {
@@ -153,7 +153,7 @@ function test_a_step_changes_the_pitch(): test.TestOutcome {
     }
   }
   let got = [kept && whole.len() >= sound.len() - 3, near(high.len(), RATE / 2, 1), near(pitch(high), 880, 2), near(low.len(), RATE * 2, 1), near(pitch(low), 220, 2), same(read(sound, 1.3, 100), read(sound, 1.3, 100000))];
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true true true");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true true true")
 }
 
 function test_the_pitch_changes_and_the_speed_stays(): test.TestOutcome {
@@ -161,7 +161,7 @@ function test_the_pitch_changes_and_the_speed_stays(): test.TestOutcome {
   // becomes 660 Hz.
   let slow = played(tone(440.0, RATE), 1, 1.0 / 1.5, 4096);
   let out = read(slow, 1.5, 4096);
-  return test.assert_eq(near(out.len(), RATE, 7).to_string() + " " + near(pitch(out), 660, 2).to_string(), "true true");
+  test.assert_eq(near(out.len(), RATE, 7).to_string() + " " + near(pitch(out), 660, 2).to_string(), "true true")
 }
 
 function main(): i32 {
@@ -174,5 +174,5 @@ function main(): i32 {
   r = r.it("each channel stays in its place", test_each_channel_stays_in_its_place);
   r = r.it("a step changes the pitch", test_a_step_changes_the_pitch);
   r = r.it("the pitch changes and the speed stays", test_the_pitch_changes_and_the_speed_stays);
-  return r.finish();
+  r.finish()
 }

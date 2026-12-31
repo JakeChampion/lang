@@ -6,15 +6,15 @@ import "std/option";
 import "std/string";
 
 function violations(src: string, target: platforms.Target): platforms.Violation[] {
-  return platforms.enforce(parser.parse_module(lexer.tokenize(src)), target);
+  platforms.enforce(parser.parse_module(lexer.tokenize(src)), target)
 }
 
 function count(src: string, target: platforms.Target): i32 {
-  return violations(src, target).len();
+  violations(src, target).len()
 }
 
 function reach_of(src: string): string[] {
-  return platforms.reach(parser.parse_module(lexer.tokenize(src)));
+  platforms.reach(parser.parse_module(lexer.tokenize(src)))
 }
 
 function first_msg(src: string, target: platforms.Target): string {
@@ -22,7 +22,7 @@ function first_msg(src: string, target: platforms.Target): string {
   if vs.len() == 0 {
     return "";
   }
-  return platforms.violation_message(vs[0]);
+  platforms.violation_message(vs[0])
 }
 
 function main(): i32 {
@@ -287,5 +287,5 @@ function main(): i32 {
   }
 
   write("platforms: every capability rule agrees\n");
-  return 0;
+  0
 }

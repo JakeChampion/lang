@@ -163,7 +163,7 @@ pub function cipher_suite(code: i32): Option[CipherSuite] {
   if code == 0x1303 {
     return Some(ChaCha20Poly1305Sha256);
   }
-  return None;
+  None
 }
 
 pub function (s: CipherSuite) hash(): Hash {
@@ -224,7 +224,7 @@ function __label_info(label: string, context: [u8], length: i32): u8[] {
   info = __put(info, 3, "tls13 ".as_bytes());
   info = __put(info, 9, full);
   info = info.with(9 + full.len(), context.len() as u8);
-  return __put(info, 10 + full.len(), context);
+  __put(info, 10 + full.len(), context)
 }
 
 function __hmac_key(h: Hash, secret: [u8]): crypto.HmacKey {
@@ -243,7 +243,7 @@ function __key_label(k: crypto.HmacKey, label: string, context: [u8], length: i3
   let Ok(bytes) = k.hkdf_expand(__label_info(label, context, length), length) else {
     exit(134);
   };
-  return bytes;
+  bytes
 }
 
 // Internal callers take their lengths from the TLS cipher suite or RFC 8446.
@@ -251,11 +251,11 @@ function __protocol_label(h: Hash, secret: [u8], label: string, context: [u8], l
   let Ok(bytes) = hkdf_expand_label(h, secret, label, context, length) else {
     exit(134);
   };
-  return bytes;
+  bytes
 }
 
 pub function derive_secret(h: Hash, secret: [u8], label: string, transcript_hash: [u8]): u8[] {
-  return __protocol_label(h, secret, label, transcript_hash, h.size());
+  __protocol_label(h, secret, label, transcript_hash, h.size())
 }
 ```
 
@@ -269,12 +269,12 @@ function __put(own dst: u8[], at: i32, src: [u8]): u8[] {
     dst = dst.with(at + i, src[i]);
     i += 1;
   }
-  return dst;
+  dst
 }
 
 function __next(h: Hash, secret: [u8], ikm: [u8]): u8[] {
   let none: u8[] = [];
-  return hkdf_extract(h, derive_secret(h, secret, "derived", h.digest(none)), ikm);
+  hkdf_extract(h, derive_secret(h, secret, "derived", h.digest(none)), ikm)
 }
 
 function __zeros(n: i32): u8[] {
@@ -284,7 +284,7 @@ function __zeros(n: i32): u8[] {
     z = z.with(i, 0 as u8);
     i += 1;
   }
-  return z;
+  z
 }
 ```
 
@@ -307,54 +307,54 @@ pub function early_secret(h: Hash, psk: [u8]): EarlySecret {
   if psk.len() == 0 {
     return EarlySecret { hash: h, secret: hkdf_extract(h, __zeros(h.size()), __zeros(h.size())) };
   }
-  return EarlySecret { hash: h, secret: hkdf_extract(h, __zeros(h.size()), psk) };
+  EarlySecret { hash: h, secret: hkdf_extract(h, __zeros(h.size()), psk) }
 }
 
 pub function (e: EarlySecret) binder_key(): u8[] {
   let none: u8[] = [];
-  return derive_secret(e.hash, e.secret, "res binder", e.hash.digest(none));
+  derive_secret(e.hash, e.secret, "res binder", e.hash.digest(none))
 }
 
 // client_early_traffic is the secret that protects a client's early data,
 // over the hash of the ClientHello that offered it.
 pub function (e: EarlySecret) client_early_traffic(client_hello_hash: [u8]): u8[] {
-  return derive_secret(e.hash, e.secret, "c e traffic", client_hello_hash);
+  derive_secret(e.hash, e.secret, "c e traffic", client_hello_hash)
 }
 
 pub function resumption_psk(h: Hash, resumption_master_secret: [u8], ticket_nonce: [u8]): u8[] {
-  return __protocol_label(h, resumption_master_secret, "resumption", ticket_nonce, h.size());
+  __protocol_label(h, resumption_master_secret, "resumption", ticket_nonce, h.size())
 }
 
 pub function (e: EarlySecret) handshake_secret(shared_secret: [u8]): HandshakeSecret {
-  return HandshakeSecret { hash: e.hash, secret: __next(e.hash, e.secret, shared_secret) };
+  HandshakeSecret { hash: e.hash, secret: __next(e.hash, e.secret, shared_secret) }
 }
 
 pub function (s: HandshakeSecret) client_traffic(transcript_hash: [u8]): u8[] {
-  return derive_secret(s.hash, s.secret, "c hs traffic", transcript_hash);
+  derive_secret(s.hash, s.secret, "c hs traffic", transcript_hash)
 }
 
 pub function (s: HandshakeSecret) server_traffic(transcript_hash: [u8]): u8[] {
-  return derive_secret(s.hash, s.secret, "s hs traffic", transcript_hash);
+  derive_secret(s.hash, s.secret, "s hs traffic", transcript_hash)
 }
 
 pub function (s: HandshakeSecret) master_secret(): MasterSecret {
-  return MasterSecret { hash: s.hash, secret: __next(s.hash, s.secret, __zeros(s.hash.size())) };
+  MasterSecret { hash: s.hash, secret: __next(s.hash, s.secret, __zeros(s.hash.size())) }
 }
 
 pub function (m: MasterSecret) client_traffic(transcript_hash: [u8]): u8[] {
-  return derive_secret(m.hash, m.secret, "c ap traffic", transcript_hash);
+  derive_secret(m.hash, m.secret, "c ap traffic", transcript_hash)
 }
 
 pub function (m: MasterSecret) server_traffic(transcript_hash: [u8]): u8[] {
-  return derive_secret(m.hash, m.secret, "s ap traffic", transcript_hash);
+  derive_secret(m.hash, m.secret, "s ap traffic", transcript_hash)
 }
 
 pub function (m: MasterSecret) exporter(transcript_hash: [u8]): u8[] {
-  return derive_secret(m.hash, m.secret, "exp master", transcript_hash);
+  derive_secret(m.hash, m.secret, "exp master", transcript_hash)
 }
 
 pub function (m: MasterSecret) resumption(transcript_hash: [u8]): u8[] {
-  return derive_secret(m.hash, m.secret, "res master", transcript_hash);
+  derive_secret(m.hash, m.secret, "res master", transcript_hash)
 }
 ```
 
@@ -372,10 +372,10 @@ pub struct TrafficKeys { key: u8[], iv: u8[] }
 pub function traffic_keys(suite: CipherSuite, traffic_secret: [u8]): TrafficKeys {
   let none: u8[] = [];
   let k = __hmac_key(suite.hash(), traffic_secret);
-  return TrafficKeys {
+  TrafficKeys {
     key: __key_label(k, "key", none, suite.aead().key_len()),
     iv: __key_label(k, "iv", none, 12),
-  };
+  }
 }
 
 pub function finished_verify_data(h: Hash, base_key: [u8], transcript_hash: [u8]): u8[] {
@@ -392,11 +392,11 @@ pub function finished_verify_data(h: Hash, base_key: [u8], transcript_hash: [u8]
 }
 
 pub function verify_finished(h: Hash, base_key: [u8], transcript_hash: [u8], verify_data: u8[]): bool {
-  return crypto.consteq(finished_verify_data(h, base_key, transcript_hash), verify_data);
+  crypto.consteq(finished_verify_data(h, base_key, transcript_hash), verify_data)
 }
 
 pub function next_traffic_secret(h: Hash, traffic_secret: [u8]): u8[] {
   let none: u8[] = [];
-  return __protocol_label(h, traffic_secret, "traffic upd", none, h.size());
+  __protocol_label(h, traffic_secret, "traffic upd", none, h.size())
 }
 ```

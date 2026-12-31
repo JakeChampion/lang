@@ -43,7 +43,7 @@ pub enum State {
 }
 
 pub function (s: State) to_string(): string {
-  return match s {
+  match s {
     Stopped => "stopped",
     Connecting => "connecting",
     Discovering => "discovering",
@@ -51,7 +51,7 @@ pub function (s: State) to_string(): string {
     Ready => "ready",
     Waiting { until } => f"waiting until {until}",
     Stopping => "stopping",
-  };
+  }
 }
 
 pub enum Input {
@@ -84,12 +84,12 @@ pub enum Notice {
 }
 
 pub function (n: Notice) to_string(): string {
-  return match n {
+  match n {
     Entered(state) => state.to_string(),
     Value { ch, value } => "value " + ch.id.brief() + " " + hex.encode(value),
     Done { tag, outcome } => f"{tag} " + outcome.to_string(),
     Subscription { ch, outcome } => "subscription " + ch.id.brief() + " " + outcome.to_string(),
-  };
+  }
 }
 
 struct Wanted { ch: queue.Characteristic, mode: queue.Mode }
@@ -121,12 +121,12 @@ pub struct Link {
 }
 
 pub function new(config: Config): Link {
-  return Link { config: config, gatt: queue.new(config.gatt), state: Stopped, wanted: [], purposes: [], head: 0, restoring: 0, failures: 0, running: false };
+  Link { config: config, gatt: queue.new(config.gatt), state: Stopped, wanted: [], purposes: [], head: 0, restoring: 0, failures: 0, running: false }
 }
 
 // The MTU of the connection.
 pub function (l: Link) mtu(): i32 {
-  return l.gatt.mtu;
+  l.gatt.mtu
 }
 
 // The mode of the subscription to `ch` that the link keeps.
@@ -136,7 +136,7 @@ pub function (l: Link) subscribed(ch: queue.Characteristic): queue.Mode {
       return w.mode;
     }
   }
-  return queue.Off;
+  queue.Off
 }
 
 // The time of the next step that the link needs when no input comes before
@@ -149,26 +149,26 @@ pub function (l: Link) deadline(): Option[i64] {
     }
     return Some(until);
   }
-  return at;
+  at
 }
 
 // One step in progress: the state, and the output so far.
 struct Turn { l: Link, now: i64, commands: queue.Command[], notices: Notice[] }
 
 function (t: Turn) note(n: Notice): Turn {
-  return Turn { ...t, notices: t.notices.append(n) };
+  Turn { ...t, notices: t.notices.append(n) }
 }
 
 function (t: Turn) enter(state: State): Turn {
-  return Turn { ...t, l: Link { ...t.l, state: state } }.note(Entered(state));
+  Turn { ...t, l: Link { ...t.l, state: state } }.note(Entered(state))
 }
 
 // True when the queue takes operations for the connection that is there.
 function (l: Link) connected(): bool {
-  return match l.state {
+  match l.state {
     Discovering | Restoring | Ready => true,
     _ => false,
-  };
+  }
 }
 
 // Gives the queue one event, and does what its reports ask for.
@@ -183,12 +183,12 @@ function (t: Turn) gatt(e: queue.Event): Turn {
       queue.Changed { ch, value } => t.note(Value { ch: ch, value: value }),
     };
   }
-  return t;
+  t
 }
 
 function (t: Turn) submit(purpose: Purpose, tag: i32, op: queue.Operation): Turn {
   let l = Link { ...t.l, purposes: t.l.purposes.append(purpose) };
-  return Turn { ...t, l: l }.gatt(queue.Submit { tag: tag, op: op });
+  Turn { ...t, l: l }.gatt(queue.Submit { tag: tag, op: op })
 }
 
 // The first operations of a new connection.
@@ -197,11 +197,11 @@ function (t: Turn) discover(): Turn {
   if t.l.config.mtu > 0 {
     t = t.submit(Mtu, 0, queue.RequestMtu(t.l.config.mtu));
   }
-  return t.submit(Discover, 0, queue.Discover);
+  t.submit(Discover, 0, queue.Discover)
 }
 
 function (t: Turn) ready(): Turn {
-  return Turn { ...t, l: Link { ...t.l, failures: 0 } }.enter(Ready);
+  Turn { ...t, l: Link { ...t.l, failures: 0 } }.enter(Ready)
 }
 
 // The services are there: the link subscribes again.
@@ -214,7 +214,7 @@ function (t: Turn) restore(): Turn {
   for w in wanted {
     t = t.submit(Subscribe { ch: w.ch, again: true }, 0, queue.Subscribe { ch: w.ch, mode: w.mode });
   }
-  return t;
+  t
 }
 
 // One subscription of the Restoring state ended.
@@ -223,7 +223,7 @@ function (t: Turn) restored(): Turn {
   if l.restoring > 0 {
     return Turn { ...t, l: l };
   }
-  return Turn { ...t, l: l }.ready();
+  Turn { ...t, l: l }.ready()
 }
 
 // The connection ended, or a connection try did.
@@ -234,7 +234,7 @@ function (t: Turn) dropped(): Turn {
   }
   let waits = l.config.backoff;
   let wait = if waits.len() == 0 { 0i64 } else { waits[if l.failures < waits.len() { l.failures } else { waits.len() - 1 }] };
-  return Turn { ...t, l: Link { ...l, failures: l.failures + 1 } }.enter(Waiting { until: t.now + wait });
+  Turn { ...t, l: Link { ...l, failures: l.failures + 1 } }.enter(Waiting { until: t.now + wait })
 }
 
 // The oldest operation in the queue ended with `outcome`.
@@ -251,7 +251,7 @@ function (t: Turn) finished(outcome: queue.Outcome): Turn {
       Mtu | Discover => t,
     };
   }
-  return match purpose {
+  match purpose {
     // A device that keeps the default MTU is a device that works.
     Mtu => t,
     Discover => if let queue.Succeeded = outcome {
@@ -265,7 +265,7 @@ function (t: Turn) finished(outcome: queue.Outcome): Turn {
       if again { t.restored() } else { t }
     },
     User(tag) => t.note(Done { tag: tag, outcome: outcome }),
-  };
+  }
 }
 
 function (t: Turn) start(): Turn {
@@ -273,7 +273,7 @@ function (t: Turn) start(): Turn {
   if let Stopped = t.l.state {
     return Turn { ...t, l: Link { ...t.l, failures: 0 } }.enter(Connecting).gatt(queue.Open { auto: false });
   }
-  return t;
+  t
 }
 
 function (t: Turn) stop(): Turn {
@@ -291,7 +291,7 @@ function (t: Turn) stop(): Turn {
   if let Stopped = t.l.state {
     return t;
   }
-  return t.enter(Stopping);
+  t.enter(Stopping)
 }
 
 function (t: Turn) subscribe(ch: queue.Characteristic, mode: queue.Mode): Turn {
@@ -305,18 +305,18 @@ function (t: Turn) subscribe(ch: queue.Characteristic, mode: queue.Mode): Turn {
     wanted = wanted.append(Wanted { ch: ch, mode: mode });
   }
   t = Turn { ...t, l: Link { ...t.l, wanted: wanted } };
-  return match t.l.state {
+  match t.l.state {
     Restoring | Ready => t.submit(Subscribe { ch: ch, again: false }, 0, queue.Subscribe { ch: ch, mode: mode }),
     // The link subscribes when the services are there.
     _ => t,
-  };
+  }
 }
 
 function (t: Turn) run(tag: i32, op: queue.Operation): Turn {
   if !t.l.connected() {
     return t.note(Done { tag: tag, outcome: queue.NotConnected });
   }
-  return t.submit(User(tag), tag, op);
+  t.submit(User(tag), tag, op)
 }
 
 // Starts the connection try that is due.
@@ -326,7 +326,7 @@ function (t: Turn) timers(): Turn {
       return t.enter(Connecting).gatt(queue.Open { auto: t.l.failures >= t.l.config.direct_tries });
     }
   }
-  return t;
+  t
 }
 
 // The link after the input at the time `now`, the commands for the
@@ -344,5 +344,5 @@ pub function step(l: Link, now: i64, input: Input): (Link, queue.Command[], Noti
     Tick => t.gatt(queue.Tick),
   };
   t = t.timers();
-  return (t.l, t.commands, t.notices);
+  (t.l, t.commands, t.notices)
 }

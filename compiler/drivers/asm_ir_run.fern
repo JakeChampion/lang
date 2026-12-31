@@ -11,7 +11,7 @@ import "../semlower";
 import "../platforms";
 
 function main(): i32 {
-  return util.rc_underflow_guard("asm_ir_run", run());
+  util.rc_underflow_guard("asm_ir_run", run())
 }
 
 function run(): i32 {
@@ -104,7 +104,7 @@ function run(): i32 {
   }
   let d = semlower.driven(mod, target);
   print(asm_ir.emit_module_or_error_sub(d.full, d.sub, 0 as usize));
-  return 0;
+  0
 }
 
 function typed_unit(mod: ast.Module, siblings: ast.Module[], is_entry: bool, ns: string, extra: string[], target: platforms.Target): string {
@@ -114,7 +114,7 @@ function typed_unit(mod: ast.Module, siblings: ast.Module[], is_entry: bool, ns:
   if is_entry {
     needs = extra;
   }
-  return asm_ir.emit_module_ir_unit_flat(t.u.mods[0], is_entry, true, ns, needs, t.g.im.funcs, t.g.stab, 0, -1, t.u.caches[0], t.u.physical[0], t.d.sub.rt_lower, 0 as usize, asmcore.env_switches());
+  asm_ir.emit_module_ir_unit_flat(t.u.mods[0], is_entry, true, ns, needs, t.g.im.funcs, t.g.stab, 0, -1, t.u.caches[0], t.u.physical[0], t.d.sub.rt_lower, 0 as usize, asmcore.env_switches())
 }
 
 struct TypedUnits { d: semlower.Driven, g: ircore.Gated, u: ircore.Units }
@@ -126,7 +126,7 @@ function typed_units(mod: ast.Module, siblings: ast.Module[], target: platforms.
   for sm in siblings {
     parts = parts.append(sm);
   }
-  return TypedUnits { d: d, g: g, u: ircore.split_units(g, parts, 0) };
+  TypedUnits { d: d, g: g, u: ircore.split_units(g, parts, 0) }
 }
 
 function with_siblings(mod: ast.Module, siblings: ast.Module[]): ast.Module {
@@ -146,5 +146,5 @@ function with_siblings(mod: ast.Module, siblings: ast.Module[]): ast.Module {
       trait_decls: util.append_all(whole.trait_decls, sm.trait_decls),
     };
   }
-  return whole;
+  whole
 }

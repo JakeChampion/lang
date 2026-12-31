@@ -13,5 +13,5 @@ function main(): i32 {
     return 3;
   }
   print(rbtree_ck.count_head(trees).to_string());
-  return 0;
+  0
 }

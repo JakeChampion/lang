@@ -18,7 +18,7 @@ function slot_read(kind: string, slot: i32): string {
       }
     }
   }
-  return if out == "" { name + " lifted with no load\n" } else { out };
+  if out == "" { name + " lifted with no load\n" } else { out }
 }
 
 function main(): i32 {
@@ -29,5 +29,5 @@ function main(): i32 {
     }
   }
   write(out);
-  return 0;
+  0
 }

@@ -4,7 +4,7 @@ import "./util";
 import "std/string";
 
 function refused(f: ssa.SFunc, why: string): helper.Proof {
-  return helper.Proof { ok: false, function_name: f.name, message: why };
+  helper.Proof { ok: false, function_name: f.name, message: why }
 }
 
 function input_error(f: ssa.SFunc): string {
@@ -70,11 +70,11 @@ function input_error(f: ssa.SFunc): string {
   if params.len() != 2 {
     return "scalar helper parameter count";
   }
-  return "";
+  ""
 }
 
 function readable(row: i32[], id: i32): bool {
-  return id >= 0 && id < row.len() && row[id] >= 0;
+  id >= 0 && id < row.len() && row[id] >= 0
 }
 
 pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
@@ -184,7 +184,7 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
     done = done.with(chosen, true);
     remaining -= 1;
   }
-  return helper.Proof { ok: true, function_name: f.name, message: "proved scalar zero-or-exit effects" };
+  helper.Proof { ok: true, function_name: f.name, message: "proved scalar zero-or-exit effects" }
 }
 
 pub struct Outcomes { proof: helper.Proof, returns: bool[], exits: bool[] }
@@ -204,25 +204,25 @@ function follows(f: ssa.SFunc, rows: Number[][], live: bool[], from: i32, to: i3
     let condition = rows[index][term.cond];
     return term.t == to && (!condition.known || condition.value != 0) || term.f == to && (!condition.known || condition.value == 0);
   }
-  return false;
+  false
 }
 
 function joined_number(a: Number, b: Number): Number {
   if a.known && b.known && a.value == b.value {
     return a;
   }
-  return Number { known: false, value: 0 };
+  Number { known: false, value: 0 }
 }
 
 function is_select(op: ssa.SInst): bool {
-  return op.kind_tag == ssa.SelectIns && op.args.len() == 3 && op.imm == 0 && op.str == "";
+  op.kind_tag == ssa.SelectIns && op.args.len() == 3 && op.imm == 0 && op.str == ""
 }
 
 function both_zero(row: i32[], a: i32, b: i32): i32 {
   if row[a] == 1 && row[b] == 1 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function picked_number(c: Number, a: Number, b: Number): Number {
@@ -232,7 +232,7 @@ function picked_number(c: Number, a: Number, b: Number): Number {
   if c.value != 0 {
     return a;
   }
-  return b;
+  b
 }
 
 pub function outcomes(f: ssa.SFunc): Outcomes {
@@ -336,5 +336,5 @@ pub function outcomes(f: ssa.SFunc): Outcomes {
       remaining -= 1;
     }
   }
-  return result;
+  result
 }

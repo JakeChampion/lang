@@ -26,11 +26,11 @@ struct Object { fields: Value[], live: bool }
 struct State { ids: i32[], values: Value[], objects: Object[], events: Event[], params: bool[], ok: bool }
 
 function value(kind: ScalarSource, identity: i32): Value {
-  return Value { kind: kind, identity: identity };
+  Value { kind: kind, identity: identity }
 }
 
 function failure(message: string): Relation {
-  return Relation { events: [], result: value(UnknownValue, 0), words: 0, error: message };
+  Relation { events: [], result: value(UnknownValue, 0), words: 0, error: message }
 }
 
 function abi(row: ssaprepare.Emitted): bool {
@@ -42,7 +42,7 @@ function abi(row: ssaprepare.Emitted): bool {
     return false;
   }
   let c = cs[0];
-  return typeinfo.is_exact_i32(c.result) && c.params.len() == row.body.formed.f.nparams && parameters(c);
+  typeinfo.is_exact_i32(c.result) && c.params.len() == row.body.formed.f.nparams && parameters(c)
 }
 
 function parameters(c: ssasem.Contract): bool {
@@ -56,31 +56,31 @@ function parameters(c: ssasem.Contract): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function live(s: State, v: Value): bool {
-  return v.kind == ObjectValue && v.identity >= 0 && v.identity < s.objects.len() && s.objects[v.identity].live;
+  v.kind == ObjectValue && v.identity >= 0 && v.identity < s.objects.len() && s.objects[v.identity].live
 }
 
 function read(s: State, id: i32): Value {
   let at = util.index_of_i32(s.ids, id);
-  return if at < 0 { value(UnknownValue, 0) } else { s.values[at] };
+  if at < 0 { value(UnknownValue, 0) } else { s.values[at] }
 }
 
 function scalar(v: Value): bool {
-  return v.kind == ConstantValue || v.kind == ParameterValue;
+  v.kind == ConstantValue || v.kind == ParameterValue
 }
 
 function define(s: State, result: Value): State {
-  return State { ...s, values: s.values.append(result) };
+  State { ...s, values: s.values.append(result) }
 }
 
 function parameter(s: State, op: ssa.SInst): State {
   if op.args.len() != 0 || op.str != "" || op.imm < 0 || op.imm >= s.params.len() || s.params[op.imm] {
     return State { ...s, ok: false };
   }
-  return define(State { ...s, params: s.params.with(op.imm, true) }, value(ParameterValue, op.imm));
+  define(State { ...s, params: s.params.with(op.imm, true) }, value(ParameterValue, op.imm))
 }
 
 function allocate(s: State, args: Value[], words: i32): State {
@@ -94,7 +94,7 @@ function allocate(s: State, args: Value[], words: i32): State {
   }
   let id = s.objects.len();
   let event = Event { kind: Construct, allocation: id, fields: args };
-  return define(State { ...s, objects: s.objects.append(Object { fields: args, live: true }), events: s.events.append(event) }, value(ObjectValue, id));
+  define(State { ...s, objects: s.objects.append(Object { fields: args, live: true }), events: s.events.append(event) }, value(ObjectValue, id))
 }
 
 function release(s: State, args: Value[]): State {
@@ -104,7 +104,7 @@ function release(s: State, args: Value[]): State {
   let id = args[0].identity;
   let object = Object { ...s.objects[id], live: false };
   let event = Event { kind: Release, allocation: id, fields: [] };
-  return define(State { ...s, objects: s.objects.with(id, object), events: s.events.append(event) }, value(UnknownValue, 0));
+  define(State { ...s, objects: s.objects.with(id, object), events: s.events.append(event) }, value(UnknownValue, 0))
 }
 
 function load(s: State, op: ssa.SInst, args: Value[]): State {
@@ -115,7 +115,7 @@ function load(s: State, op: ssa.SInst, args: Value[]): State {
   if op.imm < 0 || op.imm >= fields.len() * 8 || op.imm % 8 != 0 {
     return State { ...s, ok: false };
   }
-  return define(s, fields[op.imm / 8]);
+  define(s, fields[op.imm / 8])
 }
 
 function operation(s: State, op: ssa.SInst, args: Value[], name: string, words: i32): State {
@@ -128,7 +128,7 @@ function operation(s: State, op: ssa.SInst, args: Value[], name: string, words: 
   if op.kind_tag == ssa.LdAtIns {
     return load(s, op, args);
   }
-  return call(s, op, args, name, words);
+  call(s, op, args, name, words)
 }
 
 function call(s: State, op: ssa.SInst, args: Value[], name: string, words: i32): State {
@@ -140,7 +140,7 @@ function call(s: State, op: ssa.SInst, args: Value[], name: string, words: i32):
       return release(s, args);
     }
   }
-  return State { ...s, ok: false };
+  State { ...s, ok: false }
 }
 
 function step(s: State, op: ssa.SInst, name: string, words: i32): State {
@@ -153,7 +153,7 @@ function step(s: State, op: ssa.SInst, name: string, words: i32): State {
     args = args.append(v);
   }
   let next = if op.kind_tag == ssa.ParamIns { parameter(s, op) } else { operation(s, op, args, name, words) };
-  return State { ...next, ids: next.ids.append(op.result) };
+  State { ...next, ids: next.ids.append(op.result) }
 }
 
 function finished(s: State, f: ssa.SFunc, last: i32, words: i32): Relation {
@@ -171,7 +171,7 @@ function finished(s: State, f: ssa.SFunc, last: i32, words: i32): Relation {
   if !scalar(result) || last < f.nvals - 1 || s.objects.len() == 0 {
     return failure("unsupported scalar caller return or extent");
   }
-  return Relation { events: s.events, result: result, words: words, error: "" };
+  Relation { events: s.events, result: result, words: words, error: "" }
 }
 
 function graph(f: ssa.SFunc, name: string, words: i32): Relation {
@@ -182,7 +182,7 @@ function graph(f: ssa.SFunc, name: string, words: i32): Relation {
   if b.id < 0 || b.id != f.entry || b.preds.len() != 0 || b.term.kind_tag != ssa.RetTerm {
     return failure("unsupported scalar caller graph");
   }
-  return body(f, name, words);
+  body(f, name, words)
 }
 
 function body(f: ssa.SFunc, name: string, words: i32): Relation {
@@ -204,7 +204,7 @@ function body(f: ssa.SFunc, name: string, words: i32): Relation {
       last = op.result;
     }
   }
-  return finished(s, f, last, words);
+  finished(s, f, last, words)
 }
 
 pub function derive(output: ssaprepare.Output, caller: string, producer: string): Relation {
@@ -220,5 +220,5 @@ pub function derive(output: ssaprepare.Output, caller: string, producer: string)
   if bound.error != "" {
     return failure(bound.error);
   }
-  return graph(row.body.formed.f, producer, bound.words);
+  graph(row.body.formed.f, producer, bound.words)
 }

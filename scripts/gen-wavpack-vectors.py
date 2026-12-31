@@ -242,7 +242,7 @@ def vector_source(vectors):
         "pub const COUNT: i32 = " + str(len(vectors)) + ";",
         "",
         "pub function all(): corpus.Vector[] {",
-        "  return [",
+        "  [",
     ]
     for v in vectors:
         fields = [
@@ -257,7 +257,7 @@ def vector_source(vectors):
             f"mask: {v['mask']}u32",
         ]
         lines.append("    corpus.Vector { " + ", ".join(fields) + " },")
-    lines += ["  ];", "}", ""]
+    lines += ["  ]", "}", ""]
     return "\n".join(lines)
 
 

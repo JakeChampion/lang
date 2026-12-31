@@ -21,7 +21,7 @@ pub struct Member { name: string, method: i32, packed: i64, size: i64, at: i64, 
 
 // A member with no encryption.
 pub function member(name: string, method: i32, packed: i64, size: i64, at: i64, sum: i64): Member {
-  return Member { name: name, method: method, packed: packed, size: size, at: at, sum: sum, lock: lock.NONE, strength: 0, check: 0 };
+  Member { name: name, method: method, packed: packed, size: size, at: at, sum: sum, lock: lock.NONE, strength: 0, check: 0 }
 }
 
 // Where the bytes of an archive are: `size` bytes from the byte `from` of
@@ -31,15 +31,15 @@ pub function member(name: string, method: i32, packed: i64, size: i64, at: i64, 
 pub struct Source { place: store.Place, path: string, from: i64, size: i64, held: u8[], secret: string }
 
 pub function file(place: store.Place, path: string): Source {
-  return Source { place: place, path: path, from: 0i64, size: -1i64, held: [], secret: "" };
+  Source { place: place, path: path, from: 0i64, size: -1i64, held: [], secret: "" }
 }
 
 pub function memory(held: u8[]): Source {
-  return Source { place: store.Local, path: "", from: 0i64, size: held.len() as i64, held: held, secret: "" };
+  Source { place: store.Local, path: "", from: 0i64, size: held.len() as i64, held: held, secret: "" }
 }
 
 pub function (s: Source) with_secret(secret: string): Source {
-  return Source { ...s, secret: secret };
+  Source { ...s, secret: secret }
 }
 
 // At most `count` bytes at `at`, and the size of the archive.
@@ -53,12 +53,12 @@ function fetch(src: Source, at: i64, count: i32): Result[smb.Part, string] {
   }
   let most = (src.size - at).max(0i64).min(count as i64) as i32;
   let part = store.read(src.place, src.path, src.from + at, most)?;
-  return Ok(smb.Part { data: part.data, size: src.size });
+  Ok(smb.Part { data: part.data, size: src.size })
 }
 
 // The count of the bytes of the archive `src`.
 pub function size(src: Source): Result[i64, string] {
-  return Ok(fetch(src, 0i64, 4)?.size);
+  Ok(fetch(src, 0i64, 4)?.size)
 }
 
 pub const NOT_ARCHIVE: string = "The app cannot read this file as an archive.";
@@ -84,7 +84,7 @@ function end_record(tail: u8[]): Option[i32] {
     }
     at -= 1;
   }
-  return None;
+  None
 }
 
 // The offset and the size of the directory of `src`. `tail` is the last
@@ -104,7 +104,7 @@ function directory(src: Source, tail: u8[], end: i32): Result[(i64, i64), string
   if record.len() < 56 || ntlm.get32(record, 0) != 0x06064b50i64 {
     return Err(NOT_ARCHIVE);
   }
-  return Ok((ntlm.get64(record, 48), ntlm.get64(record, 40)));
+  Ok((ntlm.get64(record, 48), ntlm.get64(record, 40)))
 }
 
 // The method of a member that has AES.
@@ -150,7 +150,7 @@ function member_at(dir: u8[], at: i32): Member {
     }
     field += 4 + length;
   }
-  return m;
+  m
 }
 
 // The offset and the size of the central directory of the archive `src`.
@@ -165,7 +165,7 @@ pub function directory_of(src: Source): Result[(i64, i64), string] {
   if dir_size > MOST_DIRECTORY || dir_at < 0i64 || dir_at + dir_size > size {
     return Err(NOT_ARCHIVE);
   }
-  return Ok((dir_at, dir_size));
+  Ok((dir_at, dir_size))
 }
 
 // The `count` bytes of the file of the archive `src` from the byte `at`.
@@ -178,7 +178,7 @@ pub function span(src: Source, at: i64, count: i32): Result[u8[], string] {
     }
     out = out.concat(part);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The files and the folders of the archive `src`. The name of a folder
@@ -199,7 +199,7 @@ pub function members(src: Source): Result[Member[], string] {
     out = out.append(member_at(dir, at));
     at += 46 + ntlm.get16(dir, at + 28) + ntlm.get16(dir, at + 30) + ntlm.get16(dir, at + 32);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The offset of the packed bytes of `m` in the archive `src`.
@@ -211,7 +211,7 @@ function body_at(src: Source, m: Member): Result[i64, string] {
   if head.len() < 30 || ntlm.get32(head, 0) != 0x04034b50i64 || m.method != 0 && m.method != 8 {
     return Err(NOT_ARCHIVE);
   }
-  return Ok(m.at + 30i64 + (ntlm.get16(head, 26) + ntlm.get16(head, 28)) as i64);
+  Ok(m.at + 30i64 + (ntlm.get16(head, 26) + ntlm.get16(head, 28)) as i64)
 }
 
 // The bytes of the member `m`, which has at most `most` bytes.
@@ -240,7 +240,7 @@ pub function bytes(src: Source, m: Member, most: i32): Result[u8[], string] {
   let Ok(plain) = deflate.inflate(body, most) else {
     return Err(NOT_ARCHIVE);
   };
-  return Ok(plain.out);
+  Ok(plain.out)
 }
 
 // The bytes of a part of an archive in their order: as they are, or
@@ -252,7 +252,7 @@ pub struct Flow { src: Source, at: i64, end: i64, packed: bool, stream: deflate.
 // A flow of the `count` bytes at `from` of `src`. With `packed`, the
 // bytes are a deflate stream, and the flow gives the inflated bytes.
 pub function flow(src: Source, from: i64, count: i64, packed: bool): Flow {
-  return Flow { src: src, at: from, end: from + count, packed: packed, stream: deflate.inflate_stream(), input: [], used: 0, done: false, state: lock.none() };
+  Flow { src: src, at: from, end: from + count, packed: packed, stream: deflate.inflate_stream(), input: [], used: 0, done: false, state: lock.none() }
 }
 
 // The next bytes of a part with no encryption, and the state after them.
@@ -260,7 +260,7 @@ function unlocked(own state: lock.State, own part: u8[]): (lock.State, u8[]) {
   if state.kind == lock.NONE {
     return (state, part);
   }
-  return lock.plain(state, part);
+  lock.plain(state, part)
 }
 
 // The flow after its next bytes, and those bytes. The bytes are empty
@@ -319,7 +319,7 @@ pub function member_flow(src: Source, m: Member): Result[Flow, string] {
     return Err(NOT_ARCHIVE);
   }
   let state = lock.opened(m.lock, m.strength, m.check, src.secret, fetch(src, from, head_len)?.data)?;
-  return Ok(Flow { ...flow(src, from + head_len as i64, count, m.method == 8), state: state });
+  Ok(Flow { ...flow(src, from + head_len as i64, count, m.method == 8), state: state })
 }
 
 // An error when the bytes of the AES member `m` that the flow `f` read
@@ -333,7 +333,7 @@ function proven(f: Flow, m: Member): Result[(), string] {
   if f.at != f.end || sum.len() != 10 || !same(sum, own_sum) {
     return Err(DAMAGED + m.name);
   }
-  return Ok(());
+  Ok(())
 }
 
 function same(a: u8[], b: u8[]): bool {
@@ -341,7 +341,7 @@ function same(a: u8[], b: u8[]): bool {
   for i in 0..a.len().min(b.len()) {
     differ |= a[i] ^ b[i];
   }
-  return differ == 0u8;
+  differ == 0u8
 }
 
 const DAMAGED: string = "The archive has a file that is damaged: ";
@@ -372,7 +372,7 @@ pub function drain(own f: Flow, count: i64, place: store.Place, to: string): Res
     sum = sum.update(part);
     written += part.len() as i64;
   }
-  return Ok((flow, sum.finish() as i64));
+  Ok((flow, sum.finish() as i64))
 }
 
 // Writes the member `m` of the archive `src` to the file `to` of
@@ -388,7 +388,7 @@ pub function extract(src: Source, m: Member, place: store.Place, to: string): Re
   if m.method >= 0 && sum != m.sum && !no_sum {
     return Err(DAMAGED + m.name);
   }
-  return Ok(());
+  Ok(())
 }
 
 // The archive that is the member `m` of `src`, which has at most `most`
@@ -398,5 +398,5 @@ pub function within(src: Source, m: Member, most: i32): Result[Source, string] {
   if m.method == 0 && m.lock == lock.NONE && src.path.len() > 0 {
     return Ok(Source { place: src.place, path: src.path, from: src.from + body_at(src, m)?, size: m.size, held: [], secret: "" });
   }
-  return Ok(memory(bytes(src, m, most)?));
+  Ok(memory(bytes(src, m, most)?))
 }

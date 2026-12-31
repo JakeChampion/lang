@@ -12,7 +12,7 @@ function refused(r: Result[ed25519.PublicKey, ed25519.Ed25519Error]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function verifies(public: [u8], msg: [u8], sig: [u8]): bool {
@@ -24,7 +24,7 @@ function verifies(public: [u8], msg: [u8], sig: [u8]): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 function vector(seed: string, msg: string, public: string, sig: string): test.TestOutcome {
@@ -40,41 +40,41 @@ function vector(seed: string, msg: string, public: string, sig: string): test.Te
   if got != sig {
     return test.assert_eq(got, sig);
   }
-  return test.assert_true(verifies(__codec_bytes(hex.decode(public)), m, __codec_bytes(hex.decode(sig))));
+  test.assert_true(verifies(__codec_bytes(hex.decode(public)), m, __codec_bytes(hex.decode(sig))))
 }
 
 function test_rfc_1(): test.TestOutcome {
-  return vector(
+  vector(
     "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
     "",
     "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
     "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
       + "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
-  );
+  )
 }
 
 function test_rfc_2(): test.TestOutcome {
-  return vector(
+  vector(
     "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
     "72",
     "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
     "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
       + "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00",
-  );
+  )
 }
 
 function test_rfc_3(): test.TestOutcome {
-  return vector(
+  vector(
     "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
     "af82",
     "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
     "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac"
       + "18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a",
-  );
+  )
 }
 
 function test_rfc_1024(): test.TestOutcome {
-  return vector(
+  vector(
     "f5e5767cf153319517630f226876b86c8160cc583bc013744c6bf255f5cc0ee5",
     "08b8b2b733424243760fe426a4b54908632110a66c2f6591eabd3345e3e4eb98"
       + "fa6e264bf09efe12ee50f8f54e9f77b1e355f6c50544e23fb1433ddf73be84d8"
@@ -111,36 +111,36 @@ function test_rfc_1024(): test.TestOutcome {
     "278117fc144c72340f67d0f2316e8386ceffbf2b2428c9c51fef7c597f1d426e",
     "0aab4c900501b3e24d7cdf4663326a3a87df5e4843b2cbdb67cbf6e460fec350"
       + "aa5371b1508f9f4528ecea23c436d94b5e8fcd4f681e30a6ac00a9704a188a03",
-  );
+  )
 }
 
 function test_rfc_sha_abc(): test.TestOutcome {
-  return vector(
+  vector(
     "833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42",
     "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
       + "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
     "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf",
     "dc2a4459e7369633a52b1bf277839a00201009a3efbf3ecb69bea2186c26b589"
       + "09351fc9ac90b3ecfdfbc7c66431e0303dca179c138ac17ad9bef1177331a704",
-  );
+  )
 }
 
 function test_go(): test.TestOutcome {
-  return vector(
+  vector(
     "0724415e7b98b5d2ef0c294663809dbad7f4112e4b6885a2bfdcf91633506d8a",
     "4665726e207369676e732074686973207769746820456432353531392e",
     "23abf7252e6e49ac7229739193cfa437705f7f9a160bc997fa11e6d30cc77677",
     "7e2d23c7fc4db9ee76b636e5937613665c69cfaf4077790d0bbcbaa06b73c6ed"
       + "4b8a037d733911072e7e53db3fe0a75251818884b24a48256c1a133fb4f2c90f",
-  );
+  )
 }
 
 function test2_public(): u8[] {
-  return __codec_bytes(hex.decode("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"));
+  __codec_bytes(hex.decode("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"))
 }
 
 function test2_sig(): u8[] {
-  return __codec_bytes(hex.decode("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"));
+  __codec_bytes(hex.decode("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"))
 }
 
 function test_flipped_signature(): test.TestOutcome {
@@ -154,23 +154,23 @@ function test_flipped_signature(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_flipped_message(): test.TestOutcome {
   if verifies(test2_public(), __codec_bytes(hex.decode("73")), test2_sig()) {
     return test.fail("a flipped message bit verified");
   }
-  return test.assert_false(verifies(test2_public(), __codec_bytes(hex.decode("7200")), test2_sig()));
+  test.assert_false(verifies(test2_public(), __codec_bytes(hex.decode("7200")), test2_sig()))
 }
 
 function test_non_canonical_s(): test.TestOutcome {
-  return test.assert_false(verifies(
+  test.assert_false(verifies(
     __codec_bytes(hex.decode("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")),
     __codec_bytes(hex.decode("")),
     __codec_bytes(hex.decode("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
       + "4c8c7872aa064e049dbb3013fbf29380d25bf5f0595bbe24655141438e7a101b")),
-  ));
+  ))
 }
 
 function seed_refused(seed: [u8]): string {
@@ -182,7 +182,7 @@ function seed_refused(seed: [u8]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_lengths(): test.TestOutcome {
@@ -198,7 +198,7 @@ function test_lengths(): test.TestOutcome {
   let Ok(k) = ed25519.public_key(test2_public()) else {
     return test.fail("a valid public key was refused");
   };
-  return test.assert_false(k.verify(__codec_bytes(hex.decode("72")), test2_public()));
+  test.assert_false(k.verify(__codec_bytes(hex.decode("72")), test2_public()))
 }
 
 function test_key_reused(): test.TestOutcome {
@@ -216,7 +216,7 @@ function test_key_reused(): test.TestOutcome {
   if !public.verify(b, k.sign(b)) || !public.verify(a, k.sign(a)) {
     return test.fail("a reused key's signature did not verify");
   }
-  return test.assert_false(public.verify(a, k.sign(b)));
+  test.assert_false(public.verify(a, k.sign(b)))
 }
 
 function test_erase_key(): test.TestOutcome {
@@ -225,7 +225,7 @@ function test_erase_key(): test.TestOutcome {
   };
   let sig = k.sign(__codec_bytes(hex.decode("72")));
   k.erase();
-  return test.assert_eq(hex.encode(sig), hex.encode(test2_sig()));
+  test.assert_eq(hex.encode(sig), hex.encode(test2_sig()))
 }
 
 function test_erase_shared_key(): test.TestOutcome {
@@ -240,7 +240,7 @@ function test_erase_shared_key(): test.TestOutcome {
   let msg = "shared-key erase".bytes();
   let sig = k.sign(msg);
   k.erase();
-  return test.assert_true(public.verify(msg, sig));
+  test.assert_true(public.verify(msg, sig))
 }
 
 // The eight points of order 1, 2, 4 and 8 decode but verify nothing. Under the
@@ -270,7 +270,7 @@ function test_small_order_public_keys(): test.TestOutcome {
     got = got.append(verdict);
     want = want.append("verifies nothing");
   }
-  return test.assert_eq_array(got, want);
+  test.assert_eq_array(got, want)
 }
 
 function test_public_keys_that_do_not_decode(): test.TestOutcome {
@@ -281,7 +281,7 @@ function test_public_keys_that_do_not_decode(): test.TestOutcome {
   if refused(ed25519.public_key(__codec_bytes(hex.decode("0200000000000000000000000000000000000000000000000000000000000000")))) != bad {
     return test.fail("y = 2 was built");
   }
-  return test.assert_eq(refused(ed25519.public_key(__codec_bytes(hex.decode("0100000000000000000000000000000000000000000000000000000000000080")))), bad);
+  test.assert_eq(refused(ed25519.public_key(__codec_bytes(hex.decode("0100000000000000000000000000000000000000000000000000000000000080")))), bad)
 }
 
 function montgomery_of(public: string): string {
@@ -293,7 +293,7 @@ function montgomery_of(public: string): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 // The X25519 public key of SHA-512(seed)[0:32] for the TEST 1 seed is the
@@ -303,7 +303,7 @@ function test_montgomery(): test.TestOutcome {
   if montgomery_of("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a") != want {
     return test.fail("TEST 1 public key");
   }
-  return test.assert_eq(montgomery_of("0100000000000000000000000000000000000000000000000000000000000000"), "0000000000000000000000000000000000000000000000000000000000000000");
+  test.assert_eq(montgomery_of("0100000000000000000000000000000000000000000000000000000000000000"), "0000000000000000000000000000000000000000000000000000000000000000")
 }
 
 function main(): i32 {
@@ -324,7 +324,7 @@ function main(): i32 {
   r = r.it("a key built once signs and verifies many messages", test_key_reused);
   r = r.it("erase consumes a private key", test_erase_key);
   r = r.it("erase preserves another key holder", test_erase_shared_key);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

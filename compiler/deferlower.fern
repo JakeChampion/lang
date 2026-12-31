@@ -14,7 +14,7 @@ function dl_stmts_have_defer(stmts: ast.Stmt[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function dl_stmts_have_defer_deep(stmts: ast.Stmt[]): bool {
@@ -32,13 +32,13 @@ function dl_stmts_have_defer_deep(stmts: ast.Stmt[]): bool {
     }
   }
   function ve(e: ast.Expr, own hit: bool): bool {
-    return hit;
+    hit
   }
   let hit = false;
   for st in stmts {
     hit = astwalk.fold_stmt_nodes(st, hit, vs, ve, astwalk.descend_all);
   }
-  return hit;
+  hit
 }
 
 function dl_stmt_has_defer(st: ast.Stmt): bool {
@@ -93,7 +93,7 @@ function dl_exprs_have_defer(es: ast.Expr[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function dl_expr_has_defer(e: ast.Expr): bool {
@@ -149,11 +149,11 @@ function dl_expr_has_defer(e: ast.Expr): bool {
 }
 
 function dl_while(w: ast.StmtWhile, body: ast.Stmt[]): ast.Stmt {
-  return ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: body, label: w.label, line: w.line, is_loop: w.is_loop });
+  ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: body, label: w.label, line: w.line, is_loop: w.is_loop })
 }
 
 function dl_for(fr: ast.StmtFor, body: ast.Stmt[]): ast.Stmt {
-  return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
+  ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr })
 }
 
 function dl_iter_cleanup(actions: ast.Stmt[], flags: i32[], start: i32, end: i32): ast.Stmt[] {
@@ -170,7 +170,7 @@ function dl_iter_cleanup(actions: ast.Stmt[], flags: i32[], start: i32, end: i32
     out = out.append(astbuild.s_if(astbuild.e_ident(name), body1, noelse));
     i -= 1;
   }
-  return out;
+  out
 }
 
 struct DeferEdges { stmts: ast.Stmt[], armed: i32 }
@@ -185,7 +185,7 @@ pub function armed_after_flag(name: string, armed: i32): i32 {
     return armed;
   }
   let flag = util.digits_to_i32(digits);
-  return if flag >= armed { flag + 1 } else { armed };
+  if flag >= armed { flag + 1 } else { armed }
 }
 
 pub function armed_after_assign(a: ast.StmtAssign, armed: i32): i32 {
@@ -194,7 +194,7 @@ pub function armed_after_assign(a: ast.StmtAssign, armed: i32): i32 {
       return armed_after_flag(a.target, armed);
     }
   }
-  return armed;
+  armed
 }
 
 struct DeferEdgeExpr { expr: ast.Expr, armed: i32 }
@@ -225,7 +225,7 @@ function dl_edges_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], start: i3
     out = out.append(r.expr);
     armed = r.armed;
   }
-  return DeferEdgeExpr { expr: astwalk.with_expr_children(e, out), armed: armed };
+  DeferEdgeExpr { expr: astwalk.with_expr_children(e, out), armed: armed }
 }
 
 function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32[], start: i32, armed0: i32, label: string, own_level: bool): DeferEdges {
@@ -339,7 +339,7 @@ function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32
       }
     }
   }
-  return DeferEdges { stmts: out, armed: armed };
+  DeferEdges { stmts: out, armed: armed }
 }
 
 function dl_loop_body(body: ast.Stmt[], actions: ast.Stmt[], flags: i32[], start: i32, label: string): ast.Stmt[] {
@@ -353,7 +353,7 @@ function dl_loop_body(body: ast.Stmt[], actions: ast.Stmt[], flags: i32[], start
   for i in 0..cleanup.len() {
     out = out.append(cleanup[i]);
   }
-  return out;
+  out
 }
 
 function dl_collect_stmts(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32[]): DeferAcc {
@@ -368,7 +368,7 @@ function dl_collect_stmts(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32[]):
     acc = r.actions;
     afl = r.flags;
   }
-  return DeferAcc { stmts: out, actions: acc, flags: afl };
+  DeferAcc { stmts: out, actions: acc, flags: afl }
 }
 
 struct DeferExprAcc { expr: ast.Expr, actions: ast.Stmt[], flags: i32[] }
@@ -401,7 +401,7 @@ function dl_collect_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[]): DeferE
     acc = r.actions;
     afl = r.flags;
   }
-  return DeferExprAcc { expr: astwalk.with_expr_children(e, out), actions: acc, flags: afl };
+  DeferExprAcc { expr: astwalk.with_expr_children(e, out), actions: acc, flags: afl }
 }
 
 function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): DeferAcc {
@@ -493,7 +493,7 @@ function dl_cleanup_kind(actions: ast.Stmt[], flags: i32[], want: i32, end: i32)
     }
     i -= 1;
   }
-  return out;
+  out
 }
 
 function dl_is_err_value(e: ast.Expr): bool {
@@ -524,33 +524,33 @@ function dl_expand_returns(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32[],
     out = util.append_all(out, dl_expand_return_stmt(st, actions, flags, at));
     at = dl_armed_after(st, at);
   }
-  return out;
+  out
 }
 
 function dl_armed_after(st: ast.Stmt, armed: i32): i32 {
-  return astwalk.fold_stmt_nodes(st, armed, dl_arm_stmt, dl_arm_expr, dl_arm_descend);
+  astwalk.fold_stmt_nodes(st, armed, dl_arm_stmt, dl_arm_expr, dl_arm_descend)
 }
 
 function dl_armed_after_expr(e: ast.Expr, armed: i32): i32 {
-  return astwalk.fold_expr_nodes(e, armed, dl_arm_stmt, dl_arm_expr, dl_arm_descend);
+  astwalk.fold_expr_nodes(e, armed, dl_arm_stmt, dl_arm_expr, dl_arm_descend)
 }
 
 function dl_arm_stmt(st: ast.Stmt, own acc: i32): i32 {
   if let ast.StmtAssign(a) = st {
     return armed_after_assign(a, acc);
   }
-  return acc;
+  acc
 }
 
 function dl_arm_expr(e: ast.Expr, own acc: i32): i32 {
-  return acc;
+  acc
 }
 
 function dl_arm_descend(e: ast.Expr): bool {
   if let ast.ExprLambda(l) = e {
     return ast.is_value_block_origin(l.origin);
   }
-  return true;
+  true
 }
 
 // The body of a value block. Its last statement gives the value of the
@@ -565,7 +565,7 @@ function dl_expand_returns_vb(body: ast.Stmt[], actions: ast.Stmt[], flags: i32[
     out = util.append_all(out, dl_expand_return_stmt(body[i], actions, flags, at));
     at = dl_armed_after(body[i], at);
   }
-  return out.append(dl_vb_value_stmt(body[body.len() - 1], actions, flags, at));
+  out.append(dl_vb_value_stmt(body[body.len() - 1], actions, flags, at))
 }
 
 // The statement that gives the value of a value block. For an `if` or a
@@ -612,7 +612,7 @@ function dl_return_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], armed: i
     out = out.append(dl_return_expr(k, actions, flags, at));
     at = dl_armed_after_expr(k, at);
   }
-  return astwalk.with_expr_children(e, out);
+  astwalk.with_expr_children(e, out)
 }
 
 function dl_expand_return(r: ast.StmtReturn, actions: ast.Stmt[], flags: i32[], armed: i32): ast.Stmt[] {
@@ -633,7 +633,7 @@ function dl_expand_return(r: ast.StmtReturn, actions: ast.Stmt[], flags: i32[], 
   if isvoid {
     return out.append(astbuild.s_return(rv));
   }
-  return out.append(astbuild.s_return(astbuild.e_ident("__defret")));
+  out.append(astbuild.s_return(astbuild.e_ident("__defret")))
 }
 
 function dl_expand_return_match(m: ast.StmtMatch, actions: ast.Stmt[], flags: i32[], armed: i32): ast.Stmt {
@@ -643,7 +643,7 @@ function dl_expand_return_match(m: ast.StmtMatch, actions: ast.Stmt[], flags: i3
     let body_at = a.guard.map_or(at, (e: ast.Expr): i32 => dl_armed_after_expr(e, at));
     arms = arms.append(ast.MatchArm { pattern: a.pattern, body: dl_expand_returns(a.body, actions, flags, body_at), line: a.line, col: a.col, guard: a.guard.map((e: ast.Expr): ast.Expr => dl_return_expr(e, actions, flags, at)), alt_cont: false });
   }
-  return astbuild.s_match(dl_return_expr(m.scrutinee, actions, flags, armed), arms);
+  astbuild.s_match(dl_return_expr(m.scrutinee, actions, flags, armed), arms)
 }
 
 function dl_expand_return_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], armed: i32): ast.Stmt[] {
@@ -690,25 +690,25 @@ function dl_expand_return_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], 
 }
 
 function dl_zeroable(t: string): bool {
-  return t.len() > 0;
+  t.len() > 0
 }
 
 function dl_zero_of(t: string): ast.Expr {
-  return ast.ExprZero(ast.ExprZero { type_name: t, line: 0, col: 0 });
+  ast.ExprZero(ast.ExprZero { type_name: t, line: 0, col: 0 })
 }
 
 function dl_defret_decl(ret: string, sig: Option[typeref.FnSig]): ast.Stmt {
   if !dl_zeroable(ret) {
     return astbuild.s_var("__defret", "", astbuild.e_number("0", "", false));
   }
-  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: "__defret", type_name: ret, init: dl_zero_of(ret), line: 0, col: 0, sig: sig, destr: ast.no_destr(), header: false, lit_until: [] });
+  ast.StmtVar(ast.StmtVar { decl_id: 0, name: "__defret", type_name: ret, init: dl_zero_of(ret), line: 0, col: 0, sig: sig, destr: ast.no_destr(), header: false, lit_until: [] })
 }
 
 pub function lower_defers_func(fn: ast.FuncDecl): ast.FuncDecl {
   if !dl_stmts_have_defer_deep(fn.body) {
     return fn;
   }
-  return ast.FuncDecl { ...fn, body: lower_defers_body(fn.body, fn.ret_type, fn.ret_sig) };
+  ast.FuncDecl { ...fn, body: lower_defers_body(fn.body, fn.ret_type, fn.ret_sig) }
 }
 
 function lower_defers_body(body0: ast.Stmt[], ret: string, sig: Option[typeref.FnSig]): ast.Stmt[] {
@@ -743,14 +743,14 @@ function lower_defers_body(body0: ast.Stmt[], ret: string, sig: Option[typeref.F
   let noelse: ast.Stmt[] = [];
   body = body.append(astbuild.s_if(astbuild.e_ident(parser.DFA_TRYALL), cleanup, noelse));
   body = body.append(astbuild.s_if(astbuild.e_ident(parser.DFA_TRYERR), cleanup_err, noelse));
-  return body;
+  body
 }
 
 // The deferred statements of a body, and the names that they read or assign.
 pub struct Cleanup { actions: ast.Stmt[], names: string[] }
 
 pub function no_cleanup(): Cleanup {
-  return Cleanup { actions: [], names: [] };
+  Cleanup { actions: [], names: [] }
 }
 
 // The statements that lower_defers_body puts after a body for a `?` that
@@ -772,14 +772,14 @@ pub function try_cleanup(body: ast.Stmt[]): Cleanup {
   for st in out {
     names = astwalk.fold_stmt_nodes(st, names, astwalk.assign_target_of, ident_name, astwalk.descend_all);
   }
-  return Cleanup { actions: out, names: names };
+  Cleanup { actions: out, names: names }
 }
 
 pub function ident_name(e: ast.Expr, own acc: string[]): string[] {
   if let ast.ExprIdent(id) = e {
     return acc.append(id.name);
   }
-  return acc;
+  acc
 }
 
 function dl_lower_lambda_bodies(stmts: ast.Stmt[]): ast.Stmt[] {
@@ -787,7 +787,7 @@ function dl_lower_lambda_bodies(stmts: ast.Stmt[]): ast.Stmt[] {
   for i in 0..stmts.len() {
     out = out.append(dl_ll_stmt(stmts[i]));
   }
-  return out;
+  out
 }
 
 function dl_ll_stmt(st: ast.Stmt): ast.Stmt {
@@ -879,7 +879,7 @@ function dl_is_source_iife(c: ast.ExprCall): bool {
 }
 
 function dl_ll_expr_kids(e: ast.Expr): ast.Expr {
-  return astwalk.map_expr_children(e, dl_ll_expr);
+  astwalk.map_expr_children(e, dl_ll_expr)
 }
 
 pub function lower_defers_module(mod: ast.Module): ast.Module {
@@ -887,5 +887,5 @@ pub function lower_defers_module(mod: ast.Module): ast.Module {
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(lower_defers_func(mod.funcs[i]));
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }

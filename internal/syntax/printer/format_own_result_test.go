@@ -11,7 +11,7 @@ function main(): i32 {
   function make(): own i32[] { return [7]; }
   let factory: () => own i32[] = make;
   let f = (own x: string): own string => x;
-  return factory()[0];
+  factory()[0]
 }`
 	got := formatSrc(t, source)
 	for _, part := range []string{"visit: (own T) => own T", "): own T", "): own string => x", "function make(): own i32[]"} {

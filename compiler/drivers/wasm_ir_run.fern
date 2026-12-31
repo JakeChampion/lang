@@ -9,7 +9,7 @@ import "../wasmframing";
 import "../semlower";
 
 function main(): i32 {
-  return util.rc_underflow_guard("wasm_ir_run", run());
+  util.rc_underflow_guard("wasm_ir_run", run())
 }
 
 function run(): i32 {
@@ -33,5 +33,5 @@ function run(): i32 {
   }
   let d = semlower.driven(mod, platforms.Wasm32WasiTarget);
   write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.CoreFraming, d.sub));
-  return 0;
+  0
 }

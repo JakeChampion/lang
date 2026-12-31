@@ -20,11 +20,11 @@ function count(text: string): Counts {
       chars += 1;
     }
   }
-  return Counts { lines: lines, words: text.fields().len(), bytes: text.len(), chars: chars };
+  Counts { lines: lines, words: text.fields().len(), bytes: text.len(), chars: chars }
 }
 
 function add(a: Counts, b: Counts): Counts {
-  return Counts { lines: a.lines + b.lines, words: a.words + b.words, bytes: a.bytes + b.bytes, chars: a.chars + b.chars };
+  Counts { lines: a.lines + b.lines, words: a.words + b.words, bytes: a.bytes + b.bytes, chars: a.chars + b.chars }
 }
 
 function format_row(c: Counts, sh: Show, label: string): string {
@@ -44,7 +44,7 @@ function format_row(c: Counts, sh: Show, label: string): string {
   if !label.is_empty() {
     out += f" {label}";
   }
-  return out.trim_start().to_owned();
+  out.trim_start().to_owned()
 }
 
 function main(): i32 {
@@ -101,5 +101,5 @@ function main(): i32 {
   if nfiles > 1 {
     print(format_row(total, sh, "total"));
   }
-  return status;
+  status
 }

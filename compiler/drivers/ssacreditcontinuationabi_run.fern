@@ -27,13 +27,13 @@ function source(generic: bool, exiting: bool): string {
   let leaf = if generic { "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n" } else { "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\n" };
   let child = if generic { "Leaf[i32]" } else { "Leaf" };
   let assertion = if exiting { "if (!ok) { exit(code); }" } else { "if (ok) { return; } return;" };
-  return leaf + "struct Parent { left: " + child + ", right: " + child + " }\nstruct Other { first: " + child + ", second: " + child + " }\n"
+  leaf + "struct Parent { left: " + child + ", right: " + child + " }\nstruct Other { first: " + child + ", second: " + child + " }\n"
     + "@noinline\nfunction require(ok: bool, code: i32): () { " + assertion + " }\n"
     + "@noinline\nfunction parent(left: " + child + ", right: " + child + "): Parent { return Parent { left: left, right: right }; }\n"
     + "@noinline\nfunction replace(own p: Parent, child: " + child + "): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; }\n"
     + "@noinline\nfunction handoff(flag: bool, left: " + child + ", right: " + child + ", incoming: " + child + "): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
     + "@noinline\nfunction boxed_result(p: Other): i32 { return p.first.n - 7; }\n"
-    + "function main(): i32 { let c: " + child + " = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n";
+    + "function main(): i32 { let c: " + child + " = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n"
 }
 
 function expect(p: helper.Proof, name: string, why: string): () {
@@ -55,7 +55,7 @@ function contracts_except(sub: ircore.Sub, name: string): ssasem.Contract[] {
       rows = rows.append(c);
     }
   }
-  return rows;
+  rows
 }
 
 function assertion_contracts(sub: ircore.Sub): () {
@@ -124,7 +124,7 @@ function metadata_controls(sub: ircore.Sub): () {
 }
 
 function renamed(name: string): string {
-  return if util.has_str(["handoff", "replace", "parent", "require", "__sem_drop_Parent", "__sem_release_Parent"], name) { "bound_" + name } else { name };
+  if util.has_str(["handoff", "replace", "parent", "require", "__sem_drop_Parent", "__sem_release_Parent"], name) { "bound_" + name } else { name }
 }
 
 function changed_body(b: irtables.LowerResult, rename: bool): irtables.LowerResult {
@@ -135,7 +135,7 @@ function changed_body(b: irtables.LowerResult, rename: bool): irtables.LowerResu
     }
     ops = ops.append(if rename && op.kind_tag == ir.CallDirectKind { ir.Op { ...op, str: renamed(op.str) } } else { op });
   }
-  return irtables.LowerResult { ...b, name: if rename { renamed(b.name) } else { b.name }, ops: ops };
+  irtables.LowerResult { ...b, name: if rename { renamed(b.name) } else { b.name }, ops: ops }
 }
 
 function changed(sub: ircore.Sub, rename: bool): ircore.Sub {
@@ -147,7 +147,7 @@ function changed(sub: ircore.Sub, rename: bool): ircore.Sub {
   for c in sub.physical_contracts {
     contracts = contracts.append(ssasem.Contract { ...c, name: if rename { renamed(c.name) } else { c.name } });
   }
-  return ircore.Sub { ...sub, bodies: rows, extra: [], physical_contracts: contracts };
+  ircore.Sub { ...sub, bodies: rows, extra: [], physical_contracts: contracts }
 }
 
 function bad_return(sub: ircore.Sub, local: i32): ircore.Sub {
@@ -162,7 +162,7 @@ function bad_return(sub: ircore.Sub, local: i32): ircore.Sub {
     }
     rows = rows.append(irtables.LowerResult { ...b, ops: ops });
   }
-  return ircore.Sub { ...sub, bodies: rows, extra: [] };
+  ircore.Sub { ...sub, bodies: rows, extra: [] }
 }
 
 function continuation_controls(sub: ircore.Sub): () {
@@ -217,5 +217,5 @@ function main(): i32 {
   target_checks(platforms.X86LinuxTarget);
   target_checks(platforms.Wasm32WasiTarget);
   print("typed wrapper continuation controls passed");
-  return 0;
+  0
 }

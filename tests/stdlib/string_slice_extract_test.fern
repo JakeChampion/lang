@@ -2,39 +2,39 @@ import "std/test";
 import "std/string";
 
 function test_before(): test.TestOutcome {
-  return test.assert_eq("key=value".before("=").unwrap_or("none"), "key");
+  test.assert_eq("key=value".before("=").unwrap_or("none"), "key")
 }
 
 function test_before_missing(): test.TestOutcome {
-  return test.assert_true("noeq".before("=").is_none());
+  test.assert_true("noeq".before("=").is_none())
 }
 
 function test_before_leading(): test.TestOutcome {
-  return test.assert_eq("=tail".before("=").unwrap_or("none"), "");
+  test.assert_eq("=tail".before("=").unwrap_or("none"), "")
 }
 
 function test_after(): test.TestOutcome {
-  return test.assert_eq("key=value".after("=").unwrap_or("none"), "value");
+  test.assert_eq("key=value".after("=").unwrap_or("none"), "value")
 }
 
 function test_after_missing(): test.TestOutcome {
-  return test.assert_true("noeq".after("=").is_none());
+  test.assert_true("noeq".after("=").is_none())
 }
 
 function test_after_trailing(): test.TestOutcome {
-  return test.assert_eq("head=".after("=").unwrap_or("none"), "");
+  test.assert_eq("head=".after("=").unwrap_or("none"), "")
 }
 
 function test_before_after_first_separator(): test.TestOutcome {
   let b = "a=b=c".before("=").unwrap_or("none");
   let a = "a=b=c".after("=").unwrap_or("none");
-  return test.assert_true(b == "a" && a == "b=c");
+  test.assert_true(b == "a" && a == "b=c")
 }
 
 function test_before_after_empty_separator(): test.TestOutcome {
   let b = "abc".before("").unwrap_or("none");
   let a = "abc".after("").unwrap_or("none");
-  return test.assert_true(b == "" && a == "abc");
+  test.assert_true(b == "" && a == "abc")
 }
 
 function test_between(): test.TestOutcome {
@@ -84,13 +84,13 @@ function test_split_once_missing(): test.TestOutcome {
 function test_remove_prefix(): test.TestOutcome {
   let hit = "unhappy".remove_prefix("un") == "happy";
   let miss = "happy".remove_prefix("un") == "happy";
-  return test.assert_true(hit && miss);
+  test.assert_true(hit && miss)
 }
 
 function test_remove_suffix(): test.TestOutcome {
   let hit = "file.txt".remove_suffix(".txt") == "file";
   let miss = "file.txt".remove_suffix(".md") == "file.txt";
-  return test.assert_true(hit && miss);
+  test.assert_true(hit && miss)
 }
 
 function test_strip_quotes(): test.TestOutcome {
@@ -118,55 +118,55 @@ function test_strip_quotes_none(): test.TestOutcome {
 function test_common_prefix(): test.TestOutcome {
   let ok = "foobar".common_prefix("foobaz") == "fooba";
   let none = "abc".common_prefix("xyz") == "";
-  return test.assert_true(ok && none);
+  test.assert_true(ok && none)
 }
 
 function test_common_suffix(): test.TestOutcome {
   let ok = "running".common_suffix("jumping") == "ing";
   let none = "abc".common_suffix("xyz") == "";
-  return test.assert_true(ok && none);
+  test.assert_true(ok && none)
 }
 
 function test_repeat(): test.TestOutcome {
-  return test.assert_true("ab".repeat(3) == "ababab" && "x".repeat(0) == "");
+  test.assert_true("ab".repeat(3) == "ababab" && "x".repeat(0) == "")
 }
 
 function test_reverse_words(): test.TestOutcome {
-  return test.assert_eq("one two three".reverse_words(), "three two one");
+  test.assert_eq("one two three".reverse_words(), "three two one")
 }
 
 function test_wrap(): test.TestOutcome {
-  return test.assert_eq("x".surround("[", "]"), "[x]");
+  test.assert_eq("x".surround("[", "]"), "[x]")
 }
 
 function test_indent(): test.TestOutcome {
-  return test.assert_eq("a\nb".indent("  "), "  a\n  b");
+  test.assert_eq("a\nb".indent("  "), "  a\n  b")
 }
 
 function test_indent_trailing_newline(): test.TestOutcome {
-  return test.assert_eq("x\n".indent("+"), "+x\n");
+  test.assert_eq("x\n".indent("+"), "+x\n")
 }
 
 function test_indent_consecutive_newlines(): test.TestOutcome {
-  return test.assert_eq("\n\ny".indent("-"), "-\n-\n-y");
+  test.assert_eq("\n\ny".indent("-"), "-\n-\n-y")
 }
 
 function test_dedent(): test.TestOutcome {
   if "    hello\n      world".dedent() != "hello\n  world" {
     return test.fail("common prefix");
   }
-  return test.assert_eq("    a\n  \n    b".dedent(), "a\n\nb");
+  test.assert_eq("    a\n  \n    b".dedent(), "a\n\nb")
 }
 
 function test_dedent_edges(): test.TestOutcome {
   if "a\n    b".dedent() != "a\n    b" {
     return test.fail("no prefix");
   }
-  return test.assert_eq("x\ny".indent("    ").dedent(), "x\ny");
+  test.assert_eq("x\ny".indent("    ").dedent(), "x\ny")
 }
 
 function test_chunks(): test.TestOutcome {
-  return test.assert_eq_array("abcdefg".chunks(3), ["abc", "def", "g"]);
+  test.assert_eq_array("abcdefg".chunks(3), ["abc", "def", "g"])
 }
 
 function main(): i32 {
@@ -198,5 +198,5 @@ function main(): i32 {
   r = r.it("dedent", test_dedent);
   r = r.it("dedent edges", test_dedent_edges);
   r = r.it("chunks", test_chunks);
-  return r.finish();
+  r.finish()
 }

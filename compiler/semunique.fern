@@ -61,7 +61,7 @@ pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
     return Hoisted { func: f, changed: false };
   }
   let graph = ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() };
-  return Hoisted { func: ssasem.Func { ...f, values: values, calls: calls, graph: graph, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
+  Hoisted { func: ssasem.Func { ...f, values: values, calls: calls, graph: graph, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true }
 }
 
 function carries_array(f: ssasem.Func, h: ssa.SBlock): bool {
@@ -73,7 +73,7 @@ function carries_array(f: ssasem.Func, h: ssa.SBlock): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The one predecessor of a loop header that is not a back edge, or -1. The
@@ -94,15 +94,15 @@ function entry_pred(at: i32[], h: ssa.SBlock, dom: ssadeps.Dom): i32 {
   if !back {
     return -1;
   }
-  return entry;
+  entry
 }
 
 function jumps_only_to(b: ssa.SBlock, target: i32): bool {
-  return b.term.kind_tag == ssa.BrTerm && b.term.target == target;
+  b.term.kind_tag == ssa.BrTerm && b.term.target == target
 }
 
 function wanted(f: ssasem.Func, phi: ssa.SInst, e: i32, dom: ssadeps.Dom, hi: i32): bool {
-  return typeinfo.is_owned_array(f.values[phi.result]) && !fresh(f, e) && grown_in_loop(f.graph, phi.result, dom, hi);
+  typeinfo.is_owned_array(f.values[phi.result]) && !fresh(f, e) && grown_in_loop(f.graph, phi.result, dom, hi)
 }
 
 // The check consumes its array. An array the function only borrows would
@@ -153,7 +153,7 @@ function owned_entry(f: ssasem.Func, modes: passing.Mode[], e: i32): bool {
     }
     frontier = next;
   }
-  return true;
+  true
 }
 
 // The array arguments call lends in borrow mode, appended to acc.
@@ -168,11 +168,11 @@ function lent_arrays(f: ssasem.Func, call: ssa.SInst, own acc: i32[]): i32[] {
       acc = acc.append(a);
     }
   }
-  return acc;
+  acc
 }
 
 function keeps_receiver(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.AppendSem || ins.kind_tag == ssa.WithSem || ins.kind_tag == ssa.ArrConcatSem || ins.kind_tag == ssa.TruncateSem || ins.kind_tag == ssa.ArrSwapSem;
+  ins.kind_tag == ssa.AppendSem || ins.kind_tag == ssa.WithSem || ins.kind_tag == ssa.ArrConcatSem || ins.kind_tag == ssa.TruncateSem || ins.kind_tag == ssa.ArrSwapSem
 }
 
 function def_of(f: ssasem.Func, v: i32): ssa.SInst {
@@ -183,7 +183,7 @@ function def_of(f: ssasem.Func, v: i32): ssa.SInst {
       }
     }
   }
-  return ssa.no_inst();
+  ssa.no_inst()
 }
 
 function fresh(f: ssasem.Func, v: i32): bool {
@@ -195,7 +195,7 @@ function fresh(f: ssasem.Func, v: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // Whether a block reachable from the end of `from` reads v anywhere but in
@@ -229,7 +229,7 @@ function used_after(g: ssa.SFunc, at: i32[], from: i32, v: i32, phi: i32): bool 
       return true;
     }
   }
-  return false;
+  false
 }
 
 function defining_block(g: ssa.SFunc, v: i32): i32 {
@@ -240,7 +240,7 @@ function defining_block(g: ssa.SFunc, v: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 function reads(b: ssa.SBlock, at: i32[], reached: bool[], v: i32, phi: i32): bool {
@@ -260,7 +260,7 @@ function reads(b: ssa.SBlock, at: i32[], reached: bool[], v: i32, phi: i32): boo
       }
     }
   }
-  return b.term.kind_tag == ssa.RetTerm && b.term.value == v || b.term.kind_tag == ssa.BrIfTerm && b.term.cond == v;
+  b.term.kind_tag == ssa.RetTerm && b.term.value == v || b.term.kind_tag == ssa.BrIfTerm && b.term.cond == v
 }
 
 // Whether a block that the header dominates grows the array of the phi: an
@@ -287,9 +287,9 @@ function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): bool 
       }
     }
   }
-  return false;
+  false
 }
 
 function grows(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.AppendSem || ins.kind_tag == ssa.WithSem || ins.kind_tag == ssa.TruncateSem || ins.kind_tag == ssa.ArrSwapSem || ins.kind_tag == ssa.CallSem && rtbytecopy.is_helper(ins.str);
+  ins.kind_tag == ssa.AppendSem || ins.kind_tag == ssa.WithSem || ins.kind_tag == ssa.TruncateSem || ins.kind_tag == ssa.ArrSwapSem || ins.kind_tag == ssa.CallSem && rtbytecopy.is_helper(ins.str)
 }

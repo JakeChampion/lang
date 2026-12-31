@@ -3,7 +3,7 @@ import "std/android/ime";
 import "std/test";
 
 function name_of(e: android.Event): string {
-  return match ime.event(e) {
+  match ime.event(e) {
     Some(ime.Started(ed)) => "started " + ed.input_type.to_string() + " " + ed.options.to_string() + " " + ed.restarting.to_string(),
     Some(ime.Finished) => "finished",
     Some(ime.SurfaceCreated(w)) => "surface " + (w.ptr as u64).to_string(),
@@ -16,7 +16,7 @@ function name_of(e: android.Event): string {
     Some(ime.Acted(id, action)) => "acted " + id.to_string() + " " + action.to_string(),
     Some(ime.Selected(start, end)) => "selected " + start.to_string() + " " + end.to_string(),
     None => "none",
-  };
+  }
 }
 
 // The name of the event of the loop that carries `ev`.
@@ -24,7 +24,7 @@ function carried(ev: ime.Event): string {
   let e = ime.posted(ev);
   let name = name_of(e);
   ime.release(e);
-  return name;
+  name
 }
 
 function the_events(): test.TestOutcome {
@@ -46,7 +46,7 @@ function the_events(): test.TestOutcome {
     carried(ime.Selected(12, 20)),
     carried(ime.Selected(-1, -1)),
   ];
-  return test.assert_eq(names.join("|"), "started 131073 6 true|finished|surface 4096|changed 4096 1080x660|gone 4096|touched 5 1 2 7 12|before Dear Sam,|destroyed|inset 126|inset 0|acted 1005 16|selected 12 20|selected -1 -1");
+  test.assert_eq(names.join("|"), "started 131073 6 true|finished|surface 4096|changed 4096 1080x660|gone 4096|touched 5 1 2 7 12|before Dear Sam,|destroyed|inset 126|inset 0|acted 1005 16|selected 12 20|selected -1 -1")
 }
 
 function other_events(): test.TestOutcome {
@@ -55,7 +55,7 @@ function other_events(): test.TestOutcome {
       return test.fail("an event of another kind is an event of the input method");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function the_last_character(): test.TestOutcome {
@@ -76,7 +76,7 @@ function the_last_character(): test.TestOutcome {
   for n in counts {
     text = text + n.to_string() + " ";
   }
-  return test.assert_eq(text, "0 1 1 2 2 2 4 4 8 2 3 ");
+  test.assert_eq(text, "0 1 1 2 2 2 4 4 8 2 3 ")
 }
 
 function main(): i32 {
@@ -84,5 +84,5 @@ function main(): i32 {
   r = r.it("the last character of a text has each code unit of its cluster", the_last_character);
   r = r.it("each event goes through the loop", the_events);
   r = r.it("an event of another module is not an event of the input method", other_events);
-  return r.finish();
+  r.finish()
 }

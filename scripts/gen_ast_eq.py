@@ -223,14 +223,14 @@ class Generator:
         if differ:
             lines += [f"  if {differ} {{", "    return -1;", "  }"]
         if not nodes:
-            lines += ["  return left - 1;", "}", ""]
+            lines += ["  left - 1", "}", ""]
             return "\n".join(lines)
         # The struct is one node: its first walk gets one node less.
         budgets = ["left - 1"] + ["left"] * (len(nodes) - 1)
         for (f, ty), budget in zip(nodes[:-1], budgets):
             lines += [f"  left = {self.walk(decl.module, ty, f'a.{f}', f'b.{f}', budget, f in arms)};", "  if left < 0 {", "    return left;", "  }"]
         f, ty = nodes[-1]
-        lines += [f"  return {self.walk(decl.module, ty, f'a.{f}', f'b.{f}', budgets[len(nodes) - 1], f in arms)};", "}", ""]
+        lines += [f"  {self.walk(decl.module, ty, f'a.{f}', f'b.{f}', budgets[len(nodes) - 1], f in arms)}", "}", ""]
         return "\n".join(lines)
 
     def enum(self, decl):
@@ -261,7 +261,7 @@ class Generator:
                 "  for i in 0..a.len() {\n"
                 f"    left = {fn}_left(a[i], b[i], left);\n"
                 "    if left < 0 {\n      return left;\n    }\n"
-                "  }\n  return left;\n}\n")
+                "  }\n  left\n}\n")
 
     def option_of(self, key, written):
         module, name = key
@@ -278,13 +278,13 @@ class Generator:
         qualified = f"{module}.{name}"
         fn = snake(name)
         return (f"pub function same_{fn}(a: {qualified}, b: {qualified}): bool {{\n"
-                f"  return {fn}_left(a, b, LIMIT) >= 0;\n}}\n")
+                f"  {fn}_left(a, b, LIMIT) >= 0\n}}\n")
 
     def too_large(self):
         return ("// too_large_expr_call is true when the comparison of a and b needs more than\n"
                 "// LIMIT nodes.\n"
                 "pub function too_large_expr_call(a: ast.ExprCall, b: ast.ExprCall): bool {\n"
-                "  return expr_call_left(a, b, LIMIT) == RAN_OUT;\n}\n")
+                "  expr_call_left(a, b, LIMIT) == RAN_OUT\n}\n")
 
     def render(self):
         for root in ROOTS:

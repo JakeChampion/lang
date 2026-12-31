@@ -132,11 +132,11 @@ impl error.Error for EpubError {}
 impl cmp.Display for EpubError {}
 
 pub function (e: EpubError) message(): string {
-  return "epub: " + e.reason + (if e.path == "" { "" } else { " in " + e.path });
+  "epub: " + e.reason + (if e.path == "" { "" } else { " in " + e.path })
 }
 
 pub function (e: EpubError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -147,7 +147,7 @@ A value of the metadata and a title of the table of contents can have line ends 
 ```fern
 <<text>>=
 function is_space(b: u8): bool {
-  return b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8;
+  b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
 }
 
 // `s` with each run of white space as one space, and with no white space
@@ -172,7 +172,7 @@ function squeezed(s: string): string {
   }
   let out = buf_take(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // Does the list of words `list` have the word `word`? White space is
@@ -187,7 +187,7 @@ function has_word(list: string, word: string): bool {
       from = i + 1;
     }
   }
-  return false;
+  false
 }
 ```
 
@@ -204,7 +204,7 @@ function first_of(s: string, b: u8): i32 {
       return i;
     }
   }
-  return s.len();
+  s.len()
 }
 
 // Does `href` name a different host: does it start with a scheme or with
@@ -224,13 +224,13 @@ function is_remote(href: string): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 // The parts of the directory of the file `from`.
 function directory_parts(from: string): string[] {
   let parts = from.split("/");
-  return parts.take(parts.len() - 1);
+  parts.take(parts.len() - 1)
 }
 
 // The path of the parts `parts` after the parts of the reference `path`,
@@ -246,7 +246,7 @@ function joined(own parts: string[], path: string): string {
       parts = parts.append(url.decode(part));
     }
   }
-  return parts.join("/");
+  parts.join("/")
 }
 
 // The file that the reference `href` names, and the fragment of the
@@ -265,7 +265,7 @@ pub function resolve(from: string, href: string): (string, string) {
     return (from, fragment);
   }
   let base: string[] = if path.starts_with("/") { [] } else { directory_parts(from) };
-  return (joined(base, path), fragment);
+  (joined(base, path), fragment)
 }
 ```
 
@@ -282,7 +282,7 @@ pub struct Options { limit: i32 }
 
 // The options of `open`.
 pub function options(): Options {
-  return Options { limit: LIMIT };
+  Options { limit: LIMIT }
 }
 
 // One entry of the manifest. `path` is the name of its file in the
@@ -350,7 +350,7 @@ pub struct Book {
 ```fern
 <<files>>=
 function failed(path: string, reason: string): EpubError {
-  return EpubError { path: path, reason: reason };
+  EpubError { path: path, reason: reason }
 }
 
 // The bytes of the file `path` of the archive, as the archive has them
@@ -363,10 +363,10 @@ function (s: Source) file(path: string): Result[u8[], EpubError] {
   if entry.size > s.limit {
     return Err(failed(path, "the file is larger than the limit"));
   }
-  return match zip.read(s.bytes, entry) {
+  match zip.read(s.bytes, entry) {
     Ok(data) => Ok(data),
     Err(e) => Err(failed(path, e.reason)),
-  };
+  }
 }
 
 // The deepest nest of elements in the files that `open` reads. The
@@ -376,10 +376,10 @@ const DEPTH: i32 = 64;
 // The XML document of the file `path` of the archive.
 function (s: Source) parsed(path: string, depth: i32): Result[xml.Document, EpubError] {
   let data = s.file(path)?;
-  return match xml.parse_bytes_with(data, xml.Options { depth: depth, namespaces: true, html_entities: true }) {
+  match xml.parse_bytes_with(data, xml.Options { depth: depth, namespaces: true, html_entities: true }) {
     Ok(d) => Ok(d),
     Err(e) => Err(failed(path, e.reason + " at line " + e.line.to_string() + ", column " + e.column.to_string())),
-  };
+  }
 }
 ```
 
@@ -395,7 +395,7 @@ function kids(d: xml.Document, n: i32, local: string): i32[] {
       out = out.append(c);
     }
   }
-  return out;
+  out
 }
 
 // The first child element of `n` with the local name `local`.
@@ -405,24 +405,24 @@ function kid(d: xml.Document, n: i32, local: string): Option[i32] {
       return Some(c);
     }
   }
-  return None;
+  None
 }
 
 // The value of the attribute `name` of `n`, or "".
 function attr(d: xml.Document, n: i32, name: string): string {
-  return match d.attribute(n, name) {
+  match d.attribute(n, name) {
     Some(value) => value,
     None => "",
-  };
+  }
 }
 
 // The text of the first child element of `n` with the local name `local`,
 // or "".
 function kid_text(d: xml.Document, n: i32, local: string): string {
-  return match kid(d, n, local) {
+  match kid(d, n, local) {
     Some(c) => squeezed(d.text(c)),
     None => "",
-  };
+  }
 }
 ```
 
@@ -449,7 +449,7 @@ function rootfile(d: xml.Document, n: i32): string {
       first = if first == "" { path } else { first };
     }
   }
-  return first;
+  first
 }
 
 // The name in the archive of the package document.
@@ -467,7 +467,7 @@ function (s: Source) package_path(): Result[string, EpubError] {
       return Ok(e.name);
     }
   }
-  return Err(failed("", "the book has no package document"));
+  Err(failed("", "the book has no package document"))
 }
 
 // The identifier of the `metadata` element `m` whose `id` is `unique`, or
@@ -481,7 +481,7 @@ function unique_identifier(d: xml.Document, m: i32, unique: string): string {
     }
     first = if first == "" { text } else { first };
   }
-  return first;
+  first
 }
 
 // The text of the `meta` element of `m` with the property `property`.
@@ -491,7 +491,7 @@ function meta_property(d: xml.Document, m: i32, property: string): string {
       return squeezed(d.text(n));
     }
   }
-  return "";
+  ""
 }
 
 // The metadata of the `metadata` element `m`.
@@ -504,7 +504,7 @@ function metadata_of(d: xml.Document, m: i32, unique: string): Metadata {
   for n in kids(d, m, "identifier") {
     identifiers = identifiers.append(squeezed(d.text(n)));
   }
-  return Metadata {
+  Metadata {
     title: kid_text(d, m, "title"),
     creators: creators,
     language: kid_text(d, m, "language"),
@@ -514,11 +514,11 @@ function metadata_of(d: xml.Document, m: i32, unique: string): Metadata {
     description: kid_text(d, m, "description"),
     date: kid_text(d, m, "date"),
     modified: meta_property(d, m, "dcterms:modified"),
-  };
+  }
 }
 
 function no_metadata(): Metadata {
-  return Metadata { title: "", creators: [], language: "", identifier: "", identifiers: [], publisher: "", description: "", date: "", modified: "" };
+  Metadata { title: "", creators: [], language: "", identifier: "", identifiers: [], publisher: "", description: "", date: "", modified: "" }
 }
 
 // The items of the `manifest` element `m` of the package document
@@ -537,7 +537,7 @@ function items_of(d: xml.Document, m: i32, package: string): Item[] {
       fallback: attr(d, n, "fallback"),
     });
   }
-  return out;
+  out
 }
 
 // The index of each item by its `id`. The first item with an `id` has it.
@@ -548,7 +548,7 @@ function by_id(items: Item[]): ordmap.OrdMap[string, i32] {
       out = out.insert(items[i].id, i);
     }
   }
-  return out;
+  out
 }
 
 // The index of each item by the name of its file.
@@ -559,7 +559,7 @@ function by_path(items: Item[]): ordmap.OrdMap[string, i32] {
       out = out.insert(items[i].path, i);
     }
   }
-  return out;
+  out
 }
 
 // The entries of the `spine` element `s`. An entry that names no item is
@@ -571,7 +571,7 @@ function spine_of(d: xml.Document, s: i32, ids: ordmap.OrdMap[string, i32]): Ref
       out = out.append(Ref { item: item, linear: attr(d, n, "linear") != "no" });
     }
   }
-  return out;
+  out
 }
 
 // The item of the cover image: the item with the property `cover-image`,
@@ -590,7 +590,7 @@ function cover_of(d: xml.Document, metadata: Option[i32], items: Item[], ids: or
       return ids.get_or(attr(d, n, "content"), -1);
     }
   }
-  return -1;
+  -1
 }
 
 // The direction of the pages: the `page-progression-direction` of the
@@ -601,7 +601,7 @@ function direction_of(d: xml.Document, spine: Option[i32]): string {
     None => "",
   };
   let found = if pages == "ltr" || pages == "rtl" { pages } else { attr(d, d.root(), "dir") };
-  return if found == "ltr" || found == "rtl" { found } else { "" };
+  if found == "ltr" || found == "rtl" { found } else { "" }
 }
 ```
 
@@ -624,7 +624,7 @@ function navs(d: xml.Document, n: i32, own out: i32[]): i32[] {
       out = navs(d, c, out);
     }
   }
-  return out;
+  out
 }
 
 // The `nav` element of the table of contents: the first one with the type
@@ -640,7 +640,7 @@ function toc_nav(d: xml.Document): Option[i32] {
       return Some(n);
     }
   }
-  return if found.len() > 0 { Some(found[0]) } else { None };
+  if found.len() > 0 { Some(found[0]) } else { None }
 }
 
 // The reader of a table of contents: the document, the name of its file,
@@ -654,7 +654,7 @@ function (t: Toc) point(title: string, href: string, depth: i32): Point {
     return Point { title: title, path: "", fragment: "", item: -1, depth: depth };
   }
   let (path, fragment) = resolve(t.from, href);
-  return Point { title: title, path: path, fragment: fragment, item: t.paths.get_or(path, -1), depth: depth };
+  Point { title: title, path: path, fragment: fragment, item: t.paths.get_or(path, -1), depth: depth }
 }
 
 // `out` with the points of the list `list` of a navigation document.
@@ -669,7 +669,7 @@ function (t: Toc) listed(list: i32, depth: i32, own out: Point[]): Point[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // `out` with the points of the `navPoint` elements below `n` in an NCX
@@ -686,7 +686,7 @@ function (t: Toc) mapped(n: i32, depth: i32, own out: Point[]): Point[] {
     };
     out = t.mapped(p, depth + 1, out.append(t.point(title, src, depth)));
   }
-  return out;
+  out
 }
 
 // The table of contents of the navigation document `path`.
@@ -702,7 +702,7 @@ function (s: Source) nav_points(path: string, paths: ordmap.OrdMap[string, i32])
   for list in kids(d, nav, "ol") {
     out = t.listed(list, 0, out);
   }
-  return out;
+  out
 }
 
 // The table of contents of the NCX file `path`.
@@ -714,7 +714,7 @@ function (s: Source) ncx_points(path: string, paths: ordmap.OrdMap[string, i32])
     return [];
   };
   let t = Toc { d: d, from: path, paths: paths };
-  return t.mapped(map, 0, []);
+  t.mapped(map, 0, [])
 }
 
 // The name of the file of the navigation document, or "".
@@ -724,7 +724,7 @@ function nav_path(items: Item[]): string {
       return item.path;
     }
   }
-  return "";
+  ""
 }
 
 // The name of the NCX file: the item that the `toc` attribute of the
@@ -738,7 +738,7 @@ function ncx_path(items: Item[], ids: ordmap.OrdMap[string, i32], toc: string): 
       return item.path;
     }
   }
-  return "";
+  ""
 }
 
 // The table of contents of the book.
@@ -749,7 +749,7 @@ function (s: Source) toc_of(items: Item[], ids: ordmap.OrdMap[string, i32], path
     return found;
   }
   let ncx = ncx_path(items, ids, toc);
-  return if ncx == "" { [] } else { s.ncx_points(ncx, paths) };
+  if ncx == "" { [] } else { s.ncx_points(ncx, paths) }
 }
 ```
 
@@ -770,7 +770,7 @@ function lock_kind(algorithm: string): Cipher {
   if algorithm == "http://www.idpf.org/2008/embedding" {
     return Idpf;
   }
-  return if algorithm == "http://ns.adobe.com/pdf/enc#RC" { Adobe } else { OtherCipher };
+  if algorithm == "http://ns.adobe.com/pdf/enc#RC" { Adobe } else { OtherCipher }
 }
 
 // The decimal number `text`, or -1.
@@ -785,7 +785,7 @@ function number_of(text: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n;
+  n
 }
 
 // The `Compression` element below the node `n`, which says how the file
@@ -799,7 +799,7 @@ function compression(d: xml.Document, n: i32): Option[i32] {
       return Some(found);
     }
   }
-  return None;
+  None
 }
 
 // The lock of the `EncryptedData` element `n`, and the name of its file.
@@ -816,10 +816,10 @@ function lock_of(d: xml.Document, n: i32): (string, Lock) {
     None => "",
   };
   let (path, _) = resolve("", uri);
-  return match compression(d, n) {
+  match compression(d, n) {
     Some(c) => (path, Lock { kind: kind, method: number_of(attr(d, c, "Method")), size: number_of(attr(d, c, "OriginalLength")) }),
     None => (path, Lock { kind: kind, method: 0, size: -1 }),
-  };
+  }
 }
 
 // The lock of each encrypted file of the book.
@@ -835,7 +835,7 @@ function (s: Source) locks(): Result[ordmap.OrdMap[string, Lock], EpubError] {
       out = out.insert(path, lock);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The key of the font obfuscation of the EPUB specification: the SHA-1
@@ -847,7 +847,7 @@ function idpf_key(identifier: string): u8[] {
       plain = plain.append(b);
     }
   }
-  return crypto.sha1(plain);
+  crypto.sha1(plain)
 }
 
 // The value of the hexadecimal digit `b`, or -1.
@@ -856,7 +856,7 @@ function hex_value(b: u8): i32 {
     return (b - 48u8) as i32;
   }
   let lower = b | 32u8;
-  return if lower >= 97u8 && lower <= 102u8 { (lower - 87u8) as i32 } else { -1 };
+  if lower >= 97u8 && lower <= 102u8 { (lower - 87u8) as i32 } else { -1 }
 }
 
 // The 16 bytes of the UUID in `identifier`, or no bytes when it is not a
@@ -878,7 +878,7 @@ function uuid_bytes(identifier: string): u8[] {
       high = v;
     }
   }
-  return if out.len() == 16 && high < 0 { out } else { [] };
+  if out.len() == 16 && high < 0 { out } else { [] }
 }
 
 // The key of the font obfuscation of Adobe: the bytes of the first
@@ -890,7 +890,7 @@ function adobe_key(identifiers: string[]): u8[] {
       return key;
     }
   }
-  return [];
+  []
 }
 
 // `data` with its first `count` bytes XORed with the bytes of `key`.
@@ -898,7 +898,7 @@ function unmasked(own data: u8[], key: u8[], count: i32): u8[] {
   for i in 0..count.min(data.len()) {
     data = data.with(i, data[i] ^ key[i % key.len()]);
   }
-  return data;
+  data
 }
 ```
 
@@ -915,12 +915,12 @@ function names_of(archive: zip.Archive): ordmap.OrdMap[string, i32] {
       out = out.insert(archive.entries[i].name, i);
     }
   }
-  return out;
+  out
 }
 
 // The book of the archive `bytes`.
 pub function open(bytes: u8[]): Result[Book, EpubError] {
-  return open_with(bytes, options());
+  open_with(bytes, options())
 }
 
 // The book of the archive `bytes`, read with the options `o`.
@@ -948,7 +948,7 @@ pub function open_with(bytes: u8[], o: Options): Result[Book, EpubError] {
     Some(s) => attr(d, s, "toc"),
     None => "",
   });
-  return Ok(Book {
+  Ok(Book {
     source: source,
     package: package,
     version: attr(d, root, "version"),
@@ -966,7 +966,7 @@ pub function open_with(bytes: u8[], o: Options): Result[Book, EpubError] {
     cover: cover_of(d, metadata, items, ids),
     paths: paths,
     locks: locks,
-  });
+  })
 }
 ```
 
@@ -976,25 +976,25 @@ pub function open_with(bytes: u8[], o: Options): Result[Book, EpubError] {
 <<read>>=
 // The index in `items` of the item with the file `path`.
 pub function (b: Book) find(path: string): Option[i32] {
-  return b.paths.get(path);
+  b.paths.get(path)
 }
 
 // Is the file `path` encrypted with an encryption that the module does
 // not read?
 pub function (b: Book) locked(path: string): bool {
-  return match b.locks.get(path) {
+  match b.locks.get(path) {
     Some(lock) => lock.kind == OtherCipher,
     None => false,
-  };
+  }
 }
 
 // The key of the lock `lock`, or no bytes when the book does not give one.
 function (b: Book) key(lock: Lock): u8[] {
-  return match lock.kind {
+  match lock.kind {
     Idpf => idpf_key(b.metadata.identifier),
     Adobe => adobe_key(b.metadata.identifiers),
     OtherCipher => [],
-  };
+  }
 }
 
 // The bytes `data` of the file `path` without the lock `lock`.
@@ -1010,19 +1010,19 @@ function (b: Book) unlocked(path: string, own data: u8[], lock: Lock): Result[u8
   if lock.size > b.source.limit {
     return Err(failed(path, "the file is larger than the limit"));
   }
-  return match deflate.inflate(plain, if lock.size < 0 { b.source.limit } else { lock.size }) {
+  match deflate.inflate(plain, if lock.size < 0 { b.source.limit } else { lock.size }) {
     Ok(got) => Ok(got.out),
     Err(e) => Err(failed(path, e.message())),
-  };
+  }
 }
 
 // The bytes of the file `path` of the book.
 pub function (b: Book) read_path(path: string): Result[u8[], EpubError] {
   let data = b.source.file(path)?;
-  return match b.locks.get(path) {
+  match b.locks.get(path) {
     Some(lock) => b.unlocked(path, data, lock),
     None => Ok(data),
-  };
+  }
 }
 
 // The bytes of the item `index` of `items`.
@@ -1033,16 +1033,16 @@ pub function (b: Book) read(index: i32): Result[u8[], EpubError] {
   if b.items[index].path == "" {
     return Err(failed(b.items[index].href, "the file is not in the book"));
   }
-  return b.read_path(b.items[index].path);
+  b.read_path(b.items[index].path)
 }
 
 // The item `index` of `items` as an XML document. A content document of a
 // book is XHTML.
 pub function (b: Book) document(index: i32): Result[xml.Document, EpubError] {
   let data = b.read(index)?;
-  return match xml.parse_bytes_with(data, xml.Options { ...xml.options(), html_entities: true }) {
+  match xml.parse_bytes_with(data, xml.Options { ...xml.options(), html_entities: true }) {
     Ok(d) => Ok(d),
     Err(e) => Err(failed(b.items[index].path, e.reason + " at line " + e.line.to_string() + ", column " + e.column.to_string())),
-  };
+  }
 }
 ```

@@ -150,7 +150,7 @@ pub const HEADER_LEN: i32 = 9;
 ```fern
 <<4 pub function preface(): u8[]>>=
 pub function preface(): u8[] {
-  return "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".bytes();
+  "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".bytes()
 }
 ```
 
@@ -194,7 +194,7 @@ pub struct FrameError { code: i32, stream: i32, reason: string }
 ```fern
 <<6 pub function (e: FrameError) to_string(): string>>=
 pub function (e: FrameError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -215,7 +215,7 @@ pub function (e: FrameError) message(): string {
   if e.stream == 0 {
     return "h2 frame: connection error " + e.code.to_string() + ": " + e.reason;
   }
-  return "h2 frame: stream " + e.stream.to_string() + " error " + e.code.to_string() + ": " + e.reason;
+  "h2 frame: stream " + e.stream.to_string() + " error " + e.code.to_string() + ": " + e.reason
 }
 ```
 
@@ -224,7 +224,7 @@ pub function (e: FrameError) message(): string {
 ```fern
 <<9 function __connection(code: i32, reason: string): FrameError>>=
 function __connection(code: i32, reason: string): FrameError {
-  return FrameError { code: code, stream: 0, reason: reason };
+  FrameError { code: code, stream: 0, reason: reason }
 }
 ```
 
@@ -254,7 +254,7 @@ pub function read(buf: u8[], from: i32, max_frame: i32): Result[Read, FrameError
     return Ok(More);
   }
   let payload = __bytes_range(buf, from + HEADER_LEN, from + HEADER_LEN + len);
-  return Ok(Got(__frame(kind, flags, stream, payload)?, HEADER_LEN + len));
+  Ok(Got(__frame(kind, flags, stream, payload)?, HEADER_LEN + len))
 }
 
 pub function plain_headers_at(buf: u8[], from: i32, max_frame: i32): Option[i32] {
@@ -269,15 +269,15 @@ pub function plain_headers_at(buf: u8[], from: i32, max_frame: i32): Option[i32]
   if (flags & 4) == 0 || (flags & 40) != 0 || stream_at(buf, from) == 0 {
     return None;
   }
-  return Some(len);
+  Some(len)
 }
 
 pub function stream_at(buf: u8[], from: i32): i32 {
-  return __be32(buf, from + 5) & MAX_WINDOW;
+  __be32(buf, from + 5) & MAX_WINDOW
 }
 
 pub function end_stream_at(buf: u8[], from: i32): bool {
-  return (buf[from + 4] as i32 & 1) != 0;
+  (buf[from + 4] as i32 & 1) != 0
 }
 ```
 
@@ -301,7 +301,7 @@ function __frame(kind: i32, flags: i32, stream: i32, payload: u8[]): Result[Fram
   if kind == SETTINGS {
     return __settings(flags, stream, payload);
   }
-  return __frame_rest(kind, flags, stream, payload);
+  __frame_rest(kind, flags, stream, payload)
 }
 
 function __frame_rest(kind: i32, flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -320,7 +320,7 @@ function __frame_rest(kind: i32, flags: i32, stream: i32, payload: u8[]): Result
   if kind == CONTINUATION {
     return __continuation(flags, stream, payload);
   }
-  return Ok(Unknown(UnknownFrame { kind: kind, flags: flags, stream: stream, payload: payload }));
+  Ok(Unknown(UnknownFrame { kind: kind, flags: flags, stream: stream, payload: payload }))
 }
 
 function __unpadded(flags: i32, stream: i32, payload: u8[]): Result[u8[], FrameError] {
@@ -334,7 +334,7 @@ function __unpadded(flags: i32, stream: i32, payload: u8[]): Result[u8[], FrameE
   if pad >= payload.len() {
     return Err(__connection(PROTOCOL_ERROR, "padding of " + pad.to_string() + " bytes in a payload of " + payload.len().to_string()));
   }
-  return Ok(__bytes_range(payload, 1, payload.len() - pad));
+  Ok(__bytes_range(payload, 1, payload.len() - pad))
 }
 
 function __data(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -343,7 +343,7 @@ function __data(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameErro
   }
   let n = payload.len();
   let body = __unpadded(flags, stream, payload)?;
-  return Ok(Data(DataFrame { stream: stream, end_stream: (flags & 1) != 0, padding: n - body.len(), data: body }));
+  Ok(Data(DataFrame { stream: stream, end_stream: (flags & 1) != 0, padding: n - body.len(), data: body }))
 }
 
 function __headers(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -361,12 +361,12 @@ function __headers(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameE
     priority = Some(__priority(block, 0));
     block = __bytes_range(block, 5, block.len());
   }
-  return Ok(Headers(HeadersFrame { stream: stream, end_stream: (flags & 1) != 0, end_headers: (flags & 4) != 0, priority: priority, block: block, padding: padding }));
+  Ok(Headers(HeadersFrame { stream: stream, end_stream: (flags & 1) != 0, end_headers: (flags & 4) != 0, priority: priority, block: block, padding: padding }))
 }
 
 function __priority(payload: u8[], at: i32): Priority {
   let word = __be32(payload, at);
-  return Priority { exclusive: word < 0, dependency: word & MAX_WINDOW, weight: payload[at + 4] as i32 + 1 };
+  Priority { exclusive: word < 0, dependency: word & MAX_WINDOW, weight: payload[at + 4] as i32 + 1 }
 }
 
 function __priority_frame(stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -376,7 +376,7 @@ function __priority_frame(stream: i32, payload: u8[]): Result[Frame, FrameError]
   if payload.len() != 5 {
     return Err(FrameError { code: FRAME_SIZE_ERROR, stream: stream, reason: "PRIORITY of " + payload.len().to_string() + " bytes" });
   }
-  return Ok(PriorityFrame(stream, __priority(payload, 0)));
+  Ok(PriorityFrame(stream, __priority(payload, 0)))
 }
 
 function __rst_stream(stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -386,7 +386,7 @@ function __rst_stream(stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if payload.len() != 4 {
     return Err(__connection(FRAME_SIZE_ERROR, "RST_STREAM of " + payload.len().to_string() + " bytes"));
   }
-  return Ok(RstStream(stream, __be32(payload, 0)));
+  Ok(RstStream(stream, __be32(payload, 0)))
 }
 
 function __settings(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -406,7 +406,7 @@ function __settings(flags: i32, stream: i32, payload: u8[]): Result[Frame, Frame
     settings = settings.append(__setting(payload[at] as i32 << 8 | payload[at + 1] as i32, __be32(payload, at + 2))?);
     at += 6;
   }
-  return Ok(Settings(ack, settings));
+  Ok(Settings(ack, settings))
 }
 ```
 
@@ -429,7 +429,7 @@ function __setting(id: i32, value: i32): Result[Setting, FrameError] {
   if value < 0 {
     return Ok(Setting { id: id, value: MAX_WINDOW });
   }
-  return Ok(Setting { id: id, value: value });
+  Ok(Setting { id: id, value: value })
 }
 
 function __push_promise(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -440,7 +440,7 @@ function __push_promise(flags: i32, stream: i32, payload: u8[]): Result[Frame, F
   if body.len() < 4 {
     return Err(__connection(FRAME_SIZE_ERROR, "PUSH_PROMISE shorter than its promised stream"));
   }
-  return Ok(PushPromise(PushPromiseFrame { stream: stream, promised: __be32(body, 0) & MAX_WINDOW, end_headers: (flags & 4) != 0, block: __bytes_range(body, 4, body.len()) }));
+  Ok(PushPromise(PushPromiseFrame { stream: stream, promised: __be32(body, 0) & MAX_WINDOW, end_headers: (flags & 4) != 0, block: __bytes_range(body, 4, body.len()) }))
 }
 
 function __ping(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -450,7 +450,7 @@ function __ping(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameErro
   if payload.len() != 8 {
     return Err(__connection(FRAME_SIZE_ERROR, "PING of " + payload.len().to_string() + " bytes"));
   }
-  return Ok(Ping((flags & 1) != 0, payload));
+  Ok(Ping((flags & 1) != 0, payload))
 }
 
 function __goaway(stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -460,7 +460,7 @@ function __goaway(stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if payload.len() < 8 {
     return Err(__connection(FRAME_SIZE_ERROR, "GOAWAY of " + payload.len().to_string() + " bytes"));
   }
-  return Ok(GoAway(GoAwayFrame { last_stream: __be32(payload, 0) & MAX_WINDOW, code: __be32(payload, 4), debug: __bytes_range(payload, 8, payload.len()) }));
+  Ok(GoAway(GoAwayFrame { last_stream: __be32(payload, 0) & MAX_WINDOW, code: __be32(payload, 4), debug: __bytes_range(payload, 8, payload.len()) }))
 }
 
 function __window_update(stream: i32, payload: u8[]): Result[Frame, FrameError] {
@@ -471,14 +471,14 @@ function __window_update(stream: i32, payload: u8[]): Result[Frame, FrameError] 
   if increment == 0 {
     return Err(FrameError { code: PROTOCOL_ERROR, stream: stream, reason: "WINDOW_UPDATE of 0" });
   }
-  return Ok(WindowUpdate(stream, increment));
+  Ok(WindowUpdate(stream, increment))
 }
 
 function __continuation(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream == 0 {
     return Err(__connection(PROTOCOL_ERROR, "CONTINUATION on stream 0"));
   }
-  return Ok(Continuation(stream, (flags & 4) != 0, payload));
+  Ok(Continuation(stream, (flags & 4) != 0, payload))
 }
 ```
 
@@ -556,7 +556,7 @@ function __flag(on: bool, bit: i32): i32 {
   if on {
     return bit;
   }
-  return 0;
+  0
 }
 
 function __framed(kind: i32, flags: i32, stream: i32, payload: u8[]): u8[] {
@@ -565,7 +565,7 @@ function __framed(kind: i32, flags: i32, stream: i32, payload: u8[]): u8[] {
   if n == 0 {
     return out;
   }
-  return __bytes_into(out, HEADER_LEN, payload, 0, n);
+  __bytes_into(out, HEADER_LEN, payload, 0, n)
 }
 ```
 
@@ -575,7 +575,7 @@ function __framed(kind: i32, flags: i32, stream: i32, payload: u8[]): u8[] {
 <<16 pub function header_into(own out: u8[], at: i32, kind: i32, flags: i32, stream: i32, len: i32): u8[]>>=
 pub function header_into(own out: u8[], at: i32, kind: i32, flags: i32, stream: i32, len: i32): u8[] {
   out = out.with(at, (len >> 16 & 255) as u8).with(at + 1, (len >> 8 & 255) as u8).with(at + 2, (len & 255) as u8).with(at + 3, kind as u8).with(at + 4, flags as u8);
-  return out.with(at + 5, (stream >> 24 & 255) as u8).with(at + 6, (stream >> 16 & 255) as u8).with(at + 7, (stream >> 8 & 255) as u8).with(at + 8, (stream & 255) as u8);
+  out.with(at + 5, (stream >> 24 & 255) as u8).with(at + 6, (stream >> 16 & 255) as u8).with(at + 7, (stream >> 8 & 255) as u8).with(at + 8, (stream & 255) as u8)
 }
 ```
 
@@ -618,15 +618,15 @@ pub function headers_data(own out: u8[], stream: i32, data: [u8], n: i32): u8[] 
     out = out.append(data[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function headers_bytes(stream: i32, end_stream: bool, end_headers: bool, block: u8[]): u8[] {
-  return __framed(HEADERS, __flag(end_stream, 1) | __flag(end_headers, 4), stream, block);
+  __framed(HEADERS, __flag(end_stream, 1) | __flag(end_headers, 4), stream, block)
 }
 
 pub function data_bytes(stream: i32, end_stream: bool, data: u8[]): u8[] {
-  return __framed(DATA, __flag(end_stream, 1), stream, data);
+  __framed(DATA, __flag(end_stream, 1), stream, data)
 }
 ```
 
@@ -640,7 +640,7 @@ function __priority_bytes(p: Priority): u8[] {
   if p.exclusive {
     out = out.with(0, (out[0] as i32 | 128) as u8);
   }
-  return out.append((p.weight - 1) as u8);
+  out.append((p.weight - 1) as u8)
 }
 
 function __settings_bytes(settings: Setting[]): u8[] {
@@ -648,18 +648,18 @@ function __settings_bytes(settings: Setting[]): u8[] {
   for s in settings {
     out = __be32_bytes(out.append((s.id >> 8 & 255) as u8).append((s.id & 255) as u8), s.value);
   }
-  return out;
+  out
 }
 
 function __be24(buf: u8[], at: i32): i32 {
-  return buf[at] as i32 << 16 | buf[at + 1] as i32 << 8 | buf[at + 2] as i32;
+  buf[at] as i32 << 16 | buf[at + 1] as i32 << 8 | buf[at + 2] as i32
 }
 
 function __be32(buf: u8[], at: i32): i32 {
-  return buf[at] as i32 << 24 | buf[at + 1] as i32 << 16 | buf[at + 2] as i32 << 8 | buf[at + 3] as i32;
+  buf[at] as i32 << 24 | buf[at + 1] as i32 << 16 | buf[at + 2] as i32 << 8 | buf[at + 3] as i32
 }
 
 function __be32_bytes(out: u8[], v: i32): u8[] {
-  return out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8);
+  out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8)
 }
 ```

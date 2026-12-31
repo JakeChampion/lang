@@ -13,13 +13,13 @@ function require(ok: bool, group: string): () {
 }
 
 function fixture(code: string): string {
-  return ".text\n__fn_caller:\n.cfi_startproc\n__fn_caller.r:\n" + code + "\nret\n.cfi_endproc\n";
+  ".text\n__fn_caller:\n.cfi_startproc\n__fn_caller.r:\n" + code + "\nret\n.cfi_endproc\n"
 }
 
 function sample(line: string): isa.Op {
   let p = isa.caller_program(fixture(line), "__fn_caller");
   require(p.error == "" && p.register_entry == 2 && p.ops.len() == 6, "sample extent " + line);
-  return p.ops[3];
+  p.ops[3]
 }
 
 function calls(): () {
@@ -72,11 +72,11 @@ function refusals(): () {
 }
 
 function same(a: isa.Op, b: isa.Op): bool {
-  return a.kind == b.kind && a.width == b.width && a.source == b.source && a.destination == b.destination && address_same(a, b) && a.immediate == b.immediate && a.condition == b.condition && a.target == b.target && a.symbol == b.symbol;
+  a.kind == b.kind && a.width == b.width && a.source == b.source && a.destination == b.destination && address_same(a, b) && a.immediate == b.immediate && a.condition == b.condition && a.target == b.target && a.symbol == b.symbol
 }
 
 function address_same(a: isa.Op, b: isa.Op): bool {
-  return a.base == b.base && a.index == b.index && a.scale == b.scale && a.offset == b.offset;
+  a.base == b.base && a.index == b.index && a.scale == b.scale && a.offset == b.offset
 }
 
 function actual(output: ssaprepare.Output): () {

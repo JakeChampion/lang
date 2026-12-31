@@ -134,13 +134,13 @@ def main():
     args.bundle.write_bytes(gzip.compress(json.dumps(document, separators=(',', ':')).encode(), mtime=0))
     if args.fern_fixtures:
         names = [f'RGB-{i}-17x9-o0-r1' for i in range(3)] + ['canonical-sampling-3-2-1', 'RGB-0-1x1-o0-r0', 'wide-neutral-257x9']
-        text = 'import "std/hex";\n\nfunction bytes(text: string): u8[] {\n return match (hex.decode(text)) { Ok(v) => v, Err(_) => [] };\n}\n\n'
+        text = 'import "std/hex";\n\nfunction bytes(text: string): u8[] {\n  match hex.decode(text) { Ok(v) => v, Err(_) => [] }\n}\n\n'
         for function, key in [('input', 'encoded_hex'), ('nearest', 'nearest_hex'), ('bilinear', 'bilinear_hex')]:
-            text += f'pub function {function}(index: i32): u8[] {{\n return match (index) {{\n'
+            text += f'pub function {function}(index: i32): u8[] {{\n  match index {{\n'
             for i, name in enumerate(names):
                 case = next(x for x in cases if x['name'] == name)
-                text += f'  {i} => bytes("{case[key]}"),\n'
-            text += '  _ => [],\n };\n}\n\n'
+                text += f'    {i} => bytes("{case[key]}"),\n'
+            text += '    _ => [],\n  }\n}\n\n'
         args.fern_fixtures.write_text(text)
     print('created', len(cases), 'cases,', sum(c['outcome'] == 'accepted' for c in cases), 'accepted,', sum('codec_reference' in c for c in cases), 'supplemental C RGB observations')
 

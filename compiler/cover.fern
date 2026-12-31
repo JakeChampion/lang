@@ -27,7 +27,7 @@ pub function instrument(m: ast.Module, files: string[], entry: string): ast.Modu
     }
   }
   function numbered(e: ast.Expr): ast.Expr {
-    return number_site(e, t);
+    number_site(e, t)
   }
   let funcs: ast.FuncDecl[] = [];
   for f in marked {
@@ -37,7 +37,7 @@ pub function instrument(m: ast.Module, files: string[], entry: string): ast.Modu
   for h in helpers.funcs {
     funcs = funcs.append(h);
   }
-  return ast.Module { ...m, funcs: funcs };
+  ast.Module { ...m, funcs: funcs }
 }
 
 function main_ret(m: ast.Module): string {
@@ -46,7 +46,7 @@ function main_ret(m: ast.Module): string {
       return f.ret_type;
     }
   }
-  return "-";
+  "-"
 }
 
 function site_key(e: ast.Expr): string {
@@ -82,7 +82,7 @@ function collect_site(e: ast.Expr, own seen: util.NameIndex): util.NameIndex {
   if key == "" || seen.has(key) {
     return seen;
   }
-  return util.grown(seen, key);
+  util.grown(seen, key)
 }
 
 function number_site(e: ast.Expr, t: util.NameIndex): ast.Expr {
@@ -91,7 +91,7 @@ function number_site(e: ast.Expr, t: util.NameIndex): ast.Expr {
     return e;
   }
   let n: ast.Expr = astbuild.e_number(util.i32_to_string(t.find(key)), "", false);
-  return ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [n], line: 0, col: 0, type_args: [], ty: "" });
+  ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [n], line: 0, col: 0, type_args: [], ty: "" })
 }
 
 function file_of(c: Ctx, line: i32): string {
@@ -99,33 +99,33 @@ function file_of(c: Ctx, line: i32): string {
   if f == "" {
     return c.entry;
   }
-  return f;
+  f
 }
 
 function line_key(c: Ctx, line: i32): string {
-  return "fern-cover: " + file_of(c, line) + ":" + util.i32_to_string(util.pos_line(line)) + " ";
+  "fern-cover: " + file_of(c, line) + ":" + util.i32_to_string(util.pos_line(line)) + " "
 }
 
 function branch_key(c: Ctx, line: i32, col: i32, edge: string): string {
-  return "fern-branch: " + file_of(c, line) + ":" + util.i32_to_string(util.pos_line(line)) + ":" + util.i32_to_string(col) + " " + edge + " ";
+  "fern-branch: " + file_of(c, line) + ":" + util.i32_to_string(util.pos_line(line)) + ":" + util.i32_to_string(col) + " " + edge + " "
 }
 
 function hit(key: string): ast.Expr {
   let k: ast.Expr = ast.ExprString(ast.ExprString { value: key, line: 0, col: 0 });
-  return ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [k], line: 0, col: 0, type_args: [], ty: "" });
+  ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [k], line: 0, col: 0, type_args: [], ty: "" })
 }
 
 function hit_stmt(key: string): ast.Stmt {
-  return ast.StmtExpr(ast.StmtExpr { value: hit(key), line: 0, op: ast.NoOp });
+  ast.StmtExpr(ast.StmtExpr { value: hit(key), line: 0, op: ast.NoOp })
 }
 
 function and(a: ast.Expr, b: ast.Expr): ast.Expr {
-  return ast.binary(ast.AndOp, a, b, 0, 0, "");
+  ast.binary(ast.AndOp, a, b, 0, 0, "")
 }
 
 function report_stmt(): ast.Stmt {
   let none: ast.Expr[] = [];
-  return ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: none, line: 0, col: 0, type_args: [], ty: "" }), line: 0, op: ast.NoOp });
+  ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: none, line: 0, col: 0, type_args: [], ty: "" }), line: 0, op: ast.NoOp })
 }
 
 function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: bool): ast.Stmt[] {
@@ -145,7 +145,7 @@ function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: bool): ast.Stmt[] {
       last = 0;
     }
   }
-  return out;
+  out
 }
 
 function transfers(st: ast.Stmt): bool {
@@ -181,7 +181,7 @@ function is_exit(st: ast.Stmt, c: Ctx): bool {
   if let ast.StmtExpr(x) = st {
     return c.exits.has(x.value);
   }
-  return false;
+  false
 }
 
 function guarded(cond: ast.Expr, c: Ctx, line: i32, exprs: bool): ast.Expr {
@@ -189,7 +189,7 @@ function guarded(cond: ast.Expr, c: Ctx, line: i32, exprs: bool): ast.Expr {
   if exprs {
     e = cover_expr(cond, c);
   }
-  return and(hit(branch_key(c, line, start_col(cond), "E")), e);
+  and(hit(branch_key(c, line, start_col(cond), "E")), e)
 }
 
 function opened(key: string, body: ast.Stmt[]): ast.Stmt[] {
@@ -197,14 +197,14 @@ function opened(key: string, body: ast.Stmt[]): ast.Stmt[] {
   for st in body {
     out = out.append(st);
   }
-  return out;
+  out
 }
 
 function maybe(e: ast.Expr, c: Ctx, exprs: bool): ast.Expr {
   if exprs {
     return cover_expr(e, c);
   }
-  return e;
+  e
 }
 
 function cover_stmt(st: ast.Stmt, c: Ctx, exprs: bool): ast.Stmt {
@@ -292,9 +292,9 @@ function start_col(e: ast.Expr): i32 {
 
 function cover_expr(e: ast.Expr, c: Ctx): ast.Expr {
   function visit(x: ast.Expr): ast.Expr {
-    return cover_node(x, c);
+    cover_node(x, c)
   }
-  return astwalk.map_expr(e, visit);
+  astwalk.map_expr(e, visit)
 }
 
 function cover_node(e: ast.Expr, c: Ctx): ast.Expr {
@@ -339,7 +339,7 @@ function cover_value_lambda(lm: ast.ExprLambda, c: Ctx): ast.Expr {
     }
   }
   let inner: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }), args: [], line: 0, col: 0, type_args: [], ty: "" });
-  return ast.ExprLambda(ast.ExprLambda { ...lm, origin: ast.BlockLambda, body: prefix.append(astbuild.s_return(inner)) });
+  ast.ExprLambda(ast.ExprLambda { ...lm, origin: ast.BlockLambda, body: prefix.append(astbuild.s_return(inner)) })
 }
 
 function helper_module(keys: string[], ret: string): ast.Module {
@@ -363,5 +363,5 @@ function helper_module(keys: string[], ret: string): ast.Module {
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, name: name });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }

@@ -52,14 +52,14 @@ pub opaque struct Cursor { index: Index, codec: Option[vorbis.Decoder], link: i3
 pub enum ReadEvent { Pending, Samples(vorbisfile.Audio), Finished }
 
 pub function default_limits(): Limits {
-  return Limits { file: vorbisfile.default_limits(), max_input_bytes: 16777216, max_packets: 1048576 };
+  Limits { file: vorbisfile.default_limits(), max_input_bytes: 16777216, max_packets: 1048576 }
 }
 
 function location(value: vorbisfile.Location, size: i32): Result[packets.Location, pcm.AudioError] {
   if value.page_offset < 0i64 || value.page_offset > size as i64 || value.offset < value.page_offset || value.offset > size as i64 || value.bytes < 1 || value.bytes > size - value.offset as i32 {
     return Err(pcm.Header);
   }
-  return Ok(packets.Location { page_offset: value.page_offset as i32, offset: value.offset as i32, bytes: value.bytes });
+  Ok(packets.Location { page_offset: value.page_offset as i32, offset: value.offset as i32, bytes: value.bytes })
 }
 
 // Append each scalar column only after packet and extent limits pass.
@@ -76,7 +76,7 @@ function append(own index: Index, value: vorbisfile.Indexed, end: i32): Result[I
     return Err(pcm.Header);
   }
   let Index { links, locations, raw_frames, starts, frames, positions, ends, header_ends, bytes, limits } = index;
-  return Ok(Index { links: links, locations: locations.append(at.page_offset).append(at.offset).append(at.bytes), raw_frames: raw_frames.append(value.raw_frames), starts: starts.append(value.start), frames: frames.append(value.frames), positions: positions.append(value.position), ends: ends.append(end), header_ends: header_ends, bytes: bytes, limits: limits });
+  Ok(Index { links: links, locations: locations.append(at.page_offset).append(at.offset).append(at.bytes), raw_frames: raw_frames.append(value.raw_frames), starts: starts.append(value.start), frames: frames.append(value.frames), positions: positions.append(value.position), ends: ends.append(end), header_ends: header_ends, bytes: bytes, limits: limits })
 }
 
 // An index under construction: the setup of the current link, its first
@@ -88,7 +88,7 @@ function begin(size: i32, limits: Limits): Result[Build, pcm.AudioError] {
     return Err(pcm.Limit);
   }
   let result = Index { links: [], locations: [], raw_frames: [], starts: [], frames: [], positions: [], ends: [], header_ends: [], bytes: size, limits: limits };
-  return Ok(Build { result: result, ready: None, first: 0, header_end: 0 });
+  Ok(Build { result: result, ready: None, first: 0, header_end: 0 })
 }
 
 // The index after one scan event. `at` is the end of the scanned bytes,
@@ -145,7 +145,7 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
     }
   }
   scanner.finish()?;
-  return Ok(build.result);
+  Ok(build.result)
 }
 
 // The index of a file of `size` bytes that `read` gives a part at a time:
@@ -186,7 +186,7 @@ pub function inspect_with(size: i64, read: (i64, i32) => Result[u8[], IoError], 
     }
   }
   audio(scanner.finish())?;
-  return Ok(build.result);
+  Ok(build.result)
 }
 
 function read_chunk(read: (i64, i32) => Result[u8[], IoError], offset: i32, size: i32): Result[u8[], source.ReadError] {
@@ -201,26 +201,26 @@ function read_chunk(read: (i64, i32) => Result[u8[], IoError], offset: i32, size
   if bytes.len() == 0 {
     return Err(source.ReadAudio(pcm.Header));
   }
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 // The bytes that `inspect_with` asks for at a time.
 const CHUNK: i32 = 65536;
 
 function audio[T](own value: Result[T, pcm.AudioError]): Result[T, source.ReadError] {
-  return match value { Ok(v) => Ok(v), Err(error) => Err(source.ReadAudio(error)) };
+  match value { Ok(v) => Ok(v), Err(error) => Err(source.ReadAudio(error)) }
 }
 
 pub function (value: Index) links(): [Link] {
-  return value.links[:];
+  value.links[:]
 }
 
 pub function (value: Index) packet_count(): i32 {
-  return value.frames.len();
+  value.frames.len()
 }
 
 pub function cursor(index: Index): Cursor {
-  return Cursor { index: index, codec: None, link: 0, packet: 0, target: 0i64, cold: true };
+  Cursor { index: index, codec: None, link: 0, packet: 0, target: 0i64, cold: true }
 }
 
 function selected(index: Index, link: Link, position: i64): i32 {
@@ -234,11 +234,11 @@ function selected(index: Index, link: Link, position: i64): i32 {
       hi = middle;
     }
   }
-  return lo;
+  lo
 }
 
 function valid_position(index: Index, link: i32, position: i64): bool {
-  return link >= 0 && link < index.links.len() && position >= 0i64 && position <= index.links[link].frames;
+  link >= 0 && link < index.links.len() && position >= 0i64 && position <= index.links[link].frames
 }
 
 pub function (own state: Cursor) seek(link: i32, position: i64): Result[Cursor, pcm.AudioError] {
@@ -252,18 +252,18 @@ pub function (own state: Cursor) seek(link: i32, position: i64): Result[Cursor, 
     return Err(pcm.Header);
   }
   let next = if previous == link { match codec { Some(value) => Some(value.reset()), None => None } } else { None };
-  return Ok(Cursor { index: index, codec: next, link: link, packet: start_packet, target: position, cold: true });
+  Ok(Cursor { index: index, codec: next, link: link, packet: start_packet, target: position, cold: true })
 }
 
 // The location `value` in a view that starts at the byte `base` of the file.
 function moved(value: packets.Location, base: i32): packets.Location {
-  return packets.Location { page_offset: value.page_offset - base, offset: value.offset - base, bytes: value.bytes };
+  packets.Location { page_offset: value.page_offset - base, offset: value.offset - base, bytes: value.bytes }
 }
 
 function load(input: [u8], base: i32, index: Index, link: Link): Result[vorbis.Decoder, pcm.AudioError] {
   let identification = packets.read(input, moved(link.identification, base), link.info.serial, index.limits.file.ogg.max_packet_bytes)?;
   let setup = packets.read(input, moved(link.setup, base), link.info.serial, index.limits.file.ogg.max_packet_bytes)?;
-  return vorbis.create(identification, setup, index.limits.file.codec);
+  vorbis.create(identification, setup, index.limits.file.codec)
 }
 
 function decode(own codec: vorbis.Decoder, input: [u8], base: i32, index: Index, packet: i32, serial: u32): Result[(vorbis.Decoder, vorbis.Frame), pcm.AudioError] {
@@ -273,7 +273,7 @@ function decode(own codec: vorbis.Decoder, input: [u8], base: i32, index: Index,
     return codec.decode_packet(input[location.offset:location.offset + location.bytes], index.limits.file.codec.audio);
   }
   let encoded = packets.read(input, location, serial, index.limits.file.ogg.max_packet_bytes)?;
-  return codec.decode_packet(encoded, index.limits.file.codec.audio);
+  codec.decode_packet(encoded, index.limits.file.codec.audio)
 }
 
 function clipped(own samples: f32[], first: i32, end: i32): f32[] {
@@ -284,7 +284,7 @@ function clipped(own samples: f32[], first: i32, end: i32): f32[] {
   for i in first..end {
     output = output.append(samples[i]);
   }
-  return output;
+  output
 }
 
 function complete(own state: Cursor): Result[(Cursor, ReadEvent), pcm.AudioError] {
@@ -292,7 +292,7 @@ function complete(own state: Cursor): Result[(Cursor, ReadEvent), pcm.AudioError
   let next_link = link + 1;
   let first = if next_link < index.links.len() { index.links[next_link].first } else { index.frames.len() };
   let next = Cursor { index: index, codec: None, link: next_link, packet: first, target: 0i64, cold: true };
-  return Ok((next, if next_link < index.links.len() { Pending } else { Finished }));
+  Ok((next, if next_link < index.links.len() { Pending } else { Finished }))
 }
 
 // The bytes of the file that the next step reads, as an offset and a
@@ -311,14 +311,14 @@ pub function (state: Cursor) want(): (i64, i32) {
     return (from as i64, index.header_ends[state.link] - from);
   }
   let from = index.locations[3 * state.packet];
-  return (from as i64, index.ends[state.packet] - from);
+  (from as i64, index.ends[state.packet] - from)
 }
 
 pub function (own state: Cursor) step(input: [u8]): Result[(Cursor, ReadEvent), pcm.AudioError] {
   if input.len() != state.index.bytes {
     return Err(pcm.Header);
   }
-  return state.step_view(input, 0i64);
+  state.step_view(input, 0i64)
 }
 
 // A step on the view `input` of the file from the byte `base`. The view
@@ -370,7 +370,7 @@ pub function (own state: Cursor) step_view(input: [u8], base: i64): Result[(Curs
     return Err(pcm.Limit);
   };
   let audio = vorbisfile.Audio { info: link.info, samples: samples, frames: count, position: position, granule: granule, packet_offset: cursor.index.locations[3 * packet + 1] as i64, page_offset: cursor.index.locations[3 * packet] as i64 };
-  return Ok((cursor, Samples(audio)));
+  Ok((cursor, Samples(audio)))
 }
 
 pub function (own state: Cursor) next(input: [u8]): Result[(Cursor, Option[vorbisfile.Audio]), pcm.AudioError] {

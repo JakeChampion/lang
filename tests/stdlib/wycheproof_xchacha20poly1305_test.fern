@@ -48,7 +48,7 @@ function check(key: string, iv: string, aad: string, msg: string, sealed: string
       }
     }
   }
-  return "";
+  ""
 }
 
 function test_group_1(): test.TestOutcome {
@@ -1277,7 +1277,7 @@ function test_group_1(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_2(): test.TestOutcome {
@@ -1286,7 +1286,7 @@ function test_group_2(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_3(): test.TestOutcome {
@@ -1295,7 +1295,7 @@ function test_group_3(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_4(): test.TestOutcome {
@@ -1304,7 +1304,7 @@ function test_group_4(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_5(): test.TestOutcome {
@@ -1313,7 +1313,7 @@ function test_group_5(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_6(): test.TestOutcome {
@@ -1322,7 +1322,7 @@ function test_group_6(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_7(): test.TestOutcome {
@@ -1331,7 +1331,7 @@ function test_group_7(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_8(): test.TestOutcome {
@@ -1340,7 +1340,7 @@ function test_group_8(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_9(): test.TestOutcome {
@@ -1349,7 +1349,7 @@ function test_group_9(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_10(): test.TestOutcome {
@@ -1358,7 +1358,7 @@ function test_group_10(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -1373,5 +1373,5 @@ function main(): i32 {
   r = r.it("keySize 256 ivSize 128 tagSize 128 (refused)", test_group_8);
   r = r.it("keySize 256 ivSize 160 tagSize 128 (refused)", test_group_9);
   r = r.it("keySize 256 ivSize 256 tagSize 128 (refused)", test_group_10);
-  return r.finish();
+  r.finish()
 }

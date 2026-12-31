@@ -11,12 +11,12 @@ function bitmap(e: jni.Env, factory: jni.Class, bytes: usize, n: i32, opts: usiz
   let args = jni.jvalues([bytes, 0 as usize, n as usize, opts]);
   let image = jni.call_static_object_method_a(e, factory, decode, args);
   jni.free_buffer(args);
-  return image;
+  image
 }
 
 function dimension(e: jni.Env, bitmap: usize, cls: jni.Class, name: string): i32 {
   let method = jni.get_method_id(e, cls, name, "()I");
-  return jni.call_int_method_a(e, bitmap, method, 0 as usize);
+  jni.call_int_method_a(e, bitmap, method, 0 as usize)
 }
 
 function pixels(e: jni.Env, image: usize): Option[draw.Image] {
@@ -36,7 +36,7 @@ function pixels(e: jni.Env, image: usize): Option[draw.Image] {
     let a = c >> 24 & 255;
     rgba = rgba.append(((c >> 16 & 255) * a / 255) as u8).append(((c >> 8 & 255) * a / 255) as u8).append(((c & 255) * a / 255) as u8).append(a as u8);
   }
-  return Some(draw.Image { width: w, height: h, pixels: rgba });
+  Some(draw.Image { width: w, height: h, pixels: rgba })
 }
 
 function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image] {
@@ -72,7 +72,7 @@ function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image]
   if jni.check(e).is_err() || image.is_null() {
     return None;
   }
-  return pixels(e, image.ref);
+  pixels(e, image.ref)
 }
 
 pub function decode(e: jni.Env, data: u8[], limit: i32): Option[draw.Image] {
@@ -86,7 +86,7 @@ pub function decode(e: jni.Env, data: u8[], limit: i32): Option[draw.Image] {
   if err.is_err() {
     return None;
   }
-  return image;
+  image
 }
 
 @import("libc.so", "pipe2")

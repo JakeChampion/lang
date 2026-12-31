@@ -136,7 +136,7 @@ function dtype_of(name: string): Option[Dtype] {
   if name == "BF16" {
     return Some(BF16);
   }
-  return None;
+  None
 }
 ```
 
@@ -208,7 +208,7 @@ pub function (e: Error) message(): string {
 }
 
 pub function (e: Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for Error {}
@@ -226,7 +226,7 @@ pub struct Entry { name: string, dtype: Dtype, shape: i32[], start: i32, count: 
 
 // The number of bytes of the tensor in the file.
 pub function (e: Entry) size(): i32 {
-  return e.count * e.dtype.width();
+  e.count * e.dtype.width()
 }
 
 // The tensors of a file, in the order of their data.
@@ -238,14 +238,14 @@ pub function (e: Entry) keeps_half(): bool {
     BF16 => true,
     _ => false,
   };
-  return bf16 && e.shape.len() == 2 && e.count > 0;
+  bf16 && e.shape.len() == 2 && e.count > 0
 }
 
 pub struct Header { entries: Entry[], places: Map[string, i32] }
 
 // The number of tensors.
 pub function (h: Header) len(): i32 {
-  return h.entries.len();
+  h.entries.len()
 }
 
 // The tensor with the name `name`.
@@ -272,7 +272,7 @@ function whole(v: json.JsonValue): Option[i32] {
   let Ok(n) = text.parse[i32]() else {
     return None;
   };
-  return Some(n);
+  Some(n)
 }
 
 function wholes(v: json.JsonValue): Option[i32[]] {
@@ -283,7 +283,7 @@ function wholes(v: json.JsonValue): Option[i32[]] {
   for item in items {
     out = out.append(whole(item)?);
   }
-  return Some(out);
+  Some(out)
 }
 
 // The number of values of the shape `shape`, when each value has `width`
@@ -297,7 +297,7 @@ function count_of(shape: i32[], width: i32): Option[i32] {
     }
     n *= extent;
   }
-  return Some(n);
+  Some(n)
 }
 
 function dtype_field(name: string, fields: json.JsonObject): Result[Dtype, Error] {
@@ -307,7 +307,7 @@ function dtype_field(name: string, fields: json.JsonObject): Result[Dtype, Error
   let Some(dtype) = dtype_of(kind) else {
     return Err(Unsupported(name, kind));
   };
-  return Ok(dtype);
+  Ok(dtype)
 }
 
 function shape_field(name: string, fields: json.JsonObject): Result[i32[], Error] {
@@ -317,7 +317,7 @@ function shape_field(name: string, fields: json.JsonObject): Result[i32[], Error
   let Some(shape) = wholes(value) else {
     return Err(BadField(name, "shape"));
   };
-  return Ok(shape);
+  Ok(shape)
 }
 
 // An offset that an i32 does not hold is after the end of each file that a
@@ -329,7 +329,7 @@ function offset(name: string, value: json.JsonValue): Result[i32, Error] {
   let Some(n) = whole(value) else {
     return Err(Outside(name));
   };
-  return Ok(n);
+  Ok(n)
 }
 
 function span_field(name: string, fields: json.JsonObject): Result[(i32, i32), Error] {
@@ -339,7 +339,7 @@ function span_field(name: string, fields: json.JsonObject): Result[(i32, i32), E
   if span.len() != 2 {
     return Err(BadField(name, "data_offsets"));
   }
-  return Ok((offset(name, span[0])?, offset(name, span[1])?));
+  Ok((offset(name, span[0])?, offset(name, span[1])?))
 }
 
 // The entry of the tensor `name`. `data` is the index of the first byte
@@ -360,7 +360,7 @@ function entry_of(name: string, value: json.JsonValue, data: i32, end: i32): Res
   if to - from != count * dtype.width() {
     return Err(WrongSize(name));
   }
-  return Ok(Entry { name: name, dtype: dtype, shape: shape, start: data + from, count: count });
+  Ok(Entry { name: name, dtype: dtype, shape: shape, start: data + from, count: count })
 }
 ```
 
@@ -372,7 +372,7 @@ function by_start(a: Entry, b: Entry): i32 {
   if a.start != b.start {
     return a.start - b.start;
   }
-  return a.size() - b.size();
+  a.size() - b.size()
 }
 
 // The JSON object of the header bytes `head`.
@@ -383,7 +383,7 @@ function fields_of(head: [u8]): Result[json.JsonObject, Error] {
   let Ok(json.JObject(fields)) = json.parse(text) else {
     return Err(HeaderNotJson);
   };
-  return Ok(fields);
+  Ok(fields)
 }
 
 // The header with the fields `fields`, for a file of `end` bytes whose
@@ -405,7 +405,7 @@ function header_of(fields: json.JsonObject, data: i32, end: i32): Result[Header,
     }
     places = places.insert(entries[i].name, i);
   }
-  return Ok(Header { entries: entries, places: places });
+  Ok(Header { entries: entries, places: places })
 }
 
 // The specification of the format has this limit for the header.
@@ -419,14 +419,14 @@ pub function header_length(first: [u8]): Result[i32, Error] {
   if size > HEADER_LIMIT {
     return Err(HeaderLength);
   }
-  return Ok(size as i32);
+  Ok(size as i32)
 }
 
 // The header with the bytes `head`, which come after the first 8 bytes of
 // a file. The function does not know the length of the file, so it does
 // not check that the data of each tensor is inside the file.
 pub function header(head: [u8]): Result[Header, Error] {
-  return header_of(fields_of(head)?, 8 + head.len(), 2147483647);
+  header_of(fields_of(head)?, 8 + head.len(), 2147483647)
 }
 
 // The header of the file `bytes`. It reads no data of a tensor.
@@ -442,7 +442,7 @@ pub function parse(bytes: [u8]): Result[Header, Error] {
   for i in 8..data {
     head = head.append(bytes[i]);
   }
-  return header_of(fields_of(head)?, data, bytes.len());
+  header_of(fields_of(head)?, data, bytes.len())
 }
 ```
 
@@ -485,7 +485,7 @@ pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dty
       }
     }
   }
-  return out;
+  out
 }
 
 // The values of the tensor `e` of the file `bytes`, in row-major order.
@@ -493,7 +493,7 @@ pub function read(bytes: [u8], e: Entry): Result[f32[], Error] {
   if e.start < 0 || e.count < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start {
     return Err(Truncated(e.name));
   }
-  return Ok(fill(__alloc_f32(e.count), 0, bytes, e.start, e.count, e.dtype));
+  Ok(fill(__alloc_f32(e.count), 0, bytes, e.start, e.count, e.dtype))
 }
 ```
 
@@ -506,7 +506,7 @@ pub struct Tensors { places: Map[string, i32], tensors: tensor.Tensor[] }
 
 // The number of tensors.
 pub function (t: Tensors) len(): i32 {
-  return t.tensors.len();
+  t.tensors.len()
 }
 
 // The tensor with the name `name`.
@@ -514,7 +514,7 @@ pub function (t: Tensors) find(name: string): Option[tensor.Tensor] {
   let Some(i) = t.places.get(name) else {
     return None;
   };
-  return Some(t.tensors[i]);
+  Some(t.tensors[i])
 }
 
 // The tensors of the file `bytes`.
@@ -532,7 +532,7 @@ pub function tensors(bytes: [u8]): Result[Tensors, Error] {
       all = all.append(tensor.of(e.shape, read(bytes, e)?));
     }
   }
-  return Ok(Tensors { places: h.places, tensors: all });
+  Ok(Tensors { places: h.places, tensors: all })
 }
 
 // All the tensors of the file `file`, which stays in use. A matrix of F32
@@ -555,6 +555,6 @@ pub function tensors_in(file: string): Result[Tensors, Error] {
       all = all.append(tensor.of(e.shape, read(bytes, e)?));
     }
   }
-  return Ok(Tensors { places: h.places, tensors: all });
+  Ok(Tensors { places: h.places, tensors: all })
 }
 ```

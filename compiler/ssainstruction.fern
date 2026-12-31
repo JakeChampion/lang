@@ -65,7 +65,7 @@ pub function moves_data(kind: Instruction): bool {
   if let MoveIns | LoadIns | StoreIns | MoveImmediateIns | PushIns | PopIns = kind {
     return true;
   }
-  return false;
+  false
 }
 
 // Does the instruction calculate a register from registers and immediates?
@@ -73,5 +73,5 @@ pub function computes(kind: Instruction): bool {
   if let BitScanIns | SubtractIns | AddIns | AndIns | NegateIns | ShiftLeftByClIns | ShiftRightByClIns = kind {
     return true;
   }
-  return false;
+  false
 }

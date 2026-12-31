@@ -17,7 +17,7 @@ pub function inferred_const_table(funcs: ast.FuncDecl[], names: string[], t: Con
       }
     }
   }
-  return ConstTable { names: found.names, values: values };
+  ConstTable { names: found.names, values: values }
 }
 
 pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
@@ -61,7 +61,7 @@ pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, params: params, body: astwalk.substitute_consts(fd.body, bound, named, t.values) });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
@@ -105,7 +105,7 @@ pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
     let fn_types = astwalk.TypeNames { index: index, params: util.append_all(fd.type_params, fd.all_type_params) };
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.rewrite_assoc_const_reads(fd.body, bound, fn_types, enums, enum_assoc) });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 // The consts whose uses become their value: each one without a type, and
@@ -117,7 +117,7 @@ pub function substituted_const_names(funcs: ast.FuncDecl[]): string[] {
       out = out.append(fd.name);
     }
   }
-  return out;
+  out
 }
 
 function typed_literal_const(fd: ast.FuncDecl): bool {
@@ -150,5 +150,5 @@ function const_value(fd: ast.FuncDecl, value: ast.Expr): ast.Expr {
       return ast.ExprNumber(ast.ExprNumber { ...n, suffix: "i32" });
     }
   }
-  return value;
+  value
 }

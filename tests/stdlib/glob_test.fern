@@ -2,21 +2,21 @@ import "std/test";
 import "std/glob" as glob;
 
 function test_literal(): test.TestOutcome {
-  return test.assert_true(glob.is_match("abc", "abc")
-    && !glob.is_match("abc", "abd"));
+  test.assert_true(glob.is_match("abc", "abc")
+    && !glob.is_match("abc", "abd"))
 }
 
 function test_star_no_cross(): test.TestOutcome {
-  return test.assert_true(glob.is_match("*.fern", "a.fern")
+  test.assert_true(glob.is_match("*.fern", "a.fern")
     && !glob.is_match("*.fern", "src/a.fern")
     && glob.is_match("src/*.fern", "src/a.fern")
-    && !glob.is_match("src/*.fern", "src/x/a.fern"));
+    && !glob.is_match("src/*.fern", "src/x/a.fern"))
 }
 
 function test_question(): test.TestOutcome {
-  return test.assert_true(glob.is_match("a?c", "abc")
+  test.assert_true(glob.is_match("a?c", "abc")
     && !glob.is_match("a?c", "ac")
-    && !glob.is_match("a?c", "a/c"));
+    && !glob.is_match("a?c", "a/c"))
 }
 
 function test_globstar(): test.TestOutcome {
@@ -35,7 +35,7 @@ function test_globstar(): test.TestOutcome {
   if glob.is_match("**/*.fern", "a.txt") {
     return test.fail("**/ wrong ext");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_char_class(): test.TestOutcome {
@@ -54,19 +54,19 @@ function test_char_class(): test.TestOutcome {
   if !glob.is_match("file[0-9].log", "file7.log") {
     return test.fail("digit range");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_negated_class(): test.TestOutcome {
-  return test.assert_true(glob.is_match("[!0-9]", "a")
-    && !glob.is_match("[!0-9]", "5"));
+  test.assert_true(glob.is_match("[!0-9]", "a")
+    && !glob.is_match("[!0-9]", "5"))
 }
 
 function test_edges(): test.TestOutcome {
-  return test.assert_true(glob.is_match("", "")
+  test.assert_true(glob.is_match("", "")
     && !glob.is_match("", "x")
     && glob.is_match("ab*", "ab")
-    && glob.is_match("**", "any/thing"));
+    && glob.is_match("**", "any/thing"))
 }
 
 function test_many_stars_finish(): test.TestOutcome {
@@ -74,15 +74,15 @@ function test_many_stars_finish(): test.TestOutcome {
   for i in 0..80 {
     text = text + "a";
   }
-  return test.assert_true(!glob.is_match("*a*a*a*a*a*a*a*a*a*a*b", text)
+  test.assert_true(!glob.is_match("*a*a*a*a*a*a*a*a*a*a*b", text)
     && glob.is_match("*a*a*a*a*a*a*a*a*a*a*", text)
     && !glob.is_match("**a**a**a**a**a**a**a**a**b", text)
-    && glob.is_match("**/a*a*a*a", "x/y/" + text));
+    && glob.is_match("**/a*a*a*a", "x/y/" + text))
 }
 
 // The options of a gitignore glob.
 function git_options(ci: bool): glob.GlobOptions {
-  return glob.GlobOptions { literal_separator: true, backslash_escape: true, case_insensitive: ci };
+  glob.GlobOptions { literal_separator: true, backslash_escape: true, case_insensitive: ci }
 }
 
 // Whether `pattern`, compiled with `opts`, matches each text: "1" or "0".
@@ -99,12 +99,12 @@ function matches(pattern: string, opts: glob.GlobOptions, texts: string[]): stri
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_compile_recursive(): test.TestOutcome {
   let o = git_options(false);
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       matches("**/foo", o, ["foo", "a/b/foo", "/foo", "a/foox", "xfoo"]),
       matches("foo/**", o, ["foo/a", "foo/a/b", "foo", "foo/"]),
@@ -116,12 +116,12 @@ function test_compile_recursive(): test.TestOutcome {
       matches("**a", o, ["a", "xa", "x/a"]),
     ],
     ["11100", "1101", "11100", "111", "1010", "1010", "110", "110"],
-  );
+  )
 }
 
 function test_compile_classes_and_groups(): test.TestOutcome {
   let o = git_options(false);
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       matches("[a-c]x", o, ["ax", "cx", "dx", "/x"]),
       matches("[!a-c]x", o, ["ax", "dx", "/x"]),
@@ -134,12 +134,12 @@ function test_compile_classes_and_groups(): test.TestOutcome {
       matches("a?c", o, ["abc", "a/c", "ac"]),
     ],
     ["1100", "011", "10", "110", "1100", "110", "10", "10", "100"],
-  );
+  )
 }
 
 function test_compile_options(): test.TestOutcome {
   let plain = glob.GlobOptions { literal_separator: false, backslash_escape: false, case_insensitive: false };
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       matches("*.TXT", git_options(true), ["a.txt", "A.TxT", "a.tx"]),
       matches("[A-C]x", git_options(true), ["bx", "BX"]),
@@ -151,12 +151,12 @@ function test_compile_options(): test.TestOutcome {
       matches("a\\b", plain, ["a\\b"]),
     ],
     ["110", "11", "00011", "001", "101", "11", "1", "1"],
-  );
+  )
 }
 
 function test_compile_errors(): test.TestOutcome {
   let o = git_options(false);
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       matches("a[", o, []),
       matches("[z-a]", o, []),
@@ -177,7 +177,7 @@ function test_compile_errors(): test.TestOutcome {
       "error parsing glob 'a\\': dangling '\\'",
       "error parsing glob 'a}b': unopened alternate group; use '[}]' to match an unopened alternate group",
     ],
-  );
+  )
 }
 
 // A long text and a glob with many stars: the automaton takes linear time.
@@ -188,14 +188,14 @@ function test_compile_many_stars(): test.TestOutcome {
   }
   let o = git_options(false);
   let long = slice_unchecked(text, 0, 70).to_owned();
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       matches("*a*a*a*a*a*a*a*a*a*a*b", o, [text]),
       matches("x/**/a*a*a*a", o, ["x/y/z/" + text]),
       matches("x/" + long + "*", o, ["x/" + text, "x/" + long, "x/b" + long, "x/" + long + "/c"]),
     ],
     ["0", "1", "1100"],
-  );
+  )
 }
 
 // The groups of a glob multiply. 12 groups of two give 4096 variants, which
@@ -204,21 +204,21 @@ function test_group_product_limit(): test.TestOutcome {
   let o = git_options(false);
   let at_limit = "{a,b}".repeat(12);
   let over = "{a,b}".repeat(24);
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       matches(at_limit, o, ["abababababab", "bbbbbbbbbbbb", "abc"]),
       matches(over, o, []),
       matches("{a,b}{c,d}{e,f}", o, ["ace", "bdf", "adf", "eca"]),
     ],
     ["110", "error parsing glob '" + over + "': more than 4096 alternates", "1110"],
-  );
+  )
 }
 
 // A pattern of 40000 literal bytes compiles in linear time.
 function test_long_literal(): test.TestOutcome {
   let o = git_options(false);
   let long = "ab".repeat(20000);
-  return test.assert_eq(matches(long, o, [long, long + "a"]), "10");
+  test.assert_eq(matches(long, o, [long, long + "a"]), "10")
 }
 
 function main(): i32 {
@@ -238,5 +238,5 @@ function main(): i32 {
   r = r.it("many stars finish", test_many_stars_finish);
   r = r.it("group product limit", test_group_product_limit);
   r = r.it("a long literal", test_long_literal);
-  return r.finish();
+  r.finish()
 }

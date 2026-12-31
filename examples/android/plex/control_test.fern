@@ -80,11 +80,11 @@ function page(start: i32): string {
     let k = (1000 + start + i).to_string();
     items = items.append("{\"ratingKey\":\"" + k + "\",\"type\":\"movie\",\"title\":\"Movie " + k + "\",\"year\":1999}");
   }
-  return "{\"MediaContainer\":{\"size\":" + n.to_string() + ",\"totalSize\":400,\"Metadata\":[" + items.join(",") + "]}}";
+  "{\"MediaContainer\":{\"size\":" + n.to_string() + ",\"totalSize\":400,\"Metadata\":[" + items.join(",") + "]}}"
 }
 
 function ok(body: string): plex.Reply {
-  return plex.Reply { status: 200, body: body.bytes(), error: "" };
+  plex.Reply { status: 200, body: body.bytes(), error: "" }
 }
 
 function query_value(u: string, key: string): string {
@@ -95,7 +95,7 @@ function query_value(u: string, key: string): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // The reply of the fake plex.tv and of the fake server. Its first address
@@ -210,11 +210,11 @@ function reply_to(r: plex.Request, sound: string): plex.Reply {
   if u.contains("/:/timeline") || u.contains("/:/scrobble") || u.contains("/transcode/universal/stop") || u.contains("/transcode/universal/ping") {
     return ok("");
   }
-  return plex.Reply { status: 404, body: [], error: "" };
+  plex.Reply { status: 404, body: [], error: "" }
 }
 
 function le32(v: i64): u8[] {
-  return [(v & 255i64) as u8, (v >> 8i64 & 255i64) as u8, (v >> 16i64 & 255i64) as u8, (v >> 24i64 & 255i64) as u8];
+  [(v & 255i64) as u8, (v >> 8i64 & 255i64) as u8, (v >> 16i64 & 255i64) as u8, (v >> 24i64 & 255i64) as u8]
 }
 
 // A BIF file of three thumbnails, one each hour.
@@ -237,7 +237,7 @@ function bif_bytes(): u8[] {
   for c in "AAABBC".as_bytes() {
     out = out.append(c);
   }
-  return out;
+  out
 }
 
 function reply_all(rs: plex.Request[], sound: string): plex.Reply[] {
@@ -245,7 +245,7 @@ function reply_all(rs: plex.Request[], sound: string): plex.Reply[] {
   for r in rs {
     out = out.append(reply_to(r, sound));
   }
-  return out;
+  out
 }
 
 // The sound track of part 11 that the last PUT of the log chose, or "".
@@ -257,7 +257,7 @@ function chosen_sound(log: Log): string {
       sound = u.split("audioStreamID=")[1].split("&")[0];
     }
   }
-  return sound;
+  sound
 }
 
 // The metadata of item 501 with the sound track `sound` chosen, as the
@@ -266,7 +266,7 @@ function movie_with_sound(sound: string): string {
   if sound != "22" {
     return MOVIE;
   }
-  return MOVIE.replace("\"English (AAC Stereo)\",\"selected\":true", "\"English (AAC Stereo)\"").replace("\"Commentary (AAC Stereo)\"", "\"Commentary (AAC Stereo)\",\"selected\":true");
+  MOVIE.replace("\"English (AAC Stereo)\",\"selected\":true", "\"English (AAC Stereo)\"").replace("\"Commentary (AAC Stereo)\"", "\"Commentary (AAC Stereo)\",\"selected\":true")
 }
 
 // What the fake device saw: the requests, the calls of the player and the
@@ -277,12 +277,12 @@ struct Log { voice: Cell[bool], urls: Cell[string[]], calls: Cell[string[]], fil
 
 function none_access(): android.AccessItem[] {
   let out: android.AccessItem[] = [];
-  return out;
+  out
 }
 
 function new_log(): Log {
   let none: string[] = [];
-  return Log { voice: cell_new(false), urls: cell_new(none), calls: cell_new(none), files: cell_new(none), decoders: cell_new(["video/avc", "audio/mp4a-latm"]), sound: cell_new(true), gpu: cell_new(false), languages: cell_new(["en-US"]), pip: cell_new(false), access: cell_new(none_access()), progress: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), ids: cell_new(42i64), focus: cell_new(true), parent: cell_new(""), media: cell_new("") };
+  Log { voice: cell_new(false), urls: cell_new(none), calls: cell_new(none), files: cell_new(none), decoders: cell_new(["video/avc", "audio/mp4a-latm"]), sound: cell_new(true), gpu: cell_new(false), languages: cell_new(["en-US"]), pip: cell_new(false), access: cell_new(none_access()), progress: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), ids: cell_new(42i64), focus: cell_new(true), parent: cell_new(""), media: cell_new("") }
 }
 
 function note(c: Cell[string[]], s: string): () {
@@ -294,7 +294,7 @@ function fetch(log: Log, rs: plex.Request[]): worker.Worker[plex.Reply[]] {
     note(log.urls, r.method + " " + r.url);
   }
   let sound = chosen_sound(log);
-  return worker.spawn_on(worker.inline(), (): plex.Reply[] => reply_all(rs, sound));
+  worker.spawn_on(worker.inline(), (): plex.Reply[] => reply_all(rs, sound))
 }
 
 function fake_image(w: i32, h: i32): Option[draw.Image] {
@@ -302,7 +302,7 @@ function fake_image(w: i32, h: i32): Option[draw.Image] {
   for i in 0..w * h {
     px = px.append(200u8).append(60u8).append(40u8).append(255u8);
   }
-  return Some(draw.Image { width: w, height: h, pixels: px });
+  Some(draw.Image { width: w, height: h, pixels: px })
 }
 
 function file_of(log: Log, path: string): string {
@@ -313,12 +313,12 @@ function file_of(log: Log, path: string): string {
       found = f.split_at(prefix.len()).1;
     }
   }
-  return found;
+  found
 }
 
 // A device at monotonic time `now` that draws on `f`.
 function fake(log: Log, now: i64, f: draw.Frame): control.Device {
-  return control.Device {
+  control.Device {
     mono_ms: (): i64 => now,
     read: (path: string): string => file_of(log, path),
     write: (path: string, text: string): () => note(log.files, path + "=" + text),
@@ -336,7 +336,7 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
           return Some("Inception");
         }
       }
-      return None;
+      None
     },
     voice_start: (): bool => true,
     voice_cancel: (): () => note(log.calls, "voice cancel"),
@@ -348,11 +348,11 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => fake_image(w, h),
     play: (uri: string): bool => {
       note(log.calls, "play " + uri);
-      return true;
+      true
     },
     show_video: (window: usize): bool => {
       note(log.calls, "show");
-      return true;
+      true
     },
     attach: (window: usize): bool => log.gpu.get(),
     detach: (): () => note(log.calls, "detach"),
@@ -364,13 +364,13 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
       } else {
         note(log.calls, "draw video with controls");
       }
-      return true;
+      true
     },
     hide_video: (): () => note(log.calls, "hide"),
     frame_rate: (window: usize, fps: f32): () => note(log.calls, "rate " + window.to_string() + " " + ((fps * 1000.0f32) as i32).to_string()),
     select_text: (index: i32): bool => {
       note(log.calls, "text " + index.to_string());
-      return true;
+      true
     },
     image_cues: (): ui.Picture[] => [ui.Picture { image: draw.Image { width: 2, height: 1, pixels: [255u8, 255u8, 255u8, 255u8, 0u8, 0u8, 0u8, 255u8] }, key: "", x: 0.25f32, y: 0.8f32, w: 0.5f32, h: 0.1f32 }],
     video_size: (): (i32, i32) => (1920, 1080),
@@ -386,7 +386,7 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
     audio_tracks: (): i32[] => [1, 2],
     select_track: (i: i32): bool => {
       note(log.calls, "track " + i.to_string());
-      return true;
+      true
     },
     set_speed: (rate: i32): () => note(log.calls, "speed " + rate.to_string()),
     pip: (on: bool): () => note(log.calls, "pip " + on.to_string()),
@@ -400,14 +400,14 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
       note(log.calls, "download " + r.url + " " + name + " " + title);
       let id = log.ids.get();
       log.ids.set(id + 1i64);
-      return id;
+      id
     },
     download_progress: (id: i64): download.Progress => log.progress.get(),
     download_remove: (id: i64): () => note(log.calls, "download remove " + id.to_string()),
     downloads_dir: "/sdcard/files",
     queue_next: (uri: string): bool => {
       note(log.calls, "next " + uri);
-      return true;
+      true
     },
     chain: (on: bool): () => note(log.calls, "chain " + on.to_string()),
     swap: (): () => note(log.calls, "swap"),
@@ -420,7 +420,7 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
     media_end: (): () => note(log.calls, "media end"),
     take_focus: (): bool => {
       note(log.calls, "focus");
-      return log.focus.get();
+      log.focus.get()
     },
     drop_focus: (): () => note(log.calls, "focus off"),
     ask_notifications: (): () => note(log.calls, "ask notifications"),
@@ -430,16 +430,16 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
     browse_parent: (r: browse.Request): string => log.parent.get(),
     browse_answer: (r: browse.Request, items: browse.Item[]): bool => {
       note(log.calls, "answer " + r.held.ref.to_string() + " " + items.map((it: browse.Item): string => it.id + "/" + it.playable.to_string()).join(","));
-      return true;
+      true
     },
     media_id: (m: browse.MediaId): string => log.media.get(),
     languages: log.languages.get(),
-  };
+  }
 }
 
 // The app after event `e` at monotonic time `now`.
 function at(own s: control.App, log: Log, now: i64, f: draw.Frame, e: android.Event): control.App {
-  return control.step(control.App { ...s, dev: fake(log, now, f) }, e);
+  control.step(control.App { ...s, dev: fake(log, now, f) }, e)
 }
 
 // Ticks until no request waits, from `now`.
@@ -448,17 +448,17 @@ function settle(own s: control.App, log: Log, now: i64, f: draw.Frame): control.
   for i in 0..30 {
     t = at(t, log, now, f, android.Tick);
   }
-  return t;
+  t
 }
 
 // The app after its window shows at time 0, with no files and no extras.
 function shown(log: Log, f: draw.Frame, server: string, token: string): control.App {
   let s = at(control.new(fake(log, 0i64, f), "/data", server, token, ""), log, 0i64, f, android.Start);
-  return settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f)
 }
 
 function centre(n: scene.Node): (i32, i32) {
-  return (n.x + n.w / 2, n.y + n.h / 2);
+  (n.x + n.w / 2, n.y + n.h / 2)
 }
 
 function node(s: control.App, act: string): Option[scene.Node] {
@@ -467,7 +467,7 @@ function node(s: control.App, act: string): Option[scene.Node] {
       return Some(n);
     }
   }
-  return None;
+  None
 }
 
 // A tap on the node with action `act`, then ticks.
@@ -477,7 +477,7 @@ function tap(own s: control.App, log: Log, now: i64, f: draw.Frame, act: string)
   };
   let (x, y) = centre(n);
   let t = at(s, log, now, f, android.Touch(0, x as f32, y as f32));
-  return settle(at(t, log, now + 50i64, f, android.Touch(1, x as f32, y as f32)), log, now + 50i64, f);
+  settle(at(t, log, now + 50i64, f, android.Touch(1, x as f32, y as f32)), log, now + 50i64, f)
 }
 
 function has_url(log: Log, part: string): bool {
@@ -486,7 +486,7 @@ function has_url(log: Log, part: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function has_call(log: Log, part: string): bool {
@@ -495,7 +495,7 @@ function has_call(log: Log, part: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function save_png(f: draw.Frame, name: string): () {
@@ -519,7 +519,7 @@ function save_png(f: draw.Frame, name: string): () {
 function signed_in(log: Log, f: draw.Frame): control.App {
   let s = shown(log, f, "", "");
   let t = tap(s, log, 100i64, f, "signin");
-  return settle(at(t, log, 2200i64, f, android.Tick), log, 2200i64, f);
+  settle(at(t, log, 2200i64, f, android.Tick), log, 2200i64, f)
 }
 
 function test_sign_in_reaches_home(): test.TestOutcome {
@@ -552,7 +552,7 @@ function test_sign_in_reaches_home(): test.TestOutcome {
   if control.setting(settings, "token") != "tok-1" || control.setting(settings, "server_uri") != "https://up.example:32400" {
     return test.fail("settings: " + settings);
   }
-  return test.assert_eq(control.setting(settings, "account") + " " + control.setting(settings, "account_lang") + " " + control.setting(settings, "account_subs"), "Ada fr 1");
+  test.assert_eq(control.setting(settings, "account") + " " + control.setting(settings, "account_lang") + " " + control.setting(settings, "account_subs"), "Ada fr 1")
 }
 
 function test_saved_server_opens_home(): test.TestOutcome {
@@ -564,7 +564,7 @@ function test_saved_server_opens_home(): test.TestOutcome {
   if has_url(log, "plex.tv") {
     return test.fail("a saved server went to plex.tv");
   }
-  return test.assert_eq((node(s, "hub:0:0").is_some() && node(s, "tab:3").is_some()).to_string(), "true");
+  test.assert_eq((node(s, "hub:0:0").is_some() && node(s, "tab:3").is_some()).to_string(), "true")
 }
 
 // A saved address that this network cannot reach: the app opens the home
@@ -582,7 +582,7 @@ function test_saved_server_moves_to_working_address(): test.TestOutcome {
   if !has_url(log, "https://up.example:32400/library/sections") || s.error.len() > 0 || node(s, "hub:0:0").is_none() {
     return test.fail("the home screen did not load from the address that answered: " + s.error);
   }
-  return test.assert_eq(file_of(log, "/data/settings").contains("server_uri=https://up.example:32400").to_string(), "true");
+  test.assert_eq(file_of(log, "/data/settings").contains("server_uri=https://up.example:32400").to_string(), "true")
 }
 
 // A saved address that works: the race again keeps the home screen, and
@@ -597,7 +597,7 @@ function test_saved_server_recheck_is_quiet(): test.TestOutcome {
   if !has_url(log, "/api/v2/resources") || sections != 1 {
     return test.fail("the race again loaded the home screen " + sections.to_string() + " times");
   }
-  return test.assert_eq((node(s, "hub:0:0").is_some() && s.base.uri == "https://up.example:32400").to_string(), "true");
+  test.assert_eq((node(s, "hub:0:0").is_some() && s.base.uri == "https://up.example:32400").to_string(), "true")
 }
 
 // A finger that rests on a poster for half a second opens its menu, and
@@ -642,7 +642,7 @@ function test_poster_menu(): test.TestOutcome {
   let back = tap(show, log, 2800i64, f, "back");
   let drag = at(at(back, log, 3000i64, f, android.Touch(0, x as f32, y as f32)), log, 3050i64, f, android.Touch(2, x as f32 + 60.0, y as f32));
   let after = at(drag, log, 3600i64, f, android.Tick);
-  return test.assert_eq(node(after, "menu:close").is_none().to_string(), "true");
+  test.assert_eq(node(after, "menu:close").is_none().to_string(), "true")
 }
 
 // The User row of the settings lists the users of the Plex Home. A user
@@ -678,7 +678,7 @@ function test_switch_home_user(): test.TestOutcome {
     return test.fail("the right PIN did not switch: " + done.client.token + " " + done.account + " " + done.screen.to_string());
   }
   let settings = file_of(log, "/data/settings");
-  return test.assert_eq(control.setting(settings, "token") + " " + control.setting(settings, "account_lang") + " " + control.setting(settings, "account_subs"), "kid-tok de 2");
+  test.assert_eq(control.setting(settings, "token") + " " + control.setting(settings, "account_lang") + " " + control.setting(settings, "account_subs"), "kid-tok de 2")
 }
 
 // A track plays on when the app goes away, and the media controls of
@@ -711,20 +711,20 @@ function test_music_media_controls(): test.TestOutcome {
   if count_calls(log, "ask notifications") != 1 {
     return test.fail("the app did not ask once for the permission of notifications");
   }
-  return test.assert_eq((has_call(log, "stop") && has_call(log, "media end") && !ended.play.active).to_string(), "true");
+  test.assert_eq((has_call(log, "stop") && has_call(log, "media end") && !ended.play.active).to_string(), "true")
 }
 
 // A key that goes down and up at time `now`, then ticks.
 function press(own s: control.App, log: Log, now: i64, f: draw.Frame, code: i32): control.App {
-  return settle(at(at(s, log, now, f, android.Key(code, 0)), log, now, f, android.Key(code, 1)), log, now, f);
+  settle(at(at(s, log, now, f, android.Key(code, 0)), log, now, f, android.Key(code, 1)), log, now, f)
 }
 
 function ringed(s: control.App): bool {
   let last = s.nodes[s.nodes.len() - 1];
-  return match last.paint {
+  match last.paint {
     scene.Outline(_, _, _) => s.focus.len() > 0,
     _ => false,
-  };
+  }
 }
 
 // The D-pad of a TV remote: the first key focuses the poster at the top
@@ -755,11 +755,11 @@ function test_remote_moves_focus(): test.TestOutcome {
   let touched = at(opened, log, 600i64, f, android.Touch(0, 10.0, 600.0));
   let cleared = touched.focus == "";
   let lifted = draw_now(touched, log, f);
-  return test.assert_eq((cleared && !ringed(lifted)).to_string(), "true");
+  test.assert_eq((cleared && !ringed(lifted)).to_string(), "true")
 }
 
 function draw_now(own s: control.App, log: Log, f: draw.Frame): control.App {
-  return at(s, log, 700i64, f, android.Touch(1, 10.0, 600.0));
+  at(s, log, 700i64, f, android.Touch(1, 10.0, 600.0))
 }
 
 // On the video, left and right seek as the buttons do, the centre shows
@@ -785,19 +785,19 @@ function test_remote_on_the_video(): test.TestOutcome {
   }
   let starts = count_calls(log, "start");
   let again = press(paused, log, 1400i64, f, 85);
-  return test.assert_eq((count_calls(log, "start") == starts + 1 && !again.play.paused).to_string(), "true");
+  test.assert_eq((count_calls(log, "start") == starts + 1 && !again.play.paused).to_string(), "true")
 }
 
 function count_calls(log: Log, call: string): i32 {
-  return log.calls.get().filter((c: string): bool => c == call).len();
+  log.calls.get().filter((c: string): bool => c == call).len()
 }
 
 function draws(log: Log): i32 {
-  return count_calls(log, "draw video");
+  count_calls(log, "draw video")
 }
 
 function frames(log: Log): i32 {
-  return count_calls(log, "frame");
+  count_calls(log, "frame")
 }
 
 function test_play_pause_and_stop(): test.TestOutcome {
@@ -854,7 +854,7 @@ function test_play_pause_and_stop(): test.TestOutcome {
   if !has_call(log, "stop") || !has_url(log, "state=stopped") || node(back, "play").is_none() {
     return test.fail("no stop and return");
   }
-  return test.assert_eq(has_url(log, "/:/scrobble").to_string(), "false");
+  test.assert_eq(has_url(log, "/:/scrobble").to_string(), "false")
 }
 
 // A phone with no AAC decoder gets a transcode of the whole item. The
@@ -879,7 +879,7 @@ function test_transcode_seeks_in_its_stream(): test.TestOutcome {
     return test.fail("a seek started a new transcode: " + log.calls.get().join(" | "));
   }
   let later = settle(ahead, log, 10500i64, f);
-  return test.assert_eq(has_url(log, "/video/:/transcode/universal/ping?session=").to_string(), "true");
+  test.assert_eq(has_url(log, "/video/:/transcode/universal/ping?session=").to_string(), "true")
 }
 
 // A file that plays as it is with no sound plays again as a transcode
@@ -908,7 +908,7 @@ function test_lost_sound_transcodes(): test.TestOutcome {
   if !lost.play.stream.transcode || lost.play.stream.offset_ms != 120000i64 {
     return test.fail("no transcode after the sound decoder stopped: " + log2.calls.get().join(" | "));
   }
-  return test.assert_eq(has_call(log2, "play https://up.example:32400/video/:/transcode/universal/start.m3u8?").to_string(), "true");
+  test.assert_eq(has_call(log2, "play https://up.example:32400/video/:/transcode/universal/start.m3u8?").to_string(), "true")
 }
 
 // A drag along the seek bar shows the time and the thumbnail under the
@@ -955,7 +955,7 @@ function test_drag_scrubs_with_thumbnails(): test.TestOutcome {
     scene.Picture(key, _, _) => key.starts_with("bif|"),
     _ => false,
   });
-  return test.assert_eq(left.len().to_string(), "0");
+  test.assert_eq(left.len().to_string(), "0")
 }
 
 // A video that plays on the GPU, with its first frame drawn.
@@ -963,7 +963,7 @@ function video_drawn(log: Log, f: draw.Frame): control.App {
   log.gpu.set(true);
   let playing = tap(tap(shown(log, f, "https://up.example:32400", "srv"), log, 100i64, f, "hub:1:0"), log, 200i64, f, "play");
   let ready = settle(at(playing, log, 300i64, f, android.Posted(19, 0 as usize)), log, 300i64, f);
-  return settle(at(ready, log, 350i64, f, android.Vsync(0i64)), log, 350i64, f);
+  settle(at(ready, log, 350i64, f, android.Vsync(0i64)), log, 350i64, f)
 }
 
 // The channel row of Android TV gets the items of the rows that the server
@@ -977,7 +977,7 @@ function test_channel_row(): test.TestOutcome {
   if sent.len() != 1 || !sent[0].starts_with("channel 501:movie:Inception:https://up.example:32400/photo/:/transcode?") || !sent[0].contains(" 502:movie:Amélie:") || sent[0].contains("77:") {
     return test.fail("the channel did not get the recent items: " + sent.join(" | "));
   }
-  return test.pass();
+  test.pass()
 }
 
 // The Search key of a remote opens the search with the keyboard, so the
@@ -992,7 +992,7 @@ function test_search_key(): test.TestOutcome {
   if searching.screen != ui.SEARCH || !searching.typing || !has_call(log, "field show") {
     return test.fail("the Search key did not open the search with the keyboard: " + log.calls.get().join(" | "));
   }
-  return test.pass();
+  test.pass()
 }
 
 // The play takes the audio focus, so another app stops. When a call or
@@ -1027,17 +1027,17 @@ function test_audio_focus(): test.TestOutcome {
     return test.fail("the play started with no focus");
   }
   let stopped = tap(refused, log, 2700i64, f, "back");
-  return test.assert_eq(has_call(log, "focus off").to_string(), "true");
+  test.assert_eq(has_call(log, "focus off").to_string(), "true")
 }
 
 // A tap at (x, y) at time `now`, then ticks.
 function tap_at(own s: control.App, log: Log, now: i64, f: draw.Frame, x: f32, y: f32): control.App {
   let t = at(s, log, now, f, android.Touch(0, x, y));
-  return settle(at(t, log, now + 30i64, f, android.Touch(1, x, y)), log, now + 30i64, f);
+  settle(at(t, log, now + 30i64, f, android.Touch(1, x, y)), log, now + 30i64, f)
 }
 
 function says(s: control.App, text: string): bool {
-  return s.nodes.filter((n: scene.Node): bool => n.say == text).len() > 0;
+  s.nodes.filter((n: scene.Node): bool => n.say == text).len() > 0
 }
 
 // A second tap soon after the first at the left of the video seeks back 10
@@ -1074,7 +1074,7 @@ function test_double_tap_seeks(): test.TestOutcome {
   let high = (H / 4) as f32;
   let middle = tap_at(tap_at(gone, log, 4000i64, f, (W / 2) as f32, high), log, 4200i64, f, (W / 2) as f32, high);
   let slow = tap_at(tap_at(middle, log, 9000i64, f, (W / 5) as f32, high), log, 9600i64, f, (W / 5) as f32, high);
-  return test.assert_eq((count_seeks(log) - seeks).to_string(), "2");
+  test.assert_eq((count_seeks(log) - seeks).to_string(), "2")
 }
 
 // A drag up the left half of the video makes the window brighter, and a
@@ -1116,11 +1116,11 @@ function test_drag_sets_light_and_volume(): test.TestOutcome {
   }
   let shown = tap(pulled, log, 3000i64, f, "overlay");
   let back = tap(shown, log, 3100i64, f, "back");
-  return test.assert_eq(has_call(log, "light -1000").to_string(), "true");
+  test.assert_eq(has_call(log, "light -1000").to_string(), "true")
 }
 
 function count_seeks(log: Log): i32 {
-  return log.calls.get().filter((c: string): bool => c.starts_with("seek ")).len();
+  log.calls.get().filter((c: string): bool => c.starts_with("seek ")).len()
 }
 
 // The sheet of tracks: a second sound track of a file that plays as it is
@@ -1169,7 +1169,7 @@ function test_tracks_sheet(): test.TestOutcome {
   if log.urls.get().filter((u: string): bool => u.contains("/video/:/transcode/universal/stop?")).len() == 0 {
     return test.fail("the transcode of the old tracks did not stop");
   }
-  return test.assert_eq(started.play.held.to_string() + " " + has_call(log, "audioStreamID=21").to_string(), "false true");
+  test.assert_eq(started.play.held.to_string() + " " + has_call(log, "audioStreamID=21").to_string(), "false true")
 }
 
 // An item of a row has no tracks, so its play starts with no choice. The
@@ -1198,7 +1198,7 @@ function test_resume_takes_remembered_sound(): test.TestOutcome {
   if going.play.choice.audio != "22" || picks_now != picks + 1 {
     return test.fail("the play again started with the first sound: " + going.play.choice.audio + " " + log.calls.get().join(" | "));
   }
-  return test.assert_eq(going.play.stream.transcode.to_string(), "false");
+  test.assert_eq(going.play.stream.transcode.to_string(), "false")
 }
 
 // The speed button gives the next rate. The player takes it at once while
@@ -1226,7 +1226,7 @@ function test_full_screen_button(): test.TestOutcome {
   let again = tap(back, log, 700i64, f, "turn");
   let left = settle(at(at(again, log, 800i64, f, android.Key(4, 0)), log, 800i64, f, android.Key(4, 1)), log, 800i64, f);
   let gave = log.calls.get().filter((c: string): bool => c == "turn false").len();
-  return test.assert_eq((left.screen != ui.PLAYER && !left.turned && gave == 2).to_string(), "true");
+  test.assert_eq((left.screen != ui.PLAYER && !left.turned && gave == 2).to_string(), "true")
 }
 
 function test_speed_button(): test.TestOutcome {
@@ -1253,7 +1253,7 @@ function test_speed_button(): test.TestOutcome {
     return test.fail("the start after the pause did not take the rate: " + calls.join(" | "));
   }
   let again = control.new(fake(log, 900i64, f), "/data", "https://up.example:32400", "srv", "");
-  return test.assert_eq(again.speed.to_string(), "150");
+  test.assert_eq(again.speed.to_string(), "150")
 }
 
 // With Auto, a play starts at Original. One stall changes nothing, and a
@@ -1280,7 +1280,7 @@ function test_auto_quality_steps_down(): test.TestOutcome {
   if count_plays(log) != plays + 1 || !has_call(log, "videoResolution=1920x1080") {
     return test.fail("two stalls in a minute did not lower the quality: " + log.calls.get().join(" | "));
   }
-  return test.assert_eq(twice.play.level.to_string(), "1");
+  test.assert_eq(twice.play.level.to_string(), "1")
 }
 
 // The app takes the first language of the person that it has texts for.
@@ -1301,7 +1301,7 @@ function test_texts_in_the_language_of_the_person(): test.TestOutcome {
   let other = new_log();
   other.languages.set(["ja-JP"]);
   let english = shown(other, f, "", "");
-  return test.assert_eq(says(english, "Sign in with Plex").to_string(), "true");
+  test.assert_eq(says(english, "Sign in with Plex").to_string(), "true")
 }
 
 // The last track that the player took, by its part.
@@ -1312,7 +1312,7 @@ function last_part(log: Log): string {
       found = c.split_at("play https://up.example:32400/library/parts/".len()).1.split_at(2).0;
     }
   }
-  return found;
+  found
 }
 
 // An album plays its tracks in order, and Next goes to the next one. Repeat
@@ -1330,7 +1330,7 @@ function test_artist_plays_all(): test.TestOutcome {
   if !has_url(log, "/library/metadata/702/allLeaves") || last_part(log) != "71" || artist.play.queue.len() != 2 || artist.error != "" {
     return test.fail("the artist did not play all of its tracks: " + artist.error + " " + log.calls.get().join(" | "));
   }
-  return test.pass();
+  test.pass()
 }
 
 // Back on the player of music shows the screen before, and the music plays
@@ -1363,7 +1363,7 @@ function test_back_keeps_music(): test.TestOutcome {
   if count_calls(log, "stop") != stops + 1 || again.screen != ui.PLAYER || !again.play.active {
     return test.fail("a new play did not stop the music first: " + log.calls.get().join(" | "));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_album_queue_repeat_and_sleep(): test.TestOutcome {
@@ -1426,7 +1426,7 @@ function test_album_queue_repeat_and_sleep(): test.TestOutcome {
   if count_plays(log) != plays || ended.play.active {
     return test.fail("the sleep timer at the end played a next track: " + log.calls.get().join(" | "));
   }
-  return test.pass();
+  test.pass()
 }
 
 // A video that plays lets Android show it in a picture-in-picture window,
@@ -1450,7 +1450,7 @@ function test_picture_in_picture(): test.TestOutcome {
   if !away.play.paused || !has_call(log, "pip false") {
     return test.fail("the video did not pause when the app went away: " + log.calls.get().join(" | "));
   }
-  return test.pass();
+  test.pass()
 }
 
 // A video that stops part of the way goes on the Watch Next row of Android
@@ -1467,7 +1467,7 @@ function test_watch_next(): test.TestOutcome {
   }
   let again = settle(at(tap(back, log, 600i64, f, "play"), log, 700i64, f, android.Posted(19, 0 as usize)), log, 700i64, f);
   let ended = settle(at(again, log, 800i64, f, android.Posted(20, 0 as usize)), log, 800i64, f);
-  return test.assert_eq(has_call(log, "watch next drop 501").to_string(), "true");
+  test.assert_eq(has_call(log, "watch next drop 501").to_string(), "true")
 }
 
 // A SubRip file beside the video plays with the file as it is: the app
@@ -1487,7 +1487,7 @@ function test_drawn_subtitles(): test.TestOutcome {
     return test.fail("the app did not ask for the subtitle file: " + log.urls.get().join(" | "));
   }
   let shown = settle(chosen, log, 800i64, f);
-  return test.assert_eq(says(shown, "Hello from SRT").to_string(), "true");
+  test.assert_eq(says(shown, "Hello from SRT").to_string(), "true")
 }
 
 // The home screen gives TalkBack each poster by its title, with a click
@@ -1517,7 +1517,7 @@ function test_accessibility(): test.TestOutcome {
   }
   let again = shown(log, f, "https://up.example:32400", "srv");
   let detail = settle(at(again, log, 200i64, f, android.Access(poster, android.ACCESS_CLICK)), log, 200i64, f);
-  return test.assert_eq((detail.screen == ui.DETAIL).to_string(), "true");
+  test.assert_eq((detail.screen == ui.DETAIL).to_string(), "true")
 }
 
 // The tap name of the poster of the item `key` on the screen.
@@ -1535,7 +1535,7 @@ function poster_of(s: control.App, key: string): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // A finger that rests on the poster `act` from `now` opens its menu.
@@ -1545,7 +1545,7 @@ function hold(own s: control.App, log: Log, now: i64, f: draw.Frame, act: string
   };
   let (x, y) = centre(n);
   let held = at(at(s, log, now, f, android.Touch(0, x as f32, y as f32)), log, now + 550i64, f, android.Tick);
-  return settle(at(held, log, now + 600i64, f, android.Touch(1, x as f32, y as f32)), log, now + 600i64, f);
+  settle(at(held, log, now + 600i64, f, android.Touch(1, x as f32, y as f32)), log, now + 600i64, f)
 }
 
 // Download in the menu of a poster asks for the metadata of the item and
@@ -1631,7 +1631,7 @@ function test_downloads(): test.TestOutcome {
   if conversions.len() != 1 || !conversions[0].contains("protocol=http&") || !conversions[0].contains("container%3Dmkv") || !conversions[0].ends_with(" 502.transcode.mkv Inception") || converted.error != "" {
     return test.fail("a file that needs a transcode did not download as one: " + log.calls.get().join(" | "));
   }
-  return test.assert_eq((converted.downloads.len() == 1 && converted.downloads[0].file == "502.transcode.mkv").to_string(), "true");
+  test.assert_eq((converted.downloads.len() == 1 && converted.downloads[0].file == "502.transcode.mkv").to_string(), "true")
 }
 
 // The sheet of tracks of a download lists the tracks of its file, and a
@@ -1686,7 +1686,7 @@ function test_downloaded_tracks(): test.TestOutcome {
   if !one_sound || count_plays(log) != at_start || shown_sub.play.cues.len() == 0 {
     return test.fail("the transcode did not list its own tracks, or left its file: " + log.calls.get().join(" | "));
   }
-  return test.assert_eq(shown_sub.play.stream.url, "file:///sdcard/files/502.transcode.mkv");
+  test.assert_eq(shown_sub.play.stream.url, "file:///sdcard/files/502.transcode.mkv")
 }
 
 // Download all in the menu of a season downloads each of its episodes. The
@@ -1757,7 +1757,7 @@ function test_download_all_and_the_screen(): test.TestOutcome {
   let again = tap(settle(control.App { ...lifted, h: H, scroll: 0, dirty: true }, log, 7000i64, f), log, 7100i64, f, "hub:0:0");
   let plays = count_plays(log);
   let played = tap(again, log, 7200i64, f, "play");
-  return test.assert_eq((count_plays(log) == plays + 1 && has_call(log, "play file:///sdcard/files/") && played.screen == ui.PLAYER).to_string(), "true");
+  test.assert_eq((count_plays(log) == plays + 1 && has_call(log, "play file:///sdcard/files/") && played.screen == ui.PLAYER).to_string(), "true")
 }
 
 // While a track of an album plays, the second player prepares the next
@@ -1805,11 +1805,11 @@ function test_gapless_album(): test.TestOutcome {
   if count_plays(log) != plays + 1 || last_part(log) != "73" {
     return test.fail("the end of the track after a failed next track did not play on: " + log.calls.get().join(" | "));
   }
-  return test.pass();
+  test.pass()
 }
 
 function count_plays(log: Log): i32 {
-  return log.calls.get().filter((c: string): bool => c.starts_with("play ")).len();
+  log.calls.get().filter((c: string): bool => c.starts_with("play ")).len()
 }
 
 // The first connection that answered wins, unless a better one still
@@ -1817,7 +1817,7 @@ function count_plays(log: Log): i32 {
 // worse one that answered.
 function test_connection_race(): test.TestOutcome {
   let got = [control.winner([0, 1], false), control.winner([0, 1], true), control.winner([2, 1], false), control.winner([1, 0], false), control.winner([2, 2], false), control.winner([0, 0], true)];
-  return test.assert_eq(got.map((k: i32): string => k.to_string()).join(" "), "-1 1 1 0 -1 -1");
+  test.assert_eq(got.map((k: i32): string => k.to_string()).join(" "), "-1 1 1 0 -1 -1")
 }
 
 // In an intro, a Skip intro button shows over the video with no controls,
@@ -1841,7 +1841,7 @@ function test_skip_intro(): test.TestOutcome {
     return test.fail("the skip button did not draw over the video");
   }
   let skipped = tap(drawn, log, 1100i64, f, "skip");
-  return test.assert_eq(has_call(log, "seek 130000").to_string(), "true");
+  test.assert_eq(has_call(log, "seek 130000").to_string(), "true")
 }
 
 // The detail screen of a season that plays its first episode, with the
@@ -1851,7 +1851,7 @@ function season_playing(log: Log, f: draw.Frame): control.App {
   let season = plex.Item { ...plex.no_item(), key: "600", kind: "season", title: "Season 1" };
   let detail = settle(control.App { ...home, screen: ui.DETAIL, item: season, children: plex.parse_items(EPISODES).items, dirty: true }, log, 100i64, f);
   let playing = tap(detail, log, 200i64, f, "play");
-  return settle(at(playing, log, 300i64, f, android.Posted(19, 0 as usize)), log, 300i64, f);
+  settle(at(playing, log, 300i64, f, android.Posted(19, 0 as usize)), log, 300i64, f)
 }
 
 // In the credits, a card shows the next episode and counts down from 10
@@ -1873,7 +1873,7 @@ function test_up_next_plays(): test.TestOutcome {
   }
   let reported = settle(next, log, 12000i64, f);
   let stops = log.urls.get().filter((u: string): bool => u.contains("ratingKey=503") && u.contains("state=stopped"));
-  return test.assert_eq((stops.len() == 1 && stops[0].contains("&time=8880000&duration=8880000")).to_string(), "true");
+  test.assert_eq((stops.len() == 1 && stops[0].contains("&time=8880000&duration=8880000")).to_string(), "true")
 }
 
 // While the card shows, the second player prepares the next episode. At
@@ -1909,7 +1909,7 @@ function test_up_next_prepares_early(): test.TestOutcome {
     return test.fail("no metadata of the next episode");
   }
   let stops = log.urls.get().filter((u: string): bool => u.contains("ratingKey=503") && u.contains("state=stopped"));
-  return test.assert_eq((stops.len() == 1 && stops[0].contains("&time=8880000&duration=8880000")).to_string(), "true");
+  test.assert_eq((stops.len() == 1 && stops[0].contains("&time=8880000&duration=8880000")).to_string(), "true")
 }
 
 // Cancel on the card hides it, the second player lets the next episode go,
@@ -1928,7 +1928,7 @@ function test_up_next_cancel(): test.TestOutcome {
     return test.fail("the second player kept the next episode: " + log.calls.get().join(" | "));
   }
   let later = settle(off, log, 20000i64, f);
-  return test.assert_eq((count_plays(log) - plays).to_string(), "0");
+  test.assert_eq((count_plays(log) - plays).to_string(), "0")
 }
 
 function test_library_pages(): test.TestOutcome {
@@ -1953,7 +1953,7 @@ function test_library_pages(): test.TestOutcome {
     i += 1;
   }
   t = settle(at(t, log, 400i64, f, android.Touch(1, 270.0, -3680.0)), log, 400i64, f);
-  return test.assert_eq((has_url(log, "X-Plex-Container-Start=60&") && !has_url(log, "X-Plex-Container-Start=180&")).to_string(), "true");
+  test.assert_eq((has_url(log, "X-Plex-Container-Start=60&") && !has_url(log, "X-Plex-Container-Start=180&")).to_string(), "true")
 }
 
 // The title order shows a strip of the first letters. A drag along it and
@@ -1976,7 +1976,7 @@ function test_library_letters(): test.TestOutcome {
     return test.fail("the drag to B did not show its first item: " + log.urls.get().join(" | "));
   }
   let c = tap(slid, log, 400i64, f, "letter:2");
-  return test.assert_eq((has_url(log, "X-Plex-Container-Start=120&") && node(c, "grid:150").is_some() && !has_url(log, "X-Plex-Container-Start=240&")).to_string(), "true");
+  test.assert_eq((has_url(log, "X-Plex-Container-Start=120&") && node(c, "grid:150").is_some() && !has_url(log, "X-Plex-Container-Start=240&")).to_string(), "true")
 }
 
 // The chip of the order moves to the next order and loads the library again
@@ -1995,7 +1995,7 @@ function test_library_sort_and_filter(): test.TestOutcome {
   if !has_url(log, "sort=year%3Adesc&includeGuids=0&unwatched=1") || node(fresh, "unwatched:0").is_none() {
     return test.fail("no filter of the items not watched: " + log.urls.get().join(" | "));
   }
-  return test.assert_eq(node(fresh, "sort:2").is_some().to_string(), "true");
+  test.assert_eq(node(fresh, "sort:2").is_some().to_string(), "true")
 }
 
 // A quick swipe up the library lets the grid move on after the finger
@@ -2029,7 +2029,7 @@ function test_fling_moves_the_library(): test.TestOutcome {
     return test.fail("a touch did not stop the fling");
   }
   let e = at(at(d, log, 530i64, f, android.Touch(1, 270.0, 500.0)), log, 540i64, f, android.Vsync(9000000000i64));
-  return test.assert_eq(e.scroll.to_string(), at_d.to_string());
+  test.assert_eq(e.scroll.to_string(), at_d.to_string())
 }
 
 // With a GPU, the screen draws at the vsync after it changed, and not at
@@ -2047,7 +2047,7 @@ function test_gpu_draws_at_the_vsync(): test.TestOutcome {
   }
   let drawn = at(sections, log, 200i64, f, android.Vsync(1000000000i64));
   let again = at(drawn, log, 210i64, f, android.Vsync(1016000000i64));
-  return test.assert_eq((count_calls(log, "present screen") - before).to_string(), "1");
+  test.assert_eq((count_calls(log, "present screen") - before).to_string(), "1")
 }
 
 function test_voice_search(): test.TestOutcome {
@@ -2066,7 +2066,7 @@ function test_voice_search(): test.TestOutcome {
   }
   t = tap(t, log, 300i64, f, "voice");
   t = at(t, log, 400i64, f, android.Pause);
-  return test.assert_eq((!t.listening && has_call(log, "voice cancel")).to_string(), "true");
+  test.assert_eq((!t.listening && has_call(log, "voice cancel")).to_string(), "true")
 }
 
 function test_search_types_and_asks(): test.TestOutcome {
@@ -2095,7 +2095,7 @@ function test_search_types_and_asks(): test.TestOutcome {
   if !has_url(log, "/hubs/search?query=inc&") {
     return test.fail("no search for inc: " + log.urls.get().join(" | "));
   }
-  return test.assert_eq(node(t, "hub:0:0").is_some().to_string(), "true");
+  test.assert_eq(node(t, "hub:0:0").is_some().to_string(), "true")
 }
 
 // The keyboard of the system types through the text field, and its action
@@ -2111,7 +2111,7 @@ function test_search_from_text_field(): test.TestOutcome {
   if !has_url(log, "/hubs/search?query=Incep&") {
     return test.fail("no search for Incep: " + log.urls.get().join(" | "));
   }
-  return test.assert_eq(has_call(log, "field hide").to_string() + " " + has_call(log, "field set").to_string(), "true false");
+  test.assert_eq(has_call(log, "field hide").to_string() + " " + has_call(log, "field set").to_string(), "true false")
 }
 
 function test_back_and_sign_out(): test.TestOutcome {
@@ -2129,7 +2129,7 @@ function test_back_and_sign_out(): test.TestOutcome {
     return test.fail("the token stayed");
   }
   let gone = at(at(out, log, 3200i64, f, android.Key(4, 0)), log, 3200i64, f, android.Key(4, 1));
-  return test.assert_eq(has_call(log, "finish").to_string(), "true");
+  test.assert_eq(has_call(log, "finish").to_string(), "true")
 }
 
 // The back key of Android does what the close or back control of the screen
@@ -2187,7 +2187,7 @@ function test_system_back_is_the_app_back(): test.TestOutcome {
     return test.fail("back did not go back from the list of the users");
   }
   let out = press(press(settings, log, 3500i64, f, 4), log, 3600i64, f, 4);
-  return test.assert_eq(has_call(log, "finish").to_string(), "true");
+  test.assert_eq(has_call(log, "finish").to_string(), "true")
 }
 
 // The phone speaks English, so a film whose server remembers the French
@@ -2216,7 +2216,7 @@ function test_language_picks_the_tracks(): test.TestOutcome {
   // A choice on the sheet holds for the item over the language.
   let sheet = tap(tap(ready, log, 200i64, f, "overlay"), log, 300i64, f, "tracks");
   let french = settle(tap(sheet, log, 400i64, f, "audio:41"), log, 450i64, f);
-  return test.assert_eq(control.setting(file_of(log, "/data/settings"), "picked") + " " + french.play.choice.audio, french.play.item.key + " 41");
+  test.assert_eq(control.setting(file_of(log, "/data/settings"), "picked") + " " + french.play.choice.audio, french.play.item.key + " 41")
 }
 
 // A transcode plays the tracks that the server remembers, so a film whose
@@ -2237,7 +2237,7 @@ function test_language_holds_a_transcode(): test.TestOutcome {
     }
   }
   let put = has_url(log, "PUT https://up.example:32400/library/parts/14?audioStreamID=43&subtitleStreamID=51&allParts=1");
-  return test.assert_eq(waited.to_string() + " " + put.to_string() + " " + count_plays(log).to_string() + " " + t.play.stream.transcode.to_string() + " " + t.play.held.to_string() + " " + t.play.choice.audio, "true true 1 true false 43");
+  test.assert_eq(waited.to_string() + " " + put.to_string() + " " + count_plays(log).to_string() + " " + t.play.stream.transcode.to_string() + " " + t.play.held.to_string() + " " + t.play.choice.audio, "true true 1 true false 43")
 }
 
 // The Language row of the settings goes from the automatic language to
@@ -2260,14 +2260,14 @@ function test_language_settings(): test.TestOutcome {
   let saved = file_of(log, "/data/settings");
   let words = control.setting(saved, "lang") + " " + control.setting(saved, "subs") + " " + control.language(always) + " " + control.subtitle_mode(always).to_string();
   let back = tap(always, log, 700i64, f, "subs");
-  return test.assert_eq(words + " " + back.subs.to_string(), "fr 2 fr 2 -1");
+  test.assert_eq(words + " " + back.subs.to_string(), "fr 2 fr 2 -1")
 }
 
 function picture_nodes(s: control.App): i32 {
-  return s.nodes.filter((n: scene.Node): bool => match n.paint {
+  s.nodes.filter((n: scene.Node): bool => match n.paint {
     scene.Picture(key, _, _) => key.starts_with("cue|"),
     _ => false,
-  }).len();
+  }).len()
 }
 
 // A PGS subtitle inside the file plays with the file as it is: the player
@@ -2289,7 +2289,7 @@ function test_image_subtitles(): test.TestOutcome {
   }
   let sheet = tap(tap(cued, log, 300i64, f, "overlay"), log, 400i64, f, "tracks");
   let off = settle(tap(sheet, log, 500i64, f, "sub:"), log, 550i64, f);
-  return test.assert_eq(has_call(log, "text -1").to_string() + " " + off.play.stream.transcode.to_string(), "true false");
+  test.assert_eq(has_call(log, "text -1").to_string() + " " + off.play.stream.transcode.to_string(), "true false")
 }
 
 // The sheet of a text subtitle that the app draws moves its lines: each
@@ -2308,7 +2308,7 @@ function test_subtitle_delay(): test.TestOutcome {
   let later = tap(tap(tap(sheet, log, 400i64, f, "sync:+"), log, 500i64, f, "sync:+"), log, 600i64, f, "sync:+");
   let words = says(later, "Delay +0.3 s").to_string() + " " + later.play.delay_ms.to_string();
   let back = tap(tap(tap(tap(later, log, 700i64, f, "sync:-"), log, 800i64, f, "sync:-"), log, 900i64, f, "sync:-"), log, 1000i64, f, "sync:-");
-  return test.assert_eq(words + " " + control.delay_text(back.play.delay_ms), "true 300 -0.1 s");
+  test.assert_eq(words + " " + control.delay_text(back.play.delay_ms), "true 300 -0.1 s")
 }
 
 // The settings choose the size of the text subtitles and what is behind
@@ -2328,7 +2328,7 @@ function test_subtitle_style(): test.TestOutcome {
   let down = at(styled, log, 1000i64, f, android.Touch(0, x, y0));
   let moved = at(at(down, log, 1050i64, f, android.Touch(2, x, y0 - (H / 2) as f32)), log, 1100i64, f, android.Touch(2, x, y0 - (H / 2) as f32));
   let up = settle(at(moved, log, 1150i64, f, android.Touch(1, x, y0 - (H / 2) as f32)), log, 1150i64, f);
-  return test.assert_eq(control.setting(saved, "caption_size") + " " + control.setting(saved, "caption_box") + " " + (up.scroll > 0).to_string(), "1 0 true");
+  test.assert_eq(control.setting(saved, "caption_size") + " " + control.setting(saved, "caption_box") + " " + (up.scroll > 0).to_string(), "1 0 true")
 }
 
 // Keep next episodes in the menu of a show downloads its next episodes
@@ -2359,7 +2359,7 @@ function test_smart_downloads(): test.TestOutcome {
   let again = settle(control.App { ...kept, menu: show, dirty: true }, log, 700i64, f);
   let words = says(again, "Stop keeping episodes").to_string();
   let off = settle(tap(again, log, 800i64, f, "menu:smart"), log, 900i64, f);
-  return test.assert_eq(saved + " " + words + " " + off.smart.len().to_string() + " " + off.downloads.len().to_string(), "800 true 0 2");
+  test.assert_eq(saved + " " + words + " " + off.smart.len().to_string() + " " + off.downloads.len().to_string(), "800 true 0 2")
 }
 
 // Android Auto connects and gets the token of the session. Its requests
@@ -2398,7 +2398,7 @@ function test_android_auto(): test.TestOutcome {
   log.parent.set(browse.ROOT);
   let root = settle(at(lost, log, 500i64, f, android.Posted(40, 9 as usize)), log, 500i64, f);
   let music = control.browse_root([plex.Section { key: "3", kind: "artist", title: "Music" }, plex.Section { key: "1", kind: "movie", title: "Movies" }], [], "Downloads");
-  return test.assert_eq(has_call(log, "answer 9 ").to_string() + " " + music.map((it: browse.Item): string => it.id + "=" + it.title).join(","), "true section:3=Music");
+  test.assert_eq(has_call(log, "answer 9 ").to_string() + " " + music.map((it: browse.Item): string => it.id + "=" + it.title).join(","), "true section:3=Music")
 }
 
 function test_link_plays_an_item(): test.TestOutcome {
@@ -2411,7 +2411,7 @@ function test_link_plays_an_item(): test.TestOutcome {
     return test.fail("the link did not play the item: " + log.calls.get().join(" | "));
   }
   let back = settle(at(at(t, log, 100i64, f, android.Key(4, 0)), log, 100i64, f, android.Key(4, 1)), log, 100i64, f);
-  return test.assert_eq(node(back, "play").is_some().to_string(), "true");
+  test.assert_eq(node(back, "play").is_some().to_string(), "true")
 }
 
 function find(ns: scene.Node[], act: string): Option[scene.Node] {
@@ -2420,11 +2420,11 @@ function find(ns: scene.Node[], act: string): Option[scene.Node] {
       return Some(n);
     }
   }
-  return None;
+  None
 }
 
 function inside(n: scene.Node, box: scene.Node): bool {
-  return n.x >= box.x && n.y >= box.y && n.x + n.w <= box.x + box.w && n.y + n.h <= box.y + box.h;
+  n.x >= box.x && n.y >= box.y && n.x + n.w <= box.x + box.w && n.y + n.h <= box.y + box.h
 }
 
 // The buttons of the detail screen and the words of the tabs on a window
@@ -2458,7 +2458,7 @@ function layout_fault(w: i32, h: i32, one_row: bool): string {
       return "the words of the tab " + names[i] + " are not in it";
     }
   }
-  return "";
+  ""
 }
 
 // The tabs end above the navigation bar, and the title starts below the
@@ -2480,11 +2480,11 @@ function test_system_bars_leave_the_content_free(): test.TestOutcome {
   if title.len() != 1 {
     return test.fail("no title");
   }
-  return test.assert_eq((low == H - 100).to_string() + " " + (title[0].y >= 80).to_string(), "true true");
+  test.assert_eq((low == H - 100).to_string() + " " + (title[0].y >= 80).to_string(), "true true")
 }
 
 function test_layout_fits_the_window(): test.TestOutcome {
-  return test.assert_eq(layout_fault(W, H, false) + "|" + layout_fault(1080, 2400, true) + "|" + music_fault(W, H) + "|" + music_fault(1080, 2400), "|||");
+  test.assert_eq(layout_fault(W, H, false) + "|" + layout_fault(1080, 2400, true) + "|" + music_fault(W, H) + "|" + music_fault(1080, 2400), "|||")
 }
 
 // The buttons of music and the seek bar end above the navigation bar, and
@@ -2505,12 +2505,12 @@ function music_fault(w: i32, h: i32): string {
       return "the button " + name + " is not between the seek bar and the navigation bar";
     }
   }
-  return "";
+  ""
 }
 
 function test_dot_font_has_the_signs(): test.TestOutcome {
   let got = [matrix.covers("+30 -10 < > | & # %"), matrix.covers("Amélie"), matrix.lit(43u8, 2, 3), matrix.lit(43u8, 0, 0)];
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false true false");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false true false")
 }
 
 function main(): i32 {
@@ -2577,5 +2577,5 @@ function main(): i32 {
   r = r.it("the buttons and the tabs fit a narrow and a wide window", test_layout_fits_the_window);
   r = r.it("the system bars leave the tabs and the title free", test_system_bars_leave_the_content_free);
   r = r.it("the dot font draws the signs of the player", test_dot_font_has_the_signs);
-  return r.finish();
+  r.finish()
 }

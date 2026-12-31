@@ -17,7 +17,7 @@ function slice_funcs(fs: ast.FuncDecl[], lo: i32, hi: i32): ast.FuncDecl[] {
   for i in lo..hi {
     out = out.append(fs[i]);
   }
-  return out;
+  out
 }
 
 function slice_cache(c: irtables.LowerResult[], lo: i32, hi: i32): irtables.LowerResult[] {
@@ -25,11 +25,11 @@ function slice_cache(c: irtables.LowerResult[], lo: i32, hi: i32): irtables.Lowe
   for i in lo..hi {
     out = out.append(c[i]);
   }
-  return out;
+  out
 }
 
 function with_funcs(m: ast.Module, fs: ast.FuncDecl[]): ast.Module {
-  return ast.Module {
+  ast.Module {
     funcs: fs,
     structs: m.structs,
     imports: m.imports,
@@ -40,7 +40,7 @@ function with_funcs(m: ast.Module, fs: ast.FuncDecl[]): ast.Module {
     marks: m.marks,
     impls: m.impls,
     trait_reqs: m.trait_reqs, trait_decls: m.trait_decls, substituted_consts: m.substituted_consts, todo_sites: m.todo_sites, sights: m.sights,
-  };
+  }
 }
 
 function main(): i32 {
@@ -93,5 +93,5 @@ function main(): i32 {
   ];
 
   write(wasm_ir.emit_ir_module_units(wasm_ir.with_runtime_units(units, needs, d.sub.rt_lower, false, false), im, needs, fn_sigs, wasmframing.CoreFraming, asmcore.env_switches()));
-  return 0;
+  0
 }

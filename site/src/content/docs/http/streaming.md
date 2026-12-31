@@ -24,7 +24,7 @@ import "std/platform";
 
 function init(): serve.Config {
     let limits: http.HttpLimits = http.HttpLimits { ...http.limits(), body: 1024 * 1024 * 1024 };
-    return serve.Config { ...serve.config(), stream_bodies: true, limits: limits };
+    serve.Config { ...serve.config(), stream_bodies: true, limits: limits }
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
@@ -48,7 +48,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if let Some(why) = s.fault() {
         return http.EndedEarly(why).to_response();
     }
-    return http.plain(total.to_string() + " bytes, " + lines.to_string() + " lines\n");
+    http.plain(total.to_string() + " bytes, " + lines.to_string() + " lines\n")
 }
 ```
 
@@ -78,7 +78,7 @@ import "std/platform";
 import "std/utf8";
 
 function init(): serve.Config {
-    return serve.Config { ...serve.config(), stream_bodies: true };
+    serve.Config { ...serve.config(), stream_bodies: true }
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, multipart.MultipartError] {
@@ -109,7 +109,7 @@ function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse,
             NoMoreParts => { going = false; }
         }
     }
-    return Ok(http.plain(out));
+    Ok(http.plain(out))
 }
 ```
 
@@ -147,7 +147,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         plat.sleep(time.duration_millis(200 as i64));
         return Some(("row " + i.to_string() + "\n").bytes());
     };
-    return http.chunks(200, rows).with_content_type("text/plain");
+    http.chunks(200, rows).with_content_type("text/plain")
 }
 ```
 
@@ -179,7 +179,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         return Some(chunk);
     };
     let trailers: () => HeaderMap = (): HeaderMap => headers.new().set("x-bytes-sent", sent.get().to_string());
-    return http.chunks_with_trailers(200, next, trailers);
+    http.chunks_with_trailers(200, next, trailers)
 }
 ```
 
@@ -241,7 +241,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         plat.sleep(time.duration_seconds(1 as i64));
         return Some(sse.event("tick " + n.to_string()).with_id(n.to_string()));
     };
-    return sse.respond_with(time.duration_seconds(15 as i64), ticks);
+    sse.respond_with(time.duration_seconds(15 as i64), ticks)
 }
 ```
 
@@ -289,7 +289,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         };
         return http.respond(websocket.accept(req, opts, h));
     }
-    return http.ok("ok\n");
+    http.ok("ok\n")
 }
 ```
 

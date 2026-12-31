@@ -30,7 +30,7 @@ function site_matches(b: irtables.LowerResult, site: incoming.Site): i32 {
       }
     }
   }
-  return found;
+  found
 }
 
 function check_sites(sub: ircore.Sub, name: string, consumer: string, sites: incoming.Site[]): () {
@@ -61,13 +61,13 @@ function expect(sub: ircore.Sub, name: string, consumer: string, why: string): (
 function source(generic: bool): string {
   let leaf = if generic { "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n" } else { "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\n" };
   let child = if generic { "Leaf[i32]" } else { "Leaf" };
-  return leaf + "struct Parent { left: " + child + ", right: " + child + " }\nstruct Other { first: " + child + ", second: " + child + " }\n"
+  leaf + "struct Parent { left: " + child + ", right: " + child + " }\nstruct Other { first: " + child + ", second: " + child + " }\n"
     + "function require(ok: bool, code: i32): () { if (!ok) { exit(code); } }\n"
     + "@noinline\nfunction parent(left: " + child + ", right: " + child + "): Parent { return Parent { left: left, right: right }; }\n"
     + "@noinline\nfunction replace(own p: Parent, child: " + child + "): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; }\n"
     + "@noinline\nfunction handoff(flag: bool, left: " + child + ", right: " + child + ", incoming: " + child + "): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
     + "@noinline\nfunction boxed_result(p: Other): i32 { return p.first.n - 7; }\n"
-    + "function main(): i32 { let c: " + child + " = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n";
+    + "function main(): i32 { let c: " + child + " = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n"
 }
 
 function other_contracts(sub: ircore.Sub, subject: string): ssasem.Contract[] {
@@ -77,7 +77,7 @@ function other_contracts(sub: ircore.Sub, subject: string): ssasem.Contract[] {
       others = others.append(keep);
     }
   }
-  return others;
+  others
 }
 
 function contract_controls(sub: ircore.Sub, subject: string): () {
@@ -135,7 +135,7 @@ function other_records(sub: ircore.Sub, name: string): semrecords.Record[] {
       others = others.append(keep);
     }
   }
-  return others;
+  others
 }
 
 function schema_controls(sub: ircore.Sub): () {
@@ -161,7 +161,7 @@ function schema_controls(sub: ircore.Sub): () {
 }
 
 function changed_name(name: string, mode: i32): string {
-  return if mode == 2 && util.has_str(["handoff", "parent", "replace"], name) { "renamed_" + name } else { name };
+  if mode == 2 && util.has_str(["handoff", "parent", "replace"], name) { "renamed_" + name } else { name }
 }
 
 function changed_construction(op: ir.Op, mode: i32): ir.Op {
@@ -173,7 +173,7 @@ function changed_construction(op: ir.Op, mode: i32): ir.Op {
       return ir.Op { ...op, str: "Other" };
     }
   }
-  return op;
+  op
 }
 
 function changed_operations(b: irtables.LowerResult, mode: i32): ir.Op[] {
@@ -189,7 +189,7 @@ function changed_operations(b: irtables.LowerResult, mode: i32): ir.Op[] {
     }
     ops = ops.append(changed);
   }
-  return ops;
+  ops
 }
 
 function emitted_controls(sub: ircore.Sub, mode: i32): ircore.Sub {
@@ -201,7 +201,7 @@ function emitted_controls(sub: ircore.Sub, mode: i32): ircore.Sub {
   for c in sub.physical_contracts {
     contracts = contracts.append(ssasem.Contract { ...c, name: changed_name(c.name, mode) });
   }
-  return ircore.Sub { ...sub, bodies: rows, extra: [], physical_contracts: contracts };
+  ircore.Sub { ...sub, bodies: rows, extra: [], physical_contracts: contracts }
 }
 
 function target_checks(target: platforms.Target): () {
@@ -228,5 +228,5 @@ function main(): i32 {
   target_checks(platforms.X86LinuxTarget);
   target_checks(platforms.Wasm32WasiTarget);
   print("typed incoming capacity controls passed");
-  return 0;
+  0
 }

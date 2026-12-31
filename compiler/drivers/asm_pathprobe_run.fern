@@ -10,5 +10,5 @@ function main(): i32 {
   } else {
     print("refused\n");
   }
-  return 0;
+  0
 }

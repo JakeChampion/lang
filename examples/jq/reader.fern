@@ -21,21 +21,21 @@ pub struct Value { value: json.JsonValue, end: i32 }
 pub struct Read { values: Value[], error: string, at: i32, open: i32, resume: i32 }
 
 function failed(values: Value[], error: string, at: i32): Read {
-  return Read { values: values, error: error, at: at, open: -1, resume: -1 };
+  Read { values: values, error: error, at: at, open: -1, resume: -1 }
 }
 
 function ended(values: Value[], open: i32): Read {
-  return Read { values: values, error: "", at: -1, open: open, resume: -1 };
+  Read { values: values, error: "", at: -1, open: open, resume: -1 }
 }
 
 // No input for this read of jq, which reads on after the byte `at` next time.
 function paused(values: Value[], at: i32): Read {
-  return Read { values: values, error: "", at: -1, open: -1, resume: at + 1 };
+  Read { values: values, error: "", at: -1, open: -1, resume: at + 1 }
 }
 
 // An error of `--seq` at the byte `at`. jq reads on after that byte.
 function resumed(values: Value[], error: string, at: i32): Read {
-  return Read { values: values, error: error, at: at, open: -1, resume: at + 1 };
+  Read { values: values, error: error, at: at, open: -1, resume: at + 1 }
 }
 
 // jq allows this many open arrays, objects and keys.
@@ -53,11 +53,11 @@ enum Frame {
 struct State { stack: Frame[], vals: json.JsonValue[], keys: string[], next: json.JsonValue[], out: Value[], line: i32, column: i32 }
 
 function is_space(b: u8): bool {
-  return b == b' ' || b == b'\t' || b == b'\n' || b == b'\r';
+  b == b' ' || b == b'\t' || b == b'\n' || b == b'\r'
 }
 
 function is_structure(b: u8): bool {
-  return b == b'[' || b == b']' || b == b'{' || b == b'}' || b == b',' || b == b':';
+  b == b'[' || b == b']' || b == b'{' || b == b'}' || b == b',' || b == b':'
 }
 
 function (st: State) place(at_end: bool): string {
@@ -65,12 +65,12 @@ function (st: State) place(at_end: bool): string {
   if at_end {
     return " at EOF" + where;
   }
-  return where;
+  where
 }
 
 // The values of `s`, which has no byte order mark.
 pub function read(s: string): Read {
-  return read_at(s, 1, 0, 0, false);
+  read_at(s, 1, 0, 0, false)
 }
 
 // The values of `s`, which starts at the line `line` and the column
@@ -198,13 +198,13 @@ pub function read_at(s: string, line: i32, column: i32, last_read: i32, seq: boo
   if st.stack.len() > 0 {
     return failed(st.out, "Unfinished JSON term" + st.place(true), s.len());
   }
-  return ended(st.out, -1);
+  ended(st.out, -1)
 }
 
 // Whether jq gave one of `values` at the offset `at` or after it. jq gives a
 // value at the byte after it.
 function gave_since(values: Value[], at: i32): bool {
-  return values.len() > 0 && values[values.len() - 1].end >= at;
+  values.len() > 0 && values[values.len() - 1].end >= at
 }
 
 // The record separator of `--seq`.
@@ -216,7 +216,7 @@ function stopped(values: Value[], error: string, at: i32, seq: bool): Read {
   if seq {
     return resumed(values, error + " (need RS to resync)", at);
   }
-  return failed(values, error, at);
+  failed(values, error, at)
 }
 
 // The error of a record separator at `at` that cuts a value. A number at the
@@ -230,13 +230,13 @@ function truncated(own st: State, s: string, token: i32, at: i32): Read {
   let number = is_number_literal(text);
   let (after, bad) = st.literal(text, at);
   let message = if number && bad.len() == 0 { "Potentially truncated top-level numeric value" } else { "Truncated value" };
-  return resumed(after.out.truncate(kept), message + after.place(false), at);
+  resumed(after.out.truncate(kept), message + after.place(false), at)
 }
 
 // The state after a record separator that cuts no value: jq drops an open
 // array or object.
 function (own st: State) reset(): State {
-  return State { ...st, stack: [], vals: [], keys: [], next: [] };
+  State { ...st, stack: [], vals: [], keys: [], next: [] }
 }
 
 // Whether jq reads the literal `text` as a number: a literal that is not
@@ -245,7 +245,7 @@ function is_number_literal(text: string): bool {
   if text.len() == 0 {
     return false;
   }
-  return text[0] != b't' && text[0] != b'f' && !text.starts_with("nu");
+  text[0] != b't' && text[0] != b'f' && !text.starts_with("nu")
 }
 
 // The line and the column after the byte `b`.
@@ -253,7 +253,7 @@ function (own st: State) step(b: u8): State {
   if b == b'\n' {
     return State { ...st, line: st.line + 1, column: 0 };
   }
-  return State { ...st, column: st.column + 1 };
+  State { ...st, column: st.column + 1 }
 }
 
 // A value at the top level is complete. `end` is the offset after it.
@@ -262,14 +262,14 @@ function (own st: State) done(end: i32): State {
     return st;
   }
   let v = st.next[0];
-  return State { ...st, next: [], out: st.out.append(Value { value: v, end: end }) };
+  State { ...st, next: [], out: st.out.append(Value { value: v, end: end }) }
 }
 
 function (own st: State) value(v: json.JsonValue): (State, string) {
   if st.next.len() > 0 {
     return (st, "Expected separator between values");
   }
-  return (State { ...st, next: [v] }, "");
+  (State { ...st, next: [v] }, "")
 }
 
 // The literal `text` ends at the offset `end`.
@@ -279,7 +279,7 @@ function (own st: State) literal(text: string, end: i32): (State, string) {
     return (st, bad);
   }
   let (after, twice) = st.value(v);
-  return (after.done(end), twice);
+  (after.done(end), twice)
 }
 
 function literal_value(text: string): (json.JsonValue, string) {
@@ -304,7 +304,7 @@ function literal_value(text: string): (json.JsonValue, string) {
   if t.len() == 0 {
     return (v, "Invalid numeric literal");
   }
-  return (json.JNumber(t), "");
+  (json.JNumber(t), "")
 }
 
 // The number text of a literal, or "" when it is not a number. jq reads a
@@ -333,7 +333,7 @@ function number_text(whole: string): string {
   if !number.is_decimal(text) {
     return "";
   }
-  return number.canonical(text);
+  number.canonical(text)
 }
 
 // `s` to its first NUL. jq reads a number, and writes the text of a message,
@@ -344,7 +344,7 @@ pub function c_string(s: string): string {
       return slice_unchecked(s, 0, i).to_owned();
     }
   }
-  return s;
+  s
 }
 
 function (own st: State) structure(b: u8): (State, string) {
@@ -367,16 +367,16 @@ function (own st: State) structure(b: u8): (State, string) {
   if b == b']' {
     return st.close_array();
   }
-  return st.close_object();
+  st.close_object()
 }
 
 function (st: State) top(): Frame {
-  return st.stack[st.stack.len() - 1];
+  st.stack[st.stack.len() - 1]
 }
 
 function (own st: State) pop(): State {
   let n = st.stack.len() - 1;
-  return State { ...st, stack: st.stack.truncate(n) };
+  State { ...st, stack: st.stack.truncate(n) }
 }
 
 function (own st: State) colon(): (State, string) {
@@ -392,7 +392,7 @@ function (own st: State) colon(): (State, string) {
   let json.JString(k) = st.next[0] else {
     return (st, "Object keys must be strings");
   };
-  return (State { ...st, stack: st.stack.append(Key(k)), next: [] }, "");
+  (State { ...st, stack: st.stack.append(Key(k)), next: [] }, "")
 }
 
 // The pending value goes into the open array, or into the open object below
@@ -423,7 +423,7 @@ function (own st: State) comma(): (State, string) {
   if st.next.len() == 0 || st.stack.len() == 0 {
     return (st, "Expected value before ','");
   }
-  return st.store();
+  st.store()
 }
 
 // The items of `vals` from `from`.
@@ -432,7 +432,7 @@ function tail_of(vals: json.JsonValue[], from: i32): json.JsonValue[] {
   for i in from..vals.len() {
     out = out.append(vals[i]);
   }
-  return out;
+  out
 }
 
 function keys_from(keys: string[], from: i32): string[] {
@@ -440,7 +440,7 @@ function keys_from(keys: string[], from: i32): string[] {
   for i in from..keys.len() {
     out = out.append(keys[i]);
   }
-  return out;
+  out
 }
 
 function (own st: State) close_array(): (State, string) {
@@ -459,7 +459,7 @@ function (own st: State) close_array(): (State, string) {
   }
   let items = tail_of(s.vals, start);
   let below = s.pop();
-  return (State { ...below, vals: below.vals.truncate(start), next: [json.JArray(items)] }, "");
+  (State { ...below, vals: below.vals.truncate(start), next: [json.JArray(items)] }, "")
 }
 
 function (own st: State) close_object(): (State, string) {
@@ -489,7 +489,7 @@ function (own st: State) close_object(): (State, string) {
   };
   let o = json.object_of(keys_from(filled.keys, ks), tail_of(filled.vals, vs));
   let below = filled.pop();
-  return (State { ...below, vals: below.vals.truncate(vs), keys: below.keys.truncate(ks), next: [json.JObject(o)] }, "");
+  (State { ...below, vals: below.vals.truncate(vs), keys: below.keys.truncate(ks), next: [json.JObject(o)] }, "")
 }
 
 // The text of a string from the bytes between its quotes.
@@ -519,7 +519,7 @@ function unescape(raw: string): (string, string) {
   if utf8.is_valid(out) {
     return (out, "");
   }
-  return (repaired(out), "");
+  (repaired(out), "")
 }
 
 // The text of the escape after the backslash at `i - 1`, and its size.
@@ -552,7 +552,7 @@ function escape(raw: string, i: i32): (string, i32, string) {
   if low < 0xdc00 || low > 0xdfff {
     return ("", 0, "Invalid \\uXXXX\\uXXXX surrogate pair escape");
   }
-  return (codepoint_text(0x10000 + (cp - 0xd800 << 10) + (low - 0xdc00)), 11, "");
+  (codepoint_text(0x10000 + (cp - 0xd800 << 10) + (low - 0xdc00)), 11, "")
 }
 
 function simple_escape(b: u8): string {
@@ -574,7 +574,7 @@ function simple_escape(b: u8): string {
   if b == b't' {
     return "\t";
   }
-  return "";
+  ""
 }
 
 // `s` with U+FFFD in the place of each sequence that is not UTF-8.
@@ -590,7 +590,7 @@ pub function repaired(s: string): string {
     out += codepoint_text(0xfffd);
     i += bad_size(s, i);
   }
-  return out;
+  out
 }
 
 // The size of the bad sequence at `i`: its first byte, and the continuation
@@ -609,7 +609,7 @@ function bad_size(s: string, i: i32): i32 {
   while size < want && i + size < s.len() && (s[i + size] as i32 & 0xc0) == 0x80 {
     size += 1;
   }
-  return size;
+  size
 }
 
 function hex_digit(b: u8): i32 {
@@ -622,7 +622,7 @@ function hex_digit(b: u8): i32 {
   if b >= b'A' && b <= b'F' {
     return (b - b'A') as i32 + 10;
   }
-  return -1;
+  -1
 }
 
 pub function hex4(s: string, i: i32): i32 {
@@ -637,12 +637,12 @@ pub function hex4(s: string, i: i32): i32 {
     }
     v = v * 16 + d;
   }
-  return v;
+  v
 }
 
 pub function codepoint_text(cp: i32): string {
   if let Some(ch) = utf8.char_from_i32(cp) {
     return utf8.encode(ch);
   }
-  return "�";
+  "�"
 }

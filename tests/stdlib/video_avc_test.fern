@@ -18,7 +18,7 @@ function reference(): test.TestOutcome {
       return test.fail(vector.name + " independent metadata");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -39,7 +39,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("missing stop bit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -57,7 +57,7 @@ function limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function header(): test.TestOutcome {
@@ -80,7 +80,7 @@ function header(): test.TestOutcome {
   if let Err(frame.Truncated) = avc.inspect_sps([0x67u8, 0, 0, 3], limits) {} else {
     return test.fail("truncated prevention sequence");
   }
-  return test.pass();
+  test.pass()
 }
 
 function syntax(): test.TestOutcome {
@@ -100,7 +100,7 @@ function syntax(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid_syntax(): test.TestOutcome {
@@ -119,7 +119,7 @@ function invalid_syntax(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function storage_ceiling(): test.TestOutcome {
@@ -133,7 +133,7 @@ function storage_ceiling(): test.TestOutcome {
   if let Err(frame.Limit) = avc.inspect_sps(bytes.append(255), frame.default_limits()) {} else {
     return test.fail("header ceiling before unescaped copy");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -145,5 +145,5 @@ function main(): i32 {
   runner = runner.it("independent scaling, picture order, separate planes, and HRD controls", syntax);
   runner = runner.it("bounded syntax, overflow, crop, and VUI errors", invalid_syntax);
   runner = runner.it("fixed header storage ceiling before copy", storage_ceiling);
-  return runner.finish();
+  runner.finish()
 }

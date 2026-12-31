@@ -14,7 +14,7 @@ function require(ok: bool, code: i32): () {
 }
 
 function same(a: physicalbody.Origin, b: physicalbody.Origin): bool {
-  return helpers.same(a, b);
+  helpers.same(a, b)
 }
 
 function parts(g: ircore.Gated): ast.Module[] {
@@ -27,7 +27,7 @@ function parts(g: ircore.Gated): ast.Module[] {
       out = out.with(1, ast.Module { ...out[1], funcs: out[1].funcs.append(fd) });
     }
   }
-  return out;
+  out
 }
 
 function declarations(u: ircore.Units, k: i32): i32 {
@@ -41,7 +41,7 @@ function declarations(u: ircore.Units, k: i32): i32 {
     require(u.caches[k][i].name == fd.name, 179);
     i += 1;
   }
-  return i;
+  i
 }
 
 function tail(g: ircore.Gated, u: ircore.Units, k: i32, start: i32): i32 {
@@ -54,7 +54,7 @@ function tail(g: ircore.Gated, u: ircore.Units, k: i32, start: i32): i32 {
       i += 1;
     }
   }
-  return i;
+  i
 }
 
 function selected(g: ircore.Gated, u: ircore.Units): () {

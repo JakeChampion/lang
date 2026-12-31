@@ -237,7 +237,7 @@ def main():
         "      hi = mid;",
         "    }",
         "  }",
-        "  return if lo == 0 { 0 } else { CATEGORIES[lo - 1] };",
+        "  if lo == 0 { 0 } else { CATEGORIES[lo - 1] }",
         "}",
         "",
     ]

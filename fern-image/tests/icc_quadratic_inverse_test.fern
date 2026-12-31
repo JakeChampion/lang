@@ -4,19 +4,19 @@ import "std/test";
 import "std/f64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function evaluate(kind: i32, values: i32[], input: f64): Result[f64, quadratic_inverse.InvertError] {
-  return quadratic_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, input, never);
+  quadratic_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, input, never)
 }
 
 function exact(result: Result[f64, quadratic_inverse.InvertError], expected: f64): bool {
-  return match result { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
+  match result { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false }
 }
 
 function close(result: Result[f64, quadratic_inverse.InvertError], expected: f64): bool {
-  return match result { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
+  match result { Ok(value) => (value - expected).abs() <= 1e-12, _ => false }
 }
 
 function identities(): test.TestOutcome {
@@ -26,7 +26,7 @@ function identities(): test.TestOutcome {
       return test.fail("selected lower identity bits");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function arithmetic(): test.TestOutcome {
@@ -43,15 +43,15 @@ function arithmetic(): test.TestOutcome {
       return test.fail("both branches and exact join");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function range_policy(): test.TestOutcome {
-  return test.assert_true(exact(evaluate(4, [131072, 65536, 0, 32768, 32768, 32768, 32768], 0.0), 0.0)
+  test.assert_true(exact(evaluate(4, [131072, 65536, 0, 32768, 32768, 32768, 32768], 0.0), 0.0)
     && exact(evaluate(4, [131072, 65536, -32768, 32768, 32768, 16384, 0], 1.0), 1.0)
     && close(evaluate(4, [131072, 65536, 0, 32768, 32768, 32768, 32768], 1.0), 0.7071067811865476)
     && exact(evaluate(3, [131072, 16384, 0, 16384, 0], 1.0), 1.0)
-    && exact(evaluate(3, [131072, 16384, 0, 16384, 0], 0.015625), 0.5));
+    && exact(evaluate(3, [131072, 16384, 0, 16384, 0], 0.015625), 0.5))
 }
 
 function admission(): test.TestOutcome {
@@ -81,7 +81,7 @@ function admission(): test.TestOutcome {
     let polls = cell_new(0);
     let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, 0.5, (): bool => {
       polls.set(polls.get() + 1);
-      return true;
+      true
     });
     if polls.get() != 0 || match result { Err(actual) => actual != error, _ => true } {
       return test.fail("full admission before callbacks");
@@ -92,7 +92,7 @@ function admission(): test.TestOutcome {
       return test.fail("input admission priority");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -101,7 +101,7 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: 3, coefficients: [131072, 65536, 0, 16384, 16384] }, input, (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       });
       if stop < 3 {
         if polls.get() != stop || match result { Err(quadratic_inverse.InvertError.Cancelled) => false, _ => true } {
@@ -112,7 +112,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership(): test.TestOutcome {
@@ -120,19 +120,19 @@ function ownership(): test.TestOutcome {
   let shared = cell_new(values);
   let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: 3, coefficients: values }, 0.25, (): bool => {
     shared.set(shared.get().with(0, 65536));
-    return false;
+    false
   });
-  return test.assert_true(exact(result, 0.5) && values[0] == 131072 && shared.get()[0] == 65536 && exact(evaluate(3, values, 0.25), 0.5)
-    && match evaluate(3, shared.get(), 0.25) { Err(quadratic_inverse.InvertError.Unsupported) => true, _ => false });
+  test.assert_true(exact(result, 0.5) && values[0] == 131072 && shared.get()[0] == 65536 && exact(evaluate(3, values, 0.25), 0.5)
+    && match evaluate(3, shared.get(), 0.25) { Err(quadratic_inverse.InvertError.Unsupported) => true, _ => false })
 }
 
 function joins(): test.TestOutcome {
   let values = [131072, 65536, 0, 16384, 16384];
   let below = f64_from_bits(0x3fafffffffffffff);
   let above = f64_from_bits(0x3fb0000000000001);
-  return test.assert_true(exact(evaluate(3, values, below), below * 4.0) && exact(evaluate(3, values, 0.0625), 0.25)
+  test.assert_true(exact(evaluate(3, values, below), below * 4.0) && exact(evaluate(3, values, 0.0625), 0.25)
     && close(evaluate(3, values, above), above.sqrt())
-    && match evaluate(3, [131072, 65536, 0, 16385, 16384], 0.0625) { Err(quadratic_inverse.InvertError.Unsupported) => true, _ => false });
+    && match evaluate(3, [131072, 65536, 0, 16385, 16384], 0.0625) { Err(quadratic_inverse.InvertError.Unsupported) => true, _ => false })
 }
 
 function boundaries(): test.TestOutcome {
@@ -143,7 +143,7 @@ function boundaries(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 pub function main(): i32 {
@@ -156,5 +156,5 @@ pub function main(): i32 {
   runner = runner.it("ICC quadratic inverse COW and fresh calls", ownership);
   runner = runner.it("ICC quadratic inverse exact joins", joins);
   runner = runner.it("ICC quadratic inverse boundaries", boundaries);
-  return runner.finish();
+  runner.finish()
 }

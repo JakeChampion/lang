@@ -29,17 +29,17 @@ pub struct Compiled { modules: Module[], deps: Dep[], ast: filter.Ast, errors: s
 
 // The default search path of jq.
 pub function default_search(): string[] {
-  return ["~/.jq", "$ORIGIN/../lib/jq", "$ORIGIN/../lib"];
+  ["~/.jq", "$ORIGIN/../lib/jq", "$ORIGIN/../lib"]
 }
 
 // C `realpath` as glibc does it: an absolute path with no `.` and `..`
 // parts and no symbolic link. Each part must be there, and each part but the
 // last must be a directory. jq keeps `p` as it is when `realpath` fails.
 pub function realpath(p: string): string {
-  return match resolve(p) {
+  match resolve(p) {
     Some(r) => r,
     None => p,
-  };
+  }
 }
 
 const S_IFMT: u32 = 0o170000u32;
@@ -65,10 +65,10 @@ function current_directory(): Option[string] {
   }
   // Linux exposes the physical directory here. On hosts without procfs,
   // realpath keeps the relative path when it cannot make it absolute.
-  return match filesystem.link_target("/proc/self/cwd") {
+  match filesystem.link_target("/proc/self/cwd") {
     Ok(cwd) => Some(cwd),
     Err(_) => None,
-  };
+  }
 }
 
 function resolve(p: string): Option[string] {
@@ -132,7 +132,7 @@ function resolve(p: string): Option[string] {
   if resolved.len() == 0 {
     return Some("/");
   }
-  return Some(resolved);
+  Some(resolved)
 }
 
 // The path without its last part. The parent of the root is the root.
@@ -144,7 +144,7 @@ function parent(p: string): string {
   if i <= 0 {
     return "";
   }
-  return slice_unchecked(p, 0, i).to_owned();
+  slice_unchecked(p, 0, i).to_owned()
 }
 
 // The directory part of `p`, as C `dirname` gives it.
@@ -162,7 +162,7 @@ pub function dirname(p: string): string {
   if i == 0 {
     return "/";
   }
-  return slice_unchecked(p, 0, i).to_owned();
+  slice_unchecked(p, 0, i).to_owned()
 }
 
 // The search path that `get_search_list` gives: each `-L` directory, or the
@@ -171,14 +171,14 @@ pub function search_list(library: string[]): string[] {
   if library.len() == 0 {
     return default_search();
   }
-  return library;
+  library
 }
 
 function home(): string {
-  return match env("HOME") {
+  match env("HOME") {
     Some(h) => h,
     None => "",
-  };
+  }
 }
 
 // The directories of a search path, with `~/`, `$ORIGIN/` and the relative
@@ -200,7 +200,7 @@ function expanded(search: string[], jq_origin: string, origin: string): string[]
       out = out.append(q);
     }
   }
-  return out;
+  out
 }
 
 // The error of a module path that jq does not take, or "".
@@ -217,7 +217,7 @@ function relpath_error(rel: string): string {
       return "module names must not have equal consecutive components: " + rel;
     }
   }
-  return "";
+  ""
 }
 
 // The file of the module `rel`: `D/rel.jq`, `D/rel/jq/main.jq` or
@@ -243,7 +243,7 @@ function find_module(rel: string, dirs: string[], suffix: string): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // The search path of a directive: the `search` key of its metadata, or `.`
@@ -271,7 +271,7 @@ function directive_search(d: filter.Directive, library: string[], jq_origin: str
   }
   // A relative -L directory belongs to the invocation even when realpath
   // cannot make it absolute, as on WASI without PWD.
-  return expanded(["."].concat(library), jq_origin, "");
+  expanded(["."].concat(library), jq_origin, "")
 }
 
 function is_raw(d: filter.Directive): bool {
@@ -280,7 +280,7 @@ function is_raw(d: filter.Directive): bool {
       return b;
     }
   }
-  return false;
+  false
 }
 
 function is_optional(d: filter.Directive): bool {
@@ -289,7 +289,7 @@ function is_optional(d: filter.Directive): bool {
       return b;
     }
   }
-  return false;
+  false
 }
 
 // The state of a compile: the modules so far, and the errors.
@@ -325,11 +325,11 @@ pub function located(text_of_error: string, file: string, text: string, at: i32)
   for i in start..stop {
     pad += " ";
   }
-  return "jq: error: " + message + " at " + file + ", line " + line.to_string() + ":\n" + slice_unchecked(text, start, end).to_owned() + pad;
+  "jq: error: " + message + " at " + file + ", line " + line.to_string() + ":\n" + slice_unchecked(text, start, end).to_owned() + pad
 }
 
 function (l: Loading) failing(message: string): Loading {
-  return Loading { ...l, errors: l.errors.append(message), count: l.count + 1 };
+  Loading { ...l, errors: l.errors.append(message), count: l.count + 1 }
 }
 
 // The dependency of the directive `d` of a module in the directory `origin`.
@@ -386,7 +386,7 @@ function load_dep(own l: Loading, d: filter.Directive, origin: string): (Loading
     return (after, []);
   }
   let index = after.modules.len();
-  return (Loading { ...after, modules: after.modules.append(m[0]) }, [Dep { ...dep, module: index }]);
+  (Loading { ...after, modules: after.modules.append(m[0]) }, [Dep { ...dep, module: index }])
 }
 
 // The dependencies of the directives `ds`, in their order.
@@ -401,7 +401,7 @@ function load_deps(own l: Loading, ds: filter.Directive[], origin: string): (Loa
     }
     deps = deps.concat(found);
   }
-  return (s, deps);
+  (s, deps)
 }
 
 // The functions that `deps` give to the module that has them, as
@@ -418,7 +418,7 @@ function given(l: Loading, deps: Dep[]): (string[], string[]) {
       funcs = funcs.append(if d.include { n } else { d.alias + "::" + n });
     }
   }
-  return (funcs, vars);
+  (funcs, vars)
 }
 
 // The module in the file `file`, with each of its dependencies.
@@ -440,7 +440,7 @@ function load_module(own l: Loading, file: string, text: string): (Loading, Modu
   if undefined.len() > 0 {
     return (Loading { ...after, errors: after.errors.concat(undefined), count: after.count + undefined.len() }, []);
   }
-  return (after, [Module { path: file, defs: parsed.ast, names: parsed.defs, deps: deps }]);
+  (after, [Module { path: file, defs: parsed.ast, names: parsed.defs, deps: deps }])
 }
 
 // The message of each function and each variable that `parsed` uses and
@@ -471,7 +471,7 @@ function undefined_names(parsed: filter.Parsed, vars: string[], file: string, te
     used = used.with(best, true);
     out = out.append(located(messages[best], file, text, ats[best]));
   }
-  return out;
+  out
 }
 
 // The offset of the first `$name` in `text` from `from`.
@@ -487,14 +487,14 @@ function var_at(text: string, name: string, from: i32): i32 {
     }
     i += 1;
   }
-  return 0;
+  0
 }
 
 // The program `text` and the modules that it uses. `names` holds the
 // variables that the command line gives. `origin` is the directory of the
 // program, for the relative paths of its imports.
 pub function compile(text: string, library: string[], names: string[], origin: string, jq_origin: string): Compiled {
-  return compile_in(text, search_list(library), names, origin, jq_origin);
+  compile_in(text, search_list(library), names, origin, jq_origin)
 }
 
 // `compile` with the search path `search`.
@@ -532,7 +532,7 @@ pub function compile_in(text: string, search: string[], names: string[], origin:
   if undefined.len() > 0 {
     return Compiled { modules: [], deps: [], ast: filter.Identity, errors: undefined, count: undefined.len(), search: json.JArray(search_json) };
   }
-  return Compiled { modules: after.modules, deps: deps, ast: parsed.ast, errors: [], count: 0, search: json.JArray(search_json) };
+  Compiled { modules: after.modules, deps: deps, ast: parsed.ast, errors: [], count: 0, search: json.JArray(search_json) }
 }
 
 // `modulemeta` of the module `rel`: the metadata of its `module` directive,
@@ -581,5 +581,5 @@ pub function meta(rel: string, search: string[], jq_origin: string): Result[json
   for n in parsed.defs {
     defs = defs.append(json.JString(n));
   }
-  return Ok(json.JObject(o.insert("deps", json.JArray(deps)).insert("defs", json.JArray(defs))));
+  Ok(json.JObject(o.insert("deps", json.JArray(deps)).insert("defs", json.JArray(defs))))
 }

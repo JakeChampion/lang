@@ -5,5 +5,5 @@ function __fern_eprint_str(s: string): i32 {
   __raw_store_ptr(iov, 1, s.len() as usize);
   __raw_store_ptr(iov, 2, iov + 32);
   __raw_store_ptr(iov, 3, 1 as usize);
-  return __syscall3(20, 2, iov as i64, 2) as i32;
+  __syscall3(20, 2, iov as i64, 2) as i32
 }

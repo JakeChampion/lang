@@ -95,7 +95,7 @@ pub enum Code {
 // One arm for each code.
 // fern-lint: allow cyclomatic-complexity
 pub function number(code: Code): i32 {
-  return match code {
+  match code {
     OK => 0,
     Cancelled => 1,
     Unknown => 2,
@@ -113,7 +113,7 @@ pub function number(code: Code): i32 {
     Unavailable => 14,
     DataLoss => 15,
     Unauthenticated => 16,
-  };
+  }
 }
 
 // The code with the number `n`. gRPC reads each number that it does not know
@@ -121,7 +121,7 @@ pub function number(code: Code): i32 {
 // One arm for each code.
 // fern-lint: allow cyclomatic-complexity
 pub function code_of(n: i32): Code {
-  return match n {
+  match n {
     0 => OK,
     1 => Cancelled,
     3 => InvalidArgument,
@@ -139,7 +139,7 @@ pub function code_of(n: i32): Code {
     15 => DataLoss,
     16 => Unauthenticated,
     _ => Unknown,
-  };
+  }
 }
 ```
 
@@ -211,7 +211,7 @@ function __unit(unit: i32, n: i64): Option[time.Duration] {
   if unit == 110 {
     return Some(time.duration_nanos(n));
   }
-  return None;
+  None
 }
 ```
 
@@ -222,7 +222,7 @@ function __unit(unit: i32, n: i64): Option[time.Duration] {
 pub function frame(message: u8[]): u8[] {
   let n = message.len();
   let head = [0 as u8, (n >> 24 & 255) as u8, (n >> 16 & 255) as u8, (n >> 8 & 255) as u8, (n & 255) as u8];
-  return head.concat(message);
+  head.concat(message)
 }
 
 pub function next_message(buffered: u8[]): Result[Option[(u8[], u8[])], string] {
@@ -250,11 +250,11 @@ pub function next_message(buffered: u8[]): Result[Option[(u8[], u8[])], string] 
     rest = rest.append(buffered[i]);
     i += 1;
   }
-  return Ok(Some((message, rest)));
+  Ok(Some((message, rest)))
 }
 
 pub function headers(): HeaderMap {
-  return headers.new().append("Content-Type", "application/grpc");
+  headers.new().append("Content-Type", "application/grpc")
 }
 
 pub function status(code: Code, message: string): HeaderMap {
@@ -262,7 +262,7 @@ pub function status(code: Code, message: string): HeaderMap {
   if message.len() == 0 {
     return out;
   }
-  return out.append("Grpc-Message", __percent(message));
+  out.append("Grpc-Message", __percent(message))
 }
 ```
 
@@ -280,12 +280,12 @@ function __percent(message: string): string {
       out += unsafe { string_from_bytes_unchecked([b]) };
     }
   }
-  return out;
+  out
 }
 
 function __hex_byte(c: i32): string {
   let digits = "0123456789ABCDEF";
-  return unsafe { string_from_bytes_unchecked([digits[c >> 4 & 15], digits[c & 15]]) };
+  unsafe { string_from_bytes_unchecked([digits[c >> 4 & 15], digits[c & 15]]) }
 }
 ```
 
@@ -298,10 +298,10 @@ pub function response(messages: u8[][], code: Code, message: string): HttpRespon
   for m in messages {
     body = body.concat(frame(m));
   }
-  return HttpResponse { status: 200, body: BodyBytes(body), headers: headers(), trailers: status(code, message), background: None };
+  HttpResponse { status: 200, body: BodyBytes(body), headers: headers(), trailers: status(code, message), background: None }
 }
 
 pub function error(code: Code, message: string): HttpResponse {
-  return response([], code, message);
+  response([], code, message)
 }
 ```

@@ -24,17 +24,17 @@ function require(ok: bool, code: i32): () {
 
 function source(exiting: bool): string {
   let assertion = if exiting { "if (!ok) { exit(code); }" } else { "if (ok) { return; } return;" };
-  return "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 } struct Parent { left: Leaf, right: Leaf } struct Other { first: Leaf, second: Leaf } "
+  "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 } struct Parent { left: Leaf, right: Leaf } struct Other { first: Leaf, second: Leaf } "
     + "@noinline function require(ok: bool, code: i32): () { " + assertion + " } "
     + "@noinline function parent(left: Leaf, right: Leaf): Parent { return Parent { left: left, right: right }; } "
     + "@noinline function replace(own p: Parent, child: Leaf): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; } "
     + "@noinline function handoff(flag: bool, left: Leaf, right: Leaf, incoming: Leaf): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); } "
     + "@noinline function boxed_result(p: Other): i32 { return p.first.n - 7; } "
-    + "function main(): i32 { let c: Leaf = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }";
+    + "function main(): i32 { let c: Leaf = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }"
 }
 
 function emit(arm: bool, exiting: bool, debug: bool): ssaprepare.Emitted[] {
-  return emit_source(arm, source(exiting), debug);
+  emit_source(arm, source(exiting), debug)
 }
 
 function emit_source(arm: bool, src: string, debug: bool): ssaprepare.Emitted[] {
@@ -45,7 +45,7 @@ function emit_source(arm: bool, src: string, debug: bool): ssaprepare.Emitted[] 
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true).bodies;
   }
-  return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies;
+  asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies
 }
 
 function check(rows: ssaprepare.Emitted[], architecture: platforms.Isa, ok: bool): () {
@@ -58,7 +58,7 @@ function check(rows: ssaprepare.Emitted[], architecture: platforms.Isa, ok: bool
 }
 
 function wanted(): string[] {
-  return ["handoff", "replace", "parent", "__sem_drop_Parent", "__sem_release_Parent", "require"];
+  ["handoff", "replace", "parent", "__sem_drop_Parent", "__sem_release_Parent", "require"]
 }
 
 function without(rows: ssaprepare.Emitted[], name: string): ssaprepare.Emitted[] {
@@ -68,12 +68,12 @@ function without(rows: ssaprepare.Emitted[], name: string): ssaprepare.Emitted[]
       out = out.append(row);
     }
   }
-  return out;
+  out
 }
 
 function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare.Emitted {
   let s = physicalbody.Selected { producers: [m], origin: physicalbody.Origin { producer: 0, symbol: row.body.selected.origin.symbol, helper: None } };
-  return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } };
+  ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } }
 }
 
 function boundaries(rows: ssaprepare.Emitted[], architecture: platforms.Isa): () {

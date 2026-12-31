@@ -34,11 +34,11 @@ pub struct Audio { format: pcm.Format, position: i64, frames: i32, samples: i32[
 struct Chain { frames: i64, index: i32, variable: bool, block_size: i32, previous: i32 }
 
 pub function default_limits(): Limits {
-  return Limits { audio: pcm.default_limits(), max_entries: 1048576 };
+  Limits { audio: pcm.default_limits(), max_entries: 1048576 }
 }
 
 function follows(chain: Chain, frame: flac.Frame): bool {
-  return frame.variable == chain.variable && (chain.variable || chain.previous == chain.block_size && frame.frames <= chain.block_size);
+  frame.variable == chain.variable && (chain.variable || chain.previous == chain.block_size && frame.frames <= chain.block_size)
 }
 
 function advance(own chain: Chain, frame: flac.Frame): Result[Chain, pcm.AudioError] {
@@ -51,11 +51,11 @@ function advance(own chain: Chain, frame: flac.Frame): Result[Chain, pcm.AudioEr
   if frame.number != expected {
     return Err(pcm.Header);
   }
-  return Ok(Chain { ...chain, frames: chain.frames + frame.frames as i64, index: chain.index + 1, previous: frame.frames });
+  Ok(Chain { ...chain, frames: chain.frames + frame.frames as i64, index: chain.index + 1, previous: frame.frames })
 }
 
 function complete(chain: Chain, stream: flac.Header): bool {
-  return chain.index > 0 && (stream.frames == 0u64 || chain.frames as u64 == stream.frames);
+  chain.index > 0 && (stream.frames == 0u64 || chain.frames as u64 == stream.frames)
 }
 
 pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError] {
@@ -86,11 +86,11 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
   if !complete(chain, stream) {
     return Err(pcm.Truncated);
   }
-  return Ok(Index { stream: stream, offsets: offsets, positions: positions, frames: chain.frames, input_bytes: input.len(), limits: limits });
+  Ok(Index { stream: stream, offsets: offsets, positions: positions, frames: chain.frames, input_bytes: input.len(), limits: limits })
 }
 
 pub function reader(own index: Index): Cursor {
-  return Cursor { index: index, entry: 0, target: 0i64 };
+  Cursor { index: index, entry: 0, target: 0i64 }
 }
 
 function entry_at(positions: [i64], position: i64): i32 {
@@ -104,7 +104,7 @@ function entry_at(positions: [i64], position: i64): i32 {
       high = middle;
     }
   }
-  return low - 1;
+  low - 1
 }
 
 pub function (own cursor: Cursor) seek(position: i64): Result[Cursor, pcm.AudioError] {
@@ -112,7 +112,7 @@ pub function (own cursor: Cursor) seek(position: i64): Result[Cursor, pcm.AudioE
     return Err(pcm.Header);
   }
   let entry = if position == cursor.index.frames { cursor.index.offsets.len() } else { entry_at(cursor.index.positions, position) };
-  return Ok(Cursor { index: cursor.index, entry: entry, target: position });
+  Ok(Cursor { index: cursor.index, entry: entry, target: position })
 }
 
 function samples(own frame: flac.Frame, start: i32): i32[] {
@@ -123,7 +123,7 @@ function samples(own frame: flac.Frame, start: i32): i32[] {
   for i in start * frame.format.channels..frame.frames * frame.format.channels {
     output = output.append(frame.samples[i]);
   }
-  return output;
+  output
 }
 
 pub function (own cursor: Cursor) next(input: [u8]): Result[(Cursor, Option[Audio]), pcm.AudioError] {
@@ -139,6 +139,6 @@ pub function (own cursor: Cursor) next(input: [u8]): Result[(Cursor, Option[Audi
   let format = frame.format;
   let count = frame.frames - start;
   let audio = Audio { format: format, position: begin + start as i64, frames: count, samples: samples(frame, start) };
-  return Ok((Cursor { ...cursor, entry: cursor.entry + 1 }, Some(audio)));
+  Ok((Cursor { ...cursor, entry: cursor.entry + 1 }, Some(audio)))
 }
 ```

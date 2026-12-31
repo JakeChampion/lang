@@ -13,7 +13,7 @@ function scaled(input: f64): Position {
   let split = input * 134217729.0;
   let high = split - (split - input);
   let low = input - high;
-  return Position { high: value, low: high * 65535.0 - value + low * 65535.0 };
+  Position { high: value, low: high * 65535.0 - value + low * 65535.0 }
 }
 
 function compare(position: Position, sample: i32): i32 {
@@ -23,7 +23,7 @@ function compare(position: Position, sample: i32): i32 {
   if position.high > sample as f64 || position.high == sample as f64 && position.low > 0.0 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function finish(value: f64, cancelled: () => bool): Result[f64, InvertError] {
@@ -33,7 +33,7 @@ function finish(value: f64, cancelled: () => bool): Result[f64, InvertError] {
   if cancelled() {
     return Err(InvertError.Cancelled);
   }
-  return Ok(value);
+  Ok(value)
 }
 
 function sampled(values: [i32], input: f64, ascending: bool): Result[f64, InvertError] {
@@ -84,7 +84,7 @@ function sampled(values: [i32], input: f64, ascending: bool): Result[f64, Invert
   }
   let fraction = (target.high - values[index] as f64 + target.low) / (delta as f64);
   let value = (index as f64 + fraction) / (steps as f64);
-  return Ok(if value == 0.0 { 0.0 } else { value });
+  Ok(if value == 0.0 { 0.0 } else { value })
 }
 
 // Public tables receive fresh admission before the inverse search.

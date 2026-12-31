@@ -24,7 +24,7 @@ pub function gate(sigs: irverify.NameIndex, abis: rccertify.Abis): Gate {
   if !report_on() {
     return g;
   }
-  return Gate { ...g, seen: buf_new(64) };
+  Gate { ...g, seen: buf_new(64) }
 }
 
 pub function gate_unreported(sigs: irverify.NameIndex, abis: rccertify.Abis): Gate {
@@ -33,7 +33,7 @@ pub function gate_unreported(sigs: irverify.NameIndex, abis: rccertify.Abis): Ga
   if certify == 1 || certify == 3 {
     census = buf_new(256);
   }
-  return Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), stack: irverifyclass.shape_table(), census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify };
+  Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), stack: irverifyclass.shape_table(), census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify }
 }
 
 // External declarations keep their source arity when a unit has no lowered body.
@@ -45,7 +45,7 @@ function physical_signatures(sigs: irverify.NameIndex, abis: rccertify.Abis): ir
       params = params.with(i, abis.modes[at].len());
     }
   }
-  return irverify.NameIndex { ...sigs, params: params };
+  irverify.NameIndex { ...sigs, params: params }
 }
 
 // The gate of a build of the mode `quick`.
@@ -53,21 +53,21 @@ pub function in_mode(g: Gate, quick: bool): Gate {
   if util.checks_on(quick) {
     return g;
   }
-  return Gate { ...g, verify: false, certify: 0 };
+  Gate { ...g, verify: false, certify: 0 }
 }
 
 pub function with_memo(g: Gate, m: rcmemo.Memo): Gate {
   if g.certify != 2 {
     return g;
   }
-  return Gate { ...g, memo: m };
+  Gate { ...g, memo: m }
 }
 
 pub function open_memo(target: string): rcmemo.Memo {
   if util.certify_mode() != 2 {
     return rcmemo.off();
   }
-  return rcmemo.open(target);
+  rcmemo.open(target)
 }
 
 pub function close_memo(m: rcmemo.Memo): () {
@@ -101,7 +101,7 @@ pub function report_on(): bool {
 
 // Whether the gate keeps a report on each function.
 pub function reports(g: Gate): bool {
-  return g.seen != 0 as usize || g.census != 0 as usize;
+  g.seen != 0 as usize || g.census != 0 as usize
 }
 
 pub function report(g: Gate): () {
@@ -131,7 +131,7 @@ pub function verify_problems(fn_name: string, r: irtables.Lowered, g: Gate): irv
   for j in 0..rr.problems.len() {
     out = out.append(rr.problems[j]);
   }
-  return out;
+  out
 }
 
 pub function verify_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i32 {
@@ -148,7 +148,7 @@ pub function verify_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i3
   eprint("FERN_IR_VERIFY: " + fn_name + " lowered to malformed IR (#6639):"
     + irverify.format_problems(ps, 20));
   exit(4);
-  return 0;
+  0
 }
 
 pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[], g: Gate): i32 {
@@ -192,7 +192,7 @@ pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[],
   }
   eprint(out);
   exit(5);
-  return 0;
+  0
 }
 
 function refuse_uncertified(fn_name: string, why: string): () {
@@ -215,14 +215,14 @@ pub function certify_body_or_refuse(fn_name: string, formed: ssa.SFunc, r: irtab
   if r.unsuspended.ops.len() > 0 {
     return certify_ops_or_refuse(fn_name, r.unsuspended.ops, r.n_params, r.unsuspended.n_locals, g);
   }
-  return certify_or_refuse(fn_name, formed, r.ops, g);
+  certify_or_refuse(fn_name, formed, r.ops, g)
 }
 
 pub function certify_lowered_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i32 {
   if r.unsuspended.ops.len() > 0 {
     return certify_ops_or_refuse(fn_name, r.unsuspended.ops, r.n_params, r.unsuspended.n_locals, g);
   }
-  return certify_ops_or_refuse(fn_name, r.ops, r.n_params, r.n_locals, g);
+  certify_ops_or_refuse(fn_name, r.ops, r.n_params, r.n_locals, g)
 }
 
 pub function certify_ops_or_refuse(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): i32 {
@@ -256,7 +256,7 @@ pub function decided(f: ssa.SFunc): ssa.SFunc {
     }
     next = decided_once(next.f);
   }
-  return next.f;
+  next.f
 }
 
 struct Decided { f: ssa.SFunc, changed: bool }
@@ -287,7 +287,7 @@ function decided_once(f: ssa.SFunc): Decided {
     }
   }
   let out = ssa.SFunc { ...folded, blocks: kept };
-  return Decided { f: ssa.prune_trivial_phis(ssa.SFunc { ...out, blocks: ssa.refreshed_preds(out) }).f, changed: true };
+  Decided { f: ssa.prune_trivial_phis(ssa.SFunc { ...out, blocks: ssa.refreshed_preds(out) }).f, changed: true }
 }
 
 // The block a branch takes when its condition compares two constants or one
@@ -317,7 +317,7 @@ function branch_taken(defs: ssa.SInst[], t: ssa.STerm): i32 {
   if holds == 1 {
     return t.t;
   }
-  return t.f;
+  t.f
 }
 
 // 1 when the comparison of IR kind `op` holds of a value and itself, 0 when
@@ -329,7 +329,7 @@ function compared_with_itself(op: ir.OpKind): i32 {
   if op == ir.NeKind || op == ir.LtSKind || op == ir.LtUKind || op == ir.GtSKind || op == ir.GtUKind {
     return 0;
   }
-  return -1;
+  -1
 }
 
 // 1 when the comparison of IR kind `op` and `width` bits holds of the
@@ -369,7 +369,7 @@ function compared(op: ir.OpKind, width: i32, a: i32, b: i32): i32 {
   } else {
     holds = x >= y;
   }
-  return if holds { 1 } else { 0 };
+  if holds { 1 } else { 0 }
 }
 
 // FERN_RC_CERTIFY=mutate: three mutants of a function the certifier passes.
@@ -440,7 +440,7 @@ function mutant(f: ssa.SFunc, g: Gate, kind: Fault): ssa.SFunc {
       insts = insts.append(ssa.SInst { ...ins, result: -1 });
     }
   }
-  return ssa.SFunc { ...f, blocks: f.blocks.with(bi, ssa.SBlock { ...b, insts: insts }) };
+  ssa.SFunc { ...f, blocks: f.blocks.with(bi, ssa.SBlock { ...b, insts: insts }) }
 }
 
 // The blocks from which each path calls exit with no loop on the way. The
@@ -463,7 +463,7 @@ function only_to_exit(f: ssa.SFunc): bool[] {
       }
     }
   }
-  return dies;
+  dies
 }
 
 function all_die(t: ssa.STerm, pos: i32[], dies: bool[]): bool {
@@ -473,7 +473,7 @@ function all_die(t: ssa.STerm, pos: i32[], dies: bool[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function calls_exit(b: ssa.SBlock): bool {
@@ -482,7 +482,7 @@ function calls_exit(b: ssa.SBlock): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The string and aggregate literals of f, and the phis of only them. A retain
@@ -508,7 +508,7 @@ function literal_values(f: ssa.SFunc): i32[] {
       }
     }
   }
-  return lits;
+  lits
 }
 
 function phi_of_literals(ins: ssa.SInst, lits: i32[]): bool {
@@ -517,7 +517,7 @@ function phi_of_literals(ins: ssa.SInst, lits: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): bool {
@@ -525,7 +525,7 @@ function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): bool {
     return false;
   }
   let s = g.rc.lookup(ins.str);
-  return s.known && s.arg == 0 && s.effect == effect;
+  s.known && s.arg == 0 && s.effect == effect
 }
 
 function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate): () {

@@ -62,7 +62,7 @@ func TestSelfHostGatedBuiltinsMatch(t *testing.T) {
 
 func TestSelfHostCoreBuiltinsMatch(t *testing.T) {
 	src := readSelfHostPlatforms(t)
-	body := regexp.MustCompile(`(?s)core_builtins\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(src)
+	body := regexp.MustCompile(`(?s)core_builtins\(\): string\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(src)
 	if body == nil {
 		t.Fatalf("no core_builtins() list found in %s", selfHostPlatformsSrc)
 	}
@@ -131,7 +131,7 @@ func selfHostArms(t *testing.T, fn string) map[string]string {
 }
 
 func TestSelfHostTargetNamesMatch(t *testing.T) {
-	list := regexp.MustCompile(`(?s)pub function targets\(\): Target\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(readSelfHostPlatforms(t))
+	list := regexp.MustCompile(`(?s)pub function targets\(\): Target\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(readSelfHostPlatforms(t))
 	if list == nil {
 		t.Fatalf("no targets() list found in %s: the extraction pattern has gone stale", selfHostPlatformsSrc)
 	}
@@ -179,7 +179,7 @@ func TestSelfHostListingMatches(t *testing.T) {
 
 func TestSelfHostProvidersMatch(t *testing.T) {
 	src := readSelfHostPlatforms(t)
-	list := regexp.MustCompile(`(?s)pub function providable\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(src)
+	list := regexp.MustCompile(`(?s)pub function providable\(\): string\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(src)
 	if list == nil {
 		t.Fatalf("no providable() found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
 	}

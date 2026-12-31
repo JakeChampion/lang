@@ -13,5 +13,5 @@ function __fern_rmemchr_bytes(a: usize, byte: i32, from: i32): i32 {
     }
     i = i - 1;
   }
-  return -1;
+  -1
 }

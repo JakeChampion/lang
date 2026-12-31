@@ -19,7 +19,7 @@ const QUALITY: i32 = 92;
 
 // True for a name of a picture that the app changes.
 pub function takes(name: string): bool {
-  return name.to_lower().ends_with_any(ENDS);
+  name.to_lower().ends_with_any(ENDS)
 }
 
 // One change. `Crop` has the left side, the top, the width and the height
@@ -39,7 +39,7 @@ function right(p: Pixels): Pixels {
       out = out.concat(p.rgba[from:from + 4]);
     }
   }
-  return Pixels { width: p.height, height: p.width, rgba: out };
+  Pixels { width: p.height, height: p.width, rgba: out }
 }
 
 function left(p: Pixels): Pixels {
@@ -50,7 +50,7 @@ function left(p: Pixels): Pixels {
       out = out.concat(p.rgba[from:from + 4]);
     }
   }
-  return Pixels { width: p.height, height: p.width, rgba: out };
+  Pixels { width: p.height, height: p.width, rgba: out }
 }
 
 function mirror(p: Pixels): Pixels {
@@ -61,11 +61,11 @@ function mirror(p: Pixels): Pixels {
       out = out.concat(p.rgba[from:from + 4]);
     }
   }
-  return Pixels { width: p.width, height: p.height, rgba: out };
+  Pixels { width: p.width, height: p.height, rgba: out }
 }
 
 function part(v: f64, of: i32): i32 {
-  return ((v * (of as f64)).round() as i32).max(0).min(of);
+  ((v * (of as f64)).round() as i32).max(0).min(of)
 }
 
 function crop(p: Pixels, x: f64, y: f64, w: f64, h: f64): Pixels {
@@ -78,17 +78,17 @@ function crop(p: Pixels, x: f64, y: f64, w: f64, h: f64): Pixels {
     let from = (row * p.width + from_x) * 4;
     out = out.concat(p.rgba[from:from + wide * 4]);
   }
-  return Pixels { width: wide, height: high, rgba: out };
+  Pixels { width: wide, height: high, rgba: out }
 }
 
 // The picture `p` after the change `op`.
 pub function apply(p: Pixels, op: Op): Pixels {
-  return match op {
+  match op {
     Left => left(p),
     Right => right(p),
     Mirror => mirror(p),
     Crop(x, y, w, h) => crop(p, x, y, w, h),
-  };
+  }
 }
 
 pub function apply_all(p: Pixels, ops: Op[]): Pixels {
@@ -96,13 +96,13 @@ pub function apply_all(p: Pixels, ops: Op[]): Pixels {
   for op in ops {
     out = apply(out, op);
   }
-  return out;
+  out
 }
 
 // The changes that put a picture with the EXIF orientation `value`
 // upright.
 pub function upright(value: i32): Op[] {
-  return match value {
+  match value {
     2 => [Mirror],
     3 => [Right, Right],
     4 => [Mirror, Right, Right],
@@ -111,11 +111,11 @@ pub function upright(value: i32): Op[] {
     7 => [Mirror, Right],
     8 => [Left],
     _ => [],
-  };
+  }
 }
 
 function is_png(data: u8[]): bool {
-  return data.len() > 8 && data[0] == 137u8 && data[1] == 80u8 && data[2] == 78u8 && data[3] == 71u8;
+  data.len() > 8 && data[0] == 137u8 && data[1] == 80u8 && data[2] == 78u8 && data[3] == 71u8
 }
 
 // The pixels of the JPEG or PNG file `data`, upright.
@@ -126,10 +126,10 @@ pub function decode(data: u8[]): Result[Pixels, string] {
       Err(e) => Err("The app cannot read this picture: " + e.message()),
     };
   }
-  return match jpeg.decode_image_limit(data, MOST_PIXELS as i64) {
+  match jpeg.decode_image_limit(data, MOST_PIXELS as i64) {
     Ok(img) => Ok(apply_all(Pixels { width: img.width, height: img.height, rgba: img.pixels }, upright(jpeg.orientation(data)))),
     Err(e) => Err("The app cannot read this picture: " + e.message()),
-  };
+  }
 }
 
 // The file of the pixels `p`: a PNG file when `as_png`, or a JPEG file.
@@ -140,10 +140,10 @@ pub function encode(p: Pixels, as_png: bool): Result[u8[], string] {
       Err(e) => Err("The app cannot write this picture: " + e.message()),
     };
   }
-  return match jpeg.encode_rgba8(p.width, p.height, p.rgba, jpeg.Options { ...jpeg.options(), quality: QUALITY }) {
+  match jpeg.encode_rgba8(p.width, p.height, p.rgba, jpeg.Options { ...jpeg.options(), quality: QUALITY }) {
     Ok(data) => Ok(data),
     Err(e) => Err("The app cannot write this picture: " + e.message()),
-  };
+  }
 }
 
 // The name of the changed copy of `name`: `photo edited.jpg` for
@@ -153,7 +153,7 @@ pub function copy_name(taken: string[], name: string): string {
     Some((before, after)) => (before, "." + after),
     None => (name, ""),
   };
-  return store.free_name(taken, stem + " edited" + end);
+  store.free_name(taken, stem + " edited" + end)
 }
 
 // Writes the picture `name` of the directory `dir` with the changes `ops`
@@ -169,5 +169,5 @@ pub function save(place: store.Place, dir: string, name: string, ops: Op[], most
   let taken = store.list(place, dir)?.map((e: smb.Entry): string => e.name);
   let to = copy_name(taken, name);
   store.write(place, store.join(dir, to), 0i64, data)?;
-  return Ok(to);
+  Ok(to)
 }

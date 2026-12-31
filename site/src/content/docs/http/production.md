@@ -79,7 +79,7 @@ import "std/http/accesslog";
 import "std/platform";
 
 function init(): serve.Config {
-    return serve.Config { ...serve.config(), trace: true };
+    serve.Config { ...serve.config(), trace: true }
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, dyn http.ToResponse] {
@@ -126,7 +126,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if let Some(addr) = c.ip() {
         ip = addr.to_string();
     }
-    return http.plain("client " + ip + " over " + c.proto.unwrap_or("http") + " to " + c.host.unwrap_or("?") + "\n");
+    http.plain("client " + ip + " over " + c.proto.unwrap_or("http") + " to " + c.host.unwrap_or("?") + "\n")
 }
 ```
 
@@ -156,14 +156,14 @@ import "std/serve";
 import "std/platform";
 
 function init(): serve.Config {
-    return serve.Config { ...serve.config(), readiness_path: "/ready", metrics_port: 9090 };
+    serve.Config { ...serve.config(), readiness_path: "/ready", metrics_port: 9090 }
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if req.path == "/ready" {
         return http.ok("ready\n");
     }
-    return http.ok("ok\n");
+    http.ok("ok\n")
 }
 ```
 

@@ -17,16 +17,16 @@ pub struct Tables { matrix: i32[], red: f64[], green: f64[], blue: f64[] }
 pub struct ImagePlan { layout: pixels.Layout, input_bytes: i32, output_bytes: i32, planned_bytes: i32 }
 
 pub function default_limits(): ImageLimits {
-  return ImageLimits { output: pixels.default_limits(), max_planned_bytes: 67108864 };
+  ImageLimits { output: pixels.default_limits(), max_planned_bytes: 67108864 }
 }
 
 // 768 binary64 values and nine i32 numerators.
 pub function table_bytes(): i32 {
-  return 6180;
+  6180
 }
 
 function never(): bool {
-  return false;
+  false
 }
 
 // Each table value is the linear value that the scalar composition gives for that device byte.
@@ -48,7 +48,7 @@ pub function prepare(data: matrix_model.ForwardData, limits: matrix_trc_eval.Eva
     green = green.with(level, out.linear.g);
     blue = blue.with(level, out.linear.b);
   }
-  return Ok(Tables { matrix: data.matrix, red: red, green: green, blue: blue });
+  Ok(Tables { matrix: data.matrix, red: red, green: green, blue: blue })
 }
 
 // Public structs can be constructed outside this module. Validate before indexing.
@@ -56,7 +56,7 @@ function checked_tables(tables: Tables): Result[Tables, ImageError] {
   if tables.matrix.len() != 9 || tables.red.len() != 256 || tables.green.len() != 256 || tables.blue.len() != 256 {
     return Err(ImageError.Tables);
   }
-  return Ok(tables);
+  Ok(tables)
 }
 
 // Steps 5 to 9 of decision 0003 for one pixel, with the source curves read from the tables.
@@ -66,11 +66,11 @@ function pixel(tables: Tables, r: u8, g: u8, b: u8): Result[srgb_destination.Srg
     Ok(value) => value,
     Err(error) => { return Err(ImageError.Source(matrix_trc_eval.EvalError.Matrix(error))); },
   };
-  return match srgb_destination.encode(xyz, never) {
+  match srgb_destination.encode(xyz, never) {
     Ok(out) => Ok(out),
     Err(srgb_destination.DestinationError.Solve(error)) => Err(ImageError.Destination(error)),
     Err(srgb_destination.DestinationError.Cancelled) => Err(ImageError.Cancelled),
-  };
+  }
 }
 
 // Adjacent equal device colors have the same converted RGB. Alpha is copied per pixel.
@@ -96,7 +96,7 @@ function write_row(tables: Tables, input: [u8], channels: i32, own output: u8[],
       output = output.with(to + 3, input[at + 3]);
     }
   }
-  return Ok(output);
+  Ok(output)
 }
 
 // Packed RGB8 or RGBA8 device bytes to sRGB bytes. An alpha byte keeps its value and position.
@@ -120,7 +120,7 @@ pub function transform_row(tables: Tables, input: [u8], format: pixels.Format, m
   if cancelled() {
     return Err(ImageError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function checked_source(l: pixels.Layout): Result[pixels.Layout, ImageError] {
@@ -128,7 +128,7 @@ function checked_source(l: pixels.Layout): Result[pixels.Layout, ImageError] {
   if l.bytes != input.bytes {
     return Err(ImageError.Image(pixels.Storage));
   }
-  return Ok(input);
+  Ok(input)
 }
 
 function output_plan(input: pixels.Layout, limits: ImageLimits): Result[ImagePlan, ImageError] {
@@ -141,12 +141,12 @@ function output_plan(input: pixels.Layout, limits: ImageLimits): Result[ImagePla
   if bytes > limits.max_planned_bytes as i64 || bytes > 67108864i64 {
     return Err(ImageError.Limit);
   }
-  return Ok(ImagePlan { layout: output, input_bytes: input.bytes, output_bytes: output.bytes, planned_bytes: bytes as i32 });
+  Ok(ImagePlan { layout: output, input_bytes: input.bytes, output_bytes: output.bytes, planned_bytes: bytes as i32 })
 }
 
 // Plan the output of a source layout before the source image exists.
 pub function plan(source: pixels.Layout, limits: ImageLimits): Result[ImagePlan, ImageError] {
-  return output_plan(checked_source(source)?, limits);
+  output_plan(checked_source(source)?, limits)
 }
 
 // Validate public records before callbacks, output allocation, or pixel access.
@@ -155,7 +155,7 @@ pub function inspect(source: pixels.Image, limits: ImageLimits): Result[ImagePla
   if source.data.len() != input.bytes {
     return Err(ImageError.Image(pixels.Storage));
   }
-  return output_plan(input, limits);
+  output_plan(input, limits)
 }
 
 // Device RGB8 or RGBA8 image to a packed sRGB image of the same format (decision 0003, steps 4 to 9).
@@ -178,5 +178,5 @@ pub function apply(tables: Tables, source: pixels.Image, limits: ImageLimits, ca
   if cancelled() {
     return Err(ImageError.Cancelled);
   }
-  return Ok(pixels.Image { layout: planned.layout, data: output });
+  Ok(pixels.Image { layout: planned.layout, data: output })
 }

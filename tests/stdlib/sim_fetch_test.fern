@@ -28,15 +28,15 @@ function __sent_text(n: sim_fetch.Net, i: i32): string {
 const PROXY: string = "10.0.0.9";
 
 function __open(): fetch.Policy {
-  return fetch.Policy { public_only: false, proxies: fetch.proxies("", "", ""), roots: None, jar: None, allow: None };
+  fetch.Policy { public_only: false, proxies: fetch.proxies("", "", ""), roots: None, jar: None, allow: None }
 }
 
 function __public(): fetch.Policy {
-  return fetch.Policy { public_only: true, proxies: fetch.proxies("", "", ""), roots: None, jar: None, allow: None };
+  fetch.Policy { public_only: true, proxies: fetch.proxies("", "", ""), roots: None, jar: None, allow: None }
 }
 
 function __net(d: sim.Sim): sim_fetch.Net {
-  return sim_fetch.new(d).host("example.test", [ORIGIN]).listen(ORIGIN, 80, time.duration_millis(5));
+  sim_fetch.new(d).host("example.test", [ORIGIN]).listen(ORIGIN, 80, time.duration_millis(5))
 }
 
 function __message(got: Result[HttpResponse, fetch.FetchError]): string {
@@ -48,7 +48,7 @@ function __message(got: Result[HttpResponse, fetch.FetchError]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function __body(got: Result[HttpResponse, fetch.FetchError]): string {
@@ -67,7 +67,7 @@ function __body(got: Result[HttpResponse, fetch.FetchError]): string {
       return "error " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function __scratch(name: string): string {
@@ -79,7 +79,7 @@ function __scratch(name: string): string {
       return name;
     }
   }
-  return name;
+  name
 }
 
 function __pattern(n: i32): u8[] {
@@ -87,7 +87,7 @@ function __pattern(n: i32): u8[] {
   for i in 0..n {
     out = out.append((i % 251) as u8);
   }
-  return out;
+  out
 }
 
 function __part(data: u8[], from: i32, to: i32): u8[] {
@@ -95,7 +95,7 @@ function __part(data: u8[], from: i32, to: i32): u8[] {
   for i in from..to {
     out = out.append(data[i]);
   }
-  return out;
+  out
 }
 
 // The bytes of the writes after the head, and the size of the largest write.
@@ -109,7 +109,7 @@ function __sent_after_head(n: sim_fetch.Net): (u8[], i32) {
     }
     all = all.concat(piece);
   }
-  return (all, largest);
+  (all, largest)
 }
 
 function test_file_body_sent_in_pieces(): test.TestOutcome {
@@ -135,7 +135,7 @@ function test_file_body_sent_in_pieces(): test.TestOutcome {
   if largest != 65536 {
     return test.fail("the largest write has " + largest.to_string() + " bytes");
   }
-  return test.assert_eq(n.sent_count(), 4);
+  test.assert_eq(n.sent_count(), 4)
 }
 
 function test_file_ranges_body(): test.TestOutcome {
@@ -160,7 +160,7 @@ function test_file_ranges_body(): test.TestOutcome {
   if !sent.eq(want) {
     return test.fail("the body on the wire: " + sent.len().to_string() + " bytes");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_file_body(): test.TestOutcome {
@@ -177,7 +177,7 @@ function test_empty_file_body(): test.TestOutcome {
   if !__sent_text(n, 0).contains("Content-Length: 0\r\n") {
     return test.fail("head: " + __sent_text(n, 0));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_file_body_refused_before_the_dial(): test.TestOutcome {
@@ -201,7 +201,7 @@ function test_file_body_refused_before_the_dial(): test.TestOutcome {
   if __message(odd) != "invalid request: the ranges of the file body do not agree with its seams" {
     return test.fail(__message(odd));
   }
-  return test.assert_eq(n.connects(), 0);
+  test.assert_eq(n.connects(), 0)
 }
 
 function test_answer_at_its_time(): test.TestOutcome {
@@ -218,14 +218,14 @@ function test_answer_at_its_time(): test.TestOutcome {
   if !sent.starts_with("GET / HTTP/1.1\r\n") || !sent.contains("Host: example.test\r\n") {
     return test.fail("request: " + sent);
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 25 * MS);
+  test.assert_eq(d.elapsed().as_nanos(), 25 * MS)
 }
 
 function test_chunked_arrival(): test.TestOutcome {
   let d = sim.new(1);
   let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "abcdef").in_chunks(1, time.duration_millis(2))]);
   let got = fetch.send_on(n, fetch.get("http://example.test/"), __open());
-  return test.assert_eq(__body(got), "abcdef");
+  test.assert_eq(__body(got), "abcdef")
 }
 
 function test_connect_timeout(): test.TestOutcome {
@@ -235,14 +235,14 @@ function test_connect_timeout(): test.TestOutcome {
   if __message(got) != "timed out connecting" {
     return test.fail(__message(got));
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 10000 * MS);
+  test.assert_eq(d.elapsed().as_nanos(), 10000 * MS)
 }
 
 function test_refused(): test.TestOutcome {
   let d = sim.new(1);
   let n = sim_fetch.new(d).host("example.test", [ORIGIN]);
   let got = fetch.send_on(n, fetch.get("http://example.test/"), __open());
-  return test.assert_eq(__message(got), "connect: Connection refused");
+  test.assert_eq(__message(got), "connect: Connection refused")
 }
 
 function test_addresses_raced(): test.TestOutcome {
@@ -252,7 +252,7 @@ function test_addresses_raced(): test.TestOutcome {
   if __body(got) != "second address" {
     return test.fail(__body(got));
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 305 * MS);
+  test.assert_eq(d.elapsed().as_nanos(), 305 * MS)
 }
 
 function test_refusal_hands_on(): test.TestOutcome {
@@ -262,7 +262,7 @@ function test_refusal_hands_on(): test.TestOutcome {
   if __body(got) != "second address" {
     return test.fail(__body(got));
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 5 * MS);
+  test.assert_eq(d.elapsed().as_nanos(), 5 * MS)
 }
 
 function test_listener_at_zero(): test.TestOutcome {
@@ -272,7 +272,7 @@ function test_listener_at_zero(): test.TestOutcome {
   if __body(got) != "at once" {
     return test.fail(__body(got));
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 0 as i64);
+  test.assert_eq(d.elapsed().as_nanos(), 0 as i64)
 }
 
 function test_zero_connect_bound(): test.TestOutcome {
@@ -284,13 +284,13 @@ function test_zero_connect_bound(): test.TestOutcome {
     return test.fail("refusing: " + __message(got));
   }
   let listening = fetch.send_on(__net(d), fetch.get("http://example.test/").with_timeouts(zero), __open());
-  return test.assert_eq(__message(listening), "timed out connecting");
+  test.assert_eq(__message(listening), "timed out connecting")
 }
 
 function test_unknown_name(): test.TestOutcome {
   let d = sim.new(1);
   let got = fetch.send_on(__net(d), fetch.get("http://nowhere.test/"), __open());
-  return test.assert_eq(__message(got), "resolve: Name or service not known");
+  test.assert_eq(__message(got), "resolve: Name or service not known")
 }
 
 function test_inactivity_timeout(): test.TestOutcome {
@@ -300,7 +300,7 @@ function test_inactivity_timeout(): test.TestOutcome {
   if __message(got) != "timed out waiting for the response" {
     return test.fail(__message(got));
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 5 * MS + 30000 * MS);
+  test.assert_eq(d.elapsed().as_nanos(), 5 * MS + 30000 * MS)
 }
 
 function test_held_open_times_out(): test.TestOutcome {
@@ -310,7 +310,7 @@ function test_held_open_times_out(): test.TestOutcome {
   if __message(got) != "timed out waiting for the response" {
     return test.fail(__message(got));
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 15 * MS + 30000 * MS);
+  test.assert_eq(d.elapsed().as_nanos(), 15 * MS + 30000 * MS)
 }
 
 function test_total_timeout(): test.TestOutcome {
@@ -320,7 +320,7 @@ function test_total_timeout(): test.TestOutcome {
   if __message(got) != "timed out in all" {
     return test.fail(__message(got));
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 60000 * MS);
+  test.assert_eq(d.elapsed().as_nanos(), 60000 * MS)
 }
 
 function test_redirect_followed(): test.TestOutcome {
@@ -333,7 +333,7 @@ function test_redirect_followed(): test.TestOutcome {
   if !__sent_text(n, 1).starts_with("GET /b ") {
     return test.fail("second request: " + __sent_text(n, 1));
   }
-  return test.assert_eq(n.connects(), 2);
+  test.assert_eq(n.connects(), 2)
 }
 
 function test_cross_origin_drops_credentials(): test.TestOutcome {
@@ -350,7 +350,7 @@ function test_cross_origin_drops_credentials(): test.TestOutcome {
   if __sent_text(n, 1).to_lower().contains("authorization") {
     return test.fail("credentials crossed origins: " + __sent_text(n, 1));
   }
-  return test.assert_contains(__sent_text(n, 1), "X-Trace: kept");
+  test.assert_contains(__sent_text(n, 1), "X-Trace: kept")
 }
 
 function test_redirect_cap(): test.TestOutcome {
@@ -360,7 +360,7 @@ function test_redirect_cap(): test.TestOutcome {
   if __message(got) != "redirect: more than 2 redirects" {
     return test.fail(__message(got));
   }
-  return test.assert_eq(n.sent_count(), 3);
+  test.assert_eq(n.sent_count(), 3)
 }
 
 function test_reset_retried_when_idempotent(): test.TestOutcome {
@@ -370,7 +370,7 @@ function test_reset_retried_when_idempotent(): test.TestOutcome {
   if __body(got) != "second" {
     return test.fail(__body(got));
   }
-  return test.assert_eq(n.sent_count(), 2);
+  test.assert_eq(n.sent_count(), 2)
 }
 
 function test_reset_not_retried_when_not_idempotent(): test.TestOutcome {
@@ -380,7 +380,7 @@ function test_reset_not_retried_when_not_idempotent(): test.TestOutcome {
   if __message(got) != "i/o: Connection reset by peer" {
     return test.fail(__message(got));
   }
-  return test.assert_eq(n.sent_count(), 1);
+  test.assert_eq(n.sent_count(), 1)
 }
 
 function test_cut_answer_ends_early(): test.TestOutcome {
@@ -390,7 +390,7 @@ function test_cut_answer_ends_early(): test.TestOutcome {
   if n.open() != 0 {
     return test.fail("the connection was left open");
   }
-  return test.assert_eq(__message(got), "protocol: the connection closed before the response ended");
+  test.assert_eq(__message(got), "protocol: the connection closed before the response ended")
 }
 
 function test_cut_and_held_stalls(): test.TestOutcome {
@@ -400,13 +400,13 @@ function test_cut_and_held_stalls(): test.TestOutcome {
   if __message(got) != "timed out waiting for the response" {
     return test.fail(__message(got));
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 5 * MS + 30000 * MS);
+  test.assert_eq(d.elapsed().as_nanos(), 5 * MS + 30000 * MS)
 }
 
 function test_cut_past_the_end_is_whole(): test.TestOutcome {
   let d = sim.new(1);
   let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "whole").cut(1000)]);
-  return test.assert_eq(__body(fetch.send_on(n, fetch.get("http://example.test/"), __open())), "whole");
+  test.assert_eq(__body(fetch.send_on(n, fetch.get("http://example.test/"), __open())), "whole")
 }
 
 function test_flaky_never_and_always(): test.TestOutcome {
@@ -415,7 +415,7 @@ function test_flaky_never_and_always(): test.TestOutcome {
   let never = __body(fetch.send_on(healthy.flaky(ORIGIN, 80, "/", 0, sim_fetch.reply(503, "down")), fetch.get("http://example.test/"), __open()));
   let always = __message(fetch.send_on(healthy.flaky(ORIGIN, 80, "*", 100, sim_fetch.reply(503, "down")), fetch.get("http://example.test/"), __open()));
   let next = __body(fetch.send_on(healthy, fetch.get("http://example.test/"), __open()));
-  return test.assert_eq(never + " " + always + " " + next, "one status 503 two");
+  test.assert_eq(never + " " + always + " " + next, "one status 503 two")
 }
 
 function __flaky_pattern(seed: i64): string {
@@ -438,7 +438,7 @@ function __flaky_pattern(seed: i64): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_flaky_follows_the_seed(): test.TestOutcome {
@@ -449,7 +449,7 @@ function test_flaky_follows_the_seed(): test.TestOutcome {
   if !first.contains("x") || !first.contains(".") {
     return test.fail("50 percent over 20 requests: " + first);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_flaky_reaches_a_served_handler(): test.TestOutcome {
@@ -459,7 +459,7 @@ function test_flaky_reaches_a_served_handler(): test.TestOutcome {
   if got != "status 503" {
     return test.fail(got);
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 40 * MS);
+  test.assert_eq(d.elapsed().as_nanos(), 40 * MS)
 }
 
 function test_block_list(): test.TestOutcome {
@@ -472,7 +472,7 @@ function test_block_list(): test.TestOutcome {
   if n.connects() != 0 {
     return test.fail("the blocked request connected");
   }
-  return test.assert_eq(__body(fetch.send_on(n, fetch.get("http://inside.test/"), __open())), "inside");
+  test.assert_eq(__body(fetch.send_on(n, fetch.get("http://inside.test/"), __open())), "inside")
 }
 
 function __allowing(entries: string[]): fetch.Policy {
@@ -482,7 +482,7 @@ function __allowing(entries: string[]): fetch.Policy {
     },
     Err(_) => {}
   }
-  return __open();
+  __open()
 }
 
 function test_allow_list_entries(): test.TestOutcome {
@@ -511,7 +511,7 @@ function test_allow_list_entries(): test.TestOutcome {
       out = out + why.entry + " | " + why.message();
     }
   }
-  return test.assert_eq(out, "a b | allow-list entry \"a b\" is not a host, a host:port or a *.domain");
+  test.assert_eq(out, "a b | allow-list entry \"a b\" is not a host, a host:port or a *.domain")
 }
 
 function test_allow_list_route(): test.TestOutcome {
@@ -524,7 +524,7 @@ function test_allow_list_route(): test.TestOutcome {
     return test.fail("a refused request connected");
   }
   let reached = __body(fetch.send_on(n, fetch.get("http://api.example.test/"), p)) + " " + __body(fetch.send_on(n, fetch.get("http://other.test:8080/"), p));
-  return test.assert_eq(apex + "|" + port + "|" + reached, "blocked: example.test:80 is not on the allow-list|blocked: other.test:80 is not on the allow-list|api other");
+  test.assert_eq(apex + "|" + port + "|" + reached, "blocked: example.test:80 is not on the allow-list|blocked: other.test:80 is not on the allow-list|api other")
 }
 
 function test_allow_list_redirect(): test.TestOutcome {
@@ -534,7 +534,7 @@ function test_allow_list_redirect(): test.TestOutcome {
   if n.sent_count() != 1 {
     return test.fail("sent " + n.sent_count().to_string() + " requests");
   }
-  return test.assert_eq(got, "blocked: other.test:80 is not on the allow-list");
+  test.assert_eq(got, "blocked: other.test:80 is not on the allow-list")
 }
 
 function __gzip_stored(body: string): u8[] {
@@ -555,7 +555,7 @@ function __gzip_stored(body: string): u8[] {
     out = out.append((len >> 8 * j & 255) as u8);
     j += 1;
   }
-  return out;
+  out
 }
 
 function __gzip_answer(coded: u8[]): sim_fetch.Answer {
@@ -563,7 +563,7 @@ function __gzip_answer(coded: u8[]): sim_fetch.Answer {
   for b in coded {
     out = out.append(b);
   }
-  return sim_fetch.raw_bytes(out);
+  sim_fetch.raw_bytes(out)
 }
 
 function test_gzip_decoded(): test.TestOutcome {
@@ -573,11 +573,11 @@ function test_gzip_decoded(): test.TestOutcome {
   if !__sent_text(n, 0).contains("Accept-Encoding: gzip") {
     return test.fail("the client did not ask for gzip");
   }
-  return test.assert_eq(__body(got), "unzipped text");
+  test.assert_eq(__body(got), "unzipped text")
 }
 
 function __gzip_thousand(): u8[] {
-  return [31 as u8, 139 as u8, 8 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 2 as u8, 3 as u8, 75 as u8, 76 as u8, 28 as u8, 5 as u8, 163 as u8, 96 as u8, 20 as u8, 12 as u8, 119 as u8, 0 as u8, 0 as u8, 3 as u8, 218 as u8, 56 as u8, 154 as u8, 232 as u8, 3 as u8, 0 as u8, 0 as u8];
+  [31 as u8, 139 as u8, 8 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 2 as u8, 3 as u8, 75 as u8, 76 as u8, 28 as u8, 5 as u8, 163 as u8, 96 as u8, 20 as u8, 12 as u8, 119 as u8, 0 as u8, 0 as u8, 3 as u8, 218 as u8, 56 as u8, 154 as u8, 232 as u8, 3 as u8, 0 as u8, 0 as u8]
 }
 
 function test_decoded_past_cap(): test.TestOutcome {
@@ -590,7 +590,7 @@ function test_decoded_past_cap(): test.TestOutcome {
   }
   let small = http.HttpLimits { ...http.limits(), body: 100 };
   let got = fetch.send_on(n, fetch.get("http://example.test/").with_limits(small), __open());
-  return test.assert_eq(__message(got), "response body past its limit");
+  test.assert_eq(__message(got), "response body past its limit")
 }
 
 function test_body_past_cap(): test.TestOutcome {
@@ -598,7 +598,7 @@ function test_body_past_cap(): test.TestOutcome {
   let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "a body longer than eight bytes")]);
   let small = http.HttpLimits { ...http.limits(), body: 8 };
   let got = fetch.send_on(n, fetch.get("http://example.test/").with_limits(small), __open());
-  return test.assert_eq(__message(got), "response body past its limit");
+  test.assert_eq(__message(got), "response body past its limit")
 }
 
 function test_pool_reuses_kept(): test.TestOutcome {
@@ -616,7 +616,7 @@ function test_pool_reuses_kept(): test.TestOutcome {
     return test.fail("the kept connection is not in the pool");
   }
   fetch.close_idle(n);
-  return test.assert_eq(n.open(), 0);
+  test.assert_eq(n.open(), 0)
 }
 
 function test_announced_close_not_kept(): test.TestOutcome {
@@ -627,7 +627,7 @@ function test_announced_close_not_kept(): test.TestOutcome {
   if __body(second) != "two" || n.open() != 0 {
     return test.fail(__body(second) + ", open " + n.open().to_string());
   }
-  return test.assert_eq(n.connects(), 2);
+  test.assert_eq(n.connects(), 2)
 }
 
 function test_redirect_reuses(): test.TestOutcome {
@@ -637,7 +637,7 @@ function test_redirect_reuses(): test.TestOutcome {
   if __body(got) != "there" {
     return test.fail(__body(got));
   }
-  return test.assert_eq(n.connects(), 1);
+  test.assert_eq(n.connects(), 1)
 }
 
 function test_closed_kept_redialled(): test.TestOutcome {
@@ -648,7 +648,7 @@ function test_closed_kept_redialled(): test.TestOutcome {
   if __body(second) != "fresh" {
     return test.fail(__message(second));
   }
-  return test.assert_eq(n.connects(), 2);
+  test.assert_eq(n.connects(), 2)
 }
 
 function test_post_dials_fresh(): test.TestOutcome {
@@ -659,7 +659,7 @@ function test_post_dials_fresh(): test.TestOutcome {
   if __body(posted) != "posted" {
     return test.fail(__message(posted));
   }
-  return test.assert_eq(n.connects(), 2);
+  test.assert_eq(n.connects(), 2)
 }
 
 function test_idle_expired_closed(): test.TestOutcome {
@@ -671,7 +671,7 @@ function test_idle_expired_closed(): test.TestOutcome {
   if __body(second) != "two" || n.connects() != 2 {
     return test.fail(__body(second) + ", connects " + n.connects().to_string());
   }
-  return test.assert_eq(n.open(), 0);
+  test.assert_eq(n.open(), 0)
 }
 
 function test_idle_at_bound_reused(): test.TestOutcome {
@@ -683,7 +683,7 @@ function test_idle_at_bound_reused(): test.TestOutcome {
   if __body(second) != "two" {
     return test.fail(__message(second));
   }
-  return test.assert_eq(n.connects(), 1);
+  test.assert_eq(n.connects(), 1)
 }
 
 function test_retry_dials_fresh(): test.TestOutcome {
@@ -695,7 +695,7 @@ function test_retry_dials_fresh(): test.TestOutcome {
   if __body(again) != "fresh" {
     return test.fail(__message(again));
   }
-  return test.assert_eq(n.connects(), 3);
+  test.assert_eq(n.connects(), 3)
 }
 
 function test_trailing_bytes_not_kept(): test.TestOutcome {
@@ -705,7 +705,7 @@ function test_trailing_bytes_not_kept(): test.TestOutcome {
   if __body(got) != "hi" {
     return test.fail(__message(got));
   }
-  return test.assert_eq(n.open(), 0);
+  test.assert_eq(n.open(), 0)
 }
 
 function test_pool_cap(): test.TestOutcome {
@@ -718,7 +718,7 @@ function test_pool_cap(): test.TestOutcome {
     return test.fail("open " + n.open().to_string());
   }
   let again = fetch.send_on(n, fetch.get("http://example.test/"), __open());
-  return test.assert_eq(n.connects(), 3);
+  test.assert_eq(n.connects(), 3)
 }
 
 function test_routes_pool_apart(): test.TestOutcome {
@@ -729,7 +729,7 @@ function test_routes_pool_apart(): test.TestOutcome {
   if __body(guarded) != "two" {
     return test.fail(__message(guarded));
   }
-  return test.assert_eq(n.connects(), 2);
+  test.assert_eq(n.connects(), 2)
 }
 
 function __via_proxy(public_only: bool, no_proxy: string, cgi: bool): fetch.Policy {
@@ -738,11 +738,11 @@ function __via_proxy(public_only: bool, no_proxy: string, cgi: bool): fetch.Poli
     method = Some("GET");
   }
   let env = fetch.proxy_env_from(Some("http://u@" + PROXY + ":3128"), None, None, Some(no_proxy), None, method);
-  return fetch.Policy { public_only: public_only, proxies: env, roots: None, jar: None, allow: None };
+  fetch.Policy { public_only: public_only, proxies: env, roots: None, jar: None, allow: None }
 }
 
 function __proxy_net(d: sim.Sim, answers: sim_fetch.Answer[]): sim_fetch.Net {
-  return sim_fetch.new(d).listen(PROXY, 3128, time.duration_millis(5)).route(PROXY, 3128, "http://example.test/", answers);
+  sim_fetch.new(d).listen(PROXY, 3128, time.duration_millis(5)).route(PROXY, 3128, "http://example.test/", answers)
 }
 
 function test_proxied(): test.TestOutcome {
@@ -759,18 +759,18 @@ function test_proxied(): test.TestOutcome {
   if !sent.contains("Proxy-Authorization: Basic dTo=\r\n") {
     return test.fail("request: " + sent);
   }
-  return test.pass();
+  test.pass()
 }
 
 function __proxy_spec(spec: string): fetch.Policy {
-  return fetch.Policy { public_only: false, proxies: fetch.proxy_env_from(Some(spec), None, None, None, None, None), roots: None, jar: None, allow: None };
+  fetch.Policy { public_only: false, proxies: fetch.proxy_env_from(Some(spec), None, None, None, None, None), roots: None, jar: None, allow: None }
 }
 
 function test_proxy_bare_host(): test.TestOutcome {
   let d = sim.new(1);
   let n = sim_fetch.new(d).listen(PROXY, 80, time.duration_millis(5)).route(PROXY, 80, "http://example.test/", [sim_fetch.reply(200, "via port 80")]);
   let got = fetch.send_on(n, fetch.get("http://example.test/"), __proxy_spec(PROXY));
-  return test.assert_eq(__body(got), "via port 80");
+  test.assert_eq(__body(got), "via port 80")
 }
 
 function test_caller_proxy_credentials(): test.TestOutcome {
@@ -781,7 +781,7 @@ function test_caller_proxy_credentials(): test.TestOutcome {
   if __body(got) != "via proxy" || !sent.contains("Basic b3du\r\n") || sent.contains("dTo=") {
     return test.fail("request: " + sent);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_caller_fields_filtered(): test.TestOutcome {
@@ -796,7 +796,7 @@ function test_caller_fields_filtered(): test.TestOutcome {
   if sent.contains("X-Trace") || sent.contains("Connection") || sent.contains("other.test") || sent.contains("Content-Length") || sent.contains("TE:") {
     return test.fail("request: " + sent);
   }
-  return test.assert_eq(sent, "GET / HTTP/1.1\r\nHost: example.test\r\nX-First: 1\r\nX-Last: 2\r\nAccept-Encoding: gzip, zstd, br\r\n\r\n");
+  test.assert_eq(sent, "GET / HTTP/1.1\r\nHost: example.test\r\nX-First: 1\r\nX-Last: 2\r\nAccept-Encoding: gzip, zstd, br\r\n\r\n")
 }
 
 function test_proxy_spec_refused(): test.TestOutcome {
@@ -806,27 +806,27 @@ function test_proxy_spec_refused(): test.TestOutcome {
     return test.fail(__message(unparsed));
   }
   let other = fetch.send_on(sim_fetch.new(d), fetch.get("http://example.test/"), __proxy_spec("ftp://" + PROXY));
-  return test.assert_eq(__message(other), "invalid URL: http_proxy is not an http URL with a host");
+  test.assert_eq(__message(other), "invalid URL: http_proxy is not an http URL with a host")
 }
 
 function test_no_proxy_direct(): test.TestOutcome {
   let d = sim.new(1);
   let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "direct")]);
   let got = fetch.send_on(n, fetch.get("http://example.test/"), __via_proxy(false, "example.test", false));
-  return test.assert_eq(__body(got), "direct");
+  test.assert_eq(__body(got), "direct")
 }
 
 function test_cgi_no_proxy(): test.TestOutcome {
   let d = sim.new(1);
   let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "direct")]);
   let got = fetch.send_on(n, fetch.get("http://example.test/"), __via_proxy(false, "", true));
-  return test.assert_eq(__body(got), "direct");
+  test.assert_eq(__body(got), "direct")
 }
 
 function test_proxy_refused(): test.TestOutcome {
   let d = sim.new(1);
   let got = fetch.send_on(sim_fetch.new(d), fetch.get("http://example.test/"), __via_proxy(false, "", false));
-  return test.assert_eq(__message(got), "connect: Connection refused");
+  test.assert_eq(__message(got), "connect: Connection refused")
 }
 
 function test_proxied_origin_judged(): test.TestOutcome {
@@ -837,7 +837,7 @@ function test_proxied_origin_judged(): test.TestOutcome {
     return test.fail(__message(blocked));
   }
   let got = fetch.send_on(n, fetch.get("http://example.test/"), __via_proxy(true, "", false));
-  return test.assert_eq(__body(got), "via proxy");
+  test.assert_eq(__body(got), "via proxy")
 }
 
 function test_proxied_literal_judged(): test.TestOutcome {
@@ -855,7 +855,7 @@ function test_proxied_literal_judged(): test.TestOutcome {
     return test.fail("a blocked request connected");
   }
   let got = fetch.send_on(n, fetch.get("http://8.8.8.8/"), __via_proxy(true, "", false));
-  return test.assert_eq(__body(got), "literal via proxy");
+  test.assert_eq(__body(got), "literal via proxy")
 }
 
 function test_proxy_connection_kept(): test.TestOutcome {
@@ -866,7 +866,7 @@ function test_proxy_connection_kept(): test.TestOutcome {
   if __body(first) != "one" || __body(second) != "two" {
     return test.fail(__message(first) + " then " + __message(second));
   }
-  return test.assert_eq(n.connects(), 1);
+  test.assert_eq(n.connects(), 1)
 }
 
 function __all_bytes(): u8[] {
@@ -876,7 +876,7 @@ function __all_bytes(): u8[] {
     out = out.append(i as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_binary_sent_snapshot(): test.TestOutcome {
@@ -912,7 +912,7 @@ function test_binary_sent_snapshot(): test.TestOutcome {
   if n.sent(-1).len() != 0 || n.sent(2).len() != 0 {
     return test.fail("out-of-range capture");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_kept_binary_answer(): test.TestOutcome {
@@ -935,7 +935,7 @@ function test_kept_binary_answer(): test.TestOutcome {
   if !resp.body_bytes().eq(body) {
     return test.fail("response bytes changed");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_raw_write_journal(): test.TestOutcome {
@@ -959,7 +959,7 @@ function test_raw_write_journal(): test.TestOutcome {
     return test.fail("journal is not ASCII text");
   }
   n.close(conn);
-  return test.pass();
+  test.pass()
 }
 
 function __echo(req: HttpRequest): HttpResponse {
@@ -971,7 +971,7 @@ function __echo(req: HttpRequest): HttpResponse {
       return http.text(500, "body");
     }
   }
-  return http.text(500, "body");
+  http.text(500, "body")
 }
 
 function test_served_in_memory(): test.TestOutcome {
@@ -989,7 +989,7 @@ function test_served_in_memory(): test.TestOutcome {
   if __body(third) != "POST /c hello" {
     return test.fail(__body(third));
   }
-  return test.assert_eq(n.connects(), 2);
+  test.assert_eq(n.connects(), 2)
 }
 
 function test_served_route_first_and_refuses_malformed(): test.TestOutcome {
@@ -1042,11 +1042,11 @@ function test_served_route_first_and_refuses_malformed(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function __origin_to_tape(d: sim.Sim): sim_fetch.Net {
-  return __net(d).route(ORIGIN, 80, "/a", [sim_fetch.raw("HTTP/1.1 200 Status\r\nContent-Type: text/plain\r\nX-Id: 1\r\nContent-Length: 3\r\nConnection: close\r\n\r\none"), sim_fetch.reply(200, "two")]).route(ORIGIN, 80, "/b?v=2", [sim_fetch.reply(404, "gone")]);
+  __net(d).route(ORIGIN, 80, "/a", [sim_fetch.raw("HTTP/1.1 200 Status\r\nContent-Type: text/plain\r\nX-Id: 1\r\nContent-Length: 3\r\nConnection: close\r\n\r\none"), sim_fetch.reply(200, "two")]).route(ORIGIN, 80, "/b?v=2", [sim_fetch.reply(404, "gone")])
 }
 
 function test_cassette_round_trip(): test.TestOutcome {
@@ -1085,7 +1085,7 @@ function test_cassette_round_trip(): test.TestOutcome {
       return test.fail("x-id lost");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_cassette_binary_body(): test.TestOutcome {
@@ -1112,7 +1112,7 @@ function test_cassette_binary_body(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_cassette_https_and_refusal(): test.TestOutcome {
@@ -1140,7 +1140,7 @@ function test_cassette_https_and_refusal(): test.TestOutcome {
       return test.assert_eq(e, "sim_fetch: cassette line 3 is not an exchange");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 // Reads the body of `got` to its end: the text, the count of pieces, and
@@ -1165,7 +1165,7 @@ function __drained(got: Result[fetch.Reply, fetch.FetchError]): (string, i32, st
       }
     }
   }
-  return ("", 0, "");
+  ("", 0, "")
 }
 
 function __opened(got: Result[fetch.Reply, fetch.FetchError]): string {
@@ -1177,7 +1177,7 @@ function __opened(got: Result[fetch.Reply, fetch.FetchError]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_open_gives_the_head_first(): test.TestOutcome {
@@ -1197,7 +1197,7 @@ function test_open_gives_the_head_first(): test.TestOutcome {
   if head.to_lower().contains("accept-encoding") {
     return test.fail("the request asks for a content coding: " + head);
   }
-  return test.assert_eq(__opened(got), "status 200");
+  test.assert_eq(__opened(got), "status 200")
 }
 
 function test_open_reads_chunks(): test.TestOutcome {
@@ -1212,7 +1212,7 @@ function test_open_reads_chunks(): test.TestOutcome {
   if second != "two" || why != "" {
     return test.fail(second + ", " + why);
   }
-  return test.assert_eq(n.connects(), 1);
+  test.assert_eq(n.connects(), 1)
 }
 
 function test_open_reads_to_the_close(): test.TestOutcome {
@@ -1222,7 +1222,7 @@ function test_open_reads_to_the_close(): test.TestOutcome {
   if text != "abc" || failed != "" {
     return test.fail(text + ", " + failed);
   }
-  return test.assert_eq(n.open(), 0);
+  test.assert_eq(n.open(), 0)
 }
 
 function test_open_reports_a_cut_body(): test.TestOutcome {
@@ -1236,7 +1236,7 @@ function test_open_reports_a_cut_body(): test.TestOutcome {
   if n.open() != 0 {
     return test.fail("the connection is open");
   }
-  return test.assert_eq(text.len(), 70);
+  test.assert_eq(text.len(), 70)
 }
 
 function test_open_passes_the_body_limit(): test.TestOutcome {
@@ -1245,7 +1245,7 @@ function test_open_passes_the_body_limit(): test.TestOutcome {
   let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, body)]);
   let small = http.HttpLimits { ...http.limits(), body: 100 };
   let (text, pieces, failed) = __drained(fetch.open_on(n, fetch.get("http://example.test/").with_limits(small), __open()));
-  return test.assert_eq(text.len().to_string() + " " + failed, "5000 ");
+  test.assert_eq(text.len().to_string() + " " + failed, "5000 ")
 }
 
 function test_open_close_drops_the_connection(): test.TestOutcome {
@@ -1264,14 +1264,14 @@ function test_open_close_drops_the_connection(): test.TestOutcome {
   if second != "two" || n.open() != 1 {
     return test.fail(second + ", " + failed + ", open " + n.open().to_string());
   }
-  return test.assert_eq(n.connects(), 2);
+  test.assert_eq(n.connects(), 2)
 }
 
 function test_open_follows_a_redirect(): test.TestOutcome {
   let d = sim.new(1);
   let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.redirect(302, "/there")]).route(ORIGIN, 80, "/there", [sim_fetch.reply(200, "arrived")]);
   let (text, pieces, failed) = __drained(fetch.open_on(n, fetch.get("http://example.test/"), __open()));
-  return test.assert_eq(text + failed, "arrived");
+  test.assert_eq(text + failed, "arrived")
 }
 
 function test_open_with_no_body(): test.TestOutcome {
@@ -1282,7 +1282,7 @@ function test_open_with_no_body(): test.TestOutcome {
   if __opened(got) != "status 204" || text != "" || failed != "" {
     return test.fail(__opened(got) + " " + text + " " + failed);
   }
-  return test.assert_eq(n.open(), 1);
+  test.assert_eq(n.open(), 1)
 }
 
 function test_reply_of_a_whole_response(): test.TestOutcome {
@@ -1291,14 +1291,14 @@ function test_reply_of_a_whole_response(): test.TestOutcome {
   let closed = fetch.reply_of(http.text(200, "dropped"));
   closed.close();
   let (after, later, still) = __drained(Ok(closed));
-  return test.assert_eq(text + " " + pieces.to_string() + failed + "|" + none + no_pieces.to_string() + quiet + "|" + after + later.to_string() + still, "whole 1|0|0");
+  test.assert_eq(text + " " + pieces.to_string() + failed + "|" + none + no_pieces.to_string() + quiet + "|" + after + later.to_string() + still, "whole 1|0|0")
 }
 
 function test_http1_only_request(): test.TestOutcome {
   let d = sim.new(1);
   let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "plain")]);
   let got = fetch.send_on(n, fetch.get("http://example.test/").with_http1(), __open());
-  return test.assert_eq(__body(got), "plain");
+  test.assert_eq(__body(got), "plain")
 }
 
 function main(): i32 {
@@ -1377,5 +1377,5 @@ function main(): i32 {
   r = r.it("open keeps the connection of a response with no body", test_open_with_no_body);
   r = r.it("sends a request for HTTP/1.1 only", test_http1_only_request);
   r = r.it("gives a whole response as a reply of one piece", test_reply_of_a_whole_response);
-  return r.finish();
+  r.finish()
 }

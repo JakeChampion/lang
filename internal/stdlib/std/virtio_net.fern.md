@@ -95,7 +95,7 @@ pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables
     n.post(i);
   }
   dev.ready();
-  return Some(n);
+  Some(n)
 }
 
 // Gives receive buffer `i` to the device.
@@ -132,7 +132,7 @@ pub function (n: Net) send(frame: u8[]): bool {
   n.slots.sync();
   n.tx.set(slot, n.slots.physical + (SLOTS + slot) as usize * SLOT_BYTES, (HEADER_BYTES + frame.len() as usize) as i32, 0 as u32, 0);
   n.tx.submit(slot);
-  return true;
+  true
 }
 
 // Acknowledges the interrupt of the device, and tells whether it signalled a
@@ -140,7 +140,7 @@ pub function (n: Net) send(frame: u8[]): bool {
 // every frame with `receive`: a buffer the device returns after the
 // acknowledgement raises the line again.
 pub function (n: Net) interrupt(): bool {
-  return (n.dev.interrupt_ack() & 1) != 0;
+  (n.dev.interrupt_ack() & 1) != 0
 }
 
 // The next frame the device received, without its virtio header, or None
@@ -161,6 +161,6 @@ pub function (n: Net) receive(): Option[u8[]] {
     i += 1 as usize;
   }
   n.post(u.id);
-  return Some(out);
+  Some(out)
 }
 ```

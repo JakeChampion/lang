@@ -15,7 +15,7 @@ def values(n, seed):
 
 def emit(name, xs, note):
     body = ", ".join(repr(np.float32(x).item()) + "f32" for x in np.asarray(xs, dtype=np.float64).ravel())
-    print(f"// {note}\npub function {name}(): f32[] {{\n  return [{body}];\n}}\n")
+    print(f"// {note}\npub function {name}(): f32[] {{\n  [{body}]\n}}\n")
 
 
 print("// The values that NumPy gives for the kernels of std/ai/tensor.\n// scripts/gen-ai-tensor-vectors.py makes this file. Do not edit it.\n")

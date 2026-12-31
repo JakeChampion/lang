@@ -74,7 +74,7 @@ pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables
     return None;
   };
   dev.ready();
-  return Some(Rng { dev: dev, q: q, buf: buf });
+  Some(Rng { dev: dev, q: q, buf: buf })
 }
 
 // The bytes of one request, of at most CHUNK_BYTES.
@@ -94,7 +94,7 @@ function (r: Rng) fill(): u8[] {
     out = out.append(raw.load_u8(r.buf.virtual + i as usize));
     i += 1;
   }
-  return out;
+  out
 }
 
 // n random bytes from the device.
@@ -111,6 +111,6 @@ pub function (r: Rng) read(n: i32): Option[u8[]] {
       }
     }
   }
-  return Some(out);
+  Some(out)
 }
 ```

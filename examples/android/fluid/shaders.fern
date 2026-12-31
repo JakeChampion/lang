@@ -9,7 +9,7 @@ import "std/string";
 // The vertex shader of each pass but the blur: the texture coordinates of
 // a pixel and of its four neighbours.
 pub function base_vertex(): string {
-  return [
+  [
     "precision highp float;",
     "",
     "attribute vec2 aPosition;",
@@ -28,12 +28,12 @@ pub function base_vertex(): string {
     "    vB = vUv - vec2(0.0, texelSize.y);",
     "    gl_Position = vec4(aPosition, 0.0, 1.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 // The vertex shader of the blur of the sun rays.
 pub function blur_vertex(): string {
-  return [
+  [
     "precision highp float;",
     "",
     "attribute vec2 aPosition;",
@@ -49,11 +49,11 @@ pub function blur_vertex(): string {
     "    vR = vUv + texelSize * offset;",
     "    gl_Position = vec4(aPosition, 0.0, 1.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function blur(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -68,11 +68,11 @@ pub function blur(): string {
     "    sum += texture2D(uTexture, vR) * 0.35294117;",
     "    gl_FragColor = sum;",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function copy(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -82,11 +82,11 @@ pub function copy(): string {
     "void main () {",
     "    gl_FragColor = texture2D(uTexture, vUv);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function clear(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -97,13 +97,13 @@ pub function clear(): string {
     "void main () {",
     "    gl_FragColor = value * texture2D(uTexture, vUv);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 // The pass that shows the dye. The keywords SHADING, BLOOM and SUNRAYS
 // turn its parts on.
 pub function display(): string {
-  return [
+  [
     "precision highp float;",
     "precision highp sampler2D;",
     "",
@@ -166,11 +166,11 @@ pub function display(): string {
     "    float a = max(c.r, max(c.g, c.b));",
     "    gl_FragColor = vec4(c, a);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function bloom_prefilter(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -187,11 +187,11 @@ pub function bloom_prefilter(): string {
     "    c *= max(rq, br - threshold) / max(br, 0.0001);",
     "    gl_FragColor = vec4(c, 0.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function bloom_blur(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -210,11 +210,11 @@ pub function bloom_blur(): string {
     "    sum *= 0.25;",
     "    gl_FragColor = sum;",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function bloom_final(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -234,11 +234,11 @@ pub function bloom_final(): string {
     "    sum *= 0.25;",
     "    gl_FragColor = sum * intensity;",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function sunrays_mask(): string {
-  return [
+  [
     "precision highp float;",
     "precision highp sampler2D;",
     "",
@@ -251,11 +251,11 @@ pub function sunrays_mask(): string {
     "    c.a = 1.0 - min(max(br * 20.0, 0.0), 0.8);",
     "    gl_FragColor = c;",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function sunrays(): string {
-  return [
+  [
     "precision highp float;",
     "precision highp sampler2D;",
     "",
@@ -288,11 +288,11 @@ pub function sunrays(): string {
     "",
     "    gl_FragColor = vec4(color * Exposure, 0.0, 0.0, 1.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function splat(): string {
-  return [
+  [
     "precision highp float;",
     "precision highp sampler2D;",
     "",
@@ -310,11 +310,11 @@ pub function splat(): string {
     "    vec3 base = texture2D(uTarget, vUv).xyz;",
     "    gl_FragColor = vec4(base + splat, 1.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function advection(): string {
-  return [
+  [
     "precision highp float;",
     "precision highp sampler2D;",
     "",
@@ -331,11 +331,11 @@ pub function advection(): string {
     "    float decay = 1.0 + dissipation * dt;",
     "    gl_FragColor = result / decay;",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function divergence(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -361,11 +361,11 @@ pub function divergence(): string {
     "    float div = 0.5 * (R - L + T - B);",
     "    gl_FragColor = vec4(div, 0.0, 0.0, 1.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function curl(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -384,11 +384,11 @@ pub function curl(): string {
     "    float vorticity = R - L - T + B;",
     "    gl_FragColor = vec4(0.5 * vorticity, 0.0, 0.0, 1.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function vorticity(): string {
-  return [
+  [
     "precision highp float;",
     "precision highp sampler2D;",
     "",
@@ -419,11 +419,11 @@ pub function vorticity(): string {
     "    velocity = min(max(velocity, -1000.0), 1000.0);",
     "    gl_FragColor = vec4(velocity, 0.0, 1.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function pressure(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -445,11 +445,11 @@ pub function pressure(): string {
     "    float pressure = (L + R + B + T - divergence) * 0.25;",
     "    gl_FragColor = vec4(pressure, 0.0, 0.0, 1.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 pub function gradient_subtract(): string {
-  return [
+  [
     "precision mediump float;",
     "precision mediump sampler2D;",
     "",
@@ -470,7 +470,7 @@ pub function gradient_subtract(): string {
     "    velocity.xy -= vec2(R - L, T - B);",
     "    gl_FragColor = vec4(velocity, 0.0, 1.0);",
     "}",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 // The texels that one pixel of the fragment shader `source` reads: each
@@ -512,5 +512,5 @@ pub function taps(source: string): i32 {
       n += calls;
     }
   }
-  return n;
+  n
 }

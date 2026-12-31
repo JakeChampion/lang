@@ -17,13 +17,13 @@ const KEY_BYTES: i32 = 32;
 pub const FEWEST: i32 = 4;
 
 function key(password: string, salt: u8[], rounds: i32): string {
-  return hex.encode(crypto.pbkdf2_sha256(password.bytes(), salt, rounds, KEY_BYTES).unwrap_or([]));
+  hex.encode(crypto.pbkdf2_sha256(password.bytes(), salt, rounds, KEY_BYTES).unwrap_or([]))
 }
 
 // What the app keeps for `password`, with the random bytes `salt`: the
 // rounds, the salt and the key.
 pub function sealed(password: string, salt: u8[]): string {
-  return "1:" + ROUNDS.to_string() + ":" + hex.encode(salt) + ":" + key(password, salt, ROUNDS);
+  "1:" + ROUNDS.to_string() + ":" + hex.encode(salt) + ":" + key(password, salt, ROUNDS)
 }
 
 // True when `password` is the password of `kept`.
@@ -46,5 +46,5 @@ pub function opens(kept: string, password: string): bool {
   for i in 0..made.len().min(want.len()) {
     differ |= (made[i] ^ want[i]) as i32;
   }
-  return differ == 0;
+  differ == 0
 }

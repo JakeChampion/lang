@@ -66,7 +66,7 @@ function describe(p: gz.Parsed): string {
 }
 
 function parsed(args: string[]): string {
-  return describe(gz.parse_args(gz.defaults(), args));
+  describe(gz.parse_args(gz.defaults(), args))
 }
 
 function test_parse(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_parse(): test.TestOutcome {
     parsed(["-td"]),
     parsed(["-Nd"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     " 6 s0 b128 p0 v1 h3 f0 .gz []",
     "dc 6 s0 b128 p0 v1 h0 f0 .gz [a.gz]",
     "k 9 s0 b128 p0 v1 h3 f0 .gz [a,b]",
@@ -97,7 +97,7 @@ function test_parse(): test.TestOutcome {
     " 6 s0 b64 p4 v1 h3 f0 .x C=note []",
     "d 6 s0 b128 p0 v1 h3 f0 .gz []",
     "d 6 s0 b128 p0 v1 h3 f0 .gz []",
-  ]);
+  ])
 }
 
 function test_parse_refusals(): test.TestOutcome {
@@ -128,7 +128,7 @@ function test_parse_refusals(): test.TestOutcome {
     parsed(["-h"]),
     parsed(["-qh", "a"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "invalid short(1): 120",
     "invalid short(1): 120",
     "abort(1): invalid option: --bogus",
@@ -154,7 +154,7 @@ function test_parse_refusals(): test.TestOutcome {
     "stop 122 0",
     "stop 0 2614",
     " 6 s0 b128 p0 v0 h3 f0 .gz [a]",
-  ]);
+  ])
 }
 
 function test_environment(): test.TestOutcome {
@@ -178,7 +178,7 @@ function test_environment(): test.TestOutcome {
     describe(gz.Run(gz.by_name(gz.defaults(), "unpigz"))),
     describe(gz.Run(gz.by_name(gz.defaults(), "zcat"))),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     " 9 s0 b128 p0 v1 h0 f0 .gz []",
     "ck 6 s0 b128 p0 v1 h3 f0 .gz []",
     "abort(1): cannot provide files in GZIP environment variable",
@@ -187,7 +187,7 @@ function test_environment(): test.TestOutcome {
     " 6 s0 b128 p2 v1 h3 f0 .gz []",
     "d 6 s0 b128 p0 v1 h0 f0 .gz []",
     "dc 6 s0 b128 p0 v1 h0 f0 .gz []",
-  ]);
+  ])
 }
 
 function test_names(): test.TestOutcome {
@@ -213,7 +213,7 @@ function test_names(): test.TestOutcome {
     gz.justname("dir/sub/file"),
     gz.justname("file"),
   ];
-  return test.assert_eq_array(got, ["3", "4", "2", "0", "0", "dir/a", "x.tar", "dir/name", "dir/a", "file", "file"]);
+  test.assert_eq_array(got, ["3", "4", "2", "0", "0", "dir/a", "x.tar", "dir/name", "dir/a", "file", "file"])
 }
 
 function test_feed_refill(): test.TestOutcome {
@@ -221,7 +221,7 @@ function test_feed_refill(): test.TestOutcome {
   let stream = gz.feed_of((want: i32): Result[u8[], gz.Fail] => {
     let at = reads.get();
     reads.set(at + 1);
-    return Ok(match at { 0 => [1u8, 2u8, 3u8], 1 => [4u8], 2 => [5u8, 6u8], _ => [] });
+    Ok(match at { 0 => [1u8, 2u8, 3u8], 1 => [4u8], 2 => [5u8, 6u8], _ => [] })
   });
   let Ok(first) = gz.fill(stream, 2) else {
     return test.fail("first read");
@@ -235,30 +235,30 @@ function test_feed_refill(): test.TestOutcome {
   if !end.ended || end.buf.len() != 0 || middle.start != 2i64 || end.start != 6i64 || reads.get() != 4 {
     return test.fail("refill offsets or EOF");
   }
-  return test.assert_eq_array([hex.encode(first.buf), hex.encode(middle.buf)], ["010203", "03040506"]);
+  test.assert_eq_array([hex.encode(first.buf), hex.encode(middle.buf)], ["010203", "03040506"])
 }
 
 function test_headers(): test.TestOutcome {
   let gzip = gz.gzip_header(Some("h.txt"), 1614834367i64, 6, Some("note"));
   let zip = gz.zip_header("h.txt", 1614834367i64, 1382295748i64);
   let zlibs = gz.zlib_header(1).concat(gz.zlib_header(3)).concat(gz.zlib_header(6)).concat(gz.zlib_header(9)).concat(gz.zlib_header(11));
-  return test.assert_eq_array([hex.encode(gzip), hex.encode(zip), hex.encode(zlibs), hex.encode(gz.zlib_trailer(3735928559u32))], [
+  test.assert_eq_array([hex.encode(gzip), hex.encode(zip), hex.encode(zlibs), hex.encode(gz.zlib_trailer(3735928559u32))], [
     "1f8b0818bf6a40600003682e747874006e6f746500",
     "504b03042d0008000800c428645200000000ffffffffffffffff05001d00682e74787401001000000000000000000000000000000000005554050001bf6a4060",
     "7801789c785e78da78da",
     "deadbeef",
-  ]);
+  ])
 }
 
 function test_zip_trailer(): test.TestOutcome {
   let tail = gz.zip_trailer("h.txt", 1614834367i64, 1382295748i64, None, 190416896u32, 24i64, 11i64, 64i64);
-  return test.assert_eq(hex.encode(tail), "504b07080088590b0b000000000000001800000000000000504b01022dff2d0008000800c42864520088590b0b00000018000000050009000000000000000000000000000000682e7478745554050001bf6a4060504b050600000000010001003c000000630000000000");
+  test.assert_eq(hex.encode(tail), "504b07080088590b0b000000000000001800000000000000504b01022dff2d0008000800c42864520088590b0b00000018000000050009000000000000000000000000000000682e7478745554050001bf6a4060504b050600000000010001003c000000630000000000")
 }
 
 // The data descriptor puts the directory at exactly 0xffffffff.
 function test_zip64_end(): test.TestOutcome {
   let tail = gz.zip_trailer("notes.txt", 1739490325i64, 1515044269i64, None, 287454020u32, 1i64, 4294967271i64, 0i64);
-  return test.assert_eq(hex.encode(tail[88:tail.len()]), "504b06062c000000000000002d002d000000000000000000010000000000000001000000000000004000000000000000ffffffff00000000504b0607000000003f0000000100000001000000504b050600000000ffffffffffffffffffffffff0000");
+  test.assert_eq(hex.encode(tail[88:tail.len()]), "504b06062c000000000000002d002d000000000000000000010000000000000001000000000000004000000000000000ffffffff00000000504b0607000000003f0000000100000001000000504b050600000000ffffffffffffffffffffffff0000")
 }
 
 // Split the central-directory signature across reads, then return its comment.
@@ -268,13 +268,13 @@ function test_split_zip_comment(): test.TestOutcome {
   let stream = gz.feed_of((n: i32): Result[u8[], gz.Fail] => {
     let bytes = rest.get();
     rest.set([]);
-    return Ok(bytes);
+    Ok(bytes)
   });
   let found = gz.zip_entries(gz.Feed { ...stream, buf: [0u8, 0u8, 0u8, 0u8, 80u8, 75u8, 1u8] }, 0u32, true);
   let Ok(entries) = found else {
     return test.assert_eq("read error", "a b");
   };
-  return test.assert_eq(hex.encode(entries.1.unwrap_or([])), "612062");
+  test.assert_eq(hex.encode(entries.1.unwrap_or([])), "612062")
 }
 
 function small(): u8[] {
@@ -287,7 +287,7 @@ function small(): u8[] {
       out = out.append(b as u8);
     }
   }
-  return out;
+  out
 }
 
 // One deflate stream over all of `data` with a single call, as zlib.
@@ -295,13 +295,13 @@ function one_call(data: u8[], level: i32, strategy: i32): string {
   let z = zd.input(zd.start(zd.new(), level, strategy), data, 0, data.len());
   z = zd.deflate(zd.Z { ...z, avail: 1000000 }, zd.FINISH);
   let (_, out) = zd.take(z);
-  return out.len().to_string() + " " + crc32.of(out).to_string();
+  out.len().to_string() + " " + crc32.of(out).to_string()
 }
 
 function test_zlib(): test.TestOutcome {
   let data = small();
   let got = [one_call(data, 0, 0), one_call(data, 1, 0), one_call(data, 4, 0), one_call(data, 6, 0), one_call(data, 9, 0), one_call(data, 6, 2), one_call(data, 6, 3)];
-  return test.assert_eq_array(got, ["1909 1749224895", "335 2570042756", "333 1343962562", "332 1443887543", "332 1443887543", "1735 2049622567", "1735 2049622567"]);
+  test.assert_eq_array(got, ["1909 1749224895", "335 2570042756", "333 1343962562", "332 1443887543", "332 1443887543", "1735 2049622567", "1735 2049622567"])
 }
 
 // More than three blocks of lines that repeat across the block boundaries.
@@ -312,16 +312,16 @@ function large(): u8[] {
     out = out.concat(("line " + (i * 7 % 5003).to_string() + " of the large input\n").bytes());
     i += 1;
   }
-  return out;
+  out
 }
 
 function settings(level: i32, strategy: i32, block: i32, rsync: bool, setdict: bool): layout.Settings {
   let zopts = zopfli.Options { iterations: 15, blocksplitting: true, maxblocks: 15 };
-  return layout.Settings { level: level, strategy: strategy, block: block * 1024, rsync: rsync, setdict: setdict, zopts: zopts };
+  layout.Settings { level: level, strategy: strategy, block: block * 1024, rsync: rsync, setdict: setdict, zopts: zopts }
 }
 
 function summary(out: u8[]): string {
-  return out.len().to_string() + " " + crc32.of(out).to_string();
+  out.len().to_string() + " " + crc32.of(out).to_string()
 }
 
 function test_layout(): test.TestOutcome {
@@ -343,7 +343,7 @@ function test_layout(): test.TestOutcome {
     summary(layout.single(stored, data)),
     summary(layout.parallel(stored, data, layout.jobs(stored, data), 2)),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "35426 323538",
     "35426 323538",
     "41741 3336764667",
@@ -353,7 +353,7 @@ function test_layout(): test.TestOutcome {
     "35531 4248590209",
     "400065 617892518",
     "400065 2281709652",
-  ]);
+  ])
 }
 
 // Lines, a run of zeros that takes the shortcut of long repetitions, and
@@ -369,12 +369,12 @@ function zopfli_input(): u8[] {
   for j in 0..3000 {
     out = out.append((j * j * 31 + j * 7 & 255) as u8);
   }
-  return out;
+  out
 }
 
 function zopfli_summary(o: zopfli.Options, data: u8[], instart: i32, final: bool): string {
   let (out, bits) = zopfli.deflate_part(o, data, instart, data.len(), final);
-  return summary(out) + " " + bits.to_string();
+  summary(out) + " " + bits.to_string()
 }
 
 // Raw DEFLATE payloads from pigz 2.8 -11 -n -p1. The repeated runs cross
@@ -389,7 +389,7 @@ function test_optimal_window(): test.TestOutcome {
     }
     got = got.append(summary(layout.single(z, data)));
   }
-  return test.assert_eq_array(got, ["266 2420665417", "266 1442596006", "266 3226549206", "272 3191242246", "300 2114865003"]);
+  test.assert_eq_array(got, ["266 2420665417", "266 1442596006", "266 3226549206", "272 3191242246", "300 2114865003"])
 }
 
 // Compare high literal values, full-length matches and different distance
@@ -412,7 +412,7 @@ function test_optimal_distances(): test.TestOutcome {
     let data = array.slice(prefix, 0, distance).concat(match_bytes).concat(match_bytes).concat(match_bytes).concat(tail);
     got = got.append(summary(layout.single(z, data)));
   }
-  return test.assert_eq_array(got, ["278 4214779420", "16439 3873858606", "32826 3593778560"]);
+  test.assert_eq_array(got, ["278 4214779420", "16439 3873858606", "32826 3593778560"])
 }
 
 // The raw payload of pigz 2.8 -11 -n -p1 for six regions with different
@@ -433,7 +433,7 @@ function test_split_histograms(): test.TestOutcome {
     }
   }
   let z = settings(11, 0, 128, false, true);
-  return test.assert_eq(summary(layout.single(z, data)), "12559 939220461");
+  test.assert_eq(summary(layout.single(z, data)), "12559 939220461")
 }
 
 // pigz 2.8 -11 with a run longer than 65535, a different literal at the
@@ -443,14 +443,14 @@ function test_match_chain_wrap(): test.TestOutcome {
   let serial = settings(11, 0, 128, false, true);
   let carry = settings(11, 0, 32, false, true);
   let independent = settings(11, 0, 32, false, false);
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       summary(layout.single(serial, data)),
       summary(layout.parallel(carry, data, layout.jobs(carry, data), 2)),
       summary(layout.parallel(independent, data, layout.jobs(independent, data), 2)),
     ],
     ["149 1095274447", "205 193342784", "225 485322401"],
-  );
+  )
 }
 
 // The bytes of the zopfli of pigz 2.8 (ZopfliDeflatePart), and of pigz -11
@@ -473,7 +473,7 @@ function test_zopfli(): test.TestOutcome {
     summary(layout.single(zr, data)),
     summary(layout.parallel(zi, data, layout.jobs(zi, data), 2)),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "cb48cdc9c9574026cbf38b72527490398a0a8949c9c8880b00 4",
     "591 1126062777 1",
     "440 108079516 1",
@@ -481,7 +481,7 @@ function test_zopfli(): test.TestOutcome {
     "598 1935722934",
     "598 1935722934",
     "862 1805951450",
-  ]);
+  ])
 }
 
 // The output of the decoder for `data`, as it gives it to its sink, and the
@@ -511,11 +511,11 @@ function decode(data: u8[]): string {
 
 function collect(got: Cell[u8[]], b: u8[]): Result[(), gz.Fail] {
   got.set(got.get().concat(b));
-  return Ok(());
+  Ok(())
 }
 
 function bytes_of(text: string): u8[] {
-  return hex.decode(text).unwrap_or([]);
+  hex.decode(text).unwrap_or([])
 }
 
 function test_decode(): test.TestOutcome {
@@ -545,7 +545,7 @@ function test_decode(): test.TestOutcome {
     decode(array.slice(lzw, 0, 3)),
   ];
   let text = "68656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f0a";
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "ok 0 1 " + text,
     "ok 0 2 " + text + text,
     "ok 1 1 " + text,
@@ -561,7 +561,7 @@ function test_decode(): test.TestOutcome {
     "refused f unrecognized format",
     "skipping: f: unknown lzw flags set after ",
     "ok -1 1 ",
-  ]);
+  ])
 }
 
 // Feed the end of a long name, an empty comment and the two CRC bytes
@@ -577,7 +577,7 @@ function test_header_windows(): test.TestOutcome {
     let stream = gz.feed_of((want: i32): Result[u8[], gz.Fail] => {
       let at = reads.get();
       reads.set(at + 1);
-      return Ok(match at { 0 => [121u8, 0u8], 1 => [0u8, crc as u8], 2 => [(crc >> 8u32) as u8, 42u8], _ => [] });
+      Ok(match at { 0 => [121u8, 0u8], 1 => [0u8, crc as u8], 2 => [(crc >> 8u32) as u8, 42u8], _ => [] })
     });
     let Ok((f, h)) = gz.read_header(gz.Feed { ...stream, buf: head }, save, 0, 0i64) else {
       return test.fail("header read");
@@ -599,7 +599,7 @@ function test_header_windows(): test.TestOutcome {
       return test.fail("unsaved header fields");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_trailer_reads(): test.TestOutcome {
@@ -610,7 +610,7 @@ function test_trailer_reads(): test.TestOutcome {
       let at = pos.get();
       let end = (at + 2).min(data.len());
       pos.set(end);
-      return Ok(array.slice(data, at, end));
+      Ok(array.slice(data, at, end))
     });
     let got = gz.tail_of(gz.Feed { ...feed, buf: [0u8, 1u8, 2u8], at: 1, start: 17i64 }, n);
     let Ok(pair) = got else {
@@ -621,7 +621,7 @@ function test_trailer_reads(): test.TestOutcome {
       return test.fail("wrong trailer at size " + n.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_list(): test.TestOutcome {
@@ -646,7 +646,7 @@ function test_list(): test.TestOutcome {
   for t in got {
     shown = shown.append(hex.encode(t));
   }
-  return test.assert_eq_array(shown, [
+  test.assert_eq_array(shown, [
     hex.encode("compressed   original reduced  name\n        43         24?  unk    dir/archive.tar\n".bytes()),
     hex.encode("method    check    timestamp    compressed   original reduced  name\nzlib 8  0b598800  ------ -----        1000          0?  unk    a-rather-long...\nnote\n".bytes()),
     hex.encode("        10          0   -inf%  (total)\n".bytes()),
@@ -654,7 +654,7 @@ function test_list(): test.TestOutcome {
     hex.encode("18446744073709551612          0?  unk    f\n".bytes()),
     hex.encode("        17         16   -6.2%  f\n".bytes()),
     hex.encode("       397        400    0.8%  f\n".bytes()),
-  ]);
+  ])
 }
 
 // A zip name ends at its first zero byte, and a zip month of 0 or of 13 to
@@ -671,7 +671,7 @@ function test_zip_header(): test.TestOutcome {
   let month_15 = gz.dos2time(46i64 << 25 | 15i64 << 21 | day, 0i64);
   let december_2026 = gz.dos2time(46i64 << 25 | 12i64 << 21 | day, 0i64);
   let month_0 = gz.dos2time(47i64 << 25 | day, 0i64);
-  return test.assert_eq_array([name, (month_15 - march_2027).to_string(), (month_0 - december_2026).to_string()], ["61", "0", "0"]);
+  test.assert_eq_array([name, (month_15 - march_2027).to_string(), (month_0 - december_2026).to_string()], ["61", "0", "0"])
 }
 
 function test_combine(): test.TestOutcome {
@@ -683,7 +683,7 @@ function test_combine(): test.TestOutcome {
   let long_crc = gz.crc_combine(0x12345678u32, 0xabcdef01u32, 0x7fffffffffffffffi64, false);
   let block_crc = gz.crc_combine(0x12345678u32, 0xabcdef01u32, 131072i64, false);
   let empty_crc = gz.crc_combine(crc, 0u32, 0i64, false);
-  return test.assert_eq_array([crc, adler, long_crc, block_crc, empty_crc], [373007178u32, 2881871880u32, 0x53f98ec0u32, 0x7c35df78u32, crc]);
+  test.assert_eq_array([crc, adler, long_crc, block_crc, empty_crc], [373007178u32, 2881871880u32, 0x53f98ec0u32, 0x7c35df78u32, crc])
 }
 
 function test_copy_rest(): test.TestOutcome {
@@ -693,12 +693,12 @@ function test_copy_rest(): test.TestOutcome {
       return Ok([]);
     }
     read.set(true);
-    return Ok([4u8, 5u8]);
+    Ok([4u8, 5u8])
   });
   let chunks = cell_new([] as u8[][]);
   let got = gz.copy_rest(gz.Feed { ...feed, buf: [1u8, 2u8, 3u8], at: 1 }, (part: u8[]): Result[(), gz.Fail] => {
     chunks.set(chunks.get().append(part));
-    return Ok(());
+    Ok(())
   });
   let Ok(size) = got else {
     return test.fail("copy failed");
@@ -707,13 +707,13 @@ function test_copy_rest(): test.TestOutcome {
   if size != 4i64 || kept.len() != 2 {
     return test.fail("unexpected byte or chunk count");
   }
-  return test.assert_eq_array(kept[0].concat(kept[1]), [2u8, 3u8, 4u8, 5u8]);
+  test.assert_eq_array(kept[0].concat(kept[1]), [2u8, 3u8, 4u8, 5u8])
 }
 
 function test_file_workers(): test.TestOutcome {
   let block = 131072;
   let job = layout.job_size(block) as i64;
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       layout.file_workers(-1i64, block, 8),
       layout.file_workers(0i64, block, 8),
@@ -722,7 +722,7 @@ function test_file_workers(): test.TestOutcome {
       layout.file_workers(9223372036854775807i64, block, 8),
     ],
     [8, 1, 1, 2, 8],
-  );
+  )
 }
 
 function test_fitted(): test.TestOutcome {
@@ -745,7 +745,7 @@ function test_fitted(): test.TestOutcome {
   for n in sizes {
     got = got.append(n.to_string());
   }
-  return test.assert_eq_array(got, ["8388608", "8388608", "5242880", "5242880", "2097152", "524288", "6291456", "262144", "524288", "524288"]);
+  test.assert_eq_array(got, ["8388608", "8388608", "5242880", "5242880", "2097152", "524288", "6291456", "262144", "524288", "524288"])
 }
 
 function main(): i32 {
@@ -775,5 +775,5 @@ function main(): i32 {
   r = r.it("worker count for a known input size", test_file_workers);
   r = r.it("the jobs near the end of a known input are small", test_fitted);
   r = r.it("refill keeps unread bytes across short reads", test_feed_refill);
-  return r.finish();
+  r.finish()
 }

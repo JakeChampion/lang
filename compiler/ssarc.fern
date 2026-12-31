@@ -28,15 +28,15 @@ import "std/string";
 import "std/option";
 
 function empty(why: string): irtables.LowerState {
-  return irtables.LowerState { ...irtables.empty_state(""), ok: false, why: why };
+  irtables.LowerState { ...irtables.empty_state(""), ok: false, why: why }
 }
 
 function supported_integer(i: typeinfo.TypeI32): bool {
-  return i.width == 32 || i.width == 16 || i.width == 8 && i.unsigned || i.width == 64 || i.width == typeinfo.width_ptr() && i.unsigned;
+  i.width == 32 || i.width == 16 || i.width == 8 && i.unsigned || i.width == 64 || i.width == typeinfo.width_ptr() && i.unsigned
 }
 
 function narrow_slot(t: typeinfo.Type): bool {
-  return !ssasem.is_wide(t) && !ssasem.is_float(t);
+  !ssasem.is_wide(t) && !ssasem.is_float(t)
 }
 
 function elem_width(t: typeinfo.Type): i32 {
@@ -52,7 +52,7 @@ function elem_width(t: typeinfo.Type): i32 {
   if ssasem.is_byte_elem(t) {
     return 8;
   }
-  return ir.width_ptr();
+  ir.width_ptr()
 }
 
 // An i32, a u32, a char or an f32, which an array holds in 4 bytes. An f32
@@ -61,7 +61,7 @@ function compact_elem(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 32;
   }
-  return ssasem.is_f32(t);
+  ssasem.is_f32(t)
 }
 
 // A u16 or an i16, which an array holds in 2 bytes.
@@ -69,7 +69,7 @@ function half_elem(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 16;
   }
-  return false;
+  false
 }
 
 // The write of the `elem` value on the stack with `op`.
@@ -77,7 +77,7 @@ function put_elem(own r: irtables.LowerState, op: ir.Op, elem: typeinfo.Type): i
   if ssasem.is_f32(elem) {
     r = emit(r, ir.op_f32_bits());
   }
-  return emit(r, op);
+  emit(r, op)
 }
 
 // The read of an `elem` value with `op`.
@@ -86,22 +86,22 @@ function got_elem(own r: irtables.LowerState, op: ir.Op, elem: typeinfo.Type): i
   if ssasem.is_f32(elem) {
     return emit(r, ir.op_f32_from_bits());
   }
-  return r;
+  r
 }
 
 // A view's elements belong to its source, but an untagged view is a box it
 // may hold the last count of.
 function counted_elems_view(t: typeinfo.Type, f: ssasem.Func): bool {
-  return typeinfo.is_array_view(t) && ssasem.counted(f, typeinfo.array_elem(t));
+  typeinfo.is_array_view(t) && ssasem.counted(f, typeinfo.array_elem(t))
 }
 
 function frame_view_slice(f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.ArrSliceSem && typeinfo.is_array_view(f.values[ins.result]) && p.frame_views[ins.result];
+  ins.kind_tag == ssa.ArrSliceSem && typeinfo.is_array_view(f.values[ins.result]) && p.frame_views[ins.result]
 }
 
 // The bytes of a string that the plan made a borrow of the string.
 function lent_string_bytes(p: ssaunits.Plan, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.StrByteViewSem && !p.owned[ins.result];
+  ins.kind_tag == ssa.StrByteViewSem && !p.owned[ins.result]
 }
 
 function contains_view(t: typeinfo.Type): bool {
@@ -132,7 +132,7 @@ function contains_view(t: typeinfo.Type): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function arr_make_op(elem: typeinfo.Type, n: i32): ir.Op {
@@ -142,7 +142,7 @@ function arr_make_op(elem: typeinfo.Type, n: i32): ir.Op {
   if ssasem.is_wide(elem) {
     return ir.op_arr_make_i64(n);
   }
-  return ir.op_arr_make(n, elem_width(elem));
+  ir.op_arr_make(n, elem_width(elem))
 }
 
 function arr_get_op(elem: typeinfo.Type, unchecked: bool, f: ssasem.Func): ir.Op {
@@ -165,14 +165,14 @@ function arr_get_op(elem: typeinfo.Type, unchecked: bool, f: ssasem.Func): ir.Op
   if ssasem.counted(f, elem) {
     return ir.counted(op);
   }
-  return op;
+  op
 }
 
 function arr_set_op(elem: typeinfo.Type): ir.Op {
   if ssasem.is_wide(elem) {
     return ir.op_arr_set_i64();
   }
-  return ir.op_arr_set(elem_width(elem));
+  ir.op_arr_set(elem_width(elem))
 }
 
 function arr_push_op(elem: typeinfo.Type): ir.Op {
@@ -191,7 +191,7 @@ function arr_push_op(elem: typeinfo.Type): ir.Op {
   if ssasem.is_byte_elem(elem) {
     return ir.packed(ir.op_arr_push_owned());
   }
-  return ir.op_arr_push_owned();
+  ir.op_arr_push_owned()
 }
 
 function arr_push_borrowed_op(elem: typeinfo.Type): ir.Op {
@@ -210,7 +210,7 @@ function arr_push_borrowed_op(elem: typeinfo.Type): ir.Op {
   if ssasem.is_byte_elem(elem) {
     return ir.packed(ir.op_arr_push());
   }
-  return ir.op_arr_push();
+  ir.op_arr_push()
 }
 
 function supported_leaf(t: typeinfo.Type): bool {
@@ -232,7 +232,7 @@ function supported_leaf(t: typeinfo.Type): bool {
   if let typeinfo.TypeDyn(_) = t {
     return true;
   }
-  return semtypes.is_handle(t);
+  semtypes.is_handle(t)
 }
 
 function nominal_shape(t: typeinfo.Type, f: ssasem.Func, lookup: bool): bool {
@@ -246,11 +246,11 @@ function nominal_shape(t: typeinfo.Type, f: ssasem.Func, lookup: bool): bool {
   if let typeinfo.TypeUnion(_) = t {
     return ssaunits.nominal(t, f, lookup);
   }
-  return false;
+  false
 }
 
 function supported(t: typeinfo.Type, f: ssasem.Func): bool {
-  return rc_shape(t, f, true);
+  rc_shape(t, f, true)
 }
 
 function rc_shape(t: typeinfo.Type, f: ssasem.Func, lookup: bool): bool {
@@ -280,7 +280,7 @@ function rc_shape(t: typeinfo.Type, f: ssasem.Func, lookup: bool): bool {
   if ssasem.is_map(t) {
     return ssasem.is_supported_map(t);
   }
-  return nominal_shape(t, f, lookup);
+  nominal_shape(t, f, lookup)
 }
 
 function record_name(t: typeinfo.Type): string {
@@ -290,11 +290,11 @@ function record_name(t: typeinfo.Type): string {
   if typeinfo.is_record(t) {
     return ssasem.type_key(t);
   }
-  return "";
+  ""
 }
 
 function variants_of(t: typeinfo.Type, f: ssasem.Func): semrecords.Variant[] {
-  return f.enums.list[semrecords.find_enum(f.enums, t)].variants;
+  f.enums.list[semrecords.find_enum(f.enums, t)].variants
 }
 
 // The record of the member type that a variant of a `type A | B` union holds,
@@ -303,7 +303,7 @@ function member_record(f: ssasem.Func, t: typeinfo.Type, v: semrecords.Variant):
   if enum_layout(f, t) != semrecords.MemberStructs {
     return -1;
   }
-  return f.records.names.find(v.name);
+  f.records.names.find(v.name)
 }
 
 // Whether the drop of a value of variant `v` has work: a child to drop, or a
@@ -313,7 +313,7 @@ function variant_drops(f: ssasem.Func, t: typeinfo.Type, v: semrecords.Variant):
     return false;
   }
   let at = member_record(f, t, v);
-  return fields_have_children(v.fields, f) || at >= 0 && ssasem.has_finalizer(f, f.records.list[at].ty);
+  fields_have_children(v.fields, f) || at >= 0 && ssasem.has_finalizer(f, f.records.list[at].ty)
 }
 
 function fields_have_children(fields: semrecords.Field[], f: ssasem.Func): bool {
@@ -322,13 +322,13 @@ function fields_have_children(fields: semrecords.Field[], f: ssasem.Func): bool 
       return true;
     }
   }
-  return false;
+  false
 }
 
 function owned_columns(t: typeinfo.Type): bool {
   let k = ssasem.map_key(t);
   let v = ssasem.map_value(t);
-  return ssasem.is_text(k) || ssasem.is_text(v) || cell_column(k) || cell_column(v);
+  ssasem.is_text(k) || ssasem.is_text(v) || cell_column(k) || cell_column(v)
 }
 
 function release_name(t: typeinfo.Type, f: ssasem.Func): string {
@@ -363,11 +363,11 @@ function release_name(t: typeinfo.Type, f: ssasem.Func): string {
     return "__map_drop_impl";
   }
 
-  return "__fern_rc_dec";
+  "__fern_rc_dec"
 }
 
 function unlinked_map(t: typeinfo.Type, f: ssasem.Func): bool {
-  return ssasem.is_map(t) && !f.map_module;
+  ssasem.is_map(t) && !f.map_module
 }
 
 function release(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -392,12 +392,12 @@ function release(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, f: ssa
     r = emit(r, ir.op_call_direct(release_name(t, f), 2));
     return emit(r, ir.op_drop());
   }
-  return helper(r, slot, release_name(t, f));
+  helper(r, slot, release_name(t, f))
 }
 
 @noinline
 function emit(own r: irtables.LowerState, op: ir.Op): irtables.LowerState {
-  return irtables.LowerState { ...r, ops: r.ops.append(op) };
+  irtables.LowerState { ...r, ops: r.ops.append(op) }
 }
 
 // Opens a block that runs when the value in `slot` is not null.
@@ -405,18 +405,18 @@ function when_set(own r: irtables.LowerState, slot: i32): irtables.LowerState {
   r = emit(r, ir.op_load_local(slot));
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_bin(ir.NeKind, ir.width_ptr(), false));
-  return emit(r, ir.op_if(0));
+  emit(r, ir.op_if(0))
 }
 
 function shell_release(own r: irtables.LowerState): irtables.LowerState {
-  return mark_release(r, ir.shell);
+  mark_release(r, ir.shell)
 }
 
 // The sole release of a value of `t`. When each box of `t` has 1 to 255
 // words, the release needs no test of the size. Such a type is a record, or
 // an enum whose variants are boxes.
 function sole_release_of(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
-  return mark_release(r, if small_boxes(t, f) { ir.sole_box } else { ir.sole });
+  mark_release(r, if small_boxes(t, f) { ir.sole_box } else { ir.sole })
 }
 
 function small_boxes(t: typeinfo.Type, f: ssasem.Func): bool {
@@ -439,7 +439,7 @@ function small_boxes(t: typeinfo.Type, f: ssasem.Func): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function mark_release(own r: irtables.LowerState, mark: (ir.Op) => ir.Op): irtables.LowerState {
@@ -450,13 +450,13 @@ function mark_release(own r: irtables.LowerState, mark: (ir.Op) => ir.Op): irtab
     }
     i -= 1;
   }
-  return r;
+  r
 }
 
 function helper(own r: irtables.LowerState, slot: i32, name: string): irtables.LowerState {
   r = emit(r, ir.op_load_local(slot));
   r = emit(r, ir.op_call_direct(name, 1));
-  return emit(r, ir.op_drop());
+  emit(r, ir.op_drop())
 }
 
 function supplies(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, defer0: bool, kept: i32[], late: i32[], token: i32): irtables.LowerState {
@@ -473,7 +473,7 @@ function supplies(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, 
       r = steal(r, f, p.defs[supply.value], p.links);
     }
   }
-  return r;
+  r
 }
 
 // A donor linked to a parameter can still be that parameter's box, which the
@@ -492,7 +492,7 @@ function steal(own r: irtables.LowerState, f: ssasem.Func, get: ssa.SInst, links
   r = cleared_slot(r, f, get);
   r = emit(r, ir.op_else());
   r = helper(r, get.result, "__fern_rc_inc");
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // A take in a tested run: the token slot holds the donor's one uniqueness read.
@@ -504,7 +504,7 @@ function tested_take(own r: irtables.LowerState, f: ssasem.Func, get: ssa.SInst,
   r = cleared_slot(r, f, get);
   r = emit(r, ir.op_else());
   r = helper(r, get.result, "__fern_rc_inc");
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function cleared_slot(own r: irtables.LowerState, f: ssasem.Func, get: ssa.SInst): irtables.LowerState {
@@ -523,7 +523,7 @@ function cleared_slot(own r: irtables.LowerState, f: ssasem.Func, get: ssa.SInst
     r = emit(r, ir.op_const_i32(0));
     r = emit(r, ir.op_struct_set(get.imm, 0));
   }
-  return r;
+  r
 }
 
 struct Held { arrays: i32[], records: i32[], fields: i32[], gated: i32[], gated_roots: i32[], gated_records: i32[], gated_fields: i32[] }
@@ -565,7 +565,7 @@ function bracketed(f: ssasem.Func, a: ssasem.Analysis, step: ssaunits.Step, ins:
       }
     }
   }
-  return out;
+  out
 }
 
 function dispatch_bracketed(f: ssasem.Func, a: ssasem.Analysis, step: ssaunits.Step, ins: ssa.SInst, grows: ssaunits.GrowTable, links: i32[], name: string, first: i32): Held {
@@ -580,7 +580,7 @@ function dispatch_bracketed(f: ssasem.Func, a: ssasem.Analysis, step: ssaunits.S
       out = Held { ...out, arrays: out.arrays.append(v) };
     }
   }
-  return out;
+  out
 }
 
 function dispatch_modes(f: ssasem.Func, ins: ssa.SInst, first: i32): passing.Mode[] {
@@ -595,14 +595,14 @@ function dispatch_modes(f: ssasem.Func, ins: ssa.SInst, first: i32): passing.Mod
       out = out.append(passing.Borrow);
     }
   }
-  return out;
+  out
 }
 
 function whole_bracketable(t: typeinfo.Type): bool {
   if let typeinfo.TypeDyn(_) = t {
     return true;
   }
-  return bracketable(t) || record_bracketable(t);
+  bracketable(t) || record_bracketable(t)
 }
 
 function holds_field(h: Held, rec: i32, field: i32): bool {
@@ -611,7 +611,7 @@ function holds_field(h: Held, rec: i32, field: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function bracketable(t: typeinfo.Type): bool {
@@ -621,11 +621,11 @@ function bracketable(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(_) = t {
     return ssasem.reference(t);
   }
-  return false;
+  false
 }
 
 function record_bracketable(t: typeinfo.Type): bool {
-  return typeinfo.is_record(t);
+  typeinfo.is_record(t)
 }
 
 function bracket_take(own r: irtables.LowerState, f: ssasem.Func, held: Held): irtables.LowerState {
@@ -660,11 +660,11 @@ function bracket_take(own r: irtables.LowerState, f: ssasem.Func, held: Held): i
     r = emit(r, ir.op_store_local(slot + 1));
     r = unless_unique(r, slot + 1, slot, "__fern_arr_share_inc");
   }
-  return r;
+  r
 }
 
 function gated_field_slot(scratch_start: i32, held: Held, g: i32): i32 {
-  return scratch_start + held.records.len() + held.gated.len() + 2 * g;
+  scratch_start + held.records.len() + held.gated.len() + 2 * g
 }
 
 function bracket_give(own r: irtables.LowerState, f: ssasem.Func, held: Held): irtables.LowerState {
@@ -682,18 +682,18 @@ function bracket_give(own r: irtables.LowerState, f: ssasem.Func, held: Held): i
     let slot = gated_field_slot(scratch_start, held, g);
     r = unless_unique(r, slot + 1, slot, "__fern_arr_share_dec");
   }
-  return r;
+  r
 }
 
 function reserve(own r: irtables.LowerState, end: i32): irtables.LowerState {
   if end > r.n_locals {
     return irtables.LowerState { ...r, n_locals: end };
   }
-  return r;
+  r
 }
 
 function token_slot(f: ssasem.Func): i32 {
-  return f.graph.nvals;
+  f.graph.nvals
 }
 
 function has_children(t: typeinfo.Type, f: ssasem.Func): bool {
@@ -739,7 +739,7 @@ function has_children(t: typeinfo.Type, f: ssasem.Func): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // The concrete types of the `dyn` type `t` that have a child to drop.
@@ -751,7 +751,7 @@ function dyn_drops(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
   if let Some(known) = f.dyns[at].drops {
     return known;
   }
-  return f.dyns[at].concretes.filter((c: typeinfo.Type): bool => row_drops(c, f));
+  f.dyns[at].concretes.filter((c: typeinfo.Type): bool => row_drops(c, f))
 }
 
 // `known` with the `dyn` types of `f` that it does not have, and what they drop.
@@ -761,7 +761,7 @@ pub function with_dyn_drops(own known: ssasem.DynType[], f: ssasem.Func): ssasem
       known = known.append(ssasem.DynType { ...d, drops: Some(dyn_drops(f, d.ty)) });
     }
   }
-  return known;
+  known
 }
 
 // Environment types with an index by `ssasem.env_key`, so a search compares
@@ -769,7 +769,7 @@ pub function with_dyn_drops(own known: ssasem.DynType[], f: ssasem.Func): ssasem
 struct EnvTypes { types: typeinfo.Type[], keys: util.NameIndex }
 
 function env_types(types: typeinfo.Type[]): EnvTypes {
-  return EnvTypes { types: types, keys: util.name_index(types.map(ssasem.env_key)) };
+  EnvTypes { types: types, keys: util.name_index(types.map(ssasem.env_key)) }
 }
 
 function (e: EnvTypes) has(t: typeinfo.Type): bool {
@@ -781,7 +781,7 @@ function (e: EnvTypes) has(t: typeinfo.Type): bool {
     }
     i = e.keys.next[i];
   }
-  return false;
+  false
 }
 
 function env_records(f: ssasem.Func, fn_ty: typeinfo.Type): semrecords.Record[] {
@@ -804,7 +804,7 @@ function env_records(f: ssasem.Func, fn_ty: typeinfo.Type): semrecords.Record[] 
       out = out.append(rec);
     }
   }
-  return util.sorted_by(out, env_body_after);
+  util.sorted_by(out, env_body_after)
 }
 
 // `f` with the function types that have an environment with a child to drop.
@@ -827,7 +827,7 @@ function with_env_drops(f: ssasem.Func): ssasem.Func {
       }
     }
   }
-  return ssasem.Func { ...f, env_drops: ssasem.EnvDrops { known: true, fn_types: fn_types } };
+  ssasem.Func { ...f, env_drops: ssasem.EnvDrops { known: true, fn_types: fn_types } }
 }
 
 function has_env_records(f: ssasem.Func, fn_ty: typeinfo.Type): bool {
@@ -848,16 +848,16 @@ function has_env_records(f: ssasem.Func, fn_ty: typeinfo.Type): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Whether `rec` is an environment that has a child to drop.
 function env_dropper(rec: semrecords.Record, f: ssasem.Func): bool {
-  return typeinfo.is_env(rec.ty) && fields_have_children(rec.fields, f);
+  typeinfo.is_env(rec.ty) && fields_have_children(rec.fields, f)
 }
 
 function env_body_after(a: semrecords.Record, b: semrecords.Record): bool {
-  return semtypes.env_body(a.ty) > semtypes.env_body(b.ty);
+  semtypes.env_body(a.ty) > semtypes.env_body(b.ty)
 }
 
 // The most tests that the drop of a function value or of a `dyn` value makes
@@ -879,7 +879,7 @@ function shares_tests(t: typeinfo.Type, f: ssasem.Func): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // Whether a function value or a `dyn` value that holds `t` has a child to drop.
@@ -888,7 +888,7 @@ function row_drops(t: typeinfo.Type, f: ssasem.Func): bool {
     let at = semrecords.find(f.records, t);
     return at >= 0 && fields_have_children(f.records.list[at].fields, f);
   }
-  return ssasem.is_string(t) || has_children(t, f);
+  ssasem.is_string(t) || has_children(t, f)
 }
 
 // The drop helper of a function type or of a `dyn` type.
@@ -909,7 +909,7 @@ function tests_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
     }
   }
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function with_tests_helpers(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh {
@@ -929,7 +929,7 @@ function with_tests_helpers(own out: Fresh, f: ssasem.Func, done: util.NameIndex
       out = with_row(out, tests_helper(t, f), done);
     }
   }
-  return out;
+  out
 }
 
 // Opens a block that runs when the function value in `slot` has the
@@ -938,7 +938,7 @@ function env_test(own r: irtables.LowerState, slot: i32, fn_ty: typeinfo.Type, r
   r = body_address(r, slot);
   r = emit(r, ir.op_const_func(signature_word(fn_ty), semtypes.env_body(rec.ty)));
   r = emit(r, ir.op_bin(ir.EqKind, 0, false));
-  return emit(r, ir.op_if(0));
+  emit(r, ir.op_if(0))
 }
 
 function drop_captures(own r: irtables.LowerState, slot: i32, fn_ty: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -949,21 +949,21 @@ function drop_captures(own r: irtables.LowerState, slot: i32, fn_ty: typeinfo.Ty
     r = helper(r, slot, drop_helper_name(rec.ty));
     open += 1;
   }
-  return close_ifs(r, open);
+  close_ifs(r, open)
 }
 
 function else_if_open(own r: irtables.LowerState, open: i32): irtables.LowerState {
   if open > 0 {
     return emit(r, ir.op_else());
   }
-  return r;
+  r
 }
 
 function close_ifs(own r: irtables.LowerState, open: i32): irtables.LowerState {
   for k in 0..open {
     r = emit(r, ir.op_end());
   }
-  return r;
+  r
 }
 
 function drop_dyn(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -992,7 +992,7 @@ function drop_dyn(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scrat
       r = helper(r, slot, drop_helper_name(c));
     }
   }
-  return r;
+  r
 }
 
 // The drop of an enum `c` that a dyn value at `slot` can hold. The drop of the
@@ -1015,7 +1015,7 @@ function drop_dyn_enum(own r: irtables.LowerState, slot: i32, c: typeinfo.Type, 
   }
   r = emit(r, ir.op_if(0));
   r = helper(r, slot, drop_helper_name(c));
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // The `env_ty` of each row of `t`.
@@ -1026,7 +1026,7 @@ function row_types(rows: ssasem.EnvRow[], t: typeinfo.Type): typeinfo.Type[] {
       out = out.append(row.env_ty);
     }
   }
-  return out;
+  out
 }
 
 function has_type(types: typeinfo.Type[], t: typeinfo.Type): bool {
@@ -1035,7 +1035,7 @@ function has_type(types: typeinfo.Type[], t: typeinfo.Type): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function drop_children(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -1077,7 +1077,7 @@ function drop_children(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, 
       r = emit(r, ir.op_end());
     }
   }
-  return r;
+  r
 }
 
 // The shapes of the boxes of `t` whose fields hold no count. The drop helper
@@ -1093,7 +1093,7 @@ function childless_shapes(t: typeinfo.Type, f: ssasem.Func): string[] {
       out = out.append(member_shape(f, t, v.name));
     }
   }
-  return if out.len() <= 2 { out } else { [] };
+  if out.len() <= 2 { out } else { [] }
 }
 
 function drop_value(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -1109,12 +1109,12 @@ function drop_value(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scr
   if deferring(r) && holds_any(t, f) {
     return late_push(r, slot, t);
   }
-  return drop_value_inline(r, slot, t, scratch, f);
+  drop_value_inline(r, slot, t, scratch, f)
 }
 
 function helper_release(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   r = helper(r, slot, release_helper_name(t));
-  return if ssasem.box_shape(t) && ssasem.counted(f, t) { mark_release(r, ir.box_release) } else { r };
+  if ssasem.box_shape(t) && ssasem.counted(f, t) { mark_release(r, ir.box_release) } else { r }
 }
 
 // The count of the drop helpers of recursive types that can run one inside
@@ -1123,15 +1123,15 @@ function helper_release(own r: irtables.LowerState, slot: i32, t: typeinfo.Type,
 const LATE_DEPTH: i32 = 256;
 
 pub function late_depth(): i32 {
-  return LATE_DEPTH;
+  LATE_DEPTH
 }
 
 function late_drop_name(t: typeinfo.Type): string {
-  return drop_helper_name(t) + "$late";
+  drop_helper_name(t) + "$late"
 }
 
 function late_env_name(t: typeinfo.Type): string {
-  return release_helper_name(t) + "$late$env";
+  release_helper_name(t) + "$late$env"
 }
 
 // Whether `t` is a function type or a `dyn` type whose value has children.
@@ -1141,7 +1141,7 @@ function holds_any(t: typeinfo.Type, f: ssasem.Func): bool {
   if let typeinfo.TypeFunc(_) = t {
     return has_children(t, f);
   }
-  return typeinfo.is_dyn(t) && has_children(t, f);
+  typeinfo.is_dyn(t) && has_children(t, f)
 }
 
 // Whether a child of type `t` goes on the list in a helper for a box that is
@@ -1150,7 +1150,7 @@ function waits_late(t: typeinfo.Type, f: ssasem.Func): bool {
   if ssasem.niche_option(f, t) {
     return waits_late(ssasem.niche_payload(f, t), f);
   }
-  return if outlined_release(t, f) { recursive(t, f) } else { holds_any(t, f) };
+  if outlined_release(t, f) { recursive(t, f) } else { holds_any(t, f) }
 }
 
 // The types of the function values and the `dyn` values that the drop of a
@@ -1178,7 +1178,7 @@ function inline_holders(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type
   for part in parts {
     out = inline_holders(part, f, out);
   }
-  return out;
+  out
 }
 
 function field_holders(t: typeinfo.Type, f: ssasem.Func): typeinfo.Type[] {
@@ -1195,12 +1195,12 @@ function field_holders(t: typeinfo.Type, f: ssasem.Func): typeinfo.Type[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Whether `r` is the body of a drop helper that puts its children on the list.
 function deferring(r: irtables.LowerState): bool {
-  return r.name.ends_with("$late");
+  r.name.ends_with("$late")
 }
 
 // Whether the release of a value of `t` can run the release of a value of `t`
@@ -1240,7 +1240,7 @@ function recursive(t: typeinfo.Type, f: ssasem.Func): bool {
     }
     work = held_types(held, f, work);
   }
-  return false;
+  false
 }
 
 // `out` and the counted types that a value of `t` holds itself. A child that
@@ -1279,7 +1279,7 @@ function held_types(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type[]):
       out = out.append(part);
     }
   }
-  return out;
+  out
 }
 
 // Whether the loop of the chain drop of `t` takes field `i` of variant `v`:
@@ -1288,24 +1288,24 @@ function in_chain_loop(v: semrecords.Variant, i: i32, t: typeinfo.Type, f: ssase
   if !semtypes.equal(v.fields[i].ty, t) || ssasem.niche_option(f, t) || !self_tail_enum(t, f) {
     return false;
   }
-  return i == self_tail_field(v, t) || holds(waiting_fields(v, t), i);
+  i == self_tail_field(v, t) || holds(waiting_fields(v, t), i)
 }
 
 function drop_state_word(own r: irtables.LowerState, word: i32): irtables.LowerState {
   r = emit(r, ir.op_drop_state());
   r = emit(r, ir.op_const_i32(word));
-  return emit(r, ir.op_raw_load_ptr());
+  emit(r, ir.op_raw_load_ptr())
 }
 
 // Opens the store of word `word` of the drop state. The value follows.
 function drop_state_set(own r: irtables.LowerState, word: i32): irtables.LowerState {
   r = emit(r, ir.op_drop_state());
-  return emit(r, ir.op_const_i32(word));
+  emit(r, ir.op_const_i32(word))
 }
 
 function drop_state_stored(own r: irtables.LowerState): irtables.LowerState {
   r = emit(r, ir.op_raw_store_ptr());
-  return emit(r, ir.op_drop());
+  emit(r, ir.op_drop())
 }
 
 struct Late { bounded: bool, row: irtables.LowerState }
@@ -1325,7 +1325,7 @@ function late_of(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab):
       return Late { bounded: true, row: row };
     }
   }
-  return Late { bounded: false, row: row };
+  Late { bounded: false, row: row }
 }
 
 // The start of a drop helper that counts its depth. At LATE_DEPTH the helper
@@ -1333,7 +1333,7 @@ function late_of(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab):
 function depth_enter(own r: irtables.LowerState, t: typeinfo.Type): irtables.LowerState {
   r = too_deep(r);
   r = helper(r, 0, late_drop_name(t));
-  return depth_counted(r);
+  depth_counted(r)
 }
 
 // Opens the code that runs at LATE_DEPTH. `depth_counted` closes it.
@@ -1341,7 +1341,7 @@ function too_deep(own r: irtables.LowerState): irtables.LowerState {
   r = drop_state_word(r, 0);
   r = emit(r, ir.op_const_i32(LATE_DEPTH));
   r = emit(r, ir.op_bin(ir.GeSKind, 0, false));
-  return emit(r, ir.op_if(0));
+  emit(r, ir.op_if(0))
 }
 
 function depth_counted(own r: irtables.LowerState): irtables.LowerState {
@@ -1352,7 +1352,7 @@ function depth_counted(own r: irtables.LowerState): irtables.LowerState {
   r = drop_state_word(r, 0);
   r = emit(r, ir.op_const_i32(1));
   r = emit(r, ir.op_bin(ir.AddKind, ir.width_ptr(), false));
-  return drop_state_stored(r);
+  drop_state_stored(r)
 }
 
 // The end of a drop helper that counts its depth. The helper at depth zero
@@ -1373,7 +1373,7 @@ function depth_leave(own r: irtables.LowerState): irtables.LowerState {
   r = emit(r, ir.op_call_direct(rcsigs.late_run_name(), 0));
   r = emit(r, ir.op_drop());
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // Puts the child in `slot` on the list. Its release runs from depth zero.
@@ -1381,7 +1381,7 @@ function late_push(own r: irtables.LowerState, slot: i32, t: typeinfo.Type): irt
   r = emit(r, ir.op_load_local(slot));
   r = emit(r, ir.op_const_closure(env_release_name(t), release_signature()));
   r = emit(r, ir.op_call_direct(rcsigs.late_push_name(), 2));
-  return emit(r, ir.op_drop());
+  emit(r, ir.op_drop())
 }
 
 // The closure that a map calls for each value of type `t` that it releases.
@@ -1391,11 +1391,11 @@ function column_release_name(late: bool, t: typeinfo.Type, f: ssasem.Func): stri
   if late && waits_late(t, f) {
     return late_env_name(t);
   }
-  return env_release_name(t);
+  env_release_name(t)
 }
 
 function value_release_name(late: bool, v: typeinfo.Type, f: ssasem.Func): string {
-  return if routed_box(v) { column_release_name(late, v, f) } else { value_env_release(v) };
+  if routed_box(v) { column_release_name(late, v, f) } else { value_env_release(v) }
 }
 
 function late_env_helper(t: typeinfo.Type): irtables.LowerState {
@@ -1405,7 +1405,7 @@ function late_env_helper(t: typeinfo.Type): irtables.LowerState {
   };
   r = late_push(r, 1, t);
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 // Puts the box in local 0 on the list, with the closure that releases it.
@@ -1423,7 +1423,7 @@ function late_push_helper(): irtables.LowerState {
   r = emit(r, ir.op_load_local(2));
   r = drop_state_stored(r);
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 // Releases each box of the list. The depth is 1 for this time, so a release
@@ -1473,11 +1473,11 @@ function late_run_helper(): irtables.LowerState {
   r = emit(r, ir.op_const_i32(0));
   r = drop_state_stored(r);
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function outlined_release(t: typeinfo.Type, f: ssasem.Func): bool {
-  return named(t) != "" && has_children(t, f);
+  named(t) != "" && has_children(t, f)
 }
 
 function drop_value_inline(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -1491,17 +1491,17 @@ function drop_value_inline(own r: irtables.LowerState, slot: i32, t: typeinfo.Ty
     r = drop_children(r, slot, t, scratch, f);
     r = emit(r, ir.op_end());
   }
-  return release(r, slot, t, f);
+  release(r, slot, t, f)
 }
 
 function aligned_unique(): ir.Op {
   let op = ir.op_call_direct("__fern_rc_is_unique", 1);
-  return ir.Op { ...op, i64_imm: 4 };
+  ir.Op { ...op, i64_imm: 4 }
 }
 
 // The uniqueness test of a value of `t`.
 function aligned_unique_of(t: typeinfo.Type, f: ssasem.Func): ir.Op {
-  return if never_odd(t, f) { ir.boxed_count(aligned_unique()) } else { aligned_unique() };
+  if never_odd(t, f) { ir.boxed_count(aligned_unique()) } else { aligned_unique() }
 }
 
 // A value of a record or of an enum of boxes has no tag, so it is never an
@@ -1514,7 +1514,7 @@ function never_odd(t: typeinfo.Type, f: ssasem.Func): bool {
     return true;
   }
   let layout = enum_layout(f, t);
-  return layout == semrecords.OwnVariants || layout == semrecords.MemberStructs;
+  layout == semrecords.OwnVariants || layout == semrecords.MemberStructs
 }
 
 function drop_payload(own r: irtables.LowerState, slot: i32, e: semrecords.Enum, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -1535,7 +1535,7 @@ function drop_payload(own r: irtables.LowerState, slot: i32, e: semrecords.Enum,
       r = emit(r, ir.op_end());
     }
   }
-  return r;
+  r
 }
 
 function drop_variant_fields(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
@@ -1564,7 +1564,7 @@ function drop_variant_fields(own r: irtables.LowerState, slot: i32, t: typeinfo.
     r = emit(r, ir.op_if(0));
     r = drop_member_fields(r, slot, t, drops[k], scratch, f);
   }
-  return close_ifs(r, drops.len());
+  close_ifs(r, drops.len())
 }
 
 // The members of `t` in the order of their tags, for a table on the tag with
@@ -1584,7 +1584,7 @@ function table_members(f: ssasem.Func, t: typeinfo.Type, arms: semrecords.Varian
       }
     }
   }
-  return all;
+  all
 }
 
 // The members of the enum `t` in the order of their tags, each with no arm.
@@ -1605,7 +1605,7 @@ function member_order(f: ssasem.Func, t: typeinfo.Type, structs: irtables.Struct
       return none;
     }
   }
-  return all;
+  all
 }
 
 // The arm for the box in `s.slot`, by a table on its index in `members`.
@@ -1636,7 +1636,7 @@ function variant_table(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.F
       }
     }
   }
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // One bound of the search of a drop helper: the shape of a member, its index
@@ -1645,7 +1645,7 @@ function variant_table(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.F
 struct Bound { shape: string, index: i32, arm: i32 }
 
 function bound_after(a: Bound, b: Bound): bool {
-  return a.index > b.index;
+  a.index > b.index
 }
 
 // The bounds of the search for the arms `arms` of the members of `t`, in the
@@ -1685,7 +1685,7 @@ function tag_bounds(f: ssasem.Func, t: typeinfo.Type, arms: semrecords.Variant[]
       out = out.append(members[p]);
     }
   }
-  return out;
+  out
 }
 
 // Where the search of a drop helper reads its box, and what it does for the
@@ -1698,7 +1698,7 @@ function has_arm(bounds: Bound[], lo: i32, hi: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The arm for the box in `s.slot`. Range 0 is each tag below the first bound,
@@ -1720,7 +1720,7 @@ function variant_search(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.
   r = variant_search(r, t, f, arms, bounds, lo, mid - 1, d + 1, s);
   r = emit(r, ir.op_else());
   r = variant_search(r, t, f, arms, bounds, mid, hi, d + 1, s);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // A value of a `type A | B` union is the box of its member, so its drop runs
@@ -1735,7 +1735,7 @@ function drop_member_fields(own r: irtables.LowerState, slot: i32, t: typeinfo.T
   if finalizer != "" {
     r = helper(r, slot, finalizer);
   }
-  return drop_record_fields(r, slot, v.fields, scratch, f, false, false, ssasem.secret_record(member, f));
+  drop_record_fields(r, slot, v.fields, scratch, f, false, false, ssasem.secret_record(member, f))
 }
 
 function self_tail_type(field: typeinfo.Type, whole: typeinfo.Type): bool {
@@ -1745,7 +1745,7 @@ function self_tail_type(field: typeinfo.Type, whole: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = field {
     return !a.view && semtypes.equal(a.elem, whole);
   }
-  return false;
+  false
 }
 
 function self_tail_field(v: semrecords.Variant, t: typeinfo.Type): i32 {
@@ -1755,7 +1755,7 @@ function self_tail_field(v: semrecords.Variant, t: typeinfo.Type): i32 {
       at = i;
     }
   }
-  return at;
+  at
 }
 
 // The loop of the chain drop does not call the finalizer of each next node,
@@ -1775,7 +1775,7 @@ function self_tail_enum(t: typeinfo.Type, f: ssasem.Func): bool {
       tail = true;
     }
   }
-  return tail;
+  tail
 }
 
 // The slots of the chain drop: the node, its last child, a field of the
@@ -1805,7 +1805,7 @@ function waiting_fields(v: semrecords.Variant, t: typeinfo.Type): i32[] {
       out = out.append(i);
     }
   }
-  return out;
+  out
 }
 
 function holds(xs: i32[], x: i32): bool {
@@ -1814,7 +1814,7 @@ function holds(xs: i32[], x: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function chain_waits(t: typeinfo.Type, f: ssasem.Func): bool {
@@ -1823,7 +1823,7 @@ function chain_waits(t: typeinfo.Type, f: ssasem.Func): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The node of the call stays for its caller. Each other node is freed.
@@ -1833,7 +1833,7 @@ function free_node(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func)
   r = emit(r, ir.op_bin(ir.NeKind, ir.width_ptr(), false));
   r = emit(r, ir.op_if(0));
   r = sole_release_of(release(r, CHAIN_NODE, t, f), t, f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // Leaves the open block when `slot` holds a box that has no child.
@@ -1843,7 +1843,7 @@ function leaf_exits(own r: irtables.LowerState, slot: i32, leaves: string[]): ir
     r = emit(r, ir.op_variant_is(shape));
     r = emit(r, ir.op_brif(0));
   }
-  return r;
+  r
 }
 
 // The value of `slot` is the next node. `d` labels are open in the block of
@@ -1854,7 +1854,7 @@ function chain_goes_to(own r: irtables.LowerState, slot: i32, d: i32, frees: boo
   }
   r = emit(r, ir.op_load_local(slot));
   r = emit(r, ir.op_store_local(CHAIN_NODE));
-  return emit(r, ir.op_br(d + 1));
+  emit(r, ir.op_br(d + 1))
 }
 
 // The last child of the node. With one count it is the next node, or a box
@@ -1879,7 +1879,7 @@ function chain_last_child(own r: irtables.LowerState, d: i32, frees: bool, t: ty
   r = emit(r, ir.op_else());
   r = release(r, CHAIN_NEXT, t, f);
   r = chain_ends(r, d + 1, frees, t, f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // The node has no next node, so the loop goes to the stack.
@@ -1887,7 +1887,7 @@ function chain_ends(own r: irtables.LowerState, d: i32, frees: bool, t: typeinfo
   if frees {
     r = free_node(r, t, f);
   }
-  return emit(r, ir.op_br(d));
+  emit(r, ir.op_br(d))
 }
 
 // The node has two or more waiting children. It goes on the stack as a cell
@@ -1899,7 +1899,7 @@ function chain_many_children(own r: irtables.LowerState, d: i32, tail: i32, t: t
   r = emit(r, ir.op_struct_set(tail, 0));
   r = emit(r, ir.op_load_local(CHAIN_NODE));
   r = emit(r, ir.op_store_local(CHAIN_PENDING));
-  return chain_last_child(r, d, false, t, f, secret);
+  chain_last_child(r, d, false, t, f, secret)
 }
 
 // The two children of the node: the field `waits` in CHAIN_FIELD and the
@@ -1956,7 +1956,7 @@ function chain_two_children(own r: irtables.LowerState, d: i32, waits: i32, tail
   r = release(r, CHAIN_FIELD, t, f);
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_end());
-  return chain_last_child(r, d, true, t, f, secret);
+  chain_last_child(r, d, true, t, f, secret)
 }
 
 // The array in CHAIN_FIELD holds the next nodes. When the array has one
@@ -2004,13 +2004,13 @@ function chain_tail_array(own r: irtables.LowerState, d: i32, elem: typeinfo.Typ
   r = chain_last_child(r, d + 2, true, elem, f, secret);
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_end());
-  return release(r, CHAIN_FIELD, array, f);
+  release(r, CHAIN_FIELD, array, f)
 }
 
 // A node that the chain frees with no visit. A `@secret` chain visits each
 // node, so that it zeroes the scalars.
 function chain_leaves(t: typeinfo.Type, f: ssasem.Func, secret: bool): string[] {
-  return if secret { [] } else { childless_shapes(t, f) };
+  if secret { [] } else { childless_shapes(t, f) }
 }
 
 // A child of a node that is not the next node. Its scratch slots start above
@@ -2019,7 +2019,7 @@ function drop_chain_child(own r: irtables.LowerState, slot: i32, t: typeinfo.Typ
   if secret {
     return drop_secret_child(r, slot, t, CHAIN_CELL + 1, f, [chain]);
   }
-  return drop_value(r, slot, t, scratch, f);
+  drop_value(r, slot, t, scratch, f)
 }
 
 // The fields of a node of variant `v`. Each path of a variant that links its
@@ -2069,7 +2069,7 @@ function drop_chain_fields(own r: irtables.LowerState, d: i32, v: semrecords.Var
   r = emit(r, ir.op_load_local(CHAIN_NODE));
   r = emit(r, ir.counted(ir.op_struct_get(waits[0], 0)));
   r = emit(r, ir.op_store_local(CHAIN_FIELD));
-  return chain_two_children(r, d, waits[0], tail, t, f, secret);
+  chain_two_children(r, d, waits[0], tail, t, f, secret)
 }
 
 // Each variant that can wait on the stack keeps its waiting children and its
@@ -2088,7 +2088,7 @@ function one_cell_shape(e: semrecords.Enum, t: typeinfo.Type): bool {
     waits = w;
     tail = self_tail_field(v, t);
   }
-  return true;
+  true
 }
 
 function same_fields(a: i32[], b: i32[]): bool {
@@ -2100,7 +2100,7 @@ function same_fields(a: i32[], b: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The cell gives its child in `field` as the next node and stays on the
@@ -2129,7 +2129,7 @@ function cell_keeps(own r: irtables.LowerState, field: i32, tail: i32, open: i32
   r = release(r, CHAIN_NODE, t, f);
   r = emit(r, ir.op_br(open + 3));
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // The children of a cell leave from the last waiting field to the first. The
@@ -2147,7 +2147,7 @@ function cell_fields(own r: irtables.LowerState, v: semrecords.Variant, open: i3
   r = emit(r, ir.op_store_local(CHAIN_NODE));
   r = emit(r, ir.op_load_local(CHAIN_CELL));
   r = emit(r, ir.counted(ir.op_struct_get(tail, 0)));
-  return emit(r, ir.op_store_local(CHAIN_PENDING));
+  emit(r, ir.op_store_local(CHAIN_PENDING))
 }
 
 // The cell on top of the stack gives a waiting child as the next node. With
@@ -2204,7 +2204,7 @@ function popped(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): i
   r = emit(r, ir.op_store_local(CHAIN_PENDING));
   r = emit(r, ir.op_br(1));
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // One arm of the chain loop, with `d` `if` or `block` ops around it inside the
@@ -2216,7 +2216,7 @@ function chain_arm(own r: irtables.LowerState, d: i32, v: semrecords.Variant, t:
     r = free_node(r, t, f);
     r = emit(r, ir.op_br(d));
   }
-  return r;
+  r
 }
 
 // The drop of the children of a node of an enum that links its next node.
@@ -2268,7 +2268,7 @@ function drop_variant_chain(own r: irtables.LowerState, t: typeinfo.Type, f: ssa
     r = emit(r, ir.op_br(1));
   }
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function drop_elements(own r: irtables.LowerState, slot: i32, elem: typeinfo.Type, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -2295,7 +2295,7 @@ function drop_elements(own r: irtables.LowerState, slot: i32, elem: typeinfo.Typ
   r = emit(r, ir.op_store_local(index));
   r = emit(r, ir.op_br(0));
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function drop_tuple_fields(own r: irtables.LowerState, slot: i32, tup: typeinfo.TypeTuple, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -2309,7 +2309,7 @@ function drop_tuple_fields(own r: irtables.LowerState, slot: i32, tup: typeinfo.
       r = drop_value(r, child, tup.elements[i], child + 1, f);
     }
   }
-  return r;
+  r
 }
 
 // A field of a taking environment can be 0, so its load is not marked counted.
@@ -2337,7 +2337,7 @@ function drop_record_fields(own r: irtables.LowerState, slot: i32, fields: semre
       r = drop_value(r, child, fields[i].ty, child + 1, f);
     }
   }
-  return r;
+  r
 }
 
 // The drop of the fields of a record that a `@secret` drop takes apart. It
@@ -2358,7 +2358,7 @@ function drop_secret_fields(own r: irtables.LowerState, slot: i32, fields: semre
       r = field_store(r, fields, i);
     }
   }
-  return r;
+  r
 }
 
 // The drop of a child that a `@secret` record holds. When no other value
@@ -2382,17 +2382,17 @@ function drop_secret_child(own r: irtables.LowerState, slot: i32, t: typeinfo.Ty
   } else if walks(t, f) {
     return drop_secret_box(r, slot, t, scratch, f, path.append(t));
   }
-  return drop_value(r, slot, t, scratch, f);
+  drop_value(r, slot, t, scratch, f)
 }
 
 // The release of a value of a recursive type that a `@secret` record holds.
 // It wipes each level that no other value holds.
 pub function wipe_helper_name(t: typeinfo.Type): string {
-  return release_helper_name(t) + "$wipe";
+  release_helper_name(t) + "$wipe"
 }
 
 pub function wipe_drop_name(t: typeinfo.Type): string {
-  return drop_helper_name(t) + "$wipe";
+  drop_helper_name(t) + "$wipe"
 }
 
 // An enum that links its next node wipes each node in the loop of the chain
@@ -2420,11 +2420,11 @@ function wipe_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   }
   r = depth_leave(r);
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function wipe_env_name(t: typeinfo.Type): string {
-  return wipe_helper_name(t) + "$env";
+  wipe_helper_name(t) + "$env"
 }
 
 // The closure that the list calls for a box that waits for its wipe.
@@ -2435,7 +2435,7 @@ function wipe_env_helper(t: typeinfo.Type): irtables.LowerState {
   };
   r = emit(r, ir.op_load_local(1));
   r = emit(r, ir.op_call_direct(wipe_helper_name(t), 1));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function wipe_chain_helper(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
@@ -2445,11 +2445,11 @@ function wipe_chain_helper(t: typeinfo.Type, f: ssasem.Func, structs: irtables.S
   };
   r = drop_variant_chain(r, t, f, true, structs);
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function wipes_chain(t: typeinfo.Type, f: ssasem.Func): bool {
-  return typeinfo.union_name(t) != "" && self_tail_enum(t, f);
+  typeinfo.union_name(t) != "" && self_tail_enum(t, f)
 }
 
 // The wipe helpers that the rows call, and the helpers that those call in
@@ -2476,7 +2476,7 @@ function wipe_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex, structs
       }
     }
   }
-  return out;
+  out
 }
 
 // The walk names a wipe helper only for a record or an enum of `f`, and only
@@ -2492,7 +2492,7 @@ function wiped_type(f: ssasem.Func, name: string): Option[typeinfo.Type] {
       return Some(e.ty);
     }
   }
-  return None;
+  None
 }
 
 function on_path(t: typeinfo.Type, path: typeinfo.Type[]): bool {
@@ -2501,7 +2501,7 @@ function on_path(t: typeinfo.Type, path: typeinfo.Type[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Whether `drop_secret_child` takes a value of `t` apart. A nested `@secret`
@@ -2515,7 +2515,7 @@ function walks(t: typeinfo.Type, f: ssasem.Func): bool {
     return !a.view && ssasem.counted(f, elem)
       && (ssasem.elem_shift(elem) >= 0 || ssasem.is_string(elem) || walks(elem, f));
   }
-  return ssasem.box_shape(t) && (typeinfo.is_record(t) && !ssasem.secret_record(t, f) || wiped_enum(t, f));
+  ssasem.box_shape(t) && (typeinfo.is_record(t) && !ssasem.secret_record(t, f) || wiped_enum(t, f))
 }
 
 // When no other value holds the child, its finalizer runs first. Then its
@@ -2539,7 +2539,7 @@ function drop_secret_box(own r: irtables.LowerState, slot: i32, t: typeinfo.Type
   }
   r = emit(r, ir.op_end());
   r = release(r, slot, t, f);
-  return if ssasem.box_shape(t) { mark_release(r, ir.box_release) } else { r };
+  if ssasem.box_shape(t) { mark_release(r, ir.box_release) } else { r }
 }
 
 function drop_secret_elements(own r: irtables.LowerState, slot: i32, elem: typeinfo.Type, scratch: i32, f: ssasem.Func, path: typeinfo.Type[]): irtables.LowerState {
@@ -2566,7 +2566,7 @@ function drop_secret_elements(own r: irtables.LowerState, slot: i32, elem: typei
   r = emit(r, ir.op_store_local(index));
   r = emit(r, ir.op_br(0));
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function drop_secret_tuple(own r: irtables.LowerState, slot: i32, elems: typeinfo.Type[], scratch: i32, f: ssasem.Func, path: typeinfo.Type[]): irtables.LowerState {
@@ -2584,7 +2584,7 @@ function drop_secret_tuple(own r: irtables.LowerState, slot: i32, elems: typeinf
       r = tuple_store(r, elems[i], i);
     }
   }
-  return r;
+  r
 }
 
 // The member of a `type A | B` union runs its own finalizer first, as in
@@ -2611,12 +2611,12 @@ function drop_secret_variants(own r: irtables.LowerState, slot: i32, t: typeinfo
     }
     r = drop_secret_fields(r, slot, taken[k].fields, scratch, f, path);
   }
-  return close_ifs(r, taken.len());
+  close_ifs(r, taken.len())
 }
 
 function member_finalizer(f: ssasem.Func, t: typeinfo.Type, v: semrecords.Variant): string {
   let at = member_record(f, t, v);
-  return if at >= 0 { ssasem.finalizer_of(f, f.records.list[at].ty) } else { "" };
+  if at >= 0 { ssasem.finalizer_of(f, f.records.list[at].ty) } else { "" }
 }
 
 function drop_secret_payload(own r: irtables.LowerState, slot: i32, e: semrecords.Enum, scratch: i32, f: ssasem.Func, path: typeinfo.Type[]): irtables.LowerState {
@@ -2645,7 +2645,7 @@ function drop_secret_payload(own r: irtables.LowerState, slot: i32, e: semrecord
       r = emit(r, ir.op_end());
     }
   }
-  return r;
+  r
 }
 
 // An enum whose value is a box: not an immediate enum.
@@ -2653,7 +2653,7 @@ function wiped_enum(t: typeinfo.Type, f: ssasem.Func): bool {
   if let typeinfo.TypeUnion(_) = t {
     return ssasem.counted(f, t) && enum_layout(f, t) != semrecords.NoLayout;
   }
-  return false;
+  false
 }
 
 // Zeroes the elements of the array in `slot` when no other value holds it.
@@ -2672,7 +2672,7 @@ function wipe_sole(own r: irtables.LowerState, slot: i32, shift: i32): irtables.
   r = emit(r, ir.op_bin(ir.ShlKind, 0, false));
   r = emit(r, ir.op_memset());
   r = emit(r, ir.op_drop());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // True when the bytes of the string in `slot` follow its two-word box in the same block: an owned string or a
@@ -2685,7 +2685,7 @@ function owns_bytes(own r: irtables.LowerState, slot: i32): irtables.LowerState 
   r = emit(r, ir.op_const_i32(2));
   r = emit(r, ir.op_bin(ir.MulKind, 0, false));
   r = emit(r, ir.op_raw_addr());
-  return emit(r, ir.op_bin(ir.EqKind, ir.width_ptr(), false));
+  emit(r, ir.op_bin(ir.EqKind, ir.width_ptr(), false))
 }
 
 // `s + ""`: a string that owns its bytes is the result, with the count that the append takes or with one
@@ -2697,7 +2697,7 @@ function sliced(defs: ssa.SInst[], v: i32): bool {
   while d.kind_tag == ssa.StrAsSem && d.args.len() == 1 {
     d = ssa.copy_source(defs, d.args[0]);
   }
-  return d.kind_tag == ssa.SliceSem;
+  d.kind_tag == ssa.SliceSem
 }
 
 function shared_or_copied(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, kept: bool): irtables.LowerState {
@@ -2719,7 +2719,7 @@ function shared_or_copied(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.S
     r = release(r, ins.args[0], f.values[ins.args[0]], f);
   }
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 // Zeroes the bytes of the string in `slot` when no other value holds it and
@@ -2740,7 +2740,7 @@ function wipe_sole_string(own r: irtables.LowerState, slot: i32): irtables.Lower
   r = emit(r, ir.op_memset());
   r = emit(r, ir.op_drop());
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // The drops of a step that leaves block b, to the block `to` or at a return
@@ -2753,11 +2753,11 @@ function drops(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, 
       r = drop_linked(r, value, links, f);
     }
   }
-  return r;
+  r
 }
 
 function null_unit(p: ssaunits.Plan, value: i32): bool {
-  return value < p.defs.len() && p.defs[value].kind_tag == ssa.ZeroSem;
+  value < p.defs.len() && p.defs[value].kind_tag == ssa.ZeroSem
 }
 
 function drops_less(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, links: i32[], taken: i32, took: i32, held: i32): irtables.LowerState {
@@ -2770,23 +2770,23 @@ function drops_less(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.F
       r = drop_known(r, value, links, f, known_fields(f, p, b, value));
     }
   }
-  return r;
+  r
 }
 
 // A value that a variant test fixes as a static box. Its count is immortal, so
 // its drop is a release that the native emitters write as no code.
 function static_drop(own r: irtables.LowerState, value: i32, f: ssasem.Func): irtables.LowerState {
   let scratch_start = r.scratch_start;
-  return mark_release(drop_value(r, value, f.values[value], scratch_start, f), ir.static_release);
+  mark_release(drop_value(r, value, f.values[value], scratch_start, f), ir.static_release)
 }
 
 function static_unit(p: ssaunits.Plan, b: ssa.SBlock, links: i32[], d: i32): bool {
-  return links_none(links, d) && ssaunits.known_static(p.reuse.reads, b, d);
+  links_none(links, d) && ssaunits.known_static(p.reuse.reads, b, d)
 }
 
 // The block with id `id`, or a block that tests nothing.
 function links_none(links: i32[], d: i32): bool {
-  return d >= links.len() || links[d] < 0;
+  d >= links.len() || links[d] < 0
 }
 
 function known_fields(f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, d: i32): Option[semrecords.Field[]] {
@@ -2802,7 +2802,7 @@ function known_fields(f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, d: i32): 
   if v < 0 || walked_rest(f.enums.list[e].variants[v].fields, [], f) > max_inline_rest() {
     return None;
   }
-  return Some(f.enums.list[e].variants[v].fields);
+  Some(f.enums.list[e].variants[v].fields)
 }
 
 function drop_known(own r: irtables.LowerState, value: i32, links: i32[], f: ssasem.Func, k: Option[semrecords.Field[]]): irtables.LowerState {
@@ -2818,7 +2818,7 @@ function drop_known(own r: irtables.LowerState, value: i32, links: i32[], f: ssa
     r = drop_fields_except(r, value, fields, [], scratch_start, f);
     r = emit(r, ir.op_end());
   }
-  return release(r, value, f.values[value], f);
+  release(r, value, f.values[value], f)
 }
 
 function token_children(own r: irtables.LowerState, f: ssasem.Func, donor: i32, k: Option[semrecords.Field[]]): irtables.LowerState {
@@ -2829,18 +2829,18 @@ function token_children(own r: irtables.LowerState, f: ssasem.Func, donor: i32, 
   if has_children(f.values[donor], f) {
     r = drop_children(r, donor, f.values[donor], scratch_start, f);
   }
-  return r;
+  r
 }
 
 function zero_local(own r: irtables.LowerState, slot: i32): irtables.LowerState {
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_store_local(slot));
+  emit(r, ir.op_store_local(slot))
 }
 
 function slot_token(own r: irtables.LowerState, f: ssasem.Func, donor: i32): irtables.LowerState {
   r = emit(r, ir.op_load_local(donor));
   r = emit(r, ir.op_store_local(token_slot(f)));
-  return zero_local(r, donor);
+  zero_local(r, donor)
 }
 
 function hold_token(own r: irtables.LowerState, f: ssasem.Func, donor: i32, k: Option[semrecords.Field[]]): irtables.LowerState {
@@ -2853,7 +2853,7 @@ function hold_token(own r: irtables.LowerState, f: ssasem.Func, donor: i32, k: O
   r = emit(r, ir.op_else());
   r = release(r, donor, f.values[donor], f);
   r = zero_local(r, donor);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function free_token(own r: irtables.LowerState, slot: i32): irtables.LowerState {
@@ -2862,7 +2862,7 @@ function free_token(own r: irtables.LowerState, slot: i32): irtables.LowerState 
   r = emit(r, ir.op_bin(ir.NeKind, 0, false));
   r = emit(r, ir.op_if(0));
   r = helper(r, slot, "__fern_rc_dec");
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function reuse_token(own r: irtables.LowerState, f: ssasem.Func, donor: i32, k: Option[semrecords.Field[]]): irtables.LowerState {
@@ -2881,7 +2881,7 @@ function reuse_token(own r: irtables.LowerState, f: ssasem.Func, donor: i32, k: 
   r = emit(r, ir.op_store_local(token));
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_store_local(donor));
+  emit(r, ir.op_store_local(donor))
 }
 
 function keep_token(own r: irtables.LowerState, donor: i32, token: i32): irtables.LowerState {
@@ -2895,7 +2895,7 @@ function keep_token(own r: irtables.LowerState, donor: i32, token: i32): irtable
   r = emit(r, ir.op_else());
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_store_local(token));
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function keep_release(own r: irtables.LowerState, f: ssasem.Func, donor: i32, fields: semrecords.Field[], skip: bool[], token: i32, stable: bool): irtables.LowerState {
@@ -2909,7 +2909,7 @@ function keep_release(own r: irtables.LowerState, f: ssasem.Func, donor: i32, fi
   r = shared_release(r, donor, scratch_start, f, stable);
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_store_local(donor));
+  emit(r, ir.op_store_local(donor))
 }
 
 function classified_death(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], k: ssaunits.Keeps, at: i32, token: i32, held: bool, stable: bool, verdict: Verdict): irtables.LowerState {
@@ -2938,7 +2938,7 @@ function classified_death(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.
   if held {
     r = zero_local(r, donor);
   }
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // The release of a donor that its token found shared. When its count is
@@ -2949,7 +2949,7 @@ function shared_release(own r: irtables.LowerState, donor: i32, scratch: i32, f:
   if stable && never_odd(t, f) && ssasem.box_shape(t) && ssasem.counted(f, t) && outlined_release(t, f) {
     return mark_release(helper(r, donor, release_helper_name(t)), ir.shared_dec);
   }
-  return drop_value(r, donor, t, scratch, f);
+  drop_value(r, donor, t, scratch, f)
 }
 
 // The fields that a classified death drops, all but the freed ones.
@@ -2958,7 +2958,7 @@ function drop_rest(own r: irtables.LowerState, f: ssasem.Func, donor: i32, field
     return drop_fields_except(r, donor, fields, freed, scratch, f);
   }
   r = null_slots(r, donor, freed);
-  return drop_children(r, donor, f.values[donor], scratch, f);
+  drop_children(r, donor, f.values[donor], scratch, f)
 }
 
 // The function-wide local of a tested run's uniqueness read (-1: none).
@@ -2970,11 +2970,11 @@ function verdict_of(p: ssaunits.Plan, base: i32, block: i32, row: i32): Verdict 
   if i < 0 {
     return Verdict { local: -1 };
   }
-  return Verdict { local: base + v.local[i] };
+  Verdict { local: base + v.local[i] }
 }
 
 function max_inline_rest(): i32 {
-  return 2;
+  2
 }
 
 // The inline drop tests only the fields that the death did not free, and the
@@ -2982,7 +2982,7 @@ function max_inline_rest(): i32 {
 // it leaves, the inline drop does less work.
 function inline_rest(fields: semrecords.Field[], freed: bool[], f: ssasem.Func): bool {
   let rest = walked_rest(fields, freed, f);
-  return rest <= max_inline_rest() || rest <= 2 * max_inline_rest() && rest < walked_rest(fields, [], f) - rest;
+  rest <= max_inline_rest() || rest <= 2 * max_inline_rest() && rest < walked_rest(fields, [], f) - rest
 }
 
 function walked_rest(fields: semrecords.Field[], skip: bool[], f: ssasem.Func): i32 {
@@ -2992,7 +2992,7 @@ function walked_rest(fields: semrecords.Field[], skip: bool[], f: ssasem.Func): 
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function null_slots(own r: irtables.LowerState, box: i32, slots: bool[]): irtables.LowerState {
@@ -3003,7 +3003,7 @@ function null_slots(own r: irtables.LowerState, box: i32, slots: bool[]): irtabl
       r = emit(r, ir.op_struct_set(i, 0));
     }
   }
-  return r;
+  r
 }
 
 function donor_fields(f: ssasem.Func, get: ssa.SInst, donor: i32): semrecords.Field[] {
@@ -3011,7 +3011,7 @@ function donor_fields(f: ssasem.Func, get: ssa.SInst, donor: i32): semrecords.Fi
     return ssasem.record_fields(f.values[donor], f);
   }
   let owner = f.enums.list[semrecords.find_enum(f.enums, f.values[donor])];
-  return owner.variants[semrecords.find_variant(owner, get.str)].fields;
+  owner.variants[semrecords.find_variant(owner, get.str)].fields
 }
 
 function drop_fields_except(own r: irtables.LowerState, slot: i32, fields: semrecords.Field[], skip: bool[], scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -3025,7 +3025,7 @@ function drop_fields_except(own r: irtables.LowerState, slot: i32, fields: semre
       r = drop_value(r, child, fields[i].ty, child + 1, f);
     }
   }
-  return r;
+  r
 }
 
 function reuse_construct(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, k: ssaunits.Keeps, at: i32, token: i32, stable: bool): irtables.LowerState {
@@ -3086,7 +3086,7 @@ function reuse_construct(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
       r = field_store(r, fields, i);
     }
   }
-  return r;
+  r
 }
 
 function either(a: bool[], b: bool[]): bool[] {
@@ -3094,14 +3094,14 @@ function either(a: bool[], b: bool[]): bool[] {
   for i in 0..a.len().max(b.len()) {
     out = out.append(i < a.len() && a[i] || i < b.len() && b[i]);
   }
-  return out;
+  out
 }
 
 function field_store(own r: irtables.LowerState, fields: semrecords.Field[], i: i32): irtables.LowerState {
   if ssasem.is_wide(fields[i].ty) {
     return emit(r, ir.op_struct_set_i64(i));
   }
-  return emit(r, ir.op_struct_set(i, load_width(fields[i].ty)));
+  emit(r, ir.op_struct_set(i, load_width(fields[i].ty)))
 }
 
 function reuse_tuple(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, token: i32): irtables.LowerState {
@@ -3115,7 +3115,7 @@ function reuse_tuple(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst,
     r = emit(r, ir.op_load_local(ins.args[i]));
     r = tuple_store(r, elems[i], i);
   }
-  return r;
+  r
 }
 
 function tuple_store(own r: irtables.LowerState, elem: typeinfo.Type, i: i32): irtables.LowerState {
@@ -3126,7 +3126,7 @@ function tuple_store(own r: irtables.LowerState, elem: typeinfo.Type, i: i32): i
   if kind == "f64" {
     return emit(r, ir.op_tuple_set_w(i, 64, false));
   }
-  return emit(r, ir.op_tuple_set(i));
+  emit(r, ir.op_tuple_set(i))
 }
 
 function at(p: ssaunits.Plan, idx: i32[][], block: i32, point: i32, target: i32): ssaunits.Step {
@@ -3134,7 +3134,7 @@ function at(p: ssaunits.Plan, idx: i32[][], block: i32, point: i32, target: i32)
   if i >= 0 {
     return p.steps[i];
   }
-  return ssaunits.Step { block: -1, point: point, target: -1, supplies: [], drops: [], hand_roots: [], hand_fields: [] };
+  ssaunits.Step { block: -1, point: point, target: -1, supplies: [], drops: [], hand_roots: [], hand_fields: [] }
 }
 
 function edge(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx: i32[][], links: i32[], from: i32, from_at: i32, target: i32, dest_at: i32, held: i32, known: Option[semrecords.Field[]]): irtables.LowerState {
@@ -3160,7 +3160,7 @@ function edge(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx:
     }
     i -= 1;
   }
-  return r;
+  r
 }
 
 function construction_error(f: ssasem.Func, ins: ssa.SInst, structs: irtables.StructTab): string {
@@ -3180,12 +3180,12 @@ function construction_error(f: ssasem.Func, ins: ssa.SInst, structs: irtables.St
       return "unsupported physical RC construction without declaration";
     }
   }
-  return "";
+  ""
 }
 
 function wide_element_site(k: ssa.InstKind): bool {
-  return k == ssa.ArrayNewSem || k == ssa.TupleNewSem || k == ssa.AppendSem || k == ssa.WithSem
-    || k == ssa.CellNewSem || k == ssa.CellSetSem || k == ssa.DynBoxSem;
+  k == ssa.ArrayNewSem || k == ssa.TupleNewSem || k == ssa.AppendSem || k == ssa.WithSem
+    || k == ssa.CellNewSem || k == ssa.CellSetSem || k == ssa.DynBoxSem
 }
 
 function decl_of(f: ssasem.Func, ins: ssa.SInst, structs: irtables.StructTab): i32 {
@@ -3193,7 +3193,7 @@ function decl_of(f: ssasem.Func, ins: ssa.SInst, structs: irtables.StructTab): i
     return irtables.decl_index_of(structs, record_name(f.values[ins.result]));
   }
   let whole = f.values[ins.result];
-  return irtables.variant_decl_index(structs, ssasem.variant_key(whole, ins.str), ssasem.type_key(whole));
+  irtables.variant_decl_index(structs, ssasem.variant_key(whole, ins.str), ssasem.type_key(whole))
 }
 
 function walk_shape(t: typeinfo.Type, f: ssasem.Func, lookup: bool): bool {
@@ -3228,7 +3228,7 @@ function walk_shape(t: typeinfo.Type, f: ssasem.Func, lookup: bool): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function record_walk(r: semrecords.Record, f: ssasem.Func): bool {
@@ -3237,7 +3237,7 @@ function record_walk(r: semrecords.Record, f: ssasem.Func): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function enum_walk(e: semrecords.Enum, f: ssasem.Func): bool {
@@ -3251,7 +3251,7 @@ function enum_walk(e: semrecords.Enum, f: ssasem.Func): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function schema_types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
@@ -3262,7 +3262,7 @@ function schema_types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
   if !(if fits { view.facts.enum_walk } else { f.enums.list.all((e: semrecords.Enum): bool => enum_walk(e, f)) }) {
     return "unsupported physical RC variant field type";
   }
-  return "";
+  ""
 }
 
 struct SchemaSeen {
@@ -3292,7 +3292,7 @@ pub function schema_views(keys: string[], funcs: ssasem.Func[], writes: ssaunits
     }
     out = out.append(ssaunits.SchemaView { ...ssaunits.no_view(), facts: step.facts, writes: writes, loans: loans, raw_result: writes.results.has(keys[i]), raw_values: raw, raw_known: row >= 0 });
   }
-  return out;
+  out
 }
 
 function view_of(f: ssasem.Func, own seen: SchemaSeen): ViewStep {
@@ -3300,7 +3300,7 @@ function view_of(f: ssasem.Func, own seen: SchemaSeen): ViewStep {
   step = with_record_facts(step, f, f.records.start.len, f.records.list.len());
   step = with_start_facts(step, f, f.enums.start, false);
   step = with_enum_facts(step, f, f.enums.start.len, f.enums.list.len());
-  return ViewStep { ...step, facts: ssaunits.SchemaFacts { ...step.facts, records: f.records.list.len(), enums: f.enums.list.len() } };
+  ViewStep { ...step, facts: ssaunits.SchemaFacts { ...step.facts, records: f.records.list.len(), enums: f.enums.list.len() } }
 }
 
 // `step` with the facts of the start of the records of `f`, or of its enums.
@@ -3316,7 +3316,7 @@ function with_start_facts(own step: ViewStep, f: ssasem.Func, start: semrecords.
     step = ViewStep { ...step, seen: SchemaSeen { ...read.seen, starts: read.seen.starts.append(start.id), facts: read.seen.facts.append(read.facts) } };
   }
   let have = step.seen.facts[known];
-  return ViewStep { ...step, facts: ssaunits.SchemaFacts { ...step.facts, rec_unit: step.facts.rec_unit && have.rec_unit, rec_walk: step.facts.rec_walk && have.rec_walk, enum_unit: step.facts.enum_unit && have.enum_unit, enum_walk: step.facts.enum_walk && have.enum_walk } };
+  ViewStep { ...step, facts: ssaunits.SchemaFacts { ...step.facts, rec_unit: step.facts.rec_unit && have.rec_unit, rec_walk: step.facts.rec_walk && have.rec_walk, enum_unit: step.facts.enum_unit && have.enum_unit, enum_walk: step.facts.enum_walk && have.enum_walk } }
 }
 
 function with_record_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i32): ViewStep {
@@ -3331,7 +3331,7 @@ function with_record_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i3
     }
     facts = ssaunits.SchemaFacts { ...facts, rec_unit: facts.rec_unit && seen.rec_unit[k], rec_walk: facts.rec_walk && seen.rec_walk[k] };
   }
-  return ViewStep { seen: seen, facts: facts };
+  ViewStep { seen: seen, facts: facts }
 }
 
 function with_enum_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i32): ViewStep {
@@ -3346,7 +3346,7 @@ function with_enum_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i32)
     }
     facts = ssaunits.SchemaFacts { ...facts, enum_unit: facts.enum_unit && seen.enum_unit[k], enum_walk: facts.enum_walk && seen.enum_walk[k] };
   }
-  return ViewStep { seen: seen, facts: facts };
+  ViewStep { seen: seen, facts: facts }
 }
 
 function named(t: typeinfo.Type): string {
@@ -3356,15 +3356,15 @@ function named(t: typeinfo.Type): string {
   if let typeinfo.TypeUnion(u) = t {
     return u.name;
   }
-  return semrecords.name_of(t);
+  semrecords.name_of(t)
 }
 
 pub function drop_helper_name(t: typeinfo.Type): string {
-  return "__sem_drop_" + ssasem.type_key(t);
+  "__sem_drop_" + ssasem.type_key(t)
 }
 
 pub function release_helper_name(t: typeinfo.Type): string {
-  return ssasem.release_helper_name(t);
+  ssasem.release_helper_name(t)
 }
 
 function release_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -3379,7 +3379,7 @@ function release_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   }
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_return());
-  return r;
+  r
 }
 
 // A tagged view frees only its descriptor; an untagged one is the box itself.
@@ -3395,7 +3395,7 @@ function view_release(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Fu
   r = emit(r, ir.op_drop());
   r = emit(r, ir.op_else());
   r = drop_value_inline(r, 0, typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.array_elem(t), view: false }), 1, f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function boxed_columns(maps: typeinfo.Type[]): typeinfo.Type[] {
@@ -3418,7 +3418,7 @@ function boxed_columns(maps: typeinfo.Type[]): typeinfo.Type[] {
       out = out.append(v);
     }
   }
-  return out;
+  out
 }
 
 function routed_box_columns(maps: typeinfo.Type[], f: ssasem.Func): typeinfo.Type[] {
@@ -3435,7 +3435,7 @@ function routed_box_columns(maps: typeinfo.Type[], f: ssasem.Func): typeinfo.Typ
     names = names.append(name);
     out = out.append(ssasem.map_value(t));
   }
-  return out;
+  out
 }
 
 struct SchemaScan { maps: typeinfo.Type[], views: bool, counted_views: typeinfo.Type[], secret: bool, starts: StartScan[] }
@@ -3453,7 +3453,7 @@ function schema_scan(f: ssasem.Func, starts: StartScan[]): SchemaScan {
   sc = with_start_scan(sc, f, f.records.start, true);
   sc = scan_records(sc, f, f.records.start.len, f.records.list.len());
   sc = with_start_scan(sc, f, f.enums.start, false);
-  return scan_enums(sc, f, f.enums.start.len, f.enums.list.len());
+  scan_enums(sc, f, f.enums.start.len, f.enums.list.len())
 }
 
 function with_start_scan(own sc: SchemaScan, f: ssasem.Func, start: semrecords.Start, records: bool): SchemaScan {
@@ -3470,7 +3470,7 @@ function with_start_scan(own sc: SchemaScan, f: ssasem.Func, start: semrecords.S
   let read = SchemaScan { ...sc, views: false, secret: false };
   read = if records { scan_records(read, f, 0, start.len) } else { scan_enums(read, f, 0, start.len) };
   let found = StartScan { id: start.id, views: read.views, secret: read.secret };
-  return SchemaScan { ...read, views: views || found.views, secret: secret || found.secret, starts: read.starts.append(found) };
+  SchemaScan { ...read, views: views || found.views, secret: secret || found.secret, starts: read.starts.append(found) }
 }
 
 function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
@@ -3483,7 +3483,7 @@ function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): S
       sc = scan_schema_type(sc, field.ty, f);
     }
   }
-  return sc;
+  sc
 }
 
 function scan_enums(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
@@ -3494,7 +3494,7 @@ function scan_enums(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): Sch
       }
     }
   }
-  return sc;
+  sc
 }
 
 function scan_schema_type(own sc: SchemaScan, t: typeinfo.Type, f: ssasem.Func): SchemaScan {
@@ -3504,7 +3504,7 @@ function scan_schema_type(own sc: SchemaScan, t: typeinfo.Type, f: ssasem.Func):
   if ssasem.is_map(t) {
     sc = SchemaScan { ...sc, maps: sc.maps.append(t) };
   }
-  return sc;
+  sc
 }
 
 function counted_views_in(t: typeinfo.Type, own out: typeinfo.Type[], f: ssasem.Func): typeinfo.Type[] {
@@ -3530,7 +3530,7 @@ function counted_views_in(t: typeinfo.Type, own out: typeinfo.Type[], f: ssasem.
   for part in parts {
     out = counted_views_in(part, out, f);
   }
-  return out;
+  out
 }
 
 function has_type_key(ts: typeinfo.Type[], t: typeinfo.Type): bool {
@@ -3540,11 +3540,11 @@ function has_type_key(ts: typeinfo.Type[], t: typeinfo.Type): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function env_release_name(t: typeinfo.Type): string {
-  return release_helper_name(t) + "$env";
+  release_helper_name(t) + "$env"
 }
 
 function routed_keyed_maps(maps: typeinfo.Type[], f: ssasem.Func): typeinfo.Type[] {
@@ -3560,7 +3560,7 @@ function routed_keyed_maps(maps: typeinfo.Type[], f: ssasem.Func): typeinfo.Type
       out = out.append(t);
     }
   }
-  return out;
+  out
 }
 
 function append_keyed_closures(own out: irtables.LowerState[], t: typeinfo.Type, done: util.NameIndex, contracts: ssasem.Contracts): irtables.LowerState[] {
@@ -3572,7 +3572,7 @@ function append_keyed_closures(own out: irtables.LowerState[], t: typeinfo.Type,
       out = out.append(h);
     }
   }
-  return out;
+  out
 }
 
 function result_names(rows: irtables.LowerState[]): string[] {
@@ -3580,7 +3580,7 @@ function result_names(rows: irtables.LowerState[]): string[] {
   for r in rows {
     out = out.append(r.name);
   }
-  return out;
+  out
 }
 
 // The closure borrows its keys, so it retains each key that the callee takes counted.
@@ -3600,11 +3600,11 @@ function key_closure(k: typeinfo.Type, which: string, nparams: i32, contracts: s
     r = emit(r, ir.op_load_local(p));
   }
   r = emit(r, ir.op_call_direct(callee, nparams - 1));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function key_closure_name(k: typeinfo.Type, which: string): string {
-  return "__sem_key" + which + "_" + ssasem.type_key(k) + "$env";
+  "__sem_key" + which + "_" + ssasem.type_key(k) + "$env"
 }
 
 function value_env_release(v: typeinfo.Type): string {
@@ -3617,7 +3617,7 @@ function value_env_release(v: typeinfo.Type): string {
   if cell_column(v) {
     return "__sem_cell_release$env";
   }
-  return "__sem_scalar_release$env";
+  "__sem_scalar_release$env"
 }
 
 function value_env_helper(v: typeinfo.Type): irtables.LowerState {
@@ -3639,7 +3639,7 @@ function value_env_helper(v: typeinfo.Type): irtables.LowerState {
     return emit(r, ir.op_return());
   }
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function env_release_helper(t: typeinfo.Type): irtables.LowerState {
@@ -3650,7 +3650,7 @@ function env_release_helper(t: typeinfo.Type): irtables.LowerState {
   r = emit(r, ir.op_load_local(1));
   r = emit(r, ir.op_call_direct(release_helper_name(t), 1));
   r = emit(r, ir.op_return());
-  return r;
+  r
 }
 
 function one_helper(t: typeinfo.Type, f: ssasem.Func, bounded: bool, structs: irtables.StructTab): irtables.LowerState {
@@ -3671,7 +3671,7 @@ function one_helper(t: typeinfo.Type, f: ssasem.Func, bounded: bool, structs: ir
   }
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_return());
-  return r;
+  r
 }
 
 // The drop helper of `t` for a box that is too deep. It puts each recursive
@@ -3683,7 +3683,7 @@ function late_helper(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructT
   };
   r = drop_fields(r, t, f, structs);
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function drop_fields(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
@@ -3699,12 +3699,12 @@ function drop_fields(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Fun
       r = drop_variant_fields(r, 0, t, 1, f, structs);
     }
   }
-  return r;
+  r
 }
 
 function optimized_helper(h: irtables.LowerResult): irtables.LowerResult {
   let optimized = ireffects.optimize_ops(h.name, h.ops, h.n_params, h.n_locals);
-  return irtables.LowerResult { ...h, ops: optimized.ops, n_locals: optimized.n_locals };
+  irtables.LowerResult { ...h, ops: optimized.ops, n_locals: optimized.n_locals }
 }
 
 pub function drop_helpers(f: ssasem.Func, contracts: ssasem.Contracts, structs: irtables.StructTab): Result[irtables.Lowered, irtables.LowerState][] {
@@ -3713,7 +3713,7 @@ pub function drop_helpers(f: ssasem.Func, contracts: ssasem.Contracts, structs: 
   for row in helpers_not_in(f, util.name_index(none), util.name_index(none), [], contracts, structs).rows {
     out = out.append(irtables.helper_outcome(row));
   }
-  return out;
+  out
 }
 
 pub struct HelperType { row: i32, ty: typeinfo.Type, children_only: bool }
@@ -3722,7 +3722,7 @@ pub struct Helpers { rows: Result[irtables.Lowered, irtables.LowerState][], type
 
 pub function no_helpers(contracts: ssasem.Contracts, structs: irtables.StructTab): Helpers {
   let none: string[] = [];
-  return Helpers { rows: [], types: [], done: util.name_index(none), seen: util.name_index(none), starts: [], contracts: contracts, structs: structs };
+  Helpers { rows: [], types: [], done: util.name_index(none), seen: util.name_index(none), starts: [], contracts: contracts, structs: structs }
 }
 
 pub function with_drop_helpers(h: Helpers, f: ssasem.Func): Helpers {
@@ -3734,7 +3734,7 @@ pub function with_drop_helpers(h: Helpers, f: ssasem.Func): Helpers {
   for entry in fresh.types {
     out = Helpers { ...out, types: out.types.append(HelperType { ...entry, row: h.rows.len() + entry.row }) };
   }
-  return out;
+  out
 }
 
 // `names` has the names of the first rows. `with_row` adds the others to it.
@@ -3773,7 +3773,7 @@ function view_helpers(f: ssasem.Func, done: util.NameIndex, own rows: irtables.L
     }
     rows = rows.append(h);
   }
-  return rows;
+  rows
 }
 
 function wrapped_call(f: ssasem.Func, defs: ssa.SInst[], name: string): bool {
@@ -3784,7 +3784,7 @@ function wrapped_call(f: ssasem.Func, defs: ssa.SInst[], name: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameIndex, starts: StartScan[], contracts: ssasem.Contracts, structs: irtables.StructTab): Fresh {
@@ -3837,7 +3837,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     out = wipe_rows(out, f, done, structs);
   }
   out = send_rows(out, f, done);
-  return Fresh { ...out, seen: grown };
+  Fresh { ...out, seen: grown }
 }
 
 // The copy and release helpers the function's send contracts name. A root
@@ -3851,7 +3851,7 @@ function send_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh 
       out = Fresh { ...out, rows: out.rows.append(release_helper(c.params[0], f)) };
     }
   }
-  return out;
+  out
 }
 
 // The helpers of one sent type. The entry has the name that `__send_copy`
@@ -3868,7 +3868,7 @@ function send_helpers(own rows: irtables.LowerState[], t: typeinfo.Type, f: ssas
   if !done.has(ssasem.seen_get_name()) && !util.has_str(row_names_of(rows), ssasem.seen_get_name()) {
     rows = util.append_all(rows, seen_rows(f));
   }
-  return send_part_rows(rows, t, f, done);
+  send_part_rows(rows, t, f, done)
 }
 
 // One part helper per reference type a sent value holds, named by the type.
@@ -3892,7 +3892,7 @@ function send_part_rows(own rows: irtables.LowerState[], t: typeinfo.Type, f: ss
   for part in send_parts(t, f) {
     rows = send_part_rows(rows, part, f, done);
   }
-  return rows;
+  rows
 }
 
 // A type whose value is a box with a count word that `__fern_rc_is_unique`
@@ -3913,7 +3913,7 @@ function send_shares(t: typeinfo.Type, f: ssasem.Func): bool {
   if let typeinfo.TypeUnion(_) = t {
     return enum_layout(f, t) != semrecords.BuiltinSum;
   }
-  return false;
+  false
 }
 
 // The entry takes the source in local 0 and returns a fresh copy.
@@ -3932,7 +3932,7 @@ function send_entry(t: typeinfo.Type): irtables.LowerState {
   r = emit(r, ir.op_store_local(out));
   r = helper(r, seen, ssasem.seen_free_name());
   r = emit(r, ir.op_load_local(out));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 // The part helper of a box type. A box with one owner has one path to it,
@@ -3973,7 +3973,7 @@ function send_shared(t: typeinfo.Type): irtables.LowerState {
   r = emit(r, ir.op_load_local(0));
   r = emit(r, ir.op_load_local(out));
   r = emit(r, ir.op_call_direct(ssasem.seen_put_name(), 3));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function row_names_of(rows: irtables.LowerState[]): string[] {
@@ -3981,7 +3981,7 @@ function row_names_of(rows: irtables.LowerState[]): string[] {
   for row in rows {
     out = out.append(row.name);
   }
-  return out;
+  out
 }
 
 // The reference types a value of type t holds directly.
@@ -4011,7 +4011,7 @@ function send_parts(t: typeinfo.Type, f: ssasem.Func): typeinfo.Type[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Why a type has no copy helper, or "" when it has one.
@@ -4028,7 +4028,7 @@ function send_refused(t: typeinfo.Type, f: ssasem.Func): string {
   if ssasem.is_view(t) || typeinfo.is_array_view(t) {
     return "a view cannot cross a worker boundary";
   }
-  return send_refused_shape(t, f);
+  send_refused_shape(t, f)
 }
 
 // A record or an enum crosses only with a layout the function knows.
@@ -4046,7 +4046,7 @@ function send_refused_shape(t: typeinfo.Type, f: ssasem.Func): string {
       return "an enum without a layout cannot cross a worker boundary";
     }
   }
-  return "";
+  ""
 }
 
 // The body takes the source in local 0 and the table of copied boxes in
@@ -4081,7 +4081,7 @@ function send_body(t: typeinfo.Type, f: ssasem.Func, name: string): irtables.Low
   if enum_layout(f, t) == semrecords.BuiltinSum {
     return send_option(r, t, f);
   }
-  return send_variants(r, t, f);
+  send_variants(r, t, f)
 }
 
 // The table of copied boxes is a holder array of one word, which is the
@@ -4092,80 +4092,80 @@ function send_body(t: typeinfo.Type, f: ssasem.Func, name: string): irtables.Low
 
 // The first slot array has eight pairs.
 function seen_first_words(): i32 {
-  return 17;
+  17
 }
 
 function seen_rows(f: ssasem.Func): irtables.LowerState[] {
-  return [seen_new(), seen_get(), seen_insert(), seen_grow(f), seen_put(), seen_free(f)];
+  [seen_new(), seen_get(), seen_insert(), seen_grow(f), seen_put(), seen_free(f)]
 }
 
 function seen_row(name: string, n_params: i32, n_locals: i32, wide: i32[]): irtables.LowerState {
-  return irtables.LowerState {
+  irtables.LowerState {
     ...empty(""), ok: true,
     n_params: n_params, n_locals: n_locals, name: name, i64_slots: wide,
-  };
+  }
 }
 
 function emit_all(own r: irtables.LowerState, ops: ir.Op[]): irtables.LowerState {
   for op in ops {
     r = emit(r, op);
   }
-  return r;
+  r
 }
 
 function i64_array(): typeinfo.Type {
-  return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false });
+  typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false })
 }
 
 function bin32(kind: ir.OpKind): ir.Op {
-  return ir.op_bin(kind, 0, false);
+  ir.op_bin(kind, 0, false)
 }
 
 function bin64(kind: ir.OpKind): ir.Op {
-  return ir.op_bin(kind, 64, true);
+  ir.op_bin(kind, 64, true)
 }
 
 function seen_new(): irtables.LowerState {
-  return emit_all(seen_row(ssasem.seen_new_name(), 0, 0, []), [ir.op_const_i64(0), ir.op_arr_make_i64(1), ir.op_return()]);
+  emit_all(seen_row(ssasem.seen_new_name(), 0, 0, []), [ir.op_const_i64(0), ir.op_arr_make_i64(1), ir.op_return()])
 }
 
 // The address in local `box` goes to local `key`. A value that is not the
 // address of a box returns `miss` from the helper.
 function seen_key(box: i32, key: i32, miss: ir.Op): ir.Op[] {
-  return [
+  [
     ir.op_load_local(box), ir.op_int_extend_ptr(), ir.op_store_local(key),
     ir.op_load_local(key), ir.op_const_i64(65536), bin64(ir.LtUKind),
     ir.op_if(0), miss, ir.op_return(), ir.op_end(),
     ir.op_load_local(key), ir.op_const_i64(1), bin64(ir.AndKind), ir.op_const_i64(0), bin64(ir.NeKind),
     ir.op_if(0), miss, ir.op_return(), ir.op_end(),
-  ];
+  ]
 }
 
 // The first pair to examine for `key` goes to local `at`, and the mask of
 // the pair numbers to local `mask`.
 function seen_start(slots: i32, key: i32, mask: i32, at: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(slots), ir.op_arr_len(), ir.op_const_i32(1), bin32(ir.SubKind),
     ir.op_const_i32(1), bin32(ir.ShrUKind), ir.op_const_i32(1), bin32(ir.SubKind), ir.op_store_local(mask),
     ir.op_load_local(key), ir.op_const_i64(4), bin64(ir.ShrUKind),
     ir.op_load_local(key), ir.op_const_i64(16), bin64(ir.ShrUKind), bin64(ir.XorKind),
     ir.op_int_wrap(true), ir.op_load_local(mask), bin32(ir.AndKind), ir.op_store_local(at),
-  ];
+  ]
 }
 
 // Word `word` of pair `at`, where word 0 is the source and word 1 the copy.
 function seen_word(slots: i32, at: i32, word: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(slots), ir.op_load_local(at), ir.op_const_i32(1), bin32(ir.ShlKind),
     ir.op_const_i32(word + 1), bin32(ir.AddKind),
-  ];
+  ]
 }
 
 function seen_next(mask: i32, at: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(at), ir.op_const_i32(1), bin32(ir.AddKind), ir.op_load_local(mask), bin32(ir.AndKind),
     ir.op_store_local(at), ir.op_br(0),
-  ];
+  ]
 }
 
 // The copy of the box in local 0 with one more count, or zero.
@@ -4199,7 +4199,7 @@ function seen_get(): irtables.LowerState {
     ir.op_end(),
   ]);
   r = emit_all(r, seen_next(mask, at));
-  return emit_all(r, [ir.op_end(), ir.op_end(), ir.op_const_i32(0), ir.op_return()]);
+  emit_all(r, [ir.op_end(), ir.op_end(), ir.op_const_i32(0), ir.op_return()])
 }
 
 // The pair of the box in local 1 and its copy in local 2 goes into the
@@ -4223,7 +4223,7 @@ function seen_insert(): irtables.LowerState {
     ir.op_end(),
   ]);
   r = emit_all(r, seen_next(mask, at));
-  return emit_all(r, [ir.op_end(), ir.op_end(), ir.op_const_i32(0), ir.op_return()]);
+  emit_all(r, [ir.op_end(), ir.op_end(), ir.op_const_i32(0), ir.op_return()])
 }
 
 // A slot array with two times the pairs replaces the one in the holder in
@@ -4255,7 +4255,7 @@ function seen_grow(f: ssasem.Func): irtables.LowerState {
     ir.op_load_local(0), ir.op_const_i32(0), ir.op_load_local(slots), ir.op_int_extend_ptr(), ir.op_arr_set_i64(),
   ]);
   r = release(r, old, i64_array(), f);
-  return emit_all(r, [ir.op_load_local(slots), ir.op_return()]);
+  emit_all(r, [ir.op_load_local(slots), ir.op_return()])
 }
 
 // The table in local 0 learns that the box in local 1 has the copy in
@@ -4265,7 +4265,7 @@ function seen_put(): irtables.LowerState {
   let key = 4;
   let r = seen_row(ssasem.seen_put_name(), 3, 5, [key]);
   r = emit_all(r, seen_key(1, key, ir.op_load_local(2)));
-  return emit_all(r, [
+  emit_all(r, [
     ir.op_load_local(0), ir.op_const_i32(0), ir.op_arr_get_i64_nc(), ir.op_int_wrap_ptr(), ir.op_store_local(slots),
     ir.op_load_local(slots), ir.op_int_extend_ptr(), ir.op_const_i64(0), bin64(ir.EqKind),
     ir.op_if(0),
@@ -4282,7 +4282,7 @@ function seen_put(): irtables.LowerState {
     ir.op_load_local(slots), ir.op_const_i32(0),
     ir.op_load_local(slots), ir.op_const_i32(0), ir.op_arr_get_i64_nc(), ir.op_const_i64(1), bin64(ir.AddKind), ir.op_arr_set_i64(),
     ir.op_load_local(2), ir.op_return(),
-  ]);
+  ])
 }
 
 function seen_free(f: ssasem.Func): irtables.LowerState {
@@ -4296,7 +4296,7 @@ function seen_free(f: ssasem.Func): irtables.LowerState {
   r = release(r, slots, i64_array(), f);
   r = emit(r, ir.op_end());
   r = release(r, 0, i64_array(), f);
-  return emit_all(r, [ir.op_const_i32(0), ir.op_return()]);
+  emit_all(r, [ir.op_const_i32(0), ir.op_return()])
 }
 
 // A string copies through a fresh byte array, which the new string takes over.
@@ -4304,7 +4304,7 @@ function send_string(own r: irtables.LowerState): irtables.LowerState {
   r = emit(r, ir.op_load_local(0));
   r = emit(r, ir.counted(ir.packed(ir.op_str_bytes())));
   r = emit(r, ir.packed(ir.op_str_from_bytes()));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 // A fresh copy of the part in local `slot`, left on the stack.
@@ -4313,7 +4313,7 @@ function send_part(own r: irtables.LowerState, part: typeinfo.Type, f: ssasem.Fu
     r = emit(r, ir.op_load_local(1));
     r = emit(r, ir.op_call_direct(ssasem.send_part_name(part), 2));
   }
-  return r;
+  r
 }
 
 // An array of scalars is one slice of its whole length. An array of
@@ -4356,7 +4356,7 @@ function send_array(own r: irtables.LowerState, elem: typeinfo.Type, f: ssasem.F
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_load_local(out));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 // A map copies through its key and value columns: a fresh map of the same
@@ -4424,7 +4424,7 @@ function send_map(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func):
   r = drop_value_inline(r, keys, keys_t, scratch + 6, f);
   r = drop_value_inline(r, vals, vals_t, scratch + 6, f);
   r = emit(r, ir.op_load_local(out));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 // A local that holds a wide or a float part is typed so on wasm.
@@ -4435,7 +4435,7 @@ function send_map_slot(own r: irtables.LowerState, slot: i32, t: typeinfo.Type):
   if ssasem.is_float(t) {
     return irtables.LowerState { ...r, f64_slots: r.f64_slots.append(slot) };
   }
-  return r;
+  r
 }
 
 function send_tuple(own r: irtables.LowerState, t: typeinfo.Type, tup: typeinfo.TypeTuple, f: ssasem.Func): irtables.LowerState {
@@ -4446,7 +4446,7 @@ function send_tuple(own r: irtables.LowerState, t: typeinfo.Type, tup: typeinfo.
     r = send_part(r, part, f);
   }
   r = emit(r, ir.op_tuple_make_k(tup.elements.len(), tuple_kinds(t)));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 // A fresh box with `shape` and a copy of each field of the box in local 0,
@@ -4471,7 +4471,7 @@ function send_record(own r: irtables.LowerState, fields: semrecords.Field[], sha
     r = send_part(r, part, f);
     r = field_store(r, fields, i);
   }
-  return r;
+  r
 }
 
 function send_option(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -4520,7 +4520,7 @@ function send_option(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Fun
     r = emit(r, ir.op_end());
   }
   r = emit(r, ir.op_load_local(out));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 function send_variants(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -4541,7 +4541,7 @@ function send_variants(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.F
     r = emit(r, ir.op_end());
   }
   r = emit(r, ir.op_load_local(out));
-  return emit(r, ir.op_return());
+  emit(r, ir.op_return())
 }
 
 // A variant with no field is a static box, which no worker can change. The
@@ -4549,7 +4549,7 @@ function send_variants(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.F
 function send_static(own r: irtables.LowerState, out: i32): irtables.LowerState {
   r = helper(r, 0, "__fern_rc_inc");
   r = emit(r, ir.op_load_local(0));
-  return emit(r, ir.op_store_local(out));
+  emit(r, ir.op_store_local(out))
 }
 
 function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: util.NameIndex, structs: irtables.StructTab): Fresh {
@@ -4578,7 +4578,7 @@ function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: 
     out = with_row(out, env_release_helper(t), done);
     out = with_row(out, late_push_helper(), done);
   }
-  return out;
+  out
 }
 
 function with_late_env(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: util.NameIndex): Fresh {
@@ -4590,7 +4590,7 @@ function with_late_env(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: u
     out = with_row(out, env_release_helper(holder), done);
   }
   out = with_row(out, late_push_helper(), done);
-  return with_row(out, late_env_helper(t), done);
+  with_row(out, late_env_helper(t), done)
 }
 
 function with_row(own out: Fresh, row: irtables.LowerState, done: util.NameIndex): Fresh {
@@ -4604,7 +4604,7 @@ function with_row(own out: Fresh, row: irtables.LowerState, done: util.NameIndex
   if names.has(row.name) {
     return Fresh { ...out, names: names };
   }
-  return Fresh { ...out, rows: out.rows.append(row), names: names };
+  Fresh { ...out, rows: out.rows.append(row), names: names }
 }
 
 function row_names(rows: irtables.LowerResult[]): string[] {
@@ -4612,17 +4612,17 @@ function row_names(rows: irtables.LowerResult[]): string[] {
   for r in rows {
     out = out.append(r.name);
   }
-  return out;
+  out
 }
 
 pub function merge_helpers(cache: irtables.LowerResult[], helpers: Result[irtables.Lowered, irtables.LowerState][]): irtables.LowerResult[] {
-  return merged_helpers(cache, helpers, false).bodies;
+  merged_helpers(cache, helpers, false).bodies
 }
 
 pub struct MergedHelpers { bodies: irtables.LowerResult[], cache_len: i32, helper_indices: i32[] }
 
 pub function merge_helpers_mapped(cache: irtables.LowerResult[], helpers: Result[irtables.Lowered, irtables.LowerState][]): MergedHelpers {
-  return merged_helpers(cache, helpers, true);
+  merged_helpers(cache, helpers, true)
 }
 
 function merged_helpers(cache: irtables.LowerResult[], helpers: Result[irtables.Lowered, irtables.LowerState][], mapped: bool): MergedHelpers {
@@ -4649,7 +4649,7 @@ function merged_helpers(cache: irtables.LowerResult[], helpers: Result[irtables.
       }
     }
   }
-  return MergedHelpers { bodies: out, cache_len: cache.len(), helper_indices: selected };
+  MergedHelpers { bodies: out, cache_len: cache.len(), helper_indices: selected }
 }
 
 function types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
@@ -4675,7 +4675,7 @@ function types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
       return "unsupported physical RC call result type";
     }
   }
-  return "";
+  ""
 }
 
 function validate(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, structs: irtables.StructTab, view: ssaunits.SchemaView): string {
@@ -4706,25 +4706,25 @@ function validate(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, struc
       }
     }
   }
-  return "";
+  ""
 }
 
 function builds(k: ssa.InstKind): bool {
-  return k == ssa.ArrayNewSem || k == ssa.TupleNewSem || k == ssa.RecordNewSem || k == ssa.VariantNewSem
+  k == ssa.ArrayNewSem || k == ssa.TupleNewSem || k == ssa.RecordNewSem || k == ssa.VariantNewSem
     || k == ssa.AppendSem || k == ssa.WithSem || k == ssa.ClosureNewSem || k == ssa.CellNewSem
-    || k == ssa.CellSetSem || k == ssa.DynBoxSem;
+    || k == ssa.CellSetSem || k == ssa.DynBoxSem
 }
 
 function unchecked_str_index(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.StrIndexSem && unchecked_read(ins);
+  ins.kind_tag == ssa.StrIndexSem && unchecked_read(ins)
 }
 
 function unchecked_read(ins: ssa.SInst): bool {
-  return ins.imm == 1 || sign_tested(ins);
+  ins.imm == 1 || sign_tested(ins)
 }
 
 function sign_tested(ins: ssa.SInst): bool {
-  return (ins.kind_tag == ssa.StrIndexSem || ins.kind_tag == ssa.ArrayGetSem) && ins.args.len() == 2 && ins.str != "lane_bytes" && ins.imm == ssasem.below_proven();
+  (ins.kind_tag == ssa.StrIndexSem || ins.kind_tag == ssa.ArrayGetSem) && ins.args.len() == 2 && ins.str != "lane_bytes" && ins.imm == ssasem.below_proven()
 }
 
 // The index of the read is below the length, so only a negative index is out of range.
@@ -4740,36 +4740,36 @@ function sign_test(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): 
   } else {
     r = emit(r, ir.sign_only(arr_get_op(f.values[ins.result], false, f)));
   }
-  return emit(r, ir.op_drop());
+  emit(r, ir.op_drop())
 }
 
 function value_op(k: ssa.InstKind): bool {
-  return k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstStrIns || k == ssa.ParamIns || k == ssa.CopyIns || k == ssa.PhiIns || k == ssa.LineIns || k == ssa.ZeroSem || k == ssa.CallSem
+  k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstStrIns || k == ssa.ParamIns || k == ssa.CopyIns || k == ssa.PhiIns || k == ssa.LineIns || k == ssa.ZeroSem || k == ssa.CallSem
     || k == ssa.AppendRangeSem || ssasem.scalar_op(k) || ssasem.is_function_op(k)
-    || k == ssa.CheckedPresentSem || k == ssa.CheckedValueSem;
+    || k == ssa.CheckedPresentSem || k == ssa.CheckedValueSem
 }
 
 function container_op(k: ssa.InstKind): bool {
-  return k == ssa.ArrayNewSem || k == ssa.BytesNewSem || k == ssa.ArrayReserveSem || k == ssa.ArrayZeroSem || k == ssa.TupleNewSem
+  k == ssa.ArrayNewSem || k == ssa.BytesNewSem || k == ssa.ArrayReserveSem || k == ssa.ArrayZeroSem || k == ssa.TupleNewSem
     || k == ssa.RecordNewSem || k == ssa.DynBoxSem || k == ssa.ArrayGetSem || k == ssa.TupleGetSem
     || k == ssa.RecordGetSem || k == ssa.StorageBytesSem || k == ssa.LengthSem || k == ssa.AppendSem || k == ssa.WithSem
     || k == ssa.SliceSem || k == ssa.StrIndexSem || k == ssa.StrBytesSem || k == ssa.StrByteViewSem
     || k == ssa.ArrJoinSem || k == ssa.ArrSliceSem || k == ssa.ArrConcatSem || k == ssa.TruncateSem || k == ssa.ArrSwapSem
-    || variant_op(k) || ssasem.is_cell_op(k) || ssasem.is_hole_op(k);
+    || variant_op(k) || ssasem.is_cell_op(k) || ssasem.is_hole_op(k)
 }
 
 function variant_op(k: ssa.InstKind): bool {
-  return k == ssa.VariantNewSem || k == ssa.VariantIsSem || k == ssa.VariantGetSem || k == ssa.DynIsSem
-    || identity_op(k);
+  k == ssa.VariantNewSem || k == ssa.VariantIsSem || k == ssa.VariantGetSem || k == ssa.DynIsSem
+    || identity_op(k)
 }
 
 function identity_op(k: ssa.InstKind): bool {
-  return k == ssa.VariantUpSem || k == ssa.VariantAsSem || k == ssa.StrAsSem || k == ssa.ArrayLendSem
-    || k == ssa.DynUpSem || k == ssa.DynAsSem;
+  k == ssa.VariantUpSem || k == ssa.VariantAsSem || k == ssa.StrAsSem || k == ssa.ArrayLendSem
+    || k == ssa.DynUpSem || k == ssa.DynAsSem
 }
 
 function supported_op(k: ssa.InstKind): bool {
-  return value_op(k) || container_op(k) || ssasem.is_map_op(k);
+  value_op(k) || container_op(k) || ssasem.is_map_op(k)
 }
 
 function class_of(t: typeinfo.Type): valueclass.Class {
@@ -4782,7 +4782,7 @@ function class_of(t: typeinfo.Type): valueclass.Class {
   if typeinfo.is_lanes(t) {
     return valueclass.Lane;
   }
-  return valueclass.Word;
+  valueclass.Word
 }
 
 function frame(f: ssasem.Func): irtables.LowerState {
@@ -4826,7 +4826,7 @@ function frame(f: ssasem.Func): irtables.LowerState {
       r = irtables.LowerState { ...r, v128_slots: r.v128_slots.append(vi) };
     }
   }
-  return r;
+  r
 }
 
 function dbg_type(f: ssasem.Func, t: typeinfo.Type, open: string[]): string {
@@ -4851,7 +4851,7 @@ function dbg_type(f: ssasem.Func, t: typeinfo.Type, open: string[]): string {
   if let typeinfo.TypeUnion(_) = t {
     return dbg_enum(f, t, s);
   }
-  return "";
+  ""
 }
 
 function dbg_enum(f: ssasem.Func, t: typeinfo.Type, s: string): string {
@@ -4866,7 +4866,7 @@ function dbg_enum(f: ssasem.Func, t: typeinfo.Type, s: string): string {
     }
     out = out + variants[i].name + "=" + util.i32_to_string(i);
   }
-  return "%" + dbg_type_name(s) + "{" + out + "}";
+  "%" + dbg_type_name(s) + "{" + out + "}"
 }
 
 function dbg_record_members(f: ssasem.Func, rec: semrecords.Record, open: string[]): string {
@@ -4890,7 +4890,7 @@ function dbg_record_members(f: ssasem.Func, rec: semrecords.Record, open: string
     }
     out = dbg_member(out, fl.name, ft, slot);
   }
-  return out;
+  out
 }
 
 // The type of a parameter passed as its parts. A field that param_layout
@@ -4910,7 +4910,7 @@ function dbg_param_parts(f: ssasem.Func, t: typeinfo.Type, slots: i32): string {
     }
     members = dbg_member(members, fields[j].name, ft, lay.start[j]);
   }
-  return "&" + dbg_type_name(typeinfo.spelling(t)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}";
+  "&" + dbg_type_name(typeinfo.spelling(t)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}"
 }
 
 // A record or Option held in place over `slots` slots: an Option's flag comes first, then its payload.
@@ -4932,7 +4932,7 @@ function dbg_in_place(f: ssasem.Func, t: typeinfo.Type, open: string[], slots: i
   } else {
     return "";
   }
-  return "&" + dbg_type_name(typeinfo.spelling(t)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}";
+  "&" + dbg_type_name(typeinfo.spelling(t)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}"
 }
 
 function dbg_members(f: ssasem.Func, fields: semrecords.Field[], open: string[], first: i32): string {
@@ -4940,7 +4940,7 @@ function dbg_members(f: ssasem.Func, fields: semrecords.Field[], open: string[],
   for k in 0..fields.len() {
     out = dbg_member(out, fields[k].name, dbg_type(f, fields[k].ty, open), k + first);
   }
-  return out;
+  out
 }
 
 function dbg_member(out: string, name: string, ty: string, slot: i32): string {
@@ -4950,7 +4950,7 @@ function dbg_member(out: string, name: string, ty: string, slot: i32): string {
   if out != "" {
     out += ",";
   }
-  return out + name + ":" + ty + ":" + util.i32_to_string(slot * 8);
+  out + name + ":" + ty + ":" + util.i32_to_string(slot * 8)
 }
 
 function dbg_type_name(s: string): string {
@@ -4963,13 +4963,13 @@ function dbg_type_name(s: string): string {
       run = i + 1;
     }
   }
-  return out + slice_unchecked(s, run, s.len());
+  out + slice_unchecked(s, run, s.len())
 }
 
 // The signed integer IR kind of the operator, or "" when it has none.
 // fern-lint: allow cyclomatic-complexity
 function binary_kind(op: ast.Operator): ir.OpKind {
-  return match op {
+  match op {
     ast.AddOp => ir.AddKind,
     ast.SubOp => ir.SubKind,
     ast.MulOp => ir.MulKind,
@@ -4987,13 +4987,13 @@ function binary_kind(op: ast.Operator): ir.OpKind {
     ast.EqOp => ir.EqKind,
     ast.NeOp => ir.NeKind,
     ast.NoOp | ast.AndOp | ast.OrOp | ast.SatAddOp | ast.SatSubOp | ast.SatMulOp | ast.SatShlOp | ast.CheckedAddOp | ast.CheckedSubOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp | ast.CheckedShlOp | ast.CheckedShrOp | ast.PipeOp | ast.NamedArgOp => ir.NoKind,
-  };
+  }
 }
 
 // The quotient of the least i16 and -1 is the one result of an i16 division
 // that does not fit in 16 bits.
 function wraps(op: ast.Operator, t: typeinfo.Type): bool {
-  return op == ast.AddOp || op == ast.SubOp || op == ast.MulOp || op == ast.ShlOp || op == ast.DivOp && ssasem.is_i16(t);
+  op == ast.AddOp || op == ast.SubOp || op == ast.MulOp || op == ast.ShlOp || op == ast.DivOp && ssasem.is_i16(t)
 }
 
 function wrap_kind(t: typeinfo.Type): string {
@@ -5009,14 +5009,14 @@ function wrap_kind(t: typeinfo.Type): string {
   if ssasem.is_u32(t) {
     return "u32";
   }
-  return "i32";
+  "i32"
 }
 
 function integer_kind(op: ast.Operator, operand: typeinfo.Type): ir.OpKind {
   if ssasem.is_unsigned_int(operand) {
     return irtables.to_unsigned_kind(binary_kind(op));
   }
-  return binary_kind(op);
+  binary_kind(op)
 }
 
 function operand_width(f: ssasem.Func, ins: ssa.SInst): i32 {
@@ -5026,7 +5026,7 @@ function operand_width(f: ssasem.Func, ins: ssa.SInst): i32 {
   if ssasem.is_usize(f.values[ins.args[0]]) {
     return ir.width_ptr();
   }
-  return 0;
+  0
 }
 
 function grow_or_concat(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5042,7 +5042,7 @@ function grow_or_concat(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIn
   r = emit(r, ir.op_store_local(res));
   r = release(r, ins.args[0], f.values[ins.args[0]], f);
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 function grow_field_or_concat(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
@@ -5069,13 +5069,13 @@ function grow_field_or_concat(own r: irtables.LowerState, f: ssasem.Func, p: ssa
   r = grow_call(r, ins, "_fresh");
   r = emit(r, ir.op_store_local(res));
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 // A `+` that makes a new text which a later append takes as its receiver.
 // The new text gets room to grow, so that the chain allocates one time.
 function first_of_chain(f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.BinaryIns && ssasem.string_append(f, ins) && ins.result >= 0 && ins.result < p.appended.len() && p.appended[ins.result];
+  ins.kind_tag == ssa.BinaryIns && ssasem.string_append(f, ins) && ins.result >= 0 && ins.result < p.appended.len() && p.appended[ins.result]
 }
 
 function grow_call(own r: irtables.LowerState, ins: ssa.SInst, form: string): irtables.LowerState {
@@ -5085,7 +5085,7 @@ function grow_call(own r: irtables.LowerState, ins: ssa.SInst, form: string): ir
   if ins.kind_tag == ssa.AppendRangeSem {
     return emit(r, ir.op_call_direct("__fern_str_grow" + form + "_range", 4));
   }
-  return emit(r, ir.op_call_direct("__fern_str_grow" + form, 2));
+  emit(r, ir.op_call_direct("__fern_str_grow" + form, 2))
 }
 
 function concatenation(own r: irtables.LowerState, ins: ssa.SInst, view: i32): irtables.LowerState {
@@ -5098,7 +5098,7 @@ function concatenation(own r: irtables.LowerState, ins: ssa.SInst, view: i32): i
   r = emit(r, ir.op_load_local(ins.args[0]));
   r = emit(r, ir.op_load_local(view));
   r = emit(r, ir.op_str_concat());
-  return helper(r, view, "__fern_str_view_free");
+  helper(r, view, "__fern_str_view_free")
 }
 
 function string_binary(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
@@ -5114,7 +5114,7 @@ function string_binary(own r: irtables.LowerState, ins: ssa.SInst): irtables.Low
   if ins.op == ast.NeOp {
     return emit(r, ir.op_bin(ir.NotKind, 0, false));
   }
-  return r;
+  r
 }
 
 function literal_text_eq(f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): i32 {
@@ -5130,7 +5130,7 @@ function literal_text_eq(f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): i32 
   if p.text_lens[ins.args[0]] >= 0 {
     return 0;
   }
-  return -1;
+  -1
 }
 
 function text_eq_by_length(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
@@ -5161,7 +5161,7 @@ function text_eq_by_length(own r: irtables.LowerState, f: ssasem.Func, p: ssauni
   if ins.op == ast.NeOp {
     return emit(r, ir.op_bin(ir.NotKind, 0, false));
   }
-  return r;
+  r
 }
 
 function float_scalar(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5172,11 +5172,11 @@ function float_scalar(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst
   if ssasem.is_f32(f.values[ins.result]) {
     return round_f32(r);
   }
-  return r;
+  r
 }
 
 function round_f32(own r: irtables.LowerState): irtables.LowerState {
-  return emit(r, ir.op_f32_round());
+  emit(r, ir.op_f32_round())
 }
 
 function into_float(own r: irtables.LowerState, from: typeinfo.Type, to: typeinfo.Type): irtables.LowerState {
@@ -5193,7 +5193,7 @@ function into_float(own r: irtables.LowerState, from: typeinfo.Type, to: typeinf
   if ssasem.is_f32(to) {
     return round_f32(r);
   }
-  return r;
+  r
 }
 
 function overflow_binary(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5212,7 +5212,7 @@ function overflow_binary(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
   for op in ops {
     r = emit(r, op);
   }
-  return r;
+  r
 }
 
 function overflow_kind(t: typeinfo.Type): string {
@@ -5234,7 +5234,7 @@ function overflow_kind(t: typeinfo.Type): string {
   if ssasem.is_u64(t) {
     return "u64";
   }
-  return "i32";
+  "i32"
 }
 
 function scalar(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5266,11 +5266,11 @@ function scalar(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irt
   if !wraps(op, f.values[ins.result]) || register_width(f.values[ins.result]) {
     return r;
   }
-  return emit(r, ir.op_int_cast(wrap_kind(f.values[ins.result])));
+  emit(r, ir.op_int_cast(wrap_kind(f.values[ins.result])))
 }
 
 function register_width(t: typeinfo.Type): bool {
-  return ssasem.is_wide(t) || ssasem.is_usize(t);
+  ssasem.is_wide(t) || ssasem.is_usize(t)
 }
 
 function narrow_mask(from: typeinfo.Type, to: typeinfo.Type): string {
@@ -5292,7 +5292,7 @@ function narrow_mask(from: typeinfo.Type, to: typeinfo.Type): string {
   if ssasem.is_u32(to) {
     return "u32";
   }
-  return "i32";
+  "i32"
 }
 
 // The cast to a type narrower than 32 bits, after a conversion that gives 32.
@@ -5300,11 +5300,11 @@ function narrow_after(own r: irtables.LowerState, to: typeinfo.Type): irtables.L
   if !ssasem.is_u8(to) && !ssasem.is_u16(to) && !ssasem.is_i16(to) {
     return r;
   }
-  return emit(r, ir.op_int_cast(wrap_kind(to)));
+  emit(r, ir.op_int_cast(wrap_kind(to)))
 }
 
 function out_of_float(own r: irtables.LowerState, to: typeinfo.Type): irtables.LowerState {
-  return narrow_after(emit(r, from_f64(to)), to);
+  narrow_after(emit(r, from_f64(to)), to)
 }
 
 function from_f64(to: typeinfo.Type): ir.Op {
@@ -5317,7 +5317,7 @@ function from_f64(to: typeinfo.Type): ir.Op {
   if ssasem.is_unsigned_int(to) {
     return ir.op_f64_to_u32();
   }
-  return ir.op_f64_to_i32();
+  ir.op_f64_to_i32()
 }
 
 function cast(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5367,7 +5367,7 @@ function cast(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtab
   if mask == "" {
     return r;
   }
-  return emit(r, ir.op_int_cast(mask));
+  emit(r, ir.op_int_cast(mask))
 }
 
 function from_address(own r: irtables.LowerState, to: typeinfo.Type): irtables.LowerState {
@@ -5378,7 +5378,7 @@ function from_address(own r: irtables.LowerState, to: typeinfo.Type): irtables.L
   if ssasem.is_wide(to) {
     return r;
   }
-  return narrow_after(emit(r, ir.op_int_wrap(ssasem.is_unsigned_int(to))), to);
+  narrow_after(emit(r, ir.op_int_wrap(ssasem.is_unsigned_int(to))), to)
 }
 
 function into_address(own r: irtables.LowerState, from: typeinfo.Type): irtables.LowerState {
@@ -5388,7 +5388,7 @@ function into_address(own r: irtables.LowerState, from: typeinfo.Type): irtables
   if !ssasem.is_wide(from) {
     r = emit(r, ir.op_int_extend(ssasem.is_unsigned_int(from)));
   }
-  return emit(r, ir.op_int_wrap_ptr());
+  emit(r, ir.op_int_wrap_ptr())
 }
 
 function tuple_kind(t: typeinfo.Type): string {
@@ -5398,7 +5398,7 @@ function tuple_kind(t: typeinfo.Type): string {
   if ssasem.is_wide(t) {
     return "i64";
   }
-  return "i32";
+  "i32"
 }
 
 function tuple_kinds(t: typeinfo.Type): string {
@@ -5411,7 +5411,7 @@ function tuple_kinds(t: typeinfo.Type): string {
       out += tuple_kind(tup.elements[i]);
     }
   }
-  return out;
+  out
 }
 
 function own_copied(own r: irtables.LowerState, elem: typeinfo.Type, copy: i32, source: i32): irtables.LowerState {
@@ -5421,7 +5421,7 @@ function own_copied(own r: irtables.LowerState, elem: typeinfo.Type, copy: i32, 
   r = emit(r, ir.op_load_local(copy));
   r = emit(r, ir.op_load_local(source));
   r = emit(r, ir.op_call_direct("__fern_arr_own_elems", 2));
-  return emit(r, ir.op_drop());
+  emit(r, ir.op_drop())
 }
 
 function container(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, structs: irtables.StructTab): irtables.LowerState {
@@ -5452,7 +5452,7 @@ function container(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, s
   if ins.kind_tag == ssa.DynBoxSem {
     return emit(r, ir.op_dyn_box(dyn_box_shape(f, f.values[ins.args[0]], ins.str)));
   }
-  return container_access(r, f, ins);
+  container_access(r, f, ins)
 }
 
 function container_access(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5527,15 +5527,15 @@ function container_access(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.S
     let t = f.values[ins.result];
     return emit(r, marked_load(ir.op_tuple_get_w(ins.imm, load_width(t), ssasem.is_wide(t)), t, f));
   }
-  return field_get(r, f, ins);
+  field_get(r, f, ins)
 }
 
 function routed_box(t: typeinfo.Type): bool {
-  return ssasem.boxed_map_value(t) && !ssasem.is_view(t) || ssasem.is_string_array(t);
+  ssasem.boxed_map_value(t) && !ssasem.is_view(t) || ssasem.is_string_array(t)
 }
 
 function cell_column(t: typeinfo.Type): bool {
-  return ssasem.wide_map_key(t) || ssasem.wide_map_value(t) || ssasem.float_map_value(t);
+  ssasem.wide_map_key(t) || ssasem.wide_map_value(t) || ssasem.float_map_value(t)
 }
 
 function routed_map_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5581,7 +5581,7 @@ function routed_map_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
   if !cell_column(ssasem.map_key(t)) {
     return r;
   }
-  return helper(r, key_cell(scratch_start), "__map_cell_free");
+  helper(r, key_cell(scratch_start), "__map_cell_free")
 }
 
 function routed_lookup(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5620,7 +5620,7 @@ function routed_lookup(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   if counted {
     r = emit(r, ir.op_call_direct("__fern_rc_inc", 1));
   }
-  return routed_from_slot(r, v, f);
+  routed_from_slot(r, v, f)
 }
 
 function slot_value(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5636,7 +5636,7 @@ function slot_value(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst):
   r = routed_from_slot(r, v, f);
   r = emit(r, ir.op_store_local(ins.result));
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(ins.result));
+  emit(r, ir.op_load_local(ins.result))
 }
 
 function cell_get_or(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5649,11 +5649,11 @@ function cell_get_or(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst)
   r = emit(r, ir.op_load_local(fallback));
   r = map_entry(r, f, ins, "__map_get_or_impl", "__map_get_or_keyed_impl", 3);
   r = routed_from_slot(r, v, f);
-  return helper(r, fallback, "__map_cell_free");
+  helper(r, fallback, "__map_cell_free")
 }
 
 function key_cell(scratch_start: i32): i32 {
-  return scratch_start + 4;
+  scratch_start + 4
 }
 
 function box_key(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5664,7 +5664,7 @@ function box_key(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): ir
   }
   r = reserve(r, key_cell(scratch_start) + 1);
   r = routed_slot(r, ins.args[1], kt, f);
-  return emit(r, ir.op_store_local(key_cell(scratch_start)));
+  emit(r, ir.op_store_local(key_cell(scratch_start)))
 }
 
 function key_operand(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5673,7 +5673,7 @@ function key_operand(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst)
   if cell_column(kt) {
     return emit(r, ir.op_load_local(key_cell(scratch_start)));
   }
-  return routed_slot(r, ins.args[1], kt, f);
+  routed_slot(r, ins.args[1], kt, f)
 }
 
 function routed_val_tag(t: typeinfo.Type): i32 {
@@ -5686,7 +5686,7 @@ function routed_val_tag(t: typeinfo.Type): i32 {
   if cell_column(t) {
     return 8 * 256;
   }
-  return 0;
+  0
 }
 
 function routed_key_tag(t: typeinfo.Type): i32 {
@@ -5699,7 +5699,7 @@ function routed_key_tag(t: typeinfo.Type): i32 {
   if cell_column(t) {
     return 2 + 8 * 256;
   }
-  return 0;
+  0
 }
 
 function routed_slot(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -5713,7 +5713,7 @@ function routed_slot(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, f:
   if cell_column(t) {
     return emit(r, ir.op_call_direct("__map_cell", 1));
   }
-  return into_address(r, t);
+  into_address(r, t)
 }
 
 function routed_from_slot(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -5727,7 +5727,7 @@ function routed_from_slot(own r: irtables.LowerState, t: typeinfo.Type, f: ssase
   if ssasem.is_float(t) {
     return emit(r, ir.op_f64_from_bits());
   }
-  return r;
+  r
 }
 
 function routed_column_read(own r: irtables.LowerState, elem: typeinfo.Type, offset: ir.Op): irtables.LowerState {
@@ -5761,7 +5761,7 @@ function routed_column_read(own r: irtables.LowerState, elem: typeinfo.Type, off
     r = emit(r, ir.op_const_i32(0));
     return emit(r, ir.op_call_direct("__map_box_column", 3));
   }
-  return emit(r, ir.op_call_direct("__map_i32_column", 2));
+  emit(r, ir.op_call_direct("__map_i32_column", 2))
 }
 
 function routed_insert(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5807,7 +5807,7 @@ function routed_insert(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
     r = helper(r, old_val, value_release(ssasem.map_value(t)));
     r = emit(r, ir.op_end());
   }
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 // A scalar key needs no release, so its insert skips the check for a held key.
@@ -5815,7 +5815,7 @@ function insert_entry(k: typeinfo.Type): string {
   if ssasem.is_text(k) || cell_column(k) {
     return "__map_insert_impl";
   }
-  return "__map_put_impl";
+  "__map_put_impl"
 }
 
 function routed_delete(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5853,32 +5853,32 @@ function routed_delete(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
     }
     r = emit(r, ir.op_end());
   }
-  return emit(r, ir.op_load_local(box));
+  emit(r, ir.op_load_local(box))
 }
 
 function counted_key_column(k: typeinfo.Type): bool {
-  return ssasem.is_text(k) || ssasem.keyed_map_key(k);
+  ssasem.is_text(k) || ssasem.keyed_map_key(k)
 }
 
 function value_release(v: typeinfo.Type): string {
   if ssasem.is_text(v) {
     return "__fern_str_free";
   }
-  return release_helper_name(v);
+  release_helper_name(v)
 }
 
 function read_at_key(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, box: i32, reader: string, into: i32): irtables.LowerState {
   r = emit(r, ir.op_load_local(box));
   r = key_operand(r, f, ins);
   r = map_entry(r, f, ins, reader, keyed_twin(reader), 2);
-  return emit(r, ir.op_store_local(into));
+  emit(r, ir.op_store_local(into))
 }
 
 function keyed_twin(reader: string): string {
   if reader == "__map_key_of" {
     return "__map_key_of_keyed";
   }
-  return "__map_lookup_val_keyed";
+  "__map_lookup_val_keyed"
 }
 
 function map_entry(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, plain: string, keyed: string, argc: i32): irtables.LowerState {
@@ -5888,7 +5888,7 @@ function map_entry(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, p
   }
   r = emit(r, ir.op_const_closure(key_closure_name(k, "hash"), key_hash_signature()));
   r = emit(r, ir.op_const_closure(key_closure_name(k, "eq"), key_eq_signature()));
-  return emit(r, ir.op_call_direct(keyed, argc + 2));
+  emit(r, ir.op_call_direct(keyed, argc + 2))
 }
 
 function release_if_copied(own r: irtables.LowerState, receiver: i32, handle: i32): irtables.LowerState {
@@ -5897,7 +5897,7 @@ function release_if_copied(own r: irtables.LowerState, receiver: i32, handle: i3
   r = emit(r, ir.op_bin(ir.NeKind, ir.width_ptr(), false));
   r = emit(r, ir.op_if(0));
   r = helper(r, receiver, "__fern_rc_dec");
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function retain_hit_payload(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
@@ -5912,14 +5912,14 @@ function retain_hit_payload(own r: irtables.LowerState, ins: ssa.SInst): irtable
   r = emit(r, ir.op_call_direct("__fern_rc_inc", 1));
   r = emit(r, ir.op_drop());
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(ins.result));
+  emit(r, ir.op_load_local(ins.result))
 }
 
 function load_width(t: typeinfo.Type): i32 {
   if ssasem.is_wide(t) || ssasem.is_float(t) {
     return 64;
   }
-  return 0;
+  0
 }
 
 function field_get(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -5931,14 +5931,14 @@ function field_get(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): 
   if ssasem.is_wide(t) {
     return emit(r, ir.op_struct_get_i64(ins.imm));
   }
-  return emit(r, marked_load(ir.op_struct_get(ins.imm, load_width(t)), t, f));
+  emit(r, marked_load(ir.op_struct_get(ins.imm, load_width(t)), t, f))
 }
 
 function marked_load(op: ir.Op, t: typeinfo.Type, f: ssasem.Func): ir.Op {
   if ssasem.counted(f, t) {
     return ir.counted(op);
   }
-  return op;
+  op
 }
 
 function variant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, structs: irtables.StructTab): irtables.LowerState {
@@ -5967,7 +5967,7 @@ function variant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, str
   if ins.kind_tag == ssa.VariantIsSem {
     return variant_test(r, f, whole, ins.str);
   }
-  return field_get(r, f, ins);
+  field_get(r, f, ins)
 }
 
 // The test that the value on the stack is the variant `name` of `t`. A variant
@@ -5985,7 +5985,7 @@ function variant_test(own r: irtables.LowerState, f: ssasem.Func, t: typeinfo.Ty
     r = emit(r, ir.op_paired_variant_is(member_shape(f, t, other)));
     return emit(r, ir.op_bin(ir.NotKind, 0, false));
   }
-  return emit(r, ir.op_variant_is(member_shape(f, t, name)));
+  emit(r, ir.op_variant_is(member_shape(f, t, name)))
 }
 
 // The one inhabited variant of `t` other than `name`, or empty when there is
@@ -6005,7 +6005,7 @@ function sole_other_variant(f: ssasem.Func, t: typeinfo.Type, name: string): str
     }
     other = v.name;
   }
-  return other;
+  other
 }
 
 // A value of an enum whose variants hold no field is the index of its variant.
@@ -6014,7 +6014,7 @@ function immediate_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIn
   if ins.kind_tag == ssa.VariantIsSem {
     return emit(r, ir.op_bin(ir.EqKind, 0, false));
   }
-  return r;
+  r
 }
 
 function dyn_test(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -6033,14 +6033,14 @@ function dyn_test(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): i
     }
     first = false;
   }
-  return r;
+  r
 }
 
 function variant_union(f: ssasem.Func, ins: ssa.SInst): typeinfo.Type {
   if ins.kind_tag == ssa.VariantNewSem {
     return f.values[ins.result];
   }
-  return f.values[ins.args[0]];
+  f.values[ins.args[0]]
 }
 
 function enum_layout(f: ssasem.Func, t: typeinfo.Type): semrecords.EnumLayout {
@@ -6048,7 +6048,7 @@ function enum_layout(f: ssasem.Func, t: typeinfo.Type): semrecords.EnumLayout {
   if at < 0 {
     return semrecords.NoLayout;
   }
-  return f.enums.list[at].layout;
+  f.enums.list[at].layout
 }
 
 // The box of an immediate enum has the tag of the first variant, and the
@@ -6057,22 +6057,22 @@ function dyn_box_shape(f: ssasem.Func, from: typeinfo.Type, spelling: string): s
   if !ssasem.immediate_enum(f, from) {
     return spelling;
   }
-  return member_shape(f, from, f.enums.list[semrecords.find_enum(f.enums, from)].variants[0].name);
+  member_shape(f, from, f.enums.list[semrecords.find_enum(f.enums, from)].variants[0].name)
 }
 
 function member_shape(f: ssasem.Func, whole: typeinfo.Type, name: string): string {
   if enum_layout(f, whole) == semrecords.OwnVariants {
     return irtables.variant_shape(ssasem.type_key(whole), name);
   }
-  return ssasem.variant_key(whole, name);
+  ssasem.variant_key(whole, name)
 }
 
 function variant_tag(f: ssasem.Func, t: typeinfo.Type, name: string): i32 {
-  return semrecords.find_variant(f.enums.list[semrecords.find_enum(f.enums, t)], name);
+  semrecords.find_variant(f.enums.list[semrecords.find_enum(f.enums, t)], name)
 }
 
 function wide_or_float(t: typeinfo.Type): bool {
-  return ssasem.is_wide(t) || ssasem.is_float(t);
+  ssasem.is_wide(t) || ssasem.is_float(t)
 }
 
 function option_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, whole: typeinfo.Type): irtables.LowerState {
@@ -6099,7 +6099,7 @@ function option_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst,
   if wide_or_float(got) {
     return emit(r, ir.op_opt_payload_w(64, !ssasem.is_float(got)));
   }
-  return emit(r, marked_load(ir.op_opt_payload(), got, f));
+  emit(r, marked_load(ir.op_opt_payload(), got, f))
 }
 
 // A value of a `ssasem.niche_option` is its payload or null. `Some(x)` and
@@ -6112,7 +6112,7 @@ function niche_site(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerS
     return irtables.LowerState { ...r, ok: false, why: "the niche option op " + ins.str + " is not an identity op" };
   }
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_bin(if ins.str == "Some" { ir.NeKind } else { ir.EqKind }, ir.width_ptr(), false));
+  emit(r, ir.op_bin(if ins.str == "Some" { ir.NeKind } else { ir.EqKind }, ir.width_ptr(), false))
 }
 
 // Pushes the zero of the type `t`. No op is a constant lane value: a splat of
@@ -6127,7 +6127,7 @@ function zero(own r: irtables.LowerState, t: typeinfo.Type): irtables.LowerState
   if ssasem.is_wide(t) {
     return emit(r, ir.op_const_i64_text("0"));
   }
-  return emit(r, ir.op_const_i32(0));
+  emit(r, ir.op_const_i32(0))
 }
 
 function constant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -6158,14 +6158,14 @@ function constant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): i
     }
     return r;
   }
-  return emit(r, ir.op_const_i32(ins.imm));
+  emit(r, ir.op_const_i32(ins.imm))
 }
 
 function negation_zero(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
   if ins.kind_tag == ssa.UnaryIns && ins.str == "-" && !ssasem.is_float(f.values[ins.args[0]]) && !typeinfo.is_lanes(f.values[ins.args[0]]) {
     return zero(r, f.values[ins.args[0]]);
   }
-  return r;
+  r
 }
 
 function static_box(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
@@ -6179,7 +6179,7 @@ function static_box(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
   if ins.kind_tag == ssa.ArrayNewSem || ins.kind_tag == ssa.BytesNewSem {
     nfields = 0;
   }
-  return emit(r, ir.op_const_struct(static_name(f, ins), nfields, static_values(f, p, p.constants[ins.result])));
+  emit(r, ir.op_const_struct(static_name(f, ins), nfields, static_values(f, p, p.constants[ins.result])))
 }
 
 // The constant shape of an array whose elements have this type.
@@ -6196,7 +6196,7 @@ function array_shape(elem: typeinfo.Type): string {
   if wide_or_float(elem) {
     return "&arr64";
   }
-  return "&arr";
+  "&arr"
 }
 
 function static_name(f: ssasem.Func, ins: ssa.SInst): string {
@@ -6212,7 +6212,7 @@ function static_name(f: ssasem.Func, ins: ssa.SInst): string {
   if ins.kind_tag == ssa.VariantNewSem {
     return member_shape(f, f.values[ins.result], ins.str);
   }
-  return ins.str;
+  ins.str
 }
 
 function static_values(f: ssasem.Func, p: ssaunits.Plan, words: string): string {
@@ -6234,7 +6234,7 @@ function static_values(f: ssasem.Func, p: ssaunits.Plan, words: string): string 
       out += w;
     }
   }
-  return out;
+  out
 }
 
 // The operands of `ins`. An array literal of f32 takes the bits of each one.
@@ -6246,11 +6246,11 @@ function load_operands(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
       r = emit(r, ir.op_f32_bits());
     }
   }
-  return r;
+  r
 }
 
 function constant_op(k: ssa.InstKind): bool {
-  return k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstStrIns || k == ssa.ZeroSem;
+  k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstStrIns || k == ssa.ZeroSem
 }
 
 function instruction(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, structs: irtables.StructTab, defer0: bool, link: Link, token: i32, tested: bool): irtables.LowerState {
@@ -6259,14 +6259,14 @@ function instruction(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pla
   }
   let begin = r.ops.len();
   let pos = source_position(r, ins.result);
-  return source_tagged(instruction_body(r, f, p, ins, structs, defer0, link, token, tested), begin, pos);
+  source_tagged(instruction_body(r, f, p, ins, structs, defer0, link, token, tested), begin, pos)
 }
 
 function source_position(r: irtables.LowerState, value: i32): sourcepos.SourcePos {
   if value >= 0 && value < r.source_positions.values.len() {
     return r.source_positions.values[value];
   }
-  return sourcepos.nowhere();
+  sourcepos.nowhere()
 }
 
 function source_tagged(own r: irtables.LowerState, begin: i32, pos: sourcepos.SourcePos): irtables.LowerState {
@@ -6281,7 +6281,7 @@ function source_tagged(own r: irtables.LowerState, begin: i32, pos: sourcepos.So
     ops = ops.with(i, ir.Op { ...ops[i], source: packed });
     i += 1;
   }
-  return irtables.LowerState { ...r, ops: ops };
+  irtables.LowerState { ...r, ops: ops }
 }
 
 function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, structs: irtables.StructTab, defer0: bool, link: Link, token: i32, tested: bool): irtables.LowerState {
@@ -6442,7 +6442,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
   } else {
     r = took_payload(r, f, p, ins);
   }
-  return held(r, p, ins);
+  held(r, p, ins)
 }
 
 function scan_set_members(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
@@ -6451,7 +6451,7 @@ function scan_set_members(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
   }
   let at = r.ops.len() - 1;
   let members = membership(ir.const_struct_values(p.constants[ins.args[2]]));
-  return irtables.LowerState { ...r, ops: r.ops.with(at, ir.Op { ...r.ops[at], str: members }) };
+  irtables.LowerState { ...r, ops: r.ops.with(at, ir.Op { ...r.ops[at], str: members }) }
 }
 
 function constant_set_scan(r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): bool {
@@ -6463,7 +6463,7 @@ function constant_set_scan(r: irtables.LowerState, f: ssasem.Func, p: ssaunits.P
     return false;
   }
   let at = r.ops.len() - 1;
-  return at >= 0 && (r.ops[at].kind_tag == ir.ScanSetKind || r.ops[at].kind_tag == ir.ScanSetBytesKind);
+  at >= 0 && (r.ops[at].kind_tag == ir.ScanSetKind || r.ops[at].kind_tag == ir.ScanSetBytesKind)
 }
 
 function membership(vals: string[]): string {
@@ -6475,20 +6475,20 @@ function membership(vals: string[]): string {
       members += "0";
     }
   }
-  return members;
+  members
 }
 
 function held(own r: irtables.LowerState, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
   if ins.result >= p.held.len() || !p.held[ins.result] {
     return r;
   }
-  return helper(r, ins.result, "__fern_rc_inc");
+  helper(r, ins.result, "__fern_rc_inc")
 }
 
 function join_call(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
   r = emit(r, ir.op_load_local(ins.args[1]));
   r = emit(r, ir.op_load_local(ins.args[0]));
-  return emit(r, ir.op_call_direct("__fern_arr_str_join", 2));
+  emit(r, ir.op_call_direct("__fern_arr_str_join", 2))
 }
 
 // The helper takes the second operand as its length and data, so a view is
@@ -6518,7 +6518,7 @@ function concat_call(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst,
   if counted {
     call = ir.counted(call);
   }
-  return emit(r, call);
+  emit(r, call)
 }
 
 // The width the helper takes is eight times the size of an element in bytes,
@@ -6535,7 +6535,7 @@ function concat_width(own r: irtables.LowerState, width: i32, counted: bool): ir
     return r;
   }
   r = emit(r, ir.op_const_i32(1));
-  return emit(r, ir.op_bin(ir.AddKind, 0, false));
+  emit(r, ir.op_bin(ir.AddKind, 0, false))
 }
 
 function concat_source_len(own r: irtables.LowerState, f: ssasem.Func, b: i32): irtables.LowerState {
@@ -6543,7 +6543,7 @@ function concat_source_len(own r: irtables.LowerState, f: ssasem.Func, b: i32): 
   if typeinfo.is_array_view(f.values[b]) {
     return emit(r, ssabytes.read(b, false, false));
   }
-  return emit(r, ir.op_arr_len());
+  emit(r, ir.op_arr_len())
 }
 
 function concat_source_data(own r: irtables.LowerState, f: ssasem.Func, b: i32): irtables.LowerState {
@@ -6552,7 +6552,7 @@ function concat_source_data(own r: irtables.LowerState, f: ssasem.Func, b: i32):
     return emit(r, ssabytes.read_data(b));
   }
   r = emit(r, ir.op_const_i32(8));
-  return emit(r, ir.op_raw_addr());
+  emit(r, ir.op_raw_addr())
 }
 
 // A range of n > 0 elements from `from` must lie in the source, as each
@@ -6577,7 +6577,7 @@ function concat_range_check(own r: irtables.LowerState, f: ssasem.Func, ins: ssa
   r = emit(r, ir.op_if(0));
   r = emit(r, ir.op_call_direct("__fern_oob_abort", 0));
   r = emit(r, ir.op_drop());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // A grown copy of a unique receiver takes its elements, and the release
@@ -6607,7 +6607,7 @@ function concat_owned(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst
     r = emit(r, ir.op_end());
   }
   r = release(r, ins.args[0], f.values[ins.args[0]], f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // The receiver outlives the call, so a copy of it shares its elements.
@@ -6634,7 +6634,7 @@ function concat_borrowed(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
     r = emit(r, ir.op_else());
     r = own_copied(r, elem, scratch, ins.args[0]);
   }
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function concat_push(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, defer0: bool, link: Link): irtables.LowerState {
@@ -6652,7 +6652,7 @@ function concat_push(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pla
   } else {
     r = concat_owned(r, f, ins, res);
   }
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 function concat_field(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
@@ -6680,7 +6680,7 @@ function concat_field(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pl
     r = own_copied(r, elem, res, ins.args[0]);
   }
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 function concat_linked(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, link: Link): irtables.LowerState {
@@ -6695,7 +6695,7 @@ function concat_linked(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   r = emit(r, ir.op_else());
   r = concat_owned(r, f, ins, scratch);
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(scratch));
+  emit(r, ir.op_load_local(scratch))
 }
 
 function took(own r: irtables.LowerState, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
@@ -6704,14 +6704,14 @@ function took(own r: irtables.LowerState, p: ssaunits.Plan, ins: ssa.SInst): irt
   }
   r = emit(r, ir.op_load_local(ins.args[0]));
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_tuple_set(p.takes[ins.result]));
+  emit(r, ir.op_tuple_set(p.takes[ins.result]))
 }
 
 function took_payload(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
   if !ssaunits.payload_taken(f, p, ins) {
     return r;
   }
-  return steal(r, f, ins, p.links);
+  steal(r, f, ins, p.links)
 }
 
 function sole_owned_base(own r: irtables.LowerState, f: ssasem.Func, base: i32, scratch: i32, keep: i32): irtables.LowerState {
@@ -6723,7 +6723,7 @@ function sole_owned_base(own r: irtables.LowerState, f: ssasem.Func, base: i32, 
   r = emit(r, ir.op_else());
   r = release(r, base, f.values[base], f);
   r = copied_base(r, typeinfo.array_elem(f.values[base]), base, scratch, keep, f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // A unique base releases its tail and keeps its storage. A base its caller still shares is copied up to the kept length, or is the empty constant when that length is zero.
@@ -6773,7 +6773,7 @@ function truncate_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits
   r = copied_base(r, elem, out, out, keep, f);
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(out));
+  emit(r, ir.op_load_local(out))
 }
 
 function drop_tail(own r: irtables.LowerState, slot: i32, from: i32, elem: typeinfo.Type, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -6800,7 +6800,7 @@ function drop_tail(own r: irtables.LowerState, slot: i32, from: i32, elem: typei
   r = emit(r, ir.op_store_local(index));
   r = emit(r, ir.op_br(0));
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function append_push(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, defer0: bool, link: Link): irtables.LowerState {
@@ -6839,7 +6839,7 @@ function append_push(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pla
   }
   r = release(r, ins.args[0], f.values[ins.args[0]], f);
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 // The array itself when its count is 1, or a copy of it and a release.
@@ -6868,7 +6868,7 @@ function env_take(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[],
     r = emit(r, ir.op_end());
     r = unless_unique(r, unique, res, "__fern_rc_inc");
   }
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 function array_unique(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
@@ -6894,7 +6894,7 @@ function array_unique(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pl
   }
   r = release(r, ins.args[0], f.values[ins.args[0]], f);
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 function append_borrowed(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, out: bool): irtables.LowerState {
@@ -6902,7 +6902,7 @@ function append_borrowed(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
   let scratch = scratch_start;
   r = reserve(r, scratch + 1);
   r = borrowed_push(r, f, ins, scratch, out);
-  return emit(r, ir.op_load_local(scratch));
+  emit(r, ir.op_load_local(scratch))
 }
 
 function borrowed_push(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, scratch: i32, out: bool): irtables.LowerState {
@@ -6930,7 +6930,7 @@ function borrowed_push(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
     r = emit(r, ir.op_else());
     r = own_copied(r, elem, scratch, ins.args[0]);
   }
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 struct Link { root: i32, out: bool }
@@ -6951,7 +6951,7 @@ function append_linked(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   r = put_elem(r, arr_push_op(elem), elem);
   r = emit(r, ir.op_store_local(scratch));
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(scratch));
+  emit(r, ir.op_load_local(scratch))
 }
 
 function link_at(f: ssasem.Func, links: i32[], ins: ssa.SInst): Link {
@@ -6962,7 +6962,7 @@ function link_at(f: ssasem.Func, links: i32[], ins: ssa.SInst): Link {
   if ins.args[0] >= f.graph.nparams {
     root = links[ins.args[0]];
   }
-  return Link { root: root, out: links[ins.result] >= 0 };
+  Link { root: root, out: links[ins.result] >= 0 }
 }
 
 function owed_on_entry(step: ssaunits.Step, dest: ssa.SBlock, links: i32[]): ssaunits.Step {
@@ -6974,7 +6974,7 @@ function owed_on_entry(step: ssaunits.Step, dest: ssa.SBlock, links: i32[]): ssa
       kept = kept.append(supply);
     }
   }
-  return ssaunits.Step { ...step, supplies: kept };
+  ssaunits.Step { ...step, supplies: kept }
 }
 
 function settle_call_link(own r: irtables.LowerState, f: ssasem.Func, links: i32[], ins: ssa.SInst): irtables.LowerState {
@@ -6986,7 +6986,7 @@ function settle_call_link(own r: irtables.LowerState, f: ssasem.Func, links: i32
   r = emit(r, ir.op_bin(ir.EqKind, 0, false));
   r = emit(r, ir.op_if(0));
   r = release(r, ins.result, f.values[ins.result], f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function drop_linked(own r: irtables.LowerState, value: i32, links: i32[], f: ssasem.Func): irtables.LowerState {
@@ -6999,7 +6999,7 @@ function drop_linked(own r: irtables.LowerState, value: i32, links: i32[], f: ss
   r = emit(r, ir.op_bin(ir.NeKind, 0, false));
   r = emit(r, ir.op_if(0));
   r = drop_value(r, value, f.values[value], scratch_start, f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // A constructor takes a counted reference to each linked array it holds.
@@ -7012,7 +7012,7 @@ function owe_constructed(own r: irtables.LowerState, links: i32[], ins: ssa.SIns
       r = take_owed(r, a, links[a]);
     }
   }
-  return r;
+  r
 }
 
 function take_owed(own r: irtables.LowerState, v: i32, root: i32): irtables.LowerState {
@@ -7021,7 +7021,7 @@ function take_owed(own r: irtables.LowerState, v: i32, root: i32): irtables.Lowe
   r = emit(r, ir.op_bin(ir.EqKind, 0, false));
   r = emit(r, ir.op_if(0));
   r = helper(r, v, "__fern_rc_inc");
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function append_field(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
@@ -7051,7 +7051,7 @@ function append_field(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pl
     r = own_copied(r, elem, res, ins.args[0]);
   }
   r = emit(r, ir.op_end());
-  return emit(r, ir.op_load_local(res));
+  emit(r, ir.op_load_local(res))
 }
 
 // The test that a grow may clear the slot of its root. A root in a field of
@@ -7065,7 +7065,7 @@ function grow_root_unique(own r: irtables.LowerState, p: ssaunits.Plan, ins: ssa
     r = emit(r, ir.op_call_direct("__fern_rc_is_unique", 1));
     r = emit(r, ir.op_bin(ir.AndKind, 0, false));
   }
-  return r;
+  r
 }
 
 function unless_unique(own r: irtables.LowerState, unique: i32, value: i32, fn: string): irtables.LowerState {
@@ -7074,7 +7074,7 @@ function unless_unique(own r: irtables.LowerState, unique: i32, value: i32, fn: 
   r = emit(r, ir.op_bin(ir.EqKind, 0, false));
   r = emit(r, ir.op_if(0));
   r = helper(r, value, fn);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function drop_replaced(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, scratch: i32, elem: typeinfo.Type, proven: bool): irtables.LowerState {
@@ -7084,7 +7084,7 @@ function drop_replaced(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   r = emit(r, ir.op_load_local(ins.args[1]));
   r = got_elem(r, arr_get_op(elem, proven, f), elem);
   r = emit(r, ir.op_store_local(old));
-  return drop_value(r, old, elem, old + 1, f);
+  drop_value(r, old, elem, old + 1, f)
 }
 
 // Checks both indices on the receiver first, so a bad index stops the
@@ -7119,14 +7119,14 @@ function swap_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pla
   r = emit(r, ir.op_load_local(ins.args[2]));
   r = emit(r, ir.op_load_local(x));
   r = emit(r, set);
-  return emit(r, ir.op_load_local(base));
+  emit(r, ir.op_load_local(base))
 }
 
 function index_checked(own r: irtables.LowerState, f: ssasem.Func, elem: typeinfo.Type, box: i32, at: i32): irtables.LowerState {
   r = emit(r, ir.op_load_local(box));
   r = emit(r, ir.op_load_local(at));
   r = emit(r, arr_get_op(elem, false, f));
-  return emit(r, ir.op_drop());
+  emit(r, ir.op_drop())
 }
 
 // The word of element `at` of the box in `box`, read into `into` with no count change.
@@ -7134,13 +7134,13 @@ function element_word(own r: irtables.LowerState, f: ssasem.Func, elem: typeinfo
   r = emit(r, ir.op_load_local(box));
   r = emit(r, ir.op_load_local(at));
   r = emit(r, arr_get_op(elem, true, f));
-  return emit(r, ir.op_store_local(into));
+  emit(r, ir.op_store_local(into))
 }
 
 function with_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, defer0: bool, link: Link): irtables.LowerState {
   let scratch_start = r.scratch_start;
   r = update_base(r, f, p, ins, defer0, link, -1);
-  return with_write(r, f, p, ins, scratch_start);
+  with_write(r, f, p, ins, scratch_start)
 }
 
 // Leaves in the first scratch local a box the update may write in place.
@@ -7162,7 +7162,7 @@ function update_base(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pla
     r = emit(r, ir.op_load_local(ins.args[0]));
     return emit(r, ir.op_store_local(scratch));
   }
-  return sole_owned_base(r, f, ins.args[0], scratch, keep);
+  sole_owned_base(r, f, ins.args[0], scratch, keep)
 }
 
 // Once the receiver is not the parameter's box, it is a box of the frame's
@@ -7192,7 +7192,7 @@ function linked_base(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pla
   } else {
     r = sole_owned_base(r, f, ins.args[0], scratch, keep);
   }
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function borrowed_with_base(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, scratch: i32, out: bool, keep: i32): irtables.LowerState {
@@ -7206,7 +7206,7 @@ function borrowed_with_base(own r: irtables.LowerState, f: ssasem.Func, ins: ssa
   }
   r = emit(r, ir.op_else());
   r = copied_base(r, typeinfo.array_elem(f.values[ins.args[0]]), ins.args[0], scratch, keep, f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // Copies the box in `base` into `scratch`: the whole of it, or its first `keep` elements when `keep` is a local. No elements is the empty constant.
@@ -7236,7 +7236,7 @@ function copied_base(own r: irtables.LowerState, elem: typeinfo.Type, base: i32,
   if keep >= 0 {
     r = emit(r, ir.op_end());
   }
-  return r;
+  r
 }
 
 function with_write(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, scratch: i32): irtables.LowerState {
@@ -7251,7 +7251,7 @@ function with_write(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
   // The read of the replaced element checked the index on this box.
   let set = with_set_op(f, p, ins, elem);
   r = put_elem(r, if counted { ir.in_bounds(set) } else { set }, f.values[ins.args[2]]);
-  return emit(r, ir.op_load_local(scratch));
+  emit(r, ir.op_load_local(scratch))
 }
 
 function field_base(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, keep: i32): irtables.LowerState {
@@ -7278,7 +7278,7 @@ function field_base(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
   r = emit(r, ir.op_struct_set(p.grow_fields[ins.result], 0));
   r = emit(r, ir.op_else());
   r = copied_base(r, typeinfo.array_elem(f.values[ins.args[0]]), ins.args[0], res, keep, f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function with_set_op(f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, elem: typeinfo.Type): ir.Op {
@@ -7289,11 +7289,11 @@ function with_set_op(f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, elem: typ
   if proven_write(p, ins) {
     return ir.in_bounds(arr_set_op(elem));
   }
-  return arr_set_op(elem);
+  arr_set_op(elem)
 }
 
 function proven_write(p: ssaunits.Plan, ins: ssa.SInst): bool {
-  return ins.imm == 1 || p.checked_writes[ins.result];
+  ins.imm == 1 || p.checked_writes[ins.result]
 }
 
 function in_place_maps(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, idx: i32[][], links: i32[], pure: util.NameIndex, no_reuse: bool): bool[] {
@@ -7312,18 +7312,18 @@ function in_place_maps(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, 
       }
     }
   }
-  return out;
+  out
 }
 
 function array_reuse_candidate(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CallSem && (ins.str == "__scale_f64" || ins.str.starts_with("__arrm_map__"));
+  ins.kind_tag == ssa.CallSem && (ins.str == "__scale_f64" || ins.str.starts_with("__arrm_map__"))
 }
 
 function in_place_array(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, step: ssaunits.Step, links: i32[], pure: util.NameIndex, ins: ssa.SInst): bool {
   if ins.str == "__scale_f64" {
     return scale_reason(f, p, step, links, ins) == semarrayreport.ScaleStorage.GuardedReuse;
   }
-  return map_reason(f, p.defs, modes, step, links, pure, ins) == semarrayreport.MapStorage.GuardedReuse;
+  map_reason(f, p.defs, modes, step, links, pure, ins) == semarrayreport.MapStorage.GuardedReuse
 }
 
 function scale_reason(f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, links: i32[], ins: ssa.SInst): semarrayreport.ScaleStorage {
@@ -7346,7 +7346,7 @@ function scale_reason(f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, lin
   if supplied(step, recv) {
     return semarrayreport.ScaleStorage.ReceiverSupplied;
   }
-  return semarrayreport.ScaleStorage.GuardedReuse;
+  semarrayreport.ScaleStorage.GuardedReuse
 }
 
 function map_reason(f: ssasem.Func, defs: ssa.SInst[], modes: passing.Mode[], step: ssaunits.Step, links: i32[], pure: util.NameIndex, ins: ssa.SInst): semarrayreport.MapStorage {
@@ -7372,7 +7372,7 @@ function map_reason(f: ssasem.Func, defs: ssa.SInst[], modes: passing.Mode[], st
   if supplied(step, recv) {
     return semarrayreport.MapStorage.ReceiverSupplied;
   }
-  return map_element_reason(defs, ins.args[1], pure);
+  map_element_reason(defs, ins.args[1], pure)
 }
 
 function map_element_reason(defs: ssa.SInst[], value: i32, pure: util.NameIndex): semarrayreport.MapStorage {
@@ -7386,7 +7386,7 @@ function map_element_reason(defs: ssa.SInst[], value: i32, pure: util.NameIndex)
   if !pure.has(fn.str) {
     return semarrayreport.MapStorage.ElementFnEffectful;
   }
-  return semarrayreport.MapStorage.GuardedReuse;
+  semarrayreport.MapStorage.GuardedReuse
 }
 
 pub function map_report(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, pure: util.NameIndex): semarrayreport.Site[] {
@@ -7412,7 +7412,7 @@ pub function map_report(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan,
       pos += 1;
     }
   }
-  return out;
+  out
 }
 
 pub function scale_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site[] {
@@ -7440,15 +7440,15 @@ pub function scale_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site
       pos += 1;
     }
   }
-  return out;
+  out
 }
 
 pub function append_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site[] {
-  return update_report(f, p, ssa.AppendSem, "append");
+  update_report(f, p, ssa.AppendSem, "append")
 }
 
 pub function with_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site[] {
-  return update_report(f, p, ssa.WithSem, "with");
+  update_report(f, p, ssa.WithSem, "with")
 }
 
 function update_report(f: ssasem.Func, p: ssaunits.Plan, kind: ssa.InstKind, label: string): semarrayreport.Site[] {
@@ -7467,7 +7467,7 @@ function update_report(f: ssasem.Func, p: ssaunits.Plan, kind: ssa.InstKind, lab
       pos += 1;
     }
   }
-  return out;
+  out
 }
 
 // A row for each construction of a variant, a record or a tuple in f: the
@@ -7503,14 +7503,14 @@ pub function constructor_report(f: ssasem.Func, p: ssaunits.Plan): semarrayrepor
       out = out.append(semarrayreport.Site { owner: f.graph.name, stage: stage + append_location(f, ins.result), plan: "constructor; ownership lowering", reason: semarrayreport.constructor_tag(why), storage: semarrayreport.constructor_storage(why) });
     }
   }
-  return out;
+  out
 }
 
 function constructor_name(f: ssasem.Func, ins: ssa.SInst): string {
   if ins.kind_tag == ssa.VariantNewSem {
     return ins.str;
   }
-  return typeinfo.spelling(f.values[ins.result]);
+  typeinfo.spelling(f.values[ins.result])
 }
 
 function append_location(f: ssasem.Func, value: i32): string {
@@ -7518,7 +7518,7 @@ function append_location(f: ssasem.Func, value: i32): string {
   if pos.line == 0 {
     return "";
   }
-  return " line=" + util.i32_to_string(util.pos_line(pos.line)) + ":" + pos.col;
+  " line=" + util.i32_to_string(util.pos_line(pos.line)) + ":" + pos.col
 }
 
 function append_reason(f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, ins: ssa.SInst): semarrayreport.Update {
@@ -7541,7 +7541,7 @@ function append_reason(f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, in
   if p.kept[ins.result] {
     return semarrayreport.Update.ReceiverStillLive;
   }
-  return semarrayreport.Update.ReceiverRetained;
+  semarrayreport.Update.ReceiverRetained
 }
 
 function bound_names(f: ssasem.Func, v: i32): string {
@@ -7559,19 +7559,19 @@ function bound_names(f: ssasem.Func, v: i32): string {
   if out == "" {
     return "";
   }
-  return out + ")";
+  out + ")"
 }
 
 function same_wide_array(a: typeinfo.Type, b: typeinfo.Type): bool {
   if let typeinfo.TypeArray(arr) = a {
     return !arr.view && ssasem.is_wide(arr.elem) && semtypes.equal(a, b);
   }
-  return false;
+  false
 }
 
 function consumed_param(defs: ssa.SInst[], modes: passing.Mode[], v: i32): bool {
   let d = defs[v];
-  return d.result == v && d.kind_tag == ssa.ParamIns && d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == passing.Counted;
+  d.result == v && d.kind_tag == ssa.ParamIns && d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == passing.Counted
 }
 
 function supplied(step: ssaunits.Step, v: i32): bool {
@@ -7580,7 +7580,7 @@ function supplied(step: ssaunits.Step, v: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function without(xs: i32[], v: i32): i32[] {
@@ -7590,7 +7590,7 @@ function without(xs: i32[], v: i32): i32[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 
 function map_in_place(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -7630,7 +7630,7 @@ function map_in_place(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_load_local(buf));
-  return emit(r, ir.op_store_local(ins.result));
+  emit(r, ir.op_store_local(ins.result))
 }
 
 function scale_in_place(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -7648,7 +7648,7 @@ function scale_in_place(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIn
   r = emit(r, ir.op_scale_f64());
   r = emit(r, ir.op_store_local(ins.result));
   r = release(r, base, f.values[base], f);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function cell_site(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {
@@ -7660,7 +7660,7 @@ function cell_site(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan,
   }
   r = emit(r, ir.op_load_local(ins.args[0]));
   r = put_elem(r, arr_make_op(typeinfo.cell_elem(f.values[ins.result]), 1), typeinfo.cell_elem(f.values[ins.result]));
-  return emit(r, ir.op_store_local(ins.result));
+  emit(r, ir.op_store_local(ins.result))
 }
 
 function hole_site(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
@@ -7690,13 +7690,13 @@ function hole_site(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerSt
   }
   r = emit(r, ir.op_load_local(ins.args[0]));
   r = emit(r, ir.op_store_local(ins.result));
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function hole_store(own r: irtables.LowerState, ins: ssa.SInst, index: i32): irtables.LowerState {
   r = emit(r, ir.op_load_local(ins.args[1]));
   r = emit(r, ir.op_load_local(ins.args[2]));
-  return emit(r, ir.op_struct_set(index, 0));
+  emit(r, ir.op_struct_set(index, 0))
 }
 
 // A read the plan owns takes a count of its own. One it does not own borrows
@@ -7710,7 +7710,7 @@ function cell_read(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan,
   if ssasem.counted(f, elem) && (ins.result >= p.owned.len() || p.owned[ins.result]) {
     r = helper(r, ins.result, "__fern_rc_inc");
   }
-  return r;
+  r
 }
 
 function cell_write(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -7730,7 +7730,7 @@ function cell_write(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst):
   r = emit(r, ir.op_load_local(ins.args[1]));
   r = put_elem(r, arr_set_op(elem), elem);
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_store_local(ins.result));
+  emit(r, ir.op_store_local(ins.result))
 }
 
 function function_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): irtables.LowerState {
@@ -7753,7 +7753,7 @@ function function_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SIn
     return emit(r, ir.op_call_direct(callee.str, ins.args.len()));
   }
   r = body_address(r, ins.args[0]);
-  return emit(r, with_units(call_value_op(ins.args.len(), f.values[ins.args[0]], f.values[ins.result]), f, ins));
+  emit(r, with_units(call_value_op(ins.args.len(), f.values[ins.args[0]], f.values[ins.result]), f, ins))
 }
 
 // The operands of a call through a function value that hand their unit to
@@ -7784,40 +7784,40 @@ function with_units(o: ir.Op, f: ssasem.Func, ins: ssa.SInst): ir.Op {
       }
     }
   }
-  return ir.with_call_units(o, units);
+  ir.with_call_units(o, units)
 }
 
 // A call through a function value of type `sig`: the wasm type tag and the
 // signature word a hardened native call checks against the callee's stub.
 // `result` is the type of the first word of a result that returns in words.
 function call_value_op(argc: i32, sig: typeinfo.Type, result: typeinfo.Type): ir.Op {
-  return ir.op_call_indirect_sig(argc, signature_tag(sig, result), signature_word(sig));
+  ir.op_call_indirect_sig(argc, signature_tag(sig, result), signature_word(sig))
 }
 
 function body_address(own r: irtables.LowerState, slot: i32): irtables.LowerState {
   r = emit(r, ir.op_load_local(slot));
   r = emit(r, ir.op_const_i32(0));
-  return emit(r, ir.op_arr_get_nc(ir.width_ptr()));
+  emit(r, ir.op_arr_get_nc(ir.width_ptr()))
 }
 
 // The signature word of a function type: the hash of its parameter and
 // result types, which a hardened call compares with the callee's stub.
 function signature_word(sig: typeinfo.Type): i32 {
-  return ir.cfi_sig_hash(ssasem.type_key(sig));
+  ir.cfi_sig_hash(ssasem.type_key(sig))
 }
 
 // The signature words of the helper closures, for the function types the map
 // runtime declares its release, hash and equality parameters with.
 function release_signature(): i32 {
-  return ir.cfi_sig_hash("$fn$usize$usize");
+  ir.cfi_sig_hash("$fn$usize$usize")
 }
 
 function key_hash_signature(): i32 {
-  return ir.cfi_sig_hash("$fn$usize$i32");
+  ir.cfi_sig_hash("$fn$usize$i32")
 }
 
 function key_eq_signature(): i32 {
-  return ir.cfi_sig_hash("$fn$usize$usize$bool");
+  ir.cfi_sig_hash("$fn$usize$usize$bool")
 }
 
 function full_signature_tag(sig: typeinfo.Type, result: typeinfo.Type): string {
@@ -7825,7 +7825,7 @@ function full_signature_tag(sig: typeinfo.Type, result: typeinfo.Type): string {
   for p in ssasem.func_params(sig) {
     tag += valueclass.letter(class_of(p));
   }
-  return tag + "_" + valueclass.letter(class_of(result));
+  tag + "_" + valueclass.letter(class_of(result))
 }
 
 // The wasm type tag: the full tag, or "" when every width is a word so the
@@ -7837,11 +7837,11 @@ function signature_tag(sig: typeinfo.Type, result: typeinfo.Type): string {
       return tag;
     }
   }
-  return "";
+  ""
 }
 
 function dyn_call(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CallSem && ssasem.is_dyn_call(ins.str);
+  ins.kind_tag == ssa.CallSem && ssasem.is_dyn_call(ins.str)
 }
 
 function consecutive(args: i32[]): bool {
@@ -7850,7 +7850,7 @@ function consecutive(args: i32[]): bool {
       return false;
     }
   }
-  return args.len() > 0;
+  args.len() > 0
 }
 
 // A tag that a dyn call can find by its value: the shape `shape`, its index in
@@ -7858,7 +7858,7 @@ function consecutive(args: i32[]): bool {
 struct DynTag { shape: string, index: i32, arm: i32 }
 
 function dyn_tag_after(a: DynTag, b: DynTag): bool {
-  return a.index > b.index;
+  a.index > b.index
 }
 
 // The most tags that a dyn call tests one after the other.
@@ -7893,7 +7893,7 @@ function dyn_site(own r: irtables.LowerState, ins: ssa.SInst, structs: irtables.
   r = if shapes.len() > 0 { dyn_table(r, ins, all, tags, shapes) } else { dyn_search(r, ins, all, tags, 0, tags.len(), 0) };
   r = emit(r, ir.op_dyn_dispatch(rest, ins.args[0], ins.args.len()));
   r = emit(r, ir.op_store_local(ins.result));
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // The tags of the struct arms of `all`, and with `enums` also the tag of each
@@ -7915,7 +7915,7 @@ function dyn_tags(all: string[], structs: irtables.StructTab, enums: bool): DynT
       }
     }
   }
-  return util.sorted_by(out, dyn_tag_after);
+  util.sorted_by(out, dyn_tag_after)
 }
 
 function enum_has_field(structs: irtables.StructTab, owner: string): bool {
@@ -7926,7 +7926,7 @@ function enum_has_field(structs: irtables.StructTab, owner: string): bool {
     }
     i = irtables.stab_enum_next(structs, i, owner);
   }
-  return false;
+  false
 }
 
 function method_receiver(callee: string): string {
@@ -7934,7 +7934,7 @@ function method_receiver(callee: string): string {
   while at >= 0 && callee[at] != b'.' {
     at -= 1;
   }
-  return slice_unchecked(callee, 0, at.max(0)).to_owned();
+  slice_unchecked(callee, 0, at.max(0)).to_owned()
 }
 
 // The shapes of a table on the tag: each shape from the first of `tags` to the
@@ -7963,7 +7963,7 @@ function dyn_table_shapes(tags: DynTag[], structs: irtables.StructTab): string[]
     }
     shapes = shapes.append(shape);
   }
-  return shapes;
+  shapes
 }
 
 // The arms by a table on the tag. Block k ends at the arm k of the table, and
@@ -7995,7 +7995,7 @@ function dyn_table(own r: irtables.LowerState, ins: ssa.SInst, all: string[], ta
     r = emit(r, ir.op_end());
     r = dyn_arm_call(r, ins, all[arms[a]], n - a);
   }
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 // The call of one arm, and the branch out of `d` blocks to the end of the site.
@@ -8005,7 +8005,7 @@ function dyn_arm_call(own r: irtables.LowerState, ins: ssa.SInst, callee: string
   }
   r = emit(r, ir.op_call_direct(callee, ins.args.len()));
   r = emit(r, ir.op_store_local(ins.result));
-  return emit(r, ir.op_br(d));
+  emit(r, ir.op_br(d))
 }
 
 // The arms of the tags `lo..hi` of `tags`, which are in order. Each step
@@ -8026,14 +8026,14 @@ function dyn_search(own r: irtables.LowerState, ins: ssa.SInst, all: string[], t
   r = dyn_search(r, ins, all, tags, lo, mid, d + 1);
   r = emit(r, ir.op_else());
   r = dyn_search(r, ins, all, tags, mid, hi, d + 1);
-  return emit(r, ir.op_end());
+  emit(r, ir.op_end())
 }
 
 function mark_reference_result(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, producer: bool): irtables.LowerState {
   if !producer || ins.result < 0 || ins.result >= f.values.len() || !ssasem.counted(f, f.values[ins.result]) {
     return r;
   }
-  return counted_result(r);
+  counted_result(r)
 }
 
 function mark_lane_result(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -8044,7 +8044,7 @@ function mark_lane_result(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.S
   if r.ops[last].kind_tag != ir.op_call_direct("", 0).kind_tag {
     return r;
   }
-  return irtables.LowerState { ...r, ops: r.ops.with(last, ir.lane_call(r.ops[last])) };
+  irtables.LowerState { ...r, ops: r.ops.with(last, ir.lane_call(r.ops[last])) }
 }
 
 function counted_result(own r: irtables.LowerState): irtables.LowerState {
@@ -8052,7 +8052,7 @@ function counted_result(own r: irtables.LowerState): irtables.LowerState {
   if last < 0 {
     return r;
   }
-  return irtables.LowerState { ...r, ops: r.ops.with(last, ir.counted(r.ops[last])) };
+  irtables.LowerState { ...r, ops: r.ops.with(last, ir.counted(r.ops[last])) }
 }
 
 function mark_got_value(own r: irtables.LowerState, v: typeinfo.Type): irtables.LowerState {
@@ -8062,12 +8062,12 @@ function mark_got_value(own r: irtables.LowerState, v: typeinfo.Type): irtables.
   if ssasem.is_text(v) {
     return lent_result(r);
   }
-  return r;
+  r
 }
 
 function lent_result(own r: irtables.LowerState): irtables.LowerState {
   let last = r.ops.len() - 1;
-  return irtables.LowerState { ...r, ops: r.ops.with(last, ir.lent(r.ops[last])) };
+  irtables.LowerState { ...r, ops: r.ops.with(last, ir.lent(r.ops[last])) }
 }
 
 // A byte-view kernel whose views are all lent arrays takes the array
@@ -8079,7 +8079,7 @@ function lent_kernel_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.
       return Lowered { found: true, r: emit(r, op) };
     }
   }
-  return Lowered { found: false, r: r };
+  Lowered { found: false, r: r }
 }
 
 // A fixed-count mismatch shares the wrapper instead of a full generic kernel.
@@ -8087,11 +8087,11 @@ function dynamic_kernel_count(defs: ssa.SInst[], ins: ssa.SInst): bool {
   if ins.str == "__mismatch_bytes" && ins.args.len() == 5 {
     return defs[ins.args[4]].kind_tag != ssa.ConstIntIns;
   }
-  return true;
+  true
 }
 
 function array_kernel(name: string): Option[ir.Op] {
-  return match name {
+  match name {
     "__mismatch_bytes" => Some(ir.packed(ir.op_mismatch_bytes())),
     "__sum_bytes_array" => Some(ir.packed(ir.op_sum_bytes_array())),
     "__bsd_sum_bytes" => Some(ir.packed(ir.op_bsd_sum_bytes())),
@@ -8103,7 +8103,7 @@ function array_kernel(name: string): Option[ir.Op] {
     "__scan_masks_bytes" => Some(ir.packed(ir.op_scan_masks_bytes())),
     "buf_push_bytes_expanded" => Some(ir.op_buf_push_bytes_expanded()),
     _ => None,
-  };
+  }
 }
 
 function lent_views(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): bool {
@@ -8116,7 +8116,7 @@ function lent_views(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): bool {
       any = true;
     }
   }
-  return any;
+  any
 }
 
 function call_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): irtables.LowerState {
@@ -8144,7 +8144,7 @@ function call_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[]
   for op in ops {
     r = emit(r, op);
   }
-  return r;
+  r
 }
 
 // The ops of a call that lowers to a fixed sequence, or none.
@@ -8204,7 +8204,7 @@ function call_ops(name: string): ir.Op[] {
 }
 
 function paired_op(name: string): bool {
-  return scalar_op(name) || sempair.pair_word_slot(name).is_some() || sempair.pair_lane_slot(name).is_some() || name.starts_with(sempair.word_as_prefix()) || sempair.pair_set_slot(name) >= 0;
+  scalar_op(name) || sempair.pair_word_slot(name).is_some() || sempair.pair_lane_slot(name).is_some() || name.starts_with(sempair.word_as_prefix()) || sempair.pair_set_slot(name) >= 0
 }
 
 function pair_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -8219,7 +8219,7 @@ function pair_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): 
     return r;
   }
   r = emit(r, ir.op_drop());
-  return emit(r, ir.op_const_i32(0));
+  emit(r, ir.op_const_i32(0))
 }
 
 function capture_pair_words(own r: irtables.LowerState, imm: i32): irtables.LowerState {
@@ -8240,7 +8240,7 @@ function capture_pair_words(own r: irtables.LowerState, imm: i32): irtables.Lowe
     r = emit(r, ir.op_store_local(base + slot));
     slot -= 1;
   }
-  return r;
+  r
 }
 
 function capture_scalar_words(own r: irtables.LowerState, defs: ssa.SInst[], imm: i32): irtables.LowerState {
@@ -8253,13 +8253,13 @@ function capture_scalar_words(own r: irtables.LowerState, defs: ssa.SInst[], imm
     r = emit(r, ir.op_store_local(lane));
     slot -= 1;
   }
-  return r;
+  r
 }
 
 function scalar_op(name: string): bool {
-  return name.starts_with(semscalarreturn.bits_name() + ":") || name.starts_with(semscalarreturn.as_name() + ":")
+  name.starts_with(semscalarreturn.bits_name() + ":") || name.starts_with(semscalarreturn.as_name() + ":")
     || name.starts_with(semscalarreturn.set_prefix()) || name.starts_with(semscalarreturn.word_prefix())
-    || name.starts_with(semscalarreturn.area_new_prefix()) || name.starts_with(semscalarreturn.area_set_prefix()) || name.starts_with(semscalarreturn.area_get_prefix());
+    || name.starts_with(semscalarreturn.area_new_prefix()) || name.starts_with(semscalarreturn.area_set_prefix()) || name.starts_with(semscalarreturn.area_get_prefix())
 }
 
 function scalar_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -8281,7 +8281,7 @@ function scalar_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst)
     return emit(r, ir.op_const_i32(0));
   }
   let encode = ins.str.starts_with(semscalarreturn.bits_name() + ":");
-  return scalar_conversion(r, f, ins, encode);
+  scalar_conversion(r, f, ins, encode)
 }
 
 function scalar_conversion(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, encode: bool): irtables.LowerState {
@@ -8307,7 +8307,7 @@ function scalar_conversion(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.
   if encode {
     return emit(r, ir.op_int_extend(ssasem.is_unsigned_int(ty) || ssasem.is_bool(ty)));
   }
-  return emit(r, ir.op_lane_wrap(ssasem.is_unsigned_int(ty) || ssasem.is_bool(ty)));
+  emit(r, ir.op_lane_wrap(ssasem.is_unsigned_int(ty) || ssasem.is_bool(ty)))
 }
 
 function return_scalar_words(own r: irtables.LowerState, b: ssa.SBlock): irtables.LowerState {
@@ -8321,7 +8321,7 @@ function return_scalar_words(own r: irtables.LowerState, b: ssa.SBlock): irtable
       }
     }
   }
-  return r;
+  r
 }
 
 function pair_payload(b: ssa.SBlock, slot: i32): i32 {
@@ -8334,7 +8334,7 @@ function pair_payload(b: ssa.SBlock, slot: i32): i32 {
       found = ins.args[0];
     }
   }
-  return found;
+  found
 }
 
 struct Lowered { found: bool, r: irtables.LowerState }
@@ -8379,12 +8379,12 @@ function dir_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     }
     return Lowered { found: true, r: emit(r, ir.op_dir_unlink(dir)) };
   }
-  return match m {
+  match m {
     "Dir.chmod" => Lowered { found: true, r: emit(r, ir.op_dir_chmod()) },
     "Dir.chown" => Lowered { found: true, r: emit(r, ir.op_dir_chown()) },
     "Dir.close" => Lowered { found: true, r: emit(r, ir.op_reader_close()) },
     _ => Lowered { found: false, r: r },
-  };
+  }
 }
 
 // A file opened under a directory. The plain forms push the flag word the
@@ -8404,14 +8404,14 @@ function dir_open_file_site(own r: irtables.LowerState, m: string): Lowered {
   if m == "Dir.open_writer_with" {
     return Lowered { found: true, r: emit(r, ir.op_dir_open_file(1)) };
   }
-  return Lowered { found: false, r: r };
+  Lowered { found: false, r: r }
 }
 
 function handle_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if ins.str == "open_dir" || ins.str.starts_with("Dir.") {
     return dir_site(r, ins);
   }
-  return match ins.str {
+  match ins.str {
     "stdin" => Lowered { found: true, r: emit(r, ir.op_const_i32(0)) },
     "stdout" => Lowered { found: true, r: emit(r, ir.op_const_i32(1)) },
     "stderr" => Lowered { found: true, r: emit(r, ir.op_const_i32(2)) },
@@ -8436,12 +8436,12 @@ function handle_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     "Writer.set_nonblocking" => Lowered { found: true, r: emit(r, ir.op_writer_nonblocking()) },
     "Writer.set_times" => Lowered { found: true, r: emit(r, ir.op_writer_set_times()) },
     _ => handle_metadata_site(r, ins),
-  };
+  }
 }
 
 function handle_metadata_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   let op = handle_method(ins.str);
-  return match op {
+  match op {
     "stat" => Lowered { found: true, r: emit(r, ir.op_fd_stat()) },
     "flags" => Lowered { found: true, r: emit(r, ir.op_fd_flags()) },
     "seek" => Lowered { found: true, r: emit(r, ir.op_reader_seek()) },
@@ -8457,7 +8457,7 @@ function handle_metadata_site(own r: irtables.LowerState, ins: ssa.SInst): Lower
     "termios_set" => Lowered { found: true, r: emit(r, ir.op_termios_set()) },
     "set_extproc" => Lowered { found: true, r: emit(r, ir.op_set_extproc()) },
     _ => Lowered { found: false, r: r },
-  };
+  }
 }
 
 function handle_method(name: string): string {
@@ -8474,11 +8474,11 @@ function handle_method(name: string): string {
       return m;
     }
   }
-  return "";
+  ""
 }
 
 function union_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
-  return match ins.str {
+  match ins.str {
     "env" | "config_get" => Lowered { found: true, r: emit(r, ir.op_env()) },
     "read_file" => Lowered { found: true, r: emit(r, ir.op_read_file()) },
     "read_file_bytes" => Lowered { found: true, r: emit(r, ir.packed(ir.op_read_file_bytes())) },
@@ -8492,11 +8492,11 @@ function union_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered
     "stat" => Lowered { found: true, r: emit(r, ir.op_stat()) },
     "lstat" => Lowered { found: true, r: emit(r, ir.op_lstat()) },
     _ => outcome_builtin_site(r, ins),
-  };
+  }
 }
 
 function outcome_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
-  return match ins.str {
+  match ins.str {
     "write_file" => Lowered { found: true, r: emit(r, ir.op_write_file()) },
     "write_file_bytes" => Lowered { found: true, r: emit(r, ir.packed(ir.op_write_file_bytes())) },
     "write_file_exec" => Lowered { found: true, r: emit(r, ir.op_write_file_exec()) },
@@ -8504,11 +8504,11 @@ function outcome_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lower
     "remove_dir_all" => Lowered { found: true, r: emit(r, ir.op_remove_dir_all()) },
     "remove_file" => Lowered { found: true, r: emit(r, ir.op_remove_file()) },
     _ => Lowered { found: false, r: r },
-  };
+  }
 }
 
 function value_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
-  return match ins.str {
+  match ins.str {
     "args" => Lowered { found: true, r: emit(r, ir.op_args()) },
     "set_args" => Lowered { found: true, r: emit(r, ir.op_call_direct("__fern_set_args", 1)) },
     "putchar" => Lowered { found: true, r: emit(r, ir.op_putchar()) },
@@ -8524,11 +8524,11 @@ function value_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered
     "__arr_push_shared_count" => Lowered { found: true, r: emit(r, ir.op_arr_push_shared_count()) },
     "__arr_push_shared_bytes" => Lowered { found: true, r: emit(r, ir.op_arr_push_shared_bytes()) },
     _ => host_builtin_site(r, ins),
-  };
+  }
 }
 
 function host_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
-  return match ins.str {
+  match ins.str {
     "random_bytes" => Lowered { found: true, r: emit(r, ir.packed(ir.op_random_bytes())) },
     "random_i32" => Lowered { found: true, r: emit(r, ir.op_random_i32()) },
     "monotonic_ns" => Lowered { found: true, r: emit(r, ir.op_monotonic_ns()) },
@@ -8538,22 +8538,22 @@ function host_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered 
     "sleep_ms" => Lowered { found: true, r: emit(r, ir.op_sleep_ms()) },
     "sleep_ns" => Lowered { found: true, r: emit(r, ir.op_sleep_ns()) },
     _ => os_query_site(r, ins),
-  };
+  }
 }
 
 function proc_leaf_op(name: string): ir.Op {
-  return match name {
+  match name {
     "proc_new_session" => ir.op_proc_new_session(),
     "proc_waitpid_nohang" => ir.op_proc_waitpid_nohang(),
     "proc_waitpid_status" => ir.op_proc_waitpid_status(),
     "proc_wait_any" => ir.op_proc_wait_any(),
     "proc_wait_any_nohang" => ir.op_proc_wait_any_nohang(),
     _ => ir.op_proc_waitpid(),
-  };
+  }
 }
 
 function is_worker_site(name: string): bool {
-  return name == "__worker_region" || name == "__worker_exit" || name == "__worker_reap" || name == "__worker_unmap" || ssasem.is_adopt_helper(name) || ssasem.is_root_helper(name);
+  name == "__worker_region" || name == "__worker_exit" || name == "__worker_reap" || name == "__worker_unmap" || ssasem.is_adopt_helper(name) || ssasem.is_root_helper(name)
 }
 
 function worker_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
@@ -8572,7 +8572,7 @@ function worker_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if ssasem.is_root_helper(ins.str) {
     return Lowered { found: true, r: emit(r, ir.op_send_root()) };
   }
-  return Lowered { found: true, r: emit(r, ir.op_send_adopt()) };
+  Lowered { found: true, r: emit(r, ir.op_send_adopt()) }
 }
 
 function os_query_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
@@ -8657,11 +8657,11 @@ function os_query_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if ins.str == "subprocess" {
     return Lowered { found: true, r: emit(r, ir.op_subprocess()) };
   }
-  return fs_op_site(r, ins);
+  fs_op_site(r, ins)
 }
 
 function fs_op_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
-  return match ins.str {
+  match ins.str {
     "temp_dir" => Lowered { found: true, r: emit(r, ir.op_temp_dir()) },
     "read_link_bytes" => Lowered { found: true, r: emit(r, ir.bytes_payload(ir.op_read_link())) },
     "read_link" => Lowered { found: true, r: emit(r, ir.op_read_link()) },
@@ -8690,11 +8690,11 @@ function fs_op_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     "chown_at" => Lowered { found: true, r: emit(r, ir.op_chown_at()) },
     "truncate" => Lowered { found: true, r: emit(r, ir.op_truncate()) },
     _ => os_floor_site(r, ins),
-  };
+  }
 }
 
 function os_floor_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
-  return match ins.str {
+  match ins.str {
     "set_file_times" => Lowered { found: true, r: emit(r, ir.op_set_file_times()) },
     "mknod" => Lowered { found: true, r: emit(r, ir.op_mknod()) },
     "chmod_at" => Lowered { found: true, r: emit(r, ir.op_chmod_at()) },
@@ -8713,11 +8713,11 @@ function os_floor_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     "termios_set" => Lowered { found: true, r: emit(r, ir.op_termios_set()) },
     "set_extproc" => Lowered { found: true, r: emit(r, ir.op_set_extproc()) },
     _ => os_floor_process_site(r, ins),
-  };
+  }
 }
 
 function pipe_op(name: string): ir.Op {
-  return if name == "pipe" { ir.op_pipe() } else { ir.op_pty_open() };
+  if name == "pipe" { ir.op_pipe() } else { ir.op_pty_open() }
 }
 
 function os_floor_process_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
@@ -8877,11 +8877,11 @@ function os_floor_process_site(own r: irtables.LowerState, ins: ssa.SInst): Lowe
   if ins.str == "wasm_poll" {
     return Lowered { found: true, r: emit(r, ir.op_wasm_poll()) };
   }
-  return builder_builtin_site(r, ins);
+  builder_builtin_site(r, ins)
 }
 
 function builder_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
-  return match ins.str {
+  match ins.str {
     "buf_new" => Lowered { found: true, r: emit(r, ir.op_buf_new()) },
     "buf_push" => Lowered { found: true, r: emit(r, ir.op_buf_push()) },
     "buf_push_range" => Lowered { found: true, r: emit(r, ir.op_buf_push_range()) },
@@ -8904,7 +8904,7 @@ function builder_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lower
     "buf_free" => Lowered { found: true, r: emit(r, ir.op_buf_free()) },
     "buf_clear" => Lowered { found: true, r: emit(r, ir.op_buf_clear()) },
     _ => Lowered { found: false, r: r },
-  };
+  }
 }
 
 // A system-register op. The register name is a string literal, so the op takes
@@ -8918,7 +8918,7 @@ function sysreg_site(own r: irtables.LowerState, defs: ssa.SInst[], ins: ssa.SIn
     return emit(r, ir.op_sysreg(ir.SysregReadKind, name));
   }
   r = emit(r, ir.op_load_local(ins.args[1]));
-  return emit(r, ir.op_sysreg(ir.SysregWriteKind, name));
+  emit(r, ir.op_sysreg(ir.SysregWriteKind, name))
 }
 
 struct LanePermutation { first: i32, second: i32, mode: i32 }
@@ -8940,7 +8940,7 @@ function unzipped_lanes(defs: ssa.SInst[], ins: ssa.SInst): Option[LanePermutati
   }
   // Modes 4 and 5 extract even and odd lanes. Modes 6 and 7 reverse them.
   let mode = 4 + (if outer.str == "__f32x4_zip_hi" { 1 } else { 0 }) + (if reversed { 2 } else { 0 });
-  return Some(LanePermutation { first: low.args[0], second: low.args[1], mode: mode });
+  Some(LanePermutation { first: low.args[0], second: low.args[1], mode: mode })
 }
 
 function lane_f32_argument(f: ssasem.Func, defs: ssa.SInst[], value: i32): i32 {
@@ -8951,7 +8951,7 @@ function lane_f32_argument(f: ssasem.Func, defs: ssa.SInst[], value: i32): i32 {
       return source.args[0];
     }
   }
-  return value;
+  value
 }
 
 // The largest number that a lane of the unsigned lane value `v` can have.
@@ -8978,7 +8978,7 @@ function lane_limit(defs: ssa.SInst[], v: i32, full: i64, depth: i32): i64 {
   if verb == "shr" && defs[d.args[1]].kind_tag == ssa.ConstIntIns {
     return lane_limit(defs, d.args[0], full, depth - 1) >> (defs[d.args[1]].imm & w - 1) as i64;
   }
-  return full;
+  full
 }
 
 // An unsigned lane has no narrow op. Each lane is held to the largest
@@ -8997,7 +8997,7 @@ function unsigned_narrow_site(own r: irtables.LowerState, defs: ssa.SInst[], ins
       r = emit(r, ir.op_lane(ir.ViminuKind, w));
     }
   }
-  return emit(r, ir.op_lane(ir.VinarrowuKind, w));
+  emit(r, ir.op_lane(ir.VinarrowuKind, w))
 }
 
 // The 16 bytes of an `of` whose arguments are all constants, as four words
@@ -9026,7 +9026,7 @@ function constant_lane_words(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst, 
       word = 0i64;
     }
   }
-  return words;
+  words
 }
 
 // The low 32 bits of `x`, as an i32.
@@ -9035,7 +9035,7 @@ function low_word(x: i64): i32 {
   if word >= 2147483648i64 {
     word -= 4294967296i64;
   }
-  return word as i32;
+  word as i32
 }
 
 // A builtin of an integer lane type. Its arguments are on the stack.
@@ -9080,7 +9080,7 @@ function integer_lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa
     r = emit(r, ir.op_lane(ir.VstoreKind, w));
     return emit(r, ir.op_const_i32(0));
   }
-  return emit(r, ir.op_lane(irtables.integer_lane_builtin_op(verb, signed), w));
+  emit(r, ir.op_lane(irtables.integer_lane_builtin_op(verb, signed), w))
 }
 
 function lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): irtables.LowerState {
@@ -9157,7 +9157,7 @@ function lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[]
     r = emit(r, ir.op_load_local(ins.args[k]));
     r = emit(r, ir.op_lane_at(ir.VreplaceKind, w, k));
   }
-  return r;
+  r
 }
 
 function intrinsic_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
@@ -9174,11 +9174,11 @@ function intrinsic_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     return mem;
   }
   r = mem.r;
-  return byte_scan_site(r, ins);
+  byte_scan_site(r, ins)
 }
 
 function bit_count_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
-  return match ins.str {
+  match ins.str {
     "__clz32" => Lowered { found: true, r: emit(r, ir.op_clz(32)) },
     "__ctz32" => Lowered { found: true, r: emit(r, ir.op_ctz(32)) },
     "__popcount32" => Lowered { found: true, r: emit(r, ir.op_popcount(32)) },
@@ -9187,18 +9187,18 @@ function bit_count_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     "__popcount64" => Lowered { found: true, r: emit(r, ir.op_popcount(64)) },
     "__mulhi_u64" => Lowered { found: true, r: emit(r, ir.op_bin(ir.MulhiUKind, 64, true)) },
     _ => Lowered { found: false, r: r },
-  };
+  }
 }
 
 function str_release(own r: irtables.LowerState): irtables.LowerState {
-  return emit(r, ir.op_call_direct("__fern_str_free", 1));
+  emit(r, ir.op_call_direct("__fern_str_free", 1))
 }
 
 function no_op_release(own r: irtables.LowerState, operands: i32): irtables.LowerState {
   for i in 0..operands {
     r = emit(r, ir.op_drop());
   }
-  return emit(r, ir.op_const_i32(0));
+  emit(r, ir.op_const_i32(0))
 }
 
 function box_free(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
@@ -9210,7 +9210,7 @@ function box_free(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerSta
   r = emit(r, ir.op_load_local(ins.args[1]));
   r = emit(r, ir.op_const_i32(8));
   r = emit(r, ir.op_bin(ir.AddKind, 0, false));
-  return emit(r, ir.op_free());
+  emit(r, ir.op_free())
 }
 
 function store_u8(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
@@ -9219,14 +9219,14 @@ function store_u8(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerSta
   r = emit(r, ir.op_load_local(ins.args[0]));
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_load_local(ins.args[1]));
-  return emit(r, ir.op_raw_store8());
+  emit(r, ir.op_raw_store8())
 }
 
 function str_bytes(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
   r = emit(r, ir.op_drop());
   r = emit(r, ir.op_drop());
   r = emit(r, ir.op_load_local(ins.args[0]));
-  return emit(r, ir.op_str_data());
+  emit(r, ir.op_str_data())
 }
 
 // The length store skips a constant box: the shared empty array is the one
@@ -9247,7 +9247,7 @@ function arr_set_len(own r: irtables.LowerState, ins: ssa.SInst): irtables.Lower
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_load_local(ins.args[0]));
   r = emit(r, ir.op_store_local(ins.args[0]));
-  return emit(r, ir.op_const_i32(0));
+  emit(r, ir.op_const_i32(0))
 }
 
 function checked_alloc_length(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
@@ -9260,7 +9260,7 @@ function checked_alloc_length(own r: irtables.LowerState, ins: ssa.SInst): irtab
   r = emit(r, ir.op_drop());
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_load_local(ins.args[0]));
-  return emit(r, ir.op_int_wrap(false));
+  emit(r, ir.op_int_wrap(false))
 }
 
 function raw_memory_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
@@ -9385,7 +9385,7 @@ function raw_memory_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if builtinsigs.device_intrinsic(ins.str) {
     return Lowered { found: true, r: emit(r, device_op(ins.str)) };
   }
-  return raw_floor_site(r, ins);
+  raw_floor_site(r, ins)
 }
 
 // The IR op of a device intrinsic. An MMIO or port access has the width that
@@ -9406,7 +9406,7 @@ function device_op(name: string): ir.Op {
   if builtinsigs.access_store(name) {
     return ir.op_mmio_store(builtinsigs.access_width(name));
   }
-  return ir.op_mmio_load(builtinsigs.access_width(name));
+  ir.op_mmio_load(builtinsigs.access_width(name))
 }
 
 // The IR kind of a privileged intrinsic such as __wfi.
@@ -9417,13 +9417,13 @@ function privileged_kind(name: string): Option[ir.OpKind] {
   let Some(kind) = ir.kind_named(slice_unchecked(name, 2, name.len()).to_owned()) else {
     return None;
   };
-  return if ir.is_privileged_kind(kind) { Some(kind) } else { None };
+  if ir.is_privileged_kind(kind) { Some(kind) } else { None }
 }
 
 struct RawOps { name: string, ops: ir.Op[] }
 
 function raw_floor_ops(): RawOps[] {
-  return [
+  [
     RawOps { name: "__raw_alloc", ops: [ir.op_raw_alloc()] },
     RawOps { name: "__raw_store8", ops: [ir.op_raw_store8()] },
     RawOps { name: "__raw_load8", ops: [ir.op_raw_load8()] },
@@ -9452,7 +9452,7 @@ function raw_floor_ops(): RawOps[] {
     RawOps { name: "__raw_utf8_blocks", ops: [ir.op_utf8_blocks()] },
     RawOps { name: "__rc_dec", ops: [ir.op_call_direct("__fern_rc_dec", 1)] },
     RawOps { name: "__rc_inc", ops: [ir.op_call_direct("__fern_rc_inc", 1)] },
-  ];
+  ]
 }
 
 function raw_floor_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
@@ -9467,7 +9467,7 @@ function raw_floor_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
       return Lowered { found: true, r: r };
     }
   }
-  return Lowered { found: false, r: r };
+  Lowered { found: false, r: r }
 }
 
 function byte_scan_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
@@ -9483,7 +9483,7 @@ function byte_scan_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if let Some(sha) = ir.sha_builtin_op(ins.str) {
     return Lowered { found: true, r: emit(r, sha) };
   }
-  return match ins.str {
+  match ins.str {
     "__sum_bytes" => Lowered { found: true, r: emit(r, ir.op_sum_bytes()) },
     "__scale_f64" => Lowered { found: true, r: emit(r, ir.op_scale_f64()) },
     "__crc32_cksum" => Lowered { found: true, r: emit(r, ir.op_crc32_cksum()) },
@@ -9504,11 +9504,11 @@ function byte_scan_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     "__mismatch_bytes" => Lowered { found: true, r: emit(r, ir.op_call_direct(ssabytes.mismatch_name(), 5)) },
     "__mismatch_bytes_str" => Lowered { found: true, r: emit(r, ir.packed(ir.op_mismatch_bytes_str())) },
     _ => Lowered { found: false, r: r },
-  };
+  }
 }
 
 function string_method_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
-  return match ins.str {
+  match ins.str {
     "string.to_ascii_upper" => Lowered { found: true, r: emit(r, ir.op_str_to_upper()) },
     "string.to_ascii_lower" => Lowered { found: true, r: emit(r, ir.op_str_to_lower()) },
     "string.trim" => Lowered { found: true, r: emit(r, ir.op_str_trim()) },
@@ -9517,14 +9517,14 @@ function string_method_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered
     "string.repeat" => Lowered { found: true, r: emit(r, ir.op_str_repeat()) },
     "string.replace" => Lowered { found: true, r: emit(r, ir.op_str_replace()) },
     _ => Lowered { found: false, r: r },
-  };
+  }
 }
 
 function runtime_helper_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if ins.str == "__fern_str_eq" {
     return Lowered { found: true, r: emit(r, ir.op_str_eq()) };
   }
-  return Lowered { found: false, r: r };
+  Lowered { found: false, r: r }
 }
 
 function builtin_site(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
@@ -9553,11 +9553,11 @@ function builtin_site(own r: irtables.LowerState, ins: ssa.SInst): irtables.Lowe
     return done.r;
   }
   r = done.r;
-  return emit(r, ir.op_call_direct(ins.str, ins.args.len()));
+  emit(r, ir.op_call_direct(ins.str, ins.args.len()))
 }
 
 function classified_end(k: ssaunits.Keeps, row: i32, pos: i32): bool {
-  return k.built[row] < 0 && !k.lives[row] && k.taken[row] == pos;
+  k.built[row] < 0 && !k.lives[row] && k.taken[row] == pos
 }
 
 // Each witness writes its local before use. A later row overwrites an
@@ -9574,7 +9574,7 @@ function begin_keeps(own r: irtables.LowerState, p: ssaunits.Plan, bpos: i32, ba
       }
     }
   }
-  return r;
+  r
 }
 
 // A construction has no row (-1), one row, or conflicting rows (-2).
@@ -9588,7 +9588,7 @@ function construction_keep(keeps: ssaunits.Keeps, pos: i32): i32 {
       found = row;
     }
   }
-  return found;
+  found
 }
 
 function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx: i32[][], links: i32[], b: ssa.SBlock, structs: irtables.StructTab, grows: ssaunits.GrowTable, maps: bool[], carry: ssaunits.Carry, bpos: i32, tokens: ssakeepregion.Bound): irtables.LowerState {
@@ -9682,7 +9682,7 @@ function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
     }
     pos += 1;
   }
-  return r;
+  r
 }
 
 // `labels` has the rank of the block of each open label, or -1. `opened` has
@@ -9691,7 +9691,7 @@ function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
 struct Emit { r: irtables.LowerState, labels: i32[], opened: i32[], depth: i32, why: string, steps: i32[][], links: i32[], no_reuse: bool, maps: bool[], carry: ssaunits.Carry, at: i32[], ranks: i32[], tokens: ssakeepregion.Bound, chains: Chains }
 
 function label_if(): i32 {
-  return -1;
+  -1
 }
 
 function push(own e: Emit, op: ir.Op, label: i32): Emit {
@@ -9701,11 +9701,11 @@ function push(own e: Emit, op: ir.Op, label: i32): Emit {
   if e.depth < e.labels.len() {
     return Emit { ...e, r: emit(e.r, op), labels: e.labels.with(e.depth, label), depth: e.depth + 1 };
   }
-  return Emit { ...e, r: emit(e.r, op), labels: e.labels.append(label), depth: e.depth + 1 };
+  Emit { ...e, r: emit(e.r, op), labels: e.labels.append(label), depth: e.depth + 1 }
 }
 
 function pop(own e: Emit): Emit {
-  return Emit { ...e, r: emit(e.r, ir.op_end()), depth: e.depth - 1 };
+  Emit { ...e, r: emit(e.r, ir.op_end()), depth: e.depth - 1 }
 }
 
 function depth(e: Emit, target: i32): i32 {
@@ -9723,7 +9723,7 @@ function depth(e: Emit, target: i32): i32 {
   if i < 0 {
     return -1;
   }
-  return e.depth - 1 - i;
+  e.depth - 1 - i
 }
 
 function order_ranks(f: ssa.SFunc, order: i32[], ids: i32): i32[] {
@@ -9736,11 +9736,11 @@ function order_ranks(f: ssa.SFunc, order: i32[], ids: i32): i32[] {
     out = out.with(f.blocks[order[i]].id, i);
     i -= 1;
   }
-  return out;
+  out
 }
 
 function jump(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[], position: i32, target: i32): Emit {
-  return jump_from(e, f, p, f.graph.blocks[order[position]].id, position, target, true);
+  jump_from(e, f, p, f.graph.blocks[order[position]].id, position, target, true)
 }
 
 // The edge from the block `from` to `target`, which the code at `position`
@@ -9766,7 +9766,7 @@ function jump_from(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, from: i32, pos
   if d < 0 {
     return Emit { ...e, why: "branch target has no open label" };
   }
-  return Emit { ...e, r: emit(e.r, ir.op_br(d)) };
+  Emit { ...e, r: emit(e.r, ir.op_br(d)) }
 }
 
 function set_return_words(own e: Emit, b: ssa.SBlock): Emit {
@@ -9787,7 +9787,7 @@ function set_return_words(own e: Emit, b: ssa.SBlock): Emit {
     }
     slot -= 1;
   }
-  return e;
+  e
 }
 
 // A block whose last instruction is the builtin exit has already left the
@@ -9797,7 +9797,7 @@ function ends_in_exit(f: ssasem.Func, b: ssa.SBlock): bool {
     return false;
   }
   let last = b.insts[b.insts.len() - 1];
-  return last.kind_tag == ssa.CallSem && last.str == "exit" && util.index_of_str(f.shadows, "exit") < 0;
+  last.kind_tag == ssa.CallSem && last.str == "exit" && util.index_of_str(f.shadows, "exit") < 0
 }
 
 // A chain of tests of the variant of one box: the block `head` tests it, and
@@ -9818,7 +9818,7 @@ function no_chains(n: i32): Chains {
   for _ in 0..n {
     of = of.append(-1);
   }
-  return Chains { list: [], of: of, skip: __alloc_bool(n) };
+  Chains { list: [], of: of, skip: __alloc_bool(n) }
 }
 
 // The test of the variant of a box that ends `b`: the box and the name of
@@ -9834,11 +9834,11 @@ function block_test(b: ssa.SBlock): Test {
       return Test { box: ins.args[0], name: ins.str };
     }
   }
-  return Test { box: -1, name: "" };
+  Test { box: -1, name: "" }
 }
 
 function quiet_step(s: ssaunits.Step): bool {
-  return s.supplies.len() == 0 && s.drops.len() == 0 && s.hand_roots.len() == 0 && s.hand_fields.len() == 0;
+  s.supplies.len() == 0 && s.drops.len() == 0 && s.hand_roots.len() == 0 && s.hand_fields.len() == 0
 }
 
 // Marks each block with one edge into it where the plan has a step that the
@@ -9860,11 +9860,11 @@ function loud_blocks(f: ssasem.Func, p: ssaunits.Plan, at: i32[]): bool[] {
       }
     }
   }
-  return loud;
+  loud
 }
 
 function quiet_edge(carry: ssaunits.Carry, pred: i32, id: i32): bool {
-  return ssaunits.carry_exits(carry, pred, id).len() == 0 && ssaunits.carry_nulls(carry, pred, id).len() == 0 && ssaunits.carry_held_edge(carry, pred, id) < 0;
+  ssaunits.carry_exits(carry, pred, id).len() == 0 && ssaunits.carry_nulls(carry, pred, id).len() == 0 && ssaunits.carry_held_edge(carry, pred, id) < 0
 }
 
 // The chain from the head `b`, or a chain with no entries.
@@ -9931,7 +9931,7 @@ function chain_from(f: ssasem.Func, loud: bool[], carry: ssaunits.Carry, at: i32
     let to = if k >= 0 { tos[k] } else { cur.term.f };
     c = Chain { ...c, from: c.from.append(from), to: c.to.append(to) };
   }
-  return Chain { ...c, from: c.from.append(cur.id), to: c.to.append(cur.term.f) };
+  Chain { ...c, from: c.from.append(cur.id), to: c.to.append(cur.term.f) }
 }
 
 // The chains of `f`. A function that suspends keeps its tests: the state
@@ -9956,7 +9956,7 @@ function chains_of(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at: 
       out = Chains { ...out, skip: out.skip.with(id, true) };
     }
   }
-  return out;
+  out
 }
 
 // The table of the chain `c`: one stub for each distinct edge of its entries,
@@ -9994,7 +9994,7 @@ function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i3
     e = pop(e);
     e = jump_from(e, f, p, froms[s], position, tos[s], s == froms.len() - 1);
   }
-  return e;
+  e
 }
 
 function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[], position: i32): Emit {
@@ -10038,7 +10038,7 @@ function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[],
   e = jump(e, f, p, order, position, b.term.t);
   e = Emit { ...e, r: emit(e.r, ir.op_else()) };
   e = jump(e, f, p, order, position, b.term.f);
-  return pop(e);
+  pop(e)
 }
 
 // The labels that the code opens before each place of the layout. `last` has
@@ -10064,7 +10064,7 @@ function loop_nest(l: ssalayout.Layout): LoopNest {
     }
     of = of.with(i, cur);
   }
-  return LoopNest { of: of, above: above };
+  LoopNest { of: of, above: above }
 }
 
 // The place where the label of `target` must be open for a jump from `from`.
@@ -10076,7 +10076,7 @@ function label_place(l: ssalayout.Layout, nest: LoopNest, from: i32, target: i32
     at = h;
     h = nest.above[h];
   }
-  return at;
+  at
 }
 
 function earliest(own first: i32[], l: ssalayout.Layout, nest: LoopNest, from: i32, target: i32, falls: bool): i32[] {
@@ -10087,7 +10087,7 @@ function earliest(own first: i32[], l: ssalayout.Layout, nest: LoopNest, from: i
   if first[target] < 0 || at < first[target] {
     return first.with(target, at);
   }
-  return first;
+  first
 }
 
 // A label opens at its first jump, or where the label of a nearer target
@@ -10138,7 +10138,7 @@ function labels_of(f: ssasem.Func, l: ssalayout.Layout, ranks: i32[], chains: Ch
     last = last.with(at, t);
     opens = opens.with(t, true);
   }
-  return Labels { last: last, next: next, opens: opens };
+  Labels { last: last, next: next, opens: opens }
 }
 
 // Opens the labels of `place` whose targets are after `low` and not after
@@ -10151,7 +10151,7 @@ function open_labels(own e: Emit, ls: Labels, place: i32, low: i32, high: i32): 
     }
     t = ls.next[t];
   }
-  return e;
+  e
 }
 
 function region(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, l: ssalayout.Layout, ls: Labels, first: i32, last: i32, looping: bool, structs: irtables.StructTab, grows: ssaunits.GrowTable): Emit {
@@ -10179,7 +10179,7 @@ function region(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, l: ssalayout.Layo
   if looping {
     e = pop(e);
   }
-  return e;
+  e
 }
 
 function place_views(own r: irtables.LowerState): irtables.LowerState {
@@ -10193,7 +10193,7 @@ function place_views(own r: irtables.LowerState): irtables.LowerState {
     }
     i += 1;
   }
-  return irtables.LowerState { ...r, ops: ops, n_locals: next };
+  irtables.LowerState { ...r, ops: ops, n_locals: next }
 }
 
 function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): irtables.LowerState {
@@ -10244,7 +10244,7 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
     }
   }
   let optimized = ireffects.optimize_ops(e.r.name, e.r.ops, e.r.n_params, e.r.n_locals);
-  return irtables.LowerState { ...e.r, ops: optimized.ops, n_locals: optimized.n_locals, unsuspended: unsuspended };
+  irtables.LowerState { ...e.r, ops: optimized.ops, n_locals: optimized.n_locals, unsuspended: unsuspended }
 }
 
 function aligned_rc(own r: irtables.LowerState, f: ssasem.Func): irtables.LowerState {
@@ -10266,16 +10266,16 @@ function aligned_rc(own r: irtables.LowerState, f: ssasem.Func): irtables.LowerS
     }
     i += 1;
   }
-  return irtables.LowerState { ...r, ops: ops };
+  irtables.LowerState { ...r, ops: ops }
 }
 
 function located_return(r: irtables.LowerState, block: i32): ir.Op {
   if block < 0 || block >= r.source_positions.terms.len() {
     return ir.op_return();
   }
-  return ir.Op { ...ir.op_return(), source: sourcepos.pack(r.source_positions.terms[block]) };
+  ir.Op { ...ir.op_return(), source: sourcepos.pack(r.source_positions.terms[block]) }
 }
 
 pub function lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): Result[Option[irtables.Lowered], irtables.LowerState] {
-  return irtables.lower_outcome(build_lower(f, modes, p, structs, grows, pure, view, susp, sw));
+  irtables.lower_outcome(build_lower(f, modes, p, structs, grows, pure, view, susp, sw))
 }

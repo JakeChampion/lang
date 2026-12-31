@@ -8,11 +8,11 @@ pub struct Boundary { params: i32[], owned_result: bool }
 pub struct Verdict { status: i32, function_name: string, point: i32, message: string }
 
 function verdict(f: ssa.SFunc, status: i32, point: i32, message: string): Verdict {
-  return Verdict { status: status, function_name: f.name, point: point, message: message };
+  Verdict { status: status, function_name: f.name, point: point, message: message }
 }
 
 pub function render(v: Verdict): string {
-  return v.function_name + ": physical credit at " + util.i32_to_string(v.point) + ": " + v.message;
+  v.function_name + ": physical credit at " + util.i32_to_string(v.point) + ": " + v.message
 }
 
 function filled(n: i32, value: i32): i32[] {
@@ -20,7 +20,7 @@ function filled(n: i32, value: i32): i32[] {
   for i in 0..n {
     out = out.append(value);
   }
-  return out;
+  out
 }
 
 struct Accounts { roots: i32[], credits: i32[], external: i32[], params: i32[] }
@@ -28,18 +28,18 @@ struct Accounts { roots: i32[], credits: i32[], external: i32[], params: i32[] }
 struct Progress { accounts: Accounts, result: Verdict }
 
 function empty_accounts(): Accounts {
-  return Accounts { roots: [], credits: [], external: [], params: [] };
+  Accounts { roots: [], credits: [], external: [], params: [] }
 }
 
 function rejected(f: ssa.SFunc, status: i32, point: i32, message: string): Progress {
-  return Progress { accounts: empty_accounts(), result: verdict(f, status, point, message) };
+  Progress { accounts: empty_accounts(), result: verdict(f, status, point, message) }
 }
 
 function initial(f: ssa.SFunc): Accounts {
-  return Accounts {
+  Accounts {
     roots: filled(f.nvals, -2), credits: filled(f.nvals, 0),
     external: filled(f.nvals, 0), params: filled(f.nparams, 0),
-  };
+  }
 }
 
 function boundary_error(f: ssa.SFunc, boundary: Boundary, ninst: i32): Verdict {
@@ -59,7 +59,7 @@ function boundary_error(f: ssa.SFunc, boundary: Boundary, ninst: i32): Verdict {
   if refs > 1 {
     return verdict(f, 2, -1, "parameter alias relationships not admitted");
   }
-  return verdict(f, 0, -1, "");
+  verdict(f, 0, -1, "")
 }
 
 function transfer(f: ssa.SFunc, boundary: Boundary, ops: ssa.SInst[], state: Accounts): Progress {
@@ -143,10 +143,10 @@ function transfer(f: ssa.SFunc, boundary: Boundary, ops: ssa.SInst[], state: Acc
     roots = roots.with(v, root);
     point += 1;
   }
-  return Progress {
+  Progress {
     accounts: Accounts { roots: roots, credits: credits, external: external, params: params },
     result: verdict(f, 0, point, ""),
-  };
+  }
 }
 
 function finish(f: ssa.SFunc, boundary: Boundary, result: i32, state: Accounts, point: i32): Verdict {
@@ -178,7 +178,7 @@ function finish(f: ssa.SFunc, boundary: Boundary, result: i32, state: Accounts, 
       return verdict(f, 1, point, "owned credit remains at return");
     }
   }
-  return verdict(f, 0, point, "certified physical credits");
+  verdict(f, 0, point, "certified physical credits")
 }
 
 struct BlockPositions { small: ssa.SBlock[], sparse: Map[i32, i32] }
@@ -193,7 +193,7 @@ function block_positions(f: ssa.SFunc): BlockPositions {
     let i = f.blocks.len() - 1 - back;
     sparse = sparse.insert(f.blocks[i].id, i);
   }
-  return BlockPositions { small: [], sparse: sparse };
+  BlockPositions { small: [], sparse: sparse }
 }
 
 function (p: BlockPositions) find(id: i32): i32 {
@@ -205,7 +205,7 @@ function (p: BlockPositions) find(id: i32): i32 {
     }
     return -1;
   }
-  return p.sparse.get_or(id, -1);
+  p.sparse.get_or(id, -1)
 }
 
 function structure(f: ssa.SFunc, positions: BlockPositions): Verdict {
@@ -262,7 +262,7 @@ function structure(f: ssa.SFunc, positions: BlockPositions): Verdict {
     }
     bi += 1;
   }
-  return verdict(f, 0, -1, "");
+  verdict(f, 0, -1, "")
 }
 
 function edge(f: ssa.SFunc, b: ssa.SBlock, pred: i32, state: Accounts): Progress {
@@ -277,7 +277,7 @@ function edge(f: ssa.SFunc, b: ssa.SBlock, pred: i32, state: Accounts): Progress
       roots = roots.with(op.result, state.roots[a]);
     }
   }
-  return Progress { accounts: Accounts { ...state, roots: roots }, result: verdict(f, 0, b.id, "") };
+  Progress { accounts: Accounts { ...state, roots: roots }, result: verdict(f, 0, b.id, "") }
 }
 
 function join(f: ssa.SFunc, b: ssa.SBlock, a: Accounts, other: Accounts): Progress {
@@ -295,7 +295,7 @@ function join(f: ssa.SFunc, b: ssa.SBlock, a: Accounts, other: Accounts): Progre
       return rejected(f, 2, b.id, "path-dependent phi identity not admitted");
     }
   }
-  return Progress { accounts: Accounts { ...a, roots: roots }, result: verdict(f, 0, b.id, "") };
+  Progress { accounts: Accounts { ...a, roots: roots }, result: verdict(f, 0, b.id, "") }
 }
 
 function dense(f: ssa.SFunc, positions: BlockPositions): ssa.SFunc {
@@ -316,7 +316,7 @@ function dense(f: ssa.SFunc, positions: BlockPositions): ssa.SFunc {
     blocks = blocks.append(ssa.SBlock { ...b, id: i, preds: preds, term: term });
     i += 1;
   }
-  return ssa.SFunc { ...f, blocks: blocks, entry: positions.find(f.entry) };
+  ssa.SFunc { ...f, blocks: blocks, entry: positions.find(f.entry) }
 }
 
 function loop_members(f: ssa.SFunc, dom: ssadeps.Dom): i32[] {
@@ -351,7 +351,7 @@ function loop_members(f: ssa.SFunc, dom: ssadeps.Dom): i32[] {
     }
     from += 1;
   }
-  return members;
+  members
 }
 
 function invariant(f: ssa.SFunc, header: i32, initial: Accounts, back: Accounts): Verdict {
@@ -363,7 +363,7 @@ function invariant(f: ssa.SFunc, header: i32, initial: Accounts, back: Accounts)
       return verdict(f, 2, header, "loop alias invariant is not admitted");
     }
   }
-  return verdict(f, 0, header, "");
+  verdict(f, 0, header, "")
 }
 
 pub function check(f: ssa.SFunc, boundary: Boundary): Verdict {
@@ -487,5 +487,5 @@ pub function check(f: ssa.SFunc, boundary: Boundary): Verdict {
   if qi != f.blocks.len() {
     return verdict(f, 2, -1, "cycle or unreachable block not admitted");
   }
-  return verdict(f, 0, qi, "certified physical credits");
+  verdict(f, 0, qi, "certified physical credits")
 }

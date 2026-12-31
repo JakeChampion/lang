@@ -20,16 +20,16 @@ pub struct Plan { flats: Flat[], keys: util.NameIndex, refused: string[] }
 pub function no_plan(): Plan {
   let none: Flat[] = [];
   let keys: string[] = [];
-  return Plan { flats: none, keys: util.name_index(keys), refused: keys };
+  Plan { flats: none, keys: util.name_index(keys), refused: keys }
 }
 
 pub function is_empty(p: Plan): bool {
-  return p.flats.len() == 0;
+  p.flats.len() == 0
 }
 
 // The plan lays out each array of the record type t flat.
 pub function planned(p: Plan, t: typeinfo.Type): bool {
-  return p.keys.find(ssasem.type_key(t)) >= 0;
+  p.keys.find(ssasem.type_key(t)) >= 0
 }
 
 // The index of the flat record whose array type is t.
@@ -40,15 +40,15 @@ pub function flat_of(p: Plan, t: typeinfo.Type): Option[i32] {
       return Some(at);
     }
   }
-  return None;
+  None
 }
 
 function narrow_field(t: typeinfo.Type): bool {
-  return ssasem.is_i32(t) || ssasem.is_u32(t) || ssasem.is_u16(t) || ssasem.is_i16(t) || ssasem.is_u8(t);
+  ssasem.is_i32(t) || ssasem.is_u32(t) || ssasem.is_u16(t) || ssasem.is_i16(t) || ssasem.is_u8(t)
 }
 
 function wide_field(t: typeinfo.Type): bool {
-  return ssasem.is_i64(t) || ssasem.is_u64(t) || ssasem.is_usize(t);
+  ssasem.is_i64(t) || ssasem.is_u64(t) || ssasem.is_usize(t)
 }
 
 function candidate(f: ssasem.Func, r: semrecords.Record): bool {
@@ -60,7 +60,7 @@ function candidate(f: ssasem.Func, r: semrecords.Record): bool {
       return false;
     }
   }
-  return typeinfo.is_record(r.ty) && !typeinfo.is_cell(r.ty) && !ssasem.has_finalizer(f, r.ty);
+  typeinfo.is_record(r.ty) && !typeinfo.is_cell(r.ty) && !ssasem.has_finalizer(f, r.ty)
 }
 
 function slot_of(r: semrecords.Record): typeinfo.Type {
@@ -69,7 +69,7 @@ function slot_of(r: semrecords.Record): typeinfo.Type {
       return typeinfo.t_i64();
     }
   }
-  return typeinfo.t_i32();
+  typeinfo.t_i32()
 }
 
 // `seen` holds the record and enum types whose fields a scan already read. A second read of them marks nothing new.
@@ -83,11 +83,11 @@ function unmarked(s: Scan, t: typeinfo.Type): Option[i32] {
       return Some(at);
     }
   }
-  return None;
+  None
 }
 
 function mark(own s: Scan, at: i32, why: string): Scan {
-  return Scan { ...s, bad: s.bad.with(at, true), why: s.why.with(at, why) };
+  Scan { ...s, bad: s.bad.with(at, true), why: s.why.with(at, why) }
 }
 
 // An array of a candidate is allowed only at the top of a value's type, or
@@ -128,19 +128,19 @@ function nested(own s: Scan, t: typeinfo.Type, top: bool, why: string): Scan {
     }
     return nested(s, fn.ret_type, false, why);
   }
-  return s;
+  s
 }
 
 function direct(s: Scan, t: typeinfo.Type): Option[i32] {
   if let typeinfo.TypeArray(a) = t {
     return unmarked(s, a.elem);
   }
-  return None;
+  None
 }
 
 function array_read(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.ArrayGetSem && ins.args.len() == 2 && ins.str == ""
-    && (ins.imm == 0 || ins.imm == 1 || ins.imm == ssasem.below_proven());
+  ins.kind_tag == ssa.ArrayGetSem && ins.args.len() == 2 && ins.str == ""
+    && (ins.imm == 0 || ins.imm == 1 || ins.imm == ssasem.below_proven())
 }
 
 function allowed_use(ins: ssa.SInst, pos: i32, calls: util.NameIndex): bool {
@@ -154,7 +154,7 @@ function allowed_use(ins: ssa.SInst, pos: i32, calls: util.NameIndex): bool {
   if pos != 0 {
     return false;
   }
-  return array_read(ins) || k == ssa.LengthSem || k == ssa.WithSem || k == ssa.AppendSem || k == ssa.ArrSliceSem || k == ssa.ArrSwapSem;
+  array_read(ins) || k == ssa.LengthSem || k == ssa.WithSem || k == ssa.AppendSem || k == ssa.ArrSliceSem || k == ssa.ArrSwapSem
 }
 
 function allowed_result(ins: ssa.SInst, calls: util.NameIndex): bool {
@@ -162,8 +162,8 @@ function allowed_result(ins: ssa.SInst, calls: util.NameIndex): bool {
   if k == ssa.CallSem {
     return calls.has(ins.str) || ssasem.is_unique_check(ins.str);
   }
-  return k == ssa.PhiIns || k == ssa.CopyIns || k == ssa.ParamIns || k == ssa.TupleGetSem || k == ssa.ArrayNewSem || k == ssa.ArrayReserveSem
-    || k == ssa.AppendSem || k == ssa.WithSem || k == ssa.ArrSliceSem || k == ssa.ArrConcatSem || k == ssa.ArrSwapSem;
+  k == ssa.PhiIns || k == ssa.CopyIns || k == ssa.ParamIns || k == ssa.TupleGetSem || k == ssa.ArrayNewSem || k == ssa.ArrayReserveSem
+    || k == ssa.AppendSem || k == ssa.WithSem || k == ssa.ArrSliceSem || k == ssa.ArrConcatSem || k == ssa.ArrSwapSem
 }
 
 // `read` has the starts of the tables that an earlier function gave to the scan.
@@ -216,7 +216,7 @@ function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan 
       s = nested(s, c, false, why);
     }
   }
-  return s;
+  s
 }
 
 function scan_body(own s: Scan, f: ssasem.Func, calls: util.NameIndex): Scan {
@@ -242,7 +242,7 @@ function scan_body(own s: Scan, f: ssasem.Func, calls: util.NameIndex): Scan {
       }
     }
   }
-  return s;
+  s
 }
 
 // `funcs[i]` is lowered when `live[i]`. `closed[i]` marks a function that no
@@ -299,7 +299,7 @@ pub function plan(funcs: ssasem.Func[], live: bool[], closed: bool[], names: str
       refused = refused.append(s.keys[i] + ": " + s.why[i]);
     }
   }
-  return Plan { flats: flats, keys: util.name_index(keys), refused: refused };
+  Plan { flats: flats, keys: util.name_index(keys), refused: refused }
 }
 
 // The type of a flat array is the array of its slots.
@@ -317,7 +317,7 @@ pub function retype(p: Plan, t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeArray(a) = t {
     return typeinfo.TypeArray(typeinfo.TypeArray { elem: p.flats[at].slot, view: a.view });
   }
-  return t;
+  t
 }
 
 pub function retype_contract(p: Plan, c: ssasem.Contract): ssasem.Contract {
@@ -325,7 +325,7 @@ pub function retype_contract(p: Plan, c: ssasem.Contract): ssasem.Contract {
   for t in c.params {
     params = params.append(retype(p, t));
   }
-  return ssasem.Contract { ...c, name: renamed(p, c.name, c.result), params: params, result: retype(p, c.result) };
+  ssasem.Contract { ...c, name: renamed(p, c.name, c.result), params: params, result: retype(p, c.result) }
 }
 
 // The uniqueness check of a flat array is the check of the array of its slots.
@@ -333,59 +333,59 @@ function renamed(p: Plan, name: string, t: typeinfo.Type): string {
   if ssasem.is_unique_check(name) && flat_of(p, t).is_some() {
     return ssasem.unique_check_name(retype(p, t));
   }
-  return name;
+  name
 }
 
 // `at` is the value that the last step gave.
 struct Body { values: typeinfo.Type[], insts: ssa.SInst[], at: i32 }
 
 function put(own b: Body, kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): Body {
-  return keep(b, ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false });
+  keep(b, ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false })
 }
 
 function keep(own b: Body, ins: ssa.SInst): Body {
-  return Body { ...b, insts: b.insts.append(ins), at: ins.result };
+  Body { ...b, insts: b.insts.append(ins), at: ins.result }
 }
 
 // The result of the new instruction is the next value.
 function def(own b: Body, kind: ssa.InstKind, args: i32[], imm: i32, str: string, t: typeinfo.Type): Body {
   let id = b.values.len();
   b = Body { ...b, values: b.values.append(t) };
-  return put(b, kind, id, args, imm, str);
+  put(b, kind, id, args, imm, str)
 }
 
 function def_binary(own b: Body, args: i32[], imm: i32, op: ast.Operator, t: typeinfo.Type): Body {
   let id = b.values.len();
   b = Body { ...b, values: b.values.append(t) };
-  return keep(b, ssa.semantic_binary(id, args, imm, op));
+  keep(b, ssa.semantic_binary(id, args, imm, op))
 }
 
 function given(own b: Body, v: i32): Body {
-  return Body { ...b, at: v };
+  Body { ...b, at: v }
 }
 
 function constant(own b: Body, n: i32): Body {
-  return def(b, ssa.ConstIntIns, [], n, "", typeinfo.t_i32());
+  def(b, ssa.ConstIntIns, [], n, "", typeinfo.t_i32())
 }
 
 function binary(own b: Body, op: ast.Operator, x: i32, n: i32): Body {
   b = constant(b, n);
   let y = b.at;
-  return def_binary(b, [x, y], 0, op, typeinfo.t_i32());
+  def_binary(b, [x, y], 0, op, typeinfo.t_i32())
 }
 
 function scaled(own b: Body, i: i32, k: i32): Body {
   if k == 1 {
     return given(b, i);
   }
-  return binary(b, ast.MulOp, i, k);
+  binary(b, ast.MulOp, i, k)
 }
 
 function offset(own b: Body, base: i32, j: i32): Body {
   if j == 0 {
     return given(b, base);
   }
-  return binary(b, ast.AddOp, base, j);
+  binary(b, ast.AddOp, base, j)
 }
 
 // i * k + j, as an index that is negative when i is. A read that a guard
@@ -397,7 +397,7 @@ function signed(own b: Body, i: i32, k: i32, j: i32): Body {
   let s0 = b.at;
   b = offset(b, s0, j);
   let at = b.at;
-  return def_binary(b, [at, bad], 0, ast.BitOrOp, typeinfo.t_i32());
+  def_binary(b, [at, bad], 0, ast.BitOrOp, typeinfo.t_i32())
 }
 
 // The index of slot j of element i for a read or a write with check `imm`.
@@ -405,7 +405,7 @@ function checked_index(own b: Body, i: i32, k: i32, j: i32, imm: i32): Body {
   if imm == ssasem.below_proven() {
     return signed(b, i, k, j);
   }
-  return guarded(b, i, k, j, element_limit(k));
+  guarded(b, i, k, j, element_limit(k))
 }
 
 // i * k + j, as an index that is -1 when i is outside 0..=limit. A product
@@ -423,28 +423,28 @@ function guarded(own b: Body, i: i32, k: i32, j: i32, limit: i32): Body {
   let cur2 = b.at;
   b = offset(b, cur2, j);
   let at = b.at;
-  return def_binary(b, [at, bad], 0, ast.BitOrOp, typeinfo.t_i32());
+  def_binary(b, [at, bad], 0, ast.BitOrOp, typeinfo.t_i32())
 }
 
 function max_i32(): i32 {
-  return 2147483647;
+  2147483647
 }
 
 // The largest index of an element of an array of k slots for each element.
 function element_limit(k: i32): i32 {
-  return max_i32() / k - 1;
+  max_i32() / k - 1
 }
 
 // A slice bound can also be the length.
 function bound_limit(k: i32): i32 {
-  return max_i32() / k;
+  max_i32() / k
 }
 
 function converted(own b: Body, v: i32, from: typeinfo.Type, to: typeinfo.Type): Body {
   if semtypes.equal(from, to) {
     return given(b, v);
   }
-  return def(b, ssa.CastSem, [v], 0, "", to);
+  def(b, ssa.CastSem, [v], 0, "", to)
 }
 
 function slot_ids(own b: Body, fl: Flat, v: i32): Got {
@@ -455,7 +455,7 @@ function slot_ids(own b: Body, fl: Flat, v: i32): Got {
     b = converted(b, cur3, fl.fields[j].ty, fl.slot);
     ids = ids.append(b.at);
   }
-  return Got { b: b, ids: ids };
+  Got { b: b, ids: ids }
 }
 
 struct Got { b: Body, ids: i32[] }
@@ -463,7 +463,7 @@ struct Got { b: Body, ids: i32[] }
 function slot_read(own b: Body, fl: Flat, a: i32, at: i32, imm: i32, j: i32): Body {
   b = def(b, ssa.ArrayGetSem, [a, at], imm, "", fl.slot);
   let got = b.at;
-  return converted(b, got, fl.slot, fl.fields[j].ty);
+  converted(b, got, fl.slot, fl.fields[j].ty)
 }
 
 // `fields[v]` holds a value for each field of the element that read v gives,
@@ -475,7 +475,7 @@ function whole_use(own whole: bool[], v: i32): bool[] {
   if v >= 0 && v < whole.len() {
     whole = whole.with(v, true);
   }
-  return whole;
+  whole
 }
 
 function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
@@ -536,7 +536,7 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
     }
     fields = fields.append(ids);
   }
-  return Split { b: b, parts: Parts { fields: fields } };
+  Split { b: b, parts: Parts { fields: fields } }
 }
 
 struct Split { b: Body, parts: Parts }
@@ -548,7 +548,7 @@ function slot_into(own b: Body, fl: Flat, a: i32, at: i32, imm: i32, j: i32, int
   }
   b = def(b, ssa.ArrayGetSem, [a, at], imm, "", fl.slot);
   let got = b.at;
-  return put(b, ssa.CastSem, into, [got], 0, "");
+  put(b, ssa.CastSem, into, [got], 0, "")
 }
 
 // The read of element i when each use reads a field: one read checks the
@@ -583,7 +583,7 @@ function projected(own b: Body, fl: Flat, ins: ssa.SInst, ids: i32[]): Body {
       b = slot_into(b, fl, a, at, 1, j, ids[j]);
     }
   }
-  return b;
+  b
 }
 
 // The read of element i makes the record from its slots. The read of the
@@ -612,7 +612,7 @@ function read(own b: Body, fl: Flat, ins: ssa.SInst): Body {
       parts = parts.with(j, b.at);
     }
   }
-  return put(b, ssa.RecordNewSem, ins.result, parts, 0, "");
+  put(b, ssa.RecordNewSem, ins.result, parts, 0, "")
 }
 
 // The swap of elements i and j swaps each pair of their slots. The swap of the
@@ -644,7 +644,7 @@ function swap(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body
     b = slot_swap(b, fl, arr, at_i, at_j, 1, result, words);
     arr = b.at;
   }
-  return b;
+  b
 }
 
 // Swaps two slots of `arr` into `result`, or into a new value when `result` is
@@ -657,7 +657,7 @@ function slot_swap(own b: Body, fl: Flat, arr: i32, at_i: i32, at_j: i32, imm: i
   let y = b.at;
   b = def(b, ssa.WithSem, [arr, at_i, y], 1, "", words);
   let first = b.at;
-  return if result >= 0 { put(b, ssa.WithSem, result, [first, at_j, x], 1, "") } else { def(b, ssa.WithSem, [first, at_j, x], 1, "", words) };
+  if result >= 0 { put(b, ssa.WithSem, result, [first, at_j, x], 1, "") } else { def(b, ssa.WithSem, [first, at_j, x], 1, "", words) }
 }
 
 // The write of element i writes its slots, the last slot first, so that the
@@ -689,7 +689,7 @@ function write(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Bod
       arr = b.at;
     }
   }
-  return b;
+  b
 }
 
 function push(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body {
@@ -706,7 +706,7 @@ function push(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body
       arr = b.at;
     }
   }
-  return b;
+  b
 }
 
 function literal(own b: Body, fl: Flat, ins: ssa.SInst): Body {
@@ -716,7 +716,7 @@ function literal(own b: Body, fl: Flat, ins: ssa.SInst): Body {
     b = got.b;
     all = util.append_all(all, got.ids);
   }
-  return put(b, ssa.ArrayNewSem, ins.result, all, ins.imm, ins.str);
+  put(b, ssa.ArrayNewSem, ins.result, all, ins.imm, ins.str)
 }
 
 // A length is never negative, and an unsigned division by k is the shorter one.
@@ -730,7 +730,7 @@ function length(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   let k = b.at;
   b = def_binary(b, [w, k], 0, ast.DivOp, unsigned);
   let n = b.at;
-  return put(b, ssa.CastSem, ins.result, [n], 0, "");
+  put(b, ssa.CastSem, ins.result, [n], 0, "")
 }
 
 function slice(own b: Body, fl: Flat, ins: ssa.SInst): Body {
@@ -739,7 +739,7 @@ function slice(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   let lo = b.at;
   b = guarded(b, ins.args[2], k, 0, bound_limit(k));
   let hi = b.at;
-  return put(b, ssa.ArrSliceSem, ins.result, [ins.args[0], lo, hi], ins.imm, ins.str);
+  put(b, ssa.ArrSliceSem, ins.result, [ins.args[0], lo, hi], ins.imm, ins.str)
 }
 
 // The count of a range concat, in slots. A count outside 0..=limit stays
@@ -766,7 +766,7 @@ function counted_slots(own b: Body, n: i32, k: i32): Body {
   let s0 = b.at;
   b = def_binary(b, [s0, keep], 0, ast.BitAndOp, typeinfo.t_i32());
   let kept = b.at;
-  return def_binary(b, [kept, forced], 0, ast.BitOrOp, typeinfo.t_i32());
+  def_binary(b, [kept, forced], 0, ast.BitOrOp, typeinfo.t_i32())
 }
 
 // A concat of the `n` elements of `src` from `from` copies their slots.
@@ -776,13 +776,13 @@ function range_concat(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   let from = b.at;
   b = counted_slots(b, ins.args[3], k);
   let n = b.at;
-  return keep(b, ssa.SInst { ...ins, args: [ins.args[0], ins.args[1], from, n] });
+  keep(b, ssa.SInst { ...ins, args: [ins.args[0], ins.args[1], from, n] })
 }
 
 function reserve(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   b = scaled(b, ins.args[0], fl.fields.len());
   let n = b.at;
-  return put(b, ssa.ArrayReserveSem, ins.result, [n], ins.imm, ins.str);
+  put(b, ssa.ArrayReserveSem, ins.result, [n], ins.imm, ins.str)
 }
 
 function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: ssa.SInst): Body {
@@ -839,7 +839,7 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
       }
     }
   }
-  return keep(b, ins);
+  keep(b, ins)
 }
 
 pub struct Rewritten { f: ssasem.Func, changed: bool }
@@ -887,5 +887,5 @@ pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
   for v in 0..parts.fields.len() {
     flat = flat.with(v, parts.fields[v].len() > 0);
   }
-  return Rewritten { f: ssasem.Func { ...f, values: values, params: params, result: retype(p, f.result), calls: calls, dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: ssasem.pieces_kept(f.dbg_pieces, flat), graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks }, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
+  Rewritten { f: ssasem.Func { ...f, values: values, params: params, result: retype(p, f.result), calls: calls, dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: ssasem.pieces_kept(f.dbg_pieces, flat), graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks }, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true }
 }

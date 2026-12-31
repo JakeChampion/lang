@@ -79,7 +79,7 @@ pub enum Level {
 
 // The word for the level `level`.
 pub function name(level: Level): string {
-  return match level {
+  match level {
     Normal => "none",
     Light => "light",
     Moderate => "moderate",
@@ -87,13 +87,13 @@ pub function name(level: Level): string {
     Critical => "critical",
     Emergency => "emergency",
     Shutdown => "shutdown",
-  };
+  }
 }
 
 // The level for a number of `AThermalStatus`. It is Normal for a number that
 // is not a level, such as the -1 of an error.
 pub function level_of(number: i32): Level {
-  return match number {
+  match number {
     1 => Light,
     2 => Moderate,
     3 => Severe,
@@ -101,7 +101,7 @@ pub function level_of(number: i32): Level {
     5 => Emergency,
     6 => Shutdown,
     _ => Normal,
-  };
+  }
 }
 ```
 
@@ -120,6 +120,6 @@ pub function status(ctx: usize): Level {
   }
   let got = c_status(manager);
   c_release(manager);
-  return level_of(got);
+  level_of(got)
 }
 ```

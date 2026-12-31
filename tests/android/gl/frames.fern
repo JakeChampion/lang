@@ -17,7 +17,7 @@ function frame_id(display: usize, surface: usize, out: usize): i32 {
   unsafe {
     __store_i64(out, 41i64);
   }
-  return 1;
+  1
 }
 
 @callback("frame_times")
@@ -42,7 +42,7 @@ function time_of(frame: i64, at: i32): i64 {
   if at == 2 {
     return -1i64;
   }
-  return 500i64 + at as i64;
+  500i64 + at as i64
 }
 
 // eglGetFrameTimestampsANDROID, for the three times that the canvas asks
@@ -61,11 +61,11 @@ function frame_times(display: usize, surface: usize, frame: i64, count: i32, nam
       __store_i64(out + (i * 8) as usize, time_of(frame, at));
     }
   }
-  return 1;
+  1
 }
 
 function same(t: gl.FrameTimes, done: i64, taken: i64, shown: i64): bool {
-  return t.done_ns == done && t.taken_ns == taken && t.shown_ns == shown;
+  t.done_ns == done && t.taken_ns == taken && t.shown_ns == shown
 }
 
 // Each check is a digit of the result:
@@ -90,9 +90,9 @@ pub function check(): i32 {
     n += 100;
   }
   gl.close(c);
-  return n;
+  n
 }
 
 function main(): i32 {
-  return 0;
+  0
 }

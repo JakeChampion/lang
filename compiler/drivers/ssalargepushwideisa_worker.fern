@@ -12,11 +12,11 @@ function word(input: [u8], at: i32): i64 {
   for index in 0..4 {
     result |= input[at + index] as i64 << (index * 8) as i64;
   }
-  return result;
+  result
 }
 
 function encoded(value: string): string {
-  return if value == "" { "-" } else { hex.encode(value.bytes()) };
+  if value == "" { "-" } else { hex.encode(value.bytes()) }
 }
 
 function emit(id: i32, source: string): () {
@@ -52,7 +52,7 @@ function frame(input: [u8], at: i32): i32 {
     emit(id as i32, source);
     return end;
   }
-  return -1;
+  -1
 }
 
 pub function main(): i32 {
@@ -68,5 +68,5 @@ pub function main(): i32 {
     }
     at = next;
   }
-  return 0;
+  0
 }

@@ -23,7 +23,7 @@ func readSelfHost(t *testing.T) string {
 
 func fernListBody(t *testing.T, src, name string) string {
 	t.Helper()
-	m := regexp.MustCompile(`(?s)(?:pub )?function ` + name + `\(\): (?:string|i32)\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(src)
+	m := regexp.MustCompile(`(?s)(?:pub )?function ` + name + `\(\): (?:string|i32)\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(src)
 	if m == nil {
 		t.Fatalf("no %s() list found — the extraction pattern has gone stale, which would make this test vacuous", name)
 	}
@@ -181,7 +181,7 @@ func TestStdErrnoTextMatches(t *testing.T) {
 		}
 	}
 	for _, prefix := range []string{UnknownPrefix, DarwinUnknownPrefix} {
-		if !strings.Contains(src, `return "`+prefix+`" + n.to_string();`) {
+		if !strings.Contains(src, `"`+prefix+`" + n.to_string()`) {
 			t.Errorf("std/errno's text does not build %q and the number", prefix)
 		}
 	}
@@ -189,7 +189,7 @@ func TestStdErrnoTextMatches(t *testing.T) {
 
 func TestSelfHostUnknownPrefixMatches(t *testing.T) {
 	src := readSelfHost(t)
-	m := regexp.MustCompile(`(?s)pub function strerror_unknown_prefix\(k: Kernel\): string \{.*?if k == Arm64DarwinKernel \{\s*return "([^"]*)";\s*\}\s*return "([^"]*)";`).FindStringSubmatch(src)
+	m := regexp.MustCompile(`(?s)pub function strerror_unknown_prefix\(k: Kernel\): string \{.*?if k == Arm64DarwinKernel \{\s*return "([^"]*)";\s*\}\s*"([^"]*)"\n`).FindStringSubmatch(src)
 	if m == nil {
 		t.Fatalf("no strerror_unknown_prefix() found in %s — the extraction pattern has gone stale, which would make this test vacuous", selfHostSrc)
 	}

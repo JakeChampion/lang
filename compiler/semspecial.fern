@@ -15,11 +15,11 @@ import "./ir";
 pub struct Specialized { funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], from: i32[], changed: bool[], contracts: ssasem.Contract[] }
 
 function max_clones(): i32 {
-  return 64;
+  64
 }
 
 function max_clone_insts(): i32 {
-  return 2000;
+  2000
 }
 
 // A call to a function in kept stays as it is: a later pass reads that call
@@ -39,7 +39,7 @@ pub function specialize(funcs: ssasem.Func[], names: string[], modes: passing.Mo
     }
     i += 1;
   }
-  return r.st;
+  r.st
 }
 
 struct Round { st: Specialized, ix: util.NameIndex, ok: bool[], base: i32, kept: util.NameIndex }
@@ -79,7 +79,7 @@ function calls_bound(r0: Round, at: i32): Round {
     let g = ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: unread_closures_dropped(f.graph, blocks) }, calls: calls };
     r = Round { ...r, st: Specialized { ...r.st, funcs: r.st.funcs.with(at, g), changed: r.st.changed.with(at, true) } };
   }
-  return r;
+  r
 }
 
 // The arguments of a call, in order, that are capture-free closures the
@@ -106,7 +106,7 @@ function bound_args(known: string[], r: Round, ins: ssa.SInst): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The blocks without the capture-free closures that only the rewritten calls
@@ -123,13 +123,13 @@ function unread_closures_dropped(g: ssa.SFunc, blocks: ssa.SBlock[]): ssa.SBlock
     }
     out = out.append(ssa.SBlock { ...b, insts: insts });
   }
-  return out;
+  out
 }
 
 struct Cloned { r: Round, at: i32, contract: ssasem.Contract }
 
 function refused(r: Round): Cloned {
-  return Cloned { r: r, at: -1, contract: ssasem.Contract { name: "", params: [], modes: [], result: typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }) } };
+  Cloned { r: r, at: -1, contract: ssasem.Contract { name: "", params: [], modes: [], result: typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }) } }
 }
 
 // The clone of callee with each parameter js[i] bound to targets[i], made
@@ -171,7 +171,7 @@ function clone_for(r: Round, callee: string, js: i32[], targets: string[], known
     changed: r.st.changed.append(true),
     contracts: r.st.contracts.append(contract),
   };
-  return Cloned { r: Round { ...r, st: st, ix: r.ix.added(name), ok: r.ok.append(true) }, at: st.funcs.len() - 1, contract: contract };
+  Cloned { r: Round { ...r, st: st, ix: r.ix.added(name), ok: r.ok.append(true) }, at: st.funcs.len() - 1, contract: contract }
 }
 
 // g without parameter j: the value it named is a closure of target, made
@@ -221,7 +221,7 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
     dbg_vals = ssasem.mapped_list(pruned.repl, dbg_vals);
     pieces = ssasem.mapped_list(pruned.repl, pieces);
   }
-  return ssasem.Func {
+  ssasem.Func {
     ...g,
     graph: pruned.f,
     values: values,
@@ -229,7 +229,7 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
     dbg_vals: dbg_vals,
     dbg_pieces: ssasem.repieced(g.dbg_pieces, pieces),
     source_positions: sourcepos.renamed(g.source_positions, map),
-  };
+  }
 }
 
 function without[T](xs: T[], js: i32[]): T[] {
@@ -239,7 +239,7 @@ function without[T](xs: T[], js: i32[]): T[] {
       out = out.append(xs[i]);
     }
   }
-  return out;
+  out
 }
 
 // The target of each value that is a capture-free closure, or "" for the
@@ -258,7 +258,7 @@ function static_closures(f: ssasem.Func): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function read(g: ssa.SFunc, v: i32): bool {
@@ -274,7 +274,7 @@ function read(g: ssa.SFunc, v: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function size(g: ssa.SFunc): i32 {
@@ -282,5 +282,5 @@ function size(g: ssa.SFunc): i32 {
   for b in g.blocks {
     n += b.insts.len();
   }
-  return n;
+  n
 }

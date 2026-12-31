@@ -158,7 +158,7 @@ function changed(f: ssa.SFunc, mode: i32): ssa.SFunc {
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
   }
   require(hits == 1, 2);
-  return ssa.SFunc { ...f, blocks: blocks };
+  ssa.SFunc { ...f, blocks: blocks }
 }
 
 function with_join_phi(f: ssa.SFunc): ssa.SFunc {
@@ -175,7 +175,7 @@ function with_join_phi(f: ssa.SFunc): ssa.SFunc {
     }
   }
   require(added == 1 && ex.zero >= 0 && ex.results.len() == 1, 39);
-  return ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + 1 };
+  ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + 1 }
 }
 
 // A builtin exit ends its block, which returns zero behind it.
@@ -185,7 +185,7 @@ function exits_in(b: ssa.SBlock): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The helper with its exit block branching into the normal return block, the
@@ -211,7 +211,7 @@ function joined_form(f: ssa.SFunc): ssa.SFunc {
       blocks = blocks.append(b);
     }
   }
-  return ssa.SFunc { ...f, blocks: blocks };
+  ssa.SFunc { ...f, blocks: blocks }
 }
 
 function mutation_checks(form: ssa.SFunc, phi_form: ssa.SFunc, reasons: string[], first_id: i32): () {
@@ -234,7 +234,7 @@ function exits_of(f: ssa.SFunc): Exits {
       }
     }
   }
-  return ex;
+  ex
 }
 
 function join_phi_args(preds: i32[], ex: Exits): i32[] {
@@ -250,7 +250,7 @@ function join_phi_args(preds: i32[], ex: Exits): i32[] {
       args = args.append(ex.zero);
     }
   }
-  return args;
+  args
 }
 
 function prepended(first: ssa.SInst, rest: ssa.SInst[]): ssa.SInst[] {
@@ -258,14 +258,14 @@ function prepended(first: ssa.SInst, rest: ssa.SInst[]): ssa.SInst[] {
   for op in rest {
     out = out.append(op);
   }
-  return out;
+  out
 }
 
 function control_form(f: ssa.SFunc, phi_form: ssa.SFunc, i: i32): ssa.SFunc {
   if i == 7 || i == 9 || i == 10 {
     return phi_form;
   }
-  return f;
+  f
 }
 
 function target_checks(target: platforms.Target): () {
@@ -340,5 +340,5 @@ function main(): i32 {
   target_checks(platforms.X86LinuxTarget);
   target_checks(platforms.Wasm32WasiTarget);
   print("scalar assertion effect controls passed");
-  return 0;
+  0
 }

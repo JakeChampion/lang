@@ -21,14 +21,14 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 // The fonts of the tests: a regular and a bold face, with no font for a
@@ -42,15 +42,15 @@ function painter(): paint.Painter {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
   let fs = text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
-  return paint.new(fs, PX, (weight: i32, cp: i32): fonts.Found[] => []);
+  paint.new(fs, PX, (weight: i32, cp: i32): fonts.Found[] => [])
 }
 
 function made(rows: i32, cols: i32, text: string): term.Term {
-  return term.new(rows, cols, 100).feed(text.as_bytes());
+  term.new(rows, cols, 100).feed(text.as_bytes())
 }
 
 function px(color: i32): i32 {
-  return draw.rgb(color >> 16 & 0xff, color >> 8 & 0xff, color & 0xff);
+  draw.rgb(color >> 16 & 0xff, color >> 8 & 0xff, color & 0xff)
 }
 
 // A frame with room for `rows` by `cols` cells and 8 pixels more on each
@@ -58,7 +58,7 @@ function px(color: i32): i32 {
 function frame_for(p: paint.Painter, rows: i32, cols: i32): draw.Frame {
   let f = draw.offscreen(cols * p.m.cw + 16, rows * p.m.ch + 16);
   f.fill(0, 0, f.width, f.height, px(MAGENTA));
-  return f;
+  f
 }
 
 function saved(f: draw.Frame, name: string): () {
@@ -71,7 +71,7 @@ function saved(f: draw.Frame, name: string): () {
 function drawn(own p: paint.Painter, f: draw.Frame, t: term.Term): paint.Painter {
   let th = view.theme();
   let v = view.new().update(t.screen, th, 0);
-  return p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, true);
+  p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, true)
 }
 
 // The number of pixels with the colour `color` in the box.
@@ -84,25 +84,25 @@ function count_in(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, color: i32): i3
       }
     }
   }
-  return n;
+  n
 }
 
 // The number of pixels with the colour `color` in the cell at the row
 // `row` and the column `col`.
 function count(f: draw.Frame, m: paint.Metrics, row: i32, col: i32, color: i32): i32 {
-  return count_in(f, 8 + col * m.cw, 8 + row * m.ch, m.cw, m.ch, color);
+  count_in(f, 8 + col * m.cw, 8 + row * m.ch, m.cw, m.ch, color)
 }
 
 function test_the_size_of_a_cell(): test.TestOutcome {
   let p = painter();
   let (rows, cols) = p.size(p.m.cw * 80 + 3, p.m.ch * 24 + 5);
   let (r1, c1) = p.size(1, 1);
-  return all_of([
+  all_of([
     test.assert_true(p.m.cw > PX / 3 && p.m.cw < PX),
     test.assert_true(p.m.ch >= PX && p.m.ch < PX * 2),
     test.assert_true(p.m.base > p.m.ch / 2 && p.m.base < p.m.ch),
     test.assert_eq_array([rows, cols, r1, c1], [24, 80, 1, 1]),
-  ]);
+  ])
 }
 
 // A screen with no text is the background of the theme, and the painter
@@ -113,10 +113,10 @@ function test_an_empty_screen(): test.TestOutcome {
   defer draw.release(f);
   p = drawn(p, f, made(3, 6, "\x1b[?25l"));
   let cells = 3 * 6 * p.m.cw * p.m.ch;
-  return all_of([
+  all_of([
     test.assert_eq(count_in(f, 0, 0, f.width, f.height, view.theme().bg), cells),
     test.assert_eq(count_in(f, 0, 0, f.width, f.height, MAGENTA), f.width * f.height - cells),
-  ]);
+  ])
 }
 
 // A character has pixels of its colour in its cell only. A bold character
@@ -131,14 +131,14 @@ function test_a_character(): test.TestOutcome {
   saved(f, "character");
   let plain = count(f, m, 0, 0, th.fg);
   let bold = count(f, m, 0, 2, th.fg);
-  return all_of([
+  all_of([
     test.assert_true(plain > 20),
     test.assert_true(bold > plain),
     test.assert_eq(count(f, m, 0, 1, th.bg), m.cw * m.ch),
     test.assert_eq(count(f, m, 1, 0, th.fg), 0),
     test.assert_true(count(f, m, 1, 0, 0x00cd00) > 20),
     test.assert_eq(count_in(f, 0, 0, f.width, f.height, MAGENTA), f.width * f.height - 12 * m.cw * m.ch),
-  ]);
+  ])
 }
 
 // A run of a background colour fills its cells. A line under a cell and a
@@ -153,14 +153,14 @@ function test_the_backgrounds_and_the_lines(): test.TestOutcome {
   p = drawn(p, f, made(1, 8, "\x1b[?25l\x1b[41m  \x1b[m \x1b[4m \x1b[24;9m \x1b[m"));
   saved(f, "lines");
   let stroke = PX / 12;
-  return all_of([
+  all_of([
     test.assert_eq(count(f, m, 0, 0, 0xcd0000) + count(f, m, 0, 1, 0xcd0000), 2 * m.cw * m.ch),
     test.assert_eq(count(f, m, 0, 2, th.bg), m.cw * m.ch),
     test.assert_eq(count(f, m, 0, 3, th.fg), m.cw * stroke),
     test.assert_eq(count_in(f, 8 + 3 * m.cw, 8 + m.base, m.cw, m.ch - m.base, th.fg), m.cw * stroke),
     test.assert_eq(count(f, m, 0, 4, th.fg), m.cw * stroke),
     test.assert_eq(count_in(f, 8 + 4 * m.cw, 8, m.cw, m.base, th.fg), m.cw * stroke),
-  ]);
+  ])
 }
 
 // A block cursor fills its cell, and the character in it has the colour of
@@ -188,12 +188,12 @@ function test_the_cursor(): test.TestOutcome {
   // The block of a wide character has two cells.
   p = drawn(p, f, made(1, 6, "中\x1b[H"));
   let wide = count(f, m, 0, 0, th.cursor) + count(f, m, 0, 1, th.cursor);
-  return all_of([
+  all_of([
     test.assert_eq(empty, m.cw * m.ch),
     test.assert_true(letter > 20 && over > m.cw * m.ch / 2 && over < m.cw * m.ch),
     test.assert_eq_array([line, low, bar, left], [m.cw * stroke, m.cw * stroke, stroke * m.ch, stroke * m.ch]),
     test.assert_true(wide > m.cw * m.ch),
-  ]);
+  ])
 }
 
 // After the first picture, the painter draws only the rows that changed
@@ -252,14 +252,14 @@ function test_only_the_changed_rows(): test.TestOutcome {
   for y in 0..4 {
     hidden = hidden.append(count_in(f, 8, 8 + y * m.ch, 6 * m.cw, m.ch, MAGENTA));
   }
-  return all_of([
+  all_of([
     test.assert_eq_array([none, each], [f.width * f.height, 0]),
     test.assert_eq_array(rows, [0, row, 0, row]),
     test.assert_eq_array(went, [row, row, 0, 0]),
     test.assert_true(block > m.cw * m.ch / 2),
     test.assert_eq_array(hidden, [row, row, 0, row]),
     test.assert_eq(count(f, m, 2, 2, th.cursor), 0),
-  ]);
+  ])
 }
 
 // The painter asks for a font only for a character that its fonts do not
@@ -271,7 +271,7 @@ function test_the_fonts_of_other_characters(): test.TestOutcome {
   p = drawn(p, f, made(1, 8, "abc~"));
   let ascii = p.fonts.looked();
   p = drawn(p, f, made(1, 8, "é中中"));
-  return test.assert_eq_array([ascii, p.fonts.looked()], [0, 1]);
+  test.assert_eq_array([ascii, p.fonts.looked()], [0, 1])
 }
 
 function main(): i32 {
@@ -283,5 +283,5 @@ function main(): i32 {
   r = r.it("the cursor", test_the_cursor);
   r = r.it("only the changed rows", test_only_the_changed_rows);
   r = r.it("the fonts of other characters", test_the_fonts_of_other_characters);
-  return r.finish();
+  r.finish()
 }

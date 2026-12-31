@@ -2,28 +2,28 @@ import "std/test";
 import "std/array";
 
 function test_runs(): test.TestOutcome {
-  return test.assert_eq_array(array.dedup([1, 1, 2, 2, 1]), [1, 2, 1]);
+  test.assert_eq_array(array.dedup([1, 1, 2, 2, 1]), [1, 2, 1])
 }
 
 function test_all_equal(): test.TestOutcome {
-  return test.assert_eq_array([7, 7, 7, 7].dedup(), [7]);
+  test.assert_eq_array([7, 7, 7, 7].dedup(), [7])
 }
 
 function test_no_dups(): test.TestOutcome {
-  return test.assert_eq_array([1, 2, 3].dedup(), [1, 2, 3]);
+  test.assert_eq_array([1, 2, 3].dedup(), [1, 2, 3])
 }
 
 function test_sorted_like_distinct(): test.TestOutcome {
-  return test.assert_eq_array([1, 1, 2, 3, 3, 3, 4].dedup(), [1, 2, 3, 4]);
+  test.assert_eq_array([1, 1, 2, 3, 3, 3, 4].dedup(), [1, 2, 3, 4])
 }
 
 function test_empty(): test.TestOutcome {
   let e: i32[] = [];
-  return test.assert_true(array.dedup(e).len() == 0);
+  test.assert_true(array.dedup(e).len() == 0)
 }
 
 function test_single(): test.TestOutcome {
-  return test.assert_eq_array([5].dedup(), [5]);
+  test.assert_eq_array([5].dedup(), [5])
 }
 
 function main(): i32 {
@@ -34,5 +34,5 @@ function main(): i32 {
   r = r.it("sorted like distinct", test_sorted_like_distinct);
   r = r.it("empty", test_empty);
   r = r.it("single", test_single);
-  return r.finish();
+  r.finish()
 }

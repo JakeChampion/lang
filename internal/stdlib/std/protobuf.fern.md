@@ -105,7 +105,7 @@ pub function decode(bytes: [u8]): Result[Field[], DecodeError] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -134,7 +134,7 @@ function __value(bytes: [u8], at: i32, number: i32, wire: i32, tag_at: i32): Res
   if wire == 3 || wire == 4 {
     return Err(__error(UnsupportedGroup(wire), tag_at, number));
   }
-  return Err(__error(InvalidWireType(wire), tag_at, number));
+  Err(__error(InvalidWireType(wire), tag_at, number))
 }
 
 function __fixed(bytes: [u8], at: i32, number: i32, wire: i32): Result[(Field, i32), DecodeError] {
@@ -152,7 +152,7 @@ function __fixed(bytes: [u8], at: i32, number: i32, wire: i32): Result[(Field, i
     i -= 1;
   }
   let none: u8[] = [];
-  return Ok((Field { number: number, wire: wire, word: word, bytes: none }, at + n));
+  Ok((Field { number: number, wire: wire, word: word, bytes: none }, at + n))
 }
 
 function __delimited(bytes: [u8], at: i32, number: i32): Result[(Field, i32), DecodeError] {
@@ -194,7 +194,7 @@ function __varint(bytes: [u8], at: i32, field: i32): Result[(i64, i32), DecodeEr
     }
     shift += 7;
   }
-  return Err(__error(UnexpectedEnd, i, field));
+  Err(__error(UnexpectedEnd, i, field))
 }
 ```
 
@@ -209,7 +209,7 @@ pub function varint(fields: Field[], number: i32): Option[i64] {
       out = Some(f.word);
     }
   }
-  return out;
+  out
 }
 
 pub function bytes(fields: Field[], number: i32): Option[u8[]] {
@@ -219,7 +219,7 @@ pub function bytes(fields: Field[], number: i32): Option[u8[]] {
       out = Some(f.bytes);
     }
   }
-  return out;
+  out
 }
 
 pub function repeated(fields: Field[], number: i32): u8[][] {
@@ -229,11 +229,11 @@ pub function repeated(fields: Field[], number: i32): u8[][] {
       out = out.append(f.bytes);
     }
   }
-  return out;
+  out
 }
 
 pub function varint_field(number: i32, value: i64): u8[] {
-  return encode_varint(number as i64 << 3 | VARINT as i64).concat(encode_varint(value));
+  encode_varint(number as i64 << 3 | VARINT as i64).concat(encode_varint(value))
 }
 
 pub function bytes_field(number: i32, value: [u8]): u8[] {
@@ -241,11 +241,11 @@ pub function bytes_field(number: i32, value: [u8]): u8[] {
   for byte in value {
     out = out.append(byte);
   }
-  return out;
+  out
 }
 
 pub function string_field(number: i32, value: string): u8[] {
-  return bytes_field(number, value.as_bytes());
+  bytes_field(number, value.as_bytes())
 }
 
 pub function encode_varint(value: i64): u8[] {
@@ -262,15 +262,15 @@ pub function encode_varint(value: i64): u8[] {
     }
     out = out.append((low | 128) as u8);
   }
-  return out;
+  out
 }
 
 pub function zigzag(n: i64): i64 {
-  return n << 1 ^ n >> 63;
+  n << 1 ^ n >> 63
 }
 
 pub function unzigzag(z: i64): i64 {
-  return z >> 1 & 9223372036854775807 as i64 ^ 0 as i64 - (z & 1 as i64);
+  z >> 1 & 9223372036854775807 as i64 ^ 0 as i64 - (z & 1 as i64)
 }
 ```
 
@@ -289,11 +289,11 @@ pub enum DecodeErrorKind {
 }
 
 function __error(kind: DecodeErrorKind, offset: i32, field: i32): DecodeError {
-  return DecodeError { kind: kind, offset: offset, field: field };
+  DecodeError { kind: kind, offset: offset, field: field }
 }
 
 pub function (e: DecodeError) message(): string {
-  return e.to_string();
+  e.to_string()
 }
 
 pub function (e: DecodeError) to_string(): string {

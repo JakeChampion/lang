@@ -8,15 +8,15 @@ function test_count_ones_basic(): test.TestOutcome {
   if (7 as i64).count_ones() != 3 {
     return test.fail("seven");
   }
-  return test.assert_true((255 as i64).count_ones() == 8);
+  test.assert_true((255 as i64).count_ones() == 8)
 }
 
 function test_count_ones_all(): test.TestOutcome {
-  return test.assert_true((0 as i64 - 1).count_ones() == 64);
+  test.assert_true((0 as i64 - 1).count_ones() == 64)
 }
 
 function test_count_ones_wide(): test.TestOutcome {
-  return test.assert_true((4294967296 as i64).count_ones() == 1);
+  test.assert_true((4294967296 as i64).count_ones() == 1)
 }
 
 function test_bit_length_small(): test.TestOutcome {
@@ -26,15 +26,15 @@ function test_bit_length_small(): test.TestOutcome {
   if (1 as i64).bit_length() != 1 {
     return test.fail("one");
   }
-  return test.assert_true((255 as i64).bit_length() == 8);
+  test.assert_true((255 as i64).bit_length() == 8)
 }
 
 function test_bit_length_wide(): test.TestOutcome {
-  return test.assert_true((4294967296 as i64).bit_length() == 33);
+  test.assert_true((4294967296 as i64).bit_length() == 33)
 }
 
 function test_bit_length_negative(): test.TestOutcome {
-  return test.assert_true((0 as i64 - 5).bit_length() == 3);
+  test.assert_true((0 as i64 - 5).bit_length() == 3)
 }
 
 function test_bit_length_extremes(): test.TestOutcome {
@@ -42,7 +42,7 @@ function test_bit_length_extremes(): test.TestOutcome {
     return test.fail("max");
   }
   let mn = 0 as i64 - 9223372036854775807 as i64 - 1 as i64;
-  return test.assert_true(mn.bit_length() == 64);
+  test.assert_true(mn.bit_length() == 64)
 }
 
 function main(): i32 {
@@ -54,5 +54,5 @@ function main(): i32 {
   r = r.it("bit_length wide", test_bit_length_wide);
   r = r.it("bit_length negative", test_bit_length_negative);
   r = r.it("bit_length extremes", test_bit_length_extremes);
-  return r.finish();
+  r.finish()
 }

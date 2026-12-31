@@ -12,7 +12,7 @@ function render(ops: ir.Op[]): string {
     }
     s += ir.render_op(ops[i]);
   }
-  return s;
+  s
 }
 
 function problems(ops: ir.Op[], n_locals: i32): string {
@@ -20,7 +20,7 @@ function problems(ops: ir.Op[], n_locals: i32): string {
   if ps.len() == 0 {
     return "verified";
   }
-  return irverify.problem_str(ps[0]);
+  irverify.problem_str(ps[0])
 }
 
 function lowered(name: string, ops: ir.Op[], n_locals: i32): () {
@@ -50,5 +50,5 @@ function main(): i32 {
   print("split: " + problems(split, 2));
   let alone: ir.Op[] = [ir.op_const_i32(1), ir.op_store_local(0), ir.op_call_pair_word(0), ir.op_store_local(1)];
   print("alone: " + problems(alone, 2));
-  return 0;
+  0
 }

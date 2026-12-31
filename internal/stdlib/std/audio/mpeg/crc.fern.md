@@ -11,12 +11,12 @@ const CRC_NIBBLE: i32[] = [0, 32773, 32783, 10, 32795, 30, 20, 32785, 32819, 54,
 
 function crc_byte(crc: i32, byte: i32): i32 {
   let high = crc << 4 & 65535 ^ CRC_NIBBLE[crc >> 12 ^ byte >> 4];
-  return high << 4 & 65535 ^ CRC_NIBBLE[high >> 12 ^ byte & 15];
+  high << 4 & 65535 ^ CRC_NIBBLE[high >> 12 ^ byte & 15]
 }
 
 function crc_bit(crc: i32, bit: i32): i32 {
   let feedback = (crc >> 15 ^ bit) & 1;
-  return (crc << 1 ^ (if feedback != 0 { 32773 } else { 0 })) & 65535;
+  (crc << 1 ^ (if feedback != 0 { 32773 } else { 0 })) & 65535
 }
 
 pub function checksum(header: [u8], input: [u8], count: i32): i32 {
@@ -28,6 +28,6 @@ pub function checksum(header: [u8], input: [u8], count: i32): i32 {
   for i in bytes * 8..count {
     crc = crc_bit(crc, input[i / 8] as i32 >> 7 - i % 8 & 1);
   }
-  return crc;
+  crc
 }
 ```

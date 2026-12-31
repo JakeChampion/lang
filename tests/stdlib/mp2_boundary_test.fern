@@ -13,7 +13,7 @@ function changed(input: [u8], at: i32, value: u8): u8[] {
   for byte in input {
     output = output.append(byte);
   }
-  return output.with(at, value);
+  output.with(at, value)
 }
 
 function prefixes(): test.TestOutcome {
@@ -31,7 +31,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("invalid frame offset");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function headers(): test.TestOutcome {
@@ -48,7 +48,7 @@ function headers(): test.TestOutcome {
       return test.fail("other layer or version");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -67,7 +67,7 @@ function budgets(): test.TestOutcome {
   if let Err(pcm.Limit) = mp2.decode_raw(bytes, pcm.Limits { max_input_bytes: bytes.len(), max_samples: stream.frames - 1 }) {} else {
     return test.fail("cumulative PCM budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function protected_frames(): test.TestOutcome {
@@ -100,7 +100,7 @@ function protected_frames(): test.TestOutcome {
       return test.fail("history reset: " + e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function history_and_storage(): test.TestOutcome {
@@ -141,7 +141,7 @@ function history_and_storage(): test.TestOutcome {
   if let Err(e) = mp2_check.samples(frame.samples, 1152, expected, 0) {
     return test.fail(e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function format_transition(): test.TestOutcome {
@@ -172,7 +172,7 @@ function format_transition(): test.TestOutcome {
   if let Err(e) = mp2_check.samples(frame.samples, 1152 * vector.channels, expected, 0) {
     return test.fail("format history reset: " + e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed_payloads(): test.TestOutcome {
@@ -195,7 +195,7 @@ function malformed_payloads(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function workspace_recovery(): test.TestOutcome {
@@ -239,7 +239,7 @@ function workspace_recovery(): test.TestOutcome {
   if let Err(e) = mp2_check.samples(decoded.samples, 1152 * decoded.channels, expected, 0) {
     return test.fail(e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -252,5 +252,5 @@ function main(): i32 {
   runner = runner.it("rate and channel changes reset the synthesis filter", format_transition);
   runner = runner.it("payload mutations remain finite and bounded", malformed_payloads);
   runner = runner.it("workspace reuse after checksum and output errors", workspace_recovery);
-  return runner.finish();
+  runner.finish()
 }

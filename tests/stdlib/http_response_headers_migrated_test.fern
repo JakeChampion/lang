@@ -6,7 +6,7 @@ function test_user_headers_before_auto_block(): test.TestOutcome {
   r = r.with_header("X-Trace-Id", "abc123");
   r = r.with_header("Cache-Control", "no-store");
   let wire = http.serialize_response(r);
-  return test.assert_eq(
+  test.assert_eq(
     wire,
     "HTTP/1.1 200 OK\r\n"
       + "X-Trace-Id: abc123\r\n"
@@ -15,36 +15,36 @@ function test_user_headers_before_auto_block(): test.TestOutcome {
       + "Connection: close\r\n"
       + "\r\n"
       + "hello",
-  );
+  )
 }
 
 function test_redirect_sets_location_header(): test.TestOutcome {
   let r = http.redirect("/login");
-  return test.assert_is_some_eq(
+  test.assert_is_some_eq(
     r.headers.get("location"),
     "/login",
-  );
+  )
 }
 
 function test_user_content_length_is_ignored(): test.TestOutcome {
   let r = http.ok("hi");
   r = r.with_header("Content-Length", "9999");
   let wire = http.serialize_response(r);
-  return test.assert_eq(
+  test.assert_eq(
     wire,
     "HTTP/1.1 200 OK\r\n"
       + "Content-Length: 2\r\n"
       + "Connection: close\r\n"
       + "\r\n"
       + "hi",
-  );
+  )
 }
 
 function test_user_content_length_does_not_leak_into_wire(): test.TestOutcome {
   let r = http.ok("hi");
   r = r.with_header("Content-Length", "9999");
   let wire = http.serialize_response(r);
-  return test.assert_not_contains(wire, "9999");
+  test.assert_not_contains(wire, "9999")
 }
 
 function test_duplicate_set_cookie_via_append(): test.TestOutcome {
@@ -52,7 +52,7 @@ function test_duplicate_set_cookie_via_append(): test.TestOutcome {
   r = r.with_appended_header("Set-Cookie", "a=1");
   r = r.with_appended_header("Set-Cookie", "b=2");
   let wire = http.serialize_response(r);
-  return test.assert_eq(
+  test.assert_eq(
     wire,
     "HTTP/1.1 200 OK\r\n"
       + "Set-Cookie: a=1\r\n"
@@ -61,7 +61,7 @@ function test_duplicate_set_cookie_via_append(): test.TestOutcome {
       + "Connection: close\r\n"
       + "\r\n"
       + "hi",
-  );
+  )
 }
 
 function test_duplicate_set_cookie_both_in_order(): test.TestOutcome {
@@ -69,30 +69,30 @@ function test_duplicate_set_cookie_both_in_order(): test.TestOutcome {
   r = r.with_appended_header("Set-Cookie", "a=1");
   r = r.with_appended_header("Set-Cookie", "b=2");
   let wire = http.serialize_response(r);
-  return test.assert_contains_in_order(
+  test.assert_contains_in_order(
     wire,
     ["Set-Cookie: a=1", "Set-Cookie: b=2"],
-  );
+  )
 }
 
 function test_status_reason_for_extended_codes(): test.TestOutcome {
   let wire = http.serialize_response(http.text(429, "slow"));
-  return test.assert_contains(wire, "429 Too Many Requests");
+  test.assert_contains(wire, "429 Too Many Requests")
 }
 
 function test_status_reason_unknown_falls_back(): test.TestOutcome {
   let wire = http.serialize_response(http.text(599, ""));
-  return test.assert_contains(wire, "599 Status");
+  test.assert_contains(wire, "599 Status")
 }
 
 function test_head_response_has_no_body(): test.TestOutcome {
   let wire = http.serialize_response_to("HEAD", "HTTP/1.1", http.ok("hello"), true);
-  return test.assert_eq(wire, "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n");
+  test.assert_eq(wire, "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n")
 }
 
 function test_no_content_has_no_length_or_body(): test.TestOutcome {
   let wire = http.serialize_response_to("GET", "HTTP/1.1", http.text(204, "ignored"), true);
-  return test.assert_eq(wire, "HTTP/1.1 204 No Content\r\n\r\n");
+  test.assert_eq(wire, "HTTP/1.1 204 No Content\r\n\r\n")
 }
 
 function test_connection_field_where_it_carries_meaning(): test.TestOutcome {
@@ -108,7 +108,7 @@ function test_connection_field_where_it_carries_meaning(): test.TestOutcome {
   if !closed_10.contains("\r\nConnection: close\r\n") {
     return test.fail("a closing HTTP/1.0 response did not say close: " + closed_10);
   }
-  return test.assert_eq(http.serialize_response_to("GET", "HTTP/1.1", http.ok("hello"), false), "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
+  test.assert_eq(http.serialize_response_to("GET", "HTTP/1.1", http.ok("hello"), false), "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello")
 }
 
 function test_not_modified_and_informational_have_no_body(): test.TestOutcome {
@@ -117,7 +117,7 @@ function test_not_modified_and_informational_have_no_body(): test.TestOutcome {
     return test.fail("304: " + wire);
   }
   wire = http.serialize_response(http.text(100, ""));
-  return test.assert_eq(wire, "HTTP/1.1 100 Continue\r\nConnection: close\r\n\r\n");
+  test.assert_eq(wire, "HTTP/1.1 100 Continue\r\nConnection: close\r\n\r\n")
 }
 
 function main(): i32 {
@@ -158,5 +158,5 @@ function main(): i32 {
   r = r.it("204 has no Content-Length or body", test_no_content_has_no_length_or_body);
   r = r.it("Connection field where it carries meaning", test_connection_field_where_it_carries_meaning);
   r = r.it("304 and 1xx have no body", test_not_modified_and_informational_have_no_body);
-  return r.finish();
+  r.finish()
 }

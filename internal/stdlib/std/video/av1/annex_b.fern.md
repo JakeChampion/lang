@@ -30,7 +30,7 @@ pub struct FrameUnit { offset: i32, size: i32, units: av1.Unit[] }
 pub struct TemporalUnit { offset: i32, size: i32, next_offset: i32, frames: FrameUnit[] }
 
 pub function default_limits(): Limits {
-  return Limits { video: frame.default_limits(), max_frame_units: 256, max_obus: 4096 };
+  Limits { video: frame.default_limits(), max_frame_units: 256, max_obus: 4096 }
 }
 
 function extent(input: [u8], at: i32, end: i32): Result[(i32, i32), frame.VideoError] {
@@ -38,7 +38,7 @@ function extent(input: [u8], at: i32, end: i32): Result[(i32, i32), frame.VideoE
   if size > (end - start) as u64 {
     return Err(frame.Truncated);
   }
-  return Ok((start, start + size as i32));
+  Ok((start, start + size as i32))
 }
 
 function frame_unit(input: [u8], start: i32, end: i32, first: bool, maximum: i32): Result[FrameUnit, frame.VideoError] {
@@ -59,7 +59,7 @@ function frame_unit(input: [u8], start: i32, end: i32, first: bool, maximum: i32
   if first && units.len() == 0 {
     return Err(frame.Header);
   }
-  return Ok(FrameUnit { offset: start, size: end - start, units: units });
+  Ok(FrameUnit { offset: start, size: end - start, units: units })
 }
 
 function temporal_unit(input: [u8], start: i32, end: i32, limits: Limits): Result[TemporalUnit, frame.VideoError] {
@@ -79,7 +79,7 @@ function temporal_unit(input: [u8], start: i32, end: i32, limits: Limits): Resul
   if frames.len() == 0 {
     return Err(frame.Header);
   }
-  return Ok(TemporalUnit { offset: start, size: end - start, next_offset: end, frames: frames });
+  Ok(TemporalUnit { offset: start, size: end - start, next_offset: end, frames: frames })
 }
 
 pub function next_temporal_unit(input: [u8], offset: i32, limits: Limits): Result[Option[TemporalUnit], frame.VideoError] {
@@ -94,6 +94,6 @@ pub function next_temporal_unit(input: [u8], offset: i32, limits: Limits): Resul
     return Ok(None);
   }
   let (start, end) = extent(input, offset, input.len())?;
-  return Ok(Some(temporal_unit(input, start, end, limits)?));
+  Ok(Some(temporal_unit(input, start, end, limits)?))
 }
 ```

@@ -45,5 +45,5 @@ pub function main(): i32 {
     measure(m, samples, trial % 2 != 0, 10000);
   }
   m.close();
-  return 0;
+  0
 }

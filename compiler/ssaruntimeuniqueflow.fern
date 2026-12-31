@@ -45,14 +45,14 @@ function instructions(arm: bool): (string, RoutineStep)[] {
   if arm {
     return [("ldr x2, [sp]", LoadPointer), ("mov x0, #0", ResultZero), ("mov x0, #1", ResultOne), ("and x2, x2, #0xfffffffffffffffd", ClearTag), ("ldur w3, [x2, #-8]", LoadCount), ("mov x9, #0x10000", LoadFloor), ("cmp x2, x9", CompareFloor), ("cmp w3, #1", CompareOne), ("ret", RoutineReturn)];
   }
-  return [("movq 8(%rsp), %rcx", LoadPointer), ("movq $0, %rax", ResultZero), ("movq $1, %rax", ResultOne), ("andq $-3, %rcx", ClearTag), ("movl -8(%rcx), %edx", LoadCount), ("testb $1, %cl", TestTag), ("cmpq $0x10000, %rcx", CompareFloor), ("testl %edx, %edx", TestSign), ("cmpl $1, %edx", CompareOne), ("ret", RoutineReturn)];
+  [("movq 8(%rsp), %rcx", LoadPointer), ("movq $0, %rax", ResultZero), ("movq $1, %rax", ResultOne), ("andq $-3, %rcx", ClearTag), ("movl -8(%rcx), %edx", LoadCount), ("testb $1, %cl", TestTag), ("cmpq $0x10000, %rcx", CompareFloor), ("testl %edx, %edx", TestSign), ("cmpl $1, %edx", CompareOne), ("ret", RoutineReturn)]
 }
 
 function branches(arm: bool): (string, RoutineStep)[] {
   if arm {
     return [("blo ", FlagLow), ("bne ", FlagShared), ("tbnz x2, #0, ", BitTagged), ("tbnz w3, #31, ", BitNegative), ("b ", RoutineJump), ("beq ", FlagUnique), ("tbz x2, #0, ", BitUntagged)];
   }
-  return [("jnz ", FlagTagged), ("jb ", FlagLow), ("js ", FlagNegative), ("jne ", FlagShared), ("jmp ", RoutineJump), ("jz ", FlagUntagged), ("je ", FlagUnique)];
+  [("jnz ", FlagTagged), ("jb ", FlagLow), ("js ", FlagNegative), ("jne ", FlagShared), ("jmp ", RoutineJump), ("jz ", FlagUntagged), ("je ", FlagUnique)]
 }
 
 pub function decode(line: string, arm: bool): Decoded {
@@ -66,20 +66,20 @@ pub function decode(line: string, arm: bool): Decoded {
       return Decoded { kind: kind, target: slice_unchecked(line, prefix.len(), line.len()).to_owned() };
     }
   }
-  return Decoded { kind: UnreadRoutine, target: "" };
+  Decoded { kind: UnreadRoutine, target: "" }
 }
 
 pub function is_branch(kind: RoutineStep): bool {
   if let FlagTagged | FlagLow | FlagNegative | FlagShared | FlagUntagged | FlagUnique | BitTagged | BitNegative | BitUntagged | RoutineJump = kind {
     return true;
   }
-  return false;
+  false
 }
 
 struct State { pointer: i32, result: i32, count: bool, floor: bool, flags: Tested, ok: bool }
 
 function step(s: State, kind: RoutineStep, tagged: bool, low: bool, arm: bool): State {
-  return match kind {
+  match kind {
     LoadPointer => State { ...s, pointer: 1 },
     ResultZero => State { ...s, result: 0 },
     ResultOne => State { ...s, result: 1 },
@@ -92,7 +92,7 @@ function step(s: State, kind: RoutineStep, tagged: bool, low: bool, arm: bool): 
     CompareOne => State { ...s, flags: OneTested, ok: s.count },
     RoutineLabel => State { ...s, ok: true },
     UnreadRoutine | RoutineReturn | FlagTagged | FlagLow | FlagNegative | FlagShared | FlagUntagged | FlagUnique | BitTagged | BitNegative | BitUntagged | RoutineJump => State { ...s, ok: false },
-  };
+  }
 }
 
 // None when the state does not hold the fact that the branch reads.
@@ -110,12 +110,12 @@ function branch(s: State, kind: RoutineStep, tagged: bool, low: bool, rc: i32): 
     RoutineJump => (true, true),
     UnreadRoutine | LoadPointer | ResultZero | ResultOne | ClearTag | LoadCount | LoadFloor | TestTag | CompareFloor | TestSign | CompareOne | RoutineReturn | RoutineLabel => (false, true),
   };
-  return if known { Some(taken) } else { None };
+  if known { Some(taken) } else { None }
 }
 
 function result(s: State, tagged: bool, low: bool, rc: i32): bool {
   let expected = if !tagged && !low && rc == 1 { 1 } else { 0 };
-  return s.result == expected;
+  s.result == expected
 }
 
 function path_marks(size: i32): bool[] {
@@ -123,7 +123,7 @@ function path_marks(size: i32): bool[] {
   for i in 0..size {
     marks = marks.append(false);
   }
-  return marks;
+  marks
 }
 
 pub function path(ops: Op[], tagged: bool, low: bool, rc: i32, arm: bool): bool {
@@ -152,5 +152,5 @@ pub function path(ops: Op[], tagged: bool, low: bool, rc: i32, arm: bool): bool 
       pc += 1;
     }
   }
-  return false;
+  false
 }

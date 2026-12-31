@@ -9,27 +9,27 @@ import "./cached_powers";
 pub struct Format { mant: i32, emax: i32, explicit_bit: bool }
 
 pub function x87(): Format {
-  return Format { mant: 64, emax: 16383, explicit_bit: true };
+  Format { mant: 64, emax: 16383, explicit_bit: true }
 }
 
 pub function binary128(): Format {
-  return Format { mant: 113, emax: 16383, explicit_bit: false };
+  Format { mant: 113, emax: 16383, explicit_bit: false }
 }
 
 pub function binary64(): Format {
-  return Format { mant: 53, emax: 1023, explicit_bit: false };
+  Format { mant: 53, emax: 1023, explicit_bit: false }
 }
 
 pub function binary32(): Format {
-  return Format { mant: 24, emax: 127, explicit_bit: false };
+  Format { mant: 24, emax: 127, explicit_bit: false }
 }
 
 pub function binary16(): Format {
-  return Format { mant: 11, emax: 15, explicit_bit: false };
+  Format { mant: 11, emax: 15, explicit_bit: false }
 }
 
 pub function bfloat16(): Format {
-  return Format { mant: 8, emax: 127, explicit_bit: false };
+  Format { mant: 8, emax: 127, explicit_bit: false }
 }
 
 pub function format(): Format {
@@ -39,68 +39,68 @@ pub function format(): Format {
   if target_arch() == "x86-64" {
     return x87();
   }
-  return binary128();
+  binary128()
 }
 
 pub function (f: Format) emin(): i32 {
-  return 1 - f.emax;
+  1 - f.emax
 }
 
 pub function (f: Format) min_exp(): i32 {
-  return f.emin() - (f.mant - 1);
+  f.emin() - (f.mant - 1)
 }
 
 pub function (f: Format) dig(): i32 {
-  return (f.mant - 1) * 30103 / 100000;
+  (f.mant - 1) * 30103 / 100000
 }
 
 function hex_shift(f: Format): i32 {
   if f.explicit_bit {
     return f.mant - 4;
   }
-  return f.mant - 1;
+  f.mant - 1
 }
 
 pub struct LD { neg: bool, kind: i32, hi: u64, lo: u64, e: i32 }
 
 pub function (f: Format) zero(neg: bool): LD {
-  return LD { neg: neg, kind: 0, hi: 0 as u64, lo: 0 as u64, e: 2 - f.emax - f.mant };
+  LD { neg: neg, kind: 0, hi: 0 as u64, lo: 0 as u64, e: 2 - f.emax - f.mant }
 }
 
 pub function inf(neg: bool): LD {
-  return LD { neg: neg, kind: 1, hi: 0 as u64, lo: 0 as u64, e: 0 };
+  LD { neg: neg, kind: 1, hi: 0 as u64, lo: 0 as u64, e: 0 }
 }
 
 pub function nan(neg: bool): LD {
-  return LD { neg: neg, kind: 2, hi: 0 as u64, lo: 0 as u64, e: 0 };
+  LD { neg: neg, kind: 2, hi: 0 as u64, lo: 0 as u64, e: 0 }
 }
 
 pub function (v: LD) is_finite(): bool {
-  return v.kind == 0;
+  v.kind == 0
 }
 
 pub function (v: LD) is_inf(): bool {
-  return v.kind == 1;
+  v.kind == 1
 }
 
 pub function (v: LD) is_nan(): bool {
-  return v.kind == 2;
+  v.kind == 2
 }
 
 pub function (v: LD) is_zero(): bool {
-  return v.kind == 0 && v.hi == 0 as u64 && v.lo == 0 as u64;
+  v.kind == 0 && v.hi == 0 as u64 && v.lo == 0 as u64
 }
 
 pub function (v: LD) negate(): LD {
-  return LD { ...v, neg: !v.neg };
+  LD { ...v, neg: !v.neg }
 }
 
 pub function (v: LD) abs(): LD {
-  return LD { ...v, neg: false };
+  LD { ...v, neg: false }
 }
 
 function top_of(v: LD): i32 {
-  return v.e + bit_length128(v.hi, v.lo) - 1;
+  v.e + bit_length128(v.hi, v.lo) - 1
 }
 
 pub function (v: LD) abs_ge_one(): bool {
@@ -113,28 +113,28 @@ pub function (v: LD) abs_ge_one(): bool {
   if v.is_zero() {
     return false;
   }
-  return top_of(v) >= 0;
+  top_of(v) >= 0
 }
 
 pub function (f: Format) is_subnormal(v: LD): bool {
   if v.is_zero() {
     return true;
   }
-  return top_of(v) < f.emin();
+  top_of(v) < f.emin()
 }
 
 function bit_length128(hi: u64, lo: u64): i32 {
   if hi != 0 as u64 {
     return 128 - __clz64(hi);
   }
-  return 64 - __clz64(lo);
+  64 - __clz64(lo)
 }
 
 function trailing_zeros128(hi: u64, lo: u64): i32 {
   if lo != 0 as u64 {
     return __ctz64(lo);
   }
-  return 64 + __ctz64(hi);
+  64 + __ctz64(hi)
 }
 
 function shl_hi(hi: u64, lo: u64, k: i32): u64 {
@@ -147,21 +147,21 @@ function shl_hi(hi: u64, lo: u64, k: i32): u64 {
   if k >= 64 {
     return lo << (k - 64) as u64;
   }
-  return hi << k as u64 | lo >> (64 - k) as u64;
+  hi << k as u64 | lo >> (64 - k) as u64
 }
 
 function shl_lo(lo: u64, k: i32): u64 {
   if k >= 64 {
     return 0 as u64;
   }
-  return lo << k as u64;
+  lo << k as u64
 }
 
 function shr_hi(hi: u64, k: i32): u64 {
   if k >= 64 {
     return 0 as u64;
   }
-  return hi >> k as u64;
+  hi >> k as u64
 }
 
 function shr_lo(hi: u64, lo: u64, k: i32): u64 {
@@ -174,11 +174,11 @@ function shr_lo(hi: u64, lo: u64, k: i32): u64 {
   if k >= 64 {
     return hi >> (k - 64) as u64;
   }
-  return lo >> k as u64 | hi << (64 - k) as u64;
+  lo >> k as u64 | hi << (64 - k) as u64
 }
 
 function low_mask(k: i32): u64 {
-  return (1 as u64 << k as u64) - 1 as u64;
+  (1 as u64 << k as u64) - 1 as u64
 }
 
 function low_bits_set(hi: u64, lo: u64, k: i32): bool {
@@ -191,7 +191,7 @@ function low_bits_set(hi: u64, lo: u64, k: i32): bool {
   if k >= 64 {
     return lo != 0 as u64 || (hi & low_mask(k - 64)) != 0 as u64;
   }
-  return (lo & low_mask(k)) != 0 as u64;
+  (lo & low_mask(k)) != 0 as u64
 }
 
 function cmp128(ah: u64, al: u64, bh: u64, bl: u64): i32 {
@@ -207,7 +207,7 @@ function cmp128(ah: u64, al: u64, bh: u64, bl: u64): i32 {
     }
     return 1;
   }
-  return 0;
+  0
 }
 
 function mul_hi64(x: u64, y: u64): u64 {
@@ -221,7 +221,7 @@ function mul_hi64(x: u64, y: u64): u64 {
   let ad = a * d;
   let bc = b * c;
   let mid: u64 = (bd >> sh) + (ad & m) + (bc & m);
-  return a * c + (mid >> sh) + (ad >> sh) + (bc >> sh);
+  a * c + (mid >> sh) + (ad >> sh) + (bc >> sh)
 }
 
 function sub_hi(ah: u64, al: u64, bh: u64, bl: u64): u64 {
@@ -229,14 +229,14 @@ function sub_hi(ah: u64, al: u64, bh: u64, bl: u64): u64 {
   if al < bl {
     hi = hi - 1 as u64;
   }
-  return hi;
+  hi
 }
 
 function to_big(hi: u64, lo: u64): bigint.BigInt {
   if hi == 0 as u64 {
     return bigint.from_u64(lo);
   }
-  return bigint.from_u64(hi).shl(64).add(bigint.from_u64(lo));
+  bigint.from_u64(hi).shl(64).add(bigint.from_u64(lo))
 }
 
 function round128(f: Format, hi: u64, lo: u64, e: i32, sticky: bool, neg: bool): LD {
@@ -312,7 +312,7 @@ function round128(f: Format, hi: u64, lo: u64, e: i32, sticky: bool, neg: bool):
   if at + (f.mant - 1) > f.emax {
     return inf(neg);
   }
-  return LD { neg: neg, kind: 0, hi: mh, lo: ml, e: at };
+  LD { neg: neg, kind: 0, hi: mh, lo: ml, e: at }
 }
 
 pub function (f: Format) round(q: bigint.BigInt, e: i32, sticky: bool, neg: bool): (LD, bool) {
@@ -338,7 +338,7 @@ pub function (f: Format) round(q: bigint.BigInt, e: i32, sticky: bool, neg: bool
   if r.is_zero() || bit_length128(r.hi, r.lo) < f.mant {
     return (r, st || low_bits_set(hi, lo, f.min_exp() - (e + k)));
   }
-  return (r, false);
+  (r, false)
 }
 
 pub function (f: Format) from_i64(v: i64): LD {
@@ -347,11 +347,11 @@ pub function (f: Format) from_i64(v: i64): LD {
   if neg {
     mag = 0 as u64 - mag;
   }
-  return round128(f, 0 as u64, mag, 0, false, neg);
+  round128(f, 0 as u64, mag, 0, false, neg)
 }
 
 pub function (f: Format) from_u64(v: u64): LD {
-  return round128(f, 0 as u64, v, 0, false, false);
+  round128(f, 0 as u64, v, 0, false, false)
 }
 
 pub function (v: LD) as_i64(): Option[i64] {
@@ -383,14 +383,14 @@ pub function (v: LD) as_i64(): Option[i64] {
   if u > 9223372036854775807 as u64 {
     return None;
   }
-  return Some(u as i64);
+  Some(u as i64)
 }
 
 pub function (f: Format) max_exact_u64(): u64 {
   if f.mant >= 64 {
     return 18446744073709551615 as u64;
   }
-  return (1 as u64 << f.mant as u64) - 1 as u64;
+  (1 as u64 << f.mant as u64) - 1 as u64
 }
 
 pub function (f: Format) pow10(k: i32): LD {
@@ -404,15 +404,15 @@ pub function (f: Format) pow10(k: i32): LD {
     v = f.mul(v, ten);
     i += 1;
   }
-  return v;
+  v
 }
 
 function decimal_hi(f: Format): i32 {
-  return (f.emax + 1) * 30103 / 100000 + 3;
+  (f.emax + 1) * 30103 / 100000 + 3
 }
 
 function decimal_lo(f: Format): i32 {
-  return 0 - ((1 - f.min_exp()) * 30103 / 100000 + 3);
+  0 - ((1 - f.min_exp()) * 30103 / 100000 + 3)
 }
 
 pub function (f: Format) from_decimal(digits: string, k: i32, neg: bool): (LD, bool) {
@@ -442,27 +442,27 @@ pub function (f: Format) from_decimal(digits: string, k: i32, neg: bool): (LD, b
     s = 0;
   }
   let qr: (bigint.BigInt, bigint.BigInt) = d.shl(s).divmod(b);
-  return f.round(qr.0, -s, !qr.1.is_zero(), neg);
+  f.round(qr.0, -s, !qr.1.is_zero(), neg)
 }
 
 function is_digit(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function lower(b: i32): i32 {
   if b >= 65 && b <= 90 {
     return b + 32;
   }
-  return b;
+  b
 }
 
 function is_alpha(b: i32): bool {
   let l = lower(b);
-  return l >= 97 && l <= 122;
+  l >= 97 && l <= 122
 }
 
 function is_space(b: i32): bool {
-  return b == 32 || b >= 9 && b <= 13;
+  b == 32 || b >= 9 && b <= 13
 }
 
 function hex_digit(b: i32): i32 {
@@ -475,20 +475,20 @@ function hex_digit(b: i32): i32 {
   if b >= 65 && b <= 70 {
     return b - 55;
   }
-  return -1;
+  -1
 }
 
 function hex_char(v: i32): i32 {
   if v < 10 {
     return 48 + v;
   }
-  return 87 + v;
+  87 + v
 }
 
 pub struct Parse { v: LD, erange: bool, end: i32 }
 
 function no_float(f: Format): Parse {
-  return Parse { v: f.zero(false), erange: false, end: 0 };
+  Parse { v: f.zero(false), erange: false, end: 0 }
 }
 
 function has_word[S: byte_input.Input](s: S, i: i32, word: string): bool {
@@ -502,7 +502,7 @@ function has_word[S: byte_input.Input](s: S, i: i32, word: string): bool {
     }
     k += 1;
   }
-  return true;
+  true
 }
 
 function read_exponent[S: byte_input.Input](s: S, i: i32): (i32, i32) {
@@ -525,19 +525,19 @@ function read_exponent[S: byte_input.Input](s: S, i: i32): (i32, i32) {
   if neg {
     v = -v;
   }
-  return (v, j);
+  (v, j)
 }
 
 pub function (f: Format) strtold(s: string): Parse {
-  return strtold_input(f, s);
+  strtold_input(f, s)
 }
 
 pub function (f: Format) strtold_bytes(s: [u8]): Parse {
-  return strtold_input(f, byte_input.Bytes { data: s });
+  strtold_input(f, byte_input.Bytes { data: s })
 }
 
 pub function (f: Format) strtold_array(s: u8[], lo: i32, hi: i32): Parse {
-  return strtold_input(f, byte_input.Range { data: s, lo: lo, hi: hi });
+  strtold_input(f, byte_input.Range { data: s, lo: lo, hi: hi })
 }
 
 function strtold_input[S: byte_input.Input](f: Format, s: S): Parse {
@@ -581,7 +581,7 @@ function strtold_input[S: byte_input.Input](f: Format, s: S): Parse {
       return hex_float(f, s, j, neg);
     }
   }
-  return decimal_float(f, s, i, neg);
+  decimal_float(f, s, i, neg)
 }
 
 function hex_float[S: byte_input.Input](f: Format, s: S, start: i32, neg: bool): Parse {
@@ -624,7 +624,7 @@ function hex_float[S: byte_input.Input](f: Format, s: S, start: i32, neg: bool):
     return Parse { v: f.zero(neg), erange: false, end: i };
   }
   let lr: (LD, bool) = f.round(q, exp - 4 * frac, false, neg);
-  return Parse { v: lr.0, erange: lr.1, end: i };
+  Parse { v: lr.0, erange: lr.1, end: i }
 }
 
 function decimal_float[S: byte_input.Input](f: Format, s: S, start: i32, neg: bool): Parse {
@@ -693,7 +693,7 @@ function decimal_float[S: byte_input.Input](f: Format, s: S, start: i32, neg: bo
     ds = unsafe { string_from_bytes_unchecked(kept) };
   }
   let lr: (LD, bool) = f.from_decimal(ds, k, neg);
-  return Parse { v: lr.0, erange: lr.1, end: i };
+  Parse { v: lr.0, erange: lr.1, end: i }
 }
 
 pub function (f: Format) add(a: LD, b: LD): LD {
@@ -729,7 +729,7 @@ pub function (f: Format) add(a: LD, b: LD): LD {
   if top_of(a) - e < 127 && top_of(b) - e < 127 {
     return add128(f, a, b, e);
   }
-  return f.add_exact(a, b);
+  f.add_exact(a, b)
 }
 
 function add128(f: Format, a: LD, b: LD, e: i32): LD {
@@ -752,21 +752,21 @@ function add128(f: Format, a: LD, b: LD, e: i32): LD {
   if c < 0 {
     return round128(f, sub_hi(bh, bl, ah, al), bl - al, e, false, b.neg);
   }
-  return round128(f, sub_hi(ah, al, bh, bl), al - bl, e, false, a.neg);
+  round128(f, sub_hi(ah, al, bh, bl), al - bl, e, false, a.neg)
 }
 
 function aligned_hi(v: LD, e: i32): u64 {
   if v.e >= e {
     return shl_hi(v.hi, v.lo, v.e - e);
   }
-  return shr_hi(v.hi, e - v.e);
+  shr_hi(v.hi, e - v.e)
 }
 
 function aligned_lo(v: LD, e: i32): u64 {
   if v.e >= e {
     return shl_lo(v.lo, v.e - e);
   }
-  return shr_lo(v.hi, v.lo, e - v.e);
+  shr_lo(v.hi, v.lo, e - v.e)
 }
 
 pub function (f: Format) add_exact(a: LD, b: LD): LD {
@@ -787,12 +787,12 @@ pub function (f: Format) add_exact(a: LD, b: LD): LD {
     return f.zero(false);
   }
   let r: (LD, bool) = f.round(s.abs(), e, false, s.is_negative());
-  return r.0;
+  r.0
 }
 
 pub function (f: Format) mul_exact(a: LD, b: LD): LD {
   let r: (LD, bool) = f.round(to_big(a.hi, a.lo).mul(to_big(b.hi, b.lo)), a.e + b.e, false, a.neg != b.neg);
-  return r.0;
+  r.0
 }
 
 pub function (f: Format) div_exact(a: LD, b: LD): LD {
@@ -802,11 +802,11 @@ pub function (f: Format) div_exact(a: LD, b: LD): LD {
   }
   let qr: (bigint.BigInt, bigint.BigInt) = to_big(a.hi, a.lo).shl(s).divmod(to_big(b.hi, b.lo));
   let r: (LD, bool) = f.round(qr.0, a.e - b.e - s, !qr.1.is_zero(), a.neg != b.neg);
-  return r.0;
+  r.0
 }
 
 pub function (f: Format) sub(a: LD, b: LD): LD {
-  return f.add(a, b.negate());
+  f.add(a, b.negate())
 }
 
 pub function (f: Format) mul(a: LD, b: LD): LD {
@@ -838,7 +838,7 @@ pub function (f: Format) mul(a: LD, b: LD): LD {
     let y = reduced(b);
     return round128(f, mul_hi64(x, y), x * y, a.e + trailing_zeros128(a.hi, a.lo) + b.e + trailing_zeros128(b.hi, b.lo), false, neg);
   }
-  return f.mul_exact(a, b);
+  f.mul_exact(a, b)
 }
 
 function fits_word(v: LD): bool {
@@ -848,7 +848,7 @@ function fits_word(v: LD): bool {
   if v.lo == 0 as u64 {
     return true;
   }
-  return 128 - __clz64(v.hi) - __ctz64(v.lo) <= 64;
+  128 - __clz64(v.hi) - __ctz64(v.lo) <= 64
 }
 
 function reduced(v: LD): u64 {
@@ -859,7 +859,7 @@ function reduced(v: LD): u64 {
     return v.hi >> __ctz64(v.hi) as u64;
   }
   let t = __ctz64(v.lo);
-  return v.lo >> t as u64 | v.hi << (64 - t) as u64;
+  v.lo >> t as u64 | v.hi << (64 - t) as u64
 }
 
 pub function (f: Format) div(a: LD, b: LD): LD {
@@ -901,7 +901,7 @@ pub function (f: Format) div(a: LD, b: LD): LD {
       return div_small(f, reduced(a), a.e + trailing_zeros128(a.hi, a.lo), d, b.e + trailing_zeros128(b.hi, b.lo), neg);
     }
   }
-  return f.div_exact(a, b);
+  f.div_exact(a, b)
 }
 
 function div_small(f: Format, x: u64, ex: i32, d: u64, ed: i32, neg: bool): LD {
@@ -933,7 +933,7 @@ function div_small(f: Format, x: u64, ex: i32, d: u64, ed: i32, neg: bool): LD {
     pos -= width;
     width = 32;
   }
-  return round128(f, qh, ql, ex - ed - s, rem != 0 as u64, neg);
+  round128(f, qh, ql, ex - ed - s, rem != 0 as u64, neg)
 }
 
 pub function (a: LD) cmp(b: LD): i32 {
@@ -952,19 +952,19 @@ pub function (a: LD) cmp(b: LD): i32 {
   if an {
     return -c;
   }
-  return c;
+  c
 }
 
 impl cmp.Ord for LD {}
 
 pub function (a: LD) eq(b: LD): bool {
-  return a.cmp(b) == 0;
+  a.cmp(b) == 0
 }
 
 impl cmp.Eq for LD {}
 
 pub function (a: LD) lt(b: LD): bool {
-  return a.cmp(b) == -1;
+  a.cmp(b) == -1
 }
 
 function mag_class(v: LD): i32 {
@@ -974,7 +974,7 @@ function mag_class(v: LD): i32 {
   if (v.hi | v.lo) == 0 as u64 {
     return -1;
   }
-  return 0;
+  0
 }
 
 pub function (a: LD) cmp_abs(b: LD): i32 {
@@ -1013,27 +1013,27 @@ pub function (a: LD) cmp_abs(b: LD): i32 {
   if b.e < e {
     e = b.e;
   }
-  return cmp128(aligned_hi(a, e), aligned_lo(a, e), aligned_hi(b, e), aligned_lo(b, e));
+  cmp128(aligned_hi(a, e), aligned_lo(a, e), aligned_hi(b, e), aligned_lo(b, e))
 }
 
 pub function round_up(): i32 {
-  return 0;
+  0
 }
 
 pub function round_down(): i32 {
-  return 1;
+  1
 }
 
 pub function round_from_zero(): i32 {
-  return 2;
+  2
 }
 
 pub function round_toward_zero(): i32 {
-  return 3;
+  3
 }
 
 pub function round_nearest(): i32 {
-  return 4;
+  4
 }
 
 pub function (f: Format) round_to_int(v: LD, mode: i32): LD {
@@ -1065,7 +1065,7 @@ pub function (f: Format) round_to_int(v: LD, mode: i32): LD {
       wh = wh + 1 as u64;
     }
   }
-  return round128(f, wh, wl, 0, false, v.neg);
+  round128(f, wh, wl, 0, false, v.neg)
 }
 
 function plus_half(f: Format, v: LD): LD {
@@ -1083,11 +1083,11 @@ function plus_half(f: Format, v: LD): LD {
     }
     return round128(f, sh, sl, v.e, false, false);
   }
-  return f.add(v.abs(), f.half());
+  f.add(v.abs(), f.half())
 }
 
 pub function (f: Format) half(): LD {
-  return round128(f, 0 as u64, 1 as u64, -1, false, false);
+  round128(f, 0 as u64, 1 as u64, -1, false, false)
 }
 
 function away_from_zero(mode: i32, neg: bool): bool {
@@ -1100,14 +1100,14 @@ function away_from_zero(mode: i32, neg: bool): bool {
   if mode == round_up() {
     return !neg;
   }
-  return neg;
+  neg
 }
 
 function trunc_mag(f: Format, v: LD, neg: bool): LD {
   if v.e >= 0 {
     return LD { ...v, neg: neg };
   }
-  return round128(f, shr_hi(v.hi, 0 - v.e), shr_lo(v.hi, v.lo, 0 - v.e), 0, false, neg);
+  round128(f, shr_hi(v.hi, 0 - v.e), shr_lo(v.hi, v.lo, 0 - v.e), 0, false, neg)
 }
 
 pub struct Dec { digits: string, dp: i32 }
@@ -1133,7 +1133,7 @@ pub function (v: LD) dec(): Dec {
     return Dec { digits: u, dp: u.len() + e };
   }
   let t = to_big(hi, lo).mul_pow5(-e).to_string();
-  return Dec { digits: t, dp: t.len() + e };
+  Dec { digits: t, dp: t.len() + e }
 }
 
 function pow5_u64(k: i32): u64 {
@@ -1143,11 +1143,11 @@ function pow5_u64(k: i32): u64 {
     p *= 5 as u64;
     i += 1;
   }
-  return p;
+  p
 }
 
 function pow5_bits(k: i32): i32 {
-  return 64 - __clz64(pow5_u64(k));
+  64 - __clz64(pow5_u64(k))
 }
 
 pub function (f: Format) canonical(v: LD): LD {
@@ -1161,7 +1161,7 @@ pub function (f: Format) canonical(v: LD): LD {
   if shift <= 0 {
     return v;
   }
-  return LD { neg: v.neg, kind: 0, hi: 0 as u64, lo: v.lo << shift as u64, e: v.e - shift };
+  LD { neg: v.neg, kind: 0, hi: 0 as u64, lo: v.lo << shift as u64, e: v.e - shift }
 }
 
 pub function (f: Format) round_to(v: LD, x: i32, p: i32): (Dec, bool) {
@@ -1220,11 +1220,11 @@ pub function (f: Format) round_to(v: LD, x: i32, p: i32): (Dec, bool) {
     digits = "1";
     dp += 1;
   }
-  return (Dec { digits: digits, dp: dp }, reads_back);
+  (Dec { digits: digits, dp: dp }, reads_back)
 }
 
 function no_dec(): (Dec, i32) {
-  return (Dec { digits: "", dp: 0 }, 0);
+  (Dec { digits: "", dp: 0 }, 0)
 }
 
 function round_fast(f: Format, v: LD, x: i32, p: i32, s: i32): (Dec, i32) {
@@ -1304,7 +1304,7 @@ function round_fast(f: Format, v: LD, x: i32, p: i32, s: i32): (Dec, i32) {
     digits = "1";
     dp += 1;
   }
-  return (Dec { digits: digits, dp: dp }, reads);
+  (Dec { digits: digits, dp: dp }, reads)
 }
 
 pub function round_digits(d: string, n: i32): (string, bool) {
@@ -1351,7 +1351,7 @@ pub function round_digits(d: string, n: i32): (string, bool) {
       return (unsafe { string_from_bytes_unchecked(kept) }, false);
     }
   }
-  return ("1" + unsafe { string_from_bytes_unchecked(kept) }, true);
+  ("1" + unsafe { string_from_bytes_unchecked(kept) }, true)
 }
 
 function has_nonzero(d: string, from: i32): bool {
@@ -1362,32 +1362,32 @@ function has_nonzero(d: string, from: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub struct Body { head: string, zeros: i64, tail: string, refused: bool }
 
 function refused(): Body {
-  return Body { head: "", zeros: 0 as i64, tail: "", refused: true };
+  Body { head: "", zeros: 0 as i64, tail: "", refused: true }
 }
 
 function body(head: string, zeros: i64, tail: string): Body {
-  return Body { head: head, zeros: zeros, tail: tail, refused: false };
+  Body { head: head, zeros: zeros, tail: tail, refused: false }
 }
 
 pub function (b: Body) text(): string {
   if b.zeros == 0 as i64 {
     return b.head + b.tail;
   }
-  return b.head + "0".repeat(b.zeros as i32) + b.tail;
+  b.head + "0".repeat(b.zeros as i32) + b.tail
 }
 
 pub function max_exact_fraction(): i32 {
-  return 16500;
+  16500
 }
 
 pub function overflow_len(): i64 {
-  return 2147483648 as i64;
+  2147483648 as i64
 }
 
 pub function fixed(d: Dec, prec: i64, alt: bool, extra: i64): Body {
@@ -1416,7 +1416,7 @@ pub function fixed(d: Dec, prec: i64, alt: bool, extra: i64): Body {
   if rf.1 {
     dp += 1;
   }
-  return fixed_shape(rf.0, dp, prec, alt, 0 as i64);
+  fixed_shape(rf.0, dp, prec, alt, 0 as i64)
 }
 
 function fixed_shape(digits: string, dp: i32, prec: i64, alt: bool, zeros: i64): Body {
@@ -1434,7 +1434,7 @@ function fixed_shape(digits: string, dp: i32, prec: i64, alt: bool, zeros: i64):
     }
     head = head + "0".repeat(-dp) + digits;
   }
-  return body(head, zeros, "");
+  body(head, zeros, "")
 }
 
 function exp_suffix(x: i32, upper: bool): string {
@@ -1463,7 +1463,7 @@ function exp_suffix(x: i32, upper: bool): string {
     ax /= 10;
     i -= 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 pub function sci(d: Dec, prec: i64, alt: bool, upper: bool, extra: i64): Body {
@@ -1487,7 +1487,7 @@ pub function sci(d: Dec, prec: i64, alt: bool, upper: bool, extra: i64): Body {
     xe += 1;
     de = slice_unchecked(de, 0, n as i32) + "";
   }
-  return sci_shape(de, xe, prec, alt, upper, 0 as i64);
+  sci_shape(de, xe, prec, alt, upper, 0 as i64)
 }
 
 function sci_shape(digits: string, x: i32, prec: i64, alt: bool, upper: bool, zeros: i64): Body {
@@ -1496,7 +1496,7 @@ function sci_shape(digits: string, x: i32, prec: i64, alt: bool, upper: bool, ze
     head += ".";
   }
   head += slice_unchecked(digits, 1, digits.len());
-  return body(head, zeros, exp_suffix(x, upper));
+  body(head, zeros, exp_suffix(x, upper))
 }
 
 pub function general(d: Dec, prec: i64, alt: bool, upper: bool, extra: i64): Body {
@@ -1519,7 +1519,7 @@ pub function general(d: Dec, prec: i64, alt: bool, upper: bool, extra: i64): Bod
     x += 1;
     digits = slice_unchecked(digits, 0, sig) + "";
   }
-  return general_shape(digits, x, pr, alt, upper, r.1, extra);
+  general_shape(digits, x, pr, alt, upper, r.1, extra)
 }
 
 function general_shape(digits: string, x: i32, prec: i64, alt: bool, upper: bool, carried: bool, extra: i64): Body {
@@ -1603,7 +1603,7 @@ function general_shape(digits: string, x: i32, prec: i64, alt: bool, upper: bool
     lead -= 1;
   }
   head = copy_digits(head, at, digits, from, end);
-  return body(unsafe { string_from_bytes_unchecked(head) }, zeros, "");
+  body(unsafe { string_from_bytes_unchecked(head) }, zeros, "")
 }
 
 function nonzero_end(s: string, from: i32): i32 {
@@ -1611,7 +1611,7 @@ function nonzero_end(s: string, from: i32): i32 {
   while n > from && s[n - 1] as i32 == 48 {
     n -= 1;
   }
-  return n;
+  n
 }
 
 function copy_digits(own out: u8[], at: i32, s: string, from: i32, to: i32): u8[] {
@@ -1620,7 +1620,7 @@ function copy_digits(own out: u8[], at: i32, s: string, from: i32, to: i32): u8[
     out = out.with(at + i - from, s[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (f: Format) to_fixed(v: LD, prec: i32): string {
@@ -1641,7 +1641,7 @@ pub function (f: Format) to_fixed(v: LD, prec: i32): string {
       }
     }
   }
-  return sign_of(v) + fixed(v.dec(), prec as i64, false, 0 as i64).text();
+  sign_of(v) + fixed(v.dec(), prec as i64, false, 0 as i64).text()
 }
 
 function scaled_u64(m: u64, e: i32, prec: i32): u64 {
@@ -1685,7 +1685,7 @@ function scaled_u64(m: u64, e: i32, prec: i32): u64 {
     }
     q = q + 1 as u64;
   }
-  return q;
+  q
 }
 
 function pow10_u64(k: i32): u64 {
@@ -1695,7 +1695,7 @@ function pow10_u64(k: i32): u64 {
     p *= 10 as u64;
     i += 1;
   }
-  return p;
+  p
 }
 
 function fixed_u64(q: u64, prec: i32, neg: bool): string {
@@ -1739,22 +1739,22 @@ function fixed_u64(q: u64, prec: i32, neg: bool): string {
     rest /= 10 as u64;
     i -= 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 pub function (f: Format) to_g(v: LD): string {
-  return sign_of(v) + general(v.dec(), 6 as i64, false, false, 0 as i64).text();
+  sign_of(v) + general(v.dec(), 6 as i64, false, false, 0 as i64).text()
 }
 
 function sign_of(v: LD): string {
   if v.neg {
     return "-";
   }
-  return "";
+  ""
 }
 
 pub function (f: Format) hex(v: LD, prec: i64, alt: bool): string {
-  return f.hex_parts(v, prec, alt).text();
+  f.hex_parts(v, prec, alt).text()
 }
 
 pub function (f: Format) hex_parts(v: LD, prec: i64, alt: bool): Body {
@@ -1835,9 +1835,9 @@ pub function (f: Format) hex_parts(v: LD, prec: i64, alt: bool): Body {
   } else {
     ps = ps + "+" + (pe as i64).to_string();
   }
-  return body(head, zeros, ps);
+  body(head, zeros, ps)
 }
 
 function nibble_at(v: LD, at: i32): i32 {
-  return (shr_lo(v.hi, v.lo, at) & 15 as u64) as i32;
+  (shr_lo(v.hi, v.lo, at) & 15 as u64) as i32
 }

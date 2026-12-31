@@ -30,11 +30,11 @@ pub enum RecordError {
 }
 
 pub function (e: RecordError) message(): string {
-  return match e {
+  match e {
     EmptyRecord => "remote: a record has no bytes",
     Fragment => "remote: a fragment has no valid flag",
     TooLong => "remote: the fragments are longer than the message limit",
-  };
+  }
 }
 
 // The fragments of `message`, in order. An empty message gives one fragment.
@@ -45,7 +45,7 @@ pub function fragments(message: [u8]): u8[][] {
     out = out.append(binary.append_bytes([MORE], message[at:at + MAX_CHUNK]));
     at += MAX_CHUNK;
   }
-  return out.append(binary.append_bytes([LAST], message[at:message.len()]));
+  out.append(binary.append_bytes([LAST], message[at:message.len()]))
 }
 
 // The bytes of the message that is not complete, and the most bytes that a
@@ -53,7 +53,7 @@ pub function fragments(message: [u8]): u8[][] {
 pub struct Assembler { parts: u8[], limit: i32 }
 
 pub function assembler(limit: i32): Assembler {
-  return Assembler { parts: [], limit: limit };
+  Assembler { parts: [], limit: limit }
 }
 
 // Adds one fragment. The second result is the message when `fragment` is
@@ -70,19 +70,19 @@ pub function (own a: Assembler) add(fragment: [u8]): Result[(Assembler, Option[u
   if fragment[0] == MORE {
     return Ok((Assembler { parts: whole, limit: limit }, None));
   }
-  return Ok((Assembler { parts: [], limit: limit }, Some(whole)));
+  Ok((Assembler { parts: [], limit: limit }, Some(whole)))
 }
 
 // `sealed` with its length in front. `sealed` has from 1 to MAX_RECORD bytes.
 pub function frame(sealed: [u8]): u8[] {
-  return binary.append_bytes(binary.append_u16_be([], sealed.len() as u16), sealed);
+  binary.append_bytes(binary.append_u16_be([], sealed.len() as u16), sealed)
 }
 
 // The bytes of a record that did not come in full.
 pub struct Deframer { pending: u8[] }
 
 pub function deframer(): Deframer {
-  return Deframer { pending: [] };
+  Deframer { pending: [] }
 }
 
 // Adds bytes from the stream. The second result holds the records that are
@@ -102,5 +102,5 @@ pub function (own d: Deframer) feed(bytes: [u8]): Result[(Deframer, u8[][]), Rec
     out = out.append(binary.append_bytes([], inbox[at + 2:at + 2 + n]));
     at += 2 + n;
   }
-  return Ok((Deframer { pending: binary.append_bytes([], inbox[at:inbox.len()]) }, out));
+  Ok((Deframer { pending: binary.append_bytes([], inbox[at:inbox.len()]) }, out))
 }

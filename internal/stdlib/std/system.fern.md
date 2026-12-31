@@ -26,13 +26,13 @@ Only Darwin has kernel variables. A program that also builds for Linux calls `ke
 ```fern
 <<the names of the system>>=
 pub function host_name(): string {
-  return hostname();
+  hostname()
 }
 
 // One field of uname(2): 0 is the system, 1 the node, 2 the release,
 // 3 the version and 4 the machine. Another number gives "".
 pub function uname(field: i32): string {
-  return uname_field(field);
+  uname_field(field)
 }
 ```
 
@@ -42,7 +42,7 @@ pub function uname(field: i32): string {
 <<the processors>>=
 // The number of processors that this process can use.
 pub function cpus(): i32 {
-  return cpu_count();
+  cpu_count()
 }
 ```
 
@@ -52,11 +52,11 @@ pub function cpus(): i32 {
 <<the kernel queries>>=
 // The answer of prctl(2) to a query option, or the negated error number.
 pub function process_control(option: i32): i64 {
-  return prctl_query(option);
+  prctl_query(option)
 }
 
 // The bytes of the kernel variable that `mib` names, from sysctl(3).
 pub function kernel_variable(mib: i32[]): Result[u8[], IoError] {
-  return sysctl(mib);
+  sysctl(mib)
 }
 ```

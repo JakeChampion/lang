@@ -3,11 +3,11 @@ import "../util";
 
 function split_line(tt: string): string {
   let r = asmcore.split_tuple_ret(tt);
-  return "split(" + tt + ") = {" + asmcore.ty_tag(r.a) + ", " + asmcore.ty_tag(r.b) + "}";
+  "split(" + tt + ") = {" + asmcore.ty_tag(r.a) + ", " + asmcore.ty_tag(r.b) + "}"
 }
 
 function at_line(tt: string, idx: i32): string {
-  return "at(" + tt + "," + util.i32_to_string(idx) + ") = " + asmcore.ty_tag(asmcore.tuple_ret_tag_at(tt, idx));
+  "at(" + tt + "," + util.i32_to_string(idx) + ") = " + asmcore.ty_tag(asmcore.tuple_ret_tag_at(tt, idx))
 }
 
 function main(): i32 {
@@ -31,5 +31,5 @@ function main(): i32 {
   out = out + at_line("(string)", 1) + "\n";
   out = out + at_line("i32", 0) + "\n";
   write(out);
-  return 0;
+  0
 }

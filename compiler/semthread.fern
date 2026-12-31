@@ -45,7 +45,7 @@ pub function thread(f: ssasem.Func, stack_phi_joins: bool): Threaded {
   if changed == 0 {
     return Threaded { f: f, changed: 0 };
   }
-  return Threaded { f: cur, changed: changed };
+  Threaded { f: cur, changed: changed }
 }
 
 struct Round { g: ssa.SFunc, changed: i32 }
@@ -69,7 +69,7 @@ function rounds(f: ssasem.Func): Joined {
   if changed == 0 {
     return Joined { f: f, changed: 0 };
   }
-  return Joined { f: ssasem.Func { ...f, graph: g }, changed: changed };
+  Joined { f: ssasem.Func { ...f, graph: g }, changed: changed }
 }
 
 function decidable(g: ssa.SFunc): bool {
@@ -105,7 +105,7 @@ function decidable(g: ssa.SFunc): bool {
     }
   }
   let wide = with_phi_operands(g, up, constant, tested);
-  return wide.decided || one_root_twice(up, wide.values);
+  wide.decided || one_root_twice(up, wide.values)
 }
 
 // The value that the copies and the field reads of v start from.
@@ -116,7 +116,7 @@ function root_of(up: i32[], v: i32): i32 {
     r = up[r];
     hops += 1;
   }
-  return r;
+  r
 }
 
 function one_root_twice(up: i32[], tested: i32[]): bool {
@@ -131,7 +131,7 @@ function one_root_twice(up: i32[], tested: i32[]): bool {
     }
     met = met.with(r, true);
   }
-  return false;
+  false
 }
 
 struct Tested { values: i32[], decided: bool }
@@ -153,7 +153,7 @@ function with_phi_operands(g: ssa.SFunc, up: i32[], constant: bool[], tested: i3
       values = util.append_all(values, ins.args);
     }
   }
-  return Tested { values: values, decided: false };
+  Tested { values: values, decided: false }
 }
 
 function marked_roots(up: i32[], vs: i32[]): bool[] {
@@ -164,7 +164,7 @@ function marked_roots(up: i32[], vs: i32[]): bool[] {
       root = root.with(r, true);
     }
   }
-  return root;
+  root
 }
 
 function any_constant(constant: bool[], vs: i32[]): bool {
@@ -173,7 +173,7 @@ function any_constant(constant: bool[], vs: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 struct Seen { at: i32[], defs: ssa.SInst[], uses: i32[], facts: Facts, index: FactIndex, head: i32[], on_t: i32[], on_f: i32[] }
@@ -199,7 +199,7 @@ function thread_round(f: ssasem.Func, g: ssa.SFunc): Round {
   let moved = ssa.SFunc { ...g, blocks: blocks };
   let kept = ssa.SFunc { ...moved, blocks: reachable_only(moved) };
   let fresh = ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) };
-  return Round { g: ssa.SFunc { ...fresh, blocks: untested(fresh) }, changed: changed };
+  Round { g: ssa.SFunc { ...fresh, blocks: untested(fresh) }, changed: changed }
 }
 
 function decided_term(f: ssasem.Func, s: Seen, bi: i32, t: ssa.STerm): ssa.STerm {
@@ -213,7 +213,7 @@ function decided_term(f: ssasem.Func, s: Seen, bi: i32, t: ssa.STerm): ssa.STerm
   if d == 0 {
     return ssa.t_br(t.f);
   }
-  return t;
+  t
 }
 
 function outcome(f: ssasem.Func, s: Seen, h: i32, path: Facts, cond: i32): i32 {
@@ -224,7 +224,7 @@ function outcome(f: ssasem.Func, s: Seen, h: i32, path: Facts, cond: i32): i32 {
     }
     return 0;
   }
-  return verdict(f, s, h, path, test_of(f, s.defs, cond));
+  verdict(f, s, h, path, test_of(f, s.defs, cond))
 }
 
 // Whether the condition of the test `q` holds with the facts at `h` and of
@@ -240,7 +240,7 @@ function verdict(f: ssasem.Func, s: Seen, h: i32, path: Facts, q: Test): i32 {
   if d < 0 || q.yes {
     return d;
   }
-  return 1 - d;
+  1 - d
 }
 
 // What a test of a constant gives: an i32 constant has its comparison, and a
@@ -253,11 +253,11 @@ function constant_says(f: ssasem.Func, defs: ssa.SInst[], q: Test): i32 {
   if q.asks == AsksNaN {
     return if float_constant(f, c) { 0 } else { -1 };
   }
-  return if small_constant(f, c) { compare_says(ast.EqOp, c.imm, q.op, q.k) } else { -1 };
+  if small_constant(f, c) { compare_says(ast.EqOp, c.imm, q.op, q.k) } else { -1 }
 }
 
 function float_constant(f: ssasem.Func, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.ConstIntIns && ins.str != "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_float(f.values[ins.result]);
+  ins.kind_tag == ssa.ConstIntIns && ins.str != "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_float(f.values[ins.result])
 }
 
 function moved_term(f: ssasem.Func, g: ssa.SFunc, s: Seen, bi: i32, t: ssa.STerm): ssa.STerm {
@@ -281,7 +281,7 @@ function moved_term(f: ssasem.Func, g: ssa.SFunc, s: Seen, bi: i32, t: ssa.STerm
   if nt == nf {
     return ssa.t_br(nt);
   }
-  return ssa.STerm { ...t, t: nt, f: nf };
+  ssa.STerm { ...t, t: nt, f: nf }
 }
 
 function reached(f: ssasem.Func, g: ssa.SFunc, s: Seen, h: i32, id: i32): i32 {
@@ -311,7 +311,7 @@ function reached(f: ssasem.Func, g: ssa.SFunc, s: Seen, h: i32, id: i32): i32 {
     }
     cur = next;
   }
-  return landed;
+  landed
 }
 
 // A block that only tests: the test that its branch reads, after the i32
@@ -337,11 +337,11 @@ function only_tests(f: ssasem.Func, s: Seen, b: ssa.SBlock): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function small_constant(f: ssasem.Func, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.ConstIntIns && ins.str == "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_i32(f.values[ins.result]);
+  ins.kind_tag == ssa.ConstIntIns && ins.str == "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_i32(f.values[ins.result])
 }
 
 // What a test asks of a value: its variant, whether a float is NaN (`x != x`),
@@ -353,11 +353,11 @@ enum Asks { AsksVariant, AsksNaN, AsksOrder }
 struct Facts { root: i32[], path: string[], variant: string[], asks: Asks[], op: ast.Operator[], k: i32[], is: bool[], up: i32[] }
 
 function no_facts(): Facts {
-  return Facts { root: [], path: [], variant: [], asks: [], op: [], k: [], is: [], up: [] };
+  Facts { root: [], path: [], variant: [], asks: [], op: [], k: [], is: [], up: [] }
 }
 
 function with_fact(own facts: Facts, q: Test, taken: bool, up: i32): Facts {
-  return Facts { root: facts.root.append(q.root), path: facts.path.append(q.path), variant: facts.variant.append(q.variant), asks: facts.asks.append(q.asks), op: facts.op.append(q.op), k: facts.k.append(q.k), is: facts.is.append(taken == q.yes), up: facts.up.append(up) };
+  Facts { root: facts.root.append(q.root), path: facts.path.append(q.path), variant: facts.variant.append(q.variant), asks: facts.asks.append(q.asks), op: facts.op.append(q.op), k: facts.k.append(q.k), is: facts.is.append(taken == q.yes), up: facts.up.append(up) }
 }
 
 // AsksVariant reads `variant`, and AsksOrder is `root op k`.
@@ -380,7 +380,7 @@ function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
     return none;
   }
   let k = key_of(defs, d.args[0]);
-  return Test { ok: true, root: k.root, path: k.path, variant: d.str, asks: AsksVariant, op: ast.NoOp, k: 0, ty: f.values[d.args[0]], yes: yes };
+  Test { ok: true, root: k.root, path: k.path, variant: d.str, asks: AsksVariant, op: ast.NoOp, k: 0, ty: f.values[d.args[0]], yes: yes }
 }
 
 function compare_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: bool, none: Test): Test {
@@ -406,7 +406,7 @@ function compare_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: bool
     op = swapped(op);
   }
   let key = key_of(defs, a);
-  return Test { ok: true, root: key.root, path: key.path, variant: "", asks: AsksOrder, op: op, k: c.imm, ty: f.values[a], yes: yes };
+  Test { ok: true, root: key.root, path: key.path, variant: "", asks: AsksOrder, op: op, k: c.imm, ty: f.values[a], yes: yes }
 }
 
 // `x != x` holds for NaN only, and `x == x` for each other float.
@@ -416,7 +416,7 @@ function nan_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: bool, no
   if d.op != ast.NeOp && d.op != ast.EqOp || key.root != other.root || key.path != other.path {
     return none;
   }
-  return Test { ok: true, root: key.root, path: key.path, variant: "", asks: AsksNaN, op: ast.NoOp, k: 0, ty: f.values[d.args[0]], yes: yes == (d.op == ast.NeOp) };
+  Test { ok: true, root: key.root, path: key.path, variant: "", asks: AsksNaN, op: ast.NoOp, k: 0, ty: f.values[d.args[0]], yes: yes == (d.op == ast.NeOp) }
 }
 
 // The comparison with its operands swapped: `k < x` is `x > k`.
@@ -433,7 +433,7 @@ function swapped(op: ast.Operator): ast.Operator {
   if op == ast.GeOp {
     return ast.LeOp;
   }
-  return op;
+  op
 }
 
 function negated(op: ast.Operator): ast.Operator {
@@ -452,7 +452,7 @@ function negated(op: ast.Operator): ast.Operator {
   if op == ast.EqOp {
     return ast.NeOp;
   }
-  return ast.EqOp;
+  ast.EqOp
 }
 
 // Whether `x op k` holds for each x that the fact `x fop fk` allows: 1 when
@@ -498,11 +498,11 @@ function compare_says(fop: ast.Operator, fk: i32, op: ast.Operator, k: i32): i32
   if op == ast.EqOp {
     return c.equal;
   }
-  return not_known(c.equal);
+  not_known(c.equal)
 }
 
 function not_known(v: i32): i32 {
-  return if v < 0 { -1 } else { 1 - v };
+  if v < 0 { -1 } else { 1 - v }
 }
 
 struct Key { root: i32, path: string }
@@ -528,7 +528,7 @@ function key_of(defs: ssa.SInst[], v: i32): Key {
     return Key { root: d.result, path: "" };
   }
   let from = key_of(defs, d.args[0]);
-  return Key { root: from.root, path: from.path + "." + ssa.kind_name(k) + ":" + util.i32_to_string(d.imm) + ":" + d.str };
+  Key { root: from.root, path: from.path + "." + ssa.kind_name(k) + ":" + util.i32_to_string(d.imm) + ":" + d.str }
 }
 
 // An index of the facts for a comparison of an i32 and for a test of a
@@ -543,11 +543,11 @@ const INDEXED_FACTS: i32 = 64;
 
 function weak(facts: Facts, i: i32): bool {
   let op = facts.op[i];
-  return op == (if facts.is[i] { ast.NeOp } else { ast.EqOp }) || facts.asks[i] == AsksVariant && !facts.is[i];
+  op == (if facts.is[i] { ast.NeOp } else { ast.EqOp }) || facts.asks[i] == AsksVariant && !facts.is[i]
 }
 
 function weak_key(asks: Asks, root: i32, k: i32, variant: string): string {
-  return util.i32_to_string(root) + (if asks == AsksVariant { "=" + variant } else { ":" + util.i32_to_string(k) });
+  util.i32_to_string(root) + (if asks == AsksVariant { "=" + variant } else { ":" + util.i32_to_string(k) })
 }
 
 // The parent of each fact comes before the fact.
@@ -593,7 +593,7 @@ function fact_index(facts: Facts): FactIndex {
     pos = pos.with(j, p);
     fill = fill.with(j, p + 1);
   }
-  return FactIndex { strong: strong, ne: util.name_index(keys), pos: pos, size: size, depth: depth };
+  FactIndex { strong: strong, ne: util.name_index(keys), pos: pos, size: size, depth: depth }
 }
 
 // `decide` with the facts at `h`, when one fact is sufficient. The nearest
@@ -623,7 +623,7 @@ function indexed_decided(facts: Facts, ix: FactIndex, h: i32, q: Test): i32 {
     }
     i = ix.ne.next[i];
   }
-  return d;
+  d
 }
 
 function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts, q: Test): i32 {
@@ -674,7 +674,7 @@ function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts
       return -1;
     }
   }
-  return 1;
+  1
 }
 
 // What fact i tells of a comparison or of a NaN test of the same value.
@@ -686,7 +686,7 @@ function scalar_fact_says(facts: Facts, i: i32, q: Test): i32 {
     return if facts.is[i] { 1 } else { 0 };
   }
   let fop = if facts.is[i] { facts.op[i] } else { negated(facts.op[i]) };
-  return compare_says(fop, facts.k[i], q.op, q.k);
+  compare_says(fop, facts.k[i], q.op, q.k)
 }
 
 function fact_says(facts: Facts, i: i32, q: Test): i32 {
@@ -705,7 +705,7 @@ function fact_says(facts: Facts, i: i32, q: Test): i32 {
   if facts.variant[i] == q.variant {
     return 0;
   }
-  return -2;
+  -2
 }
 
 function block_facts(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom): Seen {
@@ -742,11 +742,11 @@ function block_facts(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom): S
       }
     }
   }
-  return Seen { ...s, facts: facts, index: fact_index(facts), head: head, on_t: on_t, on_f: on_f };
+  Seen { ...s, facts: facts, index: fact_index(facts), head: head, on_t: on_t, on_f: on_f }
 }
 
 function same_term(a: ssa.STerm, b: ssa.STerm): bool {
-  return a.kind_tag == b.kind_tag && a.cond == b.cond && a.target == b.target && a.t == b.t && a.f == b.f && a.value == b.value;
+  a.kind_tag == b.kind_tag && a.cond == b.cond && a.target == b.target && a.t == b.t && a.f == b.f && a.value == b.value
 }
 
 // Both the forwarding and the split change only a join that holds a phi.
@@ -756,7 +756,7 @@ function graph_has_phi(g: ssa.SFunc): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function reachable_only(g: ssa.SFunc): ssa.SBlock[] {
@@ -767,7 +767,7 @@ pub function reachable_only(g: ssa.SFunc): ssa.SBlock[] {
       out = out.append(g.blocks[i]);
     }
   }
-  return out;
+  out
 }
 
 function untested(g: ssa.SFunc): ssa.SBlock[] {
@@ -783,7 +783,7 @@ function untested(g: ssa.SFunc): ssa.SBlock[] {
     }
     out = out.append(ssa.SBlock { ...b, insts: insts });
   }
-  return out;
+  out
 }
 
 function through_copies(defs: ssa.SInst[], v: i32): ssa.SInst {
@@ -791,7 +791,7 @@ function through_copies(defs: ssa.SInst[], v: i32): ssa.SInst {
   if d.result < 0 {
     return ssa.SInst { ...d, result: v };
   }
-  return d;
+  d
 }
 
 // A call that returns its variant in two words meets the match on its result
@@ -834,7 +834,7 @@ function split_constant_joins(f0: ssasem.Func, stack_phi_joins: bool): Joined {
   if changed == 0 {
     return Joined { f: f0, changed: 0 };
   }
-  return Joined { f: f, changed: changed };
+  Joined { f: f, changed: changed }
 }
 
 struct Forwarded { g: ssa.SFunc, changed: i32 }
@@ -901,7 +901,7 @@ function forward_empty_joins(g0: ssa.SFunc, stack_phi_joins: bool): Forwarded {
     return Forwarded { g: g0, changed: 0 };
   }
   let kept = ssa.SFunc { ...g, blocks: reachable_only(g) };
-  return Forwarded { g: ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) }, changed: changed };
+  Forwarded { g: ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) }, changed: changed }
 }
 
 // The block that takes the edges of the block at bi.
@@ -909,7 +909,7 @@ function joined_into(into: i32[], bi: i32): i32 {
   while into[bi] >= 0 {
     bi = into[bi];
   }
-  return bi;
+  bi
 }
 
 function forwardable(g: ssa.SFunc, at: i32[], yi: i32): bool {
@@ -937,13 +937,13 @@ function forwardable(g: ssa.SFunc, at: i32[], yi: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A pair of phis has at most two destinations. Wider native joins retain
 // their merge chain. Wasm instead pays for intermediate local transfers.
 function join_cost_allows(g: ssa.SFunc, at: i32[], yi: i32, xi: i32, stack_phi_joins: bool): bool {
-  return stack_phi_joins || g.blocks[yi].insts.len() == 0 || ends_on_phi(g, at, xi) || phi_results(g.blocks[xi]).len() <= 2;
+  stack_phi_joins || g.blocks[yi].insts.len() == 0 || ends_on_phi(g, at, xi) || phi_results(g.blocks[xi]).len() <= 2
 }
 
 // x returns one of its phis, or branches on one, itself or through a chain of
@@ -956,7 +956,7 @@ function ends_on_phi(g: ssa.SFunc, at: i32[], xi: i32): bool {
   if xb.term.kind_tag == ssa.BrIfTerm {
     return xb.term.t != xb.term.f && phi_of(xb, xb.term.cond).kind_tag == ssa.PhiIns;
   }
-  return chained_branch(g, at, xi) >= 0;
+  chained_branch(g, at, xi) >= 0
 }
 
 // Every instruction of y is a phi that only the phis of x read, on the edge
@@ -971,7 +971,7 @@ function phis_read_on_edge(y: ssa.SBlock, xb: ssa.SBlock, uses: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function reads_own_phi(b: ssa.SBlock, ins: ssa.SInst): bool {
@@ -980,7 +980,7 @@ function reads_own_phi(b: ssa.SBlock, ins: ssa.SInst): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function edge_reads(xb: ssa.SBlock, slot: i32, v: i32): i32 {
@@ -990,7 +990,7 @@ function edge_reads(xb: ssa.SBlock, slot: i32, v: i32): i32 {
       reads += 1;
     }
   }
-  return reads;
+  reads
 }
 
 // The edges into a join and into each block that goes to it. Edge i comes from
@@ -1031,7 +1031,7 @@ function edges_into(g: ssa.SFunc, at: i32[], into: i32[], x: ssa.SBlock): Edges 
     }
     i = after[i];
   }
-  return Edges { pred: pred, slot: slot, up: up, stay: stay };
+  Edges { pred: pred, slot: slot, up: up, stay: stay }
 }
 
 // g with the edges of each block that `into` names moved to its join.
@@ -1072,7 +1072,7 @@ function with_joins(own g: ssa.SFunc, at: i32[], into: i32[]): ssa.SFunc {
       blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: [], preds: [] });
     }
   }
-  return ssa.SFunc { ...g, blocks: blocks };
+  ssa.SFunc { ...g, blocks: blocks }
 }
 
 // The operands of a phi of the join on the edges that stay. A phi of a block
@@ -1096,7 +1096,7 @@ function edge_args(g: ssa.SFunc, at: i32[], e: Edges, ins: ssa.SInst): i32[] {
   for i in e.stay {
     args = args.append(vals[i]);
   }
-  return args;
+  args
 }
 
 // A join that reaches the branch on its phi through empty blocks, each
@@ -1117,7 +1117,7 @@ function merge_branch_chains(g0: ssa.SFunc): Forwarded {
     return Forwarded { g: g0, changed: 0 };
   }
   let kept = ssa.SFunc { ...g, blocks: reachable_only(g) };
-  return Forwarded { g: ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) }, changed: changed };
+  Forwarded { g: ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) }, changed: changed }
 }
 
 function chained_branch(g: ssa.SFunc, at: i32[], ji: i32): i32 {
@@ -1142,7 +1142,7 @@ function chained_branch(g: ssa.SFunc, at: i32[], ji: i32): i32 {
     from = nb.id;
     target = nb.term.target;
   }
-  return -1;
+  -1
 }
 
 // The position of target when it is an empty block entered only from from.
@@ -1154,7 +1154,7 @@ function chain_step(g: ssa.SFunc, at: i32[], jb: ssa.SBlock, from: i32, target: 
   if nb.insts.len() != 0 || nb.preds.len() != 1 || nb.preds[0] != from {
     return -1;
   }
-  return at[target];
+  at[target]
 }
 
 function branch_from(g: ssa.SFunc, at: i32[], ji: i32, bi: i32): ssa.SFunc {
@@ -1171,7 +1171,7 @@ function branch_from(g: ssa.SFunc, at: i32[], ji: i32, bi: i32): ssa.SFunc {
       blocks = blocks.with(at[s], ssa.SBlock { ...sb, preds: preds });
     }
   }
-  return ssa.SFunc { ...g, blocks: blocks };
+  ssa.SFunc { ...g, blocks: blocks }
 }
 
 // A block that holds only phis and returns a phi of constants is left out:
@@ -1195,7 +1195,7 @@ function returns_in_predecessors(f: ssasem.Func): Forwarded {
     return Forwarded { g: f.graph, changed: 0 };
   }
   let kept = ssa.SFunc { ...g, blocks: reachable_only(g) };
-  return Forwarded { g: ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) }, changed: changed };
+  Forwarded { g: ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) }, changed: changed }
 }
 
 function first_returning_join(f: ssasem.Func, g: ssa.SFunc, at: i32[]): i32 {
@@ -1205,12 +1205,12 @@ function first_returning_join(f: ssasem.Func, g: ssa.SFunc, at: i32[]): i32 {
       return ri;
     }
   }
-  return -1;
+  -1
 }
 
 function returning_join(f: ssasem.Func, g: ssa.SFunc, at: i32[], defs: ssa.SInst[], ri: i32): bool {
   let r = g.blocks[ri];
-  return r.term.kind_tag == ssa.RetTerm && r.preds.len() > 0 && r.id != g.entry && returns_arm_values(f, defs, r) && only_phis(r) && entered_by_jumps(g, at, r);
+  r.term.kind_tag == ssa.RetTerm && r.preds.len() > 0 && r.id != g.entry && returns_arm_values(f, defs, r) && only_phis(r) && entered_by_jumps(g, at, r)
 }
 
 // A returned view keeps the shape that the return lowering gives it
@@ -1224,7 +1224,7 @@ function returns_arm_values(f: ssasem.Func, defs: ssa.SInst[], r: ssa.SBlock): b
   if phi.kind_tag == ssa.PhiIns {
     return phi_of_constants(defs, phi, r.preds.len());
   }
-  return r.preds.len() == 1;
+  r.preds.len() == 1
 }
 
 function only_phis(r: ssa.SBlock): bool {
@@ -1233,7 +1233,7 @@ function only_phis(r: ssa.SBlock): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function entered_by_jumps(g: ssa.SFunc, at: i32[], r: ssa.SBlock): bool {
@@ -1246,7 +1246,7 @@ function entered_by_jumps(g: ssa.SFunc, at: i32[], r: ssa.SBlock): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function phi_of_constants(defs: ssa.SInst[], phi: ssa.SInst, preds: i32): bool {
@@ -1258,7 +1258,7 @@ function phi_of_constants(defs: ssa.SInst[], phi: ssa.SInst, preds: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function return_in_predecessors(g: ssa.SFunc, at: i32[], ri: i32): ssa.SFunc {
@@ -1274,7 +1274,7 @@ function return_in_predecessors(g: ssa.SFunc, at: i32[], ri: i32): ssa.SFunc {
     blocks = blocks.with(qi, ssa.SBlock { ...blocks[qi], term: ssa.STerm { ...r.term, value: value } });
   }
   blocks = blocks.with(ri, ssa.SBlock { ...r, insts: [], preds: [] });
-  return ssa.SFunc { ...g, blocks: blocks };
+  ssa.SFunc { ...g, blocks: blocks }
 }
 
 // j and b are positions: the join, and the block that branches on its phi,
@@ -1284,7 +1284,7 @@ function return_in_predecessors(g: ssa.SFunc, at: i32[], ri: i32): ssa.SFunc {
 struct Join { ok: bool, j: i32, chain: i32[], b: i32, picks: i32[], t: i32, f: i32 }
 
 function no_join(ji: i32): Join {
-  return Join { ok: false, j: ji, chain: [], b: ji, picks: [], t: -1, f: -1 };
+  Join { ok: false, j: ji, chain: [], b: ji, picks: [], t: -1, f: -1 }
 }
 
 // One round splits each join that no earlier join of the round has a part in.
@@ -1355,7 +1355,7 @@ function split_round(f: ssasem.Func): Joined {
   let blocks = s.blocks.with(at[g.entry], ssa.SBlock { ...eb, insts: util.append_all(eb.insts, moved) });
   let g2 = ssa.SFunc { ...g, blocks: blocks, nvals: s.values.len() };
   let kept = ssa.SFunc { ...g2, blocks: reachable_only(g2) };
-  return Joined { f: ssasem.Func { ...f, values: s.values, graph: ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) } }, changed: picks.len() };
+  Joined { f: ssasem.Func { ...f, values: s.values, graph: ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) } }, changed: picks.len() }
 }
 
 // The blocks that read each value `v` with a row, at rows[slot[v]].
@@ -1389,16 +1389,16 @@ function apart(g: ssa.SFunc, at: i32[], c: Join, gone: bool[], split: bool[], re
       }
     }
   }
-  return true;
+  true
 }
 
 function dead_copy(uses: i32[], ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CopyIns && ins.result >= 0 && ins.result < uses.len() && uses[ins.result] == 0;
+  ins.kind_tag == ssa.CopyIns && ins.result >= 0 && ins.result < uses.len() && uses[ins.result] == 0
 }
 
 function movable_constant(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
-  return ins.args.len() == 0 && ins.result >= 0 && (k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstI64Ins || k == ssa.ConstStrIns || k == ssa.ZeroSem);
+  ins.args.len() == 0 && ins.result >= 0 && (k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstI64Ins || k == ssa.ConstStrIns || k == ssa.ZeroSem)
 }
 
 // The shape of a join that can be split, before the dominance tests of
@@ -1491,7 +1491,7 @@ function constant_join(g: ssa.SFunc, at: i32[], uses: i32[], defs: ssa.SInst[], 
   if !plain_arm(g, ti, bb.id, ji, chain) || !plain_arm(g, fi, bb.id, ji, chain) {
     return no_join(ji);
   }
-  return Join { ok: true, j: ji, chain: chain, b: bi, picks: picks, t: ti, f: fi };
+  Join { ok: true, j: ji, chain: chain, b: bi, picks: picks, t: ti, f: fi }
 }
 
 // No predecessor of the join is dominated by it, and each read under the
@@ -1502,7 +1502,7 @@ function dominance_allows(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom, readers: Re
       return false;
     }
   }
-  return reads_under_arms(g, at, dom, readers, c);
+  reads_under_arms(g, at, dom, readers, c)
 }
 
 function phi_of(b: ssa.SBlock, v: i32): ssa.SInst {
@@ -1511,7 +1511,7 @@ function phi_of(b: ssa.SBlock, v: i32): ssa.SInst {
       return ins;
     }
   }
-  return ssa.no_inst();
+  ssa.no_inst()
 }
 
 // An arm is entered from the branch alone, holds no phi, and is neither the
@@ -1521,7 +1521,7 @@ function plain_arm(g: ssa.SFunc, ti: i32, from: i32, ji: i32, chain: i32[]): boo
     return false;
   }
   let tb = g.blocks[ti];
-  return tb.preds.len() == 1 && tb.preds[0] == from && !ssa.has_phi(tb);
+  tb.preds.len() == 1 && tb.preds[0] == from && !ssa.has_phi(tb)
 }
 
 function phi_results(b: ssa.SBlock): i32[] {
@@ -1531,7 +1531,7 @@ function phi_results(b: ssa.SBlock): i32[] {
       out = out.append(ins.result);
     }
   }
-  return out;
+  out
 }
 
 // The arm whose region holds the block at xi: t, f, or -1 for neither.
@@ -1542,11 +1542,11 @@ function arm_of(dom: ssadeps.Dom, c: Join, xi: i32): i32 {
   if ssadeps.dom_holds(dom, xi, c.f) {
     return c.f;
   }
-  return -1;
+  -1
 }
 
 function skipped_block(c: Join, xi: i32): bool {
-  return xi == c.j || util.index_of_i32(c.chain, xi) >= 0;
+  xi == c.j || util.index_of_i32(c.chain, xi) >= 0
 }
 
 // Every read of a join phi, outside the join and its chain, lies in one arm:
@@ -1574,7 +1574,7 @@ function reads_under_arms(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom, readers: Re
       }
     }
   }
-  return true;
+  true
 }
 
 function phi_reads(b: ssa.SBlock, v: i32): bool {
@@ -1583,7 +1583,7 @@ function phi_reads(b: ssa.SBlock, v: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The arm that holds the read of argument k of `ins` in the block at xi. A
@@ -1593,7 +1593,7 @@ function read_arm(at: i32[], dom: ssadeps.Dom, c: Join, b: ssa.SBlock, xi: i32, 
     return arm_of(dom, c, xi);
   }
   let qi = if k < b.preds.len() { ssa.position_of(at, b.preds[k]) } else { -1 };
-  return if qi >= 0 { arm_of(dom, c, qi) } else { -1 };
+  if qi >= 0 { arm_of(dom, c, qi) } else { -1 }
 }
 
 function same_pick(defs: ssa.SInst[], a: i32, b: i32): bool {
@@ -1606,7 +1606,7 @@ function same_pick(defs: ssa.SInst[], a: i32, b: i32): bool {
   if k != db.kind_tag || k != ssa.ConstIntIns && k != ssa.ConstBoolIns && k != ssa.ConstI64Ins && k != ssa.ConstStrIns {
     return false;
   }
-  return da.args.len() == 0 && db.args.len() == 0 && da.imm == db.imm && da.str == db.str;
+  da.args.len() == 0 && db.args.len() == 0 && da.imm == db.imm && da.str == db.str
 }
 
 struct Split { values: typeinfo.Type[], blocks: ssa.SBlock[] }
@@ -1664,7 +1664,7 @@ function arm_values(own s: Split, g: ssa.SFunc, defs: ssa.SInst[], c: Join, ti: 
   let tb = blocks[ti];
   let insts = util.append_all(util.append_all(phis, consts), tb.insts);
   blocks = blocks.with(ti, ssa.SBlock { ...tb, insts: insts, preds: preds });
-  return ArmValues { s: Split { values: values, blocks: blocks }, vals: vals };
+  ArmValues { s: Split { values: values, blocks: blocks }, vals: vals }
 }
 
 // Which join phis the arm `side` reads.
@@ -1678,7 +1678,7 @@ function arm_needs(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom, readers: Readers, 
       }
     }
   }
-  return out;
+  out
 }
 
 function reads_in_arm(b: ssa.SBlock, at: i32[], dom: ssadeps.Dom, c: Join, xi: i32, v: i32, side: i32): bool {
@@ -1689,7 +1689,7 @@ function reads_in_arm(b: ssa.SBlock, at: i32[], dom: ssadeps.Dom, c: Join, xi: i
       }
     }
   }
-  return ssa.term_operand(b.term) == v && arm_of(dom, c, xi) == side;
+  ssa.term_operand(b.term) == v && arm_of(dom, c, xi) == side
 }
 
 function split_join(own s: Split, g: ssa.SFunc, at: i32[], defs: ssa.SInst[], dom: ssadeps.Dom, readers: Readers, c: Join): Split {
@@ -1722,7 +1722,7 @@ function split_join(own s: Split, g: ssa.SFunc, at: i32[], defs: ssa.SInst[], do
       }
     }
   }
-  return Split { values: values, blocks: blocks };
+  Split { values: values, blocks: blocks }
 }
 
 // The block at xi with each read of the phi v taking the value of its arm.
@@ -1742,7 +1742,7 @@ function read_in_arms(b: ssa.SBlock, at: i32[], dom: ssadeps.Dom, c: Join, xi: i
     let nv = if arm_of(dom, c, xi) == c.t { val_t } else { val_f };
     term = if term.kind_tag == ssa.RetTerm { ssa.STerm { ...term, value: nv } } else { ssa.STerm { ...term, cond: nv } };
   }
-  return ssa.SBlock { ...b, insts: insts, term: term };
+  ssa.SBlock { ...b, insts: insts, term: term }
 }
 
 // A join whose predecessors decide a test below it. Each predecessor that
@@ -1781,7 +1781,7 @@ function copy_decided_joins(f: ssasem.Func): Joined {
   if !settled {
     util.report_unsettled("semthread.copy_decided_join", limit, f.graph.name);
   }
-  return Joined { f: cur, changed: changed };
+  Joined { f: cur, changed: changed }
 }
 
 // One round copies each decided region that does not overlap an earlier one of
@@ -1818,7 +1818,7 @@ function copy_decided_join(f: ssasem.Func): Joined {
     }
     left = kept;
   }
-  return Joined { f: f, changed: 0 };
+  Joined { f: f, changed: 0 }
 }
 
 // The regions of one round. `owned` marks the blocks that a region copies,
@@ -1848,7 +1848,7 @@ function separate(k: Picks, g: ssa.SFunc, at: i32[], r: Region): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function picked(own k: Picks, g: ssa.SFunc, at: i32[], r: Region): Picks {
@@ -1868,7 +1868,7 @@ function picked(own k: Picks, g: ssa.SFunc, at: i32[], r: Region): Picks {
   for v in phi_operands(g, r) {
     read = read.with(v, true);
   }
-  return Picks { list: k.list.append(r), owned: owned, edge: edge, made: made, read: read };
+  Picks { list: k.list.append(r), owned: owned, edge: edge, made: made, read: read }
 }
 
 function phi_operands(g: ssa.SFunc, r: Region): i32[] {
@@ -1882,7 +1882,7 @@ function phi_operands(g: ssa.SFunc, r: Region): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function decided_region(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom, ji: i32): Option[Region] {
@@ -1905,7 +1905,7 @@ function decided_region(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom,
   if preds.len() == 0 || sp.copied > REGION_INSTS || preds.len() * sp.copied > COPIED_INSTS {
     return None;
   }
-  return Some(Region { blocks: sp.blocks, test: sp.test, cut: sp.cut, preds: preds, lands: lands });
+  Some(Region { blocks: sp.blocks, test: sp.test, cut: sp.cut, preds: preds, lands: lands })
 }
 
 // The blocks and the test of a region, and the number of instructions that
@@ -1921,7 +1921,7 @@ function decided_span(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32): Option[Sp
     }
     return Some(Span { blocks: [ji], test: ji, cut: own, copied: own });
   }
-  return enclosed_span(f, g, s, ji);
+  enclosed_span(f, g, s, ji)
 }
 
 function enclosed_span(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32): Option[Span] {
@@ -1938,7 +1938,7 @@ function enclosed_span(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32): Option[S
   if cut < 0 || cut > 0 && !(enclosed(g, s.at, blocks, ti) && copyable_blocks(f, g, [ti])) {
     return None;
   }
-  return Some(Span { blocks: blocks, test: ti, cut: cut, copied: region_insts(g, blocks) + cut });
+  Some(Span { blocks: blocks, test: ti, cut: cut, copied: region_insts(g, blocks) + cut })
 }
 
 function copyable_head(f: ssasem.Func, b: ssa.SBlock, cut: i32): bool {
@@ -1947,7 +1947,7 @@ function copyable_head(f: ssasem.Func, b: ssa.SBlock, cut: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Where predecessor `p` of the join at ji takes the branch of the block at
@@ -1967,7 +1967,7 @@ function decided_land(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32, p: i32, ti
   if next == g.entry || ssa.has_phi(g.blocks[s.at[next]]) {
     return -1;
   }
-  return reached(f, g, s, h, next);
+  reached(f, g, s, h, next)
 }
 
 // The first instruction of the test that ends the block: the test that its
@@ -1990,7 +1990,7 @@ function tail_start(f: ssasem.Func, s: Seen, b: ssa.SBlock): i32 {
     }
     start -= 1;
   }
-  return start;
+  start
 }
 
 // Each predecessor jumps to the join, and the join dominates none of them.
@@ -2005,7 +2005,7 @@ function entered_by_jumps_from_outside(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The join and each block below it that only the region enters, up to a
@@ -2033,7 +2033,7 @@ function enclosed_blocks(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32): i32[] 
       }
     }
   }
-  return blocks;
+  blocks
 }
 
 function enclosed(g: ssa.SFunc, at: i32[], blocks: i32[], si: i32): bool {
@@ -2045,7 +2045,7 @@ function enclosed(g: ssa.SFunc, at: i32[], blocks: i32[], si: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A predecessor of the join at ji decides the branch of the block at si.
@@ -2055,7 +2055,7 @@ function decides(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32, si: i32): bool 
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The test `q` as predecessor `p` of the join `jb` meets it.
@@ -2066,7 +2066,7 @@ function test_from(defs: ssa.SInst[], jb: ssa.SBlock, p: i32, q: Test): Test {
       return Test { ...q, root: key.root, path: key.path + q.path };
     }
   }
-  return q;
+  q
 }
 
 function region_exits(g: ssa.SFunc, at: i32[], blocks: i32[]): i32[] {
@@ -2080,7 +2080,7 @@ function region_exits(g: ssa.SFunc, at: i32[], blocks: i32[]): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Each instruction makes a scalar and has no effect, and the region is small.
@@ -2092,7 +2092,7 @@ function copyable_blocks(f: ssasem.Func, g: ssa.SFunc, blocks: i32[]): bool {
       }
     }
   }
-  return region_insts(g, blocks) <= REGION_INSTS;
+  region_insts(g, blocks) <= REGION_INSTS
 }
 
 function copyable(f: ssasem.Func, ins: ssa.SInst): bool {
@@ -2103,7 +2103,7 @@ function copyable(f: ssasem.Func, ins: ssa.SInst): bool {
   if k == ssa.CallSem {
     return ssasem.scalar_primitive(ins.str);
   }
-  return k == ssa.PhiIns || k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstI64Ins || k == ssa.ConstFloatIns || k == ssa.CopyIns || k == ssa.BinaryIns || k == ssa.UnaryIns || k == ssa.SelectIns || k == ssa.CastSem;
+  k == ssa.PhiIns || k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstI64Ins || k == ssa.ConstFloatIns || k == ssa.CopyIns || k == ssa.BinaryIns || k == ssa.UnaryIns || k == ssa.SelectIns || k == ssa.CastSem
 }
 
 function region_insts(g: ssa.SFunc, blocks: i32[]): i32 {
@@ -2111,7 +2111,7 @@ function region_insts(g: ssa.SFunc, blocks: i32[]): i32 {
   for bi in blocks {
     n += g.blocks[bi].insts.len();
   }
-  return n;
+  n
 }
 
 // `bad` marks the regions whose values have no correct repair. When it marks
@@ -2150,7 +2150,7 @@ function copied_regions(f: ssasem.Func, at: i32[], regions: Region[]): Copied {
   let moved = ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) };
   let j = rejoined(moved, c.values, sets, c.groups, c.maps);
   let source = sourcepos.pad_values(c.source, j.values.len());
-  return Copied { f: ssasem.Func { ...f, values: j.values, source_positions: source, graph: ssa.SFunc { ...moved, blocks: j.blocks, nvals: j.values.len() } }, bad: j.bad };
+  Copied { f: ssasem.Func { ...f, values: j.values, source_positions: source, graph: ssa.SFunc { ...moved, blocks: j.blocks, nvals: j.values.len() } }, bad: j.bad }
 }
 
 // The blocks of the region, and the head of the test block when the region
@@ -2168,7 +2168,7 @@ function region_heads(g: ssa.SFunc, r: Region): ssa.SBlock[] {
     let tb = g.blocks[r.test];
     out = out.append(ssa.SBlock { ...tb, insts: tb.insts.take(r.cut) });
   }
-  return out;
+  out
 }
 
 // `groups` has the copies of a region for each decided predecessor. The row of
@@ -2187,7 +2187,7 @@ function results_of(heads: ssa.SBlock[]): i32[] {
       out = out.append(ins.result);
     }
   }
-  return out;
+  out
 }
 
 function copy_for(own c: Copies, heads: ssa.SBlock[], pred: i32, tid: i32, land: i32): Copies {
@@ -2224,12 +2224,12 @@ function copy_for(own c: Copies, heads: ssa.SBlock[], pred: i32, tid: i32, land:
     group = group.append(ssa.SBlock { id: ids[k], insts: insts, term: term, preds: renamed_list(old_ids, ids, b.preds) });
     source = sourcepos.continued(source, b.id, ids[k]);
   }
-  return Copies { values: values, source: source, next: c.next + heads.len(), groups: c.groups.append(group), maps: c.maps.append(map) };
+  Copies { values: values, source: source, next: c.next + heads.len(), groups: c.groups.append(group), maps: c.maps.append(map) }
 }
 
 function renamed(from: i32[], to: i32[], v: i32): i32 {
   let i = util.index_of_i32(from, v);
-  return if i >= 0 { to[i] } else { v };
+  if i >= 0 { to[i] } else { v }
 }
 
 function renamed_list(from: i32[], to: i32[], vs: i32[]): i32[] {
@@ -2237,7 +2237,7 @@ function renamed_list(from: i32[], to: i32[], vs: i32[]): i32[] {
   for v in vs {
     out = out.append(renamed(from, to, v));
   }
-  return out;
+  out
 }
 
 function copied_term(t: ssa.STerm, olds: i32[], map: i32[], old_ids: i32[], ids: i32[]): ssa.STerm {
@@ -2245,7 +2245,7 @@ function copied_term(t: ssa.STerm, olds: i32[], map: i32[], old_ids: i32[], ids:
   if t.kind_tag == ssa.BrIfTerm {
     out = ssa.STerm { ...out, cond: renamed(olds, map, t.cond) };
   }
-  return out;
+  out
 }
 
 function retargeted(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
@@ -2259,7 +2259,7 @@ function retargeted(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
   if out.kind_tag == ssa.BrIfTerm && out.f == from {
     out = ssa.STerm { ...out, f: to };
   }
-  return out;
+  out
 }
 
 function top_block_id(g: ssa.SFunc): i32 {
@@ -2269,7 +2269,7 @@ function top_block_id(g: ssa.SFunc): i32 {
       top = b.id;
     }
   }
-  return top;
+  top
 }
 
 // A value of a region that a block outside it reads now has a definition in
@@ -2325,12 +2325,12 @@ function rejoined(g: ssa.SFunc, values: typeinfo.Type[], sets: CopySet[], groups
       }
     }
   }
-  return out;
+  out
 }
 
 function marked(own owner: i32[], at: i32[], id: i32, who: i32): i32[] {
   let bi = ssa.position_of(at, id);
-  return if bi >= 0 { owner.with(bi, who) } else { owner };
+  if bi >= 0 { owner.with(bi, who) } else { owner }
 }
 
 function defined(own r: Rejoin, at: i32[], id: i32, v: i32): Rejoin {
@@ -2338,7 +2338,7 @@ function defined(own r: Rejoin, at: i32[], id: i32, v: i32): Rejoin {
   if bi < 0 {
     return r;
   }
-  return Rejoin { ...r, def_of: r.def_of.with(bi, v), touched: r.touched.append(bi) };
+  Rejoin { ...r, def_of: r.def_of.with(bi, v), touched: r.touched.append(bi) }
 }
 
 function cleared(own r: Rejoin): Rejoin {
@@ -2352,7 +2352,7 @@ function cleared(own r: Rejoin): Rejoin {
     reach = reach.with(bi, NOT_WALKED);
     live = live.with(bi, false);
   }
-  return Rejoin { ...r, def_of: def_of, phi_at: phi_at, reach: reach, live: live, touched: [] };
+  Rejoin { ...r, def_of: def_of, phi_at: phi_at, reach: reach, live: live, touched: [] }
 }
 
 // `out` with the blocks that read each value of a region, in rising order.
@@ -2366,7 +2366,7 @@ function readers_of(g: ssa.SFunc, slot: i32[], own out: i32[][]): i32[][] {
     }
     out = with_reader(out, slot, ssa.term_operand(b.term), bi);
   }
-  return out;
+  out
 }
 
 function with_reader(own out: i32[][], slot: i32[], v: i32, bi: i32): i32[][] {
@@ -2377,7 +2377,7 @@ function with_reader(own out: i32[][], slot: i32[], v: i32, bi: i32): i32[][] {
   if row.len() > 0 && row[row.len() - 1] == bi {
     return out;
   }
-  return out.with(slot[v], row.append(bi));
+  out.with(slot[v], row.append(bi))
 }
 
 function frontiers(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom): i32[][] {
@@ -2405,7 +2405,7 @@ function frontiers(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom): i32[][] {
       }
     }
   }
-  return df;
+  df
 }
 
 function rejoin_value(own r: Rejoin, at: i32[], entry: i32, dom: ssadeps.Dom, df: i32[][], owner: i32[], who: i32, def: ssa.SInst, readers: i32[]): Rejoin {
@@ -2453,7 +2453,7 @@ function rejoin_value(own r: Rejoin, at: i32[], entry: i32, dom: ssadeps.Dom, df
   for xi in changed {
     r = read_again(r, at, def, who, xi);
   }
-  return r;
+  r
 }
 
 // The block at xi with each read of the value of `def` taking the definition
@@ -2467,11 +2467,11 @@ function read_again(own r: Rejoin, at: i32[], def: ssa.SInst, who: i32, xi: i32)
   if phi >= 0 {
     b = with_meeting(b, at, r.reach, def, phi);
   }
-  return Rejoin { ...r, blocks: r.blocks.with(xi, b) };
+  Rejoin { ...r, blocks: r.blocks.with(xi, b) }
 }
 
 function refused(own r: Rejoin, who: i32): Rejoin {
-  return Rejoin { ...r, bad: r.bad.with(who, true) };
+  Rejoin { ...r, bad: r.bad.with(who, true) }
 }
 
 // reach[xi] is the value at the end of the block at xi: its own definition,
@@ -2499,7 +2499,7 @@ function walked(own r: Rejoin, dom: ssadeps.Dom, xi: i32): Rejoin {
     reach = reach.with(b, val);
     touched = touched.append(b);
   }
-  return Rejoin { ...r, reach: reach, touched: touched };
+  Rejoin { ...r, reach: reach, touched: touched }
 }
 
 // The block `b` with the value `result` for the copies of `def` that meet
@@ -2524,7 +2524,7 @@ function with_meeting(b: ssa.SBlock, at: i32[], reach: i32[], def: ssa.SInst, re
     args = args.append(reach[at[p]]);
   }
   let phi = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: result, args: args, imm: 0, str: "", counted: false };
-  return ssa.SBlock { ...b, insts: util.append_all([phi], b.insts) };
+  ssa.SBlock { ...b, insts: util.append_all([phi], b.insts) }
 }
 
 // Marks the blocks that v is live into, from the reads outside the region back
@@ -2554,7 +2554,7 @@ function live_in(own r: Rejoin, at: i32[], outside: i32[], v: i32): Rejoin {
       }
     }
   }
-  return r;
+  r
 }
 
 // The block at xi with each read of v taking the definition that reaches it.
@@ -2575,7 +2575,7 @@ function reread(b: ssa.SBlock, at: i32[], reach: i32[], v: i32, xi: i32): ssa.SB
   } else if term.kind_tag == ssa.RetTerm && term.value == v {
     term = ssa.STerm { ...term, value: reach[xi] };
   }
-  return ssa.SBlock { ...b, insts: insts, term: term };
+  ssa.SBlock { ...b, insts: insts, term: term }
 }
 
 // A definition of v reaches each read of v in the block at xi, and the
@@ -2594,5 +2594,5 @@ function reached_reads(b: ssa.SBlock, at: i32[], reach: i32[], v: i32, xi: i32, 
     }
   }
   let tv = ssa.term_operand(b.term);
-  return tv != v || reach[xi] >= 0;
+  tv != v || reach[xi] >= 0
 }

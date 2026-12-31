@@ -16,14 +16,14 @@ function failed(c: Context, why: string): Context {
   if c.error != "" {
     return c;
   }
-  return Context { ...c, error: why };
+  Context { ...c, error: why }
 }
 
 function calc(c: Context, op: i32, a: i32, b: i32): Context {
   if c.error != "" {
     return c;
   }
-  return match guard.combine(c.arena, op, a, b) { Ok(out) => Context { ...c, arena: out.arena, temp: out.id, error: "" }, Err(error) => Context { ...c, arena: error.arena, temp: -1, error: error.message } };
+  match guard.combine(c.arena, op, a, b) { Ok(out) => Context { ...c, arena: out.arena, temp: out.id, error: "" }, Err(error) => Context { ...c, arena: error.arena, temp: -1, error: error.message } }
 }
 
 function equal(c: Context, path: i32, a: i32, b: i32, why: string): Context {
@@ -33,19 +33,19 @@ function equal(c: Context, path: i32, a: i32, b: i32, why: string): Context {
   if out.error == "" && !guard.is_constant(out.arena, out.temp, 0) {
     return failed(out, why);
   }
-  return out;
+  out
 }
 
 function positive(c: Context, number: i32, why: string): Context {
   let out = calc(c, 3, 0, number);
-  return equal(out, out.state.path, out.temp, 1, why);
+  equal(out, out.state.path, out.temp, 1, why)
 }
 
 function available(c: Context, id: i32): Context {
   if id < 0 || id >= c.values.len() || c.values[id].kind < 0 {
     return failed(c, "undefined physical operand");
   }
-  return equal(c, c.state.path, c.values[id].available, 1, "unavailable physical operand");
+  equal(c, c.state.path, c.values[id].available, 1, "unavailable physical operand")
 }
 
 function live(c: Context, kind: i32, number: i32): Context {
@@ -59,11 +59,11 @@ function live(c: Context, kind: i32, number: i32): Context {
   if kind == 4 {
     return positive(c, c.state.rest[number], "sibling used after release");
   }
-  return failed(c, "reference provenance required");
+  failed(c, "reference provenance required")
 }
 
 function with_rest(c: Context, k: i32, credit: i32): Context {
-  return Context { ...c, state: State { ...c.state, rest: c.state.rest.with(k, credit) } };
+  Context { ...c, state: State { ...c.state, rest: c.state.rest.with(k, credit) } }
 }
 
 function edge_path(c: Context, from: i32, to: i32): i32 {
@@ -72,7 +72,7 @@ function edge_path(c: Context, from: i32, to: i32): i32 {
       return e.path;
     }
   }
-  return -1;
+  -1
 }
 
 function phi(c: Context, op: ssa.SInst, preds: i32[], block: i32): Context {
@@ -125,7 +125,7 @@ function phi(c: Context, op: ssa.SInst, preds: i32[], block: i32): Context {
   if out.error != "" {
     return out;
   }
-  return Context { ...out, values: out.values.with(op.result, Value { kind: kind, number: number, available: out.state.path }) };
+  Context { ...out, values: out.values.with(op.result, Value { kind: kind, number: number, available: out.state.path }) }
 }
 
 function compare(c: Context, op: ssa.SInst): Context {
@@ -155,7 +155,7 @@ function compare(c: Context, op: ssa.SInst): Context {
   if op.ir_kind == ir.NeKind {
     out = calc(out, 1, 1, out.temp);
   }
-  return out;
+  out
 }
 
 function transfer(c: Context, op: ssa.SInst, offset: i32, release: string, preds: i32[], block: i32): Context {
@@ -265,7 +265,7 @@ function transfer(c: Context, op: ssa.SInst, offset: i32, release: string, preds
   if out.error != "" {
     return out;
   }
-  return Context { ...out, values: out.values.with(op.result, Value { kind: kind, number: number, available: out.state.path }) };
+  Context { ...out, values: out.values.with(op.result, Value { kind: kind, number: number, available: out.state.path }) }
 }
 
 function input_error(f: ssa.SFunc): string {
@@ -330,7 +330,7 @@ function input_error(f: ssa.SFunc): string {
   if parameters != 1 {
     return "parameter definition count";
   }
-  return "";
+  ""
 }
 
 function merged(c: Context, old: State, path: i32): Context {
@@ -353,11 +353,11 @@ function merged(c: Context, old: State, path: i32): Context {
   out = calc(out, 0, old.path, path);
   let joined = out.temp;
   out = calc(out, 4, joined, 1);
-  return Context { ...out, state: State { path: joined, parent: parent, child: child, slot: slot, rest: rest } };
+  Context { ...out, state: State { path: joined, parent: parent, child: child, slot: slot, rest: rest } }
 }
 
 pub function check(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, layout: helper.FlatChild): helper.Proof {
-  return check_selected(f, drop, release, helper.FlatChildren { offsets: [layout.offset] }, layout.offset);
+  check_selected(f, drop, release, helper.FlatChildren { offsets: [layout.offset] }, layout.offset)
 }
 
 pub function check_selected(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, layout: helper.FlatChildren, offset: i32): helper.Proof {
@@ -482,5 +482,5 @@ pub function check_selected(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, l
   if message == "" {
     message = "proved guarded flat-child extraction";
   }
-  return helper.Proof { ok: c.error == "", function_name: f.name, message: message };
+  helper.Proof { ok: c.error == "", function_name: f.name, message: message }
 }

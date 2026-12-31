@@ -31,21 +31,21 @@ function scalar_options(f: ssasem.Func): ScalarOption[] {
       options = options.append(ScalarOption { value: v, payload: payload });
     }
   }
-  return options;
+  options
 }
 
 // The payload is one word that has no count.
 function one_word(f: ssasem.Func, payload: typeinfo.Type): bool {
-  return ssasem.is_scalar(payload) || ssasem.immediate_enum(f, payload);
+  ssasem.is_scalar(payload) || ssasem.immediate_enum(f, payload)
 }
 
 function member(active: bool[], v: i32): bool {
-  return v >= 0 && v < active.len() && active[v];
+  v >= 0 && v < active.len() && active[v]
 }
 
 function local_origin(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.VariantNewSem || ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.PhiIns
-    || ins.kind_tag == ssa.BinaryIns && ast.is_checked(ins.op) || ins.kind_tag == ssa.MapGetSem;
+  ins.kind_tag == ssa.VariantNewSem || ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.PhiIns
+    || ins.kind_tag == ssa.BinaryIns && ast.is_checked(ins.op) || ins.kind_tag == ssa.MapGetSem
 }
 
 function local_read(ins: ssa.SInst, active: bool[]): bool {
@@ -58,7 +58,7 @@ function local_read(ins: ssa.SInst, active: bool[]): bool {
   if ins.kind_tag == ssa.VariantIsSem {
     return ins.str == "Some" || ins.str == "None";
   }
-  return ins.kind_tag == ssa.VariantGetSem && ins.str == "Some" && ins.imm == 0;
+  ins.kind_tag == ssa.VariantGetSem && ins.str == "Some" && ins.imm == 0
 }
 
 function candidates(f: ssasem.Func, options: ScalarOption[]): bool[] {
@@ -116,7 +116,7 @@ function candidates(f: ssasem.Func, options: ScalarOption[]): bool[] {
     }
     i += 1;
   }
-  return active;
+  active
 }
 
 function pair(ins: ssa.SInst, payloads: i32[]): ssa.SInst[] {
@@ -146,12 +146,12 @@ function pair(ins: ssa.SInst, payloads: i32[]): ssa.SInst[] {
 // A `get` of a map reads the slot of its key one time. `slot` and `slot + 1`
 // are two new address values: the slot, and the zero that no entry gives.
 function slot_pair(ins: ssa.SInst, slot: i32, payload: i32): ssa.SInst[] {
-  return [
+  [
     ssa.SInst { ...ins, kind_tag: ssa.MapSlotSem, result: slot },
     ssa.SInst { ...ins, kind_tag: ssa.ConstIntIns, result: slot + 1, args: [], str: "0" },
     ssa.semantic_binary(ins.result, [slot, slot + 1], 0, ast.NeOp),
     ssa.SInst { ...ins, kind_tag: ssa.MapSlotGetSem, result: payload, args: [ins.args[0], slot] },
-  ];
+  ]
 }
 
 function projection(ins: ssa.SInst, payloads: i32[]): ssa.SInst {
@@ -164,7 +164,7 @@ function projection(ins: ssa.SInst, payloads: i32[]): ssa.SInst {
     kind = ssa.UnaryIns;
     name = "!";
   }
-  return ssa.SInst { ...ins, kind_tag: kind, args: [arg], imm: 0, str: name };
+  ssa.SInst { ...ins, kind_tag: kind, args: [arg], imm: 0, str: name }
 }
 
 pub function split(f: ssasem.Func): ssasem.Func {
@@ -207,7 +207,7 @@ pub function split(f: ssasem.Func): ssasem.Func {
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
   }
-  return unsplit_debug_bindings(ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks } }, active);
+  unsplit_debug_bindings(ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks } }, active)
 }
 
 function unsplit_debug_bindings(f: ssasem.Func, split: bool[]): ssasem.Func {
@@ -220,7 +220,7 @@ function unsplit_debug_bindings(f: ssasem.Func, split: bool[]): ssasem.Func {
       names = names.append(f.dbg_names[i]);
     }
   }
-  return ssasem.Func { ...f, dbg_vals: vals, dbg_names: names, dbg_pieces: ssasem.pieces_kept(f.dbg_pieces, split) };
+  ssasem.Func { ...f, dbg_vals: vals, dbg_names: names, dbg_pieces: ssasem.pieces_kept(f.dbg_pieces, split) }
 }
 
 pub struct Niched { f: ssasem.Func, changed: bool }
@@ -251,5 +251,5 @@ pub function niche(f: ssasem.Func): Niched {
   if !changed {
     return Niched { f: f, changed: false };
   }
-  return Niched { f: ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, changed: changed };
+  Niched { f: ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, changed: changed }
 }

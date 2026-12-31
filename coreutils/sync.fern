@@ -3,23 +3,23 @@ import "std/string";
 import "./lib/gnu";
 
 function opt_data(): i32 {
-  return 1;
+  1
 }
 
 function opt_file_system(): i32 {
-  return 2;
+  2
 }
 
 function mode_file(): i32 {
-  return 0;
+  0
 }
 
 function mode_data(): i32 {
-  return 1;
+  1
 }
 
 function mode_file_system(): i32 {
-  return 2;
+  2
 }
 
 function help_text(): string {
@@ -34,7 +34,7 @@ function help_text(): string {
   out += "  -f, --file-system      sync the file systems that contain the files\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function flush_reader(r: Reader, mode: i32): Result[(), IoError] {
@@ -44,7 +44,7 @@ function flush_reader(r: Reader, mode: i32): Result[(), IoError] {
   if mode == mode_file_system() {
     return r.syncfs();
   }
-  return r.fsync();
+  r.fsync()
 }
 
 function flush_writer(w: Writer, mode: i32): Result[(), IoError] {
@@ -54,7 +54,7 @@ function flush_writer(w: Writer, mode: i32): Result[(), IoError] {
   if mode == mode_file_system() {
     return w.syncfs();
   }
-  return w.fsync();
+  w.fsync()
 }
 
 function report(name: string, flushed: Result[(), IoError], closed: Result[(), IoError]): bool {
@@ -67,7 +67,7 @@ function report(name: string, flushed: Result[(), IoError], closed: Result[(), I
     gnu.error("failed to close " + gnu.quotea(name) + ": " + gnu.io_error_text(e));
     ok = false;
   }
-  return ok;
+  ok
 }
 
 function sync_arg(name: string, mode: i32): bool {
@@ -142,5 +142,5 @@ pub function main(): i32 {
   if ok {
     return 0;
   }
-  return 1;
+  1
 }

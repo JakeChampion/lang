@@ -11,47 +11,47 @@ import "std/tls/message";
 import "std/tls/record";
 
 function client_hello_record(): u8[] {
-  return __codec_bytes(hex.decode("16030100c4010000c00303cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7000006130113031302010000910000000b0009000006736572766572ff01000100000a00140012001d0017001800190100010101020103010400230000003300260024001d002099381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c002b0003020304000d0020001e040305030603020308040805080604010501060102010402050206020202002d00020101001c00024001"));
+  __codec_bytes(hex.decode("16030100c4010000c00303cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7000006130113031302010000910000000b0009000006736572766572ff01000100000a00140012001d0017001800190100010101020103010400230000003300260024001d002099381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c002b0003020304000d0020001e040305030603020308040805080604010501060102010402050206020202002d00020101001c00024001"))
 }
 
 function server_hello_record(): u8[] {
-  return __codec_bytes(hex.decode("160303005a020000560303a6af06a4121860dc5e6e60249cd34c95930c8ac5cb1434dac155772ed3e2692800130100002e00330024001d0020c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f002b00020304"));
+  __codec_bytes(hex.decode("160303005a020000560303a6af06a4121860dc5e6e60249cd34c95930c8ac5cb1434dac155772ed3e2692800130100002e00330024001d0020c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f002b00020304"))
 }
 
 function server_flight_record(): u8[] {
-  return __codec_bytes(hex.decode("17030302a2d1ff334a56f5bff6594a07cc87b580233f500f45e489e7f33af35edf7869fcf40aa40aa2b8ea73f848a7ca07612ef9f945cb960b4068905123ea78b111b429ba9191cd05d2a389280f526134aadc7fc78c4b729df828b5ecf7b13bd9aefb0e57f271585b8ea9bb355c7c79020716cfb9b1183ef3ab20e37d57a6b9d7477609aee6e122a4cf51427325250c7d0e509289444c9b3a648f1d71035d2ed65b0e3cdd0cbae8bf2d0b227812cbb360987255cc744110c453baa4fcd610928d809810e4b7ed1a8fd991f06aa6248204797e36a6a73b70a2559c09ead686945ba246ab66e5edd8044b4c6de3fcf2a89441ac66272fd8fb330ef8190579b3684596c960bd596eea520a56a8d650f563aad27409960dca63d3e688611ea5e22f4415cf9538d51a200c27034272968a264ed6540c84838d89f72c24461aad6d26f59ecaba9acbbb317b66d902f4f292a36ac1b639c637ce343117b659622245317b49eeda0c6258f100d7d961ffb138647e92ea330faeea6dfa31c7a84dc3bd7e1b7a6c7178af36879018e3f252107f243d243dc7339d5684c8b0378bf30244da8c87c843f5e56eb4c5e8280a2b48052cf93b16499a66db7cca71e4599426f7d461e66f99882bd89fc50800becca62d6c74116dbd2972fda1fa80f85df881edbe5a37668936b335583b599186dc5c6918a396fa48a181d6b6fa4f9d62d513afbb992f2b992f67f8afe67f76913fa388cb5630c8ca01e0c65d11c66a1e2ac4c85977b7c7a6999bbf10dc35ae69f5515614636c0b9b68c19ed2e31c0b3b66763038ebba42f3b38edc0399f3a9f23faa63978c317fc9fa66a73f60f0504de93b5b845e275592c12335ee340bbc4fddd502784016e4b3be7ef04dda49f4b440a30cb5d2af939828fd4ae3794e44f94df5a631ede42c1719bfdabf0253fe5175be898e750edc53370d2b"));
+  __codec_bytes(hex.decode("17030302a2d1ff334a56f5bff6594a07cc87b580233f500f45e489e7f33af35edf7869fcf40aa40aa2b8ea73f848a7ca07612ef9f945cb960b4068905123ea78b111b429ba9191cd05d2a389280f526134aadc7fc78c4b729df828b5ecf7b13bd9aefb0e57f271585b8ea9bb355c7c79020716cfb9b1183ef3ab20e37d57a6b9d7477609aee6e122a4cf51427325250c7d0e509289444c9b3a648f1d71035d2ed65b0e3cdd0cbae8bf2d0b227812cbb360987255cc744110c453baa4fcd610928d809810e4b7ed1a8fd991f06aa6248204797e36a6a73b70a2559c09ead686945ba246ab66e5edd8044b4c6de3fcf2a89441ac66272fd8fb330ef8190579b3684596c960bd596eea520a56a8d650f563aad27409960dca63d3e688611ea5e22f4415cf9538d51a200c27034272968a264ed6540c84838d89f72c24461aad6d26f59ecaba9acbbb317b66d902f4f292a36ac1b639c637ce343117b659622245317b49eeda0c6258f100d7d961ffb138647e92ea330faeea6dfa31c7a84dc3bd7e1b7a6c7178af36879018e3f252107f243d243dc7339d5684c8b0378bf30244da8c87c843f5e56eb4c5e8280a2b48052cf93b16499a66db7cca71e4599426f7d461e66f99882bd89fc50800becca62d6c74116dbd2972fda1fa80f85df881edbe5a37668936b335583b599186dc5c6918a396fa48a181d6b6fa4f9d62d513afbb992f2b992f67f8afe67f76913fa388cb5630c8ca01e0c65d11c66a1e2ac4c85977b7c7a6999bbf10dc35ae69f5515614636c0b9b68c19ed2e31c0b3b66763038ebba42f3b38edc0399f3a9f23faa63978c317fc9fa66a73f60f0504de93b5b845e275592c12335ee340bbc4fddd502784016e4b3be7ef04dda49f4b440a30cb5d2af939828fd4ae3794e44f94df5a631ede42c1719bfdabf0253fe5175be898e750edc53370d2b"))
 }
 
 function client_finished_record(): u8[] {
-  return __codec_bytes(hex.decode("170303003575ec4dc238cce60b298044a71e219c56cc77b0517fe9b93c7a4bfc44d87f38f80338ac98fc46deb384bd1caeacab6867d726c40546"));
+  __codec_bytes(hex.decode("170303003575ec4dc238cce60b298044a71e219c56cc77b0517fe9b93c7a4bfc44d87f38f80338ac98fc46deb384bd1caeacab6867d726c40546"))
 }
 
 function ticket_record(): u8[] {
-  return __codec_bytes(hex.decode("17030300de3a6b8f90414a97d6959c3487680de5134a2b240e6cffac116e95d41d6af8f6b580dcf3d11d63c758db289a015940252f55713e061dc13e078891a38efbcf5753ad8ef170ad3c7353d16d9da773b9ca7f2b9fa1b6c0d4a3d03f75e09c30ba1e62972ac46f75f7b981be63439b2999ce13064615139891d5e4c5b406f16e3fc181a77ca475840025db2f0a77f81b5ab05b94c01346755f69232c86519d86cbeeac87aac347d143f9605d64f650db4d023e70e952ca49fe5137121c74bc2697687e248746d6df353005f3bce18696129c8153556b3b6c6779b37bf15985684f"));
+  __codec_bytes(hex.decode("17030300de3a6b8f90414a97d6959c3487680de5134a2b240e6cffac116e95d41d6af8f6b580dcf3d11d63c758db289a015940252f55713e061dc13e078891a38efbcf5753ad8ef170ad3c7353d16d9da773b9ca7f2b9fa1b6c0d4a3d03f75e09c30ba1e62972ac46f75f7b981be63439b2999ce13064615139891d5e4c5b406f16e3fc181a77ca475840025db2f0a77f81b5ab05b94c01346755f69232c86519d86cbeeac87aac347d143f9605d64f650db4d023e70e952ca49fe5137121c74bc2697687e248746d6df353005f3bce18696129c8153556b3b6c6779b37bf15985684f"))
 }
 
 function client_data_record(): u8[] {
-  return __codec_bytes(hex.decode("1703030043a23f7054b62c94d0affafe8228ba55cbefacea42f914aa66bcab3f2b9819a8a5b46b395bd54a9a20441e2b62974e1f5a6292a2977014bd1e3deae63aeebb21694915e4"));
+  __codec_bytes(hex.decode("1703030043a23f7054b62c94d0affafe8228ba55cbefacea42f914aa66bcab3f2b9819a8a5b46b395bd54a9a20441e2b62974e1f5a6292a2977014bd1e3deae63aeebb21694915e4"))
 }
 
 function server_data_record(): u8[] {
-  return __codec_bytes(hex.decode("17030300432e937e11ef4ac740e538ad36005fc4a46932fc3225d05f82aa1b36e30efaf97d90e6dffc602dcb501a59a8fcc49c4bf2e5f0a21c0047c2abf332540dd032e167c2955d"));
+  __codec_bytes(hex.decode("17030300432e937e11ef4ac740e538ad36005fc4a46932fc3225d05f82aa1b36e30efaf97d90e6dffc602dcb501a59a8fcc49c4bf2e5f0a21c0047c2abf332540dd032e167c2955d"))
 }
 
 function client_alert_record(): u8[] {
-  return __codec_bytes(hex.decode("1703030013c9872760655666b74d7ff1153efd6db6d0b0e3"));
+  __codec_bytes(hex.decode("1703030013c9872760655666b74d7ff1153efd6db6d0b0e3"))
 }
 
 function server_alert_record(): u8[] {
-  return __codec_bytes(hex.decode("1703030013b58fd67166ebf599d24720cfbe7efa7a8864a9"));
+  __codec_bytes(hex.decode("1703030013b58fd67166ebf599d24720cfbe7efa7a8864a9"))
 }
 
 function server_certificate(): u8[] {
-  return __codec_bytes(hex.decode("308201ac30820115a003020102020102300d06092a864886f70d01010b0500300e310c300a06035504031303727361301e170d3136303733303031323335395a170d3236303733303031323335395a300e310c300a0603550403130372736130819f300d06092a864886f70d010101050003818d0030818902818100b4bb498f8279303d980836399b36c6988c0c68de55e1bdb826d3901a2461eafd2de49a91d015abbc9a95137ace6c1af19eaa6af98c7ced43120998e187a80ee0ccb0524b1b018c3e0b63264d449a6d38e22a5fda430846748030530ef0461c8ca9d9efbfae8ea6d1d03e2bd193eff0ab9a8002c47428a6d35a8d88d79f7f1e3f0203010001a31a301830090603551d1304023000300b0603551d0f0404030205a0300d06092a864886f70d01010b05000381810085aad2a0e5b9276b908c65f73a7267170618a54c5f8a7b337d2df7a594365417f2eae8f8a58c8f8172f9319cf36b7fd6c55b80f21a03015156726096fd335e5e67f2dbf102702e608ccae6bec1fc63a42a99be5c3eb7107c3c54e9b9eb2bd5203b1c3b84e0a8b2f759409ba3eac9d91d402dcc0cc8f8961229ac9187b42b4de1"));
+  __codec_bytes(hex.decode("308201ac30820115a003020102020102300d06092a864886f70d01010b0500300e310c300a06035504031303727361301e170d3136303733303031323335395a170d3236303733303031323335395a300e310c300a0603550403130372736130819f300d06092a864886f70d010101050003818d0030818902818100b4bb498f8279303d980836399b36c6988c0c68de55e1bdb826d3901a2461eafd2de49a91d015abbc9a95137ace6c1af19eaa6af98c7ced43120998e187a80ee0ccb0524b1b018c3e0b63264d449a6d38e22a5fda430846748030530ef0461c8ca9d9efbfae8ea6d1d03e2bd193eff0ab9a8002c47428a6d35a8d88d79f7f1e3f0203010001a31a301830090603551d1304023000300b0603551d0f0404030205a0300d06092a864886f70d01010b05000381810085aad2a0e5b9276b908c65f73a7267170618a54c5f8a7b337d2df7a594365417f2eae8f8a58c8f8172f9319cf36b7fd6c55b80f21a03015156726096fd335e5e67f2dbf102702e608ccae6bec1fc63a42a99be5c3eb7107c3c54e9b9eb2bd5203b1c3b84e0a8b2f759409ba3eac9d91d402dcc0cc8f8961229ac9187b42b4de1"))
 }
 
 function trace_signature(): u8[] {
-  return __codec_bytes(hex.decode("5a747c5d88fa9bd2e55ab085a61015b7211f824cd484145ab3ff52f1fda8477b0b7abc90db78e2d33a5c141a078653fa6bef780c5ea248eeaaa785c4f394cab6d30bbe8d4859ee511f602957b15411ac027671459e46445c9ea58c181e818e95b8c3fb0bf3278409d3be152a3da5043e063dda65cdf5aea20d53dfacd42f74f3"));
+  __codec_bytes(hex.decode("5a747c5d88fa9bd2e55ab085a61015b7211f824cd484145ab3ff52f1fda8477b0b7abc90db78e2d33a5c141a078653fa6bef780c5ea248eeaaa785c4f394cab6d30bbe8d4859ee511f602957b15411ac027671459e46445c9ea58c181e818e95b8c3fb0bf3278409d3be152a3da5043e063dda65cdf5aea20d53dfacd42f74f3"))
 }
 
 function app_data(): u8[] {
@@ -61,7 +61,7 @@ function app_data(): u8[] {
     out = out.append(i as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function cat(a: u8[], b: u8[]): u8[] {
@@ -71,11 +71,11 @@ function cat(a: u8[], b: u8[]): u8[] {
     out = out.append(b[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function zeros(n: i32): u8[] {
-  return __alloc_u8(n);
+  __alloc_u8(n)
 }
 
 function pattern(start: i32, n: i32): u8[] {
@@ -85,7 +85,7 @@ function pattern(start: i32, n: i32): u8[] {
     out = out.with(i, (start + i * 7 & 255) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function trace_hello(): message.ClientHello {
@@ -105,7 +105,7 @@ function trace_hello(): message.ClientHello {
       return message.ClientHello { random: [], session_id: [], cipher_suites: [], extensions: [] };
     }
   }
-  return message.ClientHello { random: [], session_id: [], cipher_suites: [], extensions: [] };
+  message.ClientHello { random: [], session_id: [], cipher_suites: [], extensions: [] }
 }
 
 function trace_client(): Result[handshake.ClientStep, handshake.HandshakeError] {
@@ -117,7 +117,7 @@ function trace_client(): Result[handshake.ClientStep, handshake.HandshakeError] 
       return Err(handshake.KeyShare(e));
     }
   }
-  return Err(handshake.Misuse("unreachable"));
+  Err(handshake.Misuse("unreachable"))
 }
 
 function event_names(events: handshake.Event[]): string {
@@ -155,7 +155,7 @@ function event_names(events: handshake.Event[]): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function verification(events: handshake.Event[]): handshake.Verification {
@@ -170,7 +170,7 @@ function verification(events: handshake.Event[]): handshake.Verification {
       }
     }
   }
-  return handshake.Verification { chain: [], scheme: 0, signed: [], signature: [], tls12: false, stapled: [] };
+  handshake.Verification { chain: [], scheme: 0, signed: [], signature: [], tls12: false, stapled: [] }
 }
 
 function signing(events: handshake.Event[]): handshake.Signing {
@@ -185,7 +185,7 @@ function signing(events: handshake.Event[]): handshake.Signing {
       }
     }
   }
-  return handshake.Signing { scheme: 0, signed: [] };
+  handshake.Signing { scheme: 0, signed: [] }
 }
 
 function trace_verifies(signed: u8[], signature: u8[]): bool {
@@ -197,7 +197,7 @@ function trace_verifies(signed: u8[], signature: u8[]): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 function test_client_trace(): test.TestOutcome {
@@ -229,7 +229,7 @@ function test_client_trace(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function client_after_verdict(c: handshake.Client): test.TestOutcome {
@@ -254,7 +254,7 @@ function client_after_verdict(c: handshake.Client): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function client_reads(c: handshake.Client): test.TestOutcome {
@@ -286,7 +286,7 @@ function client_reads(c: handshake.Client): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_client_trace_dribbled(): test.TestOutcome {
@@ -324,7 +324,7 @@ function test_client_trace_dribbled(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_server_trace(): test.TestOutcome {
@@ -352,13 +352,13 @@ function test_server_trace(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 struct Pair { client: handshake.Client, server: handshake.Server }
 
 function seed(): u8[] {
-  return pattern(5, 32);
+  pattern(5, 32)
 }
 
 function ed_public(): u8[] {
@@ -399,15 +399,15 @@ function handshake_between(cc: handshake.ClientConfig, sc: handshake.ServerConfi
   if !c2.client.connected() || !s3.server.connected() {
     return Err(handshake.Misuse("not connected"));
   }
-  return Ok(Pair { client: c2.client, server: s3.server });
+  Ok(Pair { client: c2.client, server: s3.server })
 }
 
 function client_with(suites: keyschedule.CipherSuite[], groups: keyshare.Group[], alpn: string[]): handshake.ClientConfig {
-  return handshake.ClientConfig { ...handshake.client_config("example.com"), suites: suites, groups: groups, alpn: alpn };
+  handshake.ClientConfig { ...handshake.client_config("example.com"), suites: suites, groups: groups, alpn: alpn }
 }
 
 function server_with(suites: keyschedule.CipherSuite[], groups: keyshare.Group[], alpn: string[]): handshake.ServerConfig {
-  return handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), suites: suites, groups: groups, alpn: alpn };
+  handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), suites: suites, groups: groups, alpn: alpn }
 }
 
 function exchange(p: Pair): string {
@@ -440,7 +440,7 @@ function exchange(p: Pair): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function round_trip(suite: keyschedule.CipherSuite, group: keyshare.Group): string {
@@ -452,7 +452,7 @@ function round_trip(suite: keyschedule.CipherSuite, group: keyshare.Group): stri
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_round_trips(): test.TestOutcome {
@@ -462,7 +462,7 @@ function test_round_trips(): test.TestOutcome {
   if round_trip(keyschedule.Aes256GcmSha384, keyshare.X25519) != "ping pong" {
     return test.fail("AES-256-GCM over X25519");
   }
-  return test.assert_eq(round_trip(keyschedule.ChaCha20Poly1305Sha256, keyshare.X25519MlKem768), "ping pong");
+  test.assert_eq(round_trip(keyschedule.ChaCha20Poly1305Sha256, keyshare.X25519MlKem768), "ping pong")
 }
 
 function test_the_name_goes_out_with_no_trailing_dot(): test.TestOutcome {
@@ -474,7 +474,7 @@ function test_the_name_goes_out_with_no_trailing_dot(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function refused_in_encrypted_extensions(extra: message.Extension): string {
@@ -487,7 +487,7 @@ function refused_in_encrypted_extensions(extra: message.Extension): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 // The Verification of a handshake between cc and sc. With forget, the client
@@ -518,11 +518,11 @@ function verified_between(cc: handshake.ClientConfig, sc: handshake.ServerConfig
   }
   let s2 = s1.server.signature(sig)?;
   let c1 = client.read(cat(s1.output, s2.output))?;
-  return Ok(verification(c1.events));
+  Ok(verification(c1.events))
 }
 
 function stapling_server(response: u8[]): handshake.ServerConfig {
-  return handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), ocsp_response: response };
+  handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), ocsp_response: response }
 }
 
 // RFC 8446 section 4.4.2.1: the response is in the CertificateEntry of the leaf.
@@ -536,7 +536,7 @@ function test_a_stapled_response_reaches_the_verification(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("no result");
+  test.fail("no result")
 }
 
 function test_no_staple_for_a_client_that_does_not_ask(): test.TestOutcome {
@@ -548,7 +548,7 @@ function test_no_staple_for_a_client_that_does_not_ask(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("no result");
+  test.fail("no result")
 }
 
 // RFC 8446 section 4.4.2: the client asked for no extension of an entry.
@@ -562,7 +562,7 @@ function test_certificate_entry_extension_is_refused(): test.TestOutcome {
       return test.assert_eq(e.message(), handshake.Illegal("certificate entry extension").message());
     }
   }
-  return test.fail("no result");
+  test.fail("no result")
 }
 
 // RFC 8446 section 4.4.2.1: a TLS 1.3 server does not staple in EncryptedExtensions.
@@ -577,7 +577,7 @@ function test_status_request_in_encrypted_extensions_is_refused(): test.TestOutc
       return test.assert_eq(e.message(), handshake.Illegal("extension in EncryptedExtensions").message());
     }
   }
-  return test.fail("no result");
+  test.fail("no result")
 }
 
 // RFC 8446 section 4.2: the extensions of CertificateRequest and of
@@ -594,7 +594,7 @@ function test_extensions_of_request_and_ticket(): test.TestOutcome {
   for exts in [[early, unknown], [early, name], [algorithms]] {
     got = got + handshake.extensions_placed(exts, message.EXT_EARLY_DATA).to_string() + " ";
   }
-  return test.assert_eq(got, "true false false true false false ");
+  test.assert_eq(got, "true false false true false false ")
 }
 
 // The key shares, the entropy and the handshake secrets do not stay in the
@@ -614,7 +614,7 @@ function test_handshake_secrets_do_not_stay(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("no result");
+  test.fail("no result")
 }
 
 // RFC 8446 section 4.2 and RFC 6066 section 3.
@@ -627,7 +627,7 @@ function test_extensions_that_encrypted_extensions_cannot_hold(): test.TestOutco
     return test.fail("a server_name with a name: " + refused_in_encrypted_extensions(message.ext_server_name("other.example")));
   }
   let empty_name = message.Extension { kind: message.EXT_SERVER_NAME, data: [] };
-  return test.assert_eq(refused_in_encrypted_extensions(empty_name), "connected");
+  test.assert_eq(refused_in_encrypted_extensions(empty_name), "connected")
 }
 
 // The first record of `flight` in two records, with a change_cipher_spec
@@ -646,7 +646,7 @@ function split_first_record(flight: u8[], between: bool): u8[] {
   for i in half..flight.len() - 5 {
     out = out.append(flight[5 + i]);
   }
-  return out;
+  out
 }
 
 function reads_split_hello(between: bool): string {
@@ -681,7 +681,7 @@ function reads_split_hello(between: bool): string {
       return "client: " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 // RFC 8446 section 5.1.
@@ -689,7 +689,7 @@ function test_no_record_between_the_parts_of_a_message(): test.TestOutcome {
   if reads_split_hello(false) != "read" {
     return test.fail("a ServerHello in two records: " + reads_split_hello(false));
   }
-  return test.assert_eq(reads_split_hello(true), "tls handshake: unexpected record of type 20");
+  test.assert_eq(reads_split_hello(true), "tls handshake: unexpected record of type 20")
 }
 
 // A server that waits for the ClientHello has no connection to close.
@@ -710,7 +710,7 @@ function test_a_server_takes_no_close_before_the_handshake_ends(): test.TestOutc
       got = "no server: " + e.message();
     }
   }
-  return test.assert_eq(got, "tls handshake: the peer sent alert 0");
+  test.assert_eq(got, "tls handshake: the peer sent alert 0")
 }
 
 // Only a handshake can have the change_cipher_spec record of a middlebox
@@ -732,7 +732,7 @@ function test_no_change_cipher_spec_after_the_handshake(): test.TestOutcome {
       got = e.message();
     }
   }
-  return test.assert_eq(got, "tls handshake: unexpected record of type 20");
+  test.assert_eq(got, "tls handshake: unexpected record of type 20")
 }
 
 function test_defaults_and_alpn(): test.TestOutcome {
@@ -746,7 +746,7 @@ function test_defaults_and_alpn(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function refused(r: Result[Pair, handshake.HandshakeError]): string {
@@ -758,7 +758,7 @@ function refused(r: Result[Pair, handshake.HandshakeError]): string {
       return e.alert().to_string() + " " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_hello_retry(): test.TestOutcome {
@@ -772,7 +772,7 @@ function test_hello_retry(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_two_shares(): test.TestOutcome {
@@ -820,7 +820,7 @@ function test_two_shares(): test.TestOutcome {
       hybrid = e.message();
     }
   }
-  return test.assert_eq(answered + " | " + x25519 + " | " + hybrid, " sign | 47 tls handshake: illegal HelloRetryRequest group | ping pong | ping pong");
+  test.assert_eq(answered + " | " + x25519 + " | " + hybrid, " sign | 47 tls handshake: illegal HelloRetryRequest group | ping pong | ping pong")
 }
 
 function retry_record(group: i32, cookie: u8[]): u8[] {
@@ -828,12 +828,12 @@ function retry_record(group: i32, cookie: u8[]): u8[] {
   if cookie.len() > 0 {
     exts = exts.append(message.Extension { kind: message.EXT_COOKIE, data: cookie });
   }
-  return record.frame(record.Handshake, 0x0303, message.encode(message.ServerHelloMsg(message.ServerHello { random: message.retry_random(), session_id: [], cipher_suite: 0x1301, extensions: exts })));
+  record.frame(record.Handshake, 0x0303, message.encode(message.ServerHelloMsg(message.ServerHello { random: message.retry_random(), session_id: [], cipher_suite: 0x1301, extensions: exts })))
 }
 
 function default_client(): Result[handshake.ClientStep, handshake.HandshakeError] {
   let cc = handshake.client_config("example.com");
-  return handshake.client_start(cc, pattern(1, handshake.client_entropy(cc)));
+  handshake.client_start(cc, pattern(1, handshake.client_entropy(cc)))
 }
 
 function test_retry_cookie(): test.TestOutcome {
@@ -856,7 +856,7 @@ function test_retry_cookie(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function second_hello_shape(rec: u8[]): string {
@@ -888,7 +888,7 @@ function second_hello_shape(rec: u8[]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function client_outcome(r: Result[handshake.ClientStep, handshake.HandshakeError]): string {
@@ -900,7 +900,7 @@ function client_outcome(r: Result[handshake.ClientStep, handshake.HandshakeError
       return e.alert().to_string() + " " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_retry_refusals(): test.TestOutcome {
@@ -951,7 +951,7 @@ function test_retry_refusals(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_no_common_ground(): test.TestOutcome {
@@ -961,7 +961,7 @@ function test_no_common_ground(): test.TestOutcome {
   if refused(handshake_between(client_with([keyschedule.Aes128GcmSha256], [keyshare.X25519], []), server_with([keyschedule.Aes128GcmSha256], [keyshare.X25519MlKem768], []))) != "40 tls handshake: no group in common" {
     return test.fail("group");
   }
-  return test.assert_eq(refused(handshake_between(client_with([keyschedule.Aes128GcmSha256], [keyshare.X25519], ["h2"]), server_with([keyschedule.Aes128GcmSha256], [keyshare.X25519], ["http/1.1"]))), "120 tls handshake: no application protocol in common");
+  test.assert_eq(refused(handshake_between(client_with([keyschedule.Aes128GcmSha256], [keyshare.X25519], ["h2"]), server_with([keyschedule.Aes128GcmSha256], [keyshare.X25519], ["http/1.1"]))), "120 tls handshake: no application protocol in common")
 }
 
 function test_refused_certificate(): test.TestOutcome {
@@ -988,7 +988,7 @@ function test_refused_certificate(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function client_refusal(input: u8[]): string {
@@ -1007,7 +1007,7 @@ function client_refusal(input: u8[]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_client_refusals(): test.TestOutcome {
@@ -1019,7 +1019,7 @@ function test_client_refusals(): test.TestOutcome {
     return test.fail("tampered flight");
   }
   let sh = server_hello_record();
-  return test.assert_eq(client_refusal(sh.with(5 + 4 + 2 + 32 + 1 + 1, 0x04 as u8)), "47 tls handshake: illegal cipher suite");
+  test.assert_eq(client_refusal(sh.with(5 + 4 + 2 + 32 + 1 + 1, 0x04 as u8)), "47 tls handshake: illegal cipher suite")
 }
 
 function hello_without(kind: i32, add: message.Extension[]): u8[] {
@@ -1037,7 +1037,7 @@ function hello_without(kind: i32, add: message.Extension[]): u8[] {
     exts = exts.append(add[i]);
     i += 1;
   }
-  return record.frame(record.Handshake, 0x0301, message.encode(message.ClientHelloMsg(message.ClientHello { ...h, extensions: exts })));
+  record.frame(record.Handshake, 0x0301, message.encode(message.ClientHelloMsg(message.ClientHello { ...h, extensions: exts })))
 }
 
 function server_refusal(input: u8[]): string {
@@ -1056,7 +1056,7 @@ function server_refusal(input: u8[]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_server_refusals(): test.TestOutcome {
@@ -1081,7 +1081,7 @@ function test_server_refusals(): test.TestOutcome {
       return test.assert_eq(e.message(), "tls handshake: a server needs a certificate, a signature scheme, a suite and a group");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_out_of_turn(): test.TestOutcome {
@@ -1110,7 +1110,7 @@ function test_out_of_turn(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function signed(content: u8[]): u8[] {
@@ -1136,7 +1136,7 @@ function ticketed(p: Pair): Result[handshake.Resumption, handshake.HandshakeErro
   if hex.encode(psk) != hex.encode(st.server.resumption_psk(t.nonce)?) {
     return Err(handshake.Misuse("psk"));
   }
-  return Ok(handshake.Resumption { identity: t.ticket, psk: psk, suite: cr.client.cipher_suite(), obfuscated_age: 5678 as u32 });
+  Ok(handshake.Resumption { identity: t.ticket, psk: psk, suite: cr.client.cipher_suite(), obfuscated_age: 5678 as u32 })
 }
 
 function resume_with(cc: handshake.ClientConfig, sc: handshake.ServerConfig, answer: Option[handshake.Resumed]): Result[Pair, handshake.HandshakeError] {
@@ -1164,7 +1164,7 @@ function resume_with(cc: handshake.ClientConfig, sc: handshake.ServerConfig, ans
   if !c1.client.connected() || !s3.server.connected() {
     return Err(handshake.Misuse("not connected"));
   }
-  return Ok(Pair { client: c1.client, server: s3.server });
+  Ok(Pair { client: c1.client, server: s3.server })
 }
 
 function resumed_pair(cc: handshake.ClientConfig, sc: handshake.ServerConfig, answer: Option[handshake.Resumed]): string {
@@ -1182,7 +1182,7 @@ function resumed_pair(cc: handshake.ClientConfig, sc: handshake.ServerConfig, an
       return e.alert().to_string() + " " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_resumption(): test.TestOutcome {
@@ -1221,7 +1221,7 @@ function test_resumption(): test.TestOutcome {
   if resumed_pair(offering, sc, Some(handshake.Resumed { index: 0, psk: wrong, early: false, alpn: "", client_chain: [] })) != "51 tls handshake: the peer's Finished does not verify" {
     return test.fail("wrong psk: " + resumed_pair(offering, sc, Some(handshake.Resumed { index: 0, psk: wrong, early: false, alpn: "", client_chain: [] })));
   }
-  return test.assert_eq(resumed_pair(offering, sc, Some(handshake.Resumed { index: 1, psk: r.psk, early: false, alpn: "", client_chain: [] })), "80 tls handshake: resume called out of turn");
+  test.assert_eq(resumed_pair(offering, sc, Some(handshake.Resumed { index: 1, psk: r.psk, early: false, alpn: "", client_chain: [] })), "80 tls handshake: resume called out of turn")
 }
 
 function test_resumption_refusals(): test.TestOutcome {
@@ -1243,7 +1243,7 @@ function test_resumption_refusals(): test.TestOutcome {
   if hello_refusal(base.append(offer)) != "109 tls handshake: missing psk_key_exchange_modes" {
     return test.fail("without modes: " + hello_refusal(base.append(offer)));
   }
-  return test.assert_eq(hello_refusal(base.append(offer).append(message.ext_psk_modes([1]))), "47 tls handshake: illegal pre_shared_key is not the last extension");
+  test.assert_eq(hello_refusal(base.append(offer).append(message.ext_psk_modes([1]))), "47 tls handshake: illegal pre_shared_key is not the last extension")
 }
 
 function hello_refusal(exts: message.Extension[]): string {
@@ -1263,7 +1263,7 @@ function hello_refusal(exts: message.Extension[]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function client_verification(events: handshake.Event[]): Option[handshake.Verification] {
@@ -1275,7 +1275,7 @@ function client_verification(events: handshake.Event[]): Option[handshake.Verifi
       _ => {}
     }
   }
-  return None;
+  None
 }
 
 struct Shown { pair: Pair, report: string }
@@ -1317,7 +1317,7 @@ function client_auth(cc: handshake.ClientConfig, sc: handshake.ServerConfig, acc
   if !c2.client.connected() || !s4.server.connected() || s4.server.client_chain().len() != chain_len {
     return Err(handshake.Misuse("not connected"));
   }
-  return Ok(Shown { pair: Pair { client: c2.client, server: s4.server }, report: shown });
+  Ok(Shown { pair: Pair { client: c2.client, server: s4.server }, report: shown })
 }
 
 function client_auth_outcome(cc: handshake.ClientConfig, sc: handshake.ServerConfig, accept: bool): string {
@@ -1329,7 +1329,7 @@ function client_auth_outcome(cc: handshake.ClientConfig, sc: handshake.ServerCon
       return e.alert().to_string() + " " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_client_certificate(): test.TestOutcome {
@@ -1348,7 +1348,7 @@ function test_client_certificate(): test.TestOutcome {
   if client_auth_outcome(with_chain, sc, false) != "42 tls handshake: the peer's certificate was refused" {
     return test.fail("refused: " + client_auth_outcome(with_chain, sc, false));
   }
-  return test.assert_eq(client_auth_outcome(with_chain, handshake.server_config([ed_public()], [0x0807]), true), "unsigned not asked ping pong");
+  test.assert_eq(client_auth_outcome(with_chain, handshake.server_config([ed_public()], [0x0807]), true), "unsigned not asked ping pong")
 }
 
 function test_client_certificate_resumed(): test.TestOutcome {
@@ -1369,7 +1369,7 @@ function test_client_certificate_resumed(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function crypto_at(events: handshake.Event[], level: handshake.KeyEpoch): u8[] {
@@ -1384,7 +1384,7 @@ function crypto_at(events: handshake.Event[], level: handshake.KeyEpoch): u8[] {
       _ => {}
     }
   }
-  return out;
+  out
 }
 
 function secret_at(events: handshake.Event[], level: handshake.KeyEpoch, write: bool): u8[] {
@@ -1398,7 +1398,7 @@ function secret_at(events: handshake.Event[], level: handshake.KeyEpoch, write: 
       _ => {}
     }
   }
-  return [];
+  []
 }
 
 function extension_data(exts: message.Extension[], kind: i32): u8[] {
@@ -1414,15 +1414,15 @@ function extension_data(exts: message.Extension[], kind: i32): u8[] {
 }
 
 function quic_client(alpn: string[], exts: message.Extension[]): handshake.ClientConfig {
-  return handshake.ClientConfig { ...handshake.client_config("example.com"), alpn: alpn, quic: true, extensions: exts };
+  handshake.ClientConfig { ...handshake.client_config("example.com"), alpn: alpn, quic: true, extensions: exts }
 }
 
 function quic_server(alpn: string[], exts: message.Extension[]): handshake.ServerConfig {
-  return handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), alpn: alpn, quic: true, extensions: exts };
+  handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), alpn: alpn, quic: true, extensions: exts }
 }
 
 function transport_parameters(data: u8[]): message.Extension {
-  return message.Extension { kind: message.EXT_QUIC_TRANSPORT_PARAMETERS, data: data };
+  message.Extension { kind: message.EXT_QUIC_TRANSPORT_PARAMETERS, data: data }
 }
 
 struct QuicPair { client: handshake.Client, server: handshake.Server, client_events: handshake.Event[], server_events: handshake.Event[], output: i32 }
@@ -1453,7 +1453,7 @@ function quic_between(cc: handshake.ClientConfig, sc: handshake.ServerConfig): R
   let output = start.output.len() + s1.output.len() + s2.output.len() + c1.output.len() + c2.output.len() + c3.output.len() + s3.output.len();
   let ce = cat_events(cat_events(start.events, c1.events), cat_events(c2.events, c3.events));
   let se = cat_events(cat_events(s1.events, s2.events), s3.events);
-  return Ok(QuicPair { client: c3.client, server: s3.server, client_events: ce, server_events: se, output: output });
+  Ok(QuicPair { client: c3.client, server: s3.server, client_events: ce, server_events: se, output: output })
 }
 
 function cat_events(a: handshake.Event[], b: handshake.Event[]): handshake.Event[] {
@@ -1461,7 +1461,7 @@ function cat_events(a: handshake.Event[], b: handshake.Event[]): handshake.Event
   for e in b {
     out = out.append(e);
   }
-  return out;
+  out
 }
 
 function quic_resumed(cc: handshake.ClientConfig, sc: handshake.ServerConfig, answer: Option[handshake.Resumed]): Result[QuicPair, handshake.HandshakeError] {
@@ -1480,7 +1480,7 @@ function quic_resumed(cc: handshake.ClientConfig, sc: handshake.ServerConfig, an
   }
   let ce = cat_events(cat_events(start.events, c1.events), c2.events);
   let se = cat_events(cat_events(s1.events, s2.events), s3.events);
-  return Ok(QuicPair { client: c2.client, server: s3.server, client_events: ce, server_events: se, output: 0 });
+  Ok(QuicPair { client: c2.client, server: s3.server, client_events: ce, server_events: se, output: 0 })
 }
 
 // A QUIC client resuming with a ticket that allows early data derives the
@@ -1522,7 +1522,7 @@ function test_quic_early_data(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(line, "taken accepted true true 32; server rejected false false 0; ticket rejected false false 0; alpn rejected false false 0; unasked none false false 0; ");
+  test.assert_eq(line, "taken accepted true true 32; server rejected false false 0; ticket rejected false false 0; alpn rejected false false 0; unasked none false false 0; ")
 }
 
 function test_quic_ip_sni(): test.TestOutcome {
@@ -1549,7 +1549,7 @@ function test_quic_ip_sni(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_quic_handshake(): test.TestOutcome {
@@ -1581,7 +1581,7 @@ function test_quic_handshake(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_quic_refusals(): test.TestOutcome {
@@ -1616,7 +1616,7 @@ function test_quic_refusals(): test.TestOutcome {
   let no_params = refused_quic(quic_client(["h3"], []), quic_server(["h3"], [tp]));
   let server_no_params = refused_quic(quic_client(["h3"], [tp]), quic_server(["h3"], []));
   let no_alpn = refused_quic(quic_client([], [tp]), quic_server([], [tp]));
-  return test.assert_eq(no_params + "|" + server_no_params + "|" + no_alpn, "109 tls handshake: missing quic_transport_parameters|109 tls handshake: missing quic_transport_parameters|120 tls handshake: no application protocol in common");
+  test.assert_eq(no_params + "|" + server_no_params + "|" + no_alpn, "109 tls handshake: missing quic_transport_parameters|109 tls handshake: missing quic_transport_parameters|120 tls handshake: no application protocol in common")
 }
 
 function refused_quic(cc: handshake.ClientConfig, sc: handshake.ServerConfig): string {
@@ -1628,7 +1628,7 @@ function refused_quic(cc: handshake.ClientConfig, sc: handshake.ServerConfig): s
       return e.alert().to_string() + " " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function refused_step(r: Result[handshake.ClientStep, handshake.HandshakeError]): string {
@@ -1643,7 +1643,7 @@ function refused_step(r: Result[handshake.ClientStep, handshake.HandshakeError])
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function refused_server(r: Result[handshake.ServerStep, handshake.HandshakeError]): string {
@@ -1655,7 +1655,7 @@ function refused_server(r: Result[handshake.ServerStep, handshake.HandshakeError
       return e.alert().to_string() + " " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function main(): i32 {
@@ -1693,7 +1693,7 @@ function main(): i32 {
   r = r.it("QUIC refusals", test_quic_refusals);
   r = r.it("a server takes no close_notify before the handshake ends", test_a_server_takes_no_close_before_the_handshake_ends);
   r = r.it("no change_cipher_spec after the handshake", test_no_change_cipher_spec_after_the_handshake);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
@@ -1711,7 +1711,7 @@ function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
 
 function signed_with(key_seed: [u8], msg: [u8]): Result[u8[], ed25519.Ed25519Error] {
   let k = ed25519.private_key(key_seed)?;
-  return Ok(k.sign(msg));
+  Ok(k.sign(msg))
 }
 
 function verified_by(public: [u8], msg: [u8], sig: [u8]): bool {
@@ -1723,5 +1723,5 @@ function verified_by(public: [u8], msg: [u8], sig: [u8]): bool {
       return false;
     }
   }
-  return false;
+  false
 }

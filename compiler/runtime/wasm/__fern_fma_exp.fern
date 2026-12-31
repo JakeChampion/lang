@@ -7,5 +7,5 @@ function __fern_fma_exp(x: f64): i32 {
     let s = (f64_bits(x * 9223372036854775808.0) >> 52 & 2047) as i32;
     e = if s == 0 { 2048 } else { s - 63 };
   }
-  return e - 1076;
+  e - 1076
 }

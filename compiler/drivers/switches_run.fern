@@ -26,5 +26,5 @@ function main(): i32 {
     return 4;
   }
   s.release();
-  return 0;
+  0
 }

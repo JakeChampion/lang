@@ -22,24 +22,24 @@ function lines(s: ByteStream): string {
       }
     }
   }
-  return out + " no end";
+  out + " no end"
 }
 
 function test_lines_and_end(): test.TestOutcome {
-  return test.assert_eq(lines(stream.from_string("unix\nwindows\r\nlast")), "[unix][windows][last] end");
+  test.assert_eq(lines(stream.from_string("unix\nwindows\r\nlast")), "[unix][windows][last] end")
 }
 
 function test_last_line_loses_its_cr(): test.TestOutcome {
-  return test.assert_eq(lines(stream.from_string("a\r\nb\r")), "[a][b] end");
+  test.assert_eq(lines(stream.from_string("a\r\nb\r")), "[a][b] end")
 }
 
 function test_empty_stream_is_end(): test.TestOutcome {
-  return test.assert_eq(lines(stream.from_string("")), " end");
+  test.assert_eq(lines(stream.from_string("")), " end")
 }
 
 function test_bad_utf8_is_an_error_and_reading_goes_on(): test.TestOutcome {
   let bytes: u8[] = [97 as u8, 255 as u8, 10 as u8, 98 as u8];
-  return test.assert_eq(lines(stream.from_bytes(bytes)), "[not UTF-8][b] end");
+  test.assert_eq(lines(stream.from_bytes(bytes)), "[not UTF-8][b] end")
 }
 
 function main(): i32 {
@@ -48,5 +48,5 @@ function main(): i32 {
   r = r.it("the last line loses its CR", test_last_line_loses_its_cr);
   r = r.it("an empty stream is the end", test_empty_stream_is_end);
   r = r.it("bad UTF-8 is an error, and reading goes on", test_bad_utf8_is_an_error_and_reading_goes_on);
-  return r.finish();
+  r.finish()
 }

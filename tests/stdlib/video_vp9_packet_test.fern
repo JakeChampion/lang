@@ -20,7 +20,7 @@ function fixture(count: i32, width: i32, trailing: i32): u8[] {
   for i in 0..count {
     bytes = wire.put_le(bytes, (i + 1) as u64, width);
   }
-  return bytes.append(marker);
+  bytes.append(marker)
 }
 
 function layout(count: i32, width: i32, trailing: i32): bool {
@@ -36,7 +36,7 @@ function layout(count: i32, width: i32, trailing: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function configurations(): test.TestOutcome {
@@ -47,7 +47,7 @@ function configurations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function reference(): test.TestOutcome {
@@ -67,7 +67,7 @@ function reference(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function markers(): test.TestOutcome {
@@ -84,7 +84,7 @@ function markers(): test.TestOutcome {
   if let Err(frame.Truncated) = vp9.split_packet([], frame.default_limits()) {} else {
     return test.fail("empty packet");
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid_sizes(): test.TestOutcome {
@@ -110,7 +110,7 @@ function invalid_sizes(): test.TestOutcome {
       return test.fail("unsigned four-byte size cannot wrap signed offsets");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -124,7 +124,7 @@ function budgets(): test.TestOutcome {
       return test.fail("invalid or exceeded limit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function unindexed_prefixes(): test.TestOutcome {
@@ -139,7 +139,7 @@ function unindexed_prefixes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -150,5 +150,5 @@ function main(): i32 {
   r = r.it("all sizes pass validation before any range returns", invalid_sizes);
   r = r.it("packet budgets precede index access", budgets);
   r = r.it("plain prefixes retain their explicit framing limitation", unindexed_prefixes);
-  return r.finish();
+  r.finish()
 }

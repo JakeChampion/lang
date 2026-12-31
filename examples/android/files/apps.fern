@@ -29,11 +29,11 @@ pub const REMOVE: i32 = 3;
 pub function shown(all: App[], needle: string, system: bool): App[] {
   let low = needle.trim().to_lower();
   let kept = all.filter((a: App): bool => (system || !a.system) && (low.len() == 0 || a.label.to_lower().contains(low) || a.package.to_lower().contains(low)));
-  return cmp.sort_by(kept, (a: App, b: App): i32 => {
+  cmp.sort_by(kept, (a: App, b: App): i32 => {
     let x = a.label.to_lower() + " " + a.package;
     let y = b.label.to_lower() + " " + b.package;
-    return if x < y { -1 } else if x > y { 1 } else { 0 };
-  });
+    if x < y { -1 } else if x > y { 1 } else { 0 }
+  })
 }
 
 // The name of the file that gets the APK of the app: its name and its
@@ -41,14 +41,14 @@ pub function shown(all: App[], needle: string, system: bool): App[] {
 // split APKs gets a bundle.
 pub function file_name(a: App): string {
   let plain = (a.label + (if a.version.len() > 0 { " " + a.version } else { "" })).replace("/", "-").replace("\\", "-").replace(":", "-").trim();
-  return (if plain.len() > 0 { plain } else { a.package }) + (if a.splits.len() > 0 { ".apks" } else { ".apk" });
+  (if plain.len() > 0 { plain } else { a.package }) + (if a.splits.len() > 0 { ".apks" } else { ".apk" })
 }
 
 function size_of(path: string): i64 {
-  return match stat(path) {
+  match stat(path) {
     Ok(st) => st.size,
     Err(_) => 0i64,
-  };
+  }
 }
 
 // The text of the field `name` of the object `obj`.
@@ -57,7 +57,7 @@ function text_field(e: jni.Env, obj: usize, class: jni.Class, name: string): str
   if jni.check(e).is_err() {
     return "";
   }
-  return jni.string_of(e, value.ref);
+  jni.string_of(e, value.ref)
 }
 
 // One app from its ApplicationInfo.
@@ -87,7 +87,7 @@ function app_of(e: jni.Env, manager: usize, info: usize): App {
     size += size_of(s);
   }
   // 1 is FLAG_SYSTEM.
-  return App { package: package, label: if label.len() > 0 { label } else { package }, version: version, path: path, splits: splits, system: (flags & 1) != 0, size: size };
+  App { package: package, label: if label.len() > 0 { label } else { package }, version: version, path: path, splits: splits, system: (flags & 1) != 0, size: size }
 }
 
 // The apps of the phone that Android shows to this app.
@@ -115,7 +115,7 @@ pub function list(ctx: usize): App[] {
     }
     let popped = jni.pop_local_frame(e, 0 as usize);
   }
-  return out;
+  out
 }
 
 // An intent with the action `action` for the app `package`, or null.
@@ -133,7 +133,7 @@ function intent_for(e: jni.Env, action: string, package: string): jni.Local {
   if jni.check(e).is_err() {
     return jni.Local { ref: 0 as usize };
   }
-  return intent;
+  intent
 }
 
 // Does `command` for the app `package`: OPEN, INFO or REMOVE. It is false
@@ -157,5 +157,5 @@ pub function act(ctx: usize, command: i32, package: string): bool {
     return false;
   }
   let went = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent.ref]);
-  return jni.check(e).is_ok() && went;
+  jni.check(e).is_ok() && went
 }

@@ -46,7 +46,7 @@ def main() -> None:
     for fn, name in (("class_test", "BidiTest.txt"), ("character_test", "BidiCharacterTest.txt")):
         out.append("// %s." % name)
         out.append("pub function %s(): string {" % fn)
-        out.append('  return "%s";' % packed(ucd_file(version, ucd_dir, name)))
+        out.append('  "%s"' % packed(ucd_file(version, ucd_dir, name)))
         out.append("}")
         out.append("")
     (ROOT / "tests/stdlib/bidi_vectors.fern").write_text("\n".join(out[:-1]) + "\n", encoding="utf-8")

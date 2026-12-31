@@ -123,7 +123,7 @@ pub function (e: Error) message(): string {
 }
 
 pub function (e: Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for Error {}
@@ -148,12 +148,12 @@ pub struct Tokenizer { pieces: u8[][], special: bool[], names: Map[string, i32],
 
 // The number of tokens.
 pub function (t: Tokenizer) len(): i32 {
-  return t.pieces.len();
+  t.pieces.len()
 }
 
 // The token of the piece `piece`, as the file writes it.
 pub function (t: Tokenizer) id_of(piece: string): Option[i32] {
-  return t.names.get(piece);
+  t.names.get(piece)
 }
 ```
 
@@ -165,7 +165,7 @@ pub function (t: Tokenizer) id_of(piece: string): Option[i32] {
 // visible character of Latin-1 is that character. Each other byte, in
 // order, is a character from U+0100.
 function own_char(b: i32): bool {
-  return b >= 33 && b <= 126 || b >= 161 && b <= 172 || b >= 174 && b <= 255;
+  b >= 33 && b <= 126 || b >= 161 && b <= 172 || b >= 174 && b <= 255
 }
 
 // The byte of the character `cp` of a piece, or -1.
@@ -183,7 +183,7 @@ function byte_of(cp: i32): i32 {
   if n == 67 {
     return 173;
   }
-  return -1;
+  -1
 }
 
 // The bytes of the piece `piece`. A piece with a character that is not
@@ -205,7 +205,7 @@ function piece_bytes(piece: string): u8[] {
     out = out.append(b as u8);
     i += width;
   }
-  return out;
+  out
 }
 ```
 
@@ -239,7 +239,7 @@ function flag(o: json.JsonObject, name: string, fallback: bool): bool {
   let Some(json.JBool(b)) = o.get(name) else {
     return fallback;
   };
-  return b;
+  b
 }
 
 function normalizer(all: json.JsonObject): Result[bool, Error] {
@@ -250,7 +250,7 @@ function normalizer(all: json.JsonObject): Result[bool, Error] {
   if kind == "NFC" {
     return Ok(true);
   }
-  return Err(Unsupported("normalizer", kind));
+  Err(Unsupported("normalizer", kind))
 }
 
 // A byte-level step must not add a space, and it must split the text.
@@ -264,7 +264,7 @@ function byte_level(v: json.JsonValue): Result[(), Error] {
   if flag(o, "add_prefix_space", true) {
     return Err(Unsupported("pre_tokenizer", "ByteLevel with add_prefix_space"));
   }
-  return Ok(());
+  Ok(())
 }
 
 // How the pre-tokenizer splits the text into words: as GPT-2 does, or with
@@ -288,7 +288,7 @@ function byte_level_words(v: json.JsonValue): Result[(), Error] {
   if !flag(o, "use_regex", true) {
     return Err(Unsupported("pre_tokenizer", "ByteLevel without use_regex"));
   }
-  return Ok(());
+  Ok(())
 }
 
 // A Split step must have the pattern `SPLIT`, and each match is one word.
@@ -317,7 +317,7 @@ function split_then_bytes(split: json.JsonObject, bytes: json.JsonValue): Result
   if flag(o, "use_regex", true) {
     return Err(Unsupported("pre_tokenizer", "Split and ByteLevel with use_regex"));
   }
-  return Ok(());
+  Ok(())
 }
 
 // The two steps of a Sequence must be Digits, with each digit apart, and
@@ -341,7 +341,7 @@ function two_steps(o: json.JsonObject): Result[i32, Error] {
     return Err(Unsupported("pre_tokenizer", "Digits without individual_digits"));
   }
   byte_level_words(steps[1])?;
-  return Ok(EACH_DIGIT);
+  Ok(EACH_DIGIT)
 }
 
 // How the pre-tokenizer splits the text into words.
@@ -356,7 +356,7 @@ function pre_tokenizer(all: json.JsonObject): Result[i32, Error] {
     byte_level_words(v)?;
     return Ok(AS_GPT2);
   }
-  return two_steps(o);
+  two_steps(o)
 }
 
 function other_parts(all: json.JsonObject): Result[(), Error] {
@@ -368,7 +368,7 @@ function other_parts(all: json.JsonObject): Result[(), Error] {
   if post != "null" && post != "ByteLevel" {
     return Err(Unsupported("post_processor", post));
   }
-  return Ok(());
+  Ok(())
 }
 
 // A setting of the model that must be empty.
@@ -410,7 +410,7 @@ function model_of(all: json.JsonObject): Result[json.JsonObject, Error] {
   empty(model, "continuing_subword_prefix")?;
   empty(model, "end_of_word_suffix")?;
   empty(model, "byte_fallback")?;
-  return Ok(model);
+  Ok(model)
 }
 ```
 
@@ -425,7 +425,7 @@ function number(v: Option[json.JsonValue]): Option[i32] {
   let Ok(n) = text.parse[i32]() else {
     return None;
   };
-  return Some(n);
+  Some(n)
 }
 
 // The token of each piece of the vocabulary and of each added token, and
@@ -459,7 +459,7 @@ function names_of(vocab: json.JsonObject, added: json.JsonValue[]): Result[(Map[
     names = names.insert(text, id);
     count = count.max(id + 1);
   }
-  return Ok((names, count));
+  Ok((names, count))
 }
 
 // The bytes of each token, and the token of each byte. A byte with no
@@ -482,11 +482,11 @@ function pieces_of(names: Map[string, i32], count: i32): (u8[][], i32[]) {
     }
     pieces = pieces.with(id, own);
   }
-  return (pieces, bytes);
+  (pieces, bytes)
 }
 
 function pair(a: i32, b: i32): i64 {
-  return a as i64 << 32 | b as i64;
+  a as i64 << 32 | b as i64
 }
 
 // The two pieces of the merge `v`: one string with a space between them,
@@ -544,16 +544,16 @@ function merges_of(model: json.JsonObject, names: Map[string, i32]): Result[(Map
     }
     joined = joined.append(both);
   }
-  return Ok((ranks, joined));
+  Ok((ranks, joined))
 }
 
 // Whether the added token `o` matches text that is not its own text.
 function changes_text(o: json.JsonObject): bool {
-  return flag(o, "single_word", false) || flag(o, "lstrip", false) || flag(o, "rstrip", false) || flag(o, "normalized", false);
+  flag(o, "single_word", false) || flag(o, "lstrip", false) || flag(o, "rstrip", false) || flag(o, "normalized", false)
 }
 
 function by_length(a: Added, b: Added): i32 {
-  return b.text.len() - a.text.len();
+  b.text.len() - a.text.len()
 }
 
 // The added tokens, the longest first, and which tokens are special.
@@ -581,7 +581,7 @@ function added_of(items: json.JsonValue[], names: Map[string, i32], count: i32):
     }
     special = special.with(id, flag(o, "special", false));
   }
-  return Ok((cmp.sort_by(added, by_length), special));
+  Ok((cmp.sort_by(added, by_length), special))
 }
 ```
 
@@ -630,7 +630,7 @@ pub function parse(text: string): Result[Tokenizer, Error] {
   let (pieces, bytes) = pieces_of(names, count);
   let (ranks, joined) = merges_of(model, names)?;
   let (added, special) = added_of(items, names, count)?;
-  return Ok(Tokenizer { pieces: pieces, special: special, names: names, bytes: bytes, ranks: ranks, joined: joined, added: added, nfc: nfc, words: words, letters: ranges("L"), numbers: ranges("N"), spaces: ranges("White_Space") });
+  Ok(Tokenizer { pieces: pieces, special: special, names: names, bytes: bytes, ranks: ranks, joined: joined, added: added, nfc: nfc, words: words, letters: ranges("L"), numbers: ranges("N"), spaces: ranges("White_Space") })
 }
 ```
 
@@ -669,7 +669,7 @@ function within(spans: i32[], cp: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 const SPACE: i32 = 0;
@@ -690,7 +690,7 @@ function ascii_class(cp: i32): i32 {
   if cp >= 48 && cp <= 57 {
     return NUMBER;
   }
-  return OTHER;
+  OTHER
 }
 
 // The class of the code point `cp` for the split of the text into words.
@@ -707,7 +707,7 @@ function (t: Tokenizer) class_of(cp: i32): i32 {
   if within(t.spaces, cp) {
     return SPACE;
   }
-  return OTHER;
+  OTHER
 }
 ```
 
@@ -725,7 +725,7 @@ function starts(bytes: [u8], i: i32, to: i32, word: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The number of bytes of an English short form at the index `i`, such as
@@ -739,7 +739,7 @@ function short_form(bytes: [u8], i: i32, to: i32): i32 {
       return 1 + form.len();
     }
   }
-  return 0;
+  0
 }
 
 // Whether the bytes from the index `i` are the ASCII letters of `word`, in
@@ -753,7 +753,7 @@ function starts_any_case(bytes: [u8], i: i32, to: i32, word: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // `short_form` for small and capital letters.
@@ -766,11 +766,11 @@ function short_form_any_case(bytes: [u8], i: i32, to: i32): i32 {
       return 1 + form.len();
     }
   }
-  return 0;
+  0
 }
 
 function line_end(b: u8): bool {
-  return b == 10u8 || b == 13u8;
+  b == 10u8 || b == 13u8
 }
 
 // The index after the white space that starts at the index `i`, for the
@@ -788,14 +788,14 @@ function (t: Tokenizer) space_end(bytes: [u8], i: i32, to: i32): i32 {
   if end < to && last > i {
     return last;
   }
-  return end;
+  end
 }
 
 // The index after the characters of the class `class` from the index `i`.
 // It is `i` when the text has no such character there.
 function (t: Tokenizer) run_from(bytes: [u8], i: i32, to: i32, class: i32): i32 {
   let (end, _) = t.run(bytes, i, to, class);
-  return end;
+  end
 }
 
 // The index after the marks that start at the index `i` or after one
@@ -810,7 +810,7 @@ function (t: Tokenizer) marks_end(bytes: [u8], i: i32, to: i32): i32 {
   while end < to && line_end(bytes[end]) {
     end += 1;
   }
-  return end;
+  end
 }
 
 // The index after the word that starts at the index `i`, for the pattern
@@ -832,7 +832,7 @@ function (t: Tokenizer) pattern_end(bytes: [u8], i: i32, to: i32): i32 {
   if class == NUMBER {
     return i + width;
   }
-  return t.marks_end(bytes, i, to);
+  t.marks_end(bytes, i, to)
 }
 
 // The index after the characters of the class `class` from the index
@@ -847,7 +847,7 @@ function (t: Tokenizer) run(bytes: [u8], i: i32, to: i32, class: i32): (i32, i32
     last = i;
     i += width;
   }
-  return (i, last);
+  (i, last)
 }
 
 // The index after the word that starts at the index `i`. A word is a
@@ -872,7 +872,7 @@ function (t: Tokenizer) word_end(bytes: [u8], i: i32, to: i32): i32 {
   if end < to && last > i {
     return last;
   }
-  return end;
+  end
 }
 ```
 
@@ -893,7 +893,7 @@ function fused(ids: i32[], a: i32, b: i32, both: i32): i32[] {
       i += 1;
     }
   }
-  return out;
+  out
 }
 
 // The tokens of one word: the tokens of its bytes, with the pairs joined
@@ -926,7 +926,7 @@ function (t: Tokenizer) word(bytes: [u8], from: i32, to: i32): i32[] {
     }
     ids = fused(ids, ids[at], ids[at + 1], t.joined[best]);
   }
-  return ids;
+  ids
 }
 ```
 
@@ -942,7 +942,7 @@ function (t: Tokenizer) split(own out: i32[], bytes: [u8], from: i32, to: i32): 
     out = out.concat(t.word(bytes, i, end));
     i = end;
   }
-  return out;
+  out
 }
 
 // `out` plus the tokens of the bytes from `from` to `to`, which have no
@@ -962,7 +962,7 @@ function (t: Tokenizer) plain(own out: i32[], bytes: [u8], from: i32, to: i32): 
     }
     i += width;
   }
-  return t.split(out, bytes, start, to);
+  t.split(out, bytes, start, to)
 }
 
 // `out` plus the tokens of the bytes from `from` to `to`, after the
@@ -976,7 +976,7 @@ function (t: Tokenizer) normal(own out: i32[], bytes: [u8], from: i32, to: i32):
     part = part.append(bytes[i]);
   }
   let text = unicode.nfc(utf8.from_bytes_lossy(part));
-  return t.plain(out, text.as_bytes(), 0, text.len());
+  t.plain(out, text.as_bytes(), 0, text.len())
 }
 
 // The added token whose text starts at the index `i`.
@@ -986,7 +986,7 @@ function (t: Tokenizer) added_at(bytes: [u8], i: i32): Option[Added] {
       return Some(a);
     }
   }
-  return None;
+  None
 }
 
 // The tokens of `text`.
@@ -1008,7 +1008,7 @@ pub function (t: Tokenizer) encode(text: string): i32[] {
       }
     }
   }
-  return t.normal(out, bytes, start, bytes.len());
+  t.normal(out, bytes, start, bytes.len())
 }
 ```
 
@@ -1026,7 +1026,7 @@ pub function (t: Tokenizer) decode(ids: [i32], plain: bool): string {
     }
     out = out.concat(t.pieces[id]);
   }
-  return utf8.from_bytes_lossy(out);
+  utf8.from_bytes_lossy(out)
 }
 
 // The bytes of a character that is not complete, between two tokens.
@@ -1035,7 +1035,7 @@ pub struct Stream { held: u8[], plain: bool }
 // A stream with no bytes. `plain` leaves out the special tokens.
 pub function stream(plain: bool): Stream {
   let none: u8[] = [];
-  return Stream { held: none, plain: plain };
+  Stream { held: none, plain: plain }
 }
 
 // The number of bytes at the end of `bytes` that start a character and do
@@ -1054,7 +1054,7 @@ function open_tail(bytes: [u8]): i32 {
     }
     k += 1;
   }
-  return 0;
+  0
 }
 
 // Gives the token `id` to the stream. The result has the stream after it,
@@ -1073,11 +1073,11 @@ pub function (t: Tokenizer) next(own s: Stream, id: i32): (Stream, string) {
   for i in all.len() - keep..all.len() {
     held = held.append(all[i]);
   }
-  return (Stream { held: held, plain: s.plain }, utf8.from_bytes_lossy(ready));
+  (Stream { held: held, plain: s.plain }, utf8.from_bytes_lossy(ready))
 }
 
 // The text of the bytes that the stream keeps, at the end of the tokens.
 pub function (s: Stream) rest(): string {
-  return utf8.from_bytes_lossy(s.held);
+  utf8.from_bytes_lossy(s.held)
 }
 ```

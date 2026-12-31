@@ -146,7 +146,7 @@ pub function (e: AnimateError) message(): string {
 }
 
 pub function (e: AnimateError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for AnimateError {}
@@ -179,7 +179,7 @@ pub function (e: DecodeError) message(): string {
 }
 
 pub function (e: DecodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for DecodeError {}
@@ -200,7 +200,7 @@ pub function (e: EncodeError) message(): string {
 }
 
 pub function (e: EncodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for EncodeError {}
@@ -210,17 +210,17 @@ impl cmp.Display for EncodeError {}
 pub enum AnimationEncodeError { EmptyAnimation, InvalidLoopCount, InvalidFrameDuration, FrameSizeMismatch, FrameImageError(EncodeError) }
 
 pub function (e: AnimationEncodeError) message(): string {
-  return match e {
+  match e {
     EmptyAnimation => "webp: an animation needs a frame",
     InvalidLoopCount => "webp: the loop count must be from 0 to 65535",
     InvalidFrameDuration => "webp: a duration must be from 0 to 16777215 milliseconds",
     FrameSizeMismatch => "webp: each frame must have the dimensions of the canvas",
     FrameImageError(cause) => cause.message(),
-  };
+  }
 }
 
 pub function (e: AnimationEncodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for AnimationEncodeError {}
@@ -247,37 +247,37 @@ A chunk is a tag of four bytes, the size of its data as a 32-bit little-endian w
 ```fern
 <<chunks>>=
 function le24(own out: u8[], v: i32): u8[] {
-  return out.append((v & 255) as u8).append((v >> 8 & 255) as u8).append((v >> 16 & 255) as u8);
+  out.append((v & 255) as u8).append((v >> 8 & 255) as u8).append((v >> 16 & 255) as u8)
 }
 
 function le32(own out: u8[], v: i32): u8[] {
-  return le24(out, v).append((v >> 24 & 255) as u8);
+  le24(out, v).append((v >> 24 & 255) as u8)
 }
 
 // The RIFF length is filled in after the last chunk and its padding.
 function riff_header(): u8[] {
-  return [82u8, 73u8, 70u8, 70u8, 0u8, 0u8, 0u8, 0u8, 87u8, 69u8, 66u8, 80u8];
+  [82u8, 73u8, 70u8, 70u8, 0u8, 0u8, 0u8, 0u8, 87u8, 69u8, 66u8, 80u8]
 }
 
 function set_le32(own out: u8[], at: i32, value: i32): u8[] {
   for i in 0..4 {
     out = out.with(at + i, (value >> 8 * i & 255) as u8);
   }
-  return out;
+  out
 }
 
 function finish_riff(own out: u8[]): u8[] {
   let size = out.len() - 8;
-  return set_le32(out, 4, size);
+  set_le32(out, 4, size)
 }
 
 function u32_at(b: [u8], at: i32): i32 {
-  return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24;
+  b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24
 }
 
 function tag_at(b: [u8], at: i32, tag: string): bool {
   let t = tag.as_bytes();
-  return b[at] == t[0] && b[at + 1] == t[1] && b[at + 2] == t[2] && b[at + 3] == t[3];
+  b[at] == t[0] && b[at + 1] == t[1] && b[at + 2] == t[2] && b[at + 3] == t[3]
 }
 
 function chunk(own out: u8[], tag: string, data: [u8]): u8[] {
@@ -291,16 +291,16 @@ function chunk(own out: u8[], tag: string, data: [u8]): u8[] {
   if data.len() % 2 == 1 {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 function is_webp(file: [u8]): bool {
-  return file.len() >= 20 && tag_at(file, 0, "RIFF") && tag_at(file, 8, "WEBP");
+  file.len() >= 20 && tag_at(file, 0, "RIFF") && tag_at(file, 8, "WEBP")
 }
 
 // The chunk at `at` is a chunk of the image: `ALPH`, `VP8 ` or `VP8L`.
 function is_image(file: [u8], at: i32): bool {
-  return tag_at(file, at, "ALPH") || tag_at(file, at, "VP8 ") || tag_at(file, at, "VP8L");
+  tag_at(file, at, "ALPH") || tag_at(file, at, "VP8 ") || tag_at(file, at, "VP8L")
 }
 
 // Append the image chunks of the still WebP file `file`, with their headers and
@@ -329,7 +329,7 @@ function append_image_chunks(own out: u8[], file: [u8]): Option[u8[]] {
     }
     at = end;
   }
-  return if found { Some(out) } else { None };
+  if found { Some(out) } else { None }
 }
 ```
 
@@ -346,7 +346,7 @@ function checked(width: i32, height: i32, stills: [u8[]], durations_ms: [i32]): 
   if stills.len() == 0 || durations_ms.len() != stills.len() {
     return Some(NoFrames);
   }
-  return None;
+  None
 }
 
 struct FrameRect { x: i32, y: i32, width: i32, height: i32 }
@@ -354,7 +354,7 @@ struct FrameRect { x: i32, y: i32, width: i32, height: i32 }
 function animation_header(width: i32, height: i32, loops: i32): u8[] {
   let header = le24(le24([18u8, 0u8, 0u8, 0u8], width - 1), height - 1);
   let body = chunk(riff_header(), "VP8X", header);
-  return chunk(body, "ANIM", [0u8, 0u8, 0u8, 0u8, (loops & 255) as u8, (loops >> 8) as u8]);
+  chunk(body, "ANIM", [0u8, 0u8, 0u8, 0u8, (loops & 255) as u8, (loops >> 8) as u8])
 }
 
 function frame_header_bytes(own out: u8[], rect: FrameRect, duration: i32): u8[] {
@@ -363,7 +363,7 @@ function frame_header_bytes(own out: u8[], rect: FrameRect, duration: i32): u8[]
   }
   out = le32(out, 0);
   out = le24(le24(out, rect.x / 2), rect.y / 2);
-  return le24(le24(le24(out, rect.width - 1), rect.height - 1), duration).append(2u8);
+  le24(le24(le24(out, rect.width - 1), rect.height - 1), duration).append(2u8)
 }
 
 function changed_rect(previous: [u8], image: Image): FrameRect {
@@ -388,7 +388,7 @@ function changed_rect(previous: [u8], image: Image): FrameRect {
   // ANMF stores each coordinate in units of two pixels.
   left = left & -2;
   top = top & -2;
-  return FrameRect { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+  FrameRect { x: left, y: top, width: right - left + 1, height: bottom - top + 1 }
 }
 
 function crop_frame(image: Image, rect: FrameRect): Image {
@@ -402,7 +402,7 @@ function crop_frame(image: Image, rect: FrameRect): Image {
       pixels = pixels.with(y * rect.width * 4 + k, image.pixels[start + k]);
     }
   }
-  return Image { width: rect.width, height: rect.height, pixels: pixels };
+  Image { width: rect.width, height: rect.height, pixels: pixels }
 }
 
 function check_canvas_frame(frame: Frame, width: i32, height: i32): Result[(), AnimationEncodeError] {
@@ -415,7 +415,7 @@ function check_canvas_frame(frame: Frame, width: i32, height: i32): Result[(), A
   if frame.duration_ms < 0 || frame.duration_ms > 16777215 {
     return Err(InvalidFrameDuration);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Encode composited RGBA frames, preserving each frame boundary and duration.
@@ -446,7 +446,7 @@ pub function encode_animation(animation: Animation): Result[u8[], AnimationEncod
     body = set_le32(body, size_at, size);
     previous = frame.image.pixels;
   }
-  return Ok(finish_riff(body));
+  Ok(finish_riff(body))
 }
 
 // The animated WebP file of the still WebP files `stills`, each `width` by
@@ -467,7 +467,7 @@ pub function animate(width: i32, height: i32, stills: [u8[]], durations_ms: [i32
     let size = next.len() - size_at - 4;
     body = set_le32(next, size_at, size);
   }
-  return Ok(finish_riff(body));
+  Ok(finish_riff(body))
 }
 ```
 
@@ -483,7 +483,7 @@ function failed(own b: Bits, e: DecodeError): Bits {
   if b.failed {
     return b;
   }
-  return Bits { ...b, failed: true, error: e, word: 0i64, count: 0 };
+  Bits { ...b, failed: true, error: e, word: 0i64, count: 0 }
 }
 
 function refilled(own b: Bits, data: [u8]): Bits {
@@ -497,7 +497,7 @@ function refilled(own b: Bits, data: [u8]): Bits {
     at += 1;
     count += 8;
   }
-  return Bits { ...b, at: at, word: word, count: count };
+  Bits { ...b, at: at, word: word, count: count }
 }
 
 // The next `n` bits, from 0 to 24, as a number.
@@ -507,7 +507,7 @@ function take(own b: Bits, data: [u8], n: i32): (i32, Bits) {
     return (0, failed(r, Truncated));
   }
   let v = (r.word & (1i64 << n as i64) - 1i64) as i32;
-  return (v, Bits { ...r, word: r.word >> n as i64, count: r.count - n });
+  (v, Bits { ...r, word: r.word >> n as i64, count: r.count - n })
 }
 ```
 
@@ -520,7 +520,7 @@ A prefix code is canonical, as in DEFLATE: the codes of one length are in the or
 struct Code { counts: i32[], symbols: i32[] }
 
 function no_code(): Code {
-  return Code { counts: [], symbols: [0] };
+  Code { counts: [], symbols: [0] }
 }
 
 // The counts of codes of each length fill the code space, with no code left
@@ -533,7 +533,7 @@ function complete(counts: [i32]): bool {
       return false;
     }
   }
-  return left == 0;
+  left == 0
 }
 
 // The canonical code of `lengths`, one length for each symbol.
@@ -570,7 +570,7 @@ function code_of(lengths: [i32]): Option[Code] {
       next = next.with(n, next[n] + 1);
     }
   }
-  return Some(Code { counts: counts, symbols: symbols });
+  Some(Code { counts: counts, symbols: symbols })
 }
 
 function code_or_fail(lengths: [i32], own b: Bits): (Code, Bits) {
@@ -605,7 +605,7 @@ function decoded(word: i64, c: Code): (i32, i32) {
     first = first + count << 1;
     code <<= 1;
   }
-  return (0, -1);
+  (0, -1)
 }
 
 // The next symbol of the code `c`.
@@ -621,12 +621,12 @@ function symbol(own b: Bits, data: [u8], c: Code): (i32, Bits) {
   if n > r.count {
     return (0, failed(r, Truncated));
   }
-  return (sym, Bits { ...r, word: r.word >> n as i64, count: r.count - n });
+  (sym, Bits { ...r, word: r.word >> n as i64, count: r.count - n })
 }
 
 // The order in which a code of code lengths gives its own lengths.
 function length_order(): i32[] {
-  return [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+  [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 }
 
 // A simple code: one or two symbols, each with a length of 1.
@@ -642,7 +642,7 @@ function simple_code(own b: Bits, data: [u8], alphabet: i32): (Code, Bits) {
   if s1 < alphabet {
     lengths = lengths.with(s1, 1);
   }
-  return code_or_fail(lengths, b4);
+  code_or_fail(lengths, b4)
 }
 
 // The count of code lengths to read: all of them, or the count that the
@@ -657,7 +657,7 @@ function length_budget(own b: Bits, data: [u8], alphabet: i32): (i32, Bits) {
   if m + 2 > alphabet {
     return (0, failed(b3, BadCode));
   }
-  return (m + 2, b3);
+  (m + 2, b3)
 }
 
 struct Lengths { lengths: i32[], next: i32, prev: i32 }
@@ -680,7 +680,7 @@ function length_step(own l: Lengths, own b: Bits, data: [u8], n: i32): (Lengths,
   for k in l.next..l.next + repeat {
     lengths = lengths.with(k, v);
   }
-  return (Lengths { lengths: lengths, next: l.next + repeat, prev: l.prev }, b1);
+  (Lengths { lengths: lengths, next: l.next + repeat, prev: l.prev }, b1)
 }
 
 // The lengths of a code of `alphabet` symbols, read with the code of code
@@ -697,7 +697,7 @@ function code_lengths(own b: Bits, data: [u8], lc: Code, alphabet: i32): (i32[],
     l = next;
     cur = b3;
   }
-  return (l.lengths, cur);
+  (l.lengths, cur)
 }
 
 // A prefix code of `alphabet` symbols.
@@ -723,7 +723,7 @@ function read_code(own b: Bits, data: [u8], alphabet: i32): (Code, Bits) {
   if b5.failed {
     return (no_code(), b5);
   }
-  return code_or_fail(lengths, b5);
+  code_or_fail(lengths, b5)
 }
 ```
 
@@ -737,12 +737,12 @@ The main image can have an entropy image: one pixel for each block of `1 << bits
 <<pixels>>=
 // The blocks of `1 << bits` pixels across `size` pixels.
 function blocks(size: i32, bits: i32): i32 {
-  return size + (1 << bits) - 1 >> bits;
+  size + (1 << bits) - 1 >> bits
 }
 
 function cache_slot(argb: i32, bits: i32): i32 {
   let v = argb as i64 & 4294967295i64;
-  return ((v * 506832829i64 & 4294967295i64) >> (32 - bits) as i64) as i32;
+  ((v * 506832829i64 & 4294967295i64) >> (32 - bits) as i64) as i32
 }
 
 // The number of a length or a distance symbol, with its extra bits.
@@ -753,13 +753,13 @@ function amount(own b: Bits, data: [u8], sym: i32): (i32, Bits) {
   let extra = sym - 2 >> 1;
   let offset = 2 + (sym & 1) << extra;
   let (v, b1) = take(b, data, extra);
-  return (offset + v + 1, b1);
+  (offset + v + 1, b1)
 }
 
 // The offsets of the 120 nearest pixels: the row above in the high four bits,
 // and 8 minus the column to the left in the low four bits.
 function near_codes(): i32[] {
-  return [24, 7, 23, 25, 40, 6, 39, 41, 22, 26, 38, 42, 56, 5, 55, 57, 21, 27, 54, 58, 37, 43, 72, 4, 71, 73, 20, 28, 53, 59, 70, 74, 36, 44, 88, 69, 75, 52, 60, 3, 87, 89, 19, 29, 86, 90, 35, 45, 68, 76, 85, 91, 51, 61, 104, 2, 103, 105, 18, 30, 102, 106, 34, 46, 84, 92, 67, 77, 101, 107, 50, 62, 120, 1, 119, 121, 83, 93, 17, 31, 100, 108, 66, 78, 118, 122, 33, 47, 117, 123, 49, 63, 99, 109, 82, 94, 0, 116, 124, 65, 79, 16, 32, 98, 110, 48, 115, 125, 81, 95, 64, 114, 126, 97, 111, 80, 113, 127, 96, 112];
+  [24, 7, 23, 25, 40, 6, 39, 41, 22, 26, 38, 42, 56, 5, 55, 57, 21, 27, 54, 58, 37, 43, 72, 4, 71, 73, 20, 28, 53, 59, 70, 74, 36, 44, 88, 69, 75, 52, 60, 3, 87, 89, 19, 29, 86, 90, 35, 45, 68, 76, 85, 91, 51, 61, 104, 2, 103, 105, 18, 30, 102, 106, 34, 46, 84, 92, 67, 77, 101, 107, 50, 62, 120, 1, 119, 121, 83, 93, 17, 31, 100, 108, 66, 78, 118, 122, 33, 47, 117, 123, 49, 63, 99, 109, 82, 94, 0, 116, 124, 65, 79, 16, 32, 98, 110, 48, 115, 125, 81, 95, 64, 114, 126, 97, 111, 80, 113, 127, 96, 112]
 }
 
 function distance(width: i32, code: i32, near: [i32]): i32 {
@@ -768,7 +768,7 @@ function distance(width: i32, code: i32, near: [i32]): i32 {
   }
   let c = near[code - 1];
   let d = (c >> 4) * width + 8 - (c & 15);
-  return if d < 1 { 1 } else { d };
+  if d < 1 { 1 } else { d }
 }
 
 // The codes of `groups` groups, for a color cache of `cache` entries.
@@ -786,7 +786,7 @@ function read_groups(own b: Bits, data: [u8], groups: i32, cache: i32): (Code[],
       }
     }
   }
-  return (codes, cur);
+  (codes, cur)
 }
 
 // The largest group in the entropy image `meta`, plus one.
@@ -795,7 +795,7 @@ function group_count(meta: [i32]): i32 {
   for p in meta {
     most = most.max(p >> 8 & 65535);
   }
-  return most + 1;
+  most + 1
 }
 
 // The bits of the color cache, from 1 to 11, or 0 for no cache.
@@ -808,7 +808,7 @@ function cache_bits_of(own b: Bits, data: [u8]): (i32, Bits) {
   if bits < 1 || bits > 11 {
     return (0, failed(b2, BadData));
   }
-  return (bits, b2);
+  (bits, b2)
 }
 
 // The entropy image: one pixel for each block of `1 << bits` pixels, `across`
@@ -824,7 +824,7 @@ function entropy_image(own b: Bits, data: [u8], width: i32, height: i32, main: b
   let bits = k + 2;
   let across = blocks(width, bits);
   let (meta, b3) = coded_image(b2, data, across, blocks(height, bits), Part);
-  return (Groups { meta: meta, bits: bits, across: across }, b3);
+  (Groups { meta: meta, bits: bits, across: across }, b3)
 }
 
 // The index of the first code of the group of the pixel at `x`, `y`.
@@ -832,7 +832,7 @@ function group_at(g: Groups, x: i32, y: i32): i32 {
   if g.meta.len() == 0 {
     return 0;
   }
-  return (g.meta[(y >> g.bits) * g.across + (x >> g.bits)] >> 8 & 65535) * 5;
+  (g.meta[(y >> g.bits) * g.across + (x >> g.bits)] >> 8 & 65535) * 5
 }
 
 // The pixels so far, the color cache, and the position of the next pixel.
@@ -842,7 +842,7 @@ function remembered(own colors: i32[], argb: i32, bits: i32): i32[] {
   if bits == 0 {
     return colors;
   }
-  return colors.with(cache_slot(argb, bits), argb);
+  colors.with(cache_slot(argb, bits), argb)
 }
 
 function literal(own d: Decoded, own b: Bits, data: [u8], codes: [Code], g: i32, green: i32, cache_bits: i32): (Decoded, Bits) {
@@ -851,11 +851,11 @@ function literal(own d: Decoded, own b: Bits, data: [u8], codes: [Code], g: i32,
   let (alpha, b3) = symbol(b2, data, codes[g + 3]);
   let argb = alpha << 24 | red << 16 | green << 8 | blue;
   let at = d.pos;
-  return (Decoded { px: d.px.with(at, argb), colors: remembered(d.colors, argb, cache_bits), pos: at + 1 }, b3);
+  (Decoded { px: d.px.with(at, argb), colors: remembered(d.colors, argb, cache_bits), pos: at + 1 }, b3)
 }
 
 function copy_fits(d: Decoded, dist: i32, length: i32): bool {
-  return dist <= d.pos && length <= d.px.len() - d.pos;
+  dist <= d.pos && length <= d.px.len() - d.pos
 }
 
 // A copy of `length` pixels from `dist` pixels back. Each copied pixel goes
@@ -868,7 +868,7 @@ function copy_run(own d: Decoded, dist: i32, length: i32, cache_bits: i32): Deco
     px = px.with(k, argb);
     colors = remembered(colors, argb, cache_bits);
   }
-  return Decoded { px: px, colors: colors, pos: d.pos + length };
+  Decoded { px: px, colors: colors, pos: d.pos + length }
 }
 
 function copied(own d: Decoded, own b: Bits, data: [u8], distances: Code, green: i32, width: i32, cache_bits: i32, near: [i32]): (Decoded, Bits) {
@@ -879,13 +879,13 @@ function copied(own d: Decoded, own b: Bits, data: [u8], distances: Code, green:
   if b3.failed || !copy_fits(d, dist, length) {
     return (d, failed(b3, BadData));
   }
-  return (copy_run(d, dist, length, cache_bits), b3);
+  (copy_run(d, dist, length, cache_bits), b3)
 }
 
 function cached(own d: Decoded, green: i32, cache_bits: i32): Decoded {
   let argb = d.colors[green - 280];
   let at = d.pos;
-  return Decoded { px: d.px.with(at, argb), colors: remembered(d.colors, argb, cache_bits), pos: at + 1 };
+  Decoded { px: d.px.with(at, argb), colors: remembered(d.colors, argb, cache_bits), pos: at + 1 }
 }
 
 // One run of symbols: a literal pixel, a copy, or a pixel from the color cache.
@@ -898,7 +898,7 @@ function step(own d: Decoded, own b: Bits, data: [u8], groups: Groups, codes: [C
   if green < 280 {
     return copied(d, b1, data, codes[g + 4], green, width, cache_bits, near);
   }
-  return (cached(d, green, cache_bits), b1);
+  (cached(d, green, cache_bits), b1)
 }
 
 // A sub-image (`Part`) has no entropy image. `PalettedAlpha` is the image of
@@ -934,7 +934,7 @@ function coded_image(own b: Bits, data: [u8], width: i32, height: i32, role: Rol
     d = next;
     cur = b4;
   }
-  return (d.px, cur);
+  (d.px, cur)
 }
 ```
 
@@ -955,13 +955,13 @@ function plain_green(codes: [Code]): bool {
     }
     g += 5;
   }
-  return true;
+  true
 }
 
 struct Tail { word: u64, pos: i32, ended: bool }
 
 function peek(t: Tail, pos: i32): u64 {
-  return t.word >> (pos & 63) as u64;
+  t.word >> (pos & 63) as u64
 }
 
 // The test for the end that libwebp makes after a read of extra bits.
@@ -969,7 +969,7 @@ function tested(own t: Tail): Tail {
   if t.ended || t.pos > 64 {
     return Tail { ...t, pos: 0, ended: true };
   }
-  return t;
+  t
 }
 
 function tail_bits(own t: Tail, n: i32): (i32, Tail) {
@@ -977,14 +977,14 @@ function tail_bits(own t: Tail, n: i32): (i32, Tail) {
     return (0, Tail { ...t, pos: 0 });
   }
   let v = (peek(t, t.pos) & (1u64 << n as u64) - 1u64) as i32;
-  return (v, tested(Tail { ...t, pos: t.pos + n }));
+  (v, tested(Tail { ...t, pos: t.pos + n }))
 }
 
 // A code of more than 8 bits reads its other bits at `pos + 8`.
 function tail_symbol(own t: Tail, c: Code): (i32, Tail) {
   let word = peek(t, t.pos) & 255u64 | peek(t, t.pos + 8) << 8u64;
   let (sym, n) = decoded(word as i64, c);
-  return (sym, Tail { ...t, pos: t.pos + n.max(0) });
+  (sym, Tail { ...t, pos: t.pos + n.max(0) })
 }
 
 function tail_amount(own t: Tail, sym: i32): (i32, Tail) {
@@ -993,14 +993,14 @@ function tail_amount(own t: Tail, sym: i32): (i32, Tail) {
   }
   let extra = sym - 2 >> 1;
   let (v, t1) = tail_bits(t, extra);
-  return ((2 + (sym & 1) << extra) + v + 1, t1);
+  ((2 + (sym & 1) << extra) + v + 1, t1)
 }
 
 function ran_out(b: Bits): bool {
-  return b.failed && match b.error {
+  b.failed && match b.error {
     Truncated => true,
     _ => false,
-  };
+  }
 }
 
 // A run of `step` that can read past the end, as the last run of libwebp.
@@ -1038,7 +1038,7 @@ function alpha_step(own d: Decoded, own b: Bits, data: [u8], groups: Groups, cod
   if green < 280 && pos + length == total && copy_fits(d0, dist, length) {
     return (copy_run(d0, dist, length, 0), Bits { ...b1, failed: false });
   }
-  return (d0, b1);
+  (d0, b1)
 }
 ```
 
@@ -1054,20 +1054,20 @@ enum Transform { Predict(i32, i32, i32[]), Colors(i32, i32, i32[]), SubtractGree
 function add_pixels(a: i32, b: i32): i32 {
   let ag = (a & -16711936) + (b & -16711936);
   let rb = (a & 16711935) + (b & 16711935);
-  return ag & -16711936 | rb & 16711935;
+  ag & -16711936 | rb & 16711935
 }
 
 // The mean of two pixels, byte by byte, rounded down.
 function average(a: i32, b: i32): i32 {
-  return (((a ^ b) & -16843010) >> 1 & 2147483647) + (a & b);
+  (((a ^ b) & -16843010) >> 1 & 2147483647) + (a & b)
 }
 
 function byte_of(p: i32, shift: i32): i32 {
-  return p >> shift & 255;
+  p >> shift & 255
 }
 
 function clamped(v: i32): i32 {
-  return if v < 0 { 0 } else if v > 255 { 255 } else { v };
+  if v < 0 { 0 } else if v > 255 { 255 } else { v }
 }
 
 function select(l: i32, t: i32, tl: i32): i32 {
@@ -1077,7 +1077,7 @@ function select(l: i32, t: i32, tl: i32): i32 {
     to_l += (byte_of(t, shift) - byte_of(tl, shift)).abs();
     to_t += (byte_of(l, shift) - byte_of(tl, shift)).abs();
   }
-  return if to_l < to_t { l } else { t };
+  if to_l < to_t { l } else { t }
 }
 
 function add_subtract_full(a: i32, b: i32, c: i32): i32 {
@@ -1085,7 +1085,7 @@ function add_subtract_full(a: i32, b: i32, c: i32): i32 {
   for shift in [0, 8, 16, 24] {
     out |= clamped(byte_of(a, shift) + byte_of(b, shift) - byte_of(c, shift)) << shift;
   }
-  return out;
+  out
 }
 
 function add_subtract_half(a: i32, b: i32): i32 {
@@ -1094,7 +1094,7 @@ function add_subtract_half(a: i32, b: i32): i32 {
     let x = byte_of(a, shift);
     out |= clamped(x + (x - byte_of(b, shift)) / 2) << shift;
   }
-  return out;
+  out
 }
 
 // The prediction of mode `mode` from the left, top, top-right and top-left
@@ -1168,17 +1168,17 @@ function unpredict(own px: i32[], width: i32, height: i32, bits: i32, modes: [i3
       px = px.with(pos, add_pixels(px[pos], prediction));
     }
   }
-  return px;
+  px
 }
 
 // A signed byte.
 function signed(v: i32): i32 {
   let b = v & 255;
-  return if b > 127 { b - 256 } else { b };
+  if b > 127 { b - 256 } else { b }
 }
 
 function delta(t: i32, c: i32): i32 {
-  return signed(t) * signed(c) >> 5;
+  signed(t) * signed(c) >> 5
 }
 
 function uncolor(own px: i32[], width: i32, height: i32, bits: i32, elements: [i32]): i32[] {
@@ -1194,7 +1194,7 @@ function uncolor(own px: i32[], width: i32, height: i32, bits: i32, elements: [i
       px = px.with(pos, p & -16711936 | red << 16 | blue);
     }
   }
-  return px;
+  px
 }
 
 function add_green(own px: i32[]): i32[] {
@@ -1205,7 +1205,7 @@ function add_green(own px: i32[]): i32[] {
     let blue = byte_of(p, 0) + green & 255;
     px = px.with(pos, p & -16711936 | red << 16 | blue);
   }
-  return px;
+  px
 }
 
 // The pixels of the palette indices in `packed`, `1 << bits` indices in the
@@ -1223,7 +1223,7 @@ function unindex(packed: [i32], width: i32, height: i32, bits: i32, palette: [i3
       out = out.with(y * width + x, if index < palette.len() { palette[index] } else { 0 });
     }
   }
-  return out;
+  out
 }
 
 function undone(own px: i32[], t: Transform, height: i32): i32[] {
@@ -1249,7 +1249,7 @@ function palette_of(own colors: i32[]): i32[] {
   for i in 1..colors.len() {
     colors = colors.with(i, add_pixels(colors[i], colors[i - 1]));
   }
-  return colors;
+  colors
 }
 
 // One transform of an image `width` pixels across, and the width of the image
@@ -1271,7 +1271,7 @@ function read_transform(own b: Bits, data: [u8], kind: i32, width: i32, height: 
   if kind == 0 {
     return (Predict(width, bits, sub), width, b2);
   }
-  return (Colors(width, bits, sub), width, b2);
+  (Colors(width, bits, sub), width, b2)
 }
 ```
 
@@ -1328,7 +1328,7 @@ function image_at(file: [u8], at: i32, riff: i32): Result[i32, DecodeError] {
   if size > file.len() - at - 8 {
     return Err(Truncated);
   }
-  return Ok(at);
+  Ok(at)
 }
 
 // The size of the RIFF data, which must hold a chunk header and be inside the
@@ -1344,7 +1344,7 @@ function riff_size(file: [u8]): Result[i32, DecodeError] {
   if riff > file.len() - 8 {
     return Err(Truncated);
   }
-  return Ok(riff);
+  Ok(riff)
 }
 
 // The image chunk of a still file. The chunks must be inside the size that
@@ -1364,11 +1364,11 @@ function image_chunk(file: [u8]): Result[Located, DecodeError] {
     return Err(Animated);
   }
   let (at, alpha) = after_extended(file, riff)?;
-  return Ok(Located { at: image_at(file, at, riff)?, canvas_width: le24_at(file, 24) + 1, canvas_height: le24_at(file, 27) + 1, alpha: alpha });
+  Ok(Located { at: image_at(file, at, riff)?, canvas_width: le24_at(file, 24) + 1, canvas_height: le24_at(file, 27) + 1, alpha: alpha })
 }
 
 function le24_at(b: [u8], at: i32): i32 {
-  return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16;
+  b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16
 }
 
 function rgba(px: [i32]): u8[] {
@@ -1377,7 +1377,7 @@ function rgba(px: [i32]): u8[] {
     let p = px[i];
     out = out.with(i * 4, byte_of(p, 16) as u8).with(i * 4 + 1, byte_of(p, 8) as u8).with(i * 4 + 2, byte_of(p, 0) as u8).with(i * 4 + 3, byte_of(p, 24) as u8);
   }
-  return out;
+  out
 }
 
 // The pixels before the transforms, which are undone from the last to the
@@ -1388,7 +1388,7 @@ function undone_all(own px: i32[], transforms: [Transform], height: i32): i32[] 
     i -= 1;
     px = undone(px, transforms[i], height);
   }
-  return px;
+  px
 }
 
 // The transforms, each after a bit of 1, and the width of the coded image
@@ -1412,7 +1412,7 @@ function read_transforms(own b: Bits, data: [u8], width: i32, height: i32): (Tra
     more = again;
     cur = b4;
   }
-  return (transforms, coded_width, cur);
+  (transforms, coded_width, cur)
 }
 
 // The image of the still WebP file `file`. As in the reference decoder, the
@@ -1423,7 +1423,7 @@ pub function decode(file: [u8]): Result[Image, DecodeError] {
   if tag_at(file, found.at, "VP8L") {
     return lossless_image(file, data, file.len(), found.canvas_width, found.canvas_height);
   }
-  return lossy_image(file, data, u32_at(file, found.at + 4), file.len(), found.alpha, found.canvas_width, found.canvas_height);
+  lossy_image(file, data, u32_at(file, found.at + 4), file.len(), found.alpha, found.canvas_width, found.canvas_height)
 }
 
 // The width and the height in the header of the `VP8L` data at `start`,
@@ -1436,7 +1436,7 @@ function lossless_size(file: [u8], start: i32, end: i32): Result[(i32, i32), Dec
   if (bits >> 29 & 7) != 0 {
     return Err(BadHeader);
   }
-  return Ok(((bits & 16383) + 1, (bits >> 14 & 16383) + 1));
+  Ok(((bits & 16383) + 1, (bits >> 14 & 16383) + 1))
 }
 
 // The width and the height of the WebP file `file`: of the image of a
@@ -1456,7 +1456,7 @@ pub function size_of(file: [u8]): Result[(i32, i32), DecodeError] {
     return lossless_size(file, found.at + 8, file.len());
   }
   let (width, height, _) = frame_size(file, found.at + 8, u32_at(file, found.at + 4), file.len())?;
-  return Ok((width, height));
+  Ok((width, height))
 }
 
 // The image of the `VP8L` data that starts at `start`, with the bytes before
@@ -1486,7 +1486,7 @@ function lossless_image(file: [u8], start: i32, end: i32, want_width: i32, want_
   if b9.failed {
     return Err(b9.error);
   }
-  return Ok(Image { width: width, height: height, pixels: rgba(undone_all(px, transforms, height)) });
+  Ok(Image { width: width, height: height, pixels: rgba(undone_all(px, transforms, height)) })
 }
 ```
 
@@ -1501,7 +1501,7 @@ The decoder has the form of libwebp: `range` is the range minus one, and `value`
 struct Bool { at: i32, end: i32, value: i32, range: i32, bits: i32, eof: bool }
 
 function bool_reader(data: [u8], at: i32, end: i32): Bool {
-  return loaded(Bool { at: at, end: end, value: 0, range: 254, bits: -8, eof: false }, data);
+  loaded(Bool { at: at, end: end, value: 0, range: 254, bits: -8, eof: false }, data)
 }
 
 function loaded(own r: Bool, data: [u8]): Bool {
@@ -1511,7 +1511,7 @@ function loaded(own r: Bool, data: [u8]): Bool {
   if !r.eof {
     return Bool { ...r, value: r.value << 8, bits: r.bits + 8, eof: true };
   }
-  return Bool { ...r, bits: 0 };
+  Bool { ...r, bits: 0 }
 }
 
 // One decision, with the probability `prob` of a 0.
@@ -1525,7 +1525,7 @@ function bit(own r: Bool, data: [u8], prob: i32): (i32, Bool) {
   }
   let range = split + 1;
   let shift = range.leading_zeros() - 24;
-  return (0, Bool { ...s, range: (range << shift) - 1, bits: s.bits - shift });
+  (0, Bool { ...s, range: (range << shift) - 1, bits: s.bits - shift })
 }
 
 // A number of `n` bits, from the high bit, each with a probability of one
@@ -1538,14 +1538,14 @@ function bool_value(own r: Bool, data: [u8], n: i32): (i32, Bool) {
     v = v << 1 | b;
     cur = next;
   }
-  return (v, cur);
+  (v, cur)
 }
 
 // A number of `n` bits and a sign bit after it.
 function bool_signed(own r: Bool, data: [u8], n: i32): (i32, Bool) {
   let (v, r1) = bool_value(r, data, n);
   let (negative, r2) = bit(r1, data, 128);
-  return (if negative == 1 { -v } else { v }, r2);
+  (if negative == 1 { -v } else { v }, r2)
 }
 
 // A flag, and a signed number of `n` bits when the flag is 1, or 0.
@@ -1554,7 +1554,7 @@ function bool_optional(own r: Bool, data: [u8], n: i32): (i32, Bool) {
   if present == 0 {
     return (0, r1);
   }
-  return bool_signed(r1, data, n);
+  bool_signed(r1, data, n)
 }
 ```
 
@@ -1566,7 +1566,7 @@ The tables of RFC 6386 that the decoder reads. The token probabilities are in th
 <<lossy tables>>=
 // The probability that each token probability changes, by plane type, band, context and token (RFC 6386, section 13.4).
 function coeff_update_probs(): i32[] {
-  return [
+  [
     255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
     255, 255, 255, 255, 255, 255, 255, 255, 255, 176, 246, 255, 255, 255, 255, 255, 255, 255, 255, 255, 223, 241, 252, 255,
     255, 255, 255, 255, 255, 255, 255, 249, 253, 253, 255, 255, 255, 255, 255, 255, 255, 255, 255, 244, 252, 255, 255, 255,
@@ -1611,12 +1611,12 @@ function coeff_update_probs(): i32[] {
     255, 255, 255, 255, 255, 255, 255, 255, 253, 255, 255, 255, 255, 255, 255, 255, 255, 250, 255, 255, 255, 255, 255, 255,
     255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
     255, 255, 254, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
-  ];
+  ]
 }
 
 // The token probabilities of a key frame before the changes (RFC 6386, section 13.5).
 function coeff_default_probs(): i32[] {
-  return [
+  [
     128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
     128, 128, 128, 128, 128, 128, 128, 128, 128, 253, 136, 254, 255, 228, 219, 128, 128, 128, 128, 128, 189, 129, 242, 255,
     227, 213, 255, 219, 128, 128, 128, 106, 126, 227, 252, 214, 209, 255, 255, 128, 128, 128, 1, 98, 248, 255, 236, 226,
@@ -1661,12 +1661,12 @@ function coeff_default_probs(): i32[] {
     212, 255, 255, 128, 128, 128, 1, 121, 236, 253, 212, 214, 255, 255, 128, 128, 128, 141, 84, 213, 252, 201, 202, 255,
     219, 128, 128, 128, 42, 80, 160, 240, 162, 185, 255, 205, 128, 128, 128, 1, 1, 255, 128, 128, 128, 128, 128, 128,
     128, 128, 244, 1, 255, 128, 128, 128, 128, 128, 128, 128, 128, 238, 1, 255, 128, 128, 128, 128, 128, 128, 128, 128,
-  ];
+  ]
 }
 
 // The probabilities of the tree of a 4x4 mode, by the mode above and the mode on the left (RFC 6386, section 11.5).
 function submode_probs(): i32[] {
-  return [
+  [
     231, 120, 48, 89, 115, 113, 120, 152, 112, 152, 179, 64, 126, 170, 118, 46, 70, 95, 175, 69, 143, 80, 85, 82,
     72, 155, 103, 56, 58, 10, 171, 218, 189, 17, 13, 152, 114, 26, 17, 163, 44, 195, 21, 10, 173, 121, 24, 80,
     195, 26, 62, 44, 64, 85, 144, 71, 10, 38, 171, 213, 144, 34, 26, 170, 46, 55, 19, 136, 160, 33, 206, 71,
@@ -1705,38 +1705,38 @@ function submode_probs(): i32[] {
     176, 236, 85, 37, 9, 62, 71, 30, 17, 119, 118, 255, 17, 18, 138, 101, 38, 60, 138, 55, 70, 43, 26, 142,
     146, 36, 19, 30, 171, 255, 97, 27, 20, 138, 45, 61, 62, 219, 1, 81, 188, 64, 32, 41, 20, 117, 151, 142,
     20, 21, 163, 112, 19, 12, 61, 195, 128, 48, 4, 24,
-  ];
+  ]
 }
 
 // The DC quantizer step for each index (RFC 6386, section 14.1).
 function dc_steps(): i32[] {
-  return [
+  [
     4, 5, 6, 7, 8, 9, 10, 10, 11, 12, 13, 14, 15, 16, 17, 17, 18, 19, 20, 20, 21, 21, 22, 22,
     23, 23, 24, 25, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 37, 38, 39, 40, 41, 42, 43,
     44, 45, 46, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66,
     67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89,
     91, 93, 95, 96, 98, 100, 101, 102, 104, 106, 108, 110, 112, 114, 116, 118, 122, 124, 126, 128, 130, 132, 134, 136,
     138, 140, 143, 145, 148, 151, 154, 157,
-  ];
+  ]
 }
 
 // The AC quantizer step for each index (RFC 6386, section 14.1).
 function ac_steps(): i32[] {
-  return [
+  [
     4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
     28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
     52, 53, 54, 55, 56, 57, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 92,
     94, 96, 98, 100, 102, 104, 106, 108, 110, 112, 114, 116, 119, 122, 125, 128, 131, 134, 137, 140, 143, 146, 149, 152,
     155, 158, 161, 164, 167, 170, 173, 177, 181, 185, 189, 193, 197, 201, 205, 209, 213, 217, 221, 225, 229, 234, 239, 245,
     249, 254, 259, 264, 269, 274, 279, 284,
-  ];
+  ]
 }
 
 // The tables that the decode of each macroblock reads.
 struct Tables { submodes: i32[], zigzag: i32[], bands: i32[] }
 
 function lossy_tables(): Tables {
-  return Tables { submodes: submode_probs(), zigzag: [0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15], bands: [0, 1, 2, 3, 6, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7, 0] };
+  Tables { submodes: submode_probs(), zigzag: [0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15], bands: [0, 1, 2, 3, 6, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7, 0] }
 }
 ```
 
@@ -1794,7 +1794,7 @@ function segments_of(own r: Bool, data: [u8]): (Segments, Bool) {
       cur = r6;
     }
   }
-  return (Segments { enabled: true, update_map: update_map == 1, absolute: absolute, quant: quant, strength: strength, probs: probs }, cur);
+  (Segments { enabled: true, update_map: update_map == 1, absolute: absolute, quant: quant, strength: strength, probs: probs }, cur)
 }
 
 // The level of the frame, the sharpness, whether the filter is simple, and
@@ -1825,7 +1825,7 @@ function filtering_of(own r: Bool, data: [u8]): (Filtering, Bool) {
       }
     }
   }
-  return (Filtering { simple: simple == 1, level: level, sharpness: sharpness, ref_delta: ref_delta, mode_delta: mode_delta }, cur);
+  (Filtering { simple: simple == 1, level: level, sharpness: sharpness, ref_delta: ref_delta, mode_delta: mode_delta }, cur)
 }
 
 // The limit, the interior limit and the threshold of high edge variance of
@@ -1839,7 +1839,7 @@ function filter_levels(s: Segments, f: Filtering): i32[] {
     out = out.concat(level_params((base + f.ref_delta).clamp(0, 63), f.sharpness));
     out = out.concat(level_params((base + f.ref_delta + f.mode_delta).clamp(0, 63), f.sharpness));
   }
-  return out;
+  out
 }
 
 // The limit, the interior limit and the threshold of high edge variance of the
@@ -1854,7 +1854,7 @@ function level_params(level: i32, sharpness: i32): i32[] {
   }
   interior = interior.max(1);
   let hev = if level >= 40 { 2 } else if level >= 15 { 1 } else { 0 };
-  return [2 * level + interior, interior, hev];
+  [2 * level + interior, interior, hev]
 }
 
 // The six quantizer steps of each segment.
@@ -1873,7 +1873,7 @@ function quant_of(own r: Bool, data: [u8], s: Segments): (i32[], Bool) {
     let y2 = (ac[(q + y2_ac).clamp(0, 127)] * 101581 >> 16).max(8);
     out = out.append(dc[(q + y_dc).clamp(0, 127)]).append(ac[q.clamp(0, 127)]).append(dc[(q + y2_dc).clamp(0, 127)] * 2).append(y2).append(dc[(q + uv_dc).clamp(0, 117)]).append(ac[(q + uv_ac).clamp(0, 127)]);
   }
-  return (out, r6);
+  (out, r6)
 }
 
 // The token probabilities, each the default or a new value of 8 bits.
@@ -1890,7 +1890,7 @@ function probs_of(own r: Bool, data: [u8]): (i32[], Bool) {
       cur = r2;
     }
   }
-  return (probs, cur);
+  (probs, cur)
 }
 
 // The token partitions in the `size` bytes from `at`. A partition that the
@@ -1913,7 +1913,7 @@ function partitions(own r: Bool, data: [u8], at: i32, size: i32): Result[(Bool[]
   if start >= end {
     return Err(Truncated);
   }
-  return Ok((parts.append(bool_reader(data, start, end)), r1));
+  Ok((parts.append(bool_reader(data, start, end)), r1))
 }
 
 // The width, the height and the size of the first partition of the `VP8 `
@@ -1933,13 +1933,13 @@ function frame_size(data: [u8], start: i32, chunk: i32, end: i32): Result[(i32, 
   if part0 > end - start - 10 {
     return Err(Truncated);
   }
-  return Ok((width, height, part0));
+  Ok((width, height, part0))
 }
 
 // Whether the frame tag `tag` is of a key frame that is shown, with a version
 // from 0 to 3.
 function shown_key_frame(tag: i32): bool {
-  return (tag & 1) == 0 && (tag >> 1 & 7) <= 3 && (tag >> 4 & 1) == 1;
+  (tag & 1) == 0 && (tag >> 1 & 7) <= 3 && (tag >> 4 & 1) == 1
 }
 
 // The header of the `VP8 ` chunk with `chunk` bytes of data at `start`, and
@@ -1959,7 +1959,7 @@ function frame_header(data: [u8], start: i32, chunk: i32, end: i32): Result[(Los
   let (skip_prob, r9) = if skips == 1 { bool_value(r8, data, 8) } else { (-1, r8) };
   let filter_type = if filtering.level == 0 { 0 } else if filtering.simple { 1 } else { 2 };
   let header = Lossy { width: width, height: height, mb_w: width + 15 >> 4, mb_h: height + 15 >> 4, update_map: segments.update_map, segment_probs: segments.probs, quant: quant, filter_type: filter_type, filters: filter_levels(segments, filtering), probs: probs, skip_prob: skip_prob };
-  return Ok((header, r9, parts));
+  Ok((header, r9, parts))
 }
 ```
 
@@ -2013,7 +2013,7 @@ function submode(own r: Bool, data: [u8], probs: [i32], at: i32): (i32, Bool) {
     return (7, r7);
   }
   let (b8, r8) = bit(r7, data, probs[at + 8]);
-  return (if b8 == 0 { 8 } else { 9 }, r8);
+  (if b8 == 0 { 8 } else { 9 }, r8)
 }
 
 // The modes of the macroblock in column `mb_x`, with the modes of the blocks
@@ -2047,7 +2047,7 @@ function modes_of(own r: Bool, data: [u8], h: Lossy, tab: Tables, own above: i32
     }
   }
   let (uv, r4) = chroma_mode(cur, data);
-  return (Modes { segment: segment, skip: skip, i4: whole == 0, y: y, uv: uv }, r4, above, left);
+  (Modes { segment: segment, skip: skip, i4: whole == 0, y: y, uv: uv }, r4, above, left)
 }
 
 // The segment and the skip flag of a macroblock.
@@ -2064,7 +2064,7 @@ function segment_and_skip(own r: Bool, data: [u8], h: Lossy): (i32, bool, Bool) 
     return (segment, false, cur);
   }
   let (skip, r3) = bit(cur, data, h.skip_prob);
-  return (segment, skip == 1, r3);
+  (segment, skip == 1, r3)
 }
 
 // A 16x16 luma mode (section 11.2).
@@ -2075,7 +2075,7 @@ function luma_mode(own r: Bool, data: [u8]): (i32, Bool) {
     return (if b1 == 0 { DC_PRED } else { VE_PRED }, r2);
   }
   let (b1, r2) = bit(r1, data, 128);
-  return (if b1 == 0 { HE_PRED } else { TM_PRED }, r2);
+  (if b1 == 0 { HE_PRED } else { TM_PRED }, r2)
 }
 
 // A chroma mode (section 11.2).
@@ -2089,7 +2089,7 @@ function chroma_mode(own r: Bool, data: [u8]): (i32, Bool) {
     return (VE_PRED, r2);
   }
   let (c2, r3) = bit(r2, data, 183);
-  return (if c2 == 1 { TM_PRED } else { HE_PRED }, r3);
+  (if c2 == 1 { TM_PRED } else { HE_PRED }, r3)
 }
 ```
 
@@ -2139,17 +2139,17 @@ function large(own r: Bool, data: [u8], probs: [i32], p: i32): (i32, Bool) {
     v = v + v + e;
     cur = next;
   }
-  return (v + 3 + (8 << cat), cur);
+  (v + 3 + (8 << cat), cur)
 }
 
 function wrap16(v: i32): i32 {
-  return (v + 32768 & 65535) - 32768;
+  (v + 32768 & 65535) - 32768
 }
 
 // The index of the 11 probabilities of plane type `t`, band `band` and
 // context `ctx`.
 function prob_at(t: i32, band: i32, ctx: i32): i32 {
-  return ((t * 8 + band) * 3 + ctx) * 11;
+  ((t * 8 + band) * 3 + ctx) * 11
 }
 
 // The coefficients of one block, from index `first`, into `out` at `base`.
@@ -2196,7 +2196,7 @@ function coeffs(own r: Bool, data: [u8], tab: Tables, probs: [i32], t: i32, ctx:
     out = out.with(base + tab.zigzag[n], wrap16(level * step));
     n += 1;
   }
-  return (16, out, cur);
+  (16, out, cur)
 }
 
 // The DC coefficients of the 16 luma blocks from the coefficients of Y2.
@@ -2218,7 +2218,7 @@ function wht(y2: [i32], own coef: i32[]): i32[] {
     let o = i * 64;
     coef = coef.with(o, wrap16(a0 + a1 >> 3)).with(o + 16, wrap16(a3 + a2 >> 3)).with(o + 32, wrap16(a0 - a1 >> 3)).with(o + 48, wrap16(a3 - a2 >> 3));
   }
-  return coef;
+  coef
 }
 
 // The contexts of the blocks: for each column of macroblocks, 4 luma bits, 2
@@ -2240,7 +2240,7 @@ function residuals(own r: Bool, data: [u8], tab: Tables, probs: [i32], q: [i32],
   let top_dc = if dc < 0 { nz.top_dc } else { nz.top_dc.with(mb_x, dc) };
   let left_dc = if dc < 0 { nz.left_dc } else { dc };
   let next = Nz { top: nz.top.with(mb_x, y.top | u.top << 4 | v.top << 6), top_dc: top_dc, left: y.left | u.left << 4 | v.left << 6, left_dc: left_dc };
-  return (v.coef, !v.any, next, r3);
+  (v.coef, !v.any, next, r3)
 }
 
 // The coefficients of a 16x16 macroblock with the DC coefficients from its
@@ -2280,7 +2280,7 @@ function luma_coeffs(own r: Bool, data: [u8], tab: Tables, probs: [i32], q: [i32
     }
     left = left & ~(1 << y) | l << y;
   }
-  return (Blocks { coef: coef, any: any, top: top, left: left }, cur);
+  (Blocks { coef: coef, any: any, top: top, left: left }, cur)
 }
 
 // The four blocks of a chroma plane, from the block `block`: 16 for U and 20
@@ -2301,7 +2301,7 @@ function chroma_coeffs(own r: Bool, data: [u8], tab: Tables, probs: [i32], q: [i
     }
     left = left & ~(1 << y) | l << y;
   }
-  return (Blocks { coef: coef, any: any, top: top, left: left }, cur);
+  (Blocks { coef: coef, any: any, top: top, left: left }, cur)
 }
 ```
 
@@ -2322,15 +2322,15 @@ const U_AT: i32 = 584;
 const V_AT: i32 = 600;
 
 function clip255(v: i32): i32 {
-  return v.clamp(0, 255);
+  v.clamp(0, 255)
 }
 
 function avg3(a: i32, b: i32, c: i32): i32 {
-  return a + 2 * b + c + 2 >> 2;
+  a + 2 * b + c + 2 >> 2
 }
 
 function avg2(a: i32, b: i32): i32 {
-  return a + b + 1 >> 1;
+  a + b + 1 >> 1
 }
 
 // The block of `size` by `size` at `o` filled with `v`.
@@ -2340,7 +2340,7 @@ function filled(own w: u8[], o: i32, size: i32, v: i32): u8[] {
       w = w.with(o + y * BPS + x, v as u8);
     }
   }
-  return w;
+  w
 }
 
 // The prediction of a 16x16 luma or an 8x8 chroma block at `o`, for the
@@ -2364,7 +2364,7 @@ function predicted_block(own w: u8[], o: i32, size: i32, mode: i32, mb_x: i32, m
       w = w.with(o + y * BPS + x, v as u8);
     }
   }
-  return w;
+  w
 }
 
 // The DC prediction of a block of `size` by `size`, from the edges that are
@@ -2386,7 +2386,7 @@ function dc_value(w: [u8], o: i32, size: i32, mb_x: i32, mb_y: i32): i32 {
   if mb_x > 0 {
     return left + (size >> 1) >> shift;
   }
-  return 128;
+  128
 }
 
 // The 16 pixels of the prediction of a 4x4 block in the mode `mode`, row by
@@ -2395,7 +2395,7 @@ function dc_value(w: [u8], o: i32, size: i32, mb_x: i32, mb_y: i32): i32 {
 function subblock(mode: i32, x0: i32, t: [i32], l: [i32]): i32[] {
   let (a, b, c, d, e, f, g, h) = (t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
   let (i, j, k, m) = (l[0], l[1], l[2], l[3]);
-  return match mode {
+  match mode {
     0 => {
       let dc = a + b + c + d + i + j + k + m + 4 >> 3;
       [dc, dc, dc, dc, dc, dc, dc, dc, dc, dc, dc, dc, dc, dc, dc, dc]
@@ -2418,7 +2418,7 @@ function subblock(mode: i32, x0: i32, t: [i32], l: [i32]): i32[] {
     7 => [avg2(a, b), avg2(b, c), avg2(c, d), avg2(d, e), avg3(a, b, c), avg3(b, c, d), avg3(c, d, e), avg3(d, e, f), avg2(b, c), avg2(c, d), avg2(d, e), avg3(e, f, g), avg3(b, c, d), avg3(c, d, e), avg3(d, e, f), avg3(f, g, h)],
     8 => [avg2(i, x0), avg3(i, x0, a), avg3(x0, a, b), avg3(a, b, c), avg2(j, i), avg3(j, i, x0), avg2(i, x0), avg3(i, x0, a), avg2(k, j), avg3(k, j, i), avg2(j, i), avg3(j, i, x0), avg2(m, k), avg3(m, k, j), avg2(k, j), avg3(k, j, i)],
     _ => [avg2(i, j), avg3(i, j, k), avg2(j, k), avg3(j, k, m), avg2(j, k), avg3(j, k, m), avg2(k, m), avg3(k, m, m), avg2(k, m), avg3(k, m, m), m, m, m, m, m, m],
-  };
+  }
 }
 
 function true_motion4(x0: i32, t: [i32], l: [i32]): i32[] {
@@ -2428,7 +2428,7 @@ function true_motion4(x0: i32, t: [i32], l: [i32]): i32[] {
       out = out.append(clip255(t[x] + l[y] - x0));
     }
   }
-  return out;
+  out
 }
 
 // The down-right prediction from the edge from the bottom left pixel, up the
@@ -2441,7 +2441,7 @@ function down_right4(edge: [i32]): i32[] {
       out = out.append(avg3(edge[s], edge[s + 1], edge[s + 2]));
     }
   }
-  return out;
+  out
 }
 
 function down_left4(t: [i32]): i32[] {
@@ -2452,7 +2452,7 @@ function down_left4(t: [i32]): i32[] {
       out = out.append(avg3(t[s], t[s + 1], t[(s + 2).min(7)]));
     }
   }
-  return out;
+  out
 }
 
 // The prediction of the 4x4 block at `o`.
@@ -2468,15 +2468,15 @@ function predicted4(own w: u8[], o: i32, mode: i32): u8[] {
       w = w.with(o + y * BPS + x, px[y * 4 + x] as u8);
     }
   }
-  return w;
+  w
 }
 
 function mul1(a: i32): i32 {
-  return (a * 20091 >> 16) + a;
+  (a * 20091 >> 16) + a
 }
 
 function mul2(a: i32): i32 {
-  return a * 35468 >> 16;
+  a * 35468 >> 16
 }
 
 // The block at `o` with the inverse DCT of the coefficients at `base` added
@@ -2512,7 +2512,7 @@ function idct_added(coef: [i32], base: i32, own w: u8[], o: i32): u8[] {
     w = w.with(row + 2, clip255(w[row + 2] as i32 + (b - c >> 3)) as u8);
     w = w.with(row + 3, clip255(w[row + 3] as i32 + (a - d >> 3)) as u8);
   }
-  return w;
+  w
 }
 
 // The planes of the frame before the loop filter, `mb_w * 16` and `mb_w * 8`
@@ -2531,7 +2531,7 @@ function edges(own w: u8[], top_y: [u8], top_u: [u8], top_v: [u8], mb_x: i32, mb
       w = w.with(U_AT - BPS + k, top_u[mb_x * 8 + k]).with(V_AT - BPS + k, top_v[mb_x * 8 + k]);
     }
   }
-  return w;
+  w
 }
 
 // The work buffer with the edges of the left of the frame, and in the first
@@ -2552,7 +2552,7 @@ function frame_left(own w: u8[], mb_y: i32): u8[] {
   for k in -1..8 {
     w = w.with(U_AT - BPS + k, 127u8).with(V_AT - BPS + k, 127u8);
   }
-  return w;
+  w
 }
 
 // The work buffer with the four right columns of the last macroblock, and the
@@ -2568,7 +2568,7 @@ function shifted_left(own w: u8[]): u8[] {
       w = w.with(U_AT + j * BPS - 4 + k, w[U_AT + j * BPS + 4 + k]).with(V_AT + j * BPS - 4 + k, w[V_AT + j * BPS + 4 + k]);
     }
   }
-  return w;
+  w
 }
 
 // The work buffer with the pixels above on the right of a macroblock of 4x4
@@ -2585,7 +2585,7 @@ function top_right(own w: u8[], top_y: [u8], mb_x: i32, mb_y: i32, mb_w: i32): u
       w = w.with(Y_AT + row * BPS + 16 + k, w[Y_AT - BPS + 16 + k]);
     }
   }
-  return w;
+  w
 }
 
 // The reconstruction with the macroblock at `mb_x`, `mb_y` added.
@@ -2618,7 +2618,7 @@ function with_macroblock(own r: Recon, m: Modes, coef: [i32], mb_x: i32, mb_y: i
   y = copied_block(y, w, Y_AT, 16, mb_w * 16, mb_x, mb_y);
   u = copied_block(u, w, U_AT, 8, mb_w * 8, mb_x, mb_y);
   v = copied_block(v, w, V_AT, 8, mb_w * 8, mb_x, mb_y);
-  return Recon { y: y, u: u, v: v, work: w, top_y: top_y, top_u: top_u, top_v: top_v };
+  Recon { y: y, u: u, v: v, work: w, top_y: top_y, top_u: top_u, top_v: top_v }
 }
 
 // The bottom row of the block of `size` by `size` at `o`, kept for the
@@ -2627,7 +2627,7 @@ function stashed(own top: u8[], w: [u8], o: i32, size: i32, mb_x: i32): u8[] {
   for k in 0..size {
     top = top.with(mb_x * size + k, w[o + (size - 1) * BPS + k]);
   }
-  return top;
+  top
 }
 
 // The plane, `stride` pixels across, with the block of `size` by `size` at
@@ -2639,7 +2639,7 @@ function copied_block(own plane: u8[], w: [u8], o: i32, size: i32, stride: i32, 
       plane = plane.with(at + k, w[o + j * BPS + k]);
     }
   }
-  return plane;
+  plane
 }
 ```
 
@@ -2658,7 +2658,7 @@ function filtered2(own px: u8[], p: i32, step: i32): u8[] {
   let a = 3 * (q0 - p0) + (p1 - q1).clamp(-128, 127);
   let a1 = (a + 4 >> 3).clamp(-16, 15);
   let a2 = (a + 3 >> 3).clamp(-16, 15);
-  return px.with(p - step, clip255(p0 + a2) as u8).with(p, clip255(q0 - a1) as u8);
+  px.with(p - step, clip255(p0 + a2) as u8).with(p, clip255(q0 - a1) as u8)
 }
 
 function filtered4(own px: u8[], p: i32, step: i32): u8[] {
@@ -2670,7 +2670,7 @@ function filtered4(own px: u8[], p: i32, step: i32): u8[] {
   let a1 = (a + 4 >> 3).clamp(-16, 15);
   let a2 = (a + 3 >> 3).clamp(-16, 15);
   let a3 = a1 + 1 >> 1;
-  return px.with(p - 2 * step, clip255(p1 + a3) as u8).with(p - step, clip255(p0 + a2) as u8).with(p, clip255(q0 - a1) as u8).with(p + step, clip255(q1 - a3) as u8);
+  px.with(p - 2 * step, clip255(p1 + a3) as u8).with(p - step, clip255(p0 + a2) as u8).with(p, clip255(q0 - a1) as u8).with(p + step, clip255(q1 - a3) as u8)
 }
 
 function filtered6(own px: u8[], p: i32, step: i32): u8[] {
@@ -2684,16 +2684,16 @@ function filtered6(own px: u8[], p: i32, step: i32): u8[] {
   let a1 = 27 * a + 63 >> 7;
   let a2 = 18 * a + 63 >> 7;
   let a3 = 9 * a + 63 >> 7;
-  return px.with(p - 3 * step, clip255(p2 + a3) as u8).with(p - 2 * step, clip255(p1 + a2) as u8).with(p - step, clip255(p0 + a1) as u8).with(p, clip255(q0 - a1) as u8).with(p + step, clip255(q1 - a2) as u8).with(p + 2 * step, clip255(q2 - a3) as u8);
+  px.with(p - 3 * step, clip255(p2 + a3) as u8).with(p - 2 * step, clip255(p1 + a2) as u8).with(p - step, clip255(p0 + a1) as u8).with(p, clip255(q0 - a1) as u8).with(p + step, clip255(q1 - a2) as u8).with(p + 2 * step, clip255(q2 - a3) as u8)
 }
 
 function diff(px: [u8], a: i32, b: i32): i32 {
-  return (px[a] as i32 - px[b] as i32).abs();
+  (px[a] as i32 - px[b] as i32).abs()
 }
 
 // Whether the edge at `p` is below the limit `t` of the simple filter.
 function edge_below(px: [u8], p: i32, step: i32, t: i32): bool {
-  return 4 * diff(px, p - step, p) + diff(px, p - 2 * step, p + step) <= t;
+  4 * diff(px, p - step, p) + diff(px, p - 2 * step, p + step) <= t
 }
 
 // Whether the edge at `p` is below the limit `t` and each step inside it is
@@ -2702,11 +2702,11 @@ function edge_below2(px: [u8], p: i32, step: i32, t: i32, it: i32): bool {
   if !edge_below(px, p, step, t) {
     return false;
   }
-  return diff(px, p - 4 * step, p - 3 * step) <= it && diff(px, p - 3 * step, p - 2 * step) <= it && diff(px, p - 2 * step, p - step) <= it && diff(px, p + 3 * step, p + 2 * step) <= it && diff(px, p + 2 * step, p + step) <= it && diff(px, p + step, p) <= it;
+  diff(px, p - 4 * step, p - 3 * step) <= it && diff(px, p - 3 * step, p - 2 * step) <= it && diff(px, p - 2 * step, p - step) <= it && diff(px, p + 3 * step, p + 2 * step) <= it && diff(px, p + 2 * step, p + step) <= it && diff(px, p + step, p) <= it
 }
 
 function high_variance(px: [u8], p: i32, step: i32, t: i32): bool {
-  return diff(px, p - 2 * step, p - step) > t || diff(px, p + step, p) > t;
+  diff(px, p - 2 * step, p - step) > t || diff(px, p + step, p) > t
 }
 
 // The simple filter of `n` pixels along an edge from `p`, each `along` from
@@ -2719,7 +2719,7 @@ function simple_edge(own px: u8[], p: i32, step: i32, along: i32, n: i32, limit:
       px = filtered2(px, at, step);
     }
   }
-  return px;
+  px
 }
 
 // The normal filter of `n` pixels along an edge. An edge between macroblocks
@@ -2732,7 +2732,7 @@ function normal_edge(own px: u8[], p: i32, step: i32, along: i32, n: i32, limit:
       px = if high_variance(px, at, step, hev) { filtered2(px, at, step) } else if outer { filtered6(px, at, step) } else { filtered4(px, at, step) };
     }
   }
-  return px;
+  px
 }
 
 // The edges of the macroblock at `o` in a plane `stride` pixels across, of
@@ -2758,7 +2758,7 @@ function plane_edges(own px: u8[], o: i32, stride: i32, size: i32, left: bool, a
       k += 4;
     }
   }
-  return px;
+  px
 }
 
 // The luma of a macroblock with the simple filter.
@@ -2779,7 +2779,7 @@ function simple_edges(own px: u8[], o: i32, stride: i32, left: bool, above: bool
       px = simple_edge(px, o + k * stride, stride, 1, 16, limit);
     }
   }
-  return px;
+  px
 }
 
 // The planes after the loop filter. `info` holds the limit, the interior
@@ -2809,7 +2809,7 @@ function loop_filtered(own r: Recon, h: Lossy, info: [i32]): Recon {
       }
     }
   }
-  return Recon { y: y, u: u, v: v, work: work, top_y: top_y, top_u: top_u, top_v: top_v };
+  Recon { y: y, u: u, v: v, work: work, top_y: top_y, top_u: top_u, top_v: top_v }
 }
 ```
 
@@ -2851,7 +2851,7 @@ function lossy_planes(data: [u8], h: Lossy, own first: Bool, own parts: Bool[]):
     }
     parts = parts.with(part, tokens);
   }
-  return Ok(loop_filtered(r, h, info));
+  Ok(loop_filtered(r, h, info))
 }
 
 // The coefficients of the macroblock with the modes `m`, and whether it has no
@@ -2862,7 +2862,7 @@ function macroblock_coeffs(own tokens: Bool, data: [u8], tab: Tables, h: Lossy, 
   }
   let top_dc = if m.i4 { nz.top_dc } else { nz.top_dc.with(mb_x, 0) };
   let left_dc = if m.i4 { nz.left_dc } else { 0 };
-  return (__alloc_i32(384), true, Nz { top: nz.top.with(mb_x, 0), top_dc: top_dc, left: 0, left_dc: left_dc }, tokens);
+  (__alloc_i32(384), true, Nz { top: nz.top.with(mb_x, 0), top_dc: top_dc, left: 0, left_dc: left_dc }, tokens)
 }
 
 // The filter parameters at `at` for the macroblock with the modes `m`. The
@@ -2871,7 +2871,7 @@ function macroblock_coeffs(own tokens: Bool, data: [u8], tab: Tables, h: Lossy, 
 function with_filter(own info: i32[], h: Lossy, m: Modes, empty: bool, at: i32): i32[] {
   let f = (m.segment * 2 + (if m.i4 { 1 } else { 0 })) * 3;
   let inner = if m.i4 || !empty { 1 } else { 0 };
-  return info.with(at, h.filters[f]).with(at + 1, h.filters[f + 1]).with(at + 2, h.filters[f + 2]).with(at + 3, inner);
+  info.with(at, h.filters[f]).with(at + 1, h.filters[f + 1]).with(at + 2, h.filters[f + 2]).with(at + 3, inner)
 }
 
 // The red, green and blue of a pixel, from section 8 of the code of libwebp
@@ -2880,7 +2880,7 @@ function clip8(v: i32): i32 {
   if (v & -16384) == 0 {
     return v >> 6;
   }
-  return if v < 0 { 0 } else { 255 };
+  if v < 0 { 0 } else { 255 }
 }
 
 function rgb_into(own out: u8[], at: i32, y: i32, u: i32, v: i32): u8[] {
@@ -2888,7 +2888,7 @@ function rgb_into(own out: u8[], at: i32, y: i32, u: i32, v: i32): u8[] {
   let r = clip8(luma + (v * 26149 >> 8) - 14234);
   let g = clip8(luma - (u * 6419 >> 8) - (v * 13320 >> 8) + 8708);
   let b = clip8(luma + (u * 33050 >> 8) - 17685);
-  return out.with(at, r as u8).with(at + 1, g as u8).with(at + 2, b as u8);
+  out.with(at, r as u8).with(at + 1, g as u8).with(at + 2, b as u8)
 }
 
 // The samples of a chroma row at `near` and `far` for the luma column `x`, in
@@ -2907,7 +2907,7 @@ function upsampled(c: [u8], near: i32, far: i32, x: i32, width: i32): i32 {
   if (x & 1) == 1 {
     return (avg + 2 * (t + l) >> 3) + tl >> 1;
   }
-  return (avg + 2 * (tl + cur) >> 3) + t >> 1;
+  (avg + 2 * (tl + cur) >> 3) + t >> 1
 }
 
 // The pixels of the frame: red, green, blue and alpha for each pixel. Alpha
@@ -2927,7 +2927,7 @@ function lossy_rgba(r: Recon, h: Lossy): u8[] {
       out = rgb_into(out, at, r.y[j * ys + x] as i32, u, v).with(at + 3, 255u8);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -2952,7 +2952,7 @@ function alpha_values(file: [u8], at: i32, size: i32, width: i32, height: i32): 
     return Err(BadHeader);
   }
   let raw = if method == 0 { raw_alpha(file, at + 1, size - 1, width * height)? } else { lossless_alpha(file, at + 1, at + size, width, height)? };
-  return Ok(unfiltered(raw, width, height, filter));
+  Ok(unfiltered(raw, width, height, filter))
 }
 
 function raw_alpha(file: [u8], at: i32, size: i32, total: i32): Result[u8[], DecodeError] {
@@ -2963,7 +2963,7 @@ function raw_alpha(file: [u8], at: i32, size: i32, total: i32): Result[u8[], Dec
   for i in 0..total {
     raw = raw.with(i, file[at + i]);
   }
-  return Ok(raw);
+  Ok(raw)
 }
 
 // The green values of the lossless image stream from `at` to `end`, which has
@@ -2984,14 +2984,14 @@ function lossless_alpha(file: [u8], at: i32, end: i32, width: i32, height: i32):
   for i in 0..raw.len() {
     raw = raw.with(i, byte_of(argb[i], 8) as u8);
   }
-  return Ok(raw);
+  Ok(raw)
 }
 
 function paletted(t: Transform): bool {
-  return match t {
+  match t {
     Index(_, _, _) => true,
     _ => false,
-  };
+  }
 }
 
 // The alpha values with the prediction of the filter added.
@@ -3017,7 +3017,7 @@ function unfiltered(own a: u8[], width: i32, height: i32, filter: i32): u8[] {
       a = a.with(at, (a[at] as i32 + pred & 255) as u8);
     }
   }
-  return a;
+  a
 }
 
 // The image of the `VP8 ` chunk with `chunk` bytes of data at `start`, which
@@ -3037,7 +3037,7 @@ function lossy_image(file: [u8], start: i32, chunk: i32, end: i32, alpha: i32, w
       px = px.with(i * 4 + 3, a[i]);
     }
   }
-  return Ok(Image { width: h.width, height: h.height, pixels: px });
+  Ok(Image { width: h.width, height: h.height, pixels: px })
 }
 ```
 
@@ -3056,11 +3056,11 @@ The canvas has the same bytes as the canvas of the animation decoder of libwebp,
 struct Placed { image: Image, x: i32, y: i32, duration_ms: i32, flags: i32, alpha: bool }
 
 function covers(f: Placed, width: i32, height: i32): bool {
-  return f.image.width == width && f.image.height == height;
+  f.image.width == width && f.image.height == height
 }
 
 function inside(f: Placed, x: i32, y: i32): bool {
-  return x >= f.x && x < f.x + f.image.width && y >= f.y && y < f.y + f.image.height;
+  x >= f.x && x < f.x + f.image.width && y >= f.y && y < f.y + f.image.height
 }
 
 // The image of the `VP8 ` or `VP8L` chunk from `at` to `end`, which must be
@@ -3083,7 +3083,7 @@ function frame_image(file: [u8], at: i32, end: i32, width: i32, height: i32): Re
     alpha = inner;
     inner += 8 + size + size % 2;
   }
-  return Err(BadHeader);
+  Err(BadHeader)
 }
 
 // The image of the `VP8 ` or `VP8L` chunk at `at` with `size` bytes of data
@@ -3097,7 +3097,7 @@ function framed(file: [u8], at: i32, size: i32, alpha: i32, width: i32, height: 
     return Err(BadHeader);
   }
   let image = lossless_image(file, at + 8, at + 8 + size, width, height)?;
-  return Ok((image, (file[at + 12] as i32 >> 4 & 1) == 1));
+  Ok((image, (file[at + 12] as i32 >> 4 & 1) == 1))
 }
 
 // The frame of the `ANMF` chunk at `at`, with `size` bytes of data, on a
@@ -3115,7 +3115,7 @@ function placed_frame(file: [u8], at: i32, size: i32, width: i32, height: i32): 
     return Err(BadHeader);
   }
   let (image, alpha) = frame_image(file, d + 16, d + size, w, h)?;
-  return Ok(Placed { image: image, x: x, y: y, duration_ms: le24_at(file, d + 12), flags: file[d + 15] as i32, alpha: alpha });
+  Ok(Placed { image: image, x: x, y: y, duration_ms: le24_at(file, d + 12), flags: file[d + 15] as i32, alpha: alpha })
 }
 
 // The canvas with the pixel `p` of `px` blended over its pixel at `at`.
@@ -3133,11 +3133,11 @@ function blended(own canvas: u8[], at: i32, px: [u8], p: i32): u8[] {
   let r = (px[p] as i32 * src_a + canvas[at] as i32 * dst_a) as i64 * scale >> 24i64;
   let g = (px[p + 1] as i32 * src_a + canvas[at + 1] as i32 * dst_a) as i64 * scale >> 24i64;
   let b = (px[p + 2] as i32 * src_a + canvas[at + 2] as i32 * dst_a) as i64 * scale >> 24i64;
-  return canvas.with(at, r as u8).with(at + 1, g as u8).with(at + 2, b as u8).with(at + 3, a as u8);
+  canvas.with(at, r as u8).with(at + 1, g as u8).with(at + 2, b as u8).with(at + 3, a as u8)
 }
 
 function replaced(own canvas: u8[], at: i32, px: [u8], p: i32): u8[] {
-  return canvas.with(at, px[p]).with(at + 1, px[p + 1]).with(at + 2, px[p + 2]).with(at + 3, px[p + 3]);
+  canvas.with(at, px[p]).with(at + 1, px[p + 1]).with(at + 2, px[p + 2]).with(at + 3, px[p + 3])
 }
 
 // The canvas, `width` pixels wide, with the frame `f` drawn on it. A pixel
@@ -3155,7 +3155,7 @@ function drawn(own canvas: u8[], width: i32, f: Placed, blend: bool, no_blend: O
       canvas = if mix { blended(canvas, at, px, p) } else { replaced(canvas, at, px, p) };
     }
   }
-  return canvas;
+  canvas
 }
 
 // The canvas, `width` pixels wide, with the rectangle of the frame `f` made
@@ -3167,7 +3167,7 @@ function disposed(own canvas: u8[], width: i32, f: Placed): u8[] {
       canvas = canvas.with(k, 0u8);
     }
   }
-  return canvas;
+  canvas
 }
 
 // The canvas after the frames so far, the last frame, and whether that frame
@@ -3175,14 +3175,14 @@ function disposed(own canvas: u8[], width: i32, f: Placed): u8[] {
 struct Canvas { width: i32, height: i32, pixels: u8[], last: Option[Placed], last_key: bool }
 
 function disposes(f: Placed): bool {
-  return (f.flags & 1) != 0;
+  (f.flags & 1) != 0
 }
 
 function is_key(c: Canvas, f: Placed, blend: bool): bool {
-  return match c.last {
+  match c.last {
     None => true,
     Some(prev) => (!f.alpha || !blend) && covers(f, c.width, c.height) || disposes(prev) && (covers(prev, c.width, c.height) || c.last_key),
-  };
+  }
 }
 
 // The canvas with the frame `f` drawn on it.
@@ -3202,7 +3202,7 @@ function with_frame(own c: Canvas, f: Placed): Canvas {
     }
     pixels = drawn(pixels, c.width, f, blend, gone);
   }
-  return Canvas { ...c, pixels: pixels, last: Some(f), last_key: key };
+  Canvas { ...c, pixels: pixels, last: Some(f), last_key: key }
 }
 
 // The size of the data of the chunk at `at`. The chunk must be inside the size
@@ -3218,7 +3218,7 @@ function chunk_size(file: [u8], at: i32, riff: i32): Result[i32, DecodeError] {
   if size + size % 2 > file.len() - at - 8 {
     return Err(Truncated);
   }
-  return Ok(size);
+  Ok(size)
 }
 
 // The canvas of the `VP8X` chunk of an animated file.
@@ -3231,7 +3231,7 @@ function animation_canvas(file: [u8]): Result[Canvas, DecodeError] {
   if width as i64 * (height as i64) > 268435456i64 {
     return Err(BadHeader);
   }
-  return Ok(Canvas { width: width, height: height, pixels: [], last: None, last_key: false });
+  Ok(Canvas { width: width, height: height, pixels: [], last: None, last_key: false })
 }
 
 // The canvas and the frames so far, and the loop count of the `ANIM` chunk,
@@ -3243,7 +3243,7 @@ function deliver(own frames: Frame[], visit: Option[(Frame) => ()], frame: Frame
     callback(frame);
     return frames;
   }
-  return frames.append(frame);
+  frames.append(frame)
 }
 
 // The reading after the chunk at `at`, with `size` bytes of data.
@@ -3266,13 +3266,13 @@ function with_chunk(own r: Reading, file: [u8], at: i32, size: i32, visit: Optio
   if is_image(file, at) {
     return Err(BadHeader);
   }
-  return Ok(r);
+  Ok(r)
 }
 
 function read_still(file: [u8], visit: Option[(Frame) => ()]): Result[(AnimationInfo, Frame[]), DecodeError] {
   let image = decode(file)?;
   let info = AnimationInfo { width: image.width, height: image.height, loop_count: 0, frame_count: 1 };
-  return Ok((info, deliver([], visit, Frame { image: image, duration_ms: 0 })));
+  Ok((info, deliver([], visit, Frame { image: image, duration_ms: 0 })))
 }
 
 // The frames of the WebP file `file`, animated or still.
@@ -3292,18 +3292,18 @@ function read_animation(file: [u8], visit: Option[(Frame) => ()]): Result[(Anima
     return Err(BadHeader);
   }
   let info = AnimationInfo { width: r.canvas.width, height: r.canvas.height, loop_count: r.loop_count, frame_count: r.frame_count };
-  return Ok((info, r.frames));
+  Ok((info, r.frames))
 }
 
 // Visit each decoded canvas without retaining earlier frames.
 pub function visit_animation(file: [u8], visit: (Frame) => ()): Result[AnimationInfo, DecodeError] {
   let (info, _) = read_animation(file, Some(visit))?;
-  return Ok(info);
+  Ok(info)
 }
 
 pub function decode_animation(file: [u8]): Result[Animation, DecodeError] {
   let (info, frames) = read_animation(file, None)?;
-  return Ok(Animation { width: info.width, height: info.height, loop_count: info.loop_count, frames: frames });
+  Ok(Animation { width: info.width, height: info.height, loop_count: info.loop_count, frames: frames })
 }
 ```
 
@@ -3332,21 +3332,21 @@ function put(own w: Writer, v: i32, n: i32): Writer {
     word >>= 8i64;
     count -= 8;
   }
-  return Writer { out: out, word: word, count: count };
+  Writer { out: out, word: word, count: count }
 }
 
 function flushed(own w: Writer): u8[] {
   if w.count > 0 {
     return w.out.append((w.word & 255i64) as u8);
   }
-  return w.out;
+  w.out
 }
 
 function sorted_leaves(own leaves: i32[], weight: i64[]): i32[] {
-  return cmp.sort_by_in_place(leaves, (a: i32, b: i32): i32 => {
+  cmp.sort_by_in_place(leaves, (a: i32, b: i32): i32 => {
     let by_weight = weight[a].cmp(weight[b]);
-    return if by_weight == 0 { a.cmp(b) } else { by_weight };
-  });
+    if by_weight == 0 { a.cmp(b) } else { by_weight }
+  })
 }
 
 // The next node of least weight. Equal weights take the earlier node:
@@ -3355,7 +3355,7 @@ function next_node(leaves: [i32], leaf: i32, parent: i32, weight: [i64]): i32 {
   if leaf < leaves.len() && (parent == weight.len() || weight[leaves[leaf]] <= weight[parent]) {
     return leaves[leaf];
   }
-  return parent;
+  parent
 }
 
 function depth_of(parent: [i32], s: i32): i32 {
@@ -3365,7 +3365,7 @@ function depth_of(parent: [i32], s: i32): i32 {
     at = parent[at];
     d += 1;
   }
-  return d;
+  d
 }
 
 // The depth of each symbol in a Huffman tree of `counts`. A count above 0
@@ -3412,7 +3412,7 @@ function tree_depths(counts: [i32], floor: i32): i32[] {
       depths = depths.with(s, depth_of(parent, s));
     }
   }
-  return depths;
+  depths
 }
 
 // The lengths of a Huffman code of `counts`, none longer than `limit`.
@@ -3440,7 +3440,7 @@ function reversed(v: i32, n: i32): i32 {
   for k in 0..n {
     r = r << 1 | v >> k & 1;
   }
-  return r;
+  r
 }
 
 function prefix_of(lengths: [i32]): Prefix {
@@ -3472,11 +3472,11 @@ function prefix_of(lengths: [i32]): Prefix {
       next = next.with(len, next[len] + 1);
     }
   }
-  return Prefix { bits: bits, lengths: kept };
+  Prefix { bits: bits, lengths: kept }
 }
 
 function put_symbol(own w: Writer, p: Prefix, s: i32): Writer {
-  return put(w, p.bits[s], p.lengths[s]);
+  put(w, p.bits[s], p.lengths[s])
 }
 
 // The code lengths as symbols from 0 to 18, and the extra bits of each.
@@ -3522,12 +3522,12 @@ function length_tokens(lengths: [i32]): (i32[], i32[]) {
       run -= 1;
     }
   }
-  return (syms, extras);
+  (syms, extras)
 }
 
 // The count of extra bits after the code-length symbol `s`.
 function length_extra(s: i32): i32 {
-  return if s == 16 { 2 } else if s == 17 { 3 } else if s == 18 { 7 } else { 0 };
+  if s == 16 { 2 } else if s == 17 { 3 } else if s == 18 { 7 } else { 0 }
 }
 
 // A code that `read_code` reads with the code of code lengths.
@@ -3554,14 +3554,14 @@ function put_long_code(own w: Writer, lengths: [i32]): Writer {
   for k in 0..syms.len() {
     out = put(put_symbol(out, p, syms[k]), extras[k], length_extra(syms[k]));
   }
-  return out;
+  out
 }
 
 // A simple code of the symbol `s0`, and of `s1` when `used` is 2.
 function put_simple_code(own w: Writer, used: i32, s0: i32, s1: i32): Writer {
   let head = put(put(w, 1, 1), used - 1, 1);
   let first = if s0 < 2 { put(put(head, 0, 1), s0, 1) } else { put(put(head, 1, 1), s0, 8) };
-  return if used == 2 { put(first, s1, 8) } else { first };
+  if used == 2 { put(first, s1, 8) } else { first }
 }
 
 // The count of symbols with a length, the first two of them, and whether
@@ -3577,7 +3577,7 @@ function used_symbols(lengths: [i32]): (i32, i32, i32, bool) {
       used += 1;
     }
   }
-  return (used, s0, s1, s0 >= 256 || s1 >= 256);
+  (used, s0, s1, s0 >= 256 || s1 >= 256)
 }
 
 // The prefix code with the lengths `lengths`, as `read_code` reads it.
@@ -3589,7 +3589,7 @@ function put_code(own w: Writer, lengths: [i32]): Writer {
   if used <= 2 && !wide {
     return put_simple_code(w, used, s0, s1);
   }
-  return put_long_code(w, lengths);
+  put_long_code(w, lengths)
 }
 
 // The symbol of the number `v` from 1, the count of its extra bits, and
@@ -3604,12 +3604,12 @@ function prefix_value(v: i32): (i32, i32, i32) {
     h += 1;
   }
   let extra = h - 1;
-  return (2 * h + (x >> extra & 1), extra, x & (1 << extra) - 1);
+  (2 * h + (x >> extra & 1), extra, x & (1 << extra) - 1)
 }
 
 function put_value(own w: Writer, p: Prefix, v: i32): Writer {
   let (sym, extra, bits) = prefix_value(v);
-  return put(put_symbol(w, p, sym), bits, extra);
+  put(put_symbol(w, p, sym), bits, extra)
 }
 
 // The smallest nearby code for each distance, or 0. The nearby offsets
@@ -3625,7 +3625,7 @@ function plane_codes(width: i32): i32[] {
       codes = codes.with(d, k + 1);
     }
   }
-  return codes;
+  codes
 }
 
 // The code of the distance `dist`.
@@ -3643,7 +3643,7 @@ function distance_code(dist: i32, width: i32, plane: [i32]): i32 {
   if index < plane.len() && plane[index] > 0 {
     return plane[index];
   }
-  return dist + 120;
+  dist + 120
 }
 
 // A literal pixel has a length of 0 and its pixel as its value. A copy has
@@ -3652,7 +3652,7 @@ struct Tokens { lengths: i32[], values: i32[] }
 
 function pair_hash(a: i32, b: i32): i32 {
   let v = (a as i64 & 4294967295i64) * 506832829i64 + (b as i64 & 4294967295i64);
-  return ((v & 4294967295i64) >> 16i64) as i32;
+  ((v & 4294967295i64) >> 16i64) as i32
 }
 
 // The count of pixels from `at` that equal the pixels `dist` before them,
@@ -3662,12 +3662,12 @@ function run_length(px: [i32], at: i32, dist: i32, limit: i32): i32 {
   while n < limit && px[at + n] == px[at + n - dist] {
     n += 1;
   }
-  return n;
+  n
 }
 
 // The greatest distance that a distance code can give.
 function farthest(): i32 {
-  return 1048576 - 120;
+  1048576 - 120
 }
 
 // The longest copy at `i`, as its length and its distance: from the pixel to
@@ -3697,7 +3697,7 @@ function longest(px: [i32], i: i32, width: i32, heads: [i32]): (i32, i32) {
       }
     }
   }
-  return (best, best_dist);
+  (best, best_dist)
 }
 
 // The hash table with the positions from `from` to `to`.
@@ -3705,7 +3705,7 @@ function hashed(own heads: i32[], px: [i32], from: i32, to: i32): i32[] {
   for k in from..to.min(px.len() - 1) {
     heads = heads.with(pair_hash(px[k], px[k + 1]), k + 1);
   }
-  return heads;
+  heads
 }
 
 function matched(px: [i32], width: i32): Tokens {
@@ -3722,11 +3722,11 @@ function matched(px: [i32], width: i32): Tokens {
     values = values.append(if step == 1 { px[i] } else { distance_code(dist, width, plane) });
     i += step;
   }
-  return Tokens { lengths: lengths, values: values };
+  Tokens { lengths: lengths, values: values }
 }
 
 function counted(own counts: i32[], s: i32): i32[] {
-  return counts.with(s, counts[s] + 1);
+  counts.with(s, counts[s] + 1)
 }
 
 // The slot of each literal in a color cache of `bits` bits when the cache
@@ -3761,7 +3761,7 @@ function cache_hits(px: [i32], t: Tokens, bits: i32): i32[] {
     }
     at += run;
   }
-  return hits;
+  hits
 }
 
 // The counts of the symbols of green, red, blue, alpha and distance, with a
@@ -3788,7 +3788,7 @@ function token_counts(t: Tokens, hits: [i32], cache: i32): i32[][] {
       dist = counted(dist, ds);
     }
   }
-  return [green, red, blue, alpha, dist];
+  [green, red, blue, alpha, dist]
 }
 
 // The bits of the codes and of the symbols that they code. The extra bits
@@ -3802,7 +3802,7 @@ function coded_bits(counts: [i32[]], lengths: [i32[]]): i64 {
       total += counts[k][s] as i64 * (lengths[k][s] as i64);
     }
   }
-  return total;
+  total
 }
 
 // The size of the color cache in bits, the cache slot of each token, and
@@ -3834,7 +3834,7 @@ function cheapest_coding(px: [i32], t: Tokens): Coding {
     }
     last = cost;
   }
-  return best;
+  best
 }
 
 // The pixels of `image` as words: alpha, red, green and blue.
@@ -3845,11 +3845,11 @@ function argb_pixels(image: Image): i32[] {
   for i in 0..total {
     px = px.with(i, p[i * 4 + 3] as i32 << 24 | p[i * 4] as i32 << 16 | p[i * 4 + 1] as i32 << 8 | p[i * 4 + 2] as i32);
   }
-  return px;
+  px
 }
 
 function unsigned_cmp(a: i32, b: i32): i32 {
-  return (a as i64 & 4294967295i64).cmp(b as i64 & 4294967295i64);
+  (a as i64 & 4294967295i64).cmp(b as i64 & 4294967295i64)
 }
 
 // The colors of `px` in increasing order, or no colors when there are more
@@ -3872,13 +3872,13 @@ function palette_colors(px: [i32]): i32[] {
       colors = colors.append(p);
     }
   }
-  return cmp.sort_by_in_place(colors, unsigned_cmp);
+  cmp.sort_by_in_place(colors, unsigned_cmp)
 }
 
 // The bits of the count of pixels in a packed pixel, for a palette of
 // `size` colors.
 function index_bits(size: i32): i32 {
-  return if size <= 2 { 3 } else if size <= 4 { 2 } else if size <= 16 { 1 } else { 0 };
+  if size <= 2 { 3 } else if size <= 4 { 2 } else if size <= 16 { 1 } else { 0 }
 }
 
 // The position of `p` in `colors`, which holds `p`.
@@ -3893,7 +3893,7 @@ function palette_index(colors: [i32], p: i32): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 // The color-indexing transform: the size of the palette and the palette,
@@ -3904,7 +3904,7 @@ function put_palette(own w: Writer, colors: [i32]): Writer {
     deltas = deltas.with(i, if i == 0 { colors[0] } else { sub_pixels(colors[i], colors[i - 1]) });
   }
   w = put(put(put(w, 1, 1), 3, 2), colors.len() - 1, 8);
-  return put_image(w, deltas, colors.len(), false);
+  put_image(w, deltas, colors.len(), false)
 }
 
 // The palette index of each pixel, packed into the green byte as `unindex`
@@ -3921,7 +3921,7 @@ function packed_indices(px: [i32], width: i32, height: i32, colors: [i32]): i32[
       out = out.with(at, out[at] | -16777216 | index << 8 + (x & (1 << bits) - 1) * per);
     }
   }
-  return out;
+  out
 }
 
 // The pixels of `image` as words, with green taken from red and from blue.
@@ -3936,7 +3936,7 @@ function green_subtracted(image: Image): i32[] {
     let a = p[i * 4 + 3] as i32;
     px = px.with(i, a << 24 | (r - g & 255) << 16 | g << 8 | b - g & 255);
   }
-  return px;
+  px
 }
 
 function has_alpha(image: Image): bool {
@@ -3945,7 +3945,7 @@ function has_alpha(image: Image): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The bits of the pixels, as the codes `codes` give them.
@@ -3966,7 +3966,7 @@ function put_tokens(own w: Writer, t: Tokens, hits: [i32], codes: [Prefix]): Wri
       w = put_value(w, codes[4], v);
     }
   }
-  return w;
+  w
 }
 
 // A block of the predictor transform is 16 by 16 pixels.
@@ -3978,7 +3978,7 @@ function sub_pixels(a: i32, b: i32): i32 {
   for shift in [0, 8, 16, 24] {
     out |= (byte_of(a, shift) - byte_of(b, shift) & 255) << shift;
   }
-  return out;
+  out
 }
 
 // The prediction of the pixel at `x`, `y` with the mode `mode`, as
@@ -3991,7 +3991,7 @@ function prediction(px: [i32], x: i32, y: i32, width: i32, mode: i32): i32 {
   if x == 0 {
     return px[pos - width];
   }
-  return predicted(mode, px[pos - 1], px[pos - width], px[pos - width + 1], px[pos - width - 1]);
+  predicted(mode, px[pos - 1], px[pos - width], px[pos - width + 1], px[pos - width - 1])
 }
 
 // The sum of the magnitudes of the four bytes of a residual, each byte a
@@ -4001,7 +4001,7 @@ function residual_cost(r: i32): i32 {
   for shift in [0, 8, 16, 24] {
     cost += signed(byte_of(r, shift)).abs();
   }
-  return cost;
+  cost
 }
 
 // The mode of each block, in the green byte, that gives the smallest
@@ -4032,13 +4032,13 @@ function best_modes(px: [i32], width: i32, height: i32): i32[] {
       modes = modes.with(by * across + bx, best << 8);
     }
   }
-  return modes;
+  modes
 }
 
 // The predictor transform with the mode of each block in `modes`.
 function put_predictor(own w: Writer, modes: [i32], width: i32): Writer {
   w = put(put(put(w, 1, 1), 0, 2), PREDICT_BITS - 2, 3);
-  return put_image(w, modes, blocks(width, PREDICT_BITS), false);
+  put_image(w, modes, blocks(width, PREDICT_BITS), false)
 }
 
 // A block of the color transform is 32 by 32 pixels.
@@ -4052,7 +4052,7 @@ function color_block(px: [i32], width: i32, height: i32, bx: i32, by: i32): i32[
       out = out.append(px[y * width + x]);
     }
   }
-  return out;
+  out
 }
 
 function red_cost(block: [i32], green_to_red: i32): i64 {
@@ -4060,7 +4060,7 @@ function red_cost(block: [i32], green_to_red: i32): i64 {
   for p in block {
     cost += signed(byte_of(p, 16) - delta(green_to_red, byte_of(p, 8))).abs() as i64;
   }
-  return cost;
+  cost
 }
 
 function blue_cost(block: [i32], green_to_blue: i32, red_to_blue: i32): i64 {
@@ -4068,7 +4068,7 @@ function blue_cost(block: [i32], green_to_blue: i32, red_to_blue: i32): i64 {
   for p in block {
     cost += signed(byte_of(p, 0) - delta(green_to_blue, byte_of(p, 8)) - delta(red_to_blue, byte_of(p, 16))).abs() as i64;
   }
-  return cost;
+  cost
 }
 
 // The multiplier with the smallest cost: first each multiple of 8 from -64
@@ -4094,7 +4094,7 @@ function cheapest_multiplier(cost: (i32) => i64): i32 {
       }
     }
   }
-  return best;
+  best
 }
 
 // The element of the color transform of each block: green to red in the
@@ -4113,7 +4113,7 @@ function color_elements(px: [i32], width: i32, height: i32): i32[] {
       elements = elements.with(by * across + bx, -16777216 | (red_to_blue & 255) << 16 | (to_blue & 255) << 8 | to_red & 255);
     }
   }
-  return elements;
+  elements
 }
 
 // The pixels less their color transform, as `uncolor` adds it back.
@@ -4131,7 +4131,7 @@ function color_residuals(px: [i32], width: i32, height: i32, elements: [i32]): i
       out = out.with(y * width + x, p & -16711936 | r << 16 | b);
     }
   }
-  return out;
+  out
 }
 
 // The pixels less their predictions with the modes `modes`.
@@ -4144,7 +4144,7 @@ function predicted_residuals(px: [i32], width: i32, height: i32, modes: [i32]): 
       out = out.with(y * width + x, sub_pixels(px[y * width + x], prediction(px, x, y, width, mode)));
     }
   }
-  return out;
+  out
 }
 
 function image_error(image: Image): Option[EncodeError] {
@@ -4156,7 +4156,7 @@ function image_error(image: Image): Option[EncodeError] {
   if image.pixels.len() != width * height * 4 {
     return Some(PixelCount);
   }
-  return None;
+  None
 }
 
 // The file up to the transforms: the RIFF header, the chunk header, the size
@@ -4168,15 +4168,15 @@ function vp8l_head(image: Image): Writer {
   }
   let w = Writer { out: le32(out, 0).append(47u8), word: 0i64, count: 0 };
   w = put(put(w, image.width - 1, 14), image.height - 1, 14);
-  return put(put(w, if has_alpha(image) { 1 } else { 0 }, 1), 0, 3);
+  put(put(w, if has_alpha(image) { 1 } else { 0 }, 1), 0, 3)
 }
 
 function put_subtract_green(own w: Writer): Writer {
-  return put(put(w, 1, 1), 2, 2);
+  put(put(w, 1, 1), 2, 2)
 }
 
 function bit_count(w: Writer): i64 {
-  return w.out.len() as i64 * 8i64 + w.count as i64;
+  w.out.len() as i64 * 8i64 + w.count as i64
 }
 
 // The color cache, the codes and the pixels of `px`, an image `width` pixels
@@ -4194,7 +4194,7 @@ function put_image(own w: Writer, px: [i32], width: i32, main: bool): Writer {
     w = put_code(w, l);
     codes = codes.append(prefix_of(l));
   }
-  return put_tokens(w, tokens, coding.hits, codes);
+  put_tokens(w, tokens, coding.hits, codes)
 }
 
 // The lossless still WebP file of `image`. `decode` gives the same pixels
@@ -4231,6 +4231,6 @@ pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
   if size % 2 == 1 {
     out = out.append(0u8);
   }
-  return Ok(finish_riff(out));
+  Ok(finish_riff(out))
 }
 ```

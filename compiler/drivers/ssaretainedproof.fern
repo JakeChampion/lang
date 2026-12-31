@@ -37,7 +37,7 @@ function emit(arm: bool, scalar: bool, single: bool): ssaprepare.Emitted[] {
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true).bodies;
   }
-  return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies;
+  asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies
 }
 
 function check(rows: ssaprepare.Emitted[], name: string, architecture: platforms.Isa, ok: bool): () {
@@ -50,12 +50,12 @@ function check(rows: ssaprepare.Emitted[], name: string, architecture: platforms
 
 function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare.Emitted {
   let selected = physicalbody.Selected { producers: [m], origin: physicalbody.Origin { producer: 0, symbol: row.body.selected.origin.symbol, helper: None } };
-  return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: selected } };
+  ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: selected } }
 }
 
 function renamed(row: ssaprepare.Emitted, name: string): ssaprepare.Emitted {
   let formed = ssa.Formed { ...row.body.formed, f: ssa.SFunc { ...row.body.formed.f, name: name } };
-  return ssaprepare.Emitted { ...row, label_name: name, body: ssaprepare.Body { ...row.body, formed: formed } };
+  ssaprepare.Emitted { ...row, label_name: name, body: ssaprepare.Body { ...row.body, formed: formed } }
 }
 
 function effects(row: ssaprepare.Emitted, architecture: platforms.Isa): () {

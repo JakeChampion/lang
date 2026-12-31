@@ -6,21 +6,21 @@ import "../ir";
 import "../util";
 
 function inst(k: ssa.InstKind, v: i32, args: i32[], imm: i32, name: string): ssa.SInst {
-  return liftedinst.inst(k, v, args, imm, name);
+  liftedinst.inst(k, v, args, imm, name)
 }
 
 function call(v: i32, a: i32, name: string): ssa.SInst {
-  return inst(ssa.CallIns, v, [a], 0, name);
+  inst(ssa.CallIns, v, [a], 0, name)
 }
 
 function graph(ops: ssa.SInst[], np: i32, nv: i32, result: i32): ssa.SFunc {
-  return ssa.SFunc {
+  ssa.SFunc {
     name: "physical_mutation", nparams: np, nvals: nv, entry: 7, takes_env: false,
     blocks: [ssa.SBlock {
       id: 7, preds: [], insts: ops,
       term: ssa.STerm { kind_tag: ssa.RetTerm, value: result, target: 0, t: 0, f: 0, cond: 0, targets: [] },
     }],
-  };
+  }
 }
 
 function expect(f: ssa.SFunc, modes: i32[], owned: bool, status: i32, phrase: string, id: i32): () {
@@ -32,11 +32,11 @@ function expect(f: ssa.SFunc, modes: i32[], owned: bool, status: i32, phrase: st
 }
 
 function br(id: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrTerm, value: 0, target: id, t: 0, f: 0, cond: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrTerm, value: 0, target: id, t: 0, f: 0, cond: 0, targets: [] }
 }
 
 function ret(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.RetTerm, value: v, target: 0, t: 0, f: 0, cond: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.RetTerm, value: v, target: 0, t: 0, f: 0, cond: 0, targets: [] }
 }
 
 function flow_checks(): () {
@@ -197,5 +197,5 @@ function main(): i32 {
   sparse_chain();
   loop_checks();
   print("physical credit pilot: all controls agree\n");
-  return 0;
+  0
 }

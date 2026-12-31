@@ -6,16 +6,16 @@ import "std/test";
 
 function test_names(): test.TestOutcome {
   let levels = [thermal.Normal, thermal.Light, thermal.Moderate, thermal.Severe, thermal.Critical, thermal.Emergency, thermal.Shutdown];
-  return test.assert_eq(levels.map((l: thermal.Level): string => thermal.name(l)).join(" "), "none light moderate severe critical emergency shutdown");
+  test.assert_eq(levels.map((l: thermal.Level): string => thermal.name(l)).join(" "), "none light moderate severe critical emergency shutdown")
 }
 
 function test_numbers(): test.TestOutcome {
-  return test.assert_eq((-1..8).collect().map((n: i32): string => thermal.name(thermal.level_of(n))).join(" "), "none none light moderate severe critical emergency shutdown none");
+  test.assert_eq((-1..8).collect().map((n: i32): string => thermal.name(thermal.level_of(n))).join(" "), "none none light moderate severe critical emergency shutdown none")
 }
 
 function main(): i32 {
   let r = test.new("std/android/thermal");
   r = r.it("each level has a word", test_names);
   r = r.it("each number has a level", test_numbers);
-  return r.finish();
+  r.finish()
 }

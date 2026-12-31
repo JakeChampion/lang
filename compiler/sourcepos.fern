@@ -11,7 +11,7 @@ pub struct Inlined { name: string, call: SourcePos }
 pub struct SourceInfo { values: SourcePos[], terms: SourcePos[], entry: SourcePos, inlined: Inlined[] }
 
 pub function nowhere(): SourcePos {
-  return SourcePos { line: 0, col: "0", scope: 0 };
+  SourcePos { line: 0, col: "0", scope: 0 }
 }
 
 const FIELD_MAX: i32 = 65535;
@@ -24,36 +24,36 @@ pub function pack(pos: SourcePos): i64 {
     col = FIELD_MAX;
   }
   let scope = if pos.scope > FIELD_MAX { 0 } else { pos.scope };
-  return pos.line as i64 << 32 | scope as i64 << 16 | col as i64;
+  pos.line as i64 << 32 | scope as i64 << 16 | col as i64
 }
 
 pub function unpack(w: i64): SourcePos {
-  return SourcePos { line: (w >> 32) as i32, col: util.i64_to_string(w & 65535i64), scope: scope_of(w) };
+  SourcePos { line: (w >> 32) as i32, col: util.i64_to_string(w & 65535i64), scope: scope_of(w) }
 }
 
 pub function scope_of(w: i64): i32 {
-  return (w >> 16 & 65535i64) as i32;
+  (w >> 16 & 65535i64) as i32
 }
 
 // `w` of a function that is now the body of the inlined call `scope`.
 pub function rescoped(w: i64, scope: i32): i64 {
   let pos = unpack(w);
-  return pack(SourcePos { ...pos, scope: pos.scope + scope });
+  pack(SourcePos { ...pos, scope: pos.scope + scope })
 }
 
 pub function no_source(): SourceInfo {
-  return SourceInfo { values: [], terms: [], entry: nowhere(), inlined: [] };
+  SourceInfo { values: [], terms: [], entry: nowhere(), inlined: [] }
 }
 
 pub function blanks(n: i32): SourcePos[] {
-  return padded([], n);
+  padded([], n)
 }
 
 function padded(out: SourcePos[], n: i32): SourcePos[] {
   for i in out.len()..n {
     out = out.append(nowhere());
   }
-  return out;
+  out
 }
 
 pub function merge(a: SourceInfo, b: SourceInfo, map: i32[]): SourceInfo {
@@ -69,7 +69,7 @@ pub function merge(a: SourceInfo, b: SourceInfo, map: i32[]): SourceInfo {
       out = SourceInfo { ...out, values: out.values.with(v, b.values[i]) };
     }
   }
-  return out;
+  out
 }
 
 // The inlined calls of `a` after a splice of `b`, the body of `name`, in place
@@ -80,7 +80,7 @@ pub function with_inlined(a: Inlined[], b: Inlined[], name: string, call: Source
   for row in b {
     a = a.append(Inlined { ...row, call: SourcePos { ...row.call, scope: row.call.scope + scope } });
   }
-  return a;
+  a
 }
 
 // The position in the function itself that holds the code at `pos`.
@@ -88,7 +88,7 @@ pub function outermost(source: SourceInfo, pos: SourcePos): SourcePos {
   while pos.scope > 0 {
     pos = source.inlined[pos.scope - 1].call;
   }
-  return pos;
+  pos
 }
 
 // `a` after a splice of `b`, the body of `name`, in place of the call at
@@ -109,14 +109,14 @@ pub function spliced(a: SourceInfo, b: SourceInfo, name: string, call: SourcePos
       out = SourceInfo { ...out, values: out.values.with(map[i], SourcePos { ...pos, scope: pos.scope + scope }) };
     }
   }
-  return out;
+  out
 }
 
 pub function renamed(source: SourceInfo, map: i32[]): SourceInfo {
   if source.entry.line == 0 {
     return source;
   }
-  return merge(SourceInfo { ...source, values: blanks(source.values.len()) }, source, map);
+  merge(SourceInfo { ...source, values: blanks(source.values.len()) }, source, map)
 }
 
 pub function continued(source: SourceInfo, block: i32, cont: i32): SourceInfo {
@@ -124,7 +124,7 @@ pub function continued(source: SourceInfo, block: i32, cont: i32): SourceInfo {
     return source;
   }
   let terms = padded(source.terms, cont + 1);
-  return SourceInfo { ...source, terms: terms.with(cont, source.terms[block]) };
+  SourceInfo { ...source, terms: terms.with(cont, source.terms[block]) }
 }
 
 // The value `to` takes the position of the value `from`.
@@ -133,14 +133,14 @@ pub function copied_value(source: SourceInfo, from: i32, to: i32): SourceInfo {
     return source;
   }
   let rows = padded(source.values, to + 1);
-  return SourceInfo { ...source, values: rows.with(to, at(source.values, from)) };
+  SourceInfo { ...source, values: rows.with(to, at(source.values, from)) }
 }
 
 pub function at(rows: SourcePos[], id: i32): SourcePos {
   if id < 0 || id >= rows.len() {
     return nowhere();
   }
-  return rows[id];
+  rows[id]
 }
 
 function grow_values(own out: SourceInfo, map: i32[]): SourceInfo {
@@ -150,7 +150,7 @@ function grow_values(own out: SourceInfo, map: i32[]): SourceInfo {
       n = v + 1;
     }
   }
-  return SourceInfo { ...out, values: padded(out.values, n) };
+  SourceInfo { ...out, values: padded(out.values, n) }
 }
 
 // pad_values pads the value positions of a source with empty ones up to n.
@@ -158,5 +158,5 @@ pub function pad_values(source: SourceInfo, n: i32): SourceInfo {
   if source.entry.line == 0 {
     return source;
   }
-  return SourceInfo { ...source, values: padded(source.values, n) };
+  SourceInfo { ...source, values: padded(source.values, n) }
 }

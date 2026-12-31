@@ -48,11 +48,11 @@ function trailing(input: [u8], at: i32): Result[(), frame.VideoError] {
       return Err(frame.Header);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function chromaticity(input: [u8], at: i32): Chromaticity {
-  return Chromaticity { x: wire.be(input, at, 2) as u32, y: wire.be(input, at + 2, 2) as u32 };
+  Chromaticity { x: wire.be(input, at, 2) as u32, y: wire.be(input, at + 2, 2) as u32 }
 }
 
 function light(input: [u8], at: i32): Result[Metadata, frame.VideoError] {
@@ -60,7 +60,7 @@ function light(input: [u8], at: i32): Result[Metadata, frame.VideoError] {
     return Err(frame.Truncated);
   }
   trailing(input, at + 4)?;
-  return Ok(ContentLight(Light { max_cll: wire.be(input, at, 2) as u32, max_fall: wire.be(input, at + 2, 2) as u32 }));
+  Ok(ContentLight(Light { max_cll: wire.be(input, at, 2) as u32, max_fall: wire.be(input, at + 2, 2) as u32 }))
 }
 
 function display(input: [u8], at: i32): Result[Metadata, frame.VideoError] {
@@ -68,7 +68,7 @@ function display(input: [u8], at: i32): Result[Metadata, frame.VideoError] {
     return Err(frame.Truncated);
   }
   trailing(input, at + 24)?;
-  return Ok(MasteringDisplay(Display { red: chromaticity(input, at), green: chromaticity(input, at + 4), blue: chromaticity(input, at + 8), white: chromaticity(input, at + 12), max_luminance: wire.be(input, at + 16, 4) as u32, min_luminance: wire.be(input, at + 20, 4) as u32 }));
+  Ok(MasteringDisplay(Display { red: chromaticity(input, at), green: chromaticity(input, at + 4), blue: chromaticity(input, at + 8), white: chromaticity(input, at + 12), max_luminance: wire.be(input, at + 16, 4) as u32, min_luminance: wire.be(input, at + 20, 4) as u32 }))
 }
 
 pub function inspect(input: [u8], limits: frame.Limits): Result[Metadata, frame.VideoError] {
@@ -89,6 +89,6 @@ pub function inspect(input: [u8], limits: frame.Limits): Result[Metadata, frame.
   if unit.extension {
     return Err(frame.Header);
   }
-  return if kind == 1u64 { light(payload, at) } else { display(payload, at) };
+  if kind == 1u64 { light(payload, at) } else { display(payload, at) }
 }
 ```

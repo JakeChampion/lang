@@ -4,5 +4,5 @@ function __fern_proc_new_session(tty: i32): i32 {
     return rc;
   }
   // TIOCSCTTY with 0 takes the terminal only when no session has it.
-  return __syscall3(29, tty as i64, 21518, 0) as i32;
+  __syscall3(29, tty as i64, 21518, 0) as i32
 }

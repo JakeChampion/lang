@@ -8,7 +8,7 @@ pub function parse_stdin(driver: string): ast.Module {
   let src = read_stdin(driver);
   let mod = parser.parse_module(lexer.tokenize(src));
   let _unresolved = parser.warn_unresolved_imports(mod, driver);
-  return mod;
+  mod
 }
 
 pub function read_stdin(driver: string): string {
@@ -34,5 +34,5 @@ pub function target(driver: string, name: string, offered: platforms.Target[]): 
     names = names.append(platforms.name(t));
   }
   eprint(driver + ": unknown -target: " + name + " (want " + names.join(", ") + ")");
-  return None;
+  None
 }

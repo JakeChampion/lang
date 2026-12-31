@@ -17,7 +17,7 @@ function hex_digit_of(b: i32): i32 {
   if b >= 65 && b <= 70 {
     return b - 55;
   }
-  return -1;
+  -1
 }
 
 function parse_hex(s: string): Option[Rgb] {
@@ -40,26 +40,26 @@ function parse_hex(s: string): Option[Rgb] {
   if n == 3 {
     return Some(Rgb { r: digits[0] * 17, g: digits[1] * 17, b: digits[2] * 17 });
   }
-  return Some(Rgb {
+  Some(Rgb {
     r: digits[0] * 16 + digits[1],
     g: digits[2] * 16 + digits[3],
     b: digits[4] * 16 + digits[5],
-  });
+  })
 }
 
 function hex_char(v: i32): string {
   let d = "0123456789abcdef";
-  return "" + slice_unchecked(d, v, v + 1);
+  "" + slice_unchecked(d, v, v + 1)
 }
 
 function to_hex(c: Rgb): string {
-  return "#" + hex_char(c.r / 16) + hex_char(c.r % 16)
+  "#" + hex_char(c.r / 16) + hex_char(c.r % 16)
     + hex_char(c.g / 16) + hex_char(c.g % 16)
-    + hex_char(c.b / 16) + hex_char(c.b % 16);
+    + hex_char(c.b / 16) + hex_char(c.b % 16)
 }
 
 function rdiv(n: i32, d: i32): i32 {
-  return (n + d / 2) / d;
+  (n + d / 2) / d
 }
 
 function max3(a: i32, b: i32, c: i32): i32 {
@@ -70,7 +70,7 @@ function max3(a: i32, b: i32, c: i32): i32 {
   if c > m {
     m = c;
   }
-  return m;
+  m
 }
 
 function min3(a: i32, b: i32, c: i32): i32 {
@@ -81,7 +81,7 @@ function min3(a: i32, b: i32, c: i32): i32 {
   if c < m {
     m = c;
   }
-  return m;
+  m
 }
 
 function rgb_to_hsl(c: Rgb): Hsl {
@@ -112,7 +112,7 @@ function rgb_to_hsl(c: Rgb): Hsl {
   if h >= 3600 {
     h -= 3600;
   }
-  return Hsl { h: h, s: s, l: l };
+  Hsl { h: h, s: s, l: l }
 }
 
 function hue_to_channel(p: i32, q: i32, t_in: i32): i32 {
@@ -132,7 +132,7 @@ function hue_to_channel(p: i32, q: i32, t_in: i32): i32 {
   if t * 3 < 2 * 3600 {
     return p + rdiv((q - p) * (2400 - t) * 6, 3600);
   }
-  return p;
+  p
 }
 
 function hsl_to_rgb(c: Hsl): Rgb {
@@ -150,10 +150,10 @@ function hsl_to_rgb(c: Hsl): Rgb {
   let r = hue_to_channel(p, q, c.h + 1200);
   let g = hue_to_channel(p, q, c.h);
   let b = hue_to_channel(p, q, c.h - 1200);
-  return Rgb {
+  Rgb {
     r: clamp255(rdiv(r * 255, 1000)), g: clamp255(rdiv(g * 255, 1000)),
     b: clamp255(rdiv(b * 255, 1000)),
-  };
+  }
 }
 
 function clamp255(v: i32): i32 {
@@ -163,13 +163,13 @@ function clamp255(v: i32): i32 {
   if v > 255 {
     return 255;
   }
-  return v;
+  v
 }
 
 struct Named { name: string, c: Rgb }
 
 function palette(): Named[] {
-  return [
+  [
     Named { name: "black", c: Rgb { r: 0, g: 0, b: 0 } },
     Named { name: "white", c: Rgb { r: 255, g: 255, b: 255 } },
     Named { name: "red", c: Rgb { r: 255, g: 0, b: 0 } },
@@ -187,14 +187,14 @@ function palette(): Named[] {
     Named { name: "teal", c: Rgb { r: 0, g: 128, b: 128 } },
     Named { name: "navy", c: Rgb { r: 0, g: 0, b: 128 } },
     Named { name: "orange", c: Rgb { r: 255, g: 165, b: 0 } },
-  ];
+  ]
 }
 
 function dist2(a: Rgb, b: Rgb): i32 {
   let dr = a.r - b.r;
   let dg = a.g - b.g;
   let db = a.b - b.b;
-  return dr * dr + dg * dg + db * db;
+  dr * dr + dg * dg + db * db
 }
 
 function nearest_named(c: Rgb): Named {
@@ -205,19 +205,19 @@ function nearest_named(c: Rgb): Named {
       best = i;
     }
   }
-  return ps[best];
+  ps[best]
 }
 
 function rgb_str(c: Rgb): string {
-  return "rgb(" + c.r.to_string() + "," + c.g.to_string() + "," + c.b.to_string() + ")";
+  "rgb(" + c.r.to_string() + "," + c.g.to_string() + "," + c.b.to_string() + ")"
 }
 
 function hsl_str(c: Hsl): string {
-  return "hsl(" + tenths(c.h) + "," + tenths(c.s) + "%," + tenths(c.l) + "%)";
+  "hsl(" + tenths(c.h) + "," + tenths(c.s) + "%," + tenths(c.l) + "%)"
 }
 
 function tenths(v: i32): string {
-  return (v / 10).to_string() + "." + (v % 10).to_string();
+  (v / 10).to_string() + "." + (v % 10).to_string()
 }
 
 function sweep(): Rgb[] {
@@ -231,7 +231,7 @@ function sweep(): Rgb[] {
       });
     }
   }
-  return out;
+  out
 }
 
 function test_the_round_trip_is_lossless_to_one_unit(): test.TestOutcome {
@@ -255,7 +255,7 @@ function test_the_round_trip_is_lossless_to_one_unit(): test.TestOutcome {
     return test.fail("every colour round-tripped exactly, which means the"
       + " conversion is probably not happening");
   }
-  return test.pass();
+  test.pass()
 }
 
 function abs_i(v: i32): i32 {
@@ -263,7 +263,7 @@ function abs_i(v: i32): i32 {
     return 0 - v;
   }
 
-  return v;
+  v
 }
 
 function test_the_reference_colours_are_exact(): test.TestOutcome {
@@ -286,7 +286,7 @@ function test_the_reference_colours_are_exact(): test.TestOutcome {
         + " l=" + want_l[i].to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_greys_have_no_hue(): test.TestOutcome {
@@ -304,7 +304,7 @@ function test_greys_have_no_hue(): test.TestOutcome {
       return test.fail("grey " + v.to_string() + " came back as " + rgb_str(back));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_hex_agrees_with_the_stdlib(): test.TestOutcome {
@@ -349,7 +349,7 @@ function test_hex_agrees_with_the_stdlib(): test.TestOutcome {
       None => {}
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_hex_formatting_is_canonical(): test.TestOutcome {
@@ -384,7 +384,7 @@ function test_hex_formatting_is_canonical(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_named_colour_finds_itself(): test.TestOutcome {
@@ -410,7 +410,7 @@ function test_a_named_colour_finds_itself(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lightness_is_monotone(): test.TestOutcome {
@@ -429,7 +429,7 @@ function test_lightness_is_monotone(): test.TestOutcome {
   if rgb_to_hsl(Rgb { r: 255, g: 255, b: 255 }).l != 1000 {
     return test.fail("white is not L=1000");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -472,5 +472,5 @@ function main(): i32 {
   t = t.it("hex formatting is canonical", test_hex_formatting_is_canonical);
   t = t.it("a named colour finds itself", test_a_named_colour_finds_itself);
   t = t.it("lightness is monotone", test_lightness_is_monotone);
-  return t.finish();
+  t.finish()
 }

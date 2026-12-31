@@ -6,11 +6,11 @@ import "std/string";
 import "std/clock";
 
 function payload(serial: i64): i64 {
-  return serial * 17i64 - 1000000i64;
+  serial * 17i64 - 1000000i64
 }
 
 function oldest(b: broker_core.Broker): broker_core.Message {
-  return broker_core.slot_message(b, b.queues[b.heads[0]]);
+  broker_core.slot_message(b, b.queues[b.heads[0]])
 }
 
 function queued_checksum(b: broker_core.Broker): i64 {
@@ -19,7 +19,7 @@ function queued_checksum(b: broker_core.Broker): i64 {
     let slot = b.queues[(b.heads[0] + i) % b.queue_capacity];
     sum += broker_core.slot_message(b, slot).payload;
   }
-  return sum;
+  sum
 }
 
 function turnover(own b: broker_core.Broker, serial: i64): broker_core.Broker {
@@ -38,14 +38,14 @@ function turnover(own b: broker_core.Broker, serial: i64): broker_core.Broker {
   if b.status != 0 {
     return broker_core.result(b, 92, -1);
   }
-  return broker_core.publish(b);
+  broker_core.publish(b)
 }
 
 function operation(own b: broker_core.Broker, serial: i64, mode: string): broker_core.Broker {
   if mode == "full" {
     return broker_core.publish(b);
   }
-  return turnover(b, serial);
+  turnover(b, serial)
 }
 
 function run(subscribers: i32, occupancy: i32, turns: i32, mode: string, sharing: string, export_samples: bool): i32 {
@@ -134,7 +134,7 @@ function run(subscribers: i32, occupancy: i32, turns: i32, mode: string, sharing
   if fill_allocs != 0i64 || sharing == "unique" && allocations != 0i64 {
     return 7;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -163,5 +163,5 @@ function main(): i32 {
   if argv.len() == 7 && argv[6] != "samples" {
     return 2;
   }
-  return run(subscribers, occupancy, turns, argv[4], argv[5], argv.len() == 7);
+  run(subscribers, occupancy, turns, argv[4], argv[5], argv.len() == 7)
 }

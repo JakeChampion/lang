@@ -3,38 +3,38 @@ import "std/test";
 import "std/unicode" as unicode;
 
 function test_ascii(): test.TestOutcome {
-  return test.assert_true("hello".to_upper() == "HELLO"
-    && "HeLLo".to_lower() == "hello");
+  test.assert_true("hello".to_upper() == "HELLO"
+    && "HeLLo".to_lower() == "hello")
 }
 
 function test_latin1(): test.TestOutcome {
-  return test.assert_true("café".to_upper() == "CAFÉ"
-    && "ÜBER".to_lower() == "über");
+  test.assert_true("café".to_upper() == "CAFÉ"
+    && "ÜBER".to_lower() == "über")
 }
 
 function test_greek(): test.TestOutcome {
-  return test.assert_eq("αβγδ".to_upper(), "ΑΒΓΔ");
+  test.assert_eq("αβγδ".to_upper(), "ΑΒΓΔ")
 }
 
 function test_cyrillic(): test.TestOutcome {
-  return test.assert_eq("привет".to_upper(), "ПРИВЕТ");
+  test.assert_eq("привет".to_upper(), "ПРИВЕТ")
 }
 
 function test_mixed_unchanged(): test.TestOutcome {
-  return test.assert_eq("a1-b2 c3!".to_upper(), "A1-B2 C3!");
+  test.assert_eq("a1-b2 c3!".to_upper(), "A1-B2 C3!")
 }
 
 function test_already_folded(): test.TestOutcome {
-  return test.assert_true("content-length".to_lower() == "content-length"
+  test.assert_true("content-length".to_lower() == "content-length"
     && "ABC-1 !".to_upper() == "ABC-1 !"
     && "".to_lower() == ""
-    && "x-Y".to_lower() == "x-y");
+    && "x-Y".to_lower() == "x-y")
 }
 
 function test_char_level(): test.TestOutcome {
-  return test.assert_true((97 as char).to_upper() as i32 == 65
+  test.assert_true((97 as char).to_upper() as i32 == 65
     && (913 as char).to_lower() as i32 == 945
-    && (48 as char).to_upper() as i32 == 48);
+    && (48 as char).to_upper() as i32 == 48)
 }
 
 function test_sharp_s_expands(): test.TestOutcome {
@@ -44,7 +44,7 @@ function test_sharp_s_expands(): test.TestOutcome {
   if (223 as char).to_upper() as i32 != 223 {
     return test.fail("to_upper_char leaves ß alone");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_eq_ignore_case(): test.TestOutcome {
@@ -90,7 +90,7 @@ function test_eq_ignore_case(): test.TestOutcome {
   if "İ".case_fold() != "i̇" {
     return test.fail("case_fold İ");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_roundtrip(): test.TestOutcome {
@@ -102,32 +102,32 @@ function test_roundtrip(): test.TestOutcome {
   if e.to_upper().to_lower() == e.to_lower() {
     return test.fail("expansion should break the roundtrip");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_is_letter(): test.TestOutcome {
-  return test.assert_true((97 as char).is_letter() && (945 as char).is_letter()
-    && (0x4E2D as char).is_letter() && !(48 as char).is_letter());
+  test.assert_true((97 as char).is_letter() && (945 as char).is_letter()
+    && (0x4E2D as char).is_letter() && !(48 as char).is_letter())
 }
 
 // Marks of the categories Mn, Mc and Me, and letters that are not marks.
 function test_is_mark(): test.TestOutcome {
-  return test.assert_true((0x301 as char).is_mark() && (0x64E as char).is_mark() && (0x903 as char).is_mark()
-    && (0x20DD as char).is_mark() && !(97 as char).is_mark() && !(0x628 as char).is_mark() && !(0x2FF as char).is_mark());
+  test.assert_true((0x301 as char).is_mark() && (0x64E as char).is_mark() && (0x903 as char).is_mark()
+    && (0x20DD as char).is_mark() && !(97 as char).is_mark() && !(0x628 as char).is_mark() && !(0x2FF as char).is_mark())
 }
 
 // The combining class of a starter is 0. The fatha has 30, the shadda 33,
 // the acute accent 230 and the dot below 220.
 function test_combining_class(): test.TestOutcome {
   let got = [97, 0x64E, 0x651, 0x301, 0x323, 0x1D165].map((c: i32): string => unicode.combining_class(c as char).to_string());
-  return test.assert_eq(got.join(" "), "0 30 33 230 220 216");
+  test.assert_eq(got.join(" "), "0 30 33 230 220 216")
 }
 
 // The full decomposition of a character, through two levels, and of a
 // Hangul syllable. A character with no decomposition gives itself.
 function test_decomposition(): test.TestOutcome {
   let show = (c: char): string => unicode.decomposition(c).map((d: char): string => (d as i32).to_string()).join(" ");
-  return test.assert_eq(show('\u{958}') + "|" + show('\u{1E09}') + "|" + show('\u{AC01}') + "|" + show('a'), "2325 2364|99 807 769|4352 4449 4520|97");
+  test.assert_eq(show('\u{958}') + "|" + show('\u{1E09}') + "|" + show('\u{AC01}') + "|" + show('a'), "2325 2364|99 807 769|4352 4449 4520|97")
 }
 
 // One step of a decomposition: a pair, the pair of a character with two
@@ -136,14 +136,14 @@ function test_decomposition(): test.TestOutcome {
 function test_decomposition_step(): test.TestOutcome {
   let show = (c: char): string => unicode.decomposition_step(c).map((d: char): string => (d as i32).to_string()).join(" ");
   let got = ['\u{958}', '\u{1E09}', '\u{FB2C}', '\u{212B}', '\u{AC01}', '\u{AC00}', 'a'].map(show);
-  return test.assert_eq(got.join("|"), "2325 2364|231 769|64329 1473|197|44032 4520|4352 4449|97");
+  test.assert_eq(got.join("|"), "2325 2364|231 769|64329 1473|197|44032 4520|4352 4449|97")
 }
 
 // A primary composite, and none for an exclusion or a pair that does not
 // compose.
 function test_composition(): test.TestOutcome {
   let got = [unicode.composition('\u{928}', '\u{93C}'), unicode.composition('\u{915}', '\u{93C}'), unicode.composition('\u{64A}', '\u{654}'), unicode.composition('a', 'b'), unicode.composition('\u{1100}', '\u{1161}')];
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "2345 0 1574 0 44032");
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "2345 0 1574 0 44032")
 }
 
 // The lookups that use a page index, at the first and the last code point
@@ -155,10 +155,10 @@ function test_page_edges(): test.TestOutcome {
   let step = (c: i32): string => unicode.decomposition_step(c as char).map((d: char): string => (d as i32).to_string()).join(" ");
   let parts = [show(0x7F), show(0x80), show(0xC0), show(0xFF), show(0x100), show(0x2F800), show(0x2FA1D), show(0x2FA1E), show(0x10FFFF), step(0xFF), step(0x2FA1D), step(0x10FFFF)];
   let pairs = [unicode.composition('y', '\u{308}'), unicode.composition('\u{11935}', '\u{11930}'), unicode.composition('\u{10FFFF}', '\u{308}'), unicode.composition('\u{7F}', '\u{300}')].map((n: i32): string => n.to_string());
-  return test.assert_eq(
+  test.assert_eq(
     marks.join("") + "|" + classes.join(" ") + "|" + parts.join(",") + "|" + pairs.join(" "),
     "01100001100|230 0 7 0 0 0|127,128,65 768,121 776,65 772,20029,173568,195102,1114111,121 776,173568,1114111|255 71992 0 0",
-  );
+  )
 }
 
 // Beh is dual joining, alef right joining, the tatweel join causing and the
@@ -166,7 +166,7 @@ function test_page_edges(): test.TestOutcome {
 // letter alaph is right joining and the Mongolian letter a is dual joining.
 function test_joining_type(): test.TestOutcome {
   let got = [0x628, 0x627, 0x640, 0x64E, 97, 0x621, 0x200D, 0x710, 0x1820, 0xA872].map((c: i32): string => unicode.joining_type(c as char).to_debug());
-  return test.assert_eq(got.join(" "), "DualJoining RightJoining JoinCausing Transparent NonJoining NonJoining JoinCausing RightJoining DualJoining LeftJoining");
+  test.assert_eq(got.join(" "), "DualJoining RightJoining JoinCausing Transparent NonJoining NonJoining JoinCausing RightJoining DualJoining LeftJoining")
 }
 
 // A letter has the script of its alphabet. A space and a digit are Common,
@@ -174,7 +174,7 @@ function test_joining_type(): test.TestOutcome {
 // number that is no character have no script.
 function test_script(): test.TestOutcome {
   let got = [97, 0x20, 0x35, 0x301, 0x5D0, 0x628, 0x915, 0x4E00, 0x3042, 0xAC00, 0x1E900, 0xE000, 0x378, 0x10FFFF].map((c: i32): string => unicode.script(c as char));
-  return test.assert_eq(got.join(" "), "latn zyyy zyyy zinh hebr arab deva hani hira hang adlm zzzz zzzz zzzz");
+  test.assert_eq(got.join(" "), "latn zyyy zyyy zinh hebr arab deva hani hira hang adlm zzzz zzzz zzzz")
 }
 
 // The first and the last code point of each range of a script of
@@ -194,17 +194,17 @@ function test_script_agrees_with_ranges(): test.TestOutcome {
       }
     }
   }
-  return if ranges > 300 { test.assert_eq(wrong, "") } else { test.fail("too few ranges: " + ranges.to_string()) };
+  if ranges > 300 { test.assert_eq(wrong, "") } else { test.fail("too few ranges: " + ranges.to_string()) }
 }
 
 function script_report(s: string): string {
-  return unicode.script_runs(s).map((r: unicode.ScriptRun): string => r.start.to_string() + "-" + r.end.to_string() + ":" + r.script).join(" ");
+  unicode.script_runs(s).map((r: unicode.ScriptRun): string => r.start.to_string() + "-" + r.end.to_string() + ":" + r.script).join(" ")
 }
 
 // A space, a digit and a mark stay in the part of the character before
 // them, and the characters before the first letter go with that letter.
 function test_script_runs(): test.TestOutcome {
-  return all_scripts([
+  all_scripts([
     test.assert_eq(script_report(""), ""),
     test.assert_eq(script_report(" 12 "), "0-4:zyyy"),
     test.assert_eq(script_report("abc"), "0-3:latn"),
@@ -212,21 +212,21 @@ function test_script_runs(): test.TestOutcome {
     test.assert_eq(script_report("áא́"), "0-3:latn 3-7:hebr"),
     test.assert_eq(script_report("ab"), "0-1:latn 1-4:zzzz 4-5:latn"),
     test.assert_eq(script_report("ÿא"), "0-2:latn 2-4:hebr"),
-  ]);
+  ])
 }
 
 // A close bracket goes with its open bracket. An open bracket before the
 // first letter goes with that letter, and a close bracket with no open
 // bracket stays where it is.
 function test_script_runs_brackets(): test.TestOutcome {
-  return all_scripts([
+  all_scripts([
     test.assert_eq(script_report("ab (אב) cd"), "0-4:latn 4-8:hebr 8-12:latn"),
     test.assert_eq(script_report("(א) a"), "0-5:hebr 5-6:latn"),
     test.assert_eq(script_report("a [א (α) ב] b"), "0-3:latn 3-7:hebr 7-9:grek 9-13:hebr 13-16:latn"),
     test.assert_eq(script_report("א) a"), "0-4:hebr 4-5:latn"),
     test.assert_eq(script_report("a (א] ב) b"), "0-3:latn 3-9:hebr 9-12:latn"),
     test.assert_eq(script_report("a 「א」 b"), "0-5:latn 5-7:hebr 7-12:latn"),
-  ]);
+  ])
 }
 
 // script_runs keeps the last 32 open brackets. The parenthesis is the
@@ -238,16 +238,16 @@ function test_script_runs_deep(): test.TestOutcome {
     open += "[";
     close += "]";
   }
-  return all_scripts([
+  all_scripts([
     test.assert_eq(script_report("a(א" + open + "β" + close + ")b"), "0-2:latn 2-37:hebr 37-39:grek 39-73:hebr 73-74:latn"),
     test.assert_eq(script_report("a(א[β])b"), "0-2:latn 2-5:hebr 5-7:grek 7-8:hebr 8-10:latn"),
-  ]);
+  ])
 }
 
 // A byte that is not UTF-8 stays in the part of the character before it.
 function test_script_runs_invalid(): test.TestOutcome {
   let bad: u8[] = [97 as u8, 200 as u8, 0xD7 as u8, 0x90 as u8, 0xD7 as u8];
-  return test.assert_eq(script_report(unsafe { string_from_bytes_unchecked(bad) }), "0-2:latn 2-5:hebr");
+  test.assert_eq(script_report(unsafe { string_from_bytes_unchecked(bad) }), "0-2:latn 2-5:hebr")
 }
 
 function all_scripts(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -256,7 +256,7 @@ function all_scripts(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A Latin letter is narrow, a Greek letter ambiguous, a kana and a Han
@@ -265,7 +265,7 @@ function all_scripts(outcomes: test.TestOutcome[]): test.TestOutcome {
 // number that is not a character with a width.
 function test_east_asian_width(): test.TestOutcome {
   let got = [0x41, 0x3B1, 0x3042, 0x4E00, 0xFF21, 0xFF71, 0x5D0, 0x1F600, 0x20000, 0x3FFFD, 0x3FFFE, 0x10FFFD, 0x10FFFF].map((c: i32): string => unicode.east_asian_width(c as char).to_debug());
-  return test.assert_eq(got.join(" "), "Narrow Ambiguous Wide Wide Fullwidth Halfwidth Neutral Wide Wide Wide Neutral Ambiguous Neutral");
+  test.assert_eq(got.join(" "), "Narrow Ambiguous Wide Wide Fullwidth Halfwidth Neutral Wide Wide Wide Neutral Ambiguous Neutral")
 }
 
 // The ranges of a width are in order. east_asian_width gives that width at
@@ -290,7 +290,7 @@ function test_east_asian_width_ranges(): test.TestOutcome {
     count += rs.len() / 2;
   }
   let full = unicode.east_asian_width_ranges(unicode.Fullwidth).map((cp: i32): string => cp.to_string()).join(" ");
-  return test.assert_eq(f"{none} {count > 300} {full}", "0 true 12288 12288 65281 65376 65504 65510");
+  test.assert_eq(f"{none} {count > 300} {full}", "0 true 12288 12288 65281 65376 65504 65510")
 }
 
 // An ideograph and a kana stay upright in a vertical line, and a letter of
@@ -298,12 +298,12 @@ function test_east_asian_width_ranges(): test.TestOutcome {
 // upright. A bracket has a vertical form or turns.
 function test_vertical_orientation(): test.TestOutcome {
   let got = [0x41, 0x4E00, 0x3042, 0x3041, 0x3001, 0x300C, 0x30FC, 0xFF08, 0xFF21, 0xFF71, 0x1F600, 0x20000, 0x10FFFF].map((c: i32): string => unicode.vertical_orientation(c as char).to_debug());
-  return test.assert_eq(got.join(" "), "Rotated Upright Upright FormOrUpright FormOrUpright FormOrRotated FormOrRotated FormOrRotated Upright Rotated Upright Upright Rotated");
+  test.assert_eq(got.join(" "), "Rotated Upright Upright FormOrUpright FormOrUpright FormOrRotated FormOrRotated FormOrRotated Upright Rotated Upright Upright Rotated")
 }
 
 function test_is_digit(): test.TestOutcome {
-  return test.assert_true((48 as char).is_digit() && (0x0669 as char).is_digit()
-    && !(97 as char).is_digit());
+  test.assert_true((48 as char).is_digit() && (0x0669 as char).is_digit()
+    && !(97 as char).is_digit())
 }
 
 function test_is_alnum_whitespace(): test.TestOutcome {
@@ -317,13 +317,13 @@ function test_is_alnum_whitespace(): test.TestOutcome {
     || !(0xA0 as char).is_whitespace() {
     return test.fail("whitespace");
   }
-  return test.assert_false((97 as char).is_whitespace());
+  test.assert_false((97 as char).is_whitespace())
 }
 
 function test_is_upper_lower(): test.TestOutcome {
-  return test.assert_true((65 as char).is_upper() && !(97 as char).is_upper()
+  test.assert_true((65 as char).is_upper() && !(97 as char).is_upper()
     && (97 as char).is_lower() && !(65 as char).is_lower()
-    && (0x391 as char).is_upper() && (0x3B1 as char).is_lower());
+    && (0x391 as char).is_upper() && (0x3B1 as char).is_lower())
 }
 
 function test_ascii_fast_path_agrees(): test.TestOutcome {
@@ -345,7 +345,7 @@ function test_ascii_fast_path_agrees(): test.TestOutcome {
   if (0xB5 as char).to_upper() as i32 != 0x39C {
     return test.fail("µ -> Μ across the boundary");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_alternating_run(): test.TestOutcome {
@@ -364,7 +364,7 @@ function test_alternating_run(): test.TestOutcome {
   if (0x12F as char).to_upper() as i32 != 0x12E {
     return test.fail("į -> Į");
   }
-  return test.assert_eq("ăćĕ".to_upper(), "ĂĆĔ");
+  test.assert_eq("ăćĕ".to_upper(), "ĂĆĔ")
 }
 
 function test_large_delta_and_non_bmp(): test.TestOutcome {
@@ -377,22 +377,22 @@ function test_large_delta_and_non_bmp(): test.TestOutcome {
   if (0x10428 as char).to_upper() as i32 != 0x10400 {
     return test.fail("Deseret lower -> upper");
   }
-  return test.assert_eq("𐐨𐐩".to_upper(), "𐐀𐐁");
+  test.assert_eq("𐐨𐐩".to_upper(), "𐐀𐐁")
 }
 
 function test_invalid_utf8_replaced(): test.TestOutcome {
   let bad: u8[] = [65 as u8, 200 as u8, 66 as u8];
-  return test.assert_eq(unsafe { string_from_bytes_unchecked(bad) }.to_lower(), "a�b");
+  test.assert_eq(unsafe { string_from_bytes_unchecked(bad) }.to_lower(), "a�b")
 }
 
 function test_grapheme_end(): test.TestOutcome {
   let text = "á🇯🇵\r\n";
-  return test.assert_true(unicode.grapheme_end(text, 0) == Some(3)
+  test.assert_true(unicode.grapheme_end(text, 0) == Some(3)
     && unicode.grapheme_end(text, 3) == Some(11)
     && unicode.grapheme_end(text, 11) == Some(13)
     && unicode.grapheme_end(text, 2).is_none()
     && unicode.grapheme_end(text, -1).is_none()
-    && unicode.grapheme_end(text, text.len()).is_none());
+    && unicode.grapheme_end(text, text.len()).is_none())
 }
 
 function main(): i32 {
@@ -432,5 +432,5 @@ function main(): i32 {
   r = r.it("alternating run", test_alternating_run);
   r = r.it("big delta/non-BMP", test_large_delta_and_non_bmp);
   r = r.it("invalid utf-8", test_invalid_utf8_replaced);
-  return r.finish();
+  r.finish()
 }

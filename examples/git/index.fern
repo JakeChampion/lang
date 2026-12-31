@@ -22,22 +22,22 @@ pub struct Built { idx: u8[], rev: u8[], name: string, data: string, input_count
 pub struct Options { width: i32, version: i32, limit: i64, level: i32 }
 
 pub function options(a: i32): Options {
-  return Options { width: a, version: 2, limit: 2147483647, level: 1 };
+  Options { width: a, version: 2, limit: 2147483647, level: 1 }
 }
 
 function be32(out: u8[], n: i64): u8[] {
-  return out.append((n >> 24 & 255) as u8).append((n >> 16 & 255) as u8).append((n >> 8 & 255) as u8).append((n & 255) as u8);
+  out.append((n >> 24 & 255) as u8).append((n >> 16 & 255) as u8).append((n >> 8 & 255) as u8).append((n & 255) as u8)
 }
 
 // The messages of a packfile that is not sound are the text of git on the
 // standard error output, with a line "fatal: ..." at the end.
 function bad_object(at: i64, why: string): string {
-  return "fatal: pack has bad object at offset " + at.to_string() + ": " + why;
+  "fatal: pack has bad object at offset " + at.to_string() + ": " + why
 }
 
 // The message of zlib for a stream that is not sound.
 function zlib_message(what: string): string {
-  return match what {
+  match what {
     "a bit pattern that is no code length code" => "invalid code lengths set",
     "a bit pattern that is no distance code" => "invalid distance code",
     "a bit pattern that is no literal/length code" => "invalid literal/length code",
@@ -55,25 +55,25 @@ function zlib_message(what: string): string {
     "no end-of-block code" => "invalid code -- missing end-of-block",
     "too many length or distance codes" => "too many length or distance symbols",
     _ => what,
-  };
+  }
 }
 
 // The messages of git for a zlib stream at `at` that zlib refuses with
 // `message`.
 function data_error(at: i64, message: string): string {
-  return "error: inflate: data stream error (" + message + ")\n" + bad_object(at, "inflate returned -3");
+  "error: inflate: data stream error (" + message + ")\n" + bad_object(at, "inflate returned -3")
 }
 
 // The messages of git for an inflate that fails with `e`: Z_DATA_ERROR,
 // or Z_BUF_ERROR when the stream makes more bytes than the header tells.
 function inflate_error(at: i64, e: deflate.InflateError): string {
-  return match e {
+  match e {
     OutputLimit => bad_object(at, "inflate returned -5"),
     Malformed(what) => data_error(at, zlib_message(what)),
     BadChecksum => data_error(at, "incorrect data check"),
     BadHeader(_) => data_error(at, "incorrect header check"),
     _ => data_error(at, e.message()),
-  };
+  }
 }
 
 // The place after the zlib stream at `at` of `data`, which makes `size`
@@ -119,7 +119,7 @@ function stream_end(data: string, at: i64, size: i32, start: i64): Result[i64, s
   if got.out.len() != size {
     return Err(bad_object(start, "inflate returned 1"));
   }
-  return Ok((end + 4) as i64);
+  Ok((end + 4) as i64)
 }
 
 // The place after the object at `at`, or the message of git for an object
@@ -175,7 +175,7 @@ function object_end(data: string, at: i64, raw: i32): Result[i64, string] {
   if size > 1073741824 {
     return Err(bad_object(at, "inflate returned -5"));
   }
-  return stream_end(data, i as i64, size as i32, at);
+  stream_end(data, i as i64, size as i32, at)
 }
 
 // The offset of each object of the packfile, and the place after the last.
@@ -186,7 +186,7 @@ function offsets_of(data: string, count: i32, raw: i32): Result[i64[], string] {
     offsets = offsets.append(at);
     at = object_end(data, at, raw)?;
   }
-  return Ok(offsets.append(at));
+  Ok(offsets.append(at))
 }
 
 // True if an object of the packfile starts at `at`.
@@ -201,13 +201,13 @@ function starts(offsets: i64[], at: i64): bool {
       hi = mid;
     }
   }
-  return lo < offsets.len() - 1 && offsets[lo] == at;
+  lo < offsets.len() - 1 && offsets[lo] == at
 }
 
 // The source of the objects of the packfile: a delta by offset reads its
 // base only at the start of an object.
 function source(data: string, offsets: i64[], base: (u8[]) => i64, raw: i32): pack.Source {
-  return pack.Source { part: (at: i64, most: i32): pack.Window => if starts(offsets, at) { pack.whole(data, raw) } else { pack.Window { bytes: "", shift: at, width: raw } }, base: base };
+  pack.Source { part: (at: i64, most: i32): pack.Window => if starts(offsets, at) { pack.whole(data, raw) } else { pack.Window { bytes: "", shift: at, width: raw } }, base: base }
 }
 
 // The names of the objects from `first` to `end`, in order. An object whose
@@ -225,7 +225,7 @@ pub function names_part(data: string, offsets: i64[], first: i32, end: i32, raw:
       Err(_) => "",
     });
   }
-  return names;
+  names
 }
 
 // The first object of each part, and the count of objects at the end. Each
@@ -240,7 +240,7 @@ pub function parts_of(offsets: i64[], parts: i32): i32[] {
       cuts = cuts.append(i);
     }
   }
-  return cuts.append(count);
+  cuts.append(count)
 }
 
 // The names of the objects that wait for the name of a base, in rounds.
@@ -285,7 +285,7 @@ function resolved(data: string, offsets: i64[], own names: string[], raw: i32): 
       return Named { names: names, left: left };
     }
   }
-  return Named { names: names, left: 0 };
+  Named { names: names, left: 0 }
 }
 
 // The bytes of an object of the packfile with its header: the kind, the
@@ -301,16 +301,16 @@ function packed_object(o: objects.Object, kind: i32, level: i32): u8[] {
     c = (size & 127) as i32;
     size >>= 7;
   }
-  return out.append(c as u8).concat(deflate.zlib_compress_in(o.body, level, 4096));
+  out.append(c as u8).concat(deflate.zlib_compress_in(o.body, level, 4096))
 }
 
 function kind_number(kind: string): i32 {
-  return match kind {
+  match kind {
     "commit" => 1,
     "tree" => 2,
     "blob" => 3,
     _ => 4,
-  };
+  }
 }
 
 // The packfile with the objects `bases` at its end, and the offsets of
@@ -325,7 +325,7 @@ function completed(data: string, offsets: i64[], bases: objects.Object[], o: Opt
   }
   let n = (ends.len() - 1) as i64;
   body = body.with(8, (n >> 24 & 255) as u8).with(9, (n >> 16 & 255) as u8).with(10, (n >> 8 & 255) as u8).with(11, (n & 255) as u8);
-  return (unsafe { string_from_bytes_unchecked(body.concat(objects.digest(o.width, body))) }, ends);
+  (unsafe { string_from_bytes_unchecked(body.concat(objects.digest(o.width, body))) }, ends)
 }
 
 // The place of the object at the offset `at`, or -1.
@@ -340,7 +340,7 @@ function place_of(offsets: i64[], at: i64): i32 {
       hi = mid;
     }
   }
-  return if lo < offsets.len() - 1 && offsets[lo] == at { lo } else { -1 };
+  if lo < offsets.len() - 1 && offsets[lo] == at { lo } else { -1 }
 }
 
 // The deltas of a thin pack before its bases are known: the names of the
@@ -373,7 +373,7 @@ function resolves(t: Thin, place: i32, added: string[]): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 // The objects of the repository that `fix_unresolved_deltas` of git adds
@@ -409,7 +409,7 @@ function thin_bases(data: string, offsets: i64[], names: string[], o: Options, l
       }
     }
   }
-  return out;
+  out
 }
 
 // The objects of the repository that are the bases of the deltas by name
@@ -426,7 +426,7 @@ function local_bases(data: string, offsets: i64[], wanted: i32[], a: i32, local:
       }
     }
   }
-  return (all, all_names);
+  (all, all_names)
 }
 
 // The object count in a supported pack header.
@@ -441,7 +441,7 @@ pub function header_count(data: string): Result[i32, string] {
     let v = data[4] as i64 << 24 | data[5] as i64 << 16 | data[6] as i64 << 8 | data[7] as i64;
     return Err("fatal: pack version " + v.to_string() + " unsupported");
   }
-  return Ok(data[8] as i32 << 24 | data[9] as i32 << 16 | data[10] as i32 << 8 | data[11] as i32);
+  Ok(data[8] as i32 << 24 | data[9] as i32 << 16 | data[10] as i32 << 8 | data[11] as i32)
 }
 
 // Locate the trailer by reading the declared objects, then verify it.
@@ -462,7 +462,7 @@ pub function checked_offsets(data: string, count: i32, raw: i32): Result[i64[], 
   if end + raw != data.len() {
     return Err("fatal: pack has junk at the end");
   }
-  return Ok(offsets);
+  Ok(offsets)
 }
 
 // The index of the packfile `data`. `first` gives the names of the objects
@@ -500,7 +500,7 @@ pub function build_with(data: string, o: Options, first: (string, i64[]) => stri
     return Err("fatal: pack has " + named.left.to_string() + " unresolved delta" + (if named.left == 1 { "" } else { "s" }));
   }
   let sum = objects.part(whole, whole.len() - raw, whole.len()).bytes();
-  return Ok(Built { idx: idx_bytes(whole, ends, named.names, sum, o), rev: rev_bytes(ends, named.names, sum, o.width), name: hex.encode(sum), data: whole, input_count: count });
+  Ok(Built { idx: idx_bytes(whole, ends, named.names, sum, o), rev: rev_bytes(ends, named.names, sum, o.width), name: hex.encode(sum), data: whole, input_count: count })
 }
 
 // The places of the objects in the order of their names.
@@ -509,7 +509,7 @@ function by_name(names: string[]): i32[] {
   for i in 0..names.len() {
     order = order.append(i);
   }
-  return cmp.sort_by(order, (a: i32, b: i32): i32 => names[a].cmp(names[b]));
+  cmp.sort_by(order, (a: i32, b: i32): i32 => names[a].cmp(names[b]))
 }
 
 // The bytes of the index of the objects that start at `ends`.
@@ -559,7 +559,7 @@ function idx_bytes(data: string, ends: i64[], names: string[], sum: u8[], o: Opt
     idx = idx.concat(crcs).concat(at).concat(wide);
   }
   idx = idx.concat(sum);
-  return idx.concat(objects.digest(o.width, idx));
+  idx.concat(objects.digest(o.width, idx))
 }
 
 // The bytes of the reverse index: the place in the index of each object, in
@@ -576,10 +576,10 @@ function rev_bytes(ends: i64[], names: string[], sum: u8[], a: i32): u8[] {
     rev = be32(rev, place[i] as i64);
   }
   rev = rev.concat(sum);
-  return rev.concat(objects.digest(a, rev));
+  rev.concat(objects.digest(a, rev))
 }
 
 // The index of the packfile `data`, with each name from this process.
 pub function build(data: string, o: Options): Result[Built, string] {
-  return build_with(data, o, (d: string, offsets: i64[]): string[][] => [names_part(d, offsets, 0, offsets.len() - 1, o.width)], (name: string): Option[objects.Object] => None);
+  build_with(data, o, (d: string, offsets: i64[]): string[][] => [names_part(d, offsets, 0, offsets.len() - 1, o.width)], (name: string): Option[objects.Object] => None)
 }

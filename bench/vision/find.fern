@@ -15,7 +15,7 @@ import "std/vision/page";
 import "../scan/pgm";
 
 function plane(path: string): Option[vision.Gray] {
-  return read_file_bytes(path).ok().and_then((b: u8[]): Option[vision.Gray] => pgm.picture(b));
+  read_file_bytes(path).ok().and_then((b: u8[]): Option[vision.Gray] => pgm.picture(b))
 }
 
 // The line of the picture with the planes `planes`: one plane for a grey
@@ -38,7 +38,7 @@ function line(planes: [vision.Gray], runs: i32): string {
   } else {
     words = words.append("none");
   }
-  return words.append(best.to_string()).join(" ");
+  words.append(best.to_string()).join(" ")
 }
 
 function main(): i32 {
@@ -60,5 +60,5 @@ function main(): i32 {
     print(if planes.len() == count { line(planes, runs) } else { "bad" });
     i += count;
   }
-  return 0;
+  0
 }

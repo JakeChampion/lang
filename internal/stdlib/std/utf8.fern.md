@@ -55,7 +55,7 @@ import "core/utf8_scalar";
 ```fern
 <<2 pub function decode_at(s: string, i: i32): Option[(i32, i32)]>>=
 pub function decode_at(s: string, i: i32): Option[(i32, i32)] {
-  return decode_bytes_at(s.as_bytes(), i);
+  decode_bytes_at(s.as_bytes(), i)
 }
 
 // Decode a scalar at a byte offset, including in a buffer with malformed UTF-8.
@@ -131,7 +131,7 @@ pub function decode_bytes_at(s: [u8], i: i32): Option[(i32, i32)] {
     }
     return Some((cp4, 4));
   }
-  return None;
+  None
 }
 
 pub function char_from_i32(n: i32): Option[char] {
@@ -141,11 +141,11 @@ pub function char_from_i32(n: i32): Option[char] {
   if n >= 55296 && n <= 57343 {
     return None;
   }
-  return Some(n as char);
+  Some(n as char)
 }
 
 pub function encode(ch: char): string {
-  return utf8_scalar.from_codepoint(ch);
+  utf8_scalar.from_codepoint(ch)
 }
 ```
 ### `3 pub function is_valid(s: string): bool`
@@ -153,13 +153,13 @@ pub function encode(ch: char): string {
 ```fern
 <<3 pub function is_valid(s: string): bool>>=
 pub function is_valid(s: string): bool {
-  return valid_prefix(s) == s.len();
+  valid_prefix(s) == s.len()
 }
 
 // The length of the longest valid prefix: the offset of the first invalid
 // sequence, or the whole length.
 pub function valid_prefix(s: string): i32 {
-  return __scalar_prefix(s, __lanes_prefix(s, s.as_bytes()));
+  __scalar_prefix(s, __lanes_prefix(s, s.as_bytes()))
 }
 
 // Checks 16 bytes in each step, by the method of Keiser and Lemire,
@@ -216,7 +216,7 @@ function __lanes_prefix(s: string, b: [u8]): i32 {
     }
     at += 16;
   }
-  return __sequence_start(b, at);
+  __sequence_start(b, at)
 }
 
 // The start of the last sequence before `at`, which can be incomplete, or
@@ -233,7 +233,7 @@ function __sequence_start(b: [u8], at: i32): i32 {
     }
     j -= 1;
   }
-  return at;
+  at
 }
 
 // The length of the longest valid prefix of `s`. `from` is the start of a
@@ -312,7 +312,7 @@ function __scalar_prefix(s: string, from: i32): i32 {
       return i;
     }
   }
-  return n;
+  n
 }
 
 // The byte offset of the first sequence that is not valid UTF-8.
@@ -323,11 +323,11 @@ impl error.Error for Utf8Error {}
 impl cmp.Display for Utf8Error {}
 
 pub function (e: Utf8Error) message(): string {
-  return "invalid UTF-8 at byte " + e.offset.to_string();
+  "invalid UTF-8 at byte " + e.offset.to_string()
 }
 
 pub function (e: Utf8Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function from_bytes(b: [u8]): Result[string, Utf8Error] {
@@ -339,7 +339,7 @@ pub function from_bytes(b: [u8]): Result[string, Utf8Error] {
   if valid == s.len() {
     return Ok(s);
   }
-  return Err(Utf8Error { offset: valid });
+  Err(Utf8Error { offset: valid })
 }
 
 // Returns the ten payload bits of a three-byte UTF-16 surrogate, or -1.
@@ -352,7 +352,7 @@ function surrogate_bits(bytes: [u8], i: i32, prefix: i32): i32 {
   if (middle & 0xf0) != prefix || (last & 0xc0) != 0x80 {
     return -1;
   }
-  return (middle & 15) << 6 | last & 63;
+  (middle & 15) << 6 | last & 63
 }
 
 // Java modified UTF-8 encodes NUL in two bytes and a supplementary
@@ -392,7 +392,7 @@ pub(package) function normalize_modified(bytes: [u8], replace_unpaired: bool): u
     out = out.append(b);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function from_bytes_lossy(b: [u8]): string {
@@ -403,11 +403,11 @@ pub function from_bytes_lossy(b: [u8]): string {
   if is_valid(s) {
     return s;
   }
-  return encode_all(s.chars());
+  encode_all(s.chars())
 }
 
 pub function encode_all(cps: char[]): string {
-  return utf8_scalar.from_codepoints(cps);
+  utf8_scalar.from_codepoints(cps)
 }
 
 pub function codepoint_at(s: string, byte_index: i32): Option[char] {
@@ -439,7 +439,7 @@ pub function char_at(s: string, index: i32): Option[string] {
     }
     cp_idx += 1;
   }
-  return None;
+  None
 }
 ```
 ### `4 pub function is_char_boundary(s: string, i: i32): bool`
@@ -455,7 +455,7 @@ pub function is_char_boundary(s: string, i: i32): bool {
     return true;
   }
   let b = s[i] as i32;
-  return b < 128 || b >= 192;
+  b < 128 || b >= 192
 }
 
 pub function floor_char_boundary(s: string, i: i32): i32 {
@@ -474,7 +474,7 @@ pub function floor_char_boundary(s: string, i: i32): i32 {
     }
     j -= 1;
   }
-  return 0;
+  0
 }
 
 pub function ceil_char_boundary(s: string, i: i32): i32 {
@@ -493,7 +493,7 @@ pub function ceil_char_boundary(s: string, i: i32): i32 {
     }
     j += 1;
   }
-  return n;
+  n
 }
 
 pub function substring(s: string, start: i32, end: i32): string {
@@ -528,7 +528,7 @@ pub function substring(s: string, start: i32, end: i32): string {
   if byte_end < byte_start {
     return "";
   }
-  return slice_unchecked(s, byte_start, byte_end) + "";
+  slice_unchecked(s, byte_start, byte_end) + ""
 }
 
 pub function (s: string) chars(): char[] {
@@ -540,6 +540,6 @@ pub function (s: string) chars(): char[] {
     out = out.append(utf8_scalar.decode_at(s, i, step) as char);
     i += step;
   }
-  return out;
+  out
 }
 ```

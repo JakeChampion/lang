@@ -35,7 +35,7 @@ function main(): i32 {
   if group_text(m, "method") == "GET" && m.group_index("path").unwrap_or(0) == 2 && swapped == "1=a 2=b" {
     return result;
   }
-  return 0;
+  0
 }
 
 function compiled(pat: string): regex.Regex {

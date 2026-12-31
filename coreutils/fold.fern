@@ -8,23 +8,23 @@ import "./lib/tabs";
 import "./lib/gnulib_tables";
 
 function opt_bytes(): i32 {
-  return 1;
+  1
 }
 
 function opt_chars(): i32 {
-  return 4;
+  4
 }
 
 function opt_spaces(): i32 {
-  return 2;
+  2
 }
 
 function opt_width(): i32 {
-  return 3;
+  3
 }
 
 function opt_digit(d: i32): i32 {
-  return 10 + d;
+  10 + d
 }
 
 function help_text(): string {
@@ -40,31 +40,31 @@ function help_text(): string {
   out += "  -w, --width=WIDTH   use WIDTH columns instead of 80\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function block_size(): i32 {
-  return 16384;
+  16384
 }
 
 function digit_of(id: i32): string {
-  return slice_unchecked("0123456789", id - 10, id - 9) + "";
+  slice_unchecked("0123456789", id - 10, id - 9) + ""
 }
 
 function is_digit(c: i32): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function is_blank(c: i32): bool {
-  return c == 32 || c == 9;
+  c == 32 || c == 9
 }
 
 function width_max(): u64 {
-  return 18446744073709551606 as u64;
+  18446744073709551606 as u64
 }
 
 function width_of(text: string): u64 {
@@ -108,26 +108,26 @@ function width_of(text: string): u64 {
     gnu.error("invalid number of columns: " + gnu.quote(text) + ": " + gnu.erange_text());
     exit(1);
   }
-  return value;
+  value
 }
 
 function count_columns(): i32 {
-  return 0;
+  0
 }
 
 function count_bytes_mode(): i32 {
-  return 1;
+  1
 }
 
 function count_chars(): i32 {
-  return 2;
+  2
 }
 
 function byte_width(c: i32, mode: i32): i32 {
   if mode == count_columns() && c == 0 {
     return 0;
   }
-  return 1;
+  1
 }
 
 function advance(column: u64, lastw: i32, c: i32, mode: i32): (u64, i32) {
@@ -147,7 +147,7 @@ function advance(column: u64, lastw: i32, c: i32, mode: i32): (u64, i32) {
     return (column + (8 as u64 - column % (8 as u64)), lastw);
   }
   let w = byte_width(c, mode);
-  return (column + w as u64, w);
+  (column + w as u64, w)
 }
 
 // Both byte and character widths keep a complete locale character on one line.
@@ -161,7 +161,7 @@ function character_step(buf: u8[], at: i32, column: u64, lastw: i32, mode: i32, 
     return (column + w as u64, w, n);
   }
   let step = advance(column, lastw, buf[at] as i32, mode);
-  return (step.0, step.1, 1);
+  (step.0, step.1, 1)
 }
 
 pub function main(): i32 {
@@ -208,7 +208,7 @@ pub function main(): i32 {
   if files.len() == 0 {
     files = files.append("-");
   }
-  return run(files, width, mode, break_spaces);
+  run(files, width, mode, break_spaces)
 }
 
 function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
@@ -495,7 +495,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
   if !ok {
     return 1;
   }
-  return 0;
+  0
 }
 
 function break_before(s: u8[], start: i32, limit: i32, break_spaces: bool, blanks: locale.Class): i32 {
@@ -516,7 +516,7 @@ function break_before(s: u8[], start: i32, limit: i32, break_spaces: bool, blank
       }
     }
   }
-  return limit;
+  limit
 }
 
 function special_at(s: u8[], from: i32, specials: u8[]): i32 {
@@ -524,5 +524,5 @@ function special_at(s: u8[], from: i32, specials: u8[]): i32 {
   if at == s.len() {
     return -1;
   }
-  return at;
+  at
 }

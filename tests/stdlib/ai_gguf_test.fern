@@ -7,15 +7,15 @@ import "std/test";
 import "./ai_gguf_vectors" as vectors;
 
 function four(n: i32): u8[] {
-  return [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8];
+  [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8]
 }
 
 function eight(n: i32): u8[] {
-  return four(n).concat([0u8, 0u8, 0u8, 0u8]);
+  four(n).concat([0u8, 0u8, 0u8, 0u8])
 }
 
 function text(s: string): u8[] {
-  return eight(s.len()).concat(s.as_bytes());
+  eight(s.len()).concat(s.as_bytes())
 }
 
 // The entry of a tensor: its name, its extents with the last first, the
@@ -25,7 +25,7 @@ function entry(name: string, extents: i32[], kind: i32, place: i32): u8[] {
   for extent in extents {
     out = out.concat(eight(extent));
   }
-  return out.concat(four(kind)).concat(eight(place));
+  out.concat(four(kind)).concat(eight(place))
 }
 
 // The header of a file with `fields` fields in `meta` and `tensors`
@@ -36,7 +36,7 @@ function head(fields: i32, meta: u8[], tensors: i32, entries: u8[], alignment: i
   while out.len() % alignment != 0 {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 // 1.0 and -2.0 as F32, and as F16.
@@ -50,7 +50,7 @@ function block(): u8[] {
   for i in 4..32 {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 // One field of each type. The file needs none of them.
@@ -63,7 +63,7 @@ function meta(): u8[] {
   // An array of two arrays of bytes.
   out = out.concat(text("some.arrays")).concat(four(9)).concat(four(9)).concat(eight(2));
   out = out.concat(four(0)).concat(eight(1)).concat([1u8]).concat(four(7)).concat(eight(2)).concat([0u8, 1u8]);
-  return out;
+  out
 }
 
 const FIELDS: i32 = 6;
@@ -77,7 +77,7 @@ function mixed(): u8[] {
   while data.len() < 64 {
     data = data.append(9u8);
   }
-  return head(FIELDS, meta(), 4, entries, 32).concat(data).concat(block()).concat(block()).concat([9u8, 9u8, 9u8, 9u8]).concat(block());
+  head(FIELDS, meta(), 4, entries, 32).concat(data).concat(block()).concat(block()).concat([9u8, 9u8, 9u8, 9u8]).concat(block())
 }
 
 function why[T](r: Result[T, gguf.Error]): string {
@@ -112,7 +112,7 @@ function test_header(): test.TestOutcome {
     return test.fail("find does not give norm");
   };
   let got = lines.join("\n") + "\n" + h.len().to_string() + " " + found.count.to_string() + " " + h.find("gone").is_none().to_string() + " " + (data % 32).to_string();
-  return test.assert_eq(got, "bias F32 [2] 0 2 8 false\nnorm F16 [2] 8 2 4 false\nblk.3.attn_q.weight Q8_0 [2,32] 64 64 68 true\nsteps Q8_0 [32] 136 32 34 false\n4 2 true 0");
+  test.assert_eq(got, "bias F32 [2] 0 2 8 false\nnorm F16 [2] 8 2 4 false\nblk.3.attn_q.weight Q8_0 [2,32] 64 64 68 true\nsteps Q8_0 [32] 136 32 34 false\n4 2 true 0")
 }
 
 function test_values(): test.TestOutcome {
@@ -137,7 +137,7 @@ function test_values(): test.TestOutcome {
     return test.fail("there is no matrix");
   };
   parts = parts.append("w " + w.is_matrix(2, 32).to_string() + " " + w.blocks.len().to_string() + " " + w.data.len().to_string() + " " + w.at(1).to_string() + " " + w.at(34).to_string() + " " + w.at(35).to_string());
-  return test.assert_eq(parts.join(", "), "bias 1 -2 of 2, norm 1 -2 of 2, steps 1 -1.5 63.5 -64 0 of 32, w true 68 0 -1.5 63.5 -64");
+  test.assert_eq(parts.join(", "), "bias 1 -2 of 2, norm 1 -2 of 2, steps 1 -1.5 63.5 -64 0 of 32, w true 68 0 -1.5 63.5 -64")
 }
 
 // The data starts at a multiple of the alignment that the file gives.
@@ -152,7 +152,7 @@ function test_alignment(): test.TestOutcome {
     return test.fail("the file does not parse");
   };
   let zero = head(1, text("general.alignment").concat(four(4)).concat(four(0)), 1, entry("bias", [2], 0, 0), 32).concat(WIDE);
-  return test.assert_eq((h.entries[0].start - (file.len() - 8) as i64).to_string() + " " + (h.entries[0].start % 64i64).to_string() + " " + why(gguf.parse(zero)), "0 0 gguf: the header has no correct alignment");
+  test.assert_eq((h.entries[0].start - (file.len() - 8) as i64).to_string() + " " + (h.entries[0].start % 64i64).to_string() + " " + why(gguf.parse(zero)), "0 0 gguf: the header has no correct alignment")
 }
 
 // Each start of the file that is shorter than the header gives TooShort,
@@ -168,7 +168,7 @@ function test_short(): test.TestOutcome {
     }
     n += 1;
   }
-  return test.assert_eq(wrong.to_string() + " " + why(gguf.header(file[0:end])) + ", " + why(gguf.parse(file[0:end])) + ", " + why(gguf.parse(file[0:file.len() - 1])), "0 ok, gguf: the data of the tensor bias is not inside the file, gguf: the data of the tensor steps is not inside the file");
+  test.assert_eq(wrong.to_string() + " " + why(gguf.header(file[0:end])) + ", " + why(gguf.parse(file[0:end])) + ", " + why(gguf.parse(file[0:file.len() - 1])), "0 ok, gguf: the data of the tensor bias is not inside the file, gguf: the data of the tensor steps is not inside the file")
 }
 
 // A change of one byte of the header gives a header or an error, and the
@@ -184,17 +184,17 @@ function test_changed_bytes(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq((good > 0 && good < 4 * end).to_string(), "true");
+  test.assert_eq((good > 0 && good < 4 * end).to_string(), "true")
 }
 
 function test_start(): test.TestOutcome {
   let file = mixed();
   let got = [why(gguf.parse(file.with(0, 72u8))), why(gguf.parse(file.with(4, 2u8))), why(gguf.parse(file.with(15, 1u8))), why(gguf.parse(file.with(11, 64u8))), why(gguf.parse(file.with(23, 128u8)))];
-  return test.assert_eq(got.join(", "), "gguf: the file does not start with GGUF, gguf: the file has the version 2, which is not supported, gguf: the header has no correct number of tensors, gguf: the header has no correct number of tensors, gguf: the header has no correct number of fields");
+  test.assert_eq(got.join(", "), "gguf: the file does not start with GGUF, gguf: the file has the version 2, which is not supported, gguf: the header has no correct number of tensors, gguf: the header has no correct number of tensors, gguf: the header has no correct number of fields")
 }
 
 function one(entries: u8[], tensors: i32, data: u8[]): string {
-  return why(gguf.parse(head(0, [], tensors, entries, 32).concat(data)));
+  why(gguf.parse(head(0, [], tensors, entries, 32).concat(data)))
 }
 
 function test_entries(): test.TestOutcome {
@@ -225,11 +225,11 @@ function test_entries(): test.TestOutcome {
     "ok",
     "gguf: the header has no correct name of a tensor",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function field(name: string, kind: i32, value: u8[]): string {
-  return why(gguf.parse(head(1, text(name).concat(four(kind)).concat(value), 0, [], 1)));
+  why(gguf.parse(head(1, text(name).concat(four(kind)).concat(value), 0, [], 1)))
 }
 
 function test_fields(): test.TestOutcome {
@@ -256,7 +256,7 @@ function test_fields(): test.TestOutcome {
     "gguf: the bytes end before the end of the header",
     "ok",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // `fill` gives the values of a part of a tensor, at an index of the
@@ -273,7 +273,7 @@ function test_fill(): test.TestOutcome {
     parts = parts.append(v.to_string());
   }
   let sizes = gguf.F32.size(3).to_string() + " " + gguf.F16.size(3).to_string() + " " + gguf.Q8.size(64).to_string();
-  return test.assert_eq(parts.join(" ") + ", " + sizes, "9 0 1 -1.5 1 -1.5 0 9 1 -2 -2 9, 12 6 68");
+  test.assert_eq(parts.join(" ") + ", " + sizes, "9 0 1 -1.5 1 -1.5 0 9 1 -2 -2 9, 12 6 68")
 }
 
 // The first index of `got` whose bits are not `bits`, or -1.
@@ -286,7 +286,7 @@ function first_other(got: [f32], bits: [i32]): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // `fill` gives the bits that the gguf library of llama.cpp gives for the
@@ -302,7 +302,7 @@ function test_small_blocks(): test.TestOutcome {
   for n in got {
     firsts = firsts.append(n.to_string());
   }
-  return test.assert_eq(firsts.join(" ") + ", " + part[0].to_string() + " " + part[257].to_string() + ", " + sizes, "-1 -1 -1 -1, 9 0, 36 40 420");
+  test.assert_eq(firsts.join(" ") + ", " + part[0].to_string() + " " + part[257].to_string() + ", " + sizes, "-1 -1 -1 -1, 9 0, 36 40 420")
 }
 
 // A file with a matrix of each small type: 3 rows of Q4_0, 3 rows of
@@ -321,7 +321,7 @@ function small(): u8[] {
   while data.len() < 768 {
     data = data.append(9u8);
   }
-  return head(FIELDS, meta(), 4, entries, 32).concat(data).concat(vectors.q4_bytes()[0:18]);
+  head(FIELDS, meta(), 4, entries, 32).concat(data).concat(vectors.q4_bytes()[0:18])
 }
 
 // The largest difference between a value of `t` and the value with the
@@ -340,7 +340,7 @@ function worst(t: tensor.Tensor, bits: [i32]): f32 {
       out = out.max(off / most);
     }
   }
-  return out;
+  out
 }
 
 // `tensors` keeps a matrix of Q4_0, and it makes blocks of 8 bits from a
@@ -373,7 +373,7 @@ function test_small_matrices(): test.TestOutcome {
   // Half a step of 1/127 of the largest value, and the step as an F16.
   let near = worst(k, vectors.q4_least_bits()) < 0.0045f32 && worst(e, vectors.q6_bits()) < 0.0045f32;
   let vector = steps.nibbles.len().to_string() + " " + first_other(steps.data, vectors.q4_bits()[0:32]).to_string();
-  return test.assert_eq(kept + ", " + made + " " + near.to_string() + ", " + vector, "true 54 0 -1, true 102 true 816 true, 0 -1");
+  test.assert_eq(kept + ", " + made + " " + near.to_string() + ", " + vector, "true 54 0 -1, true 102 true 816 true, 0 -1")
 }
 
 // A matrix of blocks whose last extent is not a number of blocks is an
@@ -386,7 +386,7 @@ function test_small_shapes(): test.TestOutcome {
     one(entry("w", [32, 8], 14, 0), 1, vectors.q6_bytes()),
     one(entry("w", [32, 1], 2, 0), 1, none.concat(vectors.q4_bytes()[0:17])),
   ];
-  return test.assert_eq(got.join(", "), "gguf: the tensor w has a shape that is not correct, gguf: the tensor w has a shape that is not correct, gguf: the tensor w has a shape that is not correct, gguf: the data of the tensor w is not inside the file");
+  test.assert_eq(got.join(", "), "gguf: the tensor w has a shape that is not correct, gguf: the tensor w has a shape that is not correct, gguf: the tensor w has a shape that is not correct, gguf: the data of the tensor w is not inside the file")
 }
 
 function test_names(): test.TestOutcome {
@@ -395,7 +395,7 @@ function test_names(): test.TestOutcome {
   for name in names {
     got = got.append(gguf.model_name(name));
   }
-  return test.assert_eq(got.join(" "), "model.embed_tokens.weight model.norm.weight lm_head.weight model.layers.0.self_attn.q_proj.weight model.layers.27.self_attn.o_proj.weight model.layers.3.self_attn.k_norm.weight model.layers.3.input_layernorm.weight model.layers.3.post_attention_layernorm.weight model.layers.12.mlp.down_proj.weight blk.1.other blk.weight rope_freqs.weight");
+  test.assert_eq(got.join(" "), "model.embed_tokens.weight model.norm.weight lm_head.weight model.layers.0.self_attn.q_proj.weight model.layers.27.self_attn.o_proj.weight model.layers.3.self_attn.k_norm.weight model.layers.3.input_layernorm.weight model.layers.3.post_attention_layernorm.weight model.layers.12.mlp.down_proj.weight blk.1.other blk.weight rope_freqs.weight")
 }
 
 function main(): i32 {
@@ -413,5 +413,5 @@ function main(): i32 {
   r = r.it("a matrix of each small type", test_small_matrices);
   r = r.it("a matrix of small blocks with a wrong shape", test_small_shapes);
   r = r.it("the name of a checkpoint for the name of a file", test_names);
-  return r.finish();
+  r.finish()
 }

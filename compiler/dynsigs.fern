@@ -18,7 +18,7 @@ pub function dyn_result(ty: string, name: string, reqs: ast.TraitReq[]): Option[
       }
     }
   }
-  return None;
+  None
 }
 
 // `ty` with the instance of each generic struct that `made` knows. The pass
@@ -28,7 +28,7 @@ pub function struct_instances(ty: string, made: (string) => bool): string {
   if !util.contains(ty, "[") {
     return ty;
   }
-  return typeref.render_type_ref(instance_ref(typeref.parse_type_ref(ty), made));
+  typeref.render_type_ref(instance_ref(typeref.parse_type_ref(ty), made))
 }
 
 function instance_ref(r: typeref.TypeRef, made: (string) => bool): typeref.TypeRef {
@@ -48,7 +48,7 @@ function instance_ref(r: typeref.TypeRef, made: (string) => bool): typeref.TypeR
       return typeref.TypeRef { ...r, base: name, args: [] };
     }
   }
-  return typeref.TypeRef { ...r, args: args };
+  typeref.TypeRef { ...r, args: args }
 }
 
 pub function exact_trait(tr: string, trait_reqs: ast.TraitReq[]): i32 {
@@ -67,7 +67,7 @@ pub function exact_trait(tr: string, trait_reqs: ast.TraitReq[]): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function named_trait(tr: string, trait_reqs: ast.TraitReq[]): i32 {
@@ -76,7 +76,7 @@ function named_trait(tr: string, trait_reqs: ast.TraitReq[]): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 pub function trait_index(tr: string, reqs: ast.TraitReq[]): i32 {
@@ -92,7 +92,7 @@ pub function trait_index(tr: string, reqs: ast.TraitReq[]): i32 {
   if simple == tr {
     return -1;
   }
-  return named_trait(simple, reqs);
+  named_trait(simple, reqs)
 }
 
 pub function trait_method(req: ast.TraitReq, name: string): Option[ast.FuncDecl] {
@@ -106,7 +106,7 @@ pub function trait_method(req: ast.TraitReq, name: string): Option[ast.FuncDecl]
       return Some(m);
     }
   }
-  return None;
+  None
 }
 
 pub function bracket_open(t: string): i32 {
@@ -126,7 +126,7 @@ pub function bracket_open(t: string): i32 {
     }
     i -= 1;
   }
-  return -1;
+  -1
 }
 
 pub function at_trait_args(ret: string, spelling: string, tparams: string[]): string {
@@ -148,7 +148,7 @@ pub function at_trait_args(ret: string, spelling: string, tparams: string[]): st
   if args.len() == tparams.len() {
     out = typeref.subst_ty(out, tparams, args);
   }
-  return out;
+  out
 }
 
 function pin_eq(entry: string): i32 {
@@ -163,7 +163,7 @@ function pin_eq(entry: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function subst_self_proj(t: string, name: string, val: string): string {
@@ -181,5 +181,5 @@ function subst_self_proj(t: string, name: string, val: string): string {
       i += 1;
     }
   }
-  return out + slice_unchecked(t, run, t.len());
+  out + slice_unchecked(t, run, t.len())
 }

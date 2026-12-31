@@ -13,7 +13,7 @@ function f(n: i32): i32 {
     total += x;
   }
   total += it.sum(0..=n);
-  return total;
+  total
 }
 `
 

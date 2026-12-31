@@ -20,13 +20,13 @@ pub enum Form { DefaultForm, AsmForm, CoreModuleForm, CommandModuleForm, ImageFo
 
 // The name that -emit takes, or "" for the default form.
 pub function form_name(form: Form): string {
-  return match form {
+  match form {
     DefaultForm => "",
     AsmForm => "asm",
     CoreModuleForm => "core-module",
     CommandModuleForm => "command-module",
     ImageForm => "image",
-  };
+  }
 }
 
 pub function form_named(text: string): Option[Form] {
@@ -35,7 +35,7 @@ pub function form_named(text: string): Option[Form] {
       return Some(form);
     }
   }
-  return None;
+  None
 }
 
 pub function entry_module(entry: ast.Module, target: platforms.Target): ast.Module {
@@ -43,7 +43,7 @@ pub function entry_module(entry: ast.Module, target: platforms.Target): ast.Modu
     return entry;
   }
   let stub = rtmodule.template("__wasi_http_handle", [], []);
-  return ast.Module { ...modmerge.merge_module(entry, stub), imports: util.append_all(entry.imports, stub.imports) };
+  ast.Module { ...modmerge.merge_module(entry, stub), imports: util.append_all(entry.imports, stub.imports) }
 }
 
 // http_entry_refused is why a wasm32-wasi-http entry cannot be built, or a
@@ -80,17 +80,17 @@ pub function http_entry_refused(entry: ast.Module, target: platforms.Target): ut
     }
     return none;
   }
-  return util.Diag { ...none, message: "fern: -target wasm32-wasi-http: the program declares no `function handle(req: HttpRequest, plat: platform.Platform): HttpResponse` for the host to call" };
+  util.Diag { ...none, message: "fern: -target wasm32-wasi-http: the program declares no `function handle(req: HttpRequest, plat: platform.Platform): HttpResponse` for the host to call" }
 }
 
 pub function http_refused(why: string): string {
-  return "fern: -target wasm32-wasi-http: the proxy world cannot take this handler: " + why;
+  "fern: -target wasm32-wasi-http: the proxy world cannot take this handler: " + why
 }
 
 pub function wasm_http_core(full: ast.Module, sub: ircore.Sub): string {
   let needs = wasm_ir.needs_of(util.append_all(sub.bodies, sub.extra));
   let host = wasm_ir.component_needs_host(full, sub.switches) || wasm_ir.needs_abort(needs) || wasm_ir.module_extern_needs_heap(full);
-  return wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.component(host), sub);
+  wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.component(host), sub)
 }
 
 pub function wasm_http_component(full: ast.Module, sub: ircore.Sub): wit_compose.Composed {
@@ -104,7 +104,7 @@ pub function wasm_http_component(full: ast.Module, sub: ircore.Sub): wit_compose
   }
   let core = stamped_core(watbin.wat_to_binary(wat), sub.switches);
   let tbody = wit_decode.wit_section_body(watbin.hex_to_bytes(wit_proxy_world.proxy_world_payload()), 7);
-  return wit_compose.compose_http(tbody, core);
+  wit_compose.compose_http(tbody, core)
 }
 
 function declares_extern(full: ast.Module): bool {
@@ -113,7 +113,7 @@ function declares_extern(full: ast.Module): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The world that a wasm32-wasi component imports from. `embedded` marks the
@@ -121,7 +121,7 @@ function declares_extern(full: ast.Module): bool {
 pub struct World { payload: i32[], name: string, embedded: bool }
 
 pub function fern_world(): World {
-  return World { payload: watbin.hex_to_bytes(wit_fern_world.fern_world_payload()), name: "the fern world", embedded: true };
+  World { payload: watbin.hex_to_bytes(wit_fern_world.fern_world_payload()), name: "the fern world", embedded: true }
 }
 
 pub function wasm_component(full: ast.Module, sub: ircore.Sub, world: World): wit_compose.Composed {
@@ -158,7 +158,7 @@ pub function wasm_component(full: ast.Module, sub: ircore.Sub, world: World): wi
   if c.bytes.len() == 0 {
     return wit_compose.Composed { bytes: [], refused: "fern: -target wasm32-wasi: " + world.name + " cannot take this program: " + c.refused };
   }
-  return c;
+  c
 }
 
 struct AsyncPlan { asy: watbin.AsyncSurface, refused: string }
@@ -166,7 +166,7 @@ struct AsyncPlan { asy: watbin.AsyncSurface, refused: string }
 struct AsyncSig { names: string[], types: i32[][], result: i32[], flat: i32, refused: string }
 
 function sig_refused(why: string): AsyncSig {
-  return AsyncSig { names: [], types: [], result: [], flat: 0, refused: why };
+  AsyncSig { names: [], types: [], result: [], flat: 0, refused: why }
 }
 
 function async_type(t: string, mem: bool): i32[] {
@@ -191,7 +191,7 @@ function async_type(t: string, mem: bool): i32[] {
     }
     return out;
   }
-  return [];
+  []
 }
 
 function flat_count(ct: i32[]): i32 {
@@ -201,7 +201,7 @@ function flat_count(ct: i32[]): i32 {
   if ct[0] == 115 || ct[0] == 112 {
     return 2;
   }
-  return 1;
+  1
 }
 
 function async_sig(f: ast.FuncDecl, role: string, mem: bool): AsyncSig {
@@ -230,7 +230,7 @@ function async_sig(f: ast.FuncDecl, role: string, mem: bool): AsyncSig {
       return sig_refused("the result type " + f.ret_type + " is one an " + role + " cannot take yet");
     }
   }
-  return AsyncSig { names: names, types: types, result: rt, flat: flat, refused: "" };
+  AsyncSig { names: names, types: types, result: rt, flat: flat, refused: "" }
 }
 
 function async_plan(full: ast.Module): AsyncPlan {
@@ -257,7 +257,7 @@ function async_plan(full: ast.Module): AsyncPlan {
     }
     lowers = lowers.append(watbin.AsyncLower { iface: f.import_iface, name: f.import_wit, param_names: sg.names, param_types: sg.types, result: sg.result });
   }
-  return AsyncPlan { asy: watbin.AsyncSurface { lifts: lifts, lowers: lowers }, refused: "" };
+  AsyncPlan { asy: watbin.AsyncSurface { lifts: lifts, lowers: lowers }, refused: "" }
 }
 
 function with_streams(f: ast.FuncDecl, sg: AsyncSig): AsyncSig {
@@ -279,11 +279,11 @@ function with_streams(f: ast.FuncDecl, sg: AsyncSig): AsyncSig {
       sg = AsyncSig { ...sg, types: sg.types.with(k, [102, 1, vt]), flat: sg.flat - 1 };
     }
   }
-  return sg;
+  sg
 }
 
 function plan_refused(why: string): AsyncPlan {
-  return AsyncPlan { asy: watbin.AsyncSurface { lifts: [], lowers: [] }, refused: why };
+  AsyncPlan { asy: watbin.AsyncSurface { lifts: [], lowers: [] }, refused: why }
 }
 
 function kebab(id: string): string {
@@ -313,11 +313,11 @@ function kebab(id: string): string {
 }
 
 function kebab_char(c: u8, word_start: bool): bool {
-  return c >= 97 && c <= 122 || c >= 48 && c <= 57 && !word_start;
+  c >= 97 && c <= 122 || c >= 48 && c <= 57 && !word_start
 }
 
 function framed_component(core: i32[], shape: i32): i32[] {
-  return match shape {
+  match shape {
     1 => watbin.component_full_io(core),
     2 => watbin.component_full_io_fs(core),
     3 => watbin.component_full_io_fs_write(core),
@@ -335,7 +335,7 @@ function framed_component(core: i32[], shape: i32): i32[] {
     15 => watbin.component_full_io_fs_args_read(core),
     17 => watbin.component_full_io_eprint_exit(core),
     _ => watbin.component_full_io_fs_rw_args(core),
-  };
+  }
 }
 
 // A core module with the custom section `fern.build` appended: the build
@@ -346,5 +346,5 @@ pub function stamped_core(core: i32[], sw: asmcore.Switches): i32[] {
   for byte in asmcore.switches_manifest(sw) + "\n" {
     body = body.append(byte as i32);
   }
-  return util.append_all(core, watbin.wsection(0, body));
+  util.append_all(core, watbin.wsection(0, body))
 }

@@ -16,7 +16,7 @@ function change(s: string, from: string, to: string): string {
   require(next.len() == 2, "following helper fixture");
   let parts = next[0].split(from);
   require(parts.len() > 1, "mutation present: " + from);
-  return outer[0] + "__fern_large_push:\n" + parts.join(to) + "__fern_capw:\n" + next[1];
+  outer[0] + "__fern_large_push:\n" + parts.join(to) + "__fern_capw:\n" + next[1]
 }
 
 function mutation(s: string, from: string, to: string, expected: bool): () {

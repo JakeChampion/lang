@@ -2,7 +2,7 @@ import "../ir";
 import "../util";
 
 function op_of(kind: ir.OpKind, imm: i32): ir.Op {
-  return ir.Op { source: 0, kind_tag: kind, i32_imm: imm, i64_imm: 0 as i64, f64_imm: 0.0, width: 0, unsigned: false, str: "", decl: -1 };
+  ir.Op { source: 0, kind_tag: kind, i32_imm: imm, i64_imm: 0 as i64, f64_imm: 0.0, width: 0, unsigned: false, str: "", decl: -1 }
 }
 
 function pops_cell(kind: ir.OpKind): string {
@@ -17,7 +17,7 @@ function pops_cell(kind: ir.OpKind): string {
     }
     return "n+" + util.i32_to_string(p0);
   }
-  return util.i32_to_string(p0);
+  util.i32_to_string(p0)
 }
 
 function main(): i32 {
@@ -25,5 +25,5 @@ function main(): i32 {
     write("| `" + ir.kind_name(kind) + "` | " + pops_cell(kind) + " | "
       + util.i32_to_string(ir.op_pushes(op_of(kind, 0))) + " |\n");
   }
-  return 0;
+  0
 }

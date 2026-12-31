@@ -10,7 +10,7 @@ function unit(size: i32): u8[] {
   for _ in 0..size {
     bytes = bytes.append(103);
   }
-  return bytes;
+  bytes
 }
 
 function budgets(): test.TestOutcome {
@@ -39,7 +39,7 @@ function budgets(): test.TestOutcome {
   if let Err(input.ReadVideo(frame.Limit)) = check.run(bytes, 1, input.Limits { ...exact, max_operations: bytes.len() }) {} else {
     return test.fail("read-operation exhaustion");
   }
-  return test.pass();
+  test.pass()
 }
 
 function configuration(): test.TestOutcome {
@@ -58,7 +58,7 @@ function configuration(): test.TestOutcome {
       return test.fail("invalid input configuration");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function unit_count(): test.TestOutcome {
@@ -83,7 +83,7 @@ function unit_count(): test.TestOutcome {
   if let Err(input.ReadVideo(frame.Limit)) = check.run(bytes, 1, input.Limits { ...limits, max_units: 1 }) {} else {
     return test.fail("second unit exceeds count");
   }
-  return test.pass();
+  test.pass()
 }
 
 function callbacks(): test.TestOutcome {
@@ -102,17 +102,17 @@ function callbacks(): test.TestOutcome {
     for _ in 0..count + 1 {
       bytes = bytes.append(0);
     }
-    return Ok(bytes);
+    Ok(bytes)
   };
   if let Err(input.ReadVideo(frame.Limit)) = next.step_with(oversized) {} else {
     return test.fail("oversized callback response");
   }
-  return test.pass();
+  test.pass()
 }
 
 function shifted(own stream: input.Stream, offset: i64, read: (i32) => Result[u8[], IoError]): Result[input.Step, input.ReadError] {
   stream = input.Stream { ...stream, offset: offset };
-  return stream.step_with(read);
+  stream.step_with(read)
 }
 
 function offsets(): test.TestOutcome {
@@ -142,7 +142,7 @@ function offsets(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -152,5 +152,5 @@ function main(): i32 {
   runner = runner.it("unit count and bounded EOF probe", unit_count);
   runner = runner.it("I/O category and callback response bounds", callbacks);
   runner = runner.it("64-bit relative positions and overflow", offsets);
-  return runner.finish();
+  runner.finish()
 }

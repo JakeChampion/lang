@@ -66,7 +66,7 @@ function __fuzz_pick_seed(seeds: u8[][], iter: i32): u8[] {
     let empty: u8[] = [];
     return empty;
   }
-  return seeds[iter % n];
+  seeds[iter % n]
 }
 
 function __fuzz_bytes_slice(xs: u8[], lo: i32, hi: i32): u8[] {
@@ -76,7 +76,7 @@ function __fuzz_bytes_slice(xs: u8[], lo: i32, hi: i32): u8[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __fuzz_bytes_replace(xs: u8[], at: i32, b: u8): u8[] {
@@ -90,7 +90,7 @@ function __fuzz_bytes_replace(xs: u8[], at: i32, b: u8): u8[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function __fuzz_bytes_drop(xs: u8[], at: i32): u8[] {
@@ -102,7 +102,7 @@ function __fuzz_bytes_drop(xs: u8[], at: i32): u8[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function __fuzz_bytes_insert(xs: u8[], at: i32, b: u8): u8[] {
@@ -118,7 +118,7 @@ function __fuzz_bytes_insert(xs: u8[], at: i32, b: u8): u8[] {
   if at >= xs.len() {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 function __fuzz_mutate(seed: u8[], mode: i32, state: i64): (i64, u8[]) {
@@ -158,11 +158,11 @@ function __fuzz_mutate(seed: u8[], mode: i32, state: i64): (i64, u8[]) {
     let p6 = rand.rng_below(state, n);
     return (p6.0, __fuzz_bytes_replace(seed, p6.1, 255 as u8));
   }
-  return (state, seed);
+  (state, seed)
 }
 
 function __fuzz_mutator_count(): i32 {
-  return 8;
+  8
 }
 ```
 
@@ -202,7 +202,7 @@ function __fuzz_escape(bs: u8[]): string {
   if trimmed {
     out += " ...";
   }
-  return out;
+  out
 }
 ```
 
@@ -211,7 +211,7 @@ function __fuzz_escape(bs: u8[]): string {
 ```fern
 <<5 pub function run(seeds: u8[][], iterations: i32, target: (u8[])>>=
 pub function run(seeds: u8[][], iterations: i32, target: (u8[]) => test.TestOutcome): test.TestOutcome {
-  return run_seeded(seeds, iterations, rand.between(0 - 2000000000, 2000000000) as i64, target);
+  run_seeded(seeds, iterations, rand.between(0 - 2000000000, 2000000000) as i64, target)
 }
 
 pub function run_seeded(seeds: u8[][], iterations: i32, rng_seed: i64, target: (u8[]) => test.TestOutcome): test.TestOutcome {
@@ -253,11 +253,11 @@ pub function run_seeded(seeds: u8[][], iterations: i32, rng_seed: i64, target: (
     }
     iter += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 pub function (r: test.TestRunner) fuzz(name: string, seeds: u8[][], iterations: i32, target: (u8[]) => test.TestOutcome): test.TestRunner {
-  return r.it(name, () => run(seeds, iterations, target));
+  r.it(name, () => run(seeds, iterations, target))
 }
 ```
 
@@ -266,7 +266,7 @@ pub function (r: test.TestRunner) fuzz(name: string, seeds: u8[][], iterations: 
 ```fern
 <<6 function __fuzz_shrink_budget(): i32>>=
 function __fuzz_shrink_budget(): i32 {
-  return 256;
+  256
 }
 
 function __fuzz_shrink_once(seed: u8[], target: (u8[]) => test.TestOutcome, budget: i32): (u8[], i32) {
@@ -288,7 +288,7 @@ function __fuzz_shrink_once(seed: u8[], target: (u8[]) => test.TestOutcome, budg
     }
     i += 1;
   }
-  return (best, budget);
+  (best, budget)
 }
 
 function __fuzz_shrink_halve(seed: u8[], target: (u8[]) => test.TestOutcome, budget: i32): (u8[], i32) {
@@ -335,7 +335,7 @@ function __fuzz_shrink(seed: u8[], target: (u8[]) => test.TestOutcome): u8[] {
       stable = true;
     }
   }
-  return current;
+  current
 }
 ```
 
@@ -387,7 +387,7 @@ pub function run_shrink(seeds: u8[][], iterations: i32, target: (u8[]) => test.T
     }
     iter += 1;
   }
-  return test.pass();
+  test.pass()
 }
 ```
 
@@ -400,11 +400,11 @@ function __fuzz_format_failure(origin: string, raw: u8[], minimised: u8[], msg: 
     return origin + " input \"" + __fuzz_escape(raw) + "\" ("
       + raw.len().to_string() + " bytes): " + msg;
   }
-  return origin + ": " + msg
+  origin + ": " + msg
     + "\n  raw     (" + raw.len().to_string() + " bytes): \""
     + __fuzz_escape(raw) + "\""
     + "\n  shrunk  (" + minimised.len().to_string() + " bytes): \""
-    + __fuzz_escape(minimised) + "\"";
+    + __fuzz_escape(minimised) + "\""
 }
 ```
 
@@ -413,7 +413,7 @@ function __fuzz_format_failure(origin: string, raw: u8[], minimised: u8[], msg: 
 ```fern
 <<9 pub function (r: test.TestRunner) fuzz_shrink(name: string, seeds: u8[][], iterations: i32, target: (u8[])>>=
 pub function (r: test.TestRunner) fuzz_shrink(name: string, seeds: u8[][], iterations: i32, target: (u8[]) => test.TestOutcome): test.TestRunner {
-  return r.it(name, () => run_shrink(seeds, iterations, target));
+  r.it(name, () => run_shrink(seeds, iterations, target))
 }
 
 pub function corpus_from_dir(path: string): Result[u8[][], IoError] {

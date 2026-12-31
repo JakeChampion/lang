@@ -50,24 +50,24 @@ pub struct Config {
 }
 
 pub function default_config(): Config {
-  return Config { complexity: Warn, max: DEFAULT_MAX, risk: Warn, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: Allow, unreachable: Warn };
+  Config { complexity: Warn, max: DEFAULT_MAX, risk: Warn, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: Allow, unreachable: Warn }
 }
 
 pub function known_rules(): string {
-  return "known rules: " + COMPLEXITY + ", " + RISK + ", " + MODERN + ", " + UNREACHABLE;
+  "known rules: " + COMPLEXITY + ", " + RISK + ", " + MODERN + ", " + UNREACHABLE
 }
 
 function parse_severity(v: string): Option[Severity] {
-  return match v {
+  match v {
     "allow" => Some(Allow),
     "warn" => Some(Warn),
     "deny" => Some(Deny),
     _ => None,
-  };
+  }
 }
 
 function severity_name(sev: Severity): string {
-  return match sev { Allow => "allow", Warn => "warn", Deny => "deny" };
+  match sev { Allow => "allow", Warn => "warn", Deny => "deny" }
 }
 
 // Why `rule` takes no `<rule>.<key>` option, or "".
@@ -78,7 +78,7 @@ function option_rule_error(dotted: string, rule: string): string {
   if rule != COMPLEXITY && rule != RISK {
     return "unknown lint rule \"" + rule + "\" (" + known_rules() + ")";
   }
-  return "";
+  ""
 }
 
 pub function set_option(c: Config, dotted: string, value: string): (Config, string) {
@@ -105,7 +105,7 @@ pub function set_option(c: Config, dotted: string, value: string): (Config, stri
   if rule == RISK {
     return (Config { ...c, risk_max: n, risk_configured: true }, "");
   }
-  return (Config { ...c, max: n }, "");
+  (Config { ...c, max: n }, "")
 }
 
 pub function set_pair(c: Config, key: string, value: string): (Config, string) {
@@ -130,11 +130,11 @@ pub function set_pair(c: Config, key: string, value: string): (Config, string) {
   if key != COMPLEXITY {
     return (c, "unknown lint rule \"" + key + "\" (" + known_rules() + ")");
   }
-  return (Config { ...c, complexity: sev }, "");
+  (Config { ...c, complexity: sev }, "")
 }
 
 pub function rules_listing(): string {
-  return COMPLEXITY + "  [warn]\n"
+  COMPLEXITY + "  [warn]\n"
     + "    function has more independent control-flow paths than the configured limit\n"
     + "    option " + COMPLEXITY + ".max = " + util.i32_to_string(DEFAULT_MAX) + " (default)\n"
     + RISK + "  [warn]\n"
@@ -143,11 +143,11 @@ pub function rules_listing(): string {
     + MODERN + "  [allow]\n"
     + "    an annotation that the initializer already gives, `x = x op e` for `x op= e`, or `0 - e` for `-e`\n"
     + UNREACHABLE + "  [warn]\n"
-    + "    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n";
+    + "    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n"
 }
 
 pub function score(fd: ast.FuncDecl): i32 {
-  return 1 + stmts_forks(fd.body);
+  1 + stmts_forks(fd.body)
 }
 
 function stmts_forks(sts: ast.Stmt[]): i32 {
@@ -155,7 +155,7 @@ function stmts_forks(sts: ast.Stmt[]): i32 {
   for st in sts {
     n += stmt_forks(st);
   }
-  return n;
+  n
 }
 
 function arm_forks(arms: ast.MatchArm[]): i32 {
@@ -163,7 +163,7 @@ function arm_forks(arms: ast.MatchArm[]): i32 {
   for a in arms {
     n += arm_fork(is_wild(a.pattern), a.guard, a.body);
   }
-  return n;
+  n
 }
 
 function arm_fork(wild: bool, guard: Option[ast.Expr], body: ast.Stmt[]): i32 {
@@ -174,7 +174,7 @@ function arm_fork(wild: bool, guard: Option[ast.Expr], body: ast.Stmt[]): i32 {
   if let Some(test) = guard {
     n = n + 1 + expr_forks(test);
   }
-  return n;
+  n
 }
 
 function is_wild(p: ast.Pattern): bool {
@@ -199,11 +199,11 @@ function sugar_forks(sg: ast.MatchSugar): i32 {
   for a in sg.arms {
     n += arm_fork(is_wild(a.pattern), a.guard, a.body);
   }
-  return n;
+  n
 }
 
 function has_sugar(sg: ast.MatchSugar): bool {
-  return sg.tup.len() > 0 || sg.lits.len() > 0 || sg.arms.len() > 0;
+  sg.tup.len() > 0 || sg.lits.len() > 0 || sg.arms.len() > 0
 }
 
 function stmt_forks(st: ast.Stmt): i32 {
@@ -256,7 +256,7 @@ function exprs_forks(es: ast.Expr[]): i32 {
   for e in es {
     n += expr_forks(e);
   }
-  return n;
+  n
 }
 
 function expr_forks(e: ast.Expr): i32 {
@@ -326,7 +326,7 @@ pub function display_name(fd: ast.FuncDecl): string {
   if t.len() == 0 || util.index_of_sub(t, "[") >= 0 || typeinfo.is_primitive_type_name(t) {
     return fd.name;
   }
-  return t + "." + fd.name;
+  t + "." + fd.name
 }
 
 struct Suppressions {
@@ -337,7 +337,7 @@ struct Suppressions {
 }
 
 function is_blank(line: string): bool {
-  return line.trim().len() == 0;
+  line.trim().len() == 0
 }
 
 function split_src(src: string): string[] {
@@ -349,7 +349,7 @@ function split_src(src: string): string[] {
       start = i + 1;
     }
   }
-  return out;
+  out
 }
 
 function comment_only(lines: string[], c: lexer.Comment): bool {
@@ -358,13 +358,13 @@ function comment_only(lines: string[], c: lexer.Comment): bool {
   }
   let text = lines[c.line - 1];
   let before = c.col - 1;
-  return before >= 0 && before <= text.len() && slice_unchecked(text, 0, before).trim().len() == 0;
+  before >= 0 && before <= text.len() && slice_unchecked(text, 0, before).trim().len() == 0
 }
 
 // Whether `line` has only attributes, such as `@noinline`, of the function
 // on a later line.
 function attribute_only(line: string): bool {
-  return line.trim().starts_with("@") && !line.contains("function ");
+  line.trim().starts_with("@") && !line.contains("function ")
 }
 
 function target_line(lines: string[], comments: lexer.Comment[], c: lexer.Comment): i32 {
@@ -385,11 +385,11 @@ function target_line(lines: string[], comments: lexer.Comment[], c: lexer.Commen
       return ln;
     }
   }
-  return 0;
+  0
 }
 
 function directive_finding(c: lexer.Comment, msg: string, help: string): Finding {
-  return Finding { rule: DIRECTIVE, severity: Warn, file: "", line: c.line, col: c.col, msg: msg, help: help, value: 0 };
+  Finding { rule: DIRECTIVE, severity: Warn, file: "", line: c.line, col: c.col, msg: msg, help: help, value: 0 }
 }
 
 function comment_body(text: string): string {
@@ -397,7 +397,7 @@ function comment_body(text: string): string {
   if t.starts_with("//") {
     t = slice_unchecked(t, 2, t.len()).to_owned().trim();
   }
-  return t;
+  t
 }
 
 function collect_suppressions(src: string, comments: lexer.Comment[]): Suppressions {
@@ -452,7 +452,7 @@ function collect_suppressions(src: string, comments: lexer.Comment[]): Suppressi
       sup = Suppressions { ...sup, lines: sup.lines.append(target), rules: sup.rules.append(r) };
     }
   }
-  return sup;
+  sup
 }
 
 function allows(sup: Suppressions, rule: string, line: i32): bool {
@@ -464,7 +464,7 @@ function allows(sup: Suppressions, rule: string, line: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function before(a: Finding, b: Finding): bool {
@@ -474,14 +474,14 @@ function before(a: Finding, b: Finding): bool {
   if a.col != b.col {
     return a.col < b.col;
   }
-  return util.str_less(a.rule, b.rule);
+  util.str_less(a.rule, b.rule)
 }
 
 pub function scored(m: ast.Module, fd: ast.FuncDecl): bool {
   if fd.is_const || fd.line == 0 || fd.body.len() == 0 && fd.import_wit.len() > 0 {
     return false;
   }
-  return fd.impl_trait.len() == 0 || !parser.is_inherited_default(m.impls, m.trait_reqs, fd);
+  fd.impl_trait.len() == 0 || !parser.is_inherited_default(m.impls, m.trait_reqs, fd)
 }
 
 function span_end(fd: ast.FuncDecl): i32 {
@@ -489,7 +489,7 @@ function span_end(fd: ast.FuncDecl): i32 {
   for st in fd.body {
     end = astwalk.fold_stmt_nodes(st, end, max_stmt_line, max_expr_line, astwalk.descend_all);
   }
-  return end;
+  end
 }
 
 function max_stmt_line(st: ast.Stmt, own acc: i32): i32 {
@@ -497,7 +497,7 @@ function max_stmt_line(st: ast.Stmt, own acc: i32): i32 {
   if l > acc {
     return l;
   }
-  return acc;
+  acc
 }
 
 function max_expr_line(e: ast.Expr, own acc: i32): i32 {
@@ -505,7 +505,7 @@ function max_expr_line(e: ast.Expr, own acc: i32): i32 {
   if l > acc {
     return l;
   }
-  return acc;
+  acc
 }
 
 pub function cover_of(cover: coverreport.File[], file: string): i32 {
@@ -519,7 +519,7 @@ pub function cover_of(cover: coverreport.File[], file: string): i32 {
       best = i;
     }
   }
-  return best;
+  best
 }
 
 pub function cover_names(cover: coverreport.File[]): string {
@@ -530,7 +530,7 @@ pub function cover_names(cover: coverreport.File[]): string {
     }
     out += f.name;
   }
-  return out;
+  out
 }
 
 function lines_hit(f: coverreport.File, lo: i32, hi: i32): (i32, i32) {
@@ -553,7 +553,7 @@ function lines_hit(f: coverreport.File, lo: i32, hi: i32): (i32, i32) {
     }
     a += 1;
   }
-  return (total, hit);
+  (total, hit)
 }
 
 function risk_score(complexity: i32, total: i32, hit: i32): i32 {
@@ -562,7 +562,7 @@ function risk_score(complexity: i32, total: i32, hit: i32): i32 {
   let missed = (total - hit) as i64;
   let num = c * c * missed * missed * missed;
   let den = t * t * t;
-  return complexity + ((num + den / 2) / den) as i32;
+  complexity + ((num + den / 2) / den) as i32
 }
 
 pub function lint_file(c: Config, file: string, src: string, m: ast.Module, comments: lexer.Comment[], cover: coverreport.File[]): Finding[] {
@@ -595,7 +595,7 @@ pub function lint_file(c: Config, file: string, src: string, m: ast.Module, comm
     out = out.with(j + 1, f);
     i += 1;
   }
-  return out;
+  out
 }
 
 function complexity_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, own out: Finding[]): Finding[] {
@@ -615,7 +615,7 @@ function complexity_findings(c: Config, file: string, m: ast.Module, sup: Suppre
       value: sc,
     });
   }
-  return out;
+  out
 }
 
 // The modern form of #14246: no `let` annotation that the initializer
@@ -631,11 +631,11 @@ function modern_findings(c: Config, file: string, m: ast.Module, sup: Suppressio
       out = astwalk.fold_stmt_nodes(st, out, (s: ast.Stmt, own acc: Finding[]): Finding[] => modern_stmt(c, file, sup, s, acc), (e: ast.Expr, own acc: Finding[]): Finding[] => modern_expr(c, file, sup, e, acc), astwalk.descend_all);
     }
   }
-  return out;
+  out
 }
 
 function modern_finding(c: Config, file: string, line: i32, col: i32, msg: string, help: string): Finding {
-  return Finding { rule: MODERN, severity: c.modern, file: file, line: line, col: col, msg: msg, help: help, value: 0 };
+  Finding { rule: MODERN, severity: c.modern, file: file, line: line, col: col, msg: msg, help: help, value: 0 }
 }
 
 function modern_stmt(c: Config, file: string, sup: Suppressions, st: ast.Stmt, own out: Finding[]): Finding[] {
@@ -652,7 +652,7 @@ function modern_stmt(c: Config, file: string, sup: Suppressions, st: ast.Stmt, o
     },
     _ => {}
   }
-  return out;
+  out
 }
 
 // `x = x op e`, which `x op= e` says without the repeat.
@@ -664,7 +664,7 @@ function modern_assign(c: Config, file: string, a: ast.StmtAssign, own out: Find
       }
     }
   }
-  return out;
+  out
 }
 
 function modern_expr(c: Config, file: string, sup: Suppressions, e: ast.Expr, own out: Finding[]): Finding[] {
@@ -675,7 +675,7 @@ function modern_expr(c: Config, file: string, sup: Suppressions, e: ast.Expr, ow
       }
     }
   }
-  return out;
+  out
 }
 
 // The parse tree has no scopes, so a call never leaves: `noret` is empty.
@@ -690,7 +690,7 @@ function unreachable_findings(c: Config, file: string, m: ast.Module, sup: Suppr
       out = astwalk.fold_stmt_nodes(st, out, (s: ast.Stmt, own acc: Finding[]): Finding[] => unreachable_stmt(c, file, sup, noret, s, acc), (e: ast.Expr, own acc: Finding[]): Finding[] => unreachable_expr(c, file, sup, noret, e, acc), astwalk.descend_all);
     }
   }
-  return out;
+  out
 }
 
 // One finding for each block, at the first statement that cannot run.
@@ -708,7 +708,7 @@ function unreachable_block(c: Config, file: string, sup: Suppressions, noret: ut
       return out.append(Finding { rule: UNREACHABLE, severity: c.unreachable, file: file, line: line, col: col, msg: "this statement cannot run: the statement before it leaves on every path", help: "delete it", value: 0 });
     }
   }
-  return out;
+  out
 }
 
 function unreachable_stmt(c: Config, file: string, sup: Suppressions, noret: util.NameIndex, st: ast.Stmt, own out: Finding[]): Finding[] {
@@ -738,7 +738,7 @@ function unreachable_expr(c: Config, file: string, sup: Suppressions, noret: uti
   if let ast.ExprLambda(lm) = e {
     return unreachable_block(c, file, sup, noret, lm.body, out);
   }
-  return out;
+  out
 }
 
 // A literal number. `0 - 1` stays: in an unsigned type, `-1` does not fit.
@@ -746,7 +746,7 @@ function literal(e: ast.Expr): bool {
   if let ast.ExprNumber(_) = e {
     return true;
   }
-  return false;
+  false
 }
 
 // The type that the syntax of `e` gives, or "" when only the checker knows.
@@ -775,7 +775,7 @@ function evident_type(e: ast.Expr): string {
     },
     _ => {}
   }
-  return "";
+  ""
 }
 
 function risk_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, cf: coverreport.File, own out: Finding[]): Finding[] {
@@ -801,7 +801,7 @@ function risk_findings(c: Config, file: string, m: ast.Module, sup: Suppressions
       value: risk,
     });
   }
-  return out;
+  out
 }
 
 pub function failed(fs: Finding[]): bool {
@@ -810,14 +810,14 @@ pub function failed(fs: Finding[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function plural(n: i32, word: string): string {
   if n == 1 {
     return "1 " + word;
   }
-  return util.i32_to_string(n) + " " + word + "s";
+  util.i32_to_string(n) + " " + word + "s"
 }
 
 pub function summary(fs: Finding[]): string {
@@ -843,5 +843,5 @@ pub function summary(fs: Finding[]): string {
   if out.len() == 0 {
     return "";
   }
-  return out + " generated";
+  out + " generated"
 }

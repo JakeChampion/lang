@@ -6,13 +6,13 @@ import "./wasmlocals";
 import "./valueclass";
 
 pub function class_name(c: valueclass.Class): string {
-  return match c {
+  match c {
     Unknown => "unknown",
     Word => "a word",
     Wide => "a 64-bit integer",
     Float => "a float",
     Lane => "a lane value",
-  };
+  }
 }
 
 // The classes of one form of an op: what it reads, from the deepest operand to
@@ -20,7 +20,7 @@ pub function class_name(c: valueclass.Class): string {
 pub struct Shape { reads: valueclass.Class[], result: valueclass.Class }
 
 function no_shape(): Shape {
-  return Shape { reads: [], result: valueclass.Unknown };
+  Shape { reads: [], result: valueclass.Unknown }
 }
 
 // A shape from a signature tag: a letter for each operand, `_`, and the letter
@@ -34,7 +34,7 @@ pub function tag_shape(tag: string): Shape {
   for i in 0..n {
     reads = reads.append(valueclass.of_letter(tag[i]));
   }
-  return Shape { reads: reads, result: valueclass.of_letter(tag[n + 1]) };
+  Shape { reads: reads, result: valueclass.of_letter(tag[n + 1]) }
 }
 
 // An op has three forms: a width other than 64, a width of 64 with `unsigned`
@@ -42,15 +42,15 @@ pub function tag_shape(tag: string): Shape {
 // array or an optional value the second form is a float and the third a 64-bit
 // integer.
 function form_of(o: ir.Op): i32 {
-  return if o.width != 64 { 0 } else if o.unsigned { 2 } else { 1 };
+  if o.width != 64 { 0 } else if o.unsigned { 2 } else { 1 }
 }
 
 function same(tag: string): string[] {
-  return [tag, tag, tag];
+  [tag, tag, tag]
 }
 
 function by_width(narrow: string, wide: string): string[] {
-  return [narrow, wide, wide];
+  [narrow, wide, wide]
 }
 
 // The tags of the three forms of a kind. An empty list is a kind with no rule:
@@ -58,7 +58,7 @@ function by_width(narrow: string, wide: string): string[] {
 // Each kind of a set counts as one branch.
 // fern-lint: allow cyclomatic-complexity
 function forms_of(t: ir.OpKind): string[] {
-  return match t {
+  match t {
     ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind => by_width("ww_w", "ll_l"),
     ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind => by_width("ww_w", "ll_w"),
     ir.BswapKind => by_width("w_w", "l_l"),
@@ -111,16 +111,16 @@ function forms_of(t: ir.OpKind): string[] {
     ir.VishlKind | ir.VishrsKind | ir.VishruKind => same("vw_v"),
     ir.VpermuteKind => same("vx_v"),
     _ => [],
-  };
+  }
 }
 
 pub function has_rule(t: ir.OpKind): bool {
-  return t == ir.F64ToI64Kind || forms_of(t).len() > 0;
+  t == ir.F64ToI64Kind || forms_of(t).len() > 0
 }
 
 // The first of the three shapes of a kind in a shape_table.
 function shape_at(kind: ir.OpKind): i32 {
-  return 3 * ir.kind_index(kind);
+  3 * ir.kind_index(kind)
 }
 
 // Three shapes for each kind.
@@ -136,7 +136,7 @@ pub function shape_table(): Shape[] {
       out = out.with(at + k, tag_shape(forms[k]));
     }
   }
-  return out;
+  out
 }
 
 // The classes that the function around an op gives: a class for each local,
@@ -145,23 +145,23 @@ pub struct Frame { locals: valueclass.Class[], result: valueclass.Class, sigs: i
 
 // A frame that knows no local, no result and no callee.
 pub function no_frame(): Frame {
-  return Frame { locals: [], result: valueclass.Unknown, sigs: irverify.sig_index([]) };
+  Frame { locals: [], result: valueclass.Unknown, sigs: irverify.sig_index([]) }
 }
 
 pub function frame_of(r: irtables.Lowered, sigs: irverify.NameIndex): Frame {
   let locals = wasmlocals.slot_types(r.n_locals, r.i64_slots, r.f64_slots, r.v128_slots);
-  return Frame { locals: locals, result: r.result_kind, sigs: sigs };
+  Frame { locals: locals, result: r.result_kind, sigs: sigs }
 }
 
 pub function local_class(fr: Frame, slot: i32): valueclass.Class {
-  return if slot >= 0 && slot < fr.locals.len() { fr.locals[slot] } else { valueclass.Unknown };
+  if slot >= 0 && slot < fr.locals.len() { fr.locals[slot] } else { valueclass.Unknown }
 }
 
 function call_shape(fr: Frame, o: ir.Op): Shape {
   if let Some(tag) = irverify.index_tag(fr.sigs, o.str) {
     return tag_shape(tag);
   }
-  return no_shape();
+  no_shape()
 }
 
 // A call_indirect reads the function value last. Its tag has the letter of the
@@ -175,7 +175,7 @@ function indirect_shape(o: ir.Op): Shape {
     return Shape { reads: words, result: valueclass.Word };
   }
   let s = tag_shape(o.str);
-  return Shape { ...s, reads: s.reads.append(valueclass.Word) };
+  Shape { ...s, reads: s.reads.append(valueclass.Word) }
 }
 
 function make_shape(o: ir.Op): Shape {
@@ -190,7 +190,7 @@ function make_shape(o: ir.Op): Shape {
     }
     reads = reads.append(c);
   }
-  return Shape { reads: reads, result: valueclass.Word };
+  Shape { reads: reads, result: valueclass.Word }
 }
 
 // What an op reads and pushes in the frame `fr`. `tab` is a shape_table.
@@ -218,7 +218,7 @@ pub function shape_of(tab: Shape[], fr: Frame, o: ir.Op): Shape {
   if t == ir.F64ToI64Kind {
     return Shape { reads: [valueclass.Float], result: if o.width == ir.width_ptr() { valueclass.Word } else { valueclass.Wide } };
   }
-  return tab[shape_at(t) + form_of(o)];
+  tab[shape_at(t) + form_of(o)]
 }
 
 // A problem for each operand whose known class is not the class that the op reads.
@@ -234,5 +234,5 @@ pub function problems(own out: irverify.Problem[], fn_name: string, at: i32, o: 
       });
     }
   }
-  return out;
+  out
 }

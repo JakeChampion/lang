@@ -19,7 +19,7 @@ const WAIT_MILLIS: i64 = 2000i64;
 
 // The system gives a position to the nearest point.
 function near(got: i32, want: i32): bool {
-  return got >= want - 1 && got <= want + 1;
+  got >= want - 1 && got <= want + 1
 }
 
 // Moves the pointer to `x` of the protocol and gives the position in
@@ -31,7 +31,7 @@ function moved(format: frame.Format, x: u16, want: i32): i32 {
     clock.sleep_millis(20i64);
     waited += 20i64;
   }
-  return input.pointer_x() as i32;
+  input.pointer_x() as i32
 }
 
 function main(): i32 {
@@ -43,5 +43,5 @@ function main(): i32 {
   let first = moved(format, 16384u16, 160);
   let second = moved(format, 49152u16, 479);
   print("pointer at " + first.to_string() + ", then at " + second.to_string());
-  return if near(first, 160) && near(second, 479) { 0 } else { 1 };
+  if near(first, 160) && near(second, 479) { 0 } else { 1 }
 }

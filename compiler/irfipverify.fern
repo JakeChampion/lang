@@ -49,11 +49,11 @@ pub function fresh_alloc_what(o: ir.Op): string {
   if t == ir.CallDirectKind && o.str.starts_with("__arrm_map__") {
     return "`map` materialized by the combinator: R7 writes a map in place only over an `own` parameter that dies at the call, with an i64 element it does not change and an element function that captures nothing and reaches no effect";
   }
-  return "";
+  ""
 }
 
 pub function is_paired_alloc(o: ir.Op): bool {
-  return o.kind_tag == ir.CallDirectKind && o.str == "__fern_alloc_reuse";
+  o.kind_tag == ir.CallDirectKind && o.str == "__fern_alloc_reuse"
 }
 
 pub function elided_carried_at(ops: ir.Op[], at: i32): i32 {
@@ -109,7 +109,7 @@ pub function elided_carried_at(ops: ir.Op[], at: i32): i32 {
   if !shape_copied {
     return 0;
   }
-  return stores;
+  stores
 }
 
 pub function verify_fip_fn(claim: FipClaim, ops: ir.Op[]): FipResult {
@@ -150,5 +150,5 @@ pub function verify_fip_fn(claim: FipClaim, ops: ir.Op[]): FipResult {
       + util.i32_to_string(fresh) + " un-reused allocation site(s) exceed the allowance of "
       + util.i32_to_string(claim.allowance) + ": " + sites + " — " + remedy,
   });
-  return FipResult { problems: out, fresh: fresh, paired: paired, elided: elided };
+  FipResult { problems: out, fresh: fresh, paired: paired, elided: elided }
 }

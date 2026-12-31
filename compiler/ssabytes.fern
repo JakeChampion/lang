@@ -2,18 +2,18 @@ import "./ir";
 import "./irtables";
 
 pub function length_name(): string {
-  return "__sem_view_len";
+  "__sem_view_len"
 }
 
 function check_name(): string {
-  return "__sem_view_check";
+  "__sem_view_check"
 }
 
 pub function get_name(unchecked: bool): string {
   if unchecked {
     return "__sem_byte_view_get_nc";
   }
-  return "__sem_byte_view_get";
+  "__sem_byte_view_get"
 }
 
 pub function word_name(bytes: i32): string {
@@ -23,7 +23,7 @@ pub function word_name(bytes: i32): string {
   if bytes == 2 {
     return "__sem_byte_view_word2";
   }
-  return "__sem_byte_view_word4";
+  "__sem_byte_view_word4"
 }
 
 // The bytes of the word that the view read `name` loads, or 0.
@@ -33,27 +33,27 @@ pub function word_bytes(name: string): i32 {
       return bytes;
     }
   }
-  return 0;
+  0
 }
 
 pub function swap_name(bytes: i32): string {
   if bytes == 8 {
     return "__sem_bswap8";
   }
-  return "__sem_bswap4";
+  "__sem_bswap4"
 }
 
 pub function raw_word_read(name: string): bool {
-  return name == "__raw_arr_ptr" || name == "__raw_data" || name == "__load_u16" || name == "__load_i32" || name == "__load_i64";
+  name == "__raw_arr_ptr" || name == "__raw_data" || name == "__load_u16" || name == "__load_i32" || name == "__load_i64"
 }
 
 // Whether a call of `name` that the word fusion writes only reads memory.
 pub function word_read(name: string): bool {
-  return word_bytes(name) > 0 || name == swap_name(4) || name == swap_name(8) || raw_word_read(name);
+  word_bytes(name) > 0 || name == swap_name(4) || name == swap_name(8) || raw_word_read(name)
 }
 
 pub function read_word(value: i32, bytes: i32): ir.Op {
-  return ir.Op { ...ir.op_call_direct(word_name(bytes), 2), i64_imm: value as i64 + 1 };
+  ir.Op { ...ir.op_call_direct(word_name(bytes), 2), i64_imm: value as i64 + 1 }
 }
 
 pub function read(value: i32, indexed: bool, unchecked: bool): ir.Op {
@@ -61,21 +61,21 @@ pub function read(value: i32, indexed: bool, unchecked: bool): ir.Op {
   if indexed {
     op = ir.op_call_direct(get_name(unchecked), 2);
   }
-  return ir.Op { ...op, i64_imm: value as i64 + 1 };
+  ir.Op { ...op, i64_imm: value as i64 + 1 }
 }
 
 pub function check(value: i32): ir.Op {
-  return ir.Op { ...ir.op_call_direct(check_name(), 2), i64_imm: value as i64 + 1 };
+  ir.Op { ...ir.op_call_direct(check_name(), 2), i64_imm: value as i64 + 1 }
 }
 
 // A read from a view of anything but bytes: `op` is the read a box would take,
 // and lower_reads points it at the view's decoded data.
 pub function element(value: i32, op: ir.Op): ir.Op {
-  return ir.Op { ...op, str: element_name(), decl: value };
+  ir.Op { ...op, str: element_name(), decl: value }
 }
 
 function element_name(): string {
-  return "__sem_view_element";
+  "__sem_view_element"
 }
 
 function read_value(op: ir.Op, call_direct: ir.OpKind): i32 {
@@ -86,15 +86,15 @@ function read_value(op: ir.Op, call_direct: ir.OpKind): i32 {
   if op.kind_tag != call_direct && op.str == element_name() {
     return op.decl;
   }
-  return -1;
+  -1
 }
 
 pub function read_data(value: i32): ir.Op {
-  return ir.Op { ...ir.op_call_direct(data_name(), 1), i64_imm: value as i64 + 1 };
+  ir.Op { ...ir.op_call_direct(data_name(), 1), i64_imm: value as i64 + 1 }
 }
 
 function decode(value: i32, base: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(value), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0),
     ir.op_load_local(value), ir.op_const_i32(-2), ir.op_raw_addr(), ir.view_string(ir.op_str_data()), ir.op_store_local(base),
     ir.op_load_local(value), ir.op_const_i32(-2), ir.op_raw_addr(), ir.view_string(ir.op_str_len()), ir.op_store_local(base + 1),
@@ -102,7 +102,7 @@ function decode(value: i32, base: i32): ir.Op[] {
     ir.op_const_i32(0), ir.op_store_local(base + 1),
     ir.op_load_local(value), ir.op_const_i32(0), ir.op_bin(ir.NeKind, ir.width_ptr(), false), ir.op_if(0),
     ir.op_load_local(value), ir.op_arr_len(), ir.op_store_local(base + 1), ir.op_end(), ir.op_end(),
-  ];
+  ]
 }
 
 function decoded_read(op: ir.Op, base: i32, index: i32): ir.Op[] {
@@ -142,7 +142,7 @@ function decoded_read(op: ir.Op, base: i32, index: i32): ir.Op[] {
   if op.str == word_name(8) {
     return joined(ops, [ir.op_load_local(base), ir.op_load_local(index), ir.op_raw_addr(), ir.op_load_i64()]);
   }
-  return joined(ops, [ir.op_load_local(base), ir.op_load_local(index), ir.op_raw_load8()]);
+  joined(ops, [ir.op_load_local(base), ir.op_load_local(index), ir.op_raw_load8()])
 }
 
 pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState {
@@ -201,7 +201,7 @@ pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState 
       waiting = [];
     }
   }
-  return irtables.LowerState { ...r, ops: ops, n_locals: next + 1 };
+  irtables.LowerState { ...r, ops: ops, n_locals: next + 1 }
 }
 
 // `width` is the element width the array lowering uses: 8 for bytes, 16 and
@@ -220,7 +220,7 @@ pub function slice_name(width: i32): string {
   if width == 64 {
     return "__sem_view_slice_wide";
   }
-  return "__sem_view_slice";
+  "__sem_view_slice"
 }
 
 // Turns the i32 element index on the stack into a byte offset.
@@ -233,34 +233,34 @@ pub function scaled(width: i32): ir.Op[] {
     stride = [ir.op_const_i64((width / 8) as i64)];
   }
   let ops = joined([ir.op_int_extend(true)], stride);
-  return joined(ops, [ir.op_bin(ir.MulKind, 64, false), ir.op_int_wrap_ptr()]);
+  joined(ops, [ir.op_bin(ir.MulKind, 64, false), ir.op_int_wrap_ptr()])
 }
 
 pub function release_name(): string {
-  return "__sem_view_release";
+  "__sem_view_release"
 }
 
 function data_name(): string {
-  return "__sem_view_data";
+  "__sem_view_data"
 }
 
 function body(name: string, params: i32, locals: i32, ops: ir.Op[]): irtables.LowerState {
-  return irtables.LowerState { ...irtables.empty_state(name), ops: ops, n_locals: locals, n_params: params };
+  irtables.LowerState { ...irtables.empty_state(name), ops: ops, n_locals: locals, n_params: params }
 }
 
 function tagged(): ir.Op[] {
-  return [ir.op_load_local(0), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0)];
+  [ir.op_load_local(0), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0)]
 }
 
 function string_base(): ir.Op[] {
-  return [ir.op_load_local(0), ir.op_const_i32(-2), ir.op_raw_addr()];
+  [ir.op_load_local(0), ir.op_const_i32(-2), ir.op_raw_addr()]
 }
 
 function joined(own left: ir.Op[], right: ir.Op[]): ir.Op[] {
   for op in right {
     left = left.append(op);
   }
-  return left;
+  left
 }
 
 function reader(name: string, string_ops: ir.Op[], array_ops: ir.Op[], params: i32): irtables.LowerState {
@@ -268,27 +268,27 @@ function reader(name: string, string_ops: ir.Op[], array_ops: ir.Op[], params: i
   ops = joined(ops, string_ops);
   ops = joined(ops, [ir.op_return(), ir.op_end(), ir.op_load_local(0)]);
   ops = joined(ops, array_ops);
-  return body(name, params, params, ops.append(ir.op_return()));
+  body(name, params, params, ops.append(ir.op_return()))
 }
 
 function length(): irtables.LowerState {
-  return reader(length_name(), [ir.view_string(ir.op_str_len())], [ir.op_arr_len()], 1);
+  reader(length_name(), [ir.view_string(ir.op_str_len())], [ir.op_arr_len()], 1)
 }
 
 function data(): irtables.LowerState {
-  return reader(data_name(), [ir.view_string(ir.op_str_data())], [ir.op_const_i32(8), ir.op_raw_addr()], 1);
+  reader(data_name(), [ir.view_string(ir.op_str_data())], [ir.op_const_i32(8), ir.op_raw_addr()], 1)
 }
 
 function release(): irtables.LowerState {
-  return reader(release_name(), [ir.op_call_direct("__fern_str_view_free", 1)], [ir.op_call_direct("__fern_rc_dec", 1)], 1);
+  reader(release_name(), [ir.op_call_direct("__fern_str_view_free", 1)], [ir.op_call_direct("__fern_rc_dec", 1)], 1)
 }
 
 function abort_if(own ops: ir.Op[]): ir.Op[] {
-  return joined(ops, [ir.op_if(0), ir.op_call_direct("__fern_oob_abort", 0), ir.op_drop(), ir.op_end()]);
+  joined(ops, [ir.op_if(0), ir.op_call_direct("__fern_oob_abort", 0), ir.op_drop(), ir.op_end()])
 }
 
 function range_abort_if(own ops: ir.Op[]): ir.Op[] {
-  return joined(ops, [ir.op_if(0), ir.op_call_direct("__fern_slice_abort", 0), ir.op_drop(), ir.op_end()]);
+  joined(ops, [ir.op_if(0), ir.op_call_direct("__fern_slice_abort", 0), ir.op_drop(), ir.op_end()])
 }
 
 function slice(width: i32): irtables.LowerState {
@@ -304,11 +304,11 @@ function slice(width: i32): irtables.LowerState {
     ir.op_raw_addr(), ir.op_load_local(2), ir.op_load_local(1), ir.op_bin(ir.SubKind, 0, false),
     ir.op_call_direct(borrow_name(), 2), ir.op_const_i32(2), ir.op_raw_addr(), ir.op_return(),
   ]);
-  return body(slice_name(width), 3, 3, ops);
+  body(slice_name(width), 3, 3, ops)
 }
 
 pub function borrow_name(): string {
-  return "__fern_str_borrow";
+  "__fern_str_borrow"
 }
 
 pub function slice_frame(src: i32, lo: i32, hi: i32, width: i32): ir.Op[] {
@@ -320,44 +320,44 @@ pub function slice_frame(src: i32, lo: i32, hi: i32, width: i32): ir.Op[] {
   ops = range_abort_if(ops);
   ops = joined(ops, [ir.op_load_local(src), read_data(src), ir.op_load_local(lo)]);
   ops = joined(ops, scaled(width));
-  return joined(ops, [
+  joined(ops, [
     ir.op_raw_addr(), ir.op_load_local(hi), ir.op_load_local(lo), ir.op_bin(ir.SubKind, 0, false),
     ir.op_raw_string_frame(0), ir.op_const_i32(2), ir.op_raw_addr(),
-  ]);
+  ])
 }
 
 // Both byte-view layouts use the accelerated CRC kernels.
 // An empty null view retains the input CRC.
 pub function crc32_name(): string {
-  return "__sem_byte_view_crc32";
+  "__sem_byte_view_crc32"
 }
 
 pub function crc32_ieee_name(): string {
-  return "__sem_byte_view_crc32_ieee";
+  "__sem_byte_view_crc32_ieee"
 }
 
 function crc32_view(name: string, string_op: ir.Op, array_op: ir.Op): irtables.LowerState {
-  return body(name, 2, 2, [
+  body(name, 2, 2, [
     ir.op_load_local(1), ir.op_const_i32(0), ir.op_bin(ir.EqKind, ir.width_ptr(), false), ir.op_if(0),
     ir.op_load_local(0), ir.op_return(), ir.op_end(),
     ir.op_load_local(1), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0),
     ir.op_load_local(0), ir.op_load_local(1), ir.op_const_i32(-2), ir.op_raw_addr(),
     string_op, ir.op_return(), ir.op_end(),
     ir.op_load_local(0), ir.op_load_local(1), ir.packed(array_op), ir.op_return(),
-  ]);
+  ])
 }
 
 function crc32(): irtables.LowerState {
-  return crc32_view(crc32_name(), ir.op_crc32_cksum(), ir.op_crc32_cksum_array());
+  crc32_view(crc32_name(), ir.op_crc32_cksum(), ir.op_crc32_cksum_array())
 }
 
 function crc32_ieee(): irtables.LowerState {
-  return crc32_view(crc32_ieee_name(), ir.op_crc32_ieee(), ir.op_crc32_ieee_array());
+  crc32_view(crc32_ieee_name(), ir.op_crc32_ieee(), ir.op_crc32_ieee_array())
 }
 
 // Views compare through the string kernel and arrays through the packed kernel.
 pub function mismatch_name(): string {
-  return "__sem_byte_view_mismatch";
+  "__sem_byte_view_mismatch"
 }
 
 function mismatch(): irtables.LowerState {
@@ -376,64 +376,64 @@ function mismatch(): irtables.LowerState {
   ops = joined(ops, b);
   ops = joined(ops, [ir.op_load_local(3), ir.op_load_local(4), ir.packed(ir.op_mismatch_bytes_str()), ir.op_return(), ir.op_end()]);
   ops = joined(ops, [ir.op_load_local(0), ir.op_load_local(1), ir.op_load_local(2), ir.op_load_local(3), ir.op_load_local(4)]);
-  return body(mismatch_name(), 5, 5, joined(ops, [ir.packed(ir.op_mismatch_bytes()), ir.op_return()]));
+  body(mismatch_name(), 5, 5, joined(ops, [ir.packed(ir.op_mismatch_bytes()), ir.op_return()]))
 }
 
 pub function sum_name(): string {
-  return "__sem_byte_view_sum";
+  "__sem_byte_view_sum"
 }
 
 pub function bsd_name(): string {
-  return "__sem_byte_view_bsd";
+  "__sem_byte_view_bsd"
 }
 
 function sum(): irtables.LowerState {
-  return reader(sum_name(), [ir.op_sum_bytes()], [ir.packed(ir.op_sum_bytes_array())], 1);
+  reader(sum_name(), [ir.op_sum_bytes()], [ir.packed(ir.op_sum_bytes_array())], 1)
 }
 
 function bsd(): irtables.LowerState {
-  return reader(bsd_name(), [ir.op_load_local(1), ir.op_bsd_sum()], [ir.op_load_local(1), ir.packed(ir.op_bsd_sum_bytes())], 2);
+  reader(bsd_name(), [ir.op_load_local(1), ir.op_bsd_sum()], [ir.op_load_local(1), ir.packed(ir.op_bsd_sum_bytes())], 2)
 }
 
 // The byte-view forms of the scans and of the expanding push. A string view
 // takes the string kernel, and an array takes the array kernel.
 pub function memchr_name(): string {
-  return "__sem_byte_view_memchr";
+  "__sem_byte_view_memchr"
 }
 
 pub function rmemchr_name(): string {
-  return "__sem_byte_view_rmemchr";
+  "__sem_byte_view_rmemchr"
 }
 
 pub function scan_set_name(): string {
-  return "__sem_byte_view_scan_set";
+  "__sem_byte_view_scan_set"
 }
 
 pub function scan_masks_name(): string {
-  return "__sem_byte_view_scan_masks";
+  "__sem_byte_view_scan_masks"
 }
 
 pub function expanded_name(): string {
-  return "__sem_byte_view_expanded";
+  "__sem_byte_view_expanded"
 }
 
 function scan(name: string, string_op: ir.Op, array_op: ir.Op): irtables.LowerState {
   let string_ops: ir.Op[] = [ir.op_load_local(1), ir.op_load_local(2), string_op];
   let array_ops: ir.Op[] = [ir.op_load_local(1), ir.op_load_local(2), ir.packed(array_op)];
-  return reader(name, string_ops, array_ops, 3);
+  reader(name, string_ops, array_ops, 3)
 }
 
 function expanded(): irtables.LowerState {
   let ops: ir.Op[] = [ir.op_load_local(1), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0)];
   ops = joined(ops, [ir.op_load_local(0), ir.op_load_local(1), ir.op_const_i32(-2), ir.op_raw_addr(), ir.op_load_local(2), ir.op_buf_push_expanded(), ir.op_return(), ir.op_end()]);
   ops = joined(ops, [ir.op_load_local(0), ir.op_load_local(1), ir.op_load_local(2), ir.op_buf_push_bytes_expanded(), ir.op_return()]);
-  return body(expanded_name(), 3, 3, ops);
+  body(expanded_name(), 3, 3, ops)
 }
 
 // The helpers that read their views and return a word. None of them takes or
 // gives a unit.
 pub function reading_helpers(): string[] {
-  return [crc32_name(), crc32_ieee_name(), mismatch_name(), sum_name(), bsd_name(), memchr_name(), rmemchr_name(), scan_set_name(), scan_masks_name(), expanded_name()];
+  [crc32_name(), crc32_ieee_name(), mismatch_name(), sum_name(), bsd_name(), memchr_name(), rmemchr_name(), scan_set_name(), scan_masks_name(), expanded_name()]
 }
 
 // A kernel helper serves one builtin. The view lowering calls the other helpers itself.
@@ -468,7 +468,7 @@ pub function served_builtin(helper: string): string {
   if helper == expanded_name() {
     return "buf_push_bytes_expanded";
   }
-  return "";
+  ""
 }
 
 pub function state_helpers(slice_widths: i32[]): irtables.LowerState[] {
@@ -476,12 +476,12 @@ pub function state_helpers(slice_widths: i32[]): irtables.LowerState[] {
   for width in slice_widths {
     rows = rows.append(slice(width));
   }
-  return rows.concat([
+  rows.concat([
     release(), crc32(), crc32_ieee(), mismatch(), sum(), bsd(),
     scan(memchr_name(), ir.op_memchr(), ir.op_memchr_bytes()), scan(rmemchr_name(), ir.op_rmemchr(), ir.op_rmemchr_bytes()),
     scan(scan_set_name(), ir.packed(ir.op_scan_set()), ir.op_scan_set_bytes()), scan(scan_masks_name(), ir.packed(ir.op_scan_masks()), ir.op_scan_masks_bytes()),
     expanded(),
-  ]);
+  ])
 }
 
 pub function helpers(): Result[irtables.Lowered, irtables.LowerState][] {
@@ -489,5 +489,5 @@ pub function helpers(): Result[irtables.Lowered, irtables.LowerState][] {
   for row in state_helpers([8, 16, 32, ir.width_ptr(), 64]) {
     out = out.append(irtables.helper_outcome(row));
   }
-  return out;
+  out
 }

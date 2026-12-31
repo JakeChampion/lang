@@ -21,7 +21,7 @@ function peak_rss(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 // Measure one fresh open, index, and complete playback through EOF.
@@ -90,5 +90,5 @@ function main(): i32 {
   print("wall_ns=" + elapsed.to_string());
   print("allocs=" + allocations.to_string());
   print("fresh_bytes=" + bytes.to_string());
-  return 0;
+  0
 }

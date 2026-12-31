@@ -11,7 +11,7 @@ function require(ok: bool, code: i32): () {
 }
 
 function changed(row: ssaprepare.Emitted, f: ssa.SFunc): ssaprepare.Emitted {
-  return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, formed: ssa.Formed { ...row.body.formed, f: f } } };
+  ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, formed: ssa.Formed { ...row.body.formed, f: f } } }
 }
 
 function check(rows: ssaprepare.Emitted[], arch: platforms.Isa, error: string): () {

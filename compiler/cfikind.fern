@@ -16,7 +16,7 @@ pub enum CfiKind {
 
 // The byte of a kind in a record.
 pub function to_byte(kind: CfiKind): i32 {
-  return match kind {
+  match kind {
     StartProcCfi => 1,
     EndProcCfi => 2,
     DefCfaOffsetCfi => 3,
@@ -26,11 +26,11 @@ pub function to_byte(kind: CfiKind): i32 {
     RememberStateCfi => 7,
     RestoreStateCfi => 8,
     NegateRaStateCfi => 9,
-  };
+  }
 }
 
 pub function of_byte(byte: i32): Option[CfiKind] {
-  return match byte {
+  match byte {
     1 => Some(StartProcCfi),
     2 => Some(EndProcCfi),
     3 => Some(DefCfaOffsetCfi),
@@ -41,5 +41,5 @@ pub function of_byte(byte: i32): Option[CfiKind] {
     8 => Some(RestoreStateCfi),
     9 => Some(NegateRaStateCfi),
     _ => None,
-  };
+  }
 }

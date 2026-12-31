@@ -6,7 +6,7 @@ function near(a: f64, b: f64): bool {
   if d < 0.0 {
     d = 0.0 - d;
   }
-  return d < 0.0001;
+  d < 0.0001
 }
 
 function test_scale(): test.TestOutcome {
@@ -14,7 +14,7 @@ function test_scale(): test.TestOutcome {
   if !near(s[0], 2.5) {
     return test.fail("first");
   }
-  return test.assert_eq_f64_near(s[2], 7.5, 0.0001);
+  test.assert_eq_f64_near(s[2], 7.5, 0.0001)
 }
 
 function test_scale_zero_negate(): test.TestOutcome {
@@ -22,7 +22,7 @@ function test_scale_zero_negate(): test.TestOutcome {
   if !near(xs.scale(0.0)[1], 0.0) {
     return test.fail("scale 0");
   }
-  return test.assert_eq_f64_near(xs.scale(0.0 - 1.0)[2], 0.0 - 3.0, 0.0001);
+  test.assert_eq_f64_near(xs.scale(0.0 - 1.0)[2], 0.0 - 3.0, 0.0001)
 }
 
 function test_add(): test.TestOutcome {
@@ -30,7 +30,7 @@ function test_add(): test.TestOutcome {
   if !near(sum[0], 11.0) {
     return test.fail("first");
   }
-  return test.assert_eq_f64_near(sum[2], 33.0, 0.0001);
+  test.assert_eq_f64_near(sum[2], 33.0, 0.0001)
 }
 
 function test_add_mismatch(): test.TestOutcome {
@@ -38,7 +38,7 @@ function test_add_mismatch(): test.TestOutcome {
   if r.len() != 1 {
     return test.fail("length");
   }
-  return test.assert_eq_f64_near(r[0], 101.0, 0.0001);
+  test.assert_eq_f64_near(r[0], 101.0, 0.0001)
 }
 
 function test_saxpy(): test.TestOutcome {
@@ -48,7 +48,7 @@ function test_saxpy(): test.TestOutcome {
   if !near(saxpy[0], 12.0) {
     return test.fail("saxpy 0");
   }
-  return test.assert_eq_f64_near(saxpy[2], 36.0, 0.0001);
+  test.assert_eq_f64_near(saxpy[2], 36.0, 0.0001)
 }
 
 function test_empty(): test.TestOutcome {
@@ -56,7 +56,7 @@ function test_empty(): test.TestOutcome {
     return test.fail("scale empty");
   }
   let none: f64[] = [];
-  return test.assert_true(none.add(none).len() == 0);
+  test.assert_true(none.add(none).len() == 0)
 }
 
 function main(): i32 {
@@ -67,5 +67,5 @@ function main(): i32 {
   r = r.it("add mismatch", test_add_mismatch);
   r = r.it("saxpy", test_saxpy);
   r = r.it("empty", test_empty);
-  return r.finish();
+  r.finish()
 }

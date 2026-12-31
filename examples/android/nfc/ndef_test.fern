@@ -13,23 +13,23 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bytes(digits: string): u8[] {
-  return match hex.decode(digits) {
+  match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
-  };
+  }
 }
 
 function row(r: ndef.Record): string {
-  return "[" + r.tnf.to_string() + " " + hex.encode(r.type_name) + " " + hex.encode(r.id) + " " + hex.encode(r.payload) + "]";
+  "[" + r.tnf.to_string() + " " + hex.encode(r.type_name) + " " + hex.encode(r.id) + " " + hex.encode(r.payload) + "]"
 }
 
 // The records of the message with these hexadecimal digits.
 function parsed(digits: string): string {
-  return match ndef.parse(bytes(digits)) {
+  match ndef.parse(bytes(digits)) {
     Ok(records) => {
       let out = f"{records.len()}";
       for r in records {
@@ -38,18 +38,18 @@ function parsed(digits: string): string {
       out
     },
     Err(e) => "error: " + e.to_string(),
-  };
+  }
 }
 
 function encoded(records: ndef.Record[]): string {
-  return match ndef.encode(records) {
+  match ndef.encode(records) {
     Ok(b) => hex.encode(b),
     Err(e) => "error: " + e.to_string(),
-  };
+  }
 }
 
 function held(r: ndef.Record): string {
-  return match r.content() {
+  match r.content() {
     Ok(Nothing()) => "nothing",
     Ok(Text { language, text }) => f"text {language} {text}",
     Ok(Uri(u)) => "uri " + u,
@@ -58,11 +58,11 @@ function held(r: ndef.Record): string {
     Ok(External { name, data }) => f"external {name} {hex.encode(data)}",
     Ok(Opaque()) => "opaque",
     Err(f) => "fault: " + f.to_string(),
-  };
+  }
 }
 
 function well_known(type_name: string, payload: string): ndef.Record {
-  return ndef.Record { tnf: ndef.WellKnown, type_name: bytes(type_name), id: [], payload: bytes(payload) };
+  ndef.Record { tnf: ndef.WellKnown, type_name: bytes(type_name), id: [], payload: bytes(payload) }
 }
 
 const HELLO: string = "d1010854" + "02656e" + "48656c6c6f";
@@ -70,7 +70,7 @@ const HELLO: string = "d1010854" + "02656e" + "48656c6c6f";
 function test_bytes(): test.TestOutcome {
   let three = [ndef.text("en", "Hello"), ndef.uri("https://www.example.com/a"), ndef.app("dev.fern.nfc")];
   let with_id = ndef.Record { tnf: ndef.Media, type_name: bytes("612f62"), id: bytes("6964"), payload: bytes("01") };
-  return all_of([
+  all_of([
     test.assert_eq(encoded([ndef.text("en", "Hello")]), HELLO),
     test.assert_eq(parsed(HELLO), "1 [well-known 54  02656e48656c6c6f]"),
     test.assert_eq(encoded(three), "91010854" + "02656e48656c6c6f" + "11010e55" + "026578616d706c652e636f6d2f61" + "540f0c" + "616e64726f69642e636f6d3a706b67" + "6465762e6665726e2e6e6663"),
@@ -82,7 +82,7 @@ function test_bytes(): test.TestOutcome {
     test.assert_eq(encoded([]), "d00000"),
     test.assert_eq(encoded([ndef.empty()]), "d00000"),
     test.assert_eq(parsed("d00000"), "1 [empty   ]"),
-  ]);
+  ])
 }
 
 function test_long_payload(): test.TestOutcome {
@@ -99,7 +99,7 @@ function test_long_payload(): test.TestOutcome {
   for k in 0..255 {
     at_limit = at_limit.append(7u8);
   }
-  return all_of([
+  all_of([
     // A payload of 256 bytes or more has a size of four bytes.
     test.assert_true(message.starts_with("c203" + "0000012c" + "612f62" + "0001")),
     test.assert_eq(message.len(), 2 * (6 + 3 + 300)),
@@ -108,13 +108,13 @@ function test_long_payload(): test.TestOutcome {
     // The size says more bytes than the message has.
     test.assert_eq(parsed("c203ffffffff612f6200"), "error: the message ends before the end of a record"),
     test.assert_eq(parsed("c2030000"), "error: the message ends before the end of a record"),
-  ]);
+  ])
 }
 
 function test_chunks(): test.TestOutcome {
   // "Hello" in three chunks: the status and the language, "Hel", and "lo".
   let chunked = "b1010354" + "02656e" + "360003" + "48656c" + "560002" + "6c6f";
-  return all_of([
+  all_of([
     test.assert_eq(parsed(chunked), "1 [well-known 54  02656e48656c6c6f]"),
     // A chunked record, then a record that is not chunked.
     test.assert_eq(parsed("b1010354" + "02656e" + "160002" + "4869" + "51010255" + "0061"), "2 [well-known 54  02656e4869] [well-known 55  0061]"),
@@ -134,7 +134,7 @@ function test_chunks(): test.TestOutcome {
     test.assert_eq(parsed("b00000" + "560000"), "error: record 0 is not a correct chunk"),
     // The message ends between two chunks.
     test.assert_eq(parsed("b1010354" + "02656e"), "error: no record ends the message"),
-  ]);
+  ])
 }
 
 function test_rules(): test.TestOutcome {
@@ -147,7 +147,7 @@ function test_rules(): test.TestOutcome {
   for k in 0..256 {
     long_type = long_type.append(0x61u8);
   }
-  return all_of(checks.concat([
+  all_of(checks.concat([
     test.assert_eq(parsed("51010854" + "02656e48656c6c6f"), "error: the first record does not start a message"),
     test.assert_eq(parsed("91010254" + "0061" + "d1010254" + "0062"), "error: record 1 starts a second message"),
     test.assert_eq(parsed("91010254" + "0061" + "11010254" + "0062"), "error: no record ends the message"),
@@ -165,12 +165,12 @@ function test_rules(): test.TestOutcome {
     test.assert_eq(encoded([ndef.Record { tnf: ndef.Empty, type_name: [], id: [], payload: [1u8] }]), "error: record 0 has a field that the format empty does not permit"),
     test.assert_eq(encoded([ndef.empty(), ndef.Record { tnf: ndef.Media, type_name: long_type, id: [], payload: [] }]), "error: record 1 has a type or an ID of more than 255 bytes"),
     test.assert_eq(encoded([ndef.Record { tnf: ndef.Media, type_name: [0x61u8], id: long_type, payload: [] }]), "error: record 0 has a type or an ID of more than 255 bytes"),
-  ]));
+  ]))
 }
 
 function test_text(): test.TestOutcome {
   let long_code = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnop";
-  return all_of([
+  all_of([
     test.assert_eq(held(ndef.text("en", "Hello")), "text en Hello"),
     test.assert_eq(held(ndef.text("en-GB", "café 😀")), "text en-GB café 😀"),
     test.assert_eq(held(ndef.text("", "")), "text  "),
@@ -193,11 +193,11 @@ function test_text(): test.TestOutcome {
     test.assert_eq(held(well_known("54", "82656e" + "d83d")), "fault: the text is not correct UTF-8 or UTF-16"),
     test.assert_eq(held(well_known("54", "82656e" + "d83d0048")), "fault: the text is not correct UTF-8 or UTF-16"),
     test.assert_eq(held(well_known("54", "82656e" + "de00")), "fault: the text is not correct UTF-8 or UTF-16"),
-  ]);
+  ])
 }
 
 function uri_code(u: string): i32 {
-  return ndef.uri(u).payload[0] as i32;
+  ndef.uri(u).payload[0] as i32
 }
 
 function test_uri(): test.TestOutcome {
@@ -213,7 +213,7 @@ function test_uri(): test.TestOutcome {
     checks = checks.append(test.assert_eq(uri_code(u), code));
     checks = checks.append(test.assert_eq(held(ndef.uri(u)), "uri " + u));
   }
-  return all_of(checks.concat([
+  all_of(checks.concat([
     test.assert_eq(held(ndef.uri("https://www.example.com/a")), "uri https://www.example.com/a"),
     // The writer takes the longest prefix.
     test.assert_eq(uri_code("https://www.example.com"), 2),
@@ -231,11 +231,11 @@ function test_uri(): test.TestOutcome {
     test.assert_eq(held(well_known("55", "01c328")), "fault: the text is not correct UTF-8 or UTF-16"),
     // An absolute URI is the type of its record.
     test.assert_eq(held(ndef.Record { tnf: ndef.AbsoluteUri, type_name: bytes("687474703a2f2f61"), id: [], payload: [] }), "uri http://a"),
-  ]));
+  ]))
 }
 
 function test_other_types(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(held(ndef.empty()), "nothing"),
     test.assert_eq(held(ndef.media("text/plain", bytes("6869"))), "media text/plain 6869"),
     test.assert_eq(held(ndef.app("dev.fern.nfc")), "app dev.fern.nfc"),
@@ -246,7 +246,7 @@ function test_other_types(): test.TestOutcome {
     test.assert_eq(held(ndef.Record { tnf: ndef.Reserved, type_name: [], id: [], payload: [] }), "opaque"),
     test.assert_eq(held(ndef.Record { tnf: ndef.Media, type_name: bytes("c328"), id: [], payload: [] }), "fault: the text is not correct UTF-8 or UTF-16"),
     test.assert_eq(held(ndef.Record { tnf: ndef.External, type_name: bytes("616e64726f69642e636f6d3a706b67"), id: [], payload: bytes("c328") }), "fault: the text is not correct UTF-8 or UTF-16"),
-  ]);
+  ])
 }
 
 // A record that obeys the rules of its format.
@@ -269,7 +269,7 @@ function random_record(state: i64): (i64, ndef.Record) {
     5 => ndef.Record { tnf: ndef.Unknown, type_name: [], id: id, payload: payload },
     _ => ndef.Record { tnf: ndef.Reserved, type_name: [], id: id, payload: payload },
   };
-  return (s8, record);
+  (s8, record)
 }
 
 function random_message(state: i64): (i64, ndef.Record[]) {
@@ -281,7 +281,7 @@ function random_message(state: i64): (i64, ndef.Record[]) {
     now = next;
     records = records.append(record);
   }
-  return (now, records);
+  (now, records)
 }
 
 // The reader gives the records that the writer got.
@@ -298,7 +298,7 @@ function test_random_messages(): test.TestOutcome {
       return test.fail("a message of " + encoded(records) + " does not come back");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // No bytes stop the reader. Records that it accepts make a message that
@@ -332,7 +332,7 @@ function test_changed_messages(): test.TestOutcome {
       }
     }
   }
-  return test.assert_gt(accepted, 2000);
+  test.assert_gt(accepted, 2000)
 }
 
 function main(): i32 {
@@ -346,5 +346,5 @@ function main(): i32 {
   r = r.it("each other known type has its content", test_other_types);
   r = r.it("a random message comes back from its bytes", test_random_messages);
   r = r.it("no changed message stops the reader", test_changed_messages);
-  return r.finish();
+  r.finish()
 }

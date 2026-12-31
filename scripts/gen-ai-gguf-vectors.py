@@ -46,11 +46,11 @@ def main():
         assert values.size == BLOCKS * count
         print()
         print("pub function " + name + "_bytes(): u8[] {")
-        print("  return " + numbers(data, "u8") + ";")
+        print("  " + numbers(data, "u8"))
         print("}")
         print()
         print("pub function " + name + "_bits(): i32[] {")
-        print("  return " + numbers(values.view(np.int32)) + ";")
+        print("  " + numbers(values.view(np.int32)))
         print("}")
 
 

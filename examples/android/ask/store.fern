@@ -31,14 +31,14 @@ pub function title_of(question: string): string {
     return line;
   }
   let cut = line.take(TITLE);
-  return match cut.last_index_of(" ") {
+  match cut.last_index_of(" ") {
     Some(at) => cut.take(at) + "…",
     None => cut + "…",
-  };
+  }
 }
 
 function path(dir: string, id: i32): string {
-  return dir + "/" + id.to_string() + ".json";
+  dir + "/" + id.to_string() + ".json"
 }
 
 // The file of a conversation that is about a file: the name of that file
@@ -46,7 +46,7 @@ function path(dir: string, id: i32): string {
 pub struct Paper { name: string, text: string }
 
 function paper_path(dir: string, id: i32): string {
-  return dir + "/" + id.to_string() + ".txt";
+  dir + "/" + id.to_string() + ".txt"
 }
 
 // The file that the conversation `id` of `dir` is about.
@@ -55,7 +55,7 @@ pub function paper(dir: string, id: i32): Option[Paper] {
     return None;
   };
   let (name, text) = all.split_once("\n")?;
-  return Some(Paper { name: name, text: text });
+  Some(Paper { name: name, text: text })
 }
 
 // Keeps `p` as the file that the conversation `id` of `dir` is about. A
@@ -65,7 +65,7 @@ pub function keep_paper(dir: string, id: i32, p: Paper): bool {
     return id > 0;
   }
   let part = dir + "/part";
-  return write_file(part, p.name.replace("\n", " ") + "\n" + p.text).is_ok() && rename(part, paper_path(dir, id)).is_ok();
+  write_file(part, p.name.replace("\n", " ") + "\n" + p.text).is_ok() && rename(part, paper_path(dir, id)).is_ok()
 }
 
 // The numbers of the conversations in `dir`, with the largest first.
@@ -78,7 +78,7 @@ function ids(dir: string): i32[] {
       }
     }
   }
-  return cmp.sort_by(out, (a: i32, b: i32): i32 => b - a);
+  cmp.sort_by(out, (a: i32, b: i32): i32 => b - a)
 }
 
 function conversation(k: Kept): json.JsonValue {
@@ -90,14 +90,14 @@ function conversation(k: Kept): json.JsonValue {
     }
     items = items.append(json.JObject(json.object().insert("question", json.JString(t.question)).insert("answer", json.JString(t.answer)).insert("thought", json.JString(t.thought)).insert("sources", json.JArray(sources)).insert("attached", json.JString(t.attached))));
   }
-  return json.JObject(json.object().insert("turns", json.JArray(items)).insert("title", json.JString(k.title)).insert("pinned", json.JBool(k.pinned)).insert("assistant", json.JString(k.assistant)));
+  json.JObject(json.object().insert("turns", json.JArray(items)).insert("title", json.JString(k.title)).insert("pinned", json.JBool(k.pinned)).insert("assistant", json.JString(k.assistant)))
 }
 
 function text_in(o: json.JsonObject, name: string): string {
-  return match o.get(name) {
+  match o.get(name) {
     Some(json.JString(text)) => text,
     _ => "",
-  };
+  }
 }
 
 // The sources of a turn. A file of an earlier build has none.
@@ -111,7 +111,7 @@ function sources_in(o: json.JsonObject): tools.Source[] {
       out = out.append(tools.Source { title: text_in(s, "title"), link: text_in(s, "link") });
     }
   }
-  return out;
+  out
 }
 
 // The conversation of the value `value`. A file of an earlier build has
@@ -133,7 +133,7 @@ function conversation_in(value: json.JsonValue): Option[Kept] {
     Some(json.JBool(on)) => on,
     _ => false,
   };
-  return Some(Kept { turns: out, title: text_in(doc, "title"), pinned: pinned, assistant: text_in(doc, "assistant") });
+  Some(Kept { turns: out, title: text_in(doc, "title"), pinned: pinned, assistant: text_in(doc, "assistant") })
 }
 
 // The conversation `id` of `dir`. None when the app has no such
@@ -145,15 +145,15 @@ pub function kept(dir: string, id: i32): Option[Kept] {
   let Ok(value) = json.parse(text) else {
     return None;
   };
-  return conversation_in(value);
+  conversation_in(value)
 }
 
 // The turns of the conversation `id` of `dir`.
 pub function load(dir: string, id: i32): Option[talk.Turn[]] {
-  return match kept(dir, id) {
+  match kept(dir, id) {
     Some(k) => Some(k.turns),
     None => None,
-  };
+  }
 }
 
 // Writes a conversation as the file `id` of `dir`. A rename puts
@@ -161,7 +161,7 @@ pub function load(dir: string, id: i32): Option[talk.Turn[]] {
 // file.
 function put(dir: string, id: i32, k: Kept): bool {
   let part = dir + "/part";
-  return write_file(part, json.encode(conversation(k))).is_ok() && rename(part, path(dir, id)).is_ok();
+  write_file(part, json.encode(conversation(k))).is_ok() && rename(part, path(dir, id)).is_ok()
 }
 
 // The most characters of a title that the person gives.
@@ -175,7 +175,7 @@ pub function retitle(dir: string, id: i32, title: string): bool {
     return false;
   };
   let line = title.trim().split("\n")[0].trim();
-  return put(dir, id, Kept { ...k, title: line.take(GIVEN_TITLE).to_owned() });
+  put(dir, id, Kept { ...k, title: line.take(GIVEN_TITLE).to_owned() })
 }
 
 // Pins the conversation `id` of `dir`, or takes its pin away.
@@ -183,12 +183,12 @@ pub function pin(dir: string, id: i32, pinned: bool): bool {
   let Some(k) = kept(dir, id) else {
     return false;
   };
-  return put(dir, id, Kept { ...k, pinned: pinned });
+  put(dir, id, Kept { ...k, pinned: pinned })
 }
 
 // The title of the conversation `k`.
 function title_in(k: Kept): string {
-  return if k.title != "" { k.title } else { title_of(k.turns[0].question) };
+  if k.title != "" { k.title } else { title_of(k.turns[0].question) }
 }
 
 // True when the title of `k`, a question or an answer has each word of
@@ -203,7 +203,7 @@ function has_words(k: Kept, words: string[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The conversations of `dir` that have each word of `words` in the
@@ -231,7 +231,7 @@ pub function find(dir: string, words: string): Summary[] {
       }
     }
   }
-  return pinned.concat(rest);
+  pinned.concat(rest)
 }
 
 // The conversation `id` of `dir` as Markdown for a different app: its
@@ -255,16 +255,16 @@ pub function markdown(dir: string, id: i32): string {
       out = out.append("Sources:\n" + links.join("\n"));
     }
   }
-  return out.join("\n\n") + "\n";
+  out.join("\n\n") + "\n"
 }
 
 // Each conversation of `dir`, in the sequence of `find`.
 pub function list(dir: string): Summary[] {
-  return find(dir, "");
+  find(dir, "")
 }
 
 function person_path(dir: string): string {
-  return dir + "/person.json";
+  dir + "/person.json"
 }
 
 // What the person told the app, from its file in `dir`.
@@ -276,7 +276,7 @@ pub function person(dir: string): tools.Person {
   let Ok(value) = json.parse(text) else {
     return none;
   };
-  return person_in(value).unwrap_or(none);
+  person_in(value).unwrap_or(none)
 }
 
 // The person of the value `value`.
@@ -301,7 +301,7 @@ function person_in(value: json.JsonValue): Option[tools.Person] {
     Some(json.JBool(on)) => on,
     _ => true,
   };
-  return Some(tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests, automatic: match o.get("automatic") { Some(json.JBool(on)) => on, _ => false }, assistants: assistants_in(o), daily: daily_in(o) });
+  Some(tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests, automatic: match o.get("automatic") { Some(json.JBool(on)) => on, _ => false }, assistants: assistants_in(o), daily: daily_in(o) })
 }
 
 // The summary of the day of a person. A file of an earlier build has none.
@@ -317,7 +317,7 @@ function daily_in(o: json.JsonObject): daily.Daily {
     Some(json.JNumber(n)) => n.parse[i32]().unwrap_or(-1),
     _ => -1,
   };
-  return if at < 0 || at >= 1440 { daily.off() } else { daily.Daily { on: on, at: at, city: text_in(d, "city") } };
+  if at < 0 || at >= 1440 { daily.off() } else { daily.Daily { on: on, at: at, city: text_in(d, "city") } }
 }
 
 // The assistants of a person. A file of an earlier build has none, and
@@ -332,7 +332,7 @@ function assistants_in(o: json.JsonObject): assistants.Assistant[] {
       out = out.append(assistants.Assistant { id: text_in(a, "id"), name: text_in(a, "name"), notes: text_in(a, "notes"), thoughts: assistants.thoughts_of(text_in(a, "thoughts")) });
     }
   }
-  return out;
+  out
 }
 
 function person_value(who: tools.Person): json.JsonValue {
@@ -345,7 +345,7 @@ function person_value(who: tools.Person): json.JsonValue {
     all = all.append(json.JObject(json.object().insert("id", json.JString(a.id)).insert("name", json.JString(a.name)).insert("notes", json.JString(a.notes)).insert("thoughts", json.JString(assistants.thoughts_text(a.thoughts)))));
   }
   let day = json.object().insert("on", json.JBool(who.daily.on)).insert("at", json.JNumber(who.daily.at.to_string())).insert("city", json.JString(who.daily.city));
-  return json.JObject(json.object().insert("daily", json.JObject(day)).insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests)).insert("automatic", json.JBool(who.automatic)).insert("assistants", json.JArray(all)));
+  json.JObject(json.object().insert("daily", json.JObject(day)).insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests)).insert("automatic", json.JBool(who.automatic)).insert("assistants", json.JArray(all)))
 }
 
 // Keeps `who` in its file in `dir`.
@@ -354,29 +354,29 @@ pub function keep_person(dir: string, who: tools.Person): bool {
     return false;
   }
   let part = dir + "/person.part";
-  return write_file(part, json.encode(person_value(who))).is_ok() && rename(part, person_path(dir)).is_ok();
+  write_file(part, json.encode(person_value(who))).is_ok() && rename(part, person_path(dir)).is_ok()
 }
 
 // Keeps `id` as the conversation of the last summary of the day.
 pub function keep_day(dir: string, id: i32): bool {
-  return dir != "" && write_file(dir + "/day", id.to_string()).is_ok();
+  dir != "" && write_file(dir + "/day", id.to_string()).is_ok()
 }
 
 // The conversation of the last summary of the day, or 0.
 pub function day(dir: string): i32 {
-  return read_file(dir + "/day").unwrap_or("").parse[i32]().unwrap_or(0);
+  read_file(dir + "/day").unwrap_or("").parse[i32]().unwrap_or(0)
 }
 
 // Deletes all that the app keeps in `dir`: each conversation, and what
 // the person told the app.
 pub function delete_all(dir: string): bool {
-  return dir != "" && (remove_dir_all(dir).is_ok() || stat(dir).is_err());
+  dir != "" && (remove_dir_all(dir).is_ok() || stat(dir).is_err())
 }
 
 // Deletes the conversation `id` of `dir`.
 pub function delete(dir: string, id: i32): bool {
   let gone = remove_file(paper_path(dir, id));
-  return remove_file(path(dir, id)).is_ok();
+  remove_file(path(dir, id)).is_ok()
 }
 
 // Keeps `turns` in `dir` as the most recent conversation, and returns its
@@ -402,7 +402,7 @@ pub function save(dir: string, id: i32, turns: talk.Turn[], assistant: string): 
     let moved = rename(paper_path(dir, id), paper_path(dir, next));
     let gone = delete(dir, id);
   }
-  return next;
+  next
 }
 
 // The start of the name of the file of a copy.
@@ -430,7 +430,7 @@ function copied(k: Kept, about: Option[Paper]): json.JsonValue {
   let json.JObject(o) = value else {
     return value;
   };
-  return json.JObject(o.insert("file", json.JObject(json.object().insert("name", json.JString(p.name)).insert("text", json.JString(p.text)))));
+  json.JObject(o.insert("file", json.JObject(json.object().insert("name", json.JString(p.name)).insert("text", json.JString(p.text)))))
 }
 
 // The file that the conversation `value` of a copy is about.
@@ -441,7 +441,7 @@ function paper_in(value: json.JsonValue): Option[Paper] {
   let Some(json.JObject(p)) = o.get("file") else {
     return None;
   };
-  return Some(Paper { name: text_in(p, "name"), text: text_in(p, "text") });
+  Some(Paper { name: text_in(p, "name"), text: text_in(p, "text") })
 }
 
 // The text of the copy of `dir`.
@@ -455,7 +455,7 @@ pub function copy(dir: string): string {
       }
     }
   }
-  return json.encode(json.JObject(json.object().insert("app", json.JString(COPY_NAME)).insert("version", json.JNumber(COPY_VERSION.to_string())).insert("conversations", json.JArray(talks)).insert("person", person_value(person(dir)))));
+  json.encode(json.JObject(json.object().insert("app", json.JString(COPY_NAME)).insert("version", json.JNumber(COPY_VERSION.to_string())).insert("conversations", json.JArray(talks)).insert("person", person_value(person(dir)))))
 }
 
 // The copy of the text `text`. An error is a message for the person. A
@@ -493,13 +493,13 @@ pub function copy_of(text: string): Result[Copy, string] {
   let Some(told) = who else {
     return Err(NOT_COPY);
   };
-  return Ok(Copy { talks: talks, who: told });
+  Ok(Copy { talks: talks, who: told })
 }
 
 // The text of the turns of `k`, which is the same for two equal
 // conversations. The title, the pin and the assistant do not matter.
 function turns_text(k: Kept): string {
-  return json.encode(conversation(Kept { ...k, title: "", pinned: false, assistant: "" }));
+  json.encode(conversation(Kept { ...k, title: "", pinned: false, assistant: "" }))
 }
 
 // The conversations of `c` that `dir` does not have.
@@ -518,7 +518,7 @@ pub function new_talks(dir: string, c: Copy): Copied[] {
       out = out.append(k);
     }
   }
-  return out;
+  out
 }
 
 // The person after the copy of `told` goes to an app that knows `who`. An
@@ -536,7 +536,7 @@ pub function joined(who: tools.Person, told: tools.Person): tools.Person {
       facts = facts.append(fact);
     }
   }
-  return tools.Person { ...who, name: if who.name == "" { told.name } else { who.name }, notes: if who.notes == "" { told.notes } else { who.notes }, facts: facts, assistants: assistants.joined(who.assistants, told.assistants) };
+  tools.Person { ...who, name: if who.name == "" { told.name } else { who.name }, notes: if who.notes == "" { told.notes } else { who.notes }, facts: facts, assistants: assistants.joined(who.assistants, told.assistants) }
 }
 
 // Adds the copy `c` to `dir`. The conversations of the copy are more
@@ -559,5 +559,5 @@ pub function add_copy(dir: string, c: Copy): bool {
     }
     next += 1;
   }
-  return keep_person(dir, joined(person(dir), c.who));
+  keep_person(dir, joined(person(dir), c.who))
 }

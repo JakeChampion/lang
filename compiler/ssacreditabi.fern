@@ -41,7 +41,7 @@ function physical_bindings(sub: ircore.Sub, name: string, drop_name: string, rel
   let f = match ssa_lift.lift_from_ir_prod(name, subjects[0].n_params, subjects[0].n_locals, subjects[0].ops, false) { Ok(l) => l, Err(_) => { return PhysicalBindings { functions: [], error: "unsupported physical lift" }; } };
   let d = match ssa_lift.lift_from_ir_prod(drop_name, drops[0].n_params, drops[0].n_locals, drops[0].ops, false) { Ok(l) => l, Err(_) => { return PhysicalBindings { functions: [], error: "unsupported physical lift" }; } };
   let r = match ssa_lift.lift_from_ir_prod(release_name, releases[0].n_params, releases[0].n_locals, releases[0].ops, false) { Ok(l) => l, Err(_) => { return PhysicalBindings { functions: [], error: "unsupported physical lift" }; } };
-  return PhysicalBindings { functions: [f.func, d.func, r.func], error: "" };
+  PhysicalBindings { functions: [f.func, d.func, r.func], error: "" }
 }
 
 function replacement_layout_error(sub: ircore.Sub, c: ssasem.Contract, parent: semrecords.Record, child: semrecords.Record, selected: i32): string {
@@ -71,7 +71,7 @@ function replacement_layout_error(sub: ircore.Sub, c: ssasem.Contract, parent: s
       return "child is not a flat scalar record";
     }
   }
-  return "";
+  ""
 }
 
 struct ExtractionSlots {
@@ -86,7 +86,7 @@ struct ScalarFields {
 }
 
 function selected_contracts(sub: ircore.Sub, name: string): ssasem.Contract[] {
-  return named_contracts(sub.physical_contracts, name);
+  named_contracts(sub.physical_contracts, name)
 }
 
 function named_contracts(all: ssasem.Contract[], name: string): ssasem.Contract[] {
@@ -96,7 +96,7 @@ function named_contracts(all: ssasem.Contract[], name: string): ssasem.Contract[
       contracts = contracts.append(c);
     }
   }
-  return contracts;
+  contracts
 }
 
 function sibling_error(sub: ircore.Sub, ty: typeinfo.Type): string {
@@ -116,11 +116,11 @@ function sibling_error(sub: ircore.Sub, ty: typeinfo.Type): string {
       return "sibling is not a flat scalar record";
     }
   }
-  return "";
+  ""
 }
 
 function producer_child_error(sub: ircore.Sub, ty: typeinfo.Type): string {
-  return producer_metadata_child_error(producer_metadata(sub), ty);
+  producer_metadata_child_error(producer_metadata(sub), ty)
 }
 
 function producer_metadata_child_error(metadata: physicalbody.Metadata, ty: typeinfo.Type): string {
@@ -140,7 +140,7 @@ function producer_metadata_child_error(metadata: physicalbody.Metadata, ty: type
       return "producer child is not flat";
     }
   }
-  return "";
+  ""
 }
 
 function origin_layout_error(parent: semrecords.Record, child: semrecords.Record, child_type: typeinfo.Type): string {
@@ -157,7 +157,7 @@ function origin_layout_error(parent: semrecords.Record, child: semrecords.Record
       return "origin caller child is not flat";
     }
   }
-  return "";
+  ""
 }
 
 function origin_callee(sub: ircore.Sub, name: string, c: ssasem.Contract, callee: string): helper.Proof {
@@ -169,7 +169,7 @@ function origin_callee(sub: ircore.Sub, name: string, c: ssasem.Contract, callee
   if !checked.proof.ok || checked.words != 2 {
     return refused(name, "origin callee proof refused: " + checked.proof.message);
   }
-  return helper.Proof { ok: true, function_name: name, message: "" };
+  helper.Proof { ok: true, function_name: name, message: "" }
 }
 
 function origin_callee_signature(sub: ircore.Sub, name: string, c: ssasem.Contract, callee: string): helper.Proof {
@@ -181,7 +181,7 @@ function origin_callee_signature(sub: ircore.Sub, name: string, c: ssasem.Contra
   if p.params.len() != 2 || p.modes.len() != 2 || p.modes[0] != passing.Counted || p.modes[1] != passing.Counted || !semtypes.equal(p.params[0], c.params[1]) || !semtypes.equal(p.params[1], c.params[2]) || !semtypes.equal(p.result, c.result) {
     return refused(name, "origin callee ABI differs from caller");
   }
-  return helper.Proof { ok: true, function_name: name, message: "" };
+  helper.Proof { ok: true, function_name: name, message: "" }
 }
 
 function assertion_signature_error(c: ssasem.Contract): string {
@@ -203,7 +203,7 @@ function assertion_signature_error(c: ssasem.Contract): string {
   if !boolean_param || !signed_code || !void_result {
     return "assertion requires bool, concrete signed i32 and void result";
   }
-  return "";
+  ""
 }
 
 function replacement_scalar_fields(sub: ircore.Sub, c: ssasem.Contract, parent: semrecords.Record): ScalarFields {
@@ -226,7 +226,7 @@ function replacement_scalar_fields(sub: ircore.Sub, c: ssasem.Contract, parent: 
     }
     root += 1;
   }
-  return ScalarFields { fields: fields, error: "" };
+  ScalarFields { fields: fields, error: "" }
 }
 
 function extraction_slots(sub: ircore.Sub, c: ssasem.Contract, p: semrecords.Record, selected: i32): ExtractionSlots {
@@ -258,11 +258,11 @@ function extraction_slots(sub: ircore.Sub, c: ssasem.Contract, p: semrecords.Rec
   if index < 0 || index > 268435454 {
     return ExtractionSlots { offsets: [], index: -1, error: "missing or unrepresentable child slot" };
   }
-  return ExtractionSlots { offsets: offsets, index: index, error: "" };
+  ExtractionSlots { offsets: offsets, index: index, error: "" }
 }
 
 function refused(name: string, why: string): helper.Proof {
-  return helper.Proof { ok: false, function_name: name, message: why };
+  helper.Proof { ok: false, function_name: name, message: why }
 }
 
 function ordinary(t: typeinfo.Type, finalized: ssasem.Finalizer[]): bool {
@@ -272,7 +272,7 @@ function ordinary(t: typeinfo.Type, finalized: ssasem.Finalizer[]): bool {
   if let typeinfo.TypeStruct(s) = t {
     return ssasem.finalizer_index(finalized, s.name).is_none();
   }
-  return false;
+  false
 }
 
 function bodies(sub: ircore.Sub, name: string): irtables.LowerResult[] {
@@ -282,15 +282,15 @@ function bodies(sub: ircore.Sub, name: string): irtables.LowerResult[] {
       found = found.append(r);
     }
   }
-  return found;
+  found
 }
 
 function no_origin(name: string, why: string): origin.Origin {
-  return origin.Origin { proof: refused(name, why), words: 0 };
+  origin.Origin { proof: refused(name, why), words: 0 }
 }
 
 function no_incoming(name: string, why: string): incoming.Boundary {
-  return incoming.Boundary { proof: refused(name, why), sites: [] };
+  incoming.Boundary { proof: refused(name, why), sites: [] }
 }
 
 function incoming_schema_index(sub: ircore.Sub, ty: typeinfo.Type): i32 {
@@ -305,11 +305,11 @@ function incoming_schema_index(sub: ircore.Sub, ty: typeinfo.Type): i32 {
     }
     index += 1;
   }
-  return found;
+  found
 }
 
 function incoming_modes(c: ssasem.Contract): bool {
-  return c.params.len() == 4 && c.modes.len() == 4 && c.modes[0] == passing.Value && c.modes[1] == passing.Counted && c.modes[2] == passing.Counted && c.modes[3] == passing.Counted;
+  c.params.len() == 4 && c.modes.len() == 4 && c.modes[0] == passing.Value && c.modes[1] == passing.Counted && c.modes[2] == passing.Counted && c.modes[3] == passing.Counted
 }
 
 function incoming_signature_error(sub: ircore.Sub, c: ssasem.Contract): string {
@@ -326,11 +326,11 @@ function incoming_signature_error(sub: ircore.Sub, c: ssasem.Contract): string {
   if incoming_schema_index(sub, c.params[1]) < 0 {
     return "missing or ambiguous incoming child schema";
   }
-  return producer_child_error(sub, c.params[1]);
+  producer_child_error(sub, c.params[1])
 }
 
 function incoming_consumer_signature(c: ssasem.Contract, d: ssasem.Contract): bool {
-  return d.params.len() == 2 && d.modes.len() == 2 && d.modes[0] == passing.Counted && d.modes[1] == passing.Counted && semtypes.equal(d.params[1], c.params[3]) && semtypes.equal(d.result, c.result);
+  d.params.len() == 2 && d.modes.len() == 2 && d.modes[0] == passing.Counted && d.modes[1] == passing.Counted && semtypes.equal(d.params[1], c.params[3]) && semtypes.equal(d.result, c.result)
 }
 
 function incoming_consumer_error(sub: ircore.Sub, c: ssasem.Contract, d: ssasem.Contract): string {
@@ -351,7 +351,7 @@ function incoming_consumer_error(sub: ircore.Sub, c: ssasem.Contract, d: ssasem.
       return "incoming layout refused: " + error;
     }
   }
-  return "";
+  ""
 }
 
 function incoming_body(sub: ircore.Sub, name: string, parameters: i32): PhysicalBindings {
@@ -361,7 +361,7 @@ function incoming_body(sub: ircore.Sub, name: string, parameters: i32): Physical
   }
   let b = found[0];
   let actual = match ssa_lift.lift_from_ir_prod(name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(_) => { return PhysicalBindings { functions: [], error: "unsupported incoming body lift" }; } };
-  return PhysicalBindings { functions: [actual.func], error: "" };
+  PhysicalBindings { functions: [actual.func], error: "" }
 }
 
 function incoming_producers(sub: ircore.Sub, f: ssa.SFunc, c: ssasem.Contract, consumer: string): PhysicalBindings {
@@ -383,7 +383,7 @@ function incoming_producers(sub: ircore.Sub, f: ssa.SFunc, c: ssasem.Contract, c
       }
     }
   }
-  return PhysicalBindings { functions: producers, error: "" };
+  PhysicalBindings { functions: producers, error: "" }
 }
 
 pub function check_incoming(sub: ircore.Sub, name: string, consumer: string): incoming.Boundary {
@@ -411,7 +411,7 @@ pub function check_incoming(sub: ircore.Sub, name: string, consumer: string): in
   if producers.error != "" {
     return no_incoming(name, producers.error);
   }
-  return incoming.before_calls(wrapper.functions[0], producers.functions, callee.functions, semrecords.name_of(d.params[0]));
+  incoming.before_calls(wrapper.functions[0], producers.functions, callee.functions, semrecords.name_of(d.params[0]))
 }
 
 function storage_assertions(sub: ircore.Sub, names: string[]): PhysicalBindings {
@@ -427,15 +427,15 @@ function storage_assertions(sub: ircore.Sub, names: string[]): PhysicalBindings 
     }
     functions = util.append_all(functions, bound.functions);
   }
-  return PhysicalBindings { functions: functions, error: "" };
+  PhysicalBindings { functions: functions, error: "" }
 }
 
 pub function check_storage(sub: ircore.Sub, name: string, consumer: string, drop_name: string, release_name: string, assertions: string[]): helper.Proof {
-  return storage(sub, name, consumer, drop_name, release_name, assertions, false);
+  storage(sub, name, consumer, drop_name, release_name, assertions, false)
 }
 
 pub function check_wrapper(sub: ircore.Sub, name: string, consumer: string, drop_name: string, release_name: string, assertions: string[]): helper.Proof {
-  return storage(sub, name, consumer, drop_name, release_name, assertions, true);
+  storage(sub, name, consumer, drop_name, release_name, assertions, true)
 }
 
 function storage(sub: ircore.Sub, name: string, consumer: string, drop_name: string, release_name: string, assertions: string[], wrapper_return: bool): helper.Proof {
@@ -463,7 +463,7 @@ function storage(sub: ircore.Sub, name: string, consumer: string, drop_name: str
   if wrapper_return {
     return continuation.check(wrapper.functions[0], producers.functions, physical.functions[0], physical.functions[1], physical.functions[2], semrecords.name_of(d.params[0]), semrecords.name_of(d.result), numeric.fields, calls.functions);
   }
-  return reuse.check_invocations(wrapper.functions[0], producers.functions, physical.functions[0], physical.functions[1], physical.functions[2], semrecords.name_of(d.params[0]), semrecords.name_of(d.result), numeric.fields, calls.functions);
+  reuse.check_invocations(wrapper.functions[0], producers.functions, physical.functions[0], physical.functions[1], physical.functions[2], semrecords.name_of(d.params[0]), semrecords.name_of(d.result), numeric.fields, calls.functions)
 }
 
 function final_body(functions: ssa.SFunc[], name: string, parameters: i32): PhysicalBindings {
@@ -479,7 +479,7 @@ function final_body(functions: ssa.SFunc[], name: string, parameters: i32): Phys
   if found[0].nparams != parameters || found[0].takes_env {
     return PhysicalBindings { functions: [], error: name + ": mismatched final body boundary" };
   }
-  return PhysicalBindings { functions: found, error: "" };
+  PhysicalBindings { functions: found, error: "" }
 }
 
 function final_producers(sub: ircore.Sub, functions: ssa.SFunc[], wrapper: ssa.SFunc, c: ssasem.Contract, consumer: string): PhysicalBindings {
@@ -497,7 +497,7 @@ function final_producers(sub: ircore.Sub, functions: ssa.SFunc[], wrapper: ssa.S
       }
     }
   }
-  return PhysicalBindings { functions: producers, error: "" };
+  PhysicalBindings { functions: producers, error: "" }
 }
 
 function final_producer(sub: ircore.Sub, functions: ssa.SFunc[], wrapper: string, c: ssasem.Contract, name: string): PhysicalBindings {
@@ -517,7 +517,7 @@ function final_producer(sub: ircore.Sub, functions: ssa.SFunc[], wrapper: string
   if !checked.proof.ok || checked.words != 2 {
     return PhysicalBindings { functions: [], error: "origin callee proof refused: " + checked.proof.message };
   }
-  return body;
+  body
 }
 
 function final_assertions(sub: ircore.Sub, functions: ssa.SFunc[], names: string[]): PhysicalBindings {
@@ -541,7 +541,7 @@ function final_assertions(sub: ircore.Sub, functions: ssa.SFunc[], names: string
     }
     calls = util.append_all(calls, body.functions);
   }
-  return PhysicalBindings { functions: calls, error: "" };
+  PhysicalBindings { functions: calls, error: "" }
 }
 
 pub function check_wrapper_final(sub: ircore.Sub, functions: ssa.SFunc[], name: string, consumer: string, drop_name: string, release_name: string, assertions: string[]): helper.Proof {
@@ -585,7 +585,7 @@ pub function check_wrapper_final(sub: ircore.Sub, functions: ssa.SFunc[], name: 
   if calls.error != "" {
     return refused(consumer, calls.error);
   }
-  return continuation.check(wrapper.functions[0], producers.functions, physical[0], physical[1], physical[2], semrecords.name_of(d.params[0]), semrecords.name_of(d.result), numeric.fields, calls.functions);
+  continuation.check(wrapper.functions[0], producers.functions, physical[0], physical[1], physical[2], semrecords.name_of(d.params[0]), semrecords.name_of(d.result), numeric.fields, calls.functions)
 }
 
 pub function check_producer(sub: ircore.Sub, name: string): origin.Origin {
@@ -602,21 +602,21 @@ pub function check_producer(sub: ircore.Sub, name: string): origin.Origin {
     return no_origin(name, "unproduced producer body");
   }
   let lifted = match ssa_lift.lift_from_ir_prod(name, body.n_params, body.n_locals, body.ops, false) { Ok(l) => l, Err(_) => { return no_origin(name, "unsupported producer lift"); } };
-  return origin.producer(lifted.func, layout.shape, layout.references);
+  origin.producer(lifted.func, layout.shape, layout.references)
 }
 
 struct ProducerLayout { shape: string, references: bool[], error: string }
 
 function no_producer_layout(error: string): ProducerLayout {
-  return ProducerLayout { shape: "", references: [], error: error };
+  ProducerLayout { shape: "", references: [], error: error }
 }
 
 function producer_layout(sub: ircore.Sub, name: string): ProducerLayout {
-  return producer_metadata_layout(producer_metadata(sub), name);
+  producer_metadata_layout(producer_metadata(sub), name)
 }
 
 function producer_metadata(sub: ircore.Sub): physicalbody.Metadata {
-  return physicalbody.Metadata { contracts: sub.physical_contracts, records: sub.physical_records, enums: sub.physical_enums, finalizers: sub.physical_finalizers, lent: sub.physical_lent };
+  physicalbody.Metadata { contracts: sub.physical_contracts, records: sub.physical_records, enums: sub.physical_enums, finalizers: sub.physical_finalizers, lent: sub.physical_lent }
 }
 
 function producer_metadata_layout(metadata: physicalbody.Metadata, name: string): ProducerLayout {
@@ -655,7 +655,7 @@ function producer_metadata_layout(metadata: physicalbody.Metadata, name: string)
     refs = refs.append(ref);
     i += 1;
   }
-  return ProducerLayout { shape: semrecords.name_of(record.ty), references: refs, error: "" };
+  ProducerLayout { shape: semrecords.name_of(record.ty), references: refs, error: "" }
 }
 
 pub function check_emitted_producer(rows: ssaprepare.Emitted[], name: string, architecture: platforms.Isa): origin.Origin {
@@ -669,7 +669,7 @@ pub function check_emitted_producer(rows: ssaprepare.Emitted[], name: string, ar
   if layout.error != "" {
     return no_origin(name, layout.error);
   }
-  return origin.producer(row.body.formed.f, layout.shape, layout.references);
+  origin.producer(row.body.formed.f, layout.shape, layout.references)
 }
 
 pub function check_origin_caller(sub: ircore.Sub, name: string): origin.Origin {
@@ -722,7 +722,7 @@ pub function check_origin_caller(sub: ircore.Sub, name: string): origin.Origin {
       }
     }
   }
-  return origin_flow.caller(lifted.func, producers, semrecords.name_of(parent.ty));
+  origin_flow.caller(lifted.func, producers, semrecords.name_of(parent.ty))
 }
 
 pub function check_assertion(sub: ircore.Sub, name: string): helper.Proof {
@@ -741,18 +741,18 @@ pub function check_assertion(sub: ircore.Sub, name: string): helper.Proof {
   }
   let body = found[0];
   let lifted = match ssa_lift.lift_from_ir_prod(name, body.n_params, body.n_locals, body.ops, false) { Ok(l) => l, Err(_) => { return refused(name, "assertion production lift refused"); } };
-  return scalar_effect.zero_or_exit(lifted.func);
+  scalar_effect.zero_or_exit(lifted.func)
 }
 
 pub function check(sub: ircore.Sub, name: string, drop_name: string, release_name: string): helper.Proof {
-  return extraction(sub, name, drop_name, release_name, -1);
+  extraction(sub, name, drop_name, release_name, -1)
 }
 
 pub function check_selected(sub: ircore.Sub, name: string, drop_name: string, release_name: string, field_index: i32): helper.Proof {
   if field_index < 0 {
     return refused(name, "invalid selected child field");
   }
-  return extraction(sub, name, drop_name, release_name, field_index);
+  extraction(sub, name, drop_name, release_name, field_index)
 }
 
 function extraction(sub: ircore.Sub, name: string, drop_name: string, release_name: string, selected: i32): helper.Proof {
@@ -793,25 +793,25 @@ function extraction(sub: ircore.Sub, name: string, drop_name: string, release_na
   let f = physical.functions[0];
   let d = physical.functions[1];
   let r = physical.functions[2];
-  return extract.check_selected(f, d, r, helper.FlatChildren { offsets: slots.offsets }, slots.index * 8);
+  extract.check_selected(f, d, r, helper.FlatChildren { offsets: slots.offsets }, slots.index * 8)
 }
 
 pub function check_replace(sub: ircore.Sub, name: string, drop_name: string, release_name: string): helper.Proof {
-  return replacement(sub, name, drop_name, release_name, -1, []);
+  replacement(sub, name, drop_name, release_name, -1, [])
 }
 
 pub function check_partial(sub: ircore.Sub, name: string, drop_name: string, release_name: string, field_index: i32): helper.Proof {
   if field_index < 0 || field_index > 1 {
     return refused(name, "invalid partial replacement field");
   }
-  return replacement(sub, name, drop_name, release_name, field_index, []);
+  replacement(sub, name, drop_name, release_name, field_index, [])
 }
 
 pub function check_partial_calls(sub: ircore.Sub, name: string, drop_name: string, release_name: string, field_index: i32, assertions: string[]): helper.Proof {
   if field_index < 0 || field_index > 1 {
     return refused(name, "invalid partial replacement field");
   }
-  return replacement(sub, name, drop_name, release_name, field_index, assertions);
+  replacement(sub, name, drop_name, release_name, field_index, assertions)
 }
 
 function replacement(sub: ircore.Sub, name: string, drop_name: string, release_name: string, selected: i32, assertions: string[]): helper.Proof {
@@ -865,5 +865,5 @@ function replacement(sub: ircore.Sub, name: string, drop_name: string, release_n
     }
     return reuse.check_calls(f, d, r, semrecords.name_of(parent.ty), fields, checked_bodies);
   }
-  return replace.check(f, d, r, semrecords.name_of(parent.ty));
+  replace.check(f, d, r, semrecords.name_of(parent.ty))
 }

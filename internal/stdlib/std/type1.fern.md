@@ -81,17 +81,17 @@ function u8_at(b: [u8], at: i32): i32 {
   if at < 0 || at >= b.len() {
     return 0;
   }
-  return b[at] as i32;
+  b[at] as i32
 }
 
 // Whether the byte `c` is a blank, a tab or the end of a line.
 function is_break(c: i32): bool {
-  return c == 32 || c == 9 || c == 10 || c == 13;
+  c == 32 || c == 9 || c == 10 || c == 13
 }
 
 // Whether the byte `c` is white space between tokens.
 function is_space(c: i32): bool {
-  return is_break(c) || c == 12 || c == 0;
+  is_break(c) || c == 12 || c == 0
 }
 
 // The bytes that stop a token and start a new one.
@@ -103,7 +103,7 @@ function is_mark(c: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The offset of the first byte of `b` from `at` that is not white space
@@ -122,7 +122,7 @@ function after_space(b: [u8], at: i32, end: i32): i32 {
       return i;
     }
   }
-  return end;
+  end
 }
 
 // The offset after the string that starts at `at` with a parenthesis.
@@ -143,7 +143,7 @@ function string_end(b: [u8], at: i32, end: i32): i32 {
       return i.min(end);
     }
   }
-  return end;
+  end
 }
 
 // The start and the end of the first token of `b` from `at` up to `end`.
@@ -164,7 +164,7 @@ function token(b: [u8], at: i32, end: i32): (i32, i32) {
   while i < end && !is_space(b[i] as i32) && !is_mark(b[i] as i32) {
     i += 1;
   }
-  return (s, i);
+  (s, i)
 }
 
 // Whether the bytes of `b` from `s` up to `e` are the text `word`.
@@ -178,7 +178,7 @@ function is_word(b: [u8], s: i32, e: i32, word: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The whole number of the bytes of `b` from `s` up to `e`.
@@ -198,7 +198,7 @@ function whole(b: [u8], s: i32, e: i32): Option[i32] {
     }
     v = v * 10 + c - 48;
   }
-  return Some(if i > s { -v } else { v });
+  Some(if i > s { -v } else { v })
 }
 
 // The offset after the first token of `b` before `end` that is the text
@@ -212,7 +212,7 @@ function key_end(b: [u8], end: i32, key: string): i32 {
     }
     at = e;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -272,7 +272,7 @@ function joined(data: u8[]): u8[] {
     out = out.concat(data[at + 6:end]);
     at = end;
   }
-  return out;
+  out
 }
 
 // The offset of the encrypted part of `b`: after the word `eexec` and the
@@ -287,7 +287,7 @@ function cipher_start(b: [u8]): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The value of the hexadecimal digit `c`, or -1.
@@ -296,7 +296,7 @@ function digit(c: i32): i32 {
     return c - 48;
   }
   let lower = c | 32;
-  return if lower >= 97 && lower <= 102 { lower - 87 } else { -1 };
+  if lower >= 97 && lower <= 102 { lower - 87 } else { -1 }
 }
 
 // Whether the 4 bytes of `b` from `at` are hexadecimal digits.
@@ -306,7 +306,7 @@ function is_hex(b: [u8], at: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The bytes of the hexadecimal digits of `b` from `at`. The digits can
@@ -326,7 +326,7 @@ function from_hex(b: [u8], at: i32): u8[] {
       high = d;
     }
   }
-  return out;
+  out
 }
 
 // `out` with the bytes of `b` from `s` up to `e` after the decryption with
@@ -343,7 +343,7 @@ function with_plain(own out: u8[], b: [u8], s: i32, e: i32, key: i32, skip: i32)
     }
     r = (c + r) * 52845i64 + 22719i64 & 65535i64;
   }
-  return out;
+  out
 }
 
 // The start and the end of the bytes of a subroutine or of a charstring.
@@ -360,7 +360,7 @@ function span_after(p: [u8], at: i32, end: i32): (i32, i32) {
   if n < 0 || word >= end || n > end - word - 1 {
     return (-1, word);
   }
-  return (word + 1, word + 1 + n);
+  (word + 1, word + 1 + n)
 }
 
 // The start and the end of each subroutine of the `Subrs` array after
@@ -388,7 +388,7 @@ function subrs_at(p: [u8], at: i32, end: i32): (i32[], i32) {
       i = to;
     }
   }
-  return (out, end);
+  (out, end)
 }
 
 // The name of a glyph from the bytes of `p` from `s` up to `e`.
@@ -396,7 +396,7 @@ function name_of(p: [u8], s: i32, e: i32): string {
   if e <= s || e - s > MAX_NAME {
     return "";
   }
-  return utf8.from_bytes_lossy(p[s:e]);
+  utf8.from_bytes_lossy(p[s:e])
 }
 
 // The name of each glyph of the `CharStrings` dictionary after `at`, and
@@ -424,7 +424,7 @@ function chars_at(p: [u8], at: i32, end: i32): (string[], i32[]) {
       }
     }
   }
-  return (names, chars);
+  (names, chars)
 }
 
 // The parts of the private dictionary of a program in the bytes with no
@@ -452,7 +452,7 @@ function parts_of(p: [u8]): Parts {
       return Parts { skip: skip, subrs: subrs, names: names, chars: chars };
     }
   }
-  return Parts { skip: skip, subrs: subrs, names: [], chars: [] };
+  Parts { skip: skip, subrs: subrs, names: [], chars: [] }
 }
 
 // `code` with the bytes of each span of `spans` in `p`, with no
@@ -464,7 +464,7 @@ function with_spans(own code: u8[], p: [u8], spans: [i32], skip: i32): (u8[], i3
     code = with_plain(code, p, spans[2 * k], spans[2 * k + 1], CHARSTRING, skip);
     places = places.append(start).append(code.len());
   }
-  return (code, places);
+  (code, places)
 }
 
 // The units to the em that the font matrix of the text `b` gives.
@@ -482,7 +482,7 @@ function units_of(b: [u8], end: i32): i32 {
       return units as i32;
     }
   }
-  return 1000;
+  1000
 }
 
 // The first glyph with each name of `names`.
@@ -493,7 +493,7 @@ function by_name(names: [string]): Map[string, i32] {
       out = out.insert(names[g], g);
     }
   }
-  return out;
+  out
 }
 
 // The glyph of each code in an encoding of entries. An entry is the word
@@ -517,7 +517,7 @@ function listed(b: [u8], at: i32, end: i32, by: Map[string, i32]): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The glyph of each code in the encoding of the text `b`.
@@ -534,7 +534,7 @@ function encoding_of(b: [u8], end: i32, by: Map[string, i32]): i32[] {
   for code in 0..256 {
     out = out.append(by.get(STANDARD[code]).unwrap_or(0));
   }
-  return out;
+  out
 }
 
 // A font from the bytes of a Type 1 font program.
@@ -558,7 +558,7 @@ pub function parse(data: u8[]): Option[Font] {
   let (first, chars) = with_spans([], plain, parts.chars, parts.skip);
   let (code, subrs) = with_spans(first, plain, parts.subrs, parts.skip);
   let encoding = encoding_of(b, at, by_name(parts.names));
-  return Some(Font { glyphs: parts.names.len(), units_per_em: units_of(b, at), names: parts.names, encoding: encoding, code: code, chars: chars, subrs: subrs });
+  Some(Font { glyphs: parts.names.len(), units_per_em: units_of(b, at), names: parts.names, encoding: encoding, code: code, chars: chars, subrs: subrs })
 }
 
 // The glyph with the name `name`, or 0.
@@ -568,7 +568,7 @@ pub function (f: Font) glyph(name: string): i32 {
       return g;
     }
   }
-  return 0;
+  0
 }
 ```
 
@@ -613,12 +613,12 @@ struct Draw {
 }
 
 function draw(): Draw {
-  return Draw { path: vector.path(), open: false, stack: [], x: 0.0, y: 0.0, ox: 0.0, oy: 0.0, left: 0.0, width: 0.0, flexing: false, flex: [], results: [], part: false, ops: 0, done: false };
+  Draw { path: vector.path(), open: false, stack: [], x: 0.0, y: 0.0, ox: 0.0, oy: 0.0, left: 0.0, width: 0.0, flexing: false, flex: [], results: [], part: false, ops: 0, done: false }
 }
 
 // The number of `s` at the index `k`, or 0.
 function num(s: [f64], k: i32): f64 {
-  return if k >= 0 && k < s.len() { s[k] } else { 0.0 };
+  if k >= 0 && k < s.len() { s[k] } else { 0.0 }
 }
 
 // The number at `i` of the charstring `b`, and the offset after it.
@@ -633,7 +633,7 @@ function number(b: [u8], i: i32): (f64, i32) {
   if b0 <= 254 {
     return ((-(b0 - 251) * 256 - u8_at(b, i + 1) - 108) as f64, i + 2);
   }
-  return ((u8_at(b, i + 1) << 24 | u8_at(b, i + 2) << 16 | u8_at(b, i + 3) << 8 | u8_at(b, i + 4)) as f64, i + 5);
+  ((u8_at(b, i + 1) << 24 | u8_at(b, i + 2) << 16 | u8_at(b, i + 3) << 8 | u8_at(b, i + 4)) as f64, i + 5)
 }
 
 // A move by (dx, dy). In a flex, the new point is a point of the flex.
@@ -643,7 +643,7 @@ function moved(own d: Draw, dx: f64, dy: f64): Draw {
   if d.flexing {
     return Draw { ...d, x: x, y: y, flex: d.flex.append(x).append(y) };
   }
-  return Draw { ...d, x: x, y: y, open: true, path: d.path.move_to(x, y) };
+  Draw { ...d, x: x, y: y, open: true, path: d.path.move_to(x, y) }
 }
 
 // The state with an open part of the outline. A line or a curve with no
@@ -652,14 +652,14 @@ function begun(own d: Draw): Draw {
   if d.open {
     return d;
   }
-  return Draw { ...d, open: true, path: d.path.move_to(d.x, d.y) };
+  Draw { ...d, open: true, path: d.path.move_to(d.x, d.y) }
 }
 
 function lined(own d: Draw, dx: f64, dy: f64): Draw {
   let x = d.x + dx;
   let y = d.y + dy;
   let b = begun(d);
-  return Draw { ...b, x: x, y: y, path: b.path.line_to(x, y) };
+  Draw { ...b, x: x, y: y, path: b.path.line_to(x, y) }
 }
 
 // A curve whose points are each relative to the point before.
@@ -668,7 +668,7 @@ function curved(own d: Draw, dx1: f64, dy1: f64, dx2: f64, dy2: f64, dx3: f64, d
   let (x2, y2) = (x1 + dx2, y1 + dy2);
   let (x3, y3) = (x2 + dx3, y2 + dy3);
   let b = begun(d);
-  return Draw { ...b, x: x3, y: y3, path: b.path.cubic_to(x1, y1, x2, y2, x3, y3) };
+  Draw { ...b, x: x3, y: y3, path: b.path.cubic_to(x1, y1, x2, y2, x3, y3) }
 }
 
 // The left side bearing (sx, sy) and the width `w` of the glyph. A part
@@ -678,7 +678,7 @@ function started(own d: Draw, sx: f64, sy: f64, w: f64): Draw {
   if placed.part {
     return placed;
   }
-  return Draw { ...placed, left: sx, width: w };
+  Draw { ...placed, left: sx, width: w }
 }
 
 // The end of a flex: two curves through the 6 points after the reference
@@ -690,7 +690,7 @@ function flexed(own d: Draw, x: f64, y: f64): Draw {
     return b;
   }
   let c = begun(b);
-  return Draw { ...c, path: c.path.cubic_to(p[2], p[3], p[4], p[5], p[6], p[7]).cubic_to(p[8], p[9], p[10], p[11], p[12], p[13]) };
+  Draw { ...c, path: c.path.cubic_to(p[2], p[3], p[4], p[5], p[6], p[7]).cubic_to(p[8], p[9], p[10], p[11], p[12], p[13]) }
 }
 
 // The other subroutine `which` with the last `n` numbers of the stack.
@@ -712,7 +712,7 @@ function other(own d: Draw, which: i32, n: i32): Draw {
   for k in from..s.len() {
     back = back.append(s[s.len() - 1 - k + from]);
   }
-  return Draw { ...rest, results: back };
+  Draw { ...rest, results: back }
 }
 
 // The operators that use the stack and keep a part of it: a division, a
@@ -733,7 +733,7 @@ function counted(own d: Draw, op: i32): Draw {
     let v = num(r, r.len() - 1);
     return Draw { ...d, stack: s.append(v), results: r.take((r.len() - 1).max(0)) };
   }
-  return d;
+  d
 }
 
 // The operators that move the current point and start a new part of the
@@ -758,7 +758,7 @@ function moves(own d: Draw, op: i32): Draw {
   if op == 65 {
     return Draw { ...d, x: d.ox + num(s, 0), y: d.oy + num(s, 1) };
   }
-  return d;
+  d
 }
 
 // The operators that add to the outline.
@@ -785,7 +785,7 @@ function draws(own d: Draw, op: i32): Draw {
   if op == 9 && d.open {
     return Draw { ...d, open: false, path: d.path.close() };
   }
-  return d;
+  d
 }
 
 // The state after the operator `op`. An operator of two bytes has 32 more
@@ -805,7 +805,7 @@ function operated(f: Font, own d: Draw, op: i32, depth: i32): Draw {
   } else {
     after = moves(after, op);
   }
-  return Draw { ...after, stack: [] };
+  Draw { ...after, stack: [] }
 }
 
 // The call of the subroutine whose number is the last number of the stack.
@@ -819,7 +819,7 @@ function called(f: Font, own d: Draw, depth: i32): Draw {
   if k < 0 || 2 * k + 1 >= f.subrs.len() || depth >= MAX_DEPTH {
     return rest;
   }
-  return run(f, rest, f.subrs[2 * k], f.subrs[2 * k + 1], depth + 1);
+  run(f, rest, f.subrs[2 * k], f.subrs[2 * k + 1], depth + 1)
 }
 
 // The state after the bytes of `f.code` from `start` up to `end`.
@@ -841,7 +841,7 @@ function run(f: Font, own d: Draw, start: i32, end: i32, depth: i32): Draw {
     }
     d = if b0 == 10 { called(f, d, depth) } else { operated(f, d, if b0 == 12 { 32 + u8_at(b, i - 1) } else { b0 }, depth) };
   }
-  return d;
+  d
 }
 
 // The state after the charstring of the glyph `g`, with the origin of the
@@ -849,7 +849,7 @@ function run(f: Font, own d: Draw, start: i32, end: i32, depth: i32): Draw {
 function part(f: Font, own d: Draw, g: i32, ox: f64, oy: f64, depth: i32): Draw {
   let placed = Draw { ...d, open: false, stack: [], ox: ox, oy: oy, part: true, done: false };
   let after = run(f, placed, f.chars[2 * g], f.chars[2 * g + 1], depth + 1);
-  return Draw { ...after, flexing: false, done: false };
+  Draw { ...after, flexing: false, done: false }
 }
 
 // A glyph of two parts: a base glyph and an accent. The stack has the
@@ -871,7 +871,7 @@ function accented(f: Font, own d: Draw, depth: i32): Draw {
   if accent > 0 {
     after = part(f, after, accent, ax, ay, depth);
   }
-  return Draw { ...after, part: false, done: true };
+  Draw { ...after, part: false, done: true }
 }
 
 // The state after the charstring of the glyph `g`.
@@ -879,17 +879,17 @@ function drawn(f: Font, g: i32): Draw {
   if g < 0 || g >= f.glyphs {
     return draw();
   }
-  return run(f, draw(), f.chars[2 * g], f.chars[2 * g + 1], 0);
+  run(f, draw(), f.chars[2 * g], f.chars[2 * g + 1], 0)
 }
 
 // The outline of the glyph `g` as a path, in the units of the font with y
 // up. A glyph with no outline gives an empty path.
 pub function (f: Font) path(g: i32): vector.Path {
-  return drawn(f, g).path;
+  drawn(f, g).path
 }
 
 // The width of the glyph `g` in the units of the font.
 pub function (f: Font) advance(g: i32): f64 {
-  return drawn(f, g).width;
+  drawn(f, g).width
 }
 ```

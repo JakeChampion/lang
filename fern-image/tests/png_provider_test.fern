@@ -8,7 +8,7 @@ import "./fixtures/png" as fixtures;
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function same_bytes(a: [u8], b: [u8]): bool {
@@ -20,11 +20,11 @@ function same_bytes(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function make_source(input: u8[]): Result[pipeline.Graph, pipeline.PipelineError] {
-  return provider.source(input, pixels.default_limits(), png.default_row_limits(), pipeline.default_limits());
+  provider.source(input, pixels.default_limits(), png.default_row_limits(), pipeline.default_limits())
 }
 
 function collect(graph: pipeline.Graph, limits: pipeline.Limits, cache: i32, fused: bool, cancelled: () => bool): Result[pipeline.RowFold[pixels.Image[]], pipeline.RowFailure[string]] {
@@ -34,7 +34,7 @@ function collect(graph: pipeline.Graph, limits: pipeline.Limits, cache: i32, fus
   if fused {
     return pipeline.fold_rows_fused(graph, 0, meta.height, limits, cache, cancelled, seed, consume);
   }
-  return pipeline.fold_rows(graph, 0, meta.height, limits, cache, cancelled, seed, consume);
+  pipeline.fold_rows(graph, 0, meta.height, limits, cache, cancelled, seed, consume)
 }
 
 function session_goldens(): test.TestOutcome {
@@ -72,7 +72,7 @@ function session_goldens(): test.TestOutcome {
       return test.fail("independent session golden");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function graph_schedules(): test.TestOutcome {
@@ -125,7 +125,7 @@ function graph_schedules(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function admission(): test.TestOutcome {
@@ -145,7 +145,7 @@ function admission(): test.TestOutcome {
   let codec_memory = match provider.source(input, pixels.default_limits(), png.RowLimits { ...codec_limits, max_payload_bytes: 183i64 }, limits) { Err(pipeline.Budget) => true, _ => false };
   let codec_work = match provider.source(input, pixels.default_limits(), png.RowLimits { ...codec_limits, max_row_work: 13i64 }, limits) { Err(pipeline.Budget) => true, _ => false };
   let unsupported = match pipeline.render_row(graph, 0, limits, never_cancel) { Err(pipeline.AccessPattern) => true, _ => false };
-  return test.assert_true(scratch && setup && cache && exact && work && memory && short_cache && codec_memory && codec_work && unsupported);
+  test.assert_true(scratch && setup && cache && exact && work && memory && short_cache && codec_memory && codec_work && unsupported)
 }
 
 function rejected(data: u8[], expected: string): bool {
@@ -153,7 +153,7 @@ function rejected(data: u8[], expected: string): bool {
   let Ok(cache) = pipeline.required_cache(graph, pipeline.default_limits()) else {
     return false;
   };
-  return match collect(graph, pipeline.default_limits(), cache, true, never_cancel) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => e == expected, _ => false };
+  match collect(graph, pipeline.default_limits(), cache, true, never_cancel) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => e == expected, _ => false }
 }
 
 function codec_errors(): test.TestOutcome {
@@ -168,11 +168,11 @@ function codec_errors(): test.TestOutcome {
   let calls = cell_new(0);
   let consume = (n: i32, _row: pixels.Image): Result[i32, string] => {
     calls.set(calls.get() + 1);
-    return Ok(n + 1);
+    Ok(n + 1)
   };
   let budget = match pipeline.fold_rows(graph, 0, 1, pipeline.default_limits(), 0, never_cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
   let invalid = match pipeline.fold_rows(graph, 0, 1, pipeline.default_limits(), 12, never_cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => e == "PNG Scanline", _ => false };
-  return test.assert_true(good && budget && invalid && calls.get() == 0);
+  test.assert_true(good && budget && invalid && calls.get() == 0)
 }
 
 function ownership(): test.TestOutcome {
@@ -193,8 +193,8 @@ function ownership(): test.TestOutcome {
   };
   let second = match collect(alias, limits, 16, true, never_cancel) { Ok(v) => v.value, Err(_) => { return test.fail("second"); } };
   let expected = fixtures.rgba_bytes();
-  return test.assert_true(input[0] == 0 && same_bytes(kept.data, expected[:8]) && changed.data[0] == 33
-    && same_bytes(first[1].data, expected[8:]) && same_bytes(second[0].data, expected[:8]) && same_bytes(second[1].data, expected[8:]));
+  test.assert_true(input[0] == 0 && same_bytes(kept.data, expected[:8]) && changed.data[0] == 33
+    && same_bytes(first[1].data, expected[8:]) && same_bytes(second[0].data, expected[:8]) && same_bytes(second[1].data, expected[8:]))
 }
 
 function cancellation(): test.TestOutcome {
@@ -214,7 +214,7 @@ function cancellation(): test.TestOutcome {
   let polls = cell_new(0);
   let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let control = match collect(graph, limits, cache, true, control_cancel) { Ok(v) => v.value.len() == 3, _ => false };
   let total = polls.get();
@@ -222,7 +222,7 @@ function cancellation(): test.TestOutcome {
     polls.set(0);
     let cancel = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() >= stop;
+      polls.get() >= stop
     };
     let result = match collect(graph, limits, cache, true, cancel) { Err(pipeline.GraphFailure(pipeline.Cancelled)) => true, _ => false };
     if !result || polls.get() != stop {
@@ -230,7 +230,7 @@ function cancellation(): test.TestOutcome {
     }
   }
   let fresh = match collect(graph, limits, cache, false, never_cancel) { Ok(v) => v.value.len() == 3, _ => false };
-  return test.assert_true(control && total > 25 && fresh);
+  test.assert_true(control && total > 25 && fresh)
 }
 
 function consumer_error(): test.TestOutcome {
@@ -241,7 +241,7 @@ function consumer_error(): test.TestOutcome {
   let consume = (state: string, _row: pixels.Image): Result[string, string] => Err(state);
   let error = match pipeline.fold_rows_fused(graph, 0, 2, pipeline.default_limits(), 16, never_cancel, text, consume) { Err(pipeline.ConsumerFailure(e)) => e == text, _ => false };
   let fresh = match collect(graph, pipeline.default_limits(), 16, true, never_cancel) { Ok(v) => v.value.len() == 2, _ => false };
-  return test.assert_true(error && fresh);
+  test.assert_true(error && fresh)
 }
 
 function main(): i32 {
@@ -253,5 +253,5 @@ function main(): i32 {
   r = r.it("graph input and retained output preserve copy-on-write ownership", ownership);
   r = r.it("every cancellation poll releases private decoder state", cancellation);
   r = r.it("consumer heap errors permit a fresh decoder execution", consumer_error);
-  return r.finish();
+  r.finish()
 }

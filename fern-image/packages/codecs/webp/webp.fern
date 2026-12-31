@@ -9,7 +9,7 @@ function tag(input: [u8], at: i32, name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function decode_simple(input: [u8], max_input_bytes: i32, limits: pixels.Limits, cancelled: () => bool): Result[pixels.Image, vp8l.DecodeError] {
@@ -56,5 +56,5 @@ pub function decode_simple(input: [u8], max_input_bytes: i32, limits: pixels.Lim
   if padding == 1 && input[input.len() - 1] != 0 {
     return Err(vp8l.Header);
   }
-  return vp8l.decode_simple(input[20:20 + length as i32], limits, cancelled);
+  vp8l.decode_simple(input[20:20 + length as i32], limits, cancelled)
 }

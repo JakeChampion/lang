@@ -16,7 +16,7 @@ pub function arm_frame_record(row: ssaprepare.Emitted, check_restore: bool): boo
     return row.assembly.contains("    stp x29, x30, [sp, #-");
   }
   let size = row.allocation.frame_record_bytes.to_string();
-  return row.assembly.contains("    stp x29, x30, [sp, #-" + size + "]!\n") && (!check_restore || row.assembly.contains("    ldp x29, x30, [sp], #" + size + "\n"));
+  row.assembly.contains("    stp x29, x30, [sp, #-" + size + "]!\n") && (!check_restore || row.assembly.contains("    ldp x29, x30, [sp], #" + size + "\n"))
 }
 
 pub function consistent(row: ssaprepare.Emitted): () {
@@ -57,7 +57,7 @@ function only_at(text: string, sub: string): Option[i32] {
       }
     }
   }
-  return None;
+  None
 }
 
 function occurs_once(text: string, sub: string): bool {
@@ -131,7 +131,7 @@ pub function spill_address(row: ssaprepare.Emitted, home: i32): string {
   if slot < a.arg_homes.len() && a.arg_homes[slot] != 0 {
     offset = a.arg_homes[slot];
   }
-  return offset.to_string() + "(%rbp)";
+  offset.to_string() + "(%rbp)"
 }
 
 pub function rotated(row: ssaprepare.Emitted): () {

@@ -7,5 +7,5 @@ function __fern_reader_seek(fd: i32, off: i64, whence: i32): Result[i64, IoError
   if r < 0 as i64 {
     return Err(__fern_io_error((0 as i64 - r) as i32, ""));
   }
-  return Ok(r);
+  Ok(r)
 }

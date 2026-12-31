@@ -5,7 +5,7 @@ import "./liftedinst";
 import "../util";
 
 function unary(kind: ir.OpKind, name: string): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: kind, kind_tag: ssa.UnaryIns, result: 1, args: [0], imm: 0, str: name, counted: false };
+  ssa.SInst { op: ast.NoOp, ir_kind: kind, kind_tag: ssa.UnaryIns, result: 1, args: [0], imm: 0, str: name, counted: false }
 }
 
 function rotate_operands_match(): bool {
@@ -22,14 +22,14 @@ function rotate_operands_match(): bool {
       return false;
     }
   }
-  return ssa.rotr_count(unary(ir.NoKind, "rotr:32:7")) < 0 && liftedinst.kind(ssa.UnaryIns, "rotr:32:7") == ir.RotrKind;
+  ssa.rotr_count(unary(ir.NoKind, "rotr:32:7")) < 0 && liftedinst.kind(ssa.UnaryIns, "rotr:32:7") == ir.RotrKind
 }
 
 function unary_loads_match(): bool {
   let wide = unary(liftedinst.kind(ssa.UnaryIns, "load_i32"), "load_i32");
   let half = unary(liftedinst.kind(ssa.UnaryIns, "load_u16"), "load_u16");
-  return ssa.is_unary_load(wide) && wide.ir_kind == ir.LoadI32Kind && ssa.is_unary_load(half) && half.ir_kind == ir.LoadKind
-    && !ssa.is_unary_load(unary(ir.NoKind, "load_i32"));
+  ssa.is_unary_load(wide) && wide.ir_kind == ir.LoadI32Kind && ssa.is_unary_load(half) && half.ir_kind == ir.LoadKind
+    && !ssa.is_unary_load(unary(ir.NoKind, "load_i32"))
 }
 
 // A lifted binary op holds its kind in `ir_kind` only, and the printer shows
@@ -41,9 +41,9 @@ function lifted_binary_holds_no_name(): bool {
   let lane = ssa.SInst { op: ast.NoOp, ir_kind: ir.VreplaceKind, kind_tag: ssa.BinaryIns, result: 5, args: [0, 1], imm: 0, str: ":3", counted: false };
   let f = ssa.SFunc { name: "f", nparams: 0, nvals: 6, blocks: [ssa.SBlock { id: 0, preds: [], insts: [add, named, semantic, lane], term: ssa.t_ret(2) }], entry: 0, takes_env: false };
   let text = ssa.print_func(f);
-  return add.str == "" && named.str == "" && named.ir_kind == ir.EqKind && semantic.str == "" && semantic.op == ast.AddOp && semantic.ir_kind == ir.NoKind
+  add.str == "" && named.str == "" && named.ir_kind == ir.EqKind && semantic.str == "" && semantic.op == ast.AddOp && semantic.ir_kind == ir.NoKind
     && util.index_of_sub(text, "v2 = binary add v0 v1") >= 0 && util.index_of_sub(text, "v3 = binary eq v0 v1") >= 0
-    && util.index_of_sub(text, "v4 = binary + v0 v1") >= 0 && util.index_of_sub(text, "v5 = binary vreplace:3 v0 v1") >= 0;
+    && util.index_of_sub(text, "v4 = binary + v0 v1") >= 0 && util.index_of_sub(text, "v5 = binary vreplace:3 v0 v1") >= 0
 }
 
 function main(): i32 {
@@ -59,5 +59,5 @@ function main(): i32 {
     print("lifted binary op holds a name");
     return 1;
   }
-  return 0;
+  0
 }

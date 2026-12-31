@@ -56,7 +56,7 @@ pub const TAU: f64 = 6.283185307179586;
 pub const E: f64 = 2.718281828459045;
 
 pub function pack_rgb(r: i32, g: i32, b: i32): i32 {
-  return (r & 255) << 16 | (g & 255) << 8 | b & 255;
+  (r & 255) << 16 | (g & 255) << 8 | b & 255
 }
 ```
 
@@ -74,7 +74,7 @@ function __hex_digit(b: i32): i32 {
   if b >= 65 && b <= 70 {
     return b - 65 + 10;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -90,11 +90,11 @@ impl error.Error for RgbParseError {}
 impl cmp.Display for RgbParseError {}
 
 pub function (e: RgbParseError) message(): string {
-  return "\"" + e.text + "\" is not a hex color such as #f80 or #ff8800";
+  "\"" + e.text + "\" is not a hex color such as #f80 or #ff8800"
 }
 
 pub function (e: RgbParseError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function parse_rgb_hex(s: string): Result[i32, RgbParseError] {
@@ -125,17 +125,17 @@ pub function parse_rgb_hex(s: string): Result[i32, RgbParseError] {
     }
     return Ok((r << 4 | r) << 16 | (g << 4 | g) << 8 | (b << 4 | b));
   }
-  return Err(RgbParseError { text: s });
+  Err(RgbParseError { text: s })
 }
 
 pub function rgb_luminance(rgb: i32): i32 {
   let r = rgb >> 16 & 255;
   let g = rgb >> 8 & 255;
   let b = rgb & 255;
-  return (r * 299 + g * 587 + b * 114) / 1000;
+  (r * 299 + g * 587 + b * 114) / 1000
 }
 
 pub function rgb_is_dark(rgb: i32): bool {
-  return rgb_luminance(rgb) < 128;
+  rgb_luminance(rgb) < 128
 }
 ```

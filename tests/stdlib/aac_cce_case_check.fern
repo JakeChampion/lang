@@ -9,7 +9,7 @@ function frame_size(bytes: [u8], at: i32): i32 {
   if at + 6 > bytes.len() {
     return 0;
   }
-  return (bytes[at + 3] as i32 & 3) << 11 | bytes[at + 4] as i32 << 3 | bytes[at + 5] as i32 >> 5;
+  (bytes[at + 3] as i32 & 3) << 11 | bytes[at + 4] as i32 << 3 | bytes[at + 5] as i32 >> 5
 }
 
 function finite(samples: [f32]): bool {
@@ -18,7 +18,7 @@ function finite(samples: [f32]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Decode the frames from `at` to the end with one decoder. A mutated frame can fail, and each frame that decodes must be finite.
@@ -45,7 +45,7 @@ function frames(bytes: [u8], at: i32, limits: pcm.Limits): Result[i32, string] {
     decoded += 1;
     at += frame.bytes_read;
   }
-  return Ok(decoded);
+  Ok(decoded)
 }
 
 const FLIPS_PER_STREAM: i32 = 96;
@@ -53,7 +53,7 @@ const FLIPS_PER_STREAM: i32 = 96;
 function next_seed(seed: u32): u32 {
   seed ^= seed << 13;
   seed ^= seed >> 17;
-  return seed ^ seed << 5;
+  seed ^ seed << 5
 }
 
 // Flip seeded bits in each stream. Each frame that decodes keeps its size and finite samples, and the clean stream still decodes after the flips.
@@ -93,5 +93,5 @@ pub function mutations(shard: i32): test.TestOutcome {
       return test.fail(v.name + " clean stream frames " + count.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }

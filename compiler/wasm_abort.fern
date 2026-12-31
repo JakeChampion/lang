@@ -3,7 +3,7 @@ import "./util";
 import "./wasmframing";
 
 pub function texts(): string[] {
-  return [aborts.arr_oob() + "\n", aborts.str_oob() + "\n", aborts.slice_range() + "\n", aborts.alloc_size() + "\n", aborts.oom() + "\n", aborts.free_range() + "\n", aborts.double_free() + "\n", aborts.entropy() + "\n"];
+  [aborts.arr_oob() + "\n", aborts.str_oob() + "\n", aborts.slice_range() + "\n", aborts.alloc_size() + "\n", aborts.oom() + "\n", aborts.free_range() + "\n", aborts.double_free() + "\n", aborts.entropy() + "\n"]
 }
 
 // bytes_at[i] is the address of the first byte of the text of abort i.
@@ -26,13 +26,13 @@ pub function helpers(bytes_at: i32[], framing: wasmframing.Framing): string {
     }
     out += "    (unreachable))\n";
   }
-  return out + "  (func $__fern_alloc_size_abort (result i32) (call $__fern_abort_alloc) (unreachable))\n";
+  out + "  (func $__fern_alloc_size_abort (result i32) (call $__fern_abort_alloc) (unreachable))\n"
 }
 
 // The reports of -sanitize that the wasm heap runtime makes. Their texts
 // are those of the native runtime.
 pub function san_texts(): string[] {
-  return ["fern-sanitizer: rc over-release (double free)\n", "fern-sanitizer: use-after-free (touched a quarantined block)\n", "fern-sanitizer: heap-buffer-overflow (a block was written past its end)\n", "fern-sanitizer: write-after-free (a quarantined block was written)\n", "fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)\n", "fern-sanitizer: use-after-free (a released block was read)\n", "fern-sanitizer: uninitialized read (a raw block was read before it was written)\n"];
+  ["fern-sanitizer: rc over-release (double free)\n", "fern-sanitizer: use-after-free (touched a quarantined block)\n", "fern-sanitizer: heap-buffer-overflow (a block was written past its end)\n", "fern-sanitizer: write-after-free (a quarantined block was written)\n", "fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)\n", "fern-sanitizer: use-after-free (a released block was read)\n", "fern-sanitizer: uninitialized read (a raw block was read before it was written)\n"]
 }
 
 // $__fern_san_over, $__fern_san_uaf, $__fern_san_hbo, $__fern_san_waf,
@@ -57,5 +57,5 @@ pub function san_helpers(bytes_at: i32[], framing: wasmframing.Framing): string 
     }
     out += "    (unreachable))\n";
   }
-  return out;
+  out
 }

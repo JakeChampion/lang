@@ -15,26 +15,26 @@ pub struct Memo { on: bool, path: string, adds: usize, hits: usize, misses: usiz
 pub struct Key { a: i64, b: i64 }
 
 function version(): string {
-  return "14";
+  "14"
 }
 
 // The file is a table of buckets at fixed offsets, so a lookup reads one
 // bucket and no compile reads the file. A bucket has the newest entries whose
 // key selects it, the newest first.
 function buckets(): i64 {
-  return 65536i64;
+  65536i64
 }
 
 function bucket_entries(): i32 {
-  return 4;
+  4
 }
 
 function entry_bytes(): i32 {
-  return 16;
+  16
 }
 
 pub function off(): Memo {
-  return Memo { on: false, path: "", adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, stamp: "" };
+  Memo { on: false, path: "", adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, stamp: "" }
 }
 
 function root(): string {
@@ -47,7 +47,7 @@ function root(): string {
     },
     None => {}
   }
-  return util.cache_base();
+  util.cache_base()
 }
 
 pub function open(target: string): Memo {
@@ -59,7 +59,7 @@ pub function open(target: string): Memo {
     return off();
   };
   let path = dir + "/certified/" + version() + "-" + target + ".table";
-  return Memo { on: true, path: path, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), stamp: stamp };
+  Memo { on: true, path: path, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), stamp: stamp }
 }
 
 // A digest of the running compiler's bytes. Builds from the same sources are
@@ -94,7 +94,7 @@ function build_stamp(dir: string): Option[string] {
   let d = util.roll_wide(util.digest_start(), raw.len() as i64);
   let stamp = util.digest_text(util.roll(util.roll(d, __crc32_cksum_array(0, raw[:])), __crc32_ieee_array(0, raw[:])));
   record_stamp(file, lines, meta + " " + stamp);
-  return Some(stamp);
+  Some(stamp)
 }
 
 // Keeps the newest stamps. A lost or torn line costs one hash, never a hit.
@@ -126,7 +126,7 @@ function own_binary(): string {
   if argv.len() > 0 && has_slash(argv[0]) {
     return argv[0];
   }
-  return "";
+  ""
 }
 
 function has_slash(s: string): bool {
@@ -135,11 +135,11 @@ function has_slash(s: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function bucket_offset(k: Key): i64 {
-  return (k.a >> 32 & buckets() - 1i64) * ((bucket_entries() * entry_bytes()) as i64);
+  (k.a >> 32 & buckets() - 1i64) * ((bucket_entries() * entry_bytes()) as i64)
 }
 
 // The entries of the bucket of `k`. A bucket past the end of the file has none.
@@ -149,7 +149,7 @@ function bucket_of(table: Reader, k: Key): u8[] {
       return raw;
     }
   }
-  return [];
+  []
 }
 
 function word_at(raw: [u8], at: i32): i64 {
@@ -157,7 +157,7 @@ function word_at(raw: [u8], at: i32): i64 {
   for i in 0..8 {
     v |= raw[at + i] as i64 << i * 8;
   }
-  return v;
+  v
 }
 
 function bucket_has(raw: [u8], k: Key): bool {
@@ -167,7 +167,7 @@ function bucket_has(raw: [u8], k: Key): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function lines_of(path: string): string[] {
@@ -195,7 +195,7 @@ function split_lines(text: string): string[] {
   if text.len() > start {
     out = out.append(slice_unchecked(text, start, text.len()).to_owned());
   }
-  return out;
+  out
 }
 
 pub function key(m: Memo, fn_name: string, f: ssa.SFunc, ops: ir.Op[], abis: rccertify.Abis): Key {
@@ -211,21 +211,21 @@ pub function key(m: Memo, fn_name: string, f: ssa.SFunc, ops: ir.Op[], abis: rcc
       b = roll_abi(b, callee);
     }
   }
-  return Key { a: a, b: b };
+  Key { a: a, b: b }
 }
 
 function second_seed(): i64 {
-  return 7809847782465536322i64;
+  7809847782465536322i64
 }
 
 function head(seed: i64, m: Memo, fn_name: string, f: ssa.SFunc, own: rccertify.Abi): i64 {
   let d = roll_abi(util.roll_text(util.roll_text(seed, m.stamp), fn_name), own);
-  return util.roll(util.roll(util.roll_flag(util.roll(d, f.nparams), f.takes_env), f.nvals), f.blocks.len());
+  util.roll(util.roll(util.roll_flag(util.roll(d, f.nparams), f.takes_env), f.nvals), f.blocks.len())
 }
 
 function roll_op(d: i64, o: ir.Op): i64 {
   let out = util.roll_flag(util.roll(util.roll(util.roll(util.roll(d, ir.kind_index(o.kind_tag)), o.i32_imm), o.width), o.decl), o.unsigned);
-  return util.roll_text(util.roll_wide(util.roll_wide(out, o.i64_imm), f64_bits(o.f64_imm)), o.str);
+  util.roll_text(util.roll_wide(util.roll_wide(out, o.i64_imm), f64_bits(o.f64_imm)), o.str)
 }
 
 function roll_abi(d: i64, a: rccertify.Abi): i64 {
@@ -233,7 +233,7 @@ function roll_abi(d: i64, a: rccertify.Abi): i64 {
   out = util.roll_flag(out, a.drops_children);
   out = util.roll_flag(util.roll_flag(out, a.result_unit), a.pair_first);
   out = util.roll(util.roll(util.roll(out, a.pair_second), a.split_second), a.split_third);
-  return util.roll_flag(util.roll_flag(out, a.result_word), a.result_lent);
+  util.roll_flag(util.roll_flag(out, a.result_word), a.result_lent)
 }
 
 pub function hit(m: Memo, k: Key): bool {
@@ -249,7 +249,7 @@ pub function hit(m: Memo, k: Key): bool {
     }
   }
   buf_push_byte(m.misses, 1);
-  return false;
+  false
 }
 
 pub function add(m: Memo, k: Key): () {
@@ -265,7 +265,7 @@ pub function branched(m: Memo): Memo {
   if !m.on {
     return m;
   }
-  return Memo { ...m, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64) };
+  Memo { ...m, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64) }
 }
 
 // What a branched memo gives to the memo that it came from.
@@ -275,7 +275,7 @@ pub function branch_of(m: Memo): Branch {
   if !m.on {
     return Branch { adds: [], hits: 0, misses: 0 };
   }
-  return Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) };
+  Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) }
 }
 
 pub function join_branch(m: Memo, b: Branch): () {
@@ -303,7 +303,7 @@ pub function close(m: Memo): string {
   if adds.len() > 0 {
     write(m, adds[:]);
   }
-  return summary;
+  summary
 }
 
 // Puts each entry of `adds` first in its bucket. Two compiles that write one

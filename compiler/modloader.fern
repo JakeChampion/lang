@@ -36,7 +36,7 @@ function display_args_need_body(args: ast.Expr[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function display_visit(e: ast.Expr, own found: bool): bool {
@@ -55,7 +55,7 @@ function display_visit(e: ast.Expr, own found: bool): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 pub function needs_primitive_display(mod: ast.Module): bool {
@@ -71,11 +71,11 @@ pub function needs_primitive_display(mod: ast.Module): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function display_import(): ast.Import {
-  return ast.Import { path: "core/primitive_text", is_reexport: false, reexport_names: [], alias: "", line: 0, col: 0, resolved: "" };
+  ast.Import { path: "core/primitive_text", is_reexport: false, reexport_names: [], alias: "", line: 0, col: 0, resolved: "" }
 }
 
 // dirname returns everything up to and including the last '/', or "" when
@@ -87,37 +87,37 @@ pub function dirname(path: string): string {
       cut = i + 1;
     }
   }
-  return slice_unchecked(path, 0, cut).to_owned();
+  slice_unchecked(path, 0, cut).to_owned()
 }
 
 function rel_path(path: string): string {
   if path.len() >= 2 && path.starts_with("./") {
     return util.without_fern_ext(slice_unchecked(path, 2, path.len()).to_owned());
   }
-  return util.without_fern_ext(path);
+  util.without_fern_ext(path)
 }
 
 function unreadable(e: IoError): bool {
   if let NotFound(_) = e {
     return false;
   }
-  return true;
+  true
 }
 
 pub struct Resolved { src: string, ok: bool, err: string, err_path: string, shown: string, map: util.LineMap }
 
 function res_none(): Resolved {
-  return Resolved { src: "", ok: false, err: "", err_path: "", shown: "", map: util.no_line_map() };
+  Resolved { src: "", ok: false, err: "", err_path: "", shown: "", map: util.no_line_map() }
 }
 
 function res_read(ov: Overlay, dir: string, rel: string): Resolved {
-  return read_module(ov.files, dir + util.without_fern_ext(rel) + ".fern");
+  read_module(ov.files, dir + util.without_fern_ext(rel) + ".fern")
 }
 
 pub struct Buffers { paths: string[], srcs: string[] }
 
 pub function no_buffers(): Buffers {
-  return Buffers { paths: [], srcs: [] };
+  Buffers { paths: [], srcs: [] }
 }
 
 function read_text(bufs: Buffers, path: string): Result[string, IoError] {
@@ -125,7 +125,7 @@ function read_text(bufs: Buffers, path: string): Result[string, IoError] {
   if i >= 0 {
     return Ok(bufs.srcs[i]);
   }
-  return read_file(path);
+  read_file(path)
 }
 
 pub function read_module(bufs: Buffers, path: string): Resolved {
@@ -158,7 +158,7 @@ pub function read_module(bufs: Buffers, path: string): Resolved {
       }
     }
   }
-  return Resolved { ...res_none(), err_path: path };
+  Resolved { ...res_none(), err_path: path }
 }
 
 function tangle_module(path: string, doc: string, src: string): Resolved {
@@ -179,7 +179,7 @@ function tangle_module(path: string, doc: string, src: string): Resolved {
 pub struct Overlay { paths: string[], srcs: string[], sealed: bool, files: Buffers }
 
 pub function no_overlay(): Overlay {
-  return Overlay { paths: [], srcs: [], sealed: false, files: no_buffers() };
+  Overlay { paths: [], srcs: [], sealed: false, files: no_buffers() }
 }
 
 pub function embedded_sources(assets: (string, string)[], sealed: bool): Overlay {
@@ -198,7 +198,7 @@ pub function embedded_sources(assets: (string, string)[], sealed: bool): Overlay
     }
     files = Buffers { paths: files.paths.append(util.clean_path("stdlib://" + name)), srcs: files.srcs.append(asset.1) };
   }
-  return Overlay { paths: paths, srcs: srcs, sealed: sealed, files: files };
+  Overlay { paths: paths, srcs: srcs, sealed: sealed, files: files }
 }
 
 pub function resolve_module(ov: Overlay, dir: string, path: string): Resolved {
@@ -224,7 +224,7 @@ pub function resolve_module(ov: Overlay, dir: string, path: string): Resolved {
   if man.ok || man.err.len() > 0 {
     return man;
   }
-  return direct;
+  direct
 }
 
 function import_manifest(from: string, path: string): Option[(string, fern_toml.Manifest)] {
@@ -238,7 +238,7 @@ function import_manifest(from: string, path: string): Option[(string, fern_toml.
     },
     Err(e) => {}
   }
-  return None;
+  None
 }
 
 pub function declared_module(ov: Overlay, from: string, path: string): Option[Resolved] {
@@ -248,7 +248,7 @@ pub function declared_module(ov: Overlay, from: string, path: string): Option[Re
       return Some(load_dependency(ov, found.1, found.0, path, name));
     }
   }
-  return None;
+  None
 }
 
 pub function try_manifest(ov: Overlay, from: string, path: string): Resolved {
@@ -259,7 +259,7 @@ pub function try_manifest(ov: Overlay, from: string, path: string): Resolved {
     }
     return Resolved { ...res_none(), err: undeclared_dependency(name, found.0 + "fern.toml") };
   }
-  return res_none();
+  res_none()
 }
 
 function load_dependency(ov: Overlay, m: fern_toml.Manifest, dir: string, path: string, name: string): Resolved {
@@ -279,7 +279,7 @@ function load_dependency(ov: Overlay, m: fern_toml.Manifest, dir: string, path: 
     },
     Ok(None()) => {}
   }
-  return res_none();
+  res_none()
 }
 
 function dep_dir(m: fern_toml.Manifest, dir: string, name: string): Result[Option[string], string] {
@@ -319,7 +319,7 @@ function dep_dir(m: fern_toml.Manifest, dir: string, name: string): Result[Optio
       None => {}
     }
   }
-  return Ok(None);
+  Ok(None)
 }
 
 pub function dependency_dir(m: fern_toml.Manifest, dir: string, name: string): Option[string] {
@@ -363,7 +363,7 @@ pub function find_manifest(dir: string): Option[string] {
       }
     }
   }
-  return None;
+  None
 }
 
 function load_lib(ov: Overlay, depdir: string): Resolved {
@@ -374,7 +374,7 @@ function load_lib(ov: Overlay, depdir: string): Resolved {
     },
     Err(e) => {}
   }
-  return res_read(ov, depdir, util.without_fern_ext(deplib));
+  res_read(ov, depdir, util.without_fern_ext(deplib))
 }
 
 pub function up_dir(dir: string): Option[string] {
@@ -392,7 +392,7 @@ pub function up_dir(dir: string): Option[string] {
   if up.starts_with("../") && same_dir(dir, up) {
     return None;
   }
-  return Some(up);
+  Some(up)
 }
 
 function same_dir(a: string, b: string): bool {
@@ -407,7 +407,7 @@ function same_dir(a: string, b: string): bool {
     },
     Err(e) => {}
   }
-  return true;
+  true
 }
 
 function vendor_dir(dir: string, name: string): Option[string] {
@@ -425,7 +425,7 @@ function vendor_dir(dir: string, name: string): Option[string] {
       }
     }
   }
-  return None;
+  None
 }
 
 function workspace_member_dir(dir: string, name: string): Option[string] {
@@ -455,7 +455,7 @@ function workspace_member_dir(dir: string, name: string): Option[string] {
       }
     }
   }
-  return None;
+  None
 }
 
 function member_name(memdir: string): string {
@@ -496,7 +496,7 @@ function locked_dir(dir: string, name: string, minimum: string): Result[string, 
 function lock_below_minimum(locked: string, minimum: string): bool {
   let want: pkgversion.Version = match pkgversion.parse(minimum) { Ok(v) => v, Err(_) => { return false; } };
   let have: pkgversion.Version = match pkgversion.parse(locked) { Ok(v) => v, Err(_) => { return false; } };
-  return pkgversion.compare(have, want) < 0;
+  pkgversion.compare(have, want) < 0
 }
 
 function locked_entry_dir(entry: fern_toml.LockEntry, dir: string): Result[string, string] {
@@ -511,7 +511,7 @@ function locked_entry_dir(entry: fern_toml.LockEntry, dir: string): Result[strin
       return Ok(dd);
     }
   }
-  return Err("dependency \"" + entry.name + "\"@" + entry.version + " (" + entry.hash + ") is not in the package store — run `fern -fetch " + dir + "fern.toml`");
+  Err("dependency \"" + entry.name + "\"@" + entry.version + " (" + entry.hash + ") is not in the package store — run `fern -fetch " + dir + "fern.toml`")
 }
 
 pub function store_root(): string {
@@ -519,7 +519,7 @@ pub function store_root(): string {
   if base.len() == 0 {
     return "";
   }
-  return base + "/pkgs";
+  base + "/pkgs"
 }
 
 pub function store_dir(hash: string): Option[string] {
@@ -531,7 +531,7 @@ pub function store_dir(hash: string): Option[string] {
   if let Ok(hex) = checked {
     return Some(root + "/" + hex + "/");
   }
-  return None;
+  None
 }
 
 pub function unresolved_import(path: string, tried: string, reason: string): string {
@@ -541,26 +541,26 @@ pub function unresolved_import(path: string, tried: string, reason: string): str
   if tried.len() == 0 {
     return "cannot resolve import \"" + path + "\": " + reason;
   }
-  return "cannot resolve import \"" + path + "\": " + tried + ": " + reason;
+  "cannot resolve import \"" + path + "\": " + tried + ": " + reason
 }
 
 function undeclared_dependency(seg: string, toml: string): string {
-  return "not found, and \"" + seg + "\" is not a declared dependency in " + toml + " (add it under [dependencies], e.g. " + seg + " = { path = \"../" + seg + "\" })";
+  "not found, and \"" + seg + "\" is not a declared dependency in " + toml + " (add it under [dependencies], e.g. " + seg + " = { path = \"../" + seg + "\" })"
 }
 
 pub function import_cycle_message(path: string): string {
-  return "import \"" + path + "\" closes an import cycle";
+  "import \"" + path + "\" closes an import cycle"
 }
 
 pub function unknown_stdlib_module(path: string): string {
-  return "unknown stdlib module \"" + path + "\"";
+  "unknown stdlib module \"" + path + "\""
 }
 
 pub function report_unresolved(missing: string[], driver: string): bool {
   for m in missing {
     eprint(driver + ": " + m);
   }
-  return missing.len() > 0;
+  missing.len() > 0
 }
 
 function stdlib_not_given(ov: Overlay, dir: string, path: string): bool {
@@ -571,7 +571,7 @@ function stdlib_not_given(ov: Overlay, dir: string, path: string): bool {
   if path.starts_with("std/") {
     tree = "std";
   }
-  return !util.is_dir(dir + tree);
+  !util.is_dir(dir + tree)
 }
 
 pub struct Graph { entry: ast.Module, loaded: flatten.LoadedModule[], files: string[], missing: string[] }
@@ -580,7 +580,7 @@ function import_base(path: string, dir: string, root: string): string {
   if util.is_stdlib_path(path) {
     return root;
   }
-  return dir;
+  dir
 }
 
 // What decides the file that an import names. A bare path can name a declared
@@ -592,14 +592,14 @@ pub function import_key(ov: Overlay, path: string, dir: string, root: string): s
   if !util.is_local(path) && !util.is_stdlib_path(path) {
     return dir + "\n" + rel_path(path);
   }
-  return util.clean_path(import_base(path, dir, root) + rel_path(path));
+  util.clean_path(import_base(path, dir, root) + rel_path(path))
 }
 
 pub function resolved_ident(r: Resolved): string {
   if r.shown.starts_with("stdlib://") {
     return flatten.module_ident(r.shown);
   }
-  return flatten.module_ident(util.clean_path(r.shown));
+  flatten.module_ident(util.clean_path(r.shown))
 }
 
 // `mod` with the ident of its module in each import. The import with
@@ -614,7 +614,7 @@ pub function stamp_imports(ov: Overlay, mod: ast.Module, dir: string, root: stri
     }
     out = out.append(ast.Import { ...imp, resolved: r });
   }
-  return ast.Module { ...mod, imports: out };
+  ast.Module { ...mod, imports: out }
 }
 
 // The first import of `mod` that gives the name of an earlier import to a
@@ -633,11 +633,11 @@ pub function import_name_clash(mod: ast.Module): Option[(ast.Import, string)] {
       }
     }
   }
-  return None;
+  None
 }
 
 function overlay_gives_stdlib(ov: Overlay): bool {
-  return ov.sealed || ov.paths.len() > 0;
+  ov.sealed || ov.paths.len() > 0
 }
 
 function vendored_stdlib_dir(ov: Overlay, dir: string): string {
@@ -658,7 +658,7 @@ function vendored_stdlib_dir(ov: Overlay, dir: string): string {
       }
     }
   }
-  return dir;
+  dir
 }
 
 function missing_line(ov: Overlay, imp: ast.Import, base: string, r: Resolved, entry_path: string, files: string[]): string {
@@ -669,7 +669,7 @@ function missing_line(ov: Overlay, imp: ast.Import, base: string, r: Resolved, e
     }
     msg = unknown_stdlib_module(imp.path);
   }
-  return util.pos_str(entry_path, files, imp.line, imp.col) + ": error[E086]: " + msg;
+  util.pos_str(entry_path, files, imp.line, imp.col) + ": error[E086]: " + msg
 }
 
 struct GraphQueue { imports: ast.Import[], dirs: string[], display_queued: bool }
@@ -690,7 +690,7 @@ function graph_queue_module(q: GraphQueue, mod: ast.Module, dir: string): GraphQ
     dirs = dirs.append(dir);
     display_queued = true;
   }
-  return GraphQueue { imports: imps, dirs: dirs, display_queued: display_queued };
+  GraphQueue { imports: imps, dirs: dirs, display_queued: display_queued }
 }
 
 function graph_stdlib_dir(ov: Overlay, dir: string, root: string): string {
@@ -700,7 +700,7 @@ function graph_stdlib_dir(ov: Overlay, dir: string, root: string): string {
   } else if sroot[sroot.len() - 1] != b'/' {
     sroot += "/";
   }
-  return sroot;
+  sroot
 }
 
 pub function load_graph(ov: Overlay, entry_path: string, entry: ast.Module, root: string): Graph {
@@ -768,7 +768,7 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: ast.Module, root
       missing = missing.append(util.pos_str(entry_path, files, imp.line, imp.col) + ": error[E086]: " + msg);
     }
   }
-  return Graph { entry: stamped_entry, loaded: stamped, files: files, missing: missing };
+  Graph { entry: stamped_entry, loaded: stamped, files: files, missing: missing }
 }
 
 // A sealed overlay reads no manifest from the disk.
@@ -776,7 +776,7 @@ function package_owner(ov: Overlay, path: string): string {
   if ov.sealed {
     return dirname(path);
   }
-  return manifest_dir(dirname(path));
+  manifest_dir(dirname(path))
 }
 
 pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: platforms.Target, stdlib: string): ast.Module {
@@ -789,7 +789,7 @@ pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: 
   for lm in loaded {
     packages = packages.append(visibility.package_root(lm.ident, root, package_owner(ov, lm.ident)));
   }
-  return visibility.scope_enums(flatten.bundle(entry, loaded, target), flatten.assign_prefixes(loaded), packages);
+  visibility.scope_enums(flatten.bundle(entry, loaded, target), flatten.assign_prefixes(loaded), packages)
 }
 
 pub function merge_builtins(dir: string, merged: ast.Module): ast.Module {
@@ -833,7 +833,7 @@ pub function module_sig_string(mod: ast.Module): string {
     }
     out += "}";
   }
-  return out;
+  out
 }
 
 pub function module_dep_ns(parts: flatten.PerModule[], infmods: ast.Module[], idx: i32): string {
@@ -847,7 +847,7 @@ pub function module_dep_ns(parts: flatten.PerModule[], infmods: ast.Module[], id
       out += parts[j].ns;
     }
   }
-  return out;
+  out
 }
 
 pub function module_src(ov: Overlay, entry_path: string, parts: flatten.PerModule[], idx: i32): Option[string] {
@@ -870,7 +870,7 @@ pub function module_src(ov: Overlay, entry_path: string, parts: flatten.PerModul
   if source.ok {
     return Some(source.src);
   }
-  return None;
+  None
 }
 
 pub function module_src_hash(ov: Overlay, entry_path: string, parts: flatten.PerModule[], idx: i32): string {
@@ -894,7 +894,7 @@ function import_part_ns(parts: flatten.PerModule[], imp: ast.Import): string {
       return parts[k].ns;
     }
   }
-  return "";
+  ""
 }
 
 pub function import_closure_ns(parts: flatten.PerModule[], infmods: ast.Module[], idx: i32): string[] {
@@ -914,7 +914,7 @@ pub function import_closure_ns(parts: flatten.PerModule[], infmods: ast.Module[]
       }
     }
   }
-  return seen;
+  seen
 }
 
 pub struct FactHashes { per_mod: string[], global: string }
@@ -936,7 +936,7 @@ function ident_tokens(s: string): string[] {
       start = -1;
     }
   }
-  return out;
+  out
 }
 
 function roll131(s: string): i32 {
@@ -944,7 +944,7 @@ function roll131(s: string): i32 {
   for i in 0..s.len() {
     b = b * 131 + s[i] as i32 + 7 & 1073741823;
   }
-  return b * 131 + s.len() & 1073741823;
+  b * 131 + s.len() & 1073741823
 }
 
 pub function module_fact_hashes(infmods: ast.Module[], rows: string[]): FactHashes {
@@ -994,7 +994,7 @@ pub function module_fact_hashes(infmods: ast.Module[], rows: string[]): FactHash
   for pj in 0..infmods.len() {
     per = per.append(util.i32_to_string(sa[pj]) + "_" + util.i32_to_string(sb[pj]));
   }
-  return FactHashes { per_mod: per, global: util.i32_to_string(sa[infmods.len()]) + "_" + util.i32_to_string(sb[infmods.len()]) };
+  FactHashes { per_mod: per, global: util.i32_to_string(sa[infmods.len()]) + "_" + util.i32_to_string(sb[infmods.len()]) }
 }
 
 pub function fact_sig_hashes(infmods: ast.Module[], fh: FactHashes): string[] {
@@ -1002,7 +1002,7 @@ pub function fact_sig_hashes(infmods: ast.Module[], fh: FactHashes): string[] {
   for j in 0..infmods.len() {
     out = out.append(util.hash_key(module_sig_string(infmods[j]) + "|f" + fh.per_mod[j]));
   }
-  return out;
+  out
 }
 
 pub function module_cache_key(parts: flatten.PerModule[], infmods: ast.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[]): string {
@@ -1023,7 +1023,7 @@ pub function module_cache_key(parts: flatten.PerModule[], infmods: ast.Module[],
     }
     key = key + "@" + util.hash_key(ex);
   }
-  return key;
+  key
 }
 
 pub function module_unit_cache_key(parts: flatten.PerModule[], infmods: ast.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[], lo: i32, hi: i32, fh: FactHashes): string {
@@ -1031,5 +1031,5 @@ pub function module_unit_cache_key(parts: flatten.PerModule[], infmods: ast.Modu
   if key.len() == 0 {
     return "";
   }
-  return key + "|r" + util.i32_to_string(lo) + ":" + util.i32_to_string(hi) + "|f" + fh.global + ":" + fh.per_mod[idx];
+  key + "|r" + util.i32_to_string(lo) + ":" + util.i32_to_string(hi) + "|f" + fh.global + ":" + fh.per_mod[idx]
 }

@@ -39,7 +39,7 @@ function identification(): test.TestOutcome {
   if let Err(pcm.Unsupported) = headers.identification(bytes.with(7, 1u8), limits) {} else {
     return test.fail("version");
   }
-  return test.pass();
+  test.pass()
 }
 
 function comments(): test.TestOutcome {
@@ -67,7 +67,7 @@ function comments(): test.TestOutcome {
   if let Err(pcm.Limit) = headers.comments(bytes, types.Limits { ...limits, max_comment_bytes: bytes.len() - 1 }) {} else {
     return test.fail("comment byte budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function setup_limits(): test.TestOutcome {
@@ -103,7 +103,7 @@ function setup_limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function reusable(): test.TestOutcome {
@@ -161,7 +161,7 @@ function reusable(): test.TestOutcome {
   if let Err(pcm.Header) = codec.packet_frames([1u8], limits.audio) {} else {
     return test.fail("header packet in audio");
   }
-  return test.pass();
+  test.pass()
 }
 
 function coupling(): test.TestOutcome {
@@ -178,7 +178,7 @@ function coupling(): test.TestOutcome {
   if quadrants != [10.0f32, 6.0f32, -10.0f32, -6.0f32, 6.0f32, 10.0f32, -6.0f32, -10.0f32] {
     return test.fail("coupling sign quadrants");
   }
-  return test.pass();
+  test.pass()
 }
 
 function floor_bounds(): test.TestOutcome {
@@ -235,7 +235,7 @@ function floor_bounds(): test.TestOutcome {
   if narrow != wide {
     return test.fail("amplitude ratio must not overflow an integer product");
   }
-  return test.pass();
+  test.pass()
 }
 
 function residue_end(): test.TestOutcome {
@@ -269,7 +269,7 @@ function residue_end(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -281,5 +281,5 @@ function main(): i32 {
   runner = runner.it("reverse shared coupling and all sign quadrants", coupling);
   runner = runner.it("floor extent, amplitude range, and full-width input", floor_bounds);
   runner = runner.it("legal residue ends preserve complete values for all types", residue_end);
-  return runner.finish();
+  runner.finish()
 }

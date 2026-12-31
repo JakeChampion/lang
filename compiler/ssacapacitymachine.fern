@@ -20,7 +20,7 @@ function initial(r: value.Interval): machine.State {
   }
   let argument = capacityword.numeric(r, value.original(r));
   cells = cells.append(machine.token(holding.ReturnWord, 0, 0)).append(machine.token(holding.ReturnWord, 0, 1)).append(argument.low).append(argument.high);
-  return machine.initial(regs, cells, false, release.NoFamily);
+  machine.initial(regs, cells, false, release.NoFamily)
 }
 
 function address(s: machine.State, base: i32, offset: i32, width: i32): i32 {
@@ -32,14 +32,14 @@ function address(s: machine.State, base: i32, offset: i32, width: i32): i32 {
   if !machine.extent(at, -24, 16, width) {
     return -1;
   }
-  return (at as i32 + 24) / 4;
+  (at as i32 + 24) / 4
 }
 
 function store(s: machine.State, at: i32, width: i32, w: machine.Word): machine.State {
   if at < 0 || at <= 7 && at + width / 32 > 6 {
     return machine.State { ...s, ok: false };
   }
-  return machine.put(s, at, width, w);
+  machine.put(s, at, width, w)
 }
 
 function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -57,7 +57,7 @@ function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.St
     return machine.State { ...s, ok: false };
   }
   let loaded = capacityword.read(s, r, address(s, 4, 0, 64), 64);
-  return machine.write(machine.write(s, 4, machine.identity(holding.StackWord, sp + 8)), op.destination, loaded);
+  machine.write(machine.write(s, 4, machine.identity(holding.StackWord, sp + 8)), op.destination, loaded)
 }
 
 function movement(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -74,11 +74,11 @@ function movement(s: machine.State, r: value.Interval, op: isa.Op): machine.Stat
     let w = capacityword.numeric(r, value.number(r, op.immediate as i64));
     return machine.write(s, op.destination, capacityword.narrowed(r, w, op.width));
   }
-  return stack_step(s, r, op);
+  stack_step(s, r, op)
 }
 
 function arithmetic_source(s: machine.State, r: value.Interval, op: isa.Op): value.Value {
-  return if op.source < 0 { value.number(r, op.immediate as i64) } else { capacityword.number(r, s.regs[op.source], op.width) };
+  if op.source < 0 { value.number(r, op.immediate as i64) } else { capacityword.number(r, s.regs[op.source], op.width) }
 }
 
 function add_sub(r: value.Interval, a: value.Value, b: value.Value, subtract: bool, width: i32): value.Value {
@@ -86,7 +86,7 @@ function add_sub(r: value.Interval, a: value.Value, b: value.Value, subtract: bo
     return value.unknown();
   }
   let v = value.add(r, a, if subtract { -b.offset } else { b.offset });
-  return if width == 64 || capacityword.nonnegative(r, v) { v } else { value.unknown() };
+  if width == 64 || capacityword.nonnegative(r, v) { v } else { value.unknown() }
 }
 
 function shift(r: value.Interval, v: value.Value, count: value.Value, left: bool): value.Value {
@@ -102,7 +102,7 @@ function shift(r: value.Interval, v: value.Value, count: value.Value, left: bool
     }
     i += 1 as i64;
   }
-  return value.number(r, n);
+  value.number(r, n)
 }
 
 function shifted(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -114,7 +114,7 @@ function shifted(s: machine.State, r: value.Interval, op: isa.Op): machine.State
   let flags = if masked.offset == 0 { s.flags.order } else { condition.unknown_order() };
   let v = capacityword.number(r, s.regs[op.destination], op.width);
   let result = if masked.offset == 0 { capacityword.narrowed(r, s.regs[op.destination], op.width) } else { capacityword.numeric(r, shift(r, v, masked, op.kind == instruction.ShiftLeftByClIns)) };
-  return machine.write(machine.with_order(s, flags), op.destination, result);
+  machine.write(machine.with_order(s, flags), op.destination, result)
 }
 
 function calculated(s: machine.State, r: value.Interval, op: isa.Op): value.Value {
@@ -126,7 +126,7 @@ function calculated(s: machine.State, r: value.Interval, op: isa.Op): value.Valu
   if op.kind == instruction.AndIns {
     return if op.width == 64 { value.mask(r, a, b) } else { value.unknown() };
   }
-  return add_sub(r, a, b, op.kind == instruction.SubtractIns, op.width);
+  add_sub(r, a, b, op.kind == instruction.SubtractIns, op.width)
 }
 
 function arithmetic(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -143,7 +143,7 @@ function arithmetic(s: machine.State, r: value.Interval, op: isa.Op): machine.St
     v = calculated(s, r, op);
   }
   let w = capacityword.narrowed(r, capacityword.numeric(r, v), op.width);
-  return machine.write(machine.with_order(s, condition.unknown_order()), op.destination, w);
+  machine.write(machine.with_order(s, condition.unknown_order()), op.destination, w)
 }
 
 function lea(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -153,7 +153,7 @@ function lea(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
     return machine.State { ...s, ok: false };
   }
   let result = value.add(r, base, index.offset * (op.scale as i64) + op.offset as i64);
-  return machine.write(s, op.destination, capacityword.numeric(r, result));
+  machine.write(s, op.destination, capacityword.numeric(r, result))
 }
 
 function comparison(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -161,7 +161,7 @@ function comparison(s: machine.State, r: value.Interval, op: isa.Op): machine.St
   if !capacityword.nonnegative(r, v) || op.immediate < 0 {
     return machine.with_order(s, condition.unknown_order());
   }
-  return machine.with_order(s, value.compare(r, v, op.immediate as i64));
+  machine.with_order(s, value.compare(r, v, op.immediate as i64))
 }
 
 function step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -180,7 +180,7 @@ function step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   if op.kind == instruction.CompareImmediateIns {
     return comparison(s, r, op);
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function finished(s: machine.State, r: value.Interval): bool {
@@ -196,7 +196,7 @@ function finished(s: machine.State, r: value.Interval): bool {
       return false;
     }
   }
-  return machine.same_word(capacityword.read(s, r, 6, 64), machine.identity(holding.ReturnWord, 0)) && machine.same_word(capacityword.read(s, r, 8, 64), capacityword.numeric(r, value.expected(r)));
+  machine.same_word(capacityword.read(s, r, 6, 64), machine.identity(holding.ReturnWord, 0)) && machine.same_word(capacityword.read(s, r, 8, 64), capacityword.numeric(r, value.expected(r)))
 }
 
 function path(p: isa.Program, r: value.Interval): bool {
@@ -229,7 +229,7 @@ function path(p: isa.Program, r: value.Interval): bool {
       pc += 1;
     }
   }
-  return false;
+  false
 }
 
 pub function check(output: string): bool {
@@ -242,5 +242,5 @@ pub function check(output: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }

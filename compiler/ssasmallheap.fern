@@ -18,7 +18,7 @@ pub struct Transition { heap: Heap, address: i64, generation: i32, ok: bool }
 // The capacity of the block of a box of `words` words. The block has the
 // capacity and two more words: one more word than the box.
 pub function capacity_of(words: i32): i32 {
-  return words - 1;
+  words - 1
 }
 
 pub function construct(capacity: i32, h: Heap): Transition {
@@ -36,7 +36,7 @@ pub function construct(capacity: i32, h: Heap): Transition {
     generation = h.blocks[i].generation + 1;
   }
   let n = step(capacity, h, Action { kind: TakeBlock, address: address, generation: generation });
-  return Transition { heap: n.heap, address: address, generation: generation, ok: n.ok && valid(capacity, n.heap) };
+  Transition { heap: n.heap, address: address, generation: generation, ok: n.ok && valid(capacity, n.heap) }
 }
 
 pub function consume(capacity: i32, h: Heap, address: i64, generation: i32): Transition {
@@ -44,7 +44,7 @@ pub function consume(capacity: i32, h: Heap, address: i64, generation: i32): Tra
     return Transition { heap: h, address: address, generation: generation, ok: false };
   }
   let n = step(capacity, h, Action { kind: GiveBlock, address: address, generation: generation });
-  return Transition { heap: n.heap, address: address, generation: generation, ok: n.ok && valid(capacity, n.heap) };
+  Transition { heap: n.heap, address: address, generation: generation, ok: n.ok && valid(capacity, n.heap) }
 }
 
 function find(blocks: Block[], address: i64): i32 {
@@ -53,7 +53,7 @@ function find(blocks: Block[], address: i64): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function bounds(capacity: i32, h: Heap): bool {
@@ -63,7 +63,7 @@ function bounds(capacity: i32, h: Heap): bool {
   if h.end <= h.base || h.end >= 140737488355328 as i64 {
     return false;
   }
-  return h.end - h.base == 17179869184 as i64 && h.cursor >= h.base && h.cursor <= h.end && h.cursor % 8 == 0;
+  h.end - h.base == 17179869184 as i64 && h.cursor >= h.base && h.cursor <= h.end && h.cursor % 8 == 0
 }
 
 function block_valid(b: Block, capacity: i32, h: Heap): bool {
@@ -71,7 +71,7 @@ function block_valid(b: Block, capacity: i32, h: Heap): bool {
   if b.address < h.base || b.address > h.cursor - size || b.address % 8 != 0 || b.generation <= 0 {
     return false;
   }
-  return if b.live { b.header == capacity as i64 && b.rc == 1 } else { b.rc == 0 };
+  if b.live { b.header == capacity as i64 && b.rc == 1 } else { b.rc == 0 }
 }
 
 function separated(capacity: i32, h: Heap): bool {
@@ -88,7 +88,7 @@ function separated(capacity: i32, h: Heap): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function members(h: Heap): bool {
@@ -110,11 +110,11 @@ function members(h: Heap): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function valid(capacity: i32, heap: Heap): bool {
-  return bounds(capacity, heap) && separated(capacity, heap) && members(heap);
+  bounds(capacity, heap) && separated(capacity, heap) && members(heap)
 }
 
 function pop(capacity: i32, h: Heap, a: Action): Next {
@@ -127,7 +127,7 @@ function pop(capacity: i32, h: Heap, a: Action): Next {
     return Next { heap: h, ok: false };
   }
   let live = Block { ...b, header: capacity as i64, rc: 1, generation: a.generation, live: true };
-  return Next { heap: Heap { ...h, head: b.header, blocks: h.blocks.with(i, live) }, ok: true };
+  Next { heap: Heap { ...h, head: b.header, blocks: h.blocks.with(i, live) }, ok: true }
 }
 
 function bump(capacity: i32, h: Heap, a: Action): Next {
@@ -136,7 +136,7 @@ function bump(capacity: i32, h: Heap, a: Action): Next {
     return Next { heap: h, ok: false };
   }
   let b = Block { address: h.cursor, header: capacity as i64, rc: 1, generation: 1, live: true };
-  return Next { heap: Heap { ...h, cursor: coloured(h, h.cursor + size), blocks: h.blocks.append(b) }, ok: true };
+  Next { heap: Heap { ...h, cursor: coloured(h, h.cursor + size), blocks: h.blocks.append(b) }, ok: true }
 }
 
 // The bump pointer after a block that ends at next. When the block crosses
@@ -147,7 +147,7 @@ function coloured(h: Heap, next: i64): i64 {
     return next;
   }
   let moved = next + next / 65536 % 16 * 64;
-  return if moved > h.end { next } else { moved };
+  if moved > h.end { next } else { moved }
 }
 
 function push(h: Heap, a: Action): Next {
@@ -160,14 +160,14 @@ function push(h: Heap, a: Action): Next {
     return Next { heap: h, ok: false };
   }
   let free = Block { ...b, header: h.head, rc: 0, live: false };
-  return Next { heap: Heap { ...h, head: b.address, blocks: h.blocks.with(i, free) }, ok: true };
+  Next { heap: Heap { ...h, head: b.address, blocks: h.blocks.with(i, free) }, ok: true }
 }
 
 function step(capacity: i32, h: Heap, a: Action): Next {
-  return match a.kind {
+  match a.kind {
     TakeBlock => if h.head == 0 { bump(capacity, h, a) } else { pop(capacity, h, a) },
     GiveBlock => push(h, a),
-  };
+  }
 }
 
 pub function trace(capacity: i32, initial: Heap, actions: Action[]): bool {
@@ -182,10 +182,10 @@ pub function trace(capacity: i32, initial: Heap, actions: Action[]): bool {
     }
     h = next.heap;
   }
-  return true;
+  true
 }
 
 pub function check(output: ssaprepare.Output, name: string, initial: Heap, actions: Action[]): bool {
   let bound = constructor.resolve(output, name);
-  return bound.error == "" && allocation.record(output, name) && routines.release(output.text) && trace(capacity_of(bound.words), initial, actions);
+  bound.error == "" && allocation.record(output, name) && routines.release(output.text) && trace(capacity_of(bound.words), initial, actions)
 }

@@ -29,11 +29,11 @@ const RARE: string[] = [
 ];
 
 function next(x: u64): u64 {
-  return x * 6364136223846793005u64 + 1442695040888963407u64;
+  x * 6364136223846793005u64 + 1442695040888963407u64
 }
 
 function pick(x: u64, n: i32): i32 {
-  return ((x >> 33u64) % (n as u64)) as i32;
+  ((x >> 33u64) % (n as u64)) as i32
 }
 
 function main(): i32 {
@@ -76,5 +76,5 @@ function main(): i32 {
   let Ok(_) = w.flush() else {
     return 1;
   };
-  return 0;
+  0
 }

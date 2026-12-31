@@ -47,7 +47,7 @@ pub function merge(f0: ssasem.Func, writers: semwrites.Writers): Merged {
   if same.merged == 0 {
     return Merged { f: f, merged: 0 };
   }
-  return Merged { f: replaced(f, same.of), merged: same.merged };
+  Merged { f: replaced(f, same.of), merged: same.merged }
 }
 
 // of maps the length reads of a lend to the one read of the array length.
@@ -110,14 +110,14 @@ function lent_reads(f: ssasem.Func): Lent {
   if n == 0 {
     return Lent { f: f, of: of, merged: 0 };
   }
-  return Lent { f: ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } }, of: of, merged: n };
+  Lent { f: ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } }, of: of, merged: n }
 }
 
 // A word read of a lend of an array reads the array: the address of its
 // first element plus the index, with no test of the kind of the view.
 function lent_word(f: ssasem.Func, ins: ssa.SInst, owner: i32[]): bool {
-  return ins.kind_tag == ssa.CallSem && ssabytes.word_bytes(ins.str) > 0 && !util.has_str(f.shadows, ins.str) && ins.args.len() == 2
-    && ins.args[0] >= 0 && ins.args[0] < owner.len() && owner[ins.args[0]] >= 0 && has_call(f, "__raw_arr_ptr") && has_call(f, ssabounds.word_loader(ssabytes.word_bytes(ins.str)));
+  ins.kind_tag == ssa.CallSem && ssabytes.word_bytes(ins.str) > 0 && !util.has_str(f.shadows, ins.str) && ins.args.len() == 2
+    && ins.args[0] >= 0 && ins.args[0] < owner.len() && owner[ins.args[0]] >= 0 && has_call(f, "__raw_arr_ptr") && has_call(f, ssabounds.word_loader(ssabytes.word_bytes(ins.str)))
 }
 
 function has_call(f: ssasem.Func, name: string): bool {
@@ -126,7 +126,7 @@ function has_call(f: ssasem.Func, name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 struct Word { insts: ssa.SInst[], values: typeinfo.Type[] }
@@ -140,11 +140,11 @@ function owned_word(own insts: ssa.SInst[], own values: typeinfo.Type[], ins: ss
   insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CastSem, result: v + 3, args: [ins.args[1]], imm: 0, str: "", counted: false });
   insts = insts.append(ssa.SInst { op: ast.AddOp, ir_kind: ir.NoKind, kind_tag: ssa.BinaryIns, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "", counted: false });
   insts = insts.append(ssa.SInst { ...ins, args: [v + 4], str: ssabounds.word_loader(ssabytes.word_bytes(ins.str)) });
-  return Word { insts: insts, values: values.append(addr).append(addr).append(addr).append(addr).append(addr) };
+  Word { insts: insts, values: values.append(addr).append(addr).append(addr).append(addr).append(addr) }
 }
 
 function lent_length(f: ssasem.Func, ins: ssa.SInst, owner: i32[]): bool {
-  return ins.kind_tag == ssa.LengthSem && lent_read(f, ins) && ins.args[0] < owner.len() && owner[ins.args[0]] >= 0;
+  ins.kind_tag == ssa.LengthSem && lent_read(f, ins) && ins.args[0] < owner.len() && owner[ins.args[0]] >= 0
 }
 
 function lent_read(f: ssasem.Func, ins: ssa.SInst): bool {
@@ -156,7 +156,7 @@ function lent_read(f: ssasem.Func, ins: ssa.SInst): bool {
   if ins.kind_tag == ssa.ArrayGetSem {
     return ins.args.len() == 2 && (number || typeinfo.is_lanes(t));
   }
-  return number && ins.kind_tag == ssa.LengthSem && ins.args.len() == 1;
+  number && ins.kind_tag == ssa.LengthSem && ins.args.len() == 1
 }
 
 pub function replaced(f: ssasem.Func, same: i32[]): ssasem.Func {
@@ -164,7 +164,7 @@ pub function replaced(f: ssasem.Func, same: i32[]): ssasem.Func {
   for b in f.graph.blocks {
     blocks = blocks.append(rewritten(b, same));
   }
-  return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
+  ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }
 }
 
 function scalar_reads(g: ssa.SFunc, values: typeinfo.Type[], same: Same): Across {
@@ -187,7 +187,7 @@ function scalar_reads(g: ssa.SFunc, values: typeinfo.Type[], same: Same): Across
   if !spread {
     return Across { reads: [], at: [], slots: Slots { head: [], next: [], steady: [] }, dom: ssadeps.no_dom() };
   }
-  return Across { reads: reads, at: at, slots: read_slots(reads, steady_values(g, same)), dom: ssadeps.dominates(g) };
+  Across { reads: reads, at: at, slots: read_slots(reads, steady_values(g, same)), dom: ssadeps.dominates(g) }
 }
 
 // Each value as `keyed` gives it now, or -1 for the result of a read, which a
@@ -201,7 +201,7 @@ function steady_values(g: ssa.SFunc, same: Same): i32[] {
       }
     }
   }
-  return steady;
+  steady
 }
 
 // The state of the arrays at each element read of a number, or 0 for each other
@@ -237,17 +237,17 @@ function read_states(f: ssasem.Func, writers: semwrites.Writers, n: i32): i32[] 
       }
     }
   }
-  return state;
+  state
 }
 
 // The state that a block with a write leaves, and the state of a block that
 // more than one state reaches.
 function exit_state(bi: i32): i32 {
-  return 2 * bi + 1;
+  2 * bi + 1
 }
 
 function joined_state(bi: i32): i32 {
-  return 2 * bi + 2;
+  2 * bi + 2
 }
 
 // The state at the start of each block. -1 is a block that no path has reached.
@@ -273,7 +273,7 @@ function entry_states(g: ssa.SFunc, wrote: i32[]): i32[] {
       }
     }
   }
-  return entry;
+  entry
 }
 
 function index_keys(f: ssasem.Func, n: i32): i32[] {
@@ -316,7 +316,7 @@ function index_keys(f: ssasem.Func, n: i32): i32[] {
       }
     }
   }
-  return key;
+  key
 }
 
 function arithmetic(ins: ssa.SInst, values: typeinfo.Type[]): bool {
@@ -328,7 +328,7 @@ function arithmetic(ins: ssa.SInst, values: typeinfo.Type[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The arguments of a read as two merges compare them.
@@ -340,7 +340,7 @@ function keyed(args: i32[], same: Same): i32[] {
       out = out.with(i, same.index[v]);
     }
   }
-  return out;
+  out
 }
 
 function merge_dominated(a: Across, values: typeinfo.Type[], own same: Same): Same {
@@ -352,7 +352,7 @@ function merge_dominated(a: Across, values: typeinfo.Type[], own same: Same): Sa
       }
     }
   }
-  return same;
+  same
 }
 
 function dominating(a: Across, k: i32, same: Same, values: typeinfo.Type[]): Option[i32] {
@@ -364,7 +364,7 @@ function dominating(a: Across, k: i32, same: Same, values: typeinfo.Type[]): Opt
     }
     i = a.slots.next[i];
   }
-  return None;
+  None
 }
 
 // The reads by kind, slot and arguments. `steady` has the value that an
@@ -373,7 +373,7 @@ pub struct Slots { head: i32[], next: i32[], steady: i32[] }
 
 // The first read that can be the same as `u`, or -1.
 pub function (s: Slots) first(u: ssa.SInst): i32 {
-  return s.head[steady_hash(u, s.steady) & s.head.len() - 1];
+  s.head[steady_hash(u, s.steady) & s.head.len() - 1]
 }
 
 function steady_hash(u: ssa.SInst, steady: i32[]): i32 {
@@ -382,11 +382,11 @@ function steady_hash(u: ssa.SInst, steady: i32[]): i32 {
     let v = if a >= 0 && a < steady.len() { steady[a] } else { a };
     h = (h & 1048575) * 31 + (v & 1048575);
   }
-  return h;
+  h
 }
 
 function slot_hash(u: ssa.SInst): i32 {
-  return (u.kind_tag.hash() * 31 + (u.imm & 65535)) * 31 + (__str_hash(u.str, 0) & 65535);
+  (u.kind_tag.hash() * 31 + (u.imm & 65535)) * 31 + (__str_hash(u.str, 0) & 65535)
 }
 
 // The results of `reads` are the values that a merge can change.
@@ -404,7 +404,7 @@ pub function read_slots(reads: ssa.SInst[], own steady: i32[]): Slots {
     head = head.with(b, k);
     k -= 1;
   }
-  return Slots { head: head, next: next, steady: steady };
+  Slots { head: head, next: next, steady: steady }
 }
 
 pub function buckets(n: i32): i32 {
@@ -412,7 +412,7 @@ pub function buckets(n: i32): i32 {
   while nb <= n * 2 {
     nb *= 2;
   }
-  return nb;
+  nb
 }
 
 pub function identity(n: i32): i32[] {
@@ -420,7 +420,7 @@ pub function identity(n: i32): i32[] {
   for k in 0..n {
     out = out.with(k, k);
   }
-  return out;
+  out
 }
 
 function merge_block(b: ssa.SBlock, values: typeinfo.Type[], own same: Same): Same {
@@ -443,7 +443,7 @@ function merge_block(b: ssa.SBlock, values: typeinfo.Type[], own same: Same): Sa
       }
     }
   }
-  return same;
+  same
 }
 
 function read_hash(u: ssa.SInst): i32 {
@@ -451,7 +451,7 @@ function read_hash(u: ssa.SInst): i32 {
   for a in u.args {
     h = (h & 1048575) * 31 + (a & 1048575);
   }
-  return h;
+  h
 }
 
 function rewritten(b: ssa.SBlock, same: i32[]): ssa.SBlock {
@@ -461,7 +461,7 @@ function rewritten(b: ssa.SBlock, same: i32[]): ssa.SBlock {
       insts = insts.append(renamed_inst(ins, same));
     }
   }
-  return ssa.SBlock { ...b, insts: insts, term: renamed_term(b.term, same) };
+  ssa.SBlock { ...b, insts: insts, term: renamed_term(b.term, same) }
 }
 
 function renamed_inst(ins: ssa.SInst, same: i32[]): ssa.SInst {
@@ -469,21 +469,21 @@ function renamed_inst(ins: ssa.SInst, same: i32[]): ssa.SInst {
   if base >= 0 {
     return ssa.SInst { ...ins, args: renamed(ins.args, same), imm: stand_in(same, base) + 1 };
   }
-  return ssa.SInst { ...ins, args: renamed(ins.args, same) };
+  ssa.SInst { ...ins, args: renamed(ins.args, same) }
 }
 
 pub function same_slot(a: ssa.SInst, b: ssa.SInst, same: i32[], values: typeinfo.Type[]): bool {
-  return read(a.kind_tag) && a.kind_tag == b.kind_tag && a.imm == b.imm && a.str == b.str
-    && util.same_i32s(renamed(a.args, same), renamed(b.args, same)) && semtypes.equal(values[a.result], values[b.result]);
+  read(a.kind_tag) && a.kind_tag == b.kind_tag && a.imm == b.imm && a.str == b.str
+    && util.same_i32s(renamed(a.args, same), renamed(b.args, same)) && semtypes.equal(values[a.result], values[b.result])
 }
 
 function same_read(a: ssa.SInst, b: ssa.SInst, same: Same, values: typeinfo.Type[]): bool {
-  return read(a.kind_tag) && a.kind_tag == b.kind_tag && a.imm == b.imm && a.str == b.str
-    && same.state[a.result] == same.state[b.result] && util.same_i32s(keyed(a.args, same), keyed(b.args, same)) && semtypes.equal(values[a.result], values[b.result]);
+  read(a.kind_tag) && a.kind_tag == b.kind_tag && a.imm == b.imm && a.str == b.str
+    && same.state[a.result] == same.state[b.result] && util.same_i32s(keyed(a.args, same), keyed(b.args, same)) && semtypes.equal(values[a.result], values[b.result])
 }
 
 function read(kind: ssa.InstKind): bool {
-  return kind == ssa.RecordGetSem || kind == ssa.TupleGetSem || kind == ssa.VariantGetSem || kind == ssa.ArrayGetSem || kind == ssa.StrIndexSem;
+  kind == ssa.RecordGetSem || kind == ssa.TupleGetSem || kind == ssa.VariantGetSem || kind == ssa.ArrayGetSem || kind == ssa.StrIndexSem
 }
 
 function earlier(seen: ssa.SInst[], next: i32[], at: i32, u: ssa.SInst, values: typeinfo.Type[], state: i32[]): Option[i32] {
@@ -495,7 +495,7 @@ function earlier(seen: ssa.SInst[], next: i32[], at: i32, u: ssa.SInst, values: 
     }
     i = next[i];
   }
-  return None;
+  None
 }
 
 function renamed(args: i32[], same: i32[]): i32[] {
@@ -506,7 +506,7 @@ function renamed(args: i32[], same: i32[]): i32[] {
       out = out.with(i, v);
     }
   }
-  return out;
+  out
 }
 
 pub function stand_in(same: i32[], v: i32): i32 {
@@ -516,7 +516,7 @@ pub function stand_in(same: i32[], v: i32): i32 {
   while same[v] != v {
     v = same[v];
   }
-  return v;
+  v
 }
 
 function renamed_term(t: ssa.STerm, same: i32[]): ssa.STerm {
@@ -526,5 +526,5 @@ function renamed_term(t: ssa.STerm, same: i32[]): ssa.STerm {
   if t.kind_tag == ssa.RetTerm {
     return ssa.STerm { ...t, value: stand_in(same, t.value) };
   }
-  return t;
+  t
 }

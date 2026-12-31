@@ -13,47 +13,47 @@ pub function requested(): Option[Recording] {
   let Some(v) = env("FERN_PROFILE") else {
     return Some(NoRecording);
   };
-  return match v {
+  match v {
     "cpu" => Some(CpuRecording),
     "alloc" => Some(AllocRecording),
     "cpu-pprof" => Some(CpuPprofRecording),
     "alloc-pprof" => Some(AllocPprofRecording),
     _ => if envflag.value_on(v) { None } else { Some(NoRecording) },
-  };
+  }
 }
 
 pub function recording(): Recording {
-  return requested().unwrap_or(NoRecording);
+  requested().unwrap_or(NoRecording)
 }
 
 // The FERN_PROFILE value of a recording.
 pub function name(r: Recording): string {
-  return match r {
+  match r {
     NoRecording => "off",
     CpuRecording => "cpu",
     AllocRecording => "alloc",
     CpuPprofRecording => "cpu-pprof",
     AllocPprofRecording => "alloc-pprof",
-  };
+  }
 }
 
 // The number of a recording in the runtime (__FERN_PROFILE_MODE).
 pub function code(r: Recording): i32 {
-  return match r {
+  match r {
     NoRecording => 0,
     CpuRecording => 1,
     AllocRecording => 2,
     CpuPprofRecording => 3,
     AllocPprofRecording => 4,
-  };
+  }
 }
 
 pub function on(r: Recording): bool {
-  return r != NoRecording;
+  r != NoRecording
 }
 
 pub function allocation(r: Recording): bool {
-  return r == AllocRecording || r == AllocPprofRecording;
+  r == AllocRecording || r == AllocPprofRecording
 }
 
 pub function output(): string {
@@ -75,7 +75,7 @@ function file_error(r: Recording): string {
   if p.len() == 0 || p.len() >= 4096 || p.contains("\x00") {
     return "fern: pprof profiling requires FERN_PROFILE_FILE with a nonempty path shorter than 4096 bytes and no NUL";
   }
-  return "";
+  ""
 }
 
 pub function error(asked: Option[Recording], target: platforms.Target, shared: bool): string {
@@ -85,13 +85,13 @@ pub function error(asked: Option[Recording], target: platforms.Target, shared: b
   if on(r) && (!native_target(target) || shared) {
     return "fern: profiling requires a native Linux executable or an ARM64 Darwin executable";
   }
-  return file_error(r);
+  file_error(r)
 }
 
 function native_target(target: platforms.Target): bool {
-  return target == platforms.X86LinuxTarget || target == platforms.Arm64LinuxTarget || target == platforms.Arm64DarwinTarget;
+  target == platforms.X86LinuxTarget || target == platforms.Arm64LinuxTarget || target == platforms.Arm64DarwinTarget
 }
 
 pub function symbols(asked: bool, r: Recording): bool {
-  return asked || on(r);
+  asked || on(r)
 }

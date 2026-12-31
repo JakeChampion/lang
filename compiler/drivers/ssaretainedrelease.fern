@@ -35,12 +35,12 @@ function without(rows: ssaprepare.Emitted[], name: string): ssaprepare.Emitted[]
       rest = rest.append(row);
     }
   }
-  return rest;
+  rest
 }
 
 function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare.Emitted {
   let s = physicalbody.Selected { producers: [m], origin: physicalbody.Origin { producer: 0, symbol: row.body.selected.origin.symbol, helper: None } };
-  return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } };
+  ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } }
 }
 
 function schema(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: platforms.Isa, parent: typeinfo.Type): () {

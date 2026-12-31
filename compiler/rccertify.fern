@@ -19,32 +19,32 @@ import "std/string";
 pub struct Abi { known: bool, modes: passing.Mode[], result_unit: bool, drops_children: bool, pair_first: bool, pair_second: i32, split_second: i32, split_third: i32, result_word: bool, result_lent: bool }
 
 pub function unknown_abi(): Abi {
-  return Abi { known: false, modes: [], result_unit: false, drops_children: false, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false };
+  Abi { known: false, modes: [], result_unit: false, drops_children: false, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false }
 }
 
 pub function abi(modes: passing.Mode[], result_unit: bool): Abi {
-  return Abi { known: true, modes: modes, result_unit: result_unit, drops_children: false, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false };
+  Abi { known: true, modes: modes, result_unit: result_unit, drops_children: false, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false }
 }
 
 function second_holds(pair_second: i32): bool {
-  return pair_second == -1 || pair_second > 0;
+  pair_second == -1 || pair_second > 0
 }
 
 pub struct Abis { names: util.NameIndex, modes: passing.Mode[][], results: bool[], firsts: bool[], seconds: i32[], splits: i32[][], words: bool[], lent: util.NameIndex }
 
 pub function no_abis(): Abis {
   let none: string[] = [];
-  return Abis { names: util.name_index(none), modes: [], results: [], firsts: [], seconds: [], splits: [], words: [], lent: util.name_index(none) };
+  Abis { names: util.name_index(none), modes: [], results: [], firsts: [], seconds: [], splits: [], words: [], lent: util.name_index(none) }
 }
 
 pub function abis_of(names: string[], modes: passing.Mode[][], results: bool[], firsts: bool[], seconds: i32[], splits: i32[][], words: bool[]): Abis {
   let none: string[] = [];
-  return Abis { names: util.name_index(names), modes: modes, results: results, firsts: firsts, seconds: seconds, splits: splits, words: words, lent: util.name_index(none) };
+  Abis { names: util.name_index(names), modes: modes, results: results, firsts: firsts, seconds: seconds, splits: splits, words: words, lent: util.name_index(none) }
 }
 
 // `a` where the functions that `names` lists lend their results.
 pub function lending(a: Abis, names: string[]): Abis {
-  return Abis { ...a, lent: util.name_index(names) };
+  Abis { ...a, lent: util.name_index(names) }
 }
 
 function env_abi(name: string): Abi {
@@ -58,7 +58,7 @@ function env_abi(name: string): Abi {
   if name == "__sem_cell_release$env" {
     return abi([passing.Borrow, passing.Value], false);
   }
-  return abi([passing.Borrow, passing.Counted], false);
+  abi([passing.Borrow, passing.Counted], false)
 }
 
 function view_abi(name: string): Abi {
@@ -71,7 +71,7 @@ function view_abi(name: string): Abi {
   if name == "__sem_view_release" {
     return abi([passing.Counted], false);
   }
-  return unknown_abi();
+  unknown_abi()
 }
 
 pub function (a: Abis) lookup(name: string): Abi {
@@ -94,7 +94,7 @@ pub function (a: Abis) lookup(name: string): Abi {
   if rcsigs.is_generated_release(name) {
     return abi([passing.Counted], false);
   }
-  return view_abi(name);
+  view_abi(name)
 }
 
 // The ABI of the function `name` that the walk certifies. A byte-view helper
@@ -109,19 +109,19 @@ pub function own_abi(abis: Abis, name: string, nparams: i32): Abi {
   for i in 0..nparams {
     modes = modes.append(passing.Borrow);
   }
-  return abi(modes, false);
+  abi(modes, false)
 }
 
 function env_closure(name: string): bool {
   let n = name.len();
-  return n > 4 && util.str_range_eq(name, n - 4, n, "$env") && name.starts_with("__sem_");
+  n > 4 && util.str_range_eq(name, n - 4, n, "$env") && name.starts_with("__sem_")
 }
 
 pub struct Finding { kind: string, value: i32, block: i32, defined: string, message: string }
 
 pub function render(fn_name: string, x: Finding): string {
-  return fn_name + ": " + x.kind + " of v" + util.i32_to_string(x.value) + " (" + x.defined + ") in b"
-    + util.i32_to_string(x.block) + ": " + x.message;
+  fn_name + ": " + x.kind + " of v" + util.i32_to_string(x.value) + " (" + x.defined + ") in b"
+    + util.i32_to_string(x.block) + ": " + x.message
 }
 
 // `failed` names a function the certifier could not decide, which the gate
@@ -131,7 +131,7 @@ pub function render(fn_name: string, x: Finding): string {
 pub struct Report { findings: Finding[], tracked: i32, unproved: i32, unproved_at: i32[], opaque: string[], failed: string, rounds: i32 }
 
 function failed(why: string): Report {
-  return Report { findings: [], tracked: 0, unproved: 0, unproved_at: [], opaque: [], failed: why, rounds: 0 };
+  Report { findings: [], tracked: 0, unproved: 0, unproved_at: [], opaque: [], failed: why, rounds: 0 }
 }
 
 // Where a value gets its first unit. Merged is a phi of values that hold a
@@ -144,15 +144,15 @@ enum Origin { NoUnit, NewBox, Transferred, Borrowed, Merged, Undecided, Child }
 enum Taking { NotTaken, OpenedBox, OverwrittenSlot, EmptiedShell }
 
 function initial_count(origin: Origin): i32 {
-  return match origin {
+  match origin {
     NewBox | Transferred | Child => 1,
     Undecided | Merged => maybe(),
     NoUnit | Borrowed => 0,
-  };
+  }
 }
 
 function origin_name(origin: Origin): string {
-  return match origin {
+  match origin {
     NewBox => "fresh",
     Transferred => "parameter",
     Borrowed => "borrow",
@@ -160,39 +160,39 @@ function origin_name(origin: Origin): string {
     Child => "child",
     Undecided => "unknown",
     NoUnit => "none",
-  };
+  }
 }
 
 function absent(): i32 {
-  return -2;
+  -2
 }
 
 function maybe(): i32 {
-  return -1;
+  -1
 }
 
 function owed(): i32 {
-  return -3;
+  -3
 }
 
 function cap(): i32 {
-  return 8;
+  8
 }
 
 // A literal holds no unit, and every retain and release skips it.
 function free(): i32 {
-  return -4;
+  -4
 }
 
 // A value that a test proved null on this path. Every retain and release
 // skips it, and a join takes the state of the other paths.
 function null_word(): i32 {
-  return -5;
+  -5
 }
 
 // `c` units on some paths, and a literal on the others.
 function free_or(c: i32): i32 {
-  return 64 + c;
+  64 + c
 }
 
 // `c` units on some paths, and null on the others. Another value can be null
@@ -200,11 +200,11 @@ function free_or(c: i32): i32 {
 // or a release that is wrong only on a null path makes the value unproved,
 // not a finding.
 function null_or(c: i32): i32 {
-  return 80 + c;
+  80 + c
 }
 
 function is_null_or(s: i32): bool {
-  return s >= null_or(0) && s <= null_or(cap());
+  s >= null_or(0) && s <= null_or(cap())
 }
 
 // The state of `c` units with the kind of `like`: `null_or` if `like` is
@@ -213,7 +213,7 @@ function freed_like(c: i32, like: i32): i32 {
   if is_null_or(like) && c >= 0 && c <= cap() {
     return null_or(c);
   }
-  return holding(c, true);
+  holding(c, true)
 }
 
 // The state with no unit of a `free_or` or `null_or` state.
@@ -221,17 +221,17 @@ function freed_base(s: i32): i32 {
   if is_null_or(s) {
     return null_or(0);
   }
-  return free_or(0);
+  free_or(0)
 }
 
 // A phi input that is zero. As a plain count it is 0. Beside `c` units it
 // gives `null_or(c)`.
 function zero_in(): i32 {
-  return -6;
+  -6
 }
 
 function is_free(s: i32): bool {
-  return s == free() || s >= free_or(0);
+  s == free() || s >= free_or(0)
 }
 
 // The units a state holds on the paths that are not a literal, or -1.
@@ -245,7 +245,7 @@ function units(s: i32): i32 {
   if s >= 0 {
     return s;
   }
-  return -1;
+  -1
 }
 
 // The state with `c` units, or `c` units on some paths when `freed`.
@@ -259,12 +259,12 @@ function holding(c: i32, freed: bool): i32 {
   if freed {
     return free_or(c);
   }
-  return c;
+  c
 }
 
 // A side of a twin that no path takes.
 function no_side(): i32 {
-  return 9;
+  9
 }
 
 // A value that may be the box of the parameter with root `o`: it holds
@@ -279,23 +279,23 @@ function twin(o: i32, same: i32, apart: i32): i32 {
   if same > no_side() || apart > no_side() || same < 0 || apart < 0 {
     return maybe();
   }
-  return -1000 - (o * 100 + same * 10 + apart);
+  -1000 - (o * 100 + same * 10 + apart)
 }
 
 function is_twin(s: i32): bool {
-  return s <= -1000;
+  s <= -1000
 }
 
 function twin_key(s: i32): i32 {
-  return (-1000 - s) / 100;
+  (-1000 - s) / 100
 }
 
 function twin_same(s: i32): i32 {
-  return (-1000 - s) / 10 % 10;
+  (-1000 - s) / 10 % 10
 }
 
 function twin_apart(s: i32): i32 {
-  return (-1000 - s) % 10;
+  (-1000 - s) % 10
 }
 
 // The state of a twin read as a plain count.
@@ -309,7 +309,7 @@ function flat(s: i32): i32 {
   if twin_apart(s) == no_side() {
     return twin_same(s);
   }
-  return maybe();
+  maybe()
 }
 
 // A plain count `c` is the twin of every box with `c` on both sides.
@@ -326,7 +326,7 @@ function side_of(s: i32, o: i32, same: bool): i32 {
   if s >= 0 && s <= cap() {
     return s;
   }
-  return -1;
+  -1
 }
 
 function side_meet(a: i32, b: i32): i32 {
@@ -336,7 +336,7 @@ function side_meet(a: i32, b: i32): i32 {
   if b == no_side() || a == b {
     return a;
   }
-  return -1;
+  -1
 }
 
 function meet_twin(a: i32, b: i32): i32 {
@@ -359,7 +359,7 @@ function meet_twin(a: i32, b: i32): i32 {
       return meet(a, flat(b));
     }
   }
-  return meet(flat(a), flat(b));
+  meet(flat(a), flat(b))
 }
 
 function meet(a: i32, b: i32): i32 {
@@ -395,7 +395,7 @@ function meet(a: i32, b: i32): i32 {
     }
     return freed_like(ca, b);
   }
-  return maybe();
+  maybe()
 }
 
 function meet_zero(a: i32, b: i32): i32 {
@@ -411,14 +411,14 @@ function meet_zero(a: i32, b: i32): i32 {
   if units(o) > 0 || units(o) == 0 && is_free(o) {
     return null_or(units(o));
   }
-  return meet(0, o);
+  meet(0, o)
 }
 
 function def_of(f: ssa.SFunc, d: ssa.DefSites, v: i32): ssa.SInst {
   if v < 0 || v >= d.block.len() || d.block[v] < 0 {
     return ssa.no_inst();
   }
-  return f.blocks[d.block[v]].insts[d.at[v]];
+  f.blocks[d.block[v]].insts[d.at[v]]
 }
 
 // The definition of `v` in the function of the walk, from the table of the
@@ -427,27 +427,27 @@ function def_in(w: Walk, v: i32): ssa.SInst {
   if v < 0 || v >= w.insts.len() {
     return ssa.no_inst();
   }
-  return w.insts[v];
+  w.insts[v]
 }
 
 function is_zero(f: ssa.SFunc, d: ssa.DefSites, v: i32): bool {
-  return zero_word(def_of(f, d, v));
+  zero_word(def_of(f, d, v))
 }
 
 // A constant zero of 32 or of 64 bits.
 function zero_word(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.ConstIntIns && ins.imm == 0 || ins.kind_tag == ssa.ConstI64Ins && ins.str == "0";
+  ins.kind_tag == ssa.ConstIntIns && ins.imm == 0 || ins.kind_tag == ssa.ConstI64Ins && ins.str == "0"
 }
 
 function def_at(w: Walk, v: i32): ssa.SInst {
   if w.outer.on && outside(w.f, w.defs, v) {
     return def_of(w.outer.f, w.outer.defs, v);
   }
-  return def_in(w, v);
+  def_in(w, v)
 }
 
 function zero_at(w: Walk, v: i32): bool {
-  return zero_word(def_at(w, v));
+  zero_word(def_at(w, v))
 }
 
 function marked_result(w: Walk, ins: ssa.SInst): bool {
@@ -457,23 +457,23 @@ function marked_result(w: Walk, ins: ssa.SInst): bool {
   if ins.kind_tag == ssa.FlatOpIns {
     return ins.imm >= 0 && ins.imm < w.irops.len() && ir.is_counted(w.irops[ins.imm]);
   }
-  return false;
+  false
 }
 
 function is_call(ins: ssa.SInst, name: string): bool {
-  return ins.kind_tag == ssa.CallIns && ins.str == name;
+  ins.kind_tag == ssa.CallIns && ins.str == name
 }
 
 function is_load(ins: ssa.SInst): bool {
-  return (ins.kind_tag == ssa.LdAtIns || ins.kind_tag == ssa.ArrAtIns) && ins.counted;
+  (ins.kind_tag == ssa.LdAtIns || ins.kind_tag == ssa.ArrAtIns) && ins.counted
 }
 
 function is_store(k: ssa.InstKind): bool {
-  return k == ssa.StAtIns || k == ssa.ArrStIns || k == ssa.StIdxIns || k == ssa.StByteIns;
+  k == ssa.StAtIns || k == ssa.ArrStIns || k == ssa.StIdxIns || k == ssa.StByteIns
 }
 
 function is_named_op(k: ssa.InstKind): bool {
-  return k == ssa.StrCallIns || k == ssa.RtCallIns || k == ssa.FlatOpIns;
+  k == ssa.StrCallIns || k == ssa.RtCallIns || k == ssa.FlatOpIns
 }
 
 struct Walk {
@@ -545,7 +545,7 @@ function returns_pair(f: ssa.SFunc, irops: ir.Op[]): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function returns_three_words(f: ssa.SFunc, irops: ir.Op[]): bool {
@@ -556,11 +556,11 @@ function returns_three_words(f: ssa.SFunc, irops: ir.Op[]): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function scalar_lane(irops: ir.Op[], ins: ssa.SInst): bool {
-  return ins.imm >= 0 && ins.imm < irops.len() && irops[ins.imm].width == 64;
+  ins.imm >= 0 && ins.imm < irops.len() && irops[ins.imm].width == 64
 }
 
 function paired_call(w: Walk, b: ssa.SBlock, pos: i32): bool {
@@ -573,7 +573,7 @@ function paired_call(w: Walk, b: ssa.SBlock, pos: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function word_origin(a: Abi, second: bool): Origin {
@@ -592,7 +592,7 @@ function word_origin(a: Abi, second: bool): Origin {
   if a.pair_second == 0 {
     return NoUnit;
   }
-  return Undecided;
+  Undecided
 }
 
 struct Roots { root: i32[], derived: bool[] }
@@ -611,11 +611,11 @@ function arith_alias(f: ssa.SFunc, defs: ssa.DefSites, ins: ssa.SInst): Alias {
   if ins.ir_kind == ir.AddKind && b.kind_tag == ssa.ConstIntIns {
     return Alias { of: 1, derived: cursor_step(b.imm) };
   }
-  return Alias { of: -1, derived: false };
+  Alias { of: -1, derived: false }
 }
 
 function cursor_step(c: i32): bool {
-  return c % 8 == 0;
+  c % 8 == 0
 }
 
 function alias_of(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, places: i32[], ins: ssa.SInst): Alias {
@@ -631,15 +631,15 @@ function alias_of(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, places: 
       return Alias { of: sg.arg, derived: false };
     }
   }
-  return Alias { of: -1, derived: false };
+  Alias { of: -1, derived: false }
 }
 
 function is_zero_const(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.ConstIntIns && ins.imm == 0 && ins.str == "";
+  ins.kind_tag == ssa.ConstIntIns && ins.imm == 0 && ins.str == ""
 }
 
 function roots(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table): Roots {
-  return roots_over(f, defs, sigs, sig_places(f, sigs), own_roots(f.nvals));
+  roots_over(f, defs, sigs, sig_places(f, sigs), own_roots(f.nvals))
 }
 
 // The place in `sigs` of the sig of each value that a call defines.
@@ -655,7 +655,7 @@ function sig_places(f: ssa.SFunc, sigs: rcsigs.Table): i32[] {
       }
     }
   }
-  return places;
+  places
 }
 
 // The sig of the call `ins`. The walk keeps the place of the sig of each
@@ -664,7 +664,7 @@ function sig_of(w: Walk, ins: ssa.SInst): rcsigs.Sig {
   if ins.kind_tag == ssa.CallIns && ins.result >= 0 && ins.result < w.places.len() && w.places[ins.result] != rcsigs.no_place() {
     return w.sigs.at(w.places[ins.result]);
   }
-  return w.sigs.lookup(ins.str);
+  w.sigs.lookup(ins.str)
 }
 
 function own_roots(n: i32): Roots {
@@ -672,7 +672,7 @@ function own_roots(n: i32): Roots {
   for v in 0..n {
     root = root.with(v, v);
   }
-  return Roots { root: root, derived: __alloc_bool(n) };
+  Roots { root: root, derived: __alloc_bool(n) }
 }
 
 function roots_over(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, places: i32[], start: Roots): Roots {
@@ -701,7 +701,7 @@ function roots_over(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, places
       }
     }
   }
-  return Roots { root: root, derived: derived };
+  Roots { root: root, derived: derived }
 }
 
 // In a children-only drop, a counted load of a slot that an earlier counted
@@ -743,7 +743,7 @@ function shared_slot_roots(f: ssa.SFunc, defs: ssa.DefSites, dom: ssadeps.Dom, s
       rt = Roots { ...rt, root: rt.root.with(v, rt.root[top]) };
     }
   }
-  return rt;
+  rt
 }
 
 function slot_written(root: i32[], stores: ssa.SInst[], base: i32, key: i32): bool {
@@ -752,7 +752,7 @@ function slot_written(root: i32[], stores: ssa.SInst[], base: i32, key: i32): bo
       return true;
     }
   }
-  return false;
+  false
 }
 
 function def_dominates(defs: ssa.DefSites, dom: ssadeps.Dom, a: i32, b: i32): bool {
@@ -761,19 +761,19 @@ function def_dominates(defs: ssa.DefSites, dom: ssadeps.Dom, a: i32, b: i32): bo
   if ab == bb {
     return defs.at[a] < defs.at[b];
   }
-  return ssadeps.dom_holds(dom, bb, ab);
+  ssadeps.dom_holds(dom, bb, ab)
 }
 
 struct Cond { root: i32, on_true: bool, also: i32[] }
 
 function no_cond(): Cond {
-  return Cond { root: -1, on_true: true, also: [] };
+  Cond { root: -1, on_true: true, also: [] }
 }
 
 struct Unique { root: i32, also: i32[] }
 
 function no_unique(): Unique {
-  return Unique { root: -1, also: [] };
+  Unique { root: -1, also: [] }
 }
 
 function unique_word(w: Walk, v: i32, path: i32[]): Unique {
@@ -796,7 +796,7 @@ function unique_word(w: Walk, v: i32, path: i32[]): Unique {
   if box < 0 {
     return no_unique();
   }
-  return Unique { root: box, also: aliases(w, root, t.each, box) };
+  Unique { root: box, also: aliases(w, root, t.each, box) }
 }
 
 function aliases(w: Walk, phi: i32, each: Unique[], box: i32): i32[] {
@@ -809,7 +809,7 @@ function aliases(w: Walk, phi: i32, each: Unique[], box: i32): i32[] {
       also = beside(w, phi, i, box, also);
     }
   }
-  return also;
+  also
 }
 
 struct Tests { ok: bool, each: Unique[] }
@@ -830,7 +830,7 @@ function input_tests(w: Walk, phi: ssa.SInst, path: i32[]): Tests {
     }
     each = each.append(u);
   }
-  return Tests { ok: true, each: each };
+  Tests { ok: true, each: each }
 }
 
 // The box that every input tests: -1 where two inputs test different boxes, -2 where no input tests one.
@@ -844,7 +844,7 @@ function shared_box(each: Unique[]): i32 {
       box = u.root;
     }
   }
-  return box;
+  box
 }
 
 // A word that tests a different box on each edge tests the value that joins those boxes.
@@ -854,7 +854,7 @@ function joined_unique(w: Walk, phi: ssa.SInst, each: Unique[]): Unique {
       return Unique { root: w.root[q.result], also: [] };
     }
   }
-  return no_unique();
+  no_unique()
 }
 
 function joins(w: Walk, each: Unique[], q: ssa.SInst): bool {
@@ -867,7 +867,7 @@ function joins(w: Walk, each: Unique[], q: ssa.SInst): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function beside(w: Walk, phi: i32, i: i32, box: i32, also: i32[]): i32[] {
@@ -880,7 +880,7 @@ function beside(w: Walk, phi: i32, i: i32, box: i32, also: i32[]): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function token_root(w: Walk, regions: i32[][], v: i32): i32 {
@@ -889,7 +889,7 @@ function token_root(w: Walk, regions: i32[][], v: i32): i32 {
   if r == -2 {
     return -1;
   }
-  return r;
+  r
 }
 
 function token_root_at(w: Walk, regions: i32[][], v: i32, path: i32[]): i32 {
@@ -901,7 +901,7 @@ function token_root_at(w: Walk, regions: i32[][], v: i32, path: i32[]): i32 {
   if ins.kind_tag != ssa.PhiIns || path.len() >= 8 {
     return -1;
   }
-  return token_inputs(w, regions, ins, w.f.blocks[w.defs.block[root]].preds, path.append(root));
+  token_inputs(w, regions, ins, w.f.blocks[w.defs.block[root]].preds, path.append(root))
 }
 
 function token_inputs(w: Walk, regions: i32[][], ins: ssa.SInst, preds: i32[], path: i32[]): i32 {
@@ -920,7 +920,7 @@ function token_inputs(w: Walk, regions: i32[][], ins: ssa.SInst, preds: i32[], p
     }
     i += 1;
   }
-  return found;
+  found
 }
 
 function token_merge(found: i32, r: i32): i32 {
@@ -933,7 +933,7 @@ function token_merge(found: i32, r: i32): i32 {
   if found == -2 || found == r {
     return r;
   }
-  return -1;
+  -1
 }
 
 function token_input(w: Walk, regions: i32[][], a: i32, pi: i32, path: i32[]): i32 {
@@ -941,7 +941,7 @@ function token_input(w: Walk, regions: i32[][], a: i32, pi: i32, path: i32[]): i
   if pi >= 0 && util.index_of_i32(regions[pi], r) >= 0 {
     return r;
   }
-  return token_root_at(w, regions, a, path);
+  token_root_at(w, regions, a, path)
 }
 
 struct Tested { word: i32, on_true: bool }
@@ -957,7 +957,7 @@ function tested(w: Walk, cond: i32): Tested {
   } else if zero_at(w, ins.args[0]) {
     word = ins.args[1];
   }
-  return Tested { word: word, on_true: ins.ir_kind == ir.NeKind };
+  Tested { word: word, on_true: ins.ir_kind == ir.NeKind }
 }
 
 function cond_of(w: Walk, regions: i32[][], t: Tested, with_tokens: bool): Cond {
@@ -976,7 +976,7 @@ function cond_of(w: Walk, regions: i32[][], t: Tested, with_tokens: bool): Cond 
   if r >= 0 {
     return Cond { root: r, on_true: t.on_true, also: [] };
   }
-  return no_cond();
+  no_cond()
 }
 
 struct Regions { roots: i32[][], openers: i32[][] }
@@ -993,7 +993,7 @@ function open_region(own rg: Regions, dom: ssadeps.Dom, reach: bool[], arm: i32,
     }
     c += 1;
   }
-  return rg;
+  rg
 }
 
 function regions_round(w: Walk, own rg: Regions, dom: ssadeps.Dom, reach: bool[], with_tokens: bool): Regions {
@@ -1013,7 +1013,7 @@ function regions_round(w: Walk, own rg: Regions, dom: ssadeps.Dom, reach: bool[]
       }
     }
   }
-  return rg;
+  rg
 }
 
 // Each edge into the block leaves a branch whose taken arm proves the box
@@ -1037,7 +1037,7 @@ function each_edge_tests(w: Walk, regions: i32[][], arm: i32, root: i32, with_to
       return false;
     }
   }
-  return true;
+  true
 }
 
 function unique_regions(w: Walk, dom: ssadeps.Dom, reach: bool[]): Regions {
@@ -1053,7 +1053,7 @@ function unique_regions(w: Walk, dom: ssadeps.Dom, reach: bool[]): Regions {
     rg = regions_round(w, rg, dom, reach, true);
     after = region_count(rg);
   }
-  return rg;
+  rg
 }
 
 function region_count(rg: Regions): i32 {
@@ -1061,7 +1061,7 @@ function region_count(rg: Regions): i32 {
   for r in rg.roots {
     n += r.len();
   }
-  return n;
+  n
 }
 
 function child_load(w: Walk, regions: i32[][], bi: i32, ins: ssa.SInst, children_box: bool[]): bool {
@@ -1072,7 +1072,7 @@ function child_load(w: Walk, regions: i32[][], bi: i32, ins: ssa.SInst, children
   if base < children_box.len() && children_box[base] {
     return true;
   }
-  return util.index_of_i32(regions[bi], base) >= 0;
+  util.index_of_i32(regions[bi], base) >= 0
 }
 
 struct Shells { base: i32[], phi: i32[], block: i32[], at: i32[] }
@@ -1099,16 +1099,16 @@ function shells_of(w: Walk): Shells {
       }
     }
   }
-  return out;
+  out
 }
 
 function is_reuse(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CallIns && ins.str == "__fern_alloc_reuse" && ins.args.len() > 0;
+  ins.kind_tag == ssa.CallIns && ins.str == "__fern_alloc_reuse" && ins.args.len() > 0
 }
 
 function carries(w: Walk, p: i32, base: i32): bool {
   let path: i32[] = [];
-  return carries_at(w, p, base, path, false);
+  carries_at(w, p, base, path, false)
 }
 
 function carries_at(w: Walk, p: i32, base: i32, path: i32[], outer: bool): bool {
@@ -1144,15 +1144,15 @@ function carries_at(w: Walk, p: i32, base: i32, path: i32[], outer: bool): bool 
       }
     }
   }
-  return any;
+  any
 }
 
 function phi_valued(w: Walk, v: i32): bool {
-  return def_at(w, v).kind_tag == ssa.PhiIns;
+  def_at(w, v).kind_tag == ssa.PhiIns
 }
 
 function is_shell(w: Walk, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CallIns && ins.imm == 2 && ins.args.len() > 0;
+  ins.kind_tag == ssa.CallIns && ins.imm == 2 && ins.args.len() > 0
 }
 
 function reuses(w: Walk, ins: ssa.SInst, base: i32, boxed: bool[]): bool {
@@ -1164,7 +1164,7 @@ function reuses(w: Walk, ins: ssa.SInst, base: i32, boxed: bool[]): bool {
     return false;
   }
   let r = w.root[ins.args[0]];
-  return r == base || r < boxed.len() && boxed[r];
+  r == base || r < boxed.len() && boxed[r]
 }
 
 function writes_slot(w: Walk, mb: i32, i: i32, r: i32, ld: ssa.SInst): bool {
@@ -1181,7 +1181,7 @@ function writes_slot(w: Walk, mb: i32, i: i32, r: i32, ld: ssa.SInst): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function shell_taken(w: Walk, sh: Shells, dom: ssadeps.Dom, bi: i32, pos: i32, ld: ssa.SInst): bool {
@@ -1217,14 +1217,14 @@ function shell_taken(w: Walk, sh: Shells, dom: ssadeps.Dom, bi: i32, pos: i32, l
       }
     }
   }
-  return false;
+  false
 }
 
 function before(dom: ssadeps.Dom, bi: i32, pos: i32, sb: i32, at: i32): bool {
   if sb == bi {
     return at > pos;
   }
-  return ssadeps.dom_holds(dom, sb, bi);
+  ssadeps.dom_holds(dom, sb, bi)
 }
 
 function children_phi(w: Walk, regions: i32[][], out: bool[], b: ssa.SBlock, ins: ssa.SInst): bool {
@@ -1239,11 +1239,11 @@ function children_phi(w: Walk, regions: i32[][], out: bool[], b: ssa.SBlock, ins
       return false;
     }
   }
-  return true;
+  true
 }
 
 function children_params(abi: Abi, nparams: i32, own out: bool[]): bool[] {
-  return if abi.drops_children && nparams > 0 { out.with(0, true) } else { out };
+  if abi.drops_children && nparams > 0 { out.with(0, true) } else { out }
 }
 
 function children_boxes(w: Walk, regions: i32[][]): bool[] {
@@ -1264,16 +1264,16 @@ function children_boxes(w: Walk, regions: i32[][]): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function result_origin(result: rcsigs.Outcome): Origin {
-  return match result {
+  match result {
     rcsigs.Fresh => NewBox,
     rcsigs.Lent => Borrowed,
     rcsigs.Unknown => Undecided,
     rcsigs.NoBox | rcsigs.Marked | rcsigs.Operand => NoUnit,
-  };
+  }
 }
 
 function call_origin(w: Walk, ins: ssa.SInst): Origin {
@@ -1305,7 +1305,7 @@ function call_origin(w: Walk, ins: ssa.SInst): Origin {
   if a.result_lent {
     return Borrowed;
   }
-  return NoUnit;
+  NoUnit
 }
 
 function phi_holds(w: Walk, out: Origin[], holds: bool[], b: ssa.SBlock, ins: ssa.SInst, pair_tag: i32[], pair_mask: i32[]): bool {
@@ -1319,7 +1319,7 @@ function phi_holds(w: Walk, out: Origin[], holds: bool[], b: ssa.SBlock, ins: ss
       return true;
     }
   }
-  return false;
+  false
 }
 
 function scalar_phis(w: Walk, own out: Origin[], pair_tag: i32[], pair_mask: i32[]): Origin[] {
@@ -1337,7 +1337,7 @@ function scalar_phis(w: Walk, own out: Origin[], pair_tag: i32[], pair_mask: i32
       }
     }
   }
-  return clear_scalar_phis(out, holds);
+  clear_scalar_phis(out, holds)
 }
 
 function clear_scalar_phis(own out: Origin[], holds: bool[]): Origin[] {
@@ -1348,7 +1348,7 @@ function clear_scalar_phis(own out: Origin[], holds: bool[]): Origin[] {
     }
     v += 1;
   }
-  return out;
+  out
 }
 
 struct Origins { origin: Origin[], why: Taking[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[] }
@@ -1356,11 +1356,11 @@ struct Origins { origin: Origin[], why: Taking[], opened: i32[], pair_tag: i32[]
 struct Found { origin: Origin, why: Taking, opened: i32, tag: i32, mask: i32 }
 
 function plain(origin: Origin): Found {
-  return Found { origin: origin, why: NotTaken, opened: -1, tag: -1, mask: 0 };
+  Found { origin: origin, why: NotTaken, opened: -1, tag: -1, mask: 0 }
 }
 
 function child(why: Taking): Found {
-  return Found { origin: Child, why: why, opened: -1, tag: -1, mask: 0 };
+  Found { origin: Child, why: why, opened: -1, tag: -1, mask: 0 }
 }
 
 struct Context { regions: i32[][], openers: i32[][], children_box: bool[], dom: ssadeps.Dom, stores: Stores, shells: Shells }
@@ -1376,7 +1376,7 @@ function param_origin(w: Walk, p: i32): Origin {
   if m == passing.Borrow {
     return Borrowed;
   }
-  return NoUnit;
+  NoUnit
 }
 
 function load_origin(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Found {
@@ -1396,24 +1396,24 @@ function load_origin(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Fo
   if shell_taken(w, c.shells, c.dom, bi, pos, ins) {
     return child(EmptiedShell);
   }
-  return plain(Borrowed);
+  plain(Borrowed)
 }
 
 function call_origin_at(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Found {
   if paired_call(w, w.f.blocks[bi], pos) && !sig_of(w, ins).known {
     return plain(word_origin(w.abis.lookup(ins.str), false));
   }
-  return plain(call_origin(w, ins));
+  plain(call_origin(w, ins))
 }
 
 // A word of an area that holds a reference with its count.
 function counted_area(w: Walk, ins: ssa.SInst): bool {
-  return ins.imm >= 0 && ins.imm < w.irops.len() && ir.counted_area(w.irops[ins.imm]);
+  ins.imm >= 0 && ins.imm < w.irops.len() && ir.counted_area(w.irops[ins.imm])
 }
 
 // A scalar lane that moves a reference with its count.
 function counted_lane(w: Walk, ins: ssa.SInst): bool {
-  return ins.imm >= 0 && ins.imm < w.irops.len() && ir.counted_word(w.irops[ins.imm]);
+  ins.imm >= 0 && ins.imm < w.irops.len() && ir.counted_word(w.irops[ins.imm])
 }
 
 function word_origin_at(w: Walk, bi: i32, pos: i32): Found {
@@ -1438,7 +1438,7 @@ function word_origin_at(w: Walk, bi: i32, pos: i32): Found {
   if mask > 0 && call.result >= 0 {
     fd = Found { ...fd, tag: call.result, mask: mask };
   }
-  return fd;
+  fd
 }
 
 // The origin of pair word `slot` of a call through a function value.
@@ -1450,17 +1450,17 @@ function indirect_word_origin(units: i32, slot: i32): Origin {
   if held {
     return NewBox;
   }
-  return NoUnit;
+  NoUnit
 }
 
 function is_call_word(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.FlatOpIns && ins.str == "call_word";
+  ins.kind_tag == ssa.FlatOpIns && ins.str == "call_word"
 }
 
 // A word of the result of a call. Without a unit it is a raw word, as a
 // scalar result is.
 function result_word(ins: ssa.SInst): bool {
-  return is_call_word(ins) || ins.kind_tag == ssa.FlatOpIns && ins.str == "area_get";
+  is_call_word(ins) || ins.kind_tag == ssa.FlatOpIns && ins.str == "area_get"
 }
 
 // The pair word a call_word or ret_word moves, or -1 for a scalar lane.
@@ -1468,7 +1468,7 @@ function word_slot(w: Walk, ins: ssa.SInst): i32 {
   if ins.imm < 0 || ins.imm >= w.irops.len() || w.irops[ins.imm].width == 64 {
     return -1;
   }
-  return w.irops[ins.imm].i32_imm;
+  w.irops[ins.imm].i32_imm
 }
 
 // Whether the call at c hands back a second pair word.
@@ -1482,7 +1482,7 @@ function three_words(w: Walk, insts: ssa.SInst[], c: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The variants whose word at slot holds a unit, where `split` says whether
@@ -1497,7 +1497,7 @@ function word_mask(a: Abi, slot: i32, split: bool): i32 {
   if slot == 0 && split {
     return a.split_second;
   }
-  return a.pair_second;
+  a.pair_second
 }
 
 function named_origin(w: Walk, ins: ssa.SInst): Origin {
@@ -1511,7 +1511,7 @@ function named_origin(w: Walk, ins: ssa.SInst): Origin {
   if marked_result(w, ins) {
     return NewBox;
   }
-  return NoUnit;
+  NoUnit
 }
 
 // None for an instruction whose origin needs its place in the graph.
@@ -1543,7 +1543,7 @@ function simple_origin(w: Walk, ins: ssa.SInst): Option[Origin] {
   if is_named_op(k) && ins.str != "call_word" {
     return Some(named_origin(w, ins));
   }
-  return None;
+  None
 }
 
 function origin_of(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Found {
@@ -1559,7 +1559,7 @@ function origin_of(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Foun
   if ins.kind_tag == ssa.FlatOpIns {
     return word_origin_at(w, bi, pos);
   }
-  return plain(NoUnit);
+  plain(NoUnit)
 }
 
 function origins(w: Walk, stores: Stores, regions: i32[][], openers: i32[][], children_box: bool[], dom: ssadeps.Dom): Origins {
@@ -1598,7 +1598,7 @@ function origins(w: Walk, stores: Stores, regions: i32[][], openers: i32[][], ch
     bi += 1;
   }
   let tagged = Walk { ...w, tag_tests: tag_tests_of(w, pair_words) };
-  return Origins { origin: scalar_phis(tagged, out, pair_tag, pair_mask), why: why, opened: opened, pair_tag: pair_tag, pair_mask: pair_mask, pair_words: pair_words };
+  Origins { origin: scalar_phis(tagged, out, pair_tag, pair_mask), why: why, opened: opened, pair_tag: pair_tag, pair_mask: pair_mask, pair_words: pair_words }
 }
 
 struct Stores { base: i32[], key: i32[], block: i32[], at: i32[], zero: bool[], by_base: i32[][] }
@@ -1628,7 +1628,7 @@ function stores_of(w: Walk): Stores {
       }
     }
   }
-  return out;
+  out
 }
 
 function load_key(w: Walk, ld: ssa.SInst): i32 {
@@ -1638,14 +1638,14 @@ function load_key(w: Walk, ld: ssa.SInst): i32 {
   if ld.args.len() >= 2 {
     return index_key(w, ld.args[1]);
   }
-  return -1;
+  -1
 }
 
 function index_key(w: Walk, v: i32): i32 {
   if v < 0 || v >= w.slots.len() {
     return v;
   }
-  return w.slots[v];
+  w.slots[v]
 }
 
 // The key of each value as an index. Copies, identity calls and the steps of
@@ -1696,7 +1696,7 @@ function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: 
     }
     keys = keys.with(v, key);
   }
-  return keys;
+  keys
 }
 
 struct OffsetStep { base: i32, offset: i32 }
@@ -1729,7 +1729,7 @@ function offset_step(insts: ssa.SInst[], sigs: rcsigs.Table, places: i32[], v: i
   if insts[v].ir_kind == ir.AddKind && kind_at(insts, left) == ssa.ConstIntIns {
     return OffsetStep { base: right, offset: insts[left].imm };
   }
-  return OffsetStep { base: -1, offset: 0 };
+  OffsetStep { base: -1, offset: 0 }
 }
 
 // The kind of the instruction that defines v, or NONE.
@@ -1737,7 +1737,7 @@ function kind_at(insts: ssa.SInst[], v: i32): ssa.InstKind {
   if v < 0 || v >= insts.len() {
     return ssa.NoIns;
   }
-  return insts[v].kind_tag;
+  insts[v].kind_tag
 }
 
 function same_slot(w: Walk, st: Stores, k: i32, ld: ssa.SInst): bool {
@@ -1747,7 +1747,7 @@ function same_slot(w: Walk, st: Stores, k: i32, ld: ssa.SInst): bool {
   if ld.kind_tag == ssa.LdAtIns {
     return w.f.blocks[st.block[k]].insts[st.at[k]].kind_tag == ssa.StAtIns;
   }
-  return w.f.blocks[st.block[k]].insts[st.at[k]].kind_tag == ssa.ArrStIns;
+  w.f.blocks[st.block[k]].insts[st.at[k]].kind_tag == ssa.ArrStIns
 }
 
 function overwritten(w: Walk, st: Stores, dom: ssadeps.Dom, bi: i32, pos: i32, ld: ssa.SInst): bool {
@@ -1770,7 +1770,7 @@ function overwritten(w: Walk, st: Stores, dom: ssadeps.Dom, bi: i32, pos: i32, l
       return !escapes(w, ld, bi, pos, 1);
     }
   }
-  return false;
+  false
 }
 
 // Whether store k writes a reused box and the load reads the box it
@@ -1778,11 +1778,11 @@ function overwritten(w: Walk, st: Stores, dom: ssadeps.Dom, bi: i32, pos: i32, l
 // a field of the new value that overwrites the slot.
 function into_reused(w: Walk, st: Stores, k: i32, ld: ssa.SInst): bool {
   let base = w.f.blocks[st.block[k]].insts[st.at[k]].args[0];
-  return a_reuse(w, base) && !a_reuse(w, ld.args[0]);
+  a_reuse(w, base) && !a_reuse(w, ld.args[0])
 }
 
 function a_reuse(w: Walk, v: i32): bool {
-  return is_reused(w, v) || v >= 0 && v < w.rejoined.len() && w.rejoined[v];
+  is_reused(w, v) || v >= 0 && v < w.rejoined.len() && w.rejoined[v]
 }
 
 function escapes(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32): bool {
@@ -1791,7 +1791,7 @@ function escapes(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32): bool {
     let no_phis: i32[] = [];
     return escape_paths(w, ld, lb, lp, mode, none, slot_blocks(w, w.root[ld.args[0]], no_phis), false).escapes;
   }
-  return escape_fixpoint(w, ld, lb, lp).escapes;
+  escape_fixpoint(w, ld, lb, lp).escapes
 }
 
 struct Escape { escapes: bool, boxed: bool[] }
@@ -1815,7 +1815,7 @@ function escape_fixpoint(w: Walk, ld: ssa.SInst, lb: i32, lp: i32): Escape {
       }
     }
   }
-  return Escape { escapes: false, boxed: boxed };
+  Escape { escapes: false, boxed: boxed }
 }
 
 function assumed_boxed(w: Walk, cands: i32[]): bool[] {
@@ -1826,7 +1826,7 @@ function assumed_boxed(w: Walk, cands: i32[]): bool[] {
   for p in cands {
     boxed = boxed.with(p, true);
   }
-  return boxed;
+  boxed
 }
 
 function firsts_of(f: ssa.SFunc, root: i32[]): i32[][] {
@@ -1845,7 +1845,7 @@ function firsts_of(f: ssa.SFunc, root: i32[]): i32[][] {
       }
     }
   }
-  return out;
+  out
 }
 
 function slot_blocks(w: Walk, base: i32, phis: i32[]): bool[] {
@@ -1861,7 +1861,7 @@ function slot_blocks(w: Walk, base: i32, phis: i32[]): bool[] {
   if base < w.defs.block.len() && w.defs.block[base] >= 0 {
     out = out.with(w.defs.block[base], true);
   }
-  return out;
+  out
 }
 
 struct Paths { escapes: bool, edge: bool[] }
@@ -1903,7 +1903,7 @@ function escape_paths(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32, boxed
       }
     }
   }
-  return Paths { escapes: false, edge: edge };
+  Paths { escapes: false, edge: edge }
 }
 
 // The edge a test of a boxed token takes when the token is zero. A token stays
@@ -1911,7 +1911,7 @@ function escape_paths(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32, boxed
 // path takes this edge.
 function token_zero_edge(w: Walk, b: i32, e: i32, boxed: bool[]): bool {
   let word = w.splits.word[b];
-  return word >= 0 && boxed_token(w, boxed, word) && e == 1 == w.splits.on_true[b];
+  word >= 0 && boxed_token(w, boxed, word) && e == 1 == w.splits.on_true[b]
 }
 
 // The ends of the blocks, for the walks that follow the edges. For each
@@ -1929,7 +1929,7 @@ function edge_offsets(f: ssa.SFunc): i32[] {
     n += ssa.edge_count(b.term);
     out = out.append(n);
   }
-  return out;
+  out
 }
 
 function splits_of(w: Walk): Splits {
@@ -1953,32 +1953,32 @@ function splits_of(w: Walk): Splits {
       on_true = on_true.append(tt.on_true);
     }
   }
-  return Splits { word: word, on_true: on_true, to: to, returns: returns };
+  Splits { word: word, on_true: on_true, to: to, returns: returns }
 }
 
 // The test at the end of block `bi`, as splits_of found it. The word is -1
 // where the block does not end in a two-way branch.
 function split_test(w: Walk, bi: i32): Tested {
-  return Tested { word: w.splits.word[bi], on_true: w.splits.on_true[bi] };
+  Tested { word: w.splits.word[bi], on_true: w.splits.on_true[bi] }
 }
 
 function boxed_token(w: Walk, boxed: bool[], v: i32): bool {
   let r = w.root[v];
-  return r >= 0 && r < boxed.len() && boxed[r];
+  r >= 0 && r < boxed.len() && boxed[r]
 }
 
 function edge_flags(w: Walk, edges: bool): bool[] {
   if !edges {
     return [];
   }
-  return __alloc_bool(w.edge_at[w.f.blocks.len()]);
+  __alloc_bool(w.edge_at[w.f.blocks.len()])
 }
 
 function took_edge(own edge: bool[], i: i32): bool[] {
   if edge.len() == 0 {
     return edge;
   }
-  return edge.with(i, true);
+  edge.with(i, true)
 }
 
 function carried_of(w: Walk): i32[][] {
@@ -1996,7 +1996,7 @@ function carried_of(w: Walk): i32[][] {
       }
     }
   }
-  return out;
+  out
 }
 
 function carried_into(own out: i32[][], w: Walk, p: i32): i32[][] {
@@ -2005,7 +2005,7 @@ function carried_into(own out: i32[][], w: Walk, p: i32): i32[][] {
       out = out.with(c, out[c].append(p));
     }
   }
-  return out;
+  out
 }
 
 function carry_candidates(w: Walk, p: i32): i32[] {
@@ -2040,11 +2040,11 @@ function carry_candidates(w: Walk, p: i32): i32[] {
     outer = outer || w.outer.on && outside(w.f, w.defs, next);
     cur = next;
   }
-  return out;
+  out
 }
 
 function token_phis_of(w: Walk, base: i32): i32[] {
-  return w.carried[base];
+  w.carried[base]
 }
 
 function box_on_edges(w: Walk, p: i32, base: i32, boxed: bool[], edge: bool[]): bool {
@@ -2071,7 +2071,7 @@ function box_on_edges(w: Walk, p: i32, base: i32, boxed: bool[], edge: bool[]): 
     }
     i += 1;
   }
-  return any;
+  any
 }
 
 function edge_taken(w: Walk, edge: bool[], pb: i32, sid: i32): bool {
@@ -2080,7 +2080,7 @@ function edge_taken(w: Walk, edge: bool[], pb: i32, sid: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function settles_in(w: Walk, ld: ssa.SInst, mb: i32, from: i32, to: i32, mode: i32, boxed: bool[]): bool {
@@ -2100,18 +2100,18 @@ function settles_in(w: Walk, ld: ssa.SInst, mb: i32, from: i32, to: i32, mode: i
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function frees_token(w: Walk, d: ssa.SInst, boxed: bool[]): bool {
-  return is_call(d, "__fern_rc_dec") && d.args.len() == 1 && boxed_token(w, boxed, d.args[0]);
+  is_call(d, "__fern_rc_dec") && d.args.len() == 1 && boxed_token(w, boxed, d.args[0])
 }
 
 function store_key(w: Walk, st: ssa.SInst): i32 {
   if st.kind_tag == ssa.StAtIns {
     return st.imm;
   }
-  return index_key(w, st.args[1]);
+  index_key(w, st.args[1])
 }
 
 function between(w: Walk, dom: ssadeps.Dom, ld: ssa.SInst, lb: i32, lp: i32, sb: i32, sp: i32): bool {
@@ -2149,7 +2149,7 @@ function between(w: Walk, dom: ssadeps.Dom, ld: ssa.SInst, lb: i32, lp: i32, sb:
       }
     }
   }
-  return true;
+  true
 }
 
 function event_in(w: Walk, ld: ssa.SInst, mb: i32, from: i32, to: i32): bool {
@@ -2162,26 +2162,26 @@ function event_in(w: Walk, ld: ssa.SInst, mb: i32, from: i32, to: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function event_at(w: Walk, d: ssa.SInst, ld: ssa.SInst, base: i32): bool {
-  return same_slot_load(w, d, ld) || d.result == base || d.kind_tag == ssa.CallIns && d.str.starts_with("__sem_drop_") && d.args.len() > 0 && w.root[d.args[0]] == base;
+  same_slot_load(w, d, ld) || d.result == base || d.kind_tag == ssa.CallIns && d.str.starts_with("__sem_drop_") && d.args.len() > 0 && w.root[d.args[0]] == base
 }
 
 function stores_back(w: Walk, st: Stores, k: i32, ld: ssa.SInst): bool {
   let s = w.f.blocks[st.block[k]].insts[st.at[k]];
-  return ld.result >= 0 && w.root[s.args[s.args.len() - 1]] == w.root[ld.result];
+  ld.result >= 0 && w.root[s.args[s.args.len() - 1]] == w.root[ld.result]
 }
 
 function same_slot_load(w: Walk, other: ssa.SInst, ld: ssa.SInst): bool {
-  return other.result != ld.result && is_load(other) && other.kind_tag == ld.kind_tag
-    && other.args.len() > 0 && same_load_box(w, w.root[ld.args[0]], w.root[other.args[0]]) && load_key(w, other) == load_key(w, ld);
+  other.result != ld.result && is_load(other) && other.kind_tag == ld.kind_tag
+    && other.args.len() > 0 && same_load_box(w, w.root[ld.args[0]], w.root[other.args[0]]) && load_key(w, other) == load_key(w, ld)
 }
 
 function same_load_box(w: Walk, base: i32, other: i32): bool {
   // A token walk can prove that a joined parent still names this box.
-  return other == base || util.index_of_i32(w.carried[base], other) >= 0;
+  other == base || util.index_of_i32(w.carried[base], other) >= 0
 }
 
 struct Touch { touched: bool[] }
@@ -2190,14 +2190,14 @@ function touch(own t: Touch, w: Walk, v: i32): Touch {
   if v >= 0 && v < w.root.len() {
     t = Touch { touched: t.touched.with(w.root[v], true) };
   }
-  return t;
+  t
 }
 
 function touch_all(own t: Touch, w: Walk, args: i32[]): Touch {
   for a in args {
     t = touch(t, w, a);
   }
-  return t;
+  t
 }
 
 function touch_sig(own t: Touch, w: Walk, ins: ssa.SInst, sg: rcsigs.Sig): Touch {
@@ -2214,7 +2214,7 @@ function touch_sig(own t: Touch, w: Walk, ins: ssa.SInst, sg: rcsigs.Sig): Touch
       t = touch(t, w, ins.args[i]);
     }
   }
-  return t;
+  t
 }
 
 function touch_call(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
@@ -2233,7 +2233,7 @@ function touch_call(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
     }
     i += 1;
   }
-  return t;
+  t
 }
 
 function touch_named(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
@@ -2259,7 +2259,7 @@ function touch_named(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
   if sg.arg >= 0 && sg.arg < ins.args.len() && sg.effect != rcsigs.Inspect {
     t = touch(t, w, ins.args[sg.arg]);
   }
-  return t;
+  t
 }
 
 function touch_inst(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
@@ -2276,7 +2276,7 @@ function touch_inst(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
   if k == ssa.CallIndIns || k == ssa.DynDispatchIns {
     return touch_indirect(t, w, ins);
   }
-  return t;
+  t
 }
 
 // A call with a contract touches only the operands whose units it takes.
@@ -2290,7 +2290,7 @@ function touch_indirect(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
       t = touch(t, w, ins.args[i]);
     }
   }
-  return t;
+  t
 }
 
 function touches(w: Walk, null_taken: bool[]): bool[] {
@@ -2304,7 +2304,7 @@ function touches(w: Walk, null_taken: bool[]): bool[] {
       t = touch(t, w, b.term.value);
     }
   }
-  return t.touched;
+  t.touched
 }
 
 // Whether a call takes one unit of its operand `i`.
@@ -2317,7 +2317,7 @@ function call_takes_one(w: Walk, ins: ssa.SInst, i: i32): bool {
   if sg.arg == i {
     return sg.effect == rcsigs.Move || sg.effect == rcsigs.Release;
   }
-  return util.has_i32(sg.also, i);
+  util.has_i32(sg.also, i)
 }
 
 // Whether `ins` is a call or a push that takes one unit of its operand `i`.
@@ -2325,7 +2325,7 @@ function takes_one(w: Walk, ins: ssa.SInst, i: i32): bool {
   if ins.kind_tag == ssa.CallIns {
     return call_takes_one(w, ins, i);
   }
-  return is_named_op(ins.kind_tag) && rcsigs.pushes_element(ins.str) && w.ops.op_lookup(ins.str).known && i > 0 && i == ins.args.len() - 1;
+  is_named_op(ins.kind_tag) && rcsigs.pushes_element(ins.str) && w.ops.op_lookup(ins.str).known && i > 0 && i == ins.args.len() - 1
 }
 
 // The phis that can pay for each unit they spend, the retains that each has
@@ -2346,7 +2346,7 @@ function pay_inst(own c: Payers, w: Walk, ins: ssa.SInst): Payers {
       c = Payers { ...c, t: Touch { touched: c.t.touched.with(w.root[a], false) } };
     }
   }
-  return c;
+  c
 }
 
 function pay_operand(own c: Payers, w: Walk, ins: ssa.SInst, i: i32): Payers {
@@ -2360,7 +2360,7 @@ function pay_operand(own c: Payers, w: Walk, ins: ssa.SInst, i: i32): Payers {
   if c.left[r] == 0 || !takes_one(w, ins, i) {
     return Payers { ...c, paid: c.paid.with(r, false) };
   }
-  return Payers { ...c, left: c.left.with(r, c.left[r] - 1) };
+  Payers { ...c, left: c.left.with(r, c.left[r] - 1) }
 }
 
 // At the end of a block, drops each phi that kept a unit it retained.
@@ -2375,7 +2375,7 @@ function pay_block(own c: Payers, w: Walk, b: ssa.SBlock): Payers {
       c = Payers { ...c, paid: c.paid.with(r, false), left: c.left.with(r, 0) };
     }
   }
-  return Payers { ...c, open: [] };
+  Payers { ...c, open: [] }
 }
 
 // The marks of `touched` less the phis that pay for each unit they spend. In
@@ -2397,7 +2397,7 @@ function less_paid_phis(w: Walk, own touched: bool[], taken: bool[]): bool[] {
       touched = touched.with(v, false);
     }
   }
-  return touched;
+  touched
 }
 
 function null_takes(w: Walk, takes: Takes): bool[] {
@@ -2407,15 +2407,15 @@ function null_takes(w: Walk, takes: Takes): bool[] {
       out = out.with(r, true);
     }
   }
-  return out;
+  out
 }
 
 function is_take(w: Walk, st: ssa.SInst): bool {
-  return (st.kind_tag == ssa.StAtIns || st.kind_tag == ssa.ArrStIns) && st.args.len() >= 2 && zero_at(w, st.args[st.args.len() - 1]);
+  (st.kind_tag == ssa.StAtIns || st.kind_tag == ssa.ArrStIns) && st.args.len() >= 2 && zero_at(w, st.args[st.args.len() - 1])
 }
 
 function is_reused(w: Walk, v: i32): bool {
-  return v >= 0 && v < w.reused.len() && w.reused[v];
+  v >= 0 && v < w.reused.len() && w.reused[v]
 }
 
 function matches_store(w: Walk, ld: ssa.SInst, st: ssa.SInst): bool {
@@ -2429,7 +2429,7 @@ function matches_store(w: Walk, ld: ssa.SInst, st: ssa.SInst): bool {
   if st.kind_tag == ssa.StAtIns {
     return ld.kind_tag == ssa.LdAtIns && ld.imm == st.imm;
   }
-  return ld.kind_tag == ssa.ArrAtIns && ld.args.len() >= 2 && st.args.len() >= 3 && index_key(w, ld.args[1]) == index_key(w, st.args[1]);
+  ld.kind_tag == ssa.ArrAtIns && ld.args.len() >= 2 && st.args.len() >= 3 && index_key(w, ld.args[1]) == index_key(w, st.args[1])
 }
 
 function taken_root(w: Walk, dom: ssadeps.Dom, after: bool[], sb: i32, si: i32, st: ssa.SInst): i32 {
@@ -2449,7 +2449,7 @@ function taken_root(w: Walk, dom: ssadeps.Dom, after: bool[], sb: i32, si: i32, 
   if pick.any >= 0 {
     return w.root[pick.any];
   }
-  return -1;
+  -1
 }
 
 struct Picked { used: i32, any: i32, spent: i32 }
@@ -2475,7 +2475,7 @@ function pick_loads(w: Walk, dom: ssadeps.Dom, after0: bool[], own pick: Picked,
       }
     }
   }
-  return pick;
+  pick
 }
 
 // Whether the code between the load at (lb, li) and the store at (sb, si)
@@ -2489,7 +2489,7 @@ function spent_before(w: Walk, lb: i32, li: i32, sb: i32, si: i32, root: i32): b
   if lb != sb {
     c = net_spends(c, w, sb, 0, si, root);
   }
-  return c.net > 0;
+  c.net > 0
 }
 
 // The spends of a root less its retains, and the marks of `touch_inst`.
@@ -2501,7 +2501,7 @@ function net_spends(own c: Spends, w: Walk, b: i32, from: i32, to: i32, root: i3
   for k in from..to {
     c = spent_net(c, w, insts[k], root);
   }
-  return c;
+  c
 }
 
 function spent_net(own c: Spends, w: Walk, ins: ssa.SInst, root: i32): Spends {
@@ -2512,7 +2512,7 @@ function spent_net(own c: Spends, w: Walk, ins: ssa.SInst, root: i32): Spends {
   if !t.touched[root] {
     return Spends { t: t, net: c.net };
   }
-  return Spends { t: Touch { touched: t.touched.with(root, false) }, net: c.net + 1 };
+  Spends { t: Touch { touched: t.touched.with(root, false) }, net: c.net + 1 }
 }
 
 function nearer(w: Walk, dom: ssadeps.Dom, sb: i32, a: i32, b: i32): i32 {
@@ -2530,7 +2530,7 @@ function nearer(w: Walk, dom: ssadeps.Dom, sb: i32, a: i32, b: i32): i32 {
   if bb == sb || ba != sb && dom.pre[bb] > dom.pre[ba] {
     return b;
   }
-  return a;
+  a
 }
 
 function used_after(w: Walk, after: bool[], root: i32, sb: i32, si: i32): bool {
@@ -2545,7 +2545,7 @@ function used_after(w: Walk, after: bool[], root: i32, sb: i32, si: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function reads_root(w: Walk, bi: i32, from: i32, root: i32): bool {
@@ -2558,15 +2558,15 @@ function reads_root(w: Walk, bi: i32, from: i32, root: i32): bool {
     }
   }
   let t = w.f.blocks[bi].term;
-  return t.value >= 0 && w.root[t.value] == root;
+  t.value >= 0 && w.root[t.value] == root
 }
 
 function reached_from(w: Walk, sb: i32): bool[] {
-  return reached_in(w.f, w.at, sb, -1);
+  reached_in(w.f, w.at, sb, -1)
 }
 
 function reached_avoiding(w: Walk, sb: i32, avoid: i32): bool[] {
-  return reached_in(w.f, w.at, sb, avoid);
+  reached_in(w.f, w.at, sb, avoid)
 }
 
 function reached_in(f: ssa.SFunc, at: i32[], sb: i32, avoid: i32): bool[] {
@@ -2585,7 +2585,7 @@ function reached_in(f: ssa.SFunc, at: i32[], sb: i32, avoid: i32): bool[] {
     }
     i += 1;
   }
-  return seen;
+  seen
 }
 
 function tracked_root(w: Walk, touched: bool[], v: i32): bool {
@@ -2596,7 +2596,7 @@ function tracked_root(w: Walk, touched: bool[], v: i32): bool {
   if o == NewBox || o == Transferred || o == Child || o == Undecided {
     return true;
   }
-  return o != NoUnit && touched[v];
+  o != NoUnit && touched[v]
 }
 
 // The values that a return can spend, also when the contract of the function
@@ -2617,7 +2617,7 @@ function returned_roots(w: Walk): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The phis that an operation touches or a return takes, and the phis that
@@ -2643,7 +2643,7 @@ function spent_phis(w: Walk, touched: bool[]): bool[] {
     }
     head += 1;
   }
-  return out;
+  out
 }
 
 function grow_phis(w: Walk, own on: bool[], spent: bool[]): bool[] {
@@ -2659,7 +2659,7 @@ function grow_phis(w: Walk, own on: bool[], spent: bool[]): bool[] {
       }
     }
   }
-  return on;
+  on
 }
 
 function any_on(w: Walk, on: bool[], b: ssa.SBlock, ins: ssa.SInst): bool {
@@ -2669,7 +2669,7 @@ function any_on(w: Walk, on: bool[], b: ssa.SBlock, ins: ssa.SInst): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function indexes(w: Walk, touched: bool[]): i32[] {
@@ -2689,7 +2689,7 @@ function indexes(w: Walk, touched: bool[]): i32[] {
       n += 1;
     }
   }
-  return idx;
+  idx
 }
 
 struct Live {
@@ -2726,7 +2726,7 @@ function alias_deps(w: Walk): i32[][] {
       }
     }
   }
-  return deps;
+  deps
 }
 
 struct Marked { mark: bool[], list: i32[] }
@@ -2735,21 +2735,21 @@ function add_slot(own m: Marked, k: i32): Marked {
   if k < 0 || m.mark[k] {
     return m;
   }
-  return Marked { mark: m.mark.with(k, true), list: m.list.append(k) };
+  Marked { mark: m.mark.with(k, true), list: m.list.append(k) }
 }
 
 function add_value(own m: Marked, w: Walk, v: i32): Marked {
   if v < 0 {
     return m;
   }
-  return add_slot(m, w.idx[w.root[v]]);
+  add_slot(m, w.idx[w.root[v]])
 }
 
 function clear_marks(own m: Marked): Marked {
   for k in m.list {
     m = Marked { ...m, mark: m.mark.with(k, false) };
   }
-  return Marked { mark: m.mark, list: [] };
+  Marked { mark: m.mark, list: [] }
 }
 
 function in_slots(w: Walk, fl: ssalive.Flow, own m: Marked, bi: i32): Marked {
@@ -2757,7 +2757,7 @@ function in_slots(w: Walk, fl: ssalive.Flow, own m: Marked, bi: i32): Marked {
   for v in ids {
     m = add_value(m, w, v);
   }
-  return m;
+  m
 }
 
 function row_slots(w: Walk, takes: Takes, own m: Marked, bi: i32): Marked {
@@ -2777,7 +2777,7 @@ function row_slots(w: Walk, takes: Takes, own m: Marked, bi: i32): Marked {
     }
     i += 1;
   }
-  return m;
+  m
 }
 
 struct Spans { slots: i32[], at: i32[], n: i32[] }
@@ -2788,7 +2788,7 @@ function push_span(own sp: Spans, list: i32[]): Spans {
   for k in list {
     slots = slots.append(k);
   }
-  return Spans { slots: slots, at: sp.at.append(at), n: sp.n.append(list.len()) };
+  Spans { slots: slots, at: sp.at.append(at), n: sp.n.append(list.len()) }
 }
 
 function die_slots(lv: Live, own m: Marked, bi: i32, si: i32): Marked {
@@ -2811,11 +2811,11 @@ function die_slots(lv: Live, own m: Marked, bi: i32, si: i32): Marked {
     m = Marked { ...m, mark: m.mark.with(lv.slots[lv.in_at[si] + j], false) };
     j += 1;
   }
-  return Marked { mark: m.mark, list: dies };
+  Marked { mark: m.mark, list: dies }
 }
 
 function no_live(why: string): Live {
-  return Live { ok: false, why: why, slots: [], in_at: [], in_n: [], row_at: [], row_n: [], die_at: [], die_n: [], out_at: [], nout: 0 };
+  Live { ok: false, why: why, slots: [], in_at: [], in_n: [], row_at: [], row_n: [], die_at: [], die_n: [], out_at: [], nout: 0 }
 }
 
 function live_rows(w: Walk, fl: ssalive.Flow, takes: Takes): Live {
@@ -2838,7 +2838,7 @@ function live_rows(w: Walk, fl: ssalive.Flow, takes: Takes): Live {
   for at in rows.at {
     row_at = row_at.append(at + shift);
   }
-  return Live { ok: true, why: "", slots: slots, in_at: ins.at, in_n: ins.n, row_at: row_at, row_n: rows.n, die_at: [], die_n: [], out_at: [], nout: 0 };
+  Live { ok: true, why: "", slots: slots, in_at: ins.at, in_n: ins.n, row_at: row_at, row_n: rows.n, die_at: [], die_n: [], out_at: [], nout: 0 }
 }
 
 function live_edges(w: Walk, own lv: Live): Live {
@@ -2869,7 +2869,7 @@ function live_edges(w: Walk, own lv: Live): Live {
       }
     }
   }
-  return Live { ...lv, slots: dies.slots, die_at: dies.at, die_n: dies.n, out_at: out_at, nout: nout };
+  Live { ...lv, slots: dies.slots, die_at: dies.at, die_n: dies.n, out_at: out_at, nout: nout }
 }
 
 // The blocks whose every path ends at an unreachable terminator, such as a
@@ -2891,7 +2891,7 @@ function doomed_blocks(w: Walk): bool[] {
       bi -= 1;
     }
   }
-  return doomed;
+  doomed
 }
 
 function ends_doomed(w: Walk, doomed: bool[], t: ssa.STerm): bool {
@@ -2908,7 +2908,7 @@ function ends_doomed(w: Walk, doomed: bool[], t: ssa.STerm): bool {
       any = true;
     }
   }
-  return any;
+  any
 }
 
 // The header of a loop that counts up by one to a bound that it does not
@@ -2939,7 +2939,7 @@ function counted_doomed(w: Walk, doomed: bool[], hi: i32): bool {
       }
     }
   }
-  return counts_to_bound(w, hi, body, t.cond, body[ti]);
+  counts_to_bound(w, hi, body, t.cond, body[ti])
 }
 
 // The header and the blocks that reach a back edge into it without it.
@@ -2968,7 +2968,7 @@ function loop_blocks(w: Walk, hi: i32): bool[] {
       }
     }
   }
-  return body;
+  body
 }
 
 // The test `cond` stays in the loop while a counter is below a bound. The
@@ -2989,7 +2989,7 @@ function counts_to_bound(w: Walk, hi: i32, body: bool[], cond: i32, stays: bool)
   if k == ir.GtSKind || k == ir.GtUKind {
     return steps_by_one(w, hi, body, c.args[1]) && fixed_in(w, body, c.args[0]);
   }
-  return false;
+  false
 }
 
 function negated_compare(k: ir.OpKind): ir.OpKind {
@@ -3005,7 +3005,7 @@ function negated_compare(k: ir.OpKind): ir.OpKind {
   if k == ir.LeUKind {
     return ir.GtUKind;
   }
-  return ir.NoKind;
+  ir.NoKind
 }
 
 function steps_by_one(w: Walk, hi: i32, body: bool[], v: i32): bool {
@@ -3025,12 +3025,12 @@ function steps_by_one(w: Walk, hi: i32, body: bool[], v: i32): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function is_one(w: Walk, v: i32): bool {
   let d = def_in(w, v);
-  return d.kind_tag == ssa.ConstIntIns && d.imm == 1 || d.kind_tag == ssa.ConstI64Ins && d.str == "1";
+  d.kind_tag == ssa.ConstIntIns && d.imm == 1 || d.kind_tag == ssa.ConstI64Ins && d.str == "1"
 }
 
 // A value defined outside the loop, or the length of an array that the loop
@@ -3060,7 +3060,7 @@ function fixed_in(w: Walk, body: bool[], v: i32): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function debt_deps(w: Walk, takes: Takes, own deps: i32[][]): i32[][] {
@@ -3076,7 +3076,7 @@ function debt_deps(w: Walk, takes: Takes, own deps: i32[][]): i32[][] {
       }
     }
   }
-  return deps;
+  deps
 }
 
 function defined_before(w: Walk, a: i32, b: i32): bool {
@@ -3088,7 +3088,7 @@ function defined_before(w: Walk, a: i32, b: i32): bool {
   if ab == bb {
     return w.defs.at[a] < w.defs.at[b];
   }
-  return ssadeps.dom_holds(w.dom, bb, ab);
+  ssadeps.dom_holds(w.dom, bb, ab)
 }
 
 function tracked_values(w: Walk): bool[] {
@@ -3101,7 +3101,7 @@ function tracked_values(w: Walk): bool[] {
     }
     v += 1;
   }
-  return out;
+  out
 }
 
 function live_of(w: Walk, takes: Takes): Live {
@@ -3109,7 +3109,7 @@ function live_of(w: Walk, takes: Takes): Live {
   if !fl.ok {
     return no_live(fl.why);
   }
-  return live_edges(w, live_rows(w, fl, takes));
+  live_edges(w, live_rows(w, fl, takes))
 }
 
 struct Progress { out: i32[], done: bool[], dead: bool[], phi_at: i32[], phin: i32[], dirty: bool[], state: i32[], findings: Finding[], opaque: string[], unproved: bool[], maybe_at: i32[], ulog: i32[], mlog: i32[], keyed: bool[], condkey: bool[], slots: i32[], row_at: i32, row_n: i32, shared: bool[] }
@@ -3117,7 +3117,7 @@ struct Progress { out: i32[], done: bool[], dead: bool[], phi_at: i32[], phin: i
 // The slot `j` of the row of the block in work. A slot outside that row holds
 // no state.
 function row_slot(p: Progress, j: i32): i32 {
-  return p.slots[p.row_at + j];
+  p.slots[p.row_at + j]
 }
 
 function filled(n: i32, v: i32): i32[] {
@@ -3128,14 +3128,14 @@ function filled(n: i32, v: i32): i32[] {
   for i in 0..n {
     out = out.with(i, v);
   }
-  return out;
+  out
 }
 
 function kind_of(w: Walk, v: i32): string {
   if v < w.f.nparams {
     return "param";
   }
-  return ssa.kind_name(def_in(w, v).kind_tag);
+  ssa.kind_name(def_in(w, v).kind_tag)
 }
 
 function child_why(w: Walk, root: i32): string {
@@ -3151,17 +3151,17 @@ function child_why(w: Walk, root: i32): string {
   if w.why[root] == OverwrittenSlot {
     return " of an overwritten slot";
   }
-  return " of a shell";
+  " of a shell"
 }
 
 function found(own p: Progress, w: Walk, kind: string, root: i32, block: i32, message: string): Progress {
   let x = Finding { kind: kind, value: root, block: block, defined: origin_name(w.origin[root]) + " " + kind_of(w, root) + child_why(w, root), message: message };
-  return Progress { ...p, findings: p.findings.append(x) };
+  Progress { ...p, findings: p.findings.append(x) }
 }
 
 // Moves a unit of `v` into a callee, a box or a phi, which can keep the box.
 function spend(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
-  return drop_unit(shares(p, w, v), w, v, block, what, callee);
+  drop_unit(shares(p, w, v), w, v, block, what, callee)
 }
 
 function shares(own p: Progress, w: Walk, v: i32): Progress {
@@ -3169,7 +3169,7 @@ function shares(own p: Progress, w: Walk, v: i32): Progress {
   if k < 0 || p.shared[k] {
     return p;
   }
-  return Progress { ...p, shared: p.shared.with(k, true) };
+  Progress { ...p, shared: p.shared.with(k, true) }
 }
 
 function drop_unit(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
@@ -3178,7 +3178,7 @@ function drop_unit(own p: Progress, w: Walk, v: i32, block: i32, what: string, c
     return p;
   }
   let before = p.state[k];
-  return one_sided(spend_count(p, w, v, block, what, callee), k, before);
+  one_sided(spend_count(p, w, v, block, what, callee), k, before)
 }
 
 function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
@@ -3216,7 +3216,7 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string,
   if s == 0 || s == owed() {
     return found(p, w, "spent without a unit", r, block, what + callee);
   }
-  return Progress { ...p, state: p.state.with(k, s - 1) };
+  Progress { ...p, state: p.state.with(k, s - 1) }
 }
 
 function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
@@ -3227,7 +3227,7 @@ function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: strin
       return found(p, w, "spent a word nothing counts", r, block, what + callee);
     }
   }
-  return drop_unit(p, w, v, block, what, callee);
+  drop_unit(p, w, v, block, what, callee)
 }
 
 function spend_if_held(own p: Progress, w: Walk, v: i32): Progress {
@@ -3240,7 +3240,7 @@ function spend_if_held(own p: Progress, w: Walk, v: i32): Progress {
     let o = twin_key(before);
     return Progress { ...p, state: p.state.with(k, twin(o, held_after_move(twin_same(before)), held_after_move(twin_apart(before)))) };
   }
-  return one_sided(spend_held_count(p, w, v), k, before);
+  one_sided(spend_held_count(p, w, v), k, before)
 }
 
 // The units of one side of a twin after a move of a unit if it holds one.
@@ -3248,7 +3248,7 @@ function held_after_move(side: i32): i32 {
   if side == no_side() || side == 0 {
     return side;
   }
-  return side - 1;
+  side - 1
 }
 
 function spend_held_count(own p: Progress, w: Walk, v: i32): Progress {
@@ -3260,7 +3260,7 @@ function spend_held_count(own p: Progress, w: Walk, v: i32): Progress {
   if units(p.state[k]) <= 0 {
     return p;
   }
-  return Progress { ...p, state: p.state.with(k, p.state[k] - 1) };
+  Progress { ...p, state: p.state.with(k, p.state[k] - 1) }
 }
 
 function retain(own p: Progress, w: Walk, v: i32, result: i32): Progress {
@@ -3269,7 +3269,7 @@ function retain(own p: Progress, w: Walk, v: i32, result: i32): Progress {
     return p;
   }
   let before = p.state[k];
-  return one_sided(retain_count(p, w, v, result), k, before);
+  one_sided(retain_count(p, w, v, result), k, before)
 }
 
 // A twin with one side is exact: a spend or a retain changes the count of
@@ -3285,7 +3285,7 @@ function one_sided(own p: Progress, k: i32, before: i32): Progress {
   if twin_apart(before) == no_side() {
     return Progress { ...p, state: p.state.with(k, twin(twin_key(before), c, no_side())) };
   }
-  return p;
+  p
 }
 
 function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
@@ -3318,27 +3318,27 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
   if s == absent() || s + 1 > cap() {
     return Progress { ...p, state: p.state.with(k, maybe()) };
   }
-  return Progress { ...p, state: p.state.with(k, s + 1) };
+  Progress { ...p, state: p.state.with(k, s + 1) }
 }
 
 // A twin with two sides, each of which holds at least `n` units.
 function both_sides_hold(s: i32, n: i32): bool {
-  return is_twin(s) && twin_same(s) != no_side() && twin_apart(s) != no_side() && twin_same(s) >= n && twin_apart(s) >= n;
+  is_twin(s) && twin_same(s) != no_side() && twin_apart(s) != no_side() && twin_same(s) >= n && twin_apart(s) >= n
 }
 
 // A retain or a spend of a twin with two sides changes the count of each side.
 function on_both_sides(s: i32, d: i32): i32 {
-  return twin(twin_key(s), twin_same(s) + d, twin_apart(s) + d);
+  twin(twin_key(s), twin_same(s) + d, twin_apart(s) + d)
 }
 
 // The twin of a token keyed on that token. Where the token is not the box it
 // is zero, and a retain or a release of zero does nothing.
 function own_token_twin(w: Walk, r: i32, s: i32): bool {
-  return is_twin(s) && twin_key(s) == r && r < w.tokens.len() && w.tokens[r] >= 0 && twin_same(s) != no_side() && twin_apart(s) != no_side();
+  is_twin(s) && twin_key(s) == r && r < w.tokens.len() && w.tokens[r] >= 0 && twin_same(s) != no_side() && twin_apart(s) != no_side()
 }
 
 function on_same_side(s: i32, d: i32): i32 {
-  return twin(twin_key(s), twin_same(s) + d, twin_apart(s));
+  twin(twin_key(s), twin_same(s) + d, twin_apart(s))
 }
 
 function owned_base(w: Walk, v: i32): bool {
@@ -3347,7 +3347,7 @@ function owned_base(w: Walk, v: i32): bool {
     return false;
   }
   let o = w.origin[w.root[d.args[0]]];
-  return o == NewBox || o == Transferred || o == Child;
+  o == NewBox || o == Transferred || o == Child
 }
 
 // A twin read as a plain count, before a use that only a count describes.
@@ -3355,7 +3355,7 @@ function settled(own p: Progress, k: i32): Progress {
   if is_twin(p.state[k]) {
     return Progress { ...p, state: p.state.with(k, flat(p.state[k])) };
   }
-  return p;
+  p
 }
 
 function poison(own p: Progress, w: Walk, v: i32): Progress {
@@ -3363,14 +3363,14 @@ function poison(own p: Progress, w: Walk, v: i32): Progress {
   if k < 0 {
     return p;
   }
-  return Progress { ...p, state: p.state.with(k, maybe()) };
+  Progress { ...p, state: p.state.with(k, maybe()) }
 }
 
 function poison_all(own p: Progress, w: Walk, args: i32[]): Progress {
   for a in args {
     p = poison(p, w, a);
   }
-  return p;
+  p
 }
 
 function define(own p: Progress, w: Walk, v: i32, block: i32): Progress {
@@ -3386,7 +3386,7 @@ function define(own p: Progress, w: Walk, v: i32, block: i32): Progress {
   if v < w.token_loads.len() && w.token_loads[v] != absent() {
     return Progress { ...p, state: p.state.with(k, w.token_loads[v]) };
   }
-  return Progress { ...p, state: p.state.with(k, initial_count(w.origin[v])) };
+  Progress { ...p, state: p.state.with(k, initial_count(w.origin[v])) }
 }
 
 function apply_sig(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: rcsigs.Sig): Progress {
@@ -3403,18 +3403,18 @@ function apply_sig(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: rcsi
       p = poison(p, w, ins.args[i]);
     }
   }
-  return p;
+  p
 }
 
 function apply_effect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, effect: rcsigs.Effect, v: i32): Progress {
-  return match effect {
+  match effect {
     rcsigs.Retain => retain(p, w, v, ins.result),
     rcsigs.Release => spend_counted(p, w, v, block, "released by ", ins.str),
     rcsigs.Move => spend_counted(shares(p, w, v), w, v, block, "released by ", ins.str),
     rcsigs.MoveIfHeld => spend_if_held(shares(p, w, v), w, v),
     rcsigs.Unsure => poison(p, w, v),
     rcsigs.Untouched | rcsigs.Inspect | rcsigs.KeptOrSame => p,
-  };
+  }
 }
 
 function apply_call(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progress {
@@ -3440,7 +3440,7 @@ function apply_call(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progr
     }
     i += 1;
   }
-  return define(p, w, ins.result, block);
+  define(p, w, ins.result, block)
 }
 
 function apply_ret_word(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progress {
@@ -3458,7 +3458,7 @@ function apply_ret_word(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
   if mask == -2 {
     return spend_if_held(p, w, ins.args[0]);
   }
-  return p;
+  p
 }
 
 // The tag that the block with id `block` returns as a constant, or -1. In a
@@ -3475,7 +3475,7 @@ function returned_tag(w: Walk, block: i32): i32 {
   if d.kind_tag != ssa.ConstIntIns || d.imm < 0 || d.imm >= 31 {
     return -1;
   }
-  return d.imm;
+  d.imm
 }
 
 function apply_op_row(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: rcsigs.Sig): Progress {
@@ -3498,7 +3498,7 @@ function apply_op_row(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: r
   if s.effect == rcsigs.MoveIfHeld {
     return spend_if_held(p, w, ins.args[s.arg]);
   }
-  return p;
+  p
 }
 
 function apply_named_op(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progress {
@@ -3525,7 +3525,7 @@ function apply_named_op(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
   if operand != -2 {
     p = push_twin(p, w, ins, s, operand, block);
   }
-  return p;
+  p
 }
 
 // The state of the operand of an unmarked call that returns its operand or a
@@ -3538,7 +3538,7 @@ function kept_operand_state(p: Progress, w: Walk, ins: ssa.SInst, s: rcsigs.Sig)
   if k < 0 {
     return absent();
   }
-  return p.state[k];
+  p.state[k]
 }
 
 // The lowering leaves such a call unmarked where the operand may be a box
@@ -3573,7 +3573,7 @@ function kept_or_same_twin(own p: Progress, w: Walk, ins: ssa.SInst, s: rcsigs.S
     return Progress { ...p, state: p.state.with(kr, maybe()) };
   }
   p = keyed(p, target);
-  return Progress { ...p, state: p.state.with(kr, twin(target, 0, 1)) };
+  Progress { ...p, state: p.state.with(kr, twin(target, 0, 1)) }
 }
 
 // A push grows its array in place and returns it, or returns a new box.
@@ -3612,7 +3612,7 @@ function push_twin(own p: Progress, w: Walk, ins: ssa.SInst, s: rcsigs.Sig, oper
     return p;
   }
   p = keyed(p, target);
-  return Progress { ...p, state: p.state.with(kr, twin(target, 0, 1)) };
+  Progress { ...p, state: p.state.with(kr, twin(target, 0, 1)) }
 }
 
 function apply_store(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, taken: i32[]): Progress {
@@ -3665,14 +3665,14 @@ function apply_store(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, taken
     }
     return p;
   }
-  return spend_moved(p, w, val, block, "stored into a box", "");
+  spend_moved(p, w, val, block, "stored into a box", "")
 }
 
 function put_back(w: Walk, st: ssa.SInst, val: i32): bool {
   if st.kind_tag != ssa.StAtIns || val < 0 || val >= w.kept.len() || !w.kept[w.root[val]] || st.args.len() < 2 || w.root[st.args[0]] != w.held {
     return false;
   }
-  return def_in(w, w.root[val]).imm == st.imm;
+  def_in(w, w.root[val]).imm == st.imm
 }
 
 function put_backs(w: Walk, st: Stores, dom: ssadeps.Dom): bool[] {
@@ -3704,7 +3704,7 @@ function put_backs(w: Walk, st: Stores, dom: ssadeps.Dom): bool[] {
     }
     v += 1;
   }
-  return out;
+  out
 }
 
 function apply(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, taken: i32[]): Progress {
@@ -3721,7 +3721,7 @@ function apply(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, taken: i32[
   if k == ssa.CallIndIns || k == ssa.DynDispatchIns {
     return apply_indirect(p, w, ins, block);
   }
-  return define(p, w, ins.result, block);
+  define(p, w, ins.result, block)
 }
 
 // The contract of a call through a function value (ir.call_units), or -1.
@@ -3739,14 +3739,14 @@ function indirect_units(ins: ssa.SInst): i32 {
   if text.len() == 0 || !util.is_all_digits(text) {
     return -1;
   }
-  return util.digits_to_i32(text);
+  util.digits_to_i32(text)
 }
 
 // Whether the contract `units` hands the unit of the argument `i` to the callee.
 function hands_unit(units: i32, i: i32): bool {
   let bit = 1 << i - 1;
   let handed = units & bit;
-  return handed != 0;
+  handed != 0
 }
 
 function apply_indirect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progress {
@@ -3760,13 +3760,13 @@ function apply_indirect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
       p = spend(p, w, ins.args[i], block, "moved into a call through a function value", "");
     }
   }
-  return define(p, w, ins.result, block);
+  define(p, w, ins.result, block)
 }
 
 struct Takes { block: i32[], at: i32[], roots: i32[][], first: i32[] }
 
 function no_takes(): Takes {
-  return Takes { block: [], at: [], roots: [], first: [] };
+  Takes { block: [], at: [], roots: [], first: [] }
 }
 
 function takes_of(w: Walk, dom: ssadeps.Dom): Takes {
@@ -3774,7 +3774,7 @@ function takes_of(w: Walk, dom: ssadeps.Dom): Takes {
   for sb in 0..w.f.blocks.len() {
     out = block_takes(out, w, dom, sb);
   }
-  return out;
+  out
 }
 
 function block_takes(own out: Takes, w: Walk, dom: ssadeps.Dom, sb: i32): Takes {
@@ -3798,13 +3798,13 @@ function block_takes(own out: Takes, w: Walk, dom: ssadeps.Dom, sb: i32): Takes 
       out = Takes { block: out.block.append(sb), at: out.at.append(si), roots: out.roots.append(rs), first: first };
     }
   }
-  return out;
+  out
 }
 
 // A load that the shell release of its box takes holds the unit of its slot
 // from the load on. A store of null into that slot hands it no second unit.
 function shell_child(w: Walk, r: i32): bool {
-  return r < w.why.len() && w.origin[r] == Child && w.why[r] == EmptiedShell;
+  r < w.why.len() && w.origin[r] == Child && w.why[r] == EmptiedShell
 }
 
 function taken_at(t: Takes, block: i32, at: i32): i32[] {
@@ -3815,7 +3815,7 @@ function taken_at(t: Takes, block: i32, at: i32): i32[] {
     }
     i += 1;
   }
-  return [];
+  []
 }
 
 function exits(b: ssa.SBlock): bool {
@@ -3824,11 +3824,11 @@ function exits(b: ssa.SBlock): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function is_exit(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.RtCallIns && ins.str == "exit";
+  ins.kind_tag == ssa.RtCallIns && ins.str == "exit"
 }
 
 // A block that calls exit leaves the process, so no path goes on from it,
@@ -3856,7 +3856,7 @@ function ended_at_exit(f: ssa.SFunc): ssa.SFunc {
     }
   }
   let h = ssa.SFunc { ...g, blocks: kept };
-  return ssa.SFunc { ...h, blocks: ssa.refreshed_preds(h) };
+  ssa.SFunc { ...h, blocks: ssa.refreshed_preds(h) }
 }
 
 function entry_row(own p: Progress, w: Walk, lv: Live, bi: i32): Progress {
@@ -3890,7 +3890,7 @@ function entry_row(own p: Progress, w: Walk, lv: Live, bi: i32): Progress {
     p = Progress { ...p, state: p.state.with(k, s) };
     j += 1;
   }
-  return p;
+  p
 }
 
 // The word that the immediate dominator of block `bi` tests, if its two
@@ -3913,7 +3913,7 @@ function join_key(w: Walk, bi: i32): i32 {
   if c < w.f.nparams || token_key(w, c) {
     return -1;
   }
-  return c;
+  c
 }
 
 // For each edge into `b` that entry_row meets, in the same order: 1 if the
@@ -3951,7 +3951,7 @@ function edge_sides(w: Walk, b: ssa.SBlock, n: i32, p: Progress): i32[] {
   if out.len() != n {
     return none;
   }
-  return out;
+  out
 }
 
 // 1 if the edge from `pb` into `id` lies in the true arm of the branch of
@@ -3971,7 +3971,7 @@ function arm_of(w: Walk, d: i32, t: ssa.STerm, pb: i32, id: i32): i32 {
   if fb >= 0 && t.f != id && w.f.blocks[fb].preds.len() == 1 && ssadeps.dom_holds(w.dom, pb, fb) {
     return 0;
   }
-  return -1;
+  -1
 }
 
 // The counts that the edges bring, met side by side as a twin of the word
@@ -3996,14 +3996,14 @@ function side_twin(p: Progress, bases: i32[], sides: i32[], j: i32, c: i32): i32
       return maybe();
     }
   }
-  return twin(c, same, apart);
+  twin(c, same, apart)
 }
 
 function met_maybe(own p: Progress, k: i32, bi: i32): Progress {
   if p.maybe_at[k] < 0 {
     p = Progress { ...p, maybe_at: p.maybe_at.with(k, bi) };
   }
-  return Progress { ...p, mlog: p.mlog.append(k) };
+  Progress { ...p, mlog: p.mlog.append(k) }
 }
 
 function edge_base(w: Walk, lv: Live, pb: i32, id: i32): i32 {
@@ -4011,7 +4011,7 @@ function edge_base(w: Walk, lv: Live, pb: i32, id: i32): i32 {
   if e < 0 {
     return -1;
   }
-  return lv.out_at[w.edge_at[pb] + e];
+  lv.out_at[w.edge_at[pb] + e]
 }
 
 function held_at_redefinition(own p: Progress, w: Walk, k: i32, v: i32, block: i32): Progress {
@@ -4022,7 +4022,7 @@ function held_at_redefinition(own p: Progress, w: Walk, k: i32, v: i32, block: i
   if units(held) > 0 {
     return found(p, w, "redefined while held", v, block, "the previous value's unit was never spent");
   }
-  return p;
+  p
 }
 
 function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
@@ -4061,7 +4061,7 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
     }
     p = Progress { ...p, state: p.state.with(k, s) };
   }
-  return p;
+  p
 }
 
 // The parameter that keys a twin among the `n` inputs of a phi at `at`, or -1.
@@ -4072,7 +4072,7 @@ function param_twin_key(p: Progress, w: Walk, at: i32, n: i32): i32 {
       return twin_key(v);
     }
   }
-  return -1;
+  -1
 }
 
 // A new box, or a box below the box of parameter `o`, is not the box of `o`.
@@ -4085,7 +4085,7 @@ function not_param_box(w: Walk, a: i32, o: i32): bool {
     return true;
   }
   let d = def_at(w, w.root[a]);
-  return d.kind_tag == ssa.ArrBoxIns || is_named_op(d.kind_tag) && rcsigs.new_box_op(d.str);
+  d.kind_tag == ssa.ArrBoxIns || is_named_op(d.kind_tag) && rcsigs.new_box_op(d.str)
 }
 
 // For each value, the parameter whose box holds it below that box, or -1. The
@@ -4108,7 +4108,7 @@ function below_params(w: Walk): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function phi_input_of(f: ssa.SFunc, v: i32): bool {
@@ -4119,7 +4119,7 @@ function phi_input_of(f: ssa.SFunc, v: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // A write to a box other than a store of a word to a field.
@@ -4131,7 +4131,7 @@ function writes_boxes(f: ssa.SFunc): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // The values that are the box of parameter `p` or below it: `p`, a load from
@@ -4155,7 +4155,7 @@ function inside_param(w: Walk, p: i32): bool[] {
       }
     }
   }
-  return inside;
+  inside
 }
 
 function stays_inside(w: Walk, inside: bool[], dirty: i32[], ins: ssa.SInst): bool {
@@ -4167,11 +4167,11 @@ function stays_inside(w: Walk, inside: bool[], dirty: i32[], ins: ssa.SInst): bo
     }
     return true;
   }
-  return ins.args.len() > 0 && holds_inside(w, inside, ins.args[0]) && (ins.kind_tag != ssa.LdAtIns || !util.has_i32(dirty, ins.imm));
+  ins.args.len() > 0 && holds_inside(w, inside, ins.args[0]) && (ins.kind_tag != ssa.LdAtIns || !util.has_i32(dirty, ins.imm))
 }
 
 function holds_inside(w: Walk, inside: bool[], a: i32): bool {
-  return a >= 0 && !w.derived[a] && inside[w.root[a]];
+  a >= 0 && !w.derived[a] && inside[w.root[a]]
 }
 
 // The offsets of the fields that a store writes with a value that is not
@@ -4185,7 +4185,7 @@ function dirty_fields(w: Walk, inside: bool[]): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function null_on_edge(w: Walk, bi: i32, sid: i32): i32 {
@@ -4193,7 +4193,7 @@ function null_on_edge(w: Walk, bi: i32, sid: i32): i32 {
   if tg.word >= 0 && tg.c == 0 && tg.equal {
     return tg.word;
   }
-  return -1;
+  -1
 }
 
 struct Tag { word: i32, c: i32, equal: bool }
@@ -4214,7 +4214,7 @@ function compared(w: Walk, ins: ssa.SInst): Tag {
   if zero_word(b) {
     return Tag { word: ins.args[1], c: 0, equal: true };
   }
-  return Tag { word: -1, c: 0, equal: false };
+  Tag { word: -1, c: 0, equal: false }
 }
 
 function tag_on_edge(w: Walk, bi: i32, sid: i32): Tag {
@@ -4231,7 +4231,7 @@ function tag_on_edge(w: Walk, bi: i32, sid: i32): Tag {
     }
     return Tag { ...tg, equal: equal };
   }
-  return Tag { word: t.cond, c: 0, equal: sid == t.f };
+  Tag { word: t.cond, c: 0, equal: sid == t.f }
 }
 
 function settle_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
@@ -4245,7 +4245,7 @@ function settle_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   if w.pair_words.len() > 0 {
     p = settle_pair_words(p, w, bi, sid);
   }
-  return p;
+  p
 }
 
 // A uniqueness test skips an immortal box, so a literal is never unique. On
@@ -4267,7 +4267,7 @@ function unique_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   if k < 0 || p.state[k] < free_or(0) {
     return p;
   }
-  return Progress { ...p, state: p.state.with(k, p.state[k] - freed_base(p.state[k])) };
+  Progress { ...p, state: p.state.with(k, p.state[k] - freed_base(p.state[k])) }
 }
 
 // On the edge where a call's result is its operand (rcsigs.KeptOrSame),
@@ -4291,7 +4291,7 @@ function same_box_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress
     p = took_operand(p, w, c.args[1], c.args[0]);
   }
   p = twin_on_edge(p, w, c.args[0], c.args[1], equal);
-  return twin_on_edge(p, w, c.args[1], c.args[0], equal);
+  twin_on_edge(p, w, c.args[1], c.args[0], equal)
 }
 
 // The push is the first call of the arm where `__fern_rc_is_unique` found
@@ -4323,7 +4323,7 @@ function first_on_shared_arm(w: Walk, block: i32, root: i32, result: i32): bool 
       return false;
     }
   }
-  return false;
+  false
 }
 
 // A plain count tested against a parameter: on the equal edge the value is
@@ -4332,7 +4332,7 @@ function side_of_test(o: i32, c: i32, equal: bool): i32 {
   if equal {
     return twin(o, c, no_side());
   }
-  return twin(o, no_side(), c);
+  twin(o, no_side(), c)
 }
 
 // A test of a twin against its box decides the side. On the equal edge the
@@ -4368,7 +4368,7 @@ function twin_on_edge(own p: Progress, w: Walk, x: i32, y: i32, equal: bool): Pr
   if same != no_side() && held >= 0 && same + held <= cap() {
     return Progress { ...p, state: p.state.with(kx, twin(o, same + held, no_side())).with(ky, 0) };
   }
-  return Progress { ...p, state: p.state.with(kx, twin(o, same, no_side())) };
+  Progress { ...p, state: p.state.with(kx, twin(o, same, no_side())) }
 }
 
 // The key whose box `v` is on this path, where a twin of `v` with one side
@@ -4382,7 +4382,7 @@ function box_named(p: Progress, w: Walk, v: i32): i32 {
   if is_twin(s) && twin_key(s) != v && twin_apart(s) == no_side() && twin_same(s) != no_side() && box_key(p, w, twin_key(s)) {
     return twin_key(s);
   }
-  return v;
+  v
 }
 
 // `c` units on the one side of the twin `s`.
@@ -4390,7 +4390,7 @@ function on_side_of(s: i32, c: i32): i32 {
   if twin_same(s) == no_side() {
     return twin(twin_key(s), no_side(), c);
   }
-  return twin(twin_key(s), c, no_side());
+  twin(twin_key(s), c, no_side())
 }
 
 function took_operand(own p: Progress, w: Walk, result: i32, operand: i32): Progress {
@@ -4425,7 +4425,7 @@ function took_operand(own p: Progress, w: Walk, result: i32, operand: i32): Prog
     }
     return Progress { ...p, state: p.state.with(kr, 1).with(ko, units(held) - 1) };
   }
-  return Progress { ...p, state: p.state.with(kr, held).with(ko, 0) };
+  Progress { ...p, state: p.state.with(kr, held).with(ko, 0) }
 }
 
 function settle_pair_words(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
@@ -4448,7 +4448,7 @@ function settle_pair_words(own p: Progress, w: Walk, bi: i32, sid: i32): Progres
       p = Progress { ...p, state: p.state.with(k, absent()) };
     }
   }
-  return p;
+  p
 }
 
 // A move of `v` into a box. A pair word that a test of its tag left with no
@@ -4457,7 +4457,7 @@ function spend_moved(own p: Progress, w: Walk, v: i32, block: i32, what: string,
   if emptied_pair_word(p, w, v) {
     return p;
   }
-  return spend(p, w, v, block, what, callee);
+  spend(p, w, v, block, what, callee)
 }
 
 function emptied_pair_word(p: Progress, w: Walk, v: i32): bool {
@@ -4465,7 +4465,7 @@ function emptied_pair_word(p: Progress, w: Walk, v: i32): bool {
     return false;
   }
   let r = w.root[v];
-  return r < w.pair_tag.len() && w.pair_tag[r] >= 0 && w.idx[r] >= 0 && p.state[w.idx[r]] == absent();
+  r < w.pair_tag.len() && w.pair_tag[r] >= 0 && w.idx[r] >= 0 && p.state[w.idx[r]] == absent()
 }
 
 // The tags that the test `tg` on an edge out of block `bi` rules out, or the
@@ -4474,7 +4474,7 @@ function tag_away(w: Walk, tg: Tag, bi: i32): i32 {
   if tg.equal {
     return 1 << tg.c;
   }
-  return 1 << tg.c | excluded_tags(w, bi, tg.word);
+  1 << tg.c | excluded_tags(w, bi, tg.word)
 }
 
 // Whether a pair word whose variants `mask` hold a unit holds none after the
@@ -4483,7 +4483,7 @@ function empty_after(tg: Tag, away: i32, mask: i32): bool {
   if tg.equal {
     return (mask & away) == 0;
   }
-  return (mask & away) == mask;
+  (mask & away) == mask
 }
 
 // Whether input `i` of the phi `ins` in block `b` is a pair word that holds
@@ -4514,7 +4514,7 @@ function empty_arg(w: Walk, pair_tag: i32[], pair_mask: i32[], b: ssa.SBlock, in
       return true;
     }
   }
-  return false;
+  false
 }
 
 function empty_on(w: Walk, tag: i32, mask: i32, bi: i32, sid: i32): bool {
@@ -4522,7 +4522,7 @@ function empty_on(w: Walk, tag: i32, mask: i32, bi: i32, sid: i32): bool {
   if tg.word < 0 || tg.c < 0 || tg.c >= 31 || w.root[tg.word] != w.root[tag] {
     return false;
   }
-  return empty_after(tg, tag_away(w, tg, bi), mask);
+  empty_after(tg, tag_away(w, tg, bi), mask)
 }
 
 function excluded_tags(w: Walk, bi: i32, word: i32): i32 {
@@ -4535,7 +4535,7 @@ function excluded_tags(w: Walk, bi: i32, word: i32): i32 {
       out = out | excluded_on(w, bi, d, t.t) | excluded_on(w, bi, d, t.f);
     }
   }
-  return out;
+  out
 }
 
 function excluded_on(w: Walk, bi: i32, d: i32, sid: i32): i32 {
@@ -4547,7 +4547,7 @@ function excluded_on(w: Walk, bi: i32, d: i32, sid: i32): i32 {
   if si < 0 || w.f.blocks[si].preds.len() != 1 || !ssadeps.dom_holds(w.dom, bi, si) {
     return 0;
   }
-  return 1 << tg.c;
+  1 << tg.c
 }
 
 // The blocks that test a word, by the root of the word. No function without a
@@ -4565,7 +4565,7 @@ function tag_tests_of(w: Walk, pair_words: i32[]): util.Groups {
       blocks = blocks.append(d);
     }
   }
-  return util.grouped(words, blocks, w.f.nvals);
+  util.grouped(words, blocks, w.f.nvals)
 }
 
 // The pair words, by the root of the tag of each one.
@@ -4577,14 +4577,14 @@ function pairs_by_tag(w: Walk): util.Groups {
   for v in w.pair_words {
     tags = tags.append(w.root[w.pair_tag[v]]);
   }
-  return util.grouped(tags, w.pair_words, w.f.nvals);
+  util.grouped(tags, w.pair_words, w.f.nvals)
 }
 
 struct Fed { p: Progress, input: i32 }
 
 // A string or an aggregate literal, or a phi of them: an immortal box.
 function literal(w: Walk, v: i32): bool {
-  return literal_within(w, v, 4);
+  literal_within(w, v, 4)
 }
 
 function literal_within(w: Walk, v: i32, depth: i32): bool {
@@ -4600,7 +4600,7 @@ function literal_within(w: Walk, v: i32, depth: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The units of one side of a twin that a phi input takes: one, as for a
@@ -4609,14 +4609,14 @@ function handed(side: i32): i32 {
   if side == no_side() || side == 0 {
     return side;
   }
-  return 1;
+  1
 }
 
 function kept_side(side: i32, taken: i32): i32 {
   if side == no_side() {
     return side;
   }
-  return side - taken;
+  side - taken
 }
 
 // Where a token is not zero, the token and its box are one box. The other
@@ -4632,7 +4632,7 @@ function other_name(w: Walk, v: i32, t: i32): i32 {
   if v == t {
     return w.idx[box];
   }
-  return -1;
+  -1
 }
 
 function count_input(own p: Progress, w: Walk, a: i32): Fed {
@@ -4691,7 +4691,7 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
     p = Progress { ...p, state: p.state.with(k, st - 1) };
     return Fed { p: p, input: 1 };
   }
-  return Fed { p: p, input: 0 };
+  Fed { p: p, input: 0 }
 }
 
 // A parameter is its own box: as a phi input, it meets a twin of itself side
@@ -4701,7 +4701,7 @@ function phi_input(own p: Progress, w: Walk, a: i32): Fed {
   if a >= 0 && !w.derived[a] && w.root[a] < w.f.nparams && fed.input >= 0 && fed.input <= cap() {
     return Fed { p: fed.p, input: twin(w.root[a], fed.input, no_side()) };
   }
-  return fed;
+  fed
 }
 
 // The box that a reuse token names: the token is a phi whose inputs are
@@ -4711,7 +4711,7 @@ function token_box(w: Walk, ins: ssa.SInst): i32 {
   if ins.kind_tag != ssa.PhiIns || ins.result < 0 || ins.result >= w.tokens.len() {
     return -1;
   }
-  return w.tokens[ins.result];
+  w.tokens[ins.result]
 }
 
 // The box of each phi that is a token, by value, or -1. A token inside a
@@ -4732,7 +4732,7 @@ function token_boxes(w: Walk): i32[] {
     }
     deeper = at;
   }
-  return deeper;
+  deeper
 }
 
 // The box of the token `ins` at `depth`, where `deeper` holds the boxes of
@@ -4767,7 +4767,7 @@ function token_box_at(w: Walk, ins: ssa.SInst, depth: i32, deeper: i32[]): i32 {
   if box >= w.f.nparams && box < w.defs.block.len() && w.defs.block[box] >= 0 && !def_dominates(w.defs, w.dom, box, ins.result) && feeds_itself(w, ins) {
     return -1;
   }
-  return box;
+  box
 }
 
 // Whether the phi `ins` is an input of itself through phis, to a depth of 8.
@@ -4789,7 +4789,7 @@ function feeds_itself(w: Walk, ins: ssa.SInst): bool {
     }
     at = next;
   }
-  return false;
+  false
 }
 
 // The box of `r` where `r` is a token that is not `outer`, or -1.
@@ -4797,7 +4797,7 @@ function nested_token_box(w: Walk, r: i32, outer: i32, depth: i32, deeper: i32[]
   if r == outer || depth >= 8 || r < 0 || r >= deeper.len() || def_in(w, r).kind_tag != ssa.PhiIns {
     return -1;
   }
-  return deeper[r];
+  deeper[r]
 }
 
 // A token input makes its box a twin keyed on the token: on the edge where
@@ -4845,7 +4845,7 @@ function token_fed(own p: Progress, w: Walk, ins: ssa.SInst, a: i32): Fed {
     return Fed { p: p, input: fed.input };
   }
   p = Progress { ...p, state: p.state.with(kb, twin(t, kept, no_side())) };
-  return Fed { p: p, input: twin(t, fed.input, no_side()) };
+  Fed { p: p, input: twin(t, fed.input, no_side()) }
 }
 
 // A token that a block defines again ends what the twins keyed on its last
@@ -4856,7 +4856,7 @@ function forget_tokens(own p: Progress, w: Walk, b: ssa.SBlock): Progress {
       p = flatten_key(p, w.root[ins.result]);
     }
   }
-  return p;
+  p
 }
 
 function flatten_key(own p: Progress, t: i32): Progress {
@@ -4866,7 +4866,7 @@ function flatten_key(own p: Progress, t: i32): Progress {
       p = Progress { ...p, state: p.state.with(k, flat(p.state[k])) };
     }
   }
-  return p;
+  p
 }
 
 // The twins keyed on `from` take the key `to`.
@@ -4878,7 +4878,7 @@ function move_key(own p: Progress, from: i32, to: i32): Progress {
       p = Progress { ...p, state: p.state.with(k, twin(to, twin_same(s), twin_apart(s))) };
     }
   }
-  return p;
+  p
 }
 
 // A box that keys a twin, and is not a parameter, can be defined again.
@@ -4886,7 +4886,7 @@ function keyed(own p: Progress, t: i32): Progress {
   if t < 0 || t >= p.keyed.len() {
     return p;
   }
-  return Progress { ...p, keyed: p.keyed.with(t, true) };
+  Progress { ...p, keyed: p.keyed.with(t, true) }
 }
 
 // A box defined again ends what the twins keyed on its last value knew.
@@ -4894,24 +4894,24 @@ function forget_key(own p: Progress, v: i32): Progress {
   if v < 0 || v >= p.keyed.len() || !p.keyed[v] {
     return p;
   }
-  return flatten_key(p, v);
+  flatten_key(p, v)
 }
 
 function token_key(w: Walk, o: i32): bool {
-  return o >= 0 && token_box(w, def_in(w, o)) >= 0;
+  o >= 0 && token_box(w, def_in(w, o)) >= 0
 }
 
 // A key whose twins tell whether a value is the box of the key, and not
 // whether the key is zero.
 function box_key(p: Progress, w: Walk, o: i32): bool {
-  return o >= 0 && !token_key(w, o) && (o >= p.condkey.len() || !p.condkey[o]);
+  o >= 0 && !token_key(w, o) && (o >= p.condkey.len() || !p.condkey[o])
 }
 
 function cond_key(own p: Progress, c: i32): Progress {
   if c < 0 || c >= p.condkey.len() {
     return p;
   }
-  return Progress { ...p, condkey: p.condkey.with(c, true), keyed: p.keyed.with(c, true) };
+  Progress { ...p, condkey: p.condkey.with(c, true), keyed: p.keyed.with(c, true) }
 }
 
 // The value that is the box `r` on this path: a twin of `r` with one side,
@@ -4929,7 +4929,7 @@ function named_box(p: Progress, r: i32): i32 {
       out = k;
     }
   }
-  return out;
+  out
 }
 
 // The root of a token whose box is `r` and whose slot holds a state, or -1.
@@ -4943,7 +4943,7 @@ function live_token_of(p: Progress, w: Walk, r: i32): i32 {
       return t;
     }
   }
-  return -1;
+  -1
 }
 
 // A test of a token against zero decides the side of each twin keyed on
@@ -4974,7 +4974,7 @@ function token_side_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progre
       p = Progress { ...p, state: p.state.with(k, s) };
     }
   }
-  return p;
+  p
 }
 
 function feed(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
@@ -5008,7 +5008,7 @@ function feed(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
     let at = p.phi_at[ins.result] + pi;
     p = with_phi_input(p, si, at, fed.input);
   }
-  return p;
+  p
 }
 
 // The inputs of the block changed, so `settle` runs it again and does not
@@ -5018,14 +5018,14 @@ function dirtied(own p: Progress, w: Walk, sid: i32): Progress {
   if si < 0 {
     return p;
   }
-  return Progress { ...p, dirty: p.dirty.with(si, true) };
+  Progress { ...p, dirty: p.dirty.with(si, true) }
 }
 
 function with_phi_input(own p: Progress, si: i32, at: i32, v: i32): Progress {
   if p.phin[at] == v {
     return p;
   }
-  return Progress { ...p, phin: p.phin.with(at, v), dirty: p.dirty.with(si, true) };
+  Progress { ...p, phin: p.phin.with(at, v), dirty: p.dirty.with(si, true) }
 }
 
 struct RoundResult { p: Progress, changed: bool }
@@ -5046,7 +5046,7 @@ function apply_return(own p: Progress, w: Walk, lv: Live, bi: i32): Progress {
       p = spend_if_held(p, w, t.value);
     }
   }
-  return retire(p, w, lv, lv.row_at[bi], lv.row_n[bi], b.id, "leaked at return");
+  retire(p, w, lv, lv.row_at[bi], lv.row_n[bi], b.id, "leaked at return")
 }
 
 function retire(own p: Progress, w: Walk, lv: Live, at: i32, n: i32, block: i32, kind: string): Progress {
@@ -5063,7 +5063,7 @@ function retire(own p: Progress, w: Walk, lv: Live, at: i32, n: i32, block: i32,
       p = Progress { ...p, unproved: p.unproved.with(k, true), ulog: p.ulog.append(k) };
     }
   }
-  return p;
+  p
 }
 
 function hand_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
@@ -5093,7 +5093,7 @@ function hand_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
       changed = changed || r.changed;
     }
   }
-  return RoundResult { p: p, changed: changed };
+  RoundResult { p: p, changed: changed }
 }
 
 // The edge from block `pb` into the block `id` carries a path in this round.
@@ -5102,7 +5102,7 @@ function edge_live(p: Progress, w: Walk, pb: i32, id: i32): bool {
     return false;
   }
   let e = ssa.edge_to(w.f.blocks[pb].term, ssa.table_of(w.tables, pb), id);
-  return e < 0 || !p.dead[w.edge_at[pb] + e];
+  e < 0 || !p.dead[w.edge_at[pb] + e]
 }
 
 // A block that no live edge reaches runs nothing, and its edges carry no path.
@@ -5116,7 +5116,7 @@ function reached(p: Progress, w: Walk, bi: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // A value that a test proved null is zero on every path, so no path takes
@@ -5131,7 +5131,7 @@ function null_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): bool {
     return false;
   }
   let k = w.idx[w.root[ts.word]];
-  return k >= 0 && p.state[k] == null_word() && sid == t.t == ts.on_true;
+  k >= 0 && p.state[k] == null_word() && sid == t.t == ts.on_true
 }
 
 // The edge where `__fern_rc_is_unique` is true, for a value that is a literal
@@ -5146,7 +5146,7 @@ function literal_unique_edge(p: Progress, w: Walk, bi: i32, sid: i32): bool {
     return false;
   }
   let k = w.idx[w.root[c.args[0]]];
-  return k >= 0 && p.state[k] == free();
+  k >= 0 && p.state[k] == free()
 }
 
 // A test of a twin against its key that selects a side the twin does not
@@ -5164,11 +5164,11 @@ function twin_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): bool {
   if c.ir_kind == ir.NeKind {
     equal = !equal;
   }
-  return no_side_of(p, w, c.args[0], c.args[1], equal) || no_side_of(p, w, c.args[1], c.args[0], equal);
+  no_side_of(p, w, c.args[0], c.args[1], equal) || no_side_of(p, w, c.args[1], c.args[0], equal)
 }
 
 function dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): bool {
-  return twin_dead_on_edge(p, w, bi, sid) || literal_unique_edge(p, w, bi, sid) || null_dead_on_edge(p, w, bi, sid) || shared_dead_on_edge(p, w, bi, sid) || token_dead_on_edge(p, w, bi, sid);
+  twin_dead_on_edge(p, w, bi, sid) || literal_unique_edge(p, w, bi, sid) || null_dead_on_edge(p, w, bi, sid) || shared_dead_on_edge(p, w, bi, sid) || token_dead_on_edge(p, w, bi, sid)
 }
 
 // A token that is zero on each edge that carries a path into its block is
@@ -5196,7 +5196,7 @@ function token_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A box of which the frame holds two units or more has more than one
@@ -5211,7 +5211,7 @@ function shared_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): bool {
     return false;
   }
   let k = w.idx[w.root[c.args[0]]];
-  return k >= 0 && units(p.state[k]) >= 2;
+  k >= 0 && units(p.state[k]) >= 2
 }
 
 function no_side_of(p: Progress, w: Walk, x: i32, y: i32, equal: bool): bool {
@@ -5229,7 +5229,7 @@ function no_side_of(p: Progress, w: Walk, x: i32, y: i32, equal: bool): bool {
   if equal {
     return twin_same(s) == no_side();
   }
-  return twin_apart(s) == no_side();
+  twin_apart(s) == no_side()
 }
 
 function kill_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
@@ -5243,7 +5243,7 @@ function kill_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
       changed = changed || r.changed;
     }
   }
-  return RoundResult { p: p, changed: changed };
+  RoundResult { p: p, changed: changed }
 }
 
 // The edge `e` of block `bi` carries no path: its phi inputs are absent.
@@ -5272,7 +5272,7 @@ function kill_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
       }
     }
   }
-  return RoundResult { p: p, changed: changed };
+  RoundResult { p: p, changed: changed }
 }
 
 function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundResult {
@@ -5294,7 +5294,7 @@ function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
   if changed {
     p = Progress { ...p, dirty: p.dirty.with(si, true) };
   }
-  return RoundResult { p: p, changed: changed };
+  RoundResult { p: p, changed: changed }
 }
 
 function row_values(p: Progress, lv: Live, bi: i32): i32[] {
@@ -5304,7 +5304,7 @@ function row_values(p: Progress, lv: Live, bi: i32): i32[] {
     out = out.append(p.state[lv.slots[lv.row_at[bi] + j]]);
     j += 1;
   }
-  return out;
+  out
 }
 
 function restore_row(own p: Progress, lv: Live, bi: i32, saved: i32[]): Progress {
@@ -5316,7 +5316,7 @@ function restore_row(own p: Progress, lv: Live, bi: i32, saved: i32[]): Progress
     }
     j += 1;
   }
-  return p;
+  p
 }
 
 function clear_row(own p: Progress, lv: Live, bi: i32): Progress {
@@ -5328,7 +5328,7 @@ function clear_row(own p: Progress, lv: Live, bi: i32): Progress {
     }
     j += 1;
   }
-  return p;
+  p
 }
 
 function block_round(own p: Progress, w: Walk, lv: Live, bi: i32, takes: Takes): RoundResult {
@@ -5357,7 +5357,7 @@ function block_round(own p: Progress, w: Walk, lv: Live, bi: i32, takes: Takes):
       p = dirtied(p, w, ssa.successor_id(b.term, e));
     }
   }
-  return RoundResult { p: p, changed: changed };
+  RoundResult { p: p, changed: changed }
 }
 
 function apply_block(own p: Progress, w: Walk, bi: i32, takes: Takes): Progress {
@@ -5385,7 +5385,7 @@ function apply_block(own p: Progress, w: Walk, bi: i32, takes: Takes): Progress 
       return p;
     }
   }
-  return p;
+  p
 }
 
 // The operand `i` of `ins`, of 0 and 1, if `ins` reads or writes memory at it,
@@ -5395,7 +5395,7 @@ function box_read(ins: ssa.SInst, i: i32): i32 {
   let copies = k == ssa.FlatOpIns && ins.str == "memcpy";
   let first = k == ssa.LdAtIns || k == ssa.ArrAtIns || k == ssa.StrAtIns || is_store(k) || k == ssa.LaneStoreIns || copies
     || k == ssa.UnaryIns && (ins.ir_kind == ir.VloadKind || ins.ir_kind == ir.VloadF32Kind) || k == ssa.FlatOpIns && ins.str == "memset";
-  return if i < ins.args.len() && (i == 0 && first || i == 1 && copies) { ins.args[i] } else { -1 };
+  if i < ins.args.len() && (i == 0 && first || i == 1 && copies) { ins.args[i] } else { -1 }
 }
 
 // The tracked box that the address `v` lies in, or -1. A program can add a
@@ -5417,7 +5417,7 @@ function addressed_box(w: Walk, v: i32): i32 {
   if a >= 0 && b >= 0 {
     return -1;
   }
-  return if d.ir_kind == ir.SubKind || a >= 0 { a } else { b };
+  if d.ir_kind == ir.SubKind || a >= 0 { a } else { b }
 }
 
 // Whether `ins` is a call that borrows its operand `i`.
@@ -5426,7 +5426,7 @@ function borrows_arg(w: Walk, ins: ssa.SInst, i: i32): bool {
     return false;
   }
   let modes = w.abis.lookup(ins.str).modes;
-  return i < modes.len() && modes[i] == passing.Borrow;
+  i < modes.len() && modes[i] == passing.Borrow
 }
 
 // A read of a box that the frame made or took over, after it released each
@@ -5440,7 +5440,7 @@ function read_box(own p: Progress, w: Walk, v: i32, block: i32, what: string, by
   if k < 0 || p.shared[k] || !all_spent(w, r, p.state[k]) {
     return p;
   }
-  return found(p, w, read_after_release(), r, block, what + by);
+  found(p, w, read_after_release(), r, block, what + by)
 }
 
 // A release of the last unit of a box, before a read through a phi that lends
@@ -5459,7 +5459,7 @@ function lent_after(own p: Progress, w: Walk, bi: i32, pos: i32): Progress {
       p = read_box(p, w, r, w.f.blocks[bi].id, "read later through the phi v", util.i32_to_string(v));
     }
   }
-  return p;
+  p
 }
 
 function feeds(w: Walk, phi: i32, r: i32): bool {
@@ -5468,12 +5468,12 @@ function feeds(w: Walk, phi: i32, r: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function def_before(w: Walk, v: i32, bi: i32): bool {
   let d = w.defs.block[v];
-  return d >= 0 && ssadeps.dom_holds(w.dom, bi, d);
+  d >= 0 && ssadeps.dom_holds(w.dom, bi, d)
 }
 
 function read_later(w: Walk, v: i32, bi: i32, pos: i32): bool {
@@ -5486,7 +5486,7 @@ function read_later(w: Walk, v: i32, bi: i32, pos: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function reads_in(w: Walk, v: i32, bi: i32, from: i32): bool {
@@ -5504,7 +5504,7 @@ function reads_in(w: Walk, v: i32, bi: i32, from: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // Without the findings of `read_box` for a box that a later block moves.
@@ -5515,7 +5515,7 @@ function only_released(own p: Progress, w: Walk): Progress {
       keep = keep.append(x);
     }
   }
-  return Progress { ...p, findings: keep };
+  Progress { ...p, findings: keep }
 }
 
 // Whether `r` started with a unit and the state `s` holds none, under one value
@@ -5531,11 +5531,11 @@ function all_spent(w: Walk, r: i32, s: i32): bool {
   if is_twin(s) && twin_key(s) == twin_key(start) {
     return twin_same(start) == 1 && twin_same(s) == 0 || twin_apart(start) == 1 && twin_apart(s) == 0;
   }
-  return s == 0;
+  s == 0
 }
 
 function read_after_release(): string {
-  return "read after its last release";
+  "read after its last release"
 }
 
 // The untracked phis that an op reads, and the untracked phis that feed them.
@@ -5583,7 +5583,7 @@ function phis_read(w: Walk): bool[] {
     }
     list = next;
   }
-  return out;
+  out
 }
 
 function phi_feeds(w: Walk): bool[] {
@@ -5597,7 +5597,7 @@ function phi_feeds(w: Walk): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function root_at(w: Walk, k: i32): i32 {
@@ -5606,11 +5606,11 @@ function root_at(w: Walk, k: i32): i32 {
       return v;
     }
   }
-  return -1;
+  -1
 }
 
 function round_limit(): i32 {
-  return 64;
+  64
 }
 
 function resumes(f: ssa.SFunc): bool {
@@ -5621,11 +5621,11 @@ function resumes(f: ssa.SFunc): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: rcsigs.Table, ops: rcsigs.OpTable, at: i32[], dom: ssadeps.Dom, reach: bool[], hold: Hold, base: Base): Walk {
-  return walk_finished(walk_started(f, irops, self_abi, abis, sigs, ops, at, dom, reach, hold, base));
+  walk_finished(walk_started(f, irops, self_abi, abis, sigs, ops, at, dom, reach, hold, base))
 }
 
 // A walk with its roots and origins, and the parts that walk_finished needs.
@@ -5655,7 +5655,7 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
   let o = inherited_origins(origins(w, st, rg.roots, rg.openers, children, dom), f, defs, base, local);
   w = Walk { ...w, origin: o.origin, why: o.why, opened: o.opened, pair_tag: o.pair_tag, pair_mask: o.pair_mask, pair_words: o.pair_words, regions: rg.roots, openers: rg.openers, children: children };
   w = Walk { ...w, tag_tests: tag_tests_of(w, w.pair_words), pairs: pairs_by_tag(w) };
-  return Started { w: w, st: st, hold: hold, base: base };
+  Started { w: w, st: st, hold: hold, base: base }
 }
 
 // The walk with its takes, debts and tracked roots.
@@ -5672,23 +5672,23 @@ function walk_finished(s: Started): Walk {
       tracked += 1;
     }
   }
-  return Walk { ...w, tracked: tracked };
+  Walk { ...w, tracked: tracked }
 }
 
 struct Base { on: bool, at: i32[], root: i32[], derived: bool[], origin: Origin[], why: Taking[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[], children: bool[], regions: i32[][], openers: i32[][], uses: i32[], paired: bool, three: bool, takes: Takes, defs: ssa.DefSites, f: ssa.SFunc, phis: i32[] }
 
 function no_base(): Base {
-  return Base { on: false, at: [], root: [], derived: [], origin: [], why: [], opened: [], pair_tag: [], pair_mask: [], pair_words: [], children: [], regions: [], openers: [], uses: [], paired: false, three: false, takes: no_takes(), defs: ssa.DefSites { block: [], at: [], pos: [] }, f: ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false }, phis: [] };
+  Base { on: false, at: [], root: [], derived: [], origin: [], why: [], opened: [], pair_tag: [], pair_mask: [], pair_words: [], children: [], regions: [], openers: [], uses: [], paired: false, three: false, takes: no_takes(), defs: ssa.DefSites { block: [], at: [], pos: [] }, f: ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false }, phis: [] }
 }
 
 function base_of(w: Walk): Base {
-  return Base { on: true, at: w.at, root: w.root, derived: w.derived, origin: w.origin, why: w.why, opened: w.opened, pair_tag: w.pair_tag, pair_mask: w.pair_mask, pair_words: w.pair_words, children: w.children, regions: w.regions, openers: w.openers, uses: w.uses, paired: w.paired, three: w.three, takes: w.takes, defs: w.defs, f: w.f, phis: w.phis };
+  Base { on: true, at: w.at, root: w.root, derived: w.derived, origin: w.origin, why: w.why, opened: w.opened, pair_tag: w.pair_tag, pair_mask: w.pair_mask, pair_words: w.pair_words, children: w.children, regions: w.regions, openers: w.openers, uses: w.uses, paired: w.paired, three: w.three, takes: w.takes, defs: w.defs, f: w.f, phis: w.phis }
 }
 
 struct Outer { on: bool, f: ssa.SFunc, defs: ssa.DefSites, root: i32[], derived: bool[], phis: i32[] }
 
 function outer_of(base: Base): Outer {
-  return Outer { on: base.on, f: base.f, defs: base.defs, root: base.root, derived: base.derived, phis: base.phis };
+  Outer { on: base.on, f: base.f, defs: base.defs, root: base.root, derived: base.derived, phis: base.phis }
 }
 
 function phis_of(f: ssa.SFunc): i32[] {
@@ -5700,11 +5700,11 @@ function phis_of(f: ssa.SFunc): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function outside(f: ssa.SFunc, defs: ssa.DefSites, v: i32): bool {
-  return v >= f.nparams && v < defs.block.len() && defs.block[v] < 0;
+  v >= f.nparams && v < defs.block.len() && defs.block[v] < 0
 }
 
 function region_values(f: ssa.SFunc, on: bool): i32[] {
@@ -5724,7 +5724,7 @@ function region_values(f: ssa.SFunc, on: bool): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function starting_roots(f: ssa.SFunc, local: i32[], base: Base): Roots {
@@ -5741,7 +5741,7 @@ function starting_roots(f: ssa.SFunc, local: i32[], base: Base): Roots {
       derived = derived.with(v, false);
     }
   }
-  return Roots { root: root, derived: derived };
+  Roots { root: root, derived: derived }
 }
 
 function inherited_regions(own rg: Regions, f: ssa.SFunc, reach: bool[], base: Base): Regions {
@@ -5761,7 +5761,7 @@ function inherited_regions(own rg: Regions, f: ssa.SFunc, reach: bool[], base: B
       }
     }
   }
-  return rg;
+  rg
 }
 
 function inherited_children(local_children: bool[], local: i32[], base: Base): bool[] {
@@ -5774,7 +5774,7 @@ function inherited_children(local_children: bool[], local: i32[], base: Base): b
       out = out.with(v, local_children[v]);
     }
   }
-  return out;
+  out
 }
 
 function inherited_origins(o: Origins, f: ssa.SFunc, defs: ssa.DefSites, base: Base, local: i32[]): Origins {
@@ -5799,7 +5799,7 @@ function inherited_origins(o: Origins, f: ssa.SFunc, defs: ssa.DefSites, base: B
       out = Origins { ...out, pair_mask: out.pair_mask.with(v, o.pair_mask[v]) };
     }
   }
-  return inherited_pair_words(out, f, defs, base);
+  inherited_pair_words(out, f, defs, base)
 }
 
 function inherited_pair_words(own o: Origins, f: ssa.SFunc, defs: ssa.DefSites, base: Base): Origins {
@@ -5813,7 +5813,7 @@ function inherited_pair_words(own o: Origins, f: ssa.SFunc, defs: ssa.DefSites, 
     }
     v += 1;
   }
-  return o;
+  o
 }
 
 function inherited_takes(own t: Takes, w: Walk, base: Base): Takes {
@@ -5838,7 +5838,7 @@ function inherited_takes(own t: Takes, w: Walk, base: Base): Takes {
     }
     k += 1;
   }
-  return t;
+  t
 }
 
 function debts(w: Walk, taken: bool[], from_id: i32): bool[] {
@@ -5855,11 +5855,11 @@ function debts(w: Walk, taken: bool[], from_id: i32): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function in_debt(w: Walk, r: i32): bool {
-  return r >= 0 && r < w.debt.len() && w.debt[r];
+  r >= 0 && r < w.debt.len() && w.debt[r]
 }
 
 function progress_of(w: Walk, lv: Live): Progress {
@@ -5874,7 +5874,7 @@ function progress_of(w: Walk, lv: Live): Progress {
       }
     }
   }
-  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), dirty: __alloc_bool(f.blocks.len()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals), slots: lv.slots, row_at: 0, row_n: 0, shared: __alloc_bool(w.tracked) };
+  Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), dirty: __alloc_bool(f.blocks.len()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals), slots: lv.slots, row_at: 0, row_n: 0, shared: __alloc_bool(w.tracked) }
 }
 
 struct Settled { p: Progress, changed: bool, rounds: i32 }
@@ -5910,7 +5910,7 @@ function settle(own p: Progress, w: Walk, lv: Live, order: i32[], reach: bool[],
       changed = false;
     }
   }
-  return Settled { p: only_released(p, w), changed: changed, rounds: rounds };
+  Settled { p: only_released(p, w), changed: changed, rounds: rounds }
 }
 
 struct Memo { ran: bool, findings: Finding[], opaque: string[], unproved: i32[], maybe: i32[] }
@@ -5919,7 +5919,7 @@ function memo_count(n: i32, once: bool): i32 {
   if once {
     return 0;
   }
-  return n;
+  n
 }
 
 function no_memos(n: i32): Memo[] {
@@ -5927,7 +5927,7 @@ function no_memos(n: i32): Memo[] {
   for i in 0..n {
     out = out.append(Memo { ran: false, findings: [], opaque: [], unproved: [], maybe: [] });
   }
-  return out;
+  out
 }
 
 function replayed(own p: Progress, m: Memo, bi: i32): Progress {
@@ -5945,7 +5945,7 @@ function replayed(own p: Progress, m: Memo, bi: i32): Progress {
       p = Progress { ...p, maybe_at: p.maybe_at.with(k, bi) };
     }
   }
-  return p;
+  p
 }
 
 function findings_from(xs: Finding[], at: i32): Finding[] {
@@ -5953,7 +5953,7 @@ function findings_from(xs: Finding[], at: i32): Finding[] {
   for i in at..xs.len() {
     out = out.append(xs[i]);
   }
-  return out;
+  out
 }
 
 function strings_from(xs: string[], at: i32): string[] {
@@ -5961,7 +5961,7 @@ function strings_from(xs: string[], at: i32): string[] {
   for i in at..xs.len() {
     out = out.append(xs[i]);
   }
-  return out;
+  out
 }
 
 function acyclic(w: Walk, order: i32[]): bool {
@@ -5978,7 +5978,7 @@ function acyclic(w: Walk, order: i32[]): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function token_word(w: Walk, bi: i32): i32 {
@@ -5986,7 +5986,7 @@ function token_word(w: Walk, bi: i32): i32 {
   if ts.word < 0 || token_root(w, w.regions, ts.word) < 0 {
     return -1;
   }
-  return w.root[ts.word];
+  w.root[ts.word]
 }
 
 function tested_tokens(w: Walk, reach: bool[]): i32[] {
@@ -5999,7 +5999,7 @@ function tested_tokens(w: Walk, reach: bool[]): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 struct Pruned { dropped: i32[], terms: ssa.STerm[], phis: i32[] }
@@ -6009,7 +6009,7 @@ struct PrunedFunc { f: ssa.SFunc, phis: i32[], hold: Hold }
 struct Hold { box: i32, from: i32, reused: bool[], rejoined: bool[] }
 
 function no_hold(): Hold {
-  return Hold { box: -1, from: -1, reused: [], rejoined: [] };
+  Hold { box: -1, from: -1, reused: [], rejoined: [] }
 }
 
 function prune_token(w: Walk, tok: i32, hold: bool): PrunedFunc {
@@ -6074,7 +6074,7 @@ function prune_token(w: Walk, tok: i32, hold: bool): PrunedFunc {
     return PrunedFunc { f: fa, phis: pr.phis, hold: no_hold() };
   }
   let ops = box_ops(w, fa, box);
-  return PrunedFunc { f: ops.f, phis: pr.phis, hold: Hold { box: box, from: f.blocks[w.defs.block[tok]].id, reused: ops.reused, rejoined: rejoined(w, ops) } };
+  PrunedFunc { f: ops.f, phis: pr.phis, hold: Hold { box: box, from: f.blocks[w.defs.block[tok]].id, reused: ops.reused, rejoined: rejoined(w, ops) } }
 }
 
 function fixed_phis(w: Walk, pr: Pruned, reach: bool[], box: i32): i32[] {
@@ -6093,7 +6093,7 @@ function fixed_phis(w: Walk, pr: Pruned, reach: bool[], box: i32): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function fixed_phi(w: Walk, pr: Pruned, reach: bool[], out: i32[], b: ssa.SBlock, ins: ssa.SInst, box: i32): i32 {
@@ -6118,7 +6118,7 @@ function fixed_phi(w: Walk, pr: Pruned, reach: bool[], out: i32[], b: ssa.SBlock
     }
     i += 1;
   }
-  return found;
+  found
 }
 
 struct BoxOps { f: ssa.SFunc, reused: bool[] }
@@ -6141,7 +6141,7 @@ function token_phis(b: ssa.SBlock, phis: i32[], box: i32, hold: bool): ssa.SBloc
   if !any {
     return b;
   }
-  return ssa.SBlock { ...b, insts: insts };
+  ssa.SBlock { ...b, insts: insts }
 }
 
 function box_ops(w: Walk, f: ssa.SFunc, box: i32): BoxOps {
@@ -6152,7 +6152,7 @@ function box_ops(w: Walk, f: ssa.SFunc, box: i32): BoxOps {
       ops = box_ops_in(ops, bi, root, box, util.index_of_i32(w.regions[bi], box) >= 0);
     }
   }
-  return ops;
+  ops
 }
 
 // The joins that pruning made copies of the box, where an input is a reused box.
@@ -6165,7 +6165,7 @@ function rejoined(w: Walk, ops: BoxOps): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function joins_reused(w: Walk, reused: bool[], v: i32): bool {
@@ -6178,7 +6178,7 @@ function joins_reused(w: Walk, reused: bool[], v: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function box_ops_in(own ops: BoxOps, bi: i32, root: i32[], box: i32, unique: bool): BoxOps {
@@ -6201,7 +6201,7 @@ function box_ops_in(own ops: BoxOps, bi: i32, root: i32[], box: i32, unique: boo
   if !any {
     return ops;
   }
-  return BoxOps { ...ops, f: ssa.SFunc { ...ops.f, blocks: ops.f.blocks.with(bi, ssa.SBlock { ...b, insts: insts }) } };
+  BoxOps { ...ops, f: ssa.SFunc { ...ops.f, blocks: ops.f.blocks.with(bi, ssa.SBlock { ...b, insts: insts }) } }
 }
 
 function calls_on_box(b: ssa.SBlock, root: i32[], box: i32): bool {
@@ -6210,7 +6210,7 @@ function calls_on_box(b: ssa.SBlock, root: i32[], box: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function drop_phi_edges(w: Walk, own pr: Pruned, phi: i32, box: i32, hold: bool, depth: i32): Pruned {
@@ -6235,7 +6235,7 @@ function drop_phi_edges(w: Walk, own pr: Pruned, phi: i32, box: i32, hold: bool,
     }
     i += 1;
   }
-  return pr;
+  pr
 }
 
 function drop_arm(w: Walk, own pr: Pruned, pb: i32, sid: i32, box: i32, zero: bool): Pruned {
@@ -6254,7 +6254,7 @@ function drop_arm(w: Walk, own pr: Pruned, pb: i32, sid: i32, box: i32, zero: bo
       }
     }
   }
-  return drop_edge(w, pr, pb, sid);
+  drop_edge(w, pr, pb, sid)
 }
 
 function drop_edge(w: Walk, own pr: Pruned, pb: i32, sid: i32): Pruned {
@@ -6281,7 +6281,7 @@ function drop_edge(w: Walk, own pr: Pruned, pb: i32, sid: i32): Pruned {
       pr = drop_edge(w, pr, pp, w.f.blocks[pb].id);
     }
   }
-  return pr;
+  pr
 }
 
 function reached_over(w: Walk, terms: ssa.STerm[]): bool[] {
@@ -6302,7 +6302,7 @@ function reached_over(w: Walk, terms: ssa.STerm[]): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function without_dropped_preds(w: Walk, b: ssa.SBlock, dropped: i32[], reach: bool[]): ssa.SBlock {
@@ -6343,7 +6343,7 @@ function without_dropped_preds(w: Walk, b: ssa.SBlock, dropped: i32[], reach: bo
       insts = insts.append(ins);
     }
   }
-  return ssa.SBlock { ...b, preds: preds, insts: insts };
+  ssa.SBlock { ...b, preds: preds, insts: insts }
 }
 
 struct Assumed { ok: bool, w: Walk, p: Progress, rounds: i32 }
@@ -6365,14 +6365,14 @@ function pruned_walk(w: Walk, tok: i32, hold: bool): TokenRegion {
   let dom = ssadeps.dominates_at(sub, at);
   let reach = ssadeps.reachable_from_dom(dom);
   let started = walk_started(sub, w.irops, w.self_abi, w.abis, w.sigs, w.ops, at, dom, reach, pf.hold, base_of(w));
-  return TokenRegion { on: true, w: started.w, at: at, reach: reach, rest: Some(started) };
+  TokenRegion { on: true, w: started.w, at: at, reach: reach, rest: Some(started) }
 }
 
 function finished_region(pr: TokenRegion): TokenRegion {
-  return match pr.rest {
+  match pr.rest {
     Some(started) => TokenRegion { ...pr, w: walk_finished(started), rest: None },
     None => pr,
-  };
+  }
 }
 
 // The pruned walks of the tested tokens under each value. at[tok] is the
@@ -6380,21 +6380,21 @@ function finished_region(pr: TokenRegion): TokenRegion {
 struct TokenWalks { at: i32[], held: TokenRegion[], apart: TokenRegion[] }
 
 function no_token_walks(n: i32): TokenWalks {
-  return TokenWalks { at: util.minus_ones(n), held: [], apart: [] };
+  TokenWalks { at: util.minus_ones(n), held: [], apart: [] }
 }
 
 function with_token_walks(own c: TokenWalks, w: Walk, tok: i32): TokenWalks {
   if c.at[tok] >= 0 {
     return c;
   }
-  return TokenWalks { at: c.at.with(tok, c.held.len()), held: c.held.append(pruned_walk(w, tok, true)), apart: c.apart.append(pruned_walk(w, tok, false)) };
+  TokenWalks { at: c.at.with(tok, c.held.len()), held: c.held.append(pruned_walk(w, tok, true)), apart: c.apart.append(pruned_walk(w, tok, false)) }
 }
 
 // The walks of `tok` with their takes, debts and tracked roots.
 function with_finished_walks(own c: TokenWalks, w: Walk, tok: i32): TokenWalks {
   c = with_token_walks(c, w, tok);
   let k = c.at[tok];
-  return TokenWalks { ...c, held: c.held.with(k, finished_region(c.held[k])), apart: c.apart.with(k, finished_region(c.apart[k])) };
+  TokenWalks { ...c, held: c.held.with(k, finished_region(c.held[k])), apart: c.apart.with(k, finished_region(c.apart[k])) }
 }
 
 function walk_assuming(w: Walk, lv: Live, p0: Progress, pr: TokenRegion): Assumed {
@@ -6408,7 +6408,7 @@ function walk_assuming(w: Walk, lv: Live, p0: Progress, pr: TokenRegion): Assume
   }
   let pa = seeded(progress_of(wa, lva), wa, lva, pr.reach, w, lv, p0);
   let done = settle(pa, wa, lva, ssadeps.reverse_postorder(wa.dom), pr.reach, wa.takes);
-  return Assumed { ok: !done.changed, w: wa, p: done.p, rounds: done.rounds };
+  Assumed { ok: !done.changed, w: wa, p: done.p, rounds: done.rounds }
 }
 
 // A load in the region of a tested token can be the frame's where the token
@@ -6460,7 +6460,7 @@ function token_loads(own walks: TokenWalks, w: Walk, reach: bool[], unproved: bo
       out = out.with(v, absent());
     }
   }
-  return TokenLoads { loads: out, walks: walks };
+  TokenLoads { loads: out, walks: walks }
 }
 
 // The units the origin of `v` gives it under one value of a token:
@@ -6478,7 +6478,7 @@ function count_under(pr: TokenRegion, v: i32): i32 {
   if c < 0 || c > 1 {
     return -1;
   }
-  return c;
+  c
 }
 
 function any_token_load(loads: i32[]): bool {
@@ -6487,7 +6487,7 @@ function any_token_load(loads: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function extracted(f: ssa.SFunc, at: i32[], from: i32): ssa.SFunc {
@@ -6512,7 +6512,7 @@ function extracted(f: ssa.SFunc, at: i32[], from: i32): ssa.SFunc {
       }
     }
   }
-  return ssa.SFunc { ...f, blocks: blocks, entry: f.blocks[from].id };
+  ssa.SFunc { ...f, blocks: blocks, entry: f.blocks[from].id }
 }
 
 function into_region(t: ssa.STerm, at: i32[], region: bool[]): ssa.STerm {
@@ -6528,7 +6528,7 @@ function into_region(t: ssa.STerm, at: i32[], region: bool[]): ssa.STerm {
   if !region[at[t.t]] {
     return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: t.f, t: 0, f: 0, value: -1, targets: [] };
   }
-  return t;
+  t
 }
 
 // A table keeps the entries that stay in the region. An entry that leaves it
@@ -6551,7 +6551,7 @@ function switch_into_region(t: ssa.STerm, at: i32[], region: bool[]): ssa.STerm 
   for id in t.targets {
     targets = targets.append(if region[at[id]] { id } else { inside[0] });
   }
-  return ssa.t_switch(t.cond, targets, if region[at[t.f]] { t.f } else { inside[0] });
+  ssa.t_switch(t.cond, targets, if region[at[t.f]] { t.f } else { inside[0] })
 }
 
 function seeded(own pa: Progress, wa: Walk, lva: Live, region: bool[], w: Walk, lv: Live, p0: Progress): Progress {
@@ -6574,7 +6574,7 @@ function seeded(own pa: Progress, wa: Walk, lva: Live, region: bool[], w: Walk, 
       }
     }
   }
-  return pa;
+  pa
 }
 
 function seed_edge(own pa: Progress, wa: Walk, lva: Live, roots: i32[], bi: i32, pi: i32, w: Walk, lv: Live, p0: Progress): Progress {
@@ -6610,11 +6610,11 @@ function seed_edge(own pa: Progress, wa: Walk, lva: Live, roots: i32[], bi: i32,
     pa = Progress { ...pa, out: pa.out.with(base + j, v) };
     j += 1;
   }
-  return pa;
+  pa
 }
 
 function is_phi(w: Walk, v: i32): bool {
-  return def_in(w, v).kind_tag == ssa.PhiIns;
+  def_in(w, v).kind_tag == ssa.PhiIns
 }
 
 function base_count(w: Walk, lv: Live, p0: Progress, base0: i32, bi: i32, r: i32): i32 {
@@ -6638,7 +6638,7 @@ function base_count(w: Walk, lv: Live, p0: Progress, base0: i32, bi: i32, r: i32
     }
     j += 1;
   }
-  return absent();
+  absent()
 }
 
 function add_counts(a: i32, b: i32): i32 {
@@ -6675,7 +6675,7 @@ function add_counts(a: i32, b: i32): i32 {
   if a + b > cap() {
     return maybe();
   }
-  return a + b;
+  a + b
 }
 
 function with_findings(own out: Finding[], more: Finding[]): Finding[] {
@@ -6691,7 +6691,7 @@ function with_findings(own out: Finding[], more: Finding[]): Finding[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 
 function slot_roots(w: Walk): i32[] {
@@ -6701,7 +6701,7 @@ function slot_roots(w: Walk): i32[] {
       out = out.with(w.idx[v], v);
     }
   }
-  return out;
+  out
 }
 
 function flagged_roots(flags: bool[], roots: i32[]): i32[] {
@@ -6711,12 +6711,12 @@ function flagged_roots(flags: bool[], roots: i32[]): i32[] {
       out = out.append(roots[k]);
     }
   }
-  return out;
+  out
 }
 
 function unproved_under(a: Assumed, v: i32): bool {
   let k = a.w.idx[v];
-  return k >= 0 && a.p.unproved[k];
+  k >= 0 && a.p.unproved[k]
 }
 
 struct Agreed { p: Progress, changed: bool }
@@ -6744,7 +6744,7 @@ function agreed_inputs(own seed: Progress, w: Walk, a: Assumed, b: Assumed): Agr
       }
     }
   }
-  return Agreed { p: seed, changed: changed };
+  Agreed { p: seed, changed: changed }
 }
 
 // The state that a walk gives the input of phi `v` from block `pred`, or absent.
@@ -6756,7 +6756,7 @@ function input_under(x: Assumed, v: i32, block: i32, pred: i32): i32 {
   if j < 0 {
     return absent();
   }
-  return x.p.phin[x.p.phi_at[v] + j];
+  x.p.phin[x.p.phi_at[v] + j]
 }
 
 function still_unproved(own flags: bool[], decides: bool[], roots: i32[], a: Assumed, b: Assumed): bool[] {
@@ -6767,7 +6767,7 @@ function still_unproved(own flags: bool[], decides: bool[], roots: i32[], a: Ass
     }
     k += 1;
   }
-  return flags;
+  flags
 }
 
 function decided_by(w: Walk, tok: i32, unproved: bool[], maybe_at: i32[]): bool[] {
@@ -6782,11 +6782,11 @@ function decided_by(w: Walk, tok: i32, unproved: bool[], maybe_at: i32[]): bool[
       out = out.with(k, true);
     }
   }
-  return out;
+  out
 }
 
 function most(a: i32, b: i32): i32 {
-  return if a > b { a } else { b };
+  if a > b { a } else { b }
 }
 
 function count_true(flags: bool[]): i32 {
@@ -6796,7 +6796,7 @@ function count_true(flags: bool[]): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 pub function certify(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: rcsigs.Table, ops: rcsigs.OpTable): Report {
@@ -6821,7 +6821,7 @@ pub function certify(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, si
       unproved_at = unproved_at.append(v);
     }
   }
-  return Report { ...report, findings: findings, unproved_at: unproved_at };
+  Report { ...report, findings: findings, unproved_at: unproved_at }
 }
 
 function certify_graph(f0: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: rcsigs.Table, ops: rcsigs.OpTable): Report {
@@ -6902,5 +6902,5 @@ function certify_graph(f0: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis,
       }
     }
   }
-  return Report { findings: findings, tracked: w.tracked, unproved: count_true(unproved), unproved_at: flagged_roots(unproved, slot_roots(w)), opaque: done.p.opaque, failed: "", rounds: rounds };
+  Report { findings: findings, tracked: w.tracked, unproved: count_true(unproved), unproved_at: flagged_roots(unproved, slot_roots(w)), opaque: done.p.opaque, failed: "", rounds: rounds }
 }

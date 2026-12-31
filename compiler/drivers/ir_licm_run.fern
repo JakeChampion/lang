@@ -12,11 +12,11 @@ function render(ops: ir.Op[]): string {
     }
     s += ir.render_op(ops[i]);
   }
-  return s;
+  s
 }
 
 function show(r: ir.OptimizedOps): string {
-  return render(r.ops) + " | n_locals=" + util.i32_to_string(r.n_locals);
+  render(r.ops) + " | n_locals=" + util.i32_to_string(r.n_locals)
 }
 
 function cat(a: ir.Op[], b: ir.Op[]): ir.Op[] {
@@ -24,42 +24,42 @@ function cat(a: ir.Op[], b: ir.Op[]): ir.Op[] {
   for i in 0..b.len() {
     out = out.append(b[i]);
   }
-  return out;
+  out
 }
 
 function load(slot: i32): ir.Op {
-  return ir.op_load_local(slot);
+  ir.op_load_local(slot)
 }
 
 function store(slot: i32): ir.Op {
-  return ir.op_store_local(slot);
+  ir.op_store_local(slot)
 }
 
 function slen(): ir.Op {
-  return ir.op_str_len();
+  ir.op_str_len()
 }
 
 function lt(): ir.Op {
-  return ir.op_bin(ir.LtSKind, 0, false);
+  ir.op_bin(ir.LtSKind, 0, false)
 }
 
 function add(): ir.Op {
-  return ir.op_bin(ir.AddKind, 0, false);
+  ir.op_bin(ir.AddKind, 0, false)
 }
 
 function while_loop(cond: ir.Op[], body: ir.Op[]): ir.Op[] {
   let head: ir.Op[] = [ir.op_block(0), ir.op_loop(0)];
   let test: ir.Op[] = [ir.op_bin(ir.NotKind, 0, false), ir.op_brif(1)];
   let tail: ir.Op[] = [ir.op_br(0), ir.op_end(), ir.op_end()];
-  return cat(cat(cat(cat(head, cond), test), body), tail);
+  cat(cat(cat(cat(head, cond), test), body), tail)
 }
 
 function inc(slot: i32): ir.Op[] {
-  return [load(slot), ir.op_const_i32(1), add(), store(slot)];
+  [load(slot), ir.op_const_i32(1), add(), store(slot)]
 }
 
 function same(a: ir.OptimizedOps, b: ir.OptimizedOps): bool {
-  return render(a.ops) == render(b.ops) && a.n_locals == b.n_locals;
+  render(a.ops) == render(b.ops) && a.n_locals == b.n_locals
 }
 
 function stack_neutral(ops: ir.Op[]): i32 {
@@ -67,11 +67,11 @@ function stack_neutral(ops: ir.Op[]): i32 {
   if r.bail.len() > 0 || r.problems.len() > 0 {
     return 0;
   }
-  return 1;
+  1
 }
 
 function problems(ops: ir.Op[], n_params: i32, n_locals: i32): i32 {
-  return irverify.verify_fn("f", ops, n_params, n_locals, irverify.sig_index([])).len();
+  irverify.verify_fn("f", ops, n_params, n_locals, irverify.sig_index([])).len()
 }
 
 function main(): i32 {
@@ -172,12 +172,12 @@ function main(): i32 {
   if !same(opt, again) {
     return 1;
   }
-  return 0;
+  0
 }
 
 function bool_i32(b: bool): i32 {
   if b {
     return 1;
   }
-  return 0;
+  0
 }

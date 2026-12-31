@@ -6,13 +6,13 @@ import "video_hevc_vectors" as vectors;
 import "video_hevc_check" as check;
 
 function error_name(result: Result[hevc.Sequence, frame.VideoError]): string {
-  return match result {
+  match result {
     Err(frame.Header) => "Header",
     Err(frame.Truncated) => "Truncated",
     Err(frame.Limit) => "Limit",
     Err(frame.Unsupported) => "Unsupported",
     _ => "unexpected success or error",
-  };
+  }
 }
 
 function reference(): test.TestOutcome {
@@ -27,7 +27,7 @@ function reference(): test.TestOutcome {
       return test.fail("independent HEVC metadata " + v.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -41,7 +41,7 @@ function prefixes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function exact_limits(): test.TestOutcome {
@@ -59,7 +59,7 @@ function exact_limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function envelope(): test.TestOutcome {
@@ -76,7 +76,7 @@ function envelope(): test.TestOutcome {
       return test.fail("NAL prefix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function syntax_errors(): test.TestOutcome {
@@ -88,7 +88,7 @@ function syntax_errors(): test.TestOutcome {
       return test.fail(v.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function trailing(): test.TestOutcome {
@@ -103,7 +103,7 @@ function trailing(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function byte_ceiling(): test.TestOutcome {
@@ -122,7 +122,7 @@ function byte_ceiling(): test.TestOutcome {
       return test.fail("limits before NAL access");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function escape_errors(): test.TestOutcome {
@@ -137,7 +137,7 @@ function escape_errors(): test.TestOutcome {
   if error_name(hevc.inspect_sps(bytes.with(3, bytes[3] | 64u8), frame.default_limits())) != "Unsupported" {
     return test.fail("profile space");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -150,5 +150,5 @@ function main(): i32 {
   r = r.it("exact trailing bits", trailing);
   r = r.it("SPS ceiling and invalid budgets", byte_ceiling);
   r = r.it("escape and profile fields", escape_errors);
-  return r.finish();
+  r.finish()
 }

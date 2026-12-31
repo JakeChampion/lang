@@ -27,13 +27,13 @@ function check(rows: ssaprepare.Emitted[], arch: platforms.Isa, ok: bool): () {
 function described(row: ssaprepare.Emitted, helper: Option[physicalbody.Helper]): ssaprepare.Emitted {
   let s = row.body.selected;
   let origin = physicalbody.Origin { ...s.origin, helper: helper };
-  return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: physicalbody.Selected { ...s, origin: origin } } };
+  ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: physicalbody.Selected { ...s, origin: origin } } }
 }
 
 function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare.Emitted {
   let s = row.body.selected;
   let origin = physicalbody.Origin { ...s.origin, producer: 0 };
-  return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: physicalbody.Selected { producers: [m], origin: origin } } };
+  ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: physicalbody.Selected { producers: [m], origin: origin } } }
 }
 
 function controls(pair: ssaprepare.Emitted[], arch: platforms.Isa): () {

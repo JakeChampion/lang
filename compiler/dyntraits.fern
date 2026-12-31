@@ -3,7 +3,7 @@ import "./typeref";
 import "./util";
 
 pub function derive_method_name(kind: string): string {
-  return match kind {
+  match kind {
     "Display" => "to_string",
     "Debug" => "to_debug",
     "Json" => "to_json",
@@ -13,7 +13,7 @@ pub function derive_method_name(kind: string): string {
     "Hash" => "hash",
     "Default" => "default",
     _ => "",
-  };
+  }
 }
 
 // The impls of mod and one impl for each trait that a struct or an enum
@@ -41,7 +41,7 @@ pub function impls_with_derives(mod: ast.Module): ast.ImplInfo[] {
       out = out.append(ast.ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: [method], trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
     }
   }
-  return out;
+  out
 }
 
 pub function resolve_dyn_traits(mod: ast.Module): ast.Module {
@@ -82,7 +82,7 @@ pub function resolve_dyn_traits(mod: ast.Module): ast.Module {
     }
     out = out.append(fd);
   }
-  return ast.Module { ...mod, funcs: out };
+  ast.Module { ...mod, funcs: out }
 }
 
 function answering_method(funcs: ast.FuncDecl[], ix: util.NameIndex, bn: string, m: string, tn: string): i32 {
@@ -99,7 +99,7 @@ function answering_method(funcs: ast.FuncDecl[], ix: util.NameIndex, bn: string,
     }
     i = ix.next[i];
   }
-  return inherent;
+  inherent
 }
 
 pub function trait_closure(reqs: ast.TraitReq[], tn: string, module: string): i32[] {
@@ -119,7 +119,7 @@ pub function trait_closure(reqs: ast.TraitReq[], tn: string, module: string): i3
     }
     k += 1;
   }
-  return out;
+  out
 }
 
 function trait_req_index(reqs: ast.TraitReq[], tn: string, module: string): i32 {
@@ -140,5 +140,5 @@ function trait_req_index(reqs: ast.TraitReq[], tn: string, module: string): i32 
       }
     }
   }
-  return any;
+  any
 }

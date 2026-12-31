@@ -262,7 +262,7 @@ func runtimeStatfsFields(t *testing.T, target string) (string, map[string]string
 	if err != nil {
 		t.Fatal(err)
 	}
-	literal := regexp.MustCompile(`(?s)return Ok\(FsStat\s*\{(.*?)\}\);`).FindSubmatch(src)
+	literal := regexp.MustCompile(`(?s)Ok\(FsStat\s*\{(.*?)\}\)\n`).FindSubmatch(src)
 	if literal == nil {
 		t.Fatalf("%s has no FsStat projection", path)
 	}
@@ -364,7 +364,7 @@ func statfsBufSize(t *testing.T) int {
 	t.Helper()
 	body := fernFunctionBody(t, "statfs_bufsize_n")
 	_, linuxArm := splitDarwinFork(body)
-	m := regexp.MustCompile(`return (\d+);`).FindStringSubmatch(linuxArm)
+	m := regexp.MustCompile(`(?m)^  (\d+)$`).FindStringSubmatch(linuxArm)
 	if m == nil {
 		t.Fatalf("statfs_bufsize_n has no Linux fallthrough:\n%s", body)
 	}

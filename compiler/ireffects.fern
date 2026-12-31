@@ -21,20 +21,20 @@ pub const CALLS: i32 = 64;
 
 // What code that the IR does not hold can do. Every op with no rule has it.
 pub function unknown_effects(): i32 {
-  return READS | WRITES | ALLOCATES | TRAPS | ORDERS | COUNTS | CALLS;
+  READS | WRITES | ALLOCATES | TRAPS | ORDERS | COUNTS | CALLS
 }
 
 // The bits of `effects` that a pass over an op list must keep in their order.
 // A read has a free place, because a pass moves the length of a string.
 pub function pinned(effects: i32): bool {
-  return (effects & ~READS) != 0;
+  (effects & ~READS) != 0
 }
 
 function is_control(t: ir.OpKind): bool {
   if let ir.BlockKind | ir.LoopKind | ir.IfKind | ir.ElseKind | ir.EndKind | ir.BrKind | ir.BrifKind | ir.BrTableKind | ir.ReturnKind = t {
     return true;
   }
-  return false;
+  false
 }
 
 // Each kind of a set counts as one branch.
@@ -43,11 +43,11 @@ function is_value(t: ir.OpKind): bool {
   if let ir.ConstI32Kind | ir.ConstI32TextKind | ir.ConstI64Kind | ir.ConstF64Kind | ir.ConstStrKind | ir.ConstFuncKind | ir.IntExtendKind | ir.IntWrapKind | ir.IntCastKind | ir.U32WrapKind | ir.I32ToF64Kind | ir.F64ToI32Kind | ir.F64ToI64Kind | ir.F32BitsKind | ir.F32FromBitsKind | ir.F64BitsKind | ir.F64FromBitsKind | ir.LoadLocalKind | ir.StoreLocalKind | ir.TeeLocalKind | ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind | ir.NotKind | ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind | ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind | ir.FeqKind | ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind | ir.FnegKind | ir.FabsKind | ir.FsqrtKind | ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind | ir.DropKind | ir.LineKind | ir.ConstStructKind | ir.AreaKind | ir.PtrWidthKind | ir.BswapKind | ir.MulhiUKind | ir.MulhiSKind | ir.FfmaKind | ir.Ffma32Kind | ir.F32RoundKind | ir.IntToF32Kind | ir.FsAddKind | ir.FsSubKind | ir.FsMulKind | ir.FsDivKind | ir.FsNarrowKind | ir.FsWidenKind | ir.FsFromBitsKind | ir.FsBitsKind | ir.FsEqKind | ir.FsNeKind | ir.FsLtKind | ir.FsLeKind | ir.FsGtKind | ir.FsGeKind | ir.FsNegKind | ir.FsAbsKind | ir.FsSqrtKind | ir.FsFromIntKind | ir.FsFmaKind = t {
     return true;
   }
-  return is_control(t) || ir.is_bit_count_or_swap(t) || ir.is_lane_kind(t) && !lane_memory(t);
+  is_control(t) || ir.is_bit_count_or_swap(t) || ir.is_lane_kind(t) && !lane_memory(t)
 }
 
 function lane_memory(t: ir.OpKind): bool {
-  return t == ir.VloadKind || t == ir.VloadF32Kind || t == ir.VstoreKind || t == ir.VgetKind || t == ir.VsetKind;
+  t == ir.VloadKind || t == ir.VloadF32Kind || t == ir.VstoreKind || t == ir.VgetKind || t == ir.VsetKind
 }
 
 function memory_effects(t: ir.OpKind): i32 {
@@ -68,7 +68,7 @@ function memory_effects(t: ir.OpKind): i32 {
     || t == ir.AllocU8Kind || t == ir.AllocUninitKind {
     return ALLOCATES | WRITES | TRAPS;
   }
-  return -1;
+  -1
 }
 
 function ordered_effects(t: ir.OpKind): i32 {
@@ -81,7 +81,7 @@ function ordered_effects(t: ir.OpKind): i32 {
   if t == ir.AtomicFetchAddKind || t == ir.AtomicCasKind {
     return READS | WRITES | ORDERS;
   }
-  return if t == ir.FenceKind { ORDERS } else { -1 };
+  if t == ir.FenceKind { ORDERS } else { -1 }
 }
 
 function call_effects(o: ir.Op): i32 {
@@ -91,7 +91,7 @@ function call_effects(o: ir.Op): i32 {
   if o.str == "__fern_rc_inc" {
     return READS | WRITES | COUNTS;
   }
-  return unknown_effects();
+  unknown_effects()
 }
 
 // The effects of an op. An access of an array or of a string traps unless a
@@ -116,15 +116,15 @@ pub function effects_of(o: ir.Op): i32 {
     return memory;
   }
   let ordered = ordered_effects(t);
-  return if ordered >= 0 { ordered } else { unknown_effects() };
+  if ordered >= 0 { ordered } else { unknown_effects() }
 }
 
 function is_pinned(o: ir.Op): bool {
-  return o.kind_tag != ir.LoadLocalKind && o.kind_tag != ir.StoreLocalKind && pinned(effects_of(o));
+  o.kind_tag != ir.LoadLocalKind && o.kind_tag != ir.StoreLocalKind && pinned(effects_of(o))
 }
 
 function same_effect(a: ir.Op, b: ir.Op): bool {
-  return a.kind_tag == b.kind_tag && a.i32_imm == b.i32_imm && a.width == b.width && a.unsigned == b.unsigned && a.str == b.str;
+  a.kind_tag == b.kind_tag && a.i32_imm == b.i32_imm && a.width == b.width && a.unsigned == b.unsigned && a.str == b.str
 }
 
 function next_pinned(ops: ir.Op[], from: i32): i32 {
@@ -133,7 +133,7 @@ function next_pinned(ops: ir.Op[], from: i32): i32 {
       return i;
     }
   }
-  return ops.len();
+  ops.len()
 }
 
 // The common case: a pass that keeps every effect.
@@ -147,7 +147,7 @@ function kept_all(before: ir.Op[], after: ir.Op[]): bool {
     i = next_pinned(before, i + 1);
     j = next_pinned(after, j + 1);
   }
-  return i >= before.len() && j >= after.len();
+  i >= before.len() && j >= after.len()
 }
 
 function pinned_ops(ops: ir.Op[]): i32[] {
@@ -157,7 +157,7 @@ function pinned_ops(ops: ir.Op[]): i32[] {
     out = out.append(i);
     i = next_pinned(ops, i + 1);
   }
-  return out;
+  out
 }
 
 // The end of the basic block that starts at `from`: the index after its last op.
@@ -167,7 +167,7 @@ function block_end(ops: ir.Op[], from: i32): i32 {
       return i + 1;
     }
   }
-  return ops.len();
+  ops.len()
 }
 
 // How many effects of `block` the effects `left` of `after` repeat from `start`.
@@ -177,7 +177,7 @@ function matched(block: ir.Op[], after: ir.Op[], left: i32[], start: i32): i32 {
       return n;
     }
   }
-  return block.len();
+  block.len()
 }
 
 // What the effects of a body can repeat: whether some choice of blocks to leave
@@ -227,7 +227,7 @@ function reach(before: ir.Op[], after: ir.Op[], left: i32[], prune: bool): Reach
     }
     from = end;
   }
-  return Reach { whole: held[left.len()], far: far };
+  Reach { whole: held[left.len()], far: far }
 }
 
 // A pass over an op list keeps the effects of each basic block, in their order,
@@ -247,7 +247,7 @@ pub function problem(before: ir.Op[], after: ir.Op[]): string {
     let op = left[far];
     return "op " + util.i32_to_string(op) + " (" + ir.kind_name(after[op].kind_tag) + "): the passes add, repeat or move this effect, or drop one before it";
   }
-  return "the passes drop an effect of a basic block that they keep";
+  "the passes drop an effect of a basic block that they keep"
 }
 
 // `ir.optimize_ops` on the body `name`, with the check that it keeps the
@@ -261,5 +261,5 @@ pub function optimize_ops(name: string, ops: ir.Op[], n_params: i32, n_locals: i
       exit(4);
     }
   }
-  return out;
+  out
 }

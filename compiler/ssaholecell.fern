@@ -20,7 +20,7 @@ import "./ssa";
 struct Fill { test: i32, empty: i32, store: i32, join: i32, result: i32, carrier: i32, arms: i32[] }
 
 function no_fill(): Fill {
-  return Fill { test: -1, empty: -1, store: -1, join: -1, result: -1, carrier: -1, arms: [] };
+  Fill { test: -1, empty: -1, store: -1, join: -1, result: -1, carrier: -1, arms: [] }
 }
 
 // hole is the phi of the hole and head the position of its block. offset is
@@ -29,7 +29,7 @@ function no_fill(): Fill {
 struct Loop { hole: i32, head: i32, offset: i32, fills: Fill[], web: i32[], starts: bool }
 
 function no_loop(): Loop {
-  return Loop { hole: -1, head: -1, offset: 0, fills: [], web: [], starts: false };
+  Loop { hole: -1, head: -1, offset: 0, fills: [], web: [], starts: false }
 }
 
 pub function cells(f: ssa.SFunc): ssa.SFunc {
@@ -41,20 +41,20 @@ pub function cells(f: ssa.SFunc): ssa.SFunc {
     }
     g = ssa.prune_dead(with_cell(g, site, number));
   }
-  return g;
+  g
 }
 
 function is_zero(defs: ssa.SInst[], v: i32): bool {
-  return v >= 0 && v < defs.len() && zero_const(defs[v]);
+  v >= 0 && v < defs.len() && zero_const(defs[v])
 }
 
 function zero_const(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.ConstIntIns && ins.imm == 0 && ins.str == "" && ins.result >= 0;
+  ins.kind_tag == ssa.ConstIntIns && ins.imm == 0 && ins.str == "" && ins.result >= 0
 }
 
 // A store of a whole word at a constant offset of a box.
 function plain_store(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.StAtIns && ins.args.len() == 2 && ins.str == "" && ins.args[0] >= 0;
+  ins.kind_tag == ssa.StAtIns && ins.args.len() == 2 && ins.str == "" && ins.args[0] >= 0
 }
 
 function has_store_and_phi(f: ssa.SFunc): bool {
@@ -66,7 +66,7 @@ function has_store_and_phi(f: ssa.SFunc): bool {
       phis = phis || ins.kind_tag == ssa.PhiIns;
     }
   }
-  return stores && phis;
+  stores && phis
 }
 
 function takes_null(phi: ssa.SInst, zeros: bool[]): bool {
@@ -75,7 +75,7 @@ function takes_null(phi: ssa.SInst, zeros: bool[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Whether a phi of f takes a null and is the base of a store. A function
@@ -103,7 +103,7 @@ function may_fill(f: ssa.SFunc): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function find_loop(f: ssa.SFunc): Loop {
@@ -124,7 +124,7 @@ function find_loop(f: ssa.SFunc): Loop {
       }
     }
   }
-  return no_loop();
+  no_loop()
 }
 
 function starts_null(defs: ssa.SInst[], phi: ssa.SInst): bool {
@@ -133,7 +133,7 @@ function starts_null(defs: ssa.SInst[], phi: ssa.SInst): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // What reads the hole h. ok is false when a use is not the null test of a
@@ -166,7 +166,7 @@ function hole_reads(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], uses: i32[], h: 
       return bad;
     }
   }
-  return out;
+  out
 }
 
 // The loop of the hole h, when each use of h is the null test of a fill or
@@ -187,7 +187,7 @@ function hole_loop(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], uses: i32[], head
   if web.len() == 0 || !edges_agree(f, at, defs, head, h, reads.fills, web) {
     return none;
   }
-  return Loop { hole: h, head: head, offset: reads.offset, fills: reads.fills, web: web, starts: returns_carrier(f, reads.fills, web) };
+  Loop { hole: h, head: head, offset: reads.offset, fills: reads.fills, web: web, starts: returns_carrier(f, reads.fills, web) }
 }
 
 // The compare `ins` tests the hole h against null, and b branches on it.
@@ -195,13 +195,13 @@ function null_branch(defs: ssa.SInst[], uses: i32[], b: ssa.SBlock, ins: ssa.SIn
   if ins.kind_tag != ssa.BinaryIns || ins.ir_kind != ir.EqKind || ins.args.len() != 2 || ins.args[0] != h || !is_zero(defs, ins.args[1]) {
     return false;
   }
-  return b.term.kind_tag == ssa.BrIfTerm && b.term.cond == ins.result && uses[ins.result] == 1 && b.term.t != b.term.f;
+  b.term.kind_tag == ssa.BrIfTerm && b.term.cond == ins.result && uses[ins.result] == 1 && b.term.t != b.term.f
 }
 
 // A block with one predecessor that ends in a jump and holds `count`
 // instructions.
 function arm_of(b: ssa.SBlock, count: i32): bool {
-  return b.preds.len() == 1 && b.insts.len() == count && b.term.kind_tag == ssa.BrTerm;
+  b.preds.len() == 1 && b.insts.len() == count && b.term.kind_tag == ssa.BrTerm
 }
 
 // The fill that the compare `ins` of the block at bi decides: the block ends
@@ -231,7 +231,7 @@ function fill_at(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], uses: i32[], bi: i3
   if j < 0 || last_store.term.target != last_empty.term.target || util.index_of_i32(arms, j) >= 0 {
     return none;
   }
-  return joined(f.blocks[j], Fill { ...none, test: bi, empty: e, store: s, join: j, arms: arms }, [last_empty.id, last_store.id], st.args[1]);
+  joined(f.blocks[j], Fill { ...none, test: bi, empty: e, store: s, join: j, arms: arms }, [last_empty.id, last_store.id], st.args[1])
 }
 
 // `fill` with the result and the carrier that the join jb gives it. sides
@@ -258,7 +258,7 @@ function joined(jb: ssa.SBlock, fill: Fill, sides: i32[], stored: i32): Fill {
   if out.result < 0 {
     return none;
   }
-  return out;
+  out
 }
 
 // `arms` with each empty block that only passes the jump of the block at
@@ -273,7 +273,7 @@ function passed_on(f: ssa.SFunc, at: i32[], own arms: i32[], from: i32): i32[] {
     arms = arms.append(t);
     p = t;
   }
-  return arms;
+  arms
 }
 
 function is_result(fills: Fill[], v: i32): bool {
@@ -282,7 +282,7 @@ function is_result(fills: Fill[], v: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The results of the fills and each phi that carries one of them. Empty when
@@ -315,7 +315,7 @@ function result_web(f: ssa.SFunc, defs: ssa.SInst[], fills: Fill[]): i32[] {
   if web.len() >= 64 || read_outside(f, web) {
     return [];
   }
-  return web;
+  web
 }
 
 // Whether something other than a phi of the web or a return reads a value of
@@ -334,7 +334,7 @@ function read_outside(f: ssa.SFunc, web: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Each edge that gives the hole a null gives each carrier in the block of the
@@ -359,7 +359,7 @@ function edges_agree(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], head: i32, h: i
       }
     }
   }
-  return true;
+  true
 }
 
 // Whether a return gives a carrier and not the result of a fill. The cell
@@ -370,7 +370,7 @@ function returns_carrier(f: ssa.SFunc, fills: Fill[], web: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The instructions that give the hole its start in a predecessor of its
@@ -382,7 +382,7 @@ function start_of(site: Loop, number: i32, id: i32): ssa.SInst[] {
     out = out.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: id + 1, args: [], imm: 0, str: "", counted: false });
     out = out.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: id + 2, args: [id, id + 1], imm: site.offset, str: "", counted: false });
   }
-  return out;
+  out
 }
 
 // The block b with no phi of the web, and with the phi of the hole reading
@@ -406,7 +406,7 @@ function without_web(b: ssa.SBlock, defs: ssa.SInst[], site: Loop, first: i32): 
     }
     insts = insts.append(ssa.SInst { ...ins, args: args });
   }
-  return insts;
+  insts
 }
 
 // f with the cell `number`. Each predecessor slot of the block of the hole
@@ -457,5 +457,5 @@ function with_cell(f: ssa.SFunc, site: Loop, number: i32): ssa.SFunc {
     }
     blocks = blocks.append(ssa.SBlock { id: b.id, insts: insts, term: term, preds: preds });
   }
-  return ssa.SFunc { ...f, nvals: reads + 2 * f.blocks.len(), blocks: blocks };
+  ssa.SFunc { ...f, nvals: reads + 2 * f.blocks.len(), blocks: blocks }
 }

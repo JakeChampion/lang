@@ -30,23 +30,23 @@ function expect_fail_containing(o: test.TestOutcome, needle: string): test.TestO
 }
 
 function test_assert_true_pass(): test.TestOutcome {
-  return expect_pass(test.assert_true(true));
+  expect_pass(test.assert_true(true))
 }
 
 function test_assert_true_fail(): test.TestOutcome {
-  return expect_fail_containing(test.assert_true(false), "assert_true");
+  expect_fail_containing(test.assert_true(false), "assert_true")
 }
 
 function test_assert_false_pass(): test.TestOutcome {
-  return expect_pass(test.assert_false(false));
+  expect_pass(test.assert_false(false))
 }
 
 function test_assert_false_fail(): test.TestOutcome {
-  return expect_fail_containing(test.assert_false(true), "assert_false");
+  expect_fail_containing(test.assert_false(true), "assert_false")
 }
 
 function test_eq_i32_pass(): test.TestOutcome {
-  return expect_pass(test.assert_eq(42, 42));
+  expect_pass(test.assert_eq(42, 42))
 }
 
 function test_eq_i32_fail_message(): test.TestOutcome {
@@ -86,204 +86,204 @@ function test_eq_fail_quotes_empty_actual(): test.TestOutcome {
 }
 
 function test_neq_fail_quotes_both(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_neq("a", "a"),
     "assert_neq: expected != \"a\", got \"a\"",
-  );
+  )
 }
 
 function test_lt_pass(): test.TestOutcome {
-  return expect_pass(test.assert_lt(1, 2));
+  expect_pass(test.assert_lt(1, 2))
 }
 
 function test_lt_fail_quotes_both(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_lt(2, 1),
     "assert_lt: expected \"2\" < \"1\"",
-  );
+  )
 }
 
 function test_le_pass(): test.TestOutcome {
-  return expect_pass(test.assert_le(2, 2));
+  expect_pass(test.assert_le(2, 2))
 }
 
 function test_le_fail_quotes_both(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_le(3, 2),
     "assert_le: expected \"3\" <= \"2\"",
-  );
+  )
 }
 
 function test_gt_pass(): test.TestOutcome {
-  return expect_pass(test.assert_gt(2, 1));
+  expect_pass(test.assert_gt(2, 1))
 }
 
 function test_gt_fail_quotes_both(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_gt(1, 2),
     "assert_gt: expected \"1\" > \"2\"",
-  );
+  )
 }
 
 function test_ge_pass(): test.TestOutcome {
-  return expect_pass(test.assert_ge(2, 2));
+  expect_pass(test.assert_ge(2, 2))
 }
 
 function test_ge_fail_quotes_both(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_ge(1, 2),
     "assert_ge: expected \"1\" >= \"2\"",
-  );
+  )
 }
 
 function test_eq_string_pass(): test.TestOutcome {
-  return expect_pass(test.assert_eq("hello", "hello"));
+  expect_pass(test.assert_eq("hello", "hello"))
 }
 
 function test_eq_string_fail(): test.TestOutcome {
   let o = test.assert_eq("a", "b");
-  return expect_fail_containing(o, "assert_eq");
+  expect_fail_containing(o, "assert_eq")
 }
 
 function test_neq_i32(): test.TestOutcome {
-  return expect_pass(test.assert_neq(1, 2));
+  expect_pass(test.assert_neq(1, 2))
 }
 
 function test_contains_pass(): test.TestOutcome {
-  return expect_pass(test.assert_contains("hello world", "world"));
+  expect_pass(test.assert_contains("hello world", "world"))
 }
 
 function test_contains_fail(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_contains("hello world", "xyz"),
     "assert_contains",
-  );
+  )
 }
 
 function test_starts_with_pass(): test.TestOutcome {
-  return expect_pass(test.assert_starts_with("foobar", "foo"));
+  expect_pass(test.assert_starts_with("foobar", "foo"))
 }
 
 function test_starts_with_fail(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_starts_with("foobar", "bar"),
     "assert_starts_with",
-  );
+  )
 }
 
 function test_ends_with_pass(): test.TestOutcome {
-  return expect_pass(test.assert_ends_with("foobar", "bar"));
+  expect_pass(test.assert_ends_with("foobar", "bar"))
 }
 
 function test_len_pass(): test.TestOutcome {
-  return expect_pass(test.assert_len([1, 2, 3], 3));
+  expect_pass(test.assert_len([1, 2, 3], 3))
 }
 
 function test_len_fail(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_len([1, 2, 3], 5),
     "expected length 5",
-  );
+  )
 }
 
 function test_len_string_pass(): test.TestOutcome {
-  return expect_pass(test.assert_len(["a", "b"], 2));
+  expect_pass(test.assert_len(["a", "b"], 2))
 }
 
 function test_array_starts_with_pass(): test.TestOutcome {
-  return expect_pass(test.assert_array_starts_with(["a", "b", "c"], ["a", "b"]));
+  expect_pass(test.assert_array_starts_with(["a", "b", "c"], ["a", "b"]))
 }
 
 function test_array_starts_with_fail_quotes_both(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_array_starts_with(["a", "b", "c"], ["a", "x"]),
     "assert_array_starts_with: at index 1 expected \"x\", got \"b\"",
-  );
+  )
 }
 
 function test_is_err_pass(): test.TestOutcome {
   let res: Result[i32, string] = Err("no");
-  return expect_pass(test.assert_is_err(res));
+  expect_pass(test.assert_is_err(res))
 }
 
 function test_is_err_fail(): test.TestOutcome {
   let res: Result[i32, string] = Ok(7);
-  return expect_fail_containing(test.assert_is_err(res), "assert_is_err: got Ok");
+  expect_fail_containing(test.assert_is_err(res), "assert_is_err: got Ok")
 }
 
 function test_json_eq_field_pass(): test.TestOutcome {
-  return expect_pass(test.assert_json_eq_field("{\"n\": 3}", "n", 3));
+  expect_pass(test.assert_json_eq_field("{\"n\": 3}", "n", 3))
 }
 
 function test_json_eq_field_fail_quotes_both(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_json_eq_field("{\"s\": \"got\"}", "s", "want"),
     "assert_json_eq_field: at \"s\" expected \"want\", got \"got\"",
-  );
+  )
 }
 
 function test_eq_i32_array_pass(): test.TestOutcome {
-  return expect_pass(test.assert_eq_array([1, 2, 3], [1, 2, 3]));
+  expect_pass(test.assert_eq_array([1, 2, 3], [1, 2, 3]))
 }
 
 function test_eq_i32_array_fail_index(): test.TestOutcome {
   let o = test.assert_eq_array([1, 2, 3], [1, 9, 3]);
-  return expect_fail_containing(o, "index 1");
+  expect_fail_containing(o, "index 1")
 }
 
 function test_in_range_i32_pass(): test.TestOutcome {
-  return expect_pass(test.assert_in_range(5, 0, 10));
+  expect_pass(test.assert_in_range(5, 0, 10))
 }
 
 function test_in_range_i32_fail(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_in_range(11, 0, 10),
     "assert_in_range: \"11\" > upper bound \"10\"",
-  );
+  )
 }
 
 function test_in_range_i64_pass(): test.TestOutcome {
-  return expect_pass(test.assert_in_range(5 as i64, 0 as i64, 10 as i64));
+  expect_pass(test.assert_in_range(5 as i64, 0 as i64, 10 as i64))
 }
 
 function test_in_range_i64_fail(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_in_range(0 as i64 - 1 as i64, 0 as i64, 10 as i64),
     "assert_in_range: \"-1\" < lower bound \"0\"",
-  );
+  )
 }
 
 function test_elapsed_lt_pass(): test.TestOutcome {
-  return expect_pass(test.assert_elapsed_lt(clock.instant(), time.duration_hours(1)));
+  expect_pass(test.assert_elapsed_lt(clock.instant(), time.duration_hours(1)))
 }
 
 function test_elapsed_lt_fail(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_elapsed_lt(clock.instant().sub(time.duration_seconds(10)), time.duration_seconds(1)),
     "us elapsed, expected < 1000000us",
-  );
+  )
 }
 
 function test_close_to_now_pass(): test.TestOutcome {
-  return expect_pass(test.assert_close_to_now(clock.now(), time.duration_hours(1)));
+  expect_pass(test.assert_close_to_now(clock.now(), time.duration_hours(1)))
 }
 
 function test_close_to_now_fail(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_close_to_now(clock.now().sub(time.duration_hours(1)), time.duration_seconds(1)),
     "ms exceeds bound 1000ms",
-  );
+  )
 }
 
 function test_in_range_f64_pass(): test.TestOutcome {
-  return expect_pass(test.assert_in_range(0.5, 0.0, 1.0));
+  expect_pass(test.assert_in_range(0.5, 0.0, 1.0))
 }
 
 function test_in_range_f64_fail(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_in_range(1.5, 0.0, 1.0),
     "assert_in_range: \"1.5\" > upper bound \"1\"",
-  );
+  )
 }
 
 // core/cmp orders NaN above every other value, as assert_le does.
@@ -308,18 +308,18 @@ function test_in_range_f64_nan_orders_last(): test.TestOutcome {
     },
     Pass => {}
   }
-  return expect_pass(test.assert_in_range(0.5, 0.0, nan));
+  expect_pass(test.assert_in_range(0.5, 0.0, nan))
 }
 
 function test_in_range_f32_pass(): test.TestOutcome {
-  return expect_pass(test.assert_in_range(0.5 as f32, 0.0 as f32, 1.0 as f32));
+  expect_pass(test.assert_in_range(0.5 as f32, 0.0 as f32, 1.0 as f32))
 }
 
 function test_in_range_f32_fail(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_in_range(1.5 as f32, 0.0 as f32, 1.0 as f32),
     "assert_in_range: \"1.5\" > upper bound \"1\"",
-  );
+  )
 }
 
 // core/cmp orders NaN above every other value, as assert_le does.
@@ -347,7 +347,7 @@ function test_in_range_f32_nan_orders_last(): test.TestOutcome {
     },
     Pass => {}
   }
-  return expect_pass(test.assert_in_range(half, z, nan));
+  expect_pass(test.assert_in_range(half, z, nan))
 }
 
 function test_in_range_inverted_fails(): test.TestOutcome {
@@ -380,22 +380,22 @@ function test_in_range_inverted_fails(): test.TestOutcome {
     },
     Pass => {}
   }
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_in_range(0.5 as f32, 1.0 as f32, 0.0 as f32),
     "assert_in_range: inverted range",
-  );
+  )
 }
 
 function test_fail_returns_fail_case(): test.TestOutcome {
-  return test.fail("deliberate failure recorded through a dropped handle");
+  test.fail("deliberate failure recorded through a dropped handle")
 }
 
 function test_pass_returns_pass(): test.TestOutcome {
-  return expect_pass(test.pass());
+  expect_pass(test.pass())
 }
 
 function test_fail_returns_fail(): test.TestOutcome {
-  return expect_fail_containing(test.fail("custom message"), "custom message");
+  expect_fail_containing(test.fail("custom message"), "custom message")
 }
 
 function test_dropped_it_result_still_counts(): test.TestOutcome {
@@ -408,7 +408,7 @@ function test_dropped_it_result_still_counts(): test.TestOutcome {
   if sub.emitted_failed.get() != 1 {
     return test.fail("dropped fail lost: emitted_failed=" + sub.emitted_failed.get().to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_unused_subsuite_handle_still_counts(): test.TestOutcome {
@@ -423,7 +423,7 @@ function test_unused_subsuite_handle_still_counts(): test.TestOutcome {
   if sub.emitted_failed.get() != 1 {
     return test.fail("subsuite fail lost: emitted_failed=" + sub.emitted_failed.get().to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_finish_exits_nonzero_for_dropped_result(): test.TestOutcome {
@@ -439,70 +439,70 @@ function test_finish_exits_nonzero_for_dropped_result(): test.TestOutcome {
   }
   let bad = test.new_quiet("dropped-exit-fail");
   bad.it("dropped fail", test_fail_returns_fail_case);
-  return test.assert_eq(bad.finish(), 1);
+  test.assert_eq(bad.finish(), 1)
 }
 
 function nan_f64(): f64 {
   let z: f64 = 0.0;
-  return z / z;
+  z / z
 }
 
 function test_le_nan_fails(): test.TestOutcome {
-  return expect_fail_containing(test.assert_le(nan_f64(), 1.0), "assert_le");
+  expect_fail_containing(test.assert_le(nan_f64(), 1.0), "assert_le")
 }
 
 function test_le_nan_bound_passes(): test.TestOutcome {
-  return expect_pass(test.assert_le(1.0, nan_f64()));
+  expect_pass(test.assert_le(1.0, nan_f64()))
 }
 
 function test_le_pass_still_passes(): test.TestOutcome {
-  return expect_pass(test.assert_le(1.0, 2.0));
+  expect_pass(test.assert_le(1.0, 2.0))
 }
 
 function test_ge_nan_fails(): test.TestOutcome {
-  return expect_fail_containing(test.assert_ge(1.0, nan_f64()), "assert_ge");
+  expect_fail_containing(test.assert_ge(1.0, nan_f64()), "assert_ge")
 }
 
 function test_ge_nan_lhs_passes(): test.TestOutcome {
-  return expect_pass(test.assert_ge(nan_f64(), 1.0));
+  expect_pass(test.assert_ge(nan_f64(), 1.0))
 }
 
 function test_sorted_asc_nan_middle_fails(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_sorted_asc([3.0, nan_f64(), 1.0]),
     "assert_sorted_asc",
-  );
+  )
 }
 
 function test_sorted_asc_nan_last_passes(): test.TestOutcome {
-  return expect_pass(test.assert_sorted_asc([1.0, 3.0, nan_f64()]));
+  expect_pass(test.assert_sorted_asc([1.0, 3.0, nan_f64()]))
 }
 
 function test_unique_two_nans_fails(): test.TestOutcome {
-  return expect_fail_containing(
+  expect_fail_containing(
     test.assert_unique([nan_f64(), nan_f64()]),
     "assert_unique",
-  );
+  )
 }
 
 function test_unique_one_nan_passes(): test.TestOutcome {
-  return expect_pass(test.assert_unique([1.0, nan_f64(), 2.0]));
+  expect_pass(test.assert_unique([1.0, nan_f64(), 2.0]))
 }
 
 function http_resp(): HttpResponse {
-  return http.ok("hello").with_header("X-Kind", "greeting");
+  http.ok("hello").with_header("X-Kind", "greeting")
 }
 
 function test_assert_status_pass(): test.TestOutcome {
-  return expect_pass(testing.assert_status(http_resp(), 200));
+  expect_pass(testing.assert_status(http_resp(), 200))
 }
 
 function test_assert_status_fail(): test.TestOutcome {
-  return expect_fail_containing(testing.assert_status(http_resp(), 404), "assert_status: got 200, expected 404");
+  expect_fail_containing(testing.assert_status(http_resp(), 404), "assert_status: got 200, expected 404")
 }
 
 function test_assert_header_pass(): test.TestOutcome {
-  return expect_pass(testing.assert_header(http_resp(), "x-kind", "greeting"));
+  expect_pass(testing.assert_header(http_resp(), "x-kind", "greeting"))
 }
 
 function test_assert_header_fail(): test.TestOutcome {
@@ -513,113 +513,113 @@ function test_assert_header_fail(): test.TestOutcome {
     },
     Pass => {}
   }
-  return expect_fail_containing(testing.assert_header(http_resp(), "X-Other", "x"), "assert_header: no X-Other header");
+  expect_fail_containing(testing.assert_header(http_resp(), "X-Other", "x"), "assert_header: no X-Other header")
 }
 
 function test_assert_no_header_pass(): test.TestOutcome {
-  return expect_pass(testing.assert_no_header(http_resp(), "X-Other"));
+  expect_pass(testing.assert_no_header(http_resp(), "X-Other"))
 }
 
 function test_assert_no_header_fail(): test.TestOutcome {
-  return expect_fail_containing(testing.assert_no_header(http_resp(), "x-kind"), "assert_no_header: x-kind is \"greeting\"");
+  expect_fail_containing(testing.assert_no_header(http_resp(), "x-kind"), "assert_no_header: x-kind is \"greeting\"")
 }
 
 function test_assert_body_pass(): test.TestOutcome {
-  return expect_pass(testing.assert_body(http_resp(), "hello"));
+  expect_pass(testing.assert_body(http_resp(), "hello"))
 }
 
 function test_assert_body_fail(): test.TestOutcome {
-  return expect_fail_containing(testing.assert_body(http_resp(), "bye"), "assert_body: got \"hello\", expected \"bye\"");
+  expect_fail_containing(testing.assert_body(http_resp(), "bye"), "assert_body: got \"hello\", expected \"bye\"")
 }
 
 function is_even(n: i32): bool {
-  return n % 2 == 0;
+  n % 2 == 0
 }
 
 function test_all_pass(): test.TestOutcome {
-  return expect_pass(test.assert_all([2, 4], is_even));
+  expect_pass(test.assert_all([2, 4], is_even))
 }
 
 function test_all_fail(): test.TestOutcome {
-  return expect_fail_containing(test.assert_all([2, 3], is_even), "assert_all: predicate failed at index 1: value \"3\"");
+  expect_fail_containing(test.assert_all([2, 3], is_even), "assert_all: predicate failed at index 1: value \"3\"")
 }
 
 function test_any_pass(): test.TestOutcome {
-  return expect_pass(test.assert_any([1, 2], is_even));
+  expect_pass(test.assert_any([1, 2], is_even))
 }
 
 function test_any_fail(): test.TestOutcome {
-  return expect_fail_containing(test.assert_any([1, 3], is_even), "assert_any: no element of 2 matched");
+  expect_fail_containing(test.assert_any([1, 3], is_even), "assert_any: no element of 2 matched")
 }
 
 function test_count_pass(): test.TestOutcome {
-  return expect_pass(test.assert_count([1, 2, 4], is_even, 2));
+  expect_pass(test.assert_count([1, 2, 4], is_even, 2))
 }
 
 function test_count_fail(): test.TestOutcome {
-  return expect_fail_containing(test.assert_count([1, 2], is_even, 2), "assert_count: expected 2 matches, got 1");
+  expect_fail_containing(test.assert_count([1, 2], is_even, 2), "assert_count: expected 2 matches, got 1")
 }
 
 function test_one_of_pass(): test.TestOutcome {
-  return expect_pass(test.assert_one_of("b", ["a", "b"]));
+  expect_pass(test.assert_one_of("b", ["a", "b"]))
 }
 
 function test_one_of_fail(): test.TestOutcome {
-  return expect_fail_containing(test.assert_one_of("c", ["a", "b"]), "assert_one_of: \"c\" not in allowed set [\"a\", \"b\"]");
+  expect_fail_containing(test.assert_one_of("c", ["a", "b"]), "assert_one_of: \"c\" not in allowed set [\"a\", \"b\"]")
 }
 
 function test_none_of_pass(): test.TestOutcome {
-  return expect_pass(test.assert_none_of(3, [1, 2]));
+  expect_pass(test.assert_none_of(3, [1, 2]))
 }
 
 function test_none_of_fail(): test.TestOutcome {
-  return expect_fail_containing(test.assert_none_of(2, [1, 2]), "assert_none_of: \"2\" matched forbidden value");
+  expect_fail_containing(test.assert_none_of(2, [1, 2]), "assert_none_of: \"2\" matched forbidden value")
 }
 
 function test_is_some_pass(): test.TestOutcome {
-  return expect_pass(test.assert_is_some(Some("x")));
+  expect_pass(test.assert_is_some(Some("x")))
 }
 
 function test_is_some_fail(): test.TestOutcome {
   let none: Option[string] = None;
-  return expect_fail_containing(test.assert_is_some(none), "assert_is_some: got None");
+  expect_fail_containing(test.assert_is_some(none), "assert_is_some: got None")
 }
 
 function test_is_none_pass(): test.TestOutcome {
   let none: Option[string] = None;
-  return expect_pass(test.assert_is_none(none));
+  expect_pass(test.assert_is_none(none))
 }
 
 function test_is_none_fail(): test.TestOutcome {
-  return expect_fail_containing(test.assert_is_none(Some("x")), "assert_is_none: got Some(\"x\")");
+  expect_fail_containing(test.assert_is_none(Some("x")), "assert_is_none: got Some(\"x\")")
 }
 
 function test_is_some_eq_pass(): test.TestOutcome {
-  return expect_pass(test.assert_is_some_eq(Some(7), 7));
+  expect_pass(test.assert_is_some_eq(Some(7), 7))
 }
 
 function test_is_some_eq_fail(): test.TestOutcome {
-  return expect_fail_containing(test.assert_is_some_eq(Some(7), 8), "assert_is_some_eq: got Some(\"7\"), expected Some(\"8\")");
+  expect_fail_containing(test.assert_is_some_eq(Some(7), 8), "assert_is_some_eq: got Some(\"7\"), expected Some(\"8\")")
 }
 
 function test_is_ok_pass(): test.TestOutcome {
   let ok: Result[i32, string] = Ok(1);
-  return expect_pass(test.assert_is_ok(ok));
+  expect_pass(test.assert_is_ok(ok))
 }
 
 function test_is_ok_fail(): test.TestOutcome {
   let err: Result[i32, string] = Err("e");
-  return expect_fail_containing(test.assert_is_ok(err), "assert_is_ok: got Err");
+  expect_fail_containing(test.assert_is_ok(err), "assert_is_ok: got Err")
 }
 
 function test_is_ok_eq_pass(): test.TestOutcome {
   let ok: Result[string, string] = Ok("a");
-  return expect_pass(test.assert_is_ok_eq(ok, "a"));
+  expect_pass(test.assert_is_ok_eq(ok, "a"))
 }
 
 function test_is_ok_eq_fail(): test.TestOutcome {
   let ok: Result[string, string] = Ok("a");
-  return expect_fail_containing(test.assert_is_ok_eq(ok, "b"), "assert_is_ok_eq: got Ok(\"a\"), expected Ok(\"b\")");
+  expect_fail_containing(test.assert_is_ok_eq(ok, "b"), "assert_is_ok_eq: got Ok(\"a\"), expected Ok(\"b\")")
 }
 
 function main(): i32 {
@@ -719,5 +719,5 @@ function main(): i32 {
   r = r.it("assert_is_ok fail names the value", test_is_ok_fail);
   r = r.it("assert_is_ok_eq pass", test_is_ok_eq_pass);
   r = r.it("assert_is_ok_eq fail names the value", test_is_ok_eq_fail);
-  return r.finish();
+  r.finish()
 }

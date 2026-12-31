@@ -31,7 +31,7 @@ pub function branches(kind: Step): bool {
   if let NotEqualStep | EqualStep | BelowStep | TaggedStep | JumpStep = kind {
     return true;
   }
-  return false;
+  false
 }
 
 pub struct Op { kind: Step, a: string, b: string, target: string }
@@ -50,7 +50,7 @@ pub function registers(arm: bool, width: i32): string[] {
   if width == 32 {
     return ["%eax", "%ecx", "%edx", "%ebx", "%esp", "%ebp", "%esi", "%edi", "%r8d", "%r9d", "%r10d", "%r11d", "%r12d", "%r13d", "%r14d", "%r15d"];
   }
-  return ["%al", "%cl", "%dl", "%bl", "%spl", "%bpl", "%sil", "%dil", "%r8b", "%r9b", "%r10b", "%r11b", "%r12b", "%r13b", "%r14b", "%r15b"];
+  ["%al", "%cl", "%dl", "%bl", "%spl", "%bpl", "%sil", "%dil", "%r8b", "%r9b", "%r10b", "%r11b", "%r12b", "%r13b", "%r14b", "%r15b"]
 }
 
 pub function reg(name: string, arm: bool, width: i32): i32 {
@@ -61,7 +61,7 @@ pub function reg(name: string, arm: bool, width: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function operands(text: string): string[] {
@@ -87,15 +87,15 @@ function operands(text: string): string[] {
   if depth != 0 {
     return [];
   }
-  return out.append(slice_unchecked(text, start, text.len()).to_owned().trim());
+  out.append(slice_unchecked(text, start, text.len()).to_owned().trim())
 }
 
 function op(kind: Step, a: string, b: string): Op {
-  return Op { kind: kind, a: a, b: b, target: "" };
+  Op { kind: kind, a: a, b: b, target: "" }
 }
 
 function arm_source(b: string): bool {
-  return reg(b, true, 64) >= 0 || b == "#0" || b == "#1";
+  reg(b, true, 64) >= 0 || b == "#0" || b == "#1"
 }
 
 function arm_move(name: string, a: string, b: string): Op {
@@ -108,7 +108,7 @@ function arm_move(name: string, a: string, b: string): Op {
   if name == "str" && reg(a, true, 64) >= 0 && frame_slot(b, true) {
     return op(Copy64Step, a, b);
   }
-  return op(UnreadStep, "", "");
+  op(UnreadStep, "", "")
 }
 
 function arm_flags(name: string, a: string, b: string): Op {
@@ -121,14 +121,14 @@ function arm_flags(name: string, a: string, b: string): Op {
   if name == "tst" && b == "#1" && reg(a, true, 64) >= 0 {
     return op(TestTagStep, a, "");
   }
-  return op(UnreadStep, "", "");
+  op(UnreadStep, "", "")
 }
 
 function arm_branch(name: string, args: string[]): Op {
   if name == "tbnz" && args[1] == "#0" && reg(args[0], true, 64) >= 0 {
     return Op { kind: TaggedStep, a: args[0], b: "", target: args[2] };
   }
-  return op(UnreadStep, "", "");
+  op(UnreadStep, "", "")
 }
 
 function arm_three(name: string, args: string[]): Op {
@@ -138,7 +138,7 @@ function arm_three(name: string, args: string[]): Op {
   if name == "cmp" && args[1] == "#16" && args[2] == "lsl #12" && reg(args[0], true, 64) >= 0 {
     return op(CompareFloorStep, args[0], "");
   }
-  return arm_branch(name, args);
+  arm_branch(name, args)
 }
 
 function arm_op(name: string, args: string[]): Op {
@@ -146,7 +146,7 @@ function arm_op(name: string, args: string[]): Op {
     let move = arm_move(name, args[0], args[1]);
     return if move.kind != UnreadStep { move } else { arm_flags(name, args[0], args[1]) };
   }
-  return if args.len() == 3 { arm_three(name, args) } else { op(UnreadStep, "", "") };
+  if args.len() == 3 { arm_three(name, args) } else { op(UnreadStep, "", "") }
 }
 
 function x86_move(name: string, a: string, b: string): Op {
@@ -156,7 +156,7 @@ function x86_move(name: string, a: string, b: string): Op {
   if name == "movl" && reg(b, false, 32) >= 0 && source(a, 32) {
     return op(Copy32Step, a, b);
   }
-  return op(UnreadStep, "", "");
+  op(UnreadStep, "", "")
 }
 
 function x86_bits(name: string, a: string, b: string): Op {
@@ -166,7 +166,7 @@ function x86_bits(name: string, a: string, b: string): Op {
   if name == "andq" && a == "$-3" && reg(b, false, 64) >= 0 {
     return op(ClearTagStep, b, b);
   }
-  return op(UnreadStep, "", "");
+  op(UnreadStep, "", "")
 }
 
 function x86_flags(name: string, a: string, b: string): Op {
@@ -179,7 +179,7 @@ function x86_flags(name: string, a: string, b: string): Op {
   if name == "cmpq" && (a == "$0x10000" || a == "$65536") && reg(b, false, 64) >= 0 {
     return op(CompareFloorStep, b, "");
   }
-  return op(UnreadStep, "", "");
+  op(UnreadStep, "", "")
 }
 
 function x86_op(name: string, args: string[]): Op {
@@ -191,11 +191,11 @@ function x86_op(name: string, args: string[]): Op {
     return move;
   }
   let bits = x86_bits(name, args[0], args[1]);
-  return if bits.kind != UnreadStep { bits } else { x86_flags(name, args[0], args[1]) };
+  if bits.kind != UnreadStep { bits } else { x86_flags(name, args[0], args[1]) }
 }
 
 function source(name: string, width: i32): bool {
-  return reg(name, false, width) >= 0 || name == "$0" || name == "$1" || width == 64 && frame_slot(name, false, true);
+  reg(name, false, width) >= 0 || name == "$0" || name == "$1" || width == 64 && frame_slot(name, false, true)
 }
 
 function header_address(address: string, arm: bool): bool {
@@ -204,7 +204,7 @@ function header_address(address: string, arm: bool): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function equal_branch(name: string, arm: bool): Step {
@@ -215,7 +215,7 @@ function equal_branch(name: string, arm: bool): Step {
   if name == (if arm { "b.eq" } else { "je" }) || !arm && name == "jz" {
     kind = EqualStep;
   }
-  return kind;
+  kind
 }
 
 function branch_kind(name: string, arm: bool): Step {
@@ -226,7 +226,7 @@ function branch_kind(name: string, arm: bool): Step {
   if name == (if arm { "b" } else { "jmp" }) {
     kind = JumpStep;
   }
-  return kind;
+  kind
 }
 
 pub function decode(line: string, arm: bool): Op {
@@ -244,7 +244,7 @@ pub function decode(line: string, arm: bool): Op {
       return Op { kind: kind, a: "", b: "", target: args[0] };
     }
   }
-  return if arm { arm_op(name, args) } else { x86_op(name, args) };
+  if arm { arm_op(name, args) } else { x86_op(name, args) }
 }
 
 function slot_prefix(name: string, prefix: string, suffix: string, arm: bool): bool {
@@ -252,7 +252,7 @@ function slot_prefix(name: string, prefix: string, suffix: string, arm: bool): b
     return false;
   }
   let digits = name.len() - prefix.len() - suffix.len();
-  return !(name[prefix.len()] == b'0' && (digits > 1 || !arm));
+  !(name[prefix.len()] == b'0' && (digits > 1 || !arm))
 }
 
 pub function frame_slot(name: string, arm: bool, input: bool = false): bool {
@@ -280,5 +280,5 @@ pub function frame_slot(name: string, arm: bool, input: bool = false): bool {
     remainder = (remainder * 10 + (c - b'0') as i32) % 8;
     i += 1;
   }
-  return remainder == 0 && (!arm || offset <= 32760) && (!incoming || offset >= 64);
+  remainder == 0 && (!arm || offset <= 32760) && (!incoming || offset >= 64)
 }

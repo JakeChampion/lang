@@ -14,7 +14,7 @@ import "std/utf8";
 struct Vector { name: string, rows: i32, cols: i32, modules: string, data: string }
 
 function vectors(): Vector[] {
-  return [
+  [
     Vector { name: "ascii", rows: 14, cols: 14, modules: "1555576387a74e745c6a976157c17024717fea1506b3b37fff", data: "4665726e203230323621" },
     Vector { name: "digits", rows: 14, cols: 14, modules: "15556e237dc4b234f5633b34164cbf8c58a7ed6699796e7fff", data: "30313233343536373839303132" },
     Vector { name: "c40", rows: 12, cols: 26, modules: "15555557088cd78a82b576302372fcf505ed4f974453c744746331bb4265f65bbf8c76477ffffff", data: "414243444546204748494a20313233204b4c4d4e4f50" },
@@ -28,11 +28,11 @@ function vectors(): Vector[] {
     Vector { name: "upper shift", rows: 14, cols: 14, modules: "155567170c85c3f2ac71effe6577fc7b60f3efb752f70a7fff", data: "636166e9" },
     Vector { name: "c40 then ascii", rows: 20, cols: 20, modules: "1555554d29f655b93213f53c110d00b85e4debee7e3aa9b32fb6a5154c2270d019de48ff2ea123e639b2a5dbf6bac285fffff", data: "4142434445464748494a4b4c4d4e4f505152535455565758595a2e61" },
     Vector { name: "mixed", rows: 22, cols: 22, modules: "1555555b3b93d1d944577cb939837e30d7bf1b9458a97a49284c3ceb12f6b41b5875837171226f4f909759633befb9542c9bfaf894945bf370887fffff", data: "4c6f742034323a204142434445464748494a4b20303030303132333435362078797a" },
-  ];
+  ]
 }
 
 function nibble(c: u8): i32 {
-  return if c >= 97u8 { c as i32 - 87 } else { c as i32 - 48 };
+  if c >= 97u8 { c as i32 - 87 } else { c as i32 - 48 }
 }
 
 // The modules of a vector: the bits of the number before its last bit.
@@ -49,7 +49,7 @@ function modules_of(v: Vector): bool[] {
   for i in from..bits.len() - 1 {
     out = out.append(bits[i]);
   }
-  return out;
+  out
 }
 
 // The ECI assignment and the length of each part of `r`, when the symbol
@@ -61,7 +61,7 @@ function parts_of(r: datamatrix.Reading): string {
       out += " eci " + p.eci.to_string() + ":" + p.bytes.len().to_string();
     }
   }
-  return out;
+  out
 }
 
 function mode_of(r: datamatrix.Reading): string {
@@ -74,24 +74,24 @@ function mode_of(r: datamatrix.Reading): string {
     Some(a) => " append " + a.index.to_string() + " of " + a.total.to_string() + " file " + a.file.to_string(),
     None => "",
   };
-  return mode + parts_of(r) + append + (if r.programming { " programming" } else { "" });
+  mode + parts_of(r) + append + (if r.programming { " programming" } else { "" })
 }
 
 // What a symbol holds, as text: the data in hexadecimal, the FNC1 mode and
 // the ECI assignment of each part.
 function shown(got: Result[datamatrix.Reading, datamatrix.DataMatrixError]): string {
-  return match got {
+  match got {
     Ok(r) => hex.encode(r.bytes()) + mode_of(r),
     Err(e) => e.to_string(),
-  };
+  }
 }
 
 // What the symbol of the data codewords `words` holds.
 function of_words(words: u8[]): string {
-  return match datamatrix.encode_codewords(words, datamatrix.Shape.Square) {
+  match datamatrix.encode_codewords(words, datamatrix.Shape.Square) {
     Ok(c) => shown(c.read()),
     Err(e) => e.to_string(),
-  };
+  }
 }
 
 function test_reference(): test.TestOutcome {
@@ -103,7 +103,7 @@ function test_reference(): test.TestOutcome {
       return test.fail(f"{v.name}: got {got}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The reference uses the ASCII encodation for these two texts, and `encode`
@@ -119,7 +119,7 @@ function test_same_symbol(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // `count` bytes that are not digits and are below 128: one codeword each.
@@ -128,7 +128,7 @@ function letters(count: i32): u8[] {
   for i in 0..count {
     out = out.with(i, (65 + i * 7 % 26) as u8);
   }
-  return out;
+  out
 }
 
 // The data codewords of each symbol, in the sequence of the tables of the
@@ -137,7 +137,7 @@ const CAPACITY: i32[] = [3, 5, 8, 12, 18, 22, 30, 36, 44, 62, 86, 114, 144, 174,
 
 // The rows and the columns that `encode_with` gives for `count` codewords.
 function size_for(count: i32, shape: datamatrix.Shape): string {
-  return match datamatrix.encode_with(letters(count), shape) {
+  match datamatrix.encode_with(letters(count), shape) {
     Ok(c) => {
       let back = match c.read() {
         Ok(r) => r.bytes() == letters(count) && r.corrected == 0,
@@ -146,7 +146,7 @@ function size_for(count: i32, shape: datamatrix.Shape): string {
       return c.rows.to_string() + "x" + c.cols.to_string() + (if back { "" } else { " BAD" });
     },
     Err(e) => e.to_string(),
-  };
+  }
 }
 
 // A symbol that is full, for each size, reads back.
@@ -164,7 +164,7 @@ function test_sizes(): test.TestOutcome {
   for k in [0, 9, 23, 24, 47] {
     shown = shown.append(f"{all[k].rows}x{all[k].cols} {all[k].region_rows}x{all[k].region_cols}");
   }
-  return test.assert_eq(shown.join(", "), "48 sizes, 10x10 8x8, 32x32 14x14, 144x144 22x22, 8x18 6x16, 26x64 24x14");
+  test.assert_eq(shown.join(", "), "48 sizes, 10x10 8x8, 32x32 14x14, 144x144 22x22, 8x18 6x16, 26x64 24x14")
 }
 
 function test_each_size(): test.TestOutcome {
@@ -187,13 +187,13 @@ function test_each_size(): test.TestOutcome {
     // Two sizes have the same number of data codewords as a size before them.
     "8x48 8x64 16x36 8x96 16x48 8x144 12x64 12x88 16x64 20x36 20x44 20x64 22x48 24x48 24x64 26x40 26x48 26x64",
   ];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // One codeword more than a symbol holds gives the next symbol.
 function test_next_size(): test.TestOutcome {
   let got = [size_for(4, datamatrix.Shape.Square), size_for(45, datamatrix.Shape.Square), size_for(6, datamatrix.Shape.Rectangle), size_for(5, datamatrix.Shape.Any), size_for(6, datamatrix.Shape.Any), size_for(9, datamatrix.Shape.Any), size_for(50, datamatrix.Shape.Any), size_for(50, datamatrix.Shape.Extended), size_for(0, datamatrix.Shape.Square)];
-  return test.assert_eq(got.join(" "), "12x12 32x32 8x32 12x12 14x14 8x32 32x32 20x44 10x10");
+  test.assert_eq(got.join(" "), "12x12 32x32 8x32 12x12 14x14 8x32 32x32 20x44 10x10")
 }
 
 function digits(count: i32): u8[] {
@@ -201,7 +201,7 @@ function digits(count: i32): u8[] {
   for i in 0..count {
     out = out.with(i, (48 + i * 3 % 10) as u8);
   }
-  return out;
+  out
 }
 
 function high(count: i32): u8[] {
@@ -209,19 +209,19 @@ function high(count: i32): u8[] {
   for i in 0..count {
     out = out.with(i, (128 + i * 11 % 128) as u8);
   }
-  return out;
+  out
 }
 
 // The rows of the square symbol of `data`, or the error. The symbol must
 // read back.
 function rows_of(data: u8[]): string {
-  return match datamatrix.encode(data) {
+  match datamatrix.encode(data) {
     Ok(c) => match c.read() {
       Ok(r) => if r.bytes() == data { c.rows.to_string() } else { "BAD" },
       Err(e) => e.to_string(),
     },
     Err(e) => e.to_string(),
-  };
+  }
 }
 
 function test_limits(): test.TestOutcome {
@@ -230,7 +230,7 @@ function test_limits(): test.TestOutcome {
     Ok(_) => "a symbol",
     Err(e) => e.to_string(),
   };
-  return test.assert_eq(got.join(", ") + ", " + long, "144, datamatrix: no symbol holds 3117 bytes, 144, datamatrix: no symbol holds 1556 bytes, 144, datamatrix: no symbol holds 1559 bytes, datamatrix: no symbol holds 50 bytes");
+  test.assert_eq(got.join(", ") + ", " + long, "144, datamatrix: no symbol holds 3117 bytes, 144, datamatrix: no symbol holds 1556 bytes, 144, datamatrix: no symbol holds 1559 bytes, datamatrix: no symbol holds 50 bytes")
 }
 
 // Two digits take one codeword. A byte from 128 takes two codewords in the
@@ -240,7 +240,7 @@ function test_encodation(): test.TestOutcome {
   // 6 digits are 3 codewords, and 7 digits are 4. One such byte is 2
   // codewords, two are 4, and three are 5 with the base 256 encodation.
   // 250 such bytes are 253 codewords with a length of two codewords.
-  return test.assert_eq(got.join(" "), "10 12 10 12 12 14 16 64 96");
+  test.assert_eq(got.join(" "), "10 12 10 12 12 14 16 64 96")
 }
 
 // The modules of `c` with `count` modules changed. The changed modules are
@@ -251,7 +251,7 @@ function damaged(c: datamatrix.Code, count: i32): bool[] {
     let at = (3 + 4 * (i / 3)) * c.cols + 3 + 4 * (i % 3);
     m = m.with(at, !m[at]);
   }
-  return m;
+  m
 }
 
 // The modules of `c` with each module of a square of `side` modules
@@ -263,7 +263,7 @@ function burned(c: datamatrix.Code, side: i32): bool[] {
       m = m.with(y * c.cols + x, !m[y * c.cols + x]);
     }
   }
-  return m;
+  m
 }
 
 // The symbol of 12 codewords in 16 by 16 modules has 12 check symbols, so it
@@ -280,7 +280,7 @@ function test_correction(): test.TestOutcome {
     });
   }
   let want = ["Fern 20-26!! 0", "Fern 20-26!! 1", "Fern 20-26!! 2", "Fern 20-26!! 3", "Fern 20-26!! 4", "Fern 20-26!! 5", "Fern 20-26!! 6", "datamatrix: too many errors"];
-  return test.assert_eq(got.join(", "), want.join(", "));
+  test.assert_eq(got.join(", "), want.join(", "))
 }
 
 // The symbol of 144 by 144 modules has 10 blocks, of two lengths. Each block
@@ -298,7 +298,7 @@ function test_blocks(): test.TestOutcome {
       Err(e) => e.to_string(),
     });
   }
-  return test.assert_eq(got.join(", "), "true 0, true 49, true 221, datamatrix: too many errors");
+  test.assert_eq(got.join(", "), "true 0, true 49, true 221, datamatrix: too many errors")
 }
 
 function test_special_codewords(): test.TestOutcome {
@@ -325,7 +325,7 @@ function test_special_codewords(): test.TestOutcome {
       return test.fail(f"{name}: got {got}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_encodations(): test.TestOutcome {
@@ -350,7 +350,7 @@ function test_encodations(): test.TestOutcome {
       return test.fail(f"{name}: got {got}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_bad_data(): test.TestOutcome {
@@ -374,7 +374,7 @@ function test_bad_data(): test.TestOutcome {
       return test.fail(f"{name}: got {got}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_bad_size(): test.TestOutcome {
@@ -383,7 +383,7 @@ function test_bad_size(): test.TestOutcome {
   };
   let got = [shown(datamatrix.decode(12, 12, c.modules)), shown(datamatrix.decode(10, 12, c.modules)), shown(datamatrix.decode(12, 12, c.modules[0:143])), shown(datamatrix.decode(9, 16, c.modules)), shown(datamatrix.decode(0, 0, []))];
   let no = "datamatrix: not the size of a Data Matrix symbol";
-  return test.assert_eq(got.join(", "), ["4665726e", no, no, no, no].join(", "));
+  test.assert_eq(got.join(", "), ["4665726e", no, no, no, no].join(", "))
 }
 
 // True when the left side and the bottom side of `c` are solid, and the top
@@ -397,7 +397,7 @@ function finder_good(c: datamatrix.Code): bool {
   for x in 0..c.cols {
     good = good && c.dark(x, c.rows - 1) && c.dark(x, 0) == (x % 2 == 0);
   }
-  return good;
+  good
 }
 
 function test_finder_lines(): test.TestOutcome {
@@ -409,12 +409,12 @@ function test_finder_lines(): test.TestOutcome {
     };
     got = got.append(c.rows.to_string() + "x" + c.cols.to_string() + " " + finder_good(c).to_string());
   }
-  return test.assert_eq(got.join(", "), "10x10 true, 32x32 true, 120x120 true, 8x32 true, 16x64 true");
+  test.assert_eq(got.join(", "), "10x10 true, 32x32 true, 120x120 true, 8x32 true, 16x64 true")
 }
 
 function test_errors(): test.TestOutcome {
   let got = [datamatrix.DataMatrixError.TooLong(9).to_string(), datamatrix.DataMatrixError.BadSize.message(), datamatrix.DataMatrixError.Damaged.message(), datamatrix.DataMatrixError.BadData.message()];
-  return test.assert_eq(got.join(" | "), "datamatrix: no symbol holds 9 bytes | not the size of a Data Matrix symbol | too many errors | data that the standard does not permit");
+  test.assert_eq(got.join(" | "), "datamatrix: no symbol holds 9 bytes | not the size of a Data Matrix symbol | too many errors | data that the standard does not permit")
 }
 
 function main(): i32 {
@@ -434,5 +434,5 @@ function main(): i32 {
   r = r.it("a size that is not a symbol", test_bad_size);
   r = r.it("the finder lines", test_finder_lines);
   r = r.it("the error values", test_errors);
-  return r.finish();
+  r.finish()
 }

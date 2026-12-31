@@ -10,15 +10,15 @@ import "../ssacreditphi" as phi;
 import "../platforms";
 
 function built(r: Result[guard.Built, guard.BuildError]): guard.Built {
-  return match r { Ok(value) => value, Err(error) => { print(error.message); exit(1); } };
+  match r { Ok(value) => value, Err(error) => { print(error.message); exit(1); } }
 }
 
 function build_failed(r: Result[guard.Built, guard.BuildError], expected: string): bool {
-  return match r { Ok(_) => false, Err(error) => error.message == expected };
+  match r { Ok(_) => false, Err(error) => error.message == expected }
 }
 
 function is_failed(r: Result[guard.Built, guard.BuildError]): bool {
-  return match r { Ok(_) => false, Err(_) => true };
+  match r { Ok(_) => false, Err(_) => true }
 }
 
 function require(ok: bool, id: i32): () {
@@ -28,7 +28,7 @@ function require(ok: bool, id: i32): () {
 }
 
 function must(j: Result[phi.Joined, guard.BuildError], id: i32): phi.Joined {
-  return match j { Ok(value) => value, Err(error) => { print(error.message); exit(id); } };
+  match j { Ok(value) => value, Err(error) => { print(error.message); exit(id); } }
 }
 
 function reject(j: Result[phi.Joined, guard.BuildError], why: string, id: i32): () {
@@ -50,15 +50,15 @@ function blank(n: i32): phi.Value[] {
   for i in 0..n {
     values = values.append(phi.Value { kind: -1, identity: -1, available: 0 });
   }
-  return values;
+  values
 }
 
 function value(kind: i32, identity: i32, available: i32): phi.Value {
-  return phi.Value { kind: kind, identity: identity, available: available };
+  phi.Value { kind: kind, identity: identity, available: available }
 }
 
 function inst(result: i32, args: i32[]): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: result, args: args, imm: 0, str: "", counted: false };
+  ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: result, args: args, imm: 0, str: "", counted: false }
 }
 
 function sparse_id(id: i32, nvals: i32): i32 {
@@ -71,7 +71,7 @@ function sparse_id(id: i32, nvals: i32): i32 {
   if id == 0 {
     return 2147483646;
   }
-  return id * 17;
+  id * 17
 }
 
 function both(a: guard.Arena, block: ssa.SBlock, edges: phi.Edge[], nvals: i32): Result[phi.Joined, guard.BuildError] {
@@ -294,5 +294,5 @@ function main(): i32 {
   actual_checks(platforms.X86LinuxTarget);
   actual_checks(platforms.Wasm32WasiTarget);
   print("guarded physical phi identity controls passed\n");
-  return 0;
+  0
 }

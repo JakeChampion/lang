@@ -27,7 +27,7 @@ function initial(r: value.Interval, register_entry: bool): machine.State {
   cells = cells.append(machine.token(holding.ReturnWord, 0, 0)).append(machine.token(holding.ReturnWord, 0, 1));
   let argument = if register_entry { machine.identity(holding.EntryMemoryWord, 16) } else { machine.identity(holding.ObjectWord, 0) };
   cells = cells.append(argument.low).append(argument.high).append(machine.token(holding.ListHeadWord, 0, 0)).append(machine.token(holding.ListHeadWord, 0, 1));
-  return machine.initial(regs, cells, false, release.NoFamily);
+  machine.initial(regs, cells, false, release.NoFamily)
 }
 
 function simple_address(w: machine.Word, offset: i32, width: i32): i32 {
@@ -38,7 +38,7 @@ function simple_address(w: machine.Word, offset: i32, width: i32): i32 {
   if machine.pointer(w, holding.ObjectWord) && machine.extent(at, -16, 0, width) {
     return (at as i32 + 16) / 4;
   }
-  return -1;
+  -1
 }
 
 function address(s: machine.State, r: value.Interval, op: isa.Op): i32 {
@@ -53,21 +53,21 @@ function address(s: machine.State, r: value.Interval, op: isa.Op): i32 {
     return -1;
   }
   let index = s.regs[op.index];
-  return if machine.same_word(index, capacityword.numeric(r, value.expected(r))) { 18 + op.offset / 4 } else { -1 };
+  if machine.same_word(index, capacityword.numeric(r, value.expected(r))) { 18 + op.offset / 4 } else { -1 }
 }
 
 function store(s: machine.State, r: value.Interval, at: i32, width: i32, w: machine.Word): machine.State {
   if at >= 4 && at + width / 32 <= 14 {
     return machine.put(s, at, width, w);
   }
-  return heap_store(s, r, at, width, w);
+  heap_store(s, r, at, width, w)
 }
 
 function heap_store(s: machine.State, r: value.Interval, at: i32, width: i32, w: machine.Word): machine.State {
   if at == 2 && width == 32 && s.zeros == 0 && machine.same_half(w.low, capacityword.zero(r)) {
     return machine.put(machine.State { ...s, zeros: 1 }, at, width, w);
   }
-  return link_store(s, at, width, w);
+  link_store(s, at, width, w)
 }
 
 function link_store(s: machine.State, at: i32, width: i32, w: machine.Word): machine.State {
@@ -77,7 +77,7 @@ function link_store(s: machine.State, at: i32, width: i32, w: machine.Word): mac
   if at == 18 && width == 64 && s.slots == 0 {
     return machine.put(machine.State { ...s, slots: 1 }, at, width, w);
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -94,17 +94,17 @@ function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.St
     return machine.State { ...s, ok: false };
   }
   let loaded = capacityword.read(s, r, simple_address(s.regs[4], 0, 64), 64);
-  return machine.write(machine.write(s, 4, machine.identity(holding.StackWord, sp + 8)), op.destination, loaded);
+  machine.write(machine.write(s, 4, machine.identity(holding.StackWord, sp + 8)), op.destination, loaded)
 }
 
 function movement(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  return match op.kind {
+  match op.kind {
     instruction.MoveIns => machine.write(s, op.destination, capacityword.narrowed(r, s.regs[op.source], op.width)),
     instruction.LoadIns => machine.write(s, op.destination, capacityword.read(s, r, address(s, r, op), op.width)),
     instruction.StoreIns => store(s, r, address(s, r, op), op.width, s.regs[op.source]),
     instruction.MoveImmediateIns => machine.write(s, op.destination, capacityword.narrowed(r, capacityword.numeric(r, value.number(r, op.immediate as i64)), op.width)),
     _ => stack_step(s, r, op),
-  };
+  }
 }
 
 function arithmetic(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -117,7 +117,7 @@ function arithmetic(s: machine.State, r: value.Interval, op: isa.Op): machine.St
   if !capacityword.nonnegative(r, v) {
     return machine.State { ...s, ok: false };
   }
-  return machine.write(machine.State { ...s, flags: condition.unknown_flags() }, op.destination, capacityword.numeric(r, v));
+  machine.write(machine.State { ...s, flags: condition.unknown_flags() }, op.destination, capacityword.numeric(r, v))
 }
 
 function lea(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -132,7 +132,7 @@ function lea(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   if machine.pointer(w, holding.StackWord) && at >= -(40 as i64) && at <= 8 as i64 {
     return machine.write(s, op.destination, machine.identity(holding.StackWord, at as i32));
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function dependency_call(s: machine.State, r: value.Interval, pc: i32, op: isa.Op): machine.State {
@@ -145,7 +145,7 @@ function dependency_call(s: machine.State, r: value.Interval, pc: i32, op: isa.O
   called = machine.put(called, 6, 64, s.regs[1]);
   called = machine.put(called, 4, 64, s.regs[2]);
   called = machine.put(called, 12, 64, capacityword.numeric(r, value.expected(r)));
-  return machine.State { ...called, call_return: next, flags: condition.unknown_flags() };
+  machine.State { ...called, call_return: next, flags: condition.unknown_flags() }
 }
 
 function extended(s: machine.State, r: value.Interval, pc: i32, op: isa.Op): machine.State {
@@ -158,11 +158,11 @@ function extended(s: machine.State, r: value.Interval, pc: i32, op: isa.Op): mac
   if op.kind == instruction.CallIns {
     return dependency_call(s, r, pc, op);
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function expected_register(r: value.Interval, reg: i32): machine.Word {
-  return match reg {
+  match reg {
     0 => machine.identity(holding.ObjectWord, 0),
     1 => capacityword.numeric(r, value.expected(r)),
     2 => machine.identity(holding.ObjectWord, -16),
@@ -170,7 +170,7 @@ function expected_register(r: value.Interval, reg: i32): machine.Word {
     7 => machine.identity(holding.ListHeadWord, 0),
     8 => machine.identity(holding.FreeListWord, 0),
     _ => machine.identity(holding.EntryRegisterWord, reg),
-  };
+  }
 }
 
 function expected_scratch(s: machine.State, r: value.Interval): machine.Half[] {
@@ -184,7 +184,7 @@ function expected_scratch(s: machine.State, r: value.Interval): machine.Half[] {
     expected = machine.put(expected, 12, 64, capacityword.numeric(r, value.expected(r)));
     cells = expected.cells;
   }
-  return cells;
+  cells
 }
 
 function finished(s: machine.State, r: value.Interval, register_entry: bool): bool {
@@ -202,12 +202,12 @@ function finished(s: machine.State, r: value.Interval, register_entry: bool): bo
       return false;
     }
   }
-  return true;
+  true
 }
 
 function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool): bool {
   let ops = machine.Instructions { movement: movement, arithmetic: arithmetic, lea: lea, number: capacityword.number, nonnegative: capacityword.nonnegative, compare: value.compare, extended: extended };
-  return machine.path(p, r, register_entry, initial(r, register_entry), ops, expected_register, finished);
+  machine.path(p, r, register_entry, initial(r, register_entry), ops, expected_register, finished)
 }
 
 pub function check(output: string): bool {
@@ -221,7 +221,7 @@ pub function check(output: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function check_native_record(output: string): bool {
@@ -235,5 +235,5 @@ pub function check_native_record(output: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }

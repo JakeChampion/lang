@@ -198,7 +198,7 @@ impl error.Error for QrError {}
 impl cmp.Display for QrError {}
 
 pub function (e: QrError) message(): string {
-  return match e {
+  match e {
     TooLong(n) => "qr: no permitted version holds " + n.to_string() + " bytes",
     BadVersion(v) => "qr: version " + v.to_string() + " is not permitted",
     BadMask(m) => "qr: mask " + m.to_string() + " is not in -1 to 7",
@@ -208,11 +208,11 @@ pub function (e: QrError) message(): string {
     NoFormat => "qr: the format information is not readable",
     Damaged => "qr: the symbol has more errors than its level corrects",
     BadData => "qr: the data of the symbol is not valid",
-  };
+  }
 }
 
 pub function (e: QrError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 // A segment in `mode` with no ECI assignment.
@@ -221,12 +221,12 @@ pub function segment(mode: Mode, bytes: [u8]): Segment {
   for b in bytes {
     copy = copy.append(b);
   }
-  return Segment { mode: mode, eci: -1, bytes: copy };
+  Segment { mode: mode, eci: -1, bytes: copy }
 }
 
 // A message of `segments` with no FNC1 mode and no structured append.
 pub function plain(segments: Segment[]): Message {
-  return Message { segments: segments, fnc1: Off, append: None };
+  Message { segments: segments, fnc1: Off, append: None }
 }
 
 // The bytes of each segment of the message, in sequence.
@@ -235,7 +235,7 @@ pub function (m: Message) bytes(): u8[] {
   for s in m.segments {
     out = out.concat(s.bytes);
   }
-  return out;
+  out
 }
 ```
 
@@ -269,7 +269,7 @@ const BLOCKS: i32[] = [
 
 // The row of a level in the tables.
 function level_row(ecc: Ecc): i32 {
-  return match ecc { Low => 0, Medium => 1, Quartile => 2, High => 3 };
+  match ecc { Low => 0, Medium => 1, Quartile => 2, High => 3 }
 }
 
 // The two bits of a level in the format information, by its row.
@@ -292,13 +292,13 @@ function raw_modules(v: i32): i32 {
       n -= 36;
     }
   }
-  return n;
+  n
 }
 
 // The data codewords of version `v` at the level in row `e`.
 function data_codewords(v: i32, e: i32): i32 {
   let k = e * 40 + v - 1;
-  return raw_modules(v) / 8 - ECC_PER_BLOCK[k] * BLOCKS[k];
+  raw_modules(v) / 8 - ECC_PER_BLOCK[k] * BLOCKS[k]
 }
 
 // The bits of the character count of each mode, for versions 1 to 9, 10 to
@@ -306,19 +306,19 @@ function data_codewords(v: i32, e: i32): i32 {
 const COUNT_BITS: i32[] = [10, 12, 14, 9, 11, 13, 8, 16, 16, 8, 10, 12];
 
 function mode_row(mode: Mode): i32 {
-  return match mode { Numeric => 0, Alphanumeric => 1, Byte => 2, Kanji => 3 };
+  match mode { Numeric => 0, Alphanumeric => 1, Byte => 2, Kanji => 3 }
 }
 
 // The bits of the character count of `mode` in version `v`.
 function count_bits(mode: Mode, v: i32): i32 {
   let class = if v < 10 { 0 } else if v < 27 { 1 } else { 2 };
-  return COUNT_BITS[mode_row(mode) * 3 + class];
+  COUNT_BITS[mode_row(mode) * 3 + class]
 }
 
 // The greatest number of bytes that `version` holds at the level `ecc`, in
 // one segment in byte mode.
 pub function capacity(version: i32, ecc: Ecc): i32 {
-  return (data_codewords(version, level_row(ecc)) * 8 - 4 - count_bits(Byte, version)) / 8;
+  (data_codewords(version, level_row(ecc)) * 8 - 4 - count_bits(Byte, version)) / 8
 }
 ```
 
@@ -329,13 +329,13 @@ pub function capacity(version: i32, ecc: Ecc): i32 {
 // The smallest symbol that holds `data` at the level `ecc`, with the mask
 // that has the lowest penalty.
 pub function encode(data: [u8], ecc: Ecc): Result[Code, QrError] {
-  return encode_with(data, ecc, 1, 40, -1);
+  encode_with(data, ecc, 1, 40, -1)
 }
 
 // The smallest symbol from `min_version` to `max_version` that holds `data`
 // at the level `ecc`. A `mask` of -1 selects the mask with the lowest penalty.
 pub function encode_with(data: [u8], ecc: Ecc, min_version: i32, max_version: i32, mask: i32): Result[Code, QrError] {
-  return encode_message(plain([segment(Byte, data)]), ecc, min_version, max_version, mask);
+  encode_message(plain([segment(Byte, data)]), ecc, min_version, max_version, mask)
 }
 
 // The error for a range of versions or a mask that is not permitted.
@@ -349,7 +349,7 @@ function bad_range(min_version: i32, max_version: i32, mask: i32): Option[QrErro
   if mask < -1 || mask > 7 {
     return Some(BadMask(mask));
   }
-  return None;
+  None
 }
 
 // The smallest symbol from `min_version` to `max_version` that holds the
@@ -384,7 +384,7 @@ pub function encode_message(m: Message, ecc: Ecc, min_version: i32, max_version:
       modules = modules.with(i, true);
     }
   }
-  return Ok(Code { version: v, ecc: ecc, mask: m, size: size, modules: modules });
+  Ok(Code { version: v, ecc: ecc, mask: m, size: size, modules: modules })
 }
 ```
 
@@ -404,7 +404,7 @@ function put_bits(own out: u8[], at: i32, value: i32, len: i32): u8[] {
       out = out.with(p >> 3, out[p >> 3] | (128 >> (p & 7)) as u8);
     }
   }
-  return out;
+  out
 }
 
 // A bit stream in `data`, with `at` bits written.
@@ -412,7 +412,7 @@ struct Bits { data: u8[], at: i32 }
 
 function push(own b: Bits, value: i32, len: i32): Bits {
   let at = b.at;
-  return Bits { data: put_bits(b.data, at, value, len), at: at + len };
+  Bits { data: put_bits(b.data, at, value, len), at: at + len }
 }
 
 // The nine characters of alphanumeric mode after the digits and the
@@ -433,7 +433,7 @@ function alnum_value(b: u8): i32 {
       return 36 + i;
     }
   }
-  return -1;
+  -1
 }
 
 function digit_units(bytes: u8[]): Option[i32[]] {
@@ -445,7 +445,7 @@ function digit_units(bytes: u8[]): Option[i32[]] {
     }
     out = out.with(i, d);
   }
-  return Some(out);
+  Some(out)
 }
 
 // In an FNC1 mode, alphanumeric mode writes `%` as `%%`, and writes the
@@ -466,7 +466,7 @@ function alnum_units(bytes: u8[], fnc1: bool): Option[i32[]] {
     }
     after_gs = gs;
   }
-  return Some(out);
+  Some(out)
 }
 
 function byte_units(bytes: u8[]): i32[] {
@@ -474,7 +474,7 @@ function byte_units(bytes: u8[]): i32[] {
   for i in 0..bytes.len() {
     out = out.with(i, bytes[i] as i32);
   }
-  return out;
+  out
 }
 
 // The 13-bit value of each Shift JIS code from 0x8140 to 0x9FFC and from
@@ -493,25 +493,25 @@ function kanji_units(bytes: u8[]): Option[i32[]] {
     }
     out = out.with(i, (rest >> 8) * 192 + (rest & 255));
   }
-  return Some(out);
+  Some(out)
 }
 
 // The values that a segment writes, one for each character, or None when
 // its bytes do not fit its mode.
 function units(s: Segment, fnc1: bool): Option[i32[]] {
-  return match s.mode {
+  match s.mode {
     Numeric => digit_units(s.bytes),
     Alphanumeric => alnum_units(s.bytes, fnc1),
     Byte => Some(byte_units(s.bytes)),
     Kanji => kanji_units(s.bytes),
-  };
+  }
 }
 
 function fnc1_on(f: Fnc1): bool {
-  return match f {
+  match f {
     Off => false,
     _ => true,
-  };
+  }
 }
 
 // The values of each segment of the message.
@@ -528,7 +528,7 @@ function units_of(m: Message): Result[i32[][], QrError] {
     };
     all = all.append(u);
   }
-  return Ok(all);
+  Ok(all)
 }
 
 function header_fits(m: Message): bool {
@@ -540,7 +540,7 @@ function header_fits(m: Message): bool {
   if let Some(a) = m.append {
     return a.total >= 1 && a.total <= 16 && a.index >= 0 && a.index < a.total && a.parity >= 0 && a.parity <= 255;
   }
-  return true;
+  true
 }
 
 // The bits of the last one or two digits of a numeric segment.
@@ -548,17 +548,17 @@ const DIGIT_TAIL: i32[] = [0, 4, 7];
 
 // The bits of `n` characters of `mode`.
 function data_bits(mode: Mode, n: i32): i32 {
-  return match mode {
+  match mode {
     Numeric => n / 3 * 10 + DIGIT_TAIL[n % 3],
     Alphanumeric => n / 2 * 11 + n % 2 * 6,
     Byte => n * 8,
     Kanji => n * 13,
-  };
+  }
 }
 
 // The bits of an ECI assignment number: one, two or three bytes.
 function eci_bits(n: i32): i32 {
-  return if n < 128 { 8 } else if n < 16384 { 16 } else { 24 };
+  if n < 128 { 8 } else if n < 16384 { 16 } else { 24 }
 }
 
 // True when version `v` at the level in row `e` holds the message. `all`
@@ -586,18 +586,18 @@ function holds(m: Message, all: i32[][], v: i32, e: i32): bool {
     }
     bits += 4 + width + data_bits(s.mode, n);
   }
-  return bits <= data_codewords(v, e) * 8;
+  bits <= data_codewords(v, e) * 8
 }
 
 function write_header(own b: Bits, m: Message): Bits {
   if let Some(a) = m.append {
     b = push(push(push(push(b, 3, 4), a.index, 4), a.total - 1, 4), a.parity, 8);
   }
-  return match m.fnc1 {
+  match m.fnc1 {
     Off => b,
     Gs1 => push(b, 5, 4),
     Application(n) => push(push(b, 9, 4), n, 8),
-  };
+  }
 }
 
 // The first bits of the designator give its length: `0`, `10` or `110`.
@@ -605,7 +605,7 @@ function write_eci(own b: Bits, n: i32): Bits {
   let len = eci_bits(n);
   // The bits at the top of the designator give its length.
   let top = if len == 8 { 0 } else if len == 16 { 0x8000 } else { 0xc00000 };
-  return push(push(b, 7, 4), top | n, len);
+  push(push(b, 7, 4), top | n, len)
 }
 
 function write_digits(own b: Bits, u: i32[]): Bits {
@@ -620,7 +620,7 @@ function write_digits(own b: Bits, u: i32[]): Bits {
   if u.len() - i == 1 {
     return push(b, u[i], 4);
   }
-  return b;
+  b
 }
 
 function write_pairs(own b: Bits, u: i32[]): Bits {
@@ -632,23 +632,23 @@ function write_pairs(own b: Bits, u: i32[]): Bits {
   if i < u.len() {
     return push(b, u[i], 6);
   }
-  return b;
+  b
 }
 
 function write_each(own b: Bits, u: i32[], len: i32): Bits {
   for x in u {
     b = push(b, x, len);
   }
-  return b;
+  b
 }
 
 function write_units(own b: Bits, mode: Mode, u: i32[]): Bits {
-  return match mode {
+  match mode {
     Numeric => write_digits(b, u),
     Alphanumeric => write_pairs(b, u),
     Byte => write_each(b, u, 8),
     Kanji => write_each(b, u, 13),
-  };
+  }
 }
 
 // The data codewords of the message in version `v` at the level in row
@@ -674,7 +674,7 @@ function message_codewords(m: Message, all: i32[][], v: i32, e: i32): u8[] {
     pad = if pad == 236 as u8 { 17 as u8 } else { 236 as u8 };
     k += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -697,23 +697,23 @@ struct Layout { blocks: i32, short: i32, short_len: i32, ecc_len: i32 }
 function layout(v: i32, e: i32): Layout {
   let k = e * 40 + v - 1;
   let raw = raw_modules(v) / 8;
-  return Layout { blocks: BLOCKS[k], short: BLOCKS[k] - raw % BLOCKS[k], short_len: raw / BLOCKS[k] - ECC_PER_BLOCK[k], ecc_len: ECC_PER_BLOCK[k] };
+  Layout { blocks: BLOCKS[k], short: BLOCKS[k] - raw % BLOCKS[k], short_len: raw / BLOCKS[k] - ECC_PER_BLOCK[k], ecc_len: ECC_PER_BLOCK[k] }
 }
 
 // The data codewords of block `b`.
 function (l: Layout) len(b: i32): i32 {
-  return if b < l.short { l.short_len } else { l.short_len + 1 };
+  if b < l.short { l.short_len } else { l.short_len + 1 }
 }
 
 // The place in the symbol of data codeword `i` of block `b`.
 function (l: Layout) data_at(b: i32, i: i32): i32 {
-  return if i < l.short_len { i * l.blocks + b } else { l.short_len * l.blocks + b - l.short };
+  if i < l.short_len { i * l.blocks + b } else { l.short_len * l.blocks + b - l.short }
 }
 
 // The place in the symbol of error correction codeword `j` of block `b`,
 // in a symbol with `data` data codewords.
 function (l: Layout) ecc_at(data: i32, b: i32, j: i32): i32 {
-  return data + j * l.blocks + b;
+  data + j * l.blocks + b
 }
 
 // All the codewords of version `v` at the level in row `e`, in the order of the symbol.
@@ -735,7 +735,7 @@ function interleave(data: u8[], v: i32, e: i32): u8[] {
     }
     start += len;
   }
-  return out;
+  out
 }
 ```
 
@@ -749,7 +749,7 @@ The function patterns are the three finder patterns with their separators, the t
 <<function patterns>>=
 // Sets the module at column `x` and row `y` as part of a function pattern.
 function fix(own g: u8[], size: i32, x: i32, y: i32, dark: bool): u8[] {
-  return g.with(y * size + x, if dark { 3 as u8 } else { 2 as u8 });
+  g.with(y * size + x, if dark { 3 as u8 } else { 2 as u8 })
 }
 
 function function_patterns(v: i32, size: i32): u8[] {
@@ -775,12 +775,12 @@ function function_patterns(v: i32, size: i32): u8[] {
   if v >= 7 {
     g = draw_version(g, size, v);
   }
-  return g;
+  g
 }
 
 // The distance from (0, 0) in the maximum norm.
 function ring(dx: i32, dy: i32): i32 {
-  return dx.abs().max(dy.abs());
+  dx.abs().max(dy.abs())
 }
 
 // A finder pattern centered at (`cx`, `cy`), with its separator.
@@ -795,7 +795,7 @@ function finder(own g: u8[], size: i32, cx: i32, cy: i32): u8[] {
       }
     }
   }
-  return g;
+  g
 }
 
 // An alignment pattern centered at (`cx`, `cy`).
@@ -805,7 +805,7 @@ function alignment(own g: u8[], size: i32, cx: i32, cy: i32): u8[] {
       g = fix(g, size, cx + dx, cy + dy, ring(dx, dy) != 1);
     }
   }
-  return g;
+  g
 }
 
 // The centers of the alignment patterns on each axis (annex E). The spaces
@@ -825,7 +825,7 @@ function alignment_positions(v: i32, size: i32): i32[] {
     pos -= step;
     i -= 1;
   }
-  return out;
+  out
 }
 
 // The 15 bits of the format information: the level and the mask, with a
@@ -836,11 +836,11 @@ function format_bits(e: i32, mask: i32): i32 {
   for i in 0..10 {
     rem = rem << 1 ^ (rem >> 9) * 1335;
   }
-  return (data << 10 | rem & 1023) ^ 21522;
+  (data << 10 | rem & 1023) ^ 21522
 }
 
 function bit(x: i32, i: i32): bool {
-  return (x >> i & 1) != 0;
+  (x >> i & 1) != 0
 }
 
 // The column and the row of bit `i` of the format information, in the
@@ -855,7 +855,7 @@ function format_near(i: i32): (i32, i32) {
   if i == 8 {
     return (7, 8);
   }
-  return (14 - i, 8);
+  (14 - i, 8)
 }
 
 // The column and the row of bit `i` of the format information, in the
@@ -864,7 +864,7 @@ function format_far(size: i32, i: i32): (i32, i32) {
   if i < 8 {
     return (size - 1 - i, 8);
   }
-  return (8, size - 15 + i);
+  (8, size - 15 + i)
 }
 
 // The two copies of the format information, and the dark module.
@@ -875,7 +875,7 @@ function draw_format(own g: u8[], size: i32, bits: i32): u8[] {
     let (fx, fy) = format_far(size, i);
     g = fix(g, size, fx, fy, bit(bits, i));
   }
-  return fix(g, size, 8, size - 8, true);
+  fix(g, size, 8, size - 8, true)
 }
 
 // The two copies of the version information: the version with a BCH (18, 6) code.
@@ -891,7 +891,7 @@ function draw_version(own g: u8[], size: i32, v: i32): u8[] {
     g = fix(g, size, a, b, bit(bits, i));
     g = fix(g, size, b, a, bit(bits, i));
   }
-  return g;
+  g
 }
 ```
 
@@ -924,7 +924,7 @@ function data_places(g: u8[], size: i32): i32[] {
     }
     right -= 2;
   }
-  return out;
+  out
 }
 
 function place(own g: u8[], size: i32, words: u8[]): u8[] {
@@ -934,7 +934,7 @@ function place(own g: u8[], size: i32, words: u8[]): u8[] {
       g = g.with((places[i] >> 8) * size + (places[i] & 255), 1 as u8);
     }
   }
-  return g;
+  g
 }
 ```
 
@@ -945,7 +945,7 @@ A mask changes the color of each module that is not part of a function pattern, 
 ```fern
 <<masks>>=
 function mask_hit(mask: i32, x: i32, y: i32): bool {
-  return match mask {
+  match mask {
     0 => (x + y) % 2 == 0,
     1 => y % 2 == 0,
     2 => x % 3 == 0,
@@ -954,7 +954,7 @@ function mask_hit(mask: i32, x: i32, y: i32): bool {
     5 => x * y % 2 + x * y % 3 == 0,
     6 => (x * y % 2 + x * y % 3) % 2 == 0,
     _ => ((x + y) % 2 + x * y % 3) % 2 == 0,
-  };
+  }
 }
 
 function apply_mask(own g: u8[], size: i32, mask: i32): u8[] {
@@ -966,7 +966,7 @@ function apply_mask(own g: u8[], size: i32, mask: i32): u8[] {
       }
     }
   }
-  return g;
+  g
 }
 
 // The mask with the lowest penalty. The penalty counts the format
@@ -981,7 +981,7 @@ function best_mask(g: u8[], size: i32, e: i32): i32 {
       lowest = p;
     }
   }
-  return best;
+  best
 }
 ```
 
@@ -1016,7 +1016,7 @@ function penalty(g: u8[], size: i32): i32 {
     dark += (g[i] & 1) as i32;
   }
   let total = size * size;
-  return p + (dark * 2 - total).abs() * 10 / total * 10;
+  p + (dark * 2 - total).abs() * 10 / total * 10
 }
 
 // Rules 1 and 3 on the line of `size` modules from `start`, `stride` apart.
@@ -1046,7 +1046,7 @@ function line_penalty(g: u8[], size: i32, start: i32, stride: i32): i32 {
       }
     }
   }
-  return p;
+  p
 }
 
 // The modules `1011101` from position `i` of the line.
@@ -1057,7 +1057,7 @@ function finder_like(g: u8[], size: i32, start: i32, stride: i32, i: i32): bool 
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Four light modules from position `i` of the line. A module outside the symbol is light.
@@ -1067,7 +1067,7 @@ function light_run(g: u8[], size: i32, start: i32, stride: i32, i: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -1109,12 +1109,12 @@ pub function decode(size: i32, modules: [bool]): Result[Reading, QrError] {
 // The place in the modules of column `x` and row `y`. A symbol in a mirror
 // has its rows and its columns exchanged.
 function place_of(size: i32, x: i32, y: i32, mirrored: bool): i32 {
-  return if mirrored { x * size + y } else { y * size + x };
+  if mirrored { x * size + y } else { y * size + x }
 }
 
 // The data of the symbol.
 pub function (c: Code) read(): Result[Reading, QrError] {
-  return decode(c.size, c.modules);
+  decode(c.size, c.modules)
 }
 
 function read_symbol(size: i32, m: [bool], format: Format, mirrored: bool): Result[Reading, QrError] {
@@ -1127,16 +1127,16 @@ function read_symbol(size: i32, m: [bool], format: Format, mirrored: bool): Resu
   let words = read_codewords(function_patterns(v, size), size, m, mask, mirrored);
   let (data, corrected) = correct(words, v, e)?;
   let message = parse(data, v)?;
-  return Ok(Reading { version: v, ecc: level_of(e), mask: mask, message: message, corrected: corrected, mirrored: mirrored });
+  Ok(Reading { version: v, ecc: level_of(e), mask: mask, message: message, corrected: corrected, mirrored: mirrored })
 }
 
 function level_of(e: i32): Ecc {
-  return match e {
+  match e {
     0 => Low,
     1 => Medium,
     2 => Quartile,
     _ => High,
-  };
+  }
 }
 
 // The row of the level times 8, plus the mask, of the valid format
@@ -1152,7 +1152,7 @@ function nearest_format(raw: i32): (i32, i32) {
       least = d;
     }
   }
-  return (best, least);
+  (best, least)
 }
 
 // The format information of a symbol. `row` is the level times 8, plus the
@@ -1176,14 +1176,14 @@ function read_format(size: i32, m: [bool], mirrored: bool): Format {
   }
   let (a, da) = nearest_format(near);
   let (b, db) = nearest_format(far);
-  return Format { row: if da <= db { a } else { b }, least: da.min(db), sum: if a == b { da + db } else { 30 } };
+  Format { row: if da <= db { a } else { b }, least: da.min(db), sum: if a == b { da + db } else { 30 } }
 }
 
 // Whether `f` shows that the symbol has the orientation of `f`. In the
 // other orientation, the two copies have 5 errors or more together. Thus
 // a symbol with 2 errors or fewer there has one orientation that is certain.
 function certain(f: Format): bool {
-  return f.sum <= 2;
+  f.sum <= 2
 }
 
 // The codewords of the symbol, in the sequence of the placement, with the
@@ -1198,7 +1198,7 @@ function read_codewords(g: u8[], size: i32, m: [bool], mask: i32, mirrored: bool
       out = out.with(i >> 3, out[i >> 3] | (128 >> (i & 7)) as u8);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -1235,7 +1235,7 @@ function correct(words: u8[], v: i32, e: i32): Result[(u8[], i32), QrError] {
     changed += good.errors;
     start += len;
   }
-  return Ok((out, changed));
+  Ok((out, changed))
 }
 ```
 
@@ -1254,7 +1254,7 @@ function take(data: u8[], at: i32, len: i32): i32 {
     let p = at + i;
     v = v << 1 | (data[p >> 3] >> 7 - (p & 7) & 1) as i32;
   }
-  return v;
+  v
 }
 
 // The state of the reader: the bit after the last one that it read, the
@@ -1273,12 +1273,12 @@ function parse(data: u8[], v: i32): Result[Message, QrError] {
     };
     s = next;
   }
-  return Ok(Message { segments: s.segments, fnc1: s.fnc1, append: s.append });
+  Ok(Message { segments: s.segments, fnc1: s.fnc1, append: s.append })
 }
 
 // The stream after the part with the mode indicator `mode`.
 function read_part(own s: Stream, data: u8[], mode: i32, v: i32): Option[Stream] {
-  return match mode {
+  match mode {
     1 => read_segment(s, data, Numeric, v),
     2 => read_segment(s, data, Alphanumeric, v),
     4 => read_segment(s, data, Byte, v),
@@ -1288,7 +1288,7 @@ function read_part(own s: Stream, data: u8[], mode: i32, v: i32): Option[Stream]
     7 => read_eci(s, data),
     9 => read_application(s, data),
     _ => None,
-  };
+  }
 }
 
 function read_append(own s: Stream, data: u8[]): Option[Stream] {
@@ -1296,14 +1296,14 @@ function read_append(own s: Stream, data: u8[]): Option[Stream] {
     return None;
   }
   let a = Append { index: take(data, s.at, 4), total: take(data, s.at + 4, 4) + 1, parity: take(data, s.at + 8, 8) };
-  return Some(Stream { ...s, at: s.at + 16, append: Some(a) });
+  Some(Stream { ...s, at: s.at + 16, append: Some(a) })
 }
 
 function read_application(own s: Stream, data: u8[]): Option[Stream] {
   if s.end - s.at < 8 {
     return None;
   }
-  return Some(Stream { ...s, at: s.at + 8, fnc1: Application(take(data, s.at, 8)) });
+  Some(Stream { ...s, at: s.at + 8, fnc1: Application(take(data, s.at, 8)) })
 }
 
 function read_eci(own s: Stream, data: u8[]): Option[Stream] {
@@ -1317,7 +1317,7 @@ function read_eci(own s: Stream, data: u8[]): Option[Stream] {
   }
   // The bits of the length are at the top of the designator.
   let n = take(data, s.at, len) & (1 << len - len / 8) - 1;
-  return Some(Stream { ...s, at: s.at + len, eci: n });
+  Some(Stream { ...s, at: s.at + len, eci: n })
 }
 
 function read_segment(own s: Stream, data: u8[], mode: Mode, v: i32): Option[Stream] {
@@ -1337,7 +1337,7 @@ function read_segment(own s: Stream, data: u8[], mode: Mode, v: i32): Option[Str
     Kanji => read_kanji(data, at, n),
   }?;
   let part = Segment { mode: mode, eci: s.eci, bytes: bytes };
-  return Some(Stream { ...s, at: at + data_bits(mode, n), segments: s.segments.append(part) });
+  Some(Stream { ...s, at: at + data_bits(mode, n), segments: s.segments.append(part) })
 }
 
 // The digits of `value`, which has `count` of them, as ASCII.
@@ -1347,7 +1347,7 @@ function with_digits(own out: u8[], value: i32, count: i32): u8[] {
     out = out.append((48 + value / scale % 10) as u8);
     scale /= 10;
   }
-  return out;
+  out
 }
 
 function read_digits(data: u8[], start: i32, n: i32): Option[u8[]] {
@@ -1365,7 +1365,7 @@ function read_digits(data: u8[], start: i32, n: i32): Option[u8[]] {
     at += len;
     left -= count;
   }
-  return Some(out);
+  Some(out)
 }
 
 // The character of a value of alphanumeric mode.
@@ -1376,7 +1376,7 @@ function alnum_char(v: i32): u8 {
   if v < 36 {
     return (55 + v) as u8;
   }
-  return ALNUM_MARKS[v - 36] as u8;
+  ALNUM_MARKS[v - 36] as u8
 }
 
 function read_pairs(data: u8[], start: i32, n: i32, fnc1: bool): Option[u8[]] {
@@ -1399,7 +1399,7 @@ function read_pairs(data: u8[], start: i32, n: i32, fnc1: bool): Option[u8[]] {
     }
     values = values.append(one);
   }
-  return Some(alnum_bytes(values, fnc1));
+  Some(alnum_bytes(values, fnc1))
 }
 
 function alnum_bytes(values: i32[], fnc1: bool): u8[] {
@@ -1415,7 +1415,7 @@ function alnum_bytes(values: i32[], fnc1: bool): u8[] {
       i += 1;
     }
   }
-  return out;
+  out
 }
 
 function read_bytes(data: u8[], start: i32, n: i32): Option[u8[]] {
@@ -1423,7 +1423,7 @@ function read_bytes(data: u8[], start: i32, n: i32): Option[u8[]] {
   for i in 0..n {
     out = out.with(i, take(data, start + i * 8, 8) as u8);
   }
-  return Some(out);
+  Some(out)
 }
 
 function read_kanji(data: u8[], start: i32, n: i32): Option[u8[]] {
@@ -1439,7 +1439,7 @@ function read_kanji(data: u8[], start: i32, n: i32): Option[u8[]] {
     out = out.with(i * 2, (code >> 8) as u8);
     out = out.with(i * 2 + 1, (code & 255) as u8);
   }
-  return Some(out);
+  Some(out)
 }
 ```
 
@@ -1452,7 +1452,7 @@ pub function (c: Code) dark(x: i32, y: i32): bool {
   if x < 0 || y < 0 || x >= c.size || y >= c.size {
     return false;
   }
-  return c.modules[y * c.size + x];
+  c.modules[y * c.size + x]
 }
 
 // The symbol as lines of Unicode half blocks, with a quiet zone of `border`
@@ -1471,6 +1471,6 @@ pub function (c: Code) text(border: i32, invert: bool): string {
     out += "\n";
     y += 2;
   }
-  return out;
+  out
 }
 ```

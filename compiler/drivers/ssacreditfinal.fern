@@ -36,7 +36,7 @@ function without(fs: ssa.SFunc[], name: string): ssa.SFunc[] {
       out = out.append(f);
     }
   }
-  return out;
+  out
 }
 
 function assertion_names(fs: ssa.SFunc[]): string[] {
@@ -45,7 +45,7 @@ function assertion_names(fs: ssa.SFunc[]): string[] {
       return ["require"];
     }
   }
-  return [];
+  []
 }
 
 function ownership_effect(name: string, op: ssa.SInst): bool {
@@ -58,7 +58,7 @@ function ownership_effect(name: string, op: ssa.SInst): bool {
   if name == "replace" {
     return op.str == "__fern_rc_inc";
   }
-  return (name == "__sem_drop_Parent" || name == "__sem_release_Parent") && op.str == "__fern_rc_dec";
+  (name == "__sem_drop_Parent" || name == "__sem_release_Parent") && op.str == "__fern_rc_dec"
 }
 
 function damaged(f: ssa.SFunc): ssa.SFunc {
@@ -89,7 +89,7 @@ function damaged(f: ssa.SFunc): ssa.SFunc {
     print("missing final mutation effect: " + f.name);
     exit(102);
   }
-  return ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + (if f.name == "require" { 1 } else { 0 }) };
+  ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + (if f.name == "require" { 1 } else { 0 }) }
 }
 
 function body_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): () {
