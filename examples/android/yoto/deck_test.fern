@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/android";
 import "std/audio/pcm";
 import "std/audio/wav";
@@ -1853,7 +1854,7 @@ function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.Test
   let Ok(dir) = temp_dir("story-deck-audio-import") else {
     return test.fail("open a temporary audio store");
   };
-  defer remove_dir(dir);
+  defer filesystem.remove_directory(dir);
   let original = dir + "/original.mp3";
   let copy = dir + "/copied.mp3";
   let late = dir + "/late.mp3";

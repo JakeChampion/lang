@@ -43,7 +43,7 @@ with that file the next time.
   for the page before.
 - Move a finger to the left or to the right to turn the page also.
 - For a book whose pages go from right to left, the sides are the
-  opposite.
+  opposite. A Japanese book with vertical lines is such a book.
 - On a keyboard, the arrow keys, Page Up, Page Down and the space bar
   turn the page.
 - The volume down key turns to the next page, and the volume up key
@@ -322,7 +322,7 @@ documentation of `std/epub/page` has the time of each step.
 - A choice of the theme. The app follows the theme of the system.
 - SVG pictures. An animated GIF or WebP picture shows its first frame
   only.
-- Text from the top to the bottom, and the layout of fixed pages.
+- The layout of fixed pages.
 - For a PDF file: the text of a composite font that the file does not
   hold and gives no characters for.
   The parts of PDF that `std/pdf/render` does not draw are in its

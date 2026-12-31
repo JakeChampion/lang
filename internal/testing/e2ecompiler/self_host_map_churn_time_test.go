@@ -34,7 +34,7 @@ function main(): i32 {
 	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command(cli, "-target", "x86-64-linux", "-o", bin, src, e2eharness.SelfHostStdlibRoot(t)).CombinedOutput(); err != nil {
+	if out, err := exec.Command(cli, "-target", e2eharness.HostSelfHostTarget(), "-o", bin, src, e2eharness.SelfHostStdlibRoot(t)).CombinedOutput(); err != nil {
 		t.Fatalf("compile: %v\n%s", err, out)
 	}
 	loads := [][]string{nil, {"x"}, {"x", "x", "x", "x"}}

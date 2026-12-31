@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/errno";
@@ -145,7 +146,7 @@ function remove_parents(o0: Out, dir0: string, verbose: bool, ignore: bool): Out
       }
     }
     o = announce(o, verbose, dir);
-    match remove_dir(dir) {
+    match filesystem.remove_directory(dir) {
       Ok(_) => {},
       Err(e) => {
         let text = failure_text(dir, e);
@@ -198,7 +199,7 @@ pub function main(): i32 {
   while i < operands.len() {
     let dir = operands[i];
     o = announce(o, verbose, dir);
-    match remove_dir(dir) {
+    match filesystem.remove_directory(dir) {
       Ok(_) => {
         if parents {
           o = remove_parents(o, dir, verbose, ignore);

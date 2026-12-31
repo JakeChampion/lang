@@ -25,6 +25,7 @@ Its world directory assigns separate worlds to separate server processes.
 ```fern
 <<Imports and state>>=
 // One native server hosts the complete Fern application showcase.
+import "std/filesystem";
 import "std/http";
 import "std/http/router";
 import "std/http/static";
@@ -323,12 +324,12 @@ A separate build script compresses these immutable bytes with three standard enc
 function prepare(root: string, destination: string): Result[(), string] {
   let pages = source.load_files(root, files())?;
   let preview_directory = util.dir_of(destination) + "/prism";
-  create_dir_all(preview_directory).map_err((e: IoError): string => "Cannot create preview directory.")?;
+  filesystem.make_directories(preview_directory).map_err((e: IoError): string => "Cannot create preview directory.")?;
   let preview = labs.thumbnail().map_err((e: http.HttpError): string => e.detail)?;
   write_file_bytes(preview_directory + "/preview.png", preview).map_err((e: IoError): string => "Cannot write preview image.")?;
   for page in pages {
     let path = f"{destination}/{page.name}.html";
-    create_dir_all(util.dir_of(path)).map_err((e: IoError): string => "cannot create lesson directory")?;
+    filesystem.make_directories(util.dir_of(path)).map_err((e: IoError): string => "cannot create lesson directory")?;
     write_file(path, page.html).map_err((e: IoError): string => "cannot write lesson " + page.name)?;
   }
   Ok(())

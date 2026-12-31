@@ -66,7 +66,7 @@ The style sheet keeps its text and three arrays of numbers. A rule, a declaratio
 - `length` reads one number with one of the units of a media query, with `%` or with no unit. An absolute unit becomes CSS pixels: an inch is 96 pixels. `calc()` and the other functions are not lengths.
 - `color` reads the 148 names of CSS Color Level 4 and `transparent`, without the case of the ASCII letters. It reads `#` with 3, 4, 6 or 8 hexadecimal digits. It reads `rgb()`, `rgba()`, `hsl()` and `hsla()` with commas or with spaces and `/`. `currentcolor`, a system colour and each other function are not colours.
 - `color` is not a validator. It takes a mix of numbers and percentages, and `none`, in each form of a function. A channel outside its range becomes the nearest value of the range, and a channel rounds to the nearest byte.
-- The shorthand properties of `expand` are `margin`, `padding`, `border`, the border of one side, `border-width`, `border-style`, `border-color`, `font`, `list-style` and `background`. They follow CSS 2.1, and `font` also takes `font-stretch`. A longhand that the value does not give gets its initial value.
+- The shorthand properties of `expand` are `margin`, `padding`, `border`, the border of one side, `border-width`, `border-style`, `border-color`, `font`, `list-style`, `background` and `text-emphasis`. They follow CSS 2.1, and `font` also takes `font-stretch`. `-epub-text-emphasis` and `-webkit-text-emphasis` give the declarations of `text-emphasis`. A longhand that the value does not give gets its initial value.
 - `expand` gives an empty list for a shorthand whose value is not correct, because CSS ignores such a declaration. It does not examine the family of a `font` value or the image of a value.
 - Three values of a shorthand stay as they are: a value with `var()`, a system font such as `caption`, and a `background` value with a size or with more than one layer. One of `inherit`, `initial`, `unset` and `revert` goes to each longhand.
 - `length` and `color` read a text with no comment and no escape from its bytes, and each other text from its tokens. The two give the same value.
@@ -4581,6 +4581,17 @@ function family_name(value: string): string {
   out
 }
 
+// The text of the string that all of `value` is, with no quotation marks
+// and no escapes. None for a different value.
+pub function quoted(value: string): Option[string] {
+  let at = skip(value, 0);
+  let t = token(value, at);
+  if low(t) != T_STRING || skip(value, high(t)) < value.len() {
+    return None;
+  }
+  Some(unescaped(value, at + 1, string_end(value, at), false))
+}
+
 // One weight of the `font-weight` descriptor: `normal`, `bold`, or a
 // number from 1 to 1000. 0 for a different text.
 function one_weight(part: string): i32 {
@@ -4683,12 +4694,12 @@ pub function (s: Stylesheet) font_face(r: i32): Option[FontFace] {
 }
 ```
 
-A shorthand property sets some longhand properties. `expand` follows CSS 2.1 for the box, the border, the font, the list and the background. A longhand that the value does not give gets its initial value.
+A shorthand property sets some longhand properties. `expand` follows CSS 2.1 for the box, the border, the font, the list and the background, and CSS Text Decoration Level 3 for `text-emphasis`. A longhand that the value does not give gets its initial value.
 
 ```fern
 <<shorthands>>=
 // The shorthand properties that `expand` knows.
-const SHORTHANDS: string[] = ["margin", "padding", "border-width", "border-style", "border-color", "border", "border-top", "border-right", "border-bottom", "border-left", "font", "list-style", "background"];
+const SHORTHANDS: string[] = ["margin", "padding", "border-width", "border-style", "border-color", "border", "border-top", "border-right", "border-bottom", "border-left", "font", "list-style", "background", "text-emphasis", "-epub-text-emphasis", "-webkit-text-emphasis"];
 
 const MARGIN_NAMES: string[] = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
@@ -4723,6 +4734,10 @@ const FONT_SIZES: string[] = ["xx-small", "x-small", "small", "medium", "large",
 const LIST_NAMES: string[] = ["list-style-type", "list-style-position", "list-style-image"];
 
 const BACKGROUND_NAMES: string[] = ["background-color", "background-image", "background-repeat", "background-attachment", "background-position"];
+
+const EMPHASIS_NAMES: string[] = ["text-emphasis-style", "text-emphasis-color"];
+
+const EMPHASIS_SHAPES: string[] = ["dot", "circle", "double-circle", "triangle", "sesame"];
 
 const REPEATS: string[] = ["repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round"];
 
@@ -4771,7 +4786,7 @@ function longhands(k: i32): string[] {
   if k < 10 {
     return BORDER_NAMES;
   }
-  if k == 10 { FONT_NAMES } else if k == 11 { LIST_NAMES } else { BACKGROUND_NAMES }
+  if k == 10 { FONT_NAMES } else if k == 11 { LIST_NAMES } else if k == 12 { BACKGROUND_NAMES } else { EMPHASIS_NAMES }
 }
 
 // A declaration for each longhand property of the shorthand `k` of
@@ -5038,6 +5053,46 @@ function background_values(given: string[]): string[] {
   out
 }
 
+// The place of a part of a `text-emphasis` value: 0 for `none` and for a
+// string, 1 for a fill, 2 for a shape and 3 for a colour, or -1.
+function emphasis_part(part: string): i32 {
+  if same_word(part, "none") || low(token(part, 0)) == T_STRING {
+    return 0;
+  }
+  if same_word(part, "filled") || same_word(part, "open") {
+    return 1;
+  }
+  if has(EMPHASIS_SHAPES, part) { 2 } else if is_color(part) { 3 } else { -1 }
+}
+
+// The style of the marks from `none` or a string, a fill and a shape. ""
+// for a value that has the first one and one of the others.
+function emphasis_style(whole: string, fill: string, shape: string): string {
+  let words = fill + (if fill == "" || shape == "" { "" } else { " " }) + shape;
+  if whole != "" {
+    return if words == "" { whole } else { "" };
+  }
+  if words == "" { "none" } else { words }
+}
+
+// The style and the colour of the marks from one to three parts, or an
+// empty list when the parts are not such a value.
+function emphasis_values(given: string[]): string[] {
+  let out = ["", "", "", ""];
+  for part in given {
+    let k = emphasis_part(part);
+    if k < 0 || out[k] != "" {
+      return [];
+    }
+    out = out.with(k, part);
+  }
+  let style = emphasis_style(out[0], out[1], out[2]);
+  if given.len() == 0 || style == "" {
+    return [];
+  }
+  [style, if out[3] == "" { "currentcolor" } else { out[3] }]
+}
+
 // The values of the longhand properties of the shorthand `k` of
 // `SHORTHANDS`, or an empty list when the value is not correct.
 function expanded(k: i32, value: string, given: string[]): string[] {
@@ -5053,7 +5108,7 @@ function expanded(k: i32, value: string, given: string[]): string[] {
   if k == 10 {
     return font_values(value);
   }
-  if k == 11 { list_values(given) } else { background_values(given) }
+  if k == 11 { list_values(given) } else if k == 12 { background_values(given) } else { emphasis_values(given) }
 }
 
 // Does `value` have `var(`, without the case of the ASCII letters?

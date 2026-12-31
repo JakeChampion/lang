@@ -1,6 +1,7 @@
 // Files: a file explorer for the storage of the phone and for the shares of
 // SMB servers. It has the look of the other Fern apps: black, white and
 // grey, red only for what is live, and headings of round dots.
+import "std/filesystem";
 import "core/cmp";
 import "std/android";
 import "std/android/intents";
@@ -2238,7 +2239,7 @@ function copied_in(fd: i32, to: string): Result[string, string] {
     return Err(UNREADABLE);
   };
   defer r.close();
-  let made = create_dir_all(store.parent(to));
+  let made = filesystem.make_directories(store.parent(to));
   store.write(store.Local, to, 0i64, [])?;
   let at = 0i64;
   while true {
@@ -3433,7 +3434,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return Finished(revision, "Renamed.", usage.rename_all(place, dir, from, to));
       },
       ExtractOne(place, path, member, to, secret) => {
-        let made = create_dir_all(store.parent(to));
+        let made = filesystem.make_directories(store.parent(to));
         return Received(-1, unpack.extract_one(place, path, member, to, secret).map((done: ()): string => to));
       },
       ReadBundle(place, path) => {
@@ -4492,7 +4493,7 @@ function app_shown(m: Model): Option[apps.App] {
 // Copies the APK of `app` to the file `to`. An app with split APKs
 // becomes a bundle that Install takes.
 function kept_app(app: apps.App, to: string): Result[(), string] {
-  let made = create_dir_all(store.parent(to));
+  let made = filesystem.make_directories(store.parent(to));
   if app.splits.len() == 0 {
     let src = archive.file(store.Local, app.path);
     let (flow, sum) = archive.drain(archive.flow(src, 0i64, archive.size(src)?, false), -1i64, store.Local, to)?;

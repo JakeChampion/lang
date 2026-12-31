@@ -79,6 +79,18 @@ function vals(name: string, value: string): string {
   out.join("|")
 }
 
+function test_emphasis(): test.TestOutcome {
+  let e = "text-emphasis";
+  all_of([
+    test.assert_eq(ex(e, "open dot red"), "text-emphasis-style:open dot;text-emphasis-color:red;"),
+    test.assert_eq(ex("-epub-text-emphasis", "red Sesame FILLED"), "text-emphasis-style:FILLED Sesame;text-emphasis-color:red;"),
+    test.assert_eq(vals("-webkit-text-emphasis", "none") + " " + vals(e, "'x' #fff") + " " + vals(e, "currentcolor"), "none|currentcolor 'x'|#fff none|currentcolor"),
+    test.assert_eq(vals(e, "inherit") + " " + vals(e, "none dot") + vals(e, "dot 'x'") + vals(e, "dot circle") + vals(e, "red red") + vals(e, "1px") + vals(e, ""), "inherit|inherit "),
+    test.assert_eq(css.quoted(" 'a\\41 b' ").unwrap_or("none"), "aAb"),
+    test.assert_eq(css.quoted("'a' b").unwrap_or("none") + css.quoted("a").unwrap_or("none") + css.quoted("").unwrap_or("none"), "nonenonenone"),
+  ])
+}
+
 function test_parts(): test.TestOutcome {
   all_of([
     test.assert_eq(css.parts("1px  solid/**/rgb(1, 2, 3) , url(a b) / x").join("|"), "1px|solid|rgb(1, 2, 3)|,|url(a b)|/|x"),
@@ -411,6 +423,7 @@ function test_font_faces(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/css: values");
   r = r.it("the parts of a value", test_parts);
+  r = r.it("the marks of text-emphasis", test_emphasis);
   r = r.it("lengths in pixels", test_lengths);
   r = r.it("the units of a length", test_units);
   r = r.it("the names of colours", test_color_names);

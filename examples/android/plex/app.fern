@@ -2,6 +2,7 @@
 // control.fern holds its behaviour. This file gives it the device of the
 // phone: the clock, the files of the app, the window, the network through
 // workers, the image decoder and the ExoPlayer.
+import "std/filesystem";
 import "std/android";
 import "std/android/intents";
 import "std/android/access";
@@ -261,7 +262,7 @@ function fetch_images(dir: string, rs: plex.Request[]): worker.Worker[plex.Reply
 
 function cached_all(dir: string, rs: plex.Request[]): plex.Reply[] {
   let out: plex.Reply[] = [];
-  let made = dir.len() > 0 && create_dir_all(dir).is_ok();
+  let made = dir.len() > 0 && filesystem.make_directories(dir).is_ok();
   for r in rs {
     let path = dir + "/" + plex.cache_name(r.url);
     let kept: u8[] = [];

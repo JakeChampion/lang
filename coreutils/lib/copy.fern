@@ -1033,7 +1033,7 @@ function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info,
     st = State { ...st, made_dev: [], made_ino: [], top_src: src_path, top_dest: dest, aborted: false, unclonable: [] };
   }
   if !existed {
-    match create_dir(dest, (perm_bits(src.mode) | 448) & mode.complement(current_umask() & 511)) {
+    match filesystem.make_directory(dest, (perm_bits(src.mode) | 448) & mode.complement(current_umask() & 511)) {
       Ok(_) => {},
       Err(e) => {
         return fail(st, "cannot create directory " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));

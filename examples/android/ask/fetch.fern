@@ -164,7 +164,7 @@ pub struct Coming { name: string, since: i64, wifi: bool, ids: i64[] }
 // Keeps the download `c` in the file `file`, so that the app finds it
 // after a new start.
 pub function keep_coming(file: string, c: Coming): bool {
-  if file == "" || create_dir_all(path.parent(file).unwrap_or(".")).is_err() {
+  if file == "" || filesystem.make_directories(path.parent(file).unwrap_or(".")).is_err() {
     return false;
   }
   let lines = [c.name, c.since.to_string(), c.wifi.to_string()].concat(c.ids.map((id: i64): string => id.to_string()));

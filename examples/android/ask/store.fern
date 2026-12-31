@@ -1,6 +1,7 @@
 // The conversations that the ask app keeps, as files in one directory.
 // Each conversation is one JSON file with a number for its name. A larger
 // number is a more recent change.
+import "std/filesystem";
 import "core/cmp";
 import "std/json";
 import "std/number_parse";
@@ -349,7 +350,7 @@ function person_value(who: tools.Person): json.JsonValue {
 
 // Keeps `who` in its file in `dir`.
 pub function keep_person(dir: string, who: tools.Person): bool {
-  if dir == "" || create_dir_all(dir).is_err() {
+  if dir == "" || filesystem.make_directories(dir).is_err() {
     return false;
   }
   let part = dir + "/person.part";
@@ -384,7 +385,7 @@ pub function delete(dir: string, id: i32): bool {
 // title, its pin and the file that it is about. The result is 0 when the
 // app cannot write the file, and the conversation then keeps its old file.
 pub function save(dir: string, id: i32, turns: talk.Turn[], assistant: string): i32 {
-  if dir == "" || turns.len() == 0 || create_dir_all(dir).is_err() {
+  if dir == "" || turns.len() == 0 || filesystem.make_directories(dir).is_err() {
     return 0;
   }
   let had = ids(dir);
@@ -543,7 +544,7 @@ pub function joined(who: tools.Person, told: tools.Person): tools.Person {
 // file. The conversations before that file stay, and a second try does not
 // add them again.
 pub function add_copy(dir: string, c: Copy): bool {
-  if dir == "" || create_dir_all(dir).is_err() {
+  if dir == "" || filesystem.make_directories(dir).is_err() {
     return false;
   }
   let had = ids(dir);

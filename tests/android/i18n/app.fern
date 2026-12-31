@@ -140,14 +140,14 @@ function step(s: App, e: android.Event): App {
     let fs = text.system(s.ctx, "sans-serif", [400]);
     for word in ["שלום", "مرحبا", "中文"] {
       fs = fs.covering(0, word, text.system_fallbacks(s.ctx, "sans-serif"));
-      log.warn("i18ntest: fallback " + drawn(fs, bidi.display(word, bidi.AUTO)));
+      log.warn("i18ntest: fallback " + drawn(fs, bidi.display(word, bidi.Auto)));
     }
     let fatha = "بَ";
     fs = fs.covering(0, fatha, text.system_fallbacks(s.ctx, "sans-serif"));
     for f in fonts.fallbacks(s.ctx, "sans-serif", 400, 0x628) {
       log.warn("i18ntest: font of U+0628 " + f.path + "#" + f.index.to_string());
     }
-    log.warn("i18ntest: mark " + mark_on_base(fs, bidi.display(fatha, bidi.AUTO)));
+    log.warn("i18ntest: mark " + mark_on_base(fs, bidi.display(fatha, bidi.Auto)));
     for f in fonts.fallbacks(s.ctx, "sans-serif", 400, 0x1F600) {
       log.warn("i18ntest: font of U+1F600 " + f.path + "#" + f.index.to_string() + " " + table_tags(f.path));
     }

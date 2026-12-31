@@ -355,9 +355,15 @@ func typesetFault(in []byte, summary string) string {
 	}
 	// The harness also lays out the text with boxes, spaces after the
 	// characters and parts in which no line ends.
-	rest, found = strings.CutSuffix(rest, " objects-holds")
+	rest, found = strings.CutSuffix(rest, " objects-holds/holds")
 	if !found {
 		return "the text with boxes and parts in which no line ends has lines that are not in order, a line that starts in such a part, or a line that is lower than its box"
+	}
+	// Each character of the text with Hebrew letters is on its side on a
+	// vertical line.
+	rest, found = strings.CutSuffix(rest, " vertical-same")
+	if !found {
+		return "the text with Hebrew letters has other lines in faces for vertical lines"
 	}
 	// The harness lays out the text with Hebrew letters, and each text as
 	// a paragraph from right to left.

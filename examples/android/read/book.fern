@@ -281,7 +281,7 @@ function source_of(b: epub.Book, k: i32, v: View): Result[Source, string] {
   let d = b.document(item).map_err((e: epub.EpubError): string => e.message())?;
   let path = b.items[item].path;
   let (sheets, files) = sheets_of(b, path, d);
-  let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).in_language(b.metadata.language));
+  let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).with_height(v.height).in_language(b.metadata.language));
   Ok(Source { path: path, document: d, sheets: sheets, files: files, flow: f })
 }
 
@@ -297,7 +297,7 @@ pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[C
 // `c` on pages of the size `v`. Only the blocks that the new size changes
 // are shaped again.
 pub function (c: Chapter) resized(v: View): Chapter {
-  let f = flow.flow(c.document, styles_of(c.document, c.sheets, v), flow.options(v.width).in_language(c.language));
+  let f = flow.flow(c.document, styles_of(c.document, c.sheets, v), flow.options(v.width).with_height(v.height).in_language(c.language));
   let shaped = page.shape_again(c.shaped, f, c.fonts, natural(c.pictures), page.layout(v.width, v.height));
   Chapter { ...c, shaped: shaped, pages: shaped.pages() }
 }
@@ -420,8 +420,8 @@ pub function (r: Reading) at_entry(k: i32): Reading {
   if spine < 0 { r } else { r.at_id(spine, point.fragment) }
 }
 
-// The target of the link of the row `row` of `c` at `px` units from the
-// left edge of the column, or "".
+// The target of the link of the row `row` of `c` at `px` units along the
+// line, or "".
 function link_in(c: Chapter, row: i32, px: i32): string {
   let f = c.shaped.source;
   for s in c.shaped.spans(c.pages, row) {
@@ -438,14 +438,14 @@ function link_in(c: Chapter, row: i32, px: i32): string {
 // left corner of the column of the page.
 pub function (r: Reading) link_at(x: f64, y: f64): string {
   let c = r.chapter;
-  let py = (y * 64.0) as i32;
+  let (along, across) = c.shaped.in_lines((x * 64.0) as i32, (y * 64.0) as i32);
   if r.page < 0 || r.page >= c.pages.count() {
     return "";
   }
   for row in c.pages.starts[r.page]..c.pages.starts[r.page + 1] {
     let at = c.pages.row(row);
-    if py >= at.y && py < at.y + at.height {
-      return link_in(c, row, (x * 64.0) as i32);
+    if across >= at.y && across < at.y + at.height {
+      return link_in(c, row, along);
     }
   }
   ""
@@ -464,17 +464,20 @@ struct Part { passage: Passage, block: i32, from: i32, to: i32 }
 // block of the last passage goes into that passage.
 function with_row(to: Part[], c: Chapter, row: i32, words: string, joined: bool): Part[] {
   let at = c.pages.row(row);
+  let box = c.shaped.on_page(page.Box { x: at.x, y: at.y, width: at.width, height: at.height });
   let (from, end) = c.shaped.span(c.pages, row);
-  let (x, y, w, h) = (at.x as f64 / 64.0, at.y as f64 / 64.0, at.width as f64 / 64.0, at.height as f64 / 64.0);
+  let (x, y, w, h) = (box.x as f64 / 64.0, box.y as f64 / 64.0, box.width as f64 / 64.0, box.height as f64 / 64.0);
   let n = to.len();
   if n == 0 || row == 0 || c.pages.block[row - 1] != at.block {
     return to.append(Part { passage: Passage { text: words, x: x, y: y, width: w, height: h }, block: at.block, from: from, to: end });
   }
   let last = to[n - 1].passage;
   let left = last.x.min(x);
+  let top = last.y.min(y);
   let right = (last.x + last.width).max(x + w);
+  let bottom = (last.y + last.height).max(y + h);
   let text = last.text + (if joined { "" } else { " " }) + words;
-  let all = Passage { text: text, x: left, y: last.y, width: right - left, height: y + h - last.y };
+  let all = Passage { text: text, x: left, y: top, width: right - left, height: bottom - top };
   to.take(n - 1).append(Part { ...to[n - 1], passage: all, to: end })
 }
 

@@ -1507,7 +1507,7 @@ type genStats struct{ runs, tableBytes int }
 //go:embed bididata.txt
 var bidiData string
 
-// The Bidi_Class values in the order of std/bidi's constants. L is 0, the
+// The Bidi_Class values in the order of the enum Class of std/bidi. L is 0, the
 // class of each code point that bididata.txt does not name.
 var bidiNames = []string{"L", "R", "AL", "EN", "ES", "ET", "AN", "CS", "NSM", "BN", "B", "S", "WS", "ON", "LRE", "LRO", "RLE", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"}
 
@@ -2772,7 +2772,7 @@ function _range_of(t: string, x: string, n: i32): i32 {
     -1
 }
 
-// The Bidi_Class of c, as a constant of std/bidi: 0 is L.
+// The number of the Bidi_Class of c, in the order of the enum Class of std/bidi.
 pub function bidi_class(c: char): i32 {
     let t = _bidi_ranges();
     let at = _range_of(t, _bidi_index(), c as i32);
@@ -2780,29 +2780,28 @@ pub function bidi_class(c: char): i32 {
     _fld(t, at + 8)
 }
 
-// The Bidi_Paired_Bracket of c, or -1 when c is no paired bracket.
-pub function bidi_paired_bracket(c: char): i32 {
-    let t = _bidi_bracket_table();
-    let at = _record_of(t, 3, c as i32);
-    if at < 0 { return -1; }
-    _fld(t, at + 4)
+// A paired bracket, with the Bidi_Paired_Bracket of it: the bracket that
+// closes or opens the pair.
+pub enum BidiBracket { OpenBracket(char), CloseBracket(char) }
+
+// The paired bracket that c is.
+pub function bidi_bracket(c: char): Option[BidiBracket] {
+  let t = _bidi_bracket_table();
+  let at = _record_of(t, 3, c as i32);
+  if at < 0 {
+    return None;
+  }
+  let pair = _fld(t, at + 4) as char;
+  Some(if _fld(t, at + 8) == 1 { OpenBracket(pair) } else { CloseBracket(pair) })
 }
 
-// The Bidi_Paired_Bracket_Type of c: 1 open, 2 close, or 0.
-pub function bidi_bracket_type(c: char): i32 {
-    let t = _bidi_bracket_table();
-    let at = _record_of(t, 3, c as i32);
-    if at < 0 { return 0; }
-    _fld(t, at + 8)
-}
-
-// The Bidi_Mirroring_Glyph of c, or -1 when it has none.
-pub function bidi_mirror(c: char): i32 {
+// The Bidi_Mirroring_Glyph of c.
+pub function bidi_mirror(c: char): Option[char] {
     let t = _bidi_mirror_table();
     let (lo, hi) = _rows(_bidi_mirror_index(), t.len() / 8, c as i32);
     let at = _record_in(t, 2, c as i32, lo, hi);
-    if at < 0 { return -1; }
-    _fld(t, at + 4)
+    if at < 0 { return None; }
+    Some(_fld(t, at + 4) as char)
 }
 
 // The Joining_Type of c: 0 U (non-joining), 1 C (join causing), 2 D

@@ -19,10 +19,10 @@ import "std/filesystem";
 function main(): i32 {
     // create_dir makes ONE directory and reports EEXIST rather than folding
     // it away, which is the whole difference from create_dir_all.
-    match (create_dir(%[1]q, 493)) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (create_dir(%[1]q, 493)) { Ok(_) => { return 2; }, Err(_) => {} }
+    match (filesystem.make_directory(%[1]q, 493)) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filesystem.make_directory(%[1]q, 493)) { Ok(_) => { return 2; }, Err(_) => {} }
     // A missing parent is ENOENT, not a chain of created directories.
-    match (create_dir(%[2]q, 493)) { Ok(_) => { return 3; }, Err(_) => {} }
+    match (filesystem.make_directory(%[2]q, 493)) { Ok(_) => { return 3; }, Err(_) => {} }
 
     match (write_file(%[3]q, "hello\n")) { Ok(_) => {}, Err(_) => { return 4; } }
 
@@ -52,12 +52,12 @@ function main(): i32 {
     // remove_dir is rmdir(2): a directory with something in it is
     // ENOTEMPTY, and only the emptied one goes.
     match (write_file(%[8]q, "x")) { Ok(_) => {}, Err(_) => { return 15; } }
-    match (remove_dir(%[1]q)) { Ok(_) => { return 16; }, Err(_) => {} }
+    match (filesystem.remove_directory(%[1]q)) { Ok(_) => { return 16; }, Err(_) => {} }
     match (remove_file(%[8]q)) { Ok(_) => {}, Err(_) => { return 17; } }
-    match (remove_dir(%[1]q)) { Ok(_) => {}, Err(_) => { return 18; } }
-    match (remove_dir(%[1]q)) { Ok(_) => { return 19; }, Err(_) => {} }
+    match (filesystem.remove_directory(%[1]q)) { Ok(_) => {}, Err(_) => { return 18; } }
+    match (filesystem.remove_directory(%[1]q)) { Ok(_) => { return 19; }, Err(_) => {} }
     // A regular file is not a directory.
-    match (remove_dir(%[3]q)) { Ok(_) => { return 20; }, Err(_) => {} }
+    match (filesystem.remove_directory(%[3]q)) { Ok(_) => { return 20; }, Err(_) => {} }
 `, p("d"), p("d/nope/deep"), p("f.txt"), p("hard.txt"), p("missing.txt"), p("from-missing.txt"), p("link"), p("d/inner.txt"))
 	if withUmask {
 		src += `    let prev: i32 = filemode.set_mask(18);

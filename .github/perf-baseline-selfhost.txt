@@ -199,8 +199,8 @@ selfhost/wasm32-wasi/jpeg_decode.emit	50853
 selfhost/x86-64-linux/draw_image.emit	1779
 selfhost/arm64-linux/draw_image.emit	2007
 selfhost/wasm32-wasi/draw_image.emit	1578
-selfhost/x86-64-linux/draw_scaled.emit	2131
-selfhost/arm64-linux/draw_scaled.emit	2323
+selfhost/x86-64-linux/draw_scaled.emit	2600
+selfhost/arm64-linux/draw_scaled.emit	2835
 selfhost/wasm32-wasi/draw_scaled.emit	2932
 selfhost/x86-64-linux/draw_shapes.emit	3221
 selfhost/arm64-linux/draw_shapes.emit	3192

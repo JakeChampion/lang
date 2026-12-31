@@ -287,6 +287,131 @@ function test_start_side(): test.TestOutcome {
   ])
 }
 
+// The text of the flow, and each ruby: the text at its side, its base, and
+// the size of its font.
+function rubies(sheet: string, body: string): string {
+  let Some(f) = flow_of(sheet, body, 400.0) else {
+    return "no document";
+  };
+  let out = f.text;
+  for r in f.rubies {
+    out += f"|{r.text}={f.text[r.from:r.to].unwrap_or("?")}@{num(f.styles[r.style].size)}";
+  }
+  out
+}
+
+// The text of the flow and its emphasis marks, with the size and the red
+// part of the colour of each one.
+function marks(sheet: string, body: string): string {
+  let Some(f) = flow_of(sheet, body, 400.0) else {
+    return "no document";
+  };
+  let out = f.text;
+  for r in f.rubies {
+    let s = f.styles[r.style];
+    out = out + "|" + r.text + (if r.mark { "" } else { "!" }) + f.text[r.from:r.to].unwrap_or("") + s.size.to_string() + "," + s.color.r.to_string();
+  }
+  out
+}
+
+function test_marks(): test.TestOutcome {
+  let b = "<p>a<b>漢 字</b></p>";
+  all_of([
+    test.assert_eq(marks("b{text-emphasis:filled}", b), "a漢 字|●漢8,0|●字8,0"),
+    test.assert_eq(marks("b{text-emphasis:sesame red;font-size:20px}", b), "a漢 字|﹅漢10,255|﹅字10,255"),
+    test.assert_eq(marks("b{-epub-text-emphasis-style:open dot;color:#010000}", b), "a漢 字|◦漢8,1|◦字8,1"),
+    test.assert_eq(marks("b{text-emphasis-style:'xy'}", b), "a漢 字|x漢8,0|x字8,0"),
+    test.assert_eq(marks("b{text-emphasis:dot;text-emphasis-style:none}", b), "a漢 字"),
+    test.assert_eq(marks("b{text-emphasis-style:dot;text-emphasis:none}", b), "a漢 字"),
+    test.assert_eq(marks("b{text-emphasis:dot;text-combine-upright:all}", b), "a漢 字"),
+    test.assert_eq(marks("p{text-emphasis:dot red}b{text-emphasis-color:currentcolor}", "<p>a<b>b</b><i>c</i></p>"), "abc|•a8,255|•b8,0|•c8,255"),
+    test.assert_eq(marks("p{text-emphasis:dot}", "<p>「é、」#。<img src='a'/></p>"), "「é、」#。￼|•é8,0|•#8,0"),
+    test.assert_eq(marks("p{text-emphasis:dot}rt{text-emphasis:none}", "<p>a<ruby>bc<rt>d</rt></ruby>e<ruby>f<rt>g</rt></ruby></p>"), "abcef|•a8,0|d!bc8,0|•e8,0|g!f8,0"),
+    test.assert_eq(marks("p{text-emphasis:dot}rt{text-emphasis:none}", "<p><ruby>a<i>b</i>c<rt>d</rt></ruby>e</p><p>f</p>"), "abcef|d!abc8,0|•e8,0|•f8,0"),
+  ])
+}
+
+// Is each run of the document in the text that goes side by side?
+function test_across(): test.TestOutcome {
+  let marks = (sheet: string, body: string): string => {
+    let Some(f) = flow_of(sheet, body, 400.0) else {
+      return "no document";
+    };
+    f.runs.map((r: flow.Run): string => if f.styles[r.style].across { "x" } else { "-" }).join("")
+  };
+  let body = "<p>a<b>b<i>c</i></b>d</p>";
+  all_of([
+    test.assert_eq(marks("b{text-combine-upright:all}", body), "-xx-"),
+    test.assert_eq(marks("b{-epub-text-combine:horizontal}i{text-combine-upright:none}", body), "-x--"),
+    test.assert_eq(marks("b{-webkit-text-combine:horizontal}i{text-combine-upright:initial}", body), "-x--"),
+    test.assert_eq(marks("b{text-combine-upright:digits 2}", body), "----"),
+  ])
+}
+
+function test_ruby(): test.TestOutcome {
+  all_of([
+    test.assert_eq(rubies("", "<p>a<ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>b</p>"), "a漢字b|かんじ=漢字@8"),
+    test.assert_eq(rubies("", "<p><ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby></p>"), "漢字|かん=漢@8|じ=字@8"),
+    test.assert_eq(rubies("", "<p>x <ruby>\n<rb>漢</rb>\n<rb>字</rb>\n<rt> か\n ん </rt>\n<rt>じ</rt>\n</ruby></p>"), "x 漢字|か ん=漢@8|じ=字@8"),
+    test.assert_eq(rubies("", "<p>a <ruby> b <rt>c</rt> d <rt>e</rt></ruby> f</p>"), "a b d f|c=b@8|e=d@8"),
+    test.assert_eq(rubies("", "<p><ruby><b>a</b><i>b</i><rt><b>c</b>d</rt></ruby></p>"), "ab|cd=ab@8"),
+    test.assert_eq(rubies("", "<p><ruby>a<rt>b</rt><rt>c</rt><rt></rt></ruby></p>"), "a|b c=a@8"),
+    test.assert_eq(rubies("", "<p><ruby>a<rt></rt>b<rt>c</rt></ruby></p>"), "ab|c=b@8"),
+    test.assert_eq(rubies("", "<p><ruby>a<br/>b<rt>c</rt></ruby></p>"), "a\nb|c=b@8"),
+    test.assert_eq(rubies("", "<p><ruby><ruby>a<rt>b</rt></ruby>c<rt>d</rt></ruby></p>"), "ac|b=a@8|d=c@8"),
+    test.assert_eq(rubies("", "<div><ruby>a<p>b</p>c<rt>d</rt></ruby></div>"), "abc|d=c@8"),
+    test.assert_eq(rubies("", "<p><ruby><rt>a</rt></ruby>b</p>"), "b"),
+    test.assert_eq(rubies("", "<p>a<rt>b</rt><rp>c</rp></p>"), "ab"),
+    test.assert_eq(rubies("rt{font-size:12px;text-transform:uppercase}", "<p><ruby>a<rt>b</rt></ruby></p>"), "a|B=a@12"),
+    test.assert_eq(rubies("rt{display:none}", "<p><ruby>a<rt>b</rt></ruby></p>"), "a"),
+    test.assert_eq(rubies("", "<p><ruby><img src='a'/><rt>b</rt></ruby></p>"), "￼|b=￼@8"),
+  ])
+}
+
+// The boxes of the document with the body `body` on a page that is 400
+// CSS pixels wide and 600 high, when `mode` is the style of its root
+// element. The boxes have `v` before them when the lines are vertical.
+function vertical(mode: string, sheet: string, body: string): string {
+  let Ok(d) = xml.parse(HEAD.replace("<html", "<html style='" + mode + "'") + body + TAIL) else {
+    return "no document";
+  };
+  let st = css.styler(css.screen(400.0, 600.0)).add(flow.sheet(), css.Agent).add(css.parse("body{margin:0}" + sheet), css.Author);
+  let f = flow.flow(d, st.style(d), flow.options(400.0).with_height(600.0));
+  let out = if f.vertical { "v" } else { "h" };
+  for b in f.blocks {
+    out += f" {num(b.above)},{num(b.left)},{num(b.right)}";
+  }
+  for p in f.pictures {
+    out += f" {num(p.width)}x{num(p.height)}";
+  }
+  out
+}
+
+// In a vertical document, the space above a block is at its right on the
+// page, and its lines go from the top to the bottom. Chromium 158 gives
+// the same places.
+function test_vertical(): test.TestOutcome {
+  let down = "writing-mode:vertical-rl";
+  let sides = "p{margin:1px 2px 3px 4px;padding:10px 20px 30px 40px}";
+  all_of([
+    test.assert_eq(vertical(down, "", "<h1>a</h1><p>b</p><blockquote>c</blockquote>"), "v 21.44,0,0 21.44,0,0 16,40,40"),
+    test.assert_eq(vertical(down, sides, "<p>a</p><p>b</p>"), "v 22,11,33 64,11,33"),
+    test.assert_eq(vertical("", sides, "<p>a</p><p>b</p>"), "h 11,44,22 43,44,22"),
+    test.assert_eq(vertical(down, "p{margin:0;height:50%;border-right:3px solid;border-top:5px solid}", "<p>a</p><p dir='rtl'>b</p>"), "v 3,5,295 3,5,295"),
+    test.assert_eq(vertical(down, "p{margin:auto 0;height:100px}.m{max-height:10%;height:auto;margin:0}", "<p>a</p><p class='m'>b</p>"), "v 0,250,250 0,0,540"),
+    test.assert_eq(vertical(down, "p{margin:0;margin-block-start:7px;padding-block-end:9px;margin-inline-start:auto;height:200px}", "<p>a</p><p>b</p>"), "v 7,400,0 16,400,0"),
+    test.assert_eq(vertical(down, "ul{direction:rtl}", "<ul><li>a</li></ul>"), "v 16,0,40"),
+    test.assert_eq(vertical(down, "img{width:50%;height:50%}", "<p><img src='a'/><img src='b' style='width:30px'/></p>"), "v 16,0,0 0x300 30x300"),
+    test.assert_eq([vertical("-epub-writing-mode:vertical-rl", "", ""), vertical("-webkit-writing-mode:tb-rl", "", ""), vertical("writing-mode:horizontal-tb", "body{writing-mode:vertical-rl}", ""), vertical(down, "body{writing-mode:horizontal-tb}", ""), vertical("", "p{writing-mode:vertical-rl}", "<p>a</p>")].join("|"), "v|v|v|h|h 16,0,0"),
+    test.assert_eq(boxes("html{writing-mode:vertical-rl}", "<p style='margin:1px 2px'>a</p>"), "[a] 1 2 2|1"),
+  ])
+}
+
+// In a box from right to left, the space that is free is at the left.
+function test_free_space(): test.TestOutcome {
+  test.assert_eq(boxes("p{margin:0;width:100px}", "<p>a</p><div dir='rtl'><p>b</p><p dir='ltr'>c</p><p style='margin-right:auto'>d</p></div><p dir='rtl'>e</p>"), "[a] 0 0 300|[b] 0 300 0|[c] 0 300 0|[d] 0 0 300|[e] 0 0 300|0")
+}
+
 function test_pictures(): test.TestOutcome {
   all_of([
     test.assert_eq(boxes("img.b{display:block;margin:10px 0}", "<p>one</p><img class='b' src='a.png' alt='A' width='30' height='20'/><p>two <img src='b.png' alt='B' width='5' height='5'/></p><div><img src='c.png' alt='' width='5' height='5'/></div>"), "[one] 16 0 0|picture 16 0 0|[two ][￼] 16 0 0|[￼] 16 0 0|0"),
@@ -302,7 +427,6 @@ function test_hidden(): test.TestOutcome {
   all_of([
     test.assert_eq(texts(".x{display:none}", "<p>one<span class='x'> gone</span></p><div class='x'><p>gone</p></div><script>var x;</script><style>p{}</style><p hidden='hidden'>h</p><template><p>t</p></template><p>two</p>"), "[one]|[two]|"),
     test.assert_eq(boxes("", "<table><caption>cap</caption><thead><tr><th>h1</th><th>h2</th></tr></thead><tbody><tr><td>a</td><td>b <b>c</b></td></tr></tbody></table><p>after</p>"), "[cap] 0 0 0|[h1] 1 1 1|[h2] 2 1 1|[a] 2 1 1|[b ][c] 2 1 1|[after] 17 0 0|16"),
-    test.assert_eq(texts("", "<ruby>a<rp>(</rp><rt>b</rt><rp>)</rp></ruby><audio>no</audio><video>no</video><iframe>no</iframe><canvas>no</canvas>"), "[a][(][b][)]|"),
   ])
 }
 
@@ -569,6 +693,11 @@ function main(): i32 {
   r = r.it("the left and the right edge", test_widths);
   r = r.it("white space", test_white_space);
   r = r.it("the markers of lists", test_lists);
+  r = r.it("the text of a ruby", test_ruby);
+  r = r.it("text side by side", test_across);
+  r = r.it("emphasis marks", test_marks);
+  r = r.it("a vertical document", test_vertical);
+  r = r.it("the free space of a box from right to left", test_free_space);
   r = r.it("pictures and rules", test_pictures);
   r = r.it("elements with no box, and tables", test_hidden);
   r = r.it("the style of a run", test_styles);

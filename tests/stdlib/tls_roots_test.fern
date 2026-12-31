@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 import "core/int";
 import "std/hex";
@@ -91,7 +92,7 @@ function test_unreadable(dir: string): test.TestOutcome {
 // has the text form of its certificate after the PEM block.
 function test_roots_dir(dir: string): test.TestOutcome {
   let sub = dir + "/cacerts";
-  match create_dir_all(sub) {
+  match filesystem.make_directories(sub) {
     Ok(_) => {},
     Err(_) => {
       return test.fail("mkdir failed");
@@ -117,7 +118,7 @@ function test_roots_dir(dir: string): test.TestOutcome {
 function test_disabled_roots(dir: string): test.TestOutcome {
   let system = dir + "/system";
   let removed = dir + "/removed";
-  let Ok(_) = create_dir_all(system) else {
+  let Ok(_) = filesystem.make_directories(system) else {
     return test.fail("create system directory");
   };
   let Ok(_) = write_file(system + "/roots", pem.encode("CERTIFICATE", ec_root()) + pem.encode("CERTIFICATE", rsa_root())) else {
@@ -129,7 +130,7 @@ function test_disabled_roots(dir: string): test.TestOutcome {
   if all.certs.len() != 2 {
     return test.fail("lost system roots");
   }
-  let Ok(_) = create_dir_all(removed) else {
+  let Ok(_) = filesystem.make_directories(removed) else {
     return test.fail("create removal directory");
   };
   let Ok(_) = write_file_bytes(removed + "/different-name.0", rsa_root()) else {
@@ -164,7 +165,7 @@ function removal_refusal(system: string, removed: string): string {
 // certificate, give an error: a root that the user removed must not stay.
 function test_disabled_roots_fail_closed(dir: string): test.TestOutcome {
   let system = dir + "/system2";
-  let Ok(_) = create_dir_all(system) else {
+  let Ok(_) = filesystem.make_directories(system) else {
     return test.fail("create system directory");
   };
   let Ok(_) = write_file(system + "/roots", pem.encode("CERTIFICATE", ec_root()) + pem.encode("CERTIFICATE", rsa_root())) else {
@@ -175,7 +176,7 @@ function test_disabled_roots_fail_closed(dir: string): test.TestOutcome {
     return test.fail("write a file at the removal path");
   };
   let damaged = dir + "/removed-damaged";
-  let Ok(_) = create_dir_all(damaged) else {
+  let Ok(_) = filesystem.make_directories(damaged) else {
     return test.fail("create removal directory");
   };
   let Ok(_) = write_file_bytes(damaged + "/ok.0", rsa_root()) else {
@@ -185,14 +186,14 @@ function test_disabled_roots_fail_closed(dir: string): test.TestOutcome {
     return test.fail("write a damaged entry");
   };
   let empty = dir + "/removed-empty-entry";
-  let Ok(_) = create_dir_all(empty) else {
+  let Ok(_) = filesystem.make_directories(empty) else {
     return test.fail("create removal directory");
   };
   let Ok(_) = write_file(empty + "/zero.0", "") else {
     return test.fail("write an empty entry");
   };
   let nested = dir + "/removed-nested";
-  let Ok(_) = create_dir_all(nested + "/sub.0") else {
+  let Ok(_) = filesystem.make_directories(nested + "/sub.0") else {
     return test.fail("create a directory entry");
   };
   let got = [removal_refusal(system, not_a_dir), removal_refusal(system, damaged), removal_refusal(system, empty), removal_refusal(system, nested), removal_refusal(system, dir + "/removed-absent")];

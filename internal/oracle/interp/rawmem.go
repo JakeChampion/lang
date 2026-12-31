@@ -8,12 +8,27 @@ import (
 	"github.com/jakechampion/lang/internal/syntax/ast"
 )
 
-// rawMemory is the byte arena behind __alloc. A value's own memory has no
-// address here, so a load or store must fall inside a live __alloc block.
+// rawMemory is the byte arena behind __alloc. A value's own memory is not
+// in it, so a load or store must fall inside a live __alloc block.
 type rawMemory struct {
-	bytes  []byte
-	blocks []rawBlock
-	free   map[int64][]int
+	bytes   []byte
+	blocks  []rawBlock
+	free    map[int64][]int
+	structs uint32
+}
+
+// structAddr is the address that `s as usize` gives: one number for each
+// struct, from 4 GiB down, where no block is.
+func (m *rawMemory) structAddr(s *Struct) (int64, error) {
+	if s.addr == 0 {
+		next := (m.structs + 1) * rawAlign
+		if int64(next) > 1<<31 {
+			return 0, fmt.Errorf("the interpreter has no address left for a struct")
+		}
+		m.structs++
+		s.addr = -next
+	}
+	return int64(s.addr), nil
 }
 
 type rawBlock struct {
@@ -180,16 +195,16 @@ func builtinRawMemcpyFromView(ip *Interp, args []Value) (Value, error) {
 }
 
 // A view shares the storage of its array, so the copy changes the array.
-func builtinRawMemcpyToView(ip *Interp, args []Value) (Value, error) {
+// The source is an address, or a view when fromView is true.
+func builtinRawMemcpyToView(ip *Interp, args []Value, fromView bool) (Value, error) {
 	const name = "__memcpy"
 	dst, ok := args[0].(Array)
 	if !ok {
 		return nil, fmt.Errorf("%s: expected a [u8] destination, got %T", name, args[0])
 	}
-	src, srcOK := args[1].(Number)
-	n, sizeOK := args[2].(Number)
-	if !srcOK || !sizeOK {
-		return nil, fmt.Errorf("%s: source and length must be numbers", name)
+	n, ok := args[2].(Number)
+	if !ok {
+		return nil, fmt.Errorf("%s: length must be a number", name)
 	}
 	if n < 0 || int64(n) > int64(dst.Len()) {
 		return nil, fmt.Errorf("%s: length %d exceeds destination view bounds [0, %d]", name, n, dst.Len())
@@ -197,7 +212,7 @@ func builtinRawMemcpyToView(ip *Interp, args []Value) (Value, error) {
 	if dst.b.ofString {
 		return nil, fmt.Errorf("%s: the destination view has the bytes of a string", name)
 	}
-	span, err := ip.raw.span(name, int64(src), int64(n))
+	span, err := ip.memcpySource(args[1], int64(n), fromView)
 	if err != nil {
 		return nil, err
 	}
@@ -210,6 +225,25 @@ func builtinRawMemcpyToView(ip *Interp, args []Value) (Value, error) {
 		elems[k] = Number(v)
 	}
 	return Void{}, nil
+}
+
+func (i *Interp) memcpySource(src Value, n int64, view bool) ([]byte, error) {
+	const name = "__memcpy"
+	if view {
+		b, err := byteView(name, src)
+		if err != nil {
+			return nil, err
+		}
+		if n > int64(len(b)) {
+			return nil, fmt.Errorf("%s: length %d exceeds source view bounds [0, %d]", name, n, len(b))
+		}
+		return b[:n], nil
+	}
+	at, ok := src.(Number)
+	if !ok {
+		return nil, fmt.Errorf("%s: source must be a number", name)
+	}
+	return i.raw.span(name, int64(at), n)
 }
 
 func builtinRawMemcpy(ip *Interp, args []Value) (Value, error) {

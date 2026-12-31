@@ -11,12 +11,37 @@ function font(): truetype.Font {
   if let Some(f) = truetype.parse(image_vectors.font()) {
     return f;
   }
-  truetype.Font { data: [], maps: -1, cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 }, classes: [], mapped: [], slant: 0.0 }
+  truetype.Font { data: [], maps: -1, cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 }, classes: [], mapped: [], slant: 0.0 }
 }
 
 function test_metrics(): test.TestOutcome {
   let f = font();
   test.assert_eq(f.units_per_em.to_string() + " " + f.ascender.to_string() + " " + f.descender.to_string(), "1000 800 -200")
+}
+
+// The em box of the font when its table `OS/2` has the heights `up` and
+// `down`, which are not negative.
+function em_top_with(up: i32, down: i32): i32 {
+  let data = font().data;
+  for k in 0..data[5] as i32 {
+    let r = 12 + 16 * k;
+    if data[r] == 79u8 && data[r + 1] == 83u8 {
+      let at = (data[r + 9] as i32 << 16 | data[r + 10] as i32 << 8 | data[r + 11] as i32) + 68;
+      let low = (65536 - down) % 65536;
+      data = data.with(at, (up / 256) as u8).with(at + 1, (up % 256) as u8).with(at + 2, (low / 256) as u8).with(at + 3, (low % 256) as u8);
+    }
+  }
+  let Some(f) = truetype.parse(data) else {
+    return -1;
+  };
+  f.em_top
+}
+
+// The heights of `OS/2` give the em box, at one em from its top to its
+// bottom. With no height there, those of `hhea` give it.
+function test_em_box(): test.TestOutcome {
+  let got = [em_top_with(880, 120), em_top_with(900, 600), em_top_with(0, 0)];
+  test.assert_eq(got.map((v: i32): string => v.to_string()).join(" "), "880 600 800")
 }
 
 function test_glyphs_and_advances(): test.TestOutcome {
@@ -711,6 +736,7 @@ function test_color_memory_limits(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/truetype");
   r = r.it("metrics", test_metrics);
+  r = r.it("the em box", test_em_box);
   r = r.it("glyphs and advances", test_glyphs_and_advances);
   r = r.it("a font with a slant", test_slanted);
   r = r.it("kerning", test_kerning);

@@ -72,6 +72,24 @@ pub function exchange(a: string, b: string): Result[(), IoError] {
   rename_exchange(a, b)
 }
 
+// Makes the directory `path`. `mode` has the permission bits, and the file
+// mode mask removes bits from it. The parent must exist, and a path that
+// exists is an error.
+pub function make_directory(path: string, mode: i32): Result[(), IoError] {
+  create_dir(path, mode)
+}
+
+// Makes the directory `path` and each parent that does not exist. A
+// directory that exists is not an error.
+pub function make_directories(path: string): Result[(), IoError] {
+  create_dir_all(path)
+}
+
+// Removes the directory `path`, which must be empty.
+pub function remove_directory(path: string): Result[(), IoError] {
+  remove_dir(path)
+}
+
 // Makes a FIFO or a device at `path`. `mode` has the bits of the file type
 // and the permission bits, and the file mode mask removes bits from it. A
 // FIFO does not use `major` and `minor`.

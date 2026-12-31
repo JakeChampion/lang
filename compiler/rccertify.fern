@@ -2307,6 +2307,99 @@ function touches(w: Walk, null_taken: bool[]): bool[] {
   t.touched
 }
 
+// Whether a call takes one unit of its operand `i`.
+function call_takes_one(w: Walk, ins: ssa.SInst, i: i32): bool {
+  let sg = sig_of(w, ins);
+  if !sg.known {
+    let modes = w.abis.lookup(ins.str).modes;
+    return i < modes.len() && modes[i] == passing.Counted;
+  }
+  if sg.arg == i {
+    return sg.effect == rcsigs.Move || sg.effect == rcsigs.Release;
+  }
+  util.has_i32(sg.also, i)
+}
+
+// Whether `ins` is a call or a push that takes one unit of its operand `i`.
+function takes_one(w: Walk, ins: ssa.SInst, i: i32): bool {
+  if ins.kind_tag == ssa.CALL {
+    return call_takes_one(w, ins, i);
+  }
+  is_named_op(ins.kind_tag) && rcsigs.pushes_element(ins.str) && w.ops.op_lookup(ins.str).known && i > 0 && i == ins.args.len() - 1
+}
+
+// The phis that can pay for each unit they spend, the retains that each has
+// left in this block, and the values that the block retains.
+struct Payers { paid: bool[], left: i32[], open: i32[], t: Touch }
+
+function pay_inst(own c: Payers, w: Walk, ins: ssa.SInst): Payers {
+  if is_call(ins, "__fern_rc_inc") && ins.args.len() == 1 && ins.args[0] >= 0 {
+    let r = w.root[ins.args[0]];
+    return Payers { ...c, left: c.left.with(r, c.left[r] + 1), open: c.open.append(r) };
+  }
+  c = Payers { ...c, t: touch_inst(c.t, w, ins) };
+  for i in 0..ins.args.len() {
+    c = pay_operand(c, w, ins, i);
+  }
+  for a in ins.args {
+    if a >= 0 {
+      c = Payers { ...c, t: Touch { touched: c.t.touched.with(w.root[a], false) } };
+    }
+  }
+  c
+}
+
+function pay_operand(own c: Payers, w: Walk, ins: ssa.SInst, i: i32): Payers {
+  if ins.args[i] < 0 {
+    return c;
+  }
+  let r = w.root[ins.args[i]];
+  if !c.paid[r] || !c.t.touched[r] {
+    return c;
+  }
+  if c.left[r] == 0 || !takes_one(w, ins, i) {
+    return Payers { ...c, paid: c.paid.with(r, false) };
+  }
+  Payers { ...c, left: c.left.with(r, c.left[r] - 1) }
+}
+
+// At the end of a block, drops each phi that kept a unit it retained.
+function pay_block(own c: Payers, w: Walk, b: ssa.SBlock): Payers {
+  for ins in b.insts {
+    if ins.kind_tag != ssa.PHI {
+      c = pay_inst(c, w, ins);
+    }
+  }
+  for r in c.open {
+    if c.left[r] != 0 {
+      c = Payers { ...c, paid: c.paid.with(r, false), left: c.left.with(r, 0) };
+    }
+  }
+  Payers { ...c, open: [] }
+}
+
+// The marks of `touched` less the phis that pay for each unit they spend. In
+// each block, a retain of such a phi comes before each spend, and the block
+// spends each unit that it retains. The phi thus holds no unit of its own, and
+// each of its inputs keeps its units.
+function less_paid_phis(w: Walk, own touched: bool[], taken: bool[]): bool[] {
+  let returned = returned_roots(w);
+  let paid = __alloc_bool(w.f.nvals);
+  for v in w.phis {
+    paid = paid.with(v, w.root[v] == v && touched[v] && !taken[v] && !returned[v]);
+  }
+  let c = Payers { paid: paid, left: __alloc_i32(w.f.nvals), open: [], t: Touch { touched: __alloc_bool(w.f.nvals) } };
+  for b in w.f.blocks {
+    c = pay_block(c, w, b);
+  }
+  for v in w.phis {
+    if c.paid[v] {
+      touched = touched.with(v, false);
+    }
+  }
+  touched
+}
+
 function null_takes(w: Walk, takes: Takes): bool[] {
   let out = __alloc_bool(w.f.nvals);
   for rs in takes.roots {
@@ -5570,7 +5663,7 @@ function walk_finished(s: Started): Walk {
   let w = s.w;
   let takes = inherited_takes(takes_of(w, w.dom), w, s.base);
   let taken = null_takes(w, takes);
-  w = Walk { ...w, takes: takes, debt: debts(w, taken, s.hold.from), kept: put_backs(w, s.st, w.dom), idx: indexes(w, touches(w, taken)) };
+  w = Walk { ...w, takes: takes, debt: debts(w, taken, s.hold.from), kept: put_backs(w, s.st, w.dom), idx: indexes(w, less_paid_phis(w, touches(w, taken), taken)) };
   w = Walk { ...w, tokens: token_boxes(w), below: below_params(w), read_phis: phis_read(w) };
   w = Walk { ...w, lent: phi_feeds(w) };
   let tracked = 0;

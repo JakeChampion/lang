@@ -5,6 +5,7 @@
 //
 // SMALL is the directory tiny-viewer, LARGE is the directory tiny-scene,
 // and PICTURE is a PNG file.
+import "std/filesystem";
 import "std/ai/picture";
 import "std/android/fonts";
 import "std/android/text";
@@ -25,7 +26,7 @@ function test_fonts(): text.Fonts {
 
 function new_dir(name: string): string {
   let dir = temp_dir("pictures").unwrap_or("/tmp") + "/" + name;
-  let made = create_dir_all(dir);
+  let made = filesystem.make_directories(dir);
   dir
 }
 

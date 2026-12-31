@@ -1,4 +1,5 @@
 // Tests of std/ai/install with small files in temporary directories.
+import "std/filesystem";
 import "std/ai/install";
 import "std/crypto";
 import "std/hex";
@@ -101,7 +102,7 @@ function test_failed_write(): test.TestOutcome {
   let from = source("blocked");
   let to = temp("blocked-to");
   let first = outcome(m.copy(from, to));
-  let _ = create_dir_all(to + "/model.safetensors.part/in");
+  let _ = filesystem.make_directories(to + "/model.safetensors.part/in");
   let blocked = outcome(m.copy(from, to));
   let kept = m.installed(to).to_string() + " " + outcome(m.verify(to));
   test.assert_eq([first, blocked, kept].join("|"), "installed|install: model.safetensors cannot be written|true installed")

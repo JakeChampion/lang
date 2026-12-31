@@ -80,6 +80,25 @@ function stack_probe(stack_params: i32): ssa.Alloc {
   ssa.regalloc_linear_fixed_costs(f, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: false, spilled: [], stack_params: stack_params })
 }
 
+// A loop with an arm that some turns go around. The arm reads value 0 three
+// times, and each turn reads value 1 two times.
+function arm_func(): ssa.SFunc {
+  let entry = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 0, []), inst(ssa.CONST_INT, 1, []), inst(ssa.CONST_INT, 2, [])], preds: [], term: ssa.t_br(1) };
+  let head = ssa.SBlock { id: 1, insts: [], preds: [0, 3], term: ssa.t_brif(2, 2, 3) };
+  let arm = ssa.SBlock { id: 2, insts: [inst(ssa.UNARY, 3, [0]), inst(ssa.UNARY, 4, [0]), inst(ssa.UNARY, 5, [0])], preds: [1], term: ssa.t_br(3) };
+  let latch = ssa.SBlock { id: 3, insts: [inst(ssa.UNARY, 6, [1]), inst(ssa.UNARY, 7, [1])], preds: [1, 2], term: ssa.t_brif(2, 1, 4) };
+  let end = ssa.SBlock { id: 4, insts: [], preds: [3], term: ssa.t_ret(2) };
+  ssa.SFunc { name: "arm", nparams: 0, nvals: 8, entry: 0, takes_env: false, blocks: [entry, head, arm, latch, end] }
+}
+
+// With one register, the value that each turn reads keeps it.
+function arm_ok(): bool {
+  let f = arm_func();
+  let a = ssa.regalloc_linear(f, 1, 0, -1, false, [false, false, true, true, true, true, true, true], [], [], 0, 0);
+  let w = ssa.block_loop_weights(f);
+  a.reg_of[0] < 0 && a.reg_of[1] >= 0 && w[1] == w[3] && 2 * w[2] == w[1] && w[1] == 8 * w[0] && w[4] == w[0]
+}
+
 function main(): i32 {
   let failures = 0;
   let hot = probe(9);
@@ -121,7 +140,7 @@ function main(): i32 {
   let factor_slot = factor_probe(true).reg_of[0] < 0 && factor_probe(true).reg_of[1] >= 0 && factor_probe(false).reg_of[0] >= 0;
   let on_stack = stack_probe(1);
   let stack_slot = on_stack.reg_of[0] >= 0 && on_stack.reg_of[1] == -1 - ssa.spill_count(on_stack.reg_of) && stack_probe(-1).reg_of[1] >= 0;
-  if compare_cost([-2, 0, -1]) != 0 || compare_cost([0, -2, -1]) != 0 || compare_cost([-2, -3, -1]) != 1 || !factor_slot || !stack_slot {
+  if compare_cost([-2, 0, -1]) != 0 || compare_cost([0, -2, -1]) != 0 || compare_cost([-2, -3, -1]) != ssa.WEIGHT_UNIT || !factor_slot || !stack_slot || !arm_ok() {
     failures += 1;
   }
   print("failures=" + util.i32_to_string(failures));

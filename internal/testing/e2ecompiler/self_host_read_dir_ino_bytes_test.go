@@ -60,7 +60,7 @@ function check(es: DirEntryBytes[]): i32 {
 }
 
 function main(): i32 {
-    match (create_dir_all("d/sub")) { Err(_) => { return 1; }, Ok(_) => {} }
+    match (filesystem.make_directories("d/sub")) { Err(_) => { return 1; }, Ok(_) => {} }
     match (write_file("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
     match (filesystem.symlink("a.txt", "d/lnk")) { Err(_) => { return 3; }, Ok(_) => {} }
     let want: i32 = 3;

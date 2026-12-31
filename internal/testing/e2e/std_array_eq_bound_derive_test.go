@@ -1,15 +1,19 @@
 package e2e
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 const eqBoundPointPreamble = `import "std/array" as array;
 import "core/cmp" as cmp;
-@derive(cmp.Eq)
+@derive(%s)
 struct Point { x: i32, y: i32 }
 `
 
 var eqBoundDeriveCases = []struct {
 	name string
+	hash bool
 	body string
 }{
 	{
@@ -37,6 +41,7 @@ var eqBoundDeriveCases = []struct {
 	},
 	{
 		name: "distinct",
+		hash: true,
 		body: `    let runs: Point[] = [Point { x: 3, y: 4 }, Point { x: 1, y: 2 }, Point { x: 3, y: 4 }];
     let d: Point[] = cmp.distinct(runs);
     if (d.len() != 2) { return 1; }
@@ -88,6 +93,7 @@ var eqBoundDeriveCases = []struct {
 	},
 	{
 		name: "set algebra",
+		hash: true,
 		body: `    let a: Point[] = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }];
     let b: Point[] = [Point { x: 3, y: 4 }, Point { x: 5, y: 6 }];
     if (array.union(a, b).len() != 3) { return 1; }
@@ -108,15 +114,19 @@ var eqBoundDeriveCases = []struct {
 	},
 }
 
-func eqBoundDeriveSrc(body string) string {
-	return eqBoundPointPreamble + "function main(): i32 {\n" + body + "\n    return 42;\n}\n"
+func eqBoundDeriveSrc(hash bool, body string) string {
+	derive := "cmp.Eq"
+	if hash {
+		derive = "cmp.Eq, cmp.Hash"
+	}
+	return fmt.Sprintf(eqBoundPointPreamble, derive) + "function main(): i32 {\n" + body + "\n    return 42;\n}\n"
 }
 
 func TestStdArrayEqBoundDeriveElement(t *testing.T) {
 	for _, c := range eqBoundDeriveCases {
 		c := c
 		t.Run(c.name, func(t *testing.T) {
-			src := eqBoundDeriveSrc(c.body)
+			src := eqBoundDeriveSrc(c.hash, c.body)
 			if got := runInterpByte(t, src); got != 42 {
 				t.Errorf("interp: got exit %d, want 42", got)
 			}

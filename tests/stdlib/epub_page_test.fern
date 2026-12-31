@@ -11,6 +11,7 @@ import "std/string";
 import "std/test";
 import "std/xml";
 import "./page_checks";
+import "./shape_vertical_vectors";
 import "./typeset_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -29,11 +30,17 @@ const TAIL: string = "</body></html>";
 // The flow of a document with the body `body` in a column of `width` CSS
 // pixels. The text has a font size of 20 CSS pixels.
 function flow_of(sheet: string, body: string, width: f64): Option[flow.Flow] {
+  flow_in(sheet, body, width, 0.0)
+}
+
+// `flow_of` for a page of `height` CSS pixels, which can have vertical
+// lines.
+function flow_in(sheet: string, body: string, width: f64, height: f64): Option[flow.Flow] {
   let Ok(d) = xml.parse(HEAD + body + TAIL) else {
     return None;
   };
   let st = css.styler(css.screen(width, 600.0)).add(flow.sheet(), css.Agent).add(css.parse("body{margin:0;font-size:20px;font-family:plain}" + sheet), css.Author);
-  Some(flow.flow(d, st.style(d), flow.options(width)))
+  Some(flow.flow(d, st.style(d), flow.options(width).with_height(height)))
 }
 
 function shaped_of(sheet: string, body: string, width: f64, height: f64): Option[page.Shaped] {
@@ -485,6 +492,155 @@ function test_again(): test.TestOutcome {
   ])
 }
 
+// The pages of the vertical document with the body `body`, on a page that
+// is 200 CSS pixels wide and 100 high. The family `kana` has a font whose
+// ideographs and kana are 20 CSS pixels high, and whose letter A is 10
+// CSS pixels wide.
+function vertical_of(sheet: string, body: string): Option[page.Shaped] {
+  let kana = page_checks.font_of(shape_vertical_vectors.fonts()[0][3])?;
+  let d = xml.parse(HEAD + body + TAIL).ok()?;
+  let st = css.styler(css.screen(200.0, 100.0)).add(flow.sheet(), css.Agent).add(css.parse("html{writing-mode:vertical-rl}body{margin:0;font-size:20px;font-family:plain,kana}p{margin:0}" + sheet), css.Author);
+  let f = flow.flow(d, st.style(d), flow.options(200.0).with_height(100.0));
+  Some(page.shape(f, page_checks.fonts().add("kana", 400, false, kana), [], page.layout(200.0, 100.0)))
+}
+
+function vertical_pages(sheet: string, body: string): string {
+  let Some(s) = vertical_of(sheet, body) else {
+    return "no document";
+  };
+  let wrong = page_checks.wrong(s);
+  if wrong != "" { wrong } else { page_checks.shown(s.pages()) }
+}
+
+// A line goes down from the top of the page, and the first line is at the
+// right. A row has its place in the frame of the lines.
+function test_vertical_rows(): test.TestOutcome {
+  all_of([
+    test.assert_eq(vertical_pages("", WORDS), "{0.0 0,0 85x20^10;0.1 0,20 85x20^10;}"),
+    test.assert_eq(vertical_pages("p{margin:30px 10px 5px 20px}", "<p>aaaa</p><p>bb</p>"), "{0.0 30,10 40x20^10;1.0 30,50 20x20^10;}"),
+    test.assert_eq(vertical_pages("p{height:60px;margin:auto 0}", "<p>aaaa</p>"), "{0.0 20,0 40x20^10;}"),
+    test.assert_eq(vertical_pages("p{text-align:right;border-right:3px solid}", "<p>aaaa</p>"), "{0.0 60,3 40x20^10;}"),
+    test.assert_eq(vertical_pages("", ps(12)).split("}{").len(), 2),
+    test.assert_eq(vertical_pages("", "<p>aa <img src='a' width='30' height='50'/></p>"), "{0.0 0,0 75x30^15;}"),
+    test.assert_eq(vertical_pages("", "<p>aa</p><img style='display:block' src='a' width='30' height='500'/>"), "{0.0 0,0 20x20^10;1.-1 0,20 100x6^6;}"),
+    test.assert_eq(vertical_pages("html{writing-mode:horizontal-tb}body{writing-mode:vertical-rl}", "<p>aa</p>"), "{0.0 0,0 20x20^10;}"),
+    test.assert_eq(vertical_pages("html{writing-mode:horizontal-tb}", "<p>aa</p>"), "{0.0 0,0 20x20^16;}"),
+  ])
+}
+
+function shown_boxes(boxes: page.Box[]): string {
+  boxes.map((b: page.Box): string => f"{page_checks.px(b.x)},{page_checks.px(b.y)} {page_checks.px(b.width)}x{page_checks.px(b.height)}").join(" ")
+}
+
+// The text of a ruby goes above its base, or at its right on a vertical
+// page. A font of `plain` at 20 pixels has letters of 10 by 20 pixels,
+// and its em box goes 16 pixels above the baseline.
+function test_ruby(): test.TestOutcome {
+  let two = "<ruby>aa<rt>bb</rt></ruby>";
+  let inks = (sheet: string, body: string): string => {
+    let Some(s) = shaped_of(sheet, body, 100.0, 200.0) else {
+      return "no document";
+    };
+    let p = s.pages();
+    let out = page_checks.shown(p);
+    for row in 0..p.rows(0).len() {
+      out += " " + page_checks.inked(s, p, row);
+    }
+    out
+  };
+  let Some(s) = shaped_of("", "<p>a" + two + "c</p>", 100.0, 200.0) else {
+    return test.fail("no document");
+  };
+  let p = s.pages();
+  let Some(down) = vertical_of("p{font-family:kana}", "<p>日<ruby>日日<rt>あ</rt></ruby></p>") else {
+    return test.fail("no document");
+  };
+  let turned = down.pages();
+  all_of([
+    test.assert_eq(inks("", "<p>a" + two + "c</p>"), "{0.0 0,20 40x20^16;} p0,36 p10,36 p20,36 p30,36 mp15,18 mp20,18 "),
+    test.assert_eq(inks("p{line-height:40px}", "<p>a" + two + "c</p>"), "{0.0 0,20 40x40^26;} p0,46 p10,46 p20,46 p30,46 mp15,28 mp20,28 "),
+    test.assert_eq(inks("", "<p>a<ruby>a<rt>bbbb</rt></ruby>c</p>"), "{0.0 0,20 40x20^16;} p0,36 p15,36 p30,36 mp10,18 mp15,18 mp20,18 mp25,18 "),
+    test.assert_eq(inks("", "<p>aaaa aaaa " + two + "</p>"), "{0.0 0,20 85x20^16;0.1 0,40 20x30^26;} p0,36 p10,36 p20,36 p30,36 p45,36 p55,36 p65,36 p75,36  p0,66 p10,66 mp5,48 mp10,48 "),
+    test.assert_eq(inks("", "<p><ruby><img src='a' width='30' height='50'/><rt>bb</rt></ruby></p>"), "{0.0 0,20 30x54^50;} #0@0,70 mp10,18 mp15,18 "),
+    test.assert_eq(s.words(p, 0), "aaac"),
+    test.assert_eq(shown_boxes(s.boxes(p, 0, 0, 1, 3)), "10,20 20x20"),
+    test.assert_eq(s.spans(p, 0).len(), 3),
+    test.assert_eq(page_checks.shown(turned), "{0.0 0,0 60x30^20;}"),
+    test.assert_eq(page_checks.inked(down, turned, 0), "p17.59,30 p37.59,30 p57.59,30 mp43.8,10 "),
+  ])
+}
+
+// An emphasis mark goes in the middle of its character, and it does not
+// move the text. Marks that are the same have one text.
+function test_marks(): test.TestOutcome {
+  let sheet = "b{text-emphasis:'b';font-weight:400}";
+  let Some(s) = shaped_of(sheet, "<p>a<b>aa a</b><ruby>a<rt>b</rt></ruby><b>a</b></p>", 100.0, 200.0) else {
+    return test.fail("no document");
+  };
+  let p = s.pages();
+  let Some(small) = shaped_of(sheet + "b{text-emphasis-style:'●'}", "<p><b>a</b></p>", 100.0, 200.0) else {
+    return test.fail("no document");
+  };
+  let again = s.source.rubies.map((r: flow.Ruby): string => if r.mark { "m" } else { "r" }).join("");
+  all_of([
+    test.assert_eq(page_checks.shown(p) + page_checks.inked(s, p, 0), "{0.0 0,20 65x20^16;}p0,36 p10,36 p20,36 p35,36 p45,36 p55,36 mp12.5,18 mp22.5,18 mp37.5,18 mp47.5,18 mp57.5,18 "),
+    test.assert_eq(s.words(p, 0), "aaa aaa"),
+    test.assert_eq(again, "mmmrm"),
+    test.assert_eq(s.note_of[0] == s.note_of[1] && s.note_of[1] == s.note_of[2] && s.note_of[2] != s.note_of[4], true),
+    test.assert_eq(page_checks.inked(small, small.pages(), 0), "p0,36 "),
+  ])
+}
+
+// Text with `text-combine-upright` goes side by side in one em. A text
+// that is wider than 1.1 em has a smaller font, and a long text or a text
+// of a horizontal line is as each other text.
+function test_side_by_side(): test.TestOutcome {
+  let one = (sheet: string, body: string): string => {
+    let Some(s) = vertical_of("p{font-family:kana}b{text-combine-upright:all;font-weight:400}" + sheet, "<p>" + body + "</p>") else {
+      return "no document";
+    };
+    let p = s.pages();
+    let i = s.ink(p, 0);
+    let sides = i.sides.map((side: bool): string => if side { "r" } else { "u" }).join("");
+    let sizes = i.faces.map((k: i32): string => page_checks.px(s.faces[k].size)).join(",");
+    page_checks.shown(p) + " " + page_checks.inked(s, p, 0) + sides + " " + sizes + " " + s.words(p, 0)
+  };
+  all_of([
+    test.assert_eq(one("", "日<b>AA</b>日"), "{0.0 0,0 60x20^10;} p17.59,20 p37.59,20 p37.59,10 p57.59,20 uuuu 20,20,20,20 日AA日"),
+    test.assert_eq(one("", "<b> AAAA </b>日"), "{0.0 0,0 50x20^10;} p14.17,21 p14.17,15.5 p14.17,10 p14.17,4.5 p47.59,20 uuuuu 11,11,11,11,20 AAAA 日"),
+    test.assert_eq(one("", "<b>AAAAAAA</b>"), "{0.0 0,0 70x20^10;} p0,17.59 p10,17.59 p20,17.59 p30,17.59 p40,17.59 p50,17.59 p60,17.59 rrrrrrr 20,20,20,20,20,20,20 AAAAAAA"),
+    test.assert_eq(one("", "<b>A A</b>"), "{0.0 0,0 30x20^10;} p0,17.59 p20,17.59 rr 20,20 A A"),
+    test.assert_eq(one("b{text-combine-upright:none}", "<b>AA</b>"), "{0.0 0,0 20x20^10;} p0,17.59 p10,17.59 rr 20,20 AA"),
+    test.assert_eq(one("html{writing-mode:horizontal-tb}", "<b>AA</b>"), "{0.0 0,0 20x19.98^17.59;} p0,17.59 p10,17.59 uu 20,20 AA"),
+  ])
+}
+
+// The glyphs of a vertical line: 日 and あ are upright, and A turns. A
+// rectangle and a point have their places on the page.
+function test_vertical_ink(): test.TestOutcome {
+  let Some(s) = vertical_of("p{font-family:kana}", "<p>日あA</p><p>あ<img src='a' width='30' height='50'/></p>") else {
+    return test.fail("no document");
+  };
+  let p = s.pages();
+  let i = s.ink(p, 0);
+  let at = (x: i32, y: i32): string => match s.place_at(p, 0, x * 64, y * 64) {
+    Some(a) => f"{a.block}:{a.at}",
+    None => "none",
+  };
+  let spans = s.spans(p, 0).map((x: page.Span): string => page_checks.px(x.from) + "-" + page_checks.px(x.to)).join(" ");
+  all_of([
+    test.assert_eq(page_checks.shown(p), "{0.0 0,0 50x20^10;1.0 0,20 70x30^15;}"),
+    test.assert_eq(page_checks.inked(s, p, 0), "p17.59,20 p37.59,20 p40,17.59 "),
+    test.assert_eq(i.sides.map((side: bool): string => side.to_string()).join(" "), "false false true"),
+    test.assert_eq(page_checks.inked(s, p, 1), "p17.59,45 #0@20,50 "),
+    test.assert_eq(spans, "0-50"),
+    test.assert_eq(shown_boxes(s.boxes(p, 0, 0, 3, 6)), "180,20 20x20"),
+    test.assert_eq(shown_boxes(s.boxes(p, 0, 0, 0, 7)), "180,0 20x50"),
+    test.assert_eq(shown_boxes([s.on_page(page.Box { x: 20 * 64, y: 20 * 64, width: 50 * 64, height: 30 * 64 })]), "150,20 30x50"),
+    test.assert_eq([at(199, 10), at(185, 25), at(181, 90), at(179, 5), at(100, 5)].join(" "), "0:0 0:3 0:6 1:7 none"),
+  ])
+}
+
 function wrong_in(sheet: string, body: string, width: f64, height: f64): string {
   let Some(f) = flow_of(sheet, body, 100.0) else {
     return "no document";
@@ -530,11 +686,11 @@ function test_hostile(): test.TestOutcome {
   ])
 }
 
-const OPEN: string[] = ["<p>", "<div>", "<div class='a'>", "<p class='b'>", "<span>", "<span class='c'>", "<b>", "<li>", "<ul>", "<ol dir='rtl'>", "<a href='x'>", "<pre>", "<blockquote class='b'>", "<h2 class='a'>", "<p class='c' lang='en'>", "<i>"];
+const OPEN: string[] = ["<ruby>", "<p>", "<div>", "<div class='a'>", "<p class='b'>", "<span>", "<span class='c'>", "<b>", "<li>", "<ul>", "<ol dir='rtl'>", "<a href='x'>", "<pre>", "<blockquote class='b'>", "<h2 class='a'>", "<p class='c' lang='en'>", "<i>"];
 
-const CLOSE: string[] = ["</p>", "</div>", "</div>", "</p>", "</span>", "</span>", "</b>", "</li>", "</ul>", "</ol>", "</a>", "</pre>", "</blockquote>", "</h2>", "</p>", "</i>"];
+const CLOSE: string[] = ["</ruby>", "</p>", "</div>", "</div>", "</p>", "</span>", "</span>", "</b>", "</li>", "</ul>", "</ol>", "</a>", "</pre>", "</blockquote>", "</h2>", "</p>", "</i>"];
 
-const LEAF: string[] = ["a", " ", "bb cc", "  d\n", "<br/>", "<img src='i.png' width='9' height='30'/>", "<hr/>", "אב", "eeeeeeeeeeee", "<img class='a' src='j'/>", "ff\u{00AD}gg", "<sup>1</sup>", "fi", "\t"];
+const LEAF: string[] = ["a", "<ruby>aa b<rt>cccc</rt>d<rt>e</rt></ruby>", "<ruby>אבג<rt>a</rt></ruby>", "<rt>f</rt>", " ", "bb cc", "  d\n", "<br/>", "<img src='i.png' width='9' height='30'/>", "<hr/>", "אב", "eeeeeeeeeeee", "<img class='a' src='j'/>", "ff\u{00AD}gg", "<sup>1</sup>", "fi", "\t"];
 
 const RULES: string[] = [
   ".a{margin:10px 0}", ".a{margin:-7px 5%}", ".b{padding:3px;border:1px solid}", ".b{text-align:justify}", ".c{white-space:pre}",
@@ -542,6 +698,9 @@ const RULES: string[] = [
   ".a{width:50%;margin:0 auto}", ".c{font-size:150%;font-family:rich;letter-spacing:1px}", "p{widows:3;orphans:1}", ".a{line-height:3}", "span{line-height:5px}",
   ".b{margin:1e30px;text-indent:-1e30%}", "img{display:block;margin:auto}", ".c{hyphens:none}", ".b{text-indent:9px;text-align:right}", ".a{white-space:nowrap}",
   "b{font-size:300px}", ".b{direction:rtl}", "p{line-height:0}", ".c{font-size:0}",
+  "html{writing-mode:vertical-rl}",
+  "b,.c{text-combine-upright:all}",
+  "p{text-emphasis:dot}rt,b{text-emphasis:'bb'}",
 ];
 
 // The style sheet and the body that the bytes of `input` are for, after
@@ -584,7 +743,7 @@ function check_pages(input: u8[]): test.TestOutcome {
   let (sheet, body) = made(input);
   let width = if input.len() > 0 { input[0] as f64 * 2.0 } else { 100.0 };
   let height = if input.len() > 1 { input[1] as f64 * 2.0 } else { 100.0 };
-  let Some(f) = flow_of(sheet, body, width) else {
+  let Some(f) = flow_in(sheet, body, width, height) else {
     return test.fail("no document for " + body);
   };
   let natural = [sized(40.0, 25.0), sized(700.0, 900.0)];
@@ -592,7 +751,7 @@ function check_pages(input: u8[]): test.TestOutcome {
   if page_checks.wrong(s) != "" {
     return test.fail(page_checks.wrong(s) + " for " + sheet + " and " + body + " at " + width.to_string() + " by " + height.to_string());
   }
-  let Some(g) = flow_of(sheet, body, 61.0) else {
+  let Some(g) = flow_in(sheet, body, 61.0, 77.0) else {
     return test.fail("no document for " + body);
   };
   let again = page.shape_again(s, g, page_checks.fonts(), natural, page.layout(61.0, 77.0));
@@ -621,6 +780,11 @@ function main(): i32 {
   r = r.it("the text of a row", test_words);
   r = r.it("places in a book", test_places);
   r = r.it("a new size of the page", test_again);
+  r = r.it("the text of a ruby", test_ruby);
+  r = r.it("text side by side in a vertical line", test_side_by_side);
+  r = r.it("emphasis marks", test_marks);
+  r = r.it("the rows of a vertical page", test_vertical_rows);
+  r = r.it("the glyphs of a vertical page", test_vertical_ink);
   r = r.it("documents and sizes that are not trusted", test_hostile);
   let seeds = [
     [50u8, 40u8, 0u8, 2u8, 5u8, 18u8, 8u8, 1u8, 14u8, 1u8, 24u8, 21u8, 2u8, 1u8, 1u8, 255u8, 0u8, 2u8, 11u8],

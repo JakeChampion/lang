@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/errno";
@@ -106,7 +107,7 @@ function enterable(dir: string): Option[IoError] {
 
 function make_ancestor(o0: Out, cfg: Cfg, prefix: string): (Out, bool) {
   let o = o0;
-  match create_dir(prefix, cfg.ancestor) {
+  match filesystem.make_directory(prefix, cfg.ancestor) {
     Ok(_) => {
       return (announce(o, cfg.verbose, prefix), true);
     },
@@ -133,7 +134,7 @@ function make_ancestor(o0: Out, cfg: Cfg, prefix: string): (Out, bool) {
 
 function make_final(o0: Out, cfg: Cfg, dir: string): Out {
   let o = o0;
-  match create_dir(dir, cfg.plan.create) {
+  match filesystem.make_directory(dir, cfg.plan.create) {
     Ok(_) => {
       o = announce(o, cfg.verbose, dir);
       if cfg.plan.bits == 0 {

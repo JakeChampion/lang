@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/clock";
 import "std/f32";
 import "std/f64";
@@ -84,7 +85,7 @@ function test_model(): test.TestOutcome {
 function spoken(): Result[string, string] {
   let dir = "/tmp/fern-parakeet-" + clock.unix_nanos().to_string();
   let words = "{\"model\":{\"vocab\":{\"<unk>\":0,\"▁a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"j\":10,\"k\":11}}}";
-  let made = create_dir_all(dir).is_ok() && write_file_bytes(dir + "/" + engine.BLOCKS, read_file_bytes(TINY).unwrap_or([])).is_ok() && write_file(dir + "/" + engine.TOKENIZER, words).is_ok();
+  let made = filesystem.make_directories(dir).is_ok() && write_file_bytes(dir + "/" + engine.BLOCKS, read_file_bytes(TINY).unwrap_or([])).is_ok() && write_file(dir + "/" + engine.TOKENIZER, words).is_ok();
   let text = engine.transcribe(dir, engine.Parakeet, heard())?;
   let none = engine.transcribe(dir, engine.Parakeet, heard().slice(0, 300))?;
   let absent = told(engine.transcribe(dir + "/none", engine.Parakeet, heard()));

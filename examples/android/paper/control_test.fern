@@ -2,6 +2,7 @@
 // gives each step the time the test chooses, a window of W by H, a frame in
 // memory and seven apps, Paper among them. It writes the apps it opens and
 // the screens of the system it starts to a log file.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/testkit";
@@ -228,7 +229,7 @@ function shown_apps(name: string, props: string, extra: string): Run {
 // The directory of a fake device, with its files.
 function made_dir(name: string, props: string, extra: string): string {
   let dir = "/tmp/paper-control-" + name + "-" + clock.unix_millis().to_string();
-  let made = create_dir_all(dir);
+  let made = filesystem.make_directories(dir);
   let wrote = write_file(dir + "/props", props);
   let listed = write_file(dir + "/extra", extra);
   dir

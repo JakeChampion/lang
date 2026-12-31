@@ -6,7 +6,7 @@ This module gives the order in which to show a text that mixes left-to-right and
 
 Each character has a bidi class, which `std/unicode` gives. `L` is a left-to-right letter, and `R` and `AL` are right-to-left letters. `EN` and `AN` are numbers, `WS` and `ON` are neutral, and other classes are the explicit formatting characters. `levels` gives the embedding level of each character of a paragraph. An even level is left to right, and an odd level is right to left.
 
-The paragraph has a direction: `LTR`, `RTL`, or `AUTO`. With `AUTO`, the first strong letter of the paragraph sets it, and a paragraph with no strong letter is left to right. `paragraph_level` gives the level that `AUTO` finds.
+The paragraph has a direction: `Ltr`, `Rtl`, or `Auto`. With `Auto`, the first strong letter of the paragraph sets it, and a paragraph with no strong letter is left to right. `paragraph_level` gives the level that `Auto` finds.
 
 `visual_order` gives the indices of the characters of one line in the order to show them, from left to right. Before it reorders, it applies the rule L1 of UAX #9: the white space at the end of the line and before each separator gets the paragraph level. A character that the algorithm removes, such as an embedding mark, has the level `REMOVED` and is not in the order.
 
@@ -28,10 +28,10 @@ import "std/bidi";
 function main(): i32 {
   // "abc" then the Hebrew letters alef, bet and gimel.
   let text = "abc " + "\u{5D0}\u{5D1}\u{5D2}";
-  let ls = bidi.levels(text, bidi.LTR);
+  let ls = bidi.levels(text, bidi.Ltr);
   if (ls != [0, 0, 0, 0, 1, 1, 1]) { return 1; }
-  if (bidi.visual_order(text, ls, bidi.LTR) != [0, 1, 2, 3, 6, 5, 4]) { return 2; }
-  if (bidi.paragraph_level("\u{5D0}b", bidi.AUTO) != 1) { return 3; }
+  if (bidi.visual_order(text, ls, bidi.Ltr) != [0, 1, 2, 3, 6, 5, 4]) { return 2; }
+  if (bidi.paragraph_level("\u{5D0}b", bidi.Auto) != 1) { return 3; }
   return 0;
 }
 ```
@@ -62,67 +62,26 @@ function main(): i32 {
 ```fern
 <<module introduction>>=
 // This module orders a text of mixed directions for display (UAX #9).
+import "core/cmp";
 import "std/unicode";
 ```
 
 ### `classes`
 
-The constants are the bidi classes in the order of `unicode.bidi_class`.
+`Class` is the bidi class of a character. `unicode.bidi_class` gives the class as a number, and `CLASSES` is in the order of those numbers.
 
 ```fern
 <<classes>>=
-pub const L: i32 = 0;
+// The Bidi_Class of a character.
+@derive(cmp.Eq)
+pub enum Class { L, R, AL, EN, ES, ET, AN, CS, NSM, BN, B, S, WS, ON, LRE, LRO, RLE, RLO, PDF, LRI, RLI, FSI, PDI }
 
-pub const R: i32 = 1;
-
-pub const AL: i32 = 2;
-
-pub const EN: i32 = 3;
-
-pub const ES: i32 = 4;
-
-pub const ET: i32 = 5;
-
-pub const AN: i32 = 6;
-
-pub const CS: i32 = 7;
-
-pub const NSM: i32 = 8;
-
-pub const BN: i32 = 9;
-
-pub const B: i32 = 10;
-
-pub const S: i32 = 11;
-
-pub const WS: i32 = 12;
-
-pub const ON: i32 = 13;
-
-pub const LRE: i32 = 14;
-
-pub const LRO: i32 = 15;
-
-pub const RLE: i32 = 16;
-
-pub const RLO: i32 = 17;
-
-pub const PDF: i32 = 18;
-
-pub const LRI: i32 = 19;
-
-pub const RLI: i32 = 20;
-
-pub const FSI: i32 = 21;
-
-pub const PDI: i32 = 22;
+// Each class at its number in `unicode.bidi_class`.
+const CLASSES: Class[] = [L, R, AL, EN, ES, ET, AN, CS, NSM, BN, B, S, WS, ON, LRE, LRO, RLE, RLO, PDF, LRI, RLI, FSI, PDI];
 
 // The direction of a paragraph.
-pub const LTR: i32 = 0;
-
-pub const RTL: i32 = 1;
-
-pub const AUTO: i32 = 2;
+@derive(cmp.Eq)
+pub enum Direction { Ltr, Rtl, Auto }
 
 // The level of a character that the rule X9 removes.
 pub const REMOVED: i32 = -1;
@@ -140,41 +99,39 @@ pub function code_points(text: string): i32[] {
   out
 }
 
-pub function classes_of(cps: i32[]): i32[] {
-  let out: i32[] = [];
+pub function classes_of(cps: i32[]): Class[] {
+  let out: Class[] = [];
   for cp in cps {
-    out = out.append(unicode.bidi_class(cp as char));
+    out = out.append(CLASSES[unicode.bidi_class(cp as char)]);
   }
   out
 }
 
-function is_isolate_start(t: i32): bool {
+function is_isolate_start(t: Class): bool {
   t == LRI || t == RLI || t == FSI
 }
 
-function is_embedding(t: i32): bool {
+function is_embedding(t: Class): bool {
   t == LRE || t == RLE || t == LRO || t == RLO
 }
 
-function is_removed(t: i32): bool {
+function is_removed(t: Class): bool {
   is_embedding(t) || t == PDF || t == BN
 }
 
 // The neutral and isolate classes of the rules N1 and N2.
-function is_ni(t: i32): bool {
+function is_ni(t: Class): bool {
   t == B || t == S || t == WS || t == ON || t == LRI || t == RLI || t == FSI || t == PDI
 }
 
 // The direction of a strong class for the rules N0 to N2: EN and AN count
-// as R. It is -1 for each other class.
-function strong_dir(t: i32): i32 {
-  if t == L {
-    return L;
+// as R. Each other class has none.
+function strong_dir(t: Class): Option[Class] {
+  match t {
+    L => Some(L),
+    R | AL | EN | AN => Some(R),
+    _ => None,
   }
-  if t == R || t == AL || t == EN || t == AN {
-    return R;
-  }
-  -1
 }
 ```
 
@@ -185,9 +142,8 @@ The rules P2 and P3: the first strong letter sets the level of a paragraph. The 
 ```fern
 <<paragraphs>>=
 // The direction of the first strong letter in `cls` from `start` to `end`,
-// outside each isolate: L, R, or -1 when there is none. For an FSI, `end`
-// is its matching PDI.
-function first_strong(cls: i32[], start: i32, end: i32): i32 {
+// outside each isolate: L or R. For an FSI, `end` is its matching PDI.
+function first_strong(cls: Class[], start: i32, end: i32): Option[Class] {
   let depth = 0;
   let i = start;
   while i < end {
@@ -201,39 +157,42 @@ function first_strong(cls: i32[], start: i32, end: i32): i32 {
       }
     } else if depth == 0 {
       if t == L {
-        return L;
+        return Some(L);
       }
       if t == R || t == AL {
-        return R;
+        return Some(R);
       }
     }
     i += 1;
   }
-  -1
+  None
 }
 
-function level_of_direction(cls: i32[], start: i32, end: i32, direction: i32): i32 {
-  if direction == LTR || direction == RTL {
-    return direction;
+function level_of_direction(cls: Class[], start: i32, end: i32, direction: Direction): i32 {
+  match direction {
+    Ltr => 0,
+    Rtl => 1,
+    Auto => if first_strong(cls, start, end) == Some(R) { 1 } else { 0 },
   }
-  if first_strong(cls, start, end) == R {
-    return 1;
-  }
-  0
+}
+
+// The direction of a paragraph at the level `level`.
+pub function direction_of(level: i32): Direction {
+  if level % 2 == 1 { Rtl } else { Ltr }
 }
 
 // The level of the first paragraph of `text` in the direction `direction`.
-pub function paragraph_level(text: string, direction: i32): i32 {
+pub function paragraph_level(text: string, direction: Direction): i32 {
   paragraph_level_of(classes_of(code_points(text)), direction)
 }
 
 // The level of the first paragraph with the classes `cls`.
-pub function paragraph_level_of(cls: i32[], direction: i32): i32 {
+pub function paragraph_level_of(cls: Class[], direction: Direction): i32 {
   level_of_direction(cls, 0, paragraph_end(cls, 0), direction)
 }
 
 // The end of the paragraph that starts at `start`: after its separator.
-function paragraph_end(cls: i32[], start: i32): i32 {
+function paragraph_end(cls: Class[], start: i32): i32 {
   let i = start;
   while i < cls.len() {
     if cls[i] == B {
@@ -245,14 +204,14 @@ function paragraph_end(cls: i32[], start: i32): i32 {
 }
 
 // The levels of each code point of `text`.
-pub function levels(text: string, direction: i32): i32[] {
+pub function levels(text: string, direction: Direction): i32[] {
   let cps = code_points(text);
   levels_of(cps, classes_of(cps), direction)
 }
 
 // The levels of the code points `cps` with the classes `cls`, each
 // paragraph in the direction `direction`.
-pub function levels_of(cps: i32[], cls: i32[], direction: i32): i32[] {
+pub function levels_of(cps: i32[], cls: Class[], direction: Direction): i32[] {
   let out: i32[] = [];
   let start = 0;
   while start < cls.len() {
@@ -267,9 +226,9 @@ pub function levels_of(cps: i32[], cls: i32[], direction: i32): i32[] {
 }
 
 // The levels of one paragraph, from `start` to `end`, at the level `para`.
-function paragraph_levels(cps: i32[], cls0: i32[], start: i32, end: i32, para: i32): i32[] {
+function paragraph_levels(cps: i32[], cls0: Class[], start: i32, end: i32, para: i32): i32[] {
   let pcps: i32[] = [];
-  let cls: i32[] = [];
+  let cls: Class[] = [];
   for i in start..end {
     pcps = pcps.append(cps[i]);
     cls = cls.append(cls0[i]);
@@ -295,7 +254,7 @@ function paragraph_levels(cps: i32[], cls0: i32[], start: i32, end: i32, para: i
 
 // The index of the PDI that matches each isolate initiator, or -1, by the
 // rule BD9.
-function matching_pdis(cls: i32[]): i32[] {
+function matching_pdis(cls: Class[]): i32[] {
   let out: i32[] = [];
   let open: i32[] = [];
   for i in 0..cls.len() {
@@ -317,11 +276,11 @@ The rules X1 to X8 keep a stack of the embeddings, the overrides and the isolate
 
 ```fern
 <<explicit levels>>=
-struct Explicit { levels: i32[], types: i32[] }
+struct Explicit { levels: i32[], types: Class[] }
 
 // One entry of the directional status stack: the level, the override
-// class or -1, and whether an isolate started it.
-struct Status { level: i32, over: i32, isolate: bool }
+// class, and whether an isolate started it.
+struct Status { level: i32, over: Option[Class], isolate: bool }
 
 function next_odd(level: i32): i32 {
   level + 1 | 1
@@ -336,10 +295,10 @@ function next_even(level: i32): i32 {
 // isolates.
 struct Embedding { stack: Status[], overflow_isolates: i32, overflow_embeds: i32, valid_isolates: i32 }
 
-function explicit_levels(cls: i32[], matches: i32[], para: i32): Explicit {
-  let s = Embedding { stack: [Status { level: para, over: -1, isolate: false }], overflow_isolates: 0, overflow_embeds: 0, valid_isolates: 0 };
+function explicit_levels(cls: Class[], matches: i32[], para: i32): Explicit {
+  let s = Embedding { stack: [Status { level: para, over: None, isolate: false }], overflow_isolates: 0, overflow_embeds: 0, valid_isolates: 0 };
   let levels: i32[] = [];
-  let types: i32[] = [];
+  let types: Class[] = [];
   for i in 0..cls.len() {
     let t = cls[i];
     let top = top_of(s);
@@ -372,8 +331,11 @@ function top_of(s: Embedding): Status {
   s.stack[s.stack.len() - 1]
 }
 
-function overridden(st: Status, t: i32): i32 {
-  if st.over >= 0 { st.over } else { t }
+function overridden(st: Status, t: Class): Class {
+  match st.over {
+    Some(c) => c,
+    None => t,
+  }
 }
 
 // True when a new entry at `level` fits on the stack.
@@ -382,11 +344,11 @@ function fits(s: Embedding, level: i32): bool {
 }
 
 // X2 to X5: an embedding or an override.
-function push_embedding(s: Embedding, t: i32): Embedding {
+function push_embedding(s: Embedding, t: Class): Embedding {
   let top = top_of(s);
   let next = if t == RLE || t == RLO { next_odd(top.level) } else { next_even(top.level) };
   if fits(s, next) {
-    let over = if t == RLO { R } else if t == LRO { L } else { -1 };
+    let over = if t == RLO { Some(R) } else if t == LRO { Some(L) } else { None };
     return Embedding { ...s, stack: s.stack.append(Status { level: next, over: over, isolate: false }) };
   }
   if s.overflow_isolates == 0 {
@@ -397,12 +359,12 @@ function push_embedding(s: Embedding, t: i32): Embedding {
 
 // True when the isolate initiator at `i` is right to left. An FSI takes
 // the direction of the first strong letter up to its matching PDI.
-function isolate_rtl(cls: i32[], matches: i32[], i: i32): bool {
+function isolate_rtl(cls: Class[], matches: i32[], i: i32): bool {
   if cls[i] != FSI {
     return cls[i] == RLI;
   }
   let end = if matches[i] >= 0 { matches[i] } else { cls.len() };
-  first_strong(cls, i + 1, end) == R
+  first_strong(cls, i + 1, end) == Some(R)
 }
 
 // X5a to X5c: an isolate.
@@ -410,7 +372,7 @@ function push_isolate(s: Embedding, rtl: bool): Embedding {
   let top = top_of(s);
   let next = if rtl { next_odd(top.level) } else { next_even(top.level) };
   if fits(s, next) {
-    return Embedding { ...s, stack: s.stack.append(Status { level: next, over: -1, isolate: true }), valid_isolates: s.valid_isolates + 1 };
+    return Embedding { ...s, stack: s.stack.append(Status { level: next, over: None, isolate: true }), valid_isolates: s.valid_isolates + 1 };
   }
   Embedding { ...s, overflow_isolates: s.overflow_isolates + 1 }
 }
@@ -453,11 +415,11 @@ The rule X10: a level run is a longest run of characters at one level, with no c
 <<run sequences>>=
 // An isolating run sequence: the indices of its characters, its level,
 // and the classes `sos` and `eos` at its ends.
-struct Sequence { at: i32[], level: i32, sos: i32, eos: i32 }
+struct Sequence { at: i32[], level: i32, sos: Class, eos: Class }
 
 // `cls` are the original classes: an override does not change where an
 // isolate starts or ends.
-function run_sequences(cls: i32[], lv: i32[], matches: i32[], para: i32): Sequence[] {
+function run_sequences(cls: Class[], lv: i32[], matches: i32[], para: i32): Sequence[] {
   let runs = level_runs(cls, lv);
   // The run that starts with each index.
   let run_at = filled(cls.len(), -1);
@@ -490,7 +452,7 @@ function filled(n: i32, v: i32): i32[] {
 
 // The level runs: the indices of each longest run of characters at one
 // level, with no character that X9 removes.
-function level_runs(cls: i32[], lv: i32[]): i32[][] {
+function level_runs(cls: Class[], lv: i32[]): i32[][] {
   let runs: i32[][] = [];
   let run: i32[] = [];
   for i in 0..cls.len() {
@@ -511,7 +473,7 @@ function level_runs(cls: i32[], lv: i32[]): i32[][] {
 
 // The indices of the run `r`, and of each run that the isolate at the end
 // of the run before it matches.
-function joined_runs(runs: i32[][], run_at: i32[], r: i32, cls: i32[], matches: i32[]): i32[] {
+function joined_runs(runs: i32[][], run_at: i32[], r: i32, cls: Class[], matches: i32[]): i32[] {
   let at: i32[] = [];
   let cur = r;
   while cur >= 0 {
@@ -524,11 +486,11 @@ function joined_runs(runs: i32[][], run_at: i32[], r: i32, cls: i32[], matches: 
   at
 }
 
-function dir_of_level(level: i32): i32 {
+function dir_of_level(level: i32): Class {
   if level % 2 == 1 { R } else { L }
 }
 
-function sequence_of(at: i32[], types: i32[], lv: i32[], matches: i32[], para: i32): Sequence {
+function sequence_of(at: i32[], types: Class[], lv: i32[], matches: i32[], para: i32): Sequence {
   let first = at[0];
   let last = at[at.len() - 1];
   let level = lv[first];
@@ -560,8 +522,8 @@ The rules W1 to W7 resolve the numbers, the separators and the marks of one isol
 
 ```fern
 <<weak types>>=
-function weak_types(seq: Sequence, types: i32[]): i32[] {
-  let t: i32[] = [];
+function weak_types(seq: Sequence, types: Class[]): Class[] {
+  let t: Class[] = [];
   for i in seq.at {
     t = t.append(types[i]);
   }
@@ -569,7 +531,7 @@ function weak_types(seq: Sequence, types: i32[]): i32[] {
 }
 
 // W1: a mark takes the class before it.
-function w1_marks(t0: i32[], sos: i32): i32[] {
+function w1_marks(t0: Class[], sos: Class): Class[] {
   let t = t0;
   for k in 0..t.len() {
     if t[k] == NSM {
@@ -581,7 +543,7 @@ function w1_marks(t0: i32[], sos: i32): i32[] {
 }
 
 // W2: a European number after an Arabic letter is an Arabic number.
-function w2_arabic_numbers(t0: i32[], sos: i32): i32[] {
+function w2_arabic_numbers(t0: Class[], sos: Class): Class[] {
   let t = t0;
   let strong = sos;
   for k in 0..t.len() {
@@ -597,7 +559,7 @@ function w2_arabic_numbers(t0: i32[], sos: i32): i32[] {
 }
 
 // W3: an Arabic letter is R.
-function w3_arabic_letters(t0: i32[]): i32[] {
+function w3_arabic_letters(t0: Class[]): Class[] {
   let t = t0;
   for k in 0..t.len() {
     if t[k] == AL {
@@ -608,7 +570,7 @@ function w3_arabic_letters(t0: i32[]): i32[] {
 }
 
 // W4: one separator between two numbers of one kind.
-function w4_separators(t0: i32[]): i32[] {
+function w4_separators(t0: Class[]): Class[] {
   let t = t0;
   for k in 1..(t.len() - 1).max(1) {
     t = t.with(k, separated(t[k], t[k - 1], t[k + 1]));
@@ -617,7 +579,7 @@ function w4_separators(t0: i32[]): i32[] {
 }
 
 // The class of the separator `c` between the classes `a` and `b`.
-function separated(c: i32, a: i32, b: i32): i32 {
+function separated(c: Class, a: Class, b: Class): Class {
   if c == ES && a == EN && b == EN {
     return EN;
   }
@@ -628,7 +590,7 @@ function separated(c: i32, a: i32, b: i32): i32 {
 }
 
 // W5: terminators beside a European number.
-function w5_terminators(t0: i32[]): i32[] {
+function w5_terminators(t0: Class[]): Class[] {
   let t = t0;
   let n = t.len();
   let k = 0;
@@ -648,7 +610,7 @@ function w5_terminators(t0: i32[]): i32[] {
 }
 
 // W6: the separators and terminators that are left are neutral.
-function w6_neutral(t0: i32[]): i32[] {
+function w6_neutral(t0: Class[]): Class[] {
   let t = t0;
   for m in 0..t.len() {
     let c = t[m];
@@ -660,7 +622,7 @@ function w6_neutral(t0: i32[]): i32[] {
 }
 
 // W7: a European number after a left-to-right letter is L.
-function w7_european_after_l(t0: i32[], sos: i32): i32[] {
+function w7_european_after_l(t0: Class[], sos: Class): Class[] {
   let t = t0;
   let strong = sos;
   for m in 0..t.len() {
@@ -684,7 +646,7 @@ The rule N0 resolves the pairs of brackets: a pair takes the embedding direction
 <<neutral types>>=
 // The classes `types` of all the characters, with the classes `t0` of the
 // sequence `seq` resolved.
-function neutral_types(cps: i32[], seq: Sequence, t0: i32[], cls: i32[], types: i32[]): i32[] {
+function neutral_types(cps: i32[], seq: Sequence, t0: Class[], cls: Class[], types: Class[]): Class[] {
   let t = brackets(cps, seq, t0, cls);
   let n = t.len();
   let e = dir_of_level(seq.level);
@@ -709,11 +671,16 @@ function neutral_types(cps: i32[], seq: Sequence, t0: i32[], cls: i32[], types: 
 // N1 and N2: the neutral characters from `k` up to `end` take the
 // direction of the strong classes on both sides when it is the same, or
 // else the embedding direction `e`.
-function neutral_run(t0: i32[], seq: Sequence, k: i32, end: i32, e: i32): i32[] {
+function neutral_run(t0: Class[], seq: Sequence, k: i32, end: i32, e: Class): Class[] {
   let t = t0;
-  let before = if k == 0 { seq.sos } else { strong_dir(t[k - 1]) };
-  let after = if end == t.len() { seq.eos } else { strong_dir(t[end]) };
-  let dir = if before == after && before >= 0 { before } else { e };
+  let before = if k == 0 { Some(seq.sos) } else { strong_dir(t[k - 1]) };
+  let after = if end == t.len() { Some(seq.eos) } else { strong_dir(t[end]) };
+  let dir = e;
+  if let Some(d) = before {
+    if after == before {
+      dir = d;
+    }
+  }
   for m in k..end {
     t = t.with(m, dir);
   }
@@ -731,31 +698,33 @@ function canonical_bracket(cp: i32): i32 {
   cp
 }
 
-// The pairs of brackets of the sequence, as the positions of the opening
-// and of the closing bracket, sorted by the opening one.
-function bracket_pairs(cps: i32[], seq: Sequence, t: i32[]): i32[][] {
+// A pair of brackets: the positions of its two characters in a sequence.
+struct Pair { open: i32, close: i32 }
+
+// The pairs of brackets of the sequence, sorted by the opening bracket.
+function bracket_pairs(cps: i32[], seq: Sequence, t: Class[]): Pair[] {
   let open_cp: i32[] = [];
   let open_at: i32[] = [];
-  let pairs: i32[][] = [];
+  let pairs: Pair[] = [];
   for m in 0..t.len() {
     if t[m] != ON {
       continue;
     }
     let cp = cps[seq.at[m]];
-    let kind = unicode.bidi_bracket_type(cp as char);
-    if kind == 1 {
+    let bracket = unicode.bidi_bracket(cp as char);
+    if let Some(unicode.OpenBracket(close)) = bracket {
       if open_cp.len() == MAX_BRACKETS {
         break;
       }
-      open_cp = open_cp.append(canonical_bracket(unicode.bidi_paired_bracket(cp as char)));
+      open_cp = open_cp.append(canonical_bracket(close as i32));
       open_at = open_at.append(m);
-    } else if kind == 2 {
+    } else if let Some(unicode.CloseBracket(_)) = bracket {
       let s = open_cp.len() - 1;
       while s >= 0 && open_cp[s] != canonical_bracket(cp) {
         s -= 1;
       }
       if s >= 0 {
-        pairs = pairs.append([open_at[s], m]);
+        pairs = pairs.append(Pair { open: open_at[s], close: m });
         let kept_cp: i32[] = [];
         let kept_at: i32[] = [];
         for q in 0..s {
@@ -770,14 +739,14 @@ function bracket_pairs(cps: i32[], seq: Sequence, t: i32[]): i32[][] {
   sort_pairs(pairs)
 }
 
-function sort_pairs(pairs: i32[][]): i32[][] {
-  let out: i32[][] = [];
+function sort_pairs(pairs: Pair[]): Pair[] {
+  let out: Pair[] = [];
   for p in pairs {
     let k = out.len();
-    while k > 0 && out[k - 1][0] > p[0] {
+    while k > 0 && out[k - 1].open > p.open {
       k -= 1;
     }
-    let next: i32[][] = [];
+    let next: Pair[] = [];
     for q in 0..k {
       next = next.append(out[q]);
     }
@@ -790,46 +759,45 @@ function sort_pairs(pairs: i32[][]): i32[][] {
   out
 }
 
-function brackets(cps: i32[], seq: Sequence, t0: i32[], cls: i32[]): i32[] {
+function brackets(cps: i32[], seq: Sequence, t0: Class[], cls: Class[]): Class[] {
   let t = t0;
   let e = dir_of_level(seq.level);
   for p in bracket_pairs(cps, seq, t0) {
-    let dir = pair_direction(t, seq, p[0], p[1], e);
-    if dir >= 0 {
-      t = set_bracket(set_bracket(t, seq, cls, p[0], dir), seq, cls, p[1], dir);
+    if let Some(dir) = pair_direction(t, seq, p, e) {
+      t = set_bracket(set_bracket(t, seq, cls, p.open, dir), seq, cls, p.close, dir);
     }
   }
   t
 }
 
-// N0: the direction of the pair of brackets at `open` and `close`, or -1
-// when no strong class is inside it.
-function pair_direction(t: i32[], seq: Sequence, open: i32, close: i32, e: i32): i32 {
+// N0: the direction of the pair of brackets `p`. A pair with no strong class
+// inside it has none.
+function pair_direction(t: Class[], seq: Sequence, p: Pair, e: Class): Option[Class] {
   let found_other = false;
-  for m in open + 1..close {
+  for m in p.open + 1..p.close {
     let d = strong_dir(t[m]);
-    if d == e {
-      return e;
+    if d == Some(e) {
+      return d;
     }
-    found_other = found_other || d >= 0;
+    found_other = found_other || d != None;
   }
   if !found_other {
-    return -1;
+    return None;
   }
   // The pair takes the direction of the context before it.
-  let m = open - 1;
+  let m = p.open - 1;
   while m >= 0 {
     let d = strong_dir(t[m]);
-    if d >= 0 {
+    if d != None {
       return d;
     }
     m -= 1;
   }
-  seq.sos
+  Some(seq.sos)
 }
 
 // The class `dir` for the bracket at `m`, and for each mark after it.
-function set_bracket(t0: i32[], seq: Sequence, cls: i32[], m: i32, dir: i32): i32[] {
+function set_bracket(t0: Class[], seq: Sequence, cls: Class[], m: i32, dir: Class): Class[] {
   let t = t0.with(m, dir);
   let k = m + 1;
   while k < t.len() && cls[seq.at[k]] == NSM {
@@ -839,7 +807,7 @@ function set_bracket(t0: i32[], seq: Sequence, cls: i32[], m: i32, dir: i32): i3
   t
 }
 
-function implicit_levels(seq: Sequence, types: i32[], lv0: i32[]): i32[] {
+function implicit_levels(seq: Sequence, types: Class[], lv0: i32[]): i32[] {
   let lv = lv0;
   for i in seq.at {
     let t = types[i];
@@ -867,14 +835,14 @@ The rule L1 gives the paragraph level to each segment separator and each paragra
 <<lines>>=
 // The indices of the characters of `text`, which is one line, in the order
 // to show them. `ls` are the levels that `levels` gives for the text.
-pub function visual_order(text: string, ls: i32[], direction: i32): i32[] {
+pub function visual_order(text: string, ls: i32[], direction: Direction): i32[] {
   let cls = classes_of(code_points(text));
   visual_order_of(cls, ls, paragraph_level_of(cls, direction))
 }
 
 // The order of a line with the original classes `cls`, the levels `ls`
 // and the paragraph level `para`.
-pub function visual_order_of(cls: i32[], ls: i32[], para: i32): i32[] {
+pub function visual_order_of(cls: Class[], ls: i32[], para: i32): i32[] {
   let lv = line_levels(cls, ls, para);
   let order: i32[] = [];
   let levels: i32[] = [];
@@ -920,7 +888,7 @@ pub function visual_order_of(cls: i32[], ls: i32[], para: i32): i32[] {
 }
 
 // The levels after the rule L1.
-pub function line_levels(cls: i32[], ls: i32[], para: i32): i32[] {
+pub function line_levels(cls: Class[], ls: i32[], para: i32): i32[] {
   let lv = ls;
   let trailing = true;
   let i = cls.len() - 1;
@@ -943,22 +911,21 @@ pub function line_levels(cls: i32[], ls: i32[], para: i32): i32[] {
 
 // The glyph to show for `c` at a right-to-left level: its mirror, or `c`.
 pub function mirrored(c: char): char {
-  let m = unicode.bidi_mirror(c);
-  if m < 0 {
-    return c;
+  match unicode.bidi_mirror(c) {
+    Some(m) => m,
+    None => c,
   }
-  m as char
 }
 
 // A text with the level of each of its code points, to show one line at a
 // time.
-pub struct Resolved { cps: i32[], cls: i32[], levels: i32[], direction: i32 }
+pub struct Resolved { cps: i32[], cls: Class[], levels: i32[], direction: Direction }
 
 // The levels of `text`, each paragraph in the direction `direction`.
-pub function resolve(text: string, direction: i32): Resolved {
+pub function resolve(text: string, direction: Direction): Resolved {
   let cps = code_points(text);
   let cls = classes_of(cps);
-  if direction == RTL || has_rtl(cls) {
+  if direction == Rtl || has_rtl(cls) {
     return Resolved { cps: cps, cls: cls, levels: levels_of(cps, cls, direction), direction: direction };
   }
   let ls: i32[] = [];
@@ -970,9 +937,9 @@ pub function resolve(text: string, direction: i32): Resolved {
 
 // True when a class in `cls` can give a level other than 0 to a paragraph
 // that is left to right. With none, each level is 0 or REMOVED.
-function has_rtl(cls: i32[]): bool {
+function has_rtl(cls: Class[]): bool {
   for t in cls {
-    if t == R || t == AL || t == AN || t >= LRE {
+    if t == R || t == AL || t == AN || is_embedding(t) || t == PDF || is_isolate_start(t) || t == PDI {
       return true;
     }
   }
@@ -1013,7 +980,7 @@ pub function (r: Resolved) line(a: i32, b: i32): string {
 }
 
 // The line `text` in the order to show it, with the mirrored glyphs.
-pub function display(text: string, direction: i32): string {
+pub function display(text: string, direction: Direction): string {
   let r = resolve(text, direction);
   r.line(0, r.cps.len())
 }

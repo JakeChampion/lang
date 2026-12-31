@@ -1,6 +1,7 @@
 // Tests of the file explorer on the simulator of std/android/ui. The
 // storage of the phone is a temporary directory, so each action of the
 // person changes real files.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
@@ -56,7 +57,7 @@ function preview(s: sim.Sim[files.Model, files.Msg], name: string): () {
 // A storage with two folders and three files.
 function fixture(): string {
   let dir = temp_dir("fern-files").unwrap_or("");
-  let made = create_dir_all(dir + "/Download/old").is_ok() && create_dir_all(dir + "/Music").is_ok();
+  let made = filesystem.make_directories(dir + "/Download/old").is_ok() && filesystem.make_directories(dir + "/Music").is_ok();
   let wrote = write_file(dir + "/notes.txt", "Buy milk.\nCall the plumber.\n").is_ok() && write_file_bytes(dir + "/photo.jpg", [1u8, 2u8, 3u8, 4u8]).is_ok() && write_file(dir + "/.secret", "x").is_ok();
   dir
 }
@@ -699,7 +700,7 @@ function test_old_files(): test.TestOutcome {
 
 function test_search_inside_files(): test.TestOutcome {
   let dir = fixture();
-  let wrote = create_dir_all(dir + "/Papers/deep").is_ok() && write_file(dir + "/Papers/deep/list.txt", "Bread\nThe PLUMBER comes on Monday.\n").is_ok() && write_file_bytes(dir + "/Papers/data.bin", [112u8, 108u8, 117u8, 109u8, 98u8, 101u8, 114u8, 0u8]).is_ok() && write_file(dir + "/Papers/plumber.txt", "No such word here.\n").is_ok();
+  let wrote = filesystem.make_directories(dir + "/Papers/deep").is_ok() && write_file(dir + "/Papers/deep/list.txt", "Bread\nThe PLUMBER comes on Monday.\n").is_ok() && write_file_bytes(dir + "/Papers/data.bin", [112u8, 108u8, 117u8, 109u8, 98u8, 101u8, 114u8, 0u8]).is_ok() && write_file(dir + "/Papers/plumber.txt", "No such word here.\n").is_ok();
   let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Papers"));
   s = sim.type_in(s, "filter", "plumber");
   s = done(sim.tap(s, "Search inside the files"));
@@ -742,7 +743,7 @@ function test_usage(): test.TestOutcome {
     big = big.append((i % 251) as u8);
   }
   let other = big.with(7, 0u8);
-  let wrote = create_dir_all(dir + "/Stuff/deep").is_ok() && write_file_bytes(dir + "/Stuff/film.mkv", big).is_ok() && write_file_bytes(dir + "/Stuff/deep/film copy.mkv", big).is_ok() && write_file_bytes(dir + "/Stuff/deep/same size.bin", other).is_ok() && write_file(dir + "/Stuff/deep/song.mp3", "12345").is_ok() && write_file(dir + "/Stuff/empty.txt", "").is_ok();
+  let wrote = filesystem.make_directories(dir + "/Stuff/deep").is_ok() && write_file_bytes(dir + "/Stuff/film.mkv", big).is_ok() && write_file_bytes(dir + "/Stuff/deep/film copy.mkv", big).is_ok() && write_file_bytes(dir + "/Stuff/deep/same size.bin", other).is_ok() && write_file(dir + "/Stuff/deep/song.mp3", "12345").is_ok() && write_file(dir + "/Stuff/empty.txt", "").is_ok();
   let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Stuff"));
   s = done(sim.tap(s, "What this folder holds"));
   preview(s, "36-usage");
@@ -988,7 +989,7 @@ function test_text_views(): test.TestOutcome {
 // differ, and the files that only one of the two has.
 function test_compare(): test.TestOutcome {
   let dir = fixture();
-  let wrote = create_dir_all(dir + "/Backup/Music/live").is_ok() && create_dir_all(dir + "/Music/live").is_ok() && write_file(dir + "/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Music/live/b.mp3", "bbbb").is_ok() && write_file(dir + "/Music/new.mp3", "n").is_ok() && write_file(dir + "/Backup/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Backup/Music/live/b.mp3", "bbXb").is_ok() && write_file(dir + "/Backup/Music/gone.mp3", "g").is_ok();
+  let wrote = filesystem.make_directories(dir + "/Backup/Music/live").is_ok() && filesystem.make_directories(dir + "/Music/live").is_ok() && write_file(dir + "/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Music/live/b.mp3", "bbbb").is_ok() && write_file(dir + "/Music/new.mp3", "n").is_ok() && write_file(dir + "/Backup/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Backup/Music/live/b.mp3", "bbXb").is_ok() && write_file(dir + "/Backup/Music/gone.mp3", "g").is_ok();
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
   s = sim.hold(s, "notes.txt");
   s = sim.tap(s, "Copy");
@@ -1027,7 +1028,7 @@ function copied(own s: sim.Sim[files.Model, files.Msg]): sim.Sim[files.Model, fi
 // "At start" runs when the app starts.
 function test_sync(): test.TestOutcome {
   let dir = fixture();
-  let wrote = create_dir_all(dir + "/Backup").is_ok() && create_dir_all(dir + "/Music/live").is_ok() && write_file(dir + "/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Music/live/b.mp3", "bbbb").is_ok();
+  let wrote = filesystem.make_directories(dir + "/Backup").is_ok() && filesystem.make_directories(dir + "/Music/live").is_ok() && write_file(dir + "/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Music/live/b.mp3", "bbbb").is_ok();
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
   s = sim.hold(s, "Music");
   s = sim.tap(s, "Copy");
@@ -1218,7 +1219,7 @@ function packed_as(dir: string, to: string, parts: (string, u8[])[]): bool {
   let top = dir + "/.make-" + to;
   let tops: string[] = [];
   for part in parts {
-    let made = create_dir_all(store.parent(top + "/" + part.0)).is_ok() && write_file_bytes(top + "/" + part.0, part.1).is_ok();
+    let made = filesystem.make_directories(store.parent(top + "/" + part.0)).is_ok() && write_file_bytes(top + "/" + part.0, part.1).is_ok();
     let first = part.0.split("/")[0];
     if !tops.contains(first) {
       tops = tops.append(first);
@@ -1290,7 +1291,7 @@ function test_read_comic(): test.TestOutcome {
 // file at the top of the folder. A row of a folder goes to that folder.
 function test_map(): test.TestOutcome {
   let dir = fixture();
-  let wrote = create_dir_all(dir + "/Stuff/deep/er").is_ok() && write_file(dir + "/Stuff/deep/er/a.bin", "x".repeat(3000)).is_ok() && write_file(dir + "/Stuff/deep/b.bin", "x".repeat(1000)).is_ok() && write_file(dir + "/Stuff/top.bin", "x".repeat(2000)).is_ok() && write_file(dir + "/Stuff/none.bin", "").is_ok();
+  let wrote = filesystem.make_directories(dir + "/Stuff/deep/er").is_ok() && write_file(dir + "/Stuff/deep/er/a.bin", "x".repeat(3000)).is_ok() && write_file(dir + "/Stuff/deep/b.bin", "x".repeat(1000)).is_ok() && write_file(dir + "/Stuff/top.bin", "x".repeat(2000)).is_ok() && write_file(dir + "/Stuff/none.bin", "").is_ok();
   let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Stuff"));
   s = done(sim.tap(s, "What this folder holds"));
   s = far(s, "Map of the folder");
@@ -1634,7 +1635,7 @@ function test_picture_gestures(): test.TestOutcome {
 // in a video and goes to it the next time. Next goes to the next video.
 function test_video_screen_and_place(): test.TestOutcome {
   let dir = fixture();
-  let wrote = create_dir_all(dir + "/Films").is_ok() && write_file(dir + "/Films/one.mp4", "film").is_ok() && write_file(dir + "/Films/two.mp4", "film").is_ok();
+  let wrote = filesystem.make_directories(dir + "/Films").is_ok() && write_file(dir + "/Films/one.mp4", "film").is_ok() && write_file(dir + "/Films/two.mp4", "film").is_ok();
   let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Films"));
   s = done(sim.tap(s, "one.mp4"));
   s = done(sim.tap(s, "Play here"));
@@ -1675,7 +1676,7 @@ function test_video_screen_and_place(): test.TestOutcome {
 
 function test_ssh_key(): test.TestOutcome {
   let dir = fixture();
-  let cache = create_dir_all(dir + "/.cache");
+  let cache = filesystem.make_directories(dir + "/.cache");
   let s = done(sim.tap(simulator(dir, []), "Add a server"));
   s = done(sim.tap(s, "SFTP server"));
   let none = sim.shows(s, "Make a key") && !sim.says(s, "Public key");
@@ -1836,7 +1837,7 @@ function test_inside(): test.TestOutcome {
 function test_received(): test.TestOutcome {
   let dir = fixture();
   let held = dir + "/.cache/received";
-  let wrote = create_dir_all(held).is_ok() && apk_fixture.write(held, "given.apk");
+  let wrote = filesystem.make_directories(held).is_ok() && apk_fixture.write(held, "given.apk");
   let s = done(sim.send(simulator(dir, []), files.Received(-1, Ok(held + "/given.apk"))));
   preview(s, "15-received");
   let shown = sim.says(s, "Package dev.fern.sample") && sim.says(s, "Install");
@@ -2065,7 +2066,7 @@ function test_tabs(): test.TestOutcome {
 // the app, shows its settings, removes it, and copies its APK files.
 function test_apps(): test.TestOutcome {
   let dir = fixture();
-  let made = ["zebra", "notes", "clock"].all((n: string): bool => create_dir_all(dir + "/.apps/" + n).is_ok() && write_file(dir + "/.apps/" + n + "/base.apk", "APK-" + n).is_ok());
+  let made = ["zebra", "notes", "clock"].all((n: string): bool => filesystem.make_directories(dir + "/.apps/" + n).is_ok() && write_file(dir + "/.apps/" + n + "/base.apk", "APK-" + n).is_ok());
   let split = write_file(dir + "/.apps/notes/split_config.en.apk", "SPLIT").is_ok();
   let s = done(sim.tap(simulator(dir, []), "Apps of the phone"));
   preview(s, "46-apps");

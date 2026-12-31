@@ -7,6 +7,7 @@
 // The ID of a document is the index of its server, a colon, and its path
 // on the share. The provider runs on a thread of Android with no window,
 // so it reads the saved servers from their file each time.
+import "std/filesystem";
 import "std/array";
 import "std/jni";
 import "std/number_parse";
@@ -282,7 +283,7 @@ pub function opened(e: jni.Env, provider: usize, id: usize, mode: usize): jni.Lo
     return missing(e, "No saved server has this document.");
   };
   let dir = context_dir(e, provider, "getCacheDir") + "/documents";
-  let made = create_dir_all(dir);
+  let made = filesystem.make_directories(dir);
   let copy = store.join(dir, at.to_string() + "-" + store.base(path));
   let keep = how.unwrap_or(true);
   if keep {
