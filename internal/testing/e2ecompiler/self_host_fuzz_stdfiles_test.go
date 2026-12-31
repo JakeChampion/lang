@@ -797,6 +797,7 @@ func svgSeeds(testing.TB) [][]byte {
 		`<defs><linearGradient id="a"><stop offset=".2" stop-color="red"/><stop offset="70%" stop-opacity=".3"/></linearGradient><linearGradient id="b" href="#a" gradientUnits="userSpaceOnUse" x1="3" y2="9" spreadMethod="reflect"/><radialGradient id="c" xlink:href="#b" fx=".2" fr=".1" spreadMethod="repeat" gradientTransform="scale(.5)"/></defs><rect width="40" height="20" fill="url(#b)"/><rect y="20" width="40" height="20" fill="url(#c) red" stroke="url(#a)"/>`,
 		`<clipPath id="c" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".4"/></clipPath><mask id="m" maskContentUnits="objectBoundingBox" width=".9"><rect width="1" height="1" fill="#888"/></mask><g clip-path="url(#c)" opacity=".7"><rect width="30" height="30" mask="url(#m)"/><use href="#c"/></g>`,
 		`<defs><symbol id="s" viewBox="0 0 2 2" preserveAspectRatio="xMaxYMin slice"><path d="M0 0h2v2z"/></symbol></defs><use href="#s" x="3" y="3" width="50%" height="9mm"/><svg x="20" width="9" height="9" viewBox="0 0 1 1" overflow="visible"><rect width="2" height="2"/></svg><image href="a.png" width="9" height="9" preserveAspectRatio="none" opacity=".4"/><switch><a><rect width="3" height="3"/></a></switch>`,
+		`<text x="2 9" y="9" dx="0 1 2" font-size="5" text-anchor="middle" letter-spacing="1">ab<tspan font-weight="bolder" baseline-shift="super" fill="red">c d</tspan><a dominant-baseline="middle" direction="rtl">e</a> f</text><clipPath id="t"><text y="1.2em" style="font:italic bold 20px a, b" xml:space="preserve"> g  h</text></clipPath><rect width="40" height="40" clip-path="url(#t)"/>`,
 		`<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/><rect width="9" height="9" mask="url(#m)"/></g><mask id="m" mask="url(#m)"><use href="#a"/></mask>`,
 		`<rect x="-1e300" width="1e308" height="1e308" stroke="red" stroke-width="1e200" transform="scale(1e200) scale(1e200)"/><path d="M0 0L1e999 1e-999A1e300 1 9 1 1 5 5z" stroke="#000" stroke-dasharray="1e-9"/>`,
 		``,
@@ -860,6 +861,12 @@ func TestSelfHostStdSVGCost(t *testing.T) {
 		{"stops of a gradient", "<linearGradient id='g'>" + many("<stop offset='.%05d' stop-color='#%06x'/>", 50000) + "</linearGradient>" + repeat(3000, "<rect width='2' height='2' fill='url(#g)'/>")},
 		{"lines of a path", "<path d='M0 0" + repeat(100000, "L39 1 1 39 20 3") + "z' stroke='red'/>"},
 		{"very short dashes", "<path d='M0 0L1e9 1e9M0 0H40' stroke='#000' stroke-dasharray='1e-9 1e-9'/>"},
+		{"a long text", "<text y='20' text-anchor='end'>" + repeat(400000, "ab ") + "</text>"},
+		{"a position for each character", "<text y='20' x='" + repeat(200000, "3 ") + "' dominant-baseline='middle'>" + repeat(200000, "a") + "</text>"},
+		{"texts in a text", "<text>" + repeat(100000, "<tspan x='1 2 3' dy='.1'>abc</tspan>") + "</text>"},
+		{"texts in texts", "<text x='1 2 3'>" + repeat(4000, "<tspan x='1 2 3'>a") + repeat(4000, "</tspan>") + "</text>"},
+		{"uses of a text", bomb("<text id='a0' y='20'>"+repeat(100, "abc ")+"</text>", "") + use},
+		{"texts of a clip", "<clipPath id='c'>" + repeat(20000, "<text y='20'>abc</text>") + "</clipPath><rect " + all + " clip-path='url(#c)'/>"},
 		{"groups in masks", mask + repeat(40, "<g mask='url(#m)'>") + repeat(2000, "<rect width='2' height='2'/>") + repeat(40, "</g>")},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -58,6 +58,7 @@ import "std/tls/verify";
 import "std/tls/x509";
 import "std/url";
 import "std/utf8";
+import "std/vector";
 import "std/woff";
 import "std/xml";
 import "std/xz";
@@ -2473,6 +2474,17 @@ function page_summary(raw: u8[]): string {
 // The size of the drawing of an SVG file, and a checksum of its picture. The
 // longer side of the picture has 200 pixels at most. "holds" tells that the
 // picture has four bytes for each pixel, and no level above the alpha.
+// A font for a drawing: each byte is a triangle.
+function triangles(w: svg.Words): svg.Written {
+  let p = vector.path();
+  let step = 0.6 + w.spacing;
+  for k in 0..w.text.len() {
+    let x = step * (k as f64);
+    p = p.move_to(x, 0.0).line_to(x + 0.5, 0.0).line_to(x + 0.25, -0.7).close();
+  }
+  return svg.Written { path: p, width: step * (w.text.len() as f64), ascent: 0.8, descent: 0.2 };
+}
+
 function svg_summary(raw: u8[]): string {
   let Ok(d) = svg.parse(text_of(raw)) else {
     return "svg refused";
@@ -2480,7 +2492,7 @@ function svg_summary(raw: u8[]): string {
   let scale = (200.0 / d.width.max(d.height)).min(1.0);
   let (w, h) = (((d.width * scale) as i32).max(1), ((d.height * scale) as i32).max(1));
   let images = d.sources().map((name: string) => svg.Image { source: name, width: 2, height: 1, rgba: [255u8, 0u8, 0u8, 255u8, 0u8, 0u8, 255u8, 128u8] });
-  let p = d.render(w, h, images);
+  let p = d.with_writer(triangles).render(w, h, images);
   let holds = p.width == w && p.height == h && p.rgba.len() == 4 * w * h;
   for i in 0..p.rgba.len() {
     holds = holds && p.rgba[i] <= p.rgba[i / 4 * 4 + 3];

@@ -323,7 +323,7 @@ documentation of `std/epub/page` has the time of each step.
   one weight in one file.
 - The patterns for hyphens of languages other than English.
 - A choice of the theme. The app follows the theme of the system.
-- The text, the patterns and the filters of an SVG picture.
+- The patterns and the filters of an SVG picture, and its text on a path.
 - The frames of an animated GIF or WebP picture after the first frame.
 - The layout of fixed pages.
 - For a PDF file: the text of a composite font that the file does not

@@ -339,6 +339,19 @@ function test_drawing_files(): test.TestOutcome {
   ]);
 }
 
+// The text of a drawing is in the fonts of the reader. A bold text has more
+// ink than a text of the usual weight.
+function test_drawing_text(): test.TestOutcome {
+  let red = draw.rgb(255, 0, 0);
+  let of = (rule: string): Seen => seen(one("svg{display:block} body{font-family:Roboto} text{" + rule + "}", "<svg viewBox=\"0 0 100 50\"><text x=\"50\" y=\"40\" font-size=\"20\" fill=\"red\">HH</text></svg>"), 0, 1.0, red);
+  let (s, middle, bold) = (of(""), of("text-anchor:middle"), of("font-weight:bold"));
+  return all_of([
+    test.assert_eq(f"{s.left} {s.top} {s.right} {s.bottom}", "51 25 76 39"),
+    test.assert_eq(f"{middle.left} {middle.top} {middle.right} {middle.bottom}", "37 25 62 39"),
+    test.assert_true(bold.found > s.found),
+  ]);
+}
+
 // A letter of Latin on a vertical page is on its side. The first line is
 // at the right of the page and starts at the top.
 function test_vertical(): test.TestOutcome {
@@ -372,6 +385,7 @@ function main(): i32 {
   r = r.it("the page of a cover", test_cover);
   r = r.it("drawings in a document", test_drawings);
   r = r.it("drawings in files and in addresses", test_drawing_files);
+  r = r.it("the text of a drawing", test_drawing_text);
   r = r.it("two pixels for each CSS pixel", test_scale);
   r = r.it("colours and lines", test_colours);
   r = r.it("the colours of the night theme", test_night);

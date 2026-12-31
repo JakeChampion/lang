@@ -293,18 +293,26 @@ function file_at(b: epub.Book, from: string, reference: string): (string, u8[]) 
   return (path, b.read_path(path).unwrap_or([]));
 }
 
+// The text of a drawing in the fonts `fonts`.
+function writer(fonts: page.Fonts): (svg.Words) => svg.Written {
+  return (w: svg.Words): svg.Written => {
+    let o = fonts.outline(w.text, w.family, w.weight, w.italic, w.spacing, w.rtl);
+    return svg.Written { path: o.path, width: o.width, ascent: o.ascent, descent: o.descent };
+  };
+}
+
 // The picture of a drawing in the file `path` of the book. An image of the
 // drawing cannot be an SVG picture.
-function figure(b: epub.Book, path: string, drawing: svg.Drawing): Picture {
+function figure(b: epub.Book, path: string, fonts: page.Fonts, drawing: svg.Drawing): Picture {
   let names = drawing.sources();
   let parts = names.map((name: string) => picture(file_at(b, path, name).1));
   let most = MOST_PIXELS as f64;
   let (w, h) = (drawing.width.min(most).ceil() as i32, drawing.height.min(most).ceil() as i32);
-  return Picture { width: w.max(1), height: h.max(1), file: [], figure: Some(Figure { drawing: drawing, names: names, parts: parts }) };
+  return Picture { width: w.max(1), height: h.max(1), file: [], figure: Some(Figure { drawing: drawing.with_writer(writer(fonts)), names: names, parts: parts }) };
 }
 
 // The picture that the file `from` of the book refers to by `reference`.
-function picture_at(b: epub.Book, from: string, reference: string): Picture {
+function picture_at(b: epub.Book, fonts: page.Fonts, from: string, reference: string): Picture {
   let (path, bytes) = file_at(b, from, reference);
   let p = picture(bytes);
   if p.width > 0 {
@@ -313,22 +321,22 @@ function picture_at(b: epub.Book, from: string, reference: string): Picture {
   let Ok(d) = xml.parse_bytes(bytes[:]) else {
     return p;
   };
-  return if d.has_local(d.root(), "svg") { figure(b, path, svg.source(d, []).drawing(d.root())) } else { p };
+  return if d.has_local(d.root(), "svg") { figure(b, path, fonts, svg.source(d, []).drawing(d.root())) } else { p };
 }
 
 // The picture of each picture of the flow `f` of the document `d`, which
 // is the file `path` of the book. A picture with no source is an `svg`
 // element of the document.
-function pictures_of(b: epub.Book, path: string, d: xml.Document, sheets: css.Stylesheet[], f: flow.Flow): Picture[] {
+function pictures_of(b: epub.Book, path: string, fonts: page.Fonts, d: xml.Document, sheets: css.Stylesheet[], f: flow.Flow): Picture[] {
   let out: Picture[] = [];
   let drawings: Option[svg.Source] = None;
   for p in f.pictures {
     if !d.has_local(p.node, "svg") {
-      out = out.append(picture_at(b, path, p.source));
+      out = out.append(picture_at(b, fonts, path, p.source));
       continue;
     }
     let source = drawings.unwrap_or_else(() => svg.source(d, sheets));
-    out = out.append(figure(b, path, source.drawing(p.node)));
+    out = out.append(figure(b, path, fonts, source.drawing(p.node)));
     drawings = Some(source);
   }
   return out;
@@ -362,7 +370,7 @@ function source_of(b: epub.Book, k: i32, v: View): Result[Source, string] {
 pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[Chapter, string] {
   let Source { path, document, sheets, files, flow } = source_of(b, k, v)?;
   let all = with_faces(b, page.Fonts { ...fonts }, sheets, files, v);
-  let pictures = pictures_of(b, path, document, sheets, flow);
+  let pictures = pictures_of(b, path, all, document, sheets, flow);
   let shaped = page.shape(flow, all, natural(pictures), page.layout(v.width, v.height));
   return Ok(Chapter { spine: k, path: path, language: b.metadata.language, document: document, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() });
 }

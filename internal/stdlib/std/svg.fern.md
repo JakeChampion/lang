@@ -10,6 +10,10 @@ A document in another language can have drawings in it, for example an XHTML pag
 
 The module does not read files. `sources()` gives the reference of each `image` element, and the caller decodes the images that it permits. `render` paints the images that the caller gives, and it paints nothing for a reference with no image.
 
+The module has no fonts. `with_writer(write)` gives a drawing the program that writes its text. `write` gets `Words`: a text with its family, its weight and its slope. It gives `Written`: the outline of the text as a path, and its width.
+
+With no such program, a drawing has no text. `Fonts.outline` of `std/epub/page` gives an outline from a table of fonts.
+
 A `Picture` has four bytes for each pixel, as `std/raster` has them. `straight()` gives the levels that a PNG file has.
 
 `path(data)` gives the path of the data of a `d` attribute.
@@ -23,8 +27,9 @@ A `Picture` has four bytes for each pixel, as `std/raster` has them. `straight()
 - A fill and a stroke with a colour, an alpha, dashes, caps and joins.
 - `linearGradient` and `radialGradient`, with a reference to a second gradient.
 - `opacity`, `clipPath` and `mask`.
+- The text of the elements `text` and `tspan`, with the attributes `x`, `y`, `dx` and `dy`, and the properties `text-anchor`, `dominant-baseline`, `baseline-shift`, `direction` and `letter-spacing`.
 
-The module does not paint text, markers, patterns, filters and `foreignObject`. A shape with a pattern gets the second colour of its `fill` property, or no paint. A `clip-path` property with a CSS shape has no effect. A `clip-path` property on an element in a `clipPath` element also has no effect. The module does no animation and no script.
+The module does not paint `textPath`, the attributes `rotate` and `textLength`, a line under a text and vertical text. The module does not paint markers, patterns, filters and `foreignObject`. A shape with a pattern gets the second colour of its `fill` property, or no paint. A `clip-path` property with a CSS shape has no effect. A `clip-path` property on an element in a `clipPath` element also has no effect. The module does no animation and no script.
 
 ## Contracts
 
@@ -32,6 +37,8 @@ The module does not paint text, markers, patterns, filters and `foreignObject`. 
 - A picture has `MAX_PIXELS` pixels at most. `render` gives a picture of 0 by 0 pixels for a larger one, and for a side less than 1.
 - The paint has a limit of work, and it stops at the limit. The picture then has the elements before that point. An element that refers to itself, and a small file that repeats an element very many times, thus come to an end.
 - The paint does not go into more than 64 elements, each in the one before it.
+- A text with two styles is two calls of `write`. Thus letters with different styles do not join. The parts go from left to right, or from right to left when `direction` is `rtl`.
+- `baseline-shift` with the value `super` or `sub` moves the text by 0.58 of its font size, which is near the distance of a browser. `hanging` is 0.8 of the ascent.
 - Path data with an error gives the path before the error, as the SVG standard tells.
 
 ## Executable example
@@ -70,6 +77,7 @@ import "std/option";
 import "std/raster";
 import "std/result";
 import "std/string";
+import "std/utf8";
 import "std/vector";
 import "std/xml";
 
@@ -86,6 +94,8 @@ import "std/xml";
 <<shapes>>
 
 <<gradients>>
+
+<<the text of a drawing>>
 
 <<the paint of a drawing>>
 ```
@@ -536,7 +546,16 @@ struct Look {
   color: css.Color,
   seen: bool,
   size: f64,
+  letters: Lettering,
 }
+
+// The properties of a text. `spacing` is the space after each character.
+// `part` is the part of a text that is before its position: 0 for the
+// value `start` of `text-anchor`, 0.5 for `middle` and 1 for `end`.
+// `raise` is the distance above the baseline. `line` is the value of
+// `dominant-baseline`. `kept` tells that each space of the document is in
+// the text.
+struct Lettering { family: string, weight: i32, italic: bool, spacing: f64, part: f64, rtl: bool, raise: f64, line: string, kept: bool }
 
 const BLACK: css.Color = css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 };
 
@@ -558,6 +577,7 @@ function plain_look(): Look {
     color: BLACK,
     seen: true,
     size: 16.0,
+    letters: Lettering { family: "", weight: 400, italic: false, spacing: 0.0, part: 0.0, rtl: false, raise: 0.0, line: "", kept: false },
   };
 }
 
@@ -642,9 +662,9 @@ function opacity_of(own_properties: [css.Declaration], name: string, other: f64)
   return part(text, other);
 }
 
-// The lengths of the dashes. A list with an odd count goes two times. A
-// list with a length that is not correct gives a line with no gaps.
-function dashes_of(text: string, size: f64, whole: f64): f64[] {
+// The lengths of a list. A list with a length that is not correct is
+// empty.
+function lengths(text: string, size: f64, whole: f64): f64[] {
   let out: f64[] = [];
   for p in css.parts(text) {
     if p != "," {
@@ -654,6 +674,12 @@ function dashes_of(text: string, size: f64, whole: f64): f64[] {
       out = out.append(l);
     }
   }
+  return out;
+}
+
+// The lengths of the dashes. A list with an odd count goes two times.
+function dashes_of(text: string, size: f64, whole: f64): f64[] {
+  let out = lengths(text, size, whole);
   return if out.len() % 2 == 1 { out.concat(out) } else { out };
 }
 
@@ -693,6 +719,52 @@ function (l: Look) with_pen(own_properties: [css.Declaration], size: f64, port: 
   };
 }
 
+// The weight of the value `text` of `font-weight` in a text of the weight
+// `up`.
+function weight_of(text: string, up: i32): i32 {
+  return match text {
+    "normal" => 400,
+    "bold" => 700,
+    "bolder" => if up < 350 { 400 } else if up < 550 { 700 } else { 900 },
+    "lighter" => if up < 550 { 100 } else if up < 750 { 400 } else { 700 },
+    _ => text.parse[i32]().unwrap_or(up).max(1).min(1000),
+  };
+}
+
+// The distance above the baseline of the value `text` of
+// `baseline-shift` for a font of `size`. A browser moves the text by one
+// half of the height of its font, which is about 1.16 ems.
+function raise_of(text: string, size: f64): f64 {
+  return match text {
+    "super" => size * 0.58,
+    "sub" => 0.0 - size * 0.58,
+    _ => length(text, size, size).unwrap_or(0.0),
+  };
+}
+
+// `t` with the properties of an element whose font has the size `size`.
+function (t: Lettering) with(own_properties: [css.Declaration], size: f64): Lettering {
+  let spacing = value(own_properties, "letter-spacing").unwrap_or("");
+  let slope = value(own_properties, "font-style").unwrap_or(if t.italic { "italic" } else { "" });
+  let part = match value(own_properties, "text-anchor").unwrap_or("") {
+    "start" => 0.0,
+    "middle" => 0.5,
+    "end" => 1.0,
+    _ => t.part,
+  };
+  return Lettering {
+    family: value(own_properties, "font-family").unwrap_or(t.family),
+    weight: weight_of(value(own_properties, "font-weight").unwrap_or(""), t.weight),
+    italic: slope.starts_with("italic") || slope.starts_with("oblique"),
+    spacing: if spacing == "normal" { 0.0 } else { length(spacing, size, size).unwrap_or(t.spacing) },
+    part: part,
+    rtl: is_value(own_properties, "direction", "rtl", t.rtl),
+    raise: t.raise + raise_of(value(own_properties, "baseline-shift").unwrap_or(""), size),
+    line: value(own_properties, "dominant-baseline").unwrap_or(t.line),
+    kept: value(own_properties, "white-space").map((text: string) => text.starts_with("pre")).unwrap_or(t.kept),
+  };
+}
+
 // `l` with the properties of an element.
 function (l: Look) with(own_properties: [css.Declaration], port: Port): Look {
   if own_properties.len() == 0 {
@@ -712,6 +784,7 @@ function (l: Look) with(own_properties: [css.Declaration], port: Port): Look {
     color: color,
     seen: is_value(own_properties, "visibility", "visible", l.seen),
     size: size,
+    letters: l.letters.with(own_properties, size),
   };
 }
 ```
@@ -727,12 +800,28 @@ const XLINK: string = "http://www.w3.org/1999/xlink";
 const DEPTH: i32 = 64;
 
 // The work to read an element.
-const ELEMENT: i64 = 512i64;
+const ELEMENT: i64 = 640i64;
 
 // An XML document with drawings. `rules` is the count of the rules in its
 // style sheets. `ids` has the element of each identifier. `above` has the
-// parent of each element, and it is empty when there is no rule.
-pub struct Source { document: xml.Document, styler: css.Styler, rules: i64, ids: Map[string, i32], above: Map[i32, i32] }
+// parent of each element. `write` gives the outline of the text.
+pub struct Source { document: xml.Document, styler: css.Styler, rules: i64, ids: Map[string, i32], above: Map[i32, i32], write: (Words) => Written }
+
+// Words of one style on one line. `family` is the value of the property
+// `font-family`, or "" for a drawing with no such property. `weight` is
+// from 1 to 1000. `spacing` is the space after each character in ems.
+// `rtl` tells that the text goes from right to left.
+pub struct Words { text: string, family: string, weight: i32, italic: bool, spacing: f64, rtl: bool }
+
+// The outline of words. An em is 1, and y goes down. The words start at
+// (0, 0), which is on their baseline, and `width` is the distance to their
+// end. `ascent` is the height of the font above the baseline, and
+// `descent` is its depth below it.
+pub struct Written { path: vector.Path, width: f64, ascent: f64, descent: f64 }
+
+function unwritten(_w: Words): Written {
+  return Written { path: vector.path(), width: 0.0, ascent: 0.0, descent: 0.0 };
+}
 
 // The drawing of the `svg` element `node` of `source`. `width` and
 // `height` are its size in CSS pixels.
@@ -803,8 +892,18 @@ pub function source(d: xml.Document, sheets: css.Stylesheet[]): Source {
     rules += sheet.rules.len();
     styler = styler.add(sheet, css.Author);
   }
-  let none: Map[i32, i32] = map_new(1);
-  return Source { document: d, styler: styler, rules: rules as i64, ids: ids, above: if rules > 0 { above } else { none } };
+  return Source { document: d, styler: styler, rules: rules as i64, ids: ids, above: above, write: unwritten };
+}
+
+// `s` with a program that writes its text. With no such program, a
+// drawing has no text.
+pub function (s: Source) with_writer(write: (Words) => Written): Source {
+  return Source { ...s, write: write };
+}
+
+// `g` with a program that writes its text.
+pub function (g: Drawing) with_writer(write: (Words) => Written): Drawing {
+  return Drawing { ...g, source: g.source.with_writer(write) };
 }
 
 // The length `name` of the element `n` in CSS pixels, or 0 for no length
@@ -909,12 +1008,27 @@ function (s: Source) properties(n: i32): css.Declaration[] {
       style = a.value;
     } else if a.namespace == "" {
       out = out.append(css.Declaration { name: a.name, value: a.value, important: false });
+    } else if a.local == "space" {
+      out = out.append(css.Declaration { name: "white-space", value: if a.value == "preserve" { "pre" } else { "normal" }, important: false });
     }
   }
   if s.rules > 0i64 {
-    return out.concat(s.styler.declarations(s.document, s.way_to(n), style));
+    return out.concat(with_font_parts(s.styler.declarations(s.document, s.way_to(n), style)));
   }
-  return if style == "" { out } else { out.concat(css.parse_declarations(style)) };
+  return if style == "" { out } else { out.concat(with_font_parts(css.parse_declarations(style))) };
+}
+
+// `all` with the parts of each `font` property in the place of that
+// property.
+function with_font_parts(all: css.Declaration[]): css.Declaration[] {
+  if !all.any((d: css.Declaration) => d.name == "font") {
+    return all;
+  }
+  let out: css.Declaration[] = [];
+  for d in all {
+    out = if d.name == "font" { out.concat(css.expand(d)) } else { out.append(d) };
+  }
+  return out;
 }
 ```
 
@@ -1306,6 +1420,200 @@ function shaded(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Sha
 }
 ```
 
+### The text of a drawing
+
+The text of a `text` element becomes pieces. A piece has the characters that have one look and that follow each other. A new position in an `x` or a `y` attribute starts a new part of the text, and `text-anchor` moves each part.
+
+```fern
+<<the text of a drawing>>=
+// The work to write a character.
+const LETTER: i64 = 2048i64;
+
+// A part of a text with one look, in the coordinates of the user. `box`
+// goes from the top to the bottom of its font.
+struct Piece { path: vector.Path, box: Box, look: Look }
+
+// The text of a `text` element up to the pen (x, y). `count` is the count
+// of its characters. The pieces from `first` on are the part that starts
+// at `from`, and `part` of its width goes before `from`. `rtl` tells that
+// this part goes from right to left. `begun` tells
+// that the text has a character, and `gap` that a space comes before the
+// next one.
+struct Typed { pieces: Piece[], x: f64, y: f64, count: i32, first: i32, from: f64, part: f64, rtl: bool, begun: bool, gap: bool, budget: i64 }
+
+// The positions that an element gives to its characters. `from` is the
+// place of the first one in the text.
+struct Given { from: i32, x: f64[], y: f64[], dx: f64[], dy: f64[] }
+
+function (l: Lengths) given(from: i32): Given {
+  let of = (name: string, whole: f64): f64[] => lengths(value(l.own_properties, name).unwrap_or(""), l.size, whole);
+  return Given { from: from, x: of("x", l.port.width), y: of("y", l.port.height), dx: of("dx", l.port.width), dy: of("dy", l.port.height) };
+}
+
+// The place after the last character that has a position.
+function (g: Given) end(): i32 {
+  return g.from + g.x.len().max(g.y.len()).max(g.dx.len()).max(g.dy.len());
+}
+
+// The number for the character `at` in the list that `pick` gives. The
+// element that is nearest to the character comes first.
+function given_at(given: Given[], at: i32, pick: (Given) => f64[]): Option[f64] {
+  let k = given.len() - 1;
+  while k >= 0 {
+    let list = pick(given[k]);
+    let i = at - given[k].from;
+    if i >= 0 && i < list.len() {
+      return Some(list[i]);
+    }
+    k -= 1;
+  }
+  return None;
+}
+
+// `t` with its last part moved for the property `text-anchor`. The pieces
+// of a part from right to left go to the other order.
+function (own t: Typed) anchored(): Typed {
+  let by = (t.from - t.x) * t.part;
+  let pieces = t.pieces;
+  if by != 0.0 || t.rtl {
+    for k in t.first..pieces.len() {
+      let one = pieces[k];
+      let to = by + (if t.rtl { t.from + t.x - 2.0 * one.box.x - one.box.width } else { 0.0 });
+      pieces = pieces.with(k, Piece { path: one.path.transformed(vector.translation(to, 0.0)), box: Box { ...one.box, x: one.box.x + to }, look: one.look });
+    }
+  }
+  return Typed { ...t, pieces: pieces, first: pieces.len(), from: t.x };
+}
+
+// `t` with the pen at the position of its next character.
+function (own t: Typed) placed(given: Given[], letters: Lettering): Typed {
+  let x = given_at(given, t.count, (g: Given) => g.x);
+  let y = given_at(given, t.count, (g: Given) => g.y);
+  if x.is_some() || y.is_some() || !t.begun {
+    t = t.anchored();
+    let from = x.unwrap_or(t.x);
+    t = Typed { ...t, x: from, y: y.unwrap_or(t.y), from: from, part: if letters.rtl { 1.0 - letters.part } else { letters.part }, rtl: letters.rtl, begun: true, gap: false };
+  }
+  let dx = given_at(given, t.count, (g: Given) => g.dx).unwrap_or(0.0);
+  let dy = given_at(given, t.count, (g: Given) => g.dy).unwrap_or(0.0);
+  return Typed { ...t, x: t.x + dx, y: t.y + dy };
+}
+
+// How far the baseline is below the position of the words `w` for the
+// value `line` of `dominant-baseline`, in ems.
+function (s: Source) below(w: Words, one: Written, line: string): f64 {
+  return match line {
+    "middle" => box_of(s.write(Words { ...w, text: "x" }).path).height / 2.0,
+    "central" => (one.ascent - one.descent) / 2.0,
+    "hanging" => one.ascent * 0.8,
+    "text-before-edge" | "text-top" => one.ascent,
+    "text-after-edge" | "text-bottom" | "ideographic" => 0.0 - one.descent,
+    _ => 0.0,
+  };
+}
+
+// `t` with the words `text` at the pen.
+function (own t: Typed) with_words(s: Source, text: string, look: Look): Typed {
+  let letters = look.letters;
+  let size = look.size;
+  let words = Words { text: text, family: letters.family, weight: letters.weight, italic: letters.italic, spacing: if size > 0.0 { letters.spacing / size } else { 0.0 }, rtl: letters.rtl };
+  let one = s.write(words);
+  let y = t.y - letters.raise + size * s.below(words, one, letters.line);
+  let next = t.x + size * one.width;
+  let pieces = t.pieces;
+  if look.seen {
+    let box = Box { x: t.x, y: y - size * one.ascent, width: next - t.x, height: size * (one.ascent + one.descent) };
+    pieces = pieces.append(Piece { path: one.path.transformed(vector.Matrix { a: size, b: 0.0, c: 0.0, d: size, e: t.x, f: y }), box: box, look: look });
+  }
+  return Typed { ...t, pieces: pieces, x: next, budget: t.budget - LETTER * (text.len() as i64) };
+}
+
+function is_space(c: u8): bool {
+  return c == 32u8 || c >= 9u8 && c <= 13u8;
+}
+
+// `text` with a space for each tab and for each end of a line.
+function spaced(text: string): string {
+  return text.replace("\r\n", " ").replace("\n", " ").replace("\t", " ");
+}
+
+// `t` with the characters `rest` in a row. Each character with a position
+// is a piece.
+function (own t: Typed) with_letters(s: Source, rest: string, given: Given[], look: Look): Typed {
+  let last = given.fold(0, (most: i32, g: Given) => most.max(g.end()));
+  while rest.len() > 0 && t.budget >= 0i64 {
+    let end = if t.count + 1 < last { utf8.decode_at(rest, 0).unwrap_or((0, 1)).1 } else { rest.len() };
+    t = t.placed(given, look.letters);
+    let part = rest.take(end);
+    let words = if t.gap { " " + part } else { part };
+    t = t.with_words(s, words, look);
+    t = Typed { ...t, gap: false, count: t.count + part.codepoint_count() };
+    rest = rest.drop(end);
+  }
+  return t;
+}
+
+// `t` with the text of one node. The spaces at the end wait for the next
+// character.
+function (own t: Typed) with_text(s: Source, text: string, given: Given[], look: Look): Typed {
+  if look.letters.kept {
+    return t.with_letters(s, spaced(text), given, look);
+  }
+  let words = text.fields().join(" ");
+  let bytes = text.as_bytes();
+  if bytes.len() > 0 && is_space(bytes[0]) {
+    t = t.with_gap();
+  }
+  t = t.with_letters(s, words, given, look);
+  return if words != "" && is_space(bytes[bytes.len() - 1]) { t.with_gap() } else { t };
+}
+
+// `t` with a space before its next character. The first character of the
+// text and a character after a space get no space.
+function (own t: Typed) with_gap(): Typed {
+  return if t.gap || !t.begun { t } else { Typed { ...t, gap: true, count: t.count + 1 } };
+}
+
+function is_text(d: xml.Document, n: i32): bool {
+  return match d.kind(n) {
+    xml.Text | xml.CData => true,
+    _ => false,
+  };
+}
+
+// `t` with the text in the element `n`, which has the look `look`.
+function (own t: Typed) with_content(s: Source, n: i32, given: Given[], look: Look, port: Port): Typed {
+  let d = s.document;
+  for e in d.children(n) {
+    if is_text(d, e) {
+      t = t.with_text(s, d.value(e), given, look);
+    } else if given.len() < DEPTH && (d.has_local(e, "tspan") || d.has_local(e, "a")) {
+      let own_properties = s.properties(e);
+      t = Typed { ...t, budget: t.budget - s.cost(e) };
+      if !is_value(own_properties, "display", "none", false) {
+        let next = look.with(own_properties, port);
+        let l = Lengths { own_properties: own_properties, size: next.size, port: port };
+        let inner = given.append(l.given(t.count));
+        t = t.with_content(s, e, inner, next, port);
+      }
+    }
+  }
+  return t;
+}
+
+// The text of the `text` element `n` with the look `look` and the lengths
+// `l`. `budget` is the work that is left.
+function (s: Source) typed(n: i32, look: Look, l: Lengths, budget: i64): Typed {
+  let t = Typed { pieces: [], x: 0.0, y: 0.0, count: 0, first: 0, from: 0.0, part: 0.0, rtl: false, begun: false, gap: false, budget: budget };
+  return t.with_content(s, n, [l.given(0)], look, l.port).anchored();
+}
+
+// The box of all the text.
+function (t: Typed) box(): Box {
+  return t.pieces.fold(Box { x: 0.0, y: 0.0, width: -1.0, height: -1.0 }, (b: Box, one: Piece) => joined(b, one.box));
+}
+```
+
 ### The paint of a drawing
 
 ```fern
@@ -1461,14 +1769,37 @@ function (s: Source) cut(own c: Cut, n: i32, look: Look, v: View, budget: i64): 
   if s.document.has_local(n, "use") {
     return s.cut(c, s.used(n), next, to.moved(offset(l)).deeper(), left);
   }
-  let Some(p) = l.shape(s.document.local(n)) else {
-    return (c, left);
-  };
-  if !next.seen {
-    return (c, left);
+  let shapes: Piece[] = [];
+  if let Some(p) = l.shape(s.document.local(n)) {
+    if next.seen {
+      let box = box_of(p);
+      shapes = [Piece { path: p, box: box, look: next }];
+    }
+  } else if s.document.has_local(n, "text") {
+    let t = s.typed(n, next, l, left);
+    shapes = t.pieces;
+    left = t.budget;
   }
-  let (m, work) = vector.fill_with(p.transformed(to.to), rule_of(next.clip_even), c.box, left.max(0i64));
-  return (c.with(m), left - work - m.width as i64 * (m.height as i64));
+  for one in shapes {
+    let (m, work) = vector.fill_with(one.path.transformed(to.to), rule_of(one.look.clip_even), c.box, left.max(0i64));
+    c = c.with(m);
+    left -= work + m.width as i64 * (m.height as i64);
+  }
+  return (c, left);
+}
+
+// The look that the element `n` gets from the elements that contain it,
+// and the work.
+function (s: Source) look_over(n: i32, port: Port, budget: i64): (Look, i64) {
+  let look = plain_look();
+  let left = budget;
+  for e in s.way_to(n).drop_last(1) {
+    if left >= 0i64 {
+      look = look.with(s.properties(e), port);
+      left -= s.cost(e);
+    }
+  }
+  return (look, left);
 }
 
 // `r` with the clip of the element `n`, a `clipPath`, on its own clip.
@@ -1483,9 +1814,11 @@ function (own r: Run) clipped(s: Source, n: i32, box: Box, v: View): Run {
   let inside = v.moved(if units { unit_box(box) } else { vector.identity() }).moved(transform_in(own_properties)).deeper();
   let area = raster.region_of(r.clip, r.w, r.h);
   let c = Cut { box: area, coverage: __alloc_u8(area.width * area.height) };
-  let left = r.budget - (area.width * area.height) as i64;
+  let (over, rest) = s.look_over(n, v.port, r.budget);
+  let look = over.with(own_properties, v.port);
+  let left = rest - (area.width * area.height) as i64;
   for e in s.document.elements(n) {
-    let (more, rest) = s.cut(c, e, plain_look(), inside, left);
+    let (more, rest) = s.cut(c, e, look, inside, left);
     c = more;
     left = rest;
   }
@@ -1530,6 +1863,10 @@ function (s: Source) extent(n: i32, look: Look, v: View, budget: i64): (Box, i64
   if let Some(p) = l.outline(name) {
     return (if p.verbs.len() == 0 { around } else { box_of(p.transformed(to)) }, left);
   }
+  if name == "text" {
+    let t = s.typed(n, next, l, left);
+    return (moved_box(t.box(), to), t.budget);
+  }
   let inside = View { to: to, port: v.port, depth: v.depth + 1 };
   if name == "use" {
     return s.extent(s.used(n), next, inside.moved(offset(l)), left);
@@ -1543,6 +1880,11 @@ function (s: Source) extent(n: i32, look: Look, v: View, budget: i64): (Box, i64
     left = rest;
   }
   return (around, left);
+}
+
+// The box of the box `b` after the transform `to`.
+function moved_box(b: Box, to: vector.Matrix): Box {
+  return if b.width < 0.0 { b } else { box_of(vector.path().rect(b.x, b.y, b.width, b.height).transformed(to)) };
 }
 
 // The least box that has the two boxes. A box with a width below 0 has no
@@ -1597,7 +1939,8 @@ function (own r: Run) mask_values(s: Source, g: Pictures, n: i32, box: Box, v: V
   let inside = v.moved(if units { unit_box(box) } else { vector.identity() }).deeper();
   let kept = r.clip;
   let (below, over) = r.boxed(area, if user { v.to } else { unit_box(box).then(v.to) }).opened();
-  over = over.contents(s, g, n, plain_look().with(own_properties, v.port), inside);
+  let (look, left) = s.look_over(n, v.port, over.budget);
+  over = Run { ...over, budget: left }.contents(s, g, n, look.with(own_properties, v.port), inside);
   let Run { out: layer, w, h, clip, budget } = over;
   let values = values_of(layer, w, raster.region_of(clip, w, h), is_value(own_properties, "mask-type", "alpha", false));
   return (values, Run { out: below, w: w, h: h, clip: kept, budget: budget });
@@ -1721,14 +2064,27 @@ function (own r: Run) inside(s: Source, g: Pictures, e: Subject, p: Option[vecto
   }
   return match e.name {
     "image" => if e.look.seen { r.imaged(s, g, e.node, l, v, alpha) } else { r },
+    "text" => r.written(s, e, v),
     "use" => r.reused(s, g, e.node, l, e.look, v.deeper()),
     "svg" => r.framed(s, g, e.node, Box { x: l.x("x"), y: l.y("y"), width: l.at("width", v.port.width).unwrap_or(v.port.width), height: l.at("height", v.port.height).unwrap_or(v.port.height) }, e.look, v.deeper()),
     _ => r.contents(s, g, e.node, e.look, v.deeper()),
   };
 }
 
+// `r` with the text of the subject `e`. A gradient goes over the box of
+// all the text.
+function (own r: Run) written(s: Source, e: Subject, v: View): Run {
+  let t = s.typed(e.node, e.look, e.lengths, r.budget);
+  let box = t.box();
+  r = Run { ...r, budget: t.budget };
+  for one in t.pieces {
+    r = r.filled(s, one.path, box, one.look, v, 1.0).stroked(s, one.path, box, one.look, v, 1.0);
+  }
+  return r;
+}
+
 // The elements that the module paints and that are not shapes.
-const HOLDERS: string[] = ["g", "a", "svg", "use", "image", "switch"];
+const HOLDERS: string[] = ["g", "a", "svg", "use", "image", "switch", "text"];
 
 // The box of `e` in its own coordinates, for the units
 // `objectBoundingBox`.
@@ -1833,8 +2189,9 @@ pub function (g: Drawing) render(width: i32, height: i32, images: Image[]): Pict
     View { to: vector.scaling(w / g.width, h / g.height), port: Port { width: g.width, height: g.height }, depth: 0 }
   };
   let own_properties = s.properties(g.node);
-  let look = plain_look().with(own_properties, view.port);
-  let done = r.contents(s, Pictures { images: images, names: names }, g.node, look, view);
+  let (over, left) = s.look_over(g.node, view.port, r.budget);
+  let look = over.with(own_properties, view.port);
+  let done = Run { ...r, budget: left }.contents(s, Pictures { images: images, names: names }, g.node, look, view);
   return Picture { width: width, height: height, rgba: done.out };
 }
 ```

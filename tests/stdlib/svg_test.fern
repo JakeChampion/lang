@@ -271,6 +271,15 @@ function test_masks(): test.TestOutcome {
   ]);
 }
 
+// The content of a mask, of a clip and of a drawing in a page gets the
+// properties of the elements that contain it, and not those of its user.
+function test_around(): test.TestOutcome {
+  return all_of([
+    has(drawn("<g fill='#fff'><mask id='m'><rect width='9' height='20'/></mask></g><g fill='#000'><rect width='20' height='20' fill='red' mask='url(#m)'/></g>"), [pixel(4, 4, "ff0000ff"), pixel(12, 4, NONE)]),
+    has(drawn("<g clip-rule='evenodd'><clipPath id='c'><path d='M0 0h20v20h-20zM5 5h9v9h-9z'/></clipPath></g><rect width='20' height='20' fill='red' clip-path='url(#c)'/>"), [pixel(2, 2, "ff0000ff"), pixel(9, 9, NONE)]),
+  ]);
+}
+
 function test_use(): test.TestOutcome {
   let t = "<defs><rect id='t' width='4' height='4'/><symbol id='s' viewBox='0 0 2 2'><rect width='2' height='2'/><rect width='9' height='9' fill='red'/></symbol></defs>";
   return all_of([
@@ -295,8 +304,88 @@ function test_images(): test.TestOutcome {
 }
 
 // Drawings in an XHTML page, with the style sheet of the page.
+// A font in which each character other than a space is a box from the
+// baseline to one half of an em above it. A character is one half of an em
+// wide, and it is one em wide in a bold font. A text from right to left has
+// its characters in the other order.
+function boxes(w: svg.Words): svg.Written {
+  let wide = if w.weight >= 700 { 1.0 } else { 0.5 };
+  let n = w.text.len();
+  let p = vector.path();
+  for k in 0..n {
+    if w.text.as_bytes()[k] != 32u8 {
+      let place = if w.rtl { n - 1 - k } else { k };
+      p = p.rect((wide + w.spacing) * (place as f64), -0.5, wide, 0.5);
+    }
+  }
+  return svg.Written { path: p, width: (wide + w.spacing) * (n as f64), ascent: 0.75, descent: 0.25 };
+}
+
+// The boxes of the text in `content` for a font size of 4 units, a row of
+// pixels for each line of the result. A `#` is a pixel with paint.
+function text_rows(content: string, from: i32, to: i32): string {
+  let p = drawing("width='20' height='20' font-size='4'", content).with_writer(boxes).render(20, 20, []);
+  let out = "";
+  for y in from..to {
+    let line = "";
+    for x in 0..20 {
+      line += if at(p, x, y) == NONE { "." } else { "#" };
+    }
+    out += line + (if y + 1 < to { "/" } else { "" });
+  }
+  return out;
+}
+
+function test_text(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(text_rows("<text x='2' y='6'>ab c</text>", 3, 7), "..................../..####..##........../..####..##........../...................."),
+    // The spaces of the document become one space, and none at the start.
+    test.assert_eq(text_rows("<text x='2' y='6'>  a \n\t b<tspan> c</tspan> </text>", 5, 6), "..##..##..##........"),
+    test.assert_eq(text_rows("<text x='2' y='6' xml:space='preserve'> a  b</text>", 5, 6), "....##....##........"),
+    test.assert_eq(text_rows("<text x='2' y='6' font-weight='bold'>a<tspan style='font:4px serif'>b</tspan>c</text>", 5, 6), "..##########........"),
+    test.assert_eq(text_rows("<text x='2' y='6' letter-spacing='2'>ab</text>", 5, 6), "..##..##............"),
+    test.assert_eq(text_rows("<text x='2' y='6'>a<title>no</title><tspan display='none'>no</tspan><tspan visibility='hidden'>b</tspan>c</text>", 5, 6), "..##..##............"),
+    test.assert_eq(at(drawn("<text x='2' y='6' font-size='4'>ab</text>"), 3, 5), NONE),
+  ]);
+}
+
+function test_text_places(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(text_rows("<text x='10' y='6' text-anchor='middle'>a<tspan>bcd</tspan></text>", 5, 6), "......########......"),
+    test.assert_eq(text_rows("<text x='10' y='6' text-anchor='end'>abc</text>", 5, 6), "....######.........."),
+    test.assert_eq(text_rows("<text x='10' y='6' direction='rtl'>a b</text>", 5, 6), "....##..##.........."),
+    // The first part of a text from right to left is at the right.
+    test.assert_eq(text_rows("<text x='10' y='6' direction='rtl'>a<tspan font-weight='bold'> b</tspan></text>", 5, 6), "####....##.........."),
+    // A position for each character, and then the text goes on.
+    test.assert_eq(text_rows("<text x='1 5 10' y='6'>abcd</text>", 5, 6), ".##..##...####......"),
+    test.assert_eq(text_rows("<text x='1' y='6' dx='0 3'>abc</text>", 5, 6), ".##...####.........."),
+    // An inner list wins over an outer list.
+    test.assert_eq(text_rows("<text x='1 5 10' y='6'>a<tspan x='15'>b</tspan>c</text>", 5, 6), ".##.......##...##..."),
+    // The part after a new position has its own anchor.
+    test.assert_eq(text_rows("<text x='5' y='6' text-anchor='end'>ab<tspan x='14'>cd</tspan></text>", 5, 6), ".####.....####......"),
+    test.assert_eq(text_rows("<text x='1' y='4'>a<tspan x='1' dy='1em'>b</tspan></text>", 2, 8), ".##................./.##................./..................../..................../.##................./.##................."),
+    test.assert_eq(text_rows("<text x='1' y='6'>a<tspan baseline-shift='2'>b</tspan><tspan baseline-shift='-50%'>c</tspan></text>", 2, 8), "...##.............../...##.............../.##................./.##................./.....##............./.....##............."),
+    // The middle is one half of the height of a letter `x`.
+    test.assert_eq(text_rows("<text x='1' y='6' dominant-baseline='middle'>a</text>", 4, 8), "..................../.##................./.##................./...................."),
+    test.assert_eq(text_rows("<text x='1' y='6' dominant-baseline='text-before-edge'>a</text>", 6, 10), "..................../.##................./.##................./...................."),
+  ]);
+}
+
+function test_text_paint(): test.TestOutcome {
+  let gradient = "<linearGradient id='g'><stop offset='.5' stop-color='red'/><stop offset='.5' stop-color='blue'/></linearGradient>";
+  let of = (content: string): svg.Picture => drawing("width='20' height='20' font-size='8'", content).with_writer(boxes).render(20, 20, []);
+  return all_of([
+    // The gradient goes over the box of the two parts of the text.
+    has(of(gradient + "<text x='2' y='10' fill='url(#g)'>a<tspan font-style='italic'>b</tspan></text>"), [pixel(4, 8, "ff0000ff"), pixel(7, 8, "0000ffff"), pixel(1, 8, NONE), pixel(10, 8, NONE)]),
+    has(of("<clipPath id='c'><text x='2' y='10'>a</text></clipPath><rect width='20' height='20' fill='lime' clip-path='url(#c)'/>"), [pixel(3, 8, "00ff00ff"), pixel(7, 8, NONE), pixel(3, 11, NONE)]),
+    has(of("<text x='4' y='12' fill='none' stroke='red' stroke-width='2'>a</text>"), [pixel(4, 10, "ff0000ff"), pixel(6, 10, NONE), pixel(8, 10, "ff0000ff")]),
+    has(of("<mask id='m'><rect width='1' height='1' fill='#fff'/></mask><mask id='n' maskContentUnits='objectBoundingBox'><rect width='1' height='1' fill='#fff'/></mask><text x='2' y='10' fill='red' mask='url(#n)'>a</text>"), [pixel(3, 8, "ff0000ff")]),
+    has(of("<text id='t' y='8' fill='red'>a</text><use href='#t' x='10' y='10'/>"), [pixel(1, 6, "ff0000ff"), pixel(11, 16, "ff0000ff")]),
+  ]);
+}
+
 function test_page(): test.TestOutcome {
-  let text = "<html xmlns='http://www.w3.org/1999/xhtml'><body class='night'><svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><defs><rect id='k' width='4' height='4'/></defs></svg><p>words</p><svg:svg xmlns:svg='http://www.w3.org/2000/svg' width='4' height='4'><svg:use href='#k'/></svg:svg></body></html>";
+  let text = "<html xmlns='http://www.w3.org/1999/xhtml'><body class='night'><svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><defs><rect id='k' width='4' height='4'/></defs></svg><p>words</p><svg:svg xmlns:svg='http://www.w3.org/2000/svg' width='4' height='4'><svg:use href='#k'/></svg:svg><svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><path style='fill:currentColor' d='M0 0h4v4H0z'/></svg></body></html>";
   let Ok(page) = xml.parse(text) else {
     return test.fail("the page is not XML");
   };
@@ -307,6 +396,8 @@ function test_page(): test.TestOutcome {
     test.assert_eq(second.width as i32, 4),
     has(second.render(4, 4, []), [pixel(2, 2, "00ff00ff")]),
     has(s.drawing(page.elements(body)[0]).render(4, 4, []), [pixel(2, 2, NONE)]),
+    // The colour comes from the element of the page around the drawing.
+    has(s.drawing(page.elements(body)[3]).render(4, 4, []), [pixel(2, 2, "ff0000ff")]),
   ]);
 }
 
@@ -378,8 +469,12 @@ function main(): i32 {
   r = r.it("gradients", test_gradients);
   r = r.it("clips", test_clips);
   r = r.it("masks", test_masks);
+  r = r.it("properties from the elements around", test_around);
   r = r.it("elements that use an element", test_use);
   r = r.it("images", test_images);
+  r = r.it("the text of a drawing", test_text);
+  r = r.it("the position of a text", test_text_places);
+  r = r.it("the paint of a text", test_text_paint);
   r = r.it("drawings in a page", test_page);
   r = r.it("files and sizes with no picture", test_refused);
   r = r.it("references in a circle and very large numbers", test_cycles);
