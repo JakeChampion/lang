@@ -140,3 +140,34 @@ func TestSelfHostCheckCallPartBesideATypedValueAgreesWithGo(t *testing.T) {
 		"let r = last(Some((300, 1)), Some((u, 1)));",
 	})
 }
+
+// A constructor call that holds a generic call of literals takes the type of
+// the value that joins it, or that it compares with (#22352).
+func TestSelfHostCheckConstructorOfACallJoinsAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function last[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  let w: i32 = 7;\n  let q: i64 = 7;\n  let u: u8 = 7;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let r = [Some(ident((2, 1)).0), Some(5000000000)]; let v: Option[i64] = r[0];",
+		"let r = [[ident((300, 1)).0], [u]];",
+		"let r = [[u], [ident(300)]];",
+		"let r = [Some(ident((300, 1)).0), Some(u)];",
+		"let r = [Some(ident((300, 1))), Some((u, 1))];",
+		"let r = [ident((300, 1)).0] == [u];",
+		"let r = [(ident((w, 1)).0, 1), (5000000000, 1)];",
+		"let r = Some(ident(2)) == Some(5000000000);",
+		"let r = Some(ident((2, 1)).0) == Some(q);",
+		"let r = Some(ident(w)) == Some(5000000000);",
+		"let r = Some(ident(300)) == Some(u);",
+		"let r = Some(ident(2)) == Some(2.5);",
+		"let r = [ident((2, 1)).0] == [5000000000];",
+		"let r = ident(Some(ident(2))).unwrap_or(4) + 5000000000;",
+		"let r = ident(Some(ident(w))).unwrap_or(4) + 5000000000;",
+		"let r = last(Some(ident(2)), Some(q)).unwrap_or(4) + 5000000000;",
+		"let r = last(Some(ident(2)), Some(w)).unwrap_or(4) + 5000000000;",
+		"let r = last(None, Some(ident(2))).unwrap_or(4) + 5000000000;",
+		"let r: u8 = ident(Some(ident(300))).unwrap_or(4);",
+		"let k = 7; let r = Some(ident((k, 1)).0).unwrap_or(4) + 5000000000; let v: i64 = k;",
+	})
+}
