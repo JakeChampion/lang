@@ -22924,51 +22924,105 @@ function type_param_method_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv
   out
 }
 
-// compared_literal_type is the type at which two composite literals compare:
-// the type that they have beside each other in an array, as `Option[i64]` for
-// `Some(2) == Some(5000000000)`. It is unknown when they have one type, or
-// when an operand is not a literal that takes the type of the other.
+// compared_literal_type is the type at which two composite values compare when
+// one of them, or each of them, is a literal: the type that they have beside
+// each other in an array, as `Option[i64]` for `Some(2) == Some(5000000000)`.
+// The operands of another operator have the type of the operand that is no
+// literal. The type is unknown when they have one type, or when an operand is
+// not a literal that takes the type.
 pub function compared_literal_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
   let none = t_unknown("no compared literal type");
-  if !ast.is_comparison(b.op) || type_eq(lt, rt) || !is_composite_type(lt) || !is_composite_type(rt) {
+  if b.op == ast.NamedArgOp || type_eq(lt, rt) || !is_composite_type(lt) || !is_composite_type(rt) || float_literal_decides(b, lt, rt, s) {
     return none;
   }
-  if int_part_meets_open_float(lt, rt) || !settles_to(b.left, rt, s) || !settles_to(b.right, lt, s) {
-    return none;
+  let tried = [rt, lt];
+  if ast.is_comparison(b.op) {
+    let ast.ExprArray(pair) = astbuild.e_array_at([b.left, b.right], b.line, b.col) else {
+      return none;
+    };
+    tried = [typeinfo.array_elem(joined_array_type(pair, [lt, rt], s)), rt, lt];
   }
-  let ast.ExprArray(pair) = astbuild.e_array_at([b.left, b.right], b.line, b.col) else {
-    return none;
-  };
-  if let typeinfo.TypeArray(both) = joined_array_type(pair, [lt, rt], s) {
-    let elem = settled_literal_parts(both.elem);
-    if settled_type(elem) && !holds_open_enum(elem, s) {
-      return elem;
+  for t in tried {
+    let both = settled_literal_parts(t);
+    if settled_type(both) && !holds_open_enum(both, s) && operand_takes(b.left, lt, both, s) && operand_takes(b.right, rt, both, s) {
+      return both;
     }
   }
   none
 }
 
-// Reports that the operand e of the operator b, a literal of the composite
-// type t, takes the type `other` of the other operand.
-function literal_fits(b: ast.ExprBinary, e: ast.Expr, t: typeinfo.Type, other: typeinfo.Type, s: Scope): bool {
-  b.op != ast.NamedArgOp && is_composite_type(t) && is_composite_type(other) && !type_eq(t, other) && settled_type(other) && !holds_open_enum(other, s) && settles_to(e, other, s)
+// operand_takes is true when the operand e of the type from has the type to,
+// or takes it by a change of its literals.
+function operand_takes(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
+  type_eq(from, to) || settles_to(e, to, s) || literal_parts_take(e, from, to, s)
 }
 
-// literal_operands is the types lt and rt of the operands of b, where a
-// composite literal takes the type of the other operand, and two composite
-// literals take their compared_literal_type.
+// float_literal_decides is true when an operand of b has a float literal where
+// the other operand has an integer. That literal gives no type to the integer.
+function float_literal_decides(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): bool {
+  gives_float_literal(b.left, lt, rt, s) || gives_float_literal(b.right, rt, lt, s)
+}
+
+// gives_float_literal is true when e, of the type t, holds a float literal
+// where want has an integer.
+function gives_float_literal(e: ast.Expr, t: typeinfo.Type, want: typeinfo.Type, s: Scope): bool {
+  if type_eq(t, want) {
+    return false;
+  }
+  if is_integer(want) && is_float(t) && numeric_literal_kind(e) == 2 {
+    return true;
+  }
+  let (leaves, block) = scoped_leaves(e, s);
+  if block {
+    return leaves.any((v: ScopedLeaf) => gives_float_literal(v.value, t, want, v.scope));
+  }
+  if let ast.ExprTuple(te) = e {
+    return gives_float_part(te.elements, typeinfo.children(t), typeinfo.children(want), s);
+  }
+  if let ast.ExprArray(a) = e {
+    let (from, to) = (typeinfo.children(t), typeinfo.children(want));
+    return from.len() == 1 && to.len() == 1 && a.elements.any((el: ast.Expr) => gives_float_literal(el, from[0], to[0], s));
+  }
+  let (values, from) = nominal_literal_types(e, t, s);
+  if values.len() > 0 {
+    return gives_float_part(values, from, nominal_literal_types(e, want, s).1, s);
+  }
+  let ast.ExprCall(call) = e else {
+    return false;
+  };
+  let c = gcall_view(call, s);
+  let Some(sig) = gcall_sig(c, s) else {
+    return false;
+  };
+  let (names, have) = gc_bind_param(sig_ret_ref(sig), t, sig_type_params(sig), s.type_names(), [], []);
+  let (wanted, wants) = gc_bind_param(sig_ret_ref(sig), want, sig_type_params(sig), s.type_names(), [], []);
+  for i in 0..sig.param_type_names.len().min(c.args.len()) {
+    let at = util.index_of_str(names, sig.param_type_names[i]);
+    let to = util.index_of_str(wanted, sig.param_type_names[i]);
+    if at >= 0 && to >= 0 && gives_float_literal(c.args[i], have[at], wants[to], s) {
+      return true;
+    }
+  }
+  false
+}
+
+function gives_float_part(es: ast.Expr[], ts: typeinfo.Type[], wants: typeinfo.Type[], s: Scope): bool {
+  if es.len() != ts.len() || ts.len() != wants.len() {
+    return false;
+  }
+  for i in 0..es.len() {
+    if gives_float_literal(es[i], ts[i], wants[i], s) {
+      return true;
+    }
+  }
+  false
+}
+
+// literal_operands is the types lt and rt of the operands of b, where two
+// composite values take their compared_literal_type.
 function literal_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
   let both = compared_literal_type(b, lt, rt, s);
-  if !is_unknown(both) {
-    return (both, both);
-  }
-  if literal_fits(b, b.left, lt, rt, s) {
-    return (rt, rt);
-  }
-  if literal_fits(b, b.right, rt, lt, s) {
-    return (lt, lt);
-  }
-  (lt, rt)
+  if is_unknown(both) { (lt, rt) } else { (both, both) }
 }
 
 function binop_lit_range_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): util.Diag[] {
@@ -23186,7 +23240,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
   }
   if b.op == ast.EqOp || b.op == ast.NeOp {
     let eq_widths: bool = (same_type_any_mode(blt, brt) || !is_unknown(scalar_numeric_join(blt, brt))
-      || settles_to(b.left, brt, s) || settles_to(b.right, blt, s)) && same_views(blt, brt)
+      || settles_to(b.left, brt, s) || settles_to(b.right, blt, s)) && same_views(blt, brt) && !float_literal_decides(b, blt, brt, s)
       && !int_beside_float_literal(b, blt, brt);
     if pattern_part_test(b) {
       out = util.append_diags(out, literal_type_diags(b.right, brt, blt, s, "literal pattern", b.line, b.col));
@@ -24255,7 +24309,27 @@ function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Typ
     return false;
   }
   let (shape, open) = open_call_shape(e, s);
-  open && open_parts_take(shape, from, to)
+  open && open_parts_take(shape, from, to) || call_args_take(sig, gcall_view(c, s), from, to, s)
+}
+
+// call_args_take is true when each argument of the generic call c takes, by a
+// change of its literals, the type that its parameter has where the result has
+// the type to, such as `idt(P { v: 2 })` at `P[f64]`.
+function call_args_take(sig: FuncSig, c: ast.ExprCall, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
+  let tps = sig_type_params(sig);
+  let (names, have) = gc_bind_param(sig_ret_ref(sig), from, tps, s.type_names(), [], []);
+  let (wanted, want) = gc_bind_param(sig_ret_ref(sig), to, tps, s.type_names(), [], []);
+  if names.len() == 0 || names.len() != wanted.len() || names.len() != tps.len() {
+    return false;
+  }
+  for i in 0..sig.param_type_names.len().min(c.args.len()) {
+    let param = sig_param_ref(sig, i);
+    let at = type_from_ref_subst(param, names, have, s.type_names());
+    if !literal_parts_take(c.args[i], at, type_from_ref_subst(param, wanted, want, s.type_names()), s) {
+      return false;
+    }
+  }
+  true
 }
 
 // open_call_shape is the result type of the generic call e with an unknown
@@ -59957,13 +60031,14 @@ function lit_marked_field(obj: typeinfo.Type, field: string, s: Scope): typeinfo
 
 // lit_read_object is the type of the object of a field read or an index. The
 // object is a block of literals, a composite literal, or what
-// lit_call_or_field_local takes.
+// lit_call_or_field_local takes. A literal that reads an open local is not
+// one of them, because a literal beside that local gives it no type.
 function lit_read_object(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let (joined, next, found) = lit_literal_join(e, s, st);
   if found {
     return (joined, next, true);
   }
-  if lit_composite(e) || struct_lit_without_base(e) {
+  if (lit_composite(e) || struct_lit_without_base(e)) && !any_reads_open([e], s) {
     return lit_composite_part(e, s, st);
   }
   lit_call_or_field_local(e, s, st)
@@ -61251,6 +61326,12 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
   if !ast.gives_integer(b.op) && !ast.is_comparison(b.op) {
     return lit_expr(b.right, s, lit_expr(b.left, s, st));
   }
+  if ast.is_comparison(b.op) && (lit_holds_open_call(b.left, s) || lit_holds_open_call(b.right, s)) {
+    let both = compared_literal_type(b, check_expr(b.left, s), check_expr(b.right, s), s);
+    if !is_unknown(both) {
+      return lit_compared(b.right, both, s, lit_compared(b.left, both, s, st));
+    }
+  }
   if b.op != ast.ShlOp && b.op != ast.ShrOp {
     st = lit_open_beside(b.right, b.left, s, lit_open_beside(b.left, b.right, s, st));
   }
@@ -61287,6 +61368,11 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
     rst = lit_link_sides(b.left, b.right, s, rst);
   }
   lit_operand(b.right, s, lit_operand(b.left, s, rst))
+}
+
+// lit_compared gives the type of a comparison to the open calls in the operand e.
+function lit_compared(e: ast.Expr, both: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if lit_holds_open_call(e, s) { lit_demand(e, both, s, st) } else { lit_operand(e, s, st) }
 }
 
 // lit_link_sides links the open number parts of two values that take one
@@ -61500,7 +61586,7 @@ function demand_typed(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     return lit_expr(e, s, st);
   }
   // A float literal makes the open value a float, so it takes no integer type.
-  if is_integer(want) && lit_float_tree(e, s) {
+  if is_integer(want) && lit_float_tree(e, s) || is_composite_type(want) && gives_float_literal(e, check_expr(e, s), want, s) {
     return lit_expr(e, s, st);
   }
   demand_open(e, want, s, st)
