@@ -222,16 +222,16 @@ function unique_class(): i32 {
 }
 
 function ptr_record(s: Service, ttl: i32): dns.Record {
-  dns.Record { name: type_name(s.kind), rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(s.name()) }
+  dns.Record { name: type_name(s.kind), rtype: dns.TypePtr, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(s.name()) }
 }
 
 function type_record(s: Service, ttl: i32): dns.Record {
-  dns.Record { name: TYPES_NAME, rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(type_name(s.kind)) }
+  dns.Record { name: TYPES_NAME, rtype: dns.TypePtr, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(type_name(s.kind)) }
 }
 
 function srv_record(s: Service, ttl: i32): dns.Record {
   let srv = dns.Srv { priority: 0, weight: 0, port: s.port, target: s.host };
-  dns.Record { name: s.name(), rtype: dns.TYPE_SRV, rclass: unique_class(), ttl: ttl, data: SRV(srv) }
+  dns.Record { name: s.name(), rtype: dns.TypeSrv, rclass: unique_class(), ttl: ttl, data: SRV(srv) }
 }
 
 // A service with no TXT string has one empty string (RFC 6763, section 6.1).
@@ -241,16 +241,16 @@ function txt_record(s: Service, ttl: i32): dns.Record {
     let empty: u8[] = [];
     strings = [empty];
   }
-  dns.Record { name: s.name(), rtype: dns.TYPE_TXT, rclass: unique_class(), ttl: ttl, data: TXT(strings) }
+  dns.Record { name: s.name(), rtype: dns.TypeTxt, rclass: unique_class(), ttl: ttl, data: TXT(strings) }
 }
 
 // The address records of the host with the type `rtype`, after `out`.
-function address_records(out: dns.Record[], s: Service, rtype: i32, ttl: i32): dns.Record[] {
+function address_records(out: dns.Record[], s: Service, rtype: dns.RecordType, ttl: i32): dns.Record[] {
   let rs = out;
   for ip in s.addrs {
-    if rtype == dns.TYPE_A && ip.is_v4() {
+    if rtype == dns.TypeA && ip.is_v4() {
       rs = rs.append(dns.Record { name: s.host, rtype: rtype, rclass: unique_class(), ttl: ttl, data: A(ip) });
-    } else if rtype == dns.TYPE_AAAA && ip.is_v6() {
+    } else if rtype == dns.TypeAaaa && ip.is_v6() {
       rs = rs.append(dns.Record { name: s.host, rtype: rtype, rclass: unique_class(), ttl: ttl, data: AAAA(ip) });
     }
   }
@@ -271,25 +271,25 @@ A multicast DNS message has the identifier 0. A query does not ask for recursion
 function response(answers: dns.Record[], additional: dns.Record[]): dns.Message {
   dns.Message {
     id: 0, response: true, opcode: 0, authoritative: true, truncated: false,
-    recursion_desired: false, recursion_available: false, rcode: 0,
+    recursion_desired: false, recursion_available: false, rcode: dns.NoError,
     questions: [], answers: answers, authority: [], additional: additional,
   }
 }
 
 // The query for each instance of the service type `kind`.
 pub function browse_query(kind: string): dns.Message {
-  let q = dns.Question { name: type_name(kind), qtype: dns.TYPE_PTR, qclass: dns.CLASS_IN };
+  let q = dns.Question { name: type_name(kind), qtype: dns.TypePtr, qclass: dns.CLASS_IN };
   dns.Message {
     id: 0, response: false, opcode: 0, authoritative: false, truncated: false,
-    recursion_desired: false, recursion_available: false, rcode: 0,
+    recursion_desired: false, recursion_available: false, rcode: dns.NoError,
     questions: [q], answers: [], authority: [], additional: [],
   }
 }
 
 function all_records(s: Service, host_ttl: i32, other_ttl: i32): dns.Message {
   let answers = [ptr_record(s, other_ttl), srv_record(s, host_ttl), txt_record(s, other_ttl)];
-  answers = address_records(answers, s, dns.TYPE_A, host_ttl);
-  response(address_records(answers, s, dns.TYPE_AAAA, host_ttl), [])
+  answers = address_records(answers, s, dns.TypeA, host_ttl);
+  response(address_records(answers, s, dns.TypeAaaa, host_ttl), [])
 }
 
 // The response that tells the link about the service. It is not an answer to
@@ -313,12 +313,12 @@ pub function goodbye(s: Service): dns.Message {
 <<responses>>=
 struct Wanted { ptr: bool, types: bool, srv: bool, txt: bool, a: bool, aaaa: bool }
 
-function asks(q: dns.Question, name: string, rtype: i32): bool {
+function asks(q: dns.Question, name: string, rtype: dns.RecordType): bool {
   let class = dns.mdns_class(q.qclass);
   if class != dns.CLASS_IN && class != CLASS_ANY {
     return false;
   }
-  (q.qtype == rtype || q.qtype == dns.TYPE_ANY) && dns.names_equal(q.name, name)
+  (q.qtype == rtype || q.qtype == dns.TypeAny) && dns.names_equal(q.name, name)
 }
 
 function wanted_by(s: Service, q: dns.Message): Wanted {
@@ -326,12 +326,12 @@ function wanted_by(s: Service, q: dns.Message): Wanted {
   let instance = s.name();
   for question in q.questions {
     w = Wanted {
-      ptr: w.ptr || asks(question, type_name(s.kind), dns.TYPE_PTR),
-      types: w.types || asks(question, TYPES_NAME, dns.TYPE_PTR),
-      srv: w.srv || asks(question, instance, dns.TYPE_SRV),
-      txt: w.txt || asks(question, instance, dns.TYPE_TXT),
-      a: w.a || asks(question, s.host, dns.TYPE_A),
-      aaaa: w.aaaa || asks(question, s.host, dns.TYPE_AAAA),
+      ptr: w.ptr || asks(question, type_name(s.kind), dns.TypePtr),
+      types: w.types || asks(question, TYPES_NAME, dns.TypePtr),
+      srv: w.srv || asks(question, instance, dns.TypeSrv),
+      txt: w.txt || asks(question, instance, dns.TypeTxt),
+      a: w.a || asks(question, s.host, dns.TypeA),
+      aaaa: w.aaaa || asks(question, s.host, dns.TypeAaaa),
     };
   }
   w
@@ -342,7 +342,7 @@ function wanted_by(s: Service, q: dns.Message): Wanted {
 function knows_ptr(s: Service, q: dns.Message): bool {
   let instance = s.name();
   for r in q.answers {
-    if r.rtype != dns.TYPE_PTR || !is_in(r.rclass) || r.ttl < TTL_OTHER / 2 || !dns.names_equal(r.name, type_name(s.kind)) {
+    if r.rtype != dns.TypePtr || !is_in(r.rclass) || r.ttl < TTL_OTHER / 2 || !dns.names_equal(r.name, type_name(s.kind)) {
       continue;
     }
     match r.data {
@@ -384,14 +384,14 @@ pub function response_to(s: Service, q: dns.Message): Option[dns.Message] {
     additional = additional.append(txt_record(s, TTL_OTHER));
   }
   if w.a {
-    answers = address_records(answers, s, dns.TYPE_A, TTL_HOST);
+    answers = address_records(answers, s, dns.TypeA, TTL_HOST);
   } else if ptr || w.srv {
-    additional = address_records(additional, s, dns.TYPE_A, TTL_HOST);
+    additional = address_records(additional, s, dns.TypeA, TTL_HOST);
   }
   if w.aaaa {
-    answers = address_records(answers, s, dns.TYPE_AAAA, TTL_HOST);
+    answers = address_records(answers, s, dns.TypeAaaa, TTL_HOST);
   } else if ptr || w.srv {
-    additional = address_records(additional, s, dns.TYPE_AAAA, TTL_HOST);
+    additional = address_records(additional, s, dns.TypeAaaa, TTL_HOST);
   }
   if answers.len() == 0 {
     return None;
@@ -443,7 +443,7 @@ pub function sightings(m: dns.Message, kind: string): Sighting[] {
   }
   let records = m.answers.concat(m.additional);
   for r in records {
-    if r.rtype != dns.TYPE_PTR || !is_in(r.rclass) || !dns.names_equal(r.name, type_name(kind)) {
+    if r.rtype != dns.TypePtr || !is_in(r.rclass) || !dns.names_equal(r.name, type_name(kind)) {
       continue;
     }
     match r.data {

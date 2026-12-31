@@ -212,7 +212,7 @@ pub function available(ctx: usize): bool {
     return false;
   };
   defer c.release(e);
-  let Ok(found) = c.is_recognition_available(e, bindings.Context { ref: android.activity_object(ctx) }) else {
+  let Ok(found) = c.is_recognition_available(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }) else {
     return false;
   };
   found
@@ -233,7 +233,7 @@ pub function available_on_device(ctx: usize): bool {
   if !c.has_is_on_device_recognition_available() {
     return false;
   }
-  let Ok(found) = c.is_on_device_recognition_available(e, bindings.Context { ref: android.activity_object(ctx) }) else {
+  let Ok(found) = c.is_on_device_recognition_available(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }) else {
     return false;
   };
   found
@@ -245,8 +245,8 @@ function made(e: jni.Env, activity: bindings.Context): Result[Recognizer, jni.Ja
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, CLASS)?;
   let listener = c.class.new_instance(e, class)?;
-  let commands = handler.new(e, listener.ref)?;
-  let kept = jni.new_global_ref(e, listener.ref);
+  let commands = handler.new(e, listener.raw())?;
+  let kept = jni.new_global_ref(e, listener.raw());
   if kept.is_null() {
     commands.close(e);
     jni.check(e)?;
@@ -289,7 +289,7 @@ function recognizer(ctx: usize, where: i32): Option[Recognizer] {
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let activity = android.activity_object(ctx);
-  let Ok(r) = made(e, bindings.Context { ref: activity }) else {
+  let Ok(r) = made(e, unsafe { bindings.context_from_raw(activity) }) else {
     return None;
   };
   if !r.handler.send(e, CREATE, where, activity) {
@@ -320,7 +320,7 @@ pub function start(ctx: usize, r: Recognizer, language: string): bool {
   if jni.check(e).is_err() || tag.is_null() {
     return false;
   }
-  r.handler.send(e, START, 0, tag.ref)
+  r.handler.send(e, START, 0, tag.raw())
 }
 
 // Tells the recognizer to listen no more. The words that it heard come
@@ -385,17 +385,17 @@ function handle(e: jni.Env, listener: usize, msg: usize): u8 {
 
 function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[(), jni.JavaError] {
   let m = handler.command(e, msg)?;
-  let box = bindings.AtomicReference { ref: listener };
+  let box = unsafe { bindings.atomic_reference_from_raw(listener) };
   if m.what == CREATE {
-    return create(e, c, box, bindings.Context { ref: m.obj.ref }, m.arg == ON_DEVICE);
+    return create(e, c, box, unsafe { bindings.context_from_raw(m.obj.raw()) }, m.arg == ON_DEVICE);
   }
   let held = c.atomic_reference.get(e, box)?;
-  if held.ref == 0 as usize {
+  if held.raw() == 0 as usize {
     return Ok(());
   }
-  let r = bindings.SpeechRecognizer { ref: held.ref };
+  let r = unsafe { bindings.speech_recognizer_from_raw(held.raw()) };
   if m.what == START {
-    return listen(e, c, r, jni.string_of(e, m.obj.ref));
+    return listen(e, c, r, jni.string_of(e, m.obj.raw()));
   }
   if m.what == STOP {
     return c.speech_recognizer.stop_listening(e, r);
@@ -404,7 +404,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
     return c.speech_recognizer.cancel(e, r);
   }
   if m.what == RELEASE {
-    c.atomic_reference.set(e, box, jni.Object { ref: 0 as usize })?;
+    c.atomic_reference.set(e, box, unsafe { jni.object_from_raw(0 as usize) })?;
     return c.speech_recognizer.destroy(e, r);
   }
   Ok(())
@@ -416,7 +416,7 @@ function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, 
   if r.is_null() {
     return Err(jni.JavaError { text: "no speech recognizer" });
   }
-  if let Err(err) = c.speech_recognizer.set_recognition_listener(e, r, bindings.RecognitionListener { ref: box.ref }) {
+  if let Err(err) = c.speech_recognizer.set_recognition_listener(e, r, unsafe { bindings.recognition_listener_from_raw(box.raw()) }) {
     let gone = c.speech_recognizer.destroy(e, r);
     return Err(err);
   }
@@ -438,7 +438,7 @@ function listen(e: jni.Env, c: bindings.Classes, r: bindings.SpeechRecognizer, l
 function first(e: jni.Env, results: usize): Result[string, jni.JavaError] {
   let bundles = bindings.bundle_class(e)?;
   defer bundles.release(e);
-  let list = bundles.get_string_array_list(e, bindings.Bundle { ref: results }, RESULTS)?;
+  let list = bundles.get_string_array_list(e, unsafe { bindings.bundle_from_raw(results) }, RESULTS)?;
   if list.is_null() {
     return Ok("");
   }
@@ -448,7 +448,7 @@ function first(e: jni.Env, results: usize): Result[string, jni.JavaError] {
     return Ok("");
   }
   let words = lists.get(e, list, 0)?;
-  Ok(jni.string_of(e, words.ref))
+  Ok(jni.string_of(e, words.raw()))
 }
 
 // The first words of the Bundle `results`, in a local frame.

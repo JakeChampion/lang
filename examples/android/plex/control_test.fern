@@ -412,7 +412,7 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
     },
     chain: (on: bool): () => note(log.calls, "chain " + on.to_string()),
     swap: (): () => note(log.calls, "swap"),
-    from_next: (e: android.Event): bool => player.Player { obj: jni.Global { ref: 0 as usize }, listener: jni.Global { ref: 0 as usize }, slot: 1 }.sent(e),
+    from_next: (e: android.Event): bool => player.Player { obj: unsafe { jni.global_from_raw(0 as usize) }, listener: unsafe { jni.global_from_raw(0 as usize) }, slot: 1 }.sent(e),
     brightness: (level: f32): () => note(log.calls, "light " + ((level * 1000.0f32) as i32).to_string()),
     system_brightness: (): f32 => 0.5f32,
     volume: (): (i32, i32) => (7, 15),
@@ -427,10 +427,10 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
     ask_notifications: (): () => note(log.calls, "ask notifications"),
     random: (): i32 => 5,
     decoders: log.decoders.get(),
-    browse_connect: (svc: browse.Service): () => note(log.calls, "connect " + svc.held.ref.to_string()),
+    browse_connect: (svc: browse.Service): () => note(log.calls, "connect " + svc.held.raw().to_string()),
     browse_parent: (r: browse.Request): string => log.parent.get(),
     browse_answer: (r: browse.Request, items: browse.Item[]): bool => {
-      note(log.calls, "answer " + r.held.ref.to_string() + " " + items.map((it: browse.Item): string => it.id + "/" + it.playable.to_string()).join(","));
+      note(log.calls, "answer " + r.held.raw().to_string() + " " + items.map((it: browse.Item): string => it.id + "/" + it.playable.to_string()).join(","));
       true
     },
     media_id: (m: browse.MediaId): string => log.media.get(),

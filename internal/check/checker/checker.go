@@ -11342,6 +11342,34 @@ func defaultLiteralParts(t ast.Type) ast.Type {
 	return settledLiteralType(t)
 }
 
+// fillOpenNumbers gives each open number in t the settled number type that is
+// in the same place in from. t and from differ only in the types of numbers.
+func fillOpenNumbers(t, from ast.Type) ast.Type {
+	parts := func(ts, froms []ast.Type) []ast.Type {
+		out := make([]ast.Type, len(ts))
+		for i, p := range ts {
+			out[i] = fillOpenNumbers(p, froms[i])
+		}
+		return out
+	}
+	switch tt := t.(type) {
+	case ast.TupleType:
+		return ast.TupleType{Elems: parts(tt.Elems, from.(ast.TupleType).Elems)}
+	case ast.ArrayType:
+		return ast.ArrayType{Elem: fillOpenNumbers(tt.Elem, from.(ast.ArrayType).Elem)}
+	case ast.StructType:
+		tt.Args = parts(tt.Args, from.(ast.StructType).Args)
+		return tt
+	case ast.EnumType:
+		tt.Args = parts(tt.Args, from.(ast.EnumType).Args)
+		return tt
+	}
+	if settled, ok := settledBesideLiteral(from, t); ok {
+		return settled
+	}
+	return t
+}
+
 // settledBesideLiteral gives the settled number type a when b is an open
 // literal of the same kind.
 func settledBesideLiteral(a, b ast.Type) (ast.Type, bool) {
@@ -17206,7 +17234,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt = c.postSettleType(n.Left, lt)
 				rt = c.postSettleType(n.Right, rt)
 			} else {
-				lt, rt = c.settleComparedArrayLiteral(n, lt, rt)
+				lt, rt = c.settleComparedArrayLiteral(n, lt, rt, s)
 			}
 			if lt != nil && rt != nil && c.holdsOpenPart(lt) && c.holdsOpenPart(rt) {
 				c.errfCode(n.P, "E041", "cannot compare %s with %s: neither side of %q gives a complete type", lt, rt, n.Op)
@@ -18671,7 +18699,7 @@ func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other a
 	if composedLiteral(e) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
 		!c.floatLiteralAtInteger(from, other, t, s) && !c.floatLiteralAtInteger(e, t, other, s) {
 		// The numbers in the literal take the widths of the other operand.
-		other = defaultLiteralParts(other)
+		other = defaultLiteralParts(fillOpenNumbers(other, t))
 		c.expectedType = other
 		c.setElemHintFor(e, other)
 		took := c.checkExpr(e, s)
@@ -19223,6 +19251,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		c.settleLitCompositeLocal(id, hint)
 	}
 	if ix, ok := e.(*ast.Index); ok && !ix.IsString && !ix.IsSlice {
+		c.settleReadArray(ix, hint)
 		c.settleLitPlace(ix, hint)
 		c.settleMapColumnCall(ix.Array, ast.ArrayType{Elem: hint})
 	}
@@ -19847,9 +19876,7 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		c.settleWholeElement(x, hf)
 	case *ast.Index:
 		if !x.IsString && !x.IsSlice {
-			if al, ok := x.Array.(*ast.ArrayLit); ok {
-				c.settleArrayLiteral(al, hf)
-			}
+			c.settleReadArray(x, hf)
 			c.settleLitRead(x, hf)
 			c.settleWholeElement(x, hf)
 		}

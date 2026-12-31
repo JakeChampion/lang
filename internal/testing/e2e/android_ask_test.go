@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -22,7 +21,7 @@ const askApp = "examples/android/ask"
 // the web with a scripted model, a stop of a search, and a model that
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
-	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
+	out := runAppProgram(t, askApp, "page_test.fern", nil, e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
 	if !bytes.Contains(out, []byte("# pass 57\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
@@ -31,7 +30,7 @@ func TestAndroidAskPage(t *testing.T) {
 // pictures_test.fern runs the screen for pictures with the small checkpoints
 // of two models that read a picture.
 func TestAndroidAskPictures(t *testing.T) {
-	out := askProgram(t, "pictures_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"), e2eharness.RepoPath("examples/ai", "testdata", "tiny-scene"))
+	out := runAppProgram(t, askApp, "pictures_test.fern", nil, e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"), e2eharness.RepoPath("examples/ai", "testdata", "tiny-scene"))
 	if !bytes.Contains(out, []byte("# pass 10\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("pictures_test:\n%s", out)
 	}
@@ -61,7 +60,7 @@ func TestAndroidAskModules(t *testing.T) {
 		{"websearch_test.fern", "# pass 6\n"},
 	} {
 		t.Run(m.name, func(t *testing.T) {
-			out := askProgram(t, m.name)
+			out := runAppProgram(t, askApp, m.name, nil)
 			if !bytes.Contains(out, []byte(m.pass)) || !bytes.Contains(out, []byte("# fail 0\n")) {
 				t.Fatalf("%s:\n%s", m.name, out)
 			}
@@ -72,7 +71,7 @@ func TestAndroidAskModules(t *testing.T) {
 // talk_tool.fern runs the steps of the app on the host. With --plain, the
 // small checkpoint answers two questions of one conversation.
 func TestAndroidAskTool(t *testing.T) {
-	out := askProgram(t, "talk_tool.fern", "--plain", e2eharness.RepoPath("examples/ai", "testdata", "tiny"), "What is a fern?", "Why?")
+	out := runAppProgram(t, askApp, "talk_tool.fern", nil, "--plain", e2eharness.RepoPath("examples/ai", "testdata", "tiny"), "What is a fern?", "Why?")
 	if bytes.Count(out, []byte("\nanswer: ")) != 2 {
 		t.Fatalf("talk_tool: want two answers\n%s", out)
 	}
@@ -81,33 +80,10 @@ func TestAndroidAskTool(t *testing.T) {
 // measure.fern scores the answers of a model. The small checkpoint calls
 // no function, and it does not write the fact of the second question.
 func TestAndroidAskMeasure(t *testing.T) {
-	out := askProgram(t, "measure.fern", "--plain", e2eharness.RepoPath("examples/ai", "testdata", "tiny"), "measure/small.tsv")
+	out := runAppProgram(t, askApp, "measure.fern", nil, "--plain", e2eharness.RepoPath("examples/ai", "testdata", "tiny"), "measure/small.tsv")
 	if !bytes.HasSuffix(out, []byte("function: 2 of 2\nanswer: 0 of 1\n")) {
 		t.Fatalf("measure: want the two scores\n%s", out)
 	}
-}
-
-// askProgram builds the program `name` of the app for the host and runs
-// it in the directory of the app. It returns the output of the run.
-func askProgram(t *testing.T, name string, args ...string) []byte {
-	t.Helper()
-	host := e2eharness.HostSelfHostTarget()
-	if host == "" {
-		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	bin := filepath.Join(t.TempDir(), "program")
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin, e2eharness.RepoPath(askApp, name), e2eharness.SelfHostStdlibRoot(t))
-	cmd.Env = e2eharness.ChildEnv()
-	if o, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("fern: %v\n%s", err, o)
-	}
-	run := exec.Command(bin, args...)
-	run.Dir = e2eharness.RepoPath(askApp)
-	out, err := run.CombinedOutput()
-	if err != nil {
-		t.Fatalf("%s: %v\n%s", name, err, out)
-	}
-	return out
 }
 
 // fern -apk builds the app from its fern.toml. Its permissions are the

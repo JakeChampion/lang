@@ -49,10 +49,10 @@ pub function still(ctx: usize): bool {
   }
   let class = jni.find_class(e, "android/provider/Settings$Global");
   let name = jni.new_string(e, "animator_duration_scale");
-  let value = call_static(e, class.borrow(), "getString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", [resolver.ref, name.ref]);
+  let value = call_static(e, class.borrow(), "getString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", [resolver.raw(), name.raw()]);
   let text = "";
   if !threw(e) {
-    text = jni.string_of(e, value.ref);
+    text = jni.string_of(e, value.raw());
   }
   drop_all(e, [value, name, resolver]);
   jni.delete_local_class(e, class);
