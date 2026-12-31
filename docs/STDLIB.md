@@ -356,6 +356,10 @@ The module does not read a WOFF2 file of a font collection.
 
 The module reads no file and it draws no pixel. A reader of PDF pages or of SVG pictures gives it paths, and `mask` of `std/android/draw` blends a mask into a frame.
 
+`std/raster` puts paint over the pixels of a picture: a `u8[]` with the red, the green, the blue and the alpha of each pixel.
+`raster.painted(out, width, mask, clip, color, alpha)` puts a colour over the pixels of a mask of `std/vector`.
+`raster.image(out, width, height, clip, samples, matrix, flat, alpha)` puts an image over them, with a transform.
+
 `std/css.parse(text)` reads a CSS style sheet, and `css.parse_bytes(bytes)` finds the encoding of the bytes first.
 A parse does not fail: the rules of CSS Syntax Level 3 tell what a parser drops from a text that is not correct.
 A rule of the `Stylesheet` is a number, and so is a selector.

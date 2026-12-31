@@ -496,6 +496,7 @@ var stdlibModuleReach = map[string]string{
 	"std/quic/streams":                        "",
 	"std/rand":                                "random",
 	"std/rand/pcg":                            "",
+	"std/raster":                              "",
 	"std/raw":                                 "privileged",
 	"std/reactor":                             "reactor",
 	"std/reedsolomon":                         "",
