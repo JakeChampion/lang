@@ -16151,8 +16151,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.errfCode(fa.FieldPos, "E073",
 							"`drop` is a finalizer, not a method to call: the runtime runs %s's `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized", typeName)
 					}
-					if sig := c.info.FuncSigs[mangled]; sig != nil && holdsPolymorphicNumeric(tt) {
-						if w := c.widenGenericBinding(fa.Target, tt); w != nil {
+					if sig := c.info.FuncSigs[mangled]; sig != nil && !containsParamType(sig.Result) && holdsPolymorphicNumeric(tt) {
+						if w := c.widenGenericValue(fa.Target, tt); w != nil {
 							tt = w
 						}
 					}
@@ -20658,6 +20658,20 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 // tp binds through pt, such as `5000000000` in `of2([5000000000])` for
 // `b: Box[T]`. It is false when tp in pt is not a type parameter of the call.
 func (c *checker) callBoundParts(pt ast.Type, call *ast.Call, fn *ast.FuncDecl, declared ast.Type, tp string) ([]ast.Expr, bool) {
+	if whole, ok := declared.(ast.ParamType); ok && slices.Contains(fn.TypeParams, whole.Name) {
+		// The result is an argument as a whole, so tp binds through that argument.
+		var out []ast.Expr
+		for j, p := range fn.Params {
+			if bare, ok := p.Type.(ast.ParamType); ok && bare.Name == whole.Name && j < len(call.Args) {
+				got, ok := c.paramBoundParts(pt, call.Args[j], tp)
+				if !ok {
+					return nil, false
+				}
+				out = append(out, got...)
+			}
+		}
+		return out, true
+	}
 	probe := map[string]ast.Type{}
 	if !c.unifyType(pt, declared, probe) {
 		return nil, false
