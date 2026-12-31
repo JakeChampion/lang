@@ -64856,7 +64856,7 @@ function lit_composite_tuple(t: ast.ExprTuple, s: Scope, st: LitInfer): (typeinf
   }
   // Each walk goes before the trials of the parts, which copy the state.
   for el in t.elements {
-    st = lit_seed_block_locals(el, s, st);
+    st = lit_seed_number_blocks(el, s, st);
   }
   let elems: typeinfo.Type[] = [];
   let others: ast.Expr[] = [];
