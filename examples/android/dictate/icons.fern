@@ -65,8 +65,8 @@ function lines(f: draw.Frame, p: Place, grid: f64[], width: f64, filled: bool, c
   }
   let left = (x0 - r - 1.0).max(0.0) as i32;
   let top = (y0 - r - 1.0).max(0.0) as i32;
-  let w = ((x1 + r + 2.0) as i32).min(f.width) - left;
-  let h = ((y1 + r + 2.0) as i32).min(f.height) - top;
+  let w = ((x1 + r + 2.0) as i32).min(f.width()) - left;
+  let h = ((y1 + r + 2.0) as i32).min(f.height()) - top;
   if w <= 0 || h <= 0 {
     return;
   }

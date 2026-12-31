@@ -42,7 +42,7 @@ function varied(f: camera.Frame): bool {
 // Uses each control of `c`. A control answers true only when the lens of
 // `c` can do it.
 function controls(c: camera.Camera): string {
-  let l = c.lens;
+  let l = c.lens();
   let lit = camera.torch(c, true);
   let dark = camera.torch(c, false);
   let near = camera.zoom(c, 2.0);

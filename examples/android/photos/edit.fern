@@ -1,0 +1,148 @@
+// An edit of a photo: quarter turns, a cut, the light, the contrast and the
+// colour. It is numbers until the person saves it, so a change of the mind
+// loses nothing. A worker can make the pixels, because this module calls no
+// C function.
+import "std/android/draw";
+import "std/android/ui";
+import "std/f64";
+import "std/jpeg";
+import "std/result";
+
+// `turns` counts the quarter turns to the right. The cut keeps the picture
+// from `left` to `right` and from `top` to `bottom`, as parts from 0 to 1
+// of the turned picture. `light`, `contrast` and `color` go from -1 to 1,
+// and 0 changes nothing.
+pub struct Edit { turns: i32, left: f64, top: f64, right: f64, bottom: f64, light: f64, contrast: f64, color: f64 }
+
+pub function none(): Edit {
+  Edit { turns: 0, left: 0.0, top: 0.0, right: 1.0, bottom: 1.0, light: 0.0, contrast: 0.0, color: 0.0 }
+}
+
+pub function (e: Edit) cuts(): bool {
+  e.left > 0.0 || e.top > 0.0 || e.right < 1.0 || e.bottom < 1.0
+}
+
+pub function (e: Edit) changes(): bool {
+  e.turns != 0 || e.cuts() || e.light != 0.0 || e.contrast != 0.0 || e.color != 0.0
+}
+
+// The edit with one more quarter turn to the right. The cut keeps the same
+// part of the photo.
+pub function (e: Edit) turned(): Edit {
+  Edit { ...e, turns: (e.turns + 1) % 4, left: 1.0 - e.bottom, top: e.left, right: 1.0 - e.top, bottom: e.right }
+}
+
+pub function turn(img: draw.Image, turns: i32): draw.Image {
+  if turns == 0 { img } else { img.upright([1, 6, 3, 8][turns % 4]) }
+}
+
+function level(v: f64): u8 {
+  (v.max(0.0).min(1.0) * 255.0).round() as u8
+}
+
+// The new level of each of the 256 levels. The light multiplies the light
+// of the scene, and not the level: 1 is two stops. The contrast is a
+// line through the middle grey.
+function levels(light: f64, contrast: f64): u8[] {
+  let gain = 2.0.pow(2.0 * light);
+  let slope = if contrast < 0.0 { 1.0 + 0.7 * contrast } else { 1.0 + 1.5 * contrast };
+  let out: u8[] = [];
+  for i in 0..256 {
+    let v = i as f64 / 255.0;
+    let linear = if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).pow(2.4) };
+    let lit = linear * gain;
+    let back = if lit <= 0.0031308 { lit * 12.92 } else { 1.055 * lit.pow(1.0 / 2.4) - 0.055 };
+    out = out.append(level(0.5 + (back.min(1.0) - 0.5) * slope));
+  }
+  out
+}
+
+function byte(v: i32): u8 {
+  v.max(0).min(255) as u8
+}
+
+// `img` with the light, the contrast and the colour of `e`. The colour of a
+// pixel is its distance from the grey of the same luma.
+pub function toned(own img: draw.Image, e: Edit): draw.Image {
+  if e.light == 0.0 && e.contrast == 0.0 && e.color == 0.0 {
+    return img;
+  }
+  let table = levels(e.light, e.contrast);
+  let much = ((1.0 + e.color) * 256.0).round() as i32;
+  let (w, h, px) = (img.width, img.height, img.pixels);
+  for i in 0..w * h {
+    let r = table[px[4 * i] as i32] as i32;
+    let g = table[px[4 * i + 1] as i32] as i32;
+    let b = table[px[4 * i + 2] as i32] as i32;
+    let y = 77 * r + 150 * g + 29 * b + 128 >> 8;
+    px = px.with(4 * i, byte(y + ((r - y) * much + 128 >> 8)));
+    px = px.with(4 * i + 1, byte(y + ((g - y) * much + 128 >> 8)));
+    px = px.with(4 * i + 2, byte(y + ((b - y) * much + 128 >> 8)));
+  }
+  draw.Image { width: w, height: h, pixels: px }
+}
+
+function cut(img: draw.Image, e: Edit): draw.Image {
+  if !e.cuts() {
+    return img;
+  }
+  let at = (part: f64, n: i32): i32 => (part * (n as f64)).round() as i32;
+  let (x, y) = (at(e.left, img.width).min(img.width - 1), at(e.top, img.height).min(img.height - 1));
+  img.part(x, y, (at(e.right, img.width) - x).max(1), (at(e.bottom, img.height) - y).max(1))
+}
+
+pub function applied(img: draw.Image, e: Edit): draw.Image {
+  toned(cut(turn(img, e.turns), e), e)
+}
+
+// The JPEG file of `img`, the upright pixels of the photo with the file
+// `from`, after the edit `e`. It keeps the date, the place and the colour
+// profile of a JPEG file. It is empty when the encoder refuses the picture.
+pub function file_of(img: draw.Image, e: Edit, from: [u8]): u8[] {
+  let done = applied(img, e);
+  let file = jpeg.encode_rgba8(done.width, done.height, done.pixels, jpeg.Options { ...jpeg.options(), quality: 92 }).unwrap_or([]);
+  if file.len() == 0 || jpeg.size_of(from).is_none() { file } else { jpeg.with_details(file, from) }
+}
+
+// --- the frame of the cut
+
+// What a finger holds: 1 for the right or the bottom side of the cut, -1
+// for the left or the top side, and 0 for no side in that direction. With
+// no side, the finger moves the cut.
+pub struct Hold { across: i32, down: i32, last: ui.Finger }
+
+// A finger holds a side when it is at most this many dp from it.
+const NEAR: f64 = 28.0;
+
+// The least width and height of a cut, in dp.
+const LEAST: f64 = 56.0;
+
+// The side that is near `at`: the nearer one of `low` and `high`.
+function side(at: f64, low: f64, high: f64, near: f64): i32 {
+  let (a, b) = ((at - low).abs(), (at - high).abs());
+  if a.min(b) > near { 0 } else if a <= b { -1 } else { 1 }
+}
+
+// What the first finger `f` holds, in a picture of `w` by `h` dp.
+pub function held(e: Edit, f: ui.Finger, w: f64, h: f64): Hold {
+  Hold { across: side(f.x, e.left, e.right, NEAR / w), down: side(f.y, e.top, e.bottom, NEAR / h), last: f }
+}
+
+// The sides `low` and `high` after the finger went `by`.
+function moved(low: f64, high: f64, held: i32, still: bool, by: f64, least: f64): (f64, f64) {
+  if held < 0 {
+    return ((low + by).max(0.0).min((high - least).max(0.0)), high);
+  }
+  if held > 0 {
+    return (low, (high + by).min(1.0).max((low + least).min(1.0)));
+  }
+  let step = if still { 0.0 } else { by.max(-low).min(1.0 - high) };
+  (low + step, high + step)
+}
+
+// The edit after the finger of `hold` went to `f`.
+pub function dragged(e: Edit, hold: Hold, f: ui.Finger, w: f64, h: f64): Edit {
+  let (left, right) = moved(e.left, e.right, hold.across, hold.down != 0, f.x - hold.last.x, LEAST / w);
+  let (top, bottom) = moved(e.top, e.bottom, hold.down, hold.across != 0, f.y - hold.last.y, LEAST / h);
+  Edit { ...e, left: left, right: right, top: top, bottom: bottom }
+}

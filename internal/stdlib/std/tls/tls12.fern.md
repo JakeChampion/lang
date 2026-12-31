@@ -63,13 +63,6 @@ pub const VERSION: i32 = 0x0303;
 // ECDHE_ECDSA and ECDHE_RSA with AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305.
 pub const SUITES: i32[] = [0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8];
 
-// RFC 8422 ec_point_formats, RFC 7627 extended_master_secret and RFC 5746 renegotiation_info.
-pub const EXT_EC_POINT_FORMATS: i32 = 11;
-
-pub const EXT_EXTENDED_MASTER_SECRET: i32 = 23;
-
-pub const EXT_RENEGOTIATION_INFO: i32 = 0xff01;
-
 // The TLS 1.3 suite with the AEAD and the hash of a TLS 1.2 suite, or None for a suite this module does not take.
 pub function suite(code: i32): Option[keyschedule.CipherSuite] {
   if code == 0xc02b || code == 0xc02f {
@@ -96,7 +89,7 @@ pub function allows_signature(code: i32, scheme: sigscheme.SignatureScheme): boo
 
 // The extensions that offer TLS 1.2: uncompressed points, the extended master secret and an empty renegotiation_info.
 pub function hello_extensions(): message.Extension[] {
-  [message.Extension { kind: EXT_EC_POINT_FORMATS, data: [1 as u8, 0 as u8] }, message.Extension { kind: EXT_EXTENDED_MASTER_SECRET, data: [] }, message.Extension { kind: EXT_RENEGOTIATION_INFO, data: [0 as u8] }]
+  [message.Extension { kind: message.ExtEcPointFormats, data: [1 as u8, 0 as u8] }, message.Extension { kind: message.ExtExtendedMasterSecret, data: [] }, message.Extension { kind: message.ExtRenegotiationInfo, data: [0 as u8] }]
 }
 
 // True when the last 8 bytes of a TLS 1.2 server random are the sentinel of a server that speaks TLS 1.3 (RFC 8446 §4.1.3).
@@ -391,14 +384,14 @@ pub function empty(raw: [u8]): bool {
 }
 
 // A whole handshake message of type kind with body.
-pub function handshake_message(kind: i32, body: [u8]): u8[] {
+pub function handshake_message(kind: message.HandshakeKind, body: [u8]): u8[] {
   let n = body.len();
-  [kind as u8, (n >> 16) as u8, (n >> 8 & 255) as u8, (n & 255) as u8].concat(__bytes_owned(body))
+  [kind.code() as u8, (n >> 16) as u8, (n >> 8 & 255) as u8, (n & 255) as u8].concat(__bytes_owned(body))
 }
 
 // A ClientKeyExchange with the client's ECDHE public point.
 pub function client_key_exchange(public: [u8]): u8[] {
-  handshake_message(message.CLIENT_KEY_EXCHANGE, [public.len() as u8].concat(__bytes_owned(public)))
+  handshake_message(message.KindClientKeyExchange, [public.len() as u8].concat(__bytes_owned(public)))
 }
 
 // The signature schemes of a CertificateRequest: its certificate types, its
@@ -431,7 +424,7 @@ pub function certificate(chain: u8[][]): u8[] {
   for d in chain {
     list = list.concat(__u24_bytes(d.len())).concat(d);
   }
-  handshake_message(message.CERTIFICATE, __u24_bytes(list.len()).concat(list))
+  handshake_message(message.KindCertificate, __u24_bytes(list.len()).concat(list))
 }
 
 // A CertificateVerify message: the signature scheme and the signature over
@@ -439,7 +432,7 @@ pub function certificate(chain: u8[][]): u8[] {
 pub function certificate_verify(scheme: sigscheme.SignatureScheme, signature: [u8]): u8[] {
   let n = signature.len();
   let code = scheme.code();
-  handshake_message(message.CERTIFICATE_VERIFY, [(code >> 8) as u8, (code & 255) as u8, (n >> 8) as u8, (n & 255) as u8].concat(__bytes_owned(signature)))
+  handshake_message(message.KindCertificateVerify, [(code >> 8) as u8, (code & 255) as u8, (n >> 8) as u8, (n & 255) as u8].concat(__bytes_owned(signature)))
 }
 
 function __u24_bytes(n: i32): u8[] {

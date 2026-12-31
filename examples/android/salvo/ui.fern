@@ -84,14 +84,14 @@ function words(f: draw.Frame, x: i32, y: i32, text: string, color: i32): () {
 }
 
 function centred(f: draw.Frame, y: i32, text: string, color: i32): () {
-  words(f, (f.width - matrix.width(text, 1)) / 2, y, text, color);
+  words(f, (f.width() - matrix.width(text, 1)) / 2, y, text, color);
 }
 
 // Large words with a ramp of colors from the top to the bottom, in blocks
 // of `n` pixels.
 function banner(f: draw.Frame, y: i32, text: string, n: i32, ramp: [i32]): () {
   let bytes: [u8] = text.as_bytes();
-  let left = (f.width - matrix.width(text, n)) / 2;
+  let left = (f.width() - matrix.width(text, n)) / 2;
   for pass in 0..2 {
     for k in 0..bytes.len() {
       for row in 0..matrix.ROWS {
@@ -135,7 +135,7 @@ function gradient(f: draw.Frame, colors: [i32]): () {
     for x in 0..4 {
       let color = colors[art.shade(v, colors.len(), x, y)];
       let at = x;
-      while at < f.width {
+      while at < f.width() {
         art.put(f, at, y, color);
         at += 4;
       }
@@ -170,7 +170,7 @@ function dusk(): i32[] {
 
 // A planet with a ring, and the broken frames of ships in front of it.
 function reef(f: draw.Frame, at: f64): () {
-  let x = f.width * 3 / 4 - (at * 0.03) as i32;
+  let x = f.width() * 3 / 4 - (at * 0.03) as i32;
   art.ball(f, x, 78, 46, dusk());
   for k in -78..79 {
     let y = 78 + k / 5;
@@ -357,7 +357,7 @@ function texture(stage: i32, x: i32, y: i32, deep: i32): i32 {
 function terrain(f: draw.Frame, g: salvo.Game): () {
   let ramp = ground_ramp(g.stage);
   let cam = g.cam as i32;
-  for x in 0..f.width {
+  for x in 0..f.width() {
     let at = cam + x;
     let top = stages.floor_y(g.ground, at as f64) as i32;
     for y in top..FIELD {
@@ -786,7 +786,7 @@ function boss_line(f: draw.Frame, g: salvo.Game): () {
   for e in g.foes {
     if salvo.is_boss(e.kind) {
       let wide = 120;
-      let left = (f.width - wide) / 2;
+      let left = (f.width() - wide) / 2;
       f.store(left - 1, 4, wide + 2, 5, look.bg());
       f.store(left, 5, (wide * e.hp / salvo.strength(e.kind, g.lap)).max(1), 3, art.ember()[2]);
     }
@@ -798,13 +798,13 @@ function boss_line(f: draw.Frame, g: salvo.Game): () {
 function bar(f: draw.Frame, v: View): () {
   let g = v.game;
   let y = FIELD;
-  f.store(0, y, f.width, HIGH - y, draw.rgb(10, 12, 26));
-  f.store(0, y, f.width, 1, art.steel()[2]);
+  f.store(0, y, f.width(), HIGH - y, draw.rgb(10, 12, 26));
+  f.store(0, y, f.width(), 1, art.steel()[2]);
   for k in 0..g.lives.max(0) {
     f.store(6 + k * 11, y + 7, 7, 3, art.hull()[3]);
     f.store(6 + k * 11, y + 5, 3, 7, art.hull()[8]);
   }
-  let left = f.width / 2 - 70;
+  let left = f.width() / 2 - 70;
   words(f, left - 30, y + 5, "BEAM", art.ice()[3]);
   f.store(left, y + 4, 102, 9, art.steel()[1]);
   f.store(left + 1, y + 5, 100, 7, look.bg());
@@ -817,8 +817,8 @@ function bar(f: draw.Frame, v: View): () {
   let best = g.score.max(if v.scores.len() > 0 { v.scores[0] } else { 0 });
   let score = g.score.to_string().pad_start_str(7, "0");
   let high = "HI " + best.to_string().pad_start_str(7, "0");
-  words(f, f.width - 6 - matrix.width(high, 1), y + 5, high, art.steel()[3]);
-  words(f, f.width - 76 - matrix.width(score, 1), y + 5, score, look.ink());
+  words(f, f.width() - 6 - matrix.width(high, 1), y + 5, high, art.steel()[3]);
+  words(f, f.width() - 76 - matrix.width(score, 1), y + 5, score, look.ink());
 }
 
 // The name of the game.
@@ -845,7 +845,7 @@ function table(f: draw.Frame, y: i32, v: View): () {
 // table of scores.
 function title(f: draw.Frame, v: View): () {
   backdrop(f, 0, v.time * 40.0, v.time);
-  let g = salvo.Game { ...v.game, state: salvo.PLAY, safe: 0.0, charge: 0.0, time: v.time, x: f.width as f64 * 0.17, y: 118.0 + 8.0 * (v.time * 1.3).sin(), pod: 3, color: salvo.BLUE };
+  let g = salvo.Game { ...v.game, state: salvo.PLAY, safe: 0.0, charge: 0.0, time: v.time, x: f.width() as f64 * 0.17, y: 118.0 + 8.0 * (v.time * 1.3).sin(), pod: 3, color: salvo.BLUE };
   let near = salvo.Game { ...g, px: g.x + salvo.POD_AT, py: g.y };
   ship(f, near);
   pod(f, near);
@@ -855,14 +855,14 @@ function title(f: draw.Frame, v: View): () {
   if blinks(v.time) {
     centred(f, 180, "TAP TO START", look.ink());
   }
-  f.store(0, FIELD, f.width, HIGH - FIELD, look.bg());
+  f.store(0, FIELD, f.width(), HIGH - FIELD, look.bg());
   centred(f, FIELD + 4, "LEFT: DRAG TO FLY   RIGHT: BEAM AND POD", art.steel()[3]);
 }
 
 // Each second row of the picture becomes dark.
 function dimmed(f: draw.Frame): () {
   for y in 0..FIELD {
-    f.fill(0, y, f.width, 1, draw.rgba(0, 0, 12, if y % 2 == 0 { 190 } else { 130 }));
+    f.fill(0, y, f.width(), 1, draw.rgba(0, 0, 12, if y % 2 == 0 { 190 } else { 130 }));
   }
 }
 
@@ -905,15 +905,15 @@ pub function picture(f: draw.Frame, v: View): () {
 // Copies the picture `small` to the window, with `scale` pixels for each of
 // its pixels.
 function grown(f: draw.Frame, small: draw.Frame, l: Layout): () {
-  let wide = small.width.min((f.width - l.x0.max(0)) / l.scale);
+  let wide = small.width().min((f.width() - l.x0.max(0)) / l.scale);
   if l.x0 < 0 || l.y0 < 0 {
     f.blit(small, 0, 0);
     return;
   }
   unsafe {
-    for y in 0..small.height {
-      let row = f.bits + (((l.y0 + y * l.scale) * f.stride + l.x0) * 4) as usize;
-      let from = small.bits + (y * small.stride * 4) as usize;
+    for y in 0..small.height() {
+      let row = f.bits() + (((l.y0 + y * l.scale) * f.stride() + l.x0) * 4) as usize;
+      let from = small.bits() + (y * small.stride() * 4) as usize;
       let to = row;
       for x in 0..wide {
         let color = __load_i32(from + (x * 4) as usize);
@@ -923,7 +923,7 @@ function grown(f: draw.Frame, small: draw.Frame, l: Layout): () {
         }
       }
       for k in 1..l.scale {
-        __memcpy(row + (k * f.stride * 4) as usize, row, wide * l.scale * 4);
+        __memcpy(row + (k * f.stride() * 4) as usize, row, wide * l.scale * 4);
       }
     }
   }
@@ -931,8 +931,8 @@ function grown(f: draw.Frame, small: draw.Frame, l: Layout): () {
 
 // The two buttons of the game. The picture shows through them.
 function controls(f: draw.Frame, g: salvo.Game): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let edge = arcade.at_least(arcade.dp(w, h, 2), 1);
   let small = arcade.at_least(arcade.dp(w, h, 2), 1);
   let names = ["BEAM", "POD"];
@@ -968,7 +968,7 @@ pub function over_key(v: View): string {
 // transparent. A GPU draws this frame over the picture, which it makes
 // larger from the frame of `picture`, in the rectangle of `place`.
 pub function render_over(f: draw.Frame, v: View): () {
-  f.store(0, 0, f.width, f.height, 0);
+  f.store(0, 0, f.width(), f.height(), 0);
   buttons(f, v);
 }
 
@@ -977,17 +977,17 @@ function buttons(f: draw.Frame, v: View): () {
     controls(f, v.game);
   }
   if v.page == arcade.TITLE {
-    look.outlined(f, sound_button(f.width, f.height), if v.sound { "SOUND ON" } else { "SOUND OFF" }, look.muted());
+    look.outlined(f, sound_button(f.width(), f.height()), if v.sound { "SOUND ON" } else { "SOUND OFF" }, look.muted());
   }
 }
 
 // Draws the view `v` on the whole window.
 pub function render(f: draw.Frame, v: View): () {
-  let l = layout(f.width, f.height);
+  let l = layout(f.width(), f.height());
   let small = draw.offscreen(l.w, HIGH);
   picture(small, v);
-  if l.x0 != 0 || l.y0 != 0 || l.w * l.scale != f.width {
-    f.store(0, 0, f.width, f.height, look.bg());
+  if l.x0 != 0 || l.y0 != 0 || l.w * l.scale != f.width() {
+    f.store(0, 0, f.width(), f.height(), look.bg());
   }
   grown(f, small, l);
   draw.release(small);
@@ -1004,8 +1004,8 @@ pub function icon(f: draw.Frame): () {
   let g = salvo.Game { ...salvo.new_game(400.0), x: 19.0, y: 29.0, pod: 3, px: 39.0, py: 29.0 };
   ship(small, g);
   pod(small, g);
-  f.store(0, 0, f.width, f.height, 0);
-  let side = f.width;
+  f.store(0, 0, f.width(), f.height(), 0);
+  let side = f.width();
   for y in 0..side {
     for x in 0..side {
       let dx = 2 * x + 1 - side;

@@ -106,8 +106,8 @@ pub function fit_scale(text: string, w: i32, cap: i32): i32 {
 }
 
 pub function render(f: draw.Frame, v: View): () {
-  let sc = screen.text_scale(f.width, draw.text_width("x", 1));
-  f.fill(0, 0, f.width, f.height, look.bg());
+  let sc = screen.text_scale(f.width(), draw.text_width("x", 1));
+  f.fill(0, 0, f.width(), f.height(), look.bg());
   header(f, v, sc);
   if let Some(name) = v.editing {
     host_keyboard(f, name, sc);
@@ -122,7 +122,7 @@ pub function render(f: draw.Frame, v: View): () {
     return;
   }
   if v.mode_label.len() > 0 {
-    look.outlined(f, screen.mode_button(f.width, f.height), v.mode_label, look.muted());
+    look.outlined(f, screen.mode_button(f.width(), f.height()), v.mode_label, look.muted());
   }
   if v.code.len() > 0 {
     compare(f, v.code);
@@ -131,25 +131,25 @@ pub function render(f: draw.Frame, v: View): () {
   }
   talk(f, v.label);
   if v.room_buttons {
-    look.outlined(f, screen.room_button(f.width, f.height), "NEW ROOM", look.ink());
-    look.outlined(f, screen.join_button(f.width, f.height), "JOIN ROOM", look.ink());
+    look.outlined(f, screen.room_button(f.width(), f.height()), "NEW ROOM", look.ink());
+    look.outlined(f, screen.join_button(f.width(), f.height()), "JOIN ROOM", look.ink());
   }
 }
 
 // The title in dots, a dot in the colour of the state, the status and the
 // notice.
 function header(f: draw.Frame, v: View, sc: i32): () {
-  let left: i32 = f.width / 14;
-  let room: i32 = f.width - left * 2;
+  let left: i32 = f.width() / 14;
+  let room: i32 = f.width() - left * 2;
   if v.mode_label.len() > 0 && v.menu.is_none() && v.editing.is_none() {
-    room = screen.mode_button(f.width, f.height).x - left * 2;
+    room = screen.mode_button(f.width(), f.height()).x - left * 2;
   }
-  let p: i32 = matrix.fit_pitch(v.title, room, f.width / 90);
+  let p: i32 = matrix.fit_pitch(v.title, room, f.width() / 90);
   let line: i32 = draw.text_height(sc) * 3 / 2;
-  matrix.text(f, left, screen.mode_button(f.width, f.height).y + (screen.mode_button(f.width, f.height).h - matrix.height(p)) / 2, v.title, p, look.ink());
+  matrix.text(f, left, screen.mode_button(f.width(), f.height()).y + (screen.mode_button(f.width(), f.height()).h - matrix.height(p)) / 2, v.title, p, look.ink());
   let small: i32 = small_scale(sc);
   let th: i32 = draw.text_height(small);
-  let chars: i32 = screen.line_chars(f.width - left * 2 - th, draw.text_width("x", 1), small) * 10 / 9;
+  let chars: i32 = screen.line_chars(f.width() - left * 2 - th, draw.text_width("x", 1), small) * 10 / 9;
   let y: i32 = line * 2 + line / 2;
   f.disc(left + th / 3, y + th / 2, th / 5, accent(v.label));
   for l in screen.wrap(v.status, chars) {
@@ -169,10 +169,10 @@ function compare(f: draw.Frame, code: string): () {
   if code.len() == 6 {
     shown = code.take(3) + " " + code.drop(3);
   }
-  let p: i32 = matrix.fit_pitch(shown, f.width * 8 / 10, f.width / 45);
-  matrix.text(f, (f.width - matrix.width(shown, p)) / 2, f.height * 22 / 100, shown, p, look.ink());
-  look.pill(f, screen.same_button(f.width, f.height), "MATCH", look.ink(), look.bg());
-  look.outlined(f, screen.differ_button(f.width, f.height), "NO MATCH", look.red());
+  let p: i32 = matrix.fit_pitch(shown, f.width() * 8 / 10, f.width() / 45);
+  matrix.text(f, (f.width() - matrix.width(shown, p)) / 2, f.height() * 22 / 100, shown, p, look.ink());
+  look.pill(f, screen.same_button(f.width(), f.height()), "MATCH", look.ink(), look.bg());
+  look.outlined(f, screen.differ_button(f.width(), f.height()), "NO MATCH", look.red());
 }
 
 // Leave a visible truncation mark without splitting a device name's UTF-8 characters.
@@ -193,7 +193,7 @@ function peer_label(name: string, width: i32): string {
 function peers(f: draw.Frame, list: Peer[], more: bool, sc: i32): () {
   let rows = if more { screen.PEER_ROWS - 1 } else { screen.PEER_ROWS };
   for k in 0..list.len().min(rows) {
-    let row: screen.Rect = screen.peer_row(f.width, f.height, k);
+    let row: screen.Rect = screen.peer_row(f.width(), f.height(), k);
     look.card(f, row, look.surface());
     let inset = row.h / 3;
     let tag = "INVITED";
@@ -207,14 +207,14 @@ function peers(f: draw.Frame, list: Peer[], more: bool, sc: i32): () {
     }
   }
   if more {
-    look.outlined(f, screen.peer_row(f.width, f.height, screen.PEER_ROWS - 1), "MORE PHONES", look.ink());
+    look.outlined(f, screen.peer_row(f.width(), f.height(), screen.PEER_ROWS - 1), "MORE PHONES", look.ink());
   }
 }
 
 // The round talk button: filled red while it talks and white while it
 // listens, and a ring of dots in the colour of the state otherwise.
 function talk(f: draw.Frame, label: string): () {
-  let r: screen.Rect = screen.talk_button(f.width, f.height);
+  let r: screen.Rect = screen.talk_button(f.width(), f.height());
   let cx: i32 = r.x + r.w / 2;
   let cy: i32 = r.y + r.h / 2;
   let rad: i32 = r.w / 2;
@@ -235,12 +235,12 @@ function talk(f: draw.Frame, label: string): () {
 // The six boxes of the code, the keys, CANCEL and JOIN.
 function keypad(f: draw.Frame, typed: string): () {
   let n: i32 = rooms.CODE_LEN;
-  let gap: i32 = f.width / 60;
-  let bw: i32 = (f.width * 8 / 10 - gap * (n - 1)) / n;
+  let gap: i32 = f.width() / 60;
+  let bw: i32 = (f.width() * 8 / 10 - gap * (n - 1)) / n;
   let bh: i32 = bw * 5 / 4;
-  let y: i32 = f.height * 3 / 10 - bh - f.height / 40;
+  let y: i32 = f.height() * 3 / 10 - bh - f.height() / 40;
   for k in 0..n {
-    let bx = f.width / 10 + k * (bw + gap);
+    let bx = f.width() / 10 + k * (bw + gap);
     let edge = look.outline();
     if k == typed.len() {
       edge = look.ink();
@@ -252,14 +252,14 @@ function keypad(f: draw.Frame, typed: string): () {
     }
   }
   for k in 0..screen.DELETE_KEY + 1 {
-    let key: screen.Rect = screen.key_rect(f.width, f.height, k);
+    let key: screen.Rect = screen.key_rect(f.width(), f.height(), k);
     key_cap(f, key, screen.key_label(k), k == screen.DELETE_KEY);
   }
-  look.outlined(f, screen.room_button(f.width, f.height), "CANCEL", look.muted());
+  look.outlined(f, screen.room_button(f.width(), f.height()), "CANCEL", look.muted());
   if typed.len() == n {
-    look.pill(f, screen.join_button(f.width, f.height), "JOIN", look.ink(), look.bg());
+    look.pill(f, screen.join_button(f.width(), f.height()), "JOIN", look.ink(), look.bg());
   } else {
-    look.pill(f, screen.join_button(f.width, f.height), "JOIN", look.surface(), look.muted());
+    look.pill(f, screen.join_button(f.width(), f.height()), "JOIN", look.surface(), look.muted());
   }
 }
 
@@ -279,13 +279,13 @@ function key_cap(f: draw.Frame, key: screen.Rect, label: string, removes: bool):
 function settings(f: draw.Frame, chosen: i32, available: [bool], server: string, known: bool, sc: i32): () {
   let list: modes.Mode[] = modes.all();
   let help_scale: i32 = small_scale(sc);
-  let width: i32 = screen.mode_row(f.width, f.height, 0).w * 9 / 10;
+  let width: i32 = screen.mode_row(f.width(), f.height(), 0).w * 9 / 10;
   for m in list {
     help_scale = imin(help_scale, fit_scale(modes.help(m), width, small_scale(sc)));
   }
   help_scale = imin(help_scale, fit_scale(NO_SERVER, width, small_scale(sc)));
   for k in 0..list.len() {
-    let row: screen.Rect = screen.mode_row(f.width, f.height, k);
+    let row: screen.Rect = screen.mode_row(f.width(), f.height(), k);
     let open: bool = k < available.len() && available[k];
     let edge: i32 = look.surface();
     if k == chosen {
@@ -295,12 +295,12 @@ function settings(f: draw.Frame, chosen: i32, available: [bool], server: string,
     mode_card(f, row, list[k], k == chosen, open, help_scale);
   }
   server_card(f, server, help_scale);
-  look.outlined(f, screen.back_button(f.width, f.height), "BACK", look.muted());
+  look.outlined(f, screen.back_button(f.width(), f.height()), "BACK", look.muted());
   let forget: i32 = look.muted();
   if known {
     forget = look.red();
   }
-  look.outlined(f, screen.forget_button(f.width, f.height), "FORGET PHONES", forget);
+  look.outlined(f, screen.forget_button(f.width(), f.height()), "FORGET PHONES", forget);
 }
 
 const NO_SERVER: string = "needs a server";
@@ -332,7 +332,7 @@ function mode_card(f: draw.Frame, row: screen.Rect, m: modes.Mode, chosen: bool,
 
 // The card of the room server: SERVER in dots, and the name in text.
 function server_card(f: draw.Frame, server: string, small: i32): () {
-  let row: screen.Rect = screen.server_row(f.width, f.height);
+  let row: screen.Rect = screen.server_row(f.width(), f.height());
   look.card(f, row, look.surface());
   let left: i32 = row.x + row.h / 4;
   matrix.text(f, left, row.y + row.h / 5, "SERVER", row.h / 22 + 1, look.ink());
@@ -363,18 +363,18 @@ pub function host_field_text(name: string, width: i32): string {
 // The field with the name of the server, the button that opens the keyboard
 // of the phone, the keys, CANCEL and SAVE.
 function host_keyboard(f: draw.Frame, name: string, sc: i32): () {
-  let field: screen.Rect = screen.host_field(f.width, f.height);
+  let field: screen.Rect = screen.host_field(f.width(), f.height());
   look.card(f, field, look.ink());
   let inset = (field.h / 3).min(field.w / 4);
   let width = field.w - 2 * inset;
   let shown = host_field_text(name, width);
   let ts: i32 = fit_scale(shown, width, sc);
   f.text(field.x + inset, field.y + (field.h - draw.text_height(ts)) / 2, shown, ts, look.ink());
-  look.outlined(f, screen.phone_keys_button(f.width, f.height), "PHONE KEYBOARD", look.ink());
+  look.outlined(f, screen.phone_keys_button(f.width(), f.height()), "PHONE KEYBOARD", look.ink());
   for k in 0..screen.HOST_DELETE_KEY + 1 {
-    let key: screen.Rect = screen.host_key_rect(f.width, f.height, k);
+    let key: screen.Rect = screen.host_key_rect(f.width(), f.height(), k);
     key_cap(f, key, screen.host_key_label(k), k >= screen.CLEAR_KEY);
   }
-  look.outlined(f, screen.room_button(f.width, f.height), "CANCEL", look.muted());
-  look.pill(f, screen.join_button(f.width, f.height), "SAVE", look.ink(), look.bg());
+  look.outlined(f, screen.room_button(f.width(), f.height()), "CANCEL", look.muted());
+  look.pill(f, screen.join_button(f.width(), f.height()), "SAVE", look.ink(), look.bg());
 }

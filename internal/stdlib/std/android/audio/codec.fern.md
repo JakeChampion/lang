@@ -46,7 +46,28 @@ pub struct Limits { max_packet_bytes: i32, max_output_bytes: i32, max_sample_rat
 
 pub struct Config { request: capabilities.Request, csd0: u8[], csd1: u8[], csd2: u8[], pcm_encoding: Option[Pcm] }
 
-pub struct Decoder { handle: usize, scratch: usize, limits: Limits, pcm_encoding: Option[Pcm] }
+pub opaque struct Decoder { handle: usize, scratch: usize, limits: Limits, pcm_encoding: Option[Pcm] }
+
+// A `Decoder` from its parts. The caller makes sure that `handle` is a live
+// AMediaCodec, or 0, and that `scratch` is a block of this module.
+pub unsafe function decoder_from_raw(handle: usize, scratch: usize, limits: Limits, pcm_encoding: Option[Pcm]): Decoder {
+  Decoder { handle: handle, scratch: scratch, limits: limits, pcm_encoding: pcm_encoding }
+}
+
+// The AMediaCodec pointer, or 0 for a decoder that is closed.
+pub function (d: Decoder) handle(): usize {
+  d.handle
+}
+
+// The address of the scratch storage of the decoder.
+pub function (d: Decoder) scratch(): usize {
+  d.scratch
+}
+
+// The limits that the decoder opened with.
+pub function (d: Decoder) limits(): Limits {
+  d.limits
+}
 
 pub struct Format { sample_rate: i32, channels: i32, encoding: Pcm, channel_mask: i32 }
 

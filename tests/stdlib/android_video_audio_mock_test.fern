@@ -47,17 +47,17 @@ function origin(): playback_clock.AudioOrigin {
 }
 
 function stream(): audio.Stream {
-  audio.Stream { ptr: 123 as usize, rate: 48000 }
+  unsafe { audio.stream_from_raw(123 as usize, 48000) }
 }
 
 function synchronize(own p: player.Player, source: audio.Stream, channels: i32, start: playback_clock.AudioOrigin): player.Tick {
-  audio_slot(p.decoder.scratch);
+  audio_slot(p.decoder.scratch());
   if channels == 0 {
     let next = p.synchronize_audio(source, start);
     audio_slot(0 as usize);
     return next;
   }
-  let next = p.synchronize_music(audio.Music { ptr: source.ptr, rate: source.rate, channels: channels }, start);
+  let next = p.synchronize_music(unsafe { audio.music_from_raw(source.raw(), source.rate(), channels) }, start);
   audio_slot(0 as usize);
   next
 }
@@ -163,7 +163,7 @@ function rate_frames(channels: i32): i32 {
   let count = queued();
   audio_value(88200i64, 15000000000i64);
   let start = playback_clock.AudioOrigin { frame_position: 22050i64, media_us: 500000i64 };
-  let synced = synchronize(p, audio.Stream { ptr: 123 as usize, rate: 44100 }, channels, start);
+  let synced = synchronize(p, unsafe { audio.stream_from_raw(123 as usize, 44100) }, channels, start);
   if !synchronized(synced, before, count) || !anchor_matches(synced.player, 2000000i64, 15000000000i64) {
     return 112;
   }
@@ -189,7 +189,7 @@ function unavailable(channels: i32): i32 {
     p = result.player;
   }
   audio_mode(0);
-  let absent = synchronize(p, audio.Stream { ptr: 0 as usize, rate: 48000 }, channels, origin());
+  let absent = synchronize(p, unsafe { audio.stream_from_raw(0 as usize, 48000) }, channels, origin());
   if !idle(absent.event) || !unchanged(absent, before, 0, 1) {
     return 203;
   }
@@ -223,7 +223,7 @@ function invalid(channels: i32): i32 {
     p = result.player;
   }
   audio_mode(0);
-  let rate = synchronize(p, audio.Stream { ...stream(), rate: 0 }, channels, origin());
+  let rate = synchronize(p, unsafe { audio.stream_from_raw(stream().raw(), 0) }, channels, origin());
   if !failure(rate.event, frame.Header) || !unchanged(rate, before, 0, 1) {
     return 313;
   }
@@ -293,7 +293,7 @@ function scratch_reuse(channels: i32): i32 {
     return 701;
   };
   let before = output_fields(p);
-  let slot = p.decoder.scratch;
+  let slot = p.decoder.scratch();
   unsafe {
     for i in 16..32 {
       __store_u8(slot + i as usize, 165);

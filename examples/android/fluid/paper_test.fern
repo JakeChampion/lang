@@ -26,7 +26,7 @@ function preview(): wallpaper.Engine {
 }
 
 function window(n: i32): android.Window {
-  android.Window { ptr: n as usize }
+  unsafe { android.window_from_raw(n as usize) }
 }
 
 function offsets(x: f64): wallpaper.Offsets {
@@ -46,7 +46,7 @@ function wants(p: paper.Paper): string {
   for w in p.wants {
     match w {
       paper.Attach(en, win) => {
-        out = out.append("attach " + en.slot.to_string() + " " + (win.ptr as i64).to_string());
+        out = out.append("attach " + en.slot.to_string() + " " + (win.raw() as i64).to_string());
       },
       paper.Detach(en) => {
         out = out.append("detach " + en.slot.to_string());

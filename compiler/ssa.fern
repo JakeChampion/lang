@@ -653,9 +653,10 @@ pub function never_returns(ins: SInst): bool {
 }
 
 // Whether a counted call of the kind `kind` clobbers the float registers. A
-// cold call saves the live ones, and an inline count changes none.
+// cold call saves the live ones, and an inline count or a kernel that is not
+// a float kernel changes none.
 pub function clobbers_floats(kind: CallCost): bool {
-  kind != SlowCall && kind != BranchCall && kind != InlineCount
+  kind != SlowCall && kind != BranchCall && kind != InlineCount && kind != KernelCall
 }
 
 // For each position, whether a counted call there clobbers the float
@@ -847,7 +848,12 @@ pub enum CallCost {
   // the emitter names for its position. A value that lives across it keeps any
   // other register.
   KernelCall,
+  // The same, but it also changes a float register that a value can hold.
+  FloatKernelCall,
 }
+
+// The bit in the mask of a kernel that changes a float register.
+pub const KERNEL_FLOATS: i32 = 1 << 30;
 
 function call_cost_text(cost: CallCost): string {
   match cost {
@@ -857,15 +863,17 @@ function call_cost_text(cost: CallCost): string {
     InlineCount => "inline",
     LightCall => "light",
     KernelCall => "kernel",
+    FloatKernelCall => "float_kernel",
   }
 }
 
-// `cold` with KernelCall at each position that has a mask in `clobbers`.
+// `cold` with the kind of a kernel at each position that has a mask in
+// `clobbers`.
 // A kernel in a cold block is a kernel: it saves nothing.
 pub function with_kernels(cold: CallCost[], clobbers: i32[]): CallCost[] {
   for pos in 0..cold.len() {
     if clobbers[pos] != 0 {
-      cold = cold.with(pos, KernelCall);
+      cold = cold.with(pos, if (clobbers[pos] & KERNEL_FLOATS) != 0 { FloatKernelCall } else { KernelCall });
     }
   }
   cold

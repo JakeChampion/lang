@@ -318,8 +318,8 @@ function app_main(ctx: usize): usize {
   let server: string = load_server(dir);
   let n: node.Node = fresh_node(notice, id_seed, pins, lan.ROLE_ANY);
   log.warn("walkie: identity " + hex.encode(node.identity_key(n).take(4)) + ", " + pins.len().to_string() + " known phones");
-  log.warn("walkie: node " + n.link.me.to_string() + ", port " + port.to_string() + ", socket " + fd.to_string() + ", speaker rate " + spk.rate.to_string() + ", mode " + modes.name(mode) + ", server " + server);
-  let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, playing: false, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false, watched: false };
+  log.warn("walkie: node " + n.link.me.to_string() + ", port " + port.to_string() + ", socket " + fd.to_string() + ", speaker rate " + spk.rate().to_string() + ", mode " + modes.name(mode) + ", server " + server);
+  let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.no_stream(), spk: spk, playing: false, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate()), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false, watched: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), wait_ms);
   shut(last);
   0 as usize
@@ -374,13 +374,13 @@ function step(own s: App, e: android.Event): App {
 function event(own s: App, e: android.Event): App {
   match e {
     android.WindowCreated(w) => {
-      return App { ...s, window: w.ptr, drawn: "" };
+      return App { ...s, window: w.raw(), drawn: "" };
     },
     android.WindowResized(w) => {
-      return App { ...s, window: w.ptr, drawn: "" };
+      return App { ...s, window: w.raw(), drawn: "" };
     },
     android.WindowRedraw(w) => {
-      return App { ...s, window: w.ptr, drawn: "" };
+      return App { ...s, window: w.raw(), drawn: "" };
     },
     android.WindowDestroyed(_) => {
       return App { ...s, window: 0 as usize };
@@ -673,7 +673,7 @@ function size(s: App): (i32, i32) {
   if s.window == 0 as usize {
     return (0, 0);
   }
-  let w: android.Window = android.Window { ptr: s.window };
+  let w: android.Window = unsafe { android.window_from_raw(s.window) };
   (w.width(), w.height())
 }
 
@@ -1141,23 +1141,23 @@ function rerouted(own s: App, now: i64): App {
   if t.spk.disconnected() {
     t.spk.close();
     let spk: audio.Stream = audio.playback(voice.RATE);
-    log.info("walkie: new speaker, rate " + spk.rate.to_string());
-    t = App { ...t, spk: spk, playing: false, down: pcm.resampler(voice.RATE, spk.rate), queue: [] };
+    log.info("walkie: new speaker, rate " + spk.rate().to_string());
+    t = App { ...t, spk: spk, playing: false, down: pcm.resampler(voice.RATE, spk.rate()), queue: [] };
   }
   if !t.mic.disconnected() {
     return t;
   }
   t.mic.close();
   if !t.capturing {
-    return App { ...t, mic: audio.Stream { ptr: 0 as usize, rate: 0 } };
+    return App { ...t, mic: audio.no_stream() };
   }
   let mic: audio.Stream = audio.capture(voice.RATE);
   if !mic.start() {
     release_focus(t);
     return App { ...t, mic: mic, capturing: false, node: node.mic_lost(t.node, "the microphone did not start", now) };
   }
-  log.info("walkie: new microphone, rate " + mic.rate.to_string());
-  App { ...t, mic: mic, up: pcm.resampler(mic.rate, voice.RATE) }
+  log.info("walkie: new microphone, rate " + mic.rate().to_string());
+  App { ...t, mic: mic, up: pcm.resampler(mic.rate(), voice.RATE) }
 }
 
 // Starts or stops the microphone as the node asks.
@@ -1180,15 +1180,15 @@ function sync_mic(own s: App, now: i64): App {
     }
   }
   let mic: audio.Stream = s.mic;
-  if mic.ptr == 0 as usize {
+  if mic.raw() == 0 as usize {
     mic = audio.capture(voice.RATE);
   }
   if !mic.start() {
     release_focus(s);
     return App { ...s, mic: mic, node: node.mic_lost(s.node, "the microphone did not start", now) };
   }
-  log.info("walkie: microphone rate " + mic.rate.to_string());
-  App { ...s, mic: mic, capturing: true, up: pcm.resampler(mic.rate, voice.RATE) }
+  log.info("walkie: microphone rate " + mic.rate().to_string());
+  App { ...s, mic: mic, capturing: true, up: pcm.resampler(mic.rate(), voice.RATE) }
 }
 
 function release_focus(s: App): () {
@@ -1202,7 +1202,7 @@ function speak(own s: App): App {
   if !s.capturing {
     return s;
   }
-  let (up, wire) = pcm.resample(s.up, s.mic.read(s.mic.rate / 10, 0));
+  let (up, wire) = pcm.resample(s.up, s.mic.read(s.mic.rate() / 10, 0));
   let (agc, loud) = pcm.amplify(s.agc, wire);
   App { ...s, up: up, agc: agc, node: node.voice(s.node, loud) }
 }
@@ -1241,7 +1241,7 @@ function flush(own s: App): App {
     let started: bool = s.spk.start();
   }
   if queue.len() > 0 {
-    queue = pcm.unplayed(queue, s.spk.write(queue, 0), s.spk.rate * 3 / 10);
+    queue = pcm.unplayed(queue, s.spk.write(queue, 0), s.spk.rate() * 3 / 10);
   }
   if !playing && s.playing {
     s.spk.stop();
@@ -1366,9 +1366,9 @@ function draw(s: App): App {
   if key == s.drawn {
     return s;
   }
-  let w: android.Window = android.Window { ptr: s.window };
+  let w: android.Window = unsafe { android.window_from_raw(s.window) };
   let f: android.Frame = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
   ui.render(f, view(s, label));

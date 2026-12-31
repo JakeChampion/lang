@@ -222,7 +222,7 @@ function machine(): u32 {
 <<pub struct Process>>=
 pub struct Region { start: usize, end: usize, read: bool, write: bool, exec: bool }
 
-pub struct Process { tables: pagetable.Tables, frames: frames.Frames, frame: usize, regions: Region[], next_map: usize, root: Option[cpio.Archive], files: OpenFile[], exe: string, epoch_ns: i64, random: Option[(i32) => Option[u8[]]], counter: Option[() => i64], nodes: Node[], next_inode: u32, net: Option[user_net.Net], epolls: Epoll[], signals: u64, wait_until: i64 }
+pub opaque struct Process { tables: pagetable.Tables, frames: frames.Frames, frame: usize, regions: Region[], next_map: usize, root: Option[cpio.Archive], files: OpenFile[], exe: string, epoch_ns: i64, random: Option[(i32) => Option[u8[]]], counter: Option[() => i64], nodes: Node[], next_inode: u32, net: Option[user_net.Net], epolls: Epoll[], signals: u64, wait_until: i64 }
 
 pub enum Stop { Output(i32, u8[]), Exited(i32), Killed(string), Interrupted, Waiting }
 
@@ -636,7 +636,7 @@ pub const CORE_DONE: i64 = 2;
 
 pub const CORE_QUIT: i64 = 3;
 
-pub struct Core { mailbox: usize }
+pub opaque struct Core { mailbox: usize }
 
 // A core whose mailbox is at address, with the state CORE_IDLE.
 pub function core_at(address: usize): Core {
@@ -1219,7 +1219,7 @@ function (p: Process) socket_name(peer: bool, f: OpenFile, addr: usize, len: usi
   }
   match f.backing {
     Connected(c) => {
-      name = sockaddr(if peer { n.peer(c) } else { (n.iface.address, n.port()) });
+      name = sockaddr(if peer { n.peer(c) } else { (n.iface.address(), n.port()) });
     },
     Listening => {
       name = sockaddr((any, n.port()));

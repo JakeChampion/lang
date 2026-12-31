@@ -34,13 +34,13 @@ function app_main(ctx: usize): usize {
 function step(own s: App, e: android.Event, now: i64): App {
   match e {
     android.WindowCreated(w) => {
-      return drawn(App { ...s, window: w.ptr });
+      return drawn(App { ...s, window: w.raw() });
     },
     android.WindowResized(w) => {
-      return drawn(App { ...s, window: w.ptr });
+      return drawn(App { ...s, window: w.raw() });
     },
     android.WindowRedraw(w) => {
-      return drawn(App { ...s, window: w.ptr });
+      return drawn(App { ...s, window: w.raw() });
     },
     android.WindowDestroyed(_) => {
       return App { ...s, window: 0 as usize };
@@ -71,13 +71,13 @@ function drawn(s: App): App {
   if s.window == 0 as usize {
     return s;
   }
-  let f = android.Window { ptr: s.window }.lock();
-  if f.width == 0 {
+  let f = unsafe { android.window_from_raw(s.window) }.lock();
+  if f.width() == 0 {
     return s;
   }
-  f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
-  let scale = (f.width / 540).max(1);
-  let y = f.height / 5;
+  f.fill(0, 0, f.width(), f.height(), android.rgb(0, 0, 0));
+  let scale = (f.width() / 540).max(1);
+  let y = f.height() / 5;
   f.text(24, y, "Fern sound check", scale + 1, android.rgb(255, 255, 255));
   y += 56 * scale;
   for line in s.lines {
@@ -128,7 +128,7 @@ function played(own s: App, now: i64): App {
   if why == "" && q.stream.disconnected() {
     events = events.append(at + "disconnected, new stream");
     let m = q.stream.reopen();
-    if m.ptr == 0 as usize || !m.start() {
+    if m.raw() == 0 as usize || !m.start() {
       why = "no stream on new device";
     }
     q = sustained.Player { ...q, stream: m };

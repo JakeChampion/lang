@@ -246,7 +246,7 @@ function invalid_decoder(decoder: video.Decoder): i32 {
   let Err(invalid) = decoder.set_output_surface(0 as usize) else {
     return 804;
   };
-  let empty = video.Decoder { ...decoder, handle: 0 as usize };
+  let empty = unsafe { video.decoder_from_raw(0 as usize, decoder.scratch(), decoder.max_packet_bytes(), decoder.max_pixels()) };
   let Err(closed) = empty.set_output_surface(123 as usize) else {
     return 805;
   };

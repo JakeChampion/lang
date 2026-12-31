@@ -1,19 +1,67 @@
+import "core/cmp";
 import "./ast";
 import "./typeref";
 import "./util";
 
-pub function derive_method_name(kind: string): string {
-  match kind {
-    "Display" => "to_string",
-    "Debug" => "to_debug",
-    "Json" => "to_json",
-    "FromJson" => "from_json_value",
-    "Eq" => "eq",
-    "Ord" => "cmp",
-    "Hash" => "hash",
-    "Default" => "default",
-    "Arbitrary" => "arbitrary",
-    _ => "",
+// A trait that @derive accepts.
+@derive(cmp.Eq)
+pub enum Derivable {
+  EqDerive,
+  DisplayDerive,
+  DebugDerive,
+  OrdDerive,
+  HashDerive,
+  JsonDerive,
+  FromJsonDerive,
+  DefaultDerive,
+  ArbitraryDerive,
+  CLayoutDerive,
+}
+
+// Each derivable trait, in the order that E021 names them.
+pub function derivables(): Derivable[] {
+  [EqDerive, DisplayDerive, DebugDerive, OrdDerive, HashDerive, JsonDerive, FromJsonDerive, DefaultDerive, ArbitraryDerive, CLayoutDerive]
+}
+
+pub function derivable_name(d: Derivable): string {
+  match d {
+    EqDerive => "Eq",
+    DisplayDerive => "Display",
+    DebugDerive => "Debug",
+    OrdDerive => "Ord",
+    HashDerive => "Hash",
+    JsonDerive => "Json",
+    FromJsonDerive => "FromJson",
+    DefaultDerive => "Default",
+    ArbitraryDerive => "Arbitrary",
+    CLayoutDerive => "CLayout",
+  }
+}
+
+// The derivable trait that the derive `written` names, with or without a qualifier.
+pub function derivable(written: string): Option[Derivable] {
+  let name = typeref.derive_simple_name(written);
+  for d in derivables() {
+    if derivable_name(d) == name {
+      return Some(d);
+    }
+  }
+  None
+}
+
+// The method of the trait. CLayout has several, and none stands for it.
+pub function derive_method_name(d: Derivable): Option[string] {
+  match d {
+    DisplayDerive => Some("to_string"),
+    DebugDerive => Some("to_debug"),
+    JsonDerive => Some("to_json"),
+    FromJsonDerive => Some("from_json_value"),
+    EqDerive => Some("eq"),
+    OrdDerive => Some("cmp"),
+    HashDerive => Some("hash"),
+    DefaultDerive => Some("default"),
+    ArbitraryDerive => Some("arbitrary"),
+    CLayoutDerive => None,
   }
 }
 
@@ -45,8 +93,13 @@ pub function impls_with_derives(mod: ast.Module): ast.ImplInfo[] {
     }
     for d in sd.derives {
       let name = typeref.derive_simple_name(d);
-      let method = derive_method_name(name);
-      if method.len() == 0 || util.has_str(seen, owner + " " + d) {
+      let Some(trait_derived) = derivable(d) else {
+        continue;
+      };
+      let Some(method) = derive_method_name(trait_derived) else {
+        continue;
+      };
+      if util.has_str(seen, owner + " " + d) {
         continue;
       }
       seen = seen.append(owner + " " + d);

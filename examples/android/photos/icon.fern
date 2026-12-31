@@ -1,0 +1,42 @@
+// The launcher icon: a white frame of dots with a hill and a red sun, on a
+// black disc.
+import "std/android/draw";
+import "../look";
+
+// The dots of the icon, 12 in a row. `o` is white, `g` is grey and `r` is
+// red.
+const DOTS: string[] = [
+  "............",
+  "............",
+  "..oooooooo..",
+  "..o......o..",
+  "..o....r.o..",
+  "..o.g....o..",
+  "..oggg.g.o..",
+  "..oggggggo..",
+  "..oooooooo..",
+  "............",
+  "............",
+  "............",
+];
+
+pub function icon(f: draw.Frame): () {
+  let n = f.width;
+  f.store(0, 0, n, n, 0);
+  f.disc(n / 2, n / 2, n / 2, look.bg());
+  let step = n / 13;
+  let first = (n - 11 * step) / 2;
+  for y in 0..DOTS.len() {
+    for x in 0..DOTS[y].len() {
+      let color = match DOTS[y][x] as char {
+        'o' => look.ink(),
+        'g' => look.muted(),
+        'r' => look.red(),
+        _ => 0,
+      };
+      if color != 0 {
+        f.disc(first + x * step, first + y * step + step / 2, step * 2 / 5, color);
+      }
+    }
+  }
+}

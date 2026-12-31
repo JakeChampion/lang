@@ -290,3 +290,25 @@ pub function desugar_ranges_module(mod: ast.Module): ast.Module {
   }
   ast.Module { ...mod, funcs: funcs }
 }
+
+pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.Stmt {
+  let at = util.i32_to_string(fr.line) + "_" + util.i32_to_string(col);
+  let it = "$it_" + at;
+  let step = "$at_" + at;
+  let body: ast.Stmt[] = [astbuild.s_assign(it, astbuild.e_field_access(astbuild.e_ident(step), "1"))];
+  if fr.destr.binds.len() > 0 {
+    body = body.append(astbuild.as_header(astbuild.s_destr_at(fr.destr, astbuild.e_field_access(astbuild.e_ident(step), "0"), 0, 0)));
+  } else if fr.var_name != "_" {
+    body = body.append(astbuild.as_header(astbuild.s_var(fr.var_name, "", astbuild.e_field_access(astbuild.e_ident(step), "0"))));
+  }
+  for st in fr.body {
+    body = body.append(st);
+  }
+  let arms: ast.MatchArm[] = [
+    ast.MatchArm { pattern: astbuild.p_variant("Some", step), body: body, line: 0, col: 0, guard: None, alt_cont: false },
+    ast.MatchArm { pattern: astbuild.p_variant("None", ""), body: [astbuild.s_break()], line: 0, col: 0, guard: None, alt_cont: false },
+  ];
+  let pull = astbuild.s_match(astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(it), "next"), []), arms);
+  let walk: ast.Stmt = ast.StmtWhile(ast.StmtWhile { cond: astbuild.e_bool(true), body: [pull], label: fr.label, line: fr.line, is_loop: false });
+  astbuild.s_block([astbuild.s_var(it, "", subject), walk])
+}

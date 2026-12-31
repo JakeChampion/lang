@@ -240,7 +240,7 @@ function opened(dir: string): Run {
   let s = control.with_density(control.new(fake(dir, 0), dir, ui_test.fonts()), 440);
   let r = Run { s: s, dir: dir, now: 0 };
   r = at(r, 0, android.Start);
-  r = at(r, 0, android.WindowCreated(android.Window { ptr: 1 as usize }));
+  r = at(r, 0, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   at(r, 0, android.Insets(0, 66, 0, 132))
 }
 
@@ -571,8 +571,8 @@ function test_slide_passes(): test.TestOutcome {
 // kept, and is freed only when the app closes.
 function test_gpu_kept_without_window(): test.TestOutcome {
   let r = shown("gpu");
-  r = at(r, 16, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
-  r = at(r, 500, android.WindowCreated(android.Window { ptr: 2 as usize }));
+  r = at(r, 16, android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) }));
+  r = at(r, 500, android.WindowCreated(unsafe { android.window_from_raw(2 as usize) }));
   let dir = r.dir;
   control.close(r.s);
   test.assert_eq(testkit.runs(testkit.read_text(dir + "/gpu").trim()), "attach detach attach close")
@@ -634,7 +634,7 @@ function test_wallpaper_from_worker(): test.TestOutcome {
   let dir = made_dir("wallpaper", "", "");
   let held = write_file(dir + "/hold", "1");
   let r = opened(dir);
-  let first = r.s.wall.width.to_string() + " " + r.s.wall_job.is_some().to_string() + " " + (control.timeout(r.s, r.now) <= 20).to_string();
+  let first = r.s.wall.width().to_string() + " " + r.s.wall_job.is_some().to_string() + " " + (control.timeout(r.s, r.now) <= 20).to_string();
   let released = write_file(dir + "/hold", "");
   let steps = 0;
   while r.s.wall_job.is_some() && steps < 3000 {
@@ -642,7 +642,7 @@ function test_wallpaper_from_worker(): test.TestOutcome {
     r = at(r, 10, android.Tick);
     steps += 1;
   }
-  let then = r.s.wall.width.to_string() + " " + (control.timeout(r.s, r.now) > 20).to_string();
+  let then = r.s.wall.width().to_string() + " " + (control.timeout(r.s, r.now) > 20).to_string();
   control.close(r.s);
   test.assert_eq(first + ", " + then, "0 true true, " + W.to_string() + " true")
 }
@@ -758,14 +758,14 @@ function test_hidden_app_sleeps(): test.TestOutcome {
   let r = walled(shown("hidden"));
   let awake = (control.timeout(r.s, r.now) <= 60050).to_string();
   r = at(r, 16, android.Stop);
-  r = at(r, 16, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  r = at(r, 16, android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) }));
   let cleared = write_file(r.dir + "/asked", "");
   r = at(r, 60000, android.Tick);
   r = at(r, 60000, android.Tick);
   let asleep = testkit.read_text(r.dir + "/asked").len().to_string() + " " + control.timeout(r.s, r.now).to_string();
   let frames = testkit.read_text(r.dir + "/frames").len();
   r = at(r, 16, android.Start);
-  r = at(r, 16, android.WindowCreated(android.Window { ptr: 2 as usize }));
+  r = at(r, 16, android.WindowCreated(unsafe { android.window_from_raw(2 as usize) }));
   let back = (testkit.read_text(r.dir + "/frames").len() > frames).to_string() + " " + (control.timeout(r.s, r.now) <= 60050).to_string();
   control.close(r.s);
   test.assert_eq([awake, asleep, back].join(" | "), "true | 0 3600000 | true true")
@@ -809,7 +809,7 @@ function test_force_stop(): test.TestOutcome {
   let keep = saved(r).keep.join(",");
   r = tap(long_at(r, W / 2, 1300), "stop-all");
   r = at(r, 16, android.Stop);
-  r = at(r, 16, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  r = at(r, 16, android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) }));
   let poll = control.timeout(r.s, r.now).to_string();
   r = ticks(r, 7200);
   let run = logged(r).replace("\n", "; ") + ", " + r.s.note + ", " + control.timeout(r.s, r.now).to_string();

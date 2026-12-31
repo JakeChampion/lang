@@ -1,6 +1,7 @@
 import "std/string";
 import "./ast";
 import "./astbuild";
+import "./dyntraits";
 import "./typeinfo";
 import "./typeref";
 import "./util";
@@ -348,9 +349,10 @@ function enum_from_json_payload(json_alias: string, v: ast.StructDecl, k: i32, b
   [astbuild.s_match(get, [fj_arm("Ok", value, [inner]), fj_arm("Err", ebind, fj_in(json_alias, v.name, astbuild.e_ident(ebind)))])]
 }
 
-// Aliases holds the qualifiers of the modules that a derived function calls. A
-// module that the program does not import has an empty one.
-pub struct Aliases { json: string, prop: string }
+// What the derives of one declaration use of the imports: the qualifiers of
+// std/json and std/prop, and whether a derived `Hash` is the one of core/cmp,
+// which has `hash_seeded`.
+pub struct Uses { json: Option[string], prop: Option[string], seeded_hash: bool }
 
 const ARBITRARY_SOURCE: string = "__s";
 
@@ -639,47 +641,49 @@ function synth_enum_default(ename: string, type_params: string[], variants: ast.
 }
 
 // The derived methods of an enum, added to funcs. variants holds the declared
-// variants with each view type erased. kinds holds the simple trait names.
-pub function synth_enum_derives(ename: string, type_params: string[], declared: ast.StructDecl[], variants: ast.StructDecl[], kinds: string[], funcs: ast.FuncDecl[], uses: Aliases): ast.FuncDecl[] {
-  for kind in kinds {
-    if kind == "Display" {
-      funcs = funcs.append(synth_enum_display(ename, variants));
+// variants with each view type erased.
+pub function synth_enum_derives(ename: string, type_params: string[], declared: ast.StructDecl[], variants: ast.StructDecl[], derives: dyntraits.Derivable[], funcs: ast.FuncDecl[], uses: Uses): ast.FuncDecl[] {
+  let self_ty = applied_type(ename, type_params);
+  for d in derives {
+    match d {
+      dyntraits.DisplayDerive => {
+        funcs = funcs.append(synth_enum_display(ename, variants));
+      },
+      dyntraits.DebugDerive => {
+        funcs = funcs.append(synth_enum_debug(ename, variants));
+      },
+      dyntraits.EqDerive => {
+        funcs = funcs.append(synth_enum_eq(ename, self_ty, variants));
+      },
+      dyntraits.OrdDerive => {
+        funcs = funcs.append(synth_enum_ord(ename, self_ty, variants));
+      },
+      dyntraits.HashDerive => {
+        funcs = funcs.append(synth_enum_hash(ename, variants));
+        if uses.seeded_hash {
+          funcs = funcs.append(synth_enum_hash_seeded(ename, variants));
+        }
+      },
+      dyntraits.JsonDerive => {
+        funcs = funcs.append(synth_enum_json(ename, variants));
+      },
+      dyntraits.FromJsonDerive => {
+        if let Some(json) = uses.json {
+          funcs = funcs.append(synth_enum_from_json_value(json, ename, self_ty, variants)).append(synth_from_json_text(json, ename, self_ty));
+        }
+      },
+      dyntraits.ArbitraryDerive => {
+        if let Some(prop) = uses.prop {
+          funcs = funcs.append(synth_enum_arbitrary(prop, ename, self_ty, variants));
+        }
+      },
+      dyntraits.DefaultDerive => {
+        if enum_default_derivable(declared) {
+          funcs = funcs.append(synth_enum_default(ename, type_params, variants));
+        }
+      },
+      dyntraits.CLayoutDerive => {}
     }
-    if kind == "Debug" {
-      funcs = funcs.append(synth_enum_debug(ename, variants));
-    }
-    if kind == "Eq" {
-      funcs = funcs.append(synth_enum_eq(ename, applied_type(ename, type_params), variants));
-    }
-    if kind == "Ord" {
-      funcs = funcs.append(synth_enum_ord(ename, applied_type(ename, type_params), variants));
-    }
-    if kind == "Hash" {
-      funcs = funcs.append(synth_enum_hash(ename, variants));
-    }
-    if kind == "HashSeeded" {
-      funcs = funcs.append(synth_enum_hash_seeded(ename, variants));
-    }
-    funcs = synth_enum_json_derive(kind, ename, type_params, variants, funcs, uses.json);
-    if kind == "Arbitrary" && uses.prop.len() > 0 {
-      funcs = funcs.append(synth_enum_arbitrary(uses.prop, ename, applied_type(ename, type_params), variants));
-    }
-    if kind == "Default" {
-      if enum_default_derivable(declared) {
-        funcs = funcs.append(synth_enum_default(ename, type_params, variants));
-      }
-    }
-  }
-  funcs
-}
-
-function synth_enum_json_derive(kind: string, ename: string, type_params: string[], variants: ast.StructDecl[], funcs: ast.FuncDecl[], json_alias: string): ast.FuncDecl[] {
-  if kind == "Json" {
-    return funcs.append(synth_enum_json(ename, variants));
-  }
-  if kind == "FromJson" && json_alias.len() > 0 {
-    let self_ty = applied_type(ename, type_params);
-    return funcs.append(synth_enum_from_json_value(json_alias, ename, self_ty, variants)).append(synth_from_json_text(json_alias, ename, self_ty));
   }
   funcs
 }
@@ -897,44 +901,51 @@ function synth_struct_clayout(sd: ast.StructDecl, funcs: ast.FuncDecl[]): ast.Fu
 }
 
 // The derived methods of a struct, added to funcs. sd is the declared struct
-// with each view type erased. kinds holds the simple trait names.
-pub function synth_derives(declared: ast.StructDecl, sd: ast.StructDecl, kinds: string[], funcs: ast.FuncDecl[], uses: Aliases): ast.FuncDecl[] {
-  for kind in kinds {
-    if kind == "Display" {
-      funcs = funcs.append(synth_struct_display(sd));
-    }
-    if kind == "Debug" {
-      funcs = funcs.append(synth_struct_debug(sd));
-    }
-    if kind == "Eq" {
-      funcs = funcs.append(synth_struct_eq(sd));
-    }
-    if kind == "Ord" {
-      funcs = funcs.append(synth_struct_ord(sd));
-    }
-    if kind == "Hash" {
-      funcs = funcs.append(synth_struct_hash(sd));
-    }
-    if kind == "HashSeeded" {
-      funcs = funcs.append(synth_struct_hash_seeded(sd));
-    }
-    if kind == "Json" {
-      funcs = funcs.append(synth_struct_json(sd));
-    }
-    if kind == "FromJson" && uses.json.len() > 0 {
-      funcs = funcs.append(synth_from_json_value(uses.json, sd));
-      funcs = funcs.append(synth_from_json_text(uses.json, sd.name, derived_self_type(sd)));
-    }
-    if kind == "Arbitrary" && uses.prop.len() > 0 {
-      funcs = funcs.append(synth_struct_arbitrary(uses.prop, sd));
-    }
-    if kind == "Default" {
-      if struct_default_derivable(declared) {
-        funcs = funcs.append(synth_struct_default(sd));
+// with each view type erased.
+pub function synth_derives(declared: ast.StructDecl, sd: ast.StructDecl, derives: dyntraits.Derivable[], funcs: ast.FuncDecl[], uses: Uses): ast.FuncDecl[] {
+  for d in derives {
+    match d {
+      dyntraits.DisplayDerive => {
+        funcs = funcs.append(synth_struct_display(sd));
+      },
+      dyntraits.DebugDerive => {
+        funcs = funcs.append(synth_struct_debug(sd));
+      },
+      dyntraits.EqDerive => {
+        funcs = funcs.append(synth_struct_eq(sd));
+      },
+      dyntraits.OrdDerive => {
+        funcs = funcs.append(synth_struct_ord(sd));
+      },
+      dyntraits.HashDerive => {
+        funcs = funcs.append(synth_struct_hash(sd));
+        if uses.seeded_hash {
+          funcs = funcs.append(synth_struct_hash_seeded(sd));
+        }
+      },
+      dyntraits.JsonDerive => {
+        funcs = funcs.append(synth_struct_json(sd));
+      },
+      dyntraits.FromJsonDerive => {
+        if let Some(json) = uses.json {
+          funcs = funcs.append(synth_from_json_value(json, sd)).append(synth_from_json_text(json, sd.name, derived_self_type(sd)));
+        }
+      },
+      dyntraits.ArbitraryDerive => {
+        if let Some(prop) = uses.prop {
+          funcs = funcs.append(synth_struct_arbitrary(prop, sd));
+        }
+      },
+      dyntraits.DefaultDerive => {
+        if struct_default_derivable(declared) {
+          funcs = funcs.append(synth_struct_default(sd));
+        }
+      },
+      dyntraits.CLayoutDerive => {
+        if struct_clayout_derivable(declared) {
+          funcs = synth_struct_clayout(declared, funcs);
+        }
       }
-    }
-    if kind == "CLayout" && struct_clayout_derivable(declared) {
-      funcs = synth_struct_clayout(declared, funcs);
     }
   }
   funcs

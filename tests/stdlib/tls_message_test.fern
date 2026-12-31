@@ -1,3 +1,4 @@
+import "std/option";
 import "std/tls/sigscheme";
 import "std/test";
 import "std/hex";
@@ -37,12 +38,12 @@ function new_session_ticket(): u8[] {
 }
 
 function one(b: u8[]): message.Raw {
-  message.Raw { kind: b[0] as i32, bytes: b }
+  message.Raw { kind: message.handshake_kind(b[0] as i32).unwrap_or(message.KindHelloRequest), bytes: b }
 }
 
-function raw(kind: i32, body: string): message.Raw {
+function raw(kind: message.HandshakeKind, body: string): message.Raw {
   let b = __codec_bytes(hex.decode(body));
-  let out: u8[] = [kind as u8, (b.len() >> 16 & 255) as u8, (b.len() >> 8 & 255) as u8, (b.len() & 255) as u8];
+  let out: u8[] = [kind.code() as u8, (b.len() >> 16 & 255) as u8, (b.len() >> 8 & 255) as u8, (b.len() & 255) as u8];
   let i = 0;
   while i < b.len() {
     out = out.append(b[i]);
@@ -104,7 +105,7 @@ function test_round_trip(): test.TestOutcome {
         if hex.encode(message.encode(m)) != hex.encode(all[i]) {
           return test.fail("message " + i.to_string() + " re-encodes differently");
         }
-        if m.kind() != all[i][0] as i32 {
+        if m.kind().code() != all[i][0] as i32 {
           return test.fail("message " + i.to_string() + " kind");
         }
       },
@@ -129,13 +130,13 @@ function test_client_hello_fields(): test.TestOutcome {
       let kinds: i32[] = [];
       let i = 0;
       while i < h.extensions.len() {
-        kinds = kinds.append(h.extensions[i].kind);
+        kinds = kinds.append(h.extensions[i].kind.code());
         i += 1;
       }
       if hexes(kinds) != " 0 65281 10 35 51 43 13 45 28" {
         return test.fail("extension kinds" + hexes(kinds));
       }
-      match message.find(h.extensions, message.EXT_SERVER_NAME) {
+      match message.find(h.extensions, message.ExtServerName) {
         Some(d) => {
           match message.server_name(d) {
             Ok(name) => {
@@ -152,7 +153,7 @@ function test_client_hello_fields(): test.TestOutcome {
           return test.fail("no server_name");
         }
       }
-      match message.find(h.extensions, message.EXT_KEY_SHARE) {
+      match message.find(h.extensions, message.ExtKeyShare) {
         Some(d) => {
           match message.key_shares(d) {
             Ok(shares) => {
@@ -169,7 +170,7 @@ function test_client_hello_fields(): test.TestOutcome {
           return test.fail("no key_share");
         }
       }
-      match message.find(h.extensions, message.EXT_SUPPORTED_VERSIONS) {
+      match message.find(h.extensions, message.ExtSupportedVersions) {
         Some(d) => {
           match message.supported_versions(d) {
             Ok(v) => {
@@ -198,7 +199,7 @@ function test_server_hello_fields(): test.TestOutcome {
       if h.cipher_suite != 0x1301 || h.is_retry() {
         return test.fail("cipher suite");
       }
-      match message.find(h.extensions, message.EXT_KEY_SHARE) {
+      match message.find(h.extensions, message.ExtKeyShare) {
         Some(d) => {
           match message.key_share(d) {
             Ok(e) => {
@@ -215,7 +216,7 @@ function test_server_hello_fields(): test.TestOutcome {
           return test.fail("no key_share");
         }
       }
-      match message.find(h.extensions, message.EXT_SUPPORTED_VERSIONS) {
+      match message.find(h.extensions, message.ExtSupportedVersions) {
         Some(d) => {
           match message.selected_version(d) {
             Ok(v) => {
@@ -241,7 +242,7 @@ function test_server_hello_fields(): test.TestOutcome {
 function test_server_flight_fields(): test.TestOutcome {
   match decoded(encrypted_extensions()) {
     message.EncryptedExtensions(e) => {
-      match message.find(e, message.EXT_SUPPORTED_GROUPS) {
+      match message.find(e, message.ExtSupportedGroups) {
         Some(d) => {
           match message.supported_groups(d) {
             Ok(g) => {
@@ -308,14 +309,14 @@ function test_build_client_hello(): test.TestOutcome {
   let share = message.KeyShareEntry { group: 0x001d, key: __codec_bytes(hex.decode("99381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c")) };
   let exts: message.Extension[] = [
     message.ext_server_name("server"),
-    message.Extension { kind: 0xff01, data: [0 as u8] },
+    message.Extension { kind: message.ExtRenegotiationInfo, data: [0 as u8] },
     message.ext_supported_groups([0x001d, 0x0017, 0x0018, 0x0019, 0x0100, 0x0101, 0x0102, 0x0103, 0x0104]),
-    message.Extension { kind: 0x0023, data: [] },
+    message.Extension { kind: message.ExtUnlisted(0x0023), data: [] },
     message.ext_key_shares([share]),
     message.ext_supported_versions([message.TLS13]),
     message.ext_signature_algorithms([sigscheme.EcdsaSha256, sigscheme.EcdsaSha384, sigscheme.EcdsaSha512, sigscheme.Unlisted(0x0203), sigscheme.RsaPssSha256, sigscheme.RsaPssSha384, sigscheme.RsaPssSha512, sigscheme.RsaPkcs1Sha256, sigscheme.RsaPkcs1Sha384, sigscheme.RsaPkcs1Sha512, sigscheme.Unlisted(0x0201), sigscheme.Unlisted(0x0402), sigscheme.Unlisted(0x0502), sigscheme.Unlisted(0x0602), sigscheme.Unlisted(0x0202)]),
     message.ext_psk_modes([1]),
-    message.Extension { kind: 0x001c, data: [0x40 as u8, 0x01 as u8] },
+    message.Extension { kind: message.ExtUnlisted(0x001c), data: [0x40 as u8, 0x01 as u8] },
   ];
   let h = message.ClientHello { random: __codec_bytes(hex.decode("cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7")), session_id: [], cipher_suites: [0x1301, 0x1303, 0x1302], extensions: exts };
   test.assert_eq(hex.encode(message.encode(message.ClientHelloMsg(h))), hex.encode(client_hello()))
@@ -324,7 +325,7 @@ function test_build_client_hello(): test.TestOutcome {
 function test_pre_shared_key(): test.TestOutcome {
   let offer = message.OfferedPsks { identities: [message.PskIdentity { identity: "t1".bytes(), obfuscated_age: 0x01020304 as u32 }, message.PskIdentity { identity: "ticket-2".bytes(), obfuscated_age: 7 as u32 }], binders: [__codec_bytes(hex.decode("3add4fb2d8fdf822a0ca3cf7678ef5e88dae990141c5924d57bb6fa31b9e5f9d")), __codec_bytes(hex.decode("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"))] };
   let e = message.ext_pre_shared_key(offer);
-  if e.kind != message.EXT_PRE_SHARED_KEY || message.binders_length(offer.binders) != 68 || e.data.len() != 2 + 8 + 14 + 68 {
+  if e.kind != message.ExtPreSharedKey || message.binders_length(offer.binders) != 68 || e.data.len() != 2 + 8 + 14 + 68 {
     return test.fail("offer encoding " + e.data.len().to_string());
   }
   match message.pre_shared_key(e.data) {
@@ -388,7 +389,7 @@ function test_split(): test.TestOutcome {
   let flight = cat(cat(cat(encrypted_extensions(), certificate()), certificate_verify()), server_finished());
   match message.split(flight) {
     Ok(s) => {
-      if s.messages.len() != 4 || s.rest.len() != 0 || s.messages[3].kind != message.FINISHED {
+      if s.messages.len() != 4 || s.rest.len() != 0 || s.messages[3].kind != message.KindFinished {
         return test.fail("whole flight");
       }
     },
@@ -435,7 +436,7 @@ function test_split_refusals(): test.TestOutcome {
 function test_refusals(): test.TestOutcome {
   let ch = client_hello();
   let n = ch.len();
-  if refusal(message.decode(message.Raw { kind: 1, bytes: ch.take(n - 1) })) != "tls message: malformed ClientHello extensions" {
+  if refusal(message.decode(message.Raw { kind: message.KindClientHello, bytes: ch.take(n - 1) })) != "tls message: malformed ClientHello extensions" {
     return test.fail("truncated");
   }
   let long = cat(ch.with(3, ch[3] + 1 as u8), [0 as u8]);
@@ -448,14 +449,14 @@ function test_refusals(): test.TestOutcome {
   if refusal(message.decode(one(ch.with(48, 1 as u8)))) != "tls message: illegal legacy_compression_methods" {
     return test.fail("compression");
   }
-  if refusal(message.decode(raw(8, "00080000000000000000"))) != "tls message: illegal repeated extension 0" {
+  if refusal(message.decode(raw(message.KindEncryptedExtensions, "00080000000000000000"))) != "tls message: illegal repeated extension 0" {
     return test.fail("repeated extension");
   }
-  if refusal(message.decode(raw(24, "02"))) != "tls message: illegal request_update" {
+  if refusal(message.decode(raw(message.KindKeyUpdate, "02"))) != "tls message: illegal request_update" {
     return test.fail("request_update");
   }
-  if refusal(message.decode(raw(3, ""))) != "tls message: unknown handshake message type 3" {
-    return test.fail("unknown type");
+  if refusal(message.decode(raw(message.KindServerHelloDone, ""))) != "tls message: unknown handshake message type 14" {
+    return test.fail("a message of TLS 1.2");
   }
   match message.key_shares(__codec_bytes(hex.decode("000a001d000101001d000102"))) {
     Ok(s) => {
@@ -479,6 +480,27 @@ function test_retry(): test.TestOutcome {
     }
   }
   test.fail("unreachable")
+}
+
+// Each code of a handshake message and of an extension gives a value that has the same code.
+function test_kinds(): test.TestOutcome {
+  let kinds: i32[] = [];
+  for n in 0..256 {
+    if let Some(k) = message.handshake_kind(n) {
+      kinds = kinds.append(k.code());
+    }
+  }
+  let listed: i32[] = [];
+  for n in 0..65536 {
+    let k = message.extension_kind(n);
+    if k.code() != n {
+      return test.fail(f"extension {n} has the code {k.code()}");
+    }
+    if k != message.ExtUnlisted(n) {
+      listed = listed.append(n);
+    }
+  }
+  test.assert_eq(hexes(kinds) + " /" + hexes(listed), " 0 1 2 4 5 8 11 12 13 14 15 16 20 22 24 / 0 5 10 11 13 16 23 41 42 43 44 45 51 57 65281")
 }
 
 // Each code of a signature scheme gives a value that has the same code.
@@ -510,6 +532,7 @@ function main(): i32 {
   r = r.it("refusals", test_refusals);
   r = r.it("HelloRetryRequest", test_retry);
   r = r.it("each signature scheme keeps its code", test_signature_schemes);
+  r = r.it("each kind of message and extension keeps its code", test_kinds);
   r.finish()
 }
 

@@ -14,7 +14,7 @@ function preview(): wallpaper.Engine {
 }
 
 function window(n: i32): android.Window {
-  android.Window { ptr: n as usize }
+  unsafe { android.window_from_raw(n as usize) }
 }
 
 function moved(x: f32): wallpaper.Offsets {
@@ -41,9 +41,9 @@ function text_of(ev: wallpaper.Event): string {
   let slot = wallpaper.engine_of(ev).slot.to_string();
   match ev {
     wallpaper.Created(_, p) => "created " + slot + " " + p.to_string(),
-    wallpaper.SurfaceCreated(_, w) => "surface " + slot + " " + (w.ptr as i64).to_string(),
-    wallpaper.SurfaceChanged(_, w, width, height) => "changed " + slot + " " + (w.ptr as i64).to_string() + " " + width.to_string() + "x" + height.to_string(),
-    wallpaper.SurfaceDestroyed(_, w) => "gone " + slot + " " + (w.ptr as i64).to_string(),
+    wallpaper.SurfaceCreated(_, w) => "surface " + slot + " " + (w.raw() as i64).to_string(),
+    wallpaper.SurfaceChanged(_, w, width, height) => "changed " + slot + " " + (w.raw() as i64).to_string() + " " + width.to_string() + "x" + height.to_string(),
+    wallpaper.SurfaceDestroyed(_, w) => "gone " + slot + " " + (w.raw() as i64).to_string(),
     wallpaper.Visible(_, on) => "visible " + slot + " " + on.to_string(),
     wallpaper.Moved(_, o) => "moved " + slot + " " + ((o.x * (100.0 as f32)) as i32).to_string() + " " + ((o.y * (100.0 as f32)) as i32).to_string() + " " + ((o.x_step * (100.0 as f32)) as i32).to_string() + " " + ((o.y_step * (100.0 as f32)) as i32).to_string() + " " + o.x_pixels.to_string() + " " + o.y_pixels.to_string(),
     wallpaper.Destroyed(_) => "destroyed " + slot,
@@ -97,7 +97,7 @@ function state_of(es: wallpaper.Engines): string {
   let out = "";
   for v in es.views {
     let w = match v.window {
-      Some(win) => (win.ptr as i64).to_string(),
+      Some(win) => (win.raw() as i64).to_string(),
       None => "-",
     };
     out += v.engine.slot.to_string() + (if v.preview { "p" } else { "" }) + (if v.visible { "v" } else { "" }) + " " + w + " " + v.width.to_string() + "x" + v.height.to_string() + "; ";

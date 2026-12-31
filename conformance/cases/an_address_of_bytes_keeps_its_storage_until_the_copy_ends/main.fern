@@ -1,0 +1,31 @@
+struct Image { w: i32, pixels: u8[] }
+
+// The address is the last use of `img.pixels`.
+function (own img: Image) turned(): Image {
+  let n = img.pixels.len();
+  let out: u8[] = __alloc_u8(n);
+  unsafe {
+    __memcpy(__bytes_data(out), __bytes_data(img.pixels), n);
+  }
+  Image { w: img.w, pixels: out }
+}
+
+function make(n: i32): Image {
+  let p: u8[] = __alloc_u8(n);
+  for i in 0..n {
+    p = p.with(i, (i % 251) as u8);
+  }
+  Image { w: n, pixels: p }
+}
+
+function main(): i32 {
+  let sum = 0;
+  for r in 0..50 {
+    let t = make(4096 + r).turned();
+    for i in 0..t.pixels.len() {
+      sum += t.pixels[i] as i32;
+    }
+  }
+  print(sum);
+  0
+}

@@ -98,7 +98,7 @@ function reports_a_stalled_device(input: [u8]): bool {
 }
 
 function reports_a_stream_that_did_not_open(input: [u8]): bool {
-  let r = decoded.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, input, (): () => {});
+  let r = decoded.play(unsafe { audio.buffered_from_raw(0 as usize, 0, 2, 0 as usize) }, input, (): () => {});
   !r.started && r.blocks == 0 && r.decode.count == 0 && r.decode.rank(500) == 0i64
 }
 
