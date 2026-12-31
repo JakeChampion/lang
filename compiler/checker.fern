@@ -25791,7 +25791,9 @@ function settle_int_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
 
 // lit_read_parts gives the literal parts that the read e of a composite
 // literal can yield. An index of an array literal yields each element, so
-// each element must be a number literal or a composite literal.
+// each element must be a number literal, a composite literal or a call. A read
+// of a call in the literal yields the same read of that call, such as
+// `mk(6).v` for `(mk(6), 1).0.v`.
 function lit_read_parts(e: ast.Expr): ast.Expr[] {
   lit_read_parts_of(e, false)
 }
@@ -25804,7 +25806,7 @@ function lit_read_parts_of(e: ast.Expr, locals: bool): ast.Expr[] {
     let out: ast.Expr[] = [];
     let inner = locals && lit_read_root(ix.array);
     for base in lit_read_parts_or_self(ix.array, locals) {
-      if inner && lit_element_path(base) {
+      if inner && lit_element_path(base) || lit_plain_call(base) && lit_read_root(ix.array) {
         out = out.append(ast.ExprIndex(ast.ExprIndex { ...ix, array: base }));
         continue;
       }
@@ -25817,7 +25819,7 @@ function lit_read_parts_of(e: ast.Expr, locals: bool): ast.Expr[] {
           if let ast.ExprIdent(_) = value {
             local = locals;
           }
-          if !local && !int_literal_tree(value) && !float_literal_tree(value) && !lit_read_root(value) && !variant_value(value) {
+          if !local && !int_literal_tree(value) && !float_literal_tree(value) && !lit_read_root(value) && !variant_value(value) && !lit_plain_call(value) {
             return [];
           }
           out = util.append_all(out, lit_read_parts_or_self(value, locals));
@@ -25832,7 +25834,7 @@ function lit_read_parts_of(e: ast.Expr, locals: bool): ast.Expr[] {
   let out: ast.Expr[] = [];
   let inner = locals && lit_read_root(fa.obj);
   for base in lit_read_parts_or_self(fa.obj, locals) {
-    if inner && lit_element_path(base) {
+    if inner && lit_element_path(base) || lit_plain_call(base) && lit_read_root(fa.obj) {
       out = out.append(ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: base }));
       continue;
     }
@@ -59633,11 +59635,15 @@ function lit_marked_field(obj: typeinfo.Type, field: string, s: Scope): typeinfo
 }
 
 // lit_read_object is the type of the object of a field read or an index. The
-// object is a block of literals, or what lit_call_or_field_local takes.
+// object is a block of literals, a composite literal, or what
+// lit_call_or_field_local takes.
 function lit_read_object(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let (joined, next, found) = lit_literal_join(e, s, st);
   if found {
     return (joined, next, true);
+  }
+  if lit_composite(e) || struct_lit_without_base(e) {
+    return lit_composite_part(e, s, st);
   }
   lit_call_or_field_local(e, s, st)
 }
@@ -59722,6 +59728,10 @@ function lit_whole_field(e: ast.Expr, s: Scope): bool {
 // lit_call_place is true for a field or an element of the result of an open
 // generic call, such as `of2([3, 1]).v` or `of2([3, 1]).v[0]`.
 function lit_call_place(e: ast.Expr, s: Scope): bool {
+  if lit_read_root(e) {
+    // The read of an outer literal yields a read of a call in it.
+    return lit_read_parts(e).any((part: ast.Expr): bool => lit_call_place(part, s)) && holds_number(check_expr(e, s));
+  }
   if let ast.ExprFieldAccess(fa) = e {
     return lit_call_place_root(fa.obj, s) && !field_type_given(check_expr(fa.obj, s), fa.field, s) && holds_number(check_expr(e, s));
   }
@@ -60971,8 +60981,12 @@ function lit_call_part_read(e: ast.Expr): bool {
 }
 
 // lit_reads_call is true for a call that is not a value block, and for a field
-// or an element of one.
+// or an element of one, also when the call is a part of a composite literal,
+// such as `(mk(6), 1).0.v`.
 function lit_reads_call(e: ast.Expr): bool {
+  if lit_read_root(e) {
+    return lit_read_parts(e).any((part: ast.Expr): bool => lit_reads_call(part));
+  }
   if let ast.ExprFieldAccess(fa) = e {
     return lit_reads_call(fa.obj);
   }

@@ -21727,28 +21727,41 @@ func (c *checker) declaredFieldType(t ast.Type, field string) ast.Type {
 // openCallPlace is true for an open generic call, or a field or an element
 // of one, such as `of2([3, 1]).v`, whose type still holds an open literal.
 func (c *checker) openCallPlace(e ast.Expr) bool {
-	call, _, _ := c.genericCallProjection(e)
-	return call != nil && c.settledProjectionType(e) == nil
+	if call, _, _ := c.genericCallProjection(e); call != nil {
+		return c.settledProjectionType(e) == nil
+	}
+	part := c.partOfWhole(e)
+	return part != nil && holdsPolymorphicNumeric(part)
 }
 
 // settledPartOfWhole is the type of the element or the field e of a call whose
 // type parameter a composite binds as a whole, or nil while it is open.
 func (c *checker) settledPartOfWhole(e ast.Expr) ast.Type {
-	var part ast.Type
-	switch x := e.(type) {
-	case *ast.FieldAccess:
-		if whole := c.settledProjectionType(x.Target); whole != nil {
-			part = c.declaredFieldType(whole, x.Field)
-		}
-	case *ast.Index:
-		if whole, ok := c.settledProjectionType(x.Array).(ast.ArrayType); ok && !x.IsSlice {
-			part = whole.Elem
-		}
+	if part := c.partOfWhole(e); part != nil && !holdsPolymorphicNumeric(part) {
+		return part
 	}
-	if part == nil || holdsPolymorphicNumeric(part) {
+	return nil
+}
+
+// partOfWhole is settledPartOfWhole for a part that can hold open numbers.
+func (c *checker) partOfWhole(e ast.Expr) ast.Type {
+	target := readTarget(e)
+	if target == nil {
 		return nil
 	}
-	return part
+	var whole ast.Type
+	if call, _, _ := c.genericCallProjection(target); call != nil {
+		whole = c.settledProjectionType(target)
+	} else {
+		whole = c.partOfWhole(target)
+	}
+	if fa, ok := e.(*ast.FieldAccess); ok {
+		return c.declaredFieldType(whole, fa.Field)
+	}
+	if at, ok := whole.(ast.ArrayType); ok {
+		return at.Elem
+	}
+	return nil
 }
 
 func (c *checker) settledProjectionType(e ast.Expr) ast.Type {
@@ -22011,6 +22024,12 @@ func (c *checker) wholeBoundReadParts(e ast.Expr) []ast.Expr {
 			if fa, ok := e.(*ast.FieldAccess); ok {
 				if k, err := strconv.Atoi(fa.Field); err == nil && k >= 0 && k < len(lit.Elems) {
 					out = append(out, lit.Elems[k])
+				}
+			}
+		case *ast.StructLit:
+			if fa, ok := e.(*ast.FieldAccess); ok {
+				if v := c.litStructParamField(lit, fa.Field); v != nil {
+					out = append(out, v)
 				}
 			}
 		}
