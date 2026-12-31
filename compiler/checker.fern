@@ -3235,7 +3235,19 @@ function ambiguous_call_diags(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: ty
   if choice.several && choice.accepted.len() < 2 {
     declared = declared.filter((m: MethodSig): bool => !of_later_impl(m));
   }
-  ambiguity_diags(fa, ns, declared.map((m: MethodSig): Provider => provider(m.impl_trait, m.file, m.line, m.col)), s)
+  ambiguity_diags(fa, ns, without_redeclared(declared).map((m: MethodSig): Provider => provider(m.impl_trait, m.file, m.line, m.col)), s)
+}
+
+// The methods, less each one that an earlier method of the same trait has
+// already declared. E006 is the report of such a method.
+function without_redeclared(methods: MethodSig[]): MethodSig[] {
+  let kept: MethodSig[] = [];
+  for m in methods {
+    if of_later_impl(m) || !kept.any((k: MethodSig): bool => k.impl_trait == m.impl_trait && !of_later_impl(k)) {
+      kept = kept.append(m);
+    }
+  }
+  kept
 }
 
 // The namespace of the declared methods of t, or "" when the compiler gives
