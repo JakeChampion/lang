@@ -10461,17 +10461,7 @@ function check_binary_expr(b: ast.ExprBinary, s: Scope): typeinfo.Type {
   if b.op == ast.NamedArgOp {
     return check_expr(b.right, s);
   }
-  let lt = check_expr(b.left, s);
-  let rt = check_expr(b.right, s);
-  let both = compared_literal_type(b, lt, rt, s);
-  if !is_unknown(both) {
-    lt = both;
-    rt = both;
-  } else if literal_fits(b, b.left, lt, rt, s) {
-    lt = rt;
-  } else if literal_fits(b, b.right, rt, lt, s) {
-    rt = lt;
-  }
+  let (lt, rt) = literal_operands(b, check_expr(b.left, s), check_expr(b.right, s), s);
   binary_result_type(b, lt, rt, s)
 }
 
@@ -10680,10 +10670,20 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     }
     return t_array(t_unknown(EMPTY_ARRAY_ELEMENT));
   }
+  joined_array_type(a, element_types(a, s), s)
+}
+
+function element_types(a: ast.ExprArray, s: Scope): typeinfo.Type[] {
   let types: typeinfo.Type[] = [];
   for element in a.elements {
     types = types.append(check_expr(element, s));
   }
+  types
+}
+
+// joined_array_type is the type of the array literal a, whose elements have
+// the given types. There is one element or more.
+function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): typeinfo.Type {
   let first = types[0];
   if fault_part(first) {
     return first;
@@ -10738,9 +10738,9 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       let filled = join_result_types(first, et);
       let joins = union_type(filled);
       if !joins {
-        filled = prior_elements_take(a, i, et, s);
+        filled = prior_elements_take(a, types, i, et, s);
       }
-      if !elements_take_floats(a, i, first, if union_type(filled) { filled } else { et }, s) {
+      if !elements_take_floats(a, types, i, first, if union_type(filled) { filled } else { et }, s) {
         continue;
       }
       if union_type(filled) {
@@ -10762,7 +10762,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = joined.e;
       continue;
     }
-    let taken = composite_literal_join(a, i, first, et, prefix, s);
+    let taken = composite_literal_join(a, types, i, first, et, prefix, s);
     if !is_unknown(taken.t) {
       prefix = taken;
       first = taken.t;
@@ -10770,7 +10770,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
       continue;
     }
-    if !is_primitive_type(first) && !type_eq(first, et) && prior_literals_take(a, i, et, s) {
+    if !is_primitive_type(first) && !type_eq(first, et) && prior_literals_take(a, types, i, et, s) {
       first = et;
       first_lit = 0;
       first_expr = a.elements[i];
@@ -22691,8 +22691,10 @@ pub function compared_literal_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typ
   if int_part_meets_open_float(lt, rt) || !settles_to(b.left, rt, s) || !settles_to(b.right, lt, s) {
     return none;
   }
-  let beside = check_expr(astbuild.e_array_at([b.left, b.right], b.line, b.col), s);
-  if let typeinfo.TypeArray(both) = beside {
+  let ast.ExprArray(pair) = astbuild.e_array_at([b.left, b.right], b.line, b.col) else {
+    return none;
+  };
+  if let typeinfo.TypeArray(both) = joined_array_type(pair, [lt, rt], s) {
     let elem = settled_literal_parts(both.elem);
     if settled_type(elem) && !holds_open_enum(elem, s) {
       return elem;
@@ -22704,17 +22706,28 @@ pub function compared_literal_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typ
 // Reports that the operand e of the operator b, a literal of the composite
 // type t, takes the type `other` of the other operand.
 function literal_fits(b: ast.ExprBinary, e: ast.Expr, t: typeinfo.Type, other: typeinfo.Type, s: Scope): bool {
-  b.op != ast.NamedArgOp && !type_eq(t, other) && is_composite_type(t) && is_composite_type(other) && settled_type(other) && !holds_open_enum(other, s) && settles_to(e, other, s)
+  b.op != ast.NamedArgOp && is_composite_type(t) && is_composite_type(other) && !type_eq(t, other) && settled_type(other) && !holds_open_enum(other, s) && settles_to(e, other, s)
+}
+
+// literal_operands is the types lt and rt of the operands of b, where a
+// composite literal takes the type of the other operand, and two composite
+// literals take their compared_literal_type.
+function literal_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
+  let both = compared_literal_type(b, lt, rt, s);
+  if !is_unknown(both) {
+    return (both, both);
+  }
+  if literal_fits(b, b.left, lt, rt, s) {
+    return (rt, rt);
+  }
+  if literal_fits(b, b.right, rt, lt, s) {
+    return (lt, lt);
+  }
+  (lt, rt)
 }
 
 function binop_lit_range_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
-  if literal_fits(b, b.left, lt, rt, s) {
-    return int_dest_range_diags(b.left, rt, s);
-  }
-  if literal_fits(b, b.right, rt, lt, s) {
-    return int_dest_range_diags(b.right, lt, s);
-  }
   if !is_integer(lt) || !is_integer(rt) {
     return out;
   }
@@ -22899,17 +22912,16 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
   let (ldiags, blt) = operand_diags_typed(b.left, s);
   let (rdiags, brt) = operand_diags_typed(b.right, s);
   let out = util.append_diags(ldiags, rdiags);
-  let both = compared_literal_type(b, blt, brt, s);
-  if !is_unknown(both) {
-    blt = both;
-    brt = both;
-  }
   out = util.append_diags(out, binop_lit_range_diags(b, blt, brt, s));
-  if literal_fits(b, b.left, blt, brt, s) {
-    blt = brt;
-  } else if literal_fits(b, b.right, brt, blt, s) {
-    brt = blt;
+  let (olt, ort) = literal_operands(b, blt, brt, s);
+  if !type_eq(blt, olt) {
+    out = util.append_diags(out, int_dest_range_diags(b.left, olt, s));
   }
+  if !type_eq(brt, ort) {
+    out = util.append_diags(out, int_dest_range_diags(b.right, ort, s));
+  }
+  blt = olt;
+  brt = ort;
   out = util.append_diags(out, tvar_operator_diags(b, blt, brt, s));
   if typeinfo.is_lanes(blt) || typeinfo.is_lanes(brt) {
     return (util.append_diags(out, lanes_operator_diags(b, blt, brt)), binary_result_type(b, blt, brt, s));
@@ -23538,20 +23550,21 @@ function empty_array_at_view(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
 // join, and reports each element that does not join with the elements before it.
 function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let anchor_expr = a.elements[0];
+  let types = element_types(a, s);
   for k in 1..a.elements.len() {
     let element = a.elements[k];
-    let ty = check_expr(element, s);
+    let ty = types[k];
     if type_contains_unknown(ty) {
       continue;
     }
     let joined = join_result_types(anchor, ty);
     if !union_type(joined) {
-      joined = prior_elements_take(a, k, ty, s);
+      joined = prior_elements_take(a, types, k, ty, s);
     }
-    if !elements_take_floats(a, k, anchor, joined, s) {
+    if !elements_take_floats(a, types, k, anchor, joined, s) {
       joined = t_unknown("an integer element does not become a float");
     }
-    let keeps_integers = !elements_take_floats(a, k, anchor, ty, s);
+    let keeps_integers = !elements_take_floats(a, types, k, anchor, ty, s);
     if union_type(joined) {
       anchor = joined;
     } else if !keeps_integers && generic_lit_yields(anchor_expr, anchor, ty, s, true) {
@@ -23577,10 +23590,10 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
 // float where one of them has an integer that is not a literal in the element.
 // anchor is the type of the elements before k. When it has each float of join,
 // element k is the only one to examine.
-function elements_take_floats(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, join: typeinfo.Type, s: Scope): bool {
+function elements_take_floats(a: ast.ExprArray, types: typeinfo.Type[], k: i32, anchor: typeinfo.Type, join: typeinfo.Type, s: Scope): bool {
   let (first, end) = if int_part_beside_float(anchor, join) { (0, a.elements.len()) } else { (k, k + 1) };
   for i in first..end {
-    let have = check_expr(a.elements[i], s);
+    let have = types[i];
     if int_part_beside_float(have, join) && !literal_parts_take(a.elements[i], have, join, s) {
       return false;
     }
@@ -23591,10 +23604,10 @@ function elements_take_floats(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, j
 // prior_elements_take is the type of element k, with its open parts filled
 // from the elements before it, when each of those elements joins with it or
 // settles to it. Otherwise it is an unknown type.
-function prior_elements_take(a: ast.ExprArray, k: i32, ty: typeinfo.Type, s: Scope): typeinfo.Type {
+function prior_elements_take(a: ast.ExprArray, types: typeinfo.Type[], k: i32, ty: typeinfo.Type, s: Scope): typeinfo.Type {
   let out = ty;
   for i in 0..k {
-    let ti = check_expr(a.elements[i], s);
+    let ti = types[i];
     let joined = join_result_types(out, ti);
     if union_type(joined) {
       out = joined;
@@ -23618,9 +23631,10 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
     anchor = settle;
   }
   let prefix = no_joined_prefix();
+  let types = element_types(a, s);
   let k = 1;
   while k < a.elements.len() {
-    let etk = check_expr(a.elements[k], s);
+    let etk = types[k];
     let scalar = scalar_numeric_join(anchor, etk);
     if !is_unknown(scalar) && anchor_lit == 0 && array_literal_kind(a, a.elements[k], gives) == 0 {
       anchor = scalar;
@@ -23636,9 +23650,9 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
         anchor = etk;
         anchor_lit = lit;
       } else {
-        let taken = composite_literal_join(a, k, anchor, etk, prefix, s);
+        let taken = composite_literal_join(a, types, k, anchor, etk, prefix, s);
         let joined = taken.t;
-        if is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, k, etk, s) {
+        if is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, types, k, etk, s) {
           anchor = etk;
           anchor_lit = 0;
         } else if is_unknown(joined) {
@@ -23672,9 +23686,9 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
 // prior_literals_take is true when each element before index k can take the
 // type want by a change of its number literals only. An open value takes any
 // type here.
-function prior_literals_take(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: Scope): bool {
+function prior_literals_take(a: ast.ExprArray, types: typeinfo.Type[], k: i32, want: typeinfo.Type, s: Scope): bool {
   for i in 0..k {
-    let t = check_expr(a.elements[i], s);
+    let t = types[i];
     if !holds_fault_or_open_part(t) && !literal_parts_take(a.elements[i], t, want, s) {
       return false;
     }
@@ -23701,7 +23715,7 @@ function no_joined_prefix(): JoinedPrefix {
 // composite_literal_join is the tuple or struct type that element k and each
 // element before it can take, or an unknown type. It does not examine again
 // the elements that done gives for the same type.
-function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, done: JoinedPrefix, s: Scope): JoinedPrefix {
+function composite_literal_join(a: ast.ExprArray, types: typeinfo.Type[], k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, done: JoinedPrefix, s: Scope): JoinedPrefix {
   if !(typeinfo.is_tuple(anchor) && typeinfo.is_tuple(etk)) && !same_struct(anchor, etk) {
     return JoinedPrefix { t: t_unknown("not two tuples or structs"), count: 0 };
   }
@@ -23727,7 +23741,7 @@ function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type,
     if holds_literal_call(part, s) {
       part = literal_call_read(part, s);
     }
-    if !literal_parts_take(part, check_expr(a.elements[i], s), joined.t, s) {
+    if !literal_parts_take(part, types[i], joined.t, s) {
       return JoinedPrefix { t: t_unknown("no shared tuple type"), count: 0 };
     }
   }
@@ -29774,8 +29788,10 @@ function ocl_function_loans(call: ast.ExprCall, operands: OclOperands, facts: Oc
 function ocl_call_environment(call: ast.ExprCall, operands: OclOperands, facts: OclFacts): OclCapture[] {
   if ocl_variant(call.callee, facts) || ocl_cell_new(call, facts) {
     let out: OclCapture[] = [];
-    for arg in call.args {
-      out = ocl_merge(out, ocl_flatten(ocl_stored(arg, facts)));
+    for i in 0..call.args.len() {
+      let arg = call.args[i];
+      let stored = if ocl_moves(arg, facts) { ocl_lookup(facts, ow_ident_name(arg)) } else { ocl_operand(operands, i + 1, facts) };
+      out = ocl_merge(out, ocl_flatten(stored));
     }
     return out;
   }
@@ -51627,19 +51643,15 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         left = settle_number_side(left, rt, s);
         lt = rt;
       }
-      let both = compared_literal_type(b, lt, rt, s);
-      if !is_unknown(both) {
-        left = settle_at(left, both, s);
-        right = settle_at(right, both, s);
-        lt = both;
-        rt = both;
-      } else if literal_fits(b, b.left, lt, rt, s) {
-        left = settle_at(left, rt, s);
-        lt = rt;
-      } else if literal_fits(b, b.right, rt, lt, s) {
-        right = settle_at(right, lt, s);
-        rt = lt;
+      let (olt, ort) = literal_operands(b, lt, rt, s);
+      if !type_eq(lt, olt) {
+        left = settle_at(left, olt, s);
       }
+      if !type_eq(rt, ort) {
+        right = settle_at(right, ort, s);
+      }
+      lt = olt;
+      rt = ort;
       let common = binary_numeric_join(b, lt, rt, s);
       left = widen_binary_operand(left, lt, common, b.line, b.col);
       right = widen_binary_operand(right, rt, common, b.line, b.col);
@@ -56712,7 +56724,12 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
   if !found {
     return (none, st, false, no_names, no_types);
   }
-  (type_from_ref_subst(ret, bn, bt, s.type_names()), out, true, bn, bt)
+  let result = type_from_ref_subst(ret, bn, bt, s.type_names());
+  // A call over a type limit has no literal local: check_expr has the E106.
+  if type_too_large(bounded_type(result)) {
+    return (none, st, false, no_names, no_types);
+  }
+  (result, out, true, bn, bt)
 }
 
 // lit_whole_bind is the marked type of the arguments of c that bind tp as a
@@ -57657,6 +57674,13 @@ function lit_open_call_parts(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   out
 }
 
+// gives_composite is true for a call whose result is not one number, such
+// as `ident(Some(3))`. It is no literal tree. A walk of its arguments to find
+// that out takes exponential time in a nest of such calls.
+function gives_composite(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprCall(_) = e { is_composite_type(check_expr(e, s)) } else { false }
+}
+
 // lit_open_call_results gives a group to each call, field or element in the literal
 // tree e that is not a literal tree itself, when lit_call_or_field_local
 // takes it and its result is one literal group. An example is `b.first()`
@@ -57668,6 +57692,9 @@ function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return st;
     }
   } else if !lit_field_or_index(e) {
+    return out;
+  }
+  if gives_composite(e, s) {
     return out;
   }
   let (seed, _) = lit_seed_tree(e, lit_keyed(s, out), []);
@@ -58040,6 +58067,9 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
       }
       return (false, [], st);
     }
+  }
+  if gives_composite(e, s) {
+    return (false, [], st);
   }
   let opened = lit_open_call_parts(e, s, lit_seed_block_locals(e, s, lit_seed_lambda_args(e, s, st)));
   let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
@@ -61434,7 +61464,7 @@ function lit_whole_variant_call(e: ast.Expr, s: Scope): bool {
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     let whole = sig.param_type_names[k] == tp;
     if whole || lit_part_param(sig, k, tp) {
-      let open = whole && lit_composite_place(c.args[k], s) || lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s);
+      let open = whole && lit_composite_place(c.args[k], s) || !whole && lit_variant_part_place(sig, k, tp, c.args[k], s) || lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s);
       found = found || open;
       places = places && whole && open;
     }
@@ -61445,6 +61475,16 @@ function lit_whole_variant_call(e: ast.Expr, s: Scope): bool {
   let t = check_expr(e, s);
   // Two locals have different groups, so their join has no type here.
   lit_open_number_type(t) || places && is_unknown(t)
+}
+
+// lit_variant_part_place is true for an open composite local whose type gives
+// tp a composite, such as `o` after `let o = Some(Some(3));` for `o: Option[T]`.
+function lit_variant_part_place(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): bool {
+  if !lit_composite_place(e, s) {
+    return false;
+  }
+  let (held, parts) = lit_ref_part_types(sig_param_ref(sig, k), lit_place_type(e, s), tp, []);
+  held && parts.len() == 1 && lit_id(parts[0]) < 0 && lit_marked(parts[0])
 }
 
 // lit_composite_place is true for a composite local with an open number part.
@@ -62106,20 +62146,20 @@ function gives_open_call(e: ast.Expr, s: Scope): bool {
 }
 
 function lit_first_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  let out = lit_demand(arg, want, s, st);
-  if gives_open_call(arg, s) || lit_holds_open_call(arg, s) {
-    return LitInfer { ...out, demanded: out.demanded.append(LitDemanded { arg: arg, want: want }) };
-  }
-  out
+  lit_note_demand(arg, want, lit_demand(arg, want, s, st))
 }
 
-// lit_second_demand gives want to an argument, unless lit_first_demand gave it
+function lit_note_demand(arg: ast.Expr, want: typeinfo.Type, st: LitInfer): LitInfer {
+  LitInfer { ...st, demanded: st.demanded.append(LitDemanded { arg: arg, want: want }) }
+}
+
+// lit_second_demand gives want to an argument, unless the first step gave it
 // the same type. An argument keeps its first type when want is not settled.
 function lit_second_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if lit_demanded(arg, want, !settled_type(want), st) { st } else { lit_demand(arg, want, s, st) }
 }
 
-// lit_demanded is true when lit_first_demand gave arg the type want, or a
+// lit_demanded is true when the first step gave arg the type want, or a
 // type of any kind when any is true.
 function lit_demanded(arg: ast.Expr, want: typeinfo.Type, any: bool, st: LitInfer): bool {
   for d in st.demanded {
@@ -62301,7 +62341,7 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
       }
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(w) };
     } else if sig.param_type_names[k] == tp && lit_ctor_literal(c.args[k], s) {
-      st = lit_ctor_dest_literals(c.args[k], w, s, st);
+      st = lit_note_demand(c.args[k], w, lit_ctor_dest_literals(c.args[k], w, s, st));
     } else if sig.param_type_names[k] == tp && settled_number(w) && (lit_number_arg(c.args[k]) || lit_number_branch(c.args[k])) && !(is_integer(w) && float_literal_tree(c.args[k])) && c.type_args.len() == 0 {
       st = gcall_settle_arg(c, sig, k, tp, w, names, types, s, st);
     } else if sig.param_type_names[k] == tp {
@@ -63157,7 +63197,9 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
     if !is_unknown(given) {
       out = lit_second_demand(c.args[i], given, s, out);
     } else if i < gwants.len() && settled_type(gwants[i]) && lit_ctor_literal(c.args[i], s) {
-      out = lit_ctor_dest_literals(c.args[i], gwants[i], s, out);
+      if !lit_demanded(c.args[i], gwants[i], false, out) {
+        out = lit_ctor_dest_literals(c.args[i], gwants[i], s, out);
+      }
     } else if i < gwants.len() && settled_type(gwants[i]) && lit_literal_block(c.args[i], s) {
       out = lit_block_demand(c.args[i], gwants[i], s, out).0;
     } else if i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s) || lit_holds_open_call(c.args[i], s))) {
@@ -63171,7 +63213,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
       out = lit_arg(c.args[i], s, out);
     } else if i < pts.len() && !(mentions_foreign_type_variable(pts[i], s) && lit_joins_open(c.args[i], s)) {
       out = lit_second_demand(c.args[i], pts[i], s, out);
-    } else {
+    } else if !lit_demanded(c.args[i], t_unknown("a type of any kind"), true, out) {
       out = lit_arg(c.args[i], s, out);
     }
   }
