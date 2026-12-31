@@ -19852,9 +19852,6 @@ pub function is_array_step(c: ast.ExprCall): bool {
 // call on such a value is one too.
 function holds_open_array(e: ast.Expr): bool {
   let root = array_step_root(e);
-  if empty_array_literal(root) {
-    return true;
-  }
   if let ast.ExprTuple(t) = root {
     for el in t.elements {
       if holds_open_array(el) {
@@ -19864,7 +19861,7 @@ function holds_open_array(e: ast.Expr): bool {
     return false;
   }
   if let ast.ExprArray(arr) = root {
-    return open_elements(arr.elements);
+    return arr.elem_ty.len() == 0 && open_elements(arr.elements);
   }
   if let ast.ExprIndex(ix) = root {
     return holds_open_array(ix.array);
