@@ -6,6 +6,8 @@ import "std/clock";
 import "core/cmp";
 import "std/base64";
 import "core/iter";
+import "std/ai/files";
+import "std/ai/install";
 import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
@@ -15,7 +17,9 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/sim";
 import "std/array";
+import "std/crypto";
 import "std/filesystem";
+import "std/hex";
 import "std/i32";
 import "std/i64";
 import "std/jpeg";
@@ -30,6 +34,7 @@ import "./edit";
 import "./gallery";
 import "./icon";
 import "./picture";
+import "./search";
 import "./store";
 
 // 2026-12-31 as a day number, and its first millisecond.
@@ -145,10 +150,33 @@ function device(p: Phone): gallery.Device {
       p.file.set(file);
       ok
     },
+    browse: (address: string): bool => called(p, "browse " + address, []),
+    pick: (): bool => called(p, "pick", []),
+    open_file: (path: string): Option[i32] => filesystem.reader(path).ok().map((r: Reader): i32 => r.fd),
     cache: p.dir + "/small",
     today: (): i32 => TODAY,
     zone: tz.utc_zone(),
   }
+}
+
+// The directory of a CLIP checkpoint with small random weights.
+function tiny_dir(): string {
+  if let Ok(_) = filesystem.read_bytes("examples/ai/testdata/tiny-finder/config.json") {
+    return "examples/ai/testdata/tiny-finder";
+  }
+  "../../ai/testdata/tiny-finder"
+}
+
+function file_of(name: string): install.File {
+  let data = filesystem.read_bytes(tiny_dir() + "/" + name).unwrap_or([]);
+  install.File { name: name, size: data.len(), sha256: hex.encode(crypto.sha256(data)) }
+}
+
+// The model of the search on the phone `p`. The phone has none of its files
+// at the start.
+function tiny(p: Phone): search.Kit {
+  let given = install.Manifest { model: "a/tiny", revision: "1", licence: "none", files: [file_of("tokenizer.json"), file_of("model.safetensors")] };
+  search.kit(p.dir + "/search", given, filesystem.read(tiny_dir() + "/config.json").unwrap_or(""))
 }
 
 // `s` after its ticks and its workers.
@@ -161,7 +189,7 @@ function settled(own s: sim.Sim[gallery.Model, gallery.Msg]): sim.Sim[gallery.Mo
 }
 
 function started(p: Phone): sim.Sim[gallery.Model, gallery.Msg] {
-  settled(sim.start(gallery.start(), gallery.program(device(p)), test_fonts(), 1080, 2400, 2.75))
+  settled(sim.start(gallery.start(tiny(p)), gallery.program(device(p)), test_fonts(), 1080, 2400, 2.75))
 }
 
 function saved(s: sim.Sim[gallery.Model, gallery.Msg], name: string): () {
@@ -477,6 +505,106 @@ function test_edit_of_a_hard_photo(): test.TestOutcome {
 // and green grows to the bottom.
 const JXL: string = "/wrLQEJxIQE4A6tyCQCACpVRxg1ezvV8+aHDYtrGdYa22rawhLHZXhgkTECEolJU67lx+5wDgCRqTQxKzAEQfMUS7tNE56huAJGpkIZ1xQWtOgQMf9IgVRWEb6LSlRKAGiVCInSdhli4tn8RKzJ/iSmZUgQH6/hla1jbpAU87rVG4Ip+jpnm3YudcsbymwUOWOJfQsmFbCQuB06DoQmjEFUAkDd2IZmsWCAIVEiBs20q3sWL8S7GA5BdAAAMZNg/Um9KlQ4enZdbrF2RlLVK0Ss37N9AB9wR";
 
+// The app on the tab Search, with the files of the model.
+function searching(p: Phone): sim.Sim[gallery.Model, gallery.Msg] {
+  let s = sim.tap(started(p), "Search");
+  for name in ["model.safetensors", "tokenizer.json"] {
+    s = settled(sim.send(s, gallery.Chosen(tiny_dir() + "/" + name)));
+  }
+  settled(settled(s))
+}
+
+function test_model(): test.TestOutcome {
+  let p = phone();
+  let s = sim.tap(started(p), "Search");
+  saved(s, "model");
+  let asks = f"{sim.shows(s, "tokenizer.json")} {sim.shows(s, "model.safetensors")}";
+  s = sim.tap(settled(sim.tap(s, "Download")), "Choose a file");
+  let calls = p.calls.get().drop(p.calls.get().len() - 2).join("");
+  let wrong = settled(sim.send(s, gallery.Chosen(p.items.get()[0].path)));
+  let said = sim.shows(wrong, "This is not a file of the model.");
+  let half = settled(sim.send(wrong, gallery.Chosen(tiny_dir() + "/tokenizer.json")));
+  test.assert_eq(f"{asks} {calls} {said} {sim.shows(half, "tokenizer.json")} {sim.shows(half, "model.safetensors")}", "true true browse https://huggingface.co/a/tiny/resolve/1/tokenizer.json?download=true pick  true false true")
+}
+
+// The order of `ids` is that of the model with no app.
+function ordered(p: Phone, ids: i64[], text: string): bool {
+  let Ok(f) = files.open_finder(p.dir + "/search") else {
+    return false;
+  };
+  let words = f.text("a photo of " + text).unwrap_or([]);
+  let last = 2.0;
+  for id in ids {
+    let path = p.items.get().find((i: photos.Item): bool => i.id == id).map((i: photos.Item): string => i.path).unwrap_or("");
+    let Some(img) = picture.square(filesystem.read_bytes(path).unwrap_or([]), 356) else {
+      continue;
+    };
+    let row = f.picture(png.encode_rgba8(img.width, img.height, img.pixels).unwrap_or([])).unwrap_or([]);
+    let sum = 0.0;
+    for k in 0..row.len() {
+      sum += row[k] as f64 * (words[k] as f64);
+    }
+    // The rows of the app are signed bytes.
+    if sum > last + 0.02 {
+      return false;
+    }
+    last = sum;
+  }
+  true
+}
+
+function test_search(): test.TestOutcome {
+  let p = phone();
+  let s = searching(p);
+  let before = f"{s.shell.app.search.at} {sim.shows(s, "Write what the photo shows, in English.")} {s.shell.app.shown.len()}";
+  s = settled(sim.type_in(s, "words", "a red house"));
+  saved(s, "search");
+  let m = s.shell.app;
+  let ids = m.shown.map((i: i32): i64 => m.items[i].id);
+  let photo = settled(sim.send(s, gallery.Tap(0)));
+  let gallery.One(id) = photo.shell.app.pages.top() else {
+    return test.fail("no photo shows");
+  };
+  let empty = settled(sim.type_in(sim.back(photo), "words", "")).shell.app.shown.len();
+  test.assert_eq(f"{before} {ids.len()} {m.shelf.heads.len()} {ordered(p, ids, "a red house")} {id == ids[0]} {empty}", "15 true 0 15 0 true true 0")
+}
+
+// The rows are in files, so the next start asks no worker for a row. A photo
+// that changed gets a new one.
+function test_search_again(): test.TestOutcome {
+  let p = phone();
+  let s = searching(p);
+  let files = (): i32 => filesystem.entries(p.dir + "/search/rows").unwrap_or([]).len();
+  let first = files();
+  let next = settled(sim.type_in(sim.tap(started(p), "Search"), "words", "a dog"));
+  let shown = next.shell.app.shown.len();
+  let same = files();
+  p.items.set(p.items.get().map((i: photos.Item): photos.Item => if i.id == 100i64 { photos.Item { ...i, size: i.size + 1i64 } } else { i }));
+  let changed = started(p);
+  test.assert_eq(f"{first} {shown} {same} {files()} {changed.shell.app.search.rows.sizes.len()}", "1 15 1 2 16")
+}
+
+// The decoders of the library read nothing of the file, and Android gives
+// no picture of it.
+function test_search_of_a_bad_photo(): test.TestOutcome {
+  let p = phone();
+  let bad = p.items.get()[0].path;
+  let wrote = write_file_bytes(bad, [1u8, 2u8]);
+  let none = gallery.Device { ...device(p), small: (_: photos.Item, _: i32): Option[draw.Image] => None };
+  let s = settled(sim.start(gallery.start(tiny(p)), gallery.program(none), test_fonts(), 1080, 2400, 2.75));
+  for name in ["model.safetensors", "tokenizer.json"] {
+    s = settled(sim.send(s, gallery.Chosen(tiny_dir() + "/" + name)));
+  }
+  s = settled(sim.type_in(sim.tap(settled(s), "Search"), "words", "a dog"));
+  let m = s.shell.app;
+  test.assert_eq(f"{m.search.at} {m.shown.len()} {m.search.rows.sizes.len()} {sim.shows(s, "The best photo is first.")}", "15 12 15 true")
+}
+
+function test_tinyclip(): test.TestOutcome {
+  let k = search.tinyclip("/none");
+  test.assert_eq(f"{k.width} {k.missing().len()} {k.address(k.missing()[1])}", "512 2 https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M/resolve/a2a8c6eaa2549ad66eb7c31b85022bf58273a26c/model.safetensors?download=true")
+}
+
 // A small picture of a JPEG XL file comes from the means of its blocks.
 function test_jpeg_xl(): test.TestOutcome {
   let file = base64.decode(JXL).unwrap_or([]);
@@ -530,6 +658,11 @@ function main(): i32 {
   r = r.it("the page of an edit saves a copy", test_edit_page);
   r = r.it("Android decodes a HEIC photo for its copy", test_edit_of_a_hard_photo);
   r = r.it("a JPEG XL photo", test_jpeg_xl);
+  r = r.it("the search asks for the files of its model", test_model);
+  r = r.it("words find photos", test_search);
+  r = r.it("the next start has the rows of the search", test_search_again);
+  r = r.it("a photo that no decoder reads is in no result", test_search_of_a_bad_photo);
+  r = r.it("the search has the numbers of the model", test_tinyclip);
   r = r.it("icon.png is the icon of icon.fern", test_icon);
   r.finish()
 }

@@ -1,0 +1,401 @@
+// The search of photos by words: the files of the model, the rows of the
+// photos, and the work of the workers. It does no Android call. A CLIP model
+// (std/ai/clip) gives a row of numbers for each photo and one for the words.
+import "core/cmp";
+import "std/ai/clip";
+import "std/ai/files";
+import "std/ai/install";
+import "std/android/draw";
+import "std/android/photos";
+import "std/array";
+import "std/clock";
+import "std/crypto";
+import "std/f64";
+import "std/filesystem";
+import "std/hex";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/process";
+import "std/result";
+import "std/string";
+
+// The model in the directory `dir`. The person gives `files` but not the
+// configuration, which is `config`. `width` is the number of values in a row.
+pub struct Kit { dir: string, files: install.Manifest, config: string, width: i32 }
+
+const CONFIG: string = "config.json";
+
+// The model of the app, with the numbers of its config.json.
+const TINYCLIP: string = "{\"model_type\":\"clip\",\"projection_dim\":512,\"text_config\":{\"hidden_act\":\"gelu\",\"hidden_size\":256,\"intermediate_size\":1024,\"layer_norm_eps\":1e-05,\"max_position_embeddings\":77,\"num_attention_heads\":4,\"num_hidden_layers\":3,\"vocab_size\":49408},\"vision_config\":{\"hidden_act\":\"gelu\",\"hidden_size\":256,\"image_size\":224,\"intermediate_size\":1024,\"layer_norm_eps\":1e-05,\"num_attention_heads\":4,\"num_channels\":3,\"num_hidden_layers\":10,\"patch_size\":16}}";
+
+pub function tinyclip(dir: string): Kit {
+  let words = install.File { name: "tokenizer.json", size: 2224041, sha256: "b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842" };
+  let weights = install.File { name: "model.safetensors", size: 93812468, sha256: "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc" };
+  kit(dir, install.Manifest { model: "wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M", revision: "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c", licence: "MIT", files: [words, weights] }, TINYCLIP)
+}
+
+// The files `given` and the configuration `config` as a model in `dir`.
+pub function kit(dir: string, given: install.Manifest, config: string): Kit {
+  let own_file = install.File { name: CONFIG, size: config.len(), sha256: hex.encode(crypto.sha256(config.as_bytes())) };
+  let width = clip.config(config).map((c: clip.Config): i32 => c.out).unwrap_or(0);
+  Kit { dir: dir, files: install.Manifest { ...given, files: given.files.append(own_file) }, config: config, width: width }
+}
+
+// The files that the person must get.
+pub function (k: Kit) missing(): install.File[] {
+  k.files.missing(k.dir).filter((f: install.File): bool => f.name != CONFIG)
+}
+
+// The address of the file `f` for a browser.
+pub function (k: Kit) address(f: install.File): string {
+  f"https://huggingface.co/{k.files.model}/resolve/{k.files.revision}/{f.name}?download=true"
+}
+
+// --- the rows
+
+// The rows of the photos. `at` has the place of each photo. The values are
+// signed bytes, and only the direction of a row has a meaning. A row of
+// zeros is for a photo that no decoder reads.
+pub struct Rows { width: i32, at: Map[i64, i32], sizes: i64[], times: i64[], values: u8[] }
+
+pub function no_rows(width: i32): Rows {
+  Rows { width: width, at: Map { }, sizes: [], times: [], values: [] }
+}
+
+// The place of the row of `i`. A photo that changed has none.
+function place(r: Rows, i: photos.Item): Option[i32] {
+  let k = r.at.get(i.id)?;
+  if r.sizes[k] == i.size && r.times[k] == i.taken { Some(k) } else { None }
+}
+
+// The bytes of a record before its values: the number, the size and the
+// date of the photo.
+const HEAD: i32 = 24;
+
+function number(at: i32, data: [u8]): i64 {
+  let n = 0i64;
+  for k in 0..8 {
+    n |= data[at + k] as i64 << 8 * k;
+  }
+  n
+}
+
+function with_number(own out: u8[], n: i64): u8[] {
+  for k in 0..8 {
+    out = out.append((n >> 8 * k & 255i64) as u8);
+  }
+  out
+}
+
+// `r` with the records `data`.
+pub function added(r: Rows, data: [u8]): Rows {
+  let size = HEAD + r.width;
+  let at = r.at;
+  let sizes = r.sizes;
+  let times = r.times;
+  let values = r.values;
+  for k in 0..data.len() / size {
+    let from = k * size;
+    at = at.insert(number(from, data), sizes.len());
+    sizes = sizes.append(number(from + 8, data));
+    times = times.append(number(from + 16, data));
+    for b in from + HEAD..from + size {
+      values = values.append(data[b]);
+    }
+  }
+  Rows { ...r, at: at, sizes: sizes, times: times, values: values }
+}
+
+// The record of `i` with the row `row`, or with zeros for an empty row.
+function record(i: photos.Item, row: [f32], width: i32): u8[] {
+  let out = with_number(with_number(with_number([], i.id), i.size), i.taken);
+  let most = 0.0;
+  for v in row {
+    most = most.max((v as f64).abs());
+  }
+  for k in 0..width {
+    let v = if most > 0.0 { (row[k] as f64 / most * 127.0).round() as i32 } else { 0 };
+    out = out.append((v & 255) as u8);
+  }
+  out
+}
+
+function signed(b: u8): i32 {
+  if b > 127u8 { b as i32 - 256 } else { b as i32 }
+}
+
+// The cosine of the angle between the row at the place `k` and `words`, a
+// row of the length 1. A row of zeros gives None.
+function score(r: Rows, k: i32, words: [f32]): Option[f64] {
+  let sum = 0.0f32;
+  let length = 0;
+  for c in 0..r.width {
+    let v = signed(r.values[k * r.width + c]);
+    sum += v as f32 * words[c];
+    length += v * v;
+  }
+  if length == 0 { None } else { Some(sum as f64 / (length as f64).sqrt()) }
+}
+
+// The most photos that a search gives.
+const BEST: i32 = 60;
+
+// The photos of `items` that agree best with the row `words`, the best first.
+pub function best(r: Rows, items: photos.Item[], words: [f32]): i64[] {
+  let scored: (f64, i64)[] = [];
+  for i in items {
+    if let Some(k) = place(r, i) {
+      if let Some(s) = score(r, k, words) {
+        scored = scored.append((s, i.id));
+      }
+    }
+  }
+  let sorted = cmp.sort_by(scored, (a: (f64, i64), b: (f64, i64)): i32 => if a.0 > b.0 { -1 } else if a.0 < b.0 { 1 } else { 0 });
+  sorted.take(BEST).map((s: (f64, i64)): i64 => s.1)
+}
+
+// --- the files of the rows
+
+// The most files of rows. More of them become one file at the next start.
+const MOST_FILES: i32 = 16;
+
+function rows_dir(k: Kit): string {
+  k.dir + "/rows"
+}
+
+// Writes `data` under a different name first, so a stop of the app leaves
+// no part of a file.
+function written(k: Kit, name: string, data: u8[]): bool {
+  let path = rows_dir(k) + "/" + name;
+  let made = filesystem.make_directories(rows_dir(k));
+  write_file_bytes(path + ".part", data).is_ok() && filesystem.replace(path + ".part", path).is_ok()
+}
+
+const ALL: string = "all.rows";
+
+// The records of all the files.
+pub function kept(k: Kit): u8[] {
+  let names = filesystem.entries(rows_dir(k)).unwrap_or([]).filter((n: string): bool => n.ends_with(".rows"));
+  let out: u8[] = [];
+  for name in names {
+    let data = filesystem.read_bytes(rows_dir(k) + "/" + name).unwrap_or([]);
+    if data.len() % (HEAD + k.width) == 0 {
+      out = out.concat(data);
+    }
+  }
+  if names.len() > MOST_FILES && written(k, ALL, out) {
+    for name in names {
+      if name != ALL {
+        let gone = filesystem.remove(rows_dir(k) + "/" + name);
+      }
+    }
+  }
+  out
+}
+
+// --- the workers
+
+function rgb_of(img: draw.Image): u8[] {
+  let out: u8[] = [];
+  for i in 0..img.pixels.len() / 4 {
+    out = out.append(img.pixels[4 * i]).append(img.pixels[4 * i + 1]).append(img.pixels[4 * i + 2]);
+  }
+  out
+}
+
+function row_of(f: files.Finder, img: draw.Image): f32[] {
+  match clip.squared(img.width, img.height, rgb_of(img), f.model.config.image) {
+    Ok(rgb) => f.model.picture(rgb).unwrap_or([]),
+    Err(_) => [],
+  }
+}
+
+// The niceness of the worker that makes rows. The page that shows goes first.
+const NICE: i32 = 10;
+
+// Photos that need rows. `images` has the pictures that Android decoded, and
+// None for a photo that the worker decodes.
+pub struct Batch { items: photos.Item[], images: Option[draw.Image][] }
+
+// The records of the photos of `batch`, and the photos that the worker did
+// not decode. `small` gives the small picture of a photo. The records are
+// also in a file.
+pub function indexed(k: Kit, batch: Batch, small: (photos.Item) => Option[draw.Image]): Result[(u8[], i64[]), string] {
+  let low = process.set_niceness(NICE);
+  let f = opened(k)?;
+  let out: u8[] = [];
+  let hard: i64[] = [];
+  for n in 0..batch.items.len() {
+    let i = batch.items[n];
+    match batch.images[n].or_else((): Option[draw.Image] => small(i)) {
+      Some(img) => {
+        out = out.concat(record(i, row_of(f, img), k.width));
+      },
+      None => {
+        hard = hard.append(i.id);
+      }
+    }
+  }
+  if out.len() > 0 {
+    let ok = written(k, clock.unix_millis().to_string() + ".rows", out);
+  }
+  Ok((out, hard))
+}
+
+function opened(k: Kit): Result[files.Finder, string] {
+  match files.open_finder(k.dir) {
+    Ok(f) => Ok(f),
+    Err(e) => Err(e.message()),
+  }
+}
+
+// The photos of `items` that agree best with `text`.
+pub function sought(k: Kit, rows: Rows, items: photos.Item[], text: string): Result[i64[], string] {
+  match opened(k)?.text("a photo of " + text) {
+    Ok(words) => Ok(best(rows, items, words)),
+    Err(e) => Err(e.message()),
+  }
+}
+
+// Puts the file of the descriptor `fd` in the directory of the model when it
+// is a file of the model. It gives the reason when it does not.
+pub function taken(k: Kit, fd: i32): Option[string] {
+  let Ok(r) = process.reader_on(fd) else {
+    return Some("The app could not read the file.");
+  };
+  let got = k.files.take(k.dir, r);
+  let closed = r.close();
+  let put = k.files.put_bytes(k.dir, CONFIG, k.config.as_bytes());
+  match got {
+    Ok(_) => None,
+    Err(install.Unknown) => Some("This is not a file of the model."),
+    Err(e) => Some(e.message()),
+  }
+}
+
+// --- the state
+
+// The work that the next step gives to a worker.
+pub enum Job { Load, Index(Batch), Seek(string), Take(i32) }
+
+// `missing` has the files of the model that the phone does not have. Each
+// photo before the place `at` of the list has its row. `batch` has photos
+// that wait for the pictures of Android. `queued` has jobs for the next step.
+pub struct State {
+  kit: Kit,
+  loaded: bool,
+  missing: install.File[],
+  rows: Rows,
+  at: i32,
+  awake: bool,
+  busy: bool,
+  batch: Option[Batch],
+  text: string,
+  seeking: bool,
+  found: i64[],
+  copying: bool,
+  note: string,
+  queued: Job[],
+  jobs: Job[],
+}
+
+pub enum Msg {
+  Loaded(install.File[], u8[]),
+  Indexed(Result[(u8[], i64[]), string]),
+  Edited(string),
+  Again,
+  Found(string, Result[i64[], string]),
+  Taken(Option[string], install.File[]),
+}
+
+pub function start(k: Kit): State {
+  State { kit: k, loaded: false, missing: [], rows: no_rows(k.width), at: 0, awake: true, busy: false, batch: None, text: "", seeking: false, found: [], copying: false, note: "", queued: [Load], jobs: [] }
+}
+
+pub function (s: State) ready(): bool {
+  s.loaded && s.missing.len() == 0
+}
+
+// `s` with the jobs that waited, and with no older job.
+pub function stepped(s: State): State {
+  State { ...s, jobs: s.queued, queued: [] }
+}
+
+pub function queued(s: State, j: Job): State {
+  State { ...s, queued: s.queued.append(j) }
+}
+
+// `s` with a search, when words are there and no search runs.
+function seeking(s: State): State {
+  if s.seeking || !s.ready() {
+    return s;
+  }
+  if s.text.trim() == "" { State { ...s, found: [] } } else { State { ...s, seeking: true, jobs: s.jobs.append(Seek(s.text)) } }
+}
+
+function answered(s: State, text: string, got: Result[i64[], string]): State {
+  let next = State { ...s, seeking: false };
+  let shown = match got {
+    Ok(ids) => State { ...next, found: ids, note: "" },
+    Err(why) => State { ...next, found: [], note: why },
+  };
+  if s.text == text { shown } else { seeking(shown) }
+}
+
+pub function acted(s: State, msg: Msg): State {
+  match msg {
+    Loaded(missing, records) => State { ...s, loaded: true, missing: missing, rows: added(no_rows(s.kit.width), records) },
+    Indexed(Ok((records, hard))) => State { ...s, busy: false, rows: added(s.rows, records), at: if hard.len() > 0 { 0 } else { s.at } },
+    // A model that does not open makes no more rows until the next start.
+    Indexed(Err(why)) => State { ...s, note: why },
+    Edited(text) => seeking(State { ...s, text: text }),
+    Again => seeking(s),
+    Found(text, got) => answered(s, text, got),
+    Taken(why, missing) => State { ...s, copying: false, missing: missing, note: why.unwrap_or("") },
+  }
+}
+
+// The photos in one batch. A worker needs some time to open the model.
+const BATCH: i32 = 16;
+
+// `s` with the next photos of `items` that need a row.
+pub function next(s: State, items: photos.Item[]): State {
+  if !s.awake || s.busy || !s.ready() || s.batch.is_some() || s.at >= items.len() {
+    return s;
+  }
+  let need: photos.Item[] = [];
+  let at = s.at;
+  while at < items.len() && need.len() < BATCH {
+    if place(s.rows, items[at]).is_none() {
+      need = need.append(items[at]);
+    }
+    at += 1;
+  }
+  State { ...s, at: at, batch: if need.len() == 0 { None } else { Some(Batch { items: need, images: [] }) } }
+}
+
+// `s` after one picture of Android for the batch. `hard` tells which photos
+// need one, and `ask` gets it.
+pub function gathered(s: State, hard: (photos.Item) => bool, ask: (photos.Item) => Option[draw.Image]): State {
+  let Some(b) = s.batch else {
+    return s;
+  };
+  let images = b.images;
+  while images.len() < b.items.len() {
+    let i = b.items[images.len()];
+    if hard(i) {
+      // An image with no pixels gives a row of zeros.
+      images = images.append(Some(ask(i).unwrap_or(draw.Image { width: 0, height: 0, pixels: [] })));
+      break;
+    }
+    images = images.append(None);
+  }
+  let more = Batch { ...b, images: images };
+  if images.len() < b.items.len() { State { ...s, batch: Some(more) } } else { queued(State { ...s, batch: None, busy: true }, Index(more)) }
+}
+
+// The loop must run again at once.
+pub function (s: State) waits(): bool {
+  s.batch.is_some() || s.queued.len() > 0
+}

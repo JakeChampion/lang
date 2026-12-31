@@ -21,6 +21,7 @@ permission, so they stay on the phone.
 - Edit turns a photo, cuts it with a frame, and changes its light, its
   contrast and its colour. Save puts a copy in `Pictures/Fern Photos`, and
   the photo stays as it is.
+- The Search tab finds photos by words, such as "a red house".
 - From Android 14, the person can give the app only some photos. The app
   then says so and shows a button that changes them.
 
@@ -46,6 +47,34 @@ file that no decoder reads, use the small picture that Android keeps
 
 An animated GIF or WebP shows its first picture. The large picture has at
 most 8 million pixels.
+
+## Search
+
+A CLIP model gives a row of 512 numbers for each photo and for the words
+(`std/ai/clip`). The photos whose rows agree best with the words show, with
+the best photo first. The model is TinyCLIP-ViT-8M-16-Text-3M-YFCC15M, with
+the MIT licence. It knows English words.
+
+The app has no internet permission, so it cannot get the model. The Search
+tab has a button for each of the two files, 96 MB together, and the button
+opens the file in the browser. The person then chooses each file in the
+picker of Android. The app copies it to its private directory when its
+SHA-256 is that of the model.
+
+A worker then makes the rows of 16 photos at a time, from their small
+pictures. It has a low priority, and it stops while the app is not on the
+screen. A search during that time finds the photos that are ready.
+
+These are the times on one x86-64 container, on 2026-12-31. A row needed
+about 70 ms. A search of 10,000 photos needed 154 ms, with the load of the
+model. A phone has different times.
+
+A row is 512 bytes in a file (`rows` in the directory of the model). So the
+next start of the app makes only the rows of new photos and of photos that
+changed. A video gets a row from the small picture that Android keeps.
+
+A search always gives the 60 best photos, also when no photo shows what the
+words say.
 
 ## Edits
 
@@ -79,6 +108,8 @@ builds only the rows that show.
   A `Device` gives the functions that need the phone.
 - `days.fern` divides the photos into days and rows.
 - `picture.fern` decodes a file, with its top up.
+- `search.fern` has the files of the model, the rows, and the work of the
+  search.
 - `store.fern` keeps the small pictures as files.
 - `edit.fern` has the edit, its pixels, and the frame of the cut.
 - `../zoom.fern` has the view that two fingers change. The Files app uses it
@@ -91,7 +122,8 @@ builds only the rows that show.
 `internal/testing/e2e/android_gallery_test.go` runs two checks:
 
 - `TestAndroidGalleryProgram` runs `gallery_test.fern`: the program on the
-  simulator of `std/android/ui`, with real JPEG and PNG files. With
+  simulator of `std/android/ui`, with real JPEG and PNG files. The search
+  has the small model with random weights of `examples/ai/testdata`. With
   `PHOTOS_UI_PNG` set to a directory, the tests write the screens there.
   With `PHOTOS_ICON` set to a path, they write the icon there.
 - `TestAndroidGalleryApk` builds the APK and checks its entries and its

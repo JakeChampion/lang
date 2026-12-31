@@ -8,7 +8,8 @@ device, and tells the MediaStore to read them. It installs the APK, which
 fern -apk wrote, and starts it. The app must ask for access. The check gives
 the permissions, and the grid must then show the colours of the two photos,
 with the red half of the turned photo above its blue half. Android must give
-the app a small picture of the video.
+the app a small picture of the video. The tab Search must ask for the files of
+its model.
 
 A tap on the PNG photo shows it alone. The check turns it on the page Edit
 and saves a copy, which the MediaStore must have. Delete must show the dialog of
@@ -137,6 +138,10 @@ def main(apk, out):
         fail("the grid does not show the turned JPEG photo with its top up")
     if "fern-check.mp4" in names() and not wait_for(r"photos: Android gave a picture of fern-check\.mp4"):
         fail("the app has no picture of the video")
+
+    if not tap(out, "search", "Search") or not wait_named(out, "model", "Choose a file"):
+        fail("the tab Search does not ask for the files of its model")
+    tap(out, "photos", "Photos")
 
     remove_photo(out)
     adb("shell", "input", "keyevent", "4")
